@@ -377,7 +377,7 @@ func TestShareBox_Renders(t *testing.T) {
 	}
 	out := sb.String()
 	for _, want := range []string{"Who else can see Zephyr Cloak?", `name="user" value="u1"`, "Thorin", "<small>Tess</small>",
-		"They can open its page and the map. It stays on Mira.", "/campaigns/camp/armory/characters/c2/items/z1/share"} {
+		"They can open its page, but the map opens only for whoever carries it. It stays on Mira.", "/campaigns/camp/armory/characters/c2/items/z1/share"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}

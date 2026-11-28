@@ -298,11 +298,12 @@ func shareOpenOnClick(url string) templ.ComponentScript {
 		`(function(btn){if(window.Chronicle&&Chronicle.GiveBox)Chronicle.GiveBox.open(btn,`+jsStr(url)+`);})(this)`)
 }
 
-// shareHint says what sharing lets the others do; a map handout's page opens
-// the map too.
+// shareHint says what sharing lets the others do. A map shows only to the
+// players of a character the GM gave it to, so sharing its handout opens the
+// page but not the map.
 func shareHint(v *ShareBoxView) string {
 	if v.IsMap {
-		return "They can open its page and the map. It stays on " + v.Character.Name + "."
+		return "They can open its page, but the map opens only for whoever carries it. It stays on " + v.Character.Name + "."
 	}
 	return "They can open its page. It stays on " + v.Character.Name + "."
 }
