@@ -180,40 +180,20 @@ func (a *armoryHandoutAdapter) discard(ctx context.Context, entityID string) {
 // besides the GM, the users it added, and whether anything changed. A custom
 // entity keeps every grant it has; a private default one starts from "Scribe
 // and up", the same people a private entity is open to. A public default
-// entity is already open to everyone and is left alone, unless it is a map
-// handout (below). A user who already holds a grant of their own is not
-// added again.
+// entity is already open to everyone and is left alone. A user who already
+// holds a grant of their own is not added again.
 func viewGrants(e *entities.Entity, existing []entities.EntityPermission, userIDs []string) (grants []entities.PermissionGrant, added []string, changed bool) {
-	// A map handout's page names the map it shows, so only the Director may
-	// edit it (map_grants_adapter.go): Scribes get view, an edit grant already
-	// on it is lowered to view, and a public one stays open to everyone but
-	// only to read.
-	handout := handoutMapOf(e) != ""
-	scribe := entities.PermEdit
-	if handout {
-		scribe = entities.PermView
-	}
 	if e.Visibility != entities.VisibilityCustom {
-		if !e.IsPrivate && !handout {
+		if !e.IsPrivate {
 			return nil, nil, false
 		}
-		if !e.IsPrivate {
-			return []entities.PermissionGrant{{
-				SubjectType: entities.SubjectRole, SubjectID: strconv.Itoa(permissions.RolePlayer), Permission: entities.PermView,
-			}}, nil, true
-		}
 		grants = []entities.PermissionGrant{{
-			SubjectType: entities.SubjectRole, SubjectID: strconv.Itoa(permissions.RoleScribe), Permission: scribe,
+			SubjectType: entities.SubjectRole, SubjectID: strconv.Itoa(permissions.RoleScribe), Permission: entities.PermEdit,
 		}}
 		changed = true
 	} else {
 		for _, p := range existing {
-			perm := p.Permission
-			if handout && perm == entities.PermEdit {
-				perm = entities.PermView
-				changed = true
-			}
-			grants = append(grants, entities.PermissionGrant{SubjectType: p.SubjectType, SubjectID: p.SubjectID, Permission: perm})
+			grants = append(grants, entities.PermissionGrant{SubjectType: p.SubjectType, SubjectID: p.SubjectID, Permission: p.Permission})
 		}
 	}
 	have := map[string]bool{}

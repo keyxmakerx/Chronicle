@@ -61,47 +61,6 @@ func TestViewGrants_Permissions(t *testing.T) {
 	}
 }
 
-// A map handout's page names its map, so a give leaves no one but the
-// Director able to edit it: Scribes view, an edit grant drops to view, and a
-// public page stays readable by everyone.
-func TestViewGrants_HandoutIsReadOnly(t *testing.T) {
-	m := "m1"
-	h := func(e entities.Entity) *entities.Entity {
-		e.MapID = &m
-		e.FieldsData = map[string]any{handoutMarkerField: m}
-		return &e
-	}
-	edit := func(st entities.SubjectType, id string) entities.EntityPermission {
-		return entities.EntityPermission{SubjectType: st, SubjectID: id, Permission: entities.PermEdit}
-	}
-	cases := []struct {
-		name     string
-		entity   *entities.Entity
-		existing []entities.EntityPermission
-		want     []string // "type:id:perm"
-	}{
-		{"private", h(entities.Entity{IsPrivate: true}), nil, []string{"role:2:view", "user:u1:view"}},
-		{"public", h(entities.Entity{}), nil, []string{"role:1:view"}},
-		{"custom with edit grants", h(entities.Entity{Visibility: entities.VisibilityCustom}),
-			[]entities.EntityPermission{edit(entities.SubjectRole, "2"), edit(entities.SubjectUser, "u1")}, []string{"role:2:view", "user:u1:view"}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			grants, _, changed := viewGrants(tc.entity, tc.existing, []string{"u1"})
-			if !changed {
-				t.Fatal("unchanged")
-			}
-			var got []string
-			for _, g := range grants {
-				got = append(got, string(g.SubjectType)+":"+g.SubjectID+":"+string(g.Permission))
-			}
-			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
-				t.Fatalf("grants %v want %v", got, tc.want)
-			}
-		})
-	}
-}
-
 // Taking a share back removes only plain view grants for those users: a
 // role grant, another user's grant and a grant above view all stay.
 func TestWithoutViewers(t *testing.T) {

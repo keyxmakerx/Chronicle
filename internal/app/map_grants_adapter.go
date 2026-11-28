@@ -8,9 +8,7 @@ package app
 // and the Director made: the Owner or a co-DM, as Give does. Anyone who can
 // edit a character can add a Has Item line by hand, so a line made by anyone
 // else gives nothing, and a player who re-adds a line the GM took back gets
-// nothing either. The handout page must also be one only the Director can
-// change: its assigned map and marker are what name the map, so a page a
-// Scribe (or its owner) may edit could be pointed at any map.
+// nothing either.
 
 import (
 	"context"
@@ -108,15 +106,7 @@ func (a *mapGrantsAdapter) GivenMapIDs(ctx context.Context, campaignID, userID s
 			if e.CampaignID != campaignID {
 				continue
 			}
-			id := handoutMapOf(e)
-			if id == "" {
-				continue
-			}
-			locked, err := a.handoutLocked(ctx, e, directors)
-			if err != nil {
-				return nil, err
-			}
-			if locked {
+			if id := handoutMapOf(e); id != "" {
 				out[id] = true
 			}
 		}
@@ -140,31 +130,6 @@ func carriedQuantity(meta []byte) float64 {
 		return 1
 	}
 	return *m.Quantity
-}
-
-// handoutLocked reports whether only the Director can edit the handout page:
-// a private default page, or a custom one with no edit grant, owned by no one
-// but a Director. Give makes handouts this way.
-func (a *mapGrantsAdapter) handoutLocked(ctx context.Context, e *entities.Entity, directors func(string) (bool, error)) (bool, error) {
-	if e.OwnerUserID != nil && *e.OwnerUserID != "" {
-		ok, err := directors(*e.OwnerUserID)
-		if err != nil || !ok {
-			return false, err
-		}
-	}
-	if e.Visibility != entities.VisibilityCustom {
-		return e.IsPrivate, nil
-	}
-	perms, err := a.entities.GetEntityPermissions(ctx, e.ID)
-	if err != nil {
-		return false, err
-	}
-	for _, p := range perms {
-		if p.Permission == entities.PermEdit {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 // directorCheck answers, for this request, whether a user is the campaign's
