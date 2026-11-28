@@ -26,9 +26,9 @@ import (
 const (
 	// giveReplayReason is what run answers when handed a give.
 	giveReplayReason = "A gift is already given and can't be moved again."
-	// handoutPrefix names a map handout item. The prefix plus the map name is
+	// HandoutPrefix names a map handout item. The prefix plus the map name is
 	// how an earlier handout for the same map is found again.
-	handoutPrefix = "Map: "
+	HandoutPrefix = "Map: "
 	// maxHandoutMapName leaves room for the prefix inside the 200-byte entity
 	// name limit, whatever the map's name is made of.
 	maxHandoutMapName = 150
@@ -166,11 +166,9 @@ func (s *stashService) GiveDialog(ctx context.Context, campaignID string, a Acto
 			if view.Maps, err = s.Handouts.ListMaps(ctx, campaignID); err != nil {
 				return nil, err
 			}
-			held, err := s.carried(ctx, campaignID, a, ref.ID)
-			if err != nil {
+			if view.HeldMaps, err = s.givenMaps(ctx, campaignID, ref.ID); err != nil {
 				return nil, err
 			}
-			view.HeldMaps = s.markMaps(ctx, campaignID, held)
 		}
 	case strings.TrimSpace(itemID) != "":
 		ref, err := s.loadItem(ctx, campaignID, itemID)
@@ -216,13 +214,43 @@ func (s *stashService) playerNames(ctx context.Context, campaignID string, userI
 	return names
 }
 
+// MapGivesFor reads the give record for these lines.
+func (s *stashService) MapGivesFor(ctx context.Context, campaignID string, relationIDs []int) (map[int]string, error) {
+	return s.Repo.MapGivesFor(ctx, campaignID, relationIDs)
+}
+
+// givenMaps is the maps a give put on lines the character still holds, for
+// the Give box's "has it". It reads the give record, not the handout pages,
+// so a line someone added by hand is not shown as given.
+func (s *stashService) givenMaps(ctx context.Context, campaignID, characterID string) (map[string]bool, error) {
+	rels, err := s.Relations.ListByCharacter(ctx, campaignID, characterID)
+	if err != nil {
+		return nil, err
+	}
+	var lines []int
+	for _, r := range rels {
+		if q, _ := parseCarried(r.Metadata); q >= 1 {
+			lines = append(lines, r.ID)
+		}
+	}
+	given, err := s.Repo.MapGivesFor(ctx, campaignID, lines)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, mapID := range given {
+		out[mapID] = true
+	}
+	return out, nil
+}
+
 // markMaps flags the held lines that are map handouts and returns the maps
 // they stand for. Only a name with the handout prefix is looked up, so a
 // character's ordinary items cost nothing.
 func (s *stashService) markMaps(ctx context.Context, campaignID string, held []HeldItem) map[string]bool {
 	maps := map[string]bool{}
 	for i := range held {
-		if !strings.HasPrefix(held[i].Name, handoutPrefix) {
+		if !strings.HasPrefix(held[i].Name, HandoutPrefix) {
 			continue
 		}
 		ref, err := s.Directory.GetEntity(ctx, campaignID, held[i].ItemID)
@@ -259,7 +287,7 @@ func handoutName(mapName string) string {
 	if utf8.RuneCountInString(mapName) > maxHandoutMapName {
 		mapName = string([]rune(mapName)[:maxHandoutMapName])
 	}
-	return handoutPrefix + mapName
+	return HandoutPrefix + mapName
 }
 
 func (s *stashService) Give(ctx context.Context, campaignID string, a Actor, in GiveInput) (*GiveOutcome, error) {
@@ -327,12 +355,41 @@ func (s *stashService) give(ctx context.Context, campaignID string, a Actor, cha
 		}
 	}
 
+	// A map shows to the holder's player only on a line the Director made, so
+	// a line someone else added by hand is replaced rather than raised.
+	if mp != nil {
+		rel, err := s.hasItem(ctx, campaignID, char.ID, item.ID, true)
+		if err != nil {
+			return nil, err
+		}
+		if rel != nil && rel.CreatedBy != a.UserID {
+			if err := s.Relations.Delete(ctx, rel.ID); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	ok, err := s.adjustCarried(ctx, campaignID, char.ID, item.ID, a.UserID, qty, true, false)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return nil, apperror.NewConflict("Could not add it to that character.")
+	}
+	// The give itself is the grant: the line is recorded with the map the
+	// Director picked, never read back from the page, so a page someone set
+	// up beforehand names nothing.
+	if mp != nil {
+		rel, err := s.hasItem(ctx, campaignID, char.ID, item.ID, true)
+		if err != nil {
+			return nil, err
+		}
+		if rel == nil {
+			return nil, apperror.NewConflict("Could not add it to that character.")
+		}
+		if err := s.Repo.RecordMapGive(ctx, campaignID, rel.ID, mp.ID, a.UserID); err != nil {
+			return nil, err
+		}
 	}
 
 	self := Endpoint{Kind: EndpointCharacter, ID: char.ID}

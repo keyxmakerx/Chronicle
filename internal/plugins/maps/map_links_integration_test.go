@@ -27,6 +27,9 @@ func TestLinks_TreeFiltersPerViewer_Integration(t *testing.T) {
 	ctx := context.Background()
 	repo := NewMapRepository(db)
 	svc := NewMapService(repo)
+	// Every map is given, so this test is about links; who is given which
+	// map is given_test.go's.
+	svc.SetMapGrants(allGiven{repo})
 
 	owner := newMapsDBID(t)
 	mustExecMaps(t, db, `INSERT INTO users (id, email, display_name, password_hash) VALUES (?, ?, ?, ?)`,
@@ -101,7 +104,7 @@ func TestLinks_TreeFiltersPerViewer_Integration(t *testing.T) {
 		{"owner sees every link, the cycle placed once", int(permissions.RoleOwner), owner, "World(Barrow,Cellar,Isle(Port),Vault)"},
 		{"a named player follows the rules link, not the DM-only or fogged one", player, "u-mira", "World(Barrow,Isle(Port))"},
 		{"another player sees neither", player, "u-kael", "Isle(Port(World))"},
-		{"an anonymous viewer sees the public chain only", int(permissions.RoleNone), "", "Isle(Port(World))"},
+		{"an anonymous viewer owns no character, so is given no map", int(permissions.RoleNone), "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
