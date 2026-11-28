@@ -27,7 +27,7 @@ func TestMapGives_Integration(t *testing.T) {
 	for _, p := range []struct {
 		slug string
 		fsys fs.FS
-	}{{"maps", maps.MigrationsFS}, {"armory", armory.MigrationsFS}} {
+	}{{maps.PluginSlug, maps.MigrationsFS}, {armory.AddonSlug, armory.MigrationsFS}} {
 		sub, err := fs.Sub(p.fsys, database.PluginMigrationsSubdir)
 		if err != nil {
 			t.Fatal(err)
