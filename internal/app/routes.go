@@ -4787,7 +4787,10 @@ func (a *App) RegisterRoutes() {
 	relService := relations.NewRelationService(relRepo)
 	relService.SetMentionLinkProvider(&mentionLinkAdapter{svc: entityService})
 	// Players see a map only once it is given to a character of theirs.
-	mapsService.SetMapGrants(&mapGrantsAdapter{entities: entityService, relations: relService, members: campaignService, gives: armory.NewStashRepository(a.DB)})
+	// The give record comes from armory's service once it is built below;
+	// until then, and if it never is, no map is given.
+	mapGrants := &mapGrantsAdapter{entities: entityService, relations: relService, members: campaignService}
+	mapsService.SetMapGrants(mapGrants)
 	// Entity-privacy gate: hide private-entity nodes from the graph, and
 	// enforce entity privacy + campaign binding on the list.
 	relEntityGate := &entityAccessAdapter{svc: entityService}
@@ -4890,6 +4893,7 @@ func (a *App) RegisterRoutes() {
 		Places:     placeStore,
 		Members:    &armoryMemberDirectoryAdapter{svc: campaignService},
 	})
+	mapGrants.gives = stashSvc
 	// The hero's log reads game nights from sessions and keeps written lines in
 	// the armory's own table, so it is off while that migration is unhealthy.
 	if a.PluginHealth.IsHealthy(armory.AddonSlug) {

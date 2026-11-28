@@ -126,6 +126,11 @@ func (a Actor) SeesDmOnly() bool { return permissions.CanSeeDmOnly(a.Role) }
 
 // StashService defines the contract the handlers call.
 type StashService interface {
+	// MapGivesFor is the map a Director's give recorded on each of these
+	// Has Item lines, by line id (stash_give.go). It is what shows a Player
+	// a map.
+	MapGivesFor(ctx context.Context, campaignID string, relationIDs []int) (map[int]string, error)
+
 	StashesPage(ctx context.Context, campaignID string, a Actor) (*StashesPageView, error)
 	CreateStash(ctx context.Context, campaignID string, a Actor, in CreateStashInput) (*Stash, error)
 	UpdateStash(ctx context.Context, campaignID string, a Actor, id int, in UpdateStashInput) error

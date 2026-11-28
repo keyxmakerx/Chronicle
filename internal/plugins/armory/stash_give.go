@@ -214,6 +214,11 @@ func (s *stashService) playerNames(ctx context.Context, campaignID string, userI
 	return names
 }
 
+// MapGivesFor reads the give record for these lines.
+func (s *stashService) MapGivesFor(ctx context.Context, campaignID string, relationIDs []int) (map[int]string, error) {
+	return s.Repo.MapGivesFor(ctx, campaignID, relationIDs)
+}
+
 // givenMaps is the maps a give put on lines the character still holds, for
 // the Give box's "has it". It reads the give record, not the handout pages,
 // so a line someone added by hand is not shown as given.
