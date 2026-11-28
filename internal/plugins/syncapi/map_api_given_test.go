@@ -65,6 +65,12 @@ func (s stubMapSvcGiven) MapFilterFor(ctx context.Context, _ string, role int, u
 	}
 	return onlyMap1(), nil
 }
+func (stubMapSvcGiven) MapAudience(_ context.Context, _, mapID string) ([]string, error) {
+	if mapID == "map-1" {
+		return []string{"mira"}, nil
+	}
+	return []string{}, nil
+}
 func (stubMapSvcGiven) CanSeeMap(_ context.Context, _, mapID string, role int, userID string) (bool, error) {
 	return maps.SeesAllMaps(role) || (userID == "mira" && mapID == "map-1"), nil
 }
@@ -132,6 +138,48 @@ func TestMapAPI_PlayerSeesOnlyGivenMaps(t *testing.T) {
 				if !found && (!errors.As(err, &ae) || ae.Code != http.StatusNotFound) {
 					t.Errorf("%s: %v, want 404", id, err)
 				}
+			}
+		})
+	}
+}
+
+// Foundry asks Chronicle who holds a map rather than judging handouts itself.
+// Only a Director's key may ask: the answer names who was given what.
+func TestMapAPI_MapHolders(t *testing.T) {
+	cases := []struct {
+		name   string
+		role   campaigns.Role
+		mapID  string
+		status int
+		want   []string
+	}{
+		{"owner, given map", campaigns.RoleOwner, "map-1", http.StatusOK, []string{"mira"}},
+		{"owner, map given to no one", campaigns.RoleOwner, "map-2", http.StatusOK, []string{}},
+		{"scribe is refused", campaigns.RoleScribe, "map-1", http.StatusForbidden, nil},
+		{"player is refused", campaigns.RolePlayer, "map-1", http.StatusForbidden, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewMapAPIHandler(nil, stubMapSvcGiven{}, &stubDrawingSvcOwnerGate{}, &stubCampaignSvcOwnerGate{role: tc.role})
+			c, rec := newMapAPIContext(http.MethodGet, "/api/v1/campaigns/camp-1/maps/"+tc.mapID+"/holders", &APIKey{CampaignID: "camp-1", UserID: "u"})
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "mapID", Value: tc.mapID}})
+			err := h.MapHolders(c)
+			if tc.status != http.StatusOK {
+				var ae *apperror.AppError
+				if !errors.As(err, &ae) || ae.Code != tc.status {
+					t.Fatalf("err %v, want %d", err, tc.status)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct{ Holders []string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Holders == nil || len(got.Holders) != len(tc.want) || (len(tc.want) == 1 && got.Holders[0] != tc.want[0]) {
+				t.Fatalf("holders %v, want %v", got.Holders, tc.want)
 			}
 		})
 	}

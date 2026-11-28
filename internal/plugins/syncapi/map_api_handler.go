@@ -280,6 +280,27 @@ func (h *MapAPIHandler) GetMap(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// MapHolders lists the Players a map is given to, by the same rule that lets
+// them see it here: a character they own carries its handout, given by the
+// Director. Foundry opens the map's journal only to them, so it judges no
+// handout itself. Owner or co-DM keys only: it names who holds a map.
+// GET /api/v1/campaigns/:id/maps/:mapID/holders
+func (h *MapAPIHandler) MapHolders(c *echo.Context) error {
+	if !h.canAuthorDmOnly(c) {
+		return apperror.NewForbidden("owner or co-DM required")
+	}
+	m, err := h.requireMapInCampaign(c)
+	if err != nil {
+		return err
+	}
+	holders, err := h.mapSvc.MapAudience(c.Request().Context(), m.CampaignID, m.ID)
+	if err != nil {
+		slog.Error("api: map holders failed", slog.Any("error", err))
+		return apperror.NewInternal(fmt.Errorf("failed to load map holders"))
+	}
+	return c.JSON(http.StatusOK, map[string][]string{"holders": holders})
+}
+
 // --- Drawing CRUD ---
 
 // apiCreateDrawingRequest is the JSON body for creating a drawing via the API.

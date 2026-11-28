@@ -1570,6 +1570,38 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /campaigns/{campaignId}/maps/{mapId}/holders:
+    get:
+      tags: [Maps]
+      summary: List the players a map is given to
+      operationId: getMapHolders
+      description: >
+        The players who own a character carrying the map's handout, given by
+        the Director: the same people who may see the map in Chronicle. A sync
+        client shares the map with them only. Owner or co-DM keys; others get
+        403.
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - $ref: "#/components/parameters/mapId"
+      responses:
+        "200":
+          description: Holders' user ids
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  holders:
+                    type: array
+                    items:
+                      type: string
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /campaigns/{campaignId}/maps/{mapId}/drawings:
     get:
       tags: [Maps]
