@@ -31,6 +31,9 @@ func (g allGiven) GivenMapIDs(ctx context.Context, campaignID, _ string) (map[st
 }
 
 func (allGiven) MapHolders(context.Context, string, string) ([]string, error) { return nil, nil }
+func (allGiven) CurrentHolders(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
 
 // givenAllMapService is NewMapService with every map given to everyone.
 func givenAllMapService(repo MapRepository) MapService {
@@ -58,6 +61,9 @@ func (f fakeGrants) GivenMapIDs(_ context.Context, _, userID string) (map[string
 }
 
 func (f fakeGrants) MapHolders(_ context.Context, _, mapID string) ([]string, error) {
+	return f.holders[mapID], f.err
+}
+func (f fakeGrants) CurrentHolders(_ context.Context, _, mapID string) ([]string, error) {
 	return f.holders[mapID], f.err
 }
 

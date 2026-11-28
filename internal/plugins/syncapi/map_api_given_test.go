@@ -65,7 +65,7 @@ func (s stubMapSvcGiven) MapFilterFor(ctx context.Context, _ string, role int, u
 	}
 	return onlyMap1(), nil
 }
-func (stubMapSvcGiven) MapAudience(_ context.Context, _, mapID string) ([]string, error) {
+func (stubMapSvcGiven) MapHolders(_ context.Context, _, mapID string) ([]string, error) {
 	if mapID == "map-1" {
 		return []string{"mira"}, nil
 	}
@@ -90,6 +90,9 @@ func (miraGrants) GivenMapIDs(context.Context, string, string) (map[string]bool,
 	return map[string]bool{"map-1": true}, nil
 }
 func (miraGrants) MapHolders(context.Context, string, string) ([]string, error) { return nil, nil }
+func (miraGrants) CurrentHolders(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
 
 // A Player's browser session reaches the sync API as itself, so it lists and
 // opens only the maps given to a character of theirs; a Scribe sees them all.

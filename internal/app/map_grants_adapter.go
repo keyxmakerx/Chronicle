@@ -200,6 +200,7 @@ func (a *mapGrantsAdapter) directorCheck(ctx context.Context, campaignID string)
 	}, nil
 }
 
+// MapHolders is CurrentHolders remembered for holdersTTL, for live messages.
 func (a *mapGrantsAdapter) MapHolders(ctx context.Context, campaignID, mapID string) ([]string, error) {
 	key := campaignID + "/" + mapID
 	a.mu.Lock()
@@ -209,6 +210,22 @@ func (a *mapGrantsAdapter) MapHolders(ctx context.Context, campaignID, mapID str
 	}
 	a.mu.Unlock()
 
+	users, err := a.CurrentHolders(ctx, campaignID, mapID)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	if a.holders == nil {
+		a.holders = map[string]holdersEntry{}
+	}
+	a.holders[key] = holdersEntry{users: users, at: time.Now()}
+	a.mu.Unlock()
+	return users, nil
+}
+
+// CurrentHolders is every Player who owns a character carrying the map's
+// handout, read now.
+func (a *mapGrantsAdapter) CurrentHolders(ctx context.Context, campaignID, mapID string) ([]string, error) {
 	members, err := a.members.ListMembers(ctx, campaignID)
 	if err != nil {
 		return nil, err
@@ -226,11 +243,5 @@ func (a *mapGrantsAdapter) MapHolders(ctx context.Context, campaignID, mapID str
 			users = append(users, m.UserID)
 		}
 	}
-	a.mu.Lock()
-	if a.holders == nil {
-		a.holders = map[string]holdersEntry{}
-	}
-	a.holders[key] = holdersEntry{users: users, at: time.Now()}
-	a.mu.Unlock()
 	return users, nil
 }

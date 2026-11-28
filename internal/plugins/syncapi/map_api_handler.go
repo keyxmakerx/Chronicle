@@ -293,7 +293,7 @@ func (h *MapAPIHandler) MapHolders(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	holders, err := h.mapSvc.MapAudience(c.Request().Context(), m.CampaignID, m.ID)
+	holders, err := h.mapSvc.MapHolders(c.Request().Context(), m.CampaignID, m.ID)
 	if err != nil {
 		slog.Error("api: map holders failed", slog.Any("error", err))
 		return apperror.NewInternal(fmt.Errorf("failed to load map holders"))

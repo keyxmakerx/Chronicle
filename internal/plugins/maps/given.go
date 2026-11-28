@@ -26,8 +26,10 @@ type MapGrants interface {
 	// handout of.
 	GivenMapIDs(ctx context.Context, campaignID, userID string) (map[string]bool, error)
 	// MapHolders is every user who owns a character carrying the map's
-	// handout, for live messages about the map.
+	// handout, for live messages about the map. It may lag a few seconds.
 	MapHolders(ctx context.Context, campaignID, mapID string) ([]string, error)
+	// CurrentHolders is the same list read fresh, for a decision to share.
+	CurrentHolders(ctx context.Context, campaignID, mapID string) ([]string, error)
 }
 
 // SeesAllMaps reports whether a viewer of this (promoted visibility) role sees
@@ -102,6 +104,23 @@ func (s *mapService) MapAudience(ctx context.Context, campaignID, mapID string) 
 		return []string{}, nil
 	}
 	holders, err := s.grants.MapHolders(ctx, campaignID, mapID)
+	if err != nil {
+		return nil, fmt.Errorf("map holders: %w", err)
+	}
+	if holders == nil {
+		holders = []string{}
+	}
+	return holders, nil
+}
+
+// MapHolders is the Players a map is given to, read fresh: a sync client
+// shares the map with them, so a give or take-back a moment ago must count.
+// Unwired, it is nobody.
+func (s *mapService) MapHolders(ctx context.Context, campaignID, mapID string) ([]string, error) {
+	if s.grants == nil {
+		return []string{}, nil
+	}
+	holders, err := s.grants.CurrentHolders(ctx, campaignID, mapID)
 	if err != nil {
 		return nil, fmt.Errorf("map holders: %w", err)
 	}

@@ -124,10 +124,12 @@ type MapService interface {
 	// MapFilterFor is which maps the viewer may know about at all (given.go):
 	// every map for a Scribe or above, else the maps given to a character
 	// the user owns. CanSeeMap asks for one map. MapAudience is the Players who
-	// may hear live news of a map. Every user-facing map read asks first.
+	// may hear live news of a map; MapHolders is the same people read fresh,
+	// for a decision to share the map. Every user-facing map read asks first.
 	MapFilterFor(ctx context.Context, campaignID string, role int, userID string) (MapFilter, error)
 	CanSeeMap(ctx context.Context, campaignID, mapID string, role int, userID string) (bool, error)
 	MapAudience(ctx context.Context, campaignID, mapID string) ([]string, error)
+	MapHolders(ctx context.Context, campaignID, mapID string) ([]string, error)
 	// PlayerImage renders (or reads from cache) the player copy of the map's
 	// picture as JPEG. It errors rather than ever returning the original.
 	PlayerImage(ctx context.Context, m *Map) ([]byte, error)
