@@ -1,24 +1,21 @@
 package app
 
 // map_grants_adapter.go tells the maps plugin which maps have been given to
-// whom. A map is given as its handout item (armory's Give, see
-// armory_give_adapters.go): an item page named "Map: <name>" that points at
-// the map and carries the handout marker. A player sees a map while a
-// character they own holds that item on a "Has Item" line the player can see
-// and the Director made: the Owner or a co-DM, as Give does. Anyone who can
-// edit a character can add a Has Item line by hand, so a line made by anyone
-// else gives nothing, and a player who re-adds a line the GM took back gets
-// nothing either.
+// whom. A map is given only by armory's Give, which records the map the
+// Director picked against the Has Item line it made (armory_map_gives). A
+// player sees a map while a character they own holds such a line: one they
+// can see, holding at least one, and made by someone who is the Director now
+// (the Owner or a co-DM). The handout page's own fields name nothing, so a
+// page set up beforehand, a line added by hand, or a line's metadata rewritten
+// later grants nothing.
 
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/permissions"
-	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
@@ -37,6 +34,11 @@ type mapGrantsAdapter struct {
 		ListMembers(ctx context.Context, campaignID string) ([]campaigns.CampaignMember, error)
 		IsUserDmGranted(ctx context.Context, campaignID, userID string) (bool, error)
 	}
+	// gives is armory's record of which map a give put on which line. Unset,
+	// nothing is given.
+	gives interface {
+		MapGivesFor(ctx context.Context, campaignID string, relationIDs []int) (map[int]string, error)
+	}
 
 	mu      sync.Mutex
 	holders map[string]holdersEntry
@@ -49,22 +51,9 @@ type holdersEntry struct {
 
 var _ maps.MapGrants = (*mapGrantsAdapter)(nil)
 
-// handoutMapOf returns the map a held item is the handout of, or "". The
-// marker is checked as well as the assigned map, so an item someone merely
-// pointed at a map grants nothing.
-func handoutMapOf(e *entities.Entity) string {
-	if e == nil || e.MapID == nil || *e.MapID == "" {
-		return ""
-	}
-	if v, _ := e.FieldsData[handoutMarkerField].(string); v != *e.MapID {
-		return ""
-	}
-	return *e.MapID
-}
-
 func (a *mapGrantsAdapter) GivenMapIDs(ctx context.Context, campaignID, userID string) (map[string]bool, error) {
 	out := map[string]bool{}
-	if userID == "" {
+	if userID == "" || a.gives == nil {
 		return out, nil
 	}
 	owned, err := a.entities.ListByOwner(ctx, campaignID, userID)
@@ -77,14 +66,11 @@ func (a *mapGrantsAdapter) GivenMapIDs(ctx context.Context, campaignID, userID s
 		if err != nil {
 			return nil, err
 		}
+		var lines []int
 		for _, r := range rels {
-			// Only a handout's name is looked up, so ordinary items cost
-			// nothing; a Director-only line is one the player can't see.
-			if r.RelationType != hasItemType || r.DmOnly || !strings.HasPrefix(r.TargetEntityName, armory.HandoutPrefix) {
-				continue
-			}
-			// A line held at zero (mid-move, before it is dropped) holds nothing.
-			if carriedQuantity(r.Metadata) < 1 {
+			// A Director-only line is one the player can't see; a line held
+			// at zero (mid-move, before it is dropped) holds nothing.
+			if r.RelationType != hasItemType || r.DmOnly || carriedQuantity(r.Metadata) < 1 {
 				continue
 			}
 			if directors == nil {
@@ -96,19 +82,19 @@ func (a *mapGrantsAdapter) GivenMapIDs(ctx context.Context, campaignID, userID s
 			if err != nil {
 				return nil, err
 			}
-			if !ok {
-				continue
+			if ok {
+				lines = append(lines, r.ID)
 			}
-			e, err := a.entities.GetByID(ctx, r.TargetEntityID)
-			if err != nil {
-				continue
-			}
-			if e.CampaignID != campaignID {
-				continue
-			}
-			if id := handoutMapOf(e); id != "" {
-				out[id] = true
-			}
+		}
+		if len(lines) == 0 {
+			continue
+		}
+		given, err := a.gives.MapGivesFor(ctx, campaignID, lines)
+		if err != nil {
+			return nil, err
+		}
+		for _, mapID := range given {
+			out[mapID] = true
 		}
 	}
 	return out, nil

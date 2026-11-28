@@ -12,14 +12,10 @@ import (
 type grantsEntities struct {
 	entities.EntityService
 	owned map[string][]entities.Entity // user -> characters
-	byID  map[string]*entities.Entity
 }
 
 func (g grantsEntities) ListByOwner(_ context.Context, _, user string) ([]entities.Entity, error) {
 	return g.owned[user], nil
-}
-func (g grantsEntities) GetByID(_ context.Context, id string) (*entities.Entity, error) {
-	return g.byID[id], nil
 }
 
 type grantsRelations struct {
@@ -42,42 +38,46 @@ func (g grantsMembers) IsUserDmGranted(_ context.Context, _, user string) (bool,
 	return user == "codm", nil
 }
 
-func handout(id, mapID, marker string) *entities.Entity {
-	return &entities.Entity{ID: id, CampaignID: "c1", Name: "Map: " + mapID, MapID: &mapID,
-		FieldsData: map[string]any{handoutMarkerField: marker}}
+// grantsGives is armory's give record: line id -> map id.
+type grantsGives map[int]string
+
+func (g grantsGives) MapGivesFor(_ context.Context, _ string, ids []int) (map[int]string, error) {
+	out := map[int]string{}
+	for _, id := range ids {
+		if m, ok := g[id]; ok {
+			out[id] = m
+		}
+	}
+	return out, nil
 }
 
-// A Player sees a map while a character they own holds its handout on a line
-// they can see: not a Director-only line, not an item merely pointed at the
-// map, not another campaign's page.
+var everyone = grantsMembers{
+	{UserID: "mira", Role: campaigns.RolePlayer}, {UserID: "bram", Role: campaigns.RolePlayer},
+	{UserID: "sam", Role: campaigns.RoleScribe}, {UserID: "gm", Role: campaigns.RoleOwner},
+	{UserID: "codm", Role: campaigns.RolePlayer},
+}
+
+func line(id int, by string) relations.Relation {
+	return relations.Relation{ID: id, RelationType: hasItemType, TargetEntityID: "hm", TargetEntityName: "Map: m", CreatedBy: by}
+}
+
+func mira(lines ...relations.Relation) *mapGrantsAdapter {
+	return &mapGrantsAdapter{
+		entities:  grantsEntities{owned: map[string][]entities.Entity{"mira": {{ID: "hero"}}, "bram": {{ID: "bram-hero"}}}},
+		relations: grantsRelations{byEntity: map[string][]relations.Relation{"hero": lines}},
+		members:   everyone,
+	}
+}
+
+// A Player sees a map while a character they own holds a line a give
+// recorded. Only the record names the map: not the handout page, not the
+// line's name or metadata.
 func TestMapGrantsAdapter(t *testing.T) {
-	plain := handout("i-plain", "m3", "")
-	foreign := handout("i-foreign", "m4", "m4")
-	foreign.CampaignID = "c2"
-	ents := grantsEntities{
-		owned: map[string][]entities.Entity{"mira": {{ID: "hero"}}, "bram": {{ID: "bram-hero"}}},
-		byID: map[string]*entities.Entity{
-			"i-m1": handout("i-m1", "m1", "m1"), "i-m2": handout("i-m2", "m2", "m2"),
-			"i-plain": plain, "i-foreign": foreign,
-		},
-	}
-	rel := func(target, name string, dmOnly bool) relations.Relation {
-		return relations.Relation{RelationType: hasItemType, TargetEntityID: target, TargetEntityName: name, DmOnly: dmOnly, CreatedBy: "gm"}
-	}
-	rels := grantsRelations{byEntity: map[string][]relations.Relation{
-		"hero": {
-			rel("i-m1", "Map: m1", false),
-			rel("i-m2", "Map: m2", true), // a Director-only line
-			rel("i-plain", "Map: m3", false),
-			rel("i-foreign", "Map: m4", false),
-			{RelationType: "Knows", TargetEntityID: "i-m2", TargetEntityName: "Map: m2"},
-		},
-	}}
-	a := &mapGrantsAdapter{entities: ents, relations: rels, members: grantsMembers{
-		{UserID: "mira", Role: campaigns.RolePlayer}, {UserID: "bram", Role: campaigns.RolePlayer},
-		{UserID: "sam", Role: campaigns.RoleScribe}, {UserID: "gm", Role: campaigns.RoleOwner},
-		{UserID: "codm", Role: campaigns.RolePlayer},
-	}}
+	dmOnly := line(2, "gm")
+	dmOnly.DmOnly = true
+	a := mira(line(1, "gm"), dmOnly, line(3, "gm"),
+		relations.Relation{ID: 4, RelationType: "Knows", CreatedBy: "gm"})
+	a.gives = grantsGives{1: "m1", 2: "m2", 4: "m4"} // line 3 was never a give
 
 	got, err := a.GivenMapIDs(context.Background(), "c1", "mira")
 	if err != nil {
@@ -92,41 +92,34 @@ func TestMapGrantsAdapter(t *testing.T) {
 	if got, _ := a.GivenMapIDs(context.Background(), "c1", ""); len(got) != 0 {
 		t.Fatalf("no user was given %v, want none", got)
 	}
-	holders, err := a.MapHolders(context.Background(), "c1", "m1")
+	holders, err := a.CurrentHolders(context.Background(), "c1", "m1")
 	if err != nil || len(holders) != 1 || holders[0] != "mira" {
 		t.Fatalf("holders of m1 = %v %v, want [mira]", holders, err)
 	}
+	a.gives = nil
+	if got, _ := a.GivenMapIDs(context.Background(), "c1", "mira"); len(got) != 0 {
+		t.Fatalf("with no give record wired, mira was given %v", got)
+	}
 }
 
-// Only a line the Director made is a give. Anyone who can edit a character
-// can add a Has Item line by hand: a Scribe, or the player re-adding a line
-// the GM took back. Neither may show the map.
+// A recorded line counts only while its maker is the Director now. A give
+// line whose maker left or was demoted stops counting.
 func TestMapGrantsAdapter_OnlyTheDirectorGives(t *testing.T) {
-	ents := grantsEntities{
-		owned: map[string][]entities.Entity{"mira": {{ID: "hero"}}},
-		byID:  map[string]*entities.Entity{"i-m1": handout("i-m1", "m1", "m1")},
-	}
-	members := grantsMembers{
-		{UserID: "mira", Role: campaigns.RolePlayer}, {UserID: "sam", Role: campaigns.RoleScribe},
-		{UserID: "gm", Role: campaigns.RoleOwner}, {UserID: "codm", Role: campaigns.RolePlayer},
-	}
 	cases := []struct {
 		name, creator string
 		want          bool
 	}{
 		{"the Owner's give", "gm", true},
 		{"a co-DM's give", "codm", true},
-		{"a line a Scribe added by hand", "sam", false},
-		{"the player re-adding the line", "mira", false},
+		{"a Scribe's line", "sam", false},
+		{"the player's own line", "mira", false},
 		{"a creator who left the campaign", "gone", false},
 		{"no recorded creator", "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rels := grantsRelations{byEntity: map[string][]relations.Relation{"hero": {{
-				RelationType: hasItemType, TargetEntityID: "i-m1", TargetEntityName: "Map: m1", CreatedBy: tc.creator,
-			}}}}
-			a := &mapGrantsAdapter{entities: ents, relations: rels, members: members}
+			a := mira(line(1, tc.creator))
+			a.gives = grantsGives{1: "m1"}
 			got, err := a.GivenMapIDs(context.Background(), "c1", "mira")
 			if err != nil {
 				t.Fatal(err)
@@ -138,18 +131,33 @@ func TestMapGrantsAdapter_OnlyTheDirectorGives(t *testing.T) {
 	}
 }
 
+// Every way to make a line look like a handout without a give gives nothing:
+// a page pointed at the map with the marker (by a Scribe, before or after a
+// lock), a plain item renamed "Map: …", a Director-made line whose metadata
+// was rewritten to name a map. None of these writes the give record.
+func TestMapGrantsAdapter_NothingButAGiveCounts(t *testing.T) {
+	rewritten := line(1, "gm")
+	rewritten.Metadata = []byte(`{"quantity":1,"chronicle_map_handout":"m1","map_id":"m1"}`)
+	renamed := line(2, "gm")
+	renamed.TargetEntityName = "Map: Secret Vault"
+	a := mira(rewritten, renamed)
+	a.gives = grantsGives{}
+	got, err := a.GivenMapIDs(context.Background(), "c1", "mira")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("lines with no give showed %v", got)
+	}
+}
+
 // A line held at zero (mid-move, before it is dropped) holds nothing.
 func TestMapGrantsAdapter_ZeroQuantityHoldsNothing(t *testing.T) {
-	ents := grantsEntities{
-		owned: map[string][]entities.Entity{"mira": {{ID: "hero"}}},
-		byID:  map[string]*entities.Entity{"i-m1": handout("i-m1", "m1", "m1")},
-	}
-	members := grantsMembers{{UserID: "mira", Role: campaigns.RolePlayer}, {UserID: "gm", Role: campaigns.RoleOwner}}
 	for meta, want := range map[string]bool{`{"quantity":0}`: false, `{"quantity":1}`: true, `{}`: true, ``: true, `not json`: false} {
-		rels := grantsRelations{byEntity: map[string][]relations.Relation{"hero": {{
-			RelationType: hasItemType, TargetEntityID: "i-m1", TargetEntityName: "Map: m1", CreatedBy: "gm", Metadata: []byte(meta),
-		}}}}
-		a := &mapGrantsAdapter{entities: ents, relations: rels, members: members}
+		l := line(1, "gm")
+		l.Metadata = []byte(meta)
+		a := mira(l)
+		a.gives = grantsGives{1: "m1"}
 		got, err := a.GivenMapIDs(context.Background(), "c1", "mira")
 		if err != nil {
 			t.Fatal(err)

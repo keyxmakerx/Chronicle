@@ -233,7 +233,7 @@ func TestGive_Rejections(t *testing.T) {
 			if code(err) != tc.want {
 				t.Fatalf("got %v (code %d), want %d", err, code(err), tc.want)
 			}
-			if len(g.repo.moves) != 0 || g.carried("c2", "i1") != 0 || len(g.hand.made) != 0 || len(g.events.got) != 0 || len(g.notify.users) != 0 {
+			if len(g.repo.moves) != 0 || g.carried("c2", "i1") != 0 || len(g.hand.made) != 0 || len(g.events.got) != 0 || len(g.notify.users) != 0 || len(g.repo.mapGives) != 0 {
 				t.Fatal("a refused give changed something")
 			}
 		})
@@ -294,6 +294,55 @@ func TestGive_MapReplacesALineSomeoneElseMade(t *testing.T) {
 	if len(lines) != 1 || lines[0].CreatedBy != "gm" || g.carried("c2", "hm1") != 1 {
 		t.Fatalf("after the second give: %d line(s), made by %q, carried %d; want one line by gm holding 1",
 			len(lines), lines[0].CreatedBy, g.carried("c2", "hm1"))
+	}
+}
+
+// The give records which map went onto which line: that record, not the
+// handout page, is what shows the player the map. A plain item records none,
+// and a line replaced on a second give gets the record afresh.
+func TestGive_RecordsTheMapOnTheLine(t *testing.T) {
+	g := newGiveFx()
+	ctx := context.Background()
+	if _, err := g.svc.Give(ctx, "camp", gm, GiveInput{CharacterID: "c2", ItemID: "i1", Quantity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.repo.mapGives) != 0 {
+		t.Fatalf("a plain item recorded %v", g.repo.mapGives)
+	}
+	if _, err := g.svc.Give(ctx, "camp", gm, GiveInput{CharacterID: "c2", MapID: "m1", Quantity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	var line int
+	for _, r := range g.rels.rels["c2"] {
+		if r.ItemEntityID == "hm1" {
+			line = r.ID
+		}
+	}
+	if g.repo.mapGives[line] != "m1" || len(g.repo.mapGives) != 1 {
+		t.Fatalf("gives %v, want line %d -> m1", g.repo.mapGives, line)
+	}
+}
+
+// Splitting a given handout between heroes moves copies onto a new line,
+// which no give recorded: the receiving hero's player does not get the map
+// until the Director gives it to them.
+func TestGive_SplitLineCarriesNoGive(t *testing.T) {
+	g := newGiveFx()
+	ctx := context.Background()
+	if _, err := g.svc.Give(ctx, "camp", gm, GiveInput{CharacterID: "c2", MapID: "m1", Quantity: 2}); err != nil {
+		t.Fatal(err)
+	}
+	g.fx.dir.ents["hm1"] = &EntityRef{ID: "hm1", Name: "Map: Dungeon", IsItem: true}
+	if _, err := g.svc.Move(ctx, "camp", gm, MoveInput{Kind: MoveKindItem, ItemEntityID: "hm1", Quantity: 1, From: charEP("c2"), To: charEP("c1")}); err != nil {
+		t.Fatal(err)
+	}
+	if g.carried("c1", "hm1") != 1 {
+		t.Fatalf("c1 holds %d", g.carried("c1", "hm1"))
+	}
+	for _, r := range g.rels.rels["c1"] {
+		if _, ok := g.repo.mapGives[r.ID]; ok {
+			t.Fatalf("the split line %d carries the give %v", r.ID, g.repo.mapGives)
+		}
 	}
 }
 
@@ -440,6 +489,30 @@ func TestGive_HistoryFailureStillReportsTheGive(t *testing.T) {
 	}
 	if g.carried("c2", "i1") != 1 {
 		t.Fatal("item not given")
+	}
+}
+
+// The Give box says a hero has a map only when a give put it there: a line
+// to the handout that a player added by hand is not "has it".
+func TestGiveDialog_HasItOnlyFromAGive(t *testing.T) {
+	g := newGiveFx()
+	ctx := context.Background()
+	g.dir.ents["hm1"] = &EntityRef{ID: "hm1", Name: "Map: Dungeon", IsItem: true, HandoutMapID: "m1"}
+	if _, err := g.rels.Create(ctx, "camp", "c2", "hm1", "u2", []byte(`{"quantity":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	v, err := g.svc.GiveDialog(ctx, "camp", gm, "c2", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.HeldMaps) != 0 {
+		t.Fatalf("a hand-made line shows as given: %v", v.HeldMaps)
+	}
+	if _, err := g.svc.Give(ctx, "camp", gm, GiveInput{CharacterID: "c2", MapID: "m1", Quantity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err = g.svc.GiveDialog(ctx, "camp", gm, "c2", "", ""); err != nil || !v.HeldMaps["m1"] {
+		t.Fatalf("after the give: %v %v, want m1", v.HeldMaps, err)
 	}
 }
 

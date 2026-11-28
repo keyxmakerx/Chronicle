@@ -26,6 +26,7 @@ type fakeStashRepo struct {
 	downtime   bool
 	failInsert bool
 	failCredit bool // makes every credit fail, to exercise the restore path
+	mapGives   map[int]string
 }
 
 func newFakeRepo() *fakeStashRepo {
@@ -131,6 +132,22 @@ func (r *fakeStashRepo) InsertMove(_ context.Context, m *Move) error {
 	c := *m
 	r.moves = append(r.moves, &c)
 	return nil
+}
+func (r *fakeStashRepo) RecordMapGive(_ context.Context, _ string, relationID int, mapID, _ string) error {
+	if r.mapGives == nil {
+		r.mapGives = map[int]string{}
+	}
+	r.mapGives[relationID] = mapID
+	return nil
+}
+func (r *fakeStashRepo) MapGivesFor(_ context.Context, _ string, ids []int) (map[int]string, error) {
+	out := map[int]string{}
+	for _, id := range ids {
+		if m, ok := r.mapGives[id]; ok {
+			out[id] = m
+		}
+	}
+	return out, nil
 }
 func (r *fakeStashRepo) GetMove(_ context.Context, campaignID string, id int64) (*Move, error) {
 	for _, m := range r.moves {

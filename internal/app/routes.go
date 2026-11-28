@@ -4787,7 +4787,7 @@ func (a *App) RegisterRoutes() {
 	relService := relations.NewRelationService(relRepo)
 	relService.SetMentionLinkProvider(&mentionLinkAdapter{svc: entityService})
 	// Players see a map only once it is given to a character of theirs.
-	mapsService.SetMapGrants(&mapGrantsAdapter{entities: entityService, relations: relService, members: campaignService})
+	mapsService.SetMapGrants(&mapGrantsAdapter{entities: entityService, relations: relService, members: campaignService, gives: armory.NewStashRepository(a.DB)})
 	// Entity-privacy gate: hide private-entity nodes from the graph, and
 	// enforce entity privacy + campaign binding on the list.
 	relEntityGate := &entityAccessAdapter{svc: entityService}

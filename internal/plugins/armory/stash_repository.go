@@ -49,6 +49,13 @@ type StashRepository interface {
 
 	// InsertMove writes a history row and sets its ID.
 	InsertMove(ctx context.Context, m *Move) error
+
+	// RecordMapGive notes that a give put mapID on the Has Item line
+	// relationID. Only Give calls it; it is what lets a Player see the map.
+	RecordMapGive(ctx context.Context, campaignID string, relationID int, mapID, givenBy string) error
+	// MapGivesFor is the map each of these lines was given with, by line id.
+	// Lines with no give are left out.
+	MapGivesFor(ctx context.Context, campaignID string, relationIDs []int) (map[int]string, error)
 	// GetMove returns one move in the campaign, or NotFound.
 	GetMove(ctx context.Context, campaignID string, id int64) (*Move, error)
 	// SettleMove records the outcome of a PENDING move. It reports false when
@@ -339,6 +346,46 @@ func (r *stashRepository) InsertMove(ctx context.Context, m *Move) error {
 	}
 	m.ID = id
 	return nil
+}
+
+func (r *stashRepository) RecordMapGive(ctx context.Context, campaignID string, relationID int, mapID, givenBy string) error {
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO armory_map_gives (relation_id, campaign_id, map_id, given_by) VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE map_id = VALUES(map_id), given_by = VALUES(given_by)`,
+		relationID, campaignID, mapID, givenBy)
+	if err != nil {
+		return fmt.Errorf("recording map give: %w", err)
+	}
+	return nil
+}
+
+func (r *stashRepository) MapGivesFor(ctx context.Context, campaignID string, relationIDs []int) (map[int]string, error) {
+	out := map[int]string{}
+	if len(relationIDs) == 0 {
+		return out, nil
+	}
+	args := []any{campaignID}
+	marks := make([]string, len(relationIDs))
+	for i, id := range relationIDs {
+		marks[i] = "?"
+		args = append(args, id)
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT relation_id, map_id FROM armory_map_gives
+		 WHERE campaign_id = ? AND relation_id IN (`+strings.Join(marks, ",")+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading map gives: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var mapID string
+		if err := rows.Scan(&id, &mapID); err != nil {
+			return nil, fmt.Errorf("scanning map give: %w", err)
+		}
+		out[id] = mapID
+	}
+	return out, rows.Err()
 }
 
 const moveSelect = `SELECT id, campaign_id, kind, COALESCE(item_entity_id, ''), COALESCE(quantity, 0),
