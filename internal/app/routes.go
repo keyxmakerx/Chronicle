@@ -51,6 +51,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herochangeschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herolevelupschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/layoutschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/pinschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/practiceschema"
@@ -5146,6 +5147,14 @@ func (a *App) RegisterRoutes() {
 	// with the same service and acting-as rule as the stash calls. Its routes
 	// are registered above and read this at request time.
 	syncAPIHandler.SetShopBuyer(&syncShopBuyAPIAdapter{actors: stashAPI, buy: shopBuySvc})
+	// The level-up hold: its table has its own schema, so while that is
+	// unhealthy the routes stay unwired (404) and no hero is ever held.
+	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
+		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{
+			actors: stashAPI, hero: entityService,
+			holds: entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB)),
+		})
+	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
 		URL: func(campaignID, entityID string) string {

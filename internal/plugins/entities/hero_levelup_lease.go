@@ -13,7 +13,7 @@ import (
 // its holder stops renewing it, so a closed browser frees the hero.
 
 // LevelUpLeaseTTL is how long a hold lasts without a renewal.
-const LevelUpLeaseTTL = 5 * time.Minute
+const LevelUpLeaseTTL = 2 * time.Minute
 
 // The sides that can hold a hero.
 const (

@@ -1,0 +1,82 @@
+package entities
+
+import (
+	"context"
+	"time"
+)
+
+// LevelUpHoldService applies the level-up hold rule to the stored hold. It
+// decides nothing the rule in hero_levelup_lease.go does not; it adds who may
+// ask (the hero's own player or a Director) and the store's atomic write.
+type LevelUpHoldService struct {
+	store LevelUpLeaseStore
+	now   func() time.Time
+}
+
+// NewLevelUpHoldService creates the service over a store.
+func NewLevelUpHoldService(store LevelUpLeaseStore) *LevelUpHoldService {
+	return &LevelUpHoldService{store: store, now: time.Now}
+}
+
+// mayLevel reports whether userID may level this hero up: its claimed player
+// or a Director.
+func mayLevel(e *Entity, userID string, director bool) bool {
+	if director {
+		return true
+	}
+	return e != nil && e.OwnerUserID != nil && userID != "" && *e.OwnerUserID == userID
+}
+
+// Hold asks for the hero's hold, or renews the caller's own. A person who may
+// not level this hero is refused. Losing a race to another asker reads as held
+// by whoever won, never as an error.
+func (s *LevelUpHoldService) Hold(ctx context.Context, e *Entity, side, userID string, director, takeover bool) (LeaseDecision, error) {
+	if !mayLevel(e, userID, director) {
+		return LeaseDecision{Verdict: LeaseRefused}, nil
+	}
+	cur, err := s.store.Get(ctx, e.ID)
+	if err != nil {
+		return LeaseDecision{}, err
+	}
+	d := DecideLease(cur, e.ID, s.now(), side, userID, director, takeover)
+	if d.Verdict != LeaseGranted && d.Verdict != LeaseRenewed {
+		return d, nil
+	}
+	stored, err := s.store.Put(ctx, e.CampaignID, cur, d.Lease)
+	if err != nil {
+		return LeaseDecision{}, err
+	}
+	if stored {
+		return d, nil
+	}
+	now, err := s.store.Get(ctx, e.ID)
+	if err != nil {
+		return LeaseDecision{}, err
+	}
+	if now == nil {
+		return LeaseDecision{Verdict: LeaseHeld}, nil
+	}
+	return LeaseDecision{Verdict: LeaseHeld, Lease: *now}, nil
+}
+
+// Status is the hold standing on the hero now, or nil when it is free.
+func (s *LevelUpHoldService) Status(ctx context.Context, e *Entity) (*LevelUpLease, error) {
+	cur, err := s.store.Get(ctx, e.ID)
+	if err != nil || !cur.Active(s.now()) {
+		return nil, err
+	}
+	return cur, nil
+}
+
+// Release ends the hold when the caller holds it or is a Director. It reports
+// whether the hero is now free by the caller's doing.
+func (s *LevelUpHoldService) Release(ctx context.Context, e *Entity, userID string, director bool) (bool, error) {
+	cur, err := s.store.Get(ctx, e.ID)
+	if err != nil {
+		return false, err
+	}
+	if cur.Active(s.now()) && !MayReleaseLease(cur, userID, director) {
+		return false, nil
+	}
+	return true, s.store.Delete(ctx, e.ID)
+}

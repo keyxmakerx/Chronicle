@@ -151,6 +151,11 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	cg.PUT("/entities/:entityID/system-state/:system/:key", api.PutSystemState, RequirePermission(PermWrite))
 	cg.GET("/entities/:entityID/permissions", api.GetEntityPermissions, RequirePermission(PermRead))
 	cg.PUT("/entities/:entityID/permissions", api.SetEntityPermissions, RequirePermission(PermWrite))
+	// The level-up hold: one side at a time levels a hero up.
+	cg.GET("/entities/:entityID/levelup-hold", api.GetLevelUpHold, RequirePermission(PermRead))
+	cg.POST("/entities/:entityID/levelup-hold", api.TakeLevelUpHold, RequirePermission(PermWrite))
+	cg.PUT("/entities/:entityID/levelup-hold", api.TakeLevelUpHold, RequirePermission(PermWrite))
+	cg.DELETE("/entities/:entityID/levelup-hold", api.ReleaseLevelUpHold, RequirePermission(PermWrite))
 
 	// DM Screen for the Foundry module. The provider refuses players and
 	// keeps the downtime switch owner-only; see dm_screen_api.go.
