@@ -123,7 +123,7 @@ func (h *AdminAIHandler) Key(c *echo.Context) error {
 		return apperror.NewBadRequest("that isn't a key")
 	}
 	act := c.Param("act")
-	k, err := h.svc.AdminKey(c.Request().Context(), id, act)
+	k, err := h.svc.AdminKey(c.Request().Context(), auth.GetUserID(c), id, act)
 	if err != nil {
 		return err
 	}
@@ -229,6 +229,14 @@ func keyWho(k connector.KeyRow) string {
 
 func keyState(k connector.KeyRow) string {
 	if k.PausedAt != nil {
+		switch k.PausedLevel {
+		case connector.PauseAdmin:
+			return "Paused by a site admin"
+		case connector.PauseOwner:
+			return "Paused by the campaign owner"
+		case connector.PauseSelf:
+			return "Paused by the key's holder"
+		}
 		return "Paused"
 	}
 	return ""

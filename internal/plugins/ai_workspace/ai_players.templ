@@ -82,24 +82,27 @@ templ aiPlayerKeyRow(p PlayersView, k connector.KeyRow) {
 				<b>{ k.PersonName }</b>
 				<span class="aic-hint">{ playerKeyLine(k) }</span>
 			</span>
-			<button
-				type="button"
-				class="quiet-word"
-				hx-post={ fmt.Sprintf("/campaigns/%s/ai/players/%d", p.CampaignID, k.ID) }
-				if k.PausedAt != nil {
-					hx-vals={ `{"act":"resume"}` }
-				} else {
-					hx-vals={ `{"act":"pause"}` }
-				}
-				hx-target="#ai-players"
-				hx-swap="outerHTML"
-			>
-				if k.PausedAt != nil {
-					Let it back
-				} else {
-					Pause
-				}
-			</button>
+			// No button while a site admin's pause is in force; the line says why.
+			if k.ResumableBy(connector.PauseOwner) {
+				<button
+					type="button"
+					class="quiet-word"
+					hx-post={ fmt.Sprintf("/campaigns/%s/ai/players/%d", p.CampaignID, k.ID) }
+					if k.PausedAt != nil {
+						hx-vals={ `{"act":"resume"}` }
+					} else {
+						hx-vals={ `{"act":"pause"}` }
+					}
+					hx-target="#ai-players"
+					hx-swap="outerHTML"
+				>
+					if k.PausedAt != nil {
+						Let it back
+					} else {
+						Pause
+					}
+				</button>
+			}
 			<button type="button" class="quiet-word aic-bad" x-show="!asking" @click="asking = true">Disconnect</button>
 		</div>
 		<div class="aic-ask" x-show="asking" x-cloak>

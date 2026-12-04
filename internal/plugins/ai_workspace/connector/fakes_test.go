@@ -23,10 +23,10 @@ type memRepo struct {
 func (r *memRepo) Replace(_ context.Context, c *Connection) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	c.PausedAt = nil
+	c.PausedAt, c.PausedBy, c.PausedLevel = nil, "", ""
 	for _, old := range r.conns {
 		if old.CampaignID == c.CampaignID && old.UserID == c.UserID {
-			c.PausedAt = old.PausedAt
+			c.PausedAt, c.PausedBy, c.PausedLevel = old.PausedAt, old.PausedBy, old.PausedLevel
 		}
 		if old.CampaignID == c.CampaignID && old.UserID == c.UserID && old.RevokedAt == nil {
 			t := c.CreatedAt
@@ -102,12 +102,16 @@ func (r *memRepo) RevokeGuestKeys(_ context.Context, at time.Time) (int64, error
 	return n, nil
 }
 
-func (r *memRepo) SetPaused(_ context.Context, campaignID string, id int64, at *time.Time) error {
+func (r *memRepo) SetPaused(_ context.Context, campaignID string, id int64, p *Pause) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, c := range r.conns {
 		if c.CampaignID == campaignID && c.ID == id && c.RevokedAt == nil {
-			c.PausedAt = at
+			c.PausedAt, c.PausedBy, c.PausedLevel = nil, "", ""
+			if p != nil {
+				at := p.At
+				c.PausedAt, c.PausedBy, c.PausedLevel = &at, p.By, p.Level
+			}
 		}
 	}
 	return nil

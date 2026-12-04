@@ -265,21 +265,52 @@ func (s *Service) Authenticate(ctx context.Context, campaignID, raw string) (*Co
 }
 
 // Pause stops the campaign's connection id at once, keeping its key and what
-// it asked for; Resume brings it back.
+// it asked for; Resume brings it back. The owner's own key is paused by its
+// holder, so anyone above them (the owner is the only one in the campaign)
+// can lift it too.
 func (s *Service) Pause(ctx context.Context, campaignID, userID string, id int64) error {
-	if _, err := s.ownCurrent(ctx, campaignID, userID, id); err != nil {
+	c, err := s.ownCurrent(ctx, campaignID, userID, id)
+	if err != nil {
 		return err
 	}
-	at := s.now().UTC().Truncate(time.Second)
-	return s.repo.SetPaused(ctx, campaignID, id, &at)
+	return s.pauseKey(ctx, c, userID, pauseLevelOf(c, userID))
 }
 
-// Resume lets a paused connection work again.
+// Resume lets a paused connection work again, unless a site admin paused it.
 func (s *Service) Resume(ctx context.Context, campaignID, userID string, id int64) error {
-	if _, err := s.ownCurrent(ctx, campaignID, userID, id); err != nil {
+	c, err := s.ownCurrent(ctx, campaignID, userID, id)
+	if err != nil {
 		return err
 	}
-	return s.repo.SetPaused(ctx, campaignID, id, nil)
+	return s.resumeKey(ctx, c, PauseOwner)
+}
+
+// pauseLevelOf is the standing of userID, a campaign member who is not a site
+// admin, when pausing c: their own key, or the owner pausing someone else's.
+func pauseLevelOf(c *Connection, userID string) PauseLevel {
+	if c.UserID == userID {
+		return PauseSelf
+	}
+	return PauseOwner
+}
+
+// pauseKey records a pause by userID at level. A pause that is already in
+// force at the same or a higher level is left as it is, so pausing again can
+// never lower who may lift it.
+func (s *Service) pauseKey(ctx context.Context, c *Connection, userID string, level PauseLevel) error {
+	if c.PausedAt != nil && c.PausedLevel.rank() >= level.rank() && c.PausedLevel != "" {
+		return nil
+	}
+	at := s.now().UTC().Truncate(time.Second)
+	return s.repo.SetPaused(ctx, c.CampaignID, c.ID, &Pause{At: at, By: userID, Level: level})
+}
+
+// resumeKey lifts c's pause for someone standing at by, or says who can.
+func (s *Service) resumeKey(ctx context.Context, c *Connection, by PauseLevel) error {
+	if !c.ResumableBy(by) {
+		return apperror.NewForbidden("a site admin paused this key, so only a site admin can resume it")
+	}
+	return s.repo.SetPaused(ctx, c.CampaignID, c.ID, nil)
 }
 
 // ChangeAccess changes what the connection id may see and whether it may
