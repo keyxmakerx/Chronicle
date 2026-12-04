@@ -970,10 +970,10 @@
     if (!f.levels) return '';
     var pool = OE.levelAbilities(d), rows = d.levels || [], full = !OE.nextLevel(rows, f.levels.max);
     return '<div class="oe-f oe-lvs" role="group" aria-labelledby="oe-lvs-k"><h3 class="oe-lvs__h" id="oe-lvs-k">Levels</h3>' +
-      '<p class="oe-hint">What a hero gains at each level, and what they choose. Level-up night reads this table.</p>' +
+      '<p class="oe-hint">What a hero gains at each level, and what they choose.</p>' +
       (rows.length ? '<div class="oe-lv__cols" aria-hidden="true"><span>Level</span><span>What it gives</span><span>Choices</span></div>' : '') +
       '<ol class="oe-lv-list">' + rows.map(function (r) { return self.lvRowHTML(r, pool); }).join('') + '</ol>' +
-      (rows.length ? '' : '<p class="oe-hint">No levels yet. A class with no table gives heroes nothing at level-up.</p>') +
+      (rows.length ? '' : '<p class="oe-hint">No levels yet.</p>') +
       '<div><button type="button" class="oe-link" data-act="lvadd"' + (full ? ' disabled' : '') + '>+ Add a level</button></div></div>';
   };
 

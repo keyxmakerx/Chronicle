@@ -172,3 +172,16 @@ test('the Levels section shows for a field with a table and not otherwise', () =
   p.cur = () => ({ ...field, levels: null });
   assert.equal(p.levelsHTML(d), '');
 });
+
+test('a levels list that is not a table of rows rides back unchanged', () => {
+  const d = OE.draftOf(klass([7, 8]), field);
+  assert.equal(d.levels.length, 0);
+  assert.deepEqual(plain(OE.propsOf(d, field).props.levels), [7, 8]);
+});
+
+test('a give or choice of a kind the table does not know is named as a problem', () => {
+  const d = OE.draftOf(klass([{ level: 2, gives: [{ kind: 'bogus', name: 'X' }], asks: [{ kind: 'nope', count: 1, from: ['a'] }] }]), field);
+  const msgs = OE.levelProblems(d.levels, 10).map((p) => p[0]).join(' | ');
+  assert.match(msgs, /gift has a kind the table does not know: bogus/);
+  assert.match(msgs, /choice has a kind the table does not know: nope/);
+});

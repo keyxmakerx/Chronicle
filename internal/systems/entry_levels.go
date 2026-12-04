@@ -426,6 +426,6 @@ func LevelsGuide() string {
 		"or `{kind: increase, stat: <a lowercase stat word such as might>, amount: 1 to 5}`. " +
 		"`asks` (up to 4 per level) is what the hero chooses: `{kind: skill | language | perk, count, from: [words]}` or `{kind: feature, count, options: [{name, description}]}` or `{kind: ability, count, options: [{name, ability: {...}}]}`; " +
 		"`count` is 1 to 10 and no more than the words or options offered (40 at most). " +
-		"Leave out `id`: the server gives every give and ask a stable one and keeps it when you rewrite the table with the same level, kind and name. " +
+		"Leave out `id`: the server gives every give and ask a stable one and keeps it when you rewrite the table with the same level, kind and name. An ask has no name, so two asks of one kind at one level keep their ids by order: keep each ask's `id` when you reorder or remove asks. " +
 		"Any other key or kind is refused. The table has its own size limit (32 KB) apart from the rest of the entry."
 }

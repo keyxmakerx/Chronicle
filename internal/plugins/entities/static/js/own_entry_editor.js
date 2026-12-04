@@ -209,7 +209,9 @@
     Object.keys(props).forEach(function (k) {
       if (k === HIDDEN) return;
       var v = props[k];
-      if (k === LEVELS && Array.isArray(v)) { levels = levelsDraft(v); return; }
+      // Only a list of row objects is a level table; any other list under the
+      // same name (a package ability's [7, 8]) rides back unchanged.
+      if (k === LEVELS && Array.isArray(v) && v.length && v.every(function (r) { return r && typeof r === 'object' && !Array.isArray(r); })) { levels = levelsDraft(v); return; }
       // With the Card border field the two details are its look; without it they
       // go back as stored, never as free-text facts.
       if (cardKey(k)) { if (!borders) carried[k] = v; }
@@ -881,7 +883,8 @@
       seen[r.level] = true;
       if (!levelFilled(r)) add('Level ' + r.level + ' gives and asks nothing. Add something, or remove the level.');
       r.gives.forEach(function (g) {
-        if (g.kind === 'feature' && !g.name.trim()) add(at + 'a feature it gives needs a name.');
+        if (['feature', 'ability', 'increase'].indexOf(g.kind) < 0) add(at + 'something it gives has a kind the table does not know: ' + String(g.kind) + '.');
+        else if (g.kind === 'feature' && !g.name.trim()) add(at + 'a feature it gives needs a name.');
         else if (g.kind === 'increase' && !statWord(g.stat)) add(at + 'a stat increase needs the stat’s name.');
         else if (g.kind === 'ability') {
           var o = abilityProps(g.ab);
@@ -889,7 +892,10 @@
           else checkAbility(o).forEach(function (m) { add(at + m); });
         }
       });
-      r.asks.forEach(function (a) { askProblems(a, at, add); });
+      r.asks.forEach(function (a) {
+        if (['skill', 'language', 'perk', 'feature', 'ability'].indexOf(a.kind) < 0) add(at + 'a choice has a kind the table does not know: ' + String(a.kind) + '.');
+        else askProblems(a, at, add);
+      });
     });
     return out;
   }
