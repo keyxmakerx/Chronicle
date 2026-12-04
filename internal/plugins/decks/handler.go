@@ -308,3 +308,16 @@ func (h *Handler) EffectPlays(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, out)
 }
+
+// EffectFields handles GET /campaigns/:id/decks/effect-fields.
+func (h *Handler) EffectFields(c *echo.Context) error {
+	cid, v, err := h.director(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.EffectFields(c.Request().Context(), cid, v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}

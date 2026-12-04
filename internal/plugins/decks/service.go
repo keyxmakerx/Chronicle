@@ -129,6 +129,9 @@ type Service interface {
 	// UndoEffect takes one play of a card's effects back, once: for a Director
 	// or the hero's claimed owner; anyone else gets a 404.
 	UndoEffect(ctx context.Context, campaignID, playID string, v Viewer) (*UndoResult, error)
+	// EffectFields lists the sheet's play fields a card's effect may name.
+	// Directors only.
+	EffectFields(ctx context.Context, campaignID string, v Viewer) (EffectFieldsView, error)
 	// EffectPlays lists a hero's plays of effects from the last twelve hours
 	// that are not undone, for a Director or the hero's claimed owner.
 	EffectPlays(ctx context.Context, campaignID, heroID string, v Viewer) (*EffectPlaysReply, error)

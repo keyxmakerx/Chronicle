@@ -7443,9 +7443,11 @@ func (a *App) RegisterRoutes() {
 		Slug:     decks.PluginSlug,
 		StaticFS: echo.MustSubFS(decks.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
-			{Name: "deck-cards", Scripts: []string{"js/deck_cards.js"}},
-			{Name: "deck-workshop", Scripts: []string{"js/deck_cards.js", "js/deck_workshop.js"}},
-			{Name: "deck-hand", Scripts: []string{"js/deck_cards.js", "js/deck_hand.js"}},
+			// deck_effects.js is the hook for what a played card did to a hero
+			// (the notice, the marks, Undo); it loads wherever a card does.
+			{Name: "deck-cards", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js"}},
+			{Name: "deck-workshop", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js", "js/deck_workshop.js"}},
+			{Name: "deck-hand", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js", "js/deck_hand.js"}},
 		},
 	})
 	// aiDecks stays nil while the plugin is degraded, so its AI part is left

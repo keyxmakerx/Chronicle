@@ -1,0 +1,183 @@
+// deck_workshop_effects.test.mjs: the card editor's "What it does" reads a
+// card's words for the effects they state, using only the sheet's own field
+// labels and condition names, and turns the ticked chips into the effects the
+// card update sends. The recogniser is pure, so it runs here without a browser.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import vm from 'node:vm';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const decks = join(here, '..', '..', 'internal', 'plugins', 'decks');
+
+function load() {
+  const sandbox = { console, Promise, setTimeout, clearTimeout };
+  sandbox.window = sandbox;
+  sandbox.Chronicle = { register() {} };
+  sandbox.document = { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  vm.createContext(sandbox);
+  vm.runInContext(readFileSync(join(decks, 'static', 'js', 'deck_workshop.js'), 'utf8'), sandbox);
+  return sandbox.DeckWorkshop;
+}
+const DW = load();
+// The script runs in its own realm; compare plain copies.
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+const fields = [
+  { key: 'stamina', label: 'Stamina', kind: 'counter', options: [] },
+  { key: 'heroic', label: 'Focus', kind: 'resource', options: [] },
+  { key: 'recoveries', label: 'Recoveries', kind: 'counter', options: [] },
+  { key: 'conditions', label: 'Conditions', kind: 'conditions', options: ['dazed', 'prone', 'bleeding'] },
+];
+const read = (text, f = fields) => Array.from(DW.recogniseEffects(text, f)).map((e) => (e.kind === 'number' ? `${e.field}${e.by > 0 ? '+' : ''}${e.by}` : `${e.field}=${e.value}`));
+
+test('the limit is the server limit', () => {
+  const m = readFileSync(join(decks, 'effects.go'), 'utf8').match(/MaxEffects\s*=\s*(\d+)/);
+  assert.ok(m, 'no MaxEffects in effects.go');
+  assert.equal(DW.MAX_EFFECTS, Number(m[1]));
+});
+
+test('"Regain 5 Stamina" is +5 on the field it names', () => {
+  assert.deepEqual(read('Regain 5 Stamina'), ['stamina+5']);
+  assert.deepEqual(read('You heal 12 stamina.'), ['stamina+12']);
+  assert.deepEqual(read('Recover 2 Recoveries'), ['recoveries+2']);
+});
+
+test('the heroic resource is read by whatever the sheet calls it', () => {
+  assert.deepEqual(read('gain 1 focus'), ['heroic+1']);
+  const renamed = fields.map((f) => (f.key === 'heroic' ? { ...f, label: 'Ferocity' } : f));
+  assert.deepEqual(read('gain 1 focus', renamed), []);
+  assert.deepEqual(read('gain 1 Ferocity', renamed), ['heroic+1']);
+});
+
+test('"Lose 3 Stamina" is -3, and spend and take read the same way', () => {
+  assert.deepEqual(read('Lose 3 Stamina'), ['stamina-3']);
+  assert.deepEqual(read('Spend 1 Focus'), ['heroic-1']);
+  assert.deepEqual(read('You take 4 stamina'), ['stamina-4']);
+});
+
+test('a condition is read after is, are, becomes, gains or be, or when it stands alone', () => {
+  assert.deepEqual(read('You are dazed'), ['conditions=dazed']);
+  assert.deepEqual(read('The target becomes prone until the end of the round.'), ['conditions=prone']);
+  assert.deepEqual(read('Gains the bleeding condition'), ['conditions=bleeding']);
+  assert.deepEqual(read('Dazed'), ['conditions=dazed']);
+  assert.deepEqual(read('Something sharp.\nProne'), ['conditions=prone']);
+});
+
+test('a condition name inside other words is left alone', () => {
+  assert.deepEqual(read('A dazed goblin watches you'), []);
+  assert.deepEqual(read('The prone position is hard to hold'), []);
+});
+
+test('a label that is not a field of the sheet is never invented', () => {
+  assert.deepEqual(read('Regain 5 Luck'), []);
+  assert.deepEqual(read('Lose 3 Sanity and become cursed'), []);
+  assert.deepEqual(read('Regain 5 Stamina', []), []);
+  assert.deepEqual(read('Regain 5 Stamina', null), []);
+});
+
+test('only whole amounts that are not zero are read', () => {
+  assert.deepEqual(read('Regain 0 Stamina'), []);
+  assert.deepEqual(read('Regain 1000 Stamina'), []);
+  assert.deepEqual(read('Regain five Stamina'), []);
+});
+
+test('two effects in one sentence come out in the order they are written', () => {
+  assert.deepEqual(read('Regain 5 Stamina and gain 1 Focus.'), ['stamina+5', 'heroic+1']);
+  assert.deepEqual(read('You are dazed, but regain 2 Recoveries'), ['conditions=dazed', 'recoveries+2']);
+  assert.deepEqual(read('Lose 2 Stamina to gain 1 Focus'), ['stamina-2', 'heroic+1']);
+});
+
+test('the same number twice keeps the first, since the server refuses a repeat', () => {
+  assert.deepEqual(read('Regain 5 Stamina. Then lose 2 Stamina.'), ['stamina+5']);
+});
+
+test('more than four are all read, and the chips take the first four', () => {
+  const many = 'Regain 1 Stamina, gain 2 Focus, recover 3 Recoveries, you are dazed, you are prone';
+  assert.equal(DW.recogniseEffects(many, fields).length, 5);
+  const m = DW.mergeEffects([], DW.recogniseEffects(many, fields), DW.MAX_EFFECTS);
+  assert.equal(m.items.length, 4);
+  assert.ok(m.over);
+  assert.ok(m.items.every((i) => i.on));
+  assert.equal(DW.effectsOf(m.items).length, 4);
+});
+
+test('a label shared by two fields is skipped, not guessed', () => {
+  const twice = [...fields, { key: 'temp', label: 'stamina', kind: 'counter', options: [] }];
+  assert.deepEqual(read('Regain 5 Stamina', twice), []);
+});
+
+test('longer labels win over the shorter label they end with', () => {
+  const both = [
+    { key: 'stamina', label: 'Stamina', kind: 'counter', options: [] },
+    { key: 'temp', label: 'Temporary Stamina', kind: 'counter', options: [] },
+  ];
+  assert.deepEqual(read('Gain 5 Temporary Stamina', both), ['temp+5']);
+  assert.deepEqual(read('Gain 5 Stamina', both), ['stamina+5']);
+});
+
+test('a label with punctuation is matched as written', () => {
+  const odd = [{ key: 'hp', label: 'H.P. (current)', kind: 'counter', options: [] }];
+  assert.deepEqual(read('Heal 3 H.P. (current)', odd), ['hp+3']);
+});
+
+test('chips: a ticked phrase stays ticked as the words change, a gone phrase goes', () => {
+  let m = DW.mergeEffects([], DW.recogniseEffects('Regain 5 Stamina', fields), 4);
+  assert.deepEqual(Array.from(m.items).map((i) => [i.effect.field, i.on, i.src]), [['stamina', true, 'words']]);
+  m.items[0].on = false;
+  m = DW.mergeEffects(m.items, DW.recogniseEffects('Regain 5 Stamina, gain 1 Focus', fields), 4);
+  assert.deepEqual(Array.from(m.items).map((i) => [i.effect.field, i.on]), [['stamina', false], ['heroic', true]]);
+  m = DW.mergeEffects(m.items, DW.recogniseEffects('Gain 1 Focus', fields), 4);
+  assert.deepEqual(Array.from(m.items).map((i) => i.effect.field), ['heroic']);
+});
+
+test('chips: a changed amount replaces the old one and starts ticked', () => {
+  let m = DW.mergeEffects([], DW.recogniseEffects('Regain 5 Stamina', fields), 4);
+  m.items[0].on = false;
+  m = DW.mergeEffects(m.items, DW.recogniseEffects('Regain 6 Stamina', fields), 4);
+  assert.deepEqual(Array.from(m.items).map((i) => [i.effect.by, i.on]), [[6, true]]);
+});
+
+test('chips: a stored effect stays until unticked, and a phrase for it takes its place', () => {
+  const stored = [{ effect: { kind: 'number', field: 'stamina', by: 5, label: 'Stamina' }, on: true, src: 'saved' }];
+  let m = DW.mergeEffects(stored, DW.recogniseEffects('Nothing in the words', fields), 4);
+  assert.equal(m.items.length, 1);
+  m = DW.mergeEffects(stored, DW.recogniseEffects('Regain 7 Stamina', fields), 4);
+  assert.deepEqual(Array.from(m.items).map((i) => [i.effect.by, i.src]), [[7, 'words']]);
+});
+
+test('chips: a hand-added effect is not dropped when the words change', () => {
+  const hand = [{ effect: { kind: 'condition', field: 'conditions', value: 'dazed', label: 'Conditions' }, on: true, src: 'hand' }];
+  const m = DW.mergeEffects(hand, DW.recogniseEffects('Regain 2 Stamina', fields), 4);
+  assert.deepEqual(Array.from(m.items).map((i) => i.effect.field).sort(), ['conditions', 'stamina']);
+});
+
+test('what is sent is the ticked chips with no label, since the server writes the labels', () => {
+  const m = DW.mergeEffects([], DW.recogniseEffects('Lose 3 Stamina and you are dazed', fields), 4);
+  m.items[0].on = false;
+  assert.deepEqual(plain(DW.effectsOf(m.items)), [{ kind: 'condition', field: 'conditions', value: 'dazed' }]);
+  m.items[0].on = true;
+  assert.deepEqual(plain(DW.effectsOf(m.items)), [{ kind: 'number', field: 'stamina', by: -3 }, { kind: 'condition', field: 'conditions', value: 'dazed' }]);
+  assert.deepEqual(plain(DW.effectsOf([])), []);
+});
+
+test('a chip reads like the sheet: "Stamina +5", "Focus −1", "Dazed"', () => {
+  assert.equal(DW.chipText({ kind: 'number', field: 'stamina', by: 5, label: 'Stamina' }), 'Stamina +5');
+  assert.equal(DW.chipText({ kind: 'number', field: 'heroic', by: -1, label: 'Focus' }), 'Focus −1');
+  assert.equal(DW.chipText({ kind: 'condition', field: 'conditions', value: 'dazed', label: 'Conditions' }), 'Dazed');
+});
+
+test('the blank row makes an effect only from a real field and a whole amount', () => {
+  assert.deepEqual(plain(DW.handEffect('n:stamina', '+5', fields)), { kind: 'number', field: 'stamina', by: 5, label: 'Stamina' });
+  assert.deepEqual(plain(DW.handEffect('n:stamina', '−3', fields)), { kind: 'number', field: 'stamina', by: -3, label: 'Stamina' });
+  assert.equal(DW.handEffect('n:stamina', '0', fields), null);
+  assert.equal(DW.handEffect('n:stamina', '2.5', fields), null);
+  assert.equal(DW.handEffect('n:stamina', '', fields), null);
+  assert.equal(DW.handEffect('n:stamina', '1000', fields), null);
+  assert.equal(DW.handEffect('n:nope', '5', fields), null);
+  assert.equal(DW.handEffect('', '5', fields), null);
+  assert.deepEqual(plain(DW.handEffect('c:conditions|prone', '', fields)), { kind: 'condition', field: 'conditions', value: 'prone', label: 'Conditions' });
+});

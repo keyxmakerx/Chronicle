@@ -307,6 +307,52 @@ type EffectPlaysReply struct {
 	Truncated bool             `json:"truncated"`
 }
 
+// EffectFieldView is one thing on the character sheet a card's effect may
+// name, as the card editor offers it.
+type EffectFieldView struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	// Kind is counter or resource (a number effect) or conditions.
+	Kind string `json:"kind"`
+	// Options are the conditions a conditions field allows.
+	Options []string `json:"options"`
+}
+
+// EffectFieldsView is what the card editor may offer for a card's effects.
+// Available is false when no character sheet is wired, so the editor says
+// effects cannot be set here instead of offering nothing.
+type EffectFieldsView struct {
+	Available  bool              `json:"available"`
+	Fields     []EffectFieldView `json:"fields"`
+	MaxEffects int               `json:"maxEffects"`
+}
+
+// EffectFields lists the sheet's play fields a card may name. It is for
+// Directors: the editor is theirs, and a sheet's field names are not a
+// player's to read through a card.
+func (s *service) EffectFields(ctx context.Context, campaignID string, v Viewer) (EffectFieldsView, error) {
+	if err := directorOnly(v); err != nil {
+		return EffectFieldsView{}, err
+	}
+	out := EffectFieldsView{Fields: []EffectFieldView{}, MaxEffects: MaxEffects}
+	if s.sheet == nil {
+		return out, nil
+	}
+	fields, err := s.sheet.PlayFields(ctx, campaignID)
+	if err != nil {
+		return EffectFieldsView{}, apperrorInternal(err)
+	}
+	out.Available = true
+	for _, f := range fields {
+		opts := f.Options
+		if opts == nil {
+			opts = []string{}
+		}
+		out.Fields = append(out.Fields, EffectFieldView{Key: f.Key, Label: f.Label, Kind: f.Kind, Options: opts})
+	}
+	return out, nil
+}
+
 // checkEffects validates a card's effects against the character sheet and
 // returns them normalized, with each field's label filled in. Every writer of
 // a card's effects calls it. Its messages are for a Director.

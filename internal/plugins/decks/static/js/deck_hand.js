@@ -278,6 +278,7 @@
         }).then(function (html) {
           swap(html);
           say(errEl, '');
+          refreshMarks();
           if (overlay) return reopen();
         }).catch(function () {
           say(errEl, REFRESH_FAIL);
@@ -402,6 +403,106 @@
         });
       }
 
+      // ---- What a played card did ----
+
+      /** nameOf: the opened card's name, for the notice; '' when it cannot be read. */
+      function nameOf(card) {
+        var n = card && $('.dk-nt', card);
+        return n ? n.textContent.trim() : '';
+      }
+      /** heroOf: the hero whose hand a card was opened from (the strip's own, or the hand's section). */
+      function heroOf(from) {
+        var h = from && from.closest ? from.closest('[data-hero]') : null;
+        return (h && h.getAttribute('data-hero')) || el.getAttribute('data-hero') || '';
+      }
+      /** announcePlay: the reply's effect, said at once with Undo; a reply with none says nothing. */
+      function announcePlay(res, cardName, hero) {
+        if (!C.deckEffects || !res || !res.text) return;
+        res.text().then(function (text) {
+          var data = {};
+          try { data = JSON.parse(text); } catch (e) { data = {}; }
+          if (data && data.effect) C.deckEffects.announce({ campaignId: cid, heroId: hero, cardName: cardName, effect: data.effect, own: true });
+        });
+      }
+
+      // ---- From cards: the hero page's list of what played cards did ----
+
+      var fx = $('[data-dkh-fx]', el);
+      var fxHero = el.getAttribute('data-hero') || '';
+      function fxErr(msg) {
+        var b = $('[data-dkh-fxerr]', fx);
+        b.textContent = msg || '';
+        b.hidden = !msg;
+      }
+      function drawMarks(data) {
+        var list = $('[data-dkh-fxlist]', fx);
+        var had = document.activeElement && fx.contains(document.activeElement) ? document.activeElement.getAttribute('data-play') : null;
+        list.textContent = '';
+        data.plays.forEach(function (p) {
+          var li = document.createElement('li');
+          li.className = 'dkh-fxline';
+          var lines = (p.lines || []).map(C.deckEffects.markText).filter(Boolean).join(', ');
+          var what = document.createElement('span');
+          what.textContent = lines;
+          li.appendChild(what);
+          var card = document.createElement('span');
+          card.className = 'dkh-quiet';
+          card.textContent = p.cardName || '';
+          li.appendChild(document.createTextNode(' \u00b7 '));
+          li.appendChild(card);
+          if (p.canUndo) {
+            var u = document.createElement('button');
+            u.type = 'button';
+            u.className = 'dkh-word';
+            u.setAttribute('data-play', p.id);
+            u.setAttribute('aria-label', 'Undo ' + lines + ' from ' + (p.cardName || 'the card'));
+            u.textContent = 'Undo';
+            li.appendChild(document.createTextNode(' \u00b7 '));
+            li.appendChild(u);
+          }
+          list.appendChild(li);
+        });
+        $('[data-dkh-fxmore]', fx).hidden = !data.truncated;
+        fx.hidden = !data.plays.length;
+        if (had) { var back = $('[data-play="' + had + '"]', fx); if (back) back.focus({ preventScroll: true }); }
+      }
+      function refreshMarks() {
+        if (!fx || !fxHero || !C.deckEffects) return Promise.resolve();
+        return C.deckEffects.marks(cid, fxHero).then(function (d) { fxErr(''); drawMarks(d); }, function () {
+          // A list that cannot be read is no list; a sheet's own numbers stay true.
+          fx.hidden = true;
+        });
+      }
+      function undoMark(btn) {
+        var id = btn.getAttribute('data-play');
+        btn.disabled = true;
+        btn.textContent = 'Undoing\u2026';
+        fxErr('');
+        C.deckEffects.undo(cid, id, fxHero).then(function (res) {
+          if (C.notify) C.notify(C.deckEffects.undoneText(res, true), 'success');
+        }, function (e) {
+          fxErr(C.deckEffects.words(e));
+        }).then(function () { return refreshMarks(); }).then(function () {
+          // The pressed word is gone; focus goes to the next Undo rather than the page's top.
+          var again = $('[data-dkh-fxlist] .dkh-word', fx);
+          if (again && document.activeElement === document.body) again.focus({ preventScroll: true });
+        });
+      }
+      if (fx) {
+        inst.onFx = function (ev) {
+          var h = ev.detail && ev.detail.heroId;
+          if (h && h !== fxHero) return;
+          refreshMarks();
+          later();
+        };
+        document.addEventListener('chronicle:deck-effects-changed', inst.onFx);
+        fx.addEventListener('click', function (ev) {
+          var b = ev.target.closest && ev.target.closest('[data-play]');
+          if (b && fx.contains(b)) undoMark(b);
+        });
+        refreshMarks();
+      }
+
       // ---- The opened card's moves ----
 
       function act(btn) {
@@ -411,8 +512,11 @@
         var big = $('[data-dkh-big] [data-dk-card]', overlay);
         clearErr();
         working(btn, true);
-        send('POST', u.verb(verb), {}).then(function () {
+        var cardName = nameOf(big);
+        var hero = heroOf(opener);
+        send('POST', u.verb(verb), {}).then(function (res) {
           working(btn, false);
+          if (verb === 'play') announcePlay(res, cardName, hero);
           var name = moveFor(verb, asked), DC = window.DeckCards;
           var played = name && DC && DC.move && big ? DC.move(big, name, { dx: 0, dy: -60 }) : Promise.resolve();
           return played.then(function () {
@@ -562,6 +666,7 @@
       if (w.stop) w.stop();
       if (w.close) w.close(false);
       window.removeEventListener(LIVE_EVENT, w.onLive);
+      if (w.onFx) document.removeEventListener('chronicle:deck-effects-changed', w.onFx);
       if (w.onCapture) el.removeEventListener('click', w.onCapture, true);
       if (w.onClick) el.removeEventListener('click', w.onClick);
       if (w.onKey) el.removeEventListener('keydown', w.onKey);

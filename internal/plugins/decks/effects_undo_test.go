@@ -463,3 +463,38 @@ func TestTheMarksSayWhenTheyAreCut(t *testing.T) {
 		t.Errorf("a short list = %+v", got)
 	}
 }
+
+// The editor's blanks come from the sheet itself and only a Director may read
+// them; the options come back as a list even for a number field.
+func TestTheEditorIsOfferedTheSheetsPlayFields(t *testing.T) {
+	w := newEffectsWorld(t)
+	got, err := w.svc.EffectFields(bg, camp, w.dir)
+	w.must(err)
+	if !got.Available || got.MaxEffects != MaxEffects || len(got.Fields) != len(w.sheet.fields) {
+		t.Fatalf("fields = %+v", got)
+	}
+	for _, f := range got.Fields {
+		if f.Options == nil {
+			t.Errorf("%s has nil options, want a list", f.Key)
+		}
+	}
+	last := got.Fields[len(got.Fields)-1]
+	if last.Kind != "conditions" || len(last.Options) != 3 {
+		t.Errorf("conditions field = %+v", last)
+	}
+	for _, v := range []Viewer{w.tam} {
+		if _, err := w.svc.EffectFields(bg, camp, v); code(err) != http.StatusNotFound {
+			t.Errorf("a player read the fields: %v", err)
+		}
+	}
+}
+
+func TestTheEditorSaysSoWhenThereIsNoSheet(t *testing.T) {
+	w := newEffectsWorld(t)
+	w.svc.(*service).sheet = nil
+	got, err := w.svc.EffectFields(bg, camp, w.dir)
+	w.must(err)
+	if got.Available || len(got.Fields) != 0 {
+		t.Errorf("fields = %+v", got)
+	}
+}

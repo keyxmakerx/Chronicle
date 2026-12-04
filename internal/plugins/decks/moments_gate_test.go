@@ -50,11 +50,17 @@ func (s *recordingService) WhenOptions(context.Context, string, Viewer) (WhenOpt
 	return WhenOptionsView{}, nil
 }
 
+func (s *recordingService) EffectFields(context.Context, string, Viewer) (EffectFieldsView, error) {
+	s.calls.Add(1)
+	return EffectFieldsView{}, nil
+}
+
 type momentRoute struct{ method, path, body string }
 
 var momentRoutes = []momentRoute{
 	{http.MethodGet, "/campaigns/camp-1/decks/moments", ""},
 	{http.MethodGet, "/campaigns/camp-1/decks/when-options", ""},
+	{http.MethodGet, "/campaigns/camp-1/decks/effect-fields", ""},
 	{http.MethodGet, "/campaigns/camp-1/decks/moments/panel", ""},
 	{http.MethodPost, "/campaigns/camp-1/decks/moments/m-1/deal", `{}`},
 	{http.MethodPost, "/campaigns/camp-1/decks/moments/m-1/another", `{}`},

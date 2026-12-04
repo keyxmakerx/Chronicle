@@ -42,6 +42,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// The plays of cards with effects, for a Director and a hero's owner; static
 	// paths win over :did.
 	cg.GET("/decks/effects", h.EffectPlays)
+	// What the card editor may offer for a card's effects; Director only.
+	cg.GET("/decks/effect-fields", h.EffectFields)
 	// The workshop pages sit beside the JSON routes under /workshop, as the
 	// rolling tables page sits beside its JSON; static paths win over :did.
 	cg.GET("/decks/workshop", h.WorkshopList)
