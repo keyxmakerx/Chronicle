@@ -3,6 +3,7 @@ package crafting
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -16,6 +17,12 @@ type fakeDrawer struct {
 	cards []DrawnCard
 	err   error
 	drew  int
+	// settled is each Settle, as "copy kept" or "copy back".
+	settled []string
+}
+
+func (f *fakeDrawer) Settle(_ context.Context, _ string, _ Viewer, c *DrawnCard, kept bool) {
+	f.settled = append(f.settled, c.Name+map[bool]string{true: " kept", false: " back"}[kept])
 }
 
 func (f *fakeDrawer) Decks(context.Context, string) ([]Named, error) { return f.decks, nil }
@@ -54,7 +61,7 @@ func TestRollProject_DeckDrawsACardInPlaceOfTheDice(t *testing.T) {
 	if res.Total != 9 || len(res.Dice) != 0 || res.Sides != 0 || len(fx.dice) != 2 || dr.drew != 1 {
 		t.Fatalf("roll = %+v, dice left %v, draws %d", res, fx.dice, dr.drew)
 	}
-	if res.Card == nil || *res.Card != (CardDrawn{Name: "Ace of Embers", Kind: "Embers", Number: 7}) {
+	if c := res.Card; c == nil || c.Name != "Ace of Embers" || c.Kind != "Embers" || c.Number != 7 {
 		t.Fatalf("card = %+v", res.Card)
 	}
 	if got := termTexts(res); !strings.HasPrefix(got, "Card drawn: Ace of Embers | Reason, from Mira’s sheet") {
@@ -228,5 +235,27 @@ func TestCatalog_ListsTheCampaignsDecksForTheDirector(t *testing.T) {
 	got, err = s.Catalog(ctx, "c", director)
 	if err != nil || len(got.Decks) != 1 || got.Decks[0].ID != "d1" {
 		t.Fatalf("catalog decks = %+v, %v", got.Decks, err)
+	}
+}
+
+// A card is used up only by a roll that was stored: a roll that loses its
+// save race puts the card back in the pile, so a refused roll costs nothing.
+func TestRollProject_DeckCardSettlesWithTheSave(t *testing.T) {
+	fx, dr := deckFx(DrawnCard{Name: "Ace", Corner: "3"}, DrawnCard{Name: "Two", Corner: "2"})
+	pv := fx.start(t)
+	fx.ready(pv.ID, 2)
+	fx.store.stale = 1
+	if _, err := fx.roll(t, pv.ID, WorkSteady); code(err) != http.StatusConflict {
+		t.Fatalf("lost race err = %v, want 409", err)
+	}
+	if len(dr.settled) != 1 || dr.settled[0] != "Ace back" {
+		t.Fatalf("after a lost save settled %v, want the card put back", dr.settled)
+	}
+	res, err := fx.roll(t, pv.ID, WorkSteady)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Card == nil || len(dr.settled) != 2 || dr.settled[1] != "Two kept" {
+		t.Fatalf("after a stored roll settled %v", dr.settled)
 	}
 }

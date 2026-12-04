@@ -353,28 +353,6 @@
     }
     /* The card a deck recipe drew: the deck's own card from the server
        (already escaped there), or its name and number when it has none. */
-    function drawnCard(c) {
-      if (!c) return '<div></div>';
-      var said = 'The card drawn is ' + c.name + (c.number ? ', ' + c.number : '');
-      return '<div class="crp-drawn" role="img" aria-label="' + esc(said) + '">' + (c.face ? (c.turned ? faceUp(c.face) : c.face) : '<span class="crp-cardname">' + esc(c.name) + '<b>' + esc(c.number) + '</b></span>') + '</div>';
-    }
-    /* A card already turned once stays face up when the block draws again
-       (the pack reloads right after a roll): the face from its template
-       takes the back's place, as a finished turn leaves it. */
-    function faceUp(markup) {
-      var box = document.createElement('div');
-      box.innerHTML = markup;
-      var card = box.querySelector('[data-dk-card]'), tpl = box.querySelector('template.dk-face-tpl'), turner = card && card.querySelector('.dk-turner');
-      if (!card || !tpl || !turner) return markup;
-      var face = document.createElement('div');
-      face.innerHTML = tpl.innerHTML;
-      while (face.firstChild) card.insertBefore(face.firstChild, turner);
-      card.removeChild(turner);
-      Array.prototype.forEach.call(card.querySelectorAll('.dk-turn, .dk-sr:not(.dk-live)'), function (n) { n.parentNode.removeChild(n); });
-      card.setAttribute('data-state', 'up');
-      tpl.parentNode.removeChild(tpl);
-      return box.innerHTML;
-    }
     function resultFold(p, who) {
       who = who || hero();
       var R = last, rows = T.terms(R), h = '<div class="crp-fold" aria-live="polite"><h4>Project roll: ' + esc(p.name) + '</h4>' +
@@ -448,12 +426,7 @@
     /* A card still turning over survives a re-render (the pack reloads right
        after a roll) by moving into the new result, with the terms held back
        until its face shows, so the turn is never cut off. */
-    function seatCard() {
-      var slot = turning && el.querySelector('.crp-drawn');
-      if (!slot || slot === turning) return;
-      slot.parentNode.replaceChild(turning, slot);
-      Array.prototype.forEach.call(el.querySelectorAll('.crp-result .crp-terms, .crp-result .crp-outcome'), function (x) { x.style.visibility = 'hidden'; });
-    }
+    function seatCard() { seat(el, turning); }
     /* A roll's dressed moment (the server sends only the one that
        happened) plays over the result. It survives re-renders by moving to
        the new result; once the result is gone, so is it. */
@@ -884,5 +857,36 @@
     }
   });
 
-  window.CraftingBlock = {keptOf: keptOf, keptName: keptName, held: held, tagged: tagged, blockers: blockers, waitText: waitText, termRows: T.terms, costText: costText, befell: befell, standIns: standIns, pickSkin: pickSkin};
+  function drawnCard(c) {
+    if (!c) return '<div></div>';
+    var said = 'The card drawn is ' + c.name + (c.number ? ', ' + c.number : '');
+    return '<div class="crp-drawn" role="img" aria-label="' + esc(said) + '">' + (c.face && T.cardsHere() ? (c.turned ? faceUp(c.face) : c.face) : '<span class="crp-cardname">' + esc(c.name) + '<b>' + esc(c.number) + '</b></span>') + '</div>';
+  }
+  /* A card already turned once stays face up when the block draws again
+     (the pack reloads right after a roll): the face from its template
+     takes the back's place, as a finished turn leaves it. */
+  function faceUp(markup) {
+    var box = document.createElement('div');
+    box.innerHTML = markup;
+    var card = box.querySelector('[data-dk-card]'), tpl = box.querySelector('template.dk-face-tpl'), turner = card && card.querySelector('.dk-turner');
+    if (!card || !tpl || !turner) return markup;
+    var face = document.createElement('div');
+    face.innerHTML = tpl.innerHTML;
+    while (face.firstChild) card.insertBefore(face.firstChild, turner);
+    card.removeChild(turner);
+    Array.prototype.forEach.call(card.querySelectorAll('.dk-turn, .dk-sr:not(.dk-live)'), function (n) { n.parentNode.removeChild(n); });
+    card.setAttribute('data-state', 'up');
+    tpl.parentNode.removeChild(tpl);
+    return box.innerHTML;
+  }
+  /* seat moves a card still turning into root's new result, in place of the
+     fresh copy, and holds the terms back until its face shows. */
+  function seat(root, turning) {
+    var slot = turning && root.querySelector('.crp-drawn');
+    if (!slot || slot === turning) return;
+    slot.parentNode.replaceChild(turning, slot);
+    Array.prototype.forEach.call(root.querySelectorAll('.crp-result .crp-terms, .crp-result .crp-outcome'), function (x) { x.style.visibility = 'hidden'; });
+  }
+
+  window.CraftingBlock = {keptOf: keptOf, keptName: keptName, held: held, tagged: tagged, blockers: blockers, waitText: waitText, termRows: T.terms, costText: costText, befell: befell, standIns: standIns, pickSkin: pickSkin, drawnCard: drawnCard, faceUp: faceUp, seat: seat};
 })();

@@ -1,9 +1,9 @@
 package app
 
-// homebrew_ask.go puts the "Ask the Director" step and the "Only if…" test in
-// the Homebrew Workshop, and gives it what it tells people through: the campaign's members (who
-// asked, who answers), the bell, the live socket and the sync API the
-// Foundry module's GM card reads.
+// homebrew_ask.go puts the "Ask the Director" step and the "Only if…" test
+// in the Homebrew Workshop, and gives it what it tells people through: the
+// campaign's members (who asked, who answers), the bell, the live socket and
+// the sync API the Foundry module's GM card reads.
 
 import (
 	"context"

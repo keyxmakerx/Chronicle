@@ -163,6 +163,12 @@ window.CraftingTray = (function () {
     var m = v && /\?v=([A-Za-z0-9._-]{1,80})$/.exec(v);
     return CARD_ASSETS[attr] + (m ? '?v=' + encodeURIComponent(m[1]) : '');
   }
+  /* A page can turn the deck's card only where it can load the deck's look:
+     Chronicle's own pages carry the asset holder; a copy of this block on
+     another host (the Foundry module) has neither, and shows the name. */
+  function cardsHere() {
+    return !!(window.DeckCards || document.querySelector('[data-dkd-cards-src]'));
+  }
   function loadCards() {
     if (window.DeckCards) return Promise.resolve(window.DeckCards);
     if (cardsLoad) return cardsLoad;
@@ -201,5 +207,5 @@ window.CraftingTray = (function () {
     return (tray || []).reduce(function (n, s) { return n + s.lines.filter(function (l) { return l.locked; }).length; }, 0);
   }
 
-  return {ago: ago, from: from, count: count, locked: locked, tiers: tiers, card: card, terms: terms, result: result, studied: studied, throwDice: throwDice, throwCard: throwCard};
+  return {ago: ago, from: from, count: count, locked: locked, tiers: tiers, card: card, terms: terms, result: result, studied: studied, throwDice: throwDice, throwCard: throwCard, cardsHere: cardsHere};
 })();

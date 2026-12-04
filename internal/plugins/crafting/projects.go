@@ -351,6 +351,9 @@ type CardDrawn struct {
 	// deck is the deck's name for the Homebrew rules that match it; it is
 	// never sent, since a player's roll view must not name the deck.
 	deck string
+	// drawn is the copy for Settle; settled marks it done.
+	drawn   *DrawnCard
+	settled bool
 }
 
 // Mishap is a row of a mishap table that struck on a roll.
@@ -432,6 +435,11 @@ type DeckDrawer interface {
 	// stops, a switched-off add-on and a full table come back as conflicts
 	// whose message is a plain sentence.
 	Draw(ctx context.Context, campaignID string, v Viewer, deckID string) (*DrawnCard, error)
+	// Settle finishes a draw once crafting knows whether it counted: kept,
+	// the card meets its fate as a played card would; not kept (the roll
+	// lost a save race or failed), it goes back to the pile, so a refused
+	// roll never uses up a card. A failure is logged, never an error.
+	Settle(ctx context.Context, campaignID string, v Viewer, c *DrawnCard, kept bool)
 }
 
 // DrawnCard is the card a draw took: its name, its kind's name and its
@@ -445,6 +453,9 @@ type DrawnCard struct {
 	// Face is the card as the decks plugin draws it (server-rendered HTML,
 	// already escaped), "" when it could not be drawn.
 	Face string
+	// DeckID and CopyID name the copy drawn, for Settle.
+	DeckID string
+	CopyID string
 }
 
 // Armory is the Armory as crafting needs it: a hero's pack, taking a

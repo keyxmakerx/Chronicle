@@ -58,7 +58,7 @@ func TestCraftingDeckAdapter_DrawsAsTheDirectorAndReadsTheCard(t *testing.T) {
 	}
 	face := got.Face
 	got.Face = ""
-	if *got != (crafting.DrawnCard{Name: "Ace", Kind: "Embers", Corner: "7", Deck: "Fate deck"}) {
+	if *got != (crafting.DrawnCard{Name: "Ace", Kind: "Embers", Corner: "7", Deck: "Fate deck", DeckID: "d1", CopyID: "copy1"}) {
 		t.Fatalf("card = %+v", got)
 	}
 	// The block turns the deck's own card over: a face-down card with the
@@ -106,27 +106,39 @@ func TestCraftingDeckAdapter_Refusals(t *testing.T) {
 	}
 }
 
-// The copy drawn for a roll leaves the shown spot by the deck's own fate, as
-// the Director, so a sixth roll never meets a full table.
-func TestCraftingDeckAdapter_AppliesTheDecksFateToTheDrawnCopy(t *testing.T) {
+// The draw itself uses up nothing: Settle afterwards spends the copy by the
+// deck's fate when the roll was stored, or puts it back when it wasn't,
+// always as the Director.
+func TestCraftingDeckAdapter_SettlesTheDrawnCopy(t *testing.T) {
 	deck := decks.DirectorDeck{
 		Name:   "Fate deck",
 		Cards:  []decks.DirectorCard{{ID: "k1", Name: "Ace", Corner: "7"}},
 		Copies: []decks.DirectorCopy{{ID: "copy1", CardID: "k1"}},
 	}
+	ctx := context.Background()
 	svc := &fakeDeckSvc{deck: deck}
 	a := &craftingDeckAdapter{svc: svc}
-	if _, err := a.Draw(context.Background(), "c", crafting.Viewer{UserID: "player"}, "d1"); err != nil {
+	got, err := a.Draw(ctx, "c", crafting.Viewer{UserID: "player"}, "d1")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(svc.spent) != 1 || svc.spent[0] != "d1/copy1 spend" || !svc.spendBy.Director {
-		t.Fatalf("spent %v by %+v, want one spend of the drawn copy as the Director", svc.spent, svc.spendBy)
+	if len(svc.spent) != 0 || got.DeckID != "d1" || got.CopyID != "copy1" {
+		t.Fatalf("draw acted %v, card %+v", svc.spent, got)
 	}
-	// A spend that fails only leaves the copy shown; the roll keeps its card.
-	svc = &fakeDeckSvc{deck: deck, spendErr: apperror.NewConflict("that card is not in the shown spot")}
-	got, err := (&craftingDeckAdapter{svc: svc}).Draw(context.Background(), "c", crafting.Viewer{}, "d1")
-	if err != nil || got == nil || got.Name != "Ace" {
-		t.Fatalf("a failed spend must not fail the roll: %v, %+v", err, got)
+	a.Settle(ctx, "c", crafting.Viewer{UserID: "player"}, got, true)
+	a.Settle(ctx, "c", crafting.Viewer{UserID: "player"}, got, false)
+	if len(svc.spent) != 2 || svc.spent[0] != "d1/copy1 spend" || svc.spent[1] != "d1/copy1 put-back" || !svc.spendBy.Director {
+		t.Fatalf("settled %v by %+v", svc.spent, svc.spendBy)
+	}
+	// A failed settle is only logged; nothing to return.
+	svc.spendErr = apperror.NewConflict("that card is not in the shown spot")
+	a.Settle(ctx, "c", crafting.Viewer{}, got, true)
+	// Switched off, or no copy, it does nothing.
+	off := &craftingDeckAdapter{svc: svc, enabled: func(context.Context, string) bool { return false }}
+	off.Settle(ctx, "c", crafting.Viewer{}, got, true)
+	a.Settle(ctx, "c", crafting.Viewer{}, &crafting.DrawnCard{}, true)
+	if len(svc.spent) != 3 {
+		t.Fatalf("settled %v, want only the one failed spend more", svc.spent)
 	}
 }
 

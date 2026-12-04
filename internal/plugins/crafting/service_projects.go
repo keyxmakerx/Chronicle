@@ -750,6 +750,9 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 			res.Notes = append(res.Notes, "The recipe’s rule spoiled the work this time. The roll is used.")
 		}
 	}
+	// A card drawn below goes back to the pile on any return before the
+	// roll is stored; settle after storing marks it kept first.
+	defer s.settle(ctx, campaignID, v, res, false)
 	extra := 0
 	if !res.Spoiled {
 		if extra, err = s.addUp(ctx, campaignID, roller, p, recipe, in.Work, set, sys, fx, x, mastered, v, res); err != nil {
@@ -795,6 +798,7 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 	if !ok {
 		return nil, errConflict()
 	}
+	s.settle(ctx, campaignID, v, res, true)
 	next.Version = p.Version + 1
 	terms, _ := json.Marshal(res.Terms)
 	if err := s.projects.Store.AddRoll(ctx, campaignID, p.ID, v.UserID, in.Work, diceText(res.Dice), string(terms), res.Total, res.From, res.To); err != nil {
@@ -813,7 +817,7 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 		s.deliver(ctx, e, helper, &next, extra, x, day, names, v, res)
 	}
 	// The roll log reads dice only, so a card draw is not logged yet.
-	// TODO(#3005): log deck draws.
+	// TODO(#3014): log deck draws.
 	if s.projects.Rolls != nil && len(res.Dice) > 0 {
 		s.projects.Rolls.ProjectRolled(ctx, campaignID, v, ProjectRoll{
 			Hero: roller.Name, Recipe: p.RecipeName, Sides: res.Sides, Dice: res.Dice, Total: res.Total,
@@ -1030,12 +1034,22 @@ func (s *service) drawCard(ctx context.Context, campaignID, deckID string, v Vie
 			n, found = got, true
 		}
 	}
-	res.Card = &CardDrawn{Name: card.Name, Kind: card.Kind, Number: n, Face: card.Face, deck: card.Deck}
+	res.Card = &CardDrawn{Name: card.Name, Kind: card.Kind, Number: n, Face: card.Face, deck: card.Deck, drawn: card}
 	res.Terms = append(res.Terms, Term{Text: "Card drawn: " + card.Name, N: n})
 	if !found {
 		res.Notes = append(res.Notes, "The card "+card.Name+" has no number, so it counted 0.")
 	}
 	return nil
+}
+
+// settle finishes res's draw once: kept after the roll is stored, back to
+// the pile otherwise. A roll with no card, or one already settled, is left.
+func (s *service) settle(ctx context.Context, campaignID string, v Viewer, res *RollResult, kept bool) {
+	if res == nil || res.Card == nil || res.Card.drawn == nil || res.Card.settled || s.projects.Decks == nil {
+		return
+	}
+	res.Card.settled = true
+	s.projects.Decks.Settle(ctx, campaignID, v, res.Card.drawn, kept)
 }
 
 // maxCardNumber keeps a corner's number within a project's own scale, the

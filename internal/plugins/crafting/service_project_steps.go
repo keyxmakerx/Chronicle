@@ -67,12 +67,25 @@ func (s *service) DrawAnother(ctx context.Context, campaignID, projectID string,
 		return "", err
 	}
 	drew := "Drew " + res.Card.Name + " (" + fmt.Sprint(res.Card.Number) + ")"
-	return s.movePoints(ctx, campaignID, p, e, recipe, res.Card.Number, drew, v)
+	line, err := s.movePoints(ctx, campaignID, p, e, recipe, res.Card.Number, drew, v)
+	s.settle(ctx, campaignID, v, res, err == nil)
+	return line, err
 }
+
+// moveTries is how many times a step re-reads a project that changed under
+// it before giving up: a rule runs right after a roll, so a second writer is
+// usually that roll's own follow-up, gone after one re-read.
+const moveTries = 3
 
 // movePoints stores the new points and delivers the item when they reach the
 // goal. lead, when set, opens the line ("Drew Ace (7)").
 func (s *service) movePoints(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, delta int, lead string, v Viewer) (string, error) {
+	return s.movePointsTry(ctx, campaignID, p, e, recipe, delta, lead, v, moveTries)
+}
+
+// movePointsTry is movePoints with tries left: a lost save race re-reads the
+// project and moves its points again from what it holds now.
+func (s *service) movePointsTry(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, delta int, lead string, v Viewer, tries int) (string, error) {
 	to := max(0, min(p.Goal, p.Points+delta))
 	said := func(tail string) string {
 		if lead != "" {
@@ -95,7 +108,17 @@ func (s *service) movePoints(ctx context.Context, campaignID string, p Project, 
 		return "", errInternal(err)
 	}
 	if !ok {
-		return "", errConflict()
+		if tries <= 1 {
+			return "", errConflict()
+		}
+		fresh, found, err := s.projects.Store.GetProject(ctx, campaignID, p.ID)
+		if err != nil {
+			return "", errInternal(err)
+		}
+		if !found || fresh.Status != ProjectActive {
+			return said(p.RecipeName + " is no longer in progress, so its points stay."), nil
+		}
+		return s.movePointsTry(ctx, campaignID, fresh, e, recipe, delta, lead, v, tries-1)
 	}
 	next.Version = p.Version + 1
 	line := said(fmt.Sprintf("%s goes from %d to %d of %d.", p.RecipeName, p.Points, to, p.Goal))

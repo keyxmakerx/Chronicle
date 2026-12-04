@@ -229,6 +229,45 @@ func TestDrawAnotherAddsTheCardAndTellsNothing(t *testing.T) {
 	if len(ev.seen) != 1 {
 		t.Fatalf("a draw-again must not tell the Workshop of a card again: %d", len(ev.seen))
 	}
+	if len(dr.settled) != 2 || dr.settled[1] != "Second kept" {
+		t.Fatalf("settled %v, want the second card kept", dr.settled)
+	}
+}
+
+// A step that loses a save race re-reads the project and adds to what it
+// holds now; one that keeps losing gives up with a conflict, and a draw-again
+// that gives up puts its card back.
+func TestStepsRetryALostSave(t *testing.T) {
+	ctx := context.Background()
+	fx := newProjectFx()
+	id := fx.activeAt(t, 5)
+	fx.store.stale = moveTries - 1
+	if line, err := fx.s.AddProjectPoints(ctx, "c", id, director, 4); err != nil || fx.store.projects[id].Points != 9 || !strings.Contains(line, "from 5 to 9") {
+		t.Fatalf("retry: line %q err %v project %+v", line, err, fx.store.projects[id])
+	}
+	fx.store.stale = moveTries
+	if _, err := fx.s.AddProjectPoints(ctx, "c", id, director, 4); code(err) != 409 {
+		t.Fatalf("always losing: %v, want 409", err)
+	}
+	if p := fx.store.projects[id]; p.Points != 9 {
+		t.Fatalf("points moved on a lost save: %+v", p)
+	}
+	fx2, dr := deckFx(DrawnCard{Name: "Lost", Corner: "3"})
+	id2 := fx2.activeAt(t, 0)
+	fx2.store.stale = moveTries
+	if _, err := fx2.s.DrawAnother(ctx, "c", id2, director); code(err) != 409 {
+		t.Fatalf("draw-again always losing: %v", err)
+	}
+	if len(dr.settled) != 1 || dr.settled[0] != "Lost back" {
+		t.Fatalf("settled %v, want the card put back", dr.settled)
+	}
+	// A project another writer finished meanwhile keeps its points.
+	fx3 := newProjectFx()
+	id3 := fx3.activeAt(t, 5)
+	fx3.store.stale, fx3.store.staleTo = 1, ProjectMade
+	if line, err := fx3.s.AddProjectPoints(ctx, "c", id3, director, 4); err != nil || !strings.Contains(line, "no longer in progress") || fx3.store.projects[id3].Points != 5 {
+		t.Fatalf("line %q err %v project %+v", line, err, fx3.store.projects[id3])
+	}
 }
 
 func TestDrawAnotherRefusals(t *testing.T) {

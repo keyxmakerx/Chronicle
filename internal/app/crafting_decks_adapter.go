@@ -77,7 +77,7 @@ func (a *craftingDeckAdapter) Draw(ctx context.Context, campaignID string, v cra
 		if c.ID != cardID {
 			continue
 		}
-		out := &crafting.DrawnCard{Name: c.Name, Corner: c.Corner, Deck: deck.Name}
+		out := &crafting.DrawnCard{Name: c.Name, Corner: c.Corner, Deck: deck.Name, DeckID: deckID, CopyID: got.CopyIDs[0]}
 		for _, k := range deck.Look.Kinds {
 			if k.Key == c.KindKey && c.KindKey != "" {
 				out.Kind = k.Name
@@ -89,19 +89,25 @@ func (a *craftingDeckAdapter) Draw(ctx context.Context, campaignID string, v cra
 		} else {
 			slog.Warn("crafting: a drawn card's face did not render", slog.String("deck_id", deckID), slog.Any("error", err))
 		}
-		a.spend(ctx, campaignID, deckID, got.CopyIDs[0], dv)
 		return out, nil
 	}
 	return nil, apperror.NewConflict("the drawn card could not be read; try the roll again")
 }
 
-// spend applies the deck's fate to the copy just drawn, so it leaves the
-// shown spot. The draw is already stored and the roll goes on with the card
-// it read, so a failure here only leaves the copy shown, as every draw did
-// before; it is logged, not turned into a failed roll.
-func (a *craftingDeckAdapter) spend(ctx context.Context, campaignID, deckID, copyID string, v decks.Viewer) {
-	if _, err := a.svc.Act(ctx, campaignID, deckID, copyID, "spend", v, decks.ActInput{}); err != nil {
-		slog.Warn("crafting: a drawn card could not be put away by its fate",
-			slog.String("campaign_id", campaignID), slog.String("deck_id", deckID), slog.Any("error", err))
+// Settle applies the deck's fate to a copy whose roll was stored, so it
+// leaves the shown spot, or puts it back in the pile when the roll was not.
+// The roll's outcome is already decided either way, so a failure only leaves
+// the copy shown for the Director to move; it is logged, not returned.
+func (a *craftingDeckAdapter) Settle(ctx context.Context, campaignID string, v crafting.Viewer, c *crafting.DrawnCard, kept bool) {
+	if c == nil || c.CopyID == "" || !a.on(ctx, campaignID) {
+		return
+	}
+	verb := "put-back"
+	if kept {
+		verb = "spend"
+	}
+	if _, err := a.svc.Act(ctx, campaignID, c.DeckID, c.CopyID, verb, a.director(v.UserID), decks.ActInput{}); err != nil {
+		slog.Warn("crafting: a drawn card could not be settled",
+			slog.String("campaign_id", campaignID), slog.String("deck_id", c.DeckID), slog.String("verb", verb), slog.Any("error", err))
 	}
 }
