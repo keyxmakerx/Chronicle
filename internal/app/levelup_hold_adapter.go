@@ -71,6 +71,10 @@ func (a *levelUpHoldAdapter) Hold(ctx context.Context, campaignID, keyUserID, ac
 		return syncapi.LevelUpHoldState{}, err
 	}
 	switch d.Verdict {
+	case entities.LeaseRefused:
+		if side != entities.LeaseChronicle && side != entities.LeaseFoundry {
+			return syncapi.LevelUpHoldState{}, apperror.NewBadRequest("side must be chronicle or foundry")
+		}
 	case entities.LeaseGranted, entities.LeaseRenewed:
 		return holdState(&d.Lease, actor.UserID), nil
 	case entities.LeaseHeld:

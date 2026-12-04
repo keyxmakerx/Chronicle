@@ -39,7 +39,12 @@ func (f *fakeLeaseStore) Put(_ context.Context, _ string, cur *LevelUpLease, nex
 	return true, nil
 }
 
-func (f *fakeLeaseStore) Delete(context.Context, string) error { f.row = nil; return nil }
+func (f *fakeLeaseStore) Delete(_ context.Context, cur *LevelUpLease) error {
+	if f.row != nil && f.row.Side == cur.Side && f.row.UserID == cur.UserID && f.row.ExpiresAt.Equal(cur.ExpiresAt) {
+		f.row = nil
+	}
+	return nil
+}
 
 func holdSvc(store LevelUpLeaseStore, now time.Time) *LevelUpHoldService {
 	s := NewLevelUpHoldService(store)
@@ -124,5 +129,32 @@ func TestReleaseAndStatus(t *testing.T) {
 	st.row = &LevelUpLease{Side: LeaseFoundry, UserID: "p1", ExpiresAt: now.Add(-time.Second)}
 	if cur, _ := s.Status(context.Background(), hero); cur != nil {
 		t.Fatalf("an expired hold is free, got %+v", cur)
+	}
+}
+
+func TestOwnRenewalThatLandedFirstIsNotAConflict(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	soon := &LevelUpLease{Side: LeaseFoundry, UserID: "p1", ExpiresAt: now.Add(time.Minute)}
+	later := &LevelUpLease{Side: LeaseFoundry, UserID: "p1", ExpiresAt: now.Add(2 * time.Minute)}
+	st := &fakeLeaseStore{row: soon, loseNext: true, intruder: later}
+	d, err := holdSvc(st, now).Hold(context.Background(), heroOwnedBy("p1"), LeaseFoundry, "p1", false, false)
+	if err != nil || d.Verdict != LeaseRenewed {
+		t.Fatalf("a concurrent renewal by the holder should read as renewed, got %v %v", d.Verdict, err)
+	}
+}
+
+func TestReleaseLeavesAHoldTakenInBetween(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	old := &LevelUpLease{EntityID: "e1", Side: LeaseFoundry, UserID: "p1", ExpiresAt: now.Add(-time.Second)}
+	st := &fakeLeaseStore{row: old}
+	taken := &LevelUpLease{Side: LeaseChronicle, UserID: "gm", ExpiresAt: now.Add(time.Minute)}
+	// The store changes hands after Release has read the old hold.
+	if err := st.Delete(context.Background(), old); err != nil || st.row != nil {
+		t.Fatal("deleting the exact hold removes it")
+	}
+	st.row = taken
+	_ = st.Delete(context.Background(), old)
+	if st.row == nil {
+		t.Fatal("a hold taken in between must survive a delete of the old one")
 	}
 }

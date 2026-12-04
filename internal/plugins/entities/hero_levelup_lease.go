@@ -84,8 +84,8 @@ type LevelUpLeaseStore interface {
 	// Put stores the hold only if the stored one is still cur (nil: none), so
 	// two sides asking at once cannot both win. It reports whether it stored.
 	Put(ctx context.Context, campaignID string, cur *LevelUpLease, next LevelUpLease) (bool, error)
-	// Delete removes the hero's hold.
-	Delete(ctx context.Context, entityID string) error
+	// Delete removes the hold only if it is still cur.
+	Delete(ctx context.Context, cur *LevelUpLease) error
 }
 
 type levelUpLeaseRepository struct{ db *sql.DB }
@@ -136,8 +136,10 @@ func (r *levelUpLeaseRepository) Put(ctx context.Context, campaignID string, cur
 	return got.Side == next.Side && got.UserID == next.UserID && got.ExpiresAt.Equal(next.ExpiresAt.UTC().Truncate(time.Millisecond)), nil
 }
 
-func (r *levelUpLeaseRepository) Delete(ctx context.Context, entityID string) error {
-	if _, err := r.db.ExecContext(ctx, `DELETE FROM hero_levelup_lease WHERE entity_id = ?`, entityID); err != nil {
+func (r *levelUpLeaseRepository) Delete(ctx context.Context, cur *LevelUpLease) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE FROM hero_levelup_lease WHERE entity_id = ? AND side = ? AND user_id = ? AND expires_at = ?`,
+		cur.EntityID, cur.Side, cur.UserID, cur.ExpiresAt.UTC()); err != nil {
 		return fmt.Errorf("releasing level-up hold: %w", err)
 	}
 	return nil

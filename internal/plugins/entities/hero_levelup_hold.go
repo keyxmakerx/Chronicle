@@ -56,6 +56,10 @@ func (s *LevelUpHoldService) Hold(ctx context.Context, e *Entity, side, userID s
 	if now == nil {
 		return LeaseDecision{Verdict: LeaseHeld}, nil
 	}
+	// The same person's own renewal that landed first: still theirs.
+	if now.Side == side && now.UserID == userID && now.Active(s.now()) {
+		return LeaseDecision{Verdict: LeaseRenewed, Lease: *now}, nil
+	}
 	return LeaseDecision{Verdict: LeaseHeld, Lease: *now}, nil
 }
 
@@ -78,5 +82,9 @@ func (s *LevelUpHoldService) Release(ctx context.Context, e *Entity, userID stri
 	if cur.Active(s.now()) && !MayReleaseLease(cur, userID, director) {
 		return false, nil
 	}
-	return true, s.store.Delete(ctx, e.ID)
+	if cur == nil {
+		return true, nil
+	}
+	// Only the hold that was read is removed, so a hold taken in between lives.
+	return true, s.store.Delete(ctx, cur)
 }
