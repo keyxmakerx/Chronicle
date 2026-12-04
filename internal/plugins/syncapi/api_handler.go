@@ -74,6 +74,7 @@ type APIHandler struct {
 	signer               *media.URLSigner
 	heroPlanner          entities.HeroPlanner
 	heroChanges          *entities.HeroChangeService
+	sheetReview          SheetReviewer
 	itemFieldsGate       ItemFieldsGate
 }
 
@@ -964,6 +965,7 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 	if err := h.checkFields(ctx, entity.CampaignID, entity.EntityTypeID, entity.FieldsData, req.FieldsData); err != nil {
 		return err
 	}
+	h.fileReview(ctx, entity, req.ActingUserID, &verdict)
 
 	// Partial update, like every other sync API write: fields the client
 	// doesn't send are kept, null clears one. A write whose every key was

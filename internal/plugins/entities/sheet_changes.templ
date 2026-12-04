@@ -1,0 +1,55 @@
+// sheet_changes.templ — the Directors' "Waiting for review" section on the
+// Characters page: numbers a player changed in Foundry that the game system
+// keeps for the Director. Each answer refreshes the page body (#cast-content)
+// like the page's other controls.
+
+package entities
+
+import "fmt"
+
+func sheetChangeURL(campaignID string, id int64, verb string) string {
+	return fmt.Sprintf("/campaigns/%s/characters/sheet-changes/%d/%s", campaignID, id, verb)
+}
+
+templ sheetChangesSection(v *SheetReviewView) {
+	<link rel="stylesheet" href={ heroChangesCSS() }/>
+	<section class="pr hc mb-8" id="sheet-changes" data-sheet-changes="true" aria-labelledby="sc-h">
+		<div class="pr-head">
+			<h2 id="sc-h" class="section-header">Waiting for review</h2>
+		</div>
+		<p class="hc-sum">Numbers a player changed in Foundry that are yours to change. Hero sheets keep the old number until you say yes.</p>
+		<ul class="pr-list hc-list">
+			for _, r := range v.Rows {
+				<li class="pr-row" data-sheet-change={ fmt.Sprint(r.ID) }>
+					<a class="pr-main" href={ templ.SafeURL("/campaigns/" + v.CampaignID + "/entities/" + r.EntityID) }>
+						<b>{ r.Line }</b>
+					</a>
+					<form
+						class="hc-reopen"
+						method="post"
+						action={ templ.SafeURL(sheetChangeURL(v.CampaignID, r.ID, "approve")) }
+						hx-post={ sheetChangeURL(v.CampaignID, r.ID, "approve") }
+						hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, v.CSRFToken) }
+						hx-target="#cast-content"
+						hx-swap="outerHTML"
+					>
+						<input type="hidden" name="csrf_token" value={ v.CSRFToken }/>
+						<button type="submit" class="btn-primary btn-sm" data-working-label="Saving…">Approve</button>
+					</form>
+					<form
+						class="hc-reopen"
+						method="post"
+						action={ templ.SafeURL(sheetChangeURL(v.CampaignID, r.ID, "turn-down")) }
+						hx-post={ sheetChangeURL(v.CampaignID, r.ID, "turn-down") }
+						hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, v.CSRFToken) }
+						hx-target="#cast-content"
+						hx-swap="outerHTML"
+					>
+						<input type="hidden" name="csrf_token" value={ v.CSRFToken }/>
+						<button type="submit" class="pr-word" data-working-label="Saving…">Turn down</button>
+					</form>
+				</li>
+			}
+		</ul>
+	</section>
+}

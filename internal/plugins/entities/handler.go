@@ -124,6 +124,7 @@ type Handler struct {
 	sessionSearcher    SessionSearcher
 	systemSearcher     SystemSearcher
 	memberLister       MemberLister
+	sheetChanges       *SheetChangeService
 	eraPages           EraPages
 	fieldWords         FieldWords    // Optional: homebrew rules and local words; see field_kinds.go.
 	fieldCalendar      FieldCalendar // Optional: the campaign calendar for date fields; see field_dates.go.
@@ -4392,6 +4393,7 @@ func (h *Handler) buildCastView(c *echo.Context, cc *campaigns.CampaignContext) 
 		view.Unclaimed = h.unclaimedHeroes(ctx, cc, userID, charTypes)
 		h.fillCastRoster(ctx, cc, userID, charTypes, &view)
 		view.HeroChanges = h.heroChangesSection(c, cc, view.Party)
+		view.SheetReview = h.sheetReviewSection(c, cc)
 		// Only a member with no party yet needs a pointer to where claiming happens.
 		if view.IsMember && len(view.Party) == 0 {
 			if types, err := h.service.GetEntityTypes(ctx, campaignID); err == nil {

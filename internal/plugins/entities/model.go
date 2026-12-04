@@ -907,6 +907,9 @@ type CastView struct {
 	// HeroChanges is the Directors' section that sets when players may
 	// change their hero's picks; nil for everyone else.
 	HeroChanges *HeroChangesView
+	// SheetReview is the Directors' "Waiting for review" section of numbers
+	// players changed in Foundry; nil for everyone else, or when none wait.
+	SheetReview *SheetReviewView
 	// Tryout is the mount for a try-out kept in the viewer's browser: a
 	// visitor's Practice section or a player's offer to keep it. nil otherwise.
 	Tryout *TryoutView

@@ -51,6 +51,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herochangeschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheetchangeschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/layoutschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/pinschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/practiceschema"
@@ -5026,6 +5027,17 @@ func (a *App) RegisterRoutes() {
 		slog.Warn("hero changes schema degraded — players' hero picks are never locked")
 	}
 	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc})
+	// Numbers a player changes in Foundry that the game system keeps for the
+	// Director wait here for a yes. Its table belongs to its own schema; while
+	// that is unhealthy the service is left out and such a number is stored
+	// like any other key.
+	var sheetChangeSvc *entities.SheetChangeService
+	if a.PluginHealth.IsHealthy(sheetchangeschema.SchemaSlug) {
+		sheetChangeSvc = entities.NewSheetChangeService(entities.NewSheetChangeRepository(a.DB), entityService)
+		entityHandler.SetSheetChanges(sheetChangeSvc)
+	} else {
+		slog.Warn("sheet changes schema degraded — players' Foundry changes to Director-held numbers are stored without review")
+	}
 	stashAPI := armory.NewStashAPI(stashSvc, &armoryMemberDirectoryAdapter{svc: campaignService})
 	stashAPIHandler := syncapi.NewStashAPIHandler(
 		&syncStashAPIAdapter{api: stashAPI},
@@ -5047,6 +5059,9 @@ func (a *App) RegisterRoutes() {
 	// Authenticates via API keys, not browser sessions.
 	syncAPIHandler := syncapi.NewAPIHandler(syncService, entityService, campaignService, relService)
 	syncAPIHandler.SetHeroChanges(heroChangeSvc)
+	if sheetChangeSvc != nil {
+		syncAPIHandler.SetSheetReviewer(sheetChangeSvc)
+	}
 	syncAPIHandler.SetItemFieldsGate(switchedCategoryGate(entityService, fieldSwitchService))
 	syncAPIHandler.SetAddonLister(&addonListerAPIAdapter{svc: addonService})
 	syncAPIHandler.SetFolderLister(folderService)

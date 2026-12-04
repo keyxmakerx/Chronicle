@@ -33,6 +33,19 @@ func (h *APIHandler) SetHeroChanges(s *entities.HeroChangeService) {
 	h.heroChanges = s
 }
 
+// SheetReviewer files the numbers a player changed in Foundry that wait for
+// a Director's yes (entities.SheetChangeService).
+type SheetReviewer interface {
+	File(ctx context.Context, entity *entities.Entity, userID, playerName string, held map[string]any, typeFields []entities.FieldDefinition) []string
+}
+
+// SetSheetReviewer gives the API the Directors' review queue for numbers a
+// game system keeps for the Director. Without one such a number is stored as
+// any other key is.
+func (h *APIHandler) SetSheetReviewer(r SheetReviewer) {
+	h.sheetReview = r
+}
+
 // heldKey is one key a player's write did not store, and why in plain words.
 type heldKey struct {
 	Key    string `json:"key"`
@@ -131,6 +144,19 @@ func (h *APIHandler) judgeActingPlayer(ctx context.Context, entity *entities.Ent
 		held[k] = why
 	}
 	v.held, v.changes = held, changes
+	if h.sheetReview != nil {
+		// What is left after the picks and GM-only fields were judged: a
+		// number the system keeps for the Director waits for review.
+		for k := range held {
+			delete(rest, k)
+		}
+		if review := entities.SheetReviewKeys(entity, rest, typeFields); len(review) > 0 {
+			v.review, v.playerName, v.typeFields = review, member.DisplayName, typeFields
+			for k := range review {
+				v.held[k] = entities.SheetReasonForReview
+			}
+		}
+	}
 	if _, refused := held[entities.HeroLevelKey]; !refused {
 		v.raised = entities.HeroLevelRaised(entity, patch)
 	}
@@ -184,6 +210,7 @@ func (h *APIHandler) judgeActingUpdate(ctx context.Context, entity *entities.Ent
 			return nil, verdict, apperror.NewForbidden("only the owner or a Co-DM can hide or show pages")
 		}
 	}
+	h.fileReview(ctx, entity, actingUserID, &verdict)
 	if len(verdict.held) == 0 || fields == nil {
 		return fields, verdict, nil
 	}
@@ -230,4 +257,27 @@ type actingVerdict struct {
 	held    map[string]string
 	changes []entities.HeroPickChange
 	raised  int
+	// review holds the held keys that wait for a Director's yes, with the
+	// player's value, for fileReview.
+	review     map[string]any
+	playerName string
+	typeFields []entities.FieldDefinition
+}
+
+// fileReview puts each key of verdict.review in the Directors' review queue,
+// as the acting player's change. A key that could not be filed stays held but
+// says so, so the player is never told a change is waiting when it is not.
+func (h *APIHandler) fileReview(ctx context.Context, entity *entities.Entity, actingUserID string, v *actingVerdict) {
+	if len(v.review) == 0 || h.sheetReview == nil {
+		return
+	}
+	filed := map[string]bool{}
+	for _, k := range h.sheetReview.File(ctx, entity, actingUserID, v.playerName, v.review, v.typeFields) {
+		filed[k] = true
+	}
+	for k := range v.review {
+		if !filed[k] {
+			v.held[k] = "couldn't be sent to your GM; try again"
+		}
+	}
 }
