@@ -4999,6 +4999,7 @@ func (a *App) RegisterRoutes() {
 	// Fate cards bend a roll through the roll log, which is built later; it is
 	// bound there.
 	decksBender := &decksRollBender{}
+	cardRules := &decksCardRules{sheet: entityService}
 	decksOpts := []decks.Option{
 		decks.WithRollBender(decksBender),
 		decks.WithPictures(&decksPictureAdapter{svc: mediaService}),
@@ -5007,9 +5008,9 @@ func (a *App) RegisterRoutes() {
 		decks.WithMomentNotifier(decksLive), decks.WithPoke(decksWatch.Poke),
 		decks.WithSwitch(decksOn), decks.WithStory(decksStory), decks.WithAsks(decksStory),
 		decks.WithScreen(decks.NewScreenRepository(a.DB)),
-		// Cards that say what they do change a hero's sheet through entities and
-		// remember each play so it can be undone.
-		decks.WithHeroSheet(&decksHeroSheet{svc: entityService}), decks.WithEffectPlays(decks.NewEffectPlays(a.DB)),
+		// A card's number and condition effects are Homebrew rules; the Workshop
+		// joins decksCardRules below, once it exists.
+		decks.WithCardRules(cardRules),
 	}
 	// "From a rolling table" is offered only while the rolling tables plugin is
 	// healthy; without it the option says so and a create is refused.
@@ -7541,6 +7542,7 @@ func (a *App) RegisterRoutes() {
 		designKinds.Register(homebrewRecipeKind, homebrewStoreKind{svc: homebrewSvc, members: campaignService})
 		craftingRespites.homebrew = homebrewSvc
 		decksStory.bindHomebrew(homebrewSvc)
+		cardRules.bind(homebrewSvc)
 		// A saved recipe is placed with the Customizer only while the
 		// block that shows it exists.
 		if trackersSvc != nil {

@@ -5,224 +5,109 @@ import (
 	"errors"
 	"sort"
 	"testing"
-	"time"
 )
 
-// fakeSheet is a character sheet that keeps numbers and conditions per hero and
-// clamps the way a play block does, so the service tests exercise what decks
-// asks of a sheet; the real clamping is tested in the entities package.
-type fakeSheet struct {
+// fakeRules stands in for the Homebrew rules a card's number and condition
+// effects are saved as: it keeps them by card id, with the names the rule
+// carries, and reads them back, so the service tests exercise what decks asks
+// of the seam. The Workshop's own checks and the recipe are tested in
+// internal/app.
+type fakeRules struct {
 	fields []PlayField
-	nums   map[string]map[string]int
-	conds  map[string][]string
-	// applyErr and undoErr fail the next call; panicApply panics in Apply.
-	applyErr, undoErr error
-	panicApply        bool
-	applied           int
-	undone            int
-	// applyCtx and undoCtx are what the last Apply and Undo were called with.
-	applyCtx, undoCtx context.Context
-	// applyCtxErr and undoCtxErr are the contexts' errors at the moment of the
-	// call; the context is cancelled once the call returns.
-	applyCtxErr, undoCtxErr error
+	// rules is each card's effects as saved, names its labels.
+	rules map[string]fakeRule
+	// setErr fails the next SetEffects; readErr fails every Effects.
+	setErr, readErr error
+	sets, forgets   int
+	refreshes       [][]string
+	recipe          string
 }
 
-func newFakeSheet() *fakeSheet {
-	zero, ten, eighteen := 0.0, 10.0, 18.0
-	return &fakeSheet{
+type fakeRule struct {
+	Deck, Card string
+	Effects    []Effect
+}
+
+func newFakeRules() *fakeRules {
+	return &fakeRules{
 		fields: []PlayField{
-			{Key: "stamina_current", Label: "Current Stamina", Kind: "counter", Max: &eighteen},
-			{Key: "surges", Label: "Surges", Kind: "resource", Min: &zero, Max: &ten},
+			{Key: "stamina_current", Label: "Current Stamina", Kind: "counter"},
+			{Key: "surges", Label: "Surges", Kind: "resource"},
 			{Key: "conditions_json", Label: "Conditions", Kind: "conditions", Options: []string{"prone", "dazed", "bleeding"}},
 		},
-		nums:  map[string]map[string]int{},
-		conds: map[string][]string{},
+		rules: map[string]fakeRule{},
 	}
 }
 
-func (f *fakeSheet) PlayFields(context.Context, string) ([]PlayField, error) { return f.fields, nil }
+func (f *fakeRules) PlayFields(context.Context, string) ([]PlayField, error) { return f.fields, nil }
 
-func (f *fakeSheet) field(key string) (PlayField, bool) {
-	for _, p := range f.fields {
-		if p.Key == key {
-			return p, true
+func (f *fakeRules) Effects(_ context.Context, _ string, ids []string) (map[string][]Effect, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	out := map[string][]Effect{}
+	for _, id := range ids {
+		if r, ok := f.rules[id]; ok && len(r.Effects) > 0 {
+			out[id] = append([]Effect{}, r.Effects...)
 		}
 	}
-	return PlayField{}, false
-}
-
-func clampTo(n int, lo, hi *float64, by int) int {
-	if by > 0 && hi != nil && float64(n) > *hi {
-		n = int(*hi)
-	}
-	if by < 0 && lo != nil && float64(n) < *lo {
-		n = int(*lo)
-	}
-	return n
-}
-
-func (f *fakeSheet) Apply(ctx context.Context, _, hero string, effects []Effect) ([]Applied, error) {
-	f.applyCtx, f.applyCtxErr = ctx, ctx.Err()
-	if f.panicApply {
-		panic("sheet exploded")
-	}
-	if f.applyErr != nil {
-		err := f.applyErr
-		f.applyErr = nil
-		return nil, err
-	}
-	if f.nums[hero] == nil {
-		f.nums[hero] = map[string]int{}
-	}
-	var out []Applied
-	for _, e := range effects {
-		p, ok := f.field(e.Field)
-		if !ok {
-			return nil, errors.New("no such field")
-		}
-		switch e.Kind {
-		case EffectNumber:
-			cur := f.nums[hero][e.Field]
-			n := clampTo(cur+e.By, p.Min, p.Max, e.By)
-			f.nums[hero][e.Field] = n
-			out = append(out, Applied{Kind: EffectNumber, Field: e.Field, Label: p.Label, From: float64(cur), To: float64(n)})
-		case EffectCondition:
-			a := Applied{Kind: EffectCondition, Field: e.Field, Label: p.Label, Condition: e.Value}
-			for _, c := range f.conds[hero] {
-				if c == e.Value {
-					a.Already = true
-				}
-			}
-			if !a.Already {
-				f.conds[hero] = append(f.conds[hero], e.Value)
-			}
-			out = append(out, a)
-		}
-	}
-	f.applied++
 	return out, nil
 }
 
-func (f *fakeSheet) Undo(ctx context.Context, _, hero string, applied []Applied) ([]Applied, error) {
-	f.undoCtx, f.undoCtxErr = ctx, ctx.Err()
-	if f.undoErr != nil {
-		err := f.undoErr
-		f.undoErr = nil
-		return nil, err
+func (f *fakeRules) SetEffects(_ context.Context, _ string, _ Viewer, d Deck, c Card, effects []Effect) error {
+	f.sets++
+	if f.setErr != nil {
+		err := f.setErr
+		f.setErr = nil
+		return err
 	}
-	var out []Applied
-	for i := len(applied) - 1; i >= 0; i-- {
-		a := applied[i]
-		p, _ := f.field(a.Field)
-		switch a.Kind {
-		case EffectNumber:
-			if a.To == a.From {
-				continue
-			}
-			cur := f.nums[hero][a.Field]
-			by := -int(a.To - a.From)
-			n := clampTo(cur+by, p.Min, p.Max, by)
-			f.nums[hero][a.Field] = n
-			out = append(out, Applied{Kind: EffectNumber, Field: a.Field, Label: a.Label, From: float64(cur), To: float64(n)})
-		case EffectCondition:
-			if a.Already {
-				continue
-			}
-			var kept []string
-			for _, c := range f.conds[hero] {
-				if c != a.Condition {
-					kept = append(kept, c)
-				}
-			}
-			f.conds[hero] = kept
-			out = append(out, Applied{Kind: EffectCondition, Field: a.Field, Label: a.Label, Condition: a.Condition})
-		}
+	if len(effects) == 0 {
+		delete(f.rules, c.ID)
+		return nil
 	}
-	f.undone++
-	return out, nil
-}
-
-// memEffectPlays keeps plays in memory with the same claim rule as the SQL.
-type memEffectPlays struct {
-	plays []EffectPlay
-	// failRecord makes the next Record fail.
-	failRecord bool
-}
-
-func (m *memEffectPlays) Record(_ context.Context, p EffectPlay) error {
-	if m.failRecord {
-		m.failRecord = false
-		return errors.New("disk full")
-	}
-	if p.CreatedAt.IsZero() {
-		p.CreatedAt = time.Now()
-	}
-	m.plays = append(m.plays, p)
+	f.rules[c.ID] = fakeRule{Deck: d.Name, Card: c.Name, Effects: append([]Effect{}, effects...)}
 	return nil
 }
 
-func (m *memEffectPlays) Get(_ context.Context, campaignID, id string) (EffectPlay, bool, error) {
-	for _, p := range m.plays {
-		if p.ID == id && p.CampaignID == campaignID {
-			return p, true, nil
+func (f *fakeRules) Refresh(_ context.Context, _ string, d Deck, cards []Card) error {
+	var ids []string
+	for _, c := range cards {
+		ids = append(ids, c.ID)
+		if r, ok := f.rules[c.ID]; ok {
+			r.Deck, r.Card = d.Name, c.Name
+			f.rules[c.ID] = r
 		}
 	}
-	return EffectPlay{}, false, nil
+	sort.Strings(ids)
+	f.refreshes = append(f.refreshes, ids)
+	return nil
 }
 
-func (m *memEffectPlays) Claim(_ context.Context, campaignID, id, userID string) (bool, error) {
-	for i, p := range m.plays {
-		if p.ID == id && p.CampaignID == campaignID && p.UndoneAt == nil {
-			now := time.Now()
-			m.plays[i].UndoneAt, m.plays[i].UndoneBy = &now, userID
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (m *memEffectPlays) Release(_ context.Context, campaignID, id string) error {
-	for i, p := range m.plays {
-		if p.ID == id && p.CampaignID == campaignID {
-			m.plays[i].UndoneAt, m.plays[i].UndoneBy = nil, ""
-		}
+func (f *fakeRules) Forget(_ context.Context, _ string, ids []string) error {
+	f.forgets++
+	for _, id := range ids {
+		delete(f.rules, id)
 	}
 	return nil
 }
 
-func (m *memEffectPlays) List(_ context.Context, campaignID, heroID string, within time.Duration) ([]EffectPlay, error) {
-	var out []EffectPlay
-	for _, p := range m.plays {
-		if p.CampaignID == campaignID && p.HeroID == heroID && p.UndoneAt == nil && time.Since(p.CreatedAt) <= within {
-			out = append(out, p)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
-	return out, nil
+func (f *fakeRules) RecipeID(context.Context, string) (string, bool, error) {
+	return f.recipe, f.recipe != "", nil
 }
 
-func (m *memEffectPlays) ForCopy(_ context.Context, campaignID, copyID string, within time.Duration) (EffectPlay, bool, error) {
-	for i := len(m.plays) - 1; i >= 0; i-- {
-		p := m.plays[i]
-		if p.CampaignID == campaignID && p.CopyID == copyID && time.Since(p.CreatedAt) <= within {
-			return p, true, nil
-		}
-	}
-	return EffectPlay{}, false, nil
-}
+var errRulesDown = errors.New("the Workshop is down")
 
-// effectsWorld is a fixture with a sheet and a record of plays wired in.
+// effectsWorld is a fixture with the card rules wired in.
 type effectsWorld struct {
 	*fixture
-	sheet *fakeSheet
-	plays *memEffectPlays
+	rules *fakeRules
 	deck  string
 }
 
 func newEffectsWorld(t *testing.T, opts ...Option) *effectsWorld {
-	sheet, plays := newFakeSheet(), &memEffectPlays{}
-	fx := newFixtureWith(t, append([]Option{WithHeroSheet(sheet), WithEffectPlays(plays)}, opts...)...)
-	return &effectsWorld{fixture: fx, sheet: sheet, plays: plays, deck: fx.deck("Boons", KindHero, nil)}
+	rules := newFakeRules()
+	fx := newFixtureWith(t, append([]Option{WithCardRules(rules)}, opts...)...)
+	return &effectsWorld{fixture: fx, rules: rules, deck: fx.deck("Boons", KindHero, nil)}
 }
 
 func num(field string, by int) Effect { return Effect{Kind: EffectNumber, Field: field, By: by} }

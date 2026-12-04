@@ -117,6 +117,9 @@ type KeepPlan struct {
 	CopyID       string
 	From         Place
 	TargetDeckID string
+	// NewCardID is the id the target's card takes when the keep makes one,
+	// so the service can find it to give it the source card's rule.
+	NewCardID string
 	// TargetKinds is the target deck's kind keys, so the card's kind carries
 	// over only where the target has one by that key.
 	TargetKinds map[string]bool
@@ -1472,11 +1475,14 @@ func (s *sqlRepository) Keep(ctx context.Context, k KeepPlan) error {
 		if k.TargetKinds[src.KindKey] {
 			kind = src.KindKey
 		}
-		targetID = uuid.NewString()
+		targetID = k.NewCardID
+		if targetID == "" {
+			targetID = uuid.NewString()
+		}
 		// The condition (when_json, when_open) is left at its default: it was
 		// written against the source deck's cards and means nothing in another.
-		// The effects (effects_json) name the campaign's character sheet, which
-		// both decks share, so they carry over as stored.
+		// A bend (effects_json) carries over as stored; a sheet effect is a
+		// Homebrew rule, which the service copies once the keep has committed.
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, ask_first, effects_json, sort_order)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,

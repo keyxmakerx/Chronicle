@@ -1,0 +1,212 @@
+package homebrew
+
+// undo.go takes a run's steps back. An action that can be undone (ActionDef's
+// RunUndoable) hands the run what it needs; the run keeps it, and Undo plays
+// the steps back in reverse. Only a done run with undo data is undoable, once.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
+)
+
+// UndoStep is what one step of a run left to take it back by, kept on the run.
+// Data belongs to the step's owner.
+type UndoStep struct {
+	Step   int             `json:"step"`
+	Action string          `json:"action"`
+	Data   json.RawMessage `json:"data"`
+}
+
+// changeWindow is how far back a hero's recent changes reach, and the
+// runs listed are cut at changeLimit (one more is read to say so).
+const (
+	changeWindow = 12 * time.Hour
+	changeLimit  = 12
+)
+
+// SheetChange is one undoable run of a hero's recent changes, as that hero's
+// owner or a Director reads it. Source and the lines are the owner's own
+// words; the rule and its recipe are not named to a player.
+type SheetChange struct {
+	ID     string    `json:"id"`
+	Source string    `json:"source,omitempty"`
+	By     string    `json:"by,omitempty"`
+	Lines  []string  `json:"lines"`
+	At     time.Time `json:"at"`
+	// CanUndo is whether the viewer may take this change back.
+	CanUndo bool `json:"canUndo"`
+}
+
+// SheetChanges is a hero's recent changes. Truncated says more were made than
+// are listed.
+type SheetChanges struct {
+	Changes   []SheetChange `json:"changes"`
+	Truncated bool          `json:"truncated"`
+}
+
+// undoAct rebuilds the Act an undone step is given, from the run as it ran and
+// the person undoing.
+func (s *service) undoAct(r Run, st UndoStep, v Viewer) Act {
+	act := Act{RecipeID: r.RecipeID, RecipeName: r.RecipeName, Event: r.Rule.When.Event, Payload: r.Payload, Scope: r.Scope, By: v}
+	if st.Step >= 0 && st.Step < len(r.Rule.Then) {
+		act.Args = r.Rule.Then[st.Step].Args
+	}
+	return act
+}
+
+// mayUndo says whether a person may take a run back: a Director always, and
+// otherwise only the person whose move set it off, when the owner of every
+// step that can be undone says that person may.
+func (s *service) mayUndo(ctx context.Context, r Run, v Viewer) bool {
+	if v.Director {
+		return true
+	}
+	if v.UserID == "" || v.UserID != r.CreatedBy {
+		return false
+	}
+	// An undone run keeps no steps; its own player still hears "already undone"
+	// rather than "nothing here".
+	if r.UndoneAt != nil {
+		return true
+	}
+	if len(r.Undo) == 0 {
+		return false
+	}
+	for _, st := range r.Undo {
+		a, ok := s.reg.action(st.Action)
+		if !ok || a.MayUndo == nil {
+			return false
+		}
+		ok, err := a.MayUndo(ctx, r.CampaignID, s.undoAct(r, st, v))
+		if err != nil || !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// Undo takes a done run's steps back, once. The claim is a conditional update
+// first, so two presses can't both change the sheet; the steps are then
+// undone last to first, and a step that fails stops there and gives the claim
+// back with what is left, so a second try does not repeat what was done.
+// Someone who may not undo it is told there is nothing, as for any run they
+// may not see.
+func (s *service) Undo(ctx context.Context, campaignID, id string, v Viewer) (*RunView, error) {
+	if s.runs == nil || !validToken(id) {
+		return nil, errNotFound("change")
+	}
+	r, ok, err := s.runs.GetRun(ctx, campaignID, id)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if !ok || !s.mayUndo(ctx, r, v) {
+		return nil, errNotFound("change")
+	}
+	if r.UndoneAt != nil {
+		return nil, errConflictMsg("this change was already undone")
+	}
+	if r.Status != RunDone || len(r.Undo) == 0 {
+		return nil, errConflictMsg("this change can't be undone")
+	}
+	// The work after the claim must outlive a closed tab, or a half-undone
+	// run would be left claimed.
+	ctx = context.WithoutCancel(ctx)
+	won, err := s.runs.ClaimUndo(ctx, campaignID, r.ID, v.UserID)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if !won {
+		return nil, errConflictMsg("this change was already undone")
+	}
+	left := append([]UndoStep(nil), r.Undo...)
+	lines := append([]string{}, r.Lines...)
+	for len(left) > 0 {
+		st := left[len(left)-1]
+		line, err := s.undoStep(ctx, r, st, v)
+		if err != nil {
+			if rerr := s.runs.ReleaseUndo(ctx, campaignID, r.ID, left); rerr != nil {
+				slog.Error("homebrew: an undo failed and its claim could not be released", slog.String("campaign_id", campaignID), slog.String("run", r.ID), slog.Any("error", rerr))
+			}
+			var ae *apperror.AppError
+			if errors.As(err, &ae) && ae.Code < 500 {
+				return nil, err
+			}
+			return nil, errInternal(err)
+		}
+		if line != "" {
+			lines = append(lines, "Undone: "+line)
+		}
+		left = left[:len(left)-1]
+	}
+	if err := s.runs.FinishUndo(ctx, campaignID, r.ID, lines); err != nil {
+		return nil, errInternal(err)
+	}
+	now := time.Now().UTC()
+	r.Lines, r.Undo, r.UndoneAt, r.UndoneBy = lines, nil, &now, v.UserID
+	out := s.view(r)
+	return &out, nil
+}
+
+// undoStep asks one step's owner to take it back.
+func (s *service) undoStep(ctx context.Context, r Run, st UndoStep, v Viewer) (string, error) {
+	a, ok := s.reg.action(st.Action)
+	if !ok || a.Undo == nil {
+		return "", apperror.NewConflict("This server can no longer take that step back.")
+	}
+	return a.Undo(ctx, r.CampaignID, s.undoAct(r, st, v), st.Data)
+}
+
+// SheetChanges lists a hero's undoable changes from the last twelve hours,
+// newest first, for a Director and the hero's player. Anyone else is told
+// there is no such hero, as for a page they may not see.
+func (s *service) SheetChanges(ctx context.Context, campaignID, heroID string, v Viewer) (*SheetChanges, error) {
+	if s.runs == nil || !validToken(heroID) {
+		return nil, errNotFound("hero")
+	}
+	if !v.Director {
+		if v.UserID == "" || s.players == nil || s.players.PlayerOf(ctx, campaignID, heroID) != v.UserID {
+			return nil, errNotFound("hero")
+		}
+	}
+	runs, err := s.runs.ListUndoable(ctx, campaignID, heroID, time.Now().UTC().Add(-changeWindow), changeLimit+1)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	out := &SheetChanges{Changes: []SheetChange{}}
+	if len(runs) > changeLimit {
+		runs, out.Truncated = runs[:changeLimit], true
+	}
+	for _, r := range runs {
+		c := SheetChange{ID: r.ID, Lines: r.Lines, At: r.CreatedAt, CanUndo: s.mayUndo(ctx, r, v)}
+		if c.Lines == nil {
+			c.Lines = []string{}
+		}
+		if r.DoneAt != nil {
+			c.At = *r.DoneAt
+		}
+		c.Source = s.creditOf(r)
+		if r.CreatedBy != "" {
+			c.By = s.nameOf(ctx, campaignID, r.CreatedBy)
+		}
+		out.Changes = append(out.Changes, c)
+	}
+	return out, nil
+}
+
+// creditOf words where a run's undoable steps came from, from the first
+// step whose owner says.
+func (s *service) creditOf(r Run) string {
+	for _, st := range r.Undo {
+		if a, ok := s.reg.action(st.Action); ok && a.Credit != nil {
+			if c := a.Credit(st.Data); c != "" {
+				return c
+			}
+		}
+	}
+	return ""
+}

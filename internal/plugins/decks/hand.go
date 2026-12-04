@@ -332,6 +332,7 @@ func (s *service) holderSpot(ctx context.Context, campaignID string, hero Hero, 
 			if err != nil {
 				return nil, apperrorInternal(err)
 			}
+			list = s.withRuleEffects(ctx, campaignID, list)
 			s.printLines(ctx, campaignID, d, r.v, list)
 			cards[c.DeckID] = make(map[string]Card, len(list))
 			for _, k := range list {
@@ -432,7 +433,7 @@ func (r *request) openOnTable(deckID, copyID string) (*OpenedCard, bool, error) 
 	}
 	look := d.Look
 	look.Kinds = kindsOf(d.Look, map[string]bool{card.KindKey: true})
-	one := []Card{card}
+	one := r.s.withRuleEffects(r.ctx, r.cid, []Card{card})
 	r.s.printLines(r.ctx, r.cid, d, r.v, one)
 	f := faceOf(one[0])
 	return &OpenedCard{DeckID: d.ID, DeckName: d.Name, Look: look,
@@ -447,7 +448,7 @@ func (r *request) opened(d Deck, c Copy) (*OpenedCard, error) {
 	if !found {
 		return nil, errNotFound("card")
 	}
-	one := []Card{card}
+	one := r.s.withRuleEffects(r.ctx, r.cid, []Card{card})
 	r.s.printLines(r.ctx, r.cid, d, r.v, one)
 	pc := playerCopy(c, map[string]Card{card.ID: one[0]})
 	out := &OpenedCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Copy: pc, InHand: c.Zone == ZoneHand}

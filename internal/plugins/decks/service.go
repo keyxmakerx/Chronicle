@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"sort"
 	"sync"
@@ -126,15 +127,9 @@ type Service interface {
 	// Directors only.
 	CardPictureUses(ctx context.Context, campaignID, mediaID string, v Viewer) ([]PictureUse, error)
 
-	// UndoEffect takes one play of a card's effects back, once: for a Director
-	// or the hero's claimed owner; anyone else gets a 404.
-	UndoEffect(ctx context.Context, campaignID, playID string, v Viewer) (*UndoResult, error)
 	// EffectFields lists the sheet's play fields a card's effect may name.
 	// Directors only.
 	EffectFields(ctx context.Context, campaignID string, v Viewer) (EffectFieldsView, error)
-	// EffectPlays lists a hero's plays of effects from the last twelve hours
-	// that are not undone, for a Director or the hero's claimed owner.
-	EffectPlays(ctx context.Context, campaignID, heroID string, v Viewer) (*EffectPlaysReply, error)
 
 	// Bend plays a fate card from a hero's hand on that hero's roll: the card
 	// is spent, the rolls side bends the roll, and a failed bend puts the card
@@ -238,11 +233,9 @@ type service struct {
 	poke       func(campaignID string)
 	// story hears stored draws, deals and plays; nil tells no one.
 	story Story
-	// sheet and effects are the character sheet and the record of plays that a
-	// card's effects need (effects.go); with either nil, effects cannot be
-	// saved and a play applies none.
-	sheet   HeroSheet
-	effects EffectPlays
+	// rules keeps a card's number and condition effects as Homebrew rules
+	// (effects.go); nil means such effects cannot be saved and a card has none.
+	rules CardRules
 	// bender bends a roll for a fate card (bend.go); nil leaves fate cards
 	// unplayable.
 	bender RollBender
@@ -532,6 +525,7 @@ func (r *request) directorFull(d Deck) (DirectorDeck, error) {
 	if err != nil {
 		return DirectorDeck{}, apperrorInternal(err)
 	}
+	cards = r.s.withRuleEffects(r.ctx, r.cid, cards)
 	copies, err := r.s.repo.ListCopies(r.ctx, r.cid, d.ID)
 	if err != nil {
 		return DirectorDeck{}, apperrorInternal(err)
@@ -670,6 +664,7 @@ func (r *request) playerDeck(d Deck) (PlayerDeck, error) {
 	if err != nil {
 		return PlayerDeck{}, apperrorInternal(err)
 	}
+	cards = r.s.withRuleEffects(r.ctx, r.cid, cards)
 	copies, err := r.s.repo.ListCopies(r.ctx, r.cid, d.ID)
 	if err != nil {
 		return PlayerDeck{}, apperrorInternal(err)
@@ -828,6 +823,7 @@ func (s *service) Table(ctx context.Context, campaignID string, v Viewer) (*Tabl
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
+	s.withRowEffects(ctx, campaignID, rows)
 	out := &TableView{Decks: []TableDeck{}}
 	index := map[string]int{}
 	// A card on the table prints the tests its Director chose to print, named as
@@ -1047,6 +1043,12 @@ func (s *service) Update(ctx context.Context, campaignID, deckID string, v Viewe
 	if !okSaved {
 		return nil, errStale()
 	}
+	if next.Name != cur.Name {
+		// The rules of this deck's cards carry its name as a label.
+		if cards, err := s.repo.ListCards(ctx, campaignID, cur.ID); err == nil {
+			s.refreshRules(ctx, campaignID, next, cards)
+		}
+	}
 	if readByPlayers(cur, next) {
 		s.announce(ctx, campaignID, moveNote{Deck: next, Action: actDeck, Before: before})
 	}
@@ -1105,9 +1107,16 @@ func (s *service) Delete(ctx context.Context, campaignID, deckID string, v Viewe
 	}
 	before := s.seersNow(ctx, campaignID, cur)
 	asked := s.askedCopies(ctx, campaignID, cur.ID, "")
+	var gone []string
+	if cards, err := s.repo.ListCards(ctx, campaignID, cur.ID); err == nil {
+		for _, c := range cards {
+			gone = append(gone, c.ID)
+		}
+	}
 	if err := s.repo.DeleteDeck(ctx, campaignID, deckID); err != nil {
 		return apperrorInternal(err)
 	}
+	s.forgetRules(ctx, campaignID, gone)
 	s.asksGone(ctx, campaignID, cur.ID, asked, v, goneWhy["removed"])
 	s.momentChanged(campaignID)
 	// The deck's cards leave every hand with it, so whoever saw it is told.
@@ -1260,9 +1269,12 @@ func (s *service) CreateCard(ctx context.Context, campaignID, deckID string, v V
 	if err := checkCard(d, &c); err != nil {
 		return nil, err
 	}
-	if c.Effects, err = s.checkEffects(ctx, campaignID, in.Effects); err != nil {
+	checked, err := s.checkEffects(ctx, campaignID, in.Effects)
+	if err != nil {
 		return nil, err
 	}
+	var ruled []Effect
+	c.Effects, ruled = splitEffects(checked)
 	if c.When, err = s.ValidateWhen(ctx, campaignID, d, c.When); err != nil {
 		return nil, err
 	}
@@ -1270,9 +1282,19 @@ func (s *service) CreateCard(ctx context.Context, campaignID, deckID string, v V
 	if err := s.checkPicture(ctx, campaignID, c.Picture); err != nil {
 		return nil, err
 	}
+	// The rule is saved before the card is stored, so a Workshop refusal
+	// stops the create; a card that then fails to store takes it back.
+	if len(ruled) > 0 {
+		if err := s.saveRule(ctx, campaignID, v, d, c, ruled); err != nil {
+			return nil, err
+		}
+	}
 	// The card and copy limits are counted by the repository under the deck
 	// lock, so a concurrent create or keep cannot slip past them.
 	if err := s.repo.CreateCard(ctx, c); err != nil {
+		if len(ruled) > 0 {
+			s.forgetRules(ctx, campaignID, []string{c.ID})
+		}
 		switch {
 		case errors.Is(err, errDuplicate):
 			return nil, errTaken("card")
@@ -1305,7 +1327,7 @@ func (s *service) UpdateCard(ctx context.Context, campaignID, deckID, cardID str
 	if !found {
 		return nil, errNotFound("card")
 	}
-	before := c.Picture
+	before, beforeName := c.Picture, c.Name
 	c.Name = in.Name.Val(c.Name)
 	c.KindKey = in.KindKey.Val(c.KindKey)
 	c.Words = in.Words.Val(c.Words)
@@ -1331,11 +1353,15 @@ func (s *service) UpdateCard(ctx context.Context, campaignID, deckID, cardID str
 	}
 	// Only a body that carries effects checks them, for the same reason as the
 	// tests: a field the sheet has since lost must not stop an edit of the words.
-	if in.Effects.Present() {
+	var ruled, was []Effect
+	effectsSet := in.Effects.Present()
+	if effectsSet {
 		list, _ := in.Effects.Get()
-		if c.Effects, err = s.checkEffects(ctx, campaignID, list); err != nil {
+		checked, err := s.checkEffects(ctx, campaignID, list)
+		if err != nil {
 			return nil, err
 		}
+		c.Effects, ruled = splitEffects(checked)
 	}
 	// Only a changed picture is checked: the stored one was checked when it
 	// was set, and a file trashed since must not stop an edit of the words.
@@ -1344,10 +1370,26 @@ func (s *service) UpdateCard(ctx context.Context, campaignID, deckID, cardID str
 			return nil, err
 		}
 	}
+	// The card's rule is saved before the card, so a Workshop refusal stops the
+	// edit; what the rule said is kept so a card that then fails to store can
+	// be put back as it was.
+	if effectsSet && s.rules != nil {
+		if was, err = s.ruleEffectsOf(ctx, campaignID, c.ID); err != nil {
+			return nil, apperrorInternal(err)
+		}
+		if err := s.saveRule(ctx, campaignID, v, d, c, ruled); err != nil {
+			return nil, err
+		}
+	}
 	// Only an edit that carries copies reconciles them, and the repository
 	// does that, and counts the deck's limit, under the deck lock.
 	_, resize := in.Copies.Get()
 	if _, err := s.repo.UpdateCard(ctx, c, resize); err != nil {
+		if effectsSet && s.rules != nil {
+			if rerr := s.saveRule(context.WithoutCancel(ctx), campaignID, v, d, c, was); rerr != nil {
+				slog.Warn("decks: a card's rule could not be put back after a failed edit", slog.String("campaign_id", campaignID), slog.Any("error", rerr))
+			}
+		}
 		var held *heldError
 		switch {
 		case errors.Is(err, errTargetCopies):
@@ -1361,6 +1403,10 @@ func (s *service) UpdateCard(ctx context.Context, campaignID, deckID, cardID str
 			return nil, errNotFound("deck")
 		}
 		return nil, apperrorInternal(err)
+	}
+	// The rules match by id, so a rename only has to reach their labels.
+	if c.Name != beforeName && !effectsSet {
+		s.refreshRules(ctx, campaignID, d, []Card{c})
 	}
 	s.poked(campaignID)
 	return r.view(d)
@@ -1401,6 +1447,7 @@ func (s *service) DeleteCard(ctx context.Context, campaignID, deckID, cardID str
 	if err := s.repo.DeleteCard(ctx, campaignID, d.ID, cardID); err != nil {
 		return nil, apperrorInternal(err)
 	}
+	s.forgetRules(ctx, campaignID, []string{cardID})
 	s.asksGone(ctx, campaignID, d.ID, asked, v, goneWhy["removed"])
 	if invited != "" && s.notify != nil {
 		s.notify.Changed(campaignID, Audience{Users: []string{invited}})

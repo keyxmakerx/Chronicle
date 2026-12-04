@@ -6,15 +6,16 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/keyxmakerx/chronicle/internal/apperror"
-	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 )
 
-// storedEffects reads a card's effects as stored.
+// storedEffects reads a card's effects as the deck stores them, which is a
+// bend only.
 func (w *effectsWorld) storedEffects(card string) []Effect { return w.repo.cards[card].Effects }
+
+// ruleEffects reads a card's number and condition effects from its rule.
+func (w *effectsWorld) ruleEffects(card string) []Effect { return w.rules.rules[card].Effects }
 
 // A card's effects are checked against the character sheet when it is saved.
 func TestEffectsAreCheckedAgainstTheSheetOnSave(t *testing.T) {
@@ -53,15 +54,16 @@ func TestEffectsAreCheckedAgainstTheSheetOnSave(t *testing.T) {
 			if !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("refusal %q does not say %q", err, tc.wantErr)
 			}
-			if len(w.repo.cards) != 0 {
-				t.Errorf("a refused card was stored")
+			if len(w.repo.cards) != 0 || len(w.rules.rules) != 0 {
+				t.Errorf("a refused card or rule was stored")
 			}
 		})
 	}
 }
 
-// Without a sheet no effect can be saved, and a card with none saves as ever.
-func TestEffectsNeedASheet(t *testing.T) {
+// Without a Workshop no sheet effect can be saved, and a card with none, or a
+// fate card's bend, saves as ever.
+func TestEffectsNeedTheWorkshop(t *testing.T) {
 	fx := newFixture(t)
 	deck := fx.deck("D", KindHero, nil)
 	if _, err := fx.svc.CreateCard(bg, camp, deck, fx.dir, CreateCardInput{Name: "A", Effects: EffectList{num("surges", 1)}}); err == nil {
@@ -70,13 +72,37 @@ func TestEffectsNeedASheet(t *testing.T) {
 	if _, err := fx.svc.CreateCard(bg, camp, deck, fx.dir, CreateCardInput{Name: "B"}); err != nil {
 		t.Fatalf("a card with no effects must still save: %v", err)
 	}
+	if _, err := fx.svc.CreateCard(bg, camp, deck, fx.dir, CreateCardInput{Name: "C", Effects: EffectList{{Kind: EffectBend, How: BendEdge}}}); err != nil {
+		t.Fatalf("a fate card needs no Workshop: %v", err)
+	}
 }
 
-// The saved effect names the field as the sheet does and the Director's card
-// carries the list.
-func TestSavedEffectsCarryTheSheetsLabelAndReachTheDirector(t *testing.T) {
+// A number or a condition is saved in the card's rule, never with the card; a
+// bend stays with the card and never reaches the rules.
+func TestEffectsAreSavedAsRulesAndABendStaysWithTheCard(t *testing.T) {
 	w := newEffectsWorld(t)
-	w.card(w.deck, CreateCardInput{Name: "A", Effects: EffectList{{Kind: EffectNumber, Field: "surges", By: 2, Label: "client's idea"}}})
+	sheet := w.card(w.deck, CreateCardInput{Name: "Surge", Effects: EffectList{num("surges", 2), cond("conditions_json", "prone")}})
+	if got := w.storedEffects(sheet); len(got) != 0 {
+		t.Errorf("a sheet effect was stored with the card: %+v", got)
+	}
+	r := w.rules.rules[sheet]
+	if len(r.Effects) != 2 || r.Card != "Surge" || r.Deck != "Boons" || r.Effects[0].Label != "Surges" {
+		t.Fatalf("rule = %+v", r)
+	}
+	fate := w.card(w.deck, CreateCardInput{Name: "Fate", Effects: EffectList{{Kind: EffectBend, How: BendReroll}}})
+	if got := w.storedEffects(fate); len(got) != 1 || got[0].Kind != EffectBend {
+		t.Errorf("a bend must be stored with the card: %+v", got)
+	}
+	if _, ok := w.rules.rules[fate]; ok || w.rules.sets != 1 {
+		t.Errorf("a bend reached the rules: %+v, sets %d", w.rules.rules, w.rules.sets)
+	}
+}
+
+// The Director's card, and a face that is shown, read the effects back from the
+// rule; a face-down copy carries none.
+func TestEffectsAreReadBackFromTheRule(t *testing.T) {
+	w := newEffectsWorld(t)
+	card, copyID := w.cardInHand("A", "h-tam", num("surges", 2))
 	view := mustGet(t, w.fixture, w.deck, w.dir).(DirectorDeck)
 	got := view.Cards[0].Effects
 	if len(got) != 1 || got[0].Label != "Surges" || got[0].By != 2 || got[0].Field != "surges" {
@@ -87,6 +113,61 @@ func TestSavedEffectsCarryTheSheetsLabelAndReachTheDirector(t *testing.T) {
 		if c.Name == "Plain" && (c.Effects == nil || len(c.Effects) != 0) {
 			t.Errorf("a card with no effects must carry an empty list, got %#v", c.Effects)
 		}
+	}
+	// Tam sees his face-up card's effects.
+	pd := mustGet(t, w.fixture, w.deck, w.tam).(PlayerDeck)
+	var face *Face
+	for _, h := range pd.Hands {
+		for _, c := range h.Hand {
+			if c.ID == copyID {
+				face = c.Face
+			}
+		}
+	}
+	if face == nil || len(face.Effects) != 1 || face.Effects[0].By != 2 {
+		t.Fatalf("face = %+v", face)
+	}
+	// Turned face down, the same copy carries nothing of it.
+	w.place(copyID, ZoneHand, "h-tam", false)
+	raw, _ := json.Marshal(mustGet(t, w.fixture, w.deck, w.tam))
+	if strings.Contains(string(raw), "Surges") || strings.Contains(string(raw), `"effects"`) {
+		t.Errorf("a face-down copy leaks its effects: %s", raw)
+	}
+	_ = card
+}
+
+// A rule store that cannot be read leaves the deck opening, with no effects shown.
+func TestADownWorkshopDoesNotStopADeckOpening(t *testing.T) {
+	w := newEffectsWorld(t)
+	w.card(w.deck, CreateCardInput{Name: "A", Effects: EffectList{num("surges", 2)}})
+	w.rules.readErr = errRulesDown
+	view, err := w.svc.Get(bg, camp, w.deck, w.dir)
+	w.must(err)
+	if got := view.(DirectorDeck).Cards[0].Effects; len(got) != 0 {
+		t.Errorf("effects = %+v", got)
+	}
+}
+
+// The Workshop's refusal reaches the Director as its own sentence, and nothing
+// is stored; a card that then fails to store takes its rule back.
+func TestTheWorkshopsRefusalStopsTheSave(t *testing.T) {
+	w := newEffectsWorld(t)
+	w.rules.setErr = errInvalid("the Workshop will not have it")
+	_, err := w.svc.CreateCard(bg, camp, w.deck, w.dir, CreateCardInput{Name: "A", Effects: EffectList{num("surges", 2)}})
+	if code(err) != http.StatusUnprocessableEntity && code(err) != http.StatusBadRequest || !strings.Contains(err.Error(), "will not have it") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(w.repo.cards) != 0 {
+		t.Error("a card was stored although its rule was refused")
+	}
+	// A duplicate name fails at the store, after the rule was saved.
+	w.card(w.deck, CreateCardInput{Name: "Twin"})
+	_, err = w.svc.CreateCard(bg, camp, w.deck, w.dir, CreateCardInput{Name: "Twin", Effects: EffectList{num("surges", 2)}})
+	if err == nil {
+		t.Fatal("a second card of the same name was stored")
+	}
+	if len(w.rules.rules) != 0 || w.rules.forgets != 1 {
+		t.Errorf("the rule of a card that was not stored is left: %+v (forgets %d)", w.rules.rules, w.rules.forgets)
 	}
 }
 
@@ -148,10 +229,14 @@ func TestUpdatingACardsEffectsIsPartial(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			w, card := setup(t)
+			before := w.rules.sets
 			_, err := w.svc.UpdateCard(bg, camp, w.deck, card, w.dir, tc.in)
 			w.must(err)
-			if got := len(w.storedEffects(card)); got != tc.want {
+			if got := len(w.ruleEffects(card)); got != tc.want {
 				t.Errorf("effects = %d, want %d", got, tc.want)
+			}
+			if !tc.in.Effects.Present() && w.rules.sets != before {
+				t.Errorf("an edit that does not carry effects rewrote the rule")
 			}
 		})
 	}
@@ -161,21 +246,84 @@ func TestUpdatingACardsEffectsIsPartial(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), `"doom"`) {
 			t.Fatalf("err = %v", err)
 		}
-		if got := w.storedEffects(card); len(got) != 1 || got[0].Field != "surges" {
+		if got := w.ruleEffects(card); len(got) != 1 || got[0].Field != "surges" {
 			t.Errorf("effects = %+v", got)
 		}
 	})
 	t.Run("a words edit is not stopped by a field the sheet lost", func(t *testing.T) {
 		w, card := setup(t)
-		w.sheet.fields = w.sheet.fields[:1] // surges is gone from the sheet
+		w.rules.fields = w.rules.fields[:1] // surges is gone from the sheet
 		_, err := w.svc.UpdateCard(bg, camp, w.deck, card, w.dir, UpdateCardInput{Words: patchOf("new")})
 		w.must(err)
 	})
+	t.Run("a bend replaces a number: the rule goes and the bend is stored", func(t *testing.T) {
+		w, card := setup(t)
+		_, err := w.svc.UpdateCard(bg, camp, w.deck, card, w.dir, UpdateCardInput{Effects: patchOf(EffectList{{Kind: EffectBend, How: BendEdge}})})
+		w.must(err)
+		if len(w.ruleEffects(card)) != 0 || len(w.storedEffects(card)) != 1 {
+			t.Errorf("rule %+v stored %+v", w.ruleEffects(card), w.storedEffects(card))
+		}
+	})
+	t.Run("a card that fails to store puts its rule back", func(t *testing.T) {
+		w, card := setup(t)
+		w.card(w.deck, CreateCardInput{Name: "Taken"})
+		_, err := w.svc.UpdateCard(bg, camp, w.deck, card, w.dir, UpdateCardInput{Name: patchOf("Taken"), Effects: patchOf(EffectList{num("stamina_current", 4)})})
+		if err == nil {
+			t.Fatal("a duplicate name was accepted")
+		}
+		if got := w.ruleEffects(card); len(got) != 1 || got[0].Field != "surges" {
+			t.Errorf("the rule was left changed: %+v", got)
+		}
+	})
 }
 
-// Keeping a card in another deck carries its effects over, and a copy of a
-// deck does too.
-func TestKeepAndDeckCopyCarryEffects(t *testing.T) {
+// A rename reaches the rule's labels without the card's effects being saved
+// again; deleting a card or a deck removes its rules.
+func TestRulesFollowTheirCards(t *testing.T) {
+	t.Run("a card rename refreshes its rule", func(t *testing.T) {
+		w := newEffectsWorld(t)
+		card := w.card(w.deck, CreateCardInput{Name: "Old", Effects: EffectList{num("surges", 2)}})
+		sets := w.rules.sets
+		_, err := w.svc.UpdateCard(bg, camp, w.deck, card, w.dir, UpdateCardInput{Name: patchOf("New")})
+		w.must(err)
+		if r := w.rules.rules[card]; r.Card != "New" || len(r.Effects) != 1 || w.rules.sets != sets {
+			t.Errorf("rule = %+v sets %d", r, w.rules.sets)
+		}
+	})
+	t.Run("a deck rename refreshes every card's rule", func(t *testing.T) {
+		w := newEffectsWorld(t)
+		a := w.card(w.deck, CreateCardInput{Name: "A", Effects: EffectList{num("surges", 2)}})
+		b := w.card(w.deck, CreateCardInput{Name: "B", Effects: EffectList{num("surges", 3)}})
+		d := mustGet(t, w.fixture, w.deck, w.dir).(DirectorDeck)
+		_, err := w.svc.Update(bg, camp, w.deck, w.dir, UpdateDeckInput{Name: patchOf("Renamed"), Version: patchOf(d.Version)})
+		w.must(err)
+		if w.rules.rules[a].Deck != "Renamed" || w.rules.rules[b].Deck != "Renamed" {
+			t.Errorf("rules = %+v", w.rules.rules)
+		}
+	})
+	t.Run("deleting a card removes its rule", func(t *testing.T) {
+		w := newEffectsWorld(t)
+		card := w.card(w.deck, CreateCardInput{Name: "A", Effects: EffectList{num("surges", 2)}})
+		_, err := w.svc.DeleteCard(bg, camp, w.deck, card, w.dir)
+		w.must(err)
+		if len(w.rules.rules) != 0 {
+			t.Errorf("rules = %+v", w.rules.rules)
+		}
+	})
+	t.Run("deleting a deck removes its cards' rules", func(t *testing.T) {
+		w := newEffectsWorld(t)
+		w.card(w.deck, CreateCardInput{Name: "A", Effects: EffectList{num("surges", 2)}})
+		w.card(w.deck, CreateCardInput{Name: "B", Effects: EffectList{num("surges", 3)}})
+		w.must(w.svc.Delete(bg, camp, w.deck, w.dir))
+		if len(w.rules.rules) != 0 {
+			t.Errorf("rules = %+v", w.rules.rules)
+		}
+	})
+}
+
+// Keeping a card in another deck gives the new card its own rule, and a copy of
+// a deck does too; a card that joins one of the same name keeps that card's.
+func TestKeepAndDeckCopyCarryTheRule(t *testing.T) {
 	w := newEffectsWorld(t)
 	_, copyID := w.cardInHand("A", "h-tam", num("surges", 2), cond("conditions_json", "prone"))
 	target := w.fixture.deck("Elsewhere", KindHero, nil)
@@ -187,284 +335,76 @@ func TestKeepAndDeckCopyCarryEffects(t *testing.T) {
 			kept = c
 		}
 	}
-	if len(kept.Effects) != 2 || kept.Effects[0].Field != "surges" || kept.Effects[1].Value != "prone" {
-		t.Errorf("kept card effects = %+v", kept.Effects)
+	got := w.ruleEffects(kept.ID)
+	if len(got) != 2 || got[0].Field != "surges" || got[1].Value != "prone" || w.rules.rules[kept.ID].Deck != "Elsewhere" {
+		t.Errorf("kept card rule = %+v", w.rules.rules[kept.ID])
 	}
 	dup, _, err := w.from(CreateFromInput{Name: "Copy", Kind: KindHero, DeckID: w.deck})
 	w.must(err)
+	n := 0
 	for _, c := range w.repo.cards {
-		if c.DeckID == dup.ID && len(c.Effects) != 2 {
-			t.Errorf("a copied deck's card has effects %+v", c.Effects)
+		if c.DeckID == dup.ID {
+			n++
+			if len(w.ruleEffects(c.ID)) != 2 {
+				t.Errorf("a copied deck's card has rule effects %+v", w.ruleEffects(c.ID))
+			}
 		}
+	}
+	if n == 0 {
+		t.Fatal("no cards were copied")
 	}
 }
 
-// ---- playing -----------------------------------------------------------------
-
-// Playing a card from a hero's hand puts its effects on that hero and says what
-// they did; the copy still ends where its fate sends it.
-func TestPlayingACardAppliesItsEffects(t *testing.T) {
-	cases := []struct {
-		name   string
-		by     func(w *effectsWorld) Viewer
-		hero   string
-		prep   func(w *effectsWorld)
-		assert func(t *testing.T, w *effectsWorld, res *ActionResult)
-	}{
-		{"the owner plays", func(w *effectsWorld) Viewer { return w.tam }, "h-tam", func(w *effectsWorld) { w.sheet.nums["h-tam"] = map[string]int{"stamina_current": 15} },
-			func(t *testing.T, w *effectsWorld, res *ActionResult) {
-				if res.Effect == nil || res.Effect.ID == "" || res.Effect.Failed != "" || len(res.Effect.Lines) != 3 {
-					t.Fatalf("effect = %+v", res.Effect)
-				}
-				l := res.Effect.Lines[0]
-				if l.Field != "stamina_current" || l.Label != "Current Stamina" || *l.From != 15 || *l.To != 18 {
-					t.Errorf("clamped line = %+v, want 15 to 18", l)
-				}
-				if c := res.Effect.Lines[2]; c.Condition != "prone" || c.Already || c.From != nil {
-					t.Errorf("condition line = %+v", c)
-				}
-				if w.sheet.nums["h-tam"]["surges"] != 2 || len(w.sheet.conds["h-tam"]) != 1 {
-					t.Errorf("sheet = %v %v", w.sheet.nums, w.sheet.conds)
-				}
-				if len(w.plays.plays) != 1 || w.plays.plays[0].HeroID != "h-tam" || w.plays.plays[0].PlayedBy != "u-tam" ||
-					w.plays.plays[0].LeftZone != ZoneUsed || w.plays.plays[0].CardName != "A" {
-					t.Errorf("recorded = %+v", w.plays.plays)
-				}
-			}},
-		{"a Director plays for the hero", func(w *effectsWorld) Viewer { return w.dir }, "h-tam", nil,
-			func(t *testing.T, w *effectsWorld, res *ActionResult) {
-				if res.Effect == nil || w.sheet.nums["h-tam"]["surges"] != 2 || w.plays.plays[0].PlayedBy != "u-dir" {
-					t.Errorf("effect = %+v plays = %+v", res.Effect, w.plays.plays)
-				}
-			}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newEffectsWorld(t)
-			_, copyID := w.cardInHand("A", tc.hero, num("stamina_current", 9), num("surges", 2), cond("conditions_json", "prone"))
-			if tc.prep != nil {
-				tc.prep(w)
-			}
-			res, err := w.play(tc.by(w), copyID)
-			w.must(err)
-			if z := w.copy(copyID).Zone; z != ZoneUsed {
-				t.Errorf("copy is in %s, want used", z)
-			}
-			tc.assert(t, w, res)
-		})
-	}
-}
-
-// A play with no hero, or with no effects, applies nothing and says nothing.
-func TestPlaysThatApplyNothing(t *testing.T) {
-	t.Run("the party's hand has no hero", func(t *testing.T) {
-		w := newEffectsWorld(t)
-		party := w.fixture.deck("Fortune", KindParty, &SettingsInput{Arrives: ptr("up")})
-		card := w.card(party, CreateCardInput{Name: "P", Effects: EffectList{num("surges", 2)}})
-		cp := w.copiesOf(card)[0]
-		w.place(cp, ZoneHand, "", true)
-		res, err := w.svc.Act(bg, camp, party, cp, "play", w.tam, ActInput{})
-		w.must(err)
-		if res.Effect != nil || w.sheet.applied != 0 || len(w.plays.plays) != 0 {
-			t.Errorf("effect %+v, applied %d, plays %d: the party has no hero to change", res.Effect, w.sheet.applied, len(w.plays.plays))
-		}
-	})
-	t.Run("a card with no effects", func(t *testing.T) {
-		w := newEffectsWorld(t)
-		_, cp := w.cardInHand("A", "h-tam")
-		res, err := w.play(w.tam, cp)
-		w.must(err)
-		raw, _ := json.Marshal(res)
-		if res.Effect != nil || strings.Contains(string(raw), `"effect"`) || w.sheet.applied != 0 {
-			t.Errorf("reply %s", raw)
-		}
-	})
-	t.Run("no sheet wired", func(t *testing.T) {
-		fx := newFixture(t)
-		deck := fx.deck("D", KindHero, nil)
-		card := fx.card(deck, CreateCardInput{Name: "A"})
-		fx.repo.cards[card] = withEffects(fx.repo.cards[card], num("surges", 2))
-		cp := fx.copiesOf(card)[0]
-		fx.place(cp, ZoneHand, "h-tam", true)
-		res, err := fx.svc.Act(bg, camp, deck, cp, "play", fx.tam, ActInput{})
-		fx.must(err)
-		if res.Effect != nil {
-			t.Errorf("effect = %+v with no sheet", res.Effect)
-		}
-	})
-}
-
-func withEffects(c Card, e ...Effect) Card { c.Effects = e; return c }
-
-// A failed apply never fails the move: the card is played, the reply says so in
-// a plain sentence, and nothing is recorded.
-func TestAFailedApplyLeavesTheCardPlayed(t *testing.T) {
-	cases := []struct {
-		name string
-		boom func(w *effectsWorld)
-	}{
-		{"the sheet refuses", func(w *effectsWorld) { w.sheet.applyErr = errTest("no such hero") }},
-		{"the sheet panics", func(w *effectsWorld) { w.sheet.panicApply = true }},
-		{"the record fails", func(w *effectsWorld) { w.plays.failRecord = true }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newEffectsWorld(t)
-			_, cp := w.cardInHand("A", "h-tam", num("surges", 2))
-			tc.boom(w)
-			res, err := w.play(w.tam, cp)
-			w.must(err)
-			if z := w.copy(cp).Zone; z != ZoneUsed {
-				t.Errorf("copy is in %s: the move must stand", z)
-			}
-			if res.Effect == nil || res.Effect.Failed == "" || res.Effect.ID != "" || len(res.Effect.Lines) != 0 {
-				t.Fatalf("effect = %+v", res.Effect)
-			}
-			if !strings.HasPrefix(res.Effect.Failed, "The card was played") {
-				t.Errorf("failed sentence = %q", res.Effect.Failed)
-			}
-			if len(w.plays.plays) != 0 {
-				t.Errorf("a failed apply recorded %+v", w.plays.plays)
-			}
-			if w.sheet.nums["h-tam"]["surges"] != 0 {
-				t.Errorf("the sheet kept a change the record could not undo: %v", w.sheet.nums)
-			}
-		})
-	}
-}
-
-type errTest string
-
-func (e errTest) Error() string { return string(e) }
-
-// An ask-first card applies nothing when asked, and applies once when a
-// Director says yes.
-func TestAskFirstAppliesOnTheDirectorsYes(t *testing.T) {
+// A copied card the Workshop refuses is still copied, and the report says so.
+func TestACopyTheWorkshopRefusesIsReported(t *testing.T) {
 	w := newEffectsWorld(t)
-	card := w.card(w.deck, CreateCardInput{Name: "A", AskFirst: true, Effects: EffectList{num("surges", 2)}})
-	cp := w.copiesOf(card)[0]
-	w.place(cp, ZoneHand, "h-tam", true)
-	res, err := w.play(w.tam, cp)
+	w.card(w.deck, CreateCardInput{Name: "A", Effects: EffectList{num("surges", 2)}})
+	w.rules.setErr = errRulesDown
+	_, rep, err := w.from(CreateFromInput{Name: "Copy", Kind: KindHero, DeckID: w.deck})
 	w.must(err)
-	if res.Effect != nil || w.sheet.applied != 0 {
-		t.Fatalf("an ask applied effects: %+v", res.Effect)
+	found := false
+	for _, n := range rep.Notes {
+		found = found || strings.Contains(n, "without what it does")
 	}
-	res, err = w.svc.Act(bg, camp, w.deck, cp, "approve", w.dir, ActInput{})
-	w.must(err)
-	if res.Effect == nil || len(res.Effect.Lines) != 1 || w.sheet.nums["h-tam"]["surges"] != 2 {
-		t.Errorf("after the Yes: effect %+v sheet %v", res.Effect, w.sheet.nums)
-	}
-	if w.plays.plays[0].PlayedBy != "u-dir" {
-		t.Errorf("the Yes is the Director's play, got %q", w.plays.plays[0].PlayedBy)
-	}
-	// A turn-down applies nothing.
-	card2 := w.card(w.deck, CreateCardInput{Name: "B", AskFirst: true, Effects: EffectList{num("surges", 2)}})
-	cp2 := w.copiesOf(card2)[0]
-	w.place(cp2, ZoneHand, "h-tam", true)
-	_, err = w.play(w.tam, cp2)
-	w.must(err)
-	_, err = w.svc.Act(bg, camp, w.deck, cp2, "turn-down", w.dir, ActInput{})
-	w.must(err)
-	if w.sheet.applied != 1 {
-		t.Errorf("a turn-down applied effects (%d applies)", w.sheet.applied)
+	if !found {
+		t.Errorf("notes = %v", rep.Notes)
 	}
 }
 
-// The sheet work after a committed move does not die with the request: it runs
-// on a context that keeps the request's values, drops its cancellation, has its
-// own deadline, and says the write is the player's own card play.
-func TestEffectsRunOnAContextOfTheirOwn(t *testing.T) {
+// What the editor may offer is the Director's, and carries the recipe the
+// effects are saved in once there is one.
+func TestEffectFieldsOfferTheSheetAndTheRecipe(t *testing.T) {
 	w := newEffectsWorld(t)
-	_, cp := w.cardInHand("A", "h-tam", num("surges", 2))
-	ctx, cancel := context.WithCancel(bg)
-	cancel()
-	res, err := w.svc.Act(ctx, camp, w.deck, cp, "play", w.tam, ActInput{})
+	v, err := w.svc.EffectFields(bg, camp, w.dir)
 	w.must(err)
-	if res.Effect == nil || res.Effect.Failed != "" || w.sheet.nums["h-tam"]["surges"] != 2 {
-		t.Fatalf("a cancelled request lost the effects: %+v", res.Effect)
+	if !v.Available || len(v.Fields) != 3 || v.RuleRecipe != "" {
+		t.Errorf("view = %+v", v)
 	}
-	if w.sheet.applyCtxErr != nil {
-		t.Error("the apply ran on the cancelled request's context")
+	w.rules.recipe = "rec-1"
+	if v, _ = w.svc.EffectFields(bg, camp, w.dir); v.RuleRecipe != "rec-1" {
+		t.Errorf("view = %+v", v)
 	}
-	if _, ok := w.sheet.applyCtx.Deadline(); !ok {
-		t.Error("the apply has no deadline of its own")
+	if _, err := w.svc.EffectFields(bg, camp, w.tam); code(err) != http.StatusForbidden && code(err) != http.StatusNotFound {
+		t.Errorf("a player read the sheet's fields: %v", err)
 	}
-	src, ok := changesource.From(w.sheet.applyCtx)
-	if !ok || src.Kind != changesource.KindWeb || src.UserID != "u-tam" || src.Label != "card: A" {
-		t.Errorf("change source = %+v, %v", src, ok)
+	if v, _ := newFixture(t).svc.EffectFields(bg, camp, w.dir); v.Available {
+		t.Error("effects are offered with no Workshop")
 	}
-
-	// The undo runs the same way, even when the request is already cancelled.
-	if _, err := w.svc.UndoEffect(ctx, camp, res.Effect.ID, w.tam); err != nil {
-		t.Fatal(err)
-	}
-	if w.sheet.undoCtxErr != nil || w.sheet.nums["h-tam"]["surges"] != 0 {
-		t.Errorf("undo ctx err %v, surges %d", w.sheet.undoCtxErr, w.sheet.nums["h-tam"]["surges"])
-	}
-	if src, _ := changesource.From(w.sheet.undoCtx); src.UserID != "u-tam" || src.Label != "card: A" {
-		t.Errorf("undo change source = %+v", src)
-	}
-	if dl, _ := w.sheet.applyCtx.Deadline(); time.Until(dl) > effectsBudget {
-		t.Errorf("deadline %v is longer than the budget", time.Until(dl))
-	}
+	_ = context.Background
 }
 
-// A refusal's own plain sentence reaches the Director; anything else is the
-// general one.
-func TestAFailedApplySaysWhy(t *testing.T) {
-	cases := []struct {
-		name string
-		err  error
-		want string
-	}{
-		{"the sheet's sentence", apperror.NewConflict("The hero's page is in the Trash"), "in the Trash"},
-		{"an unknown failure", errTest("sql: connection refused"), "Change it by hand"},
-		{"a server error's detail stays hidden", apperror.NewInternal(errTest("secret dsn")), "Change it by hand"},
+// Playing a card changes no sheet from here: effects are the Workshop's now,
+// run by the card.played rule, so the deck's reply carries no effect.
+func TestPlayingACardAppliesNothingItself(t *testing.T) {
+	w := newEffectsWorld(t)
+	_, copyID := w.cardInHand("A", "h-tam", num("surges", 2))
+	res, err := w.play(w.tam, copyID)
+	w.must(err)
+	if z := w.copy(copyID).Zone; z != ZoneUsed {
+		t.Errorf("copy is in %s, want used", z)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newEffectsWorld(t)
-			_, cp := w.cardInHand("A", "h-tam", num("surges", 2))
-			w.sheet.applyErr = tc.err
-			res, err := w.play(w.tam, cp)
-			w.must(err)
-			if res.Effect == nil || !strings.Contains(res.Effect.Failed, tc.want) || strings.Contains(res.Effect.Failed, "secret") {
-				t.Errorf("effect = %+v, want a failure saying %q", res.Effect, tc.want)
-			}
-		})
+	raw, _ := json.Marshal(res)
+	if strings.Contains(string(raw), `"effect"`) {
+		t.Errorf("the reply carries an effect: %s", raw)
 	}
-}
-
-// A Director's Yes answered through Asks returns the apply's own reply, a
-// failure included, however long the Director took.
-func TestTheDirectorsYesReturnsTheAppliesOwnReply(t *testing.T) {
-	setup := func(t *testing.T) (*effectsWorld, string) {
-		asks := &recAsks{waiting: map[string]bool{}}
-		w := newEffectsWorld(t, WithAsks(asks))
-		asks.svc = w.svc
-		card := w.card(w.deck, CreateCardInput{Name: "A", AskFirst: true, Effects: EffectList{num("surges", 2)}})
-		cp := w.copiesOf(card)[0]
-		w.place(cp, ZoneHand, "h-tam", true)
-		if _, err := w.play(w.tam, cp); err != nil {
-			t.Fatal(err)
-		}
-		return w, cp
-	}
-	t.Run("applied", func(t *testing.T) {
-		w, cp := setup(t)
-		res, err := w.svc.Act(bg, camp, w.deck, cp, "approve", w.dir, ActInput{})
-		w.must(err)
-		if res.Effect == nil || res.Effect.ID == "" || len(res.Effect.Lines) != 1 {
-			t.Fatalf("effect = %+v", res.Effect)
-		}
-	})
-	t.Run("failed", func(t *testing.T) {
-		w, cp := setup(t)
-		w.sheet.applyErr = apperror.NewConflict("The hero's page is in the Trash")
-		res, err := w.svc.Act(bg, camp, w.deck, cp, "approve", w.dir, ActInput{})
-		w.must(err)
-		if res.Effect == nil || !strings.Contains(res.Effect.Failed, "in the Trash") {
-			t.Fatalf("the failure did not reach the Director's reply: %+v", res.Effect)
-		}
-	})
 }

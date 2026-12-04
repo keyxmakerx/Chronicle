@@ -140,6 +140,24 @@ type ActionDef struct {
 	// changed. Without it, and always for a ClientRun action, a rule that
 	// uses the action waits in the Homebrew drawer for the Director.
 	Run func(ctx context.Context, campaignID string, a Act) (string, error)
+	// RunUndoable is Run for an action that can be taken back: it also returns
+	// what Undo needs, which the run keeps. Set it instead of Run, never with
+	// it, and always with Undo. The service treats the action as one with a
+	// server Run everywhere else.
+	RunUndoable func(ctx context.Context, campaignID string, a Act) (line string, undo json.RawMessage, err error)
+	// Undo takes one earlier RunUndoable back from the state as it is now,
+	// given the data that run returned, and says in one line what it did. Its
+	// Act carries the run's scope and who is undoing, who may not be a
+	// Director. Its error is shown as the owner's own sentence.
+	Undo func(ctx context.Context, campaignID string, a Act, undo json.RawMessage) (line string, err error)
+	// MayUndo says whether a member who is not a Director (Act.By) may take
+	// their own run of this action back; nil means only a Director may. The
+	// service has already checked they are the person whose move set it off.
+	MayUndo func(ctx context.Context, campaignID string, a Act) (bool, error)
+	// Credit words where an undoable step's change came from ("card: Pact"),
+	// from the data it left, for the list of a hero's recent changes. Nil
+	// leaves it unsaid.
+	Credit func(undo json.RawMessage) string
 	// Waits marks an action that is the Director's call even though the
 	// server can run it: a rule that uses it is held in the drawer however
 	// it is timed, and Run does it when the Director presses Run. It is for
@@ -199,6 +217,11 @@ type Act struct {
 	By Viewer
 	// Note names the rule, for the line the owner writes in its own log.
 	Note string
+	// RecipeName, Event and Payload say which recipe, which event and what
+	// happened, for an owner that words its change after its cause.
+	RecipeName string
+	Event      string
+	Payload    json.RawMessage
 }
 
 // Preview says how the Workshop's live preview acts out an event or action
@@ -444,6 +467,9 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 	if a.ClientRun && a.Run != nil {
 		return fmt.Errorf("homebrew: action %q runs in the browser, so it can't run on the server", a.Name)
 	}
+	if err := checkUndo(&a); err != nil {
+		return err
+	}
 	if a.Asks && (a.ClientRun || a.Run != nil || a.Waits || a.Preview != nil || len(a.PartKinds) > 0) {
 		return fmt.Errorf("homebrew: action %q asks the Director, so it takes no part and can't run, wait or preview", a.Name)
 	}
@@ -465,6 +491,32 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 		return fmt.Errorf("homebrew: action %q is already registered", a.Name)
 	}
 	r.actions[a.Name] = a
+	return nil
+}
+
+// checkUndo keeps an undoable action whole: it runs on the server, has both
+// halves, and the helpers that need an undo have one. Past this, RunUndoable
+// is also presented as Run, so every check for "the server can run it" holds.
+func checkUndo(a *ActionDef) error {
+	if a.RunUndoable == nil {
+		if a.Undo != nil || a.MayUndo != nil || a.Credit != nil {
+			return fmt.Errorf("homebrew: action %q has an undo but no RunUndoable", a.Name)
+		}
+		return nil
+	}
+	switch {
+	case a.Run != nil:
+		return fmt.Errorf("homebrew: action %q sets both Run and RunUndoable", a.Name)
+	case a.Undo == nil:
+		return fmt.Errorf("homebrew: action %q can run but has no Undo", a.Name)
+	case a.ClientRun || a.Asks || a.Rolls != nil:
+		return fmt.Errorf("homebrew: action %q is undoable, so it runs on the server and can't be run in the browser, ask or roll", a.Name)
+	}
+	run := a.RunUndoable
+	a.Run = func(ctx context.Context, campaignID string, act Act) (string, error) {
+		line, _, err := run(ctx, campaignID, act)
+		return line, err
+	}
 	return nil
 }
 

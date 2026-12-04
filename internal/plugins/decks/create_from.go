@@ -57,6 +57,9 @@ type FromReport struct {
 	// Made is how many cards the new deck has.
 	Made  int      `json:"made"`
 	Notes []string `json:"notes"`
+	// ruled is the number and condition effects the copied cards carry in
+	// their Homebrew rules, by the new card's id, to be saved once the deck is.
+	ruled map[string][]Effect
 }
 
 // TableChoices is what the New deck page offers under "From a rolling table".
@@ -120,6 +123,16 @@ func (s *service) CreateFrom(ctx context.Context, campaignID string, v Viewer, i
 	s.poked(campaignID)
 	rep.Made = len(cards)
 	rep.Notes = rep.sentences()
+	// Each copied card's effects are saved as rules of the new card; a card
+	// the Workshop refuses is still copied, and the report says it has none.
+	for _, c := range cards {
+		if e := rep.ruled[c.ID]; len(e) > 0 {
+			if err := s.saveRule(ctx, campaignID, v, d, c, e); err != nil {
+				slog.Warn("decks: a copied card's effects were not saved", slog.String("campaign_id", campaignID), slog.Any("error", err))
+				rep.Notes = append(rep.Notes, fmt.Sprintf("%s was copied without what it does to a hero's sheet; set it again on the new card.", c.Name))
+			}
+		}
+	}
 	view, err := s.reread(ctx, campaignID, d.ID, v)
 	if err != nil {
 		return nil, FromReport{}, err
@@ -149,10 +162,19 @@ func (s *service) copyOf(ctx context.Context, campaignID string, v Viewer, srcID
 	if err != nil {
 		return nil, rep, apperrorInternal(err)
 	}
+	old = s.withRuleEffects(ctx, campaignID, old)
 	cards := make([]Card, 0, len(old))
 	for _, o := range old {
 		c := Card{ID: uuid.NewString(), DeckID: d.ID, CampaignID: campaignID, Name: o.Name, KindKey: o.KindKey, Words: o.Words,
-			DirectorNote: o.DirectorNote, Picture: o.Picture, Corner: o.Corner, Rare: o.Rare, Copies: o.Copies, Fate: o.Fate, AskFirst: o.AskFirst, Effects: o.Effects}
+			DirectorNote: o.DirectorNote, Picture: o.Picture, Corner: o.Corner, Rare: o.Rare, Copies: o.Copies, Fate: o.Fate, AskFirst: o.AskFirst}
+		var ruled []Effect
+		c.Effects, ruled = splitEffects(o.Effects)
+		if len(ruled) > 0 {
+			if rep.ruled == nil {
+				rep.ruled = map[string][]Effect{}
+			}
+			rep.ruled[c.ID] = ruled
+		}
 		if err := checkCard(*d, &c); err != nil {
 			return nil, rep, err
 		}

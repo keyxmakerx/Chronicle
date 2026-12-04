@@ -856,8 +856,6 @@ POST	/campaigns/:id/decks/:did/gather	session	plugins/decks.(*Handler).Gather	pl
 PUT	/campaigns/:id/decks/:did/players	session	plugins/decks.(*Handler).SetPlayers	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
 POST	/campaigns/:id/decks/:did/shuffle	session	plugins/decks.(*Handler).Shuffle	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon > middleware.UserRateLimit
 GET	/campaigns/:id/decks/effect-fields	session	plugins/decks.(*Handler).EffectFields	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
-GET	/campaigns/:id/decks/effects	session	plugins/decks.(*Handler).EffectPlays	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
-POST	/campaigns/:id/decks/effects/:pid/undo	session	plugins/decks.(*Handler).UndoEffect	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon > middleware.UserRateLimit
 POST	/campaigns/:id/decks/from	session	plugins/decks.(*Handler).CreateFrom	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
 GET	/campaigns/:id/decks/hand	session	plugins/decks.(*Handler).HandFragment	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
 GET	/campaigns/:id/decks/hand/:did/copies/:copy	session	plugins/decks.(*Handler).OpenCardFragment	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
@@ -1136,6 +1134,8 @@ PUT	/campaigns/:id/homebrew/rules/:rid	session	plugins/fieldrules.(*Handler).Sav
 POST	/campaigns/:id/homebrew/runs/:run/answer	session	plugins/homebrew.(*Handler).Answer	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/campaigns/:id/homebrew/runs/:run/dismiss	session	plugins/homebrew.(*Handler).Dismiss	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/campaigns/:id/homebrew/runs/:run/run	session	plugins/homebrew.(*Handler).RunHeld	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/homebrew/runs/:run/undo	session	plugins/homebrew.(*Handler).Undo	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/homebrew/sheet-changes	session	plugins/homebrew.(*Handler).SheetChanges	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/words	session	plugins/fieldrules.(*Handler).ListWords	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 POST	/campaigns/:id/homebrew/words	session	plugins/fieldrules.(*Handler).SaveWord	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 DELETE	/campaigns/:id/homebrew/words/:wid	session	plugins/fieldrules.(*Handler).DeleteWord	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability

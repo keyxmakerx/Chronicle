@@ -515,9 +515,6 @@ type ActionResult struct {
 	// player's draw has the same shape.
 	CopyIDs []string `json:"copyIds,omitempty"`
 	Deck    DeckView `json:"deck"`
-	// Effect is present only when a play ran the card's effects on a hero (or
-	// tried to); see EffectReply.
-	Effect *EffectReply `json:"effect,omitempty"`
 	// Bend is present only on the reply to a fate card played on a roll: what
 	// the roll was and now is.
 	Bend *BentRoll `json:"bend,omitempty"`

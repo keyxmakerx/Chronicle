@@ -295,7 +295,7 @@
         timer = setTimeout(refresh, REFRESH_WAIT);
       }
       function onLive() {
-        if (el.isConnected) { later(); return; }
+        if (el.isConnected) { later(); marksLater(); return; }
         // Taken off the page without a teardown: stop listening for good.
         clearTimeout(timer);
         window.removeEventListener(LIVE_EVENT, onLive);
@@ -303,7 +303,7 @@
       }
       window.addEventListener(LIVE_EVENT, onLive);
       inst.onLive = onLive;
-      inst.stop = function () { clearTimeout(timer); };
+      inst.stop = function () { clearTimeout(timer); clearTimeout(marksTimer); };
 
       // ---- Turning a face-down card over ----
 
@@ -415,14 +415,10 @@
         var h = from && from.closest ? from.closest('[data-hero]') : null;
         return (h && h.getAttribute('data-hero')) || el.getAttribute('data-hero') || '';
       }
-      /** announcePlay: the reply's effect, said at once with Undo; a reply with none says nothing. */
+      /** announcePlay: after a play, the hero's list is read again and any change the card's rule made is said with Undo. */
       function announcePlay(res, cardName, hero) {
-        if (!C.deckEffects || !res || !res.text) return;
-        res.text().then(function (text) {
-          var data = {};
-          try { data = JSON.parse(text); } catch (e) { data = {}; }
-          if (data && data.effect) C.deckEffects.announce({ campaignId: cid, heroId: hero, cardName: cardName, effect: data.effect, own: true });
-        });
+        if (!C.deckEffects || !hero) return;
+        C.deckEffects.announce({ campaignId: cid, heroId: hero, cardName: cardName });
       }
 
       // ---- From cards: the hero page's list of what played cards did ----
@@ -465,6 +461,13 @@
         $('[data-dkh-fxmore]', fx).hidden = !data.truncated;
         fx.hidden = !data.plays.length;
         if (had) { var back = $('[data-play="' + had + '"]', fx); if (back) back.focus({ preventScroll: true }); }
+      }
+      // A card's rule runs a moment after its play is stored, so the list is read
+      // once more a second on from a live message as well as at once.
+      var marksTimer = 0;
+      function marksLater() {
+        clearTimeout(marksTimer);
+        if (fx) marksTimer = setTimeout(refreshMarks, 1000);
       }
       function refreshMarks() {
         if (!fx || !fxHero || !C.deckEffects) return Promise.resolve();

@@ -1,25 +1,22 @@
 package decks
 
 // effects.go is "cards that say what they do": a card carries up to four
-// effects, playing it from a hero's hand applies them to that hero's sheet, and
-// the play is recorded so it can be undone once. Decks imports no other plugin:
-// the sheet it needs is HeroSheet, declared here and implemented in
-// internal/app over the entities service.
+// effects. A fate card's one effect, a bend, is the deck's own and is stored
+// with the card. A number or a condition on the hero's sheet is a Homebrew
+// rule ("when this card is played, change the hero's sheet"): decks saves it
+// and reads it back through CardRules, declared here and implemented in
+// internal/app over the Workshop, so decks imports no other plugin and applies
+// nothing itself.
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math"
-	"sync"
 	"time"
 
-	"github.com/google/uuid"
-
-	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
 )
 
@@ -53,17 +50,9 @@ const (
 	MaxEffectBy = 999
 )
 
-// effectWindow is how long a play stays on the sheet's marks and can be
-// undone from them.
-const effectWindow = 12 * time.Hour
-
-// effectListLimit is how many plays a hero's marks show; one more is read so
-// the reply can say the list was cut.
-const effectListLimit = 50
-
-// effectsBudget bounds the sheet work after a move has committed. It runs on a
+// effectsBudget bounds the work after a move has committed. It runs on a
 // context cut loose from the request, so a player closing the tab mid-play
-// cannot leave a played card with half its effects.
+// cannot leave a played fate card half done.
 const effectsBudget = 10 * time.Second
 
 // ActUndo is the log line for a card an undo returned to a hero's hand.
@@ -200,9 +189,11 @@ func effectsOrEmpty(e []Effect) []Effect {
 	return e
 }
 
-// encodeEffects is the stored text, "" for none.
+// encodeEffects is the stored text, "" for none. Only a bend is stored with
+// the card: a number or a condition lives in the Homebrew rule saved for it,
+// and a copy left here would be a second, stale source.
 func encodeEffects(e []Effect) string {
-	if len(e) == 0 {
+	if !hasBend(e) {
 		return ""
 	}
 	b, err := json.Marshal(e)
@@ -213,9 +204,8 @@ func encodeEffects(e []Effect) string {
 }
 
 // decodeEffects reads a stored list. One that no longer parses reads as none:
-// the card then does nothing when played, which never moves a number a
-// Director did not choose, and listing a deck is never refused over it. The
-// save path is strict and cannot write one.
+// the card then does nothing when played, and listing a deck is never refused
+// over it. The save path is strict and cannot write one.
 func decodeEffects(stored string) []Effect {
 	if stored == "" {
 		return nil
@@ -237,142 +227,39 @@ type PlayField struct {
 	// Kind is the play block's kind: counter, resource or conditions.
 	Kind string
 	// Options are the values a conditions field allows.
-	Options  []string
-	Min, Max *float64
+	Options []string
 }
 
-// Applied is what one effect did to one hero's sheet, enough to take it back.
-type Applied struct {
-	Kind  string `json:"kind"`
-	Field string `json:"field"`
-	Label string `json:"label"`
-	// From and To are a number's value before and after the clamp.
-	From float64 `json:"from"`
-	To   float64 `json:"to"`
-	// Condition is what a condition effect put on; Already says it was on
-	// before, so an undo leaves it.
-	Condition string `json:"condition,omitempty"`
-	Already   bool   `json:"already,omitempty"`
-}
-
-// HeroSheet is the part of a character sheet that effects need. It is owned
-// here and implemented in internal/app over the entities service, so decks
-// never imports another plugin. Without one no effect can be saved and a play
-// applies nothing.
-type HeroSheet interface {
-	// PlayFields lists the character category's fields a card may name: play
+// CardRules is where a card's number and condition effects live: one Homebrew
+// rule per card, "when this card is played, change the hero's sheet", kept in
+// step with the card. It is owned here and implemented in internal/app over
+// the Workshop, so decks never imports another plugin. Without one no such
+// effect can be saved and a card carries none.
+type CardRules interface {
+	// PlayFields lists the character sheet's fields a card may name: play
 	// blocks of kind counter, resource or conditions that are not the GM's.
 	PlayFields(ctx context.Context, campaignID string) ([]PlayField, error)
-	// Apply puts the effects on the hero's sheet, all or nothing, numbers
-	// clamped to the field's min and max. A hero that is not a character page
-	// of this campaign is refused.
-	Apply(ctx context.Context, campaignID, heroID string, effects []Effect) ([]Applied, error)
-	// Undo takes an earlier Apply back from the sheet as it is now and says
-	// what it did.
-	Undo(ctx context.Context, campaignID, heroID string, applied []Applied) ([]Applied, error)
+	// Effects reads the number and condition effects the saved rules give
+	// each of these cards, by card id; a card with none is absent. It is one
+	// call for many cards because a deck is read whole.
+	Effects(ctx context.Context, campaignID string, cardIDs []string) (map[string][]Effect, error)
+	// SetEffects makes the card's rule say exactly these effects, creating it
+	// on first use; none removes the rule. The Workshop's own checks decide
+	// whether they are valid, as a Director, and its plain sentences come back
+	// as validation errors. Steps a Director added to the rule by hand are kept.
+	SetEffects(ctx context.Context, campaignID string, by Viewer, deck Deck, card Card, effects []Effect) error
+	// Refresh puts the deck's and cards' current names into the rules that
+	// have them; the rules match by id, so a rename never breaks one.
+	Refresh(ctx context.Context, campaignID string, deck Deck, cards []Card) error
+	// Forget removes the rules of cards that no longer exist.
+	Forget(ctx context.Context, campaignID string, cardIDs []string) error
+	// RecipeID is the recipe the rules live in, for the editor's link to the
+	// Workshop; ok is false before any card has a rule.
+	RecipeID(ctx context.Context, campaignID string) (id string, ok bool, err error)
 }
 
-// WithHeroSheet sets the character sheet effects read and change.
-func WithHeroSheet(h HeroSheet) Option { return func(s *service) { s.sheet = h } }
-
-// WithEffectPlays sets where plays of effects are recorded. Without it a play
-// applies nothing, since a play that cannot be undone is never made.
-func WithEffectPlays(r EffectPlays) Option { return func(s *service) { s.effects = r } }
-
-// EffectPlay is one recorded play of a card with effects.
-type EffectPlay struct {
-	ID         string
-	CampaignID string
-	DeckID     string
-	CardID     string
-	CardName   string
-	CopyID     string
-	HeroID     string
-	Applied    []Applied
-	// LeftZone and LeftHolderEntityID are where the play put the copy.
-	LeftZone           string
-	LeftHolderEntityID string
-	PlayedBy           string
-	CreatedAt          time.Time
-	UndoneAt           *time.Time
-	UndoneBy           string
-}
-
-// EffectPlays stores plays of effects.
-type EffectPlays interface {
-	Record(ctx context.Context, p EffectPlay) error
-	Get(ctx context.Context, campaignID, id string) (EffectPlay, bool, error)
-	// Claim marks a play undone if it is not already; false is a lost race.
-	Claim(ctx context.Context, campaignID, id, userID string) (bool, error)
-	// Release takes a claim back, for an undo whose sheet change failed.
-	Release(ctx context.Context, campaignID, id string) error
-	// List is a hero's plays within the last d, newest first, not undone.
-	List(ctx context.Context, campaignID, heroID string, within time.Duration) ([]EffectPlay, error)
-	// ForCopy is the newest play of a copy within the last d, undone or not.
-	ForCopy(ctx context.Context, campaignID, copyID string, within time.Duration) (EffectPlay, bool, error)
-}
-
-// EffectLine is one line of what a play did, for the reply and the sheet.
-type EffectLine struct {
-	Field string `json:"field"`
-	Label string `json:"label"`
-	// From and To are present on a number line.
-	From *float64 `json:"from,omitempty"`
-	To   *float64 `json:"to,omitempty"`
-	// Condition is present on a condition line; Already says it was on.
-	Condition string `json:"condition,omitempty"`
-	Already   bool   `json:"already,omitempty"`
-}
-
-func linesOf(applied []Applied) []EffectLine {
-	out := make([]EffectLine, 0, len(applied))
-	for _, a := range applied {
-		l := EffectLine{Field: a.Field, Label: a.Label}
-		if a.Kind == EffectCondition {
-			l.Condition, l.Already = a.Condition, a.Already
-		} else {
-			from, to := a.From, a.To
-			l.From, l.To = &from, &to
-		}
-		out = append(out, l)
-	}
-	return out
-}
-
-// EffectReply is what a play's reply says about the card's effects. It is
-// present only when effects ran. Failed is a plain sentence when they could
-// not be applied; the card is still played and nothing is recorded.
-type EffectReply struct {
-	ID     string       `json:"id,omitempty"`
-	Lines  []EffectLine `json:"lines"`
-	Failed string       `json:"failed,omitempty"`
-}
-
-// UndoResult is the reply to an undo.
-type UndoResult struct {
-	Lines []EffectLine `json:"lines"`
-	// CardBack is true when the copy was still where the play left it and is
-	// back in the hero's hand, face up.
-	CardBack bool `json:"cardBack"`
-}
-
-// EffectPlayView is one play on a hero's sheet marks.
-type EffectPlayView struct {
-	ID       string       `json:"id"`
-	CardName string       `json:"cardName"`
-	Lines    []EffectLine `json:"lines"`
-	PlayedBy string       `json:"playedBy,omitempty"`
-	PlayedAt time.Time    `json:"playedAt"`
-	// CanUndo is whether the viewer may take this play back.
-	CanUndo bool `json:"canUndo"`
-}
-
-// EffectPlaysReply is a hero's marks. Truncated says more plays exist than
-// were listed.
-type EffectPlaysReply struct {
-	Plays     []EffectPlayView `json:"plays"`
-	Truncated bool             `json:"truncated"`
-}
+// WithCardRules sets where a card's number and condition effects are kept.
+func WithCardRules(r CardRules) Option { return func(s *service) { s.rules = r } }
 
 // EffectFieldView is one thing on the character sheet a card's effect may
 // name, as the card editor offers it.
@@ -386,12 +273,14 @@ type EffectFieldView struct {
 }
 
 // EffectFieldsView is what the card editor may offer for a card's effects.
-// Available is false when no character sheet is wired, so the editor says
-// effects cannot be set here instead of offering nothing.
+// Available is false when no character sheet or Workshop is wired, so the
+// editor says effects cannot be set here instead of offering nothing.
+// RuleRecipe is the Workshop recipe the effects are saved in, once there is one.
 type EffectFieldsView struct {
 	Available  bool              `json:"available"`
 	Fields     []EffectFieldView `json:"fields"`
 	MaxEffects int               `json:"maxEffects"`
+	RuleRecipe string            `json:"ruleRecipe,omitempty"`
 }
 
 // EffectFields lists the sheet's play fields a card may name. It is for
@@ -402,10 +291,10 @@ func (s *service) EffectFields(ctx context.Context, campaignID string, v Viewer)
 		return EffectFieldsView{}, err
 	}
 	out := EffectFieldsView{Fields: []EffectFieldView{}, MaxEffects: MaxEffects}
-	if s.sheet == nil {
+	if s.rules == nil {
 		return out, nil
 	}
-	fields, err := s.sheet.PlayFields(ctx, campaignID)
+	fields, err := s.rules.PlayFields(ctx, campaignID)
 	if err != nil {
 		return EffectFieldsView{}, apperrorInternal(err)
 	}
@@ -416,6 +305,10 @@ func (s *service) EffectFields(ctx context.Context, campaignID string, v Viewer)
 			opts = []string{}
 		}
 		out.Fields = append(out.Fields, EffectFieldView{Key: f.Key, Label: f.Label, Kind: f.Kind, Options: opts})
+	}
+	// A recipe that can't be found only leaves the link out.
+	if id, ok, err := s.rules.RecipeID(ctx, campaignID); err == nil && ok {
+		out.RuleRecipe = id
 	}
 	return out, nil
 }
@@ -440,10 +333,10 @@ func (s *service) checkEffects(ctx context.Context, campaignID string, in []Effe
 		}
 		return []Effect{{Kind: EffectBend, How: in[0].How}}, nil
 	}
-	if s.sheet == nil {
-		return nil, errInvalid("effects can't be saved on a card here: the character sheet isn't available")
+	if s.rules == nil {
+		return nil, errInvalid("effects can't be saved on a card here: the character sheet or the Homebrew Workshop isn't available")
 	}
-	fields, err := s.sheet.PlayFields(ctx, campaignID)
+	fields, err := s.rules.PlayFields(ctx, campaignID)
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
@@ -495,32 +388,115 @@ func (s *service) checkEffects(ctx context.Context, campaignID string, in []Effe
 	return out, nil
 }
 
-// effectsStash carries the reply of an apply made on the Director's behalf by
-// the call Asks makes back into this service, so the outer reply can return it.
-type effectsStash struct {
-	mu    sync.Mutex
-	reply *EffectReply
+// splitEffects separates what is stored with the card (a bend) from what is
+// saved as a Homebrew rule (numbers and conditions).
+func splitEffects(all []Effect) (stored, ruled []Effect) {
+	for _, e := range all {
+		if e.Kind == EffectBend {
+			stored = append(stored, e)
+		} else {
+			ruled = append(ruled, e)
+		}
+	}
+	return stored, ruled
 }
 
-type effectsStashKey struct{}
-
-func withEffectsStash(ctx context.Context) (context.Context, *effectsStash) {
-	st := &effectsStash{}
-	return context.WithValue(ctx, effectsStashKey{}, st), st
+// withRuleEffects adds the effects each card's Homebrew rule gives to the
+// cards a deck is read with, so every view of a card (the editor, a face that
+// is shown) says what it does as it did when the deck stored it. A rule store
+// that cannot be read leaves the cards without them: the deck still opens.
+func (s *service) withRuleEffects(ctx context.Context, campaignID string, cards []Card) []Card {
+	if s.rules == nil || len(cards) == 0 {
+		return cards
+	}
+	ids := make([]string, 0, len(cards))
+	for _, c := range cards {
+		ids = append(ids, c.ID)
+	}
+	ruled, err := s.rules.Effects(ctx, campaignID, ids)
+	if err != nil {
+		slog.Warn("decks: the cards' Homebrew rules could not be read", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return cards
+	}
+	if len(ruled) == 0 {
+		return cards
+	}
+	out := make([]Card, len(cards))
+	copy(out, cards)
+	for i := range out {
+		if e := ruled[out[i].ID]; len(e) > 0 {
+			out[i].Effects = append(append([]Effect{}, out[i].Effects...), e...)
+		}
+	}
+	return out
 }
 
-func stashEffects(ctx context.Context, r *EffectReply) {
-	if st, ok := ctx.Value(effectsStashKey{}).(*effectsStash); ok && r != nil {
-		st.mu.Lock()
-		st.reply = r
-		st.mu.Unlock()
+// withRowEffects does for the face-up cards lying on the table what
+// withRuleEffects does for a deck's cards.
+func (s *service) withRowEffects(ctx context.Context, campaignID string, rows []TableRow) {
+	if s.rules == nil || len(rows) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.Face.CardID)
+	}
+	ruled, err := s.rules.Effects(ctx, campaignID, ids)
+	if err != nil {
+		slog.Warn("decks: the cards' Homebrew rules could not be read", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return
+	}
+	for i := range rows {
+		if e := ruled[rows[i].Face.CardID]; len(e) > 0 {
+			rows[i].Face.Effects = append(append([]Effect{}, rows[i].Face.Effects...), e...)
+		}
 	}
 }
 
-func (st *effectsStash) get() *EffectReply {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.reply
+// ruleEffectsOf reads one card's number and condition effects from its rule.
+func (s *service) ruleEffectsOf(ctx context.Context, campaignID, cardID string) ([]Effect, error) {
+	if s.rules == nil {
+		return nil, nil
+	}
+	m, err := s.rules.Effects(ctx, campaignID, []string{cardID})
+	if err != nil {
+		return nil, err
+	}
+	return m[cardID], nil
+}
+
+// saveRule makes a card's rule say these effects. With no rules store it can
+// only be asked to clear nothing.
+func (s *service) saveRule(ctx context.Context, campaignID string, v Viewer, d Deck, c Card, ruled []Effect) error {
+	if s.rules == nil {
+		if len(ruled) == 0 {
+			return nil
+		}
+		return errInvalid("effects can't be saved on a card here: the Homebrew Workshop isn't available")
+	}
+	return s.rules.SetEffects(ctx, campaignID, v, d, c, ruled)
+}
+
+// forgetRules removes the rules of cards that are gone. It never fails the
+// delete that caused it: a rule left behind names no card and does nothing.
+func (s *service) forgetRules(ctx context.Context, campaignID string, cardIDs []string) {
+	if s.rules == nil || len(cardIDs) == 0 {
+		return
+	}
+	if err := s.rules.Forget(context.WithoutCancel(ctx), campaignID, cardIDs); err != nil {
+		slog.Warn("decks: the rules of removed cards were not removed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
+}
+
+// refreshRules puts new names into the rules of cards that were renamed. A
+// rule's id match keeps working if this fails; only the Workshop's label is stale.
+func (s *service) refreshRules(ctx context.Context, campaignID string, d Deck, cards []Card) {
+	if s.rules == nil || len(cards) == 0 {
+		return
+	}
+	if err := s.rules.Refresh(context.WithoutCancel(ctx), campaignID, d, cards); err != nil {
+		slog.Warn("decks: the rules' card names were not refreshed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
 }
 
 // afterCommit is the context for work that must finish once a move has
@@ -531,220 +507,4 @@ func afterCommit(ctx context.Context, by Viewer, card string) (context.Context, 
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), effectsBudget)
 	actx = changesource.With(actx, changesource.Source{Kind: changesource.KindWeb, UserID: by.UserID, Label: "card: " + card})
 	return actx, cancel
-}
-
-// effectsRan applies a played card's effects to the hero it left the hand of,
-// once the move has committed, and records the play. It returns nil when there
-// is nothing to do: no effects, no hero (the party's hand has none), or no
-// sheet or store wired. It never fails the move: a refusal or a panic is a
-// reply that says so, and nothing is recorded.
-func (s *service) effectsRan(ctx context.Context, campaignID string, d Deck, card Card, c Copy, left Place, by Viewer) (reply *EffectReply) {
-	if len(card.Effects) == 0 || hasBend(card.Effects) || c.HolderEntityID == "" || s.sheet == nil || s.effects == nil {
-		return nil
-	}
-	failed := func(why string) *EffectReply {
-		return &EffectReply{Lines: []EffectLine{}, Failed: "The card was played, but its effects were not applied: " + why}
-	}
-	defer func() {
-		if p := recover(); p != nil {
-			slog.Error("decks: applying a card's effects panicked", slog.Any("panic", p), slog.String("campaign_id", campaignID))
-			reply = failed("something went wrong. Change the sheet by hand.")
-		}
-		stashEffects(ctx, reply)
-	}()
-	actx, cancel := afterCommit(ctx, by, card.Name)
-	defer cancel()
-	applied, err := s.sheet.Apply(actx, campaignID, c.HolderEntityID, card.Effects)
-	if err != nil {
-		slog.Warn("decks: a card's effects were not applied", slog.String("campaign_id", campaignID), slog.Any("error", err))
-		return failed(sheetRefusal(err))
-	}
-	p := EffectPlay{ID: uuid.NewString(), CampaignID: campaignID, DeckID: d.ID, CardID: card.ID, CardName: card.Name,
-		CopyID: c.ID, HeroID: c.HolderEntityID, Applied: applied, LeftZone: left.Zone, LeftHolderEntityID: left.HolderEntityID,
-		PlayedBy: by.UserID}
-	if err := s.effects.Record(actx, p); err != nil {
-		slog.Warn("decks: a play of effects was not recorded; taking it back", slog.String("campaign_id", campaignID), slog.Any("error", err))
-		// An applied play with nothing to undo it by is worse than none.
-		if _, uerr := s.sheet.Undo(actx, campaignID, c.HolderEntityID, applied); uerr != nil {
-			slog.Error("decks: effects applied but neither recorded nor taken back", slog.String("campaign_id", campaignID), slog.Any("error", uerr))
-			return failed("the sheet changed but the change could not be remembered. Check the sheet.")
-		}
-		return failed("it could not be remembered, so the sheet was left as it was.")
-	}
-	return &EffectReply{ID: p.ID, Lines: linesOf(applied)}
-}
-
-// sheetRefusal is the sentence a sheet's refusal gives the Director: the
-// sheet's own plain words when it sent some, else a general one.
-func sheetRefusal(err error) string {
-	var ae *apperror.AppError
-	if errors.As(err, &ae) && ae.Code < 500 && ae.Message != "" {
-		return ae.Message
-	}
-	return "the hero's sheet did not take them. Change it by hand."
-}
-
-// effectsOfAnswer finds the play a Director's Yes just made through Asks when
-// the call back did not leave its reply in the stash, by the copy it played
-// within a minute. A copy that returned to the pile has a new id and is not
-// found, which only drops the reply's note.
-func (s *service) effectsOfAnswer(ctx context.Context, campaignID, copyID string) *EffectReply {
-	if s.effects == nil {
-		return nil
-	}
-	p, ok, err := s.effects.ForCopy(ctx, campaignID, copyID, time.Minute)
-	if err != nil || !ok {
-		return nil
-	}
-	return &EffectReply{ID: p.ID, Lines: linesOf(p.Applied)}
-}
-
-// mayHandleEffects is who may undo or list a hero's plays: a Director or the
-// hero's claimed owner. Anyone else is told there is nothing, as for a deck
-// they may not see.
-func (r *request) mayHandleEffects(heroID string) (bool, error) {
-	if r.v.Director {
-		return true, nil
-	}
-	if !r.member() {
-		return false, nil
-	}
-	return r.owns(heroID)
-}
-
-// mayUndo is who may take one play back: a Director any, the hero's claimed
-// owner only a play they made themselves, so a player cannot reverse what the
-// Director dealt out.
-func (r *request) mayUndo(p EffectPlay) (bool, error) {
-	if r.v.Director {
-		return true, nil
-	}
-	if r.v.UserID == "" || p.PlayedBy != r.v.UserID {
-		return false, nil
-	}
-	return r.mayHandleEffects(p.HeroID)
-}
-
-// UndoEffect takes one play of a card's effects back, once. The undone mark is
-// claimed first with a conditional update, so two undoes cannot both change
-// the sheet; the sheet is then changed, and the claim is released if that
-// fails. The copy goes back to the hero's hand, face up, only if it is still
-// exactly where the play left it and the deck is still open to the viewer.
-// An undo does not tell the story again, and the card back in hand can be
-// played again, which fires card.played again.
-func (s *service) UndoEffect(ctx context.Context, campaignID, playID string, v Viewer) (*UndoResult, error) {
-	if s.sheet == nil || s.effects == nil || !validToken(playID) {
-		return nil, errNotFound("play")
-	}
-	r := s.newRequest(ctx, campaignID, v)
-	p, found, err := s.effects.Get(ctx, campaignID, playID)
-	if err != nil {
-		return nil, apperrorInternal(err)
-	}
-	if !found {
-		return nil, errNotFound("play")
-	}
-	// Someone else's play is hidden like a stranger's: a 404, not a refusal.
-	may, err := r.mayUndo(p)
-	if err != nil {
-		return nil, err
-	}
-	if !may {
-		return nil, errNotFound("play")
-	}
-	if p.UndoneAt != nil {
-		return nil, conflict("that play was already undone")
-	}
-	actx, cancel := afterCommit(ctx, v, p.CardName)
-	defer cancel()
-	won, err := s.effects.Claim(actx, campaignID, p.ID, v.UserID)
-	if err != nil {
-		return nil, apperrorInternal(err)
-	}
-	if !won {
-		return nil, conflict("that play was already undone")
-	}
-	reversed, err := s.sheet.Undo(actx, campaignID, p.HeroID, p.Applied)
-	if err != nil {
-		if rerr := s.effects.Release(actx, campaignID, p.ID); rerr != nil {
-			slog.Error("decks: an undo failed and its claim could not be released", slog.String("campaign_id", campaignID), slog.Any("error", rerr))
-		}
-		var ae *apperror.AppError
-		if errors.As(err, &ae) {
-			return nil, err
-		}
-		return nil, apperrorInternal(err)
-	}
-	return &UndoResult{Lines: linesOf(reversed), CardBack: s.cardBack(actx, r, p)}, nil
-}
-
-// cardBack returns the copy to its hero's hand when it is still where the play
-// left it and the deck is one the viewer may see, and says whether it did. A
-// card whose fate sent it to the pile has a new id and cannot be found, so it
-// stays where it is. A failure here never undoes the undo: the sheet is
-// already changed back.
-func (s *service) cardBack(ctx context.Context, r *request, p EffectPlay) bool {
-	if p.LeftZone == "" || p.LeftZone == ZonePile {
-		return false
-	}
-	d, err := r.deck(p.DeckID)
-	if err != nil {
-		return false
-	}
-	campaignID, v := r.cid, r.v
-	here := Place{Zone: p.LeftZone, HolderEntityID: p.LeftHolderEntityID, FaceUp: true}
-	to := Place{Zone: ZoneHand, HolderEntityID: p.HeroID, FaceUp: true}
-	m := Move{CampaignID: campaignID, DeckID: d.ID, CopyID: p.CopyID, From: here, To: to, Asked: AskedClear,
-		Log: LogLine{Action: ActUndo, ActorUserID: v.UserID, HolderEntityID: p.HeroID}}
-	if err := s.repo.Move(ctx, m); err != nil {
-		if !errors.Is(err, errLostClaim) {
-			slog.Warn("decks: an undone play's card was not returned", slog.String("campaign_id", campaignID), slog.Any("error", err))
-		}
-		return false
-	}
-	s.announce(ctx, campaignID, moveNote{Deck: d, Move: m, Action: ActUndo, Card: p.CardName})
-	s.poked(campaignID)
-	return true
-}
-
-// EffectPlays lists a hero's plays from the last twelve hours that are not
-// undone, newest first, for the Director and the hero's owner. Each says
-// whether the viewer may undo it; the list is cut at effectListLimit and says so.
-func (s *service) EffectPlays(ctx context.Context, campaignID, heroID string, v Viewer) (*EffectPlaysReply, error) {
-	if s.effects == nil || !validToken(heroID) {
-		return nil, errNotFound("hero")
-	}
-	r := s.newRequest(ctx, campaignID, v)
-	may, err := r.mayHandleEffects(heroID)
-	if err != nil {
-		return nil, err
-	}
-	if !may {
-		return nil, errNotFound("hero")
-	}
-	plays, err := s.effects.List(ctx, campaignID, heroID, effectWindow)
-	if err != nil {
-		return nil, apperrorInternal(err)
-	}
-	out := &EffectPlaysReply{Plays: []EffectPlayView{}}
-	if len(plays) > effectListLimit {
-		plays, out.Truncated = plays[:effectListLimit], true
-	}
-	names := map[string]string{}
-	if len(plays) > 0 && s.people != nil {
-		if list, err := s.people.Members(ctx, campaignID); err == nil {
-			for _, m := range list {
-				names[m.UserID] = m.Name
-			}
-		}
-	}
-	for _, p := range plays {
-		canUndo, err := r.mayUndo(p)
-		if err != nil {
-			return nil, err
-		}
-		out.Plays = append(out.Plays, EffectPlayView{ID: p.ID, CardName: p.CardName, Lines: linesOf(p.Applied),
-			PlayedBy: names[p.PlayedBy], PlayedAt: p.CreatedAt, CanUndo: canUndo})
-	}
-	return out, nil
 }

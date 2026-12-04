@@ -1162,12 +1162,9 @@
         node.disabled = true;
         return api('POST', deckURL + '/copies/' + encodeURIComponent(copy) + '/' + name, body || {}).then(function (res) {
           clearErr();
-          // A Yes to an ask applies the card's effects; the Director sees them and may undo.
-          // The held row does not name the hero, so the change event goes out for any hero.
-          if ((name === 'approve' || name === 'play') && res && res.effect && C.deckEffects) {
-            var nm = $('.dk-nt', li);
-            C.deckEffects.announce({ campaignId: cid, heroId: '', cardName: nm ? nm.textContent.trim() : '', effect: res.effect, own: false });
-          }
+          // A Yes to an ask sets off the card's rule; what it changed is the Workshop's
+          // run, so the hero's list reads again (the held row does not name the hero).
+          if ((name === 'approve' || name === 'play') && C.deckEffects) C.deckEffects.changed('');
           return play(cardEl || $('[data-dk-card]', li), moveName, at);
         }).then(function () { return refreshTable(); }).then(function () { focusAfter(focusSel || '[data-act=draw]'); }, function (e) {
           return refused(e, node);
@@ -1656,9 +1653,25 @@
         return 'Up to four.' + (num ? ' Words like \u201cRegain 5 ' + num.label + '\u201d are read from above.' : '') + fate + alone;
       }
 
+      // fxNote: a card's numbers and conditions are saved as a Homebrew rule, so a
+      // Director who wants to change when or how it fires is pointed at the Workshop.
+      function fxNote(sec, fx) {
+        var note = $('[data-dkw-fxnote]', sec);
+        if (!note) return;
+        var rule = fx.items.some(function (i) { return i.on && i.effect.kind !== 'bend'; });
+        note.textContent = '';
+        note.hidden = !rule;
+        if (!rule) return;
+        note.appendChild(document.createTextNode('Saved as a Homebrew rule \u00b7 '));
+        var a = node('a', '', 'Open in the Workshop');
+        a.href = '/campaigns/' + encodeURIComponent(cid) + '/homebrew';
+        note.appendChild(a);
+      }
+
       function drawFx(sec, focusKey) {
         var fx = sec.__fx;
         if (!fx) return;
+        fxNote(sec, fx);
         var box = $('[data-dkw-fxchips]', sec);
         box.textContent = '';
         var full = fxCount(fx) >= MAX_EFFECTS;
