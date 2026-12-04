@@ -50,13 +50,16 @@ func (h *APIHandler) SetSheetReviewer(r SheetReviewer) {
 type heldKey struct {
 	Key    string `json:"key"`
 	Reason string `json:"reason"`
+	// ForReview says the change was filed for a Director's review rather than
+	// refused, so the module puts the sheet back to the stored number.
+	ForReview bool `json:"forReview,omitempty"`
 }
 
 // heldKeysList is held in key order, so the answer is stable.
 func heldKeysList(held map[string]string) []heldKey {
 	out := make([]heldKey, 0, len(held))
 	for k, why := range held {
-		out = append(out, heldKey{Key: k, Reason: why})
+		out = append(out, heldKey{Key: k, Reason: why, ForReview: why == entities.SheetReasonForReview})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out

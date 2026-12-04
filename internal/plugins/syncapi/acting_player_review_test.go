@@ -115,7 +115,10 @@ func TestUpdateEntityFields_ActingPlayerSheetReview(t *testing.T) {
 				t.Errorf("filed %v, want %v", rev.waiting, tc.wantFiled)
 			}
 			var resp struct {
-				Held []struct{ Key, Reason string }
+				Held []struct {
+					Key, Reason string
+					ForReview   bool
+				}
 			}
 			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 				t.Fatal(err)
@@ -123,7 +126,7 @@ func TestUpdateEntityFields_ActingPlayerSheetReview(t *testing.T) {
 			var held []string
 			for _, k := range resp.Held {
 				held = append(held, k.Key)
-				if !strings.Contains(k.Reason, "sent to your GM for review") {
+				if !strings.Contains(k.Reason, "sent to your GM for review") || !k.ForReview {
 					t.Errorf("held %q reason %q", k.Key, k.Reason)
 				}
 			}
