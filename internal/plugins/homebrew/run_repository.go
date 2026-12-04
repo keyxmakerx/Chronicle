@@ -262,12 +262,13 @@ func (s *sqlRunStore) PruneRuns(ctx context.Context, campaignID string, keep int
 	return nil
 }
 
-// ClaimUndo takes a done run's undo once. The condition is the whole lock: a
-// second press, or a run with nothing to undo, changes no row.
+// ClaimUndo takes a done or failed run's undo once. The condition is the whole
+// lock: a second press, or a run with nothing to undo, changes no row. A failed
+// run has undo data only when a step before the failing one changed something.
 func (s *sqlRunStore) ClaimUndo(ctx context.Context, campaignID, id, userID string) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE homebrew_runs SET undone_at = NOW(), undone_by = ?
-		WHERE campaign_id = ? AND id = ? AND status = ? AND undone_at IS NULL AND undo_json IS NOT NULL`,
-		nullable(userID), campaignID, id, RunDone)
+		WHERE campaign_id = ? AND id = ? AND status IN (?, ?) AND undone_at IS NULL AND undo_json IS NOT NULL`,
+		nullable(userID), campaignID, id, RunDone, RunFailed)
 	if err != nil {
 		return false, fmt.Errorf("claim run undo: %w", err)
 	}
@@ -302,10 +303,14 @@ func (s *sqlRunStore) FinishUndo(ctx context.Context, campaignID, id string, lin
 	return nil
 }
 
-func (s *sqlRunStore) ListUndoable(ctx context.Context, campaignID, scope string, since time.Time, limit int) ([]Run, error) {
+func (s *sqlRunStore) ListUndoable(ctx context.Context, campaignID, scope string, since time.Time, limit int, withFailed bool) ([]Run, error) {
+	failed := RunDone
+	if withFailed {
+		failed = RunFailed
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+runCols+` FROM homebrew_runs
-		WHERE campaign_id = ? AND scope = ? AND status = ? AND undone_at IS NULL AND undo_json IS NOT NULL AND created_at >= ?
-		ORDER BY created_at DESC, id DESC LIMIT ?`, campaignID, scope, RunDone, since, limit)
+		WHERE campaign_id = ? AND scope = ? AND status IN (?, ?) AND undone_at IS NULL AND undo_json IS NOT NULL AND created_at >= ?
+		ORDER BY created_at DESC, id DESC LIMIT ?`, campaignID, scope, RunDone, failed, since, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list undoable runs: %w", err)
 	}

@@ -524,8 +524,9 @@
   }
 
   // undoable says whether a recent run offers Undo: the server marks a done
-  // run with something left to take back.
-  function undoable(r) { return !!(r && r.canUndo && r.status === 'done'); }
+  // or failed run with something left to take back (a failed one changed the
+  // sheet before a later step stopped it).
+  function undoable(r) { return !!(r && r.canUndo && (r.status === 'done' || r.status === 'failed')); }
 
   function undo(S, r) {
     S.busy = true; setStatus(S, 'Taking it back…');

@@ -189,6 +189,6 @@ func (m *memRuns) ReleaseUndo(context.Context, string, string, []homebrew.UndoSt
 	return nil
 }
 func (m *memRuns) FinishUndo(context.Context, string, string, []string) error { return nil }
-func (m *memRuns) ListUndoable(context.Context, string, string, time.Time, int) ([]homebrew.Run, error) {
+func (m *memRuns) ListUndoable(context.Context, string, string, time.Time, int, bool) ([]homebrew.Run, error) {
 	return nil, nil
 }

@@ -230,7 +230,7 @@ func TestCardRulePlayAndUndoOnTheRealSheet(t *testing.T) {
 		t.Fatalf("recipes = %+v err=%v", list, err)
 	}
 	rec, _ := w.hb.Get(ctx, w.camp, list[0].ID, w.hbDir)
-	if got := rec.Doc.Rules[0]; got.When.Event != "card.played" || got.Timing != homebrew.TimingNow || len(got.Then) != 2 || got.Then[0].Action != sheetChangeAction {
+	if got := rec.Doc.Rules[0]; got.When.Event != "card.played" || got.Timing != homebrew.TimingNow || len(got.Then) != 1 || got.Then[0].Action != sheetChangeAction {
 		t.Fatalf("rule = %+v", got)
 	}
 	// The card's own view reads it back.
@@ -601,7 +601,15 @@ func TestAnyRuleCanChangeTheSheetAndWithNoHeroItSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ := w.hb.Drawer(ctx, w.camp, w.hbDir)
-	if len(d.Recent) != 2 || d.Recent[0].Status != homebrew.RunFailed || d.Recent[0].Lines[len(d.Recent[0].Lines)-1] != "Change the hero's sheet did not run: There is no hero to change." {
+	// Both runs can share a created_at second, so their order is not fixed:
+	// look for the failed one rather than assume it is first.
+	var failed *homebrew.RunView
+	for i := range d.Recent {
+		if d.Recent[i].Status == homebrew.RunFailed {
+			failed = &d.Recent[i]
+		}
+	}
+	if len(d.Recent) != 2 || failed == nil || failed.Lines[len(failed.Lines)-1] != "Change the hero's sheet did not run: There is no hero to change." {
 		t.Fatalf("recent = %+v", d.Recent)
 	}
 	if st, _, _ := w.sheet(); st != 12 {
@@ -612,3 +620,152 @@ func TestAnyRuleCanChangeTheSheetAndWithNoHeroItSaysSo(t *testing.T) {
 func patchOfEffects(v decks.EffectList) patch.Field[decks.EffectList] { return patch.Of(v) }
 func patchOfString(v string) patch.Field[string]                      { return patch.Of(v) }
 func patchOfInt(v int) patch.Field[int]                               { return patch.Of(v) }
+
+// removeConditionsField takes the conditions field off the sheet's category,
+// so any effect that names it can no longer apply or be saved.
+func (w *effectsWorld) removeConditionsField() {
+	w.t.Helper()
+	mustGalleryExec(w.t, w.db, `UPDATE entity_types SET fields = ? WHERE campaign_id = ? AND slug = 'character'`,
+		`[{"key":"stamina_current","label":"Stamina","type":"number","play":{"edit":"owner","kind":"counter","min":-20,"max_field":"stamina_max"}},
+		  {"key":"stamina_max","label":"Max stamina","type":"number"}]`, w.camp)
+}
+
+// A card with several effects is one step, so a second effect that cannot apply
+// leaves the first off the sheet too, and the run has nothing half-done.
+func TestACardWithSeveralEffectsAppliesAllOrNothing(t *testing.T) {
+	w := newDecksEffectsWorld(t, `{"stamina_current":10,"stamina_max":20,"conditions_json":""}`)
+	_, copyID := w.card("Tonic",
+		decks.Effect{Kind: decks.EffectNumber, Field: "stamina_current", By: 5},
+		decks.Effect{Kind: decks.EffectCondition, Field: "conditions_json", Value: "dazed"})
+	w.removeConditionsField()
+	w.play(copyID, w.player)
+	if st, _, conds := w.sheet(); st != 10 || len(conds) != 0 {
+		t.Fatalf("stamina %v conditions %v: the first effect must not land when the second cannot", st, conds)
+	}
+	d, err := w.hb.Drawer(context.Background(), w.camp, w.hbDir)
+	if err != nil || len(d.Recent) != 1 || d.Recent[0].Status != homebrew.RunFailed || d.Recent[0].CanUndo {
+		t.Fatalf("drawer = %+v err=%v, want one failed run with nothing to undo", d, err)
+	}
+}
+
+// A rule written by hand can still mix steps; one that fails after a sheet step
+// changed the sheet is listed for a Director, who can take it back.
+func TestAFailedHandWrittenRuleCanBeUndoneByADirector(t *testing.T) {
+	ctx := context.Background()
+	w := newDecksEffectsWorld(t, `{"stamina_current":10,"stamina_max":20,"conditions_json":""}`)
+	cardID, copyID := w.card("Plain")
+	args, _ := json.Marshal(cardNameArgs{Deck: "Boons", Card: "Plain", CardID: cardID})
+	if _, err := w.hb.Create(ctx, w.camp, w.hbDir, homebrew.RecipeInput{Name: "By hand", Doc: homebrew.Doc{Rules: []homebrew.Rule{{
+		When: homebrew.When{Event: cardPlayedEvent, Args: args}, Timing: homebrew.TimingNow,
+		Then: []homebrew.Do{
+			{Action: sheetChangeAction, Args: json.RawMessage(`{"field":"stamina_current","by":5}`)},
+			{Action: sheetChangeAction, Args: json.RawMessage(`{"field":"conditions_json","condition":"dazed"}`)}}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	w.removeConditionsField()
+	w.play(copyID, w.player)
+	if st, _, _ := w.sheet(); st != 15 {
+		t.Fatalf("stamina %v, want 15: the first step ran", st)
+	}
+	list, err := w.changes(w.hbDir)
+	if err != nil || len(list.Changes) != 1 || !list.Changes[0].CanUndo {
+		t.Fatalf("a Director's list = %+v err=%v", list, err)
+	}
+	if mine, _ := w.changes(w.hbTam); len(mine.Changes) != 0 {
+		t.Errorf("the player is shown a half-done run: %+v", mine.Changes)
+	}
+	if _, err := w.hb.Undo(ctx, w.camp, list.Changes[0].ID, w.hbTam); codeOf(err) != 404 {
+		t.Fatalf("the player's undo: %v, want 404", err)
+	}
+	if _, err := w.hb.Undo(ctx, w.camp, list.Changes[0].ID, w.hbDir); err != nil {
+		t.Fatal(err)
+	}
+	if st, _, _ := w.sheet(); st != 10 {
+		t.Errorf("stamina %v after the undo, want 10", st)
+	}
+}
+
+// A card rule the sheet no longer supports must not block saving another card:
+// it is moved to an off recipe a Director can fix, and the save goes through.
+func TestAStaleCardRuleDoesNotBlockSavingAnotherCard(t *testing.T) {
+	ctx := context.Background()
+	w := newDecksEffectsWorld(t, `{"stamina_current":10,"stamina_max":20,"conditions_json":""}`)
+	staleID, _ := w.card("Daze", decks.Effect{Kind: decks.EffectCondition, Field: "conditions_json", Value: "dazed"})
+	okID, _ := w.card("Tonic", decks.Effect{Kind: decks.EffectNumber, Field: "stamina_current", By: 1})
+	w.removeConditionsField()
+
+	if _, err := w.svc.UpdateCard(ctx, w.camp, w.deck, okID, w.dir, decks.UpdateCardInput{Effects: patchOfEffects(decks.EffectList{
+		{Kind: decks.EffectNumber, Field: "stamina_current", By: 3}})}); err != nil {
+		t.Fatalf("saving a card with a stale rule beside it: %v", err)
+	}
+	list, _ := w.hb.List(ctx, w.camp, w.hbDir)
+	var shared, aside *homebrew.RecipeSummary
+	for i := range list {
+		switch list[i].Marker {
+		case cardRulesMarker:
+			shared = &list[i]
+		case cardRulesAsideMarker:
+			aside = &list[i]
+		}
+	}
+	if shared == nil || shared.Rules != 1 || aside == nil || aside.Rules != 1 || !aside.Off || aside.Name != cardRulesAsideName {
+		t.Fatalf("recipes = %+v: the stale rule must move to an off recipe and the other stay", list)
+	}
+	v, _ := w.svc.Get(ctx, w.camp, w.deck, w.dir)
+	for _, c := range v.(decks.DirectorDeck).Cards {
+		switch c.ID {
+		case okID:
+			if len(c.Effects) != 1 || c.Effects[0].By != 3 {
+				t.Errorf("the saved card reads %+v", c.Effects)
+			}
+		case staleID:
+			if len(c.Effects) != 0 {
+				t.Errorf("the set-aside card still reads %+v", c.Effects)
+			}
+		}
+	}
+	// The card being saved is never set aside: its own bad effect is refused.
+	if _, err := w.svc.UpdateCard(ctx, w.camp, w.deck, staleID, w.dir, decks.UpdateCardInput{Effects: patchOfEffects(decks.EffectList{
+		{Kind: decks.EffectCondition, Field: "conditions_json", Value: "dazed"}})}); codeOf(err) != 422 {
+		t.Fatalf("saving the stale effect again: %v, want 422", err)
+	}
+}
+
+// Deleting a card also goes through, with a stale rule in the recipe.
+func TestDeletingACardWorksBesideAStaleRule(t *testing.T) {
+	ctx := context.Background()
+	w := newDecksEffectsWorld(t, `{"stamina_current":10,"stamina_max":20,"conditions_json":""}`)
+	w.card("Daze", decks.Effect{Kind: decks.EffectCondition, Field: "conditions_json", Value: "dazed"})
+	goneID, _ := w.card("Tonic", decks.Effect{Kind: decks.EffectNumber, Field: "stamina_current", By: 1})
+	w.removeConditionsField()
+	if _, err := w.svc.DeleteCard(ctx, w.camp, w.deck, goneID, w.dir); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := w.hb.List(ctx, w.camp, w.hbDir)
+	for _, r := range list {
+		if r.Marker == cardRulesMarker && r.Rules != 0 {
+			t.Fatalf("the shared recipe still holds %d rules", r.Rules)
+		}
+	}
+}
+
+// The Card rules recipe is the Director's: when a player's keep is what first
+// writes a card's rule, the recipe does not take that player as its creator.
+func TestCardRulesRecipeIsNotCreatedByAPlayer(t *testing.T) {
+	ctx := context.Background()
+	w := newDecksEffectsWorld(t, `{"stamina_current":10,"stamina_max":20,"conditions_json":""}`)
+	cardID, _ := w.card("Tonic")
+	player := decks.Viewer{UserID: w.tam}
+	err := w.rules.SetEffects(ctx, w.camp, player, decks.Deck{ID: w.deck}, decks.Card{ID: cardID, Name: "Tonic"},
+		[]decks.Effect{{Kind: decks.EffectNumber, Field: "stamina_current", By: 2}})
+	if err != nil {
+		t.Fatalf("SetEffects: %v", err)
+	}
+	var by string
+	if err := w.db.QueryRowContext(ctx, `SELECT COALESCE(created_by, '') FROM homebrew_recipes WHERE campaign_id = ? AND name = ?`, w.camp, cardRulesName).Scan(&by); err != nil {
+		t.Fatalf("read the recipe: %v", err)
+	}
+	if by != "" {
+		t.Errorf("created_by = %q, want none", by)
+	}
+}

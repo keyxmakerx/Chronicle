@@ -845,6 +845,22 @@
     return '<span class="tt-from">Fate could help: ' + (f.busy ? '<span aria-busy="true">playing…</span>' : '') + '</span> ' + (f.busy ? '' : line + ' ') + err;
   };
 
+  // drape unrolls the fate line down from the result it belongs to (the standard's
+  // Drape move): clipped closed, opening over the Drape duration with the line
+  // easing down a few pixels. Calm fades it in place and Off shows it at once.
+  // The line's height is already settled, so nothing below it moves afterwards.
+  function drape(slot) {
+    var m = motion();
+    if (m === 'off' || !slot || !slot.firstChild || typeof slot.animate !== 'function') return;
+    var ms = C.motionMs ? C.motionMs('--dur-standard', 200) : 200;
+    var ease = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    if (m === 'calm') { slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: ease }); return; }
+    slot.animate([
+      { clipPath: 'inset(0 0 100% 0)', transform: 'translateY(-12px)' },
+      { clipPath: 'inset(0 0 0 0)', transform: 'none' }
+    ], { duration: ms, easing: ease });
+  }
+
   // renderFate redraws only the line, so the log keeps its scroll and open rows.
   Table.prototype.renderFate = function (id) {
     var self = this, rid = id || (this.fate && this.fate.rollId);
@@ -853,7 +869,10 @@
       if (slot.getAttribute('data-tt-fate-slot') !== rid) return;
       var r = self.byId[rid];
       var had = slot.contains(document.activeElement) ? document.activeElement.getAttribute('data-tt-fate-pick') !== null ? 'pick' : null : null;
+      var wasEmpty = !slot.firstChild;
       slot.innerHTML = r ? self.fateHTML(r) : '';
+      // Only the line's first appearance for a roll drapes; later redraws are in place.
+      if (wasEmpty && slot.firstChild && self.fate && !self.fate.draped) { self.fate.draped = true; drape(slot); }
       if (self.fate && self.fate.focus) {
         var want = self.fate.focus === 'die' ? slot.querySelector('[data-tt-fate-die][aria-checked="true"]') : slot.querySelector('[data-tt-fate-pick="' + self.fate.focusAt + '"]');
         self.fate.focus = '';
@@ -896,7 +915,7 @@
       return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
     }).then(function (out) {
       if (!self.alive || !self.fate || self.fate.rollId !== id) return;
-      if (out.ok && out.data && out.data.bend) { self.applyBend(id, out.data.bend); return; }
+      if (out.ok && out.data && out.data.bend) { self.applyBend(id, out.data.bend, f.choosing && f.choosing.kind === 'reroll' ? f.die : -1); return; }
       f.busy = false;
       f.choosing = null;
       f.err = (out.data && (out.data.message || out.data.error)) || 'That did not go through. Try again.';
@@ -919,7 +938,21 @@
 
   // applyBend puts the server's bent roll in the row, from its reply; the same roll
   // arrives live for everyone else and for this screen again, harmlessly.
-  Table.prototype.applyBend = function (id, b) {
+  //
+  // A reroll throws the one die that was rolled again, with the Table's own throw,
+  // and lands on the value the server kept; the row changes when it has landed.
+  // Nothing about the result is worked out here.
+  Table.prototype.applyBend = function (id, b, die) {
+    var self = this, had = this.byId[id];
+    var one = die >= 0 && b.dice && b.dice[die] ? b.dice[die] : null;
+    var thrown = had && one ? Promise.resolve().then(function () {
+      return self.throwDice({ id: id, mine: true, hidden: had.hidden, label: had.label, formula: had.formula,
+        dice: [{ sides: one.sides, value: one.value, crit: one.crit || '' }] });
+    }).catch(function () { /* a throw that fails is no throw: the row still changes */ }) : Promise.resolve();
+    thrown.then(function () { if (self.alive) self.landBend(id, b); });
+  };
+
+  Table.prototype.landBend = function (id, b) {
     var had = this.byId[id];
     this.fate = null;
     clearTimeout(this.fateTimer);
@@ -2078,6 +2111,12 @@
       if (self.open) self.closeTable(); else self.openTable();
     });
     if (this.momentsOn) this.wireMoments();
+    // Another part of the page can ask for the Table (a fate card's "play this on a
+    // roll"); it opens, and never closes, on the leaf asked for.
+    this.on(W, 'chronicle:open-table', function (ev) {
+      var leaf = ev && ev.detail && ev.detail.leaf;
+      self.openTable(leaf && self.leaves.indexOf(leaf) >= 0 ? leaf : undefined);
+    });
 
     this.on(document, 'click', function (ev) {
       var t = ev.target;

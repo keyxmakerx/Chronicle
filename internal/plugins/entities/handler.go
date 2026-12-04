@@ -2488,6 +2488,11 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 		response["owner_fields"] = keys
 	}
 	h.addHeroRuleNotes(c.Request().Context(), response, cc.Campaign.ID, entity, canSeeGM || isOwner)
+	// Only the two people who may read a hero's recent changes are told to ask
+	// for them, so no one else's page makes a request that can only be refused.
+	if (canSeeGM || isOwner) && isClaimableType(et) {
+		response["sheet_marks"] = true
+	}
 	// What a field switch took off this page, for the GM's fold only: the
 	// values are kept apart from fields_data, so no other viewer gets them.
 	if canSeeGM && h.fieldSwitch != nil {

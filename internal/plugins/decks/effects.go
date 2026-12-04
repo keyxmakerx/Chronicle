@@ -50,10 +50,10 @@ const (
 	MaxEffectBy = 999
 )
 
-// effectsBudget bounds the work after a move has committed. It runs on a
+// effectsBudget (a var only so a test can shorten it) bounds the work after a move has committed. It runs on a
 // context cut loose from the request, so a player closing the tab mid-play
 // cannot leave a played fate card half done.
-const effectsBudget = 10 * time.Second
+var effectsBudget = 10 * time.Second
 
 // ActUndo is the log line for a card an undo returned to a hero's hand.
 const ActUndo = "undone"

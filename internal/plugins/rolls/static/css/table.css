@@ -79,9 +79,9 @@
 .tt-fate .tt-quiet:disabled { color: var(--color-text-muted); cursor: default; text-decoration: none; }
 .tt-fword b { font-weight: 600; }
 .tt-fdice { display: inline-flex; gap: 6px; vertical-align: middle; margin: 2px 4px; }
-.tt-fdie { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; cursor: pointer; line-height: 1.1; }
-.tt-fdie b { font-size: 15px; font-variant-numeric: tabular-nums; }
-.tt-fdie span { font-size: 10px; color: var(--color-text-muted); }
+.tt-fdie { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 2px 6px; border-radius: var(--tt-r-ctl); border: var(--shape-edge, 1px) solid var(--color-border); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; cursor: pointer; line-height: 1.1; }
+.tt-fdie b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.tt-fdie span { font-size: 11px; color: var(--color-text-muted); }
 .tt-fdie:hover { background: var(--color-bg-tertiary); }
 .tt-fdie[aria-checked="true"] { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
 .tt-fdie:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
@@ -27,10 +28,19 @@ type fakeBender struct {
 	// it: the bent roll, or nil for a roll no card bent.
 	landed  func(rollID, copyID string) *BentRoll
 	checked []string
+	// stall makes Bend record that it bent the roll, then wait out its context
+	// and fail with the deadline, the way a slow write that lands does.
+	stall bool
+	// bent is set once a stalled Bend has written its bend.
+	bent bool
 }
 
-func (f *fakeBender) BentBy(_ context.Context, _, rollID, copyID string) (*BentRoll, bool, error) {
+func (f *fakeBender) BentBy(ctx context.Context, _, rollID, copyID string) (*BentRoll, bool, error) {
 	f.checked = append(f.checked, copyID)
+	// A real roll log reads with the context it is given.
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
 	if f.landed == nil {
 		return nil, false, nil
 	}
@@ -41,6 +51,11 @@ func (f *fakeBender) BentBy(_ context.Context, _, rollID, copyID string) (*BentR
 func (f *fakeBender) Bend(ctx context.Context, _ string, req BendRequest) (*BentRoll, error) {
 	f.calls = append(f.calls, req)
 	f.ctxErr, f.hadCtx = ctx.Err(), true
+	if f.stall {
+		f.bent = true
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if f.panicIt {
 		panic("rolls exploded")
 	}
@@ -768,4 +783,45 @@ func TestFateHandListsOnlyTheViewersOwnFaceUpFateCards(t *testing.T) {
 	if got, err := w.svc.FateHand(bg, camp, w.visitor); code(err) != http.StatusNotFound || len(got) != 0 {
 		t.Errorf("a stranger was given %+v (%v), want a 404", got, err)
 	}
+}
+
+// The deadline that fails the ask must not fail the check that follows it or the
+// restore: a bend that landed just before the deadline is found and kept, and a
+// roll that was not bent gets its card back.
+func TestBendFollowUpsDoNotShareTheDeadThatFailedTheAsk(t *testing.T) {
+	old := effectsBudget
+	effectsBudget = 50 * time.Millisecond
+	t.Cleanup(func() { effectsBudget = old })
+
+	t.Run("the bend landed", func(t *testing.T) {
+		w := newBendWorld(t, nil)
+		_, cp := w.fate("Edge", "h-tam", BendEdge)
+		w.bender.stall = true
+		w.bender.landed = func(roll, copyID string) *BentRoll {
+			if w.bender.bent && roll == "roll-1" && copyID == cp {
+				return &BentRoll{RollID: "roll-1", Label: "Might, edge", Total: 14}
+			}
+			return nil
+		}
+		res, err := w.bend(w.tam, cp, "roll-1", nil)
+		if err != nil || res == nil || res.Bend == nil || res.Bend.Total != 14 {
+			t.Fatalf("res %v err %v, want the bend that landed to be found on a context of its own", res, err)
+		}
+		if w.copy(cp).Zone == ZoneHand {
+			t.Error("the card was handed back for a roll that was bent")
+		}
+	})
+
+	t.Run("nothing landed, so the card goes back", func(t *testing.T) {
+		w := newBendWorld(t, nil)
+		_, cp := w.fate("Edge", "h-tam", BendEdge)
+		w.bender.stall = true
+		_, err := w.bend(w.tam, cp, "roll-1", nil)
+		if err == nil || w.copy(cp).Zone != ZoneHand {
+			t.Fatalf("err %v, card in %s: the restore must run on a context of its own", err, w.copy(cp).Zone)
+		}
+		if strings.Contains(err.Error(), "Tell your Director") {
+			t.Errorf("the card is back, so the Director need not be told: %v", err)
+		}
+	})
 }

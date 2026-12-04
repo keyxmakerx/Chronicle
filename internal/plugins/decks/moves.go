@@ -710,8 +710,11 @@ func (s *service) keep(r *request, d Deck, c Copy, here Place, in ActInput) (*Ac
 	if len(ruled) > 0 {
 		// Found only when the keep made a card; one that joined a card of the
 		// same name keeps that card's own rule.
-		if made, ok, err := s.repo.GetCard(r.ctx, r.cid, target.ID, plan.NewCardID); err == nil && ok {
-			if err := s.saveRule(r.ctx, r.cid, r.v, target, made, ruled); err != nil {
+		// The keep has committed, so a closed tab must not leave the new card
+		// without the rule its source card had.
+		kctx := context.WithoutCancel(r.ctx)
+		if made, ok, err := s.repo.GetCard(kctx, r.cid, target.ID, plan.NewCardID); err == nil && ok {
+			if err := s.saveRule(kctx, r.cid, r.v, target, made, ruled); err != nil {
 				slog.Warn("decks: a kept card's effects were not saved", slog.String("campaign_id", r.cid), slog.Any("error", err))
 			}
 		}

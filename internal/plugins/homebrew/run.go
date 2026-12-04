@@ -125,8 +125,9 @@ type RunStore interface {
 	// back and it has nothing left to undo.
 	FinishUndo(ctx context.Context, campaignID, id string, lines []string) error
 	// ListUndoable lists the done, not-undone runs with undo data for one
-	// scope page created at or after since, newest first.
-	ListUndoable(ctx context.Context, campaignID, scope string, since time.Time, limit int) ([]Run, error)
+	// scope page created at or after since, newest first; withFailed adds the
+	// runs that failed after some step had already changed something.
+	ListUndoable(ctx context.Context, campaignID, scope string, since time.Time, limit int, withFailed bool) ([]Run, error)
 }
 
 // RunView is a run as the drawer shows it.
@@ -506,7 +507,7 @@ func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule
 			var left json.RawMessage
 			line, left, err = a.RunUndoable(ctx, campaignID, act)
 			if err == nil && len(left) > 0 {
-				undo = append(undo, UndoStep{Step: i, Action: d.Action, Data: left})
+				undo = append(undo, UndoStep{Step: i, Action: d.Action, Line: line, Data: left})
 			}
 		} else {
 			line, err = a.Run(ctx, campaignID, act)
@@ -515,9 +516,7 @@ func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule
 			lines = append(lines, a.Label+" did not run: "+plainError(err))
 			return RunFailed, lines, -1, undo
 		}
-		if line != "" {
-			lines = append(lines, line)
-		}
+		lines = append(lines, splitLine(line)...)
 	}
 	return RunDone, lines, -1, undo
 }
@@ -637,7 +636,7 @@ func (s *service) view(r Run) RunView {
 	}
 	// The views are a Director's: a done run with something left to take back
 	// offers Undo, and one that was taken back says so.
-	out.CanUndo = r.Status == RunDone && len(r.Undo) > 0 && r.UndoneAt == nil
+	out.CanUndo = undoableStatus(r.Status) && len(r.Undo) > 0 && r.UndoneAt == nil
 	out.Undone = r.UndoneAt != nil
 	rolling := s.waitsOnRoll(r)
 	if r.Asked > 0 && !rolling {

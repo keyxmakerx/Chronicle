@@ -104,6 +104,10 @@ type EventDef struct {
 	// the Director through Service.AskFor instead of firing it, and every
 	// saved rule on it waits behind that one ask, its steps running on Yes.
 	Ask *EventAsk
+	// PlayerUndo marks an event that is a player's own move (a card they
+	// play): the player whose move set a run off may take it back, when each
+	// step's owner allows it. Any other event's runs are the Director's to undo.
+	PlayerUndo bool
 }
 
 // Carried is one value an event's payload holds: its key in the payload, a
@@ -136,7 +140,7 @@ func HasCarried(carries []Carried, name string) bool {
 type Field struct {
 	Name  string `json:"name"`  // the arg's JSON key
 	Label string `json:"label"` // what the inspector calls it
-	Type  string `json:"type"`  // FieldWhole or FieldText
+	Type  string `json:"type"`  // FieldWhole, FieldText or FieldList
 	// Optional fields start empty on a new When or Then, where a whole
 	// number otherwise starts at 1.
 	Optional bool `json:"optional,omitempty"`
@@ -146,6 +150,9 @@ type Field struct {
 const (
 	FieldWhole = "whole" // a whole number
 	FieldText  = "text"  // one line of text
+	// FieldList is a list of settings the inspector shows but does not edit;
+	// the step's owner writes it, as a card's several effects.
+	FieldList = "list"
 )
 
 // ActionDef is something a rule can do.
@@ -170,7 +177,8 @@ type ActionDef struct {
 	// uses the action waits in the Homebrew drawer for the Director.
 	Run func(ctx context.Context, campaignID string, a Act) (string, error)
 	// RunUndoable is Run for an action that can be taken back: it also returns
-	// what Undo needs, which the run keeps. Set it instead of Run, never with
+	// what Undo needs, which the run keeps. Its line and Undo's may hold
+	// several sentences separated by a newline; each is a line of its own. Set it instead of Run, never with
 	// it, and always with Undo. The service treats the action as one with a
 	// server Run everywhere else.
 	RunUndoable func(ctx context.Context, campaignID string, a Act) (line string, undo json.RawMessage, err error)
@@ -187,6 +195,9 @@ type ActionDef struct {
 	// from the data it left, for the list of a hero's recent changes. Nil
 	// leaves it unsaid.
 	Credit func(undo json.RawMessage) string
+	// Marks says, from the data a step left, which numbers and conditions
+	// it moved, so a sheet can wear a mark on each. Nil marks nothing.
+	Marks func(undo json.RawMessage) []Mark
 	// Waits marks an action that is the Director's call even though the
 	// server can run it: a rule that uses it is held in the drawer however
 	// it is timed, and Run does it when the Director presses Run. It is for
@@ -404,7 +415,7 @@ func checkFields(what, name string, fields []Field) error {
 		if !fieldNameRe.MatchString(f.Name) || seen[f.Name] {
 			return fmt.Errorf("homebrew: %s %q has a bad or repeated field %q", what, name, f.Name)
 		}
-		if strings.TrimSpace(f.Label) == "" || (f.Type != FieldWhole && f.Type != FieldText) {
+		if strings.TrimSpace(f.Label) == "" || (f.Type != FieldWhole && f.Type != FieldText && f.Type != FieldList) {
 			return fmt.Errorf("homebrew: %s %q field %q needs a label and a known type", what, name, f.Name)
 		}
 		seen[f.Name] = true
@@ -558,7 +569,7 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 // is also presented as Run, so every check for "the server can run it" holds.
 func checkUndo(a *ActionDef) error {
 	if a.RunUndoable == nil {
-		if a.Undo != nil || a.MayUndo != nil || a.Credit != nil {
+		if a.Undo != nil || a.MayUndo != nil || a.Credit != nil || a.Marks != nil {
 			return fmt.Errorf("homebrew: action %q has an undo but no RunUndoable", a.Name)
 		}
 		return nil

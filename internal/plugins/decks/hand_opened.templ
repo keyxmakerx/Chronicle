@@ -28,8 +28,8 @@ templ HandOpened(p openedPage) {
 				if c.InHand {
 					if _, fate := fateHow(f); fate && c.CanPlay {
 						// A fate card is played on a roll from the Table, so there is
-						// no Play button to press here.
-						<p class="dkh-fatenote" data-dkh-fatenote>Play this on a roll from the Table</p>
+						// no Play button here; a quiet word takes the player there.
+						<p class="dkh-fatenote"><button type="button" class="dkh-word" data-dkh-fatenote data-dkh-totable>Play this on a roll from the Table</button></p>
 					} else if c.CanPlay && !c.Copy.Waiting {
 						<button type="button" class="btn-primary dkh-btn" data-dkh-act="play" data-dkh-ask?={ c.Copy.AskFirst } data-working-label={ playWorking(c.Copy) }>
 							if c.Copy.AskFirst {

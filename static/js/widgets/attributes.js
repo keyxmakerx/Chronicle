@@ -33,6 +33,10 @@ Chronicle.register('attributes', {
       loadingChoices: false, // Edit clicked, pick lists still arriving
       choiceLists: {},       // fieldKey -> {systemName, choices} for text fields
       eraChanged: null,      // fieldKey -> usual value, for an era version's changes
+      sheetMarks: false,     // the viewer may read this hero's recent changes (the Director, the owner)
+      marks: {},             // fieldKey -> grouped recent changes (sheet_marks.js)
+      marksSig: '',          // the ids last drawn, so an unchanged read redraws nothing
+      marksOpen: '',         // the field whose mark is showing its detail
       error: null
     };
 
@@ -91,7 +95,9 @@ Chronicle.register('attributes', {
       // What a game system's field switch took off this page. The server
       // sends it to the GM side only.
       state.setAside = data.set_aside || null;
+      state.sheetMarks = !!data.sheet_marks && !config.era && !!entityId && !!campaignId && !!(Chronicle.sheetMarks);
       render();
+      startMarks();
     }
 
     // Load field definitions and current values.
@@ -117,6 +123,92 @@ Chronicle.register('attributes', {
       Chronicle.drawn(el);
     } else {
       reload().then(function () { Chronicle.drawn(el); });
+    }
+
+    // --- Marks: what a rule changed on this hero's numbers ---
+    // Asked for only when the page's own answer said the viewer may read them
+    // (sheet_marks: the Director and the hero's owner), so no one else's page
+    // makes a request. Anything that goes wrong is no mark: the numbers are
+    // still true.
+    var marksOn = false, marksTimer = 0;
+
+    function drawMarksIfIdle() {
+      if (!state.isEditing && !state.isCustomizing) render();
+    }
+
+    function readMarks(reloadValues) {
+      if (!state.sheetMarks) return Promise.resolve();
+      return Chronicle.apiFetch(Chronicle.sheetMarks.listUrl(campaignId, entityId)).then(function (r) {
+        if (!r.ok) return { changes: [] };
+        return r.json();
+      }).then(function (d) {
+        var changes = (d && d.changes) || [];
+        var sig = Chronicle.sheetMarks.signature(changes);
+        if (sig === state.marksSig) return;
+        state.marksSig = sig;
+        state.marks = Chronicle.sheetMarks.group(changes);
+        // The numbers moved with the change, so read them again, unless a
+        // form is open: that would wipe what is being typed.
+        if (reloadValues && !state.isEditing && !state.isCustomizing) return reload();
+        drawMarksIfIdle();
+      }).catch(function () {
+        if (state.marksSig) { state.marksSig = ''; state.marks = {}; drawMarksIfIdle(); }
+      });
+    }
+
+    function marksSoon() {
+      clearTimeout(marksTimer);
+      // A rule runs a moment after the play that set it off.
+      marksTimer = setTimeout(function () { readMarks(true); }, 1000);
+    }
+
+    function onMarksChanged(e) {
+      var h = e && e.detail && e.detail.heroId;
+      if (h && h !== entityId) return;
+      readMarks(true);
+      marksSoon();
+    }
+
+    function startMarks() {
+      if (marksOn || !state.sheetMarks) return;
+      marksOn = true;
+      document.addEventListener(Chronicle.sheetMarks.EVENT, onMarksChanged);
+      window.addEventListener('chronicle:decks-changed', marksSoon);
+      el._attributesMarks = { onMarksChanged: onMarksChanged, marksSoon: marksSoon, stop: function () { clearTimeout(marksTimer); } };
+      readMarks(false);
+    }
+
+    // addMark puts the field's mark after its number, inside the value row.
+    function addMark(value, field) {
+      var g = state.marks[field.key];
+      if (!g || !g.items.length) return;
+      value.classList.add('sm-val');
+      value.setAttribute('data-mark-field', field.key);
+      var b = Chronicle.sheetMarks.build(g, {
+        open: state.marksOpen === field.key,
+        onToggle: function (open) {
+          if (open) state.marksOpen = field.key;
+          else if (state.marksOpen === field.key) state.marksOpen = '';
+        },
+        onUndo: function (runId, btn) { undoMark(g, runId, btn, b); }
+      });
+      (state.builds = state.builds || []).push(b);
+      value.appendChild(b.frag);
+    }
+
+    function undoMark(g, runId, btn, built) {
+      var item = g.items.filter(function (i) { return i.id === runId; })[0];
+      btn.disabled = true;
+      btn.textContent = 'Undoing\u2026';
+      built.setError('');
+      Chronicle.sheetMarks.undo(campaignId, runId, entityId).then(function () {
+        state.marksOpen = '';
+        if (Chronicle.notify) Chronicle.notify(Chronicle.sheetMarks.undoneText(item && item.isCard), 'success');
+      }, function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Undo';
+        built.setError(Chronicle.sheetMarks.words(err));
+      });
     }
 
     // The token maker writes this page's token field by itself. Take the new
@@ -147,6 +239,9 @@ Chronicle.register('attributes', {
     // --- Render ---
 
     function render() {
+      // A redraw drops the marks' own listeners with their old nodes.
+      (state.builds || []).forEach(function (b) { b.detach(); });
+      state.builds = [];
       el.innerHTML = '';
 
       // Nothing to show if no fields defined.
@@ -362,6 +457,7 @@ Chronicle.register('attributes', {
         } else {
           value.textContent = String(val);
         }
+        addMark(value, field);
         if (sh && sh.byHand && sh.ruleGives) {
           row.appendChild(value);
           var hand = document.createElement('div');
@@ -1401,8 +1497,14 @@ Chronicle.register('attributes', {
 
   destroy: function (el) {
     if (el._attributesTokenSaved) document.removeEventListener('chronicle:token-saved', el._attributesTokenSaved);
+    if (el._attributesMarks) {
+      el._attributesMarks.stop();
+      document.removeEventListener('chronicle:deck-effects-changed', el._attributesMarks.onMarksChanged);
+      window.removeEventListener('chronicle:decks-changed', el._attributesMarks.marksSoon);
+    }
     el.innerHTML = '';
     delete el._attributesState;
     delete el._attributesTokenSaved;
+    delete el._attributesMarks;
   }
 });

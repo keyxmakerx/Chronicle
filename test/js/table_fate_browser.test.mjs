@@ -19,6 +19,7 @@ const scripts = {
   '/power_roll.js': readFileSync(join(root, 'internal/plugins/rolls/static/js/power_roll.js')),
   '/table.js': readFileSync(join(root, 'internal/plugins/rolls/static/js/table.js')),
   '/table.css': readFileSync(join(root, 'internal/plugins/rolls/static/css/table.css')),
+  '/table_dice.js': readFileSync(join(root, 'internal/plugins/rolls/static/js/table_dice.js')),
 };
 
 const LINE = {
@@ -35,8 +36,8 @@ const CARDS = [
 const page = (script) => `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/table.css"></head><body>
 <header><div class="tt-host" data-widget="table" data-campaign-id="c1" data-user-id="u1" data-decks="true"><button type="button" class="tt-tab" data-tt-tab aria-expanded="false">Table</button><span data-tt-count hidden></span></div></header>
 <main id="main">page</main>
-<script>window.calls = []; window.script = ${JSON.stringify(script)}; window.Chronicle = {
-  tableDice: new Proxy({}, { get: (_, k) => (k === 'motion' ? () => 'off' : k === 'throwInto' ? () => Promise.resolve() : () => '') }), escapeHtml: (v) => String(v), motionMs: (n, f) => f,
+<script>window.calls = []; window.THROWS = []; window.ANIMS = []; (function () { var a = Element.prototype.animate; Element.prototype.animate = function (kf, o) { window.ANIMS.push({ cls: this.className, keys: Object.keys(kf[0]).sort().join(',') }); return a.call(this, kf, o); }; })(); window.script = ${JSON.stringify(script)}; window.Chronicle = {
+  tableDice: new Proxy({}, { get: (_, k) => (k === 'motion' ? () => window.MOTION || 'off' : k === 'throwInto' ? (tray, dice) => { window.THROWS.push(JSON.parse(JSON.stringify(dice))); return Promise.resolve(); } : () => '') }), escapeHtml: (v) => String(v), motionMs: (n, f) => f,
   apiFetch: (url, opts) => {
     window.calls.push({ url, method: opts && opts.method, body: opts && opts.body });
     const reply = (body, status = 200) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
@@ -220,4 +221,119 @@ test('someone else\'s roll bent live updates too, and an open offer for it goes'
     dice: [{ sides: 10, value: 4 }, { sides: 10, value: 5 }], modifier: 3, total: 12, createdAt: new Date().toISOString(), bent: 'Steady hand: bane turned into an edge',
   }, true));
   assert.equal(await text(fate(pg)), '', 'a roll bent elsewhere is no longer offered a card');
+});
+
+// The fate line drapes down from its result, honouring the motion level, and a
+// reroll throws only the die that was rolled again, landing on the server's value.
+test('the fate line drapes at full motion, fades under Calm and is plain at Off', { skip }, async (t) => {
+  const seen = {};
+  for (const level of ['full', 'calm', 'off']) {
+    const pg = await open(t);
+    await pg.evaluate((l) => { window.MOTION = l; }, level);
+    await banePower(pg);
+    await pg.waitForFunction(() => /Fate could help/.test(document.querySelector('[data-tt-fate-slot="r1"]').innerText));
+    seen[level] = await pg.evaluate(() => window.ANIMS.filter((a) => /tt-fate/.test(a.cls)).map((a) => a.keys));
+  }
+  assert.deepEqual(seen.full, ['clipPath,transform'], 'Drape: clipped open, easing down');
+  assert.deepEqual(seen.calm, ['opacity'], 'Calm fades in place');
+  assert.deepEqual(seen.off, [], 'Off draws nothing');
+});
+
+test('the fate line drapes once, not again when it is redrawn in place', { skip }, async (t) => {
+  const pg = await open(t);
+  await pg.evaluate(() => { window.MOTION = 'full'; });
+  await banePower(pg);
+  await pg.waitForFunction(() => /Fate could help/.test(document.querySelector('[data-tt-fate-slot="r1"]').innerText));
+  await pg.click('[data-tt-fate-pick="1"]');
+  await pg.click('[data-tt-fate-cancel]');
+  assert.equal(await pg.evaluate(() => window.ANIMS.filter((a) => /tt-fate/.test(a.cls)).length), 1);
+});
+
+test('a reroll throws the one die the server kept, and the row waits for it to land', { skip }, async (t) => {
+  const reroll = { ...BENT, how: 'reroll', note: 'Grit: rerolled a 5, got 8', label: 'Might, bane', formula: '2d10-1', total: 11, dice: [{ sides: 10, value: 4 }, { sides: 10, value: 8, crit: '' }] };
+  const pg = await open(t, { bend: (url, body, reply) => reply({ bend: Object.assign({}, window.REROLL) }) });
+  await pg.evaluate((r) => {
+    window.REROLL = r;
+    window.MOTION = 'full';
+    // The roll's own throw lands at once; the reroll's is held until the test lets it land.
+    window.Chronicle.tableDice = { motion: () => 'full', svg: () => '', throwInto: (tray, dice) => {
+      window.THROWS.push(JSON.parse(JSON.stringify(dice)));
+      return window.THROWS.length < 2 ? Promise.resolve() : new Promise((res) => { window.land = res; });
+    } };
+  }, reroll);
+  await banePower(pg);
+  await pg.click('[data-tt-fate-pick="1"]');
+  await pg.locator('[data-tt-fate-die]').nth(1).click();
+  await pg.click('[data-tt-fate-go]');
+  await pg.waitForFunction(() => window.THROWS.length === 2);
+  assert.deepEqual(await pg.evaluate(() => window.THROWS[1]), [{ sides: 10, value: 8, crit: '' }], 'one die, at the value the server answered');
+  assert.equal(await pg.locator('#tt-log li[data-id="r1"] .tt-bent').count(), 0, 'the row still shows the old roll while the die is in the air');
+  await pg.evaluate(() => window.land());
+  await pg.waitForFunction(() => document.querySelector('#tt-log li[data-id="r1"] .tt-bent'));
+  assert.match(await text(pg.locator('#tt-log li[data-id="r1"] .tt-tot')), /11/);
+});
+
+test('an edge card throws nothing, and at motion Off a reroll lands at once', { skip }, async (t) => {
+  let pg = await open(t);
+  await banePower(pg);
+  const before = await pg.evaluate(() => window.THROWS.length);
+  await pg.click('[data-tt-fate-pick="0"]');
+  await pg.waitForFunction(() => document.querySelector('#tt-log li[data-id="r1"] .tt-bent'));
+  assert.equal(await pg.evaluate(() => window.THROWS.length), before, 'an edge changes the tier, not a die: nothing more is thrown');
+
+  const reroll = { ...BENT, how: 'reroll', note: 'Grit: rerolled', formula: '2d10-1', total: 11, dice: [{ sides: 10, value: 4 }, { sides: 10, value: 8 }] };
+  pg = await open(t, { bend: (url, body, reply) => reply({ bend: Object.assign({}, window.REROLL) }) });
+  await pg.evaluate((r) => { window.REROLL = r; window.MOTION = 'off'; }, reroll);
+  await banePower(pg);
+  await pg.click('[data-tt-fate-pick="1"]');
+  await pg.click('[data-tt-fate-go]');
+  await pg.waitForFunction(() => document.querySelector('#tt-log li[data-id="r1"] .tt-bent'));
+  assert.equal(await pg.evaluate(() => window.ANIMS.length), 0, 'nothing is animated at Off');
+});
+
+test('the die tiles take the kit corner and the shared type sizes', { skip }, async (t) => {
+  const pg = await open(t);
+  await banePower(pg);
+  await pg.click('[data-tt-fate-pick="1"]');
+  const tile = pg.locator('[data-tt-fate-die]').first();
+  const read = () => tile.evaluate((b) => ({ r: getComputedStyle(b).borderTopLeftRadius, v: getComputedStyle(b.querySelector('b')).fontSize, l: getComputedStyle(b.querySelector('span')).fontSize }));
+  assert.deepEqual(await read(), { r: '8px', v: '14px', l: '11px' });
+  await pg.evaluate(() => document.documentElement.setAttribute('data-cz-kit', 'sharp'));
+  assert.equal((await read()).r, '2px', 'Sharp squares the tile');
+  await pg.evaluate(() => document.documentElement.setAttribute('data-cz-kit', 'ornate'));
+  assert.equal((await read()).r, '10px', 'Ornate rounds it');
+});
+
+test('"Play this on a roll" opens the Table on its Rolls leaf, and never closes it', { skip }, async (t) => {
+  const pg = await open(t);
+  await pg.evaluate(() => document.querySelector('.tt-host')._table.closeTable());
+  await pg.evaluate(() => window.dispatchEvent(new CustomEvent('chronicle:open-table', { detail: { leaf: 'rolls' } })));
+  await pg.waitForSelector('#tt-drawer');
+  assert.equal(await pg.getAttribute('[data-tt-tab]', 'aria-expanded'), 'true');
+  await pg.evaluate(() => window.dispatchEvent(new CustomEvent('chronicle:open-table', { detail: { leaf: 'rolls' } })));
+  assert.equal(await pg.getAttribute('[data-tt-tab]', 'aria-expanded'), 'true', 'asking again does not close it');
+});
+
+test('the Table\'s own throw draws a die at full motion and nothing at Off', { skip }, async (t) => {
+  const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 800, height: 600 } })).newPage();
+  await pg.route('http://t.test/**', (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (scripts[p]) return route.fulfill({ contentType: 'text/javascript', body: scripts[p] });
+    return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body><div id="tray" style="position:relative;width:400px;height:200px"></div><script src="/table_dice.js"></script></body></html>' });
+  });
+  await pg.goto('http://t.test/');
+  const drawn = (level) => pg.evaluate(async (l) => {
+    if (l) document.documentElement.setAttribute('data-motion', l); else document.documentElement.removeAttribute('data-motion');
+    const tray = document.getElementById('tray');
+    tray.textContent = '';
+    const p = window.Chronicle.tableDice.throwInto(tray, [{ sides: 10, value: 8 }], { fromLeft: true });
+    const during = tray.querySelectorAll('.td-die').length;
+    await p;
+    return during;
+  }, level);
+  assert.equal(await drawn(''), 1, 'full motion throws the die');
+  assert.equal(await drawn('calm'), 1, 'Calm sets it down with a fade');
+  assert.equal(await drawn('off'), 0, 'Off draws nothing and still resolves');
 });
