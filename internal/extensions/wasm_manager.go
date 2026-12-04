@@ -19,11 +19,11 @@ import (
 // capability-based security: each plugin only receives host functions
 // matching its declared capabilities.
 type PluginManager struct {
-	mu       sync.RWMutex
-	plugins  map[string]*loadedPlugin // keyed by "extID:slug".
-	extDir   string                   // Root dir for extension files.
-	hostEnv  *HostEnvironment         // Provides host functions to plugins.
-	limits   WASMLimits               // Default resource limits.
+	mu      sync.RWMutex
+	plugins map[string]*loadedPlugin // keyed by "extID:slug".
+	extDir  string                   // Root dir for extension files.
+	hostEnv *HostEnvironment         // Provides host functions to plugins.
+	limits  WASMLimits               // Default resource limits.
 }
 
 // loadedPlugin wraps an Extism plugin instance with metadata.

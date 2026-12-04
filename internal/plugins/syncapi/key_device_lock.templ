@@ -22,13 +22,13 @@ templ keyDeviceLock(campaignID string, k APIKey, csrfToken string, inFragment bo
 				{ " " }
 				@components.Date(*k.DeviceBoundAt, timeutil.DateShort)
 				{ "." }
-				@keyDeviceForm(campaignID, k.ID, "unlock", "Unlock", csrfToken, inFragment, "text-accent hover:underline ml-1", "Unlock this key? The next Foundry world to connect will lock it.")
+				@keyDeviceForm(campaignID, k.ID, "unlock", "Unlock", csrfToken, "", inFragment, "text-accent hover:underline ml-1", "Unlock this key? The next Foundry world to connect will lock it.")
 			</p>
 		} else if k.DeviceFingerprint != nil {
 			<p>
 				Locked to your Foundry world.
 				{ " " }
-				@keyDeviceForm(campaignID, k.ID, "unlock", "Unlock", csrfToken, inFragment, "text-accent hover:underline ml-1", "Unlock this key? The next Foundry world to connect will lock it.")
+				@keyDeviceForm(campaignID, k.ID, "unlock", "Unlock", csrfToken, "", inFragment, "text-accent hover:underline ml-1", "Unlock this key? The next Foundry world to connect will lock it.")
 			</p>
 		} else {
 			<p>Not locked yet, it locks the first time your Foundry world connects.</p>
@@ -44,16 +44,16 @@ templ keyDeviceLock(campaignID string, k APIKey, csrfToken string, inFragment bo
 					{ " " }
 					from { k.PendingDeviceIP }. If you moved Foundry or set up a new server, allow it. Otherwise leave it, and it stays refused.
 				</p>
-				@keyDeviceForm(campaignID, k.ID, "allow", "Allow", csrfToken, inFragment, "btn-secondary text-xs px-3 py-1", "")
-				@keyDeviceForm(campaignID, k.ID, "dismiss", "Dismiss", csrfToken, inFragment, "text-accent hover:underline", "")
+				@keyDeviceForm(campaignID, k.ID, "allow", "Allow", csrfToken, PendingDeviceToken(*k.PendingDeviceFingerprint), inFragment, "btn-secondary text-xs px-3 py-1", "")
+				@keyDeviceForm(campaignID, k.ID, "dismiss", "Dismiss", csrfToken, "", inFragment, "text-accent hover:underline", "")
 			</div>
 		}
 	</div>
 }
 
-// keyDeviceForm is one lock command: a POST with the CSRF token and nothing
-// else. A non-empty confirm asks first.
-templ keyDeviceForm(campaignID string, keyID int, action, label, csrfToken string, inFragment bool, class, confirm string) {
+// keyDeviceForm is one lock command: a POST with the CSRF token and, for
+// Allow, the token of the request shown. A non-empty confirm asks first.
+templ keyDeviceForm(campaignID string, keyID int, action, label, csrfToken, pending string, inFragment bool, class, confirm string) {
 	<form
 		method="POST"
 		action={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/api-keys/%d/device/%s", campaignID, keyID, action)) }
@@ -68,6 +68,9 @@ templ keyDeviceForm(campaignID string, keyID int, action, label, csrfToken strin
 		class="inline"
 	>
 		<input type="hidden" name="csrf_token" value={ csrfToken }/>
+		if pending != "" {
+			<input type="hidden" name="pending" value={ pending }/>
+		}
 		<button type="submit" class={ class }>{ label }</button>
 	</form>
 }

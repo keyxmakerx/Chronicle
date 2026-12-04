@@ -460,11 +460,11 @@ type entityService struct {
 	safety        PageSafetyRepository // nil: no history, no Trash (tests)
 	placeGuard    PlaceGuard           // nil: no extra listings (tests)
 	fieldObserver FieldChangeObserver
-	fieldWords    FieldWords           // nil: rule fields are not checked against rules
-	fieldCalendar FieldCalendar        // nil: date fields are checked for form only
-	fieldClimate  FieldClimate         // nil: climate fields are not checked against the calendar's list
-	pageLayouts   PageLayoutService    // nil: each category has only its main layout
-	hooks         EntityHookDispatcher // nil: extension plugins are not told
+	fieldWords    FieldWords            // nil: rule fields are not checked against rules
+	fieldCalendar FieldCalendar         // nil: date fields are checked for form only
+	fieldClimate  FieldClimate          // nil: climate fields are not checked against the calendar's list
+	pageLayouts   PageLayoutService     // nil: each category has only its main layout
+	hooks         EntityHookDispatcher  // nil: extension plugins are not told
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused
 }
 

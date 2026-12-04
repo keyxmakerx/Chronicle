@@ -96,8 +96,8 @@ type SecurityEventLogger interface {
 type Handler struct {
 	service        AuthService
 	securityLogger SecurityEventLogger
-	sessionTTL     time.Duration // Cookie MaxAge matches Redis session TTL.
-	apps           ConnectedApps // nil until wired: the sign-in list shows browsers only.
+	sessionTTL     time.Duration  // Cookie MaxAge matches Redis session TTL.
+	apps           ConnectedApps  // nil until wired: the sign-in list shows browsers only.
 	campaigns      CampaignLister // nil until wired: the rail lists no campaigns.
 }
 

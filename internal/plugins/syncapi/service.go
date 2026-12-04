@@ -3,6 +3,7 @@ package syncapi
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -87,7 +88,7 @@ type SyncAPIService interface {
 	CheckDeviceLock(ctx context.Context, key *APIKey, fingerprint, ip, userAgent, door string) error
 	// AllowPendingDevice moves the key's lock to the world that was refused
 	// most recently, as recorded server-side. DismissPendingDevice forgets it.
-	AllowPendingDevice(ctx context.Context, keyID int) error
+	AllowPendingDevice(ctx context.Context, keyID int, shown string) error
 	DismissPendingDevice(ctx context.Context, keyID int) error
 
 	// Request logging.
@@ -605,16 +606,28 @@ func (s *syncAPIService) CheckDeviceLock(ctx context.Context, key *APIKey, finge
 	return keyLockedError()
 }
 
-// AllowPendingDevice makes the most recently refused world the key's world.
-// It reads nothing from the caller: the identity that becomes the lock is the
-// one stored when that world was refused.
-func (s *syncAPIService) AllowPendingDevice(ctx context.Context, keyID int) error {
-	ok, err := s.repo.AllowPendingDevice(ctx, keyID, time.Now().UTC())
+// AllowPendingDevice makes the refused world the owner was shown the key's
+// world. The identity that becomes the lock is the one the server stored;
+// shown is only PendingDeviceToken of the request on the owner's page, so a
+// request that changed after the page was drawn is not the one allowed.
+func (s *syncAPIService) AllowPendingDevice(ctx context.Context, keyID int, shown string) error {
+	key, err := s.repo.FindKeyByID(ctx, keyID)
+	if err != nil {
+		return err
+	}
+	if key.PendingDeviceFingerprint == nil {
+		return apperror.NewNotFound("no request is waiting for this key")
+	}
+	fp := *key.PendingDeviceFingerprint
+	if subtle.ConstantTimeCompare([]byte(PendingDeviceToken(fp)), []byte(shown)) != 1 {
+		return apperror.NewConflict("the request on this key changed since the page was opened; look at it again before allowing it")
+	}
+	ok, err := s.repo.AllowPendingDevice(ctx, keyID, fp, time.Now().UTC())
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return apperror.NewNotFound("no request is waiting for this key")
+		return apperror.NewConflict("the request on this key changed since the page was opened; look at it again before allowing it")
 	}
 	s.dropSockets(ctx, keyID)
 	return nil
@@ -971,4 +984,11 @@ func dropPreV5BeaconHalves(b *CalendarDateBeacon) *CalendarDateBeacon {
 // write a confirmation on the module's behalf.
 func (s *syncAPIService) ConfirmCalendarDate(ctx context.Context, campaignID string, year, month, day int) error {
 	return s.repo.ConfirmCalendarDateBeacon(ctx, campaignID, year, month, day, time.Now().UTC())
+}
+
+// PendingDeviceToken names a waiting request on the owner's page without
+// putting the world's identity in the page.
+func PendingDeviceToken(fingerprint string) string {
+	sum := sha256.Sum256([]byte(fingerprint))
+	return hex.EncodeToString(sum[:8])
 }

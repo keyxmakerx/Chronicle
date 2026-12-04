@@ -116,7 +116,7 @@ func TestAllowAndDismissPendingDevice(t *testing.T) {
 	t.Run("allow uses the stored pending request and clears it", func(t *testing.T) {
 		repo := &mockSyncAPIRepo{pendingStored: &pendingCall{1, "world-bbbb", "203.0.113.5"}}
 		svc := NewSyncAPIService(repo)
-		if err := svc.AllowPendingDevice(context.Background(), 1); err != nil {
+		if err := svc.AllowPendingDevice(context.Background(), 1, PendingDeviceToken("world-bbbb")); err != nil {
 			t.Fatalf("allow: %v", err)
 		}
 		if repo.allowCalls != 1 || repo.pendingStored != nil {
@@ -125,10 +125,22 @@ func TestAllowAndDismissPendingDevice(t *testing.T) {
 	})
 	t.Run("allow with nothing waiting is not found", func(t *testing.T) {
 		svc := NewSyncAPIService(&mockSyncAPIRepo{})
-		err := svc.AllowPendingDevice(context.Background(), 1)
+		err := svc.AllowPendingDevice(context.Background(), 1, "")
 		var appErr *apperror.AppError
 		if !stderrors.As(err, &appErr) || appErr.Code != http.StatusNotFound {
 			t.Fatalf("err = %v, want not found", err)
+		}
+	})
+	t.Run("allow refuses a request other than the one shown", func(t *testing.T) {
+		repo := &mockSyncAPIRepo{pendingStored: &pendingCall{1, "world-cccc", "198.51.100.9"}}
+		svc := NewSyncAPIService(repo)
+		err := svc.AllowPendingDevice(context.Background(), 1, PendingDeviceToken("world-bbbb"))
+		var appErr *apperror.AppError
+		if !stderrors.As(err, &appErr) || appErr.Code != http.StatusConflict {
+			t.Fatalf("err = %v, want conflict", err)
+		}
+		if repo.allowCalls != 0 || repo.pendingStored == nil {
+			t.Errorf("allowCalls=%d pending=%v, want nothing moved", repo.allowCalls, repo.pendingStored)
 		}
 	})
 	t.Run("dismiss clears pending and leaves the lock", func(t *testing.T) {

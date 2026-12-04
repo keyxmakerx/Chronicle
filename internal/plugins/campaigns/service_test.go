@@ -15,48 +15,48 @@ import (
 // --- Mock Repository ---
 
 type mockCampaignRepo struct {
-	setJoinCodeFn func(ctx context.Context, campaignID, code string) error
-	ownerPresence           map[string]OwnerPresence
-	ownedByUser             []OwnedCampaign
-	memberCampaignIDs       []string
-	transfersCancelledFor   []string
+	setJoinCodeFn              func(ctx context.Context, campaignID, code string) error
+	ownerPresence              map[string]OwnerPresence
+	ownedByUser                []OwnedCampaign
+	memberCampaignIDs          []string
+	transfersCancelledFor      []string
 	campaignTransfersCancelled []string
-	createFn                func(ctx context.Context, campaign *Campaign) error
-	findByIDFn              func(ctx context.Context, id string) (*Campaign, error)
-	findBySlugFn            func(ctx context.Context, slug string) (*Campaign, error)
-	listByUserFn            func(ctx context.Context, userID string, opts ListOptions) ([]Campaign, int, error)
-	listAllFn               func(ctx context.Context, opts ListOptions) ([]Campaign, int, error)
-	listPublicFn            func(ctx context.Context, limit int) ([]Campaign, error)
-	updateFn                func(ctx context.Context, campaign *Campaign) error
-	updateDetailsFn         func(ctx context.Context, id string, name, slug *string, isPublic *bool, description patch.Field[string]) error
-	moveToTrashFn           func(ctx context.Context, id, byUserID, byName string, at time.Time) error
-	restoreFn               func(ctx context.Context, id string) error
-	listTrashedFn           func(ctx context.Context) ([]TrashedCampaign, error)
-	listPurgeDueFn          func(ctx context.Context, cutoff time.Time, all bool) ([]string, error)
-	claimFn                 func(ctx context.Context, id string, at time.Time) (bool, error)
-	purgeFn                 func(ctx context.Context, id string) error
-	slugExistsFn            func(ctx context.Context, slug string) (bool, error)
-	countAllFn              func(ctx context.Context) (int, error)
-	addMemberFn             func(ctx context.Context, member *CampaignMember) error
-	removeMemberFn          func(ctx context.Context, campaignID, userID string) error
-	findMemberFn            func(ctx context.Context, campaignID, userID string) (*CampaignMember, error)
-	findByJoinCodeFn        func(ctx context.Context, code string) (*Campaign, error)
-	listMembersFn           func(ctx context.Context, campaignID string) ([]CampaignMember, error)
-	updateMemberRoleFn      func(ctx context.Context, campaignID, userID string, role Role) error
-	findOwnerMemberFn       func(ctx context.Context, campaignID string) (*CampaignMember, error)
-	createTransferFn        func(ctx context.Context, transfer *OwnershipTransfer) error
-	findTransferByTokenFn   func(ctx context.Context, token string) (*OwnershipTransfer, error)
-	findTransferByCampaignFn func(ctx context.Context, campaignID string) (*OwnershipTransfer, error)
-	deleteTransferFn        func(ctx context.Context, id string) error
-	updateSidebarConfigFn   func(ctx context.Context, campaignID, configJSON string) error
-	updateDashboardLayoutFn func(ctx context.Context, campaignID string, layoutJSON *string) error
-	transferOwnershipFn     func(ctx context.Context, campaignID, fromUserID, toUserID string) error
-	forceTransferOwnershipFn func(ctx context.Context, campaignID, newOwnerID string) error
+	createFn                   func(ctx context.Context, campaign *Campaign) error
+	findByIDFn                 func(ctx context.Context, id string) (*Campaign, error)
+	findBySlugFn               func(ctx context.Context, slug string) (*Campaign, error)
+	listByUserFn               func(ctx context.Context, userID string, opts ListOptions) ([]Campaign, int, error)
+	listAllFn                  func(ctx context.Context, opts ListOptions) ([]Campaign, int, error)
+	listPublicFn               func(ctx context.Context, limit int) ([]Campaign, error)
+	updateFn                   func(ctx context.Context, campaign *Campaign) error
+	updateDetailsFn            func(ctx context.Context, id string, name, slug *string, isPublic *bool, description patch.Field[string]) error
+	moveToTrashFn              func(ctx context.Context, id, byUserID, byName string, at time.Time) error
+	restoreFn                  func(ctx context.Context, id string) error
+	listTrashedFn              func(ctx context.Context) ([]TrashedCampaign, error)
+	listPurgeDueFn             func(ctx context.Context, cutoff time.Time, all bool) ([]string, error)
+	claimFn                    func(ctx context.Context, id string, at time.Time) (bool, error)
+	purgeFn                    func(ctx context.Context, id string) error
+	slugExistsFn               func(ctx context.Context, slug string) (bool, error)
+	countAllFn                 func(ctx context.Context) (int, error)
+	addMemberFn                func(ctx context.Context, member *CampaignMember) error
+	removeMemberFn             func(ctx context.Context, campaignID, userID string) error
+	findMemberFn               func(ctx context.Context, campaignID, userID string) (*CampaignMember, error)
+	findByJoinCodeFn           func(ctx context.Context, code string) (*Campaign, error)
+	listMembersFn              func(ctx context.Context, campaignID string) ([]CampaignMember, error)
+	updateMemberRoleFn         func(ctx context.Context, campaignID, userID string, role Role) error
+	findOwnerMemberFn          func(ctx context.Context, campaignID string) (*CampaignMember, error)
+	createTransferFn           func(ctx context.Context, transfer *OwnershipTransfer) error
+	findTransferByTokenFn      func(ctx context.Context, token string) (*OwnershipTransfer, error)
+	findTransferByCampaignFn   func(ctx context.Context, campaignID string) (*OwnershipTransfer, error)
+	deleteTransferFn           func(ctx context.Context, id string) error
+	updateSidebarConfigFn      func(ctx context.Context, campaignID, configJSON string) error
+	updateDashboardLayoutFn    func(ctx context.Context, campaignID string, layoutJSON *string) error
+	transferOwnershipFn        func(ctx context.Context, campaignID, fromUserID, toUserID string) error
+	forceTransferOwnershipFn   func(ctx context.Context, campaignID, newOwnerID string) error
 	// updateSettingsFn is the recording hook for tests that need to
 	// assert what SetFoundryModulePin* wrote. Pre-Chunk-1 the
 	// UpdateSettings mock was a no-op stub; the hook is opt-in so
 	// existing tests don't need to change.
-	updateSettingsFn        func(ctx context.Context, campaignID, settingsJSON string) error
+	updateSettingsFn func(ctx context.Context, campaignID, settingsJSON string) error
 	// navPins holds members' own pins, keyed "campaignID/userID".
 	navPins map[string][]string
 	// lookPicks holds members' own look picks, keyed "campaignID/userID" then part.
@@ -378,7 +378,7 @@ func (m *mockCampaignRepo) SetJoinCode(ctx context.Context, campaignID, code str
 	}
 	return nil
 }
-func (m *mockCampaignRepo) ClearJoinCode(context.Context, string) error       { return nil }
+func (m *mockCampaignRepo) ClearJoinCode(context.Context, string) error { return nil }
 func (m *mockCampaignRepo) FindByJoinCode(ctx context.Context, code string) (*Campaign, error) {
 	if m.findByJoinCodeFn != nil {
 		return m.findByJoinCodeFn(ctx, code)
@@ -391,7 +391,7 @@ func (m *mockCampaignRepo) CreateGroup(context.Context, string, string, *string)
 func (m *mockCampaignRepo) ListGroups(context.Context, string) ([]CampaignGroup, error) {
 	return nil, nil
 }
-func (m *mockCampaignRepo) GetGroup(context.Context, int) (*CampaignGroup, error) { return nil, nil }
+func (m *mockCampaignRepo) GetGroup(context.Context, int) (*CampaignGroup, error)   { return nil, nil }
 func (m *mockCampaignRepo) UpdateGroup(context.Context, int, string, *string) error { return nil }
 func (m *mockCampaignRepo) DeleteGroup(context.Context, int) error                  { return nil }
 func (m *mockCampaignRepo) AddGroupMember(context.Context, int, string) error       { return nil }

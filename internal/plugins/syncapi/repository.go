@@ -31,7 +31,7 @@ type SyncAPIRepository interface {
 	SetPendingDevice(ctx context.Context, keyID int, fingerprint, ip string, at time.Time) error
 	// AllowPendingDevice moves the lock to the stored pending world; false
 	// when nothing was waiting.
-	AllowPendingDevice(ctx context.Context, keyID int, at time.Time) (bool, error)
+	AllowPendingDevice(ctx context.Context, keyID int, fingerprint string, at time.Time) (bool, error)
 	ClearPendingDevice(ctx context.Context, keyID int) error
 	DeleteKey(ctx context.Context, id int) error
 
@@ -278,11 +278,11 @@ func (r *syncAPIRepository) SetPendingDevice(ctx context.Context, keyID int, fin
 // statement, so the value that becomes the lock is always the one recorded
 // when the other world was refused. MariaDB evaluates the assignments left to
 // right, so the pending columns are cleared after they are read.
-func (r *syncAPIRepository) AllowPendingDevice(ctx context.Context, keyID int, at time.Time) (bool, error) {
+func (r *syncAPIRepository) AllowPendingDevice(ctx context.Context, keyID int, fingerprint string, at time.Time) (bool, error) {
 	res, err := r.db.ExecContext(ctx,
 		`UPDATE api_keys SET device_fingerprint = pending_device_fingerprint, device_bound_at = ?,
 		        pending_device_fingerprint = NULL, pending_device_ip = NULL, pending_device_at = NULL
-		 WHERE id = ? AND pending_device_fingerprint IS NOT NULL`, at, keyID)
+		 WHERE id = ? AND pending_device_fingerprint = ?`, at, keyID, fingerprint)
 	if err != nil {
 		return false, fmt.Errorf("allowing pending device: %w", err)
 	}
@@ -674,7 +674,7 @@ func (r *syncAPIRepository) scanKey(row *sql.Row) (*APIKey, error) {
 	err := row.Scan(&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &vttTag, &k.UserID, &k.CampaignID,
 		&permsRaw, &ipRaw, &k.RateLimit, &k.IsActive,
 		&lastUsedAt, &lastUsedIP, &expiresAt, &deviceFP, &deviceBoundAt, &moduleVersion,
-			&pendingFP, &pendingIP, &pendingAt,
+		&pendingFP, &pendingIP, &pendingAt,
 		&k.CreatedAt, &k.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apperror.NewNotFound("api key not found")

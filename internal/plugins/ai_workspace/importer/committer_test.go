@@ -360,8 +360,8 @@ func TestCommit_UpdatePreservesExistingNameAndID(t *testing.T) {
 	}
 	c := NewCommitter(f)
 	res, err := c.Commit(context.Background(), "camp-1", CommitInput{
-		OwnerID: "u-1",
-		Pages:   []ParsedPage{page("Lyra Vance", "character", "# Lyra\n\nNew body.")},
+		OwnerID:   "u-1",
+		Pages:     []ParsedPage{page("Lyra Vance", "character", "# Lyra\n\nNew body.")},
 		Decisions: []RowDecision{decision(true, "Lyra Vance", "character", "private", "update")},
 	})
 	if err != nil {

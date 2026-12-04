@@ -13,7 +13,6 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-
 func presetPtr(s string) *string { return &s }
 
 // createdPrivacy makes one page in a category through the service, the single

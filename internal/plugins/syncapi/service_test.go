@@ -80,10 +80,24 @@ func (m *mockSyncAPIRepo) CreateKey(ctx context.Context, key *APIKey) error {
 }
 
 func (m *mockSyncAPIRepo) FindKeyByID(ctx context.Context, id int) (*APIKey, error) {
+	var key *APIKey
 	if m.findKeyByIDFn != nil {
-		return m.findKeyByIDFn(ctx, id)
+		k, err := m.findKeyByIDFn(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		key = k
+	} else if m.pendingStored != nil {
+		key = &APIKey{ID: id}
+	} else {
+		return nil, apperror.NewNotFound("key not found")
 	}
-	return nil, apperror.NewNotFound("key not found")
+	// The stored waiting request, as the real row carries it.
+	if m.pendingStored != nil && key.PendingDeviceFingerprint == nil {
+		fp := m.pendingStored.fp
+		key.PendingDeviceFingerprint = &fp
+	}
+	return key, nil
 }
 
 func (m *mockSyncAPIRepo) FindKeyByPrefix(ctx context.Context, prefix string) (*APIKey, error) {
@@ -272,9 +286,9 @@ func (m *mockSyncAPIRepo) SetPendingDevice(ctx context.Context, keyID int, finge
 	return nil
 }
 
-func (m *mockSyncAPIRepo) AllowPendingDevice(ctx context.Context, keyID int, at time.Time) (bool, error) {
+func (m *mockSyncAPIRepo) AllowPendingDevice(ctx context.Context, keyID int, fingerprint string, at time.Time) (bool, error) {
 	m.allowCalls++
-	if m.pendingStored == nil {
+	if m.pendingStored == nil || m.pendingStored.fp != fingerprint {
 		return false, nil
 	}
 	m.pendingStored = nil

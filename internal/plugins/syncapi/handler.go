@@ -242,7 +242,8 @@ func (h *Handler) RevokeKey(c *echo.Context) error {
 
 // deviceLockAction handles the three owner commands on a key's Foundry-world
 // lock. None reads an identity from the request: Allow acts on the request
-// the server stored when the other world was refused.
+// the server stored when the other world was refused, and only if it is still
+// the one the owner was shown.
 func (h *Handler) deviceLockAction(c *echo.Context, act func(ctx context.Context, keyID int) error) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -271,7 +272,10 @@ func (h *Handler) deviceLockAction(c *echo.Context, act func(ctx context.Context
 // AllowKeyDevice moves the key's lock to the world that was refused most
 // recently (POST /campaigns/:id/api-keys/:keyID/device/allow).
 func (h *Handler) AllowKeyDevice(c *echo.Context) error {
-	return h.deviceLockAction(c, h.service.AllowPendingDevice)
+	shown := c.FormValue("pending")
+	return h.deviceLockAction(c, func(ctx context.Context, keyID int) error {
+		return h.service.AllowPendingDevice(ctx, keyID, shown)
+	})
 }
 
 // DismissKeyDevice forgets the waiting request and leaves the lock as it is

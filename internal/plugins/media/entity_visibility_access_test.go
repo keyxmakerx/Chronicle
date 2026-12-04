@@ -59,15 +59,15 @@ func (f *fakeAccessMediaService) FilePath(file *MediaFile) string             { 
 func (f *fakeAccessMediaService) ThumbnailPath(file *MediaFile, size string) string {
 	return ""
 }
-func (f *fakeAccessMediaService) SetStorageLimiter(limiter StorageLimiter)           {}
+func (f *fakeAccessMediaService) SetStorageLimiter(limiter StorageLimiter)             {}
 func (f *fakeAccessMediaService) MaxUploadBytes(context.Context, string, string) int64 { return 0 }
-func (f *fakeAccessMediaService) SetMemberChecker(checker MemberChecker)             {}
-func (f *fakeAccessMediaService) SetEntityVisibilityFilter(v EntityVisibilityFilter) {}
+func (f *fakeAccessMediaService) SetMemberChecker(checker MemberChecker)               {}
+func (f *fakeAccessMediaService) SetEntityVisibilityFilter(v EntityVisibilityFilter)   {}
 func (f *fakeAccessMediaService) ListCampaignMedia(ctx context.Context, campaignID string, page, perPage int) ([]MediaFile, int, error) {
 	return nil, 0, nil
 }
 func (f *fakeAccessMediaService) SetCardPictureGuard(CardPictureGuard) {}
-func (f *fakeAccessMediaService) CardPictureGuardWired() bool { return false }
+func (f *fakeAccessMediaService) CardPictureGuardWired() bool          { return false }
 func (f *fakeAccessMediaService) ListCampaignMediaExcluding(ctx context.Context, campaignID string, _ []string, page, perPage int) ([]MediaFile, int, error) {
 	return nil, 0, nil
 }
@@ -83,7 +83,9 @@ func (f *fakeAccessMediaService) RestoreCampaignPicture(ctx context.Context, cam
 func (f *fakeAccessMediaService) ListTrashedPictures(ctx context.Context, campaignID string) ([]TrashedPicture, error) {
 	return nil, nil
 }
-func (f *fakeAccessMediaService) PurgeTrashedPictures(ctx context.Context, cutoff time.Time) (int, error) { return 0, nil }
+func (f *fakeAccessMediaService) PurgeTrashedPictures(ctx context.Context, cutoff time.Time) (int, error) {
+	return 0, nil
+}
 func (f *fakeAccessMediaService) DeleteCampaignFiles(ctx context.Context, campaignID string) (int, error) {
 	return 0, nil
 }
@@ -91,11 +93,15 @@ func (f *fakeAccessMediaService) CleanupOrphans(ctx context.Context) (int, error
 func (f *fakeAccessMediaService) TrashFiles(ctx context.Context, batchID string, ids []string) (int, int64, error) {
 	return 0, 0, nil
 }
-func (f *fakeAccessMediaService) RestoreTrashedFiles(ctx context.Context, batchID string) (int, error) { return 0, nil }
+func (f *fakeAccessMediaService) RestoreTrashedFiles(ctx context.Context, batchID string) (int, error) {
+	return 0, nil
+}
 func (f *fakeAccessMediaService) ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error) {
 	return nil, nil
 }
-func (f *fakeAccessMediaService) PurgeTrashedFile(ctx context.Context, batchID, fileID string) error { return nil }
+func (f *fakeAccessMediaService) PurgeTrashedFile(ctx context.Context, batchID, fileID string) error {
+	return nil
+}
 func (f *fakeAccessMediaService) BackfillContentHashes(ctx context.Context, batchSize int) (int, error) {
 	return 0, nil
 }

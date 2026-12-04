@@ -59,8 +59,8 @@ func RegisterAdminRoutes(admin *echo.Group, h *AdminAIHandler, reauth echo.Middl
 // AdminAIView is what the page renders.
 type AdminAIView struct {
 	*connector.AdminView
-	Now  time.Time
-	Loc  *time.Location
+	Now time.Time
+	Loc *time.Location
 	// Only lists only the keys with an open warning.
 	Only bool
 	Note string

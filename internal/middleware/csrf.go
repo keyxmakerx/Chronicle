@@ -148,7 +148,7 @@ func CSRF() echo.MiddlewareFunc {
 				c.SetCookie(&http.Cookie{
 					Name:     csrfCookieName(isSecure),
 					Value:    token,
-					Path:     "/", // __Host- requires Path=/ and no Domain (omitted).
+					Path:     "/",   // __Host- requires Path=/ and no Domain (omitted).
 					HttpOnly: false, // Must be readable by JS for HTMX to send it.
 					Secure:   isSecure,
 					SameSite: http.SameSiteLaxMode,

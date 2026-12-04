@@ -61,7 +61,7 @@ func TestKeyDeviceRoutes_OwnerOnly(t *testing.T) {
 			})
 			registerKeyDeviceRoutes(cg, h)
 
-			form := url.Values{"device_fingerprint": {"world-evil"}}
+			form := url.Values{"device_fingerprint": {"world-other"}, "pending": {PendingDeviceToken("world-bbbb")}}
 			req := httptest.NewRequest(http.MethodPost, "/campaigns/camp-1/api-keys/7/device/"+tc.path, strings.NewReader(form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			req.Header.Set("HX-Request", "true")

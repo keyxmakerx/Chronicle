@@ -1,9 +1,9 @@
 package campaigns
 
 import (
-	"encoding/json"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -247,7 +247,7 @@ func (m *mockCampaignRepoForInvites) GetGroup(context.Context, int) (*CampaignGr
 func (m *mockCampaignRepoForInvites) UpdateGroup(context.Context, int, string, *string) error {
 	return nil
 }
-func (m *mockCampaignRepoForInvites) DeleteGroup(context.Context, int) error          { return nil }
+func (m *mockCampaignRepoForInvites) DeleteGroup(context.Context, int) error            { return nil }
 func (m *mockCampaignRepoForInvites) AddGroupMember(context.Context, int, string) error { return nil }
 func (m *mockCampaignRepoForInvites) RemoveGroupMember(context.Context, int, string) error {
 	return nil
@@ -524,7 +524,9 @@ func TestCreateInvite_DefaultsToPlayer(t *testing.T) {
 	}
 }
 
-func (m *mockCampaignRepoForInvites) DeleteTransfersInvolving(context.Context, string) error { return nil }
+func (m *mockCampaignRepoForInvites) DeleteTransfersInvolving(context.Context, string) error {
+	return nil
+}
 func (m *mockCampaignRepoForInvites) DeleteTransfersInvolvingInCampaign(context.Context, string, string) error {
 	return nil
 }
