@@ -563,8 +563,7 @@
   // restored markup is hidden and left unmounted until the reload lands.
   var buildReload = false;
   document.addEventListener('htmx:historyCacheMissLoad', function (event) {
-    // The page being left is replaced whole; nothing it was still loading
-    // may land in it afterwards (abortRequestsIn).
+    // The page being left is replaced whole (abortRequestsIn, retire).
     var left = document.querySelector('[hx-history-elt],[data-hx-history-elt]') || document.body;
     abortRequestsIn(left);
     retire(left.children);
@@ -723,10 +722,9 @@
     }
   });
 
-  // Letting go of the content a swap replaces waits until every listener on
-  // document has had its say: one may still cancel the swap (page_live.js
-  // drops a refresh that lands after the reader moved on), and the page then
-  // shown must stay live. htmx events bubble on to window last.
+  // On window, so it runs after every document listener: one may still
+  // cancel the swap (page_live.js drops a stale refresh), and the page then
+  // shown must stay live.
   window.addEventListener('htmx:beforeSwap', function (event) {
     var d = event.detail;
     if (!d || !d.target || d.shouldSwap === false || !replacesContent(d)) return;
@@ -742,16 +740,11 @@
     return style === 'innerHTML' || style === 'outerHTML';
   }
 
-  // A part of the page that loads itself (hx-trigger "load" or "intersect")
-  // is still on its way when the reader leaves quickly. Its answer would be
-  // swapped into the page that was just removed, and htmx then wires up the
-  // new content there: a "from:body" trigger puts a listener on <body> that
-  // keeps the whole removed page alive until that event next fires. So the
-  // requests still in flight inside content about to be replaced are
-  // aborted. Only reads: a save already sent still runs on the server, and
-  // aborting it would only lose its answer. A finished request is left alone:
-  // aborting it would empty the headers htmx still reads after the swap
-  // (HX-Trigger-After-Swap).
+  // A part that loads itself and answers after the reader left would be
+  // swapped into the removed page and wired up there, and a "from:body"
+  // trigger's listener on <body> then keeps that whole page alive. So reads
+  // still in flight inside replaced content are aborted; saves are left to
+  // finish, and so is a finished request, whose headers htmx still reads.
   function abortRequestsIn(root) {
     var all = Array.prototype.slice.call(root.querySelectorAll('[hx-get],[data-hx-get]'));
     if (root.matches && root.matches('[hx-get],[data-hx-get]')) all.push(root);
@@ -761,13 +754,9 @@
     }
   }
 
-  // An answer that already arrived is swapped in at once but wired up about
-  // 20ms later (htmx's settle delay), which can fall after the page around it
-  // was removed. htmx skips, and cleans up, anything inside [hx-disable], so
-  // the page being left is marked with it: a late settle in it then wires up
-  // nothing. Only for a swap that replaces the whole page (#main-content's
-  // children, or the body on Back and Forward); a fragment swap keeps the
-  // content around it.
+  // An answer already in is wired up ~20ms later (htmx's settle), possibly
+  // after its page was removed. htmx skips anything inside [hx-disable], so
+  // a page being replaced whole is marked with it.
   function retire(children) {
     for (var i = 0; i < children.length; i++) children[i].setAttribute('hx-disable', '');
   }
