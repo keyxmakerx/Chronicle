@@ -619,8 +619,8 @@ func hexColor(s string) bool {
 func frontBlock(shop string, raw json.RawMessage) string {
 	var f struct {
 		Facade, Style, Colour, Trim, Awning, AwningColour, Sign, Words, Icon, Closed, ShutterColour, CurtainColour, ClosedNote string
-		Wares                                                                                                          []string
-		Lamp                                                                                                           bool
+		Wares                                                                                                                  []string
+		Lamp                                                                                                                   bool
 	}
 	if json.Unmarshal(raw, &f) != nil {
 		return ""

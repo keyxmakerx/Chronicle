@@ -511,6 +511,7 @@ Stage.prototype.frame = function (dt) {
     g.globalCompositeOperation = 'lighter'; g.save(); g.translate(r.x, r.y); g.scale(1, 0.55); g.fillStyle = band; g.beginPath(); g.arc(0, 0, rr, 0, TAU); g.fill(); g.restore();
     g.globalCompositeOperation = 'source-over'; return true;
   });
+  if (L.breath) this.breath(g, pose, A, Tg, tm, col);
   var ps = this.parts, keep = [];
   for (var i = 0; i < ps.length; i++) {
     var p = ps[i]; p.age += dt; if (p.age >= p.life) continue;
@@ -525,6 +526,32 @@ Stage.prototype.frame = function (dt) {
     g.globalAlpha = a; g.font = (w.big ? '28px' : '30px') + ' Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 10; g.fillStyle = 'rgba(0,0,0,.001)'; g.fillText(w.text, w.x, w.y - 26 * ease(k)); g.shadowColor = rgba(w.c, 0.95); g.shadowBlur = 18; g.fillStyle = mix(w.c, '#ffffff', 0.45);
     g.fillText(w.text, w.x, w.y - 26 * ease(k)); g.shadowBlur = 0; g.globalAlpha = 1; return true; });
   if (this.onTick) this.onTick(this);
+};
+
+/* A breath of light: a warm glow and a thin ring that breathe out from the
+   item, drift to where the look lands and fade away. It is drawn as light
+   only, kept smaller than the item, and coloured from the look so a tint
+   carries. Calm and off drop the drift: the breath appears where it lands. */
+Stage.prototype.breath = function (g, pose, A, Tg, tm, col) {
+  var L = this.look, c2 = L.color2 || col, glowC = mix(col, c2, 0.5), u, k, a, x, y, rx, ry;
+  g.globalCompositeOperation = 'lighter';
+  if (this.mode === 'idle') {
+    g.globalAlpha = 0.22; g.drawImage(sprite(glowC), pose.x - 62, pose.y - 62, 124, 124);
+  } else {
+    u = (this.mt - (this.mode === 'use' ? tm.motion : 0)) / 1.25;
+    a = u < 0 ? 0 : u <= 1 ? 1 - 0.5 * u : 0.5 * (1 - (u - 1) / 0.35);
+    if (a > 0) {
+      k = ease(u);
+      if (this.mode === 'made') { x = A.x; y = A.y - 61; } else { x = calm() ? Tg.x : A.x + (Tg.x - A.x) * k; y = Tg.y - 61; }
+      rx = 88 + 34 * k;
+      g.globalAlpha = 0.45 * a; g.drawImage(sprite(glowC), x - rx, y - rx, rx * 2, rx * 2);
+      g.globalAlpha = 0.55 * a; g.strokeStyle = mix(c2, col, 0.3); g.lineWidth = 2;
+      g.beginPath(); g.ellipse(x, y, 28 + 34 * k, 19 + 18 * k, 0, 0, TAU); g.stroke();
+      g.globalAlpha = a; g.fillStyle = mix(c2, '#ffffff', 0.5);
+      g.beginPath(); g.arc(x + 16, y - 13, 2.9, 0, TAU); g.fill();
+    }
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
 };
 
 /* Light landing on the room: the backdrop, tinted by the light's colour,
@@ -617,6 +644,7 @@ Mini.prototype.frame = function (dt) {
   while (this.acc >= 1) { this.acc--; var M = MOTIFS[L.motif]; if (!M) break; var p = { motif: L.motif, c: L.color, c2: L.color2, x: w / 2 + rand(-16, 16), y: h * 0.62 + rand(-6, 6), age: 0, seed: rand(0, 100), drag: 1, g: 0, rot: 0, vr: 0 }; M.make(p); if (L.motif === 'sparks') { p.vx *= 0.4; p.vy *= 0.4; } self.parts.push(p); }
   (L.extra || []).forEach(function (e) { if (Math.random() < dt * 5) { var M = MOTIFS[e.motif]; if (!M) return; var p = { motif: e.motif, c: e.color, c2: e.color2, x: w / 2 + rand(-16, 16), y: h * 0.62, age: 0, seed: rand(0, 100), drag: 1, g: 0, rot: 0, vr: 0 }; M.make(p); self.parts.push(p); } });
   if (L.shimmer && Math.random() < dt * 4) this.parts.push({ motif: 'glints', c: L.shimmer, x: w / 2 + rand(-24, 24), y: h / 2 + rand(-20, 14), age: 0, life: 0.7, size: 6, vx: 0, vy: 0, g: 0, drag: 1, seed: 0 });
+  if (L.breath) { var bk = calm() ? 0.5 : (this.t * 0.6) % 1; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 * (1 - bk); g.strokeStyle = mix(L.color2 || L.color, L.color, 0.3); g.lineWidth = 1.5; g.beginPath(); g.ellipse(w / 2, h / 2, 10 + 22 * bk, 7 + 12 * bk, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   var keep = [];
   this.parts.forEach(function (p) { p.age += dt; if (p.age >= p.life) return; p.vy += (p.g || 0) * dt; p.vx *= Math.pow(p.drag || 1, dt * 60); p.x += p.vx * dt; p.y += p.vy * dt; p.rot += (p.vr || 0) * dt; g.globalCompositeOperation = (MOTIFS[p.motif] || {}).blend || 'lighter'; drawParticle(g, p); keep.push(p); });
   this.parts = keep.slice(-160); g.globalCompositeOperation = 'source-over';
@@ -659,7 +687,8 @@ var LOOKS = {
   arcane: { name: 'Arcane runes', color: '#c77dff', color2: '#f3dcff', motif: 'runes', sound: 'hum', light: 0.9, flicker: 0.2 },
   gale:  { name: 'Gale and leaves', color: '#9ad36a', color2: '#eaffc8', motif: 'leaves', sound: 'gust', light: 0.6, flicker: 0.1 },
   starfall: { name: 'Starfall', color: '#7fa8ff', color2: '#ffffff', motif: 'stars', sound: 'twinkle', light: 0.9, flicker: 0.25 },
-  song:  { name: "Bard's tune", color: '#ffb86b', color2: '#fff0d0', motif: 'notes', sound: 'lute', light: 0.7, flicker: 0.05, heals: true }
+  song:  { name: "Bard's tune", color: '#ffb86b', color2: '#fff0d0', motif: 'notes', sound: 'lute', light: 0.7, flicker: 0.05, heals: true },
+  lantern: { name: 'Lantern breath', color: '#ffb967', color2: '#ffe7ad', motif: 'motes', amount: 0.25, sound: 'none', light: 0.78, flicker: 0.1, breath: true }
 };
 var TINTS = ['#ff7a2f', '#ffd66b', '#8fe07a', '#7cf5c8', '#8fd8ff', '#a99bff', '#f59ac0', '#e8dcc0',
   '#e5484d', '#e056c1', '#c77dff', '#4f8cff', '#2fc4b2', '#c8e34a', '#d8b070', '#ffffff'];
