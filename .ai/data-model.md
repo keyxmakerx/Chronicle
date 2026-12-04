@@ -308,7 +308,7 @@ REST API for external tools (Foundry VTT); wire contract: `API-CONTRACT.md` in t
 
 | Table | Purpose | Notable columns |
 |---|---|---|
-| `api_keys` | Bearer tokens scoped to a campaign | `key_hash` (bcrypt), `key_prefix` UNIQUE (14 chars for new keys, 8 for older ones); `permissions`/`ip_allowlist` JSON; `device_fingerprint`/`device_bound_at`; `vtt_tag` (cosmetic, e.g. "foundry"); `module_version` (nullable, self-reported by the VTT module in `X-Chronicle-Module-Version`) |
+| `api_keys` | Bearer tokens scoped to a campaign | `key_hash` (bcrypt), `key_prefix` UNIQUE (14 chars for new keys, 8 for older ones); `permissions`/`ip_allowlist` JSON; `device_fingerprint`/`device_bound_at` (the Foundry world the key is locked to); `pending_device_fingerprint`/`pending_device_ip`/`pending_device_at` (latest refused other world, waiting for the owner); `vtt_tag` (cosmetic, e.g. "foundry"); `module_version` (nullable, self-reported by the VTT module in `X-Chronicle-Module-Version`) |
 | `api_request_log` | Per-request audit trail | `api_key_id`, `status_code`, `duration_ms`, indexed by key/campaign/created/ip/status |
 | `sync_mappings` | Chronicle object ↔ external-tool object, bidirectional | `UNIQUE(campaign_id, chronicle_type, chronicle_id, external_system)`; `sync_version` (conflict detection) |
 | `api_ip_blocklist` | Admin-managed IP blocks for the REST API | `expires_at` nullable (permanent if NULL) |

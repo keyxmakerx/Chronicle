@@ -240,6 +240,7 @@ templ ownerKeyRow(campaignID string, k APIKey, csrfToken string) {
 				</button>
 			</form>
 		</div>
+		@keyDeviceLock(campaignID, k, csrfToken, false)
 	</div>
 }
 

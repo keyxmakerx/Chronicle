@@ -44,6 +44,7 @@ func RegisterCampaignRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.Camp
 	cg.POST("/api-keys", h.CreateKey, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.PUT("/api-keys/:keyID/toggle", h.ToggleKey, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.DELETE("/api-keys/:keyID", h.RevokeKey, campaigns.RequireRole(campaigns.RoleOwner))
+	registerKeyDeviceRoutes(cg, h)
 
 	// Sync status embed (owner only — used by dashboard sync status block).
 	cg.GET("/sync-status", h.SyncStatusEmbed, campaigns.RequireRole(campaigns.RoleOwner))
@@ -466,4 +467,13 @@ func (a addonRoutes) PATCH(path string, h echo.HandlerFunc, m ...echo.Middleware
 
 func (a addonRoutes) DELETE(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo {
 	return a.g.DELETE(path, h, a.with(m)...)
+}
+
+// registerKeyDeviceRoutes mounts the owner-only commands on a key's Foundry
+// world lock. Split out so a test can mount them behind a chosen role.
+func registerKeyDeviceRoutes(cg *echo.Group, h *Handler) {
+	owner := campaigns.RequireRole(campaigns.RoleOwner)
+	cg.POST("/api-keys/:keyID/device/allow", h.AllowKeyDevice, owner)
+	cg.POST("/api-keys/:keyID/device/dismiss", h.DismissKeyDevice, owner)
+	cg.POST("/api-keys/:keyID/device/unlock", h.UnlockKeyDevice, owner)
 }

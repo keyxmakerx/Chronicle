@@ -17,7 +17,7 @@ import (
 type APIKeyAuthenticator interface {
 	// AuthenticateKeyForWS validates a raw API key and returns its campaign,
 	// owner, owner-level role, and expiry (nil if the key never expires).
-	AuthenticateKeyForWS(ctx context.Context, rawKey, clientIP string) (campaignID, userID string, role int, expiresAt *time.Time, err error)
+	AuthenticateKeyForWS(ctx context.Context, rawKey, clientIP, deviceFingerprint string) (campaignID, userID string, role int, expiresAt *time.Time, err error)
 }
 
 // SessionAuthenticator authenticates browser sessions for WebSocket connections.
@@ -160,7 +160,7 @@ func (a *MultiAuthenticator) AuthenticateWS(r *http.Request, clientIP string) (c
 		if a.apiKeyAuth == nil {
 			return "", "", "", 0, false, nil, fmt.Errorf("api key auth not configured")
 		}
-		campaignID, userID, role, expiresAt, err = a.apiKeyAuth.AuthenticateKeyForWS(ctx, token, clientIP)
+		campaignID, userID, role, expiresAt, err = a.apiKeyAuth.AuthenticateKeyForWS(ctx, token, clientIP, r.URL.Query().Get("device"))
 		if err != nil {
 			return "", "", "", 0, false, nil, fmt.Errorf("api key auth: %w", err)
 		}
@@ -196,7 +196,7 @@ func (a *MultiAuthenticator) AuthenticateWS(r *http.Request, clientIP string) (c
 		if strings.HasPrefix(authHeader, "Bearer ") {
 			rawKey := strings.TrimPrefix(authHeader, "Bearer ")
 			if a.apiKeyAuth != nil {
-				campaignID, userID, role, expiresAt, err = a.apiKeyAuth.AuthenticateKeyForWS(ctx, rawKey, clientIP)
+				campaignID, userID, role, expiresAt, err = a.apiKeyAuth.AuthenticateKeyForWS(ctx, rawKey, clientIP, r.Header.Get("X-Device-Fingerprint"))
 				if err != nil {
 					return "", "", "", 0, false, nil, fmt.Errorf("bearer auth: %w", err)
 				}

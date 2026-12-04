@@ -287,33 +287,10 @@ func RequireAPIKey(service SyncAPIService) echo.MiddlewareFunc {
 				return apperror.NewForbidden("ip address not allowed for this key")
 			}
 
-			// Device fingerprint enforcement: if the client sends X-Device-Fingerprint,
-			// auto-bind on first use; reject mismatches on subsequent requests.
-			// This ensures a key can only be used by a single registered device.
-			// Binding uses a conditional UPDATE (WHERE fingerprint IS NULL) so
-			// concurrent first requests race safely — only one wins the bind.
-			deviceFP := c.Request().Header.Get("X-Device-Fingerprint")
-			if deviceFP != "" {
-				if key.DeviceFingerprint == nil {
-					// First use — bind the device synchronously.
-					if bindErr := service.BindDevice(ctx, key.ID, deviceFP); bindErr != nil {
-						slog.Warn("device fingerprint binding failed",
-							slog.Int("key_id", key.ID),
-							slog.Any("error", bindErr),
-						)
-					}
-				} else if *key.DeviceFingerprint != deviceFP {
-					// Device mismatch — reject.
-					_ = service.LogSecurityEvent(ctx, &SecurityEvent{
-						EventType:  EventSuspicious,
-						APIKeyID:   &key.ID,
-						CampaignID: &key.CampaignID,
-						IPAddress:  ip,
-						UserAgent:  strPtr(c.Request().UserAgent()),
-						Details:    map[string]any{"reason": "device fingerprint mismatch"},
-					})
-					return apperror.NewForbidden("device not authorized for this key")
-				}
+			// One key, one Foundry world: see CheckDeviceLock for the rules.
+			if lockErr := service.CheckDeviceLock(ctx, key, c.Request().Header.Get("X-Device-Fingerprint"),
+				ip, c.Request().UserAgent(), "rest"); lockErr != nil {
+				return lockErr
 			}
 
 			// Store the key in context for downstream handlers.

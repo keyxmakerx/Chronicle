@@ -28,6 +28,12 @@ type APIKey struct {
 	DeviceFingerprint *string            `json:"device_fingerprint,omitempty"`
 	DeviceBoundAt     *time.Time         `json:"device_bound_at,omitempty"`
 	ModuleVersion     *string            `json:"module_version,omitempty"` // Self-reported by the VTT module; cosmetic.
+	// The latest refused attempt from a different world, waiting for the owner
+	// to allow or dismiss it. The identity itself never leaves the server: the
+	// owner's Allow acts on what is stored, not on anything the page sends.
+	PendingDeviceFingerprint *string    `json:"-"`
+	PendingDeviceIP          string     `json:"-"`
+	PendingDeviceAt          *time.Time `json:"-"`
 	RateLimit         int                `json:"rate_limit"`              // Requests per minute.
 	IsActive    bool               `json:"is_active"`
 	LastUsedAt  *time.Time         `json:"last_used_at,omitempty"`

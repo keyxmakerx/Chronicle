@@ -209,6 +209,7 @@ templ integrationsKeyCard(campaignID string, k APIKey, csrfToken string) {
 				</button>
 			</form>
 		</div>
+		@keyDeviceLock(campaignID, k, csrfToken, true)
 	</div>
 }
 

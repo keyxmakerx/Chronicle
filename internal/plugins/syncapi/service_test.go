@@ -47,6 +47,21 @@ type mockSyncAPIRepo struct {
 	upsertBeaconCalls         []CalendarDateBeacon
 	confirmBeaconFn           func(ctx context.Context, campaignID string, year, month, day int, appliedAt time.Time) error
 	confirmBeaconCalls        []confirmBeaconCall
+
+	// Device lock capture: what the service asked the repository to do.
+	bindCalls     []string
+	pendingSet    []pendingCall
+	pendingStored *pendingCall
+	allowCalls    int
+	clearPendingN int
+	unbindCalls   int
+}
+
+// pendingCall is one SetPendingDevice invocation.
+type pendingCall struct {
+	keyID int
+	fp    string
+	ip    string
 }
 
 // confirmBeaconCall captures one ConfirmCalendarDateBeacon invocation.
@@ -241,10 +256,34 @@ func (m *mockSyncAPIRepo) GetCampaignStats(ctx context.Context, campaignID strin
 }
 
 func (m *mockSyncAPIRepo) BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) error {
+	m.bindCalls = append(m.bindCalls, fingerprint)
 	return nil
 }
 
 func (m *mockSyncAPIRepo) UnbindDevice(ctx context.Context, keyID int) error {
+	m.unbindCalls++
+	return nil
+}
+
+func (m *mockSyncAPIRepo) SetPendingDevice(ctx context.Context, keyID int, fingerprint, ip string, at time.Time) error {
+	c := pendingCall{keyID, fingerprint, ip}
+	m.pendingSet = append(m.pendingSet, c)
+	m.pendingStored = &c
+	return nil
+}
+
+func (m *mockSyncAPIRepo) AllowPendingDevice(ctx context.Context, keyID int, at time.Time) (bool, error) {
+	m.allowCalls++
+	if m.pendingStored == nil {
+		return false, nil
+	}
+	m.pendingStored = nil
+	return true, nil
+}
+
+func (m *mockSyncAPIRepo) ClearPendingDevice(ctx context.Context, keyID int) error {
+	m.clearPendingN++
+	m.pendingStored = nil
 	return nil
 }
 
@@ -652,7 +691,7 @@ func TestAuthenticateKey_SharedByRESTAndWS(t *testing.T) {
 	}
 
 	// WS path: service.AuthenticateKeyForWS(rawKey) → (campaignID, userID, role, expiresAt, err)
-	wsCampaign, wsUser, wsRole, wsExpiresAt, wsErr := svc.AuthenticateKeyForWS(ctx, rawKey, "")
+	wsCampaign, wsUser, wsRole, wsExpiresAt, wsErr := svc.AuthenticateKeyForWS(ctx, rawKey, "", "")
 	if wsErr != nil {
 		t.Fatalf("WS AuthenticateKeyForWS returned error: %v", wsErr)
 	}
