@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func weeklySeries(start string, skipped ...string) Session {
@@ -72,6 +73,8 @@ func TestMoveOccurrence(t *testing.T) {
 		{"bad date", "2026-12-24", "26/12/2026", "", true, "", ""},
 		{"bad time", "2026-12-24", "2026-12-26", "7pm", true, "", ""},
 		{"no change", "2026-12-24", "2026-12-24", "19:00", true, "", ""},
+		{"a night that has passed", "2026-12-03", "2026-12-26", "", true, "", ""},
+		{"to a day that has passed", "2026-12-24", "2026-12-02", "", true, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -82,7 +85,7 @@ func TestMoveOccurrence(t *testing.T) {
 					if created != nil && id == created.ID {
 						return created, nil
 					}
-					s := weeklySeries("2026-12-10")
+					s := weeklySeries("2026-11-26")
 					return &s, nil
 				},
 				createFn: func(_ context.Context, _ string, s *Session) error {
@@ -98,7 +101,9 @@ func TestMoveOccurrence(t *testing.T) {
 					return nil
 				},
 			}
-			night, err := newTestSessionService(repo).MoveOccurrence(context.Background(), "c1", "s1",
+			svc := newTestSessionService(repo).(*sessionService)
+			svc.clock = func() time.Time { return time.Date(2026, 12, 4, 18, 0, 0, 0, time.UTC) }
+			night, err := svc.MoveOccurrence(context.Background(), "c1", "s1",
 				MoveOccurrenceInput{OccurrenceDate: tt.occ, NewDate: tt.date, NewTime: tt.at, MovedBy: "u1"})
 			if tt.wantErr {
 				if err == nil {

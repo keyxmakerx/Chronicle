@@ -1678,6 +1678,7 @@
       if (window.Chronicle && Chronicle.calendarGameNight) Chronicle.calendarGameNight.destroy(this);
       if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
       if (this._escHandler) document.removeEventListener('keydown', this._escHandler);
+      if (this._gnDragEsc) document.removeEventListener('keydown', this._gnDragEsc);
       if (this._rmObs) { this._rmObs.disconnect(); this._rmObs = null; }
       if (this._mvOffHandler) document.removeEventListener('pointerdown', this._mvOffHandler, true);
       if (this._plUp) document.removeEventListener('pointerup', this._plUp);
@@ -5580,7 +5581,8 @@
       });
       // A die being dragged must not also start the browser's own drag.
       this.stageEl.addEventListener('dragstart', function (e) { if (e.target.closest && e.target.closest('.gndie')) e.preventDefault(); });
-      document.addEventListener('keydown', function (e) { if (drag && e.key === 'Escape') end(e, false); });
+      this._gnDragEsc = function (e) { if (drag && e.key === 'Escape') end(e, false); };
+      document.addEventListener('keydown', this._gnDragEsc);
     },
 
     _gnCanMove: function () { return this.showNights && this.role >= 2 && !this._players; },
@@ -5594,18 +5596,18 @@
     _gnMoveOpen: function (night, dayEl) {
       var d = parseDayKey(dayEl.dataset.key), to = this._realIso(d.y, d.m, d.d);
       var at = night.time ? String(night.time).slice(0, 5) : '', z = zoneAbbr(night.tz || this.calZone, to);
-      var rep = !!night.recurring;
+      var rep = !!night.recurring, every = this._gnEveryLabel(night);
       this._popBtn = dayEl;
       this.popEl.innerHTML = '<div class="crease"><span>Move ' + esc(night.name) + '</span><button type="button" class="x" data-close aria-label="Close">✕</button></div>' +
         '<form class="gnmove" data-gnmove-form data-sid="' + esc(night.sessionId) + '" data-from="' + esc(night.date) + '" data-to="' + esc(to) + '"' + (rep ? ' data-only="1"' : '') + ' novalidate>' +
           '<div class="gmh">To ' + esc(realDateWords(to)) + '</div>' +
           '<label class="fld"><span>Starts' + (z ? ' (' + esc(z) + ')' : '') + '</span><input type="time" name="time" value="' + esc(at) + '"></label>' +
           '<p class="gpwarn" role="status">' + esc(this._freeWarn(to, at)) + '</p>' +
-          '<p class="gpn">' + (rep ? 'This night only moves ' + esc(realDateWords(night.date)) + '; the other weeks stay. Every week moves the whole series by the same number of days.'
+          '<p class="gpn">' + (rep ? 'This night only moves ' + esc(realDateWords(night.date)) + '; the rest of the series stays. ' + esc(every) + ' moves the whole series by the same number of days.'
             : 'Everyone who answered is asked to check again.') + '</p>' +
           '<p class="gperr" role="alert" hidden></p>' +
           '<div class="gpa">' + (rep
-            ? '<button type="button" class="btn sm primary" data-gnmove="one">This night only</button><button type="button" class="btn sm" data-gnmove="all">Every week</button>'
+            ? '<button type="button" class="btn sm primary" data-gnmove="one">This night only</button><button type="button" class="btn sm" data-gnmove="all">' + esc(every) + '</button>'
             : '<button type="button" class="btn sm primary" data-gnmove="all">Move it</button>') +
           '<button type="button" class="btn sm quiet" data-close>Cancel</button></div>' +
         '</form>';
@@ -5613,6 +5615,18 @@
       this._updateScrim();
       var self = this;
       setTimeout(function () { var b = self.popEl.querySelector('[data-gnmove]'); if (b) b.focus({ preventScroll: true }); }, reducedMotion() ? 20 : 230);
+    },
+
+    // The button that moves a whole series, named for how often it repeats.
+    _gnEveryLabel: function (night) {
+      var n = +night.recurrenceInterval || 0;
+      switch (night.recurrenceType) {
+        case 'biweekly': return 'Every 2 weeks';
+        case 'monthly': return 'Every month';
+        case 'custom': return n > 1 ? 'Every ' + n + ' weeks' : 'Every week';
+        case 'weekly': return 'Every week';
+        default: return 'Whole series';
+      }
     },
 
     // Days between two real dates, for moving a whole series.
@@ -5661,7 +5675,8 @@
     _gnDiceHTML: function (y, m, d) {
       var self = this, nights = this.nightsOnDay(y, m, d);
       if (!nights.length) return '';
-      return '<div class="gndie">' + nights.slice(0, 2).map(function (n) {
+      // Only someone who can move a night loses the browser's touch scrolling on it.
+      return '<div class="gndie' + (this._gnCanMove() ? ' gnmovable' : '') + '">' + nights.slice(0, 2).map(function (n) {
         return '<span class="mk gnm" data-ev="' + esc(self._gnId(n)) + '" title="' + esc(n.name) + '"><span class="gnart" aria-hidden="true"></span></span>';
       }).join('') + '</div>';
     },

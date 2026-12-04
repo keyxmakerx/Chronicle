@@ -501,7 +501,7 @@
 .cal-v5 .day.past .gndie .gnart{filter:saturate(.35);opacity:.75}
 /* Dragging a game night's die to another day: the die follows the pointer,
    the day it left goes faint, and the day under it shows whether it can land. */
-.cal-v5 .gndie .mk.gnm{touch-action:none}
+.cal-v5 .gndie.gnmovable .mk.gnm{touch-action:none;cursor:grab}
 .cal-v5 .gnghost{position:fixed;left:0;top:0;z-index:var(--z-menu-lift);width:38px;height:38px;padding:3px;pointer-events:none;filter:drop-shadow(0 6px 10px oklch(0 0 0 / .25))}
 .cal-v5 .day.gndragfrom .gndie{opacity:.4}
 .cal-v5 .day.gndrop{box-shadow:inset 0 0 0 2px var(--ink2)}

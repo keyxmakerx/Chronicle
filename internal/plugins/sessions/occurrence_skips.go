@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -17,6 +18,12 @@ import (
 
 // loadSkipped fills Skipped on each repeating session in one query.
 func (r *sessionRepository) loadSkipped(ctx context.Context, sessions []Session) error {
+	return loadSkippedNights(ctx, r.db, sessions)
+}
+
+// loadSkippedNights is loadSkipped for any repository holding the database,
+// so every read that feeds a date walk can fill Skipped the same way.
+func loadSkippedNights(ctx context.Context, db *sql.DB, sessions []Session) error {
 	idx := map[string][]int{}
 	var ids []any
 	for i := range sessions {
@@ -33,7 +40,7 @@ func (r *sessionRepository) loadSkipped(ctx context.Context, sessions []Session)
 	}
 	q := `SELECT session_id, occurrence_date FROM session_occurrence_skips
 	      WHERE session_id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
-	rows, err := r.db.QueryContext(ctx, q, ids...)
+	rows, err := db.QueryContext(ctx, q, ids...)
 	if err != nil {
 		return fmt.Errorf("listing skipped nights: %w", err)
 	}
@@ -66,7 +73,7 @@ func (r *sessionRepository) SkipOccurrence(ctx context.Context, sessionID, date 
 		 ON DUPLICATE KEY UPDATE moved_to_session_id = VALUES(moved_to_session_id)`,
 		sessionID, date, movedTo)
 	if err != nil {
-		return fmt.Errorf("skipping a night: %w", err)
+		return apperror.NewInternal(fmt.Errorf("skipping a night: %w", err))
 	}
 	return nil
 }
@@ -96,6 +103,10 @@ func (s *sessionService) MoveOccurrence(ctx context.Context, campaignID, session
 	}
 	if !isPlainDate(in.OccurrenceDate) || !isPlainDate(in.NewDate) {
 		return nil, apperror.NewBadRequest("dates must look like 2026-12-24")
+	}
+	today := s.today()
+	if in.OccurrenceDate < today || in.NewDate < today {
+		return nil, apperror.NewBadRequest("a night that has passed can't be moved")
 	}
 	if len(occurrenceDates(*series, in.OccurrenceDate, in.OccurrenceDate)) == 0 {
 		return nil, apperror.NewBadRequest("that night is not part of this game night")
