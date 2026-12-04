@@ -39,6 +39,69 @@ func (h *Handler) inviteEveryone(c *echo.Context, cc *campaigns.CampaignContext,
 	}
 }
 
+// scheduleMoved reports whether an edit moved a night to another day, time
+// or zone.
+func scheduleMoved(before, after *Session) bool {
+	return strPtrVal(before.ScheduledDate) != strPtrVal(after.ScheduledDate) ||
+		strPtrVal(before.ScheduledTime) != strPtrVal(after.ScheduledTime) ||
+		strPtrVal(before.ScheduledTZ) != strPtrVal(after.ScheduledTZ)
+}
+
+// membersNotIn is the members whose ids are not in skip.
+func membersNotIn(members []campaigns.CampaignMember, skip []string) []campaigns.CampaignMember {
+	out := make([]campaigns.CampaignMember, 0, len(members))
+	gone := make(map[string]bool, len(skip))
+	for _, id := range skip {
+		gone[id] = true
+	}
+	for _, m := range members {
+		if !gone[m.UserID] {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// inviteTheRest treats a moved night as a fresh invitation for everyone the
+// "please check your answer" notice doesn't reach: members who never
+// answered or said no get the bell and the RSVP email for the new day, the
+// same as for a new night. A night already over is left alone.
+func (h *Handler) inviteTheRest(c *echo.Context, cc *campaigns.CampaignContext, after *Session, changeSent bool) {
+	if h.memberLister == nil || after.Status != StatusPlanned {
+		return
+	}
+	ctx := c.Request().Context()
+	aud, err := h.svc.NightChangeAudience(ctx, after)
+	if err != nil || aud == nil {
+		return
+	}
+	members, err := h.memberLister.ListMembers(ctx, cc.Campaign.ID)
+	if err != nil {
+		slog.Warn("listing members to invite to a moved night", slog.Any("error", err), slog.String("session_id", after.ID))
+		return
+	}
+	// The person who moved it already knows.
+	userID := auth.GetUserID(c)
+	told := []string{userID}
+	if changeSent {
+		told = append(told, aud.UserIDs...)
+	}
+	rest := membersNotIn(members, told)
+	var ids []string
+	for _, m := range rest {
+		ids = append(ids, m.UserID)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	if nErr := h.svc.NotifySessionScheduled(ctx, aud.Night, userID, h.resolveDisplayName(ctx, userID), ids); nErr != nil {
+		slog.Error("notifying members of a moved night", slog.String("error", nErr.Error()))
+	}
+	if h.mailer != nil && h.mailer.IsConfigured(ctx) {
+		go h.sendRSVPEmails(context.Background(), aud.Night, mailCampaignOf(cc.Campaign), rest)
+	}
+}
+
 // MoveOccurrenceAPI moves one night of a repeating game night to another day
 // ("This night only" when a night is dragged on the calendar). The body
 // names the series night, the new date and an "HH:MM" time, which may be

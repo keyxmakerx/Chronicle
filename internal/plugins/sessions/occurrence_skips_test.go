@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
 func weeklySeries(start string, skipped ...string) Session {
@@ -180,5 +182,33 @@ func TestMarkCompleteCarriesSkippedNights(t *testing.T) {
 	}
 	if from != "s1" || to != next.ID || since != "2026-12-17" {
 		t.Fatalf("carried skips from %q to %q since %q, want s1 to %q since 2026-12-17", from, to, since, next.ID)
+	}
+}
+
+func TestScheduleMoved(t *testing.T) {
+	d1, d2, t1, t2, z := "2026-12-10", "2026-12-12", "19:00", "20:00", "America/Chicago"
+	tests := []struct {
+		name          string
+		before, after Session
+		want          bool
+	}{
+		{"same night", Session{ScheduledDate: &d1, ScheduledTime: &t1}, Session{ScheduledDate: &d1, ScheduledTime: &t1}, false},
+		{"another day", Session{ScheduledDate: &d1}, Session{ScheduledDate: &d2}, true},
+		{"another time", Session{ScheduledDate: &d1, ScheduledTime: &t1}, Session{ScheduledDate: &d1, ScheduledTime: &t2}, true},
+		{"another zone", Session{ScheduledDate: &d1}, Session{ScheduledDate: &d1, ScheduledTZ: &z}, true},
+	}
+	for _, tt := range tests {
+		if got := scheduleMoved(&tt.before, &tt.after); got != tt.want {
+			t.Errorf("%s: scheduleMoved = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A moved night invites everyone the "check your answer" notice missed.
+func TestMembersNotIn(t *testing.T) {
+	members := []campaigns.CampaignMember{{UserID: "dm"}, {UserID: "ana"}, {UserID: "bo"}, {UserID: "cy"}}
+	got := membersNotIn(members, []string{"dm", "ana"})
+	if len(got) != 2 || got[0].UserID != "bo" || got[1].UserID != "cy" {
+		t.Fatalf("membersNotIn = %+v, want bo and cy", got)
 	}
 }

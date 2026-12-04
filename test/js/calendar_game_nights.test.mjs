@@ -488,6 +488,24 @@ test('a time fewer people are free is warned about, never refused', () => {
   assert.match(v._planSlotHTML({ y: 2026, m: 10, d: 20 }), /<p class="gpwarn" role="status">Only 1 of 3 are free at 9pm\. You can still plan it\.<\/p>/);
 });
 
+test('the Director’s warning names who isn’t free, and who hasn’t said', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  const hours = Array.from({ length: 24 }, (_, h) => (h >= 18 && h < 21 ? 2 : h === 21 ? 1 : 0));
+  const mem = (name, segs, extra) => Object.assign({ userId: name, name, answered: true, off: false, segs }, extra);
+  v.freeByDate = { '2026-10-20': { total: 4, hours, detail: true, members: [
+    mem('Ana', [[1080, 1380, false]]),
+    mem('Bo', [[1080, 1260, false]]),
+    mem('Cy', [[1080, 1380, false]], { off: true }),
+    mem('Dee', [], { answered: false }),
+  ] } };
+  assert.equal(v._freeWarn('2026-10-20', '21:30'), 'Bo and Cy aren’t free at 9:30pm, and Dee hasn’t given hours. You can still plan it.');
+  assert.equal(v._freeWarn('2026-10-20', '19:00'), 'Cy isn’t free at 7pm, and Dee hasn’t given hours. You can still plan it.');
+  v.freeByDate['2026-10-20'].members = ['A', 'B', 'C', 'D', 'E', 'F'].map((n) => mem(n, []));
+  v.freeByDate['2026-10-20'].total = 7;
+  assert.match(v._freeWarn('2026-10-20', '19:00'), /^A, B, C and 3 more aren’t free at 7pm\./);
+});
+
 test('dragging a night: a whole series moves by the days it was dragged', () => {
   const { def } = load();
   const v = view(def, []);
@@ -542,6 +560,27 @@ test('the button that moves a whole series names how often it repeats', () => {
   assert.equal(label('custom', 3), 'Every 3 weeks');
   assert.equal(label('custom', 1), 'Every week');
   assert.equal(label(undefined), 'Whole series');
+});
+
+test('a night’s box offers "Move this night" to whoever can move it, and the card then asks for the day', () => {
+  const { def } = load();
+  const n = night({ recurring: true, recurrenceType: 'weekly', date: '2026-10-15' });
+  const v = view(def, [n]);
+  v.role = 3;
+  assert.match(v._gnBoxHTML(n), /<button type="button" class="lnk" data-gn-move>Move this night<\/button>/);
+  assert.doesNotMatch(v._gnBoxHTML(Object.assign({}, n, { past: true })), /data-gn-move/, 'not on a night that has passed');
+  v.role = 1;
+  assert.doesNotMatch(v._gnBoxHTML(n), /data-gn-move/, 'players don’t move nights');
+  v.role = 3;
+  v._todayIso = () => '2026-10-10';
+  v.popEl = { innerHTML: '', querySelector: () => null };
+  v._updateScrim = () => {};
+  v.calEl = {};
+  // growOpen positions the card, which needs a real page; only the markup is checked here.
+  try { v._gnMoveOpen(n, {}, true); } catch (e) { /* positioning */ }
+  const html = v.popEl.innerHTML;
+  assert.match(html, /<input type="date" name="date" value="2026-10-15" min="2026-10-10">/);
+  assert.match(html, /data-gnmove="one" data-working-label="Moving…">This night only/);
 });
 
 test('Escape ends a drag without closing the day card, and teardown lets go mid-drag', () => {

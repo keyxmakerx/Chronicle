@@ -303,15 +303,19 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
+	after, gErr := h.svc.GetSession(c.Request().Context(), sessionID)
 	if len(responded) > 0 {
 		msg := "\"" + existing.Name + "\" was moved. Please check your answer."
 		link := "/campaigns/" + cc.Campaign.ID + "/sessions/" + sessionID
 		if nErr := h.svc.NotifyUsers(c.Request().Context(), responded, cc.Campaign.ID, NotifSessionMoved, msg, link); nErr != nil {
 			slog.Error("notifying responded members of a moved session", slog.String("error", nErr.Error()))
 		}
-		if after, gErr := h.svc.GetSession(c.Request().Context(), sessionID); gErr == nil {
+		if gErr == nil {
 			go h.emailNightChange(context.Background(), mailCampaignOf(cc.Campaign), nightMoved, existing, after, auth.GetUserID(c))
 		}
+	}
+	if gErr == nil && scheduleMoved(existing, after) {
+		h.inviteTheRest(c, cc, after, len(responded) > 0)
 	}
 
 	// If a recurring session was completed, a new session was auto-generated.
