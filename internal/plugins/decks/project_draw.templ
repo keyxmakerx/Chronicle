@@ -1,0 +1,15 @@
+package decks
+
+// ProjectDraw is a card drawn for a crafting project: the deck's back, which
+// the motion widget turns over into the face held in the template, with the
+// deck's own turn. The face carries no picture, because the copy is put away
+// by its fate at once and a player may not be allowed to fetch the picture
+// of a card no longer on the table.
+templ ProjectDraw(l Look, f Face, deckName string) {
+	<div class="dk-project-draw" data-dk-one data-dk-stage>
+		@CardView(l, FaceDown(), CardOpts{Size: SizeHand, DeckName: deckName})
+		<template class="dk-face-tpl" data-delay="0">
+			@CardFace(l, FaceUp(f, ""), CardOpts{Size: SizeHand})
+		</template>
+	</div>
+}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -55,8 +56,20 @@ func TestCraftingDeckAdapter_DrawsAsTheDirectorAndReadsTheCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	face := got.Face
+	got.Face = ""
 	if *got != (crafting.DrawnCard{Name: "Ace", Kind: "Embers", Corner: "7", Deck: "Fate deck"}) {
 		t.Fatalf("card = %+v", got)
+	}
+	// The block turns the deck's own card over: a face-down card with the
+	// face in its template, and no picture address to fetch.
+	for _, want := range []string{`class="dk-project-draw"`, `data-state="down"`, `class="dk-face-tpl"`, `Ace`} {
+		if !strings.Contains(face, want) {
+			t.Fatalf("face lacks %q: %s", want, face)
+		}
+	}
+	if strings.Contains(face, "/media/") {
+		t.Fatalf("face carries a picture address: %s", face)
 	}
 	if !svc.asked.Director || svc.drawIn.Count != 1 || svc.drawIn.HeroID != "" {
 		t.Fatalf("draw was %+v as %+v, want one card as the Director", svc.drawIn, svc.asked)

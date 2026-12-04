@@ -122,14 +122,14 @@ window.CraftingRecipes = (function () {
       var decks = app.decks || [], known = decks.some(function (d) { return d.id === r.rollDeck; }), deck = !!r.rollDeck;
       var h = '<div class="cra-ctl"><span>Rolled with</span><div class="cra-seg" role="group" aria-label="Rolled with">' +
         '<button type="button" data-roll="dice" aria-pressed="' + !deck + '">Dice</button>' +
-        '<button type="button" data-roll="deck" aria-pressed="' + deck + '"' + (decks.length || deck ? '' : ' disabled title="Make a card deck first."') + '>Deck</button></div>';
+        '<button type="button" data-roll="deck" aria-pressed="' + deck + '"' + (decks.length || deck ? '' : ' disabled aria-describedby="cra-roll-why"') + '>Deck</button></div>';
       if (deck) {
         h += '<select class="cra-in cra-sm" data-f="rollDeck" aria-label="The deck the project roll draws from">' +
           decks.map(function (d) { return opt(d.id, d.name, r.rollDeck === d.id); }).join('') +
           (known ? '' : opt(r.rollDeck, 'A deleted deck', true)) + '</select>' +
           '<em>One card is drawn for each roll. Its corner number stands where the dice would. A card with no number counts 0.</em>';
       } else {
-        h += '<em>Rolls the system’s dice.</em>';
+        h += '<em>Rolls the system’s dice.' + (decks.length ? '' : ' <span id="cra-roll-why">To draw from a card deck instead, make a deck in Card decks first.</span>') + '</em>';
       }
       return h + '</div>';
     }

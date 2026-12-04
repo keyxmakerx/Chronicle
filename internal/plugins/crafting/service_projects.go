@@ -1029,7 +1029,7 @@ func (s *service) drawCard(ctx context.Context, campaignID, deckID string, v Vie
 			n, found = got, true
 		}
 	}
-	res.Card = &CardDrawn{Name: card.Name, Kind: card.Kind, Number: n, deck: card.Deck}
+	res.Card = &CardDrawn{Name: card.Name, Kind: card.Kind, Number: n, Face: card.Face, deck: card.Deck}
 	res.Terms = append(res.Terms, Term{Text: "Card drawn: " + card.Name, N: n})
 	if !found {
 		res.Notes = append(res.Notes, "The card "+card.Name+" has no number, so it counted 0.")

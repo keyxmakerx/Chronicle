@@ -351,11 +351,18 @@
       }
       return ICON.check;
     }
+    /* The card a deck recipe drew: the deck's own card from the server
+       (already escaped there), or its name and number when it has none. */
+    function drawnCard(c) {
+      if (!c) return '<div></div>';
+      var said = 'The card drawn is ' + c.name + (c.number ? ', ' + c.number : '');
+      return '<div class="crp-drawn" role="img" aria-label="' + esc(said) + '">' + (c.face || '<span class="crp-cardname">' + esc(c.name) + '<b>' + esc(c.number) + '</b></span>') + '</div>';
+    }
     function resultFold(p, who) {
       who = who || hero();
       var R = last, rows = T.terms(R), h = '<div class="crp-fold" aria-live="polite"><h4>Project roll: ' + esc(p.name) + '</h4>' +
         (lookEl ? '<div data-look></div>' : '') + '<div class="crp-result">' +
-        (R.dice.length ? '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' : '<div></div>') +
+        (R.dice.length ? '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' : drawnCard(R.card)) +
         '<ul class="crp-terms">' + rows.map(function (t) { return '<li><span>' + esc(t.text) + '</span><span>' + esc(t.n) + '</span></li>'; }).join('') +
         '<li class="is-tot"><span>Project points</span><span>+' + R.total + '</span></li></ul>' +
         '<div class="crp-outcome">' + progress(R.to, p.goal, R.from + ' → ' + R.to, p.name);
@@ -557,7 +564,10 @@
     }
 
     /* The server's dice, thrown on screen (CraftingTray.throwDice). */
-    function throwDice(res, name, said) { T.throwDice(el.querySelector('.crp-result'), res, name, said); }
+    function throwDice(res, name, said) {
+      if (res && res.card) { T.throwCard(el.querySelector('.crp-result')); return; }
+      T.throwDice(el.querySelector('.crp-result'), res, name, said);
+    }
 
     function focus(sel) { setTimeout(function () { var f = el.querySelector(sel); if (f) f.focus(); }, 0); }
 

@@ -83,6 +83,12 @@ func (a *craftingDeckAdapter) Draw(ctx context.Context, campaignID string, v cra
 				out.Kind = k.Name
 			}
 		}
+		// Without its face the roll still counts; the block shows the name.
+		if face, err := decks.ProjectDrawHTML(ctx, deck.Look, c, deck.Name); err == nil {
+			out.Face = face
+		} else {
+			slog.Warn("crafting: a drawn card's face did not render", slog.String("deck_id", deckID), slog.Any("error", err))
+		}
 		a.spend(ctx, campaignID, deckID, got.CopyIDs[0], dv)
 		return out, nil
 	}

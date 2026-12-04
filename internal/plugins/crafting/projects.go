@@ -342,6 +342,9 @@ type CardDrawn struct {
 	Name   string `json:"name"`
 	Kind   string `json:"kind,omitempty"`
 	Number int    `json:"number"`
+	// Face is the deck's own card markup, rendered on the server; the block
+	// turns it over with the deck's turn.
+	Face string `json:"face,omitempty"`
 	// deck is the deck's name for the Homebrew rules that match it; it is
 	// never sent, since a player's roll view must not name the deck.
 	deck string
@@ -436,6 +439,9 @@ type DrawnCard struct {
 	Kind   string
 	Corner string
 	Deck   string
+	// Face is the card as the decks plugin draws it (server-rendered HTML,
+	// already escaped), "" when it could not be drawn.
+	Face string
 }
 
 // Armory is the Armory as crafting needs it: a hero's pack, taking a
