@@ -40,6 +40,8 @@ tags:
     description: Page trackers, read for the Foundry module's GM client
   - name: Rolling tables
     description: The campaign's rolling tables, listed and rolled for the Foundry module
+  - name: Card decks
+    description: Hands, draws and moves for the Foundry module, run as a named member
   - name: Homebrew asks
     description: >
       House rules waiting at an "Ask the Director" step, for the Foundry
@@ -2817,6 +2819,146 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: The table has no line that can be rolled
+  /campaigns/{campaignId}/decks/hand:
+    get:
+      tags: [Card decks]
+      summary: A member's cards, as their Hand view shows them
+      description: >
+        Owner or co-DM key only; 404 while Card decks is off. With user (a
+        Chronicle user id) the view is built as that member by the decks
+        plugin's player rules; without it, as the key's own user. decks names
+        each deck once ({name, kind?, kinds}); mine is the member's heroes'
+        hands and cards in play, party the party decks' hands and used piles,
+        table the face-up cards in front of everyone, others what the decks let
+        them see of other heroes' hands, draws the decks open to them. A
+        face-down copy is {id, deckId, faceUp:false, waiting:false} only.
+      operationId: getDecksHand
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: user
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        "200":
+          description: '{"decks": {id: {...}}, "mine": [...], "party": [...], "table": [...], "others": [...], "draws": [...]}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /campaigns/{campaignId}/decks/screen:
+    get:
+      tags: [Card decks]
+      summary: The Director's decks, with pile counts and the cards drawn and shown
+      description: >
+        Owner or co-DM key only, read as the key's own user; user is refused
+        (400). Picked decks (chosen for the Card decks section) come first.
+      operationId: getDecksScreen
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+      responses:
+        "200":
+          description: '{"decks": [{"id","name","kind","kinds","pile","drawn": [{"copyId","face"}],"picked"}], "heroes": [{"id","name"}], "total": N}'
+          content:
+            application/json:
+              schema: {type: object}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /campaigns/{campaignId}/decks/{deckId}/draw:
+    post:
+      tags: [Card decks]
+      summary: Draw from a deck
+      description: >
+        Owner or co-DM key only. As the key's user, a Director's draw of count
+        (1 to 5) to the shown spot. With user, that player's draw of one card
+        into heroId's hand, by the deck's draw rules; count is ignored.
+      operationId: drawFromDeck
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: deckId
+          in: path
+          required: true
+          schema: {type: string}
+        - name: user
+          in: query
+          required: false
+          schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                heroId: {type: string}
+                count: {type: integer}
+      responses:
+        "200":
+          description: '{"copyIds": [...]}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Nothing left in the deck, no draws left, or five cards already shown
+  /campaigns/{campaignId}/decks/{deckId}/copies/{copyId}/{verb}:
+    post:
+      tags: [Card decks]
+      summary: Move one card
+      description: >
+        Owner or co-DM key only. As a player (user given, not a Director) the
+        verb is one of turn, show, play, discard; as a Director also deal,
+        put-back, another, take-off, take-back. Any other verb is 404. The
+        decks plugin checks each move again for that member. deal takes
+        {to: hand|table, heroId}.
+      operationId: moveDeckCopy
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: deckId
+          in: path
+          required: true
+          schema: {type: string}
+        - name: copyId
+          in: path
+          required: true
+          schema: {type: string}
+        - name: verb
+          in: path
+          required: true
+          schema: {type: string}
+        - name: user
+          in: query
+          required: false
+          schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to: {type: string}
+                heroId: {type: string}
+      responses:
+        "200":
+          description: '{"copyIds": [copyId]}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The card moved meanwhile, or is not where this move needs it
   /campaigns/{campaignId}/crafting/characters/{characterId}:
     get:
       tags: [Crafting]

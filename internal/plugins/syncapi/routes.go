@@ -426,6 +426,16 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.POST("/roll-tables/:tableID/roll", rt.Roll, RequirePermission(PermRead))
 	}
 
+	// Card decks for the Foundry GM client: owner or co-DM keys only (in the
+	// handler), and ?user= runs a read or a move as that member, under the
+	// decks plugin's own rules for them.
+	if dk := api.decks; dk != nil {
+		cg.GET("/decks/hand", dk.Hand, RequirePermission(PermRead))
+		cg.GET("/decks/screen", dk.Screen, RequirePermission(PermRead))
+		cg.POST("/decks/:deckID/draw", dk.Draw, RequirePermission(PermWrite))
+		cg.POST("/decks/:deckID/copies/:copyID/:verb", dk.Act, RequirePermission(PermWrite))
+	}
+
 	// Stashes: move items and money as a named campaign member. The group is
 	// gated by the stash feature's addon (slug supplied by the wiring), and the
 	// acting member's own rules apply to each call — see StashAPIService.

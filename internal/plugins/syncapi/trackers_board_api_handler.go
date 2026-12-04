@@ -51,7 +51,12 @@ func WithTrackersBoard(h *TrackersBoardAPIHandler) func(*APIHandler) {
 // (a DM grant counts as owner) and Director for the owner or a co-DM. A lookup
 // that fails on the grant reads as not granted, the narrower reading.
 func (h *TrackersBoardAPIHandler) viewerOf(ctx context.Context, campaignID, userID string) (BoardViewer, error) {
-	member, err := h.campaignSvc.GetMember(ctx, campaignID, userID)
+	return memberViewer(ctx, h.campaignSvc, campaignID, userID)
+}
+
+// memberViewer is viewerOf for any handler that reads as a named member.
+func memberViewer(ctx context.Context, campaignSvc campaigns.CampaignService, campaignID, userID string) (BoardViewer, error) {
+	member, err := campaignSvc.GetMember(ctx, campaignID, userID)
 	if err != nil {
 		if apperror.SafeCode(err) == http.StatusNotFound {
 			return BoardViewer{}, apperror.NewNotFound("that user is not a member of this campaign")
@@ -61,7 +66,7 @@ func (h *TrackersBoardAPIHandler) viewerOf(ctx context.Context, campaignID, user
 	if member == nil {
 		return BoardViewer{}, apperror.NewNotFound("that user is not a member of this campaign")
 	}
-	granted, gerr := h.campaignSvc.IsUserDmGranted(ctx, campaignID, userID)
+	granted, gerr := campaignSvc.IsUserDmGranted(ctx, campaignID, userID)
 	granted = gerr == nil && granted
 	v := BoardViewer{UserID: userID, MemberRole: int(member.Role), VisibilityRole: int(member.Role)}
 	if granted {
