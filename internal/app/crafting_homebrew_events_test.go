@@ -320,9 +320,13 @@ func TestCraftingStepsActOnTheFiringsProject(t *testing.T) {
 	if _, err := run(craftingAddPointsAction, craftAct(card, `{"amount":-2}`, dm)); err != nil {
 		t.Fatal(err)
 	}
-	run(craftingDrawAgainAction, craftAct(card, `{}`, dm))
-	run(craftingTakeMaterialAction, craftAct(card, `{"item":"Bloodmoss","qty":2}`, dm))
-	run(craftingMishapAction, craftAct(card, `{}`, dm))
+	for _, step := range []struct{ name, args string }{
+		{craftingDrawAgainAction, `{}`}, {craftingTakeMaterialAction, `{"item":"Bloodmoss","qty":2}`}, {craftingMishapAction, `{}`},
+	} {
+		if _, err := run(step.name, craftAct(card, step.args, dm)); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+	}
 	want := []string{"add p1 7 director=true", "add p1 3 director=true", "add p1 -2 director=true", "draw p1", "take p1 Bloodmoss 2", "mishap p1"}
 	if strings.Join(steps.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls = %q\nwant   %q", steps.calls, want)
