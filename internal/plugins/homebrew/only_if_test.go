@@ -51,6 +51,7 @@ func TestOnlyIf_PassesAndFails(t *testing.T) {
 		{"or more missed", onlyIf("total", "15 or more"), drew("x", 14), false},
 		{"or less met", onlyIf("total", "3 OR LESS"), drew("x", 3), true},
 		{"or less missed", onlyIf("total", "3 or less"), drew("x", 4), false},
+		{"carried as null is not met", onlyIf("total", "0 or less"), json.RawMessage(`{"kind":"x","total":null}`), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

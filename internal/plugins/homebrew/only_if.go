@@ -164,6 +164,11 @@ func gateOnlyIf(args, payload json.RawMessage) (bool, string, error) {
 	if !ok {
 		return false, "", errInvalid(fmt.Sprintf("this rule didn't carry %q to test", a.Test))
 	}
+	// A value the event carries as null (a card number on a dice roll) is
+	// absent this time: the test is not met, quietly.
+	if string(raw) == "null" {
+		return false, notMet(a, "nothing"), nil
+	}
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
 		if foldedEqual(text, a.Is) {

@@ -80,8 +80,9 @@ var _ crafting.ProjectEvents = (*craftingStory)(nil)
 
 // craftingPayload is what a project event carries: names for a When's Match
 // and a rule's Only if, ids for the Thens to act on. A roll of dice carries
-// an empty deck, card and kind and a card number of 0, so a test on them
-// fails quietly instead of erroring.
+// an empty deck, card and kind and no card number (null, never 0, so "0 or
+// less" can't match a roll that drew nothing); a test on them fails quietly
+// instead of erroring.
 type craftingPayload struct {
 	ProjectID string `json:"projectId"`
 	HeroID    string `json:"heroId"`
@@ -89,7 +90,7 @@ type craftingPayload struct {
 	Deck      string `json:"deck"`
 	Card      string `json:"card"`
 	Kind      string `json:"kind"`
-	Number    int    `json:"number"`
+	Number    *int   `json:"number"`
 	Total     int    `json:"total"`
 }
 
@@ -112,8 +113,13 @@ func (s *craftingStory) Rolled(_ context.Context, campaignID string, v crafting.
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), craftingStoryBudget)
 		defer cancel()
-		payload, err := json.Marshal(craftingPayload{ProjectID: e.ProjectID, HeroID: e.HeroID, Recipe: e.Recipe,
-			Deck: e.Deck, Card: e.Card, Kind: e.Kind, Number: e.Number, Total: e.Total})
+		cp := craftingPayload{ProjectID: e.ProjectID, HeroID: e.HeroID, Recipe: e.Recipe,
+			Deck: e.Deck, Card: e.Card, Kind: e.Kind, Total: e.Total}
+		if e.HasCard {
+			n := e.Number
+			cp.Number = &n
+		}
+		payload, err := json.Marshal(cp)
 		if err != nil {
 			slog.Warn("crafting: could not describe a roll", slog.String("campaign_id", campaignID), slog.Any("error", err))
 			return
@@ -230,6 +236,28 @@ func needsProject(_ json.RawMessage, carries []homebrew.Carried) error {
 	return nil
 }
 
+// craftingMadeMark is what only "A project is finished" carries: an id-like
+// mark nothing can test, so a step that moves an unfinished project's points
+// can refuse that When at save time instead of failing on every run.
+const craftingMadeMark = "madeProject"
+
+func finishedEvent(e homebrew.EventDef) homebrew.EventDef {
+	e.Carries = append(e.Carries, homebrew.Carried{Name: craftingMadeMark, Label: "Made project", Id: true})
+	return e
+}
+
+// needsOpenProject is needsProject for a step that moves points: a project
+// that is finished has no points left to move.
+func needsOpenProject(args json.RawMessage, carries []homebrew.Carried) error {
+	if err := needsProject(args, carries); err != nil {
+		return err
+	}
+	if homebrew.HasCarried(carries, craftingMadeMark) {
+		return apperror.NewValidation(`a finished project has no points left to move, so this step needs "A card is drawn for a project" or "A project roll is made"`)
+	}
+	return nil
+}
+
 // craftingProjectOf reads the project a step acts on from what the firing
 // carried, or says plainly that it carried none.
 func craftingProjectOf(a homebrew.Act) (craftingPayload, error) {
@@ -306,7 +334,7 @@ func registerCraftingRolls(reg *homebrew.Registry, svc crafting.Service) error {
 	for _, e := range []homebrew.EventDef{
 		rolled(craftingCardDrawnEvent, "A card is drawn for a project", text("deck", "Deck"), text("card", "Card"), text("kind", "Kind")),
 		rolled(craftingProjectRolledEvent, "A project roll is made", text("recipe", "Recipe")),
-		rolled(craftingProjectFinishedEvent, "A project is finished", text("recipe", "Recipe")),
+		finishedEvent(rolled(craftingProjectFinishedEvent, "A project is finished", text("recipe", "Recipe"))),
 	} {
 		if err := reg.RegisterEvent(e); err != nil {
 			return err
@@ -326,7 +354,7 @@ func craftingActions(svc crafting.Service) []homebrew.ActionDef {
 	return []homebrew.ActionDef{
 		{Name: craftingAddPointsAction, Label: "Add points to the project",
 			Fields: []homebrew.Field{{Name: "amount", Label: "Points (empty: the card's number)", Type: homebrew.FieldWhole, Optional: true}},
-			Check:  checkAddPoints, Needs: needsProject,
+			Check:  checkAddPoints, Needs: needsOpenProject,
 			Run: func(ctx context.Context, campaignID string, a homebrew.Act) (string, error) {
 				p, err := craftingProjectOf(a)
 				if err != nil {
@@ -336,15 +364,18 @@ func craftingActions(svc crafting.Service) []homebrew.ActionDef {
 				if err := json.Unmarshal(a.Args, &args); err != nil {
 					return "", apperror.NewValidation("the rule's points can't be read")
 				}
-				amount := p.Number
-				if args.Amount != nil {
+				var amount int
+				switch {
+				case args.Amount != nil:
 					amount = *args.Amount
-				} else if p.Card == "" {
+				case p.Number != nil:
+					amount = *p.Number
+				default:
 					return "", apperror.NewValidation("this roll drew no card, so there is no card number to add; give the step a number of points")
 				}
 				return svc.AddProjectPoints(ctx, campaignID, p.ProjectID, craftingViewerOf(a.By), amount)
 			}},
-		{Name: craftingDrawAgainAction, Label: "Draw another card and add it", Check: noArgs, Needs: needsProject,
+		{Name: craftingDrawAgainAction, Label: "Draw another card and add it", Check: noArgs, Needs: needsOpenProject,
 			Run: func(ctx context.Context, campaignID string, a homebrew.Act) (string, error) {
 				p, err := craftingProjectOf(a)
 				if err != nil {

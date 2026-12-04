@@ -131,7 +131,7 @@ func TestCraftingWhenChecksAndMatch(t *testing.T) {
 		})
 	}
 	// A dice roll carries no card, so a rule naming a kind never meets it.
-	dice := json.RawMessage(`{"projectId":"p","recipe":"Healing potion","deck":"","card":"","kind":"","number":0,"total":9}`)
+	dice := json.RawMessage(`{"projectId":"p","recipe":"Healing potion","deck":"","card":"","kind":"","number":null,"total":9}`)
 	if ok, _ := craftingMatches(json.RawMessage(`{"kind":"Embers"}`), dice); ok {
 		t.Error("a dice roll matched a card kind")
 	}
@@ -175,6 +175,15 @@ func TestCraftingEventsFireOnceEachWithTheHeroAsScope(t *testing.T) {
 			}
 			if strings.Join(got, ",") != tt.want {
 				t.Fatalf("fired %v, want %s", got, tt.want)
+			}
+			// A roll that drew nothing carries no card number, so an Only if
+			// on "0 or less" can't match it.
+			var carried map[string]any
+			if err := json.Unmarshal(rec.fired[0].Payload, &carried); err != nil {
+				t.Fatal(err)
+			}
+			if n, ok := carried["number"]; !ok || (tt.ev(ev).HasCard != (n != nil)) {
+				t.Errorf("number = %v (present %v) for HasCard %v", n, ok, tt.ev(ev).HasCard)
 			}
 			// A player's roll sets off the Director's rule with a Director's
 			// standing, the player named as having set it off.
@@ -274,6 +283,13 @@ func TestCraftingStepsNeedACraftingWhen(t *testing.T) {
 			Doc: homebrew.Doc{Rules: []homebrew.Rule{craftRule(craftingProjectRolledEvent, `{}`, craftDo(action, args))}}}); err != nil {
 			t.Errorf("%s after a crafting When: %v", action, err)
 		}
+		// A finished project has no points to move; the others still act on it.
+		_, err := svc.Create(context.Background(), "camp", hbDirector, homebrew.RecipeInput{Name: fmt.Sprintf("Fin%d", i),
+			Doc: homebrew.Doc{Rules: []homebrew.Rule{craftRule(craftingProjectFinishedEvent, `{}`, craftDo(action, args))}}})
+		moves := action == craftingAddPointsAction || action == craftingDrawAgainAction
+		if moves != (err != nil) || (moves && !strings.Contains(err.Error(), "no points left")) {
+			t.Errorf("%s after a project is finished: %v", action, err)
+		}
 	}
 }
 
@@ -293,7 +309,7 @@ func TestCraftingStepsActOnTheFiringsProject(t *testing.T) {
 	}
 	dm := homebrew.Viewer{UserID: "dm", Director: true}
 	card := `{"projectId":"p1","heroId":"mira","recipe":"R","deck":"D","card":"Ace","kind":"K","number":7,"total":9}`
-	dice := `{"projectId":"p1","heroId":"mira","recipe":"R","deck":"","card":"","kind":"","number":0,"total":9}`
+	dice := `{"projectId":"p1","heroId":"mira","recipe":"R","deck":"","card":"","kind":"","number":null,"total":9}`
 
 	if _, err := run(craftingAddPointsAction, craftAct(card, `{}`, dm)); err != nil {
 		t.Fatal(err)
