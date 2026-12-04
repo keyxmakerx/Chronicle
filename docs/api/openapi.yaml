@@ -36,6 +36,10 @@ tags:
       the key's Owner role. Only a caller who is themselves Owner or co-DM may
       name someone else (anyone else gets 403), so naming a player only narrows
       what the call may do.
+  - name: Trackers
+    description: Page trackers, read for the Foundry module's GM client
+  - name: Rolling tables
+    description: The campaign's rolling tables, listed and rolled for the Foundry module
   - name: Homebrew asks
     description: >
       House rules waiting at an "Ask the Director" step, for the Foundry
