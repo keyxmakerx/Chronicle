@@ -67,6 +67,26 @@ func (h *MapAPIHandler) viewRole(c *echo.Context) int {
 	return role
 }
 
+// mapViewer is who a map list is filtered for. `?audience=players` asks for
+// what any player at the table sees with no per-user grants: the Player role
+// and an empty user id, so allow-listed items drop out, hex fog, shadows,
+// Director layers and hidden links all apply. The Foundry module's GM client
+// needs this because its key is the Director's and the hex fog is not
+// otherwise reachable over this API. It can only narrow: a caller already
+// below Player keeps its own role. The answer carries X-Chronicle-Audience so
+// a client can tell this server applied it (an older one ignores the param).
+func (h *MapAPIHandler) mapViewer(c *echo.Context) (role int, userID string, err error) {
+	switch c.QueryParam("audience") {
+	case "":
+		return h.viewRole(c), h.keyUserID(c), nil
+	case audiencePlayers:
+		c.Response().Header().Set("X-Chronicle-Audience", audiencePlayers)
+		return min(h.viewRole(c), int(campaigns.RolePlayer)), "", nil
+	default:
+		return 0, "", apperror.NewBadRequest("audience must be players")
+	}
+}
+
 // requireOwnerRole enforces the same Owner-only floor internal/plugins/maps
 // applies to GM-only map operations (fog of war, layer structure, and
 // token deletion; marker and drawing deletion is Scribe+ with the service
@@ -320,20 +340,17 @@ type apiCreateDrawingRequest struct {
 }
 
 // ListDrawings returns all drawings for a map.
-// GET /api/v1/campaigns/:id/maps/:mapID/drawings
+// GET /api/v1/campaigns/:id/maps/:mapID/drawings[?audience=players]
 func (h *MapAPIHandler) ListDrawings(c *echo.Context) error {
 	m, err := h.requireMapInCampaign(c)
 	if err != nil {
 		return err
 	}
-	role := h.viewRole(c)
-
-	// Resolve user ID from API key for per-player visibility_rules
-	// filtering, matching ListMarkers above; without the caller identity a
-	// drawing's rules would have no effect over this API.
-	userID := ""
-	if key := GetAPIKey(c); key != nil {
-		userID = key.UserID
+	// The user id feeds per-player visibility_rules; without the caller
+	// identity a drawing's rules would have no effect over this API.
+	role, userID, err := h.mapViewer(c)
+	if err != nil {
+		return err
 	}
 
 	drawings, err := h.drawingSvc.ListDrawings(c.Request().Context(), m.ID, role, userID)
@@ -497,16 +514,15 @@ type apiCreateTokenRequest struct {
 }
 
 // ListTokens returns all tokens for a map.
-// GET /api/v1/campaigns/:id/maps/:mapID/tokens
+// GET /api/v1/campaigns/:id/maps/:mapID/tokens[?audience=players]
 func (h *MapAPIHandler) ListTokens(c *echo.Context) error {
 	m, err := h.requireMapInCampaign(c)
 	if err != nil {
 		return err
 	}
-	role := h.viewRole(c)
-	userID := ""
-	if key := GetAPIKey(c); key != nil {
-		userID = key.UserID
+	role, userID, err := h.mapViewer(c)
+	if err != nil {
+		return err
 	}
 	tokens, err := h.drawingSvc.ListTokens(c.Request().Context(), m.ID, role, userID)
 	if err != nil {
@@ -696,9 +712,13 @@ type apiCreateLayerRequest struct {
 }
 
 // ListLayers returns all layers for a map.
-// GET /api/v1/campaigns/:id/maps/:mapID/layers
+// GET /api/v1/campaigns/:id/maps/:mapID/layers[?audience=players]
 func (h *MapAPIHandler) ListLayers(c *echo.Context) error {
 	m, err := h.requireMapInCampaign(c)
+	if err != nil {
+		return err
+	}
+	role, _, err := h.mapViewer(c)
 	if err != nil {
 		return err
 	}
@@ -706,7 +726,7 @@ func (h *MapAPIHandler) ListLayers(c *echo.Context) error {
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("failed to list layers"))
 	}
-	return c.JSON(http.StatusOK, maps.VisibleLayers(layers, h.viewRole(c)))
+	return c.JSON(http.StatusOK, maps.VisibleLayers(layers, role))
 }
 
 // CreateLayer creates a new layer on a map.
@@ -924,17 +944,15 @@ type apiUpdateMarkerRequest struct {
 }
 
 // ListMarkers returns all markers for a map, filtered by the caller's role.
-// GET /api/v1/campaigns/:id/maps/:mapID/markers
+// GET /api/v1/campaigns/:id/maps/:mapID/markers[?audience=players]
 func (h *MapAPIHandler) ListMarkers(c *echo.Context) error {
 	m, err := h.requireMapInCampaign(c)
 	if err != nil {
 		return err
 	}
-	role := h.viewRole(c)
-
-	userID := ""
-	if key := GetAPIKey(c); key != nil {
-		userID = key.UserID
+	role, userID, err := h.mapViewer(c)
+	if err != nil {
+		return err
 	}
 
 	markers, err := h.mapSvc.ListMarkers(c.Request().Context(), m.CampaignID, m.ID, role, userID)
