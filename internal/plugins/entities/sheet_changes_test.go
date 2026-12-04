@@ -126,9 +126,17 @@ func (f *fakeSheetStore) Reopen(_ context.Context, _ string, id int64) error {
 }
 
 type fakeSheetWriter struct {
+	current map[string]any
 	patches []map[string]any
 	source  changesource.Source
 	err     error
+}
+
+func (w *fakeSheetWriter) GetByID(_ context.Context, id string) (*Entity, error) {
+	if w.current != nil {
+		return &Entity{ID: id, CampaignID: "c1", FieldsData: w.current}, nil
+	}
+	return &Entity{ID: id, CampaignID: "c1", FieldsData: map[string]any{"gp": float64(120)}}, nil
 }
 
 func (w *fakeSheetWriter) MergeFields(ctx context.Context, _ string, p map[string]any) error {
@@ -196,6 +204,22 @@ func TestSheetChangeService(t *testing.T) {
 		}
 		if list, _ := s.Waiting(ctx, "c1"); len(list) != 1 {
 			t.Errorf("waiting %+v", list)
+		}
+	})
+	t.Run("approve is refused once the number moved since the request", func(t *testing.T) {
+		w := &fakeSheetWriter{current: map[string]any{"gp": float64(70)}}
+		s := NewSheetChangeService(&fakeSheetStore{}, w)
+		file(s, 500)
+		_, err := s.Approve(ctx, "c1", 1, "dir")
+		var ae *apperror.AppError
+		if !errors.As(err, &ae) || ae.Code != 409 || !strings.Contains(ae.Message, "now 70") {
+			t.Fatalf("err = %v, want a conflict naming the current number", err)
+		}
+		if len(w.patches) != 0 {
+			t.Errorf("written %v", w.patches)
+		}
+		if list, _ := s.Waiting(ctx, "c1"); len(list) != 1 {
+			t.Errorf("the request should still wait: %+v", list)
 		}
 	})
 	t.Run("turn down writes nothing", func(t *testing.T) {

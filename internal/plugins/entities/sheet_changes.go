@@ -154,6 +154,7 @@ type SheetChangeStore interface {
 // SheetFieldWriter is the entity update an approved change goes through, so
 // it is stored, observed and published exactly like any other field edit.
 type SheetFieldWriter interface {
+	GetByID(ctx context.Context, id string) (*Entity, error)
 	MergeFields(ctx context.Context, entityID string, patch map[string]any) error
 }
 
@@ -230,6 +231,19 @@ func (s *SheetChangeService) Approve(ctx context.Context, campaignID string, id 
 	c, err := s.store.Get(ctx, campaignID, id)
 	if err != nil {
 		return nil, err
+	}
+	// The request sets an absolute number, so it is only right while the hero
+	// still holds the number it was asked from (a shop purchase in between
+	// would otherwise be undone).
+	hero, err := s.writer.GetByID(ctx, c.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	if hero == nil || hero.CampaignID != campaignID {
+		return nil, apperror.NewNotFound("character not found")
+	}
+	if !sameSheetValue(hero.FieldsData[c.FieldKey], c.Old) {
+		return nil, apperror.NewConflict(fmt.Sprintf("%s changed since this was asked (it is now %s); turn this down and set the number on the sheet", c.FieldLabel, sheetValueText(hero.FieldsData[c.FieldKey])))
 	}
 	took, err := s.store.Decide(ctx, campaignID, id, SheetChangeApproved, by, s.now())
 	if err != nil {
@@ -382,4 +396,57 @@ func (r *sheetChangeRepository) Reopen(ctx context.Context, campaignID string, i
 		return fmt.Errorf("reopening sheet change: %w", err)
 	}
 	return nil
+}
+
+// sameSheetValue compares a stored value with one read back from JSON, where
+// every number is a float64.
+func sameSheetValue(a, b any) bool {
+	if fa, ok := sheetNumber(a); ok {
+		fb, ok := sheetNumber(b)
+		return ok && fa == fb
+	}
+	if a == nil || b == nil {
+		return isBlankSheetValue(a) && isBlankSheetValue(b)
+	}
+	return fmt.Sprint(a) == fmt.Sprint(b)
+}
+
+func isBlankSheetValue(v any) bool {
+	s, isText := v.(string)
+	return v == nil || (isText && strings.TrimSpace(s) == "")
+}
+
+// sheetNumber reads a number in any of the forms a sheet holds one.
+func sheetNumber(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	}
+	return 0, false
+}
+
+// SheetReviewValueOK reports whether v is a value a review may hold for the
+// field key: a number field takes a number or nothing, so an approval can
+// never store text where the shop reads a number.
+func SheetReviewValueOK(typeFields []FieldDefinition, key string, v any) bool {
+	for i := range typeFields {
+		if typeFields[i].Key != key {
+			continue
+		}
+		if typeFields[i].Type != "number" || v == nil {
+			return true
+		}
+		_, ok := sheetNumber(v)
+		return ok
+	}
+	return false
 }

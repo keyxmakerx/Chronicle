@@ -61,6 +61,19 @@ func (et *EntityType) NewPagesHidden() bool {
 	return et.PresetCategory != nil && *et.PresetCategory == PresetCreature
 }
 
+// newPagesHiddenJS is the category settings form's starting choice: "true" or
+// "false" when the category decides, "null" when its new pages follow the
+// campaign's setting (no choice stored, not a creature category).
+func newPagesHiddenJS(et *EntityType) string {
+	if et.NewPagesHiddenSetting == nil && (et.PresetCategory == nil || *et.PresetCategory != PresetCreature) {
+		return "null"
+	}
+	if et.NewPagesHidden() {
+		return "true"
+	}
+	return "false"
+}
+
 // ParseCategoryDashboardLayout parses the entity type's dashboard_layout JSON
 // into a campaigns.DashboardLayout struct. Returns nil if the column is NULL
 // (use hardcoded default category dashboard).

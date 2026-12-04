@@ -155,7 +155,15 @@ func (h *APIHandler) judgeActingPlayer(ctx context.Context, entity *entities.Ent
 		for k := range held {
 			delete(rest, k)
 		}
-		if review := h.sheetReview.ReviewKeys(entity, rest, typeFields); len(review) > 0 {
+		review := h.sheetReview.ReviewKeys(entity, rest, typeFields)
+		for k, val := range review {
+			if !entities.SheetReviewValueOK(typeFields, k, val) {
+				// Not something a yes could store: refused, never filed.
+				v.held[k] = "must be a number"
+				delete(review, k)
+			}
+		}
+		if len(review) > 0 {
 			v.review, v.playerName, v.typeFields = review, member.DisplayName, typeFields
 			for k := range review {
 				v.held[k] = entities.SheetReasonForReview

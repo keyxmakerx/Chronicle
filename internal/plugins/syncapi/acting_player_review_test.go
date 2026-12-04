@@ -90,6 +90,9 @@ func TestUpdateEntityFields_ActingPlayerSheetReview(t *testing.T) {
 		{"coins sent back unchanged are not filed",
 			`{"actingUserId":"pat","fields_data":{"gp":120,"stamina":21}}`,
 			map[string]any{"gp": float64(120), "stamina": float64(21)}, nil, nil},
+		{"text for a number is refused, not filed",
+			`{"actingUserId":"pat","fields_data":{"gp":"lots"}}`,
+			nil, []string{"gp"}, nil},
 		{"Director's write goes straight through",
 			`{"actingUserId":"dir","fields_data":{"gp":500}}`,
 			map[string]any{"gp": float64(500)}, nil, nil},
@@ -130,8 +133,12 @@ func TestUpdateEntityFields_ActingPlayerSheetReview(t *testing.T) {
 			var held []string
 			for _, k := range resp.Held {
 				held = append(held, k.Key)
-				if !strings.Contains(k.Reason, "sent to your GM for review") || !k.ForReview {
+				_, filed := tc.wantFiled["ent-1/"+k.Key]
+				if filed && (!strings.Contains(k.Reason, "sent to your GM for review") || !k.ForReview) {
 					t.Errorf("held %q reason %q", k.Key, k.Reason)
+				}
+				if !filed && (k.Reason != "must be a number" || k.ForReview) {
+					t.Errorf("held %q reason %q, want a refusal", k.Key, k.Reason)
 				}
 			}
 			if !reflect.DeepEqual(held, tc.wantHeld) {
