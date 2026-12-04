@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -1006,6 +1007,12 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 
 	if err := s.repo.Create(ctx, completed.CampaignID, next); err != nil {
 		return nil
+	}
+
+	// Nights moved off the series stay off on the row that continues it;
+	// without them the moved night comes back beside its one-off.
+	if err := s.repo.CarrySkips(ctx, completed.ID, next.ID, nextDate); err != nil {
+		slog.Warn("carrying skipped game nights", slog.String("session_id", completed.ID), slog.Any("error", err))
 	}
 
 	// Copy attendees from the completed session (all reset to "invited").

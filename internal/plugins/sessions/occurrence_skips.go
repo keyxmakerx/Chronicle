@@ -78,6 +78,21 @@ func (r *sessionRepository) SkipOccurrence(ctx context.Context, sessionID, date 
 	return nil
 }
 
+// CarrySkips copies the nights taken out of one series row onto another,
+// from fromDate on. Mark Complete hands a series on to a new row, and the
+// nights moved off it must stay off.
+func (r *sessionRepository) CarrySkips(ctx context.Context, fromID, toID, fromDate string) error {
+	_, err := r.db.ExecContext(ctx,
+		`INSERT IGNORE INTO session_occurrence_skips (session_id, occurrence_date, moved_to_session_id)
+		 SELECT ?, occurrence_date, moved_to_session_id FROM session_occurrence_skips
+		 WHERE session_id = ? AND occurrence_date >= ?`,
+		toID, fromID, fromDate)
+	if err != nil {
+		return apperror.NewInternal(fmt.Errorf("carrying skipped nights: %w", err))
+	}
+	return nil
+}
+
 // MoveOccurrenceInput is one night of a series moving to another day.
 type MoveOccurrenceInput struct {
 	OccurrenceDate string // the series night being moved, YYYY-MM-DD
@@ -101,6 +116,9 @@ func (s *sessionService) MoveOccurrence(ctx context.Context, campaignID, session
 	if !series.IsRecurring || series.RecurrenceType == nil {
 		return nil, apperror.NewBadRequest("only a repeating game night has single nights to move")
 	}
+	if series.Status != StatusPlanned {
+		return nil, apperror.NewBadRequest("only a planned game night can have a night moved")
+	}
 	if !isPlainDate(in.OccurrenceDate) || !isPlainDate(in.NewDate) {
 		return nil, apperror.NewBadRequest("dates must look like 2026-12-24")
 	}
@@ -110,6 +128,10 @@ func (s *sessionService) MoveOccurrence(ctx context.Context, campaignID, session
 	}
 	if len(occurrenceDates(*series, in.OccurrenceDate, in.OccurrenceDate)) == 0 {
 		return nil, apperror.NewBadRequest("that night is not part of this game night")
+	}
+	// Landing on another of the series' own nights would make two the same day.
+	if in.NewDate != in.OccurrenceDate && len(occurrenceDates(*series, in.NewDate, in.NewDate)) > 0 {
+		return nil, apperror.NewBadRequest("this game night already meets that day")
 	}
 	newTime := strPtrVal(series.ScheduledTime)
 	if in.NewTime != "" {

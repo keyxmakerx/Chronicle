@@ -75,6 +75,8 @@ func TestMoveOccurrence(t *testing.T) {
 		{"no change", "2026-12-24", "2026-12-24", "19:00", true, "", ""},
 		{"a night that has passed", "2026-12-03", "2026-12-26", "", true, "", ""},
 		{"to a day that has passed", "2026-12-24", "2026-12-02", "", true, "", ""},
+		{"onto another night of the series", "2026-12-24", "2026-12-31", "", true, "", ""},
+		{"same day, new time", "2026-12-24", "2026-12-24", "20:00", false, "20:00", "2026-12-24"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -139,5 +141,44 @@ func TestMoveOccurrenceRefusesAnotherCampaignsSeries(t *testing.T) {
 		MoveOccurrenceInput{OccurrenceDate: "2026-12-24", NewDate: "2026-12-26"})
 	if err == nil {
 		t.Fatal("a series from another campaign must not move")
+	}
+}
+
+func TestMoveOccurrenceRefusesASeriesNoLongerPlanned(t *testing.T) {
+	for _, st := range []string{StatusCompleted, StatusCancelled} {
+		repo := &mockSessionRepo{findByIDFn: func(context.Context, string) (*Session, error) {
+			s := weeklySeries("2026-12-10")
+			s.Status = st
+			return &s, nil
+		}}
+		svc := newTestSessionService(repo).(*sessionService)
+		svc.clock = func() time.Time { return time.Date(2026, 12, 4, 18, 0, 0, 0, time.UTC) }
+		if _, err := svc.MoveOccurrence(context.Background(), "c1", "s1",
+			MoveOccurrenceInput{OccurrenceDate: "2026-12-24", NewDate: "2026-12-26"}); err == nil {
+			t.Fatalf("a %s series must not have a night moved", st)
+		}
+	}
+}
+
+// Mark Complete hands the series on to a new row; a night moved off the
+// old row must stay off the new one, or it comes back with a bell.
+func TestMarkCompleteCarriesSkippedNights(t *testing.T) {
+	var from, to, since string
+	repo := &mockSessionRepo{
+		createFn: func(_ context.Context, _ string, s *Session) error { return nil },
+		carrySkipsFn: func(_ context.Context, f, t, d string) error {
+			from, to, since = f, t, d
+			return nil
+		},
+	}
+	svc := newTestSessionService(repo).(*sessionService)
+	done := weeklySeries("2026-12-10")
+	done.Status = StatusCompleted
+	next := svc.generateNextOccurrence(context.Background(), &done)
+	if next == nil {
+		t.Fatal("want the next night")
+	}
+	if from != "s1" || to != next.ID || since != "2026-12-17" {
+		t.Fatalf("carried skips from %q to %q since %q, want s1 to %q since 2026-12-17", from, to, since, next.ID)
 	}
 }

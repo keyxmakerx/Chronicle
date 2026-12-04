@@ -19,6 +19,9 @@ type SessionRepository interface {
 	// SkipOccurrence takes one night out of a repeating series (see
 	// occurrence_skips.go).
 	SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error
+	// CarrySkips copies a series row's skipped nights from fromDate on to
+	// the row that continues it.
+	CarrySkips(ctx context.Context, fromID, toID, fromDate string) error
 	FindByID(ctx context.Context, id string) (*Session, error)
 	// FindByIDIncludingDeleted is FindByID without the deleted_at filter —
 	// used only to confirm a soft-deleted session's campaign before

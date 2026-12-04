@@ -31,6 +31,7 @@ function load(o = {}) {
     // A plain function, so `new Intl.DateTimeFormat(...)` still works.
     Intl: o.zone ? { DateTimeFormat: function (loc, opts) { return new RealDTF(loc, { timeZone: o.zone, ...(opts || {}) }); } } : Intl,
     window: { location: { search: o.search || '' } },
+    document: o.document,
     Chronicle: { escapeHtml,
       gmTerm: () => 'GM',
       register(name, def) { defs[name] = def; },
@@ -517,6 +518,68 @@ test('a dropped night saves the right way: one night, the series, or a one-off',
   assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-03' }, 'the series start moves by the same two days; an unchanged time is not sent');
   c = await run(night(), 'all', '20:00');
   assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-10', scheduled_time: '20:00' });
+});
+
+test('a night lands on any day from today on, but not on a day the same game night already meets', () => {
+  const { def } = load();
+  const series = night({ sessionId: 's1', recurring: true, recurrenceType: 'weekly', date: '2026-10-15' });
+  const other = night({ sessionId: 's2', date: '2026-10-16' });
+  const v = view(def, [series, other]);
+  v._todayIso = () => '2026-10-10';
+  assert.equal(v._gnCanDropOn('2026_10_12', series), true);
+  assert.equal(v._gnCanDropOn('2026_10_09', series), false, 'a day that has passed');
+  assert.equal(v._gnCanDropOn('2026_10_15', series), false, 'the series already meets that day');
+  assert.equal(v._gnCanDropOn('2026_10_16', series), true, 'another game night on the day is fine');
+});
+
+test('the button that moves a whole series names how often it repeats', () => {
+  const { def } = load();
+  const v = view(def, []);
+  const label = (recurrenceType, recurrenceInterval) => v._gnEveryLabel({ recurrenceType, recurrenceInterval });
+  assert.equal(label('weekly'), 'Every week');
+  assert.equal(label('biweekly'), 'Every 2 weeks');
+  assert.equal(label('monthly'), 'Every month');
+  assert.equal(label('custom', 3), 'Every 3 weeks');
+  assert.equal(label('custom', 1), 'Every week');
+  assert.equal(label(undefined), 'Whole series');
+});
+
+test('Escape ends a drag without closing the day card, and teardown lets go mid-drag', () => {
+  const listeners = [];
+  const doc = {
+    addEventListener(type, fn, capture) { listeners.push({ type, fn, capture: !!capture }); },
+    removeEventListener(type, fn, capture) {
+      const i = listeners.findIndex((l) => l.type === type && l.fn === fn && l.capture === !!capture);
+      if (i >= 0) listeners.splice(i, 1);
+    },
+    elementFromPoint: () => null,
+  };
+  const { def } = load({ document: doc });
+  const series = night({ sessionId: 's1', recurring: true, date: '2026-10-15' });
+  const v = view(def, [series]);
+  const stage = {};
+  v.stageEl = { addEventListener(type, fn) { stage[type] = fn; }, contains: () => true };
+  v.calEl = { appendChild() {} };
+  v.role = 3;
+  v._findNight = () => series;
+  v._gnDragWire();
+  const day = { classList: { contains: () => false, add() {}, remove() {} }, dataset: { key: '2026_10_15' } };
+  const mk = { closest: (sel) => (sel === '.day[data-key]' ? day : null), dataset: { ev: 'x' } };
+  const press = () => stage.pointerdown({ button: 0, clientX: 0, clientY: 0, target: { closest: (sel) => (sel === '.gndie .gnm' ? mk : null) } });
+  press();
+  assert.equal(listeners.filter((l) => l.type.startsWith('pointer')).length, 3, 'the drag listens on the document');
+  const esc = listeners.findLast((l) => l.type === 'keydown' && l.capture);
+  assert.ok(esc, 'Escape is caught before the card sees it');
+  let stopped = false;
+  esc.fn({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+  assert.equal(stopped, true, 'the card’s own Escape handler never runs');
+  assert.equal(listeners.filter((l) => l.type.startsWith('pointer')).length, 0);
+  stopped = false;
+  esc.fn({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+  assert.equal(stopped, false, 'with no drag, Escape is left to the card');
+  press();
+  v._gnDragEnd();
+  assert.equal(listeners.filter((l) => l.type.startsWith('pointer')).length, 0, 'teardown mid-drag removes them');
 });
 
 test('the Director’s Who’s free view lists the players, a reminder and the full planner', () => {

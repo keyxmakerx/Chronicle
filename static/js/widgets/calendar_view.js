@@ -1678,7 +1678,8 @@
       if (window.Chronicle && Chronicle.calendarGameNight) Chronicle.calendarGameNight.destroy(this);
       if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
       if (this._escHandler) document.removeEventListener('keydown', this._escHandler);
-      if (this._gnDragEsc) document.removeEventListener('keydown', this._gnDragEsc);
+      if (this._gnDragEnd) this._gnDragEnd();
+      if (this._gnDragEsc) document.removeEventListener('keydown', this._gnDragEsc, true);
       if (this._rmObs) { this._rmObs.disconnect(); this._rmObs = null; }
       if (this._mvOffHandler) document.removeEventListener('pointerdown', this._mvOffHandler, true);
       if (this._plUp) document.removeEventListener('pointerup', this._plUp);
@@ -5533,7 +5534,7 @@
         if (drag.over === day) return;
         if (drag.over) drag.over.classList.remove('gndrop', 'gnnodrop');
         drag.over = day;
-        if (day && day !== drag.from) day.classList.add(self._gnCanDropOn(day.dataset.key) ? 'gndrop' : 'gnnodrop');
+        if (day && day !== drag.from) day.classList.add(self._gnCanDropOn(day.dataset.key, drag.night) ? 'gndrop' : 'gnnodrop');
       }
       function end(e, drop) {
         if (!drag) return;
@@ -5548,7 +5549,7 @@
         if (d.over) d.over.classList.remove('gndrop', 'gnnodrop');
         self._gnDragDone = true;
         setTimeout(function () { self._gnDragDone = false; }, 400);
-        if (drop && d.over && d.over !== d.from && self._gnCanDropOn(d.over.dataset.key)) self._gnMoveOpen(d.night, d.over);
+        if (drop && d.over && d.over !== d.from && self._gnCanDropOn(d.over.dataset.key, d.night)) self._gnMoveOpen(d.night, d.over);
       }
       function move(e) {
         if (!drag) return;
@@ -5581,16 +5582,27 @@
       });
       // A die being dragged must not also start the browser's own drag.
       this.stageEl.addEventListener('dragstart', function (e) { if (e.target.closest && e.target.closest('.gndie')) e.preventDefault(); });
-      this._gnDragEsc = function (e) { if (drag && e.key === 'Escape') end(e, false); };
-      document.addEventListener('keydown', this._gnDragEsc);
+      // Escape ends only the drag; the open day card stays, so it is caught
+      // before the card's own Escape handler sees it.
+      this._gnDragEsc = function (e) {
+        if (!drag || e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        end(e, false);
+      };
+      document.addEventListener('keydown', this._gnDragEsc, true);
+      // A widget torn down mid-drag lets go of the document listeners.
+      this._gnDragEnd = function () { end(null, false); };
     },
 
     _gnCanMove: function () { return this.showNights && this.role >= 2 && !this._players; },
 
-    // A night can land on any day from today on.
-    _gnCanDropOn: function (key) {
+    // A night can land on any day from today on that doesn't already hold
+    // the same game night.
+    _gnCanDropOn: function (key, night) {
       var d = parseDayKey(key), iso = d && this._realIso(d.y, d.m, d.d);
-      return !!iso && iso >= (this._todayIso() || localIso(new Date()));
+      if (!iso || iso < (this._todayIso() || localIso(new Date()))) return false;
+      return !night || !this.nightsOnDay(d.y, d.m, d.d).some(function (n) { return n.sessionId === night.sessionId; });
     },
 
     _gnMoveOpen: function (night, dayEl) {
