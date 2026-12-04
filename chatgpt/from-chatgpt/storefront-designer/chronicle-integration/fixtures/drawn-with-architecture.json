@@ -1,0 +1,25 @@
+{
+  "style": "stone",
+  "awning": "plain",
+  "sign": "board",
+  "icon": "hammer",
+  "closed": "shutters",
+  "colour": "#985d52",
+  "trim": "#365e6a",
+  "awningColour": "#415b65",
+  "shutterColour": "#365e6a",
+  "words": "Needle & Nail",
+  "wares": [
+    "hammer",
+    "shield"
+  ],
+  "lamp": true,
+  "architecture": {
+    "layout": "corner",
+    "roof": "parapet",
+    "windows": "plate",
+    "entry": "double",
+    "masonry": "brick"
+  },
+  "facade": "quiet-foundry"
+}
