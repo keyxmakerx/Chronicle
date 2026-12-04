@@ -42,6 +42,10 @@ type fakeReviewer struct {
 	fail    bool
 }
 
+func (f *fakeReviewer) ReviewKeys(e *entities.Entity, patch map[string]any, typeFields []entities.FieldDefinition) map[string]any {
+	return entities.SheetReviewKeys(e, patch, typeFields, map[string]bool{"cp": true})
+}
+
 func (f *fakeReviewer) File(_ context.Context, e *entities.Entity, user, player string, held map[string]any, _ []entities.FieldDefinition) []string {
 	if f.fail {
 		return nil

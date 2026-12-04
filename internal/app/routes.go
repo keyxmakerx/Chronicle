@@ -5034,6 +5034,7 @@ func (a *App) RegisterRoutes() {
 	var sheetChangeSvc *entities.SheetChangeService
 	if a.PluginHealth.IsHealthy(sheetchangeschema.SchemaSlug) {
 		sheetChangeSvc = entities.NewSheetChangeService(entities.NewSheetChangeRepository(a.DB), entityService)
+		sheetChangeSvc.SetMoneyKeys(armory.SheetMoneyKeys())
 		entityHandler.SetSheetChanges(sheetChangeSvc)
 	} else {
 		slog.Warn("sheet changes schema degraded — players' Foundry changes to Director-held numbers are stored without review")

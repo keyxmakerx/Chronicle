@@ -36,6 +36,7 @@ func (h *APIHandler) SetHeroChanges(s *entities.HeroChangeService) {
 // SheetReviewer files the numbers a player changed in Foundry that wait for
 // a Director's yes (entities.SheetChangeService).
 type SheetReviewer interface {
+	ReviewKeys(entity *entities.Entity, patch map[string]any, typeFields []entities.FieldDefinition) map[string]any
 	File(ctx context.Context, entity *entities.Entity, userID, playerName string, held map[string]any, typeFields []entities.FieldDefinition) []string
 }
 
@@ -149,11 +150,12 @@ func (h *APIHandler) judgeActingPlayer(ctx context.Context, entity *entities.Ent
 	v.held, v.changes = held, changes
 	if h.sheetReview != nil {
 		// What is left after the picks and GM-only fields were judged: a
-		// number the system keeps for the Director waits for review.
+		// number the system keeps for the Director, or money the player may
+		// not change on the website, waits for review.
 		for k := range held {
 			delete(rest, k)
 		}
-		if review := entities.SheetReviewKeys(entity, rest, typeFields); len(review) > 0 {
+		if review := h.sheetReview.ReviewKeys(entity, rest, typeFields); len(review) > 0 {
 			v.review, v.playerName, v.typeFields = review, member.DisplayName, typeFields
 			for k := range review {
 				v.held[k] = entities.SheetReasonForReview

@@ -17,7 +17,11 @@ var sheetFields = []FieldDefinition{
 	{Key: "gp", Type: "number", Label: "Coins", Play: &FieldPlay{Edit: "gm", Kind: "counter"}},
 	{Key: "hp", Type: "number"},
 	{Key: "doom", Type: "number", GMOnly: true, Play: &FieldPlay{Edit: "gm", Kind: "counter"}},
+	{Key: "sp", Type: "number", Label: "Silver"},
+	{Key: "wealth", Type: "number", Play: &FieldPlay{Edit: "owner", Kind: "counter"}},
 }
+
+var sheetMoney = map[string]bool{"sp": true, "wealth": true, "gp": true}
 
 func TestSheetReviewKeys(t *testing.T) {
 	hero := &Entity{FieldsData: map[string]any{"gp": float64(120), "stamina": float64(20)}}
@@ -33,10 +37,12 @@ func TestSheetReviewKeys(t *testing.T) {
 		{"GM-only field has its own rule", map[string]any{"doom": float64(1)}, nil},
 		{"key not on the category", map[string]any{"mystery": float64(1)}, nil},
 		{"cleared", map[string]any{"gp": nil}, map[string]any{"gp": nil}},
+		{"money with no play block", map[string]any{"sp": float64(9)}, map[string]any{"sp": float64(9)}},
+		{"money the owner may change", map[string]any{"wealth": float64(3)}, nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := SheetReviewKeys(hero, tc.patch, sheetFields); !reflect.DeepEqual(got, tc.want) {
+			if got := SheetReviewKeys(hero, tc.patch, sheetFields, sheetMoney); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
@@ -49,12 +55,19 @@ func TestSheetReviewKeys(t *testing.T) {
 func TestSheetReviewKeysAreWhatTheWebDoorRefuses(t *testing.T) {
 	hero := &Entity{FieldsData: map[string]any{"gp": float64(120)}}
 	patch := map[string]any{"gp": float64(500)}
-	if len(SheetReviewKeys(hero, patch, sheetFields)) != 1 {
+	if len(SheetReviewKeys(hero, patch, sheetFields, sheetMoney)) != 1 {
 		t.Fatal("gp should wait for review")
 	}
 	held := ownerFieldVerdicts(hero, patch, sheetFields, nil, false)
 	if err := held["gp"]; err == nil || !strings.Contains(err.Error(), "GM's to change") {
 		t.Errorf("web door verdict %v", err)
+	}
+	sp := map[string]any{"sp": float64(9)}
+	if len(SheetReviewKeys(hero, sp, sheetFields, sheetMoney)) != 1 {
+		t.Fatal("sp should wait for review")
+	}
+	if err := ownerFieldVerdicts(hero, sp, sheetFields, nil, false)["sp"]; err == nil {
+		t.Error("the web door should refuse sp to an owner")
 	}
 }
 

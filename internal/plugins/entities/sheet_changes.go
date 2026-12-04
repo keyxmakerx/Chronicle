@@ -46,15 +46,16 @@ const sheetChangeMaxWaiting = 200
 
 // SheetReviewKeys returns the keys of patch that are for a Director's review
 // rather than stored when a claimed player writes them: a field of the
-// category whose play block leaves it to the Director, with a value that is
-// not what the hero already stores. Picks, GM-only fields and the numbers a
-// system lets the owner change are never in it: each has its own rule.
-func SheetReviewKeys(entity *Entity, patch map[string]any, typeFields []FieldDefinition) map[string]any {
+// category whose play block leaves it to the Director, or a money field
+// (money, by key) the system does not let the owner change, with a value that
+// is not what the hero already stores. Picks, GM-only fields and the numbers
+// a system lets the owner change are never in it: each has its own rule.
+func SheetReviewKeys(entity *Entity, patch map[string]any, typeFields []FieldDefinition, money map[string]bool) map[string]any {
 	var out map[string]any
 	for i := range typeFields {
 		f := &typeFields[i]
 		v, sent := patch[f.Key]
-		if !sent || !sheetReviewField(f) || sentBackUnchanged(entity, f.Key, v) {
+		if !sent || !sheetReviewField(f, money) || sentBackUnchanged(entity, f.Key, v) {
 			continue
 		}
 		if out == nil {
@@ -66,12 +67,19 @@ func SheetReviewKeys(entity *Entity, patch map[string]any, typeFields []FieldDef
 }
 
 // sheetReviewField reports whether a claimed owner's write to f waits for a
-// Director. It is the part of "the web door refuses it" that is a declared
-// choice of the game system: the door refuses every field that is not an
-// owner's play number, but only a field the system marks "gm" is a number a
-// table expects the Director to hold.
-func sheetReviewField(f *FieldDefinition) bool {
-	return f != nil && !f.GMOnly && f.Play != nil && f.Play.Edit == playEditGM
+// Director. It is the part of "the web door refuses it" that a table expects
+// the Director to hold: a field the system marks "gm", or a money field that
+// is not an owner's play number. The door refuses every other number too, but
+// Foundry writes those during play (hit points, level), so they flow as before.
+func sheetReviewField(f *FieldDefinition, money map[string]bool) bool {
+	if f == nil || f.GMOnly {
+		return false
+	}
+	if f.Play != nil && f.Play.Edit == playEditGM {
+		return true
+	}
+	ownerPlay := f.Play != nil && f.Play.Edit == playEditOwner
+	return money[f.Key] && !ownerPlay
 }
 
 // SheetChange is one request waiting for, or answered by, a Director.
@@ -154,6 +162,22 @@ type SheetChangeService struct {
 	store  SheetChangeStore
 	writer SheetFieldWriter
 	now    func() time.Time
+	money  map[string]bool
+}
+
+// SetMoneyKeys names the fields that hold a hero's money (the keys the shop
+// spends from), so a player's change to one waits for review unless the game
+// system lets the owner change it.
+func (s *SheetChangeService) SetMoneyKeys(keys []string) {
+	s.money = make(map[string]bool, len(keys))
+	for _, k := range keys {
+		s.money[k] = true
+	}
+}
+
+// ReviewKeys is SheetReviewKeys with the service's money fields.
+func (s *SheetChangeService) ReviewKeys(entity *Entity, patch map[string]any, typeFields []FieldDefinition) map[string]any {
+	return SheetReviewKeys(entity, patch, typeFields, s.money)
 }
 
 // NewSheetChangeService wires the service.
