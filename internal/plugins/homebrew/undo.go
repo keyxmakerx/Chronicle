@@ -29,6 +29,16 @@ const (
 	changeLimit  = 12
 )
 
+// Mark is one number or condition a change moved, by the sheet's own field
+// key, so the sheet can wear a mark on that field. By is what a number really
+// moved (a clamped number moved less than was asked); Condition is the one put on.
+type Mark struct {
+	Field     string  `json:"field"`
+	Label     string  `json:"label,omitempty"`
+	By        float64 `json:"by,omitempty"`
+	Condition string  `json:"condition,omitempty"`
+}
+
 // SheetChange is one undoable run of a hero's recent changes, as that hero's
 // owner or a Director reads it. Source and the lines are the owner's own
 // words; the rule and its recipe are not named to a player.
@@ -38,6 +48,8 @@ type SheetChange struct {
 	By     string    `json:"by,omitempty"`
 	Lines  []string  `json:"lines"`
 	At     time.Time `json:"at"`
+	// Marks are the fields it moved, for a mark on each number.
+	Marks []Mark `json:"marks"`
 	// CanUndo is whether the viewer may take this change back.
 	CanUndo bool `json:"canUndo"`
 }
@@ -190,6 +202,7 @@ func (s *service) SheetChanges(ctx context.Context, campaignID, heroID string, v
 			c.At = *r.DoneAt
 		}
 		c.Source = s.creditOf(r)
+		c.Marks = s.marksOf(r)
 		if r.CreatedBy != "" {
 			c.By = s.nameOf(ctx, campaignID, r.CreatedBy)
 		}
@@ -209,4 +222,15 @@ func (s *service) creditOf(r Run) string {
 		}
 	}
 	return ""
+}
+
+// marksOf collects the fields a run's undoable steps moved, in step order.
+func (s *service) marksOf(r Run) []Mark {
+	out := []Mark{}
+	for _, st := range r.Undo {
+		if a, ok := s.reg.action(st.Action); ok && a.Marks != nil {
+			out = append(out, a.Marks(st.Data)...)
+		}
+	}
+	return out
 }

@@ -342,6 +342,13 @@
 
       inst.close = close;
 
+      // A fate card is played on a roll, so the card puts itself away and the Table
+      // opens on its Rolls leaf, where the power roll and the fate line are.
+      function toTable() {
+        close(false);
+        window.dispatchEvent(new CustomEvent('chronicle:open-table', { detail: { leaf: 'rolls' } }));
+      }
+
       function place(html, focusIt) {
         var doc = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
         var fresh = $('[data-dkh-over]', doc);
@@ -649,6 +656,7 @@
         var b;
         if ((b = t.closest('[data-dkh-open]')) && el.contains(b)) return openCard(b);
         if ((b = t.closest('[data-dkh-act]')) && overlay && overlay.contains(b)) return act(b);
+        if ((b = t.closest('[data-dkh-totable]')) && overlay && overlay.contains(b)) return toTable();
         if ((b = t.closest('[data-dkh-close]')) && overlay && overlay.contains(b)) return close(true);
         if ((b = t.closest('[data-dkd-open]')) && el.contains(b)) return openDraw(b);
         if ((b = t.closest('[data-dkh-draw]')) && el.contains(b)) return draw(b);

@@ -47,6 +47,11 @@ func newUndoRig(t *testing.T) *undoRig {
 			},
 			MayUndo: func(context.Context, string, Act) (bool, error) { return ur.mayOwner, nil },
 			Credit:  func(json.RawMessage) string { return "test: " + name },
+			Marks: func(data json.RawMessage) []Mark {
+				var d struct{ By int }
+				_ = json.Unmarshal(data, &d)
+				return []Mark{{Field: "stamina", Label: "Stamina", By: float64(d.By)}}
+			},
 		}
 	}
 	for _, n := range []string{"first", "second"} {
@@ -82,6 +87,7 @@ func TestUndoableRegistration(t *testing.T) {
 		{"both halves", ActionDef{RunUndoable: run, Undo: undo}, true},
 		{"run without undo", ActionDef{RunUndoable: run}, false},
 		{"undo without run", ActionDef{Undo: undo}, false},
+		{"marks alone", ActionDef{Marks: func(json.RawMessage) []Mark { return nil }}, false},
 		{"a may-undo alone", ActionDef{MayUndo: func(context.Context, string, Act) (bool, error) { return true, nil }}, false},
 		{"both Run and RunUndoable", ActionDef{RunUndoable: run, Undo: undo, Run: plain}, false},
 		{"run in the browser", ActionDef{RunUndoable: run, Undo: undo, ClientRun: true}, false},
@@ -277,6 +283,11 @@ func TestSheetChanges(t *testing.T) {
 		// Newest first.
 		if got.Changes[0].ID != other.ID || got.Changes[0].CanUndo {
 			t.Errorf("the Director's change must be listed but not undoable by the player: %+v", got.Changes[0])
+		}
+		// Each change says which field it moved, by what it really moved it, so a
+		// sheet can wear the mark on that number.
+		if m := got.Changes[1].Marks; len(m) != 1 || m[0].Field != "stamina" || m[0].By != 5 {
+			t.Errorf("own change marks = %+v", m)
 		}
 		if got.Changes[1].ID != mine.ID || !got.Changes[1].CanUndo || got.Changes[1].Source != "test: first" || got.Changes[1].By != "A player" {
 			t.Errorf("own change = %+v", got.Changes[1])

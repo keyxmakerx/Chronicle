@@ -250,3 +250,57 @@ test('changing the words from one bend to the other replaces the chip', () => {
   const next = DW.mergeEffects(Array.from(first.items), DW.recogniseEffects('Turn a bane into an edge.', fields), 4);
   assert.deepEqual(Array.from(next.items).map((i) => i.effect.how), ['edge']);
 });
+
+// The editor shows each effect as a plain sentence with a quiet "leave out"; a
+// left-out one stays in the list as a line with "put back". These are the pure
+// parts of that.
+test('each effect is a plain sentence', () => {
+  const s = (e) => DW.sentenceOf(e);
+  assert.equal(s({ kind: 'number', field: 'stamina', by: 5, label: 'Stamina' }), 'Adds 5 to the hero’s Stamina.');
+  assert.equal(s({ kind: 'number', field: 'stamina', by: -3, label: 'Stamina' }), 'Takes 3 from the hero’s Stamina.');
+  assert.equal(s({ kind: 'number', field: 'heroic', by: 1 }), 'Adds 1 to the hero’s heroic.', 'the key stands in when the label is not known');
+  assert.equal(s({ kind: 'condition', field: 'conditions', value: 'dazed', label: 'Conditions' }), 'Puts the condition Dazed on the hero’s Conditions.');
+  assert.equal(s({ kind: 'bend', how: 'edge' }), 'Turns a bane on the roll into an edge.');
+  assert.equal(s({ kind: 'bend', how: 'reroll' }), 'Rolls one die again and keeps the better.');
+});
+
+const item = (effect, on = true, src = 'words') => ({ effect, on, src });
+const st = (by) => ({ kind: 'number', field: 'stamina', by, label: 'Stamina' });
+const fc = (by) => ({ kind: 'number', field: 'heroic', by, label: 'Focus' });
+
+test('leaving one out takes it from the card, and the short words name it for the "Left out" line', () => {
+  const items = [item(st(5)), item(fc(1))];
+  const out = DW.leaveOut(items, 0);
+  assert.deepEqual(plain(out.map((i) => i.on)), [false, true]);
+  assert.deepEqual(plain(DW.effectsOf(out)), [{ kind: 'number', field: 'heroic', by: 1 }], 'a left-out effect is not sent');
+  assert.equal(DW.chipText(out[0].effect), 'Stamina +5');
+  assert.deepEqual(plain(items.map((i) => i.on)), [true, true], 'the list given is not changed');
+});
+
+test('putting it back makes it an effect again, in its place', () => {
+  const out = DW.leaveOut([item(st(5)), item(fc(1))], 0);
+  const back = DW.putBack(out, 0);
+  assert.deepEqual(plain(back.map((i) => i.on)), [true, true]);
+  assert.deepEqual(plain(DW.effectsOf(back).map((e) => e.field)), ['stamina', 'heroic']);
+});
+
+test('nothing is put back past the limit of four, or beside a bend', () => {
+  const four = [item(st(1)), item(fc(1)), item({ kind: 'number', field: 'recoveries', by: 1, label: 'Recoveries' }),
+    item({ kind: 'condition', field: 'conditions', value: 'dazed', label: 'Conditions' }), item(st(9), false)];
+  assert.equal(DW.canPutBack(four, 4), false, 'four are on already');
+  assert.equal(DW.putBack(four, 4), four, 'the list is returned as it was');
+  const withBend = [item({ kind: 'bend', how: 'edge' }), item(st(5), false)];
+  assert.equal(DW.canPutBack(withBend, 1), false, 'a bend stands alone');
+  const bendOut = [item({ kind: 'bend', how: 'edge' }, false), item(st(5))];
+  assert.equal(DW.canPutBack(bendOut, 0), false, 'and nothing joins a bend either way');
+  assert.equal(DW.canPutBack([item(st(5))], 0), false, 'one that is on is not "put back"');
+  assert.equal(DW.canPutBack([], 3), false);
+});
+
+test('a left-out phrase the words still say stays left out as they are edited', () => {
+  const rec = (text) => Array.from(DW.recogniseEffects(text, fields)).map((e) => ({ ...e }));
+  let m = DW.mergeEffects([], rec('Regain 5 Stamina.'), 4);
+  m = { items: DW.leaveOut(m.items, 0) };
+  m = DW.mergeEffects(m.items, rec('Regain 5 Stamina. And be dazed.'), 4);
+  assert.deepEqual(plain(m.items.map((i) => [i.effect.field, i.on])), [['stamina', false], ['conditions', true]]);
+});

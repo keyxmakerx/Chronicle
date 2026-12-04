@@ -158,6 +158,9 @@ type ActionDef struct {
 	// from the data it left, for the list of a hero's recent changes. Nil
 	// leaves it unsaid.
 	Credit func(undo json.RawMessage) string
+	// Marks says, from the data a step left, which numbers and conditions
+	// it moved, so a sheet can wear a mark on each. Nil marks nothing.
+	Marks func(undo json.RawMessage) []Mark
 	// Waits marks an action that is the Director's call even though the
 	// server can run it: a rule that uses it is held in the drawer however
 	// it is timed, and Run does it when the Director presses Run. It is for
@@ -499,7 +502,7 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 // is also presented as Run, so every check for "the server can run it" holds.
 func checkUndo(a *ActionDef) error {
 	if a.RunUndoable == nil {
-		if a.Undo != nil || a.MayUndo != nil || a.Credit != nil {
+		if a.Undo != nil || a.MayUndo != nil || a.Credit != nil || a.Marks != nil {
 			return fmt.Errorf("homebrew: action %q has an undo but no RunUndoable", a.Name)
 		}
 		return nil

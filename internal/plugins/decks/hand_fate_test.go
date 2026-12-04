@@ -18,7 +18,8 @@ func TestOpenedFateCardHasNoPlayButton(t *testing.T) {
 		return b.String()
 	}
 	edge := render(Face{Name: "Steady hand", Effects: []Effect{{Kind: EffectBend, How: BendEdge}}}, true)
-	for _, want := range []string{"Play this on a roll from the Table", "Bends a roll: turns a bane into an edge."} {
+	// The note is a quiet word that opens the Table, not text that goes nowhere.
+	for _, want := range []string{`<button type="button" class="dkh-word" data-dkh-fatenote data-dkh-totable>Play this on a roll from the Table</button>`, "Bends a roll: turns a bane into an edge."} {
 		if !strings.Contains(edge, want) {
 			t.Errorf("an edge card lacks %q", want)
 		}

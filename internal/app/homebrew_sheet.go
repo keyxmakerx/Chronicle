@@ -314,6 +314,25 @@ func (s *sheetChange) credit(raw json.RawMessage) string {
 	return u.Source
 }
 
+// marks names the fields the change moved. A number that did not move (held
+// at its bound) and a condition that was already on wear no mark.
+func (s *sheetChange) marks(raw json.RawMessage) []homebrew.Mark {
+	var u sheetUndo
+	if json.Unmarshal(raw, &u) != nil {
+		return nil
+	}
+	var out []homebrew.Mark
+	for _, r := range u.Results {
+		switch {
+		case r.Kind == entities.PlayEffectCondition && !r.Already:
+			out = append(out, homebrew.Mark{Field: r.Field, Label: r.Label, Condition: r.Condition})
+		case r.Kind != entities.PlayEffectCondition && r.To != r.From:
+			out = append(out, homebrew.Mark{Field: r.Field, Label: r.Label, By: r.To - r.From})
+		}
+	}
+	return out
+}
+
 func registerSheetChange(reg *homebrew.Registry, s *sheetChange) error {
 	return reg.RegisterAction(homebrew.ActionDef{
 		Name: sheetChangeAction, Label: "Change the hero's sheet",
@@ -331,5 +350,6 @@ func registerSheetChange(reg *homebrew.Registry, s *sheetChange) error {
 		Undo:        s.undo,
 		MayUndo:     s.mayUndo,
 		Credit:      s.credit,
+		Marks:       s.marks,
 	})
 }
