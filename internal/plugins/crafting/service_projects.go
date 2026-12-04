@@ -194,6 +194,7 @@ func (s *service) view(p Project, hero string, recipe *Recipe, day *Day, rules s
 		// words follow it; the stat stays the one the project started with.
 		if recipe.RollDeck != "" {
 			pv.Roll = deckRollWords(p.Stat, rules)
+			pv.Draws = true
 		}
 		if p.Status == ProjectActive && p.RollsReady > 0 {
 			pv.Waits = hold(day, recipe.Rules, nil, director)

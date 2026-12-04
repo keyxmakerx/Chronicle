@@ -183,12 +183,12 @@ window.CraftingTray = (function () {
   }
   function throwCard(fold) {
     var card = fold && fold.querySelector('.crp-drawn [data-dk-card]');
-    if (!card) return;
+    if (!card) return Promise.resolve();
     var parts = fold.querySelectorAll('.crp-terms, .crp-outcome'), shown = false;
     function show() { if (shown) return; shown = true; Array.prototype.forEach.call(parts, function (x) { x.style.visibility = ''; }); }
     Array.prototype.forEach.call(parts, function (x) { x.style.visibility = 'hidden'; });
     setTimeout(show, 8000);
-    loadCards().then(function (D) { return D && D.turnOver ? D.turnOver(card) : null; }).then(show, function () {
+    return loadCards().then(function (D) { return D && D.turnOver ? D.turnOver(card) : null; }).then(show, function () {
       // No turn could play: show the face as it is, so the card still reads.
       var tpl = fold.querySelector('.crp-drawn template.dk-face-tpl'), wrap = card.querySelector('.dk-faceslot');
       if (tpl && wrap) { wrap.innerHTML = tpl.innerHTML; card.setAttribute('data-state', 'up'); }

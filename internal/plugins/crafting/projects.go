@@ -88,10 +88,13 @@ type ProjectView struct {
 	Name        string `json:"name"`
 	Kind        string `json:"kind"`
 	Roll        string `json:"roll"`
-	Goal        int    `json:"goal"`
-	Points      int    `json:"points"`
-	RollsReady  int    `json:"rollsReady"`
-	Status      string `json:"status"`
+	// Draws says the next roll is a card from a deck, so the block names
+	// the act a draw; which deck is never sent.
+	Draws      bool   `json:"draws,omitempty"`
+	Goal       int    `json:"goal"`
+	Points     int    `json:"points"`
+	RollsReady int    `json:"rollsReady"`
+	Status     string `json:"status"`
 	// Waits says why a ready roll can't be made today (a recipe's rule),
 	// "" when it can.
 	Waits string `json:"waits,omitempty"`

@@ -60,7 +60,7 @@ func TestRollProject_DeckDrawsACardInPlaceOfTheDice(t *testing.T) {
 	if got := termTexts(res); !strings.HasPrefix(got, "Card drawn: Ace of Embers | Reason, from Mira’s sheet") {
 		t.Fatalf("terms = %q", got)
 	}
-	if res.Project.RollsReady != 0 || res.Project.Points != 9 {
+	if res.Project.RollsReady != 0 || res.Project.Points != 9 || !res.Project.Draws {
 		t.Fatalf("project = %+v", res.Project)
 	}
 }

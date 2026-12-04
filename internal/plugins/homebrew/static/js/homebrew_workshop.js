@@ -667,7 +667,7 @@
       return chip(e.label, 'fa-bolt', function () { addRule(S, e); });
     }));
     group(lib, 'Then', 'Adds a step to the selected rule.', actions.map(function (a) {
-      return chip(a.label, 'fa-arrow-right', function () { addStep(S, a); });
+      return chip(a.label, a.gate ? 'fa-check' : 'fa-arrow-right', function () { addStep(S, a); });
     }));
   }
 
@@ -771,7 +771,9 @@
       return { kind: 'When', icon: 'fa-bolt', title: ev ? ev.label : rule.when.event, body: lines.filter(Boolean).join('\n'), warn: !rule.then.length };
     }
     var d = rule.then[c.step], act = def(S, 'actions', d.action), tp = partOf(doc, d.part);
-    return { kind: 'Then', icon: 'fa-arrow-right', title: act ? act.label : d.action,
+    // A test step reads as what it is, so a rule's "if" stands apart from what it does.
+    var gate = !!(act && act.gate);
+    return { kind: gate ? 'Only if' : 'Then', icon: gate ? 'fa-check' : 'fa-arrow-right', title: act ? act.label : d.action,
       body: [tp ? tp.label : '', argsText(act && act.fields, d.args)].filter(Boolean).join('\n') };
   }
 
@@ -986,7 +988,11 @@
     var m = /^r(\d+)(?:\.(\d+))?$/.exec(sel), rule = m && doc.rules[+m[1]];
     if (!rule || (m[2] != null && !rule.then[+m[2]])) { S.sel = null; drawInspector(S); return; }
     if (m[2] == null) { S.inspTitle.textContent = 'When'; whenForm(S, box, +m[1], rule); }
-    else { S.inspTitle.textContent = 'Then'; thenForm(S, box, +m[1], +m[2], rule); }
+    else {
+      var sa = def(S, 'actions', rule.then[+m[2]].action);
+      S.inspTitle.textContent = sa && sa.gate ? 'Only if' : 'Then';
+      thenForm(S, box, +m[1], +m[2], rule);
+    }
   }
 
   // changed redraws what a form edit affects, leaving the form itself alone
