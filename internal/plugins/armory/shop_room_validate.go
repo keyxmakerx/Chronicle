@@ -119,7 +119,8 @@ var (
 		"stove", "pelts", "sacks", "snowfall", "ice-swan", "fish", "kelp", "caustics", "crab", "glass-lamps",
 		"hookah", "cobra", "pennants", "propeller", "grapnel", "toad", "bottle-tree", "gears", "steam-puffs", "automaton",
 		"gauge", "glints", "dragon-tail", "doves", "laurel", "lyre", "ghost", "portrait", "phonograph", "hanging-baskets",
-		"palm", "watering-can")
+		"palm", "watering-can",
+		"bridgekeeper-s-kitchen", "flood-bell-station", "night-parcel-office", "quiet-foundry", "rooftop-seed-bank", "salt-archive", "shutter-theatre", "skyline-survey-house", "the-returning-well", "threefold-bathhouse")
 )
 
 // NormalizeShopRoomLayout validates a client-supplied layout and returns the

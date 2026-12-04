@@ -22,7 +22,7 @@ import { launch as launchBuilder, openArranged } from './_design_library_harness
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => readFileSync(join(root, 'static/js/widgets', f), 'utf8');
-const ROOM_FILES = ['shop_room_counter.js', 'shop_room_parts_strange.js', 'shop_room_parts_trades.js', 'shop_room_parts_places.js'];
+const ROOM_FILES = ['shop_room_counter.js', 'shop_room_parts_strange.js', 'shop_room_parts_trades.js', 'shop_room_parts_places.js', 'shop_room_parts_buildings.js'];
 const SCRIPTS = ['shop_room_icons.js', 'shop_room_paper.js', ...ROOM_FILES, 'shop_room.js'].map(read);
 
 const sells = (id, name, icon, price, quantity) => ({ id, relationType: 'sells', targetEntityId: 'e' + id, targetEntityName: name, targetEntityType: 'Goods', targetEntityIcon: 'fa-' + icon, metadata: { price, currency: 'gp', quantity } });
