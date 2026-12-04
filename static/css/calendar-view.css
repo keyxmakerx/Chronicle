@@ -419,6 +419,10 @@
 .cal-v5 .crease .x{margin-left:auto}
 .cal-v5 .x{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);flex:none}
 .cal-v5 .x:hover{background:var(--hair);color:var(--ink)}
+/* The day's own "plan a game night" icon, beside the close button: plain until hovered, like every icon. */
+.cal-v5 .crease .gnplanico{margin-left:auto;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);flex:none}
+.cal-v5 .crease .gnplanico:hover, .cal-v5 .crease .gnplanico:focus-visible{background:var(--hair);color:var(--ink)}
+.cal-v5 .crease .gnplanico+.x{margin-left:0}
 /* A phone sheet has no swipe to close, so it draws no grab line. */
 .cal-v5 .grab{display:none}
 .cal-v5 .wb{padding:14px 16px 16px}
@@ -495,6 +499,16 @@
 .cal-v5 .gndie .mk.gnm{width:var(--gnS);height:var(--gnS);padding:3px;pointer-events:auto}
 .cal-v5 .gndie .mk.gnm+.mk.gnm{--gnS:26px}
 .cal-v5 .day.past .gndie .gnart{filter:saturate(.35);opacity:.75}
+/* Dragging a game night's die to another day: the die follows the pointer,
+   the day it left goes faint, and the day under it shows whether it can land. */
+.cal-v5 .gndie .mk.gnm{touch-action:none}
+.cal-v5 .gnghost{position:fixed;left:0;top:0;z-index:var(--z-menu-lift);width:38px;height:38px;padding:3px;pointer-events:none;filter:drop-shadow(0 6px 10px oklch(0 0 0 / .25))}
+.cal-v5 .day.gndragfrom .gndie{opacity:.4}
+.cal-v5 .day.gndrop{box-shadow:inset 0 0 0 2px var(--ink2)}
+.cal-v5 .day.gnnodrop{cursor:not-allowed}
+.cal-v5 .gnmove{display:grid;gap:8px;padding:12px 16px 14px}
+.cal-v5 .gnmove .gmh{font:600 15px/1.3 var(--serif, Georgia, serif);color:var(--ink)}
+.cal-v5 .gnmove .gpa{display:flex;flex-wrap:wrap;gap:6px}
 .cal-v5 .mk.gnm, .cal-v5 .gnb .ric{color:var(--ink2);font-size:12px}
 .cal-v5 .gnb .ric .gnart{width:18px;height:18px}
 .cal-v5 .flyer .gnart{width:100%;height:100%}
@@ -2054,6 +2068,10 @@
 .cal-v5 .gnplan .fld input, .cal-v5 .gnplan .fld select{height:30px;background:var(--paper);font-size:12.5px}
 .cal-v5 .gprow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:8px}
 .cal-v5 .gpn{margin:0;font:500 11.5px/1.4 var(--sans);color:var(--mut)}
+/* Fewer people free at the picked time: said plainly, never a block. */
+.cal-v5 .gpwarn{margin:0;font:550 11.5px/1.4 var(--sans);color:var(--ink2)}
+.cal-v5 .gpwarn:empty{display:none}
+.cal-v5 .gpwarn::before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:50%;background:var(--gold)}
 .cal-v5 .gpa{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .cal-v5 .gpa .lnk{margin-left:auto;font:550 11.5px/1 var(--sans);color:var(--ink2)}
 .cal-v5 .gperr{margin:0;font:550 11.5px/1.4 var(--sans);color:var(--bldT)}

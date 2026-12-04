@@ -449,7 +449,8 @@ test('the Director plans a game night inside the day’s card', () => {
   let wing = v._freeWingHTML({ y: 2026, m: 10, d: 8 });
   assert.match(wing, /<button type="button" class="btn sm" data-plan="2026-10-08" data-plan-at="19">.*Plan a game night at 7pm/);
   v._planFor = { iso: '2026-10-08', start: 19 };
-  wing = v._freeWingHTML({ y: 2026, m: 10, d: 8 });
+  assert.doesNotMatch(v._freeWingHTML({ y: 2026, m: 10, d: 8 }), /data-plan=/, 'while planning, Who’s free drops its button');
+  wing = v._planSlotHTML({ y: 2026, m: 10, d: 8 });
   assert.match(wing, /<form class="gnplan" data-plan-form="2026-10-08">/);
   assert.match(wing, /Starts \(CDT\)<\/span><input type="time" name="time" value="19:00"/);
   assert.match(wing, /<button type="button" class="lnk" data-plan-more>More options<\/button>/, 'More options opens the game night editor');
@@ -459,6 +460,63 @@ test('the Director plans a game night inside the day’s card', () => {
     is_recurring: '1', recurrence_type: 'weekly',
   });
   assert.equal(v._planFields('2026-10-08', { name: 'x', time: '19:00', repeat: '' }).is_recurring, undefined);
+});
+
+test('any day from today on has its own plan-a-game-night icon, whoever is free', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  const day = { y: 2026, m: 10, d: 20 };
+  assert.match(v._planIconHTML(day), /data-plan-icon="2026-10-20"[^>]*aria-label="Plan a game night on this day"/);
+  assert.equal(v._planIconHTML({ y: 2026, m: 10, d: 1 }), '', 'not on a past day');
+  v.role = 1;
+  assert.equal(v._planIconHTML(day), '', 'players don’t plan nights');
+  v.role = 3;
+  assert.equal(v._planStartFor('2026-12-01'), 19, 'with nothing known, planning starts at 7pm');
+});
+
+test('a time fewer people are free is warned about, never refused', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  const hours = Array.from({ length: 24 }, (_, h) => (h >= 18 && h < 21 ? 3 : h === 21 ? 1 : 0));
+  v.freeByDate = { '2026-10-20': { total: 3, hours } };
+  assert.equal(v._freeWarn('2026-10-20', '19:00'), '', 'everyone free: no warning');
+  assert.equal(v._freeWarn('2026-10-20', '21:30'), 'Only 1 of 3 are free at 9:30pm. You can still plan it.');
+  assert.equal(v._freeWarn('2026-10-20', '08:00'), 'Nobody has said they’re free at 8am. You can still plan it.');
+  assert.equal(v._freeWarn('2026-11-02', '21:00'), '', 'no Who’s free data: nothing to warn about');
+  v._planFor = { iso: '2026-10-20', start: 21 };
+  assert.match(v._planSlotHTML({ y: 2026, m: 10, d: 20 }), /<p class="gpwarn" role="status">Only 1 of 3 are free at 9pm\. You can still plan it\.<\/p>/);
+});
+
+test('dragging a night: a whole series moves by the days it was dragged', () => {
+  const { def } = load();
+  const v = view(def, []);
+  assert.equal(v._isoDays('2026-12-24', '2026-12-26'), 2);
+  assert.equal(v._isoDays('2026-12-31', '2027-01-02'), 2);
+  assert.equal(v._isoShift('2026-12-10', 2), '2026-12-12');
+  assert.equal(v._isoShift('2026-03-30', -31), '2026-02-27');
+});
+
+test('a dropped night saves the right way: one night, the series, or a one-off', async () => {
+  const series = night({ recurring: true, recurrenceType: 'weekly', seriesDate: '2026-10-01', date: '2026-10-08', tz: 'America/Chicago' });
+  const run = async (n, how, time) => {
+    const { def, calls } = load();
+    const v = view(def, [n]);
+    Object.assign(v, { closePop() {}, say() {}, reloadNights() { return Promise.resolve(); } });
+    const els = [];
+    const form = { dataset: { sid: 's1', from: '2026-10-08', to: '2026-10-10' }, elements: { time: { value: time } },
+      querySelector: () => ({}), querySelectorAll: () => els };
+    v._gnMoveSave(form, how);
+    await new Promise((r) => setTimeout(r, 0));
+    return calls.at(-1);
+  };
+  let c = await run(series, 'one', '18:30');
+  assert.equal(c.url, '/campaigns/c1/sessions/s1/move-night');
+  assert.deepEqual({ ...c.opts.body }, { occurrenceDate: '2026-10-08', date: '2026-10-10', time: '18:30' });
+  c = await run(series, 'all', '19:00');
+  assert.equal(c.opts.method, 'PUT');
+  assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-03' }, 'the series start moves by the same two days; an unchanged time is not sent');
+  c = await run(night(), 'all', '20:00');
+  assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-10', scheduled_time: '20:00' });
 });
 
 test('the Director’s Who’s free view lists the players, a reminder and the full planner', () => {
