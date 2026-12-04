@@ -68,6 +68,9 @@ func TestCraftingDeckAdapter_DrawsAsTheDirectorAndReadsTheCard(t *testing.T) {
 			t.Fatalf("face lacks %q: %s", want, face)
 		}
 	}
+	if strings.Contains(face, "Fate deck") {
+		t.Fatalf("face names the deck to the player: %s", face)
+	}
 	if strings.Contains(face, "/media/") {
 		t.Fatalf("face carries a picture address: %s", face)
 	}
