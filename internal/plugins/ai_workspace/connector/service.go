@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -328,13 +329,14 @@ func (s *Service) ownCurrent(ctx context.Context, campaignID, userID string, id 
 
 // Allow spends one of the connection's requests, or says how long to wait.
 func (s *Service) Allow(connID int64) (bool, time.Duration) {
-	return s.limits.allow(connID, s.now())
+	return s.limits.allow(strconv.FormatInt(connID, 10), s.now())
 }
 
-// AllowCall spends one of the connection's tool calls, or says how long to
-// wait for the next.
-func (s *Service) AllowCall(connID int64) (bool, time.Duration) {
-	return s.callLimits.allow(connID, s.now())
+// AllowCall spends one of the person's tool calls, or says how long to wait
+// for the next. The budget is counted per person and campaign, not per key,
+// so making a new key never hands back a spent day.
+func (s *Service) AllowCall(c *Connection) (bool, time.Duration) {
+	return s.callLimits.allow(c.CampaignID+"\x00"+c.UserID, s.now())
 }
 
 // Seen stamps the connection as used, with the name the AI app gave itself
@@ -663,7 +665,7 @@ func oneLine(s string, n int) string {
 	return s[:cut] + "…"
 }
 
-// limiter is a per-connection bucket of calls that refills at a steady
+// limiter is a per-key bucket of calls that refills at a steady
 // pace, with an optional cap per day, kept in memory: a restart forgets it,
 // which only ever gives a connection a full bucket, never more.
 type limiter struct {
@@ -671,7 +673,7 @@ type limiter struct {
 	burst   int
 	refill  time.Duration
 	daily   int // 0: no day cap
-	windows map[int64]*window
+	windows map[string]*window
 }
 
 type window struct {
@@ -682,12 +684,12 @@ type window struct {
 }
 
 func newLimiter(burst int, refill time.Duration, daily int) *limiter {
-	return &limiter{burst: burst, refill: refill, daily: daily, windows: map[int64]*window{}}
+	return &limiter{burst: burst, refill: refill, daily: daily, windows: map[string]*window{}}
 }
 
 // allow spends one call from the connection's bucket, or says how long
 // until the next one is there.
-func (l *limiter) allow(id int64, now time.Time) (bool, time.Duration) {
+func (l *limiter) allow(id string, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.windows) > 10000 {

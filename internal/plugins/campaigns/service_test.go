@@ -20,6 +20,7 @@ type mockCampaignRepo struct {
 	ownedByUser             []OwnedCampaign
 	memberCampaignIDs       []string
 	transfersCancelledFor   []string
+	campaignTransfersCancelled []string
 	createFn                func(ctx context.Context, campaign *Campaign) error
 	findByIDFn              func(ctx context.Context, id string) (*Campaign, error)
 	findBySlugFn            func(ctx context.Context, slug string) (*Campaign, error)
@@ -1129,6 +1130,9 @@ func TestInitiateTransfer_EmailFailureNonFatal(t *testing.T) {
 func TestAcceptTransfer_Success(t *testing.T) {
 	transferCalled := false
 	repo := &mockCampaignRepo{
+		findMemberFn: func(_ context.Context, _, _ string) (*CampaignMember, error) {
+			return &CampaignMember{Role: RolePlayer}, nil
+		},
 		findTransferByTokenFn: func(_ context.Context, _ string) (*OwnershipTransfer, error) {
 			return &OwnershipTransfer{
 				ID:         "transfer-1",
@@ -1790,6 +1794,11 @@ func TestParseDashboardLayout_Valid(t *testing.T) {
 
 func (m *mockCampaignRepo) DeleteTransfersInvolving(_ context.Context, userID string) error {
 	m.transfersCancelledFor = append(m.transfersCancelledFor, userID)
+	return nil
+}
+
+func (m *mockCampaignRepo) DeleteTransfersInvolvingInCampaign(_ context.Context, campaignID, userID string) error {
+	m.campaignTransfersCancelled = append(m.campaignTransfersCancelled, campaignID+"/"+userID)
 	return nil
 }
 

@@ -23,7 +23,11 @@ type memRepo struct {
 func (r *memRepo) Replace(_ context.Context, c *Connection) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	c.PausedAt = nil
 	for _, old := range r.conns {
+		if old.CampaignID == c.CampaignID && old.UserID == c.UserID {
+			c.PausedAt = old.PausedAt
+		}
 		if old.CampaignID == c.CampaignID && old.UserID == c.UserID && old.RevokedAt == nil {
 			t := c.CreatedAt
 			old.RevokedAt = &t

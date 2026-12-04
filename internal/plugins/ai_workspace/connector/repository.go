@@ -142,15 +142,33 @@ func (r *repository) Replace(ctx context.Context, c *Connection) (id int64, err 
 	if err = tx.QueryRowContext(ctx, `SELECT id FROM campaigns WHERE id = ? FOR UPDATE`, c.CampaignID).Scan(&locked); err != nil {
 		return 0, dbError("locking campaign", err)
 	}
+	// A pause stays with the person: the newest key of theirs, revoked or not,
+	// says whether one is still in force, and the new key starts the same way.
+	var carried sql.NullTime
+	switch err = tx.QueryRowContext(ctx,
+		`SELECT paused_at FROM ai_connections WHERE campaign_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1`,
+		c.CampaignID, c.UserID).Scan(&carried); {
+	case errors.Is(err, sql.ErrNoRows):
+		err = nil
+	case err != nil:
+		return 0, dbError("reading earlier pause", err)
+	}
+	var pausedAt any
+	c.PausedAt = nil
+	if carried.Valid {
+		t := carried.Time
+		c.PausedAt = &t
+		pausedAt = t.UTC()
+	}
 	if _, err = tx.ExecContext(ctx,
 		`UPDATE ai_connections SET revoked_at = ? WHERE campaign_id = ? AND user_id = ? AND revoked_at IS NULL`,
 		c.CreatedAt.UTC(), c.CampaignID, c.UserID); err != nil {
 		return 0, dbError("revoking connections", err)
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO ai_connections (campaign_id, user_id, key_hash, key_hint, privacy, can_ask, created_at, expires_at, for_player)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.CampaignID, c.UserID, c.KeyHash, c.KeyHint, c.Privacy.String(), c.CanAsk, c.CreatedAt.UTC(), c.ExpiresAt.UTC(), c.ForPlayer)
+		`INSERT INTO ai_connections (campaign_id, user_id, key_hash, key_hint, privacy, can_ask, created_at, expires_at, for_player, paused_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.CampaignID, c.UserID, c.KeyHash, c.KeyHint, c.Privacy.String(), c.CanAsk, c.CreatedAt.UTC(), c.ExpiresAt.UTC(), c.ForPlayer, pausedAt)
 	if err != nil {
 		return 0, dbError("creating connection", err)
 	}

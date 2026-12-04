@@ -525,6 +525,9 @@ func TestCreateInvite_DefaultsToPlayer(t *testing.T) {
 }
 
 func (m *mockCampaignRepoForInvites) DeleteTransfersInvolving(context.Context, string) error { return nil }
+func (m *mockCampaignRepoForInvites) DeleteTransfersInvolvingInCampaign(context.Context, string, string) error {
+	return nil
+}
 
 func (m *mockCampaignRepoForInvites) ListOwnedByUser(context.Context, string) ([]OwnedCampaign, error) {
 	return nil, nil
