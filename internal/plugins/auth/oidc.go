@@ -376,6 +376,23 @@ func (s *authService) BeginOIDC(ctx context.Context, mode, userID, redirect stri
 	return authURL, state, nil
 }
 
+// BeginOIDCLink starts linking a provider account to a signed-in person. It
+// asks for their password, and for a code when two-factor is on, so a session
+// alone can't attach someone else's provider account to this one.
+func (s *authService) BeginOIDCLink(ctx context.Context, userID, password, code string) (string, string, error) {
+	user, err := s.repo.FindByID(ctx, userID)
+	if err != nil {
+		return "", "", err
+	}
+	if !verifyPassword(password, user.PasswordHash) {
+		return "", "", apperror.NewBadRequest("that password isn't right")
+	}
+	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
+		return "", "", err
+	}
+	return s.BeginOIDC(ctx, OIDCModeLink, userID, "")
+}
+
 // FinishOIDC completes a round trip: the state is used up, the code is
 // exchanged (with PKCE) and the ID token verified against the nonce.
 func (s *authService) FinishOIDC(ctx context.Context, in OIDCCallbackInput) (*OIDCResult, error) {
@@ -527,6 +544,12 @@ func (s *authService) oidcAccount(ctx context.Context, row oidcSettingsRow, c oi
 		return nil, apperror.NewForbidden("your provider didn't confirm your email, so Chronicle can't match you to an account. Sign in with your password and link it under Account settings.")
 	}
 	if user, err := s.repo.FindByEmail(ctx, c.Email); err == nil {
+		// The database matches emails loosely (accents and the like); a
+		// look-alike address is not the same person, and creating an account
+		// for it would collide, so it is refused outright.
+		if strings.ToLower(strings.TrimSpace(user.Email)) != c.Email {
+			return nil, apperror.NewForbidden("a Chronicle account already uses this email. Sign in with your password, then link your provider under Account settings, Sign-in methods.")
+		}
 		// With open sign-up anyone could have registered that email first,
 		// since Chronicle never checks it; matching would hand the provider
 		// account to them. The owner links it from inside their account.

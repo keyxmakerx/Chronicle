@@ -316,12 +316,21 @@ func (h *Handler) LinkOIDC(c *echo.Context) error {
 	if userID == "" {
 		return apperror.NewUnauthorized("not authenticated")
 	}
-	authURL, state, err := h.service.BeginOIDC(c.Request().Context(), OIDCModeLink, userID, "")
+	var req struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
+		return apperror.NewBadRequest("invalid request body")
+	}
+	authURL, state, err := h.service.BeginOIDCLink(c.Request().Context(), userID, req.Password, req.Code)
 	if err != nil {
 		return err
 	}
 	SetOIDCStateCookie(c, state)
-	return middleware.HTMXRedirect(c, authURL)
+	// The form posts with fetch, which can't follow a redirect to another
+	// site, so it is told where to go instead.
+	return c.JSON(http.StatusOK, map[string]string{"redirect": authURL})
 }
 
 // UnlinkOIDCAPI removes the link (POST /account/sign-in/unlink).
@@ -616,6 +625,7 @@ func (h *Handler) ChangePasswordAPI(c *echo.Context) error {
 		CurrentPassword string `json:"currentPassword"`
 		NewPassword     string `json:"newPassword"`
 		ConfirmPassword string `json:"confirmPassword"`
+		Code            string `json:"code"`
 	}
 	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
 		return apperror.NewBadRequest("invalid request body")
@@ -625,7 +635,7 @@ func (h *Handler) ChangePasswordAPI(c *echo.Context) error {
 		return apperror.NewBadRequest("new password and confirmation do not match")
 	}
 
-	token, err := h.service.ChangePassword(c.Request().Context(), userID, req.CurrentPassword, req.NewPassword, c.RealIP(), c.Request().UserAgent())
+	token, err := h.service.ChangePassword(c.Request().Context(), userID, req.CurrentPassword, req.NewPassword, req.Code, c.RealIP(), c.Request().UserAgent())
 	if err != nil {
 		return err
 	}
@@ -741,12 +751,13 @@ func (h *Handler) RequestEmailChangeAPI(c *echo.Context) error {
 	var req struct {
 		NewEmail        string `json:"newEmail"`
 		CurrentPassword string `json:"currentPassword"`
+		Code            string `json:"code"`
 	}
 	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
-	if err := h.service.RequestEmailChange(c.Request().Context(), userID, req.NewEmail, req.CurrentPassword); err != nil {
+	if err := h.service.RequestEmailChange(c.Request().Context(), userID, req.NewEmail, req.CurrentPassword, req.Code); err != nil {
 		return err
 	}
 
