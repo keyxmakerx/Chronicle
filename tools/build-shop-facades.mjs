@@ -1,10 +1,11 @@
 // Builds static/js/widgets/shop_facades.js from the ten drawn storefronts in
 // chatgpt/from-chatgpt/fifty-asset-ideas/assets/buildings. Only a fixed set of
-// drawing elements is allowed through, so a facade can never carry script,
-// links, images or styles; anything else stops the build.
+// drawing elements is allowed through (tools/_svg-allowlist.mjs), so a facade
+// can never carry script, links, images or styles; anything else stops the build.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTags, allow, writeTags } from './_svg-allowlist.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'chatgpt/from-chatgpt/fifty-asset-ideas/assets/buildings');
@@ -12,27 +13,15 @@ const ALLOWED = new Set(['svg', 'defs', 'g', 'path', 'rect', 'circle', 'ellipse'
 const ATTRS = new Set(['xmlns', 'width', 'height', 'viewBox', 'role', 'aria-label', 'id', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'fill', 'stroke',
   'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'opacity', 'offset', 'stop-color', 'stop-opacity', 'patternUnits', 'transform', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'stroke-dasharray']);
 
-function check(slug, svg) {
-  if (/['<]\s*[!?]|'/.test(svg.replace(/aria-label="[^"]*"/, ''))) throw new Error(`${slug}: single quotes, comments and declarations are not allowed`);
-  const bare = svg.replace(/<\/?[A-Za-z][\w:-]*(?:\s+[\w:-]+="[^"]*")*\s*\/?>/g, '');
-  if (bare.trim()) throw new Error(`${slug}: text or malformed tags outside the allowed form`);
-  for (const m of svg.matchAll(/<\/?([A-Za-z][\w:-]*)([^>]*)>/g)) {
-    if (!ALLOWED.has(m[1])) throw new Error(`${slug}: element <${m[1]}> is not allowed`);
-    for (const a of m[2].matchAll(/([\w:-]+)="([^"]*)"/g)) {
-      if (!ATTRS.has(a[1])) throw new Error(`${slug}: attribute ${a[1]} is not allowed`);
-      if (/url\(/i.test(a[2]) && !/^url\(#[\w-]+\)$/.test(a[2])) throw new Error(`${slug}: ${a[1]} points outside the drawing`);
-      if (/javascript:|data:|&/i.test(a[2])) throw new Error(`${slug}: suspicious value in ${a[1]}`);
-    }
-  }
-}
-
+const inDrawing = (k, v) => !/url\(/i.test(v) || /^url\(#[\w-]+\)$/.test(v);
 const out = {};
 for (const slug of readdirSync(src).sort()) {
   const svg = readFileSync(join(src, slug, 'facade.svg'), 'utf8').trim();
   const recipe = JSON.parse(readFileSync(join(src, slug, 'recipe.json'), 'utf8'));
-  check(slug, svg);
-  const inner = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
-  out[slug] = { name: recipe.name, body: inner };
+  const tags = readTags(slug, svg);
+  allow(slug, tags, ALLOWED, ATTRS, inDrawing);
+  if (tags[0].name !== 'svg' || tags.slice(1, -1).some((t) => t.name === 'svg')) throw new Error(`${slug}: not a single svg`);
+  out[slug] = { name: recipe.name, body: writeTags(tags.slice(1, -1)) };
 }
 const js = `/**
  * shop_facades.js -- the drawn storefronts a shop can pick instead of building
