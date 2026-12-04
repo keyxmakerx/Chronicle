@@ -285,6 +285,10 @@ type EntityService interface {
 	// writing — closes the cross-campaign IDOR the FK alone wouldn't.
 	AssignMap(ctx context.Context, entityID string, mapID *string) (*Entity, error)
 
+	// SetSidebarNodeRepo wires the folder lookup ReorderEntity uses to refuse
+	// a folder from another campaign. Without it a move into any folder is
+	// refused.
+	SetSidebarNodeRepo(r SidebarNodeRepository)
 	// SetMapVerifier wires the cross-campaign existence check used by
 	// AssignMap. Production startup wires an adapter over maps.MapsService.
 	SetMapVerifier(v MapCampaignVerifier)
@@ -461,6 +465,7 @@ type entityService struct {
 	fieldClimate  FieldClimate         // nil: climate fields are not checked against the calendar's list
 	pageLayouts   PageLayoutService    // nil: each category has only its main layout
 	hooks         EntityHookDispatcher // nil: extension plugins are not told
+	nodes         SidebarNodeRepository // nil: a move into any folder is refused
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -474,6 +479,34 @@ func NewEntityService(entities EntityRepository, types EntityTypeRepository, per
 		mapVerifier:   noopMapVerifier{},
 		mediaVerifier: noopMediaVerifier{},
 	}
+}
+
+// SetSidebarNodeRepo wires the folder lookup used by ReorderEntity. Call from
+// startup once the sidebar node repository exists.
+func (s *entityService) SetSidebarNodeRepo(r SidebarNodeRepository) {
+	s.nodes = r
+}
+
+// folderInCampaign refuses a folder that is not in campaignID. The entity
+// being moved is scoped to the campaign by its own write, but the folder it
+// moves into is the caller's id, so the check lives here and does not depend
+// on which handler called. An unreadable folder store refuses rather than
+// allows.
+func (s *entityService) folderInCampaign(ctx context.Context, campaignID string, nodeID *string) error {
+	if nodeID == nil || *nodeID == "" {
+		return nil
+	}
+	if s.nodes == nil {
+		return apperror.NewNotFound("sidebar node not found")
+	}
+	node, err := s.nodes.FindByID(ctx, *nodeID)
+	if err != nil {
+		return err
+	}
+	if node.CampaignID != campaignID {
+		return apperror.NewNotFound("sidebar node not found")
+	}
+	return nil
 }
 
 // SetMapVerifier wires the map-existence + same-campaign check used by
@@ -986,6 +1019,10 @@ func (s *entityService) GetAncestors(ctx context.Context, entityID string, role 
 // When one is set, the other is automatically cleared.
 // Validates campaign ownership and prevents self-parenting.
 func (s *entityService) ReorderEntity(ctx context.Context, campaignID, entityID string, parentID *string, parentNodeID *string, sortOrder int) error {
+	// The folder is the caller's id; it must be this campaign's before anything is read or written.
+	if err := s.folderInCampaign(ctx, campaignID, parentNodeID); err != nil {
+		return err
+	}
 	// Prevent self-parenting.
 	if parentID != nil && *parentID == entityID {
 		return apperror.NewBadRequest("an entity cannot be its own parent")

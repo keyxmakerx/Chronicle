@@ -3435,6 +3435,7 @@ func (a *App) RegisterRoutes() {
 
 	// Entity routes (campaign-scoped, registered after campaign service exists).
 	sidebarNodeRepo := entities.NewSidebarNodeRepository(a.DB)
+	entityService.SetSidebarNodeRepo(sidebarNodeRepo)
 	favoriteRepo := entities.NewFavoriteRepository(a.DB)
 	entityHandler := entities.NewHandler(entityService)
 	entityHandler.SetFieldSwitch(fieldSwitchService)
