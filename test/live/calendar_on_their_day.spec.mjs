@@ -397,10 +397,12 @@ test('a public campaign shows no recap box to a signed-out visitor, but does to 
   await player.go(`/campaigns/${cid}/sessions/${sid}`);
   assert.ok(await player.page.locator('#session-recap').count(), 'a member does not see the recap box');
 
-  const res = await guest.page.goto(`${BASE}/campaigns/${cid}/sessions/${sid}`, { waitUntil: 'networkidle' });
-  assert.equal(res.status(), 200, 'a public campaign night did not open for a visitor');
-  assert.match(await guest.page.locator('body').innerText(), /The Drowned Gate/);
+  // A night's page is for members only: a visitor is sent to sign in and is
+  // shown neither the night nor its recap.
+  await guest.page.goto(`${BASE}/campaigns/${cid}/sessions/${sid}`, { waitUntil: 'networkidle' });
+  const seen = await guest.page.locator('body').innerText();
+  assert.doesNotMatch(seen, /The Drowned Gate/, 'a signed-out visitor sees the game night');
   assert.equal(await guest.page.locator('#session-recap').count(), 0, 'a signed-out visitor sees the recap box');
-  assert.doesNotMatch(await guest.page.locator('main').innerText(), /Recap/);
+  assert.doesNotMatch(seen, /Recap/);
   await picture(guest.page, 'calendar-public-night-no-recap', { check: '#1487', about: 'Finished game night seen signed out: no recap box', mask: ['header'] });
 });
