@@ -520,7 +520,7 @@ test('a dropped night saves the right way: one night, the series, or a one-off',
   const run = async (n, how, time) => {
     const { def, calls } = load();
     const v = view(def, [n]);
-    Object.assign(v, { closePop() {}, say() {}, reloadNights() { return Promise.resolve(); } });
+    Object.assign(v, { closePop() {}, say() {}, reloadNights() { return Promise.resolve(); }, _todayIso: () => '2026-10-01' });
     const els = [];
     const form = { dataset: { sid: 's1', from: '2026-10-08', to: '2026-10-10' }, elements: { time: { value: time } },
       querySelector: () => ({}), querySelectorAll: () => els };
@@ -536,6 +536,19 @@ test('a dropped night saves the right way: one night, the series, or a one-off',
   assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-03' }, 'the series start moves by the same two days; an unchanged time is not sent');
   c = await run(night(), 'all', '20:00');
   assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-10', scheduled_time: '20:00' });
+});
+
+test('a night typed onto a day that has passed is refused before anything is sent', () => {
+  const { def, calls } = load();
+  const v = view(def, [night()]);
+  v._todayIso = () => '2026-10-12';
+  const err = { hidden: true, textContent: '' };
+  const form = { dataset: { sid: 's1', from: '2026-10-08', to: '2026-10-10' }, elements: { time: { value: '19:00' } },
+    querySelector: () => err, querySelectorAll: () => [] };
+  v._gnMoveSave(form, 'all');
+  assert.equal(calls.length, 0);
+  assert.equal(err.hidden, false);
+  assert.equal(err.textContent, 'Pick today or a later day.');
 });
 
 test('a night lands on any day from today on, but not on a day the same game night already meets', () => {

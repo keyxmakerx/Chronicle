@@ -212,3 +212,26 @@ func TestMembersNotIn(t *testing.T) {
 		t.Fatalf("membersNotIn = %+v, want bo and cy", got)
 	}
 }
+
+// Each member hears about a move once per channel: one bell and one email.
+func TestMoveInvitees(t *testing.T) {
+	members := []campaigns.CampaignMember{{UserID: "dm"}, {UserID: "yes"}, {UserID: "no"}, {UserID: "quiet"}}
+	ids := func(ms []campaigns.CampaignMember) []string {
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.UserID)
+		}
+		return out
+	}
+	bell, mail := moveInvitees(members, "dm", []string{"yes", "no"}, []string{"yes"})
+	if !reflect.DeepEqual(bell, []string{"quiet"}) {
+		t.Errorf("bell = %v, want only the member who never answered", bell)
+	}
+	if got := ids(mail); !reflect.DeepEqual(got, []string{"no", "quiet"}) {
+		t.Errorf("email = %v, want the member who said no and the one who never answered", got)
+	}
+	bell, mail = moveInvitees(members, "dm", nil, []string{"yes"})
+	if !reflect.DeepEqual(bell, []string{"yes", "no", "quiet"}) || len(mail) != 3 {
+		t.Errorf("with no answers yet everyone but the mover is invited, got bell %v email %v", bell, ids(mail))
+	}
+}

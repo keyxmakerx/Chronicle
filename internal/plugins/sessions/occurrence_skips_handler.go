@@ -62,11 +62,30 @@ func membersNotIn(members []campaigns.CampaignMember, skip []string) []campaigns
 	return out
 }
 
+// moveInvitees splits a moved night's fresh invitation by channel. The
+// "check your answer" bell went to responded and the changed-night email to
+// goingOrMaybe, and only when someone had responded; the mover already
+// knows. It returns who gets the "are you coming?" bell and who the RSVP
+// email.
+func moveInvitees(members []campaigns.CampaignMember, mover string, responded, goingOrMaybe []string) ([]string, []campaigns.CampaignMember) {
+	belled, mailed := []string{mover}, []string{mover}
+	if len(responded) > 0 {
+		belled = append(belled, responded...)
+		mailed = append(mailed, goingOrMaybe...)
+	}
+	var ids []string
+	for _, m := range membersNotIn(members, belled) {
+		ids = append(ids, m.UserID)
+	}
+	return ids, membersNotIn(members, mailed)
+}
+
 // inviteTheRest treats a moved night as a fresh invitation for everyone the
-// "please check your answer" notice doesn't reach: members who never
-// answered or said no get the bell and the RSVP email for the new day, the
-// same as for a new night. A night already over is left alone.
-func (h *Handler) inviteTheRest(c *echo.Context, cc *campaigns.CampaignContext, after *Session, changeSent bool) {
+// move's own notices don't reach, so each member hears once per channel:
+// the "are you coming?" bell goes to whoever didn't get the "check your
+// answer" bell (responded), and the RSVP email to whoever didn't get the
+// changed-night email (going or maybe). A night already over is left alone.
+func (h *Handler) inviteTheRest(c *echo.Context, cc *campaigns.CampaignContext, after *Session, responded []string) {
 	if h.memberLister == nil || after.Status != StatusPlanned {
 		return
 	}
@@ -80,24 +99,14 @@ func (h *Handler) inviteTheRest(c *echo.Context, cc *campaigns.CampaignContext, 
 		slog.Warn("listing members to invite to a moved night", slog.Any("error", err), slog.String("session_id", after.ID))
 		return
 	}
-	// The person who moved it already knows.
 	userID := auth.GetUserID(c)
-	told := []string{userID}
-	if changeSent {
-		told = append(told, aud.UserIDs...)
+	ids, rest := moveInvitees(members, userID, responded, aud.UserIDs)
+	if len(ids) > 0 {
+		if nErr := h.svc.NotifySessionScheduled(ctx, aud.Night, userID, h.resolveDisplayName(ctx, userID), ids); nErr != nil {
+			slog.Error("notifying members of a moved night", slog.String("error", nErr.Error()))
+		}
 	}
-	rest := membersNotIn(members, told)
-	var ids []string
-	for _, m := range rest {
-		ids = append(ids, m.UserID)
-	}
-	if len(ids) == 0 {
-		return
-	}
-	if nErr := h.svc.NotifySessionScheduled(ctx, aud.Night, userID, h.resolveDisplayName(ctx, userID), ids); nErr != nil {
-		slog.Error("notifying members of a moved night", slog.String("error", nErr.Error()))
-	}
-	if h.mailer != nil && h.mailer.IsConfigured(ctx) {
+	if len(rest) > 0 && h.mailer != nil && h.mailer.IsConfigured(ctx) {
 		go h.sendRSVPEmails(context.Background(), aud.Night, mailCampaignOf(cc.Campaign), rest)
 	}
 }

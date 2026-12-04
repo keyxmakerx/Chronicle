@@ -315,7 +315,7 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 		}
 	}
 	if gErr == nil && scheduleMoved(existing, after) {
-		h.inviteTheRest(c, cc, after, len(responded) > 0)
+		h.inviteTheRest(c, cc, after, responded)
 	}
 
 	// If a recurring session was completed, a new session was auto-generated.

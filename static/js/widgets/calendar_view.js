@@ -5616,8 +5616,11 @@
       // A widget torn down mid-drag lets go of the document listeners.
       this._gnDragEnd = function () {
         if (!drag) return;
-        if (drag.ghost) drag.ghost.remove();
-        drag.moving = false;
+        var d = drag;
+        if (d.ghost) d.ghost.remove();
+        d.from.classList.remove('gndragfrom');
+        if (d.over) d.over.classList.remove('gndrop', 'gnnodrop');
+        d.moving = false;
         end(null, false);
       };
     },
@@ -5698,6 +5701,11 @@
       var self = this, night = null, sid = form.dataset.sid, from = form.dataset.from, to = form.dataset.to;
       this.nightsFor(this.view.y, this.view.m).forEach(function (n) { if (n.sessionId === sid && n.date === from) night = n; });
       var time = form.elements.time.value, err = form.querySelector('.gperr');
+      if (to < (this._todayIso() || localIso(new Date()))) {
+        err.textContent = 'Pick today or a later day.';
+        err.hidden = false;
+        return;
+      }
       var base = '/campaigns/' + encodeURIComponent(this.campaignId) + '/sessions/' + encodeURIComponent(sid), req;
       if (how === 'one') {
         req = Chronicle.apiFetch(base + '/move-night', { method: 'POST', body: { occurrenceDate: from, date: to, time: time } });
