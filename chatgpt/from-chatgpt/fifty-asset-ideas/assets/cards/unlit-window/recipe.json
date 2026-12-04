@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "After Closing",
+    "kind": "event",
+    "look": {
+      "shape": "tall",
+      "border": "line",
+      "window": "pointed",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "stars",
+        "colour": "violet",
+        "sign": "moon",
+        "words": "After Closing"
+      },
+      "kinds": [
+        {
+          "key": "omen",
+          "name": "Omen",
+          "colour": "violet",
+          "sign": "crescent"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "Unlit Window",
+    "kindKey": "omen",
+    "corner": "09",
+    "words": "The only unlit window in the row opens a finger’s width. Decide whether you signal from outside or go to the door. Before you choose, ask what either approach might reveal.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": false
+  }
+}

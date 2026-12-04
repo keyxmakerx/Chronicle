@@ -1,0 +1,11 @@
+{
+  "name": "Threefold Bathhouse",
+  "type": "location",
+  "description": "A public bath arranged by temperature and conversation, with three adjoining entrances serving different needs. Host Dena Sol can ask whether the party needs recovery, a neutral meeting, or spare clean water. Each answer points to a named room and one person or resource.",
+  "viewBox": [
+    0,
+    0,
+    240,
+    236
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "body": "#455164",
+  "trim": "#a4755f",
+  "detail": "#cfebef",
+  "key": "hushspool",
+  "name": "Hushspool",
+  "bodyGrey": 136,
+  "trimGrey": 166,
+  "detailGrey": 169,
+  "entry": "A bobbin that pulls the most recent sound in a room into a length of silver thread. A player winds up one sound heard in their presence, such as a password spoken, a bootstep, or a falling cup. Snapping the thread plays it once at its original volume. Hold one sound at a time."
+}

@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "City Turns",
+    "kind": "event",
+    "look": {
+      "shape": "standard",
+      "border": "line",
+      "window": "square",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "plain",
+        "colour": "rose",
+        "sign": "flame",
+        "words": "City Turns"
+      },
+      "kinds": [
+        {
+          "key": "warning",
+          "name": "Warning",
+          "colour": "rose",
+          "sign": "point"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "Wrong Bell",
+    "kindKey": "warning",
+    "corner": "06",
+    "words": "A bell rings at the wrong hour. The Director names a routine that is interrupted. Each person may suggest one cause. The table chooses one lead to follow.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": false
+  }
+}

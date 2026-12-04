@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "Good Neighbours",
+    "kind": "hero",
+    "look": {
+      "shape": "small",
+      "border": "line",
+      "window": "square",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "waves",
+        "colour": "blue",
+        "sign": "anchor",
+        "words": "Good Neighbours"
+      },
+      "kinds": [
+        {
+          "key": "offer",
+          "name": "Offer",
+          "colour": "blue",
+          "sign": "drop"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "Rain Check",
+    "kindKey": "offer",
+    "corner": "07",
+    "words": "Set one conversation aside. Name when you will return to it and one thing you need first. The other person may accept the pause or say why it matters now.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": false
+  }
+}

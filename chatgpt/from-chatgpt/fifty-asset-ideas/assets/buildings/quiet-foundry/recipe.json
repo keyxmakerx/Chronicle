@@ -1,0 +1,11 @@
+{
+  "name": "Quiet Foundry",
+  "type": "location",
+  "description": "A small repair forge insulated with layered sand and wool because its neighbours sleep by day. Smith Vero Ash lets players inspect a broken fitting before naming a price. They can supply a replacement part, bring an example from a matching machine, or leave the job for the next watch.",
+  "viewBox": [
+    0,
+    0,
+    240,
+    236
+  ]
+}

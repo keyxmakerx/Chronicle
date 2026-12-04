@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "Witness Book",
+    "kind": "party",
+    "look": {
+      "shape": "tall",
+      "border": "line",
+      "window": "round",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "lattice",
+        "colour": "slate",
+        "sign": "eye",
+        "words": "Witness Book"
+      },
+      "kinds": [
+        {
+          "key": "evidence",
+          "name": "Evidence",
+          "colour": "slate",
+          "sign": "round"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "Seal Intact",
+    "kindKey": "evidence",
+    "corner": "05",
+    "words": "Say one detail the group has confirmed. Write it down as it was observed. Later, when two accounts disagree, anyone can ask to see that wording again.",
+    "copies": 1,
+    "fate": "play",
+    "askFirst": false
+  }
+}
