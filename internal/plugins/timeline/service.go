@@ -166,15 +166,20 @@ type TimelineService interface {
 	UpdateEventLinkVisibility(ctx context.Context, timelineID, eventID string, input UpdateEventVisibilityInput) error
 
 	// Standalone events. UpdateStandaloneEvent and DeleteStandaloneEvent take
-	// canAuthorDmOnly (Owner or a co-DM grant,
-	// campaigns.CampaignContext.CanAuthorDmOnly) so a caller who cannot
-	// author dm_only content gets the same NotFound a missing id would give
-	// when the stored event is dm_only, regardless of which fields the
-	// request touches.
+	// the writer as a Viewer, so an event the stored visibility or the
+	// per-user rules hide from them answers the same NotFound a missing id
+	// would give, whichever fields the request touches.
 	CreateStandaloneEvent(ctx context.Context, timelineID string, input CreateTimelineEventInput) (*TimelineEvent, error)
 	GetStandaloneEvent(ctx context.Context, eventID string) (*TimelineEvent, error)
-	UpdateStandaloneEvent(ctx context.Context, timelineID, eventID string, input UpdateTimelineEventInput, canAuthorDmOnly bool) error
-	DeleteStandaloneEvent(ctx context.Context, timelineID, eventID string, canAuthorDmOnly bool) error
+	UpdateStandaloneEvent(ctx context.Context, timelineID, eventID string, input UpdateTimelineEventInput, v permissions.Viewer) error
+	DeleteStandaloneEvent(ctx context.Context, timelineID, eventID string, v permissions.Viewer) error
+
+	// RequireVisibleTargets answers NotFound when a write by v would touch
+	// something v's reads do not show: a calendar event to link that v cannot
+	// see, an event or connection already on the timeline that is hidden
+	// from v. Owners and co-DMs pass. It is separate from the write methods
+	// because export and import write through them as a trusted caller.
+	RequireVisibleTargets(ctx context.Context, timelineID, campaignID string, v permissions.Viewer, t WriteTargets) error
 
 	// Entity groups.
 	CreateEntityGroup(ctx context.Context, timelineID string, input CreateEntityGroupInput) (*EntityGroup, error)
@@ -992,7 +997,7 @@ func (s *timelineService) GetStandaloneEvent(ctx context.Context, eventID string
 
 // UpdateStandaloneEvent modifies an existing standalone event.
 // timelineID is checked against the event's owner to prevent IDOR attacks.
-func (s *timelineService) UpdateStandaloneEvent(ctx context.Context, timelineID, eventID string, input UpdateTimelineEventInput, canAuthorDmOnly bool) error {
+func (s *timelineService) UpdateStandaloneEvent(ctx context.Context, timelineID, eventID string, input UpdateTimelineEventInput, v permissions.Viewer) error {
 	e, err := s.repo.GetEvent(ctx, eventID)
 	if err != nil {
 		return fmt.Errorf("get event for update: %w", err)
@@ -1000,11 +1005,11 @@ func (s *timelineService) UpdateStandaloneEvent(ctx context.Context, timelineID,
 	if e == nil || e.TimelineID != timelineID {
 		return apperror.NewNotFound("event not found")
 	}
-	// A stored dm_only event is invisible to a caller who cannot author
-	// dm_only content: answer the same NotFound a missing id would give,
+	// An event hidden from this caller (dm_only, or excluded by its own
+	// per-user rules) answers the same NotFound a missing id would give,
 	// whatever fields this update touches, so this can't be used to confirm
 	// the event exists or to change it without ever seeing it.
-	if e.Visibility == "dm_only" && !canAuthorDmOnly {
+	if !standaloneEventVisibleToViewer(e, v) {
 		return apperror.NewNotFound("event not found")
 	}
 
@@ -1070,7 +1075,7 @@ func (s *timelineService) UpdateStandaloneEvent(ctx context.Context, timelineID,
 
 // DeleteStandaloneEvent removes a standalone event from a timeline.
 // timelineID is checked against the event's owner to prevent IDOR attacks.
-func (s *timelineService) DeleteStandaloneEvent(ctx context.Context, timelineID, eventID string, canAuthorDmOnly bool) error {
+func (s *timelineService) DeleteStandaloneEvent(ctx context.Context, timelineID, eventID string, v permissions.Viewer) error {
 	e, err := s.repo.GetEvent(ctx, eventID)
 	if err != nil {
 		return fmt.Errorf("get event for delete: %w", err)
@@ -1078,14 +1083,96 @@ func (s *timelineService) DeleteStandaloneEvent(ctx context.Context, timelineID,
 	if e == nil || e.TimelineID != timelineID {
 		return apperror.NewNotFound("event not found")
 	}
-	// See UpdateStandaloneEvent: a stored dm_only event answers the same
-	// NotFound a missing id would to a caller who cannot author dm_only
-	// content.
-	if e.Visibility == "dm_only" && !canAuthorDmOnly {
+	// See UpdateStandaloneEvent: an event hidden from this caller answers
+	// the same NotFound a missing id would.
+	if !standaloneEventVisibleToViewer(e, v) {
 		return apperror.NewNotFound("event not found")
 	}
 	if err := s.repo.DeleteEvent(ctx, eventID); err != nil {
 		return fmt.Errorf("delete standalone event: %w", err)
+	}
+	return nil
+}
+
+// standaloneEventVisibleToViewer is the read rule for one standalone event:
+// the same predicate filterEventLinksByUser applies to the merged list.
+func standaloneEventVisibleToViewer(e *TimelineEvent, v permissions.Viewer) bool {
+	if v.SkipsPerUserRules() {
+		return true
+	}
+	return canUserView(e.Visibility, e.VisibilityRules, v.Role(), v.UserID())
+}
+
+// WriteTargets names what a write touches, for RequireVisibleTargets.
+type WriteTargets struct {
+	// LinkEventID is a calendar event about to be linked to the timeline.
+	LinkEventID string
+	// Events are events already on the timeline: Source is "calendar" or
+	// "standalone", ID the event's id.
+	Events []EventRef
+	// ConnectionID is a connection about to be removed; 0 for none.
+	ConnectionID int
+}
+
+// EventRef identifies one event on a timeline.
+type EventRef struct {
+	Source string
+	ID     string
+}
+
+func (s *timelineService) RequireVisibleTargets(ctx context.Context, timelineID, campaignID string, v permissions.Viewer, t WriteTargets) error {
+	if v.SkipsPerUserRules() {
+		return nil
+	}
+	notFound := apperror.NewNotFound("event not found")
+	if t.LinkEventID != "" {
+		tl, err := s.repo.GetByID(ctx, timelineID)
+		if err != nil {
+			return fmt.Errorf("get timeline for link check: %w", err)
+		}
+		// Without the calendar lookup there is no way to tell what the
+		// caller may see, so the link is refused rather than assumed fine.
+		if tl == nil || !tl.HasCalendar() || s.calEventLinkLister == nil {
+			return notFound
+		}
+		refs, err := s.calEventLinkLister.EventsByIDs(ctx, *tl.CalendarID, tl.CampaignID, []string{t.LinkEventID}, v.Role())
+		if err != nil {
+			return fmt.Errorf("resolve event to link: %w", err)
+		}
+		if len(refs) == 0 {
+			return notFound
+		}
+	}
+	if len(t.Events) == 0 && t.ConnectionID == 0 {
+		return nil
+	}
+	visible, err := s.ListTimelineEvents(ctx, timelineID, campaignID, v)
+	if err != nil {
+		return err
+	}
+	seen := make(map[string]bool, len(visible))
+	for _, e := range visible {
+		seen[e.Source+":"+e.EventID] = true
+	}
+	for _, ref := range t.Events {
+		if !seen[ref.Source+":"+ref.ID] {
+			return notFound
+		}
+	}
+	if t.ConnectionID != 0 {
+		conns, err := s.repo.ListConnections(ctx, timelineID)
+		if err != nil {
+			return err
+		}
+		for _, c := range conns {
+			if c.ID == t.ConnectionID {
+				if len(visibleConnections([]EventConnection{c}, visible)) == 0 {
+					return apperror.NewNotFound("connection not found")
+				}
+				return nil
+			}
+		}
+		return apperror.NewNotFound("connection not found")
 	}
 	return nil
 }

@@ -6,6 +6,7 @@ package entities
 // can see, and a save of theirs must never erase what their copy left out.
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/labstack/echo/v5"
@@ -84,6 +85,15 @@ func (h *Handler) servedText(c *echo.Context, cc *campaigns.CampaignContext, ent
 	if cc.CanAuthorDmOnly() {
 		return entry, entryHTML, false
 	}
+	return serveText(c.Request().Context(), h.service, cc.Campaign.ID, int(cc.VisibilityRole()), auth.GetUserID(c), entry, entryHTML)
+}
+
+// serveText is servedText without the web context, so the sync API judges a
+// writer's text by the very same rule. role is the viewer's visibility role.
+func serveText(ctx context.Context, svc EntityService, campaignID string, role int, userID string, entry, entryHTML *string) (*string, *string, bool) {
+	if role >= int(campaigns.RoleOwner) {
+		return entry, entryHTML, false
+	}
 	hidden := sanitize.HasSecrets(deref(entry), deref(entryHTML))
 	if entry != nil {
 		s := sanitize.StripSecretsJSON(*entry)
@@ -94,14 +104,22 @@ func (h *Handler) servedText(c *echo.Context, cc *campaigns.CampaignContext, ent
 		entryHTML = &s
 	}
 	if len(sanitize.MentionIDs(deref(entry))) > 0 || len(sanitize.MentionIDs(deref(entryHTML))) > 0 {
-		n, err := h.service.HideUnviewableMentions(c.Request().Context(), cc.Campaign.ID, int(cc.VisibilityRole()), auth.GetUserID(c), entry, entryHTML)
+		n, err := svc.HideUnviewableMentions(ctx, campaignID, role, userID, entry, entryHTML)
 		if err != nil {
 			slog.Warn("checking which mentioned pages a reader can open failed; all are hidden",
-				slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+				slog.String("campaign_id", campaignID), slog.Any("error", err))
 		}
 		hidden = hidden || n > 0
 	}
 	return entry, entryHTML, hidden
+}
+
+// TextLockedFor reports whether a writer at this visibility role may not save
+// over the stored text, because the copy they are served leaves parts out.
+// It is the check the web editor runs, for the sync API to call.
+func TextLockedFor(ctx context.Context, svc EntityService, campaignID string, role int, userID string, stored, storedHTML *string) bool {
+	_, _, hidden := serveText(ctx, svc, campaignID, role, userID, stored, storedHTML)
+	return hidden
 }
 
 func deref(s *string) string {
@@ -157,6 +175,16 @@ func keepRestrictedFields(stored, incoming map[string]any, keys map[string]struc
 		}
 	}
 	return out
+}
+
+// KeepRestrictedFields is keepRestrictedFields for the sync API.
+func KeepRestrictedFields(stored, incoming map[string]any, keys map[string]struct{}) map[string]any {
+	return keepRestrictedFields(stored, incoming, keys)
+}
+
+// DropRestrictedFields is dropRestrictedFields for the sync API.
+func DropRestrictedFields(patch map[string]any, keys map[string]struct{}) map[string]any {
+	return dropRestrictedFields(patch, keys)
 }
 
 // dropRestrictedFields takes out of a partial save the fields its writer was

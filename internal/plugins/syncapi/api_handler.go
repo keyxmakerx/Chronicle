@@ -672,14 +672,34 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 		}
 	}
 
+	// Below Director the web form refuses a Director-only category, never
+	// makes a page hidden and never sets an owner; so does this route.
+	ctx := c.Request().Context()
+	belowDirector := h.visibilityRoleFor(ctx, c.Param("id"), key.UserID, h.resolveRole(c)) < int(campaigns.RoleOwner)
+	if belowDirector {
+		if et, err := h.entitySvc.GetEntityTypeByID(ctx, req.EntityTypeID); err == nil && et.DMOnly() {
+			return apperror.NewForbidden("only the owner or a Co-DM can add pages to this category")
+		}
+		if v, ok := req.IsPrivate.Get(); ok && v {
+			return apperror.NewForbidden("only the owner or a Co-DM can hide pages")
+		}
+		if req.OwnerUserID != nil && *req.OwnerUserID != "" {
+			return apperror.NewForbidden("only the owner or a Co-DM can set a page's owner")
+		}
+	}
+
 	// An absent is_private falls back to the campaign's DefaultVisibility;
 	// an explicit value from the client wins. See entityPrivacyResolver.
 	if err := h.checkFields(c.Request().Context(), c.Param("id"), req.EntityTypeID, nil, req.FieldsData); err != nil {
 		return err
 	}
 
-	isPrivate := h.newEntityPrivacyResolver(c.Param("id")).
-		resolve(c.Request().Context(), req.IsPrivate)
+	// A writer below Director gets a visible page whatever the default, as on
+	// the web, so the setting is not even read for them.
+	isPrivate := false
+	if !belowDirector {
+		isPrivate = h.newEntityPrivacyResolver(c.Param("id")).resolve(ctx, req.IsPrivate)
+	}
 
 	entity, err := h.entitySvc.Create(c.Request().Context(), c.Param("id"), key.UserID, entities.CreateEntityInput{
 		Name:         req.Name,
@@ -701,6 +721,28 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 		return c.JSON(http.StatusCreated, map[string]any{"id": entity.ID, "name": entity.Name})
 	}
 	return c.JSON(http.StatusCreated, entity)
+}
+
+// textLocked reports whether a writer at visRole may not save over the stored
+// text because the copy they are served leaves parts out. It is the web
+// editor's check, shared from the entities plugin.
+func (h *APIHandler) textLocked(ctx context.Context, entity *entities.Entity, visRole int, userID string, stored, storedHTML *string) bool {
+	return entities.TextLockedFor(ctx, h.entitySvc, entity.CampaignID, visRole, userID, stored, storedHTML)
+}
+
+// withoutRestrictedFields takes from a field patch the keys the writer is not
+// served (GM-only, and owner-only unless they own the page). A nil patch stays
+// nil, because nil means "no field change". The category must load: without
+// it the restricted keys are unknown, so the write is refused.
+func (h *APIHandler) withoutRestrictedFields(ctx context.Context, entity *entities.Entity, patch map[string]any, userID string) (map[string]any, error) {
+	if patch == nil {
+		return nil, nil
+	}
+	et, err := h.entitySvc.GetEntityTypeByID(ctx, entity.EntityTypeID)
+	if err != nil || et == nil {
+		return nil, apperror.NewInternal(fmt.Errorf("failed to load entity type"))
+	}
+	return entities.DropRestrictedFields(patch, entities.RestrictedFieldKeys(entity, et, false, entity.IsOwnedBy(userID))), nil
 }
 
 // applyEntityUpdate writes a sync update whose fields_data is a patch. The
@@ -769,6 +811,20 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 		return apperror.NewForbidden("only the owner or a Co-DM can hide or show pages")
 	}
 
+	// A writer below Director is served the player copy, so their save must
+	// not erase text that copy left out nor change GM-only field values.
+	if visRole := gate.visibilityRole(ctx, entity.CampaignID, userID, role); visRole < int(campaigns.RoleOwner) {
+		if (req.Entry.Present() && h.textLocked(ctx, entity, visRole, userID, entity.Entry, entity.EntryHTML)) ||
+			(req.PlayerNotes != nil && h.textLocked(ctx, entity, visRole, userID, entity.PlayerNotes, entity.PlayerNotesHTML)) {
+			return apperror.NewForbidden("Parts of this text are hidden from players, so only the owner or a Co-DM can edit it.")
+		}
+		if req.FieldsData != nil {
+			if req.FieldsData, err = h.withoutRestrictedFields(ctx, entity, req.FieldsData, userID); err != nil {
+				return err
+			}
+		}
+	}
+
 	// A present fields_data is a patch. It is validated here against the copy
 	// read above, but merged by applyEntityUpdate under the row lock, so a
 	// save to another key made in between is kept.
@@ -825,13 +881,21 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 	if entity.CampaignID != c.Param("id") {
 		return apperror.NewNotFound("entity not found")
 	}
-	if err := h.pageGate().check(ctx, entity.CampaignID, entityID, h.resolveUserID(c), h.resolveRole(c)); err != nil {
+	gate, role, userID := h.pageGate(), h.resolveRole(c), h.resolveUserID(c)
+	if err := gate.check(ctx, entity.CampaignID, entityID, userID, role); err != nil {
 		return err
 	}
 
 	var req apiUpdateFieldsRequest
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request body")
+	}
+	// A writer below Director is not served GM-only values, so their patch
+	// neither changes nor clears them.
+	if gate.visibilityRole(ctx, entity.CampaignID, userID, role) < int(campaigns.RoleOwner) {
+		if req.FieldsData, err = h.withoutRestrictedFields(ctx, entity, req.FieldsData, userID); err != nil {
+			return err
+		}
 	}
 
 	// A player's change comes in under the GM's key, so the key's rights say

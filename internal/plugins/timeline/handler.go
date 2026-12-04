@@ -70,6 +70,24 @@ func (h *Handler) requireTimelineInCampaign(c *echo.Context, timelineID, campaig
 	return middleware.RequireInCampaign(c.Request().Context(), h.svc.GetTimeline, timelineID, campaignID, "timeline")
 }
 
+// requireTimelineForViewer is requireTimelineInCampaign for a route open to a
+// Scribe: the timeline must also be one this caller's reads show them, and one
+// hidden from them answers as missing. The role is the visibility role, so an
+// owner or Co-DM passes.
+func (h *Handler) requireTimelineForViewer(c *echo.Context, cc *campaigns.CampaignContext, timelineID string) (*Timeline, error) {
+	return h.svc.GetTimelineForViewer(c.Request().Context(), timelineID, cc.Campaign.ID, writerViewer(c, cc))
+}
+
+// writerViewer is the caller as a writer: the site admin counts as an owner,
+// matching canAuthorDmOnly on these routes.
+func writerViewer(c *echo.Context, cc *campaigns.CampaignContext) permissions.Viewer {
+	role := cc.VisibilityRole()
+	if cc.IsSiteAdmin && role < int(campaigns.RoleOwner) {
+		role = int(campaigns.RoleOwner)
+	}
+	return permissions.RequestViewer(role, auth.GetUserID(c))
+}
+
 // effectiveRole returns the role to use for content filtering. The
 // view-as-player branch MUST win over the promotion below: an Owner
 // previewing the player experience needs the actual player view, not a
@@ -300,7 +318,7 @@ func (h *Handler) LinkEventAPI(c *echo.Context) error {
 	ctx := c.Request().Context()
 	timelineID := c.Param("tid")
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
@@ -313,6 +331,9 @@ func (h *Handler) LinkEventAPI(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request")
 	}
 
+	if err := h.svc.RequireVisibleTargets(ctx, timelineID, cc.Campaign.ID, writerViewer(c, cc), WriteTargets{LinkEventID: req.EventID}); err != nil {
+		return err
+	}
 	link, err := h.svc.LinkEvent(ctx, timelineID, req.EventID, LinkEventInput{
 		Label:         req.Label,
 		ColorOverride: req.ColorOverride,
@@ -333,10 +354,14 @@ func (h *Handler) UnlinkEventAPI(c *echo.Context) error {
 	timelineID := c.Param("tid")
 	eventID := c.Param("eid")
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
+	if err := h.svc.RequireVisibleTargets(ctx, timelineID, cc.Campaign.ID, writerViewer(c, cc),
+		WriteTargets{Events: []EventRef{{Source: "calendar", ID: eventID}}}); err != nil {
+		return err
+	}
 	if err := h.svc.UnlinkEvent(ctx, timelineID, eventID); err != nil {
 		return err
 	}
@@ -355,7 +380,7 @@ func (h *Handler) CreateStandaloneEventAPI(c *echo.Context) error {
 	timelineID := c.Param("tid")
 	userID := auth.GetUserID(c)
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
@@ -431,7 +456,7 @@ func (h *Handler) UpdateStandaloneEventAPI(c *echo.Context) error {
 	timelineID := c.Param("tid")
 	eventID := c.Param("eid")
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
@@ -495,7 +520,7 @@ func (h *Handler) UpdateStandaloneEventAPI(c *echo.Context) error {
 		Visibility:      visibility,
 		Label:           req.Label,
 		Color:           req.Color,
-	}, canAuthorDmOnly); err != nil {
+	}, writerViewer(c, cc)); err != nil {
 		return err
 	}
 	// The audit payload records what the request CARRIED; an absent key logs
@@ -513,12 +538,11 @@ func (h *Handler) DeleteStandaloneEventAPI(c *echo.Context) error {
 	timelineID := c.Param("tid")
 	eventID := c.Param("eid")
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
-	canAuthorDmOnly := cc.CanAuthorDmOnly() || cc.IsSiteAdmin
-	if err := h.svc.DeleteStandaloneEvent(ctx, timelineID, eventID, canAuthorDmOnly); err != nil {
+	if err := h.svc.DeleteStandaloneEvent(ctx, timelineID, eventID, writerViewer(c, cc)); err != nil {
 		return err
 	}
 	h.logTimelineAudit(c, cc.Campaign.ID, audit.ActionTimelineStandaloneEventDeleted, "timeline_standalone_event", eventID, "",
@@ -584,7 +608,7 @@ func (h *Handler) ListAvailableEventsAPI(c *echo.Context) error {
 	timelineID := c.Param("tid")
 	role := cc.VisibilityRole()
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
@@ -604,7 +628,7 @@ func (h *Handler) LinkAllEventsAPI(c *echo.Context) error {
 	timelineID := c.Param("tid")
 	role := cc.VisibilityRole()
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
@@ -895,7 +919,7 @@ func (h *Handler) UpdateStandaloneEventVisibilityAPI(c *echo.Context) error {
 	if err := h.svc.UpdateStandaloneEvent(ctx, timelineID, eventID, UpdateTimelineEventInput{
 		Visibility:      patch.Of(req.Visibility),
 		VisibilityRules: patch.FromPtr(req.VisibilityRules),
-	}, cc.CanAuthorDmOnly() || cc.IsSiteAdmin); err != nil {
+	}, writerViewer(c, cc)); err != nil {
 		return err
 	}
 	h.logTimelineAudit(c, cc.Campaign.ID, audit.ActionTimelineStandaloneEventUpdated, "timeline_standalone_event", eventID, e.Name,
@@ -1002,7 +1026,7 @@ func (h *Handler) CreateConnectionAPI(c *echo.Context) error {
 	ctx := c.Request().Context()
 	timelineID := c.Param("tid")
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
@@ -1019,6 +1043,10 @@ func (h *Handler) CreateConnectionAPI(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
+	if err := h.svc.RequireVisibleTargets(ctx, timelineID, cc.Campaign.ID, writerViewer(c, cc), WriteTargets{Events: []EventRef{
+		{Source: req.SourceType, ID: req.SourceID}, {Source: req.TargetType, ID: req.TargetID}}}); err != nil {
+		return err
+	}
 	conn, err := h.svc.CreateConnection(ctx, timelineID, CreateConnectionInput{
 		SourceID:   req.SourceID,
 		TargetID:   req.TargetID,
@@ -1044,7 +1072,7 @@ func (h *Handler) DeleteConnectionAPI(c *echo.Context) error {
 	ctx := c.Request().Context()
 	timelineID := c.Param("tid")
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
@@ -1053,6 +1081,9 @@ func (h *Handler) DeleteConnectionAPI(c *echo.Context) error {
 		return err
 	}
 
+	if err := h.svc.RequireVisibleTargets(ctx, timelineID, cc.Campaign.ID, writerViewer(c, cc), WriteTargets{ConnectionID: connID}); err != nil {
+		return err
+	}
 	if err := h.svc.DeleteConnection(ctx, timelineID, connID); err != nil {
 		return err
 	}
@@ -1069,7 +1100,7 @@ func (h *Handler) ListConnectionsAPI(c *echo.Context) error {
 	ctx := c.Request().Context()
 	timelineID := c.Param("tid")
 
-	if _, err := h.requireTimelineInCampaign(c, timelineID, cc.Campaign.ID); err != nil {
+	if _, err := h.requireTimelineForViewer(c, cc, timelineID); err != nil {
 		return err
 	}
 
