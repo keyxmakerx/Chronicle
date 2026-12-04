@@ -32,13 +32,16 @@ func TestDecideLease(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := DecideLease(c.cur, now, c.side, c.user, c.director, c.takeover)
+			got := DecideLease(c.cur, "e1", now, c.side, c.user, c.director, c.takeover)
 			if got.Verdict != c.want {
 				t.Fatalf("verdict = %v, want %v", got.Verdict, c.want)
 			}
 			if got.Verdict == LeaseGranted || got.Verdict == LeaseRenewed {
 				if !got.Lease.ExpiresAt.Equal(now.Add(LevelUpLeaseTTL)) {
 					t.Fatalf("expiry = %v, want now + ttl", got.Lease.ExpiresAt)
+				}
+				if got.Lease.EntityID != "e1" {
+					t.Fatalf("entity = %q, want e1", got.Lease.EntityID)
 				}
 				if got.Lease.Side != c.side || got.Lease.UserID != c.user {
 					t.Fatalf("lease = %+v, want held by %s/%s", got.Lease, c.side, c.user)
