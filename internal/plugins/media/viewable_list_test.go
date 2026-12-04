@@ -1,0 +1,142 @@
+package media
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
+)
+
+// listingMediaService serves a fixed campaign list in pages, so the walk and
+// the paging of ListViewableMedia can be checked.
+type listingMediaService struct {
+	fakeAccessMediaService
+	files []MediaFile
+	refs  map[string][]MediaRef
+}
+
+func (l *listingMediaService) FindReferences(_ context.Context, _, id string) ([]MediaRef, error) {
+	return l.refs[id], nil
+}
+
+func (l *listingMediaService) ListCampaignMedia(_ context.Context, _ string, page, perPage int) ([]MediaFile, int, error) {
+	start := (page - 1) * perPage
+	if start >= len(l.files) {
+		return nil, len(l.files), nil
+	}
+	end := start + perPage
+	if end > len(l.files) {
+		end = len(l.files)
+	}
+	return l.files[start:end], len(l.files), nil
+}
+
+func listFixture() (*Handler, string) {
+	camp := testCampaignID
+	mk := func(id string) MediaFile {
+		return MediaFile{ID: id, CampaignID: &camp, CampaignIsPublic: boolPtr(false)}
+	}
+	svc := &listingMediaService{
+		files: []MediaFile{mk("plain"), mk("secret"), mk("shown")},
+		refs: map[string][]MediaRef{
+			"secret": {{EntityID: "ent-hidden"}},
+			"shown":  {{EntityID: "ent-visible"}},
+		},
+	}
+	h := &Handler{
+		memberChecker: &stubMemberChecker{
+			members: map[string]map[string]bool{camp: {"scribe": true, "owner": true}},
+			roles:   map[string]map[string]int{camp: {"scribe": 2, "owner": 3}},
+		},
+		service:          svc,
+		entityVisibility: &fakeEntityVisibilityFilter{viewableIDs: map[string]bool{"ent-visible": true}},
+	}
+	return h, camp
+}
+
+// A Scribe's picture list leaves out pictures used only on pages they cannot
+// see, with the total and the paging counting only what is listed; a Director
+// gets every picture.
+func TestListViewableMedia(t *testing.T) {
+	tests := []struct {
+		name    string
+		user    string
+		page    int
+		perPage int
+		want    []string
+		total   int
+	}{
+		{"scribe sees only viewable", "scribe", 1, 10, []string{"plain", "shown"}, 2},
+		{"scribe second page", "scribe", 2, 1, []string{"shown"}, 2},
+		{"scribe past the end", "scribe", 3, 1, nil, 2},
+		{"owner sees all", "owner", 1, 10, []string{"plain", "secret", "shown"}, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, camp := listFixture()
+			files, total, err := h.ListViewableMedia(context.Background(), camp, tt.user, nil, tt.page, tt.perPage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if total != tt.total {
+				t.Errorf("total = %d, want %d", total, tt.total)
+			}
+			var got []string
+			for _, f := range files {
+				got = append(got, f.ID)
+			}
+			if len(got) != len(tt.want) {
+				t.Fatalf("listed %v, want %v", got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Fatalf("listed %v, want %v", got, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// A valid link bound to a Scribe's session still goes through the page rule,
+// so a link minted before a page was hidden stops working; a Director's link,
+// and the cookieless link the sync API mints, are unchanged.
+func TestSessionSignedLinkRunsPageRule(t *testing.T) {
+	tests := []struct {
+		name    string
+		user    string
+		viewer  func(user string) string
+		visible bool
+		deny    bool
+	}{
+		{"scribe session link, page hidden", "scribe", ViewerSession, false, true},
+		{"scribe session link, page visible", "scribe", ViewerSession, true, false},
+		{"owner session link, page hidden", "owner", ViewerSession, false, false},
+		{"api key link", "", func(string) string { return ViewerAPIKey }, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, _ := listFixture()
+			h.signer = NewURLSigner("s")
+			vis := map[string]bool{}
+			if tt.visible {
+				vis["ent-x"] = true
+			}
+			h.entityVisibility = &fakeEntityVisibilityFilter{viewableIDs: vis}
+			h.service.(*listingMediaService).refs["secret"] = []MediaRef{{EntityID: "ent-x"}}
+			file := h.service.(*listingMediaService).files[1]
+			expires, sig := signMediaURL(t, h.signer, file.ID, tt.viewer(tt.user), time.Hour)
+			var session *auth.Session
+			if tt.user != "" {
+				session = &auth.Session{UserID: tt.user}
+			}
+			c := newAccessTestContext(map[string]string{"expires": expires, "sig": sig}, session)
+			err := accessErr(h.checkMediaAccess(c, &file, false, ""))
+			if tt.deny {
+				mustDeny(t, err, tt.name)
+			} else {
+				mustAllow(t, err, tt.name)
+			}
+		})
+	}
+}

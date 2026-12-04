@@ -253,23 +253,43 @@ func TestCalendarInstanceBase_DefaultInstance(t *testing.T) {
 }
 
 func TestCalendarInstanceBase_ListInstances(t *testing.T) {
+	rules := `{"allowed_users":["u-other"]}`
 	calRepo := &fakeCalendarRepo{
 		listByCampaignFn: func(_ context.Context, campaignID string) ([]Calendar, error) {
 			return []Calendar{
 				{ID: "cal-a", CampaignID: campaignID, Name: "Visible", Visibility: "everyone"},
 				{ID: "cal-b", CampaignID: campaignID, Name: "Hidden", Visibility: "dm_only"},
+				{ID: "cal-c", CampaignID: campaignID, Name: "Other player's", Visibility: "everyone", VisibilityRules: &rules},
 			}, nil
 		},
 	}
-	svc := newTestCalendarService(calRepo, nil, nil, nil)
-	wt := NewCalendarWidgetType(svc)
-
-	refs, err := wt.ListInstances(context.Background(), testCampaignA, int(permissions.RoleScribe))
-	if err != nil {
-		t.Fatalf("ListInstances: %v", err)
+	tests := []struct {
+		name string
+		role int
+		user string
+		want []string
+	}{
+		{"scribe sees neither the Director's nor another player's", permissions.RoleScribe, "u-1", []string{"cal-a"}},
+		{"the player the calendar is for", permissions.RolePlayer, "u-other", []string{"cal-a", "cal-c"}},
+		{"no member named gets the least", permissions.RolePlayer, "", []string{"cal-a"}},
+		{"director sees all", permissions.RoleOwner, "u-dm", []string{"cal-a", "cal-b", "cal-c"}},
 	}
-	if len(refs) != 2 {
-		t.Errorf("ListInstances (Scribe-gated picker route, system-trusted read) = %d refs, want 2 (both calendars)", len(refs))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wt := NewCalendarWidgetType(newTestCalendarService(calRepo, nil, nil, nil))
+			ctx := widgetbindings.WithViewer(context.Background(), tt.user)
+			refs, err := wt.ListInstances(ctx, testCampaignA, tt.role)
+			if err != nil {
+				t.Fatalf("ListInstances: %v", err)
+			}
+			var got []string
+			for _, r := range refs {
+				got = append(got, r.ID)
+			}
+			if strings.Join(got, ",") != strings.Join(tt.want, ",") {
+				t.Errorf("listed %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

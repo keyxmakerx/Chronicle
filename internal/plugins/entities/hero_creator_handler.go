@@ -374,7 +374,7 @@ func (h *Handler) OwnEntries(c *echo.Context) error {
 	// The way back is a page of this campaign only: the character the entry
 	// is for, when the viewer may edit it, or the hero creator.
 	if id := c.QueryParam("for"); id != "" {
-		if e, err := h.service.GetByID(c.Request().Context(), id); err == nil && e.CampaignID == cc.Campaign.ID &&
+		if e, err := h.viewableCampaignEntity(c, cc, id); err == nil &&
 			CanEditIdentity(cc.MemberRole, e, auth.GetUserID(c)) {
 			view.ForID, view.ForName = e.ID, e.Name
 		}

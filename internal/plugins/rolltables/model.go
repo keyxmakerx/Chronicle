@@ -52,3 +52,19 @@ type Entry struct {
 func emptyDocument() Document {
 	return Document{Tables: []Table{}}
 }
+
+// ForViewer is the document a viewer may read: a Director-only table is for
+// the owner and Co-DMs, so a reader below them gets a copy without it. The
+// input is never changed.
+func (d Document) ForViewer(director bool) Document {
+	if director {
+		return d
+	}
+	out := Document{Tables: make([]Table, 0, len(d.Tables))}
+	for _, t := range d.Tables {
+		if t.Visibility != VisibilityDMOnly {
+			out.Tables = append(out.Tables, t)
+		}
+	}
+	return out
+}

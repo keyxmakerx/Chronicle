@@ -853,6 +853,17 @@ func (h *Handler) checkBaseMediaAccess(c *echo.Context, file *MediaFile, isThumb
 		}
 	}
 
+	// A signature bound to a signed-in session proves the link was minted for
+	// that person, not that the page showing the picture is still visible to
+	// them; below Director the page rule runs as it does for an unsigned
+	// request. A cookieless link (the sync API's) cannot name its holder, so
+	// those are filtered where they are minted.
+	if signatureValid && presentedViewer != ViewerAnonymous {
+		if err := h.checkSessionSignedAccess(c, file); err != nil {
+			return err
+		}
+	}
+
 	// Defense-in-depth: for private campaigns, also require authenticated
 	// campaign membership if no signed URL was validated above. A valid
 	// signature (HMAC-SHA256 over a server-side secret) is itself proof of
@@ -1318,13 +1329,15 @@ func (h *Handler) CampaignMediaList(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	// With nothing to leave out this is the plain list, exactly as before.
+	// Below Director only pictures the viewer may open are listed, by the
+	// same rule the media server applies to a fetch; a Director gets the
+	// plain list.
 	var files []MediaFile
 	var total int
-	if len(hidden) == 0 {
+	if cc.CanAuthorDmOnly() {
 		files, total, err = h.service.ListCampaignMedia(ctx, cc.Campaign.ID, page, perPage)
 	} else {
-		files, total, err = h.service.ListCampaignMediaExcluding(ctx, cc.Campaign.ID, hidden, page, perPage)
+		files, total, err = h.ListViewableMedia(ctx, cc.Campaign.ID, auth.GetUserID(c), hidden, page, perPage)
 	}
 	if err != nil {
 		return err

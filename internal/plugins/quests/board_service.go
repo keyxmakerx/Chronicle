@@ -85,7 +85,7 @@ func (s *boardService) requireHome(ctx context.Context, campaignID string, h Hom
 		if h.EntityID != "" {
 			return errNotFound("category")
 		}
-		ok, err := s.types.TypeInCampaign(ctx, campaignID, h.TypeID, v.IsScribe())
+		ok, err := s.types.TypeInCampaign(ctx, campaignID, h.TypeID, v.IsDM)
 		if err != nil {
 			return apperrorInternal(err)
 		}
@@ -158,8 +158,9 @@ func (s *boardService) Homes(ctx context.Context, campaignID string, v Viewer) (
 	sort.Ints(typeIDs)
 	out := make([]HomeView, 0, len(homes))
 	for _, id := range typeIDs {
-		// A DM-only category's boards are not listed to players.
-		if !v.IsScribe() {
+		// A DM-only category's boards are for the owner and Co-DMs, the same
+		// rule its pages follow; a Scribe sees what players see.
+		if !v.IsDM {
 			ok, err := s.types.TypeInCampaign(ctx, campaignID, id, false)
 			if err != nil {
 				return nil, apperrorInternal(err)

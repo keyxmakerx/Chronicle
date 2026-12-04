@@ -488,8 +488,8 @@ func (h *Handler) NewForm(c *echo.Context) error {
 	// Pre-fill parent if ?parent_id= is set (from "Create sub-page" button).
 	var parentEntity *Entity
 	if parentID := c.QueryParam("parent_id"); parentID != "" {
-		parent, err := h.service.GetByID(c.Request().Context(), parentID)
-		if err == nil && parent.CampaignID == cc.Campaign.ID {
+		// A parent the viewer cannot see is left off, so the form never names it.
+		if parent, err := h.viewableCampaignEntity(c, cc, parentID); err == nil {
 			parentEntity = parent
 		}
 	}
@@ -4645,6 +4645,22 @@ func (h *Handler) campaignEntity(c *echo.Context, cc *campaigns.CampaignContext,
 	return entity, nil
 }
 
+// viewableCampaignEntity is campaignEntity for a caller who must be able to see
+// the page: one they cannot see reads as missing, before anything is changed
+// or its name is spoken. The visibility role is the promoted one, so a Co-DM
+// reaches a Director-only page as they can open it.
+func (h *Handler) viewableCampaignEntity(c *echo.Context, cc *campaigns.CampaignContext, entityID string) (*Entity, error) {
+	entity, err := h.campaignEntity(c, cc, entityID)
+	if err != nil {
+		return nil, err
+	}
+	access, err := h.service.CheckEntityAccess(c.Request().Context(), entity.ID, int(cc.VisibilityRole()), auth.GetUserID(c))
+	if err != nil || !access.CanView {
+		return nil, apperror.NewNotFound("entity not found")
+	}
+	return entity, nil
+}
+
 // SetCharacterOwner hands a character to a member, or takes it back, from the
 // Characters page's Players list. Scribe+ (the route enforces it).
 //
@@ -4665,7 +4681,7 @@ func (h *Handler) SetCharacterOwner(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request")
 	}
 	ctx := c.Request().Context()
-	entity, err := h.campaignEntity(c, cc, req.EntityID)
+	entity, err := h.viewableCampaignEntity(c, cc, req.EntityID)
 	if err != nil {
 		return err
 	}
@@ -4711,7 +4727,7 @@ func (h *Handler) SetCharacterPlayable(c *echo.Context) error {
 		return apperror.NewBadRequest("playable must be 1 or 0")
 	}
 	// The service re-checks the campaign; loading first gives the notice a name.
-	entity, err := h.campaignEntity(c, cc, req.EntityID)
+	entity, err := h.viewableCampaignEntity(c, cc, req.EntityID)
 	if err != nil {
 		return err
 	}

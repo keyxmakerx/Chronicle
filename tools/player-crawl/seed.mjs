@@ -593,6 +593,40 @@ export async function seed(base, log = console.log) {
     postProbes.push({ path: `${C}/cutscenes/showings/${shid}/moments/0/answer`, who: ['other player', 'scribe', 'signedout'] });
   });
 
+  // 14b. Director-only things a Scribe, who edits pages, must not read either.
+  await step('notice boards of the Director-only category', async () => {
+    const adv = typeId('Adventures');
+    if (!adv) throw new Error('no Adventures category on this campaign');
+    const name = m('ADVBOARD', 'name of a notice board in the Director-only Adventures category');
+    must(await postJSON(`${C}/category-boards/${adv}/boards`, { name, who: 'dm' }), 'board');
+    ids.advType = adv;
+    extraUrls.push(`${C}/category-boards/${adv}`);
+  });
+
+  await step('a rolling table for the Director only', async () => {
+    const name = m('DMTABLE', 'name of a rolling table marked Director only');
+    const entry = m('DMTABLEENTRY', 'a line on a rolling table marked Director only');
+    must(await putJSON(`${C}/roll-tables`, { tables: [{ id: 'dm-table', name, visibility: 'dm_only', entries: [{ name: entry, brief: '', weight: 1 }] }] }), 'roll tables');
+  });
+
+  await step('a picture used only on a hidden page', async () => {
+    if (!ids.hidden) throw new Error('needs the hidden page');
+    const file = m('DMPICTURE', 'file name of a picture used only on a hidden page');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    r = await owner.upload('/media/upload', { campaign_id: cid, usage_type: 'attachment' }, png, file + '.png');
+    if (r.status >= 400) throw new Error('picture upload -> ' + r.status + ' ' + r.text.slice(0, 120));
+    const pic = JSON.parse(r.text).id;
+    if (!pic) throw new Error('no picture id in the answer');
+    must(await putJSON(`${C}/entities/${ids.hidden}/image`, { image_path: pic }), 'page picture');
+    pictureUrls.push(`/media/${pic}`, `/media/${pic}/thumb/300`);
+  });
+
+  // The create form and the own-entries page name a page only to someone who may see it.
+  await step('page names asked for by id', async () => {
+    if (!ids.hidden) throw new Error('needs the hidden page');
+    extraUrls.push(`${C}/entities/new?parent_id=${ids.hidden}`, `${C}/entities/new?sheet=1&parent_id=${ids.hidden}`, `${C}/characters/entries?for=${ids.hidden}`);
+  });
+
   // 15. Make the campaign public so the signed-out walk sees what a stranger can.
   await step('public campaign', async () => {
     must(await owner.put(C, { json: { name: 'Crawl ' + RUN, description: '', is_public: true } }), 'update campaign');

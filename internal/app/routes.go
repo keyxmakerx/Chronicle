@@ -5067,6 +5067,8 @@ func (a *App) RegisterRoutes() {
 	mediaAPIHandler.SetMapImageGuard(mapsService)
 	// A link the module hands to every player is for a file any player could open.
 	mediaAPIHandler.SetPlayerMediaCheck(mediaHandler)
+	// A Scribe's picture list holds only pictures their pages let them see.
+	mediaAPIHandler.SetViewableMediaLister(mediaHandler)
 	// The decks service is built here, ahead of its routes, because the media
 	// server must be able to refuse a card's picture from the first request. It
 	// asks even where the decks plugin is degraded: a campaign with no decks
@@ -6199,8 +6201,14 @@ func (a *App) RegisterRoutes() {
 	// --- WASM Runtime (Layer 3 Logic Extensions) ---
 	// Wire the WASM plugin manager with read-only host functions that let
 	// sandboxed WASM plugins query entities, calendar, and tags.
+	// Every host call acts for the member who made the call: a page they cannot
+	// see reads as missing and a write needs their own edit right. A hook the
+	// server fires has no member and keeps full authority (see wasmViewer).
 	wasmEntityInCampaign := func(ctx context.Context, campaignID, entityID string) (*entities.Entity, error) {
-		return entityInCampaign(ctx, entityService, campaignID, entityID)
+		return entityForCaller(ctx, entityService, campaignID, entityID, false)
+	}
+	wasmEntityEditable := func(ctx context.Context, campaignID, entityID string) (*entities.Entity, error) {
+		return entityForCaller(ctx, entityService, campaignID, entityID, true)
 	}
 	wasmEntityReader := extensions.NewWASMEntityAdapter(
 		// get_entity: returns entity JSON by ID.
@@ -6213,7 +6221,8 @@ func (a *App) RegisterRoutes() {
 		},
 		// search_entities: returns matching entities as JSON array.
 		func(ctx context.Context, campaignID, query string, limit int) (json.RawMessage, error) {
-			results, _, err := entityService.Search(ctx, campaignID, query, 0, int(campaigns.RoleOwner), "", entities.ListOptions{Page: 1, PerPage: limit})
+			role, userID := wasmViewer(ctx)
+			results, _, err := entityService.Search(ctx, campaignID, query, 0, role, userID, entities.ListOptions{Page: 1, PerPage: limit})
 			if err != nil {
 				return nil, err
 			}
@@ -6225,7 +6234,8 @@ func (a *App) RegisterRoutes() {
 			if err != nil {
 				return nil, err
 			}
-			return json.Marshal(types)
+			role, _ := wasmViewer(ctx)
+			return json.Marshal(entities.TypesForViewer(types, role))
 		},
 	)
 
@@ -6247,7 +6257,7 @@ func (a *App) RegisterRoutes() {
 	wasmTagReader := extensions.NewWASMTagAdapter(
 		// list_tags: returns all campaign tags as JSON.
 		func(ctx context.Context, campaignID string) (json.RawMessage, error) {
-			tags, err := tagService.ListByCampaign(ctx, campaignID, true)
+			tags, err := tagService.ListByCampaign(ctx, campaignID, wasmSeesDirectorContent(ctx))
 			if err != nil {
 				return nil, err
 			}
@@ -6262,7 +6272,7 @@ func (a *App) RegisterRoutes() {
 	wasmHostEnv.SetEntityWriter(extensions.NewWASMEntityWriteAdapter(
 		// update_entity_fields: unmarshal JSON fields and delegate to entity service.
 		func(ctx context.Context, campaignID, entityID string, fieldsData json.RawMessage) error {
-			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
+			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
 				return err
 			}
 			var fields map[string]any
@@ -6290,18 +6300,18 @@ func (a *App) RegisterRoutes() {
 			if err := json.Unmarshal(tagIDsJSON, &tagIDs); err != nil {
 				return fmt.Errorf("invalid tag_ids JSON: %w", err)
 			}
-			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
+			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
 				return err
 			}
 			ctx = changesource.With(ctx, changesource.Source{Kind: changesource.KindExtension})
 			return tagService.SetEntityTags(ctx, entityID, campaignID, tagIDs)
 		},
-		// get_entity_tags: return tags as JSON (include DM-only for WASM plugins).
+		// get_entity_tags: return tags as JSON (DM-only ones only for a Director).
 		func(ctx context.Context, campaignID, entityID string) (json.RawMessage, error) {
 			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
 				return nil, err
 			}
-			entityTags, err := tagService.GetEntityTags(ctx, entityID, true)
+			entityTags, err := tagService.GetEntityTags(ctx, entityID, wasmSeesDirectorContent(ctx))
 			if err != nil {
 				return nil, err
 			}

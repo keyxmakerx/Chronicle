@@ -19,3 +19,15 @@ func TestRegisterRoutesWiresPlayerMediaCheck(t *testing.T) {
 		t.Error("RegisterRoutes no longer wires the player audience check onto the sync media API")
 	}
 }
+
+// A Scribe's sync picture list is filtered by the media server's per-picture
+// rule; unwired, it would list every picture with a cookieless link.
+func TestRegisterRoutesWiresViewableMediaLister(t *testing.T) {
+	src, err := os.ReadFile("routes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "mediaAPIHandler.SetViewableMediaLister(mediaHandler)") {
+		t.Error("RegisterRoutes no longer wires the per-viewer picture list onto the sync media API")
+	}
+}
