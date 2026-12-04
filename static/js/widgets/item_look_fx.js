@@ -535,9 +535,12 @@ Stage.prototype.frame = function (dt) {
 Stage.prototype.breath = function (g, pose, A, Tg, tm, col) {
   var L = this.look, c2 = L.color2 || col, glowC = mix(col, c2, 0.5), u, k, a, x, y, rx, ry;
   g.globalCompositeOperation = 'lighter';
-  if (this.mode === 'idle') {
-    g.globalAlpha = 0.22; g.drawImage(sprite(glowC), pose.x - 62, pose.y - 62, 124, 124);
-  } else {
+  // The resting glow eases in and out as the stage changes mode, so it never blinks.
+  // A stage that opens at rest, or with motion off, shows it at once.
+  if (this.breathMode !== this.mode) { this.breathSince = this.breathMode ? this.t : this.t - 1; this.breathMode = this.mode; }
+  var held = motionLevel() === 'off' ? 1 : this.t - this.breathSince, rest = this.mode === 'idle' ? Math.min(1, held / 0.5) : Math.max(0, 1 - held / 0.3);
+  if (rest > 0) { g.globalAlpha = 0.22 * rest; g.drawImage(sprite(glowC), pose.x - 62, pose.y - 62, 124, 124); }
+  if (this.mode !== 'idle') {
     u = (this.mt - (this.mode === 'use' ? tm.motion : 0)) / 1.25;
     a = u < 0 ? 0 : u <= 1 ? 1 - 0.5 * u : 0.5 * (1 - (u - 1) / 0.35);
     if (a > 0) {
