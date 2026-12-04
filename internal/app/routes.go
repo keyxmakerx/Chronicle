@@ -4996,13 +4996,21 @@ func (a *App) RegisterRoutes() {
 	// Told after each stored draw, deal and play; the Homebrew service joins it
 	// below, once it exists.
 	decksStory := newDecksStory(decksOn)
+	// Fate cards bend a roll through the roll log, which is built later; it is
+	// bound there.
+	decksBender := &decksRollBender{}
+	cardRules := &decksCardRules{sheet: entityService}
 	decksOpts := []decks.Option{
+		decks.WithRollBender(decksBender),
 		decks.WithPictures(&decksPictureAdapter{svc: mediaService}),
 		decks.WithNotifier(decksLive), decks.WithBell(&decksBellAdapter{notify: sessionsService}),
 		decks.WithFacts(decksFacts), decks.WithMoments(decks.NewMomentRepository(a.DB)),
 		decks.WithMomentNotifier(decksLive), decks.WithPoke(decksWatch.Poke),
 		decks.WithSwitch(decksOn), decks.WithStory(decksStory), decks.WithAsks(decksStory),
 		decks.WithScreen(decks.NewScreenRepository(a.DB)),
+		// A card's number and condition effects are Homebrew rules; the Workshop
+		// joins decksCardRules below, once it exists.
+		decks.WithCardRules(cardRules),
 	}
 	// "From a rolling table" is offered only while the rolling tables plugin is
 	// healthy; without it the option says so and a create is refused.
@@ -7306,6 +7314,15 @@ func (a *App) RegisterRoutes() {
 		rollsHandler := rolls.NewHandler(rollsSvc)
 		rollsPower = &rollsPowerAdapter{sys: systemHandler, entities: entityService, characters: characterListService}
 		rollsHandler.SetPowerRolls(rollsPower)
+		// A fate card plays on a power roll: the roll log learns which rolls
+		// are one from the system, and the deck service is given the log.
+		if p, ok := rollsSvc.(interface{ SetPowerRules(rolls.PowerRulesSource) }); ok {
+			p.SetPowerRules(&rollsPowerRulesAdapter{sys: systemHandler})
+		}
+		if p, ok := rollsSvc.(interface{ SetHeroPower(rolls.HeroPowerSource) }); ok {
+			p.SetHeroPower(rollsPower)
+		}
+		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
 		// The campaign's dice are a "Dice" tab on the Customize page; the
@@ -7451,9 +7468,11 @@ func (a *App) RegisterRoutes() {
 		Slug:     decks.PluginSlug,
 		StaticFS: echo.MustSubFS(decks.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
-			{Name: "deck-cards", Scripts: []string{"js/deck_cards.js"}},
-			{Name: "deck-workshop", Scripts: []string{"js/deck_cards.js", "js/deck_workshop.js"}},
-			{Name: "deck-hand", Scripts: []string{"js/deck_cards.js", "js/deck_hand.js"}},
+			// deck_effects.js is the hook for what a played card did to a hero
+			// (the notice, the marks, Undo); it loads wherever a card does.
+			{Name: "deck-cards", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js"}},
+			{Name: "deck-workshop", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js", "js/deck_workshop.js"}},
+			{Name: "deck-hand", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js", "js/deck_hand.js"}},
 		},
 	})
 	// aiDecks stays nil while the plugin is degraded, so its AI part is left
@@ -7535,6 +7554,7 @@ func (a *App) RegisterRoutes() {
 		craftingRespites.homebrew = homebrewSvc
 		craftingRolls.bindHomebrew(homebrewSvc)
 		decksStory.bindHomebrew(homebrewSvc)
+		cardRules.bind(homebrewSvc)
 		// A saved recipe is placed with the Customizer only while the
 		// block that shows it exists.
 		if trackersSvc != nil {
@@ -7585,6 +7605,12 @@ func (a *App) RegisterRoutes() {
 			SetFightListener(encounters.FightListener)
 		}); ok && craftingFights != nil {
 			l.SetFightListener(craftingFights)
+		}
+		// A fight that starts deals each hero their fate cards.
+		if l, ok := runSvc.(interface {
+			SetStartListener(encounters.StartListener)
+		}); ok && a.PluginHealth.IsHealthy(decks.PluginSlug) {
+			l.SetStartListener(&decksFightDeal{svc: decksSvc, on: decksOn})
 		}
 		encounters.RegisterRunRoutes(e, encounters.NewRunHandler(runSvc), campaignService, authService)
 	} else {

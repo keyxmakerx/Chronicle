@@ -146,6 +146,32 @@ func (h *Handler) RunHeld(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// Undo handles POST /campaigns/:id/homebrew/runs/:run/undo.
+func (h *Handler) Undo(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.Undo(c.Request().Context(), cid, c.Param("run"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// SheetChanges handles GET /campaigns/:id/homebrew/sheet-changes?hero=<id>.
+func (h *Handler) SheetChanges(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.SheetChanges(c.Request().Context(), cid, c.QueryParam("hero"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
 // Dismiss handles POST /campaigns/:id/homebrew/runs/:run/dismiss.
 func (h *Handler) Dismiss(c *echo.Context) error {
 	cid, v, err := viewerFrom(c)

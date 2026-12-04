@@ -348,6 +348,7 @@ func (r *request) momentView(m Moment, members map[string]Member) (MomentView, e
 	}
 	j := r.s.judgeFor(r.ctx, r.cid, d)
 	nm := r.s.newNamer(r.ctx, r.cid, d, r.v)
+	card = r.s.withRuleEffects(r.ctx, r.cid, []Card{card})[0]
 	dc := r.s.directorCardOf(card, j, nm, r.s.newTestChecker(r.ctx, r.cid, d))
 	out := MomentView{ID: m.ID, DeckID: d.ID, DeckName: d.Name, DeckKind: d.Kind, Notice: d.Settings.Notice, Card: &dc,
 		SubjectID: m.SubjectID, FitCount: m.FitCount, Reading: m.Reading.Text, ReadingSource: m.Reading.Source,

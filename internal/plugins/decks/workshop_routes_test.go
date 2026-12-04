@@ -329,6 +329,7 @@ func TestRulesHaveOneBlankPerSettingsKey(t *testing.T) {
 	want := map[string][]string{
 		"draws": drawsValues, "knows": knowsValues, "othersSee": othersSeeValues, "arrives": arrivesValues,
 		"fate": fateValues, "empty": emptyValues, "notice": noticeValues, "discard": {"false", "true"},
+		"fightDeal": {"0", "1", "2", "3", "4", "5"},
 	}
 	seen := map[string]bool{}
 	for _, g := range ruleGroups() {
@@ -372,6 +373,25 @@ func TestRulesHaveOneBlankPerSettingsKey(t *testing.T) {
 		if ruleValue(s, k) == "" {
 			t.Errorf("ruleValue(%s) is empty", k)
 		}
+	}
+}
+
+// The Rules tab says when a fight deals cards and shows the deck's own number.
+func TestRulesTabHasTheFightDealSentence(t *testing.T) {
+	r := newWorkshopRig(t, true)
+	body := r.get("/campaigns/camp-1/decks/workshop/"+r.deck+"/rules", "u-dir", "HX-Request", "true").Body.String()
+	for _, want := range []string{"When a fight starts, deal each hero", `data-rule="fightDeal"`, `<option value="0" selected>0 cards</option>`, `<option value="5">5 cards</option>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Rules tab lacks %q", want)
+		}
+	}
+	d := r.fx.repo.decks[r.deck]
+	if _, err := r.fx.svc.Update(bg, camp, r.deck, r.fx.dir, UpdateDeckInput{Version: patchOf(d.Version), Settings: patchOf(SettingsInput{FightDeal: ptr(3)})}); err != nil {
+		t.Fatal(err)
+	}
+	body = r.get("/campaigns/camp-1/decks/workshop/"+r.deck+"/rules", "u-dir", "HX-Request", "true").Body.String()
+	if !strings.Contains(body, `<option value="3" selected>3 cards</option>`) || strings.Contains(body, `<option value="0" selected>`) {
+		t.Error("the blank does not show the deck's own number")
 	}
 }
 

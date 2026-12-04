@@ -66,6 +66,10 @@ func TestCardEventMatch(t *testing.T) {
 		{"wrong deck, right card", `{"deck":"Boons","card":"Second wind"}`, false},
 		{"a part of a name is not the name", `{"card":"Second"}`, false},
 		{"absent args", ``, true},
+		{"the card's id", `{"cardId":"c1"}`, true},
+		{"another card's id", `{"cardId":"c2"}`, false},
+		{"an id wins over a name that was renamed", `{"cardId":"c1","card":"Old name"}`, true},
+		{"an id wins over a name that happens to match", `{"cardId":"c2","card":"Second wind"}`, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -264,5 +268,22 @@ func TestCardEventsRunOffTheMovesGoroutineByDefault(t *testing.T) {
 	<-done
 	if len(rec.fired) != 1 {
 		t.Errorf("fired %+v", rec.fired)
+	}
+}
+
+// A card id means something only in the campaign it was made in: a save takes
+// a real id, a malformed one is refused, and a shared recipe drops it.
+func TestCardPlayedIDChecksAndShare(t *testing.T) {
+	const id = "0b0f0e0a-1111-4222-8333-444455556666"
+	got, err := checkCardPlayed(context.Background(), "c", json.RawMessage(`{"cardId":"`+id+`"}`))
+	if err != nil || !strings.Contains(string(got), id) {
+		t.Errorf("a real id: %s, %v", got, err)
+	}
+	if _, err := checkCardPlayed(context.Background(), "c", json.RawMessage(`{"cardId":"not-an-id"}`)); err == nil {
+		t.Error("a malformed id should be refused")
+	}
+	shared, err := shareCardPlayed(json.RawMessage(`{"cardId":"` + id + `","card":"Tonic"}`))
+	if err != nil || strings.Contains(string(shared), id) || !strings.Contains(string(shared), "Tonic") {
+		t.Errorf("shared = %s, %v; want the id gone and the name kept", shared, err)
 	}
 }

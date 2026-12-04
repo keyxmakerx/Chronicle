@@ -487,7 +487,8 @@ func (s *service) Answer(ctx context.Context, campaignID, id string, v Viewer, i
 		}
 	}
 	ctx, _ = withBudget(ctx)
-	status, lines, at := s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v)
+	status, lines, at, undo := s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v)
+	r.Undo = append(r.Undo, undo...)
 	lines = append(append(append([]string{}, r.Lines...), "Answered yes."), lines...)
 	if status == RunHeld {
 		r.Asked = at + 1

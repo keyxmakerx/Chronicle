@@ -20,7 +20,7 @@ func TestRegisterWorkshopParts(t *testing.T) {
 		labels = append(labels, s.Label)
 	}
 	sort.Strings(labels)
-	if want := []string{"ancestries", "ask the director", "card decks", "crafting recipes", "crafting rolls", "creature variants", "drawer buttons", "field rules", "only if", "recipe sharing", "respite", "the calendar", "the player rolls first", "trackers", "transformations"}; !reflect.DeepEqual(labels, want) {
+	if want := []string{"ancestries", "ask the director", "card decks", "crafting recipes", "crafting rolls", "creature variants", "drawer buttons", "field rules", "only if", "recipe sharing", "respite", "the calendar", "the hero's sheet", "the player rolls first", "trackers", "transformations"}; !reflect.DeepEqual(labels, want) {
 		t.Fatalf("workshop sources = %v, want %v", labels, want)
 	}
 

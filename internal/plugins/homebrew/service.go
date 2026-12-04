@@ -78,6 +78,13 @@ type Service interface {
 	// Roll makes the roll a "rolls first" step waits on (roll.go), only as
 	// the player it waits on; the server rolls and judges it.
 	Roll(ctx context.Context, campaignID, id string, v Viewer) (*AskView, error)
+
+	// Undo takes a done run's steps back, once (undo.go): for a Director, or
+	// the person whose move set it off when every step's owner allows it.
+	// SheetChanges lists a hero's undoable changes from the last twelve
+	// hours, for a Director and the hero's player.
+	Undo(ctx context.Context, campaignID, id string, v Viewer) (*RunView, error)
+	SheetChanges(ctx context.Context, campaignID, heroID string, v Viewer) (*SheetChanges, error)
 }
 
 type service struct {
@@ -132,7 +139,7 @@ func (s *service) List(ctx context.Context, campaignID string, v Viewer) ([]Reci
 	out := make([]RecipeSummary, 0, len(rs))
 	for _, r := range rs {
 		out = append(out, RecipeSummary{ID: r.ID, Name: r.Name, Parts: len(r.Doc.Parts), Rules: len(r.Doc.Rules),
-			PartKinds: partKinds(r.Doc), Off: r.Doc.Off, Version: r.Version, UpdatedAt: r.UpdatedAt})
+			PartKinds: partKinds(r.Doc), Off: r.Doc.Off, Marker: r.Doc.Marker, Version: r.Version, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
 }
@@ -305,6 +312,9 @@ func (s *service) Create(ctx context.Context, campaignID string, v Viewer, in Re
 	if n >= MaxRecipes {
 		return nil, errInvalid(fmt.Sprintf("a campaign holds at most %d recipes", MaxRecipes))
 	}
+	// The marker is the owner's alone: validation built the doc without one, so
+	// a body can never claim it.
+	doc.Marker = markerFrom(ctx)
 	r := Recipe{ID: s.newID(), CampaignID: campaignID, Name: name, Doc: doc, CreatedBy: v.UserID}
 	if err := s.syncCheck(ctx, campaignID, r.ID, doc); err != nil {
 		return nil, err
@@ -336,6 +346,8 @@ func (s *service) Update(ctx context.Context, campaignID, id string, v Viewer, i
 	if err := s.syncCheck(ctx, campaignID, id, doc); err != nil {
 		return nil, err
 	}
+	// What marks a recipe as an owner's is kept across every save.
+	doc.Marker = cur.Doc.Marker
 	cur.Name, cur.Doc = name, doc
 	ok, err := s.repo.Update(ctx, cur, in.Version)
 	if err != nil {
@@ -387,4 +399,18 @@ func (s *service) Delete(ctx context.Context, campaignID, id string, v Viewer) e
 	// Owners let go of the deleted recipe's records; one still on a page
 	// stays as a hand-made record rather than vanishing.
 	return s.syncApply(ctx, campaignID, id, Doc{})
+}
+
+type markerKey struct{}
+
+// WithMarker marks the recipe Create is about to store as an owner's, so the
+// owner finds it again by the marker and not by a name a Director may change.
+// Only code holding the Service can call it; a request body cannot.
+func WithMarker(ctx context.Context, marker string) context.Context {
+	return context.WithValue(ctx, markerKey{}, marker)
+}
+
+func markerFrom(ctx context.Context) string {
+	m, _ := ctx.Value(markerKey{}).(string)
+	return m
 }
