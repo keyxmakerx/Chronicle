@@ -22,8 +22,10 @@ type FolderService interface {
 	// ListAllFolders returns every folder in the campaign, grouped by category.
 	ListAllFolders(ctx context.Context, campaignID string) ([]SidebarNode, error)
 	// FindFolder matches a folder by name within one category, ignoring case.
-	// It returns nil when there is none and a bad-request error when two
-	// folders share the name, so a caller never has to guess which is meant.
+	// A sub-category also searches its parent's folders, the ones its pages
+	// sit in on the sidebar. It returns nil when there is none and a
+	// bad-request error when two folders share the name, so a caller never
+	// has to guess which is meant.
 	FindFolder(ctx context.Context, campaignID string, entityTypeID int, name string) (*SidebarNode, error)
 	CreateFolder(ctx context.Context, campaignID string, in CreateSidebarNodeInput) (*SidebarNode, error)
 	RenameFolder(ctx context.Context, campaignID, folderID, name string) error
@@ -134,6 +136,16 @@ func (s *folderService) FindFolder(ctx context.Context, campaignID string, entit
 	nodes, err := s.ListFolders(ctx, campaignID, entityTypeID)
 	if err != nil {
 		return nil, err
+	}
+	// The sidebar draws a sub-category's pages in its parent's tree and has
+	// no tree of its own, so the parent's folders are where they get filed;
+	// SetEntityFolder accepts the same pairing.
+	if et, err := s.types.FindByID(ctx, entityTypeID); err == nil && et.CampaignID == campaignID && et.ParentTypeID != nil {
+		parent, err := s.ListFolders(ctx, campaignID, *et.ParentTypeID)
+		if err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, parent...)
 	}
 	var hit *SidebarNode
 	for i := range nodes {
