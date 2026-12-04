@@ -791,6 +791,9 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 		ExpectedUpdatedAt: req.ExpectedUpdatedAt,
 	}, req.FieldsData)
 	if err != nil {
+		if apperror.SafeCode(err) == http.StatusConflict {
+			h.keepClash(entity, req)
+		}
 		return err
 	}
 
@@ -799,6 +802,24 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 		return err
 	}
 	return c.JSON(http.StatusOK, updated)
+}
+
+// keepClash stores both versions of a page that Foundry and Chronicle both
+// changed, so the DM can compare them and bring either one back whichever
+// side the module's rule kept. Only the name and page text are kept: those
+// are what a stale save overwrites wholesale.
+func (h *APIHandler) keepClash(stored *entities.Entity, req apiUpdateEntityRequest) {
+	if h.history == nil || h.history.attention == nil {
+		return
+	}
+	var name, entry *string
+	if v, ok := req.Name.Get(); ok {
+		name = &v
+	}
+	if v, ok := req.Entry.Get(); ok {
+		entry = &v
+	}
+	noteClash(h.history.attention, stored.CampaignID, stored, name, entry, req.Entry.IsNull())
 }
 
 // apiUpdateFieldsRequest is the JSON body for updating entity custom fields.

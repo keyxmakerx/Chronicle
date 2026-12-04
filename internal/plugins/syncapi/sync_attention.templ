@@ -1,0 +1,143 @@
+// sync_attention.templ renders the sync problems that need the DM: the
+// "Needs you" list above the sync history, Compare for a clash, and the top
+// bar's sync icon.
+
+package syncapi
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// SyncAttentionBlock is the "Needs you" list. It renders an empty anchor
+// when nothing is open, so a choice that settles the last problem clears it.
+templ SyncAttentionBlock(b attentionBlock) {
+	<section id="sh-attention" class="sa-block" aria-labelledby="sa-head" hx-target="this" hx-swap="outerHTML">
+		if b.Error != "" {
+			<p class="sa-error" role="alert">{ b.Error }</p>
+		}
+		if len(b.Items) > 0 {
+			<h2 id="sa-head" class="sa-head">
+				Needs you
+				<span class="sa-count">{ strconv.Itoa(b.Total) } · the rows below are marked</span>
+			</h2>
+			<ul class="sa-list">
+				for _, v := range b.Items {
+					@syncAttentionItem(b.CampaignID, v)
+				}
+			</ul>
+		}
+	</section>
+}
+
+templ syncAttentionItem(campaignID string, v attentionView) {
+	<li class="sa-item" data-attention={ strconv.FormatInt(v.Item.ID, 10) }>
+		<i class={ "fa-solid sa-icon", v.Icon } aria-hidden="true"></i>
+		<div class="sa-body">
+			<h3 class="sa-title">{ v.Title }</h3>
+			<p class="sa-line">{ v.Line }</p>
+			if v.Fix != "" {
+				<p class="sa-line sa-fix">{ v.Fix }</p>
+			}
+			if v.Item.Kind == AttentionClash && !v.Gone {
+				<div class="sa-actions">
+					<button
+						type="button"
+						class="quiet-word"
+						data-sa-compare
+						aria-expanded="false"
+						aria-controls={ fmt.Sprintf("sa-cmp-%d", v.Item.ID) }
+					>Compare</button>
+					@settleButton(campaignID, v.Item.ID, v.BringBack, v.BringLabel, "btn-secondary btn-sm")
+				</div>
+				<div id={ fmt.Sprintf("sa-cmp-%d", v.Item.ID) } class="sa-compare" hidden>
+					<div class="sa-cols">
+						@attentionColumn(v.Kept1, "sa-kept")
+						@attentionColumn(v.Aside1, "sa-aside")
+					</div>
+					<div class="sa-foot">
+						<p>The set-aside copy is kept for 30 days. Bringing it back replaces the words on both sides.</p>
+						@settleButton(campaignID, v.Item.ID, SettleKeep, v.KeepLabel, "btn-secondary btn-sm")
+					</div>
+				</div>
+			} else {
+				<div class="sa-actions">
+					if v.Trash {
+						<a class="quiet-word" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/trash", campaignID)) }>Open the Trash</a>
+					}
+					@settleButton(campaignID, v.Item.ID, SettleLeave, "Leave it", "btn-secondary btn-sm")
+				</div>
+			}
+		</div>
+	</li>
+}
+
+// settleButton is one of the DM's choices; the answer replaces the list.
+templ settleButton(campaignID string, id int64, do, label, class string) {
+	<button
+		type="button"
+		class={ class }
+		hx-post={ fmt.Sprintf("/campaigns/%s/sync-history/attention/%d", campaignID, id) }
+		hx-vals={ fmt.Sprintf(`{"do":%q}`, do) }
+		hx-target="#sh-attention"
+		hx-swap="outerHTML"
+		hx-disabled-elt="this"
+	>{ label }</button>
+}
+
+templ attentionColumn(s attentionSide, class string) {
+	<div class={ "sa-col", class }>
+		<p class="sa-col-head">{ s.Label }</p>
+		if len(s.Name) > 0 {
+			<p class="sa-col-name">
+				for _, w := range s.Name {
+					@diffSpan(w)
+				}
+			</p>
+		}
+		<p class="sa-col-words">
+			if len(s.Words) == 0 {
+				<span class="text-fg-muted">No words on this side.</span>
+			}
+			for _, w := range s.Words {
+				@diffSpan(w)
+			}
+		</p>
+	</div>
+}
+
+templ diffSpan(w diffWord) {
+	if w.Changed {
+		<mark class="sa-diff">{ w.Text }</mark>{ " " }
+	} else {
+		{ w.Text + " " }
+	}
+}
+
+// SyncAttentionIcon is the top bar's sync icon with the number of open
+// problems; it opens the sync history at the list.
+templ SyncAttentionIcon(campaignID string, n int) {
+	<a
+		href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/sync-history#sh-attention", campaignID)) }
+		class="btn-ghost btn-icon sa-topbar"
+		title={ attentionIconLabel(n) }
+		aria-label={ attentionIconLabel(n) }
+	>
+		<i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+		<span class="hdr-n" aria-hidden="true">{ attentionBadge(n) }</span>
+	</a>
+}
+
+func attentionIconLabel(n int) string {
+	if n == 1 {
+		return "Sync: 1 problem needs you"
+	}
+	return fmt.Sprintf("Sync: %d problems need you", n)
+}
+
+func attentionBadge(n int) string {
+	if n > 9 {
+		return "9+"
+	}
+	return strconv.Itoa(n)
+}
