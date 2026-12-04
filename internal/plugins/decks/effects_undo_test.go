@@ -91,7 +91,9 @@ func TestUndoHappensOnce(t *testing.T) {
 	}
 	// A play already claimed by a racing undo reads the same.
 	id2, _ := w.played("B", num("surges", 1))
-	w.plays.Claim(bg, camp, id2, "u-dir")
+	if _, err := w.plays.Claim(bg, camp, id2, "u-dir"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.undo(w.tam, id2); code(err) != http.StatusConflict {
 		t.Errorf("a lost race = %d, want 409", code(err))
 	}

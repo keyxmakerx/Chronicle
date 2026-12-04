@@ -554,7 +554,7 @@ func TestBendRefusesABonusTheSheetDoesNotHold(t *testing.T) {
 	t.Run("no sheet source at all", func(t *testing.T) {
 		w := newBendWorld(t)
 		id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 3, 4)
-		w.service.hero = nil
+		w.hero = nil
 		if _, err := w.bend(player, id, "hero-kai", BendEdge, 0); status(err) != http.StatusConflict || !strings.Contains(err.Error(), say) {
 			t.Fatalf("err = %v", err)
 		}
