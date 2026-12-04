@@ -206,6 +206,19 @@ func CSRF() echo.MiddlewareFunc {
 	}
 }
 
+// HeaderCSRFValid reports whether the request carries an X-CSRF-Token header
+// equal to the CSRF cookie the browser sent. It reads the header only, never
+// the body, so a caller can use it ahead of a multipart upload without
+// parsing the body first. It never mints a cookie.
+func HeaderCSRFValid(req *http.Request) bool {
+	cookieToken := readExistingCSRF(req)
+	submitted := req.Header.Get(csrfHeaderName)
+	if cookieToken == "" || submitted == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(submitted), []byte(cookieToken)) == 1
+}
+
 // isSafeMethod returns true for HTTP methods that should not change state.
 func isSafeMethod(method string) bool {
 	return method == http.MethodGet ||

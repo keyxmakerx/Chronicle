@@ -96,6 +96,26 @@ func RequireAuthOrAPIKey(authSvc auth.AuthService, campaignSvc campaigns.Campaig
 	}
 }
 
+// RequireSessionCSRF makes a cookie-authenticated caller prove the request came
+// from Chronicle's own page, as every other cookie-authenticated write does.
+// The global CSRF middleware skips /api/ because Bearer keys carry no cookie,
+// so a request that authenticated by session cookie gets the token check here.
+// Bearer callers pass untouched; they cannot be forged cross-site.
+func RequireSessionCSRF() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			req := c.Request()
+			if req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions {
+				return next(c)
+			}
+			if key := GetAPIKey(c); key != nil && key.ID == synthKeySessionID && !middleware.HeaderCSRFValid(req) {
+				return apperror.NewForbidden(middleware.CSRFFriendlyMessage)
+			}
+			return next(c)
+		}
+	}
+}
+
 // tryAuthFromSession attempts to resolve the caller from a session cookie.
 // Returns (key, true) when a valid session maps to a campaign membership
 // the URL allows, where `key` is a synthetic APIKey with permissions
@@ -234,9 +254,17 @@ func RequireAPIKey(service SyncAPIService) echo.MiddlewareFunc {
 				return apperror.NewUnauthorized("invalid authorization format, use: Bearer <key>")
 			}
 
+			// An address that keeps presenting wrong keys is refused before the
+			// prefix lookup, the bcrypt check and the alert row.
+			if over, wait := globalFailedKeyLimiter.exhausted(ip, time.Now()); over {
+				c.Response().Header().Set("Retry-After", strconv.Itoa(max(int(math.Ceil(wait.Seconds())), 1)))
+				return &apperror.AppError{Code: http.StatusTooManyRequests, Type: "rate_limit_exceeded", Message: "too many failed api key attempts"}
+			}
+
 			// Authenticate the key (prefix lookup + bcrypt verify).
 			key, err := service.AuthenticateKey(ctx, rawKey)
 			if err != nil {
+				globalFailedKeyLimiter.record(ip, time.Now())
 				_ = service.LogSecurityEvent(ctx, &SecurityEvent{
 					EventType: EventAuthFailure,
 					IPAddress: ip,
@@ -441,6 +469,57 @@ func RequireJSONContentType() echo.MiddlewareFunc {
 }
 
 // --- Rate Limiting ---
+
+// Failed key attempts are throttled per address before the key lookup, the
+// password check and the alert row, each of which costs the server more than
+// the attempt costs the sender.
+const (
+	failedKeyMax    = 20
+	failedKeyWindow = 10 * time.Minute
+	// failedKeySweepAt bounds the table: past this many addresses, expired
+	// entries are dropped on the next failure.
+	failedKeySweepAt = 4096
+)
+
+// failedKeyLimiter counts failed key authentications per client address in a
+// fixed window. Process-local on purpose: it is a cost cap, not an audit trail.
+type failedKeyLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*rateLimitWindow
+}
+
+var globalFailedKeyLimiter = &failedKeyLimiter{entries: make(map[string]*rateLimitWindow)}
+
+// exhausted reports whether ip has used up its failures in the open window,
+// and how long until the window closes.
+func (l *failedKeyLimiter) exhausted(ip string, now time.Time) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.entries[ip]
+	if !ok || !now.Before(w.resetAt) {
+		return false, 0
+	}
+	return w.count >= failedKeyMax, w.resetAt.Sub(now)
+}
+
+// record notes one failed attempt from ip.
+func (l *failedKeyLimiter) record(ip string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.entries) >= failedKeySweepAt {
+		for k, w := range l.entries {
+			if !now.Before(w.resetAt) {
+				delete(l.entries, k)
+			}
+		}
+	}
+	w, ok := l.entries[ip]
+	if !ok || !now.Before(w.resetAt) {
+		w = &rateLimitWindow{resetAt: now.Add(failedKeyWindow)}
+		l.entries[ip] = w
+	}
+	w.count++
+}
 
 // rateLimiter tracks per-key request counts using a sliding window.
 type rateLimiter struct {

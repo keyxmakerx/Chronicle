@@ -1,6 +1,7 @@
 package addons
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -30,8 +31,16 @@ func RequireAddon(svc AddonService, slug string) echo.MiddlewareFunc {
 
 			enabled, err := svc.IsEnabledForCampaign(c.Request().Context(), campaignID, slug)
 			if err != nil {
-				// If we can't check, allow through (fail open for DB errors).
-				return next(c)
+				// An unreadable switch must not let a disabled add-on answer.
+				slog.Error("addon check failed",
+					slog.String("campaign_id", campaignID),
+					slog.String("slug", slug),
+					slog.Any("error", err),
+				)
+				if middleware.IsHTMX(c) || middleware.IsAPIRequest(c) {
+					return apperror.NewNotFound(slug + " addon is not enabled for this campaign")
+				}
+				return &apperror.AppError{Code: http.StatusServiceUnavailable, Type: "service_unavailable", Message: "temporarily unable to verify addon status", Internal: err}
 			}
 			if enabled {
 				return next(c)

@@ -989,10 +989,10 @@ func (h *APIHandler) UpdateEntityImage(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{"status": "ok"})
 }
 
-// ToggleEntityReveal sets or toggles an entity's is_private flag via the REST API.
+// ToggleEntityReveal sets an entity's is_private flag via the REST API.
 // POST /api/v1/campaigns/:id/entities/:entityID/reveal
 // Used by Foundry VTT to sync NPC visibility changes bidirectionally.
-// Body: {"is_private": true|false} — if omitted, toggles current state.
+// Body: {"is_private": true|false}, required; the page is set to that value.
 func (h *APIHandler) ToggleEntityReveal(c *echo.Context) error {
 	entityID := c.Param("entityID")
 	ctx := c.Request().Context()
@@ -1016,17 +1016,13 @@ func (h *APIHandler) ToggleEntityReveal(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
-	// If explicit value matches current state, no-op.
-	if req.IsPrivate != nil && *req.IsPrivate == entity.IsPrivate {
-		return c.JSON(http.StatusOK, map[string]any{
-			"entity_id":  entityID,
-			"is_private": entity.IsPrivate,
-		})
+	// A flip would turn a retried or doubled "hide" into "show", so the
+	// caller must name the state it wants and Chronicle sets exactly that.
+	if req.IsPrivate == nil {
+		return apperror.NewBadRequest("is_private is required")
 	}
-
-	// Toggle (or set to desired value — same effect since we checked above).
-	newPrivate, err := h.entitySvc.TogglePrivate(ctx, entityID)
-	if err != nil {
+	newPrivate := *req.IsPrivate
+	if err := h.entitySvc.SetPrivateInCampaign(ctx, entityID, entity.CampaignID, newPrivate); err != nil {
 		return err
 	}
 

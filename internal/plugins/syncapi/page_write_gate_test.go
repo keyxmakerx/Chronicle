@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -68,6 +69,11 @@ func (s *gateEntitySvc) Update(_ context.Context, id string, _ entities.UpdateEn
 
 func (s *gateEntitySvc) MergeFields(context.Context, string, map[string]any) error {
 	s.writes = append(s.writes, "fields")
+	return nil
+}
+
+func (s *gateEntitySvc) SetPrivateInCampaign(_ context.Context, _, _ string, private bool) error {
+	s.writes = append(s.writes, "set:"+strconv.FormatBool(private))
 	return nil
 }
 
@@ -138,6 +144,41 @@ func TestSyncPageWrites_FollowWebRules(t *testing.T) {
 			}
 			if tc.want != http.StatusOK && len(ents.writes) > 0 {
 				t.Fatalf("refused request still wrote: %v", ents.writes)
+			}
+		})
+	}
+}
+
+// Reveal sets exactly the value sent and refuses a body that names none, so a
+// retry or a doubled request can never flip a page the other way.
+func TestSyncReveal_SetsNeverToggles(t *testing.T) {
+	cases := []struct {
+		name       string
+		private    bool
+		body       string
+		want       int
+		wantWrites []string
+	}{
+		{"hide a visible page", false, `{"is_private":true}`, http.StatusOK, []string{"set:true"}},
+		{"hide an already hidden page", true, `{"is_private":true}`, http.StatusOK, []string{"set:true"}},
+		{"show a hidden page", true, `{"is_private":false}`, http.StatusOK, []string{"set:false"}},
+		{"no value is refused", false, `{}`, http.StatusBadRequest, nil},
+		{"null value is refused", true, `{"is_private":null}`, http.StatusBadRequest, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ents := &gateEntitySvc{private: tc.private}
+			h := NewAPIHandler(&stubSyncSvcForRole{}, ents, gateCampaignSvc{role: campaigns.RoleOwner}, nil)
+			c, rec := gateContext(http.MethodPost, tc.body)
+			err := h.ToggleEntityReveal(c)
+			if got := gateStatus(err); got != tc.want {
+				t.Fatalf("status = %d (err %v), want %d", got, err, tc.want)
+			}
+			if strings.Join(ents.writes, ",") != strings.Join(tc.wantWrites, ",") {
+				t.Fatalf("writes = %v, want %v", ents.writes, tc.wantWrites)
+			}
+			if tc.want == http.StatusOK && !strings.Contains(rec.Body.String(), `"is_private":`+strconv.FormatBool(tc.wantWrites[0] == "set:true")) {
+				t.Fatalf("body = %s", rec.Body.String())
 			}
 		})
 	}

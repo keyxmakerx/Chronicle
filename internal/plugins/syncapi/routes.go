@@ -122,6 +122,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	v1Multipart := e.Group("/api/v1",
 		RequireAuthOrAPIKey(authSvc, campaignSvc, syncSvc),
 		RequireKeyOwnerStillOwner(campaignSvc, syncSvc),
+		RequireSessionCSRF(),
 		RequireSyncAPIAddon(addonChecker),
 		RateLimit(syncSvc),
 	)
@@ -204,10 +205,11 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	calGroup.GET("/calendars", calAPI.ListCalendars, RequirePermission(PermRead))
 	calGroup.GET("/calendar", calAPI.GetCalendar, RequirePermission(PermRead))
 	calGroup.GET("/calendar/date", calAPI.GetCurrentDate, RequirePermission(PermRead))
-	// Applied-date confirm: same auth + permission as the GET above — real
-	// Bearer keys only, see ConfirmDate's doc comment for the
-	// synthetic-session-key rejection.
-	calGroup.POST("/calendar/date/confirm", calAPI.ConfirmDate, RequirePermission(PermRead))
+	// Applied-date confirm writes the applied-date marker, so it needs the
+	// write permission every Foundry connect key carries; real Bearer keys
+	// only, see ConfirmDate's doc comment for the synthetic-session-key
+	// rejection.
+	calGroup.POST("/calendar/date/confirm", calAPI.ConfirmDate, RequirePermission(PermWrite))
 	calGroup.GET("/calendar/seasons", calAPI.GetSeasons, RequirePermission(PermRead))
 	calGroup.GET("/calendar/moons", calAPI.GetMoons, RequirePermission(PermRead))
 	calGroup.GET("/calendar/eras", calAPI.GetEras, RequirePermission(PermRead))
