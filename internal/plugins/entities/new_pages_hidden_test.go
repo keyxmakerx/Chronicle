@@ -49,8 +49,8 @@ func TestCreate_NewPageStartsAsCategoryDecides(t *testing.T) {
 		want bool
 	}{
 		{"creature, nothing chosen, built-in default hides", creature, CreateEntityInput{}, true},
-		{"location, nothing chosen, built-in default shows", location, CreateEntityInput{}, false},
-		{"location, nothing chosen, campaign default hidden stays hidden", location, CreateEntityInput{IsPrivate: true}, true},
+		{"location, nothing chosen, built-in default hides", location, CreateEntityInput{}, true},
+		{"location set to visible, nothing chosen", EntityType{PresetCategory: presetPtr("location"), NewPagesHiddenSetting: boolPtr(false)}, CreateEntityInput{}, false},
 		{"location set to hidden, nothing chosen", hiddenLoc, CreateEntityInput{}, true},
 		{"creature set to visible, nothing chosen", shownCreature, CreateEntityInput{}, false},
 		{"creature set to visible beats a campaign default of hidden", shownCreature, CreateEntityInput{IsPrivate: true}, false},
@@ -58,7 +58,7 @@ func TestCreate_NewPageStartsAsCategoryDecides(t *testing.T) {
 		{"person chose hidden in a location category", location, CreateEntityInput{PrivacyChosen: true, IsPrivate: true}, true},
 		{"person chose visible in a category set to hidden", hiddenLoc, CreateEntityInput{PrivacyChosen: true}, false},
 		{"person chose hidden in a category set to visible", shownCreature, CreateEntityInput{PrivacyChosen: true, IsPrivate: true}, true},
-		{"nil preset, nothing chosen", EntityType{}, CreateEntityInput{}, false},
+		{"nil preset, nothing chosen", EntityType{}, CreateEntityInput{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,8 +101,8 @@ func TestEntityType_NewPagesHidden(t *testing.T) {
 		want bool
 	}{
 		{"creature, unset", EntityType{PresetCategory: presetPtr(PresetCreature)}, true},
-		{"other preset, unset", EntityType{PresetCategory: presetPtr("item")}, false},
-		{"no preset, unset", EntityType{}, false},
+		{"other preset, unset", EntityType{PresetCategory: presetPtr("item")}, true},
+		{"no preset, unset", EntityType{}, true},
 		{"creature, chosen visible", EntityType{PresetCategory: presetPtr(PresetCreature), NewPagesHiddenSetting: boolPtr(false)}, false},
 		{"item, chosen hidden", EntityType{PresetCategory: presetPtr("item"), NewPagesHiddenSetting: boolPtr(true)}, true},
 	}
@@ -208,7 +208,7 @@ func TestNewPageStartsHidden(t *testing.T) {
 	}{
 		{"owner, creature", owner, creature, true},
 		{"owner, creature set visible", owner, shown, false},
-		{"owner, plain category, no campaign default", owner, plain, false},
+		{"owner, plain category, unset", owner, plain, true},
 		{"owner, no category picked", owner, nil, false},
 		{"player, creature", player, creature, false},
 	}

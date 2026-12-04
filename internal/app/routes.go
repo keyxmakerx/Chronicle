@@ -4732,6 +4732,9 @@ func (a *App) RegisterRoutes() {
 		slog.Info("game nights addon enablement backfill complete", slog.Int("campaigns", n))
 	}
 	sessionsHandler := sessions.NewHandler(sessionsService)
+	// A Foundry server asking to use a key locked to another world rings the
+	// campaign owner, so the Allow choice isn't hidden in the key settings.
+	syncService.SetPendingDeviceBell(pendingDeviceBell{camps: campaignService, bell: sessionsService})
 	sessionsHandler.SetMemberLister(campaignService)
 	sessionsHandler.SetMentionHider(entityService)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})

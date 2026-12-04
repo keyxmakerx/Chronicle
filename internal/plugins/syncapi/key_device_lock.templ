@@ -34,8 +34,9 @@ templ keyDeviceLock(campaignID string, k APIKey, csrfToken string, inFragment bo
 			<p>Not locked yet, it locks the first time your Foundry world connects.</p>
 		}
 		if k.PendingDeviceFingerprint != nil {
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-fg-secondary" role="status">
-				<p class="min-w-0 break-words">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-warn/10 px-3 py-2 text-sm text-fg-body" role="status">
+				<i class="fa-solid fa-triangle-exclamation text-warn" aria-hidden="true"></i>
+				<p class="min-w-0 flex-1 basis-60 break-words">
 					A different Foundry server tried to use this key on
 					{ " " }
 					if k.PendingDeviceAt != nil {
@@ -44,7 +45,7 @@ templ keyDeviceLock(campaignID string, k APIKey, csrfToken string, inFragment bo
 					{ " " }
 					from { k.PendingDeviceIP }. If you moved Foundry or set up a new server, allow it. Otherwise leave it, and it stays refused.
 				</p>
-				@keyDeviceForm(campaignID, k.ID, "allow", "Allow", csrfToken, PendingDeviceToken(*k.PendingDeviceFingerprint), inFragment, "btn-secondary text-xs px-3 py-1", "")
+				@keyDeviceFormWorking(campaignID, k.ID, "allow", "Allow", "Allowing…", csrfToken, PendingDeviceToken(*k.PendingDeviceFingerprint), inFragment, "btn-primary", "")
 				@keyDeviceForm(campaignID, k.ID, "dismiss", "Dismiss", csrfToken, "", inFragment, "text-accent hover:underline", "")
 			</div>
 		}
@@ -54,6 +55,12 @@ templ keyDeviceLock(campaignID string, k APIKey, csrfToken string, inFragment bo
 // keyDeviceForm is one lock command: a POST with the CSRF token and, for
 // Allow, the token of the request shown. A non-empty confirm asks first.
 templ keyDeviceForm(campaignID string, keyID int, action, label, csrfToken, pending string, inFragment bool, class, confirm string) {
+	@keyDeviceFormWorking(campaignID, keyID, action, label, "", csrfToken, pending, inFragment, class, confirm)
+}
+
+// keyDeviceFormWorking is keyDeviceForm with a label shown while the command
+// runs, so a slow Allow reads as working rather than ignored.
+templ keyDeviceFormWorking(campaignID string, keyID int, action, label, working, csrfToken, pending string, inFragment bool, class, confirm string) {
 	<form
 		method="POST"
 		action={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/api-keys/%d/device/%s", campaignID, keyID, action)) }
@@ -66,11 +73,21 @@ templ keyDeviceForm(campaignID string, keyID int, action, label, csrfToken, pend
 			hx-confirm={ confirm }
 		}
 		class="inline"
+		x-data="{ busy: false }"
+		@htmx:before-request="busy = true"
+		@htmx:after-request="busy = false"
 	>
 		<input type="hidden" name="csrf_token" value={ csrfToken }/>
 		if pending != "" {
 			<input type="hidden" name="pending" value={ pending }/>
 		}
-		<button type="submit" class={ class }>{ label }</button>
+		<button type="submit" class={ class } :disabled="busy">
+			if working != "" {
+				<span x-show="!busy">{ label }</span>
+				<span x-show="busy" x-cloak>{ working }</span>
+			} else {
+				{ label }
+			}
+		</button>
 	</form>
 }

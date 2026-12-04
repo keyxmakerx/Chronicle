@@ -77,13 +77,13 @@ func newPageWhoSyncJS() templ.ComponentScript {
 
 // newPageStartsHidden is how a page made in category et starts for the person
 // at cc: a member who cannot hide pages always makes visible ones; else the
-// category's setting (or the creature default) decides, then the campaign's
-// default for new pages. et nil (no category picked yet) is the campaign's.
+// category's setting decides (hidden when none is stored). et nil (no
+// category picked yet) is the campaign's default for new pages.
 func newPageStartsHidden(cc *campaigns.CampaignContext, et *EntityType) bool {
 	if !cc.CanAuthorDmOnly() {
 		return false
 	}
-	if et != nil && (et.NewPagesHiddenSetting != nil || et.NewPagesHidden()) {
+	if et != nil {
 		return et.NewPagesHidden()
 	}
 	return cc.NewPagePrivacy(patch.Absent[bool]())

@@ -625,7 +625,7 @@ func TestBuild_PageLayouts(t *testing.T) {
 		wantNot []string
 	}{
 		{"with named layouts", heroes,
-			[]string{"**Character** (slug: `character`) — preset: character — new pages start visible to players — layouts: NPC, Hero", "`layout: Hero`"},
+			[]string{"**Character** (slug: `character`) — preset: character — new pages start hidden from players — layouts: NPC, Hero", "`layout: Hero`"},
 			[]string{"**Location** (slug: `location`) — layouts"}},
 		{"without any", stubLayouts{}, nil, []string{"layouts:", "`layout:"}},
 		{"unwired", nil, nil, []string{"layouts:", "`layout:"}},

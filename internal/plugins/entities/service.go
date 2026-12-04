@@ -718,18 +718,13 @@ func (s *entityService) Create(ctx context.Context, campaignID, userID string, i
 
 // resolveNewPageHidden is the one rule for how a new page starts. A decision
 // someone made (PrivacyChosen) stands, hidden or not. Otherwise the category
-// decides: the owner's setting, else the built-in default for creature
-// categories. A category with neither leaves the caller's fallback (the
-// campaign default) in place. A caller that means "hidden" must say it with
-// PrivacyChosen, because an unchosen IsPrivate is only a fallback.
+// decides: the owner's setting, else hidden. A caller that means "hidden"
+// must say it with PrivacyChosen, because an unchosen IsPrivate is ignored.
 func resolveNewPageHidden(et *EntityType, in CreateEntityInput) bool {
 	if in.PrivacyChosen {
 		return in.IsPrivate
 	}
-	if et.NewPagesHiddenSetting != nil || (et.PresetCategory != nil && *et.PresetCategory == PresetCreature) {
-		return et.NewPagesHidden()
-	}
-	return in.IsPrivate
+	return et.NewPagesHidden()
 }
 
 // Clone creates a copy of an existing entity. Copies name (with " (Copy)" suffix),

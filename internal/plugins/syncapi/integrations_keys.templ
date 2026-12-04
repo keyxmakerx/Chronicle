@@ -159,7 +159,7 @@ templ IntegrationsKeysFragmentTempl(campaignID string, keys []APIKey, stats *API
 // width, as on a phone where the buttons are 44 tall, Active and Revoke take
 // their own line at the right, and the name wraps instead of being cut.
 templ integrationsKeyCard(campaignID string, k APIKey, csrfToken string) {
-	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 rounded-lg bg-surface-alt" data-testid="key-row">
+	<div id={ fmt.Sprintf("key-%d", k.ID) } class="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 rounded-lg bg-surface-alt" data-testid="key-row">
 		<div class="flex items-center gap-3 flex-1 basis-56 min-w-0">
 			<span class={ "w-2.5 h-2.5 rounded-full shrink-0", connectionDotColor(k) }></span>
 			<div class="min-w-0">

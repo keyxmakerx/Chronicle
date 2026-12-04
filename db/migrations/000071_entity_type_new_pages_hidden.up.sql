@@ -1,6 +1,5 @@
 -- Per-category choice for how new pages start. Three-valued on purpose:
---   NULL  = never chosen: creature categories start new pages hidden; the
---           rest follow the campaign's own setting as before.
+--   NULL  = never chosen: new pages start hidden.
 --   1     = new pages in this category start hidden from players.
 --   0     = new pages in this category start visible to players.
 -- Core table, core migration; no data is rewritten.

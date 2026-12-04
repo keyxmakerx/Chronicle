@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,31 +48,22 @@ type EntityType struct {
 	ParentTypeName        *string           `json:"parent_type_name,omitempty"` // Joined field: parent type's name (not stored).
 }
 
-// PresetCreature is the preset category whose pages start hidden until the
-// owner says otherwise: a creature's stat block is usually table-secret.
+// PresetCreature names the creature preset category.
 const PresetCreature = "creature"
 
 // NewPagesHidden reports whether a new page in this category starts hidden
-// from players: the owner's choice when there is one, else the built-in
-// default (hidden for creature categories, visible for the rest).
+// from players: the owner's choice when there is one, else hidden, so nothing
+// reaches players before the Director means it to.
 func (et *EntityType) NewPagesHidden() bool {
 	if et.NewPagesHiddenSetting != nil {
 		return *et.NewPagesHiddenSetting
 	}
-	return et.PresetCategory != nil && *et.PresetCategory == PresetCreature
+	return true
 }
 
-// newPagesHiddenJS is the category settings form's starting choice: "true" or
-// "false" when the category decides, "null" when its new pages follow the
-// campaign's setting (no choice stored, not a creature category).
+// newPagesHiddenJS is the category settings form's starting choice.
 func newPagesHiddenJS(et *EntityType) string {
-	if et.NewPagesHiddenSetting == nil && (et.PresetCategory == nil || *et.PresetCategory != PresetCreature) {
-		return "null"
-	}
-	if et.NewPagesHidden() {
-		return "true"
-	}
-	return "false"
+	return strconv.FormatBool(et.NewPagesHidden())
 }
 
 // ParseCategoryDashboardLayout parses the entity type's dashboard_layout JSON

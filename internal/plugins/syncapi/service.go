@@ -75,6 +75,8 @@ type SyncAPIService interface {
 	// and nil-safe: the authoritative check is still AuthenticateKeyForWS
 	// on reconnect, so a nil revoker only skips the live-drop nicety.
 	SetConnectionRevoker(cr ConnectionRevoker)
+	// SetPendingDeviceBell wires the owner's bell for a key's waiting request.
+	SetPendingDeviceBell(b PendingDeviceBell)
 	SetSeenRecorder(sr SeenRecorder)
 	NoteKeyUser(ctx context.Context, userID string)
 
@@ -178,6 +180,7 @@ type syncAPIService struct {
 	// connRevoker drops already-open Foundry sockets on key revoke.
 	// Injected after construction; nil means not wired yet, a no-op.
 	connRevoker ConnectionRevoker
+	pendingBell PendingDeviceBell
 
 	// seen records key use as the owner being present; nil skips it.
 	seen SeenRecorder
@@ -199,6 +202,18 @@ func (s *syncAPIService) SetMemberChecker(mc MembershipChecker) {
 }
 
 // SetConnectionRevoker injects the WebSocket hub's revocation surface.
+// PendingDeviceBell tells a campaign's owner that a Foundry server other than
+// the one a key is locked to asked to use it, so the Allow choice is found
+// without opening the key settings.
+type PendingDeviceBell interface {
+	PendingDevice(ctx context.Context, key *APIKey)
+}
+
+// SetPendingDeviceBell wires the owner's bell for waiting key requests.
+func (s *syncAPIService) SetPendingDeviceBell(b PendingDeviceBell) {
+	s.pendingBell = b
+}
+
 func (s *syncAPIService) SetConnectionRevoker(cr ConnectionRevoker) {
 	s.connRevoker = cr
 }
@@ -600,6 +615,8 @@ func (s *syncAPIService) CheckDeviceLock(ctx context.Context, key *APIKey, finge
 			if err := s.repo.SetPendingDevice(ctx, key.ID, fingerprint, ip, time.Now().UTC()); err != nil {
 				slog.Warn("recording pending device failed",
 					slog.Int("key_id", key.ID), slog.Any("error", err))
+			} else if s.pendingBell != nil {
+				s.pendingBell.PendingDevice(ctx, key)
 			}
 		}
 	}

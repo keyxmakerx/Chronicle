@@ -176,3 +176,30 @@ func TestAuthenticateKeyForWS_OneWorldLock(t *testing.T) {
 		}
 	}
 }
+
+type countingBell struct{ rang int }
+
+func (b *countingBell) PendingDevice(context.Context, *APIKey) { b.rang++ }
+
+// A new waiting request rings the owner once; a retry of the same one doesn't.
+func TestCheckDeviceLock_RingsOwnerOnNewRequest(t *testing.T) {
+	repo := &mockSyncAPIRepo{logSecurityEventFn: func(context.Context, *SecurityEvent) error { return nil }}
+	svc := NewSyncAPIService(repo)
+	bell := &countingBell{}
+	svc.SetPendingDeviceBell(bell)
+	locked, other := "world-aaaa", "world-bbbb"
+	key := &APIKey{ID: 1, CampaignID: "c1", DeviceFingerprint: &locked}
+	_ = svc.CheckDeviceLock(context.Background(), key, other, "203.0.113.5", "", "rest")
+	if bell.rang != 1 {
+		t.Fatalf("rang %d times on a new request, want 1", bell.rang)
+	}
+	key.PendingDeviceFingerprint, key.PendingDeviceIP = &other, "203.0.113.5"
+	_ = svc.CheckDeviceLock(context.Background(), key, other, "203.0.113.5", "", "rest")
+	if bell.rang != 1 {
+		t.Errorf("rang again on a retry: %d", bell.rang)
+	}
+	_ = svc.CheckDeviceLock(context.Background(), key, "", "203.0.113.5", "", "rest")
+	if bell.rang != 1 {
+		t.Errorf("rang on a request with no identity: %d", bell.rang)
+	}
+}
