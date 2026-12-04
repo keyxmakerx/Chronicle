@@ -13,6 +13,10 @@ sits next to the brief it answers. A `brief.md` in each `to-chatgpt/` topic says
 what is wanted; a `notes.md` beside returned files says what was asked and what
 the maintainer liked or didn't.
 
+This folder lives on `main`, not a side branch: ChatGPT reads `main` by
+default, and a side branch would drift away from it. Any code change ChatGPT
+proposes comes in as a pull request that the maintainer approves.
+
 ## Designing for Chronicle
 
 - There is one UI standard, the Material look: `.ai/ui-standard.md`. Corners,
