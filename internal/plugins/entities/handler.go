@@ -496,7 +496,13 @@ func (h *Handler) NewForm(c *echo.Context) error {
 
 	// The form opens on what the page will really be given, so its sentence
 	// about who sees it is true before the person touches anything.
-	draft := NewPageDraft{IsPrivate: cc.NewPagePrivacy(patch.Absent[bool]()), Return: openedFrom(c)}
+	var preselected *EntityType
+	for i := range entityTypes {
+		if entityTypes[i].ID == preselect {
+			preselected = &entityTypes[i]
+		}
+	}
+	draft := NewPageDraft{IsPrivate: newPageStartsHidden(cc, preselected), Return: openedFrom(c)}
 
 	// ?sheet=1 is the small sheet over the place the person is on: the form
 	// alone, for new_page_sheet.js to put in a dialog.
@@ -613,7 +619,11 @@ func (h *Handler) Create(c *echo.Context) error {
 		TypeLabel:    req.TypeLabel,
 		ParentID:     req.ParentID,
 		IsPrivate:    isPrivate,
-		FieldsData:   fieldsData,
+		// The form always states who sees the page, and a member who cannot
+		// hide pages gets a visible one; either way it is the person's, not
+		// a fallback.
+		PrivacyChosen: req.IsPrivate != nil || !cc.CanAuthorDmOnly(),
+		FieldsData:    fieldsData,
 	}
 
 	entity, err := h.service.Create(c.Request().Context(), cc.Campaign.ID, userID, input)
@@ -1480,6 +1490,8 @@ func (h *Handler) QuickCreateAPI(c *echo.Context) error {
 		Name:         req.Name,
 		EntityTypeID: req.EntityTypeID,
 		IsPrivate:    cc.NewPagePrivacy(req.IsPrivate),
+		// An omitted is_private (the shop widget) lets the category decide.
+		PrivacyChosen: req.IsPrivate.Present() && !req.IsPrivate.IsNull() || !cc.CanAuthorDmOnly(),
 	}
 
 	entity, err := h.service.Create(c.Request().Context(), cc.Campaign.ID, userID, input)

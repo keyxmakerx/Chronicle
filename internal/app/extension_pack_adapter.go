@@ -38,7 +38,9 @@ func (a extensionPackPages) CreatePackEntity(ctx context.Context, campaignID, us
 		EntityTypeID: typeID,
 		TypeLabel:    e.TypeLabel,
 		IsPrivate:    e.IsPrivate(),
-		FieldsData:   e.Fields,
+		// A pack decides its own pages' visibility (hidden unless it says otherwise).
+		PrivacyChosen: true,
+		FieldsData:    e.Fields,
 	})
 	if err != nil {
 		return "", err

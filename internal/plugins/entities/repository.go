@@ -82,7 +82,7 @@ func NewEntityTypeRepository(db *sql.DB) EntityTypeRepository {
 // read MUST go through this pair; bare column names so it composes into any
 // FROM entity_types query without an alias.
 const entityTypeColumns = `id, campaign_id, slug, name, name_plural, icon, color,
-	preset_category, parent_type_id, claimable, description, pinned_entity_ids, dashboard_layout,
+	preset_category, parent_type_id, claimable, new_pages_hidden, description, pinned_entity_ids, dashboard_layout,
 	fields, layout_json, sort_order, is_default, enabled`
 
 // rowScanner is satisfied by both *sql.Row and *sql.Rows, so scanEntityType
@@ -100,7 +100,7 @@ func scanEntityType(s rowScanner) (*EntityType, error) {
 	var fieldsRaw, layoutRaw, pinnedRaw []byte
 	if err := s.Scan(
 		&et.ID, &et.CampaignID, &et.Slug, &et.Name, &et.NamePlural,
-		&et.Icon, &et.Color, &et.PresetCategory, &et.ParentTypeID, &et.Claimable,
+		&et.Icon, &et.Color, &et.PresetCategory, &et.ParentTypeID, &et.Claimable, &et.NewPagesHiddenSetting,
 		&et.Description, &pinnedRaw, &et.DashboardLayout,
 		&fieldsRaw, &layoutRaw, &et.SortOrder,
 		&et.IsDefault, &et.Enabled,
@@ -130,12 +130,12 @@ func (r *entityTypeRepository) Create(ctx context.Context, et *EntityType) error
 		return fmt.Errorf("marshaling layout: %w", err)
 	}
 
-	query := `INSERT INTO entity_types (campaign_id, slug, name, name_plural, icon, color, preset_category, parent_type_id, claimable, fields, layout_json, sort_order, is_default, enabled)
-	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO entity_types (campaign_id, slug, name, name_plural, icon, color, preset_category, parent_type_id, claimable, new_pages_hidden, fields, layout_json, sort_order, is_default, enabled)
+	          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 	result, err := r.db.ExecContext(ctx, query,
 		et.CampaignID, et.Slug, et.Name, et.NamePlural,
-		et.Icon, et.Color, et.PresetCategory, et.ParentTypeID, et.Claimable, fieldsJSON, layoutJSON, et.SortOrder,
+		et.Icon, et.Color, et.PresetCategory, et.ParentTypeID, et.Claimable, et.NewPagesHiddenSetting, fieldsJSON, layoutJSON, et.SortOrder,
 		et.IsDefault, et.Enabled,
 	)
 	if err != nil {
@@ -502,10 +502,10 @@ func (r *entityTypeRepository) Update(ctx context.Context, et *EntityType) error
 	}
 
 	query := `UPDATE entity_types SET name = ?, name_plural = ?, slug = ?, icon = ?, color = ?, fields = ?,
-	          parent_type_id = ?, claimable = ? WHERE id = ?`
+	          parent_type_id = ?, claimable = ?, new_pages_hidden = ? WHERE id = ?`
 
 	result, err := r.db.ExecContext(ctx, query,
-		et.Name, et.NamePlural, et.Slug, et.Icon, et.Color, fieldsJSON, et.ParentTypeID, et.Claimable, et.ID,
+		et.Name, et.NamePlural, et.Slug, et.Icon, et.Color, fieldsJSON, et.ParentTypeID, et.Claimable, et.NewPagesHiddenSetting, et.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("updating entity type: %w", err)

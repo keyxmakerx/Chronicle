@@ -1386,8 +1386,10 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 			EntityTypeID: typeID,
 			TypeLabel:    ptrString(e.TypeLabel),
 			IsPrivate:    e.IsPrivate,
-			ShopGood:     e.ShopGood,
-			FieldsData:   fieldsData,
+			// An import restores each page as the file carried it.
+			PrivacyChosen: true,
+			ShopGood:      e.ShopGood,
+			FieldsData:    fieldsData,
 		})
 		if err != nil {
 			slog.Warn("import: create entity failed", slog.String("name", e.Name), slog.Any("error", err))

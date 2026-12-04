@@ -591,12 +591,16 @@ func (h *APIHandler) newEntityPrivacyResolver(campaignID string) *entityPrivacyR
 }
 
 // resolve merges one create request's is_private over the campaign default.
-func (r *entityPrivacyResolver) resolve(ctx context.Context, requested patch.Field[bool]) bool {
+//
+// chosen is true when the answer is a decision (the client stated it, or the
+// settings could not be read and the answer is hidden); false when it is only
+// the campaign default, so the category's setting for new pages can decide.
+func (r *entityPrivacyResolver) resolve(ctx context.Context, requested patch.Field[bool]) (private, chosen bool) {
 	// An explicit value — true or false — is the client's decision and wins
 	// outright. It also means we never need the campaign settings, so a
 	// caller that always states its intent never pays for the read.
 	if v, ok := requested.Get(); ok {
-		return v
+		return v, true
 	}
 
 	if !r.loaded {
@@ -615,9 +619,9 @@ func (r *entityPrivacyResolver) resolve(ctx context.Context, requested patch.Fie
 		}
 	}
 	if r.unreadable {
-		return true
+		return true, true
 	}
-	return r.settings.ResolveNewEntityPrivacy(requested)
+	return r.settings.ResolveNewEntityPrivacy(requested), false
 }
 
 // apiCreateEntityRequest is the JSON body for creating an entity via the API.
@@ -706,18 +710,19 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 
 	// A writer below Director gets a visible page whatever the default, as on
 	// the web, so the setting is not even read for them.
-	isPrivate := false
+	isPrivate, chosen := false, true
 	if !belowDirector {
-		isPrivate = h.newEntityPrivacyResolver(c.Param("id")).resolve(ctx, req.IsPrivate)
+		isPrivate, chosen = h.newEntityPrivacyResolver(c.Param("id")).resolve(ctx, req.IsPrivate)
 	}
 
 	entity, err := h.entitySvc.Create(c.Request().Context(), c.Param("id"), key.UserID, entities.CreateEntityInput{
-		Name:         req.Name,
-		EntityTypeID: req.EntityTypeID,
-		TypeLabel:    req.TypeLabel,
-		IsPrivate:    isPrivate,
-		FieldsData:   req.FieldsData,
-		OwnerUserID:  req.OwnerUserID,
+		Name:          req.Name,
+		EntityTypeID:  req.EntityTypeID,
+		TypeLabel:     req.TypeLabel,
+		IsPrivate:     isPrivate,
+		PrivacyChosen: chosen,
+		FieldsData:    req.FieldsData,
+		OwnerUserID:   req.OwnerUserID,
 	})
 	if err != nil {
 		return err
@@ -1304,12 +1309,14 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 				result.Status, result.Error = "error", apperror.SafeMessage(err)
 				break
 			}
+			private, chosen := privacy.resolve(ctx, change.IsPrivate)
 			entity, err := h.entitySvc.Create(ctx, campaignID, key.UserID, entities.CreateEntityInput{
-				Name:         change.Name.Val(""),
-				EntityTypeID: change.EntityTypeID,
-				TypeLabel:    change.TypeLabel.Val(""),
-				IsPrivate:    privacy.resolve(ctx, change.IsPrivate),
-				FieldsData:   change.FieldsData,
+				Name:          change.Name.Val(""),
+				EntityTypeID:  change.EntityTypeID,
+				TypeLabel:     change.TypeLabel.Val(""),
+				IsPrivate:     private,
+				PrivacyChosen: chosen,
+				FieldsData:    change.FieldsData,
 			})
 			if err != nil {
 				result.Status = "error"

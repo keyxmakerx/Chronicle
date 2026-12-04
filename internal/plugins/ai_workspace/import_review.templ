@@ -365,7 +365,7 @@ templ bulkDefaultsBar(d ImportReviewData) {
 			<label class="space-y-1">
 				<span class="block text-fg-muted">Default visibility</span>
 				<select name="bulk_default_visibility" class="input text-xs w-full" aria-label="Default visibility for new entities">
-					<option value="" selected>Campaign default</option>
+					<option value="" selected>Category default</option>
 					<option value="private">Private</option>
 					<option value="dm_only">{ layouts.GMTerm(ctx) }-only</option>
 					<option value="public">Public</option>
@@ -839,7 +839,7 @@ templ reviewRowFields(idx int, page importer.ParsedPage, cls importer.Classifica
 				class="input text-xs w-full"
 				aria-label={ fmt.Sprintf("Visibility for page %d", idx+1) }
 			>
-				@visibilityOption(idx, "", "Campaign default", page.FrontMatter.Visibility)
+				@visibilityOption(idx, "", "Category default", page.FrontMatter.Visibility)
 				@visibilityOption(idx, "private", "Private", page.FrontMatter.Visibility)
 				@visibilityOption(idx, "dm_only", layouts.GMTerm(ctx) + "-only", page.FrontMatter.Visibility)
 				@visibilityOption(idx, "public", "Public", page.FrontMatter.Visibility)

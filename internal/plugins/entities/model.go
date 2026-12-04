@@ -25,25 +25,40 @@ import (
 // Location). Each campaign has its own set of entity types with configurable
 // fields that drive dynamic form rendering and profile display.
 type EntityType struct {
-	ID              int               `json:"id"`
-	CampaignID      string            `json:"campaign_id"`
-	Slug            string            `json:"slug"`
-	Name            string            `json:"name"`
-	NamePlural      string            `json:"name_plural"`
-	Icon            string            `json:"icon"`
-	Color           string            `json:"color"`
-	PresetCategory  *string           `json:"preset_category,omitempty"`   // System preset category ("character", "item", "creature").
-	ParentTypeID    *int              `json:"parent_type_id,omitempty"`    // Parent entity type ID for sub-type hierarchy.
-	Claimable       *bool             `json:"claimable,omitempty"`         // nil = unset (legacy heuristic); true/false = explicit Owner choice for player claiming.
-	Description     *string           `json:"description,omitempty"`       // Rich text shown on category dashboard.
-	PinnedEntityIDs []string          `json:"pinned_entity_ids,omitempty"` // Entity IDs pinned to dashboard top.
-	DashboardLayout *string           `json:"dashboard_layout,omitempty"`  // JSON layout; nil = use hardcoded default.
-	Fields          []FieldDefinition `json:"fields"`
-	Layout          EntityTypeLayout  `json:"layout"`
-	SortOrder       int               `json:"sort_order"`
-	IsDefault       bool              `json:"is_default"`
-	Enabled         bool              `json:"enabled"`
-	ParentTypeName  *string           `json:"parent_type_name,omitempty"` // Joined field: parent type's name (not stored).
+	ID                    int               `json:"id"`
+	CampaignID            string            `json:"campaign_id"`
+	Slug                  string            `json:"slug"`
+	Name                  string            `json:"name"`
+	NamePlural            string            `json:"name_plural"`
+	Icon                  string            `json:"icon"`
+	Color                 string            `json:"color"`
+	PresetCategory        *string           `json:"preset_category,omitempty"`   // System preset category ("character", "item", "creature").
+	ParentTypeID          *int              `json:"parent_type_id,omitempty"`    // Parent entity type ID for sub-type hierarchy.
+	Claimable             *bool             `json:"claimable,omitempty"`         // nil = unset (legacy heuristic); true/false = explicit Owner choice for player claiming.
+	NewPagesHiddenSetting *bool             `json:"new_pages_hidden,omitempty"`  // nil = built-in default (hidden for creature categories); true/false = the Owner's choice for how new pages start.
+	Description           *string           `json:"description,omitempty"`       // Rich text shown on category dashboard.
+	PinnedEntityIDs       []string          `json:"pinned_entity_ids,omitempty"` // Entity IDs pinned to dashboard top.
+	DashboardLayout       *string           `json:"dashboard_layout,omitempty"`  // JSON layout; nil = use hardcoded default.
+	Fields                []FieldDefinition `json:"fields"`
+	Layout                EntityTypeLayout  `json:"layout"`
+	SortOrder             int               `json:"sort_order"`
+	IsDefault             bool              `json:"is_default"`
+	Enabled               bool              `json:"enabled"`
+	ParentTypeName        *string           `json:"parent_type_name,omitempty"` // Joined field: parent type's name (not stored).
+}
+
+// PresetCreature is the preset category whose pages start hidden until the
+// owner says otherwise: a creature's stat block is usually table-secret.
+const PresetCreature = "creature"
+
+// NewPagesHidden reports whether a new page in this category starts hidden
+// from players: the owner's choice when there is one, else the built-in
+// default (hidden for creature categories, visible for the rest).
+func (et *EntityType) NewPagesHidden() bool {
+	if et.NewPagesHiddenSetting != nil {
+		return *et.NewPagesHiddenSetting
+	}
+	return et.PresetCategory != nil && *et.PresetCategory == PresetCreature
 }
 
 // ParseCategoryDashboardLayout parses the entity type's dashboard_layout JSON
@@ -577,7 +592,14 @@ type CreateEntityInput struct {
 	TypeLabel    string
 	ParentID     string // Empty string = no parent.
 	IsPrivate    bool
-	FieldsData   map[string]any
+	// PrivacyChosen says IsPrivate is somebody's decision (a person picking
+	// who sees the page, a role that cannot hide pages, an import restoring
+	// what it carried) and must be kept. Left false, IsPrivate is only the
+	// caller's fallback (the campaign default) and the category's setting for
+	// how new pages start takes over, so every path into a category treats
+	// its pages alike.
+	PrivacyChosen bool
+	FieldsData    map[string]any
 	// OwnerUserID claims the entity for a player at create time. Optional;
 	// nil means unclaimed. Only honored if the user is a member of the
 	// target campaign — the service rejects cross-campaign assignments.
@@ -723,6 +745,9 @@ type UpdateEntityTypeRequest struct {
 	ParentTypeID *int                `json:"parent_type_id"`      // New parent (nil = no change).
 	ClearParent  bool                `json:"clear_parent"`        // Explicitly remove parent (make top-level).
 	Claimable    *bool               `json:"claimable,omitempty"` // nil = no change; true/false = set the player-claim flag.
+	// NewPagesHidden: absent keeps the stored choice, true/false sets it, null
+	// clears it back to the built-in default.
+	NewPagesHidden patch.Field[bool] `json:"new_pages_hidden"`
 }
 
 // --- Entity Type Service Input DTOs ---
@@ -741,14 +766,15 @@ type CreateEntityTypeInput struct {
 
 // UpdateEntityTypeInput is the validated input for updating an entity type.
 type UpdateEntityTypeInput struct {
-	Name         patch.Field[string]
-	NamePlural   patch.Field[string]
-	Icon         patch.Field[string]
-	Color        patch.Field[string]
-	Fields       []FieldDefinition
-	ParentTypeID *int  // New parent type (nil = no change).
-	ClearParent  bool  // Explicitly remove parent (make top-level).
-	Claimable    *bool // New player-claim flag (nil = no change).
+	Name           patch.Field[string]
+	NamePlural     patch.Field[string]
+	Icon           patch.Field[string]
+	Color          patch.Field[string]
+	Fields         []FieldDefinition
+	ParentTypeID   *int              // New parent type (nil = no change).
+	ClearParent    bool              // Explicitly remove parent (make top-level).
+	Claimable      *bool             // New player-claim flag (nil = no change).
+	NewPagesHidden patch.Field[bool] // absent = keep; null = back to the built-in default.
 }
 
 // PCSetupSnapshot is a read-only summary of a campaign's player-character

@@ -292,10 +292,10 @@ func (h *Handler) CreateHero(c *echo.Context) error {
 	if access.ForSelf {
 		owner = &userID
 	}
-	// A Director's own creation follows the campaign's default for new pages;
-	// a player's is never private.
+	// A Director's own creation follows the category's setting, else the
+	// campaign's default for new pages; a player's is never private.
 	entity, err := createHeroPage(c.Request().Context(), h.service, cc.Campaign.ID, userID, req.Name, target, fields, owner,
-		cc.NewPagePrivacy(patch.Absent[bool]()))
+		cc.NewPagePrivacy(patch.Absent[bool]()), !cc.CanAuthorDmOnly())
 	if err != nil {
 		return err
 	}

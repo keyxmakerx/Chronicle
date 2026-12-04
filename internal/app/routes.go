@@ -138,20 +138,25 @@ type bestiaryEntityCreatorAdapter struct {
 // from the statblock (see creatureFields). A campaign with no creature type
 // is refused with a message saying so: the page needs a type to exist at all.
 //
-// Visibility comes from the campaign's DefaultVisibility setting: the
-// bestiary's EntityCreator interface has no is_private parameter and the
-// import UI has no per-import visibility control, so the campaign default is
-// the only input there is.
+// Visibility comes from the category's setting for new pages (creature
+// categories start hidden), falling back to the campaign's DefaultVisibility:
+// the bestiary's EntityCreator interface has no is_private parameter and the
+// import UI has no per-import visibility control.
 func (a *bestiaryEntityCreatorAdapter) CreateFromStatblock(ctx context.Context, campaignID, userID, name, systemID string, statblock json.RawMessage) (string, error) {
 	et, err := a.creatureType(ctx, campaignID, systemID)
 	if err != nil {
 		return "", err
 	}
+	private, unreadable := a.defaultPrivate(ctx, campaignID)
 	input := entities.CreateEntityInput{
 		Name:         name,
 		EntityTypeID: et.ID,
 		FieldsData:   creatureFields(et.Fields, statblock),
-		IsPrivate:    a.defaultPrivate(ctx, campaignID),
+		IsPrivate:    private,
+		// An import has no visibility control, so the category's setting
+		// decides (creature categories start hidden). Only the unreadable
+		// case is a decision of its own: hidden, whatever the category says.
+		PrivacyChosen: unreadable,
 	}
 	ent, err := a.svc.Create(ctx, campaignID, userID, input)
 	if err != nil {
@@ -319,19 +324,22 @@ func plainList(v any) (string, bool) {
 // but it succeeds hidden, because "we could not find out what the DM asked
 // for" is not a licence to publish. Over-hiding costs the DM one toggle;
 // revealing a boss statblock to the party cannot be undone.
-func (a *bestiaryEntityCreatorAdapter) defaultPrivate(ctx context.Context, campaignID string) bool {
+//
+// The second result says the settings could not be read, so the caller keeps
+// the hidden answer instead of letting a category setting overrule it.
+func (a *bestiaryEntityCreatorAdapter) defaultPrivate(ctx context.Context, campaignID string) (private, unreadable bool) {
 	if a.campaignSvc == nil {
 		slog.Error("bestiary import: no campaign service wired; imported entity defaults to private",
 			slog.String("campaign_id", campaignID))
-		return true
+		return true, true
 	}
 	campaign, err := a.campaignSvc.GetByID(ctx, campaignID)
 	if err != nil || campaign == nil {
 		slog.Error("bestiary import: could not read campaign default visibility; imported entity defaults to private",
 			slog.String("campaign_id", campaignID), slog.Any("error", err))
-		return true
+		return true, true
 	}
-	return campaign.ParseSettings().DefaultsToPrivate()
+	return campaign.ParseSettings().DefaultsToPrivate(), false
 }
 
 // bestiaryCampaignRoleAdapter wraps campaigns.CampaignService to implement the
