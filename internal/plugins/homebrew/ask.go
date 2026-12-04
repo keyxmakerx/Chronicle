@@ -529,7 +529,8 @@ func (s *service) applyEdits(ctx context.Context, campaignID string, docs *stepR
 			d.Args = e.Args
 		}
 		doc := docs.of(was).Doc
-		got, err := checkStep(ctx, s.reg, campaignID, fmt.Sprintf("step %d", e.Step+1), d, partKindsByKey(doc))
+		ev, _ := s.reg.event(r.Rule.When.Event)
+		got, err := checkStep(ctx, s.reg, campaignID, fmt.Sprintf("step %d", e.Step+1), d, partKindsByKey(doc), ev.Carries)
 		if err != nil {
 			return Rule{}, nil, err
 		}

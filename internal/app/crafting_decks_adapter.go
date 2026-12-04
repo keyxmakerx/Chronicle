@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -76,13 +77,25 @@ func (a *craftingDeckAdapter) Draw(ctx context.Context, campaignID string, v cra
 		if c.ID != cardID {
 			continue
 		}
-		out := &crafting.DrawnCard{Name: c.Name, Corner: c.Corner}
+		out := &crafting.DrawnCard{Name: c.Name, Corner: c.Corner, Deck: deck.Name}
 		for _, k := range deck.Look.Kinds {
 			if k.Key == c.KindKey && c.KindKey != "" {
 				out.Kind = k.Name
 			}
 		}
+		a.spend(ctx, campaignID, deckID, got.CopyIDs[0], dv)
 		return out, nil
 	}
 	return nil, apperror.NewConflict("the drawn card could not be read; try the roll again")
+}
+
+// spend applies the deck's fate to the copy just drawn, so it leaves the
+// shown spot. The draw is already stored and the roll goes on with the card
+// it read, so a failure here only leaves the copy shown, as every draw did
+// before; it is logged, not turned into a failed roll.
+func (a *craftingDeckAdapter) spend(ctx context.Context, campaignID, deckID, copyID string, v decks.Viewer) {
+	if _, err := a.svc.Act(ctx, campaignID, deckID, copyID, "spend", v, decks.ActInput{}); err != nil {
+		slog.Warn("crafting: a drawn card could not be put away by its fate",
+			slog.String("campaign_id", campaignID), slog.String("deck_id", deckID), slog.Any("error", err))
+	}
 }

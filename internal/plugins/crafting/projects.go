@@ -342,6 +342,9 @@ type CardDrawn struct {
 	Name   string `json:"name"`
 	Kind   string `json:"kind,omitempty"`
 	Number int    `json:"number"`
+	// deck is the deck's name for the Homebrew rules that match it; it is
+	// never sent, since a player's roll view must not name the deck.
+	deck string
 }
 
 // Mishap is a row of a mishap table that struck on a roll.
@@ -426,11 +429,13 @@ type DeckDrawer interface {
 }
 
 // DrawnCard is the card a draw took: its name, its kind's name and its
-// corner text, where a roll finds its number.
+// corner text, where a roll finds its number, and the deck's name for the
+// Homebrew rules that match it.
 type DrawnCard struct {
 	Name   string
 	Kind   string
 	Corner string
+	Deck   string
 }
 
 // Armory is the Armory as crafting needs it: a hero's pack, taking a
@@ -512,6 +517,31 @@ type ProjectRoll struct {
 	From, To int
 	Goal     int
 	Finished bool
+}
+
+// ProjectEvents hears each project roll after it is stored, so Homebrew rules
+// on "a card is drawn for a project", "a project roll is made" and "a project
+// is finished" can run. Implemented in internal/app over the Homebrew
+// Workshop, so crafting never imports it. It must not block or fail the
+// roll: the roll is already made and answered for.
+type ProjectEvents interface {
+	Rolled(ctx context.Context, campaignID string, v Viewer, e ProjectEvent)
+}
+
+// ProjectEvent is what a stored roll tells the Workshop. HasCard is set when
+// the roll drew a card (Deck, Card, Kind and Number name it); Total is what
+// the whole roll added up to; Finished says the roll made the project.
+type ProjectEvent struct {
+	ProjectID string
+	HeroID    string
+	Recipe    string
+	HasCard   bool
+	Deck      string
+	Card      string
+	Kind      string
+	Number    int
+	Total     int
+	Finished  bool
 }
 
 // RollLog hears each project roll so it joins the campaign's roll log.

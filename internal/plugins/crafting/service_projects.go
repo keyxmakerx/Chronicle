@@ -42,7 +42,10 @@ type ProjectDeps struct {
 	Items ItemMaker
 	// Decks draws a deck recipe's roll; nil leaves such a recipe refusing to
 	// roll rather than rolling dice.
-	Decks     DeckDrawer
+	Decks DeckDrawer
+	// Events hears each stored roll, for Homebrew rules; nil leaves them
+	// unheard.
+	Events    ProjectEvents
 	Layouts   LayoutPlacer
 	Campaigns CampaignDirectory
 	Packs     PackStore
@@ -823,7 +826,26 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 			res.Look = l
 		}
 	}
+	s.tellRolled(ctx, campaignID, p, e, recipe, res, v)
 	return res, nil
+}
+
+// tellRolled tells the Workshop a roll is stored, last of all, so a rule on
+// it sees a project that already holds the roll's points and, for a finished
+// one, its item. A refused roll returns before here and tells nothing. The
+// hero named is the project's owner, not a helper whose hand rolled.
+func (s *service) tellRolled(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, res *RollResult, v Viewer) {
+	if s.projects.Events == nil {
+		return
+	}
+	ev := ProjectEvent{ProjectID: p.ID, HeroID: e.ID, Recipe: p.RecipeName, Total: res.Total, Finished: res.Finished}
+	if recipe != nil {
+		ev.Recipe = recipe.Name
+	}
+	if c := res.Card; c != nil {
+		ev.HasCard, ev.Deck, ev.Card, ev.Kind, ev.Number = true, c.deck, c.Name, c.Kind, c.Number
+	}
+	s.projects.Events.Rolled(ctx, campaignID, v, ev)
 }
 
 // rollMoment is which of the How it looks moments a roll was: a mishap from
@@ -1007,7 +1029,7 @@ func (s *service) drawCard(ctx context.Context, campaignID, deckID string, v Vie
 			n, found = got, true
 		}
 	}
-	res.Card = &CardDrawn{Name: card.Name, Kind: card.Kind, Number: n}
+	res.Card = &CardDrawn{Name: card.Name, Kind: card.Kind, Number: n, deck: card.Deck}
 	res.Terms = append(res.Terms, Term{Text: "Card drawn: " + card.Name, N: n})
 	if !found {
 		res.Notes = append(res.Notes, "The card "+card.Name+" has no number, so it counted 0.")

@@ -128,6 +128,15 @@ type Service interface {
 	// teaching a recipe to the party, and a part's recipe list checked.
 	TeachParty(ctx context.Context, campaignID string, v Viewer, name string) (string, error)
 	KnownRecipes(ctx context.Context, campaignID string, v Viewer, ids []string) ([]string, error)
+	// The steps a Homebrew rule can take on a project after a roll, each as
+	// the Director whose firing set the rule off and each answering with the
+	// line the Workshop's drawer shows: add points (negative takes them
+	// away), draw another card, take a material from the hero's pack, and
+	// roll the recipe's mishap table.
+	AddProjectPoints(ctx context.Context, campaignID, projectID string, v Viewer, amount int) (string, error)
+	DrawAnother(ctx context.Context, campaignID, projectID string, v Viewer) (string, error)
+	TakeMaterial(ctx context.Context, campaignID, projectID string, v Viewer, item string, qty int) (string, error)
+	SetOffMishap(ctx context.Context, campaignID, projectID string, v Viewer) (string, error)
 	// Generate writes recipes from the campaign's materials without saving.
 	Generate(ctx context.Context, campaignID string, v Viewer, in GenerateInput) (*GenerateResult, error)
 

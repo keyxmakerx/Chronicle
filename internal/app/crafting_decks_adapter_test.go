@@ -18,6 +18,17 @@ type fakeDeckSvc struct {
 	err    error
 	asked  decks.Viewer
 	drawIn decks.DrawInput
+	// spent is each Act the adapter made, as "deck/copy verb"; spendErr is
+	// what a spend answers.
+	spent    []string
+	spendBy  decks.Viewer
+	spendErr error
+}
+
+func (f *fakeDeckSvc) Act(_ context.Context, _, deckID, copyID, verb string, v decks.Viewer, _ decks.ActInput) (*decks.ActionResult, error) {
+	f.spent = append(f.spent, deckID+"/"+copyID+" "+verb)
+	f.spendBy = v
+	return nil, f.spendErr
 }
 
 func (f *fakeDeckSvc) List(context.Context, string, decks.Viewer) (decks.DeckListView, error) {
@@ -34,6 +45,7 @@ func (f *fakeDeckSvc) Draw(_ context.Context, _, _ string, v decks.Viewer, in de
 
 func TestCraftingDeckAdapter_DrawsAsTheDirectorAndReadsTheCard(t *testing.T) {
 	svc := &fakeDeckSvc{deck: decks.DirectorDeck{
+		Name:   "Fate deck",
 		Look:   decks.Look{Kinds: []decks.KindDef{{Key: "ember", Name: "Embers"}}},
 		Cards:  []decks.DirectorCard{{ID: "k1", Name: "Other"}, {ID: "k2", Name: "Ace", KindKey: "ember", Corner: "7"}},
 		Copies: []decks.DirectorCopy{{ID: "copy1", CardID: "k2"}},
@@ -43,7 +55,7 @@ func TestCraftingDeckAdapter_DrawsAsTheDirectorAndReadsTheCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *got != (crafting.DrawnCard{Name: "Ace", Kind: "Embers", Corner: "7"}) {
+	if *got != (crafting.DrawnCard{Name: "Ace", Kind: "Embers", Corner: "7", Deck: "Fate deck"}) {
 		t.Fatalf("card = %+v", got)
 	}
 	if !svc.asked.Director || svc.drawIn.Count != 1 || svc.drawIn.HeroID != "" {
@@ -75,5 +87,40 @@ func TestCraftingDeckAdapter_Refusals(t *testing.T) {
 	}
 	if list, err := (&craftingDeckAdapter{svc: &fakeDeckSvc{}, enabled: off}).Decks(context.Background(), "c"); err != nil || len(list) != 0 {
 		t.Fatalf("decks while off = %+v, %v", list, err)
+	}
+}
+
+// The copy drawn for a roll leaves the shown spot by the deck's own fate, as
+// the Director, so a sixth roll never meets a full table.
+func TestCraftingDeckAdapter_AppliesTheDecksFateToTheDrawnCopy(t *testing.T) {
+	deck := decks.DirectorDeck{
+		Name:   "Fate deck",
+		Cards:  []decks.DirectorCard{{ID: "k1", Name: "Ace", Corner: "7"}},
+		Copies: []decks.DirectorCopy{{ID: "copy1", CardID: "k1"}},
+	}
+	svc := &fakeDeckSvc{deck: deck}
+	a := &craftingDeckAdapter{svc: svc}
+	if _, err := a.Draw(context.Background(), "c", crafting.Viewer{UserID: "player"}, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(svc.spent) != 1 || svc.spent[0] != "d1/copy1 spend" || !svc.spendBy.Director {
+		t.Fatalf("spent %v by %+v, want one spend of the drawn copy as the Director", svc.spent, svc.spendBy)
+	}
+	// A spend that fails only leaves the copy shown; the roll keeps its card.
+	svc = &fakeDeckSvc{deck: deck, spendErr: apperror.NewConflict("that card is not in the shown spot")}
+	got, err := (&craftingDeckAdapter{svc: svc}).Draw(context.Background(), "c", crafting.Viewer{}, "d1")
+	if err != nil || got == nil || got.Name != "Ace" {
+		t.Fatalf("a failed spend must not fail the roll: %v, %+v", err, got)
+	}
+}
+
+// A draw that is refused stores nothing, so there is nothing to put away.
+func TestCraftingDeckAdapter_NoFateWhenTheDrawIsRefused(t *testing.T) {
+	svc := &fakeDeckSvc{err: apperror.NewConflict("Nothing left in this deck.")}
+	if _, err := (&craftingDeckAdapter{svc: svc}).Draw(context.Background(), "c", crafting.Viewer{}, "d1"); err == nil {
+		t.Fatal("want a refusal")
+	}
+	if len(svc.spent) != 0 {
+		t.Fatalf("spent %v after a refused draw", svc.spent)
 	}
 }
