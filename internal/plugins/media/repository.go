@@ -79,6 +79,10 @@ type MediaRepository interface {
 	// either via image_path or in their editor HTML content.
 	FindReferences(ctx context.Context, campaignID, mediaID string) ([]MediaRef, error)
 
+	// ReferencingEntities maps every media id the campaign's pages point at
+	// to those pages' ids, by the same rules as FindReferences, in one read.
+	ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error)
+
 	// ListAllFilenames returns all filenames (including thumbnail paths) tracked
 	// in the database. Used by the orphan cleanup job to find disk files without
 	// a corresponding DB record.
@@ -605,6 +609,32 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 		refs = append(refs, ref)
 	}
 	return refs, rows.Err()
+}
+
+// ReferencingEntities reads the campaign's pages that point at any picture
+// once, so a filtered picture list costs one query instead of one per file.
+func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(image_path, ''), COALESCE(cover_image_path, ''),
+	                 CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END
+	          FROM entities
+	          WHERE campaign_id = ? AND (COALESCE(image_path, '') <> '' OR COALESCE(cover_image_path, '') <> ''
+	                OR entry_html LIKE '%/media/%')`, campaignID)
+	if err != nil {
+		return nil, fmt.Errorf("reading media references: %w", err)
+	}
+	defer rows.Close()
+	var srcs []mediaRefSource
+	for rows.Next() {
+		var s mediaRefSource
+		if err := rows.Scan(&s.EntityID, &s.ImagePath, &s.CoverImagePath, &s.EntryHTML); err != nil {
+			return nil, fmt.Errorf("scanning media reference: %w", err)
+		}
+		srcs = append(srcs, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return indexMediaRefs(srcs), nil
 }
 
 // ListFilesByCampaign returns all media files for a campaign without pagination.

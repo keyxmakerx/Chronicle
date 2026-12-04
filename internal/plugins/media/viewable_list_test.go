@@ -14,10 +14,26 @@ type listingMediaService struct {
 	fakeAccessMediaService
 	files []MediaFile
 	refs  map[string][]MediaRef
+
+	indexCalls int
 }
 
 func (l *listingMediaService) FindReferences(_ context.Context, _, id string) ([]MediaRef, error) {
+	l.findReferencesCalls++
 	return l.refs[id], nil
+}
+
+// ReferencingEntities builds the index from the same refs, and counts calls
+// so the test can pin one read per list.
+func (l *listingMediaService) ReferencingEntities(context.Context, string) (map[string][]string, error) {
+	l.indexCalls++
+	idx := map[string][]string{}
+	for id, refs := range l.refs {
+		for _, r := range refs {
+			idx[id] = append(idx[id], r.EntityID)
+		}
+	}
+	return idx, nil
 }
 
 func (l *listingMediaService) ListCampaignMedia(_ context.Context, _ string, page, perPage int) ([]MediaFile, int, error) {
@@ -138,5 +154,17 @@ func TestSessionSignedLinkRunsPageRule(t *testing.T) {
 				mustAllow(t, err, tt.name)
 			}
 		})
+	}
+}
+
+// A filtered list reads the page references once, never once per picture.
+func TestListViewableMedia_OneReferenceRead(t *testing.T) {
+	h, camp := listFixture()
+	svc := h.service.(*listingMediaService)
+	if _, _, err := h.ListViewableMedia(context.Background(), camp, "scribe", nil, 1, 10); err != nil {
+		t.Fatal(err)
+	}
+	if svc.indexCalls != 1 || svc.findReferencesCalls != 0 {
+		t.Errorf("index reads = %d, per-file reads = %d; want 1 and 0", svc.indexCalls, svc.findReferencesCalls)
 	}
 }

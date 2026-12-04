@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -58,6 +59,39 @@ func (h *Handler) ListViewableMedia(ctx context.Context, campaignID, userID stri
 	if h.isDirectorUser(campaignID, userID) {
 		return list(page, perPage)
 	}
+	if h.memberChecker == nil || h.entityVisibility == nil {
+		return nil, 0, errors.New("media: access checks not configured")
+	}
+	idx, err := h.service.ReferencingEntities(ctx, campaignID)
+	if err != nil {
+		return nil, 0, err
+	}
+	var entityIDs []string
+	for _, ids := range idx {
+		entityIDs = append(entityIDs, ids...)
+	}
+	viewable := map[string]bool{}
+	if len(entityIDs) > 0 {
+		role := h.viewerVisibilityRole(campaignID, userID)
+		if viewable, err = h.entityVisibility.FilterViewableEntityIDs(ctx, campaignID, entityIDs, role, userID); err != nil {
+			return nil, 0, err
+		}
+	}
+	member := h.memberChecker.IsCampaignMember(campaignID, userID)
+	// Same rule as checkEntityScopedAccess: an unused picture is open to
+	// members; a used one needs at least one page the viewer may see.
+	mayOpen := func(id string) bool {
+		ids := idx[id]
+		if len(ids) == 0 {
+			return member
+		}
+		for _, eid := range ids {
+			if viewable[eid] {
+				return true
+			}
+		}
+		return false
+	}
 	var visible []MediaFile
 	for p := 1; ; p++ {
 		files, total, err := list(p, viewableWalkPage)
@@ -65,11 +99,7 @@ func (h *Handler) ListViewableMedia(ctx context.Context, campaignID, userID stri
 			return nil, 0, err
 		}
 		for i := range files {
-			ok, err := h.checkEntityScopedAccess(ctx, &files[i], userID)
-			if err != nil {
-				return nil, 0, err
-			}
-			if ok {
+			if mayOpen(files[i].ID) {
 				visible = append(visible, files[i])
 			}
 		}

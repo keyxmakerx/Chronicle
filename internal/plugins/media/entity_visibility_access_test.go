@@ -44,6 +44,10 @@ func (f *fakeAccessMediaService) FindReferences(ctx context.Context, campaignID,
 	return nil, nil
 }
 
+func (f *fakeAccessMediaService) ReferencingEntities(context.Context, string) (map[string][]string, error) {
+	return nil, nil
+}
+
 func (f *fakeAccessMediaService) Upload(ctx context.Context, input UploadInput) (*MediaFile, error) {
 	return nil, apperror.NewInternal(errors.New("unused in access tests"))
 }
