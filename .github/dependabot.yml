@@ -44,8 +44,9 @@ updates:
     commit-message:
       prefix: "deps(docker)"
 
-  # docker-compose.yml images, pinned to the versions CI tests against so
-  # Dependabot can propose bumps.
+  # docker-compose.yml images. Note mariadb:latest cannot be bumped by anyone —
+  # it is unpinned, which is the hazard: pin it to the version actually running
+  # (docker compose exec mariadb mariadb --version) and Dependabot takes over.
   - package-ecosystem: docker-compose
     directory: /
     schedule:
