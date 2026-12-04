@@ -40,12 +40,27 @@ func (b *decksRollBender) Bend(ctx context.Context, campaignID string, req decks
 		return nil, apperror.NewConflict("The roll log isn't available right now, so a card can't be played on a roll.")
 	}
 	got, err := svc.Bend(ctx, campaignID, rolls.Viewer{UserID: req.By.UserID, Director: req.By.Director},
-		rolls.BendInput{RollID: req.RollID, HeroID: req.HeroID, Card: req.Card, How: req.How, Die: req.Die})
+		rolls.BendInput{RollID: req.RollID, CopyID: req.CopyID, HeroID: req.HeroID, Card: req.Card, How: req.How, Die: req.Die})
 	if err != nil {
 		return nil, err
 	}
 	return &decks.BentRoll{RollID: got.RollID, How: got.How, Note: got.Note, Formula: got.Formula, Label: got.Label, Total: got.Total,
 		Dice: bentDice(got.Dice), OldLabel: got.OldLabel, OldTotal: got.OldTotal, OldDice: bentDice(got.OldDice)}, nil
+}
+
+func (b *decksRollBender) BentBy(ctx context.Context, campaignID, rollID, copyID string) (*decks.BentRoll, bool, error) {
+	b.mu.RLock()
+	svc := b.svc
+	b.mu.RUnlock()
+	if svc == nil {
+		return nil, false, nil
+	}
+	got, ok, err := svc.BentBy(ctx, campaignID, rollID, copyID)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	return &decks.BentRoll{RollID: got.RollID, Note: got.Note, Formula: got.Formula, Label: got.Label, Total: got.Total,
+		Dice: bentDice(got.Dice), OldLabel: got.OldLabel, OldTotal: got.OldTotal, OldDice: bentDice(got.OldDice)}, true, nil
 }
 
 func bentDice(in []rolls.Die) []decks.BentDie {

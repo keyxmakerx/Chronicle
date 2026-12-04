@@ -676,7 +676,7 @@ func (m *memRepo) Draw(_ context.Context, p DrawPlan) ([]Copy, error) {
 			lastUsed, last = true, ""
 		}
 		now := time.Now()
-		c.Zone, c.HolderEntityID, c.FaceUp, c.Open, c.AskedAt, c.TurnedAt = p.To.Zone, p.To.HolderEntityID, p.To.FaceUp, false, nil, nil
+		c.Zone, c.HolderEntityID, c.FaceUp, c.Open, c.AskedAt, c.TurnedAt = p.To.Zone, p.To.HolderEntityID, p.To.FaceUp, p.To.Open && p.To.FaceUp && p.To.Zone == ZoneHand, nil, nil
 		c.MovedAt = m.tick()
 		if p.DealtBy != "" {
 			c.DealtBy, c.DealtAt = p.DealtBy, &now

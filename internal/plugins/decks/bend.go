@@ -20,6 +20,9 @@ import (
 // BendRequest is one card played on one roll, as the rolls side is asked.
 type BendRequest struct {
 	RollID string
+	// CopyID is the deck copy being played, kept on the roll so a lost reply
+	// can be told from a bend that never happened.
+	CopyID string
 	// HeroID is the hero whose hand the card left; the roll must be that
 	// hero's.
 	HeroID string
@@ -61,6 +64,10 @@ type BentRoll struct {
 // with a status below 500 is shown to the player as its plain sentence.
 type RollBender interface {
 	Bend(ctx context.Context, campaignID string, req BendRequest) (*BentRoll, error)
+	// BentBy is the bent roll when the copy named is the one that bent it, and
+	// false otherwise: asked after a failure that may have come after the roll
+	// was written.
+	BentBy(ctx context.Context, campaignID, rollID, copyID string) (*BentRoll, bool, error)
 }
 
 // WithRollBender sets the roll log fate cards bend. Without it a fate card can
@@ -163,7 +170,19 @@ func (s *service) Bend(ctx context.Context, campaignID, deckID, copyID string, v
 	// its own: a player closing the tab cannot leave a card spent with no bend.
 	actx, cancel := afterCommit(ctx, v, card.Name)
 	defer cancel()
-	bent, err := s.askToBend(actx, campaignID, BendRequest{RollID: in.RollID, HeroID: hero, Card: card.Name, How: bend.How, Die: die, By: v})
+	bent, err := s.askToBend(actx, campaignID, BendRequest{RollID: in.RollID, CopyID: c.ID, HeroID: hero, Card: card.Name, How: bend.How, Die: die, By: v})
+	if err != nil && !plainRefusal(err) {
+		// A timeout, a crash or a 5xx can come after the roll was written. The
+		// roll says which copy bent it, so a bend that landed is not undone and
+		// the card is not handed back for a roll that did change.
+		if got, ok := s.bentBy(actx, campaignID, in.RollID, c.ID); ok {
+			if got.How == "" {
+				got.How = bend.How
+			}
+			slog.Warn("decks: a roll was bent but the reply was lost; the card stays spent", slog.String("campaign_id", campaignID), slog.String("copy_id", c.ID), slog.Any("error", err))
+			bent, err = got, nil
+		}
+	}
 	if err != nil {
 		restored := s.bendUndone(actx, r, d, card, c, here, dest)
 		if !restored {
@@ -171,8 +190,7 @@ func (s *service) Bend(ctx context.Context, campaignID, deckID, copyID string, v
 				slog.String("campaign_id", campaignID), slog.String("deck_id", d.ID), slog.String("copy_id", c.ID), slog.Any("error", err))
 			return nil, apperror.NewInternalMessage("The roll could not be bent and the card could not be put back in the hand. Tell your Director.", err)
 		}
-		var ae *apperror.AppError
-		if errors.As(err, &ae) && ae.Code < 500 && ae.Message != "" {
+		if plainRefusal(err) {
 			return nil, err
 		}
 		slog.Warn("decks: a roll was not bent", slog.String("campaign_id", campaignID), slog.Any("error", err))
@@ -191,6 +209,29 @@ func (s *service) Bend(ctx context.Context, campaignID, deckID, copyID string, v
 	}
 	res.Bend = bent
 	return res, nil
+}
+
+// plainRefusal is a plain answer below 500: the rolls side said no before it wrote
+// anything.
+func plainRefusal(err error) bool {
+	var ae *apperror.AppError
+	return errors.As(err, &ae) && ae.Code < 500 && ae.Message != ""
+}
+
+// bentBy asks the rolls side whether this copy bent the roll; a failure to ask
+// or a bender that panics is "no", so the card goes back as it would.
+func (s *service) bentBy(ctx context.Context, campaignID, rollID, copyID string) (out *BentRoll, ok bool) {
+	defer func() {
+		if p := recover(); p != nil {
+			slog.Error("decks: reading a bent roll panicked", slog.Any("panic", p), slog.String("campaign_id", campaignID))
+			out, ok = nil, false
+		}
+	}()
+	got, ok, err := s.bender.BentBy(ctx, campaignID, rollID, copyID)
+	if err != nil || !ok || got == nil {
+		return nil, false
+	}
+	return got, true
 }
 
 // askToBend calls the rolls side and turns a panic, a nil answer and a failure
@@ -219,7 +260,7 @@ func (s *service) bendUndone(ctx context.Context, r *request, d Deck, card Card,
 	back := Place{Zone: ZoneHand, HolderEntityID: hero, FaceUp: true, Open: c.Open}
 	log := LogLine{Action: ActUndo, ActorUserID: v.UserID, HolderEntityID: hero}
 	if was.Zone == ZonePile {
-		plan := DrawPlan{CampaignID: campaignID, DeckID: d.ID, Count: 1, To: Place{Zone: ZoneHand, HolderEntityID: hero, FaceUp: true},
+		plan := DrawPlan{CampaignID: campaignID, DeckID: d.ID, Count: 1, To: Place{Zone: ZoneHand, HolderEntityID: hero, FaceUp: true, Open: c.Open},
 			DealtBy: v.UserID, CardID: card.ID, Pick: s.pick, Log: log}
 		got, err := s.repo.Draw(ctx, plan)
 		if err != nil || len(got) == 0 {

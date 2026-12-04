@@ -28,7 +28,21 @@ func (fixedPower) PowerRules(context.Context, string) (rolls.PowerRules, bool) {
 	return rolls.PowerRules{Dice: "2d10", Edge: 2, Bane: -2, Characteristics: []string{"Might"}}, true
 }
 
+// fixedSheet is the hero's Might on the sheet, for the roll log's check that a
+// roll's bonus is the hero's own.
+type fixedSheet struct {
+	hero  string
+	might int
+}
+
+func (f *fixedSheet) PowerRollOn(_ context.Context, _, _, _ string, _ bool) (rolls.PowerRollLine, error) {
+	n := f.might
+	return rolls.PowerRollLine{Declared: true, Dice: "2d10", Hero: "Tam", HeroID: f.hero,
+		Characteristics: []rolls.PowerStat{{Key: "might", Label: "Might", Value: &n}}}, nil
+}
+
 type bendApp struct {
+	sheet      *fixedSheet
 	t          *testing.T
 	db         *sql.DB
 	camp, hero string
@@ -38,6 +52,8 @@ type bendApp struct {
 	tam, dir   decks.Viewer
 	tamR       rolls.Viewer
 	bender     *decksRollBender
+	heroes     decks.Heroes
+	members    decks.Members
 }
 
 func newBendApp(t *testing.T) *bendApp {
@@ -72,10 +88,13 @@ func newBendApp(t *testing.T) *bendApp {
 	// The same wiring routes.go does: the roll log is built after the deck
 	// service and bound to its bender.
 	bender := &decksRollBender{}
-	w.decks = decks.NewService(decks.NewRepository(db), &decksHeroAdapter{svc: ents}, &decksMemberAdapter{svc: campSvc},
+	w.heroes, w.members = &decksHeroAdapter{svc: ents}, &decksMemberAdapter{svc: campSvc}
+	w.decks = decks.NewService(decks.NewRepository(db), w.heroes, w.members,
 		decks.WithRandom(func(int) int { return 0 }), decks.WithRollBender(bender))
 	w.rolls = rolls.NewService(rolls.NewRepository(db), nil, nil, &rollsCharacterAdapter{entities: ents})
 	w.rolls.(interface{ SetPowerRules(rolls.PowerRulesSource) }).SetPowerRules(fixedPower{})
+	w.sheet = &fixedSheet{hero: w.hero, might: 3}
+	w.rolls.(interface{ SetHeroPower(rolls.HeroPowerSource) }).SetHeroPower(w.sheet)
 	bender.bind(w.rolls)
 	w.bender = bender
 	w.dir = decks.Viewer{UserID: owner, MemberRole: 3, VisibilityRole: 3, Director: true}
@@ -191,6 +210,7 @@ func TestFateCardRefusedByTheRollLogComesBack(t *testing.T) {
 		t.Errorf("the card is in %s", w.zone(card))
 	}
 	// A reroll of a power roll lands, keeping the better die.
+	w.sheet.might = 0
 	power := w.roll("2d10", "Might")
 	res, err := w.decks.Bend(ctx, w.camp, w.deck, card, w.tam, decks.BendInput{RollID: power, Die: ptrTo(1)})
 	if err != nil || res.Bend == nil || len(res.Bend.Dice) != 2 || res.Bend.Dice[1].Value < res.Bend.OldDice[1].Value {
@@ -211,5 +231,65 @@ func TestFateCardWithNoRollLogComesBack(t *testing.T) {
 	}
 	if w.zone(card) != decks.ZoneHand {
 		t.Errorf("the card is in %s", w.zone(card))
+	}
+}
+
+// A roll whose bonus the hero's sheet does not hold is refused by the roll log,
+// plainly, and the card comes back.
+func TestFateCardRefusedForAForgedBonus(t *testing.T) {
+	w := newBendApp(t)
+	card := w.fate("Second wind", decks.BendEdge)
+	forged := w.roll("2d10+9", "Might, bane") // the sheet's Might is 3, so 1 was owed
+	_, err := w.decks.Bend(context.Background(), w.camp, w.deck, card, w.tam, decks.BendInput{RollID: forged})
+	var ae *apperror.AppError
+	if !asAppError(err, &ae) || ae.Code != http.StatusConflict || !strings.Contains(ae.Message, "doesn't match the hero's sheet") {
+		t.Fatalf("err = %v, want the sheet refusal", err)
+	}
+	if w.zone(card) != decks.ZoneHand {
+		t.Errorf("the card is in %s", w.zone(card))
+	}
+}
+
+// lossyBender does the bend and then loses the reply, as a timeout after the
+// commit would.
+type lossyBender struct{ decks.RollBender }
+
+func (l lossyBender) Bend(ctx context.Context, campaignID string, req decks.BendRequest) (*decks.BentRoll, error) {
+	if _, err := l.RollBender.Bend(ctx, campaignID, req); err != nil {
+		return nil, err
+	}
+	return nil, context.DeadlineExceeded
+}
+
+// When the reply is lost after the roll was written, the roll names the copy
+// that bent it, so the card stays spent and the reply is the bent roll; a
+// different copy never counts as the bender.
+func TestFateCardKeepsASpentCardWhenTheReplyIsLost(t *testing.T) {
+	w := newBendApp(t)
+	ctx := context.Background()
+	rollID := w.roll("2d10+1", "Might, bane")
+	card := w.fate("Second wind", decks.BendEdge)
+	other := w.fate("Another", decks.BendEdge)
+
+	lossy := &decksRollBender{}
+	lossy.bind(w.rolls)
+	svc := decks.NewService(decks.NewRepository(w.db), w.heroes, w.members,
+		decks.WithRandom(func(int) int { return 0 }), decks.WithRollBender(lossyBender{lossy}))
+	res, err := svc.Bend(ctx, w.camp, w.deck, card, w.tam, decks.BendInput{RollID: rollID})
+	if err != nil || res.Bend == nil {
+		t.Fatalf("res %+v err %v, want the bend that landed", res, err)
+	}
+	if res.Bend.Label != "Might, edge" || res.Bend.OldLabel != "Might, bane" || res.Bend.How != decks.BendEdge || res.Bend.Note == "" {
+		t.Errorf("reply = %+v", res.Bend)
+	}
+	if w.zone(card) != decks.ZoneUsed {
+		t.Errorf("the card is in %s, want used", w.zone(card))
+	}
+	// Another card on the same roll fails for real, and is not told it bent it.
+	if _, err := svc.Bend(ctx, w.camp, w.deck, other, w.tam, decks.BendInput{RollID: rollID}); err == nil {
+		t.Fatal("a second card was let through")
+	}
+	if w.zone(other) != decks.ZoneHand {
+		t.Errorf("the other card is in %s, want the hand", w.zone(other))
 	}
 }

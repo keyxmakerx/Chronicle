@@ -99,6 +99,10 @@ type Roll struct {
 	// when, nil until then, and is what keeps a roll to one bend.
 	Bent   string     `json:"bent,omitempty"`
 	BentAt *time.Time `json:"-"`
+	// BentByCopy is the deck copy that bent the roll, and bentBefore the roll
+	// as it fell; both are read back only by a bend, never sent anywhere.
+	BentByCopy string      `json:"-"`
+	BentBefore *bentBefore `json:"-"`
 	// RollerDice is the 3D dice the roll is thrown in on every screen: the
 	// roller's own pick where the campaign lets them pick, else the
 	// campaign's, settled when the roll is made. Nil on rolls kept from
@@ -346,6 +350,9 @@ const (
 type BendInput struct {
 	RollID string
 	HeroID string
+	// CopyID is the deck copy being played; it is kept on the roll so a lost
+	// reply can be told from a bend that never happened.
+	CopyID string
 	Card   string
 	How    string
 	Die    int
@@ -381,6 +388,13 @@ type PowerRulesSource interface {
 	PowerRules(ctx context.Context, campaignID string) (PowerRules, bool)
 }
 
+// HeroPowerSource reads a hero's characteristics as the Table's power roll line
+// does, for the roller named; a bend checks a roll's bonus against it. It is
+// implemented in internal/app.
+type HeroPowerSource interface {
+	PowerRollOn(ctx context.Context, campaignID, userID, heroID string, canSeeGM bool) (PowerRollLine, error)
+}
+
 // bentBefore is the roll as it fell, kept on the row beside the bend.
 type bentBefore struct {
 	Dice     []Die  `json:"dice"`
@@ -400,4 +414,6 @@ type amendment struct {
 	Note     string
 	Before   bentBefore
 	At       time.Time
+	// ByCopy is the deck copy that played the card.
+	ByCopy string
 }

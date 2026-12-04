@@ -1347,8 +1347,9 @@ func (s *sqlRepository) Draw(ctx context.Context, p DrawPlan) ([]Copy, error) {
 			lastUsed, last = true, ""
 		}
 
-		sets := `zone = ?, holder_entity_id = ?, face_up = ?, is_open = 0, asked_at = NULL, turned_at = NULL, moved_at = NOW()`
-		args := []any{p.To.Zone, nullString(p.To.HolderEntityID), p.To.FaceUp}
+		sets := `zone = ?, holder_entity_id = ?, face_up = ?, is_open = ?, asked_at = NULL, turned_at = NULL, moved_at = NOW()`
+		// A draw lands closed unless the plan says a card goes back as it was.
+		args := []any{p.To.Zone, nullString(p.To.HolderEntityID), p.To.FaceUp, p.To.Open && p.To.FaceUp && p.To.Zone == ZoneHand}
 		if p.DealtBy != "" {
 			sets += `, dealt_by = ?, dealt_at = NOW()`
 			args = append(args, p.DealtBy)

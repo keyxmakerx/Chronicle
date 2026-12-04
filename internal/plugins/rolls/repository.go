@@ -147,13 +147,13 @@ func (r *repository) List(ctx context.Context, campaignID string, v Viewer, befo
 
 func (r *repository) Get(ctx context.Context, campaignID, id string) (Roll, bool, error) {
 	x := Roll{CampaignID: campaignID}
-	var dice, look string
+	var dice, look, before string
 	var bentAt sql.NullTime
 	err := r.db.QueryRowContext(ctx, `SELECT id, origin, COALESCE(origin_id, ''), source, COALESCE(roller_id, ''), roller_name, label, formula, dice,
-		modifier, total, outcome, why, from_where, mode, roller_dice, COALESCE(character_id, ''), bent_note, bent_at, created_at
+		modifier, total, outcome, why, from_where, mode, roller_dice, COALESCE(character_id, ''), bent_note, bent_at, COALESCE(bent_by_copy, ''), COALESCE(bent_before, ''), created_at
 		FROM campaign_rolls WHERE campaign_id = ? AND id = ?`, campaignID, id).
 		Scan(&x.ID, &x.Origin, &x.OriginID, &x.Source, &x.RollerID, &x.RollerName, &x.Label, &x.Formula, &dice,
-			&x.Modifier, &x.Total, &x.Outcome, &x.Why, &x.From, &x.Mode, &look, &x.CharacterID, &x.Bent, &bentAt, &x.CreatedAt)
+			&x.Modifier, &x.Total, &x.Outcome, &x.Why, &x.From, &x.Mode, &look, &x.CharacterID, &x.Bent, &bentAt, &x.BentByCopy, &before, &x.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Roll{}, false, nil
 	}
@@ -166,6 +166,12 @@ func (r *repository) Get(ctx context.Context, campaignID, id string) (Roll, bool
 		var l DiceLook
 		if json.Unmarshal([]byte(look), &l) == nil {
 			x.RollerDice = &l
+		}
+	}
+	if before != "" {
+		var b bentBefore
+		if json.Unmarshal([]byte(before), &b) == nil {
+			x.BentBefore = &b
 		}
 	}
 	if bentAt.Valid {
@@ -188,9 +194,9 @@ func (r *repository) Bend(ctx context.Context, campaignID, id string, a amendmen
 	// bent_at IS NULL is the claim: of two bends at once the database lets
 	// one update the row, and the other sees no row changed.
 	res, err := r.db.ExecContext(ctx, `UPDATE campaign_rolls
-		SET dice = ?, modifier = ?, total = ?, formula = ?, label = ?, bent_note = ?, bent_before = ?, bent_at = ?
+		SET dice = ?, modifier = ?, total = ?, formula = ?, label = ?, bent_note = ?, bent_before = ?, bent_at = ?, bent_by_copy = ?
 		WHERE campaign_id = ? AND id = ? AND bent_at IS NULL`,
-		string(dice), a.Modifier, a.Total, a.Formula, a.Label, a.Note, string(before), a.At, campaignID, id)
+		string(dice), a.Modifier, a.Total, a.Formula, a.Label, a.Note, string(before), a.At, a.ByCopy, campaignID, id)
 	if err != nil {
 		return false, apperror.NewInternal(fmt.Errorf("bend roll: %w", err))
 	}

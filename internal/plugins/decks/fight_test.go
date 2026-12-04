@@ -278,14 +278,18 @@ func TestDealForFightKeepsTheGuards(t *testing.T) {
 		t.Errorf("dealt %d, tam holds %d, shown %d", n, g.held(gp, "h-tam"), g.shown(gp))
 	}
 
-	// A shown spot already holding five stops the deck without an error.
+	// A full shown spot never blocks the deal: cards go straight to the hand
+	// and none is left in the shown spot.
 	s := newFightWorld(t)
 	sd := s.fateDeck("Party fate", KindParty, "", 1, 8, nil)
 	if _, err := s.svc.Draw(bg, camp, sd, s.dir, DrawInput{Count: 5}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.svc.DealForFight(bg, camp, []string{"h-tam"}, s.dir); err != nil || n != 0 {
+	if n, err := s.svc.DealForFight(bg, camp, []string{"h-tam"}, s.dir); err != nil || n != 1 {
 		t.Errorf("a full shown spot: dealt %d, %v", n, err)
+	}
+	if s.held(sd, "h-tam") != 1 || s.shown(sd) != 5 {
+		t.Errorf("tam holds %d, shown %d, want 1 and the same 5", s.held(sd, "h-tam"), s.shown(sd))
 	}
 }
 

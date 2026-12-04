@@ -2,6 +2,7 @@ package rolls
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -38,6 +39,9 @@ func (f *fakeRepo) Bend(_ context.Context, campaignID, id string, a amendment) (
 		at := a.At
 		f.rolls[i].Dice, f.rolls[i].Modifier, f.rolls[i].Total = a.Dice, a.Modifier, a.Total
 		f.rolls[i].Formula, f.rolls[i].Label, f.rolls[i].Bent, f.rolls[i].BentAt = a.Formula, a.Label, a.Note, &at
+		f.rolls[i].BentByCopy = a.ByCopy
+		before := a.Before
+		f.rolls[i].BentBefore = &before
 		return true, nil
 	}
 	return false, nil
@@ -50,6 +54,39 @@ type fakePower struct {
 
 func (f fakePower) PowerRules(context.Context, string) (PowerRules, bool) { return f.rules, f.ok }
 
+// fakeSheet is the hero's characteristics as the sheet holds them. A world
+// keeps it honest by default: every roll it makes records the number that roll
+// was built from, so a test forges a bonus by changing the sheet or by
+// making the roll some other way.
+type fakeSheet struct {
+	hero  string
+	stats map[string]int
+	err   error
+	asked []sheetAsk
+}
+
+type sheetAsk struct {
+	user, hero string
+	gm         bool
+}
+
+func (f *fakeSheet) PowerRollOn(_ context.Context, _, userID, heroID string, gm bool) (PowerRollLine, error) {
+	f.asked = append(f.asked, sheetAsk{userID, heroID, gm})
+	if f.err != nil {
+		return PowerRollLine{}, f.err
+	}
+	line := PowerRollLine{Declared: true, Dice: "2d10", Hero: "Hero", HeroID: f.hero}
+	for _, name := range drawSteelPower.Characteristics {
+		st := PowerStat{Key: strings.ToLower(name), Label: name}
+		if v, ok := f.stats[name]; ok {
+			n := v
+			st.Value = &n
+		}
+		line.Characteristics = append(line.Characteristics, st)
+	}
+	return line, nil
+}
+
 var drawSteelPower = PowerRules{Dice: "2d10", Edge: 2, Bane: -2, Characteristics: []string{"Might", "Agility"}}
 
 // bendWorld is a service whose dice come from a script, so a roll and a reroll
@@ -59,6 +96,7 @@ type bendWorld struct {
 	repo  *fakeRepo
 	pub   *fakePub
 	faces []int
+	sheet *fakeSheet
 }
 
 func newBendWorld(t *testing.T) *bendWorld {
@@ -75,6 +113,8 @@ func newBendWorld(t *testing.T) *bendWorld {
 	}
 	s.crits = fakeCrits{rules: drawSteelCrits}
 	s.SetPowerRules(fakePower{rules: drawSteelPower, ok: true})
+	w.sheet = &fakeSheet{stats: map[string]int{}}
+	s.SetHeroPower(w.sheet)
 	return w
 }
 
@@ -84,6 +124,13 @@ func (w *bendWorld) roll(v Viewer, hero, formula, label, mode string, faces ...i
 	out, err := w.Table(context.Background(), "c1", v, TableInput{Formula: formula, Label: label, Mode: mode, CharacterID: hero})
 	if err != nil {
 		panic(err)
+	}
+	// The sheet holds the number this roll was built from.
+	if r, _, _ := w.repo.Get(context.Background(), "c1", out.ID); hero != "" {
+		if p, ok := readPower(r, drawSteelPower); ok && p.base != powerPlain {
+			w.sheet.hero = hero
+			w.sheet.stats[p.base] = r.Modifier - netBonus(drawSteelPower, p.net)
+		}
 	}
 	return out.ID
 }
@@ -113,7 +160,7 @@ func TestBendEdgeMath(t *testing.T) {
 	}{
 		{"a bane becomes an edge", "2d10+1", "Might, bane", "2d10+5", "Might, edge", 14, "Second wind: bane turned into an edge", 0, "", []int{4, 5}},
 		{"a bane on a negative bonus", "2d10-2", "Agility, bane", "2d10+2", "Agility, edge", 11, "Second wind: bane turned into an edge", 0, "", []int{4, 5}},
-		{"a bane that left no bonus", "2d10-2", "Power roll, bane", "2d10+2", "Power roll, edge", 11, "Second wind: bane turned into an edge", 0, "", []int{4, 5}},
+		{"a plain power roll names no characteristic", "2d10-2", "Power roll, bane", "", "", 0, "", http.StatusConflict, "doesn't match the hero's sheet", []int{4, 5}},
 		{"a bonus that crosses zero", "2d10-1", "Might, bane", "2d10+3", "Might, edge", 12, "Second wind: bane turned into an edge", 0, "", []int{4, 5}},
 		{"a double bane becomes plain", "2d10+3", "Might, double bane", "2d10+3", "Might", 12, "Second wind: double bane taken away", 0, "", []int{4, 5}},
 		{"no edge or bane is refused", "2d10+3", "Might", "", "", 0, "", http.StatusConflict, "no bane", []int{4, 5}},
@@ -435,5 +482,119 @@ func TestBendNoteReachesTheLogAndTheHeroStaysOut(t *testing.T) {
 	}
 	if len(page.Rolls) != 1 || page.Rolls[0].Bent == "" || page.Rolls[0].Label != "Might, edge" {
 		t.Fatalf("page = %+v", page.Rolls)
+	}
+}
+
+// A roll's bonus, less what its edge or bane added, must be the hero's own
+// number for the characteristic named, as the sheet holds it now; any other
+// bonus was typed in, and a card does not stretch it. Whatever cannot be
+// checked is refused the same way.
+func TestBendRefusesABonusTheSheetDoesNotHold(t *testing.T) {
+	const say = "doesn't match the hero's sheet"
+	cases := []struct {
+		name  string
+		setup func(w *bendWorld) string
+		code  int
+		say   string
+	}{
+		{"a bonus the sheet does not hold", func(w *bendWorld) string {
+			id := w.roll(player, "hero-kai", "2d10+9", "Might, bane", ModePublic, 3, 4)
+			w.sheet.stats["Might"] = 3 // the roll implies 11
+			return id
+		}, http.StatusConflict, say},
+		{"a sheet that changed since the roll", func(w *bendWorld) string {
+			id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 3, 4)
+			w.sheet.stats["Might"] = 4
+			return id
+		}, http.StatusConflict, say},
+		{"a characteristic the sheet has no number for", func(w *bendWorld) string {
+			id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 3, 4)
+			delete(w.sheet.stats, "Might")
+			return id
+		}, http.StatusConflict, say},
+		{"another hero's sheet", func(w *bendWorld) string {
+			id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 3, 4)
+			w.sheet.hero = "hero-mara"
+			return id
+		}, http.StatusConflict, say},
+		{"a plain power roll with a hero named", func(w *bendWorld) string {
+			id := w.roll(player, "hero-kai", "2d10+9", "Power roll, bane", ModePublic, 3, 4)
+			w.sheet.hero = "hero-kai"
+			return id
+		}, http.StatusConflict, say},
+		{"a sheet that cannot be read", func(w *bendWorld) string {
+			id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 3, 4)
+			w.sheet.err = errors.New("db down")
+			return id
+		}, http.StatusInternalServerError, "could not be read"},
+		{"a double bane that moves no bonus but a forged one", func(w *bendWorld) string {
+			id := w.roll(player, "hero-kai", "2d10+5", "Might, double bane", ModePublic, 3, 4)
+			w.sheet.stats["Might"] = 2
+			return id
+		}, http.StatusConflict, say},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newBendWorld(t)
+			id := tc.setup(w)
+			before := len(w.pub.got)
+			_, err := w.bend(player, id, "hero-kai", BendEdge, 0)
+			if status(err) != tc.code || !strings.Contains(err.Error(), tc.say) {
+				t.Fatalf("err = %v, want %d saying %q", err, tc.code, tc.say)
+			}
+			if r := w.stored(id); r.BentAt != nil {
+				t.Error("a refused bend marked the roll")
+			}
+			if len(w.pub.got) != before {
+				t.Error("a refused bend was broadcast")
+			}
+		})
+	}
+
+	t.Run("no sheet source at all", func(t *testing.T) {
+		w := newBendWorld(t)
+		id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 3, 4)
+		w.service.hero = nil
+		if _, err := w.bend(player, id, "hero-kai", BendEdge, 0); status(err) != http.StatusConflict || !strings.Contains(err.Error(), say) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
+	// The sheet is read as the roller, with a Director's wider view only for a
+	// Director's own roll.
+	t.Run("whose eyes the sheet is read with", func(t *testing.T) {
+		w := newBendWorld(t)
+		id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 3, 4)
+		if _, err := w.bend(director, id, "hero-kai", BendEdge, 0); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.sheet.asked; len(got) != 1 || got[0] != (sheetAsk{"u-player", "hero-kai", false}) {
+			t.Errorf("asked %+v, want the player's sheet without GM sight", got)
+		}
+	})
+}
+
+// A deck whose reply was lost can ask which copy bent a roll.
+func TestBentByNamesTheCopyThatBentTheRoll(t *testing.T) {
+	w := newBendWorld(t)
+	id := w.roll(player, "hero-kai", "2d10+1", "Might, bane", ModePublic, 4, 5)
+	if got, ok, err := w.BentBy(context.Background(), "c1", id, "copy-1"); err != nil || ok || got != nil {
+		t.Fatalf("an unbent roll: %v %v %v", got, ok, err)
+	}
+	if _, err := w.Bend(context.Background(), "c1", player, BendInput{RollID: id, HeroID: "hero-kai", CopyID: "copy-1", Card: "Second wind", How: BendEdge}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := w.BentBy(context.Background(), "c1", id, "copy-1")
+	if err != nil || !ok {
+		t.Fatalf("the copy that bent it: %v %v", ok, err)
+	}
+	if got.Label != "Might, edge" || got.Total != 14 || got.OldLabel != "Might, bane" || got.OldTotal != 10 || got.Note == "" {
+		t.Errorf("read back %+v", got)
+	}
+	if _, ok, _ := w.BentBy(context.Background(), "c1", id, "copy-2"); ok {
+		t.Error("another copy was told it bent the roll")
+	}
+	if _, ok, _ := w.BentBy(context.Background(), "c1", id, ""); ok {
+		t.Error("no copy at all matched")
 	}
 }

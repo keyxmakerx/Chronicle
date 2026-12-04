@@ -10,8 +10,14 @@
 -- bent_at IS NULL, so of two bends at once exactly one lands. bent_note is the
 -- public line the roll then carries, and bent_before keeps the roll as it fell
 -- (dice, total, label, formula) so a bend is never the only record of the roll.
+--
+-- bent_by_copy is the deck copy of the card that bent the roll. When the reply
+-- to a bend is lost after the roll was written, the deck side reads it to tell
+-- its own bend that landed from a bend that never happened, so a card is not
+-- handed back for a roll that did change.
 ALTER TABLE campaign_rolls
     ADD COLUMN IF NOT EXISTS character_id CHAR(36)     NULL,
     ADD COLUMN IF NOT EXISTS bent_at      DATETIME(3)  NULL,
     ADD COLUMN IF NOT EXISTS bent_note    VARCHAR(160) NOT NULL DEFAULT '',
-    ADD COLUMN IF NOT EXISTS bent_before  TEXT         NULL;
+    ADD COLUMN IF NOT EXISTS bent_before  TEXT         NULL,
+    ADD COLUMN IF NOT EXISTS bent_by_copy CHAR(36)     NULL;

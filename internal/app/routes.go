@@ -7318,6 +7318,9 @@ func (a *App) RegisterRoutes() {
 		if p, ok := rollsSvc.(interface{ SetPowerRules(rolls.PowerRulesSource) }); ok {
 			p.SetPowerRules(&rollsPowerRulesAdapter{sys: systemHandler})
 		}
+		if p, ok := rollsSvc.(interface{ SetHeroPower(rolls.HeroPowerSource) }); ok {
+			p.SetHeroPower(rollsPower)
+		}
 		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)

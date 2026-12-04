@@ -23,6 +23,19 @@ type fakeBender struct {
 	hadCtx  bool
 	nilOut  bool
 	panicIt bool
+	// landed, when set, is what the roll says about a copy that may have bent
+	// it: the bent roll, or nil for a roll no card bent.
+	landed  func(rollID, copyID string) *BentRoll
+	checked []string
+}
+
+func (f *fakeBender) BentBy(_ context.Context, _, rollID, copyID string) (*BentRoll, bool, error) {
+	f.checked = append(f.checked, copyID)
+	if f.landed == nil {
+		return nil, false, nil
+	}
+	got := f.landed(rollID, copyID)
+	return got, got != nil, nil
 }
 
 func (f *fakeBender) Bend(ctx context.Context, _ string, req BendRequest) (*BentRoll, error) {
@@ -620,5 +633,104 @@ func TestBendRunsOnAContextCutLooseFromTheRequest(t *testing.T) {
 	}
 	if !w.bender.hadCtx || w.bender.ctxErr != nil {
 		t.Errorf("the rolls side was called on a cancelled context: %v", w.bender.ctxErr)
+	}
+}
+
+// A failure that comes after the roll was written must not hand the card back:
+// the roll says which copy bent it, and a bend that landed is carried on to the
+// story and the reply. A refusal is believed without asking; a failure with no
+// bend on the roll puts the card back as before.
+func TestBendLostReplyAfterTheRollWasBent(t *testing.T) {
+	bent := &BentRoll{RollID: "roll-1", Note: "Edge: bane turned into an edge", Label: "Might, edge", Formula: "2d10+5", Total: 14,
+		Dice: []BentDie{{Sides: 10, Value: 4}, {Sides: 10, Value: 5}}, OldLabel: "Might, bane", OldTotal: 10}
+	for name, fail := range map[string]error{
+		"a timeout":   context.DeadlineExceeded,
+		"a plain bug": errors.New("sql: connection reset"),
+		"a 500":       apperror.NewInternal(errors.New("write failed after commit")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newBendWorld(t, nil)
+			_, cp := w.fate("Edge", "h-tam", BendEdge)
+			w.bender.fn = func(BendRequest) (*BentRoll, error) { return nil, fail }
+			w.bender.landed = func(roll, copyID string) *BentRoll {
+				if roll == "roll-1" && copyID == cp {
+					return bent
+				}
+				return nil
+			}
+			res, err := w.bend(w.tam, cp, "roll-1", nil)
+			if err != nil || res == nil || res.Bend == nil {
+				t.Fatalf("res %v err %v, want the bend that landed", res, err)
+			}
+			if res.Bend.How != BendEdge || res.Bend.Label != "Might, edge" || res.Bend.Total != 14 {
+				t.Errorf("reply = %+v", res.Bend)
+			}
+			if w.copy(cp).Zone == ZoneHand {
+				t.Error("the card was handed back for a roll that was bent")
+			}
+			if len(w.story.played) != 1 {
+				t.Errorf("the story heard %d plays, want 1", len(w.story.played))
+			}
+			if acts := w.logActions(); len(acts) != 1 || acts[0] != ActPlay {
+				t.Errorf("log = %v, want one play", acts)
+			}
+			if len(w.bender.calls) == 0 || w.bender.calls[0].CopyID != cp {
+				t.Errorf("the roll was not told which copy bent it: %+v", w.bender.calls)
+			}
+		})
+	}
+
+	t.Run("a refusal is not second-guessed", func(t *testing.T) {
+		w := newBendWorld(t, nil)
+		_, cp := w.fate("Edge", "h-tam", BendEdge)
+		w.bender.fn = func(BendRequest) (*BentRoll, error) { return nil, apperror.NewConflict("That roll was already bent.") }
+		w.bender.landed = func(string, string) *BentRoll { return bent }
+		if _, err := w.bend(w.tam, cp, "roll-1", nil); code(err) != http.StatusConflict {
+			t.Fatalf("code %d (%v)", code(err), err)
+		}
+		if len(w.bender.checked) != 0 || w.copy(cp).Zone != ZoneHand {
+			t.Errorf("checked %v, card in %s", w.bender.checked, w.copy(cp).Zone)
+		}
+	})
+
+	t.Run("a bend by another card does not count", func(t *testing.T) {
+		w := newBendWorld(t, nil)
+		_, cp := w.fate("Edge", "h-tam", BendEdge)
+		w.bender.fn = func(BendRequest) (*BentRoll, error) { return nil, errors.New("sql: gone") }
+		w.bender.landed = func(_, copyID string) *BentRoll {
+			if copyID == "someone-else" {
+				return bent
+			}
+			return nil
+		}
+		if _, err := w.bend(w.tam, cp, "roll-1", nil); code(err) != http.StatusInternalServerError || !strings.Contains(err.Error(), "back in your hand") {
+			t.Fatalf("code %d (%v)", code(err), err)
+		}
+		if w.copy(cp).Zone != ZoneHand || len(w.story.played) != 0 {
+			t.Errorf("card in %s", w.copy(cp).Zone)
+		}
+	})
+}
+
+// A card dealt back from the pile keeps the hand open or closed as it was.
+func TestBendUndoneFromThePileKeepsTheHandOpen(t *testing.T) {
+	w := newBendWorld(t, nil)
+	_, cp := w.fate("Edge", "h-tam", BendEdge, func(c *CreateCardInput) { c.Fate = FateBack })
+	w.repo.copies[w.repo.index(cp)].Open = true
+	w.bender.fn = func(BendRequest) (*BentRoll, error) { return nil, apperror.NewConflict("That roll was already bent.") }
+	if _, err := w.bend(w.tam, cp, "roll-1", nil); code(err) != http.StatusConflict {
+		t.Fatalf("code %d (%v)", code(err), err)
+	}
+	found := false
+	for _, c := range w.repo.copies {
+		if c.Zone == ZoneHand && c.HolderEntityID == "h-tam" {
+			found = true
+			if !c.Open {
+				t.Error("the card dealt back lost its open mark")
+			}
+		}
+	}
+	if !found {
+		t.Error("the card was not dealt back")
 	}
 }

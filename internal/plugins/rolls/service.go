@@ -67,6 +67,8 @@ type Service interface {
 	// into an edge, or rolls one die again and keeps the better. The server
 	// decides the result and the roll is bent once.
 	Bend(ctx context.Context, campaignID string, v Viewer, in BendInput) (*Bent, error)
+	// BentBy is the bent roll when the named deck copy is the one that bent it.
+	BentBy(ctx context.Context, campaignID, rollID, copyID string) (*Bent, bool, error)
 }
 
 type service struct {
@@ -80,6 +82,9 @@ type service struct {
 	// power is the game system's power roll, read when a card bends a roll;
 	// nil means nothing can be bent.
 	power PowerRulesSource
+	// hero is the hero's own characteristics, which a bend checks a roll's
+	// bonus against; nil means nothing can be bent.
+	hero HeroPowerSource
 }
 
 // NewService creates the roll log service. pub may be nil (nothing is sent

@@ -274,7 +274,7 @@ func TestRepoBendIntegration(t *testing.T) {
 			go func(i int) {
 				a := amendment{Dice: []Die{{Sides: 10, Value: 4}, {Sides: 10, Value: 5}}, Modifier: 3, Total: 12, Formula: "2d10+3",
 					Label: "Might, edge", Note: "Card " + string(rune('A'+i)) + ": bane turned into an edge", At: at.Add(time.Minute),
-					Before: bentBefore{Total: 8, Label: "Might, bane", Formula: "2d10-1"}}
+					Before: bentBefore{Total: 8, Label: "Might, bane", Formula: "2d10-1"}, ByCopy: "copy-" + string(rune('A'+i))}
 				won, err := repo.Bend(ctx, campaign, r.ID, a)
 				if err != nil {
 					t.Error(err)
@@ -299,6 +299,9 @@ func TestRepoBendIntegration(t *testing.T) {
 		}
 		if want := "Card " + string(rune('A'+winners[0])) + ": bane turned into an edge"; got.Bent != want {
 			t.Errorf("note = %q, want the winner's %q", got.Bent, want)
+		}
+		if got.BentByCopy != "copy-"+string(rune('A'+winners[0])) || got.BentBefore == nil || got.BentBefore.Label != "Might, bane" || got.BentBefore.Total != 8 {
+			t.Errorf("the winner's copy and the roll as it fell read back as %q and %+v", got.BentByCopy, got.BentBefore)
 		}
 		var before string
 		if err := db.QueryRow(`SELECT bent_before FROM campaign_rolls WHERE id = ?`, r.ID).Scan(&before); err != nil || before == "" {

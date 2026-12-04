@@ -34,6 +34,63 @@ func conflictMsg(msg string) error { return apperror.NewConflict(msg) }
 // nothing can be bent. It is set once while the app is wired.
 func (s *service) SetPowerRules(p PowerRulesSource) { s.power = p }
 
+// SetHeroPower gives the service the hero's characteristics, which a bend
+// checks a roll's bonus against. Without it nothing can be bent.
+func (s *service) SetHeroPower(h HeroPowerSource) { s.hero = h }
+
+// sheetRefusal is the one sentence for a roll whose bonus the hero's sheet
+// does not account for, or that cannot be checked against it.
+const sheetRefusal = "This roll doesn't match the hero's sheet, so a card can't bend it."
+
+// matchesSheet says whether the roll's bonus, less what its edge or bane added,
+// is the hero's own number for the characteristic the label names. The Table
+// builds a roll that way, so any other bonus was typed in by the roller and a
+// card must not stretch it. A roller's hero, a missing number or a read that
+// fails all leave the roll unbent.
+func (s *service) matchesSheet(ctx context.Context, campaignID string, r Roll, p powerRead, rules PowerRules, canSeeGM bool) error {
+	if s.hero == nil || p.base == powerPlain {
+		return conflictMsg(sheetRefusal)
+	}
+	line, err := s.hero.PowerRollOn(ctx, campaignID, r.RollerID, r.CharacterID, canSeeGM)
+	if err != nil {
+		return apperror.NewInternalMessage("The hero's sheet could not be read, so the roll could not be bent. Try again.", err)
+	}
+	if !line.Declared || line.HeroID != r.CharacterID {
+		return conflictMsg(sheetRefusal)
+	}
+	for _, c := range line.Characteristics {
+		if c.Label == p.base && c.Value != nil {
+			if r.Modifier-netBonus(rules, p.net) == *c.Value {
+				return nil
+			}
+			break
+		}
+	}
+	return conflictMsg(sheetRefusal)
+}
+
+// BentBy gives back a roll as it stands when the deck copy named is the one
+// that bent it; false for a roll that is unbent or was bent by another copy.
+// A deck whose bend reply was lost reads it to tell a bend that landed from
+// one that never happened.
+func (s *service) BentBy(ctx context.Context, campaignID, rollID, copyID string) (*Bent, bool, error) {
+	if copyID == "" {
+		return nil, false, nil
+	}
+	r, found, err := s.repo.Get(ctx, campaignID, rollID)
+	if err != nil {
+		return nil, false, err
+	}
+	if !found || r.BentAt == nil || r.BentByCopy != copyID {
+		return nil, false, nil
+	}
+	out := &Bent{RollID: r.ID, Note: r.Bent, Formula: r.Formula, Label: r.Label, Total: r.Total, Dice: r.Dice, OldLabel: r.Label, OldTotal: r.Total, OldDice: r.Dice}
+	if r.BentBefore != nil {
+		out.OldLabel, out.OldTotal, out.OldDice = r.BentBefore.Label, r.BentBefore.Total, r.BentBefore.Dice
+	}
+	return out, true, nil
+}
+
 // powerRead is a stored roll read as a power roll.
 type powerRead struct {
 	base string
@@ -174,13 +231,19 @@ func (s *service) Bend(ctx context.Context, campaignID string, v Viewer, in Bend
 	if now.Sub(r.CreatedAt) > BendWindow {
 		return nil, conflictMsg("That roll is too old to bend.")
 	}
+	// The roller as the Table saw them: a Director bending a player's roll
+	// reads the sheet as that player would, never wider.
+	rollerIsDirector := v.Director && r.RollerID == v.UserID
+	if err := s.matchesSheet(ctx, campaignID, r, p, rules, rollerIsDirector); err != nil {
+		return nil, err
+	}
 
 	card := clip(in.Card, 60)
 	if card == "" {
 		card = "A fate card"
 	}
 	before := bentBefore{Dice: append([]Die(nil), r.Dice...), Modifier: r.Modifier, Total: r.Total, Label: r.Label, Formula: r.Formula}
-	a := amendment{Dice: append([]Die(nil), r.Dice...), Modifier: r.Modifier, Total: r.Total, Formula: r.Formula, Label: r.Label, Before: before, At: now}
+	a := amendment{Dice: append([]Die(nil), r.Dice...), Modifier: r.Modifier, Total: r.Total, Formula: r.Formula, Label: r.Label, Before: before, At: now, ByCopy: in.CopyID}
 
 	switch in.How {
 	case BendEdge:
@@ -233,7 +296,7 @@ func (s *service) Bend(ctx context.Context, campaignID string, v Viewer, in Bend
 	// new roll arrives in and to the audience its mode allows.
 	bent := r
 	bent.Dice, bent.Modifier, bent.Total, bent.Formula, bent.Label, bent.Bent, bent.BentAt = a.Dice, a.Modifier, a.Total, a.Formula, a.Label, a.Note, &now
-	s.publish(bent, v.Director)
+	s.publish(bent, rollerIsDirector)
 	return &Bent{RollID: r.ID, How: in.How, Note: a.Note, Formula: a.Formula, Label: a.Label, Total: a.Total, Dice: a.Dice,
 		OldLabel: r.Label, OldTotal: r.Total, OldDice: before.Dice}, nil
 }
