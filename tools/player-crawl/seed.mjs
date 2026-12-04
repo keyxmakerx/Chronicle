@@ -289,6 +289,13 @@ export async function seed(base, log = console.log) {
     ids.extra.push(lid);
     must(await postJSON(`${C}/maps/${mid}/drawings`, { layer_id: lid, drawing_type: 'text', points: [{ x: 10, y: 10 }], stroke_color: '#000', stroke_width: 2, text_content: m('GMDRAWTEXT', 'text of a drawing on the gm layer'), visibility: 'dm_only' }), 'drawing');
     must(await postJSON(`${C}/maps/${mid}/markers`, { name: m('DMMARKER', 'Director-only map marker name'), description: m('DMMARKERDESC', 'Director-only map marker text'), x: 40, y: 40, icon: 'fa-skull', color: '#f00', visibility: 'dm_only' }), 'marker');
+    // An open pin linked to the hidden page: its name (HIDNAME) must not ride along.
+    must(await postJSON(`${C}/maps/${mid}/markers`, { name: 'Linked pin ' + RUN, x: 50, y: 50, icon: 'fa-flag', color: '#0f0', visibility: 'everyone', entity_id: ids.hidden }), 'linked pin');
+  });
+
+  // 10b. A ledger row from the hidden page with a Director note.
+  await step('armory ledger note', async () => {
+    must(await postJSON(`${C}/armory/transactions`, { shop_entity_id: ids.hidden, transaction_type: 'gift', quantity: 1, notes: m('LEDGERNOTE', 'Director note on a ledger row from a hidden shop') }), 'transaction');
   });
 
   // 11. Session recap with a Director-only passage.
