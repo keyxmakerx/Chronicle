@@ -397,7 +397,7 @@ async function openDsHero(who, cid, hero) {
 // the Draw Steel package (the server fetches it from GitHub; with GitHub out of
 // reach it is skipped). With no Cards block on any layout: nothing dealt, no
 // Cards tab for anyone; a card dealt face down gives the hero's player the tab,
-// open on load, counting 1, with the card's back and the turn control; a
+// counting 1, with the card's back and the turn control; a
 // Director has the tab and no control; another player has the tab (counts only)
 // and no control; a card dealt while the tab is not showing arrives in it and
 // the count follows; with the Card decks add-on off, no tab for anyone.

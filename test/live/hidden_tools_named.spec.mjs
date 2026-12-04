@@ -109,7 +109,8 @@ test('Game & features names the four pieces, and Put on a page places the quest 
     // Page chrome (notes, the dice tray, drawers) mounts after the page's own
     // parts, so "the foot" means no content part comes after the board.
     const content = ['editor', 'attributes', 'relations', 'image-upload', 'tag-picker', 'aliases'];
-    return mine > 0 && all.slice(mine + 1).every((n) => !content.includes(n.dataset.widget));
+    const before = all.slice(0, mine).filter((n) => content.includes(n.dataset.widget));
+    return before.length > 0 && all.slice(mine + 1).every((n) => !content.includes(n.dataset.widget));
   });
   assert.ok(atFoot, 'the quest board is not at the foot of the page');
   await page.waitForTimeout(600);

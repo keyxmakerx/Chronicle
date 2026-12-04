@@ -401,6 +401,7 @@ test('a public campaign shows no recap box to a signed-out visitor, but does to 
   // shown neither the night nor its recap.
   await guest.page.goto(`${BASE}/campaigns/${cid}/sessions/${sid}`, { waitUntil: 'networkidle' });
   const seen = await guest.page.locator('body').innerText();
+  assert.match(guest.page.url(), /login/, 'a signed-out visitor was not sent to sign in');
   assert.doesNotMatch(seen, /The Drowned Gate/, 'a signed-out visitor sees the game night');
   assert.equal(await guest.page.locator('#session-recap').count(), 0, 'a signed-out visitor sees the recap box');
   assert.doesNotMatch(seen, /Recap/);
