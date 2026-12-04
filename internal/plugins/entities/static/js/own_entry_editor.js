@@ -62,6 +62,7 @@
   // The detail naming the details only Directors read; the server drops them,
   // and it, from every player's view.
   var HIDDEN = 'director_only';
+  var LEVELS = 'levels';
   var HEX6 = /^#[0-9a-f]{6}$/i;
   function has(o, k) { return !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k); }
   function cardKey(k) { return k === CARD_B || k === CARD_C; }
@@ -194,10 +195,10 @@
     f.lists.forEach(function (l) { lists[l.key] = []; });
     if (!e) {
       return { id: '', name: '', summary: '', text: '', who: 'everyone', budget: budget0 || f.budget, lists: lists, status: '', note: '', reviewNote: '', look: null,
-        facts: f.facts.map(function (k) { return { label: words(k), value: '', key: k }; }), wordLists: [], extraLists: [], carried: {},
+        facts: f.facts.map(function (k) { return { label: words(k), value: '', key: k }; }), wordLists: [], extraLists: [], carried: {}, levels: [],
         abilities: (f.abilities || []).map(function (sh) { return abilityDraft(sh, null); }) };
     }
-    var props = e.properties || {}, facts = [], wls = [], extra = [], carried = {}, abs = {}, budget = f.budget;
+    var props = e.properties || {}, facts = [], wls = [], extra = [], carried = {}, abs = {}, budget = f.budget, levels = [];
     var shared = {};
     f.lists.forEach(function (l) { shared[l.key] = true; });
     var lk = lookFromProps(props, borders);
@@ -208,6 +209,7 @@
     Object.keys(props).forEach(function (k) {
       if (k === HIDDEN) return;
       var v = props[k];
+      if (k === LEVELS && Array.isArray(v)) { levels = levelsDraft(v); return; }
       // With the Card border field the two details are its look; without it they
       // go back as stored, never as free-text facts.
       if (cardKey(k)) { if (!borders) carried[k] = v; }
@@ -234,7 +236,7 @@
     return { id: e.id, name: e.name || '', summary: e.summary || '', text: e.description || '', who: who,
       forName: e.visibility === 'character' ? (e.forName || '') : undefined,
       look: lk.look, lookKept: borders && lk.kept || undefined, lookTouched: false,
-      budget: budget0 || budget, lists: lists, facts: facts, wordLists: wls, extraLists: extra, carried: carried, abilities: abilities,
+      budget: budget0 || budget, lists: lists, facts: facts, wordLists: wls, extraLists: extra, carried: carried, abilities: abilities, levels: levels,
       hiddenOther: Object.keys(hiddenSet).filter(function (k) { return !facts.some(function (p) { return p.key === k; }); }),
       standsFor: e.standsFor || '', standsForName: e.standsForName || '', savedWho: e.visibility || 'everyone',
       status: e.status || 'accepted', reviewNote: e.reviewNote || '', note: '', by: e.createdBy || '' };
@@ -294,6 +296,8 @@
       if (o) props[a.key] = o;
     });
     (d.hiddenOther || []).forEach(function (k) { if (props[k] !== undefined && hidden.indexOf(k) < 0) hidden.push(k); });
+    var lv = levelsProps(d.levels);
+    if (lv.length) props[LEVELS] = lv;
     if (hidden.length) props[HIDDEN] = hidden;
     return { props: props };
   }
@@ -492,10 +496,18 @@
   function abilityFormHTML(d, ctx) {
     return (d.abilities || []).map(function (a, i) { return abilityOne(a, i, ctx); }).join('');
   }
+  // A pool names a second set of ability forms (a level table's) so a press
+  // in one is looked up in its own list, never the entry's abilities.
+  function poolTag(html, pool) {
+    return pool ? html.replace(/ data-(ab|abkw|abpaste|oab)="/g, ' data-abpool="' + pool + '" data-$1="') : html;
+  }
   function abilityOne(a, i, ctx) {
-    var c = ctx.c, rules = ctx.rules, ui = (ctx.ui && ctx.ui[a.key]) || {};
+    return poolTag(abilityBody(a, i, ctx), ctx.pool);
+  }
+  function abilityBody(a, i, ctx) {
+    var c = ctx.c, rules = ctx.rules, ui = (ctx.ui && ctx.ui[a.uiKey || a.key]) || {};
     var shape = (ctx.shapes || []).filter(function (s) { return s.key === a.key; })[0] || { actions: [], keywords: [] };
-    var id = 'oab' + i, stats = rules && rules.characteristics && rules.characteristics.length ? rules.characteristics : null;
+    var id = (ctx.pool || '') + 'oab' + i, stats = rules && rules.characteristics && rules.characteristics.length ? rules.characteristics : null;
     var box = function (part, ph, long) {
       var lab = AB_WORDS[part] || words(part);
       return long
@@ -525,7 +537,7 @@
     return '<section class="oab ' + c.f + '" data-oab="' + i + '" aria-labelledby="' + id + '-h">' +
       '<div class="oab-head"><h3 class="oab-h" id="' + id + '-h">' + esc(a.label) + '</h3>' +
         '<button type="button" class="' + c.link + '" data-abact="paste" data-ab="' + i + '" aria-expanded="' + !!ui.open + '">Paste JSON</button></div>' +
-      '<p class="' + c.hint + '">Players get it with the ' + esc(lower(ctx.kind || 'entry')) + ', in Chronicle and as a rollable ability in Foundry. Leave it empty for none.</p>' + paste +
+      (ctx.hint === undefined ? '<p class="' + c.hint + '">Players get it with the ' + esc(lower(ctx.kind || 'entry')) + ', in Chronicle and as a rollable ability in Foundry. Leave it empty for none.</p>' : ctx.hint) + paste +
       '<div class="oab-row">' + box('name', 'Ability name') + box('action_type', 'Action, e.g. Main action') + '</div>' +
       (shape.actions.length ? '<datalist id="' + id + '-act">' + shape.actions.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' : '') +
       box('flavor', 'A line of flavour') +
@@ -550,13 +562,14 @@
   }
   // Redraws only the keyword chips, so the boxes around them, and a press
   // landing on one, are left alone.
-  function paintChips(scope, d) {
+  function paintChips(scope, d, pool) {
     if (!scope || !d) return;
     (d.abilities || []).forEach(function (a, i) {
-      var box = scope.querySelector('[data-oab="' + i + '"] .oab-chips');
+      var sel = pool ? '[data-abpool="' + pool + '"][data-oab="' + i + '"]' : '[data-oab="' + i + '"]:not([data-abpool])';
+      var box = scope.querySelector(sel + ' .oab-chips');
       if (!box) return;
       box.querySelectorAll('.oab-chip').forEach(function (c) { c.remove(); });
-      box.insertAdjacentHTML('afterbegin', chipsHTML(a, i));
+      box.insertAdjacentHTML('afterbegin', poolTag(chipsHTML(a, i), pool));
       var inp = box.querySelector('[data-abkw]');
       if (inp) inp.disabled = a.keywords.length >= AB_KW;
     });
@@ -586,7 +599,7 @@
   function abilityInput(d, el, ui) {
     if (el.hasAttribute('data-abpaste')) {
       var pa = d.abilities[+el.getAttribute('data-abpaste')];
-      if (pa && ui) (ui[pa.key] = ui[pa.key] || {}).text = el.value;
+      if (pa && ui) (ui[pa.uiKey || pa.key] = ui[pa.uiKey || pa.key] || {}).text = el.value;
       return false;
     }
     if (!el.hasAttribute('data-ab') || !el.hasAttribute('data-part')) return false;
@@ -627,7 +640,7 @@
   function abilityClick(d, t, ctx) {
     var act = t.getAttribute('data-abact'), a = d.abilities && d.abilities[+t.getAttribute('data-ab')];
     if (!act || !a) return { next: '' };
-    var ui = ctx.ui, st = ui[a.key] || (ui[a.key] = {}), i = t.getAttribute('data-ab');
+    var ui = ctx.ui, uk = a.uiKey || a.key, st = ui[uk] || (ui[uk] = {}), i = t.getAttribute('data-ab');
     switch (act) {
       case 'kwrm':
         a.keywords.splice(+t.getAttribute('data-kw'), 1);
@@ -718,7 +731,7 @@
   function problems(d, f) {
     var out = [];
     if (!d.name.trim()) out.push(['Give it a name.', true, 'name']);
-    out = out.concat(abilityProblems(d));
+    out = out.concat(abilityProblems(d), levelProblems(d.levels, f.levels && f.levels.max));
     listsOf(d, f).forEach(function (l) {
       var items = d.lists[l.key] || [], seen = {}, total = 0;
       items.forEach(function (it) {
@@ -734,6 +747,173 @@
       }
     });
     return out;
+  }
+
+  // --- Level tables ---------------------------------------------------------
+
+  // A class's level table, the detail the server checks in
+  // internal/systems/entry_levels.go: rows of what a level gives and what it
+  // asks the hero to choose. The form edits it as text boxes and counts; the
+  // loaded rows travel in orig, so the ids the server keeps (a hero's recorded
+  // choice names one) and any key the form does not edit go back with an
+  // item whose kind is unchanged.
+  var LV_GIVES = [['feature', 'A feature'], ['ability', 'An ability'], ['increase', 'A stat increase']];
+  var LV_ASKS = [['skill', 'Skills'], ['language', 'Languages'], ['perk', 'Perks'], ['feature', 'Features'], ['ability', 'Abilities']];
+  var LV_LIMIT = { rows: 20, gives: 8, asks: 4, options: 40, count: 10, amount: 5 };
+  var lvSeq = 0;
+  function useq() { return 'u' + (++lvSeq); }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function str(v) { return typeof v === 'string' ? v : ''; }
+  function whole(v) { return typeof v === 'number' && v === Math.floor(v) ? v : ''; }
+  function lvAbility(v) {
+    var a = abilityDraft({ key: 'ability', label: 'Ability' }, plainObj(v) ? v : null);
+    a.uiKey = useq();
+    return a;
+  }
+  function optionDraft(o) {
+    o = plainObj(o) ? o : {};
+    return { _u: useq(), name: str(o.name), description: str(o.description), ab: lvAbility(o.ability), orig: o };
+  }
+  function giveDraft(g) {
+    g = plainObj(g) ? g : {};
+    return { _u: useq(), id: str(g.id), kind: g.kind || 'feature', name: str(g.name), description: str(g.description), ab: lvAbility(g.ability),
+      stat: str(g.stat), amount: whole(g.amount) || 1, orig: g };
+  }
+  function askDraft(g) {
+    g = plainObj(g) ? g : {};
+    return { _u: useq(), id: str(g.id), kind: g.kind || 'skill', count: whole(g.count) || 1, from: Array.isArray(g.from) ? g.from.map(String).join('\n') : '',
+      options: Array.isArray(g.options) ? g.options.map(optionDraft) : [], orig: g };
+  }
+  function byLevel(a, b) { return (a.level === '' ? 99 : a.level) - (b.level === '' ? 99 : b.level); }
+  function levelsDraft(rows) {
+    return (Array.isArray(rows) ? rows : []).filter(plainObj).map(function (r) {
+      return { _u: useq(), level: whole(r.level), gives: (Array.isArray(r.gives) ? r.gives : []).map(giveDraft),
+        asks: (Array.isArray(r.asks) ? r.asks : []).map(askDraft), orig: r };
+    }).sort(byLevel);
+  }
+  // The ability forms a draft's level table shows, in the order they are
+  // drawn: the host addresses each by its place here.
+  function levelAbilities(d) {
+    var out = [];
+    (d.levels || []).forEach(function (r) {
+      r.gives.forEach(function (g) { if (g.kind === 'ability') out.push(g.ab); });
+      r.asks.forEach(function (a) { if (a.kind === 'ability') a.options.forEach(function (o) { out.push(o.ab); }); });
+    });
+    return out;
+  }
+  // A stat as the server spells it: lowercase letters, digits and underscores.
+  function statWord(s) { return lower(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^[^a-z]+/, '').slice(0, 40); }
+  function keep(it, kind) { return it.orig && it.orig.kind === kind && plainObj(it.orig) ? clone(it.orig) : {}; }
+  function giveProps(g) {
+    var o = keep(g, g.kind), same = !!g.id && !!g.orig && g.orig.kind === g.kind;
+    ['name', 'description', 'ability', 'stat', 'amount'].forEach(function (k) { delete o[k]; });
+    o.kind = g.kind;
+    if (same) o.id = g.id; else delete o.id;
+    if (g.kind === 'feature') {
+      o.name = g.name.trim();
+      if (g.description.trim()) o.description = g.description.trim();
+    } else if (g.kind === 'ability') o.ability = abilityProps(g.ab) || {};
+    else { o.stat = statWord(g.stat); o.amount = g.amount; }
+    return o;
+  }
+  function optionProps(o, kind) {
+    var p = plainObj(o.orig) ? clone(o.orig) : {};
+    delete p.name; delete p.description; delete p.ability;
+    if (kind === 'ability') {
+      p.ability = abilityProps(o.ab) || {};
+      p.name = String(p.ability.name || '').trim();
+    } else {
+      p.name = o.name.trim();
+      if (o.description.trim()) p.description = o.description.trim();
+    }
+    return p;
+  }
+  function askProps(a) {
+    var o = keep(a, a.kind), same = !!a.id && !!a.orig && a.orig.kind === a.kind;
+    ['from', 'options'].forEach(function (k) { delete o[k]; });
+    o.kind = a.kind;
+    if (same) o.id = a.id; else delete o.id;
+    o.count = a.count;
+    if (a.kind === 'feature' || a.kind === 'ability') o.options = a.options.map(function (x) { return optionProps(x, a.kind); });
+    else o.from = askWords(a);
+    return o;
+  }
+  function askWords(a) { return a.from.split('\n').map(function (w) { return w.trim(); }).filter(Boolean); }
+  // The table to save: rows by level, a row's other keys kept, nothing at
+  // all when the table is empty.
+  function levelsProps(rows) {
+    return (rows || []).slice().sort(byLevel).map(function (r) {
+      var o = plainObj(r.orig) ? clone(r.orig) : {};
+      delete o.gives; delete o.asks;
+      o.level = r.level === '' ? 0 : r.level;
+      if (r.gives.length) o.gives = r.gives.map(giveProps);
+      if (r.asks.length) o.asks = r.asks.map(askProps);
+      return o;
+    });
+  }
+  function nPlural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  // A row's heading: "Level 3 · 2 gives · 1 choice".
+  function levelHeading(r) {
+    var parts = [r.level === '' ? 'Level' : 'Level ' + r.level];
+    if (r.gives.length) parts.push(nPlural(r.gives.length, 'give', 'gives'));
+    if (r.asks.length) parts.push(nPlural(r.asks.length, 'choice', 'choices'));
+    if (parts.length === 1) parts.push('nothing yet');
+    return parts.join(' · ');
+  }
+  // Whether a row holds anything a removal would lose.
+  function levelFilled(r) { return r.gives.length + r.asks.length > 0; }
+  // The next level not in the table yet, from 1, or 0 when all are taken.
+  function nextLevel(rows, max) {
+    var top = Math.min(max || LV_LIMIT.rows, LV_LIMIT.rows), seen = {};
+    rows.forEach(function (r) { seen[r.level] = true; });
+    for (var n = 1; n <= top; n++) if (!seen[n]) return n;
+    return 0;
+  }
+  // What the server would refuse in the table, in plain words, as problems()
+  // lists them; all of these block a save.
+  function levelProblems(rows, max) {
+    var out = [], top = Math.min(max || LV_LIMIT.rows, LV_LIMIT.rows), seen = {}, twice = {};
+    var add = function (m) { out.push([m, true, 'levels']); };
+    (rows || []).forEach(function (r) {
+      if (r.level === '' || r.level < 1 || r.level > top) { add('Give each level row a number from 1 to ' + top + '.'); return; }
+      var at = 'Level ' + r.level + ': ';
+      if (seen[r.level] && !twice[r.level]) { twice[r.level] = true; add('Level ' + r.level + ' is in the table twice.'); }
+      seen[r.level] = true;
+      if (!levelFilled(r)) add('Level ' + r.level + ' gives and asks nothing. Add something, or remove the level.');
+      r.gives.forEach(function (g) {
+        if (g.kind === 'feature' && !g.name.trim()) add(at + 'a feature it gives needs a name.');
+        else if (g.kind === 'increase' && !statWord(g.stat)) add(at + 'a stat increase needs the stat’s name.');
+        else if (g.kind === 'ability') {
+          var o = abilityProps(g.ab);
+          if (!o || !String(o.name || '').trim()) add(at + 'give the ability a name.');
+          else checkAbility(o).forEach(function (m) { add(at + m); });
+        }
+      });
+      r.asks.forEach(function (a) { askProblems(a, at, add); });
+    });
+    return out;
+  }
+  function askProblems(a, at, add) {
+    var size;
+    if (a.kind === 'feature' || a.kind === 'ability') {
+      size = a.options.length;
+      if (!size) add(at + 'a choice of ' + lower(a.kind === 'feature' ? 'features' : 'abilities') + ' needs options to pick from.');
+      if (size > LV_LIMIT.options) add(at + 'a choice can offer at most ' + LV_LIMIT.options + ' options.');
+      a.options.forEach(function (o) {
+        if (a.kind === 'feature') {
+          if (!o.name.trim()) add(at + 'every option needs a name.');
+          return;
+        }
+        var p = abilityProps(o.ab);
+        if (!p || !String(p.name || '').trim()) add(at + 'give each ability option a name.');
+        else checkAbility(p).forEach(function (m) { add(at + m); });
+      });
+    } else {
+      size = askWords(a).length;
+      if (!size) add(at + 'a choice of ' + a.kind + 's needs at least one to pick from.');
+      if (size > LV_LIMIT.options) add(at + 'a choice can offer at most ' + LV_LIMIT.options + ' words.');
+    }
+    if (size && a.count > size) add(at + 'it asks for ' + a.count + ' but offers only ' + size + '.');
   }
 
   // --- Motion and the stylesheet -------------------------------------------
@@ -1499,7 +1679,9 @@
     Editor: Editor, choiceOf: choiceOf,
     checkAbility: checkAbility, isAbility: isAbility, abilityShapes: abilityShapes, abilityDraft: abilityDraft, abilityProps: abilityProps,
     readAbility: readAbility, abilityExample: abilityExample, rollStats: rollStats, rollText: rollText, tierNames: tierNames,
-    abilityFormHTML: abilityFormHTML, abilityCardHTML: abilityCardHTML, abilityInput: abilityInput, abilityKey: abilityKey,
+    abilityFormHTML: abilityFormHTML, abilityOne: abilityOne, levelsDraft: levelsDraft, levelsProps: levelsProps, levelProblems: levelProblems,
+    levelAbilities: levelAbilities, levelHeading: levelHeading, levelFilled: levelFilled, nextLevel: nextLevel, giveDraft: giveDraft, askDraft: askDraft,
+    optionDraft: optionDraft, byLevel: byLevel, statWord: statWord, askWords: askWords, LV_GIVES: LV_GIVES, LV_ASKS: LV_ASKS, LV_LIMIT: LV_LIMIT, abilityCardHTML: abilityCardHTML, abilityInput: abilityInput, abilityKey: abilityKey,
     addKeyword: addKeyword, abilityClick: abilityClick, paintChips: paintChips, powerRules: powerRules
   };
 })();
