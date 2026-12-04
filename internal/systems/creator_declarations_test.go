@@ -251,3 +251,30 @@ func TestCreatorManifestJSON(t *testing.T) {
 		t.Fatalf("decoded %+v / %+v", p.CreatorOrder, c)
 	}
 }
+
+// A step's levels hint reaches the plan; a step without one serves none.
+func TestCreatorPlanLevelsHint(t *testing.T) {
+	m := creatorTestManifest()
+	for i := range m.EntityPresets[0].Fields {
+		if m.EntityPresets[0].Fields[i].Key == "class" {
+			m.EntityPresets[0].Fields[i].Creator.Levels = &CreatorLevelsDef{Max: 10}
+		}
+	}
+	svc := newTestChoiceService(t, creatorTestFiles, []*SystemManifest{m}, fakeAddons{"sys": true})
+	plan, err := svc.CreatorPlan(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range plan.Steps {
+		switch {
+		case s.FieldKey == "class" && (s.Levels == nil || s.Levels.Max != 10):
+			t.Errorf("class levels = %+v, want max 10", s.Levels)
+		case s.FieldKey != "class" && s.Levels != nil:
+			t.Errorf("%s got levels %+v", s.FieldKey, s.Levels)
+		}
+	}
+	raw, _ := json.Marshal(plan.Steps)
+	if !strings.Contains(string(raw), `"levels":{"max":10}`) {
+		t.Errorf("not served as levels: %s", raw)
+	}
+}

@@ -497,3 +497,11 @@ func TestSystemEntryKind_DocKitAbility(t *testing.T) {
 		t.Errorf("keywords = %#v", ab["keywords"])
 	}
 }
+
+// The notes the AI reads carry the level-table format.
+func TestSystemEntryKind_DocLevels(t *testing.T) {
+	doc := SystemEntryKind{}.Doc()
+	if !strings.Contains(doc, "\n\nLevels: ") || !strings.Contains(doc, "gives") || !strings.Contains(doc, "asks") {
+		t.Errorf("the kind's notes lack the levels guide")
+	}
+}

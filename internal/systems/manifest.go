@@ -489,6 +489,16 @@ type CreatorDef struct {
 	// one when nothing gives a number. The field keeps them joined with
 	// MultiPickSeparator, so a reader that wants one name still gets text.
 	Multi bool `json:"multi,omitempty"`
+
+	// Levels says the entries of this step may carry a level table (the
+	// detail EntryLevelsKey) and how many levels the system has, so the
+	// creator knows to read it. Optional.
+	Levels *CreatorLevelsDef `json:"levels,omitempty"`
+}
+
+// CreatorLevelsDef is the levels hint on a creator step.
+type CreatorLevelsDef struct {
+	Max int `json:"max"`
 }
 
 // MultiPickSeparator joins the picks of a Multi step in its field.

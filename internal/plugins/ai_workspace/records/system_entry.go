@@ -31,7 +31,7 @@ type SystemEntryKind struct {
 func (SystemEntryKind) Name() string  { return "system-entry" }
 func (SystemEntryKind) Label() string { return "System entry" }
 func (SystemEntryKind) Doc() string {
-	return systemEntryDoc + " " + systemEntryInPlaceDoc + "\n\nAbilities: " + systems.AbilityGuide() + "\n\nCard borders: " + systems.CardBorderGuide() + "\n\n" + systemEntryExample
+	return systemEntryDoc + " " + systemEntryInPlaceDoc + "\n\nAbilities: " + systems.AbilityGuide() + "\n\nLevels: " + systems.LevelsGuide() + "\n\nCard borders: " + systems.CardBorderGuide() + "\n\n" + systemEntryExample
 }
 
 // systemEntryDoc and systemEntryExample are the kind's notes; the card-border

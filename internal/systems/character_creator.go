@@ -38,6 +38,9 @@ type CreatorStep struct {
 	CountFrom []CreatorCount `json:"countFrom,omitempty"`
 	// Multi: the step takes as many picks as CountFrom gives (CreatorDef.Multi).
 	Multi bool `json:"multi,omitempty"`
+	// Levels says this step's entries may carry a level table; see
+	// CreatorDef.Levels.
+	Levels *CreatorLevelsDef `json:"levels,omitempty"`
 }
 
 // CreatorPlan is everything the creator needs to draw its steps. Steps is
@@ -120,6 +123,7 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 			}
 			step.CountFrom = c.CountFrom
 			step.Multi = c.Multi
+			step.Levels = c.Levels
 		}
 		plan.Steps = append(plan.Steps, step)
 		if len(plan.Steps) == maxCreatorSteps {

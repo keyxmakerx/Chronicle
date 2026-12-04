@@ -928,6 +928,8 @@ func normalizeEntryCarrying(e *SystemEntry, stored map[string]any) error {
 	// Item texts get the description's HTML policy after validation, so a
 	// list carried unchanged still compares equal to the stored one.
 	cleanItemTexts(e.Properties)
+	cleanLevelTexts(e.Properties)
+	fillLevelIDs(e.Properties, stored)
 	return nil
 }
 
