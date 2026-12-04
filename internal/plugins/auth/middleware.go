@@ -155,10 +155,13 @@ func guestMayReach(p, campaignID string) bool {
 		"/static",
 	}
 	// Only the join page itself: /join/:code would add a guest to another
-	// campaign. Saving a timezone writes only the caller's own row, and
-	// without it a guest's game-night times stay in UTC; the rest of
-	// /account stays closed.
-	if p == "/join" || p == "/account/timezone" {
+	// campaign. Saving a timezone or view prefs writes only the caller's own
+	// row and changes nothing anyone else sees; without them a guest's
+	// game-night times stay in UTC and the top bar's light/dark toggle snaps
+	// back. Exact matches, so the rest of /account stays closed.
+	// TODO(#2605): guests still have no page for text size, contrast and
+	// motion, since the My view card lives on /account.
+	if p == "/join" || p == "/account/timezone" || p == "/account/view-prefs" {
 		return true
 	}
 	for _, prefix := range own {

@@ -115,6 +115,16 @@ func TestGuestMayReach(t *testing.T) {
 		{"/account/guest/keep", true},
 		{"/account/timezone", true},
 		{"/account/timezone/x", false},
+		{"/account/view-prefs", true},
+		{"/account/view-prefs/x", false},
+		{"/account/view-prefs/", false},
+		{"/account/view-prefsx", false},
+		{"/account/notifications", false},
+		{"/account/display-name", false},
+		{"/account/email", false},
+		{"/account/two-factor/setup", false},
+		{"/account/signed-in/sign-out-everywhere", false},
+		{"/account/brush/" + camp, false},
 		{"/join", true},
 		{"/join/ABC123", false},
 		{"/media/abc", true},
@@ -329,6 +339,12 @@ func TestRequireAuthFencesGuests(t *testing.T) {
 		{"new campaign by htmx", http.MethodGet, "/campaigns/new", true, http.StatusNoContent, ""},
 		{"create campaign", http.MethodPost, "/campaigns", false, http.StatusForbidden, ""},
 		{"api outside", http.MethodGet, "/api/keys", false, http.StatusForbidden, ""},
+		{"save own view prefs", http.MethodPut, "/account/view-prefs", false, http.StatusOK, ""},
+		{"save own timezone", http.MethodPut, "/account/timezone", false, http.StatusOK, ""},
+		{"account page", http.MethodGet, "/account", false, http.StatusSeeOther, "/campaigns/camp-1"},
+		{"change password", http.MethodPut, "/account/password", false, http.StatusForbidden, ""},
+		{"notification settings", http.MethodPut, "/account/notifications", false, http.StatusForbidden, ""},
+		{"delete account", http.MethodPost, "/account/delete", false, http.StatusForbidden, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -347,6 +363,58 @@ func TestRequireAuthFencesGuests(t *testing.T) {
 			}
 			if tt.htmx && rec.Header().Get("HX-Redirect") != "/campaigns/camp-1" {
 				t.Fatalf("HX-Redirect = %q", rec.Header().Get("HX-Redirect"))
+			}
+		})
+	}
+}
+
+// recordingViewPrefsService passes view-prefs saves to the real service and
+// notes whose row each one targeted.
+type recordingViewPrefsService struct {
+	AuthService
+	targets []string
+}
+
+func (s *recordingViewPrefsService) UpdateViewPrefs(ctx context.Context, userID string, in UpdateViewPrefsInput) (ViewPrefs, error) {
+	s.targets = append(s.targets, userID)
+	return s.AuthService.UpdateViewPrefs(ctx, userID, in)
+}
+
+// A guest's light/dark, text size, contrast and motion save goes through the
+// guest fence and lands on the guest's own row, whatever the body claims.
+func TestGuestSavesOwnViewPrefs(t *testing.T) {
+	r := newGuestRig(t)
+	res := r.join(t, "ABCD2345", "Rook")
+	svc := &recordingViewPrefsService{AuthService: r.svc}
+	h := &Handler{service: svc}
+	tests := []struct {
+		name, body string
+		wantTheme  string
+	}{
+		{"dark mode", `{"theme":"dark"}`, "dark"},
+		{"a userId in the body is ignored", `{"theme":"light","userId":"owner-1"}`, "light"},
+		{"text size keeps the theme", `{"textSize":"larger"}`, "light"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc.targets = nil
+			req := httptest.NewRequest(http.MethodPut, "/account/view-prefs", strings.NewReader(tt.body))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: res.SessionToken})
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(req, rec)
+			if err := RequireAuth(svc)(h.UpdateViewPrefsAPI)(c); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+			}
+			if len(svc.targets) != 1 || svc.targets[0] != res.User.ID {
+				t.Fatalf("saved to %v, want only the guest %q", svc.targets, res.User.ID)
+			}
+			got, err := r.svc.GetViewPrefs(context.Background(), res.User.ID)
+			if err != nil || got.Theme != tt.wantTheme {
+				t.Fatalf("stored prefs %+v (%v), want theme %q", got, err, tt.wantTheme)
 			}
 		})
 	}
