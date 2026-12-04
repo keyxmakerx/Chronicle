@@ -720,10 +720,27 @@
       for (var i = 0; i < elements.length; i++) {
         destroyElement(elements[i]);
       }
-      abortRequestsIn(event.detail.target);
-      if (event.detail.target.id === 'main-content') retire(event.detail.target.children);
     }
   });
+
+  // Letting go of the content a swap replaces waits until every listener on
+  // document has had its say: one may still cancel the swap (page_live.js
+  // drops a refresh that lands after the reader moved on), and the page then
+  // shown must stay live. htmx events bubble on to window last.
+  window.addEventListener('htmx:beforeSwap', function (event) {
+    var d = event.detail;
+    if (!d || !d.target || d.shouldSwap === false || !replacesContent(d)) return;
+    abortRequestsIn(d.target);
+    if (d.target.id === 'main-content') retire(d.target.children);
+  });
+
+  // Whether the swap removes what the target holds, rather than adding to it.
+  function replacesContent(d) {
+    var from = d.elt && d.elt.closest && d.elt.closest('[hx-swap],[data-hx-swap]');
+    var spec = d.swapOverride || (from && (from.getAttribute('hx-swap') || from.getAttribute('data-hx-swap'))) || htmx.config.defaultSwapStyle;
+    var style = String(spec).split(/\s+/)[0];
+    return style === 'innerHTML' || style === 'outerHTML';
+  }
 
   // A part of the page that loads itself (hx-trigger "load" or "intersect")
   // is still on its way when the reader leaves quickly. Its answer would be
@@ -731,12 +748,13 @@
   // new content there: a "from:body" trigger puts a listener on <body> that
   // keeps the whole removed page alive until that event next fires. So the
   // requests still in flight inside content about to be replaced are
-  // aborted. A finished request is left alone: aborting it would empty the
-  // headers htmx still reads after the swap (HX-Trigger-After-Swap).
+  // aborted. Only reads: a save already sent still runs on the server, and
+  // aborting it would only lose its answer. A finished request is left alone:
+  // aborting it would empty the headers htmx still reads after the swap
+  // (HX-Trigger-After-Swap).
   function abortRequestsIn(root) {
-    var els = root.querySelectorAll('[hx-get],[hx-post],[hx-put],[hx-patch],[hx-delete],[data-hx-get],[data-hx-post],[data-hx-put],[data-hx-patch],[data-hx-delete]');
-    var all = [root];
-    for (var i = 0; i < els.length; i++) all.push(els[i]);
+    var all = Array.prototype.slice.call(root.querySelectorAll('[hx-get],[data-hx-get]'));
+    if (root.matches && root.matches('[hx-get],[data-hx-get]')) all.push(root);
     for (var j = 0; j < all.length; j++) {
       var data = all[j]['htmx-internal-data'];
       if (data && data.xhr && data.xhr.readyState !== 4) htmx.trigger(all[j], 'htmx:abort');

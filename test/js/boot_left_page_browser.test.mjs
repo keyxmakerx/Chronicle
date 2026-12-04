@@ -92,3 +92,35 @@ test('a part that settles while its page is still shown is wired up as usual', {
     assert.equal(await page.evaluate(() => document.querySelector('[hx-disable]')), null, 'nothing on the shown page is disabled');
   } finally { await browser.close(); }
 });
+
+test('a swap into the page that a later listener cancels leaves the page live', { skip }, async () => {
+  // page_live.js drops a refresh that lands after the reader moved on, from a
+  // document listener that runs after boot.js's own.
+  const { browser, page, movedListeners } = await open();
+  try {
+    await page.goto('http://t.test/');
+    await page.waitForFunction(() => document.getElementById('panel'));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => new Promise((resolve) => {
+      document.addEventListener('htmx:beforeSwap', (e) => { e.detail.shouldSwap = false; resolve(); });
+      window.htmx.ajax('GET', '/next', { target: '#main-content', select: '#main-content > *', swap: 'innerHTML' });
+    }));
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => document.querySelector('[hx-disable]')), null, 'the page still shown was disabled');
+    assert.equal(await movedListeners(), 1, 'the shown panel lost its trigger');
+  } finally { await browser.close(); }
+});
+
+test('a swap that adds to the page leaves what it holds live', { skip }, async () => {
+  const { browser, page, movedListeners } = await open();
+  try {
+    await page.goto('http://t.test/');
+    await page.waitForFunction(() => document.getElementById('panel'));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.htmx.ajax('GET', '/next', { target: '#main-content', select: '#main-content > *', swap: 'beforeend' }));
+    await page.waitForSelector('#next');
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => document.querySelector('[hx-disable]')), null, 'content kept on the page was disabled');
+    assert.equal(await movedListeners(), 1);
+  } finally { await browser.close(); }
+});
