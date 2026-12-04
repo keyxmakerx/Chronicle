@@ -601,7 +601,15 @@ func TestAnyRuleCanChangeTheSheetAndWithNoHeroItSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ := w.hb.Drawer(ctx, w.camp, w.hbDir)
-	if len(d.Recent) != 2 || d.Recent[0].Status != homebrew.RunFailed || d.Recent[0].Lines[len(d.Recent[0].Lines)-1] != "Change the hero's sheet did not run: There is no hero to change." {
+	// Both runs can share a created_at second, so their order is not fixed:
+	// look for the failed one rather than assume it is first.
+	var failed *homebrew.RunView
+	for i := range d.Recent {
+		if d.Recent[i].Status == homebrew.RunFailed {
+			failed = &d.Recent[i]
+		}
+	}
+	if len(d.Recent) != 2 || failed == nil || failed.Lines[len(failed.Lines)-1] != "Change the hero's sheet did not run: There is no hero to change." {
 		t.Fatalf("recent = %+v", d.Recent)
 	}
 	if st, _, _ := w.sheet(); st != 12 {
