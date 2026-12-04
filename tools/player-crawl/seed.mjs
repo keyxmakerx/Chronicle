@@ -595,7 +595,7 @@ export async function seed(base, log = console.log) {
 
   // 14b. Director-only things a Scribe, who edits pages, must not read either.
   await step('notice boards of the Director-only category', async () => {
-    const adv = typeId('Adventures');
+    const adv = typeId('Adventures') || typeId('Adventure');
     if (!adv) throw new Error('no Adventures category on this campaign');
     const name = m('ADVBOARD', 'name of a notice board in the Director-only Adventures category');
     must(await postJSON(`${C}/category-boards/${adv}/boards`, { name, who: 'dm' }), 'board');
@@ -612,7 +612,9 @@ export async function seed(base, log = console.log) {
   await step('a picture used only on a hidden page', async () => {
     if (!ids.hidden) throw new Error('needs the hidden page');
     const file = m('DMPICTURE', 'file name of a picture used only on a hidden page');
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    // Bytes after the image end make this file unique, so the upload isn't
+    // merged with the card pictures' identical file and keeps this name.
+    const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.from(file)]);
     r = await owner.upload('/media/upload', { campaign_id: cid, usage_type: 'attachment' }, png, file + '.png');
     if (r.status >= 400) throw new Error('picture upload -> ' + r.status + ' ' + r.text.slice(0, 120));
     const pic = JSON.parse(r.text).id;
