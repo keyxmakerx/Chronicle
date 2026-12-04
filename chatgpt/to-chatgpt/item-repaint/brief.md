@@ -4,6 +4,13 @@ Key Maker liked the ten item ideas and their shapes, but the pictures are plain
 grey clay renders. Chronicle's items look like small dark oil paintings. This
 brief is to redo them in that look, keeping your shapes, names and colours.
 
+**The bar is "better than what Chronicle has", not "a copy of it".** If you
+see a way to make the items look better than the examples, do it, as long as
+the result is clearly better side by side and all items would still sit
+together on one shelf. So for Borrowed Match send two versions: one that
+matches the examples, and one that is your best idea of an improvement (or
+say why the match is already the best you'd do).
+
 **Do one item first:** Borrowed Match. Key Maker checks it, and only then do
 the other nine. One right picture is worth more than ten close ones.
 
@@ -23,7 +30,8 @@ first tile of each atlas, which is what players see:
 
 ## What makes the Chronicle look
 
-Match these exactly; they are what makes ten items sit together on a shelf.
+The matching version follows these. Your improved version may change any of
+them, but say which and why in `notes.md`.
 
 | | Chronicle look | Your first pass |
 |---|---|---|
@@ -47,9 +55,10 @@ Into `chatgpt/from-chatgpt/item-repaint/`:
 1. `borrowed-match/` with `l/`, `s/` and `shelf/` atlases in the same sizes as
    before (1024, 512, and the shelf size), and `recipe.json` unchanged unless a
    colour had to move.
-2. `compare.png`: your new Borrowed Match tile next to `chronicle-lantern.webp`,
-   same size, so the match can be judged at a glance.
-3. `notes.md`: what you changed, and anything you could not match.
+2. `borrowed-match-improved/`, the same files for your improved version.
+3. `compare.png`: Chronicle's lantern, your matching tile and your improved
+   tile side by side, same size, so Key Maker can judge at a glance.
+4. `notes.md`: what you changed, and anything you could not match.
 
 ## Checks before you send
 
