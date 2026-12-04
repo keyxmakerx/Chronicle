@@ -226,3 +226,41 @@ func TestCharacterPanel_HiddenHeroGivesNoPanel(t *testing.T) {
 		t.Fatalf("owner should still see it: %v %v", v, err)
 	}
 }
+
+// A line "about" an item names it only to a viewer who may see that item.
+func TestHeroLog_AboutHiddenItemIsNotNamed(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name      string
+		who       Actor
+		hide      bool
+		wantAbout bool
+	}{
+		{"player, item visible", robin, false, true},
+		{"player, item hidden", robin, true, false},
+		{"owner, item hidden", gm, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := logFx(&fakeLog{})
+			if err := f.svc.AddLogNote(ctx, "camp", robin, "c2", LogNoteInput{Body: "Hums", ItemID: "i1"}); err != nil {
+				t.Fatal(err)
+			}
+			f.vis.hidden["i1"] = tc.hide
+			v, err := f.svc.CharacterPanel(ctx, "camp", tc.who, "c2")
+			if err != nil || v == nil {
+				t.Fatalf("%v %v", v, err)
+			}
+			about := ""
+			for _, n := range v.Log {
+				for _, e := range n.Entries {
+					if e.Note {
+						about = e.About
+					}
+				}
+			}
+			if (about != "") != tc.wantAbout {
+				t.Errorf("about = %q, want named = %v", about, tc.wantAbout)
+			}
+		})
+	}
+}

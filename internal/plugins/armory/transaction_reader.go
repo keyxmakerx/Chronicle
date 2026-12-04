@@ -37,19 +37,36 @@ func NewTransactionReader(svc TransactionService, vis EntityVisibilityFilter) Tr
 	return &transactionReader{svc: svc, vis: vis}
 }
 
-// ListTransactions lists and redacts.
+// ledgerWalkPage is the page size used when a non-Owner's ledger is read
+// whole to drop rows they may not see.
+const ledgerWalkPage = 100
+
+// ListTransactions lists what the viewer may see. A filter naming a shop, item
+// or buyer the viewer cannot see answers not found, as the shop ledger does.
 func (r *transactionReader) ListTransactions(ctx context.Context, campaignID string, role int, userID string, opts TransactionListOptions) ([]Transaction, int, error) {
-	txs, total, err := r.svc.ListTransactions(ctx, campaignID, opts)
-	if err != nil {
-		return nil, 0, err
+	if role < permissions.RoleOwner {
+		var named []string
+		for _, id := range []string{opts.ShopEntityID, opts.ItemEntityID, opts.BuyerEntityID} {
+			if id != "" {
+				named = append(named, id)
+			}
+		}
+		viewable, err := r.viewable(ctx, campaignID, named, role, userID)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, id := range named {
+			if !viewable[id] {
+				return nil, 0, apperror.NewNotFound("shop")
+			}
+		}
 	}
-	if err := r.redact(ctx, campaignID, role, userID, txs); err != nil {
-		return nil, 0, err
-	}
-	return txs, total, nil
+	return r.read(ctx, campaignID, role, userID, opts, func(o TransactionListOptions) ([]Transaction, int, error) {
+		return r.svc.ListTransactions(ctx, campaignID, o)
+	})
 }
 
-// ListShopTransactions checks the viewer can see the shop, then lists and redacts.
+// ListShopTransactions checks the viewer can see the shop, then lists what they may see.
 func (r *transactionReader) ListShopTransactions(ctx context.Context, campaignID, shopEntityID string, role int, userID string, opts TransactionListOptions) ([]Transaction, int, error) {
 	if role < permissions.RoleOwner {
 		viewable, err := r.viewable(ctx, campaignID, []string{shopEntityID}, role, userID)
@@ -60,14 +77,55 @@ func (r *transactionReader) ListShopTransactions(ctx context.Context, campaignID
 			return nil, 0, apperror.NewNotFound("shop")
 		}
 	}
-	txs, total, err := r.svc.ListShopTransactions(ctx, campaignID, shopEntityID, opts)
-	if err != nil {
-		return nil, 0, err
+	return r.read(ctx, campaignID, role, userID, opts, func(o TransactionListOptions) ([]Transaction, int, error) {
+		return r.svc.ListShopTransactions(ctx, campaignID, shopEntityID, o)
+	})
+}
+
+// read runs fetch for the viewer. Owners get the page as stored. Anyone else
+// gets only rows whose shop and item they may see, without the Director's
+// notes; visibility is decided by the entities plugin, not SQL, so their
+// ledger is read whole, filtered, then paged, and the total counts only what
+// they may see.
+func (r *transactionReader) read(ctx context.Context, campaignID string, role int, userID string, opts TransactionListOptions, fetch func(TransactionListOptions) ([]Transaction, int, error)) ([]Transaction, int, error) {
+	if role >= permissions.RoleOwner {
+		return fetch(opts)
 	}
-	if err := r.redact(ctx, campaignID, role, userID, txs); err != nil {
-		return nil, 0, err
+	walk := opts
+	walk.PerPage = ledgerWalkPage
+	var kept []Transaction
+	for page := 1; ; page++ {
+		walk.Page = page
+		rows, total, err := fetch(walk)
+		if err != nil {
+			return nil, 0, err
+		}
+		visible, err := r.restrict(ctx, campaignID, role, userID, rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		kept = append(kept, visible...)
+		if len(rows) == 0 || page*ledgerWalkPage >= total {
+			break
+		}
 	}
-	return txs, total, nil
+	for i := range kept {
+		kept[i].Notes = nil
+	}
+	total := len(kept)
+	perPage := opts.PerPage
+	if perPage < 1 {
+		perPage = DefaultTransactionListOptions().PerPage
+	}
+	start := opts.Offset()
+	if start > total {
+		start = total
+	}
+	end := start + perPage
+	if end > total {
+		end = total
+	}
+	return kept[start:end], total, nil
 }
 
 // viewable resolves which ids the viewer may see, failing closed without a filter.
@@ -82,11 +140,12 @@ func (r *transactionReader) viewable(ctx context.Context, campaignID string, ids
 	return v, nil
 }
 
-// redact blanks the shop, item and buyer names of entities the viewer cannot
-// see. Owners are unrestricted, matching the gallery's bypass point.
-func (r *transactionReader) redact(ctx context.Context, campaignID string, role int, userID string, txs []Transaction) error {
-	if role >= permissions.RoleOwner || len(txs) == 0 {
-		return nil
+// restrict returns the rows whose shop and item the viewer may see, with the
+// buyer's name and id cleared when they may not see the buyer. Failing closed
+// without a filter leaves no rows.
+func (r *transactionReader) restrict(ctx context.Context, campaignID string, role int, userID string, txs []Transaction) ([]Transaction, error) {
+	if len(txs) == 0 {
+		return nil, nil
 	}
 	seen := make(map[string]bool)
 	var ids []string
@@ -105,18 +164,18 @@ func (r *transactionReader) redact(ctx context.Context, campaignID string, role 
 	}
 	viewable, err := r.viewable(ctx, campaignID, ids, role, userID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for i := range txs {
-		if !viewable[txs[i].ShopEntityID] {
-			txs[i].ShopName = ""
+	out := make([]Transaction, 0, len(txs))
+	for _, t := range txs {
+		if !viewable[t.ShopEntityID] || !viewable[t.ItemEntityID] {
+			continue
 		}
-		if !viewable[txs[i].ItemEntityID] {
-			txs[i].ItemName = ""
+		if t.BuyerEntityID != nil && !viewable[*t.BuyerEntityID] {
+			t.BuyerEntityID = nil
+			t.BuyerName = ""
 		}
-		if txs[i].BuyerEntityID == nil || !viewable[*txs[i].BuyerEntityID] {
-			txs[i].BuyerName = ""
-		}
+		out = append(out, t)
 	}
-	return nil
+	return out, nil
 }

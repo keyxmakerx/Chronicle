@@ -254,6 +254,8 @@ func (fogTokenDrawRepo) ListTokens(context.Context, string, int) ([]maps.Token, 
 	return []maps.Token{{ID: "dark", MapID: "m", X: dx, Y: dy}, {ID: "lit", MapID: "m", X: lx, Y: ly}}, nil
 }
 
+func (fogTokenDrawRepo) ListLayers(context.Context, string) ([]maps.Layer, error) { return nil, nil }
+
 func (fogTokenDrawRepo) ListDrawings(context.Context, string, int, string) ([]maps.Drawing, error) {
 	return []maps.Drawing{{ID: "p", MapID: "m", DrawingType: "image", ImageID: strPtr("media-dark"),
 		Points: json.RawMessage(`[{"x":38,"y":44},{"x":42,"y":48}]`)}}, nil
@@ -268,7 +270,7 @@ func TestWireHexFog_TokensAndMediaGuard(t *testing.T) {
 	hexSvc := &recordingHexService{HexService: maps.NewHexService(nil), mask: fogMask("")}
 	wireHexFog(mapsSvc, drawSvc, newMapEventPublisher(nil, drawSvc), hexSvc)
 
-	toks, err := drawSvc.ListTokens(context.Background(), "m", permissions.RolePlayer)
+	toks, err := drawSvc.ListTokens(context.Background(), "m", permissions.RolePlayer, "u")
 	if err != nil || len(toks) != 1 || toks[0].ID != "lit" {
 		t.Errorf("player tokens = %v (err %v), want only the lit one", toks, err)
 	}

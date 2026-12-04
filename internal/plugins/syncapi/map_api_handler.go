@@ -503,8 +503,12 @@ func (h *MapAPIHandler) ListTokens(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	role := h.resolveRole(c)
-	tokens, err := h.drawingSvc.ListTokens(c.Request().Context(), m.ID, role)
+	role := h.viewRole(c)
+	userID := ""
+	if key := GetAPIKey(c); key != nil {
+		userID = key.UserID
+	}
+	tokens, err := h.drawingSvc.ListTokens(c.Request().Context(), m.ID, role, userID)
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("failed to list tokens"))
 	}
@@ -969,7 +973,12 @@ func (h *MapAPIHandler) GetMarker(c *echo.Context) error {
 	if shadowed {
 		return apperror.NewNotFound("marker not found")
 	}
-	return c.JSON(http.StatusOK, marker)
+	// The list clears links to pages and maps this viewer may not see; so does this.
+	one, err := h.mapSvc.BlankHiddenMarkerLinks(c.Request().Context(), m.CampaignID, []maps.Marker{*marker}, h.viewRole(c), userID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, one[0])
 }
 
 // CreateMarker places a new marker on a map.

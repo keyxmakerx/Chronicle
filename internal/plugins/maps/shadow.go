@@ -296,6 +296,12 @@ func MarkerUnderShadow(areas []ShadowArea, mk *Marker) bool {
 	return mk != nil && pointInAnyShadow(areas, mk.X, mk.Y)
 }
 
+// PointUnderShadow is the same point rule for items with no struct of their own
+// to pass, such as a token's position.
+func PointUnderShadow(areas []ShadowArea, x, y float64) bool {
+	return pointInAnyShadow(areas, x, y)
+}
+
 // DrawingUnderShadow: see MarkerUnderShadow.
 func DrawingUnderShadow(areas []ShadowArea, d *Drawing) bool {
 	return d != nil && drawingUnderShadow(areas, *d)

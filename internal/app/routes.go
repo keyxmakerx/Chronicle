@@ -913,6 +913,45 @@ func (a *entityCampaignCheckerAdapter) EntityBelongsToCampaign(ctx context.Conte
 	return entity.CampaignID == campaignID, nil
 }
 
+// syncMappingTargetAdapter implements syncapi.MappingTargetChecker over the
+// entities and maps services, so a sync mapping can only name this campaign's
+// own pages and maps.
+type syncMappingTargetAdapter struct {
+	entities entities.EntityService
+	maps     maps.MapService
+}
+
+func (a *syncMappingTargetAdapter) TargetInCampaign(ctx context.Context, campaignID, chronicleType, chronicleID string) (bool, error) {
+	var campaign string
+	switch chronicleType {
+	case "entity":
+		e, err := a.entities.GetByID(ctx, chronicleID)
+		if err != nil {
+			return false, notFoundAsFalse(err)
+		}
+		campaign = e.CampaignID
+	case "map":
+		m, err := a.maps.GetMap(ctx, chronicleID)
+		if err != nil {
+			return false, notFoundAsFalse(err)
+		}
+		campaign = m.CampaignID
+	default:
+		return false, nil
+	}
+	return campaign == campaignID, nil
+}
+
+// notFoundAsFalse turns a not-found lookup into "not in this campaign" (nil)
+// and keeps any other error.
+func notFoundAsFalse(err error) error {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) && appErr.Code == http.StatusNotFound {
+		return nil
+	}
+	return err
+}
+
 // entityVisibilityFilterAdapter wraps entities.EntityService to implement the
 // sessions.EntityVisibilityFilter interface, so the sessions plugin can hide a
 // linked entity's name from a viewer who could not see that entity directly
@@ -1659,6 +1698,11 @@ type mapEventPublisherAdapter struct {
 	// published to DM-equivalent clients only. Nil fails closed: with no way to
 	// tell, every pin and drawing event is restricted.
 	shadows maps.ShadowLookup
+	// layers says whether an item sits on a Director layer; those events go to
+	// DM-equivalent clients only. Nil fails closed.
+	layers interface {
+		IsOnGMLayer(ctx context.Context, mapID string, layerID *string) (bool, error)
+	}
 	// frames reads a map's frame, to place a turned picture against shadows.
 	// Nil leaves the frame unknown, which withholds every turned picture.
 	frames interface {
@@ -1782,7 +1826,7 @@ func (a *mapImageSourceAdapter) ReadImage(ctx context.Context, campaignID, media
 
 // newMapEventPublisher builds the WebSocket publisher with its shadow lookup.
 func newMapEventPublisher(bus ws.EventBus, drawingService maps.DrawingService) *mapEventPublisherAdapter {
-	return &mapEventPublisherAdapter{bus: bus, shadows: drawingService, frames: drawingService}
+	return &mapEventPublisherAdapter{bus: bus, shadows: drawingService, frames: drawingService, layers: drawingService}
 }
 
 // underShadow reports whether an event about a pin or drawing on mapID must be
@@ -1807,6 +1851,27 @@ func (a *mapEventPublisherAdapter) underShadow(mapID string, check func([]maps.S
 		return true
 	}
 	return check(areas)
+}
+
+// onGMLayer reports whether an item on mapID sits on a Director layer. A failed
+// or missing lookup answers true: withholding a live update is recoverable.
+func (a *mapEventPublisherAdapter) onGMLayer(mapID string, layerID *string) bool {
+	if layerID == nil || *layerID == "" {
+		return false
+	}
+	if a.layers == nil {
+		slog.Error("maps: layer lookup not wired; restricting layered events to DMs", slog.String("map_id", mapID))
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	on, err := a.layers.IsOnGMLayer(ctx, mapID, layerID)
+	if err != nil {
+		slog.Error("maps: layer lookup failed while publishing; restricting event to DMs",
+			slog.String("map_id", mapID), slog.Any("error", err))
+		return true
+	}
+	return on
 }
 
 // underFog is underShadow for hex fog: it reports whether an event about a pin
@@ -1939,6 +2004,7 @@ func (a *mapEventPublisherAdapter) PublishDrawingEvent(eventType string, campaig
 		cancel()
 	}
 	dmOnly := drawing.Visibility == "dm_only" ||
+		a.onGMLayer(drawing.MapID, drawing.LayerID) ||
 		(drawing.DrawingType != maps.DrawingTypeShadow &&
 			(a.underShadow(drawing.MapID, func(areas []maps.ShadowArea) bool {
 				return maps.DrawingUnderShadow(areas, drawing) || maps.ShadowWithholdsImageOf(areas, drawing, frame)
@@ -1978,7 +2044,9 @@ func (a *mapEventPublisherAdapter) PublishTokenEvent(eventType string, campaignI
 	default:
 		return
 	}
-	dmOnly := token.IsHidden || a.underFog(token.MapID, func(f *maps.FogMask) bool { return f.HidesToken(token) })
+	dmOnly := token.IsHidden || a.onGMLayer(token.MapID, token.LayerID) ||
+		a.underShadow(token.MapID, func(areas []maps.ShadowArea) bool { return maps.PointUnderShadow(areas, token.X, token.Y) }) ||
+		a.underFog(token.MapID, func(f *maps.FogMask) bool { return f.HidesToken(token) })
 	a.publishWithAudience(msgType, campaignID, token.ID, token, dmOnly, nil, token.MapID)
 }
 
@@ -1999,7 +2067,7 @@ func (a *mapEventPublisherAdapter) PublishTokenPositionEvent(campaignID, mapID, 
 
 // PublishLayerEvent broadcasts a map layer event via WebSocket. Layers
 // don't carry a visibility flag — they're z-order containers — so layer
-// events are everyone-visible. Hiding individual drawings/tokens on a
+// events are everyone-visible, except a Director ("gm") layer's. Hiding individual drawings/tokens on a
 // layer happens via their own visibility/is_hidden gates. eventType drives
 // the message type so clients can discriminate create/update/delete and
 // apply a targeted local mutation instead of refetching the full layer list.
@@ -2018,10 +2086,8 @@ func (a *mapEventPublisherAdapter) PublishLayerEvent(eventType string, campaignI
 	default:
 		return
 	}
-	msg := ws.NewMessage(msgType, campaignID, layer.ID, layer)
-	msg.Public = true
-	a.onlyHolders(msg, campaignID, layer.MapID)
-	a.bus.Publish(msg)
+	// A Director layer's name is the Director's own.
+	a.publishWithAudience(msgType, campaignID, layer.ID, layer, layer.LayerType == "gm", nil, layer.MapID)
 }
 
 // PublishFogEvent broadcasts a fog-of-war event via WebSocket. All fog
@@ -2087,7 +2153,15 @@ func (a *mapEventPublisherAdapter) PublishMarkerEvent(eventType string, campaign
 	if marker.LinkedMapID != nil {
 		linked = *marker.LinkedMapID
 	}
-	a.publishWithAudience(msgType, campaignID, marker.ID, marker, dmOnly, rules, marker.MapID, linked)
+	// The event reaches clients of every role, so a page link rides it only to
+	// DM-only audiences; the rest refetch the filtered list on the notice above.
+	payload := marker
+	if !dmOnly {
+		stripped := *marker
+		stripped.EntityID, stripped.EntityName, stripped.EntityIcon = nil, "", ""
+		payload = &stripped
+	}
+	a.publishWithAudience(msgType, campaignID, marker.ID, payload, dmOnly, rules, marker.MapID, linked)
 }
 
 // (The campaigns show page lazy-loads the Foundry banner via
@@ -5015,6 +5089,11 @@ func (a *App) RegisterRoutes() {
 
 	// Sync mapping handler for Foundry VTT bidirectional sync.
 	// Reuses the sync mapping service created earlier for the owner dashboard.
+	if g, ok := syncMappingSvcEarly.(interface {
+		SetTargetChecker(syncapi.MappingTargetChecker)
+	}); ok {
+		g.SetTargetChecker(&syncMappingTargetAdapter{entities: entityService, maps: mapsService})
+	}
 	syncMappingHandler := syncapi.NewSyncHandler(syncMappingSvcEarly)
 	mapAPIHandler := syncapi.NewMapAPIHandler(syncService, mapsService, drawingService, campaignService)
 	syncChangeRepo := syncapi.NewSyncChangeRepository(a.DB)
@@ -5117,6 +5196,7 @@ func (a *App) RegisterRoutes() {
 	txSvc.SetRelationMetadataUpdater(&armoryRelationMetadataAdapter{svc: relService})
 	txSvc.SetRelationFinder(&armoryRelationFinderAdapter{svc: relService})
 	txSvc.SetBuyerAccessChecker(&armoryBuyerAccessAdapter{svc: entityService})
+	txSvc.SetEntityCampaignChecker(&entityCampaignCheckerAdapter{svc: entityService})
 	txHandler := armory.NewTransactionHandler(txSvc)
 	txHandler.SetEntityVisibility(&entityVisibilityFilterAdapter{svc: entityService})
 	// Stashes and moves: the service is built earlier, before the sync API.

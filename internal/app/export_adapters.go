@@ -966,7 +966,7 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 			}
 
 			// Tokens (owner sees all).
-			tokens, err := a.drawingSvc.ListTokens(ctx, m.ID, ownerRole)
+			tokens, err := a.drawingSvc.ListTokens(ctx, m.ID, ownerRole, "")
 			if err == nil {
 				for _, t := range tokens {
 					var entitySlug *string

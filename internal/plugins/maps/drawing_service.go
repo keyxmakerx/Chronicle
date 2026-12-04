@@ -157,7 +157,13 @@ type DrawingService interface {
 	DeleteToken(ctx context.Context, id, mapID string, expectedUpdatedAt *time.Time) error
 	// ListTokens also withholds, from viewers subject to fog, tokens standing
 	// in unexplored hexes.
-	ListTokens(ctx context.Context, mapID string, role int) ([]Token, error)
+	ListTokens(ctx context.Context, mapID string, role int, userID string) ([]Token, error)
+	// BlankHiddenTokenLinks clears the linked-page id of every token whose page
+	// the viewer may not see, so a by-id read says what the list says.
+	BlankHiddenTokenLinks(ctx context.Context, mapID string, tokens []Token, role int, userID string) ([]Token, error)
+	// IsOnGMLayer reports whether layerID names a "gm" layer of the map; what
+	// sits on one is the Director's whatever its own visibility says.
+	IsOnGMLayer(ctx context.Context, mapID string, layerID *string) (bool, error)
 	// IsTokenHidden answers, for one token fetched by id, whether role may not
 	// see it, so a by-id read cannot reveal what the list withholds.
 	IsTokenHidden(ctx context.Context, t *Token, role int) (bool, error)
@@ -245,7 +251,12 @@ type drawingService struct {
 	hexFog HexFogLookup
 	// mapFrame returns a map's recorded image size, to place turned pictures.
 	mapFrame func(ctx context.Context, mapID string) (w, h int, err error)
+	// entityGate narrows a token's linked page to what the viewer may see.
+	entityGate EntityVisibilityGate
 }
+
+// SetEntityVisibilityGate wires the page-visibility check tokens share with pins.
+func (s *drawingService) SetEntityVisibilityGate(g EntityVisibilityGate) { s.entityGate = g }
 
 func (s *drawingService) SetHexFogLookup(l HexFogLookup) { s.hexFog = l }
 
@@ -417,6 +428,9 @@ func (s *drawingService) CreateDrawing(ctx context.Context, input CreateDrawingI
 		// An export from before the text bound may hold any label; import keeps
 		// it, cleaned, rather than failing the whole drawing.
 		d.TextContent = cleanImportedLabel(d.TextContent)
+		if !textColorPattern.MatchString(d.StrokeColor) {
+			d.StrokeColor = "#000000"
+		}
 	} else if err := validateDrawingContent(d, true); err != nil {
 		return nil, err
 	}
@@ -524,6 +538,10 @@ func checkPointsSize(points json.RawMessage) error {
 	return nil
 }
 
+// textColorPattern is the only colour form a text label may carry (hex, with
+// or without alpha), so nothing but a colour can reach a style attribute.
+var textColorPattern = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
+
 // validateDrawingContent applies the annotation rules to an annotation, and
 // the shared text bound to a label whose text is being written. A stored
 // label longer than the bound keeps working until its text is edited.
@@ -533,6 +551,12 @@ func validateDrawingContent(d *Drawing, textWritten bool) error {
 	}
 	if isBoxShapeType(d.DrawingType) {
 		return validateBoxShape(d)
+	}
+	if d.DrawingType == "text" {
+		// The label's colour is written into a style attribute by the viewer.
+		if !textColorPattern.MatchString(d.StrokeColor) {
+			return apperror.NewValidation("stroke_color must be a hex colour such as #ff0000")
+		}
 	}
 	if d.DrawingType == "text" && textWritten && d.TextContent != nil {
 		t, err := validateDrawingText(d.TextContent)
@@ -652,8 +676,8 @@ func (s *drawingService) ListDrawings(ctx context.Context, mapID string, role in
 	return kept, nil
 }
 
-// withoutGMLayers drops drawings that sit on a "gm" layer.
-func (s *drawingService) withoutGMLayers(ctx context.Context, mapID string, ds []Drawing) ([]Drawing, error) {
+// gmLayerIDs returns the ids of the map's "gm" layers.
+func (s *drawingService) gmLayerIDs(ctx context.Context, mapID string) (map[string]bool, error) {
 	layers, err := s.repo.ListLayers(ctx, mapID)
 	if err != nil {
 		return nil, err
@@ -664,12 +688,39 @@ func (s *drawingService) withoutGMLayers(ctx context.Context, mapID string, ds [
 			gm[l.ID] = true
 		}
 	}
+	return gm, nil
+}
+
+// onGMLayer is the one rule for "this item sits on a Director layer", shared
+// by the lists, the by-id reads and the live publisher.
+func onGMLayer(gm map[string]bool, layerID *string) bool {
+	return layerID != nil && gm[*layerID]
+}
+
+// IsOnGMLayer implements DrawingService.
+func (s *drawingService) IsOnGMLayer(ctx context.Context, mapID string, layerID *string) (bool, error) {
+	if layerID == nil || *layerID == "" {
+		return false, nil
+	}
+	gm, err := s.gmLayerIDs(ctx, mapID)
+	if err != nil {
+		return true, err
+	}
+	return onGMLayer(gm, layerID), nil
+}
+
+// withoutGMLayers drops drawings that sit on a "gm" layer.
+func (s *drawingService) withoutGMLayers(ctx context.Context, mapID string, ds []Drawing) ([]Drawing, error) {
+	gm, err := s.gmLayerIDs(ctx, mapID)
+	if err != nil {
+		return nil, err
+	}
 	if len(gm) == 0 {
 		return ds, nil
 	}
 	kept := make([]Drawing, 0, len(ds))
 	for _, d := range ds {
-		if d.LayerID == nil || !gm[*d.LayerID] {
+		if !onGMLayer(gm, d.LayerID) {
 			kept = append(kept, d)
 		}
 	}
@@ -797,6 +848,13 @@ func (s *drawingService) notFoundIfHiddenFrom(ctx context.Context, d *Drawing, i
 		return err
 	}
 	if hidden {
+		return apperror.NewNotFound("drawing not found")
+	}
+	onGM, err := s.IsOnGMLayer(ctx, d.MapID, d.LayerID)
+	if err != nil {
+		return err
+	}
+	if onGM {
 		return apperror.NewNotFound("drawing not found")
 	}
 	return nil
@@ -1137,10 +1195,23 @@ func (s *drawingService) DeleteToken(ctx context.Context, id, mapID string, expe
 	return nil
 }
 
-// ListTokens returns all tokens for a map, filtered by role and, for viewers
-// subject to fog, by the hex fog. A failed fog lookup fails the list.
-func (s *drawingService) ListTokens(ctx context.Context, mapID string, role int) ([]Token, error) {
+// ListTokens returns all tokens for a map with the rules pins and drawings
+// follow: hidden tokens, tokens on a Director layer, under a shadow or in
+// unexplored hexes are left out for viewers below the Director, and a link to
+// a page the viewer may not see is cleared. Any failed lookup fails the list.
+func (s *drawingService) ListTokens(ctx context.Context, mapID string, role int, userID string) ([]Token, error) {
 	tokens, err := s.repo.ListTokens(ctx, mapID, role)
+	if err != nil {
+		return nil, err
+	}
+	if permissions.CanSeeDmOnly(role) {
+		return tokens, nil
+	}
+	gm, err := s.gmLayerIDs(ctx, mapID)
+	if err != nil {
+		return nil, err
+	}
+	areas, err := s.ShadowAreas(ctx, mapID)
 	if err != nil {
 		return nil, err
 	}
@@ -1148,23 +1219,77 @@ func (s *drawingService) ListTokens(ctx context.Context, mapID string, role int)
 	if err != nil {
 		return nil, err
 	}
-	if fog == nil {
-		return tokens, nil
-	}
 	kept := make([]Token, 0, len(tokens))
 	for i := range tokens {
-		if !fog.HidesToken(&tokens[i]) {
-			kept = append(kept, tokens[i])
+		t := &tokens[i]
+		if t.IsHidden || onGMLayer(gm, t.LayerID) || pointInAnyShadow(areas, t.X, t.Y) || fog.HidesToken(t) {
+			continue
 		}
+		kept = append(kept, *t)
 	}
-	return kept, nil
+	return s.BlankHiddenTokenLinks(ctx, mapID, kept, role, userID)
 }
 
-// IsTokenHidden implements DrawingService: a GM-only token, or one in
-// unexplored hexes, is hidden from anyone below CanSeeDmOnly. A failed fog
-// lookup answers hidden.
+// BlankHiddenTokenLinks implements DrawingService. With no gate wired it fails
+// closed and clears every link, like the pin list does.
+func (s *drawingService) BlankHiddenTokenLinks(ctx context.Context, mapID string, tokens []Token, role int, userID string) ([]Token, error) {
+	if permissions.CanSeeDmOnly(role) {
+		return tokens, nil
+	}
+	var ids []string
+	seen := map[string]bool{}
+	for _, t := range tokens {
+		if t.EntityID != nil && *t.EntityID != "" && !seen[*t.EntityID] {
+			seen[*t.EntityID] = true
+			ids = append(ids, *t.EntityID)
+		}
+	}
+	if len(ids) == 0 {
+		return tokens, nil
+	}
+	viewable := map[string]bool{}
+	if s.entityGate == nil {
+		slog.Error("maps: entity visibility gate not configured for tokens; blanking all linked entities",
+			slog.String("map_id", mapID))
+	} else {
+		var err error
+		viewable, err = s.entityGate.FilterViewableEntityIDs(ctx, s.campaignForMap(ctx, mapID), ids, role, userID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	out := make([]Token, len(tokens))
+	copy(out, tokens)
+	for i := range out {
+		if out[i].EntityID != nil && !viewable[*out[i].EntityID] {
+			out[i].EntityID = nil
+		}
+	}
+	return out, nil
+}
+
+// IsTokenHidden implements DrawingService: a GM-only token, one on a Director
+// layer, under a shadow or in unexplored hexes is hidden from anyone below
+// CanSeeDmOnly. A failed lookup answers hidden.
 func (s *drawingService) IsTokenHidden(ctx context.Context, t *Token, role int) (bool, error) {
 	if !TokenVisibleTo(t, role) {
+		return true, nil
+	}
+	if permissions.CanSeeDmOnly(role) {
+		return false, nil
+	}
+	gm, err := s.gmLayerIDs(ctx, t.MapID)
+	if err != nil {
+		return true, err
+	}
+	if onGMLayer(gm, t.LayerID) {
+		return true, nil
+	}
+	areas, err := s.ShadowAreas(ctx, t.MapID)
+	if err != nil {
+		return true, err
+	}
+	if pointInAnyShadow(areas, t.X, t.Y) {
 		return true, nil
 	}
 	fog, err := fogFor(ctx, s.hexFog, t.MapID, role)

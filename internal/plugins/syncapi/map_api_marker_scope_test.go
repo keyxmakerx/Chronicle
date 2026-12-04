@@ -27,6 +27,20 @@ type stubMapSvcMarkerScope struct {
 	// shadowed is what IsMarkerShadowed answers; shadowRole records the role asked about.
 	shadowed   bool
 	shadowRole int
+	// blankRole records the role the link filter was asked about; blankLinks
+	// makes it clear the linked-page fields like a viewer who may not see them.
+	blankRole  int
+	blankLinks bool
+}
+
+func (s *stubMapSvcMarkerScope) BlankHiddenMarkerLinks(_ context.Context, _ string, ms []maps.Marker, role int, _ string) ([]maps.Marker, error) {
+	s.blankRole = role
+	if s.blankLinks {
+		for i := range ms {
+			ms[i].EntityID, ms[i].EntityName = nil, ""
+		}
+	}
+	return ms, nil
 }
 
 func (s *stubMapSvcMarkerScope) GetMap(context.Context, string) (*maps.Map, error) { return s.m, nil }
@@ -244,5 +258,31 @@ func TestMapAPIHandler_UpdateMarker_RulesOwnerOnly(t *testing.T) {
 				t.Fatalf("rules present = %v, want %v", got, tt.wantPresent)
 			}
 		})
+	}
+}
+
+// The single-pin read passes the pin through the same link filter the list
+// uses, with the role the key resolves to, and answers what it returns.
+func TestMapAPIHandler_GetMarker_AppliesLinkFilter(t *testing.T) {
+	id := "ent-hidden"
+	svc := &stubMapSvcMarkerScope{
+		m:          &maps.Map{ID: "map-1", CampaignID: "camp-1"},
+		marker:     &maps.Marker{ID: "mk-1", MapID: "map-1", Visibility: "everyone", EntityID: &id, EntityName: "Secret Page"},
+		blankLinks: true,
+	}
+	camp := &stubCampaignSvcMarkerScope{stubCampaignSvcOwnerGate{role: campaigns.RolePlayer}}
+	h := NewMapAPIHandler(nil, svc, &stubDrawingSvcOwnerGate{}, camp)
+	key := &APIKey{ID: 1, CampaignID: "camp-1", UserID: "player-1", IsActive: true, Permissions: []APIKeyPermission{PermRead}}
+	c, rec := newMapAPIContext(http.MethodGet, "/api/v1/campaigns/camp-1/maps/map-1/markers/mk-1", key)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "mapID", Value: "map-1"}, {Name: "markerID", Value: "mk-1"}})
+
+	if err := h.GetMarker(c); err != nil {
+		t.Fatal(err)
+	}
+	if svc.blankRole != int(campaigns.RolePlayer) {
+		t.Errorf("link filter asked about role %d, want the player's", svc.blankRole)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "Secret Page") || strings.Contains(body, "ent-hidden") {
+		t.Errorf("answer still names the hidden page: %s", body)
 	}
 }
