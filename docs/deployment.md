@@ -87,8 +87,8 @@ yours at once if the host is publicly reachable.
 
 Needs Go 1.27+, MariaDB 10.11+, Redis 7+, Tailwind and templ (targets in
 `Makefile`). Not recommended for production: the Docker image ships the
-`mariadb-client` that backups need. The compose file uses `mariadb:latest` and
-`redis:alpine`; pin those tags yourself if you want fixed versions.
+`mariadb-client` that backups need. The compose file pins `mariadb:11.4` and
+`redis:7-alpine`, the versions CI tests against.
 
 ### Cosmos Cloud
 

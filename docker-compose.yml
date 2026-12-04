@@ -72,7 +72,7 @@ services:
 
   # --- MariaDB ---
   chronicle-db:
-    image: mariadb:latest
+    image: mariadb:11.4
     container_name: chronicle-db
     restart: unless-stopped
     environment:
@@ -96,7 +96,7 @@ services:
   # Used for session storage, caching, and rate limiting.
   # 128MB max with LRU eviction -- sessions survive restarts via AOF.
   chronicle-redis:
-    image: redis:alpine
+    image: redis:7-alpine
     container_name: chronicle-redis
     restart: unless-stopped
     command: >

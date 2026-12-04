@@ -10,7 +10,7 @@
 | HTMX | 2.x | Frontend interactivity | Server-driven partials, no SPA, no Node |
 | Alpine.js | 3.x | Client-side reactivity | Dropdowns, modals, toggles |
 | MariaDB | latest (Docker image tag) | Primary database | User infrastructure requirement |
-| Redis | latest/alpine (Docker image tag) | Sessions & cache | Session storage, rate limiting, caching |
+| Redis | 7 (alpine Docker image tag) | Sessions & cache | Session storage, rate limiting, caching |
 | Tailwind CSS | 3.x (standalone CLI) | CSS framework | Utility-first, no Node needed |
 
 ## Frontend (vendored; Node only to rebuild bundles)
@@ -56,8 +56,8 @@
 | Service | Image | Role |
 |---------|-------|------|
 | `chronicle` | Custom multi-stage | Go binary serves HTTP directly |
-| `chronicle-db` | `mariadb:latest` | Database (persistent volume) |
-| `chronicle-redis` | `redis:alpine` | Cache/sessions (128MB, allkeys-lru) |
+| `chronicle-db` | `mariadb:11.4` | Database (persistent volume) |
+| `chronicle-redis` | `redis:7-alpine` | Cache/sessions (128MB, allkeys-lru) |
 
 ## Environment Variables
 

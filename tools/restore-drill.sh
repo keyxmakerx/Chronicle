@@ -175,10 +175,10 @@ info "source: $SOURCE_DESC"
 # Step 2 -- spin up a throwaway MariaDB, never the live one
 # ============================================================================
 # Match the image the live compose file uses so restore behavior is
-# representative; fall back to mariadb:latest (the compose default) if the
+# representative; fall back to mariadb:11.4 (the compose default) if the
 # file can't be parsed for any reason.
 DRILL_IMAGE="$(awk '/^  chronicle-db:/{f=1} f&&/image:/{print $2; exit}' "$COMPOSE_FILE" 2>/dev/null || true)"
-DRILL_IMAGE="${DRILL_IMAGE:-mariadb:latest}"
+DRILL_IMAGE="${DRILL_IMAGE:-mariadb:11.4}"
 
 DRILL_NAME="chronicle-restore-drill-$(date -u +%Y%m%d%H%M%S)-$$"
 assert_not_reserved "$DRILL_NAME"
