@@ -229,7 +229,22 @@ func (h *Handler) CreateSession(c *echo.Context) error {
 		return err
 	}
 
-	// Auto-invite all campaign members and send RSVP emails.
+	h.inviteEveryone(c, cc, session, userID)
+
+	// If created from the calendar context, trigger a refresh instead of redirect.
+	if middleware.IsHTMX(c) && c.FormValue("from") == "calendar" {
+		c.Response().Header().Set("HX-Trigger", "sessions-refresh")
+		c.Response().Header().Set("HX-Retarget", "#sessions-modal-content")
+		c.Response().Header().Set("HX-Reswap", "innerHTML")
+		return c.NoContent(http.StatusNoContent)
+	}
+
+	return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/sessions/"+session.ID)
+}
+
+// inviteEveryone invites every campaign member to a new night, rings their
+// bell and sends the RSVP emails when mail is set up.
+func (h *Handler) inviteEveryone(c *echo.Context, cc *campaigns.CampaignContext, session *Session, userID string) {
 	if h.memberLister != nil {
 		members, err := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
 		if err == nil {
@@ -251,16 +266,35 @@ func (h *Handler) CreateSession(c *echo.Context) error {
 			}
 		}
 	}
+}
 
-	// If created from the calendar context, trigger a refresh instead of redirect.
-	if middleware.IsHTMX(c) && c.FormValue("from") == "calendar" {
-		c.Response().Header().Set("HX-Trigger", "sessions-refresh")
-		c.Response().Header().Set("HX-Retarget", "#sessions-modal-content")
-		c.Response().Header().Set("HX-Reswap", "innerHTML")
-		return c.NoContent(http.StatusNoContent)
+// MoveOccurrenceAPI moves one night of a repeating game night to another day
+// ("This night only" when a night is dragged on the calendar). Body:
+// {"occurrenceDate":"2026-12-24","date":"2026-12-26","time":"18:30"}; time
+// may be empty to keep the series' time. Answers {"id": <new night>}.
+func (h *Handler) MoveOccurrenceAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	sessionID := c.Param("sid")
+	if _, err := h.requireSessionInCampaign(c, sessionID, cc.Campaign.ID); err != nil {
+		return err
 	}
-
-	return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/sessions/"+session.ID)
+	var req struct {
+		OccurrenceDate string `json:"occurrenceDate"`
+		Date           string `json:"date"`
+		Time           string `json:"time"`
+	}
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+	}
+	userID := auth.GetUserID(c)
+	night, err := h.svc.MoveOccurrence(c.Request().Context(), cc.Campaign.ID, sessionID, MoveOccurrenceInput{
+		OccurrenceDate: req.OccurrenceDate, NewDate: req.Date, NewTime: req.Time, MovedBy: userID,
+	})
+	if err != nil {
+		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
+	}
+	h.inviteEveryone(c, cc, night, userID)
+	return c.JSON(http.StatusOK, map[string]string{"id": night.ID})
 }
 
 // updateSessionRequest is the wire form of PUT /campaigns/:id/sessions/:sid.

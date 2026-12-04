@@ -56,6 +56,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler,
 	// propose, confirm). scribeOrCoDirector/ownerOrCoDirector below are
 	// declared once and reused by every route widened the same way.
 	cg.PUT("/sessions/:sid", h.UpdateSessionAPI, scribeOrCoDirector())
+	cg.POST("/sessions/:sid/move-night", h.MoveOccurrenceAPI, scribeOrCoDirector())
 	cg.DELETE("/sessions/:sid", h.DeleteSessionAPI, ownerOrCoDirector())
 	cg.GET("/sessions/:sid/recap", h.GetRecapAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.PUT("/sessions/:sid/recap", h.UpdateRecapAPI, campaigns.RequireRole(campaigns.RoleScribe))

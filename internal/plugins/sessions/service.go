@@ -36,6 +36,9 @@ type EntityVisibilityFilter interface {
 // SessionService defines the business logic contract for sessions.
 type SessionService interface {
 	CreateSession(ctx context.Context, campaignID string, input CreateSessionInput) (*Session, error)
+	// MoveOccurrence moves one night of a repeating game night to a one-off
+	// night on another day (see occurrence_skips.go).
+	MoveOccurrence(ctx context.Context, campaignID, sessionID string, in MoveOccurrenceInput) (*Session, error)
 	GetSession(ctx context.Context, id string) (*Session, error)
 	// GetSessionIncludingDeleted is GetSession for a soft-deleted session —
 	// used only to confirm which campaign a session to be RESTORED belongs

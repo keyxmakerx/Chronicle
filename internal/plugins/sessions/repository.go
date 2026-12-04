@@ -16,6 +16,9 @@ import (
 // SessionRepository defines the data access contract for session operations.
 type SessionRepository interface {
 	Create(ctx context.Context, campaignID string, s *Session) error
+	// SkipOccurrence takes one night out of a repeating series (see
+	// occurrence_skips.go).
+	SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error
 	FindByID(ctx context.Context, id string) (*Session, error)
 	// FindByIDIncludingDeleted is FindByID without the deleted_at filter —
 	// used only to confirm a soft-deleted session's campaign before
@@ -280,7 +283,11 @@ func (r *sessionRepository) FindByID(ctx context.Context, id string) (*Session, 
 		return nil, fmt.Errorf("querying session by id: %w", err)
 	}
 	s.normalizeDates()
-	return s, nil
+	one := []Session{*s}
+	if err := r.loadSkipped(ctx, one); err != nil {
+		return nil, err
+	}
+	return &one[0], nil
 }
 
 // FindByIDIncludingDeleted is FindByID without the deleted_at filter — the
@@ -365,7 +372,10 @@ func (r *sessionRepository) ListByCampaign(ctx context.Context, campaignID strin
 		s.normalizeDates()
 		sessions = append(sessions, s)
 	}
-	return sessions, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return sessions, r.loadSkipped(ctx, sessions)
 }
 
 // SearchByCampaign returns sessions matching a name query for a campaign.
@@ -711,7 +721,10 @@ func (r *sessionRepository) ListByDateRange(ctx context.Context, campaignID, sta
 		s.normalizeDates()
 		sessions = append(sessions, s)
 	}
-	return sessions, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return sessions, r.loadSkipped(ctx, sessions)
 }
 
 // --- RSVP Token Management ---
