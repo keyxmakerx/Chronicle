@@ -21,7 +21,7 @@ var sheetFields = []FieldDefinition{
 	{Key: "wealth", Type: "number", Play: &FieldPlay{Edit: "owner", Kind: "counter"}},
 }
 
-var sheetMoney = map[string]bool{"sp": true, "wealth": true, "gp": true}
+var sheetMoney = map[string]bool{"sp": true, "wealth": true, "gp": true, "coins": true}
 
 func TestSheetReviewKeys(t *testing.T) {
 	hero := &Entity{FieldsData: map[string]any{"gp": float64(120), "stamina": float64(20)}}
@@ -39,6 +39,7 @@ func TestSheetReviewKeys(t *testing.T) {
 		{"cleared", map[string]any{"gp": nil}, map[string]any{"gp": nil}},
 		{"money with no play block", map[string]any{"sp": float64(9)}, map[string]any{"sp": float64(9)}},
 		{"money the owner may change", map[string]any{"wealth": float64(3)}, nil},
+		{"money the category does not declare", map[string]any{"coins": float64(4)}, map[string]any{"coins": float64(4)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

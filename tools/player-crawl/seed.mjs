@@ -141,7 +141,7 @@ export async function seed(base, log = console.log) {
 
   // Categories: the first two the campaign starts with.
   r = await owner.get(`${C}/entities/new`);
-  const typeOpts = [...r.text.matchAll(/<option value="(\d+)">([^<]+)</g)].map((x) => ({ id: +x[1], name: x[2] }));
+  const typeOpts = [...r.text.matchAll(/<option value="(\d+)"[^>]*>([^<]+)</g)].map((x) => ({ id: +x[1], name: x[2] }));
   const typeId = (n) => typeOpts.find((t) => t.name === n)?.id;
   ids.types = typeOpts;
 

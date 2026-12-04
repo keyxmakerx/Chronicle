@@ -1,6 +1,7 @@
 package entities
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -52,16 +53,29 @@ const sheetChangeMaxWaiting = 200
 // a system lets the owner change are never in it: each has its own rule.
 func SheetReviewKeys(entity *Entity, patch map[string]any, typeFields []FieldDefinition, money map[string]bool) map[string]any {
 	var out map[string]any
+	add := func(k string, v any) {
+		if out == nil {
+			out = map[string]any{}
+		}
+		out[k] = v
+	}
+	declared := make(map[string]bool, len(typeFields))
 	for i := range typeFields {
 		f := &typeFields[i]
+		declared[f.Key] = true
 		v, sent := patch[f.Key]
 		if !sent || !sheetReviewField(f, money) || sentBackUnchanged(entity, f.Key, v) {
 			continue
 		}
-		if out == nil {
-			out = map[string]any{}
+		add(f.Key, v)
+	}
+	// A money key the category does not declare is one the website refuses an
+	// owner outright, and the sync may still accept it from the game system's
+	// preset, so it waits for review too.
+	for k, v := range patch {
+		if money[k] && !declared[k] && !sentBackUnchanged(entity, k, v) {
+			add(k, v)
 		}
-		out[f.Key] = v
 	}
 	return out
 }
@@ -207,7 +221,7 @@ func (s *SheetChangeService) File(ctx context.Context, entity *Entity, userID, p
 	for _, k := range keys {
 		c := &SheetChange{
 			CampaignID: entity.CampaignID, EntityID: entity.ID, EntityName: entity.Name,
-			FieldKey: k, FieldLabel: label[k], UserID: userID, PlayerName: playerName,
+			FieldKey: k, FieldLabel: cmp.Or(label[k], k), UserID: userID, PlayerName: playerName,
 			Old: entity.FieldsData[k], New: held[k],
 		}
 		if err := s.store.File(ctx, c); err != nil {
@@ -435,18 +449,24 @@ func sheetNumber(v any) (float64, bool) {
 }
 
 // SheetReviewValueOK reports whether v is a value a review may hold for the
-// field key: a number field takes a number or nothing, so an approval can
+// field key: a number field, or an undeclared money key, takes a number or
+// nothing, so an approval can
 // never store text where the shop reads a number.
 func SheetReviewValueOK(typeFields []FieldDefinition, key string, v any) bool {
+	if v == nil {
+		return true
+	}
 	for i := range typeFields {
 		if typeFields[i].Key != key {
 			continue
 		}
-		if typeFields[i].Type != "number" || v == nil {
+		if typeFields[i].Type != "number" {
 			return true
 		}
 		_, ok := sheetNumber(v)
 		return ok
 	}
-	return false
+	// An undeclared key is only reviewed as money, which is a number.
+	_, ok := sheetNumber(v)
+	return ok
 }
