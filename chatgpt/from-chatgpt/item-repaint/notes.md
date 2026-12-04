@@ -1,7 +1,10 @@
 # Borrowed Match repaint
 
-The new sample keeps the hexagonal cage, loop handle, name and colour recipe. I relit the original model with a warm key from the upper left and a faint blue rim, then added brushed iron and bronze, glass reflections, a live wick and a soft contact shadow. The dark brown vignette matches the corner range in the examples. Chronicle’s paint pass softens the render while the three colour-role masks keep clean edges.
+[Open the three-way comparison](compare.png). The three 512 × 512 tiles show Chronicle’s lantern, the matching Borrowed Match, and the improved Borrowed Match.
 
-The comparison shows Chronicle’s lantern on the left and the Borrowed Match tile on the right, both at 512 × 512. I also checked the Borrowed Match beside the lantern, candle and spool at 128 px. The Borrowed Match has broader planes and flatter highlights where its hexagonal cap catches the light. The shelf atlas keeps real transparency in its picture tile.
+- **Matching** keeps the original Borrowed Match geometry, with brushed iron and bronze, soft glass reflections, a warm left key and a faint blue rim. It stays close to the dark painted shelf references.
+- **Improved** keeps that geometry and gives it more room in the frame. The front glass is clearer, the handle and hexagonal lid have brighter edges, and the wick is wider and warmer. At 128 px beside the lantern, candle and spool, the handle and flame are easier to pick out.
 
-This folder contains the single sample for review. [Comparison](compare.png)
+Both versions have large, small and shelf atlases with the same colour recipe. The shelf picture tile preserves alpha. The matching atlas files are the original review submission.
+
+This is the one-item review before repainting the other nine.
