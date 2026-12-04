@@ -4996,7 +4996,11 @@ func (a *App) RegisterRoutes() {
 	// Told after each stored draw, deal and play; the Homebrew service joins it
 	// below, once it exists.
 	decksStory := newDecksStory(decksOn)
+	// Fate cards bend a roll through the roll log, which is built later; it is
+	// bound there.
+	decksBender := &decksRollBender{}
 	decksOpts := []decks.Option{
+		decks.WithRollBender(decksBender),
 		decks.WithPictures(&decksPictureAdapter{svc: mediaService}),
 		decks.WithNotifier(decksLive), decks.WithBell(&decksBellAdapter{notify: sessionsService}),
 		decks.WithFacts(decksFacts), decks.WithMoments(decks.NewMomentRepository(a.DB)),
@@ -7309,6 +7313,12 @@ func (a *App) RegisterRoutes() {
 		rollsHandler := rolls.NewHandler(rollsSvc)
 		rollsPower = &rollsPowerAdapter{sys: systemHandler, entities: entityService, characters: characterListService}
 		rollsHandler.SetPowerRolls(rollsPower)
+		// A fate card plays on a power roll: the roll log learns which rolls
+		// are one from the system, and the deck service is given the log.
+		if p, ok := rollsSvc.(interface{ SetPowerRules(rolls.PowerRulesSource) }); ok {
+			p.SetPowerRules(&rollsPowerRulesAdapter{sys: systemHandler})
+		}
+		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
 		// The campaign's dice are a "Dice" tab on the Customize page; the
@@ -7578,6 +7588,12 @@ func (a *App) RegisterRoutes() {
 			SetFightListener(encounters.FightListener)
 		}); ok && craftingFights != nil {
 			l.SetFightListener(craftingFights)
+		}
+		// A fight that starts deals each hero their fate cards.
+		if l, ok := runSvc.(interface {
+			SetStartListener(encounters.StartListener)
+		}); ok && a.PluginHealth.IsHealthy(decks.PluginSlug) {
+			l.SetStartListener(&decksFightDeal{svc: decksSvc, on: decksOn})
 		}
 		encounters.RegisterRunRoutes(e, encounters.NewRunHandler(runSvc), campaignService, authService)
 	} else {

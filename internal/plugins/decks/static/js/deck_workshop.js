@@ -521,12 +521,14 @@
   function effectsOf(items) {
     return (items || []).filter(function (i) { return i.on; }).slice(0, MAX_EFFECTS).map(function (i) {
       var e = i.effect;
+      if (e.kind === 'bend') return { kind: 'bend', how: e.how };
       return e.kind === 'condition' ? { kind: 'condition', field: e.field, value: e.value } : { kind: 'number', field: e.field, by: e.by };
     });
   }
 
   /** chipText: one effect in the words a chip shows, "Stamina +5" or "Dazed". */
   function chipText(e) {
+    if (e.kind === 'bend') return e.how === 'reroll' ? 'Rolls one die again' : 'Turns a bane into an edge';
     if (e.kind === 'condition') return upperFirst(e.value);
     return (e.label || e.field) + ' ' + (e.by < 0 ? '−' : '+') + Math.abs(e.by);
   }

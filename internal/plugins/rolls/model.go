@@ -89,10 +89,16 @@ type Roll struct {
 	From       string `json:"from,omitempty"`
 	Mode       string `json:"mode"`
 	// CharacterID is the hero the roll was made for, when it came from a
-	// hero's own numbers (the sheet, or the Table's power roll line). It
-	// travels on the live message only, so Foundry can speak as the hero's
-	// actor; the log does not keep it.
+	// hero's own numbers (the sheet, or the Table's power roll line). It goes
+	// out on the live message so Foundry can speak as the hero's actor, and
+	// the row keeps it so a fate card can tell whose roll it is, but the log
+	// read never selects it: the log still does not name the hero.
 	CharacterID string `json:"characterId,omitempty"`
+	// Bent is the public line a fate card left on the roll ("Second wind:
+	// bane turned into an edge"); empty for a roll no card bent. BentAt is
+	// when, nil until then, and is what keeps a roll to one bend.
+	Bent   string     `json:"bent,omitempty"`
+	BentAt *time.Time `json:"-"`
 	// RollerDice is the 3D dice the roll is thrown in on every screen: the
 	// roller's own pick where the campaign lets them pick, else the
 	// campaign's, settled when the roll is made. Nil on rolls kept from
@@ -123,6 +129,9 @@ type View struct {
 	Mine       bool   `json:"mine,omitempty"`
 	// CharacterID is Roll.CharacterID; it is absent from the log.
 	CharacterID string `json:"characterId,omitempty"`
+	// Bent is Roll.Bent. The dice, total and label already show the bend, so
+	// a screen that ignores this field still reads the right tier.
+	Bent string `json:"bent,omitempty"`
 	// RollerDice is Roll.RollerDice. Old clients ignore it and throw the
 	// campaign's dice.
 	RollerDice *DiceLook `json:"rollerDice,omitempty"`
@@ -318,4 +327,77 @@ type PowerStat struct {
 // out.
 type PowerRollSource interface {
 	PowerRoll(ctx context.Context, campaignID, userID string, canSeeGM bool) (PowerRollLine, error)
+}
+
+// BendWindow is how long after it is made a roll can still be bent by a card.
+const BendWindow = 10 * time.Minute
+
+// How a fate card bends a roll.
+const (
+	// BendEdge turns a bane into an edge.
+	BendEdge = "edge"
+	// BendReroll rolls one die again and keeps the better of the two.
+	BendReroll = "reroll"
+)
+
+// BendInput is a fate card played on a roll. Card is the card's name, for the
+// note the roll carries; Die is the index of the die to roll again and only
+// read for BendReroll.
+type BendInput struct {
+	RollID string
+	HeroID string
+	Card   string
+	How    string
+	Die    int
+}
+
+// Bent is what a bend changed: the roll as it now stands and as it fell.
+type Bent struct {
+	RollID   string
+	How      string
+	Note     string
+	Formula  string
+	Label    string
+	Total    int
+	Dice     []Die
+	OldLabel string
+	OldTotal int
+	OldDice  []Die
+}
+
+// PowerRules is the game system's power roll as a bend needs it: the dice, the
+// edge and bane the formula carries, and the names a power roll's label may
+// start with. Implemented in internal/app over the game system.
+type PowerRules struct {
+	Dice            string
+	Edge            int
+	Bane            int
+	Characteristics []string
+}
+
+// PowerRulesSource reads the campaign's power roll; false when its system
+// declares none, and then nothing can be bent.
+type PowerRulesSource interface {
+	PowerRules(ctx context.Context, campaignID string) (PowerRules, bool)
+}
+
+// bentBefore is the roll as it fell, kept on the row beside the bend.
+type bentBefore struct {
+	Dice     []Die  `json:"dice"`
+	Modifier int    `json:"modifier"`
+	Total    int    `json:"total"`
+	Label    string `json:"label"`
+	Formula  string `json:"formula"`
+}
+
+// amendment is what a bend writes to a roll that has not been bent.
+type amendment struct {
+	Dice     []Die
+	Modifier int
+	Total    int
+	Formula  string
+	Label    string
+	Note     string
+	Before   bentBefore
+	At       time.Time
 }

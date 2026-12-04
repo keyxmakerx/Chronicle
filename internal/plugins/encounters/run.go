@@ -156,6 +156,17 @@ type FightListener interface {
 	FightEnded(ctx context.Context, campaignID string, v Viewer, f EndedFight) (*EndReport, error)
 }
 
+// StartListener hears that a fight has started and which hero pages are in it.
+// It is told after the fight is stored, off the request, and its failure never
+// fails the start. It is implemented in internal/app (the card decks deal a
+// hand to each hero), so encounters never imports the plugin that listens.
+type StartListener interface {
+	// RunStarted is told once per started fight. v is the Director who pressed
+	// Start; encounterID names the encounter the fight was laid out from (a
+	// campaign has one fight at a time, so the fight has no id of its own).
+	RunStarted(ctx context.Context, campaignID, encounterID string, v Viewer, heroPageIDs []string)
+}
+
 // endedFight reads which creatures were down when the fight ended.
 func endedFight(run *Run) EndedFight {
 	f := EndedFight{Name: run.Name, Creatures: []EndedCreature{}}

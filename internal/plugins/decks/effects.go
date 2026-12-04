@@ -27,7 +27,25 @@ import (
 const (
 	EffectNumber    = "number"
 	EffectCondition = "condition"
+	// EffectBend is a fate card's one effect: it bends a roll beside the dice
+	// (see bend.go) and touches no sheet field.
+	EffectBend = "bend"
 )
+
+// How a bend bends a roll. The rolls side decides the result; these are only
+// the words a card may carry.
+const (
+	BendEdge   = "edge"
+	BendReroll = "reroll"
+)
+
+// bendHows is every way a card may bend, in one list so the decoder, the
+// checker and their messages agree.
+var bendHows = []string{BendEdge, BendReroll}
+
+// bendAloneWords is what a Director is told when a bend is mixed with another
+// effect: a fate card does one thing.
+const bendAloneWords = "a fate card does one thing, it bends a roll; take its other effects off or make a second card"
 
 // Limits on a card's effects.
 const (
@@ -54,8 +72,8 @@ const ActUndo = "undone"
 // Effect is one thing a card does to the hero it is played for.
 type Effect struct {
 	Kind string `json:"kind"`
-	// Field is a play field of the campaign's character sheet.
-	Field string `json:"field"`
+	// Field is a play field of the campaign's character sheet; a bend has none.
+	Field string `json:"field,omitempty"`
 	// By is the whole amount a number effect moves the field by, never 0.
 	By int `json:"by,omitempty"`
 	// Value is the condition a condition effect puts on.
@@ -64,6 +82,8 @@ type Effect struct {
 	// effect is saved so a face can say it without asking the sheet. A value
 	// sent in a request is ignored.
 	Label string `json:"label,omitempty"`
+	// How is how a bend bends a roll: "edge" or "reroll".
+	How string `json:"how,omitempty"`
 }
 
 // EffectList is a card's effects as they arrive in a request. Its decoder
@@ -91,13 +111,23 @@ func (l *EffectList) UnmarshalJSON(b []byte) error {
 		var e Effect
 		for k := range item {
 			switch k {
-			case "kind", "field", "by", "value", "label":
+			case "kind", "field", "by", "value", "label", "how":
 			default:
 				return errInvalid(fmt.Sprintf("effect %d has an unknown key %q", n, k))
 			}
 		}
-		if err := json.Unmarshal(item["kind"], &e.Kind); err != nil || (e.Kind != EffectNumber && e.Kind != EffectCondition) {
-			return errInvalid(fmt.Sprintf(`effect %d needs a "kind" of "number" or "condition"`, n))
+		if err := json.Unmarshal(item["kind"], &e.Kind); err != nil || (e.Kind != EffectNumber && e.Kind != EffectCondition && e.Kind != EffectBend) {
+			return errInvalid(fmt.Sprintf(`effect %d needs a "kind" of "number", "condition" or "bend"`, n))
+		}
+		if e.Kind == EffectBend {
+			if err := decodeBend(n, item, &e); err != nil {
+				return err
+			}
+			out = append(out, e)
+			continue
+		}
+		if _, ok := item["how"]; ok {
+			return errInvalid(fmt.Sprintf(`effect %d: only a bend has a "how"`, n))
 		}
 		if err := json.Unmarshal(item["field"], &e.Field); err != nil || e.Field == "" {
 			return errInvalid(fmt.Sprintf(`effect %d needs a "field"`, n))
@@ -122,8 +152,45 @@ func (l *EffectList) UnmarshalJSON(b []byte) error {
 		}
 		out = append(out, e)
 	}
+	if hasBend(out) && len(out) > 1 {
+		return errInvalid(bendAloneWords)
+	}
 	*l = out
 	return nil
+}
+
+// decodeBend reads a bend's "how". A bend names no sheet field, amount or
+// condition, since it touches no sheet.
+func decodeBend(n int, item map[string]json.RawMessage, e *Effect) error {
+	for _, k := range []string{"field", "by", "value"} {
+		if _, ok := item[k]; ok {
+			return errInvalid(fmt.Sprintf(`effect %d: a bend has no %q`, n, k))
+		}
+	}
+	if err := json.Unmarshal(item["how"], &e.How); err != nil || !contains(bendHows, e.How) {
+		return errInvalid(fmt.Sprintf(`effect %d: a bend's "how" must be "edge" or "reroll"`, n))
+	}
+	return nil
+}
+
+// hasBend is whether any effect is a bend.
+func hasBend(e []Effect) bool {
+	for _, x := range e {
+		if x.Kind == EffectBend {
+			return true
+		}
+	}
+	return false
+}
+
+// bendOf is a card's bend: its one effect, when that is a bend. A card with
+// stored effects that mix a bend with others (written some way that skipped
+// the checks) is not a fate card, so it plays as the plain effects it has.
+func bendOf(card Card) (Effect, bool) {
+	if len(card.Effects) == 1 && card.Effects[0].Kind == EffectBend {
+		return card.Effects[0], true
+	}
+	return Effect{}, false
 }
 
 func effectsOrEmpty(e []Effect) []Effect {
@@ -363,6 +430,16 @@ func (s *service) checkEffects(ctx context.Context, campaignID string, in []Effe
 	if len(in) > MaxEffects {
 		return nil, errInvalid(fmt.Sprintf("a card can have at most %d effects", MaxEffects))
 	}
+	// A bend needs no sheet, so it saves even where none is wired.
+	if hasBend(in) {
+		if len(in) > 1 {
+			return nil, errInvalid(bendAloneWords)
+		}
+		if !contains(bendHows, in[0].How) {
+			return nil, errInvalid(`a bend's "how" must be "edge" or "reroll"`)
+		}
+		return []Effect{{Kind: EffectBend, How: in[0].How}}, nil
+	}
 	if s.sheet == nil {
 		return nil, errInvalid("effects can't be saved on a card here: the character sheet isn't available")
 	}
@@ -401,7 +478,7 @@ func (s *service) checkEffects(ctx context.Context, campaignID string, in []Effe
 			}
 			clean.Value = e.Value
 		default:
-			return nil, errInvalid(fmt.Sprintf(`effect %d needs a "kind" of "number" or "condition"`, n))
+			return nil, errInvalid(fmt.Sprintf(`effect %d needs a "kind" of "number", "condition" or "bend"`, n))
 		}
 		// The same number twice or the same condition twice would unwind in
 		// an order the clamps could make differ from the play.
@@ -462,7 +539,7 @@ func afterCommit(ctx context.Context, by Viewer, card string) (context.Context, 
 // sheet or store wired. It never fails the move: a refusal or a panic is a
 // reply that says so, and nothing is recorded.
 func (s *service) effectsRan(ctx context.Context, campaignID string, d Deck, card Card, c Copy, left Place, by Viewer) (reply *EffectReply) {
-	if len(card.Effects) == 0 || c.HolderEntityID == "" || s.sheet == nil || s.effects == nil {
+	if len(card.Effects) == 0 || hasBend(card.Effects) || c.HolderEntityID == "" || s.sheet == nil || s.effects == nil {
 		return nil
 	}
 	failed := func(why string) *EffectReply {

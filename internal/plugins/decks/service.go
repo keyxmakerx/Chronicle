@@ -135,6 +135,15 @@ type Service interface {
 	// EffectPlays lists a hero's plays of effects from the last twelve hours
 	// that are not undone, for a Director or the hero's claimed owner.
 	EffectPlays(ctx context.Context, campaignID, heroID string, v Viewer) (*EffectPlaysReply, error)
+
+	// Bend plays a fate card from a hero's hand on that hero's roll: the card
+	// is spent, the rolls side bends the roll, and a failed bend puts the card
+	// back. For a Director or the hero's claimed owner.
+	Bend(ctx context.Context, campaignID, deckID, copyID string, v Viewer, in BendInput) (*ActionResult, error)
+	// DealForFight tops up each named hero's hand to the fightDeal of every
+	// deck that sets one, as the Director who started the fight. A deck that
+	// runs dry stops quietly; it returns how many cards it dealt.
+	DealForFight(ctx context.Context, campaignID string, heroIDs []string, v Viewer) (int, error)
 }
 
 // Notifier carries "your decks view changed" to the people it is for. It is
@@ -231,6 +240,12 @@ type service struct {
 	// saved and a play applies none.
 	sheet   HeroSheet
 	effects EffectPlays
+	// bender bends a roll for a fate card (bend.go); nil leaves fate cards
+	// unplayable.
+	bender RollBender
+	// fightMu serializes a campaign's fight deals, so two fights starting at
+	// once cannot each count an empty hand and deal twice.
+	fightMu sync.Map
 	// asks puts waiting plays to the Director; nil leaves them on the deck's
 	// page.
 	asks       Asks

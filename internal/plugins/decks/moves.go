@@ -487,6 +487,11 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 			// for a Director, where it lands) what the card is.
 			return nil, conflict("turn the card over before playing it")
 		}
+		// A fate card is played on a roll, never by itself; this follows the
+		// face-up check so a face-down card says nothing of what it is.
+		if _, fate := bendOf(card); fate {
+			return nil, conflict(playOnRollWords)
+		}
 		if card.AskFirst && !v.Director {
 			if c.AskedAt != nil {
 				return nil, conflict("that card is already waiting for a Director's answer")

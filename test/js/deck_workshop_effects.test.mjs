@@ -181,3 +181,10 @@ test('the blank row makes an effect only from a real field and a whole amount', 
   assert.equal(DW.handEffect('', '5', fields), null);
   assert.deepEqual(plain(DW.handEffect('c:conditions|prone', '', fields)), { kind: 'condition', field: 'conditions', value: 'prone', label: 'Conditions' });
 });
+
+test('a fate card keeps its bend through an edit of its words, and its chip says what it does', () => {
+  const items = [{ effect: { kind: 'bend', how: 'reroll' }, on: true }];
+  assert.deepEqual(plain(DW.effectsOf(items)), [{ kind: 'bend', how: 'reroll' }]);
+  assert.equal(DW.chipText({ kind: 'bend', how: 'edge' }), 'Turns a bane into an edge');
+  assert.equal(DW.chipText({ kind: 'bend', how: 'reroll' }), 'Rolls one die again');
+});
