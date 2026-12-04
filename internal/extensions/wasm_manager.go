@@ -324,14 +324,16 @@ func (pm *PluginManager) GetPlugin(extID, slug string) (*WASMPluginInfo, bool) {
 	return &lp.info, true
 }
 
-// PluginsForHook returns all loaded plugins that listen for a given hook event type.
-func (pm *PluginManager) PluginsForHook(hookType string) []pluginHookTarget {
+// PluginsForHook returns the loaded plugins that listen for a hook event type
+// and whose extension id is in enabled, the extensions switched on for the
+// event's campaign. A nil enabled set returns none.
+func (pm *PluginManager) PluginsForHook(hookType string, enabled map[string]bool) []pluginHookTarget {
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
 
 	var targets []pluginHookTarget
 	for _, lp := range pm.plugins {
-		if lp.plugin == nil || lp.info.Status != WASMStatusLoaded {
+		if lp.plugin == nil || lp.info.Status != WASMStatusLoaded || !enabled[lp.info.ExtID] {
 			continue
 		}
 		for _, h := range lp.contribution.Hooks {

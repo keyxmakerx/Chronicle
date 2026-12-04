@@ -372,7 +372,7 @@ func TestWASMPluginManagerGetNotFound(t *testing.T) {
 // TestWASMPluginManagerPluginsForHookEmpty tests hook dispatch with no plugins.
 func TestWASMPluginManagerPluginsForHookEmpty(t *testing.T) {
 	pm := NewPluginManager("/tmp/nonexistent", nil)
-	targets := pm.PluginsForHook(HookEntityCreated)
+	targets := pm.PluginsForHook(HookEntityCreated, nil)
 
 	if len(targets) != 0 {
 		t.Errorf("expected 0 hook targets, got %d", len(targets))
