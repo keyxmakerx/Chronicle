@@ -1,0 +1,59 @@
+// sign_in_check.templ is the page a person sees after signing in with their
+// password when linked provider sign-ins were put on hold (a reset or "sign
+// out everywhere"). Plain forms, no script, so nothing depends on a swap.
+
+package auth
+
+import (
+	"strconv"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// SignInCheckPage lists each held sign-in with Keep and Remove. The only way
+// past it is to decide on every one; "Decide later" signs the person out.
+templ SignInCheckPage(csrfToken, redirect string, held []HeldSignIn) {
+	@layouts.Base("Check your sign-in methods") {
+		@layouts.SiteDoorsStage(layouts.DoorSignIn) {
+			<div class="text-center">
+				@layouts.SiteAuthMark()
+			</div>
+			<div class="space-y-5">
+				<div class="doors-head">
+					<h1>Check your sign-in methods</h1>
+					<p>These sign-ins were put on hold because your password was reset or you signed out everywhere. Keep the ones that are yours and remove the rest.</p>
+				</div>
+				<ul class="divide-y divide-edge rounded-lg border border-edge">
+					for _, h := range held {
+						<li class="flex flex-wrap items-center gap-3 px-4 py-3">
+							<i class="fa-solid fa-right-to-bracket text-fg-muted w-5 text-center" aria-hidden="true"></i>
+							<span class="flex-1 min-w-0">
+								<span class="block text-sm font-medium text-fg">{ h.ProviderName }</span>
+								if h.Email != "" {
+									<span class="block text-xs text-fg-muted truncate">Linked with { h.Email }</span>
+								}
+								<span class="block text-xs text-fg-muted">Linked { h.LinkedAt.Format("2 Jan 2006") }</span>
+							</span>
+							@signInCheckForm("/account/sign-in/check/keep", "Keep", "btn-primary text-sm", csrfToken, redirect, h.ID)
+							@signInCheckForm("/account/sign-in/check/remove", "Remove", "btn-secondary text-sm", csrfToken, redirect, h.ID)
+						</li>
+					}
+				</ul>
+				<form method="POST" action="/logout" class="text-center text-sm">
+					<input type="hidden" name="csrf_token" value={ csrfToken }/>
+					<button type="submit" class="text-fg-muted hover:text-fg">Decide later (sign out)</button>
+				</form>
+			</div>
+		}
+	}
+}
+
+// signInCheckForm is one Keep or Remove button, posted as an ordinary form.
+templ signInCheckForm(action, label, class, csrfToken, redirect string, id int64) {
+	<form method="POST" action={ templ.SafeURL(action) }>
+		<input type="hidden" name="csrf_token" value={ csrfToken }/>
+		<input type="hidden" name="id" value={ strconv.FormatInt(id, 10) }/>
+		<input type="hidden" name="redirect" value={ redirect }/>
+		<button type="submit" class={ class }>{ label }</button>
+	</form>
+}

@@ -209,6 +209,7 @@ func (h *Handler) Login(c *echo.Context) error {
 	if redirect != "" {
 		redirectTo = redirect
 	}
+	redirectTo = h.afterSignIn(c, user.ID, redirectTo, redirect)
 
 	// HTMX requests get a redirect header; browser forms get a 303 redirect.
 	return middleware.HTMXRedirect(c, redirectTo)
@@ -249,6 +250,7 @@ func (h *Handler) LoginTwoFactor(c *echo.Context) error {
 	if redirect != "" {
 		redirectTo = redirect
 	}
+	redirectTo = h.afterSignIn(c, res.User.ID, redirectTo, redirect)
 	return middleware.HTMXRedirect(c, redirectTo)
 }
 

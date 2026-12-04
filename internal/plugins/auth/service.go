@@ -107,6 +107,14 @@ type AuthService interface {
 	ValidateResetToken(ctx context.Context, token string) (email string, err error)
 	ResetPassword(ctx context.Context, token, newPassword string) error
 
+	// Linked provider sign-ins held for review after a reset or sign-out
+	// everywhere (signin_hold.go).
+	SignOutEverywhere(ctx context.Context, userID string) (int, error)
+	HeldSignIns(ctx context.Context, userID string) ([]HeldSignIn, error)
+	HasHeldSignIns(ctx context.Context, userID string) bool
+	KeepSignIn(ctx context.Context, userID string, id int64) error
+	RemoveSignIn(ctx context.Context, userID string, id int64) error
+
 	// User profile.
 	GetUser(ctx context.Context, userID string) (*User, error)
 	GetTimezonesByIDs(ctx context.Context, userIDs []string) (map[string]string, error)
@@ -634,6 +642,9 @@ func (s *authService) ValidateSession(ctx context.Context, token string) (*Sessi
 		}
 	}
 	s.noteSeen(ctx, session.UserID)
+	if session.GuestCampaignID == "" {
+		session.SignInReview = s.HasHeldSignIns(ctx, session.UserID)
+	}
 
 	return &session, nil
 }
@@ -1017,6 +1028,7 @@ func (s *authService) ResetPassword(ctx context.Context, token, newPassword stri
 	// Invalidate all existing sessions for this user. If an attacker stole a
 	// session, the legitimate user resetting their password revokes the attacker's access.
 	s.destroyUserSessions(ctx, userID)
+	s.protectSignIns(ctx, userID)
 
 	slog.Info("password reset completed", slog.String("user_id", userID))
 	return nil

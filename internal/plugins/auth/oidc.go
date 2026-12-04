@@ -437,7 +437,7 @@ func (s *authService) FinishOIDC(ctx context.Context, in OIDCCallbackInput) (*OI
 		if in.SessionUserID == "" || in.SessionUserID != pending.UserID {
 			return res, apperror.NewUnauthorized("sign in to Chronicle again, then link your account")
 		}
-		owner, err := s.oidc.store.FindIdentity(ctx, row.Issuer, claims.Subject)
+		owner, _, err := s.oidc.store.FindIdentity(ctx, row.Issuer, claims.Subject)
 		if err == nil && owner == pending.UserID {
 			return res, nil
 		}
@@ -537,7 +537,16 @@ func (s *authService) exchangeOIDC(ctx context.Context, row oidcSettingsRow, pen
 // email, the account with that email (linking it); then, when the admin
 // allows it and sign-up is open, a new account.
 func (s *authService) oidcAccount(ctx context.Context, row oidcSettingsRow, c oidcClaims) (*User, error) {
-	if userID, err := s.oidc.store.FindIdentity(ctx, row.Issuer, c.Subject); err == nil {
+	if userID, held, err := s.oidc.store.FindIdentity(ctx, row.Issuer, c.Subject); err == nil {
+		if held {
+			// Held links never sign in: the owner must first confirm them
+			// from a password sign-in. With password sign-in hidden there is
+			// no such page for them, so the admin is the way forward.
+			if row.HidePassword {
+				return nil, apperror.NewForbidden("this sign-in is on hold. Ask your site admin to help you sign in.")
+			}
+			return nil, apperror.NewForbidden("this sign-in is on hold because your password was reset or you signed out everywhere. Sign in with your password and confirm it, then try again.")
+		}
 		_ = s.oidc.store.TouchIdentity(ctx, row.Issuer, c.Subject)
 		return s.repo.FindByID(ctx, userID)
 	} else if !isNotFound(err, new(*apperror.AppError)) {

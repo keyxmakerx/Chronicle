@@ -15,6 +15,9 @@ POST	/account/guest/merge	session	plugins/auth.(*Handler).MergeGuest	plugins/aut
 PUT	/account/notifications	session	plugins/auth.(*Handler).UpdateNotifyPrefsAPI	plugins/auth.RequireAuth
 PUT	/account/password	session	plugins/auth.(*Handler).ChangePasswordAPI	plugins/auth.RequireAuth > middleware.RateLimit
 POST	/account/reauth	session	plugins/auth.(*Handler).ReauthConfirm	plugins/auth.RequireAuth > middleware.RateLimit
+GET	/account/sign-in/check	session	plugins/auth.(*Handler).SignInCheckPage	plugins/auth.RequireAuth
+POST	/account/sign-in/check/keep	session	plugins/auth.(*Handler).KeepSignInAPI	plugins/auth.RequireAuth > middleware.RateLimit
+POST	/account/sign-in/check/remove	session	plugins/auth.(*Handler).RemoveSignInAPI	plugins/auth.RequireAuth > middleware.RateLimit
 POST	/account/sign-in/link	session	plugins/auth.(*Handler).LinkOIDC	plugins/auth.RequireAuth > middleware.RateLimit
 POST	/account/sign-in/unlink	session	plugins/auth.(*Handler).UnlinkOIDCAPI	plugins/auth.RequireAuth > middleware.RateLimit
 POST	/account/signed-in/apps/:id/disconnect	session	plugins/auth.(*Handler).DisconnectAppAPI	plugins/auth.RequireAuth > middleware.RateLimit
