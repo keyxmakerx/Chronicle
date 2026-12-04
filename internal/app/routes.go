@@ -7361,6 +7361,12 @@ func (a *App) RegisterRoutes() {
 	var craftingWorkshop crafting.Service // nil while crafting is degraded
 	if a.PluginHealth.IsHealthy(crafting.PluginSlug) {
 		craftingRepo := crafting.NewRepository(a.DB)
+		// A recipe's deck roll draws through the decks service; left nil while
+		// the decks plugin is degraded, so such a recipe refuses to roll.
+		var craftingDecks crafting.DeckDrawer
+		if a.PluginHealth.IsHealthy(decks.PluginSlug) {
+			craftingDecks = &craftingDeckAdapter{svc: decksSvc, enabled: decksOn}
+		}
 		craftingSvc := crafting.NewService(craftingRepo,
 			&craftingDirectoryAdapter{dir: stashDirectory}, &craftingRulesAdapter{sys: systemHandler},
 			crafting.ProjectDeps{
@@ -7378,6 +7384,7 @@ func (a *App) RegisterRoutes() {
 				Layouts:   &craftingLayoutPlacer{svc: entityService},
 				Campaigns: &craftingCampaigns{svc: campaignService},
 				Packs:     crafting.NewPackStore(a.DB),
+				Decks:     craftingDecks,
 			})
 		crafting.RegisterRoutes(e, crafting.NewHandler(craftingSvc, &craftingCalendarAdapter{cal: calendarService}),
 			campaignService, authService, addonService)

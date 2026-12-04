@@ -44,7 +44,15 @@ type recipeFacts struct {
 	Characters     map[string]bool
 	KeptItems      map[string]bool
 	KeptCharacters map[string]bool
-	Rules          systems.CraftingRules
+	// Decks are the campaign's card decks; KeptDeck is the one the stored
+	// recipe already draws from, so a deck deleted since still saves.
+	Decks    map[string]bool
+	KeptDeck string
+	Rules    systems.CraftingRules
+}
+
+func (f recipeFacts) deck(id string) bool {
+	return f.Decks[id] || (f.KeptDeck != "" && f.KeptDeck == id)
 }
 
 func (f recipeFacts) item(id string) bool      { return f.Items[id] || f.KeptItems[id] }
@@ -139,6 +147,10 @@ func cleanRecipe(in RecipeInput, f recipeFacts) (Recipe, error) {
 	if r.Stat, err = cleanStat(in.Stat, f.Rules); err != nil {
 		return r, err
 	}
+	if in.RollDeck = strings.TrimSpace(in.RollDeck); in.RollDeck != "" && !f.deck(in.RollDeck) {
+		return r, errInvalid("the deck the project roll draws from is not a deck of this campaign")
+	}
+	r.RollDeck = in.RollDeck
 	if r.Prerequisite, err = cleanText(in.Prerequisite, f.Rules.Labels.Prerequisite); err != nil {
 		return r, err
 	}

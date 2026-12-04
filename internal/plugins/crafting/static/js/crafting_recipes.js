@@ -116,6 +116,23 @@ window.CraftingRecipes = (function () {
       lib.tags.forEach(function (t) { h += opt('tag:' + t.key, 'Any ' + t.label.toLowerCase(), m.tag === t.key); });
       return h + '</optgroup>';
     }
+    /* "Rolled with": the system's dice or a card drawn from one of the
+       campaign's decks. Deck is off while the campaign has none to pick. */
+    function rollWith(r) {
+      var decks = app.decks || [], known = decks.some(function (d) { return d.id === r.rollDeck; }), deck = !!r.rollDeck;
+      var h = '<div class="cra-ctl"><span>Rolled with</span><div class="cra-seg" role="group" aria-label="Rolled with">' +
+        '<button type="button" data-roll="dice" aria-pressed="' + !deck + '">Dice</button>' +
+        '<button type="button" data-roll="deck" aria-pressed="' + deck + '"' + (decks.length || deck ? '' : ' disabled title="Make a card deck first."') + '>Deck</button></div>';
+      if (deck) {
+        h += '<select class="cra-in cra-sm" data-f="rollDeck" aria-label="The deck the project roll draws from">' +
+          decks.map(function (d) { return opt(d.id, d.name, r.rollDeck === d.id); }).join('') +
+          (known ? '' : opt(r.rollDeck, 'A deleted deck', true)) + '</select>' +
+          '<em>One card is drawn for each roll. Its corner number stands where the dice would. A card with no number counts 0.</em>';
+      } else {
+        h += '<em>Rolls the system’s dice.</em>';
+      }
+      return h + '</div>';
+    }
     function qty(n, act, label) {
       return '<span class="cra-qty"><button type="button" data-act="' + act + '-" aria-label="' + label + ' fewer">−</button><output>' + n + '</output><button type="button" data-act="' + act + '+" aria-label="' + label + ' more">+</button></span>';
     }
@@ -195,13 +212,13 @@ window.CraftingRecipes = (function () {
 
       h += '<div class="cra-fsec"><h4>Project <span class="cra-src">' + esc(lib.system ? 'from the ' + lib.system + ' package' : 'Chronicle’s defaults') + '</span></h4><div class="cra-grid2">' +
         '<label class="cra-fl"><span>' + esc(labels.goal || 'Goal') + '</span><input type="number" class="cra-in" data-f="goal" min="1" max="999" step="5" value="' + r.goal + '"><em>project points</em></label>' +
-        '<label class="cra-fl"><span>Project roll</span><span class="cra-roll"><span class="cra-mono">' + esc(Rl.dice) + ' +</span>';
+        '<label class="cra-fl"><span>Project roll</span><span class="cra-roll"><span class="cra-mono">' + esc(r.rollDeck ? 'draws from a deck' : Rl.dice) + ' +</span>';
       if ((Rl.characteristics || []).length) {
         h += '<select class="cra-in" data-f="stat">' + opt('', 'nothing', !r.stat) + Rl.characteristics.map(function (c) { return opt(c.key, c.label, r.stat === c.key); }).join('') + '</select>';
       } else {
         h += '<input class="cra-in" data-f="stat" value="' + esc(r.stat) + '" maxlength="40" placeholder="a characteristic">';
       }
-      h += '</span><em>the characteristic it uses</em></label>' +
+      h += '</span><em>the characteristic it uses</em></label>' + rollWith(r) +
         '<label class="cra-fl"><span>' + esc(labels.prerequisite || 'Item prerequisite') + '</span><input class="cra-in" data-f="prerequisite" maxlength="200" value="' + esc(r.prerequisite) + '"></label>' +
         '<label class="cra-fl"><span>' + esc(labels.source || 'Project source') + '</span><input class="cra-in" data-f="source" maxlength="200" value="' + esc(r.source) + '"></label></div>' +
         '<p class="cra-fine">These come from the game system. The rest of the recipe works the same under any system.</p></div>';
@@ -269,7 +286,7 @@ window.CraftingRecipes = (function () {
       rulesEl.setAttribute('data-campaign-id', app.cid);
       rulesEl.setAttribute('data-calendar-id', app.calendarId);
       rulesEl._craftApp = {
-        recipe: {id: r.id, name: r.name, ings: r.materials.map(function (m) { return [m.qty, L.matName(lib, m, app.items)]; }), goal: r.goal, roll: L.rollWords(lib, r.stat),
+        recipe: {id: r.id, name: r.name, ings: r.materials.map(function (m) { return [m.qty, L.matName(lib, m, app.items)]; }), goal: r.goal, roll: L.rollWords(lib, r.stat, r.rollDeck),
           liquid: (r.colors && r.colors.final) || BENCH_COLORS.final, rules: r.rules, looks: r.looks, extras: r.extras},
         lists: {benches: app.benches.map(function (b) { return b.name; }), skills: app.skills, items: app.itemList.map(function (it) { return it.name; }), marks: [],
           recipes: R.filter(function (x) { return x !== r; }).map(function (x) { return x.name; }), tags: lib.tags,
@@ -370,6 +387,7 @@ window.CraftingRecipes = (function () {
         case 'result': r.result.itemId = v; break;
         case 'stat': if (t.tagName === 'SELECT') r.stat = v; else return; break;
         case 'bench': r.bench = v; break;
+        case 'rollDeck': r.rollDeck = v; break;
         case 'add-known': if (v && r.known.indexOf(v) < 0) r.known.push(v); break;
         default: return;
       }
@@ -396,6 +414,10 @@ window.CraftingRecipes = (function () {
         changed();
         app.toast('Steps and bench set from “' + T.name + '”.', function () { before.version = R[sel].version; R[sel] = before; changed(); });
         return;
+      }
+      if (b.hasAttribute('data-roll')) {
+        if (b.getAttribute('data-roll') === 'deck') { if (!r.rollDeck && (app.decks || []).length) r.rollDeck = app.decks[0].id; } else r.rollDeck = '';
+        changed(); return;
       }
       if (b.hasAttribute('data-who')) { r.who = b.getAttribute('data-who'); changed(); return; }
       if (b.hasAttribute('data-k')) { if (r.steps.length >= MAX.steps) return; r.steps.push(L.newStep(lib, r, b.getAttribute('data-k'), app.items)); changed(); return; }

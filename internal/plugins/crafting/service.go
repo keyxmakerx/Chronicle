@@ -214,7 +214,14 @@ func (s *service) Catalog(ctx context.Context, campaignID string, v Viewer) (*Ca
 	for _, it := range items {
 		out.Items = append(out.Items, MaterialItem{ID: it.ID, Name: it.Name, Tags: knownTags(tags[it.ID]), Picture: book.own(it.ID)})
 	}
-	out.Tables, out.Skills = []CatalogTable{}, []string{}
+	out.Tables, out.Skills, out.Decks = []CatalogTable{}, []string{}, []Named{}
+	if s.projects.Decks != nil {
+		decks, err := s.projects.Decks.Decks(ctx, campaignID)
+		if err != nil {
+			return nil, errInternal(err)
+		}
+		out.Decks = append(out.Decks, decks...)
+	}
 	if s.projects.Tables != nil {
 		all, err := s.projects.Tables.All(ctx, campaignID)
 		if err != nil {
@@ -319,6 +326,26 @@ func (s *service) facts(ctx context.Context, campaignID string, in RecipeInput, 
 		}
 		for _, id := range stored.Known {
 			f.KeptCharacters[id] = true
+		}
+	}
+	if id := strings.TrimSpace(in.RollDeck); id != "" {
+		if stored != nil && stored.RollDeck == id {
+			f.KeptDeck = id
+		} else {
+			// A deck is only ever picked from the campaign's own list, so an
+			// id from another campaign is not found; with no deck service the
+			// recipe cannot be set to draw, and says why.
+			if s.projects.Decks == nil {
+				return f, errConflictMsg("card decks are not available right now, so the project roll can't draw from a deck")
+			}
+			list, err := s.projects.Decks.Decks(ctx, campaignID)
+			if err != nil {
+				return f, errInternal(err)
+			}
+			f.Decks = map[string]bool{}
+			for _, d := range list {
+				f.Decks[d.ID] = true
+			}
 		}
 	}
 	check := func(id string) error {

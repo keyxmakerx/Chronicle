@@ -300,8 +300,8 @@ type Term struct {
 	N    int    `json:"n"`
 }
 
-// RollResult is a roll as made: the dice as they fell, each term, and what
-// it did to the project.
+// RollResult is a roll as made: the dice as they fell (none when a deck roll
+// drew a card, see Card), each term, and what it did to the project.
 type RollResult struct {
 	Project  ProjectView `json:"project"`
 	Dice     []int       `json:"dice"`
@@ -321,6 +321,8 @@ type RollResult struct {
 	// Mishap is what struck mid-brew, nil when nothing did; Row is its row
 	// of the table (from 0), which picks its look on the bench.
 	Mishap *Mishap `json:"mishap,omitempty"`
+	// Card is the card a deck roll drew, nil for a roll of dice.
+	Card *CardDrawn `json:"card,omitempty"`
 	// Breakthrough says the dice came up high enough to roll again.
 	Breakthrough bool `json:"breakthrough,omitempty"`
 	// Lost says botched work cost the ingredients: the project is over.
@@ -332,6 +334,14 @@ type RollResult struct {
 	// the looks, or the words, of mishaps that didn't strike.
 	Moment string `json:"moment,omitempty"`
 	Look   *Look  `json:"look,omitempty"`
+}
+
+// CardDrawn is a drawn card as a roll reports it; Number is what stood in
+// place of the dice's total, 0 for a card with no number on its corner.
+type CardDrawn struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind,omitempty"`
+	Number int    `json:"number"`
 }
 
 // Mishap is a row of a mishap table that struck on a roll.
@@ -398,6 +408,29 @@ type DayMoon struct {
 	Manual bool
 	Phase  float64
 	State  string
+}
+
+// DeckDrawer is the Card decks app as crafting needs it: the campaign's
+// decks for a recipe to pick from, and one card drawn for a project roll.
+// Implemented in internal/app over the decks service, so crafting never
+// imports the decks plugin.
+type DeckDrawer interface {
+	// Decks lists the campaign's decks; an empty list while the add-on is
+	// off.
+	Decks(ctx context.Context, campaignID string) ([]Named, error)
+	// Draw takes one card from the deck as the Director's draw, whoever
+	// rolls, following the deck's own empty-pile setting. An empty deck that
+	// stops, a switched-off add-on and a full table come back as conflicts
+	// whose message is a plain sentence.
+	Draw(ctx context.Context, campaignID string, v Viewer, deckID string) (*DrawnCard, error)
+}
+
+// DrawnCard is the card a draw took: its name, its kind's name and its
+// corner text, where a roll finds its number.
+type DrawnCard struct {
+	Name   string
+	Kind   string
+	Corner string
 }
 
 // Armory is the Armory as crafting needs it: a hero's pack, taking a
