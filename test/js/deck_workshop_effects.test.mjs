@@ -188,3 +188,65 @@ test('a fate card keeps its bend through an edit of its words, and its chip says
   assert.equal(DW.chipText({ kind: 'bend', how: 'edge' }), 'Turns a bane into an edge');
   assert.equal(DW.chipText({ kind: 'bend', how: 'reroll' }), 'Rolls one die again');
 });
+
+// ---- fate cards: the bend chip ----
+
+const bends = (text, f = fields) => Array.from(DW.recogniseEffects(text, f)).map((e) => (e.kind === 'bend' ? `bend:${e.how}` : e.kind));
+
+test('"turn a bane into an edge" and "reroll one die" are read as a bend', () => {
+  for (const t of ['Turn a bane into an edge.', 'turns the bane into an edge', 'You may turn your bane into an edge', 'Turn a double bane into an edge']) {
+    assert.deepEqual(bends(t), ['bend:edge'], t);
+  }
+  for (const t of ['Reroll one die.', 'reroll a die', 'Re-roll one die', 'Rolls one die again', 'roll a die again', 'Reroll any die']) {
+    assert.deepEqual(bends(t), ['bend:reroll'], t);
+  }
+});
+
+test('a bend is read with no sheet at all', () => {
+  assert.deepEqual(bends('Reroll one die.', []), ['bend:reroll']);
+  assert.deepEqual(bends('Turn a bane into an edge', null), ['bend:edge']);
+});
+
+test('words that only sound alike are not a bend', () => {
+  for (const t of ['Roll initiative', 'Roll two dice', 'Turn the page', 'A bane on your foe', 'Reroll the table', 'turn into an edge']) {
+    assert.deepEqual(bends(t), [], t);
+  }
+});
+
+test('two bend phrases make one bend, the earlier', () => {
+  assert.deepEqual(bends('Reroll one die, or turn a bane into an edge.'), ['bend:reroll']);
+  assert.deepEqual(bends('Turn a bane into an edge, or reroll one die.'), ['bend:edge']);
+});
+
+test('a bend chip carries only its how, in words, and nothing else', () => {
+  const chip = { kind: 'bend', how: 'reroll', label: 'ignored' };
+  assert.deepEqual(plain(DW.effectsOf([{ effect: chip, on: true }])), [{ kind: 'bend', how: 'reroll' }]);
+  assert.equal(DW.chipText({ kind: 'bend', how: 'edge' }), 'Turns a bane into an edge');
+  assert.equal(DW.chipText({ kind: 'bend', how: 'reroll' }), 'Rolls one die again');
+});
+
+test('the blank row can make a bend', () => {
+  assert.deepEqual(plain(DW.handEffect('b:edge', '', fields)), { kind: 'bend', how: 'edge' });
+  assert.deepEqual(plain(DW.handEffect('b:reroll', '', [])), { kind: 'bend', how: 'reroll' });
+  assert.equal(DW.handEffect('b:swap', '', fields), null);
+});
+
+test('a bend phrase beside a number phrase is offered unticked, never both ticked', () => {
+  const a = DW.mergeEffects([], DW.recogniseEffects('Regain 5 Stamina. Reroll one die.', fields), 4);
+  const ticks = Array.from(a.items).map((i) => `${i.effect.kind}:${i.on}`);
+  assert.deepEqual(ticks, ['number:true', 'bend:false']);
+  assert.equal(a.mixed, true);
+  // Alone, a bend starts ticked.
+  const b = DW.mergeEffects([], DW.recogniseEffects('Turn a bane into an edge.', fields), 4);
+  assert.deepEqual(Array.from(b.items).map((i) => i.on), [true]);
+  assert.equal(b.mixed, false);
+  // And a number phrase beside a ticked bend is the one left unticked.
+  const c = DW.mergeEffects([{ effect: { kind: 'bend', how: 'edge' }, on: true, src: 'saved' }], DW.recogniseEffects('Regain 5 Stamina', fields), 4);
+  assert.deepEqual(Array.from(c.items).map((i) => `${i.effect.kind}:${i.on}`), ['bend:true', 'number:false']);
+});
+
+test('changing the words from one bend to the other replaces the chip', () => {
+  const first = DW.mergeEffects([], DW.recogniseEffects('Reroll one die.', fields), 4);
+  const next = DW.mergeEffects(Array.from(first.items), DW.recogniseEffects('Turn a bane into an edge.', fields), 4);
+  assert.deepEqual(Array.from(next.items).map((i) => i.effect.how), ['edge']);
+});

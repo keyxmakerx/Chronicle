@@ -140,6 +140,9 @@ type Service interface {
 	// is spent, the rolls side bends the roll, and a failed bend puts the card
 	// back. For a Director or the hero's claimed owner.
 	Bend(ctx context.Context, campaignID, deckID, copyID string, v Viewer, in BendInput) (*ActionResult, error)
+	// FateHand lists the viewer's face-up fate cards that could be played on a
+	// roll now, from their own hand only.
+	FateHand(ctx context.Context, campaignID string, v Viewer) ([]FateCard, error)
 	// DealForFight tops up each named hero's hand to the fightDeal of every
 	// deck that sets one, as the Director who started the fight. A deck that
 	// runs dry stops quietly; it returns how many cards it dealt.

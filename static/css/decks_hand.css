@@ -105,6 +105,8 @@
 .dkh-big { display: flex; justify-content: center; width: 100%; min-width: 0; }
 .dkh-big .dk-sz-open { --dk-w: min(224px, 62vw); }
 .dkh-state { margin: 0; min-height: 1.25em; font-size: 0.875rem; color: var(--color-text-secondary); text-align: center; }
+.dkh-bends { margin: 0; font-size: 0.875rem; color: var(--color-text-primary); text-align: center; }
+.dkh-fatenote { margin: 0; align-self: center; font-size: 0.875rem; color: var(--color-text-secondary); text-align: center; }
 .dkh-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
 .dkh-acts .dkh-btn { min-height: 44px; }
 

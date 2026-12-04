@@ -245,6 +245,19 @@ func (h *Handler) Bend(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// FateHand handles GET /campaigns/:id/decks/hand/bends.
+func (h *Handler) FateHand(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.FateHand(c.Request().Context(), cid, v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
 // DealCard handles POST /campaigns/:id/decks/:did/deal-card.
 func (h *Handler) DealCard(c *echo.Context) error {
 	cid, v, err := viewerFrom(c)

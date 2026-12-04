@@ -429,7 +429,25 @@
   function upperFirst(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
   /** slotKey: what makes two effects the same thing; the server refuses the same number or condition twice. */
-  function slotKey(e) { return e.kind === 'condition' ? 'c:' + e.field + ':' + lower(e.value) : 'n:' + e.field; }
+  function slotKey(e) { return e.kind === 'bend' ? 'b' : e.kind === 'condition' ? 'c:' + e.field + ':' + lower(e.value) : 'n:' + e.field; }
+
+  // The phrases that make a fate card: a bane turned into an edge, one die rolled
+  // again. They are read with no sheet at all, since a bend names no field.
+  var BEND_EDGE_RE = /\bturns?\s+(?:a|an|the|your|that)?\s*(?:double\s+)?bane\s+into\s+an?\s+edge\b/i;
+  var BEND_REROLL_RE = /\b(?:re-?rolls?\s+(?:one|a|1|any)\s+die\b|rolls?\s+(?:one|a|1|any)\s+die\s+again\b)/i;
+
+  /** bendPhrase: the bend the words state, with where it starts, or null. The earlier phrase wins. */
+  function bendPhrase(text) {
+    var a = BEND_EDGE_RE.exec(text), b = BEND_REROLL_RE.exec(text);
+    if (a && (!b || a.index <= b.index)) return { at: a.index, effect: { kind: 'bend', how: 'edge' } };
+    if (b) return { at: b.index, effect: { kind: 'bend', how: 'reroll' } };
+    return null;
+  }
+
+  /** mixesWith: whether adding e to the ticked chips would put a bend beside another effect, which a card may not do. */
+  function mixesWith(items, e) {
+    return (items || []).some(function (i) { return i.on && (i.effect.kind === 'bend') !== (e.kind === 'bend'); });
+  }
 
   /**
    * recogniseEffects: the effects a card's words state, read only against the
@@ -443,6 +461,8 @@
     text = String(text == null ? '' : text);
     fields = fields || [];
     var found = [];
+    var bend = bendPhrase(text);
+    if (bend) found.push(bend);
     var byLabel = {}, dup = {};
     fields.filter(isNumberField).forEach(function (f) {
       var k = lower(f.label);
@@ -504,17 +524,21 @@
       var k = slotKey(it.effect);
       if (it.src === 'words' && !said[k]) return;
       var r = said[k];
-      if (r && it.effect.by !== r.by) out.push({ effect: r, on: true, src: 'words' });
+      if (r && (it.effect.by !== r.by || it.effect.how !== r.how)) out.push({ effect: r, on: true, src: 'words' });
       else out.push({ effect: it.effect, on: it.on, src: r ? 'words' : it.src });
       have[k] = true;
     });
-    var over = false;
+    var over = false, mixed = false;
     recognised.forEach(function (e) {
       if (have[slotKey(e)]) return;
       if (out.filter(function (i) { return i.on; }).length >= max) { over = true; return; }
-      out.push({ effect: e, on: true, src: 'words' });
+      // A phrase that would sit a bend beside another effect is offered unticked,
+      // so typing never makes a save the server must refuse.
+      var clash = mixesWith(out, e);
+      if (clash) mixed = true;
+      out.push({ effect: e, on: !clash, src: 'words' });
     });
-    return { items: out, over: over };
+    return { items: out, over: over, mixed: mixed };
   }
 
   /** effectsOf: the effects the ticked chips make, as the card update sends them (the server writes the labels). */
@@ -535,6 +559,8 @@
 
   /** handEffect: the blank row's choice as an effect, or null while it is not yet one. */
   function handEffect(choice, amount, fields) {
+    var b = /^b:(edge|reroll)$/.exec(String(choice || ''));
+    if (b) return { kind: 'bend', how: b[1] };
     var m = /^(n|c):([^|]*)(?:\|(.*))?$/.exec(String(choice || ''));
     if (!m) return null;
     var f = (fields || []).filter(function (x) { return x.key === m[2]; })[0];
@@ -1334,7 +1360,7 @@
         var key = sel.getAttribute('data-rule');
         var v = sel.value;
         var settings = {};
-        settings[key] = key === 'discard' ? v === 'true' : v;
+        settings[key] = key === 'discard' ? v === 'true' : key === 'fightDeal' ? parseInt(v, 10) : v;
         return put({ settings: settings }).then(function () { clearErr(); sel.setAttribute('data-prev', v); saved(); }, function (e) {
           sel.value = sel.getAttribute('data-prev');
           failed(e, $('[data-dkw-rules]', panel), null);
@@ -1602,6 +1628,7 @@
           var m = mergeEffects(fx.items, recogniseEffects(wordsEl.value, fx.fields), MAX_EFFECTS);
           fx.items = m.items;
           fx.over = m.over;
+          fx.mixed = m.mixed;
           drawFx(sec);
         });
         wordsEl.addEventListener('change', function () {
@@ -1620,11 +1647,13 @@
 
       function fxHint(fx) {
         if (!fx.fields) return '';
-        if (!fx.available) return 'Effects can\u2019t be set here: the character sheet isn\u2019t available.';
-        if (!fx.fields.length && !fx.items.length) return 'The character sheet has no numbers or conditions a card can change.';
-        if (fxCount(fx) >= MAX_EFFECTS) return 'That\u2019s four, the most a card can do.' + (fx.over ? ' Later phrases in the words are left out.' : '');
+        var fate = ' \u201cTurn a bane into an edge\u201d or \u201cReroll one die\u201d makes a fate card, which does only that.';
+        var alone = fx.mixed ? ' A card that bends a roll does that alone, so the other phrases are left unticked.' : '';
+        if (!fx.available) return 'Numbers and conditions can\u2019t be set here: the character sheet isn\u2019t available.' + fate + alone;
+        if (!fx.fields.length && !fx.items.length) return 'The character sheet has no numbers or conditions a card can change.' + fate + alone;
+        if (fxCount(fx) >= MAX_EFFECTS) return 'That\u2019s four, the most a card can do.' + (fx.over ? ' Later phrases in the words are left out.' : '') + alone;
         var num = fx.fields.filter(isNumberField)[0];
-        return 'Up to four.' + (num ? ' Words like \u201cRegain 5 ' + num.label + '\u201d are read from above.' : '');
+        return 'Up to four.' + (num ? ' Words like \u201cRegain 5 ' + num.label + '\u201d are read from above.' : '') + fate + alone;
       }
 
       function drawFx(sec, focusKey) {
@@ -1640,8 +1669,8 @@
           cb.checked = it.on;
           cb.disabled = !it.on && full;
           cb.setAttribute('data-fx-chip', String(i));
-          var cond = it.effect.kind === 'condition';
-          cb.setAttribute('aria-label', (cond ? 'Puts the condition ' + chipText(it.effect) : 'Changes ' + chipText(it.effect)) + (it.effect.label && cond ? ' on ' + it.effect.label : ''));
+          var cond = it.effect.kind === 'condition', bends = it.effect.kind === 'bend';
+          cb.setAttribute('aria-label', (bends ? 'Bends a roll: ' + chipText(it.effect) : cond ? 'Puts the condition ' + chipText(it.effect) : 'Changes ' + chipText(it.effect)) + (it.effect.label && cond ? ' on ' + it.effect.label : ''));
           cb.addEventListener('change', function () {
             it.on = cb.checked;
             fxSay(sec, '');
@@ -1661,8 +1690,10 @@
       }
 
       function fxChoices(fields) {
-        var out = [{ v: '', l: 'Pick a number or a condition' }];
+        var out = [{ v: '', l: 'Pick a number, a condition or a bend' }];
         fields.filter(isNumberField).forEach(function (f) { out.push({ v: 'n:' + f.key, l: f.label, group: 'Numbers' }); });
+        out.push({ v: 'b:edge', l: 'Turn a bane into an edge', group: 'Bends a roll' });
+        out.push({ v: 'b:reroll', l: 'Reroll one die', group: 'Bends a roll' });
         var many = fields.filter(function (f) { return f.kind === 'conditions'; }).length > 1;
         fields.filter(function (f) { return f.kind === 'conditions'; }).forEach(function (f) {
           (f.options || []).forEach(function (o) { out.push({ v: 'c:' + f.key + '|' + o, l: upperFirst(o) + (many ? ' (' + f.label + ')' : ''), group: 'Conditions' }); });
@@ -1674,8 +1705,7 @@
       function drawFxAdd(sec) {
         var fx = sec.__fx, box = $('[data-dkw-fxadd]', sec);
         box.textContent = '';
-        if (!fx.fields || !fx.available || fxCount(fx) >= MAX_EFFECTS) { fx.adding = false; return; }
-        if (!fx.fields.some(function (f) { return isNumberField(f) || (f.kind === 'conditions' && (f.options || []).length); })) return;
+        if (!fx.fields || fxCount(fx) >= MAX_EFFECTS) { fx.adding = false; return; }
         if (!fx.adding) {
           var open = node('button', 'dkw-word', 'Add one by hand');
           open.type = 'button';
@@ -1704,7 +1734,7 @@
           drawFx(sec, { chip: fx.items.length - 1 });
           saveFx(sec);
         }
-        var pick = blank('Number or condition', fxChoices(fx.fields), '', function (v) {
+        var pick = blank('Number, condition or bend', fxChoices(fx.available ? fx.fields : []), '', function (v) {
           choice = v;
           err.textContent = '';
           var isNum = /^n:/.test(v);

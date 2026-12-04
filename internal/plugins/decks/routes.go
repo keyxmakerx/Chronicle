@@ -60,6 +60,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// over :did, so neither "screen" nor "fresh" is read as an id.
 	cg.GET("/decks/screen", h.ScreenFragment)
 	cg.GET("/decks/hand/fresh", h.FreshCards)
+	// The viewer's own face-up fate cards, for the Table's line under a roll.
+	cg.GET("/decks/hand/bends", h.FateHand)
 	cg.GET("/decks/:did/draw-view", h.DrawView)
 	cg.GET("/decks/:did/copies/:copy/face", h.ShownFaceFragment)
 	cg.GET("/decks/hand/hero/:eid", h.HeroStripFragment)

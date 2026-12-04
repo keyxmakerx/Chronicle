@@ -20,10 +20,17 @@ templ HandOpened(p openedPage) {
 			<div class="dkh-big" data-dkh-big>
 				@CardView(c.Look, FaceUp(f, pictureURL(f.Picture, SizeOpen)), CardOpts{Size: SizeOpen})
 			</div>
+			if how, fate := fateHow(f); fate {
+				<p class="dkh-bends" data-dkh-bends>{ bendWords(how) }</p>
+			}
 			<p class="dkh-state" role="status" aria-live="polite" data-dkh-state>{ c.stateLine(layouts.GMTerm(ctx)) }</p>
 			<div class="dkh-acts">
 				if c.InHand {
-					if c.CanPlay && !c.Copy.Waiting {
+					if _, fate := fateHow(f); fate && c.CanPlay {
+						// A fate card is played on a roll from the Table, so there is
+						// no Play button to press here.
+						<p class="dkh-fatenote" data-dkh-fatenote>Play this on a roll from the Table</p>
+					} else if c.CanPlay && !c.Copy.Waiting {
 						<button type="button" class="btn-primary dkh-btn" data-dkh-act="play" data-dkh-ask?={ c.Copy.AskFirst } data-working-label={ playWorking(c.Copy) }>
 							if c.Copy.AskFirst {
 								Ask to play

@@ -734,3 +734,38 @@ func TestBendUndoneFromThePileKeepsTheHandOpen(t *testing.T) {
 		t.Error("the card was not dealt back")
 	}
 }
+
+// The Table's offer lists only the viewer's own face-up fate cards that a play
+// on a roll could use; nobody learns of another hand or of a face-down card.
+func TestFateHandListsOnlyTheViewersOwnFaceUpFateCards(t *testing.T) {
+	w := newBendWorld(t, nil)
+	_, edge := w.fate("Steady hand", "h-tam", BendEdge)
+	_, again := w.fate("Grit", "h-tam", BendReroll)
+	_, down := w.fate("Hidden", "h-tam", BendEdge)
+	w.place(down, ZoneHand, "h-tam", false)
+	w.fate("Not tam's", "h-ilse", BendEdge)
+	_, ask := w.fate("Needs a yes", "h-tam", BendEdge, func(c *CreateCardInput) { c.AskFirst = true })
+	w.card(w.deck, CreateCardInput{Name: "Plain", Words: "w"})
+
+	got, err := w.svc.FateHand(bg, camp, w.tam)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]FateCard{}
+	for _, c := range got {
+		names[c.Name] = c
+	}
+	if len(got) != 2 || names["Steady hand"].CopyID != edge || names["Steady hand"].How != BendEdge ||
+		names["Grit"].CopyID != again || names["Grit"].How != BendReroll || names["Grit"].HeroID != "h-tam" || names["Grit"].DeckID != w.deck {
+		t.Fatalf("list = %+v", got)
+	}
+	if _, listed := names["Needs a yes"]; listed {
+		t.Errorf("a card %s that waits for a Director's yes was offered to its player", ask)
+	}
+	if got, err := w.svc.FateHand(bg, camp, w.dir); err != nil || len(got) != 0 {
+		t.Errorf("a Director who holds no hero was given %+v (%v)", got, err)
+	}
+	if got, err := w.svc.FateHand(bg, camp, w.visitor); code(err) != http.StatusNotFound || len(got) != 0 {
+		t.Errorf("a stranger was given %+v (%v), want a 404", got, err)
+	}
+}
