@@ -192,7 +192,6 @@ type holdStub struct {
 	held    []HeldSignIn
 	kept    int64
 	removed int64
-	login   bool
 }
 
 func (s *holdStub) ValidateSession(context.Context, string) (*Session, error) {

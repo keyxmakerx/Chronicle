@@ -359,7 +359,7 @@ func (h *Handler) UnlinkEventAPI(c *echo.Context) error {
 	}
 
 	if err := h.svc.RequireVisibleTargets(ctx, timelineID, cc.Campaign.ID, writerViewer(c, cc),
-		WriteTargets{Events: []EventRef{{Source: "calendar", ID: eventID}}}); err != nil {
+		WriteTargets{UnlinkEventID: eventID}); err != nil {
 		return err
 	}
 	if err := h.svc.UnlinkEvent(ctx, timelineID, eventID); err != nil {

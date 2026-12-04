@@ -1107,6 +1107,8 @@ func standaloneEventVisibleToViewer(e *TimelineEvent, v permissions.Viewer) bool
 type WriteTargets struct {
 	// LinkEventID is a calendar event about to be linked to the timeline.
 	LinkEventID string
+	// UnlinkEventID is a calendar event on the timeline about to be unlinked.
+	UnlinkEventID string
 	// Events are events already on the timeline: Source is "calendar" or
 	// "standalone", ID the event's id.
 	Events []EventRef
@@ -1143,7 +1145,7 @@ func (s *timelineService) RequireVisibleTargets(ctx context.Context, timelineID,
 			return notFound
 		}
 	}
-	if len(t.Events) == 0 && t.ConnectionID == 0 {
+	if len(t.Events) == 0 && t.ConnectionID == 0 && t.UnlinkEventID == "" {
 		return nil
 	}
 	visible, err := s.ListTimelineEvents(ctx, timelineID, campaignID, v)
@@ -1156,6 +1158,18 @@ func (s *timelineService) RequireVisibleTargets(ctx context.Context, timelineID,
 	}
 	for _, ref := range t.Events {
 		if !seen[ref.Source+":"+ref.ID] {
+			return notFound
+		}
+	}
+	if t.UnlinkEventID != "" {
+		linked := false
+		for _, e := range visible {
+			if e.EventID == t.UnlinkEventID && e.Source != "standalone" {
+				linked = true
+				break
+			}
+		}
+		if !linked {
 			return notFound
 		}
 	}
