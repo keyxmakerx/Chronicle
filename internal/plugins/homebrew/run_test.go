@@ -14,9 +14,10 @@ import (
 
 // fakeRuns is an in-memory RunStore with the SQL one's semantics.
 type fakeRuns struct {
-	runs   map[string]Run
-	order  []string
-	pruned int
+	finishUndoErr error // when set, FinishUndo fails with it
+	runs          map[string]Run
+	order         []string
+	pruned        int
 }
 
 func (f *fakeRuns) CreateRun(_ context.Context, r Run) error {
@@ -49,7 +50,7 @@ func (f *fakeRuns) FinishRun(_ context.Context, r Run, from string) (bool, error
 // has claimed.
 func (f *fakeRuns) ClaimUndo(_ context.Context, c, id, by string) (bool, error) {
 	r, ok := f.runs[id]
-	if !ok || r.CampaignID != c || r.Status != RunDone || r.UndoneAt != nil || len(r.Undo) == 0 {
+	if !ok || r.CampaignID != c || (r.Status != RunDone && r.Status != RunFailed) || r.UndoneAt != nil || len(r.Undo) == 0 {
 		return false, nil
 	}
 	now := time.Now().UTC()
@@ -66,17 +67,20 @@ func (f *fakeRuns) ReleaseUndo(_ context.Context, c, id string, left []UndoStep)
 }
 
 func (f *fakeRuns) FinishUndo(_ context.Context, c, id string, lines []string) error {
+	if f.finishUndoErr != nil {
+		return f.finishUndoErr
+	}
 	r := f.runs[id]
 	r.Lines, r.Undo = lines, nil
 	f.runs[id] = r
 	return nil
 }
 
-func (f *fakeRuns) ListUndoable(_ context.Context, c, scope string, since time.Time, limit int) ([]Run, error) {
+func (f *fakeRuns) ListUndoable(_ context.Context, c, scope string, since time.Time, limit int, withFailed bool) ([]Run, error) {
 	out := []Run{}
 	for i := len(f.order) - 1; i >= 0 && len(out) < limit; i-- {
 		r := f.runs[f.order[i]]
-		if r.CampaignID == c && r.Scope == scope && r.Status == RunDone && r.UndoneAt == nil && len(r.Undo) > 0 && !r.CreatedAt.Before(since) {
+		if r.CampaignID == c && r.Scope == scope && (r.Status == RunDone || (withFailed && r.Status == RunFailed)) && r.UndoneAt == nil && len(r.Undo) > 0 && !r.CreatedAt.Before(since) {
 			out = append(out, r)
 		}
 	}

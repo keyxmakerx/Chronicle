@@ -156,7 +156,7 @@ func (h *Handler) Undo(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, out)
+	return c.JSON(http.StatusOK, out.Body())
 }
 
 // SheetChanges handles GET /campaigns/:id/homebrew/sheet-changes?hero=<id>.

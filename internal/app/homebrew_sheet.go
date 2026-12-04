@@ -76,11 +76,34 @@ func sheetPlayFields(ctx context.Context, svc sheetChangeEntities, campaignID st
 	return out, nil
 }
 
-// sheetChangeArgs is the step's settings. Exactly one of By and Condition.
+// sheetChangeArgs is the step's settings: one change (Field with exactly one of
+// By and Condition), or Effects, a list of such changes that land together or
+// not at all. A card with several effects is one step with a list, so a later
+// effect that cannot apply never leaves an earlier one on the sheet with no
+// undo; the single form stays valid for a rule written by hand.
 type sheetChangeArgs struct {
+	Field     string              `json:"field,omitempty"`
+	By        *int                `json:"by,omitempty"`
+	Condition string              `json:"condition,omitempty"`
+	Effects   []sheetChangeEffect `json:"effects,omitempty"`
+}
+
+// sheetChangeEffect is one change in a step's list.
+type sheetChangeEffect struct {
 	Field     string `json:"field"`
 	By        *int   `json:"by,omitempty"`
 	Condition string `json:"condition,omitempty"`
+}
+
+// sheetChangeMaxEffects bounds a step's list; a card's own editor offers four.
+const sheetChangeMaxEffects = 10
+
+// effects is the step's changes, whichever form it was written in.
+func (a sheetChangeArgs) effects() []sheetChangeEffect {
+	if len(a.Effects) > 0 {
+		return a.Effects
+	}
+	return []sheetChangeEffect{{Field: a.Field, By: a.By, Condition: a.Condition}}
 }
 
 // fieldNamed finds a play field by its key, or else by its label without
@@ -108,50 +131,77 @@ func fieldNamed(fields []sheetPlayField, name string) (sheetPlayField, error) {
 	return sheetPlayField{}, apperror.NewValidation(fmt.Sprintf("more than one field is called %q; use its key", name))
 }
 
-// check validates the step against the character sheet and stores the field's
+// check validates the step against the character sheet and stores each field's
 // key, so a renamed label never breaks a saved rule.
 func (s *sheetChange) check(ctx context.Context, campaignID string, raw json.RawMessage) (json.RawMessage, error) {
 	var a sheetChangeArgs
 	if err := strictJSON(raw, &a); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(a.Field) == "" {
-		return nil, apperror.NewValidation("name the field to change")
+	if len(a.Effects) > 0 && (a.Field != "" || a.By != nil || a.Condition != "") {
+		return nil, apperror.NewValidation("give either one change or a list of effects, not both")
 	}
-	if (a.By == nil) == (strings.TrimSpace(a.Condition) == "") {
-		return nil, apperror.NewValidation("give either a number to change it by or a condition to put on, not both and not neither")
+	if len(a.Effects) > sheetChangeMaxEffects {
+		return nil, apperror.NewValidation(fmt.Sprintf("a step can change at most %d things", sheetChangeMaxEffects))
 	}
 	fields, err := sheetPlayFields(ctx, s.svc, campaignID)
 	if err != nil {
 		return nil, apperror.NewValidation("the character sheet can't be read just now")
 	}
-	f, err := fieldNamed(fields, a.Field)
-	if err != nil {
-		return nil, err
+	if len(a.Effects) == 0 {
+		one, err := checkEffect(fields, sheetChangeEffect{Field: a.Field, By: a.By, Condition: a.Condition})
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(sheetChangeArgs{Field: one.Field, By: one.By, Condition: one.Condition})
 	}
-	out := sheetChangeArgs{Field: f.Key}
-	if a.By != nil {
-		if f.Kind != "counter" && f.Kind != "resource" {
-			return nil, apperror.NewValidation(fmt.Sprintf("%s is not a number a rule can move", f.Label))
+	out := sheetChangeArgs{Effects: make([]sheetChangeEffect, 0, len(a.Effects))}
+	for _, e := range a.Effects {
+		one, err := checkEffect(fields, e)
+		if err != nil {
+			return nil, err
 		}
-		if *a.By == 0 || *a.By < -sheetChangeMaxBy || *a.By > sheetChangeMaxBy {
-			return nil, apperror.NewValidation(fmt.Sprintf("the amount must be a whole number from -%d to %d, not 0", sheetChangeMaxBy, sheetChangeMaxBy))
-		}
-		out.By = a.By
-	} else {
-		if f.Kind != "conditions" {
-			return nil, apperror.NewValidation(fmt.Sprintf("%s is not a list of conditions", f.Label))
-		}
-		for _, o := range f.Options {
-			if o == strings.TrimSpace(a.Condition) {
-				out.Condition = o
-			}
-		}
-		if out.Condition == "" {
-			return nil, apperror.NewValidation(fmt.Sprintf("%q is not one of the conditions %s allows", a.Condition, f.Label))
-		}
+		out.Effects = append(out.Effects, one)
 	}
 	return json.Marshal(out)
+}
+
+// checkEffect validates one change against the sheet's fields and returns it
+// with the field's key.
+func checkEffect(fields []sheetPlayField, e sheetChangeEffect) (sheetChangeEffect, error) {
+	if strings.TrimSpace(e.Field) == "" {
+		return e, apperror.NewValidation("name the field to change")
+	}
+	if (e.By == nil) == (strings.TrimSpace(e.Condition) == "") {
+		return e, apperror.NewValidation("give either a number to change it by or a condition to put on, not both and not neither")
+	}
+	f, err := fieldNamed(fields, e.Field)
+	if err != nil {
+		return e, err
+	}
+	out := sheetChangeEffect{Field: f.Key}
+	if e.By != nil {
+		if f.Kind != "counter" && f.Kind != "resource" {
+			return e, apperror.NewValidation(fmt.Sprintf("%s is not a number a rule can move", f.Label))
+		}
+		if *e.By == 0 || *e.By < -sheetChangeMaxBy || *e.By > sheetChangeMaxBy {
+			return e, apperror.NewValidation(fmt.Sprintf("the amount must be a whole number from -%d to %d, not 0", sheetChangeMaxBy, sheetChangeMaxBy))
+		}
+		out.By = e.By
+		return out, nil
+	}
+	if f.Kind != "conditions" {
+		return e, apperror.NewValidation(fmt.Sprintf("%s is not a list of conditions", f.Label))
+	}
+	for _, o := range f.Options {
+		if o == strings.TrimSpace(e.Condition) {
+			out.Condition = o
+		}
+	}
+	if out.Condition == "" {
+		return e, apperror.NewValidation(fmt.Sprintf("%q is not one of the conditions %s allows", e.Condition, f.Label))
+	}
+	return out, nil
 }
 
 // sheetUndo is what a run keeps to take a change back: the hero it landed on,
@@ -247,17 +297,23 @@ func (s *sheetChange) run(ctx context.Context, campaignID string, a homebrew.Act
 	if err := strictJSON(a.Args, &args); err != nil {
 		return "", nil, err
 	}
-	e := entities.PlayEffect{Field: args.Field}
-	switch {
-	case args.By != nil:
-		e.Kind, e.By = entities.PlayEffectNumber, *args.By
-	case args.Condition != "":
-		e.Kind, e.Value = entities.PlayEffectCondition, args.Condition
-	default:
-		return "", nil, apperror.NewValidation("this step has nothing to change")
+	// One call for the whole list: the entities service plans every effect
+	// inside the row lock and writes none if any cannot apply.
+	var plan []entities.PlayEffect
+	for _, c := range args.effects() {
+		e := entities.PlayEffect{Field: c.Field}
+		switch {
+		case c.By != nil:
+			e.Kind, e.By = entities.PlayEffectNumber, *c.By
+		case c.Condition != "":
+			e.Kind, e.Value = entities.PlayEffectCondition, c.Condition
+		default:
+			return "", nil, apperror.NewValidation("this step has nothing to change")
+		}
+		plan = append(plan, e)
 	}
 	source := sourceOf(a)
-	results, err := s.svc.ApplyPlayEffects(asSource(ctx, a.By, source), campaignID, a.Scope, []entities.PlayEffect{e})
+	results, err := s.svc.ApplyPlayEffects(asSource(ctx, a.By, source), campaignID, a.Scope, plan)
 	if err != nil {
 		return "", nil, err
 	}
@@ -271,7 +327,7 @@ func (s *sheetChange) run(ctx context.Context, campaignID string, a homebrew.Act
 	for _, r := range undo.Results {
 		lines = append(lines, say(hero, r))
 	}
-	return strings.Join(lines, " "), raw, nil
+	return strings.Join(lines, "\n"), raw, nil
 }
 
 // undo takes the change back from the sheet as it is now.
@@ -289,7 +345,7 @@ func (s *sheetChange) undo(ctx context.Context, campaignID string, a homebrew.Ac
 	for _, r := range toResults(results) {
 		lines = append(lines, say(hero, r))
 	}
-	return strings.Join(lines, " "), nil
+	return strings.Join(lines, "\n"), nil
 }
 
 // mayUndo lets a hero's own player take a change on their hero back; the
@@ -340,6 +396,9 @@ func registerSheetChange(reg *homebrew.Registry, s *sheetChange) error {
 			{Name: "field", Label: "Field", Type: homebrew.FieldText},
 			{Name: "by", Label: "By", Type: homebrew.FieldWhole, Optional: true},
 			{Name: "condition", Label: "Condition", Type: homebrew.FieldText, Optional: true},
+			// A card with several effects keeps them here; the inspector shows
+			// the list and the card's own editor changes it.
+			{Name: "effects", Label: "Effects", Type: homebrew.FieldList, Optional: true},
 		},
 		Says:  "changes the hero's {field}: {by}{condition}",
 		Check: s.check,

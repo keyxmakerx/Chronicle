@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
@@ -171,24 +172,39 @@ func (s *service) Bend(ctx context.Context, campaignID, deckID, copyID string, v
 	actx, cancel := afterCommit(ctx, v, card.Name)
 	defer cancel()
 	bent, err := s.askToBend(actx, campaignID, BendRequest{RollID: in.RollID, CopyID: c.ID, HeroID: hero, Card: card.Name, How: bend.How, Die: die, By: v})
+	checked := true
 	if err != nil && !plainRefusal(err) {
 		// A timeout, a crash or a 5xx can come after the roll was written. The
 		// roll says which copy bent it, so a bend that landed is not undone and
-		// the card is not handed back for a roll that did change.
-		if got, ok := s.bentBy(actx, campaignID, in.RollID, c.ID); ok {
+		// the card is not handed back for a roll that did change. When the ask
+		// failed on the budget, the check and what follows it get a budget of
+		// their own: on the spent one they would fail for the same reason.
+		fctx, fcancel := followUpContext(actx)
+		defer fcancel()
+		got, ok, asked := s.bentBy(fctx, campaignID, in.RollID, c.ID)
+		checked = asked
+		if ok {
 			if got.How == "" {
 				got.How = bend.How
 			}
 			slog.Warn("decks: a roll was bent but the reply was lost; the card stays spent", slog.String("campaign_id", campaignID), slog.String("copy_id", c.ID), slog.Any("error", err))
+			// The rest of the play (story, announce) also needs a live budget.
+			actx = fctx
 			bent, err = got, nil
 		}
 	}
 	if err != nil {
-		restored := s.bendUndone(actx, r, d, card, c, here, dest)
+		rctx, rcancel := followUpContext(actx)
+		defer rcancel()
+		restored := s.bendUndone(rctx, r, d, card, c, here, dest)
 		if !restored {
 			slog.Error("decks: a fate card was spent on a roll that was not bent and could not be put back",
 				slog.String("campaign_id", campaignID), slog.String("deck_id", d.ID), slog.String("copy_id", c.ID), slog.Any("error", err))
-			return nil, apperror.NewInternalMessage("The roll could not be bent and the card could not be put back in the hand. Tell your Director.", err)
+			if !checked {
+				// Not knowing whether the roll was bent is not "it was not".
+				return nil, apperror.NewInternalMessage("Chronicle could not tell whether the roll was bent, and the card could not be put back in the hand. Tell your Director to check the roll.", err)
+			}
+			return nil, apperror.NewInternalMessage("The roll was not bent, but the card could not be put back in the hand. Tell your Director.", err)
 		}
 		if plainRefusal(err) {
 			return nil, err
@@ -218,20 +234,33 @@ func plainRefusal(err error) bool {
 	return errors.As(err, &ae) && ae.Code < 500 && ae.Message != ""
 }
 
+// followUpBudget is what the check of a lost reply, and the restore after it,
+// are given once the ask's own budget has run out.
+const followUpBudget = 5 * time.Second
+
+// followUpContext keeps ctx's values and drops its deadline for one of its own.
+func followUpContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), followUpBudget)
+}
+
 // bentBy asks the rolls side whether this copy bent the roll; a failure to ask
-// or a bender that panics is "no", so the card goes back as it would.
-func (s *service) bentBy(ctx context.Context, campaignID, rollID, copyID string) (out *BentRoll, ok bool) {
+// or a bender that panics is "no", so the card goes back as it would. asked is
+// false when the answer is that failure rather than the roll's own word.
+func (s *service) bentBy(ctx context.Context, campaignID, rollID, copyID string) (out *BentRoll, ok, asked bool) {
 	defer func() {
 		if p := recover(); p != nil {
 			slog.Error("decks: reading a bent roll panicked", slog.Any("panic", p), slog.String("campaign_id", campaignID))
-			out, ok = nil, false
+			out, ok, asked = nil, false, false
 		}
 	}()
 	got, ok, err := s.bender.BentBy(ctx, campaignID, rollID, copyID)
-	if err != nil || !ok || got == nil {
-		return nil, false
+	if err != nil {
+		return nil, false, false
 	}
-	return got, true
+	if !ok || got == nil {
+		return nil, false, true
+	}
+	return got, true, true
 }
 
 // askToBend calls the rolls side and turns a panic, a nil answer and a failure

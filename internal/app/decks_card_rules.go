@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -29,6 +30,12 @@ const (
 	// may change.
 	cardRulesMarker = "card-rules"
 	cardRulesName   = "Card rules"
+	// cardRulesAsideMarker and cardRulesAsideName are the off recipe a rule is
+	// moved to when it no longer checks out against the sheet (a condition
+	// option the Director removed). It has its own marker so the card rules
+	// are never read from it.
+	cardRulesAsideMarker = "card-rules-aside"
+	cardRulesAsideName   = "Card rules (needs fixing)"
 	// conflictRetries is how often a save that lost a race to another save of
 	// the same recipe is made again from what that save wrote.
 	conflictRetries = 5
@@ -165,18 +172,16 @@ func (a *decksCardRules) Effects(ctx context.Context, campaignID string, cardIDs
 				continue
 			}
 			for _, step := range rule.Then {
-				e, ok := effectOf(step)
-				if !ok {
-					continue
+				for _, e := range effectsOf(step) {
+					if labels == nil {
+						labels = a.labels(ctx, campaignID)
+					}
+					e.Label = labels[e.Field]
+					if e.Label == "" {
+						e.Label = e.Field
+					}
+					out[args.CardID] = append(out[args.CardID], e)
 				}
-				if labels == nil {
-					labels = a.labels(ctx, campaignID)
-				}
-				e.Label = labels[e.Field]
-				if e.Label == "" {
-					e.Label = e.Field
-				}
-				out[args.CardID] = append(out[args.CardID], e)
 			}
 		}
 	}
@@ -199,35 +204,50 @@ func (a *decksCardRules) labels(ctx context.Context, campaignID string) map[stri
 	return out
 }
 
-// effectOf reads a sheet.change step as the effect the card editor shows.
-func effectOf(d homebrew.Do) (decks.Effect, bool) {
+// effectsOf reads a sheet.change step as the effects the card editor shows: the
+// one change of a hand-written step, or every change of a card's list.
+func effectsOf(d homebrew.Do) []decks.Effect {
 	if d.Action != sheetChangeAction {
-		return decks.Effect{}, false
+		return nil
 	}
 	var args sheetChangeArgs
-	if json.Unmarshal(d.Args, &args) != nil || args.Field == "" {
-		return decks.Effect{}, false
+	if json.Unmarshal(d.Args, &args) != nil {
+		return nil
 	}
-	switch {
-	case args.By != nil:
-		return decks.Effect{Kind: decks.EffectNumber, Field: args.Field, By: *args.By}, true
-	case args.Condition != "":
-		return decks.Effect{Kind: decks.EffectCondition, Field: args.Field, Value: args.Condition}, true
+	var out []decks.Effect
+	for _, c := range args.effects() {
+		switch {
+		case c.Field == "":
+		case c.By != nil:
+			out = append(out, decks.Effect{Kind: decks.EffectNumber, Field: c.Field, By: *c.By})
+		case c.Condition != "":
+			out = append(out, decks.Effect{Kind: decks.EffectCondition, Field: c.Field, Value: c.Condition})
+		}
 	}
-	return decks.Effect{}, false
+	return out
 }
 
-// stepOf writes an effect as the step that does it.
-func stepOf(e decks.Effect) (homebrew.Do, error) {
-	args := sheetChangeArgs{Field: e.Field}
-	switch e.Kind {
-	case decks.EffectNumber:
-		by := e.By
-		args.By = &by
-	case decks.EffectCondition:
-		args.Condition = e.Value
-	default:
-		return homebrew.Do{}, apperror.NewValidation("only a number or a condition can be saved as a Homebrew rule")
+// stepOf writes a card's effects as the one step that does them, so they land
+// on the sheet together or not at all. A single effect keeps the plain form
+// the Workshop's inspector edits; several are a list.
+func stepOf(effects []decks.Effect) (homebrew.Do, error) {
+	list := make([]sheetChangeEffect, 0, len(effects))
+	for _, e := range effects {
+		c := sheetChangeEffect{Field: e.Field}
+		switch e.Kind {
+		case decks.EffectNumber:
+			by := e.By
+			c.By = &by
+		case decks.EffectCondition:
+			c.Condition = e.Value
+		default:
+			return homebrew.Do{}, apperror.NewValidation("only a number or a condition can be saved as a Homebrew rule")
+		}
+		list = append(list, c)
+	}
+	args := sheetChangeArgs{Effects: list}
+	if len(list) == 1 {
+		args = sheetChangeArgs{Field: list[0].Field, By: list[0].By, Condition: list[0].Condition}
 	}
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -256,16 +276,18 @@ func (a *decksCardRules) SetEffects(ctx context.Context, campaignID string, by d
 		}
 		return err
 	}
-	steps := make([]homebrew.Do, 0, len(effects))
-	for _, e := range effects {
-		s, err := stepOf(e)
+	var steps []homebrew.Do
+	if len(effects) > 0 {
+		step, err := stepOf(effects)
 		if err != nil {
 			return err
 		}
-		steps = append(steps, s)
+		steps = []homebrew.Do{step}
 	}
 	defer a.lock(campaignID)()
-	who := director(by.UserID)
+	// The recipe is the Director's shared one: a player whose keep made it is
+	// not its creator, so it carries no creator at all.
+	who := director("")
 	var last error
 	for try := 0; try < conflictRetries; try++ {
 		if last = a.setOnce(ctx, hb, campaignID, who, d, c, steps); !isConflict(last) {
@@ -310,7 +332,7 @@ func (a *decksCardRules) setOnce(ctx context.Context, hb homebrew.Service, campa
 				}
 				doc.Rules[i] = nr
 			}
-			return a.save(ctx, hb, campaignID, who, rec, doc)
+			return a.save(ctx, hb, campaignID, who, rec, doc, c.ID)
 		}
 	}
 	if len(steps) == 0 {
@@ -326,7 +348,7 @@ func (a *decksCardRules) setOnce(ctx context.Context, hb homebrew.Service, campa
 		if len(rec.Doc.Rules) < homebrew.MaxRules {
 			doc := cloneDoc(rec.Doc)
 			doc.Rules = append(doc.Rules, nr)
-			return a.save(ctx, hb, campaignID, who, rec, doc)
+			return a.save(ctx, hb, campaignID, who, rec, doc, c.ID)
 		}
 	}
 	return a.create(ctx, hb, campaignID, who, rs, nr)
@@ -380,9 +402,66 @@ func shiftLayout(layout map[string]homebrew.Pos, removed int) map[string]homebre
 	return out
 }
 
-func (a *decksCardRules) save(ctx context.Context, hb homebrew.Service, campaignID string, who homebrew.Viewer, rec *homebrew.Recipe, doc homebrew.Doc) error {
-	_, err := hb.Update(ctx, campaignID, rec.ID, who, homebrew.RecipeInput{Name: rec.Name, Doc: doc, Version: rec.Version})
+// save writes the recipe. A rule left stale by a change to the sheet (a
+// condition option removed) would make the Workshop refuse every save of the
+// shared recipe, which would block every card; so when the save is refused the
+// rules that no longer check out on their own are moved to an off recipe a
+// Director can fix, and the save goes on without them. The card being saved
+// (ownCard) is never set aside: its refusal is the Director's to read.
+func (a *decksCardRules) save(ctx context.Context, hb homebrew.Service, campaignID string, who homebrew.Viewer, rec *homebrew.Recipe, doc homebrew.Doc, ownCard string) error {
+	in := homebrew.RecipeInput{Name: rec.Name, Doc: doc, Version: rec.Version}
+	_, err := hb.Update(ctx, campaignID, rec.ID, who, in)
+	if !isRefusal(err) {
+		return err
+	}
+	kept, stale := a.splitStale(ctx, hb, campaignID, who, rec, doc, ownCard)
+	if len(stale) == 0 {
+		return err
+	}
+	// Set aside first: a failure after this leaves the rule in both places, and
+	// the repeat is harmless, where the other order could lose it.
+	if _, aerr := hb.SetAside(ctx, campaignID, who, cardRulesAsideMarker, cardRulesAsideName, stale); aerr != nil {
+		slog.Error("decks: a stale card rule could not be set aside", slog.String("campaign_id", campaignID), slog.Any("error", aerr))
+		return err
+	}
+	for _, r := range stale {
+		card, _ := ruleCard(r)
+		slog.Warn("decks: a card rule no longer checks out and was set aside for fixing", slog.String("campaign_id", campaignID), slog.String("recipe", rec.ID), slog.String("card_id", card.CardID))
+	}
+	in.Doc = kept
+	_, err = hb.Update(ctx, campaignID, rec.ID, who, in)
 	return err
+}
+
+// isRefusal is the Workshop saying a recipe's content is not valid, as opposed
+// to a lost race (409) or a failure.
+func isRefusal(err error) bool {
+	var ae *apperror.AppError
+	return errors.As(err, &ae) && ae.Code == 422
+}
+
+// splitStale separates the rules the Workshop refuses on their own, other than
+// ownCard's, from the doc and returns the doc without them. A check that fails
+// for any other reason keeps the rule.
+func (a *decksCardRules) splitStale(ctx context.Context, hb homebrew.Service, campaignID string, who homebrew.Viewer, rec *homebrew.Recipe, doc homebrew.Doc, ownCard string) (homebrew.Doc, []homebrew.Rule) {
+	out := cloneDoc(doc)
+	out.Rules = nil
+	var stale []homebrew.Rule
+	for i, rule := range doc.Rules {
+		args, isCard := ruleCard(rule)
+		if isCard && args.CardID == ownCard {
+			out.Rules = append(out.Rules, rule)
+			continue
+		}
+		err := hb.Check(ctx, campaignID, rec.ID, who, homebrew.RecipeInput{Name: rec.Name, Doc: homebrew.Doc{Rules: []homebrew.Rule{rule}}, Version: rec.Version})
+		if !isRefusal(err) {
+			out.Rules = append(out.Rules, rule)
+			continue
+		}
+		out.Layout = shiftLayout(out.Layout, i-len(stale))
+		stale = append(stale, rule)
+	}
+	return out, stale
 }
 
 // create makes the recipe, named so it does not collide with a recipe a
@@ -452,7 +531,7 @@ func (a *decksCardRules) refreshOnce(ctx context.Context, hb homebrew.Service, c
 			doc.Rules[i], changed = nr, true
 		}
 		if changed {
-			if err := a.save(ctx, hb, campaignID, director(""), rec, doc); err != nil {
+			if err := a.save(ctx, hb, campaignID, director(""), rec, doc, ""); err != nil {
 				return err
 			}
 		}
@@ -503,7 +582,7 @@ func (a *decksCardRules) forgetOnce(ctx context.Context, hb homebrew.Service, ca
 			continue
 		}
 		doc.Rules, doc.Layout = kept, layout
-		if err := a.save(ctx, hb, campaignID, director(""), rec, doc); err != nil {
+		if err := a.save(ctx, hb, campaignID, director(""), rec, doc, ""); err != nil {
 			return err
 		}
 	}

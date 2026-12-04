@@ -54,8 +54,12 @@ func (f *fakeRules) Effects(_ context.Context, _ string, ids []string) (map[stri
 	return out, nil
 }
 
-func (f *fakeRules) SetEffects(_ context.Context, _ string, _ Viewer, d Deck, c Card, effects []Effect) error {
+func (f *fakeRules) SetEffects(ctx context.Context, _ string, _ Viewer, d Deck, c Card, effects []Effect) error {
 	f.sets++
+	// The Workshop writes with the context it is given.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.setErr != nil {
 		err := f.setErr
 		f.setErr = nil

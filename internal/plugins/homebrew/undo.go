@@ -9,18 +9,30 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // UndoStep is what one step of a run left to take it back by, kept on the run.
-// Data belongs to the step's owner.
+// Data belongs to the step's owner. Line is the step's own sentence, kept so a
+// player is shown only the sentences of the changes made to their hero, never
+// the other lines of a run that also touched a Director's hidden tracker.
 type UndoStep struct {
 	Step   int             `json:"step"`
 	Action string          `json:"action"`
+	Line   string          `json:"line,omitempty"`
 	Data   json.RawMessage `json:"data"`
 }
+
+// undoableStatus is whether a run in this status can hold something to take
+// back: a failed run does when a step before the failing one changed something.
+func undoableStatus(status string) bool { return status == RunDone || status == RunFailed }
+
+// cardSourcePrefix is how the sheet step words a change that came from a card;
+// only such a source is named to a player.
+const cardSourcePrefix = "card: "
 
 // changeWindow is how far back a hero's recent changes reach, and the
 // runs listed are cut at changeLimit (one more is read to say so).
@@ -72,8 +84,9 @@ func (s *service) undoAct(r Run, st UndoStep, v Viewer) Act {
 }
 
 // mayUndo says whether a person may take a run back: a Director always, and
-// otherwise only the person whose move set it off, when the owner of every
-// step that can be undone says that person may.
+// otherwise only the person whose move set it off, when the event is a
+// player's own move (a card play, not a tracker rule dealt to them), the run
+// is done and the owner of every step that can be undone says that person may.
 func (s *service) mayUndo(ctx context.Context, r Run, v Viewer) bool {
 	if v.Director {
 		return true
@@ -81,12 +94,16 @@ func (s *service) mayUndo(ctx context.Context, r Run, v Viewer) bool {
 	if v.UserID == "" || v.UserID != r.CreatedBy {
 		return false
 	}
+	if ev, ok := s.reg.event(r.Rule.When.Event); !ok || !ev.PlayerUndo {
+		return false
+	}
 	// An undone run keeps no steps; its own player still hears "already undone"
 	// rather than "nothing here".
 	if r.UndoneAt != nil {
 		return true
 	}
-	if len(r.Undo) == 0 {
+	// A run that stopped part way is the Director's to judge.
+	if r.Status != RunDone || len(r.Undo) == 0 {
 		return false
 	}
 	for _, st := range r.Undo {
@@ -108,7 +125,7 @@ func (s *service) mayUndo(ctx context.Context, r Run, v Viewer) bool {
 // back with what is left, so a second try does not repeat what was done.
 // Someone who may not undo it is told there is nothing, as for any run they
 // may not see.
-func (s *service) Undo(ctx context.Context, campaignID, id string, v Viewer) (*RunView, error) {
+func (s *service) Undo(ctx context.Context, campaignID, id string, v Viewer) (*UndoOutcome, error) {
 	if s.runs == nil || !validToken(id) {
 		return nil, errNotFound("change")
 	}
@@ -122,7 +139,7 @@ func (s *service) Undo(ctx context.Context, campaignID, id string, v Viewer) (*R
 	if r.UndoneAt != nil {
 		return nil, errConflictMsg("this change was already undone")
 	}
-	if r.Status != RunDone || len(r.Undo) == 0 {
+	if !undoableStatus(r.Status) || len(r.Undo) == 0 {
 		return nil, errConflictMsg("this change can't be undone")
 	}
 	// The work after the claim must outlive a closed tab, or a half-undone
@@ -137,6 +154,7 @@ func (s *service) Undo(ctx context.Context, campaignID, id string, v Viewer) (*R
 	}
 	left := append([]UndoStep(nil), r.Undo...)
 	lines := append([]string{}, r.Lines...)
+	var undone []string
 	for len(left) > 0 {
 		st := left[len(left)-1]
 		line, err := s.undoStep(ctx, r, st, v)
@@ -150,18 +168,52 @@ func (s *service) Undo(ctx context.Context, campaignID, id string, v Viewer) (*R
 			}
 			return nil, errInternal(err)
 		}
-		if line != "" {
-			lines = append(lines, "Undone: "+line)
+		for _, l := range splitLine(line) {
+			lines = append(lines, "Undone: "+l)
+			undone = append(undone, l)
 		}
 		left = left[:len(left)-1]
 	}
+	// Every step is back, so the undo happened and the claim stands; only the
+	// run's last line is lost. Answering an error would send a retry that can
+	// only meet "already undone".
 	if err := s.runs.FinishUndo(ctx, campaignID, r.ID, lines); err != nil {
-		return nil, errInternal(err)
+		slog.Error("homebrew: an undo finished but its run could not be updated", slog.String("campaign_id", campaignID), slog.String("run", r.ID), slog.Any("error", err))
 	}
 	now := time.Now().UTC()
 	r.Lines, r.Undo, r.UndoneAt, r.UndoneBy = lines, nil, &now, v.UserID
-	out := s.view(r)
-	return &out, nil
+	if v.Director {
+		view := s.view(r)
+		return &UndoOutcome{Run: &view}, nil
+	}
+	if undone == nil {
+		undone = []string{}
+	}
+	return &UndoOutcome{Reply: &UndoReply{ID: r.ID, Lines: undone, Undone: true}}, nil
+}
+
+// UndoReply is all a person who is not a Director is told of an undo: the run's
+// id and the sentences that were taken back. The rule, its recipe and what set
+// it off are the Director's.
+type UndoReply struct {
+	ID     string   `json:"id"`
+	Lines  []string `json:"lines"`
+	Undone bool     `json:"undone"`
+}
+
+// UndoOutcome is an undo's answer: the Director's run view, or a player's
+// UndoReply. Exactly one is set.
+type UndoOutcome struct {
+	Run   *RunView
+	Reply *UndoReply
+}
+
+// Body is what the handler sends.
+func (o *UndoOutcome) Body() any {
+	if o.Run != nil {
+		return o.Run
+	}
+	return o.Reply
 }
 
 // undoStep asks one step's owner to take it back.
@@ -185,7 +237,8 @@ func (s *service) SheetChanges(ctx context.Context, campaignID, heroID string, v
 			return nil, errNotFound("hero")
 		}
 	}
-	runs, err := s.runs.ListUndoable(ctx, campaignID, heroID, time.Now().UTC().Add(-changeWindow), changeLimit+1)
+	// A run that stopped part way is shown to a Director only.
+	runs, err := s.runs.ListUndoable(ctx, campaignID, heroID, time.Now().UTC().Add(-changeWindow), changeLimit+1, v.Director)
 	if err != nil {
 		return nil, errInternal(err)
 	}
@@ -195,6 +248,9 @@ func (s *service) SheetChanges(ctx context.Context, campaignID, heroID string, v
 	}
 	for _, r := range runs {
 		c := SheetChange{ID: r.ID, Lines: r.Lines, At: r.CreatedAt, CanUndo: s.mayUndo(ctx, r, v)}
+		if !v.Director {
+			c.Lines = stepLines(r)
+		}
 		if c.Lines == nil {
 			c.Lines = []string{}
 		}
@@ -202,6 +258,9 @@ func (s *service) SheetChanges(ctx context.Context, campaignID, heroID string, v
 			c.At = *r.DoneAt
 		}
 		c.Source = s.creditOf(r)
+		if !v.Director && !strings.HasPrefix(c.Source, cardSourcePrefix) {
+			c.Source = ""
+		}
 		c.Marks = s.marksOf(r)
 		if r.CreatedBy != "" {
 			c.By = s.nameOf(ctx, campaignID, r.CreatedBy)
@@ -209,6 +268,29 @@ func (s *service) SheetChanges(ctx context.Context, campaignID, heroID string, v
 		out.Changes = append(out.Changes, c)
 	}
 	return out, nil
+}
+
+// splitLine is the sentences of a step's one line: an action that did several
+// things on one call (a card's effects) puts each on its own line of the
+// answer, separated by a newline. An empty line says nothing.
+func splitLine(line string) []string {
+	var out []string
+	for _, l := range strings.Split(line, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// stepLines are the sentences of a run's undoable steps alone: what changed the
+// hero's sheet, and nothing the run's other steps said.
+func stepLines(r Run) []string {
+	out := []string{}
+	for _, st := range r.Undo {
+		out = append(out, splitLine(st.Line)...)
+	}
+	return out
 }
 
 // creditOf words where a run's undoable steps came from, from the first

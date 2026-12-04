@@ -359,7 +359,7 @@ func registerDecksHomebrew(reg *homebrew.Registry, st *decksStory) error {
 	}
 	regs := []func() error{
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: names, Check: checkCardPlayed, Match: cardMatches, Share: shareCardPlayed})
+			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: names, Check: checkCardPlayed, Match: cardMatches, Share: shareCardPlayed, PlayerUndo: true})
 		},
 		func() error {
 			return reg.RegisterEvent(homebrew.EventDef{Name: cardDrawnEvent, Label: "A card is drawn", Fields: names, Check: checkCardNames, Match: cardMatches})

@@ -355,6 +355,27 @@ func TestKeepAndDeckCopyCarryTheRule(t *testing.T) {
 	}
 }
 
+// A keep has committed by the time its rule is copied, so a request that was
+// cancelled meanwhile (a closed tab) must not leave the kept card without it.
+func TestKeepCopiesTheRuleEvenIfTheRequestWasCancelled(t *testing.T) {
+	w := newEffectsWorld(t)
+	_, copyID := w.cardInHand("A", "h-tam", num("surges", 2))
+	target := w.fixture.deck("Elsewhere", KindHero, nil)
+	ctx, cancel := context.WithCancel(bg)
+	cancel()
+	_, err := w.svc.Act(ctx, camp, w.deck, copyID, "keep", w.dir, ActInput{TargetDeckID: target})
+	w.must(err)
+	for _, c := range w.repo.cards {
+		if c.DeckID == target {
+			if got := w.ruleEffects(c.ID); len(got) != 1 {
+				t.Fatalf("kept card rule = %+v, want the copy of its rule", got)
+			}
+			return
+		}
+	}
+	t.Fatal("no card was kept")
+}
+
 // A copied card the Workshop refuses is still copied, and the report says so.
 func TestACopyTheWorkshopRefusesIsReported(t *testing.T) {
 	w := newEffectsWorld(t)
