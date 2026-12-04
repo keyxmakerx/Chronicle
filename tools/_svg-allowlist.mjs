@@ -40,6 +40,18 @@ export function allow(slug, tags, elements, attributes, ok = () => true) {
   }
 }
 
+// True when the first tag opens an element that holds every other tag, so the
+// last tag is its own close and nothing sits beside it.
+export function wraps(tags, name) {
+  if (!tags.length || tags[0].close || tags[0].empty || tags[0].name !== name) return false;
+  let depth = 0;
+  for (let k = 0; k < tags.length; k++) {
+    if (!tags[k].empty) depth += tags[k].close ? -1 : 1;
+    if (depth === 0) return k === tags.length - 1;
+  }
+  return false;
+}
+
 export function writeTags(tags) {
   return tags.map((t) => t.close ? `</${t.name}>` : `<${t.name}${t.attrs.map(([k, v]) => ` ${k}="${v}"`).join('')}${t.empty ? '/' : ''}>`).join('');
 }

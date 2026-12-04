@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readTags, allow, writeTags } from './_svg-allowlist.mjs';
+import { readTags, allow, writeTags, wraps } from './_svg-allowlist.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'chatgpt/from-chatgpt/fifty-asset-ideas/assets/buildings');
@@ -20,7 +20,7 @@ for (const slug of readdirSync(src).sort()) {
   const recipe = JSON.parse(readFileSync(join(src, slug, 'recipe.json'), 'utf8'));
   const tags = readTags(slug, svg);
   allow(slug, tags, ALLOWED, ATTRS, inDrawing);
-  if (tags[0].name !== 'svg' || tags.slice(1, -1).some((t) => t.name === 'svg')) throw new Error(`${slug}: not a single svg`);
+  if (!wraps(tags, 'svg') || tags.slice(1, -1).some((t) => t.name === 'svg')) throw new Error(`${slug}: not a single svg`);
   out[slug] = { name: recipe.name, body: writeTags(tags.slice(1, -1)) };
 }
 const js = `/**

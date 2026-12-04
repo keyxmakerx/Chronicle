@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readTags, allow, writeTags } from './_svg-allowlist.mjs';
+import { readTags, allow, writeTags, wraps } from './_svg-allowlist.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'chatgpt/from-chatgpt/fifty-asset-ideas/assets/buildings');
@@ -26,7 +26,12 @@ function pathBox(slug, d, add) {
   while (i < parts.length) {
     if (/[A-Za-z]/.test(parts[i])) { cmd = parts[i++]; if (!(cmd.toUpperCase() in ARGS)) throw new Error(`${slug}: path command ${cmd} is not measured`); }
     const C = cmd.toUpperCase(), rel = cmd !== C, n = ARGS[C];
-    if (C === 'Z') { x = sx; y = sy; continue; }
+    if (C === 'Z') {
+      x = sx; y = sy; add(x, y);
+      // Z takes no numbers, so a number after it would never be consumed.
+      if (i < parts.length && !/[A-Za-z]/.test(parts[i])) throw new Error(`${slug}: a number follows Z`);
+      continue;
+    }
     const v = parts.slice(i, i + n).map(Number); i += n;
     if (v.length < n || v.some(Number.isNaN)) throw new Error(`${slug}: path data ends early`);
     if (C === 'H') x = rel ? x + v[0] : v[0];
@@ -61,11 +66,11 @@ for (const slug of readdirSync(src).sort()) {
   const tags = readTags(slug, readFileSync(join(src, slug, 'room-prop.svg'), 'utf8').trim());
   allow(slug, tags, ALLOWED, ATTRS, noUrl);
   const label = (tags[0].attrs.find(([k]) => k === 'aria-label') || [])[1] || '';
-  if (tags[0].name !== 'svg' || !SAFE_LABEL.test(label)) throw new Error(`${slug}: not a single labelled svg`);
+  if (!wraps(tags, 'svg') || !SAFE_LABEL.test(label)) throw new Error(`${slug}: not a single labelled svg`);
   const body = tags.slice(1, -1).map((t) => ({ ...t, attrs: t.attrs.filter(([k]) => k !== 'id') }));
   if (body.some((t) => t.name === 'svg' || t.attrs.some(([k]) => k === 'role' || k === 'aria-label' || k === 'viewBox' || k === 'xmlns'))) throw new Error(`${slug}: attributes of the svg itself inside the drawing`);
   // One translated group holds the whole drawing; nothing inside it moves again.
-  const move = body[0] && body[0].name === 'g' && /^translate\((-?[\d.]+)[ ,](-?[\d.]+)\)$/.exec((body[0].attrs.find(([k]) => k === 'transform') || [])[1] || '');
+  const move = wraps(body, 'g') && /^translate\((-?[\d.]+)[ ,](-?[\d.]+)\)$/.exec((body[0].attrs.find(([k]) => k === 'transform') || [])[1] || '');
   if (!move || body.slice(1).some((t) => t.attrs.some(([k]) => k === 'transform'))) throw new Error(`${slug}: the drawing is not one translated group`);
   const [bx, by, bw, bh] = measure(slug, body.slice(1, -1));
   props[slug] = { label, body: writeTags(body), box: [bx + Number(move[1]), by + Number(move[2]), bw, bh] };

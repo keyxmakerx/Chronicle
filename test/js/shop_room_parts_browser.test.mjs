@@ -123,7 +123,8 @@ async function standing(ctx, theme) {
   const got = await p.evaluate((names) => {
     const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
     const svg = document.querySelector('.src-svg'), win = svg.querySelector('[data-k="window"] rect, [data-k="window"] path, [data-k="window"] circle');
-    return { room: box(svg), window: win ? box(win) : null, pieces: names.map((n) => svg.querySelector('[data-mvk="' + n + '"] [role="img"]')).filter(Boolean).map(box) };
+    return { room: box(svg), window: win ? box(win) : null, pieces: names.map((n) => svg.querySelector('[data-mvk="' + n + '"] [role="img"]')).filter(Boolean).map(box),
+      props: Object.fromEntries(names.map((n) => [n, svg.querySelector('[data-mvk="' + n + '"]')]).filter((e) => e[1]).map((e) => [e[0], box(e[1])])) };
   }, theme.props);
   await p.close();
   return got;
@@ -144,6 +145,10 @@ test('drawn pieces stand apart under the window, two at most, one by a doorway, 
   }
   assert.equal((await standing(ctx, theme('doorway', 'shelves', ['salt-archive', 'flood-bell-station']))).pieces.length, 1, 'one piece beside a doorway');
   assert.equal((await standing(ctx, theme('window-right', 'domes', ['salt-archive']))).pieces.length, 0, 'none behind domes');
+  const tall = await standing(ctx, theme('window-right', 'shelves', ['orrery', 'salt-archive', 'flood-bell-station']));
+  assert.equal(tall.pieces.length, 1, 'one piece beside a tall prop at the counter end');
+  assert.ok(tall.props.orrery && apart(tall.pieces[0], tall.props.orrery), 'the piece makes way for the tall prop');
+  assert.equal((await standing(ctx, theme('doorway', 'shelves', ['orrery', 'salt-archive']))).pieces.length, 0, 'no piece between a doorway and a tall prop');
 });
 
 test('the builder offers every starter, applies one from a pack, and stops at 24 props', { skip, timeout: 120000 }, async (t) => {

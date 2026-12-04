@@ -3,7 +3,7 @@
 // tags, so a hostile file from the ChatGPT exchange stops the build.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readTags, allow, writeTags } from '../../tools/_svg-allowlist.mjs';
+import { readTags, allow, writeTags, wraps } from '../../tools/_svg-allowlist.mjs';
 
 const EL = new Set(['svg', 'g', 'path', 'rect']);
 const AT = new Set(['d', 'fill', 'x', 'y', 'width', 'height', 'viewBox']);
@@ -30,4 +30,13 @@ test('script, events, text, comments, entities and broken nesting are refused', 
     '<svg></g></svg>',
     '<svg><path d="M0 0" / ></svg>x',
   ]) assert.throws(() => read(bad), Error, bad);
+});
+test('one element has to hold the whole drawing', () => {
+  const w = (s, n = 'svg') => wraps(readTags('t', s), n);
+  assert.equal(w('<svg><g><path d="M0 0"/></g></svg>'), true);
+  assert.equal(w('<svg/>'), false);
+  assert.equal(w('<svg></svg><svg></svg>'), false);
+  assert.equal(w('<svg/><path d="M0 0"/>'), false);
+  assert.equal(w('<g></g>'), false);
+  assert.equal(w('<g></g><path d="M0 0"/>', 'g'), false);
 });

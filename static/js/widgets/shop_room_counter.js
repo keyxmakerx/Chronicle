@@ -1272,11 +1272,13 @@
      counter's left end from the wall inward; whatever does not fit is left
      out, never squeezed onto the goods. Standing pieces stand behind the
      counter on the opening's side: two side by side under a window, one
-     beside a doorway, none behind domes. */
+     beside a doorway, none behind domes, and they make way for a tall prop
+     at the counter's right end. */
   function cmPlace(t) {
     var out = {}, cur = 48, end = t.domes ? 0 : 290, orr = t.props.indexOf('orrery') >= 0;
     var np = t.props.filter(function (p) { return PROP_AT[p] && PROP_AT[p].at === 'piece'; }).length, ip = 0;
-    var stand = t.domes ? [] : t.sk.opening === 'doorway' ? [1100] : np === 1 ? [912] : [862, 1032];
+    var tall = !t.domes && t.props.some(function (p) { return PROP_AT[p] && PROP_AT[p].at === 'tallR'; }), door = t.sk.opening === 'doorway' && !t.air;
+    var stand = t.domes || (door && tall) ? [] : door ? [1100] : tall ? [880] : np === 1 ? [912] : [862, 1032];
     t.props.forEach(function (p) {
       var m = PROP_AT[p], a = m.at;
       if (a === 'cL') { if (cur + m.w <= end) { out[p] = { x: cur + m.w / 2, y: 492 }; cur += m.w + 6; } else out[p] = null; }
@@ -1296,7 +1298,8 @@
     return out;
   }
   function cmM(t, s) { return t.mir && s ? '<g transform="translate(1200,0) scale(-1,1)">' + s + '</g>' : s; }
-  var CM_SLOTS = { cL: [44, 400, 242, 100, 'Counter, left end'], tallR: [1040, 150, 150, 330, 'Counter, right end'], wallR: [1076, 56, 110, 330, 'Wall by the opening'], ceil: [500, 30, 680, 110, 'Beam'], air: [440, 300, 140, 90, 'In the air'], ladder: [476, 90, 84, 360, 'Against the shelves'], lane: [806, 340, 200, 100, 'Out in the lane'], over: [760, 392, 210, 46, 'Whole room'], piece: [800, 318, 370, 152, 'Standing pieces'] };
+  // Standing pieces come first, so the smaller slots they cover stay on top while placing.
+  var CM_SLOTS = { piece: [800, 318, 370, 152, 'Standing pieces'], cL: [44, 400, 242, 100, 'Counter, left end'], tallR: [1040, 150, 150, 330, 'Counter, right end'], wallR: [1076, 56, 110, 330, 'Wall by the opening'], ceil: [500, 30, 680, 110, 'Beam'], air: [440, 300, 140, 90, 'In the air'], ladder: [476, 90, 84, 360, 'Against the shelves'], lane: [806, 340, 200, 100, 'Out in the lane'], over: [760, 392, 210, 46, 'Whole room'] };
 
   /* ---- The view itself: layers from the back forward, then the same play
      as the plain counter. ---- */
