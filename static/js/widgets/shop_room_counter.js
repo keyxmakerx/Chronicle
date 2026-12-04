@@ -1270,9 +1270,13 @@
 
   /* Where each prop lands, from the skeleton alone. Counter props fill the
      counter's left end from the wall inward; whatever does not fit is left
-     out, never squeezed onto the goods. */
+     out, never squeezed onto the goods. Standing pieces stand behind the
+     counter on the opening's side: two side by side under a window, one
+     beside a doorway, none behind domes. */
   function cmPlace(t) {
     var out = {}, cur = 48, end = t.domes ? 0 : 290, orr = t.props.indexOf('orrery') >= 0;
+    var np = t.props.filter(function (p) { return PROP_AT[p] && PROP_AT[p].at === 'piece'; }).length, ip = 0;
+    var stand = t.domes ? [] : t.sk.opening === 'doorway' ? [1100] : np === 1 ? [912] : [862, 1032];
     t.props.forEach(function (p) {
       var m = PROP_AT[p], a = m.at;
       if (a === 'cL') { if (cur + m.w <= end) { out[p] = { x: cur + m.w / 2, y: 492 }; cur += m.w + 6; } else out[p] = null; }
@@ -1280,6 +1284,7 @@
       else if (a === 'wallR') out[p] = p === 'banner' && orr ? null : { x: 1130, y: 0 };
       else if (a === 'ladder') out[p] = t.domes ? null : { x: 0, y: 0 };
       else if (a === 'lane') out[p] = t.air ? { x: 860, y: 372 } : t.sk.opening === 'doorway' ? { x: 910, y: 438 } : null;
+      else if (a === 'piece') { out[p] = ip < stand.length ? { x: stand[ip], y: 470 } : null; ip++; }
       else if (a === 'over') out[p] = { x: 0, y: 0 };
       else out[p] = { x: 0, y: 0 };
     });
@@ -1291,7 +1296,7 @@
     return out;
   }
   function cmM(t, s) { return t.mir && s ? '<g transform="translate(1200,0) scale(-1,1)">' + s + '</g>' : s; }
-  var CM_SLOTS = { cL: [44, 400, 242, 100, 'Counter, left end'], tallR: [1040, 150, 150, 330, 'Counter, right end'], wallR: [1076, 56, 110, 330, 'Wall by the opening'], ceil: [500, 30, 680, 110, 'Beam'], air: [440, 300, 140, 90, 'In the air'], ladder: [476, 90, 84, 360, 'Against the shelves'], lane: [806, 340, 200, 100, 'Out in the lane'], over: [760, 392, 210, 46, 'Whole room'] };
+  var CM_SLOTS = { cL: [44, 400, 242, 100, 'Counter, left end'], tallR: [1040, 150, 150, 330, 'Counter, right end'], wallR: [1076, 56, 110, 330, 'Wall by the opening'], ceil: [500, 30, 680, 110, 'Beam'], air: [440, 300, 140, 90, 'In the air'], ladder: [476, 90, 84, 360, 'Against the shelves'], lane: [806, 340, 200, 100, 'Out in the lane'], over: [760, 392, 210, 46, 'Whole room'], piece: [800, 318, 370, 152, 'Standing pieces'] };
 
   /* ---- The view itself: layers from the back forward, then the same play
      as the plain counter. ---- */
@@ -1313,10 +1318,11 @@
     function mvOn(name) { return edit ? ' data-mvon="1" tabindex="0" role="button" aria-label="' + esc(name) + ': drag to move it, arrow keys to nudge it"' : ''; }
     function mvTag(m, name, handle) { return ' data-mvk="' + m.k + '"' + (handle === false ? '' : mvOn(name)) + mvAttr(m); }
     if (!D.counterTop) SL = SL.map(function (q) { return [DM.cx + DM.dx + (q[0] - DM.cx) * DM.s, DM.cy + DM.dy + (q[1] - DM.cy) * DM.s, q[2] * DM.s, q[3]]; });
-    // A prop's centre: its slot's, or for a prop lined up along the counter, its own place there.
+    // A prop's centre: its slot's, or for a prop with a place of its own (along the counter, a standing piece), that place.
     function propC(p, mirror) {
       var at = PROP_AT[p].at, q = CM_SLOTS[at] || [0, 0, 1200, 700], pp = P[p];
       if (at === 'cL' && pp) return [mirror ? t.mx(pp.x) : pp.x, pp.y - 40];
+      if (at === 'piece' && pp) return [mirror ? t.mx(pp.x) : pp.x, pp.y - (PROP_AT[p].h || 120) / 2];
       var x = q[0] + q[2] / 2;
       return [mirror && at !== 'over' && at !== 'air' && at !== 'lane' ? 1200 - x : x, q[1] + q[3] / 2];
     }
@@ -1474,6 +1480,7 @@
         if (k === 'ladder' && t.domes) return;
         if (k === 'cL' && t.domes) return;
         if (k === 'tallR' && t.domes) return;
+        if (k === 'piece' && t.domes) return;
         if (k !== 'over' && k !== 'air' && k !== 'lane' && t.mir) x = 1200 - q[0] - q[2];
         s += '<g><rect class="cm-slot" data-slot="' + k + '" tabindex="0" role="button" aria-label="' + q[4] + ': place the chosen prop here" x="' + x + '" y="' + q[1] + '" width="' + q[2] + '" height="' + q[3] + '" rx="9"/><text class="cm-slotl" x="' + (x + 8) + '" y="' + (q[1] + 16) + '">' + q[4] + '</text></g>';
       });
