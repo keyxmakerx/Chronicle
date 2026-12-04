@@ -7,7 +7,9 @@ package auth
 import (
 	"strconv"
 
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
 // SignInCheckPage lists each held sign-in with Keep and Remove. The only way
@@ -32,7 +34,7 @@ templ SignInCheckPage(csrfToken, redirect string, held []HeldSignIn) {
 								if h.Email != "" {
 									<span class="block text-xs text-fg-muted truncate">Linked with { h.Email }</span>
 								}
-								<span class="block text-xs text-fg-muted">Linked { h.LinkedAt.Format("2 Jan 2006") }</span>
+								<span class="block text-xs text-fg-muted">Linked @components.Date(h.LinkedAt, timeutil.DateShort)</span>
 							</span>
 							@signInCheckForm("/account/sign-in/check/keep", "Keep", "btn-primary text-sm", csrfToken, redirect, h.ID)
 							@signInCheckForm("/account/sign-in/check/remove", "Remove", "btn-secondary text-sm", csrfToken, redirect, h.ID)
