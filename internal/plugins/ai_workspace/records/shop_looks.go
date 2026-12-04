@@ -443,6 +443,7 @@ var (
 	frontSigns   = with(wordsOf("hang", "board", "banner"), "hanging", "hang", "hanging sign", "hang", "fascia", "board")
 	frontWares   = wordsOf("bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb")
 	frontIcons   = with(wordsOf("bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb"), "none", "")
+	frontFacades = with(wordsOf("bridgekeeper-s-kitchen", "flood-bell-station", "night-parcel-office", "quiet-foundry", "rooftop-seed-bank", "salt-archive", "shutter-theatre", "skyline-survey-house", "the-returning-well", "threefold-bathhouse"), "none", "")
 	frontClosed  = wordsOf("shutters", "curtains", "boards", "board", "dark")
 )
 
@@ -458,6 +459,7 @@ func (StorefrontKind) Name() string  { return "storefront" }
 func (StorefrontKind) Label() string { return "Storefront" }
 func (StorefrontKind) Doc() string {
 	return "How a shop's front looks on the Shops street, matched by `shop` (the shop's page name). Keys, each optional: " +
+		"`facade` (a drawn building: bridgekeeper-s-kitchen, flood-bell-station, night-parcel-office, quiet-foundry, rooftop-seed-bank, salt-archive, shutter-theatre, skyline-survey-house, the-returning-well, threefold-bathhouse, or none to build the front from the keys below; while a facade is set the keys below are kept but not drawn), " +
 		"`style` (timber, stone, plaster, painted), `colour` (the walls, as `#rrggbb`), `trim` (`#rrggbb` or none), " +
 		"`awning` (none, plain, stripe) and `awning_colour`, `sign` (hang, a swinging board; board, over the door; banner), " +
 		"`sign_words` (at most 24 characters in place of the shop's name; none for the name), `sign_picture` (bottle, sword, scroll, gem, bread, shield, hammer, herb, or none), " +
@@ -505,7 +507,7 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 		words      map[string]string
 	}{
 		{"style", "style", frontStyles}, {"awning", "awning", frontAwnings}, {"sign", "sign", frontSigns},
-		{"sign_picture", "icon", frontIcons}, {"closed", "closed", frontClosed},
+		{"sign_picture", "icon", frontIcons}, {"closed", "closed", frontClosed}, {"facade", "facade", frontFacades},
 	} {
 		if r.Has(f.key) {
 			v, err := pickWord(f.key, r.Str(f.key), f.words)
@@ -616,7 +618,7 @@ func hexColor(s string) bool {
 // frontBlock writes a storefront in the block's own keys.
 func frontBlock(shop string, raw json.RawMessage) string {
 	var f struct {
-		Style, Colour, Trim, Awning, AwningColour, Sign, Words, Icon, Closed, ShutterColour, CurtainColour, ClosedNote string
+		Facade, Style, Colour, Trim, Awning, AwningColour, Sign, Words, Icon, Closed, ShutterColour, CurtainColour, ClosedNote string
 		Wares                                                                                                          []string
 		Lamp                                                                                                           bool
 	}
@@ -625,7 +627,7 @@ func frontBlock(shop string, raw json.RawMessage) string {
 	}
 	var b strings.Builder
 	b.WriteString("---\nkind: storefront\nshop: " + quote(shop) + "\n")
-	for _, kv := range [][2]string{{"style", f.Style}, {"colour", f.Colour}, {"trim", f.Trim}, {"awning", f.Awning}, {"awning_colour", f.AwningColour},
+	for _, kv := range [][2]string{{"facade", f.Facade}, {"style", f.Style}, {"colour", f.Colour}, {"trim", f.Trim}, {"awning", f.Awning}, {"awning_colour", f.AwningColour},
 		{"sign", f.Sign}, {"sign_words", f.Words}, {"sign_picture", f.Icon}, {"closed", f.Closed}, {"shutter_colour", f.ShutterColour},
 		{"curtain_colour", f.CurtainColour}, {"closed_note", f.ClosedNote}} {
 		if kv[1] != "" {

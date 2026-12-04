@@ -27,7 +27,12 @@ var WARE={
  hammer:function(x,y){return '<rect x="'+(x-1.5)+'" y="'+(y-24)+'" width="3" height="24"/><rect x="'+(x-9)+'" y="'+(y-28)+'" width="18" height="8" rx="1"/>'},
  herb:function(x,y){return '<path d="M'+x+' '+y+'v-20M'+x+' '+(y-8)+'q-9-2-10-12q9 1 10 12M'+x+' '+(y-14)+'q9-2 10-12q-9 1-10 12" stroke-width="2" stroke="currentColor" fill="none"/>'}
 };
-function front(c,o){o=o||{};var u='sf'+(++uidN),base=c.colour||'#b98a5e',dark=mix(base,'#000000',.45),lite=mix(base,'#ffffff',.25),beam=mix(base,'#1a0f07',.7);
+/* facade draws a packaged building (ChronicleFacades, from shop_facades.js);
+   its ids are prefixed so several can share one page. */
+function facade(c){var F=window.ChronicleFacades,f=F&&F[c.facade];if(!f)return null;var u='fc'+(++uidN)+'-',
+ body=f.body.replace(/id="([\w-]+)"/g,'id="'+u+'$1"').replace(/url\(#([\w-]+)\)/g,'url(#'+u+'$1)');
+ return '<svg viewBox="0 0 240 236" role="img" aria-label="'+esc(c.name||f.name)+' storefront"><g class="facade">'+body+'</g></svg>'}
+function front(c,o){o=o||{};if(c.facade){var d=facade(c);if(d)return d}var u='sf'+(++uidN),base=c.colour||'#b98a5e',dark=mix(base,'#000000',.45),lite=mix(base,'#ffffff',.25),beam=mix(base,'#1a0f07',.7);
  var s='<svg viewBox="0 0 240 236" role="img" aria-label="'+esc(c.name)+' storefront"><defs>'+
  '<linearGradient id="'+u+'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#ffcf7a"/><stop offset="1" stop-color="#e0913a"/></linearGradient>'+
  '<radialGradient id="'+u+'l"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>'+
@@ -88,6 +93,7 @@ function front(c,o){o=o||{};var u='sf'+(++uidN),base=c.colour||'#b98a5e',dark=mi
  s+='</svg>';return s}
 function signIcon(k){var f=WARE[k]||WARE.bottle;return '<g fill="#f3d79b" color="#f3d79b" transform="translate(34 79) scale(.62) translate(-0 -0)">'+f(0,0)+'</g>'}
 var LISTS={
+ facade:['','bridgekeeper-s-kitchen','flood-bell-station','night-parcel-office','quiet-foundry','rooftop-seed-bank','salt-archive','shutter-theatre','skyline-survey-house','the-returning-well','threefold-bathhouse'],
  style:['timber','stone','plaster','painted'],
  awning:['none','plain','stripe'],
  sign:['hang','board','banner'],
@@ -100,7 +106,7 @@ function pick(v,list,d){return list.indexOf(v)>=0?v:d}
 function col(v,d){v=String(v||'').toLowerCase();return HEX.test(v)?v:d}
 /* clean returns a copy of c holding only listed values and real colours. */
 function clean(c){c=c||{};return {
- name:String(c.name||''),words:String(c.words||''),
+ facade:pick(c.facade,LISTS.facade,''), name:String(c.name||''),words:String(c.words||''),
  style:pick(c.style,LISTS.style,'timber'),colour:col(c.colour,'#b98a5e'),trim:col(c.trim,''),
  awning:pick(c.awning,LISTS.awning,'none'),awningColour:col(c.awningColour,''),
  sign:pick(c.sign,LISTS.sign,'hang'),icon:pick(c.icon,LISTS.icon,''),
