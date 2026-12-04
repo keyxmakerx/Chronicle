@@ -638,6 +638,10 @@ type apiCreateEntityRequest struct {
 	// uses this to auto-claim character entities at creation; manual
 	// API consumers can omit and let the player claim later via the UI.
 	OwnerUserID *string `json:"owner_user_id,omitempty"`
+	// ActingUserID names the member a Foundry player's create is for; it is
+	// judged as that member (see gateActingCreate). Absent keeps the key's own
+	// rights.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // CreateEntity creates a new entity in the campaign.
@@ -675,6 +679,12 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 	// Below Director the web form refuses a Director-only category, never
 	// makes a page hidden and never sets an owner; so does this route.
 	ctx := c.Request().Context()
+	if req.ActingUserID != "" {
+		if err := h.gateActingCreate(ctx, c.Param("id"), req.ActingUserID, req.EntityTypeID, req.IsPrivate, req.OwnerUserID); err != nil {
+			return err
+		}
+		noteSyncActor(c, req.ActingUserID)
+	}
 	belowDirector := h.visibilityRoleFor(ctx, c.Param("id"), key.UserID, h.resolveRole(c)) < int(campaigns.RoleOwner)
 	if belowDirector {
 		if et, err := h.entitySvc.GetEntityTypeByID(ctx, req.EntityTypeID); err == nil && et.DMOnly() {
@@ -782,6 +792,9 @@ type apiUpdateEntityRequest struct {
 	PlayerNotes       *string             `json:"player_notes"`
 	FieldsData        map[string]any      `json:"fields_data"`
 	ExpectedUpdatedAt *time.Time          `json:"expected_updated_at"`
+	// ActingUserID names the member a Foundry player's change is for, as on
+	// PUT /entities/:id/fields. Absent keeps the key's own rights.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // UpdateEntity updates an existing entity.
@@ -810,6 +823,15 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 	if v, ok := req.IsPrivate.Get(); ok && v != entity.IsPrivate && !gate.canHideOrShow(ctx, entity.CampaignID, userID, role) {
 		return apperror.NewForbidden("only the owner or a Co-DM can hide or show pages")
 	}
+
+	// A player's change comes in under the GM's key, so judge it as that
+	// player: ownership, hide/show and the pick check, as the fields route does.
+	fieldsPatch, verdict, err := h.judgeActingUpdate(ctx, entity, req.ActingUserID, req.IsPrivate, req.FieldsData)
+	if err != nil {
+		return err
+	}
+	req.FieldsData = fieldsPatch
+	noteSyncActor(c, req.ActingUserID)
 
 	// A writer below Director is served the player copy, so their save must
 	// not erase text that copy left out nor change GM-only field values.
@@ -849,12 +871,29 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	if req.ActingUserID != "" {
+		h.heroChanges.Changed(ctx, entity, req.ActingUserID, verdict.changes)
+		h.heroChanges.LevelRaised(ctx, entity, req.ActingUserID, verdict.raised)
+	}
 
 	noteSyncResource(c, updated.ID, updated.Name)
 	if err := h.viewerCopy(c, updated, h.visibilityRoleFor(ctx, updated.CampaignID, userID, role), userID); err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, updated)
+	if len(verdict.held) == 0 {
+		return c.JSON(http.StatusOK, updated)
+	}
+	// Held keys are reported, never silently dropped.
+	body, err := json.Marshal(updated)
+	if err != nil {
+		return apperror.NewInternal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err != nil {
+		return apperror.NewInternal(err)
+	}
+	out["held"] = heldKeysList(verdict.held)
+	return c.JSON(http.StatusOK, out)
 }
 
 // apiUpdateFieldsRequest is the JSON body for updating entity custom fields.
@@ -1089,6 +1128,9 @@ type syncRequest struct {
 	Since   *time.Time   `json:"since"`   // Pull entities modified after this time.
 	Cursor  string       `json:"cursor"`  // Opaque resume token from a previous response's next_cursor. Empty starts at the beginning.
 	Changes []syncChange `json:"changes"` // Batch of create/update/delete operations.
+	// ActingUserID names the member the whole batch is for unless a change
+	// names its own. Each change is then judged as that member.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // syncChange describes a single mutation in a sync batch.
@@ -1107,6 +1149,9 @@ type syncChange struct {
 	IsPrivate    patch.Field[bool]   `json:"is_private"`
 	Entry        patch.Field[string] `json:"entry"`
 	FieldsData   map[string]any      `json:"fields_data"`
+	// ActingUserID names the member this change is for; it overrides the
+	// request's. See syncRequest.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // syncResult describes the outcome of a single sync operation.
@@ -1115,6 +1160,8 @@ type syncResult struct {
 	EntityID string `json:"entity_id"`
 	Status   string `json:"status"` // "ok" or "error".
 	Error    string `json:"error,omitempty"`
+	// Held lists the field keys an acting player's change did not store.
+	Held []heldKey `json:"held,omitempty"`
 }
 
 // syncResponse is the full response from the sync endpoint.
@@ -1234,6 +1281,10 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 	var results []syncResult
 	for _, change := range req.Changes {
 		result := syncResult{Action: change.Action, EntityID: change.EntityID}
+		acting := change.ActingUserID
+		if acting == "" {
+			acting = req.ActingUserID
+		}
 
 		switch change.Action {
 		case "create":
@@ -1243,6 +1294,12 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 			// is_private is the exception: absent means "the client has no
 			// opinion", and must fall through to the campaign's default
 			// visibility rather than defaulting to false (public).
+			if acting != "" {
+				if err := h.gateActingCreate(ctx, campaignID, acting, change.EntityTypeID, change.IsPrivate, nil); err != nil {
+					result.Status, result.Error = "error", apperror.SafeMessage(err)
+					break
+				}
+			}
 			if err := h.checkFields(ctx, campaignID, change.EntityTypeID, nil, change.FieldsData); err != nil {
 				result.Status, result.Error = "error", apperror.SafeMessage(err)
 				break
@@ -1273,6 +1330,18 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 				// single-entity PUT: absent preserves, a present value
 				// writes. is_private absent yields a nil pointer, which the
 				// service preserves.
+				// A player's change is judged as that player, as on the
+				// single-entity PUT.
+				fieldsPatch, verdict, err := h.judgeActingUpdate(ctx, existing, acting, change.IsPrivate, change.FieldsData)
+				if err != nil {
+					result.Status, result.Error = "error", apperror.SafeMessage(err)
+					break
+				}
+				change.FieldsData = fieldsPatch
+				result.Held = heldKeysList(verdict.held)
+				if len(result.Held) == 0 {
+					result.Held = nil
+				}
 				// Same field handling as the single-entity PUT.
 				if change.FieldsData != nil {
 					if err := h.checkFields(ctx, campaignID, existing.EntityTypeID, existing.FieldsData, change.FieldsData); err != nil {
@@ -1280,7 +1349,7 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 						break
 					}
 				}
-				_, err := h.applyEntityUpdate(entities.WithSyncActor(ctx, h.resolveUserID(c)), change.EntityID, entities.UpdateEntityInput{
+				_, err = h.applyEntityUpdate(entities.WithSyncActor(ctx, h.resolveUserID(c)), change.EntityID, entities.UpdateEntityInput{
 					Name:      change.Name,
 					TypeLabel: change.TypeLabel,
 					ParentID:  change.ParentID,
@@ -1292,6 +1361,10 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 					result.Error = apperror.SafeMessage(err)
 				} else {
 					result.Status = "ok"
+					if acting != "" {
+						h.heroChanges.Changed(ctx, existing, acting, verdict.changes)
+						h.heroChanges.LevelRaised(ctx, existing, acting, verdict.raised)
+					}
 				}
 			}
 
@@ -1301,6 +1374,10 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 			if err != nil || existing.CampaignID != campaignID {
 				result.Status = "error"
 				result.Error = "entity not found"
+			} else if acting != "" && !h.actingIsDirector(ctx, campaignID, acting) {
+				// The web lets only the owner delete a page.
+				result.Status = "error"
+				result.Error = "only the owner or a Co-DM can delete pages"
 			} else {
 				if err := h.entitySvc.Delete(entities.WithSyncActor(ctx, h.resolveUserID(c)), change.EntityID); err != nil {
 					result.Status = "error"

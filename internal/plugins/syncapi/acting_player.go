@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
@@ -134,6 +135,92 @@ func (h *APIHandler) judgeActingPlayer(ctx context.Context, entity *entities.Ent
 		v.raised = entities.HeroLevelRaised(entity, patch)
 	}
 	return v, nil
+}
+
+// actingVisibilityRole is the visibility role (a Co-DM grant counts as Owner)
+// of the member a write names. A name that is not a member of the campaign is
+// refused, so the GM's key cannot be used to act as someone outside it.
+func (h *APIHandler) actingVisibilityRole(ctx context.Context, campaignID, actingUserID string) (int, error) {
+	member, err := h.campaignSvc.GetMember(ctx, campaignID, actingUserID)
+	if err != nil {
+		var ae *apperror.AppError
+		if errors.As(err, &ae) && ae.Code == http.StatusNotFound {
+			return 0, apperror.NewForbidden("that player isn't a member of this campaign")
+		}
+		return 0, err
+	}
+	if member == nil {
+		return 0, apperror.NewForbidden("that player isn't a member of this campaign")
+	}
+	return h.pageGate().visibilityRole(ctx, campaignID, actingUserID, int(member.Role)), nil
+}
+
+// actingIsDirector reports whether the named member is the owner or a Co-DM.
+// Anything unreadable counts as no, so a delete fails closed.
+func (h *APIHandler) actingIsDirector(ctx context.Context, campaignID, actingUserID string) bool {
+	role, err := h.actingVisibilityRole(ctx, campaignID, actingUserID)
+	return err == nil && role >= int(campaigns.RoleOwner)
+}
+
+// judgeActingUpdate applies the acting-member rules to a whole page update:
+// the member must own the page, may not hide or show it unless they are a
+// Director, and their field patch is cut to the keys that pass the pick check.
+// It returns the patch to store and the verdict (held keys, bell). With no
+// acting member it returns the patch untouched, so the plain sync is unchanged.
+func (h *APIHandler) judgeActingUpdate(ctx context.Context, entity *entities.Entity, actingUserID string, isPrivate patch.Field[bool], fields map[string]any) (map[string]any, actingVerdict, error) {
+	if actingUserID == "" {
+		return fields, actingVerdict{}, nil
+	}
+	verdict, err := h.judgeActingPlayer(ctx, entity, actingUserID, fields)
+	if err != nil {
+		return nil, verdict, err
+	}
+	if v, ok := isPrivate.Get(); ok && v != entity.IsPrivate {
+		role, err := h.actingVisibilityRole(ctx, entity.CampaignID, actingUserID)
+		if err != nil {
+			return nil, verdict, err
+		}
+		if role < int(campaigns.RoleOwner) {
+			return nil, verdict, apperror.NewForbidden("only the owner or a Co-DM can hide or show pages")
+		}
+	}
+	if len(verdict.held) == 0 || fields == nil {
+		return fields, verdict, nil
+	}
+	kept := make(map[string]any, len(fields))
+	for k, v := range fields {
+		if _, refused := verdict.held[k]; !refused {
+			kept[k] = v
+		}
+	}
+	return kept, verdict, nil
+}
+
+// gateActingCreate is the create check for a write that names a member: the
+// web lets only a Scribe or above add pages, and below Director refuses a
+// Director-only category, a hidden page and an owner, so a player's name on
+// the GM's key gets no more than that member would.
+func (h *APIHandler) gateActingCreate(ctx context.Context, campaignID, actingUserID string, typeID int, isPrivate patch.Field[bool], owner *string) error {
+	role, err := h.actingVisibilityRole(ctx, campaignID, actingUserID)
+	if err != nil {
+		return err
+	}
+	if role < int(campaigns.RoleScribe) {
+		return apperror.NewForbidden("only a Scribe or above can add pages")
+	}
+	if role >= int(campaigns.RoleOwner) {
+		return nil
+	}
+	if et, err := h.entitySvc.GetEntityTypeByID(ctx, typeID); err == nil && et != nil && et.DMOnly() {
+		return apperror.NewForbidden("only the owner or a Co-DM can add pages to this category")
+	}
+	if v, ok := isPrivate.Get(); ok && v {
+		return apperror.NewForbidden("only the owner or a Co-DM can hide pages")
+	}
+	if owner != nil && *owner != "" {
+		return apperror.NewForbidden("only the owner or a Co-DM can set a page's owner")
+	}
+	return nil
 }
 
 // actingVerdict is how a player's write through the sync was judged: the
