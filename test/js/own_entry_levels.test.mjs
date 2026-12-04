@@ -182,6 +182,6 @@ test('a levels list that is not a table of rows rides back unchanged', () => {
 test('a give or choice of a kind the table does not know is named as a problem', () => {
   const d = OE.draftOf(klass([{ level: 2, gives: [{ kind: 'bogus', name: 'X' }], asks: [{ kind: 'nope', count: 1, from: ['a'] }] }]), field);
   const msgs = OE.levelProblems(d.levels, 10).map((p) => p[0]).join(' | ');
-  assert.match(msgs, /gift has a kind the table does not know: bogus/);
+  assert.match(msgs, /gives has a kind the table does not know: bogus/);
   assert.match(msgs, /choice has a kind the table does not know: nope/);
 });
