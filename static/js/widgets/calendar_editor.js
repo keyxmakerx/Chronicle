@@ -97,7 +97,23 @@
     this.editing = false;
     this.selection = {}; // dayKey -> true, edit-mode multi-select
     this.anchorKey = null; // for shift-click range select
+    this._undo = [];
   }
+
+  // The view outlives its mounts: what the editor puts on it comes off again.
+  CalendarEditor.prototype._set = function (name, fn) {
+    var view = this.view, own = Object.prototype.hasOwnProperty.call(view, name), prev = view[name];
+    view[name] = fn;
+    this._undo.push(function () {
+      if (view[name] !== fn) return;
+      if (own) view[name] = prev; else delete view[name];
+    });
+  };
+
+  CalendarEditor.prototype.destroy = function () {
+    while (this._undo.length) this._undo.pop()();
+    if (this.view._editor === this) this.view._editor = null;
+  };
 
   CalendarEditor.prototype.install = function () {
     this.view._editor = this;
@@ -215,7 +231,11 @@
     if (gen) $('#edGen', deck).addEventListener('click', function () { self._openWeather(); });
     // The grid's foot, the shift tray and toasts keep clear of the drawer.
     var measure = function () { view.calEl.style.setProperty('--deckH', self.drawer.offsetHeight + 'px'); };
-    if (window.ResizeObserver) new ResizeObserver(measure).observe(this.drawer);
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(measure);
+      ro.observe(this.drawer);
+      this._undo.push(function () { ro.disconnect(); });
+    }
     measure();
     this._paintDeck();
   };
@@ -500,11 +520,11 @@
     var self = this, view = this.view;
     ['renderHeader', '_paintMonth'].forEach(function (name) {
       var original = view[name];
-      view[name] = function () {
+      self._set(name, function () {
         var r = original.apply(this, arguments);
         if (view._editor === self) self._decorateGrid();
         return r;
-      };
+      });
     });
   };
 
@@ -610,6 +630,7 @@
     };
     // Capture phase so it runs ahead of the view's own document handler.
     document.addEventListener('keydown', onEsc, true);
+    this._undo.push(function () { document.removeEventListener('keydown', onEsc, true); });
   };
 
   CalendarEditor.prototype._rangeBetween = function (a, b) {
@@ -1118,7 +1139,7 @@
   // ------------------------------------------------------------------
   CalendarEditor.prototype._wrapEvpRendering = function () {
     var self = this, view = this.view, original = view._evpHTML.bind(view);
-    view._evpHTML = function (ev, day) {
+    this._set('_evpHTML', function (ev, day) {
       var html = original(ev, day);
       var canDelete = view.role >= ROLE_OWNER;
       // Looking, the footer gives way to one quiet way into Edit for this event.
@@ -1126,7 +1147,7 @@
         self._occurrenceHTML(ev) + '<div class="efoot"><button type="button" class="btn quiet" data-edit-event="' + esc(ev.id) + '"><i class="fa-solid fa-pencil"></i> Edit</button><span class="sp"></span>' +
         (canDelete ? '<button type="button" class="btn danger" data-delete-event="' + esc(ev.id) + '"><i class="fa-solid fa-trash"></i> Delete</button>' : '') + '</div>';
       return html.replace('<!--EVP_FOOT-->', foot);
-    };
+    });
   };
 
   // "Move this one / Skip this one / Undo" for the date the card was opened
@@ -1433,7 +1454,7 @@
 
   CalendarEditor.prototype._wrapMvRendering = function () {
     var self = this, view = this.view, original = view._mvHTML.bind(view);
-    view._mvHTML = function () {
+    this._set('_mvHTML', function () {
       var html = original();
       if (!view.canAuthorDmOnly) return html;
       var moon = view.moonById(view.mvMoonId) || (view.cal.moons || [])[0];
@@ -1441,8 +1462,8 @@
       var toggle = '<div class="sw mvshow" style="margin-top:10px"><span>Shown to players<small>Hide a moon while it is still a secret.</small></span>' +
         '<button type="button" class="tog" role="switch" aria-checked="' + !moon.hidden_from_players + '" data-toggle-moon="' + moon.id + '"></button></div>';
       return html.replace('<div class="mvstrip">', toggle + '<div class="mvstrip">');
-    };
-    if (view.canAuthorDmOnly) view._mvDirectorHTML = function (moon, day) { return self._moonHandHTML(moon, day); };
+    });
+    if (view.canAuthorDmOnly) this._set('_mvDirectorHTML', function (moon, day) { return self._moonHandHTML(moon, day); });
   };
 
   // _moonStateSil draws a state the way the grid draws a day in it.
@@ -1584,16 +1605,16 @@
     var self = this, view = this.view;
     if (!view.canAuthorDmOnly) return;
     this._eraFormFor = undefined; // undefined = list mode, 'new' = create, <id> = edit
-    view.showFlap = function () {
+    this._set('showFlap', function () {
       self._eraFormFor = undefined;
       view._showFlapHTML(self._eraManagerHTML());
-    };
+    });
     // The era panel's "Edit eras" lands here: edit mode on, then the
     // manager folds out of the strip's Eras button once it is showing.
-    view.openEraManager = function () {
+    this._set('openEraManager', function () {
       if (!self.editing) self.setEditing(true);
       requestAnimationFrame(function () { if (view._pf.state === 'closed') view.showFlap(); });
-    };
+    });
   };
 
   CalendarEditor.prototype._refreshFlap = function () {
@@ -1911,7 +1932,7 @@
   // not a function" the instant a canEdit viewer loads the page.
   // Pure helpers, exposed for test/js/calendar_paint_weather.test.mjs.
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { soleChosen: soleChosen, dayInput: dayInput, lockState: lockState, lockButtonHTML: lockButtonHTML, weatherBatches: weatherBatches, WEATHER_BATCH: WEATHER_BATCH };
+    module.exports = { CalendarEditor: CalendarEditor, soleChosen: soleChosen, dayInput: dayInput, lockState: lockState, lockButtonHTML: lockButtonHTML, weatherBatches: weatherBatches, WEATHER_BATCH: WEATHER_BATCH };
   }
 
   var mount = document.querySelector('[data-widget="calendar_view"]');

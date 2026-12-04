@@ -1662,6 +1662,12 @@
     },
 
     destroy: function (el) {
+      if (this._editor) this._editor.destroy();
+      this._editor = null;
+      this._editorEl = null;
+      this.afterPaint = null;
+      this._weatherSheet = null; // its panel lives in the dock just removed
+      this._wxSettings = null;
       if (this._passes) this._passes.destroy();
       if (this.eraField) this.eraField.destroy();
       if (this._eraRO) this._eraRO.disconnect();
