@@ -12,6 +12,7 @@ func TestOpensAttention(t *testing.T) {
 		{"refused page save", SyncEvent{ReportedBy: reportedByChronicle, Direction: DirToChronicle, ResourceID: page, Call: "DELETE /entities/:entityID", Status: "403"}, true},
 		{"gone page", SyncEvent{ReportedBy: reportedByChronicle, Direction: DirToChronicle, ResourceID: page, Call: "PUT /entities/:entityID/fields", Status: "404"}, true},
 		{"bad picture", SyncEvent{ReportedBy: reportedByChronicle, Direction: DirToChronicle, ResourceID: page, Call: "PUT /entities/:entityID/image", Status: "422"}, true},
+		{"a refused page save opens", SyncEvent{ReportedBy: reportedByChronicle, Direction: DirToChronicle, ResourceID: page, Call: "PUT /entities/:entityID", Status: "403"}, true},
 		{"page clash is recorded by the handler", SyncEvent{ReportedBy: reportedByChronicle, Direction: DirToChronicle, ResourceID: page, Call: "PUT /entities/:entityID", Status: "409"}, false},
 		{"a held level-up is the hold working", SyncEvent{ReportedBy: reportedByChronicle, Direction: DirToChronicle, ResourceID: page, Call: "POST /entities/:entityID/levelup-hold", Status: "409"}, false},
 		{"rate limited retries on its own", SyncEvent{ReportedBy: reportedByChronicle, Direction: DirToChronicle, ResourceID: page, Call: "PUT /entities/:entityID/fields", Status: "429"}, false},

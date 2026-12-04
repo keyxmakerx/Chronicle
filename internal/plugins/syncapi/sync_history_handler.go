@@ -257,7 +257,7 @@ type SyncHistoryPageData struct {
 	// marked holds the rows of open problems: failures by row id, clashes
 	// by the page they are on.
 	markedRows  map[int64]bool
-	markedPages map[string]bool
+	markedPages map[string]time.Time
 }
 
 // needsYou reports whether a row belongs to an open problem.
@@ -265,7 +265,10 @@ func (d SyncHistoryPageData) needsYou(ev SyncEvent) bool {
 	if d.markedRows[ev.ID] {
 		return true
 	}
-	return ev.Status == "409" && ev.ResourceID != "" && d.markedPages[ev.ResourceID]
+	// A clash is opened as its 409 is answered, before the row is stored, so
+	// it is matched by page and time; an earlier, settled clash's row is not.
+	opened, ok := d.markedPages[ev.ResourceID]
+	return ok && ev.Status == "409" && !ev.OccurredAt.Before(opened.Add(-5*time.Second))
 }
 
 // canSeeHistory is the page's gate: the owner, or a member given DM access.
@@ -289,13 +292,13 @@ func (h *SyncHistoryHandler) pageData(c *echo.Context, cc *campaigns.CampaignCon
 	}
 	if h.attention != nil {
 		if open, err := h.attention.ListOpen(ctx, cc.Campaign.ID, attentionListMax); err == nil {
-			d.markedRows, d.markedPages = map[int64]bool{}, map[string]bool{}
+			d.markedRows, d.markedPages = map[int64]bool{}, map[string]time.Time{}
 			for _, it := range open {
 				if it.EventID != nil {
 					d.markedRows[*it.EventID] = true
 				}
 				if it.Kind == AttentionClash {
-					d.markedPages[it.ResourceID] = true
+					d.markedPages[it.ResourceID] = it.OpenedAt
 				}
 			}
 		}

@@ -71,10 +71,9 @@ type AttentionItem struct {
 // server error is tried again on its own and only clutters the list.
 var failedStatuses = map[int]bool{400: true, 403: true, 404: true, 409: true, 422: true}
 
-// attentionCallSkips are calls whose refusal is an expected answer: a
-// level-up hold held by someone else is the hold working, and a clash on a
-// page is recorded with its copies by the handler, not from the row.
-var attentionCallSkips = []string{"/levelup-hold", "PUT /entities/:entityID"}
+// attentionClashCall is the page save whose 409 the handler records as a
+// clash, with both versions, instead of from the row.
+const attentionClashCall = "PUT /entities/:entityID"
 
 // opensAttention reports whether a history row opens a failed problem.
 func opensAttention(ev SyncEvent) bool {
@@ -89,12 +88,11 @@ func opensAttention(ev SyncEvent) bool {
 	if err != nil || !failedStatuses[code] || !isWriteCall(ev.Call) {
 		return false
 	}
-	for _, s := range attentionCallSkips {
-		if ev.Call == s || (strings.HasPrefix(s, "/") && strings.Contains(ev.Call, s)) {
-			return false
-		}
+	// A level-up hold held by someone else is the hold working.
+	if strings.Contains(ev.Call, "/levelup-hold") {
+		return false
 	}
-	return true
+	return !(code == 409 && ev.Call == attentionClashCall)
 }
 
 // closesAttention reports whether a history row shows the same call on the

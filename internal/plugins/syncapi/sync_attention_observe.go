@@ -126,7 +126,7 @@ func noteClash(att SyncAttentionRepository, campaignID string, stored *entities.
 		ResourceKind: "page",
 		ResourceID:   stored.ID,
 		ResourceName: stored.Name,
-		Call:         "PUT /entities/:entityID",
+		Call:         attentionClashCall,
 		Status:       "409",
 		OpenedAt:     time.Now(),
 		Foundry:      foundry,

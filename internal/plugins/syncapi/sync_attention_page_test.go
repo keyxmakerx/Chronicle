@@ -173,7 +173,7 @@ func TestDiffSides(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	if changed(l) != "pays the smugglers" || changed(r) != "trusts nobody" {
+	if changed(l) != "pays the smugglers" || changed(r) != "trusts nobody" || len(l) != 2 || len(r) != 2 {
 		t.Fatalf("left %q right %q", changed(l), changed(r))
 	}
 	if got := htmlText("<p>One</p><p>two <b>three</b></p><script>x</script>"); got != "One two three x" {
@@ -272,5 +272,26 @@ func TestAttentionREST_OwnerOrDMOnly(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNeedsYouMarksOnlyTheOpenProblemsRows(t *testing.T) {
+	opened := attNow.Add(-10 * time.Minute)
+	d := SyncHistoryPageData{markedRows: map[int64]bool{12: true}, markedPages: map[string]time.Time{"p-ressa": opened}}
+	cases := []struct {
+		name string
+		ev   SyncEvent
+		want bool
+	}{
+		{"the failure's row", SyncEvent{ID: 12, Status: "404"}, true},
+		{"another failure", SyncEvent{ID: 13, Status: "404"}, false},
+		{"the clash's 409", SyncEvent{ID: 20, Status: "409", ResourceID: "p-ressa", OccurredAt: opened.Add(time.Second)}, true},
+		{"an earlier, settled clash on the same page", SyncEvent{ID: 5, Status: "409", ResourceID: "p-ressa", OccurredAt: opened.Add(-time.Hour)}, false},
+		{"a save that worked on that page", SyncEvent{ID: 21, Status: "200", ResourceID: "p-ressa", OccurredAt: opened.Add(time.Minute)}, false},
+	}
+	for _, tc := range cases {
+		if got := d.needsYou(tc.ev); got != tc.want {
+			t.Errorf("%s: needsYou = %v; want %v", tc.name, got, tc.want)
+		}
 	}
 }

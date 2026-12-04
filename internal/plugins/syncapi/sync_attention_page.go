@@ -87,9 +87,9 @@ func (h *SyncHistoryHandler) settleAttention(ctx context.Context, campaignID str
 	var resolution, words string
 	switch {
 	case do == SettleLeave:
-		resolution, words = ResolvedLeave, "left as it is"
+		resolution, words = ResolvedLeave, "sync problem left as it is"
 	case do == SettleKeep && it.Kind == AttentionClash:
-		resolution, words = ResolvedKeep, "kept as it is"
+		resolution, words = ResolvedKeep, "clash settled, page kept as it is"
 	case (do == SettleChronicle || do == SettleFoundry) && it.Kind == AttentionClash:
 		use, side := it.Chronicle, "Chronicle’s"
 		resolution = ResolvedChronicle
@@ -102,7 +102,7 @@ func (h *SyncHistoryHandler) settleAttention(ctx context.Context, campaignID str
 		if err := h.pages.ReplaceClashPage(ctx, campaignID, it.ResourceID, userID, use); err != nil {
 			return nil, err
 		}
-		words = side + " version brought back"
+		words = "clash settled, " + side + " version brought back"
 	default:
 		return nil, apperror.NewBadRequest("unknown choice for this sync problem")
 	}
@@ -120,7 +120,7 @@ func (h *SyncHistoryHandler) noteSettled(ctx context.Context, campaignID string,
 	ev := &SyncEvent{
 		OccurredAt: h.now(), Direction: DirLink, ReportedBy: reportedByChronicle,
 		Kind: it.ResourceKind, ResourceID: it.ResourceID, ResourceName: it.ResourceName,
-		Action: "sync problem " + words, Call: "settle sync problem", Status: "200", OK: true,
+		Action: words, Call: "settle sync problem", Status: "200", OK: true,
 	}
 	if uid != "" {
 		ev.UserID = &uid
@@ -246,7 +246,11 @@ func (h *SyncHistoryHandler) viewAttention(ctx context.Context, campaignID strin
 	code := statusCode(ev)
 	switch {
 	case code == 404 && ev.ReportedBy != reportedByClient:
-		v.Icon, v.Title = "fa-link-slash", "Foundry can’t find "+name
+		what := it.ResourceName
+		if what == "" {
+			what = "a page"
+		}
+		v.Icon, v.Title = "fa-link-slash", "Foundry can’t find "+what
 		v.Line = "Foundry tried to save it " + ago + ", but Chronicle no longer has it."
 		v.Trash = true
 	case code == 403:
@@ -322,7 +326,7 @@ const diffMaxCells = 400_000
 func diffSides(a, b string) (left, right []diffWord) {
 	wa, wb := strings.Fields(a), strings.Fields(b)
 	if len(wa)*len(wb) > diffMaxCells {
-		return plainWords(wa), plainWords(wb)
+		return diffRuns(plainWords(wa)), diffRuns(plainWords(wb))
 	}
 	n, m := len(wa), len(wb)
 	lcs := make([][]int32, n+1)
@@ -359,7 +363,21 @@ func diffSides(a, b string) (left, right []diffWord) {
 	for ; j < m; j++ {
 		right = append(right, diffWord{Text: wb[j], Changed: true})
 	}
-	return left, right
+	return diffRuns(left), diffRuns(right)
+}
+
+// diffRuns joins neighbouring words that are both changed or both shared,
+// so a changed phrase reads as one mark rather than a word at a time.
+func diffRuns(ws []diffWord) []diffWord {
+	var out []diffWord
+	for _, w := range ws {
+		if n := len(out); n > 0 && out[n-1].Changed == w.Changed {
+			out[n-1].Text += " " + w.Text
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 func plainWords(ws []string) []diffWord {

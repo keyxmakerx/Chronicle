@@ -108,10 +108,11 @@ templ attentionColumn(s attentionSide, class string) {
 
 templ diffSpan(w diffWord) {
 	if w.Changed {
-		<mark class="sa-diff">{ w.Text }</mark>{ " " }
+		<mark class="sa-diff">{ w.Text }</mark>
 	} else {
-		{ w.Text + " " }
+		{ w.Text }
 	}
+	{ " " }
 }
 
 // SyncAttentionIcon is the top bar's sync icon with the number of open
