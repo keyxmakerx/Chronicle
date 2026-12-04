@@ -261,6 +261,12 @@ func TestStepsRetryALostSave(t *testing.T) {
 	if len(dr.settled) != 1 || dr.settled[0] != "Lost back" {
 		t.Fatalf("settled %v, want the card put back", dr.settled)
 	}
+	// A card that moved nothing goes back too.
+	fx4, dr4 := deckFx(DrawnCard{Name: "Blank", Corner: "none"})
+	id4 := fx4.activeAt(t, 0)
+	if _, err := fx4.s.DrawAnother(ctx, "c", id4, director); err != nil || len(dr4.settled) != 1 || dr4.settled[0] != "Blank back" {
+		t.Fatalf("a draw that moved nothing: %v, settled %v", err, dr4.settled)
+	}
 	// A project another writer finished meanwhile keeps its points.
 	fx3 := newProjectFx()
 	id3 := fx3.activeAt(t, 5)

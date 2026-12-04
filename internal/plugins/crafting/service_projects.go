@@ -1049,7 +1049,9 @@ func (s *service) settle(ctx context.Context, campaignID string, v Viewer, res *
 		return
 	}
 	res.Card.settled = true
-	s.projects.Decks.Settle(ctx, campaignID, v, res.Card.drawn, kept)
+	// The roll is decided by now, so a client that left must not stop the
+	// card reaching its place.
+	s.projects.Decks.Settle(context.WithoutCancel(ctx), campaignID, v, res.Card.drawn, kept)
 }
 
 // maxCardNumber keeps a corner's number within a project's own scale, the

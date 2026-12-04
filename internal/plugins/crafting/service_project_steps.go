@@ -67,8 +67,10 @@ func (s *service) DrawAnother(ctx context.Context, campaignID, projectID string,
 		return "", err
 	}
 	drew := "Drew " + res.Card.Name + " (" + fmt.Sprint(res.Card.Number) + ")"
-	line, err := s.movePoints(ctx, campaignID, p, e, recipe, res.Card.Number, drew, v)
-	s.settle(ctx, campaignID, v, res, err == nil)
+	// The card is used up only when it moved the points; a draw that
+	// changed nothing goes back to the pile.
+	line, stored, err := s.movePointsTry(ctx, campaignID, p, e, recipe, res.Card.Number, drew, v, moveTries)
+	s.settle(ctx, campaignID, v, res, stored)
 	return line, err
 }
 
@@ -80,12 +82,14 @@ const moveTries = 3
 // movePoints stores the new points and delivers the item when they reach the
 // goal. lead, when set, opens the line ("Drew Ace (7)").
 func (s *service) movePoints(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, delta int, lead string, v Viewer) (string, error) {
-	return s.movePointsTry(ctx, campaignID, p, e, recipe, delta, lead, v, moveTries)
+	line, _, err := s.movePointsTry(ctx, campaignID, p, e, recipe, delta, lead, v, moveTries)
+	return line, err
 }
 
-// movePointsTry is movePoints with tries left: a lost save race re-reads the
+// movePointsTry is movePoints with tries left, saying whether it stored new
+// points: a lost save race re-reads the
 // project and moves its points again from what it holds now.
-func (s *service) movePointsTry(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, delta int, lead string, v Viewer, tries int) (string, error) {
+func (s *service) movePointsTry(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, delta int, lead string, v Viewer, tries int) (line string, stored bool, err error) {
 	to := max(0, min(p.Goal, p.Points+delta))
 	said := func(tail string) string {
 		if lead != "" {
@@ -94,7 +98,7 @@ func (s *service) movePointsTry(ctx context.Context, campaignID string, p Projec
 		return tail
 	}
 	if to == p.Points {
-		return said(fmt.Sprintf("%s stays at %d of %d.", p.RecipeName, p.Points, p.Goal)), nil
+		return said(fmt.Sprintf("%s stays at %d of %d.", p.RecipeName, p.Points, p.Goal)), false, nil
 	}
 	next := p
 	next.Points = to
@@ -105,25 +109,25 @@ func (s *service) movePointsTry(ctx context.Context, campaignID string, p Projec
 	}
 	ok, err := s.projects.Store.UpdateProject(ctx, next, p.Version)
 	if err != nil {
-		return "", errInternal(err)
+		return "", false, errInternal(err)
 	}
 	if !ok {
 		if tries <= 1 {
-			return "", errConflict()
+			return "", false, errConflict()
 		}
 		fresh, found, err := s.projects.Store.GetProject(ctx, campaignID, p.ID)
 		if err != nil {
-			return "", errInternal(err)
+			return "", false, errInternal(err)
 		}
 		if !found || fresh.Status != ProjectActive {
-			return said(p.RecipeName + " is no longer in progress, so its points stay."), nil
+			return said(p.RecipeName + " is no longer in progress, so its points stay."), false, nil
 		}
 		return s.movePointsTry(ctx, campaignID, fresh, e, recipe, delta, lead, v, tries-1)
 	}
 	next.Version = p.Version + 1
-	line := said(fmt.Sprintf("%s goes from %d to %d of %d.", p.RecipeName, p.Points, to, p.Goal))
+	line = said(fmt.Sprintf("%s goes from %d to %d of %d.", p.RecipeName, p.Points, to, p.Goal))
 	if !finished {
-		return line, nil
+		return line, true, nil
 	}
 	var x Extras
 	if recipe != nil {
@@ -136,9 +140,9 @@ func (s *service) movePointsTry(ctx context.Context, campaignID string, p Projec
 	res := &RollResult{}
 	s.deliver(ctx, e, nil, &next, 0, x, s.today(ctx, campaignID), names, v, res)
 	if res.Made != "" {
-		return line + " It is finished: " + res.Made + " went to " + e.Name + "’s pack.", nil
+		return line + " It is finished: " + res.Made + " went to " + e.Name + "’s pack.", true, nil
 	}
-	return line + " It is finished. " + strings.Join(res.Notes, " "), nil
+	return line + " It is finished. " + strings.Join(res.Notes, " "), true, nil
 }
 
 // TakeMaterial takes qty of a named item from the project's hero's pack,

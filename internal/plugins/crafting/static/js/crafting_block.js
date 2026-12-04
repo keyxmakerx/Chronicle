@@ -351,8 +351,6 @@
       }
       return ICON.check;
     }
-    /* The card a deck recipe drew: the deck's own card from the server
-       (already escaped there), or its name and number when it has none. */
     function resultFold(p, who) {
       who = who || hero();
       var R = last, rows = T.terms(R), h = '<div class="crp-fold" aria-live="polite"><h4>Project roll: ' + esc(p.name) + '</h4>' +
@@ -424,8 +422,7 @@
       seatCard();
     }
     /* A card still turning over survives a re-render (the pack reloads right
-       after a roll) by moving into the new result, with the terms held back
-       until its face shows, so the turn is never cut off. */
+       after a roll), so the turn is never cut off. */
     function seatCard() { seat(el, turning); }
     /* A roll's dressed moment (the server sends only the one that
        happened) plays over the result. It survives re-renders by moving to
@@ -857,10 +854,13 @@
     }
   });
 
+  /* The card a deck recipe drew: the deck's own card from the server
+     (already escaped there), or its name and number when it has none or the
+     page can't load the deck's look (an older tray has no cardsHere). */
   function drawnCard(c) {
     if (!c) return '<div></div>';
     var said = 'The card drawn is ' + c.name + (c.number ? ', ' + c.number : '');
-    return '<div class="crp-drawn" role="img" aria-label="' + esc(said) + '">' + (c.face && T.cardsHere() ? (c.turned ? faceUp(c.face) : c.face) : '<span class="crp-cardname">' + esc(c.name) + '<b>' + esc(c.number) + '</b></span>') + '</div>';
+    return '<div class="crp-drawn" role="img" aria-label="' + esc(said) + '">' + (c.face && T.cardsHere && T.cardsHere() ? (c.turned ? faceUp(c.face) : c.face) : '<span class="crp-cardname">' + esc(c.name) + '<b>' + esc(c.number) + '</b></span>') + '</div>';
   }
   /* A card already turned once stays face up when the block draws again
      (the pack reloads right after a roll): the face from its template
