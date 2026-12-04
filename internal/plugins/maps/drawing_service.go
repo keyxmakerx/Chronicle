@@ -1172,7 +1172,10 @@ func (s *drawingService) UpdateTokenPosition(ctx context.Context, id, mapID stri
 	}
 	// Reuse the token loaded above (position update doesn't change its map) to
 	// resolve the campaign for the event.
-	s.events.PublishTokenPositionEvent(s.campaignForMap(ctx, t.MapID), t.MapID, id, x, y, t.IsHidden)
+	// A token on a Director layer is hidden from players wherever it moves;
+	// a failed layer lookup counts as hidden.
+	onGM, _ := s.IsOnGMLayer(ctx, t.MapID, t.LayerID)
+	s.events.PublishTokenPositionEvent(s.campaignForMap(ctx, t.MapID), t.MapID, id, x, y, t.IsHidden || onGM)
 	return nil
 }
 

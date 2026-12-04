@@ -384,6 +384,9 @@ func (s *authService) BeginOIDCLink(ctx context.Context, userID, password, code 
 	if err != nil {
 		return "", "", err
 	}
+	if !hasUsablePassword(user) {
+		return "", "", apperror.NewBadRequest("set a password for your account first, then link another sign-in")
+	}
 	if !verifyPassword(password, user.PasswordHash) {
 		return "", "", apperror.NewBadRequest("that password isn't right")
 	}

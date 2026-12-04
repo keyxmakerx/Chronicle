@@ -2047,7 +2047,15 @@ func (a *mapEventPublisherAdapter) PublishTokenEvent(eventType string, campaignI
 	dmOnly := token.IsHidden || a.onGMLayer(token.MapID, token.LayerID) ||
 		a.underShadow(token.MapID, func(areas []maps.ShadowArea) bool { return maps.PointUnderShadow(areas, token.X, token.Y) }) ||
 		a.underFog(token.MapID, func(f *maps.FogMask) bool { return f.HidesToken(token) })
-	a.publishWithAudience(msgType, campaignID, token.ID, token, dmOnly, nil, token.MapID)
+	payload := token
+	if !dmOnly && token.EntityID != nil {
+		// Players' clients refetch the filtered token list for the page link,
+		// so the broadcast never carries a page id they may not be allowed to see.
+		cp := *token
+		cp.EntityID = nil
+		payload = &cp
+	}
+	a.publishWithAudience(msgType, campaignID, token.ID, payload, dmOnly, nil, token.MapID)
 }
 
 // PublishTokenPositionEvent broadcasts a token position update via WebSocket.
@@ -2058,7 +2066,9 @@ func (a *mapEventPublisherAdapter) PublishTokenPositionEvent(campaignID, mapID, 
 	if campaignID == "" {
 		return
 	}
-	dmOnly := isHidden || a.underFog(mapID, func(f *maps.FogMask) bool { return f.HidesPoint(x, y) })
+	dmOnly := isHidden ||
+		a.underShadow(mapID, func(areas []maps.ShadowArea) bool { return maps.PointUnderShadow(areas, x, y) }) ||
+		a.underFog(mapID, func(f *maps.FogMask) bool { return f.HidesPoint(x, y) })
 	a.publishWithAudience(ws.MsgTokenMoved, campaignID, tokenID, map[string]float64{
 		"x": x,
 		"y": y,
@@ -4601,6 +4611,13 @@ func (a *App) RegisterRoutes() {
 	mapsHandler.SetMemberLister(campaignService)
 	drawingRepo := maps.NewDrawingRepository(a.DB)
 	drawingService := maps.NewDrawingService(drawingRepo)
+	// Tokens share pins' page-visibility check; unwired, players lose every
+	// token's page link.
+	if g, ok := drawingService.(interface {
+		SetEntityVisibilityGate(maps.EntityVisibilityGate)
+	}); ok {
+		g.SetEntityVisibilityGate(&entityVisibilityFilterAdapter{svc: entityService})
+	}
 	hexService := maps.NewHexService(maps.NewHexRepository(a.DB))
 	// One-time, idempotent: hexes still painted with the old road terrain become
 	// land with a road line. Best-effort, never blocks startup.

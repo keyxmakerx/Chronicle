@@ -757,7 +757,7 @@ func passwordData(csrfToken string, needsCode bool) string {
 			Chronicle.apiFetch('/account/password', {
 				method: 'PUT',
 				body: { currentPassword: this.currentPassword, newPassword: this.newPassword, confirmPassword: this.confirmPassword, code: this.pwCode }
-			}).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || 'Failed'); this.pwMsg = 'Password changed'; this.pwError = false; this.currentPassword = ''; this.newPassword = ''; this.confirmPassword = ''; this.pwCode = ''; setTimeout(() => this.pwMsg = '', 3000); }))
+			}).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.message || d.error || 'Failed'); this.pwMsg = 'Password changed'; this.pwError = false; this.currentPassword = ''; this.newPassword = ''; this.confirmPassword = ''; this.pwCode = ''; setTimeout(() => this.pwMsg = '', 3000); }))
 			.catch(e => { this.pwMsg = e.message; this.pwError = true; })
 			.finally(() => { this.savingPw = false; });
 		}
@@ -781,7 +781,7 @@ func emailChangeData(csrfToken string, needsCode bool) string {
 				method: 'PUT',
 				body: { newEmail: this.newEmail, currentPassword: this.emailPassword, code: this.emailCode }
 			}).then(r => r.json().then(d => {
-				if (!r.ok) throw new Error(d.error || 'Failed');
+				if (!r.ok) throw new Error(d.message || d.error || 'Failed');
 				this.emailMsg = d.message || 'Verification email sent';
 				this.emailError = false;
 				this.newEmail = '';
