@@ -1046,7 +1046,46 @@ func (s *calendarService) hideFromPlayer(ctx context.Context, cal *Calendar, cam
 	if err != nil {
 		return nil, err
 	}
-	return s.dropSecretEraEvents(ctx, cal, events)
+	events, err = s.dropSecretEraEvents(ctx, cal, events)
+	if err != nil {
+		return nil, err
+	}
+	return s.dropHiddenMoonIDs(ctx, cal, events)
+}
+
+// dropHiddenMoonIDs takes the ids of moons hidden from players out of each
+// event payload's moons list. The id alone tells a player the moon exists, so
+// it goes even though no name travels with it. Events are copied, never
+// edited in place, and a payload with no moons is returned as it was.
+func (s *calendarService) dropHiddenMoonIDs(ctx context.Context, cal *Calendar, events []Event) ([]Event, error) {
+	named := false
+	for _, e := range events {
+		if e.Payload != nil && strings.Contains(*e.Payload, `"moons"`) {
+			named = true
+			break
+		}
+	}
+	if !named {
+		return events, nil
+	}
+	moons, err := s.calRepo.GetMoons(ctx, cal.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load moons: %w", err)
+	}
+	visible := make(map[int]bool, len(moons))
+	for _, m := range moons {
+		if !m.HiddenFromPlayers {
+			visible[m.ID] = true
+		}
+	}
+	out := make([]Event, len(events))
+	copy(out, events)
+	for i := range out {
+		if out[i].Payload != nil {
+			out[i].Payload = payloadKeepingMoons(out[i].Payload, visible)
+		}
+	}
+	return out, nil
 }
 
 // loadSubresources eager-loads every sub-resource onto cal, unfiltered.
