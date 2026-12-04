@@ -1016,6 +1016,20 @@ func (h *MapAPIHandler) CreateMarker(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
+	// A create naming a Foundry id the map already holds answers with that
+	// marker, so a retried or doubled push never makes a second copy.
+	if req.FoundryID != nil && *req.FoundryID != "" {
+		existing, err := h.mapSvc.ListMarkers(c.Request().Context(), m.CampaignID, m.ID, h.viewRole(c), key.UserID)
+		if err != nil {
+			return err
+		}
+		for i := range existing {
+			if existing[i].FoundryID != nil && *existing[i].FoundryID == *req.FoundryID {
+				return c.JSON(http.StatusOK, existing[i])
+			}
+		}
+	}
+
 	marker, err := h.mapSvc.CreateMarker(c.Request().Context(), maps.CreateMarkerInput{
 		MapID:           m.ID,
 		Name:            req.Name,

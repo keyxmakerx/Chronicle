@@ -2,6 +2,7 @@ package syncapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -26,11 +27,14 @@ func TestRequireAPIKey_FailedKeyLimit(t *testing.T) {
 	}
 	mw := RequireAPIKey(NewSyncAPIService(repo))
 	h := mw(func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+	var callWith func(remote, key string) int
 
-	call := func(remote string) int {
+	const staleKey = "chron_wrongkey0123456789012345678901234567890123456789012345"
+	call := func(remote string) int { return callWith(remote, staleKey) }
+	callWith = func(remote, key string) int {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.RemoteAddr = remote
-		req.Header.Set("Authorization", "Bearer chron_wrongkey0123456789012345678901234567890123456789012345")
+		req.Header.Set("Authorization", "Bearer "+key)
 		c := echo.New().NewContext(req, httptest.NewRecorder())
 		if err := h(c); err != nil {
 			return statusOf(err)
@@ -54,18 +58,38 @@ func TestRequireAPIKey_FailedKeyLimit(t *testing.T) {
 	if got := call(other); got != http.StatusUnauthorized {
 		t.Fatalf("another address = %d, want 401", got)
 	}
+	// A different key from the same address still reaches the key check, so a
+	// stale key in one browser doesn't lock out others on that network.
+	if got := callWith(attacker, "chron_otherkey9876543210987654321098765432109876543210987654"); got != http.StatusUnauthorized {
+		t.Fatalf("another key from the same address = %d, want 401 (checked, not throttled)", got)
+	}
+}
+
+// Trying many different keys from one address is still bounded.
+func TestFailedKeyLimiter_AddressCap(t *testing.T) {
+	l := &failedKeyLimiter{entries: map[string]*rateLimitWindow{}}
+	t0 := time.Now()
+	for i := 0; i < failedAddressMax; i++ {
+		l.record("ip", fmt.Sprintf("key%04d", i), t0)
+	}
+	if over, _ := l.exhausted("ip", "fresh-key", t0); !over {
+		t.Fatal("an address that tried many keys should be refused")
+	}
+	if over, _ := l.exhausted("ip2", "fresh-key", t0); over {
+		t.Fatal("another address should not be refused")
+	}
 }
 
 func TestFailedKeyLimiter_WindowReopens(t *testing.T) {
 	l := &failedKeyLimiter{entries: map[string]*rateLimitWindow{}}
 	t0 := time.Now()
 	for i := 0; i < failedKeyMax; i++ {
-		l.record("ip", t0)
+		l.record("ip", "k", t0)
 	}
-	if over, _ := l.exhausted("ip", t0.Add(time.Minute)); !over {
+	if over, _ := l.exhausted("ip", "k", t0.Add(time.Minute)); !over {
 		t.Fatal("limit should hold inside the window")
 	}
-	if over, _ := l.exhausted("ip", t0.Add(failedKeyWindow+time.Second)); over {
+	if over, _ := l.exhausted("ip", "k", t0.Add(failedKeyWindow+time.Second)); over {
 		t.Fatal("limit should reopen after the window")
 	}
 }

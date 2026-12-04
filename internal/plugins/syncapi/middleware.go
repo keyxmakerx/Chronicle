@@ -256,7 +256,8 @@ func RequireAPIKey(service SyncAPIService) echo.MiddlewareFunc {
 
 			// An address that keeps presenting wrong keys is refused before the
 			// prefix lookup, the bcrypt check and the alert row.
-			if over, wait := globalFailedKeyLimiter.exhausted(ip, time.Now()); over {
+			keyTag := failedKeyTag(rawKey)
+			if over, wait := globalFailedKeyLimiter.exhausted(ip, keyTag, time.Now()); over {
 				c.Response().Header().Set("Retry-After", strconv.Itoa(max(int(math.Ceil(wait.Seconds())), 1)))
 				return &apperror.AppError{Code: http.StatusTooManyRequests, Type: "rate_limit_exceeded", Message: "too many failed api key attempts"}
 			}
@@ -264,7 +265,7 @@ func RequireAPIKey(service SyncAPIService) echo.MiddlewareFunc {
 			// Authenticate the key (prefix lookup + bcrypt verify).
 			key, err := service.AuthenticateKey(ctx, rawKey)
 			if err != nil {
-				globalFailedKeyLimiter.record(ip, time.Now())
+				globalFailedKeyLimiter.record(ip, keyTag, time.Now())
 				_ = service.LogSecurityEvent(ctx, &SecurityEvent{
 					EventType: EventAuthFailure,
 					IPAddress: ip,
@@ -470,12 +471,15 @@ func RequireJSONContentType() echo.MiddlewareFunc {
 
 // --- Rate Limiting ---
 
-// Failed key attempts are throttled per address before the key lookup, the
-// password check and the alert row, each of which costs the server more than
-// the attempt costs the sender.
+// Failed key attempts are throttled before the key lookup, the password check
+// and the alert row, each of which costs the server more than the attempt
+// costs the sender. The tight cap counts one key from one address, so a stale
+// key in one browser never locks out a good key sharing that network; the
+// loose cap counts the whole address, so trying many keys is still bounded.
 const (
-	failedKeyMax    = 20
-	failedKeyWindow = 10 * time.Minute
+	failedKeyMax     = 20
+	failedAddressMax = 200
+	failedKeyWindow  = 10 * time.Minute
 	// failedKeySweepAt bounds the table: past this many addresses, expired
 	// entries are dropped on the next failure.
 	failedKeySweepAt = 4096
@@ -490,20 +494,33 @@ type failedKeyLimiter struct {
 
 var globalFailedKeyLimiter = &failedKeyLimiter{entries: make(map[string]*rateLimitWindow)}
 
-// exhausted reports whether ip has used up its failures in the open window,
-// and how long until the window closes.
-func (l *failedKeyLimiter) exhausted(ip string, now time.Time) (bool, time.Duration) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	w, ok := l.entries[ip]
-	if !ok || !now.Before(w.resetAt) {
-		return false, 0
+// failedKeyTag is the part of a presented key the tight cap counts by: its
+// first characters, which carry the lookup prefix, never the secret.
+func failedKeyTag(rawKey string) string {
+	if len(rawKey) > 16 {
+		return rawKey[:16]
 	}
-	return w.count >= failedKeyMax, w.resetAt.Sub(now)
+	return rawKey
 }
 
-// record notes one failed attempt from ip.
-func (l *failedKeyLimiter) record(ip string, now time.Time) {
+// exhausted reports whether this key from ip, or ip as a whole, has used up
+// its failures in the open window, and how long until that window closes.
+func (l *failedKeyLimiter) exhausted(ip, keyTag string, now time.Time) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, c := range []struct {
+		id  string
+		max int
+	}{{ip + "|" + keyTag, failedKeyMax}, {ip, failedAddressMax}} {
+		if w, ok := l.entries[c.id]; ok && now.Before(w.resetAt) && w.count >= c.max {
+			return true, w.resetAt.Sub(now)
+		}
+	}
+	return false, 0
+}
+
+// record notes one failed attempt with this key from ip.
+func (l *failedKeyLimiter) record(ip, keyTag string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.entries) >= failedKeySweepAt {
@@ -513,12 +530,14 @@ func (l *failedKeyLimiter) record(ip string, now time.Time) {
 			}
 		}
 	}
-	w, ok := l.entries[ip]
-	if !ok || !now.Before(w.resetAt) {
-		w = &rateLimitWindow{resetAt: now.Add(failedKeyWindow)}
-		l.entries[ip] = w
+	for _, id := range []string{ip + "|" + keyTag, ip} {
+		w, ok := l.entries[id]
+		if !ok || !now.Before(w.resetAt) {
+			w = &rateLimitWindow{resetAt: now.Add(failedKeyWindow)}
+			l.entries[id] = w
+		}
+		w.count++
 	}
-	w.count++
 }
 
 // rateLimiter tracks per-key request counts using a sliding window.
