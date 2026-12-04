@@ -803,8 +803,16 @@
 
     layoutPeeks();
     var sh = sheetEl();
-    if (window.ResizeObserver && sh) new ResizeObserver(schedulePeeks).observe(sh);
+    var ro = window.ResizeObserver && sh ? new ResizeObserver(schedulePeeks) : null;
+    if (ro) ro.observe(sh);
     window.addEventListener('resize', schedulePeeks);
+    // The window listener holds the whole sheet, and the page around it, until
+    // it is taken off; release() does that once the sheet has left the page.
+    mounted.push({ root: root, stop: function () {
+      window.removeEventListener('resize', schedulePeeks);
+      if (ro) ro.disconnect();
+      if (peekRaf) cancelAnimationFrame(peekRaf);
+    } });
 
     var sheet = {
       root: root,
@@ -822,8 +830,20 @@
   // Start-up: inert unless the page has a [data-sheet] root.
   // ---------------------------------------------------------------------
 
+  // Sheets mounted so far. A boosted navigation removes a sheet without telling
+  // it, so each scan first lets go of the ones no longer on the page.
+  var mounted = [];
+  function release() {
+    mounted = mounted.filter(function (m) {
+      if (m.root.isConnected) return true;
+      m.stop();
+      return false;
+    });
+  }
+
   var observer = null;
   function scan() {
+    release();
     var roots = $$('[data-sheet]');
     if (!roots.length) return;
     roots.forEach(function (root) { applyStyle(root); mount(root); });
@@ -842,4 +862,6 @@
   else scan();
   // A boosted navigation swaps the page in without a load.
   document.addEventListener('htmx:afterSettle', scan);
+  // Back and Forward replace the page without a settle.
+  document.addEventListener('htmx:historyRestore', release);
 })();

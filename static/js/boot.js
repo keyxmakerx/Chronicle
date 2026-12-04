@@ -563,6 +563,11 @@
   // restored markup is hidden and left unmounted until the reload lands.
   var buildReload = false;
   document.addEventListener('htmx:historyCacheMissLoad', function (event) {
+    // The page being left is replaced whole; nothing it was still loading
+    // may land in it afterwards (abortRequestsIn).
+    var left = document.querySelector('[hx-history-elt],[data-hx-history-elt]') || document.body;
+    abortRequestsIn(left);
+    retire(left.children);
     if (!otherBuild(event.detail && event.detail.xhr)) return;
     buildReload = true;
     document.documentElement.style.visibility = 'hidden';
@@ -715,8 +720,39 @@
       for (var i = 0; i < elements.length; i++) {
         destroyElement(elements[i]);
       }
+      abortRequestsIn(event.detail.target);
+      if (event.detail.target.id === 'main-content') retire(event.detail.target.children);
     }
   });
+
+  // A part of the page that loads itself (hx-trigger "load" or "intersect")
+  // is still on its way when the reader leaves quickly. Its answer would be
+  // swapped into the page that was just removed, and htmx then wires up the
+  // new content there: a "from:body" trigger puts a listener on <body> that
+  // keeps the whole removed page alive until that event next fires. So the
+  // requests still in flight inside content about to be replaced are
+  // aborted. A finished request is left alone: aborting it would empty the
+  // headers htmx still reads after the swap (HX-Trigger-After-Swap).
+  function abortRequestsIn(root) {
+    var els = root.querySelectorAll('[hx-get],[hx-post],[hx-put],[hx-patch],[hx-delete],[data-hx-get],[data-hx-post],[data-hx-put],[data-hx-patch],[data-hx-delete]');
+    var all = [root];
+    for (var i = 0; i < els.length; i++) all.push(els[i]);
+    for (var j = 0; j < all.length; j++) {
+      var data = all[j]['htmx-internal-data'];
+      if (data && data.xhr && data.xhr.readyState !== 4) htmx.trigger(all[j], 'htmx:abort');
+    }
+  }
+
+  // An answer that already arrived is swapped in at once but wired up about
+  // 20ms later (htmx's settle delay), which can fall after the page around it
+  // was removed. htmx skips, and cleans up, anything inside [hx-disable], so
+  // the page being left is marked with it: a late settle in it then wires up
+  // nothing. Only for a swap that replaces the whole page (#main-content's
+  // children, or the body on Back and Forward); a fragment swap keeps the
+  // content around it.
+  function retire(children) {
+    for (var i = 0; i < children.length; i++) children[i].setAttribute('hx-disable', '');
+  }
 
   // --- Sidebar Active Link Highlighting (for hx-boost navigation) ---
   // When hx-boost swaps only #main-content, the sidebar is NOT re-rendered.
