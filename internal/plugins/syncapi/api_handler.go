@@ -71,6 +71,8 @@ type APIHandler struct {
 	cutscenes            *CutsceneAPIHandler
 	vendoredAssets       *VendoredAssetsHandler
 	homebrewAsks         *HomebrewAskAPIHandler
+	trackersBoard        *TrackersBoardAPIHandler
+	rollTables           *RollTablesAPIHandler
 	signer               *media.URLSigner
 	heroPlanner          entities.HeroPlanner
 	heroChanges          *entities.HeroChangeService

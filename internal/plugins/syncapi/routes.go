@@ -415,6 +415,17 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.POST("/homebrew/asks/:runID/answer", ha.Answer, RequirePermission(PermWrite))
 	}
 
+	// Page trackers and rolling tables for the Foundry GM client. Reads and a
+	// server-side roll only, so PermRead; the handlers still require the
+	// owner or a co-DM, because ?user= reads the board as another member.
+	if tb := api.trackersBoard; tb != nil {
+		cg.GET("/trackers/board", tb.Board, RequirePermission(PermRead))
+	}
+	if rt := api.rollTables; rt != nil {
+		cg.GET("/roll-tables", rt.List, RequirePermission(PermRead))
+		cg.POST("/roll-tables/:tableID/roll", rt.Roll, RequirePermission(PermRead))
+	}
+
 	// Stashes: move items and money as a named campaign member. The group is
 	// gated by the stash feature's addon (slug supplied by the wiring), and the
 	// acting member's own rules apply to each call — see StashAPIService.
