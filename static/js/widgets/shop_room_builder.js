@@ -36,7 +36,7 @@
     wall: { white: 'White nowhere', lair: 'Dragon’s lair' },
     outside: { live: 'The campaign’s sky, live' },
     scene: { 'sky-islands': 'Sky islands', underdark: 'Underdark caverns', astral: 'Astral sea' },
-    prop: { 'floating-books': 'Floating books', 'steam-cart': 'Steam cart' }
+    prop: { 'floating-books': 'Floating books', 'steam-cart': 'Steam cart', 'bridgekeeper-s-kitchen': 'Bowl pegboard', 'flood-bell-station': 'Tide gauge', 'night-parcel-office': 'Parcel lockers', 'quiet-foundry': 'Forge sound screen', 'rooftop-seed-bank': 'Seed drawers', 'salt-archive': 'Archive drawers', 'shutter-theatre': 'Shadow screen', 'skyline-survey-house': 'Compass chart table', 'the-returning-well': 'Windlass', 'threefold-bathhouse': 'Privacy panels' }
   };
   // The server takes at most this many props in one theme.
   var MAX_PROPS = 24, FULL = 'A room holds up to 24 props. Take one out first.';
