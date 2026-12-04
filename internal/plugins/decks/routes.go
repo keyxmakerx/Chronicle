@@ -39,6 +39,9 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/decks/moments", h.Moments)
 	cg.GET("/decks/moments/panel", h.MomentsPanel)
 	cg.GET("/decks/when-options", h.WhenOptions)
+	// The plays of cards with effects, for a Director and a hero's owner; static
+	// paths win over :did.
+	cg.GET("/decks/effects", h.EffectPlays)
 	// The workshop pages sit beside the JSON routes under /workshop, as the
 	// rolling tables page sits beside its JSON; static paths win over :did.
 	cg.GET("/decks/workshop", h.WorkshopList)
@@ -82,4 +85,5 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/decks/moments/:mid/invite", h.MomentInvite, moves)
 	cg.POST("/decks/moments/:mid/dismiss", h.MomentDismiss, moves)
 	cg.POST("/decks/:did/cards/:cid/say", h.Say, moves)
+	cg.POST("/decks/effects/:pid/undo", h.UndoEffect, moves)
 }

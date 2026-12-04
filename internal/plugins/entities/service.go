@@ -59,6 +59,10 @@ type EntityService interface {
 	UpdatePlayerNotes(ctx context.Context, entityID, notesJSON, notesHTML string) error
 	UpdateFields(ctx context.Context, entityID string, fieldsData map[string]any) error
 	MergeFields(ctx context.Context, entityID string, patch map[string]any) error
+	// ApplyPlayEffects and UndoPlayEffects change a hero's sheet for a card,
+	// planned against the fields as locked at write time (see play_effect.go).
+	ApplyPlayEffects(ctx context.Context, campaignID, entityID string, effects []PlayEffect) ([]PlayEffectResult, error)
+	UndoPlayEffects(ctx context.Context, campaignID, entityID string, done []PlayEffectResult) ([]PlayEffectResult, error)
 	UpdateFieldOverrides(ctx context.Context, entityID string, overrides *FieldOverrides) error
 	UpdateImage(ctx context.Context, entityID, imagePath string) error
 	UpdateCoverImage(ctx context.Context, entityID, coverImagePath string) error

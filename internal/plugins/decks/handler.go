@@ -282,3 +282,29 @@ func (h *Handler) Table(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, out)
 }
+
+// UndoEffect handles POST /campaigns/:id/decks/effects/:pid/undo.
+func (h *Handler) UndoEffect(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.UndoEffect(c.Request().Context(), cid, c.Param("pid"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// EffectPlays handles GET /campaigns/:id/decks/effects?hero=<id>.
+func (h *Handler) EffectPlays(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.EffectPlays(c.Request().Context(), cid, c.QueryParam("hero"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}

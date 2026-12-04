@@ -125,6 +125,13 @@ type Service interface {
 	// CardPictureUses names the decks and cards that wear the media file, for
 	// Directors only.
 	CardPictureUses(ctx context.Context, campaignID, mediaID string, v Viewer) ([]PictureUse, error)
+
+	// UndoEffect takes one play of a card's effects back, once: for a Director
+	// or the hero's claimed owner; anyone else gets a 404.
+	UndoEffect(ctx context.Context, campaignID, playID string, v Viewer) (*UndoResult, error)
+	// EffectPlays lists a hero's plays of effects from the last twelve hours
+	// that are not undone, for a Director or the hero's claimed owner.
+	EffectPlays(ctx context.Context, campaignID, heroID string, v Viewer) (*EffectPlaysReply, error)
 }
 
 // Notifier carries "your decks view changed" to the people it is for. It is
@@ -216,6 +223,11 @@ type service struct {
 	poke       func(campaignID string)
 	// story hears stored draws, deals and plays; nil tells no one.
 	story Story
+	// sheet and effects are the character sheet and the record of plays that a
+	// card's effects need (effects.go); with either nil, effects cannot be
+	// saved and a play applies none.
+	sheet   HeroSheet
+	effects EffectPlays
 	// asks puts waiting plays to the Director; nil leaves them on the deck's
 	// page.
 	asks       Asks
@@ -540,7 +552,8 @@ func (r *request) directorFull(d Deck) (DirectorDeck, error) {
 func (s *service) directorCardOf(c Card, j *judge, nm *namer, chk *testChecker) DirectorCard {
 	dc := DirectorCard{ID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words,
 		DirectorNote: c.DirectorNote, Picture: c.Picture, Corner: c.Corner, Rare: c.Rare, Copies: c.Copies, Fate: c.Fate,
-		When: []WhenView{}, WhenOpen: c.WhenOpen, SaidAt: c.SaidAt, AskFirst: c.AskFirst, SortOrder: c.SortOrder}
+		When: []WhenView{}, WhenOpen: c.WhenOpen, SaidAt: c.SaidAt, AskFirst: c.AskFirst, SortOrder: c.SortOrder,
+		Effects: effectsOrEmpty(c.Effects)}
 	if len(c.When) > 0 {
 		dc.When = s.viewsWith(nm, chk, c.When)
 		f := j.fits(c)
@@ -554,7 +567,7 @@ func (s *service) directorCardOf(c Card, j *judge, nm *namer, chk *testChecker) 
 
 func faceOf(c Card) Face {
 	return Face{CardID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words, Picture: c.Picture, Corner: c.Corner, Rare: c.Rare,
-		When: c.Printed}
+		When: c.Printed, Effects: c.Effects}
 }
 
 // playerCopy is a copy as a player may know it: the face only when it is
@@ -1226,6 +1239,9 @@ func (s *service) CreateCard(ctx context.Context, campaignID, deckID string, v V
 	if err := checkCard(d, &c); err != nil {
 		return nil, err
 	}
+	if c.Effects, err = s.checkEffects(ctx, campaignID, in.Effects); err != nil {
+		return nil, err
+	}
 	if c.When, err = s.ValidateWhen(ctx, campaignID, d, c.When); err != nil {
 		return nil, err
 	}
@@ -1291,6 +1307,14 @@ func (s *service) UpdateCard(ctx context.Context, campaignID, deckID, cardID str
 			return nil, err
 		}
 		c.WhenOpen = derivedOpen(c.When)
+	}
+	// Only a body that carries effects checks them, for the same reason as the
+	// tests: a field the sheet has since lost must not stop an edit of the words.
+	if in.Effects.Present() {
+		list, _ := in.Effects.Get()
+		if c.Effects, err = s.checkEffects(ctx, campaignID, list); err != nil {
+			return nil, err
+		}
 	}
 	// Only a changed picture is checked: the stored one was checked when it
 	// was set, and a file trashed since must not stop an edit of the words.

@@ -749,7 +749,7 @@ func (m *memRepo) Keep(_ context.Context, k KeepPlan) error {
 		}
 		target = Card{ID: m.id("card"), DeckID: k.TargetDeckID, CampaignID: k.CampaignID, Name: src.Name, KindKey: kind,
 			Words: src.Words, DirectorNote: src.DirectorNote, Picture: src.Picture, Corner: src.Corner, Rare: src.Rare,
-			Copies: 1, Fate: src.Fate, AskFirst: src.AskFirst, SortOrder: len(targetCards)}
+			Copies: 1, Fate: src.Fate, AskFirst: src.AskFirst, Effects: src.Effects, SortOrder: len(targetCards)}
 	}
 	m.cards[target.ID] = target
 	m.copies[i].Zone, m.copies[i].HolderEntityID, m.copies[i].FaceUp, m.copies[i].Open, m.copies[i].AskedAt = ZoneGone, "", true, false, nil

@@ -422,10 +422,10 @@ func (s *sqlRepository) CreateDeckWithCards(ctx context.Context, d Deck, cards [
 	for i, c := range cards {
 		c.SortOrder = i
 		_, err = tx.ExecContext(ctx,
-			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, has_when, ask_first, sort_order)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, has_when, ask_first, effects_json, sort_order)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c.ID, c.DeckID, c.CampaignID, c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Rare,
-			c.Copies, c.Fate, nullString(encodeWhen(c.When)), derivedOpen(c.When), len(c.When) > 0, c.AskFirst, c.SortOrder)
+			c.Copies, c.Fate, nullString(encodeWhen(c.When)), derivedOpen(c.When), len(c.When) > 0, c.AskFirst, nullString(encodeEffects(c.Effects)), c.SortOrder)
 		if isDuplicate(err) {
 			return errCardDuplicate
 		}
@@ -538,18 +538,19 @@ func (s *sqlRepository) SetPlayers(ctx context.Context, campaignID, deckID strin
 
 // ---- cards ----------------------------------------------------------------
 
-const cardColumns = `id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, ask_first, sort_order, said_at, fits_since, created_at, updated_at`
+const cardColumns = `id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, ask_first, effects_json, sort_order, said_at, fits_since, created_at, updated_at`
 
 func scanCard(sc scanner) (Card, error) {
 	var c Card
-	var when sql.NullString
+	var when, effects sql.NullString
 	var said, fits sql.NullTime
 	if err := sc.Scan(&c.ID, &c.DeckID, &c.CampaignID, &c.Name, &c.KindKey, &c.Words, &c.DirectorNote,
-		&c.Picture, &c.Corner, &c.Rare, &c.Copies, &c.Fate, &when, &c.WhenOpen, &c.AskFirst, &c.SortOrder,
+		&c.Picture, &c.Corner, &c.Rare, &c.Copies, &c.Fate, &when, &c.WhenOpen, &c.AskFirst, &effects, &c.SortOrder,
 		&said, &fits, &c.CreatedAt, &c.UpdatedAt); err != nil {
 		return Card{}, err
 	}
 	c.When = decodeWhen(fromNull(when))
+	c.Effects = decodeEffects(fromNull(effects))
 	c.SaidAt, c.FitsSince = timePtr(said), timePtr(fits)
 	return c, nil
 }
@@ -610,10 +611,10 @@ func (s *sqlRepository) CreateCard(ctx context.Context, c Card) error {
 	}
 	c.SortOrder = cards
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, has_when, ask_first, sort_order)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, has_when, ask_first, effects_json, sort_order)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.ID, c.DeckID, c.CampaignID, c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Rare,
-		c.Copies, c.Fate, nullString(encodeWhen(c.When)), derivedOpen(c.When), len(c.When) > 0, c.AskFirst, c.SortOrder)
+		c.Copies, c.Fate, nullString(encodeWhen(c.When)), derivedOpen(c.When), len(c.When) > 0, c.AskFirst, nullString(encodeEffects(c.Effects)), c.SortOrder)
 	if isDuplicate(err) {
 		return errDuplicate
 	}
@@ -659,9 +660,9 @@ func (s *sqlRepository) UpdateCard(ctx context.Context, c Card, resize bool) (Re
 	// over, so a moment is raised on the next rising edge and not on a stale one.
 	when := nullString(encodeWhen(c.When))
 	sets := `name = ?, kind_key = ?, words = ?, director_note = ?, picture = ?, corner = ?, rare = ?,
-		   fate = ?, fits_since = IF(when_json <=> ?, fits_since, NULL), when_json = ?, when_open = ?, has_when = ?, ask_first = ?`
+		   fate = ?, fits_since = IF(when_json <=> ?, fits_since, NULL), when_json = ?, when_open = ?, has_when = ?, ask_first = ?, effects_json = ?`
 	args := []any{c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Rare, c.Fate,
-		when, when, derivedOpen(c.When), len(c.When) > 0, c.AskFirst}
+		when, when, derivedOpen(c.When), len(c.When) > 0, c.AskFirst, nullString(encodeEffects(c.Effects))}
 	if resize {
 		var others int
 		if err := tx.QueryRowContext(ctx,
@@ -893,7 +894,7 @@ func (z *ZoneCounts) add(zone string, n int) {
 
 func (s *sqlRepository) ListTable(ctx context.Context, campaignID string) ([]TableRow, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.id, d.id, d.name, d.kind, d.look, k.id, k.name, k.kind_key, k.words, k.picture, k.corner, k.rare, k.when_json
+		`SELECT c.id, d.id, d.name, d.kind, d.look, k.id, k.name, k.kind_key, k.words, k.picture, k.corner, k.rare, k.when_json, k.effects_json
 		 FROM deck_copies c
 		 JOIN decks d ON d.id = c.deck_id
 		 JOIN deck_cards k ON k.id = c.card_id
@@ -907,11 +908,12 @@ func (s *sqlRepository) ListTable(ctx context.Context, campaignID string) ([]Tab
 	for rows.Next() {
 		var r TableRow
 		var look string
-		var when sql.NullString
+		var when, effects sql.NullString
 		if err := rows.Scan(&r.CopyID, &r.DeckID, &r.DeckName, &r.DeckKind, &look,
-			&r.Face.CardID, &r.Face.Name, &r.Face.KindKey, &r.Face.Words, &r.Face.Picture, &r.Face.Corner, &r.Face.Rare, &when); err != nil {
+			&r.Face.CardID, &r.Face.Name, &r.Face.KindKey, &r.Face.Words, &r.Face.Picture, &r.Face.Corner, &r.Face.Rare, &when, &effects); err != nil {
 			return nil, fmt.Errorf("scan table row: %w", err)
 		}
+		r.Face.Effects = decodeEffects(fromNull(effects))
 		r.Look = readLook(look)
 		r.Tests = decodeWhen(fromNull(when))
 		out = append(out, r)
@@ -1412,12 +1414,13 @@ func (s *sqlRepository) Keep(ctx context.Context, k KeepPlan) error {
 		}
 	}
 	var src Card
+	var srcEffects sql.NullString
 	err = tx.QueryRowContext(ctx,
-		`SELECT k.id, k.name, k.kind_key, k.words, k.director_note, k.picture, k.corner, k.rare, k.fate, k.ask_first
+		`SELECT k.id, k.name, k.kind_key, k.words, k.director_note, k.picture, k.corner, k.rare, k.fate, k.ask_first, k.effects_json
 		 FROM deck_copies c JOIN deck_cards k ON k.id = c.card_id
 		 WHERE c.id = ? AND c.deck_id = ? AND c.campaign_id = ? FOR UPDATE`,
 		k.CopyID, k.DeckID, k.CampaignID).Scan(&src.ID, &src.Name, &src.KindKey, &src.Words, &src.DirectorNote,
-		&src.Picture, &src.Corner, &src.Rare, &src.Fate, &src.AskFirst)
+		&src.Picture, &src.Corner, &src.Rare, &src.Fate, &src.AskFirst, &srcEffects)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errLostClaim
 	}
@@ -1471,11 +1474,13 @@ func (s *sqlRepository) Keep(ctx context.Context, k KeepPlan) error {
 		targetID = uuid.NewString()
 		// The condition (when_json, when_open) is left at its default: it was
 		// written against the source deck's cards and means nothing in another.
+		// The effects (effects_json) name the campaign's character sheet, which
+		// both decks share, so they carry over as stored.
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, ask_first, sort_order)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, ask_first, effects_json, sort_order)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
 			targetID, k.TargetDeckID, k.CampaignID, src.Name, kind, src.Words, src.DirectorNote, src.Picture, src.Corner,
-			src.Rare, src.Fate, src.AskFirst, cards); err != nil {
+			src.Rare, src.Fate, src.AskFirst, srcEffects, cards); err != nil {
 			if isDuplicate(err) {
 				// Every writer of a deck's cards holds its lock, so this means
 				// one that did not; the whole keep rolls back and can be retried.

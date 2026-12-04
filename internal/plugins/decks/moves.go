@@ -510,15 +510,30 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 			// One ask, answered in one place: Let them and Not now answer the
 			// ask the drawer shows, which comes back through AnswerAsk. A play
 			// with no ask waiting is answered here, as before.
-			found, err := s.asks.Answer(ctx, campaignID, d.ID, c.ID, v, verb == verbApprove)
+			actx, stash := withEffectsStash(ctx)
+			found, err := s.asks.Answer(actx, campaignID, d.ID, c.ID, v, verb == verbApprove)
 			if err != nil {
 				return nil, err
 			}
 			if found {
+				copyBack := c.ID
 				if verb == verbApprove && afterPlay(fateOf(d, card), c.HolderEntityID).Zone == ZonePile {
-					return r.result(d, "")
+					copyBack = ""
 				}
-				return r.result(d, c.ID)
+				res, err := r.result(d, copyBack)
+				if err != nil {
+					return nil, err
+				}
+				// The Yes was applied by the call Asks made back into this
+				// service, which answered to Asks, not to this reply. It left
+				// its reply in the stash, failures included; a call back that
+				// did not carry the context is found by its copy instead.
+				if verb == verbApprove {
+					if res.Effect = stash.get(); res.Effect == nil {
+						res.Effect = s.effectsOfAnswer(ctx, campaignID, c.ID)
+					}
+				}
+				return res, nil
 			}
 		}
 		m.ExpectAsked, m.Asked = true, AskedClear
@@ -573,6 +588,12 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 	}
 	// Only a stored deal or a play that really happened is told; an ask, a
 	// turn-down and every other verb are not. An ask is put to the Director.
+	// A card's effects land after its move committed, before the story is told,
+	// so a rule that wakes on the play reads the sheet as the card left it.
+	var effect *EffectReply
+	if action == ActPlay || action == ActApprove {
+		effect = s.effectsRan(ctx, campaignID, d, card, c, m.To, v)
+	}
 	switch action {
 	case ActAsk:
 		s.askOpened(ctx, campaignID, d, card, c, v)
@@ -588,10 +609,16 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 		}
 	}
 	// A copy back in the pile has a new id, so the old one names nothing.
+	named := c.ID
 	if m.To.Zone == ZonePile {
-		return r.result(d, "")
+		named = ""
 	}
-	return r.result(d, c.ID)
+	res, err := r.result(d, named)
+	if err != nil {
+		return nil, err
+	}
+	res.Effect = effect
+	return res, nil
 }
 
 func (s *service) Shuffle(ctx context.Context, campaignID, deckID string, v Viewer) (*ActionResult, error) {

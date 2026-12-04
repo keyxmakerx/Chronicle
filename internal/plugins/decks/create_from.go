@@ -152,7 +152,7 @@ func (s *service) copyOf(ctx context.Context, campaignID string, v Viewer, srcID
 	cards := make([]Card, 0, len(old))
 	for _, o := range old {
 		c := Card{ID: uuid.NewString(), DeckID: d.ID, CampaignID: campaignID, Name: o.Name, KindKey: o.KindKey, Words: o.Words,
-			DirectorNote: o.DirectorNote, Picture: o.Picture, Corner: o.Corner, Rare: o.Rare, Copies: o.Copies, Fate: o.Fate, AskFirst: o.AskFirst}
+			DirectorNote: o.DirectorNote, Picture: o.Picture, Corner: o.Corner, Rare: o.Rare, Copies: o.Copies, Fate: o.Fate, AskFirst: o.AskFirst, Effects: o.Effects}
 		if err := checkCard(*d, &c); err != nil {
 			return nil, rep, err
 		}

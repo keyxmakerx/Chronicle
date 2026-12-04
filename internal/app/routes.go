@@ -5003,6 +5003,9 @@ func (a *App) RegisterRoutes() {
 		decks.WithMomentNotifier(decksLive), decks.WithPoke(decksWatch.Poke),
 		decks.WithSwitch(decksOn), decks.WithStory(decksStory), decks.WithAsks(decksStory),
 		decks.WithScreen(decks.NewScreenRepository(a.DB)),
+		// Cards that say what they do change a hero's sheet through entities and
+		// remember each play so it can be undone.
+		decks.WithHeroSheet(&decksHeroSheet{svc: entityService}), decks.WithEffectPlays(decks.NewEffectPlays(a.DB)),
 	}
 	// "From a rolling table" is offered only while the rolling tables plugin is
 	// healthy; without it the option says so and a create is refused.
