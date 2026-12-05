@@ -47,6 +47,8 @@ type guestRig struct {
 	codes *fakeGuestCodes
 	users map[string]*User // guests and kept accounts, by id
 	moved []string
+	// mergeErr, when set, is what the merge step answers.
+	mergeErr error
 }
 
 func newGuestRig(t *testing.T) *guestRig {
@@ -80,6 +82,9 @@ func newGuestRig(t *testing.T) *guestRig {
 	}
 	ConfigureGuests(tf.svc, r.codes)
 	OnGuestMerged(tf.svc, func(_ context.Context, campaignID, guestID, targetID string) error {
+		if r.mergeErr != nil {
+			return r.mergeErr
+		}
 		r.moved = append(r.moved, campaignID+":"+guestID+"->"+targetID)
 		return nil
 	})
@@ -444,4 +449,23 @@ func TestMergeGuestKeepsPasswordSignInHidden(t *testing.T) {
 	if _, err := r.svc.ValidateSession(ctx, res.SessionToken); err != nil {
 		t.Fatalf("a refused merge ended the guest: %v", err)
 	}
+}
+
+// A merge step that refuses (the account was removed from the campaign) is
+// told to the person as it is, and leaves the guest as they were; a step
+// that fails outright is a server error.
+func TestMergeGuestPassesOnARefusal(t *testing.T) {
+	ctx := context.Background()
+	r := newGuestRig(t)
+	res := r.join(t, "ABCD2345", "Rook")
+	r.mergeErr = apperror.NewForbidden("You were removed from this campaign. Ask the owner to add you back.")
+	_, _, err := r.svc.MergeGuest(ctx, res.User.ID, MergeGuestInput{Email: "mara@example.com", Password: "correct horse"}, "", "")
+	assertAppError(t, err, http.StatusForbidden)
+	if len(r.repo.anonymized) != 0 {
+		t.Fatalf("a refused merge ended the guest: %v", r.repo.anonymized)
+	}
+
+	r.mergeErr = errors.New("database went away")
+	_, _, err = r.svc.MergeGuest(ctx, res.User.ID, MergeGuestInput{Email: "mara@example.com", Password: "correct horse"}, "", "")
+	assertAppError(t, err, http.StatusInternalServerError)
 }

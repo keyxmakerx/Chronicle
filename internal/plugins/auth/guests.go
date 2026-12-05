@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/mail"
@@ -266,6 +267,12 @@ func (s *authService) MergeGuest(ctx context.Context, guestID string, in MergeGu
 	campaignID := *guest.GuestCampaignID
 	for _, fn := range s.onGuestMerged {
 		if err := fn(ctx, campaignID, guest.ID, target.ID); err != nil {
+			// A refusal (the account was removed from the campaign) is said
+			// as it is; anything else is a failure to retry.
+			var appErr *apperror.AppError
+			if errors.As(err, &appErr) && appErr.Code < 500 {
+				return "", nil, err
+			}
 			return "", nil, apperror.NewInternal(fmt.Errorf("moving guest's things: %w", err))
 		}
 	}
