@@ -235,7 +235,8 @@ test('the page\'s Attributes form takes in the new token, so saving it later kee
   await p.fill('#attrs [data-field-key="size"]', '2');
   await p.click('#attrs .chronicle-editor__edit-btn--done');
   await p.waitForFunction(() => !document.querySelector('#attrs [data-field-key]'));
-  assert.deepEqual(p.puts, [{ fields_patch: { token_image: MEDIA_ID } }, { fields_data: { size: '2', token_image: MEDIA_ID } }]);
+  // The form sends only what changed. Had it missed the token, it would send the old value back and undo it.
+  assert.deepEqual(p.puts, [{ fields_patch: { token_image: MEDIA_ID } }, { fields_patch: { size: '2' } }]);
 });
 
 test('while the frames are still loading, only closing works and nothing breaks', { skip }, async (t) => {

@@ -48,8 +48,9 @@ type ChoiceHeroes interface {
 	Members(ctx context.Context, campaignID string) ([]ChoiceMember, error)
 	// SetField writes one text field of a hero page the player owns, as a
 	// Director would, and reports whether it did (false when the page is gone
-	// or no longer theirs).
-	SetField(ctx context.Context, campaignID, entityID, ownerUserID, fieldKey, value string) (bool, error)
+	// or no longer theirs). With add, the value joins the picks the field
+	// already holds instead of replacing them.
+	SetField(ctx context.Context, campaignID, entityID, ownerUserID, fieldKey, value string, add bool) (bool, error)
 }
 
 // ChoiceMark is one mark in a request: the state of an entry (or, with Key
@@ -774,7 +775,9 @@ func (s *choiceRuleService) AllowRequest(ctx context.Context, campaignID string,
 	}
 	out := &AllowOutcome{}
 	if s.heroes != nil && req.EntityID != "" {
-		ok, err := s.heroes.SetField(ctx, campaignID, req.EntityID, req.UserID, req.FieldKey, entry.Name)
+		// A Multi step's allowed pick joins the hero's others: allowing a
+		// conduit's second domain must not replace the first.
+		ok, err := s.heroes.SetField(ctx, campaignID, req.EntityID, req.UserID, req.FieldKey, entry.Name, pl.Multi)
 		if err != nil {
 			return nil, err
 		}
