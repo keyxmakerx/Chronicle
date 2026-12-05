@@ -286,6 +286,7 @@ Tray.prototype.start = function (list, o) {
         var f = plan.frames[i], k = (plan.steps - 1) * 7;
         return E.symmetry(T, d.sd, E.faceOf(d, want[i]), plan.landed[i].face, new T.Quaternion(f[k + 3], f[k + 4], f[k + 5], f[k + 6]));
       });
+      roll.touches = touches(plan, dice);
       self.placeAt(roll, 0);
       roll.state = 'play'; roll.t0 = performance.now();
       if (self.style === 'tower') {
@@ -305,6 +306,7 @@ Tray.prototype.frame = function (now) {
     if (r.state === 'play') {
       var idx = Math.floor((now - r.t0) / 1000 / STEP * (self.speed || 1));
       self.placeAt(r, idx);
+      while (r.touches && r.touches.length && r.touches[0].step <= idx) self.touch(r, r.touches.shift());
       if (idx >= r.plan.steps - 1) self.land(r);
     } else if (r.state === 'fadein') {
       var kf = Math.min(1, (now - r.t0) / 280);
@@ -615,8 +617,37 @@ Tray.prototype.land = function (roll) {
   this.scene.updateMatrixWorld(true);
   // Each set's own way of lighting the landed number. A show that fails leaves the die unlit, never the tray broken.
   roll.dice.forEach(function (d, i) { try { self.fx.push(E.highlight(self.st, d, E.faceOf(d, roll.want[i]))); } catch (e) { console.warn(e); } });
+  if (this.surfaceFx) roll.dice.forEach(function (d) { var p = self.screenOf(d); if (p) self.surfaceFx.settle(p.x, p.y, p.s, roll.color); });
   if (roll.resolve) roll.resolve({ values: roll.want.slice(), attempts: roll.plan ? roll.plan.attempts : 0 });
   if (roll.hideOnLand) { roll.state = 'leave'; roll.t0 = performance.now(); }
+};
+
+// ---------- Touches on the surface (dice_tray_fx.js) ----------
+// The steps of a recorded throw where a die strikes the floor: its fall turns into a bounce near the
+// floor. Two per die at most, the hardest first, so a long rattle does not fill the mat with marks.
+function touches(plan, dice) {
+  var out = [];
+  plan.frames.forEach(function (f, i) {
+    var rest = dice[i].rest || 0.3, hits = 0, prev = f[1], vPrev = 0;
+    for (var st = 1; st < plan.steps && hits < 2; st++) {
+      var y = f[st * 7 + 1], v = y - prev;
+      if (vPrev < -0.004 && v >= 0 && y < rest * 1.8) { out.push({ step: st, i: i, k: Math.min(1, -vPrev / 0.05) }); hits++; }
+      prev = y; vPrev = v;
+    }
+  });
+  return out.sort(function (a, b) { return a.step - b.step; });
+}
+Tray.prototype.setSurfaceFx = function (fx) { this.surfaceFx = fx; };
+// A die's centre on screen, in the element's pixels; null while it is behind the tower's front.
+Tray.prototype.screenOf = function (d) {
+  if (this.style === 'tower' && d.group.position.z < -0.2) return null;
+  var q = d.group.position.clone().project(this.cam);
+  return { x: (q.x + 1) / 2 * this.W, y: (1 - q.y) / 2 * this.H, s: d.size * this.ppu };
+};
+Tray.prototype.touch = function (r, t) {
+  if (!this.surfaceFx || r.hideOnLand) return;
+  var p = this.screenOf(r.dice[t.i]);
+  if (p) this.surfaceFx.land(p.x, p.y, p.s, t.k);
 };
 
 // ---------- Name tags over each roller's dice ----------
