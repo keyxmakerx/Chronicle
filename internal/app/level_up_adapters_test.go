@@ -380,3 +380,23 @@ func TestLevelUpDirectorHold(t *testing.T) {
 		t.Errorf("a Foundry hold: %q %v %v", side, got, err)
 	}
 }
+
+type startSvc struct{ got int }
+
+func (s *startSvc) StartingGives(_ context.Context, _, _ string, _ map[string]any, level int) map[string]any {
+	s.got = level
+	return map[string]any{"might": float64(3)}
+}
+
+// The hero creator is wired before the level tables' service exists.
+func TestLazyHeroStart(t *testing.T) {
+	l := &lazyHeroStart{}
+	if got := l.StartingGives(context.Background(), "c1", "u1", map[string]any{"class": "X"}, 1); got != nil {
+		t.Errorf("before the service exists: %v", got)
+	}
+	svc := &startSvc{}
+	l.svc = svc
+	if got := l.StartingGives(context.Background(), "c1", "u1", map[string]any{"class": "X"}, 2); got["might"] != float64(3) || svc.got != 2 {
+		t.Errorf("got %v at level %d", got, svc.got)
+	}
+}

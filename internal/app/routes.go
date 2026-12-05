@@ -6553,12 +6553,17 @@ func (a *App) RegisterRoutes() {
 	// A player's Foundry edit is judged with the same plan the web door uses.
 	syncAPIHandler.SetHeroPlanner(heroPlannerAdapter{choices: characterChoiceSvc})
 	entityHandler.SetHeroRules(heroRulesAdapter{rules: choiceRuleSvc})
+	// What a class gives a new hero comes from the level tables the Director's
+	// screen reads, which is built further down.
+	heroStart := &lazyHeroStart{}
+	entityHandler.SetHeroStart(heroStart)
 	// Practice heroes exist only while their own schema migrated; without it
 	// the shelf is absent.
 	if practiceRepo != nil {
 		entityHandler.SetPracticeService(entities.NewPracticeService(practiceRepo, heroPlannerAdapter{choices: characterChoiceSvc}, entities.PracticeDeps{
 			Pages: entityService, Types: characterListService, Members: campaignService,
 			Releaser: entityRepo.(entities.HeroReleaser),
+			Start:    heroStart,
 		}))
 	}
 	// A player's AI changes only that player's own character, through the
@@ -7170,6 +7175,7 @@ func (a *App) RegisterRoutes() {
 		dmSources.Decks = &dmDecksAdapter{svc: decksSvc, addons: addonService}
 	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
+	heroStart.svc = dmScreenSvc
 	dmscreen.RegisterRoutes(e, dmscreen.NewHandler(dmScreenSvc), campaignService, authService)
 	// Each person's screen layouts and style follow them between devices.
 	// With the plugin degraded they stay in the browser alone.

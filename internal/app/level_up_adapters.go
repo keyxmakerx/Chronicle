@@ -333,3 +333,21 @@ func (a levelUpSkills) SkillIDs(ctx context.Context, campaignID string) []string
 	}
 	return ids
 }
+
+// lazyHeroStart hands a new hero's fields to the level tables once the
+// service that reads them exists; before that, and without it, it adds
+// nothing.
+type lazyHeroStart struct {
+	svc interface {
+		StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int) map[string]any
+	}
+}
+
+var _ entities.HeroStart = (*lazyHeroStart)(nil)
+
+func (l *lazyHeroStart) StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int) map[string]any {
+	if l == nil || l.svc == nil {
+		return nil
+	}
+	return l.svc.StartingGives(ctx, campaignID, userID, fields, level)
+}
