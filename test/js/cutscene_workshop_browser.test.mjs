@@ -17,6 +17,8 @@ import { pw, chromePath, skip } from './_browser_env.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ENGINE = readFileSync(join(root, 'static/js/cutscene_engine.js'));
 const WORKSHOP = readFileSync(join(root, 'internal/plugins/cutscenes/static/js/cutscene_workshop.js'));
+// Preview loads the effects engine beside the scene engine, from fixed paths.
+const FX_FILES = { '/static/js/fx/core.js': readFileSync(join(root, 'static/js/fx/core.js')), '/static/js/fx/cutscene_fx.js': readFileSync(join(root, 'static/js/fx/cutscene_fx.js')) };
 
 // The editor reduced to what Preview reads: the mount naming the engine, the
 // form naming the preview route, the error line and the button. The empty
@@ -53,6 +55,7 @@ async function open(t, viewport, foundry = { status: 200, body: { sent: true } }
     const p = new URL(route.request().url()).pathname;
     if (p === '/engine.js') return route.fulfill({ contentType: 'text/javascript', body: ENGINE });
     if (p === '/workshop.js') return route.fulfill({ contentType: 'text/javascript', body: WORKSHOP });
+    if (FX_FILES[p]) return route.fulfill({ contentType: 'text/javascript', body: FX_FILES[p] });
     if (p === '/preview/foundry') {
       posted++;
       return route.fulfill({ status: foundry.status, contentType: 'application/json', body: JSON.stringify(foundry.body) });
