@@ -33,9 +33,9 @@ a8cbf348587f  internal/plugins/crafting/static/js/crafting_block.js  crafting
 eed01b5e6662  internal/plugins/crafting/static/css/spoils.css  crafting
 4314ba71f2d0  internal/plugins/rolls/static/js/dice_tray_art.js  dice
 cbc6453e3291  internal/plugins/rolls/static/js/dice_tray_core.js  dice
-1f018965ab4a  static/js/fx/core.js  fx
-d6284dbe8687  static/js/fx/score.js  fx
-7b46f9e94401  static/js/fx/bodies.js  fx
-972d8567b64d  static/js/fx/sound.js  fx
-01e7aa4c452d  static/js/fx/stage.js  fx
-80176931b79f  static/js/fx/ladder.js  fx
+1f018965ab4a  static/js/fx/core.js  cutscenes
+d6284dbe8687  static/js/fx/score.js  cutscenes
+7b46f9e94401  static/js/fx/bodies.js  cutscenes
+972d8567b64d  static/js/fx/sound.js  cutscenes
+01e7aa4c452d  static/js/fx/stage.js  cutscenes
+80176931b79f  static/js/fx/ladder.js  cutscenes
