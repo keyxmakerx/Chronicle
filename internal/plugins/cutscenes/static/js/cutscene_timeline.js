@@ -32,7 +32,7 @@
   // here shows its own value.
   var TAGS = {
     bg_in: { cut: 'cut', fade: 'fade', 'fall-asleep': 'asleep' },
-    ov_kind: { eye: 'opens', embers: 'rise', letterbox: 'slide' },
+    ov_kind: { eye: 'opens', embers: 'rise', letterbox: 'slide', rain: 'falls', lightning: 'gathers', snow: 'falls', fog: 'rolls in', stars: 'come out', sigil: 'draws', firelight: 'glows' },
     tx_in: { '': 'own', fade: 'fade', rise: 'rise', settle: 'settle', slide: 'slide' },
     tx_out: { '': 'blur', fade: 'fade', sink: 'sink', slide: 'slide' }
   };

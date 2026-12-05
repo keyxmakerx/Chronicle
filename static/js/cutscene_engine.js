@@ -970,7 +970,8 @@
   // Lightning: the clouds gather and glow, then a forked bolt strikes once
   // the layer has built, with one flash, and strikes again every seven to
   // eleven seconds. One flash a strike, never a strobe; under Calm and Off
-  // there is no flash and the bolt glows in and out slowly.
+  // there is no flash and no second strike: the first bolt glows in and
+  // stays, faint.
   function Lightning(ov, seed, rm) {
     this.col = rgb(ov.params.color);
     this.hot = mix(this.col, WHITE, 0.65);
@@ -1021,7 +1022,7 @@
     if (after < 0) return;
     // Strike k falls at s; find the latest one already due.
     var k = 0, s = 0;
-    for (;;) {
+    for (; !this.rm;) {
       var gap = 7 + 4 * hash(this.seed + k + 1);
       if (s + gap > after) break;
       s += gap; k++;
@@ -1033,7 +1034,7 @@
       if (flash > 0.004) { ctx.fillStyle = css(this.hot, flash * alpha); ctx.fillRect(0, 0, w, h); }
     }
     if (this.far) return;
-    var glow = this.rm ? smooth(0, 0.8, age) * (1 - smooth(1.6, 3.2, age)) : age < 0.06 ? 1 : Math.exp(-(age - 0.06) * 3.4);
+    var glow = this.rm ? 0.6 * smooth(0, 0.8, age) : age < 0.06 ? 1 : Math.exp(-(age - 0.06) * 3.4);
     if (glow < 0.01) return;
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineJoin = 'round';
@@ -1130,7 +1131,7 @@
     var w = this.w, h = this.h, dens = smooth(0, 1, u), tt = this.rm ? 0 : t;
     ctx.fillStyle = css(mix(this.col, BLACK, 0.85), 0.25 * dens * alpha);
     ctx.fillRect(0, 0, w, h);
-    var sw = w * 1.5, sh = h * 0.5, rise = (1 - easeOut(u)) * h * 0.18;
+    var sw = w * 1.5, sh = h * 0.5, rise = this.rm ? 0 : (1 - easeOut(u)) * h * 0.18;
     var ground = ctx.createLinearGradient(0, h, 0, h * 0.5 + rise);
     ground.addColorStop(0, css(this.col, 0.26 * dens * alpha));
     ground.addColorStop(1, css(this.col, 0));
