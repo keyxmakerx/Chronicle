@@ -275,6 +275,7 @@ core migrations cannot reference a plugin table on a fresh DB).
 | `session_entities` | Entities linked to a session | `UNIQUE(session_id, entity_id)`; `role` (mentioned/encountered/key) |
 | `session_attendees` | Per-user RSVP status | `UNIQUE(session_id, user_id)`; `status` (invited/accepted/declined/tentative); `note` (≤140), `excluded_from_count`, `needs_recheck` |
 | `session_occurrence_rsvps` | Per-night RSVPs for a repeating session (a non-recurring session uses `session_attendees`) | `UNIQUE(session_id, user_id, occurrence_date)`; `status` (default `invited`), `note`, `excluded_from_count`, `needs_recheck`, `responded_at` |
+| `session_occurrence_skips` | One night taken out of a repeating session, usually because it was moved to another day | PK `(session_id, occurrence_date)`, FK CASCADE; `moved_to_session_id` FK→`sessions` SET NULL (the one-off night it became) |
 | `session_reschedule_suggestions` | A member's "suggest another time" answer from an RSVP email link | `session_id`, `user_id` FK CASCADE; `occurrence_date` set only for one night of a repeating series; `suggested_date`, `suggested_time`, `note` |
 | `session_calendar_feed_tokens` | One private, replaceable calendar-feed link per campaign member | `UNIQUE(token)`, `UNIQUE(campaign_id, user_id)` |
 | `session_calendar_feed_settings` | Owner kill switch for the feed, per campaign | PK `campaign_id`; `enabled` — no row means enabled |

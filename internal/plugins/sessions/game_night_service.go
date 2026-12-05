@@ -294,17 +294,20 @@ func nextUpcomingOccurrenceDate(session *Session, today string) string {
 		return ""
 	}
 	cur := *session.ScheduledDate
-	if cur >= today {
+	if cur >= today && !session.Skipped[cur] {
 		return cur
 	}
-	first := occurrenceIndexBefore(session, today)
+	first := 0
+	if cur < today {
+		first = occurrenceIndexBefore(session, today)
+	}
 	for i := first + 1; i <= first+520; i++ {
 		next := occurrenceAt(session, i)
 		if next == "" {
 			return cur
 		}
 		cur = next
-		if cur >= today {
+		if cur >= today && !session.Skipped[cur] {
 			return cur
 		}
 	}

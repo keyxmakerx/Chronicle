@@ -171,7 +171,10 @@ func (r *nightEntryRepository) ListBellNights(ctx context.Context, from, to stri
 		s.normalizeDates()
 		out = append(out, s)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, loadSkippedNights(ctx, r.db, out)
 }
 
 func (r *nightEntryRepository) ClaimNightBell(ctx context.Context, sessionID, date, userID, kind string) (bool, error) {

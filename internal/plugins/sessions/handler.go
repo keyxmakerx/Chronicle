@@ -229,28 +229,7 @@ func (h *Handler) CreateSession(c *echo.Context) error {
 		return err
 	}
 
-	// Auto-invite all campaign members and send RSVP emails.
-	if h.memberLister != nil {
-		members, err := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
-		if err == nil {
-			var userIDs []string
-			for _, m := range members {
-				userIDs = append(userIDs, m.UserID)
-			}
-			_ = h.svc.InviteAll(c.Request().Context(), session.ID, userIDs)
-
-			// The bell and banner tell players even where no email is set up.
-			name := h.resolveDisplayName(c.Request().Context(), userID)
-			if nErr := h.svc.NotifySessionScheduled(c.Request().Context(), session, userID, name, userIDs); nErr != nil {
-				slog.Error("notifying members of a scheduled session", slog.String("error", nErr.Error()))
-			}
-
-			// Send RSVP emails if SMTP is configured.
-			if h.mailer != nil && h.mailer.IsConfigured(c.Request().Context()) {
-				go h.sendRSVPEmails(context.Background(), session, mailCampaignOf(cc.Campaign), members)
-			}
-		}
-	}
+	h.inviteEveryone(c, cc, session, userID)
 
 	// If created from the calendar context, trigger a refresh instead of redirect.
 	if middleware.IsHTMX(c) && c.FormValue("from") == "calendar" {
@@ -324,15 +303,19 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
+	after, gErr := h.svc.GetSession(c.Request().Context(), sessionID)
 	if len(responded) > 0 {
 		msg := "\"" + existing.Name + "\" was moved. Please check your answer."
 		link := "/campaigns/" + cc.Campaign.ID + "/sessions/" + sessionID
 		if nErr := h.svc.NotifyUsers(c.Request().Context(), responded, cc.Campaign.ID, NotifSessionMoved, msg, link); nErr != nil {
 			slog.Error("notifying responded members of a moved session", slog.String("error", nErr.Error()))
 		}
-		if after, gErr := h.svc.GetSession(c.Request().Context(), sessionID); gErr == nil {
+		if gErr == nil {
 			go h.emailNightChange(context.Background(), mailCampaignOf(cc.Campaign), nightMoved, existing, after, auth.GetUserID(c))
 		}
+	}
+	if gErr == nil && scheduleMoved(existing, after) {
+		h.inviteTheRest(c, cc, after, responded)
 	}
 
 	// If a recurring session was completed, a new session was auto-generated.
