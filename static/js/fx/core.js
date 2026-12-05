@@ -36,6 +36,8 @@
     this.vao = gl.createVertexArray();
     this._bloom = null;
     this.progs = {};
+    // Set by FXStage when the canvas is shared: the corner this effect may draw to.
+    this.view = null;
   }
   FX.NOISE = NOISE; FX.HEAD = HEAD;
 
@@ -84,7 +86,8 @@
   FX.prototype.use = function (pr, target, u) {
     var gl = this.gl, unit = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo : null);
-    gl.viewport(0, 0, target ? target.w : gl.drawingBufferWidth, target ? target.h : gl.drawingBufferHeight);
+    var v = this.view;
+    gl.viewport(0, 0, target ? target.w : v ? v.w : gl.drawingBufferWidth, target ? target.h : v ? v.h : gl.drawingBufferHeight);
     gl.useProgram(pr.p); gl.bindVertexArray(this.vao);
     for (var k in u) {
       var l = pr.loc[k]; if (l === undefined) l = pr.loc[k] = gl.getUniformLocation(pr.p, k);
