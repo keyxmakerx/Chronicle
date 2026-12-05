@@ -53,6 +53,9 @@ func bookCases() []bookCase {
 			Materials: []Material{{ItemID: "hidden", Qty: 3}, {Tag: "magic_essence", Qty: 1}},
 			Steps:     []Step{{T: "add", Material: idx(0), To: "flask"}, {T: "pour", Material: idx(0)}, {T: "add"}, {T: "simmer", Secs: 10}, {T: "strike", N: 1}, {T: "grind", Turns: 12}},
 			Result:    Result{ItemID: "hidden", Qty: 4}, Goal: 45, Stat: "Wisdom", Who: "all", Rules: every}},
+		{Name: "a roll drawn from a deck", Items: map[string]string{}, Recipe: Recipe{
+			ID: "r4", Name: "Fate draught", Bench: "apothecary", Materials: []Material{}, Steps: []Step{}, Result: Result{Qty: 1}, Goal: 45, Stat: "reason",
+			RollDeck: "deck-1", Who: "all", Cost: Cost{Amount: 0, Currency: "gp"}}},
 		{Name: "nothing yet", Items: map[string]string{}, Recipe: Recipe{
 			ID: "r3", Name: "Untitled", Bench: "apothecary", Materials: []Material{}, Steps: []Step{}, Result: Result{Qty: 1}, Goal: 10, Who: "all",
 			Cost: Cost{Amount: 0, Currency: "gp"}}},

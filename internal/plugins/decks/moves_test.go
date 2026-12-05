@@ -66,6 +66,15 @@ func TestMoveTable(t *testing.T) {
 		{name: "a scribe is a player here", verb: "turn", start: start{zone: ZoneHand, holder: "h-tam"}, actor: scribeOf, wantCode: notFound},
 		{name: "visitor turning is a 404", verb: "turn", start: start{zone: ZoneHand, holder: "h-tam"}, actor: visitorOf, wantCode: notFound},
 		{name: "turn in play is the wrong zone", verb: "turn", start: start{zone: ZonePlay, holder: "h-tam", faceUp: true}, actor: tamOf, wantCode: conf},
+		// spend: the fate of a copy drawn for another plugin's use
+		{name: "a Director spends a shown copy with the default fate", verb: "spend", start: start{zone: ZoneShown}, actor: dirOf, wantZone: ZoneUsed, wantFaceUp: ptr(true)},
+		{name: "spend with fate back returns to the pile", verb: "spend", start: start{zone: ZoneShown}, card: CreateCardInput{Fate: FateBack}, actor: dirOf, wantZone: ZonePile, wantFaceUp: ptr(false)},
+		{name: "spend with fate gone", verb: "spend", start: start{zone: ZoneShown}, card: CreateCardInput{Fate: FateGone}, actor: dirOf, wantZone: ZoneGone},
+		{name: "spend with fate play lies on the table", verb: "spend", start: start{zone: ZoneShown}, card: CreateCardInput{Fate: FatePlay}, actor: dirOf, wantZone: ZonePlay, wantFaceUp: ptr(true)},
+		{name: "the deck's fate applies to a spend", verb: "spend", start: start{zone: ZoneShown}, settings: &SettingsInput{Fate: ptr(FateGone)}, actor: dirOf, wantZone: ZoneGone},
+		{name: "spend from a hand is the wrong zone", verb: "spend", start: start{zone: ZoneHand, holder: "h-tam", faceUp: true}, actor: dirOf, wantCode: conf},
+		{name: "a player cannot spend", verb: "spend", start: start{zone: ZoneHand, holder: "h-tam", faceUp: true}, actor: tamOf, wantCode: forbid},
+		{name: "a player cannot even see a shown copy to spend", verb: "spend", start: start{zone: ZoneShown}, actor: tamOf, wantCode: notFound},
 		// play and its fates
 		{name: "play with the default fate goes to used", verb: "play", start: start{zone: ZoneHand, holder: "h-tam", faceUp: true}, actor: tamOf, wantZone: ZoneUsed, wantFaceUp: ptr(true)},
 		{name: "play with fate back returns to the pile", verb: "play", start: start{zone: ZoneHand, holder: "h-tam", faceUp: true}, card: CreateCardInput{Fate: FateBack}, actor: tamOf, wantZone: ZonePile, wantFaceUp: ptr(false)},

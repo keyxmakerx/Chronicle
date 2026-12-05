@@ -264,6 +264,12 @@ func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired
 				return s.saveRun(ctx, run)
 			}
 			b.left--
+			// A test that fails before anything has run ends the rule where it
+			// stands: no run is stored, so a rule that watches every draw does
+			// not fill the drawer with the draws it ignored.
+			if s.failsAtOnce(rule, f.Payload) {
+				continue
+			}
 			if s.holds(rule) || s.stopAt(rule, 0) >= 0 {
 				if waiting == nil {
 					held, err := s.runs.ListRuns(ctx, campaignID, true, maxHeldRuns)
@@ -398,7 +404,26 @@ func (s *service) holds(rule Rule) bool {
 		if ok && stops(a) {
 			return false
 		}
+		if ok && a.Gate != nil {
+			continue
+		}
 		if !ok || a.ClientRun || a.Run == nil || a.Waits {
+			return true
+		}
+	}
+	return false
+}
+
+// failsAtOnce says whether the tests at the head of a rule, before any step
+// that does something, already fail for this payload. A test that can't be
+// read is left for the run to report.
+func (s *service) failsAtOnce(rule Rule, payload json.RawMessage) bool {
+	for _, d := range rule.Then {
+		a, ok := s.reg.action(d.Action)
+		if !ok || a.Gate == nil {
+			return false
+		}
+		if pass, _, err := a.Gate(d.Args, payload); err == nil && !pass {
 			return true
 		}
 	}
@@ -449,6 +474,19 @@ func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule
 		}
 		if stops(a) {
 			return RunHeld, lines, i, undo
+		}
+		if a.Gate != nil {
+			pass, said, err := a.Gate(d.Args, payload)
+			if err != nil {
+				lines = append(lines, a.Label+" did not run: "+plainError(err))
+				return RunFailed, lines, -1, undo
+			}
+			if !pass {
+				// Not an error: the rule's condition was not met, so what is
+				// left of it is skipped and the run is done.
+				return RunDone, append(lines, said), -1, undo
+			}
+			continue
 		}
 		if a.ClientRun || a.Run == nil {
 			lines = append(lines, a.Label+": "+map[bool]string{true: "run in your browser", false: "for you to do"}[a.ClientRun]+".")
@@ -634,7 +672,7 @@ func (s *service) view(r Run) RunView {
 		}
 		st := RunStep{Action: d.Action, Label: d.Action, Part: d.Part, Args: d.Args}
 		if a, ok := s.reg.action(d.Action); ok {
-			st.Label, st.Browser, st.ByHand, st.Rolls, st.Asks = a.Label, a.ClientRun, !a.ClientRun && a.Run == nil && !stops(a), a.Rolls != nil, a.Asks
+			st.Label, st.Browser, st.ByHand, st.Rolls, st.Asks = a.Label, a.ClientRun, !a.ClientRun && a.Run == nil && !stops(a) && a.Gate == nil, a.Rolls != nil, a.Asks
 		}
 		out.Steps = append(out.Steps, st)
 	}

@@ -23,12 +23,15 @@ const (
 	verbTakeBack = "take-back"
 	verbShow     = "show"
 	verbKeep     = "keep"
+	// verbSpend applies the card's fate to a copy in the shown spot, as a
+	// play would, for a draw another plugin made on the Director's behalf.
+	verbSpend = "spend"
 )
 
 var verbs = map[string]bool{
 	verbDeal: true, verbPutBack: true, verbAnother: true, verbTurn: true, verbPlay: true, verbApprove: true,
 	verbTurnDown: true, verbTakeOff: true, verbDiscard: true, verbTakeBack: true,
-	verbShow: true, verbKeep: true,
+	verbShow: true, verbKeep: true, verbSpend: true,
 }
 
 // inPartyHand is a copy in the party deck's own hand: in a hand, held by no
@@ -385,6 +388,7 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 	}
 
 	var action string
+	silent := false
 	switch verb {
 	case verbDeal:
 		if err := requireDirector(v); err != nil {
@@ -477,6 +481,20 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 			return nil, err
 		}
 		return s.keep(r, d, c, here, in)
+
+	case verbSpend:
+		if err := requireDirector(v); err != nil {
+			return nil, err
+		}
+		if c.Zone != ZoneShown {
+			return nil, wrongZone("in the shown spot")
+		}
+		// The copy was drawn for a use that is already over (a crafting roll),
+		// so it leaves the shown spot by its fate. It is logged as a play but
+		// told to nobody: no hero played it, so no rule on a card being played
+		// has anything to run on.
+		m.To, action = afterPlay(fateOf(d, card), ""), ActPlay
+		silent = true
 
 	case verbPlay:
 		if c.Zone != ZoneHand {
@@ -588,7 +606,9 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 	case ActDeal:
 		s.tell(ctx, campaignID, false, d, card, m.To.HolderEntityID, v)
 	case ActPlay, ActApprove:
-		s.tell(ctx, campaignID, true, d, card, c.HolderEntityID, v)
+		if !silent {
+			s.tell(ctx, campaignID, true, d, card, c.HolderEntityID, v)
+		}
 	}
 	// A waiting card a Director moved another way takes its ask with it.
 	if c.AskedAt != nil {

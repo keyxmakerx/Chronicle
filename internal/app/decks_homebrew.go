@@ -357,16 +357,17 @@ func registerDecksHomebrew(reg *homebrew.Registry, st *decksStory) error {
 		{Name: "deck", Label: "Deck", Type: homebrew.FieldText},
 		{Name: "card", Label: "Card", Type: homebrew.FieldText},
 	}
+	carries := []homebrew.Carried{{Name: "deck", Label: "Deck"}, {Name: "card", Label: "Card"}}
 	regs := []func() error{
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: names, Check: checkCardPlayed, Match: cardMatches, Share: shareCardPlayed, PlayerUndo: true})
+			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: names, Carries: carries, Check: checkCardPlayed, Match: cardMatches, Share: shareCardPlayed, PlayerUndo: true})
 		},
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: cardDrawnEvent, Label: "A card is drawn", Fields: names, Check: checkCardNames, Match: cardMatches})
+			return reg.RegisterEvent(homebrew.EventDef{Name: cardDrawnEvent, Label: "A card is drawn", Fields: names, Carries: carries, Check: checkCardNames, Match: cardMatches})
 		},
 		func() error {
 			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayAsked, Label: "A card is about to be played (runs on the Director's yes)",
-				Fields: names, Check: checkCardNames, Match: cardMatches,
+				Fields: names, Carries: carries, Check: checkCardNames, Match: cardMatches,
 				Ask: &homebrew.EventAsk{Owner: "Card decks", Words: st.playAskWords, Answered: st.playAnswered}})
 		},
 		func() error {

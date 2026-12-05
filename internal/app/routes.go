@@ -7502,6 +7502,9 @@ func (a *App) RegisterRoutes() {
 	}
 	// The Homebrew service is built further down; the hook is filled in then.
 	craftingRespites := &craftingRespiteHook{}
+	// craftingRolls tells the Workshop of each stored project roll; bound to
+	// it below once it exists, and silent while it is degraded.
+	craftingRolls := newCraftingStory()
 	var craftingListener respiteListener // nil while crafting is degraded
 	// The registry saved designs are checked by; crafting adds its kinds here.
 	designKinds := newDesignKinds()
@@ -7510,6 +7513,12 @@ func (a *App) RegisterRoutes() {
 	var craftingWorkshop crafting.Service // nil while crafting is degraded
 	if a.PluginHealth.IsHealthy(crafting.PluginSlug) {
 		craftingRepo := crafting.NewRepository(a.DB)
+		// A recipe's deck roll draws through the decks service; left nil while
+		// the decks plugin is degraded, so such a recipe refuses to roll.
+		var craftingDecks crafting.DeckDrawer
+		if a.PluginHealth.IsHealthy(decks.PluginSlug) {
+			craftingDecks = &craftingDeckAdapter{svc: decksSvc, enabled: decksOn}
+		}
 		craftingSvc := crafting.NewService(craftingRepo,
 			&craftingDirectoryAdapter{dir: stashDirectory}, &craftingRulesAdapter{sys: systemHandler},
 			crafting.ProjectDeps{
@@ -7527,6 +7536,8 @@ func (a *App) RegisterRoutes() {
 				Layouts:   &craftingLayoutPlacer{svc: entityService},
 				Campaigns: &craftingCampaigns{svc: campaignService},
 				Packs:     crafting.NewPackStore(a.DB),
+				Decks:     craftingDecks,
+				Events:    craftingRolls,
 			})
 		crafting.RegisterRoutes(e, crafting.NewHandler(craftingSvc, &craftingCalendarAdapter{cal: calendarService}),
 			campaignService, authService, addonService)
@@ -7673,6 +7684,7 @@ func (a *App) RegisterRoutes() {
 		// the kind is unknown and the Store refuses it.
 		designKinds.Register(homebrewRecipeKind, homebrewStoreKind{svc: homebrewSvc, members: campaignService})
 		craftingRespites.homebrew = homebrewSvc
+		craftingRolls.bindHomebrew(homebrewSvc)
 		decksStory.bindHomebrew(homebrewSvc)
 		cardRules.bind(homebrewSvc)
 		// A saved recipe is placed with the Customizer only while the

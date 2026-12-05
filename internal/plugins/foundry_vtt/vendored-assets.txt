@@ -26,10 +26,10 @@ e7e1dda536ae  static/js/widgets/shop_room_parts_strange.js  shop
 e3ab11ccd3e8  static/js/widgets/sky_pane.js  sky
 2e89e8d30253  static/js/widgets/sky_shaders.js  sky
 07a69640716b  static/js/widgets/sky_world.js  sky
-7c89a0bb6e26  internal/plugins/crafting/static/js/crafting_lib.js  crafting
-f54f053a1260  internal/plugins/crafting/static/js/crafting_tray.js  crafting
-a8cbf348587f  internal/plugins/crafting/static/js/crafting_block.js  crafting
-5923751e2ffd  internal/plugins/crafting/static/css/crafting.css  crafting
+a676d711de88  internal/plugins/crafting/static/js/crafting_lib.js  crafting
+0aa68e6e69e1  internal/plugins/crafting/static/js/crafting_tray.js  crafting
+8b4806df733c  internal/plugins/crafting/static/js/crafting_block.js  crafting
+9026584998ec  internal/plugins/crafting/static/css/crafting.css  crafting
 eed01b5e6662  internal/plugins/crafting/static/css/spoils.css  crafting
 4314ba71f2d0  internal/plugins/rolls/static/js/dice_tray_art.js  dice
 cbc6453e3291  internal/plugins/rolls/static/js/dice_tray_core.js  dice

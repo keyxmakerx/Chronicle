@@ -71,6 +71,10 @@ type EventDef struct {
 	// outside any part (a moon changing, a respite).
 	PartKinds []string
 	Fields    []Field // the args the Workshop asks for; nil when there are none
+	// Carries names the values a firing's payload holds, so an "Only if…"
+	// step can test one and a save refuses a test the event never carried.
+	// An event that declares none carries nothing to test.
+	Carries []Carried
 	// Preview lets the live preview act the event out; nil makes it a
 	// button the Director presses to say it happened.
 	Preview *Preview
@@ -104,6 +108,31 @@ type EventDef struct {
 	// play): the player whose move set a run off may take it back, when each
 	// step's owner allows it. Any other event's runs are the Director's to undo.
 	PlayerUndo bool
+}
+
+// Carried is one value an event's payload holds: its key in the payload, a
+// label for the Director, and whether it is a number (which a test may
+// compare with "15 or more") rather than a name.
+//
+// An Id is a record the firing names for a step to act on (the project that
+// was rolled): a step may need it, but it is no use to test, so "Only if…"
+// does not offer it.
+type Carried struct {
+	Name   string `json:"name"`
+	Label  string `json:"label,omitempty"`
+	Number bool   `json:"number,omitempty"`
+	Id     bool   `json:"id,omitempty"`
+}
+
+// HasCarried says whether a list of carried values names one, for a step
+// whose Needs requires the firing to carry a record.
+func HasCarried(carries []Carried, name string) bool {
+	for _, c := range carries {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Field is one arg of an event or action, as the Workshop's inspector asks
@@ -187,6 +216,15 @@ type ActionDef struct {
 	// there, waiting on that player rather than a Director, and goes on only
 	// if the server's roll meets the step's target.
 	Rolls *PlayerRoll
+	// Gate marks a step that tests what the firing carried instead of doing
+	// anything: when it fails, the rest of the rule is skipped and the run
+	// ends quietly. It says whether the payload passes and, when it does
+	// not, the line to record. It takes no part and can't run, wait, ask,
+	// roll or preview, and it needs Needs.
+	Gate func(args, payload json.RawMessage) (pass bool, said string, err error)
+	// Needs, for a Gate, checks the step's args against the values the
+	// rule's When carries, at save time and again on a "Yes, and…" change.
+	Needs func(args json.RawMessage, carries []Carried) error
 }
 
 // PlayerRoll is how a "rolls first" step's owner makes its roll. Both run as
@@ -229,7 +267,10 @@ type Act struct {
 	// Note names the rule, for the line the owner writes in its own log.
 	Note string
 	// RecipeName, Event and Payload say which recipe, which event and what
-	// happened, for an owner that words its change after its cause.
+	// happened (the JSON its owner fired it with: the project rolled, the
+	// card drawn), so an action can act on it and an owner can word its
+	// change after its cause. Payload is nil for a press or an ask that
+	// carried nothing.
 	RecipeName string
 	Event      string
 	Payload    json.RawMessage
@@ -417,6 +458,9 @@ func (r *Registry) RegisterEvent(e EventDef) error {
 	if err := checkFields("event", e.Name, e.Fields); err != nil {
 		return err
 	}
+	if err := checkCarries(e); err != nil {
+		return err
+	}
 	if err := checkPreview("event", e.Name, e.Preview, e.Fields, e.PartKinds, PreviewReach); err != nil {
 		return err
 	}
@@ -435,6 +479,18 @@ func (r *Registry) RegisterEvent(e EventDef) error {
 		return fmt.Errorf("homebrew: event %q is already registered", e.Name)
 	}
 	r.events[e.Name] = e
+	return nil
+}
+
+// checkCarries keeps an event's carried values nameable and each once.
+func checkCarries(e EventDef) error {
+	seen := map[string]bool{}
+	for _, c := range e.Carries {
+		if !fieldNameRe.MatchString(c.Name) || seen[c.Name] {
+			return fmt.Errorf("homebrew: event %q carries a bad or repeated value %q", e.Name, c.Name)
+		}
+		seen[c.Name] = true
+	}
 	return nil
 }
 
@@ -483,6 +539,9 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 	}
 	if a.Asks && (a.ClientRun || a.Run != nil || a.Waits || a.Preview != nil || len(a.PartKinds) > 0) {
 		return fmt.Errorf("homebrew: action %q asks the Director, so it takes no part and can't run, wait or preview", a.Name)
+	}
+	if a.Gate != nil && (a.Needs == nil || a.Asks || a.Rolls != nil || a.ClientRun || a.Run != nil || a.Waits || a.Preview != nil || len(a.PartKinds) > 0) {
+		return fmt.Errorf("homebrew: action %q is a test, so it needs Needs and takes no part and can't ask, roll, run, wait or preview", a.Name)
 	}
 	if a.Rolls != nil && (a.Rolls.Offer == nil || a.Rolls.Roll == nil) {
 		return fmt.Errorf("homebrew: action %q has a player roll without both Offer and Roll", a.Name)
@@ -646,6 +705,10 @@ type CatalogEntry struct {
 	PressArg string `json:"pressArg,omitempty"`
 	// Says is an action's Says, the preview's line for it.
 	Says string `json:"says,omitempty"`
+	// Carries is an event's carried values, which an "Only if…" step may test.
+	Carries []Carried `json:"carries,omitempty"`
+	// Gate is set on a step that tests rather than does ("Only if…").
+	Gate bool `json:"gate,omitempty"`
 	// Preview is a part kind's PreviewShape, or an event's or action's op.
 	Preview any `json:"preview,omitempty"`
 }
@@ -664,14 +727,14 @@ func (r *Registry) Catalog() Catalog {
 		c.Parts = append(c.Parts, e)
 	}
 	for _, e := range r.events {
-		ce := CatalogEntry{Name: e.Name, Label: e.Label, PartKinds: e.PartKinds, Fields: e.Fields, PressArg: e.PressArg}
+		ce := CatalogEntry{Name: e.Name, Label: e.Label, PartKinds: e.PartKinds, Fields: e.Fields, PressArg: e.PressArg, Carries: e.Carries}
 		if e.Preview != nil {
 			ce.Preview = e.Preview
 		}
 		c.Events = append(c.Events, ce)
 	}
 	for _, a := range r.actions {
-		ce := CatalogEntry{Name: a.Name, Label: a.Label, PartKinds: a.PartKinds, ClientRun: a.ClientRun, Waits: a.Waits, Asks: a.Asks, Rolls: a.Rolls != nil, Fields: a.Fields, Says: a.Says}
+		ce := CatalogEntry{Name: a.Name, Label: a.Label, PartKinds: a.PartKinds, ClientRun: a.ClientRun, Waits: a.Waits, Asks: a.Asks, Rolls: a.Rolls != nil, Fields: a.Fields, Says: a.Says, Gate: a.Gate != nil}
 		if a.Preview != nil {
 			ce.Preview = a.Preview
 		}

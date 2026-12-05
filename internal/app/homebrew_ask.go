@@ -1,9 +1,9 @@
 package app
 
-// homebrew_ask.go puts the "Ask the Director" step in the Homebrew Workshop
-// and gives it what it tells people through: the campaign's members (who
-// asked, who answers), the bell, the live socket and the sync API the
-// Foundry module's GM card reads.
+// homebrew_ask.go puts the "Ask the Director" step and the "Only if…" test
+// in the Homebrew Workshop, and gives it what it tells people through: the
+// campaign's members (who asked, who answers), the bell, the live socket and
+// the sync API the Foundry module's GM card reads.
 
 import (
 	"context"
@@ -20,6 +20,11 @@ import (
 func init() {
 	addWorkshopSource("ask the director", func(reg *homebrew.Registry, _ workshopDeps) error {
 		return reg.RegisterAction(homebrew.AskDirector())
+	})
+	// The test step belongs to no owner: any When that says what it carries
+	// can be followed by it.
+	addWorkshopSource("only if", func(reg *homebrew.Registry, _ workshopDeps) error {
+		return reg.RegisterAction(homebrew.OnlyIf())
 	})
 }
 

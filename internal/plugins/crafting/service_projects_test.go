@@ -19,6 +19,11 @@ type fakeStore struct {
 	works    []string
 	respites []Respite
 	turns    map[string]bool
+	// stale is how many coming UpdateProject calls lose a save race to
+	// another writer, which bumps the version first.
+	stale int
+	// staleTo, when set, is the status that other writer leaves.
+	staleTo string
 }
 
 func newFakeStore() *fakeStore {
@@ -86,6 +91,15 @@ func (f *fakeStore) CountActive(ctx context.Context, campaignID, characterID str
 }
 func (f *fakeStore) UpdateProject(_ context.Context, p Project, expected int) (bool, error) {
 	old, ok := f.projects[p.ID]
+	if ok && f.stale > 0 {
+		f.stale--
+		old.Version++
+		if f.staleTo != "" {
+			old.Status = f.staleTo
+		}
+		f.projects[p.ID] = old
+		return false, nil
+	}
 	if !ok || old.Version != expected {
 		return false, nil
 	}

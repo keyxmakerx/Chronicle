@@ -143,6 +143,23 @@ func catalogTail(e CatalogEntry) string {
 		}
 		out += "; args " + strings.Join(args, ", ")
 	}
+	if testable(e.Carries) {
+		var names []string
+		for _, c := range e.Carries {
+			if c.Id {
+				continue
+			}
+			n := "`" + c.Name + "`"
+			if c.Number {
+				n += " (a number)"
+			}
+			names = append(names, n)
+		}
+		out += "; carries " + strings.Join(names, ", ") + " for an `only-if` step to test"
+	}
+	if e.Gate {
+		out += "; tests a value the rule's When carries: when it is not met the rest of the rule is skipped and the run ends quietly, so put it before the steps it guards"
+	}
 	if e.PressArg != "" {
 		out += "; each distinct `" + e.PressArg + "` among the saved rules is a drawer button of that name"
 	}
@@ -226,7 +243,7 @@ func (*AI) Brief() string {
 }
 
 func (*AI) Doc() string {
-	return "A Homebrew Workshop recipe: parts wired by When/Then rules. Matched by `name`. Keys: `parts`, a list of `{key, kind, label, see, data}` (`key` is short, lower-case letters, digits and dashes, unique in the recipe; `kind` is a part kind the `homebrew_workshop` tool lists; `see` is `party`, `name` (players see it exists, not its details) or `director`; `data` is the kind's own settings: a `tracker` takes `{shape: count, min, max}`, a `clock` `{max}`, or either `{link: <name>}` to use a tracker already on pages), and `rules`, a list of `{when: {event, part, args, test}, timing, then: [{action, part, args}]}` (`event` and `action` from the tool's lists; `part` names a part of this recipe, given exactly when the event or action needs one; `args` holds the fields it lists; `timing` is `now`, `encounter_end` or `held`, which waits in the Homebrew drawer). An update gives the whole recipe: both lists replace what is there, so send back every part and rule you keep. A new name with `rename`. `action: delete` removes the recipe; trackers it kept stay as hand-made trackers. Read the recipes and the lists first with the `homebrew_workshop` tool (`what: workshop`). Only Directors change recipes.\n\n```\n---\nkind: workshop-recipe\nname: The Hunger\nparts:\n  - {key: respites, kind: tracker, label: Respites, see: director, data: {shape: count, min: 0, max: 3}}\n  - {key: hunger, kind: tracker, label: The Hunger, see: party, data: {shape: count, min: 0, max: 5}}\nrules:\n  - when: {event: respite.logged}\n    timing: now\n    then:\n      - {action: step, part: respites, args: {by: 1}}\n  - when: {event: tracker.reached, part: respites, args: {value: 3}}\n    timing: now\n    then:\n      - {action: step, part: hunger, args: {by: 1}}\n      - {action: set, part: respites, args: {to: 0}}\n---\n```"
+	return "A Homebrew Workshop recipe: parts wired by When/Then rules. Matched by `name`. Keys: `parts`, a list of `{key, kind, label, see, data}` (`key` is short, lower-case letters, digits and dashes, unique in the recipe; `kind` is a part kind the `homebrew_workshop` tool lists; `see` is `party`, `name` (players see it exists, not its details) or `director`; `data` is the kind's own settings: a `tracker` takes `{shape: count, min, max}`, a `clock` `{max}`, or either `{link: <name>}` to use a tracker already on pages), and `rules`, a list of `{when: {event, part, args, test}, timing, then: [{action, part, args}]}` (`event` and `action` from the tool's lists; `part` names a part of this recipe, given exactly when the event or action needs one; `args` holds the fields it lists; `timing` is `now`, `encounter_end` or `held`, which waits in the Homebrew drawer; an `only-if` step with `args: {test, is}` tests one value the When's catalog line says it carries, and when it isn't met the rest of that rule is skipped, so put it before the steps it guards). An update gives the whole recipe: both lists replace what is there, so send back every part and rule you keep. A new name with `rename`. `action: delete` removes the recipe; trackers it kept stay as hand-made trackers. Read the recipes and the lists first with the `homebrew_workshop` tool (`what: workshop`). Only Directors change recipes.\n\n```\n---\nkind: workshop-recipe\nname: The Hunger\nparts:\n  - {key: respites, kind: tracker, label: Respites, see: director, data: {shape: count, min: 0, max: 3}}\n  - {key: hunger, kind: tracker, label: The Hunger, see: party, data: {shape: count, min: 0, max: 5}}\nrules:\n  - when: {event: respite.logged}\n    timing: now\n    then:\n      - {action: step, part: respites, args: {by: 1}}\n  - when: {event: tracker.reached, part: respites, args: {value: 3}}\n    timing: now\n    then:\n      - {action: step, part: hunger, args: {by: 1}}\n      - {action: set, part: respites, args: {to: 0}}\n---\n```"
 }
 
 // findRecipe is the campaign's recipe of that name, or nil.
@@ -466,4 +483,14 @@ func (k *AI) Export(ctx context.Context, campaignID string, a aiplug.Actor) (str
 		b.WriteString(block)
 	}
 	return b.String(), nil
+}
+
+// testable says whether an event carries anything an "Only if…" can test.
+func testable(carries []Carried) bool {
+	for _, c := range carries {
+		if !c.Id {
+			return true
+		}
+	}
+	return false
 }
