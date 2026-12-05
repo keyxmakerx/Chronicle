@@ -25,6 +25,9 @@ func (h *Handler) SetHeroPlanner(p HeroPlanner) { h.heroPlanner = p }
 // it every hero is open and no change rings the Directors' bell.
 func (h *Handler) SetHeroChanges(s *HeroChangeService) { h.heroChanges = s }
 
+// SetLevelUpHold wires the level-up hold; unset, no write is held.
+func (h *Handler) SetLevelUpHold(s *LevelUpHoldService) { h.levelHold = s }
+
 // heroTarget works out the page type a new hero becomes for this viewer and
 // whether they may make one. A player's hero must be a type they may claim.
 func (h *Handler) heroTarget(c *echo.Context, cc *campaigns.CampaignContext) (*EntityType, heroAccess, error) {

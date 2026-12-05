@@ -5328,7 +5328,14 @@ func (a *App) RegisterRoutes() {
 	var levelUpHoldSvc *entities.LevelUpHoldService
 	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
 		levelUpHoldSvc = entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB))
-		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc})
+		holdAdapter := &levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc}
+		syncAPIHandler.SetLevelUpHold(holdAdapter)
+		syncAPIHandler.SetLevelUpGuard(levelUpHoldSvc)
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			// Without the level-up tables no player rule can be read, so players keep the old rule.
+			holdAdapter.offers = levelUpOfferGate{settings: dmLevelUpSettingsAdapter{camps: campaignService}, ups: dmscreen.NewLevelUpRepository(a.DB)}
+		}
+		entityHandler.SetLevelUpHold(levelUpHoldSvc)
 	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
