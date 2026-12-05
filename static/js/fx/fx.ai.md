@@ -142,7 +142,7 @@ effects onto the engine. Nothing has run on a real phone, Safari or Firefox.
 ## Foundry
 
 The module keeps unchanged copies of every file here
-(`internal/plugins/foundry_vtt/vendored-assets.txt`, under the `cutscenes` engine, since cut scenes are its first user), guarded by
+(`internal/plugins/foundry_vtt/vendored-assets.txt`, under its own `effects` engine), guarded by
 `tools/check-foundry-vendored.sh`. Change a file here and the guard fails
 until the hash is updated and the module's copy is refreshed on a module
 branch of the same name.
