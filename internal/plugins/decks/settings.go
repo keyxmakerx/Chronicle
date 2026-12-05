@@ -75,10 +75,12 @@ var (
 	markerValues    = []string{"gem", "banner", "tab", "ribbon", "line"}
 	finishValues    = []string{"matte", "glow", "sheen", "foil"}
 	patternValues   = []string{"lattice", "rays", "waves", "stars", "check", "plain", "iron"}
-	backSignValues  = []string{"star", "sun", "moon", "eye", "crown", "anchor", "flame", "sword", "none"}
+	backSignValues  = []string{"star", "sun", "moon", "eye", "crown", "anchor", "flame", "sword", "ember", "tide", "stone", "aether", "none"}
 	// signValues are the marks a card kind can wear; a kind saved without one
 	// is given the first not yet used by another kind of its deck.
-	signValues = []string{"round", "diamond", "point", "square", "star", "cross", "crescent", "drop"}
+	signValues = []string{"round", "diamond", "point", "square", "star", "cross", "crescent", "drop", "ember", "tide", "stone", "aether"}
+	// fillSignCount is how many of signValues, from the front, fillSigns hands out.
+	fillSignCount = 8
 )
 
 // Palette is the one list of colour keys. No hex colour is ever stored: the
@@ -467,8 +469,9 @@ func checkKinds(in []KindDef) ([]KindDef, error) {
 
 // fillSigns gives every kind saved without a sign the first sign no other kind
 // of the deck wears. Signs a Director chose are never moved, so the fill
-// depends only on the list. With more kinds than signs a sign is reused, the
-// least worn first, rather than refusing the twelfth kind.
+// depends only on the list. Only the eight plain shapes are handed out; the
+// runes are a Director's choice. With more kinds than shapes a shape is
+// reused, the least worn first, rather than refusing the twelfth kind.
 func fillSigns(kinds []KindDef) {
 	worn := map[string]int{}
 	for _, k := range kinds {
@@ -481,7 +484,7 @@ func fillSigns(kinds []KindDef) {
 			continue
 		}
 		best := signValues[0]
-		for _, sg := range signValues {
+		for _, sg := range signValues[:fillSignCount] {
 			if worn[sg] < worn[best] {
 				best = sg
 			}

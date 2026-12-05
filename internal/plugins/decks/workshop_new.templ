@@ -1,9 +1,14 @@
 package decks
 
-import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
+import (
+	"strconv"
 
-// WorkshopNewPage is making a deck: a name, who it is for and one of three ways
-// to start it (a style, a copy of a deck, a rolling table), as tabs. The
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// WorkshopNewPage is making a deck: a name, who it is for and one of four ways
+// to start it (a style, a ready-made deck, a copy of a deck, a rolling table),
+// as tabs. The
 // widget (deck_workshop.js) sends the choices to the same JSON route as any
 // other deck write; picking a style only fills in values.
 templ WorkshopNewPage(p newPage) {
@@ -63,6 +68,17 @@ templ WorkshopNewPage(p newPage) {
 							}
 						</div>
 					</div>
+					<div id="dkw-startbody-ready" class="dkw-panel" role="tabpanel" aria-labelledby="dkw-start-ready" data-start="ready" hidden>
+						<ul class="dkw-decks" role="radiogroup" aria-label="A ready-made deck" data-dkw-ready>
+							for _, r := range p.Ready {
+								<li role="none">
+									<button type="button" class="dkw-deck dkw-choice" role="radio" aria-checked="false" data-ready={ r.Key }>
+										@readyFace(r)
+									</button>
+								</li>
+							}
+						</ul>
+					</div>
 					<div id="dkw-startbody-copy" class="dkw-panel" role="tabpanel" aria-labelledby="dkw-start-copy" data-start="copy" hidden>
 						if len(p.Decks) > 0 {
 							<ul class="dkw-decks" role="radiogroup" aria-label="A deck to copy" data-dkw-decks>
@@ -120,4 +136,17 @@ templ styleOption(s DeckStyle, on bool) {
 		<b>{ s.Name }</b>
 		<span class="dkw-quiet">{ s.Line }</span>
 	</button>
+}
+
+// readyFace is a ready-made deck in the New deck picker: its back, its name,
+// what it is and how many cards it starts with.
+templ readyFace(r ReadyDeck) {
+	<span class="dkw-deck-back">
+		@CardBack(r.Look(), SizeRow)
+	</span>
+	<span class="dkw-deck-text">
+		<b class="dkw-deck-name">{ r.Name }</b>
+		<span class="dkw-quiet">{ r.Line }</span>
+		<span class="dkw-quiet">{ strconv.Itoa(r.Count()) } cards</span>
+	</span>
 }

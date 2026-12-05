@@ -235,11 +235,13 @@ type newPage struct {
 	Decks []DirectorDeck
 	// Tables are the rolling tables, for "From a rolling table".
 	Tables TableChoices
+	// Ready are the ready-made decks, for "A ready-made deck".
+	Ready []ReadyDeck
 }
 
-// newStarts are the three ways to start a deck, in the order the tabs show.
+// newStarts are the four ways to start a deck, in the order the tabs show.
 var newStarts = []struct{ Key, Name string }{
-	{"style", "A style"}, {"copy", "Copy a deck"}, {"table", "From a rolling table"},
+	{"style", "A style"}, {"ready", "A ready-made deck"}, {"copy", "Copy a deck"}, {"table", "From a rolling table"},
 }
 
 // newHint is the one line under a start's body, beside the button.
@@ -249,6 +251,8 @@ func newHint(key string) string {
 		return "The copy has the same look, rules and cards, all in the pile. Who may draw, what is in hands or on the table, and what has been used are not copied."
 	case "table":
 		return "Each line becomes a card in the Plain style: its name, its words, and its weight as copies."
+	case "ready":
+		return "The deck comes with its look, kinds and cards written. Change any of it later, or add your own pictures to the cards."
 	}
 	return "A style sets the border, shape, back, finish and turn-over at once. Everything can be changed later on the Look tab."
 }
@@ -280,7 +284,7 @@ func (h *Handler) WorkshopNew(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return middleware.Render(c, http.StatusOK, WorkshopNewPage(newPage{CampaignID: cid, Styles: DeckStyles(), Heroes: roster.Heroes, Decks: dl.Decks, Tables: tables}))
+	return middleware.Render(c, http.StatusOK, WorkshopNewPage(newPage{CampaignID: cid, Styles: DeckStyles(), Heroes: roster.Heroes, Decks: dl.Decks, Tables: tables, Ready: ReadyDecks()}))
 }
 
 // CreateFrom handles POST /campaigns/:id/decks/from: a deck started from
