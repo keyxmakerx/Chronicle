@@ -419,11 +419,24 @@ func (s *Service) SettleOwnAlert(ctx context.Context, campaignID, userID string,
 		return apperror.NewNotFound("that warning was already answered")
 	}
 	if how == SettledPaused && a.ConnectionID != 0 {
-		if c, err := s.watchRepo.ConnectionByID(ctx, a.ConnectionID); err != nil {
+		c, err := s.watchRepo.ConnectionByID(ctx, a.ConnectionID)
+		if err != nil {
 			return err
-		} else if c != nil && c.CampaignID == campaignID {
-			if err := s.pauseKey(ctx, c, userID, pauseLevelOf(c, userID)); err != nil {
+		}
+		if c != nil && c.CampaignID == campaignID {
+			// The warning names the key it was raised on; the person may have
+			// made a new one since, which is the one that has to stop.
+			cur, err := s.repo.Current(ctx, campaignID, c.UserID)
+			if err != nil {
 				return err
+			}
+			if cur != nil {
+				if err := s.pauseKey(ctx, cur, userID, pauseLevelOf(cur, userID)); err != nil {
+					return err
+				}
+				if cur.ID != a.ConnectionID {
+					s.settleKeyAlerts(ctx, cur.ID, SettledPaused)
+				}
 			}
 		}
 		// Pausing answers every warning about that key, not just this one.

@@ -225,14 +225,14 @@ func (r *sessionRepository) Create(ctx context.Context, campaignID string, s *Se
 	query := `INSERT INTO sessions
 		(id, campaign_id, name, summary, scheduled_date, scheduled_time, scheduled_tz, calendar_id, calendar_year, calendar_month,
 		 calendar_day, status, is_recurring, recurrence_type, recurrence_interval,
-		 recurrence_day_of_week, recurrence_end_date, sort_order, created_by, created_at, updated_at, calendar_event_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		 recurrence_day_of_week, recurrence_end_date, recurrence_day_of_month, sort_order, created_by, created_at, updated_at, calendar_event_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 	_, err := r.db.ExecContext(ctx, query,
 		s.ID, campaignID, s.Name, s.Summary, s.ScheduledDate, s.ScheduledTime, s.ScheduledTZ,
 		s.CalendarID, s.CalendarYear, s.CalendarMonth, s.CalendarDay,
 		s.Status, s.IsRecurring, s.RecurrenceType, s.RecurrenceInterval,
-		s.RecurrenceDayOfWeek, s.RecurrenceEndDate,
+		s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth,
 		s.SortOrder, s.CreatedBy, s.CreatedAt, s.UpdatedAt, s.CalendarEventID,
 	)
 	if err != nil {
@@ -262,7 +262,7 @@ func (r *sessionRepository) FindByID(ctx context.Context, id string) (*Session, 
 	                 s.recap, s.recap_html,
 	                 s.scheduled_date, s.scheduled_time, s.scheduled_tz, s.calendar_id, s.calendar_year, s.calendar_month, s.calendar_day,
 	                 s.status, s.is_recurring, s.recurrence_type, s.recurrence_interval,
-	                 s.recurrence_day_of_week, s.recurrence_end_date,
+	                 s.recurrence_day_of_week, s.recurrence_end_date, s.recurrence_day_of_month,
 	                 s.sort_order, s.created_by, s.created_at, s.updated_at,
 	                 u.display_name, s.calendar_event_id
 	          FROM sessions s
@@ -275,7 +275,7 @@ func (r *sessionRepository) FindByID(ctx context.Context, id string) (*Session, 
 		&s.Recap, &s.RecapHTML,
 		&s.ScheduledDate, &s.ScheduledTime, &s.ScheduledTZ, &s.CalendarID, &s.CalendarYear, &s.CalendarMonth, &s.CalendarDay,
 		&s.Status, &s.IsRecurring, &s.RecurrenceType, &s.RecurrenceInterval,
-		&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate,
+		&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate, &s.RecurrenceDayOfMonth,
 		&s.SortOrder, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt,
 		&s.CreatorName, &s.CalendarEventID,
 	)
@@ -302,7 +302,7 @@ func (r *sessionRepository) FindByIDIncludingDeleted(ctx context.Context, id str
 	                 s.recap, s.recap_html,
 	                 s.scheduled_date, s.scheduled_time, s.scheduled_tz, s.calendar_id, s.calendar_year, s.calendar_month, s.calendar_day,
 	                 s.status, s.is_recurring, s.recurrence_type, s.recurrence_interval,
-	                 s.recurrence_day_of_week, s.recurrence_end_date,
+	                 s.recurrence_day_of_week, s.recurrence_end_date, s.recurrence_day_of_month,
 	                 s.sort_order, s.created_by, s.created_at, s.updated_at,
 	                 u.display_name, s.calendar_event_id
 	          FROM sessions s
@@ -315,7 +315,7 @@ func (r *sessionRepository) FindByIDIncludingDeleted(ctx context.Context, id str
 		&s.Recap, &s.RecapHTML,
 		&s.ScheduledDate, &s.ScheduledTime, &s.ScheduledTZ, &s.CalendarID, &s.CalendarYear, &s.CalendarMonth, &s.CalendarDay,
 		&s.Status, &s.IsRecurring, &s.RecurrenceType, &s.RecurrenceInterval,
-		&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate,
+		&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate, &s.RecurrenceDayOfMonth,
 		&s.SortOrder, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt,
 		&s.CreatorName, &s.CalendarEventID,
 	)
@@ -337,7 +337,7 @@ func (r *sessionRepository) ListByCampaign(ctx context.Context, campaignID strin
 	query := `SELECT s.id, s.campaign_id, s.name, s.summary,
 	                 s.scheduled_date, s.scheduled_time, s.scheduled_tz, s.calendar_id, s.calendar_year, s.calendar_month, s.calendar_day,
 	                 s.status, s.is_recurring, s.recurrence_type, s.recurrence_interval,
-	                 s.recurrence_day_of_week, s.recurrence_end_date,
+	                 s.recurrence_day_of_week, s.recurrence_end_date, s.recurrence_day_of_month,
 	                 s.sort_order, s.created_by, s.created_at, s.updated_at,
 	                 u.display_name, s.calendar_event_id
 	          FROM sessions s
@@ -366,7 +366,7 @@ func (r *sessionRepository) ListByCampaign(ctx context.Context, campaignID strin
 			&s.ID, &s.CampaignID, &s.Name, &s.Summary,
 			&s.ScheduledDate, &s.ScheduledTime, &s.ScheduledTZ, &s.CalendarID, &s.CalendarYear, &s.CalendarMonth, &s.CalendarDay,
 			&s.Status, &s.IsRecurring, &s.RecurrenceType, &s.RecurrenceInterval,
-			&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate,
+			&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate, &s.RecurrenceDayOfMonth,
 			&s.SortOrder, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt,
 			&s.CreatorName, &s.CalendarEventID,
 		); err != nil {
@@ -386,7 +386,7 @@ func (r *sessionRepository) SearchByCampaign(ctx context.Context, campaignID, qu
 	q := `SELECT s.id, s.campaign_id, s.name, s.summary,
 	             s.scheduled_date, s.scheduled_time, s.scheduled_tz, s.calendar_id, s.calendar_year, s.calendar_month, s.calendar_day,
 	             s.status, s.is_recurring, s.recurrence_type, s.recurrence_interval,
-	             s.recurrence_day_of_week, s.recurrence_end_date,
+	             s.recurrence_day_of_week, s.recurrence_end_date, s.recurrence_day_of_month,
 	             s.sort_order, s.created_by, s.created_at, s.updated_at,
 	             u.display_name
 	      FROM sessions s
@@ -409,7 +409,7 @@ func (r *sessionRepository) SearchByCampaign(ctx context.Context, campaignID, qu
 			&s.ID, &s.CampaignID, &s.Name, &s.Summary,
 			&s.ScheduledDate, &s.ScheduledTime, &s.ScheduledTZ, &s.CalendarID, &s.CalendarYear, &s.CalendarMonth, &s.CalendarDay,
 			&s.Status, &s.IsRecurring, &s.RecurrenceType, &s.RecurrenceInterval,
-			&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate,
+			&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate, &s.RecurrenceDayOfMonth,
 			&s.SortOrder, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt,
 			&s.CreatorName,
 		); err != nil {
@@ -425,11 +425,11 @@ func (r *sessionRepository) SearchByCampaign(ctx context.Context, campaignID, qu
 func (r *sessionRepository) Update(ctx context.Context, s *Session) error {
 	query := `UPDATE sessions SET
 		name = ?, summary = ?, notes = ?, notes_html = ?,
-		`+recapPostedSet+`
+		` + recapPostedSet + `
 		recap = ?, recap_html = ?,
 		scheduled_date = ?, scheduled_time = ?, scheduled_tz = ?, calendar_id = ?, calendar_year = ?, calendar_month = ?, calendar_day = ?,
 		status = ?, is_recurring = ?, recurrence_type = ?, recurrence_interval = ?,
-		recurrence_day_of_week = ?, recurrence_end_date = ?, updated_at = ?
+		recurrence_day_of_week = ?, recurrence_end_date = ?, recurrence_day_of_month = ?, updated_at = ?
 		WHERE id = ? AND deleted_at IS NULL`
 
 	now := time.Now().UTC()
@@ -439,7 +439,7 @@ func (r *sessionRepository) Update(ctx context.Context, s *Session) error {
 		s.Recap, s.RecapHTML,
 		s.ScheduledDate, s.ScheduledTime, s.ScheduledTZ, s.CalendarID, s.CalendarYear, s.CalendarMonth, s.CalendarDay,
 		s.Status, s.IsRecurring, s.RecurrenceType, s.RecurrenceInterval,
-		s.RecurrenceDayOfWeek, s.RecurrenceEndDate, now, s.ID,
+		s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth, now, s.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("updating session: %w", err)
@@ -687,7 +687,7 @@ func (r *sessionRepository) ListByDateRange(ctx context.Context, campaignID, sta
 	query := `SELECT s.id, s.campaign_id, s.name, s.summary,
 	                 s.scheduled_date, s.scheduled_time, s.scheduled_tz, s.calendar_id, s.calendar_year, s.calendar_month, s.calendar_day,
 	                 s.status, s.is_recurring, s.recurrence_type, s.recurrence_interval,
-	                 s.recurrence_day_of_week, s.recurrence_end_date,
+	                 s.recurrence_day_of_week, s.recurrence_end_date, s.recurrence_day_of_month,
 	                 s.sort_order, s.created_by, s.created_at, s.updated_at,
 	                 u.display_name
 	          FROM sessions s
@@ -715,7 +715,7 @@ func (r *sessionRepository) ListByDateRange(ctx context.Context, campaignID, sta
 			&s.ID, &s.CampaignID, &s.Name, &s.Summary,
 			&s.ScheduledDate, &s.ScheduledTime, &s.ScheduledTZ, &s.CalendarID, &s.CalendarYear, &s.CalendarMonth, &s.CalendarDay,
 			&s.Status, &s.IsRecurring, &s.RecurrenceType, &s.RecurrenceInterval,
-			&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate,
+			&s.RecurrenceDayOfWeek, &s.RecurrenceEndDate, &s.RecurrenceDayOfMonth,
 			&s.SortOrder, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt,
 			&s.CreatorName,
 		); err != nil {

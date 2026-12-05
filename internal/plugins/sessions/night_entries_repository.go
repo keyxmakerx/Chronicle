@@ -150,7 +150,7 @@ func (r *nightEntryRepository) byNote(ctx context.Context, campaignID string, no
 func (r *nightEntryRepository) ListBellNights(ctx context.Context, from, to string) ([]Session, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, campaign_id, name, scheduled_date, scheduled_time, scheduled_tz, status,
-		       is_recurring, recurrence_type, recurrence_interval, recurrence_day_of_week, recurrence_end_date
+		       is_recurring, recurrence_type, recurrence_interval, recurrence_day_of_week, recurrence_end_date, recurrence_day_of_month
 		FROM sessions
 		WHERE deleted_at IS NULL AND status IN ('planned', 'completed')
 		  AND ((scheduled_date BETWEEN ? AND ?)
@@ -165,7 +165,7 @@ func (r *nightEntryRepository) ListBellNights(ctx context.Context, from, to stri
 	for rows.Next() {
 		var s Session
 		if err := rows.Scan(&s.ID, &s.CampaignID, &s.Name, &s.ScheduledDate, &s.ScheduledTime, &s.ScheduledTZ, &s.Status,
-			&s.IsRecurring, &s.RecurrenceType, &s.RecurrenceInterval, &s.RecurrenceDayOfWeek, &s.RecurrenceEndDate); err != nil {
+			&s.IsRecurring, &s.RecurrenceType, &s.RecurrenceInterval, &s.RecurrenceDayOfWeek, &s.RecurrenceEndDate, &s.RecurrenceDayOfMonth); err != nil {
 			return nil, fmt.Errorf("scanning night for bells: %w", err)
 		}
 		s.normalizeDates()

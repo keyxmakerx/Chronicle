@@ -268,7 +268,9 @@ func (s *practiceService) Promote(ctx context.Context, campaignID, id string, ac
 	if claimed.Level != nil {
 		startLevel = *claimed.Level
 	}
-	addHeroStart(ctx, s.deps.Start, campaignID, claimed.UserID, fields, startLevel)
+	// A practice hero was never asked level 1's choices, so none are sent
+	// and nothing here can fail.
+	_ = addHeroStart(ctx, s.deps.Start, campaignID, claimed.UserID, fields, startLevel, nil)
 	owner := claimed.UserID
 	made, err := createHeroPage(ctx, s.deps.Pages, campaignID, claimed.UserID, claimed.Name, target, fields, &owner, false, true)
 	if err != nil {

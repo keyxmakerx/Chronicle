@@ -2437,6 +2437,9 @@
 				if (!msg || msg.campaignId !== campaignID) return;
 				if (msg.type === 'hex.changed') {
 					if (viewerCtx && viewerCtx.hexes && viewerCtx.hexes.onChanged) viewerCtx.hexes.onChanged(msg.payload);
+					// Fog decides which pins and drawings a player may see, so a
+					// hex change can reveal or hide them.
+					if (live) { live.notify('markers'); live.notify('drawings'); }
 				} else if (msg.type === 'map.items.changed') {
 					// Only this map's notices count; the socket carries the whole campaign.
 					if (live && msg.payload && msg.payload.map_id === mapID) {

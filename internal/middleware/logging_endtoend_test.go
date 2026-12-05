@@ -8,6 +8,8 @@ package middleware
 
 import (
 	"bytes"
+	"errors"
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -54,5 +56,34 @@ func TestRequestLogger_RedactsSignedMediaURL_EndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(logOutput, "REDACTED") {
 		t.Errorf("expected the query field to show a REDACTED marker, got: %s", logOutput)
+	}
+}
+
+// A handler that returns an error has not written a response yet when the
+// logger reads it, so the logged status must come from the error.
+func TestRequestLogger_LogsStatusOfReturnedError(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"app error", apperror.NewUnauthorized("no key"), "status=401"},
+		{"echo error", echo.NewHTTPError(http.StatusNotFound, "nope"), "status=404"},
+		{"raw error", errors.New("boom"), "status=500"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			defer slog.SetDefault(prev)
+
+			e := echo.New()
+			c := e.NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/nope", nil), httptest.NewRecorder())
+			_ = RequestLogger()(func(c *echo.Context) error { return tc.err })(c)
+			if !strings.Contains(buf.String(), tc.want) {
+				t.Errorf("log = %s, want %s", buf.String(), tc.want)
+			}
+		})
 	}
 }

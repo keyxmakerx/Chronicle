@@ -341,15 +341,34 @@ func (a levelUpSkills) SkillIDs(ctx context.Context, campaignID string) []string
 // nothing.
 type lazyHeroStart struct {
 	svc interface {
-		StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int) map[string]any
+		StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) (map[string]any, error)
+		StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []dmscreen.StartAsk
 	}
 }
 
 var _ entities.HeroStart = (*lazyHeroStart)(nil)
 
-func (l *lazyHeroStart) StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int) map[string]any {
+func (l *lazyHeroStart) StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) (map[string]any, error) {
+	if l == nil || l.svc == nil {
+		if len(picks) > 0 {
+			return nil, apperror.NewBadRequest("this campaign has no level 1 choices to make")
+		}
+		return nil, nil
+	}
+	return l.svc.StartingGives(ctx, campaignID, userID, fields, level, picks)
+}
+
+func (l *lazyHeroStart) StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []entities.HeroLevelAsk {
 	if l == nil || l.svc == nil {
 		return nil
 	}
-	return l.svc.StartingGives(ctx, campaignID, userID, fields, level)
+	var out []entities.HeroLevelAsk
+	for _, a := range l.svc.StartingAsks(ctx, campaignID, userID, fields) {
+		ask := entities.HeroLevelAsk{ID: a.ID, Kind: a.Kind, Verb: a.Verb, Count: a.Count}
+		for _, o := range a.Options {
+			ask.Options = append(ask.Options, entities.HeroLevelOption{Name: o.Name, Description: o.Description, Ability: o.Ability})
+		}
+		out = append(out, ask)
+	}
+	return out
 }

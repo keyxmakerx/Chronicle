@@ -4,7 +4,7 @@
 // and moon phases can never disagree with the server) actually agree with the
 // Go implementation on shared fixture calendars — including across an elapsed
 // leap year and on a MonthStartsNewWeek calendar with an intercalary month.
-// dayIndex mirrors Calendar.absDayIndex (leap-aware for every year > 0);
+// dayIndex mirrors Calendar.absDayIndex (leap-aware for every year);
 // weekdayCol mirrors WeekdayIndex's MonthStartsNewWeek branch, including its
 // -1 "outside the week cycle" signal for an intercalary month.
 //
@@ -243,4 +243,32 @@ test('CalDate.sharedRow: a row is shared only when the months join mid-week', ()
   const withBand = { mode: 'fantasy', weekdays: realWorldWeekdays, months: [{ name: 'A', days: 10 }, { name: 'Fest', days: 1, is_intercalary: true }, { name: 'B', days: 10 }] };
   assert.equal(CalDate.sharedRow(withBand, { y: 1, m: 1 }, { y: 1, m: 2 }), false, 'a band has rows of its own');
   assert.equal(CalDate.sharedRow(withBand, { y: 1, m: 2 }, { y: 1, m: 3 }), false, 'nothing joins a band');
+});
+
+// A negative year counts backwards from year 0, as Calendar.AbsoluteDay does,
+// instead of folding every year before 0 onto year 0. The anchored game-night
+// dates read absoluteDay, so a fold put each night on every negative year.
+// Expected values from Calendar.AbsoluteDay on the fixture calendar.
+test('absoluteDay counts negative years like Calendar.AbsoluteDay', () => {
+  const { CalDate } = loadCalendarMath();
+  assert.equal(CalDate.absoluteDay(cal, -1, 1, 1), -90);
+  assert.equal(CalDate.absoluteDay(cal, -1, 3, 5), -27);
+  assert.equal(CalDate.absoluteDay(cal, -4, 2, 29), -302);
+  assert.equal(CalDate.absoluteDay(cal, -5, 3, 1), -392);
+  assert.equal(CalDate.absoluteDay(cal, -9, 1, 1), -812);
+  assert.equal(CalDate.absoluteDay(cal, 0, 1, 1), 1);
+});
+
+// Before year 1 the day counter is AbsoluteDay too (Calendar.absDayIndex), so
+// a leap day and the day after it are different days with different weekdays.
+test('dayIndex counts leap days before year 1 like Calendar.absDayIndex', () => {
+  const { CalDate } = loadCalendarMath();
+  assert.equal(CalDate.dayIndex(cal, -5, 3, 1), -392);
+  assert.equal(CalDate.dayIndex(cal, -9, 1, 1), -812);
+  // Year -1 is a leap year here (offset 3): its leap day and the next day.
+  const leapDay = CalDate.dayIndex(cal, -1, 2, 29), next = CalDate.dayIndex(cal, -1, 3, 1);
+  assert.equal(next, leapDay + 1);
+  assert.notEqual(CalDate.weekdayCol(cal, -1, 2, 29), CalDate.weekdayCol(cal, -1, 3, 1));
+  // The count runs on into year 0 without a gap or an overlap.
+  assert.equal(CalDate.dayIndex(cal, 0, 1, 1), CalDate.dayIndex(cal, -1, 3, 32) + 1);
 });

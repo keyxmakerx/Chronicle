@@ -1,0 +1,263 @@
+// sheet_history.templ renders a sheet's history: a drawer on the page's right
+// edge listing every change to its field values, newest first, with a way to
+// undo each. page_safety.js opens it from #sheet-history and closes it on
+// Escape; the rest is plain htmx.
+
+package entities
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+)
+
+// sheetHistoryURL is the drawer's address for a page.
+func sheetHistoryURL(campaignID, entityID string) string {
+	return fmt.Sprintf("/campaigns/%s/entities/%s/sheet-history", campaignID, entityID)
+}
+
+// sheetTakenWords is the row's tag when the change removed something.
+func sheetTakenWords(n int) string {
+	if n == 1 {
+		return "took 1 thing away"
+	}
+	return fmt.Sprintf("took %d things away", n)
+}
+
+// sheetAccessWord says how long an audience's access lasts.
+func sheetAccessWord(v SheetHistoryView, audience string) string {
+	a, ok := v.Access[audience]
+	if !ok {
+		return "off"
+	}
+	if a.Until == nil {
+		return "always"
+	}
+	if a.Until.Sub(v.Now) > 2*24*time.Hour {
+		return "week"
+	}
+	return "day"
+}
+
+// sheetAccessUntil is the line under an audience that has access for a time.
+func sheetAccessUntil(v SheetHistoryView, audience string) string {
+	a, ok := v.Access[audience]
+	if !ok || a.Until == nil {
+		return ""
+	}
+	return "until " + whenLabel(*a.Until, v.Now)
+}
+
+// sheetHistorySlot is where the drawer loads. Drawn only for someone it
+// would open for.
+templ sheetHistorySlot(cc *campaigns.CampaignContext, entity *Entity) {
+	if sheetHistoryOn(ctx) {
+		<div id="sheet-history-slot" data-sheet-history-url={ sheetHistoryURL(cc.Campaign.ID, entity.ID) }></div>
+	}
+}
+
+// sheetHistoryButton opens the drawer for someone below Scribe who has sheet
+// history: Scribes and up reach it through the one History button.
+templ sheetHistoryButton(cc *campaigns.CampaignContext, entity *Entity, class string, menuItem bool) {
+	if sheetHistoryOn(ctx) && cc.MemberRole < campaigns.RoleScribe {
+		<button
+			type="button"
+			class={ class }
+			if menuItem {
+				role="menuitem"
+				tabindex="-1"
+			}
+			hx-get={ sheetHistoryURL(cc.Campaign.ID, entity.ID) }
+			hx-target="#sheet-history-slot"
+			title="Every change to this sheet, and a way to undo each"
+		>
+			if menuItem {
+				<span>Sheet history</span>
+				<small>Every change to the sheet</small>
+			} else {
+				<i class="fa-solid fa-list-check mr-1 word-ic"></i> Sheet history
+			}
+		</button>
+	}
+}
+
+// SheetHistoryDrawer is the drawer itself. A row that took something away and
+// can still be undone leads with the Undo button; other rows offer theirs
+// quietly. Only the Director team sees who else may open it.
+templ SheetHistoryDrawer(v SheetHistoryView) {
+	<section id="sheet-history" class={ "shx", templ.KV("is-still", v.Still) } role="dialog" aria-modal="false" aria-labelledby="shx-title" data-sheet-history>
+		<header class="shx-head">
+			<h2 id="shx-title">
+				if v.Words {
+					{ v.EntityName } &middot; history
+				} else {
+					{ v.EntityName } &middot; sheet history
+				}
+			</h2>
+			<button type="button" class="shx-x" aria-label="Close history" title="Close" data-shx-close>
+				<i class="fa-solid fa-xmark"></i>
+			</button>
+		</header>
+		if v.Words {
+			@historyTabs(v.CampaignID, v.EntityID, "sheet", "#sheet-history")
+		}
+		<div class="shx-body">
+			if v.Note != "" {
+				<p class="shx-note" role="status">{ v.Note }</p>
+			}
+			if len(v.Rows) == 0 {
+				<p class="shx-empty">No changes yet. From now on every change to this sheet is kept here, and any of them can be undone.</p>
+			}
+			<ol class="shx-rows">
+				for i, r := range v.Rows {
+					@sheetHistoryRow(v, r, i == 0 && r.Taken > 0 && r.CanUndo)
+				}
+			</ol>
+			<p class="shx-foot">
+				Every change to the sheet is kept for 60 days, and the last 100 however old.
+				if v.Words {
+					The words of the page are under Words.
+				}
+			</p>
+			if v.Director {
+				@sheetHistoryAccessBox(v)
+			}
+		</div>
+	</section>
+}
+
+templ sheetHistoryRow(v SheetHistoryView, r SheetHistoryRowView, lead bool) {
+	<li class={ "shx-row", templ.KV("is-lead", lead) }>
+		<p class="shx-who">
+			<b>{ r.Who }</b>
+			<span class="shx-when">&middot; <time datetime={ r.At.UTC().Format(time.RFC3339) } data-page-time>{ whenLabel(r.At, v.Now) }</time></span>
+			if r.Taken > 0 {
+				<span class="shx-tag">{ sheetTakenWords(r.Taken) }</span>
+			}
+		</p>
+		<ul class="shx-parts">
+			for _, p := range r.Parts {
+				<li>
+					<span class="shx-k">{ p.Label }</span>
+					if p.Long {
+						<span class="shx-new">rewritten</span>
+					} else {
+						<del class="shx-old">{ p.Old }</del>
+						<span class="shx-to" aria-label="became">&rarr;</span>
+						<ins class="shx-new">{ p.New }</ins>
+					}
+				</li>
+			}
+		</ul>
+		if r.Switch {
+			<p class="shx-line">Changes before this can't be put back here: they name the fields as they were.</p>
+		}
+		if r.CanUndo || r.CanBack {
+			<div class="shx-acts">
+				if r.CanUndo {
+					<button
+						type="button"
+						class={ templ.KV("btn-primary btn-sm", lead), templ.KV("btn-ghost btn-sm", !lead) }
+						hx-post={ fmt.Sprintf("%s/%d/undo", sheetHistoryURL(v.CampaignID, v.EntityID), r.ID) }
+						hx-disabled-elt="this"
+					>Undo this change</button>
+				}
+				if r.CanBack {
+					<button
+						type="button"
+						class="btn-ghost btn-sm"
+						hx-post={ fmt.Sprintf("%s/%d/back", sheetHistoryURL(v.CampaignID, v.EntityID), r.ID) }
+						hx-disabled-elt="this"
+						title="Put the sheet back the way it was right after this change"
+					>Go back to here</button>
+				}
+				if r.CanPick {
+					<details class="shx-pick">
+						<summary class="quiet-word">Put back one part</summary>
+						<form
+							hx-post={ fmt.Sprintf("%s/%d/undo", sheetHistoryURL(v.CampaignID, v.EntityID), r.ID) }
+							hx-disabled-elt="find button"
+						>
+							for _, p := range r.Parts {
+								if p.CanPut {
+									<label class="shx-tick">
+										<input type="checkbox" name="key" value={ p.Key }/>
+										<span>{ p.Label }: back to { p.Old }</span>
+									</label>
+								}
+							}
+							<button type="submit" class="btn-secondary btn-sm">Put the ticked parts back</button>
+						</form>
+					</details>
+				}
+			</div>
+		}
+	</li>
+}
+
+// sheetHistoryAccessBox is who besides the Director team may open sheet
+// histories in this campaign. Players see only their own hero's, and put back
+// only the numbers they may change themselves.
+templ sheetHistoryAccessBox(v SheetHistoryView) {
+	<div class="shx-access">
+		<h3>Who else can use sheet history</h3>
+		<p class="shx-access-why">Only you and your co-DMs can, unless you let others in here. This is for every sheet in the campaign.</p>
+		@sheetAccessRow(v, SheetAudienceScribes, "Scribes", "See and undo any sheet they can edit")
+		@sheetAccessRow(v, SheetAudiencePlayers, "Players", "See their own hero's, and undo their own numbers such as Recoveries")
+	</div>
+}
+
+templ sheetAccessRow(v SheetHistoryView, audience, label, help string) {
+	<form
+		class="shx-access-row"
+		hx-post={ sheetHistoryURL(v.CampaignID, v.EntityID) + "/access" }
+		hx-target="#sheet-history"
+		hx-swap="outerHTML"
+		hx-trigger="change"
+	>
+		<input type="hidden" name="audience" value={ audience }/>
+		<label for={ "shx-acc-" + audience }>
+			<b>{ label }</b>
+			<small>{ help }</small>
+			if u := sheetAccessUntil(v, audience); u != "" {
+				<small class="shx-until">{ u }</small>
+			}
+		</label>
+		<select id={ "shx-acc-" + audience } name="choice" class="input input-sm">
+			<option value="off" selected?={ sheetAccessWord(v, audience) == "off" }>No</option>
+			<option value="day" selected?={ sheetAccessWord(v, audience) == "day" }>For a day</option>
+			<option value="week" selected?={ sheetAccessWord(v, audience) == "week" }>For a week</option>
+			<option value="always" selected?={ sheetAccessWord(v, audience) == "always" }>Always</option>
+		</select>
+	</form>
+}
+
+// historyTabs switches the History side bar between the sheet's changes and
+// the page's words. Each tab swaps the drawer it sits in for the other one.
+templ historyTabs(campaignID, entityID, on, self string) {
+	<nav class="shx-tabs" aria-label="History of">
+		<button
+			type="button"
+			class={ "shx-tab", templ.KV("is-on", on == "sheet") }
+			if on == "sheet" {
+				aria-current="true"
+			} else {
+				hx-get={ sheetHistoryURL(campaignID, entityID) + "?tab=1" }
+				hx-target={ self }
+				hx-swap="outerHTML"
+			}
+		>Sheet</button>
+		<button
+			type="button"
+			class={ "shx-tab", templ.KV("is-on", on == "words") }
+			if on == "words" {
+				aria-current="true"
+			} else {
+				hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/history?sheet=1", campaignID, entityID) }
+				hx-target={ self }
+				hx-swap="outerHTML"
+			}
+		>Words</button>
+	</nav>
+}

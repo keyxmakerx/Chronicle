@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -422,6 +423,27 @@ func TestBuildForecastEntry(t *testing.T) {
 		dry := buildForecastEntry(testForecastKey, "cal-q", day, 1, reading("clear", nil))
 		if dry.Icon == "clear" && dry.PrecipChance != 0 {
 			t.Errorf("clear at 0.97 chance = %d, want 0", dry.PrecipChance)
+		}
+	})
+
+	// A forecast that shows rain on a dry day must read exactly like one that
+	// shows rain on a rainy day, or the chance gives the miss away.
+	t.Run("a wrong wet forecast carries the same chance as a right one", func(t *testing.T) {
+		missed := 0
+		for lead := 1; lead <= 10; lead++ {
+			for i := 0; i < 200; i++ {
+				e := buildForecastEntry(testForecastKey, fmt.Sprintf("cal-%d", i), day, lead, reading("cloud", nil))
+				if e.Icon != "rain" {
+					continue
+				}
+				missed++
+				if want := roundTo10(forecastConfidence(lead) * 100); e.PrecipChance != want {
+					t.Fatalf("lead %d: missed rain forecast says %d%%, a right one says %d%%", lead, e.PrecipChance, want)
+				}
+			}
+		}
+		if missed == 0 {
+			t.Fatal("no missed rain forecast drawn; the check proved nothing")
 		}
 	})
 }

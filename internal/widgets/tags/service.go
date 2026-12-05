@@ -4,13 +4,18 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // hexColorPattern validates 7-character hex color strings (#RRGGBB).
 var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// tagNameMax matches the tags.name and tags.slug columns.
+const tagNameMax = 100
 
 // slugPattern matches one or more non-alphanumeric characters for slug generation.
 var slugPattern = regexp.MustCompile(`[^a-z0-9]+`)
@@ -107,8 +112,8 @@ func (s *tagService) painter() *tagPainter {
 // follows the campaign's colour.
 func (s *tagService) Create(ctx context.Context, campaignID string, name, color string, dmOnly bool) (*Tag, error) {
 	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, apperror.NewBadRequest("tag name is required")
+	if err := validateTagName(name); err != nil {
+		return nil, err
 	}
 
 	color = strings.TrimSpace(color)
@@ -116,10 +121,15 @@ func (s *tagService) Create(ctx context.Context, campaignID string, name, color 
 		return nil, apperror.NewBadRequest("color must be a valid hex color (e.g. #ff5733)")
 	}
 
+	slug, err := s.freeSlug(ctx, campaignID, name, 0)
+	if err != nil {
+		return nil, err
+	}
+
 	tag := &Tag{
 		CampaignID: campaignID,
 		Name:       name,
-		Slug:       generateSlug(name),
+		Slug:       slug,
 		Color:      color,
 		DmOnly:     dmOnly,
 	}
@@ -164,8 +174,12 @@ func (s *tagService) Update(ctx context.Context, id int, input UpdateTagInput) (
 	}
 
 	name := strings.TrimSpace(input.Name)
-	if name == "" {
-		return nil, apperror.NewBadRequest("tag name is required")
+	if err := validateTagName(name); err != nil {
+		return nil, err
+	}
+	slug, err := s.freeSlug(ctx, tag.CampaignID, name, tag.ID)
+	if err != nil {
+		return nil, err
 	}
 
 	// Load-merge-write (ADR-056): `tag` is the row as stored, so Color/DmOnly
@@ -185,7 +199,7 @@ func (s *tagService) Update(ctx context.Context, id int, input UpdateTagInput) (
 	}
 
 	tag.Name = name
-	tag.Slug = generateSlug(name)
+	tag.Slug = slug
 	tag.Color = color
 	tag.DmOnly = dmOnly
 
@@ -314,6 +328,49 @@ func (s *tagService) GetEntityTagsBatch(ctx context.Context, entityIDs []string,
 		p.paintAll(ctx, ts)
 	}
 	return by, nil
+}
+
+func validateTagName(name string) error {
+	if name == "" {
+		return apperror.NewBadRequest("tag name is required")
+	}
+	if utf8.RuneCountInString(name) > tagNameMax {
+		return apperror.NewBadRequest(fmt.Sprintf("tag name must be at most %d characters", tagNameMax))
+	}
+	return nil
+}
+
+// freeSlug picks the slug for a tag called name. Two tags with the same name
+// (ignoring case) conflict. Different names whose slugs collide, such as
+// "Hero!" and "Hero?", or names with no Latin letters, which all reduce to
+// "tag", get a numbered slug instead of a false "already exists". selfID is
+// the tag being renamed, 0 for a new one.
+func (s *tagService) freeSlug(ctx context.Context, campaignID, name string, selfID int) (string, error) {
+	existing, err := s.repo.ListByCampaign(ctx, campaignID, true)
+	if err != nil {
+		return "", fmt.Errorf("listing campaign tags: %w", err)
+	}
+	used := make(map[string]bool, len(existing))
+	for _, t := range existing {
+		if t.ID == selfID {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(t.Name), name) {
+			return "", apperror.NewConflict("a tag with this name already exists in the campaign")
+		}
+		used[t.Slug] = true
+	}
+	base := generateSlug(name)
+	slug := base
+	for n := 2; used[slug]; n++ {
+		suffix := "-" + strconv.Itoa(n)
+		b := base
+		if len(b)+len(suffix) > tagNameMax {
+			b = b[:tagNameMax-len(suffix)]
+		}
+		slug = b + suffix
+	}
+	return slug, nil
 }
 
 // generateSlug creates a URL-safe slug from a tag name. Converts to lowercase,

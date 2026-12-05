@@ -628,6 +628,32 @@ Chronicle.register('notes', {
     // New jot on this page: made at once and opened for writing.
     if (addBtn) addBtn.addEventListener('click', createNote);
 
+    // The frame's writing line is its own widget, loaded on sight; it says
+    // when it saved a jot.
+    var captureEl = panel.querySelector('[data-widget="jot-capture"]');
+    if (captureEl) {
+      captureEl.addEventListener('chronicle:jot-captured', function (e) { onCaptured(e.detail.note, e.detail.page); });
+      Chronicle.mountWidget(captureEl);
+    }
+
+    /**
+     * A jot written in the line joins the lists it belongs in. One filed on
+     * another page than the one in view is listed under All my jots; while
+     * This page is open it would not show, so a toast says where it went.
+     */
+    function onCaptured(note, page) {
+      state.pageNames[page.id] = page.name;
+      if (note.entityId && note.entityId === entityId) {
+        state.pageJots.unshift(note);
+      }
+      if (note.userId === currentUserId) state.jots.unshift(note);
+      updateTabCount();
+      renderNotes();
+      if (state.tab === 'page' && note.entityId !== entityId) {
+        Chronicle.notify('Jot saved on ' + page.name + '. It is under All my jots.', 'success');
+      }
+    }
+
     // Search filter: re-render on input with debounce.
     var searchTimer = null;
     searchInput.addEventListener('input', function () {
@@ -1950,7 +1976,12 @@ Chronicle.register('notes', {
           '<div class="jot-refs-list"></div></details>'
         : '';
 
-      var footHtml = eid
+      // In an app's frame the foot is a writing line that names its page
+      // (the jot-capture widget), so a jot can be added with no page open.
+      var footHtml = embedded
+        ? '<div class="jot-capture-foot" data-widget="jot-capture" data-campaign-id="' + Chronicle.escapeAttr(campaignId) +
+          '" data-entity-id="' + Chronicle.escapeAttr(eid || '') + '"></div>'
+        : eid
         ? '<div class="jot-foot"><button class="jot-add-btn" type="button"><i class="fa-solid fa-plus word-ic" aria-hidden="true"></i> New jot on this page</button></div>'
         : '<div class="notes-foot-hint">Jots live on pages: open one to add a jot there.</div>';
 
@@ -2063,6 +2094,7 @@ Chronicle.register('notes', {
     };
     el._notesRelease = releaseLockIfHeld;
     el._notesLive = live;
+    el._notesCapture = captureEl;
   },
 
   /**
@@ -2113,6 +2145,10 @@ Chronicle.register('notes', {
     if (el._notesOnOpenNote) {
       window.removeEventListener('chronicle:open-note', el._notesOnOpenNote);
       delete el._notesOnOpenNote;
+    }
+    if (el._notesCapture) {
+      if (Chronicle.destroyWidget) Chronicle.destroyWidget(el._notesCapture);
+      delete el._notesCapture;
     }
     if (el._notesLive) {
       el._notesLive.stop();

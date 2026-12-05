@@ -15,6 +15,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/database"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
+	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 )
 
 // TestFreshDatabase_EveryPluginSchemaApplies replays the server's real schema
@@ -95,6 +96,17 @@ func TestFreshDatabase_EveryPluginSchemaApplies(t *testing.T) {
 			t.Errorf("table %s exists after a fresh-database bootstrap; the post-consolidation "+
 				"shape must not contain the deleted foundry_modules plugin's tables", dead)
 		}
+	}
+
+	// --- 5. Every campaign table is sorted for save points. ---
+	// A new table with a campaign_id is either saved and put back with the
+	// campaign, or named as left alone; the full schema is only here.
+	problems, err := history.PlanProblems(context.Background(), db)
+	if err != nil {
+		t.Fatalf("reading the save-point plan: %v", err)
+	}
+	for _, p := range problems {
+		t.Errorf("save points: %s (sort it in internal/plugins/history/plan.go)", p)
 	}
 }
 

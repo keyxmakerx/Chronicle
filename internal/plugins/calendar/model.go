@@ -391,34 +391,17 @@ func IsSupportedRecurrenceType(t string) bool {
 //
 // Real-time (Gregorian) calendars use the proleptic-Gregorian Julian Day
 // Number, a true day counter that advances by exactly one across a leap day.
-// A positive year delegates to AbsoluteDay, the same leap-aware closed-form
+// Every other calendar uses AbsoluteDay, the same leap-aware closed-form
 // counter moon-phase math already uses, so recurrence, weekday placement and
-// moon phase cannot drift apart (a leap-naive year*YearLength() sum would
-// diverge by one day per leap year).
-//
-// year <= 0 stays on the linear formula: it is leap-unaware but strictly
-// monotonic across zero and negative years, which is what recurrence and
-// weekday placement need, and switching it to AbsoluteDay's leap-aware count
-// would move every stored weekday and moon placement before year 1.
+// moon phase cannot drift apart. It advances by exactly one per day across
+// year 0 and through negative years too, so no two days share an index (a
+// leap-unaware count gave a leap year's leap day and the day after it one
+// index, and so one weekday).
 func (c *Calendar) absDayIndex(year, month, day int) int {
 	if c.UsesRealTime() {
 		return gregorianJDN(year, month, day)
 	}
-	if year <= 0 {
-		return c.linearDayIndex(year, month, day)
-	}
 	return c.AbsoluteDay(year, month, day)
-}
-
-// linearDayIndex is the constant-length, leap-unaware absolute-day counter:
-// year*YearLength() + prior configured month days + day (month 1-based).
-// absDayIndex's fallback for year <= 0 — see its doc comment.
-func (c *Calendar) linearDayIndex(year, month, day int) int {
-	abs := year * c.YearLength()
-	for i := 0; i < month-1 && i < len(c.Months); i++ {
-		abs += c.Months[i].Days
-	}
-	return abs + day
 }
 
 // monthIsIntercalary reports whether the 1-based month index refers to an
@@ -651,8 +634,9 @@ func (c *Calendar) monthRows(monthIdx, days int) int {
 // plus the extra rows of each leap year before it) so a far-future date costs
 // the same as a near one; only the months of the date's own year are summed.
 // A leap day can lengthen a month past a row boundary, so rows per year differ
-// between common and leap years. Years <= 0 count common years only, matching
-// absDayIndex's leap-unaware branch, which keeps rows monotonic across year 0.
+// between common and leap years. A negative year counts back the same way,
+// taking off the extra rows of each leap year from it to year 0, so rows stay
+// consecutive through year 0 as absDayIndex's days do.
 func (c *Calendar) weekRowIndex(year, month, day int) int {
 	common, leap := 0, 0
 	for i := range c.Months {
@@ -662,6 +646,8 @@ func (c *Calendar) weekRowIndex(year, month, day int) int {
 	total := year * common
 	if year > 0 {
 		total += (leap - common) * c.leapYearsBefore(year)
+	} else if year < 0 {
+		total -= (leap - common) * c.leapYearsFrom(year)
 	}
 	for i := 0; i < month-1 && i < len(c.Months); i++ {
 		total += c.monthRows(i, c.MonthDays(i, year))

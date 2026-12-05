@@ -28,6 +28,10 @@ type User struct {
 	GuestCampaignID *string    `json:"guest_campaign_id,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
 	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
+	// EmailProven says the email was shown to reach the account's owner (see
+	// MarkEmailProven). Provider sign-in links an account by email only when
+	// it is set. Read by FindByID and FindByEmail only.
+	EmailProven bool `json:"-"`
 }
 
 // --- Request DTOs (bound from HTTP requests) ---

@@ -35,7 +35,7 @@ func newTwoFactorRig(t *testing.T) *twoFactorRig {
 	r := &twoFactorRig{repo: repo, hash: hash}
 	repo.findByIDFn = func(_ context.Context, id string) (*User, error) {
 		return &User{ID: id, Email: id + "@example.com", DisplayName: id, PasswordHash: r.hash,
-			TOTPSecret: repo.totpSecret[id], TOTPEnabled: repo.totpEnabled[id]}, nil
+			TOTPSecret: repo.totpSecret[id], TOTPEnabled: repo.totpEnabled[id], EmailProven: !repo.unproven[id]}, nil
 	}
 	repo.findByEmailFn = func(ctx context.Context, email string) (*User, error) {
 		return repo.findByIDFn(ctx, strings.TrimSuffix(email, "@example.com"))
