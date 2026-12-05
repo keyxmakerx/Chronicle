@@ -1,0 +1,11 @@
+{
+  "name": "Flood Bell Station",
+  "type": "location",
+  "description": "A riverside signal station where one bell announces a crossing and another marks the water rising. Keeper Mara Venn can name the next safe crossing and which marker was last moved. A blocked bell or an out-of-date gauge gives the party a concrete repair or investigation.",
+  "viewBox": [
+    0,
+    0,
+    240,
+    236
+  ]
+}

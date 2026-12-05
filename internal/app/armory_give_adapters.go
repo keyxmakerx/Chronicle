@@ -149,7 +149,7 @@ func (a *armoryHandoutAdapter) CreateHandout(ctx context.Context, campaignID, cr
 	}
 	// Hidden from players until a give adds the holder to the allow list.
 	e, err := a.svc.Create(ctx, campaignID, createdBy, entities.CreateEntityInput{
-		Name: name, EntityTypeID: ti.itemIDs[0], IsPrivate: true,
+		Name: name, EntityTypeID: ti.itemIDs[0], IsPrivate: true, PrivacyChosen: true,
 		FieldsData: map[string]any{handoutMarkerField: m.ID},
 	})
 	if err != nil {

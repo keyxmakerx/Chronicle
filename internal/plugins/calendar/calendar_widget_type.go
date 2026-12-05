@@ -85,13 +85,12 @@ func (w *calendarInstanceBase) DefaultInstance(ctx context.Context, host widgetb
 	return cal.ID, true, nil
 }
 
-// ListInstances returns the campaign's calendars for the create-or-pick UI.
-// Uses permissions.SystemViewer(role) — the same "trusted, route-gated
-// surface" reasoning timelineWidgetType.ListInstances documents: the picker
-// route is Scribe+-gated (widgetbindings.RegisterRoutes) and this interface
-// carries no per-request user id to build a request viewer from.
+// ListInstances returns the campaign's calendars for the create-or-pick UI,
+// filtered by the picking member's own visibility (role and per-player
+// lists), so the picker never names a calendar they could not open. A listing
+// with no member named gets the least-privileged view.
 func (w *calendarInstanceBase) ListInstances(ctx context.Context, campaignID string, role int) ([]widgetbindings.InstanceRef, error) {
-	cals, err := w.svc.ListCalendars(ctx, campaignID, permissions.SystemViewer(role))
+	cals, err := w.svc.ListCalendars(ctx, campaignID, permissions.RequestViewer(role, widgetbindings.ViewerID(ctx)))
 	if err != nil {
 		return nil, err
 	}

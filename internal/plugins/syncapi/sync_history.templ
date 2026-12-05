@@ -138,6 +138,7 @@ templ SyncHistoryPage(cc *campaigns.CampaignContext, d SyncHistoryPageData) {
 					{ historyLastSeen(d) }
 				</span>
 			</form>
+			@SyncAttentionBlock(d.Attention)
 			<div id="sh-rows" class="card overflow-hidden">
 				@SyncHistoryRows(d)
 			</div>
@@ -159,7 +160,7 @@ templ SyncHistoryRows(d SyncHistoryPageData) {
 		</p>
 	}
 	for _, ev := range d.Events {
-		@syncHistoryRow(d.CampaignID, ev, false)
+		@syncHistoryRow(d.CampaignID, ev, false, d.needsYou(ev))
 	}
 	if d.NextBefore > 0 {
 		<div class="sh-more border-t border-edge p-2 text-center">
@@ -176,7 +177,7 @@ templ SyncHistoryRows(d SyncHistoryPageData) {
 	}
 }
 
-templ syncHistoryRow(campaignID string, ev SyncEvent, child bool) {
+templ syncHistoryRow(campaignID string, ev SyncEvent, child, needsYou bool) {
 	<details
 		class={ "sh-row group border-t border-edge first:border-t-0", templ.KV("sh-kid", child), templ.KV("sh-fail", !ev.OK) }
 		data-id={ strconv.FormatInt(ev.ID, 10) }
@@ -194,6 +195,9 @@ templ syncHistoryRow(campaignID string, ev SyncEvent, child bool) {
 				if !ev.OK && ev.Message != "" {
 					<span class="block text-xs text-red-600 dark:text-red-400">{ ev.Message }</span>
 				}
+				if needsYou {
+					<span class="sh-needs"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> needs you</span>
+				}
 			</span>
 			<span class="sh-c font-mono text-xs text-fg-muted whitespace-nowrap tabular-nums">
 				<span class={ "font-medium", templ.KV("text-green-600 dark:text-green-400", ev.OK), templ.KV("text-red-600 dark:text-red-400", !ev.OK) }>{ ev.Status }</span>
@@ -202,7 +206,7 @@ templ syncHistoryRow(campaignID string, ev SyncEvent, child bool) {
 		</summary>
 		<div class="sh-steps">
 			for _, ch := range ev.Children {
-				@syncHistoryRow(campaignID, ch, true)
+				@syncHistoryRow(campaignID, ch, true, false)
 			}
 		</div>
 		if !ev.OK {

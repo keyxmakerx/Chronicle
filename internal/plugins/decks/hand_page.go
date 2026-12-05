@@ -124,6 +124,22 @@ func faceOrZero(c PlayerCopy) Face {
 	return *c.Face
 }
 
+// fateHow is how a face's one effect bends a roll, when it is a fate card.
+func fateHow(f Face) (string, bool) {
+	if len(f.Effects) == 1 && f.Effects[0].Kind == EffectBend {
+		return f.Effects[0].How, true
+	}
+	return "", false
+}
+
+// bendWords says what a fate card does, as the card's own line.
+func bendWords(how string) string {
+	if how == BendReroll {
+		return "Bends a roll: rolls one die again and keeps the better."
+	}
+	return "Bends a roll: turns a bane into an edge."
+}
+
 // deckLine is a deck's pile as the deck lets the viewer read it.
 func (d HandDraw) knownLine() string {
 	if d.Pile == nil {

@@ -15,7 +15,7 @@ const dir = join(root, 'static', 'js', 'widgets');
 const sandbox = {};
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-for (const f of ['shop_room_icons.js', 'shop_room_counter.js', 'shop_room_parts_strange.js', 'shop_room_parts_trades.js', 'shop_room_parts_places.js', 'shop_room.js']) vm.runInContext(readFileSync(join(dir, f), 'utf8'), sandbox);
+for (const f of ['shop_room_icons.js', 'shop_room_counter.js', 'shop_room_parts_strange.js', 'shop_room_parts_trades.js', 'shop_room_parts_places.js', 'shop_room_parts_buildings.js', 'shop_room.js']) vm.runInContext(readFileSync(join(dir, f), 'utf8'), sandbox);
 const C = sandbox.ShopRoomCounter;
 const SR = sandbox.ShopRoom;
 const plain = (o) => JSON.parse(JSON.stringify(o));

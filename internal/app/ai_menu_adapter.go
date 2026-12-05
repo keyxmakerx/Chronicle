@@ -94,7 +94,7 @@ func menuCategories(places []campaigns.NavCategoryPlace, byID map[int]entities.E
 	out := make([]records.MenuCategory, 0, len(places))
 	for _, p := range places {
 		t := byID[p.TypeID]
-		out = append(out, records.MenuCategory{ID: p.TypeID, Name: t.Name, Plural: t.NamePlural, Slug: t.Slug, Section: p.SectionTitle})
+		out = append(out, records.MenuCategory{ID: p.TypeID, Name: t.Name, Plural: t.NamePlural, Slug: t.Slug, Section: p.SectionTitle, NewPagesHidden: t.NewPagesHidden()})
 	}
 	return out
 }

@@ -21,7 +21,9 @@ const EYE_SCENE = {
 test('the kinds the engine lists are the ones it is built to draw', () => {
   assert.deepEqual(engine.kinds.background, ['fall-asleep', 'black', 'fade-to-black', 'none']);
   assert.deepEqual(engine.kinds.arrivals, ['cut', 'fade', 'fall-asleep']);
-  assert.deepEqual(engine.kinds.overlays, ['eye', 'embers', 'letterbox']);
+  assert.deepEqual(engine.kinds.overlays, ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight']);
+  // Every layer but the film bars has its own colour.
+  for (const k of engine.kinds.overlays) assert.equal(k === 'letterbox', !engine.colors[k], k + ' colour');
   assert.deepEqual(engine.kinds.textStyles, ['whisper', 'title', 'plain', 'caption']);
   assert.deepEqual(engine.kinds.layouts, ['middle', 'corner']);
   assert.deepEqual(engine.kinds.textArrivals, ['fade', 'rise', 'settle', 'slide']);
@@ -80,6 +82,11 @@ test('normalise clamps, checks and fills in what a scene leaves out', () => {
       name: 'colours must be #rrggbb, else the kind default',
       in: { overlays: [{ kind: 'eye', params: { color: 'red' } }, { kind: 'eye', params: { color: '#ABCDEF' } }, { kind: 'embers', params: { color: 'javascript:1' } }] },
       check: (s) => assert.deepEqual(s.overlays.map((o) => o.params.color), ['#3dff7a', '#abcdef', '#ff9a3c'])
+    },
+    {
+      name: 'each new layer starts from its own colour, never the eye\'s',
+      in: { overlays: [{ kind: 'rain' }, { kind: 'sigil', params: { color: 'nope' } }, { kind: 'firelight', params: { color: '#112233' } }] },
+      check: (s) => assert.deepEqual(s.overlays.map((o) => o.params.color), ['#9fb4c8', '#b47cff', '#112233'])
     },
     {
       name: 'looks fall back to the default, never to nothing',

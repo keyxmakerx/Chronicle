@@ -376,6 +376,26 @@ func (s *authService) BeginOIDC(ctx context.Context, mode, userID, redirect stri
 	return authURL, state, nil
 }
 
+// BeginOIDCLink starts linking a provider account to a signed-in person. It
+// asks for their password, and for a code when two-factor is on, so a session
+// alone can't attach someone else's provider account to this one.
+func (s *authService) BeginOIDCLink(ctx context.Context, userID, password, code string) (string, string, error) {
+	user, err := s.repo.FindByID(ctx, userID)
+	if err != nil {
+		return "", "", err
+	}
+	if !hasUsablePassword(user) {
+		return "", "", apperror.NewBadRequest("set a password for your account first, then link another sign-in")
+	}
+	if !verifyPassword(password, user.PasswordHash) {
+		return "", "", apperror.NewBadRequest("that password isn't right")
+	}
+	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
+		return "", "", err
+	}
+	return s.BeginOIDC(ctx, OIDCModeLink, userID, "")
+}
+
 // FinishOIDC completes a round trip: the state is used up, the code is
 // exchanged (with PKCE) and the ID token verified against the nonce.
 func (s *authService) FinishOIDC(ctx context.Context, in OIDCCallbackInput) (*OIDCResult, error) {
@@ -417,7 +437,7 @@ func (s *authService) FinishOIDC(ctx context.Context, in OIDCCallbackInput) (*OI
 		if in.SessionUserID == "" || in.SessionUserID != pending.UserID {
 			return res, apperror.NewUnauthorized("sign in to Chronicle again, then link your account")
 		}
-		owner, err := s.oidc.store.FindIdentity(ctx, row.Issuer, claims.Subject)
+		owner, _, err := s.oidc.store.FindIdentity(ctx, row.Issuer, claims.Subject)
 		if err == nil && owner == pending.UserID {
 			return res, nil
 		}
@@ -517,7 +537,16 @@ func (s *authService) exchangeOIDC(ctx context.Context, row oidcSettingsRow, pen
 // email, the account with that email (linking it); then, when the admin
 // allows it and sign-up is open, a new account.
 func (s *authService) oidcAccount(ctx context.Context, row oidcSettingsRow, c oidcClaims) (*User, error) {
-	if userID, err := s.oidc.store.FindIdentity(ctx, row.Issuer, c.Subject); err == nil {
+	if userID, held, err := s.oidc.store.FindIdentity(ctx, row.Issuer, c.Subject); err == nil {
+		if held {
+			// Held links never sign in: the owner must first confirm them
+			// from a password sign-in. With password sign-in hidden there is
+			// no such page for them, so the admin is the way forward.
+			if row.HidePassword {
+				return nil, apperror.NewForbidden("this sign-in is on hold. Ask your site admin to help you sign in.")
+			}
+			return nil, apperror.NewForbidden("this sign-in is on hold because your password was reset or you signed out everywhere. Sign in with your password and confirm it, then try again.")
+		}
 		_ = s.oidc.store.TouchIdentity(ctx, row.Issuer, c.Subject)
 		return s.repo.FindByID(ctx, userID)
 	} else if !isNotFound(err, new(*apperror.AppError)) {
@@ -527,6 +556,12 @@ func (s *authService) oidcAccount(ctx context.Context, row oidcSettingsRow, c oi
 		return nil, apperror.NewForbidden("your provider didn't confirm your email, so Chronicle can't match you to an account. Sign in with your password and link it under Account settings.")
 	}
 	if user, err := s.repo.FindByEmail(ctx, c.Email); err == nil {
+		// The database matches emails loosely (accents and the like); a
+		// look-alike address is not the same person, and creating an account
+		// for it would collide, so it is refused outright.
+		if strings.ToLower(strings.TrimSpace(user.Email)) != c.Email {
+			return nil, apperror.NewForbidden("a Chronicle account already uses this email. Sign in with your password, then link your provider under Account settings, Sign-in methods.")
+		}
 		// With open sign-up anyone could have registered that email first,
 		// since Chronicle never checks it; matching would hand the provider
 		// account to them. The owner links it from inside their account.

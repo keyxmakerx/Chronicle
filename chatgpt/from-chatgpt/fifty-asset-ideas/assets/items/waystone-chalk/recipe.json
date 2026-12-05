@@ -1,0 +1,11 @@
+{
+  "body": "#c0b08f",
+  "trim": "#4d382f",
+  "detail": "#8cbea9",
+  "key": "waystone-chalk",
+  "name": "Waystone Chalk",
+  "bodyGrey": 136,
+  "trimGrey": 166,
+  "detailGrey": 169,
+  "entry": "A three-sided chalk that marks a path the party has already walked. Draw an arrow before leaving a junction. On your way back the arrow appears to the people who passed it with you. A broken stroke means the marked route has physically changed. It offers no guidance through new ground."
+}

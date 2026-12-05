@@ -1,0 +1,18 @@
+{
+  "style": "timber",
+  "awning": "none",
+  "sign": "hang",
+  "icon": "herb",
+  "closed": "shutters",
+  "colour": "#a59b76",
+  "trim": "#375d52",
+  "awningColour": "#41685a",
+  "shutterColour": "#375d52",
+  "words": "Moss & Mortar",
+  "wares": [
+    "bottle",
+    "herb",
+    "scroll"
+  ],
+  "lamp": true
+}

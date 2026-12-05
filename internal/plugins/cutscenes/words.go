@@ -55,6 +55,11 @@ func OverlayWords(o Overlay) string {
 		noun = "film bars"
 	default:
 		noun = o.Kind
+		for _, k := range OverlayKinds {
+			if k.Key == o.Kind {
+				noun = strings.ToLower(k.Name)
+			}
+		}
 	}
 	c := ColorName(o.Params.Color)
 	if c != "" {

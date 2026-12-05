@@ -153,7 +153,7 @@ func TestRepoIntegration_Recipes(t *testing.T) {
 	moss, potion, mira := f.entity(t, "Bloodmoss"), f.entity(t, "Healing potion"), f.entity(t, "Mira")
 	r := Recipe{ID: newUUID(t), Name: "Healing potion", Template: "steady", Bench: "apothecary",
 		Materials: []Material{{ItemID: moss, Qty: 1}, {Tag: "liquid", Qty: 2}}, Steps: []Step{{T: "add", Material: idx(0), To: "mortar"}, {T: "grind", Turns: 3}},
-		Result: Result{ItemID: potion, Qty: 1}, Goal: 30, Stat: "reason", Cost: Cost{Amount: 12.5, Currency: "gp"}, Who: "learned", Known: []string{mira},
+		Result: Result{ItemID: potion, Qty: 1}, Goal: 30, Stat: "reason", RollDeck: "11111111-2222-3333-4444-555555555555", Cost: Cost{Amount: 12.5, Currency: "gp"}, Who: "learned", Known: []string{mira},
 		Colors: Colors{Final: "#ff4d6d"}, Rules: []Rule{}, Looks: map[string]*Look{}}
 	if err := f.repo.CreateRecipe(ctx, f.campaign, f.user, r); err != nil {
 		t.Fatal(err)
@@ -172,7 +172,7 @@ func TestRepoIntegration_Recipes(t *testing.T) {
 		t.Fatalf("get: %v %v", ok, err)
 	}
 	if got.Version != 1 || got.Cost.Amount != 12.5 || got.Materials[1].Tag != "liquid" || *got.Steps[0].Material != 0 || got.Colors.Final != "#ff4d6d" ||
-		strings.Join(got.Known, ",") != mira || got.Result.ItemID != potion {
+		strings.Join(got.Known, ",") != mira || got.Result.ItemID != potion || got.RollDeck != "11111111-2222-3333-4444-555555555555" {
 		t.Fatalf("read back %+v", got)
 	}
 	if _, ok, _ := f.repo.GetRecipe(ctx, f.other, r.ID); ok {
@@ -181,8 +181,12 @@ func TestRepoIntegration_Recipes(t *testing.T) {
 
 	got.Goal = 45
 	got.Known = []string{}
+	got.RollDeck = ""
 	if ok, err := f.repo.UpdateRecipe(ctx, f.campaign, f.user, got, 1); !ok || err != nil {
 		t.Fatalf("update: %v %v", ok, err)
+	}
+	if back, _, _ := f.repo.GetRecipe(ctx, f.campaign, r.ID); back.RollDeck != "" {
+		t.Fatalf("a recipe set back to dice still has a deck: %q", back.RollDeck)
 	}
 	if ok, _ := f.repo.UpdateRecipe(ctx, f.campaign, f.user, got, 1); ok {
 		t.Fatal("a stale version was written")

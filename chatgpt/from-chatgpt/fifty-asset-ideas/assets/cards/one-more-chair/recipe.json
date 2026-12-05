@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "Open Doors",
+    "kind": "party",
+    "look": {
+      "shape": "tall",
+      "border": "line",
+      "window": "arch",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "rays",
+        "colour": "moss",
+        "sign": "sun",
+        "words": "Open Doors"
+      },
+      "kinds": [
+        {
+          "key": "welcome",
+          "name": "Welcome",
+          "colour": "moss",
+          "sign": "star"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "One More Chair",
+    "kindKey": "welcome",
+    "corner": "10",
+    "words": "Add an empty chair to the scene. Name someone you would invite and what you can offer them. The Director says what could make it hard for them to come.",
+    "copies": 1,
+    "fate": "play",
+    "askFirst": false
+  }
+}

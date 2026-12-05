@@ -311,6 +311,13 @@ func validateDocMode(ctx context.Context, reg *Registry, campaignID string, in D
 			if err != nil {
 				return out, err
 			}
+			// A shared recipe naming an event this server lacks has no
+			// carried values to test against; PackageLacks names the event.
+			if !unknownEv && !unknownAct {
+				if err := needsCarried(dw, act, a, ev.Carries); err != nil {
+					return out, err
+				}
+			}
 			rule.Then = append(rule.Then, step)
 		}
 		out.Rules = append(out.Rules, rule)
@@ -429,7 +436,7 @@ func checkNamedPart(where, key string, kinds map[string]string) error {
 // hands its args to the action's owner, as a saved step is checked. A
 // Director's "Yes, and…" answer goes through it, so an answer can change a
 // step only to something the recipe itself could have said.
-func checkStep(ctx context.Context, reg *Registry, campaignID, where string, d Do, kinds map[string]string) (Do, error) {
+func checkStep(ctx context.Context, reg *Registry, campaignID, where string, d Do, kinds map[string]string, carries []Carried) (Do, error) {
 	act, ok := reg.action(d.Action)
 	if !ok {
 		return Do{}, errInvalid(fmt.Sprintf("%s does %q, which this campaign doesn't have", where, d.Action))
@@ -441,7 +448,25 @@ func checkStep(ctx context.Context, reg *Registry, campaignID, where string, d D
 	if err != nil {
 		return Do{}, err
 	}
+	if err := needsCarried(where, act, a, carries); err != nil {
+		return Do{}, err
+	}
 	return Do{Action: act.Name, Part: d.Part, Args: a}, nil
+}
+
+// needsCarried holds a testing step to what its rule's When carries.
+func needsCarried(where string, act ActionDef, args json.RawMessage, carries []Carried) error {
+	if act.Needs == nil {
+		return nil
+	}
+	if err := act.Needs(args, carries); err != nil {
+		var ae *apperror.AppError
+		if errors.As(err, &ae) && ae.Code < 500 {
+			return errInvalid(where + ": " + ae.Message)
+		}
+		return err
+	}
+	return nil
 }
 
 // partKindsByKey maps each part key of a doc to its kind, as checkTarget reads it.

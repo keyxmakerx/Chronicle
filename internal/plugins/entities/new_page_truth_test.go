@@ -60,11 +60,13 @@ func TestNewPage_SentenceMatchesWhatIsSaved(t *testing.T) {
 		wantHiddenLine bool
 		wantSaved      bool
 	}{
-		{"owner, pages start shown", "", campaigns.RoleOwner, false, false, false},
+		// The picked category has no stored choice, so its pages start hidden
+		// whatever the campaign-wide setting says.
+		{"owner, campaign starts shown, category starts hidden", "", campaigns.RoleOwner, false, true, true},
 		{"owner, pages start hidden", "dm_only", campaigns.RoleOwner, false, true, true},
 		{"owner, pages start hidden, private word", "private", campaigns.RoleOwner, false, true, true},
 		{"owner shows a page in a campaign that starts hidden", "dm_only", campaigns.RoleOwner, true, true, false},
-		{"owner hides a page in a campaign that starts shown", "", campaigns.RoleOwner, true, false, true},
+		{"owner shows a page in a category that starts hidden", "", campaigns.RoleOwner, true, true, false},
 		{"scribe, campaign starts hidden: the page is open to players anyway", "dm_only", campaigns.RoleScribe, false, false, false},
 		{"scribe, campaign starts shown", "", campaigns.RoleScribe, false, false, false},
 	}

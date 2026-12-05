@@ -1,0 +1,29 @@
+--- a/static/js/widgets/item_look_fx.js
++++ b/static/js/widgets/item_look_fx.js
+@@ -453,11 +453,15 @@
+      gets a contact shadow plus a cast shadow away from each light. */
+   var lights = [{ x: pose.x, y: pose.y, c: lc, k: base * 1.6 }];
+   if (flash > 0.01) lights.push({ x: at.x, y: at.y - 30, c: L.color2 || lc, k: flash });
++  var itemScene = this.opts.itemScene, itemState = itemScene ? itemScene.sample(this, pose, Tg, motionLevel()) : null;
++  if (itemState) lights = lights.concat(itemState.lights);
+   this.lightRoom(lights);
++  if (itemState) itemScene.drawGround(g, itemState);
+   shadowUnder(g, A.x, 392, 58, 8, lights);
+   shadowUnder(g, Tg.x, Tg.y + 88, 66, 10, lights);
+ 
+   var shake = (!calm() && this.mode === 'use' && this.mt >= tm.impact && this.thing.target !== 'ally') ? Math.sin((this.mt - tm.impact) * 60) * 5 * Math.exp(-(this.mt - tm.impact) * 7) : 0;
++  if (itemState) itemScene.drawRear(g, itemState);
+   this.litTarget(g, Tg.x + shake, Tg.y, lights);
+   g.fillStyle = 'rgba(255,240,220,.38)'; g.font = '500 12px Inter, system-ui, sans-serif'; g.textAlign = 'center';
+   g.fillText(this.thing.target === 'ally' ? 'An ally' : 'Training dummy', Tg.x, Tg.y + 112);
+@@ -472,7 +476,9 @@
+   g.globalAlpha = pa * clamp(base * 0.7 + flash * 0.2, 0, 0.4); g.drawImage(sprite(mix(lc, '#ffffff', 0.25)), -48, -58, 96, 96);
+   g.globalCompositeOperation = 'source-over';
+   g.globalAlpha = pa;
+-  drawThing(g, this.thing, L, this.t); g.restore(); g.globalAlpha = 1;
++  if (!itemState || !itemScene.drawItem(g, itemState)) drawThing(g, this.thing, L, this.t);
++  g.restore(); g.globalAlpha = 1;
++  if (itemState) itemScene.drawFront(g, itemState);
+ 
+   /* Emission: idle trickle, trails while moving, bursts on cue. */
+   var self = this, still = calm() ? 0.35 : 1;

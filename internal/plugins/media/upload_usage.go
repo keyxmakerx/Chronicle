@@ -12,7 +12,7 @@ func ClientUsageType(requested string) (string, error) {
 	switch requested {
 	case "":
 		return UsageAttachment, nil
-	case UsageAttachment, UsageEntityImage:
+	case UsageAttachment, UsageEntityImage, UsageTokenLoop:
 		return requested, nil
 	default:
 		return "", apperror.NewBadRequest("unsupported usage type")

@@ -40,6 +40,13 @@ type Service interface {
 	ValidatePackage(raw json.RawMessage) (json.RawMessage, error)
 	PackageLacks(ctx context.Context, campaignID string, raw json.RawMessage) ([]string, error)
 	AddPackaged(ctx context.Context, campaignID string, v Viewer, raw json.RawMessage) (AddedRecipe, error)
+	// SetAside keeps rules an owner found no longer check out (a field the
+	// sheet dropped) in a recipe that is switched off and carries marker, so
+	// the owner can keep saving its own rules and the Director finds these in
+	// the Workshop, named name. The rules are stored as they are: they were
+	// valid when saved and a Director's next save of that recipe checks them
+	// again. A rule already kept there is not added twice.
+	SetAside(ctx context.Context, campaignID string, v Viewer, marker, name string, rules []Rule) (*Recipe, error)
 	// ShareBudget gives ctx one budget of rule runs, so several firings an
 	// owner makes for one change stop together after the same 50 runs.
 	ShareBudget(ctx context.Context) context.Context
@@ -78,6 +85,13 @@ type Service interface {
 	// Roll makes the roll a "rolls first" step waits on (roll.go), only as
 	// the player it waits on; the server rolls and judges it.
 	Roll(ctx context.Context, campaignID, id string, v Viewer) (*AskView, error)
+
+	// Undo takes a done run's steps back, once (undo.go): for a Director, or
+	// the person whose move set it off when every step's owner allows it.
+	// SheetChanges lists a hero's undoable changes from the last twelve
+	// hours, for a Director and the hero's player.
+	Undo(ctx context.Context, campaignID, id string, v Viewer) (*UndoOutcome, error)
+	SheetChanges(ctx context.Context, campaignID, heroID string, v Viewer) (*SheetChanges, error)
 }
 
 type service struct {
@@ -132,7 +146,7 @@ func (s *service) List(ctx context.Context, campaignID string, v Viewer) ([]Reci
 	out := make([]RecipeSummary, 0, len(rs))
 	for _, r := range rs {
 		out = append(out, RecipeSummary{ID: r.ID, Name: r.Name, Parts: len(r.Doc.Parts), Rules: len(r.Doc.Rules),
-			PartKinds: partKinds(r.Doc), Off: r.Doc.Off, Version: r.Version, UpdatedAt: r.UpdatedAt})
+			PartKinds: partKinds(r.Doc), Off: r.Doc.Off, Marker: r.Doc.Marker, Version: r.Version, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
 }
@@ -305,6 +319,9 @@ func (s *service) Create(ctx context.Context, campaignID string, v Viewer, in Re
 	if n >= MaxRecipes {
 		return nil, errInvalid(fmt.Sprintf("a campaign holds at most %d recipes", MaxRecipes))
 	}
+	// The marker is the owner's alone: validation built the doc without one, so
+	// a body can never claim it.
+	doc.Marker = markerFrom(ctx)
 	r := Recipe{ID: s.newID(), CampaignID: campaignID, Name: name, Doc: doc, CreatedBy: v.UserID}
 	if err := s.syncCheck(ctx, campaignID, r.ID, doc); err != nil {
 		return nil, err
@@ -336,6 +353,8 @@ func (s *service) Update(ctx context.Context, campaignID, id string, v Viewer, i
 	if err := s.syncCheck(ctx, campaignID, id, doc); err != nil {
 		return nil, err
 	}
+	// What marks a recipe as an owner's is kept across every save.
+	doc.Marker = cur.Doc.Marker
 	cur.Name, cur.Doc = name, doc
 	ok, err := s.repo.Update(ctx, cur, in.Version)
 	if err != nil {
@@ -387,4 +406,103 @@ func (s *service) Delete(ctx context.Context, campaignID, id string, v Viewer) e
 	// Owners let go of the deleted recipe's records; one still on a page
 	// stays as a hand-made record rather than vanishing.
 	return s.syncApply(ctx, campaignID, id, Doc{})
+}
+
+func (s *service) SetAside(ctx context.Context, campaignID string, v Viewer, marker, name string, rules []Rule) (*Recipe, error) {
+	if err := requireDirector(v); err != nil {
+		return nil, err
+	}
+	if marker == "" || len(rules) == 0 {
+		return nil, errInvalid("nothing to set aside")
+	}
+	all, err := s.repo.List(ctx, campaignID)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	known := map[string]bool{}
+	taken := map[string]bool{}
+	var into *Recipe
+	for i := range all {
+		taken[strings.ToLower(all[i].Name)] = true
+		if all[i].Doc.Marker != marker {
+			continue
+		}
+		for _, r := range all[i].Doc.Rules {
+			known[ruleKey(r)] = true
+		}
+		if into == nil && len(all[i].Doc.Rules) < MaxRules {
+			into = &all[i]
+		}
+	}
+	var fresh []Rule
+	for _, r := range rules {
+		if k := ruleKey(r); !known[k] {
+			known[k] = true
+			fresh = append(fresh, r)
+		}
+	}
+	if len(fresh) == 0 {
+		if into != nil {
+			return s.Get(ctx, campaignID, into.ID, v)
+		}
+		return nil, nil
+	}
+	if into != nil && len(into.Doc.Rules)+len(fresh) <= MaxRules {
+		cur := *into
+		cur.Doc.Rules = append(append([]Rule{}, cur.Doc.Rules...), fresh...)
+		ok, err := s.repo.Update(ctx, cur, cur.Version)
+		if err != nil {
+			return nil, errInternal(err)
+		}
+		if !ok {
+			return nil, errConflict()
+		}
+		return s.Get(ctx, campaignID, cur.ID, v)
+	}
+	if len(fresh) > MaxRules {
+		fresh = fresh[:MaxRules]
+	}
+	n, err := s.repo.Count(ctx, campaignID)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if n >= MaxRecipes {
+		return nil, errInvalid(fmt.Sprintf("a campaign holds at most %d recipes", MaxRecipes))
+	}
+	r := Recipe{ID: s.newID(), CampaignID: campaignID, CreatedBy: v.UserID, Doc: Doc{Rules: fresh, Off: true, Marker: marker}}
+	for i := 1; ; i++ {
+		r.Name = numberedName(name, i)
+		if taken[strings.ToLower(r.Name)] {
+			continue
+		}
+		if err := s.repo.Create(ctx, r); err != nil {
+			if !errors.Is(err, errDuplicate) || i >= 20 {
+				return nil, dupName(err, r.Name)
+			}
+			continue
+		}
+		break
+	}
+	return s.Get(ctx, campaignID, r.ID, v)
+}
+
+// ruleKey identifies a rule by its stored form, so a set-aside that is
+// repeated after a retry does not add it twice.
+func ruleKey(r Rule) string {
+	raw, _ := json.Marshal(r)
+	return string(raw)
+}
+
+type markerKey struct{}
+
+// WithMarker marks the recipe Create is about to store as an owner's, so the
+// owner finds it again by the marker and not by a name a Director may change.
+// Only code holding the Service can call it; a request body cannot.
+func WithMarker(ctx context.Context, marker string) context.Context {
+	return context.WithValue(ctx, markerKey{}, marker)
+}
+
+func markerFrom(ctx context.Context) string {
+	m, _ := ctx.Value(markerKey{}).(string)
+	return m
 }

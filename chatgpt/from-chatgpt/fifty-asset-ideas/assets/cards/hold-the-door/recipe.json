@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "The Last Way Out",
+    "kind": "hero",
+    "look": {
+      "shape": "tall",
+      "border": "line",
+      "window": "arch",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "rays",
+        "colour": "teal",
+        "sign": "sun",
+        "words": "The Last Way Out"
+      },
+      "kinds": [
+        {
+          "key": "rescue",
+          "name": "Rescue",
+          "colour": "teal",
+          "sign": "cross"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "Hold the Door",
+    "kindKey": "rescue",
+    "corner": "01",
+    "words": "You can hold the way open long enough for someone to pass. Name who goes through. Tell the Director what you leave on this side when you follow.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": true
+  }
+}

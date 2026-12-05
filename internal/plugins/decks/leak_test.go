@@ -17,8 +17,15 @@ type leakWorld struct {
 }
 
 func newLeakWorld(t *testing.T) *leakWorld {
-	fx := newFixture(t)
+	// The cards that must stay hidden carry a sheet effect on a field no other
+	// text names, so a face-down copy, a pile and a deck no one is on can be
+	// searched for it. It is saved as a Homebrew rule, which is where decks
+	// reads it from.
+	rules := newFakeRules()
+	rules.fields = append(rules.fields, PlayField{Key: "zz_leak", Label: leakField, Kind: "counter"})
+	fx := newFixtureWith(t, WithCardRules(rules))
 	w := &leakWorld{fixture: fx, secretCopies: map[string]string{}}
+	hidden := map[string]bool{"PileCard": true, "ShownCard": true, "DownCard": true, "IlseDown": true}
 
 	// An event deck Tam is chosen for: knows only the count, others see backs.
 	w.secrets = fx.deck("Secrets", KindEvent, &SettingsInput{Draws: ptr("players"), Knows: ptr("count"), OthersSee: ptr("back")})
@@ -33,7 +40,11 @@ func newLeakWorld(t *testing.T) *leakWorld {
 		{"GoneCard", "GONEWORDS", "GONENOTE"},
 		{"TableCard", "TABLEWORDS", "TABLENOTE"},
 	} {
-		id := fx.card(w.secrets, CreateCardInput{Name: c.name, Words: c.words, DirectorNote: c.note})
+		in := CreateCardInput{Name: c.name, Words: c.words, DirectorNote: c.note}
+		if hidden[c.name] {
+			in.Effects = EffectList{num("zz_leak", 1)}
+		}
+		id := fx.card(w.secrets, in)
 		w.secretCopies[c.name] = fx.copiesOf(id)[0]
 	}
 	fx.choose(w.secrets, PlayerInput{UserID: "u-tam", DrawsLeft: ptr(2)})
@@ -61,10 +72,13 @@ func newLeakWorld(t *testing.T) *leakWorld {
 
 	// A deck no player is on: it must not exist for them.
 	w.vault = fx.deck("VaultOfSecrets", KindEvent, nil)
-	id := fx.card(w.vault, CreateCardInput{Name: "VaultCard", Words: "VAULTWORDS", DirectorNote: "VAULTNOTE"})
+	id := fx.card(w.vault, CreateCardInput{Name: "VaultCard", Words: "VAULTWORDS", DirectorNote: "VAULTNOTE", Effects: EffectList{num("zz_leak", 1)}})
 	fx.place(fx.copiesOf(id)[0], ZoneHand, "h-vault", false)
 	return w
 }
+
+// leakField is the label of the sheet field the hidden cards' effects name.
+const leakField = "LEAKFIELDLABEL"
 
 // everyDirectorOnly is text that must never reach a player of this world.
 var everyDirectorOnly = []string{
@@ -72,6 +86,7 @@ var everyDirectorOnly = []string{
 	"PARTYPILENOTE", "PARTYUSEDNOTE", "VAULTNOTE",
 	"directorNote", "whenJson", `"when"`, "whenOpen", "askFirst",
 	"VaultOfSecrets", "VaultCard", "VAULTWORDS", "h-vault",
+	leakField, "zz_leak",
 }
 
 // responses marshals everything a player can ask for.
@@ -335,7 +350,7 @@ func TestDirectorSeesEverything(t *testing.T) {
 	w := newLeakWorld(t)
 	got, errs := w.responses(w.dir)
 	all := strings.Join(got, "\n")
-	for _, want := range []string{"PILENOTE", "VAULTNOTE", "VaultOfSecrets", "TAMFACEDOWN", "directorNote"} {
+	for _, want := range []string{"PILENOTE", "VAULTNOTE", "VaultOfSecrets", "TAMFACEDOWN", "directorNote", leakField} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the Director should be sent %q", want)
 		}

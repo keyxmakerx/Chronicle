@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chronicle live item lighting fixture</title>
+<style>
+  body{margin:0 auto;max-width:62rem;padding:1rem;color:#f3e7d0;background:#211912;font:1rem/1.5 system-ui,sans-serif}
+  canvas{width:100%;display:block;box-shadow:0 0 0 1px #775139;border-radius:.35rem}
+  fieldset{margin-top:1rem;border:1px solid #705043}label{display:inline-flex;align-items:center;gap:.35rem;margin:.35rem .45rem}
+</style>
+<h1>Live lighting on Chronicle’s item stage</h1>
+<p>One emitter moves around the cage. The item has a transparent body, a cavity aperture, and masks for the surfaces that receive light.</p>
+<canvas aria-label="Moving light tested against a hollow brass cage"></canvas>
+<fieldset>
+  <legend>Fixture controls</legend>
+  <label>Motion <select id="motion"><option value="full">Full</option><option value="calm">Calm</option><option value="off">Off</option></select></label>
+  <label>Tint <select id="tint"><option value="#82e6d9">Aqua</option><option value="#ffc665">Amber</option><option value="#c99bff">Lilac</option></select></label>
+  <label>View <select id="view"><option value="lit">Live receiver</option><option value="body">Body only</option></select></label>
+</fieldset>
+<script src="./stage-fixture.js"></script>
+<script type="module">
+  import {createFixture} from './fixture-module.mjs';
+  const canvas = document.querySelector('canvas');
+  const stage = new ItemLookFX.Stage(canvas);
+  const thing = {kind:'picture', name:'Receiver Cage', target:'dummy'};
+  const motion = document.querySelector('#motion');
+  const tint = document.querySelector('#tint');
+  const view = document.querySelector('#view');
+  function update() {
+    document.documentElement.dataset.motion = motion.value;
+    stage.opts.itemScene = view.value === 'lit' ? createFixture() : createFixture(undefined, () => null);
+    stage.set(thing, {color:tint.value,light:0,motif:'none',spots:{}});
+  }
+  [motion,tint,view].forEach(control => control.addEventListener('change', update));
+  update();
+</script>
+</html>

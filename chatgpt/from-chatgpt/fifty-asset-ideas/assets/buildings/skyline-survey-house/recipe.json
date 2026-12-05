@@ -1,0 +1,11 @@
+{
+  "name": "Skyline Survey House",
+  "type": "location",
+  "description": "A surveyor’s refuge that compares chimney smoke, wind flags, and shifting rooflines. Surveyor Ina Mere has three field marks and can identify which has moved. The table can compare a previous drawing or walk the indicated roofline to resolve the discrepancy.",
+  "viewBox": [
+    0,
+    0,
+    240,
+    236
+  ]
+}

@@ -1,0 +1,291 @@
+package app
+
+// sync_decks.go gives the Foundry module's GM client the card decks over the
+// sync API. The sync handler has already checked the key is the owner's or a
+// co-DM's and resolved who the call runs as; this adapter checks the Card
+// decks add-on, calls the decks service as that viewer, and turns its views
+// into camelCase JSON. Only player-safe types are read for a player: the
+// hand view is built from PlayerDeck alone, so a hidden field cannot leak.
+
+import (
+	"context"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/plugins/decks"
+	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
+)
+
+// syncDecksAdapter implements syncapi.DecksSyncService. svc is attached
+// once the decks service is built; until then a call is not found.
+type syncDecksAdapter struct {
+	svc decks.Service
+	on  func(ctx context.Context, campaignID string) bool
+}
+
+var _ syncapi.DecksSyncService = (*syncDecksAdapter)(nil)
+
+func (a *syncDecksAdapter) attach(svc decks.Service, on func(ctx context.Context, campaignID string) bool) {
+	a.svc, a.on = svc, on
+}
+
+// ready answers like a missing route when decks are unavailable or switched
+// off for the campaign, so the module shows nothing rather than an error.
+func (a *syncDecksAdapter) ready(ctx context.Context, campaignID string) error {
+	if a.svc == nil || a.on == nil || !a.on(ctx, campaignID) {
+		return apperror.NewNotFound("card decks are not switched on")
+	}
+	return nil
+}
+
+func deckViewer(v syncapi.BoardViewer) decks.Viewer {
+	return decks.Viewer{UserID: v.UserID, MemberRole: v.MemberRole, VisibilityRole: v.VisibilityRole, Director: v.Director}
+}
+
+type syncDeckKind struct {
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Colour string `json:"colour"`
+}
+
+type syncDeckCard struct {
+	DeckID string           `json:"deckId"`
+	Copy   decks.PlayerCopy `json:"copy"`
+}
+
+type syncDeckHero struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type syncHandSpot struct {
+	HeroID string         `json:"heroId"`
+	Name   string         `json:"name"`
+	Acts   bool           `json:"acts"`
+	Hand   []syncDeckCard `json:"hand"`
+	Play   []syncDeckCard `json:"play"`
+}
+
+type syncHandParty struct {
+	DeckID string         `json:"deckId"`
+	Pile   *int           `json:"pile"`
+	Hand   []syncDeckCard `json:"hand"`
+	Used   []syncDeckCard `json:"used"`
+}
+
+type syncHandOther struct {
+	HeroID   string       `json:"heroId"`
+	HeroName string       `json:"heroName"`
+	DeckID   string       `json:"deckId"`
+	Count    int          `json:"count"`
+	Faces    []decks.Face `json:"faces"`
+}
+
+type syncHandDraw struct {
+	DeckID    string            `json:"deckId"`
+	Pile      *int              `json:"pile"`
+	Kinds     []decks.KindCount `json:"kinds"`
+	DrawsLeft *int              `json:"drawsLeft"`
+	CanDraw   bool              `json:"canDraw"`
+	Invited   bool              `json:"invited"`
+	Heroes    []syncDeckHero    `json:"heroes"`
+}
+
+type syncTableCards struct {
+	DeckID string            `json:"deckId"`
+	Cards  []decks.TableCard `json:"cards"`
+}
+
+// syncDeckInfo names a deck once, so each card carries only its deck id.
+type syncDeckInfo struct {
+	Name  string         `json:"name"`
+	Kind  string         `json:"kind,omitempty"`
+	Kinds []syncDeckKind `json:"kinds"`
+}
+
+type syncHandView struct {
+	Decks  map[string]syncDeckInfo `json:"decks"`
+	Mine   []syncHandSpot          `json:"mine"`
+	Party  []syncHandParty         `json:"party"`
+	Table  []syncTableCards        `json:"table"`
+	Others []syncHandOther         `json:"others"`
+	Draws  []syncHandDraw          `json:"draws"`
+}
+
+func deckKinds(l decks.Look) []syncDeckKind {
+	out := make([]syncDeckKind, 0, len(l.Kinds))
+	for _, k := range l.Kinds {
+		out = append(out, syncDeckKind{Key: k.Key, Name: k.Name, Colour: k.Colour})
+	}
+	return out
+}
+
+func deckHeroes(list []decks.Hero) []syncDeckHero {
+	out := make([]syncDeckHero, 0, len(list))
+	for _, h := range list {
+		out = append(out, syncDeckHero{ID: h.ID, Name: h.Name})
+	}
+	return out
+}
+
+func (a *syncDecksAdapter) Hand(ctx context.Context, campaignID string, v syncapi.BoardViewer) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	hv, err := a.svc.Hand(ctx, campaignID, deckViewer(v))
+	if err != nil {
+		return nil, err
+	}
+	return handJSON(hv), nil
+}
+
+// handJSON is the hand view as the module reads it. Every list is non-nil so
+// the module never has to tell null from empty.
+func handJSON(hv *decks.HandView) syncHandView {
+	out := syncHandView{Decks: map[string]syncDeckInfo{}, Mine: []syncHandSpot{}, Party: []syncHandParty{},
+		Table: []syncTableCards{}, Others: []syncHandOther{}, Draws: []syncHandDraw{}}
+	if hv == nil {
+		return out
+	}
+	name := func(id, n, kind string, l decks.Look) {
+		if _, ok := out.Decks[id]; !ok {
+			out.Decks[id] = syncDeckInfo{Name: n, Kind: kind, Kinds: deckKinds(l)}
+		}
+	}
+	cards := func(list []decks.HandCard) []syncDeckCard {
+		r := make([]syncDeckCard, 0, len(list))
+		for _, c := range list {
+			name(c.DeckID, c.DeckName, "", c.Look)
+			r = append(r, syncDeckCard{DeckID: c.DeckID, Copy: c.Copy})
+		}
+		return r
+	}
+	for _, s := range hv.Mine {
+		out.Mine = append(out.Mine, syncHandSpot{HeroID: s.HeroID, Name: s.Name, Acts: s.Acts, Hand: cards(s.Hand), Play: cards(s.Play)})
+	}
+	for _, p := range hv.Party {
+		name(p.DeckID, p.DeckName, decks.KindParty, p.Look)
+		out.Party = append(out.Party, syncHandParty{DeckID: p.DeckID, Pile: p.Pile, Hand: cards(p.Hand), Used: cards(p.Used)})
+	}
+	for _, t := range hv.Table {
+		name(t.DeckID, t.Name, t.Kind, t.Look)
+		tc := t.Cards
+		if tc == nil {
+			tc = []decks.TableCard{}
+		}
+		out.Table = append(out.Table, syncTableCards{DeckID: t.DeckID, Cards: tc})
+	}
+	for _, o := range hv.Others {
+		name(o.DeckID, o.DeckName, "", o.Look)
+		f := o.Faces
+		if f == nil {
+			f = []decks.Face{}
+		}
+		out.Others = append(out.Others, syncHandOther{HeroID: o.HeroID, HeroName: o.HeroName, DeckID: o.DeckID, Count: o.Count, Faces: f})
+	}
+	for _, d := range hv.Draws {
+		name(d.DeckID, d.DeckName, "", d.Look)
+		k := d.Kinds
+		if k == nil {
+			k = []decks.KindCount{}
+		}
+		out.Draws = append(out.Draws, syncHandDraw{DeckID: d.DeckID, Pile: d.Pile, Kinds: k, DrawsLeft: d.DrawsLeft,
+			CanDraw: d.CanDraw, Invited: d.Invited, Heroes: deckHeroes(d.Heroes)})
+	}
+	return out
+}
+
+type syncScreenShown struct {
+	CopyID string     `json:"copyId"`
+	Face   decks.Face `json:"face"`
+}
+
+type syncScreenDeck struct {
+	ID    string            `json:"id"`
+	Name  string            `json:"name"`
+	Kind  string            `json:"kind"`
+	Kinds []syncDeckKind    `json:"kinds"`
+	Pile  int               `json:"pile"`
+	Drawn []syncScreenShown `json:"drawn"`
+	// Picked is whether the Director chose this deck for the Card decks
+	// section; the module lists picked decks first.
+	Picked bool `json:"picked"`
+}
+
+type syncScreenView struct {
+	Decks  []syncScreenDeck `json:"decks"`
+	Heroes []syncDeckHero   `json:"heroes"`
+	Total  int              `json:"total"`
+}
+
+func (a *syncDecksAdapter) Screen(ctx context.Context, campaignID string, v syncapi.BoardViewer) (any, error) {
+	if !v.Director {
+		return nil, apperror.NewNotFound("page not found")
+	}
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	sv, err := a.svc.Screen(ctx, campaignID, deckViewer(v))
+	if err != nil {
+		return nil, err
+	}
+	return screenJSON(sv), nil
+}
+
+func screenJSON(sv *decks.ScreenView) syncScreenView {
+	out := syncScreenView{Decks: []syncScreenDeck{}, Heroes: []syncDeckHero{}}
+	if sv == nil {
+		return out
+	}
+	add := func(list []decks.ScreenDeck, picked bool) {
+		for _, d := range list {
+			drawn := make([]syncScreenShown, 0, len(d.Drawn))
+			for _, s := range d.Drawn {
+				drawn = append(drawn, syncScreenShown{CopyID: s.CopyID, Face: s.Face})
+			}
+			out.Decks = append(out.Decks, syncScreenDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Kinds: deckKinds(d.Look),
+				Pile: d.Pile, Drawn: drawn, Picked: picked})
+		}
+	}
+	add(sv.Shown, true)
+	add(sv.Rest, false)
+	out.Heroes = deckHeroes(sv.Heroes)
+	out.Total = sv.Total
+	return out
+}
+
+// syncDeckMoved is what a draw or move answers: the copies it touched. The
+// module reads the hand or screen again for everything else, so a Director
+// deck view never travels on a path that also serves players.
+type syncDeckMoved struct {
+	CopyIDs []string `json:"copyIds"`
+}
+
+func (a *syncDecksAdapter) Draw(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, heroID string, count int) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	res, err := a.svc.Draw(ctx, campaignID, deckID, deckViewer(v), decks.DrawInput{HeroID: heroID, Count: count})
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	if res != nil && res.CopyIDs != nil {
+		ids = res.CopyIDs
+	}
+	return syncDeckMoved{CopyIDs: ids}, nil
+}
+
+func (a *syncDecksAdapter) Act(ctx context.Context, campaignID string, v syncapi.BoardViewer, m syncapi.DeckMove) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	res, err := a.svc.Act(ctx, campaignID, m.DeckID, m.CopyID, m.Verb, deckViewer(v), decks.ActInput{To: m.To, HeroID: m.HeroID})
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	if res != nil && res.CopyID != "" {
+		ids = []string{res.CopyID}
+	}
+	return syncDeckMoved{CopyIDs: ids}, nil
+}

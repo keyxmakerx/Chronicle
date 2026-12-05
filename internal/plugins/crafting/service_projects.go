@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -38,7 +39,13 @@ type ProjectDeps struct {
 	// material; Layouts places the item block; Campaigns and Packs share
 	// recipe packs between campaigns. Each is nil until wired, and what
 	// needs it answers that it is not set up.
-	Items     ItemMaker
+	Items ItemMaker
+	// Decks draws a deck recipe's roll; nil leaves such a recipe refusing to
+	// roll rather than rolling dice.
+	Decks DeckDrawer
+	// Events hears each stored roll, for Homebrew rules; nil leaves them
+	// unheard.
+	Events    ProjectEvents
 	Layouts   LayoutPlacer
 	Campaigns CampaignDirectory
 	Packs     PackStore
@@ -183,6 +190,12 @@ func (s *service) view(p Project, hero string, recipe *Recipe, day *Day, rules s
 	}
 	if recipe != nil {
 		pv.Kind = templateName(recipe.Template)
+		// The recipe as it is now decides how the next roll is made, so the
+		// words follow it; the stat stays the one the project started with.
+		if recipe.RollDeck != "" {
+			pv.Roll = deckRollWords(p.Stat, rules)
+			pv.Draws = true
+		}
 		if p.Status == ProjectActive && p.RollsReady > 0 {
 			pv.Waits = hold(day, recipe.Rules, nil, director)
 		}
@@ -284,7 +297,7 @@ func (s *service) Character(ctx context.Context, campaignID, characterID string,
 			continue
 		}
 		cr := CraftRecipe{ID: r.ID, Name: r.Name, Template: r.Template, Kind: templateName(r.Template), Bench: r.Bench, Needs: []CraftNeed{},
-			Steps: r.Steps, Colors: r.Colors, Goal: r.Goal, Stat: r.Stat, Roll: rollWords(r.Stat, rules), MakesQty: r.Result.Qty,
+			Steps: r.Steps, Colors: r.Colors, Goal: r.Goal, Stat: r.Stat, Roll: recipeRollWords(r, rules), MakesQty: r.Result.Qty,
 			Lines: bookPage(r, names, rules).Lines}
 		for i, m := range r.Materials {
 			n := CraftNeed{ItemID: m.ItemID, Tag: m.Tag, Qty: m.Qty, Name: materialName(m, names)}
@@ -737,9 +750,14 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 			res.Notes = append(res.Notes, "The recipe’s rule spoiled the work this time. The roll is used.")
 		}
 	}
+	// A card drawn below goes back to the pile on any return before the
+	// roll is stored; settle after storing marks it kept first.
+	defer s.settle(ctx, campaignID, v, res, false)
 	extra := 0
 	if !res.Spoiled {
-		extra = s.addUp(ctx, campaignID, roller, p, in.Work, set, sys, fx, x, mastered, v, res)
+		if extra, err = s.addUp(ctx, campaignID, roller, p, recipe, in.Work, set, sys, fx, x, mastered, v, res); err != nil {
+			return nil, err
+		}
 		if in.Work == WorkSkipped && !benchable {
 			res.Notes[0] = "There are no steps to work, so it was a plain roll."
 		}
@@ -780,6 +798,7 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 	if !ok {
 		return nil, errConflict()
 	}
+	s.settle(ctx, campaignID, v, res, true)
 	next.Version = p.Version + 1
 	terms, _ := json.Marshal(res.Terms)
 	if err := s.projects.Store.AddRoll(ctx, campaignID, p.ID, v.UserID, in.Work, diceText(res.Dice), string(terms), res.Total, res.From, res.To); err != nil {
@@ -797,6 +816,8 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 	if res.Finished {
 		s.deliver(ctx, e, helper, &next, extra, x, day, names, v, res)
 	}
+	// The roll log reads dice only, so a card draw is not logged yet.
+	// TODO(#3014): log deck draws.
 	if s.projects.Rolls != nil && len(res.Dice) > 0 {
 		s.projects.Rolls.ProjectRolled(ctx, campaignID, v, ProjectRoll{
 			Hero: roller.Name, Recipe: p.RecipeName, Sides: res.Sides, Dice: res.Dice, Total: res.Total,
@@ -810,7 +831,26 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 			res.Look = l
 		}
 	}
+	s.tellRolled(ctx, campaignID, p, e, recipe, res, v)
 	return res, nil
+}
+
+// tellRolled tells the Workshop a roll is stored, last of all, so a rule on
+// it sees a project that already holds the roll's points and, for a finished
+// one, its item. A refused roll returns before here and tells nothing. The
+// hero named is the project's owner, not a helper whose hand rolled.
+func (s *service) tellRolled(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, res *RollResult, v Viewer) {
+	if s.projects.Events == nil {
+		return
+	}
+	ev := ProjectEvent{ProjectID: p.ID, HeroID: e.ID, Recipe: p.RecipeName, Total: res.Total, Finished: res.Finished}
+	if recipe != nil {
+		ev.Recipe = recipe.Name
+	}
+	if c := res.Card; c != nil {
+		ev.HasCard, ev.Deck, ev.Card, ev.Kind, ev.Number = true, c.deck, c.Name, c.Kind, c.Number
+	}
+	s.projects.Events.Rolled(ctx, campaignID, v, ev)
 }
 
 // rollMoment is which of the How it looks moments a roll was: a mishap from
@@ -831,32 +871,17 @@ func rollMoment(res *RollResult, work string, x Extras) string {
 	return "progress"
 }
 
-// addUp rolls the dice and adds every term to res, returning how many more
-// of the item a rule makes if this roll finishes the project.
-func (s *service) addUp(ctx context.Context, campaignID string, e *EntityInfo, p Project, work string, set Settings, sys systems.CraftingRules, fx []fired, x Extras, mastered bool, v Viewer, res *RollResult) int {
-	count, size, ok := systems.ParseDice(sys.Dice)
-	if !ok {
-		count, size = 2, 10
-	}
-	sum := 0
-	for i := 0; i < count; i++ {
-		d := s.roll(size)
-		res.Dice = append(res.Dice, d)
-		sum += d
-	}
-	res.Sides = size
-	res.Terms = append(res.Terms, Term{Text: fmt.Sprintf("%dd%d", count, size), N: sum})
-	// A breakthrough is the dice's top two totals, a natural 19 or 20 on
-	// 2d10: roll them again and add it.
-	if x.Breakthrough && sum >= count*size-1 {
-		again := 0
-		for i := 0; i < count; i++ {
-			d := s.roll(size)
-			res.Dice = append(res.Dice, d)
-			again += d
+// addUp makes the roll's base, the dice or a drawn card, and adds every term
+// to res, returning how many more of the item a rule makes if this roll
+// finishes the project. A deck roll that cannot draw returns the error
+// before anything is stored, so the ready roll is kept.
+func (s *service) addUp(ctx context.Context, campaignID string, e *EntityInfo, p Project, recipe *Recipe, work string, set Settings, sys systems.CraftingRules, fx []fired, x Extras, mastered bool, v Viewer, res *RollResult) (int, error) {
+	if recipe != nil && recipe.RollDeck != "" {
+		if err := s.drawCard(ctx, campaignID, recipe.RollDeck, v, res); err != nil {
+			return 0, err
 		}
-		res.Breakthrough = true
-		res.Terms = append(res.Terms, Term{Text: fmt.Sprintf("A breakthrough: %dd%d again", count, size), N: again})
+	} else {
+		s.rollDice(sys, x, res)
 	}
 	if p.Stat != "" {
 		label := statLabel(p.Stat, sys)
@@ -953,8 +978,85 @@ func (s *service) addUp(ctx context.Context, campaignID string, e *EntityInfo, p
 		total = 0
 	}
 	res.Total = total
-	return extra
+	return extra, nil
 }
+
+// rollDice rolls the system's dice into res, with the recipe's breakthrough.
+func (s *service) rollDice(sys systems.CraftingRules, x Extras, res *RollResult) {
+	count, size, ok := systems.ParseDice(sys.Dice)
+	if !ok {
+		count, size = 2, 10
+	}
+	sum := 0
+	for i := 0; i < count; i++ {
+		d := s.roll(size)
+		res.Dice = append(res.Dice, d)
+		sum += d
+	}
+	res.Sides = size
+	res.Terms = append(res.Terms, Term{Text: fmt.Sprintf("%dd%d", count, size), N: sum})
+	// A breakthrough is the dice's top two totals, a natural 19 or 20 on
+	// 2d10: roll them again and add it.
+	if x.Breakthrough && sum >= count*size-1 {
+		again := 0
+		for i := 0; i < count; i++ {
+			d := s.roll(size)
+			res.Dice = append(res.Dice, d)
+			again += d
+		}
+		res.Breakthrough = true
+		res.Terms = append(res.Terms, Term{Text: fmt.Sprintf("A breakthrough: %dd%d again", count, size), N: again})
+	}
+}
+
+// cornerNumber finds the first whole number on a card's corner text.
+var cornerNumber = regexp.MustCompile(`\d+`)
+
+// drawCard draws one card for a deck recipe as the Director's draw, so the
+// roller does not choose it, and puts its corner number where the dice's
+// total would stand. A card with no number counts 0 and says so. A recipe
+// set to a deck never falls back to dice: with no deck service it refuses.
+func (s *service) drawCard(ctx context.Context, campaignID, deckID string, v Viewer, res *RollResult) error {
+	if s.projects.Decks == nil {
+		return errConflictMsg("this recipe draws from a deck, but card decks are not available right now; the roll waits")
+	}
+	card, err := s.projects.Decks.Draw(ctx, campaignID, v, deckID)
+	if err != nil {
+		if c := apperror.SafeCode(err); c >= 400 && c < 500 {
+			return err
+		}
+		return errInternal(err)
+	}
+	n, found := 0, false
+	if m := cornerNumber.FindString(card.Corner); m != "" {
+		// A number too long to hold counts as none rather than wrapping.
+		if got, err := strconv.Atoi(m); err == nil && got <= maxCardNumber {
+			n, found = got, true
+		}
+	}
+	res.Card = &CardDrawn{Name: card.Name, Kind: card.Kind, Number: n, Face: card.Face, deck: card.Deck, drawn: card}
+	res.Terms = append(res.Terms, Term{Text: "Card drawn: " + card.Name, N: n})
+	if !found {
+		res.Notes = append(res.Notes, "The card "+card.Name+" has no number, so it counted 0.")
+	}
+	return nil
+}
+
+// settle finishes res's draw once: kept after the roll is stored, back to
+// the pile otherwise. A roll with no card, or one already settled, is left.
+func (s *service) settle(ctx context.Context, campaignID string, v Viewer, res *RollResult, kept bool) {
+	if res == nil || res.Card == nil || res.Card.drawn == nil || res.Card.settled || s.projects.Decks == nil {
+		return
+	}
+	res.Card.settled = true
+	// The roll is decided by now, so a client that left must not stop the
+	// card reaching its place.
+	s.projects.Decks.Settle(context.WithoutCancel(ctx), campaignID, v, res.Card.drawn, kept)
+}
+
+// maxCardNumber keeps a corner's number within a project's own scale, the
+// most a goal can be.
+const maxCardNumber = maxGoal
 
 // deliver puts the made item in the hero's pack and records that it did. A
 // failed give leaves the project made but undelivered, which the Director's

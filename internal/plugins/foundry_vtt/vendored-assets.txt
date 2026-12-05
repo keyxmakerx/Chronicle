@@ -8,14 +8,15 @@
 # this one, so the sync bench tests the two together.
 # tools/check-foundry-vendored.sh and TestVendoredManifestMatchesFiles fail
 # when a listed file no longer matches its hash.
-05075d04f39d  static/js/cutscene_engine.js  cutscenes
+79a0c7380ac0  static/js/cutscene_engine.js  cutscenes
 58a97f609643  static/js/widgets/gl_shared.js  sky
 7daf8fe6d37d  static/js/widgets/shop_room.js  shop
-6f9fc07f0620  static/js/widgets/shop_room_counter.js  shop
+52b370c18113  static/js/widgets/shop_room_counter.js  shop
 c20c1dbc2311  static/js/widgets/shop_room_icons.js  shop
 948ecfe7e3ca  static/js/widgets/shop_room_keeper.js  shop
 58550cb3b961  static/js/widgets/shop_room_paper.js  shop
 b6f7f2e14c95  static/js/widgets/shop_room_parts_places.js  shop
+487d24675a5f  static/js/widgets/shop_room_parts_buildings.js  shop
 e7e1dda536ae  static/js/widgets/shop_room_parts_strange.js  shop
 118bc019657c  static/js/widgets/shop_room_parts_trades.js  shop
 558f714daeba  static/js/widgets/sky_2d.js  sky
@@ -26,10 +27,10 @@ e7e1dda536ae  static/js/widgets/shop_room_parts_strange.js  shop
 e3ab11ccd3e8  static/js/widgets/sky_pane.js  sky
 2e89e8d30253  static/js/widgets/sky_shaders.js  sky
 07a69640716b  static/js/widgets/sky_world.js  sky
-7c89a0bb6e26  internal/plugins/crafting/static/js/crafting_lib.js  crafting
-f54f053a1260  internal/plugins/crafting/static/js/crafting_tray.js  crafting
-a8cbf348587f  internal/plugins/crafting/static/js/crafting_block.js  crafting
-5923751e2ffd  internal/plugins/crafting/static/css/crafting.css  crafting
+a676d711de88  internal/plugins/crafting/static/js/crafting_lib.js  crafting
+0aa68e6e69e1  internal/plugins/crafting/static/js/crafting_tray.js  crafting
+8b4806df733c  internal/plugins/crafting/static/js/crafting_block.js  crafting
+9026584998ec  internal/plugins/crafting/static/css/crafting.css  crafting
 eed01b5e6662  internal/plugins/crafting/static/css/spoils.css  crafting
 4314ba71f2d0  internal/plugins/rolls/static/js/dice_tray_art.js  dice
 cbc6453e3291  internal/plugins/rolls/static/js/dice_tray_core.js  dice

@@ -59,6 +59,10 @@ type EntityService interface {
 	UpdatePlayerNotes(ctx context.Context, entityID, notesJSON, notesHTML string) error
 	UpdateFields(ctx context.Context, entityID string, fieldsData map[string]any) error
 	MergeFields(ctx context.Context, entityID string, patch map[string]any) error
+	// ApplyPlayEffects and UndoPlayEffects change a hero's sheet for a card,
+	// planned against the fields as locked at write time (see play_effect.go).
+	ApplyPlayEffects(ctx context.Context, campaignID, entityID string, effects []PlayEffect) ([]PlayEffectResult, error)
+	UndoPlayEffects(ctx context.Context, campaignID, entityID string, done []PlayEffectResult) ([]PlayEffectResult, error)
 	UpdateFieldOverrides(ctx context.Context, entityID string, overrides *FieldOverrides) error
 	UpdateImage(ctx context.Context, entityID, imagePath string) error
 	UpdateCoverImage(ctx context.Context, entityID, coverImagePath string) error
@@ -285,6 +289,10 @@ type EntityService interface {
 	// writing — closes the cross-campaign IDOR the FK alone wouldn't.
 	AssignMap(ctx context.Context, entityID string, mapID *string) (*Entity, error)
 
+	// SetSidebarNodeRepo wires the folder lookup ReorderEntity uses to refuse
+	// a folder from another campaign. Without it a move into any folder is
+	// refused.
+	SetSidebarNodeRepo(r SidebarNodeRepository)
 	// SetMapVerifier wires the cross-campaign existence check used by
 	// AssignMap. Production startup wires an adapter over maps.MapsService.
 	SetMapVerifier(v MapCampaignVerifier)
@@ -456,11 +464,12 @@ type entityService struct {
 	safety        PageSafetyRepository // nil: no history, no Trash (tests)
 	placeGuard    PlaceGuard           // nil: no extra listings (tests)
 	fieldObserver FieldChangeObserver
-	fieldWords    FieldWords           // nil: rule fields are not checked against rules
-	fieldCalendar FieldCalendar        // nil: date fields are checked for form only
-	fieldClimate  FieldClimate         // nil: climate fields are not checked against the calendar's list
-	pageLayouts   PageLayoutService    // nil: each category has only its main layout
-	hooks         EntityHookDispatcher // nil: extension plugins are not told
+	fieldWords    FieldWords            // nil: rule fields are not checked against rules
+	fieldCalendar FieldCalendar         // nil: date fields are checked for form only
+	fieldClimate  FieldClimate          // nil: climate fields are not checked against the calendar's list
+	pageLayouts   PageLayoutService     // nil: each category has only its main layout
+	hooks         EntityHookDispatcher  // nil: extension plugins are not told
+	nodes         SidebarNodeRepository // nil: a move into any folder is refused
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -474,6 +483,34 @@ func NewEntityService(entities EntityRepository, types EntityTypeRepository, per
 		mapVerifier:   noopMapVerifier{},
 		mediaVerifier: noopMediaVerifier{},
 	}
+}
+
+// SetSidebarNodeRepo wires the folder lookup used by ReorderEntity. Call from
+// startup once the sidebar node repository exists.
+func (s *entityService) SetSidebarNodeRepo(r SidebarNodeRepository) {
+	s.nodes = r
+}
+
+// folderInCampaign refuses a folder that is not in campaignID. The entity
+// being moved is scoped to the campaign by its own write, but the folder it
+// moves into is the caller's id, so the check lives here and does not depend
+// on which handler called. An unreadable folder store refuses rather than
+// allows.
+func (s *entityService) folderInCampaign(ctx context.Context, campaignID string, nodeID *string) error {
+	if nodeID == nil || *nodeID == "" {
+		return nil
+	}
+	if s.nodes == nil {
+		return apperror.NewNotFound("sidebar node not found")
+	}
+	node, err := s.nodes.FindByID(ctx, *nodeID)
+	if err != nil {
+		return err
+	}
+	if node.CampaignID != campaignID {
+		return apperror.NewNotFound("sidebar node not found")
+	}
+	return nil
 }
 
 // SetMapVerifier wires the map-existence + same-campaign check used by
@@ -647,7 +684,7 @@ func (s *entityService) Create(ctx context.Context, campaignID, userID string, i
 		Slug:         slug,
 		ParentID:     parentIDPtr,
 		TypeLabel:    typeLabelPtr,
-		IsPrivate:    input.IsPrivate,
+		IsPrivate:    resolveNewPageHidden(et, input),
 		IsTemplate:   false,
 		ShopGood:     input.ShopGood,
 		FieldsData:   fieldsData,
@@ -658,6 +695,9 @@ func (s *entityService) Create(ctx context.Context, campaignID, userID string, i
 		UpdatedAt:    now,
 	}
 	if err := s.checkLinkValues(ctx, entity, nil, fieldsData); err != nil {
+		return nil, err
+	}
+	if err := s.checkTokenFields(ctx, entity, nil, fieldsData); err != nil {
 		return nil, err
 	}
 	entity.searchFields = searchableFields(fieldsData, et.Fields, nil)
@@ -681,6 +721,17 @@ func (s *entityService) Create(ctx context.Context, campaignID, userID string, i
 		s.publishEntity(ctx, "created", campaignID, entity.ID, entity)
 	})
 	return entity, nil
+}
+
+// resolveNewPageHidden is the one rule for how a new page starts. A decision
+// someone made (PrivacyChosen) stands, hidden or not. Otherwise the category
+// decides: the owner's setting, else hidden. A caller that means "hidden"
+// must say it with PrivacyChosen, because an unchosen IsPrivate is ignored.
+func resolveNewPageHidden(et *EntityType, in CreateEntityInput) bool {
+	if in.PrivacyChosen {
+		return in.IsPrivate
+	}
+	return et.NewPagesHidden()
 }
 
 // Clone creates a copy of an existing entity. Copies name (with " (Copy)" suffix),
@@ -932,6 +983,9 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 		if err := s.checkLinkValues(ctx, entity, entity.FieldsData, input.FieldsData); err != nil {
 			return nil, err
 		}
+		if err := s.checkTokenFields(ctx, entity, entity.FieldsData, input.FieldsData); err != nil {
+			return nil, err
+		}
 		oldFields = cloneFields(entity.FieldsData)
 		entity.FieldsData = input.FieldsData
 	}
@@ -986,6 +1040,10 @@ func (s *entityService) GetAncestors(ctx context.Context, entityID string, role 
 // When one is set, the other is automatically cleared.
 // Validates campaign ownership and prevents self-parenting.
 func (s *entityService) ReorderEntity(ctx context.Context, campaignID, entityID string, parentID *string, parentNodeID *string, sortOrder int) error {
+	// The folder is the caller's id; it must be this campaign's before anything is read or written.
+	if err := s.folderInCampaign(ctx, campaignID, parentNodeID); err != nil {
+		return err
+	}
 	// Prevent self-parenting.
 	if parentID != nil && *parentID == entityID {
 		return apperror.NewBadRequest("an entity cannot be its own parent")
@@ -1228,6 +1286,9 @@ func (s *entityService) MergeFields(ctx context.Context, entityID string, patch 
 	if err := s.checkLinkValues(ctx, entity, entity.FieldsData, MergeFieldPatch(entity.FieldsData, patch)); err != nil {
 		return err
 	}
+	if err := s.checkTokenFields(ctx, entity, entity.FieldsData, patch); err != nil {
+		return err
+	}
 	var typeFields []FieldDefinition
 	if et, err := s.types.FindByID(ctx, entity.EntityTypeID); err == nil && et != nil {
 		typeFields = et.Fields
@@ -1277,6 +1338,9 @@ func (s *entityService) UpdateFields(ctx context.Context, entityID string, field
 	entity, _ := s.entities.FindByID(ctx, entityID)
 	if entity != nil {
 		if err := s.checkLinkValues(ctx, entity, entity.FieldsData, fieldsData); err != nil {
+			return err
+		}
+		if err := s.checkTokenFields(ctx, entity, entity.FieldsData, fieldsData); err != nil {
 			return err
 		}
 	}
@@ -2485,6 +2549,7 @@ func (s *entityService) UpdateEntityType(ctx context.Context, id int, input Upda
 	et.NamePlural = namePlural
 	et.Icon = icon
 	et.Color = color
+	et.NewPagesHiddenSetting = input.NewPagesHidden.Ptr(et.NewPagesHiddenSetting)
 
 	// Update fields if provided.
 	if input.Fields != nil {
@@ -4028,7 +4093,7 @@ func (s *entityService) EnsureShopGood(ctx context.Context, campaignID, userID s
 		return existing, nil
 	}
 	return s.Create(ctx, campaignID, userID, CreateEntityInput{
-		Name: name, EntityTypeID: typeID, IsPrivate: hiddenFromPlayers, ShopGood: true,
+		Name: name, EntityTypeID: typeID, IsPrivate: hiddenFromPlayers, PrivacyChosen: true, ShopGood: true,
 	})
 }
 

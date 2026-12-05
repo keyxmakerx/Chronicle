@@ -221,6 +221,12 @@ const (
 	MsgHomebrewAnswered MessageType = "homebrew.answered"
 )
 
+// MsgTrackersChanged tells the GM client that some tracker of the campaign
+// changed. The payload is {"campaignId"} and never any tracker data: the module
+// reads the board again with its own visibility. Always published RequiresDM,
+// and not a change-feed type: a reconnecting module reads the board on connect.
+const MsgTrackersChanged MessageType = "trackers.changed"
+
 // Cut scene messages. None is a change-feed type: a reconnecting screen asks
 // GET /campaigns/:id/cutscenes/mine for what it may still play, so a scene is
 // never replayed from the feed.

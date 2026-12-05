@@ -126,3 +126,15 @@ func coinCounts(purse map[string]string, fields map[string]any) (counts map[stri
 	}
 	return counts, cents, nil
 }
+
+// SheetMoneyKeys lists every sheet field the shop can spend from: the money
+// field keys and each 5e coin.
+func SheetMoneyKeys() []string {
+	out := append([]string{}, MoneyFieldKeys...)
+	for _, k := range spendOrder {
+		if k != "gp" {
+			out = append(out, k)
+		}
+	}
+	return out
+}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 type sqlRunStore struct{ db *sql.DB }
@@ -14,16 +15,26 @@ func NewRunStore(db *sql.DB) RunStore { return &sqlRunStore{db: db} }
 
 const runCols = `id, campaign_id, recipe_id, recipe_name, what, rule_json, COALESCE(scope, ''), COALESCE(payload, ''),
 	status, COALESCE(outcome, ''), COALESCE(created_by, ''), created_at, COALESCE(done_by, ''), done_at,
-	COALESCE(ask_at, -1), COALESCE(answer, ''), COALESCE(wait_for, '')`
+	COALESCE(ask_at, -1), COALESCE(answer, ''), COALESCE(wait_for, ''),
+	COALESCE(undo_json, ''), undone_at, COALESCE(undone_by, '')`
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
-	var rule, payload, lines, answer string
-	var doneAt sql.NullTime
+	var rule, payload, lines, answer, undo string
+	var doneAt, undoneAt sql.NullTime
 	var askAt int
 	if err := sc.Scan(&r.ID, &r.CampaignID, &r.RecipeID, &r.RecipeName, &r.What, &rule, &r.Scope, &payload,
-		&r.Status, &lines, &r.CreatedBy, &r.CreatedAt, &r.DoneBy, &doneAt, &askAt, &answer, &r.WaitFor); err != nil {
+		&r.Status, &lines, &r.CreatedBy, &r.CreatedAt, &r.DoneBy, &doneAt, &askAt, &answer, &r.WaitFor, &undo, &undoneAt, &r.UndoneBy); err != nil {
 		return r, err
+	}
+	if undo != "" {
+		if err := json.Unmarshal([]byte(undo), &r.Undo); err != nil {
+			return r, fmt.Errorf("decode run %s undo: %w", r.ID, err)
+		}
+	}
+	if undoneAt.Valid {
+		t := undoneAt.Time
+		r.UndoneAt = &t
 	}
 	r.Asked = askAt + 1
 	if answer != "" {
@@ -76,6 +87,18 @@ func answerJSON(a *Answer) (any, error) {
 	return string(b), nil
 }
 
+// undoJSON is a run's undo as the undo_json column holds it: NULL for none.
+func undoJSON(steps []UndoStep) (any, error) {
+	if len(steps) == 0 {
+		return nil, nil
+	}
+	b, err := json.Marshal(steps)
+	if err != nil {
+		return nil, err
+	}
+	return string(b), nil
+}
+
 func linesJSON(lines []string) (any, error) {
 	if lines == nil {
 		return nil, nil
@@ -100,11 +123,15 @@ func (s *sqlRunStore) CreateRun(ctx context.Context, r Run) error {
 	if err != nil {
 		return fmt.Errorf("encode run answer: %w", err)
 	}
+	undo, err := undoJSON(r.Undo)
+	if err != nil {
+		return fmt.Errorf("encode run undo: %w", err)
+	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO homebrew_runs
-		(id, campaign_id, recipe_id, recipe_name, what, rule_json, scope, payload, status, outcome, created_by, created_at, done_by, done_at, ask_at, answer, wait_for)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, campaign_id, recipe_id, recipe_name, what, rule_json, scope, payload, status, outcome, created_by, created_at, done_by, done_at, ask_at, answer, wait_for, undo_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.CampaignID, r.RecipeID, r.RecipeName, r.What, string(rule), nullable(r.Scope), nullable(string(r.Payload)),
-		r.Status, lines, nullable(r.CreatedBy), r.CreatedAt, nullable(r.DoneBy), r.DoneAt, askAt(r), answer, nullable(r.WaitFor))
+		r.Status, lines, nullable(r.CreatedBy), r.CreatedAt, nullable(r.DoneBy), r.DoneAt, askAt(r), answer, nullable(r.WaitFor), undo)
 	if err != nil {
 		return fmt.Errorf("create run: %w", err)
 	}
@@ -138,10 +165,14 @@ func (s *sqlRunStore) FinishRun(ctx context.Context, r Run, from string) (bool, 
 	if err != nil {
 		return false, fmt.Errorf("encode run answer: %w", err)
 	}
+	undo, err := undoJSON(r.Undo)
+	if err != nil {
+		return false, fmt.Errorf("encode run undo: %w", err)
+	}
 	res, err := s.db.ExecContext(ctx, `UPDATE homebrew_runs SET status = ?, outcome = ?, done_by = ?, done_at = ?,
-		rule_json = ?, ask_at = ?, answer = ?, wait_for = ?
+		rule_json = ?, ask_at = ?, answer = ?, wait_for = ?, undo_json = ?
 		WHERE campaign_id = ? AND id = ? AND status = ?`,
-		r.Status, lines, nullable(r.DoneBy), r.DoneAt, string(rule), askAt(r), answer, nullable(r.WaitFor), r.CampaignID, r.ID, from)
+		r.Status, lines, nullable(r.DoneBy), r.DoneAt, string(rule), askAt(r), answer, nullable(r.WaitFor), undo, r.CampaignID, r.ID, from)
 	if err != nil {
 		return false, fmt.Errorf("finish run: %w", err)
 	}
@@ -229,4 +260,68 @@ func (s *sqlRunStore) PruneRuns(ctx context.Context, campaignID string, keep int
 		return fmt.Errorf("prune runs: %w", err)
 	}
 	return nil
+}
+
+// ClaimUndo takes a done or failed run's undo once. The condition is the whole
+// lock: a second press, or a run with nothing to undo, changes no row. A failed
+// run has undo data only when a step before the failing one changed something.
+func (s *sqlRunStore) ClaimUndo(ctx context.Context, campaignID, id, userID string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE homebrew_runs SET undone_at = NOW(), undone_by = ?
+		WHERE campaign_id = ? AND id = ? AND status IN (?, ?) AND undone_at IS NULL AND undo_json IS NOT NULL`,
+		nullable(userID), campaignID, id, RunDone, RunFailed)
+	if err != nil {
+		return false, fmt.Errorf("claim run undo: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("claim run undo: %w", err)
+	}
+	return n == 1, nil
+}
+
+func (s *sqlRunStore) ReleaseUndo(ctx context.Context, campaignID, id string, left []UndoStep) error {
+	undo, err := undoJSON(left)
+	if err != nil {
+		return fmt.Errorf("encode run undo: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE homebrew_runs SET undone_at = NULL, undone_by = NULL, undo_json = ?
+		WHERE campaign_id = ? AND id = ?`, undo, campaignID, id); err != nil {
+		return fmt.Errorf("release run undo: %w", err)
+	}
+	return nil
+}
+
+func (s *sqlRunStore) FinishUndo(ctx context.Context, campaignID, id string, lines []string) error {
+	out, err := linesJSON(lines)
+	if err != nil {
+		return fmt.Errorf("encode run lines: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE homebrew_runs SET outcome = ?, undo_json = NULL
+		WHERE campaign_id = ? AND id = ?`, out, campaignID, id); err != nil {
+		return fmt.Errorf("finish run undo: %w", err)
+	}
+	return nil
+}
+
+func (s *sqlRunStore) ListUndoable(ctx context.Context, campaignID, scope string, since time.Time, limit int, withFailed bool) ([]Run, error) {
+	failed := RunDone
+	if withFailed {
+		failed = RunFailed
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+runCols+` FROM homebrew_runs
+		WHERE campaign_id = ? AND scope = ? AND status IN (?, ?) AND undone_at IS NULL AND undo_json IS NOT NULL AND created_at >= ?
+		ORDER BY created_at DESC, id DESC LIMIT ?`, campaignID, scope, RunDone, failed, since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list undoable runs: %w", err)
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list undoable runs: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }

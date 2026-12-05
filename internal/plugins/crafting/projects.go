@@ -88,10 +88,13 @@ type ProjectView struct {
 	Name        string `json:"name"`
 	Kind        string `json:"kind"`
 	Roll        string `json:"roll"`
-	Goal        int    `json:"goal"`
-	Points      int    `json:"points"`
-	RollsReady  int    `json:"rollsReady"`
-	Status      string `json:"status"`
+	// Draws says the next roll is a card from a deck, so the block names
+	// the act a draw; which deck is never sent.
+	Draws      bool   `json:"draws,omitempty"`
+	Goal       int    `json:"goal"`
+	Points     int    `json:"points"`
+	RollsReady int    `json:"rollsReady"`
+	Status     string `json:"status"`
 	// Waits says why a ready roll can't be made today (a recipe's rule),
 	// "" when it can.
 	Waits string `json:"waits,omitempty"`
@@ -300,8 +303,8 @@ type Term struct {
 	N    int    `json:"n"`
 }
 
-// RollResult is a roll as made: the dice as they fell, each term, and what
-// it did to the project.
+// RollResult is a roll as made: the dice as they fell (none when a deck roll
+// drew a card, see Card), each term, and what it did to the project.
 type RollResult struct {
 	Project  ProjectView `json:"project"`
 	Dice     []int       `json:"dice"`
@@ -321,6 +324,8 @@ type RollResult struct {
 	// Mishap is what struck mid-brew, nil when nothing did; Row is its row
 	// of the table (from 0), which picks its look on the bench.
 	Mishap *Mishap `json:"mishap,omitempty"`
+	// Card is the card a deck roll drew, nil for a roll of dice.
+	Card *CardDrawn `json:"card,omitempty"`
 	// Breakthrough says the dice came up high enough to roll again.
 	Breakthrough bool `json:"breakthrough,omitempty"`
 	// Lost says botched work cost the ingredients: the project is over.
@@ -332,6 +337,23 @@ type RollResult struct {
 	// the looks, or the words, of mishaps that didn't strike.
 	Moment string `json:"moment,omitempty"`
 	Look   *Look  `json:"look,omitempty"`
+}
+
+// CardDrawn is a drawn card as a roll reports it; Number is what stood in
+// place of the dice's total, 0 for a card with no number on its corner.
+type CardDrawn struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind,omitempty"`
+	Number int    `json:"number"`
+	// Face is the deck's own card markup, rendered on the server; the block
+	// turns it over with the deck's turn.
+	Face string `json:"face,omitempty"`
+	// deck is the deck's name for the Homebrew rules that match it; it is
+	// never sent, since a player's roll view must not name the deck.
+	deck string
+	// drawn is the copy for Settle; settled marks it done.
+	drawn   *DrawnCard
+	settled bool
 }
 
 // Mishap is a row of a mishap table that struck on a roll.
@@ -398,6 +420,42 @@ type DayMoon struct {
 	Manual bool
 	Phase  float64
 	State  string
+}
+
+// DeckDrawer is the Card decks app as crafting needs it: the campaign's
+// decks for a recipe to pick from, and one card drawn for a project roll.
+// Implemented in internal/app over the decks service, so crafting never
+// imports the decks plugin.
+type DeckDrawer interface {
+	// Decks lists the campaign's decks; an empty list while the add-on is
+	// off.
+	Decks(ctx context.Context, campaignID string) ([]Named, error)
+	// Draw takes one card from the deck as the Director's draw, whoever
+	// rolls, following the deck's own empty-pile setting. An empty deck that
+	// stops, a switched-off add-on and a full table come back as conflicts
+	// whose message is a plain sentence.
+	Draw(ctx context.Context, campaignID string, v Viewer, deckID string) (*DrawnCard, error)
+	// Settle finishes a draw once crafting knows whether it counted: kept,
+	// the card meets its fate as a played card would; not kept (the roll
+	// lost a save race or failed), it goes back to the pile, so a refused
+	// roll never uses up a card. A failure is logged, never an error.
+	Settle(ctx context.Context, campaignID string, v Viewer, c *DrawnCard, kept bool)
+}
+
+// DrawnCard is the card a draw took: its name, its kind's name and its
+// corner text, where a roll finds its number, and the deck's name for the
+// Homebrew rules that match it.
+type DrawnCard struct {
+	Name   string
+	Kind   string
+	Corner string
+	Deck   string
+	// Face is the card as the decks plugin draws it (server-rendered HTML,
+	// already escaped), "" when it could not be drawn.
+	Face string
+	// DeckID and CopyID name the copy drawn, for Settle.
+	DeckID string
+	CopyID string
 }
 
 // Armory is the Armory as crafting needs it: a hero's pack, taking a
@@ -479,6 +537,31 @@ type ProjectRoll struct {
 	From, To int
 	Goal     int
 	Finished bool
+}
+
+// ProjectEvents hears each project roll after it is stored, so Homebrew rules
+// on "a card is drawn for a project", "a project roll is made" and "a project
+// is finished" can run. Implemented in internal/app over the Homebrew
+// Workshop, so crafting never imports it. It must not block or fail the
+// roll: the roll is already made and answered for.
+type ProjectEvents interface {
+	Rolled(ctx context.Context, campaignID string, v Viewer, e ProjectEvent)
+}
+
+// ProjectEvent is what a stored roll tells the Workshop. HasCard is set when
+// the roll drew a card (Deck, Card, Kind and Number name it); Total is what
+// the whole roll added up to; Finished says the roll made the project.
+type ProjectEvent struct {
+	ProjectID string
+	HeroID    string
+	Recipe    string
+	HasCard   bool
+	Deck      string
+	Card      string
+	Kind      string
+	Number    int
+	Total     int
+	Finished  bool
 }
 
 // RollLog hears each project roll so it joins the campaign's roll log.

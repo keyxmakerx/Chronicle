@@ -112,6 +112,9 @@ type ChoiceList struct {
 	// Excluded holds the entries the rules took off the list, with their data,
 	// so a hero that already holds one stays editable. Never served.
 	Excluded []Choice `json:"-"`
+	// Multi says the field keeps several picks joined with
+	// MultiPickSeparator (a conduit's two domains). Never served.
+	Multi bool `json:"-"`
 }
 
 // ChoiceStateAskFirst marks a Choice the viewer must ask a Director for.
@@ -463,8 +466,13 @@ func (s *characterChoiceService) CharacterChoiceList(ctx context.Context, campai
 	res := &ChoiceList{FieldKey: fieldKey, Choices: []Choice{}}
 
 	cands := s.candidates(ctx, campaignID)
+	res.Multi = creatorMultiOf(cands, fieldKey)
 	if from := s.creatorFromOf(cands, fieldKey); from != nil {
-		return s.dependentChoiceList(ctx, campaignID, fieldKey, from)
+		dep, err := s.dependentChoiceList(ctx, campaignID, fieldKey, from)
+		if dep != nil {
+			dep.Multi = res.Multi
+		}
+		return dep, err
 	}
 	// A system whose own preset declares the field is the best owner of the
 	// answer and of the name shown in "<System> doesn't list these yet".
@@ -542,6 +550,23 @@ func (s *characterChoiceService) CharacterChoiceList(ctx context.Context, campai
 	s.applyPins(ctx, campaignID, res)
 	res.CanMake = !choiceVisitor(ctx) && canMakeOwn(ctx, campaignID, fieldKey)
 	return res, nil
+}
+
+// creatorMultiOf reports whether an active system's character preset makes
+// the field a Multi creator step, one that keeps several picks.
+func creatorMultiOf(cands []choiceSystem, fieldKey string) bool {
+	for _, c := range cands {
+		p := characterPresetOf(c.manifest)
+		if p == nil {
+			continue
+		}
+		for _, f := range p.Fields {
+			if f.Key == fieldKey && f.Creator != nil && f.Creator.Multi {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // creatorFromOf returns the creator.from declaration of a character preset

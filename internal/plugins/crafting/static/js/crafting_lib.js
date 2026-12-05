@@ -134,11 +134,13 @@
     }
     return '';
   }
-  function rollWords(lib, stat) {
-    var R = lib.rules;
-    if (!stat) return R.dice;
+  /* The project roll as written; deck is truthy when it draws a card
+     (book.go deckRollText says the same). */
+  function rollWords(lib, stat, deck) {
+    var R = lib.rules, base = deck ? 'draws from a deck' : R.dice;
+    if (!stat) return base;
     var c = (R.characteristics || []).filter(function (x) { return x.key === stat; })[0];
-    return R.dice + ' + ' + (c ? c.label : stat);
+    return base + ' + ' + (c ? c.label : stat);
   }
   function templateName(lib, k) { var t = find(lib.templates, k); return t ? t.name : 'Recipe'; }
 
@@ -187,7 +189,7 @@
     var B = benchKind(lib, r.bench), graded = false;
     var p = {id: r.id, name: r.name, kind: templateName(lib, r.template), bench: B ? B.name : '', needs: [], method: [], lines: [],
       makes: r.result.itemId ? (items[r.result.itemId] ? items[r.result.itemId].name : 'an item you haven’t seen') : '', makesQty: r.result.qty,
-      goal: r.goal, roll: rollWords(lib, r.stat), prerequisite: r.prerequisite, source: r.source, cost: r.cost && r.cost.amount > 0 ? r.cost : null};
+      goal: r.goal, roll: rollWords(lib, r.stat, r.rollDeck), prerequisite: r.prerequisite, source: r.source, cost: r.cost && r.cost.amount > 0 ? r.cost : null};
     r.materials.forEach(function (m) { p.needs.push({qty: m.qty, name: m.tag ? 'any ' + tagLabel(lib, m.tag) : (items[m.itemId] ? items[m.itemId].name : 'an item you haven’t seen')}); });
     r.steps.forEach(function (s) { var l = methodLine(lib, r, s, items); if (l) p.method.push(l); var k = stepKind(lib, s.t); if (k && k.graded) graded = true; });
     p.graded = graded;
@@ -306,7 +308,7 @@
 
   /* What the editor sends to save a recipe. */
   function input(r) {
-    return {name: r.name, template: r.template || '', bench: r.bench, materials: r.materials, steps: r.steps, result: r.result, goal: r.goal, stat: r.stat,
+    return {name: r.name, template: r.template || '', bench: r.bench, materials: r.materials, steps: r.steps, result: r.result, goal: r.goal, stat: r.stat, rollDeck: r.rollDeck || '',
       prerequisite: r.prerequisite, source: r.source, cost: r.cost, who: r.who, known: r.known, colors: r.colors, version: r.version};
   }
 

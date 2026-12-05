@@ -42,6 +42,13 @@ func topbarHasDMScreen(ctx context.Context) bool {
 	return InCampaign(ctx) && (GetCampaignRole(ctx) >= 3 || IsDmGranted(ctx))
 }
 
+// topbarHasSyncAttention reports whether the top bar asks for the sync
+// icon: the DM team, not viewing as a player, in a campaign that syncs with
+// Foundry. The icon itself appears only while a sync problem is open.
+func topbarHasSyncAttention(ctx context.Context) bool {
+	return topbarHasDMScreen(ctx) && !IsViewingAsPlayer(ctx) && IsAddonEnabled(ctx, "sync-api")
+}
+
 // topbarHasPlayerScreen reports whether the Table's die opens the players'
 // screen: everyone with the Table who cannot open the DM Screen (players,
 // scribes, and the DM team viewing as a player), the rule the screen's own

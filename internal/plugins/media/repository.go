@@ -79,6 +79,10 @@ type MediaRepository interface {
 	// either via image_path or in their editor HTML content.
 	FindReferences(ctx context.Context, campaignID, mediaID string) ([]MediaRef, error)
 
+	// ReferencingEntities maps every media id the campaign's pages point at
+	// to those pages' ids, by the same rules as FindReferences, in one read.
+	ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error)
+
 	// ListAllFilenames returns all filenames (including thumbnail paths) tracked
 	// in the database. Used by the orphan cleanup job to find disk files without
 	// a corresponding DB record.
@@ -220,14 +224,14 @@ func (r *mediaRepository) FindByContentHash(ctx context.Context, campaignID, has
 	                 c.is_public
 	          FROM media_files m
 	          LEFT JOIN campaigns c ON m.campaign_id = c.id
-	          WHERE m.campaign_id = ? AND m.content_hash = ? AND m.usage_type NOT IN (?, ?)
+	          WHERE m.campaign_id = ? AND m.content_hash = ? AND m.usage_type NOT IN (?, ?, ?)
 	            AND m.deleted_at IS NULL
 	          LIMIT 1`
 
 	file := &MediaFile{}
 	var thumbJSON string
 	var contentHash sql.NullString
-	err := r.db.QueryRowContext(ctx, query, campaignID, hash, UsageNoteImage, UsagePageFile).Scan(
+	err := r.db.QueryRowContext(ctx, query, campaignID, hash, UsageNoteImage, UsagePageFile, UsageTokenLoop).Scan(
 		&file.ID, &file.CampaignID, &file.UploadedBy,
 		&file.Filename, &file.OriginalName, &file.MimeType,
 		&file.FileSize, &contentHash, &file.UsageType, &thumbJSON,
@@ -321,9 +325,10 @@ func (r *mediaRepository) Delete(ctx context.Context, id string) error {
 }
 
 // ListByCampaign returns media files for a campaign with pagination. Note
-// pictures and page files are left out: this feeds the media browser, the
-// picker, the sync API and the campaign export, none of which may name a file
-// that only its note's or page's readers can open.
+// pictures, page files and token loops are left out: this feeds the media
+// browser, the picker, the sync API and the campaign export, none of which may
+// name a file that only its note's or page's readers can open, or a video as a
+// picture.
 // Pictures in the campaign Trash are left out too.
 func (r *mediaRepository) ListByCampaign(ctx context.Context, campaignID string, limit, offset int) ([]MediaFile, int, error) {
 	return r.ListByCampaignExcluding(ctx, campaignID, nil, limit, offset)
@@ -333,8 +338,8 @@ func (r *mediaRepository) ListByCampaign(ctx context.Context, campaignID string,
 // part of both the count and the page query; filtering a fetched page instead
 // would leave short pages and a wrong total.
 func (r *mediaRepository) ListByCampaignExcluding(ctx context.Context, campaignID string, excludeIDs []string, limit, offset int) ([]MediaFile, int, error) {
-	where := `campaign_id = ? AND usage_type NOT IN (?, ?) AND deleted_at IS NULL`
-	args := []any{campaignID, UsageNoteImage, UsagePageFile}
+	where := `campaign_id = ? AND usage_type NOT IN (?, ?, ?) AND deleted_at IS NULL`
+	args := []any{campaignID, UsageNoteImage, UsagePageFile, UsageTokenLoop}
 	if len(excludeIDs) > 0 {
 		where += ` AND id NOT IN (?` + strings.Repeat(`,?`, len(excludeIDs)-1) + `)`
 		for _, id := range excludeIDs {
@@ -550,6 +555,14 @@ func (r *mediaRepository) ListAllFilenames(ctx context.Context) (map[string]bool
 	return known, rows.Err()
 }
 
+// tokenRefMatch is the FindReferences arm for the token keys of a page's
+// fields_data: each holds a bare media id, so an exact match is enough. A page
+// that uses a file as its token still, moving token or framed picture is a
+// page that shows it, so the file follows that page's visibility.
+const tokenRefMatch = `JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')) = ?
+	                 OR JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_image')) = ?
+	                 OR JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.framed_image')) = ?`
+
 // FindReferences returns entities that reference the given media file.
 // Checks entity image_path AND cover_image_path (direct references) and
 // entry_html (embedded in editor).
@@ -585,12 +598,17 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 	          SELECT id, name, slug, 'content' AS ref_type
 	          FROM entities
 	          WHERE campaign_id = ? AND entry_html LIKE CONCAT('%/media/', ?, '%')
+	          UNION
+	          SELECT id, name, slug, 'image' AS ref_type
+	          FROM entities
+	          WHERE campaign_id = ? AND (`+tokenRefMatch+`)
 	          ORDER BY name`
 
 	rows, err := r.db.QueryContext(ctx, query,
 		campaignID, mediaID, mediaID,
 		campaignID, mediaID, mediaID,
-		campaignID, mediaID)
+		campaignID, mediaID,
+		campaignID, mediaID, mediaID, mediaID)
 	if err != nil {
 		return nil, fmt.Errorf("finding media references: %w", err)
 	}
@@ -605,6 +623,38 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 		refs = append(refs, ref)
 	}
 	return refs, rows.Err()
+}
+
+// ReferencingEntities reads the campaign's pages that point at any picture
+// once, so a filtered picture list costs one query instead of one per file.
+func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(image_path, ''), COALESCE(cover_image_path, ''),
+	                 CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END,
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')), ''),
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_image')), ''),
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.framed_image')), '')
+	          FROM entities
+	          WHERE campaign_id = ? AND (COALESCE(image_path, '') <> '' OR COALESCE(cover_image_path, '') <> ''
+	                OR entry_html LIKE '%/media/%'
+	                OR JSON_EXTRACT(fields_data, '$.token_loop') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.token_image') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.framed_image') IS NOT NULL)`, campaignID)
+	if err != nil {
+		return nil, fmt.Errorf("reading media references: %w", err)
+	}
+	defer rows.Close()
+	var srcs []mediaRefSource
+	for rows.Next() {
+		var s mediaRefSource
+		if err := rows.Scan(&s.EntityID, &s.ImagePath, &s.CoverImagePath, &s.EntryHTML, &s.TokenLoop, &s.TokenImage, &s.FramedImage); err != nil {
+			return nil, fmt.Errorf("scanning media reference: %w", err)
+		}
+		srcs = append(srcs, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return indexMediaRefs(srcs), nil
 }
 
 // ListFilesByCampaign returns all media files for a campaign without pagination.

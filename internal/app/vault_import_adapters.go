@@ -47,12 +47,13 @@ func (a vaultPagesAdapter) NameTaken(ctx context.Context, campaignID, name strin
 // to ask for anything else.
 func (a vaultPagesAdapter) CreatePage(ctx context.Context, campaignID, userID string, p vault_import.NewPage) (string, error) {
 	e, err := a.svc.Create(ctx, campaignID, userID, entities.CreateEntityInput{
-		Name:         p.Name,
-		EntityTypeID: p.KindID,
-		TypeLabel:    p.Label,
-		ParentID:     p.ParentID,
-		IsPrivate:    true,
-		FieldsData:   map[string]any{},
+		Name:          p.Name,
+		EntityTypeID:  p.KindID,
+		TypeLabel:     p.Label,
+		ParentID:      p.ParentID,
+		IsPrivate:     true,
+		PrivacyChosen: true,
+		FieldsData:    map[string]any{},
 	})
 	if err != nil {
 		return "", err

@@ -306,7 +306,8 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		.mp-pin-badge {
 			position: absolute; top: -4px; right: -8px; width: 14px; height: 14px;
 			display: grid; place-items: center; border-radius: 50%;
-			background: #111827; color: #fff; font-size: 8px; text-shadow: none;
+			/* Amber: only the Director sees this pin. */
+			background: rgb(var(--color-warn-rgb)); color: #111827; font-size: 8px; text-shadow: none;
 			border: 1px solid #fff;
 		}
 		.mp-pin-badge i { position: static; transform: none; font-size: 8px; filter: none; }

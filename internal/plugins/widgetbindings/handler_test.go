@@ -36,6 +36,7 @@ type fakeWT struct {
 	created   []string // captured CreateInstance names
 	newID     string   // id returned by CreateInstance
 	renderNil bool     // when true, RenderBlock returns nil (exercise the reload fallback)
+	listedFor string   // the member the last ListInstances call was for
 }
 
 func (f *fakeWT) Slug() string { return f.slug }
@@ -45,7 +46,8 @@ func (f *fakeWT) InstanceExists(context.Context, string, string) (bool, error) {
 func (f *fakeWT) DefaultInstance(context.Context, HostRef) (string, bool, error) {
 	return "", false, nil
 }
-func (f *fakeWT) ListInstances(_ context.Context, _ string, _ int) ([]InstanceRef, error) {
+func (f *fakeWT) ListInstances(ctx context.Context, _ string, _ int) ([]InstanceRef, error) {
+	f.listedFor = ViewerID(ctx)
 	return f.instances, f.listErr
 }
 func (f *fakeWT) CreateInstance(_ context.Context, _ string, input any) (string, error) {
@@ -457,5 +459,21 @@ func TestMutations_ScribeLimits(t *testing.T) {
 				t.Fatalf("refused request still changed things: bound=%v unbound=%v created=%v", svc.bound, svc.unbound, wt.created)
 			}
 		})
+	}
+}
+
+// The picker lists instances for the member who opened it, so a widget type can
+// apply that member's own visibility and not only their role.
+func TestPickerAPI_ListsForTheMemberWhoOpenedIt(t *testing.T) {
+	wt := &fakeWT{slug: "calendar"}
+	h := testHandler(&stubSvc{}, wt)
+	c, _ := hctx(echo.New(), http.MethodGet,
+		"/campaigns/camp-1/bindings/picker?host_type=entity&host_id=ent-1&widget_type=calendar", "")
+	c.Set("auth_user_id", "u-scribe")
+	if err := h.PickerAPI(c); err != nil {
+		t.Fatal(err)
+	}
+	if wt.listedFor != "u-scribe" {
+		t.Errorf("listed for %q, want u-scribe", wt.listedFor)
 	}
 }

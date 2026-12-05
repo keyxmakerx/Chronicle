@@ -129,6 +129,10 @@ func (m *mockMediaRepo) FindReferences(ctx context.Context, campaignID, mediaID 
 	return nil, nil
 }
 
+func (m *mockMediaRepo) ReferencingEntities(context.Context, string) (map[string][]string, error) {
+	return nil, nil
+}
+
 func (m *mockMediaRepo) ListAllFilenames(ctx context.Context) (map[string]bool, error) {
 	if m.listAllFilenamesFn != nil {
 		return m.listAllFilenamesFn(ctx)

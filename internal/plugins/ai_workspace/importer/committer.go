@@ -602,8 +602,12 @@ func (c *Committer) commitRow(
 		EntityTypeID: typeID,
 		TypeLabel:    dec.Subcategory,
 		IsPrivate:    isPrivate,
-		ParentID:     parentID,
-		FieldsData:   withoutCleared(fields),
+		// Only a visibility the page or the reviewer stated is a decision;
+		// without one the category's setting for new pages applies, with the
+		// campaign default behind it.
+		PrivacyChosen: dec.Visibility != "",
+		ParentID:      parentID,
+		FieldsData:    withoutCleared(fields),
 	})
 	if err != nil {
 		out.Status = StatusFailed

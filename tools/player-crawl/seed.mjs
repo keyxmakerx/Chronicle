@@ -141,7 +141,7 @@ export async function seed(base, log = console.log) {
 
   // Categories: the first two the campaign starts with.
   r = await owner.get(`${C}/entities/new`);
-  const typeOpts = [...r.text.matchAll(/<option value="(\d+)">([^<]+)</g)].map((x) => ({ id: +x[1], name: x[2] }));
+  const typeOpts = [...r.text.matchAll(/<option value="(\d+)"[^>]*>([^<]+)</g)].map((x) => ({ id: +x[1], name: x[2] }));
   const typeId = (n) => typeOpts.find((t) => t.name === n)?.id;
   ids.types = typeOpts;
 
@@ -289,6 +289,13 @@ export async function seed(base, log = console.log) {
     ids.extra.push(lid);
     must(await postJSON(`${C}/maps/${mid}/drawings`, { layer_id: lid, drawing_type: 'text', points: [{ x: 10, y: 10 }], stroke_color: '#000', stroke_width: 2, text_content: m('GMDRAWTEXT', 'text of a drawing on the gm layer'), visibility: 'dm_only' }), 'drawing');
     must(await postJSON(`${C}/maps/${mid}/markers`, { name: m('DMMARKER', 'Director-only map marker name'), description: m('DMMARKERDESC', 'Director-only map marker text'), x: 40, y: 40, icon: 'fa-skull', color: '#f00', visibility: 'dm_only' }), 'marker');
+    // An open pin linked to the hidden page: its name (HIDNAME) must not ride along.
+    must(await postJSON(`${C}/maps/${mid}/markers`, { name: 'Linked pin ' + RUN, x: 50, y: 50, icon: 'fa-flag', color: '#0f0', visibility: 'everyone', entity_id: ids.hidden }), 'linked pin');
+  });
+
+  // 10b. A ledger row from the hidden page with a Director note.
+  await step('armory ledger note', async () => {
+    must(await postJSON(`${C}/armory/transactions`, { shop_entity_id: ids.hidden, transaction_type: 'gift', quantity: 1, notes: m('LEDGERNOTE', 'Director note on a ledger row from a hidden shop') }), 'transaction');
   });
 
   // 11. Session recap with a Director-only passage.
@@ -584,6 +591,42 @@ export async function seed(base, log = console.log) {
     postProbes.push({ path: `${C}/cutscenes/showings/${shid}/answers/${aid}`, who });
     postProbes.push({ path: `${C}/cutscenes/showings/${shid}/moments/0/go`, who });
     postProbes.push({ path: `${C}/cutscenes/showings/${shid}/moments/0/answer`, who: ['other player', 'scribe', 'signedout'] });
+  });
+
+  // 14b. Director-only things a Scribe, who edits pages, must not read either.
+  await step('notice boards of the Director-only category', async () => {
+    const adv = typeId('Adventures') || typeId('Adventure');
+    if (!adv) throw new Error('no Adventures category on this campaign');
+    const name = m('ADVBOARD', 'name of a notice board in the Director-only Adventures category');
+    must(await postJSON(`${C}/category-boards/${adv}/boards`, { name, who: 'dm' }), 'board');
+    ids.advType = adv;
+    extraUrls.push(`${C}/category-boards/${adv}`);
+  });
+
+  await step('a rolling table for the Director only', async () => {
+    const name = m('DMTABLE', 'name of a rolling table marked Director only');
+    const entry = m('DMTABLEENTRY', 'a line on a rolling table marked Director only');
+    must(await putJSON(`${C}/roll-tables`, { tables: [{ id: 'dm-table', name, visibility: 'dm_only', entries: [{ name: entry, brief: '', weight: 1 }] }] }), 'roll tables');
+  });
+
+  await step('a picture used only on a hidden page', async () => {
+    if (!ids.hidden) throw new Error('needs the hidden page');
+    const file = m('DMPICTURE', 'file name of a picture used only on a hidden page');
+    // Bytes after the image end make this file unique, so the upload isn't
+    // merged with the card pictures' identical file and keeps this name.
+    const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), Buffer.from(file)]);
+    r = await owner.upload('/media/upload', { campaign_id: cid, usage_type: 'attachment' }, png, file + '.png');
+    if (r.status >= 400) throw new Error('picture upload -> ' + r.status + ' ' + r.text.slice(0, 120));
+    const pic = JSON.parse(r.text).id;
+    if (!pic) throw new Error('no picture id in the answer');
+    must(await putJSON(`${C}/entities/${ids.hidden}/image`, { image_path: pic }), 'page picture');
+    pictureUrls.push(`/media/${pic}`, `/media/${pic}/thumb/300`);
+  });
+
+  // The create form and the own-entries page name a page only to someone who may see it.
+  await step('page names asked for by id', async () => {
+    if (!ids.hidden) throw new Error('needs the hidden page');
+    extraUrls.push(`${C}/entities/new?parent_id=${ids.hidden}`, `${C}/entities/new?sheet=1&parent_id=${ids.hidden}`, `${C}/characters/entries?for=${ids.hidden}`);
   });
 
   // 15. Make the campaign public so the signed-out walk sees what a stranger can.

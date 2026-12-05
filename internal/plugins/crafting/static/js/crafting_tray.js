@@ -152,10 +152,60 @@ window.CraftingTray = (function () {
     }).then(show, show);
   }
 
+  /* A card drawn for a project, turned over with its deck's own turn. The
+     decks scripts and card sheet load on first use; only the version token
+     is read from the page, each path is fixed here. The terms wait for the
+     face, and show anyway if the turn cannot play. */
+  var CARD_ASSETS = {'data-dkd-cards-src': '/static/plugins/decks/js/deck_cards.js', 'data-dkd-card-css': '/static/css/decks_card.css'};
+  var cardsLoad = null;
+  function asset(attr) {
+    var holder = document.querySelector('[' + attr + ']'), v = holder && holder.getAttribute(attr);
+    var m = v && /\?v=([A-Za-z0-9._-]{1,80})$/.exec(v);
+    return CARD_ASSETS[attr] + (m ? '?v=' + encodeURIComponent(m[1]) : '');
+  }
+  /* A page can turn the deck's card only where it can load the deck's look:
+     Chronicle's own pages carry the asset holder; a copy of this block on
+     another host (the Foundry module) has neither, and shows the name. */
+  function cardsHere() {
+    return !!(window.DeckCards || document.querySelector('[data-dkd-cards-src]'));
+  }
+  function loadCards() {
+    if (window.DeckCards) return Promise.resolve(window.DeckCards);
+    if (cardsLoad) return cardsLoad;
+    if (!document.querySelector('link[href^="' + CARD_ASSETS['data-dkd-card-css'] + '"]')) {
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = asset('data-dkd-card-css');
+      document.head.appendChild(link);
+    }
+    cardsLoad = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = asset('data-dkd-cards-src');
+      s.onload = function () { resolve(window.DeckCards); };
+      s.onerror = function () { cardsLoad = null; reject(new Error('cards')); };
+      document.head.appendChild(s);
+    });
+    return cardsLoad;
+  }
+  function throwCard(fold) {
+    var card = fold && fold.querySelector('.crp-drawn [data-dk-card]');
+    if (!card) return Promise.resolve();
+    var parts = fold.querySelectorAll('.crp-terms, .crp-outcome'), shown = false;
+    function show() { if (shown) return; shown = true; Array.prototype.forEach.call(parts, function (x) { x.style.visibility = ''; }); }
+    Array.prototype.forEach.call(parts, function (x) { x.style.visibility = 'hidden'; });
+    setTimeout(show, 8000);
+    return loadCards().then(function (D) { return D && D.turnOver ? D.turnOver(card) : null; }).then(show, function () {
+      // No turn could play: show the face as it is, so the card still reads.
+      var tpl = fold.querySelector('.crp-drawn template.dk-face-tpl'), wrap = card.querySelector('.dk-faceslot');
+      if (tpl && wrap) { wrap.innerHTML = tpl.innerHTML; card.setAttribute('data-state', 'up'); }
+      show();
+    });
+  }
+
   /* How many lines wait for a study. */
   function locked(tray) {
     return (tray || []).reduce(function (n, s) { return n + s.lines.filter(function (l) { return l.locked; }).length; }, 0);
   }
 
-  return {ago: ago, from: from, count: count, locked: locked, tiers: tiers, card: card, terms: terms, result: result, studied: studied, throwDice: throwDice};
+  return {ago: ago, from: from, count: count, locked: locked, tiers: tiers, card: card, terms: terms, result: result, studied: studied, throwDice: throwDice, throwCard: throwCard, cardsHere: cardsHere};
 })();

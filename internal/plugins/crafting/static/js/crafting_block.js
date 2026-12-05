@@ -157,7 +157,7 @@
   function mount(el, cfg) {
     var cid = String(cfg.campaignId || ''), eid = String(cfg.entityId || '');
     var base = '/campaigns/' + encodeURIComponent(cid) + '/crafting';
-    var D = null, open = null, pick = {}, use = {}, last = null, got = null, busy = false, dead = false, benchEl = null, toastT = 0, momentT = 0, said = '', skinPick = '', lookEl = null;
+    var D = null, open = null, pick = {}, use = {}, last = null, got = null, busy = false, dead = false, benchEl = null, toastT = 0, momentT = 0, said = '', skinPick = '', lookEl = null, turning = null;
     // got is the harvest or study whose result is unfolded; open.kind says which.
     // tpicks is what goes into a try, by item; tried and broke the last try
     // and break-down; copy the copy picked to break; play says a moment is
@@ -221,7 +221,7 @@
         var steps = r && r.steps.length;
         acts = '<span class="crp-pill is-ok">' + (p.rollsReady > 1 ? plural(p.rollsReady, 'roll', 'rolls') + ' ready' : 'Roll ready') + '</span>' +
           (steps ? '<button type="button" class="btn btn-primary btn-sm" data-act="bench" data-id="' + esc(id) + '" aria-expanded="' + isOpen('bench', id) + '">Work at the bench</button>' : '') +
-          (canSkip(r) ? '<button type="button" class="btn ' + (steps ? 'btn-secondary' : 'btn-primary') + ' btn-sm" data-act="plain" data-id="' + esc(id) + '">' + (steps ? 'Just roll' : 'Roll') + '</button>' : '') +
+          (canSkip(r) ? '<button type="button" class="btn ' + (steps ? 'btn-secondary' : 'btn-primary') + ' btn-sm" data-act="plain" data-id="' + esc(id) + '">' + (p.draws ? (steps ? 'Just draw' : 'Draw a card') : (steps ? 'Just roll' : 'Roll')) + '</button>' : '') +
           menuBtn(id, isOpen('menu', id));
       } else acts = '<span class="crp-why">Next roll at the next respite</span>' + menuBtn(id, isOpen('menu', id));
       if (isOpen('menu', id)) acts += '<div class="crp-menu" role="menu"><button type="button" role="menuitem" class="is-bad" data-act="askcancel" data-id="' + esc(id) + '">Cancel the project</button></div>';
@@ -355,7 +355,7 @@
       who = who || hero();
       var R = last, rows = T.terms(R), h = '<div class="crp-fold" aria-live="polite"><h4>Project roll: ' + esc(p.name) + '</h4>' +
         (lookEl ? '<div data-look></div>' : '') + '<div class="crp-result">' +
-        (R.dice.length ? '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' : '<div></div>') +
+        (R.dice.length ? '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' : drawnCard(R.card)) +
         '<ul class="crp-terms">' + rows.map(function (t) { return '<li><span>' + esc(t.text) + '</span><span>' + esc(t.n) + '</span></li>'; }).join('') +
         '<li class="is-tot"><span>Project points</span><span>+' + R.total + '</span></li></ul>' +
         '<div class="crp-outcome">' + progress(R.to, p.goal, R.from + ' → ' + R.to, p.name);
@@ -419,7 +419,11 @@
       if (open && open.kind === 'bench') mountBench(open.id);
       if (play && moment) mountMoment();
       seatLook();
+      seatCard();
     }
+    /* A card still turning over survives a re-render (the pack reloads right
+       after a roll), so the turn is never cut off. */
+    function seatCard() { seat(el, turning); }
     /* A roll's dressed moment (the server sends only the one that
        happened) plays over the result. It survives re-renders by moving to
        the new result; once the result is gone, so is it. */
@@ -557,7 +561,18 @@
     }
 
     /* The server's dice, thrown on screen (CraftingTray.throwDice). */
-    function throwDice(res, name, said) { T.throwDice(el.querySelector('.crp-result'), res, name, said); }
+    function throwDice(res, name, said) {
+      if (res && res.card) {
+        turning = el.querySelector('.crp-drawn');
+        T.throwCard(el.querySelector('.crp-result')).then(function () {
+          res.card.turned = true;
+          turning = null;
+          Array.prototype.forEach.call(el.querySelectorAll('.crp-result .crp-terms, .crp-result .crp-outcome'), function (x) { x.style.visibility = ''; });
+        });
+        return;
+      }
+      T.throwDice(el.querySelector('.crp-result'), res, name, said);
+    }
 
     function focus(sel) { setTimeout(function () { var f = el.querySelector(sel); if (f) f.focus(); }, 0); }
 
@@ -839,5 +854,39 @@
     }
   });
 
-  window.CraftingBlock = {keptOf: keptOf, keptName: keptName, held: held, tagged: tagged, blockers: blockers, waitText: waitText, termRows: T.terms, costText: costText, befell: befell, standIns: standIns, pickSkin: pickSkin};
+  /* The card a deck recipe drew: the deck's own card from the server
+     (already escaped there), or its name and number when it has none or the
+     page can't load the deck's look (an older tray has no cardsHere). */
+  function drawnCard(c) {
+    if (!c) return '<div></div>';
+    var said = 'The card drawn is ' + c.name + (c.number ? ', ' + c.number : '');
+    return '<div class="crp-drawn" role="img" aria-label="' + esc(said) + '">' + (c.face && T.cardsHere && T.cardsHere() ? (c.turned ? faceUp(c.face) : c.face) : '<span class="crp-cardname">' + esc(c.name) + '<b>' + esc(c.number) + '</b></span>') + '</div>';
+  }
+  /* A card already turned once stays face up when the block draws again
+     (the pack reloads right after a roll): the face from its template
+     takes the back's place, as a finished turn leaves it. */
+  function faceUp(markup) {
+    var box = document.createElement('div');
+    box.innerHTML = markup;
+    var card = box.querySelector('[data-dk-card]'), tpl = box.querySelector('template.dk-face-tpl'), turner = card && card.querySelector('.dk-turner');
+    if (!card || !tpl || !turner) return markup;
+    var face = document.createElement('div');
+    face.innerHTML = tpl.innerHTML;
+    while (face.firstChild) card.insertBefore(face.firstChild, turner);
+    card.removeChild(turner);
+    Array.prototype.forEach.call(card.querySelectorAll('.dk-turn, .dk-sr:not(.dk-live)'), function (n) { n.parentNode.removeChild(n); });
+    card.setAttribute('data-state', 'up');
+    tpl.parentNode.removeChild(tpl);
+    return box.innerHTML;
+  }
+  /* seat moves a card still turning into root's new result, in place of the
+     fresh copy, and holds the terms back until its face shows. */
+  function seat(root, turning) {
+    var slot = turning && root.querySelector('.crp-drawn');
+    if (!slot || slot === turning) return;
+    slot.parentNode.replaceChild(turning, slot);
+    Array.prototype.forEach.call(root.querySelectorAll('.crp-result .crp-terms, .crp-result .crp-outcome'), function (x) { x.style.visibility = 'hidden'; });
+  }
+
+  window.CraftingBlock = {keptOf: keptOf, keptName: keptName, held: held, tagged: tagged, blockers: blockers, waitText: waitText, termRows: T.terms, costText: costText, befell: befell, standIns: standIns, pickSkin: pickSkin, drawnCard: drawnCard, faceUp: faceUp, seat: seat};
 })();

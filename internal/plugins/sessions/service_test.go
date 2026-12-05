@@ -18,6 +18,8 @@ import (
 // individual tests can override only the methods they care about. Nil
 // methods return sensible zero values (nil error, empty slices).
 type mockSessionRepo struct {
+	skipOccurrenceFn           func(ctx context.Context, sessionID, date string, movedTo *string) error
+	carrySkipsFn               func(ctx context.Context, fromID, toID, fromDate string) error
 	createFn                   func(ctx context.Context, campaignID string, s *Session) error
 	findByIDFn                 func(ctx context.Context, id string) (*Session, error)
 	findByIDIncludingDeletedFn func(ctx context.Context, id string) (*Session, error)
@@ -250,6 +252,20 @@ func (m *mockSessionRepo) IsCalendarFeedEnabled(ctx context.Context, campaignID 
 func (m *mockSessionRepo) SetCalendarFeedEnabled(ctx context.Context, campaignID string, enabled bool) error {
 	if m.setCalendarFeedEnabledFn != nil {
 		return m.setCalendarFeedEnabledFn(ctx, campaignID, enabled)
+	}
+	return nil
+}
+
+func (m *mockSessionRepo) CarrySkips(ctx context.Context, fromID, toID, fromDate string) error {
+	if m.carrySkipsFn != nil {
+		return m.carrySkipsFn(ctx, fromID, toID, fromDate)
+	}
+	return nil
+}
+
+func (m *mockSessionRepo) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error {
+	if m.skipOccurrenceFn != nil {
+		return m.skipOccurrenceFn(ctx, sessionID, date, movedTo)
 	}
 	return nil
 }

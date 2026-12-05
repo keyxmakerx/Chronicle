@@ -49,11 +49,15 @@ func (r *reqRepo) Current(_ context.Context, campaignID, userID string) (*connec
 	cp := *r.conn
 	return &cp, nil
 }
-func (r *reqRepo) SetPaused(_ context.Context, _ string, id int64, at *time.Time) error {
+func (r *reqRepo) SetPaused(_ context.Context, _ string, id int64, p *connector.Pause) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.conn != nil && r.conn.ID == id {
-		r.conn.PausedAt = at
+		r.conn.PausedAt, r.conn.PausedBy, r.conn.PausedLevel = nil, "", ""
+		if p != nil {
+			at := p.At
+			r.conn.PausedAt, r.conn.PausedBy, r.conn.PausedLevel = &at, p.By, p.Level
+		}
 	}
 	return nil
 }

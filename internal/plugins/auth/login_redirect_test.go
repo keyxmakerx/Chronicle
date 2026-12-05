@@ -43,6 +43,8 @@ func (s redirectStubService) Login(_ context.Context, input LoginInput) (string,
 	return "session-token", &User{ID: "u1", Email: input.Email}, nil
 }
 
+func (s redirectStubService) HasHeldSignIns(context.Context, string) bool { return false }
+
 func (s redirectStubService) LoginOptions(context.Context) LoginOptions { return LoginOptions{} }
 
 func (s redirectStubService) ValidateSession(context.Context, string) (*Session, error) {

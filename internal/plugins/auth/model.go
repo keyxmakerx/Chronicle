@@ -94,6 +94,11 @@ type Session struct {
 	UserAgent       string    `json:"user_agent,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 	LastValidated   time.Time `json:"last_validated"`
+	// SignInReview is set on each validation, never stored, when linked
+	// provider sign-ins are on hold; RequireAuth then sends the person to the
+	// review page. Computed per request so a Keep or Remove takes effect at
+	// once without rewriting the stored session.
+	SignInReview bool `json:"-"`
 }
 
 // SessionInfo extends Session with metadata for the admin active sessions view.

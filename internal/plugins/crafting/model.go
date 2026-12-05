@@ -82,7 +82,9 @@ type Colors struct {
 	Final string `json:"final,omitempty"`
 }
 
-// Recipe is a recipe as its Director edits it.
+// Recipe is a recipe as its Director edits it. RollDeck is the id of the card
+// deck its project roll draws from ("" for the system's dice); it is on the
+// Director's routes only, and no player view carries it.
 type Recipe struct {
 	ID           string           `json:"id"`
 	Name         string           `json:"name"`
@@ -93,6 +95,7 @@ type Recipe struct {
 	Result       Result           `json:"result"`
 	Goal         int              `json:"goal"`
 	Stat         string           `json:"stat"`
+	RollDeck     string           `json:"rollDeck"`
 	Prerequisite string           `json:"prerequisite"`
 	Source       string           `json:"source"`
 	Cost         Cost             `json:"cost"`
@@ -122,6 +125,7 @@ type RecipeInput struct {
 	Result       Result     `json:"result"`
 	Goal         int        `json:"goal"`
 	Stat         string     `json:"stat"`
+	RollDeck     string     `json:"rollDeck"`
 	Prerequisite string     `json:"prerequisite"`
 	Source       string     `json:"source"`
 	Cost         Cost       `json:"cost"`
@@ -206,14 +210,16 @@ type Named struct {
 }
 
 // Catalog is what the Director's editors pick from: the campaign's Armory
-// items with their tags, its characters, its Rolling Tables by name and the
-// skills its characters' sheets list. Truncated says a list was cut short,
-// never silently.
+// items with their tags, its characters, its Rolling Tables by name, the
+// skills its characters' sheets list and the card decks a recipe's project
+// roll may draw from (none while Card decks is off). Truncated says a list
+// was cut short, never silently.
 type Catalog struct {
 	Items      []MaterialItem `json:"items"`
 	Characters []Named        `json:"characters"`
 	Tables     []CatalogTable `json:"tables"`
 	Skills     []string       `json:"skills"`
+	Decks      []Named        `json:"decks"`
 	Truncated  bool           `json:"truncated"`
 }
 

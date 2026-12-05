@@ -1,0 +1,18 @@
+{
+  "style": "stone",
+  "awning": "stripe",
+  "sign": "board",
+  "icon": "bread",
+  "closed": "shutters",
+  "colour": "#a68562",
+  "trim": "#75463d",
+  "awningColour": "#713f3b",
+  "shutterColour": "#75463d",
+  "words": "Hearth & Grain",
+  "wares": [
+    "bread",
+    "bread",
+    "bottle"
+  ],
+  "lamp": true
+}

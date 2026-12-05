@@ -49,7 +49,7 @@ func newScratchDB(t *testing.T) *sql.DB {
 	if err := admin.Ping(); err != nil {
 		t.Skipf("no test DB reachable: %v", err)
 	}
-	name := fmt.Sprintf("chronicle_aiconn_%06d", rand.Intn(1000000)) //nolint:gosec // scratch schema name
+	name := fmt.Sprintf("chronicle_aiconn_test_%06d", rand.Intn(1000000)) //nolint:gosec // scratch schema name
 	if _, err := admin.Exec("CREATE DATABASE `" + name + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"); err != nil {
 		t.Skipf("cannot create scratch schema: %v", err)
 	}
@@ -355,5 +355,46 @@ func TestRepoIntegration_Requests(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM ai_connection_requests WHERE campaign_id = ?`, camp).Scan(&n); err != nil || n != 0 {
 		t.Errorf("requests left after delete: %d, %v", n, err)
+	}
+}
+
+// Who paused a key is stored with the pause, carried to the key that replaces
+// it and cleared by a resume; a row paused before the columns existed reads
+// back with no maker.
+func TestRepoIntegration_PausedBy(t *testing.T) {
+	db := newScratchDB(t)
+	repo := NewRepository(db)
+	ctx := context.Background()
+	camp, user := seedCampaign(t, db)
+	now := time.Now().UTC().Truncate(time.Second)
+	mk := func(hash string) int64 {
+		id, err := repo.Replace(ctx, &Connection{CampaignID: camp, UserID: user, KeyHash: hash, KeyHint: hash[60:],
+			Privacy: aiexport.PrivacyModeSafe, CreatedAt: now, ExpiresAt: now.Add(KeyLifetime)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first := mk(fmt.Sprintf("%064d", 1))
+	if err := repo.SetPaused(ctx, camp, first, &Pause{At: now, By: "admin-1", Level: PauseAdmin}); err != nil {
+		t.Fatal(err)
+	}
+	second := mk(fmt.Sprintf("%064d", 2))
+	cur, err := repo.Current(ctx, camp, user)
+	if err != nil || cur == nil || cur.ID != second || cur.PausedAt == nil || cur.PausedBy != "admin-1" || cur.PausedLevel != PauseAdmin {
+		t.Fatalf("carried pause = %+v, %v", cur, err)
+	}
+	if err := repo.SetPaused(ctx, camp, second, nil); err != nil {
+		t.Fatal(err)
+	}
+	if cur, _ = repo.Current(ctx, camp, user); cur.PausedAt != nil || cur.PausedBy != "" || cur.PausedLevel != "" {
+		t.Fatalf("after resume = %+v", cur)
+	}
+	if _, err := db.Exec(`UPDATE ai_connections SET paused_at = ? WHERE id = ?`, now, second); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ = repo.Current(ctx, camp, user)
+	if cur.PausedAt == nil || cur.PausedBy != "" || cur.PausedLevel != "" || !cur.ResumableBy(PauseOwner) || cur.ResumableBy(PauseSelf) {
+		t.Fatalf("legacy row = %+v", cur)
 	}
 }

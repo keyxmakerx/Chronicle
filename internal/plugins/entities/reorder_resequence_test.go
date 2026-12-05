@@ -97,6 +97,7 @@ func TestReorderEntity_ScopedToSiblingSet(t *testing.T) {
 	var captured [][]string
 	repo := newResequenceRepo(7, []string{"x-id", "y-id"}, &captured, &scope)
 	svc := newTestService(repo, &mockEntityTypeRepo{})
+	svc.SetSidebarNodeRepo(folderScopeRepo{nodes: map[string]*SidebarNode{"node-42": {ID: "node-42", CampaignID: "camp-1"}}})
 
 	parentNode := "node-42"
 	if err := svc.ReorderEntity(context.Background(), "camp-1", "y-id", nil, &parentNode, 0); err != nil {

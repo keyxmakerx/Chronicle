@@ -1042,7 +1042,7 @@ func (h *Handler) commitEarlyFolders(c *echo.Context, cc *campaigns.CampaignCont
 
 // pendingFolderNames are the category-and-name keys of folders this paste makes
 // or renames to, so the review accepts a page that files itself in one of its
-// own category only.
+// own category, or of its parent category for a sub-category's page.
 func pendingFolderNames(recs []importer.ParsedPage) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range recs {

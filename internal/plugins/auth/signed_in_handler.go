@@ -89,7 +89,7 @@ func (h *Handler) DisconnectAppAPI(c *echo.Context) error {
 // (POST /account/signed-in/sign-out-everywhere).
 func (h *Handler) SignOutEverywhereAPI(c *echo.Context) error {
 	userID := GetUserID(c)
-	n, err := h.service.DestroyAllUserSessions(c.Request().Context(), userID)
+	n, err := h.service.SignOutEverywhere(c.Request().Context(), userID)
 	if err != nil {
 		return err
 	}

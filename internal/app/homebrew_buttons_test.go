@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
@@ -179,4 +180,15 @@ func TestButtonPressedRegisters(t *testing.T) {
 		len(ev[0].Fields) != 1 || ev[0].Fields[0] != (homebrew.Field{Name: "button", Label: "Button", Type: homebrew.FieldText}) {
 		t.Fatalf("catalog events = %+v", ev)
 	}
+}
+
+func (m *memRuns) ClaimUndo(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+func (m *memRuns) ReleaseUndo(context.Context, string, string, []homebrew.UndoStep) error {
+	return nil
+}
+func (m *memRuns) FinishUndo(context.Context, string, string, []string) error { return nil }
+func (m *memRuns) ListUndoable(context.Context, string, string, time.Time, int, bool) ([]homebrew.Run, error) {
+	return nil, nil
 }

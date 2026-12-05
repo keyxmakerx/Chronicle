@@ -44,6 +44,7 @@ func RegisterCampaignRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.Camp
 	cg.POST("/api-keys", h.CreateKey, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.PUT("/api-keys/:keyID/toggle", h.ToggleKey, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.DELETE("/api-keys/:keyID", h.RevokeKey, campaigns.RequireRole(campaigns.RoleOwner))
+	registerKeyDeviceRoutes(cg, h)
 
 	// Sync status embed (owner only — used by dashboard sync status block).
 	cg.GET("/sync-status", h.SyncStatusEmbed, campaigns.RequireRole(campaigns.RoleOwner))
@@ -122,6 +123,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	v1Multipart := e.Group("/api/v1",
 		RequireAuthOrAPIKey(authSvc, campaignSvc, syncSvc),
 		RequireKeyOwnerStillOwner(campaignSvc, syncSvc),
+		RequireSessionCSRF(),
 		RequireSyncAPIAddon(addonChecker),
 		RateLimit(syncSvc),
 	)
@@ -151,6 +153,11 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	cg.PUT("/entities/:entityID/system-state/:system/:key", api.PutSystemState, RequirePermission(PermWrite))
 	cg.GET("/entities/:entityID/permissions", api.GetEntityPermissions, RequirePermission(PermRead))
 	cg.PUT("/entities/:entityID/permissions", api.SetEntityPermissions, RequirePermission(PermWrite))
+	// The level-up hold: one side at a time levels a hero up.
+	cg.GET("/entities/:entityID/levelup-hold", api.GetLevelUpHold, RequirePermission(PermRead))
+	cg.POST("/entities/:entityID/levelup-hold", api.TakeLevelUpHold, RequirePermission(PermWrite))
+	cg.PUT("/entities/:entityID/levelup-hold", api.TakeLevelUpHold, RequirePermission(PermWrite))
+	cg.DELETE("/entities/:entityID/levelup-hold", api.ReleaseLevelUpHold, RequirePermission(PermWrite))
 
 	// DM Screen for the Foundry module. The provider refuses players and
 	// keeps the downtime switch owner-only; see dm_screen_api.go.
@@ -204,10 +211,11 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	calGroup.GET("/calendars", calAPI.ListCalendars, RequirePermission(PermRead))
 	calGroup.GET("/calendar", calAPI.GetCalendar, RequirePermission(PermRead))
 	calGroup.GET("/calendar/date", calAPI.GetCurrentDate, RequirePermission(PermRead))
-	// Applied-date confirm: same auth + permission as the GET above — real
-	// Bearer keys only, see ConfirmDate's doc comment for the
-	// synthetic-session-key rejection.
-	calGroup.POST("/calendar/date/confirm", calAPI.ConfirmDate, RequirePermission(PermRead))
+	// Applied-date confirm writes the applied-date marker, so it needs the
+	// write permission every Foundry connect key carries; real Bearer keys
+	// only, see ConfirmDate's doc comment for the synthetic-session-key
+	// rejection.
+	calGroup.POST("/calendar/date/confirm", calAPI.ConfirmDate, RequirePermission(PermWrite))
 	calGroup.GET("/calendar/seasons", calAPI.GetSeasons, RequirePermission(PermRead))
 	calGroup.GET("/calendar/moons", calAPI.GetMoons, RequirePermission(PermRead))
 	calGroup.GET("/calendar/eras", calAPI.GetEras, RequirePermission(PermRead))
@@ -337,6 +345,9 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	if api.history != nil {
 		cg.GET("/sync/history", api.history.ListHistory, RequirePermission(PermSync))
 		cg.POST("/sync/history", api.history.ReportHistory, RequirePermission(PermSync))
+		cg.GET("/sync/attention", api.history.ListAttention, RequirePermission(PermSync))
+		cg.GET("/sync/attention/:aid", api.history.GetAttention, RequirePermission(PermSync))
+		cg.POST("/sync/attention/:aid/resolve", api.history.ResolveAttention, RequirePermission(PermSync))
 		// Who is in the Foundry world and which member each user is linked
 		// to, from the GM's client. Owner or DM access only (in the handler).
 		cg.POST("/sync/players", api.history.ReportPlayers, RequirePermission(PermSync))
@@ -415,6 +426,27 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.POST("/homebrew/asks/:runID/answer", ha.Answer, RequirePermission(PermWrite))
 	}
 
+	// Page trackers and rolling tables for the Foundry GM client. Reads and a
+	// server-side roll only, so PermRead; the handlers still require the
+	// owner or a co-DM, because ?user= reads the board as another member.
+	if tb := api.trackersBoard; tb != nil {
+		cg.GET("/trackers/board", tb.Board, RequirePermission(PermRead))
+	}
+	if rt := api.rollTables; rt != nil {
+		cg.GET("/roll-tables", rt.List, RequirePermission(PermRead))
+		cg.POST("/roll-tables/:tableID/roll", rt.Roll, RequirePermission(PermRead))
+	}
+
+	// Card decks for the Foundry GM client: owner or co-DM keys only (in the
+	// handler), and ?user= runs a read or a move as that member, under the
+	// decks plugin's own rules for them.
+	if dk := api.decks; dk != nil {
+		cg.GET("/decks/hand", dk.Hand, RequirePermission(PermRead))
+		cg.GET("/decks/screen", dk.Screen, RequirePermission(PermRead))
+		cg.POST("/decks/:deckID/draw", dk.Draw, RequirePermission(PermWrite))
+		cg.POST("/decks/:deckID/copies/:copyID/:verb", dk.Act, RequirePermission(PermWrite))
+	}
+
 	// Stashes: move items and money as a named campaign member. The group is
 	// gated by the stash feature's addon (slug supplied by the wiring), and the
 	// acting member's own rules apply to each call — see StashAPIService.
@@ -464,4 +496,13 @@ func (a addonRoutes) PATCH(path string, h echo.HandlerFunc, m ...echo.Middleware
 
 func (a addonRoutes) DELETE(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo {
 	return a.g.DELETE(path, h, a.with(m)...)
+}
+
+// registerKeyDeviceRoutes mounts the owner-only commands on a key's Foundry
+// world lock. Split out so a test can mount them behind a chosen role.
+func registerKeyDeviceRoutes(cg *echo.Group, h *Handler) {
+	owner := campaigns.RequireRole(campaigns.RoleOwner)
+	cg.POST("/api-keys/:keyID/device/allow", h.AllowKeyDevice, owner)
+	cg.POST("/api-keys/:keyID/device/dismiss", h.DismissKeyDevice, owner)
+	cg.POST("/api-keys/:keyID/device/unlock", h.UnlockKeyDevice, owner)
 }

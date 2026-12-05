@@ -73,30 +73,37 @@ templ aiHead(v ConnectView) {
 					<span class="aic-hint">last used { agoText(v.Now, *v.Conn.LastUsedAt) }</span>
 				}
 			</span>
-			<button
-				type="button"
-				class="btn-secondary"
-				if connStatus(v) == "paused" {
-					hx-post={ fmt.Sprintf("/campaigns/%s/ai/connection/resume", v.CampaignID) }
-				} else {
-					hx-post={ fmt.Sprintf("/campaigns/%s/ai/connection/pause", v.CampaignID) }
-				}
-				hx-vals={ fmt.Sprintf(`{"connection":"%d"}`, v.Conn.ID) }
-				hx-target="#ai-connect"
-				hx-swap="outerHTML"
-				hx-disabled-elt="this"
-			>
-				if connStatus(v) == "paused" {
-					<span class="aic-idle">Resume</span>
-					<span class="aic-busy"><i class="fa-solid fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>Resuming…</span>
-				} else {
-					<span class="aic-idle">Pause</span>
-					<span class="aic-busy"><i class="fa-solid fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>Pausing…</span>
-				}
-			</button>
+			// A site admin's pause is theirs to lift; the owner is told instead.
+			if connCanChange(v) {
+				<button
+					type="button"
+					class="btn-secondary"
+					if connStatus(v) == "paused" {
+						hx-post={ fmt.Sprintf("/campaigns/%s/ai/connection/resume", v.CampaignID) }
+					} else {
+						hx-post={ fmt.Sprintf("/campaigns/%s/ai/connection/pause", v.CampaignID) }
+					}
+					hx-vals={ fmt.Sprintf(`{"connection":"%d"}`, v.Conn.ID) }
+					hx-target="#ai-connect"
+					hx-swap="outerHTML"
+					hx-disabled-elt="this"
+				>
+					if connStatus(v) == "paused" {
+						<span class="aic-idle">Resume</span>
+						<span class="aic-busy"><i class="fa-solid fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>Resuming…</span>
+					} else {
+						<span class="aic-idle">Pause</span>
+						<span class="aic-busy"><i class="fa-solid fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>Pausing…</span>
+					}
+				</button>
+			}
 		</div>
 		if connStatus(v) == "paused" {
-			<p class="aic-hint -mt-2">Paused by you { agoText(v.Now, *v.Conn.PausedAt) }. Its calls are refused until you resume, and nothing it asked for is lost.</p>
+			if !connCanChange(v) {
+				<p class="aic-hint -mt-2">Paused by a site admin { agoText(v.Now, *v.Conn.PausedAt) }. Its calls are refused until a site admin lets it back, and nothing it asked for is lost.</p>
+			} else {
+				<p class="aic-hint -mt-2">Paused by you { agoText(v.Now, *v.Conn.PausedAt) }. Its calls are refused until you resume, and nothing it asked for is lost.</p>
+			}
 		}
 	} else if v.NewKey == "" {
 		<div class="aic-head">

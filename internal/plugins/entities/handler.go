@@ -124,6 +124,7 @@ type Handler struct {
 	sessionSearcher    SessionSearcher
 	systemSearcher     SystemSearcher
 	memberLister       MemberLister
+	sheetChanges       *SheetChangeService
 	eraPages           EraPages
 	fieldWords         FieldWords    // Optional: homebrew rules and local words; see field_kinds.go.
 	fieldCalendar      FieldCalendar // Optional: the campaign calendar for date fields; see field_dates.go.
@@ -488,15 +489,21 @@ func (h *Handler) NewForm(c *echo.Context) error {
 	// Pre-fill parent if ?parent_id= is set (from "Create sub-page" button).
 	var parentEntity *Entity
 	if parentID := c.QueryParam("parent_id"); parentID != "" {
-		parent, err := h.service.GetByID(c.Request().Context(), parentID)
-		if err == nil && parent.CampaignID == cc.Campaign.ID {
+		// A parent the viewer cannot see is left off, so the form never names it.
+		if parent, err := h.viewableCampaignEntity(c, cc, parentID); err == nil {
 			parentEntity = parent
 		}
 	}
 
 	// The form opens on what the page will really be given, so its sentence
 	// about who sees it is true before the person touches anything.
-	draft := NewPageDraft{IsPrivate: cc.NewPagePrivacy(patch.Absent[bool]()), Return: openedFrom(c)}
+	var preselected *EntityType
+	for i := range entityTypes {
+		if entityTypes[i].ID == preselect {
+			preselected = &entityTypes[i]
+		}
+	}
+	draft := NewPageDraft{IsPrivate: newPageStartsHidden(cc, preselected), Return: openedFrom(c)}
 
 	// ?sheet=1 is the small sheet over the place the person is on: the form
 	// alone, for new_page_sheet.js to put in a dialog.
@@ -613,7 +620,11 @@ func (h *Handler) Create(c *echo.Context) error {
 		TypeLabel:    req.TypeLabel,
 		ParentID:     req.ParentID,
 		IsPrivate:    isPrivate,
-		FieldsData:   fieldsData,
+		// The form always states who sees the page, and a member who cannot
+		// hide pages gets a visible one; either way it is the person's, not
+		// a fallback.
+		PrivacyChosen: req.IsPrivate != nil || !cc.CanAuthorDmOnly(),
+		FieldsData:    fieldsData,
 	}
 
 	entity, err := h.service.Create(c.Request().Context(), cc.Campaign.ID, userID, input)
@@ -1480,6 +1491,8 @@ func (h *Handler) QuickCreateAPI(c *echo.Context) error {
 		Name:         req.Name,
 		EntityTypeID: req.EntityTypeID,
 		IsPrivate:    cc.NewPagePrivacy(req.IsPrivate),
+		// An omitted is_private (the shop widget) lets the category decide.
+		PrivacyChosen: req.IsPrivate.Present() && !req.IsPrivate.IsNull() || !cc.CanAuthorDmOnly(),
 	}
 
 	entity, err := h.service.Create(c.Request().Context(), cc.Campaign.ID, userID, input)
@@ -2488,6 +2501,11 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 		response["owner_fields"] = keys
 	}
 	h.addHeroRuleNotes(c.Request().Context(), response, cc.Campaign.ID, entity, canSeeGM || isOwner)
+	// Only the two people who may read a hero's recent changes are told to ask
+	// for them, so no one else's page makes a request that can only be refused.
+	if (canSeeGM || isOwner) && isClaimableType(et) {
+		response["sheet_marks"] = true
+	}
 	// What a field switch took off this page, for the GM's fold only: the
 	// values are kept apart from fields_data, so no other viewer gets them.
 	if canSeeGM && h.fieldSwitch != nil {
@@ -2623,6 +2641,16 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 			saveErr = h.service.MergeFields(webWriteContext(c), entityID, patch)
 		}
 	} else {
+		// A whole-map write replaces only the fields this page declares; a
+		// value under any other key (a hidden field, a hero builder pick, a
+		// sync client's key) was never on the form, so it is kept, not erased.
+		// When the category can't be read, nothing counts as declared, so the
+		// save keeps every stored key rather than fail or erase.
+		var declared []FieldDefinition
+		if et, err := h.service.GetEntityTypeByID(c.Request().Context(), entity.EntityTypeID); err == nil && et != nil {
+			declared = MergeFields(et.Fields, entity.FieldOverrides)
+		}
+		fieldsData = keepUndeclaredFields(entity.FieldsData, fieldsData, declared)
 		saveErr = h.service.UpdateFields(webWriteContext(c), entityID, fieldsData)
 	}
 	if saveErr != nil {
@@ -2840,6 +2868,10 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 		// has to be reduced to the file id or the route never matches.
 		imagePath = layouts.MediaURL(c.Request().Context(), *entity.ImagePath)
 	}
+	// The token maker's framed copy of the picture stands in for the raw
+	// portrait when the page has one; the page's own picture is never changed.
+	// Read from the viewer-filtered fields below, so a GM-only field gives no
+	// one else a picture.
 
 	// Strip GM-only and owner-only field values for viewers who can't see
 	// them — this preview/tooltip is player-reachable via the public
@@ -2852,6 +2884,9 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	var tokenPath string
 	if cfg.ShowImage {
 		tokenPath = previewTokenPath(c.Request().Context(), fieldsData)
+		if framed := previewMediaPath(c.Request().Context(), fieldsData, FramedImageFieldKey); framed != "" && imagePath != "" {
+			imagePath = framed
+		}
 	}
 
 	// Build attributes list: field label + value pairs for the first few fields.
@@ -2860,8 +2895,8 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	if cfg.ShowAttributes && entityType != nil {
 		effectiveFields := MergeFields(entityType.Fields, entity.FieldOverrides)
 		for _, fd := range effectiveFields {
-			if fd.Key == TokenFieldKey {
-				continue // a picture, shown as one, never as its media id
+			if tokenFieldKeys[fd.Key] {
+				continue // a picture or a token setting, never shown as a raw value
 			}
 			val, ok := fieldsData[fd.Key]
 			if !ok || val == nil || fmt.Sprintf("%v", val) == "" {
@@ -2909,7 +2944,15 @@ const TokenFieldKey = "token_image"
 // previewTokenPath is the link to a page's token picture, or "" when the field
 // is empty or holds anything but a media id (it is free text to the editor).
 func previewTokenPath(ctx context.Context, fieldsData map[string]any) string {
-	s, _ := fieldsData[TokenFieldKey].(string)
+	return previewMediaPath(ctx, fieldsData, TokenFieldKey)
+}
+
+// previewMediaPath is the link to the picture a media-id field holds, or ""
+// when the field is empty or holds anything but a bare media id. A token loop
+// is never linked this way: it has its own route, and the hover card shows
+// stills.
+func previewMediaPath(ctx context.Context, fieldsData map[string]any, key string) string {
+	s, _ := fieldsData[key].(string)
 	s = strings.TrimSpace(s)
 	// uuid.Parse also takes braced and urn: forms; a stored id is the bare 36.
 	if len(s) != 36 {
@@ -4380,6 +4423,7 @@ func (h *Handler) buildCastView(c *echo.Context, cc *campaigns.CampaignContext) 
 		view.Unclaimed = h.unclaimedHeroes(ctx, cc, userID, charTypes)
 		h.fillCastRoster(ctx, cc, userID, charTypes, &view)
 		view.HeroChanges = h.heroChangesSection(c, cc, view.Party)
+		view.SheetReview = h.sheetReviewSection(c, cc)
 		// Only a member with no party yet needs a pointer to where claiming happens.
 		if view.IsMember && len(view.Party) == 0 {
 			if types, err := h.service.GetEntityTypes(ctx, campaignID); err == nil {
@@ -4645,6 +4689,22 @@ func (h *Handler) campaignEntity(c *echo.Context, cc *campaigns.CampaignContext,
 	return entity, nil
 }
 
+// viewableCampaignEntity is campaignEntity for a caller who must be able to see
+// the page: one they cannot see reads as missing, before anything is changed
+// or its name is spoken. The visibility role is the promoted one, so a Co-DM
+// reaches a Director-only page as they can open it.
+func (h *Handler) viewableCampaignEntity(c *echo.Context, cc *campaigns.CampaignContext, entityID string) (*Entity, error) {
+	entity, err := h.campaignEntity(c, cc, entityID)
+	if err != nil {
+		return nil, err
+	}
+	access, err := h.service.CheckEntityAccess(c.Request().Context(), entity.ID, int(cc.VisibilityRole()), auth.GetUserID(c))
+	if err != nil || !access.CanView {
+		return nil, apperror.NewNotFound("entity not found")
+	}
+	return entity, nil
+}
+
 // SetCharacterOwner hands a character to a member, or takes it back, from the
 // Characters page's Players list. Scribe+ (the route enforces it).
 //
@@ -4665,7 +4725,7 @@ func (h *Handler) SetCharacterOwner(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request")
 	}
 	ctx := c.Request().Context()
-	entity, err := h.campaignEntity(c, cc, req.EntityID)
+	entity, err := h.viewableCampaignEntity(c, cc, req.EntityID)
 	if err != nil {
 		return err
 	}
@@ -4711,7 +4771,7 @@ func (h *Handler) SetCharacterPlayable(c *echo.Context) error {
 		return apperror.NewBadRequest("playable must be 1 or 0")
 	}
 	// The service re-checks the campaign; loading first gives the notice a name.
-	entity, err := h.campaignEntity(c, cc, req.EntityID)
+	entity, err := h.viewableCampaignEntity(c, cc, req.EntityID)
 	if err != nil {
 		return err
 	}

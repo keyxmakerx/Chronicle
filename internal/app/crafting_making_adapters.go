@@ -33,7 +33,7 @@ func (m *craftingItemMaker) CreateItem(ctx context.Context, campaignID, userID, 
 	if len(ti.itemIDs) == 0 {
 		return "", apperror.NewBadRequest("This campaign has no item category to hold a new item. Add one first.")
 	}
-	e, err := m.svc.Create(ctx, campaignID, userID, entities.CreateEntityInput{Name: name, EntityTypeID: ti.itemIDs[0], IsPrivate: true})
+	e, err := m.svc.Create(ctx, campaignID, userID, entities.CreateEntityInput{Name: name, EntityTypeID: ti.itemIDs[0], IsPrivate: true, PrivacyChosen: true})
 	if err != nil {
 		return "", err
 	}

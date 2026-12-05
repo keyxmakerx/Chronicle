@@ -139,7 +139,7 @@ func (s *service) offer(ctx context.Context, r Run, player Viewer) (RollOffer, e
 	if !ok {
 		return RollOffer{}, errNotFound("roll")
 	}
-	return a.Rolls.Offer(ctx, r.CampaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Scope: r.Scope, By: player})
+	return a.Rolls.Offer(ctx, r.CampaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Scope: r.Scope, By: player, Payload: r.Payload})
 }
 
 // fillRoll names the player a waiting roll is for and what they would roll.
@@ -206,7 +206,7 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 		return nil, errConflictMsg("this roll was already made or set aside")
 	}
 	player := Viewer{UserID: v.UserID, VisibilityRole: v.VisibilityRole, Name: s.nameOf(ctx, campaignID, v.UserID)}
-	got, err := a.Rolls.Roll(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Scope: r.Scope, By: player, Note: s.note(recipe, r.Rule, r.Payload)})
+	got, err := a.Rolls.Roll(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Scope: r.Scope, By: player, Note: s.note(recipe, r.Rule, r.Payload), Payload: r.Payload})
 	if err != nil {
 		// Nothing was decided: the roll waits again for another press.
 		if _, perr := s.runs.FinishRun(ctx, r, RunRunning); perr != nil {
@@ -228,7 +228,9 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 		ctx, _ = withBudget(ctx)
 		var more []string
 		var at int
-		status, more, at = s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, rule)
+		var undo []UndoStep
+		status, more, at, undo = s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, rule)
+		r.Undo = append(r.Undo, undo...)
 		lines = append(lines, more...)
 		if status == RunHeld {
 			r.Asked = at + 1
