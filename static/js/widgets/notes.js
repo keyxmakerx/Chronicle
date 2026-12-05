@@ -628,20 +628,13 @@ Chronicle.register('notes', {
     // New jot on this page: made at once and opened for writing.
     if (addBtn) addBtn.addEventListener('click', createNote);
 
-    // The frame's writing line. The app says which page is in front of the
-    // player (notes_embed.js keeps the latest on Chronicle.jotTarget);
-    // an app that never says leaves it on the page in view, if any.
-    var capture = null;
-    var captureEl = panel.querySelector('[data-jot-capture]');
+    // The frame's writing line is its own widget, loaded on sight; it says
+    // when it saved a jot.
+    var captureEl = panel.querySelector('[data-widget="jot-capture"]');
     if (captureEl) {
-      capture = Chronicle.JotCapture.mount(captureEl, { campaignId: campaignId, onSaved: onCaptured });
-      var told = Chronicle.jotTarget;
-      capture.setTarget(told || { entityId: entityId, source: entityId ? 'page' : '' });
+      captureEl.addEventListener('chronicle:jot-captured', function (e) { onCaptured(e.detail.note, e.detail.page); });
+      Chronicle.mountWidget(captureEl);
     }
-    function onJotTarget(e) {
-      if (capture) capture.setTarget(e.detail);
-    }
-    window.addEventListener('chronicle:jot-target', onJotTarget);
 
     /**
      * A jot written in the line joins the lists it belongs in. One filed on
@@ -1984,9 +1977,10 @@ Chronicle.register('notes', {
         : '';
 
       // In an app's frame the foot is a writing line that names its page
-      // (jot_capture.js), so a jot can be added with no page open.
-      var footHtml = embedded && Chronicle.JotCapture
-        ? '<div class="jot-capture-foot" data-jot-capture></div>'
+      // (the jot-capture widget), so a jot can be added with no page open.
+      var footHtml = embedded
+        ? '<div class="jot-capture-foot" data-widget="jot-capture" data-campaign-id="' + Chronicle.escapeAttr(campaignId) +
+          '" data-entity-id="' + Chronicle.escapeAttr(eid || '') + '"></div>'
         : eid
         ? '<div class="jot-foot"><button class="jot-add-btn" type="button"><i class="fa-solid fa-plus word-ic" aria-hidden="true"></i> New jot on this page</button></div>'
         : '<div class="notes-foot-hint">Jots live on pages: open one to add a jot there.</div>';
@@ -2100,8 +2094,7 @@ Chronicle.register('notes', {
     };
     el._notesRelease = releaseLockIfHeld;
     el._notesLive = live;
-    el._notesOnJotTarget = onJotTarget;
-    el._notesCapture = capture;
+    el._notesCapture = captureEl;
   },
 
   /**
@@ -2153,12 +2146,8 @@ Chronicle.register('notes', {
       window.removeEventListener('chronicle:open-note', el._notesOnOpenNote);
       delete el._notesOnOpenNote;
     }
-    if (el._notesOnJotTarget) {
-      window.removeEventListener('chronicle:jot-target', el._notesOnJotTarget);
-      delete el._notesOnJotTarget;
-    }
     if (el._notesCapture) {
-      el._notesCapture.destroy();
+      if (Chronicle.destroyWidget) Chronicle.destroyWidget(el._notesCapture);
       delete el._notesCapture;
     }
     if (el._notesLive) {

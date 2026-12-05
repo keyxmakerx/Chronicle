@@ -282,10 +282,8 @@ templ Base(title string) {
 		<script src={ AssetURL("/static/js/widgets/choice_picker.js") } defer></script>
 
 		<!-- Notes widget (floating personal notes panel); jot_place.js holds
-		     its placement rules and jot_capture.js the app frame's writing
-		     line, and both load first -->
+		     its placement rules and loads first -->
 		<script src={ AssetURL("/static/js/widgets/jot_place.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/jot_capture.js") } defer></script>
 		<script src={ AssetURL("/static/js/widgets/notes.js") } defer></script>
 
 		<!-- Notification bell: topbar dropdown; badge polled via HTMX. -->

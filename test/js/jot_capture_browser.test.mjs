@@ -169,16 +169,44 @@ test('a failed save keeps the words for another try', { skip }, async (t) => {
   assert.equal(await p.evaluate(() => saved.length), 0);
 });
 
-test('notes.js puts the line in the frame and notes_embed.js passes the app\'s page to it', () => {
+test('the line is an on-sight widget that notes.js mounts in the frame and notes_embed.js feeds', () => {
   const notes = strip(readFileSync(join(root, 'static/js/widgets/notes.js'), 'utf8'));
-  assert.match(notes, /embedded && Chronicle\.JotCapture\s*\?\s*'<div class="jot-capture-foot" data-jot-capture><\/div>'/, 'only the frame gets the line');
-  assert.match(notes, /capture\.setTarget\(told \|\| \{ entityId: entityId, source: entityId \? 'page' : '' \}\)/, 'an app that never says leaves it on the page in view');
-  assert.match(notes, /window\.addEventListener\('chronicle:jot-target', onJotTarget\)/);
-  assert.match(notes, /window\.removeEventListener\('chronicle:jot-target', el\._notesOnJotTarget\)/, 'destroy removes it');
-  assert.match(notes, /el\._notesCapture\.destroy\(\)/);
+  assert.match(notes, /var footHtml = embedded\s*\?\s*'<div class="jot-capture-foot" data-widget="jot-capture"/, 'only the frame gets the line');
+  assert.match(notes, /captureEl\.addEventListener\('chronicle:jot-captured'[\s\S]{0,120}Chronicle\.mountWidget\(captureEl\)/);
+  assert.match(notes, /Chronicle\.destroyWidget\(el\._notesCapture\)/, 'destroy takes it down');
+  const cap = strip(readFileSync(join(root, 'static/js/widgets/jot_capture.js'), 'utf8'));
+  assert.match(cap, /Chronicle\.register\('jot-capture'/);
+  assert.match(cap, /cap\.setTarget\(Chronicle\.jotTarget \|\| \{ entityId: inView, source: inView \? 'page' : '' \}\)/, 'an app that never says leaves it on the page in view');
+  assert.match(cap, /window\.addEventListener\('chronicle:jot-target', onTarget\)/);
+  assert.match(cap, /window\.removeEventListener\('chronicle:jot-target', el\._jotCaptureOnTarget\)/, 'destroy removes it');
   const embed = strip(readFileSync(join(root, 'static/js/notes_embed.js'), 'utf8'));
   assert.match(embed, /d\.type === 'chronicle:jot-target' && mode === 'jots'/);
   assert.match(embed, /Chronicle\.jotTarget = t;\s*window\.dispatchEvent\(new CustomEvent\('chronicle:jot-target'/);
-  const base = readFileSync(join(root, 'internal/templates/layouts/base.templ'), 'utf8');
-  assert.ok(base.indexOf('jot_capture.js') > 0 && base.indexOf('jot_capture.js') < base.indexOf('widgets/notes.js'), 'jot_capture.js loads before notes.js');
+  const routes = readFileSync(join(root, 'internal/app/routes.go'), 'utf8');
+  assert.match(routes, /\{Name: "jot-capture", Scripts: \[\]string\{"\/static\/js\/widgets\/jot_capture\.js"\}\}/, 'loaded on sight, not on every page');
+  assert.doesNotMatch(readFileSync(join(root, 'internal/templates/layouts/base.templ'), 'utf8'), /jot_capture\.js/);
+});
+
+test('the widget follows the app and announces a saved jot', { skip }, async (t) => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    const el = document.createElement('div');
+    el.id = 'w';
+    el.setAttribute('data-widget', 'jot-capture');
+    el.setAttribute('data-campaign-id', 'c1');
+    el.setAttribute('data-entity-id', 'e3');
+    document.body.appendChild(el);
+    window.heard = [];
+    el.addEventListener('chronicle:jot-captured', (e) => heard.push(e.detail.page));
+    Chronicle.mountWidget(el);
+  });
+  await p.waitForFunction(() => document.querySelector('#w .jot-capture-target').textContent === 'Gull Rock');
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent('chronicle:jot-target', { detail: { entityId: 'e2', source: 'token' } })));
+  await p.waitForFunction(() => document.querySelector('#w .jot-capture-target').textContent === 'The ferryman');
+  await p.fill('#w .jot-capture-input', 'Via the widget');
+  await p.press('#w .jot-capture-input', 'Enter');
+  await p.waitForFunction(() => heard.length === 1);
+  assert.deepEqual(await p.evaluate(() => heard[0]), { id: 'e2', name: 'The ferryman' });
+  await p.evaluate(() => Chronicle.destroyWidget(document.getElementById('w')));
+  assert.equal(await p.evaluate(() => document.getElementById('w').innerHTML), '', 'destroy empties it');
 });

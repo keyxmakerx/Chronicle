@@ -12,7 +12,13 @@
  * Names come from Chronicle (the page preview), never from the app, so the
  * line only ever offers a page this player can open.
  *
- * Exposes Chronicle.JotCapture.mount(el, opts) -> { setTarget, destroy }.
+ * The widget "jot-capture" (loaded on sight, ADR-063) is mounted by notes.js
+ * in the frame's panel. It follows the app's answer itself
+ * (window "chronicle:jot-target", the latest kept on Chronicle.jotTarget by
+ * notes_embed.js), falling back to data-entity-id, the page in view. A saved
+ * jot is announced with a bubbling "chronicle:jot-captured" {note, page}.
+ *
+ * Also exposes Chronicle.JotCapture.mount(el, opts) -> { setTarget, destroy }.
  */
 (function () {
   'use strict';
@@ -306,4 +312,31 @@
 
   window.Chronicle = window.Chronicle || {};
   Chronicle.JotCapture = { mount: mount, WHY: WHY };
+
+  Chronicle.register('jot-capture', {
+    init: function (el, config) {
+      var cap = mount(el, {
+        campaignId: String(config.campaignId || ''),
+        onSaved: function (note, page) {
+          el.dispatchEvent(new CustomEvent('chronicle:jot-captured', { bubbles: true, detail: { note: note, page: page } }));
+        }
+      });
+      var inView = String(config.entityId || '');
+      cap.setTarget(Chronicle.jotTarget || { entityId: inView, source: inView ? 'page' : '' });
+      function onTarget(e) { cap.setTarget(e.detail); }
+      window.addEventListener('chronicle:jot-target', onTarget);
+      el._jotCapture = cap;
+      el._jotCaptureOnTarget = onTarget;
+    },
+    destroy: function (el) {
+      if (el._jotCaptureOnTarget) {
+        window.removeEventListener('chronicle:jot-target', el._jotCaptureOnTarget);
+        delete el._jotCaptureOnTarget;
+      }
+      if (el._jotCapture) {
+        el._jotCapture.destroy();
+        delete el._jotCapture;
+      }
+    }
+  });
 })();
