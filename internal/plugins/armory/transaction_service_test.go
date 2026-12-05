@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // --- Mocks ---
@@ -608,6 +610,38 @@ func TestTxFromJoins_ScopedToCampaign(t *testing.T) {
 	for _, alias := range []string{"es", "ei", "eb"} {
 		if !strings.Contains(txFromJoins, alias+".campaign_id = t.campaign_id") {
 			t.Errorf("join %s is not scoped to the transaction's campaign:\n%s", alias, txFromJoins)
+		}
+	}
+}
+
+// TestCreateTransaction_RefusesWhatTheColumnsCannotHold pins that a manual
+// transaction too large for its columns is a 400 before the insert, never a
+// failed insert answered as a server error.
+func TestCreateTransaction_RefusesWhatTheColumnsCannotHold(t *testing.T) {
+	cases := []struct {
+		name string
+		in   CreateTransactionInput
+		ok   bool
+	}{
+		{"quantity past the cap", CreateTransactionInput{Quantity: 3_000_000_000}, false},
+		{"price past DECIMAL(12,2)", CreateTransactionInput{PriceNumeric: 1e300}, false},
+		{"negative price past DECIMAL(12,2)", CreateTransactionInput{PriceNumeric: -1e11}, false},
+		{"notes past TEXT", CreateTransactionInput{Notes: strings.Repeat("x", 65536)}, false},
+		{"largest allowed", CreateTransactionInput{Quantity: maxMoveQuantity, PriceNumeric: maxTxPrice, Notes: strings.Repeat("x", 65535)}, true},
+	}
+	for _, tc := range cases {
+		inserted := false
+		svc := NewTransactionService(&mockTransactionRepo{createFn: func(context.Context, *Transaction) error { inserted = true; return nil }})
+		tc.in.TransactionType, tc.in.ShopEntityID, tc.in.ItemEntityID = TxGift, "shop-1", "item-1"
+		_, err := svc.CreateTransaction(context.Background(), "camp-1", "user-1", tc.in)
+		if tc.ok {
+			if err != nil || !inserted {
+				t.Errorf("%s: err = %v, inserted = %v; want it recorded", tc.name, err, inserted)
+			}
+			continue
+		}
+		if apperror.SafeCode(err) != 400 || inserted {
+			t.Errorf("%s: err = %v, inserted = %v; want a 400 and no insert", tc.name, err, inserted)
 		}
 	}
 }

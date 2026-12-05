@@ -8,6 +8,7 @@ package middleware
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,8 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // TestRequestLogger_RedactsSignedMediaURL_EndToEnd drives a request shaped
@@ -54,5 +57,39 @@ func TestRequestLogger_RedactsSignedMediaURL_EndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(logOutput, "REDACTED") {
 		t.Errorf("expected the query field to show a REDACTED marker, got: %s", logOutput)
+	}
+}
+
+// TestRequestLogger_StatusOfReturnedError pins that a handler's returned
+// error is logged at the status the client gets, not the 200 the response
+// still holds before the error handler writes it.
+func TestRequestLogger_StatusOfReturnedError(t *testing.T) {
+	cases := []struct {
+		name  string
+		err   error
+		want  string
+		level string
+	}{
+		{"domain 404", apperror.NewNotFound("gone"), "status=404", "level=WARN"},
+		{"domain 403", apperror.NewForbidden("no"), "status=403", "level=WARN"},
+		{"echo 405", echo.ErrMethodNotAllowed, "status=405", "level=WARN"},
+		{"raw error", errors.New("boom"), "status=500", "level=ERROR"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			defer slog.SetDefault(prev)
+
+			e := echo.New()
+			c := e.NewContext(httptest.NewRequest(http.MethodPost, "/x", nil), httptest.NewRecorder())
+			_ = RequestLogger()(func(*echo.Context) error { return tc.err })(c)
+
+			out := buf.String()
+			if !strings.Contains(out, tc.want) || !strings.Contains(out, tc.level) {
+				t.Errorf("want %s at %s, got: %s", tc.want, tc.level, out)
+			}
+		})
 	}
 }

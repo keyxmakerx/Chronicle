@@ -41,13 +41,15 @@ func RequestLogger() echo.MiddlewareFunc {
 			// Log after the request completes so we have the status code.
 			latency := time.Since(start)
 			req := c.Request()
-			res := ResponseState(c)
+			// An error a handler returned is written by the error handler
+			// after this middleware, so the status is read from the error.
+			_, status := echo.ResolveResponseStatus(c.Response(), err)
 
 			// Build structured log fields.
 			attrs := []slog.Attr{
 				slog.String("method", req.Method),
 				slog.String("path", req.URL.Path),
-				slog.Int("status", res.Status),
+				slog.Int("status", status),
 				slog.Duration("latency", latency),
 				slog.String("remote_ip", c.RealIP()),
 			}
@@ -59,9 +61,9 @@ func RequestLogger() echo.MiddlewareFunc {
 
 			// Log at different levels based on status code.
 			level := slog.LevelInfo
-			if res.Status >= 500 {
+			if status >= 500 {
 				level = slog.LevelError
-			} else if res.Status >= 400 {
+			} else if status >= 400 {
 				level = slog.LevelWarn
 			}
 

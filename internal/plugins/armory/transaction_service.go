@@ -164,7 +164,26 @@ const (
 	maxTxCurrencyLen  = 50
 	maxTxPricePaidLen = 100
 	maxTxTypeLen      = 20
+	// maxTxNotesBytes is what a TEXT column holds.
+	maxTxNotesBytes = 65535
+	// maxTxPrice keeps price_numeric inside DECIMAL(12,2).
+	maxTxPrice = 9_999_999_999.99
 )
+
+// checkManualTx refuses a manual transaction's numbers and notes that the
+// columns cannot hold, so the insert never fails as a server error.
+func checkManualTx(in CreateTransactionInput) error {
+	if in.Quantity > maxMoveQuantity {
+		return apperror.NewBadRequest(fmt.Sprintf("quantity must be at most %d", maxMoveQuantity))
+	}
+	if math.Abs(in.PriceNumeric) > maxTxPrice {
+		return apperror.NewBadRequest("price is too large")
+	}
+	if len(in.Notes) > maxTxNotesBytes {
+		return apperror.NewBadRequest("notes are too long")
+	}
+	return nil
+}
 
 // checkTxText refuses values the transaction columns cannot hold. Lengths are
 // in characters, as the columns count them.
@@ -263,6 +282,9 @@ func (s *transactionService) CreateTransaction(ctx context.Context, campaignID, 
 		return nil, apperror.NewBadRequest("transaction type is required")
 	}
 	if err := checkTxText(input.TransactionType, input.Currency, input.PricePaid); err != nil {
+		return nil, err
+	}
+	if err := checkManualTx(input); err != nil {
 		return nil, err
 	}
 	if err := s.requireCampaignEntities(ctx, campaignID, input.ShopEntityID, input.ItemEntityID, input.BuyerEntityID); err != nil {
