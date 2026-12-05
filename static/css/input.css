@@ -7883,6 +7883,18 @@ html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [d
 }
 .shx-x:hover, .shx-x:focus-visible { border-color: var(--color-border); color: var(--color-text-primary); outline: none; }
 .shx-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+/* Sheet | Words: index tabs under the head, as the Armory's views. A drawer
+   reached by a tab is already open, so it doesn't slide in again. */
+.shx.is-still { animation: none; }
+.shx-tabs { display: flex; gap: 2px; padding: 0.75rem 1.25rem 0; }
+.shx-tab {
+  padding: 4px 12px 5px; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--color-text-secondary); background: none; cursor: pointer;
+  border: 0; border-bottom: 1px solid var(--color-border); border-left: 1px solid var(--color-border);
+}
+.shx-tab:hover, .shx-tab:focus-visible { color: var(--color-text-primary); outline: none; }
+.shx-tab.is-on { cursor: default; color: var(--color-accent-link, var(--color-accent)); border-left-color: var(--color-accent); border-bottom-color: var(--color-accent); }
+.shx-words { padding: 1rem 1.25rem; }
 .shx-note { margin: 0; padding: 0.75rem 1.25rem; font-size: 0.875rem; background: color-mix(in srgb, var(--color-accent) 8%, transparent); }
 .shx-empty { margin: 0; padding: 1.25rem; font-size: 0.875rem; color: var(--color-text-secondary); }
 .shx-rows { list-style: none; margin: 0; padding: 0; }
