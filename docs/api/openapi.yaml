@@ -3563,6 +3563,29 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /campaigns/{campaignId}/rolls/settings:
+    get:
+      tags: [Rolls]
+      summary: The campaign's dice set and colour
+      description: >
+        What the Foundry module's "Sync with Chronicle" dice follow in Dice So
+        Nice. Any key that can read the campaign may ask.
+      operationId: getRollSettings
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+      responses:
+        "200":
+          description: The dice pick
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  diceSet: {type: string}
+                  diceColour: {type: string}
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     BearerApiKey:
