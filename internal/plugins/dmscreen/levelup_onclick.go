@@ -128,6 +128,16 @@ func luPickKeyOnEvent() templ.ComponentScript {
 func luListKeyOnEvent() templ.ComponentScript {
 	return inlineHandler("dms_lu_list_key", luListKeyJS)
 }
+
+// luKeepFocusJS cancels a press on the picker's footer buttons. Safari and
+// Firefox never focus a pressed button, but Chromium does, which would take
+// focus from the list and shut the picker before the click lands; a cancelled
+// mousedown still lets the click through.
+const luKeepFocusJS = `(function(e){e.preventDefault();})(event)`
+
+func luKeepFocusOnEvent() templ.ComponentScript {
+	return inlineHandler("dms_lu_keep_focus", luKeepFocusJS)
+}
 func luNewGroupOnClick() templ.ComponentScript {
 	return inlineHandler("dms_lu_new_group", luNewGroupJS)
 }

@@ -122,6 +122,7 @@ templ levelUpFold(campaignID string, lu *LevelUpView) {
 					<span class="dms-lbl">Player groups</span>
 					<button type="button" class="dms-quiet" data-lu-gm-done onclick={ luGroupsDoneOnClick() }>Done</button>
 				</div>
+				<p class="sr-only" role="status" data-lu-gm-status></p>
 				<div data-lu-gm-listwrap>
 					<ul class="dms-lu-gm-list" data-lu-gm-list></ul>
 					<p class="dms-small" data-lu-gm-empty>No groups yet.</p>
@@ -172,8 +173,8 @@ templ levelUpFold(campaignID string, lu *LevelUpView) {
 							<ul class="dms-lu-list" role="listbox" tabindex="0" aria-label="Offer it to" data-lu-list onkeydown={ luListKeyOnEvent() }></ul>
 							if lu.GroupsOn {
 								<div class="dms-lu-popfoot">
-									<button type="button" class="dms-quiet" data-lu-newgroup onclick={ luNewGroupOnClick() }>New group&#8230;</button>
-									<button type="button" class="dms-quiet" data-lu-editgroups onclick={ luEditGroupsOnClick() }>Edit groups</button>
+									<button type="button" class="dms-quiet" data-lu-newgroup onmousedown={ luKeepFocusOnEvent() } onclick={ luNewGroupOnClick() }>New group&#8230;</button>
+									<button type="button" class="dms-quiet" data-lu-editgroups onmousedown={ luKeepFocusOnEvent() } onclick={ luEditGroupsOnClick() }>Edit groups</button>
 								</div>
 							}
 						</div>

@@ -592,7 +592,8 @@
       name: gm.querySelector('[data-lu-gname]'),
       mem: gm.querySelector('[data-lu-gmem-list]'),
       err: gm.querySelector('[data-lu-gerr]'),
-      save: gm.querySelector('[data-lu-gsave]')
+      save: gm.querySelector('[data-lu-gsave]'),
+      status: gm.querySelector('[data-lu-gm-status]')
     };
   }
 
@@ -874,14 +875,21 @@
     }).then(function () { btn.disabled = false; });
   }
 
-  // The first press on Delete only asks; a second, within a few seconds, does it.
+  // The first press on Delete only asks; a second, within a few seconds, does
+  // it. The ask is also said aloud: a changed label is not announced by itself.
   function askDelete(fold, btn, grp) {
     if (btn.getAttribute('data-ask') !== '1') {
+      var g = gmEls(fold);
+      var say = function (msg) { if (g && g.status) g.status.textContent = msg; };
       btn.setAttribute('data-ask', '1');
       btn.textContent = 'Delete it?';
+      btn.setAttribute('aria-label', 'Delete ' + grp.name + '? Press again to confirm');
+      say('Press Delete again to delete ' + grp.name + '.');
       setTimeout(function () {
         btn.removeAttribute('data-ask');
         btn.textContent = 'Delete';
+        btn.setAttribute('aria-label', 'Delete ' + grp.name);
+        say('');
       }, 4000);
       return;
     }

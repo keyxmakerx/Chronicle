@@ -362,3 +362,31 @@ func TestPlayerGroups_ListResolved(t *testing.T) {
 		t.Errorf("another campaign's list = %+v", got)
 	}
 }
+
+// The Director's list is what the "Edit groups" form is drawn from, and saving
+// it sends the ticked members back; a member who left must not be in it, or
+// every save would be refused as naming a stranger.
+func TestPlayerGroups_DirectorListHidesPeopleWhoLeft(t *testing.T) {
+	svc, repo, members := playerGroupSvc()
+	ctx := context.Background()
+	g, err := svc.Create(ctx, "c1", true, CreatePlayerGroupInput{Name: "Crew", UserIDs: []string{"mira", "wren", "tarn"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := svc.Create(ctx, "c1", true, CreatePlayerGroupInput{Name: "Other", UserIDs: []string{"mira", "wren"}})
+	members["c1"] = []string{"mira", "tarn"} // wren left
+
+	got, err := svc.List(ctx, "c1", true)
+	if err != nil || len(got) != 2 || got[0].ID != g.ID || !slices.Equal(got[0].UserIDs, []string{"mira", "tarn"}) {
+		t.Fatalf("List = %+v, %v", got, err)
+	}
+	// Saving what the form shows is accepted.
+	if _, err := svc.SetMembers(ctx, "c1", true, g.ID, got[0].UserIDs); err != nil {
+		t.Fatalf("saving the listed members: %v", err)
+	}
+	// Reading never rewrites the stored list: the other group still holds wren as written.
+	stored, _ := repo.Get(ctx, "c1", other.ID)
+	if !slices.Equal(stored.UserIDs, []string{"mira", "wren"}) {
+		t.Errorf("a list read changed the stored members: %v", stored.UserIDs)
+	}
+}

@@ -161,12 +161,15 @@ func (s *playerGroupService) currentMembers(ctx context.Context, campaignID stri
 	return set, nil
 }
 
-// List implements PlayerGroupService.
+// List implements PlayerGroupService: the Director's groups with their current members.
 func (s *playerGroupService) List(ctx context.Context, campaignID string, director bool) ([]PlayerGroup, error) {
 	if err := requireDirector(director); err != nil {
 		return nil, err
 	}
-	out, err := s.repo.List(ctx, campaignID)
+	// Resolved, not as stored: the form this feeds sends its ticked members
+	// back whole, and a member who has left would make every save a 400. The
+	// stored list is untouched by a read.
+	out, err := s.ListResolved(ctx, campaignID)
 	if out == nil {
 		out = []PlayerGroup{}
 	}

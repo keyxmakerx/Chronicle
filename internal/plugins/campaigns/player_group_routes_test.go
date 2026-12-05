@@ -186,3 +186,28 @@ func TestPlayerGroupRoutes_NeedsCSRF(t *testing.T) {
 		t.Errorf("no token = %d, groups %d", rec.Code, len(repo.groups))
 	}
 }
+
+// A group stored with someone who has left comes back from the list without
+// them, so the Edit groups form never offers a save the server would refuse.
+func TestPlayerGroupRoutes_ListLeavesOutDepartedMembers(t *testing.T) {
+	e, repo := groupRouter(t, RoleOwner, false, true)
+	repo.groups["g1"] = &PlayerGroup{ID: "g1", CampaignID: "c1", Name: "Crew", UserIDs: []string{"mira", "ghost"}}
+
+	rec := groupCall(e, http.MethodGet, "/campaigns/c1/player-groups", "")
+	var list struct {
+		Groups []struct {
+			UserIDs []string `json:"userIds"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Groups) != 1 {
+		t.Fatalf("list body %q (%v)", rec.Body.String(), err)
+	}
+	if got := list.Groups[0].UserIDs; len(got) != 1 || got[0] != "mira" {
+		t.Errorf("members = %v, want only mira", got)
+	}
+	// What the form then sends is accepted.
+	rec = groupCall(e, http.MethodPut, "/campaigns/c1/player-groups/g1", `{"userIds":["mira"]}`)
+	if rec.Code != http.StatusOK {
+		t.Errorf("saving the listed members = %d", rec.Code)
+	}
+}

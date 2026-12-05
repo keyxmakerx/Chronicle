@@ -60,7 +60,9 @@ after(async () => { if (browser) await browser.close(); });
 
 async function open(srv) {
   browser = browser || await pw.chromium.launch({ executablePath: chromePath });
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  const ctx = await browser.newContext(srv.touch
+    ? { viewport: { width: 1400, height: 1000 }, hasTouch: true }
+    : { viewport: { width: 1400, height: 1000 } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -139,7 +141,11 @@ window.htmx = {
       const list = srv.groups = srv.groups || [];
       const json = (status, o) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(o) });
       if (srv.groupFail) return json(srv.groupFail, { message: srv.groupFailMsg || 'No.' });
-      if (req.method() === 'GET') return json(200, { groups: list });
+      // Like the server, a read names only the people still in the campaign.
+      if (req.method() === 'GET') {
+        const here = srv.members;
+        return json(200, { groups: here ? list.map((x) => ({ ...x, userIds: x.userIds.filter((u) => here.includes(u)) })) : list });
+      }
       if (req.method() === 'POST') {
         const g = { id: 'g' + (list.length + 2), name: body.name, userIds: body.userIds || [] };
         list.push(g);
@@ -543,12 +549,14 @@ const GROUPS = () => [{ id: 'g1', name: 'The Salt Crew', userIds: ['p1', 'p2'] }
 const PICK = '[data-lu-aud]';
 const LIST = '[data-lu-list]';
 
-async function groupsRig() {
-  const srv = { panel: panelHTML('groups'), posts: [], calls: [], groups: GROUPS() };
+async function groupsRig(extra) {
+  const srv = { panel: panelHTML('groups'), posts: [], calls: [], groups: GROUPS(), ...extra };
   const page = await open(srv);
   // A stand-in for the page's own single-key shortcuts: it must hear nothing
   // typed in the fold's inputs or its list.
   await page.evaluate(() => { window.__keys = []; document.addEventListener('keydown', (e) => window.__keys.push(e.key)); });
+  // On a touch screen a section is a folded line that unfolds when pressed.
+  if (srv.touch) await page.click('[data-dms-sec="party"] .dms-sec-t');
   await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
   await page.click('[data-lu-add]');
   return { srv, page };
@@ -769,5 +777,87 @@ test('player groups: without groups wired the picker offers only everyone and pl
   const opts = await page.$$eval(LIST + ' [role="option"]', (els) => els.map((e) => e.textContent.trim()));
   assert.deepEqual(opts, ['Everyone', 'Mira Quill', 'Wren Ashby']);
   assert.equal(await page.locator('[data-lu-newgroup]').count(), 0);
+  await page.done();
+});
+
+// ---- Review fixes: departed members, footer focus, hit areas, the Delete ask ----
+
+test('player groups: a member who left is not counted or ticked, and saving what the form shows is accepted', { skip }, async () => {
+  // p3 is stored in the group but has left the campaign: the server's read no
+  // longer lists them, so the count and the ticks agree and a save is whole.
+  const { srv, page } = await groupsRig({ groups: [{ id: 'g1', name: 'The Salt Crew', userIds: ['p1', 'p2', 'p3'] }], members: ['p1', 'p2'] });
+  await page.click(PICK);
+  await page.click('[data-lu-editgroups]');
+  await page.waitForFunction(() => /2 players/.test(document.querySelector('[data-lu-gm-list]').textContent));
+  assert.doesNotMatch(await page.textContent('[data-lu-gm-list]'), /3 players/);
+  await page.click('[data-lu-gm-list] [data-lu-gedit]');
+  await page.uncheck('[data-lu-gmem-list] input[value="p1"]');
+  await page.click('[data-lu-gsave]');
+  await page.waitForFunction(() => document.querySelector('[data-lu-gform]').hidden);
+  const put = srv.groupCalls.find((c) => c.method === 'PUT');
+  assert.deepEqual(put.body, { userIds: ['p2'] }, 'no departed id is sent back');
+  assert.match(await page.textContent('[data-lu-gm-list]'), /1 player(?!s)/);
+  await page.done();
+});
+
+test('audience picker: pressing a footer button leaves the list focused and the click still lands', { skip }, async () => {
+  for (const [sel, then] of [['[data-lu-newgroup]', '[data-lu-gform]'], ['[data-lu-editgroups]', '[data-lu-gm]']]) {
+    const { page } = await groupsRig();
+    await page.click(PICK);
+    const box = await page.locator(sel).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    // Safari and Firefox never focus a pressed button; Chromium does unless
+    // the press is cancelled, so the list holding focus here is the proof.
+    assert.equal(await page.evaluate(() => document.activeElement.matches('[data-lu-list]')), true, sel + ': the list keeps focus while the button is pressed');
+    assert.equal(await page.evaluate((s) => { const ev = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); document.querySelector(s).dispatchEvent(ev); return ev.defaultPrevented; }, sel), true, sel + ': mousedown is cancelled');
+    await page.mouse.up();
+    await page.waitForFunction((s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, then);
+    await page.done();
+  }
+});
+
+test('audience picker: the footer and group editor controls are at least 32px tall, 44px on a touch screen', { skip }, async () => {
+  // Measured in the page, after the editor's own refresh has redrawn its list.
+  const height = (page, sel) => page.evaluate((s) => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const e = document.querySelector(s);
+    res(e ? e.getBoundingClientRect().height : 0);
+  }))), sel);
+  const heights = async (page) => {
+    await page.click(PICK);
+    const out = {};
+    for (const sel of ['[data-lu-newgroup]', '[data-lu-editgroups]']) out[sel] = await height(page, sel);
+    await page.click('[data-lu-editgroups]');
+    await page.waitForSelector('[data-lu-gm-list] [data-lu-gedit]');
+    for (const sel of ['[data-lu-gm-list] [data-lu-gedit]', '[data-lu-gm-list] [data-lu-gdelete]', '[data-lu-gm-done]']) out[sel] = await height(page, sel);
+    return out;
+  };
+  {
+    const { page } = await groupsRig();
+    for (const [sel, h] of Object.entries(await heights(page))) assert.ok(h >= 32, sel + ' is ' + h + 'px');
+    await page.done();
+  }
+  {
+    const { page } = await groupsRig({ touch: true });
+    assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'the touch context is coarse');
+    for (const [sel, h] of Object.entries(await heights(page))) assert.ok(h >= 44, sel + ' is ' + h + 'px on a touch screen');
+    await page.done();
+  }
+});
+
+test('player groups: the Delete ask is announced and reverts', { skip }, async () => {
+  const { page } = await groupsRig();
+  await page.click(PICK);
+  await page.click('[data-lu-editgroups]');
+  const del = page.locator('[data-lu-gm-list] [data-lu-gdelete]');
+  assert.equal(await page.getAttribute('[data-lu-gm-status]', 'role'), 'status', 'a polite live region says the ask aloud');
+  assert.equal(await del.getAttribute('aria-label'), 'Delete The Salt Crew');
+  await del.click();
+  assert.match(await page.textContent('[data-lu-gm-status]'), /Press Delete again to delete The Salt Crew/);
+  assert.equal(await del.getAttribute('aria-label'), 'Delete The Salt Crew? Press again to confirm');
+  assert.equal(await del.textContent(), 'Delete it?');
+  await page.waitForFunction(() => document.querySelector('[data-lu-gm-list] [data-lu-gdelete]').textContent === 'Delete', null, { timeout: 6000 });
+  assert.equal(await del.getAttribute('aria-label'), 'Delete The Salt Crew');
+  assert.equal((await page.textContent('[data-lu-gm-status]')).trim(), '', 'the announcement clears when the ask lapses');
   await page.done();
 });
