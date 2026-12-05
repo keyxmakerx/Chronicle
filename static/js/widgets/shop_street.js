@@ -126,56 +126,131 @@
       var NAMES = {
         style: { timber: 'Timber', stone: 'Stone', plaster: 'Plaster', painted: 'Painted' },
         awning: { none: 'None', plain: 'Plain', stripe: 'Striped' },
-        sign: { hang: 'Hanging', board: 'Board', banner: 'Banner' },
+        sign: { hang: 'Hanging', board: 'Board', banner: 'Banner', carved: 'Carved', trade: 'Trade sign', lettered: 'Gilt letters', window: 'On the glass' },
         facade: { '': 'Built from parts', 'bridgekeeper-s-kitchen': 'Bridgekeeper’s Kitchen', 'flood-bell-station': 'Flood Bell Station', 'night-parcel-office': 'Night Parcel Office', 'quiet-foundry': 'Quiet Foundry', 'rooftop-seed-bank': 'Rooftop Seed Bank', 'salt-archive': 'Salt Archive', 'shutter-theatre': 'Shutter Theatre', 'skyline-survey-house': 'Skyline Survey House', 'the-returning-well': 'The Returning Well', 'threefold-bathhouse': 'Threefold Bathhouse' },
         closed: { shutters: 'Shutters', curtains: 'Curtains', boards: 'Boarded', board: 'Note', dark: 'Dark' },
-        ware: { bottle: 'Potions', sword: 'Blades', scroll: 'Scrolls', gem: 'Gems', bread: 'Bread', shield: 'Shields', hammer: 'Tools', herb: 'Herbs' }
+        ware: { bottle: 'Potions', sword: 'Blades', scroll: 'Scrolls', gem: 'Gems', bread: 'Bread', shield: 'Shields', hammer: 'Tools', herb: 'Herbs' },
+        layout: { '': 'Classic street', market: 'Market house', canal: 'Canal house', corner: 'Corner shop' },
+        roof: { hipped: 'Hipped', gable: 'Gabled', parapet: 'Flat' },
+        windows: { sash: 'Sash', leaded: 'Leaded', plate: 'Plate glass' },
+        entry: { arch: 'Arched', square: 'Square', double: 'Double' },
+        masonry: { sandstone: 'Sandstone', brick: 'Brick', limewash: 'Limewash', timber: 'Half-timbered' },
+        feature: { '': 'Nothing', chimney: 'Chimney', bell: 'Bell', glasshouse: 'Glasshouse', flags: 'Flags', steam: 'Steam' }
       };
-      function seg(key, val) {
-        return '<div class="ss-seg" role="group">' + S.LISTS[key].filter(Boolean).map(function (v) {
+      // The classic front can't draw the newer signs; switching back to it
+      // swaps each for the nearest classic one.
+      var CLASSIC_SIGN = { carved: 'board', trade: 'hang', lettered: 'board', window: 'board' };
+      function A() { return window.ChronicleStorefrontArchitecture || null; }
+      function seg(key, val, list) {
+        return '<div class="ss-seg" role="group">' + (list || S.LISTS[key]).filter(Boolean).map(function (v) {
           return '<button type="button" data-k="' + key + '" data-v="' + v + '" aria-pressed="' + (v === val) + '">' + NAMES[key][v] + '</button>';
+        }).join('') + '</div>';
+      }
+      /* segA picks one part of the building; layout also offers the classic
+         front (""), and feature offers "Nothing". */
+      function segA(key, val) {
+        var list = key === 'layout' ? [''].concat(A().LISTS.layout) : A().LISTS[key];
+        return '<div class="ss-seg" role="group">' + list.map(function (v) {
+          return '<button type="button" data-a="' + key + '" data-v="' + v + '" aria-pressed="' + (v === (val || '')) + '">' + NAMES[key][v] + '</button>';
         }).join('') + '</div>';
       }
       function swatches(key, val, list) {
         return '<div class="ss-sw" role="group">' + list.map(function (c) {
           return '<button type="button" data-k="' + key + '" data-v="' + c + '" aria-pressed="' + (c === val) + '" aria-label="Colour ' + c + '" style="background:' + c + '"></button>';
-        }).join('') + '</div>';
+        }).join('') +
+          '<label class="ss-cust' + (val && list.indexOf(val) < 0 ? ' on" style="background:' + val : '') + '" title="Another colour"><span class="sr-only">Another colour</span>' +
+          '<input type="color" data-c="' + key + '" value="' + (val || list[0]) + '"></label></div>';
       }
       function field(label, html) { return '<div class="ss-f"><span>' + label + '</span>' + html + '</div>'; }
+      function section(title, html) { return '<section class="ss-sec"><h4>' + title + '</h4>' + html + '</section>'; }
 
-      /* The card edits a copy (st.dressing.f); nothing is saved until Save. */
-      function drawCard() {
-        var d = st.dressing, f = d.f;
-        var prev = JSON.parse(JSON.stringify(f));
-        prev.name = d.shop.name;
+      /* starts is the "Start from" strip: the classic front, then each preset,
+         drawn with this shop's name. Picking one fills in the look; it is
+         drawn once per opening, since redrawing fourteen buildings on every
+         click would lag. */
+      function starts(d) {
+        var arch = A();
+        var items = [{ id: 'classic', name: 'Classic street', front: classicOf(d.f) }];
+        if (arch) arch.PRESETS.forEach(function (p) { items.push({ id: p.id, name: p.name, front: arch.applyPreset(d.f, p.id) }); });
+        return '<div class="ss-f"><span>Start from</span><div class="ss-starts" role="group" aria-label="Start from">' + items.map(function (it) {
+          var prev = JSON.parse(JSON.stringify(it.front));
+          prev.name = d.shop.name;
+          return '<button type="button" class="ss-start" data-start="' + it.id + '" aria-pressed="' + (d.start === it.id) + '">' +
+            '<span class="ss-thumb front" aria-hidden="true">' + S.draw(prev) + '</span><span class="ss-start-nm">' + esc(it.name) + '</span></button>';
+        }).join('') + '</div></div>';
+      }
+      function classicOf(f) {
+        var c = JSON.parse(JSON.stringify(f));
+        delete c.architecture;
+        c.facade = '';
+        if (CLASSIC_SIGN[c.sign]) c.sign = CLASSIC_SIGN[c.sign];
+        return c;
+      }
+      function presetFor(facade) {
+        var arch = A();
+        if (!arch || !facade) return null;
+        return arch.PRESETS.filter(function (p) { return p.replaces === facade; })[0] || null;
+      }
+
+      /* controls is everything below the strip; it is redrawn on each pick. */
+      function controls(d) {
+        var f = d.f, arch = A(), a = f.architecture;
+        if (f.facade) {
+          var p = presetFor(f.facade);
+          return '<p class="ss-note">This shop shows the fixed drawing of <b>' + esc(NAMES.facade[f.facade] || f.facade) + '</b>, which can’t be changed. ' +
+            (p ? '<button type="button" class="ss-quiet" data-start="' + p.id + '">Switch to a copy you can change</button>' : 'Pick a starting point above to build one you can change.') + '</p>';
+        }
+        var signs = a ? S.LISTS.sign : S.LISTS.sign.filter(function (v) { return !CLASSIC_SIGN[v]; });
+        return section('Building',
+            (arch ? field('Shape', segA('layout', a && a.layout)) : '') +
+            (a ? field('Roof', segA('roof', a.roof)) + field('On the roof', segA('feature', a.feature)) +
+              field('Windows', segA('windows', a.windows)) + field('Door', segA('entry', a.entry)) +
+              field('Walls', segA('masonry', a.masonry)) : field('Walls', seg('style', f.style)))) +
+          section('Colours',
+            field('Walls', swatches('colour', f.colour, WALLS)) +
+            field('Trim', swatches('trim', f.trim, ACCENTS)) +
+            field('Awning', seg('awning', f.awning) + (f.awning !== 'none' ? swatches('awningColour', f.awningColour, ACCENTS) : ''))) +
+          section('Sign',
+            field('Kind', seg('sign', f.sign, signs)) +
+            field('Words on the sign', '<input type="text" data-t="words" maxlength="24" placeholder="' + esc(d.shop.name) + '" value="' + esc(f.words) + '">') +
+            (f.sign === 'hang' || f.sign === 'trade' ? field('Picture on the sign', '<select data-t="icon">' + S.LISTS.icon.map(function (v) {
+              return '<option value="' + v + '"' + (v === f.icon ? ' selected' : '') + '>' + (v ? NAMES.ware[v] : 'None') + '</option>';
+            }).join('') + '</select>') : '')) +
+          section('Shop window',
+            field('In the window (up to three)', '<div class="ss-seg" role="group">' + S.LISTS.ware.map(function (w) {
+              return '<button type="button" data-ware="' + w + '" aria-pressed="' + (f.wares.indexOf(w) >= 0) + '">' + NAMES.ware[w] + '</button>';
+            }).join('') + '</div>') +
+            '<label class="ss-row2"><span>Lamp by the door</span><input type="checkbox" data-act="lamp"' + (f.lamp ? ' checked' : '') + '></label>') +
+          section('When it’s closed', seg('closed', f.closed) +
+            (f.closed === 'shutters' ? swatches('shutterColour', f.shutterColour, ACCENTS) : '') +
+            (f.closed === 'curtains' ? swatches('curtainColour', f.curtainColour, ACCENTS) : '') +
+            (f.closed === 'board' ? '<input type="text" data-t="closedNote" maxlength="26" placeholder="Back soon" value="' + esc(f.closedNote) + '" aria-label="Note on the door">' : ''));
+      }
+
+      /* The card edits a copy (st.dressing.f); nothing is saved until Save.
+         The header, preview and strip are built once; drawCard redraws the
+         rest, so the strip keeps its scroll. */
+      function shell() {
+        var d = st.dressing;
         card.innerHTML =
           '<header><div><div class="ss-sub">Only you see this</div><h3>' + esc(d.shop.name) + '</h3></div>' +
           '<button type="button" class="ss-x" data-act="close" aria-label="Close">' + CLOSE + '</button></header>' +
-          '<div class="ss-prev"><div class="front' + (d.peekShut ? ' shut' : '') + '">' + S.draw(prev) + '</div></div>' +
-          '<label class="ss-row2"><span>Show it closed</span><input type="checkbox" data-act="peek"' + (d.peekShut ? ' checked' : '') + '></label>' +
-          field('Drawn building', '<select data-t="facade">' + S.LISTS.facade.map(function (v) {
-            return '<option value="' + v + '"' + (v === f.facade ? ' selected' : '') + '>' + NAMES.facade[v] + '</option>';
-          }).join('') + '</select>') +
-          (f.facade ? '' : field('Building', seg('style', f.style)) +
-          field('Walls', swatches('colour', f.colour, WALLS)) +
-          field('Trim', swatches('trim', f.trim, ACCENTS)) +
-          field('Awning', seg('awning', f.awning) + (f.awning !== 'none' ? swatches('awningColour', f.awningColour, ACCENTS) : '')) +
-          field('Sign', seg('sign', f.sign)) +
-          field('Words on the sign', '<input type="text" data-t="words" maxlength="24" placeholder="' + esc(d.shop.name) + '" value="' + esc(f.words) + '">') +
-          (f.sign === 'hang' ? field('Picture on the sign', '<select data-t="icon">' + S.LISTS.icon.map(function (v) {
-            return '<option value="' + v + '"' + (v === f.icon ? ' selected' : '') + '>' + (v ? NAMES.ware[v] : 'None') + '</option>';
-          }).join('') + '</select>') : '') +
-          field('In the windows (up to three)', '<div class="ss-seg" role="group">' + S.LISTS.ware.map(function (w) {
-            return '<button type="button" data-ware="' + w + '" aria-pressed="' + (f.wares.indexOf(w) >= 0) + '">' + NAMES.ware[w] + '</button>';
-          }).join('') + '</div>') +
-          '<label class="ss-row2"><span>Lamp by the door</span><input type="checkbox" data-act="lamp"' + (f.lamp ? ' checked' : '') + '></label>' +
-          field('When it’s closed', seg('closed', f.closed) +
-            (f.closed === 'shutters' ? swatches('shutterColour', f.shutterColour, ACCENTS) : '') +
-            (f.closed === 'curtains' ? swatches('curtainColour', f.curtainColour, ACCENTS) : '') +
-            (f.closed === 'board' ? '<input type="text" data-t="closedNote" maxlength="26" placeholder="Back soon" value="' + esc(f.closedNote) + '">' : ''))) +
-          '<div class="ss-msg" role="status">' + esc(d.msg || '') + '</div>' +
-          '<div class="ss-acts"><button type="button" class="btn-secondary text-sm" data-act="close">Cancel</button>' +
-          '<button type="button" class="btn-primary text-sm" data-act="save"' + (d.saving ? ' disabled' : '') + '>' + (d.saving ? 'Saving…' : 'Save') + '</button></div>';
+          '<div class="ss-stick"><div class="ss-prev"><div class="front"></div></div>' +
+          '<label class="ss-row2"><span>Show it closed</span><input type="checkbox" data-act="peek"></label></div>' +
+          '<div class="ss-startbox">' + starts(d) + '</div>' +
+          '<div class="ss-ctl"></div><div class="ss-msg" role="status"></div><div class="ss-acts"></div>';
+      }
+      function drawCard() {
+        var d = st.dressing;
+        card.querySelector('.ss-ctl').innerHTML = controls(d);
+        card.querySelector('[data-act="peek"]').checked = !!d.peekShut;
+        card.querySelectorAll('[data-start]').forEach(function (b) {
+          if (b.classList.contains('ss-start')) b.setAttribute('aria-pressed', String(d.start === b.getAttribute('data-start')));
+        });
+        card.querySelector('.ss-msg').textContent = d.msg || '';
+        card.querySelector('.ss-acts').innerHTML = '<button type="button" class="btn-secondary text-sm" data-act="close">Cancel</button>' +
+          '<button type="button" class="btn-primary text-sm" data-act="save"' + (d.saving ? ' disabled' : '') + '>' + (d.saving ? 'Saving…' : 'Save') + '</button>';
+        redrawPreview();
       }
       /* redrawPreview swaps only the picture, so typing keeps focus. */
       function redrawPreview() {
@@ -185,11 +260,18 @@
         box.innerHTML = S.draw(prev);
         box.classList.toggle('shut', !!d.peekShut);
       }
+      /* keepFocus redraws, then puts focus back on the control just used. */
+      function keepFocus(sel) {
+        drawCard();
+        var el = sel && card.querySelector(sel);
+        if (el) el.focus({ preventScroll: true });
+      }
 
       function openDress(id, from) {
         var shop = shopById(id);
         if (!shop) return;
-        st.dressing = { shop: shop, f: S.clean(shop.front || {}), from: from, peekShut: false, msg: '' };
+        st.dressing = { shop: shop, f: S.clean(shop.front || {}), from: from, peekShut: false, msg: '', start: '' };
+        shell();
         drawCard();
         card.hidden = false;
         if (window.Chronicle && Chronicle.modal) Chronicle.modal(card, { opener: null, escape: false, focus: false });
@@ -222,6 +304,31 @@
           if (st.dressing === d) drawCard();
         });
       }
+      /* pickStart lays a starting point over the draft. */
+      function pickStart(id) {
+        var d = st.dressing, arch = A();
+        if (id === 'classic') d.f = classicOf(d.f);
+        else {
+          var next = arch && arch.applyPreset(d.f, id);
+          if (!next) return;
+          d.f = next;
+        }
+        d.start = id;
+      }
+      /* pickPart changes one part of the building. Leaving the classic front
+         starts from that shape's usual parts; changing shape keeps the rest. */
+      function pickPart(key, v) {
+        var d = st.dressing, arch = A();
+        d.start = '';
+        if (key === 'layout') {
+          if (!v) { d.f = classicOf(d.f); return; }
+          d.f.architecture = d.f.architecture ? Object.assign({}, d.f.architecture, { layout: v }) : arch.defaults(v);
+          return;
+        }
+        if (!d.f.architecture) return;
+        if (key === 'feature' && !v) delete d.f.architecture.feature;
+        else d.f.architecture[key] = v;
+      }
       card.addEventListener('click', function (e) {
         var d = st.dressing;
         if (!d) return;
@@ -232,27 +339,45 @@
         if (act === 'save') { save(); return; }
         if (act === 'peek') { d.peekShut = b.checked; redrawPreview(); return; }
         if (act === 'lamp') { d.f.lamp = b.checked; redrawPreview(); return; }
+        var start = b.getAttribute('data-start');
+        if (start) {
+          pickStart(start);
+          keepFocus(b.classList.contains('ss-start') ? '[data-start="' + start + '"].ss-start' : '.ss-start[aria-pressed="true"]');
+          return;
+        }
         var w = b.getAttribute('data-ware');
         if (w) {
           var at = d.f.wares.indexOf(w);
           if (at >= 0) d.f.wares.splice(at, 1);
           else if (d.f.wares.length < 3) d.f.wares.push(w);
-          drawCard();
+          keepFocus('[data-ware="' + w + '"]');
           return;
         }
+        var v = b.getAttribute('data-v');
+        var part = b.getAttribute('data-a');
+        if (part) { pickPart(part, v); keepFocus('[data-a="' + part + '"][data-v="' + v + '"]'); return; }
         var k = b.getAttribute('data-k');
         if (k) {
-          d.f[k] = b.getAttribute('data-v');
+          d.f[k] = v;
           if (k === 'closed') d.peekShut = true;
-          drawCard();
+          else d.start = '';
+          keepFocus('[data-k="' + k + '"][data-v="' + v + '"]');
         }
       });
       card.addEventListener('input', function (e) {
-        var d = st.dressing, t = e.target.getAttribute('data-t');
-        if (!d || !t) return;
+        var d = st.dressing;
+        if (!d) return;
+        var t = e.target.getAttribute('data-t'), c = e.target.getAttribute('data-c');
+        if (c) { d.f[c] = e.target.value.toLowerCase(); redrawPreview(); return; }
+        if (!t) return;
         d.f[t] = e.target.value;
-        if (t === 'facade') { drawCard(); var sel = card.querySelector('[data-t="facade"]'); if (sel) sel.focus(); return; }
         redrawPreview();
+      });
+      // A colour from the picker marks its swatch row once the picker closes.
+      card.addEventListener('change', function (e) {
+        var c = st.dressing && e.target.getAttribute('data-c');
+        if (c) keepFocus('[data-c="' + c + '"]');
+        else if (st.dressing && e.target.getAttribute('data-t') === 'icon') redrawPreview();
       });
 
       function onClick(e) {

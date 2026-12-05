@@ -109,7 +109,7 @@
 .ss-scrim { position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / .35); opacity: 0; pointer-events: none; transition: opacity .25s; }
 .ss-scrim.on { opacity: 1; pointer-events: auto; }
 .ss-card {
-  position: fixed; z-index: 61; top: 72px; right: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 88px); overflow: auto;
+  position: fixed; z-index: 61; top: 72px; right: 16px; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 88px); overflow: auto;
   transform: translateX(24px); opacity: 0; pointer-events: none; overscroll-behavior: contain;
   background: var(--color-bg-secondary, #fff); color: var(--color-text-body, #374151);
   border: 1px solid var(--ss-line); border-top: 3px solid var(--ss-dm); border-radius: 12px; box-shadow: var(--elev-dragged);
@@ -126,7 +126,14 @@
 .ss-card .ss-sub { font-size: .72rem; color: var(--ss-dm); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .ss-x { appearance: none; border: 0; background: none; color: var(--color-text-muted, #6b7280); width: var(--ss-hit); height: var(--ss-hit); border-radius: 50%; cursor: pointer; display: grid; place-items: center; margin: -6px -8px 0 0; }
 .ss-x:hover { background: var(--color-bg-tertiary, #f3f4f6); }
-.ss-prev { width: 160px; align-self: center; }
+.ss-prev { width: 168px; align-self: center; }
+@media (max-width: 560px) { .ss-prev { width: 120px; } }
+/* The preview stays in view while the designer below it scrolls. */
+.ss-stick {
+  position: sticky; top: -12px; z-index: 1; margin: 0 -14px; padding: 4px 14px 8px;
+  display: flex; flex-direction: column; gap: 6px; background: var(--color-bg-secondary, #fff);
+  border-bottom: 1px solid var(--ss-line);
+}
 .ss-prev svg { display: block; width: 100%; height: auto; }
 .ss-f { display: flex; flex-direction: column; gap: 4px; }
 .ss-f > span { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--color-text-muted, #6b7280); }
@@ -142,6 +149,29 @@
 .ss-sw button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-accent, #6366f1); }
 .ss-card input[type=text], .ss-card select { width: 100%; font: inherit; font-size: .84rem; padding: 6px 9px; border: 1px solid var(--color-border, #d1d5db); border-radius: 6px; background: var(--color-bg-secondary, #fff); color: var(--color-text-primary, #111827); }
 .ss-row2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .84rem; }
+.ss-sec { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--ss-line); }
+.ss-sec h4 { margin: 0; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.ss-ctl { display: flex; flex-direction: column; gap: 12px; }
+/* Start from: a strip of starting points, each a small lifted sheet. */
+.ss-starts { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.ss-start {
+  appearance: none; flex: 0 0 76px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 3px; align-items: center;
+  padding: 4px 3px 5px; cursor: pointer; border-radius: 10px; border: 1px solid var(--ss-line);
+  background: var(--color-bg-primary, #f9fafb); color: var(--color-text-body, #374151); box-shadow: var(--elev-resting);
+  transition: box-shadow .15s, border-color .15s;
+}
+.ss-start:hover { box-shadow: var(--elev-hover); }
+.ss-start[aria-pressed="true"] { border-color: var(--color-accent, #6366f1); box-shadow: 0 0 0 1px var(--color-accent, #6366f1); }
+.ss-thumb svg { display: block; width: 66px; height: auto; }
+.ss-start-nm { font-size: .64rem; line-height: 1.15; text-align: center; font-weight: 600; }
+.ss-note { margin: 0; font-size: .82rem; line-height: 1.45; }
+.ss-quiet { appearance: none; border: 0; background: none; padding: 0; font: inherit; font-weight: 600; cursor: pointer; color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.ss-quiet:hover { text-decoration: underline; }
+/* Another colour: the system picker, framed like a swatch. */
+.ss-cust { position: relative; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; cursor: pointer;
+  background: conic-gradient(#e66 0 25%, #ec6 0 50%, #6c8 0 75%, #69e 0); box-shadow: 0 0 0 1px var(--color-border, #d1d5db); border: 2px solid var(--color-bg-secondary, #fff); }
+.ss-cust.on { box-shadow: 0 0 0 2px var(--color-accent, #6366f1); }
+.ss-cust input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .ss-acts { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .ss-msg { font-size: .76rem; color: #b91c1c; min-height: 1em; }
 .ss-foot { margin: 8px 2px 0; font-size: .8rem; color: var(--color-text-muted, #6b7280); }
