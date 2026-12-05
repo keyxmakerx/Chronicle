@@ -50,7 +50,7 @@
   // for each one so the two cannot drift.
   var KINDS = {
     background: ['fall-asleep', 'black', 'fade-to-black', 'none'],
-    overlays: ['eye', 'embers', 'letterbox'],
+    overlays: ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight'],
     textStyles: ['whisper', 'title', 'plain', 'caption'],
     endings: ['tap', 'auto']
   };
@@ -95,6 +95,12 @@
   ];
   var DEFAULT_EYE = '#3dff7a';
   var DEFAULT_EMBER = '#ff9a3c';
+  // Each kind that takes a colour starts from its own; the server keeps the
+  // same table (DefaultColors), so a layer saved without one plays the same.
+  var DEFAULT_COLOR = {
+    eye: DEFAULT_EYE, embers: DEFAULT_EMBER, rain: '#9fb4c8', lightning: '#cfe0ff', snow: '#f2f6ff',
+    fog: '#8c96a0', stars: '#fff3dc', sigil: '#b47cff', firelight: '#ffa04a'
+  };
 
   // A trapped screen is hostile: the close mark and Esc work from this many
   // seconds in, whatever the scene says.
@@ -160,8 +166,8 @@
       if (!o || !inList(o.kind, KINDS.overlays)) return;
       var p = o.params && typeof o.params === 'object' ? o.params : {};
       var n = { kind: o.kind, at: num(o.at, 0, 120, 0), seconds: num(o.seconds, 0.5, 60, 3), params: {} };
-      // Film bars are always black; only the eye and embers take a colour.
-      if (o.kind !== 'letterbox') n.params.color = colour(p.color, o.kind === 'eye' ? DEFAULT_EYE : DEFAULT_EMBER);
+      // Film bars are always black; every other layer takes a colour.
+      if (o.kind !== 'letterbox') n.params.color = colour(p.color, DEFAULT_COLOR[o.kind]);
       if (o.kind === 'eye') {
         n.params.look = look('eye', p.look);
         n.params.pupil = pupil(p.pupil, n.params.look);
@@ -915,6 +921,400 @@
   };
 
   var WHITE = [255, 255, 255], BLACK = [0, 0, 0];
+
+  // ---------- Weather and atmosphere ----------
+  // Layers that set a place or a mood. Each builds in over its build-up and
+  // then lives on its own clock. Under Calm and Off the clock stands still,
+  // so each is one quiet frame that fades in, and nothing ever flashes.
+
+  // Rain: two depths of slanting streaks under an overcast dimming, with a
+  // mist where it lands. Every streak shares one path per depth, so a phone
+  // draws a downpour in two strokes.
+  var SLANT = 0.2;
+  function Rain(ov, seed, rm) { this.col = rgb(ov.params.color); this.rm = rm; this.seed = seed; this.drops = []; }
+  Rain.prototype.layout = function (w, h) {
+    this.w = w; this.h = h;
+    var r = rng(this.seed), n = Math.min(340, Math.round(w * h / 4800));
+    this.drops = [];
+    for (var i = 0; i < n; i++) this.drops.push({ x: r() * (w + h * SLANT), y: r() * h, z: r(), s: r() });
+  };
+  Rain.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var w = this.w, h = this.h, dens = smooth(0, 1, u), tt = this.rm ? 0 : t;
+    ctx.fillStyle = 'rgba(4,8,14,' + (0.3 * dens * alpha) + ')';
+    ctx.fillRect(0, 0, w, h);
+    var mist = ctx.createLinearGradient(0, h, 0, h * 0.72);
+    mist.addColorStop(0, css(this.col, 0.14 * dens * alpha));
+    mist.addColorStop(1, css(this.col, 0));
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, h * 0.72, w, h * 0.28);
+    ctx.lineCap = 'round';
+    var passes = [[0, 0.55, 1, 0.2], [0.55, 1.01, 1.6, 0.4]];
+    for (var p = 0; p < passes.length; p++) {
+      var pz = passes[p];
+      ctx.beginPath();
+      for (var i = 0; i < this.drops.length; i++) {
+        var d = this.drops[i];
+        if (d.z < pz[0] || d.z >= pz[1] || d.s > dens) continue;
+        var len = 12 + 30 * d.z, speed = 800 + 1000 * d.z;
+        var y = (d.y + tt * speed) % (h + len) - len / 2;
+        var x = d.x - y * SLANT;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + len * SLANT, y - len);
+      }
+      ctx.lineWidth = pz[2];
+      ctx.strokeStyle = css(this.col, pz[3] * alpha);
+      ctx.stroke();
+    }
+  };
+
+  // Lightning: the clouds gather and glow, then a forked bolt strikes once
+  // the layer has built, with one flash, and strikes again every seven to
+  // eleven seconds. One flash a strike, never a strobe; under Calm and Off
+  // there is no flash and no second strike: the first bolt glows in and
+  // stays, faint.
+  function Lightning(ov, seed, rm) {
+    this.col = rgb(ov.params.color);
+    this.hot = mix(this.col, WHITE, 0.65);
+    this.rm = rm;
+    this.seed = seed;
+    this.k = -1;
+    this.bolt = null;
+  }
+  Lightning.prototype.layout = function (w, h) { this.w = w; this.h = h; this.k = -1; };
+  // fork splits a line into a jagged path by moving each midpoint sideways.
+  function fork(r, a, b, rough, depth, out) {
+    if (depth === 0) { out.push(b); return; }
+    var mx = (a[0] + b[0]) / 2 + (r() - 0.5) * rough, my = (a[1] + b[1]) / 2 + (r() - 0.5) * rough * 0.25;
+    fork(r, a, [mx, my], rough / 2, depth - 1, out);
+    fork(r, [mx, my], b, rough / 2, depth - 1, out);
+  }
+  Lightning.prototype.strike = function (k) {
+    var r = rng(this.seed * 31 + k * 7 + 1), w = this.w, h = this.h;
+    var x0 = w * (0.25 + 0.5 * r()), x1 = x0 + (r() - 0.5) * w * 0.3, y1 = h * (0.7 + 0.25 * r());
+    var main = [[x0, -10]];
+    fork(r, [x0, -10], [x1, y1], w * 0.22, 6, main);
+    var paths = [main];
+    var branches = 2 + Math.floor(r() * 3);
+    for (var i = 0; i < branches; i++) {
+      var from = main[2 + Math.floor(r() * (main.length * 0.6))];
+      var to = [from[0] + (r() - 0.5) * w * 0.35, from[1] + h * (0.12 + 0.2 * r())];
+      var br = [from];
+      fork(r, from, to, w * 0.1, 4, br);
+      paths.push(br);
+    }
+    this.bolt = paths;
+    // Every other strike after the first is further off: a flash in the
+    // clouds with no bolt.
+    this.far = k > 0 && k % 2 === 1;
+  };
+  Lightning.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var w = this.w, h = this.h, dens = smooth(0, 1, u);
+    ctx.fillStyle = 'rgba(5,7,16,' + (0.32 * dens * alpha) + ')';
+    ctx.fillRect(0, 0, w, h);
+    var stir = this.rm ? 0.6 : 0.45 + 0.55 * noise(t * 1.7 + this.seed);
+    var sky = ctx.createRadialGradient(w * 0.5, -h * 0.2, 0, w * 0.5, -h * 0.2, h * 0.9);
+    sky.addColorStop(0, css(this.col, 0.12 * dens * stir * alpha));
+    sky.addColorStop(1, css(this.col, 0));
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    if (after < 0) return;
+    // Strike k falls at s; find the latest one already due.
+    var k = 0, s = 0;
+    for (; !this.rm;) {
+      var gap = 7 + 4 * hash(this.seed + k + 1);
+      if (s + gap > after) break;
+      s += gap; k++;
+    }
+    if (k !== this.k) { this.k = k; this.strike(k); }
+    var age = after - s;
+    if (!this.rm) {
+      var flash = Math.exp(-age * 9) * (k === 0 ? 0.5 : this.far ? 0.18 : 0.3);
+      if (flash > 0.004) { ctx.fillStyle = css(this.hot, flash * alpha); ctx.fillRect(0, 0, w, h); }
+    }
+    if (this.far) return;
+    var glow = this.rm ? 0.6 * smooth(0, 0.8, age) : age < 0.06 ? 1 : Math.exp(-(age - 0.06) * 3.4);
+    if (glow < 0.01) return;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    var widths = [10, 4, 1.5], alphas = [0.1, 0.32, 0.95];
+    for (var p = 0; p < 3; p++) {
+      ctx.lineWidth = widths[p];
+      ctx.strokeStyle = css(p === 2 ? WHITE : this.hot, alphas[p] * glow * alpha);
+      for (var b = 0; b < this.bolt.length; b++) {
+        var path = this.bolt[b];
+        ctx.globalAlpha = b === 0 ? 1 : 0.55;
+        ctx.beginPath();
+        ctx.moveTo(path[0][0], path[0][1]);
+        for (var i = 1; i < path.length; i++) ctx.lineTo(path[i][0], path[i][1]);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  };
+
+  // One soft round dot per colour, stamped for snow and bright stars.
+  var dotCache = {};
+  function dot(hex) {
+    if (dotCache[hex]) return dotCache[hex];
+    var col = rgb(hex), c = canvasOf(32, 32), g = c.getContext('2d');
+    var gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, css(mix(col, WHITE, 0.6), 1));
+    gr.addColorStop(0.35, css(col, 0.7));
+    gr.addColorStop(1, css(col, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    dotCache[hex] = c;
+    return c;
+  }
+
+  // Snow: flakes at three depths drift down and sway on a light wind; the
+  // near ones are bigger, brighter and quicker.
+  function Snow(ov, seed, rm) { this.hex = ov.params.color; this.col = rgb(this.hex); this.rm = rm; this.seed = seed; this.flakes = []; }
+  Snow.prototype.layout = function (w, h) {
+    this.w = w; this.h = h;
+    var r = rng(this.seed), n = Math.min(240, Math.round(w * h / 5600));
+    this.flakes = [];
+    for (var i = 0; i < n; i++) this.flakes.push({ x: r() * w, y: r() * h, z: r(), ph: r() * 6.28, s: r() });
+  };
+  Snow.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var w = this.w, h = this.h, dens = smooth(0, 1, u), tt = this.rm ? 0 : t, img = dot(this.hex);
+    var hush = ctx.createLinearGradient(0, h, 0, h * 0.6);
+    hush.addColorStop(0, css(this.col, 0.1 * dens * alpha));
+    hush.addColorStop(1, css(this.col, 0));
+    ctx.fillStyle = hush;
+    ctx.fillRect(0, h * 0.6, w, h * 0.4);
+    for (var i = 0; i < this.flakes.length; i++) {
+      var f = this.flakes[i];
+      if (f.s > dens) continue;
+      var size = 3 + 10 * f.z * f.z;
+      var y = (f.y + tt * (22 + 60 * f.z)) % (h + 20) - 10;
+      var x = f.x + Math.sin(tt * (0.5 + 0.6 * f.z) + f.ph) * 20 * (0.4 + f.z) + tt * 10 * f.z;
+      x = ((x % (w + 20)) + w + 20) % (w + 20) - 10;
+      stamp(ctx, img, x, y, size, size, 0, (0.45 + 0.55 * f.z) * alpha);
+    }
+  };
+
+  // Fog: three banks of mist roll across the lower screen at different
+  // speeds, each a wrapped strip painted once and slid sideways.
+  function fogStrip(hex, seed) {
+    var c = canvasOf(512, 192), g = c.getContext('2d'), r = rng(seed), col = rgb(hex);
+    var blob = canvasOf(64, 64), bg = blob.getContext('2d'), gr = bg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, css(col, 0.5));
+    gr.addColorStop(0.5, css(col, 0.22));
+    gr.addColorStop(1, css(col, 0));
+    bg.fillStyle = gr; bg.fillRect(0, 0, 64, 64);
+    for (var i = 0; i < 30; i++) {
+      var x = r() * 512, y = 96 + (r() + r() - 1) * 44, s = 90 + r() * 160, a = 0.5 + r() * 0.5;
+      for (var k = -1; k <= 1; k++) stamp(g, blob, x + k * 512, y, s * 1.8, s * 0.55, 0, a);
+    }
+    // Fade the strip out at the top and bottom so no bank shows an edge.
+    g.globalCompositeOperation = 'destination-in';
+    var m = g.createLinearGradient(0, 0, 0, 192);
+    m.addColorStop(0, 'rgba(0,0,0,0)');
+    m.addColorStop(0.35, 'rgba(0,0,0,1)');
+    m.addColorStop(0.65, 'rgba(0,0,0,1)');
+    m.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = m; g.fillRect(0, 0, 512, 192);
+    return c;
+  }
+  function Fog(ov, seed, rm) {
+    this.col = rgb(ov.params.color);
+    this.rm = rm;
+    this.strips = [fogStrip(ov.params.color, seed), fogStrip(ov.params.color, seed + 3), fogStrip(ov.params.color, seed + 9)];
+  }
+  Fog.prototype.layout = function (w, h) { this.w = w; this.h = h; };
+  var FOG_BANKS = [[0.52, 9, 0.4], [0.68, -15, 0.55], [0.84, 24, 0.75]];
+  Fog.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var w = this.w, h = this.h, dens = smooth(0, 1, u), tt = this.rm ? 0 : t;
+    ctx.fillStyle = css(mix(this.col, BLACK, 0.85), 0.25 * dens * alpha);
+    ctx.fillRect(0, 0, w, h);
+    var sw = w * 1.5, sh = h * 0.5, rise = this.rm ? 0 : (1 - easeOut(u)) * h * 0.18;
+    var ground = ctx.createLinearGradient(0, h, 0, h * 0.5 + rise);
+    ground.addColorStop(0, css(this.col, 0.26 * dens * alpha));
+    ground.addColorStop(1, css(this.col, 0));
+    ctx.fillStyle = ground;
+    ctx.fillRect(0, h * 0.5, w, h * 0.5);
+    for (var b = 0; b < FOG_BANKS.length; b++) {
+      var bank = FOG_BANKS[b];
+      var off = ((tt * bank[1] + b * 170) % sw + sw) % sw;
+      var y = h * bank[0] - sh / 2 + rise + Math.sin(tt * 0.15 + b) * h * 0.012;
+      ctx.globalAlpha = bank[2] * dens * alpha;
+      ctx.drawImage(this.strips[b], off - sw, y, sw, sh);
+      ctx.drawImage(this.strips[b], off, y, sw, sh);
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  // Stars: a night sky that comes out a star at a time over a faint band
+  // of nebula, twinkles, and now and then lets a star fall.
+  function Stars(ov, seed, rm) { this.hex = ov.params.color; this.col = rgb(this.hex); this.rm = rm; this.seed = seed; }
+  Stars.prototype.layout = function (w, h) {
+    this.w = w; this.h = h;
+    var r = rng(this.seed), n = Math.min(420, Math.round(w * h / 2400));
+    this.list = [];
+    for (var i = 0; i < n; i++) this.list.push({ x: r() * w, y: Math.pow(r(), 1.3) * h, b: r(), ph: r() * 6.28, sp: 0.6 + r() * 2.2, s: r() });
+    this.band = [];
+    for (i = 0; i < 7; i++) this.band.push({ x: w * (i / 6), y: h * (0.62 - 0.45 * (i / 6)) + (r() - 0.5) * h * 0.1, s: h * (0.35 + r() * 0.3) });
+  };
+  Stars.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var w = this.w, h = this.h, dens = smooth(0, 1, u), tt = this.rm ? 0 : t;
+    var sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, 'rgba(6,10,30,' + (0.55 * dens * alpha) + ')');
+    sky.addColorStop(1, 'rgba(2,3,8,' + (0.3 * dens * alpha) + ')');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    var glow = sprites(this.hex).glow, img = dot(this.hex), tint = mix(this.col, WHITE, 0.45);
+    for (var i = 0; i < this.band.length; i++) {
+      var bd = this.band[i];
+      stamp(ctx, glow, bd.x, bd.y, bd.s * 1.8, bd.s, -0.5, 0.09 * dens * alpha);
+    }
+    for (i = 0; i < this.list.length; i++) {
+      var st = this.list[i], on = clamp01((u * 1.25 - st.s) / 0.25);
+      if (on <= 0) continue;
+      var a = on * (0.35 + 0.65 * st.b) * (0.7 + 0.3 * Math.sin(tt * st.sp + st.ph)) * alpha;
+      if (st.b > 0.93) { stamp(ctx, img, st.x, st.y, 7, 7, 0, a); continue; }
+      ctx.fillStyle = css(tint, a);
+      var sz = 0.7 + st.b * 1.1;
+      ctx.fillRect(st.x - sz / 2, st.y - sz / 2, sz, sz);
+    }
+    // A falling star every few seconds once the sky is out, never when still.
+    if (!this.rm && after > 1) {
+      var n = Math.floor((after - 1) / 6.5), age = after - 1 - n * 6.5;
+      if (age < 0.9) {
+        var r = rng(this.seed * 13 + n), x0 = w * (0.2 + 0.6 * r()), y0 = h * (0.05 + 0.25 * r()), q = easeOut(age / 0.9);
+        var dx = w * 0.22, dy = h * 0.12, hx = x0 + dx * q, hy = y0 + dy * q, fade = Math.sin(Math.PI * age / 0.9);
+        var tail = ctx.createLinearGradient(hx, hy, hx - dx * 0.35, hy - dy * 0.35);
+        tail.addColorStop(0, css(WHITE, 0.9 * fade * alpha));
+        tail.addColorStop(1, css(tint, 0));
+        ctx.strokeStyle = tail;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx - dx * 0.35, hy - dy * 0.35);
+        ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  };
+
+  // A magic circle: the outer ring draws itself, then an inner ring, a
+  // seven-pointed star and a ring of runes, one after another. Built, the
+  // rune ring turns slowly against the star and the glow breathes. The
+  // runes are made up from strokes on a three-by-three grid, so they
+  // belong to no real alphabet.
+  function Sigil(ov, seed, rm) {
+    this.col = rgb(ov.params.color);
+    this.hot = mix(this.col, WHITE, 0.55);
+    this.hex = ov.params.color;
+    this.rm = rm;
+    var r = rng(seed);
+    this.runes = [];
+    for (var i = 0; i < 18; i++) {
+      var strokes = [], n = 2 + Math.floor(r() * 3);
+      for (var k = 0; k < n; k++) {
+        var a = Math.floor(r() * 9), b = Math.floor(r() * 9);
+        if (a === b) b = (b + 4) % 9;
+        strokes.push([a % 3 - 1, Math.floor(a / 3) - 1, b % 3 - 1, Math.floor(b / 3) - 1]);
+      }
+      this.runes.push(strokes);
+    }
+  }
+  Sigil.prototype.layout = function (w, h) { this.w = w; this.h = h; this.cx = w / 2; this.cy = h * 0.4; this.R = Math.min(w * 0.28, h * 0.26); };
+  // glowStroke strokes the current path three times, wide and faint to
+  // thin and bright, so it reads as light without a costly blur.
+  function glowStroke(ctx, hot, a, s) {
+    var widths = [9, 3.5, 1.4], alphas = [0.09, 0.3, 0.9];
+    for (var p = 0; p < 3; p++) {
+      ctx.lineWidth = widths[p] * s;
+      ctx.strokeStyle = css(p === 2 ? mix(hot, WHITE, 0.5) : hot, alphas[p] * a);
+      ctx.stroke();
+    }
+  }
+  Sigil.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var cx = this.cx, cy = this.cy, R = this.R, s = Math.max(0.7, R / 200);
+    var built = after >= 0, tt = this.rm ? 0 : t;
+    var pulse = built && !this.rm ? 0.85 + 0.15 * Math.sin(after * 1.6) : 1;
+    var turn = built && !this.rm ? after * 0.06 : 0;
+    var a = alpha * pulse;
+    ctx.globalCompositeOperation = 'lighter';
+    stamp(ctx, sprites(this.hex).glow, cx, cy, R * 3, R * 3, 0, 0.32 * smooth(0, 1, u) * a);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Under Calm and Off every part is simply there, fading in together.
+    var part = this.rm ? function () { return 1; } : function (lo, hi) { return built ? 1 : smooth(lo, hi, u); };
+    var p1 = part(0, 0.42), p2 = part(0.15, 0.55), p3 = part(0.35, 0.8), p4 = part(0.55, 1);
+    if (p1 > 0) {
+      ctx.beginPath(); ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p1); glowStroke(ctx, this.hot, a, s);
+      ctx.beginPath(); ctx.arc(cx, cy, R * 1.04, -Math.PI / 2, -Math.PI / 2 - Math.PI * 2 * p1, true); glowStroke(ctx, this.hot, a * 0.5, s * 0.6);
+    }
+    if (p2 > 0) { ctx.beginPath(); ctx.arc(cx, cy, R * 0.8, Math.PI / 2, Math.PI / 2 + Math.PI * 2 * p2); glowStroke(ctx, this.hot, a, s); }
+    if (p3 > 0) {
+      // A {7/3} star, drawn edge by edge as it builds.
+      var pts = [], spin = -turn * 0.6 - Math.PI / 2;
+      for (var i = 0; i <= 7; i++) { var ang = spin + (i * 3 % 7) * Math.PI * 2 / 7; pts.push([cx + Math.cos(ang) * R * 0.78, cy + Math.sin(ang) * R * 0.78]); }
+      var edges = p3 * 7;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (i = 1; i <= 7 && i - 1 < edges; i++) {
+        var f = Math.min(1, edges - (i - 1));
+        ctx.lineTo(lerp(pts[i - 1][0], pts[i][0], f), lerp(pts[i - 1][1], pts[i][1], f));
+      }
+      glowStroke(ctx, this.hot, a * 0.8, s * 0.8);
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.3 * p3, 0, Math.PI * 2); glowStroke(ctx, this.hot, a * 0.7, s * 0.7);
+    }
+    if (p4 > 0) {
+      var n = this.runes.length, g = R * 0.055;
+      for (var k = 0; k < n; k++) {
+        var on = clamp01(p4 * n - k);
+        if (on <= 0) break;
+        var ra = turn + k * Math.PI * 2 / n - Math.PI / 2, rx = cx + Math.cos(ra) * R * 0.9, ry = cy + Math.sin(ra) * R * 0.9;
+        var flick = this.rm ? 1 : 0.8 + 0.2 * noise(tt * 3 + k * 1.7);
+        ctx.save();
+        ctx.translate(rx, ry);
+        ctx.rotate(ra + Math.PI / 2);
+        ctx.beginPath();
+        var st = this.runes[k];
+        for (var q = 0; q < st.length; q++) { ctx.moveTo(st[q][0] * g, st[q][1] * g); ctx.lineTo(st[q][2] * g, st[q][3] * g); }
+        glowStroke(ctx, this.hot, a * on * flick, s * 0.7);
+        ctx.restore();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  };
+
+  // Firelight: the warm, restless light of a hearth or a campfire just out
+  // of sight below, flickering on two rhythms and leaning as the flames do,
+  // with the dark gathering above it.
+  function Firelight(ov, seed, rm) { this.col = rgb(ov.params.color); this.rm = rm; this.seed = seed; }
+  Firelight.prototype.layout = function (w, h) { this.w = w; this.h = h; };
+  Firelight.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var w = this.w, h = this.h, dens = smooth(0, 1, u), sd = this.seed;
+    var f = this.rm ? 0.9 : 0.74 + 0.26 * (0.6 * noise(t * 2.3 + sd) + 0.4 * noise(t * 7.3 + sd * 3));
+    var lean = this.rm ? 0 : (noise(t * 0.6 + sd * 5) - 0.5) * w * 0.06;
+    var top = ctx.createLinearGradient(0, 0, 0, h * 0.7);
+    top.addColorStop(0, 'rgba(6,3,2,' + (0.55 * dens * alpha) + ')');
+    top.addColorStop(1, 'rgba(6,3,2,0)');
+    ctx.fillStyle = top;
+    ctx.fillRect(0, 0, w, h * 0.7);
+    ctx.globalCompositeOperation = 'lighter';
+    var x = w / 2 + lean, R = Math.max(w, h) * 0.85;
+    var g = ctx.createRadialGradient(x, h * 1.05, 0, x, h * 1.05, R * f);
+    g.addColorStop(0, css(mix(this.col, WHITE, 0.35), 0.6 * dens * alpha));
+    g.addColorStop(0.3, css(this.col, 0.32 * dens * alpha));
+    g.addColorStop(0.65, css(this.col, 0.1 * dens * alpha));
+    g.addColorStop(1, css(this.col, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  };
+
+  // The layers above, by kind.
+  var ATMOSPHERE = { rain: Rain, lightning: Lightning, snow: Snow, fog: Fog, stars: Stars, sigil: Sigil, firelight: Firelight };
 
   // ---------- Fire ----------
   // The eye's fire is a field of turbulent noise worked out per pixel on a
@@ -1764,10 +2164,14 @@
     var bg = new Background(scene.background, seed, rm, veil);
     var layers = scene.overlays.map(function (o, i) {
       if (o.kind === 'eye') return new Eye(o, seed + i + 1, rm);
-      return o.kind === 'letterbox' ? new Letterbox(rm) : new EmberLayer(o, rm);
+      if (o.kind === 'letterbox') return new Letterbox(rm);
+      if (ATMOSPHERE[o.kind]) return new ATMOSPHERE[o.kind](o, seed + i + 1, rm);
+      return new EmberLayer(o, rm);
     });
     var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
+    var sigil = null;
+    layers.forEach(function (l) { if (!sigil && l instanceof Sigil) sigil = l; });
     var w = 0, h = 0, dpr = 1;
 
     function layout() {
@@ -1784,6 +2188,10 @@
       if (hasEye) {
         wordsEl.classList.remove('cs-cut-mid');
         wordsEl.style.top = Math.round(cy + W * 0.235 * 1.3 + Math.max(26, h * 0.05)) + 'px';
+      } else if (sigil) {
+        // Words in the middle sit under a magic circle, never across it.
+        wordsEl.classList.remove('cs-cut-mid');
+        wordsEl.style.top = Math.round(sigil.cy + sigil.R * 1.08 + Math.max(18, h * 0.035)) + 'px';
       } else {
         wordsEl.classList.add('cs-cut-mid');
         wordsEl.style.top = '';
@@ -2248,6 +2656,7 @@
     },
     looks: LOOKS,
     pupils: PUPILS,
+    colors: DEFAULT_COLOR,
     _pure: pure
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

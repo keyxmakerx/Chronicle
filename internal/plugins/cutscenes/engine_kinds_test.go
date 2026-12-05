@@ -137,3 +137,46 @@ func TestEnginePupilsMatchTheServer(t *testing.T) {
 		}
 	}
 }
+
+// Each coloured kind's own colour must be the engine's, or a layer saved
+// without a colour would look one way in the editor and another on screen.
+// The engine writes its table as `var DEFAULT_COLOR = { kind: '#rrggbb', … }`,
+// with the eye and embers named through DEFAULT_EYE and DEFAULT_EMBER.
+func TestEngineColorsMatchTheServer(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "static", "js", "cutscene_engine.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(src)
+	start := strings.Index(body, "var DEFAULT_COLOR = {")
+	if start < 0 {
+		t.Fatal("the engine has no DEFAULT_COLOR table")
+	}
+	end := strings.Index(body[start:], "};")
+	table := body[start : start+end]
+	consts := map[string]string{}
+	for _, m := range regexp.MustCompile(`var (DEFAULT_[A-Z]+) = '(#[0-9a-f]{6})'`).FindAllStringSubmatch(body, -1) {
+		consts[m[1]] = m[2]
+	}
+	engine := map[string]string{}
+	for _, m := range regexp.MustCompile(`([a-z]+): (?:'(#[0-9a-f]{6})'|(DEFAULT_[A-Z]+))`).FindAllStringSubmatch(table, -1) {
+		c := m[2]
+		if c == "" {
+			c = consts[m[3]]
+		}
+		engine[m[1]] = c
+	}
+	if len(engine) != len(DefaultColors) {
+		t.Errorf("the engine has %d default colours, the server %d: %v vs %v", len(engine), len(DefaultColors), engine, DefaultColors)
+	}
+	for k, c := range DefaultColors {
+		if engine[k] != c {
+			t.Errorf("%s: the engine's colour is %q, the server's %q", k, engine[k], c)
+		}
+	}
+	for _, k := range OverlayKinds {
+		if _, ok := DefaultColors[k.Key]; !ok && k.Key != OverlayLetterbox {
+			t.Errorf("%s takes a colour but has no default", k.Key)
+		}
+	}
+}

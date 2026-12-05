@@ -225,8 +225,8 @@ func keys(list []Kind) string {
 }
 
 func defaultColor(kind string) string {
-	if kind == OverlayEmbers {
-		return DefaultEmbersColor
+	if c, ok := DefaultColors[kind]; ok {
+		return c
 	}
 	return DefaultEyeColor
 }
