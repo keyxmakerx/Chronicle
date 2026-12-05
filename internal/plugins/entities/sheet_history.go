@@ -23,6 +23,15 @@ import (
 // its own row reads "put back" and can be undone like any other.
 const SheetHistoryLabel = "sheet history"
 
+// SheetSwitchLabel marks the row a category field switch leaves on each page
+// it moved values on. Such a row is a line in the history: it isn't undone
+// here (switching back is the category's), and nothing older than it can be
+// put back, since those changes name fields as they were before the switch.
+const SheetSwitchLabel = "category fields"
+
+// isSheetSwitch reports whether a row is a field switch's.
+func isSheetSwitch(e SheetHistoryEntry) bool { return e.SourceLabel == SheetSwitchLabel }
+
 // Sheet history keeps every change from the last sheetHistoryKeepDays, and
 // never fewer than the newest sheetHistoryKeepMin whatever their age, up to
 // sheetHistoryCeiling rows per page so a busy sync can't grow it forever.

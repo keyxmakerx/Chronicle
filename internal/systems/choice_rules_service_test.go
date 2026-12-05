@@ -238,7 +238,7 @@ func (f *fakeHeroes) Heroes(context.Context, string) ([]ChoiceHero, error) { ret
 func (f *fakeHeroes) Members(context.Context, string) ([]ChoiceMember, error) {
 	return f.members, nil
 }
-func (f *fakeHeroes) SetField(_ context.Context, _, entity, owner, field, value string) (bool, error) {
+func (f *fakeHeroes) SetField(_ context.Context, _, entity, owner, _, field, value string) (bool, error) {
 	f.set = append(f.set, entity+"|"+owner+"|"+field+"|"+value)
 	return f.setOK, nil
 }
