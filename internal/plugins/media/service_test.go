@@ -23,7 +23,7 @@ type mockMediaRepo struct {
 	listByCampaignFn           func(ctx context.Context, campaignID string, limit, offset int) ([]MediaFile, int, error)
 	getStorageStatsFn          func(ctx context.Context) (*StorageStats, error)
 	listAllFn                  func(ctx context.Context, limit, offset int) ([]AdminMediaFile, int, error)
-	getUserNoteImageUsageFn    func(ctx context.Context, campaignID, userID string) (int64, int, error)
+	getUserUsageOfKindFn       func(ctx context.Context, campaignID, userID, usageType string) (int64, int, error)
 	getCampaignUsageFn         func(ctx context.Context, campaignID string) (int64, int, error)
 	getUserCampaignlessUsageFn func(ctx context.Context, userID string) (int64, int, error)
 	findReferencesFn           func(ctx context.Context, campaignID, mediaID string) ([]MediaRef, error)
@@ -108,9 +108,9 @@ func (m *mockMediaRepo) GetCampaignUsage(ctx context.Context, campaignID string)
 	return 0, 0, nil
 }
 
-func (m *mockMediaRepo) GetUserNoteImageUsage(ctx context.Context, campaignID, userID string) (int64, int, error) {
-	if m.getUserNoteImageUsageFn != nil {
-		return m.getUserNoteImageUsageFn(ctx, campaignID, userID)
+func (m *mockMediaRepo) GetUserUsageOfKind(ctx context.Context, campaignID, userID, usageType string) (int64, int, error) {
+	if m.getUserUsageOfKindFn != nil {
+		return m.getUserUsageOfKindFn(ctx, campaignID, userID, usageType)
 	}
 	return 0, 0, nil
 }

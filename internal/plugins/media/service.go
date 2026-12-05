@@ -364,9 +364,13 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 	}
 
 	// Runs with or without a limiter: the cap is what keeps one member from
-	// holding the campaign's space in pictures nobody else can remove.
+	// holding the campaign's space in files nobody else can remove.
 	if input.UsageType == UsageNoteImage {
 		if err := s.checkNotePictureCap(ctx, input); err != nil {
+			return nil, err
+		}
+	} else if input.UsageType == UsageTokenLoop {
+		if err := s.checkTokenLoopCap(ctx, input); err != nil {
 			return nil, err
 		}
 	}
@@ -697,15 +701,28 @@ const (
 	maxNotePicturesPerUser           = 200
 )
 
+// Per-uploader share of a campaign for moving tokens. A player adds one for
+// the page they claimed, each upload is its own file, and the owner neither
+// lists nor removes them, so the same bound as note pictures applies.
+const (
+	maxTokenLoopBytesPerUser int64 = 64 * 1024 * 1024
+	maxTokenLoopsPerUser           = 40
+)
+
 // notePictureByteCap is the byte cap for one uploader: the smaller of the
 // ceiling and a quarter of the campaign's storage quota (0 = unlimited quota,
 // so the ceiling alone).
 func notePictureByteCap(campaignMaxStorage int64) int64 {
-	limit := maxNotePictureBytesPerUser
-	if campaignMaxStorage > 0 && campaignMaxStorage/4 < limit {
-		limit = campaignMaxStorage / 4
+	return uploaderByteCap(maxNotePictureBytesPerUser, campaignMaxStorage)
+}
+
+// uploaderByteCap is the smaller of ceiling and a quarter of the campaign's
+// storage quota (0 = unlimited quota, so the ceiling alone).
+func uploaderByteCap(ceiling, campaignMaxStorage int64) int64 {
+	if campaignMaxStorage > 0 && campaignMaxStorage/4 < ceiling {
+		return campaignMaxStorage / 4
 	}
-	return limit
+	return ceiling
 }
 
 // errNotePictureSpace is what the editor shows; it says what to do, not which
@@ -716,6 +733,22 @@ const errNotePictureSpace = "You've used your space for note pictures in this ca
 // share of the campaign. Unlike checkQuotas it fails closed when usage cannot
 // be read: this is the only bound on the pictures the owner cannot remove.
 func (s *mediaService) checkNotePictureCap(ctx context.Context, input UploadInput) error {
+	return s.checkUploaderCap(ctx, input, UsageNoteImage, maxNotePictureBytesPerUser, maxNotePicturesPerUser, errNotePictureSpace)
+}
+
+// errTokenLoopSpace is what the token maker shows when the cap is reached.
+const errTokenLoopSpace = "You've made as many moving tokens as you can in this campaign."
+
+// checkTokenLoopCap refuses a moving token once the uploader holds their
+// share of the campaign, failing closed like checkNotePictureCap.
+func (s *mediaService) checkTokenLoopCap(ctx context.Context, input UploadInput) error {
+	return s.checkUploaderCap(ctx, input, UsageTokenLoop, maxTokenLoopBytesPerUser, maxTokenLoopsPerUser, errTokenLoopSpace)
+}
+
+// checkUploaderCap refuses an upload once the uploader holds byteCeiling (or
+// a quarter of a smaller campaign quota) or maxCount files of usageType in
+// the campaign.
+func (s *mediaService) checkUploaderCap(ctx context.Context, input UploadInput, usageType string, byteCeiling int64, maxCount int, refusal string) error {
 	var campaignMax int64
 	if s.limiter != nil {
 		// A failed lookup leaves the fixed ceiling in force.
@@ -723,12 +756,12 @@ func (s *mediaService) checkNotePictureCap(ctx context.Context, input UploadInpu
 			campaignMax = maxStorage
 		}
 	}
-	usedBytes, count, err := s.repo.GetUserNoteImageUsage(ctx, input.CampaignID, input.UploadedBy)
+	usedBytes, count, err := s.repo.GetUserUsageOfKind(ctx, input.CampaignID, input.UploadedBy, usageType)
 	if err != nil {
 		return apperror.NewInternal(err)
 	}
-	if usedBytes+input.FileSize > notePictureByteCap(campaignMax) || count+1 > maxNotePicturesPerUser {
-		return apperror.NewBadRequest(errNotePictureSpace)
+	if usedBytes+input.FileSize > uploaderByteCap(byteCeiling, campaignMax) || count+1 > maxCount {
+		return apperror.NewBadRequest(refusal)
 	}
 	return nil
 }

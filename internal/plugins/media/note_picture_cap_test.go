@@ -57,9 +57,9 @@ func TestCheckNotePictureCap(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := &mockMediaRepo{getUserNoteImageUsageFn: func(_ context.Context, camp, user string) (int64, int, error) {
-				if camp != "c1" || user != "u1" {
-					t.Errorf("usage asked for %q/%q, want c1/u1", camp, user)
+			repo := &mockMediaRepo{getUserUsageOfKindFn: func(_ context.Context, camp, user, kind string) (int64, int, error) {
+				if camp != "c1" || user != "u1" || kind != UsageNoteImage {
+					t.Errorf("usage asked for %q/%q/%q, want c1/u1/%s", camp, user, kind, UsageNoteImage)
 				}
 				return tt.usedBytes, tt.usedCount, tt.usageErr
 			}}
@@ -88,7 +88,7 @@ func TestCheckNotePictureCap(t *testing.T) {
 // Only note pictures are capped, and the cap runs without a limiter wired.
 func TestUpload_NotePictureCapOnlyForNotePictures(t *testing.T) {
 	called := 0
-	repo := &mockMediaRepo{getUserNoteImageUsageFn: func(context.Context, string, string) (int64, int, error) {
+	repo := &mockMediaRepo{getUserUsageOfKindFn: func(context.Context, string, string, string) (int64, int, error) {
 		called++
 		return 1 << 40, 1000, nil
 	}}
@@ -157,8 +157,70 @@ func TestDB_NotePictureCapCountsOnlyThatUploader(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		seedADR058MediaFile(t, db, camp, bo)
 	}
-	used, n, err := NewMediaRepository(db).GetUserNoteImageUsage(ctx, camp, bo)
+	used, n, err := NewMediaRepository(db).GetUserUsageOfKind(ctx, camp, bo, UsageNoteImage)
 	if err != nil || n != 1 || used != int64(len(img)) {
 		t.Errorf("Bo's note picture usage = %d bytes / %d files (err %v), want %d / 1", used, n, err, len(img))
+	}
+}
+
+// Moving tokens get the same per-uploader bound: each upload is its own file
+// that the owner can neither list nor remove.
+func TestCheckTokenLoopCap(t *testing.T) {
+	const mb = 1024 * 1024
+	tests := []struct {
+		name        string
+		campaignMax int64
+		usedBytes   int64
+		usedCount   int
+		usageErr    error
+		fileSize    int64
+		wantCode    int // 0 = allowed
+	}{
+		{"first clip", 0, 0, 0, nil, 2 * mb, 0},
+		{"last allowed clip", 0, 10 * mb, 39, nil, 2 * mb, 0},
+		{"clip count cap", 0, 10 * mb, 40, nil, 1, 400},
+		{"byte ceiling", 0, 63 * mb, 5, nil, 2 * mb, 400},
+		{"quarter of a small campaign", 40 * mb, 9 * mb, 3, nil, 2 * mb, 400},
+		{"usage failure fails closed", 0, 0, 0, errors.New("db down"), 1, 500},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &mockMediaRepo{getUserUsageOfKindFn: func(_ context.Context, camp, user, kind string) (int64, int, error) {
+				if camp != "c1" || user != "u1" || kind != UsageTokenLoop {
+					t.Errorf("usage asked for %q/%q/%q, want c1/u1/%s", camp, user, kind, UsageTokenLoop)
+				}
+				return tt.usedBytes, tt.usedCount, tt.usageErr
+			}}
+			svc := newTestMediaService(repo)
+			svc.limiter = &mockStorageLimiter{getEffectiveLimitsFn: func(context.Context, string, string) (int64, int64, int, error) {
+				return 0, tt.campaignMax, 0, nil
+			}}
+			err := svc.checkTokenLoopCap(context.Background(), UploadInput{CampaignID: "c1", UploadedBy: "u1", FileSize: tt.fileSize})
+			if tt.wantCode == 0 {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			assertMediaAppError(t, err, tt.wantCode)
+		})
+	}
+}
+
+// The upload path runs the moving-token cap, and only for moving tokens.
+func TestUpload_TokenLoopCapRuns(t *testing.T) {
+	asked := map[string]int{}
+	repo := &mockMediaRepo{getUserUsageOfKindFn: func(_ context.Context, _, _, kind string) (int64, int, error) {
+		asked[kind]++
+		return 0, maxTokenLoopsPerUser, nil
+	}}
+	svc := newTestMediaService(repo)
+	svc.mediaPath = t.TempDir()
+	clip := chromeLoop(1000, 0)
+	_, err := svc.Upload(context.Background(), UploadInput{CampaignID: "c1", UploadedBy: "u1", OriginalName: "t.webm",
+		MimeType: "video/webm", FileSize: int64(len(clip)), UsageType: UsageTokenLoop, FileBytes: clip})
+	assertMediaAppError(t, err, 400)
+	if asked[UsageTokenLoop] != 1 || asked[UsageNoteImage] != 0 {
+		t.Errorf("usage lookups = %v, want one for %s only", asked, UsageTokenLoop)
 	}
 }
