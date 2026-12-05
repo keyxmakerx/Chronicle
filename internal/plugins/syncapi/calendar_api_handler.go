@@ -358,6 +358,44 @@ func (h *CalendarAPIHandler) GetWeather(c *echo.Context) error {
 	return c.JSON(http.StatusOK, w)
 }
 
+// GetPlaceWeather returns today's weather at one page: the region whose
+// climate covers it, or the world's. With `?audience=players` it answers as
+// a player sees it, a reading only when the party is there today, so the
+// Foundry module can show players a linked map's weather without telling
+// them about anywhere the party is not. 404 when this build keeps one
+// weather for the whole calendar's places, as an older Chronicle would.
+// GET /api/v1/campaigns/:id/calendar/weather/place/:entityId
+func (h *CalendarAPIHandler) GetPlaceWeather(c *echo.Context) error {
+	pn, ok := h.calendarSvc.(calendar.PlaceNower)
+	if !ok {
+		return apperror.NewNotFound("weather by place is not available here")
+	}
+	v := h.readViewer(c)
+	cal, err := h.defaultCalendar(c, v)
+	if err != nil {
+		return err
+	}
+	now, err := pn.PlaceWeatherNow(c.Request().Context(), cal.CampaignID, c.Param("entityId"), v)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{"party_here": false}
+	if now != nil {
+		body["date"] = now.Date
+		body["party_here"] = now.PartyHere
+		if now.RegionID != "" {
+			body["region_id"] = now.RegionID
+		}
+		if now.Reading != nil {
+			body["reading"] = now.Reading
+		}
+	}
+	if playersAudience(c) {
+		body["audience"] = audiencePlayers
+	}
+	return c.JSON(http.StatusOK, body)
+}
+
 // ListDayWeather returns one month's day readings. A viewer below the
 // Director gets only days up to today and no lock state (the service
 // decides), so `?audience=players` never shows a forecast.
