@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -12,9 +14,9 @@ import (
 )
 
 type fakeLevelUpEntities struct {
-	e       *entities.Entity
-	merged  []map[string]any
-	source  changesource.Source
+	e      *entities.Entity
+	merged []map[string]any
+	source changesource.Source
 }
 
 func (f *fakeLevelUpEntities) GetByID(context.Context, string) (*entities.Entity, error) {
@@ -91,7 +93,7 @@ func (f *fakeLevelEntries) FindByName(_ context.Context, _, key, name string, ac
 }
 
 func classEntry() *systems.SystemEntry {
-	return &systems.SystemEntry{Name: "Tempest", Properties: map[string]any{"levels": []any{
+	return &systems.SystemEntry{Name: "Tempest", Status: systems.EntryStatusAccepted, Properties: map[string]any{"levels": []any{
 		map[string]any{"level": float64(3), "gives": []any{map[string]any{"kind": "feature", "name": "Old", "id": "o1"}}},
 		map[string]any{"level": float64(4),
 			"gives": []any{
@@ -144,7 +146,7 @@ func TestLevelTableAdapterRow(t *testing.T) {
 		{"class entry hidden from the player", hero, nil, 4},
 		{"printed class with no entry", dmscreen.LevelUpHero{Fields: map[string]any{"class": "Nonesuch"}}, nil, 4},
 		{"no class on the sheet", dmscreen.LevelUpHero{Fields: map[string]any{}}, classEntry(), 4},
-		{"entry without a table", hero, &systems.SystemEntry{Properties: map[string]any{}}, 4},
+		{"entry without a table", hero, &systems.SystemEntry{Status: systems.EntryStatusAccepted, Properties: map[string]any{}}, 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,5 +156,145 @@ func TestLevelTableAdapterRow(t *testing.T) {
 				t.Errorf("row = %+v %v, want none", row, err)
 			}
 		})
+	}
+}
+
+// A player's own draft class is visible to them but must never drive a
+// server-side write.
+func TestLevelTableAdapterRefusesUnacceptedEntries(t *testing.T) {
+	hero := dmscreen.LevelUpHero{ID: "h1", Fields: map[string]any{"class": "Tempest"}}
+	for _, status := range []string{systems.EntryStatusDraft, systems.EntryStatusSent, "", "rejected"} {
+		t.Run("status "+status, func(t *testing.T) {
+			e := classEntry()
+			e.Status = status
+			a := levelTableAdapter{entries: &fakeLevelEntries{entry: e}}
+			row, err := a.Row(context.Background(), "c1", hero, "p1", 4)
+			if err != nil || row != nil {
+				t.Errorf("row = %+v %v, want none", row, err)
+			}
+		})
+	}
+}
+
+type fakeHolder struct {
+	d        entities.LeaseDecision
+	err      error
+	side     string
+	user     string
+	director bool
+	takeover bool
+	released bool
+}
+
+func (f *fakeHolder) Hold(_ context.Context, _ *entities.Entity, side, userID string, director, takeover bool) (entities.LeaseDecision, error) {
+	f.side, f.user, f.director, f.takeover = side, userID, director, takeover
+	return f.d, f.err
+}
+
+func (f *fakeHolder) Release(_ context.Context, _ *entities.Entity, userID string, director bool) (bool, error) {
+	f.released, f.user, f.director = true, userID, director
+	return true, f.err
+}
+
+func TestLevelUpPlayerHoldVerdicts(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name     string
+		d        entities.LeaseDecision
+		wantSide string
+		wantOK   bool
+		wantCode int
+	}{
+		{"granted", entities.LeaseDecision{Verdict: entities.LeaseGranted}, "", true, 0},
+		{"renewed", entities.LeaseDecision{Verdict: entities.LeaseRenewed}, "", true, 0},
+		{"held by Foundry", entities.LeaseDecision{Verdict: entities.LeaseHeld, Lease: entities.LevelUpLease{Side: entities.LeaseFoundry}}, "foundry", false, 0},
+		{"held by another window", entities.LeaseDecision{Verdict: entities.LeaseHeld, Lease: entities.LevelUpLease{Side: entities.LeaseChronicle}}, "chronicle", false, 0},
+		{"held, side unknown after a lost race", entities.LeaseDecision{Verdict: entities.LeaseHeld}, "", false, 0},
+		{"refused is an error, not held", entities.LeaseDecision{Verdict: entities.LeaseRefused}, "", false, 403},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := &fakeHolder{d: tt.d}
+			a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: h}
+			side, ok, err := a.Hold(ctx, "c1", "h1", "p1")
+			if tt.wantCode != 0 {
+				if apperror.SafeCode(err) != tt.wantCode {
+					t.Fatalf("err = %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if side != tt.wantSide || ok != tt.wantOK {
+				t.Errorf("got %q %v, want %q %v", side, ok, tt.wantSide, tt.wantOK)
+			}
+			// Always the player on the Chronicle side, never a Director, never a takeover.
+			if h.side != entities.LeaseChronicle || h.user != "p1" || h.director || h.takeover {
+				t.Errorf("asked as side %q user %q director %v takeover %v", h.side, h.user, h.director, h.takeover)
+			}
+		})
+	}
+	t.Run("a store failure is passed on", func(t *testing.T) {
+		a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: &fakeHolder{err: errors.New("db down")}}
+		if _, ok, err := a.Hold(ctx, "c1", "h1", "p1"); err == nil || ok {
+			t.Errorf("ok %v err %v", ok, err)
+		}
+	})
+	t.Run("another campaign's hero is not found", func(t *testing.T) {
+		h := &fakeHolder{d: entities.LeaseDecision{Verdict: entities.LeaseGranted}}
+		a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: h}
+		if _, _, err := a.Hold(ctx, "c2", "h1", "p1"); apperror.SafeCode(err) != 404 || h.user != "" {
+			t.Errorf("err = %v, user asked %q", err, h.user)
+		}
+	})
+	t.Run("release is as the player, not a Director", func(t *testing.T) {
+		h := &fakeHolder{}
+		a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: h}
+		if err := a.Release(ctx, "c1", "h1", "p1"); err != nil || !h.released || h.user != "p1" || h.director {
+			t.Errorf("err %v released %v user %q director %v", err, h.released, h.user, h.director)
+		}
+	})
+}
+
+type fakeSkillSystem struct{ sys systems.System }
+
+func (f fakeSkillSystem) EnabledSystem(context.Context, string) systems.System { return f.sys }
+
+type skillProvider struct {
+	systems.DataProvider
+	items []systems.ReferenceItem
+	err   error
+}
+
+func (p skillProvider) List(cat string) ([]systems.ReferenceItem, error) {
+	if cat != "skills" {
+		return nil, nil
+	}
+	return p.items, p.err
+}
+
+type skillSystem struct{ p systems.DataProvider }
+
+func (s skillSystem) Info() *systems.SystemManifest            { return nil }
+func (s skillSystem) DataProvider() systems.DataProvider       { return s.p }
+func (s skillSystem) TooltipRenderer() systems.TooltipRenderer { return nil }
+
+func TestLevelUpSkillsFromTheSystem(t *testing.T) {
+	items := []systems.ReferenceItem{{ID: "pickLock", Slug: "pickLock"}, {Slug: "handleAnimals"}}
+	a := levelUpSkills{sys: fakeSkillSystem{sys: skillSystem{p: skillProvider{items: items}}}}
+	if got := a.SkillIDs(context.Background(), "c1"); !reflect.DeepEqual(got, []string{"pickLock", "handleAnimals"}) {
+		t.Errorf("ids = %v", got)
+	}
+	bad := levelUpSkills{sys: fakeSkillSystem{sys: skillSystem{p: skillProvider{err: errors.New("x")}}}}
+	if got := bad.SkillIDs(context.Background(), "c1"); got != nil {
+		t.Errorf("a failed read must give no ids, got %v", got)
+	}
+}
+
+func TestLevelUpSkillsWithoutASystem(t *testing.T) {
+	if ids := (levelUpSkills{}).SkillIDs(context.Background(), "c1"); ids != nil {
+		t.Errorf("ids = %v", ids)
+	}
+	if ids := (levelUpSkills{sys: fakeSkillSystem{}}).SkillIDs(context.Background(), "c1"); ids != nil {
+		t.Errorf("ids = %v", ids)
 	}
 }

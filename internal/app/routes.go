@@ -5294,11 +5294,11 @@ func (a *App) RegisterRoutes() {
 	syncAPIHandler.SetShopBuyer(&syncShopBuyAPIAdapter{actors: stashAPI, buy: shopBuySvc})
 	// The level-up hold: its table has its own schema, so while that is
 	// unhealthy the routes stay unwired (404) and no hero is ever held.
+	// The player's web story takes the same hold, so it is built once here.
+	var levelUpHoldSvc *entities.LevelUpHoldService
 	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
-		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{
-			actors: stashAPI, hero: entityService,
-			holds: entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB)),
-		})
+		levelUpHoldSvc = entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB))
+		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc})
 	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
@@ -7135,11 +7135,14 @@ func (a *App) RegisterRoutes() {
 		dmSources.LevelUps = dmscreen.NewLevelUpRepository(a.DB)
 		dmSources.LevelUpSettings = dmLevelUpSettingsAdapter{camps: campaignService}
 		// The player's story reads the hero and the class table and writes the
-		// finished level-up. TODO(#3018): set dmSources.LevelUpHold here once
-		// the hold lands; until then nothing stops two windows editing one
-		// level-up.
+		// finished level-up; the hold keeps it in one window at a time, shared
+		// with the Foundry module.
 		dmSources.LevelUpSheet = levelUpSheetAdapter{entities: entityService}
 		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc}
+		dmSources.SkillCatalog = levelUpSkills{sys: systemHandler}
+		if levelUpHoldSvc != nil {
+			dmSources.LevelUpHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc}
+		}
 	}
 	// The Homebrew drawer runs recipes' rules, so it needs the homebrew
 	// tables; its trackers section needs the trackers ones too.

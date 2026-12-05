@@ -96,14 +96,16 @@ func (f *fakeTable) Row(_ context.Context, _ string, _ LevelUpHero, userID strin
 }
 
 type fakeHold struct {
-	heldBy   string
+	// held makes the hold refuse; heldSide is who has it, "" when unknown.
+	held     bool
+	heldSide string
 	holds    int
 	released int
 }
 
 func (f *fakeHold) Hold(context.Context, string, string, string) (string, bool, error) {
 	f.holds++
-	return f.heldBy, f.heldBy == "", nil
+	return f.heldSide, !f.held, nil
 }
 
 func (f *fakeHold) Release(context.Context, string, string, string) error {
@@ -463,6 +465,10 @@ func TestPickLevelUpProtections(t *testing.T) {
 		if !reflect.DeepEqual(r.repo.settled, []string{"open>done", "done>open"}) || r.repo.rec.Status != LevelUpOpen {
 			t.Errorf("settled %v, status %q", r.repo.settled, r.repo.rec.Status)
 		}
+		// The player's choices survive the rollback so they can try again.
+		if r.repo.rec.Picks == nil || r.repo.rec.Picks.Asks["a1"][0] != "Lore" {
+			t.Errorf("picks after a failed write = %+v", r.repo.rec.Picks)
+		}
 	})
 	t.Run("a hero already at the level is refused", func(t *testing.T) {
 		r := newStoryRig(false, classRow())
@@ -474,7 +480,7 @@ func TestPickLevelUpProtections(t *testing.T) {
 	})
 	t.Run("held in another window is refused", func(t *testing.T) {
 		r := newStoryRig(false, classRow())
-		r.hold.heldBy = "foundry"
+		r.hold.held, r.hold.heldSide = true, "foundry"
 		_, err := r.svc.PickLevelUp(context.Background(), "c1", pat, "lu1", goodPicks())
 		if status(err) != http.StatusConflict || len(r.sheet.patches) != 0 {
 			t.Errorf("status %d patches %v", status(err), r.sheet.patches)
@@ -510,9 +516,9 @@ func TestLevelUpHold(t *testing.T) {
 	})
 	t.Run("held elsewhere", func(t *testing.T) {
 		r := newStoryRig(true, classRow())
-		r.hold.heldBy = "foundry"
+		r.hold.held, r.hold.heldSide = true, "foundry"
 		o, err := r.svc.OpenLevelUp(context.Background(), "c1", pat, "lu1")
-		if err != nil || !o.Held || o.HeldBy != "foundry" {
+		if err != nil || !o.Held || o.HeldSide != "foundry" {
 			t.Errorf("opened = %+v %v", o, err)
 		}
 	})

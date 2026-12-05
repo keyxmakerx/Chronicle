@@ -12,7 +12,7 @@ import (
 )
 
 // Level-up statuses. LevelUpWaiting is a player's checked picks waiting on
-// the Director; allowing or changing them is TODO(#3025).
+// the Director; allowing or changing them is TODO(#3022).
 const (
 	LevelUpOpen      = "open"
 	LevelUpWaiting   = "waiting"
@@ -32,7 +32,7 @@ const (
 )
 
 // ExtraAudience says who is offered an extra. Groups are not an audience
-// yet: TODO(#3026).
+// yet: TODO(#3022).
 type ExtraAudience struct {
 	Kind    string   `json:"kind"`
 	UserIDs []string `json:"userIds,omitempty"`

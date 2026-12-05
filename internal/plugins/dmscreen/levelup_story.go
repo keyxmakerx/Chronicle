@@ -90,6 +90,13 @@ type LevelRow struct {
 	Asks  []LevelAsk
 }
 
+// SkillCatalog names the campaign system's skill ids. The sheet keeps skills
+// as those ids, so a word the table writes ("Pick Lock") is matched to one.
+// A nil catalog, or one that returns none, leaves words as typed.
+type SkillCatalog interface {
+	SkillIDs(ctx context.Context, campaignID string) []string
+}
+
 // LevelTable finds the class table's row for a level, as the player is
 // allowed to see the class (Director-only entries stay hidden). It returns
 // nil, nil when the hero has no class entry with a table or no row for that
@@ -100,10 +107,10 @@ type LevelTable interface {
 
 // LevelUpHold keeps a hero's level-up in one window at a time: the web story
 // and the Foundry module each take it before they edit. Hold returns ok false
-// and who holds it when another window has it; asking again while holding it
-// renews it.
+// when another window has it, and heldSide names the side that does ("foundry")
+// or is empty when that is not known; asking again while holding it renews it.
 type LevelUpHold interface {
-	Hold(ctx context.Context, campaignID, entityID, userID string) (heldBy string, ok bool, err error)
+	Hold(ctx context.Context, campaignID, entityID, userID string) (heldSide string, ok bool, err error)
 	Release(ctx context.Context, campaignID, entityID, userID string) error
 }
 
@@ -171,10 +178,19 @@ type LevelUpStory struct {
 }
 
 // LevelUpOpened says whether the story may be edited here: Held is true when
-// another window has the level-up, and HeldBy names it.
+// another window has the level-up, and HeldSide names its side when known.
 type LevelUpOpened struct {
-	Held   bool
-	HeldBy string
+	Held     bool
+	HeldSide string
+}
+
+// heldMessage says where the level-up is open. It names Foundry only when the
+// hold says so, and never guesses a side it was not told.
+func heldMessage(side string) string {
+	if side == "foundry" {
+		return "This level-up is open in Foundry right now."
+	}
+	return "This level-up is open somewhere else right now."
 }
 
 // LevelUpPicksInput is the body of a pick.
@@ -229,7 +245,26 @@ func (s *service) ownedLevelUp(ctx context.Context, campaignID string, v Viewer,
 	if hero == nil || hero.OwnerUserID != v.UserID {
 		return nil, nil, notFound
 	}
+	if cur, done := s.supersede(ctx, campaignID, rec, hero); done {
+		return nil, nil, apperror.NewConflict(fmt.Sprintf("Already at level %d.", cur))
+	}
 	return rec, hero, nil
+}
+
+// supersede clears a level-up whose hero is already at or past its level, so
+// a card that could never be finished does not stay. The row is withdrawn
+// (the status for "no longer offered"; nothing was written by this flow). It
+// reports the hero's level and true when the row is superseded, whether this
+// call or a racing one withdrew it.
+func (s *service) supersede(ctx context.Context, campaignID string, rec *LevelUpRecord, hero *LevelUpHero) (int, bool) {
+	cur := sheetLevel(hero.Fields["level"])
+	if cur <= 0 || cur < rec.To {
+		return cur, false
+	}
+	if _, err := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, rec.Status, LevelUpWithdrawn, nil); err != nil {
+		slog.Warn("superseded level-up not cleared", "level_up", rec.ID, "error", err)
+	}
+	return cur, true
 }
 
 // tableRow reads the row for the level. A missing table, row or a failed read
@@ -429,16 +464,15 @@ func (s *service) OpenLevelUp(ctx context.Context, campaignID string, v Viewer, 
 }
 
 // takeHold is a no-op while the hold is not wired.
-// TODO(#3018): wire LevelUpHold in internal/app once the hold lands.
 func (s *service) takeHold(ctx context.Context, campaignID string, rec *LevelUpRecord, userID string) (LevelUpOpened, error) {
 	if s.src.LevelUpHold == nil {
 		return LevelUpOpened{}, nil
 	}
-	by, ok, err := s.src.LevelUpHold.Hold(ctx, campaignID, rec.EntityID, userID)
+	side, ok, err := s.src.LevelUpHold.Hold(ctx, campaignID, rec.EntityID, userID)
 	if err != nil {
 		return LevelUpOpened{}, err
 	}
-	return LevelUpOpened{Held: !ok, HeldBy: by}, nil
+	return LevelUpOpened{Held: !ok, HeldSide: side}, nil
 }
 
 func (s *service) releaseHold(ctx context.Context, campaignID string, rec *LevelUpRecord, userID string) {
@@ -478,12 +512,17 @@ func (s *service) LevelUpCard(ctx context.Context, campaignID string, v Viewer, 
 	if err != nil || rec == nil {
 		return nil, err
 	}
+	if _, done := s.supersede(ctx, campaignID, rec, hero); done {
+		return nil, nil
+	}
 	return &LevelUpCardView{ID: rec.ID, To: rec.To, Waiting: rec.Status == LevelUpWaiting}, nil
 }
 
 // PickLevelUp implements Service. The answers are checked against the row the
-// player was shown; the record moves out of open first, so a double submit
-// writes once, and goes back to open if the sheet write fails.
+// player was shown, and the patch is built before anything moves, so a sheet
+// that cannot be merged into changes nothing. The record then moves out of
+// open first, so a double submit writes once, and goes back to open with the
+// player's picks kept if the sheet write fails.
 func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, id string, in LevelUpPicksInput) (*LevelUpResult, error) {
 	rec, hero, err := s.ownedLevelUp(ctx, campaignID, v, id)
 	if err != nil {
@@ -497,11 +536,11 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 	if held, err := s.takeHold(ctx, campaignID, rec, v.UserID); err != nil {
 		return nil, err
 	} else if held.Held {
-		return nil, apperror.NewConflict("This level-up is open in Foundry right now.")
+		return nil, apperror.NewConflict(heldMessage(held.HeldSide))
 	}
 
 	if rec.CheckPicks {
-		// TODO(#3025): the Director's Allow and Change on a waiting level-up.
+		// TODO(#3022): the Director's Allow and Change on a waiting level-up.
 		ok, err := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpOpen, LevelUpWaiting, picks)
 		if err != nil {
 			return nil, err
@@ -513,8 +552,9 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 		return &LevelUpResult{Status: LevelUpWaiting}, nil
 	}
 
-	if cur := sheetLevel(hero.Fields["level"]); cur >= rec.To {
-		return nil, apperror.NewConflict(fmt.Sprintf("%s is already level %d.", hero.Name, cur))
+	patch, err := buildPatch(rec.To, row, hero, picks, s.skillIDs(ctx, campaignID))
+	if err != nil {
+		return nil, err
 	}
 	ok, err := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpOpen, LevelUpDone, picks)
 	if err != nil {
@@ -523,14 +563,21 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 	if !ok {
 		return nil, apperror.NewConflict("that level-up already changed")
 	}
-	if err := s.src.LevelUpSheet.Apply(ctx, campaignID, hero.ID, v.UserID, buildPatch(rec.To, row, hero, picks)); err != nil {
-		if _, rerr := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpDone, LevelUpOpen, nil); rerr != nil {
+	if err := s.src.LevelUpSheet.Apply(ctx, campaignID, hero.ID, v.UserID, patch); err != nil {
+		if _, rerr := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpDone, LevelUpOpen, picks); rerr != nil {
 			slog.Error("level-up not reopened after a failed write", "level_up", rec.ID, "error", rerr)
 		}
 		return nil, err
 	}
 	s.releaseHold(ctx, campaignID, rec, v.UserID)
 	return &LevelUpResult{Status: LevelUpDone}, nil
+}
+
+func (s *service) skillIDs(ctx context.Context, campaignID string) []string {
+	if s.src.SkillCatalog == nil {
+		return nil
+	}
+	return s.src.SkillCatalog.SkillIDs(ctx, campaignID)
 }
 
 // validatePicks checks every answer against the row's asks and the extras
@@ -586,12 +633,15 @@ func validatePicks(row *LevelRow, offered []LevelUpExtra, in LevelUpPicksInput) 
 
 // buildPatch is the one write Finish makes: the level, the table's increases
 // added to the sheet's own numbers, and each list the hero gained from
-// merged into what the sheet already holds. A stat the sheet holds as text is
-// left alone, and a list nothing was added to is not rewritten.
-func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks) map[string]any {
+// merged into what the sheet already holds. A stat the sheet does not hold as
+// a number is left alone (never started from 0), and a list nothing was added
+// to is not rewritten. A list the sheet holds in a form that cannot be read
+// is an error: it is never overwritten. skillIDs, when known, turn a table's
+// skill word into the id the sheet keeps.
+func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks, skillIDs []string) (map[string]any, error) {
 	patch := map[string]any{"level": level}
 	if row == nil {
-		return patch
+		return patch, nil
 	}
 	adds := map[string][]any{}
 	for _, g := range row.Gives {
@@ -601,7 +651,7 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 			if prev, did := patch[g.Stat].(float64); did {
 				base, ok = prev, true
 			}
-			if _, present := hero.Fields[g.Stat]; present && !ok {
+			if !ok {
 				continue
 			}
 			patch[g.Stat] = base + float64(g.Amount)
@@ -614,7 +664,9 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 	for _, a := range row.Asks {
 		for _, n := range picks.Asks[a.ID] {
 			switch a.Kind {
-			case "skill", "language":
+			case "skill":
+				adds[a.Kind] = append(adds[a.Kind], skillWord(n, skillIDs))
+			case "language":
 				adds[a.Kind] = append(adds[a.Kind], n)
 			case "perk":
 				adds[a.Kind] = append(adds[a.Kind], namedItem(n, ""))
@@ -635,11 +687,61 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 	}
 	for kind, items := range adds {
 		key := listFields[kind]
-		if merged, changed := mergeList(hero.Fields[key], items); changed {
+		keyOf := itemName
+		if kind == "ability" {
+			// The sheet reads Foundry's ability keys, not the entry's.
+			var shaped []any
+			for _, it := range items {
+				if m, ok := it.(map[string]any); ok {
+					if sa := sheetAbility(m); sa != nil {
+						shaped = append(shaped, sa)
+					}
+				}
+			}
+			items = shaped
+		}
+		if kind == "skill" {
+			keyOf = skillKey
+		}
+		merged, changed, err := mergeList(hero.Fields[key], items, keyOf)
+		if err != nil {
+			return nil, apperror.NewConflict(fmt.Sprintf("The %s on this sheet can't be read, so nothing was saved. Ask your Director to look at it.", listNoun[kind]))
+		}
+		if changed {
 			patch[key] = merged
 		}
 	}
-	return patch
+	return patch, nil
+}
+
+// listNoun is how a list is named to a player in a message.
+var listNoun = map[string]string{
+	"skill": "skills", "language": "languages", "perk": "perks", "feature": "features", "ability": "abilities",
+}
+
+// skillKey is a skill word with case and spacing taken out, so "Pick Lock",
+// "pick lock" and the id "pickLock" are one skill.
+func skillKey(v any) string {
+	var w string
+	switch t := v.(type) {
+	case string:
+		w = t
+	case map[string]any:
+		w, _ = t["name"].(string)
+	}
+	return strings.NewReplacer(" ", "", "-", "", "_", "").Replace(strings.ToLower(strings.TrimSpace(w)))
+}
+
+// skillWord turns a table's skill word into the catalog's id when it matches
+// one, and otherwise leaves it as typed.
+func skillWord(word string, ids []string) string {
+	k := skillKey(word)
+	for _, id := range ids {
+		if skillKey(id) == k {
+			return id
+		}
+	}
+	return word
 }
 
 func namedItem(name, description string) map[string]any {
@@ -661,26 +763,58 @@ func itemName(v any) string {
 	return ""
 }
 
-// mergeList adds items to the list a sheet field holds as JSON text (or as
-// an array), skipping any whose name is already there. The sheet's own
-// entries keep their shape and order. changed is false when nothing was new.
-func mergeList(cur any, items []any) (string, bool) {
-	var list []any
+// readList reads a list the way the sheet does: an array, JSON text of an
+// array, or plain text split at commas and semicolons. A value that is none
+// of those, or JSON that does not parse as an array, is an error, so the
+// caller never replaces what it could not read.
+func readList(cur any) ([]any, error) {
 	switch t := cur.(type) {
-	case string:
-		if strings.TrimSpace(t) != "" {
-			_ = json.Unmarshal([]byte(t), &list)
-		}
+	case nil:
+		return nil, nil
 	case []any:
-		list = slices.Clone(t)
+		return slices.Clone(t), nil
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return nil, nil
+		}
+		if s[0] == '[' {
+			var list []any
+			if err := json.Unmarshal([]byte(s), &list); err != nil {
+				return nil, fmt.Errorf("a list that is not valid JSON: %w", err)
+			}
+			return list, nil
+		}
+		if s[0] == '{' || s[0] == '"' {
+			return nil, fmt.Errorf("text that is not a list")
+		}
+		var list []any
+		for _, w := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' }) {
+			if w = strings.TrimSpace(w); w != "" {
+				list = append(list, w)
+			}
+		}
+		return list, nil
+	}
+	return nil, fmt.Errorf("a list held as %T", cur)
+}
+
+// mergeList adds items to the list a sheet field holds, skipping any whose
+// key is already there. The sheet's own entries keep their shape and order;
+// the result is JSON text, which is what the sheet's fields hold. changed is
+// false when nothing was new.
+func mergeList(cur any, items []any, keyOf func(any) string) (string, bool, error) {
+	list, err := readList(cur)
+	if err != nil {
+		return "", false, err
 	}
 	have := map[string]bool{}
 	for _, e := range list {
-		have[itemName(e)] = true
+		have[keyOf(e)] = true
 	}
 	changed := false
 	for _, it := range items {
-		n := itemName(it)
+		n := keyOf(it)
 		if n == "" || have[n] {
 			continue
 		}
@@ -690,7 +824,7 @@ func mergeList(cur any, items []any) (string, bool) {
 	}
 	b, err := json.Marshal(list)
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
-	return string(b), changed
+	return string(b), changed, nil
 }

@@ -99,6 +99,12 @@ func (a levelTableAdapter) Row(ctx context.Context, campaignID string, hero dmsc
 	if err != nil || entry == nil {
 		return nil, err
 	}
+	// Finish writes this table's numbers and abilities to the sheet on the
+	// server, so only an entry a Director accepted may drive it: a player's
+	// own draft class (their entry, visible to them) must not.
+	if entry.Status != systems.EntryStatusAccepted {
+		return nil, nil
+	}
 	rows, _ := entry.Properties[systems.EntryLevelsKey].([]any)
 	for _, raw := range rows {
 		m, ok := raw.(map[string]any)
@@ -178,4 +184,96 @@ func levelRowOf(level int, m map[string]any) *dmscreen.LevelRow {
 		row.Asks = append(row.Asks, la)
 	}
 	return row
+}
+
+// levelUpHolder is the part of the hold service the player's story uses.
+type levelUpHolder interface {
+	Hold(ctx context.Context, e *entities.Entity, side, userID string, director, takeover bool) (entities.LeaseDecision, error)
+	Release(ctx context.Context, e *entities.Entity, userID string, director bool) (bool, error)
+}
+
+// levelUpPlayerHold gives the player's story the level-up hold. It always
+// acts as the player on the Chronicle side: never a Director, and never
+// taking over, so a Foundry window that holds the level-up keeps it.
+type levelUpPlayerHold struct {
+	entities levelUpEntities
+	holds    levelUpHolder
+}
+
+var _ dmscreen.LevelUpHold = levelUpPlayerHold{}
+
+func (a levelUpPlayerHold) hero(ctx context.Context, campaignID, entityID string) (*entities.Entity, error) {
+	e, err := a.entities.GetByID(ctx, entityID)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil || e.CampaignID != campaignID {
+		return nil, apperror.NewNotFound("that level-up is not open")
+	}
+	return e, nil
+}
+
+// Hold maps the rule's verdict: granted or renewed is ours; held names the
+// side that has it (empty when a lost race left it unknown); a refusal means
+// this person may not level the hero, which is an error rather than "held".
+func (a levelUpPlayerHold) Hold(ctx context.Context, campaignID, entityID, userID string) (string, bool, error) {
+	e, err := a.hero(ctx, campaignID, entityID)
+	if err != nil {
+		return "", false, err
+	}
+	d, err := a.holds.Hold(ctx, e, entities.LeaseChronicle, userID, false, false)
+	if err != nil {
+		return "", false, err
+	}
+	switch d.Verdict {
+	case entities.LeaseGranted, entities.LeaseRenewed:
+		return "", true, nil
+	case entities.LeaseHeld:
+		return d.Lease.Side, false, nil
+	}
+	return "", false, apperror.NewForbidden("you cannot level this hero up")
+}
+
+// Release ends the player's own hold. Someone else's is left standing, which
+// is not a failure of the caller's.
+func (a levelUpPlayerHold) Release(ctx context.Context, campaignID, entityID, userID string) error {
+	e, err := a.hero(ctx, campaignID, entityID)
+	if err != nil {
+		return err
+	}
+	_, err = a.holds.Release(ctx, e, userID, false)
+	return err
+}
+
+// levelUpSkills names the campaign system's skill ids from its reference data.
+type levelUpSkills struct {
+	sys levelUpSystems
+}
+
+var _ dmscreen.SkillCatalog = levelUpSkills{}
+
+// SkillIDs are the ids of the system's skills; the sheet keeps skills as
+// those ids. A system with no data, or none called skills, gives none, and
+// the story then saves a skill word as typed.
+func (a levelUpSkills) SkillIDs(ctx context.Context, campaignID string) []string {
+	if a.sys == nil {
+		return nil
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil || s.DataProvider() == nil {
+		return nil
+	}
+	items, err := s.DataProvider().List("skills")
+	if err != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		id := it.ID
+		if id == "" {
+			id = it.Slug
+		}
+		ids = append(ids, id)
+	}
+	return ids
 }

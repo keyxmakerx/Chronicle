@@ -40,7 +40,7 @@ func (h *Handler) OpenLevelUp(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, map[string]any{"held": o.Held, "heldBy": o.HeldBy})
+	return c.JSON(http.StatusOK, map[string]any{"held": o.Held, "heldSide": o.HeldSide})
 }
 
 // PickLevelUp handles POST /campaigns/:id/level-ups/:lid/picks.
