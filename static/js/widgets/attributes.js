@@ -79,6 +79,10 @@ Chronicle.register('attributes', {
     // Takes what the fields endpoint answers, which the page may also have
     // sent with itself, and draws it.
     function take(data) {
+      // An answer that lands after the box was taken down (the reader left
+      // quickly) draws nothing and starts nothing: destroy has already run,
+      // so listeners added now would never come off and keep the old page.
+      if (el._attributesState !== state) return;
       state.fields = data.fields || [];
       state.typeFields = data.type_fields || data.fields || [];
       state.fieldsData = data.fields_data || {};
@@ -115,6 +119,11 @@ Chronicle.register('attributes', {
         });
     }
 
+    // Declared before the first draw: take() starts the marks, and a later
+    // declaration would reset marksOn after that, so the next reload added
+    // a second set of listeners that destroy never took off.
+    var marksOn = false, marksTimer = 0;
+
     // A page that sent the fields with itself draws them at once, so the box
     // never lands late and pushes the page down.
     var first = Chronicle.firstPaint(el);
@@ -130,8 +139,6 @@ Chronicle.register('attributes', {
     // (sheet_marks: the Director and the hero's owner), so no one else's page
     // makes a request. Anything that goes wrong is no mark: the numbers are
     // still true.
-    var marksOn = false, marksTimer = 0;
-
     function drawMarksIfIdle() {
       if (!state.isEditing && !state.isCustomizing) render();
     }
