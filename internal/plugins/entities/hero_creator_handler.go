@@ -235,6 +235,7 @@ func (h *Handler) HeroPlanAPI(c *echo.Context) error {
 		return err
 	}
 	h.addHeroAbout(c, cc, plan)
+	plan.LevelAsks = heroLevelAsks(c.Request().Context(), h.heroStart, cc.Campaign.ID, auth.GetUserID(c), plan)
 	plan.CanPin = cc.CanAuthorDmOnly() && !plan.Practice && !plan.Tryout
 	return c.JSON(http.StatusOK, plan)
 }
@@ -291,7 +292,9 @@ func (h *Handler) CreateHero(c *echo.Context) error {
 	}
 
 	userID := auth.GetUserID(c)
-	addHeroStart(c.Request().Context(), h.heroStart, cc.Campaign.ID, userID, fields, 1)
+	if err := addHeroStart(c.Request().Context(), h.heroStart, cc.Campaign.ID, userID, fields, 1, req.LevelPicks); err != nil {
+		return err
+	}
 	var owner *string
 	if access.ForSelf {
 		owner = &userID

@@ -410,6 +410,7 @@
       self.ownFirst();
       if (self.preload) self.adopt(self.preload); else if (self.tryout) self.adopt(self.stored() || {}); else self.restore();
       self.prefill();
+      self.syncLevelSteps();
       self.step = self.firstStep();
       self.measure();
       self.loadFonts();
@@ -498,8 +499,8 @@
   // Takes a draft or a preload ({picks, name}) as the starting point, keeping
   // only what the plan still offers.
   Creator.prototype.adopt = function (d) {
-    var self = this;
-    Object.keys(d.picks || {}).forEach(function (k) {
+    var self = this, keys = Object.keys(d.picks || {});
+    function take(k) {
       var sk = self.stepByKey(k);
       if (sk && sk.multi && typeof d.picks[k].name === 'string') { self.picks[k] = { name: d.picks[k].name, options: [] }; return; }
       var c = sk && self.choice(k, d.picks[k].name);
@@ -508,7 +509,11 @@
       var bl = buyList(c.properties), opts = Array.isArray(d.picks[k].options) ? d.picks[k].options : [];
       var kept = bl ? opts.filter(function (o) { return bl.items.some(function (it) { return it.name === o; }); }) : [];
       self.picks[k] = { name: c.name, options: kept };
-    });
+    }
+    // The level 1 steps exist only once the pick they hang from is back.
+    keys.filter(function (k) { return k.indexOf(LEVEL_KEY) !== 0; }).forEach(take);
+    this.syncLevelSteps();
+    keys.filter(function (k) { return k.indexOf(LEVEL_KEY) === 0; }).forEach(take);
     this.scrub();
     this.name = typeof d.name === 'string' ? d.name : '';
     var ab = d.about && typeof d.about === 'object' ? d.about : {};
@@ -637,6 +642,7 @@
   // known is false when none does, and the step then reads as it always did.
   Creator.prototype.allowance = function (st) {
     var out = { known: false, count: 0, by: '', note: '' }, self = this;
+    if (st.levelAsk) return { known: true, count: st.levelAsk.count, by: st.levelBy, note: st.levelBy + ' gives this at level 1.' };
     (st.countFrom || []).forEach(function (cf) {
       var e = self.pickedAt(cf.step), n = e && e.properties && e.properties[cf.property];
       if (typeof n !== 'number' || n < 0) return;
@@ -706,6 +712,7 @@
     var self = this, gone = [], again = true, guard = 0;
     while (again && guard++ < 8) {
       again = false;
+      this.syncLevelSteps();
       this.plan.steps.forEach(function (st) {
         var p = self.picks[st.fieldKey];
         if (!p || !p.name) return;
@@ -726,7 +733,65 @@
         again = true;
       });
     }
+    this.syncLevelSteps();
     return gone;
+  };
+
+  // --- Level 1 choices ---
+
+  // What the picked class asks at level 1 becomes steps of its own, right
+  // after the class: one for each choice, offering that choice's options.
+  // They are built from the plan, so they come and go with the pick and the
+  // server never sees them as steps; create() sends their picks apart. A
+  // practice hero and a try-out are not asked.
+  var LEVEL_KEY = 'level1:';
+  var ASK_NOUN = { skill: ['skill', 'skills'], language: ['language', 'languages'], perk: ['perk', 'perks'], feature: ['feature', 'features'], ability: ['ability', 'abilities'] };
+  Creator.prototype.levelStep = function (parent, by, ask, n) {
+    var noun = ASK_NOUN[ask.kind] || ['choice', 'choices'];
+    return {
+      fieldKey: LEVEL_KEY + n, label: 'Level 1 ' + noun[0], railLabel: 'Level 1 choices', multi: ask.count > 1,
+      levelAsk: ask, levelOf: parent.fieldKey, levelBy: by, levelNoun: noun,
+      choices: (ask.options || []).map(function (o) {
+        var text = typeof o.description === 'string' ? o.description : '';
+        return { slug: o.name, name: o.name, summary: text || (o.ability ? '' : 'No rules text is written for this one.'), description: text, source: 'package', properties: o.ability && typeof o.ability === 'object' ? { ability: o.ability } : {} };
+      })
+    };
+  };
+  Creator.prototype.syncLevelSteps = function () {
+    var by = this.plan && this.plan.levelAsks, self = this;
+    if (!by || typeof by !== 'object' || this.practice || this.tryout) return;
+    var old = this.plan.steps, base = old.filter(function (st) { return !st.levelAsk; }), sig = '', n = 0, out = [];
+    base.forEach(function (st) {
+      out.push(st);
+      var p = self.picks[st.fieldKey], names = by[st.fieldKey], asks = names && p && p.name && names[lower(p.name)];
+      if (!Array.isArray(asks) || !asks.length) return;
+      sig += st.fieldKey + '=' + lower(p.name) + ';';
+      asks.forEach(function (a) { if (a && a.id && a.count >= 1 && Array.isArray(a.options)) out.push(self.levelStep(st, p.name, a, n++)); });
+    });
+    if (sig === (this.levelSig || '')) return;
+    this.levelSig = sig;
+    // The step being read stays the one being read; a level 1 step that is
+    // gone hands over to the step it hung from.
+    var cur = old[this.step], past = this.step - old.length;
+    this.plan.steps = out;
+    Object.keys(this.picks).forEach(function (k) { if (k.indexOf(LEVEL_KEY) === 0 && !self.stepByKey(k)) delete self.picks[k]; });
+    if (!cur) { this.step = Math.max(0, out.length + past); return; }
+    var at = out.indexOf(cur);
+    if (at < 0) out.forEach(function (st, i) { if (at < 0 && st.fieldKey === (cur.levelAsk ? cur.levelOf : cur.fieldKey)) at = i; });
+    this.step = Math.max(0, at);
+  };
+  // What create() sends for the level 1 steps: each answered choice by its
+  // id, or the label of one that holds fewer picks than it asks for.
+  Creator.prototype.levelPicks = function () {
+    var self = this, out = { picks: {}, short: '' };
+    this.plan.steps.forEach(function (st) {
+      if (!st.levelAsk) return;
+      var names = self.namesOf(st.fieldKey);
+      if (!names.length) return;
+      if (names.length !== st.levelAsk.count) { out.short = out.short || st; return; }
+      out.picks[st.levelAsk.id] = names;
+    });
+    return out;
   };
   // A required step the rules leave one entry on starts filled in.
   Creator.prototype.prefill = function () {
@@ -781,7 +846,8 @@
   // The system's own expectations still show in practice: a step it needs
   // reads as not optional, though nothing refuses a hero without it.
   Creator.prototype.needed = function (st) {
-    if (this.unused(st)) return false;
+    // A level 1 choice may be left for later: the server takes a hero without it.
+    if (this.unused(st) || st.levelAsk) return false;
     var a = this.allowance(st);
     return !!st.needed || (a.known && a.count >= 1);
   };
@@ -791,6 +857,7 @@
   };
   // What a step reads as before it has a pick.
   Creator.prototype.stateWord = function (st) {
+    if (st.levelAsk && !this.skipped[st.fieldKey]) return st.levelAsk.count + ' ' + st.levelNoun[st.levelAsk.count === 1 ? 0 : 1] + ' to choose';
     return this.skipped[st.fieldKey] ? 'None' : this.unused(st) ? 'Not used' : this.optional(st) ? 'Optional' : 'Not chosen yet';
   };
   Creator.prototype.missing = function () {
@@ -1020,7 +1087,8 @@
     if (this.multiMax(st) > 1) alNote += ' Choose ' + this.multiMax(st) + '.';
     var hint = this.locked(st) ? 'Everyone starts with this. Open it to read the whole entry.' : desk ? 'Pick a card to read its rules on the right.' : 'Tap a card to read its rules.';
     return '<div class="hc-intro">' + (desk ? '<div class="hc-of">Step ' + (this.step + 1) + ' of ' + this.stepCount() + ' · ' + n + ' to choose from</div>' : '') +
-      '<h2 class="hc-disp" tabindex="-1">Choose your ' + esc(lower(st.label)) + '</h2><p>' + hint + alNote + '</p></div>' + this.notesHTML(st);
+      '<h2 class="hc-disp" tabindex="-1">' + (st.levelAsk ? 'Choose ' + (st.levelAsk.count === 1 ? an(st.levelNoun[0]) + ' ' + st.levelNoun[0] : st.levelAsk.count + ' ' + st.levelNoun[1])
+        : 'Choose your ' + esc(lower(st.label))) + '</h2><p>' + hint + alNote + '</p></div>' + this.notesHTML(st);
   };
 
   Creator.prototype.toolsHTML = function () {
@@ -1402,7 +1470,7 @@
     this.plan.steps.forEach(function (st, i) {
       var p = self.picked(i), cur = i === self.step, note = self.pickNote(st);
       h += '<button type="button" class="hc-row" data-go="' + i + '" data-k="' + esc(st.fieldKey) + '"' + (cur ? ' aria-current="step"' : '') + '><span class="hc-num' + (p ? ' is-done' : cur ? ' is-now' : '') + '">' + (p ? '✓' : i + 1) + '</span>' +
-        '<span class="hc-lb"><b>' + esc(st.label) + '</b><span>' + (p ? esc(p) + (note && !self.locked(st) ? ' · ' + esc(note) : '') : self.stateWord(st)) + '</span></span></button>';
+        '<span class="hc-lb"><b>' + esc(st.railLabel || st.label) + '</b><span>' + (p ? esc(p) + (note && !self.locked(st) ? ' · ' + esc(note) : '') : self.stateWord(st)) + '</span></span></button>';
     });
     if (this.hasNumbers()) {
       var ni = this.numIdx(), nl = this.numbersLine();
@@ -2716,10 +2784,15 @@
     if (!name) { fail('Give your hero a name first.'); this.root.querySelector('[data-name]').focus(); return; }
     btn.disabled = true;
     err.hidden = true;
-    var picks = {};
-    Object.keys(this.picks).forEach(function (k) { if (self.picks[k].name) picks[k] = self.picks[k]; });
+    var picks = {}, lv = this.levelPicks();
+    if (lv.short) {
+      var ask = lv.short.levelAsk, noun = lv.short.levelNoun;
+      fail('Your ' + lower(lv.short.label) + ' choice takes ' + ask.count + ' ' + noun[1] + '. Choose the rest, or take off the ones you chose.');
+      return;
+    }
+    Object.keys(this.picks).forEach(function (k) { if (self.picks[k].name && k.indexOf(LEVEL_KEY) !== 0) picks[k] = self.picks[k]; });
     if (this.tryout) { this.keepHere(name, picks, fail); return; }
-    var send = this.persist(name, picks);
+    var send = this.persist(name, picks, lv.picks);
     send.then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (body) { return { ok: r.ok, body: body }; });
     }).then(function (res) {
@@ -2768,13 +2841,14 @@
 
   // Sends the finished hero to the server: a new one, or in practice mode a
   // change to the practice hero being edited. The one place a hero is kept.
-  Creator.prototype.persist = function (name, picks) {
+  Creator.prototype.persist = function (name, picks, levelPicks) {
     var edit = this.practice && this.updateUrl, url = edit ? this.updateUrl : this.createUrl, method = edit ? 'PUT' : 'POST';
     var body = { name: name, picks: picks }, self = this, about = {};
     this.aboutFields().forEach(function (f) { var v = String(self.about[f.key] || '').trim(); if (v) about[f.key] = v; });
     if (Object.keys(about).length) body.about = about;
     var placed = this.numbersPlaced();
     if (placed) body.characteristics = placed;
+    if (!this.practice && levelPicks && Object.keys(levelPicks).length) body.levelPicks = levelPicks;
     // A copy of the player's own hero: the server reads that hero again.
     if (this.practice && !edit && this.preload && this.preload.copy) body.copy = true;
     return window.Chronicle && Chronicle.apiFetch
