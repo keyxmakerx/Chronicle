@@ -69,6 +69,16 @@
     if (year <= r) return 0;
     return Math.floor((year - 1 - r) / e) + 1;
   }
+  // leapYearsFrom: the leap years in [year, 0) for a negative year
+  // (Calendar.leapYearsFrom).
+  function leapYearsFrom(cal, year) {
+    var e = cal.leap_year_every;
+    if (!e || e <= 0 || year >= 0) return 0;
+    var s = mod(e - mod(cal.leap_year_offset || 0, e), e), n = -year;
+    if (s === 0) return Math.floor(n / e);
+    if (n < s) return 0;
+    return Math.floor((n - s) / e) + 1;
+  }
   // absoluteDay(cal, year, month, day): month is 1-based, matching the wire
   // format's current_month/Event.Month. Same closed form as the Go method.
   function absoluteDay(cal, year, month, day) {
@@ -77,6 +87,10 @@
       total = year * yearLength(cal);
       var extra = leapExtraDays(cal);
       if (extra) total += extra * leapYearsBefore(cal, year);
+    } else if (year < 0) {
+      total = year * yearLength(cal);
+      var back = leapExtraDays(cal);
+      if (back) total -= back * leapYearsFrom(cal, year);
     }
     for (var i = 0; i < month - 1 && i < (cal.months || []).length; i++) total += monthDays(cal, i, year);
     return total + day;
@@ -86,17 +100,12 @@
   // A real-world calendar that tracks real time counts Julian days, which
   // its real Moon is anchored to — mode alone is not enough, since a manual
   // (non-real-time) reallife calendar keeps its stored, non-Julian day count
-  // server-side (Calendar.UsesRealTime); a year at or before 0 counts
-  // constant-length years; any other year counts absoluteDay.
+  // server-side (Calendar.UsesRealTime); every other calendar counts
+  // absoluteDay, through year 0 and negative years alike.
   function dayIndex(cal, year, month, day) {
     if (cal.mode === 'reallife' && cal.tracks_real_time) {
       var a = Math.floor((14 - month) / 12), yy = year + 4800 - a, mm = month + 12 * a - 3;
       return day + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
-    }
-    if (year <= 0) {
-      var t = year * yearLength(cal), ms = cal.months || [];
-      for (var i = 0; i < month - 1 && i < ms.length; i++) t += ms[i].days || 0;
-      return t + day;
     }
     return absoluteDay(cal, year, month, day);
   }

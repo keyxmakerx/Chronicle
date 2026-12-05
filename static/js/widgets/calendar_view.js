@@ -23,9 +23,8 @@
   // internal/plugins/calendar/model.go so a recurring event's occurrence
   // days, the weekday grid column and moon phase can never disagree with
   // the server. dayIndex mirrors Calendar.absDayIndex exactly (a
-  // real-time calendar's Gregorian JDN; the leap-unaware linear counter
-  // for year <= 0, where AbsoluteDay's leap term is undefined; the
-  // leap-aware absoluteDay otherwise) and is the one day counter every
+  // real-time calendar's Gregorian JDN, the leap-aware absoluteDay
+  // otherwise) and is the one day counter every
   // caller here goes through — recurrence base/target, the weekday
   // column, span containment, past/today comparison — the same
   // reconciliation Calendar.absDayIndex's own doc comment describes
@@ -76,16 +75,6 @@
       var days = months[month0].days;
       if (CalDate.isLeapYear(cal, year)) days += (months[month0].leap_year_days || 0);
       return days;
-    },
-
-    // constLenDayIndex mirrors Calendar.linearDayIndex (model.go): a
-    // constant-length counter (no leap adjustment at all), month 1-based —
-    // dayIndex's fallback for year <= 0, see its own doc comment.
-    constLenDayIndex: function (cal, year, month1, day) {
-      var months = cal.months || [];
-      var abs = year * CalDate.yearLength(cal);
-      for (var i = 0; i < month1 - 1 && i < months.length; i++) abs += months[i].days;
-      return abs + day;
     },
 
     leapExtraDays: function (cal) {
@@ -149,16 +138,14 @@
     },
 
     // dayIndex mirrors Calendar.absDayIndex exactly: the real-time branch
-    // (JDN) for a real-time-tracked calendar; constLenDayIndex (leap-unaware)
-    // for year <= 0, where AbsoluteDay's leap term is undefined (its own doc
-    // comment: "a negative or zero year contributes nothing"); the leap-aware
-    // absoluteDay for every other year. Every caller that needs "the" day
+    // (JDN) for a real-time-tracked calendar, the leap-aware absoluteDay for
+    // every other, which counts through year 0 and negative years one day at
+    // a time. Every caller that needs "the" day
     // counter (recurrence base/target, the weekday column, span containment,
     // past/today comparison) goes through this, so none of them can drift
     // from what the server computes across an elapsed leap year.
     dayIndex: function (cal, year, month1, day) {
       if (CalDate.usesRealTime(cal)) return CalDate.gregorianJDN(year, month1, day);
-      if (year <= 0) return CalDate.constLenDayIndex(cal, year, month1, day);
       return CalDate.absoluteDay(cal, year, month1, day);
     },
 
@@ -392,7 +379,7 @@
     },
 
     // weekRowIndex mirrors Calendar.weekRowIndex: grid week rows numbered
-    // continuously, whole years in closed form, years <= 0 common-year only.
+    // continuously, whole years in closed form, negative years counted back.
     weekRowIndex: function (cal, year, month1, day) {
       var months = cal.months || [], common = 0, leap = 0, i;
       for (i = 0; i < months.length; i++) {
@@ -402,6 +389,7 @@
       }
       var total = year * common;
       if (year > 0) total += (leap - common) * CalDate.leapYearsBefore(cal, year);
+      else if (year < 0) total -= (leap - common) * CalDate.leapYearsFrom(cal, year);
       for (i = 0; i < month1 - 1 && i < months.length; i++) total += CalDate.monthRows(cal, i, CalDate.monthDays(cal, i, year));
       return total + Math.floor((day - 1) / (cal.weekdays || []).length);
     },
