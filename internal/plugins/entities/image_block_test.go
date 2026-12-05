@@ -82,7 +82,7 @@ func TestBlockImage_MakeTokenChip(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := buf.String()
-			if got := strings.Contains(out, "data-token-maker"); got != tt.wantMk {
+			if got := strings.Contains(out, "data-hero-stage"); got != tt.wantMk {
 				t.Errorf("Make token present = %v, want %v\n%s", got, tt.wantMk, out)
 			}
 			if tt.wantMk {

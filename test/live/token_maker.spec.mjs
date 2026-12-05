@@ -23,6 +23,13 @@ after(done);
 
 let w;
 const maker = (page) => page.locator('.tkm-p');
+// Make token opens the Hero stage; its Fine-tune opens the token maker.
+async function openMaker(page) {
+  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  await page.locator('.hs-token').click();
+  await page.locator('[data-hs-finetune]').click();
+}
 
 // A generated picture, so the check needs no file: a gold head on a blue field.
 async function givePicture(owner, cid, eid) {
@@ -50,7 +57,7 @@ test('a page with a picture offers Make token beside Change, and the panel opens
   const eid = await newPage(owner, cid, 'Location', 'Grimgar Ironhide');
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   // Without a picture there is no token button.
-  assert.equal(await owner.page.locator('[data-token-maker]').count(), 0, 'Make token shows with no picture');
+  assert.equal(await owner.page.locator('[data-hero-stage]').count(), 0, 'Make token shows with no picture');
   assert.deepEqual(await givePicture(owner, cid, eid), [201, 200, 200]);
   w = { owner, cid, eid };
 
@@ -60,7 +67,14 @@ test('a page with a picture offers Make token beside Change, and the panel opens
   assert.deepEqual((await chips.locator('button').allInnerTexts()).map((t) => t.trim()), ['Make token', 'Change']);
   await picture(owner.page, 'token-page-picture-buttons', { check: '#1637', about: 'Page picture with Make token and Change', locator: owner.page.locator('.fx-chips').locator('..'), mask: [] });
 
+  // Make token opens the Hero stage; Fine-tune hands the picture to the maker.
   await chips.getByRole('button', { name: 'Make token' }).click();
+  await owner.page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  assert.equal(await owner.page.getByText(/could not be loaded/i).count(), 0, 'the stage showed a load error');
+  assert.equal(await owner.page.locator('.hs-who b').innerText(), 'Grimgar Ironhide');
+  await picture(owner.page, 'hero-stage-open', { check: '#3080', about: 'The Hero stage open on a page picture', mask: [] });
+  await owner.page.locator('.hs-token').click();
+  await owner.page.locator('[data-hs-finetune]').click();
   const panel = maker(owner.page);
   await panel.waitFor();
   await owner.page.locator('.tkm-fr').first().waitFor();
@@ -149,7 +163,7 @@ test('leaving with changes asks before discarding; a second Escape returns to th
   const { owner, cid, eid } = w;
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
-  await page.getByRole('button', { name: 'Make token' }).click();
+  await openMaker(page);
   await page.locator('.tkm-fr').first().waitFor();
   await page.waitForFunction(() => !document.querySelector('[data-tkm-wait]:not([hidden])'));
   const frames = page.locator('.tkm-fr');
@@ -176,7 +190,7 @@ test('Calm motion fades the maker in and a moving frame holds still with a note'
   assert.ok((await set('calm')).ok, 'could not set Motion to Calm');
   try {
     await owner.go(`/campaigns/${cid}/entities/${eid}`);
-    await page.getByRole('button', { name: 'Make token' }).click();
+    await openMaker(page);
     await page.locator('.tkm').first().waitFor();
     await page.waitForFunction(() => document.querySelector('.tkm') && document.querySelector('.tkm').classList.contains('is-calm'), null, { timeout: 5000 });
     await page.locator('.tkm-fr').first().waitFor();
@@ -197,10 +211,10 @@ test('the Picture tab frames the page picture, and Save keeps it without changin
   const { owner, cid, eid } = w;
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
-  // Media links are signed with an expiry, so the file is compared, not the link.
-  const file = (src) => (src || '').split('?')[0];
-  const before = file(await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src'));
-  await page.getByRole('button', { name: 'Make token' }).click();
+  // Media links are signed per page load, so the picture is compared by its path.
+  const src = async () => (await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src')).split('?')[0];
+  const before = await src();
+  await openMaker(page);
   await page.locator('.tkm-fr').first().waitFor();
   await page.waitForFunction(() => !document.querySelector('[data-tkm-wait]:not([hidden])'));
   await page.locator('[data-tkm-tab="picture"]').click();
@@ -212,6 +226,6 @@ test('the Picture tab frames the page picture, and Save keeps it without changin
   await page.getByText('Framed picture saved.').waitFor();
   await panel_gone(page);
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
-  assert.equal(file(await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src')), before, 'the page picture changed');
+  assert.equal(await src(), before, 'the page picture changed');
   owner.assertClean();
 });

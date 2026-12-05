@@ -20,3 +20,12 @@ func showsTokenMaker(entityType *EntityType, entity *Entity) bool {
 	}
 	return false
 }
+
+// heroStageSubtitle is the line under the name on the Hero stage's card: the
+// page's type, so a director dressing a creature sees which kind it is.
+func heroStageSubtitle(entityType *EntityType) string {
+	if entityType == nil {
+		return ""
+	}
+	return entityType.Name
+}
