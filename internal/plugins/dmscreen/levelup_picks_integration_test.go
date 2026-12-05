@@ -146,3 +146,110 @@ func TestDBLevelUpPicksMigration(t *testing.T) {
 		}
 	}
 }
+
+// The Director's side against a real database: waiting rows with their picks,
+// a reopen that keeps the picks and wins once, and the latest night's finished
+// rows only.
+func TestDBLevelUpReviewStore(t *testing.T) {
+	db := prefsScratch(t)
+	ctx := context.Background()
+	dm := prefsSeedUser(t, db)
+	camp := prefsSeedCampaign(t, db, dm)
+	other := prefsSeedCampaign(t, db, dm)
+	hero1, hero2 := levelUpSeedHero(t, db, camp, dm), levelUpSeedHero(t, db, camp, dm)
+	otherHero := levelUpSeedHero(t, db, other, dm)
+	repo := NewLevelUpRepository(db)
+
+	start := func(c string, heroes ...string) []LevelUpItem {
+		var items []LevelUpItem
+		for _, h := range heroes {
+			items = append(items, LevelUpItem{ID: prefsID(), EntityID: h, From: 3, To: 4, Status: LevelUpOpen})
+		}
+		if err := repo.Start(ctx, &LevelUpNight{ID: prefsID(), CampaignID: c, CheckPicks: true, CreatedBy: dm, Items: items}); err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+	picks := &LevelUpPicks{Asks: map[string][]string{"a1": {"Lore"}}, Extras: []string{"Charm"}}
+
+	night1 := start(camp, hero1, hero2)
+	_ = start(other, otherHero)
+	if got, err := repo.Waiting(ctx, camp); err != nil || len(got) != 0 {
+		t.Fatalf("nothing waits yet: %v %v", got, err)
+	}
+	for _, it := range night1 {
+		if ok, err := repo.Settle(ctx, camp, it.ID, LevelUpOpen, LevelUpWaiting, picks); err != nil || !ok {
+			t.Fatalf("settle: %v %v", ok, err)
+		}
+	}
+	got, err := repo.Waiting(ctx, camp)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("waiting = %v %v, want both rows and not the other campaign's", got, err)
+	}
+	for _, rec := range got {
+		if rec.CampaignID != camp || rec.Status != LevelUpWaiting || !reflect.DeepEqual(rec.Picks, picks) {
+			t.Errorf("waiting row = %+v", rec)
+		}
+	}
+
+	// Reopen: one winner, picks kept, note stored, later cleared, scoped to the campaign.
+	first := night1[0]
+	if err := repo.MarkLater(ctx, camp, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := repo.Reopen(ctx, other, first.ID, "no"); err != nil || ok {
+		t.Fatalf("reopen in another campaign: %v %v", ok, err)
+	}
+	if ok, err := repo.Reopen(ctx, camp, first.ID, "Pick another skill"); err != nil || !ok {
+		t.Fatalf("reopen: %v %v", ok, err)
+	}
+	if ok, _ := repo.Reopen(ctx, camp, first.ID, "again"); ok {
+		t.Fatal("a second reopen must lose: the row is no longer waiting")
+	}
+	rec, _ := repo.Get(ctx, camp, first.ID)
+	if rec.Status != LevelUpOpen || rec.ReviewNote != "Pick another skill" || !reflect.DeepEqual(rec.Picks, picks) || rec.LaterAt != nil {
+		t.Fatalf("after reopen: %+v", rec)
+	}
+	if got, _ := repo.Waiting(ctx, camp); len(got) != 1 {
+		t.Fatalf("waiting after one reopen = %d", len(got))
+	}
+	// The player's card reads the note on the live row.
+	if live, _ := repo.LiveForHero(ctx, camp, hero1); live == nil || live.ReviewNote != "Pick another skill" {
+		t.Fatalf("live row = %+v", live)
+	}
+
+	// Allow's two steps: done, then back to waiting with the picks if the write fails.
+	second := night1[1]
+	if ok, err := repo.Settle(ctx, camp, second.ID, LevelUpWaiting, LevelUpDone, picks); err != nil || !ok {
+		t.Fatal(err)
+	}
+	if ok, err := repo.Settle(ctx, camp, second.ID, LevelUpDone, LevelUpWaiting, picks); err != nil || !ok {
+		t.Fatal(err)
+	}
+	if rec, _ := repo.Get(ctx, camp, second.ID); rec.Status != LevelUpWaiting || !reflect.DeepEqual(rec.Picks, picks) {
+		t.Fatalf("after the rollback: %+v", rec)
+	}
+
+	// Only the newest night's finished rows are listed.
+	if ok, _ := repo.Settle(ctx, camp, second.ID, LevelUpWaiting, LevelUpDone, picks); !ok {
+		t.Fatal("settle done")
+	}
+	done, err := repo.DoneOnLatestNight(ctx, camp)
+	if err != nil || len(done) != 1 || done[0].ID != second.ID {
+		t.Fatalf("latest night's done rows = %+v %v", done, err)
+	}
+	night2 := start(camp, hero1)
+	if done, _ := repo.DoneOnLatestNight(ctx, camp); len(done) != 0 {
+		t.Fatalf("a newer night has no finished rows yet, got %+v", done)
+	}
+	if ok, _ := repo.Settle(ctx, camp, night2[0].ID, LevelUpOpen, LevelUpDone, picks); !ok {
+		t.Fatal("settle done")
+	}
+	done, _ = repo.DoneOnLatestNight(ctx, camp)
+	if len(done) != 1 || done[0].ID != night2[0].ID {
+		t.Fatalf("latest night's done rows = %+v", done)
+	}
+	if done, _ := repo.DoneOnLatestNight(ctx, other); len(done) != 0 {
+		t.Fatalf("another campaign's done rows leaked: %+v", done)
+	}
+}

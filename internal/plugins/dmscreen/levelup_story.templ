@@ -2,6 +2,7 @@ package dmscreen
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
@@ -80,6 +81,9 @@ templ levelUpCard(st *LevelUpStory, c StoryCard, i int) {
 						{ st.HeroName } reaches level { fmt.Sprint(st.To) }.
 					}
 				</p>
+				if st.Note != "" {
+					<p class="lus-note" data-lus-note><strong>Your Director asked for a change.</strong> { st.Note }</p>
+				}
 			case CardNumbers:
 				<p class="lus-eyebrow">New numbers</p>
 				<h1 class="lus-title">{ st.HeroName }, level { fmt.Sprint(st.To) }</h1>
@@ -110,7 +114,7 @@ templ levelUpCard(st *LevelUpStory, c StoryCard, i int) {
 							type="button"
 							class="lus-option"
 							role="checkbox"
-							aria-checked="false"
+							aria-checked={ strconv.FormatBool(o.Chosen) }
 							data-lus-opt
 							data-name={ o.Name }
 							onclick={ lusPickOnClick() }
@@ -141,7 +145,7 @@ templ levelUpCard(st *LevelUpStory, c StoryCard, i int) {
 							type="button"
 							class="lus-option"
 							role="checkbox"
-							aria-checked="false"
+							aria-checked={ strconv.FormatBool(o.Chosen) }
 							data-lus-extra
 							data-lus-opt
 							data-name={ o.Name }
@@ -207,6 +211,9 @@ templ LevelUpAwayCard(campaignID string, c *LevelUpCardView) {
 			if c.Waiting {
 				<p class="lus-away-title">Level { fmt.Sprint(c.To) } picks sent</p>
 				<p class="lus-away-line">Your picks are with your Director.</p>
+			} else if c.Changed {
+				<p class="lus-away-title">Level { fmt.Sprint(c.To) } needs another look</p>
+				<p class="lus-away-line"><strong>Your Director asked for a change.</strong> { c.Note }</p>
 			} else {
 				<p class="lus-away-title">Level { fmt.Sprint(c.To) } is ready</p>
 				<p class="lus-away-line">Your Director started a level-up night.</p>

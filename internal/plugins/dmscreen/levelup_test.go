@@ -200,6 +200,15 @@ func (f *fakeLevelUps) Settle(context.Context, string, string, string, string, *
 	return false, nil
 }
 func (f *fakeLevelUps) MarkLater(context.Context, string, string) error { return nil }
+func (f *fakeLevelUps) Waiting(context.Context, string) ([]LevelUpRecord, error) {
+	return nil, nil
+}
+func (f *fakeLevelUps) DoneOnLatestNight(context.Context, string) ([]LevelUpRecord, error) {
+	return nil, nil
+}
+func (f *fakeLevelUps) Reopen(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
 
 type fakeLevelUpSettings struct {
 	self    bool

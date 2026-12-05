@@ -41,3 +41,62 @@ func luSetupOnClick() templ.ComponentScript  { return inlineHandler("dms_lu_setu
 func luTakeBackOnClick() templ.ComponentScript {
 	return inlineHandler("dms_lu_take_back", luTakeBackJS)
 }
+
+// The waiting level-up rows: Allow posts straight away; Change only reveals
+// the note field, and the note's own Send posts it. The note field's keys are
+// its own, so a letter typed there never reaches a shortcut, and Escape folds
+// the field away instead of tucking the whole screen.
+const (
+	luAllowJS = `(function(b){` +
+		`if(b.disabled)return;b.disabled=true;` +
+		`Chronicle.apiFetch(b.getAttribute('data-url'),{method:'POST'}).then(function(r){` +
+		`if(r.ok){if(Chronicle.notify)Chronicle.notify('Level-up allowed.','success');return null;}` +
+		`return r.json().catch(function(){return {};}).then(function(j){` +
+		`if(Chronicle.notify)Chronicle.notify((j&&j.message)||'That could not be allowed. Try again.','error');});` +
+		`}).catch(function(){if(Chronicle.notify)Chronicle.notify('That could not be allowed. Try again.','error');})` +
+		`.then(function(){b.disabled=false;` + refreshScreen + `});` +
+		`})(this)`
+
+	luChangeJS = `(function(b){` +
+		`var w=b.closest('[data-dms-lu-wait]'),n=w.querySelector('[data-dms-lu-note]'),open=n.hidden;` +
+		`n.hidden=!open;b.setAttribute('aria-expanded',open?'true':'false');` +
+		`if(open)n.querySelector('input').focus();` +
+		`})(this)`
+
+	luChangeSendJS = `(function(b){` +
+		`var n=b.closest('[data-dms-lu-note]'),i=n.querySelector('input'),t=i.value.trim();` +
+		`if(!t){i.focus();return;}if(b.disabled)return;b.disabled=true;` +
+		`Chronicle.apiFetch(b.getAttribute('data-url'),{method:'POST',body:{note:t}}).then(function(r){` +
+		`if(r.ok){if(Chronicle.notify)Chronicle.notify('Sent back to the player.','success');return null;}` +
+		`return r.json().catch(function(){return {};}).then(function(j){` +
+		`if(Chronicle.notify)Chronicle.notify((j&&j.message)||'That could not be sent. Try again.','error');});` +
+		`}).catch(function(){if(Chronicle.notify)Chronicle.notify('That could not be sent. Try again.','error');})` +
+		`.then(function(){b.disabled=false;` + refreshScreen + `});` +
+		`})(this)`
+
+	luChangeCancelJS = `(function(b){` +
+		`var w=b.closest('[data-dms-lu-wait]'),n=w.querySelector('[data-dms-lu-note]');` +
+		`n.hidden=true;var c=w.querySelector('[aria-expanded]');c.setAttribute('aria-expanded','false');c.focus();` +
+		`})(this)`
+
+	luChangeKeyJS = `(function(e,i){` +
+		`e.stopPropagation();` +
+		`if(e.isComposing)return;` +
+		`if(e.key==='Enter'){e.preventDefault();i.closest('[data-dms-lu-note]').querySelector('[data-url]').click();}` +
+		`else if(e.key==='Escape'){e.preventDefault();i.closest('[data-dms-lu-note]').querySelector('button:last-child').click();}` +
+		`})(event,this)`
+)
+
+func luAllowOnClick() templ.ComponentScript { return inlineHandler("dms_lu_allow", luAllowJS) }
+func luChangeOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_change", luChangeJS)
+}
+func luChangeSendOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_change_send", luChangeSendJS)
+}
+func luChangeCancelOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_change_cancel", luChangeCancelJS)
+}
+func luChangeKeyOnEvent() templ.ComponentScript {
+	return inlineHandler("dms_lu_change_key", luChangeKeyJS)
+}

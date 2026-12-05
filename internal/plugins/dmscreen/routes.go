@@ -62,6 +62,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Level-up nights: DM team only, like the screen itself.
 	cg.POST("/dm-screen/level-ups", h.StartLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
 	cg.POST("/dm-screen/level-ups/:lid/withdraw", h.WithdrawLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
+	cg.POST("/dm-screen/level-ups/:lid/allow", h.AllowLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
+	cg.POST("/dm-screen/level-ups/:lid/change", h.ChangeLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
 
 	// The player's level-up story and the card that offers it. Any member may
 	// reach the routes; the service answers 404 to everyone but the hero's own

@@ -5,7 +5,8 @@
 // answers the open, picks and later posts. It pins: only the first card showing
 // once the hold is taken; stepping forward and back; an ask's Next waiting for
 // its count and naming a single pick; Later posting and leaving; Finish posting
-// the picks and extras exactly; a story held in another window showing the quiet
+// the picks and extras exactly; a story the Director sent back showing their
+// note and starting from the earlier picks; a story held in another window showing the quiet
 // line and no cards; the hold renewing; an arrow key stepping but never while
 // typing in a field; and the page leaving full-surface mode when it goes.
 
@@ -21,10 +22,13 @@ import { pw, chromePath, skip } from './_browser_env.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
-function storyHTML() {
+function storyHTML(changed) {
   const out = join(mkdtempSync(join(tmpdir(), 'lus-')), 'story.html');
-  const env = { ...process.env, DMS_STORY_OUT: out };
-  execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', '^TestDumpLevelUpStoryForBrowser$', '-count=1'],
+  const [run, envName] = changed
+    ? ['^TestDumpLevelUpChangedStoryForBrowser$', 'DMS_STORY_CHANGED_OUT']
+    : ['^TestDumpLevelUpStoryForBrowser$', 'DMS_STORY_OUT'];
+  const env = { ...process.env, [envName]: out };
+  execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', run, '-count=1'],
     { cwd: root, env, stdio: 'pipe' });
   return readFileSync(out, 'utf8');
 }
@@ -82,7 +86,7 @@ window.Chronicle = {
   return page;
 }
 
-const newSrv = (extra) => ({ html: storyHTML(), picks: [], calls: [], ...extra });
+const newSrv = (extra) => ({ html: storyHTML(extra && extra.changed), picks: [], calls: [], ...extra });
 const shownKind = (page) => page.evaluate(() => {
   const c = Array.from(document.querySelectorAll('[data-lus-card]')).filter((e) => !e.hidden);
   return c.length === 1 ? c[0].getAttribute('data-kind') : 'count:' + c.length;
@@ -297,4 +301,44 @@ test('story: Calm fades and Off shows at once', { skip }, async () => {
     assert.equal(name, want, motion);
     await page.done();
   }
+});
+
+test('story: after the Director asked for a change it shows the note, escaped, and starts from the earlier picks', { skip }, async () => {
+  const srv = newSrv({ changed: true });
+  const page = await open(srv);
+  await ready(page);
+  const note = await page.textContent('[data-lus-note]');
+  assert.match(note, /Your Director asked for a change\./);
+  assert.ok(note.includes('Pick another skill, <please>.'), 'the note shows as text, tags and all');
+  assert.equal(await page.locator('[data-lus-note] please').count(), 0, 'nothing in the note became markup');
+  assert.equal(await shownKind(page), 'recap');
+  await nextBtn(page).click(); await nextBtn(page).click(); // numbers, then the first ask
+  assert.equal(await optIn(page, 'ask', 'Lore').getAttribute('aria-checked'), 'true', 'the earlier pick is selected');
+  assert.equal(await nextBtn(page).isDisabled(), false, 'a full answer needs no new click');
+  assert.equal((await nextBtn(page).textContent()).trim(), 'Take Lore');
+  // Changing a pick still works.
+  await optIn(page, 'ask', 'Alchemy').click();
+  assert.equal(await optIn(page, 'ask', 'Lore').getAttribute('aria-checked'), 'false');
+  await page.done();
+});
+
+test('story: a sent-back story can be finished from the earlier picks alone', { skip }, async () => {
+  const srv = newSrv({ changed: true });
+  const page = await open(srv);
+  await ready(page);
+  for (let i = 0; i < 20 && (await shownKind(page)) !== 'finish'; i++) await nextBtn(page).click();
+  assert.equal(await shownKind(page), 'finish');
+  await page.click('[data-lus-finish]');
+  await page.waitForTimeout(100);
+  assert.deepEqual(srv.picks, [{ asks: { a1: ['Lore'], a2: ['Eye of the Gale'], a3: ['Ear', 'Hand'] }, extras: ["Everyone's charm"] }]);
+  await page.done();
+});
+
+test('story: a first telling shows no note and no picks', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  assert.equal(await page.locator('[data-lus-note]').count(), 0);
+  assert.equal(await page.locator('[data-lus-opt][aria-checked="true"]').count(), 0);
+  await page.done();
 });

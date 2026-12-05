@@ -196,3 +196,64 @@ func (r *levelUpRepository) MarkLater(ctx context.Context, campaignID, id string
 	}
 	return nil
 }
+
+// Waiting reads the campaign's waiting rows through idx_dm_lu_campaign,
+// oldest first, so the block keeps a stable order across redraws.
+func (r *levelUpRepository) Waiting(ctx context.Context, campaignID string) ([]LevelUpRecord, error) {
+	return r.records(ctx, "waiting level-ups",
+		recordSelect+` WHERE u.campaign_id = ? AND u.status = ? ORDER BY u.updated_at, u.id`,
+		campaignID, LevelUpWaiting)
+}
+
+// DoneOnLatestNight reads the done rows of the newest night only: what a
+// hero took is a note for the night just run, not a history. The night is
+// found on idx_dm_lun_campaign.
+func (r *levelUpRepository) DoneOnLatestNight(ctx context.Context, campaignID string) ([]LevelUpRecord, error) {
+	return r.records(ctx, "finished level-ups",
+		recordSelect+` WHERE u.campaign_id = ? AND u.status = ?
+		   AND u.night_id = (SELECT id FROM dm_screen_level_up_nights WHERE campaign_id = ? ORDER BY created_at DESC, id DESC LIMIT 1)
+		 ORDER BY u.updated_at, u.id`,
+		campaignID, LevelUpDone, campaignID)
+}
+
+func (r *levelUpRepository) records(ctx context.Context, what, query string, args ...any) ([]LevelUpRecord, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", what, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []LevelUpRecord
+	for rows.Next() {
+		rec, err := scanRecord(rows)
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", what, err)
+		}
+		out = append(out, *rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading %s: %w", what, err)
+	}
+	return out, nil
+}
+
+// Reopen is a compare-and-set from waiting to open. The picks column is left
+// alone so the player's story starts from what they chose, and later_at is
+// cleared so the card offers the story again.
+func (r *levelUpRepository) Reopen(ctx context.Context, campaignID, id, note string) (bool, error) {
+	var stored any
+	if note != "" {
+		stored = note
+	}
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE dm_screen_level_ups SET status = ?, review_note = ?, later_at = NULL
+		  WHERE id = ? AND campaign_id = ? AND status = ?`,
+		LevelUpOpen, stored, id, campaignID, LevelUpWaiting)
+	if err != nil {
+		return false, fmt.Errorf("reopening a level-up: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("reopening a level-up: %w", err)
+	}
+	return n > 0, nil
+}

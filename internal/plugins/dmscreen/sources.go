@@ -242,4 +242,8 @@ type Sources struct {
 	LevelTable   LevelTable
 	LevelUpHold  LevelUpHold
 	SkillCatalog SkillCatalog
+
+	// LevelUpDirectorHold is the same hold taken as a Director, for Allow.
+	// It never takes the hold over from another window. Nil: no-op.
+	LevelUpDirectorHold LevelUpHold
 }

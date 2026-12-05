@@ -54,6 +54,12 @@ type Service interface {
 	OpenLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) (LevelUpOpened, error)
 	PickLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string, in LevelUpPicksInput) (*LevelUpResult, error)
 	LaterLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
+
+	// The Director's side of a checked level-up (levelup_review.go): Allow
+	// writes the stored picks to the hero, Change reopens the story with a
+	// note. For the people running the campaign only.
+	AllowLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
+	ChangeLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID, note string) error
 	// LevelUpCard is the away card for a hero, nil when there is none.
 	LevelUpCard(ctx context.Context, campaignID string, v Viewer, heroID string) (*LevelUpCardView, error)
 
@@ -235,7 +241,9 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 		view.PartyFilled = def != nil && len(def.Party) > 0
 		view.Party = heroViews(def, heroes, presence, nil)
 		view.LevelUp = s.levelUpView(ctx, campaignID, v, view.Party, warn)
+		s.markTook(ctx, campaignID, view.Party, warn)
 	}
+	view.LevelUpPicks = s.waitingLevelUps(ctx, campaignID, view.Party, warn)
 
 	if s.src.Hidden != nil {
 		hidden, more, err := s.src.Hidden.HiddenCharacters(ctx, campaignID, v, hiddenLimit)

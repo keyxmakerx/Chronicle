@@ -6324,6 +6324,14 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-notes { min-height: 10rem; resize: vertical; font: inherit; }
   .dms-req-btns { display: flex; gap: .3rem; flex-shrink: 0; }
   .dms-row .dms-req-yes { background: var(--dms-ok-soft); font-weight: 700; }
+  /* A waiting level-up: the line wraps beside Allow and Change; Change is a quiet
+     word, so it drops the row buttons' border. Its note field opens under the row. */
+  .dms-lu-wait-text { min-width: 0; overflow-wrap: anywhere; }
+  .dms-row button.dms-quiet { border: 0; padding: 0 .1rem; }
+  .dms-lu-note { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding-top: .35rem; }
+  .dms-lu-note[hidden] { display: none; }
+  .dms-lu-note-in { flex: 1 1 10rem; min-width: 0; font-size: .85rem; padding: .2rem .4rem; border: 1px solid var(--dms-leaf-edge); border-radius: .35rem; background: transparent; color: var(--dms-ink); }
+  .dms-lu-took { margin: 0; }
   .dms-done { font-size: .78rem; color: var(--dms-ok); }
   .dms-done-wrap { display: inline-flex; align-items: center; gap: .5rem; }
   /* Adventures card: pinned pages and loose notes as cards on a board (the same

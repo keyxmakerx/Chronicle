@@ -145,6 +145,9 @@ type StoryOption struct {
 	Name        string
 	Description string
 	Lines       []StoryLine
+	// Chosen pre-selects an option the player picked before the Director
+	// asked for a change.
+	Chosen bool
 }
 
 // StoryAsk is one choice of the table. Of and Total number it among the
@@ -174,7 +177,10 @@ type LevelUpStory struct {
 	HeroName   string
 	From, To   int
 	CheckPicks bool
-	Cards      []StoryCard
+	// Note is the Director's reason for asking for a change, empty on a
+	// first telling.
+	Note  string
+	Cards []StoryCard
 }
 
 // LevelUpOpened says whether the story may be edited here: Held is true when
@@ -210,6 +216,9 @@ type LevelUpCardView struct {
 	ID      string
 	To      int
 	Waiting bool
+	// Changed is true when the Director sent the picks back; Note is why.
+	Changed bool
+	Note    string
 }
 
 var askVerbs = map[string]string{
@@ -301,14 +310,18 @@ func (s *service) LevelUpStory(ctx context.Context, campaignID string, v Viewer,
 		return nil, err
 	}
 	row := s.tableRow(ctx, campaignID, hero, v.UserID, rec.To)
-	st := &LevelUpStory{ID: rec.ID, HeroID: hero.ID, HeroName: hero.Name, From: rec.From, To: rec.To, CheckPicks: rec.CheckPicks}
+	st := &LevelUpStory{ID: rec.ID, HeroID: hero.ID, HeroName: hero.Name, From: rec.From, To: rec.To, CheckPicks: rec.CheckPicks, Note: rec.ReviewNote}
 	st.Cards = append(st.Cards, StoryCard{Kind: CardRecap})
 	if row != nil {
 		if nums := storyNumbers(row, hero); len(nums) > 0 {
 			st.Cards = append(st.Cards, StoryCard{Kind: CardNumbers, Numbers: nums})
 		}
 		for i, a := range row.Asks {
-			st.Cards = append(st.Cards, StoryCard{Kind: CardAsk, Ask: storyAsk(a, i+1, len(row.Asks))})
+			ask := storyAsk(a, i+1, len(row.Asks))
+			if rec.Picks != nil {
+				markChosen(ask.Options, rec.Picks.Asks[a.ID])
+			}
+			st.Cards = append(st.Cards, StoryCard{Kind: CardAsk, Ask: ask})
 		}
 		if gv := storyGives(row); len(gv) > 0 {
 			st.Cards = append(st.Cards, StoryCard{Kind: CardGives, Gives: gv})
@@ -319,10 +332,21 @@ func (s *service) LevelUpStory(ctx context.Context, campaignID string, v Viewer,
 		for _, e := range ex {
 			c.Extras = append(c.Extras, StoryOption{Name: e.Name, Description: e.Description})
 		}
+		if rec.Picks != nil {
+			markChosen(c.Extras, rec.Picks.Extras)
+		}
 		st.Cards = append(st.Cards, c)
 	}
 	st.Cards = append(st.Cards, StoryCard{Kind: CardFinish})
 	return st, nil
+}
+
+// markChosen pre-selects the options a player picked earlier. Names that are
+// no longer offered are ignored, so a changed table never breaks the story.
+func markChosen(opts []StoryOption, names []string) {
+	for i := range opts {
+		opts[i].Chosen = slices.Contains(names, opts[i].Name)
+	}
 }
 
 func statLabel(stat string) string {
@@ -515,7 +539,10 @@ func (s *service) LevelUpCard(ctx context.Context, campaignID string, v Viewer, 
 	if _, done := s.supersede(ctx, campaignID, rec, hero); done {
 		return nil, nil
 	}
-	return &LevelUpCardView{ID: rec.ID, To: rec.To, Waiting: rec.Status == LevelUpWaiting}, nil
+	return &LevelUpCardView{
+		ID: rec.ID, To: rec.To, Waiting: rec.Status == LevelUpWaiting,
+		Changed: rec.Status == LevelUpOpen && rec.ReviewNote != "", Note: rec.ReviewNote,
+	}, nil
 }
 
 // PickLevelUp implements Service. The answers are checked against the row the
@@ -540,7 +567,8 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 	}
 
 	if rec.CheckPicks {
-		// TODO(#3022): the Director's Allow and Change on a waiting level-up.
+		// The picks wait for the Director's Allow or Change (levelup_review.go);
+		// nothing reaches the sheet until then.
 		ok, err := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpOpen, LevelUpWaiting, picks)
 		if err != nil {
 			return nil, err

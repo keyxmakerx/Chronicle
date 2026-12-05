@@ -22,6 +22,9 @@ type fakeStoryRepo struct {
 	settled []string // "from>to"
 	picks   *LevelUpPicks
 	later   int
+	// reopened lists the notes Reopen was given; waitingErr fails Waiting.
+	reopened   []string
+	waitingErr error
 	// settleOK false makes the compare-and-set lose, as a double submit does.
 	settleLost bool
 }

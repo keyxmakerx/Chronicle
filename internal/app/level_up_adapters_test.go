@@ -298,3 +298,25 @@ func TestLevelUpSkillsWithoutASystem(t *testing.T) {
 		t.Errorf("ids = %v", ids)
 	}
 }
+
+// The Director's Allow takes the hold as a Director, on the Chronicle side,
+// and still never takes over from a window that has it.
+func TestLevelUpDirectorHold(t *testing.T) {
+	ctx := context.Background()
+	h := &fakeHolder{d: entities.LeaseDecision{Verdict: entities.LeaseGranted}}
+	a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: h, director: true}
+	if _, ok, err := a.Hold(ctx, "c1", "h1", "dm"); err != nil || !ok {
+		t.Fatalf("hold: %v %v", ok, err)
+	}
+	if h.side != entities.LeaseChronicle || h.user != "dm" || !h.director || h.takeover {
+		t.Errorf("asked as side %q user %q director %v takeover %v", h.side, h.user, h.director, h.takeover)
+	}
+	if err := a.Release(ctx, "c1", "h1", "dm"); err != nil || !h.released || !h.director {
+		t.Errorf("release: %v released %v director %v", err, h.released, h.director)
+	}
+	h = &fakeHolder{d: entities.LeaseDecision{Verdict: entities.LeaseHeld, Lease: entities.LevelUpLease{Side: entities.LeaseFoundry}}}
+	a.holds = h
+	if side, ok, err := a.Hold(ctx, "c1", "h1", "dm"); err != nil || ok || side != "foundry" {
+		t.Errorf("a Foundry hold: %q %v %v", side, ok, err)
+	}
+}

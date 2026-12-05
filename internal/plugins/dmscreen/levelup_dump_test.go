@@ -31,3 +31,17 @@ func TestDumpLevelUpOfferedPanelForBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestDumpLevelUpWaitingPanelForBrowser is the panel with a level-up waiting on
+// the Director, written to $DMS_LEVELUP_WAITING_OUT.
+func TestDumpLevelUpWaitingPanelForBrowser(t *testing.T) {
+	out := os.Getenv("DMS_LEVELUP_WAITING_OUT")
+	if out == "" {
+		t.Skip("DMS_LEVELUP_WAITING_OUT not set")
+	}
+	v := levelUpOfferedView()
+	v.LevelUpPicks = []LevelUpWaitingView{waitingRow()}
+	if err := os.WriteFile(out, []byte(render(t, v)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

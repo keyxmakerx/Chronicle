@@ -10,7 +10,9 @@
 // alone; the per-hero "To level" field; the self-serve draft rules and the
 // draft's per-campaign key; the game-night entry with no fold; and a refused
 // start saying why without posting; and an open night's pills and line, with
-// "Take it back" posting that hero's own withdraw url.
+// "Take it back" posting that hero's own withdraw url; and a waiting level-up's
+// row (Allow a button posting its own url, Change a quiet word that reveals a
+// note field whose keys stay inside it, Send posting the note).
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,11 +34,13 @@ function dockCSS() {
   return css.slice(from, to);
 }
 
-function panelHTML(offered) {
+function panelHTML(mode) {
   const out = join(mkdtempSync(join(tmpdir(), 'dms-lu-')), 'panel.html');
-  const [run, envName] = offered
-    ? ['^TestDumpLevelUpOfferedPanelForBrowser$', 'DMS_LEVELUP_OFFERED_OUT']
-    : ['^TestDumpLevelUpPanelForBrowser$', 'DMS_LEVELUP_OUT'];
+  const [run, envName] = mode === 'waiting'
+    ? ['^TestDumpLevelUpWaitingPanelForBrowser$', 'DMS_LEVELUP_WAITING_OUT']
+    : mode
+      ? ['^TestDumpLevelUpOfferedPanelForBrowser$', 'DMS_LEVELUP_OFFERED_OUT']
+      : ['^TestDumpLevelUpPanelForBrowser$', 'DMS_LEVELUP_OUT'];
   execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', run, '-count=1'],
     { cwd: root, env: { ...process.env, [envName]: out }, stdio: 'pipe' });
   return readFileSync(out, 'utf8');
@@ -112,6 +116,14 @@ window.htmx = {
       srv.withdraws = srv.withdraws || [];
       srv.withdraws.push(path);
       if (srv.afterWithdraw) srv.panel = srv.afterWithdraw;
+      return r.fulfill({ status: 204, body: '' });
+    }
+    // The Director's Allow and Change on a waiting level-up.
+    if (path.startsWith('/campaigns/c1/dm-screen/level-ups/') && (path.endsWith('/allow') || path.endsWith('/change')) && req.method() === 'POST') {
+      srv.reviews = srv.reviews || [];
+      srv.reviews.push({ path, body: req.postData() });
+      if (srv.reviewRefuse) return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: srv.reviewRefuse }) });
+      if (srv.afterReview) srv.panel = srv.afterReview;
       return r.fulfill({ status: 204, body: '' });
     }
     if (path.startsWith('/campaigns/c1/screen-prefs')) return r.fulfill({ status: 404, body: '' });
@@ -370,5 +382,84 @@ test('level-up: an open night shows its pills and line, and Take it back posts t
   assert.equal(srv.posts.length, 0, 'taking back never starts a night');
   assert.ok((await page.evaluate(() => window.__notes)).some((n) => /taken back/.test(n)));
   assert.equal(await page.locator('[data-lu-withdraw-url]').count(), 0, 'the redraw shows the true state');
+  await page.done();
+});
+
+const WAIT = '[data-dms-waiting] [data-dms-lu-wait]';
+const NOTE = WAIT + ' [data-dms-lu-note]';
+
+test('waiting level-up: the row says what was chosen, with Allow as a button and Change as a quiet word', { skip }, async () => {
+  const srv = { panel: panelHTML('waiting'), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.waitForSelector(WAIT);
+  assert.match(await page.textContent(WAIT + ' .dms-lu-wait-text'), /Wren Ashby chose Thunderhead and \+1 Reason for level 4, and took the extra Stormglass Charm/);
+  const look = await page.evaluate((sel) => {
+    const b = (t) => Array.from(document.querySelectorAll(sel + ' .dms-req-btns button')).find((e) => e.textContent.trim() === t);
+    const w = (e) => getComputedStyle(e).borderTopWidth;
+    return { allow: w(b('Allow')), change: w(b('Change')) };
+  }, WAIT);
+  assert.notEqual(look.allow, '0px', 'Allow is a real button');
+  assert.equal(look.change, '0px', 'Change is a quiet word, not a bordered button');
+  assert.ok(!(await visible(page, NOTE)), 'the note field starts folded away');
+  await page.done();
+});
+
+test('waiting level-up: Allow posts that row\'s own url and the panel redraws without it', { skip }, async () => {
+  const srv = { panel: panelHTML('waiting'), afterReview: panelHTML(true), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click(WAIT + ' .dms-req-yes');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.deepEqual(srv.reviews, [{ path: '/campaigns/c1/dm-screen/level-ups/lu-1/allow', body: null }]);
+  assert.ok((await page.evaluate(() => window.__notes)).some((n) => /allowed/.test(n)));
+  assert.equal(await page.locator(WAIT).count(), 0);
+  await page.done();
+});
+
+test('waiting level-up: a refused Allow says why in words and still redraws', { skip }, async () => {
+  const srv = { panel: panelHTML('waiting'), reviewRefuse: 'This hero is being levelled in Foundry right now.', posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click(WAIT + ' .dms-req-yes');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.deepEqual(await page.evaluate(() => window.__notes), ['error: This hero is being levelled in Foundry right now.']);
+  assert.equal(await page.locator(WAIT).count(), 1, 'the row stays: nothing was written');
+  await page.done();
+});
+
+test('waiting level-up: Change reveals a note field, and Send posts the note', { skip }, async () => {
+  const srv = { panel: panelHTML('waiting'), afterReview: panelHTML(true), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click(WAIT + ' .dms-quiet[aria-expanded]');
+  assert.ok(await visible(page, NOTE));
+  assert.equal(await page.getAttribute(WAIT + ' .dms-quiet[aria-expanded]', 'aria-expanded'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'dms-lu-note-in', 'the field takes focus');
+  // An empty note posts nothing.
+  await page.click(NOTE + ' [data-url]');
+  assert.equal((srv.reviews || []).length, 0);
+  await page.fill(NOTE + ' input', '  Pick another skill, please.  ');
+  await page.click(NOTE + ' [data-url]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.equal(srv.reviews.length, 1);
+  assert.equal(srv.reviews[0].path, '/campaigns/c1/dm-screen/level-ups/lu-1/change');
+  assert.deepEqual(JSON.parse(srv.reviews[0].body), { note: 'Pick another skill, please.' });
+  await page.done();
+});
+
+test('waiting level-up: typing in the note never reaches a shortcut, Enter sends, Escape folds only the field', { skip }, async () => {
+  const srv = { panel: panelHTML('waiting'), afterReview: panelHTML(true), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.evaluate(() => { window.__keys = []; document.addEventListener('keydown', (e) => window.__keys.push(e.key)); });
+  await page.click(WAIT + ' .dms-quiet[aria-expanded]');
+  await page.keyboard.type('a?/');
+  assert.equal(await page.inputValue(NOTE + ' input'), 'a?/');
+  assert.deepEqual(await page.evaluate(() => window.__keys), [], 'no key typed in the field reaches the page');
+  await page.keyboard.press('Escape');
+  assert.ok(!(await visible(page, NOTE)), 'Escape folds the field');
+  assert.equal(await page.getAttribute('[data-dms-toggle]', 'aria-expanded'), 'true', 'and does not tuck the screen away');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Change', 'focus returns to Change');
+  await page.click(WAIT + ' .dms-quiet[aria-expanded]');
+  await page.keyboard.type('Another skill');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.deepEqual(JSON.parse(srv.reviews[0].body), { note: 'a?/Another skill' });
   await page.done();
 });

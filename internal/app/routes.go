@@ -7142,6 +7142,7 @@ func (a *App) RegisterRoutes() {
 		dmSources.SkillCatalog = levelUpSkills{sys: systemHandler}
 		if levelUpHoldSvc != nil {
 			dmSources.LevelUpHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc}
+			dmSources.LevelUpDirectorHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc, director: true}
 		}
 	}
 	// The Homebrew drawer runs recipes' rules, so it needs the homebrew

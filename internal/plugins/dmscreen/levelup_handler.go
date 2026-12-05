@@ -48,3 +48,36 @@ func refreshReply(c *echo.Context) error {
 	c.Response().Header().Set("HX-Reswap", "none")
 	return c.NoContent(http.StatusNoContent)
 }
+
+// AllowLevelUp handles POST /campaigns/:id/dm-screen/level-ups/:lid/allow.
+func (h *Handler) AllowLevelUp(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	if err := h.svc.AllowLevelUp(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc), c.Param("lid")); err != nil {
+		return err
+	}
+	return refreshReply(c)
+}
+
+// changeLevelUpBody is the Director's note.
+type changeLevelUpBody struct {
+	Note string `json:"note"`
+}
+
+// ChangeLevelUp handles POST /campaigns/:id/dm-screen/level-ups/:lid/change.
+func (h *Handler) ChangeLevelUp(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	var in changeLevelUpBody
+	if err := decodeLimited(c, &in, maxReviewBody); err != nil {
+		return err
+	}
+	if err := h.svc.ChangeLevelUp(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc), c.Param("lid"), in.Note); err != nil {
+		return err
+	}
+	return refreshReply(c)
+}

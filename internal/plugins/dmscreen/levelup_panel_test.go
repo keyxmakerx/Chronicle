@@ -1,6 +1,7 @@
 package dmscreen
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -194,6 +195,119 @@ func TestLevelUpHandlers_AreSwapSafe(t *testing.T) {
 	for name, js := range map[string]string{
 		"open": luOpenJS, "open hero": luOpenHeroJS, "close": luCloseJS, "add": luAddJS,
 		"remove": luRemoveJS, "start": luStartJS, "touch": luTouchJS, "setup": luSetupJS, "take it back": luTakeBackJS,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !strings.HasPrefix(js, "(function(") {
+				t.Errorf("must start with an IIFE, got %.20q", js)
+			}
+			if strings.Contains(js, `"`) {
+				t.Error("holds a double quote, which would end its attribute")
+			}
+			if strings.Contains(js, "__templ_") {
+				t.Error("references a templ script helper")
+			}
+		})
+	}
+}
+
+func waitingRow() LevelUpWaitingView {
+	return LevelUpWaitingView{ID: "lu-1", HeroID: "h3", HeroName: "Wren Ashby", To: 4,
+		Chose: []string{"Thunderhead", "+1 Reason"}, Extras: []string{"Stormglass Charm"}}
+}
+
+func TestPanel_WaitingLevelUps(t *testing.T) {
+	out := render(t, &View{CampaignID: "c1", LevelUpPicks: []LevelUpWaitingView{waitingRow()}})
+	for _, want := range []string{
+		"Waiting on you",
+		"Wren Ashby chose Thunderhead and +1 Reason for level 4, and took the extra Stormglass Charm",
+		`data-url="/campaigns/c1/dm-screen/level-ups/lu-1/allow"`,
+		`data-url="/campaigns/c1/dm-screen/level-ups/lu-1/change"`,
+		`>Allow</button>`, `>Change</button>`,
+		`maxlength="300"`, `data-dms-lu-note`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("panel is missing %q", want)
+		}
+	}
+	// The note field starts folded away: Change reveals it.
+	i := strings.Index(out, "data-dms-lu-note")
+	if tag := out[strings.LastIndex(out[:i], "<"):i]; !strings.Contains(out[i:i+200], "hidden") && !strings.Contains(tag, "hidden") {
+		t.Error("the note field must start hidden")
+	}
+	// Change is the quiet word, never a bordered button.
+	j := strings.Index(out, `>Change</button>`)
+	btn := out[strings.LastIndex(out[:j], "<button"):j]
+	if !strings.Contains(btn, "dms-quiet") {
+		t.Errorf("Change is not a quiet word: %s", btn)
+	}
+}
+
+func TestPanel_WaitingBlockShowsForEitherList(t *testing.T) {
+	req := &RequestsView{Items: []RequestView{{Kind: RequestMove, ID: 9, Text: "Bren: move a potion"}}}
+	tests := []struct {
+		name         string
+		v            View
+		block        bool
+		levelUp, req bool
+	}{
+		{"nothing waiting", View{CampaignID: "c1"}, false, false, false},
+		{"only level-ups", View{CampaignID: "c1", LevelUpPicks: []LevelUpWaitingView{waitingRow()}}, true, true, false},
+		{"only requests", View{CampaignID: "c1", Requests: req}, true, false, true},
+		{"both", View{CampaignID: "c1", Requests: req, LevelUpPicks: []LevelUpWaitingView{waitingRow()}}, true, true, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := render(t, &tt.v)
+			if got := strings.Contains(out, "data-dms-waiting"); got != tt.block {
+				t.Errorf("block shown = %v, want %v", got, tt.block)
+			}
+			if got := strings.Contains(out, "Wren Ashby chose"); got != tt.levelUp {
+				t.Errorf("level-up row shown = %v, want %v", got, tt.levelUp)
+			}
+			if got := strings.Contains(out, "Bren: move a potion"); got != tt.req {
+				t.Errorf("request row shown = %v, want %v", got, tt.req)
+			}
+		})
+	}
+}
+
+func TestPanel_WaitingLevelUpTextIsEscaped(t *testing.T) {
+	w := waitingRow()
+	w.HeroName = `<img src=x onerror=alert(1)>`
+	w.Chose = []string{`"><script>boom()</script>`}
+	out := render(t, &View{CampaignID: "c1", LevelUpPicks: []LevelUpWaitingView{w}})
+	if strings.Contains(out, "<img src=x") || strings.Contains(out, "<script>boom") {
+		t.Error("a hero's or pick's name reached the page unescaped")
+	}
+}
+
+func TestPanel_WhatWasTakenIsAQuietLineOnTheHeroRow(t *testing.T) {
+	v := levelUpPanelView(true)
+	v.Party[2].Took = []string{"Stormglass Charm", "<b>Boon</b>"}
+	out := render(t, v)
+	if !strings.Contains(out, "Took: Stormglass Charm, &lt;b&gt;Boon&lt;/b&gt;") {
+		t.Error("the hero row does not say what was taken, escaped")
+	}
+	if n := strings.Count(out, "Took:"); n != 1 {
+		t.Errorf("Took line drawn %d times, want only the hero that took something", n)
+	}
+}
+
+func TestPlayersScreenNeverShowsWaitingLevelUps(t *testing.T) {
+	var buf strings.Builder
+	if err := PlayerPanel(&PlayerView{CampaignID: "c1"}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Waiting on you", "Allow", "level-ups"} {
+		if strings.Contains(buf.String(), s) {
+			t.Errorf("the players' screen says %q", s)
+		}
+	}
+}
+
+func TestWaitingLevelUpHandlers_AreSwapSafe(t *testing.T) {
+	for name, js := range map[string]string{
+		"allow": luAllowJS, "change": luChangeJS, "send": luChangeSendJS, "cancel": luChangeCancelJS, "keys": luChangeKeyJS,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.HasPrefix(js, "(function(") {

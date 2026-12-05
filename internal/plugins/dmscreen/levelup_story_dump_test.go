@@ -30,3 +30,15 @@ func TestDumpLevelUpStoryForBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestDumpLevelUpChangedStoryForBrowser is the story after the Director asked
+// for a change (picks kept, note shown), written to $DMS_STORY_CHANGED_OUT.
+func TestDumpLevelUpChangedStoryForBrowser(t *testing.T) {
+	out := os.Getenv("DMS_STORY_CHANGED_OUT")
+	if out == "" {
+		t.Skip("DMS_STORY_CHANGED_OUT not set")
+	}
+	if err := os.WriteFile(out, []byte(renderStoryAfterChange(t, "Pick another skill, <please>.")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

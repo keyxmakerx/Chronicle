@@ -192,12 +192,14 @@ type levelUpHolder interface {
 	Release(ctx context.Context, e *entities.Entity, userID string, director bool) (bool, error)
 }
 
-// levelUpPlayerHold gives the player's story the level-up hold. It always
-// acts as the player on the Chronicle side: never a Director, and never
-// taking over, so a Foundry window that holds the level-up keeps it.
+// levelUpPlayerHold gives a level-up the hold on the Chronicle side. The
+// player's story uses it as the player; the Director's Allow sets director.
+// Neither ever takes over, so a Foundry window that holds the level-up keeps
+// it and the Director is told so.
 type levelUpPlayerHold struct {
 	entities levelUpEntities
 	holds    levelUpHolder
+	director bool
 }
 
 var _ dmscreen.LevelUpHold = levelUpPlayerHold{}
@@ -221,7 +223,7 @@ func (a levelUpPlayerHold) Hold(ctx context.Context, campaignID, entityID, userI
 	if err != nil {
 		return "", false, err
 	}
-	d, err := a.holds.Hold(ctx, e, entities.LeaseChronicle, userID, false, false)
+	d, err := a.holds.Hold(ctx, e, entities.LeaseChronicle, userID, a.director, false)
 	if err != nil {
 		return "", false, err
 	}
@@ -241,7 +243,7 @@ func (a levelUpPlayerHold) Release(ctx context.Context, campaignID, entityID, us
 	if err != nil {
 		return err
 	}
-	_, err = a.holds.Release(ctx, e, userID, false)
+	_, err = a.holds.Release(ctx, e, userID, a.director)
 	return err
 }
 

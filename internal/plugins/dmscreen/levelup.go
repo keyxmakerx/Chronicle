@@ -12,7 +12,7 @@ import (
 )
 
 // Level-up statuses. LevelUpWaiting is a player's checked picks waiting on
-// the Director; allowing or changing them is TODO(#3022).
+// the Director, who allows them (done) or asks for a change (open again).
 const (
 	LevelUpOpen      = "open"
 	LevelUpWaiting   = "waiting"
@@ -21,6 +21,13 @@ const (
 )
 
 const (
+	// maxReviewNote is the Director's note on a change, the same length as a
+	// note on an armory request and the review_note column.
+	maxReviewNote = 300
+	// maxReviewBody leaves room for a note of four-byte characters, JSON
+	// escaped, and no more.
+	maxReviewBody = 8 << 10
+
 	maxExtras        = 12
 	maxExtraNameLen  = 80
 	maxExtraDescLen  = 2000
@@ -107,6 +114,16 @@ type LevelUpRepository interface {
 	Settle(ctx context.Context, campaignID, id, from, to string, picks *LevelUpPicks) (bool, error)
 	// MarkLater records that the player put the story away.
 	MarkLater(ctx context.Context, campaignID, id string) error
+
+	// Waiting lists the campaign's waiting rows with their picks, oldest
+	// first, for the Director's "Waiting on you" block.
+	Waiting(ctx context.Context, campaignID string) ([]LevelUpRecord, error)
+	// DoneOnLatestNight lists the done rows of the campaign's most recent
+	// night, so the party card can say what each hero took.
+	DoneOnLatestNight(ctx context.Context, campaignID string) ([]LevelUpRecord, error)
+	// Reopen moves a waiting row back to open with the Director's note,
+	// keeping the picks, only while it is still waiting.
+	Reopen(ctx context.Context, campaignID, id, note string) (bool, error)
 }
 
 // LevelUpMember is a campaign member an extra may be offered to.

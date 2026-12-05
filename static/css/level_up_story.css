@@ -133,4 +133,7 @@ button.lus-option:focus-visible { outline: 2px solid var(--color-accent, #6366f1
   border-radius: 0.75rem;
 }
 .lus-away-title { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--surface-text, #1b1b1f); }
-.lus-away-line { margin: 0.25rem 0 0; color: var(--surface-text-muted, #555); }
+.lus-away-line { margin: 0.25rem 0 0; color: var(--surface-text-muted, #555); overflow-wrap: anywhere; }
+
+/* The Director's reason for sending picks back, under the recap's lead line. */
+.lus-note { margin: 0 0 1.5rem; padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--color-accent, #6366f1); text-align: start; overflow-wrap: anywhere; }
