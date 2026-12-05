@@ -15,13 +15,14 @@ import (
 // the sheet as the ability's own rules.
 
 // sheetActionTypes maps the words an entry gives an ability's action type to
-// the sheet's `type`. "No action" and the like have no counterpart.
+// the sheet's `type`.
 var sheetActionTypes = map[string]string{
 	"main action": "main", "action": "main", "main": "main",
 	"maneuver": "maneuver", "free maneuver": "freeManeuver",
 	"move": "move", "move action": "move",
 	"triggered": "triggered", "triggered action": "triggered",
 	"free triggered": "freeTriggered", "free triggered action": "freeTriggered",
+	"no action": "none", "none": "none",
 }
 
 // sheetCharacteristics are the keys the sheet reads in powerRollChars.
@@ -66,7 +67,9 @@ func textPart(a map[string]any, k string) string {
 // sheetAbility returns the ability in the sheet's shape, or nil when it has
 // no name. Its rules text (the tiers, the effect, the special) goes in
 // `effects` below the power roll, as plain text escaped into a paragraph,
-// since the sheet draws effect descriptions as HTML.
+// since the sheet draws effect descriptions as HTML. A tier's block also
+// carries which tier it is and its bare words, so the Foundry sync can make
+// it a result of the roll instead of text under it.
 func sheetAbility(a map[string]any) map[string]any {
 	name := textPart(a, "name")
 	if name == "" {
@@ -116,22 +119,27 @@ func sheetAbility(a map[string]any) map[string]any {
 		out["trigger"] = v
 	}
 	var effects []map[string]any
-	add := func(label, text string) {
+	add := func(label, text string, tier int) {
 		if text == "" {
 			return
 		}
+		shown := text
 		if label != "" {
-			text = label + ": " + text
+			shown = label + ": " + text
 		}
-		effects = append(effects, map[string]any{
-			"description": "<p>" + html.EscapeString(text) + "</p>", "before": false, "sort": len(effects) + 1,
-		})
+		block := map[string]any{
+			"description": "<p>" + html.EscapeString(shown) + "</p>", "before": false, "sort": len(effects) + 1,
+		}
+		if tier > 0 {
+			block["tier"], block["text"] = tier, text
+		}
+		effects = append(effects, block)
 	}
-	add("11 or less", richText(a, "tier1"))
-	add("12 to 16", richText(a, "tier2"))
-	add("17 or more", richText(a, "tier3"))
-	add("", richText(a, "effect"))
-	add("Special", richText(a, "special"))
+	add("11 or less", richText(a, "tier1"), 1)
+	add("12 to 16", richText(a, "tier2"), 2)
+	add("17 or more", richText(a, "tier3"), 3)
+	add("", richText(a, "effect"), 0)
+	add("Special", richText(a, "special"), 0)
 	if len(effects) > 0 {
 		out["effects"] = effects
 	}
