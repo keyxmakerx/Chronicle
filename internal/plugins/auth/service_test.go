@@ -36,6 +36,8 @@ type mockUserRepo struct {
 	keepGuestFn          func(ctx context.Context, userID, email, passwordHash string) error
 	campaignGuests       map[string][]string
 	seen                 []string
+	proven               []string        // "user|email" per MarkEmailProven call
+	unproven             map[string]bool // ids the two-factor rig reads as never proven
 	listUsersFn          func(ctx context.Context, offset, limit int) ([]User, int, error)
 	updateIsAdminFn      func(ctx context.Context, id string, isAdmin bool) error
 	countUsersFn         func(ctx context.Context) (int, error)
@@ -277,6 +279,11 @@ func (m *mockUserRepo) FindByEmailVerifyToken(ctx context.Context, tokenHash str
 }
 
 func (m *mockUserRepo) ConfirmEmailChange(ctx context.Context, userID, newEmail string) error {
+	return nil
+}
+
+func (m *mockUserRepo) MarkEmailProven(_ context.Context, userID, email string) error {
+	m.proven = append(m.proven, userID+"|"+email)
 	return nil
 }
 
@@ -781,6 +788,23 @@ func TestResetPassword_Success(t *testing.T) {
 	// Token should have been marked as used.
 	if !tokenMarkedUsed {
 		t.Error("expected token to be marked as used")
+	}
+}
+
+// Using an emailed reset link proves the inbox it was sent to.
+func TestResetPassword_ProvesTheEmailItWasSentTo(t *testing.T) {
+	repo := &mockUserRepo{
+		findResetTokenFn: func(context.Context, string) (string, string, time.Time, *time.Time, error) {
+			return "user-123", "alice@example.com", time.Now().Add(30 * time.Minute), nil, nil
+		},
+		markResetTokenUsedFn: func(context.Context, string) (bool, error) { return true, nil },
+	}
+	svc := newTestAuthService(repo)
+	if err := svc.ResetPassword(context.Background(), "valid-token", "new-secure-password"); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.proven) != 1 || repo.proven[0] != "user-123|alice@example.com" {
+		t.Fatalf("proven = %v", repo.proven)
 	}
 }
 
