@@ -32,13 +32,15 @@ func NewSheetHistoryService(store SheetHistoryStore, writer sheetFieldWriter) *S
 }
 
 // SheetPutBack is what an undo did: the fields it put back, those it left
-// because they had changed again since, and those this person may not put
-// back. Refused is kept apart so the drawer's note never counts a field the
-// person can't see.
+// because they had changed again since, those this person may not put back,
+// and those it held because the old value can't be set now (too long to
+// keep, or past what this person's own edit may set). Refused is kept apart
+// so the drawer's notes never count a field the person can't see.
 type SheetPutBack struct {
 	Put     []string
 	Skipped []string
 	Refused []string
+	Held    []string
 	// Patch is what was written, for the caller's bell.
 	Patch map[string]any
 }
@@ -155,15 +157,19 @@ func (s *SheetHistoryService) write(ctx context.Context, e *Entity, patch map[st
 		}
 	}
 	for k, v := range patch {
-		if (gate.Allowed != nil && !gate.Allowed(k)) || isSheetValueTooLong(v) {
+		switch {
+		case gate.Allowed != nil && !gate.Allowed(k):
 			delete(patch, k)
 			out.Refused = append(out.Refused, k)
+		case isSheetValueTooLong(v):
+			delete(patch, k)
+			out.Held = append(out.Held, k)
 		}
 	}
 	if gate.Judge != nil && len(patch) > 0 {
 		for k := range gate.Judge(patch) {
 			delete(patch, k)
-			out.Refused = append(out.Refused, k)
+			out.Held = append(out.Held, k)
 		}
 	}
 	for k := range patch {
@@ -171,6 +177,7 @@ func (s *SheetHistoryService) write(ctx context.Context, e *Entity, patch map[st
 	}
 	sort.Strings(out.Put)
 	sort.Strings(out.Refused)
+	sort.Strings(out.Held)
 	if len(patch) == 0 {
 		return out, nil
 	}
