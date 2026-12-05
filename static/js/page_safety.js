@@ -13,6 +13,8 @@
  *    route for that kind.
  * 3. A page opened at #history (the sidebar's Page history) loads its History
  *    panel into the slot under the header, as the History button does.
+ * 4. Sheet history: a page opened at #sheet-history (where a put-back lands)
+ *    opens the drawer; its close button and Escape close it.
  */
 (function () {
   'use strict';
@@ -95,10 +97,46 @@
     slot.scrollIntoView({ block: 'nearest' });
   }
 
+  // Sheet history: a put-back reloads the page with #sheet-history (and how
+  // many parts were left because they changed again), which opens the drawer.
+  function openSheetHistory() {
+    if (window.location.hash !== '#sheet-history') return;
+    var slot = document.getElementById('sheet-history-slot');
+    var base = slot && slot.getAttribute('data-sheet-history-url');
+    if (!slot || !base || !window.htmx) return;
+    var params = new URLSearchParams(window.location.search);
+    var skipped = parseInt(params.get('sheet_skipped') || '', 10);
+    params.delete('sheet_skipped');
+    params.delete('sheet_put');
+    var rest = params.toString();
+    history.replaceState(history.state, '', window.location.pathname + (rest ? '?' + rest : ''));
+    window.htmx.ajax('GET', base + (skipped > 0 ? '?skipped=' + skipped : ''), { target: slot });
+  }
+
+  function closeSheetHistory() {
+    var d = document.getElementById('sheet-history');
+    if (d) d.remove();
+  }
+
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-shx-close]')) closeSheetHistory();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.getElementById('sheet-history') && !e.defaultPrevented) closeSheetHistory();
+  });
+  // The drawer takes focus as it opens, so a keyboard reader lands in it.
+  document.addEventListener('htmx:afterSwap', function (e) {
+    if (e.target && e.target.id === 'sheet-history-slot') {
+      var x = e.target.querySelector('[data-shx-close]');
+      if (x) x.focus();
+    }
+  });
+
   function init() {
     localizeTimes(document);
     offerUndo();
     openHistory();
+    openSheetHistory();
   }
 
   if (document.readyState === 'loading') {
@@ -108,6 +146,7 @@
   }
   document.addEventListener('htmx:afterSwap', function (e) { localizeTimes(e.target); });
   // hx-boost navigation into the page list arrives without a page load.
-  document.addEventListener('htmx:afterSettle', function () { offerUndo(); openHistory(); });
+  document.addEventListener('htmx:afterSettle', function () { offerUndo(); openHistory(); openSheetHistory(); });
   window.addEventListener('hashchange', openHistory);
+  window.addEventListener('hashchange', openSheetHistory);
 })();

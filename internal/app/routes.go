@@ -56,6 +56,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/pinschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/practiceschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheetchangeschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheethistoryschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
@@ -5060,7 +5061,18 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("hero changes schema degraded — players' hero picks are never locked")
 	}
-	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc})
+	// Sheet history keeps every change to a page's field values so one can be
+	// undone. Its tables belong to their own schema; while that is unhealthy
+	// the history is not recorded and its buttons are left out.
+	var sheetHistoryObs entities.FieldChangeObserver = noFieldObserver{}
+	if a.PluginHealth.IsHealthy(sheethistoryschema.SchemaSlug) {
+		sheetHistorySvc := entities.NewSheetHistoryService(entities.NewSheetHistoryRepository(a.DB), entityService)
+		entityHandler.SetSheetHistory(sheetHistorySvc)
+		sheetHistoryObs = sheetHistorySvc
+	} else {
+		slog.Warn("sheet history schema degraded — sheet changes are not kept and cannot be undone")
+	}
+	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs})
 	// Numbers a player changes in Foundry that the game system keeps for the
 	// Director wait here for a yes. Its table belongs to its own schema; while
 	// that is unhealthy the Directors' list is left out, and filing fails, so
@@ -5614,7 +5626,7 @@ func (a *App) RegisterRoutes() {
 		keepMonths := func(ctx context.Context) int { return settingsService.LongTermTrashMonths(ctx) }
 		playerChangesSvc := playerchanges.NewService(playerchanges.NewRepository(a.DB),
 			&playerChangePages{entities: entityService, safety: pageSafetyService}, keepMonths)
-		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc,
+		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs,
 			&playerChangeRecorder{svc: playerChangesSvc, members: campaignService, types: entityService}})
 		playerchanges.RegisterRoutes(e, playerchanges.NewHandler(playerChangesSvc,
 			func(c *echo.Context) int { return keepMonths(c.Request().Context()) },
