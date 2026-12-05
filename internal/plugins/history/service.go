@@ -24,6 +24,22 @@ const maxNameLen = 120
 // they delete one first. Each is a whole copy of the campaign.
 const maxYours = 100
 
+// beforeKept is how many "Before going back" copies a campaign keeps; older
+// ones are deleted as new ones are made.
+const beforeKept = 20
+
+// maxSnapshotBytes refuses a copy larger than this, compressed.
+const maxSnapshotBytes = 256 << 20
+
+// Waits between presses: a save point made by hand, and going back.
+const (
+	makeEvery = 30 * time.Second
+	backEvery = 2 * time.Minute
+)
+
+// nightsPerPass bounds how many game-night copies one pass makes.
+const nightsPerPass = 50
+
 // Hooks are the app-side steps around going back that this package cannot see
 // itself: closing live connections, telling Foundry to reload, and dropping
 // cached answers built from the old rows.
@@ -52,6 +68,9 @@ type Service struct {
 	// making holds the campaigns a save point is being made for: one at a
 	// time each, as every copy reads the whole campaign into memory.
 	making map[string]bool
+	// lastMade and lastBack are when each campaign last had a save point
+	// made by hand and last started going back.
+	lastMade, lastBack map[string]time.Time
 }
 
 // Progress is how going back is getting on, for the Director's page.
@@ -105,6 +124,15 @@ func (s *Service) MakeSavePoint(ctx context.Context, campaignID, name, kind, use
 		s.mu.Unlock()
 	}()
 	if kind == KindYours {
+		s.mu.Lock()
+		if s.lastMade == nil {
+			s.lastMade = map[string]time.Time{}
+		}
+		last := s.lastMade[campaignID]
+		s.mu.Unlock()
+		if !last.IsZero() && s.now().Sub(last) < makeEvery {
+			return nil, apperror.NewConflict("A save point was made a moment ago. Try again in half a minute.")
+		}
 		points, err := s.repo.SavePoints(ctx, campaignID)
 		if err != nil {
 			return nil, err
@@ -128,6 +156,9 @@ func (s *Service) MakeSavePoint(ctx context.Context, campaignID, name, kind, use
 	if err != nil {
 		return nil, err
 	}
+	if len(data) > maxSnapshotBytes {
+		return nil, apperror.NewBadRequest("This campaign is too large to keep as a save point.")
+	}
 	rows, pages, maps := snap.counts()
 	sp := &SavePoint{
 		ID: uuid.NewString(), CampaignID: campaignID, Name: name, Kind: kind, CreatedBy: userID,
@@ -136,10 +167,16 @@ func (s *Service) MakeSavePoint(ctx context.Context, campaignID, name, kind, use
 	if err := s.repo.AddSavePoint(ctx, sp, data); err != nil {
 		return nil, err
 	}
-	if kind == KindGameNight {
-		if err := s.repo.PruneGameNight(ctx, campaignID, gameNightKept); err != nil {
-			slog.Warn("history: could not prune old game-night save points", slog.String("campaign", campaignID), slog.Any("error", err))
+	keep := map[string]int{KindGameNight: gameNightKept, KindBeforeGoingBack: beforeKept}
+	if n, ok := keep[kind]; ok {
+		if err := s.repo.Prune(ctx, campaignID, kind, n); err != nil {
+			slog.Warn("history: could not prune old save points", slog.String("campaign", campaignID), slog.Any("error", err))
 		}
+	}
+	if kind == KindYours {
+		s.mu.Lock()
+		s.lastMade[campaignID] = s.now()
+		s.mu.Unlock()
 	}
 	return sp, nil
 }
@@ -191,6 +228,15 @@ func (s *Service) GoBack(ctx context.Context, campaignID, savePointID, userID st
 	if sp == nil {
 		return "", apperror.NewNotFound("That save point is gone.")
 	}
+	s.mu.Lock()
+	if s.lastBack == nil {
+		s.lastBack = map[string]time.Time{}
+	}
+	last := s.lastBack[campaignID]
+	s.mu.Unlock()
+	if !last.IsZero() && s.now().Sub(last) < backEvery {
+		return "", apperror.NewConflict("This campaign went back a moment ago. Try again in a couple of minutes.")
+	}
 	if !s.pause.Begin(campaignID) {
 		return "", apperror.NewConflict("This campaign is already going back.")
 	}
@@ -201,6 +247,7 @@ func (s *Service) GoBack(ctx context.Context, campaignID, savePointID, userID st
 	}
 	s.mu.Lock()
 	s.running[campaignID] = &Progress{RewindID: rw.ID, Step: "Pausing the campaign"}
+	s.lastBack[campaignID] = s.now()
 	s.mu.Unlock()
 
 	go s.runGoBack(context.WithoutCancel(ctx), rw, sp, userID)
@@ -212,13 +259,14 @@ func (s *Service) runGoBack(ctx context.Context, rw *Rewind, sp *SavePoint, user
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 
+	var review []ReviewItem
 	finish := func(problem string) {
 		status := RewindDone
 		if problem != "" {
 			status = RewindFailed
 			slog.Error("history: going back failed", slog.String("campaign", campaignID), slog.String("problem", problem))
 		}
-		if err := s.repo.FinishRewind(ctx, rw.ID, status, problem, s.now()); err != nil {
+		if err := s.repo.FinishRewind(ctx, rw.ID, status, problem, review, s.now()); err != nil {
 			slog.Warn("history: could not record how going back ended", slog.Any("error", err))
 		}
 		s.mu.Lock()
@@ -263,7 +311,7 @@ func (s *Service) runGoBack(ctx context.Context, rw *Rewind, sp *SavePoint, user
 		finish("Could not read the save point, so nothing was put back: " + err.Error())
 		return
 	}
-	if err := restore(ctx, s.db, campaignID, snap); err != nil {
+	if review, err = restore(ctx, s.db, campaignID, snap); err != nil {
 		finish("Putting the campaign back failed and nothing was changed: " + err.Error())
 		return
 	}
@@ -316,7 +364,11 @@ func (s *Service) gameNightPass(ctx context.Context, upcoming UpcomingNights) {
 		slog.Warn("history: could not list upcoming game nights", slog.Any("error", err))
 		return
 	}
+	made := 0
 	for _, n := range nights {
+		if made >= nightsPerPass {
+			break
+		}
 		if s.pause.Paused(n.CampaignID) {
 			continue
 		}
@@ -330,6 +382,11 @@ func (s *Service) gameNightPass(ctx context.Context, upcoming UpcomingNights) {
 		}
 		if _, err := s.MakeSavePoint(ctx, n.CampaignID, name, KindGameNight, "", n.Occasion); err != nil {
 			slog.Warn("history: could not make the game-night save point", slog.String("campaign", n.CampaignID), slog.Any("error", err))
+			continue
+		}
+		made++
+		if err := s.repo.MarkOccasion(ctx, n.CampaignID, n.Occasion); err != nil {
+			slog.Warn("history: could not record the game night's save point", slog.String("campaign", n.CampaignID), slog.Any("error", err))
 		}
 	}
 }

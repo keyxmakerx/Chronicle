@@ -58,6 +58,8 @@ func TestActionLabel_NeverRawKey(t *testing.T) {
 		"entity.clone", "tag.added", "tag.removed", "trash.campaign_restored", "trash.files_restored",
 		"trash.retention_changed", "trash.long_term_changed", "trash.emptied", "guest.joined",
 		"addon.changed", "addon.enabled", "addon.disabled", "session.terminated",
+		"save_point.made", "save_point.renamed", "save_point.deleted", "save_point.went_back",
+		"save_point.access_given", "save_point.access_taken",
 	}
 	for _, k := range keys {
 		if got := actionLabel(k); got == "" || strings.ContainsAny(got, "._") {

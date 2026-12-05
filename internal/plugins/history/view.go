@@ -116,3 +116,23 @@ func pointURL(campaignID, filter, id string) string {
 	}
 	return u
 }
+
+// reviewWords names the kind of row in the list to check after going back.
+var reviewWords = map[string]string{
+	"entities": "page", "entity_relations": "relation", "entity_posts": "post",
+	"tags": "tag", "map_markers": "map pin", "map_tokens": "map token",
+	"map_drawings": "map drawing", "map_layers": "map layer", "timeline_events": "timeline event",
+	"design_shares": "shared design", "page_files": "page file",
+}
+
+// reviewLine is one row to check: its name and kind, or the kind alone.
+func reviewLine(it ReviewItem) string {
+	kind := reviewWords[it.Table]
+	if kind == "" {
+		kind = strings.ReplaceAll(it.Table, "_", " ")
+	}
+	if it.Name == "" {
+		return "A " + kind
+	}
+	return it.Name + " (" + kind + ")"
+}

@@ -46,6 +46,18 @@ func actionLabel(action string) string {
 		return "changed category"
 	case ActionEntityTypeDeleted:
 		return "deleted category"
+	case "save_point.made":
+		return "made a save point"
+	case "save_point.renamed":
+		return "renamed a save point"
+	case "save_point.deleted":
+		return "deleted a save point"
+	case "save_point.went_back":
+		return "took the campaign back to a save point"
+	case "save_point.access_given":
+		return "let someone see the save points"
+	case "save_point.access_taken":
+		return "stopped someone seeing the save points"
 	case "member.invited":
 		return "invited someone"
 	case "member.allowed_back":
