@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 
@@ -18,6 +19,7 @@ type fakeCompanionStore struct {
 	links       map[string]string // companion -> hero
 	linkErr     error
 	linksErr    error
+	heroesErr   error
 	reconciled  []string
 	clearedFor  []string
 	reconcileFn func(campaignID string) ([]string, error)
@@ -56,6 +58,22 @@ func (f *fakeCompanionStore) CompanionIDsOf(_ context.Context, heroID string) ([
 			ids = append(ids, c)
 		}
 	}
+	return ids, nil
+}
+
+func (f *fakeCompanionStore) CompanionIDsOfHeroes(_ context.Context, heroIDs []string) ([]string, error) {
+	if f.heroesErr != nil {
+		return nil, f.heroesErr
+	}
+	var ids []string
+	for c, h := range f.links {
+		for _, id := range heroIDs {
+			if h == id {
+				ids = append(ids, c)
+			}
+		}
+	}
+	sort.Strings(ids)
 	return ids, nil
 }
 
@@ -492,5 +510,161 @@ func TestCompanionPanel(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "Untie") {
 		t.Error("an untied page offers no Untie")
+	}
+}
+
+// A hero's hard delete (direct, or a purge of the Trash) clears each
+// companion's owner first; without a store, or with nothing owned, it does
+// nothing, and a failure is reported so the delete does not go ahead.
+func TestReleaseCompanionsOf(t *testing.T) {
+	dana := "u-dana"
+	tests := []struct {
+		name      string
+		store     *fakeCompanionStore
+		noStore   bool
+		heroes    []string
+		wantClear []string
+		wantErr   bool
+	}{
+		{"every companion of the hero is cleared", newFakeCompanions(map[string]string{"ash": "h", "mule": "h", "owl": "h2"}), false, []string{"h"}, []string{"ash", "mule"}, false},
+		{"several heroes in one purge", newFakeCompanions(map[string]string{"ash": "h", "owl": "h2"}), false, []string{"h", "h2"}, []string{"ash", "owl"}, false},
+		{"a companion nobody owns is left alone", newFakeCompanions(map[string]string{"free": "h"}), false, []string{"h"}, nil, false},
+		{"a hero without companions", newFakeCompanions(nil), false, []string{"h"}, nil, false},
+		{"no heroes", newFakeCompanions(map[string]string{"ash": "h"}), false, nil, nil, false},
+		{"no store", nil, true, []string{"h"}, nil, false},
+		{"an unreadable tie list stops the delete", &fakeCompanionStore{links: map[string]string{}, heroesErr: errors.New("db down")}, false, []string{"h"}, nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			owned := map[string]*Entity{
+				"ash":  {ID: "ash", CampaignID: "c1", OwnerUserID: &dana},
+				"mule": {ID: "mule", CampaignID: "c1", OwnerUserID: &dana},
+				"owl":  {ID: "owl", CampaignID: "c1", OwnerUserID: &dana},
+				"free": {ID: "free", CampaignID: "c1"},
+			}
+			repo := &mockEntityRepo{findByIDFn: func(_ context.Context, id string) (*Entity, error) {
+				if e, ok := owned[id]; ok {
+					cp := *e
+					return &cp, nil
+				}
+				return nil, apperror.NewNotFound("entity not found")
+			}}
+			svc := newTestService(repo, &mockEntityTypeRepo{}).(*entityService)
+			if !tt.noStore {
+				svc.SetCompanionStore(tt.store)
+			}
+			err := svc.releaseCompanionsOf(context.Background(), tt.heroes)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, want error %v", err, tt.wantErr)
+			}
+			if tt.noStore {
+				return
+			}
+			got := append([]string(nil), tt.store.clearedFor...)
+			sort.Strings(got)
+			if strings.Join(got, ",") != strings.Join(tt.wantClear, ",") {
+				t.Errorf("cleared %v, want %v", got, tt.wantClear)
+			}
+		})
+	}
+}
+
+// The direct delete path (no page safety) releases the hero's companions
+// before the row goes.
+func TestDeleteReleasesCompanions(t *testing.T) {
+	dana := "u-dana"
+	store := newFakeCompanions(map[string]string{"ash": "h"})
+	var order []string
+	repo := &mockEntityRepo{
+		findByIDFn: func(_ context.Context, id string) (*Entity, error) {
+			return &Entity{ID: id, CampaignID: "c1", OwnerUserID: &dana}, nil
+		},
+		deleteFn: func(_ context.Context, id string) error {
+			order = append(order, "delete:"+id+" cleared:"+strings.Join(store.clearedFor, ","))
+			return nil
+		},
+	}
+	svc := newTestService(repo, &mockEntityTypeRepo{}).(*entityService)
+	svc.SetCompanionStore(store)
+	if err := svc.Delete(context.Background(), "h"); err != nil {
+		t.Fatal(err)
+	}
+	if len(order) != 1 || order[0] != "delete:h cleared:ash" {
+		t.Errorf("order %v, want the companion cleared before the delete", order)
+	}
+}
+
+// The Players box and finder list heroes: a companion is owned but is not one,
+// and its Assign/Unassign/Mark playable would only be refused.
+func TestRosterLeavesCompanionsOut(t *testing.T) {
+	dana := "u-dana"
+	list := []Entity{{ID: "ash", OwnerUserID: &dana}, {ID: "h", OwnerUserID: &dana}}
+	repo := &mockEntityRepo{
+		listOnRosterFn: func(context.Context, string, []int, int, string) ([]Entity, error) { return list, nil },
+		searchRosterFn: func(context.Context, string, []int, RosterSearch, int, string) ([]Entity, error) { return list, nil },
+	}
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name  string
+		store *fakeCompanionStore
+		want  string
+	}{
+		{"companion dropped", newFakeCompanions(map[string]string{"ash": "h"}), "h"},
+		{"no ties", newFakeCompanions(nil), "ash,h"},
+		{"unreadable ties leave the list whole", &fakeCompanionStore{links: map[string]string{}, linksErr: errors.New("down")}, "ash,h"},
+		{"no store", nil, "ash,h"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := newTestService(repo, &mockEntityTypeRepo{}).(*entityService)
+			if tt.store != nil {
+				svc.SetCompanionStore(tt.store)
+			}
+			ids := func(l []Entity) string {
+				var s []string
+				for _, e := range l {
+					s = append(s, e.ID)
+				}
+				return strings.Join(s, ",")
+			}
+			roster, err := svc.ListRoster(ctx, "c1", []int{1}, 3, "gm")
+			if err != nil || ids(roster) != tt.want {
+				t.Errorf("ListRoster = %q, %v; want %q", ids(roster), err, tt.want)
+			}
+			found, err := svc.SearchRoster(ctx, "c1", []int{1}, RosterSearch{}, 3, "gm")
+			if err != nil || ids(found) != tt.want {
+				t.Errorf("SearchRoster = %q, %v; want %q", ids(found), err, tt.want)
+			}
+		})
+	}
+}
+
+// A player who can see a companion but not its unclaimed hero is offered no
+// claim, on the header pill or the banner.
+func TestTiedCompanionOffersNoClaim(t *testing.T) {
+	free := &Entity{ID: "ash", CampaignID: "c1", Name: "Ash"}
+	et := &EntityType{ID: 7, Slug: "character", PresetCategory: strPtr("character")}
+	for _, tt := range []struct {
+		name      string
+		info      pageCompanion
+		wantClaim bool
+	}{
+		{"an ordinary unclaimed character", pageCompanion{}, true},
+		{"a companion whose hero is hidden", pageCompanion{Available: true, Tied: true}, false},
+		{"a companion whose hero is visible", pageCompanion{Available: true, Tied: true, HeroName: "Tyne"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := withPageCompanion(layouts.SetUserID(context.Background(), "u-other"), tt.info)
+			cc := foldTestCC(campaigns.RolePlayer)
+			var header, banner bytes.Buffer
+			if err := systemPageHeader(cc, free, et, true, "", "tok", "u-other").Render(ctx, &header); err != nil {
+				t.Fatal(err)
+			}
+			if err := claimBanner(cc, free, et, true, "", "tok").Render(ctx, &banner); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(header.String(), "Claim character") || strings.Contains(banner.String(), "Claim character"); got != tt.wantClaim {
+				t.Errorf("claim offered = %v, want %v", got, tt.wantClaim)
+			}
+		})
 	}
 }

@@ -22,7 +22,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 	{{
 		isScribe := cc.MemberRole >= campaigns.RoleScribe
 		canRename := CanEditIdentity(cc.MemberRole, entity, userID)
-		claim := headerClaimState(entity, userID, isScribe, claimingEnabled, entityType != nil && isClaimableType(entityType))
+		claim := headerClaimState(entity, userID, isScribe, claimingEnabled, entityType != nil && isClaimableType(entityType), pageCompanionOf(ctx).Tied)
 		hasMenu := canRename || isScribe
 	}}
 	<div class="ph-title" data-page-header>

@@ -43,6 +43,8 @@ type CompanionStore interface {
 	HeroOf(ctx context.Context, companionID string) (heroID string, ok bool, err error)
 	// CompanionIDsOf lists the companions tied to one hero.
 	CompanionIDsOf(ctx context.Context, heroID string) ([]string, error)
+	// CompanionIDsOfHeroes lists the companions tied to any of the heroes.
+	CompanionIDsOfHeroes(ctx context.Context, heroIDs []string) ([]string, error)
 	// Links is every tie in a campaign, companion id to hero id.
 	Links(ctx context.Context, campaignID string) (map[string]string, error)
 	// Reconcile sets each companion's owner to its hero's and keeps it off
@@ -133,6 +135,31 @@ func (r *companionRepository) CompanionIDsOf(ctx context.Context, heroID string)
 		`SELECT companion_id FROM entity_companions WHERE hero_id = ? ORDER BY created_at, companion_id`, heroID)
 	if err != nil {
 		return nil, fmt.Errorf("listing companions of a hero: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning companion id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (r *companionRepository) CompanionIDsOfHeroes(ctx context.Context, heroIDs []string) ([]string, error) {
+	if len(heroIDs) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(heroIDs))
+	for i, id := range heroIDs {
+		args[i] = id
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT companion_id FROM entity_companions WHERE hero_id IN (`+sqlPlaceholders(len(heroIDs))+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing companions of heroes: %w", err)
 	}
 	defer rows.Close()
 	var ids []string
@@ -373,6 +400,37 @@ func (s *entityService) untieCompanion(ctx context.Context, campaignID string, c
 		s.publishEntity(ctx, "updated", campaignID, companion.ID, companion)
 	}
 	return nil, nil
+}
+
+// releaseCompanionsOf clears the owner of every companion of the given heroes,
+// the way an untie does. It runs before a hero row is hard-deleted: the delete
+// cascades the tie away, and without this the companion would keep the hero's
+// owner with playable off, then read as a second hero in the player's lists.
+// A trashed hero is not passed here; it keeps the tie so a restore is whole.
+func (s *entityService) releaseCompanionsOf(ctx context.Context, heroIDs []string) error {
+	if s.companions == nil || len(heroIDs) == 0 {
+		return nil
+	}
+	ids, err := s.companions.CompanionIDsOfHeroes(ctx, heroIDs)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		e, err := s.entities.FindByID(ctx, id)
+		if err != nil {
+			// A companion that is already gone has nothing to release.
+			continue
+		}
+		if e.OwnerUserID == nil {
+			continue
+		}
+		if err := s.companions.ClearOwner(ctx, id); err != nil {
+			return err
+		}
+		e.OwnerUserID = nil
+		s.publishEntity(ctx, "updated", e.CampaignID, id, e)
+	}
+	return nil
 }
 
 // announceReconciled runs one reconcile write and, if it moved the page, tells

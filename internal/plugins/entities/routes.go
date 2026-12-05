@@ -163,8 +163,9 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Owner reassignment: Scribe+ only. Pass owner_user_id=null to clear.
 	cg.PUT("/entities/:eid/owner", h.AssignOwner, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	// Companions: the Director ties a page to a hero (it then follows the hero's
-	// player). Wired only while the companion schema is healthy; the handlers
-	// answer 404 otherwise.
+	// player). The routes are always registered; the handlers answer 404
+	// while the feature is off (the companion schema degraded, or
+	// player character claiming switched off for the campaign).
 	cg.PUT("/entities/:eid/companion-of", h.SetCompanionOf, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.GET("/entities/:eid/companion", h.CompanionPanel, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.GET("/entities/:eid/companion/search", h.CompanionSearch, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)

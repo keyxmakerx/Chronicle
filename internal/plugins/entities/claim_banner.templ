@@ -48,7 +48,7 @@ templ claimBanner(cc *campaigns.CampaignContext, entity *Entity, entityType *Ent
 				</span>.
 			</p>
 		</div>
-	} else if claimingEnabled && entityType != nil && isClaimableType(entityType) {
+	} else if claimingEnabled && entityType != nil && isClaimableType(entityType) && !pageCompanionOf(ctx).Tied {
 		// Unclaimed + claimable + addon on: offer the claim action. The form
 		// still posts on its own; the handler only adds the working, success
 		// and failure states in place.

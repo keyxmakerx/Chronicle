@@ -1534,6 +1534,9 @@ func (s *entityService) Delete(ctx context.Context, entityID string) error {
 		return nil
 	}
 
+	if err := s.releaseCompanionsOf(ctx, []string{entityID}); err != nil {
+		return apperror.NewInternal(fmt.Errorf("releasing companions before delete: %w", err))
+	}
 	if err := s.entities.Delete(ctx, entityID); err != nil {
 		return err
 	}
@@ -2115,13 +2118,23 @@ func (s *entityService) SetPlayable(ctx context.Context, campaignID, entityID st
 
 // ListRoster returns the entities of typeIDs on the Players list.
 func (s *entityService) ListRoster(ctx context.Context, campaignID string, typeIDs []int, role int, userID string) ([]Entity, error) {
-	return s.entities.ListOnRoster(ctx, campaignID, typeIDs, role, userID)
+	list, err := s.entities.ListOnRoster(ctx, campaignID, typeIDs, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	// A companion is owned but is not a hero, and its owner and playable mark
+	// are its hero's to set, so it is no roster entry.
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // SearchRoster returns the characters the Players finder offers.
 func (s *entityService) SearchRoster(ctx context.Context, campaignID string, typeIDs []int, f RosterSearch, role int, userID string) ([]Entity, error) {
 	f.Query = strings.TrimSpace(f.Query)
-	return s.entities.SearchRoster(ctx, campaignID, typeIDs, f, role, userID)
+	list, err := s.entities.SearchRoster(ctx, campaignID, typeIDs, f, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // AssignMap sets or clears entity.map_id. Pass mapID = nil to unassign.
