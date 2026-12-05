@@ -278,8 +278,11 @@ func readLoopInfoElement(data []byte, el ebmlElement, end int, budget *int, scal
 // header. Anything else reports false, because the unread remainder could hold
 // the audio track (a Void with an oversize length, or an unknown-size entry
 // swallowing the next one, are the ways to hide it).
-func readLoopTracks(data []byte, tracks ebmlElement, end int, budget *int, info *loopInfo) bool {
-	end = tracks.contentPos + int(tracks.contentSize)
+func readLoopTracks(data []byte, tracks ebmlElement, parentEnd int, budget *int, info *loopInfo) bool {
+	end := tracks.contentPos + int(tracks.contentSize)
+	if end > parentEnd {
+		return false
+	}
 	return loopWalkExact(data, tracks.contentPos, end, budget, func(entry ebmlElement, entryEnd int) bool {
 		if entry.id != ebmlTrackEntryID {
 			return true
