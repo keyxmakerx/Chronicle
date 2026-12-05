@@ -41,7 +41,7 @@ templ levelUpStoryBody(campaignID string, st *LevelUpStory, backURL string) {
 			}
 		</ol>
 		<p class="lus-held" data-lus-held hidden>
-			This level-up is open in Foundry right now.
+			<span data-lus-held-text>This level-up is open somewhere else right now.</span>
 			<a class="lus-quiet" href={ templ.SafeURL(backURL) }>Back to the page</a>
 		</p>
 		<div class="lus-stage" data-lus-stage>

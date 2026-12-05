@@ -51,11 +51,11 @@ ${srv.html}
 <script>
 var widgets = {};
 window.Chronicle = {
-  register: function (n, d) { widgets[n] = d; },
+  register: function (n, d) { widgets[n] = d; window.__widgets = widgets; },
   apiFetch: function (u, o) { o = o || {}; return fetch(u, { method: o.method, headers: { 'Content-Type': 'application/json' }, body: o.body && typeof o.body === 'object' ? JSON.stringify(o.body) : o.body }); }
 };
 </script><script src="/js/level_up_story.js"></script>
-<script>widgets['level-up-story'].init(document.querySelector('[data-widget="level-up-story"]'));</script></body></html>`;
+<script>${srv.opener ? "document.getElementById('outside').focus();" : ''}widgets['level-up-story'].init(document.querySelector('[data-widget="level-up-story"]'));</script></body></html>`;
   await page.route('http://chronicle.test/**', async (r) => {
     const req = r.request();
     const path = new URL(req.url()).pathname;
@@ -64,7 +64,7 @@ window.Chronicle = {
     if (path === '/js/level_up_story.js') return r.fulfill({ contentType: 'text/javascript', body: read('static/js/widgets/level_up_story.js') });
     if (path === '/css/level_up_story.css') return r.fulfill({ contentType: 'text/css', body: read('static/css/level_up_story.css') });
     if (path.endsWith('/open') && req.method() === 'POST') {
-      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ held: !!srv.held, heldBy: srv.held ? 'foundry' : '' }) });
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ held: !!srv.held, heldSide: srv.held ? (srv.heldSide === undefined ? 'foundry' : srv.heldSide) : '' }) });
     }
     if (path.endsWith('/picks') && req.method() === 'POST') {
       srv.picks.push(JSON.parse(req.postData()));
@@ -191,6 +191,64 @@ test('story: held in another window shows the quiet line and no cards', { skip }
   await page.done();
 });
 
+test('story: a hold that does not name its side says "somewhere else"', { skip }, async () => {
+  const srv = newSrv({ held: true, heldSide: '' });
+  const page = await open(srv);
+  await page.waitForSelector('[data-lus][data-state="held"]');
+  assert.match(await page.textContent('[data-lus-held]'), /This level-up is open somewhere else right now\./);
+  await page.done();
+});
+
+const inDialog = (page) => page.evaluate(() => !!document.activeElement && document.querySelector('[data-lus]').contains(document.activeElement));
+
+test('story: focus moves into the dialog and Tab never leaves it', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  assert.equal(await inDialog(page), true, 'focus starts inside');
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press('Tab');
+    assert.equal(await inDialog(page), true, 'Tab ' + i + ' left the dialog');
+  }
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await inDialog(page), true, 'Shift+Tab ' + i + ' left the dialog');
+  }
+  // Focus sent to the page behind is pulled back.
+  await page.evaluate(() => document.getElementById('outside').focus());
+  assert.equal(await inDialog(page), true, 'focus escaped by script');
+  await page.done();
+});
+
+test('story: Tab wraps from the last control to the first and back', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  const ids = await page.evaluate(() => {
+    const r = document.querySelector('[data-lus]');
+    return Array.from(r.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+      .filter((n) => !n.disabled && n.getAttribute('tabindex') !== '-1' && n.getClientRects().length > 0).length;
+  });
+  assert.ok(ids >= 2, 'the first card has Next and Later');
+  const label = () => page.evaluate(() => document.activeElement.textContent.trim());
+  await page.evaluate(() => document.querySelector('[data-lus-card]:not([hidden]) [data-lus-later]').focus());
+  await page.keyboard.press('Tab');
+  assert.equal(await label(), 'Next', 'past the last control comes the first');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await label(), 'Later', 'before the first control comes the last');
+  await page.done();
+});
+
+test('story: closing gives focus back to what opened it', { skip }, async () => {
+  const srv = newSrv({ opener: true });
+  const page = await open(srv);
+  await ready(page);
+  assert.equal(await inDialog(page), true);
+  await page.evaluate(() => window.__widgets['level-up-story'].destroy());
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'outside');
+  await page.done();
+});
+
 test('story: arrows step, but never while typing in a field', { skip }, async () => {
   const srv = newSrv();
   const page = await open(srv);
@@ -198,7 +256,13 @@ test('story: arrows step, but never while typing in a field', { skip }, async ()
   await page.locator('body').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('ArrowRight');
   assert.equal(await shownKind(page), 'numbers');
-  await page.focus('#outside');
+  // The dialog keeps focus, so the field has to be inside it.
+  await page.evaluate(() => {
+    const i = document.createElement('input');
+    i.id = 'inside'; i.setAttribute('aria-label', 'inside');
+    document.querySelector('[data-lus-card]:not([hidden])').appendChild(i);
+  });
+  await page.focus('#inside');
   await page.keyboard.press('ArrowRight');
   assert.equal(await shownKind(page), 'numbers', 'a key typed in a field is the field\'s');
   await page.evaluate(() => document.activeElement.blur());

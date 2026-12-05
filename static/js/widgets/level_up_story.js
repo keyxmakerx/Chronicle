@@ -6,7 +6,8 @@
  * Every control carries an inline handler built Go-side that calls in here, so
  * a boosted navigation that swaps the page in needs no script to run. The
  * widget's own part is small: it asks for the hold when the page opens, renews
- * it while the page stays open, and watches the arrow keys.
+ * it while the page stays open, watches the arrow keys, and keeps keyboard
+ * focus inside the dialog while it is open, giving it back on close.
  */
 (function () {
   'use strict';
@@ -15,7 +16,7 @@
   var C = window.Chronicle;
 
   var RENEW_MS = 30000;
-  var live = null; // { el, timer, onKey }
+  var live = null; // { el, timer, onKey, onTab, onFocusIn, opener }
 
   function rootOf(el) {
     return el && el.closest ? el.closest('[data-lus]') : null;
@@ -144,6 +145,18 @@
     });
   }
 
+  function setHeldText(r, msg) {
+    var t = r.querySelector('[data-lus-held-text]');
+    if (t) t.textContent = msg;
+  }
+
+  // The held line replaces the cards, so focus moves to its way out.
+  function showHeld(r) {
+    r.querySelector('[data-lus-held]').hidden = false;
+    var way = r.querySelector('[data-lus-held] a');
+    if (way) way.focus({ preventScroll: true });
+  }
+
   // Asking again while holding the level-up renews it; the reply says whether
   // another window has it.
   function open(r) {
@@ -153,7 +166,8 @@
     }).then(function (j) {
       if (j && j.held) {
         r.setAttribute('data-state', 'held');
-        r.querySelector('[data-lus-held]').hidden = false;
+        if (j.heldSide === 'foundry') setHeldText(r, 'This level-up is open in Foundry right now.');
+        showHeld(r);
         return;
       }
       if (r.getAttribute('data-state') === 'opening') {
@@ -161,6 +175,37 @@
         show(r, 0);
       }
     });
+  }
+
+  var FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
+
+  // The controls a keyboard can reach now: shown, enabled, not tabindex -1.
+  function reachable(r) {
+    return Array.prototype.filter.call(r.querySelectorAll(FOCUSABLE), function (n) {
+      return !n.disabled && n.getAttribute('tabindex') !== '-1' && n.getClientRects().length > 0;
+    });
+  }
+
+  // Tab wraps inside the dialog: past the last control it goes to the first,
+  // and back from the first to the last. With nothing to reach, focus rests on
+  // the dialog itself.
+  function trapTab(r, e) {
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+    var list = reachable(r);
+    if (!list.length) { e.preventDefault(); r.focus({ preventScroll: true }); return; }
+    var first = list[0];
+    var last = list[list.length - 1];
+    var at = document.activeElement;
+    if (!r.contains(at) || at === r) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus({ preventScroll: true });
+    } else if (e.shiftKey && at === first) {
+      e.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus({ preventScroll: true });
+    }
   }
 
   function typing(t) {
@@ -173,8 +218,12 @@
     if (!live) return;
     if (live.timer) clearInterval(live.timer);
     document.removeEventListener('keydown', live.onKey);
+    document.removeEventListener('keydown', live.onTab);
+    document.removeEventListener('focusin', live.onFocusIn);
     document.documentElement.removeAttribute('data-full-surface');
+    var opener = live.opener;
     live = null;
+    if (opener && opener !== document.body && document.contains(opener) && opener.focus) opener.focus({ preventScroll: true });
   }
 
   C.levelUpStory = { pick: pick, next: next, back: back, later: later, finish: finish };
@@ -183,7 +232,19 @@
     Chronicle.register('level-up-story', {
       init: function (el) {
         stop();
+        var opener = document.activeElement;
         document.documentElement.setAttribute('data-full-surface', '');
+        // The dialog takes focus now, before the hold answers, so a keystroke
+        // never lands on the page behind it.
+        el.setAttribute('tabindex', '-1');
+        el.focus({ preventScroll: true });
+        var onTab = function (e) { trapTab(el, e); };
+        var onFocusIn = function (e) {
+          if (!el.contains(e.target)) {
+            var list = reachable(el);
+            (list[0] || el).focus({ preventScroll: true });
+          }
+        };
         var onKey = function (e) {
           if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
           if (el.getAttribute('data-state') !== 'ready') return;
@@ -196,7 +257,9 @@
           }
         };
         document.addEventListener('keydown', onKey);
-        live = { el: el, onKey: onKey, timer: null };
+        document.addEventListener('keydown', onTab);
+        document.addEventListener('focusin', onFocusIn);
+        live = { el: el, onKey: onKey, onTab: onTab, onFocusIn: onFocusIn, timer: null, opener: opener };
         open(el).then(function () {
           if (live && live.el === el && el.getAttribute('data-state') === 'ready') {
             live.timer = setInterval(function () { open(el).catch(function () {}); }, RENEW_MS);
@@ -204,8 +267,8 @@
         }).catch(function () {
           // A failed open shows the story as read-only rather than a blank page.
           el.setAttribute('data-state', 'held');
-          el.querySelector('[data-lus-held]').textContent = 'This level-up could not be opened. Reload the page to try again.';
-          el.querySelector('[data-lus-held]').hidden = false;
+          setHeldText(el, 'This level-up could not be opened. Reload the page to try again.');
+          showHeld(el);
         });
       },
       destroy: function () { stop(); }
