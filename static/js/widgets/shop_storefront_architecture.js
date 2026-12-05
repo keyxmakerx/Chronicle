@@ -97,8 +97,7 @@ function mix(first, second, ratio) {
 }
 const lighten = (colour, factor) => mix(colour, '#f4e5c7', factor);
 const shade = (colour, factor) => mix(colour, '#201c1a', factor);
-const txt = text => text.replace(/[&<>"']/g, character =>
-  ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'})[character]);
+const txt = text => Chronicle.escapeHtml(String(text));
 
 function rect(x, y, width, height, fill, attrs = '') {
   return `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}" ${attrs}/>`;
