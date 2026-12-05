@@ -244,3 +244,17 @@ test('CalDate.sharedRow: a row is shared only when the months join mid-week', ()
   assert.equal(CalDate.sharedRow(withBand, { y: 1, m: 1 }, { y: 1, m: 2 }), false, 'a band has rows of its own');
   assert.equal(CalDate.sharedRow(withBand, { y: 1, m: 2 }, { y: 1, m: 3 }), false, 'nothing joins a band');
 });
+
+// A negative year counts backwards from year 0, as Calendar.AbsoluteDay does,
+// instead of folding every year before 0 onto year 0. The anchored game-night
+// dates read absoluteDay, so a fold put each night on every negative year.
+// Expected values from Calendar.AbsoluteDay on the fixture calendar.
+test('absoluteDay counts negative years like Calendar.AbsoluteDay', () => {
+  const { CalDate } = loadCalendarMath();
+  assert.equal(CalDate.absoluteDay(cal, -1, 1, 1), -90);
+  assert.equal(CalDate.absoluteDay(cal, -1, 3, 5), -27);
+  assert.equal(CalDate.absoluteDay(cal, -4, 2, 29), -302);
+  assert.equal(CalDate.absoluteDay(cal, -5, 3, 1), -392);
+  assert.equal(CalDate.absoluteDay(cal, -9, 1, 1), -812);
+  assert.equal(CalDate.absoluteDay(cal, 0, 1, 1), 1);
+});

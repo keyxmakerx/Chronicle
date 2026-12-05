@@ -102,6 +102,18 @@
       return Math.floor((year - 1 - r) / e) + 1;
     },
 
+    // leapYearsFrom mirrors Calendar.leapYearsFrom: the leap years in
+    // [year, 0) for a negative year, counted on -year so every division is
+    // on non-negative operands.
+    leapYearsFrom: function (cal, year) {
+      var e = cal.leap_year_every;
+      if (!e || e <= 0 || year >= 0) return 0;
+      var s = CalDate.mod(e - CalDate.mod(cal.leap_year_offset, e), e), n = -year;
+      if (s === 0) return Math.floor(n / e);
+      if (n < s) return 0;
+      return Math.floor((n - s) / e) + 1;
+    },
+
     // absoluteDay mirrors Calendar.AbsoluteDay: leap-aware, and dayIndex's
     // count for every year after 0. Moon phases go through dayIndex, like
     // weekdays, because a real-time calendar's real Moon is anchored to the
@@ -112,6 +124,12 @@
         total = year * CalDate.yearLength(cal);
         var extra = CalDate.leapExtraDays(cal);
         if (extra) total += extra * CalDate.leapYearsBefore(cal, year);
+      } else if (year < 0) {
+        // Counts backwards from year 0, so a negative year is not folded
+        // onto year 0 (the game-night real dates read this).
+        total = year * CalDate.yearLength(cal);
+        var back = CalDate.leapExtraDays(cal);
+        if (back) total -= back * CalDate.leapYearsFrom(cal, year);
       }
       var months = cal.months || [];
       for (var i = 0; i < month1 - 1 && i < months.length; i++) total += CalDate.monthDays(cal, i, year);
@@ -548,7 +566,7 @@
   // tests; the real today is the viewer's own.
   function realAnchor(cal, now) {
     if (CalDate.usesRealTime(cal)) return null;
-    if (!cal.current_year || !cal.current_month || !cal.current_day) return null;
+    if (cal.current_year == null || !cal.current_month || !cal.current_day) return null;
     var t = new Date(now == null ? Date.now() : now);
     return { abs: CalDate.absoluteDay(cal, cal.current_year, cal.current_month, cal.current_day), ms: Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) };
   }
