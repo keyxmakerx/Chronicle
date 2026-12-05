@@ -97,6 +97,8 @@ func TestGoBack_Integration(t *testing.T) {
 		return id
 	}
 	tyne := page(camp, et, "Tyne")
+	secret := page(camp, et, "The Hidden King")
+	exec(t, db, `UPDATE entities SET is_private = 1 WHERE id = ?`, secret)
 	saltreach := page(camp, et, "Saltreach")
 	otherPage := page(other, otherET, "Far away")
 
@@ -113,7 +115,7 @@ func TestGoBack_Integration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sp.Pages != 2 || sp.RowCount == 0 || sp.SizeBytes == 0 {
+	if sp.Pages != 3 || sp.RowCount == 0 || sp.SizeBytes == 0 {
 		t.Errorf("save point summary = %+v", sp)
 	}
 
@@ -125,6 +127,8 @@ func TestGoBack_Integration(t *testing.T) {
 	note := uid(t)
 	exec(t, db, `INSERT INTO notes (id, campaign_id, user_id, title, content) VALUES (?, ?, ?, 'mine', '{}')`, note, camp, user)
 	exec(t, db, `UPDATE entities SET name = 'Still far' WHERE id = ?`, otherPage)
+	// The secret page was renamed and shown to players since.
+	exec(t, db, `UPDATE entities SET name = 'A traveller', is_private = 0 WHERE id = ?`, secret)
 	// Access changed since: the co-DM is a player again, Tyne is hidden, a
 	// player wrote on Tyne, and the player's character is the later page.
 	exec(t, db, `UPDATE campaigns SET settings = ? WHERE id = ?`, `{"accent_color":"#222222"}`, camp)
@@ -134,6 +138,9 @@ func TestGoBack_Integration(t *testing.T) {
 
 	goBack := func(to string) {
 		t.Helper()
+		svc.mu.Lock()
+		svc.lastBack = nil // the wait between presses is not under test here
+		svc.mu.Unlock()
 		if _, err := svc.GoBack(ctx, camp, to, user); err != nil {
 			t.Fatal(err)
 		}
@@ -165,6 +172,12 @@ func TestGoBack_Integration(t *testing.T) {
 	}
 	if got := one(t, db, `SELECT name FROM entities WHERE id = ?`, newer); got != "" {
 		t.Errorf("a page made since should be gone, got %q", got)
+	}
+	if got := one(t, db, `SELECT CONCAT(name, '/', is_private) FROM entities WHERE id = ?`, secret); got != "The Hidden King/1" {
+		t.Errorf("old words come back only under the stricter audience: got %q, want the secret name still hidden", got)
+	}
+	if got := one(t, db, `SELECT JSON_SEARCH(review, 'one', ?) FROM campaign_rewinds WHERE campaign_id = ?`, secret, camp); got == "" {
+		t.Error("a row put back under the stricter audience should be listed for the Director")
 	}
 	if got := one(t, db, `SELECT title FROM notes WHERE id = ?`, note); got != "mine" {
 		t.Error("notes must stay as they are")

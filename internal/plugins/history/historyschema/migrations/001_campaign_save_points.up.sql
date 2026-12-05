@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS campaign_rewinds (
     problem       VARCHAR(500) NOT NULL DEFAULT '',
     started_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     finished_at   DATETIME(3)  NULL,
+    -- review lists the rows whose audience differed between the save point
+    -- and now, which were put back under the stricter of the two, for the
+    -- Director to check (JSON array of {table, id, name}).
+    review        JSON         NULL,
     KEY idx_campaign_rewinds_campaign (campaign_id, started_at),
     CONSTRAINT fk_campaign_rewinds_campaign FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -58,4 +62,15 @@ CREATE TABLE IF NOT EXISTS campaign_history_access (
     created_at  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (campaign_id, user_id),
     CONSTRAINT fk_campaign_history_access_campaign FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Game nights that already had their automatic save point, kept apart from
+-- the save points themselves so pruning an old copy never makes the night
+-- look new again.
+CREATE TABLE IF NOT EXISTS campaign_save_point_occasions (
+    campaign_id CHAR(36)    NOT NULL,
+    occasion    VARCHAR(80) NOT NULL,
+    created_at  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (campaign_id, occasion),
+    CONSTRAINT fk_campaign_save_point_occasions_campaign FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -50,6 +50,7 @@ func (a *App) wireHistory(d historyDeps) {
 	h := history.NewHandler(svc,
 		&historyActivity{audit: d.audit, sheets: d.sheets, entities: d.entities},
 		&historyMembers{campaigns: d.campaigns})
+	h.SetRecorder(historyRecorder{audit: d.audit})
 	h.SetZone(func(ctx context.Context, userID string) *time.Location {
 		u, err := d.auth.GetUser(ctx, userID)
 		if err != nil || u == nil || u.Timezone == nil {
@@ -77,6 +78,16 @@ func (a *App) wireHistory(d historyDeps) {
 			}
 			return out, nil
 		})
+	}
+}
+
+// historyRecorder logs save point actions in the campaign's activity log.
+// A failed log entry never blocks the action, as everywhere else.
+type historyRecorder struct{ audit audit.AuditService }
+
+func (r historyRecorder) Record(ctx context.Context, campaignID, userID, action string, details map[string]any) {
+	if err := r.audit.Log(ctx, &audit.AuditEntry{CampaignID: campaignID, UserID: userID, Action: action, Details: details}); err != nil {
+		slog.Warn("history: could not log a save point action", slog.String("action", action), slog.Any("error", err))
 	}
 }
 

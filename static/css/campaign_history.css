@@ -93,3 +93,4 @@
 @keyframes ch-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ch-spin { animation: none; border-right-color: var(--ch-acc); opacity: 0.6; } }
 @media (pointer: coarse) { .ch-word, .ch .btn-primary, .ch .btn-secondary, .ch .btn-danger { min-height: 2.75rem; } }
+.ch-review { margin: 0.375rem 0 0; padding-left: 1.125rem; font-size: 0.8125rem; color: var(--ch-ink); }

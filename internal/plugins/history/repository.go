@@ -58,6 +58,16 @@ type Rewind struct {
 	Problem       string
 	StartedAt     time.Time
 	FinishedAt    *time.Time
+	// Review lists rows whose audience differed between the save point and
+	// the moment of going back; they were put back under the stricter one.
+	Review []ReviewItem
+}
+
+// ReviewItem is one row the Director should look at after going back.
+type ReviewItem struct {
+	Table string `json:"table"`
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
 }
 
 // Grant is a member besides the Director team who may open the history.
@@ -81,13 +91,15 @@ type Repository interface {
 	SavePointData(ctx context.Context, id string) ([]byte, error)
 	RenameSavePoint(ctx context.Context, campaignID, id, name string) error
 	DeleteSavePoint(ctx context.Context, campaignID, id string) error
-	// PruneGameNight deletes all but the newest keep game-night save points.
-	PruneGameNight(ctx context.Context, campaignID string, keep int) error
-	// HasOccasion reports whether a game night already has its copy.
+	// Prune deletes all but the newest keep save points of one kind.
+	Prune(ctx context.Context, campaignID, kind string, keep int) error
+	// HasOccasion reports whether a game night already had its copy, even one
+	// pruned since; MarkOccasion records that it has.
 	HasOccasion(ctx context.Context, campaignID, occasion string) (bool, error)
+	MarkOccasion(ctx context.Context, campaignID, occasion string) error
 
 	StartRewind(ctx context.Context, r *Rewind) error
-	FinishRewind(ctx context.Context, id, status, problem string, at time.Time) error
+	FinishRewind(ctx context.Context, id, status, problem string, review []ReviewItem, at time.Time) error
 	Rewinds(ctx context.Context, campaignID string, limit int) ([]Rewind, error)
 	// FailInterrupted marks rewinds left running by a stopped server as failed.
 	FailInterrupted(ctx context.Context, at time.Time) error
@@ -209,9 +221,9 @@ func (r *repo) DeleteSavePoint(ctx context.Context, campaignID, id string) error
 	return err
 }
 
-func (r *repo) PruneGameNight(ctx context.Context, campaignID string, keep int) error {
+func (r *repo) Prune(ctx context.Context, campaignID, kind string, keep int) error {
 	rows, err := r.db.QueryContext(ctx, `SELECT id FROM campaign_save_points
-		WHERE campaign_id = ? AND kind = ? ORDER BY created_at DESC LIMIT 1000 OFFSET ?`, campaignID, KindGameNight, keep)
+		WHERE campaign_id = ? AND kind = ? ORDER BY created_at DESC LIMIT 1000 OFFSET ?`, campaignID, kind, keep)
 	if err != nil {
 		return err
 	}
@@ -238,8 +250,13 @@ func (r *repo) PruneGameNight(ctx context.Context, campaignID string, keep int) 
 
 func (r *repo) HasOccasion(ctx context.Context, campaignID, occasion string) (bool, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM campaign_save_points WHERE campaign_id = ? AND occasion = ?`, campaignID, occasion).Scan(&n)
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM campaign_save_point_occasions WHERE campaign_id = ? AND occasion = ?`, campaignID, occasion).Scan(&n)
 	return n > 0, err
+}
+
+func (r *repo) MarkOccasion(ctx context.Context, campaignID, occasion string) error {
+	_, err := r.db.ExecContext(ctx, `INSERT IGNORE INTO campaign_save_point_occasions (campaign_id, occasion) VALUES (?, ?)`, campaignID, occasion)
+	return err
 }
 
 func (r *repo) StartRewind(ctx context.Context, rw *Rewind) error {
@@ -248,17 +265,25 @@ func (r *repo) StartRewind(ctx context.Context, rw *Rewind) error {
 	return err
 }
 
-func (r *repo) FinishRewind(ctx context.Context, id, status, problem string, at time.Time) error {
+func (r *repo) FinishRewind(ctx context.Context, id, status, problem string, review []ReviewItem, at time.Time) error {
 	if len(problem) > 500 {
 		problem = problem[:500]
 	}
-	_, err := r.db.ExecContext(ctx, `UPDATE campaign_rewinds SET status = ?, problem = ?, finished_at = ? WHERE id = ?`, status, problem, at, id)
+	var rv any
+	if len(review) > 0 {
+		b, err := json.Marshal(review)
+		if err != nil {
+			return err
+		}
+		rv = string(b)
+	}
+	_, err := r.db.ExecContext(ctx, `UPDATE campaign_rewinds SET status = ?, problem = ?, review = ?, finished_at = ? WHERE id = ?`, status, problem, rv, at, id)
 	return err
 }
 
 func (r *repo) Rewinds(ctx context.Context, campaignID string, limit int) ([]Rewind, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT rw.id, rw.campaign_id, rw.save_point_id, COALESCE(sp.name, ''), rw.before_id,
-		rw.started_by, COALESCE(u.display_name, ''), rw.status, rw.problem, rw.started_at, rw.finished_at
+		rw.started_by, COALESCE(u.display_name, ''), rw.status, rw.problem, rw.started_at, rw.finished_at, rw.review
 		FROM campaign_rewinds rw
 		LEFT JOIN campaign_save_points sp ON sp.id = rw.save_point_id
 		LEFT JOIN users u ON u.id = rw.started_by
@@ -271,9 +296,15 @@ func (r *repo) Rewinds(ctx context.Context, campaignID string, limit int) ([]Rew
 	for rows.Next() {
 		var rw Rewind
 		var fin sql.NullTime
+		var review sql.NullString
 		if err := rows.Scan(&rw.ID, &rw.CampaignID, &rw.SavePointID, &rw.SavePointName, &rw.BeforeID,
-			&rw.StartedBy, &rw.StartedByName, &rw.Status, &rw.Problem, &rw.StartedAt, &fin); err != nil {
+			&rw.StartedBy, &rw.StartedByName, &rw.Status, &rw.Problem, &rw.StartedAt, &fin, &review); err != nil {
 			return nil, err
+		}
+		if review.Valid && review.String != "" {
+			if err := json.Unmarshal([]byte(review.String), &rw.Review); err != nil {
+				return nil, fmt.Errorf("reading what to check after going back: %w", err)
+			}
 		}
 		if fin.Valid {
 			t := fin.Time

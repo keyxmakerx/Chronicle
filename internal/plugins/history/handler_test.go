@@ -21,24 +21,24 @@ func (g grantRepo) HasGrant(_ context.Context, _, userID string, _ time.Time) (b
 	return g.granted[userID], nil
 }
 
-// Only the Director team and members they let in open the history, and only
-// the Director team goes back, renames, deletes and gives access.
+// Only the Director team and members they let in open the history; the
+// Director team renames and gives access; only the owner goes back and deletes.
 func TestHandlerGuard(t *testing.T) {
 	svc := &Service{repo: grantRepo{granted: map[string]bool{"let-in": true}}, now: time.Now}
 	h := NewHandler(svc, nil, nil)
 	camp := &campaigns.Campaign{ID: "c1"}
 	cases := []struct {
-		name          string
-		user          string
-		cc            *campaigns.CampaignContext
-		see, director bool
+		name                 string
+		user                 string
+		cc                   *campaigns.CampaignContext
+		see, director, owner bool
 	}{
-		{"owner", "o", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RoleOwner}, true, true},
-		{"co-DM", "co", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RolePlayer, IsDmGranted: true}, true, true},
-		{"player", "p", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RolePlayer}, false, false},
-		{"scribe", "s", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RoleScribe}, false, false},
-		{"player let in", "let-in", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RolePlayer}, true, false},
-		{"let in but no longer a member", "let-in", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RoleNone}, false, false},
+		{"owner", "o", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RoleOwner}, true, true, true},
+		{"co-DM", "co", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RolePlayer, IsDmGranted: true}, true, true, false},
+		{"player", "p", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RolePlayer}, false, false, false},
+		{"scribe", "s", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RoleScribe}, false, false, false},
+		{"player let in", "let-in", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RolePlayer}, true, false, false},
+		{"let in but no longer a member", "let-in", &campaigns.CampaignContext{Campaign: camp, MemberRole: campaigns.RoleNone}, false, false, false},
 	}
 	e := echo.New()
 	for _, tc := range cases {
@@ -46,13 +46,17 @@ func TestHandlerGuard(t *testing.T) {
 			c := e.NewContext(httptest.NewRequest("GET", "/", nil), httptest.NewRecorder())
 			c.Set("campaign_context", tc.cc)
 			c.Set("auth_user_id", tc.user)
-			_, err := h.guard(c, false)
+			_, err := h.guard(c, needSee)
 			if (err == nil) != tc.see {
 				t.Errorf("see: err=%v, want allowed=%v", err, tc.see)
 			}
-			_, err = h.guard(c, true)
+			_, err = h.guard(c, needDirector)
 			if (err == nil) != tc.director {
 				t.Errorf("director: err=%v, want allowed=%v", err, tc.director)
+			}
+			_, err = h.guard(c, needOwner)
+			if (err == nil) != tc.owner {
+				t.Errorf("owner (go back, delete): err=%v, want allowed=%v", err, tc.owner)
 			}
 		})
 	}

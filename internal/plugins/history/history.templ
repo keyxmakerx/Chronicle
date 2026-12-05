@@ -28,7 +28,7 @@ templ HistoryPage(v PageView) {
 				<div class="ch-split">
 					<div class="ch-main">
 						@makeForm(v)
-						if v.Director {
+						if v.Owner {
 							<nav class="ch-tabs" aria-label="Show">
 								for _, t := range tabs {
 									if t.key == v.Filter {
@@ -113,6 +113,17 @@ templ historyRow(v PageView, r Row) {
 						<span>Went back to a save point that was later deleted</span>
 					}
 					<div class="ch-sm">{ rewindLine(r.Rewind, v.Loc) }</div>
+					if v.Owner && len(r.Rewind.Review) > 0 {
+						<details class="ch-fold">
+							<summary class="ch-word">Check { plural(len(r.Rewind.Review), "thing", "things") } kept hidden</summary>
+							<p class="ch-th">Who could see these differed between the save point and the moment of going back. Each came back seen by the smaller group; reveal it again if players should see it.</p>
+							<ul class="ch-review">
+								for _, it := range r.Rewind.Review {
+									<li>{ reviewLine(it) }</li>
+								}
+							</ul>
+						</details>
+					}
 				</div>
 			</li>
 		default:
@@ -141,8 +152,8 @@ templ savePointPanel(v PageView, sp *SavePoint) {
 		<p class="ch-sm">
 			@components.Date(sp.CreatedAt.In(v.Loc), timeutil.DateWithTime)
 		</p>
-		<p class="ch-th">Holds { plural(sp.Pages, "page", "pages") } and { plural(sp.Maps, "map", "maps") }.</p>
-		if v.Director {
+		if v.Owner {
+			<p class="ch-th">Holds { plural(sp.Pages, "page", "pages") } and { plural(sp.Maps, "map", "maps") }.</p>
 			if v.Since.Total == 0 {
 				<p>No changes are recorded since then.</p>
 			} else if v.Since.AtLeast {
@@ -165,6 +176,8 @@ templ savePointPanel(v PageView, sp *SavePoint) {
 					<button class="btn-danger text-sm" type="submit">Yes, go back</button>
 				</form>
 			</details>
+		}
+		if v.Director {
 			<div class="ch-words">
 				<details class="ch-fold">
 					<summary class="ch-word">Rename</summary>
@@ -174,6 +187,7 @@ templ savePointPanel(v PageView, sp *SavePoint) {
 						<button class="btn-secondary text-sm" type="submit">Rename</button>
 					</form>
 				</details>
+				if v.Owner && sp.Kind != KindBeforeGoingBack {
 				<details class="ch-fold">
 					<summary class="ch-word">Delete</summary>
 					<form method="post" action={ templ.SafeURL(fmt.Sprintf("%s/save-points/%s/delete", historyURL(v.CC.Campaign.ID), sp.ID)) }>
@@ -182,6 +196,7 @@ templ savePointPanel(v PageView, sp *SavePoint) {
 						<button class="btn-danger text-sm" type="submit">Delete it</button>
 					</form>
 				</details>
+				}
 			</div>
 		}
 	</section>

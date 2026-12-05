@@ -60,13 +60,38 @@ type MemberSource interface {
 	OtherMembers(ctx context.Context, campaignID string) ([]Member, error)
 }
 
+// Recorder writes an entry in the campaign's activity log.
+type Recorder interface {
+	Record(ctx context.Context, campaignID, userID, action string, details map[string]any)
+}
+
 // Handler serves the History page and its actions.
 type Handler struct {
 	svc      *Service
 	activity ActivitySource
 	members  MemberSource
+	recorder Recorder
 	zone     func(ctx context.Context, userID string) *time.Location
 }
+
+// SetRecorder logs save point actions in the campaign's activity log.
+func (h *Handler) SetRecorder(r Recorder) { h.recorder = r }
+
+func (h *Handler) record(c *echo.Context, campaignID, action string, details map[string]any) {
+	if h.recorder != nil {
+		h.recorder.Record(c.Request().Context(), campaignID, auth.GetUserID(c), action, details)
+	}
+}
+
+// Audit actions, written as words by the audit plugin.
+const (
+	actionMade        = "save_point.made"
+	actionRenamed     = "save_point.renamed"
+	actionDeleted     = "save_point.deleted"
+	actionWentBack    = "save_point.went_back"
+	actionAccessGiven = "save_point.access_given"
+	actionAccessTaken = "save_point.access_taken"
+)
 
 // NewHandler wires the service and the page's sources; activity and members
 // may be nil (the page then lists save points only).
@@ -80,9 +105,16 @@ func (h *Handler) SetZone(zone func(ctx context.Context, userID string) *time.Lo
 }
 
 // Director reports whether the viewer is on the Director team: the owner or a
-// co-DM. Only they go back, rename, delete and give access.
+// co-DM. They rename save points and give access.
 func Director(cc *campaigns.CampaignContext) bool {
 	return cc != nil && cc.CanAuthorDmOnly()
+}
+
+// Owner reports whether the viewer owns the campaign. Only the owner goes
+// back, deletes a save point and reads the change list, which is the
+// owner-only activity log.
+func Owner(cc *campaigns.CampaignContext) bool {
+	return cc != nil && cc.MemberRole >= campaigns.RoleOwner
 }
 
 // canSee reports whether the viewer may open the history: the Director team,
@@ -98,12 +130,25 @@ func (h *Handler) canSee(c *echo.Context, cc *campaigns.CampaignContext) (bool, 
 	return h.svc.repo.HasGrant(c.Request().Context(), cc.Campaign.ID, uid, h.svc.now())
 }
 
-func (h *Handler) guard(c *echo.Context, director bool) (*campaigns.CampaignContext, error) {
+// Who an action needs.
+const (
+	needSee = iota
+	needDirector
+	needOwner
+)
+
+func (h *Handler) guard(c *echo.Context, need int) (*campaigns.CampaignContext, error) {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
 		return nil, apperror.NewNotFound("campaign not found")
 	}
-	if director {
+	if need == needOwner {
+		if !Owner(cc) {
+			return nil, apperror.NewForbidden("Only the campaign's owner can do this.")
+		}
+		return cc, nil
+	}
+	if need == needDirector {
 		if !Director(cc) {
 			return nil, apperror.NewForbidden("Only the game master and co-game masters can do this.")
 		}
@@ -130,13 +175,13 @@ func (h *Handler) loc(c *echo.Context) *time.Location {
 
 // Page draws Campaign settings › History.
 func (h *Handler) Page(c *echo.Context) error {
-	cc, err := h.guard(c, false)
+	cc, err := h.guard(c, needSee)
 	if err != nil {
 		return err
 	}
 	ctx := c.Request().Context()
 	v := PageView{
-		CC: cc, CSRF: middleware.GetCSRFToken(c), Director: Director(cc),
+		CC: cc, CSRF: middleware.GetCSRFToken(c), Director: Director(cc), Owner: Owner(cc),
 		Filter: c.QueryParam("show"), Loc: h.loc(c), Now: h.svc.now(),
 	}
 	if v.Points, err = h.svc.repo.SavePoints(ctx, cc.Campaign.ID); err != nil {
@@ -145,10 +190,10 @@ func (h *Handler) Page(c *echo.Context) error {
 	if v.Rewinds, err = h.svc.repo.Rewinds(ctx, cc.Campaign.ID, 50); err != nil {
 		return err
 	}
-	// The change list is the Director team's: it is the activity log, which
-	// only they read. Members they let in see the save points.
+	// The change list is the owner's: it is the activity log, which only the
+	// owner reads. Co-DMs and members let in see the save points.
 	more := false
-	if h.activity != nil && v.Director {
+	if h.activity != nil && v.Owner {
 		viewer := Viewer{UserID: auth.GetUserID(c), Role: cc.VisibilityRole(), Owner: cc.MemberRole >= campaigns.RoleOwner}
 		if v.Activity, more, err = h.activity.Recent(ctx, cc.Campaign.ID, viewer, activityLimit); err != nil {
 			return err
@@ -167,9 +212,11 @@ func (h *Handler) Page(c *echo.Context) error {
 				return err
 			}
 		}
-		v.Progress = h.svc.Progress(cc.Campaign.ID)
-		if v.Progress != nil && (v.Progress.Done || v.Progress.Failed) {
-			h.svc.ClearProgress(cc.Campaign.ID)
+		if v.Owner {
+			v.Progress = h.svc.Progress(cc.Campaign.ID)
+			if v.Progress != nil && (v.Progress.Done || v.Progress.Failed) {
+				h.svc.ClearProgress(cc.Campaign.ID)
+			}
 		}
 	}
 	v.Rows = historyRows(v)
@@ -217,7 +264,7 @@ func changesSince(acts []Activity, at time.Time, more bool) SinceCount {
 // Make saves the campaign as it is now under the name typed. The Director
 // team and anyone they gave the history to may.
 func (h *Handler) Make(c *echo.Context) error {
-	cc, err := h.guard(c, false)
+	cc, err := h.guard(c, needSee)
 	if err != nil {
 		return err
 	}
@@ -228,12 +275,13 @@ func (h *Handler) Make(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	h.record(c, cc.Campaign.ID, actionMade, map[string]any{"name": sp.Name})
 	return redirect(c, historyURL(cc.Campaign.ID)+"?point="+sp.ID)
 }
 
 // Rename changes a save point's name.
 func (h *Handler) Rename(c *echo.Context) error {
-	cc, err := h.guard(c, true)
+	cc, err := h.guard(c, needDirector)
 	if err != nil {
 		return err
 	}
@@ -247,38 +295,54 @@ func (h *Handler) Rename(c *echo.Context) error {
 	if err := h.svc.repo.RenameSavePoint(c.Request().Context(), cc.Campaign.ID, c.Param("sid"), name); err != nil {
 		return err
 	}
+	h.record(c, cc.Campaign.ID, actionRenamed, map[string]any{"name": name})
 	return redirect(c, historyURL(cc.Campaign.ID)+"?point="+c.Param("sid"))
 }
 
 // Delete removes a save point for good. The page asks first.
 func (h *Handler) Delete(c *echo.Context) error {
-	cc, err := h.guard(c, true)
+	cc, err := h.guard(c, needOwner)
 	if err != nil {
 		return err
 	}
-	if err := h.svc.repo.DeleteSavePoint(c.Request().Context(), cc.Campaign.ID, c.Param("sid")); err != nil {
+	ctx := c.Request().Context()
+	sp, err := h.svc.repo.SavePoint(ctx, cc.Campaign.ID, c.Param("sid"))
+	if err != nil {
 		return err
 	}
+	if sp == nil {
+		return apperror.NewNotFound("That save point is gone.")
+	}
+	// The copy made before going back is how going back is undone; Chronicle
+	// deletes old ones itself.
+	if sp.Kind == KindBeforeGoingBack {
+		return apperror.NewBadRequest("This copy is how going back is undone, so it can't be deleted. Chronicle removes old ones by itself.")
+	}
+	if err := h.svc.repo.DeleteSavePoint(ctx, cc.Campaign.ID, sp.ID); err != nil {
+		return err
+	}
+	h.record(c, cc.Campaign.ID, actionDeleted, map[string]any{"name": sp.Name})
 	return redirect(c, historyURL(cc.Campaign.ID))
 }
 
 // Back starts taking the campaign back to a save point and returns to the
 // page, which shows how it is going.
 func (h *Handler) Back(c *echo.Context) error {
-	cc, err := h.guard(c, true)
+	cc, err := h.guard(c, needOwner)
 	if err != nil {
 		return err
 	}
 	if _, err := h.svc.GoBack(c.Request().Context(), cc.Campaign.ID, c.Param("sid"), auth.GetUserID(c)); err != nil {
 		return err
 	}
+	h.record(c, cc.Campaign.ID, actionWentBack, map[string]any{"save_point_id": c.Param("sid")})
 	return redirect(c, historyURL(cc.Campaign.ID))
 }
 
 // Status answers the page's look at how going back is getting on. Once it has
 // finished, it sends the page to reload, which shows the outcome.
 func (h *Handler) Status(c *echo.Context) error {
-	cc, err := h.guard(c, true)
+	cc, err := h.guard(c, needOwner)
 	if err != nil {
 		return err
 	}
@@ -292,7 +356,7 @@ func (h *Handler) Status(c *echo.Context) error {
 
 // Grant gives a member the history for a week, a month or for good.
 func (h *Handler) Grant(c *echo.Context) error {
-	cc, err := h.guard(c, true)
+	cc, err := h.guard(c, needDirector)
 	if err != nil {
 		return err
 	}
@@ -327,18 +391,20 @@ func (h *Handler) Grant(c *echo.Context) error {
 	if err := h.svc.repo.SetGrant(ctx, cc.Campaign.ID, uid, auth.GetUserID(c), until); err != nil {
 		return err
 	}
+	h.record(c, cc.Campaign.ID, actionAccessGiven, map[string]any{"user_id": uid, "for": c.FormValue("for")})
 	return redirect(c, historyURL(cc.Campaign.ID)+"#access")
 }
 
 // Ungrant takes the history back from a member.
 func (h *Handler) Ungrant(c *echo.Context) error {
-	cc, err := h.guard(c, true)
+	cc, err := h.guard(c, needDirector)
 	if err != nil {
 		return err
 	}
 	if err := h.svc.repo.RemoveGrant(c.Request().Context(), cc.Campaign.ID, c.Param("uid")); err != nil {
 		return err
 	}
+	h.record(c, cc.Campaign.ID, actionAccessTaken, map[string]any{"user_id": c.Param("uid")})
 	return redirect(c, historyURL(cc.Campaign.ID)+"#access")
 }
 
@@ -385,6 +451,7 @@ type PageView struct {
 	CC       *campaigns.CampaignContext
 	CSRF     string
 	Director bool
+	Owner    bool
 	Filter   string
 	Loc      *time.Location
 	Now      time.Time

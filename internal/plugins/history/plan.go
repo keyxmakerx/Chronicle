@@ -26,7 +26,7 @@ var notSaved = map[string]bool{
 	"player_changes": true, "player_change_kept_pages": true, "player_change_packs": true,
 	"campaign_rolls":       true,
 	"campaign_save_points": true, "campaign_save_point_parts": true,
-	"campaign_rewinds": true, "campaign_history_access": true,
+	"campaign_rewinds": true, "campaign_history_access": true, "campaign_save_point_occasions": true,
 
 	// Who may get in, and the keys they use. Going back must never give back
 	// access the Director took away.
@@ -86,6 +86,8 @@ var keptColumns = map[string]bool{
 	"visibility": true, "visibility_rules": true, "visibility_override": true,
 	"prior_visibility": true, "is_private": true, "dm_only": true, "hidden": true,
 	"is_visible": true, "shared": true, "owner_user_id": true,
+	"is_hidden": true, "hidden_from_players": true, "hidden_until_begins": true,
+	"players_see": true, "shown": true, "new_pages_hidden": true, "gm_only": true,
 	"link_on": true, "link_token": true,
 	"player_notes": true, "player_notes_html": true,
 }
@@ -124,6 +126,8 @@ type foreignKey struct {
 type schemaInfo struct {
 	Columns map[string][]column
 	Keys    []foreignKey
+	// PK is each table's primary key columns, in order.
+	PK map[string][]string
 }
 
 // tablePlan is how one table's rows are found for a campaign. Where is a SQL

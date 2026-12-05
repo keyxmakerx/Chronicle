@@ -86,7 +86,7 @@ func decodeSnapshot(data []byte) (*snapshot, error) {
 func readSchema(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }) (schemaInfo, error) {
-	s := schemaInfo{Columns: map[string][]column{}}
+	s := schemaInfo{Columns: map[string][]column{}, PK: map[string][]string{}}
 	rows, err := q.QueryContext(ctx, `
 		SELECT c.TABLE_NAME, c.COLUMN_NAME, c.IS_NULLABLE, c.EXTRA
 		FROM information_schema.COLUMNS c
@@ -107,6 +107,25 @@ func readSchema(ctx context.Context, q interface {
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
+		return s, err
+	}
+	pks, err := q.QueryContext(ctx, `
+		SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE
+		WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'PRIMARY'
+		ORDER BY TABLE_NAME, ORDINAL_POSITION`)
+	if err != nil {
+		return s, fmt.Errorf("reading primary keys: %w", err)
+	}
+	for pks.Next() {
+		var table, name string
+		if err := pks.Scan(&table, &name); err != nil {
+			pks.Close()
+			return s, err
+		}
+		s.PK[table] = append(s.PK[table], name)
+	}
+	pks.Close()
+	if err := pks.Err(); err != nil {
 		return s, err
 	}
 	keys, err := q.QueryContext(ctx, `
@@ -166,6 +185,11 @@ func capture(ctx context.Context, db *sql.DB, campaignID string, now time.Time) 
 	}
 
 	for _, t := range plan.Tables {
+		// People's own notes are never put back, so they are not copied:
+		// a save point holds nothing a player wrote for themselves.
+		if t.Kept {
+			continue
+		}
 		rows, err := readRows(ctx, conn,
 			fmt.Sprintf("SELECT %s FROM `%s` t WHERE %s", quoteCols(t.Columns, "t."), t.Name, t.Where),
 			repeatArg(campaignID, t.Args), len(t.Columns))
@@ -181,19 +205,19 @@ func capture(ctx context.Context, db *sql.DB, campaignID string, now time.Time) 
 // transaction: either everything goes back or nothing changes. Kept tables
 // (people's own notes) are left as they are. A column added since the copy
 // was made takes its default; a column or table since removed is skipped.
-func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot) error {
+func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot) ([]ReviewItem, error) {
 	if snap.CampaignID != campaignID {
-		return fmt.Errorf("this save point belongs to another campaign")
+		return nil, fmt.Errorf("this save point belongs to another campaign")
 	}
 	conn, err := db.Conn(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer conn.Close()
 
 	info, err := readSchema(ctx, conn)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	plan := buildPlan(info)
 
@@ -201,7 +225,7 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 	// database's own cascades are switched off for this connection only: they
 	// would also empty tables going back leaves alone (page history, notes).
 	if _, err := conn.ExecContext(ctx, "SET SESSION foreign_key_checks = 0"); err != nil {
-		return err
+		return nil, err
 	}
 	defer func() {
 		// A pooled connection must never go back with key checks off; if
@@ -213,17 +237,17 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
 
-	keep, err := readKept(ctx, tx, info, plan, campaignID)
+	audience, err := readAudience(ctx, tx, info, plan, campaignID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	refs, err := readReferenced(ctx, tx, info, plan, campaignID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	for i := len(plan.Tables) - 1; i >= 0; i-- {
@@ -231,10 +255,8 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 		if t.Kept {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx,
-			fmt.Sprintf("DELETE t FROM `%s` t WHERE %s", t.Name, t.Where),
-			repeatArg(campaignID, t.Args)...); err != nil {
-			return fmt.Errorf("clearing %s: %w", t.Name, err)
+		if err := clearTable(ctx, tx, t, info.PK[t.Name], campaignID); err != nil {
+			return nil, fmt.Errorf("clearing %s: %w", t.Name, err)
 		}
 	}
 
@@ -242,26 +264,26 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 	for _, t := range plan.Tables {
 		live[t.Name] = t
 	}
-	for _, st := range snap.Tables {
+	var review []ReviewItem
+	for k := range snap.Tables {
+		st := &snap.Tables[k]
 		t, ok := live[st.Name]
 		if !ok || t.Kept || len(st.Rows) == 0 {
 			continue
 		}
-		if err := insertRows(ctx, tx, st, t.Columns); err != nil {
-			return fmt.Errorf("putting back %s: %w", st.Name, err)
+		review = mergeAudience(st, audience[st.Name], review)
+		if err := insertRows(ctx, tx, *st, t.Columns); err != nil {
+			return nil, fmt.Errorf("putting back %s: %w", st.Name, err)
 		}
 	}
 
 	if err := settleReferences(ctx, tx, campaignID, refs); err != nil {
-		return err
-	}
-	if err := putKeptBack(ctx, tx, keep); err != nil {
-		return err
+		return nil, err
 	}
 
 	var nowSettings sql.NullString
 	if err := tx.QueryRowContext(ctx, "SELECT settings FROM campaigns WHERE id = ? FOR UPDATE", campaignID).Scan(&nowSettings); err != nil {
-		return fmt.Errorf("reading the campaign's settings: %w", err)
+		return nil, fmt.Errorf("reading the campaign's settings: %w", err)
 	}
 	sets := make([]string, 0, len(campaignRowColumns))
 	args := make([]any, 0, len(campaignRowColumns)+1)
@@ -273,7 +295,7 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 		if name == "settings" {
 			merged, err := mergeSettings(v, nowSettings)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			v = merged
 		}
@@ -283,10 +305,13 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 	if len(sets) > 0 {
 		args = append(args, campaignID)
 		if _, err := tx.ExecContext(ctx, "UPDATE campaigns SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...); err != nil {
-			return fmt.Errorf("putting back the campaign's details: %w", err)
+			return nil, fmt.Errorf("putting back the campaign's details: %w", err)
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return review, nil
 }
 
 // insertRows writes a table's saved rows back, many to a statement, using

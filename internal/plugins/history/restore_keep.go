@@ -8,72 +8,237 @@ import (
 	"strings"
 )
 
-// keptRows are the current values of keptColumns for one table, by row id,
-// read before going back and written again after.
-type keptRows struct {
-	Table   string
+// audienceNow is, for one table going back replaces, the current values of
+// its audience columns (and players' notes), by primary key.
+type audienceNow struct {
 	Columns []string
-	Rows    [][]cell // id first, then Columns
+	PK      []string
+	Rows    map[string][]cell
 }
 
-// readKept reads keptColumns of every row that going back will replace.
-func readKept(ctx context.Context, tx *sql.Tx, info schemaInfo, plan savePlan, campaignID string) ([]keptRows, error) {
-	var out []keptRows
+// readAudience reads, before anything is deleted, who may see each row going
+// back will replace, keyed by the table's primary key, so tables with no id
+// column are covered too.
+func readAudience(ctx context.Context, tx *sql.Tx, info schemaInfo, plan savePlan, campaignID string) (map[string]*audienceNow, error) {
+	out := map[string]*audienceNow{}
 	for _, t := range plan.Tables {
-		if t.Kept {
+		pk := info.PK[t.Name]
+		if t.Kept || len(pk) == 0 {
 			continue
 		}
-		hasID := false
 		var cols []string
 		for _, c := range info.Columns[t.Name] {
-			hasID = hasID || c.Name == "id"
 			if keptColumns[c.Name] && !c.Generated {
 				cols = append(cols, c.Name)
 			}
 		}
-		if !hasID || len(cols) == 0 {
+		if len(cols) == 0 {
 			continue
 		}
 		rows, err := readRows(ctx, tx,
-			fmt.Sprintf("SELECT t.`id`, %s FROM `%s` t WHERE %s", quoteCols(cols, "t."), t.Name, t.Where),
-			repeatArg(campaignID, t.Args), len(cols)+1)
+			fmt.Sprintf("SELECT %s, %s FROM `%s` t WHERE %s", quoteCols(pk, "t."), quoteCols(cols, "t."), t.Name, t.Where),
+			repeatArg(campaignID, t.Args), len(pk)+len(cols))
 		if err != nil {
 			return nil, fmt.Errorf("reading who may see %s: %w", t.Name, err)
 		}
-		out = append(out, keptRows{Table: t.Name, Columns: cols, Rows: rows})
+		a := &audienceNow{Columns: cols, PK: pk, Rows: make(map[string][]cell, len(rows))}
+		for _, r := range rows {
+			a.Rows[pkKey(r[:len(pk)])] = r[len(pk):]
+		}
+		out[t.Name] = a
 	}
 	return out, nil
 }
 
-// putKeptBack writes the kept values again on the rows that are back; a row
-// that did not exist in the save point is gone and is skipped.
-func putKeptBack(ctx context.Context, tx *sql.Tx, keep []keptRows) error {
-	for _, k := range keep {
-		if len(k.Rows) == 0 {
+func pkKey(cells []cell) string {
+	parts := make([]string, len(cells))
+	for i, c := range cells {
+		parts[i] = string(c.V)
+	}
+	return strings.Join(parts, "\x00")
+}
+
+// maxReview bounds the list of rows to check after going back.
+const maxReview = 200
+
+// mergeAudience changes the save point's rows of one table, before they are
+// written back, so that each row that exists now is shown to no one who
+// could not see it both at the save point and now: the stricter of the two
+// audiences wins, column by column, and the visibility columns as one group.
+// Owners, share link tokens and players' notes stay as they are now. Rows
+// whose audience differed are returned for the Director to check.
+func mergeAudience(st *snapTable, a *audienceNow, review []ReviewItem) []ReviewItem {
+	if a == nil {
+		return review
+	}
+	col := map[string]int{}
+	for i, c := range st.Columns {
+		col[c] = i
+	}
+	pkIdx := make([]int, len(a.PK))
+	for i, c := range a.PK {
+		j, ok := col[c]
+		if !ok {
+			return review
+		}
+		pkIdx[i] = j
+	}
+	nameIdx := -1
+	for _, c := range []string{"name", "title", "label"} {
+		if j, ok := col[c]; ok {
+			nameIdx = j
+			break
+		}
+	}
+	for _, row := range st.Rows {
+		key, ok := rowKey(row, pkIdx)
+		if !ok {
 			continue
 		}
-		sets := make([]string, len(k.Columns))
-		for i, c := range k.Columns {
-			sets[i] = "`" + c + "` = ?"
+		now, ok := a.Rows[pkKey(key)]
+		if !ok || !mergeRow(row, col, a.Columns, now) || len(review) >= maxReview {
+			continue
 		}
-		stmt, err := tx.PrepareContext(ctx, fmt.Sprintf("UPDATE `%s` SET %s WHERE `id` = ?", k.Table, strings.Join(sets, ", ")))
-		if err != nil {
-			return fmt.Errorf("keeping who may see %s: %w", k.Table, err)
+		item := ReviewItem{Table: st.Name, ID: pkKey(key)}
+		if nameIdx >= 0 && nameIdx < len(row) && !row[nameIdx].Null {
+			item.Name = truncateRunes(string(row[nameIdx].V), 120)
 		}
-		for _, r := range k.Rows {
-			args := make([]any, 0, len(r))
-			for _, c := range r[1:] {
-				args = append(args, cellArg(c))
-			}
-			args = append(args, cellArg(r[0]))
-			if _, err := stmt.ExecContext(ctx, args...); err != nil {
-				stmt.Close()
-				return fmt.Errorf("keeping who may see %s: %w", k.Table, err)
-			}
-		}
-		stmt.Close()
+		review = append(review, item)
 	}
-	return nil
+	return review
+}
+
+func rowKey(row []cell, idx []int) ([]cell, bool) {
+	key := make([]cell, len(idx))
+	for i, j := range idx {
+		if j >= len(row) {
+			return nil, false
+		}
+		key[i] = row[j]
+	}
+	return key, true
+}
+
+// mergeRow applies the stricter-audience rule to one row and reports whether
+// its audience differed.
+func mergeRow(row []cell, col map[string]int, cols []string, now []cell) bool {
+	differed := false
+	saved := func(name string) (cell, int, bool) {
+		j, ok := col[name]
+		if !ok || j >= len(row) {
+			return cell{}, -1, false
+		}
+		return row[j], j, true
+	}
+	nowOf := map[string]cell{}
+	for i, c := range cols {
+		nowOf[c] = now[i]
+	}
+	// The visibility group comes whole from the stricter moment.
+	group := []string{"visibility", "visibility_override", "visibility_rules"}
+	groupDiffers, sRank, nRank := false, -1, -1
+	for _, g := range group {
+		s, _, ok := saved(g)
+		n, has := nowOf[g]
+		if !ok || !has {
+			continue
+		}
+		if !sameCell(s, n) {
+			groupDiffers = true
+		}
+		if g != "visibility_rules" {
+			sRank = max(sRank, visibilityRank(s))
+			nRank = max(nRank, visibilityRank(n))
+		}
+	}
+	hideUnsure := false
+	if groupDiffers {
+		differed = true
+		useSaved := sRank > nRank
+		hideUnsure = sRank == nRank
+		if !useSaved {
+			for _, g := range group {
+				if _, j, ok := saved(g); ok {
+					if n, has := nowOf[g]; has {
+						row[j] = n
+					}
+				}
+			}
+		}
+	}
+	for _, c := range cols {
+		s, j, ok := saved(c)
+		if !ok {
+			continue
+		}
+		n := nowOf[c]
+		switch {
+		case hideFlags[c]:
+			if hideUnsure {
+				row[j] = cell{V: []byte("1")}
+				differed = true
+			} else if !sameCell(s, n) {
+				differed = true
+				if truthy(n) {
+					row[j] = n
+				}
+			}
+		case showFlags[c]:
+			if !sameCell(s, n) {
+				differed = true
+				if !truthy(n) {
+					row[j] = n
+				}
+			}
+		case c == "visibility" || c == "visibility_override" || c == "visibility_rules":
+			// Settled with the group above.
+		default:
+			row[j] = n
+		}
+	}
+	return differed
+}
+
+// hideFlags are columns where 1 hides the row from players; showFlags where 1
+// shows it.
+var hideFlags = map[string]bool{
+	"dm_only": true, "gm_only": true, "hidden": true, "hidden_from_players": true,
+	"hidden_until_begins": true, "is_hidden": true, "is_private": true, "new_pages_hidden": true,
+}
+var showFlags = map[string]bool{
+	"is_visible": true, "link_on": true, "players_see": true, "shown": true, "shared": true,
+}
+
+// visibilityRank orders visibility values from open (0) to closed (3). A
+// value not listed counts as closed, so a new kind of audience is never
+// treated as more open than it is.
+func visibilityRank(c cell) int {
+	if c.Null {
+		return 0
+	}
+	switch strings.ToLower(string(c.V)) {
+	case "", "default", "everyone", "public", "published", "players", "all":
+		return 0
+	case "unlisted", "character", "custom", "some", "members":
+		return 2
+	}
+	return 3
+}
+
+func truthy(c cell) bool {
+	return !c.Null && len(c.V) > 0 && string(c.V) != "0"
+}
+
+func sameCell(a, b cell) bool {
+	return a.Null == b.Null && string(a.V) == string(b.V)
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 // referenced is the set of values of one column of a table going back
@@ -205,4 +370,36 @@ func mergeSettings(saved cell, now sql.NullString) (cell, error) {
 		return saved, err
 	}
 	return cell{V: b}, nil
+}
+
+// clearTable deletes the campaign's rows of one table. It first reads their
+// primary keys (a plain read takes no locks), then deletes by key, so only
+// the campaign's own rows are locked, never other campaigns' rows a scan of
+// an unindexed column would pass over.
+func clearTable(ctx context.Context, tx *sql.Tx, t tablePlan, pk []string, campaignID string) error {
+	if len(pk) == 0 {
+		_, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE t FROM `%s` t WHERE %s", t.Name, t.Where), repeatArg(campaignID, t.Args)...)
+		return err
+	}
+	rows, err := readRows(ctx, tx, fmt.Sprintf("SELECT %s FROM `%s` t WHERE %s", quoteCols(pk, "t."), t.Name, t.Where),
+		repeatArg(campaignID, t.Args), len(pk))
+	if err != nil {
+		return err
+	}
+	const chunk = 500
+	one := "(" + strings.TrimSuffix(strings.Repeat("?,", len(pk)), ",") + ")"
+	for i := 0; i < len(rows); i += chunk {
+		part := rows[i:min(i+chunk, len(rows))]
+		args := make([]any, 0, len(part)*len(pk))
+		for _, r := range part {
+			for _, c := range r {
+				args = append(args, cellArg(c))
+			}
+		}
+		in := strings.TrimSuffix(strings.Repeat(one+",", len(part)), ",")
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM `%s` WHERE (%s) IN (%s)", t.Name, quoteCols(pk, ""), in), args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
