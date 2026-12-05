@@ -39,7 +39,8 @@ func (h *Handler) Get(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, doc)
+	// A Scribe reads the tables but not the ones marked for the Director only.
+	return c.JSON(http.StatusOK, doc.ForViewer(cc.CanAuthorDmOnly()))
 }
 
 // Put replaces the campaign's whole set of tables.
@@ -88,7 +89,8 @@ const (
 )
 
 // canRead lets scribes read the tables (they edit pages and use the roller
-// there) as well as the DM team; writes stay DM-team only.
+// there) as well as the DM team; writes stay DM-team only. Which tables a
+// reader gets is decided per table by Document.ForViewer.
 func canRead(cc *campaigns.CampaignContext) bool {
 	return cc.MemberRole >= campaigns.RoleScribe || cc.CanAuthorDmOnly()
 }

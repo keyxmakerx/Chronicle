@@ -40,6 +40,11 @@ func RequireAuth(service AuthService) echo.MiddlewareFunc {
 				return guestFenced(c, session.GuestCampaignID)
 			}
 
+			// Held provider sign-ins must be decided before anything else.
+			if session.SignInReview && !heldReviewExempt(c.Request().URL.Path) {
+				return heldReviewRequired(c)
+			}
+
 			// Store session data in context for downstream handlers.
 			c.Set(contextKeySession, session)
 			c.Set(contextKeyUserID, session.UserID)
@@ -47,6 +52,36 @@ func RequireAuth(service AuthService) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+// heldReviewExempt lists what stays reachable while sign-ins are held: the
+// review page and its actions, and the ways out (sign out, static files the
+// page needs).
+func heldReviewExempt(p string) bool {
+	if p == signInCheckPath || strings.HasPrefix(p, signInCheckPath+"/") || p == "/logout" {
+		return true
+	}
+	return p == "/static" || strings.HasPrefix(p, "/static/")
+}
+
+// heldReviewRequired answers a request that has to wait for the review page.
+// Only GET navigations carry their destination, as with login redirects.
+func heldReviewRequired(c *echo.Context) error {
+	if isAPIRequest(c) {
+		return c.JSON(http.StatusForbidden, map[string]string{
+			"error":   "sign_in_review",
+			"message": "Check your sign-in methods first: reload the page.",
+		})
+	}
+	target := signInCheckPath
+	if m := c.Request().Method; m == http.MethodGet || m == http.MethodHead {
+		target = signInCheckHref(c.Request().URL.RequestURI())
+	}
+	if isHTMXRequest(c) {
+		c.Response().Header().Set("HX-Redirect", target)
+		return c.NoContent(http.StatusNoContent)
+	}
+	return c.Redirect(http.StatusSeeOther, target)
 }
 
 // handleUnauthenticated returns the appropriate response for unauthenticated

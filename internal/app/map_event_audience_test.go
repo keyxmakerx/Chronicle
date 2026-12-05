@@ -11,6 +11,8 @@
 package app
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
@@ -167,5 +169,50 @@ func TestPublishTokenEvent_NeverCarriesAudienceLists(t *testing.T) {
 	}
 	if len(bus.last.AllowedUsers) != 0 || len(bus.last.DeniedUsers) != 0 {
 		t.Errorf("token events should never carry audience lists; got allowed=%v denied=%v", bus.last.AllowedUsers, bus.last.DeniedUsers)
+	}
+}
+
+// A token event players receive must not name its linked page: their clients
+// refetch the filtered token list for that, while the Director's copy keeps it.
+func TestPublishTokenEvent_PlayersNeverGetThePageLink(t *testing.T) {
+	page := "page-1"
+	cases := []struct {
+		name     string
+		hidden   bool
+		wantLink bool
+	}{
+		{"everyone-visible token drops the link", false, false},
+		{"Director-only token keeps it", true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := &captureBus{}
+			a := &mapEventPublisherAdapter{bus: bus, shadows: fixedShadowLookup{}, fog: fixedFogLookup{}}
+			tok := &maps.Token{ID: "t1", IsHidden: tc.hidden, EntityID: &page}
+			a.PublishTokenEvent("updated", "camp-1", tok)
+			if bus.last == nil {
+				t.Fatal("expected Publish to be called")
+			}
+			if got := strings.Contains(string(bus.last.Payload), page); got != tc.wantLink {
+				t.Errorf("payload has page link = %v, want %v: %s", got, tc.wantLink, bus.last.Payload)
+			}
+			if tok.EntityID == nil {
+				t.Error("the caller's token was changed")
+			}
+		})
+	}
+}
+
+// Tokens share pins' page-visibility check only if route setup wires it;
+// without it every player loses every token's page link.
+func TestRoutes_WiresTokenPageGate(t *testing.T) {
+	src, err := os.ReadFile("routes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	i := strings.Index(s, "drawingService := maps.NewDrawingService(drawingRepo)")
+	if i < 0 || !strings.Contains(s[i:i+600], "SetEntityVisibilityGate(&entityVisibilityFilterAdapter{svc: entityService})") {
+		t.Error("routes.go no longer gives the drawing service the page-visibility gate")
 	}
 }

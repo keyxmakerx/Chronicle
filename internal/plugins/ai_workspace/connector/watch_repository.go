@@ -260,8 +260,9 @@ func scanKeyRows(rows *sql.Rows) ([]KeyRow, error) {
 		var k KeyRow
 		var privacy string
 		var lastUsed, revoked, paused sql.NullTime
+		var pausedBy, pausedLevel sql.NullString
 		if err := rows.Scan(&k.ID, &k.CampaignID, &k.UserID, &k.KeyHash, &k.KeyHint, &privacy,
-			&k.CanAsk, &k.ClientName, &k.CreatedAt, &k.ExpiresAt, &lastUsed, &revoked, &paused, &k.ForPlayer,
+			&k.CanAsk, &k.ClientName, &k.CreatedAt, &k.ExpiresAt, &lastUsed, &revoked, &paused, &k.ForPlayer, &pausedBy, &pausedLevel,
 			&k.CampaignName, &k.PersonName, &k.CallsToday, &k.CallsTotal); err != nil {
 			return nil, dbError("reading key", err)
 		}
@@ -273,6 +274,7 @@ func scanKeyRows(rows *sql.Rows) ([]KeyRow, error) {
 		if paused.Valid {
 			t := paused.Time
 			k.PausedAt = &t
+			k.PausedBy, k.PausedLevel = pausedBy.String, PauseLevel(pausedLevel.String)
 		}
 		k.KeyHash = ""
 		out = append(out, k)

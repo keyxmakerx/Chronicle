@@ -285,6 +285,7 @@ func mapEntityTypes(types []entities.EntityType, notes func(entities.EntityType)
 			Name:           t.Name,
 			Slug:           t.Slug,
 			PresetCategory: preset,
+			NewPages:       newPagesWords(t),
 			Fields:         fieldLines(t.Fields, names, notes(t)),
 		})
 	}
@@ -435,4 +436,13 @@ func fieldLines(defs []entities.FieldDefinition, typeNames map[int]string, notes
 		out = append(out, line)
 	}
 	return out
+}
+
+// newPagesWords is how the category says its new pages start, in the words
+// the owner's setting uses.
+func newPagesWords(t entities.EntityType) string {
+	if t.NewPagesHidden() {
+		return "hidden from players"
+	}
+	return "visible to players"
 }

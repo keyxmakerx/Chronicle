@@ -1,6 +1,7 @@
 package rolltables
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,6 +137,45 @@ func TestHandler_ManageGating(t *testing.T) {
 			}
 			if rec.Body.Len() != 0 {
 				t.Errorf("a refused request drew something")
+			}
+		})
+	}
+}
+
+// A Scribe's read leaves out Director-only tables; the DM team reads them all.
+func TestHandler_GetHidesDMOnlyTablesBelowDirector(t *testing.T) {
+	body := `{"tables":[` +
+		`{"id":"loot","name":"Loot","entries":[{"name":"Gold","weight":1}]},` +
+		`{"id":"twists","name":"Twists","visibility":"dm_only","entries":[{"name":"Betrayal","weight":1}]}]}`
+	tests := []struct {
+		name string
+		cc   *campaigns.CampaignContext
+		want []string
+	}{
+		{"scribe", ctxFor(campaigns.RoleScribe, false), []string{"loot"}},
+		{"scribe with dm access", ctxFor(campaigns.RoleScribe, true), []string{"loot", "twists"}},
+		{"owner", ctxFor(campaigns.RoleOwner, false), []string{"loot", "twists"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewHandler(NewService(newFakeRepo()))
+			if _, err := call(h, http.MethodPut, ctxFor(campaigns.RoleOwner, false), body); err != nil {
+				t.Fatal(err)
+			}
+			rec, err := call(h, http.MethodGet, tt.cc, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc Document
+			if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, tb := range doc.Tables {
+				got = append(got, tb.ID)
+			}
+			if strings.Join(got, ",") != strings.Join(tt.want, ",") {
+				t.Errorf("tables = %v, want %v", got, tt.want)
 			}
 		})
 	}

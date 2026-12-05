@@ -179,8 +179,11 @@ func (s *stashService) heroLog(ctx context.Context, campaignID string, a Actor, 
 		e := LogEntry{Note: true, NoteID: n.ID, Before: n.Body, DirectorOnly: n.DirectorOnly, At: n.CreatedAt,
 			CanDelete: a.IsOwner() || n.AuthorID == a.UserID}
 		if n.ItemID != "" {
-			if it, err := s.Directory.GetEntity(ctx, campaignID, n.ItemID); err == nil && it != nil {
-				e.About = it.Name
+			// Same viewer rule as the other log lines: a hidden item is not named.
+			if ok, err := s.viewable(ctx, campaignID, a, n.ItemID); err == nil && ok {
+				if it, err := s.Directory.GetEntity(ctx, campaignID, n.ItemID); err == nil && it != nil {
+					e.About = it.Name
+				}
 			}
 		}
 		entries = append(entries, e)

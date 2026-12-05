@@ -64,6 +64,9 @@ type entityTypeView struct {
 	Name           string
 	Slug           string
 	PresetCategory string
+	// NewPages says how a page made in this category starts: the category's
+	// own setting, so a page that leaves `visibility:` out takes it.
+	NewPages string
 	// Fields are the category's sheet fields, one line each: the key the
 	// AI writes under `fields:` and what value it takes.
 	Fields []string
@@ -159,7 +162,7 @@ The pages in my campaign, by type. Ask a ` + "`" + `what: page` + "`" + ` lookup
 ## My campaign's entity types
 
 {{ range .EntityTypes }}
-- **{{ .Name }}** (slug: ` + "`" + `{{ .Slug }}` + "`" + `){{ if .PresetCategory }} — preset: {{ .PresetCategory }}{{ end }}{{ if .Layouts }} — layouts: {{ join .Layouts ", " }}{{ end }}
+- **{{ .Name }}** (slug: ` + "`" + `{{ .Slug }}` + "`" + `){{ if .PresetCategory }} — preset: {{ .PresetCategory }}{{ end }} — new pages start {{ .NewPages }}{{ if .Layouts }} — layouts: {{ join .Layouts ", " }}{{ end }}
 {{- if .Fields }}{{ range .Fields }}
   - {{ . }}{{ end }}{{ end }}
 {{ end }}
@@ -210,7 +213,9 @@ The body of the page in markdown.
 ` + "```" + `
 
 Valid ` + "`" + `type` + "`" + ` values are the slugs listed above. ` + "`" + `visibility` + "`" + ` is ` + "`" + `public` + "`" + ` (everyone
-sees it) or ` + "`" + `private` + "`" + ` (hidden from players; ` + "`" + `dm_only` + "`" + ` means the same). Events, pins and map
+sees it) or ` + "`" + `private` + "`" + ` (hidden from players; ` + "`" + `dm_only` + "`" + ` means the same). Leave it out on a new page and the page starts
+as its category's setting says (each type above says "new pages start hidden from players" or
+"visible to players"); write it only when this page should differ. Events, pins and map
 sketches take the same words, and also ` + "`" + `everyone` + "`" + `; a note says who it is shared with in
 ` + "`" + `share:` + "`" + ` instead (` + "`" + `private` + "`" + `, ` + "`" + `gm` + "`" + ` or ` + "`" + `party` + "`" + `). ` + "`" + `tags` + "`" + ` is optional; use the campaign's
 existing tag vocabulary where possible; a tag that doesn't exist yet is made. On

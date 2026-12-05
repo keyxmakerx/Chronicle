@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/widgets/tags"
 )
 
@@ -46,11 +47,13 @@ func TestUpdateTag_NameIsOptional(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &storedTagRepo{}
-			h := NewTagAPIHandler(nil, tags.NewTagService(repo), nil, nil)
+			// The stored tag is Director-only, so the caller is the owner.
+			h := NewTagAPIHandler(nil, tags.NewTagService(repo), nil, gateCampaignSvc{role: campaigns.RoleOwner})
 			req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(tt.body))
 			req.Header.Set("Content-Type", "application/json")
 			c := echo.New().NewContext(req, httptest.NewRecorder())
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "tagId", Value: "7"}})
+			c.Set(apiKeyContextKey, &APIKey{ID: synthKeySessionID, CampaignID: "camp-1", UserID: "u-1"})
 
 			err := h.UpdateTag(c)
 			if tt.wantErr {

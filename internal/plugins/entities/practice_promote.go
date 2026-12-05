@@ -72,14 +72,15 @@ type PracticePromotion struct {
 // table. private is decided by the caller, who knows whose creation this is.
 func createHeroPage(ctx context.Context, pages interface {
 	Create(ctx context.Context, campaignID, userID string, input CreateEntityInput) (*Entity, error)
-}, campaignID, createdBy, name string, target *EntityType, fields map[string]any, owner *string, private bool) (*Entity, error) {
+}, campaignID, createdBy, name string, target *EntityType, fields map[string]any, owner *string, private, chosen bool) (*Entity, error) {
 	return pages.Create(ctx, campaignID, createdBy, CreateEntityInput{
-		Name:         name,
-		EntityTypeID: target.ID,
-		IsPrivate:    private,
-		FieldsData:   fields,
-		Playable:     true,
-		OwnerUserID:  owner,
+		Name:          name,
+		EntityTypeID:  target.ID,
+		IsPrivate:     private,
+		PrivacyChosen: chosen,
+		FieldsData:    fields,
+		Playable:      true,
+		OwnerUserID:   owner,
 	})
 }
 
@@ -261,7 +262,7 @@ func (s *practiceService) Promote(ctx context.Context, campaignID, id string, ac
 	}
 	carryLevel(fields, claimed.Level, target)
 	owner := claimed.UserID
-	made, err := createHeroPage(ctx, s.deps.Pages, campaignID, claimed.UserID, claimed.Name, target, fields, &owner, false)
+	made, err := createHeroPage(ctx, s.deps.Pages, campaignID, claimed.UserID, claimed.Name, target, fields, &owner, false, true)
 	if err != nil {
 		s.restore(keep, claimed)
 		return nil, err

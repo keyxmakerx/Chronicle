@@ -53,7 +53,7 @@ func TestAuthenticateKeyForWS_AddressRules(t *testing.T) {
 		{"198.51.100.9", false},
 		{"", false},
 	} {
-		_, _, _, _, err := svc.AuthenticateKeyForWS(context.Background(), rawKey, tc.ip)
+		_, _, _, _, err := svc.AuthenticateKeyForWS(context.Background(), rawKey, tc.ip, "")
 		if (err == nil) != tc.wantOK {
 			t.Errorf("from %q: err = %v, want allowed %v", tc.ip, err, tc.wantOK)
 		}

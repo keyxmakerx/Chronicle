@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 # A new push to a pull request cancels that PR's run still in progress, so a
 # burst of fixes does not queue behind runs nobody will read. On main a run in
@@ -692,6 +691,10 @@ jobs:
     needs: [test, js, lint, security]
     # Only push images on main branch pushes, tags, or manual dispatch — not PRs.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # The only job that writes to the registry; every other job stays read-only.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
 

@@ -44,6 +44,7 @@ func RegisterCampaignRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.Camp
 	cg.POST("/api-keys", h.CreateKey, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.PUT("/api-keys/:keyID/toggle", h.ToggleKey, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.DELETE("/api-keys/:keyID", h.RevokeKey, campaigns.RequireRole(campaigns.RoleOwner))
+	registerKeyDeviceRoutes(cg, h)
 
 	// Sync status embed (owner only — used by dashboard sync status block).
 	cg.GET("/sync-status", h.SyncStatusEmbed, campaigns.RequireRole(campaigns.RoleOwner))
@@ -122,6 +123,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	v1Multipart := e.Group("/api/v1",
 		RequireAuthOrAPIKey(authSvc, campaignSvc, syncSvc),
 		RequireKeyOwnerStillOwner(campaignSvc, syncSvc),
+		RequireSessionCSRF(),
 		RequireSyncAPIAddon(addonChecker),
 		RateLimit(syncSvc),
 	)
@@ -204,10 +206,11 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	calGroup.GET("/calendars", calAPI.ListCalendars, RequirePermission(PermRead))
 	calGroup.GET("/calendar", calAPI.GetCalendar, RequirePermission(PermRead))
 	calGroup.GET("/calendar/date", calAPI.GetCurrentDate, RequirePermission(PermRead))
-	// Applied-date confirm: same auth + permission as the GET above — real
-	// Bearer keys only, see ConfirmDate's doc comment for the
-	// synthetic-session-key rejection.
-	calGroup.POST("/calendar/date/confirm", calAPI.ConfirmDate, RequirePermission(PermRead))
+	// Applied-date confirm writes the applied-date marker, so it needs the
+	// write permission every Foundry connect key carries; real Bearer keys
+	// only, see ConfirmDate's doc comment for the synthetic-session-key
+	// rejection.
+	calGroup.POST("/calendar/date/confirm", calAPI.ConfirmDate, RequirePermission(PermWrite))
 	calGroup.GET("/calendar/seasons", calAPI.GetSeasons, RequirePermission(PermRead))
 	calGroup.GET("/calendar/moons", calAPI.GetMoons, RequirePermission(PermRead))
 	calGroup.GET("/calendar/eras", calAPI.GetEras, RequirePermission(PermRead))
@@ -464,4 +467,13 @@ func (a addonRoutes) PATCH(path string, h echo.HandlerFunc, m ...echo.Middleware
 
 func (a addonRoutes) DELETE(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo {
 	return a.g.DELETE(path, h, a.with(m)...)
+}
+
+// registerKeyDeviceRoutes mounts the owner-only commands on a key's Foundry
+// world lock. Split out so a test can mount them behind a chosen role.
+func registerKeyDeviceRoutes(cg *echo.Group, h *Handler) {
+	owner := campaigns.RequireRole(campaigns.RoleOwner)
+	cg.POST("/api-keys/:keyID/device/allow", h.AllowKeyDevice, owner)
+	cg.POST("/api-keys/:keyID/device/dismiss", h.DismissKeyDevice, owner)
+	cg.POST("/api-keys/:keyID/device/unlock", h.UnlockKeyDevice, owner)
 }

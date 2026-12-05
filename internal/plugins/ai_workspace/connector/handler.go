@@ -175,7 +175,7 @@ func (e *Endpoint) Serve(c *echo.Context) error {
 	}
 
 	sess := Session{Conn: conn, CampaignName: name, Actor: actorFor(conn),
-		AllowCall: func() (bool, time.Duration) { return e.svc.AllowCall(conn.ID) }}
+		AllowCall: func() (bool, time.Duration) { return e.svc.AllowCall(conn) }}
 	out := e.server.Handle(req.Context(), sess, body)
 	if out.Limited {
 		e.svc.NoteLimited(req.Context(), conn)

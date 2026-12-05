@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -564,5 +565,49 @@ func TestPurchase_LastUnitRace(t *testing.T) {
 	}
 	if reads != 2 {
 		t.Errorf("reads = %d, want 2 (one retry after the lost write)", reads)
+	}
+}
+
+type mockEntityCampaign struct{ in map[string]bool }
+
+func (m mockEntityCampaign) EntityBelongsToCampaign(_ context.Context, entityID, _ string) (bool, error) {
+	return m.in[entityID], nil
+}
+
+// A manual transaction names only this campaign's pages; nothing is written
+// otherwise.
+func TestCreateTransaction_RefusesPagesFromAnotherCampaign(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		in      CreateTransactionInput
+		wantErr bool
+	}{
+		{"all in campaign", CreateTransactionInput{TransactionType: TxGift, ShopEntityID: "shop", ItemEntityID: "item", BuyerEntityID: "buyer"}, false},
+		{"foreign shop", CreateTransactionInput{TransactionType: TxGift, ShopEntityID: "other-shop", ItemEntityID: "item"}, true},
+		{"foreign item", CreateTransactionInput{TransactionType: TxGift, ShopEntityID: "shop", ItemEntityID: "other-item"}, true},
+		{"foreign buyer", CreateTransactionInput{TransactionType: TxGift, ShopEntityID: "shop", ItemEntityID: "item", BuyerEntityID: "other-buyer"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wrote := false
+			svc := NewTransactionService(&mockTransactionRepo{createFn: func(context.Context, *Transaction) error { wrote = true; return nil }})
+			svc.SetEntityCampaignChecker(mockEntityCampaign{in: map[string]bool{"shop": true, "item": true, "buyer": true}})
+			_, err := svc.CreateTransaction(context.Background(), "camp-1", "u", tc.in)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, want error %v", err, tc.wantErr)
+			}
+			if tc.wantErr && wrote {
+				t.Error("a refused transaction was written")
+			}
+		})
+	}
+}
+
+// The name joins stay inside the transaction's own campaign, so a page id from
+// elsewhere never gets its name displayed.
+func TestTxFromJoins_ScopedToCampaign(t *testing.T) {
+	for _, alias := range []string{"es", "ei", "eb"} {
+		if !strings.Contains(txFromJoins, alias+".campaign_id = t.campaign_id") {
+			t.Errorf("join %s is not scoped to the transaction's campaign:\n%s", alias, txFromJoins)
+		}
 	}
 }

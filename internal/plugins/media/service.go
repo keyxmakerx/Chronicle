@@ -78,6 +78,9 @@ type MediaService interface {
 	// FindReferences returns entities that reference a media file.
 	FindReferences(ctx context.Context, campaignID, mediaID string) ([]MediaRef, error)
 
+	// ReferencingEntities maps media ids to the ids of the pages using them.
+	ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error)
+
 	// DeleteCampaignMedia moves one of the campaign's own pictures to the
 	// campaign Trash. Pages using it keep showing it until the purge.
 	DeleteCampaignMedia(ctx context.Context, campaignID, mediaID string) error
@@ -903,6 +906,11 @@ func (s *mediaService) GetCampaignStats(ctx context.Context, campaignID string) 
 		TotalFiles: fileCount,
 		TotalBytes: totalBytes,
 	}, nil
+}
+
+// FindReferences returns entities that reference a media file.
+func (s *mediaService) ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error) {
+	return s.repo.ReferencingEntities(ctx, campaignID)
 }
 
 // FindReferences returns entities that reference a media file.

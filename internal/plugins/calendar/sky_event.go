@@ -359,3 +359,42 @@ func PayloadNamesMoons(payload *string) bool {
 	p, err := ParseSkyEventPayload(*payload)
 	return err == nil && p != nil && len(p.Moons) > 0
 }
+
+// payloadKeepingMoons returns payload with its moons list cut to the ids in
+// keep. Every other key is carried through untouched, so it works for any
+// payload shape that names moons. A payload that is not a JSON object with a
+// moons list comes back as it was.
+func payloadKeepingMoons(payload *string, keep map[int]bool) *string {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(*payload), &obj); err != nil {
+		return payload
+	}
+	raw, ok := obj["moons"]
+	if !ok {
+		return payload
+	}
+	var ids []int
+	if err := json.Unmarshal(raw, &ids); err != nil {
+		// A moons value that is not a list of ids is not ours to interpret,
+		// and it may hold what we would hide, so none of it goes out.
+		delete(obj, "moons")
+	} else {
+		kept := make([]int, 0, len(ids))
+		for _, id := range ids {
+			if keep[id] {
+				kept = append(kept, id)
+			}
+		}
+		b, err := json.Marshal(kept)
+		if err != nil {
+			return payload
+		}
+		obj["moons"] = b
+	}
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return payload
+	}
+	s := string(out)
+	return &s
+}

@@ -170,3 +170,30 @@ func TestSittingLines(t *testing.T) {
 		t.Errorf("tag of a sitting that only looked = %q", got)
 	}
 }
+
+// A site admin's pause is worded as theirs and the owner is not offered a
+// way to lift it; the owner's own pause stays theirs to lift.
+func TestPausedBy_Wording(t *testing.T) {
+	at := time.Now()
+	tests := []struct {
+		name       string
+		level      connector.PauseLevel
+		wantChange bool
+		wantLine   string
+	}{
+		{"by an admin", connector.PauseAdmin, false, "Claude · paused by a site admin"},
+		{"by the owner", connector.PauseOwner, true, "Claude · paused by you"},
+		{"before it was kept", "", true, "Claude · paused by you"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			k := connector.KeyRow{Connection: connector.Connection{ClientName: "Claude", PausedAt: &at, PausedLevel: tt.level}}
+			if got := connCanChange(ConnectView{Conn: &k.Connection}); got != tt.wantChange {
+				t.Errorf("owner may change = %v, want %v", got, tt.wantChange)
+			}
+			if got := playerKeyLine(k); got != tt.wantLine {
+				t.Errorf("line = %q, want %q", got, tt.wantLine)
+			}
+		})
+	}
+}

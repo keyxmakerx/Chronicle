@@ -55,6 +55,10 @@ func RegisterRoutes(e *echo.Echo, h *Handler) {
 	// Linking a provider account to your own.
 	e.POST("/account/sign-in/link", h.LinkOIDC, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
 	e.POST("/account/sign-in/unlink", h.UnlinkOIDCAPI, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
+	// Held provider sign-ins: review after a reset or sign-out everywhere.
+	e.GET(signInCheckPath, h.SignInCheckPage, RequireAuth(h.service))
+	e.POST(signInCheckPath+"/keep", h.KeepSignInAPI, RequireAuth(h.service), middleware.RateLimit(30, time.Minute))
+	e.POST(signInCheckPath+"/remove", h.RemoveSignInAPI, RequireAuth(h.service), middleware.RateLimit(30, time.Minute))
 	// Two-factor: each call checks a password or a code, so each is throttled.
 	e.POST("/account/two-factor/setup", h.TwoFactorSetupAPI, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
 	e.POST("/account/two-factor/enable", h.TwoFactorEnableAPI, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))

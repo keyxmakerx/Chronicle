@@ -13,12 +13,47 @@ import (
 // Hooks are dispatched asynchronously in a fire-and-forget manner — plugin
 // failures do not affect the originating operation.
 type HookDispatcher struct {
-	manager *PluginManager
+	manager   *PluginManager
+	campaigns CampaignExtensionLister
+}
+
+// CampaignExtensionLister says which extensions a campaign has switched on.
+// ExtensionService satisfies it.
+type CampaignExtensionLister interface {
+	ListForCampaign(ctx context.Context, campaignID string) ([]CampaignExtension, error)
 }
 
 // NewHookDispatcher creates a hook dispatcher backed by the plugin manager.
-func NewHookDispatcher(manager *PluginManager) *HookDispatcher {
-	return &HookDispatcher{manager: manager}
+// campaigns decides which plugins hear a campaign's events; with none wired
+// no event is delivered.
+func NewHookDispatcher(manager *PluginManager, campaigns CampaignExtensionLister) *HookDispatcher {
+	return &HookDispatcher{manager: manager, campaigns: campaigns}
+}
+
+// targetsFor is the loaded plugins that listen for the event and whose
+// extension is switched on for the event's campaign. A plugin enabled in one
+// campaign must never be handed another campaign's changes, and a failed
+// lookup delivers nothing rather than everything.
+func (d *HookDispatcher) targetsFor(ctx context.Context, event HookEvent) []pluginHookTarget {
+	if d.campaigns == nil {
+		return nil
+	}
+	exts, err := d.campaigns.ListForCampaign(ctx, event.CampaignID)
+	if err != nil {
+		slog.Warn("hook not delivered: could not read the campaign's extensions",
+			slog.String("type", event.Type),
+			slog.String("campaign_id", event.CampaignID),
+			slog.Any("error", err),
+		)
+		return nil
+	}
+	enabled := make(map[string]bool, len(exts))
+	for _, ext := range exts {
+		if ext.Enabled {
+			enabled[ext.ExtID] = true
+		}
+	}
+	return d.manager.PluginsForHook(event.Type, enabled)
 }
 
 // Dispatch sends a hook event to all loaded WASM plugins that listen for it.
@@ -30,7 +65,7 @@ func (d *HookDispatcher) Dispatch(ctx context.Context, event HookEvent) {
 	if !announced(ctx) {
 		return
 	}
-	targets := d.manager.PluginsForHook(event.Type)
+	targets := d.targetsFor(ctx, event)
 	if len(targets) == 0 {
 		return
 	}

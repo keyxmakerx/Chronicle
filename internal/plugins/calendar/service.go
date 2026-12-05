@@ -1046,7 +1046,46 @@ func (s *calendarService) hideFromPlayer(ctx context.Context, cal *Calendar, cam
 	if err != nil {
 		return nil, err
 	}
-	return s.dropSecretEraEvents(ctx, cal, events)
+	events, err = s.dropSecretEraEvents(ctx, cal, events)
+	if err != nil {
+		return nil, err
+	}
+	return s.dropHiddenMoonIDs(ctx, cal, events)
+}
+
+// dropHiddenMoonIDs takes the ids of moons hidden from players out of each
+// event payload's moons list. The id alone tells a player the moon exists, so
+// it goes even though no name travels with it. Events are copied, never
+// edited in place, and a payload with no moons is returned as it was.
+func (s *calendarService) dropHiddenMoonIDs(ctx context.Context, cal *Calendar, events []Event) ([]Event, error) {
+	named := false
+	for _, e := range events {
+		if e.Payload != nil && strings.Contains(*e.Payload, `"moons"`) {
+			named = true
+			break
+		}
+	}
+	if !named {
+		return events, nil
+	}
+	moons, err := s.calRepo.GetMoons(ctx, cal.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load moons: %w", err)
+	}
+	visible := make(map[int]bool, len(moons))
+	for _, m := range moons {
+		if !m.HiddenFromPlayers {
+			visible[m.ID] = true
+		}
+	}
+	out := make([]Event, len(events))
+	copy(out, events)
+	for i := range out {
+		if out[i].Payload != nil {
+			out[i].Payload = payloadKeepingMoons(out[i].Payload, visible)
+		}
+	}
+	return out, nil
 }
 
 // loadSubresources eager-loads every sub-resource onto cal, unfiltered.
@@ -2366,6 +2405,21 @@ func (s *calendarService) eventInCalendarForViewer(ctx context.Context, eventID,
 	if !eventVisibleToViewer(*evt, v) {
 		return nil, apperror.NewNotFound("event not found")
 	}
+	if !v.SkipsPerUserRules() {
+		// Reads also hide what a player cannot know yet (an unannounced
+		// future event, a secret era), so a write by id must too.
+		cal, err := s.calRepo.GetByID(ctx, calendarID)
+		if err != nil {
+			return nil, err
+		}
+		known, err := s.hideFromPlayer(ctx, cal, cal.CampaignID, []Event{*evt}, v)
+		if err != nil {
+			return nil, err
+		}
+		if len(known) == 0 {
+			return nil, apperror.NewNotFound("event not found")
+		}
+	}
 	return evt, nil
 }
 
@@ -2450,6 +2504,13 @@ func (s *calendarService) mergeEventUpdate(ctx context.Context, cal *Calendar, e
 	announced := input.Announced.Ptr(evt.Announced)
 	if a := derefString(announced); a != "" && !IsSupportedAnnounced(a) {
 		return apperror.NewValidation("announced must be \"" + AnnouncedAhead + "\" or \"" + AnnouncedOnDay + "\"")
+	}
+	// Who may see an event and when players learn of it are the Director's;
+	// re-sending the stored value is a no-op, anything else is refused, as on
+	// the dedicated visibility route.
+	if !v.SkipsPerUserRules() &&
+		(derefString(visRules) != derefString(evt.VisibilityRules) || derefString(announced) != derefString(evt.Announced)) {
+		return apperror.NewForbidden("only the campaign owner or a granted co-DM may change who sees an event or when players learn of it")
 	}
 	// A payload is checked when it is sent, like recurrence_rule above: an
 	// untouched stored one is not re-judged by an unrelated edit.

@@ -19,11 +19,11 @@ import (
 // capability-based security: each plugin only receives host functions
 // matching its declared capabilities.
 type PluginManager struct {
-	mu       sync.RWMutex
-	plugins  map[string]*loadedPlugin // keyed by "extID:slug".
-	extDir   string                   // Root dir for extension files.
-	hostEnv  *HostEnvironment         // Provides host functions to plugins.
-	limits   WASMLimits               // Default resource limits.
+	mu      sync.RWMutex
+	plugins map[string]*loadedPlugin // keyed by "extID:slug".
+	extDir  string                   // Root dir for extension files.
+	hostEnv *HostEnvironment         // Provides host functions to plugins.
+	limits  WASMLimits               // Default resource limits.
 }
 
 // loadedPlugin wraps an Extism plugin instance with metadata.
@@ -324,14 +324,16 @@ func (pm *PluginManager) GetPlugin(extID, slug string) (*WASMPluginInfo, bool) {
 	return &lp.info, true
 }
 
-// PluginsForHook returns all loaded plugins that listen for a given hook event type.
-func (pm *PluginManager) PluginsForHook(hookType string) []pluginHookTarget {
+// PluginsForHook returns the loaded plugins that listen for a hook event type
+// and whose extension id is in enabled, the extensions switched on for the
+// event's campaign. A nil enabled set returns none.
+func (pm *PluginManager) PluginsForHook(hookType string, enabled map[string]bool) []pluginHookTarget {
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
 
 	var targets []pluginHookTarget
 	for _, lp := range pm.plugins {
-		if lp.plugin == nil || lp.info.Status != WASMStatusLoaded {
+		if lp.plugin == nil || lp.info.Status != WASMStatusLoaded || !enabled[lp.info.ExtID] {
 			continue
 		}
 		for _, h := range lp.contribution.Hooks {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/patch"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
@@ -180,6 +181,16 @@ func (h *DrawingHandler) GetDrawing(c *echo.Context) error {
 	if shadowed {
 		return apperror.NewNotFound("drawing not found")
 	}
+	// A Director layer's drawings are never read by id below the Director.
+	if !permissions.CanSeeDmOnly(cc.VisibilityRole()) {
+		onGM, err := h.drawingSvc.IsOnGMLayer(c.Request().Context(), mapID, d.LayerID)
+		if err != nil {
+			return err
+		}
+		if onGM {
+			return apperror.NewNotFound("drawing not found")
+		}
+	}
 	one, err := h.drawingSvc.WithholdImages(c.Request().Context(), mapID, cc.VisibilityRole(), []Drawing{*d})
 	if err != nil {
 		return err
@@ -267,7 +278,7 @@ func (h *DrawingHandler) ListTokens(c *echo.Context) error {
 	}
 
 	role := cc.VisibilityRole()
-	tokens, err := h.drawingSvc.ListTokens(c.Request().Context(), mapID, role)
+	tokens, err := h.drawingSvc.ListTokens(c.Request().Context(), mapID, role, getUserID(c))
 	if err != nil {
 		return err
 	}
@@ -380,7 +391,11 @@ func (h *DrawingHandler) GetToken(c *echo.Context) error {
 	if hidden {
 		return apperror.NewNotFound("token not found")
 	}
-	return c.JSON(http.StatusOK, t)
+	one, err := h.drawingSvc.BlankHiddenTokenLinks(c.Request().Context(), mapID, []Token{*t}, cc.VisibilityRole(), getUserID(c))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, one[0])
 }
 
 // UpdateToken updates a token's properties.
@@ -567,7 +582,7 @@ func (h *DrawingHandler) GetLayer(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if l.MapID != mapID {
+	if l.MapID != mapID || len(VisibleLayers([]Layer{*l}, cc.VisibilityRole())) == 0 {
 		return apperror.NewNotFound("layer not found")
 	}
 	return c.JSON(http.StatusOK, l)

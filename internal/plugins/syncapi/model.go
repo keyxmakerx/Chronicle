@@ -16,25 +16,31 @@ const (
 
 // APIKey represents a registered API key for external client access.
 type APIKey struct {
-	ID          int                `json:"id"`
-	KeyHash     string             `json:"-"`                       // Never exposed in JSON.
-	KeyPrefix   string             `json:"key_prefix"`              // Start of the key, for display.
-	Name        string             `json:"name"`
-	VTTTag      *string            `json:"vtt_tag,omitempty"`       // Cosmetic label: "foundry", "custom".
-	UserID      string             `json:"user_id"`
-	CampaignID  string             `json:"campaign_id"`
-	Permissions []APIKeyPermission `json:"permissions"`
+	ID                int                `json:"id"`
+	KeyHash           string             `json:"-"`          // Never exposed in JSON.
+	KeyPrefix         string             `json:"key_prefix"` // Start of the key, for display.
+	Name              string             `json:"name"`
+	VTTTag            *string            `json:"vtt_tag,omitempty"` // Cosmetic label: "foundry", "custom".
+	UserID            string             `json:"user_id"`
+	CampaignID        string             `json:"campaign_id"`
+	Permissions       []APIKeyPermission `json:"permissions"`
 	IPAllowlist       []string           `json:"ip_allowlist,omitempty"`
 	DeviceFingerprint *string            `json:"device_fingerprint,omitempty"`
 	DeviceBoundAt     *time.Time         `json:"device_bound_at,omitempty"`
 	ModuleVersion     *string            `json:"module_version,omitempty"` // Self-reported by the VTT module; cosmetic.
-	RateLimit         int                `json:"rate_limit"`              // Requests per minute.
-	IsActive    bool               `json:"is_active"`
-	LastUsedAt  *time.Time         `json:"last_used_at,omitempty"`
-	LastUsedIP  *string            `json:"last_used_ip,omitempty"`
-	ExpiresAt   *time.Time         `json:"expires_at,omitempty"`
-	CreatedAt   time.Time          `json:"created_at"`
-	UpdatedAt   time.Time          `json:"updated_at"`
+	// The latest refused attempt from a different world, waiting for the owner
+	// to allow or dismiss it. The identity itself never leaves the server: the
+	// owner's Allow acts on what is stored, not on anything the page sends.
+	PendingDeviceFingerprint *string    `json:"-"`
+	PendingDeviceIP          string     `json:"-"`
+	PendingDeviceAt          *time.Time `json:"-"`
+	RateLimit                int        `json:"rate_limit"` // Requests per minute.
+	IsActive                 bool       `json:"is_active"`
+	LastUsedAt               *time.Time `json:"last_used_at,omitempty"`
+	LastUsedIP               *string    `json:"last_used_ip,omitempty"`
+	ExpiresAt                *time.Time `json:"expires_at,omitempty"`
+	CreatedAt                time.Time  `json:"created_at"`
+	UpdatedAt                time.Time  `json:"updated_at"`
 }
 
 // IsExpired returns true if the key has passed its expiry date.
@@ -69,8 +75,8 @@ type CreateAPIKeyInput struct {
 // CreateAPIKeyResult is returned after key creation, containing the
 // plaintext key that is only shown once.
 type CreateAPIKeyResult struct {
-	Key      *APIKey `json:"key"`
-	RawKey   string  `json:"raw_key"` // Plaintext key — shown once, never stored.
+	Key    *APIKey `json:"key"`
+	RawKey string  `json:"raw_key"` // Plaintext key — shown once, never stored.
 }
 
 // APIRequestLog records a single API request for auditing.
@@ -157,12 +163,12 @@ type RequestLogFilter struct {
 
 // SecurityEventFilter filters security event queries.
 type SecurityEventFilter struct {
-	EventType  *SecurityEventType
-	IPAddress  *string
-	Resolved   *bool
-	Since      *time.Time
-	Limit      int
-	Offset     int
+	EventType *SecurityEventType
+	IPAddress *string
+	Resolved  *bool
+	Since     *time.Time
+	Limit     int
+	Offset    int
 }
 
 // TimeSeriesPoint represents a single data point in a time series chart.
@@ -185,7 +191,7 @@ type TopEntry struct {
 type SyncMapping struct {
 	ID             string         `json:"id"`
 	CampaignID     string         `json:"campaign_id"`
-	ChronicleType  string         `json:"chronicle_type"`  // entity, map, calendar_event, marker, drawing, token
+	ChronicleType  string         `json:"chronicle_type"` // entity, map, calendar_event, marker, drawing, token
 	ChronicleID    string         `json:"chronicle_id"`
 	ExternalSystem string         `json:"external_system"` // foundry
 	ExternalID     string         `json:"external_id"`     // Foundry document ID
@@ -209,17 +215,17 @@ type CreateSyncMappingInput struct {
 
 // SyncPushRequest represents a batch of changes pushed from an external system.
 type SyncPushRequest struct {
-	Source  string       `json:"source"`  // "foundry"
+	Source  string           `json:"source"` // "foundry"
 	Changes []SyncPushChange `json:"changes"`
 }
 
 // SyncPushChange is a single change in a push batch.
 type SyncPushChange struct {
-	Action         string         `json:"action"`          // create, update, delete
-	ChronicleType  string         `json:"chronicle_type"`  // entity, map, etc.
-	ChronicleID    string         `json:"chronicle_id"`    // For update/delete.
-	ExternalID     string         `json:"external_id"`     // Foundry document ID.
-	Data           map[string]any `json:"data,omitempty"`  // Payload for create/update.
+	Action        string         `json:"action"`         // create, update, delete
+	ChronicleType string         `json:"chronicle_type"` // entity, map, etc.
+	ChronicleID   string         `json:"chronicle_id"`   // For update/delete.
+	ExternalID    string         `json:"external_id"`    // Foundry document ID.
+	Data          map[string]any `json:"data,omitempty"` // Payload for create/update.
 }
 
 // SyncPushResult is the outcome of a single push operation.
@@ -251,12 +257,12 @@ type SyncSummary struct {
 // Chronicle entity name for the owner's mappings table.
 type SyncMappingRow struct {
 	ID            string    `json:"id"`
-	ChronicleType string   `json:"chronicle_type"`
-	ChronicleID   string   `json:"chronicle_id"`
-	ChronicleName string   `json:"chronicle_name"`
-	ExternalID    string   `json:"external_id"`
-	SyncDirection string   `json:"sync_direction"`
-	SyncVersion   int      `json:"sync_version"`
+	ChronicleType string    `json:"chronicle_type"`
+	ChronicleID   string    `json:"chronicle_id"`
+	ChronicleName string    `json:"chronicle_name"`
+	ExternalID    string    `json:"external_id"`
+	SyncDirection string    `json:"sync_direction"`
+	SyncVersion   int       `json:"sync_version"`
 	LastSyncedAt  time.Time `json:"last_synced_at"`
 }
 

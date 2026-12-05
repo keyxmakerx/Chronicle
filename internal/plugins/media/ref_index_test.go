@@ -1,0 +1,35 @@
+package media
+
+import (
+	"reflect"
+	"sort"
+	"testing"
+)
+
+// The index matches what FindReferences matches: the bare id or
+// ".../<id>.<ext>" in either picture field, and "/media/<id>" in page text.
+func TestIndexMediaRefs(t *testing.T) {
+	idx := indexMediaRefs([]mediaRefSource{
+		{EntityID: "e1", ImagePath: "abc-1"},
+		{EntityID: "e2", CoverImagePath: "media/2026/def-2.webp"},
+		{EntityID: "e3", EntryHTML: `<img src="/media/ghi-3"> and <a href="/media/abc-1/thumb">`},
+		{EntityID: "e4", ImagePath: "uploads/abc-1.png", EntryHTML: `<img src="/media/abc-1">`},
+	})
+	for _, ids := range idx {
+		sort.Strings(ids)
+	}
+	cases := []struct {
+		media string
+		want  []string
+	}{
+		{"abc-1", []string{"e1", "e3", "e4"}},
+		{"def-2", []string{"e2"}},
+		{"ghi-3", []string{"e3"}},
+		{"nope", nil},
+	}
+	for _, tc := range cases {
+		if got := idx[tc.media]; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.media, got, tc.want)
+		}
+	}
+}

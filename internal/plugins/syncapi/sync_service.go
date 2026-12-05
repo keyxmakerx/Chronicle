@@ -58,10 +58,23 @@ type SyncMappingService interface {
 	ListCampaignSyncStats(ctx context.Context) ([]CampaignSyncStats, error)
 }
 
+// MappingTargetChecker confirms that the page or map a mapping points at
+// belongs to the campaign the mapping is created in.
+type MappingTargetChecker interface {
+	// TargetInCampaign reports whether chronicleID of chronicleType ("entity" or
+	// "map") exists in campaignID. A missing target is false, not an error.
+	TargetInCampaign(ctx context.Context, campaignID, chronicleType, chronicleID string) (bool, error)
+}
+
 // syncMappingService implements SyncMappingService.
 type syncMappingService struct {
-	repo SyncMappingRepository
+	repo    SyncMappingRepository
+	targets MappingTargetChecker
 }
+
+// SetTargetChecker wires the cross-campaign check. It is set after
+// construction because the maps service is built later than this one.
+func (s *syncMappingService) SetTargetChecker(c MappingTargetChecker) { s.targets = c }
 
 // NewSyncMappingService creates a sync mapping service.
 func NewSyncMappingService(repo SyncMappingRepository) SyncMappingService {
@@ -97,6 +110,18 @@ func (s *syncMappingService) CreateMapping(ctx context.Context, campaignID strin
 	}
 	if !validSyncDirections[dir] {
 		return nil, apperror.NewBadRequest(fmt.Sprintf("invalid sync_direction: %s", dir))
+	}
+
+	// A mapping may only point at this campaign's own pages and maps; its
+	// name is shown on the owner's dashboard.
+	if s.targets != nil && (ct == "entity" || ct == "map") {
+		ok, err := s.targets.TargetInCampaign(ctx, campaignID, ct, strings.TrimSpace(input.ChronicleID))
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, apperror.NewNotFound(ct + " not found in this campaign")
+		}
 	}
 
 	// Check for existing mapping.

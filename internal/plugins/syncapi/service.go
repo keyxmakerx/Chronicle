@@ -3,6 +3,8 @@ package syncapi
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -73,6 +75,8 @@ type SyncAPIService interface {
 	// and nil-safe: the authoritative check is still AuthenticateKeyForWS
 	// on reconnect, so a nil revoker only skips the live-drop nicety.
 	SetConnectionRevoker(cr ConnectionRevoker)
+	// SetPendingDeviceBell wires the owner's bell for a key's waiting request.
+	SetPendingDeviceBell(b PendingDeviceBell)
 	SetSeenRecorder(sr SeenRecorder)
 	NoteKeyUser(ctx context.Context, userID string)
 
@@ -81,6 +85,13 @@ type SyncAPIService interface {
 	UpdateKeyLastUsed(ctx context.Context, id int, ip, moduleVersion string) error
 	BindDevice(ctx context.Context, keyID int, fingerprint string) error
 	UnbindDevice(ctx context.Context, keyID int) error
+	// CheckDeviceLock applies the one-world rule to a request that already
+	// authenticated; the REST middleware and the live socket both call it.
+	CheckDeviceLock(ctx context.Context, key *APIKey, fingerprint, ip, userAgent, door string) error
+	// AllowPendingDevice moves the key's lock to the world that was refused
+	// most recently, as recorded server-side. DismissPendingDevice forgets it.
+	AllowPendingDevice(ctx context.Context, keyID int, shown string) error
+	DismissPendingDevice(ctx context.Context, keyID int) error
 
 	// Request logging.
 	LogRequest(ctx context.Context, log *APIRequestLog) error
@@ -108,7 +119,7 @@ type SyncAPIService interface {
 
 	// WebSocket authentication. expiresAt is the key's expiry (nil if it
 	// never expires) so the hub can cut the socket off when it passes.
-	AuthenticateKeyForWS(ctx context.Context, rawKey, clientIP string) (campaignID, userID string, role int, expiresAt *time.Time, err error)
+	AuthenticateKeyForWS(ctx context.Context, rawKey, clientIP, deviceFingerprint string) (campaignID, userID string, role int, expiresAt *time.Time, err error)
 
 	// Calendar date beacon.
 	RecordCalendarDateBeacon(ctx context.Context, campaignID string, year, month, day int) error
@@ -169,6 +180,7 @@ type syncAPIService struct {
 	// connRevoker drops already-open Foundry sockets on key revoke.
 	// Injected after construction; nil means not wired yet, a no-op.
 	connRevoker ConnectionRevoker
+	pendingBell PendingDeviceBell
 
 	// seen records key use as the owner being present; nil skips it.
 	seen SeenRecorder
@@ -190,6 +202,18 @@ func (s *syncAPIService) SetMemberChecker(mc MembershipChecker) {
 }
 
 // SetConnectionRevoker injects the WebSocket hub's revocation surface.
+// PendingDeviceBell tells a campaign's owner that a Foundry server other than
+// the one a key is locked to asked to use it, so the Allow choice is found
+// without opening the key settings.
+type PendingDeviceBell interface {
+	PendingDevice(ctx context.Context, key *APIKey)
+}
+
+// SetPendingDeviceBell wires the owner's bell for waiting key requests.
+func (s *syncAPIService) SetPendingDeviceBell(b PendingDeviceBell) {
+	s.pendingBell = b
+}
+
 func (s *syncAPIService) SetConnectionRevoker(cr ConnectionRevoker) {
 	s.connRevoker = cr
 }
@@ -515,8 +539,133 @@ func (s *syncAPIService) BindDevice(ctx context.Context, keyID int, fingerprint 
 }
 
 // UnbindDevice removes device binding from an API key, allowing re-registration.
+// Drops open sockets so the next world to connect is the one that locks it.
 func (s *syncAPIService) UnbindDevice(ctx context.Context, keyID int) error {
-	return s.repo.UnbindDevice(ctx, keyID)
+	if err := s.repo.UnbindDevice(ctx, keyID); err != nil {
+		return err
+	}
+	s.dropSockets(ctx, keyID)
+	return nil
+}
+
+// maxDeviceFingerprintLen bounds the identity a client may present; the column
+// holds 255 and a world identity is 32 to 36 characters.
+const maxDeviceFingerprintLen = 128
+
+// keyLockedError is the refusal for a key locked to another Foundry world. The
+// type is stable so the module can show its own message.
+func keyLockedError() *apperror.AppError {
+	return &apperror.AppError{
+		Code:    http.StatusForbidden,
+		Type:    KeyLockedErrorType,
+		Message: "this key is locked to the Foundry world it was set up in; the campaign owner can allow this one in Chronicle's Foundry settings",
+	}
+}
+
+// KeyLockedErrorType is the error type the module matches on.
+const KeyLockedErrorType = "key_locked_to_other_world"
+
+// CheckDeviceLock enforces that a key belongs to one Foundry world.
+//
+//   - Not locked yet: a presented identity locks it (first use); no identity
+//     keeps working, so modules from before the lock still connect.
+//   - Locked: only the same identity passes. A missing identity is refused,
+//     and a different one is refused and remembered as a pending request so
+//     the owner can allow it. A missing identity is not remembered: there is
+//     nothing to allow.
+func (s *syncAPIService) CheckDeviceLock(ctx context.Context, key *APIKey, fingerprint, ip, userAgent, door string) error {
+	fingerprint = strings.TrimSpace(fingerprint)
+	if len(fingerprint) > maxDeviceFingerprintLen {
+		return apperror.NewBadRequest("device fingerprint is too long")
+	}
+
+	if key.DeviceFingerprint == nil {
+		if fingerprint == "" {
+			return nil
+		}
+		if err := s.BindDevice(ctx, key.ID, fingerprint); err != nil {
+			slog.Warn("device fingerprint binding failed",
+				slog.Int("key_id", key.ID), slog.Any("error", err))
+		}
+		return nil
+	}
+
+	if fingerprint != "" && subtle.ConstantTimeCompare([]byte(*key.DeviceFingerprint), []byte(fingerprint)) == 1 {
+		return nil
+	}
+
+	reason := "device fingerprint mismatch"
+	if fingerprint == "" {
+		reason = "device fingerprint missing"
+	}
+	_ = s.LogSecurityEvent(ctx, &SecurityEvent{
+		EventType:  EventSuspicious,
+		APIKeyID:   &key.ID,
+		CampaignID: &key.CampaignID,
+		IPAddress:  ip,
+		UserAgent:  strPtr(userAgent),
+		Details:    map[string]any{"reason": reason, "door": door},
+	})
+
+	// Retries come every few seconds; rewrite the row only when something
+	// about the pending request changed.
+	if fingerprint != "" {
+		same := key.PendingDeviceFingerprint != nil && *key.PendingDeviceFingerprint == fingerprint && key.PendingDeviceIP == ip
+		if !same {
+			if err := s.repo.SetPendingDevice(ctx, key.ID, fingerprint, ip, time.Now().UTC()); err != nil {
+				slog.Warn("recording pending device failed",
+					slog.Int("key_id", key.ID), slog.Any("error", err))
+			} else if s.pendingBell != nil {
+				s.pendingBell.PendingDevice(ctx, key)
+			}
+		}
+	}
+	return keyLockedError()
+}
+
+// AllowPendingDevice makes the refused world the owner was shown the key's
+// world. The identity that becomes the lock is the one the server stored;
+// shown is only PendingDeviceToken of the request on the owner's page, so a
+// request that changed after the page was drawn is not the one allowed.
+func (s *syncAPIService) AllowPendingDevice(ctx context.Context, keyID int, shown string) error {
+	key, err := s.repo.FindKeyByID(ctx, keyID)
+	if err != nil {
+		return err
+	}
+	if key.PendingDeviceFingerprint == nil {
+		return apperror.NewNotFound("no request is waiting for this key")
+	}
+	fp := *key.PendingDeviceFingerprint
+	if subtle.ConstantTimeCompare([]byte(PendingDeviceToken(fp)), []byte(shown)) != 1 {
+		return apperror.NewConflict("the request on this key changed since the page was opened; look at it again before allowing it")
+	}
+	ok, err := s.repo.AllowPendingDevice(ctx, keyID, fp, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperror.NewConflict("the request on this key changed since the page was opened; look at it again before allowing it")
+	}
+	s.dropSockets(ctx, keyID)
+	return nil
+}
+
+// DismissPendingDevice forgets the waiting request; the lock stays as it is.
+func (s *syncAPIService) DismissPendingDevice(ctx context.Context, keyID int) error {
+	return s.repo.ClearPendingDevice(ctx, keyID)
+}
+
+// dropSockets closes the campaign's open Foundry sockets so each reconnect is
+// checked against the new lock. Best effort, like key revoke.
+func (s *syncAPIService) dropSockets(ctx context.Context, keyID int) {
+	if s.connRevoker == nil {
+		return
+	}
+	key, err := s.repo.FindKeyByID(ctx, keyID)
+	if err != nil || key.CampaignID == "" {
+		return
+	}
+	s.connRevoker.RevokeAPIKeyClients(key.CampaignID)
 }
 
 // --- Request Logging ---
@@ -678,7 +827,7 @@ func (s *syncAPIService) GetCampaignStats(ctx context.Context, campaignID string
 // AuthenticateKeyForWS validates a raw key and returns its campaign, owner
 // user ID, Owner role (confirmed live, not just stored), and expiry — the
 // WS twin of the REST gate RequireKeyOwnerStillOwner.
-func (s *syncAPIService) AuthenticateKeyForWS(ctx context.Context, rawKey, clientIP string) (campaignID, userID string, role int, expiresAt *time.Time, err error) {
+func (s *syncAPIService) AuthenticateKeyForWS(ctx context.Context, rawKey, clientIP, deviceFingerprint string) (campaignID, userID string, role int, expiresAt *time.Time, err error) {
 	key, err := s.AuthenticateKey(ctx, rawKey)
 	if err != nil {
 		return "", "", 0, nil, err
@@ -701,6 +850,12 @@ func (s *syncAPIService) AuthenticateKeyForWS(ctx context.Context, rawKey, clien
 			Details: map[string]any{"reason": reason, "door": "websocket"},
 		})
 		return "", "", 0, nil, apperror.NewForbidden("ip address not allowed for this key")
+	}
+
+	// The same one-world lock as REST. The upgrade carries the identity as a
+	// query value because a browser socket cannot set headers.
+	if lockErr := s.CheckDeviceLock(ctx, key, deviceFingerprint, clientIP, "", "websocket"); lockErr != nil {
+		return "", "", 0, nil, lockErr
 	}
 
 	// The campaign's "Sync API" toggle governs the push channel exactly as it
@@ -846,4 +1001,11 @@ func dropPreV5BeaconHalves(b *CalendarDateBeacon) *CalendarDateBeacon {
 // write a confirmation on the module's behalf.
 func (s *syncAPIService) ConfirmCalendarDate(ctx context.Context, campaignID string, year, month, day int) error {
 	return s.repo.ConfirmCalendarDateBeacon(ctx, campaignID, year, month, day, time.Now().UTC())
+}
+
+// PendingDeviceToken names a waiting request on the owner's page without
+// putting the world's identity in the page.
+func PendingDeviceToken(fingerprint string) string {
+	sum := sha256.Sum256([]byte(fingerprint))
+	return hex.EncodeToString(sum[:8])
 }

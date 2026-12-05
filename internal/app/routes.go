@@ -54,6 +54,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/layoutschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/pinschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/practiceschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheetchangeschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
@@ -138,20 +139,25 @@ type bestiaryEntityCreatorAdapter struct {
 // from the statblock (see creatureFields). A campaign with no creature type
 // is refused with a message saying so: the page needs a type to exist at all.
 //
-// Visibility comes from the campaign's DefaultVisibility setting: the
-// bestiary's EntityCreator interface has no is_private parameter and the
-// import UI has no per-import visibility control, so the campaign default is
-// the only input there is.
+// Visibility comes from the category's setting for new pages (creature
+// categories start hidden), falling back to the campaign's DefaultVisibility:
+// the bestiary's EntityCreator interface has no is_private parameter and the
+// import UI has no per-import visibility control.
 func (a *bestiaryEntityCreatorAdapter) CreateFromStatblock(ctx context.Context, campaignID, userID, name, systemID string, statblock json.RawMessage) (string, error) {
 	et, err := a.creatureType(ctx, campaignID, systemID)
 	if err != nil {
 		return "", err
 	}
+	private, unreadable := a.defaultPrivate(ctx, campaignID)
 	input := entities.CreateEntityInput{
 		Name:         name,
 		EntityTypeID: et.ID,
 		FieldsData:   creatureFields(et.Fields, statblock),
-		IsPrivate:    a.defaultPrivate(ctx, campaignID),
+		IsPrivate:    private,
+		// An import has no visibility control, so the category's setting
+		// decides (creature categories start hidden). Only the unreadable
+		// case is a decision of its own: hidden, whatever the category says.
+		PrivacyChosen: unreadable,
 	}
 	ent, err := a.svc.Create(ctx, campaignID, userID, input)
 	if err != nil {
@@ -319,19 +325,22 @@ func plainList(v any) (string, bool) {
 // but it succeeds hidden, because "we could not find out what the DM asked
 // for" is not a licence to publish. Over-hiding costs the DM one toggle;
 // revealing a boss statblock to the party cannot be undone.
-func (a *bestiaryEntityCreatorAdapter) defaultPrivate(ctx context.Context, campaignID string) bool {
+//
+// The second result says the settings could not be read, so the caller keeps
+// the hidden answer instead of letting a category setting overrule it.
+func (a *bestiaryEntityCreatorAdapter) defaultPrivate(ctx context.Context, campaignID string) (private, unreadable bool) {
 	if a.campaignSvc == nil {
 		slog.Error("bestiary import: no campaign service wired; imported entity defaults to private",
 			slog.String("campaign_id", campaignID))
-		return true
+		return true, true
 	}
 	campaign, err := a.campaignSvc.GetByID(ctx, campaignID)
 	if err != nil || campaign == nil {
 		slog.Error("bestiary import: could not read campaign default visibility; imported entity defaults to private",
 			slog.String("campaign_id", campaignID), slog.Any("error", err))
-		return true
+		return true, true
 	}
-	return campaign.ParseSettings().DefaultsToPrivate()
+	return campaign.ParseSettings().DefaultsToPrivate(), false
 }
 
 // bestiaryCampaignRoleAdapter wraps campaigns.CampaignService to implement the
@@ -911,6 +920,45 @@ func (a *entityCampaignCheckerAdapter) EntityBelongsToCampaign(ctx context.Conte
 		return false, err
 	}
 	return entity.CampaignID == campaignID, nil
+}
+
+// syncMappingTargetAdapter implements syncapi.MappingTargetChecker over the
+// entities and maps services, so a sync mapping can only name this campaign's
+// own pages and maps.
+type syncMappingTargetAdapter struct {
+	entities entities.EntityService
+	maps     maps.MapService
+}
+
+func (a *syncMappingTargetAdapter) TargetInCampaign(ctx context.Context, campaignID, chronicleType, chronicleID string) (bool, error) {
+	var campaign string
+	switch chronicleType {
+	case "entity":
+		e, err := a.entities.GetByID(ctx, chronicleID)
+		if err != nil {
+			return false, notFoundAsFalse(err)
+		}
+		campaign = e.CampaignID
+	case "map":
+		m, err := a.maps.GetMap(ctx, chronicleID)
+		if err != nil {
+			return false, notFoundAsFalse(err)
+		}
+		campaign = m.CampaignID
+	default:
+		return false, nil
+	}
+	return campaign == campaignID, nil
+}
+
+// notFoundAsFalse turns a not-found lookup into "not in this campaign" (nil)
+// and keeps any other error.
+func notFoundAsFalse(err error) error {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) && appErr.Code == http.StatusNotFound {
+		return nil
+	}
+	return err
 }
 
 // entityVisibilityFilterAdapter wraps entities.EntityService to implement the
@@ -1659,6 +1707,11 @@ type mapEventPublisherAdapter struct {
 	// published to DM-equivalent clients only. Nil fails closed: with no way to
 	// tell, every pin and drawing event is restricted.
 	shadows maps.ShadowLookup
+	// layers says whether an item sits on a Director layer; those events go to
+	// DM-equivalent clients only. Nil fails closed.
+	layers interface {
+		IsOnGMLayer(ctx context.Context, mapID string, layerID *string) (bool, error)
+	}
 	// frames reads a map's frame, to place a turned picture against shadows.
 	// Nil leaves the frame unknown, which withholds every turned picture.
 	frames interface {
@@ -1782,7 +1835,7 @@ func (a *mapImageSourceAdapter) ReadImage(ctx context.Context, campaignID, media
 
 // newMapEventPublisher builds the WebSocket publisher with its shadow lookup.
 func newMapEventPublisher(bus ws.EventBus, drawingService maps.DrawingService) *mapEventPublisherAdapter {
-	return &mapEventPublisherAdapter{bus: bus, shadows: drawingService, frames: drawingService}
+	return &mapEventPublisherAdapter{bus: bus, shadows: drawingService, frames: drawingService, layers: drawingService}
 }
 
 // underShadow reports whether an event about a pin or drawing on mapID must be
@@ -1807,6 +1860,27 @@ func (a *mapEventPublisherAdapter) underShadow(mapID string, check func([]maps.S
 		return true
 	}
 	return check(areas)
+}
+
+// onGMLayer reports whether an item on mapID sits on a Director layer. A failed
+// or missing lookup answers true: withholding a live update is recoverable.
+func (a *mapEventPublisherAdapter) onGMLayer(mapID string, layerID *string) bool {
+	if layerID == nil || *layerID == "" {
+		return false
+	}
+	if a.layers == nil {
+		slog.Error("maps: layer lookup not wired; restricting layered events to DMs", slog.String("map_id", mapID))
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	on, err := a.layers.IsOnGMLayer(ctx, mapID, layerID)
+	if err != nil {
+		slog.Error("maps: layer lookup failed while publishing; restricting event to DMs",
+			slog.String("map_id", mapID), slog.Any("error", err))
+		return true
+	}
+	return on
 }
 
 // underFog is underShadow for hex fog: it reports whether an event about a pin
@@ -1939,6 +2013,7 @@ func (a *mapEventPublisherAdapter) PublishDrawingEvent(eventType string, campaig
 		cancel()
 	}
 	dmOnly := drawing.Visibility == "dm_only" ||
+		a.onGMLayer(drawing.MapID, drawing.LayerID) ||
 		(drawing.DrawingType != maps.DrawingTypeShadow &&
 			(a.underShadow(drawing.MapID, func(areas []maps.ShadowArea) bool {
 				return maps.DrawingUnderShadow(areas, drawing) || maps.ShadowWithholdsImageOf(areas, drawing, frame)
@@ -1978,8 +2053,18 @@ func (a *mapEventPublisherAdapter) PublishTokenEvent(eventType string, campaignI
 	default:
 		return
 	}
-	dmOnly := token.IsHidden || a.underFog(token.MapID, func(f *maps.FogMask) bool { return f.HidesToken(token) })
-	a.publishWithAudience(msgType, campaignID, token.ID, token, dmOnly, nil, token.MapID)
+	dmOnly := token.IsHidden || a.onGMLayer(token.MapID, token.LayerID) ||
+		a.underShadow(token.MapID, func(areas []maps.ShadowArea) bool { return maps.PointUnderShadow(areas, token.X, token.Y) }) ||
+		a.underFog(token.MapID, func(f *maps.FogMask) bool { return f.HidesToken(token) })
+	payload := token
+	if !dmOnly && token.EntityID != nil {
+		// Players' clients refetch the filtered token list for the page link,
+		// so the broadcast never carries a page id they may not be allowed to see.
+		cp := *token
+		cp.EntityID = nil
+		payload = &cp
+	}
+	a.publishWithAudience(msgType, campaignID, token.ID, payload, dmOnly, nil, token.MapID)
 }
 
 // PublishTokenPositionEvent broadcasts a token position update via WebSocket.
@@ -1990,7 +2075,9 @@ func (a *mapEventPublisherAdapter) PublishTokenPositionEvent(campaignID, mapID, 
 	if campaignID == "" {
 		return
 	}
-	dmOnly := isHidden || a.underFog(mapID, func(f *maps.FogMask) bool { return f.HidesPoint(x, y) })
+	dmOnly := isHidden ||
+		a.underShadow(mapID, func(areas []maps.ShadowArea) bool { return maps.PointUnderShadow(areas, x, y) }) ||
+		a.underFog(mapID, func(f *maps.FogMask) bool { return f.HidesPoint(x, y) })
 	a.publishWithAudience(ws.MsgTokenMoved, campaignID, tokenID, map[string]float64{
 		"x": x,
 		"y": y,
@@ -1999,7 +2086,7 @@ func (a *mapEventPublisherAdapter) PublishTokenPositionEvent(campaignID, mapID, 
 
 // PublishLayerEvent broadcasts a map layer event via WebSocket. Layers
 // don't carry a visibility flag — they're z-order containers — so layer
-// events are everyone-visible. Hiding individual drawings/tokens on a
+// events are everyone-visible, except a Director ("gm") layer's. Hiding individual drawings/tokens on a
 // layer happens via their own visibility/is_hidden gates. eventType drives
 // the message type so clients can discriminate create/update/delete and
 // apply a targeted local mutation instead of refetching the full layer list.
@@ -2018,10 +2105,8 @@ func (a *mapEventPublisherAdapter) PublishLayerEvent(eventType string, campaignI
 	default:
 		return
 	}
-	msg := ws.NewMessage(msgType, campaignID, layer.ID, layer)
-	msg.Public = true
-	a.onlyHolders(msg, campaignID, layer.MapID)
-	a.bus.Publish(msg)
+	// A Director layer's name is the Director's own.
+	a.publishWithAudience(msgType, campaignID, layer.ID, layer, layer.LayerType == "gm", nil, layer.MapID)
 }
 
 // PublishFogEvent broadcasts a fog-of-war event via WebSocket. All fog
@@ -2087,7 +2172,15 @@ func (a *mapEventPublisherAdapter) PublishMarkerEvent(eventType string, campaign
 	if marker.LinkedMapID != nil {
 		linked = *marker.LinkedMapID
 	}
-	a.publishWithAudience(msgType, campaignID, marker.ID, marker, dmOnly, rules, marker.MapID, linked)
+	// The event reaches clients of every role, so a page link rides it only to
+	// DM-only audiences; the rest refetch the filtered list on the notice above.
+	payload := marker
+	if !dmOnly {
+		stripped := *marker
+		stripped.EntityID, stripped.EntityName, stripped.EntityIcon = nil, "", ""
+		payload = &stripped
+	}
+	a.publishWithAudience(msgType, campaignID, marker.ID, payload, dmOnly, rules, marker.MapID, linked)
 }
 
 // (The campaigns show page lazy-loads the Foundry banner via
@@ -3351,6 +3444,7 @@ func (a *App) RegisterRoutes() {
 
 	// Entity routes (campaign-scoped, registered after campaign service exists).
 	sidebarNodeRepo := entities.NewSidebarNodeRepository(a.DB)
+	entityService.SetSidebarNodeRepo(sidebarNodeRepo)
 	favoriteRepo := entities.NewFavoriteRepository(a.DB)
 	entityHandler := entities.NewHandler(entityService)
 	entityHandler.SetFieldSwitch(fieldSwitchService)
@@ -4527,6 +4621,13 @@ func (a *App) RegisterRoutes() {
 	mapsHandler.SetMemberLister(campaignService)
 	drawingRepo := maps.NewDrawingRepository(a.DB)
 	drawingService := maps.NewDrawingService(drawingRepo)
+	// Tokens share pins' page-visibility check; unwired, players lose every
+	// token's page link.
+	if g, ok := drawingService.(interface {
+		SetEntityVisibilityGate(maps.EntityVisibilityGate)
+	}); ok {
+		g.SetEntityVisibilityGate(&entityVisibilityFilterAdapter{svc: entityService})
+	}
 	hexService := maps.NewHexService(maps.NewHexRepository(a.DB))
 	// One-time, idempotent: hexes still painted with the old road terrain become
 	// land with a road line. Best-effort, never blocks startup.
@@ -4631,6 +4732,9 @@ func (a *App) RegisterRoutes() {
 		slog.Info("game nights addon enablement backfill complete", slog.Int("campaigns", n))
 	}
 	sessionsHandler := sessions.NewHandler(sessionsService)
+	// A Foundry server asking to use a key locked to another world rings the
+	// campaign owner, so the Allow choice isn't hidden in the key settings.
+	syncService.SetPendingDeviceBell(pendingDeviceBell{camps: campaignService, bell: sessionsService})
 	sessionsHandler.SetMemberLister(campaignService)
 	sessionsHandler.SetMentionHider(entityService)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
@@ -4926,6 +5030,17 @@ func (a *App) RegisterRoutes() {
 		slog.Warn("hero changes schema degraded — players' hero picks are never locked")
 	}
 	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc})
+	// Numbers a player changes in Foundry that the game system keeps for the
+	// Director wait here for a yes. Its table belongs to its own schema; while
+	// that is unhealthy the Directors' list is left out, and filing fails, so
+	// such a number is held with "try again" rather than stored unreviewed.
+	sheetChangeSvc := entities.NewSheetChangeService(entities.NewSheetChangeRepository(a.DB), entityService)
+	sheetChangeSvc.SetMoneyKeys(armory.SheetMoneyKeys())
+	if a.PluginHealth.IsHealthy(sheetchangeschema.SchemaSlug) {
+		entityHandler.SetSheetChanges(sheetChangeSvc)
+	} else {
+		slog.Warn("sheet changes schema degraded — players' Foundry changes to Director-held numbers are held until it recovers")
+	}
 	stashAPI := armory.NewStashAPI(stashSvc, &armoryMemberDirectoryAdapter{svc: campaignService})
 	stashAPIHandler := syncapi.NewStashAPIHandler(
 		&syncStashAPIAdapter{api: stashAPI},
@@ -4947,6 +5062,7 @@ func (a *App) RegisterRoutes() {
 	// Authenticates via API keys, not browser sessions.
 	syncAPIHandler := syncapi.NewAPIHandler(syncService, entityService, campaignService, relService)
 	syncAPIHandler.SetHeroChanges(heroChangeSvc)
+	syncAPIHandler.SetSheetReviewer(sheetChangeSvc)
 	syncAPIHandler.SetItemFieldsGate(switchedCategoryGate(entityService, fieldSwitchService))
 	syncAPIHandler.SetAddonLister(&addonListerAPIAdapter{svc: addonService})
 	syncAPIHandler.SetFolderLister(folderService)
@@ -4976,6 +5092,8 @@ func (a *App) RegisterRoutes() {
 	mediaAPIHandler.SetMapImageGuard(mapsService)
 	// A link the module hands to every player is for a file any player could open.
 	mediaAPIHandler.SetPlayerMediaCheck(mediaHandler)
+	// A Scribe's picture list holds only pictures their pages let them see.
+	mediaAPIHandler.SetViewableMediaLister(mediaHandler)
 	// The decks service is built here, ahead of its routes, because the media
 	// server must be able to refuse a card's picture from the first request. It
 	// asks even where the decks plugin is degraded: a campaign with no decks
@@ -5015,6 +5133,11 @@ func (a *App) RegisterRoutes() {
 
 	// Sync mapping handler for Foundry VTT bidirectional sync.
 	// Reuses the sync mapping service created earlier for the owner dashboard.
+	if g, ok := syncMappingSvcEarly.(interface {
+		SetTargetChecker(syncapi.MappingTargetChecker)
+	}); ok {
+		g.SetTargetChecker(&syncMappingTargetAdapter{entities: entityService, maps: mapsService})
+	}
 	syncMappingHandler := syncapi.NewSyncHandler(syncMappingSvcEarly)
 	mapAPIHandler := syncapi.NewMapAPIHandler(syncService, mapsService, drawingService, campaignService)
 	syncChangeRepo := syncapi.NewSyncChangeRepository(a.DB)
@@ -5117,6 +5240,7 @@ func (a *App) RegisterRoutes() {
 	txSvc.SetRelationMetadataUpdater(&armoryRelationMetadataAdapter{svc: relService})
 	txSvc.SetRelationFinder(&armoryRelationFinderAdapter{svc: relService})
 	txSvc.SetBuyerAccessChecker(&armoryBuyerAccessAdapter{svc: entityService})
+	txSvc.SetEntityCampaignChecker(&entityCampaignCheckerAdapter{svc: entityService})
 	txHandler := armory.NewTransactionHandler(txSvc)
 	txHandler.SetEntityVisibility(&entityVisibilityFilterAdapter{svc: entityService})
 	// Stashes and moves: the service is built earlier, before the sync API.
@@ -6102,8 +6226,14 @@ func (a *App) RegisterRoutes() {
 	// --- WASM Runtime (Layer 3 Logic Extensions) ---
 	// Wire the WASM plugin manager with read-only host functions that let
 	// sandboxed WASM plugins query entities, calendar, and tags.
+	// Every host call acts for the member who made the call: a page they cannot
+	// see reads as missing and a write needs their own edit right. A hook the
+	// server fires has no member and keeps full authority (see wasmViewer).
 	wasmEntityInCampaign := func(ctx context.Context, campaignID, entityID string) (*entities.Entity, error) {
-		return entityInCampaign(ctx, entityService, campaignID, entityID)
+		return entityForCaller(ctx, entityService, campaignID, entityID, false)
+	}
+	wasmEntityEditable := func(ctx context.Context, campaignID, entityID string) (*entities.Entity, error) {
+		return entityForCaller(ctx, entityService, campaignID, entityID, true)
 	}
 	wasmEntityReader := extensions.NewWASMEntityAdapter(
 		// get_entity: returns entity JSON by ID.
@@ -6116,7 +6246,8 @@ func (a *App) RegisterRoutes() {
 		},
 		// search_entities: returns matching entities as JSON array.
 		func(ctx context.Context, campaignID, query string, limit int) (json.RawMessage, error) {
-			results, _, err := entityService.Search(ctx, campaignID, query, 0, int(campaigns.RoleOwner), "", entities.ListOptions{Page: 1, PerPage: limit})
+			role, userID := wasmViewer(ctx)
+			results, _, err := entityService.Search(ctx, campaignID, query, 0, role, userID, entities.ListOptions{Page: 1, PerPage: limit})
 			if err != nil {
 				return nil, err
 			}
@@ -6128,7 +6259,8 @@ func (a *App) RegisterRoutes() {
 			if err != nil {
 				return nil, err
 			}
-			return json.Marshal(types)
+			role, _ := wasmViewer(ctx)
+			return json.Marshal(entities.TypesForViewer(types, role))
 		},
 	)
 
@@ -6150,7 +6282,7 @@ func (a *App) RegisterRoutes() {
 	wasmTagReader := extensions.NewWASMTagAdapter(
 		// list_tags: returns all campaign tags as JSON.
 		func(ctx context.Context, campaignID string) (json.RawMessage, error) {
-			tags, err := tagService.ListByCampaign(ctx, campaignID, true)
+			tags, err := tagService.ListByCampaign(ctx, campaignID, wasmSeesDirectorContent(ctx))
 			if err != nil {
 				return nil, err
 			}
@@ -6165,7 +6297,7 @@ func (a *App) RegisterRoutes() {
 	wasmHostEnv.SetEntityWriter(extensions.NewWASMEntityWriteAdapter(
 		// update_entity_fields: unmarshal JSON fields and delegate to entity service.
 		func(ctx context.Context, campaignID, entityID string, fieldsData json.RawMessage) error {
-			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
+			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
 				return err
 			}
 			var fields map[string]any
@@ -6193,18 +6325,18 @@ func (a *App) RegisterRoutes() {
 			if err := json.Unmarshal(tagIDsJSON, &tagIDs); err != nil {
 				return fmt.Errorf("invalid tag_ids JSON: %w", err)
 			}
-			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
+			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
 				return err
 			}
 			ctx = changesource.With(ctx, changesource.Source{Kind: changesource.KindExtension})
 			return tagService.SetEntityTags(ctx, entityID, campaignID, tagIDs)
 		},
-		// get_entity_tags: return tags as JSON (include DM-only for WASM plugins).
+		// get_entity_tags: return tags as JSON (DM-only ones only for a Director).
 		func(ctx context.Context, campaignID, entityID string) (json.RawMessage, error) {
 			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
 				return nil, err
 			}
-			entityTags, err := tagService.GetEntityTags(ctx, entityID, true)
+			entityTags, err := tagService.GetEntityTags(ctx, entityID, wasmSeesDirectorContent(ctx))
 			if err != nil {
 				return nil, err
 			}
@@ -6243,7 +6375,7 @@ func (a *App) RegisterRoutes() {
 
 	wasmPluginMgr := extensions.NewPluginManager(a.Config.ExtensionsPath, wasmHostEnv)
 	wasmHostEnv.SetPluginManager(wasmPluginMgr)
-	wasmHookDispatcher := extensions.NewHookDispatcher(wasmPluginMgr)
+	wasmHookDispatcher := extensions.NewHookDispatcher(wasmPluginMgr, extService)
 	wasmHandler := extensions.NewWASMHandler(wasmPluginMgr, wasmHookDispatcher, extService)
 	wasmHandler.SetActivityRecorder(adminActivity)
 	extensions.RegisterWASMAdminRoutes(adminGroup, wasmHandler)

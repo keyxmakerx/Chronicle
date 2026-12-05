@@ -27,6 +27,8 @@ type memOIDCStore struct {
 	mu    sync.Mutex
 	row   oidcSettingsRow
 	links map[string]string // issuer|subject -> user id
+	held  map[string]bool   // issuer|subject -> on hold
+	ids   map[string]int64  // issuer|subject -> row id
 	tests []string
 }
 
@@ -42,13 +44,13 @@ func (m *memOIDCStore) RecordOIDCTest(_ context.Context, ok bool, note string) e
 	m.tests = append(m.tests, note)
 	return nil
 }
-func (m *memOIDCStore) FindIdentity(_ context.Context, iss, sub string) (string, error) {
+func (m *memOIDCStore) FindIdentity(_ context.Context, iss, sub string) (string, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if id, ok := m.links[iss+"|"+sub]; ok {
-		return id, nil
+		return id, m.held[iss+"|"+sub], nil
 	}
-	return "", apperror.NewNotFound("no linked account")
+	return "", false, apperror.NewNotFound("no linked account")
 }
 func (m *memOIDCStore) LinkIdentity(_ context.Context, userID, iss, sub, _ string) error {
 	m.mu.Lock()
@@ -60,6 +62,10 @@ func (m *memOIDCStore) LinkIdentity(_ context.Context, userID, iss, sub, _ strin
 		return apperror.NewConflict("that account is already linked to another Chronicle account")
 	}
 	m.links[iss+"|"+sub] = userID
+	if m.ids == nil {
+		m.ids = map[string]int64{}
+	}
+	m.ids[iss+"|"+sub] = int64(len(m.ids) + 1)
 	return nil
 }
 func (m *memOIDCStore) TouchIdentity(context.Context, string, string) error { return nil }
@@ -68,10 +74,55 @@ func (m *memOIDCStore) ListIdentities(_ context.Context, userID string) ([]Ident
 	for k, v := range m.links {
 		if v == userID {
 			iss, sub, _ := strings.Cut(k, "|")
-			out = append(out, Identity{Issuer: iss, Subject: sub})
+			id := Identity{ID: m.ids[k], Issuer: iss, Subject: sub, Email: "mara@example.com", CreatedAt: time.Unix(1700000000, 0)}
+			if m.held[k] {
+				at := time.Unix(1700000100, 0)
+				id.HeldAt = &at
+			}
+			out = append(out, id)
 		}
 	}
 	return out, nil
+}
+func (m *memOIDCStore) HoldIdentities(_ context.Context, userID string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.held == nil {
+		m.held = map[string]bool{}
+	}
+	n := 0
+	for k, v := range m.links {
+		if v == userID && !m.held[k] {
+			m.held[k] = true
+			n++
+		}
+	}
+	return n, nil
+}
+func (m *memOIDCStore) keyOf(userID string, id int64) (string, bool) {
+	for k, v := range m.links {
+		if v == userID && m.ids[k] == id {
+			return k, true
+		}
+	}
+	return "", false
+}
+func (m *memOIDCStore) KeepIdentity(_ context.Context, userID string, id int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if k, ok := m.keyOf(userID, id); ok {
+		delete(m.held, k)
+	}
+	return nil
+}
+func (m *memOIDCStore) RemoveIdentity(_ context.Context, userID string, id int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if k, ok := m.keyOf(userID, id); ok {
+		delete(m.links, k)
+		delete(m.held, k)
+	}
+	return nil
 }
 func (m *memOIDCStore) UnlinkIdentities(_ context.Context, userID, iss string) error {
 	for k, v := range m.links {

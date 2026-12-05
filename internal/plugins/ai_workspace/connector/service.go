@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -264,21 +265,52 @@ func (s *Service) Authenticate(ctx context.Context, campaignID, raw string) (*Co
 }
 
 // Pause stops the campaign's connection id at once, keeping its key and what
-// it asked for; Resume brings it back.
+// it asked for; Resume brings it back. The owner's own key is paused by its
+// holder, so anyone above them (the owner is the only one in the campaign)
+// can lift it too.
 func (s *Service) Pause(ctx context.Context, campaignID, userID string, id int64) error {
-	if _, err := s.ownCurrent(ctx, campaignID, userID, id); err != nil {
+	c, err := s.ownCurrent(ctx, campaignID, userID, id)
+	if err != nil {
 		return err
 	}
-	at := s.now().UTC().Truncate(time.Second)
-	return s.repo.SetPaused(ctx, campaignID, id, &at)
+	return s.pauseKey(ctx, c, userID, pauseLevelOf(c, userID))
 }
 
-// Resume lets a paused connection work again.
+// Resume lets a paused connection work again, unless a site admin paused it.
 func (s *Service) Resume(ctx context.Context, campaignID, userID string, id int64) error {
-	if _, err := s.ownCurrent(ctx, campaignID, userID, id); err != nil {
+	c, err := s.ownCurrent(ctx, campaignID, userID, id)
+	if err != nil {
 		return err
 	}
-	return s.repo.SetPaused(ctx, campaignID, id, nil)
+	return s.resumeKey(ctx, c, PauseOwner)
+}
+
+// pauseLevelOf is the standing of userID, a campaign member who is not a site
+// admin, when pausing c: their own key, or the owner pausing someone else's.
+func pauseLevelOf(c *Connection, userID string) PauseLevel {
+	if c.UserID == userID {
+		return PauseSelf
+	}
+	return PauseOwner
+}
+
+// pauseKey records a pause by userID at level. A pause that is already in
+// force at the same or a higher level is left as it is, so pausing again can
+// never lower who may lift it.
+func (s *Service) pauseKey(ctx context.Context, c *Connection, userID string, level PauseLevel) error {
+	if c.PausedAt != nil && c.PausedLevel.rank() >= level.rank() && c.PausedLevel != "" {
+		return nil
+	}
+	at := s.now().UTC().Truncate(time.Second)
+	return s.repo.SetPaused(ctx, c.CampaignID, c.ID, &Pause{At: at, By: userID, Level: level})
+}
+
+// resumeKey lifts c's pause for someone standing at by, or says who can.
+func (s *Service) resumeKey(ctx context.Context, c *Connection, by PauseLevel) error {
+	if !c.ResumableBy(by) {
+		return apperror.NewForbidden("a site admin paused this key, so only a site admin can resume it")
+	}
+	return s.repo.SetPaused(ctx, c.CampaignID, c.ID, nil)
 }
 
 // ChangeAccess changes what the connection id may see and whether it may
@@ -328,13 +360,14 @@ func (s *Service) ownCurrent(ctx context.Context, campaignID, userID string, id 
 
 // Allow spends one of the connection's requests, or says how long to wait.
 func (s *Service) Allow(connID int64) (bool, time.Duration) {
-	return s.limits.allow(connID, s.now())
+	return s.limits.allow(strconv.FormatInt(connID, 10), s.now())
 }
 
-// AllowCall spends one of the connection's tool calls, or says how long to
-// wait for the next.
-func (s *Service) AllowCall(connID int64) (bool, time.Duration) {
-	return s.callLimits.allow(connID, s.now())
+// AllowCall spends one of the person's tool calls, or says how long to wait
+// for the next. The budget is counted per person and campaign, not per key,
+// so making a new key never hands back a spent day.
+func (s *Service) AllowCall(c *Connection) (bool, time.Duration) {
+	return s.callLimits.allow(c.CampaignID+"\x00"+c.UserID, s.now())
 }
 
 // Seen stamps the connection as used, with the name the AI app gave itself
@@ -663,7 +696,7 @@ func oneLine(s string, n int) string {
 	return s[:cut] + "…"
 }
 
-// limiter is a per-connection bucket of calls that refills at a steady
+// limiter is a per-key bucket of calls that refills at a steady
 // pace, with an optional cap per day, kept in memory: a restart forgets it,
 // which only ever gives a connection a full bucket, never more.
 type limiter struct {
@@ -671,7 +704,7 @@ type limiter struct {
 	burst   int
 	refill  time.Duration
 	daily   int // 0: no day cap
-	windows map[int64]*window
+	windows map[string]*window
 }
 
 type window struct {
@@ -682,12 +715,12 @@ type window struct {
 }
 
 func newLimiter(burst int, refill time.Duration, daily int) *limiter {
-	return &limiter{burst: burst, refill: refill, daily: daily, windows: map[int64]*window{}}
+	return &limiter{burst: burst, refill: refill, daily: daily, windows: map[string]*window{}}
 }
 
 // allow spends one call from the connection's bucket, or says how long
 // until the next one is there.
-func (l *limiter) allow(id int64, now time.Time) (bool, time.Duration) {
+func (l *limiter) allow(id string, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.windows) > 10000 {

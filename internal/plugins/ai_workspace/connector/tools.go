@@ -86,7 +86,7 @@ const (
 // lookup, so answers follow the lookup's privacy and size caps exactly.
 var tools = []tool{
 	{Name: "campaign_outline", Title: "Campaign outline", Did: "Read the outline of your world",
-		Desc:       "Start here. It opens with what this connection reads as (the owner, GM-only pages and secrets included, or only what the campaign's players see) and whether it may ask for changes. Then the campaign's name and every page it can see, grouped by kind (characters, places...), with pages players never see marked (GM only). Use read_page for one page's text.",
+		Desc:       "Start here. It opens with what this connection reads as (the owner, GM-only pages and secrets included, or only what the campaign's players see) and whether it may ask for changes. Then the campaign's name and every page it can see, grouped by kind (characters, places...), with pages players never see marked (GM only), and, for the owner, how new pages start in each category (hidden from players or visible; a page asked for with no visibility line takes it). Use read_page for one page's text.",
 		PlayerDesc: "Start here. It opens with what this connection reads as (you, as a player: nothing GM-only) and whether it may ask for changes. Then every page you can see, grouped by kind (characters, places...). Use read_page for one page's text."},
 	{Name: "list_pages", Title: "List pages", Did: "Listed pages", What: "pages",
 		Desc: "Page names with their tags, optionally only one kind of page or one tag.",
@@ -435,6 +435,10 @@ func outline(ctx context.Context, l *records.Lookups, c *Connection, campaignID,
 	if menu := l.MenuOrder(ctx, campaignID, a); menu != "" {
 		b.WriteString("\n## Sidebar menu\n\nThe categories in the order the menu shows them: " + menu +
 			". A `menu-order` change can reorder them.\n")
+	}
+	if np := l.NewPages(ctx, campaignID, a); np != "" {
+		b.WriteString("\n## How new pages start\n\nEach category has a setting for new pages: " + np +
+			". A page you ask for with no `visibility:` line takes its category's setting; write `visibility:` only when that page should differ. The owner sees the choice when reviewing.\n")
 	}
 	return b.String(), "categories and names", true
 }
