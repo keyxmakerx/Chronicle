@@ -2182,7 +2182,7 @@
     // The effects engine draws what it can of the scene over this canvas;
     // null where it cannot run, or under Calm and Off, and then every layer
     // is drawn here as before.
-    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, { reduced: rm, style: opts.fxStyle }) : null;
+    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, { reduced: rm || still, style: opts.fxStyle }) : null;
     var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
     var sigil = null;

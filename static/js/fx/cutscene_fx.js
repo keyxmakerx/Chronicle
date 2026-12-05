@@ -163,10 +163,17 @@
     this.canvas = flat.ownerDocument.createElement('canvas');
     this.canvas.className = 'cs-cut-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
-    flat.parentNode.insertBefore(this.canvas, flat.nextSibling);
+    // Built before it joins the page, so a failed build leaves nothing behind.
     this.fx = new FX(this.canvas, { alpha: true });
-    this.pr = this.fx.prog(SRC);
-    this.ep = this.fx.prog(EMBER_FS, EMBER_VS);
+    try {
+      this.pr = this.fx.prog(SRC);
+      this.ep = this.fx.prog(EMBER_FS, EMBER_VS);
+    } catch (e) {
+      var lose = this.fx.gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+      throw e;
+    }
+    flat.parentNode.insertBefore(this.canvas, flat.nextSibling);
     this.srcTex = this.fx.tex(1, 1, { bytes: true });
     this.dead = false;
     this.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); self.lose(); });
@@ -207,7 +214,10 @@
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     // The float target is capped, so a large screen costs what a laptop does.
     var sc = Math.min(1, 1600 / W);
-    if (!this.hdr || this.hdr.w !== Math.round(W * sc) || this.hdr.h !== Math.round(H * sc)) this.hdr = fx.target(W * sc, H * sc);
+    if (!this.hdr || this.hdr.w !== Math.round(W * sc) || this.hdr.h !== Math.round(H * sc)) {
+      if (this.hdr) { gl.deleteTexture(this.hdr.tex); gl.deleteFramebuffer(this.hdr.fbo); }
+      this.hdr = fx.target(W * sc, H * sc);
+    }
     gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
