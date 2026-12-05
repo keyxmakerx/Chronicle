@@ -17,6 +17,13 @@ const (
 	OverlayEye       = "eye"
 	OverlayEmbers    = "embers"
 	OverlayLetterbox = "letterbox"
+	OverlayRain      = "rain"
+	OverlayLightning = "lightning"
+	OverlaySnow      = "snow"
+	OverlayFog       = "fog"
+	OverlayStars     = "stars"
+	OverlaySigil     = "sigil"
+	OverlayFirelight = "firelight"
 
 	StyleWhisper = "whisper"
 	StyleTitle   = "title"
@@ -73,6 +80,13 @@ var (
 		{OverlayEye, "An eye opens", "a single eye opens in the middle of the screen, burning with light in its colour, with fire blooming round it"},
 		{OverlayEmbers, "Embers", "glowing sparks drift up from the bottom of the screen in its colour"},
 		{OverlayLetterbox, "Film bars", "black bars slide in from the top and bottom and stay, framing the screen like a widescreen film"},
+		{OverlayRain, "Rain", "slanting rain falls at two depths under a darkened, overcast sky, with a mist where it lands"},
+		{OverlayLightning, "Lightning", "the clouds gather and glow, then a forked bolt strikes with one flash once it has built, and strikes again every seven to eleven seconds; under Calm and Off there is no flash"},
+		{OverlaySnow, "Snow", "flakes drift down at three depths and sway on a light wind"},
+		{OverlayFog, "Fog", "banks of mist roll in from below and drift across the lower screen at different speeds"},
+		{OverlayStars, "Night sky", "a night sky comes out one star at a time over a faint band of nebula, twinkles, and now and then a star falls"},
+		{OverlaySigil, "Magic circle", "a glowing circle draws itself in the middle of the screen, then a seven-pointed star and a ring of made-up runes that turns slowly"},
+		{OverlayFirelight, "Firelight", "the warm, flickering light of a fire just out of sight below, with the dark gathering above it"},
 	}
 	TextStyles = []Kind{
 		{StyleWhisper, "Whisper", "small, spaced italic letters that fade in softly"},
@@ -243,6 +257,21 @@ const (
 	DefaultEyeColor    = "#3dff7a"
 	DefaultEmbersColor = "#ff9a3c"
 )
+
+// DefaultColors is each coloured kind's own colour, mirroring the engine's
+// ChronicleCutscene.colors (TestEngineColorsMatchTheServer). Film bars take
+// none.
+var DefaultColors = map[string]string{
+	OverlayEye:       DefaultEyeColor,
+	OverlayEmbers:    DefaultEmbersColor,
+	OverlayRain:      "#9fb4c8",
+	OverlayLightning: "#cfe0ff",
+	OverlaySnow:      "#f2f6ff",
+	OverlayFog:       "#8c96a0",
+	OverlayStars:     "#fff3dc",
+	OverlaySigil:     "#b47cff",
+	OverlayFirelight: "#ffa04a",
+}
 
 // Scene is a cut scene, in the shape the engine reads and the database keeps
 // (one JSON column per layer).
