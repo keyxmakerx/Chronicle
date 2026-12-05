@@ -185,6 +185,8 @@ func (h *MediaAPIHandler) resolveRole(c *echo.Context) int {
 
 // apiMediaFileResponse is the API-safe representation of a media file.
 // Includes signed URLs for direct file access when a signer is configured.
+// For a token loop (usage_type "token_loop", mime_type "video/webm") url is the
+// signed /media/loops/:id link; fetching it returns the WebM bytes.
 type apiMediaFileResponse struct {
 	ID           string            `json:"id"`
 	CampaignID   *string           `json:"campaign_id,omitempty"`
@@ -223,7 +225,7 @@ func (h *MediaAPIHandler) toAPIResponse(file *media.MediaFile) apiMediaFileRespo
 
 	// Generate signed URLs if signer is available.
 	if h.signer != nil {
-		resp.URL = h.signer.Sign(file.ID, media.ViewerAPIKey, media.SignedURLTTL)
+		resp.URL = h.signer.SignFile(file, media.ViewerAPIKey, media.SignedURLTTL)
 		resp.Thumbnails = make(map[string]string)
 		for size := range file.ThumbnailPaths {
 			resp.Thumbnails[size] = h.signer.SignThumb(file.ID, size, media.ViewerAPIKey, media.SignedURLTTL)
@@ -232,7 +234,7 @@ func (h *MediaAPIHandler) toAPIResponse(file *media.MediaFile) apiMediaFileRespo
 			resp.ThumbnailURL = thumbURL
 		}
 	} else {
-		resp.URL = "/media/" + file.ID
+		resp.URL = media.UnsignedPath(file)
 		if _, ok := file.ThumbnailPaths["300"]; ok {
 			resp.ThumbnailURL = "/media/" + file.ID + "/thumb/300"
 		}
@@ -435,6 +437,12 @@ func (h *MediaAPIHandler) UploadMedia(c *echo.Context) error {
 	usageType, err := media.ClientUsageType(c.FormValue("usage_type"))
 	if err != nil {
 		return err
+	}
+
+	// A moving token is made and saved by the token maker, which names its page
+	// and answers to the page's own upload rule; a key has no such page here.
+	if usageType == media.UsageTokenLoop {
+		return apperror.NewBadRequest("unsupported usage type")
 	}
 
 	input := media.UploadInput{

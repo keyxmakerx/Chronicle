@@ -224,14 +224,14 @@ func (r *mediaRepository) FindByContentHash(ctx context.Context, campaignID, has
 	                 c.is_public
 	          FROM media_files m
 	          LEFT JOIN campaigns c ON m.campaign_id = c.id
-	          WHERE m.campaign_id = ? AND m.content_hash = ? AND m.usage_type NOT IN (?, ?)
+	          WHERE m.campaign_id = ? AND m.content_hash = ? AND m.usage_type NOT IN (?, ?, ?)
 	            AND m.deleted_at IS NULL
 	          LIMIT 1`
 
 	file := &MediaFile{}
 	var thumbJSON string
 	var contentHash sql.NullString
-	err := r.db.QueryRowContext(ctx, query, campaignID, hash, UsageNoteImage, UsagePageFile).Scan(
+	err := r.db.QueryRowContext(ctx, query, campaignID, hash, UsageNoteImage, UsagePageFile, UsageTokenLoop).Scan(
 		&file.ID, &file.CampaignID, &file.UploadedBy,
 		&file.Filename, &file.OriginalName, &file.MimeType,
 		&file.FileSize, &contentHash, &file.UsageType, &thumbJSON,
@@ -325,9 +325,10 @@ func (r *mediaRepository) Delete(ctx context.Context, id string) error {
 }
 
 // ListByCampaign returns media files for a campaign with pagination. Note
-// pictures and page files are left out: this feeds the media browser, the
-// picker, the sync API and the campaign export, none of which may name a file
-// that only its note's or page's readers can open.
+// pictures, page files and token loops are left out: this feeds the media
+// browser, the picker, the sync API and the campaign export, none of which may
+// name a file that only its note's or page's readers can open, or a video as a
+// picture.
 // Pictures in the campaign Trash are left out too.
 func (r *mediaRepository) ListByCampaign(ctx context.Context, campaignID string, limit, offset int) ([]MediaFile, int, error) {
 	return r.ListByCampaignExcluding(ctx, campaignID, nil, limit, offset)
@@ -337,8 +338,8 @@ func (r *mediaRepository) ListByCampaign(ctx context.Context, campaignID string,
 // part of both the count and the page query; filtering a fetched page instead
 // would leave short pages and a wrong total.
 func (r *mediaRepository) ListByCampaignExcluding(ctx context.Context, campaignID string, excludeIDs []string, limit, offset int) ([]MediaFile, int, error) {
-	where := `campaign_id = ? AND usage_type NOT IN (?, ?) AND deleted_at IS NULL`
-	args := []any{campaignID, UsageNoteImage, UsagePageFile}
+	where := `campaign_id = ? AND usage_type NOT IN (?, ?, ?) AND deleted_at IS NULL`
+	args := []any{campaignID, UsageNoteImage, UsagePageFile, UsageTokenLoop}
 	if len(excludeIDs) > 0 {
 		where += ` AND id NOT IN (?` + strings.Repeat(`,?`, len(excludeIDs)-1) + `)`
 		for _, id := range excludeIDs {

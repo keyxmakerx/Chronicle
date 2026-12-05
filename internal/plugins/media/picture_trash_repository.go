@@ -26,8 +26,8 @@ type TrashedPicture struct {
 func (r *mediaRepository) TrashCampaignPicture(ctx context.Context, campaignID, id string, at time.Time) error {
 	res, err := r.db.ExecContext(ctx,
 		`UPDATE media_files SET deleted_at = ?
-		 WHERE id = ? AND campaign_id = ? AND deleted_at IS NULL AND usage_type NOT IN (?, ?)`,
-		at, id, campaignID, UsageNoteImage, UsagePageFile)
+		 WHERE id = ? AND campaign_id = ? AND deleted_at IS NULL AND usage_type NOT IN (?, ?, ?)`,
+		at, id, campaignID, UsageNoteImage, UsagePageFile, UsageTokenLoop)
 	if err != nil {
 		return fmt.Errorf("moving picture to trash: %w", err)
 	}

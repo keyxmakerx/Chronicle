@@ -213,6 +213,30 @@ html.tkm-lock { overflow: hidden; }
 .tkm-quiet:active { box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.15); }
 .tkm-quiet[hidden] { display: none; }
 
+/* Saved as Still or Moving: two quiet words, the chosen one marked by the accent. */
+.tkm-pick { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.tkm-pick[hidden] { display: none; }
+.tkm-pick-l { font-size: 12.5px; color: var(--color-text-muted, #6b7280); }
+.tkm-pair { display: inline-flex; gap: 14px; }
+.tkm-pair button {
+  min-height: 32px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 13px; cursor: pointer;
+  color: var(--color-text-secondary, #4b5563);
+}
+.tkm-pair button:hover { color: var(--color-text-primary, #111827); }
+.tkm-pair button[aria-pressed="true"] { color: var(--color-text-primary, #111827); font-weight: 600; border-bottom-color: var(--color-accent, #6366f1); }
+.tkm-pair button:focus-visible, .tkm-tab:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+
+/* Token and Picture: index tabs, small capitals with a hairline under and up one side. */
+.tkm-tabs { display: flex; gap: 2px; }
+.tkm-tab {
+  min-height: 32px; padding: 0 12px; border: 0; border-left: 1px solid var(--color-border, #e5e7eb); border-bottom: 1px solid var(--color-border, #e5e7eb); background: none; font: inherit;
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; color: var(--color-text-muted, #6b7280);
+}
+.tkm-tab:hover:not(:disabled) { color: var(--color-text-primary, #111827); }
+.tkm-tab[aria-selected="true"] { color: var(--color-text-primary, #111827); border-left-color: var(--color-accent, #6366f1); border-bottom-color: var(--color-accent, #6366f1); }
+.tkm-tab:disabled { opacity: .45; cursor: default; }
+.tkm:not(.is-picture) [data-tkm-pictureonly], .tkm.is-picture [data-tkm-tokenonly], .tkm.is-picture :is(.tkm-wand, .tkm-bgd, .tkm-offer) { display: none; }
+
 .tkm-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .tkm-sw {
   position: relative; width: 32px; height: 32px; padding: 0; border-radius: 50%; cursor: pointer;
@@ -266,7 +290,7 @@ html.tkm-lock { overflow: hidden; }
   .tkm-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (pointer: coarse) {
-  .tkm-chip, .tkm-seg button, .tkm-quiet { min-height: 44px; }
+  .tkm-chip, .tkm-seg button, .tkm-quiet, .tkm-pair button, .tkm-tab { min-height: 44px; }
   .tkm-x, .tkm-sw { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

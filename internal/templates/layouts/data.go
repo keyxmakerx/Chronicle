@@ -619,6 +619,17 @@ func MediaURL(ctx context.Context, fileID string) string {
 	return "/media/" + fileID
 }
 
+// MediaLoopURL returns a signed URL for a token loop. A loop is served only
+// from /media/loops/:id; its signature covers the file, viewer and expiry but
+// not the path, so the signed /media/ link is the same link under that prefix.
+func MediaLoopURL(ctx context.Context, fileID string) string {
+	link := MediaURL(ctx, fileID)
+	if rest, ok := strings.CutPrefix(link, "/media/"); ok {
+		return "/media/loops/" + rest
+	}
+	return link
+}
+
 // MediaThumbURL returns a signed URL for a media thumbnail at the given
 // size. Falls back to an unsigned URL if no signing function is configured.
 func MediaThumbURL(ctx context.Context, fileID, size string) string {

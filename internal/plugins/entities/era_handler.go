@@ -406,6 +406,9 @@ func (h *Handler) UpdateEraFieldsAPI(c *echo.Context) error {
 		if err := lc.checkLinkValues(c.Request().Context(), t.entity, before, full); err != nil {
 			return err
 		}
+		if err := lc.checkTokenFields(c.Request().Context(), t.entity, before, full); err != nil {
+			return err
+		}
 	}
 	if err := h.eraPages.SaveVersionFields(c.Request().Context(), t.cc.Campaign.ID, t.entity.ID, t.eraID, eraFieldChanges(usual, full), t.userID); err != nil {
 		return err

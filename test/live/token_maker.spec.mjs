@@ -192,3 +192,24 @@ test('Calm motion fades the maker in and a moving frame holds still with a note'
   }
   owner.assertClean();
 });
+
+test('the Picture tab frames the page picture, and Save keeps it without changing the page picture', async () => {
+  const { owner, cid, eid } = w;
+  const { page } = owner;
+  await owner.go(`/campaigns/${cid}/entities/${eid}`);
+  const before = await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src');
+  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.locator('.tkm-fr').first().waitFor();
+  await page.waitForFunction(() => !document.querySelector('[data-tkm-wait]:not([hidden])'));
+  await page.locator('[data-tkm-tab="picture"]').click();
+  assert.equal(await page.locator('.tkm-p .tkm-title').innerText(), 'Picture for Grimgar Ironhide');
+  assert.equal(await page.locator('[data-tkm-shape]').isVisible(), false, 'Round and Square show on the Picture tab');
+  await page.locator('[data-tkm-aspect] button', { hasText: 'Wide' }).click();
+  await picture(page, 'token-maker-picture-tab', { check: '#1634', about: 'The Picture tab, wide, in a rectangular frame', mask: ['.tkm-bg'] });
+  await page.locator('[data-tkm-save]').click();
+  await page.getByText('Framed picture saved.').waitFor();
+  await panel_gone(page);
+  await owner.go(`/campaigns/${cid}/entities/${eid}`);
+  assert.equal(await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src'), before, 'the page picture changed');
+  owner.assertClean();
+});
