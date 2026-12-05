@@ -197,7 +197,9 @@ test('the Picture tab frames the page picture, and Save keeps it without changin
   const { owner, cid, eid } = w;
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
-  const before = await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src');
+  // Media links are signed with an expiry, so the file is compared, not the link.
+  const file = (src) => (src || '').split('?')[0];
+  const before = file(await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src'));
   await page.getByRole('button', { name: 'Make token' }).click();
   await page.locator('.tkm-fr').first().waitFor();
   await page.waitForFunction(() => !document.querySelector('[data-tkm-wait]:not([hidden])'));
@@ -210,6 +212,6 @@ test('the Picture tab frames the page picture, and Save keeps it without changin
   await page.getByText('Framed picture saved.').waitFor();
   await panel_gone(page);
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
-  assert.equal(await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src'), before, 'the page picture changed');
+  assert.equal(file(await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src')), before, 'the page picture changed');
   owner.assertClean();
 });
