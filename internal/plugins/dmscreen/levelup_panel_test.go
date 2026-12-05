@@ -112,10 +112,33 @@ func TestPanel_LevelUp_PlayersOfTheAudiencePicker(t *testing.T) {
 	}
 }
 
+// Each ticked row can open a "To level" field whose minimum is that hero's
+// own level plus one, so Tarn (level 4, ahead of the party's target of 4)
+// can go to 5 alone.
+func TestPanel_LevelUp_PerHeroTargetField(t *testing.T) {
+	out := render(t, levelUpPanelView(true))
+	row := func(id string) string {
+		i := strings.Index(out, `data-lu-hero="`+id+`"`)
+		j := strings.Index(out[i:], "</li>")
+		return out[i : i+j]
+	}
+	for id, min := range map[string]string{"h1": "4", "h2": "5", "h3": "4", "h4": "2"} {
+		r := row(id)
+		for _, want := range []string{`min="` + min + `"`, `value="` + min + `"`, `max="99"`, "To level", "Set up"} {
+			if !strings.Contains(r, want) {
+				t.Errorf("row %s is missing %q:\n%s", id, want, r)
+			}
+		}
+	}
+	if strings.Contains(out, "data-target=") {
+		t.Error("the fold no longer has one fixed target")
+	}
+}
+
 func TestLevelUpHandlers_AreSwapSafe(t *testing.T) {
 	for name, js := range map[string]string{
 		"open": luOpenJS, "open hero": luOpenHeroJS, "close": luCloseJS, "add": luAddJS,
-		"remove": luRemoveJS, "start": luStartJS, "touch": luTouchJS,
+		"remove": luRemoveJS, "start": luStartJS, "touch": luTouchJS, "setup": luSetupJS,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.HasPrefix(js, "(function(") {

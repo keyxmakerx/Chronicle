@@ -27,10 +27,6 @@ func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer,
 		// Campaign settings are the owner's, as for the other campaign switches.
 		return 0, apperror.NewForbidden("only the campaign owner can change who may level up on their own")
 	}
-	if in.Target < 2 || in.Target > maxLevelUpTarget {
-		return 0, apperror.NewBadRequest("pick a level to level up to")
-	}
-
 	heroes, err := s.src.Party.Heroes(ctx, campaignID, v)
 	if err != nil {
 		return 0, err
@@ -41,7 +37,8 @@ func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer,
 	}
 	var items []LevelUpItem
 	seen := map[string]bool{}
-	for _, id := range in.HeroIDs {
+	for _, hi := range in.Heroes {
+		id := hi.ID
 		if seen[id] {
 			continue
 		}
@@ -50,11 +47,17 @@ func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer,
 		if !ok {
 			return 0, apperror.NewBadRequest("that hero is not in this campaign's party")
 		}
+		// Each hero has its own target, so one already ahead of the party
+		// can still be levelled alone.
 		from := heroLevelNum(h.Level)
-		if from >= in.Target {
-			return 0, apperror.NewBadRequest(fmt.Sprintf("%s is already at level %d", h.Name, from))
+		to := hi.Target
+		if to == 0 {
+			to = ownTarget(h.Level)
 		}
-		items = append(items, LevelUpItem{ID: uuid.NewString(), EntityID: id, From: from, To: in.Target, Status: LevelUpOpen})
+		if to <= from || to < 2 || to > maxLevelUpTarget {
+			return 0, apperror.NewBadRequest(fmt.Sprintf("%s can go to a level above %d, up to %d", h.Name, from, maxLevelUpTarget))
+		}
+		items = append(items, LevelUpItem{ID: uuid.NewString(), EntityID: id, From: from, To: to, Status: LevelUpOpen})
 	}
 	if len(items) == 0 {
 		return 0, apperror.NewBadRequest("pick at least one hero to level up")
@@ -84,7 +87,9 @@ func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer,
 	// flips a campaign switch.
 	if on, ok := in.SelfServe.Get(); ok {
 		if err := s.src.LevelUpSettings.SetSelfServe(ctx, campaignID, on); err != nil {
-			return 0, err
+			// The records are already saved, so say that instead of a
+			// failed start the Director would retry.
+			return 0, apperror.NewInternalMessage("The level-up night started, but the self-serve switch did not change. Set it on Campaign settings.", err)
 		}
 	}
 	return len(items), nil

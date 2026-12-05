@@ -9,9 +9,10 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-// maxLevelUpBody caps a start request: twelve extras of 2000 characters plus
-// the heroes fit well inside it.
-const maxLevelUpBody = 96 << 10
+// maxLevelUpBody caps a start request. The extras' text is the bulk: twelve
+// descriptions of 2000 characters at four bytes each is 96 KB, JSON escaping
+// can double that, so 256 KB leaves room for names and the heroes.
+const maxLevelUpBody = 256 << 10
 
 // StartLevelUp handles POST /campaigns/:id/dm-screen/level-ups. The panel
 // redraws on the dms-refresh trigger, so nothing is swapped in by this reply.

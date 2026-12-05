@@ -30,7 +30,7 @@ func levelUpRoutes(repo *fakeLevelUps) *echo.Echo {
 }
 
 func TestLevelUpRoutes(t *testing.T) {
-	const body = `{"target":4,"heroIds":["h1"],"extras":[{"name":"Charm","description":"d","audience":{"kind":"everyone"}}]}`
+	const body = `{"heroes":[{"id":"h1","target":4}],"extras":[{"name":"Charm","description":"d","audience":{"kind":"everyone"}}]}`
 	tests := []struct {
 		name   string
 		user   string
@@ -45,7 +45,7 @@ func TestLevelUpRoutes(t *testing.T) {
 		{"scribe refused", "scr", http.MethodPost, "/campaigns/c1/dm-screen/level-ups", body, http.StatusForbidden},
 		{"signed out", "", http.MethodPost, "/campaigns/c1/dm-screen/level-ups", body, http.StatusSeeOther},
 		{"bad json", "own", http.MethodPost, "/campaigns/c1/dm-screen/level-ups", `{`, http.StatusBadRequest},
-		{"no heroes", "own", http.MethodPost, "/campaigns/c1/dm-screen/level-ups", `{"target":4,"heroIds":[]}`, http.StatusBadRequest},
+		{"no heroes", "own", http.MethodPost, "/campaigns/c1/dm-screen/level-ups", `{"heroes":[]}`, http.StatusBadRequest},
 		{"withdraw", "own", http.MethodPost, "/campaigns/c1/dm-screen/level-ups/lu1/withdraw", "", http.StatusNoContent},
 		{"withdraw unknown", "own", http.MethodPost, "/campaigns/c1/dm-screen/level-ups/gone/withdraw", "", http.StatusNotFound},
 		{"player cannot withdraw", "p1", http.MethodPost, "/campaigns/c1/dm-screen/level-ups/lu1/withdraw", "", http.StatusForbidden},
@@ -64,7 +64,7 @@ func TestLevelUpRoutes(t *testing.T) {
 // HTMX to swap anything into the page.
 func TestLevelUpStart_AsksThePanelToRefresh(t *testing.T) {
 	e := levelUpRoutes(&fakeLevelUps{})
-	req := httptest.NewRequest(http.MethodPost, "/campaigns/c1/dm-screen/level-ups", strings.NewReader(`{"target":4,"heroIds":["h1"]}`))
+	req := httptest.NewRequest(http.MethodPost, "/campaigns/c1/dm-screen/level-ups", strings.NewReader(`{"heroes":[{"id":"h1","target":4}]}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(&http.Cookie{Name: "chronicle_session", Value: "tok-own"})
 	rec := httptest.NewRecorder()
@@ -74,5 +74,23 @@ func TestLevelUpStart_AsksThePanelToRefresh(t *testing.T) {
 	}
 	if rec.Header().Get("HX-Trigger") != "dms-refresh" || rec.Header().Get("HX-Reswap") != "none" {
 		t.Errorf("headers = %v", rec.Header())
+	}
+}
+
+// Twelve extras at the longest allowed size, in four-byte characters, must
+// fit the body cap, or a legitimate start would be refused as invalid JSON.
+func TestLevelUpStart_LargestAllowedBodyFits(t *testing.T) {
+	var extras []string
+	desc := strings.Repeat("\U0001F600", maxExtraDescLen)
+	for i := 0; i < maxExtras; i++ {
+		extras = append(extras, `{"name":"Charm","description":"`+desc+`","audience":{"kind":"everyone"}}`)
+	}
+	body := `{"heroes":[{"id":"h1","target":4}],"extras":[` + strings.Join(extras, ",") + `]}`
+	if len(body) < maxExtras*maxExtraDescLen*4 || len(body) >= maxLevelUpBody {
+		t.Fatalf("body is %d bytes, want the text plus overhead and under the cap %d", len(body), maxLevelUpBody)
+	}
+	e := levelUpRoutes(&fakeLevelUps{})
+	if got := callAs(e, http.MethodPost, "/campaigns/c1/dm-screen/level-ups", "own", false, body); got != http.StatusNoContent {
+		t.Errorf("status = %d, want 204", got)
 	}
 }

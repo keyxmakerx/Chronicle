@@ -6,7 +6,10 @@
 // the dms-refresh trigger does. It pins: the button, its line and the pills;
 // the fold opening and shutting; one hero's own "Level up" ticking only that
 // hero; the draft (open fold, ticks, typed extras) surviving a redraw; the
-// start post's body; and a refused start saying why without posting.
+// start post's body (a target per hero); a hero ahead of the party levelled
+// alone; the per-hero "To level" field; the self-serve draft rules and the
+// draft's per-campaign key; the game-night entry with no fold; and a refused
+// start saying why without posting.
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,7 +64,7 @@ async function open(srv) {
   };
   const body = `<!doctype html><html data-motion="off"><head><meta charset="utf-8"><style>${TOKENS}</style>
 <link rel="stylesheet" href="/css/dock.css"></head><body>
-<header id="app-topbar" style="height:56px"><div data-widget="dm-screen" data-url="/campaigns/c1/dm-screen"><button type="button" data-dms-toggle aria-expanded="false">Screen</button></div></header>
+<header id="app-topbar" style="height:56px"><div data-widget="dm-screen" data-tb-tool="dms" data-url="/campaigns/c1/dm-screen"><button type="button" data-dms-toggle aria-expanded="false">Screen</button></div></header>
 <main id="main-content"></main>
 <script>
 var widgets = {};
@@ -197,7 +200,7 @@ test('level-up: Start posts the picks and extras, then the fold is shut by the r
   await page.waitForFunction(() => window.__swaps >= 1);
   assert.equal(srv.posts.length, 1);
   assert.deepEqual(srv.posts[0], {
-    target: 4, heroIds: ['h1', 'h3', 'h4'],
+    heroes: [{ id: 'h1', target: 4 }, { id: 'h3', target: 4 }, { id: 'h4', target: 2 }],
     extras: [{ name: 'Charm', description: '', audience: { kind: 'everyone' } }],
     checkPicks: true,
   });
@@ -225,6 +228,119 @@ test('level-up: a changed self-serve switch is sent, and a refused start says wh
   await page.click('[data-lu-start]');
   await page.waitForFunction(() => window.__swaps >= 1);
   assert.equal(srv.posts[0].selfServe, true);
-  assert.deepEqual(srv.posts[0].heroIds, ['h1']);
+  assert.deepEqual(srv.posts[0].heroes, [{ id: 'h1', target: 4 }]);
+  await page.done();
+});
+
+test('level-up: a hero ahead of the party can be levelled alone, to its own level plus one', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  // Tarn is level 4, at the party's target of 4.
+  await page.click('[data-dms-sec="party"] [data-dms-hero]:nth-child(2) [data-dms-hrow]');
+  await page.click('[data-dms-sec="party"] [data-lu-open-hero="h2"]');
+  assert.equal(await page.inputValue('[data-lu-hero="h2"] >> xpath=ancestor::li >> [data-lu-target]'), '5');
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.equal(srv.posts.length, 1);
+  assert.deepEqual(srv.posts[0].heroes, [{ id: 'h2', target: 5 }]);
+  await page.done();
+});
+
+test('level-up: Set up reveals a To level field in the row, and a level below its minimum is refused', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  const li = '[data-lu-hero="h1"] >> xpath=ancestor::li';
+  assert.ok(!(await visible(page, '[data-lu-row]:nth-child(1) [data-lu-to]')), 'the field starts folded');
+  await page.click(li + ' >> [data-lu-setup]');
+  assert.ok(await visible(page, '[data-lu-row]:nth-child(1) [data-lu-to]'));
+  assert.equal(await page.getAttribute(li + ' >> [data-lu-target]', 'min'), '4');
+  assert.equal(await page.getAttribute(li + ' >> [data-lu-setup]', 'aria-expanded'), 'true');
+  assert.ok(!(await visible(page, '[data-lu-row]:nth-child(2) [data-lu-setup]')), 'an unticked row has no Set up');
+  await page.fill(li + ' >> [data-lu-target]', '3');
+  await page.click('[data-lu-start]');
+  assert.equal(srv.posts.length, 0);
+  assert.match(await page.textContent('[data-lu-err]'), /from 4 to 99/);
+  await page.fill(li + ' >> [data-lu-target]', '6');
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.deepEqual(srv.posts[0].heroes.find((h) => h.id === 'h1'), { id: 'h1', target: 6 });
+  await page.done();
+});
+
+test('level-up: a typed target and its open field survive a redraw', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  const li = '[data-lu-hero="h1"] >> xpath=ancestor::li';
+  await page.click(li + ' >> [data-lu-setup]');
+  await page.fill(li + ' >> [data-lu-target]', '7');
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.equal(await page.inputValue(li + ' >> [data-lu-target]'), '7');
+  assert.ok(await visible(page, '[data-lu-row]:nth-child(1) [data-lu-to]'));
+  await page.done();
+});
+
+test('level-up: the self-serve switch is restored only when the owner changed it, and only against the same setting', { skip }, async () => {
+  const on = (html) => html.replace(' data-lu-self', ' checked data-lu-self');
+  // An untouched switch must not carry its old value over a setting that
+  // changed elsewhere in the meantime.
+  let srv = { panel: panelHTML(), posts: [], calls: [] };
+  let page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-add]'); // any draft, switch untouched
+  srv.panel = on(srv.panel);
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.ok(await visible(page, FOLD));
+  assert.equal(await page.isChecked('[data-lu-self]'), true, 'the setting as the server now has it');
+  await page.fill('[data-lu-name]', 'Boon');
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 2);
+  assert.ok(!('selfServe' in srv.posts[0]), 'the campaign setting was never touched');
+  await page.done();
+
+  // A switch the owner flipped is kept across a redraw of the same setting.
+  srv = { panel: panelHTML(), posts: [], calls: [] };
+  page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-self]');
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.equal(await page.isChecked('[data-lu-self]'), true);
+
+  // But if the setting changed under it, the server's value stands.
+  srv.panel = on(srv.panel);
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 2);
+  assert.equal(await page.isChecked('[data-lu-self]'), true);
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 3);
+  assert.ok(!('selfServe' in srv.posts[0]), 'a stale flip is not sent over a changed setting');
+  await page.done();
+});
+
+test('level-up: one campaign\'s draft is never painted into another\'s fold', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-add]');
+  await page.fill('[data-lu-name]', 'Stormglass Charm');
+  srv.panel = srv.panel.replace('/campaigns/c1/dm-screen/level-ups', '/campaigns/c2/dm-screen/level-ups');
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.ok(!(await visible(page, FOLD)), 'the other campaign\'s fold stays shut');
+  assert.equal(await page.locator('[data-lu-extra]').count(), 0);
+  await page.done();
+});
+
+test('level-up: the game-night entry says so when the party card has no fold', { skip }, async () => {
+  const srv = { panel: '', posts: [], calls: [] };
+  srv.panel = panelHTML().split('data-dms-lu').join('data-x');
+  const page = await open(srv);
+  assert.equal(await page.evaluate(() => window.Chronicle.dmsLevelUp.fromNight()), true);
+  await page.waitForFunction(() => window.__notes.length > 0);
+  assert.deepEqual(await page.evaluate(() => window.__notes), ['info: No heroes in the party yet.']);
   await page.done();
 });

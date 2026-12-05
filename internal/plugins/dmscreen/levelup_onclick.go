@@ -23,6 +23,7 @@ var (
 	luRemoveJS = luCall("remove")
 	luStartJS  = luCall("start")
 	luTouchJS  = luCall("touch")
+	luSetupJS  = luCall("setup")
 )
 
 func luOpenOnClick() templ.ComponentScript { return inlineHandler("dms_lu_open", luOpenJS) }
@@ -34,3 +35,4 @@ func luAddOnClick() templ.ComponentScript    { return inlineHandler("dms_lu_add"
 func luRemoveOnClick() templ.ComponentScript { return inlineHandler("dms_lu_remove", luRemoveJS) }
 func luStartOnClick() templ.ComponentScript  { return inlineHandler("dms_lu_start", luStartJS) }
 func luTouchOnEvent() templ.ComponentScript  { return inlineHandler("dms_lu_touch", luTouchJS) }
+func luSetupOnClick() templ.ComponentScript  { return inlineHandler("dms_lu_setup", luSetupJS) }

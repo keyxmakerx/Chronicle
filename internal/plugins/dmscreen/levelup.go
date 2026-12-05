@@ -46,15 +46,22 @@ type LevelUpExtra struct {
 	Audience    ExtraAudience `json:"audience"`
 }
 
+// LevelUpHeroInput names one hero in a start and the level it goes to. A
+// target left out (0) is the hero's own level plus one, so a hero ahead of
+// the party can be levelled on its own.
+type LevelUpHeroInput struct {
+	ID     string `json:"id"`
+	Target int    `json:"target"`
+}
+
 // StartLevelUpInput is the body that starts a level-up night. Switches left
 // out keep their usual state: check picks is on, and the campaign's
 // self-serve setting is left as it is.
 type StartLevelUpInput struct {
-	Target     int               `json:"target"`
-	HeroIDs    []string          `json:"heroIds"`
-	Extras     []LevelUpExtra    `json:"extras"`
-	CheckPicks patch.Field[bool] `json:"checkPicks"`
-	SelfServe  patch.Field[bool] `json:"selfServe"`
+	Heroes     []LevelUpHeroInput `json:"heroes"`
+	Extras     []LevelUpExtra     `json:"extras"`
+	CheckPicks patch.Field[bool]  `json:"checkPicks"`
+	SelfServe  patch.Field[bool]  `json:"selfServe"`
 }
 
 // LevelUpItem is one hero's level-up row. From is 0 when the sheet had no
@@ -108,6 +115,9 @@ type LevelUpPick struct {
 	Name   string
 	Level  string
 	Ticked bool
+	// MinTarget is the lowest level this hero can go to, and where its
+	// "To level" field starts: its own level plus one.
+	MinTarget int
 }
 
 // LevelUpPlayer is a player an extra can be offered to by name.
@@ -155,6 +165,15 @@ func heroLevelNum(s string) int {
 	return n
 }
 
+// ownTarget is the lowest level a hero can level up to: one above its own,
+// or 2 when its sheet has no level.
+func ownTarget(level string) int {
+	if n := heroLevelNum(level); n > 0 {
+		return n + 1
+	}
+	return noLevelStartsAtOne + 1
+}
+
 // defaultTarget is one above the lowest known level, so the least advanced
 // hero is always among those ready. With no level known anywhere the party
 // is taken to be at level 1.
@@ -178,7 +197,7 @@ func defaultPicks(heroes []HeroView, target int) []LevelUpPick {
 	out := make([]LevelUpPick, 0, len(heroes))
 	for _, h := range heroes {
 		n := heroLevelNum(h.Level)
-		out = append(out, LevelUpPick{ID: h.ID, Name: h.Name, Level: h.Level, Ticked: n == 0 || n < target})
+		out = append(out, LevelUpPick{ID: h.ID, Name: h.Name, Level: h.Level, Ticked: n == 0 || n < target, MinTarget: ownTarget(h.Level)})
 	}
 	return out
 }

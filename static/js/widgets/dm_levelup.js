@@ -15,7 +15,8 @@
   var C = window.Chronicle;
 
   var MAX_EXTRAS = 12;
-  var draft = null; // { open, ticks, extras, check, self }
+  var draft = null; // { url, open, ticks, targets, setup, extras, check, self, selfDefault }
+  var MAX_LEVEL = 99;
 
   function foldOf(el) {
     var sec = el.closest ? el.closest('[data-dms-sec]') : null;
@@ -24,6 +25,14 @@
 
   function heroBoxes(fold) {
     return Array.prototype.slice.call(fold.querySelectorAll('[data-lu-hero]'));
+  }
+
+  function heroRow(box) {
+    return box.closest ? box.closest('[data-lu-row]') : null;
+  }
+
+  function targetField(row) {
+    return row ? row.querySelector('[data-lu-target]') : null;
   }
 
   function rows(fold) {
@@ -43,14 +52,27 @@
   }
 
   // The draft is read from the fold itself, so it is never out of step with
-  // what is on screen.
+  // what is on screen. It is keyed by the fold's url so one campaign's draft
+  // is never painted into another's.
   function snapshot(fold) {
     var ticks = {};
-    heroBoxes(fold).forEach(function (b) { ticks[b.getAttribute('data-lu-hero')] = b.checked; });
+    var targets = {};
+    var setup = {};
+    heroBoxes(fold).forEach(function (b) {
+      var id = b.getAttribute('data-lu-hero');
+      var row = heroRow(b);
+      var f = targetField(row);
+      ticks[id] = b.checked;
+      if (f) targets[id] = f.value;
+      setup[id] = !!row && !row.querySelector('[data-lu-to]').hidden;
+    });
     var self = fold.querySelector('[data-lu-self]');
     draft = {
+      url: fold.getAttribute('data-url'),
       open: !fold.hidden,
       ticks: ticks,
+      targets: targets,
+      setup: setup,
       extras: rows(fold).map(function (r) {
         return {
           name: r.querySelector('[data-lu-name]').value,
@@ -59,7 +81,10 @@
         };
       }),
       check: fold.querySelector('[data-lu-check]').checked,
-      self: self && !self.disabled ? self.checked : null
+      // Kept only when it differs from what the server drew, so an untouched
+      // switch can never carry an old value over the campaign's setting.
+      self: self && !self.disabled && self.checked !== self.defaultChecked ? self.checked : null,
+      selfDefault: self ? self.defaultChecked : null
     };
   }
 
@@ -87,21 +112,40 @@
     if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
   }
 
+  function showTarget(row, on) {
+    var wrap = row && row.querySelector('[data-lu-to]');
+    var btn = row && row.querySelector('[data-lu-setup]');
+    if (wrap) wrap.hidden = !on;
+    if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+
   function paint(fold, d) {
     heroBoxes(fold).forEach(function (b) {
       var id = b.getAttribute('data-lu-hero');
-      if (Object.prototype.hasOwnProperty.call(d.ticks, id)) b.checked = d.ticks[id];
+      var row = heroRow(b);
+      var has = Object.prototype.hasOwnProperty;
+      if (has.call(d.ticks, id)) b.checked = d.ticks[id];
+      if (d.targets && has.call(d.targets, id) && targetField(row)) targetField(row).value = d.targets[id];
+      if (d.setup && has.call(d.setup, id)) showTarget(row, d.setup[id]);
     });
     rows(fold).forEach(function (r) { r.remove(); });
     (d.extras || []).forEach(function (x) { addRow(fold, x); });
     fold.querySelector('[data-lu-check]').checked = !!d.check;
     var self = fold.querySelector('[data-lu-self]');
-    if (self && !self.disabled && d.self !== null) self.checked = !!d.self;
+    // Restored only if the campaign's setting is still what it was when the
+    // draft was taken; otherwise the server's value stands.
+    if (self && !self.disabled && d.self !== null && self.defaultChecked === d.selfDefault) self.checked = !!d.self;
   }
 
-  // Back to what the server drew: ticks as defaulted, no extras.
+  // Back to what the server drew: ticks and targets as defaulted, no extras.
   function reset(fold) {
-    heroBoxes(fold).forEach(function (b) { b.checked = b.defaultChecked; });
+    heroBoxes(fold).forEach(function (b) {
+      var row = heroRow(b);
+      var f = targetField(row);
+      b.checked = b.defaultChecked;
+      if (f) f.value = f.defaultValue;
+      showTarget(row, false);
+    });
     rows(fold).forEach(function (r) { r.remove(); });
     var add = fold.querySelector('[data-lu-add]');
     if (add) add.hidden = false;
@@ -165,13 +209,36 @@
     snapshot(fold);
   }
 
+  // A row's quiet "Set up" word reveals that hero's "To level" field in the row.
+  function setup(btn) {
+    var row = btn.closest('[data-lu-row]');
+    var fold = btn.closest('[data-dms-lu]');
+    if (!row || !fold) return;
+    var wrap = row.querySelector('[data-lu-to]');
+    showTarget(row, wrap.hidden);
+    if (!wrap.hidden) targetField(row).focus({ preventScroll: true });
+    snapshot(fold);
+  }
+
   function touch(el) {
     var fold = el.closest ? el.closest('[data-dms-lu]') : null;
     if (fold) snapshot(fold);
   }
 
   function body(fold) {
-    var ids = heroBoxes(fold).filter(function (b) { return b.checked; }).map(function (b) { return b.getAttribute('data-lu-hero'); });
+    var heroes = [];
+    var badLevel = null;
+    heroBoxes(fold).filter(function (b) { return b.checked; }).forEach(function (b) {
+      var row = heroRow(b);
+      var f = targetField(row);
+      var min = f ? parseInt(f.min, 10) || 2 : 2;
+      var n = f ? parseInt(f.value, 10) : NaN;
+      if (!f || isNaN(n) || n < min || n > MAX_LEVEL) {
+        if (!badLevel) badLevel = { row: row, min: min, name: b.parentNode.textContent.trim() };
+        return;
+      }
+      heroes.push({ id: b.getAttribute('data-lu-hero'), target: n });
+    });
     var extras = [];
     var bad = null;
     rows(fold).forEach(function (r) {
@@ -188,22 +255,28 @@
     });
     var self = fold.querySelector('[data-lu-self]');
     var out = {
-      target: parseInt(fold.getAttribute('data-target'), 10) || 0,
-      heroIds: ids,
+      heroes: heroes,
       extras: extras,
       checkPicks: fold.querySelector('[data-lu-check]').checked
     };
     // Sent only when changed, so an untouched switch leaves the campaign
     // setting alone.
     if (self && !self.disabled && self.checked !== self.defaultChecked) out.selfServe = self.checked;
-    return { payload: out, bad: bad };
+    return { payload: out, bad: bad, badLevel: badLevel };
   }
 
   function start(btn) {
     var fold = btn.closest('[data-dms-lu]');
     if (!fold) return;
     var b = body(fold);
-    if (!b.payload.heroIds.length) { showErr(fold, 'Tick at least one hero.'); return; }
+    var ticked = heroBoxes(fold).some(function (x) { return x.checked; });
+    if (!ticked) { showErr(fold, 'Tick at least one hero.'); return; }
+    if (b.badLevel) {
+      showErr(fold, 'Pick a level from ' + b.badLevel.min + ' to ' + MAX_LEVEL + ' for ' + b.badLevel.name + '.');
+      showTarget(b.badLevel.row, true);
+      targetField(b.badLevel.row).focus({ preventScroll: true });
+      return;
+    }
     if (b.bad) {
       showErr(fold, 'Give each extra a name.');
       b.bad.querySelector('[data-lu-name]').focus({ preventScroll: true });
@@ -231,7 +304,7 @@
   function restore(rootEl) {
     if (!draft || !draft.open || !rootEl) return;
     var fold = rootEl.querySelector('[data-dms-lu]');
-    if (!fold) return;
+    if (!fold || fold.getAttribute('data-url') !== draft.url) return;
     paint(fold, draft);
     setOpen(fold, true);
   }
@@ -244,7 +317,12 @@
     if (!api || !api.open) return false;
     api.open('party').then(function (card) {
       var fold = card && card.querySelector('[data-dms-lu]');
-      if (!fold) return;
+      if (!fold) {
+        // No fold means no heroes (or level-ups not wired): say so rather
+        // than leave the button looking dead.
+        if (C.notify) C.notify(card ? 'No heroes in the party yet.' : 'The screen could not load. Try again.', card ? 'info' : 'error');
+        return;
+      }
       reset(fold);
       reveal(fold);
       snapshot(fold);
@@ -253,7 +331,7 @@
   }
 
   C.dmsLevelUp = {
-    open: open, close: close, add: add, remove: remove, touch: touch, start: start,
+    open: open, close: close, add: add, remove: remove, touch: touch, setup: setup, start: start,
     restore: restore, fromNight: fromNight
   };
 })();

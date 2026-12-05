@@ -189,7 +189,7 @@ func (f *fakeLevelUpSettings) Members(context.Context, string) ([]LevelUpMember,
 	return f.members, nil
 }
 
-func levelUpService(repo *fakeLevelUps, set *fakeLevelUpSettings) Service {
+func levelUpService(repo *fakeLevelUps, set LevelUpSettings) Service {
 	return NewService(Sources{
 		Party: fakeParty{heroes: []Hero{
 			{ID: "h1", Name: "Mira", Fields: map[string]any{"level": "3"}},
@@ -211,15 +211,15 @@ func TestStartLevelUp(t *testing.T) {
 		in      StartLevelUpInput
 		wantErr int
 	}{
-		{"director starts", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1", "h3"}}, 0},
-		{"player refused", Viewer{UserID: "p", Role: 1}, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}}, http.StatusForbidden},
-		{"scribe refused", Viewer{UserID: "s", Role: 2}, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}}, http.StatusForbidden},
-		{"no heroes", director, StartLevelUpInput{Target: 4}, http.StatusBadRequest},
-		{"hero from another campaign", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"elsewhere"}}, http.StatusBadRequest},
-		{"hero already at the level", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"h2"}}, http.StatusBadRequest},
-		{"target too low", director, StartLevelUpInput{Target: 1, HeroIDs: []string{"h3"}}, http.StatusBadRequest},
-		{"bad extra", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}, Extras: []LevelUpExtra{{Name: ""}}}, http.StatusBadRequest},
-		{"extra for a non-member", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}, Extras: []LevelUpExtra{{Name: "a", Audience: ExtraAudience{Kind: "players", UserIDs: []string{"zz"}}}}}, http.StatusBadRequest},
+		{"director starts", director, StartLevelUpInput{Heroes: lh(4, "h1", "h3")}, 0},
+		{"player refused", Viewer{UserID: "p", Role: 1}, StartLevelUpInput{Heroes: lh(4, "h1")}, http.StatusForbidden},
+		{"scribe refused", Viewer{UserID: "s", Role: 2}, StartLevelUpInput{Heroes: lh(4, "h1")}, http.StatusForbidden},
+		{"no heroes", director, StartLevelUpInput{}, http.StatusBadRequest},
+		{"hero from another campaign", director, StartLevelUpInput{Heroes: lh(4, "elsewhere")}, http.StatusBadRequest},
+		{"hero already at the level", director, StartLevelUpInput{Heroes: lh(4, "h2")}, http.StatusBadRequest},
+		{"target too low", director, StartLevelUpInput{Heroes: lh(1, "h3")}, http.StatusBadRequest},
+		{"bad extra", director, StartLevelUpInput{Heroes: lh(4, "h1"), Extras: []LevelUpExtra{{Name: ""}}}, http.StatusBadRequest},
+		{"extra for a non-member", director, StartLevelUpInput{Heroes: lh(4, "h1"), Extras: []LevelUpExtra{{Name: "a", Audience: ExtraAudience{Kind: "players", UserIDs: []string{"zz"}}}}}, http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -229,7 +229,7 @@ func TestStartLevelUp(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(repo.nights) != 1 || len(repo.nights[0].Items) != len(tt.in.HeroIDs) {
+				if len(repo.nights) != 1 || len(repo.nights[0].Items) != len(tt.in.Heroes) {
 					t.Fatalf("night not stored: %+v", repo.nights)
 				}
 				n := repo.nights[0]
@@ -261,7 +261,7 @@ func TestStartLevelUp(t *testing.T) {
 func TestStartLevelUp_TwiceWithdrawsTheEarlierOne(t *testing.T) {
 	repo, set := &fakeLevelUps{}, &fakeLevelUpSettings{}
 	svc := levelUpService(repo, set)
-	in := StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}}
+	in := StartLevelUpInput{Heroes: lh(4, "h1")}
 	if _, err := svc.StartLevelUp(context.Background(), "c1", director, in); err != nil {
 		t.Fatal(err)
 	}
@@ -283,9 +283,9 @@ func TestStartLevelUp_Switches(t *testing.T) {
 		wantSet   *bool
 		wantErr   int
 	}{
-		{"check picks off", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}, CheckPicks: patch.Of(false)}, false, nil, 0},
-		{"owner turns self-serve on", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}, SelfServe: patch.Of(true)}, true, boolPtr(true), 0},
-		{"co-DM cannot change the campaign setting", Viewer{UserID: "co", Role: 3}, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}, SelfServe: patch.Of(true)}, true, nil, http.StatusForbidden},
+		{"check picks off", director, StartLevelUpInput{Heroes: lh(4, "h1"), CheckPicks: patch.Of(false)}, false, nil, 0},
+		{"owner turns self-serve on", director, StartLevelUpInput{Heroes: lh(4, "h1"), SelfServe: patch.Of(true)}, true, boolPtr(true), 0},
+		{"co-DM cannot change the campaign setting", Viewer{UserID: "co", Role: 3}, StartLevelUpInput{Heroes: lh(4, "h1"), SelfServe: patch.Of(true)}, true, nil, http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -316,17 +316,142 @@ func TestStartLevelUp_Switches(t *testing.T) {
 
 func boolPtr(b bool) *bool { return &b }
 
+// lh names heroes that all go to one target.
+func lh(target int, ids ...string) []LevelUpHeroInput {
+	out := make([]LevelUpHeroInput, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, LevelUpHeroInput{ID: id, Target: target})
+	}
+	return out
+}
+
+// A hero at or above the party's lowest-plus-one target must still be
+// levellable alone, and each hero carries its own target.
+func TestStartLevelUp_PerHeroTargets(t *testing.T) {
+	tests := []struct {
+		name    string
+		heroes  []LevelUpHeroInput
+		want    map[string][2]int // id -> from, to
+		wantErr int
+	}{
+		{"the hero ahead of the party alone", lh(5, "h2"), map[string][2]int{"h2": {4, 5}}, 0},
+		{"a target left out is the hero's own level plus one", []LevelUpHeroInput{{ID: "h1"}, {ID: "h2"}}, map[string][2]int{"h1": {3, 4}, "h2": {4, 5}}, 0},
+		{"a hero with no level defaults to 2", []LevelUpHeroInput{{ID: "h3"}}, map[string][2]int{"h3": {0, 2}}, 0},
+		{"different targets in one night", []LevelUpHeroInput{{ID: "h1", Target: 6}, {ID: "h2", Target: 5}}, map[string][2]int{"h1": {3, 6}, "h2": {4, 5}}, 0},
+		{"target equal to the current level", lh(4, "h2"), nil, http.StatusBadRequest},
+		{"target below the current level", lh(3, "h2"), nil, http.StatusBadRequest},
+		{"one bad target refuses the night", []LevelUpHeroInput{{ID: "h1", Target: 4}, {ID: "h2", Target: 4}}, nil, http.StatusBadRequest},
+		{"target above the cap", lh(100, "h1"), nil, http.StatusBadRequest},
+		{"target of 1 for a hero with no level", lh(1, "h3"), nil, http.StatusBadRequest},
+		{"negative target", lh(-3, "h1"), nil, http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeLevelUps{}
+			_, err := levelUpService(repo, &fakeLevelUpSettings{}).StartLevelUp(context.Background(), "c1", director, StartLevelUpInput{Heroes: tt.heroes})
+			if tt.wantErr != 0 {
+				var ae *apperror.AppError
+				if !errors.As(err, &ae) || ae.Code != tt.wantErr {
+					t.Fatalf("err = %v, want %d", err, tt.wantErr)
+				}
+				if len(repo.nights) != 0 {
+					t.Error("a refused start must write nothing")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string][2]int{}
+			for _, it := range repo.nights[0].Items {
+				got[it.EntityID] = [2]int{it.From, it.To}
+			}
+			if len(got) != len(tt.want) {
+				t.Fatalf("items = %v, want %v", got, tt.want)
+			}
+			for id, w := range tt.want {
+				if got[id] != w {
+					t.Errorf("%s = %v, want %v", id, got[id], w)
+				}
+			}
+		})
+	}
+}
+
+// Each pick in the fold carries the lowest target its hero can take, and
+// that is also what the field starts at.
+func TestDefaultPicks_CarryTheirOwnTarget(t *testing.T) {
+	heroes := []HeroView{{ID: "a", Name: "Mira", Level: "3"}, {ID: "b", Name: "Tarn", Level: "4"}, {ID: "c", Name: "Wren"}}
+	got := defaultPicks(heroes, defaultTarget(heroes))
+	for i, want := range []int{4, 5, 2} {
+		if got[i].MinTarget != want {
+			t.Errorf("pick %d MinTarget = %d, want %d", i, got[i].MinTarget, want)
+		}
+	}
+}
+
+// Starting must only create level-up records: the party source is read-only
+// and the settings fake records every write, so a sheet or level write would
+// show up as a call on one of them.
 func TestStartLevelUp_NeverTouchesTheHero(t *testing.T) {
-	// The service holds no way to write a hero's sheet: Sources has no sheet
-	// writer, so starting can only create records. This pins that the
-	// repository is the only thing that was called.
 	repo, set := &fakeLevelUps{}, &fakeLevelUpSettings{}
-	if _, err := levelUpService(repo, set).StartLevelUp(context.Background(), "c1", director, StartLevelUpInput{Target: 4, HeroIDs: []string{"h1"}}); err != nil {
+	party := &recordingParty{fakeParty: fakeParty{heroes: []Hero{
+		{ID: "h1", Name: "Mira", Fields: map[string]any{"level": "3"}},
+	}}}
+	svc := NewService(Sources{Party: party, LevelUps: repo, LevelUpSettings: set})
+	if _, err := svc.StartLevelUp(context.Background(), "c1", director, StartLevelUpInput{Heroes: lh(4, "h1")}); err != nil {
 		t.Fatal(err)
 	}
-	if len(repo.nights) != 1 {
-		t.Fatal("expected exactly the records")
+	if len(repo.nights) != 1 || len(repo.withdrawn) != 0 {
+		t.Fatalf("expected exactly one night of records, got %+v withdrawn %v", repo.nights, repo.withdrawn)
 	}
+	if party.calls != 1 || party.heroes[0].Fields["level"] != "3" {
+		t.Errorf("the party source was only read: calls %d, hero %+v", party.calls, party.heroes[0])
+	}
+	if set.setTo != nil {
+		t.Error("an absent switch wrote a campaign setting")
+	}
+}
+
+// recordingParty counts reads of the party, so a test can say the service
+// read it and nothing else.
+type recordingParty struct {
+	fakeParty
+	calls int
+}
+
+func (r *recordingParty) Heroes(ctx context.Context, id string, v Viewer) ([]Hero, error) {
+	r.calls++
+	return r.fakeParty.Heroes(ctx, id, v)
+}
+
+// When the night is saved but the campaign switch cannot be written, the
+// reply must say so rather than call the whole start failed.
+func TestStartLevelUp_SwitchFailureSaysTheNightStarted(t *testing.T) {
+	repo := &fakeLevelUps{}
+	set := &failingSelfServe{}
+	_, err := levelUpService(repo, set).StartLevelUp(context.Background(), "c1", director, StartLevelUpInput{Heroes: lh(4, "h1"), SelfServe: patch.Of(true)})
+	var ae *apperror.AppError
+	if !errors.As(err, &ae) || ae.Code != http.StatusInternalServerError {
+		t.Fatalf("err = %v, want a 500", err)
+	}
+	if len(repo.nights) != 1 {
+		t.Fatal("the night should have been saved before the switch")
+	}
+	for _, want := range []string{"started", "did not change"} {
+		if !strings.Contains(ae.Message, want) {
+			t.Errorf("message %q should mention %q", ae.Message, want)
+		}
+	}
+	if strings.Contains(ae.Message, "could not be started") {
+		t.Errorf("message %q must not say the start failed", ae.Message)
+	}
+}
+
+type failingSelfServe struct{ fakeLevelUpSettings }
+
+func (f *failingSelfServe) SetSelfServe(context.Context, string, bool) error {
+	return errors.New("db down")
 }
 
 func TestWithdrawLevelUp(t *testing.T) {

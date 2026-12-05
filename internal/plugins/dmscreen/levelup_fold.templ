@@ -25,7 +25,6 @@ templ levelUpFold(campaignID string, lu *LevelUpView) {
 		class="dms-lu"
 		data-dms-lu
 		data-url={ fmt.Sprintf("/campaigns/%s/dm-screen/level-ups", campaignID) }
-		data-target={ fmt.Sprint(lu.Target) }
 		role="group"
 		aria-label="Level-up night"
 		hidden
@@ -38,18 +37,34 @@ templ levelUpFold(campaignID string, lu *LevelUpView) {
 		</div>
 		<ul class="dms-lu-heroes">
 			for _, p := range lu.Picks {
-				<li>
-					<label>
-						<input type="checkbox" data-lu-hero={ p.ID } checked?={ p.Ticked }/>
-						<span class="dms-lu-name">{ p.Name }</span>
+				<li data-lu-row>
+					<div class="dms-lu-top">
+						<label>
+							<input type="checkbox" data-lu-hero={ p.ID } checked?={ p.Ticked }/>
+							<span class="dms-lu-name">{ p.Name }</span>
+						</label>
+						<span class="dms-lu-lv">
+							if p.Level == "" {
+								level not set
+							} else {
+								level { p.Level }
+							}
+						</span>
+						<button type="button" class="dms-quiet dms-lu-setup" data-lu-setup aria-expanded="false" onclick={ luSetupOnClick() }>Set up</button>
+					</div>
+					<label class="dms-lu-to" data-lu-to hidden>
+						To level
+						<input
+							type="number"
+							class="dms-lu-in dms-lu-num"
+							data-lu-target
+							min={ fmt.Sprint(p.MinTarget) }
+							max="99"
+							step="1"
+							value={ fmt.Sprint(p.MinTarget) }
+							aria-label={ "Level for " + p.Name }
+						/>
 					</label>
-					<span class="dms-lu-lv">
-						if p.Level == "" {
-							level not set
-						} else {
-							level { p.Level }
-						}
-					</span>
 				</li>
 			}
 		</ul>
