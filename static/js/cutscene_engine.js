@@ -1223,7 +1223,7 @@
       this.runes.push(strokes);
     }
   }
-  Sigil.prototype.layout = function (w, h) { this.w = w; this.h = h; this.cx = w / 2; this.cy = h * 0.45; this.R = Math.min(w * 0.3, h * 0.3); };
+  Sigil.prototype.layout = function (w, h) { this.w = w; this.h = h; this.cx = w / 2; this.cy = h * 0.4; this.R = Math.min(w * 0.28, h * 0.26); };
   // glowStroke strokes the current path three times, wide and faint to
   // thin and bright, so it reads as light without a costly blur.
   function glowStroke(ctx, hot, a, s) {
@@ -2169,6 +2169,8 @@
     });
     var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
+    var sigil = null;
+    layers.forEach(function (l) { if (!sigil && l instanceof Sigil) sigil = l; });
     var w = 0, h = 0, dpr = 1;
 
     function layout() {
@@ -2185,6 +2187,10 @@
       if (hasEye) {
         wordsEl.classList.remove('cs-cut-mid');
         wordsEl.style.top = Math.round(cy + W * 0.235 * 1.3 + Math.max(26, h * 0.05)) + 'px';
+      } else if (sigil) {
+        // Words in the middle sit under a magic circle, never across it.
+        wordsEl.classList.remove('cs-cut-mid');
+        wordsEl.style.top = Math.round(sigil.cy + sigil.R * 1.08 + Math.max(18, h * 0.035)) + 'px';
       } else {
         wordsEl.classList.add('cs-cut-mid');
         wordsEl.style.top = '';
