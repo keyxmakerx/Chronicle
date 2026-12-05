@@ -82,15 +82,22 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
 
   // The Director's side: the Players section of Customize › Dice.
   await owner.go(`/campaigns/${cid}/customize/x/dice`);
-  await owner.page.locator('[data-dcz-picks]').waitFor();
+  // Customize › Dice draws every die on load; a browser without a graphics
+  // card (the scratch runs) stays busy for about 17 seconds, past the
+  // default wait, so this one wait is longer.
+  await owner.page.locator('[data-dcz-picks]').waitFor({ timeout: 60000 });
   const players = owner.page.locator('section[aria-labelledby="dcz-h-players"]');
   await players.scrollIntoViewIfNeeded();
   await shot(owner.page, 'owner-players-and-sets-on-offer', players);
 
-  // Mira's picker in the Table's My dice leaf, on Rune 3D.
+  // Mira's picker in the players' screen's Dice card, on Rune 3D.
   await mira.go(`/campaigns/${cid}`);
   await mira.page.click('[data-tt-tab]');
-  await mira.page.locator('[data-tt-look="rune"]').first().click();
+  // On a computer the die opens the players' screen, where Dice is a card of
+  // its own, shut until it is opened from the screen's rail.
+  const rune = mira.page.locator('[data-tt-look="rune"]:visible').first();
+  await mira.page.locator('[data-dms-open="dice"]').click();
+  await rune.click();
   await mira.page.locator('[data-tt-dpick="set"]').waitFor();
   const sets = await mira.page.$$eval('[data-tt-dpick="set"] option', (os) => os.map((o) => o.value));
   assert.deepEqual(sets.filter(Boolean).sort(), ['clockwork', 'neon', 'oak'], 'the picker lists only the sets on offer');
