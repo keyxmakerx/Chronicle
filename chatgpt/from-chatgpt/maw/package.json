@@ -1,0 +1,16 @@
+{
+  "name": "chronicle-field-notes",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:dice": "esbuild src/dice.js --bundle --format=esm --minify --supported:template-literal=false --outfile=dist/current/dice.js"
+  },
+  "dependencies": {
+    "cannon-es": "0.20.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

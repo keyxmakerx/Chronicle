@@ -186,9 +186,23 @@ func bgKindOnChange() templ.ComponentScript {
 }
 
 // ovKindOnChange does the same for one layer on top: only an eye has looks
-// and a pupil.
+// and a pupil. A colour still at some kind's own default moves to the new
+// kind's, so rain picked over an eye isn't green; a colour the Director
+// chose stays.
 func ovKindOnChange() templ.ComponentScript {
-	return inline("cswOvKind", `(function(s){var r=s.closest('[data-csw-row]');if(!r){return;}r.querySelectorAll('[data-csw-ov-look],[data-csw-ov-pupil]').forEach(function(l){l.hidden=s.value!==`+jsStr(OverlayEye)+`;});var c=r.querySelector('[data-csw-ov-color]');if(c){c.hidden=s.value===`+jsStr(OverlayLetterbox)+`;}})(this)`)
+	return inline("cswOvKind", `(function(s){var d=`+defaultColorsJS()+`;var r=s.closest('[data-csw-row]');if(!r){return;}r.querySelectorAll('[data-csw-ov-look],[data-csw-ov-pupil]').forEach(function(l){l.hidden=s.value!==`+jsStr(OverlayEye)+`;});var c=r.querySelector('[data-csw-ov-color]');if(c){c.hidden=s.value===`+jsStr(OverlayLetterbox)+`;var i=c.querySelector('input');if(i&&d[s.value]){var v=i.value.toLowerCase(),own=false;for(var k in d){if(d[k]===v){own=true;}}if(own){i.value=d[s.value];}}}})(this)`)
+}
+
+// defaultColorsJS writes DefaultColors as a JS object literal, in kind
+// order so the page is the same on every render.
+func defaultColorsJS() string {
+	parts := make([]string, 0, len(OverlayKinds))
+	for _, k := range OverlayKinds {
+		if c, ok := DefaultColors[k.Key]; ok {
+			parts = append(parts, jsStr(k.Key)+":"+jsStr(c))
+		}
+	}
+	return "{" + strings.Join(parts, ",") + "}"
 }
 
 // wayChoices are the editor's ways to answer a moment, as the Director

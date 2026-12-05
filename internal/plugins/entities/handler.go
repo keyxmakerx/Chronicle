@@ -2642,6 +2642,16 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 			saveErr = h.service.MergeFields(webWriteContext(c), entityID, patch)
 		}
 	} else {
+		// A whole-map write replaces only the fields this page declares; a
+		// value under any other key (a hidden field, a hero builder pick, a
+		// sync client's key) was never on the form, so it is kept, not erased.
+		// When the category can't be read, nothing counts as declared, so the
+		// save keeps every stored key rather than fail or erase.
+		var declared []FieldDefinition
+		if et, err := h.service.GetEntityTypeByID(c.Request().Context(), entity.EntityTypeID); err == nil && et != nil {
+			declared = MergeFields(et.Fields, entity.FieldOverrides)
+		}
+		fieldsData = keepUndeclaredFields(entity.FieldsData, fieldsData, declared)
 		saveErr = h.service.UpdateFields(webWriteContext(c), entityID, fieldsData)
 	}
 	if saveErr != nil {

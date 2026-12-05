@@ -85,12 +85,16 @@ func (a choiceHeroesAdapter) Members(ctx context.Context, campaignID string) ([]
 // SetField writes one text field of a hero the named player still owns, as a
 // Director's change. What the hero bought from the old entry is cleared, as
 // it is for any change of a step.
-func (a choiceHeroesAdapter) SetField(ctx context.Context, campaignID, entityID, ownerUserID, fieldKey, value string) (bool, error) {
+func (a choiceHeroesAdapter) SetField(ctx context.Context, campaignID, entityID, ownerUserID, fieldKey, value string, add bool) (bool, error) {
 	e, err := a.entities.GetByID(ctx, entityID)
 	if err != nil || e == nil || e.CampaignID != campaignID || !e.IsOwnedBy(ownerUserID) {
 		// A page that is gone, or no longer theirs, is not an error: the
 		// request is still answered and the player can pick the entry.
 		return false, nil
+	}
+	if add {
+		cur, _ := e.FieldsData[fieldKey].(string)
+		value = systems.AddPick(cur, value)
 	}
 	patch := map[string]any{fieldKey: value}
 	entities.ClearStaleStepOptions(e, patch)

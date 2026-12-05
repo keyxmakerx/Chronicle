@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Maw · Chronicle dice preview</title>
+<link rel="stylesheet" href="./current/workbench.css">
+<script type="module" src="./current/dice.js"></script>
+</head>
+<body>
+<main class="shell">
+<section class="study dice-study" id="dice" aria-labelledby="dice-heading">
+      <div class="study-intro">
+        <div><p class="eyebrow">Dice</p><h2 id="dice-heading">The casting tray</h2></div>
+        <p>Compare an open mechanism, glazed porcelain, and a projection made of light. All three roll in the same physics tray.</p>
+      </div>
+      <div class="dice-study-grid" role="group" aria-label="New dice designs">
+        <button type="button" class="dice-study-choice" data-dice-study="orrery" aria-pressed="true">
+          <img src="./current/dice-studies/orrery.webp" width="300" height="250" alt="">
+          <span><strong>Clockwork Orrery</strong><small>Open brass cage with a moving gear train</small></span>
+        </button>
+        <button type="button" class="dice-study-choice" data-dice-study="tideware" aria-pressed="false">
+          <img src="./current/dice-studies/tideware.webp" width="300" height="250" alt="">
+          <span><strong>Tideware Porcelain</strong><small>Rounded glaze with cobalt brushwork</small></span>
+        </button>
+        <button type="button" class="dice-study-choice" data-dice-study="specter" aria-pressed="false">
+          <img src="./current/dice-studies/specter.webp" width="300" height="250" alt="">
+          <span><strong>Aether Projection</strong><small>Scan lines and a luminous inner lattice</small></span>
+        </button>
+      </div>
+      <div class="dice-panel">
+        <div class="dice-toolbar">
+          <label for="die-material">Left die <select id="die-material" data-die-finish="0">
+            <optgroup label="New studies">
+              <option value="orrery" selected>Clockwork Orrery</option><option value="tideware">Tideware Porcelain</option><option value="specter">Aether Projection</option>
+            </optgroup>
+            <optgroup label="Glass finishes">
+              <option value="witchglass">Witchlight Glass</option><option value="palefire">Palefire Glass</option>
+            </optgroup>
+            <optgroup label="Ornate finishes">
+              <option value="starlapis">Star Lapis</option><option value="dawnopal">Dawn Opal</option><option value="garnetgilt">Garnet Gilt</option>
+            </optgroup>
+            <optgroup label="Classic finishes">
+              <option value="basalt">Basalt &amp; brass</option><option value="jade">River jade</option><option value="oxblood">Oxblood</option><option value="honey">Honey bronze</option>
+            </optgroup>
+          </select></label>
+          <label for="die-material-right">Right die <select id="die-material-right" data-die-finish="1">
+            <optgroup label="New studies">
+              <option value="orrery">Clockwork Orrery</option><option value="tideware" selected>Tideware Porcelain</option><option value="specter">Aether Projection</option>
+            </optgroup>
+            <optgroup label="Glass finishes">
+              <option value="witchglass">Witchlight Glass</option><option value="palefire">Palefire Glass</option>
+            </optgroup>
+            <optgroup label="Ornate finishes">
+              <option value="starlapis">Star Lapis</option><option value="dawnopal">Dawn Opal</option><option value="garnetgilt">Garnet Gilt</option>
+            </optgroup>
+            <optgroup label="Classic finishes">
+              <option value="basalt">Basalt &amp; brass</option><option value="jade">River jade</option><option value="oxblood">Oxblood</option><option value="honey">Honey bronze</option>
+            </optgroup>
+          </select></label>
+          <label for="throw-style">Throw <select id="throw-style"><option value="soft">Underhand</option><option value="firm">Firm cast</option></select></label>
+          <label class="dice-switch"><input id="dice-inner-light" type="checkbox" checked> Light inside the glass</label>
+        </div>
+        <section class="maw-study" id="maw" aria-labelledby="maw-heading">
+          <header class="maw-intro">
+            <h3 id="maw-heading">The Maw</h3>
+            <p>The summoning starts on the felt. A natural 1 is all that surfaces.</p>
+          </header>
+          <div class="maw-actions">
+            <button type="button" class="small-action" data-preview-critical="maw">Preview The Maw</button>
+            <label class="dice-switch"><input id="maw-slow" type="checkbox"> Slow preview</label>
+            <label class="dice-switch"><input id="enable-nat-one" type="checkbox" checked> Play on natural 1</label>
+          </div>
+        </section>
+        <div class="tray" id="tray" aria-label="3D dice casting tray. Drag left or right to cast, or use the Roll 2d20 button."></div>
+        <div class="dice-footer">
+          <div class="actions">
+            <button id="roll" type="button" class="primary">Roll 2d20</button>
+            <button id="inspect-dice" type="button" class="quiet" aria-pressed="false">Inspect finishes</button>
+            <button id="replay" type="button" class="quiet" disabled>Replay throw</button>
+          </div>
+          <output id="roll-result" aria-live="polite">Ready to roll</output>
+        </div>
+        <p class="tray-rendering" id="tray-rendering" hidden>Showing the 2D tray. The materials and moving interiors require WebGL.</p>
+        <div class="critical-controls">
+          <div class="critical-choice">
+            <label class="dice-switch"><input id="enable-nat-twenty" type="checkbox" checked> Natural 20</label>
+            <button type="button" class="small-action" data-preview-critical="crown">Preview Star Coronation</button>
+          </div>
+          <output class="visually-hidden" id="critical-status" aria-live="polite"></output>
+        </div>
+        <details class="celebration-controls" id="celebration-controls">
+          <summary>Custom roll effect</summary>
+          <div class="celebration-fields">
+            <label>Trigger <select id="roll-when"><option value="face">Either die shows a face</option><option value="pair">Both dice show a face</option><option value="total">Total reaches a minimum</option></select></label>
+            <label><span id="roll-face-label">Face</span><input id="roll-face" type="number" value="20" min="1" max="20" step="1" inputmode="numeric"></label>
+            <label>Effect <select id="roll-effect"><option value="crown">Crown flare</option><option value="rune">Runic pulse</option><option value="starfall">Starfall</option><option value="off">Off</option></select></label>
+            <label>Light colour <input id="roll-color" type="color" value="#e6bf7a"></label>
+            <label>Intensity <input id="roll-intensity" type="range" min="20" max="100" value="70"></label>
+          </div>
+          <div class="actions celebration-actions">
+            <button id="preview-roll-effect" type="button" class="small-action">Test effect</button>
+            <button id="download-roll-rule" type="button" class="small-action">Download rule</button>
+            <output id="celebration-status" aria-live="polite"></output>
+          </div>
+        </details>
+      </div>
+    </section>
+<noscript><p>Enable JavaScript to roll the dice and preview the effect.</p></noscript>
+</main>
+</body>
+</html>

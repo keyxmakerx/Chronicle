@@ -743,7 +743,7 @@ func (*sceneKind) Doc() string {
 	return fmt.Sprintf("A cut scene: a short full-screen moment the Director shows chosen players, matched by `name`. It has three separate layers and an ending; times are seconds from the start. "+
 		"The editor draws a scene as a timeline, one bar per layer, and the block is that timeline written out: a bar starts at `at`, lasts `seconds`, arrives with `in` and leaves with `out`, so the numbers written are the bars the Director sees and can drag. "+
 		"`background` is `{kind, in, seconds, look}`, the first bar, always from the start and to the end: kind %s; `in` how it arrives, one of %s (left out, black is there at once); seconds %s to %s (how long the arrival takes; cut ignores it); `look` only when it falls asleep: %s. The older single kinds %s are still read (`fade-to-black` is black with `in: fade`, `fall-asleep` black with `in: fall-asleep`). "+
-		"`overlays` (the layers drawn on top, in order, at most %d) is a list of `{kind, at, seconds, color, look, pupil}`, each a bar from `at` to the end: kind one of %s, `at` 0 to %s (when it starts), `seconds` %s to %s (how long it builds up, its bar's faded start), `color` written #rrggbb (eye default %s; letterbox is always black and takes none), `look` only for eye: %s, `pupil` only for eye: %s. "+
+		"`overlays` (the layers drawn on top, in order, at most %d) is a list of `{kind, at, seconds, color, look, pupil}`, each a bar from `at` to the end: kind one of %s, `at` 0 to %s (when it starts), `seconds` %s to %s (how long it builds up, its bar's faded start), `color` written #rrggbb (left out, each kind's own: %s; letterbox is always black and takes none), `look` only for eye: %s, `pupil` only for eye: %s. "+
 		"`text` (the words, at most %d lines) is a list of `{say, at, seconds, style, layout, in, out}`: `say` plain text of 1 to %d characters (never HTML or markdown), `at` 0 to %s, `seconds` how long it stays on screen before it starts to leave (%s to %s, or 0 to stay to the end, with no leaving), style one of %s. "+
 		"`layout` is where it sits, one of %s (leave it out for the middle); lines with the same layout stack in order. `in` is how it arrives, one of %s (leave it out for the style's own), and `out` how it leaves, one of %s (leave it out for a soft blur upwards). "+
 		"Transitions combine freely with any style and background: a title card is a `letterbox` on top with a `caption` line and a `title` line that `in: settle`, and a place card is a `title` and a `whisper` line with `layout: corner, in: slide`. "+
@@ -754,11 +754,23 @@ func (*sceneKind) Doc() string {
 		"The AI never shows a scene to anyone: who sees it and when is the Director's live choice on the Cut scenes page, so a block naming players, `show`, `to` or a rewatch time is refused. "+
 		"Read the scenes and what each kind looks like with `what: cut-scenes`.\n\n```\n---\nkind: cut-scene\nname: The Eye Opens\nbackground: {kind: black, in: fall-asleep, seconds: 7, look: ink}\noverlays:\n  - {kind: eye, at: 7.5, seconds: 3.5, color: \"#3dff7a\", look: rift, pupil: slit}\ntext:\n  - {say: \"Something has noticed you.\", at: 11, seconds: 5, style: whisper}\nending: {kind: tap}\n---\n```",
 		backdropList(), keys(Arrivals), num(MinSeconds), num(MaxSeconds), lookList(BackgroundFallAsleep), keys(BackgroundKinds),
-		MaxOverlays, keys(OverlayKinds), num(MaxAt), num(MinSeconds), num(MaxSeconds), DefaultEyeColor, lookList(OverlayEye), pupilList(),
+		MaxOverlays, keys(OverlayKinds), num(MaxAt), num(MinSeconds), num(MaxSeconds), colorList(), lookList(OverlayEye), pupilList(),
 		MaxTextLines, MaxSayChars, num(MaxAt), num(MinSeconds), num(MaxSeconds), keys(TextStyles),
 		keys(TextLayouts), keys(TextArrivals), keys(TextLeavings),
 		MaxMoments, num(MaxAt), MaxAskChars, keys(WayKinds), keys(Answerers), MaxNoteChars,
 		num(MaxAfter))
+}
+
+// colorList names each coloured kind's own colour: "eye #3dff7a, embers
+// #ff9a3c, …", in kind order.
+func colorList() string {
+	parts := make([]string, 0, len(OverlayKinds))
+	for _, k := range OverlayKinds {
+		if c, ok := DefaultColors[k.Key]; ok {
+			parts = append(parts, k.Key+" "+c)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // backdropList names what can be behind the layers: "`black` (the screen

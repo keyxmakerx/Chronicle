@@ -531,6 +531,27 @@ func (p *EntityPresetDef) LevelWordList(kind string) string {
 // MultiPickSeparator joins the picks of a Multi step in its field.
 const MultiPickSeparator = ", "
 
+// AddPick adds name to a Multi step's joined picks, once (letter case
+// ignored), keeping the picks already there in their order.
+func AddPick(current, name string) string {
+	name = strings.TrimSpace(name)
+	var picks []string
+	for _, p := range strings.Split(current, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if strings.EqualFold(p, name) {
+			name = ""
+		}
+		picks = append(picks, p)
+	}
+	if name != "" {
+		picks = append(picks, name)
+	}
+	return strings.Join(picks, MultiPickSeparator)
+}
+
 // CreatorFrom names the step and the entry property a dependent step reads.
 type CreatorFrom struct {
 	Step     string `json:"step"`
