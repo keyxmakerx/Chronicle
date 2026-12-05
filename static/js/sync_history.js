@@ -7,6 +7,8 @@
  * 2. New rows are fetched every 20 seconds and slid in at the top. Polling
  *    and the "connected" pulse both stop while the reader is away
  *    (MotionRest) and pick up again when they come back.
+ * 3. "Compare" on a clash in the Needs you list opens and closes the two
+ *    versions under it.
  */
 (function () {
   'use strict';
@@ -118,6 +120,17 @@
       if (!document.hidden && !timer) poll();
     });
   }
+
+  // Delegated, so it keeps working after a choice replaces the list.
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest && ev.target.closest('[data-sa-compare]');
+    if (!btn) return;
+    var box = document.getElementById(btn.getAttribute('aria-controls'));
+    if (!box) return;
+    var open = box.hidden;
+    box.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

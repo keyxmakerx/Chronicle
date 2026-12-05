@@ -340,6 +340,9 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	if api.history != nil {
 		cg.GET("/sync/history", api.history.ListHistory, RequirePermission(PermSync))
 		cg.POST("/sync/history", api.history.ReportHistory, RequirePermission(PermSync))
+		cg.GET("/sync/attention", api.history.ListAttention, RequirePermission(PermSync))
+		cg.GET("/sync/attention/:aid", api.history.GetAttention, RequirePermission(PermSync))
+		cg.POST("/sync/attention/:aid/resolve", api.history.ResolveAttention, RequirePermission(PermSync))
 		// Who is in the Foundry world and which member each user is linked
 		// to, from the GM's client. Owner or DM access only (in the handler).
 		cg.POST("/sync/players", api.history.ReportPlayers, RequirePermission(PermSync))

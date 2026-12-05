@@ -5168,9 +5168,13 @@ func (a *App) RegisterRoutes() {
 
 	// Sync history: one record of both directions, read by the Manage page
 	// and the Foundry module's History tab.
-	syncHistoryRepo := syncapi.NewSyncHistoryRepository(a.DB)
+	// Every stored row also opens or closes a sync problem for the DM; a page
+	// both sides changed keeps both versions there.
+	syncAttentionRepo := syncapi.NewSyncAttentionRepository(a.DB)
+	syncHistoryRepo := syncapi.ObserveAttention(syncapi.NewSyncHistoryRepository(a.DB), syncAttentionRepo)
 	syncHistoryHandler := syncapi.NewSyncHistoryHandler(syncHistoryRepo, campaignService, syncService,
 		syncHistoryEditorAdapter{audit: audit.NewAuditService(audit.NewAuditRepository(a.DB))})
+	syncHistoryHandler.SetAttention(syncAttentionRepo)
 	// Who is in each campaign's Foundry world, as the GM's client reports it.
 	foundryPlayerRepo := syncapi.NewFoundryPlayerRepository(a.DB)
 	syncHistoryHandler.SetFoundryPlayers(foundryPlayerRepo)

@@ -43,8 +43,15 @@ type SyncHistoryHandler struct {
 	scenes      FoundrySceneRepository
 	worldOpen   func(campaignID string) bool
 	linkCodes   *LinkCodes
+	attention   SyncAttentionRepository
+	pages       ClashPages
 	now         func() time.Time
 }
+
+// SetAttention gives the history page and the sync API the store of sync
+// problems that need the DM. Without it the page shows no "Needs you" list
+// and clashes are not kept.
+func (h *SyncHistoryHandler) SetAttention(att SyncAttentionRepository) { h.attention = att }
 
 // NewSyncHistoryHandler creates the history handler. editors may be nil.
 func NewSyncHistoryHandler(repo SyncHistoryRepository, campaignSvc campaigns.CampaignService, syncSvc SyncAPIService, editors ChangeEditorLookup) *SyncHistoryHandler {
@@ -245,6 +252,23 @@ type SyncHistoryPageData struct {
 	NextBefore int64
 	LastSeen   *time.Time
 	Now        time.Time
+	// Attention is the "Needs you" list, on the full page only.
+	Attention attentionBlock
+	// marked holds the rows of open problems: failures by row id, clashes
+	// by the page they are on.
+	markedRows  map[int64]bool
+	markedPages map[string]time.Time
+}
+
+// needsYou reports whether a row belongs to an open problem.
+func (d SyncHistoryPageData) needsYou(ev SyncEvent) bool {
+	if d.markedRows[ev.ID] {
+		return true
+	}
+	// A clash is opened as its 409 is answered, before the row is stored, so
+	// it is matched by page and time; an earlier, settled clash's row is not.
+	opened, ok := d.markedPages[ev.ResourceID]
+	return ok && ev.Status == "409" && ev.Call == attentionClashCall && !ev.OccurredAt.Before(opened.Add(-5*time.Second))
 }
 
 // canSeeHistory is the page's gate: the owner, or a member given DM access.
@@ -265,6 +289,19 @@ func (h *SyncHistoryHandler) pageData(c *echo.Context, cc *campaigns.CampaignCon
 	d := SyncHistoryPageData{CampaignID: cc.Campaign.ID, Events: events, Filter: f, Now: h.now()}
 	if len(events) == f.Limit && f.After == 0 {
 		d.NextBefore = events[len(events)-1].ID
+	}
+	if h.attention != nil {
+		if open, err := h.attention.ListOpen(ctx, cc.Campaign.ID, attentionListMax); err == nil {
+			d.markedRows, d.markedPages = map[int64]bool{}, map[string]time.Time{}
+			for _, it := range open {
+				if it.EventID != nil {
+					d.markedRows[*it.EventID] = true
+				}
+				if it.Kind == AttentionClash {
+					d.markedPages[it.ResourceID] = it.OpenedAt
+				}
+			}
+		}
 	}
 	if keys, err := h.syncSvc.ListKeysByCampaign(ctx, cc.Campaign.ID); err == nil {
 		for i := range keys {
@@ -290,6 +327,7 @@ func (h *SyncHistoryHandler) Page(c *echo.Context) error {
 	if middleware.IsHTMX(c) && c.QueryParam("rows") == "1" {
 		return middleware.Render(c, http.StatusOK, SyncHistoryRows(d))
 	}
+	d.Attention = h.loadAttention(c.Request().Context(), cc.Campaign.ID, d.Now)
 	return middleware.Render(c, http.StatusOK, SyncHistoryPage(cc, d))
 }
 
@@ -299,6 +337,10 @@ func RegisterSyncHistoryPageRoutes(e *echo.Echo, h *SyncHistoryHandler, campaign
 	gate := campaigns.RequireCapability(canSeeHistory, "only the campaign owner and members with DM access can see the sync history")
 	cg.GET("/sync-history", h.Page, gate)
 	cg.GET("/sync-history/flow/:eventID", h.Flow, gate)
+	cg.POST("/sync-history/attention/:aid", h.SettleAttentionPage, gate)
+	// The top bar asks on every page; anyone off the DM team gets an empty
+	// answer rather than an error.
+	cg.GET("/sync-attention/icon", h.AttentionIcon)
 }
 
 // WithSyncHistory mounts the sync history on the REST API: the recorder on
@@ -307,6 +349,7 @@ func WithSyncHistory(h *SyncHistoryHandler) func(*APIHandler) {
 	return func(api *APIHandler) {
 		api.history = h
 		h.namer = api
+		h.pages = api
 	}
 }
 
