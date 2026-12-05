@@ -22,6 +22,12 @@ items and shop goods, and how they are made. Run `./build.sh` (or
   order with the same colours (`TestKeysMatchTheScript`); `gen.mjs` prints
   both tables from `items/demo.js` when an item is added.
 
+`node jobs.js lit out/jl.json <items>` then `node render.js out/jl.json`
+renders an item for the effects engine's lighting instead: once in its own
+colours and once as the way each surface faces (`normalItem` in `stage.js`),
+both with no table under it. `tools/forge/lit_atlas.py` packs those; they are
+not part of `build.sh` and nothing in the app loads them yet.
+
 A part that should keep its own colour whatever the recipe (the orb's wooden
 base, the crossbow's prod) is built with a fixed colour, never one that
 depends on the recipe matching a particular value.

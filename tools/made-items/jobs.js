@@ -13,6 +13,10 @@ for (const k of items) {
     jobs.push({ item: k, out: 'out/shelf/' + k + '-n.png', recipe: neu(k), opts: { size: 512, samples: 12, cut: true } });
     jobs.push({ item: k, out: 'out/shelf/' + k + '-m.png', recipe: neu(k), opts: { size: 512, samples: 4, cut: true, mask: true } });
   }
+  if (kind === 'lit') {
+    jobs.push({ item: k, out: 'out/lit/' + k + '-c.png', opts: { size: 512, samples: 12, cut: true, bare: true } });
+    jobs.push({ item: k, out: 'out/lit/' + k + '-d.png', opts: { size: 512, samples: 8, cut: true, bare: true, normal: true } });
+  }
   if (kind === 'clip') for (let f = 0; f < 64; f++) {
     const n = String(f).padStart(2, '0');
     jobs.push({ item: k, out: 'out/clip/' + k + '-' + n + '-n.png', recipe: neu(k), opts: { size: 512, samples: 5, t: f / 64 } });

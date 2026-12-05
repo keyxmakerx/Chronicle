@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Effects lab</title><link rel="icon" href="data:,"><style>
+html,body{margin:0;background:#000}#stage{position:relative;width:960px;height:540px;overflow:hidden;background:#000}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+</style></head><body><div id="stage"><canvas id="c" width="960" height="540"></canvas></div>
+<script src="/static/js/fx/core.js"></script><script src="/static/js/fx/score.js"></script><script src="/static/js/fx/bodies.js"></script><script src="/static/js/fx/sound.js"></script>
+<script src="fire_live.js"></script><script src="fluid.js"></script><script src="plates.js"></script><script src="heal.js"></script>
+<script src="shelf.js"></script><script src="weight.js"></script><script src="cues.js"></script><script src="change.js"></script>
+<script>
+// One recipe at a time, by name: ?demo=live. window.FORGE.frame(i, fps) draws
+// frame i, which is how the recorder steps a recipe at its own pace; ?play=1
+// runs it against the clock for a person to watch.
+var qs = new URLSearchParams(location.search), which = qs.get('demo') || 'live', W = 960, H = 540;
+var fx = new FX(document.getElementById('c'), { keep: true }), stage = document.getElementById('stage');
+var MAKE = {
+  live: function () { return new LiveFire(fx, W, H); },
+  fluid: function () { return new FluidFire(fx, W, H, {}); },
+  plates: function () { return new PlateFire(fx, W, H, qs.get('atlas') || 'plates/fire'); },
+  heal: function () { return new HealSpell(fx, W, H); },
+  shelf: function () { return new LitShelf(fx, W, H, 'lit/shelf'); },
+  weight: function () { return new Weight(fx, W, H, null); },
+  cues: function () { return new CueStage(fx, W, H, { stage: stage }); },
+  change: function () { return new SceneChange(fx, W, H); }
+};
+var demo = MAKE[which]();
+window.FORGE = { names: Object.keys(MAKE), ready: demo.ready || Promise.resolve(), frame: function (i, fps) { demo.frame(i / fps, 1 / fps); } };
+if (qs.get('play')) { var t0 = performance.now(), last = 0; FORGE.ready.then(function loop() { var t = (performance.now() - t0) / 1000; demo.frame(t, Math.min(.05, t - last)); last = t; requestAnimationFrame(loop); }); }
+</script></body></html>
