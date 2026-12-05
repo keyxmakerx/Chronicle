@@ -2,6 +2,7 @@ package entities
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -102,9 +103,15 @@ const LevelUpHeldReason = "being levelled up on the other side"
 // nothing back (a write is never lost to a database blip), and is returned for
 // the caller to log.
 func (s *LevelUpHoldService) GuardKeys(ctx context.Context, e *Entity, writerSide string, patch map[string]any) (map[string]string, error) {
+	// A key sent with the value the hero already has changes nothing, so it is
+	// never held (a full-page save or a module re-push carries them all).
+	changes := func(k string) bool {
+		v, ok := patch[k]
+		return ok && fmt.Sprint(v) != fmt.Sprint(e.FieldsData[k])
+	}
 	touched := false
 	for _, k := range levelUpHeldKeys {
-		if _, ok := patch[k]; ok {
+		if changes(k) {
 			touched = true
 		}
 	}
@@ -117,7 +124,7 @@ func (s *LevelUpHoldService) GuardKeys(ctx context.Context, e *Entity, writerSid
 	}
 	held := map[string]string{}
 	for _, k := range levelUpHeldKeys {
-		if _, ok := patch[k]; ok {
+		if changes(k) {
 			held[k] = LevelUpHeldReason
 		}
 	}

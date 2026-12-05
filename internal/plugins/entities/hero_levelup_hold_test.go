@@ -196,3 +196,18 @@ func TestGuardKeysLetsEverythingThroughWhenFreeOrLapsed(t *testing.T) {
 		t.Fatalf("a patch without class or level is untouched, got %v", held)
 	}
 }
+
+func TestGuardKeysIgnoresAValueTheHeroAlreadyHas(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	st := &fakeLeaseStore{row: &LevelUpLease{Side: LeaseChronicle, UserID: "p1", ExpiresAt: now.Add(time.Minute)}}
+	hero := heroOwnedBy("p1")
+	hero.FieldsData = map[string]any{"level": float64(3), "class": "Fury"}
+	held, _ := holdSvc(st, now).GuardKeys(context.Background(), hero, LeaseFoundry, map[string]any{"level": 3, "class": "Fury", "stamina": 9})
+	if len(held) != 0 {
+		t.Fatalf("an unchanged class and level are not a write, got %v", held)
+	}
+	held, _ = holdSvc(st, now).GuardKeys(context.Background(), hero, LeaseFoundry, map[string]any{"level": 4, "class": "Fury"})
+	if len(held) != 1 || held["level"] == "" {
+		t.Fatalf("only the changed key is held, got %v", held)
+	}
+}

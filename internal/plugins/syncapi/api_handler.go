@@ -969,23 +969,7 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 		}
 	}
 
-	// A player's change comes in under the GM's key, so the key's rights say
-	// nothing about it: judge it as the player, keep the keys that pass and
-	// hold the rest. Held keys are reported, never silently dropped.
-	verdict, err := h.judgeActingPlayer(ctx, entity, req.ActingUserID, req.FieldsData)
-	if err != nil {
-		return err
-	}
-	held := verdict.held
-	if len(held) > 0 {
-		kept := make(map[string]any, len(req.FieldsData))
-		for k, v := range req.FieldsData {
-			if _, refused := held[k]; !refused {
-				kept[k] = v
-			}
-		}
-		req.FieldsData = kept
-	}
+	var levelHeld map[string]string
 	// Class and level belong to the side levelling the hero up: while Chronicle
 	// holds it, Foundry's write of either is held, and the history says so.
 	if h.levelUpGuard != nil {
@@ -1001,14 +985,32 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 				}
 			}
 			req.FieldsData = kept
-			if held == nil {
-				held = map[string]string{}
-			}
-			for k, why := range heldLevel {
-				held[k] = why
-			}
+			levelHeld = heldLevel
 			noteSyncResource(c, entityID, entity.Name+": class and level held, the hero is being levelled up in Chronicle")
 		}
+	}
+	// A player's change comes in under the GM's key, so the key's rights say
+	// nothing about it: judge it as the player, keep the keys that pass and
+	// hold the rest. Held keys are reported, never silently dropped.
+	verdict, err := h.judgeActingPlayer(ctx, entity, req.ActingUserID, req.FieldsData)
+	if err != nil {
+		return err
+	}
+	held := verdict.held
+	if len(levelHeld) > 0 && held == nil {
+		held = map[string]string{}
+	}
+	for k, why := range levelHeld {
+		held[k] = why
+	}
+	if len(held) > 0 {
+		kept := make(map[string]any, len(req.FieldsData))
+		for k, v := range req.FieldsData {
+			if _, refused := held[k]; !refused {
+				kept[k] = v
+			}
+		}
+		req.FieldsData = kept
 	}
 	noteSyncActor(c, req.ActingUserID)
 
