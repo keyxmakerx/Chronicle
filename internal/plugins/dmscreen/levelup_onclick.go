@@ -13,6 +13,12 @@ func luCall(fn string) string {
 	return `(function(b){if(window.Chronicle&&Chronicle.dmsLevelUp)Chronicle.dmsLevelUp.` + fn + `(b);})(this)`
 }
 
+// luEvent is luCall for a handler that needs the event too (keys, and a
+// click's detail to tell a keyboard press from a pointer).
+func luEvent(fn string) string {
+	return `(function(e,b){if(window.Chronicle&&Chronicle.dmsLevelUp)Chronicle.dmsLevelUp.` + fn + `(e,b);})(event,this)`
+}
+
 // luOpenHeroJS reads the hero to tick alone from the button's own attribute.
 const luOpenHeroJS = `(function(b){if(window.Chronicle&&Chronicle.dmsLevelUp)Chronicle.dmsLevelUp.open(b,b.getAttribute('data-lu-open-hero'));})(this)`
 
@@ -26,6 +32,18 @@ var (
 	luSetupJS  = luCall("setup")
 	// luTakeBackJS reads the withdraw url from the button's own attribute.
 	luTakeBackJS = luCall("takeBack")
+
+	// The audience picker and the group editor.
+	luPickJS         = luEvent("pick")
+	luPickKeyJS      = luEvent("pickKey")
+	luListKeyJS      = luEvent("listKey")
+	luNewGroupJS     = luCall("newGroupFromPicker")
+	luEditGroupsJS   = luCall("editGroups")
+	luGroupNewJS     = luCall("groupNew")
+	luGroupsDoneJS   = luCall("groupsDone")
+	luGroupSaveJS    = luCall("groupSave")
+	luGroupCancelJS  = luCall("groupCancel")
+	luGroupNameKeyJS = luEvent("groupNameKey")
 )
 
 func luOpenOnClick() templ.ComponentScript { return inlineHandler("dms_lu_open", luOpenJS) }
@@ -101,4 +119,33 @@ func luChangeCancelOnClick() templ.ComponentScript {
 }
 func luChangeKeyOnEvent() templ.ComponentScript {
 	return inlineHandler("dms_lu_change_key", luChangeKeyJS)
+}
+
+func luPickOnClick() templ.ComponentScript { return inlineHandler("dms_lu_pick", luPickJS) }
+func luPickKeyOnEvent() templ.ComponentScript {
+	return inlineHandler("dms_lu_pick_key", luPickKeyJS)
+}
+func luListKeyOnEvent() templ.ComponentScript {
+	return inlineHandler("dms_lu_list_key", luListKeyJS)
+}
+func luNewGroupOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_new_group", luNewGroupJS)
+}
+func luEditGroupsOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_edit_groups", luEditGroupsJS)
+}
+func luGroupNewOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_group_new", luGroupNewJS)
+}
+func luGroupsDoneOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_groups_done", luGroupsDoneJS)
+}
+func luGroupSaveOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_group_save", luGroupSaveJS)
+}
+func luGroupCancelOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_group_cancel", luGroupCancelJS)
+}
+func luGroupNameKeyOnEvent() templ.ComponentScript {
+	return inlineHandler("dms_lu_group_name_key", luGroupNameKeyJS)
 }

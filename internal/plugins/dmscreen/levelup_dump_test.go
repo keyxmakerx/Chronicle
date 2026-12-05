@@ -45,3 +45,18 @@ func TestDumpLevelUpWaitingPanelForBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestDumpLevelUpGroupsPanelForBrowser is the panel for a Director who has a
+// player group, written to $DMS_LEVELUP_GROUPS_OUT.
+func TestDumpLevelUpGroupsPanelForBrowser(t *testing.T) {
+	out := os.Getenv("DMS_LEVELUP_GROUPS_OUT")
+	if out == "" {
+		t.Skip("DMS_LEVELUP_GROUPS_OUT not set")
+	}
+	v := levelUpPanelView(true)
+	v.LevelUp.GroupsOn = true
+	v.LevelUp.Groups = []LevelUpGroup{{ID: "g1", Name: "The Salt Crew", UserIDs: []string{"p1", "p2"}}}
+	if err := os.WriteFile(out, []byte(render(t, v)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

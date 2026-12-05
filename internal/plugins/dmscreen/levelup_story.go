@@ -305,16 +305,52 @@ func (s *service) tableRow(ctx context.Context, campaignID string, hero *LevelUp
 	return row
 }
 
-// offeredExtras are the extras this player may take: those for everyone and
-// those naming them. The rest are never part of any response.
-func offeredExtras(all []LevelUpExtra, userID string) []LevelUpExtra {
+// offeredExtras are the extras this player may take: those for everyone,
+// those naming them, and those for a group they are in right now. The rest
+// are never part of any response. A group extra is offered only when the
+// group resolved and holds the player, so a deleted group, an unreadable one
+// and one the player is not in all offer nothing (fail closed).
+func (s *service) offeredExtras(ctx context.Context, campaignID string, all []LevelUpExtra, userID string) []LevelUpExtra {
 	var out []LevelUpExtra
+	resolved := map[string][]string{}
 	for _, e := range all {
-		if e.Audience.Kind == audienceEveryone || slices.Contains(e.Audience.UserIDs, userID) {
+		switch e.Audience.Kind {
+		case audienceEveryone:
 			out = append(out, e)
+		case audienceGroup:
+			id := e.Audience.GroupID
+			members, ok := resolved[id]
+			if !ok {
+				members = s.groupMembers(ctx, campaignID, id)
+				resolved[id] = members
+			}
+			if slices.Contains(members, userID) {
+				out = append(out, e)
+			}
+		default:
+			if slices.Contains(e.Audience.UserIDs, userID) {
+				out = append(out, e)
+			}
 		}
 	}
 	return out
+}
+
+// groupMembers is a group's current members, or nobody when it is gone or
+// cannot be read.
+func (s *service) groupMembers(ctx context.Context, campaignID, groupID string) []string {
+	if s.src.PlayerGroups == nil || groupID == "" {
+		return nil
+	}
+	ids, found, err := s.src.PlayerGroups.Members(ctx, campaignID, groupID)
+	if err != nil {
+		slog.Warn("player group unreadable", "campaign", campaignID, "group", groupID, "error", err)
+		return nil
+	}
+	if !found {
+		return nil
+	}
+	return ids
 }
 
 // LevelUpStory implements Service.
@@ -341,7 +377,7 @@ func (s *service) LevelUpStory(ctx context.Context, campaignID string, v Viewer,
 			st.Cards = append(st.Cards, StoryCard{Kind: CardGives, Gives: gv})
 		}
 	}
-	if ex := offeredExtras(rec.Extras, v.UserID); len(ex) > 0 {
+	if ex := s.offeredExtras(ctx, campaignID, rec.Extras, v.UserID); len(ex) > 0 {
 		c := StoryCard{Kind: CardExtras}
 		for _, e := range ex {
 			c.Extras = append(c.Extras, StoryOption{Name: e.Name, Description: e.Description})
@@ -570,7 +606,7 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 		return nil, err
 	}
 	row := s.tableRow(ctx, campaignID, hero, v.UserID, rec.To)
-	picks, err := validatePicks(row, offeredExtras(rec.Extras, v.UserID), in)
+	picks, err := validatePicks(row, s.offeredExtras(ctx, campaignID, rec.Extras, v.UserID), in)
 	if err != nil {
 		return nil, err
 	}

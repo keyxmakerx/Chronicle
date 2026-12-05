@@ -34,15 +34,19 @@ const (
 	maxLevelUpTarget = 99
 	audienceEveryone = "everyone"
 	audiencePlayers  = "players"
+	audienceGroup    = "group"
 
 	noLevelStartsAtOne = 1
 )
 
-// ExtraAudience says who is offered an extra. Groups are not an audience
-// yet: TODO(#3022).
+// ExtraAudience says who is offered an extra: everyone, named players, or a
+// player group. A group is stored by id only and resolved to its members when
+// read, so editing the group after a night starts changes who is offered the
+// extra, and a deleted group offers it to nobody.
 type ExtraAudience struct {
 	Kind    string   `json:"kind"`
 	UserIDs []string `json:"userIds,omitempty"`
+	GroupID string   `json:"groupId,omitempty"`
 }
 
 // LevelUpExtra is something offered for one night on top of the level-up,
@@ -141,6 +145,24 @@ type LevelUpSettings interface {
 	Members(ctx context.Context, campaignID string) ([]LevelUpMember, error)
 }
 
+// LevelUpGroup is one of the campaign's player groups as the fold shows it.
+// UserIDs are the members still in the campaign.
+type LevelUpGroup struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	UserIDs []string `json:"userIds"`
+}
+
+// LevelUpGroups is the campaign's player groups, reached through the app's
+// adapter so this plugin never touches the campaigns plugin's tables.
+type LevelUpGroups interface {
+	// List is the campaign's groups, for the picker.
+	List(ctx context.Context, campaignID string) ([]LevelUpGroup, error)
+	// Members is a group's members who are still in the campaign. found is
+	// false for a group that does not exist in this campaign.
+	Members(ctx context.Context, campaignID, groupID string) (userIDs []string, found bool, err error)
+}
+
 // LevelUpPick is a hero in the fold's tick list.
 type LevelUpPick struct {
 	ID     string
@@ -170,7 +192,12 @@ type LevelUpView struct {
 	Offered int
 	Picks   []LevelUpPick
 	// Players are the people whose heroes are in the party, once each.
-	Players    []LevelUpPlayer
+	Players []LevelUpPlayer
+	// Groups are the campaign's player groups, offered after the players.
+	Groups []LevelUpGroup
+	// GroupsOn is true when the fold may offer groups and edit them: the
+	// groups are wired and the viewer runs the campaign.
+	GroupsOn   bool
 	CheckPicks bool
 	SelfServe  bool
 	// CanSetSelfServe is true for the owner alone, who alone may change
@@ -333,8 +360,10 @@ func buildLevelUpView(heroes []HeroView, canSetSelfServe, selfServe bool) *Level
 }
 
 // validateExtras trims and checks tonight's extras. Named players must be
-// members of the campaign, so an extra can never be aimed at a stranger.
-func validateExtras(in []LevelUpExtra, members map[string]bool) ([]LevelUpExtra, error) {
+// members of the campaign, and a group one of this campaign's own (groups is
+// the set of ids that exist here), so an extra can never be aimed at a
+// stranger or another campaign's group.
+func validateExtras(in []LevelUpExtra, members, groups map[string]bool) ([]LevelUpExtra, error) {
 	if len(in) > maxExtras {
 		return nil, apperror.NewBadRequest(fmt.Sprintf("a night can have at most %d extras", maxExtras))
 	}
@@ -369,8 +398,13 @@ func validateExtras(in []LevelUpExtra, members map[string]bool) ([]LevelUpExtra,
 				return nil, apperror.NewBadRequest("say who each extra is offered to")
 			}
 			aud.Kind = audiencePlayers
+		case audienceGroup:
+			if !groups[e.Audience.GroupID] {
+				return nil, apperror.NewBadRequest("that group does not exist in this campaign")
+			}
+			aud = ExtraAudience{Kind: audienceGroup, GroupID: e.Audience.GroupID}
 		default:
-			return nil, apperror.NewBadRequest("an extra's audience is everyone or named players")
+			return nil, apperror.NewBadRequest("an extra's audience is everyone, named players or a group")
 		}
 		out = append(out, LevelUpExtra{Name: name, Description: desc, Audience: aud})
 	}

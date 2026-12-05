@@ -108,7 +108,7 @@ func (s *service) AllowLevelUp(ctx context.Context, campaignID string, v Viewer,
 	// The table is read as that player: they chose from the row they were
 	// shown, and a Director-only entry must not widen it.
 	row := s.tableRow(ctx, campaignID, hero, player, rec.To)
-	picks, err := validatePicks(row, offeredExtras(rec.Extras, player), LevelUpPicksInput{Asks: rec.Picks.Asks, Extras: rec.Picks.Extras})
+	picks, err := validatePicks(row, s.offeredExtras(ctx, campaignID, rec.Extras, player), LevelUpPicksInput{Asks: rec.Picks.Asks, Extras: rec.Picks.Extras})
 	if err != nil {
 		return apperror.NewConflict("These picks no longer fit the class table. Use Change to ask the player to choose again.")
 	}

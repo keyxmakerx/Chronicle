@@ -36,7 +36,9 @@ function dockCSS() {
 
 function panelHTML(mode) {
   const out = join(mkdtempSync(join(tmpdir(), 'dms-lu-')), 'panel.html');
-  const [run, envName] = mode === 'waiting'
+  const [run, envName] = mode === 'groups'
+    ? ['^TestDumpLevelUpGroupsPanelForBrowser$', 'DMS_LEVELUP_GROUPS_OUT']
+    : mode === 'waiting'
     ? ['^TestDumpLevelUpWaitingPanelForBrowser$', 'DMS_LEVELUP_WAITING_OUT']
     : mode
       ? ['^TestDumpLevelUpOfferedPanelForBrowser$', 'DMS_LEVELUP_OFFERED_OUT']
@@ -128,6 +130,31 @@ window.htmx = {
       if (srv.afterReview) srv.panel = srv.afterReview;
       return r.fulfill({ status: 204, body: '' });
     }
+    // The campaign's player groups (campaigns plugin).
+    if (path === '/campaigns/c1/player-groups' || path.startsWith('/campaigns/c1/player-groups/')) {
+      srv.groupCalls = srv.groupCalls || [];
+      const body = req.postData() ? JSON.parse(req.postData()) : null;
+      srv.groupCalls.push({ method: req.method(), path, body });
+      const id = path.split('/')[4];
+      const list = srv.groups = srv.groups || [];
+      const json = (status, o) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(o) });
+      if (srv.groupFail) return json(srv.groupFail, { message: srv.groupFailMsg || 'No.' });
+      if (req.method() === 'GET') return json(200, { groups: list });
+      if (req.method() === 'POST') {
+        const g = { id: 'g' + (list.length + 2), name: body.name, userIds: body.userIds || [] };
+        list.push(g);
+        return json(201, g);
+      }
+      const g = list.find((x) => x.id === id);
+      if (!g) return json(404, { message: 'gone' });
+      if (req.method() === 'PUT') {
+        if ('name' in body) g.name = body.name;
+        if ('userIds' in body) g.userIds = body.userIds || [];
+        return json(200, g);
+      }
+      srv.groups = list.filter((x) => x.id !== id);
+      return r.fulfill({ status: 204, body: '' });
+    }
     if (path.startsWith('/campaigns/c1/screen-prefs')) return r.fulfill({ status: 404, body: '' });
     return r.fulfill({ status: 404, body: '' });
   });
@@ -139,6 +166,12 @@ window.htmx = {
 }
 
 const visible = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, sel);
+// Picks an option of the first extra's audience picker with the pointer.
+async function choose(page, label) {
+  await page.click('[data-lu-aud]');
+  await page.click('[data-lu-list] [role="option"]:has-text("' + label + '")');
+}
+
 const FOLD = '[data-dms-sec="party"] [data-dms-lu]';
 
 test('level-up: the button, its line and the pills', { skip }, async () => {
@@ -196,14 +229,15 @@ test('level-up: an open fold and what was typed survive a redraw', { skip }, asy
   await page.click('[data-lu-add]');
   await page.fill('[data-lu-name]', 'Stormglass Charm');
   await page.fill('[data-lu-desc]', 'Once per respite, reroll a power roll');
-  await page.selectOption('[data-lu-aud]', 'p1');
+  await choose(page, 'Mira Quill');
   await page.click('[data-lu-check]'); // off
   await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
   await page.waitForFunction(() => window.__swaps >= 1);
   assert.ok(await visible(page, FOLD), 'the fold is still open after the panel was swapped');
   assert.equal(await page.inputValue('[data-lu-name]'), 'Stormglass Charm');
   assert.equal(await page.inputValue('[data-lu-desc]'), 'Once per respite, reroll a power roll');
-  assert.equal(await page.inputValue('[data-lu-aud]'), 'p1');
+  assert.equal(await page.getAttribute('[data-lu-aud]', 'data-value'), 'u:p1');
+  assert.match(await page.textContent('[data-lu-aud]'), /Offer it to\s+Mira Quill/);
   assert.equal(await page.isChecked('[data-lu-hero="h4"]'), false);
   assert.equal(await page.isChecked('[data-lu-check]'), false);
   // Closing it is the way out: the next redraw leaves it shut.
@@ -500,5 +534,240 @@ test('waiting level-up: Send back is a real button and Cancel stays a quiet word
   const page = await open(srv);
   assert.equal(await page.getAttribute(NOTE + ' [data-url]', 'class'), 'dms-lu-send');
   assert.equal(await page.getAttribute(NOTE + ' button:last-child', 'class'), 'dms-quiet');
+  await page.done();
+});
+
+// ---- Player groups in the audience picker --------------------------------
+
+const GROUPS = () => [{ id: 'g1', name: 'The Salt Crew', userIds: ['p1', 'p2'] }];
+const PICK = '[data-lu-aud]';
+const LIST = '[data-lu-list]';
+
+async function groupsRig() {
+  const srv = { panel: panelHTML('groups'), posts: [], calls: [], groups: GROUPS() };
+  const page = await open(srv);
+  // A stand-in for the page's own single-key shortcuts: it must hear nothing
+  // typed in the fold's inputs or its list.
+  await page.evaluate(() => { window.__keys = []; document.addEventListener('keydown', (e) => window.__keys.push(e.key)); });
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-add]');
+  return { srv, page };
+}
+
+test('audience picker: a listbox of Everyone, players by hero name, then groups, one ticked', { skip }, async () => {
+  const { page } = await groupsRig();
+  assert.equal(await page.getAttribute(PICK, 'aria-haspopup'), 'listbox');
+  assert.equal(await page.getAttribute(PICK, 'aria-expanded'), 'false');
+  assert.ok(!(await visible(page, LIST)), 'the list starts shut');
+  await page.click(PICK);
+  assert.equal(await page.getAttribute(PICK, 'aria-expanded'), 'true');
+  assert.equal(await page.getAttribute(LIST, 'role'), 'listbox');
+  const opts = await page.$$eval(LIST + ' [role="option"]', (els) => els.map((e) => [e.textContent.trim(), e.getAttribute('aria-selected')]));
+  assert.deepEqual(opts, [['Everyone', 'true'], ['Mira Quill', 'false'], ['Wren Ashby', 'false'], ['The Salt Crew', 'false']]);
+  assert.equal(await page.locator(LIST + ' .dms-lu-sep').count(), 2, 'a rule before the players and before the groups');
+  assert.equal(await page.locator('[data-lu-newgroup]').count(), 1);
+  assert.equal(await page.locator('[data-lu-editgroups]').count(), 1);
+  await page.done();
+});
+
+test('audience picker: arrow keys, Enter and Escape, with focus handed back', { skip }, async () => {
+  const { page } = await groupsRig();
+  await page.focus(PICK);
+  await page.keyboard.press('ArrowDown'); // opens from the keyboard
+  assert.equal(await page.getAttribute(PICK, 'aria-expanded'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('[data-lu-list]')), true, 'focus moves into the list');
+  const active = () => page.evaluate(() => {
+    const l = document.querySelector('[data-lu-list]');
+    const o = document.getElementById(l.getAttribute('aria-activedescendant'));
+    return o && o.textContent.trim();
+  });
+  assert.equal(await active(), 'Everyone');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await active(), 'Wren Ashby');
+  await page.keyboard.press('End');
+  assert.equal(await active(), 'The Salt Crew');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await active(), 'The Salt Crew', 'the list stops at its end');
+  await page.keyboard.press('Home');
+  assert.equal(await active(), 'Everyone');
+  // Escape closes without choosing and returns focus to the trigger.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  assert.ok(!(await visible(page, LIST)));
+  assert.equal(await page.getAttribute(PICK, 'data-value'), 'everyone');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('[data-lu-aud]')), true);
+  assert.ok(await visible(page, FOLD), 'Escape inside the picker does not tuck the whole screen');
+  // Enter chooses the active option.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.getAttribute(PICK, 'data-value'), 'u:p1');
+  assert.match(await page.textContent(PICK), /Offer it to\s+Mira Quill/);
+  assert.ok(!(await visible(page, LIST)));
+  assert.equal(await page.evaluate(() => document.activeElement.matches('[data-lu-aud]')), true);
+  // Reopened, the chosen one carries the tick.
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.getAttribute(LIST + ' [aria-selected="true"]', 'id') !== null, true);
+  assert.equal((await page.textContent(LIST + ' [aria-selected="true"]')).trim(), 'Mira Quill');
+  await page.keyboard.press('Escape');
+  await page.done();
+});
+
+test('audience picker: no single-key shortcut hears the picker or the group name box', { skip }, async () => {
+  const { page } = await groupsRig();
+  await page.focus(PICK);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('t'); // type-ahead jumps to The Salt Crew
+  assert.equal(await page.evaluate(() => document.getElementById(document.querySelector('[data-lu-list]').getAttribute('aria-activedescendant')).textContent.trim()), 'The Salt Crew');
+  await page.keyboard.press('Escape');
+  await page.click(PICK);
+  await page.click('[data-lu-newgroup]');
+  await page.fill('[data-lu-gname]', '');
+  await page.focus('[data-lu-gname]');
+  await page.keyboard.type('gm? e/');
+  assert.equal(await page.inputValue('[data-lu-gname]'), 'gm? e/');
+  assert.deepEqual(await page.evaluate(() => window.__keys.filter((k) => k.length === 1)), [], 'a letter typed in the fold reached a page shortcut');
+  await page.done();
+});
+
+test('audience picker: choosing a group posts {kind: group, groupId}', { skip }, async () => {
+  const { srv, page } = await groupsRig();
+  await page.fill('[data-lu-name]', 'Stormglass Charm');
+  await choose(page, 'The Salt Crew');
+  assert.equal(await page.getAttribute(PICK, 'data-value'), 'g:g1');
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.deepEqual(srv.posts[0].extras, [{ name: 'Stormglass Charm', description: '', audience: { kind: 'group', groupId: 'g1' } }]);
+  await page.done();
+});
+
+test('audience picker: New group creates it and it appears selected', { skip }, async () => {
+  const { srv, page } = await groupsRig();
+  await page.fill('[data-lu-name]', 'Boon');
+  await page.click(PICK);
+  await page.click('[data-lu-newgroup]');
+  assert.ok(!(await visible(page, LIST)), 'the list gives way to the form');
+  assert.ok(await visible(page, '[data-lu-gform]'));
+  assert.equal(await page.evaluate(() => document.activeElement.matches('[data-lu-gname]')), true, 'focus lands in the name box');
+  // Players are ticked by their hero's name.
+  const labels = await page.$$eval('[data-lu-gmem-list] label', (els) => els.map((e) => e.textContent.trim()));
+  assert.deepEqual(labels, ['Mira Quill', 'Wren Ashby']);
+  // An empty name is refused here, without a post.
+  await page.click('[data-lu-gsave]');
+  assert.match(await page.textContent('[data-lu-gerr]'), /name/i);
+  assert.equal((srv.groupCalls || []).filter((c) => c.method === 'POST').length, 0);
+  await page.fill('[data-lu-gname]', 'Deckhands');
+  await page.check('[data-lu-gmem-list] input[value="p2"]');
+  await page.click('[data-lu-gsave]');
+  await page.waitForFunction(() => document.querySelector('[data-lu-aud]').getAttribute('data-value') === 'g:g3');
+  assert.deepEqual(srv.groupCalls.find((c) => c.method === 'POST').body, { name: 'Deckhands', userIds: ['p2'] });
+  assert.match(await page.textContent(PICK), /Offer it to\s+Deckhands/);
+  assert.ok(!(await visible(page, '[data-lu-gform]')), 'the form closes');
+  assert.equal(await page.evaluate(() => document.activeElement.matches('[data-lu-aud]')), true);
+  // It is in the list for the next extra too, ticked where chosen.
+  await page.click(PICK);
+  const opts = await page.$$eval(LIST + ' [role="option"]', (els) => els.map((e) => [e.textContent.trim(), e.getAttribute('aria-selected')]));
+  assert.deepEqual(opts.slice(-2), [['The Salt Crew', 'false'], ['Deckhands', 'true']]);
+  await page.keyboard.press('Escape');
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.deepEqual(srv.posts[0].extras[0].audience, { kind: 'group', groupId: 'g3' });
+  await page.done();
+});
+
+test('player groups: a refused save says why and keeps the form', { skip }, async () => {
+  const { srv, page } = await groupsRig();
+  srv.groupFail = 409; srv.groupFailMsg = 'a group with that name already exists';
+  await page.click(PICK);
+  await page.click('[data-lu-newgroup]');
+  await page.fill('[data-lu-gname]', 'The Salt Crew');
+  await page.press('[data-lu-gname]', 'Enter'); // Enter saves
+  await page.waitForFunction(() => !document.querySelector('[data-lu-gerr]').hidden);
+  assert.match(await page.textContent('[data-lu-gerr]'), /already exists/);
+  assert.equal(await page.inputValue('[data-lu-gname]'), 'The Salt Crew');
+  assert.ok(await visible(page, '[data-lu-gform]'));
+  await page.press('[data-lu-gname]', 'Escape'); // Escape cancels the form only
+  assert.ok(!(await visible(page, '[data-lu-gform]')));
+  assert.ok(await visible(page, FOLD));
+  await page.done();
+});
+
+test('player groups: Edit groups renames and re-members with only what changed, and deletes', { skip }, async () => {
+  const { srv, page } = await groupsRig();
+  await page.click(PICK);
+  await page.click('[data-lu-editgroups]');
+  assert.ok(await visible(page, '[data-lu-gm]'));
+  assert.match(await page.textContent('[data-lu-gm-list]'), /The Salt Crew/);
+  await page.click('[data-lu-gm-list] [data-lu-gedit]');
+  assert.equal(await page.inputValue('[data-lu-gname]'), 'The Salt Crew');
+  assert.equal(await page.isChecked('[data-lu-gmem-list] input[value="p1"]'), true);
+  assert.equal(await page.isChecked('[data-lu-gmem-list] input[value="p2"]'), true);
+  await page.uncheck('[data-lu-gmem-list] input[value="p1"]');
+  await page.click('[data-lu-gsave]');
+  await page.waitForFunction(() => !!document.querySelector('[data-lu-gm-list] [data-lu-gedit]') && document.querySelector('[data-lu-gform]').hidden);
+  const put = srv.groupCalls.find((c) => c.method === 'PUT');
+  assert.deepEqual(put.body, { userIds: ['p2'] }, 'the name was not echoed back');
+  // Rename alone.
+  await page.click('[data-lu-gm-list] [data-lu-gedit]');
+  await page.fill('[data-lu-gname]', 'Salt Crew');
+  await page.click('[data-lu-gsave]');
+  await page.waitForFunction(() => document.querySelector('[data-lu-gform]').hidden);
+  assert.deepEqual(srv.groupCalls.filter((c) => c.method === 'PUT')[1].body, { name: 'Salt Crew' });
+  // Delete asks once more, then goes.
+  await page.click('[data-lu-gm-list] [data-lu-gdelete]');
+  assert.equal(srv.groups.length, 1, 'the first press only asks');
+  await page.click('[data-lu-gm-list] [data-lu-gdelete]');
+  await page.waitForFunction(() => !document.querySelector('[data-lu-gm-list] [data-lu-gedit]'));
+  assert.equal(srv.groups.length, 0);
+  assert.equal(srv.groupCalls.at(-1).method, 'DELETE');
+  await page.click('[data-lu-gm-done]');
+  assert.ok(!(await visible(page, '[data-lu-gm]')));
+  await page.done();
+});
+
+test('player groups: an extra aimed at a deleted group says so and will not start', { skip }, async () => {
+  const { srv, page } = await groupsRig();
+  await page.fill('[data-lu-name]', 'Boon');
+  await choose(page, 'The Salt Crew');
+  await page.click(PICK);
+  await page.click('[data-lu-editgroups]');
+  await page.click('[data-lu-gdelete]');
+  await page.click('[data-lu-gdelete]');
+  await page.waitForFunction(() => !document.querySelector('[data-lu-gm-list] [data-lu-gedit]'));
+  assert.match(await page.textContent(PICK), /a group that was deleted/);
+  await page.click('[data-lu-start]');
+  assert.equal(srv.posts.length, 0, 'nothing is posted');
+  assert.match(await page.textContent('[data-lu-err]'), /group.*deleted/i);
+  await page.done();
+});
+
+test('player groups: the picked group and an open form survive a redraw', { skip }, async () => {
+  const { srv, page } = await groupsRig();
+  await choose(page, 'The Salt Crew');
+  await page.click(PICK);
+  await page.click('[data-lu-newgroup]');
+  await page.fill('[data-lu-gname]', 'Half typed');
+  await page.check('[data-lu-gmem-list] input[value="p1"]');
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.equal(await page.getAttribute(PICK, 'data-value'), 'g:g1');
+  assert.ok(await visible(page, '[data-lu-gform]'));
+  assert.equal(await page.inputValue('[data-lu-gname]'), 'Half typed');
+  assert.equal(await page.isChecked('[data-lu-gmem-list] input[value="p1"]'), true);
+  assert.equal(await page.isChecked('[data-lu-gmem-list] input[value="p2"]'), false);
+  assert.equal((srv.groupCalls || []).filter((c) => c.method === 'POST').length, 0, 'a redraw saves nothing');
+  await page.done();
+});
+
+test('player groups: without groups wired the picker offers only everyone and players', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-add]');
+  await page.click(PICK);
+  const opts = await page.$$eval(LIST + ' [role="option"]', (els) => els.map((e) => e.textContent.trim()));
+  assert.deepEqual(opts, ['Everyone', 'Mira Quill', 'Wren Ashby']);
+  assert.equal(await page.locator('[data-lu-newgroup]').count(), 0);
   await page.done();
 });

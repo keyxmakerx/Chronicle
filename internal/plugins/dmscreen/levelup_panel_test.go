@@ -162,9 +162,46 @@ func TestPanel_LevelUp_Absent(t *testing.T) {
 
 func TestPanel_LevelUp_PlayersOfTheAudiencePicker(t *testing.T) {
 	out := render(t, levelUpPanelView(true))
-	// The extra's row template names each player once, by their hero.
-	if strings.Count(out, `value="p1"`) != 1 || strings.Count(out, `value="p2"`) != 1 {
-		t.Errorf("audience options wrong:\n%s", out)
+	// The picker is a listbox the script fills from the fold's model, which
+	// names each player once, by their hero; there is no native select.
+	if strings.Contains(out, "<select") {
+		t.Error("the audience is a native select again")
+	}
+	for _, want := range []string{
+		`aria-haspopup="listbox"`, `role="listbox"`, `data-lu-pickval`,
+		`&#34;players&#34;:[{&#34;id&#34;:&#34;p1&#34;,&#34;name&#34;:&#34;Mira Quill&#34;},{&#34;id&#34;:&#34;p2&#34;,&#34;name&#34;:&#34;Wren Ashby&#34;}]`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("panel is missing %q", want)
+		}
+	}
+	if strings.Count(out, "&#34;id&#34;:&#34;p1&#34;") != 1 || strings.Count(out, "&#34;id&#34;:&#34;p2&#34;") != 1 {
+		t.Error("a player is listed more than once")
+	}
+}
+
+// With player groups wired the picker ends in "New group..." and "Edit
+// groups", the fold carries the groups and the address to change them, and
+// the editor is drawn shut. Without them none of that is drawn.
+func TestPanel_LevelUp_GroupControls(t *testing.T) {
+	v := levelUpPanelView(true)
+	v.LevelUp.GroupsOn = true
+	v.LevelUp.Groups = []LevelUpGroup{{ID: "g1", Name: "The Salt Crew", UserIDs: []string{"p1", "p2"}}}
+	out := render(t, v)
+	for _, want := range []string{
+		"New group&#8230;", "Edit groups", "Save group", `data-groups-url="/campaigns/c1/player-groups"`,
+		`data-lu-gm role="group" aria-label="Player groups" hidden`,
+		`&#34;groups&#34;:[{&#34;id&#34;:&#34;g1&#34;,&#34;name&#34;:&#34;The Salt Crew&#34;,&#34;userIds&#34;:[&#34;p1&#34;,&#34;p2&#34;]}]`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("panel is missing %q", want)
+		}
+	}
+	plain := render(t, levelUpPanelView(true))
+	for _, bad := range []string{"New group", "Edit groups", "data-groups-url", "data-lu-gm"} {
+		if strings.Contains(plain, bad) {
+			t.Errorf("a campaign with no groups wired draws %q", bad)
+		}
 	}
 }
 

@@ -108,12 +108,12 @@ func TestValidateExtras(t *testing.T) {
 		{"description too long", []LevelUpExtra{{Name: "a", Description: strings.Repeat("x", 2001)}}, "2000", 0},
 		{"not a member", []LevelUpExtra{{Name: "a", Audience: ExtraAudience{Kind: "players", UserIDs: []string{"stranger"}}}}, "member", 0},
 		{"players with nobody", []LevelUpExtra{{Name: "a", Audience: ExtraAudience{Kind: "players"}}}, "who", 0},
-		{"groups are refused", []LevelUpExtra{{Name: "a", Audience: ExtraAudience{Kind: "group"}}}, "audience", 0},
+		{"an unknown audience kind is refused", []LevelUpExtra{{Name: "a", Audience: ExtraAudience{Kind: "team"}}}, "audience", 0},
 		{"too many", make13(), "12", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := validateExtras(tt.in, members)
+			got, err := validateExtras(tt.in, members, nil)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)

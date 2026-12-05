@@ -70,7 +70,11 @@ func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer,
 	for _, m := range members {
 		memberSet[m.UserID] = true
 	}
-	extras, err := validateExtras(in.Extras, memberSet)
+	groupSet, err := s.groupsNamed(ctx, campaignID, in.Extras)
+	if err != nil {
+		return 0, err
+	}
+	extras, err := validateExtras(in.Extras, memberSet, groupSet)
 	if err != nil {
 		return 0, err
 	}
@@ -92,6 +96,31 @@ func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer,
 		}
 	}
 	return len(items), nil
+}
+
+// groupsNamed is the set of group ids the extras name that exist in this
+// campaign. A read error is the Director's to retry, not a reason to treat
+// the group as missing; with no groups wired the set is empty, so a group
+// extra is refused.
+func (s *service) groupsNamed(ctx context.Context, campaignID string, extras []LevelUpExtra) (map[string]bool, error) {
+	set := map[string]bool{}
+	if s.src.PlayerGroups == nil {
+		return set, nil
+	}
+	for _, e := range extras {
+		id := e.Audience.GroupID
+		if e.Audience.Kind != audienceGroup || id == "" || set[id] {
+			continue
+		}
+		_, found, err := s.src.PlayerGroups.Members(ctx, campaignID, id)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			set[id] = true
+		}
+	}
+	return set, nil
 }
 
 // WithdrawLevelUp sets one hero's open level-up aside.
@@ -131,6 +160,14 @@ func (s *service) levelUpView(ctx context.Context, campaignID string, v Viewer, 
 	}
 	markOffered(party, live)
 	lu := buildLevelUpView(party, v.Layouts, self)
+	if s.src.PlayerGroups != nil && v.IsOwner() {
+		groups, err := s.src.PlayerGroups.List(ctx, campaignID)
+		if err != nil {
+			warn("player groups", err)
+		}
+		lu.Groups = groups
+		lu.GroupsOn = true
+	}
 	markReady(party, lu.Target)
 	return lu
 }

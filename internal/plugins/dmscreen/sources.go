@@ -232,6 +232,10 @@ type Sources struct {
 	// is left out.
 	LevelUps        LevelUpRepository
 	LevelUpSettings LevelUpSettings
+	// PlayerGroups are the campaign's named groups an extra can be offered
+	// to. Without them the fold offers only everyone and named players, and a
+	// group extra is shown to nobody.
+	PlayerGroups LevelUpGroups
 
 	// LevelUpSheet, LevelTable, LevelUpHold and SkillCatalog feed the player's
 	// level-up story. Without a sheet there is no story; without a table the

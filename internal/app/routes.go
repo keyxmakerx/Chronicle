@@ -3396,6 +3396,10 @@ func (a *App) RegisterRoutes() {
 	}
 	groupService := campaigns.NewGroupService(groupRepo)
 	campaignHandler.SetGroupService(groupService)
+	// Player groups are the campaign's named lists of players; the DM
+	// Screen's level-up extras resolve them through playerGroupService.
+	playerGroupService := campaigns.NewPlayerGroupService(campaigns.NewPlayerGroupRepository(a.DB), campaignRepo)
+	campaignHandler.SetPlayerGroupService(playerGroupService)
 	campaigns.RegisterRoutes(e, campaignHandler, campaignService, authService)
 
 	// Campaign invites.
@@ -7134,6 +7138,7 @@ func (a *App) RegisterRoutes() {
 		// switch and the member list come from the campaigns service.
 		dmSources.LevelUps = dmscreen.NewLevelUpRepository(a.DB)
 		dmSources.LevelUpSettings = dmLevelUpSettingsAdapter{camps: campaignService}
+		dmSources.PlayerGroups = dmPlayerGroupsAdapter{groups: playerGroupService}
 		// The player's story reads the hero and the class table and writes the
 		// finished level-up; the hold keeps it in one window at a time, shared
 		// with the Foundry module.
