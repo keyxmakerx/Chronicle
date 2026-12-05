@@ -122,6 +122,16 @@
     if (!dialog.hasAttribute('data-bound')) {
       dialog.setAttribute('data-bound', '1');
       // A card opened inside the dialog is seated in it; it must not outlive it.
+      // A click on the dimmed page closes it (it is read-only, nothing to lose).
+      // Press and release must both be there, so a text-selection drag that ends
+      // outside does not. The dialog has no padding, so the dialog itself as the
+      // target means the backdrop.
+      var downOut = false;
+      dialog.addEventListener('pointerdown', function (e) { downOut = e.target === dialog; });
+      dialog.addEventListener('click', function (e) {
+        if (downOut && e.target === dialog) dialog.close();
+        downOut = false;
+      });
       dialog.addEventListener('close', function () {
         if (C.hovercard) C.hovercard.close();
         if (box && box.isConnected) box.focus();
