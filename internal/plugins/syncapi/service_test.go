@@ -50,6 +50,7 @@ type mockSyncAPIRepo struct {
 
 	// Device lock capture: what the service asked the repository to do.
 	bindCalls     []string
+	bindLost      bool // BindDevice finds the key already locked
 	pendingSet    []pendingCall
 	pendingStored *pendingCall
 	allowCalls    int
@@ -269,9 +270,9 @@ func (m *mockSyncAPIRepo) GetCampaignStats(ctx context.Context, campaignID strin
 	return &APIStats{}, nil
 }
 
-func (m *mockSyncAPIRepo) BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) error {
+func (m *mockSyncAPIRepo) BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) (bool, error) {
 	m.bindCalls = append(m.bindCalls, fingerprint)
-	return nil
+	return !m.bindLost, nil
 }
 
 func (m *mockSyncAPIRepo) UnbindDevice(ctx context.Context, keyID int) error {

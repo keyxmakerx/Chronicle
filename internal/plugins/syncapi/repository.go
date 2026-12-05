@@ -25,7 +25,9 @@ type SyncAPIRepository interface {
 	ListAllKeys(ctx context.Context, limit, offset int) ([]APIKey, int, error)
 	UpdateKeyActive(ctx context.Context, id int, active bool) error
 	UpdateKeyLastUsed(ctx context.Context, id int, ip, moduleVersion string) error
-	BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) error
+	// BindDevice locks a key that is not locked yet; locked is false when
+	// the key was already locked (by a concurrent first request, say).
+	BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) (locked bool, err error)
 	UnbindDevice(ctx context.Context, keyID int) error
 	// SetPendingDevice keeps the latest refused world on the key for the owner.
 	SetPendingDevice(ctx context.Context, keyID int, fingerprint, ip string, at time.Time) error
@@ -240,15 +242,20 @@ func (r *syncAPIRepository) UpdateKeyLastUsed(ctx context.Context, id int, ip, m
 // BindDevice atomically records a device fingerprint on an API key.
 // Uses a conditional UPDATE (WHERE device_fingerprint IS NULL) to prevent
 // race conditions where concurrent first requests could bind different devices.
-func (r *syncAPIRepository) BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) error {
-	_, err := r.db.ExecContext(ctx,
+// It reports whether this call did the locking.
+func (r *syncAPIRepository) BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
 		`UPDATE api_keys SET device_fingerprint = ?, device_bound_at = ?
 		 WHERE id = ? AND device_fingerprint IS NULL`,
 		fingerprint, boundAt, keyID)
 	if err != nil {
-		return fmt.Errorf("binding device: %w", err)
+		return false, fmt.Errorf("binding device: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("binding device: %w", err)
+	}
+	return n == 1, nil
 }
 
 // UnbindDevice removes device binding from an API key.

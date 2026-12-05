@@ -80,13 +80,21 @@
       { id: 'eyelids', name: 'Heavy eyelids', about: 'Soft dark patches breathe in from the edges while eyelids droop and flutter open twice before they give in.' },
       { id: 'drift', name: 'The page drifts off', about: 'The screen itself blurs, loses its colour and sinks, while darkness closes in like tunnel vision and soft dark spots float across it.' }
     ],
+    // The fade's other looks are scene changes drawn on the effects engine
+    // (static/js/fx/cutscene_fx.js); where it cannot run they play as the fade.
+    'fade-to-black': [
+      { id: 'fade', name: 'Even fade', about: 'The whole screen dims evenly.' },
+      { id: 'burn', name: 'Burns away', about: 'The page burns away from one side, its edge glowing like an ember and charring what it has not reached yet.' },
+      { id: 'spill', name: 'Ink spills', about: 'Ink spills from the middle, pushed out of round by a slow swirl, with a wet stain spreading ahead of it.' },
+      { id: 'sweep', name: 'Light sweeps', about: 'A band of warm light crosses the screen and leaves the dark behind it.' }
+    ],
     eye: [
       { id: 'rift', name: 'Burning seam', about: 'A line of green fire burns across the dark and tears open into a ragged eye with a round pupil that narrows onto you; as it opens, emerald fire blooms around it and a haze of heat veils the eye.', pupil: 'round' },
       { id: 'almond', name: 'Lids part', about: 'A thin seam of light cracks, hesitates, then the lids part on a burning iris with a slit pupil; as they open, emerald fire blooms around the eye and a haze of heat veils it.', pupil: 'slit' },
       { id: 'gather', name: 'Sparks gather', about: 'Sparks drift out of the dark into a ring of green fire; lines of light draw the eye around it, the pupil splits open and emerald fire blooms around it under a haze of heat.', pupil: 'slit' }
     ]
   };
-  var DEFAULT_LOOK = { 'fall-asleep': 'ink', eye: 'rift' };
+  var DEFAULT_LOOK = { 'fall-asleep': 'ink', 'fade-to-black': 'fade', eye: 'rift' };
   // Any eye can take either pupil; one that names none draws its look's own
   // (the `pupil` of its LOOKS entry).
   var PUPILS = [
@@ -161,7 +169,10 @@
       text: [],
       ending: { kind: 'tap', after: 0 }
     };
-    if (bgKind === 'fall-asleep') out.background.params.look = look('fall-asleep', bgParams.look);
+    if (bgKind === 'fall-asleep') out.background.params.look = look(bgKind, bgParams.look);
+    // A fade names its look only when it is a scene change, so a fade written
+    // before those existed normalises to exactly what it was.
+    if (bgKind === 'fade-to-black' && look(bgKind, bgParams.look) !== DEFAULT_LOOK[bgKind]) out.background.params.look = bgParams.look;
     (Array.isArray(s.overlays) ? s.overlays : []).slice(0, 8).forEach(function (o) {
       if (!o || !inList(o.kind, KINDS.overlays)) return;
       var p = o.params && typeof o.params === 'object' ? o.params : {};
@@ -2168,6 +2179,10 @@
       if (ATMOSPHERE[o.kind]) return new ATMOSPHERE[o.kind](o, seed + i + 1, rm);
       return new EmberLayer(o, rm);
     });
+    // The effects engine draws what it can of the scene over this canvas;
+    // null where it cannot run, or under Calm and Off, and then every layer
+    // is drawn here as before.
+    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, { reduced: rm || still }) : null;
     var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
     var sigil = null;
@@ -2219,10 +2234,14 @@
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      var bgp = 0;
+      var bgp = 0, fx = gpu && !gpu.dead ? gpu : null;
+      if (fx) fx.begin();
       for (var i = 0; i < act.length; i++) {
         var a = act[i];
-        if (a.type === 'background') { bgp = a.progress; bg.draw(ctx, t, a.progress); }
+        if (a.type !== 'background') continue;
+        bgp = a.progress;
+        if (fx && fx.claimsBackground(scene.background)) fx.background(scene.background.params.look, a.progress);
+        else bg.draw(ctx, t, a.progress);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       for (i = 0; i < act.length; i++) {
@@ -2232,8 +2251,11 @@
         if (since >= 0 && builtLag[act[i].index] == null) builtLag[act[i].index] = t - tc;
         if (builtLag[act[i].index] != null) since += t - tc - builtLag[act[i].index];
         // Under reduced motion a layer simply fades in over its build-up.
+        if (fx && fx.claims(ov.kind)) { fx.layer(ov.kind, act[i].progress, 1, ov.params.color); continue; }
+        if (fx && ov.kind === 'letterbox') fx.letterbox(BAR * easeOut(act[i].progress));
         layers[act[i].index].draw(ctx, t, act[i].progress, since, dt, rm ? smooth(0, 1, act[i].progress) : 1);
       }
+      if (fx) fx.render(t);
       words.update(act);
       if (grainEl && !grainOn && (bgp > 0.3 || scene.background.kind === 'black')) { grainOn = true; grainEl.style.opacity = '0.07'; }
       var en = ending(tl, tc);
@@ -2577,7 +2599,11 @@
       uncoverPage();
       el.classList.add('cs-cut-leave');
       if (why === 'stopped') el.classList.add('cs-cut-quick');
-      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, why === 'stopped' ? 300 : 560);
+      setTimeout(function () {
+        // A browser allows only a few WebGL contexts, so the scene gives its own back.
+        if (gpu) gpu.destroy();
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, why === 'stopped' ? 300 : 560);
       if (prevFocus && prevFocus.focus && doc.contains(prevFocus)) {
         try { prevFocus.focus({ preventScroll: true }); } catch (e) { /* the page moved on */ }
       }

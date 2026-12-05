@@ -234,8 +234,50 @@ func TestRequireAuth_PreservesDestination(t *testing.T) {
 		}
 	})
 
-	t.Run("HTMX branch carries the same destination", func(t *testing.T) {
-		_, loc := call("/campaigns/c-123/availability", true)
+	// A non-boosted HTMX request fetches a fragment; sending someone back to
+	// it after login shows a bare snippet as a blank page. The destination is
+	// the page the browser was on, from HX-Current-URL.
+	htmxCall := func(target string, headers map[string]string) string {
+		e := echo.New()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Header.Set("HX-Request", "true")
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		handler := RequireAuth(redirectStubService{})(func(*echo.Context) error { return nil })
+		if err := handler(e.NewContext(req, rec)); err != nil {
+			t.Fatalf("middleware: %v", err)
+		}
+		return rec.Header().Get("HX-Redirect")
+	}
+
+	t.Run("HTMX fragment returns to the page the browser was on", func(t *testing.T) {
+		loc := htmxCall("/notifications/call-to-action", map[string]string{
+			"HX-Current-URL": "http://example.com/campaigns/c-123/availability?tab=week",
+		})
+		if want := "/login?redirect=" + url.QueryEscape("/campaigns/c-123/availability?tab=week"); loc != want {
+			t.Errorf("HX-Redirect = %q, want %q", loc, want)
+		}
+	})
+
+	t.Run("HTMX fragment with no usable current page gives a bare login", func(t *testing.T) {
+		for name, hdr := range map[string]map[string]string{
+			"missing":    nil,
+			"other host": {"HX-Current-URL": "https://evil.example/campaigns/c-1"},
+			"hostile":    {"HX-Current-URL": "http://example.com//evil.example"},
+		} {
+			if loc := htmxCall("/notifications/call-to-action", hdr); loc != "/login" {
+				t.Errorf("%s: HX-Redirect = %q, want a bare /login", name, loc)
+			}
+		}
+	})
+
+	t.Run("boosted HTMX navigation carries its own destination", func(t *testing.T) {
+		loc := htmxCall("/campaigns/c-123/availability", map[string]string{
+			"HX-Boosted":     "true",
+			"HX-Current-URL": "http://example.com/dashboard",
+		})
 		if want := "/login?redirect=" + url.QueryEscape("/campaigns/c-123/availability"); loc != want {
 			t.Errorf("HX-Redirect = %q, want %q", loc, want)
 		}

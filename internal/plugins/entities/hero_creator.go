@@ -214,6 +214,10 @@ type HeroPlan struct {
 	// Numbers is how the hero's starting numbers come from the picks; nil
 	// when the game system declares none.
 	Numbers *HeroNumbers `json:"numbers,omitempty"`
+	// LevelAsks is what picking an entry makes the creator ask next: the
+	// choices its level table asks at level 1, by step field key and then
+	// entry name in lower case. Set only for the new-hero creator.
+	LevelAsks map[string]map[string][]HeroLevelAsk `json:"levelAsks,omitempty"`
 }
 
 // HeroPlanner supplies a campaign's creator steps. director says whether the
@@ -247,6 +251,8 @@ type HeroRequest struct {
 	// Characteristics is where the player put the picked entry's array, by
 	// field key, fixed ones included; absent leaves them for the sheet.
 	Characteristics map[string]int `json:"characteristics,omitempty"`
+	// LevelPicks answers the choices the class asks at level 1, by ask id.
+	LevelPicks map[string][]string `json:"levelPicks,omitempty"`
 }
 
 // heroAccess says whether the viewer may use the creator and, if so, whether

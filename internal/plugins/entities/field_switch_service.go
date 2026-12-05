@@ -31,7 +31,18 @@ type FieldSwitchService struct {
 	offers  FieldSwitchOffers
 	draft   FieldSwitchDraft
 	reindex FieldSwitchReindex
+	history FieldSwitchHistory
 }
+
+// FieldSwitchHistory records the values a switch moved on each page, by whom.
+// Sheet history takes it, so a put-back never writes a value from before the
+// switch back beside the moved one.
+type FieldSwitchHistory interface {
+	FieldsSwitched(ctx context.Context, pages []SwitchedPage, userID string) error
+}
+
+// SetHistory wires the record of each switch. Unwired, nothing is recorded.
+func (s *FieldSwitchService) SetHistory(h FieldSwitchHistory) { s.history = h }
 
 // FieldSwitchReindex recomputes search_text for one category's pages. A
 // switch moves values in and out of fields_data, and search_text is built
@@ -41,17 +52,26 @@ type FieldSwitchReindex func(ctx context.Context, typeID int) (int, error)
 // SetSearchReindex wires the search refresh run after every switch.
 func (s *FieldSwitchService) SetSearchReindex(r FieldSwitchReindex) { s.reindex = r }
 
-// switched refreshes the category's search text once a switch has committed.
-// A failed refresh is logged; the boot reindex finishes the job.
-func (s *FieldSwitchService) switched(ctx context.Context, typeID, moved int, err error) (int, error) {
-	if err != nil || s.reindex == nil {
-		return moved, err
+// switched records the moved values and refreshes the category's search text
+// once a switch has committed. A failed record or refresh is logged; the
+// switch itself stands, and the boot reindex finishes the search text.
+func (s *FieldSwitchService) switched(ctx context.Context, typeID int, pages []SwitchedPage, userID string, err error) (int, error) {
+	if err != nil {
+		return 0, err
 	}
-	if n, rerr := s.reindex(ctx, typeID); rerr != nil {
-		slog.Warn("entities: search text refresh after a field switch failed",
-			slog.Int("entity_type_id", typeID), slog.Int("rewritten", n), slog.Any("error", rerr))
+	if s.history != nil && len(pages) > 0 {
+		if herr := s.history.FieldsSwitched(ctx, pages, userID); herr != nil {
+			slog.Warn("entities: recording a field switch in sheet history failed",
+				slog.Int("entity_type_id", typeID), slog.Any("error", herr))
+		}
 	}
-	return moved, nil
+	if s.reindex != nil {
+		if n, rerr := s.reindex(ctx, typeID); rerr != nil {
+			slog.Warn("entities: search text refresh after a field switch failed",
+				slog.Int("entity_type_id", typeID), slog.Int("rewritten", n), slog.Any("error", rerr))
+		}
+	}
+	return len(pages), nil
 }
 
 // NewFieldSwitchService wires the switch to its store, the category store and
@@ -173,7 +193,7 @@ func (s *FieldSwitchService) AcceptOffer(ctx context.Context, et *EntityType, of
 	}
 	category := offer.Category
 	moved, err := s.repo.Switch(ctx, next, baseOf(sw, et), switchedFieldList(et.Fields, offer), &category, acceptMove(et.Fields, offer))
-	return s.switched(ctx, et.ID, moved, err)
+	return s.switched(ctx, et.ID, moved, userID, err)
 }
 
 // RecordSwitched notes that a category made from the system's preset already
@@ -214,7 +234,7 @@ func (s *FieldSwitchService) Back(ctx context.Context, campaignID string, typeID
 	next.State = FieldSwitchBack
 	next.UpdatedBy = userID
 	moved, err := s.repo.Switch(ctx, &next, baseOf(sw, et), switchedBackFieldList(et.Fields, sw.OldFields, *offer), sw.OldPresetCategory, backMove(sw.OldFields, *offer))
-	return s.switched(ctx, et.ID, moved, err)
+	return s.switched(ctx, et.ID, moved, userID, err)
 }
 
 // baseOf is what a switch is worked out from: the answer read and the

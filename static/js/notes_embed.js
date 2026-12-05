@@ -12,6 +12,7 @@
  *   frame -> parent  chronicle:embed-ready     {mode}      ready for a token
  *   parent -> frame  chronicle:notes-token     {token, entityId?}
  *   parent -> frame  chronicle:jots-page       {entityId}  the page in view
+ *   parent -> frame  chronicle:jot-target      {entityId, source}  where a new jot goes
  *   parent -> frame  chronicle:open-note       {noteId}    show this note (Journal)
  *   frame -> parent  chronicle:open-note       {noteId}    open in the notebook
  *   frame -> parent  chronicle:grant-rejected  {}          token no longer works
@@ -201,6 +202,16 @@
         entityId = next;
         load();
       }
+    } else if (d.type === 'chronicle:jot-target' && mode === 'jots') {
+      // What is in front of the player: an open sheet, their selected token,
+      // the scene's journal or their hero. Kept for a panel mounted later;
+      // jot_capture.js names it, so a page they can't open is never offered.
+      var t = {
+        entityId: typeof d.entityId === 'string' ? d.entityId : '',
+        source: typeof d.source === 'string' ? d.source : ''
+      };
+      Chronicle.jotTarget = t;
+      window.dispatchEvent(new CustomEvent('chronicle:jot-target', { detail: t }));
     } else if (d.type === 'chronicle:open-note' && mode === 'journal' && typeof d.noteId === 'string' && d.noteId) {
       pendingNote = d.noteId;
       openPending();

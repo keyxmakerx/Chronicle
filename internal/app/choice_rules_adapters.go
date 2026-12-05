@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -84,8 +85,9 @@ func (a choiceHeroesAdapter) Members(ctx context.Context, campaignID string) ([]
 
 // SetField writes one text field of a hero the named player still owns, as a
 // Director's change. What the hero bought from the old entry is cleared, as
-// it is for any change of a step.
-func (a choiceHeroesAdapter) SetField(ctx context.Context, campaignID, entityID, ownerUserID, fieldKey, value string, add bool) (bool, error) {
+// it is for any change of a step. The write is marked as that Director's own,
+// so sheet history names them and keeps each Allow its own row.
+func (a choiceHeroesAdapter) SetField(ctx context.Context, campaignID, entityID, ownerUserID, byUserID, fieldKey, value string, add bool) (bool, error) {
 	e, err := a.entities.GetByID(ctx, entityID)
 	if err != nil || e == nil || e.CampaignID != campaignID || !e.IsOwnedBy(ownerUserID) {
 		// A page that is gone, or no longer theirs, is not an error: the
@@ -98,7 +100,8 @@ func (a choiceHeroesAdapter) SetField(ctx context.Context, campaignID, entityID,
 	}
 	patch := map[string]any{fieldKey: value}
 	entities.ClearStaleStepOptions(e, patch)
-	if err := a.entities.MergeFields(ctx, entityID, patch); err != nil {
+	wctx := changesource.With(entities.WithActor(ctx, byUserID), changesource.Source{Kind: changesource.KindWeb, UserID: byUserID})
+	if err := a.entities.MergeFields(wctx, entityID, patch); err != nil {
 		return false, err
 	}
 	return true, nil

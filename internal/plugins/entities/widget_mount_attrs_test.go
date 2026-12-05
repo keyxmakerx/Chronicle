@@ -23,22 +23,25 @@ func TestMakeWidgetMountRenderer_PageAttributes(t *testing.T) {
 		userID  string
 		owner   string
 		panel   bool
+		history bool
 		wantAll []string
 	}{
-		{"claimant", claimed, campaigns.RolePlayer, robin, "Robin", true, []string{
+		{"claimant", claimed, campaigns.RolePlayer, robin, "Robin", true, true, []string{
 			`data-can-edit-identity="true"`, `data-can-change-image="true"`, `data-armory-items="true"`,
-			`data-claimed="true"`, `data-claimed-by-me="true"`, `data-claimed-name="Robin"`, `data-foundry-linked="false"`}},
-		{"another player", claimed, campaigns.RolePlayer, "u-other", "Robin", false, []string{
+			`data-claimed="true"`, `data-claimed-by-me="true"`, `data-claimed-name="Robin"`, `data-foundry-linked="false"`,
+			`data-sheet-history="true"`}},
+		{"another player", claimed, campaigns.RolePlayer, "u-other", "Robin", false, false, []string{
+			`data-sheet-history="false"`,
 			`data-can-edit-identity="false"`, `data-can-change-image="false"`, `data-armory-items="false"`,
 			`data-claimed="true"`, `data-claimed-by-me="false"`, `data-claimed-name="Robin"`}},
-		{"scribe on a claimed page", claimed, campaigns.RoleScribe, "u-scribe", "Robin", true, []string{
+		{"scribe on a claimed page", claimed, campaigns.RoleScribe, "u-scribe", "Robin", true, false, []string{
 			`data-can-edit-identity="true"`, `data-can-change-image="true"`, `data-claimed-by-me="false"`}},
-		{"GM on a free page", free, campaigns.RoleOwner, "u-gm", "", false, []string{
+		{"GM on a free page", free, campaigns.RoleOwner, "u-gm", "", false, true, []string{
 			`data-can-edit-identity="true"`, `data-can-change-image="true"`,
 			`data-claimed="false"`, `data-claimed-by-me="false"`, `data-claimed-name=""`}},
-		{"player on a free page", free, campaigns.RolePlayer, "u-other", "", false, []string{
+		{"player on a free page", free, campaigns.RolePlayer, "u-other", "", false, false, []string{
 			`data-can-edit-identity="false"`, `data-claimed="false"`}},
-		{"claimed, name not resolved", claimed, campaigns.RolePlayer, "u-other", "", false, []string{
+		{"claimed, name not resolved", claimed, campaigns.RolePlayer, "u-other", "", false, false, []string{
 			`data-claimed="true"`, `data-claimed-name="a player"`}},
 	}
 	for _, tc := range cases {
@@ -46,6 +49,9 @@ func TestMakeWidgetMountRenderer_PageAttributes(t *testing.T) {
 			ctx := context.Background()
 			if tc.panel {
 				ctx = withAutoPagePanel(ctx)
+			}
+			if tc.history {
+				ctx = withSheetHistoryOn(ctx, true)
 			}
 			buf := &bytesBufferLike{}
 			err := renderer(EntityShowRenderContext{

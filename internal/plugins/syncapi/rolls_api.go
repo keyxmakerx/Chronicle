@@ -32,6 +32,17 @@ type RollReport struct {
 // on. memberID is the Chronicle member the roller is linked to, or "".
 type RollsProvider interface {
 	Report(ctx context.Context, campaignID, memberID string, in RollReport) (id string, duplicate bool, err error)
+	// Look is the campaign's dice set and colour, for the module's
+	// "Sync with Chronicle" dice in Dice So Nice.
+	Look(ctx context.Context, campaignID string) (RollLook, error)
+}
+
+// RollLook is the campaign's dice pick: only the set and colour, the two
+// things Foundry's dice can follow. The keys match the campaign rolls
+// settings page's own answer, which the module was written against.
+type RollLook struct {
+	DiceSet    string `json:"diceSet"`
+	DiceColour string `json:"diceColour"`
 }
 
 // SetRolls wires the roll log. Until it is set the route answers 404, which
@@ -87,4 +98,19 @@ func (h *APIHandler) ReportRoll(c *echo.Context) error {
 		status = http.StatusOK
 	}
 	return c.JSON(status, map[string]any{"id": id, "duplicate": dup})
+}
+
+// RollSettings handles GET /api/v1/campaigns/:id/rolls/settings: the
+// campaign's dice set and colour, read by the module every few minutes. Any
+// key that can read the campaign may ask; the pick is no secret, every
+// member's dice show it.
+func (h *APIHandler) RollSettings(c *echo.Context) error {
+	if h.rolls == nil {
+		return apperror.NewNotFound("this Chronicle has no shared rolls")
+	}
+	look, err := h.rolls.Look(c.Request().Context(), c.Param("id"))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, look)
 }

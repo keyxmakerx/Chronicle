@@ -2,6 +2,7 @@ package entities
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -87,4 +88,45 @@ func (s *LevelUpHoldService) Release(ctx context.Context, e *Entity, userID stri
 	}
 	// Only the hold that was read is removed, so a hold taken in between lives.
 	return true, s.store.Delete(ctx, cur)
+}
+
+// levelUpHeldKeys are the hero fields a level-up changes, and so the ones the
+// hold keeps the other side from writing.
+var levelUpHeldKeys = []string{HeroLevelKey, "class"}
+
+// LevelUpHeldReason is why a field is refused while the other side holds the hero.
+const LevelUpHeldReason = "being levelled up on the other side"
+
+// GuardKeys says which keys of patch the writer's side may not store while the
+// other side holds the hero's level-up: class and level only. The holding side,
+// a free hero and a lapsed hold hold nothing. A failure to read the hold holds
+// nothing back (a write is never lost to a database blip), and is returned for
+// the caller to log.
+func (s *LevelUpHoldService) GuardKeys(ctx context.Context, e *Entity, writerSide string, patch map[string]any) (map[string]string, error) {
+	// A key sent with the value the hero already has changes nothing, so it is
+	// never held (a full-page save or a module re-push carries them all).
+	changes := func(k string) bool {
+		v, ok := patch[k]
+		return ok && fmt.Sprint(v) != fmt.Sprint(e.FieldsData[k])
+	}
+	touched := false
+	for _, k := range levelUpHeldKeys {
+		if changes(k) {
+			touched = true
+		}
+	}
+	if !touched {
+		return nil, nil
+	}
+	cur, err := s.Status(ctx, e)
+	if err != nil || cur == nil || cur.Side == writerSide {
+		return nil, err
+	}
+	held := map[string]string{}
+	for _, k := range levelUpHeldKeys {
+		if changes(k) {
+			held[k] = LevelUpHeldReason
+		}
+	}
+	return held, nil
 }

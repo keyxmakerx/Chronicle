@@ -91,6 +91,7 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 	if e == nil || len(incoming) == 0 {
 		return nil
 	}
+	dropStaleTokenLoop(oldData, incoming)
 	kinds, _ := s.mediaVerifier.(TokenMediaKinds)
 	for key := range tokenFieldKeys {
 		v, carried := incoming[key]
@@ -144,6 +145,27 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 		}
 	}
 	return nil
+}
+
+// dropStaleTokenLoop clears the moving token when a write changes the still
+// token without bringing a loop of its own: the old loop was made from the
+// old picture, and Foundry plays the loop whenever motion is "moving", so it
+// would keep showing a token the page no longer has. The token maker already
+// writes all of these together; this keeps every other writer (the
+// Attributes form, the sync API, an AI change) to the same rule.
+func dropStaleTokenLoop(oldData, incoming map[string]any) {
+	v, carried := incoming[TokenFieldKey]
+	if !carried || fieldText(v) == fieldText(oldData[TokenFieldKey]) {
+		return
+	}
+	if _, loopCarried := incoming[TokenLoopFieldKey]; loopCarried {
+		return
+	}
+	if fieldText(oldData[TokenLoopFieldKey]) == "" && fieldText(oldData[TokenMotionFieldKey]) != TokenMotionMoving {
+		return
+	}
+	incoming[TokenLoopFieldKey] = nil
+	incoming[TokenMotionFieldKey] = TokenMotionStill
 }
 
 // sameJSON reports whether two stored values serialize identically, which is

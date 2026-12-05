@@ -254,4 +254,6 @@ test('the open tab of the New deck page decides what goes out', () => {
   assert.deepEqual(plain(DW.startBody('table', { look: {}, deck: 'd1', table: 't1' })), { url: 'from', body: { tableId: 't1' } });
   assert.match(DW.startBody('copy', { look: {}, deck: '', table: 't1' }).error, /Choose a deck/);
   assert.match(DW.startBody('table', { look: {}, deck: 'd1', table: '' }).error, /Choose a rolling table/);
+  assert.deepEqual(plain(DW.startBody('ready', { look: {}, deck: 'd1', table: 't1', ready: 'common-arcana' })), { url: 'from', body: { ready: 'common-arcana' } });
+  assert.match(DW.startBody('ready', { look: {}, deck: 'd1', table: 't1', ready: '' }).error, /Choose a ready-made deck/);
 });

@@ -29,3 +29,12 @@ test('the map picture sits under pictures, hexes and shadow outlines', () => {
     assert.ok(base < z, 'map picture (' + base + ') must be under ' + name + ' (' + z + ')');
   }
 });
+
+// Fog decides which pins and drawings a player sees, so a hex change on an
+// open page must refetch both, as a reconnect does.
+test('a hex change refreshes pins and drawings too', () => {
+  const m = viewer.match(/msg\.type === 'hex\.changed'\) \{([\s\S]*?)\} else if/);
+  assert.ok(m, 'hex.changed branch not found');
+  assert.match(m[1], /live\.notify\('markers'\)/);
+  assert.match(m[1], /live\.notify\('drawings'\)/);
+});

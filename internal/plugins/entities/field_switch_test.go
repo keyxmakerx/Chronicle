@@ -360,7 +360,7 @@ func (f *fakeSwitchRepo) SaveState(_ context.Context, sw *FieldSwitch) error {
 	return nil
 }
 
-func (f *fakeSwitchRepo) Switch(_ context.Context, sw *FieldSwitch, base switchBase, fields []FieldDefinition, cat *string, move valueMove) (int, error) {
+func (f *fakeSwitchRepo) Switch(_ context.Context, sw *FieldSwitch, base switchBase, fields []FieldDefinition, cat *string, move valueMove) ([]SwitchedPage, error) {
 	if hook := f.beforeSwitch; hook != nil {
 		f.beforeSwitch = nil
 		hook()
@@ -371,13 +371,17 @@ func (f *fakeSwitchRepo) Switch(_ context.Context, sw *FieldSwitch, base switchB
 	}
 	stored, _ := json.Marshal(f.types[sw.EntityTypeID].Fields)
 	if same, err := sameFieldList(stored, base.Fields); err != nil || !same || state != base.State {
-		return 0, errSwitchMoved
+		return nil, errSwitchMoved
 	}
-	n := 0
+	var moved []SwitchedPage
 	for id, page := range f.pages {
+		old := map[string]any{}
+		for k, v := range page {
+			old[k] = v
+		}
 		d, kept, changed := move.apply(page, f.kept[id])
 		if changed {
-			n++
+			moved = append(moved, SwitchedPage{ID: id, CampaignID: sw.CampaignID, Old: old, New: d})
 		}
 		f.pages[id] = d
 		f.kept[id] = kept
@@ -387,7 +391,7 @@ func (f *fakeSwitchRepo) Switch(_ context.Context, sw *FieldSwitch, base switchB
 	et.PresetCategory = cat
 	c := *sw
 	f.rows[sw.EntityTypeID] = &c
-	return n, nil
+	return moved, nil
 }
 
 func (f *fakeSwitchRepo) SetAside(_ context.Context, id string) (map[string]any, error) {

@@ -33,7 +33,7 @@
     marker: ['gem', 'banner', 'tab', 'ribbon', 'line'],
     finish: ['matte', 'glow', 'sheen', 'foil'],
     'back.pattern': ['lattice', 'rays', 'waves', 'stars', 'check', 'plain', 'iron'],
-    'back.sign': ['star', 'sun', 'moon', 'eye', 'crown', 'anchor', 'flame', 'sword', 'none'],
+    'back.sign': ['star', 'sun', 'moon', 'eye', 'crown', 'anchor', 'flame', 'sword', 'ember', 'tide', 'stone', 'aether', 'none'],
     'back.colour': [''].concat(PALETTE)
   };
   // Set by the making page for the deck it made, read once by that deck's page.
@@ -834,6 +834,10 @@
       if (!picked.table) return { error: 'Choose a rolling table.' };
       return { url: 'from', body: { tableId: picked.table } };
     }
+    if (tab === 'ready') {
+      if (!picked.ready) return { error: 'Choose a ready-made deck.' };
+      return { url: 'from', body: { ready: picked.ready } };
+    }
     return { url: '', body: { look: picked.look || {} } };
   }
 
@@ -941,7 +945,8 @@
         var start = startBody(tab, {
           look: look,
           deck: picked($('[data-dkw-decks]', form), 'data-deck'),
-          table: picked($('[data-dkw-tables]', form), 'data-table')
+          table: picked($('[data-dkw-tables]', form), 'data-table'),
+          ready: picked($('[data-dkw-ready]', form), 'data-ready')
         });
         if (start.error) {
           var none = $('[data-start="' + tab + '"] [role=radio]', form);

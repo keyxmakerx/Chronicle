@@ -27,7 +27,9 @@
 
   function FX(canvas, opts) {
     opts = opts || {};
-    var gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: !!opts.keep, powerPreference: 'high-performance' });
+    // alpha: an effect laid over a page leaves it showing through, so the
+    // canvas carries premultiplied alpha and the finish writes it.
+    var gl = canvas.getContext('webgl2', { alpha: !!opts.alpha, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: !!opts.keep, powerPreference: 'high-performance' });
     if (!gl) throw new Error('This browser has no WebGL2.');
     this.gl = gl; this.canvas = canvas;
     this.float = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
@@ -142,15 +144,19 @@
   // The finish: bloom mixed in, a soft lens fringe toward the edges, a film
   // curve that rolls bright colour to white instead of clipping it, a
   // vignette, and grain that moves, which hides banding in dark gradients.
-  var FINISH = NOISE + 'uniform sampler2D s,b;uniform float bloom,grain,fringe,vig,t,expo;uniform vec2 res;' +
+  // With keepA the picture is premultiplied over a page: its alpha is kept,
+  // widened by the bloom so a glow shows over the page, and grain and colour
+  // never exceed it.
+  var FINISH = NOISE + 'uniform sampler2D s,b;uniform float bloom,grain,fringe,vig,t,expo,keepA;uniform vec2 res;' +
     'vec3 film(vec3 x){x*=expo;vec3 a=x*(2.51*x+.03),c=x*(2.43*x+.59)+.14;return clamp(a/c,0.,1.);}' +
     'void main(){vec2 c=uv-.5;float r2=dot(c,c);vec2 off=c*r2*fringe;' +
     'vec3 col=vec3(texture(s,uv+off).r,texture(s,uv).g,texture(s,uv-off).b);' +
     'vec3 bl=vec3(texture(b,uv+off).r,texture(b,uv).g,texture(b,uv-off).b);' +
     'col=col+bl*bloom;col*=1.-vig*smoothstep(.15,.85,r2*1.6);' +
     'col=film(col);float lum=dot(col,vec3(.3,.6,.1));col=mix(vec3(lum),col,1.08);' +
-    'col=pow(max(col,0.),vec3(1./2.2));float g=hash12(gl_FragCoord.xy+fract(t*7.13)*371.)-.5;col+=g*grain*(1.-lum*.5);' +
-    'o=vec4(col,1.);}';
+    'float A=1.;if(keepA>.5){A=clamp(texture(s,uv).a+dot(bl,vec3(.3,.6,.1))*bloom*2.,0.,1.);}' +
+    'col=pow(max(col,0.),vec3(1./2.2));float g=hash12(gl_FragCoord.xy+fract(t*7.13)*371.)-.5;col+=g*grain*(1.-lum*.5)*A;' +
+    'o=vec4(min(max(col,0.),vec3(A)),A);}';
   FX.prototype.finish = function (hdr, o) {
     o = o || {};
     if (!this._fin) this._fin = this.prog(FINISH);
@@ -158,7 +164,7 @@
     this.draw(this._fin, o.target || null, {
       s: hdr, b: bl, bloom: o.bloom === undefined ? 0.5 : o.bloom, grain: o.grain === undefined ? 0.03 : o.grain,
       fringe: o.fringe === undefined ? 0.012 : o.fringe, vig: o.vig === undefined ? 0.55 : o.vig, t: o.t || 0,
-      expo: o.expo || 1, res: [hdr.w, hdr.h]
+      expo: o.expo || 1, keepA: o.alpha ? 1 : 0, res: [hdr.w, hdr.h]
     });
   };
 

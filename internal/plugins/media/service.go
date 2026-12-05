@@ -364,9 +364,14 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 	}
 
 	// Runs with or without a limiter: the cap is what keeps one member from
-	// holding the campaign's space in pictures nobody else can remove.
-	if input.UsageType == UsageNoteImage {
+	// holding the campaign's space in files nobody else can remove.
+	switch input.UsageType {
+	case UsageNoteImage:
 		if err := s.checkNotePictureCap(ctx, input); err != nil {
+			return nil, err
+		}
+	case UsageTokenLoop:
+		if err := s.checkTokenLoopCap(ctx, input); err != nil {
 			return nil, err
 		}
 	}
@@ -697,15 +702,30 @@ const (
 	maxNotePicturesPerUser           = 200
 )
 
+// Per-uploader bound on spare moving tokens. Each upload is its own file, a
+// remake leaves the old clip behind, and the owner neither lists nor removes
+// clips; counting only recent clips no page names keeps a page's own token
+// and old remakes from ever using the allowance up for good.
+const (
+	maxTokenLoopBytesPerUser int64 = 64 * 1024 * 1024
+	maxTokenLoopsPerUser           = 40
+	tokenLoopCapWindow             = 30 * 24 * time.Hour
+)
+
 // notePictureByteCap is the byte cap for one uploader: the smaller of the
 // ceiling and a quarter of the campaign's storage quota (0 = unlimited quota,
 // so the ceiling alone).
 func notePictureByteCap(campaignMaxStorage int64) int64 {
-	limit := maxNotePictureBytesPerUser
-	if campaignMaxStorage > 0 && campaignMaxStorage/4 < limit {
-		limit = campaignMaxStorage / 4
+	return uploaderByteCap(maxNotePictureBytesPerUser, campaignMaxStorage)
+}
+
+// uploaderByteCap is the smaller of ceiling and a quarter of the campaign's
+// storage quota (0 = unlimited quota, so the ceiling alone).
+func uploaderByteCap(ceiling, campaignMaxStorage int64) int64 {
+	if campaignMaxStorage > 0 && campaignMaxStorage/4 < ceiling {
+		return campaignMaxStorage / 4
 	}
-	return limit
+	return ceiling
 }
 
 // errNotePictureSpace is what the editor shows; it says what to do, not which
@@ -716,6 +736,24 @@ const errNotePictureSpace = "You've used your space for note pictures in this ca
 // share of the campaign. Unlike checkQuotas it fails closed when usage cannot
 // be read: this is the only bound on the pictures the owner cannot remove.
 func (s *mediaService) checkNotePictureCap(ctx context.Context, input UploadInput) error {
+	used, count, err := s.repo.GetUserUsageOfKind(ctx, input.CampaignID, input.UploadedBy, UsageNoteImage)
+	return s.checkUploaderCap(ctx, input, used, count, err, maxNotePictureBytesPerUser, maxNotePicturesPerUser, errNotePictureSpace)
+}
+
+// errTokenLoopSpace is what the token maker shows when the cap is reached.
+const errTokenLoopSpace = "You've made a lot of moving tokens here lately. Try again in a few days."
+
+// checkTokenLoopCap refuses a moving token once the uploader's recent spare
+// clips reach their share, failing closed like checkNotePictureCap.
+func (s *mediaService) checkTokenLoopCap(ctx context.Context, input UploadInput) error {
+	used, count, err := s.repo.GetUserSpareTokenLoopUsage(ctx, input.CampaignID, input.UploadedBy, time.Now().UTC().Add(-tokenLoopCapWindow))
+	return s.checkUploaderCap(ctx, input, used, count, err, maxTokenLoopBytesPerUser, maxTokenLoopsPerUser, errTokenLoopSpace)
+}
+
+// checkUploaderCap refuses an upload once the uploader's counted usage
+// (usedBytes, count, read with usageErr) reaches byteCeiling (or a quarter of
+// a smaller campaign quota) or maxCount files.
+func (s *mediaService) checkUploaderCap(ctx context.Context, input UploadInput, usedBytes int64, count int, usageErr error, byteCeiling int64, maxCount int, refusal string) error {
 	var campaignMax int64
 	if s.limiter != nil {
 		// A failed lookup leaves the fixed ceiling in force.
@@ -723,12 +761,11 @@ func (s *mediaService) checkNotePictureCap(ctx context.Context, input UploadInpu
 			campaignMax = maxStorage
 		}
 	}
-	usedBytes, count, err := s.repo.GetUserNoteImageUsage(ctx, input.CampaignID, input.UploadedBy)
-	if err != nil {
-		return apperror.NewInternal(err)
+	if usageErr != nil {
+		return apperror.NewInternal(usageErr)
 	}
-	if usedBytes+input.FileSize > notePictureByteCap(campaignMax) || count+1 > maxNotePicturesPerUser {
-		return apperror.NewBadRequest(errNotePictureSpace)
+	if usedBytes+input.FileSize > uploaderByteCap(byteCeiling, campaignMax) || count+1 > maxCount {
+		return apperror.NewBadRequest(refusal)
 	}
 	return nil
 }

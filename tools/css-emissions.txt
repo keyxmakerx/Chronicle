@@ -231,3 +231,9 @@
 [data-whole]:not([data-whole-ready])
 body:has([data-sheet][data-sheet-wide])
 body:has([data-sheet][data-sheet-names-page]) [data-page-h1]
+
+# The outside-app frame (notes_embed): without these the Foundry notebook
+# clips its left edge and scrolls sideways.
+.notes-embed
+.notes-embed-body
+.notes-embed .jnl
