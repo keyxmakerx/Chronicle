@@ -7,6 +7,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
 // LevelUpHoldAPIService is the level-up hold as the sync API needs it. The
@@ -33,6 +34,15 @@ type LevelUpHoldState struct {
 	Mine       bool   `json:"mine"`
 	TTLSeconds int    `json:"ttlSeconds"`
 }
+
+// LevelUpGuard says which keys of a write the other side holds back while a
+// hero is being levelled up.
+type LevelUpGuard interface {
+	GuardKeys(ctx context.Context, e *entities.Entity, writerSide string, patch map[string]any) (map[string]string, error)
+}
+
+// SetLevelUpGuard wires the guard on the fields route; unset, no write is held.
+func (h *APIHandler) SetLevelUpGuard(g LevelUpGuard) { h.levelUpGuard = g }
 
 // SetLevelUpHold wires the hold. Unwired, its routes answer 404.
 func (h *APIHandler) SetLevelUpHold(s LevelUpHoldAPIService) { h.levelUpHold = s }

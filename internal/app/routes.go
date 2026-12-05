@@ -5303,6 +5303,8 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
 		levelUpHoldSvc = entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB))
 		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc})
+		syncAPIHandler.SetLevelUpGuard(levelUpHoldSvc)
+		entityHandler.SetLevelUpHold(levelUpHoldSvc)
 	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
