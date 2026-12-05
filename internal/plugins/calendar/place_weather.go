@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"sort"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -729,4 +730,107 @@ func PartyDays(ctx context.Context, svc DayWeatherLister, calendarID, campaignID
 		return pw.ListPartyDayWeather(ctx, calendarID, campaignID, year, month, v)
 	}
 	return svc.ListDayWeather(ctx, calendarID, campaignID, year, month, v)
+}
+
+// PlaceNow is today's weather where one page is: the region whose climate
+// covers it, or the world's weather when none does.
+type PlaceNow struct {
+	Date string `json:"date"`
+	// RegionID is the page whose climate covers the place; empty for the
+	// world's weather, and always empty for a player.
+	RegionID string `json:"region_id,omitempty"`
+	// PartyHere is set when the party's weather today is this place's.
+	PartyHere bool        `json:"party_here"`
+	Reading   *DayWeather `json:"reading,omitempty"`
+}
+
+// PlaceNower reads today's weather at any page of the campaign. It is apart
+// from PlaceWeatherService so the services and fakes that predate it need
+// not grow; callers reach it by type assertion.
+type PlaceNower interface {
+	PlaceWeatherNow(ctx context.Context, campaignID, entityID string, v permissions.Viewer) (*PlaceNow, error)
+}
+
+var _ PlaceNower = (*calendarService)(nil)
+
+// PlaceWeatherNow reads today's weather at entityID on the main calendar. A
+// player gets a reading only when the party's weather today is that place's
+// (the world counting as one place), so a Foundry map linked to a page never
+// shows them weather their own calendar would not. Nil when the viewer can
+// see no calendar.
+func (s *calendarService) PlaceWeatherNow(ctx context.Context, campaignID, entityID string, v permissions.Viewer) (*PlaceNow, error) {
+	if entityID == "" {
+		return nil, apperror.NewBadRequest("a page is required")
+	}
+	cal, err := s.GetDefaultCalendarForViewer(ctx, campaignID, v)
+	if err != nil && apperror.SafeCode(err) != http.StatusNotFound {
+		return nil, err
+	}
+	if err != nil || cal == nil {
+		return nil, nil //nolint:nilerr // no calendar this viewer can see: no weather
+	}
+	today := DayDate{cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay}
+	region, party := "", ""
+	if s.placesOn() {
+		if _, ok := s.places.PlaceName(ctx, campaignID, entityID); !ok {
+			return nil, apperror.NewNotFound("page not found")
+		}
+		if p, err := s.places.RegionOf(ctx, campaignID, entityID); err == nil && p != nil && validClimate(p.Climate) {
+			region = p.ID
+		}
+		marks, _, err := s.partyRegions(ctx, cal, &today)
+		if err != nil {
+			return nil, err
+		}
+		party = regionAt(marks, today.Year, today.Month, today.Day)
+	}
+	director := v.SkipsPerUserRules()
+	out := &PlaceNow{Date: dateWords(cal, today), PartyHere: region == party}
+	if !director {
+		if !out.PartyHere {
+			return out, nil
+		}
+	} else {
+		out.RegionID = region
+	}
+	if region != "" {
+		days, err := s.placeRepo.ListPlaceDays(ctx, cal.ID, []string{region}, today.Year, today.Month)
+		if err != nil {
+			return nil, fmt.Errorf("list place weather: %w", err)
+		}
+		out.Reading = dayIn(days[region], today.Day)
+	} else {
+		days, err := s.listWorldDays(ctx, cal, today.Year, today.Month, v)
+		if err != nil {
+			return nil, err
+		}
+		out.Reading = dayIn(days, today.Day)
+		// With no reading for the day, the calendar's own weather stands, but
+		// only while it is the world's: with the party in a region, the
+		// calendar has already put that region's weather in its place.
+		if out.Reading == nil && cal.Weather != nil && party == "" {
+			w := cal.Weather
+			out.Reading = &DayWeather{
+				Year: today.Year, Month: today.Month, Day: today.Day,
+				PresetID: w.PresetID, PresetLabel: w.PresetLabel, Icon: w.Icon, Color: w.Color,
+				TemperatureCelsius: w.TemperatureCelsius, Wind: w.Wind, Precipitation: w.Precipitation,
+				Description: w.Description, UpdatedAt: w.UpdatedAt,
+			}
+		}
+	}
+	if out.Reading != nil && !director {
+		out.Reading.Locked, out.Reading.ZoneID, out.Reading.ZoneName = nil, nil, nil
+	}
+	return out, nil
+}
+
+// dayIn is a copy of the reading for day in one month's readings, or nil.
+func dayIn(days []DayWeather, day int) *DayWeather {
+	for _, d := range days {
+		if d.Day == day {
+			r := d
+			return &r
+		}
+	}
+	return nil
 }

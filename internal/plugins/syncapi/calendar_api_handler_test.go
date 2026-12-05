@@ -585,3 +585,71 @@ func TestCalendarAPI_SubRoutesHonourPlayersAudience(t *testing.T) {
 		}
 	}
 }
+
+// placeNowSvc adds the per-place read to the calendar fixture.
+type placeNowSvc struct {
+	*fakeCalendarSvcForAPI
+	now    *calendar.PlaceNow
+	args   [2]string
+	viewer permissions.Viewer
+}
+
+func (p *placeNowSvc) PlaceWeatherNow(_ context.Context, campaignID, entityID string, v permissions.Viewer) (*calendar.PlaceNow, error) {
+	p.args, p.viewer = [2]string{campaignID, entityID}, v
+	return p.now, nil
+}
+
+// TestCalendarAPI_GetPlaceWeather: the place read passes the page and the
+// request's viewer to the service, answers as players see it under the
+// players audience, and is a 404 where the service keeps one weather.
+func TestCalendarAPI_GetPlaceWeather(t *testing.T) {
+	str := func(s string) *string { return &s }
+	t.Run("no per-place service is a 404", func(t *testing.T) {
+		h := NewCalendarAPIHandler(nil, newCalendarFixture(), &stubCampaignSvcForCalendarAPI{role: campaigns.RoleOwner})
+		_, err := callCalendarAPI(t, h, h.GetPlaceWeather, http.MethodGet, "/", "", bearerKey(), "entityId", "ent-1")
+		if statusOf(err) != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", statusOf(err))
+		}
+	})
+	cases := []struct {
+		name, target string
+		now          *calendar.PlaceNow
+		players      bool
+		want, not    []string
+	}{
+		{"director sees the reading and region", "/", &calendar.PlaceNow{Date: "Ches 7", RegionID: "reg-1", Reading: &calendar.DayWeather{Day: 7, PresetLabel: str("Rain")}},
+			false, []string{`"region_id":"reg-1"`, `"preset_label":"Rain"`, `"party_here":false`}, []string{`"audience"`}},
+		{"players audience is echoed", "/?audience=players", &calendar.PlaceNow{Date: "Ches 7", PartyHere: true, Reading: &calendar.DayWeather{Day: 7, PresetLabel: str("Snow")}},
+			true, []string{`"audience":"players"`, `"party_here":true`, `"preset_label":"Snow"`}, []string{`"region_id"`}},
+		{"no reading leaves it out", "/?audience=players", &calendar.PlaceNow{Date: "Ches 7"},
+			true, []string{`"party_here":false`}, []string{`"reading"`}},
+		{"no calendar answers no weather", "/", nil, false, []string{`"party_here":false`}, []string{`"reading"`, `"date"`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &placeNowSvc{fakeCalendarSvcForAPI: newCalendarFixture(), now: tc.now}
+			h := NewCalendarAPIHandler(nil, svc, &stubCampaignSvcForCalendarAPI{role: campaigns.RoleOwner})
+			rec, err := callCalendarAPI(t, h, h.GetPlaceWeather, http.MethodGet, tc.target, "", bearerKey(), "entityId", "ent-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if svc.args != [2]string{"camp-1", "ent-1"} {
+				t.Errorf("args = %v", svc.args)
+			}
+			if svc.viewer.SkipsPerUserRules() == tc.players {
+				t.Errorf("viewer skips per-user rules = %v with players audience %v", svc.viewer.SkipsPerUserRules(), tc.players)
+			}
+			body := rec.Body.String()
+			for _, w := range tc.want {
+				if !strings.Contains(body, w) {
+					t.Errorf("body %s lacks %s", body, w)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(body, n) {
+					t.Errorf("body %s has %s", body, n)
+				}
+			}
+		})
+	}
+}
