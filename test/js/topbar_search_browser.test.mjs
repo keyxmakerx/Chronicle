@@ -116,6 +116,17 @@ test('Ctrl+K opens the top bar search, not the old modal, and closes it again', 
   assert.equal((await state()).modal, false);
 });
 
+test('Ctrl+K does nothing over a full-window surface', { skip }, async (t) => {
+  const p = await open(t);
+  await p.evaluate(() => Chronicle.closeSearch());
+  await p.evaluate(() => document.documentElement.setAttribute('data-full-surface', ''));
+  await p.keyboard.press('Control+k');
+  assert.equal(await p.evaluate(() => !document.getElementById('topbar-search').classList.contains('hidden')), false, 'the search stays shut');
+  await p.evaluate(() => document.documentElement.removeAttribute('data-full-surface'));
+  await p.keyboard.press('Control+k');
+  assert.equal(await p.evaluate(() => !document.getElementById('topbar-search').classList.contains('hidden')), true, 'and works again once the surface is gone');
+});
+
 test('a page that only mentions the words does not hide the offer to create one', { skip }, async (t) => {
   const p = await open(t, { hits: [{ id: 'e3', name: 'Saltmere', type_name: 'Place', url: '/campaigns/c1/entities/e3' }] });
   await type(p, 'ferryman');

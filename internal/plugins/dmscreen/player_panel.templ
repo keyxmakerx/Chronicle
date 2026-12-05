@@ -86,7 +86,7 @@ templ playerBody(v *PlayerView, id string) {
 				<div class="dms-partywrap">
 					<div class="dms-party" data-dms-party>
 						for _, hero := range v.Party {
-							@heroRow(hero)
+							@heroRow(v.CampaignID, hero, false)
 						}
 					</div>
 					<span class="dms-more" data-dms-more hidden></span>

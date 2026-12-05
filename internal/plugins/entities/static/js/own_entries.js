@@ -109,6 +109,8 @@
     this.paste = false;
     this.power = null;  // the system's power roll, for the ability form
     this.abUi = {};     // the ability form's paste boxes, never saved
+    this.lvOpen = {};   // which level rows are unfolded, never saved
+    this.lvConfirm = null; // the level row asked about removing
     this.tryBuy = [];   // traits ticked in the player's view, never saved
     this.busy = false;
     // A Director's marks: each list's entries with their marks per field and
@@ -139,7 +141,7 @@
       self.fields = (plan.steps || []).map(function (st) {
         var pkg = (st.choices || []).filter(function (c) { return c.source !== 'campaign'; });
         var sh = shapeOf(pkg);
-        return { key: st.fieldKey, label: st.label, pkg: pkg.length, facts: sh.facts, lists: sh.lists, abilities: sh.abilities,
+        return { key: st.fieldKey, label: st.label, pkg: pkg.length, facts: sh.facts, lists: sh.lists, abilities: sh.abilities, levels: st.levels || null,
           budgetKey: sh.budgetKey, budget: sh.budget, sample: pkg[0] || null };
       });
       self.entries = (res[1].body && res[1].body.entries) || [];
@@ -868,9 +870,269 @@
         return '<label class="oe-f"><span class="oe-k">' + esc(w.label) + ' <small class="oe-hint">one per line</small></span>' +
           '<textarea class="oe-words" rows="' + Math.min(6, Math.max(2, w.text.split('\n').length)) + '" data-word="' + i + '">' + esc(w.text) + '</textarea></label>';
       }).join('') +
-      OE.abilityFormHTML(d, this.abilityCtx()) +
+      OE.abilityFormHTML(d, this.abilityCtx()) + this.levelsHTML(d) +
       budget + lists + (keptLine(d, f) ? '<p class="oe-hint oe-kept">' + esc(keptLine(d, f)) + '</p>' : '') + this.whoHTML(d) +
       '</div>';
+  };
+
+  // --- The level table ---------------------------------------------------------
+  // One folded row per level: the row's own line opens it. The rows, gives,
+  // asks and options each carry a uid (data-lv, -lg, -la, -lo), so a press or a
+  // keystroke finds its place in the draft whatever the order on screen.
+
+  function lvCount(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function lvGiveText(g, stats) {
+    if (g.kind === 'feature') return g.name.trim();
+    if (g.kind === 'ability') return g.ab.name.trim();
+    var s = OE.statWord(g.stat);
+    return '+' + g.amount + ' ' + (s ? lvStatLabel(g.stat, stats || []) : 'a stat');
+  }
+  function lvStatLabel(stat, stats) {
+    var s = OE.statWord(stat), hit = stats.filter(function (st) { return st.key === s; })[0];
+    return hit ? hit.label : words(s);
+  }
+  // A picker of the sheet's numbers a level may raise. A stat the sheet lacks (an older table's) stays
+  // listed and selected, marked, so it is seen and changed, never dropped.
+  function lvStatPicker(g, at, stats) {
+    var cur = OE.statWord(g.stat), known = stats.some(function (st) { return st.key === cur; });
+    var opts = '<option value=""' + (cur ? '' : ' selected') + ' disabled>Pick a number</option>';
+    if (cur && !known) opts += '<option value="' + esc(cur) + '" selected>' + esc(words(cur)) + ' (not on the sheet)</option>';
+    opts += stats.map(function (st) { return '<option value="' + esc(st.key) + '"' + (st.key === cur ? ' selected' : '') + '>' + esc(st.label) + '</option>'; }).join('');
+    return '<select aria-label="Number to raise" data-lvf="stat"' + at + '>' + opts + '</select>';
+  }
+  function lvAskText(a) {
+    return 'Choose ' + lvCount(a.count, a.kind);
+  }
+  function lvOptions(list, cur) {
+    return list.map(function (k) { return '<option value="' + k[0] + '"' + (k[0] === cur ? ' selected' : '') + '>' + esc(k[1]) + '</option>'; }).join('');
+  }
+  function lvNumbers(from, to, cur) {
+    var out = '';
+    for (var n = from; n <= to; n++) out += '<option value="' + n + '"' + (n === cur ? ' selected' : '') + '>' + n + '</option>';
+    return out;
+  }
+
+  // The folded row's line: the level, what it gives, what it asks.
+  // The numbers the open list's system lets a level raise; none when it
+  // names none, and the stat is then typed.
+  Entries.prototype.lvStats = function () {
+    var f = this.cur();
+    return (f && f.levels && f.levels.stats) || [];
+  };
+  Entries.prototype.lvHeadHTML = function (r) {
+    var stats = this.lvStats(), gives = r.gives.map(function (g) { return lvGiveText(g, stats); }).filter(Boolean).join(', '), asks = r.asks.map(lvAskText).join('; ');
+    var counts = OE.levelHeading(r).split(' · ').slice(1).join(' · ');
+    return '<span class="oe-lv__lv"><b class="oe-lv__n">' + esc(r.level === '' ? 'Level' : 'Level ' + r.level) + '</b><small class="oe-lv__c">' + esc(counts) + '</small></span>' +
+      '<span class="oe-lv__g">' + (esc(gives) || '<i>Nothing yet</i>') + '</span><span class="oe-lv__a">' + (esc(asks) || '<i>None</i>') + '</span>';
+  };
+
+  Entries.prototype.lvAbilityHTML = function (a, pool) {
+    return OE.abilityOne(a, pool.indexOf(a), { c: { f: 'oe-f', k: 'oe-k', hint: 'oe-hint', link: 'oe-link' }, rules: this.power, shapes: [], ui: this.abUi, pool: 'lv', hint: '' });
+  };
+
+  Entries.prototype.lvGiveHTML = function (r, g, pool) {
+    var at = ' data-lv="' + r._u + '" data-lg="' + g._u + '"', body;
+    if (g.kind === 'feature') {
+      body = '<input aria-label="Feature name" data-lvf="name"' + at + ' maxlength="100" value="' + esc(g.name) + '" placeholder="Name, e.g. Storm Surge" autocomplete="off">' +
+        '<textarea rows="2" aria-label="What the feature does" data-lvf="description"' + at + ' maxlength="2000" placeholder="What it does">' + esc(g.description) + '</textarea>';
+    } else if (g.kind === 'increase') {
+      var stats = this.lvStats();
+      body = '<div class="oe-lv__two">' + (stats.length ? lvStatPicker(g, at, stats)
+        : '<input aria-label="Stat to raise" data-lvf="stat"' + at + ' maxlength="40" value="' + esc(g.stat) + '" placeholder="Stat, as the sheet names it" autocomplete="off">') +
+        '<select aria-label="Raise it by" data-lvf="amount"' + at + '>' + lvNumbers(1, OE.LV_LIMIT.amount, g.amount) + '</select></div>';
+    } else body = this.lvAbilityHTML(g.ab, pool);
+    return '<div class="oe-lv__it"><div class="oe-lv__bar"><select aria-label="What it gives" data-lvf="gkind"' + at + '>' + lvOptions(OE.LV_GIVES, g.kind) + '</select>' +
+      '<button type="button" class="oe-rm" data-act="lvrmg"' + at + ' aria-label="Remove ' + esc(lvGiveText(g, this.lvStats()) || 'this give') + ' from level ' + esc(r.level) + '">×</button></div>' + body + '</div>';
+  };
+
+  Entries.prototype.lvOptionHTML = function (r, a, o, pool) {
+    var at = ' data-lv="' + r._u + '" data-la="' + a._u + '" data-lo="' + o._u + '"';
+    var body = a.kind === 'ability' ? this.lvAbilityHTML(o.ab, pool)
+      : '<input aria-label="Option name" data-lvf="oname"' + at + ' maxlength="100" value="' + esc(o.name) + '" placeholder="Option name" autocomplete="off">' +
+        '<textarea rows="2" aria-label="What the option does" data-lvf="odescription"' + at + ' maxlength="2000" placeholder="What it does">' + esc(o.description) + '</textarea>';
+    return '<div class="oe-lv__opt">' + body + '<button type="button" class="oe-rm" data-act="lvrmo"' + at + ' aria-label="Remove ' +
+      esc((a.kind === 'ability' ? o.ab.name : o.name).trim() || 'this option') + '">×</button></div>';
+  };
+
+  // Which typed words the system does not have, so the Director knows they
+  // reach the hero as a bare name. Says nothing when the system lists none.
+  function lvWordNote(kind, text, known) {
+    var list = known && known[kind];
+    if (!list || !list.length) return '';
+    var key = function (w) { return String(w).toLowerCase().replace(/[\s_-]+/g, ''); }, have = {};
+    list.forEach(function (n) { have[key(n)] = true; });
+    var odd = String(text || '').split('\n').map(function (w) { return w.trim(); }).filter(function (w) { return w && !have[key(w)]; });
+    return odd.length ? 'Not in the rules: ' + odd.join(', ') + '. Added to the hero by name only.' : '';
+  }
+  Entries.prototype.lvKnown = function () {
+    var f = this.cur();
+    return (f && f.levels && f.levels.known) || null;
+  };
+  Entries.prototype.lvAskHTML = function (r, a, pool) {
+    var self = this, at = ' data-lv="' + r._u + '" data-la="' + a._u + '"', pick = a.kind === 'feature' || a.kind === 'ability', body;
+    if (pick) {
+      body = '<div class="oe-lv__opts">' + a.options.map(function (o) { return self.lvOptionHTML(r, a, o, pool); }).join('') + '</div>' +
+        '<div><button type="button" class="oe-link" data-act="lvaddo"' + at + (a.options.length >= OE.LV_LIMIT.options ? ' disabled' : '') + '>+ Add an option</button></div>';
+    } else {
+      body = '<textarea rows="3" aria-label="Words to pick from, one per line" data-lvf="from"' + at + ' placeholder="One ' + esc(a.kind) + ' per line">' + esc(a.from) + '</textarea>' +
+        '<p class="oe-hint" role="status" data-lvnote="' + a._u + '">' + esc(lvWordNote(a.kind, a.from, this.lvKnown())) + '</p>';
+    }
+    return '<div class="oe-lv__it"><div class="oe-lv__bar"><select aria-label="What it asks for" data-lvf="akind"' + at + '>' + lvOptions(OE.LV_ASKS, a.kind) + '</select>' +
+      '<label class="oe-lv__cnt"><span>Choose</span><select data-lvf="count"' + at + ' aria-label="How many to choose">' + lvNumbers(1, Math.max(OE.LV_LIMIT.count, a.count), a.count) + '</select></label>' +
+      '<button type="button" class="oe-rm" data-act="lvrma"' + at + ' aria-label="Remove this choice from level ' + esc(r.level) + '">×</button></div>' + body + '</div>';
+  };
+  Entries.prototype.lvRowHTML = function (r, pool) {
+    var self = this, f = this.cur(), top = Math.min(f.levels.max || OE.LV_LIMIT.rows, OE.LV_LIMIT.rows);
+    var open = !!this.lvOpen[r._u], at = ' data-lv="' + r._u + '"', id = 'oe-lv-' + r._u;
+    var conf = this.lvConfirm === r._u;
+    var bar = conf
+      ? '<div class="oe-lv__confirm" role="alertdialog" aria-label="Remove level ' + esc(r.level) + '"><span>Remove level ' + esc(r.level) + ' and what it holds?</span>' +
+        '<button type="button" class="oe-btn oe-btn--danger" data-act="lvrmyes"' + at + '>Remove</button><button type="button" class="oe-btn oe-btn--ghost" data-act="lvkeep"' + at + ' data-lvkeep>Keep it</button></div>'
+      : '<button type="button" class="oe-lv__head" data-act="lvtoggle"' + at + ' data-lvhead="' + r._u + '" aria-expanded="' + open + '" aria-controls="' + id + '">' + this.lvHeadHTML(r) + '</button>' +
+        '<button type="button" class="oe-rm" data-act="lvrm"' + at + ' aria-label="Remove ' + esc(r.level === '' ? 'this level' : 'level ' + r.level) + '">×</button>';
+    var body = '<div class="oe-lv__body" id="' + id + '"' + (open ? '' : ' hidden') + '>' +
+      '<label class="oe-lv__lvl"><span class="oe-k">Level</span><input type="number" inputmode="numeric" min="1" max="' + top + '" data-lvf="level"' + at + ' value="' + esc(r.level) + '"></label>' +
+      (r.gives.length ? '<div class="oe-lv__sec"><span class="oe-k">What it gives</span>' + r.gives.map(function (g) { return self.lvGiveHTML(r, g, pool); }).join('') + '</div>' : '') +
+      (r.asks.length ? '<div class="oe-lv__sec"><span class="oe-k">What it asks the player to choose</span>' + r.asks.map(function (a) { return self.lvAskHTML(r, a, pool); }).join('') + '</div>' : '') +
+      // TODO(#3022): "Add an extra" goes here once the server accepts per-level extras.
+      '<div class="oe-lv__add"><button type="button" class="oe-link" data-act="lvaddg"' + at + (r.gives.length >= OE.LV_LIMIT.gives ? ' disabled' : '') + '>+ Add what it gives</button>' +
+      '<button type="button" class="oe-link" data-act="lvadda"' + at + (r.asks.length >= OE.LV_LIMIT.asks ? ' disabled' : '') + '>+ Ask the player to choose</button></div></div>';
+    return '<li class="oe-lv' + (open ? ' is-open' : '') + '"><div class="oe-lv__line">' + bar + '</div>' + body + '</li>';
+  };
+
+  // The level table, shown only for a pick list whose creator step carries one.
+  Entries.prototype.levelsHTML = function (d) {
+    var f = this.cur(), self = this;
+    if (!f.levels) return '';
+    var pool = OE.levelAbilities(d), rows = d.levels || [], full = !OE.nextLevel(rows, f.levels.max);
+    return '<div class="oe-f oe-lvs" role="group" aria-labelledby="oe-lvs-k"><h3 class="oe-lvs__h" id="oe-lvs-k">Levels</h3>' +
+      '<p class="oe-hint">What a hero gains at each level, and what they choose.</p>' +
+      (rows.length ? '<div class="oe-lv__cols" aria-hidden="true"><span>Level</span><span>What it gives</span><span>Choices</span></div>' : '') +
+      '<ol class="oe-lv-list">' + rows.map(function (r) { return self.lvRowHTML(r, pool); }).join('') + '</ol>' +
+      (rows.length ? '' : '<p class="oe-hint">No levels yet.</p>') +
+      '<div><button type="button" class="oe-link" data-act="lvadd"' + (full ? ' disabled' : '') + '>+ Add a level</button></div></div>';
+  };
+
+  function lvPick(list, uid) {
+    for (var i = 0; i < list.length; i++) if (list[i]._u === uid) return list[i];
+    return null;
+  }
+  // The row, give, ask and option a control belongs to.
+  Entries.prototype.lvFind = function (el) {
+    var at = {}, a = function (n) { return el.getAttribute(n); };
+    at.row = lvPick((this.draft && this.draft.levels) || [], a('data-lv'));
+    if (!at.row) return at;
+    if (a('data-lg')) at.give = lvPick(at.row.gives, a('data-lg'));
+    if (a('data-la')) at.ask = lvPick(at.row.asks, a('data-la'));
+    if (at.ask && a('data-lo')) at.opt = lvPick(at.ask.options, a('data-lo'));
+    return at;
+  };
+  // The ability form a press or keystroke belongs to: a level's, or the entry's.
+  Entries.prototype.abOf = function (el) {
+    return el && el.getAttribute && el.getAttribute('data-abpool') && this.draft ? { abilities: OE.levelAbilities(this.draft) } : this.draft;
+  };
+  // Keeps every folded row's line in step with what is typed, in place.
+  Entries.prototype.lvHeads = function () {
+    var self = this;
+    (this.draft.levels || []).forEach(function (r) {
+      var h = self.root.querySelector('[data-lvhead="' + r._u + '"]');
+      if (h) h.innerHTML = self.lvHeadHTML(r);
+    });
+  };
+  Entries.prototype.lvInput = function (el) {
+    var at = this.lvFind(el), v = el.value;
+    switch (el.getAttribute('data-lvf')) {
+      case 'level': if (at.row) at.row.level = v === '' || isNaN(+v) ? '' : Math.floor(+v); break;
+      case 'name': if (at.give) at.give.name = v; break;
+      case 'description': if (at.give) at.give.description = v; break;
+      case 'stat': if (at.give) at.give.stat = v; break;
+      case 'from':
+        if (at.ask) {
+          at.ask.from = v;
+          var note = this.root.querySelector('[data-lvnote="' + at.ask._u + '"]');
+          if (note) note.textContent = lvWordNote(at.ask.kind, v, this.lvKnown());
+        }
+        break;
+      case 'oname': if (at.opt) at.opt.name = v; break;
+      case 'odescription': if (at.opt) at.opt.description = v; break;
+    }
+    this.lvHeads();
+  };
+  // A pick in a level's list: a kind (the form changes shape) or a number.
+  Entries.prototype.lvChange = function (el) {
+    var at = this.lvFind(el), f = el.getAttribute('data-lvf'), v = el.value;
+    if (f === 'amount' && at.give) at.give.amount = +v;
+    else if (f === 'stat' && at.give) at.give.stat = v;
+    else if (f === 'count' && at.ask) at.ask.count = +v;
+    else if (f === 'gkind' && at.give) at.give.kind = v;
+    else if (f === 'akind' && at.ask) at.ask.kind = v;
+    else return;
+    this.lvHeads();
+    if (f === 'gkind' || f === 'akind') {
+      this.syncText();
+      this.redraw();
+      var again = this.root.querySelector('.oe-pop [data-lvf="' + f + '"][data-lv="' + at.row._u + '"]' + (at.give ? '[data-lg="' + at.give._u + '"]' : '[data-la="' + at.ask._u + '"]'));
+      if (again) again.focus({ preventScroll: true });
+    }
+    this.touched();
+  };
+  // A press in the level table; every one that changes the form's shape
+  // redraws it, the others change the row in place.
+  Entries.prototype.lvAct = function (t) {
+    var d = this.draft, f = this.cur(), act = t.getAttribute('data-act'), at = this.lvFind(t), r = at.row, focus = '', uid;
+    if (act !== 'lvadd' && !r) return;
+    this.syncText();
+    var without = function (list, x) { return list.filter(function (y) { return y !== x; }); };
+    switch (act) {
+      case 'lvtoggle':
+        this.lvOpen[r._u] = !this.lvOpen[r._u];
+        t.setAttribute('aria-expanded', String(!!this.lvOpen[r._u]));
+        var body = this.root.querySelector('#oe-lv-' + r._u);
+        if (body) body.hidden = !this.lvOpen[r._u];
+        t.closest('.oe-lv').classList.toggle('is-open', !!this.lvOpen[r._u]);
+        return;
+      case 'lvadd':
+        d.levels.sort(OE.byLevel);
+        var n = OE.nextLevel(d.levels, f.levels.max);
+        if (!n) return;
+        var row = OE.levelsDraft([{ level: n }])[0];
+        d.levels.push(row);
+        d.levels.sort(OE.byLevel);
+        this.lvOpen[row._u] = true;
+        focus = '[data-lvf="level"][data-lv="' + row._u + '"]';
+        break;
+      case 'lvrm':
+        if (OE.levelFilled(r)) { this.lvConfirm = r._u; focus = '[data-lvkeep]'; break; }
+        d.levels = without(d.levels, r); focus = '[data-act="lvadd"]';
+        break;
+      case 'lvrmyes': d.levels = without(d.levels, r); this.lvConfirm = null; focus = '[data-act="lvadd"]'; break;
+      case 'lvkeep': this.lvConfirm = null; focus = '[data-act="lvrm"][data-lv="' + r._u + '"]'; break;
+      case 'lvaddg':
+        var g = OE.giveDraft({ kind: 'feature' });
+        r.gives.push(g);
+        focus = '[data-lg="' + g._u + '"][data-lvf="name"]';
+        break;
+      case 'lvadda':
+        var a = OE.askDraft({ kind: 'skill' });
+        r.asks.push(a);
+        focus = '[data-la="' + a._u + '"][data-lvf="from"]';
+        break;
+      case 'lvrmg': if (!at.give) return; r.gives = without(r.gives, at.give); focus = '[data-act="lvaddg"][data-lv="' + r._u + '"]'; break;
+      case 'lvrma': if (!at.ask) return; r.asks = without(r.asks, at.ask); focus = '[data-act="lvadda"][data-lv="' + r._u + '"]'; break;
+      case 'lvaddo':
+        if (!at.ask) return;
+        var o = OE.optionDraft({});
+        at.ask.options.push(o);
+        uid = o._u;
+        focus = '[data-lo="' + uid + '"][data-lvf="oname"], [data-lv="' + r._u + '"][data-abpool] [data-part="name"]';
+        break;
+      case 'lvrmo': if (!at.opt) return; at.ask.options = without(at.ask.options, at.opt); focus = '[data-act="lvaddo"][data-la="' + at.ask._u + '"]'; break;
+      default: return;
+    }
+    this.redraw();
+    this.touched();
+    var el = focus && this.root.querySelector('.oe-pop ' + focus);
+    if (el) el.focus({ preventScroll: false });
   };
 
   // What the shared ability form needs from this page.
@@ -1072,9 +1334,11 @@
     this.confirm = false;
     this.paste = false;
     this.abUi = {};
+    this.lvOpen = {};
+    this.lvConfirm = null;
     this.tryBuy = [];
     // The ability form's look lives in the shared editor sheet.
-    if (this.draft.abilities && this.draft.abilities.length) OE.ensureCss();
+    if ((this.draft.abilities && this.draft.abilities.length) || f.levels) OE.ensureCss();
     var desk = this.root.querySelector('.oe-desk'), pop = this.root.querySelector('.oe-pop');
     this.root.querySelectorAll('.hc-row').forEach(function (r) { r.setAttribute('aria-expanded', String(r === from)); });
     this.cardUp(pop);
@@ -1190,7 +1454,10 @@
   // Repaints an ability's keyword chips and the preview; focus, when given,
   // goes back to the keyword box after a chip's × took the button away.
   Entries.prototype.abChips = function (focus) {
-    OE.paintChips(this.root.querySelector('.oe-pop'), this.draft);
+    var pop = this.root.querySelector('.oe-pop');
+    OE.paintChips(pop, this.draft);
+    OE.paintChips(pop, { abilities: OE.levelAbilities(this.draft) }, 'lv');
+    this.lvHeads();
     this.touched();
     var el = focus && this.root.querySelector('.oe-pop ' + focus);
     if (el) el.focus({ preventScroll: true });
@@ -1470,7 +1737,15 @@
       return other ? 'This is ' + an(lower(other.label)) + ' ' + lower(other.label) + '. Open the ' + other.label + ' tab to read it in.' : 'This is for “' + data.entry + '”, which isn’t a pick list here.';
     }
     if (!data.name) return 'No name found. Check the text has a “name:” line.';
-    var d = this.draft, lists = {}, abs = {}, bad = '';
+    var d = this.draft, lists = {}, abs = {}, bad = '', lv = null;
+    // The level table is read whole and checked as the form checks it.
+    if (data.levels !== undefined) {
+      if (!f.levels) return 'This ' + lower(f.label) + ' list has no level table, so “levels” can’t be read in.';
+      if (!Array.isArray(data.levels)) return '“levels” is a list of rows, each with a level, gives and asks.';
+      lv = OE.levelsDraft(data.levels);
+      var lp = OE.levelProblems(lv, f.levels.max, f.levels.stats);
+      if (lp.length) return 'The levels can’t be read in: ' + lp[0][0];
+    }
     f.lists.forEach(function (l) { lists[l.key] = []; });
     Object.keys(data).forEach(function (k) {
       var v = data[k];
@@ -1490,7 +1765,7 @@
     d.text = txt ? txt.split(/\n\s*\n/).map(function (para) { return '<p>' + esc(para.trim()).replace(/\n/g, '<br>') + '</p>'; }).join('') : '';
     Object.keys(data).forEach(function (k) {
       var v = data[k];
-      if (/^(kind|entry|name|summary|director|visibility|description|action|tags)$/.test(k) || abs[k]) return;
+      if (/^(kind|entry|name|summary|director|visibility|description|action|tags|levels)$/.test(k) || abs[k]) return;
       if (Array.isArray(v)) {
         lists[k] = v.filter(function (it) { return it && it.name; }).map(function (it) {
           return { name: String(it.name), cost: typeof it.cost === 'number' ? it.cost : 1, description: String(it.description || it.text || '') };
@@ -1499,6 +1774,7 @@
       else d.facts.push({ label: words(k), value: String(v), key: k });
     });
     d.lists = lists;
+    if (lv) d.levels = lv;
     // The field's abilities take what the paste holds; another ability it
     // names joins them.
     d.abilities = (f.abilities || []).map(function (sh) { return OE.abilityDraft(sh, abs[sh.key] || null); });
@@ -1537,6 +1813,13 @@
         '  power_roll: …', '  tier1: …', '  tier2: …', '  tier3: …', '  effect: …');
     });
     out.push('---', 'The whole entry, as plain paragraphs.');
+    if (f.levels) {
+      out.push('', 'This ' + label + ' also has a level table, which is nested, so reply with one JSON object instead of the block above: the same keys (kind, entry, name, summary, the facts and lists, and the entry text as description), plus levels.',
+        'levels is a list of rows, one per level from 1 to ' + f.levels.max + ', each level once: {"level": 1, "gives": [...], "asks": [...]}. A row must give or ask something.',
+        'A give is {"kind": "feature", "name": "…", "description": "…"}, {"kind": "ability", "ability": {…an ability as above…}} or {"kind": "increase", "stat": "might", "amount": 1} (a lowercase stat word, amount 1 to ' + OE.LV_LIMIT.amount + '); up to ' + OE.LV_LIMIT.gives + ' per level.',
+        'An ask is what the hero chooses, up to ' + OE.LV_LIMIT.asks + ' per level: {"kind": "skill" or "language" or "perk", "count": 1, "from": ["word", "word"]}, {"kind": "feature", "count": 1, "options": [{"name": "…", "description": "…"}]} or {"kind": "ability", "count": 1, "options": [{"name": "…", "ability": {…}}]}. count is 1 to ' + OE.LV_LIMIT.count + ' and no more than the words or options offered (' + OE.LV_LIMIT.options + ' at most).',
+        'Leave out ids and any other key; nothing else is read.');
+    }
     if ((f.abilities || []).length) out.push('', 'Leave out the parts an ability doesn’t have. JSON with the same keys is read too.');
     var c = f.sample;
     if (c) {
@@ -1622,12 +1905,13 @@
       }
       var d = self.draft, li = t.getAttribute('data-li'), ii = +t.getAttribute('data-ii');
       if (d && t.hasAttribute('data-abact')) {
-        var r = OE.abilityClick(d, t, self.abilityCtx());
+        var r = OE.abilityClick(self.abOf(t), t, self.abilityCtx());
         if (r.next === 'redraw') self.abRedraw(r.focus);
         else if (r.next === 'chips') self.abChips(r.focus);
         else if (r.next === 'touched') self.touched();
         return;
       }
+      if (d && /^lv/.test(t.getAttribute('data-act') || '')) { self.lvAct(t); return; }
       if (t.hasAttribute('data-cost')) {
         d.lists[li][ii].cost = +t.getAttribute('data-cost');
         t.parentNode.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)); });
@@ -1795,13 +2079,17 @@
       if (el.hasAttribute('data-fact')) d.facts[+el.getAttribute('data-fact')][el.getAttribute('data-part')] = el.value;
       if (el.hasAttribute('data-li') && el.hasAttribute('data-part')) d.lists[el.getAttribute('data-li')][+el.getAttribute('data-ii')][el.getAttribute('data-part')] = el.value;
       if (el.hasAttribute('data-word')) d.wordLists[+el.getAttribute('data-word')].text = el.value;
-      var ab = OE.abilityInput(d, el, self.abUi);
-      if (k || ab || el.hasAttribute('data-fact') || el.hasAttribute('data-li') || el.hasAttribute('data-word')) self.touched();
+      var lvf = el.hasAttribute('data-lvf') && el.tagName !== 'SELECT';
+      if (lvf) self.lvInput(el);
+      var ab = OE.abilityInput(self.abOf(el), el, self.abUi);
+      if (ab && el.getAttribute('data-abpool')) self.lvHeads();
+      if (lvf || k || ab || el.hasAttribute('data-fact') || el.hasAttribute('data-li') || el.hasAttribute('data-word')) self.touched();
     });
     root.addEventListener('change', function (e) {
       var el = e.target;
       if (el.name === 'oe-who' && self.draft) { self.draft.who = el.value; self.touched(); return; }
-      if (el.hasAttribute && el.hasAttribute('data-abkw') && self.draft && OE.addKeyword(self.draft, el)) { self.abChips(); return; }
+      if (el.hasAttribute && el.hasAttribute('data-lvf') && el.tagName === 'SELECT' && self.draft) { self.lvChange(el); return; }
+      if (el.hasAttribute && el.hasAttribute('data-abkw') && self.draft && OE.addKeyword(self.abOf(el), el)) { self.abChips(); return; }
       if (el.hasAttribute && el.hasAttribute('data-try')) {
         var tk = el.getAttribute('data-try');
         if (el.checked) self.tryBuy.push(tk); else self.tryBuy = self.tryBuy.filter(function (x) { return x !== tk; });
@@ -1851,7 +2139,7 @@
         }
       }
       if (self.open !== null && !self.confirm) {
-        var kw = OE.abilityKey(self.draft, e);
+        var kw = OE.abilityKey(self.abOf(e.target), e);
         if (kw === 'chips') { self.abChips(); return; }
         if (kw === 'eat') return;
       }
@@ -1860,6 +2148,16 @@
         if (self.paste) { self.paste = false; self.redraw(); }
         else if (self.confirm) { self.confirm = false; self.redraw(); }
         else self.closePop();
+        return;
+      }
+      // Enter in a level's number puts the rows in order; it does not save.
+      if (e.key === 'Enter' && self.open !== null && self.draft && e.target.getAttribute && e.target.getAttribute('data-lvf') === 'level') {
+        e.preventDefault();
+        self.draft.levels.sort(OE.byLevel);
+        self.syncText();
+        self.redraw();
+        var again = root.querySelector('.oe-pop [data-lvf="level"][data-lv="' + e.target.getAttribute('data-lv') + '"]');
+        if (again) again.focus({ preventScroll: true });
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && self.open !== null) { e.preventDefault(); self.save(''); return; }

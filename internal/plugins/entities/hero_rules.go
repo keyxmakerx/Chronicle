@@ -96,6 +96,26 @@ type HeroRules interface {
 // SetHeroRules wires the hero-choice rules. Without them nothing is limited.
 func (h *Handler) SetHeroRules(r HeroRules) { h.heroRules = r }
 
+// HeroStart says what a new hero's class gives it outright at the level it
+// is made at, as field values to set; the choices a level asks for are left
+// to the level-up. Nil means nothing is added.
+type HeroStart interface {
+	StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int) map[string]any
+}
+
+// SetHeroStart wires what a new hero's class gives it.
+func (h *Handler) SetHeroStart(s HeroStart) { h.heroStart = s }
+
+// addHeroStart sets what the class gives outright on a new hero's fields.
+func addHeroStart(ctx context.Context, start HeroStart, campaignID, userID string, fields map[string]any, level int) {
+	if start == nil {
+		return
+	}
+	for k, v := range start.StartingGives(ctx, campaignID, userID, fields, level) {
+		fields[k] = v
+	}
+}
+
 // unlimitedPlanKey marks a plan read for staff making a hero for the table,
 // who are not limited.
 type unlimitedPlanKey struct{}

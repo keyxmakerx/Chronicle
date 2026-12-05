@@ -49,6 +49,21 @@ func validateEntryProperties(p, stored map[string]any) error {
 		if !entryPropKeyPattern.MatchString(k) || len(k) > maxEntryPropKey {
 			return apperror.NewValidation("Detail names must start with a letter and use only letters, digits and underscores.")
 		}
+		if k == EntryLevelsKey {
+			// The table has its own shape and budget, and counts toward no
+			// list or ability cap; a stored one this validator cannot read
+			// still rides along unchanged.
+			if carried(v, stored, k) {
+				continue
+			}
+			if err := validateLevels(v); err != nil {
+				return err
+			}
+			if raw, err := json.Marshal(v); err != nil || len(raw) > maxLevelsBytes {
+				return apperror.NewValidation(fmt.Sprintf("The detail %q is too large (at most %d bytes).", EntryLevelsKey, maxLevelsBytes))
+			}
+			continue
+		}
 		switch t := v.(type) {
 		case string:
 			if utf8.RuneCountInString(t) > maxEntryPropText {
@@ -102,7 +117,14 @@ func validateEntryProperties(p, stored map[string]any) error {
 	if err := validateHiddenList(p); err != nil {
 		return err
 	}
-	raw, err := json.Marshal(p)
+	// The level table is budgeted on its own above.
+	rest := make(map[string]any, len(p))
+	for k, v := range p {
+		if k != EntryLevelsKey {
+			rest[k] = v
+		}
+	}
+	raw, err := json.Marshal(rest)
 	if err != nil || len(raw) > maxEntryPropsBytes {
 		return apperror.NewValidation("The details are too large.")
 	}

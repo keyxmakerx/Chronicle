@@ -70,3 +70,26 @@ func TestListSystemEntries_NotWired(t *testing.T) {
 		t.Fatalf("err = %v, want 404", err)
 	}
 }
+
+// A level table's nested texts reach Foundry without any GM-only part.
+func TestListSystemEntries_LevelsWithoutSecrets(t *testing.T) {
+	secret := `<p>Open. <span data-secret="true">DIRSECRET</span></p>`
+	stub := &stubSystemEntryLister{entries: []systems.SystemEntry{
+		{FieldKey: "class", Slug: "paladin", Name: "Paladin", Visibility: systems.EntryVisibilityEveryone,
+			Properties: map[string]any{systems.EntryLevelsKey: []any{map[string]any{"level": 1.0, "gives": []any{
+				map[string]any{"id": "abc123", "kind": "feature", "name": "Judgment", "description": secret}}}}}},
+	}}
+	h := &APIHandler{}
+	h.SetSystemEntryLister(stub)
+	c, rec := gmContext(http.MethodGet, "/api/v1/campaigns/camp-1/system-entries?fieldKey=class", "", true)
+	if err := h.ListSystemEntries(c); err != nil {
+		t.Fatal(err)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "DIRSECRET") {
+		t.Errorf("secret served: %s", body)
+	}
+	if !strings.Contains(body, "Judgment") || !strings.Contains(body, "Open.") {
+		t.Errorf("levels lost: %s", body)
+	}
+}

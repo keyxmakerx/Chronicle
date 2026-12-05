@@ -489,6 +489,43 @@ type CreatorDef struct {
 	// one when nothing gives a number. The field keeps them joined with
 	// MultiPickSeparator, so a reader that wants one name still gets text.
 	Multi bool `json:"multi,omitempty"`
+
+	// Levels says the entries of this step may carry a level table (the
+	// detail EntryLevelsKey) and how many levels the system has, so the
+	// creator knows to read it. Optional.
+	Levels *CreatorLevelsDef `json:"levels,omitempty"`
+}
+
+// CreatorLevelsDef is the levels hint on a creator step.
+type CreatorLevelsDef struct {
+	Max int `json:"max"`
+	// Stats names the number fields a level may raise, in the order to
+	// offer them. Empty offers every number field but the level itself.
+	Stats []string `json:"stats,omitempty"`
+	// Lists names, per kind of word a level asks the hero to choose (skill,
+	// language, perk), the data file that lists the system's own, by its
+	// base name ("perks"). A word found there is saved the way the system
+	// spells it and with its text; any other word is saved as typed.
+	Lists map[string]string `json:"lists,omitempty"`
+}
+
+// LevelWordList is the data file base name the levels hint of the first
+// step that has one gives for a kind of word, or "" when it names none or
+// the name is not a plain file base name.
+func (p *EntityPresetDef) LevelWordList(kind string) string {
+	if p == nil {
+		return ""
+	}
+	for _, f := range p.Fields {
+		if f.Creator == nil || f.Creator.Levels == nil {
+			continue
+		}
+		if base := f.Creator.Levels.Lists[kind]; choiceBasenamePattern.MatchString(base) {
+			return base
+		}
+		return ""
+	}
+	return ""
 }
 
 // MultiPickSeparator joins the picks of a Multi step in its field.

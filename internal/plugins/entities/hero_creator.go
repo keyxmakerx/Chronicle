@@ -95,6 +95,24 @@ type HeroStep struct {
 	// Multi: the step takes up to its allowance of picks, stored in the one
 	// field joined with heroMultiSeparator.
 	Multi bool `json:"multi,omitempty"`
+	// Levels: the step's entries may carry a level table; the entry editor
+	// shows its Levels section only then. Nil when the system gives none.
+	Levels *HeroLevels `json:"levels,omitempty"`
+}
+
+// HeroLevels is what the level table's editor needs from the system: how
+// many levels there are, the sheet's numbers a level may raise, and the
+// words the system has for each kind of choice.
+type HeroLevels struct {
+	Max   int                 `json:"max"`
+	Stats []HeroLevelStat     `json:"stats"`
+	Known map[string][]string `json:"known,omitempty"`
+}
+
+// HeroLevelStat is one number field a level may raise.
+type HeroLevelStat struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
 }
 
 // heroMultiSeparator joins a multi step's picks in its field; it matches

@@ -135,7 +135,12 @@ type noteRequest struct {
 const maxBoardBody = 8 << 10
 
 func decodeBoardBody(c *echo.Context, into any) error {
-	if err := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, maxBoardBody)).Decode(into); err != nil {
+	return decodeLimited(c, into, maxBoardBody)
+}
+
+// decodeLimited reads a JSON body of at most limit bytes into into.
+func decodeLimited(c *echo.Context, into any, limit int64) error {
+	if err := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, limit)).Decode(into); err != nil {
 		return apperror.NewBadRequest("invalid JSON body")
 	}
 	return nil

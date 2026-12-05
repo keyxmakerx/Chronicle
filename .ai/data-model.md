@@ -100,6 +100,7 @@ tracked in `golang-migrate`'s `schema_migrations` table.
 | `ownership_transfers` | Pending campaign-owner handoff | one pending per campaign (`campaign_id` UNIQUE); `token` UNIQUE; 72h expiry |
 | `campaign_storage_limits` | Per-campaign upload/storage overrides | PK `campaign_id`; `bypass_*` columns |
 | `campaign_groups` / `campaign_group_members` | Named member groups (a permission `subject_type`) | `UNIQUE(campaign_id, name)`; members table is a plain junction |
+| `campaign_player_groups` | A campaign's named lists of players ("The Salt Crew") that a Director offers things to, such as a level-up extra; they grant no access to anything (the permission groups above do) | PK `id` CHAR(36); `UNIQUE(campaign_id, name)` (case-insensitive by collation); `name` VARCHAR(60); `user_ids` JSON array of user ids, no FK, so a member who left is skipped when the group is resolved; FK to `campaigns` CASCADE; at most 30 per campaign (enforced in the insert) |
 | `trash_batches` | One row per admin file clean-up waiting in the site Trash (migration 48; lives in core because the media and campaign columns ship with it) | `kind`; `label`; `item_count`/`byte_count`; `state` (`trashed`/`restoring`/`purging`, moved by single conditional UPDATEs so Undo and purge exclude each other); `deleted_by_name` copied |
 | `audit_log` | Per-campaign action log (create/update/delete) | `action`, `entity_type`, `entity_id`, `entity_name`, `details` JSON |
 

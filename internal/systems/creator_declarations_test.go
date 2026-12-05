@@ -3,6 +3,7 @@ package systems
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -249,5 +250,81 @@ func TestCreatorManifestJSON(t *testing.T) {
 	c := p.Fields[0].Creator
 	if len(p.CreatorOrder) != 2 || c == nil || !c.Needed || c.From.Step != "a" || c.From.Property != "subs" || c.CountFrom[0].Note != "kit_note" {
 		t.Fatalf("decoded %+v / %+v", p.CreatorOrder, c)
+	}
+}
+
+// A step's levels hint reaches the plan; a step without one serves none.
+func TestCreatorPlanLevelsHint(t *testing.T) {
+	m := creatorTestManifest()
+	for i := range m.EntityPresets[0].Fields {
+		if m.EntityPresets[0].Fields[i].Key == "class" {
+			m.EntityPresets[0].Fields[i].Creator.Levels = &CreatorLevelsDef{Max: 10, Stats: []string{"stamina_max", "nope", "class", "might", "level", "might"}}
+		}
+	}
+	m.EntityPresets[0].Fields = append(m.EntityPresets[0].Fields,
+		FieldDef{Key: "level", Label: "Level", Type: "number"}, FieldDef{Key: "might", Label: "Might", Type: "number"},
+		FieldDef{Key: "speed", Type: "number"}, FieldDef{Key: "stamina_max", Label: "Max Stamina", Type: "number"})
+	svc := newTestChoiceService(t, creatorTestFiles, []*SystemManifest{m}, fakeAddons{"sys": true})
+	plan, err := svc.CreatorPlan(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range plan.Steps {
+		switch {
+		case s.FieldKey == "class" && (s.Levels == nil || s.Levels.Max != 10):
+			t.Errorf("class levels = %+v, want max 10", s.Levels)
+		case s.FieldKey != "class" && s.Levels != nil:
+			t.Errorf("%s got levels %+v", s.FieldKey, s.Levels)
+		}
+	}
+	raw, _ := json.Marshal(plan.Steps)
+	// Only the sheet's own numbers, in the order named: no text field, no
+	// unknown name, never the level itself, each once.
+	if !strings.Contains(string(raw), `"levels":{"max":10,"stats":[{"key":"stamina_max","label":"Max Stamina"},{"key":"might","label":"Might"}]}`) {
+		t.Errorf("not served as levels: %s", raw)
+	}
+	// With no names, every number but the level, labelled by key when unlabelled.
+	got := levelStats(&m.EntityPresets[0], "kit")
+	if len(got) != 3 || got[0].Key != "might" || got[1] != (CreatorField{Key: "speed", Label: "speed"}) || got[2].Key != "stamina_max" {
+		t.Errorf("default stats = %+v", got)
+	}
+}
+
+// The words a level may ask for are served by name from the data files the
+// hint lists; a kind it does not list, or a name that is not a file's base
+// name, serves nothing.
+func TestCreatorPlanLevelWords(t *testing.T) {
+	m := creatorTestManifest()
+	for i := range m.EntityPresets[0].Fields {
+		if m.EntityPresets[0].Fields[i].Key == "class" {
+			m.EntityPresets[0].Fields[i].Creator.Levels = &CreatorLevelsDef{Max: 10,
+				Lists: map[string]string{"perk": "perks", "skill": "../skills", "language": "tongues", "feature": "perks"}}
+		}
+	}
+	files := map[string]string{"sys/data/perks.json": `[{"slug":"arcane-trick","name":"Arcane Trick"},{"slug":"home","name":"Homesteader"}]`,
+		"sys/data/skills.json": `[{"slug":"climb","name":"Climb"}]`}
+	for k, v := range creatorTestFiles {
+		files[k] = v
+	}
+	svc := newTestChoiceService(t, files, []*SystemManifest{m}, fakeAddons{"sys": true})
+	plan, err := svc.CreatorPlan(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var known map[string][]string
+	for _, s := range plan.Steps {
+		if s.FieldKey == "class" {
+			known = s.Levels.Known
+		}
+	}
+	if want := (map[string][]string{"perk": {"Arcane Trick", "Homesteader"}}); !reflect.DeepEqual(known, want) {
+		t.Errorf("known = %v, want %v", known, want)
+	}
+	p := &m.EntityPresets[0]
+	if got := p.LevelWordList("perk"); got != "perks" {
+		t.Errorf("perk list = %q", got)
+	}
+	if got := p.LevelWordList("skill"); got != "" {
+		t.Errorf("a path is not a list name, got %q", got)
 	}
 }

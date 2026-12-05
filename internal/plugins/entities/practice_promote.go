@@ -51,6 +51,9 @@ type PracticeDeps struct {
 	Types    PracticeCharacterTypes
 	Members  PracticeMembers
 	Releaser HeroReleaser
+	// Start is what the hero's class gives it outright at its level. Nil:
+	// nothing is added.
+	Start HeroStart
 }
 
 // PracticePromotion is the outcome of a Director's yes. The new hero stands in
@@ -261,6 +264,11 @@ func (s *practiceService) Promote(ctx context.Context, campaignID, id string, ac
 		return nil, err
 	}
 	carryLevel(fields, claimed.Level, target)
+	startLevel := 1
+	if claimed.Level != nil {
+		startLevel = *claimed.Level
+	}
+	addHeroStart(ctx, s.deps.Start, campaignID, claimed.UserID, fields, startLevel)
 	owner := claimed.UserID
 	made, err := createHeroPage(ctx, s.deps.Pages, campaignID, claimed.UserID, claimed.Name, target, fields, &owner, false, true)
 	if err != nil {

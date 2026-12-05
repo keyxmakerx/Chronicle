@@ -288,6 +288,7 @@ func (h *Handler) CreateHero(c *echo.Context) error {
 	}
 
 	userID := auth.GetUserID(c)
+	addHeroStart(c.Request().Context(), h.heroStart, cc.Campaign.ID, userID, fields, 1)
 	var owner *string
 	if access.ForSelf {
 		owner = &userID
