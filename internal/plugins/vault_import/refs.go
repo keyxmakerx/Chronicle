@@ -83,14 +83,14 @@ func proseSpans(body string) []proseSpan {
 
 // codeFreeSpans splits one line around its inline code spans. A span opens
 // with a run of backticks and closes with the next run of the same length.
+//
+// The line's runs are listed once, grouped by length, and each length keeps a
+// cursor that only moves forward, so finding a partner never rescans the line:
+// a line of ever-longer runs stays linear.
 func codeFreeSpans(body string, s, e int) []proseSpan {
-	var out []proseSpan
-	start := s
-	i := s
-	// A run length with no partner later on the line has none further on
-	// either; remembering that keeps a line of ever-longer runs linear.
-	var unmatched map[int]bool
-	for i < e {
+	type run struct{ at, n int }
+	var runs []run
+	for i := s; i < e; {
 		if body[i] != '`' {
 			i++
 			continue
@@ -99,48 +99,44 @@ func codeFreeSpans(body string, s, e int) []proseSpan {
 		for j < e && body[j] == '`' {
 			j++
 		}
-		closeAt := -1
-		if !unmatched[j-i] {
-			closeAt = matchingRun(body, j, e, j-i)
+		runs = append(runs, run{i, j - i})
+		i = j
+	}
+	if len(runs) < 2 {
+		if s < e {
+			return []proseSpan{{s, e}}
 		}
-		if closeAt < 0 {
-			if unmatched == nil {
-				unmatched = map[int]bool{}
-			}
-			unmatched[j-i] = true
-			i = j
-			continue
+		return nil
+	}
+	byLen := map[int][]int{} // run length -> indexes into runs, in order
+	for k, r := range runs {
+		byLen[r.n] = append(byLen[r.n], k)
+	}
+	next := map[int]int{} // run length -> position in byLen of the next unused candidate
+	var out []proseSpan
+	start := s
+	for k := 0; k < len(runs); k++ {
+		r := runs[k]
+		list := byLen[r.n]
+		c := next[r.n]
+		for c < len(list) && list[c] <= k {
+			c++
 		}
-		if i > start {
-			out = append(out, proseSpan{start, i})
+		next[r.n] = c
+		if c == len(list) {
+			continue // no partner later on the line
 		}
-		i = closeAt + (j - i)
-		start = i
+		closer := list[c]
+		if r.at > start {
+			out = append(out, proseSpan{start, r.at})
+		}
+		start = runs[closer].at + r.n
+		k = closer
 	}
 	if start < e {
 		out = append(out, proseSpan{start, e})
 	}
 	return out
-}
-
-// matchingRun finds the next run of exactly n backticks in body[from:e].
-func matchingRun(body string, from, e, n int) int {
-	i := from
-	for i < e {
-		if body[i] != '`' {
-			i++
-			continue
-		}
-		j := i
-		for j < e && body[j] == '`' {
-			j++
-		}
-		if j-i == n {
-			return i
-		}
-		i = j
-	}
-	return -1
 }
 
 // ScanRefs returns every reference in body outside code, in order.
