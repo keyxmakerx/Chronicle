@@ -1276,8 +1276,13 @@ func (s *campaignService) UpdateMemberRole(ctx context.Context, campaignID, user
 	return nil
 }
 
-// UpdateMemberCharacter sets a member's character entity assignment.
+// UpdateMemberCharacter sets a member's character entity assignment. An empty
+// id clears it like nil does: the repository's membership check is skipped for
+// "", which would otherwise write "" into a foreign-keyed column.
 func (s *campaignService) UpdateMemberCharacter(ctx context.Context, campaignID, userID string, characterEntityID *string) error {
+	if characterEntityID != nil && *characterEntityID == "" {
+		characterEntityID = nil
+	}
 	return s.repo.UpdateMemberCharacter(ctx, campaignID, userID, characterEntityID)
 }
 
