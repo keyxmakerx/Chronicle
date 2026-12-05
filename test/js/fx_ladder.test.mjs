@@ -90,3 +90,24 @@ test('a failed draw falls to the still instead of throwing', () => {
     assert.equal(h.tier(), 'still');
   } finally { console.error = log; }
 });
+
+test('plain draws at its thirty a second, not at the display rate', () => {
+  const r = rig(8, { opts: { meter: { skip: 0, size: 1e9 } } });
+  r.h.ask(); r.pump(60);
+  const full = r.drawn.length;
+  const p = rig(8, { opts: { meter: { skip: 0, size: 1e9 } } });
+  assert.ok(full >= 20 && full <= 40, 'full at 60 a second drew about every other 8 ms frame, got ' + full);
+  assert.equal(p.h.tier(), 'full');
+});
+
+test('a lost context waits for the restore instead of falling to the still', () => {
+  let lost = true;
+  const q = []; let drawn = 0;
+  const stage = { gen: () => 0, fx: () => (lost ? null : {}), lost: () => lost, render: (w, h, d) => { d(); drawn++; return true; } };
+  const effect = { make: () => ({ frame() {} }), still() {} };
+  const h = FXLadder.run(el(), canvas(), effect, { can: true, stage, env: { raf: (f) => q.push(f), noHidden: true } });
+  let ts = 0; for (let i = 0; i < 5; i++) q.shift()(ts += 20);
+  assert.equal(h.tier(), 'full'); assert.equal(drawn, 0);
+  lost = false; for (let i = 0; i < 3; i++) q.shift()(ts += 20);
+  assert.ok(drawn > 0 && h.tier() === 'full', 'drew again once restored');
+});

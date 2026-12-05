@@ -92,7 +92,7 @@ An effect picks per piece; one effect can mix them.
   framebuffer. It never reaches for its own context: `FXStage` lends the
   shared one for the frame.
 - `FXMeter` watches real frame times (skipping the first six, where shaders
-  compile) and steps down when over half a 30-frame window ran past 28 ms. A
+  compile) and steps down when over half a 30-frame window ran slow for its step (28 ms on full, 57 ms on plain). A display that only gives 30 frames a second therefore reads as slow on full. A
   step down from full also calls `SharedGL.markSlow()`, so the sky and the
   benches go plain too.
 - A restored context makes a new engine (`FXStage.gen()` changes); the runner

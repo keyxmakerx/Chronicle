@@ -36,10 +36,12 @@
     fx: function () {
       var h = host();
       if (!h || h.lost) return null;
-      if (inst && instGen === h.gen) return inst;
+      if (inst && instGen === h.gen && inst.canvas === h.canvas) return inst;
       try { inst = new root.FX(h.canvas, { keep: true }); instGen = h.gen; } catch (e) { inst = null; failed = !shared(); if (root.console) console.error(e); }
       return inst;
     },
+    // True while the context is lost and may yet be restored.
+    lost: function () { var h = host(); return !!h && h.lost; },
     gen: function () { var h = host(); return h ? h.gen : -1; },
     // Lends the context for one frame: draw(fx) must finish into the default
     // framebuffer (fx.finish(hdr, { target: null })). The picture is then
@@ -50,7 +52,8 @@
       var hs = host(); w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
       hs.fit(w, h);
       fx.view = { w: w, h: h };
-      try { draw(fx); } finally { fx.view = null; }
+      // A recipe that threw must not leave its framebuffer or blending to the next user.
+      try { draw(fx); } finally { fx.view = null; fx.gl.bindFramebuffer(fx.gl.FRAMEBUFFER, null); fx.gl.disable(fx.gl.BLEND); }
       if (hs.lost) return false;
       var g = dest.getContext('2d');
       g.drawImage(hs.canvas, 0, hs.canvas.height - h, w, h, 0, 0, dest.width, dest.height);

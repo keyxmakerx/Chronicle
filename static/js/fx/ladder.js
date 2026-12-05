@@ -52,14 +52,16 @@
     var env = o.env || {}, stage = o.stage || root.FXStage, SG = root.SharedGL;
     var raf = env.raf || root.requestAnimationFrame.bind(root);
     var can = o.can !== undefined ? o.can : root.FX.can(), reduce = !!o.reduce;
-    var asked = false, until = 0, t = 0, last = 0, tier, inst = null, gen = -1, meter, pending = false, stopped = false;
+    var asked = false, until = 0, t = 0, last = 0, drawn = -1e9, tier, inst = null, gen = -1, meter, pending = false, stopped = false;
 
     function mode() { return root.FX.mode(el, reduce); }
     function slow() { return !!(SG && SG.isSlow && SG.isSlow()); }
     function drawStill() { var g = canvas.getContext('2d'); g.clearRect(0, 0, canvas.width, canvas.height); if (effect.still) effect.still(g, canvas.width, canvas.height); }
     function drop() { if (inst && inst.destroy) inst.destroy(); inst = null; gen = -1; }
+    // A frame is slow against its own step's pace: plain runs at half the rate.
+    function newMeter(at) { return new Meter(Object.assign({ limit: TIERS[at] ? 1700 / TIERS[at].fps : 28 }, o.meter)); }
     function settle(next) {
-      drop(); tier = next; meter = new Meter(o.meter); last = 0;
+      drop(); tier = next; meter = newMeter(next); last = 0;
       if (tier === 'still') drawStill();
     }
     function go() { if (!pending && !stopped && tier !== 'still') { pending = true; raf(step); } }
@@ -67,8 +69,10 @@
       pending = false; if (stopped || tier === 'still') return;
       if (mode() === 'off' || !can || (mode() === 'calm' && t >= until)) { settle('still'); return; }
       if (!env.noHidden && root.document && root.document.hidden) { last = 0; go(); return; }
+      if (stage.lost && stage.lost()) { last = 0; go(); return; }
+      if (ts - drawn < 1000 / TIERS[tier].fps - 3) { go(); return; }
       var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0, ms = last ? ts - last : 0, tp = TIERS[tier], ok;
-      last = ts;
+      last = ts; drawn = ts;
       try {
         if (!inst || gen !== stage.gen()) {
           drop(); gen = stage.gen();
@@ -87,7 +91,7 @@
     }
 
     tier = pick({ can: can, mode: mode(), asked: false, slow: slow() });
-    meter = new Meter(o.meter);
+    meter = newMeter(tier);
     if (tier === 'still') drawStill(); else go();
 
     return {

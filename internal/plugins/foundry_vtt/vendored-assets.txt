@@ -37,5 +37,5 @@ cbc6453e3291  internal/plugins/rolls/static/js/dice_tray_core.js  dice
 d6284dbe8687  static/js/fx/score.js  fx
 7b46f9e94401  static/js/fx/bodies.js  fx
 972d8567b64d  static/js/fx/sound.js  fx
-ed17466ad3dc  static/js/fx/stage.js  fx
-a613d45cc946  static/js/fx/ladder.js  fx
+01e7aa4c452d  static/js/fx/stage.js  fx
+80176931b79f  static/js/fx/ladder.js  fx
