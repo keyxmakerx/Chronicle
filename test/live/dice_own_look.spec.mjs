@@ -87,14 +87,18 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
   await players.scrollIntoViewIfNeeded();
   await shot(owner.page, 'owner-players-and-sets-on-offer', players);
 
-  // Mira's picker in the Table's My dice leaf, on Rune 3D.
+  // Mira's picker in the Dice box of her players' screen, on Rune 3D. On a
+  // computer the Table tab opens that screen, where Dice is a box she opens
+  // from the rail.
   await mira.go(`/campaigns/${cid}`);
   await mira.page.click('[data-tt-tab]');
-  await mira.page.locator('[data-tt-look="rune"]').first().click();
-  await mira.page.locator('[data-tt-dpick="set"]').waitFor();
-  const sets = await mira.page.$$eval('[data-tt-dpick="set"] option', (os) => os.map((o) => o.value));
+  const diceBox = mira.page.locator('[data-dms-open="dice"]');
+  if (await diceBox.getAttribute('aria-pressed') !== 'true') await diceBox.click();
+  await mira.page.locator('[data-tt-look="rune"]:visible').first().click();
+  await mira.page.locator('[data-tt-dpick="set"]:visible').first().waitFor();
+  const sets = await mira.page.$$eval('[data-tt-dpick="set"]:visible option', (os) => os.map((o) => o.value));
   assert.deepEqual(sets.filter(Boolean).sort(), ['clockwork', 'neon', 'oak'], 'the picker lists only the sets on offer');
-  assert.equal(await mira.page.locator('[data-tt-dpick="set"]').inputValue(), 'clockwork', 'the pick came back from the account');
+  assert.equal(await mira.page.locator('[data-tt-dpick="set"]:visible').first().inputValue(), 'clockwork', 'the pick came back from the account');
   await shot(mira.page, 'player-picks-own-dice', mira.page.locator('.tt-picks'));
 
   // Off the offer: the next roll is thrown in Neon, and the pick is kept.

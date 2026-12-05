@@ -42,6 +42,13 @@ func (e *AppError) Unwrap() error {
 	return e.Internal
 }
 
+// StatusCode lets echo.StatusCode read the status, so middleware that sees
+// the error before the error handler (the request log, the sync API's log)
+// records the code the client gets rather than 200 or 500.
+func (e *AppError) StatusCode() int {
+	return e.Code
+}
+
 // --- Constructors for common error types ---
 
 // NewNotFound creates a 404 Not Found error.
