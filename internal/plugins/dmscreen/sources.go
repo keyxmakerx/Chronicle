@@ -226,4 +226,33 @@ type Sources struct {
 	// missing (the table failed to migrate) the tab is left out.
 	Board      BoardRepository
 	Adventures AdventureSource
+
+	// LevelUps and LevelUpSettings together feed the party card's level-up
+	// control; with either missing (the table failed to migrate) the control
+	// is left out.
+	LevelUps        LevelUpRepository
+	LevelUpSettings LevelUpSettings
+	// PlayerGroups are the campaign's named groups an extra can be offered
+	// to. Without them the fold offers only everyone and named players, and a
+	// group extra is shown to nobody.
+	PlayerGroups LevelUpGroups
+
+	// LevelUpSheet, LevelTable, LevelUpHold and SkillCatalog feed the player's
+	// level-up story. Without a sheet there is no story; without a table the
+	// story tells the level and the extras alone; without a hold nothing
+	// stops two windows editing one level-up; without a catalog a skill or
+	// perk word is saved as typed.
+	LevelUpSheet LevelUpSheet
+	LevelTable   LevelTable
+	LevelUpHold  LevelUpHold
+	SkillCatalog SkillCatalog
+	PerkCatalog  PerkCatalog
+
+	// LevelUpDirectorHold is the same hold taken as a Director, for Allow.
+	// It never takes the hold over from another window. Nil: no-op.
+	LevelUpDirectorHold LevelUpHold
+
+	// LevelUpPublisher puts a ready level-up on its player's screen. Nil: the
+	// level-up is stored and the player finds it on the hero's page.
+	LevelUpPublisher LevelUpPublisher
 }

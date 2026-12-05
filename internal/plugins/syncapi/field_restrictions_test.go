@@ -82,3 +82,18 @@ func TestRestrictToCampaign_FailsClosed(t *testing.T) {
 		t.Fatal("want an error when the categories can't load")
 	}
 }
+
+// A GM-only token_image on a category restricts the four keys that ride with
+// it for the Foundry module too, though no category declares them.
+func TestPresetRestrictions_TokenCompanions(t *testing.T) {
+	character := "character"
+	types := []entities.EntityType{
+		{ID: 1, Slug: "hero", PresetCategory: &character, Fields: []entities.FieldDefinition{{Key: "token_image", GMOnly: true}}},
+	}
+	gm, _ := presetRestrictions(types, "hero", "")
+	for _, k := range []string{"token_image", "token_loop", "token_motion", "token_framing", "framed_image"} {
+		if !gm[k] {
+			t.Errorf("%s is not GM-only", k)
+		}
+	}
+}

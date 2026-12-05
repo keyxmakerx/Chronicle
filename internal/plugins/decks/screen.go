@@ -216,6 +216,7 @@ func (s *service) shownOf(ctx context.Context, campaignID string, d Deck) ([]Scr
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
+	cards = s.withRuleEffects(ctx, campaignID, cards)
 	byCard := make(map[string]Card, len(cards))
 	for _, c := range cards {
 		byCard[c.ID] = c
@@ -432,7 +433,7 @@ func (s *service) ShownFace(ctx context.Context, campaignID, deckID, copyID stri
 	if !found {
 		return nil, errNotFound("deck")
 	}
-	one := []Card{card}
+	one := s.withRuleEffects(ctx, campaignID, []Card{card})
 	s.printLines(ctx, campaignID, d, v, one)
 	f := faceOf(one[0])
 	return &OpenedCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look,

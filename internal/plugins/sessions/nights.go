@@ -186,7 +186,7 @@ func occurrenceDates(s Session, from, to string) []string {
 		}
 	}
 	for i := first; i < first+520 && cur <= end; i++ {
-		if cur >= from {
+		if cur >= from && !s.Skipped[cur] {
 			out = append(out, cur)
 		}
 		next := occurrenceAt(&s, i+1)

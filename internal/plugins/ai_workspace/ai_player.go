@@ -430,6 +430,9 @@ func playerConnState(v PlayerAIView) string {
 func playerConnLine(v PlayerAIView) string {
 	app := appName(v.Conn)
 	if v.Conn.PausedAt != nil {
+		if v.Conn.PausedLevel == connector.PauseAdmin {
+			return app + " is paused by a site admin. Its calls are refused until they let it back."
+		}
 		return app + " is paused by the campaign's owner. Its calls are refused until they let it back."
 	}
 	if v.Conn.LastUsedAt == nil {

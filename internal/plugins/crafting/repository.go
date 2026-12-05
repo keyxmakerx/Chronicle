@@ -131,7 +131,7 @@ func (r *sqlRepository) SaveSettings(ctx context.Context, campaignID string, s S
 
 // ---------- Recipes ----------
 
-const recipeColumns = `id, name, template, bench_kind, COALESCE(result_item_id, ''), result_qty, goal, stat, prerequisite, source,
+const recipeColumns = `id, name, template, bench_kind, COALESCE(result_item_id, ''), result_qty, goal, stat, COALESCE(roll_deck, ''), prerequisite, source,
 	cost_cents, cost_currency, who, materials, steps, colors, rules, looks, COALESCE(extras, ''), draft, draft_prompt, sort_order, version, updated_at`
 
 type rowScanner interface{ Scan(dest ...any) error }
@@ -143,7 +143,7 @@ func scanRecipe(s rowScanner) (Recipe, error) {
 		materials, steps, colors, rules, looks string
 		extras                                 string
 	)
-	if err := s.Scan(&r.ID, &r.Name, &r.Template, &r.Bench, &r.Result.ItemID, &r.Result.Qty, &r.Goal, &r.Stat,
+	if err := s.Scan(&r.ID, &r.Name, &r.Template, &r.Bench, &r.Result.ItemID, &r.Result.Qty, &r.Goal, &r.Stat, &r.RollDeck,
 		&r.Prerequisite, &r.Source, &cents, &r.Cost.Currency, &r.Who, &materials, &steps, &colors, &rules, &looks,
 		&extras, &r.Draft, &r.DraftPrompt, &r.SortOrder, &r.Version, &r.UpdatedAt); err != nil {
 		return r, err
@@ -256,12 +256,12 @@ func (r *sqlRepository) CreateRecipe(ctx context.Context, campaignID, createdBy 
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO crafting_recipes (id, campaign_id, name, template, bench_kind, result_item_id, result_qty, goal, stat,
+		`INSERT INTO crafting_recipes (id, campaign_id, name, template, bench_kind, result_item_id, result_qty, goal, stat, roll_deck,
 			prerequisite, source, cost_cents, cost_currency, who, materials, steps, colors, rules, looks, draft, draft_prompt,
 			sort_order, created_by)
-		 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+		 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			COALESCE((SELECT MAX(sort_order) + 1 FROM crafting_recipes WHERE campaign_id = ?), 0), ?`,
-		rec.ID, campaignID, rec.Name, rec.Template, rec.Bench, nullString(rec.Result.ItemID), rec.Result.Qty, rec.Goal, rec.Stat,
+		rec.ID, campaignID, rec.Name, rec.Template, rec.Bench, nullString(rec.Result.ItemID), rec.Result.Qty, rec.Goal, rec.Stat, nullString(rec.RollDeck),
 		rec.Prerequisite, rec.Source, costCents(rec.Cost), rec.Cost.Currency, rec.Who, mustJSON(rec.Materials), mustJSON(rec.Steps),
 		colorsJSON(rec.Colors), mustJSON(rec.Rules), mustJSON(rec.Looks), rec.Draft, rec.DraftPrompt, campaignID, nullString(createdBy))
 	if isDuplicate(err) {
@@ -307,11 +307,11 @@ func (r *sqlRepository) UpdateRecipe(ctx context.Context, campaignID, userID str
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
 	res, err := tx.ExecContext(ctx,
-		`UPDATE crafting_recipes SET name = ?, template = ?, bench_kind = ?, result_item_id = ?, result_qty = ?, goal = ?, stat = ?,
+		`UPDATE crafting_recipes SET name = ?, template = ?, bench_kind = ?, result_item_id = ?, result_qty = ?, goal = ?, stat = ?, roll_deck = ?,
 			prerequisite = ?, source = ?, cost_cents = ?, cost_currency = ?, who = ?, materials = ?, steps = ?, colors = ?,
 			extras = ?, version = version + 1
 		 WHERE campaign_id = ? AND id = ? AND version = ?`,
-		rec.Name, rec.Template, rec.Bench, nullString(rec.Result.ItemID), rec.Result.Qty, rec.Goal, rec.Stat,
+		rec.Name, rec.Template, rec.Bench, nullString(rec.Result.ItemID), rec.Result.Qty, rec.Goal, rec.Stat, nullString(rec.RollDeck),
 		rec.Prerequisite, rec.Source, costCents(rec.Cost), rec.Cost.Currency, rec.Who, mustJSON(rec.Materials), mustJSON(rec.Steps),
 		colorsJSON(rec.Colors), mustJSON(rec.Extras), campaignID, rec.ID, expected)
 	if isDuplicate(err) {

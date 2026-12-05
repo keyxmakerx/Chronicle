@@ -314,3 +314,40 @@ test('under reduced motion the chosen arrivals are plain fades and the bars are 
   for (const n of names) assert.equal(n, 'cs-cut-fade');
   assert.deepEqual(errors, []);
 });
+
+// The weather and atmosphere layers draw for real, with motion and under
+// reduced motion, at desktop and phone size, without a page error; and under
+// reduced motion lightning never lights the screen with a flash.
+const WEATHER = ['rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight'];
+for (const reduced of [false, true]) {
+  test(`every weather layer draws ${reduced ? 'under reduced motion' : 'with motion'}`, { skip }, async (t) => {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const { pg, errors } = await open(t, viewport, reduced);
+      await start(pg, {
+        id: 'w', name: 'Weather', background: { kind: 'black', seconds: 1 },
+        overlays: WEATHER.map((kind) => ({ kind, at: 0, seconds: 0.5 })),
+        text: [{ say: 'Words under the circle.', at: 0.2, seconds: 0 }], ending: { kind: 'tap' }
+      });
+      await pg.waitForTimeout(1500);
+      assert.deepEqual(errors, [], 'no page errors at ' + viewport.width);
+    }
+  });
+}
+
+test('under reduced motion lightning never flashes the screen', { skip }, async (t) => {
+  const { pg, errors } = await open(t, { width: 640, height: 360 }, true);
+  await start(pg, { id: 'l', name: 'Strike', background: { kind: 'black', seconds: 1 }, overlays: [{ kind: 'lightning', at: 0, seconds: 0.5 }], text: [], ending: { kind: 'tap' } });
+  // Sample a corner far from any bolt for the first two seconds after the strike.
+  let brightest = 0;
+  for (let i = 0; i < 12; i++) {
+    await pg.waitForTimeout(150);
+    const v = await pg.evaluate(() => {
+      const c = document.querySelector('.cs-cut-canvas');
+      const d = c.getContext('2d').getImageData(2, c.height - 3, 1, 1).data;
+      return Math.max(d[0], d[1], d[2]);
+    });
+    brightest = Math.max(brightest, v);
+  }
+  assert.ok(brightest < 40, 'corner stayed dark, brightest ' + brightest);
+  assert.deepEqual(errors, []);
+});

@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "River Signs",
+    "kind": "event",
+    "look": {
+      "shape": "standard",
+      "border": "line",
+      "window": "arch",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "waves",
+        "colour": "cyan",
+        "sign": "anchor",
+        "words": "River Signs"
+      },
+      "kinds": [
+        {
+          "key": "passage",
+          "name": "Passage",
+          "colour": "cyan",
+          "sign": "diamond"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "Rope Across",
+    "kindKey": "passage",
+    "corner": "04",
+    "words": "There is a rope on the far side. Someone has already secured one end. Ask the table who they think put it there, then decide how they can check.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": false
+  }
+}

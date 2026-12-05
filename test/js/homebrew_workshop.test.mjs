@@ -386,3 +386,19 @@ test('a named drawer button is a preview button that says its name, and starts w
   assert.equal(st.v.need, 0);
   assert.equal(st.log.at(-1), 'Set a tracker: Need 3 to 0');
 });
+
+test('a step with a list of effects reads as words, and the single-value fields step aside', () => {
+  const { H } = load();
+  const sheet = { name: 'sheet.change', label: "Change the hero's sheet", says: "changes the hero's {field}: {by}{condition}",
+    fields: [{ name: 'field', label: 'Field', type: 'text' }, { name: 'by', label: 'By', type: 'whole', optional: true },
+      { name: 'effects', label: 'Effects', type: 'list', optional: true }] };
+  const list = [{ field: 'stamina_current', by: 5 }, { field: 'stamina_current', by: -2 }, { field: 'conditions_json', condition: 'dazed' }];
+  assert.equal(H.listText(list), 'stamina_current +5, stamina_current -2, conditions_json dazed');
+  assert.equal(H.argsText(sheet.fields, { effects: list }), 'stamina_current +5, stamina_current -2, conditions_json dazed');
+  assert.equal(H.argsText(sheet.fields, { effects: [] }), '');
+  assert.equal(H.argsText(sheet.fields, { field: 'stamina_current', by: 5 }), 'Field stamina_current, By 5');
+  assert.equal(H.saysText(sheet, { args: { effects: list } }, null), "Change the hero's sheet: stamina_current +5, stamina_current -2, conditions_json dazed");
+  assert.equal(H.saysText(sheet, { args: { field: 'stamina_current', by: 5 } }, null), "changes the hero's stamina_current: 5");
+  assert.equal(H.listField(sheet, { effects: list }).name, 'effects');
+  assert.equal(H.listField(sheet, { field: 'x', by: 1 }), null);
+});

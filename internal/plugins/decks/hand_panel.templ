@@ -22,7 +22,7 @@ templ HandBody(p handPage) {
 			<p class="dkh-empty">No cards yet. Your { layouts.GMTerm(ctx) } deals them.</p>
 		}
 		for _, sp := range p.View.Mine {
-			<section class="dkh-sec" aria-label={ "Your hand" + heroSuffix(sp.Name, len(p.View.Mine)) }>
+			<section class="dkh-sec" aria-label={ "Your hand" + heroSuffix(sp.Name, len(p.View.Mine)) } data-hero={ sp.HeroID }>
 				<h3 class="dkh-lab">Your hand{ heroSuffix(sp.Name, len(p.View.Mine)) }</h3>
 				if len(sp.Hand) > 0 {
 					@handFan(sp.Hand, sp.Acts, p.base())

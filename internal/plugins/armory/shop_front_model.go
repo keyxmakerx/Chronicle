@@ -17,6 +17,9 @@ import (
 // static/js/widgets/shop_storefront.js; test/js/shop_storefront.test.mjs
 // fails when the two drift.
 type ShopFront struct {
+	// Facade names a drawn building from the fixed list; "" builds the front
+	// from the style, awning and sign settings below.
+	Facade string `json:"facade,omitempty"`
 	Style  string `json:"style"`
 	Colour string `json:"colour"`
 	Trim   string `json:"trim,omitempty"`
@@ -54,6 +57,7 @@ var (
 	shopFrontSigns   = setOf("hang", "board", "banner")
 	shopFrontWares   = setOf("bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb")
 	shopFrontIcons   = setOf("", "bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb")
+	shopFrontFacades = setOf("", "bridgekeeper-s-kitchen", "flood-bell-station", "night-parcel-office", "quiet-foundry", "rooftop-seed-bank", "salt-archive", "shutter-theatre", "skyline-survey-house", "the-returning-well", "threefold-bathhouse")
 	shopFrontClosed  = setOf("shutters", "curtains", "boards", "board", "dark")
 	hexColour        = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
@@ -88,6 +92,8 @@ func NormalizeShopFront(raw []byte) (json.RawMessage, error) {
 func (f *ShopFront) validate() error {
 	bad := apperror.NewBadRequest
 	switch {
+	case !shopFrontFacades[f.Facade]:
+		return bad("unknown building")
 	case !shopFrontStyles[f.Style]:
 		return bad("unknown building style")
 	case !shopFrontAwnings[f.Awning]:

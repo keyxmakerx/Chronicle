@@ -202,7 +202,7 @@ test('a page with no [data-sheet] is left alone', () => {
   assert.deepEqual(page.appended, [], 'no font link added');
   assert.deepEqual(page.observed, [], 'no observer started');
   assert.deepEqual(page.calls, [], 'no window listeners');
-  assert.deepEqual(page.docListeners, ['htmx:afterSettle'], 'only the check for a sheet arriving by a boosted swap');
+  assert.deepEqual(page.docListeners, ['htmx:afterSettle', 'htmx:historyRestore'], 'only the checks for a sheet arriving or leaving with a swap');
   assert.deepEqual(page.html.attrs, {}, 'the page element is not touched');
 });
 

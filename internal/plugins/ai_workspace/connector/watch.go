@@ -419,9 +419,12 @@ func (s *Service) SettleOwnAlert(ctx context.Context, campaignID, userID string,
 		return apperror.NewNotFound("that warning was already answered")
 	}
 	if how == SettledPaused && a.ConnectionID != 0 {
-		at := s.now().UTC().Truncate(time.Second)
-		if err := s.repo.SetPaused(ctx, campaignID, a.ConnectionID, &at); err != nil {
+		if c, err := s.watchRepo.ConnectionByID(ctx, a.ConnectionID); err != nil {
 			return err
+		} else if c != nil && c.CampaignID == campaignID {
+			if err := s.pauseKey(ctx, c, userID, pauseLevelOf(c, userID)); err != nil {
+				return err
+			}
 		}
 		// Pausing answers every warning about that key, not just this one.
 		s.settleKeyAlerts(ctx, a.ConnectionID, SettledPaused)
@@ -482,12 +485,12 @@ func (s *Service) StopPlayerKey(ctx context.Context, campaignID, userID string, 
 	if err != nil {
 		return nil, err
 	}
-	var at *time.Time
 	if stop {
-		now := s.now().UTC().Truncate(time.Second)
-		at = &now
+		err = s.pauseKey(ctx, c, userID, PauseOwner)
+	} else {
+		err = s.resumeKey(ctx, c, PauseOwner)
 	}
-	if err := s.repo.SetPaused(ctx, campaignID, id, at); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	if stop {
@@ -586,7 +589,7 @@ func (s *Service) SetServerAccess(ctx context.Context, a ServerAccess, adminID s
 
 // AdminKey changes any live key for the site admin: "pause", "resume" or
 // "end". It returns the key as it was, for the audit line.
-func (s *Service) AdminKey(ctx context.Context, id int64, act string) (*Connection, error) {
+func (s *Service) AdminKey(ctx context.Context, adminID string, id int64, act string) (*Connection, error) {
 	if s.watchRepo == nil {
 		return nil, apperror.NewNotFound("the AI watch isn't available")
 	}
@@ -600,9 +603,10 @@ func (s *Service) AdminKey(ctx context.Context, id int64, act string) (*Connecti
 	now := s.now().UTC().Truncate(time.Second)
 	switch act {
 	case "pause":
-		err = s.repo.SetPaused(ctx, c.CampaignID, c.ID, &now)
+		// Overwrites a lower pause: from here only an admin can resume.
+		err = s.repo.SetPaused(ctx, c.CampaignID, c.ID, &Pause{At: now, By: adminID, Level: PauseAdmin})
 	case "resume":
-		err = s.repo.SetPaused(ctx, c.CampaignID, c.ID, nil)
+		err = s.resumeKey(ctx, c, PauseAdmin)
 	case "end":
 		err = s.repo.RevokeOne(ctx, c.CampaignID, c.ID, now)
 	default:

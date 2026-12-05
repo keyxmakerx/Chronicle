@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A DM-only category's boards read as missing to anyone below the DM team, and
+// A DM-only category's boards read as missing to anyone below the owner or a Co-DM, a Scribe included, and
 // its home is left out of the player's list of places with boards.
 func TestDMOnlyCategoryBoardsHiddenFromPlayers(t *testing.T) {
 	const advType = 77
@@ -17,7 +17,7 @@ func TestDMOnlyCategoryBoardsHiddenFromPlayers(t *testing.T) {
 		v    Viewer
 		want int
 	}{
-		{"dm", dm, 0}, {"scribe", scribe, 0}, {"player", player, 404}, {"guest", guest, 404},
+		{"dm", dm, 0}, {"scribe", scribe, 404}, {"player", player, 404}, {"guest", guest, 404},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

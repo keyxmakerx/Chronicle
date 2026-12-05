@@ -221,6 +221,9 @@ type CampaignService interface {
 	// UpdateHeroChanges stores when players may change their own hero's
 	// picks; nil means any time.
 	UpdateHeroChanges(ctx context.Context, campaignID string, rule *HeroChangeRule) error
+	// UpdateLevelUpSelfServe stores whether players may level their own
+	// hero up without a night the Director started.
+	UpdateLevelUpSelfServe(ctx context.Context, campaignID string, on bool) error
 	// ClearCharacterLists removes both lists, so the campaign is seeded from
 	// its own page types the next time they are read.
 	ClearCharacterLists(ctx context.Context, campaignID string) error
@@ -501,6 +504,26 @@ func (s *campaignService) UpdateHeroChanges(ctx context.Context, campaignID stri
 	}
 	settings := campaign.ParseSettings()
 	settings.HeroChanges = rule
+	settingsJSON, err := json.Marshal(settings)
+	if err != nil {
+		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))
+	}
+	return s.saveSettingsChanges(ctx, campaign, campaignID, settingsJSON)
+}
+
+// UpdateLevelUpSelfServe stores whether players may level their own hero up
+// on their own. Every other setting is left as it was. Who may call it is the
+// caller's rule: like the hero-changes rule, it is the owner's.
+func (s *campaignService) UpdateLevelUpSelfServe(ctx context.Context, campaignID string, on bool) error {
+	campaign, err := s.repo.FindByID(ctx, campaignID)
+	if err != nil {
+		return err
+	}
+	if campaign == nil {
+		return apperror.NewNotFound("campaign not found")
+	}
+	settings := campaign.ParseSettings()
+	settings.LevelUpSelfServe = on
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))
@@ -1146,6 +1169,11 @@ func (s *campaignService) removeMember(ctx context.Context, campaignID, userID s
 		return apperror.NewInternal(fmt.Errorf("removing member: %w", err))
 	}
 
+	// A hand-over to or from someone who is gone must not stay acceptable.
+	if err := s.repo.DeleteTransfersInvolvingInCampaign(ctx, campaignID, userID); err != nil {
+		return apperror.NewInternal(fmt.Errorf("cancelling pending hand-over: %w", err))
+	}
+
 	// A removed member must not keep their co-DM grant. Left in place, the id
 	// survives in settings.dm_grant_ids indefinitely, and on a PUBLIC campaign
 	// that is a live leak: AllowPublicCampaignAccess admits an authenticated
@@ -1402,6 +1430,17 @@ func (s *campaignService) AcceptTransfer(ctx context.Context, token string, acce
 
 	// A campaign in the site Trash is not found: its ownership cannot change.
 	if _, err := s.repo.FindByID(ctx, transfer.CampaignID); err != nil {
+		return err
+	}
+
+	// The recipient must still belong to the campaign: an offer outlives a
+	// removal if nothing cancels it, and accepting would otherwise re-add them.
+	if _, err := s.repo.FindMember(ctx, transfer.CampaignID, transfer.ToUserID); err != nil {
+		var appErr *apperror.AppError
+		if errors.As(err, &appErr) && appErr.Code == http.StatusNotFound {
+			_ = s.repo.DeleteTransfer(ctx, transfer.ID)
+			return apperror.NewForbidden("this transfer is no longer available")
+		}
 		return err
 	}
 

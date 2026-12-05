@@ -524,7 +524,7 @@ A kindness card that asks who belongs at a table and what it costs to make room.
 
 **Look** — Tall shape, arch window, line border, moss kind with a star sign, numbered corner 10, and a rays back with a sun emblem. The back reads “Open Doors”.
 
-**Art direction** — One worn chair pulled into a circle of firelight. Put the chair’s back and seat entirely inside the central opening, with other people off the crop.
+**Art direction** — An innkeeper slides a bowl of broth toward a rain-soaked guest. Keep the bowl and both reaching hands centred in the tall art window.
 
 **Check** — The rules live on the opened leaf. Verify that the hand art distinguishes this card from other warm interior pictures.
 

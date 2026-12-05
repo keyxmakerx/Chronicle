@@ -2,6 +2,7 @@ package systems
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 )
 
@@ -38,6 +39,47 @@ type CreatorStep struct {
 	CountFrom []CreatorCount `json:"countFrom,omitempty"`
 	// Multi: the step takes as many picks as CountFrom gives (CreatorDef.Multi).
 	Multi bool `json:"multi,omitempty"`
+	// Levels says this step's entries may carry a level table; see
+	// CreatorDef.Levels.
+	Levels *CreatorLevels `json:"levels,omitempty"`
+}
+
+// CreatorLevels is the levels hint checked against the preset: how many
+// levels the system has, and the sheet's own numbers a level may raise.
+type CreatorLevels struct {
+	Max   int            `json:"max"`
+	Stats []CreatorField `json:"stats"`
+	// Known lists, per kind of word a level asks for, the names the system
+	// has, so the table's editor can say which typed words are its own.
+	Known map[string][]string `json:"known,omitempty"`
+}
+
+// levelWordKinds are the asks answered with a word from a list.
+var levelWordKinds = []string{"skill", "language", "perk"}
+
+// levelKnown reads the names in each data file the levels hint lists. A
+// Director-only file is left out for anyone else, as the data route does.
+func levelKnown(ctx context.Context, c choiceSystem, def *CreatorLevelsDef) map[string][]string {
+	var out map[string][]string
+	for _, kind := range levelWordKinds {
+		base := def.Lists[kind]
+		if !choiceBasenamePattern.MatchString(base) || (!ChoiceViewerIsDirector(ctx) && c.manifest.DirectorOnly(base)) {
+			continue
+		}
+		list, ok := loadChoicesFile(filepath.Join(c.dir, "data", base+".json"))
+		if !ok || len(list) == 0 {
+			continue
+		}
+		names := make([]string, 0, len(list))
+		for _, it := range list {
+			names = append(names, it.Name)
+		}
+		if out == nil {
+			out = map[string][]string{}
+		}
+		out[kind] = names
+	}
+	return out
 }
 
 // CreatorPlan is everything the creator needs to draw its steps. Steps is
@@ -81,9 +123,10 @@ type CreatorField struct {
 func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID string) (*CreatorPlan, error) {
 	plan := &CreatorPlan{Steps: []CreatorStep{}}
 	var preset *EntityPresetDef
+	var owner choiceSystem
 	for _, c := range s.candidates(ctx, campaignID) {
 		if p := characterPresetOf(c.manifest); p != nil {
-			preset = p
+			preset, owner = p, c
 			plan.SystemID, plan.SystemName = c.manifest.ID, c.manifest.Name
 			break
 		}
@@ -120,6 +163,9 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 			}
 			step.CountFrom = c.CountFrom
 			step.Multi = c.Multi
+			if c.Levels != nil {
+				step.Levels = &CreatorLevels{Max: c.Levels.Max, Stats: levelStats(preset, f.Key), Known: levelKnown(ctx, owner, c.Levels)}
+			}
 		}
 		plan.Steps = append(plan.Steps, step)
 		if len(plan.Steps) == maxCreatorSteps {

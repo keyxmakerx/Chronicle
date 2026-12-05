@@ -645,6 +645,11 @@ func RenderCalendarEvents(
 			if e.Visibility == "dm_only" {
 				continue
 			}
+			// An event for chosen players (or hidden from some) is not what
+			// players in general see.
+			if rules := e.ParseVisibilityRules(); rules != nil && (len(rules.AllowedUsers) > 0 || len(rules.DeniedUsers) > 0) {
+				continue
+			}
 			var kind *calendar.EventKind
 			if e.KindID != nil {
 				kind = kindByID[*e.KindID]

@@ -219,6 +219,12 @@ type PageView struct {
 	Members []MemberChoice `json:"members,omitempty"`
 }
 
+// BoardPage is one page's trackers on the campaign-wide board.
+type BoardPage struct {
+	Page     PageRef       `json:"page"`
+	Trackers []TrackerView `json:"trackers"`
+}
+
 // KindInput is a create or update body for a kind. Version is required on
 // update and a mismatch is a conflict.
 type KindInput struct {

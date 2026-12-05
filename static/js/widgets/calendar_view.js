@@ -533,6 +533,11 @@
   }
   function parseDayKey(k) { var p = k.split('_'); return { y: +p[0], m: +p[1], d: +p[2] }; }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  // "Ana", "Ana and Bo", "Ana, Bo and Cy", "Ana, Bo, Cy and 2 more".
+  function nameList(names) {
+    if (names.length > 4) return names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more';
+    return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] || '';
+  }
   // realAnchor ties a world calendar to real dates by its own today: the
   // world's current date is the real today, and every other day's real
   // date follows by day count (AbsoluteDay). Game nights are real-life
@@ -1662,6 +1667,12 @@
     },
 
     destroy: function (el) {
+      if (this._editor) this._editor.destroy();
+      this._editor = null;
+      this._editorEl = null;
+      this.afterPaint = null;
+      this._weatherSheet = null; // its panel lives in the dock just removed
+      this._wxSettings = null;
       if (this._passes) this._passes.destroy();
       if (this.eraField) this.eraField.destroy();
       if (this._eraRO) this._eraRO.disconnect();
@@ -1678,6 +1689,8 @@
       if (window.Chronicle && Chronicle.calendarGameNight) Chronicle.calendarGameNight.destroy(this);
       if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
       if (this._escHandler) document.removeEventListener('keydown', this._escHandler);
+      if (this._gnDragEnd) this._gnDragEnd();
+      if (this._gnDragEsc) document.removeEventListener('keydown', this._gnDragEsc, true);
       if (this._rmObs) { this._rmObs.disconnect(); this._rmObs = null; }
       if (this._mvOffHandler) document.removeEventListener('pointerdown', this._mvOffHandler, true);
       if (this._plUp) document.removeEventListener('pointerup', this._plUp);
@@ -3103,7 +3116,9 @@
         this._gnRealLine(n) +
         '<div class="evm">' + (n.past ? '<span class="mi">Played</span>' : '') + (time ? '<span class="mi">' + esc(time) + '</span>' : '') +
           (n.recurring ? '<span class="mi"><i class="fa-solid fa-rotate"></i> Repeats</span>' : '') + '</div>' +
-        (n.past ? '' : this._gnZoneHTML(n));
+        (n.past ? '' : this._gnZoneHTML(n)) +
+        // The keyboard's way to move a night, beside the drag.
+        (!n.past && this._gnCanMove() ? '<button type="button" class="lnk" data-gn-move>Move this night</button>' : '');
       if (n.summary) h += '<p class="brief">' + esc(n.summary) + '</p>';
       if (!n.past) h += this._gnRsvpHTML(n, false);
       else h += '<div class="rsvp"><div class="rcount">' + esc((n.tally && n.tally.going) || 0) + ' said they’d come</div></div>';
@@ -3680,8 +3695,7 @@
         }).join('') + '</div><div class="fticks" aria-hidden="true"><span>12am</span><span>6am</span><span>noon</span><span>6pm</span><span>12am</span></div>' + freeLegend(data.members);
       }
       if (w && this.role >= 2 && iso >= this._todayIso() && !this.nightsOnDay(d.y, d.m, d.d).length) {
-        h += this._planFor && this._planFor.iso === iso ? this._planFormHTML(iso, this._planFor.start)
-          : '<button type="button" class="btn sm" data-plan="' + esc(iso) + '" data-plan-at="' + w.start + '"><i class="fa-solid fa-dice-d20"></i> Plan a game night at ' + esc(ampm(w.start * 60)) + '</button>';
+        if (!(this._planFor && this._planFor.iso === iso)) h += '<button type="button" class="btn sm" data-plan="' + esc(iso) + '" data-plan-at="' + w.start + '"><i class="fa-solid fa-dice-d20"></i> Plan a game night at ' + esc(ampm(w.start * 60)) + '</button>';
       }
       return h + '<div class="fmine">' + mine + '</div></div>';
     },
@@ -3696,10 +3710,59 @@
         '<label class="fld"><span>Name</span><input type="text" name="name" value="Game night" maxlength="200" required></label>' +
         '<div class="gprow"><label class="fld"><span>Starts' + (z ? ' (' + esc(z) + ')' : '') + '</span><input type="time" name="time" value="' + pad2(startHour) + ':00" required></label>' +
         '<label class="fld"><span>Repeats</span><select name="repeat"><option value="">Just this day</option><option value="weekly">Every week</option><option value="biweekly">Every 2 weeks</option></select></label></div>' +
+        '<p class="gpwarn" role="status">' + esc(this._freeWarn(iso, pad2(startHour) + ':00')) + '</p>' +
         '<p class="gpn">Everyone in the campaign is asked if they can come.</p>' +
         '<div class="gpa"><button type="submit" class="btn sm primary">Plan it</button><button type="button" class="btn sm quiet" data-plan-cancel>Cancel</button>' +
         '<button type="button" class="lnk" data-plan-more>More options</button></div>' +
         '<p class="gperr" role="alert" hidden></p></form>';
+    },
+
+    // The plan form, at the top of the day's card, wherever it was opened
+    // from: the day's own game night button, Who's free, or the best-times view.
+    _planSlotHTML: function (d) {
+      var iso = this._realIso(d.y, d.m, d.d);
+      return iso && this._planFor && this._planFor.iso === iso ? this._planFormHTML(iso, this._planFor.start) : '';
+    },
+
+    // The day's own game night button, an icon in the card's top edge: plan a
+    // night on any day from today on, at any time, whoever is free.
+    _planIconHTML: function (d) {
+      if (!this.showNights || this.role < 2) return '';
+      var iso = this._realIso(d.y, d.m, d.d);
+      if (!iso || iso < (this._todayIso() || localIso(new Date()))) return '';
+      var open = !!(this._planFor && this._planFor.iso === iso);
+      return '<button type="button" class="ico gnplanico" data-plan-icon="' + esc(iso) + '" aria-expanded="' + open + '" aria-label="Plan a game night on this day" title="Plan a game night"><span class="gnico" aria-hidden="true"></span></button>';
+    },
+
+    // Where planning starts on a day: its best free hour, else 7pm.
+    _planStartFor: function (iso) {
+      var data = this.freeByDate[iso], w = data && data.total ? this._bestWindow(data, 1) : null;
+      return w ? w.start : 19;
+    },
+
+    // A warning, never a block: how many people said they're free at the
+    // time picked. Empty when everyone is, or when Who's free isn't known.
+    _freeWarn: function (iso, hhmm) {
+      var data = this.freeByDate && this.freeByDate[iso], hour = parseInt(String(hhmm || '').slice(0, 2), 10);
+      if (!data || !data.total || !data.hours || isNaN(hour)) return '';
+      var n = data.hours[hour] || 0;
+      if (n >= data.total) return '';
+      var min = hour * 60 + (parseInt(String(hhmm).slice(3, 5), 10) || 0), at = ampm(min);
+      if (!n) return 'Nobody has said they’re free at ' + at + '. You can still plan it.';
+      // The Director's view knows who: name them rather than count them.
+      if (data.detail && data.members.length) {
+        var busy = [], quiet = [];
+        data.members.forEach(function (mem) {
+          if (!mem.answered) { quiet.push(mem.name); return; }
+          var free = !mem.off && mem.segs.some(function (sg) { return sg[0] <= min && min < sg[1]; });
+          if (!free) busy.push(mem.name);
+        });
+        var parts = [];
+        if (busy.length) parts.push(nameList(busy) + (busy.length === 1 ? ' isn’t' : ' aren’t') + ' free at ' + at);
+        if (quiet.length) parts.push(nameList(quiet) + (quiet.length === 1 ? ' hasn’t' : ' haven’t') + ' given hours');
+        if (parts.length) return parts.join(', and ') + '. You can still plan it.';
+      }
+      return 'Only ' + n + ' of ' + data.total + ' are free at ' + at + '. You can still plan it.';
     },
 
     // What a planned night sends: the create route's own form fields.
@@ -5481,11 +5544,211 @@
         '</button>';
     },
 
+    // --------------------------------------------------------------
+    // Moving a game night by dragging its die to another day of the month.
+    // Pointer events, so a finger works as well as a mouse; a press that
+    // doesn't travel stays a click and opens the day as before. Dropping
+    // opens a small card on the new day: the start time, a warning when
+    // fewer people are free, and This night only / Every week for a
+    // repeating night. Only those who may edit game nights can drag.
+    // --------------------------------------------------------------
+    _gnDragWire: function () {
+      var self = this, drag = null;
+      function dayAt(x, y) {
+        var el = document.elementFromPoint(x, y), day = el && el.closest ? el.closest('.day[data-key]') : null;
+        return day && self.stageEl.contains(day) ? day : null;
+      }
+      function mark(day) {
+        if (drag.over === day) return;
+        if (drag.over) drag.over.classList.remove('gndrop', 'gnnodrop');
+        drag.over = day;
+        if (day && day !== drag.from) day.classList.add(self._gnCanDropOn(day.dataset.key, drag.night) ? 'gndrop' : 'gnnodrop');
+      }
+      function end(e, drop) {
+        if (!drag) return;
+        var d = drag;
+        drag = null;
+        document.removeEventListener('pointermove', move, true);
+        document.removeEventListener('pointerup', up, true);
+        document.removeEventListener('pointercancel', cancel, true);
+        if (!d.moving) return;
+        if (d.over) d.over.classList.remove('gndrop', 'gnnodrop');
+        self._gnDragDone = true;
+        setTimeout(function () { self._gnDragDone = false; }, 400);
+        var ok = drop && d.over && d.over !== d.from && self._gnCanDropOn(d.over.dataset.key, d.night);
+        self._gnLand(d.ghost, ok ? d.over : d.from, function () { d.from.classList.remove('gndragfrom'); });
+        if (ok) self._gnMoveOpen(d.night, d.over);
+      }
+      function move(e) {
+        if (!drag) return;
+        var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moving) {
+          if (dx * dx + dy * dy < 64) return;
+          drag.moving = true;
+          drag.from.classList.add('gndragfrom');
+          drag.ghost = drag.mk.cloneNode(true);
+          drag.ghost.className = 'gnghost';
+          drag.ghost.removeAttribute('data-ev');
+          self.calEl.appendChild(drag.ghost);
+        }
+        e.preventDefault();
+        drag.ghost.style.transform = 'translate(' + (e.clientX - 19) + 'px,' + (e.clientY - 19) + 'px)';
+        mark(dayAt(e.clientX, e.clientY));
+      }
+      function up(e) { end(e, true); }
+      function cancel(e) { end(e, false); }
+      this.stageEl.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || self._pollDraft || !self._gnCanMove()) return;
+        var mk = e.target.closest('.gndie .gnm'), from = mk && mk.closest('.day[data-key]');
+        if (!from || from.classList.contains('past')) return;
+        var night = self._findNight(mk.dataset.ev);
+        if (!night || night.past) return;
+        drag = { mk: mk, from: from, night: night, x: e.clientX, y: e.clientY, moving: false, over: null };
+        document.addEventListener('pointermove', move, true);
+        document.addEventListener('pointerup', up, true);
+        document.addEventListener('pointercancel', cancel, true);
+      });
+      // A die being dragged must not also start the browser's own drag.
+      this.stageEl.addEventListener('dragstart', function (e) { if (e.target.closest && e.target.closest('.gndie')) e.preventDefault(); });
+      // Escape ends only the drag; the open day card stays, so it is caught
+      // before the card's own Escape handler sees it.
+      this._gnDragEsc = function (e) {
+        if (!drag || e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        end(e, false);
+      };
+      document.addEventListener('keydown', this._gnDragEsc, true);
+      // A widget torn down mid-drag lets go of the document listeners.
+      this._gnDragEnd = function () {
+        if (!drag) return;
+        var d = drag;
+        if (d.ghost) d.ghost.remove();
+        d.from.classList.remove('gndragfrom');
+        if (d.over) d.over.classList.remove('gndrop', 'gnnodrop');
+        d.moving = false;
+        end(null, false);
+      };
+    },
+
+    // The ghost drops into place: onto the day it was let go over, or back
+    // to where it came from, then goes. At once without motion, or when a
+    // teardown has taken the day away.
+    _gnLand: function (ghost, day, done) {
+      var die = day && day.querySelector ? day.querySelector('.gndie') || day : null;
+      var r = die && die.getBoundingClientRect ? die.getBoundingClientRect() : null;
+      if (!ghost || !r || reducedMotion()) { if (ghost) ghost.remove(); done(); return; }
+      ghost.classList.add('gnland');
+      ghost.style.transform = 'translate(' + (r.left + r.width / 2 - 19) + 'px,' + (r.top + r.height / 2 - 19) + 'px)';
+      setTimeout(function () { ghost.remove(); done(); }, 200);
+    },
+
+    _gnCanMove: function () { return this.showNights && this.role >= 2 && !this._players; },
+
+    // A night can land on any day from today on that doesn't already hold
+    // the same game night.
+    _gnCanDropOn: function (key, night) {
+      var d = parseDayKey(key), iso = d && this._realIso(d.y, d.m, d.d);
+      if (!iso || iso < (this._todayIso() || localIso(new Date()))) return false;
+      return !night || !this.nightsOnDay(d.y, d.m, d.d).some(function (n) { return n.sessionId === night.sessionId; });
+    },
+
+    // The move card. From a drop it moves to the day let go on; from the
+    // keyboard ("Move this night") pick is set and the card asks for the day.
+    _gnMoveOpen: function (night, dayEl, pick) {
+      var d = !pick && parseDayKey(dayEl.dataset.key), to = pick ? night.date : this._realIso(d.y, d.m, d.d);
+      var at = night.time ? String(night.time).slice(0, 5) : '', z = zoneAbbr(night.tz || this.calZone, to);
+      var rep = !!night.recurring, every = this._gnEveryLabel(night);
+      this._popBtn = dayEl;
+      this.popEl.innerHTML = '<div class="crease"><span>Move ' + esc(night.name) + '</span><button type="button" class="x" data-close aria-label="Close">✕</button></div>' +
+        '<form class="gnmove" data-gnmove-form data-sid="' + esc(night.sessionId) + '" data-from="' + esc(night.date) + '" data-to="' + esc(to) + '"' + (rep ? ' data-only="1"' : '') + ' novalidate>' +
+          '<div class="gmh">To ' + esc(realDateWords(to)) + '</div>' +
+          (pick ? '<label class="fld"><span>Day</span><input type="date" name="date" value="' + esc(to) + '" min="' + esc(this._todayIso() || localIso(new Date())) + '"></label>' : '') +
+          '<label class="fld"><span>Starts' + (z ? ' (' + esc(z) + ')' : '') + '</span><input type="time" name="time" value="' + esc(at) + '"></label>' +
+          '<p class="gpwarn" role="status">' + esc(this._freeWarn(to, at)) + '</p>' +
+          '<p class="gpn">' + (rep ? 'This night only moves ' + esc(realDateWords(night.date)) + '; the rest of the series stays. ' + esc(every) + ' moves the whole series by the same number of days.'
+            : 'Everyone who answered is asked to check again.') + '</p>' +
+          '<p class="gperr" role="alert" hidden></p>' +
+          '<div class="gpa">' + (rep
+            ? '<button type="button" class="btn sm primary" data-gnmove="one" data-working-label="Moving…">This night only</button><button type="button" class="btn sm" data-gnmove="all" data-working-label="Moving…">' + esc(every) + '</button>'
+            : '<button type="button" class="btn sm primary" data-gnmove="all" data-working-label="Moving…">Move it</button>') +
+          '<button type="button" class="btn sm quiet" data-close>Cancel</button></div>' +
+        '</form>';
+      growOpen(this.popEl, dayEl, this.calEl);
+      this._updateScrim();
+      var self = this;
+      setTimeout(function () { var b = self.popEl.querySelector(pick ? 'input[name="date"]' : '[data-gnmove]'); if (b) b.focus({ preventScroll: true }); }, reducedMotion() ? 20 : 230);
+    },
+
+    // The button that moves a whole series, named for how often it repeats.
+    _gnEveryLabel: function (night) {
+      var n = +night.recurrenceInterval || 0;
+      switch (night.recurrenceType) {
+        case 'biweekly': return 'Every 2 weeks';
+        case 'monthly': return 'Every month';
+        case 'custom': return n > 1 ? 'Every ' + n + ' weeks' : 'Every week';
+        case 'weekly': return 'Every week';
+        default: return 'Whole series';
+      }
+    },
+
+    // Days between two real dates, for moving a whole series.
+    _isoShift: function (iso, days) {
+      var p = iso.split('-'), t = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + days));
+      return t.getUTCFullYear() + '-' + pad2(t.getUTCMonth() + 1) + '-' + pad2(t.getUTCDate());
+    },
+    _isoDays: function (a, b) {
+      var pa = a.split('-'), pb = b.split('-');
+      return Math.round((Date.UTC(+pb[0], +pb[1] - 1, +pb[2]) - Date.UTC(+pa[0], +pa[1] - 1, +pa[2])) / 86400000);
+    },
+
+    _gnMoveSave: function (form, how, btn) {
+      if (!form || form.dataset.busy) return;
+      var self = this, night = null, sid = form.dataset.sid, from = form.dataset.from, to = form.dataset.to;
+      this.nightsFor(this.view.y, this.view.m).forEach(function (n) { if (n.sessionId === sid && n.date === from) night = n; });
+      var time = form.elements.time.value, err = form.querySelector('.gperr');
+      if (to < (this._todayIso() || localIso(new Date()))) {
+        err.textContent = 'Pick today or a later day.';
+        err.hidden = false;
+        return;
+      }
+      var base = '/campaigns/' + encodeURIComponent(this.campaignId) + '/sessions/' + encodeURIComponent(sid), req;
+      if (how === 'one') {
+        req = Chronicle.apiFetch(base + '/move-night', { method: 'POST', body: { occurrenceDate: from, date: to, time: time } });
+      } else {
+        var start = night && night.recurring ? this._isoShift(night.seriesDate || from, this._isoDays(from, to)) : to;
+        var body = { scheduled_date: start };
+        if (time && time !== (night && night.time ? String(night.time).slice(0, 5) : '')) {
+          body.scheduled_time = time;
+          if (night && night.tz) body.scheduled_tz = night.tz;
+        }
+        req = Chronicle.apiFetch(base, { method: 'PUT', body: body });
+      }
+      form.dataset.busy = '1';
+      var work = function (on) { if (btn && window.Chronicle && Chronicle.working) Chronicle.working(btn, on); };
+      $$('button, input', form).forEach(function (c) { if (c !== btn) c.disabled = true; });
+      work(true);
+      req.then(function (resp) {
+        if (!resp.ok) return resp.json().catch(function () { return {}; }).then(function (j) { return Promise.reject(j && j.error); });
+        work(false);
+        self.closePop();
+        self.say(how === 'one' ? 'Moved this night. Everyone has been asked if they can come.' : 'Game night moved.');
+        return self.reloadNights(to);
+      }).catch(function (msg) {
+        delete form.dataset.busy;
+        work(false);
+        $$('button, input', form).forEach(function (c) { c.disabled = false; });
+        err.textContent = (typeof msg === 'string' && msg) || 'That game night could not be moved. Try again.';
+        err.hidden = false;
+      });
+    },
+
     // A day's game nights: the d20 in the middle of the grid's cell.
     _gnDiceHTML: function (y, m, d) {
       var self = this, nights = this.nightsOnDay(y, m, d);
       if (!nights.length) return '';
-      return '<div class="gndie">' + nights.slice(0, 2).map(function (n) {
+      // Only someone who can move a night loses the browser's touch scrolling on it.
+      return '<div class="gndie' + (this._gnCanMove() ? ' gnmovable' : '') + '">' + nights.slice(0, 2).map(function (n) {
         return '<span class="mk gnm" data-ev="' + esc(self._gnId(n)) + '" title="' + esc(n.name) + '"><span class="gnart" aria-hidden="true"></span></span>';
       }).join('') + '</div>';
     },
@@ -6068,7 +6331,10 @@
       });
       this.scrimEl.addEventListener('click', function () { self.closeAllPanels(); });
 
+      this._gnDragWire();
       this.stageEl.addEventListener('click', function (e) {
+        // A game night just dropped on another day: its card opens, not the day.
+        if (self._gnDragDone) { self._gnDragDone = false; return; }
         // While a poll's days are being picked, a day is picked, not opened.
         if (self._pollDraft) {
           var pick = e.target.closest('.day');
@@ -6124,6 +6390,12 @@
       pollBar.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); self._pollEnd(); }
       });
+      this.wingEl.addEventListener('input', function (e) {
+        var form = e.target.name === 'time' && e.target.closest('[data-plan-form]');
+        if (!form) return;
+        var warn = form.querySelector('.gpwarn');
+        if (warn) warn.textContent = self._freeWarn(form.dataset.planForm, e.target.value);
+      });
       this.wingEl.addEventListener('submit', function (e) {
         var form = e.target.closest('[data-plan-form]');
         if (form) { e.preventDefault(); self._submitPlan(form); return; }
@@ -6135,6 +6407,10 @@
         if (roll) { self._toggleRoll(roll); return; }
         var plan = e.target.closest('[data-plan]');
         if (plan) { self._openPlan(plan.dataset.plan, parseInt(plan.dataset.planAt, 10) || 19); return; }
+        var mvWord = e.target.closest('[data-gn-move]'), mvBox = mvWord && mvWord.closest('[data-ev]');
+        if (mvBox) { var mvNight = self._findNight(mvBox.dataset.ev); if (mvNight) self._gnMoveOpen(mvNight, mvWord, true); return; }
+        var planIcon = e.target.closest('[data-plan-icon]');
+        if (planIcon) { self._openPlan(planIcon.dataset.planIcon, self._planStartFor(planIcon.dataset.planIcon)); return; }
         if (e.target.closest('[data-plan-cancel]')) { self._closePlan(); return; }
         if (e.target.closest('[data-pl-mine]')) { self.openPlanner({ paint: true }); return; }
         if (self._myDayClick(e)) return;
@@ -6213,11 +6489,24 @@
       });
       this.popEl.addEventListener('click', function (e) {
         if (e.target.closest('[data-close]')) { self.closePop(); return; }
+        var how = e.target.closest('[data-gnmove]');
+        if (how) { self._gnMoveSave(how.closest('[data-gnmove-form]'), how.dataset.gnmove, how); return; }
         var to = e.target.closest('[data-party-to]');
         if (to) { self._moveParty(to.dataset.partyTo, false); return; }
         if (e.target.closest('[data-party-clear]')) self._moveParty('', true);
       });
+      this.popEl.addEventListener('input', function (e) {
+        var form = e.target.closest && e.target.closest('[data-gnmove-form]');
+        if (!form) return;
+        if (e.target.name === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
+          form.dataset.to = e.target.value;
+          form.querySelector('.gmh').textContent = 'To ' + realDateWords(e.target.value);
+        }
+        form.querySelector('.gpwarn').textContent = self._freeWarn(form.dataset.to, form.elements.time.value);
+      });
       this.popEl.addEventListener('submit', function (e) {
+        var mv = e.target.closest('[data-gnmove-form]');
+        if (mv) { e.preventDefault(); self._gnMoveSave(mv, mv.dataset.only ? 'one' : 'all'); return; }
         var form = e.target.closest('[data-today-form]');
         if (!form) return;
         e.preventDefault();
@@ -6796,12 +7085,12 @@
       // first, then its moons.
       var moonCount = (cal.moons || []).length;
       return '<div class="leaf lf1"><div class="grab" aria-hidden="true"></div>' +
-          '<div class="crease"><span>Day</span><button type="button" class="x" data-close aria-label="Close">✕</button></div>' +
+          '<div class="crease"><span>Day</span>' + this._planIconHTML(d) + '<button type="button" class="x" data-close aria-label="Close">✕</button></div>' +
           '<div class="wb wbh"><h3 class="wdate">' + esc(label) + '</h3>' + (isForecast ? '<span class="wxtag fctag">Forecast</span>' : '') +
           (this.canAuthorDmOnly && this.skyDock ? '<button type="button" class="skyday" data-sky-day><i class="fa-solid fa-cloud-sun"></i>See this day’s sky</button>' : '') +
           (weatherFact ? '<div class="facts">' + weatherFact + '</div>' : '') + '</div>' +
         '</div>' +
-        '<div class="leaf lf2"><div class="lscroll"><div class="wb wbr">' + placeListHTML(placeRows) + gnHTML + this._freeWingHTML(d) +
+        '<div class="leaf lf2"><div class="lscroll"><div class="wb wbr">' + this._planSlotHTML(d) + placeListHTML(placeRows) + gnHTML + this._freeWingHTML(d) +
           (evHTML ? '<div class="sect">' + (evs.length + gone.length > 1 ? (evs.length + gone.length) + ' events' : 'Events') + '</div>' +
           '<div class="evlist">' + evHTML + '</div>' : '') +
           this._gnAddHTML(d) + (this.canEdit ? this._addRowHTML() : '') +

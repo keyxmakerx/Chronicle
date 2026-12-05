@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 # A new push to a pull request cancels that PR's run still in progress, so a
 # burst of fixes does not queue behind runs nobody will read. On main a run in
@@ -247,6 +246,22 @@ jobs:
       - name: Every JS test file is in one group
         if: matrix.group == 'general'
         run: ./tools/js-test-files.sh --check
+
+      # Some browser tests in the general group render their page by running
+      # a Go test, and the generated *_templ.go files are gitignored, so that
+      # group needs Go and a templ generate like the Go jobs.
+      - uses: actions/setup-go@v7
+        if: matrix.group == 'general'
+        with:
+          go-version: '1.27'
+
+      - name: Install templ
+        if: matrix.group == 'general'
+        run: go install github.com/a-h/templ/cmd/templ@v0.3.1100
+
+      - name: Generate templ files
+        if: matrix.group == 'general'
+        run: templ generate
 
       - name: Install Playwright and Chromium
         # The browser tests (sidebar, calendar, diagram sanitizer, dice, …)
@@ -692,6 +707,10 @@ jobs:
     needs: [test, js, lint, security]
     # Only push images on main branch pushes, tags, or manual dispatch — not PRs.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # The only job that writes to the registry; every other job stays read-only.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
 

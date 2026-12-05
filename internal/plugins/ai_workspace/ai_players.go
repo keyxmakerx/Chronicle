@@ -127,6 +127,9 @@ func playerKeyLine(k connector.KeyRow) string {
 	app := appName(&k.Connection)
 	switch {
 	case k.PausedAt != nil:
+		if k.PausedLevel == connector.PauseAdmin {
+			return app + " · paused by a site admin"
+		}
 		return app + " · paused by you"
 	case k.LastUsedAt == nil:
 		return app + " · not used yet"

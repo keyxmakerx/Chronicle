@@ -1,0 +1,11 @@
+{
+  "name": "Night Parcel Office",
+  "type": "location",
+  "description": "A relay office for deliveries that only move between the changing of the night watch. Clerk Elra Rook asks for the recipient’s mark instead of a name. The table can track a missing parcel through its receipt, the route it was due to take, or the clerk’s account of the last watch.",
+  "viewBox": [
+    0,
+    0,
+    240,
+    236
+  ]
+}

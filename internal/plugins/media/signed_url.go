@@ -77,6 +77,37 @@ func (s *URLSigner) Sign(fileID, viewer string, ttl time.Duration) string {
 	return fmt.Sprintf("/media/%s?expires=%d&sig=%s", fileID, expires, sig)
 }
 
+// LoopPathPrefix is where a token loop is served. A loop has no route under
+// /media/:id, so a link to it is always minted with this prefix.
+const LoopPathPrefix = "/media/loops/"
+
+// SignLoop is Sign for a token loop: the same signature (file, viewer, expiry),
+// on the loop's own path. Verify accepts it unchanged, and the loop route
+// refuses any file that is not a loop, so the path is what keeps a link for a
+// picture from opening a loop and the reverse.
+func (s *URLSigner) SignLoop(fileID, viewer string, ttl time.Duration) string {
+	expires := time.Now().Add(ttl).Unix()
+	sig := s.computeSignature(fileID, viewer, expires)
+	return fmt.Sprintf("%s%s?expires=%d&sig=%s", LoopPathPrefix, fileID, expires, sig)
+}
+
+// SignFile signs the right path for the file: the loop route for a token loop,
+// /media/:id for everything else.
+func (s *URLSigner) SignFile(file *MediaFile, viewer string, ttl time.Duration) string {
+	if file.IsTokenLoop() {
+		return s.SignLoop(file.ID, viewer, ttl)
+	}
+	return s.Sign(file.ID, viewer, ttl)
+}
+
+// UnsignedPath is the link used when signing is off (dev, tests).
+func UnsignedPath(file *MediaFile) string {
+	if file.IsTokenLoop() {
+		return LoopPathPrefix + file.ID
+	}
+	return "/media/" + file.ID
+}
+
 // SignThumb generates a signed URL path for a media thumbnail, viewer-bound
 // exactly like Sign.
 func (s *URLSigner) SignThumb(fileID, size, viewer string, ttl time.Duration) string {

@@ -1,12 +1,14 @@
 package extensions
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
@@ -121,8 +123,7 @@ func (h *WASMHandler) CallWASMPlugin(c *echo.Context) error {
 		return apperror.NewForbidden("extension not enabled for this campaign")
 	}
 
-	// Set campaign context for host functions.
-	ctx := WithCampaignID(c.Request().Context(), cc.Campaign.ID)
+	ctx := h.callContext(c, cc)
 	ctx = WithExtensionID(ctx, extID)
 
 	resp, err := h.manager.Call(ctx, extID, slug, req.Function, req.Input)
@@ -131,6 +132,14 @@ func (h *WASMHandler) CallWASMPlugin(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, resp)
+}
+
+// callContext is the context host functions run under: the campaign the call
+// is for and the member making it, so a host call never does more than that
+// member could (a Scribe is not run as the owner).
+func (h *WASMHandler) callContext(c *echo.Context, cc *campaigns.CampaignContext) context.Context {
+	ctx := WithCampaignID(c.Request().Context(), cc.Campaign.ID)
+	return WithCaller(ctx, Caller{UserID: auth.GetUserID(c), VisibilityRole: int(cc.VisibilityRole())})
 }
 
 // ListCampaignWASMPlugins returns WASM plugins available for a campaign

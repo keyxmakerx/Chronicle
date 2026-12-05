@@ -78,8 +78,29 @@
   // argsText reads a When's or Then's args back through its catalog fields.
   function argsText(fields, args) {
     var a = args || {};
-    return (fields || []).filter(function (f) { return a[f.name] != null && a[f.name] !== ''; })
-      .map(function (f) { return f.label + ' ' + a[f.name]; }).join(', ');
+    return (fields || []).filter(function (f) { return a[f.name] != null && a[f.name] !== '' && !(Array.isArray(a[f.name]) && !a[f.name].length); })
+      .map(function (f) { return Array.isArray(a[f.name]) ? listText(a[f.name]) : f.label + ' ' + a[f.name]; }).join(', ');
+  }
+
+  // listText reads a list-type arg (a card's several sheet effects) as words:
+  // "stamina_current +5, conditions_json dazed". The inspector shows it and the
+  // card's own editor changes it.
+  function listText(list) {
+    return (list || []).map(function (e) {
+      if (!e || typeof e !== 'object') return String(e);
+      var by = e.by == null ? '' : (e.by > 0 ? '+' : '') + e.by;
+      return [e.field, by || e.condition].filter(Boolean).join(' ');
+    }).join(', ');
+  }
+
+  // listField is the action's list-type field that holds something in args, or
+  // null: while it does, the step's single-value fields are not offered.
+  function listField(defn, args) {
+    var hit = null;
+    ((defn && defn.fields) || []).forEach(function (f) {
+      if (f.type === 'list' && args && Array.isArray(args[f.name]) && args[f.name].length) hit = f;
+    });
+    return hit;
   }
 
   // compatible lists the recipe's parts an event or action can use.
@@ -244,6 +265,8 @@
   function saysText(act, d, tp) {
     if (!act || !act.says) return '';
     var args = (d && d.args) || {};
+    var list = listField(act, args);
+    if (list) return act.label + ': ' + listText(args[list.name]);
     return act.says.replace(/\{([^{}]*)\}/g, function (_, slot) {
       if (slot === 'part') return tp ? tp.label : '';
       return args[slot] == null ? '' : String(args[slot]);
@@ -388,7 +411,7 @@
   }
 
   var H = {
-    partKey: partKey, startArgs: startArgs, freeSpot: freeSpot, cardsOf: cardsOf, edgesOf: edgesOf, shapeText: shapeText, argsText: argsText,
+    partKey: partKey, startArgs: startArgs, freeSpot: freeSpot, cardsOf: cardsOf, edgesOf: edgesOf, shapeText: shapeText, argsText: argsText, listText: listText, listField: listField,
     compatible: compatible, removePart: removePart, defaultData: defaultData,
     bounds: bounds, clampV: clampV, nowText: nowText, simStart: simStart, simSync: simSync, simFire: simFire,
     simRunWaiting: simRunWaiting, simNudge: simNudge, simSetTo: simSetTo, firable: firable, whenText: whenText, saysText: saysText,
@@ -667,7 +690,7 @@
       return chip(e.label, 'fa-bolt', function () { addRule(S, e); });
     }));
     group(lib, 'Then', 'Adds a step to the selected rule.', actions.map(function (a) {
-      return chip(a.label, 'fa-arrow-right', function () { addStep(S, a); });
+      return chip(a.label, a.gate ? 'fa-check' : 'fa-arrow-right', function () { addStep(S, a); });
     }));
   }
 
@@ -771,7 +794,9 @@
       return { kind: 'When', icon: 'fa-bolt', title: ev ? ev.label : rule.when.event, body: lines.filter(Boolean).join('\n'), warn: !rule.then.length };
     }
     var d = rule.then[c.step], act = def(S, 'actions', d.action), tp = partOf(doc, d.part);
-    return { kind: 'Then', icon: 'fa-arrow-right', title: act ? act.label : d.action,
+    // A test step reads as what it is, so a rule's "if" stands apart from what it does.
+    var gate = !!(act && act.gate);
+    return { kind: gate ? 'Only if' : 'Then', icon: gate ? 'fa-check' : 'fa-arrow-right', title: act ? act.label : d.action,
       body: [tp ? tp.label : '', argsText(act && act.fields, d.args)].filter(Boolean).join('\n') };
   }
 
@@ -986,7 +1011,11 @@
     var m = /^r(\d+)(?:\.(\d+))?$/.exec(sel), rule = m && doc.rules[+m[1]];
     if (!rule || (m[2] != null && !rule.then[+m[2]])) { S.sel = null; drawInspector(S); return; }
     if (m[2] == null) { S.inspTitle.textContent = 'When'; whenForm(S, box, +m[1], rule); }
-    else { S.inspTitle.textContent = 'Then'; thenForm(S, box, +m[1], +m[2], rule); }
+    else {
+      var sa = def(S, 'actions', rule.then[+m[2]].action);
+      S.inspTitle.textContent = sa && sa.gate ? 'Only if' : 'Then';
+      thenForm(S, box, +m[1], +m[2], rule);
+    }
   }
 
   // changed redraws what a form edit affects, leaving the form itself alone
@@ -1243,7 +1272,16 @@
   }
 
   function argFields(S, box, defn, args) {
+    var list = listField(defn, args);
     ((defn && defn.fields) || []).forEach(function (f) {
+      // A list is read-only here: the single-value fields would write beside it
+      // and the server refuses both together.
+      if (f.type === 'list' || list) {
+        if (list && f.name === list.name) {
+          box.appendChild(labelled(f.label, h('p', 'hbw-muted', listText(args[f.name]) + '. Change these on the card in the deck editor, or remove this step.')));
+        }
+        return;
+      }
       var ctl = f.type === 'whole'
         ? input('number', args[f.name], function (v) {
           var n = num(v);

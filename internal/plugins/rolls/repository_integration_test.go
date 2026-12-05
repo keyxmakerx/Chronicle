@@ -218,3 +218,134 @@ func TestRepoIntegration(t *testing.T) {
 		}
 	})
 }
+
+// A roll keeps the hero it was made for without the log naming it, and a bend
+// is one conditional update: of many at once exactly one lands.
+func TestRepoBendIntegration(t *testing.T) {
+	db := newScratchDB(t)
+	ctx := context.Background()
+	user, campaign, hero := uuid.New().String(), uuid.New().String(), uuid.New().String()
+	if _, err := db.Exec(`INSERT INTO users (id, email, display_name, password_hash) VALUES (?,?,?,?)`, user, user+"@example.test", "Ana", "x"); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO campaigns (id, name, slug, created_by) VALUES (?,?,?,?)`, campaign, "Table", campaign, user); err != nil {
+		t.Fatalf("seed campaign: %v", err)
+	}
+	repo := NewRepository(db)
+	at := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	r := Roll{ID: uuid.New().String(), CampaignID: campaign, Origin: OriginChronicle, Source: SourceTable, RollerID: user, RollerName: "Ana",
+		Label: "Might, bane", Formula: "2d10-1", Dice: []Die{{Sides: 10, Value: 4}, {Sides: 10, Value: 5}}, Modifier: -1, Total: 8,
+		Mode: ModePublic, CharacterID: hero, CreatedAt: at}
+	if _, _, err := repo.Insert(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	plain := r
+	plain.ID, plain.CharacterID = uuid.New().String(), ""
+	if _, _, err := repo.Insert(ctx, plain); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("the row keeps the hero and the log does not", func(t *testing.T) {
+		got, found, err := repo.Get(ctx, campaign, r.ID)
+		if err != nil || !found || got.CharacterID != hero || got.BentAt != nil || got.Bent != "" || len(got.Dice) != 2 {
+			t.Fatalf("get = %+v %v %v", got, found, err)
+		}
+		if got, _, _ := repo.Get(ctx, campaign, plain.ID); got.CharacterID != "" {
+			t.Fatalf("a roll with no hero reads %q", got.CharacterID)
+		}
+		if _, found, err := repo.Get(ctx, uuid.New().String(), r.ID); err != nil || found {
+			t.Fatalf("another campaign's read found %v %v", found, err)
+		}
+		rows, err := repo.List(ctx, campaign, Viewer{UserID: user, Director: true}, "", 10)
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("list = %+v %v", rows, err)
+		}
+		for _, x := range rows {
+			if x.CharacterID != "" {
+				t.Errorf("the log named hero %q", x.CharacterID)
+			}
+		}
+	})
+
+	t.Run("only one of many bends lands", func(t *testing.T) {
+		const n = 8
+		wins := make(chan int, n)
+		for i := 0; i < n; i++ {
+			go func(i int) {
+				a := amendment{Dice: []Die{{Sides: 10, Value: 4}, {Sides: 10, Value: 5}}, Modifier: 3, Total: 12, Formula: "2d10+3",
+					Label: "Might, edge", Note: "Card " + string(rune('A'+i)) + ": bane turned into an edge", At: at.Add(time.Minute),
+					Before: bentBefore{Total: 8, Label: "Might, bane", Formula: "2d10-1"}, ByCopy: "copy-" + string(rune('A'+i))}
+				won, err := repo.Bend(ctx, campaign, r.ID, a)
+				if err != nil {
+					t.Error(err)
+				}
+				if won {
+					wins <- i
+				}
+			}(i)
+		}
+		time.Sleep(500 * time.Millisecond)
+		close(wins)
+		var winners []int
+		for w := range wins {
+			winners = append(winners, w)
+		}
+		if len(winners) != 1 {
+			t.Fatalf("%d bends landed, want 1", len(winners))
+		}
+		got, _, _ := repo.Get(ctx, campaign, r.ID)
+		if got.BentAt == nil || got.Total != 12 || got.Formula != "2d10+3" || got.Label != "Might, edge" || got.Modifier != 3 {
+			t.Fatalf("stored = %+v", got)
+		}
+		if want := "Card " + string(rune('A'+winners[0])) + ": bane turned into an edge"; got.Bent != want {
+			t.Errorf("note = %q, want the winner's %q", got.Bent, want)
+		}
+		if got.BentByCopy != "copy-"+string(rune('A'+winners[0])) || got.BentBefore == nil || got.BentBefore.Label != "Might, bane" || got.BentBefore.Total != 8 {
+			t.Errorf("the winner's copy and the roll as it fell read back as %q and %+v", got.BentByCopy, got.BentBefore)
+		}
+		var before string
+		if err := db.QueryRow(`SELECT bent_before FROM campaign_rolls WHERE id = ?`, r.ID).Scan(&before); err != nil || before == "" {
+			t.Errorf("the roll as it fell was not kept: %q %v", before, err)
+		}
+		rows, _ := repo.List(ctx, campaign, Viewer{UserID: user}, "", 10)
+		seen := false
+		for _, x := range rows {
+			if x.ID == r.ID {
+				seen = x.Bent == got.Bent
+			}
+		}
+		if !seen {
+			t.Error("the log does not carry the bend's note")
+		}
+		if won, err := repo.Bend(ctx, campaign, r.ID, amendment{At: at}); err != nil || won {
+			t.Errorf("a later bend: won %v err %v", won, err)
+		}
+		if won, err := repo.Bend(ctx, uuid.New().String(), plain.ID, amendment{At: at}); err != nil || won {
+			t.Errorf("another campaign's bend: won %v err %v", won, err)
+		}
+	})
+
+	t.Run("the migration goes down and up again, twice", func(t *testing.T) {
+		down, err := MigrationsFS.ReadFile("migrations/004_roll_bend.down.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, err := MigrationsFS.ReadFile("migrations/004_roll_bend.up.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range []struct {
+			name string
+			sql  []byte
+		}{{"down", down}, {"down again", down}, {"up", up}, {"up again", up}} {
+			if _, err := db.Exec(string(step.sql)); err != nil {
+				t.Fatalf("%s: %v", step.name, err)
+			}
+		}
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'campaign_rolls'
+			AND column_name IN ('character_id','bent_at','bent_note','bent_before')`).Scan(&n); err != nil || n != 4 {
+			t.Fatalf("columns after up: %d %v", n, err)
+		}
+	})
+}

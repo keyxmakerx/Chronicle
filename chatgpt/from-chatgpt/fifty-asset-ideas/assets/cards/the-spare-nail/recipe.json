@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "Small Mercies",
+    "kind": "party",
+    "look": {
+      "shape": "small",
+      "border": "line",
+      "window": "square",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "check",
+        "colour": "umber",
+        "sign": "crown",
+        "words": "Small Mercies"
+      },
+      "kinds": [
+        {
+          "key": "resource",
+          "name": "Resource",
+          "colour": "umber",
+          "sign": "square"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "The Spare Nail",
+    "kindKey": "resource",
+    "corner": "03",
+    "words": "Name a minor repair you prepared for. Tell the table what you brought. With the Director’s agreement, it holds for this scene and you can leave a note for whoever fixes it next.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": true
+  }
+}

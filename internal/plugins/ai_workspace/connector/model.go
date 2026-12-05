@@ -47,9 +47,57 @@ type Connection struct {
 	// PausedAt is set while the owner has paused the key; it is refused
 	// until they resume it.
 	PausedAt *time.Time
+	// PausedBy and PausedLevel say who paused the key and from what standing,
+	// so a resume can be refused to anyone below them. Both are empty on a
+	// pause made before they were kept, and while the key is not paused.
+	PausedBy    string
+	PausedLevel PauseLevel
 	// ForPlayer marks a key a player made: it reads as that player, works
 	// only while players may use AI, and its requests wait for the player.
 	ForPlayer bool
+}
+
+// PauseLevel is the standing a pause was made from. A pause can be lifted only
+// from the same standing or a higher one, so an owner cannot undo a site
+// admin's pause and a player cannot undo their owner's.
+type PauseLevel string
+
+const (
+	// PauseSelf: the key's holder paused their own key.
+	PauseSelf PauseLevel = "self"
+	// PauseOwner: the campaign's owner paused someone else's key.
+	PauseOwner PauseLevel = "owner"
+	// PauseAdmin: a site admin paused the key.
+	PauseAdmin PauseLevel = "admin"
+)
+
+// rank orders the levels. An unknown or empty level (a pause made before the
+// level was kept) ranks as the owner's: the owner or an admin may lift it, the
+// key's holder may not, since we can't tell they paused it themselves.
+func (l PauseLevel) rank() int {
+	switch l {
+	case PauseSelf:
+		return 1
+	case PauseAdmin:
+		return 3
+	}
+	return 2
+}
+
+// CanLift reports whether someone standing at by may resume a pause made at l.
+func (l PauseLevel) CanLift(by PauseLevel) bool { return by.rank() >= l.rank() }
+
+// Pause is one pause being recorded: when, by whom and from what standing.
+type Pause struct {
+	At    time.Time
+	By    string
+	Level PauseLevel
+}
+
+// ResumableBy reports whether someone standing at by may resume the key. A key
+// that is not paused has nothing to lift.
+func (c *Connection) ResumableBy(by PauseLevel) bool {
+	return c.PausedAt == nil || c.PausedLevel.CanLift(by)
 }
 
 // Expired reports whether the key has run out at now.

@@ -259,6 +259,39 @@ func TestCommit_ExplicitOverrideWinsOverCampaignDefault(t *testing.T) {
 	}
 }
 
+// TestCommit_PrivacyChosenOnlyWhenStated: a page whose visibility the AI or
+// the reviewer stated keeps it; one with no visibility leaves the choice to the
+// category's setting for new pages.
+func TestCommit_PrivacyChosenOnlyWhenStated(t *testing.T) {
+	tests := []struct {
+		name       string
+		visibility string
+		wantChosen bool
+	}{
+		{"no visibility", "", false},
+		{"public", "public", true},
+		{"private", "private", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeCreator{
+				types: []entities.EntityType{{ID: 1, Name: "Creature", Slug: "creature", Enabled: true}},
+			}
+			_, err := NewCommitter(f).Commit(context.Background(), "camp-1", CommitInput{
+				OwnerID:   "u-1",
+				Pages:     []ParsedPage{page("Ogre", "creature", "Body.")},
+				Decisions: []RowDecision{decision(true, "Ogre", "creature", tt.visibility, "rename")},
+			})
+			if err != nil {
+				t.Fatalf("Commit: %v", err)
+			}
+			if got := f.createCalls[0].PrivacyChosen; got != tt.wantChosen {
+				t.Errorf("PrivacyChosen = %v, want %v", got, tt.wantChosen)
+			}
+		})
+	}
+}
+
 // TestCommit_RenameOnConflict appends "(Imported)" + slug-dedup
 // loop. Mirrors entities.Clone's "(Copy)" pattern.
 func TestCommit_RenameOnConflict(t *testing.T) {
@@ -327,8 +360,8 @@ func TestCommit_UpdatePreservesExistingNameAndID(t *testing.T) {
 	}
 	c := NewCommitter(f)
 	res, err := c.Commit(context.Background(), "camp-1", CommitInput{
-		OwnerID: "u-1",
-		Pages:   []ParsedPage{page("Lyra Vance", "character", "# Lyra\n\nNew body.")},
+		OwnerID:   "u-1",
+		Pages:     []ParsedPage{page("Lyra Vance", "character", "# Lyra\n\nNew body.")},
 		Decisions: []RowDecision{decision(true, "Lyra Vance", "character", "private", "update")},
 	})
 	if err != nil {

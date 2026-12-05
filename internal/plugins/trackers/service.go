@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
@@ -69,6 +71,10 @@ type Service interface {
 	// Pages lists the pages that have trackers, by name, for the DM
 	// Screen's Homebrew drawer.
 	Pages(ctx context.Context, campaignID string, v Viewer) ([]PageRef, error)
+	// Board is every tracker v may see across the campaign, grouped by page,
+	// for a client that shows the whole table at once. It asks Page for each
+	// page, so v's own visibility rules decide what is in it.
+	Board(ctx context.Context, campaignID string, v Viewer) ([]BoardPage, error)
 }
 
 // Change is a tracker moving from one value to another. Owner is "" for a
@@ -1147,4 +1153,38 @@ func (g *grantFilter) GetTracker(ctx context.Context, campaignID, id string) (Tr
 func (g *grantFilter) TrackerForKind(ctx context.Context, campaignID, entityID, kindID string) (Tracker, bool, error) {
 	t, found, err := g.Repository.TrackerForKind(ctx, campaignID, entityID, kindID)
 	return g.one(ctx, campaignID, t, found, err)
+}
+
+// Board lists, page by page, the trackers v may see. Which pages have trackers
+// is the Director's own list (it names nothing v may not open, since each page
+// is then read as v); every page is then read through Page, so the hidden-page
+// and hidden-tracker rules live in one place. A page v cannot open is skipped,
+// not an error: to v it does not exist. The log is left out because a board
+// shows current state; LogCount still says how many lines there are.
+func (s *service) Board(ctx context.Context, campaignID string, v Viewer) ([]BoardPage, error) {
+	refs, err := s.Pages(ctx, campaignID, Viewer{UserID: v.UserID, Director: true})
+	if err != nil {
+		return nil, err
+	}
+	out := []BoardPage{}
+	for _, ref := range refs {
+		pv, err := s.Page(ctx, campaignID, ref.ID, v)
+		if err != nil {
+			var ae *apperror.AppError
+			if errors.As(err, &ae) && (ae.Code == http.StatusNotFound || ae.Code == http.StatusForbidden) {
+				continue
+			}
+			return nil, err
+		}
+		if len(pv.Trackers) == 0 {
+			continue
+		}
+		ts := make([]TrackerView, len(pv.Trackers))
+		for i, t := range pv.Trackers {
+			t.Log = []EntryView{}
+			ts[i] = t
+		}
+		out = append(out, BoardPage{Page: ref, Trackers: ts})
+	}
+	return out, nil
 }

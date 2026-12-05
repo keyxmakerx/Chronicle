@@ -260,6 +260,7 @@ func linkTypeOK(typeID, linkTo int, typeOf func(int) *EntityType) bool {
 // service's own writes (an era version's fields).
 type linkChecker interface {
 	checkLinkValues(ctx context.Context, e *Entity, oldData, newData map[string]any) error
+	checkTokenFields(ctx context.Context, e *Entity, oldData, incoming map[string]any) error
 }
 
 // checkFieldKinds checks a category's link, rule and calendar date fields

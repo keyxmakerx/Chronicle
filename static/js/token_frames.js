@@ -4724,20 +4724,30 @@
     // place is the starting placement for a picture: the frame on the work
     // surface and the picture filling it. Placement is always the person's;
     // this is only where it starts.
-    place: function (img) {
-      var keep = S.img; S.img = img; S.mode = 'token';
-      startPlacement('token'); fillFrame();
-      var p = copyPlace(S.token); S.img = keep; return p;
+    place: function (img, mode, aspect) {
+      var keep = S.img, m = mode === 'picture' ? 'picture' : 'token';
+      S.img = img; S.mode = m; S.aspect = aspect > 0 ? aspect : 1;
+      startPlacement(m); fillFrame();
+      var p = copyPlace(S[m]); S.img = keep; S.mode = 'token'; return p;
     },
+    // Whether a design suits a mode: the page-picture frame must be a
+    // rectangle that holds still.
+    fits: function (id, mode) { return !!BY[id] && fitsShape(BY[id], mode); },
     // render draws one token into ctx, w by h pixels. o: img (the picture),
     // place (from place, as moved), frame (a design id), colour ('' or
     // '#rrggbb'), shape ('round' or 'square'), flip, name (the storybook's
     // banner), t (seconds), still (draw a moving design as its still picture)
     // and clear (the picture's background was removed, so nothing is put behind it).
+    // mode 'picture' (with aspect, width over height) frames the whole page
+    // picture as a rectangle instead of a token.
     render: function (ctx, w, h, o) {
       if (!o || !o.img || !o.place) return;
-      S.img = o.img; S.flip = !!o.flip; S.clear = !!o.clear; S.shape = o.shape === 'square' ? 'square' : 'round'; S.token = o.place; S.mode = 'token'; S.name = o.name || '';
-      render(ctx, w, h, 'token', BY[o.frame] ? o.frame : 'none', o.t || 0, !!o.still, o.colour || '');
+      var m = o.mode === 'picture' ? 'picture' : 'token';
+      S.img = o.img; S.flip = !!o.flip; S.clear = !!o.clear; S.shape = o.shape === 'square' ? 'square' : 'round'; S[m] = o.place; S.mode = m; S.name = o.name || '';
+      if (m === 'picture') S.aspect = o.aspect > 0 ? o.aspect : 1;
+      var id = BY[o.frame] && fitsShape(BY[o.frame], m) ? o.frame : 'none';
+      render(ctx, w, h, m, id, o.t || 0, !!o.still, o.colour || '');
+      S.mode = 'token';
     },
     motion: function (on) { playing = !!on; },
     // The painted sample figure, for the previews tool.

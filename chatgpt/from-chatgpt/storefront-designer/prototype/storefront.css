@@ -1,0 +1,248 @@
+#storefront-mount {
+  --sf-accent: var(--gold, #d2b182);
+  --sf-muted: var(--soft, #b7c6ba);
+  --sf-line: var(--line, #3b5145);
+  min-width: 0;
+}
+
+#storefront-mount .sf-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.45rem, 1.35vw, .8rem);
+  margin-bottom: .85rem;
+}
+#storefront-mount .sf-preset {
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  gap: .55rem;
+  min-width: 0;
+  padding: .3rem .7rem .3rem .45rem;
+  border: 1px solid var(--sf-line);
+  border-radius: .42rem;
+  background: #1a3028;
+  color: #dfebe0;
+  text-align: left;
+  font: 640 .9rem/1.18 system-ui, sans-serif;
+  touch-action: manipulation;
+}
+#storefront-mount .sf-preset:hover {
+  border-color: #8b9277;
+  background: #223b31;
+}
+#storefront-mount .sf-preset[aria-pressed="true"] {
+  border-color: var(--sf-accent);
+  color: #f4deba;
+  background: #304030;
+}
+#storefront-mount .sf-thumb {
+  width: 3.05rem;
+  flex: 0 0 3.05rem;
+  height: 3.05rem;
+  display: grid;
+  place-items: center;
+}
+#storefront-mount .sf-thumb svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+#storefront-mount .sf-designer {
+  display: grid;
+  grid-template-columns: minmax(0, 1.29fr) minmax(0, 1fr);
+  gap: clamp(.8rem, 2.25vw, 1.4rem);
+  align-items: start;
+}
+#storefront-mount .sf-board,
+#storefront-mount .sf-form {
+  min-width: 0;
+  border: 1px solid var(--sf-line);
+  border-radius: .6rem;
+  background: var(--panel, #182b23);
+}
+#storefront-mount .sf-board { overflow: hidden; }
+#storefront-mount .sf-view {
+  position: relative;
+  display: grid;
+  min-height: clamp(15.5rem, 33vw, 25rem);
+  padding: clamp(.65rem, 2.1vw, 1.25rem);
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #253c35;
+  background-image:
+    radial-gradient(ellipse at 45% 60%, #85928166 0, #26423a00 68%),
+    linear-gradient(#aebaa018 1px, transparent 1px),
+    linear-gradient(90deg, #aebaa018 1px, transparent 1px);
+  background-size: auto, 1.55rem 1.55rem, 1.55rem 1.55rem;
+}
+#storefront-mount .sf-view[data-sf-open="false"] { background-color: #1c2b2d; }
+#storefront-mount .sf-view [data-sf-preview] {
+  position: relative;
+  width: min(100%, 28rem);
+}
+#storefront-mount .sf-view [data-sf-preview] svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(.36rem .52rem .42rem #0a1714a8);
+}
+#storefront-mount .sf-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem 1rem;
+  padding: .75rem clamp(.75rem, 2vw, 1.25rem) .3rem;
+}
+#storefront-mount .sf-caption h3 {
+  font-size: clamp(1.65rem, 3vw, 2.32rem);
+  margin: 0;
+}
+#storefront-mount .sf-caption p {
+  margin-top: .28rem;
+  color: var(--sf-muted);
+  max-width: 35ch;
+}
+#storefront-mount .sf-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .6rem clamp(.75rem, 2vw, 1.25rem) 1rem;
+}
+#storefront-mount .sf-downloads .sf-main-download {
+  border-color: #efd9b1;
+  background: #dfc59a;
+  color: #1b2a21;
+}
+#storefront-mount .sf-downloads .sf-main-download:hover {
+  background: #f0dbb8;
+}
+
+#storefront-mount .sf-form {
+  padding: .85rem clamp(.75rem, 2vw, 1.05rem) 1rem;
+}
+#storefront-mount fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: .48rem 0 .85rem;
+}
+#storefront-mount fieldset + fieldset {
+  border-top: 1px solid var(--sf-line);
+  margin-top: .25rem;
+}
+#storefront-mount legend {
+  color: #ecdfc7;
+  padding: 0 .35rem 0 0;
+  font: 650 .89rem/1.25 system-ui, sans-serif;
+}
+#storefront-mount .sf-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .47rem .65rem;
+}
+#storefront-mount .sf-field {
+  display: grid;
+  align-content: start;
+  gap: .23rem;
+  min-width: 0;
+  color: var(--sf-muted);
+  font: 550 .79rem/1.25 system-ui, sans-serif;
+}
+#storefront-mount .sf-word { margin-bottom: .5rem; }
+#storefront-mount select,
+#storefront-mount input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #617669;
+  border-radius: .3rem;
+  background: #22372e;
+  color: #f1eddf;
+  font: 500 .83rem/1.25 system-ui, sans-serif;
+  padding: .3rem .44rem;
+}
+#storefront-mount .sf-colors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .4rem .6rem;
+}
+#storefront-mount .sf-color-input {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: .3rem;
+  min-height: 44px;
+  min-width: 0;
+  padding: .22rem .34rem;
+  border: 1px solid #617669;
+  background: #22372e;
+  border-radius: .3rem;
+  cursor: pointer;
+}
+#storefront-mount input[type="color"] {
+  background: transparent;
+  border: 0;
+  width: 1.48rem;
+  height: 1.48rem;
+  padding: 0;
+  cursor: pointer;
+}
+#storefront-mount input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+#storefront-mount input[type="color"]::-webkit-color-swatch,
+#storefront-mount input[type="color"]::-moz-color-swatch { border: 1px solid #849389; border-radius: .2rem; }
+#storefront-mount .sf-color-input output {
+  color: #edf0e7;
+  font: 500 .69rem/1 monospace;
+}
+#storefront-mount .sf-check {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  min-height: 44px;
+  color: #e2e9dc;
+  font: 570 .87rem/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+#storefront-mount input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: #e2c18f;
+}
+#storefront-mount .sf-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+  border-top: 1px solid var(--sf-line);
+  padding-top: .7rem;
+}
+#storefront-mount .sf-status {
+  color: var(--sf-muted);
+  font-size: .85rem;
+  margin-top: .55rem;
+}
+#storefront-mount .sf-status:empty { margin-top: 0; }
+
+@media (max-width: 760px) {
+  #storefront-mount .sf-designer { grid-template-columns: minmax(0, 1fr); }
+  #storefront-mount .sf-view [data-sf-preview] { width: min(95%, 23rem); }
+}
+@media (max-width: 420px) {
+  #storefront-mount .sf-preset {
+    flex-direction: column;
+    justify-content: center;
+    gap: .18rem;
+    padding: .26rem .18rem .39rem;
+    font-size: .77rem;
+    text-align: center;
+  }
+  #storefront-mount .sf-thumb { width: 2.55rem; height: 2.55rem; flex-basis: auto; }
+  #storefront-mount .sf-caption { gap: .2rem .65rem; }
+  #storefront-mount .sf-downloads { padding-top: .35rem; }
+  #storefront-mount .sf-downloads .small-action { padding-inline: .56rem; font-size: .8rem; }
+  #storefront-mount .sf-colors { gap: .35rem; }
+}

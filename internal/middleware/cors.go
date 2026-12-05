@@ -112,6 +112,9 @@ func CORS(cfg CORSConfig) echo.MiddlewareFunc {
 					"Retry-After",
 					"X-RateLimit-Limit",
 					"X-RateLimit-Remaining",
+					// A Foundry world reads this to tell a map list filtered for
+					// players from an older server's unfiltered one.
+					"X-Chronicle-Audience",
 				}, ", "))
 
 			return next(c)

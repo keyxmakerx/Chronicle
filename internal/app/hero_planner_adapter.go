@@ -33,10 +33,23 @@ func (a heroPlannerAdapter) HeroPlan(ctx context.Context, campaignID, userID str
 			FieldKey: s.FieldKey, Label: s.Label, CanMake: s.CanMake,
 			Choices: heroChoices(cctx, s.Choices), Held: heroChoices(cctx, s.Excluded), Rules: heroStepRules(s.Rules),
 			Needed: s.Needed, Parent: s.Parent, CountFrom: heroCounts(s.CountFrom), Multi: s.Multi,
+			Levels: heroLevels(s.Levels),
 		}
 		out.Steps = append(out.Steps, step)
 	}
 	return out, nil
+}
+
+// heroLevels copies a step's levels hint for the entry editor.
+func heroLevels(l *systems.CreatorLevels) *entities.HeroLevels {
+	if l == nil {
+		return nil
+	}
+	out := &entities.HeroLevels{Max: l.Max, Stats: make([]entities.HeroLevelStat, 0, len(l.Stats)), Known: l.Known}
+	for _, f := range l.Stats {
+		out.Stats = append(out.Stats, entities.HeroLevelStat{Key: f.Key, Label: f.Label})
+	}
+	return out
 }
 
 // VisitorPlan reads the plan as a look-around visitor gets it: the list a

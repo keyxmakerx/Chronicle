@@ -19,7 +19,7 @@ import { pw, chromePath, skip } from './_browser_env.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => readFileSync(join(root, 'static/js/widgets', f), 'utf8');
-const SCRIPTS = ['shop_room_icons.js', 'shop_room_paper.js', 'shop_room_counter.js', 'shop_room_parts_strange.js', 'shop_room_parts_trades.js', 'shop_room_parts_places.js', 'shop_room_builder.js', 'shop_room.js'].map(read);
+const SCRIPTS = ['shop_room_icons.js', 'shop_room_paper.js', 'shop_room_counter.js', 'shop_room_parts_strange.js', 'shop_room_parts_trades.js', 'shop_room_parts_places.js', 'shop_room_parts_buildings.js', 'shop_room_builder.js', 'shop_room.js'].map(read);
 // A 1x1 JPEG stands in for every picture the room asks for.
 const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64');
 const A = '0b9c2f4e-1111-4222-8333-444455556666', B = '1b9c2f4e-1111-4222-8333-444455556666', NEW = '4b9c2f4e-1111-4222-8333-444455556666';

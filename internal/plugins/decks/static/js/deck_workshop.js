@@ -413,6 +413,198 @@
 
   function hasSay(tests) { return (tests || []).some(function (t) { return t.test === 'say'; }); }
 
+  // ---- What a card does (the card editor's sentences) ----
+
+  var MAX_EFFECTS = 4; // MaxEffects in effects.go
+  var BY_MAX = 999; // the largest amount a number effect moves by
+  var GAIN_VERBS = 'regains?|gains?|heals?|recovers?';
+  var LOSE_VERBS = 'loses?|spends?|takes?';
+  var BEFORE_CONDITION = 'is|are|becomes?|gains?|be|being|now';
+
+  function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function lower(s) { return String(s == null ? '' : s).toLowerCase(); }
+  function isNumberField(f) { return f && (f.kind === 'counter' || f.kind === 'resource') && f.label; }
+
+  /** upperFirst: a condition's id as a name a sentence can show. */
+  function upperFirst(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  /** slotKey: what makes two effects the same thing; the server refuses the same number or condition twice. */
+  function slotKey(e) { return e.kind === 'bend' ? 'b' : e.kind === 'condition' ? 'c:' + e.field + ':' + lower(e.value) : 'n:' + e.field; }
+
+  // The phrases that make a fate card: a bane turned into an edge, one die rolled
+  // again. They are read with no sheet at all, since a bend names no field.
+  var BEND_EDGE_RE = /\bturns?\s+(?:a|an|the|your|that)?\s*(?:double\s+)?bane\s+into\s+an?\s+edge\b/i;
+  var BEND_REROLL_RE = /\b(?:re-?rolls?\s+(?:one|a|1|any)\s+die\b|rolls?\s+(?:one|a|1|any)\s+die\s+again\b)/i;
+
+  /** bendPhrase: the bend the words state, with where it starts, or null. The earlier phrase wins. */
+  function bendPhrase(text) {
+    var a = BEND_EDGE_RE.exec(text), b = BEND_REROLL_RE.exec(text);
+    if (a && (!b || a.index <= b.index)) return { at: a.index, effect: { kind: 'bend', how: 'edge' } };
+    if (b) return { at: b.index, effect: { kind: 'bend', how: 'reroll' } };
+    return null;
+  }
+
+  /** mixesWith: whether adding e to the effects that are on would put a bend beside another effect, which a card may not do. */
+  function mixesWith(items, e) {
+    return (items || []).some(function (i) { return i.on && (i.effect.kind === 'bend') !== (e.kind === 'bend'); });
+  }
+
+  /**
+   * recogniseEffects: the effects a card's words state, read only against the
+   * sheet's own field labels and condition names (fields is the effect-fields
+   * route's list). "Regain/gain/heal/recover N <label>" is +N and
+   * "lose/spend/take N <label>" is -N; a condition name counts after
+   * "is/are/becomes/gains/be" or when it stands alone as a clause. A label two
+   * fields share is skipped, never guessed. Text it cannot place is ignored.
+   */
+  function recogniseEffects(text, fields) {
+    text = String(text == null ? '' : text);
+    fields = fields || [];
+    var found = [];
+    var bend = bendPhrase(text);
+    if (bend) found.push(bend);
+    var byLabel = {}, dup = {};
+    fields.filter(isNumberField).forEach(function (f) {
+      var k = lower(f.label);
+      if (byLabel[k]) dup[k] = true;
+      else byLabel[k] = f;
+    });
+    var labels = Object.keys(byLabel).filter(function (k) { return !dup[k]; }).sort(function (a, b) { return b.length - a.length; });
+    if (labels.length) {
+      var re = new RegExp('\\b(' + GAIN_VERBS + '|' + LOSE_VERBS + ')\\s+(\\d{1,3})\\s+(' + labels.map(escapeRe).join('|') + ')(?![A-Za-z0-9])', 'gi');
+      var gainRe = new RegExp('^(?:' + GAIN_VERBS + ')$', 'i');
+      var m;
+      while ((m = re.exec(text))) {
+        var by = parseInt(m[2], 10);
+        if (!by) continue;
+        var f = byLabel[lower(m[3])];
+        found.push({ at: m.index, effect: { kind: 'number', field: f.key, by: gainRe.test(m[1]) ? by : -by, label: f.label } });
+      }
+    }
+    fields.filter(function (f) { return f && f.kind === 'conditions' && f.options; }).forEach(function (f) {
+      var seen = {};
+      f.options.forEach(function (opt) {
+        if (!opt || seen[lower(opt)]) return;
+        seen[lower(opt)] = true;
+        var after = new RegExp('\\b(?:' + BEFORE_CONDITION + ')\\s+(?:(?:a|an|the)\\s+)?' + escapeRe(opt) + '(?![A-Za-z0-9])', 'i').exec(text);
+        var at = after ? after.index : -1;
+        if (at < 0) {
+          var clauses = /[^.!?;,\n]+/g, c;
+          while ((c = clauses.exec(text))) {
+            if (lower(c[0].trim()) === lower(opt)) { at = c.index; break; }
+          }
+        }
+        if (at >= 0) found.push({ at: at, effect: { kind: 'condition', field: f.key, value: opt, label: f.label } });
+      });
+    });
+    found.sort(function (a, b) { return a.at - b.at; });
+    var used = {}, out = [];
+    found.forEach(function (x) {
+      var k = slotKey(x.effect);
+      if (used[k]) return;
+      used[k] = true;
+      out.push(x.effect);
+    });
+    return out;
+  }
+
+  /**
+   * mergeEffects: the effects after the words changed. items are {effect, on,
+   * src}: src 'words' came from the words and goes when they no longer say it;
+   * 'saved' and 'hand' stay until left out. A phrase for something already
+   * there keeps its state (a new amount replaces the old); a new one starts
+   * on while there is room. over says phrases were left out for want of room.
+   */
+  function mergeEffects(items, recognised, max) {
+    max = max || MAX_EFFECTS;
+    var said = {};
+    recognised.forEach(function (e) { said[slotKey(e)] = e; });
+    var out = [], have = {};
+    (items || []).forEach(function (it) {
+      var k = slotKey(it.effect);
+      if (it.src === 'words' && !said[k]) return;
+      var r = said[k];
+      if (r && (it.effect.by !== r.by || it.effect.how !== r.how)) out.push({ effect: r, on: true, src: 'words' });
+      else out.push({ effect: it.effect, on: it.on, src: r ? 'words' : it.src });
+      have[k] = true;
+    });
+    var over = false, mixed = false;
+    recognised.forEach(function (e) {
+      if (have[slotKey(e)]) return;
+      if (out.filter(function (i) { return i.on; }).length >= max) { over = true; return; }
+      // A phrase that would sit a bend beside another effect is offered left out,
+      // so typing never makes a save the server must refuse.
+      var clash = mixesWith(out, e);
+      if (clash) mixed = true;
+      out.push({ effect: e, on: !clash, src: 'words' });
+    });
+    return { items: out, over: over, mixed: mixed };
+  }
+
+  /** effectsOf: the effects the sentences that are on make, as the card update sends them (the server writes the labels). */
+  function effectsOf(items) {
+    return (items || []).filter(function (i) { return i.on; }).slice(0, MAX_EFFECTS).map(function (i) {
+      var e = i.effect;
+      if (e.kind === 'bend') return { kind: 'bend', how: e.how };
+      return e.kind === 'condition' ? { kind: 'condition', field: e.field, value: e.value } : { kind: 'number', field: e.field, by: e.by };
+    });
+  }
+
+  /** chipText: one effect in the short words a left-out line shows, "Stamina +5" or "Dazed". */
+  function chipText(e) {
+    if (e.kind === 'bend') return e.how === 'reroll' ? 'Rolls one die again' : 'Turns a bane into an edge';
+    if (e.kind === 'condition') return upperFirst(e.value);
+    return (e.label || e.field) + ' ' + (e.by < 0 ? '−' : '+') + Math.abs(e.by);
+  }
+
+  /**
+   * sentenceOf: one effect as the plain sentence the editor shows, "Adds 5 to
+   * the hero's Stamina." The server's words for the card stay the sheet's own labels.
+   */
+  function sentenceOf(e) {
+    if (e.kind === 'bend') return e.how === 'reroll' ? 'Rolls one die again and keeps the better.' : 'Turns a bane on the roll into an edge.';
+    var name = e.label || e.field;
+    if (e.kind === 'condition') return 'Puts the condition ' + upperFirst(e.value) + (e.label ? ' on the hero\u2019s ' + e.label : ' on the hero') + '.';
+    var n = Math.abs(e.by);
+    return e.by < 0 ? 'Takes ' + n + ' from the hero\u2019s ' + name + '.' : 'Adds ' + n + ' to the hero\u2019s ' + name + '.';
+  }
+
+  /** leaveOut: the sentence at i stays in the list but is no longer an effect of the card. */
+  function leaveOut(items, i) {
+    return (items || []).map(function (it, k) { return k === i ? { effect: it.effect, on: false, src: it.src } : it; });
+  }
+
+  /**
+   * canPutBack: whether the left-out effect at i may rejoin the card: there is
+   * room (four at most) and it would not sit a bend beside another effect.
+   */
+  function canPutBack(items, i, max) {
+    var it = (items || [])[i];
+    if (!it || it.on) return false;
+    var on = items.filter(function (x) { return x.on; });
+    return on.length < (max || MAX_EFFECTS) && !mixesWith(items, it.effect);
+  }
+
+  /** putBack: the sentence at i is an effect again, if it may be (see canPutBack); else the list is unchanged. */
+  function putBack(items, i, max) {
+    if (!canPutBack(items, i, max)) return items;
+    return items.map(function (it, k) { return k === i ? { effect: it.effect, on: true, src: it.src } : it; });
+  }
+
+  /** handEffect: the blank row's choice as an effect, or null while it is not yet one. */
+  function handEffect(choice, amount, fields) {
+    var b = /^b:(edge|reroll)$/.exec(String(choice || ''));
+    if (b) return { kind: 'bend', how: b[1] };
+    var m = /^(n|c):([^|]*)(?:\|(.*))?$/.exec(String(choice || ''));
+    if (!m) return null;
+    var f = (fields || []).filter(function (x) { return x.key === m[2]; })[0];
+    if (!f) return null;
+    if (m[1] === 'c') return { kind: 'condition', field: f.key, value: m[3] || '', label: f.label };
+    var n = parseNumber(String(amount == null ? '' : amount).replace('−', '-'));
+    if (n == null || n !== Math.round(n) || n === 0 || Math.abs(n) > BY_MAX) return null;
+    return { kind: 'number', field: f.key, by: n, label: f.label };
+  }
+
   // ---- Small DOM helpers for the rows ----
 
   function node(tag, cls, text) {
@@ -973,6 +1165,7 @@
         if (k && kindsOpen) { k.hidden = false; var t = $('[data-act=toggle-kinds]', panel); if (t) t.setAttribute('aria-expanded', 'true'); }
         $$('[data-dkw-rules] select, [data-dkw-look] select', panel).forEach(function (s) { s.setAttribute('data-prev', s.value); });
         initWhen();
+        initFx();
       }
       afterPanel();
 
@@ -1001,8 +1194,11 @@
         var li = row(node);
         var copy = li.getAttribute('data-copy');
         node.disabled = true;
-        return api('POST', deckURL + '/copies/' + encodeURIComponent(copy) + '/' + name, body || {}).then(function () {
+        return api('POST', deckURL + '/copies/' + encodeURIComponent(copy) + '/' + name, body || {}).then(function (res) {
           clearErr();
+          // A Yes to an ask sets off the card's rule; what it changed is the Workshop's
+          // run, so the hero's list reads again (the held row does not name the hero).
+          if ((name === 'approve' || name === 'play') && C.deckEffects) C.deckEffects.changed('');
           return play(cardEl || $('[data-dk-card]', li), moveName, at);
         }).then(function () { return refreshTable(); }).then(function () { focusAfter(focusSel || '[data-act=draw]'); }, function (e) {
           return refused(e, node);
@@ -1195,7 +1391,7 @@
         var key = sel.getAttribute('data-rule');
         var v = sel.value;
         var settings = {};
-        settings[key] = key === 'discard' ? v === 'true' : v;
+        settings[key] = key === 'discard' ? v === 'true' : key === 'fightDeal' ? parseInt(v, 10) : v;
         return put({ settings: settings }).then(function () { clearErr(); sel.setAttribute('data-prev', v); saved(); }, function (e) {
           sel.value = sel.getAttribute('data-prev');
           failed(e, $('[data-dkw-rules]', panel), null);
@@ -1421,6 +1617,245 @@
         });
       }
 
+      // ---- What it does (the Cards tab's card editor) ----
+      // The words are read for the effects they state, against the sheet's own
+      // names; a phrase becomes a sentence, and the sentences not left out are
+      // the card's effects. The server stays the only validator.
+      function fxSec() { return $('[data-dkw-fx]', panel); }
+
+      function loadFields() {
+        return fetch(base + 'effect-fields', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (r) {
+          if (!r.ok) throw new Error('The numbers and conditions a card can change could not be read. Close the card and open it again.');
+          return r.json();
+        });
+      }
+
+      function initFx() {
+        var sec = fxSec();
+        if (!sec) return;
+        var stored = readJSON(sec.getAttribute('data-effects'), []);
+        var fx = {
+          items: stored.map(function (e) { return { effect: e, on: true, src: 'saved' }; }),
+          fields: null, available: true, over: false, adding: false, chain: Promise.resolve()
+        };
+        fx.saved = JSON.stringify(effectsOf(fx.items));
+        sec.__fx = fx;
+        drawFx(sec);
+        loadFields().then(function (o) {
+          if (sec.__fx !== fx) return;
+          fx.fields = o.fields || [];
+          fx.available = o.available !== false;
+          drawFx(sec);
+        }, function (e) {
+          if (sec.__fx !== fx) return;
+          fxSay(sec, words(e));
+        });
+        var wordsEl = $('#dkw-f-words', panel);
+        if (!wordsEl) return;
+        // Chips follow the words as they are typed; nothing is saved until the
+        // words are (a field saves when it is left), so a half-typed phrase never is.
+        wordsEl.addEventListener('input', function () {
+          if (sec.__fx !== fx || !fx.fields) return;
+          var m = mergeEffects(fx.items, recogniseEffects(wordsEl.value, fx.fields), MAX_EFFECTS);
+          fx.items = m.items;
+          fx.over = m.over;
+          fx.mixed = m.mixed;
+          drawFx(sec);
+        });
+        wordsEl.addEventListener('change', function () {
+          if (sec.__fx === fx) saveFx(sec);
+        });
+      }
+
+      function fxSay(sec, msg) {
+        var box = $('[data-dkw-fx-err]', sec);
+        if (!box) return;
+        box.textContent = msg || '';
+        box.hidden = !msg;
+      }
+
+      function fxCount(fx) { return fx.items.filter(function (i) { return i.on; }).length; }
+
+      function fxHint(fx) {
+        if (!fx.fields) return '';
+        var fate = ' \u201cTurn a bane into an edge\u201d or \u201cReroll one die\u201d makes a fate card, which does only that.';
+        var alone = fx.mixed ? ' A card that bends a roll does that alone, so the other phrases are left out.' : '';
+        if (!fx.available) return 'Numbers and conditions can\u2019t be set here: the character sheet isn\u2019t available.' + fate + alone;
+        if (!fx.fields.length && !fx.items.length) return 'The character sheet has no numbers or conditions a card can change.' + fate + alone;
+        if (fxCount(fx) >= MAX_EFFECTS) return 'That\u2019s four, the most a card can do.' + (fx.over ? ' Later phrases in the words are left out.' : '') + alone;
+        var num = fx.fields.filter(isNumberField)[0];
+        return 'Up to four.' + (num ? ' Words like \u201cRegain 5 ' + num.label + '\u201d are read from above.' : '') + fate + alone;
+      }
+
+      // fxNote: a card's numbers and conditions are saved as a Homebrew rule, so a
+      // Director who wants to change when or how it fires is pointed at the Workshop.
+      function fxNote(sec, fx) {
+        var note = $('[data-dkw-fxnote]', sec);
+        if (!note) return;
+        var rule = fx.items.some(function (i) { return i.on && i.effect.kind !== 'bend'; });
+        note.textContent = '';
+        note.hidden = !rule;
+        if (!rule) return;
+        note.appendChild(document.createTextNode('Saved as a Homebrew rule \u00b7 '));
+        var a = node('a', '', 'Open in the Workshop');
+        a.href = '/campaigns/' + encodeURIComponent(cid) + '/homebrew';
+        note.appendChild(a);
+      }
+
+      function drawFx(sec, focusKey) {
+        var fx = sec.__fx;
+        if (!fx) return;
+        fxNote(sec, fx);
+        var box = $('[data-dkw-fxsay]', sec);
+        box.textContent = '';
+        fx.items.forEach(function (it, i) {
+          var cond = it.effect.kind === 'condition', bends = it.effect.kind === 'bend';
+          var line = node('p', it.on ? 'dkw-fxs' : 'dkw-fxs dkw-fxout');
+          line.setAttribute('data-fx-line', String(i));
+          if (it.on) {
+            line.appendChild(node('span', 'dkw-fxtext', sentenceOf(it.effect)));
+            var out = node('button', 'dkw-word dkw-fxw', 'leave out');
+            out.type = 'button';
+            out.setAttribute('data-fx-out', String(i));
+            out.setAttribute('aria-label', 'Leave out: ' + (bends ? 'bends a roll, ' : cond ? 'condition ' : '') + chipText(it.effect));
+            out.addEventListener('click', function () {
+              fx.items = leaveOut(fx.items, i);
+              fxSay(sec, '');
+              drawFx(sec, { back: i });
+              saveFx(sec);
+            });
+            line.appendChild(out);
+          } else {
+            line.appendChild(node('span', 'dkw-fxtext', 'Left out: ' + chipText(it.effect)));
+            line.appendChild(document.createTextNode(' \u00b7 '));
+            var back = node('button', 'dkw-word dkw-fxw', 'put back');
+            back.type = 'button';
+            back.setAttribute('data-fx-back', String(i));
+            back.setAttribute('aria-label', 'Put back: ' + chipText(it.effect));
+            back.disabled = !canPutBack(fx.items, i, MAX_EFFECTS);
+            back.addEventListener('click', function () {
+              fx.items = putBack(fx.items, i, MAX_EFFECTS);
+              fxSay(sec, '');
+              drawFx(sec, { out: i });
+              saveFx(sec);
+            });
+            line.appendChild(back);
+          }
+          box.appendChild(line);
+        });
+        $('[data-dkw-fxhint]', sec).textContent = fxHint(fx);
+        drawFxAdd(sec);
+        // The word pressed is gone, so focus goes to its opposite on the same line.
+        if (focusKey && (focusKey.back != null || focusKey.out != null)) {
+          var t = focusKey.back != null ? $('[data-fx-back="' + focusKey.back + '"]', sec) : $('[data-fx-out="' + focusKey.out + '"]', sec);
+          if (t) t.focus({ preventScroll: true });
+        }
+      }
+
+      function fxChoices(fields) {
+        var out = [{ v: '', l: 'Pick a number, a condition or a bend' }];
+        fields.filter(isNumberField).forEach(function (f) { out.push({ v: 'n:' + f.key, l: f.label, group: 'Numbers' }); });
+        out.push({ v: 'b:edge', l: 'Turn a bane into an edge', group: 'Bends a roll' });
+        out.push({ v: 'b:reroll', l: 'Reroll one die', group: 'Bends a roll' });
+        var many = fields.filter(function (f) { return f.kind === 'conditions'; }).length > 1;
+        fields.filter(function (f) { return f.kind === 'conditions'; }).forEach(function (f) {
+          (f.options || []).forEach(function (o) { out.push({ v: 'c:' + f.key + '|' + o, l: upperFirst(o) + (many ? ' (' + f.label + ')' : ''), group: 'Conditions' }); });
+        });
+        return out;
+      }
+
+      /** drawFxAdd: "Add one by hand" as a quiet word that opens one blank row. */
+      function drawFxAdd(sec) {
+        var fx = sec.__fx, box = $('[data-dkw-fxadd]', sec);
+        box.textContent = '';
+        if (!fx.fields || fxCount(fx) >= MAX_EFFECTS) { fx.adding = false; return; }
+        if (!fx.adding) {
+          var open = node('button', 'dkw-word', 'Add one by hand');
+          open.type = 'button';
+          open.setAttribute('data-fx-open', '');
+          open.setAttribute('aria-expanded', 'false');
+          open.addEventListener('click', function () { fx.adding = true; drawFxAdd(sec); var s = $('.dw-blank', box); if (s) s.focus(); });
+          box.appendChild(open);
+          return;
+        }
+        var row = node('div', 'dkw-fxrow');
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', 'Add an effect by hand');
+        var choice = '';
+        var amount = numberBlank('Amount, a whole number; use a minus for a loss', '', function () {});
+        amount.placeholder = '+5 or \u22123';
+        amount.hidden = true;
+        var err = node('span', 'dkw-quiet dkw-fxrowerr');
+        err.setAttribute('role', 'alert');
+        function put() {
+          var e = handEffect(choice, amount.value, fx.fields);
+          if (!e) { err.textContent = 'Give an amount: a whole number from 1 to 999, with a minus for a loss.'; amount.focus(); return; }
+          if (fx.items.some(function (i) { return slotKey(i.effect) === slotKey(e); })) { err.textContent = 'That is already on the card.'; return; }
+          fx.items.push({ effect: e, on: true, src: 'hand' });
+          fx.adding = false;
+          fxSay(sec, '');
+          drawFx(sec, { out: fx.items.length - 1 });
+          saveFx(sec);
+        }
+        var pick = blank('Number, condition or bend', fxChoices(fx.available ? fx.fields : []), '', function (v) {
+          choice = v;
+          err.textContent = '';
+          var isNum = /^n:/.test(v);
+          amount.hidden = !isNum;
+          if (isNum) amount.focus();
+          else if (v) put();
+        });
+        row.appendChild(pick);
+        row.appendChild(amount);
+        var add = node('button', 'dkw-word', 'Add');
+        add.type = 'button';
+        add.addEventListener('click', put);
+        var cancel = node('button', 'dkw-word', 'Never mind');
+        cancel.type = 'button';
+        cancel.addEventListener('click', function () { fx.adding = false; drawFxAdd(sec); var o = $('[data-fx-open]', sec); if (o) o.focus(); });
+        row.appendChild(add);
+        row.appendChild(cancel);
+        row.appendChild(err);
+        row.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' && ev.target === amount) { ev.preventDefault(); put(); }
+          // Esc closes only the row, not the card editor around it.
+          if (ev.key === 'Escape') { ev.stopPropagation(); cancel.click(); }
+        });
+        box.appendChild(row);
+      }
+
+      /**
+       * saveFx: the effects that are on go in one card update, one after another so
+       * quick presses never cross. The server's sentence for a refusal is said
+       * under the sentences and they go back to what is stored.
+       */
+      function saveFx(sec) {
+        var fx = sec.__fx;
+        fx.chain = fx.chain.then(function () {
+          var ed = editor();
+          if (!ed || sec.__fx !== fx) return null;
+          var list = effectsOf(fx.items), body = JSON.stringify(list);
+          if (body === fx.saved) return null;
+          var id = ed.getAttribute('data-card-id');
+          return api('PUT', cardURL(id), { effects: list }).then(function (deck) {
+            setVersion(deck);
+            fx.saved = body;
+            fxSay(sec, '');
+            clearErr();
+            saved();
+            return refreshParts(base + 'workshop/' + did + '/cards?card=' + encodeURIComponent(id), ['#dkw-grid', '#dkw-preview']).then(function () { return refreshTable(); });
+          }, function (e) {
+            if (isStale(e && e.message)) return stale();
+            var kept = {};
+            JSON.parse(fx.saved).forEach(function (x) { kept[slotKey(x) + '|' + x.by] = true; });
+            fx.items.forEach(function (it) { it.on = !!kept[slotKey(it.effect) + '|' + it.effect.by]; });
+            drawFx(sec);
+            fxSay(sec, words(e));
+          });
+        });
+        return fx.chain;
+      }
+
       // ---- events ----
       // Enter in a field saves nothing by itself (each field saves as it changes), and never sends the form.
       el.addEventListener('submit', function (ev) { ev.preventDefault(); });
@@ -1635,6 +2070,7 @@
     clampCount: clampCount, stepCount: stepCount, lookPatch: lookPatch, kindKey: kindKey, nextKindName: nextKindName, isStale: isStale, words: words, parseVersion: parseVersion,
     MAX_TESTS: MAX_TESTS, KIND_ORDER: KIND_ORDER, TEST_KEYS: TEST_KEYS, whenBody: whenBody, newTest: newTest, changeTest: changeTest, parseNumber: parseNumber,
     whenHint: whenHint, nowLine: nowLine, kindAvailable: kindAvailable, shareLabel: shareLabel, buildRow: buildRow,
-    startBody: startBody
+    startBody: startBody,
+    MAX_EFFECTS: MAX_EFFECTS, recogniseEffects: recogniseEffects, mergeEffects: mergeEffects, effectsOf: effectsOf, chipText: chipText, sentenceOf: sentenceOf, leaveOut: leaveOut, putBack: putBack, canPutBack: canPutBack, handEffect: handEffect
   };
 })();

@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "At the Table",
+    "kind": "party",
+    "look": {
+      "shape": "standard",
+      "border": "line",
+      "window": "square",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "stars",
+        "colour": "indigo",
+        "sign": "moon",
+        "words": "At the Table"
+      },
+      "kinds": [
+        {
+          "key": "pause",
+          "name": "Pause",
+          "colour": "indigo",
+          "sign": "crescent"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "The Hush Between",
+    "kindKey": "pause",
+    "corner": "02",
+    "words": "Let the conversation stop for one breath. Name a sound in the room that nobody has acknowledged. Whoever speaks next can say what it reminds them of.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": false
+  }
+}

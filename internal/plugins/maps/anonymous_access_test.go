@@ -82,7 +82,7 @@ func (guardDrawingSvc) ListDrawings(_ context.Context, _ string, _ int, _ string
 func (guardDrawingSvc) WithholdImages(_ context.Context, _ string, _ int, ds []Drawing) ([]Drawing, error) {
 	return ds, nil
 }
-func (guardDrawingSvc) ListTokens(_ context.Context, _ string, _ int) ([]Token, error) {
+func (guardDrawingSvc) ListTokens(_ context.Context, _ string, _ int, _ string) ([]Token, error) {
 	return []Token{}, nil
 }
 

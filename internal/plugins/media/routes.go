@@ -43,6 +43,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, authSvc auth.AuthService, resolveM
 	serveRL := middleware.RateLimit(serveRateLimit, time.Minute)
 	authOptional := auth.OptionalAuth(authSvc)
 	e.GET("/media/:id", h.Serve, authOptional, serveRL)
+	e.GET("/media/loops/:id", h.ServeLoop, authOptional, serveRL)
 	e.GET("/media/:id/thumb/:size", h.ServeThumbnail, authOptional, serveRL)
 
 	// Authenticated routes.

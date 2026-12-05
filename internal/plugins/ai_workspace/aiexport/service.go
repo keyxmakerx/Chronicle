@@ -71,6 +71,57 @@ func (s *Service) visiblePages(ctx context.Context, campaignID string, role int,
 	return out
 }
 
+// playerVisibleLinks keeps a page's own links that the player view shows:
+// Director-only links and links to pages the player view cannot open are
+// dropped, as the AI lookups drop them.
+func playerVisibleLinks(rels []relations.Relation, entityID string, visible map[string]bool) []relations.Relation {
+	out := rels[:0:0]
+	for _, r := range rels {
+		if r.SourceEntityID != entityID || r.DmOnly || !visible[r.TargetEntityID] {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// dropHiddenLinked removes, from each game night's linked pages, the ones the
+// player view cannot open. A failed or missing visibility check drops them
+// all, so a name is never written on a guess.
+func (s *Service) dropHiddenLinked(ctx context.Context, campaignID string, role int, ownerID string, linked map[string][]sessions.SessionEntity) {
+	var ids []string
+	seen := map[string]bool{}
+	for _, list := range linked {
+		for _, l := range list {
+			if !seen[l.EntityID] {
+				seen[l.EntityID] = true
+				ids = append(ids, l.EntityID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	var ok map[string]bool
+	if s.Pages != nil {
+		var err error
+		if ok, err = s.Pages.FilterViewableEntityIDs(ctx, campaignID, ids, role, ownerID); err != nil {
+			slog.Warn("aiexport: hiding every linked page after a failed visibility check",
+				slog.String("campaign_id", campaignID), slog.Any("error", err))
+			ok = nil
+		}
+	}
+	for id, list := range linked {
+		kept := list[:0:0]
+		for _, l := range list {
+			if ok[l.EntityID] {
+				kept = append(kept, l)
+			}
+		}
+		linked[id] = kept
+	}
+}
+
 // NewService constructs a Service. Every dependency is required for
 // v1; a nil dependency for a Category the owner has enabled produces
 // a clear error at Generate time rather than a panic. Calendar is the one
@@ -174,10 +225,19 @@ func (s *Service) renderCategory(
 		// typical campaign).
 		relByEntity := map[string][]relations.Relation{}
 		if s.Relations != nil {
+			// The player view lists only the pages it can open, so a link's
+			// other end is checked against that same list.
+			listed := make(map[string]bool, len(ents))
+			for _, e := range ents {
+				listed[e.ID] = true
+			}
 			for _, e := range ents {
 				rels, err := s.Relations.ListByEntity(ctx, e.CampaignID, e.ID)
 				if err != nil {
 					return "", fmt.Errorf("entity %q relations: %w", e.Name, err)
+				}
+				if opts.Privacy == PrivacyModeSafe {
+					rels = playerVisibleLinks(rels, e.ID, listed)
 				}
 				if len(rels) > 0 {
 					relByEntity[e.ID] = rels
@@ -318,6 +378,9 @@ func (s *Service) renderCategory(
 				return "", fmt.Errorf("session %q linked entities: %w", s2.Name, err)
 			}
 			linked[s2.ID] = ents
+		}
+		if opts.Privacy == PrivacyModeSafe {
+			s.dropHiddenLinked(ctx, campaignID, role, ownerID, linked)
 		}
 		texts := make([]*string, 0, len(list))
 		for i := range list {

@@ -127,6 +127,7 @@
         style: { timber: 'Timber', stone: 'Stone', plaster: 'Plaster', painted: 'Painted' },
         awning: { none: 'None', plain: 'Plain', stripe: 'Striped' },
         sign: { hang: 'Hanging', board: 'Board', banner: 'Banner' },
+        facade: { '': 'Built from parts', 'bridgekeeper-s-kitchen': 'Bridgekeeper’s Kitchen', 'flood-bell-station': 'Flood Bell Station', 'night-parcel-office': 'Night Parcel Office', 'quiet-foundry': 'Quiet Foundry', 'rooftop-seed-bank': 'Rooftop Seed Bank', 'salt-archive': 'Salt Archive', 'shutter-theatre': 'Shutter Theatre', 'skyline-survey-house': 'Skyline Survey House', 'the-returning-well': 'The Returning Well', 'threefold-bathhouse': 'Threefold Bathhouse' },
         closed: { shutters: 'Shutters', curtains: 'Curtains', boards: 'Boarded', board: 'Note', dark: 'Dark' },
         ware: { bottle: 'Potions', sword: 'Blades', scroll: 'Scrolls', gem: 'Gems', bread: 'Bread', shield: 'Shields', hammer: 'Tools', herb: 'Herbs' }
       };
@@ -152,7 +153,10 @@
           '<button type="button" class="ss-x" data-act="close" aria-label="Close">' + CLOSE + '</button></header>' +
           '<div class="ss-prev"><div class="front' + (d.peekShut ? ' shut' : '') + '">' + S.draw(prev) + '</div></div>' +
           '<label class="ss-row2"><span>Show it closed</span><input type="checkbox" data-act="peek"' + (d.peekShut ? ' checked' : '') + '></label>' +
-          field('Building', seg('style', f.style)) +
+          field('Drawn building', '<select data-t="facade">' + S.LISTS.facade.map(function (v) {
+            return '<option value="' + v + '"' + (v === f.facade ? ' selected' : '') + '>' + NAMES.facade[v] + '</option>';
+          }).join('') + '</select>') +
+          (f.facade ? '' : field('Building', seg('style', f.style)) +
           field('Walls', swatches('colour', f.colour, WALLS)) +
           field('Trim', swatches('trim', f.trim, ACCENTS)) +
           field('Awning', seg('awning', f.awning) + (f.awning !== 'none' ? swatches('awningColour', f.awningColour, ACCENTS) : '')) +
@@ -168,7 +172,7 @@
           field('When it’s closed', seg('closed', f.closed) +
             (f.closed === 'shutters' ? swatches('shutterColour', f.shutterColour, ACCENTS) : '') +
             (f.closed === 'curtains' ? swatches('curtainColour', f.curtainColour, ACCENTS) : '') +
-            (f.closed === 'board' ? '<input type="text" data-t="closedNote" maxlength="26" placeholder="Back soon" value="' + esc(f.closedNote) + '">' : '')) +
+            (f.closed === 'board' ? '<input type="text" data-t="closedNote" maxlength="26" placeholder="Back soon" value="' + esc(f.closedNote) + '">' : ''))) +
           '<div class="ss-msg" role="status">' + esc(d.msg || '') + '</div>' +
           '<div class="ss-acts"><button type="button" class="btn-secondary text-sm" data-act="close">Cancel</button>' +
           '<button type="button" class="btn-primary text-sm" data-act="save"' + (d.saving ? ' disabled' : '') + '>' + (d.saving ? 'Saving…' : 'Save') + '</button></div>';
@@ -247,6 +251,7 @@
         var d = st.dressing, t = e.target.getAttribute('data-t');
         if (!d || !t) return;
         d.f[t] = e.target.value;
+        if (t === 'facade') { drawCard(); var sel = card.querySelector('[data-t="facade"]'); if (sel) sel.focus(); return; }
         redrawPreview();
       });
 

@@ -29,6 +29,7 @@ type MenuCategory struct {
 	ID                 int
 	Name, Plural, Slug string
 	Section            string // the section's title, e.g. "Categories"
+	NewPagesHidden     bool   // new pages in it start hidden from players
 }
 
 // MenuOrderKind sets the order of the categories in the sidebar menu. Pages

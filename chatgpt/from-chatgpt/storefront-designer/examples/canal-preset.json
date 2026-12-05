@@ -1,0 +1,29 @@
+{
+  "schema": "chronicle-storefront-workbench",
+  "version": 1,
+  "front": {
+    "style": "timber",
+    "awning": "none",
+    "sign": "hang",
+    "icon": "herb",
+    "closed": "shutters",
+    "colour": "#a59b76",
+    "trim": "#375d52",
+    "awningColour": "#41685a",
+    "shutterColour": "#375d52",
+    "words": "Moss & Mortar",
+    "wares": [
+      "bottle",
+      "herb",
+      "scroll"
+    ],
+    "lamp": true
+  },
+  "architecture": {
+    "layout": "canal",
+    "roof": "gable",
+    "windows": "leaded",
+    "entry": "square",
+    "masonry": "timber"
+  }
+}

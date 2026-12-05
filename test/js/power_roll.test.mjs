@@ -98,3 +98,59 @@ test('only a power roll reads as one', () => {
   assert.equal(P.read(roll('Power roll, edge', 5, 6, 2), rules).tier, 2);
   assert.equal(P.read(roll('Might', 5, 5, 0), null), null, 'no declaration, no power roll');
 });
+
+// ---- fate cards: which cards could change a roll ----
+
+// The script runs in its own realm; compare plain copies.
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const NOW = Date.parse('2026-12-04T12:00:00Z');
+const ago = (ms) => new Date(NOW - ms).toISOString();
+const edgeCard = { deckId: 'd1', copyId: 'c1', name: 'Steady hand', how: 'edge' };
+const rerollCard = { deckId: 'd1', copyId: 'c2', name: 'Grit', how: 'reroll' };
+// A roll as the log sends it, with its bonus.
+const made = (label, a, b, mod, extra) => Object.assign({ id: 'r1', label, dice: dice(a, b), modifier: mod, total: a + b + mod, createdAt: ago(1000) }, extra);
+
+test('a bane offers both cards, with the tier an edge would give', () => {
+  // 4 + 5 - 1 = 8 on a bane (tier 1); turned to an edge the bonus is +3 so 12, tier 2.
+  const offers = P.bendOffers(made('Might, bane', 4, 5, -1), rules, [edgeCard, rerollCard], NOW);
+  assert.deepEqual(plain(offers.map((o) => [o.card.name, o.kind, o.tier])), [['Steady hand', 'edge', 2], ['Grit', 'reroll', null]]);
+  assert.equal(P.describe(offers[0]), 'turns the bane into an edge (tier 2)');
+  assert.equal(P.describe(offers[1]), 'rerolls a die');
+});
+
+test('an edge is offered only against a bane', () => {
+  for (const label of ['Might', 'Might, edge', 'Might, double edge']) {
+    const offers = P.bendOffers(made(label, 4, 5, 1), rules, [edgeCard, rerollCard], NOW);
+    assert.deepEqual(plain(offers.map((o) => o.kind)), ['reroll'], label);
+  }
+  // A double bane is taken away: the bonus does not change, the tier steps up.
+  const dbl = P.bendOffers(made('Might, double bane', 4, 5, 3), rules, [edgeCard], NOW);
+  assert.equal(dbl.length, 1);
+  assert.equal(dbl[0].tier, 2, '12 is tier 2 with no edge or bane');
+  assert.equal(P.describe(dbl[0]), 'takes the double bane away (tier 2)');
+});
+
+test('the preview carries the player\'s own bonus and the crit rule', () => {
+  assert.deepEqual({ ...P.edgePreview(made('Agility, bane', 4, 5, 0), rules) }, { net: 1, total: 13, tier: 2 });
+  // A 19 or 20 on the two dice is always the top tier.
+  assert.equal(P.edgePreview(made('Might, bane', 9, 10, -2), rules).tier, 3);
+  assert.equal(P.edgePreview(made('Might', 4, 5, 0), rules), null, 'no bane, nothing to turn');
+});
+
+test('no offer for a roll that is hidden, bent, not a power roll or too old', () => {
+  const cards = [edgeCard, rerollCard];
+  assert.deepEqual(plain(P.bendOffers(made('Might, bane', 4, 5, -1, { hidden: true }), rules, cards, NOW)), []);
+  assert.deepEqual(plain(P.bendOffers(made('Might, bane', 4, 5, -1, { bent: 'Grit: rerolled a 4, got 7' }), rules, cards, NOW)), []);
+  assert.deepEqual(plain(P.bendOffers(made('Lucky guess, bane', 4, 5, -1), rules, cards, NOW)), []);
+  assert.deepEqual(plain(P.bendOffers({ ...made('Might, bane', 4, 5, -1), dice: [{ sides: 20, value: 9 }] }, rules, cards, NOW)), []);
+  assert.equal(P.bendOffers(made('Might, bane', 4, 5, -1, { createdAt: ago(10 * 60 * 1000 - 1) }), rules, cards, NOW).length, 2, 'just inside ten minutes');
+  assert.deepEqual(plain(P.bendOffers(made('Might, bane', 4, 5, -1, { createdAt: ago(10 * 60 * 1000 + 1) }), rules, cards, NOW)), []);
+  assert.deepEqual(plain(P.bendOffers(made('Might, bane', 4, 5, -1), rules, [], NOW)), []);
+  assert.deepEqual(plain(P.bendOffers(made('Might, bane', 4, 5, -1), rules, [{ how: 'swap', name: 'X' }], NOW)), []);
+});
+
+test('a reroll starts on the lower die, the first of a tie', () => {
+  assert.equal(P.lowerDie(dice(7, 3)), 1);
+  assert.equal(P.lowerDie(dice(2, 9)), 0);
+  assert.equal(P.lowerDie(dice(5, 5)), 0);
+});

@@ -157,3 +157,45 @@ func TestDeleteTimeline_FiresDeleteHook(t *testing.T) {
 		t.Errorf("expected one timeline delete-hook for t-1; got %v", cleaner.calls)
 	}
 }
+
+// The picker lists a timeline only to a member who could open it: not the
+// Director's, and not one restricted to another player.
+func TestTimelineWidgetType_ListInstancesFiltersByViewer(t *testing.T) {
+	rules := `{"allowed_users":["u-other"]}`
+	repo := &mockTimelineRepo{
+		listFn: func(_ context.Context, _ string, _ int) ([]Timeline, error) {
+			return []Timeline{
+				{ID: "t-open", CampaignID: "camp-1", Name: "Open", Visibility: "everyone"},
+				{ID: "t-dm", CampaignID: "camp-1", Name: "Director", Visibility: "dm_only"},
+				{ID: "t-other", CampaignID: "camp-1", Name: "Other", Visibility: "everyone", VisibilityRules: &rules},
+			}, nil
+		},
+	}
+	tests := []struct {
+		name string
+		role int
+		user string
+		want string
+	}{
+		{"scribe", int(campaigns.RoleScribe), "u-1", "t-open"},
+		{"the player it is for", int(campaigns.RolePlayer), "u-other", "t-open,t-other"},
+		{"no member named", int(campaigns.RolePlayer), "", "t-open"},
+		{"director", int(campaigns.RoleOwner), "u-dm", "t-open,t-dm,t-other"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wt := NewTimelineWidgetType(newTestTimelineService(repo))
+			refs, err := wt.ListInstances(widgetbindings.WithViewer(context.Background(), tt.user), "camp-1", tt.role)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, r := range refs {
+				ids = append(ids, r.ID)
+			}
+			if got := strings.Join(ids, ","); got != tt.want {
+				t.Errorf("listed %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

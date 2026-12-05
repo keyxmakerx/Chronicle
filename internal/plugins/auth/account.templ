@@ -85,7 +85,7 @@ templ AccountPage(user *User, csrfToken string, timezones []timeutil.Zone, prefs
 				</div>
 			</div>
 			<!-- Change Email -->
-			<div class="card p-6 mb-6" id="email" x-data={ emailChangeData(csrfToken) }>
+			<div class="card p-6 mb-6" id="email" x-data={ emailChangeData(csrfToken, twoFactor.Enabled) }>
 				<h2 class="text-lg font-semibold text-fg mb-4">Change email</h2>
 				<p class="text-sm text-fg-secondary mb-4">
 					A verification link will be sent to your new email address. Your email won't change until you click that link.
@@ -100,12 +100,18 @@ templ AccountPage(user *User, csrfToken string, timezones []timeutil.Zone, prefs
 						<input type="password" id="email-password" x-model="emailPassword" class="input w-full" autocomplete="current-password"/>
 						<p class="text-xs text-fg-muted mt-0.5">Required to confirm your identity.</p>
 					</div>
+					if twoFactor.Enabled {
+						<div>
+							<label class="block text-sm font-medium text-fg-body mb-1" for="email-code">Two-factor code</label>
+							<input type="text" id="email-code" x-model="emailCode" class="input w-full font-mono" inputmode="numeric" autocomplete="one-time-code" placeholder="From your authenticator app, or a recovery code" spellcheck="false"/>
+						</div>
+					}
 					<div class="flex items-center justify-end gap-2 pt-2 border-t border-edge">
 						<span x-show="emailMsg" x-transition class="text-xs" x-bind:class="emailError ? 'text-red-500' : 'text-green-500'" x-text="emailMsg"></span>
 						<button
 							type="button"
 							class="btn-primary text-sm"
-							x-bind:disabled="savingEmail || !newEmail || !emailPassword"
+							x-bind:disabled="savingEmail || !newEmail || !emailPassword || (needsCode && !emailCode.trim())"
 							@click="requestEmailChange()"
 						>
 							<span x-show="!savingEmail">Send Verification</span>
@@ -115,7 +121,7 @@ templ AccountPage(user *User, csrfToken string, timezones []timeutil.Zone, prefs
 				</div>
 			</div>
 			<!-- Change Password -->
-			<div class="card p-6 mb-6" x-data={ passwordData(csrfToken) }>
+			<div class="card p-6 mb-6" x-data={ passwordData(csrfToken, twoFactor.Enabled) }>
 				<h2 class="text-lg font-semibold text-fg mb-4">Change Password</h2>
 				<div class="space-y-3">
 					<div>
@@ -131,12 +137,18 @@ templ AccountPage(user *User, csrfToken string, timezones []timeutil.Zone, prefs
 						<label class="block text-sm font-medium text-fg-body mb-1" for="confirm-password">Confirm New Password</label>
 						<input type="password" id="confirm-password" x-model="confirmPassword" class="input w-full" autocomplete="new-password"/>
 					</div>
+					if twoFactor.Enabled {
+						<div>
+							<label class="block text-sm font-medium text-fg-body mb-1" for="password-code">Two-factor code</label>
+							<input type="text" id="password-code" x-model="pwCode" class="input w-full font-mono" inputmode="numeric" autocomplete="one-time-code" placeholder="From your authenticator app, or a recovery code" spellcheck="false"/>
+						</div>
+					}
 					<div class="flex items-center justify-end gap-2 pt-2 border-t border-edge">
 						<span x-show="pwMsg" x-transition class="text-xs" x-bind:class="pwError ? 'text-red-500' : 'text-green-500'" x-text="pwMsg"></span>
 						<button
 							type="button"
 							class="btn-primary text-sm"
-							x-bind:disabled="savingPw || !currentPassword || !newPassword || !confirmPassword"
+							x-bind:disabled="savingPw || !currentPassword || !newPassword || !confirmPassword || (needsCode && !pwCode.trim())"
 							@click="changePassword()"
 						>
 							<span x-show="!savingPw">Change Password</span>
@@ -213,7 +225,7 @@ templ AccountPage(user *User, csrfToken string, timezones []timeutil.Zone, prefs
 			</div>
 			@twoFactorCard(twoFactor)
 			if methods.ProviderName != "" {
-				@signInMethodsCard(user, methods, signInMsg, csrfToken)
+				@signInMethodsCard(user, methods, signInMsg, csrfToken, twoFactor.Enabled)
 			}
 			@signedInCard(signedIn)
 			@notifyPrefsCard(notify)
@@ -293,8 +305,8 @@ templ twoFactorCard(st TwoFactorStatus) {
 // signInMethodsCard lists the ways this person can sign in: their password,
 // and the site's provider with a Link or Unlink button. It only appears when
 // an admin has switched a provider on.
-templ signInMethodsCard(user *User, m SignInMethods, msg, csrfToken string) {
-	<div class="card p-6 mb-6" id="sign-in" x-data="{ busy: false, error: '' }">
+templ signInMethodsCard(user *User, m SignInMethods, msg, csrfToken string, needsCode bool) {
+	<div class="card p-6 mb-6" id="sign-in" x-data={ signInMethodsData(needsCode) }>
 		<h2 class="text-lg font-semibold text-fg mb-1">Sign-in methods</h2>
 		<p class="text-sm text-fg-secondary mb-4">The ways you can get into this account.</p>
 		if msg != "" {
@@ -336,15 +348,48 @@ templ signInMethodsCard(user *User, m SignInMethods, msg, csrfToken string) {
 					<button
 						type="button"
 						class="btn-primary text-sm"
-						hx-post="/account/sign-in/link"
-						hx-headers={ csrfHeader(csrfToken) }
-						hx-swap="none"
+						@click="linking = true; error = ''"
+						x-show="!linking"
 					>Link</button>
 				}
 			</li>
 		</ul>
+		<div x-show="linking" x-cloak x-transition.opacity class="space-y-3 mt-3">
+			<div>
+				<label class="block text-sm font-medium text-fg-body mb-1" for="link-password">Your password</label>
+				<input type="password" id="link-password" x-model="password" class="input w-full" autocomplete="current-password"/>
+			</div>
+			if needsCode {
+				<div>
+					<label class="block text-sm font-medium text-fg-body mb-1" for="link-code">Two-factor code</label>
+					<input type="text" id="link-code" x-model="code" class="input w-full font-mono" inputmode="numeric" autocomplete="one-time-code" placeholder="From your authenticator app, or a recovery code" spellcheck="false"/>
+				</div>
+			}
+			<div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-edge">
+				<button type="button" class="btn-secondary text-sm" @click="linking = false; password = ''; code = ''; error = ''">Cancel</button>
+				<button type="button" class="btn-primary text-sm" x-bind:disabled="busy || !password || (needsCode && !code.trim())" @click="link()">Continue</button>
+			</div>
+		</div>
 		<p class="text-xs text-red-500 mt-2" x-show="error" x-text="error" aria-live="polite"></p>
 	</div>
+}
+
+// signInMethodsData is the Alpine state for the Sign-in methods section. The
+// link starts only after the password (and code, when two-factor is on) is
+// checked by the server, which answers with where to send the browser.
+func signInMethodsData(needsCode bool) string {
+	return fmt.Sprintf(`{
+		busy: false, error: '', linking: false, password: '', code: '', needsCode: %t,
+		link() {
+			this.busy = true; this.error = '';
+			Chronicle.apiFetch('/account/sign-in/link', { method: 'POST', body: { password: this.password, code: this.code } })
+			.then(r => r.json().catch(() => ({})).then(d => {
+				if (!r.ok) throw new Error(d.message || 'Could not start linking');
+				window.location.href = d.redirect || '/account#sign-in';
+			}))
+			.catch(e => { this.error = e.message; this.busy = false; });
+		}
+	}`, needsCode)
 }
 
 func linkedEmail(ids []Identity) string {
@@ -695,53 +740,58 @@ func profileData(user *User, csrfToken string) string {
 }
 
 // passwordData returns the Alpine.js x-data JSON for the password change form.
-func passwordData(csrfToken string) string {
+func passwordData(csrfToken string, needsCode bool) string {
 	return fmt.Sprintf(`{
 		currentPassword: '',
 		newPassword: '',
 		confirmPassword: '',
+		pwCode: '',
 		savingPw: false,
 		pwMsg: '',
 		pwError: false,
 		csrf: %q,
+		needsCode: %t,
 		changePassword() {
 			if (this.newPassword !== this.confirmPassword) { this.pwMsg = 'Passwords do not match'; this.pwError = true; return; }
 			this.savingPw = true; this.pwMsg = ''; this.pwError = false;
 			Chronicle.apiFetch('/account/password', {
 				method: 'PUT',
-				body: { currentPassword: this.currentPassword, newPassword: this.newPassword, confirmPassword: this.confirmPassword }
-			}).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || 'Failed'); this.pwMsg = 'Password changed'; this.pwError = false; this.currentPassword = ''; this.newPassword = ''; this.confirmPassword = ''; setTimeout(() => this.pwMsg = '', 3000); }))
+				body: { currentPassword: this.currentPassword, newPassword: this.newPassword, confirmPassword: this.confirmPassword, code: this.pwCode }
+			}).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.message || d.error || 'Failed'); this.pwMsg = 'Password changed'; this.pwError = false; this.currentPassword = ''; this.newPassword = ''; this.confirmPassword = ''; this.pwCode = ''; setTimeout(() => this.pwMsg = '', 3000); }))
 			.catch(e => { this.pwMsg = e.message; this.pwError = true; })
 			.finally(() => { this.savingPw = false; });
 		}
-	}`, csrfToken)
+	}`, csrfToken, needsCode)
 }
 
 // emailChangeData returns the Alpine.js x-data JSON for the email change form.
-func emailChangeData(csrfToken string) string {
+func emailChangeData(csrfToken string, needsCode bool) string {
 	return fmt.Sprintf(`{
 		newEmail: '',
 		emailPassword: '',
+		emailCode: '',
 		savingEmail: false,
 		emailMsg: '',
 		emailError: false,
 		csrf: %q,
+		needsCode: %t,
 		requestEmailChange() {
 			this.savingEmail = true; this.emailMsg = ''; this.emailError = false;
 			Chronicle.apiFetch('/account/email', {
 				method: 'PUT',
-				body: { newEmail: this.newEmail, currentPassword: this.emailPassword }
+				body: { newEmail: this.newEmail, currentPassword: this.emailPassword, code: this.emailCode }
 			}).then(r => r.json().then(d => {
-				if (!r.ok) throw new Error(d.error || 'Failed');
+				if (!r.ok) throw new Error(d.message || d.error || 'Failed');
 				this.emailMsg = d.message || 'Verification email sent';
 				this.emailError = false;
 				this.newEmail = '';
 				this.emailPassword = '';
+				this.emailCode = '';
 			}))
 			.catch(e => { this.emailMsg = e.message; this.emailError = true; })
 			.finally(() => { this.savingEmail = false; });
 		}
-	}`, csrfToken)
+	}`, csrfToken, needsCode)
 }
 
 // timezoneData returns the Alpine.js x-data JSON for the timezone selector.

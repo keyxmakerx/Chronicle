@@ -1,0 +1,112 @@
+{
+  "borrowed-match": {
+    "body": "#334652",
+    "trim": "#ad7852",
+    "detail": "#ffd58d",
+    "key": "borrowed-match",
+    "name": "Borrowed Match",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A pocket lantern that stays lit only while someone tells a true story about the person holding it. Light it once per scene. A companion supplies one remembered detail and the flame lasts long enough to cross a dark room. When nobody can offer a memory, the unlit lantern reveals a single etched name in its glass."
+  },
+  "hushspool": {
+    "body": "#455164",
+    "trim": "#a4755f",
+    "detail": "#cfebef",
+    "key": "hushspool",
+    "name": "Hushspool",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A bobbin that pulls the most recent sound in a room into a length of silver thread. A player winds up one sound heard in their presence, such as a password spoken, a bootstep, or a falling cup. Snapping the thread plays it once at its original volume. Hold one sound at a time."
+  },
+  "waystone-chalk": {
+    "body": "#c0b08f",
+    "trim": "#4d382f",
+    "detail": "#8cbea9",
+    "key": "waystone-chalk",
+    "name": "Waystone Chalk",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A three-sided chalk that marks a path the party has already walked. Draw an arrow before leaving a junction. On your way back the arrow appears to the people who passed it with you. A broken stroke means the marked route has physically changed. It offers no guidance through new ground."
+  },
+  "sundial-shunt": {
+    "body": "#9c683d",
+    "trim": "#3b474b",
+    "detail": "#f1c170",
+    "key": "sundial-shunt",
+    "name": "Sundial Shunt",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A brass dial that preserves one ordinary light level for the next scene. Close the petal shutter on a real light source. Later, open it to produce the same quality of light in a handspan around the dial. It can show colour or cast a small shadow and can’t heat or burn anything."
+  },
+  "rainwright-s-cup": {
+    "body": "#835746",
+    "trim": "#9dafb3",
+    "detail": "#719aa5",
+    "key": "rainwright-s-cup",
+    "name": "Rainwright's Cup",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A roof inspector’s cup that makes the next roof leak appear as a ripple before the rain arrives. Place it beneath a roof for one quiet minute with a spoonful of water. The first ripple points to the weakest seam. The cup can inspect one roof per filling, and the prediction ends after the next rain."
+  },
+  "mothkeeper-s-thimble": {
+    "body": "#d3c5a5",
+    "trim": "#344767",
+    "detail": "#e9dba9",
+    "key": "mothkeeper-s-thimble",
+    "name": "Mothkeeper's Thimble",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A thimble whose pinprick moths find the person who last mended a garment. Touch the thimble to one stitch. Two pale moths point toward the mender’s last known place within a short walk. If they can’t sense the mender, they land on the stitch and fade. It only works on genuine repairs."
+  },
+  "stonebloom-wedge": {
+    "body": "#67766f",
+    "trim": "#b3884c",
+    "detail": "#82a563",
+    "key": "stonebloom-wedge",
+    "name": "Stonebloom Wedge",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A stone mason’s wedge that temporarily holds cracked stone in the shape it had before the crack. Press it into an opening to keep one loose block or narrow arch stable while people pass. It buys one scene. Removing it returns the structure to its actual condition. It is poor at permanent repairs or holding moving machinery."
+  },
+  "threshold-mirror": {
+    "body": "#58756a",
+    "trim": "#afbcc3",
+    "detail": "#9599b6",
+    "key": "threshold-mirror",
+    "name": "Threshold Mirror",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A hinged palm mirror that remembers the last doorway it was deliberately closed in. Save one threshold when both feet are on the same side. Later, look in the mirror to see whether that threshold is open, shut, or gone. The view ends at the frame and lasts a moment."
+  },
+  "pact-needle": {
+    "body": "#9dafb7",
+    "trim": "#44372e",
+    "detail": "#b45d49",
+    "key": "pact-needle",
+    "name": "Pact Needle",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A sewing needle that puts an agreed promise into a visible stitch shared between two objects. Each willing signer offers a cloth edge. When both agree on the same promise, one stitch appears on each piece. Either can unpick their stitch to end the sign. The needle shows that a pact exists and never judges whether it was honoured."
+  },
+  "crowstep-counterweight": {
+    "body": "#aa8452",
+    "trim": "#344541",
+    "detail": "#d1a960",
+    "key": "crowstep-counterweight",
+    "name": "Crowstep Counterweight",
+    "bodyGrey": 136,
+    "trimGrey": 166,
+    "detailGrey": 169,
+    "entry": "A hooked brass weight that knows which side of a mechanism carried the last load. Hang it from a pulley, balance, or drawbridge gear. It leans toward the side that was moved most recently. A rough oscillation means both sides changed together. It records one movement and gives no identity or time."
+  }
+}

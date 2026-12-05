@@ -56,8 +56,8 @@ the two seem to differ, the standard wins and this file is wrong.
 
 ## Motion in one screen
 
-The standard names nine moves (Peek, Grow, Fold, Drape, Slide-out, Pull,
-Page turn, Settle, Glow) and times every interaction. Pick one of those; a
+The standard names ten moves (Peek, Grow, Fold, Drape, Slide-out, Pull,
+Page turn, Settle, Glow, Bloom) and times every interaction. Pick one of those; a
 new kind of move needs a signed mockup. Then:
 
 - **Every move has a physical reason**: it comes from where the thing lives

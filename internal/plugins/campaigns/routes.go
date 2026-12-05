@@ -155,6 +155,16 @@ func RegisterRoutes(e *echo.Echo, h *Handler, svc CampaignService, authSvc auth.
 	cg.GET("/event-tier-definitions", h.GetEventTierDefinitionsAPI, RequireRole(RoleOwner))
 	cg.PUT("/event-tier-definitions", h.UpdateEventTierDefinitionsAPI, RequireRole(RoleOwner))
 
+	// Player groups: named lists of players a Director offers things to. The
+	// Director team (owner and co-DMs) only; a player or scribe is refused.
+	directorOnly := RequireCapability(func(cc *CampaignContext) bool {
+		return cc.CanAuthorDmOnly()
+	}, "only the campaign owner or a member with DM access may manage player groups")
+	cg.GET("/player-groups", h.ListPlayerGroupsAPI, directorOnly)
+	cg.POST("/player-groups", h.CreatePlayerGroupAPI, directorOnly)
+	cg.PUT("/player-groups/:gid", h.UpdatePlayerGroupAPI, directorOnly)
+	cg.DELETE("/player-groups/:gid", h.DeletePlayerGroupAPI, directorOnly)
+
 	// DM grants (Owner only).
 	cg.GET("/dm-grants", h.GetDmGrantsAPI, RequireRole(RoleOwner))
 	cg.PUT("/dm-grants", h.UpdateDmGrantsAPI, RequireRole(RoleOwner))

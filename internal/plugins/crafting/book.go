@@ -100,20 +100,42 @@ func methodLine(r *Recipe, s Step, names map[string]string) string {
 // rollWords is the project roll as written: the dice plus the
 // characteristic's label.
 func rollWords(stat string, rules systems.CraftingRules) string {
+	return rollWordsOf(rules.Dice, stat, rules)
+}
+
+// deckRollWords is the same line for a roll that draws a card: the player
+// learns that a deck is drawn, never which one.
+func deckRollWords(stat string, rules systems.CraftingRules) string {
+	return rollWordsOf(deckRollText, stat, rules)
+}
+
+// deckRollText stands where the dice would in a deck roll's words. The
+// editor's preview (crafting_lib.js) says the same.
+const deckRollText = "draws from a deck"
+
+// recipeRollWords picks between them by the recipe.
+func recipeRollWords(r *Recipe, rules systems.CraftingRules) string {
+	if r != nil && r.RollDeck != "" {
+		return deckRollWords(r.Stat, rules)
+	}
+	return rollWords(r.Stat, rules)
+}
+
+func rollWordsOf(roll, stat string, rules systems.CraftingRules) string {
 	if stat == "" {
-		return rules.Dice
+		return roll
 	}
 	for _, c := range rules.Characteristics {
 		if c.Key == stat {
-			return rules.Dice + " + " + c.Label
+			return roll + " + " + c.Label
 		}
 	}
-	return rules.Dice + " + " + stat
+	return roll + " + " + stat
 }
 
 func bookPage(r *Recipe, names map[string]string, rules systems.CraftingRules) BookPage {
 	p := BookPage{ID: r.ID, Name: r.Name, Kind: templateName(r.Template), Needs: []BookMaterial{}, Method: []string{}, Lines: []string{},
-		MakesQty: r.Result.Qty, Goal: r.Goal, Roll: rollWords(r.Stat, rules), Prerequisite: r.Prerequisite, Source: r.Source}
+		MakesQty: r.Result.Qty, Goal: r.Goal, Roll: recipeRollWords(r, rules), Prerequisite: r.Prerequisite, Source: r.Source}
 	if k := benchKind(r.Bench); k != nil {
 		p.Bench = k.Name
 	}

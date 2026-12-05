@@ -1,0 +1,11 @@
+{
+  "body": "#aa8452",
+  "trim": "#344541",
+  "detail": "#d1a960",
+  "key": "crowstep-counterweight",
+  "name": "Crowstep Counterweight",
+  "bodyGrey": 136,
+  "trimGrey": 166,
+  "detailGrey": 169,
+  "entry": "A hooked brass weight that knows which side of a mechanism carried the last load. Hang it from a pulley, balance, or drawbridge gear. It leans toward the side that was moved most recently. A rough oscillation means both sides changed together. It records one movement and gives no identity or time."
+}

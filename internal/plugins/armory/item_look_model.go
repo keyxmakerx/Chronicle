@@ -56,7 +56,7 @@ var entityIDPattern = regexp.MustCompile(`^[0-9A-Za-z-]{1,36}$`)
 
 var (
 	itemLooks = setOf("ember", "frost", "storm", "bloom", "dawn", "rot", "venom", "glass", "quiet",
-		"shadow", "blood", "tide", "sand", "quake", "arcane", "gale", "starfall", "song")
+		"shadow", "blood", "tide", "sand", "quake", "arcane", "gale", "starfall", "song", "lantern")
 	itemTints = setOf("#ff7a2f", "#ffd66b", "#8fe07a", "#7cf5c8", "#8fd8ff", "#a99bff", "#f59ac0", "#e8dcc0",
 		"#e5484d", "#e056c1", "#c77dff", "#4f8cff", "#2fc4b2", "#c8e34a", "#d8b070", "#ffffff")
 	itemSounds = setOf("crackle", "ping", "zap", "chime", "bell", "thrum", "bubble", "hiss",

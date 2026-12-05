@@ -140,6 +140,32 @@
 .dkw-sentence label { font-weight: 400; white-space: nowrap; }
 .dkw-sentence .dw-blank { flex: 1 1 15rem; min-width: 15rem; font-family: inherit; font-size: 1rem; min-height: 32px; }
 
+/* What it does: the effects the words state, one sentence each, and one blank
+   row for adding another by hand. */
+.dkw-fx { margin: 4px 0 12px; }
+/* Each effect is a sentence with a quiet word to leave it out; one left out is
+   a quieter line with the word to put it back. No box, tick or pill. */
+.dkw-fxsay:empty { display: none; }
+.dkw-fxs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 0; padding: 2px 0; font-size: 14px; line-height: 1.5; color: var(--color-text-primary); min-width: 0; }
+.dkw-fxs .dkw-fxtext { min-width: 0; overflow-wrap: anywhere; }
+.dkw-fxout { font-size: 12.5px; color: var(--color-text-muted); }
+.dkw-fxs .dkw-fxw { min-height: 28px; font-size: 12.5px; }
+.dkw-fxs .dkw-fxw:disabled { opacity: 0.45; cursor: default; text-decoration: none; }
+.dkw-fxhint { margin: 6px 0 0; }
+.dkw-fxhint:empty { display: none; }
+.dkw-fxadd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding-top: 2px; }
+.dkw-fxadd > .dkw-word { margin-left: -4px; }
+.dkw-fxrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+.dkw-fxrow .dw-blank { flex: none; width: auto; min-width: 0; max-width: 100%; font-family: inherit; font-size: 1rem; min-height: 32px; }
+.dkw-fxrow .dw-blank.is-filled { color: var(--color-accent-link, var(--color-accent)); border-bottom-style: dashed; }
+.dkw-fxrow .dkw-numblank[hidden] { display: none; }
+.dkw-fxrowerr { flex-basis: 100%; margin: 0; }
+.dkw-fxrowerr:empty { display: none; }
+@media (pointer: coarse), (max-width: 760px) {
+  .dkw-fxs .dkw-fxw { min-height: 44px; }
+  .dkw-fxrow .dw-blank, .dkw-fxrow .dkw-numblank { min-height: 44px; }
+  .dkw-fxrow .dkw-word, .dkw-fxadd .dkw-word { min-height: 44px; }
+}
 /* Comes up when: a card's tests, one row each. A row says whose it is (on the
    card, or only the Director's, in amber with words), then the sentence with
    its blanks, then a remove mark. */

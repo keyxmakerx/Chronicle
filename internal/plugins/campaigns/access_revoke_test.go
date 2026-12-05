@@ -17,6 +17,9 @@ import (
 // isn't rechecked, so they'd keep dm_only visibility otherwise.
 func TestAcceptTransfer_DropsOldOwnersLiveConnection(t *testing.T) {
 	repo := &mockCampaignRepo{
+		findMemberFn: func(_ context.Context, _, _ string) (*CampaignMember, error) {
+			return &CampaignMember{Role: RolePlayer}, nil
+		},
 		findTransferByTokenFn: func(_ context.Context, _ string) (*OwnershipTransfer, error) {
 			return &OwnershipTransfer{
 				ID:         "transfer-1",
@@ -46,6 +49,9 @@ func TestAcceptTransfer_DropsOldOwnersLiveConnection(t *testing.T) {
 func TestAcceptTransfer_UnwiredRevokerStillTransfers(t *testing.T) {
 	transferCalled := false
 	repo := &mockCampaignRepo{
+		findMemberFn: func(_ context.Context, _, _ string) (*CampaignMember, error) {
+			return &CampaignMember{Role: RolePlayer}, nil
+		},
 		findTransferByTokenFn: func(_ context.Context, _ string) (*OwnershipTransfer, error) {
 			return &OwnershipTransfer{
 				ID:         "transfer-1",

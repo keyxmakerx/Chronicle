@@ -56,6 +56,7 @@ type APIHandler struct {
 	shopRoomReader       ShopRoomReader
 	shopRoomAddon        string
 	shopBuyer            ShopBuyAPIService
+	levelUpHold          LevelUpHoldAPIService
 	dmScreen             DMScreenProvider
 	layers               LayersReader
 	rolls                RollsProvider
@@ -71,9 +72,13 @@ type APIHandler struct {
 	cutscenes            *CutsceneAPIHandler
 	vendoredAssets       *VendoredAssetsHandler
 	homebrewAsks         *HomebrewAskAPIHandler
+	trackersBoard        *TrackersBoardAPIHandler
+	rollTables           *RollTablesAPIHandler
+	decks                *DecksAPIHandler
 	signer               *media.URLSigner
 	heroPlanner          entities.HeroPlanner
 	heroChanges          *entities.HeroChangeService
+	sheetReview          SheetReviewer
 	itemFieldsGate       ItemFieldsGate
 }
 
@@ -591,12 +596,16 @@ func (h *APIHandler) newEntityPrivacyResolver(campaignID string) *entityPrivacyR
 }
 
 // resolve merges one create request's is_private over the campaign default.
-func (r *entityPrivacyResolver) resolve(ctx context.Context, requested patch.Field[bool]) bool {
+//
+// chosen is true when the answer is a decision (the client stated it, or the
+// settings could not be read and the answer is hidden); false when it is only
+// the campaign default, so the category's setting for new pages can decide.
+func (r *entityPrivacyResolver) resolve(ctx context.Context, requested patch.Field[bool]) (private, chosen bool) {
 	// An explicit value — true or false — is the client's decision and wins
 	// outright. It also means we never need the campaign settings, so a
 	// caller that always states its intent never pays for the read.
 	if v, ok := requested.Get(); ok {
-		return v
+		return v, true
 	}
 
 	if !r.loaded {
@@ -615,9 +624,9 @@ func (r *entityPrivacyResolver) resolve(ctx context.Context, requested patch.Fie
 		}
 	}
 	if r.unreadable {
-		return true
+		return true, true
 	}
-	return r.settings.ResolveNewEntityPrivacy(requested)
+	return r.settings.ResolveNewEntityPrivacy(requested), false
 }
 
 // apiCreateEntityRequest is the JSON body for creating an entity via the API.
@@ -638,6 +647,10 @@ type apiCreateEntityRequest struct {
 	// uses this to auto-claim character entities at creation; manual
 	// API consumers can omit and let the player claim later via the UI.
 	OwnerUserID *string `json:"owner_user_id,omitempty"`
+	// ActingUserID names the member a Foundry player's create is for; it is
+	// judged as that member (see gateActingCreate). Absent keeps the key's own
+	// rights.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // CreateEntity creates a new entity in the campaign.
@@ -672,22 +685,49 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 		}
 	}
 
+	// Below Director the web form refuses a Director-only category, never
+	// makes a page hidden and never sets an owner; so does this route.
+	ctx := c.Request().Context()
+	if req.ActingUserID != "" {
+		if err := h.gateActingCreate(ctx, c.Param("id"), req.ActingUserID, req.EntityTypeID, req.IsPrivate, req.OwnerUserID); err != nil {
+			return err
+		}
+		noteSyncActor(c, req.ActingUserID)
+	}
+	belowDirector := h.visibilityRoleFor(ctx, c.Param("id"), key.UserID, h.resolveRole(c)) < int(campaigns.RoleOwner)
+	if belowDirector {
+		if et, err := h.entitySvc.GetEntityTypeByID(ctx, req.EntityTypeID); err == nil && et.DMOnly() {
+			return apperror.NewForbidden("only the owner or a Co-DM can add pages to this category")
+		}
+		if v, ok := req.IsPrivate.Get(); ok && v {
+			return apperror.NewForbidden("only the owner or a Co-DM can hide pages")
+		}
+		if req.OwnerUserID != nil && *req.OwnerUserID != "" {
+			return apperror.NewForbidden("only the owner or a Co-DM can set a page's owner")
+		}
+	}
+
 	// An absent is_private falls back to the campaign's DefaultVisibility;
 	// an explicit value from the client wins. See entityPrivacyResolver.
 	if err := h.checkFields(c.Request().Context(), c.Param("id"), req.EntityTypeID, nil, req.FieldsData); err != nil {
 		return err
 	}
 
-	isPrivate := h.newEntityPrivacyResolver(c.Param("id")).
-		resolve(c.Request().Context(), req.IsPrivate)
+	// A writer below Director gets a visible page whatever the default, as on
+	// the web, so the setting is not even read for them.
+	isPrivate, chosen := false, true
+	if !belowDirector {
+		isPrivate, chosen = h.newEntityPrivacyResolver(c.Param("id")).resolve(ctx, req.IsPrivate)
+	}
 
 	entity, err := h.entitySvc.Create(c.Request().Context(), c.Param("id"), key.UserID, entities.CreateEntityInput{
-		Name:         req.Name,
-		EntityTypeID: req.EntityTypeID,
-		TypeLabel:    req.TypeLabel,
-		IsPrivate:    isPrivate,
-		FieldsData:   req.FieldsData,
-		OwnerUserID:  req.OwnerUserID,
+		Name:          req.Name,
+		EntityTypeID:  req.EntityTypeID,
+		TypeLabel:     req.TypeLabel,
+		IsPrivate:     isPrivate,
+		PrivacyChosen: chosen,
+		FieldsData:    req.FieldsData,
+		OwnerUserID:   req.OwnerUserID,
 	})
 	if err != nil {
 		return err
@@ -701,6 +741,28 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 		return c.JSON(http.StatusCreated, map[string]any{"id": entity.ID, "name": entity.Name})
 	}
 	return c.JSON(http.StatusCreated, entity)
+}
+
+// textLocked reports whether a writer at visRole may not save over the stored
+// text because the copy they are served leaves parts out. It is the web
+// editor's check, shared from the entities plugin.
+func (h *APIHandler) textLocked(ctx context.Context, entity *entities.Entity, visRole int, userID string, stored, storedHTML *string) bool {
+	return entities.TextLockedFor(ctx, h.entitySvc, entity.CampaignID, visRole, userID, stored, storedHTML)
+}
+
+// withoutRestrictedFields takes from a field patch the keys the writer is not
+// served (GM-only, and owner-only unless they own the page). A nil patch stays
+// nil, because nil means "no field change". The category must load: without
+// it the restricted keys are unknown, so the write is refused.
+func (h *APIHandler) withoutRestrictedFields(ctx context.Context, entity *entities.Entity, patch map[string]any, userID string) (map[string]any, error) {
+	if patch == nil {
+		return nil, nil
+	}
+	et, err := h.entitySvc.GetEntityTypeByID(ctx, entity.EntityTypeID)
+	if err != nil || et == nil {
+		return nil, apperror.NewInternal(fmt.Errorf("failed to load entity type"))
+	}
+	return entities.DropRestrictedFields(patch, entities.RestrictedFieldKeys(entity, et, false, entity.IsOwnedBy(userID))), nil
 }
 
 // applyEntityUpdate writes a sync update whose fields_data is a patch. The
@@ -740,6 +802,9 @@ type apiUpdateEntityRequest struct {
 	PlayerNotes       *string             `json:"player_notes"`
 	FieldsData        map[string]any      `json:"fields_data"`
 	ExpectedUpdatedAt *time.Time          `json:"expected_updated_at"`
+	// ActingUserID names the member a Foundry player's change is for, as on
+	// PUT /entities/:id/fields. Absent keeps the key's own rights.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // UpdateEntity updates an existing entity.
@@ -769,6 +834,29 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 		return apperror.NewForbidden("only the owner or a Co-DM can hide or show pages")
 	}
 
+	// A player's change comes in under the GM's key, so judge it as that
+	// player: ownership, hide/show and the pick check, as the fields route does.
+	fieldsPatch, verdict, err := h.judgeActingUpdate(ctx, entity, req.ActingUserID, req.IsPrivate, req.FieldsData)
+	if err != nil {
+		return err
+	}
+	req.FieldsData = fieldsPatch
+	noteSyncActor(c, req.ActingUserID)
+
+	// A writer below Director is served the player copy, so their save must
+	// not erase text that copy left out nor change GM-only field values.
+	if visRole := gate.visibilityRole(ctx, entity.CampaignID, userID, role); visRole < int(campaigns.RoleOwner) {
+		if (req.Entry.Present() && h.textLocked(ctx, entity, visRole, userID, entity.Entry, entity.EntryHTML)) ||
+			(req.PlayerNotes != nil && h.textLocked(ctx, entity, visRole, userID, entity.PlayerNotes, entity.PlayerNotesHTML)) {
+			return apperror.NewForbidden("Parts of this text are hidden from players, so only the owner or a Co-DM can edit it.")
+		}
+		if req.FieldsData != nil {
+			if req.FieldsData, err = h.withoutRestrictedFields(ctx, entity, req.FieldsData, userID); err != nil {
+				return err
+			}
+		}
+	}
+
 	// A present fields_data is a patch. It is validated here against the copy
 	// read above, but merged by applyEntityUpdate under the row lock, so a
 	// save to another key made in between is kept.
@@ -791,14 +879,52 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 		ExpectedUpdatedAt: req.ExpectedUpdatedAt,
 	}, req.FieldsData)
 	if err != nil {
+		if apperror.SafeCode(err) == http.StatusConflict {
+			h.keepClash(entity, req)
+		}
 		return err
+	}
+	if req.ActingUserID != "" {
+		h.heroChanges.Changed(ctx, entity, req.ActingUserID, verdict.changes)
+		h.heroChanges.LevelRaised(ctx, entity, req.ActingUserID, verdict.raised)
 	}
 
 	noteSyncResource(c, updated.ID, updated.Name)
 	if err := h.viewerCopy(c, updated, h.visibilityRoleFor(ctx, updated.CampaignID, userID, role), userID); err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, updated)
+	if len(verdict.held) == 0 {
+		return c.JSON(http.StatusOK, updated)
+	}
+	// Held keys are reported, never silently dropped.
+	body, err := json.Marshal(updated)
+	if err != nil {
+		return apperror.NewInternal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err != nil {
+		return apperror.NewInternal(err)
+	}
+	out["held"] = heldKeysList(verdict.held)
+	return c.JSON(http.StatusOK, out)
+}
+
+// keepClash stores both versions of a page that Foundry and Chronicle both
+// changed, so the DM can compare them and bring either one back whichever
+// side the module's rule kept. Only the name and page text are kept: those
+// are what a stale save overwrites wholesale.
+func (h *APIHandler) keepClash(stored *entities.Entity, req apiUpdateEntityRequest) {
+	if h.history == nil || h.history.attention == nil {
+		return
+	}
+	var name, entry *string
+	if v, ok := req.Name.Get(); ok {
+		name = &v
+	}
+	if v, ok := req.Entry.Get(); ok {
+		entry = &v
+	}
+	noteClash(h.history.attention, stored.CampaignID, stored, name, entry, req.Entry.IsNull())
 }
 
 // apiUpdateFieldsRequest is the JSON body for updating entity custom fields.
@@ -825,13 +951,21 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 	if entity.CampaignID != c.Param("id") {
 		return apperror.NewNotFound("entity not found")
 	}
-	if err := h.pageGate().check(ctx, entity.CampaignID, entityID, h.resolveUserID(c), h.resolveRole(c)); err != nil {
+	gate, role, userID := h.pageGate(), h.resolveRole(c), h.resolveUserID(c)
+	if err := gate.check(ctx, entity.CampaignID, entityID, userID, role); err != nil {
 		return err
 	}
 
 	var req apiUpdateFieldsRequest
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request body")
+	}
+	// A writer below Director is not served GM-only values, so their patch
+	// neither changes nor clears them.
+	if gate.visibilityRole(ctx, entity.CampaignID, userID, role) < int(campaigns.RoleOwner) {
+		if req.FieldsData, err = h.withoutRestrictedFields(ctx, entity, req.FieldsData, userID); err != nil {
+			return err
+		}
 	}
 
 	// A player's change comes in under the GM's key, so the key's rights say
@@ -856,6 +990,7 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 	if err := h.checkFields(ctx, entity.CampaignID, entity.EntityTypeID, entity.FieldsData, req.FieldsData); err != nil {
 		return err
 	}
+	h.fileReview(ctx, entity, req.ActingUserID, &verdict)
 
 	// Partial update, like every other sync API write: fields the client
 	// doesn't send are kept, null clears one. A write whose every key was
@@ -925,10 +1060,10 @@ func (h *APIHandler) UpdateEntityImage(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{"status": "ok"})
 }
 
-// ToggleEntityReveal sets or toggles an entity's is_private flag via the REST API.
+// ToggleEntityReveal sets an entity's is_private flag via the REST API.
 // POST /api/v1/campaigns/:id/entities/:entityID/reveal
 // Used by Foundry VTT to sync NPC visibility changes bidirectionally.
-// Body: {"is_private": true|false} — if omitted, toggles current state.
+// Body: {"is_private": true|false}, required; the page is set to that value.
 func (h *APIHandler) ToggleEntityReveal(c *echo.Context) error {
 	entityID := c.Param("entityID")
 	ctx := c.Request().Context()
@@ -952,17 +1087,13 @@ func (h *APIHandler) ToggleEntityReveal(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
-	// If explicit value matches current state, no-op.
-	if req.IsPrivate != nil && *req.IsPrivate == entity.IsPrivate {
-		return c.JSON(http.StatusOK, map[string]any{
-			"entity_id":  entityID,
-			"is_private": entity.IsPrivate,
-		})
+	// A flip would turn a retried or doubled "hide" into "show", so the
+	// caller must name the state it wants and Chronicle sets exactly that.
+	if req.IsPrivate == nil {
+		return apperror.NewBadRequest("is_private is required")
 	}
-
-	// Toggle (or set to desired value — same effect since we checked above).
-	newPrivate, err := h.entitySvc.TogglePrivate(ctx, entityID)
-	if err != nil {
+	newPrivate := *req.IsPrivate
+	if err := h.entitySvc.SetPrivateInCampaign(ctx, entityID, entity.CampaignID, newPrivate); err != nil {
 		return err
 	}
 
@@ -1029,6 +1160,9 @@ type syncRequest struct {
 	Since   *time.Time   `json:"since"`   // Pull entities modified after this time.
 	Cursor  string       `json:"cursor"`  // Opaque resume token from a previous response's next_cursor. Empty starts at the beginning.
 	Changes []syncChange `json:"changes"` // Batch of create/update/delete operations.
+	// ActingUserID names the member the whole batch is for unless a change
+	// names its own. Each change is then judged as that member.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // syncChange describes a single mutation in a sync batch.
@@ -1047,6 +1181,9 @@ type syncChange struct {
 	IsPrivate    patch.Field[bool]   `json:"is_private"`
 	Entry        patch.Field[string] `json:"entry"`
 	FieldsData   map[string]any      `json:"fields_data"`
+	// ActingUserID names the member this change is for; it overrides the
+	// request's. See syncRequest.
+	ActingUserID string `json:"actingUserId"`
 }
 
 // syncResult describes the outcome of a single sync operation.
@@ -1055,6 +1192,8 @@ type syncResult struct {
 	EntityID string `json:"entity_id"`
 	Status   string `json:"status"` // "ok" or "error".
 	Error    string `json:"error,omitempty"`
+	// Held lists the field keys an acting player's change did not store.
+	Held []heldKey `json:"held,omitempty"`
 }
 
 // syncResponse is the full response from the sync endpoint.
@@ -1174,6 +1313,10 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 	var results []syncResult
 	for _, change := range req.Changes {
 		result := syncResult{Action: change.Action, EntityID: change.EntityID}
+		acting := change.ActingUserID
+		if acting == "" {
+			acting = req.ActingUserID
+		}
 
 		switch change.Action {
 		case "create":
@@ -1183,16 +1326,24 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 			// is_private is the exception: absent means "the client has no
 			// opinion", and must fall through to the campaign's default
 			// visibility rather than defaulting to false (public).
+			if acting != "" {
+				if err := h.gateActingCreate(ctx, campaignID, acting, change.EntityTypeID, change.IsPrivate, nil); err != nil {
+					result.Status, result.Error = "error", apperror.SafeMessage(err)
+					break
+				}
+			}
 			if err := h.checkFields(ctx, campaignID, change.EntityTypeID, nil, change.FieldsData); err != nil {
 				result.Status, result.Error = "error", apperror.SafeMessage(err)
 				break
 			}
+			private, chosen := privacy.resolve(ctx, change.IsPrivate)
 			entity, err := h.entitySvc.Create(ctx, campaignID, key.UserID, entities.CreateEntityInput{
-				Name:         change.Name.Val(""),
-				EntityTypeID: change.EntityTypeID,
-				TypeLabel:    change.TypeLabel.Val(""),
-				IsPrivate:    privacy.resolve(ctx, change.IsPrivate),
-				FieldsData:   change.FieldsData,
+				Name:          change.Name.Val(""),
+				EntityTypeID:  change.EntityTypeID,
+				TypeLabel:     change.TypeLabel.Val(""),
+				IsPrivate:     private,
+				PrivacyChosen: chosen,
+				FieldsData:    change.FieldsData,
 			})
 			if err != nil {
 				result.Status = "error"
@@ -1213,6 +1364,18 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 				// single-entity PUT: absent preserves, a present value
 				// writes. is_private absent yields a nil pointer, which the
 				// service preserves.
+				// A player's change is judged as that player, as on the
+				// single-entity PUT.
+				fieldsPatch, verdict, err := h.judgeActingUpdate(ctx, existing, acting, change.IsPrivate, change.FieldsData)
+				if err != nil {
+					result.Status, result.Error = "error", apperror.SafeMessage(err)
+					break
+				}
+				change.FieldsData = fieldsPatch
+				result.Held = heldKeysList(verdict.held)
+				if len(result.Held) == 0 {
+					result.Held = nil
+				}
 				// Same field handling as the single-entity PUT.
 				if change.FieldsData != nil {
 					if err := h.checkFields(ctx, campaignID, existing.EntityTypeID, existing.FieldsData, change.FieldsData); err != nil {
@@ -1220,7 +1383,7 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 						break
 					}
 				}
-				_, err := h.applyEntityUpdate(entities.WithSyncActor(ctx, h.resolveUserID(c)), change.EntityID, entities.UpdateEntityInput{
+				_, err = h.applyEntityUpdate(entities.WithSyncActor(ctx, h.resolveUserID(c)), change.EntityID, entities.UpdateEntityInput{
 					Name:      change.Name,
 					TypeLabel: change.TypeLabel,
 					ParentID:  change.ParentID,
@@ -1232,6 +1395,10 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 					result.Error = apperror.SafeMessage(err)
 				} else {
 					result.Status = "ok"
+					if acting != "" {
+						h.heroChanges.Changed(ctx, existing, acting, verdict.changes)
+						h.heroChanges.LevelRaised(ctx, existing, acting, verdict.raised)
+					}
 				}
 			}
 
@@ -1241,6 +1408,10 @@ func (h *APIHandler) Sync(c *echo.Context) error {
 			if err != nil || existing.CampaignID != campaignID {
 				result.Status = "error"
 				result.Error = "entity not found"
+			} else if acting != "" && !h.actingIsDirector(ctx, campaignID, acting) {
+				// The web lets only the owner delete a page.
+				result.Status = "error"
+				result.Error = "only the owner or a Co-DM can delete pages"
 			} else {
 				if err := h.entitySvc.Delete(entities.WithSyncActor(ctx, h.resolveUserID(c)), change.EntityID); err != nil {
 					result.Status = "error"

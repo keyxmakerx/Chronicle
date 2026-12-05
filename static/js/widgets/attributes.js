@@ -33,6 +33,10 @@ Chronicle.register('attributes', {
       loadingChoices: false, // Edit clicked, pick lists still arriving
       choiceLists: {},       // fieldKey -> {systemName, choices} for text fields
       eraChanged: null,      // fieldKey -> usual value, for an era version's changes
+      sheetMarks: false,     // the viewer may read this hero's recent changes (the Director, the owner)
+      marks: {},             // fieldKey -> grouped recent changes (sheet_marks.js)
+      marksSig: '',          // the ids last drawn, so an unchanged read redraws nothing
+      marksOpen: '',         // the field whose mark is showing its detail
       error: null
     };
 
@@ -91,7 +95,9 @@ Chronicle.register('attributes', {
       // What a game system's field switch took off this page. The server
       // sends it to the GM side only.
       state.setAside = data.set_aside || null;
+      state.sheetMarks = !!data.sheet_marks && !config.era && !!entityId && !!campaignId && !!(Chronicle.sheetMarks);
       render();
+      startMarks();
     }
 
     // Load field definitions and current values.
@@ -119,9 +125,95 @@ Chronicle.register('attributes', {
       reload().then(function () { Chronicle.drawn(el); });
     }
 
+    // --- Marks: what a rule changed on this hero's numbers ---
+    // Asked for only when the page's own answer said the viewer may read them
+    // (sheet_marks: the Director and the hero's owner), so no one else's page
+    // makes a request. Anything that goes wrong is no mark: the numbers are
+    // still true.
+    var marksOn = false, marksTimer = 0;
+
+    function drawMarksIfIdle() {
+      if (!state.isEditing && !state.isCustomizing) render();
+    }
+
+    function readMarks(reloadValues) {
+      if (!state.sheetMarks) return Promise.resolve();
+      return Chronicle.apiFetch(Chronicle.sheetMarks.listUrl(campaignId, entityId)).then(function (r) {
+        if (!r.ok) return { changes: [] };
+        return r.json();
+      }).then(function (d) {
+        var changes = (d && d.changes) || [];
+        var sig = Chronicle.sheetMarks.signature(changes);
+        if (sig === state.marksSig) return;
+        state.marksSig = sig;
+        state.marks = Chronicle.sheetMarks.group(changes);
+        // The numbers moved with the change, so read them again, unless a
+        // form is open: that would wipe what is being typed.
+        if (reloadValues && !state.isEditing && !state.isCustomizing) return reload();
+        drawMarksIfIdle();
+      }).catch(function () {
+        if (state.marksSig) { state.marksSig = ''; state.marks = {}; drawMarksIfIdle(); }
+      });
+    }
+
+    function marksSoon() {
+      clearTimeout(marksTimer);
+      // A rule runs a moment after the play that set it off.
+      marksTimer = setTimeout(function () { readMarks(true); }, 1000);
+    }
+
+    function onMarksChanged(e) {
+      var h = e && e.detail && e.detail.heroId;
+      if (h && h !== entityId) return;
+      readMarks(true);
+      marksSoon();
+    }
+
+    function startMarks() {
+      if (marksOn || !state.sheetMarks) return;
+      marksOn = true;
+      document.addEventListener(Chronicle.sheetMarks.EVENT, onMarksChanged);
+      window.addEventListener('chronicle:decks-changed', marksSoon);
+      el._attributesMarks = { onMarksChanged: onMarksChanged, marksSoon: marksSoon, stop: function () { clearTimeout(marksTimer); } };
+      readMarks(false);
+    }
+
+    // addMark puts the field's mark after its number, inside the value row.
+    function addMark(value, field) {
+      var g = state.marks[field.key];
+      if (!g || !g.items.length) return;
+      value.classList.add('sm-val');
+      value.setAttribute('data-mark-field', field.key);
+      var b = Chronicle.sheetMarks.build(g, {
+        open: state.marksOpen === field.key,
+        onToggle: function (open) {
+          if (open) state.marksOpen = field.key;
+          else if (state.marksOpen === field.key) state.marksOpen = '';
+        },
+        onUndo: function (runId, btn) { undoMark(g, runId, btn, b); }
+      });
+      (state.builds = state.builds || []).push(b);
+      value.appendChild(b.frag);
+    }
+
+    function undoMark(g, runId, btn, built) {
+      var item = g.items.filter(function (i) { return i.id === runId; })[0];
+      btn.disabled = true;
+      btn.textContent = 'Undoing\u2026';
+      built.setError('');
+      Chronicle.sheetMarks.undo(campaignId, runId, entityId).then(function () {
+        state.marksOpen = '';
+        if (Chronicle.notify) Chronicle.notify(Chronicle.sheetMarks.undoneText(item && item.isCard), 'success');
+      }, function (err) {
+        btn.disabled = false;
+        btn.textContent = 'Undo';
+        built.setError(Chronicle.sheetMarks.words(err));
+      });
+    }
+
     // The token maker writes this page's token field by itself. Take the new
-    // value in, or this form's next save (which sends every field) would put
-    // the old one back.
+    // value in, so the form shows it and its next save does not count the
+    // old value as a change.
     function tokenSaved(e) {
       var d = e.detail || {};
       if (config.era || !d.field || !entityId || d.entityId !== entityId) return;
@@ -147,6 +239,9 @@ Chronicle.register('attributes', {
     // --- Render ---
 
     function render() {
+      // A redraw drops the marks' own listeners with their old nodes.
+      (state.builds || []).forEach(function (b) { b.detach(); });
+      state.builds = [];
       el.innerHTML = '';
 
       // Nothing to show if no fields defined.
@@ -362,6 +457,7 @@ Chronicle.register('attributes', {
         } else {
           value.textContent = String(val);
         }
+        addMark(value, field);
         if (sh && sh.byHand && sh.ruleGives) {
           row.appendChild(value);
           var hand = document.createElement('div');
@@ -1285,22 +1381,31 @@ Chronicle.register('attributes', {
       return state.fields.filter(function (f) { return state.ownerFields.indexOf(f.key) >= 0; });
     }
 
-    // saveOwnFields sends a claimed owner's changes as a patch: only the keys
-    // they changed, an emptied one as null, since the server refuses them a
-    // whole-map write.
-    function saveOwnFields() {
+    // changedFields reads the edit form and returns only the keys whose value
+    // differs from what was loaded; an emptied field becomes emptyAs. Sending
+    // just these keeps every value the form never showed (a hidden field,
+    // one another tool wrote) as it is.
+    function changedFields(emptyAs) {
       var patch = {};
-      var changed = false;
       editableFields().forEach(function (field) {
         var input = el.querySelector('[data-field-key="' + field.key + '"]');
         if (!input) return;
         var was = state.fieldsData[field.key];
         var now = field.type === 'checkbox' ? input.checked : input.value;
-        if (String(was === undefined || was === null ? '' : was) === String(now)) return;
-        patch[field.key] = now === '' ? null : now;
-        changed = true;
+        // An unset checkbox shows unticked, so leaving it so is no change.
+        if (was === undefined || was === null) was = field.type === 'checkbox' ? false : '';
+        if (String(was) === String(now)) return;
+        patch[field.key] = now === '' ? emptyAs : now;
       });
-      if (!changed) {
+      return patch;
+    }
+
+    // saveOwnFields sends a claimed owner's changes as a patch: only the keys
+    // they changed, an emptied one as null, since the server refuses them a
+    // whole-map write.
+    function saveOwnFields() {
+      var patch = changedFields(null);
+      if (!Object.keys(patch).length) {
         state.isSaving = false;
         state.isEditing = false;
         state.draft = null;
@@ -1348,22 +1453,24 @@ Chronicle.register('attributes', {
         return;
       }
 
-      // Collect values from form inputs.
+      // Only the changed keys go, as a patch: a whole map built from the form
+      // would erase every value the form does not show. An emptied field is
+      // stored as an empty string, as the whole-map save did.
+      var patch = changedFields('');
+      if (!Object.keys(patch).length) {
+        state.isSaving = false;
+        state.isEditing = false;
+        state.draft = null;
+        render();
+        return;
+      }
       var newData = {};
-      state.fields.forEach(function (field) {
-        var input = el.querySelector('[data-field-key="' + field.key + '"]');
-        if (!input) return;
-
-        if (field.type === 'checkbox') {
-          newData[field.key] = input.checked;
-        } else {
-          newData[field.key] = input.value;
-        }
-      });
+      Object.keys(state.fieldsData).forEach(function (k) { newData[k] = state.fieldsData[k]; });
+      Object.keys(patch).forEach(function (k) { newData[k] = patch[k]; });
 
       Chronicle.apiFetch(config.endpoint, {
         method: 'PUT',
-        body: { fields_data: newData }
+        body: { fields_patch: patch }
       })
         .then(function (r) {
           if (!r.ok) {
@@ -1401,8 +1508,14 @@ Chronicle.register('attributes', {
 
   destroy: function (el) {
     if (el._attributesTokenSaved) document.removeEventListener('chronicle:token-saved', el._attributesTokenSaved);
+    if (el._attributesMarks) {
+      el._attributesMarks.stop();
+      document.removeEventListener('chronicle:deck-effects-changed', el._attributesMarks.onMarksChanged);
+      window.removeEventListener('chronicle:decks-changed', el._attributesMarks.marksSoon);
+    }
     el.innerHTML = '';
     delete el._attributesState;
     delete el._attributesTokenSaved;
+    delete el._attributesMarks;
   }
 });

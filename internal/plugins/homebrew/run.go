@@ -88,6 +88,13 @@ type Run struct {
 	// WaitFor is who a held run waits on when that is a player (their roll);
 	// "" while it waits on a Director.
 	WaitFor string
+	// Undo is what the steps that ran left to take them back, in step order;
+	// empty for a run with nothing to undo or whose undo has finished.
+	Undo []UndoStep
+	// UndoneAt and UndoneBy are set when someone claims the undo, which is
+	// once: a claim that fails to finish is released again.
+	UndoneAt *time.Time
+	UndoneBy string
 }
 
 // RunStore keeps runs.
@@ -107,6 +114,20 @@ type RunStore interface {
 	ListRunningAsks(ctx context.Context, campaignID string, limit int) ([]Run, error)
 	// PruneRuns deletes all but the newest keep finished runs.
 	PruneRuns(ctx context.Context, campaignID string, keep int) error
+	// ClaimUndo marks a done run's undo as taken by userID, only while it
+	// has undo data and no one has claimed it; false is a lost race.
+	ClaimUndo(ctx context.Context, campaignID, id, userID string) (bool, error)
+	// ReleaseUndo gives a claim back after an undo that stopped, keeping left,
+	// the steps still to take back, so a second try does not repeat the ones
+	// already done.
+	ReleaseUndo(ctx context.Context, campaignID, id string, left []UndoStep) error
+	// FinishUndo ends a claimed undo: the run's lines now say what was taken
+	// back and it has nothing left to undo.
+	FinishUndo(ctx context.Context, campaignID, id string, lines []string) error
+	// ListUndoable lists the done, not-undone runs with undo data for one
+	// scope page created at or after since, newest first; withFailed adds the
+	// runs that failed after some step had already changed something.
+	ListUndoable(ctx context.Context, campaignID, scope string, since time.Time, limit int, withFailed bool) ([]Run, error)
 }
 
 // RunView is a run as the drawer shows it.
@@ -136,6 +157,10 @@ type RunView struct {
 	Kind string `json:"kind,omitempty"`
 	// Roll is who a run waiting on a roll waits for and what they roll.
 	Roll *RollWait `json:"roll,omitempty"`
+	// CanUndo is set on a done run a Director may take back, so the drawer
+	// offers Undo; Undone says it was.
+	CanUndo bool `json:"canUndo,omitempty"`
+	Undone  bool `json:"undone,omitempty"`
 }
 
 // RunStep is one action of a held run.
@@ -239,6 +264,12 @@ func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired
 				return s.saveRun(ctx, run)
 			}
 			b.left--
+			// A test that fails before anything has run ends the rule where it
+			// stands: no run is stored, so a rule that watches every draw does
+			// not fill the drawer with the draws it ignored.
+			if s.failsAtOnce(rule, f.Payload) {
+				continue
+			}
 			if s.holds(rule) || s.stopAt(rule, 0) >= 0 {
 				if waiting == nil {
 					held, err := s.runs.ListRuns(ctx, campaignID, true, maxHeldRuns)
@@ -261,7 +292,7 @@ func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired
 				run.Status = RunHeld
 			} else {
 				var at int
-				run.Status, run.Lines, at = s.execute(ctx, campaignID, r, rule, 0, f.Scope, f.Payload, v)
+				run.Status, run.Lines, at, run.Undo = s.execute(ctx, campaignID, r, rule, 0, f.Scope, f.Payload, v)
 				if run.Status == RunHeld {
 					run.Asked = at + 1
 					s.setWaiter(ctx, &run)
@@ -373,7 +404,26 @@ func (s *service) holds(rule Rule) bool {
 		if ok && stops(a) {
 			return false
 		}
+		if ok && a.Gate != nil {
+			continue
+		}
 		if !ok || a.ClientRun || a.Run == nil || a.Waits {
+			return true
+		}
+	}
+	return false
+}
+
+// failsAtOnce says whether the tests at the head of a rule, before any step
+// that does something, already fail for this payload. A test that can't be
+// read is left for the run to report.
+func (s *service) failsAtOnce(rule Rule, payload json.RawMessage) bool {
+	for _, d := range rule.Then {
+		a, ok := s.reg.action(d.Action)
+		if !ok || a.Gate == nil {
+			return false
+		}
+		if pass, _, err := a.Gate(d.Args, payload); err == nil && !pass {
 			return true
 		}
 	}
@@ -411,7 +461,7 @@ func (s *service) waitsOnPurpose(rule Rule) bool {
 // note is the same later. A run that reaches an "Ask the Director" step or a
 // player's roll stops there, held, and the step's index comes back as at
 // (-1 otherwise).
-func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule Rule, from int, scope string, payload json.RawMessage, v Viewer) (status string, lines []string, at int) {
+func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule Rule, from int, scope string, payload json.RawMessage, v Viewer) (status string, lines []string, at int, undo []UndoStep) {
 	lines = []string{}
 	docs := s.stepRecipes(ctx, campaignID, r)
 	for i := from; i < len(rule.Then); i++ {
@@ -423,31 +473,52 @@ func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule
 			continue
 		}
 		if stops(a) {
-			return RunHeld, lines, i
+			return RunHeld, lines, i, undo
+		}
+		if a.Gate != nil {
+			pass, said, err := a.Gate(d.Args, payload)
+			if err != nil {
+				lines = append(lines, a.Label+" did not run: "+plainError(err))
+				return RunFailed, lines, -1, undo
+			}
+			if !pass {
+				// Not an error: the rule's condition was not met, so what is
+				// left of it is skipped and the run is done.
+				return RunDone, append(lines, said), -1, undo
+			}
+			continue
 		}
 		if a.ClientRun || a.Run == nil {
 			lines = append(lines, a.Label+": "+map[bool]string{true: "run in your browser", false: "for you to do"}[a.ClientRun]+".")
 			continue
 		}
-		act := Act{RecipeID: rec.ID, Args: d.Args, Scope: scope, By: v, Note: s.note(rec, rule, payload)}
+		act := Act{RecipeID: rec.ID, RecipeName: rec.Name, Event: rule.When.Event, Payload: payload, Args: d.Args, Scope: scope, By: v, Note: s.note(rec, rule, payload)}
 		if d.Part != "" {
 			p, ok := partByKey(rec.Doc, d.Part)
 			if !ok {
 				lines = append(lines, a.Label+" did not run: its part is no longer in the recipe.")
-				return RunFailed, lines, -1
+				return RunFailed, lines, -1, undo
 			}
 			act.Part = &p
 		}
-		line, err := a.Run(ctx, campaignID, act)
+		var line string
+		var err error
+		if a.RunUndoable != nil {
+			var left json.RawMessage
+			line, left, err = a.RunUndoable(ctx, campaignID, act)
+			if err == nil && len(left) > 0 {
+				undo = append(undo, UndoStep{Step: i, Action: d.Action, Line: line, Data: left})
+			}
+		} else {
+			line, err = a.Run(ctx, campaignID, act)
+		}
 		if err != nil {
 			lines = append(lines, a.Label+" did not run: "+plainError(err))
-			return RunFailed, lines, -1
+			return RunFailed, lines, -1, undo
 		}
-		if line != "" {
-			lines = append(lines, line)
-		}
+		lines = append(lines, splitLine(line)...)
 	}
-	return RunDone, lines, -1
+	return RunDone, lines, -1, undo
 }
 
 // note names the rule in the line an owner writes to its own log. A rule
@@ -563,6 +634,10 @@ func (s *service) view(r Run) RunView {
 	if r.DoneAt != nil {
 		out.At = *r.DoneAt
 	}
+	// The views are a Director's: a done run with something left to take back
+	// offers Undo, and one that was taken back says so.
+	out.CanUndo = undoableStatus(r.Status) && len(r.Undo) > 0 && r.UndoneAt == nil
+	out.Undone = r.UndoneAt != nil
 	rolling := s.waitsOnRoll(r)
 	if r.Asked > 0 && !rolling {
 		out.Ask = s.askDetail(r)
@@ -597,7 +672,7 @@ func (s *service) view(r Run) RunView {
 		}
 		st := RunStep{Action: d.Action, Label: d.Action, Part: d.Part, Args: d.Args}
 		if a, ok := s.reg.action(d.Action); ok {
-			st.Label, st.Browser, st.ByHand, st.Rolls, st.Asks = a.Label, a.ClientRun, !a.ClientRun && a.Run == nil && !stops(a), a.Rolls != nil, a.Asks
+			st.Label, st.Browser, st.ByHand, st.Rolls, st.Asks = a.Label, a.ClientRun, !a.ClientRun && a.Run == nil && !stops(a) && a.Gate == nil, a.Rolls != nil, a.Asks
 		}
 		out.Steps = append(out.Steps, st)
 	}
@@ -763,7 +838,8 @@ func (s *service) RunHeld(ctx context.Context, campaignID, id string, v Viewer) 
 		return nil, err
 	}
 	ctx, _ = withBudget(ctx)
-	status, lines, at := s.execute(ctx, campaignID, recipe, r.Rule, 0, r.Scope, r.Payload, v)
+	status, lines, at, undo := s.execute(ctx, campaignID, recipe, r.Rule, 0, r.Scope, r.Payload, v)
+	r.Undo = append(r.Undo, undo...)
 	if status == RunHeld {
 		r.Asked = at + 1
 		s.setWaiter(ctx, &r)

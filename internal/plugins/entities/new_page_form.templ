@@ -116,7 +116,7 @@ templ EntityCreateFormComponent(cc *campaigns.CampaignContext, entityTypes []Ent
 					<span class="np-in" aria-hidden="true">in</span>
 					<label for="entity_type_id" class="sr-only">Category</label>
 					<span class="el-pick-wrap">
-						<select id="entity_type_id" name="entity_type_id" required class="ctl-pick np-select">
+						<select id="entity_type_id" name="entity_type_id" required class="ctl-pick np-select" onchange={ newPageWhoSyncJS() }>
 							<option value="">Pick a category</option>
 							// Top-level types only: sub-categories are layout variants
 							// of their parent and arrive through the picker above when
@@ -125,6 +125,7 @@ templ EntityCreateFormComponent(cc *campaigns.CampaignContext, entityTypes []Ent
 								if et.Enabled && et.ParentTypeID == nil {
 									<option
 										value={ strconv.Itoa(et.ID) }
+										data-np-hidden={ strconv.FormatBool(newPageStartsHidden(cc, &et)) }
 										selected?={ et.ID == preselect }
 									>{ et.Name }</option>
 								}

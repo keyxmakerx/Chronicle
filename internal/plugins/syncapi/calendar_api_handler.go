@@ -292,7 +292,7 @@ func (h *CalendarAPIHandler) ConfirmDate(c *echo.Context) error {
 // GetSeasons returns the default calendar's seasons.
 // GET /api/v1/campaigns/:id/calendar/seasons
 func (h *CalendarAPIHandler) GetSeasons(c *echo.Context) error {
-	cal, err := h.defaultCalendar(c, h.viewer(c))
+	cal, err := h.defaultCalendar(c, h.readViewer(c))
 	if err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func (h *CalendarAPIHandler) GetSeasons(c *echo.Context) error {
 // player.
 // GET /api/v1/campaigns/:id/calendar/moons
 func (h *CalendarAPIHandler) GetMoons(c *echo.Context) error {
-	cal, err := h.defaultCalendar(c, h.viewer(c))
+	cal, err := h.defaultCalendar(c, h.readViewer(c))
 	if err != nil {
 		return err
 	}
@@ -315,7 +315,7 @@ func (h *CalendarAPIHandler) GetMoons(c *echo.Context) error {
 // notes stripped (the calendar service's viewer read does both).
 // GET /api/v1/campaigns/:id/calendar/eras
 func (h *CalendarAPIHandler) GetEras(c *echo.Context) error {
-	cal, err := h.defaultCalendar(c, h.viewer(c))
+	cal, err := h.defaultCalendar(c, h.readViewer(c))
 	if err != nil {
 		return err
 	}
@@ -346,7 +346,7 @@ func (h *CalendarAPIHandler) GetStructure(c *echo.Context) error {
 // GetWeather returns today's weather, or {} when none is set.
 // GET /api/v1/campaigns/:id/calendar/weather
 func (h *CalendarAPIHandler) GetWeather(c *echo.Context) error {
-	v := h.viewer(c)
+	v := h.readViewer(c)
 	cal, err := h.defaultCalendar(c, v)
 	if err != nil {
 		return err
@@ -389,7 +389,7 @@ func (h *CalendarAPIHandler) ListDayWeather(c *echo.Context) error {
 // GetCycles returns the default calendar's cycles.
 // GET /api/v1/campaigns/:id/calendar/cycles
 func (h *CalendarAPIHandler) GetCycles(c *echo.Context) error {
-	cal, err := h.defaultCalendar(c, h.viewer(c))
+	cal, err := h.defaultCalendar(c, h.readViewer(c))
 	if err != nil {
 		return err
 	}
@@ -399,7 +399,7 @@ func (h *CalendarAPIHandler) GetCycles(c *echo.Context) error {
 // GetFestivals returns the default calendar's festivals.
 // GET /api/v1/campaigns/:id/calendar/festivals
 func (h *CalendarAPIHandler) GetFestivals(c *echo.Context) error {
-	cal, err := h.defaultCalendar(c, h.viewer(c))
+	cal, err := h.defaultCalendar(c, h.readViewer(c))
 	if err != nil {
 		return err
 	}
@@ -687,7 +687,7 @@ func (h *CalendarAPIHandler) SetDate(c *echo.Context) error {
 	// non-owner hears 403 before anything about the calendar or the body.
 	var req apiSetDateRequest
 	bindErr := c.Bind(&req)
-	cal, calErr := h.defaultCalendar(c, h.viewer(c))
+	cal, calErr := h.defaultCalendar(c, h.readViewer(c))
 	if bindErr == nil && calErr == nil {
 		noteSyncChange(c, "", calendarDateLabel(cal, req.Year, req.Month, req.Day), cal.FullDateLabel())
 	}

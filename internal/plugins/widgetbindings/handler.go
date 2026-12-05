@@ -74,7 +74,7 @@ func (h *Handler) PickerAPI(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	role := cc.VisibilityRole()
-	instances, err := wt.ListInstances(ctx, cc.Campaign.ID, role)
+	instances, err := wt.ListInstances(WithViewer(ctx, auth.GetUserID(c)), cc.Campaign.ID, role)
 	if err != nil {
 		// A widget type without a picker yet (ErrNotImplemented) → empty list,
 		// not a 500; the fragment still renders create/default controls.

@@ -213,6 +213,19 @@ templ fullApp(title string) {
 				data-engine-src={ AssetURL("/static/js/cutscene_engine.js") }
 			></div>
 		}
+		<!-- Level-ups: the ring, number and pill that tell a player their
+		     hero can level up. Outside #main-content so a boosted navigation
+		     never cuts the move short; it is a no-op for anyone who owns no
+		     hero with a level-up waiting. -->
+		if levelUpArrivalVisible(ctx) {
+			<div
+				hidden
+				data-widget="levelup-arrival"
+				data-campaign-id={ GetCampaignID(ctx) }
+				data-user-id={ GetUserID(ctx) }
+				data-css-src={ AssetURL("/static/css/levelup_arrival.css") }
+			></div>
+		}
 	}
 }
 
@@ -1001,6 +1014,16 @@ templ Topbar() {
 					hx-swap="innerHTML"
 				></div>
 			}
+			if topbarHasSyncAttention(ctx) {
+				<!-- The sync icon: empty until a sync problem needs the DM team,
+				     then a number that opens the sync history's Needs you list. -->
+				<div
+					class="sa-host flex items-center"
+					hx-get={ "/campaigns/" + GetCampaignID(ctx) + "/sync-attention/icon" }
+					hx-trigger="load, every 300s, htmx:afterSettle from:#main-content"
+					hx-swap="innerHTML"
+				></div>
+			}
 			if topbarHasOwnerAI(ctx) {
 				@aiChip("ai", false)
 			} else if topbarHasMemberAI(ctx) {
@@ -1323,6 +1346,14 @@ func notesWidgetVisible(ctx context.Context) bool {
 // signed-in member of a campaign with the "cutscenes" add-on on.
 func cutsceneStageVisible(ctx context.Context) bool {
 	return InCampaign(ctx) && IsAuthenticated(ctx) && IsCampaignMember(ctx) && IsAddonEnabled(ctx, "cutscenes")
+}
+
+// levelUpArrivalVisible reports whether this page listens for a level-up
+// arriving: a signed-in member of a campaign, outside a guest preview. Whether
+// there is anything to show is the server's to say, to the hero's own player
+// only.
+func levelUpArrivalVisible(ctx context.Context) bool {
+	return InCampaign(ctx) && IsAuthenticated(ctx) && IsCampaignMember(ctx) && !InGuestPreview(ctx)
 }
 
 // isExternalURL returns true if the URL starts with http:// or https://,

@@ -1,0 +1,226 @@
+package dmscreen
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// LevelUpStoryPage is the player's level-up story: a full-window sequence of
+// cards tapped through. Every card is in the page and level_up_story.js shows
+// one at a time, so stepping back costs nothing and a pick is never lost. The
+// cards stay hidden until the page has asked for the hold, so a story open in
+// another window never flashes picks it cannot save.
+templ LevelUpStoryPage(campaignID string, st *LevelUpStory, backURL string) {
+	@layouts.App("Level " + fmt.Sprint(st.To) + " - " + st.HeroName) {
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/level_up_story.css") }/>
+		@levelUpStoryBody(campaignID, st, backURL)
+	}
+}
+
+// levelUpStoryBody is the story without the site chrome, so a browser test
+// can drive the real markup on its own.
+templ levelUpStoryBody(campaignID string, st *LevelUpStory, backURL string) {
+	<div
+		class="lus"
+		data-widget="level-up-story"
+		data-lus
+		data-state="opening"
+		data-open-url={ fmt.Sprintf("/campaigns/%s/level-ups/%s/open", campaignID, st.ID) }
+		data-picks-url={ fmt.Sprintf("/campaigns/%s/level-ups/%s/picks", campaignID, st.ID) }
+		data-later-url={ fmt.Sprintf("/campaigns/%s/level-ups/%s/later", campaignID, st.ID) }
+		data-back-url={ backURL }
+		data-check?={ st.CheckPicks }
+		role="dialog"
+		aria-modal="true"
+		aria-label={ fmt.Sprintf("%s, level %d", st.HeroName, st.To) }
+	>
+		<ol class="lus-progress" aria-hidden="true">
+			for i := range st.Cards {
+				<li class="lus-seg" data-lus-seg={ fmt.Sprint(i) }></li>
+			}
+		</ol>
+		<p class="lus-held" data-lus-held hidden>
+			<span data-lus-held-text>This level-up is open somewhere else right now.</span>
+			<a class="lus-quiet" href={ templ.SafeURL(backURL) }>Back to the page</a>
+		</p>
+		<div class="lus-stage" data-lus-stage>
+			for i, c := range st.Cards {
+				@levelUpCard(st, c, i)
+			}
+			<p class="lus-err" role="alert" data-lus-err hidden></p>
+		</div>
+	</div>
+}
+
+// levelUpCard is one card of the story. Only the first is visible at the start.
+templ levelUpCard(st *LevelUpStory, c StoryCard, i int) {
+	<section
+		class="lus-card"
+		data-lus-card
+		data-kind={ c.Kind }
+		data-step={ fmt.Sprint(i) }
+		hidden?={ i > 0 }
+		if c.Kind == CardAsk {
+			data-ask-id={ c.Ask.ID }
+			data-count={ fmt.Sprint(c.Ask.Count) }
+		}
+	>
+		switch c.Kind {
+			case CardRecap:
+				<p class="lus-eyebrow">Level up</p>
+				<h1 class="lus-title">Level { fmt.Sprint(st.To) }</h1>
+				if st.From > 0 {
+					<p class="lus-fromto" data-lus-fromto>{ fmt.Sprint(st.From) } <span aria-label="to">&rarr;</span> { fmt.Sprint(st.To) }</p>
+				}
+				<p class="lus-lead">
+					if st.From > 0 {
+						{ st.HeroName } goes from level { fmt.Sprint(st.From) } to level { fmt.Sprint(st.To) }.
+					} else {
+						{ st.HeroName } reaches level { fmt.Sprint(st.To) }.
+					}
+				</p>
+				if st.Note != "" {
+					<p class="lus-note" data-lus-note><strong>Your Director asked for a change.</strong> { st.Note }</p>
+				}
+			case CardNumbers:
+				<p class="lus-eyebrow">New numbers</p>
+				<h1 class="lus-title">{ st.HeroName }, level { fmt.Sprint(st.To) }</h1>
+				<ul class="lus-numbers">
+					for _, n := range c.Numbers {
+						<li>
+							<span class="lus-num-label">{ n.Label }</span>
+							<span class="lus-num-amount">+{ fmt.Sprint(n.Amount) }</span>
+							if n.Before != "" {
+								<span class="lus-num-change">{ n.Before } &rarr; { n.After }</span>
+							}
+						</li>
+					}
+				</ul>
+			case CardAsk:
+				<p class="lus-eyebrow">Choice { fmt.Sprint(c.Ask.Of) } of { fmt.Sprint(c.Ask.Total) } &middot; { c.Ask.Verb }</p>
+				<h1 class="lus-title">{ st.HeroName }, level { fmt.Sprint(st.To) }</h1>
+				<p class="lus-lead">
+					if c.Ask.Count == 1 {
+						Pick one.
+					} else {
+						Pick { fmt.Sprint(c.Ask.Count) }.
+					}
+				</p>
+				<div class="lus-options" role="group" aria-label={ c.Ask.Verb }>
+					for _, o := range c.Ask.Options {
+						<button
+							type="button"
+							class="lus-option"
+							role="checkbox"
+							aria-checked={ strconv.FormatBool(o.Chosen) }
+							data-lus-opt
+							data-name={ o.Name }
+							onclick={ lusPickOnClick() }
+						>
+							<span class="lus-option-name">{ o.Name }</span>
+							@storyOptionBody(o)
+						</button>
+					}
+				</div>
+			case CardGives:
+				<p class="lus-eyebrow">New this level</p>
+				<h1 class="lus-title">{ st.HeroName }, level { fmt.Sprint(st.To) }</h1>
+				<div class="lus-options lus-read">
+					for _, o := range c.Gives {
+						<div class="lus-option lus-given">
+							<span class="lus-option-name">{ o.Name }</span>
+							@storyOptionBody(o)
+						</div>
+					}
+				</div>
+			case CardExtras:
+				<p class="lus-eyebrow">Extras tonight</p>
+				<h1 class="lus-title">Take any you like</h1>
+				<p class="lus-lead">These are optional.</p>
+				<div class="lus-options" role="group" aria-label="Extras">
+					for _, o := range c.Extras {
+						<button
+							type="button"
+							class="lus-option"
+							role="checkbox"
+							aria-checked={ strconv.FormatBool(o.Chosen) }
+							data-lus-extra
+							data-lus-opt
+							data-name={ o.Name }
+							onclick={ lusPickOnClick() }
+						>
+							<span class="lus-option-name">{ o.Name }</span>
+							@storyOptionBody(o)
+						</button>
+					}
+				</div>
+			case CardFinish:
+				<p class="lus-eyebrow">All set</p>
+				<h1 class="lus-title">{ st.HeroName }, level { fmt.Sprint(st.To) }</h1>
+				<p class="lus-lead">
+					if st.CheckPicks {
+						Finish sends your picks to your Director to look over.
+					} else {
+						Finish saves level { fmt.Sprint(st.To) } to your sheet.
+					}
+				</p>
+		}
+		<div class="lus-actions">
+			if c.Kind == CardFinish {
+				<button type="button" class="btn btn-primary" data-lus-finish onclick={ lusFinishOnClick() }>Finish</button>
+			} else {
+				<button
+					type="button"
+					class="btn btn-primary"
+					data-lus-next
+					disabled?={ c.Kind == CardAsk }
+					onclick={ lusNextOnClick() }
+				>Next</button>
+			}
+			if i > 0 {
+				<button type="button" class="lus-quiet" data-lus-back onclick={ lusBackOnClick() }>Back</button>
+			}
+			<button type="button" class="lus-quiet" data-lus-later onclick={ lusLaterOnClick() }>Later</button>
+		</div>
+	</section>
+}
+
+// storyOptionBody is what an option says about itself: its words and, for an
+// ability, its lines. Text is escaped by templ; the table stores plain text.
+templ storyOptionBody(o StoryOption) {
+	if o.Description != "" {
+		<span class="lus-option-text">{ o.Description }</span>
+	}
+	if len(o.Lines) > 0 {
+		<span class="lus-lines">
+			for _, l := range o.Lines {
+				<span class="lus-line"><span class="lus-line-label">{ l.Label }</span> { l.Text }</span>
+			}
+		</span>
+	}
+}
+
+// LevelUpAwayCard is the card on a hero's own page. It carries its own
+// stylesheet link because the page it lands on does not load the story's.
+templ LevelUpAwayCard(campaignID string, c *LevelUpCardView) {
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/css/level_up_story.css") }/>
+	<div class="lus-away" data-lus-away role="region" aria-label="Level up">
+		<div class="lus-away-text">
+			if c.Waiting {
+				<p class="lus-away-title">Level { fmt.Sprint(c.To) } picks sent</p>
+				<p class="lus-away-line">Your picks are with your Director.</p>
+			} else if c.Changed {
+				<p class="lus-away-title">Level { fmt.Sprint(c.To) } needs another look</p>
+				<p class="lus-away-line"><strong>Your Director asked for a change.</strong> { c.Note }</p>
+			} else {
+				<p class="lus-away-title">Level { fmt.Sprint(c.To) } is ready</p>
+				<p class="lus-away-line">Your Director started a level-up night.</p>
+			}
+		</div>
+		if !c.Waiting {
+			<a class="btn btn-primary" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/level-ups/%s", campaignID, c.ID)) }>Open</a>
+		}
+	</div>
+}

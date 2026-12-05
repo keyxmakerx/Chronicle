@@ -1,0 +1,39 @@
+{
+  "deck": {
+    "name": "Market Days",
+    "kind": "event",
+    "look": {
+      "shape": "standard",
+      "border": "line",
+      "window": "arch",
+      "lettering": "plain",
+      "corner": "number",
+      "marker": "line",
+      "finish": "matte",
+      "turn": "flip",
+      "back": {
+        "pattern": "check",
+        "colour": "umber",
+        "sign": "crown",
+        "words": "Market Days"
+      },
+      "kinds": [
+        {
+          "key": "bargain",
+          "name": "Bargain",
+          "colour": "umber",
+          "sign": "square"
+        }
+      ]
+    }
+  },
+  "card": {
+    "name": "A Line in the Ledger",
+    "kindKey": "bargain",
+    "corner": "08",
+    "words": "The keeper leaves one line of the account blank. Offer a service or an object they can use. If they agree, write what is owed by each side before the scene ends.",
+    "copies": 1,
+    "fate": "used",
+    "askFirst": false
+  }
+}

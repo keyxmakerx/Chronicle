@@ -57,6 +57,11 @@ type Doc struct {
 	// (and refuses while a part is still unlinked), so a Director's own
 	// recipes are never off.
 	Off bool `json:"off,omitempty"`
+	// Marker names the owner that keeps this recipe in step with its own
+	// records, so it is found without relying on its name (a Director may
+	// rename it). Only an owner can set it, through WithMarker on Create; the
+	// Workshop's saves keep what is stored, and a package never carries it.
+	Marker string `json:"marker,omitempty"`
 }
 
 // Pos is a card's top-left corner on the canvas, in canvas pixels.
@@ -137,7 +142,9 @@ type RecipeSummary struct {
 	// can tell what a recipe can put on a page without loading it.
 	PartKinds []string `json:"partKinds"`
 	// Off is true for a recipe from the Store that has not been switched on.
-	Off       bool      `json:"off"`
+	Off bool `json:"off"`
+	// Marker is the owner that keeps the recipe, "" for a Director's own.
+	Marker    string    `json:"marker,omitempty"`
 	Version   int       `json:"version"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }

@@ -125,7 +125,7 @@
   }
 
   var H = { statusText: statusText, ago: ago, stepNote: stepNote, pressLabel: pressLabel, pressURL: pressURL, pressRunning: pressRunning,
-    askTitle: askTitle, editsFor: editsFor, sendLabel: sendLabel };
+    askTitle: askTitle, editsFor: editsFor, sendLabel: sendLabel, undoable: undoable };
   if (typeof window !== 'undefined') window.HomebrewDrawer = H;
   if (typeof Chronicle === 'undefined' || !Chronicle.register) return;
 
@@ -510,14 +510,31 @@
     runs.forEach(function (r) {
       var li = h('li', 'hbd-run hbd-' + r.status);
       li.appendChild(append(h('div', 'hbd-ch'), [
-        h('strong', '', r.recipe), h('span', 'hbd-pill', statusText(r.status)), h('span', 'hbd-when', ago(r.at, now))
+        h('strong', '', r.recipe), h('span', 'hbd-pill', statusText(r.status) + (r.undone ? ', undone' : '')), h('span', 'hbd-when', ago(r.at, now))
       ]));
       li.appendChild(h('p', 'hbd-muted', r.what));
       (r.lines || []).forEach(function (l) { li.appendChild(h('p', '', l)); });
+      // A quiet word, not a primary button: taking a change back is rare and
+      // the line above it says exactly what would be undone.
+      if (undoable(r)) li.appendChild(btn('Undo', 'quiet', function () { undo(S, r); }, null, S.busy));
       ul.appendChild(li);
     });
     s.appendChild(ul);
     return s;
+  }
+
+  // undoable says whether a recent run offers Undo: the server marks a done
+  // or failed run with something left to take back (a failed one changed the
+  // sheet before a later step stopped it).
+  function undoable(r) { return !!(r && r.canUndo && (r.status === 'done' || r.status === 'failed')); }
+
+  function undo(S, r) {
+    S.busy = true; setStatus(S, 'Taking it back…');
+    api(S.cfg.endpoint + '/runs/' + encodeURIComponent(r.id) + '/undo', 'POST', null, csrf(S)).then(function () {
+      S.status = 'Undone.'; S.statusErr = false;
+    }).catch(function (e) {
+      S.status = e.message; S.statusErr = true;
+    }).then(function () { S.busy = false; return reload(S); });
   }
 
   // ---------- Trackers by page ----------

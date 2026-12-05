@@ -14,6 +14,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/audit"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
@@ -94,7 +95,13 @@ func (s *stubTimelineSvc) CreateStandaloneEvent(_ context.Context, _ string, _ C
 	}
 	return &TimelineEvent{ID: "se-1", Name: "Standalone"}, nil
 }
-func (s *stubTimelineSvc) DeleteStandaloneEvent(_ context.Context, _, _ string, _ bool) error {
+func (s *stubTimelineSvc) GetTimelineForViewer(ctx context.Context, id, _ string, _ permissions.Viewer) (*Timeline, error) {
+	return s.GetTimeline(ctx, id)
+}
+func (s *stubTimelineSvc) RequireVisibleTargets(context.Context, string, string, permissions.Viewer, WriteTargets) error {
+	return nil
+}
+func (s *stubTimelineSvc) DeleteStandaloneEvent(_ context.Context, _, _ string, _ permissions.Viewer) error {
 	return nil
 }
 func (s *stubTimelineSvc) CreateEntityGroup(_ context.Context, _ string, _ CreateEntityGroupInput) (*EntityGroup, error) {

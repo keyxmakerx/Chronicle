@@ -221,6 +221,20 @@ const (
 	MsgHomebrewAnswered MessageType = "homebrew.answered"
 )
 
+// MsgTrackersChanged tells the GM client that some tracker of the campaign
+// changed. The payload is {"campaignId"} and never any tracker data: the module
+// reads the board again with its own visibility. Always published RequiresDM,
+// and not a change-feed type: a reconnecting module reads the board on connect.
+const MsgTrackersChanged MessageType = "trackers.changed"
+
+// MsgLevelUpReady tells one player that a level-up is ready for their hero.
+// Payload {levelUpId, heroId, to, url} and nothing else; AllowedUsers is that
+// one player with StrictAudience, so a Director's tab is never told someone
+// else's. Not a change-feed type: its name does not end in a suffix
+// classifyChange records, and a page that opens late asks
+// GET /campaigns/:id/level-ups/mine instead.
+const MsgLevelUpReady MessageType = "levelup.ready"
+
 // Cut scene messages. None is a change-feed type: a reconnecting screen asks
 // GET /campaigns/:id/cutscenes/mine for what it may still play, so a scene is
 // never replayed from the feed.

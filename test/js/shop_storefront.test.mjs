@@ -19,7 +19,7 @@ function load() {
   const sandbox = { Chronicle: { register() {}, escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) } };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  for (const f of ['shop_storefront.js', 'shop_street.js']) {
+  for (const f of ['shop_facades.js', 'shop_storefront.js', 'shop_street.js']) {
     vm.runInContext(readFileSync(join(root, 'static', 'js', 'widgets', f), 'utf8'), sandbox);
   }
   return sandbox;
@@ -36,7 +36,7 @@ function goSet(name) {
 
 test('the choices match the server lists', () => {
   const pairs = [['style', 'shopFrontStyles'], ['awning', 'shopFrontAwnings'], ['sign', 'shopFrontSigns'],
-    ['icon', 'shopFrontIcons'], ['ware', 'shopFrontWares'], ['closed', 'shopFrontClosed']];
+    ['icon', 'shopFrontIcons'], ['facade', 'shopFrontFacades'], ['ware', 'shopFrontWares'], ['closed', 'shopFrontClosed']];
   for (const [js, go] of pairs) assert.deepEqual([...S.LISTS[js]].sort(), goSet(go), js);
 });
 
@@ -69,4 +69,15 @@ test('shops are grouped by town, with townless shops last', () => {
   ]);
   assert.deepEqual(Array.from(g, (t) => t.name), ['Thornbury', 'Saltmere', 'Other shops']);
   assert.deepEqual(Array.from(g[0].shops, (s) => s.id), ['2', '4']);
+});
+
+test('every drawn building renders with its own ids and no script', () => {
+  const ids = new Set();
+  for (const slug of S.LISTS.facade.filter(Boolean)) {
+    const svg = S.draw({ name: 'x', facade: slug });
+    assert.match(svg, /class="facade"/, slug);
+    assert.doesNotMatch(svg, /<script|<image|href|<style|on\w+=/i, slug);
+    for (const m of svg.matchAll(/ id="([^"]+)"/g)) { assert.ok(!ids.has(m[1]), m[1]); ids.add(m[1]); }
+  }
+  assert.doesNotMatch(S.draw({ name: 'x', facade: '"><script>' }), /script/);
 });

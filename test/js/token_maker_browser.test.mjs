@@ -62,7 +62,7 @@ async function page(t, motion, viewport = { width: 1280, height: 860 }, smart = 
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
-  p.fetched = []; p.uploads = []; p.puts = []; p.gate = null;
+  p.fetched = []; p.uploads = []; p.puts = []; p.gate = null; p.saved = {};
   await p.route('**/*', async (route) => {
     const req = route.request(), u = new URL(req.url());
     if (u.pathname === '/static/js/token_frames.js' && p.gate) await p.gate;
@@ -80,7 +80,7 @@ async function page(t, motion, viewport = { width: 1280, height: 860 }, smart = 
     }
     if (u.pathname === '/campaigns/c1/entities/e1/fields') {
       const fields = [{ key: 'size', label: 'Size', type: 'text' }, { key: 'token_image', label: 'Token picture', type: 'text' }];
-      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ fields, type_fields: fields, fields_data: { size: '1M', token_image: '' } }) });
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ fields, type_fields: fields, fields_data: { size: '1M', token_image: '', ...p.saved } }) });
     }
     const file = join(root, u.pathname);
     if (!u.pathname.startsWith('/static/') || !existsSync(file)) return route.fulfill({ status: 404, body: '' });
@@ -160,9 +160,15 @@ test('save uploads a 512 pixel PNG and puts it in the page\'s token field', { sk
   const png = up.body.subarray(up.body.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47])));
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [512, 512]);
   assert.equal(png[25], 6, 'the PNG keeps its transparency (RGBA)');
-  assert.deepEqual(p.puts, [{ fields_patch: { token_image: MEDIA_ID } }]);
+  assert.equal(p.puts.length, 1);
+  const patch = p.puts[0].fields_patch;
+  assert.deepEqual([patch.token_image, patch.token_motion, patch.token_loop], [MEDIA_ID, 'still', undefined], 'Still on a moving frame says still and leaves any loop alone');
+  assert.equal(patch.framed_image, undefined, 'the Token tab never touches the framed picture');
+  assert.equal(patch.token_framing.v, 1);
+  assert.deepEqual([patch.token_framing.frame, patch.token_framing.colour, patch.token_framing.shape, patch.token_framing.flip], ['arcane', '#2f5fc8', 'round', false]);
+  assert.equal(patch.token_framing.picture, undefined);
   const after = await p.evaluate(() => ({ saved: window.__saved, focus: document.activeElement && document.activeElement.id, dirty: Chronicle.isDirty(), kept: localStorage.getItem('chronicle.tokenMaker') }));
-  assert.deepEqual(after.saved, { entityId: 'e1', mediaId: MEDIA_ID, url: '/media/' + MEDIA_ID, field: 'token_image' });
+  assert.deepEqual(after.saved, { entityId: 'e1', mediaId: MEDIA_ID, url: '/media/' + MEDIA_ID, field: 'token_image', loopId: '', motion: 'still', framedId: '', patch });
   assert.equal(after.focus, 'chip', 'focus goes back to what opened it');
   assert.equal(after.dirty, false);
   assert.deepEqual(JSON.parse(after.kept), { frame: 'arcane', colour: '#2f5fc8', shape: 'round' });
@@ -215,7 +221,7 @@ test('after the slip is answered with Escape, Tab still goes round inside the ma
   await p.waitForFunction(() => !document.querySelector('.tkm .ask-slip.is-on'));
   await p.focus('[data-tkm-save]');
   await p.keyboard.press('Tab');
-  assert.equal(await p.evaluate(() => document.activeElement.matches('.tkm-x')), true, 'Tab from Save wraps to the close button');
+  assert.equal(await p.evaluate(() => document.activeElement.matches('.tkm-tab[aria-selected="true"]')), true, 'Tab from Save wraps to the first tab');
   await p.keyboard.press('Shift+Tab');
   assert.equal(await p.evaluate(() => document.activeElement.matches('[data-tkm-save]')), true, 'Shift+Tab from it wraps back to Save');
 });
@@ -235,7 +241,10 @@ test('the page\'s Attributes form takes in the new token, so saving it later kee
   await p.fill('#attrs [data-field-key="size"]', '2');
   await p.click('#attrs .chronicle-editor__edit-btn--done');
   await p.waitForFunction(() => !document.querySelector('#attrs [data-field-key]'));
-  assert.deepEqual(p.puts, [{ fields_patch: { token_image: MEDIA_ID } }, { fields_data: { size: '2', token_image: MEDIA_ID } }]);
+  // The form sends only what changed. Had it missed the token, it would send the old value back and undo it.
+  assert.equal(p.puts.length, 2);
+  assert.equal(p.puts[0].fields_patch.token_image, MEDIA_ID);
+  assert.deepEqual(p.puts[1], { fields_patch: { size: '2' } });
 });
 
 test('while the frames are still loading, only closing works and nothing breaks', { skip }, async (t) => {
@@ -488,4 +497,179 @@ test('with no smart cutout installed, the drawer does not offer one', { skip }, 
   await p.click('[data-tkm-wand]');
   assert.equal(await p.$eval('[data-tkm-smart]', (n) => n.hidden), true);
   assert.match(await p.textContent('[data-tkm-bgs]'), /^No plain backdrop was found\. Clearing takes/);
+});
+
+// What the loop upload and the fields patch look like for a recorded loop.
+const isWebm = (b) => b.subarray(b.indexOf(Buffer.from('\r\n\r\n')) + 4).subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+
+test('Moving on a moving frame records a loop, uploads it as token_loop and writes it with the still', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openMaker(p);
+  await p.click('[data-tkm-groups] [data-g="elements"]');
+  await p.click('.tkm-fr[data-v="fire"]');
+  assert.equal(await p.getAttribute('[data-tkm-motionpick] [data-v="still"]', 'aria-pressed'), 'true', 'a new token starts as Still');
+  await p.click('[data-tkm-motionpick] [data-v="moving"]');
+  assert.match(await p.textContent('[data-tkm-note]'), /3-second loop/);
+  assert.match(await p.textContent('[data-tkm-note]'), /Foundry, which has its own motion setting/, 'Off holds the preview still and says saving still moves');
+  await p.evaluate(() => document.addEventListener('chronicle:token-saved', (e) => { window.__saved = e.detail; }));
+  const t0 = Date.now();
+  await p.click('[data-tkm-save]');
+  await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 60000 });
+  assert.ok(Date.now() - t0 < 15000);
+  assert.equal(p.uploads.length, 2, 'the still and the loop');
+  const [png, loop] = p.uploads, text = loop.body.toString('latin1');
+  assert.match(png.body.toString('latin1'), /name="usage_type"\r\n\r\nentity_image/);
+  assert.match(text, /name="usage_type"\r\n\r\ntoken_loop/);
+  assert.match(text, /name="entity_id"\r\n\r\ne1/);
+  assert.match(text, /name="campaign_id"\r\n\r\nc1/);
+  assert.match(text, /filename="token.webm"\r\nContent-Type: video\/webm\r\n/);
+  assert.ok(isWebm(loop.body), 'EBML header');
+  assert.ok(loop.body.length < 2 * 1024 * 1024);
+  const patch = p.puts[0].fields_patch;
+  assert.deepEqual([patch.token_image, patch.token_loop, patch.token_motion], [MEDIA_ID, MEDIA_ID, 'moving']);
+  const ev = await p.evaluate(() => window.__saved);
+  assert.deepEqual([ev.loopId, ev.motion], [MEDIA_ID, 'moving']);
+});
+
+test('Still on a moving frame records nothing, and the saved choice comes back on reopening', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openMaker(p);
+  await p.click('[data-tkm-groups] [data-g="elements"]');
+  await p.click('.tkm-fr[data-v="fire"]');
+  await p.click('[data-tkm-save]');
+  await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });
+  assert.equal(p.uploads.length, 1);
+  assert.deepEqual([p.puts[0].fields_patch.token_motion, 'token_loop' in p.puts[0].fields_patch], ['still', false]);
+  p.saved = { token_motion: 'moving', token_loop: MEDIA_ID };
+  await openMaker(p);
+  assert.equal(await p.getAttribute('[data-tkm-motionpick] [data-v="moving"]', 'aria-pressed'), 'true', 'the page said Moving');
+});
+
+test('a browser that cannot keep transparency in a WebM saves the still and says so', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await p.addInitScript(() => { Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0' }); });
+  await p.goto('http://chronicle.test/');
+  await p.waitForFunction(() => window.Chronicle && window.Chronicle.tokenMaker);
+  // The page already has a moving token: the new still must not go out beside it.
+  p.saved = { token_motion: 'moving', token_loop: MEDIA_ID };
+  await openMaker(p);
+  await p.click('[data-tkm-groups] [data-g="elements"]');
+  await p.click('.tkm-fr[data-v="fire"]');
+  assert.equal(await p.isHidden('[data-tkm-motionpick]'), true);
+  assert.match(await p.textContent('[data-tkm-note]'), /cannot record a see-through loop/);
+  await p.click('[data-tkm-save]');
+  await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });
+  assert.equal(p.uploads.length, 1);
+  assert.deepEqual(Object.keys(p.puts[0].fields_patch).sort(), ['token_framing', 'token_image', 'token_motion']);
+  assert.equal(p.puts[0].fields_patch.token_motion, 'still', 'a new still beside an old loop says Still, so Foundry never plays a loop that does not match it');
+  assert.equal('token_loop' in p.puts[0].fields_patch, false, 'the old loop id is kept');
+});
+
+test('the page remembers the framing; a bad or mismatched one opens fresh', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openMaker(p);
+  await p.click('[data-tkm-groups] [data-g="elements"]');
+  await p.click('.tkm-fr[data-v="fire"]');
+  await p.click('[data-tkm-colour="#2f5fc8"]');
+  await p.click('[data-tkm-flip]');
+  await p.keyboard.press('Escape'); // the slip: leave the work
+  await p.waitForSelector('.tkm .ask-slip.is-on');
+  await p.keyboard.press('Escape');
+  await p.focus('.tkm-surface');
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowRight');
+  await p.click('[data-tkm-save]');
+  await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });
+  const framing = p.puts[0].fields_patch.token_framing;
+  assert.equal(framing.frame, 'fire'); assert.equal(framing.colour, '#2f5fc8'); assert.equal(framing.flip, true);
+  p.saved = { token_framing: framing };
+  p.puts.length = 0;
+  await openMaker(p);
+  assert.equal(await p.getAttribute('[data-tkm-flip]', 'aria-pressed'), 'true');
+  assert.equal(await p.getAttribute('.tkm-fr[data-v="fire"]', 'aria-pressed'), 'true');
+  await p.click('[data-tkm-save]');
+  await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });
+  assert.deepEqual(p.puts[0].fields_patch.token_framing, framing, 'saving again without moving anything keeps the placement exactly');
+  for (const bad of [{ v: 1, frame: 'fire', colour: '', shape: 'round', flip: false, place: { img: { x: 5000, y: 5000, s: 1 }, fr: { x: 550, y: 550, w: 500, h: 500 } } }, 'nonsense', { v: 2 }, { v: 1, frame: 'fire', place: { img: { x: 'a' } } }]) {
+    p.saved = { token_framing: bad };
+    await openMaker(p);
+    assert.equal(await p.isDisabled('[data-tkm-save]'), false);
+    await p.click('[data-tkm-close]');
+    await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 10000 });
+  }
+});
+
+test('the tab-switch fade is off under reduced motion and Off', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openMaker(p);
+  await p.click('[data-tkm-tab="picture"]');
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('tkm-panel')).animationName), 'none', 'data-motion=off');
+  await p.evaluate(() => document.documentElement.removeAttribute('data-motion'));
+  await p.click('[data-tkm-tab="token"]');
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('tkm-panel')).animationName), 'tkm-tabfade', 'it fades when motion is on');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.click('[data-tkm-tab="picture"]');
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('tkm-panel')).animationName), 'none', 'reduced motion');
+});
+
+test('the Picture tab frames the whole page picture and saves it as framed_image only', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openMaker(p);
+  await p.click('[data-tkm-tab="picture"]');
+  assert.equal(await p.getAttribute('[data-tkm-tab="picture"]', 'aria-selected'), 'true');
+  const shown = await p.evaluate(() => {
+    const F = window.ChronicleTokenFrames;
+    const tiles = [...document.querySelectorAll('[data-tkm-frames] .tkm-fr')].map((b) => b.getAttribute('data-v'));
+    return { tiles, allFit: tiles.every((id) => F.fits(id, 'picture')), shape: getComputedStyle(document.querySelector('[data-tkm-shape]').closest('section')).display,
+      aspect: getComputedStyle(document.querySelector('[data-tkm-aspect]').closest('section')).display, map: getComputedStyle(document.querySelector('[data-tkm-map]').closest('section')).display,
+      title: document.getElementById('tkm-title').textContent, save: document.querySelector('[data-tkm-save]').textContent };
+  });
+  assert.equal(shown.allFit, true); assert.ok(shown.tiles.length > 1);
+  assert.deepEqual([shown.shape, shown.map], ['none', 'none']);
+  assert.notEqual(shown.aspect, 'none');
+  assert.deepEqual([shown.title, shown.save], ['Picture for Brother Ansel', 'Save the framed picture']);
+  await p.click('[data-tkm-aspect] [data-v="wide"]');
+  await p.click('[data-tkm-save]');
+  await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });
+  assert.equal(p.uploads.length, 1);
+  const up = p.uploads[0], text = up.body.toString('latin1');
+  assert.match(text, /name="usage_type"\r\n\r\nentity_image/);
+  assert.match(text, /filename="framed.png"/);
+  const png = up.body.subarray(up.body.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47])));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1024, 768]);
+  const patch = p.puts[0].fields_patch;
+  assert.deepEqual(Object.keys(patch).sort(), ['framed_image', 'token_framing']);
+  assert.equal(patch.framed_image, MEDIA_ID);
+  assert.equal(patch.token_framing.picture.aspect, 'wide');
+  assert.equal(patch.token_framing.v, 1);
+  assert.equal(patch.token_framing.frame && typeof patch.token_framing.frame, 'string');
+});
+
+test('switching tabs keeps each tab\'s own frame; a function saver gets the extras', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await p.evaluate(() => {
+    window.__got = [];
+    Chronicle.tokenMaker.open({ campaignId: 'c1', entityId: 'e1', name: 'New', art: '/media/pic.svg', from: document.getElementById('chip'), save: (id, info) => { window.__got.push([id, info]); } });
+  });
+  await p.waitForSelector('.tkm.is-open [data-tkm-save]:not([disabled])', { timeout: 60000 });
+  await p.click('[data-tkm-groups] [data-g="elements"]');
+  await p.click('.tkm-fr[data-v="fire"]');
+  await p.click('[data-tkm-tab="picture"]');
+  const wired = await p.evaluate(() => {
+    const panel = document.getElementById('tkm-panel');
+    return [panel.getAttribute('role'), panel.getAttribute('aria-labelledby'), panel.classList.contains('is-tabfade'),
+      [...document.querySelectorAll('[role="tab"]')].map((b) => b.getAttribute('aria-controls')).join()];
+  });
+  assert.deepEqual(wired, ['tabpanel', 'tkm-tab-picture', true, 'tkm-panel,tkm-panel'], 'tabs control one panel that is labelled by the selected tab, and the switch fades');
+  const pic = await p.evaluate(() => document.querySelector('[data-tkm-frames] .tkm-fr[aria-pressed="true"]').getAttribute('data-v'));
+  assert.notEqual(pic, 'fire');
+  await p.click('[data-tkm-tab="token"]');
+  assert.equal(await p.getAttribute('#tkm-panel', 'aria-labelledby'), 'tkm-tab-token');
+  assert.equal(await p.getAttribute('.tkm-fr[data-v="fire"]', 'aria-pressed'), 'true');
+  await p.click('[data-tkm-save]');
+  await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });
+  const got = await p.evaluate(() => window.__got);
+  assert.equal(got.length, 1);
+  assert.equal(got[0][0], MEDIA_ID);
+  assert.deepEqual([got[0][1].loopId, got[0][1].motion, got[0][1].framedId, got[0][1].framing.frame], ['', 'still', '', 'fire']);
+  assert.equal(got[0][1].id, MEDIA_ID, 'the upload reply is still in there');
 });

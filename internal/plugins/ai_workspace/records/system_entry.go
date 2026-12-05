@@ -31,7 +31,7 @@ type SystemEntryKind struct {
 func (SystemEntryKind) Name() string  { return "system-entry" }
 func (SystemEntryKind) Label() string { return "System entry" }
 func (SystemEntryKind) Doc() string {
-	return systemEntryDoc + " " + systemEntryInPlaceDoc + "\n\nAbilities: " + systems.AbilityGuide() + "\n\nCard borders: " + systems.CardBorderGuide() + "\n\n" + systemEntryExample
+	return systemEntryDoc + " " + systemEntryInPlaceDoc + "\n\nAbilities: " + systems.AbilityGuide() + "\n\nLevels: " + systems.LevelsGuide() + "\n\nCard borders: " + systems.CardBorderGuide() + "\n\n" + systemEntryExample
 }
 
 // systemEntryDoc and systemEntryExample are the kind's notes; the card-border
@@ -132,6 +132,9 @@ func (k SystemEntryKind) Plan(ctx context.Context, campaignID string, a Actor, r
 		// Checked onto what is stored, as the save will be, so a rewritten
 		// entry's carried package values do not refuse the review.
 		if err := systems.ValidateEntryPropertiesOnto(k.merged(cur, r), cur.Properties); err != nil {
+			return Plan{Error: planError(err)}
+		}
+		if err := k.Svc.CheckLevelStats(ctx, campaignID, cur.FieldKey, k.merged(cur, r), cur.Properties); err != nil {
 			return Plan{Error: planError(err)}
 		}
 		target, untie, err := k.inPlace(ctx, campaignID, a, r, cur)

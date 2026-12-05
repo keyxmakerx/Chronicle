@@ -232,6 +232,42 @@ func TestFieldsSaveKeepsHiddenFields(t *testing.T) {
 	})
 }
 
+func TestFieldsSaveKeepsUndeclaredFields(t *testing.T) {
+	et := &EntityType{Fields: []FieldDefinition{{Key: "might"}, {Key: "lore"}, {Key: "mood"}}}
+	stored := map[string]any{"might": 1, "lore": "old", "mood": "calm", "hp_current": 7, "ancestry_pick": "elf"}
+	tests := []struct {
+		name      string
+		overrides *FieldOverrides
+		body      string
+		want      map[string]any
+	}{
+		{"keys no field declares are kept", nil,
+			`{"fields_data":{"might":3,"lore":""}}`,
+			map[string]any{"might": float64(3), "lore": "", "hp_current": 7, "ancestry_pick": "elf"}},
+		{"a field hidden on this page keeps its value", &FieldOverrides{Hidden: []string{"mood"}},
+			`{"fields_data":{"might":3,"lore":"new"}}`,
+			map[string]any{"might": float64(3), "lore": "new", "mood": "calm", "hp_current": 7, "ancestry_pick": "elf"}},
+		{"a field added to just this page is the form's to clear", &FieldOverrides{Added: []FieldDefinition{{Key: "ancestry_pick"}}},
+			`{"fields_data":{"might":1}}`,
+			map[string]any{"might": float64(1), "hp_current": 7}},
+		{"an undeclared key the body sends is written", nil,
+			`{"fields_data":{"might":1,"hp_current":2}}`,
+			map[string]any{"might": float64(1), "hp_current": float64(2), "ancestry_pick": "elf"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &hiddenPartsSvc{entity: &Entity{ID: "e1", CampaignID: "c1", FieldsData: stored, FieldOverrides: tt.overrides}, access: EffectivePermission{CanView: true, CanEdit: true}, et: et}
+			c, _ := hiddenPartsCtx(scribeCC(true), http.MethodPut, tt.body)
+			if err := (&Handler{service: svc}).UpdateFieldsAPI(c); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(svc.replaced, tt.want) {
+				t.Errorf("saved %v, want %v", svc.replaced, tt.want)
+			}
+		})
+	}
+}
+
 func TestBulkVisibility_ScribeRefused(t *testing.T) {
 	c, _ := hiddenPartsCtx(scribeCC(false), http.MethodPost, `{"entity_ids":["e1"],"private":false}`)
 	h := &Handler{service: &hiddenPartsSvc{entity: &Entity{ID: "e1", CampaignID: "c1", IsPrivate: true}}}

@@ -567,6 +567,12 @@ func connStatus(v ConnectView) string {
 	return "connected"
 }
 
+// connCanChange reports whether the owner may press Pause or Resume: always,
+// except while a site admin's pause is in force.
+func connCanChange(v ConnectView) bool {
+	return v.Conn == nil || v.Conn.ResumableBy(connector.PauseOwner)
+}
+
 // hasKey reports whether the campaign has a key that still works or is
 // paused, and no new key is being shown.
 func hasKey(v ConnectView) bool {

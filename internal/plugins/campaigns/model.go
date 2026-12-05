@@ -861,6 +861,11 @@ type CampaignSettings struct {
 	// HeroChanges is when players may change their own hero's picks. Nil
 	// means any time, as before the Director chose.
 	HeroChanges *HeroChangeRule `json:"hero_changes,omitempty"`
+
+	// LevelUpSelfServe lets players level their own hero up without a
+	// level-up night the Director started. Off by default: the Director
+	// opts in, from the DM Screen's level-up fold.
+	LevelUpSelfServe bool `json:"level_up_self_serve,omitempty"`
 }
 
 // HeroChangeRule is the Director's choice of when a player may change the

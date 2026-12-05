@@ -87,3 +87,12 @@ func TestClassifyChange_CreatureAdd(t *testing.T) {
 		t.Fatalf("creature_add.requested = %q %q %v", rt, op, ok)
 	}
 }
+
+// A ready level-up is private to its player, so it never enters the change
+// feed a Foundry module reads: its type must stay outside every suffix the
+// feed records.
+func TestClassifyChange_LevelUpReadyIsNotRecorded(t *testing.T) {
+	if rt, op, ok := classifyChange(ws.MsgLevelUpReady); ok {
+		t.Errorf("level-up ready recorded as %s %s", rt, op)
+	}
+}

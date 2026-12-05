@@ -160,8 +160,8 @@ templ sectionBody(v *View, id string, csrf string) {
 					}
 				</div>
 			}
-			if v.Requests != nil {
-				@waitingBlock(v.CampaignID, v.Requests, csrf)
+			if v.Requests != nil || len(v.LevelUpPicks) > 0 {
+				@waitingBlock(v.CampaignID, v.Requests, v.LevelUpPicks, csrf)
 			}
 			if v.World != nil {
 				<div class="dms-blk">
@@ -209,11 +209,15 @@ templ sectionBody(v *View, id string, csrf string) {
 			if len(v.Party) == 0 {
 				<p class="dms-small">No player characters yet.</p>
 			}
+			if v.LevelUp != nil {
+				@levelUpEntry(v.LevelUp)
+				@levelUpFold(v.CampaignID, v.LevelUp)
+			}
 			if len(v.Party) > 0 {
 				<div class="dms-partywrap">
 					<div class="dms-party" data-dms-party>
 						for _, hero := range v.Party {
-							@heroRow(hero)
+							@heroRow(v.CampaignID, hero, v.LevelUp != nil)
 						}
 					</div>
 					<span class="dms-more" data-dms-more hidden></span>
@@ -375,29 +379,59 @@ templ adventuresPane(campaignID string, a *AdventuresView) {
 	<p class="dms-small">Only the { layouts.GMTerm(ctx) } team sees this card.</p>
 }
 
-// waitingBlock lists the oldest waiting requests with Allow and Refuse. The
-// armory's own routes answer with an armory-moved trigger, which makes the
-// panel refetch itself, so a decided row simply disappears.
-templ waitingBlock(campaignID string, r *RequestsView, csrf string) {
+// waitingBlock lists what waits on the Director: checked level-ups first
+// (they hold a player at their screen), then the oldest armory requests with
+// Allow and Refuse. The armory's own routes answer with an armory-moved
+// trigger, which makes the panel refetch itself, so a decided row simply
+// disappears; the level-up controls post and ask for the same redraw
+// themselves.
+templ waitingBlock(campaignID string, r *RequestsView, picks []LevelUpWaitingView, csrf string) {
 	<div class="dms-blk" data-dms-waiting>
 		<span class="dms-lbl">Waiting on you</span>
-		for _, req := range r.Items {
-			<div class="dms-row dms-req">
-				<span>{ req.Text }</span>
-				<span class="dms-req-btns">
-					<form hx-post={ req.ApprovePath(campaignID) } hx-swap="none" hx-disabled-elt="find button">
-						<input type="hidden" name="_csrf" value={ csrf }/>
-						<button type="submit" class="dms-req-yes">Allow</button>
-					</form>
-					<form hx-post={ req.DeclinePath(campaignID) } hx-swap="none" hx-disabled-elt="find button">
-						<input type="hidden" name="_csrf" value={ csrf }/>
-						<button type="submit">Refuse</button>
-					</form>
-				</span>
+		for _, w := range picks {
+			<div class="dms-lu-wait" data-dms-lu-wait>
+				<div class="dms-row dms-req">
+					<span class="dms-lu-wait-text">{ w.Summary() }</span>
+					<span class="dms-req-btns">
+						<button type="button" class="dms-req-yes" data-url={ w.AllowPath(campaignID) } onclick={ luAllowOnClick() }>Allow</button>
+						<button type="button" class="dms-quiet" aria-expanded="false" onclick={ luChangeOnClick() }>Change</button>
+					</span>
+				</div>
+				<div class="dms-lu-note" data-dms-lu-note hidden>
+					<label class="sr-only" for={ "dms-lu-note-" + w.ID }>What would you like changed?</label>
+					<input
+						id={ "dms-lu-note-" + w.ID }
+						type="text"
+						class="dms-lu-note-in"
+						maxlength="300"
+						autocomplete="off"
+						placeholder="What would you like changed?"
+						onkeydown={ luChangeKeyOnEvent() }
+					/>
+					<button type="button" class="dms-lu-send" data-url={ w.ChangePath(campaignID) } onclick={ luChangeSendOnClick() }>Send back</button>
+					<button type="button" class="dms-quiet" onclick={ luChangeCancelOnClick() }>Cancel</button>
+				</div>
 			</div>
 		}
-		if r.More > 0 {
-			<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/armory/stashes", campaignID)) }>{ fmt.Sprint(r.More) } more on the Stashes page</a>
+		if r != nil {
+			for _, req := range r.Items {
+				<div class="dms-row dms-req">
+					<span>{ req.Text }</span>
+					<span class="dms-req-btns">
+						<form hx-post={ req.ApprovePath(campaignID) } hx-swap="none" hx-disabled-elt="find button">
+							<input type="hidden" name="_csrf" value={ csrf }/>
+							<button type="submit" class="dms-req-yes">Allow</button>
+						</form>
+						<form hx-post={ req.DeclinePath(campaignID) } hx-swap="none" hx-disabled-elt="find button">
+							<input type="hidden" name="_csrf" value={ csrf }/>
+							<button type="submit">Refuse</button>
+						</form>
+					</span>
+				</div>
+			}
+			if r.More > 0 {
+				<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/armory/stashes", campaignID)) }>{ fmt.Sprint(r.More) } more on the Stashes page</a>
+			}
 		}
 	</div>
 }
@@ -412,12 +446,17 @@ func plural(n int, one, many string) string {
 
 // heroRow is one hero folded to a single line (bar and chips); clicking it
 // folds the player's name and the remaining meters open below.
-templ heroRow(hero HeroView) {
+templ heroRow(campaignID string, hero HeroView, canLevelUp bool) {
 	{{ bar, chips, rest := hero.Folded() }}
 	<div class="dms-hero" data-dms-hero>
 		<button type="button" class="dms-hrow" aria-expanded="false" data-dms-hrow>
 			<span class="dms-hero-name">
 				{ hero.Name }
+				if hero.OfferedTo > 0 {
+					<span class="dms-lu-pill">Level { fmt.Sprint(hero.OfferedTo) } offered</span>
+				} else if hero.ReadyFor > 0 {
+					<span class="dms-lu-pill">Ready for level { fmt.Sprint(hero.ReadyFor) }</span>
+				}
 				if n := len(hero.Conditions); n > 0 {
 					<em class="dms-cdot" title={ strings.Join(hero.Conditions, ", ") }><span class="sr-only">Conditions: </span>{ fmt.Sprint(n) }</em>
 				}
@@ -461,6 +500,17 @@ templ heroRow(hero HeroView) {
 					<div class="dms-hconds">
 						for _, c := range hero.Conditions {
 							<span>{ c }</span>
+						}
+					</div>
+				}
+				if len(hero.Took) > 0 {
+					<p class="dms-small dms-lu-took">Took: { strings.Join(hero.Took, ", ") }</p>
+				}
+				if canLevelUp {
+					<div class="dms-lu-acts">
+						<button type="button" class="dms-quiet dms-lu-hero" data-lu-open-hero={ hero.ID } onclick={ luOpenHeroOnClick() }>Level up</button>
+						if hero.OfferID != "" {
+							<button type="button" class="dms-quiet dms-lu-hero" data-lu-withdraw-url={ fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/withdraw", campaignID, hero.OfferID) } onclick={ luTakeBackOnClick() }>Take it back</button>
 						}
 					</div>
 				}

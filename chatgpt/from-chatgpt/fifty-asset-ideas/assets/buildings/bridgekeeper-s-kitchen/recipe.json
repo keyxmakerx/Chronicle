@@ -1,0 +1,11 @@
+{
+  "name": "Bridgekeeper's Kitchen",
+  "type": "location",
+  "description": "A kitchen at a toll bridge that takes meals and favours before it takes coins. Keeper Sal Parn takes meals to stranded travellers. Players can buy a bowl, offer a delivery, or ask about someone who passed. A pegboard token links to the recipient’s page.",
+  "viewBox": [
+    0,
+    0,
+    240,
+    236
+  ]
+}

@@ -27,13 +27,14 @@ var traySection = SectionView{ID: trayID, Title: "Dice tray", Icon: "dice-d20", 
 // Waiting counts the requests waiting on the viewer: the listed ones plus
 // those past the list, or the armory's pending count when no list is shown.
 func (v *View) Waiting() int {
+	n := len(v.LevelUpPicks)
 	if v.Requests != nil {
-		return len(v.Requests.Items) + v.Requests.More
+		return n + len(v.Requests.Items) + v.Requests.More
 	}
 	if v.Downtime != nil {
-		return v.Downtime.Pending
+		return n + v.Downtime.Pending
 	}
-	return 0
+	return n
 }
 
 // Sections lists the rail's sections in rail order. A section whose source is

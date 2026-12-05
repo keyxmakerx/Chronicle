@@ -19,6 +19,7 @@ import (
 // systems package's names.
 const (
 	playEditOwner    = "owner"
+	playEditGM       = "gm"
 	playKindCounter  = "counter"
 	playKindResource = "resource"
 	playNumberLimit  = 1e9 // larger than any stat; keeps stored numbers exact
