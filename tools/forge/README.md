@@ -19,10 +19,10 @@ and miss), `shelf` (items lit by a lamp), `weight` (falling coins), `change`
 one file beside it. `lab/bake.html` runs the fluid far finer than a device
 could, for baking.
 
-`lab/cutscene/index.html?scene=<name>&fx=off|finish|redraw|air` plays a
-scene through Chronicle's real scene engine (`hearth`, `fog`, `rain`,
-`storm`, and the scene changes `burn`, `spill`, `sweep`); `fx=off` is the
-scene engine alone. Record it with `--clock`.
+`lab/cutscene/index.html?scene=<name>&fx=off|redraw` plays a scene through
+Chronicle's real scene engine (`hearth`, `fog`, `rain`, `storm`, and the scene
+changes `burn`, `spill`, `sweep`); `fx=off` is the scene engine alone. Record
+it with `--clock`.
 
 ## Record: `forge.cjs`
 

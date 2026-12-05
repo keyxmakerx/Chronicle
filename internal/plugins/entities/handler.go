@@ -137,6 +137,7 @@ type Handler struct {
 	visitorPlanner     VisitorPlanner
 	heroTerms          HeroTermsReader
 	heroRules          HeroRules
+	heroStart          HeroStart
 	practice           PracticeService // Optional: practice heroes; see practice_handler.go.
 	groupLister        GroupLister
 	widgetBlockLister  WidgetBlockLister

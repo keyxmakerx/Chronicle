@@ -3422,6 +3422,10 @@ func (a *App) RegisterRoutes() {
 	}
 	groupService := campaigns.NewGroupService(groupRepo)
 	campaignHandler.SetGroupService(groupService)
+	// Player groups are the campaign's named lists of players; the DM
+	// Screen's level-up extras resolve them through playerGroupService.
+	playerGroupService := campaigns.NewPlayerGroupService(campaigns.NewPlayerGroupRepository(a.DB), campaignRepo)
+	campaignHandler.SetPlayerGroupService(playerGroupService)
 	campaigns.RegisterRoutes(e, campaignHandler, campaignService, authService)
 
 	// Campaign invites.
@@ -5320,11 +5324,11 @@ func (a *App) RegisterRoutes() {
 	syncAPIHandler.SetShopBuyer(&syncShopBuyAPIAdapter{actors: stashAPI, buy: shopBuySvc})
 	// The level-up hold: its table has its own schema, so while that is
 	// unhealthy the routes stay unwired (404) and no hero is ever held.
+	// The player's web story takes the same hold, so it is built once here.
+	var levelUpHoldSvc *entities.LevelUpHoldService
 	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
-		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{
-			actors: stashAPI, hero: entityService,
-			holds: entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB)),
-		})
+		levelUpHoldSvc = entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB))
+		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc})
 	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
@@ -6575,12 +6579,17 @@ func (a *App) RegisterRoutes() {
 	// A player's Foundry edit is judged with the same plan the web door uses.
 	syncAPIHandler.SetHeroPlanner(heroPlannerAdapter{choices: characterChoiceSvc})
 	entityHandler.SetHeroRules(heroRulesAdapter{rules: choiceRuleSvc})
+	// What a class gives a new hero comes from the level tables the Director's
+	// screen reads, which is built further down.
+	heroStart := &lazyHeroStart{}
+	entityHandler.SetHeroStart(heroStart)
 	// Practice heroes exist only while their own schema migrated; without it
 	// the shelf is absent.
 	if practiceRepo != nil {
 		entityHandler.SetPracticeService(entities.NewPracticeService(practiceRepo, heroPlannerAdapter{choices: characterChoiceSvc}, entities.PracticeDeps{
 			Pages: entityService, Types: characterListService, Members: campaignService,
 			Releaser: entityRepo.(entities.HeroReleaser),
+			Start:    heroStart,
 		}))
 	}
 	// A player's AI changes only that player's own character, through the
@@ -7135,6 +7144,9 @@ func (a *App) RegisterRoutes() {
 	// DM Screen: the owner's and scribes' control panel. It owns no data and
 	// reads every section through the adapters in dm_screen_adapters.go;
 	// registered here because Foundry presence comes from wsHub.
+	// A ready level-up reaches its player's open tabs; the bus is bound below
+	// with the other live publishers.
+	levelUpLive := &levelUpLivePublisher{}
 	dmSources := dmscreen.Sources{
 		Downtime: &dmDowntimeAdapter{stash: stashSvc, addons: addonService},
 		Notes:    &dmNotesAdapter{notes: noteSvc, members: campaignService},
@@ -7156,6 +7168,23 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 		dmSources.Board = dmscreen.NewBoardRepository(a.DB)
 		dmSources.Adventures = &dmAdventuresAdapter{entities: entityService}
+		// Level-up nights need the plugin's tables too; the self-serve
+		// switch and the member list come from the campaigns service.
+		dmSources.LevelUps = dmscreen.NewLevelUpRepository(a.DB)
+		dmSources.LevelUpSettings = dmLevelUpSettingsAdapter{camps: campaignService}
+		dmSources.PlayerGroups = dmPlayerGroupsAdapter{groups: playerGroupService}
+		dmSources.LevelUpPublisher = levelUpLive
+		// The player's story reads the hero and the class table and writes the
+		// finished level-up; the hold keeps it in one window at a time, shared
+		// with the Foundry module.
+		dmSources.LevelUpSheet = levelUpSheetAdapter{entities: entityService}
+		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc}
+		dmSources.SkillCatalog = levelUpSkills{sys: systemHandler}
+		dmSources.PerkCatalog = levelUpSkills{sys: systemHandler}
+		if levelUpHoldSvc != nil {
+			dmSources.LevelUpHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc}
+			dmSources.LevelUpDirectorHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc, director: true}
+		}
 	}
 	// The Homebrew drawer runs recipes' rules, so it needs the homebrew
 	// tables; its trackers section needs the trackers ones too.
@@ -7172,6 +7201,7 @@ func (a *App) RegisterRoutes() {
 		dmSources.Decks = &dmDecksAdapter{svc: decksSvc, addons: addonService}
 	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
+	heroStart.svc = dmScreenSvc
 	dmscreen.RegisterRoutes(e, dmscreen.NewHandler(dmScreenSvc), campaignService, authService)
 	// Each person's screen layouts and style follow them between devices.
 	// With the plugin degraded they stay in the browser alone.
@@ -7918,6 +7948,7 @@ func (a *App) RegisterRoutes() {
 	entityNotesNotifier.bus = wsEventBus
 	decksLive.bus = wsEventBus
 	cutsceneLive.bus = wsEventBus
+	levelUpLive.bus = wsEventBus
 	cutsceneFoundry.bus = wsEventBus
 
 	mapEvents := newMapEventPublisher(wsEventBus, drawingService)
@@ -8022,6 +8053,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "entity-posts", Scripts: []string{"/static/js/widgets/entity_posts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
+	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},
@@ -8060,7 +8092,8 @@ var coreWidgets = []PluginWidget{
 	{Name: "page-editor", Scripts: []string{"/static/js/widgets/page_editor.js"}},
 	{Name: "page-tabs", Scripts: []string{"/static/js/widgets/page_tabs.js"}},
 	{Name: "era-pages", Scripts: []string{"/static/js/widgets/era_pages.js"}},
-	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
+	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_levelup.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
+	{Name: "level-up-story", Scripts: []string{"/static/js/widgets/level_up_story.js"}},
 	{Name: "store", Scripts: []string{"/static/js/widgets/store.js"}},
 	{Name: "tile", Scripts: []string{"/static/js/widgets/tile.js"}},
 	{Name: "roll-tables-page", Scripts: []string{"/static/js/widgets/roll_tables_page.js"}},

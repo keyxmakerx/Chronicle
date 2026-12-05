@@ -100,3 +100,68 @@ test('the finish rolls light far brighter than white to white, and leaves black 
   assert.ok(px.out[1] > 60 && px.out[1] < 160, 'middle grey stays in the middle, got ' + px.out[1]);
   assert.ok(px.out[2] >= 250, 'forty times white is white, not a wrapped or clipped colour, got ' + px.out[2]);
 });
+
+// Two effects drawn through the stage, each copied into its own 2D canvas.
+const TWO = `(() => {
+  const out = [];
+  for (const c of [[0.9, 0.05, 0.05], [0.05, 0.05, 0.9]]) {
+    const dest = document.createElement('canvas'); dest.width = 64; dest.height = 32;
+    const ok = FXStage.render(64, 32, (fx) => {
+      const flat = fx.prog('uniform vec3 c;void main(){o=vec4(c,1.);}'), t = fx.target(64, 32);
+      fx.draw(flat, t, { c }); fx.finish(t, { bloom: 0, grain: 0, fringe: 0, vig: 0 });
+    }, dest);
+    const p = dest.getContext('2d').getImageData(32, 16, 1, 1).data; out.push({ ok, r: p[0], b: p[2] });
+  }
+  return out;
+})()`;
+
+test('the stage lends one context to two effects and copies each picture out whole', { skip }, async () => {
+  const { page, errors } = await play('heal', 1);
+  const out = await page.evaluate(TWO);
+  const same = await page.evaluate(() => FXStage.fx() === FXStage.fx() && FXStage.fx().gl !== fx.gl);
+  await page.close();
+  assert.deepEqual(errors, []);
+  assert.ok(out[0].ok && out[1].ok);
+  assert.ok(out[0].r > 150 && out[0].b < 100, 'the first effect came out red, got ' + JSON.stringify(out[0]));
+  assert.ok(out[1].b > 150 && out[1].r < 100, 'the second came out blue, not the first one left over, got ' + JSON.stringify(out[1]));
+  assert.ok(same, 'one stage context, apart from the lab canvas');
+});
+
+test('on a page with SharedGL the stage draws on its canvas, so the sky and the effects share one context', { skip }, async () => {
+  const { page, errors } = await play('heal', 1);
+  const out = await page.evaluate(async () => {
+    window.SkyGLAllowSoftware = true;
+    await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/static/js/widgets/gl_shared.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    const f = FXStage.fx();
+    return { shared: !!f && f.canvas === SharedGL.context().canvas, gen: FXStage.gen() === SharedGL.context().gen };
+  });
+  const both = await page.evaluate(TWO);
+  await page.close();
+  assert.deepEqual(errors, []);
+  assert.ok(out.shared && out.gen, 'the stage uses the shared canvas');
+  assert.ok(both[0].r > 150 && both[1].b > 150, 'and still draws both pictures');
+});
+
+test('the ladder runs a real effect through the stage, then steps a slow device down to the still', { skip }, async () => {
+  const { page, errors } = await play('heal', 1);
+  const out = await page.evaluate(async () => {
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 32;
+    const el = document.createElement('div');
+    const effect = {
+      make(f, tier, w, h) {
+        const flat = f.prog('uniform float t;void main(){o=vec4(.8,.4+.2*sin(t),.1,1.);}'), hdr = f.target(w, h);
+        return { frame(t) { f.draw(flat, hdr, { t }); f.finish(hdr, Object.assign({ t }, tier.finish)); } };
+      },
+      still(g, w, h) { g.fillStyle = '#336699'; g.fillRect(0, 0, w, h); }
+    };
+    const tiers = [], run = FXLadder.run(el, cv, effect, { can: true, meter: { skip: 0, size: 6, limit: 0.001 }, env: { noHidden: true } });
+    for (let i = 0; i < 400 && run.tier() !== 'still'; i++) { if (tiers[tiers.length - 1] !== run.tier()) tiers.push(run.tier()); await new Promise(requestAnimationFrame); }
+    tiers.push(run.tier());
+    const p = cv.getContext('2d').getImageData(32, 16, 1, 1).data;
+    return { tiers, px: [p[0], p[1], p[2]] };
+  });
+  await page.close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(out.tiers, ['full', 'plain', 'still']);
+  assert.deepEqual(out.px, [0x33, 0x66, 0x99], 'ends on the stand-in picture');
+});

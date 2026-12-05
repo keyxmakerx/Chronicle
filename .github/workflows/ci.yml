@@ -247,6 +247,22 @@ jobs:
         if: matrix.group == 'general'
         run: ./tools/js-test-files.sh --check
 
+      # Some browser tests in the general group render their page by running
+      # a Go test, and the generated *_templ.go files are gitignored, so that
+      # group needs Go and a templ generate like the Go jobs.
+      - uses: actions/setup-go@v7
+        if: matrix.group == 'general'
+        with:
+          go-version: '1.27'
+
+      - name: Install templ
+        if: matrix.group == 'general'
+        run: go install github.com/a-h/templ/cmd/templ@v0.3.1100
+
+      - name: Generate templ files
+        if: matrix.group == 'general'
+        run: templ generate
+
       - name: Install Playwright and Chromium
         # The browser tests (sidebar, calendar, diagram sanitizer, dice, …)
         # fail rather than skip when CI is set. Global install, found through

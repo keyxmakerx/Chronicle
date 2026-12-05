@@ -50,6 +50,16 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 				data-pe-page
 			}
 		>
+			// A level-up on offer for the player who claimed this page. The DM
+			// Screen's plugin draws the card and answers empty for anyone else, so
+			// this plugin only holds the slot.
+			if entity.OwnerUserID != nil && userID != "" && *entity.OwnerUserID == userID {
+				<div
+					hx-get={ fmt.Sprintf("/campaigns/%s/level-ups/card?hero=%s", cc.Campaign.ID, entity.ID) }
+					hx-trigger="load"
+					hx-swap="outerHTML"
+				></div>
+			}
 			<!-- Breadcrumb with ancestor chain, and the page's visibility
 			     control standing on its own at the top-right. -->
 			<div class="flex items-start justify-between gap-3 mb-4">

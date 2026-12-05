@@ -23,7 +23,9 @@ inside Foundry.
 | `score.js` | `FXScore`, `FXPlayer`, `FXCues` | Timing and rules: a score of notes, a player whose clock a note can hold, and the rules that pick a score when something happens. No DOM | `test/js/fx_score.test.mjs` |
 | `bodies.js` | `FXBodies` | Things with weight: round bodies that fall, bounce, roll and rest, and report their knocks. No DOM | `test/js/fx_bodies.test.mjs` |
 | `sound.js` | `FXSound` | Sounds built from tones and hiss, so there are no sound files. Silent until switched on | by ear, in the lab |
-| `cutscene_fx.js` | `ChronicleCutsceneFX` | Cut scenes: fire, embers, fog, rain and the scene changes drawn live, the rest of the scene read from the scene engine's canvas, all through the finish with alpha so the page shows through. Plain 2D where it cannot run | `test/js/cutscene_fx_browser.test.mjs`; clips from `tools/forge/lab/cutscene/` |
+| `stage.js` | `FXStage` | The one shared context: lends the engine to an effect for a frame and copies the picture into the effect's own 2D canvas. Uses `SharedGL`'s canvas when the page has it | `test/js/fx_lab_browser.test.mjs` |
+| `cutscene_fx.js` | `ChronicleCutsceneFX` | Cut scenes: fire, embers, fog, rain and the scene changes drawn live, the rest of the scene read from the scene engine's canvas, all through the finish with alpha so the page shows through. It owns one context for the scene rather than `FXStage`'s, since a scene fills the screen. Plain 2D where it cannot run | `test/js/cutscene_fx_browser.test.mjs`; clips from `tools/forge/lab/cutscene/` |
+| `ladder.js` | `FXLadder`, `FXMeter` | The stand-ins: which step an effect plays on (full, plain, still), Calm and Off, and the meter that steps a slow device down | `test/js/fx_ladder.test.mjs` |
 
 The recipes that draw with these (fire three ways, a healing spell, the cue
 stage, the lit shelf, the falling coins, scene changes) live in
@@ -70,16 +72,43 @@ An effect picks per piece; one effect can mix them.
   `on` one token, `between` caster and target, an `area` on the ground, or
   the whole `screen`.
 - **A stand-in** is what plays where the engine cannot: a still frame, or the
-  number alone.
+  number alone. In code it is the bottom step of the ladder below.
+
+## The ladder: full, plain, still
+
+`FXLadder.run(el, canvas, effect, opts)` plays one effect on one canvas.
+`effect` is `{ make(fx, tier, w, h) -> { frame(t, dt), destroy? }, still(g2d, w, h), length? }`.
+
+| Step | Draws | When |
+|---|---|---|
+| full | the recipe at the canvas size, 60 frames a second, the whole finish | the default |
+| plain | half the pixels, 30 a second, bloom lower, no grain or fringe | the page already found the device slow (`SharedGL.isSlow()`), or the meter did |
+| still | `effect.still`, one picture drawn with 2D (or the number alone); nothing runs | no WebGL2 or only software, Off, Calm until asked, a draw that threw, or plain still too slow |
+
+- Off never plays, even when asked. Calm shows the still and plays one pass of
+  `effect.length` seconds (default 2) when `handle.ask()` is called, then
+  returns to the still.
+- `make` receives the step's `tier` (`scale`, `fps`, `finish`) and builds
+  targets at the `w`, `h` given; the recipe ends with
+  `fx.finish(hdr, Object.assign({ t: t }, tier.finish))` into the default
+  framebuffer. It never reaches for its own context: `FXStage` lends the
+  shared one for the frame.
+- `FXMeter` watches real frame times (skipping the first six, where shaders
+  compile) and steps down when over half a 30-frame window ran slow for its step (28 ms on full, 57 ms on plain). A display that only gives 30 frames a second therefore reads as slow on full. A
+  step down from full also calls `SharedGL.markSlow()`, so the sky and the
+  benches go plain too.
+- A restored context makes a new engine (`FXStage.gen()` changes); the runner
+  rebuilds the effect then.
 
 ## Rules
 
 - Ask `FX.can()` before building anything, and `FX.mode(el, reduce)` before
   playing: `off` shows the stand-in, `calm` waits to be asked, `full` plays.
 - Everything is drawn in linear light into float targets and goes through
-  `finish` once, last. Over a page, make the canvas with `{ alpha: true }`
-  and finish with `alpha: true`: the target holds premultiplied colour and
-  coverage, and the finish keeps it. A recipe never applies its own gamma or tone curve.
+  `finish` once, last. A recipe never applies its own gamma or tone curve.
+  Over a page, make the canvas with `{ alpha: true }` and finish with
+  `alpha: true`: the target holds premultiplied colour and coverage, and the
+  finish keeps it.
 - No more than three flashes a second anywhere on screen; `tools/forge/check.py`
   counts them. A full-screen flash stays under a tenth of full white; nothing
   measures that, so look at the brightest frame on the contact sheet.
@@ -93,9 +122,13 @@ An effect picks per piece; one effect can mix them.
 
 ## Footguns
 
-- `FX` makes its own WebGL2 context per canvas. Browsers allow only a
-  handful; a page with many small effects must share one (the sky and the
-  crafting bench already share `SharedGL`). Sharing is not built yet.
+- `new FX(canvas)` makes a WebGL2 context per canvas. Browsers allow only a
+  handful; a page with more than one small effect draws through `FXStage`
+  (one context, on `SharedGL`'s canvas when the page has one) and never
+  constructs `FX` itself. The lab does, because it runs one recipe at a time.
+- A recipe built on the stage lives in the shared context: its targets are
+  lost when the context is, and it must not leave GL state (blend, bound
+  framebuffer) set for the next user.
 - A float texture read with `texelFetch` needs `NEAREST` filtering.
 - `--jump` in the recorder draws a single frame out of order; a recipe that
   keeps state between frames (the fluid, the bodies, the cue stage) must be
@@ -107,7 +140,14 @@ An effect picks per piece; one effect can mix them.
 
 ## Not built yet
 
-Tracked as the checklist in #3064: sharing one context between small
-effects, the stand-in ladder as code (today it is `FX.can` and `FX.mode`
-only), bodies with corners, per-character rule storage, the Foundry-side
-player, and moving each feature's effects onto the engine.
+Tracked as the checklist in #3064: bodies with corners, per-character rule
+storage, the shared words for what happened, and moving each feature's
+effects onto the engine. Nothing has run on a real phone, Safari or Firefox.
+
+## Foundry
+
+The module keeps unchanged copies of every file here
+(`internal/plugins/foundry_vtt/vendored-assets.txt`, under its own `effects` engine), guarded by
+`tools/check-foundry-vendored.sh`. Change a file here and the guard fails
+until the hash is updated and the module's copy is refreshed on a module
+branch of the same name.

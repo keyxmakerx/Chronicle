@@ -16,12 +16,9 @@
   var CHANGES = ['burn', 'spill', 'sweep'];
 
   var SRC = FX.NOISE + [
-    'uniform sampler2D src;uniform float t,asp,letter,bgLook,bgP,clear,dpr;',
-    'uniform vec4 fire,ember,fog,rain,words;uniform float fogRise;',
+    'uniform sampler2D src;uniform float t,asp,letter,bgLook,bgP;',
+    'uniform vec4 fire,ember,fog,rain;uniform float fogRise;',
     'float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}',
-    // A soft box round the words, so the air can keep clear of them.
-    'float wordBox(vec2 u){vec2 c=(words.xy+words.zw)*.5,h=(words.zw-words.xy)*.5+vec2(.035,.03);',
-    ' vec2 d=abs(u-c)-h;return 1.-smoothstep(0.,.06,length(max(d,0.))+min(max(d.x,d.y),0.));}',
     // The colour of a heat in a chosen hue: the hue itself when cool,
     // rolling to near white when hot, so any colour burns like fire.
     'vec3 tintRamp(vec3 c,float h){h=max(h,0.);return c*1.7*h*h+vec3(1.,.93,.8)*1.5*pow(h,4.)+c*.25*smoothstep(0.,.2,h);}',
@@ -53,7 +50,6 @@
     ' l*=.55+.9*fbm3(vec2((uv.x*.25-uv.y*.72)*28.,t*.4));l+=vec3(1.,.9,.75)*exp(-e*e/.0003)*exp(-pow((uv.y-.5)*3.,2.))*.8*s;',
     ' return vec4(l*(1.-black*.6),clamp(max(black,lum(l)*.8),0.,1.));}',
     'void main(){vec2 p=vec2((uv.x-.5)*asp,uv.y);vec3 col=vec3(0);float a=0.;',
-    ' float wb=clear>.5&&words.z>words.x?wordBox(uv):0.;',
     // Heat makes the air above a fire shimmer: what the scene engine drew
     // is read through it.
     ' vec2 off=vec2(gnoise(p*vec2(9.,5.)+vec2(0.,-t*2.2)),gnoise(p*vec2(8.,6.)+vec2(5.,-t*2.)))*.0035*fire.a*(1.-smoothstep(0.,.45,uv.y));',
@@ -82,7 +78,7 @@
     '  vec3 glow=c*(exp(-dd*3.2)*.16+exp(-dd*8.)*.22)*flick*d+c*smk*exp(-dd*2.6)*.3*flick*d;',
     '  col+=fl+glow;a=max(a,clamp(lum(fl)*1.5+lum(glow)*1.2,0.,1.));}',
     // Fog: three banks of warped mist at three depths, densest low, lit warm
-    // from below when a fire burns, thinning round the words when asked.
+    // from below when a fire burns.
     ' if(fog.a>0.){float d=fog.a;vec3 c=fog.rgb;float veil=.2*d;col*=1.-veil;a=a+(1.-a)*veil;float tot=0.;vec3 lit=vec3(0);',
     '  for(int i=0;i<3;i++){float fi=float(i);float sp=(fi==1.?-.025:.018+fi*.012);',
     '   vec2 q=vec2(p.x*(1.1+fi*.55)+t*sp*(1.+fi),(uv.y-fogRise)*(2.2+fi*.9)+fi*3.1);',
@@ -90,7 +86,6 @@
     '   float hgt=1.-smoothstep(.08+fi*.12,.42+fi*.17,uv.y-fogRise);',
     '   float m=smoothstep(-.15,.55,fbm(q)+.12)*hgt*(.45+fi*.18);',
     '   tot=1.-(1.-tot)*(1.-m*d);lit+=c*m*(.5+.25*fi);}',
-    '  tot*=1.-wb*.85;lit*=1.-wb*.85;',
     '  lit+=fire.rgb*fire.a*.8*(1.-smoothstep(0.,.5,uv.y))*tot;',
     '  col=col*(1.-tot*.7)+lit*d*.45;a=a+(1.-a)*tot*.7;}',
     // Rain: an overcast dimming, three depths of streaks (fine and far,
@@ -105,16 +100,12 @@
     '   float along=(f.y-y0)/len;float body=step(0.,along)*step(along,1.)*pow(1.-along,1.4)*(1.-exp(-along*12.));',
     '   float line=exp(-x*x/(wid*wid*(fi==2.?2.5:1.)));',
     '   st+=c*line*body*on*(fi==0.?.22:fi==1.?.45:.16);}',
-    '  st*=1.-wb;',
     '  st+=fire.rgb*fire.a*.5*(1.-smoothstep(0.,.5,uv.y))*lum(st);',
     '  vec2 gq=vec2(p.x*9.,uv.y*60.);vec2 gid=floor(gq);float gh=hash12(gid);',
     '  float ph=fract(t*(.9+gh)+gh*7.);vec2 gc=fract(gq)-.5;gc.x+=(hash12(gid+2.)-.5)*.6;',
     '  float ring=exp(-pow(length(gc*vec2(1.,.28))-ph*.45,2.)*900.)*(1.-ph)*step(gh,d*.6)*(1.-smoothstep(0.,.1,uv.y));',
-    // Drops striking the top of the words, when the air keeps clear of them.
-    '  float top=clear>.5&&words.z>words.x?exp(-pow((uv.y-words.w-.012)*140.,2.))*step(words.x,uv.x)*step(uv.x,words.z):0.;',
-    '  float tick=step(.86,hash12(vec2(floor(uv.x*140.),floor(t*14.))))*top;',
     '  float mist=(fbm3(vec2(p.x*3.+t*.2,uv.y*4.))*.5+.6)*(1.-smoothstep(0.,.3,uv.y))*.16;',
-    '  vec3 add=st+c*(ring*.5+tick*.7+mist)*d;col+=add;a=max(a,clamp(lum(add)*1.4,0.,1.));}',
+    '  vec3 add=st+c*(ring*.5+mist)*d;col+=add;a=max(a,clamp(lum(add)*1.4,0.,1.));}',
     // The glow embers rise out of.
     ' if(ember.a>0.){vec3 g=ember.rgb*.2*ember.a*(1.-smoothstep(0.,.45,uv.y))*(.85+.15*fbm3(vec2(p.x*2.,t*.7)));col+=g;a=max(a,clamp(lum(g)*1.5,0.,1.));}',
     // Film bars stay black whatever is drawn over them.
@@ -154,12 +145,9 @@
     return [n >> 16 & 255, n >> 8 & 255, n & 255].map(function (v) { return Math.pow(v / 255, 2.2); });
   }
 
-  // style: 'redraw' draws the claimed layers here; 'finish' only lays the
-  // finish over what the scene engine drew; 'air' also keeps fog and rain
-  // clear of the words.
   function Renderer(el, flat, opts) {
     var self = this;
-    this.flat = flat; this.style = opts.style || 'redraw';
+    this.flat = flat;
     this.canvas = flat.ownerDocument.createElement('canvas');
     this.canvas.className = 'cs-cut-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
@@ -186,7 +174,7 @@
     this.flat.style.visibility = '';
     if (this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
   };
-  Renderer.prototype.claims = function (kind) { return !this.dead && this.style !== 'finish' && !!CLAIMS[kind]; };
+  Renderer.prototype.claims = function (kind) { return !this.dead && !!CLAIMS[kind]; };
   Renderer.prototype.claimsBackground = function (bg) {
     return !this.dead && bg.kind === 'fade-to-black' && CHANGES.indexOf(bg.params && bg.params.look) >= 0;
   };
@@ -206,7 +194,6 @@
   };
   Renderer.prototype.background = function (look, p) { this.bgLook = CHANGES.indexOf(look) + 1; this.bgP = p; };
   Renderer.prototype.letterbox = function (frac) { this.letter = Math.max(this.letter, frac); };
-  Renderer.prototype.words = function (r) { this.box = r; };
   Renderer.prototype.render = function (t) {
     if (this.dead) return;
     var fx = this.fx, gl = fx.gl, W = this.flat.width, H = this.flat.height;
@@ -224,11 +211,11 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.flat);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    var b = this.box && this.style === 'air' ? this.box : [0, 0, 0, 0], u = this.u;
+    var u = this.u;
     fx.draw(this.pr, this.hdr, {
       src: this.srcTex, t: t, asp: W / H, letter: this.letter, bgLook: this.bgLook, bgP: this.bgP,
-      clear: this.style === 'air' ? 1 : 0, fire: u.fire, ember: u.ember, fog: u.fog, rain: u.rain,
-      words: b, fogRise: this.fogRise
+      fire: u.fire, ember: u.ember, fog: u.fog, rain: u.rain,
+      fogRise: this.fogRise
     });
     if (u.ember[3] > 0) {
       fx.use(this.ep, this.hdr, { t: t, asp: W / H, amt: u.ember[3], col: u.ember.slice(0, 3), letter: this.letter, res: [this.hdr.w, this.hdr.h] });

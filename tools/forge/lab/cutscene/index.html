@@ -2,11 +2,11 @@
 html,body{margin:0;background:#000}#stage{position:relative;width:960px;height:540px;overflow:hidden;background:#1b1d22 url(page.webp) center/cover}
 #stage .cs-cut-x,#stage .cs-cut-end{display:none!important}
 </style></head><body><div id="stage"></div>
-<!-- ?scene=<name>&fx=off|finish|redraw|air plays one scene through Chronicle's real
+<!-- ?scene=<name>&fx=off|redraw plays one scene through Chronicle's real
      scene engine. fx=off leaves the effects engine out, which is today. Record it
      with forge.cjs --clock. -->
 <script>
-var qs = new URLSearchParams(location.search), FXSTYLE = ['off', 'finish', 'redraw', 'air'].indexOf(qs.get('fx')) >= 0 ? qs.get('fx') : 'redraw';
+var qs = new URLSearchParams(location.search), FXSTYLE = qs.get('fx') === 'off' ? 'off' : 'redraw';
 var SCENES = {
   hearth: { background: { kind: 'black' }, overlays: [{ kind: 'firelight', at: 0, seconds: 2.5 }, { kind: 'embers', at: 0.4, seconds: 2.5 }],
     text: [{ say: 'The fire is all that is left of the inn.', at: 1.2, seconds: 0, style: 'whisper' }] },
@@ -22,7 +22,7 @@ var SCENES = {
 };
 function go() {
   var s = SCENES[qs.get('scene')] || SCENES.hearth;
-  window.ChronicleCutscene.play(document.getElementById('stage'), s, { contained: true, reducedMotion: qs.get('reduced') === '1', fxStyle: FXSTYLE });
+  window.ChronicleCutscene.play(document.getElementById('stage'), s, { contained: true, reducedMotion: qs.get('reduced') === '1' });
 }
 function load(src, next) { var e = document.createElement('script'); e.src = src; e.onload = next; document.head.appendChild(e); }
 load('/static/js/cutscene_engine.js', function () {

@@ -2182,7 +2182,7 @@
     // The effects engine draws what it can of the scene over this canvas;
     // null where it cannot run, or under Calm and Off, and then every layer
     // is drawn here as before.
-    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, { reduced: rm || still, style: opts.fxStyle }) : null;
+    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, { reduced: rm || still }) : null;
     var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
     var sigil = null;
@@ -2227,20 +2227,6 @@
     var xOn = false, endOn = false, sized = false;
     var prevFocus = boxed ? null : doc.activeElement;
 
-    // Where the middle words stand, from 0 to 1 with y upwards, for an
-    // effect that keeps clear of them; null while none are showing.
-    function wordsBox() {
-      if (!wordsEl.firstChild) return null;
-      var r = wordsEl.getBoundingClientRect(), o = el.getBoundingClientRect();
-      if (!r.width || !o.width) return null;
-      var x0 = 1, x1 = 0;
-      Array.prototype.forEach.call(wordsEl.children, function (c) {
-        var b = c.getBoundingClientRect();
-        x0 = Math.min(x0, (b.left - o.left) / o.width); x1 = Math.max(x1, (b.right - o.left) / o.width);
-      });
-      return [x0, 1 - (r.bottom - o.top) / o.height, x1, 1 - (r.top - o.top) / o.height];
-    }
-
     function draw(dt) {
       if (!sized) { layout(); sized = true; }
       var act = activeAt(tl, tc);
@@ -2269,10 +2255,7 @@
         if (fx && ov.kind === 'letterbox') fx.letterbox(BAR * easeOut(act[i].progress));
         layers[act[i].index].draw(ctx, t, act[i].progress, since, dt, rm ? smooth(0, 1, act[i].progress) : 1);
       }
-      if (fx) {
-        if (fx.style === 'air') fx.words(wordsBox());
-        fx.render(t);
-      }
+      if (fx) fx.render(t);
       words.update(act);
       if (grainEl && !grainOn && (bgp > 0.3 || scene.background.kind === 'black')) { grainOn = true; grainEl.style.opacity = '0.07'; }
       var en = ending(tl, tc);

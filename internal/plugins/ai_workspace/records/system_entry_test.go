@@ -11,6 +11,8 @@ import (
 
 // fakeEntrySvc records what the kind asks of the systems service.
 type fakeEntrySvc struct {
+	// statErr is what CheckLevelStats answers.
+	statErr error
 	// Of the reading and catalog halves AI records use only Tie, Untie and
 	// FieldCatalog (for `in_place_of`); calling any other panics, which would
 	// show a record reaching beyond its job.
@@ -57,6 +59,9 @@ func (f *fakeEntrySvc) RevokeGrant(context.Context, string, systems.EntryActor, 
 }
 func (f *fakeEntrySvc) CanMake(context.Context, string, string, string) (bool, error) {
 	return false, nil
+}
+func (f *fakeEntrySvc) CheckLevelStats(_ context.Context, _, _ string, _, _ map[string]any) error {
+	return f.statErr
 }
 func (f *fakeEntrySvc) CheckCreate(_ context.Context, _ string, _ systems.EntryActor, _ systems.CreateSystemEntryInput) error {
 	return f.checkErr
@@ -157,6 +162,17 @@ func TestSystemEntryKind_Plan(t *testing.T) {
 				t.Fatalf("error = %q, want it to contain %q", p.Error, tt.wantErr)
 			}
 		})
+	}
+}
+
+// An update's review refuses what the save would: a level table that raises a
+// number the sheet lacks.
+func TestSystemEntryKind_PlanUpdateChecksLevelStats(t *testing.T) {
+	existing := systems.SystemEntry{ID: 7, FieldKey: "ancestry", Name: "Stoneborn", Properties: map[string]any{}}
+	svc := &fakeEntrySvc{rows: []systems.SystemEntry{existing}, statErr: apperror.NewValidation("the sheet has no number called \"stamina\"")}
+	p := SystemEntryKind{Svc: svc}.Plan(context.Background(), camp, owner, rec("system-entry", "update", "Stoneborn", map[string]any{"entry": "ancestry", "speed": 5}, ""))
+	if !strings.Contains(p.Error, "no number called") {
+		t.Fatalf("review error = %q, want the save's refusal", p.Error)
 	}
 }
 
@@ -495,5 +511,13 @@ func TestSystemEntryKind_DocKitAbility(t *testing.T) {
 	}
 	if kw, _ := ab["keywords"].([]any); len(kw) != 4 {
 		t.Errorf("keywords = %#v", ab["keywords"])
+	}
+}
+
+// The notes the AI reads carry the level-table format.
+func TestSystemEntryKind_DocLevels(t *testing.T) {
+	doc := SystemEntryKind{}.Doc()
+	if !strings.Contains(doc, "\n\nLevels: ") || !strings.Contains(doc, "gives") || !strings.Contains(doc, "asks") {
+		t.Errorf("the kind's notes lack the levels guide")
 	}
 }
