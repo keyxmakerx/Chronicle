@@ -231,3 +231,26 @@ func TestRegistrationStatus(t *testing.T) {
 		})
 	}
 }
+
+// Registering never proves the email, not even with an invite for it: the
+// inviter may have been handed the invite link when the site can't send
+// email, so the token says nothing about whose inbox the address is.
+func TestRegister_NeverProvesTheEmail(t *testing.T) {
+	for _, mode := range []string{"invite", "open"} {
+		repo := &mockUserRepo{
+			countUsersFn:  func(context.Context) (int, error) { return 3, nil },
+			emailExistsFn: func(context.Context, string) (bool, error) { return false, nil },
+		}
+		svc := newTestAuthService(repo)
+		svc.regPolicy = fakeRegPolicy{mode: mode}
+		svc.inviteChecker = emailBoundChecker{invitedEmail: "alice@x.com"}
+		if _, err := svc.Register(context.Background(), RegisterInput{
+			Email: "alice@x.com", DisplayName: "U", Password: "password123", InviteToken: "T",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.proven) != 0 {
+			t.Fatalf("%s: registering proved the email: %v", mode, repo.proven)
+		}
+	}
+}

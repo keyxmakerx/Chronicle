@@ -363,6 +363,9 @@ func (s *authService) Register(ctx context.Context, input RegisterInput) (*User,
 	if err := s.repo.Create(ctx, user); err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("creating user: %w", err))
 	}
+	// A new account's email is never proven here, invite or not: on a site
+	// that can't send email the inviter is handed the invite link, so
+	// holding it says nothing about whose inbox the address is.
 
 	slog.Info("user registered",
 		slog.String("user_id", user.ID),
@@ -371,6 +374,15 @@ func (s *authService) Register(ctx context.Context, input RegisterInput) (*User,
 	)
 
 	return user, nil
+}
+
+// markEmailProven records a proof of the account's email. A failure only
+// means provider sign-in keeps asking for the password first, so it is
+// logged, not returned.
+func (s *authService) markEmailProven(ctx context.Context, userID, email string) {
+	if err := s.repo.MarkEmailProven(ctx, userID, email); err != nil {
+		slog.Warn("recording a proven email", slog.String("user_id", userID), slog.Any("error", err))
+	}
 }
 
 // registrationMode returns the configured mode, defaulting to "open" when no
@@ -993,7 +1005,7 @@ func (s *authService) ValidateResetToken(ctx context.Context, token string) (str
 func (s *authService) ResetPassword(ctx context.Context, token, newPassword string) error {
 	tokenHash := hashToken(token)
 
-	userID, _, expiresAt, usedAt, err := s.repo.FindResetToken(ctx, tokenHash)
+	userID, sentTo, expiresAt, usedAt, err := s.repo.FindResetToken(ctx, tokenHash)
 	if err != nil {
 		return apperror.NewBadRequest("invalid or expired reset link")
 	}
@@ -1024,6 +1036,9 @@ func (s *authService) ResetPassword(ctx context.Context, token, newPassword stri
 	if err := s.repo.UpdatePassword(ctx, userID, hash); err != nil {
 		return apperror.NewInternal(fmt.Errorf("updating password: %w", err))
 	}
+
+	// The link was only ever emailed, so using it proves that inbox.
+	s.markEmailProven(ctx, userID, sentTo)
 
 	// Invalidate all existing sessions for this user. If an attacker stole a
 	// session, the legitimate user resetting their password revokes the attacker's access.

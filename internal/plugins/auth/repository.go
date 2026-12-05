@@ -65,6 +65,10 @@ type UserRepository interface {
 	SetPendingEmail(ctx context.Context, userID, pendingEmail, tokenHash string, expiresAt time.Time) error
 	FindByEmailVerifyToken(ctx context.Context, tokenHash string) (userID, pendingEmail string, expiresAt time.Time, err error)
 	ConfirmEmailChange(ctx context.Context, userID, newEmail string) error
+	// MarkEmailProven records that email reached the account's owner. It
+	// does nothing when the account's email is no longer email, so proof of
+	// an old address never carries over to a new one.
+	MarkEmailProven(ctx context.Context, userID, email string) error
 
 	// Admin operations.
 	ListUsers(ctx context.Context, offset, limit int) ([]User, int, error)
@@ -126,7 +130,7 @@ func (r *userRepository) Create(ctx context.Context, user *User) error {
 func (r *userRepository) FindByID(ctx context.Context, id string) (*User, error) {
 	query := `SELECT id, email, display_name, password_hash, avatar_path,
 	                 is_admin, is_disabled, totp_secret, totp_enabled, timezone,
-	                 created_at, last_login_at, guest_campaign_id
+	                 created_at, last_login_at, guest_campaign_id, email_proven_at IS NOT NULL
 	          FROM users WHERE id = ?`
 
 	user := &User{}
@@ -144,6 +148,7 @@ func (r *userRepository) FindByID(ctx context.Context, id string) (*User, error)
 		&user.CreatedAt,
 		&user.LastLoginAt,
 		&user.GuestCampaignID,
+		&user.EmailProven,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apperror.NewNotFound("user not found")
@@ -160,7 +165,7 @@ func (r *userRepository) FindByID(ctx context.Context, id string) (*User, error)
 func (r *userRepository) FindByEmail(ctx context.Context, email string) (*User, error) {
 	query := `SELECT id, email, display_name, password_hash, avatar_path,
 	                 is_admin, is_disabled, totp_secret, totp_enabled, timezone,
-	                 created_at, last_login_at, guest_campaign_id
+	                 created_at, last_login_at, guest_campaign_id, email_proven_at IS NOT NULL
 	          FROM users WHERE email = ?`
 
 	user := &User{}
@@ -178,6 +183,7 @@ func (r *userRepository) FindByEmail(ctx context.Context, email string) (*User, 
 		&user.CreatedAt,
 		&user.LastLoginAt,
 		&user.GuestCampaignID,
+		&user.EmailProven,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apperror.NewNotFound("user not found")
@@ -491,7 +497,7 @@ func (r *userRepository) AnonymizeUser(ctx context.Context, userID, email, displ
 		        avatar_path = NULL, is_admin = FALSE, totp_secret = NULL, totp_enabled = FALSE,
 		        timezone = NULL, pending_email = NULL, email_verify_token = NULL, email_verify_expires = NULL,
 		        admin_nav_pins = NULL, view_prefs = NULL, notify_prefs = NULL,
-		        is_disabled = TRUE, deleted_at = NOW()
+		        email_proven_at = NULL, is_disabled = TRUE, deleted_at = NOW()
 		  WHERE id = ? AND deleted_at IS NULL`,
 		email, displayName, passwordHash, userID)
 	if err != nil {
@@ -748,7 +754,8 @@ func (r *userRepository) FindByEmailVerifyToken(ctx context.Context, tokenHash s
 // ConfirmEmailChange atomically updates the user's email and clears the pending
 // email verification fields.
 func (r *userRepository) ConfirmEmailChange(ctx context.Context, userID, newEmail string) error {
-	query := `UPDATE users SET email = ?, pending_email = NULL, email_verify_token = NULL, email_verify_expires = NULL WHERE id = ?`
+	query := `UPDATE users SET email = ?, pending_email = NULL, email_verify_token = NULL, email_verify_expires = NULL,
+	                 email_proven_at = NOW() WHERE id = ?`
 	result, err := r.db.ExecContext(ctx, query, newEmail, userID)
 	if err != nil {
 		return fmt.Errorf("confirming email change: %w", err)
@@ -760,13 +767,23 @@ func (r *userRepository) ConfirmEmailChange(ctx context.Context, userID, newEmai
 	return nil
 }
 
+// MarkEmailProven implements UserRepository. The first proof is kept.
+func (r *userRepository) MarkEmailProven(ctx context.Context, userID, email string) error {
+	if _, err := r.db.ExecContext(ctx,
+		`UPDATE users SET email_proven_at = COALESCE(email_proven_at, NOW())
+		  WHERE id = ? AND email = ? AND deleted_at IS NULL`, userID, email); err != nil {
+		return fmt.Errorf("marking email proven: %w", err)
+	}
+	return nil
+}
+
 // --- Guests ---
 
 // KeepGuestAccount turns a guest into an ordinary account. The guest
 // condition in the WHERE keeps it from ever rewriting a full account.
 func (r *userRepository) KeepGuestAccount(ctx context.Context, userID, email, passwordHash string) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE users SET email = ?, password_hash = ?, guest_campaign_id = NULL
+		`UPDATE users SET email = ?, password_hash = ?, guest_campaign_id = NULL, email_proven_at = NULL
 		  WHERE id = ? AND guest_campaign_id IS NOT NULL AND deleted_at IS NULL`,
 		email, passwordHash, userID)
 	var myErr *mysql.MySQLError
