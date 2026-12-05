@@ -1203,6 +1203,7 @@ POST	/campaigns/:id/level-ups/:lid/later	session	plugins/dmscreen.(*Handler).Lat
 POST	/campaigns/:id/level-ups/:lid/open	session	plugins/dmscreen.(*Handler).OpenLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/level-ups/:lid/picks	session	plugins/dmscreen.(*Handler).PickLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/level-ups/card	session	plugins/dmscreen.(*Handler).LevelUpCard	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/level-ups/mine	session	plugins/dmscreen.(*Handler).MyLevelUps	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/maps	public-capable	plugins/maps.(*Handler).Index	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/maps	session	plugins/maps.(*Handler).CreateMapAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/maps/:mid	session	plugins/maps.(*Handler).DeleteMapAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole

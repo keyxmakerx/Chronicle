@@ -226,12 +226,34 @@
     if (opener && opener !== document.body && document.contains(opener) && opener.focus) opener.focus({ preventScroll: true });
   }
 
+  // A story opened from the arrival pill carries the player's own picture into
+  // its title, where the pill's move left it. The note the pill left in the
+  // session is read once, and only for this story.
+  function landPortrait(el) {
+    var key = 'chronicle.levelup.bloom';
+    var mine = (el.getAttribute('data-open-url') || '').split('/')[4];
+    var asked = null;
+    try { asked = window.sessionStorage.getItem(key); window.sessionStorage.removeItem(key); } catch (e) { return; }
+    if (!mine || asked !== mine) return;
+    var src = document.getElementById('pk-top-av');
+    var first = el.querySelector('[data-lus-card]');
+    if (!src || !first) return;
+    var p = document.createElement('span');
+    p.className = 'lus-portrait';
+    p.setAttribute('aria-hidden', 'true');
+    var img = src.querySelector('img');
+    if (img) { var c = img.cloneNode(false); c.alt = ''; p.appendChild(c); }
+    else p.textContent = (src.textContent || '').trim();
+    first.insertBefore(p, first.firstChild);
+  }
+
   C.levelUpStory = { pick: pick, next: next, back: back, later: later, finish: finish };
 
   if (C.register) {
     Chronicle.register('level-up-story', {
       init: function (el) {
         stop();
+        landPortrait(el);
         var opener = document.activeElement;
         document.documentElement.setAttribute('data-full-surface', '');
         // The dialog takes focus now, before the hold answers, so a keystroke

@@ -1,0 +1,132 @@
+/* A level-up arriving on its player's screen (levelup_arrival.js): a ring and
+   a small number round the player's own picture in the top bar, then a pill
+   that grows into the story. The motion is scripted (Web Animations) so it
+   reads the duration tokens at the moment it plays; this file is only how the
+   pieces look and where they sit. The story's own dark is reused so the pill
+   and the story read as one surface. */
+
+/* Bloom is the one move signed for this: a pill growing to the full screen,
+   slowing to a stop. It reuses the slide timing under its own name so the
+   standard's Motion table can point at it. */
+:root {
+  --dur-bloom: var(--dur-slide, 360ms);
+  --ease-bloom: var(--ease-slide, cubic-bezier(0.22, 0.8, 0.24, 1));
+}
+
+@property --lua-p {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.lua {
+  --lua-scrim: color-mix(in srgb, var(--color-accent, #6366f1) 14%, #0b0c1a);
+  --lua-ink: #fff;
+}
+
+.lua-halo, .lua-ring, .lua-badge, .lua-pill {
+  position: fixed;
+  z-index: var(--z-menu-lift, 70);
+  opacity: 0;
+}
+
+.lua-halo, .lua-ring, .lua-badge { pointer-events: none; }
+
+.lua-halo { border-radius: 50%; }
+
+.lua-ring {
+  border-radius: 50%;
+  background: conic-gradient(var(--color-accent, #6366f1) calc(var(--lua-p, 0) * 1turn), transparent 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+}
+
+.lua-badge {
+  display: grid;
+  place-items: center;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  border-radius: 50%;
+  background: var(--color-accent-on-fill, #fff);
+  color: var(--color-accent-fill, var(--color-accent, #6366f1));
+  font-size: 0.625rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--color-bg-primary, #fff);
+}
+
+.lua-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0 0.25rem 0 0.5rem;
+  border-radius: 22px;
+  background: var(--lua-scrim);
+  color: var(--lua-ink);
+  box-shadow: var(--elev-dragged, 0 10px 30px rgb(10 12 30 / 0.4)), 0 0 0 1px color-mix(in srgb, var(--color-accent, #6366f1) 45%, transparent);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.lua-pill button {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  border-radius: 22px;
+}
+.lua-open { font-weight: 700; }
+.lua-open b { font-weight: 700; }
+.lua-open small { margin-inline-start: 0.4rem; font-size: 0.8125rem; font-weight: 400; opacity: 0.75; }
+.lua-later { opacity: 0.8; }
+.lua-later:hover { text-decoration: underline; opacity: 1; }
+.lua-pill button:focus-visible { outline: 2px solid var(--lua-ink); outline-offset: -3px; }
+
+/* The surface a pill grows into: the story's own dark, in front of the page
+   until the story page itself has loaded. */
+.lua-grow {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 9999);
+  background: var(--lua-scrim);
+  pointer-events: auto;
+}
+
+/* The picture that travels to the story's title in the same move. */
+.lua-portrait {
+  position: fixed;
+  z-index: var(--z-modal, 9999);
+  pointer-events: none;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent-fill, var(--color-accent, #6366f1));
+  color: var(--color-accent-on-fill, #fff);
+  font-weight: 600;
+}
+.lua-portrait img { width: 100%; height: 100%; object-fit: cover; }
+
+.lua-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (pointer: coarse) {
+  .lua-pill button { min-width: 44px; }
+}

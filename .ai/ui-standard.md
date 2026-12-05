@@ -432,7 +432,7 @@ leaving the list for another page.
 
 ## Motion
 
-Every animation is one of nine moves. Each has a Calm version that fades in
+Every animation is one of ten moves. Each has a Calm version that fades in
 place, and Off shows the end state.
 
 | Move | Used for | Full | Calm |
@@ -446,7 +446,22 @@ place, and Off shows the end state.
 | Page turn | the Handbook only | a turn with a soft crease, `--dur-turn`, `--ease-turn` | the new spread fades in |
 | Settle | a step of a form or a new view that shows where it came from | fade and a 6px rise, `--dur-large`, `--ease-out` | fade only |
 | Glow | something new or something you came from | an accent glow that fades over about 1.2s | the same |
+| Bloom | a level-up's pill growing into its story, the one use | the story's dark opens out of the pill to the whole window while the player's picture travels to the title, `--dur-bloom` (360ms, the slide timing), `--ease-bloom` (`--ease-slide`) | the story fades in |
 
+- **A level-up arrives from the player's own picture** (Bloom, signed with the
+  level-up arrival mockup, option D; `static/js/widgets/levelup_arrival.js`).
+  A ring draws round the picture in the top bar over about 900ms and Glows,
+  a small number appears on it, and a pill, "Level 4 · Tap to open", Slides
+  out beside it over `--dur-large` once the player has gone two seconds without
+  a keystroke. Tapping grows the pill into the story (Bloom) and the picture
+  travels into the story's title. It never opens by itself and never takes the
+  cursor, focus or a key. "Later" puts the pill away for the session and leaves
+  the card on the hero's page. Calm shows the ring whole and fades the pill and
+  the story; Off and a device asking for reduced motion show the end states and
+  go straight to the story. Bloom is signed for this arrival alone; another
+  surface growing from a pill needs its own sign-off. The pill comes out
+  beside the picture rather than from behind it, because the top bar owns the
+  picture's layer.
 - **Slide-out means from behind, then in front.** The moving surface starts
   hidden behind its source, slides clear of it, then comes forward, quick but
   never a snap. A surface that appears first and slides afterwards is wrong.

@@ -50,6 +50,7 @@ async function open(srv, motion = 'off') {
   page.on('pageerror', (e) => errors.push(String(e)));
   const body = `<!doctype html><html data-motion="${motion}"><head><meta charset="utf-8"><style>${TOKENS}</style>
 <link rel="stylesheet" href="/css/level_up_story.css"></head><body>
+<div id="pk-top-av" style="width:28px;height:28px">WA</div>
 <input id="outside" aria-label="outside">
 ${srv.html}
 <script>
@@ -60,6 +61,7 @@ window.Chronicle = {
 };
 </script><script src="/js/level_up_story.js"></script>
 <script>${srv.opener ? "document.getElementById('outside').focus();" : ''}widgets['level-up-story'].init(document.querySelector('[data-widget="level-up-story"]'));</script></body></html>`;
+  if (srv.bloom) await page.addInitScript((id) => sessionStorage.setItem('chronicle.levelup.bloom', id), srv.bloom);
   await page.route('http://chronicle.test/**', async (r) => {
     const req = r.request();
     const path = new URL(req.url()).pathname;
@@ -362,4 +364,27 @@ test('story: a first telling shows no note and no picks', { skip }, async () => 
   assert.equal(await page.locator('[data-lus-note]').count(), 0);
   assert.equal(await page.locator('[data-lus-opt][aria-checked="true"]').count(), 0);
   await page.done();
+});
+
+test('story: opened from the arrival pill, the player\'s own picture sits in the title and the note is used up', { skip }, async () => {
+  const srv = newSrv({ bloom: 'lu1' });
+  const page = await open(srv);
+  await ready(page);
+  assert.equal(await page.locator('.lus-portrait').count(), 1);
+  assert.equal((await page.textContent('.lus-portrait')).trim(), 'WA');
+  const box = await page.locator('.lus-portrait').boundingBox();
+  assert.ok(Math.abs(box.width - 56) < 1 && Math.abs(box.height - 56) < 1, 'it is 3.5rem across');
+  assert.ok(Math.abs(box.x + box.width / 2 - 600) < 12, 'and centred');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('chronicle.levelup.bloom')), null);
+  assert.equal(await page.locator('.lus-portrait').getAttribute('aria-hidden'), 'true');
+  await page.done();
+});
+
+test('story: opened any other way, or for another level-up, there is no picture in the title', { skip }, async () => {
+  for (const bloom of [undefined, 'someone-elses']) {
+    const page = await open(newSrv({ bloom }));
+    await ready(page);
+    assert.equal(await page.locator('.lus-portrait').count(), 0, String(bloom));
+    await page.done();
+  }
 });
