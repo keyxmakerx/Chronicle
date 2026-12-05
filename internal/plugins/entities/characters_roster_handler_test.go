@@ -31,6 +31,8 @@ type rosterSvc struct {
 	searchF  RosterSearch
 	searched bool
 	claimed  string
+	// hidden makes the page unseeable to the caller.
+	hidden bool
 }
 
 func (s *rosterSvc) GetByID(_ context.Context, id string) (*Entity, error) {
@@ -97,6 +99,31 @@ func rosterCall(t *testing.T, svc *rosterSvc, addonOn bool, method, target strin
 	})
 	c.Set("auth_user_id", "gm")
 	return rec, call(h, c)
+}
+
+// A page the caller cannot see answers as not found, before any write and
+// without its name in the answer.
+func TestRosterWritesRefuseUnseenPages(t *testing.T) {
+	routes := map[string]struct {
+		form url.Values
+		call func(*Handler, *echo.Context) error
+	}{
+		"owner":    {url.Values{"entity_id": {"e1"}, "owner_user_id": {"u1"}}, func(h *Handler, c *echo.Context) error { return h.SetCharacterOwner(c) }},
+		"playable": {url.Values{"entity_id": {"e1"}, "playable": {"1"}}, func(h *Handler, c *echo.Context) error { return h.SetCharacterPlayable(c) }},
+	}
+	for name, r := range routes {
+		t.Run(name, func(t *testing.T) {
+			svc := &rosterSvc{ent: Entity{ID: "e1", CampaignID: "camp-1", Name: "Secret Villain"}, hidden: true}
+			rec, err := rosterCall(t, svc, true, http.MethodPost, "/campaigns/camp-1/characters/"+name, r.form, r.call)
+			assertAppError(t, err, 404)
+			if svc.ownerSet || svc.playable != nil {
+				t.Error("a page the caller cannot see must not be changed")
+			}
+			if strings.Contains(rec.Body.String(), "Secret Villain") {
+				t.Error("the answer named a page the caller cannot see")
+			}
+		})
+	}
 }
 
 func TestSetCharacterOwner(t *testing.T) {
@@ -342,7 +369,7 @@ func (s *rosterSvc) CountByType(context.Context, string, int, string) (map[int]i
 }
 
 func (s *rosterSvc) CheckEntityAccess(context.Context, string, int, string) (*EffectivePermission, error) {
-	return &EffectivePermission{CanView: true}, nil
+	return &EffectivePermission{CanView: !s.hidden}, nil
 }
 func (s *rosterSvc) GetEntityTypeByID(_ context.Context, id int) (*EntityType, error) {
 	return &EntityType{ID: id, CampaignID: "camp-1"}, nil

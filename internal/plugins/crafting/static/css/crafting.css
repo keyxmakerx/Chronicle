@@ -489,6 +489,10 @@ html[data-motion="off"] .cra-dot { transition: none; }
 .crp-dice { display: flex; gap: 10px; }
 .crp-die { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 12px; background: var(--cra-panel); border: 1.5px solid var(--cra-field-line);
   box-shadow: var(--cra-elev-hover); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 22px; color: var(--cra-ink); font-variant-numeric: tabular-nums; }
+.crp-drawn { display: flex; justify-content: center; min-width: 0; }
+.crp-cardname { display: flex; flex-direction: column; justify-content: space-between; width: 92px; height: 128px; padding: 10px; box-sizing: border-box; border-radius: 10px;
+  background: var(--cra-panel); border: 1.5px solid var(--cra-field-line); box-shadow: var(--cra-elev-hover); font-weight: 600; color: var(--cra-ink); }
+.crp-cardname b { align-self: flex-end; font-size: 22px; font-variant-numeric: tabular-nums; }
 .crp-terms { display: flex; flex-direction: column; min-width: 0; }
 .crp-terms li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--cra-line); font-size: 13.5px; }
 .crp-terms li span:last-child { font-variant-numeric: tabular-nums; color: var(--cra-ink); font-weight: 600; white-space: nowrap; }

@@ -148,6 +148,9 @@ type Card struct {
 	WhenOpen bool
 	// SaidAt is when a Director said so, for the "the Director says so" test.
 	SaidAt *time.Time
+	// Effects is what playing the card does to the hero it is played for: at
+	// most MaxEffects, stored as the Director saved them (see effects.go).
+	Effects []Effect
 	// FitsSince is when the card's tests last started to hold, kept so a moment
 	// is raised on the rising edge only. Nil while they do not hold.
 	FitsSince *time.Time
@@ -256,6 +259,9 @@ type CreateCardInput struct {
 	// When is the card's tests; "", null and [] mean none.
 	When     WhenList `json:"when"`
 	AskFirst bool     `json:"askFirst"`
+	// Effects is what the card does when played from a hero's hand; "", null
+	// and [] mean none.
+	Effects EffectList `json:"effects"`
 }
 
 // UpdateCardInput is a partial update of a card.
@@ -272,6 +278,8 @@ type UpdateCardInput struct {
 	// When replaces the whole list of tests; null or [] clears it.
 	When     patch.Field[WhenList] `json:"when"`
 	AskFirst patch.Field[bool]     `json:"askFirst"`
+	// Effects replaces the whole list; null or [] clears it.
+	Effects patch.Field[EffectList] `json:"effects"`
 }
 
 // DrawInput names the hero a player draws into; a Director's draw goes to the
@@ -340,13 +348,16 @@ type DirectorCard struct {
 	// When is the card's tests, each with its sentence and whether it still
 	// resolves. WhenOpen is true when at least one is printed. FitsNow and WhyNot
 	// are filled for a deck read whole, only for a card that has tests.
-	When      []WhenView `json:"when"`
-	WhenOpen  bool       `json:"whenOpen"`
-	FitsNow   bool       `json:"fitsNow"`
-	WhyNot    string     `json:"whyNot,omitempty"`
-	SaidAt    *time.Time `json:"saidAt,omitempty"`
-	AskFirst  bool       `json:"askFirst"`
-	SortOrder int        `json:"sortOrder"`
+	When     []WhenView `json:"when"`
+	WhenOpen bool       `json:"whenOpen"`
+	FitsNow  bool       `json:"fitsNow"`
+	WhyNot   string     `json:"whyNot,omitempty"`
+	SaidAt   *time.Time `json:"saidAt,omitempty"`
+	AskFirst bool       `json:"askFirst"`
+	// Effects is what playing the card does to a hero's sheet, a list even
+	// when empty.
+	Effects   []Effect `json:"effects"`
+	SortOrder int      `json:"sortOrder"`
 }
 
 // DirectorCopy is one copy wherever it is.
@@ -411,6 +422,9 @@ type Face struct {
 	// When is the card's printed line ("When ... and ..."), empty when no test is
 	// printed. Only tests the Director chose to print are in it.
 	When string `json:"when,omitempty"`
+	// Effects is what playing the card does to a hero's sheet. It is part of
+	// the face, so it is on every face that is sent and on no face-down copy.
+	Effects []Effect `json:"effects,omitempty"`
 }
 
 // PlayerCopy is a copy a player may know about. Face is present only for a
@@ -501,6 +515,9 @@ type ActionResult struct {
 	// player's draw has the same shape.
 	CopyIDs []string `json:"copyIds,omitempty"`
 	Deck    DeckView `json:"deck"`
+	// Bend is present only on the reply to a fate card played on a roll: what
+	// the roll was and now is.
+	Bend *BentRoll `json:"bend,omitempty"`
 }
 
 // TableCard is a card lying on the table, for every member.

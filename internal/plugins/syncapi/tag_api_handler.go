@@ -119,6 +119,11 @@ func (h *TagAPIHandler) CreateTag(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
+	// Only the owner and Co-DMs hide tags, as on the web.
+	if req.DmOnly && !h.seesDmOnly(c, campaignID) {
+		return apperror.NewForbidden("only the owner or a Co-DM can make a tag Director-only")
+	}
+
 	tag, err := h.tagSvc.Create(c.Request().Context(), campaignID, req.Name, req.Color, req.DmOnly)
 	if err != nil {
 		return err
@@ -152,13 +157,19 @@ func (h *TagAPIHandler) UpdateTag(c *echo.Context) error {
 	if err != nil {
 		return apperror.NewNotFound("tag not found")
 	}
-	if existing.CampaignID != campaignID {
+	// A Director-only tag is not served to this caller, so it reads as
+	// missing and cannot be changed or deleted by them.
+	if existing.CampaignID != campaignID || (existing.DmOnly && !h.seesDmOnly(c, campaignID)) {
 		return apperror.NewNotFound("tag not found")
 	}
 
 	var req apiUpdateTagRequest
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request body")
+	}
+
+	if req.DmOnly != nil && *req.DmOnly && !h.seesDmOnly(c, campaignID) {
+		return apperror.NewForbidden("only the owner or a Co-DM can make a tag Director-only")
 	}
 
 	// The service requires a name, so an absent one is filled from the stored
@@ -194,7 +205,9 @@ func (h *TagAPIHandler) DeleteTag(c *echo.Context) error {
 	if err != nil {
 		return apperror.NewNotFound("tag not found")
 	}
-	if existing.CampaignID != campaignID {
+	// A Director-only tag is not served to this caller, so it reads as
+	// missing and cannot be changed or deleted by them.
+	if existing.CampaignID != campaignID || (existing.DmOnly && !h.seesDmOnly(c, campaignID)) {
 		return apperror.NewNotFound("tag not found")
 	}
 

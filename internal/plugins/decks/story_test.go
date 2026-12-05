@@ -226,3 +226,20 @@ func TestTwoWorldsAStoryListenerChangesNoReplyAndNoAudience(t *testing.T) {
 		})
 	}
 }
+
+// A copy spent from the shown spot has no hero who played it, so the story
+// hears nothing: a rule on "a card is played" has nothing to run on.
+func TestSpendTellsTheStoryNothing(t *testing.T) {
+	st := &recStory{}
+	fx := newFixtureWith(t, WithStory(st))
+	deck := fx.deck("Omens", KindHero, nil)
+	fx.card(deck, CreateCardInput{Name: "Ash", Copies: ptr(2)})
+	res, err := fx.svc.Draw(bg, camp, deck, fx.dir, DrawInput{Count: 1})
+	fx.must(err)
+	if _, err := fx.svc.Act(bg, camp, deck, res.CopyIDs[0], "spend", fx.dir, ActInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.played) != 0 || len(st.drawn) != 0 {
+		t.Fatalf("story heard drawn %v played %v", eventLines(st.drawn), eventLines(st.played))
+	}
+}

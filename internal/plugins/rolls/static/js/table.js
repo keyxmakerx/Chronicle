@@ -128,6 +128,9 @@
     this.step = 0;
     this.otherDice = false;
     this.lastStat = '';
+    // The fate line under the viewer's latest power roll for their hero:
+    // { rollId, cards, choosing, die, busy, err }, or null when none is offered.
+    this.fate = null;
     this.catAsked = false;
     this.rolls = [];
     this.byId = {};
@@ -225,6 +228,7 @@
     var mo = $('#tt-moment'); if (mo) mo.remove();
     clearTimeout(this.momTimer);
     clearTimeout(this.cutTimer);
+    clearTimeout(this.fateTimer);
     if (this.drawWatch) this.drawWatch.disconnect();
     if (this.mountSeen) this.mountSeen.disconnect();
     this.mounts = {};
@@ -425,7 +429,15 @@
     r.mine = r.mine || (!!r.rollerId && r.rollerId === this.userId);
     var had = this.byId[r.id];
     if (had) {
-      if (had.hidden && !r.hidden) { this.replace(had, r); this.refreshLog(); }
+      if (had.hidden && !r.hidden) { this.replace(had, r); this.settleFate(r.id); this.refreshLog(); }
+      else if (r.bent && r.bent !== had.bent && !r.hidden) {
+        // A card bent the roll: the row takes the dice, total, label and note the
+        // server now holds, wherever the bend was played.
+        r.mine = had.mine || r.mine;
+        this.replace(had, r);
+        this.settleFate(r.id);
+        this.refreshLog(true);
+      }
       return;
     }
     this.byId[r.id] = r;
@@ -748,13 +760,217 @@
     if (chip) chips += '<span class="tt-chip tt-dmc">' + esc(chip) + '</span>';
     if (!r.hidden && r.outcome) chips += '<span class="tt-chip tt-out">' + esc(r.outcome) + '</span>';
     var did = 'tt-det-' + esc(r.id);
+    var bent = !r.hidden && r.bent ? '<p class="tt-bent">' + esc(r.bent) + '</p>' : '';
     return '<li data-id="' + esc(r.id) + '"' + (chip ? ' class="tt-dm"' : '') + '>' +
       '<button type="button" class="tt-row" data-tt-row="' + esc(r.id) + '" aria-expanded="' + open + '" aria-controls="' + did + '">' +
       '<span class="tt-who" aria-hidden="true">' + esc(initials(r.rollerName)) + '</span>' +
       '<span class="tt-l1"><b>' + esc(this.who(r)) + '</b><span>' + esc(r.label || r.formula) + '</span>' + chips + '</span>' +
       '<span class="tt-tot' + (r.hidden ? ' tt-hid' : '') + (this.pread(r) ? ' tt-tier' : '') + '">' + esc(this.figure(r)) + '</span>' +
-      '<span class="tt-l2">' + esc(r.formula) + ' · ' + esc(timeOf(r.createdAt)) + '</span></button>' +
+      '<span class="tt-l2">' + esc(r.formula) + ' · ' + esc(timeOf(r.createdAt)) + '</span></button>' + bent +
+      (r.mine && this.decks && this.power ? '<div class="tt-fate" data-tt-fate-slot="' + esc(r.id) + '" aria-live="polite">' + this.fateHTML(r) + '</div>' : '') +
       '<div class="tt-detail" id="' + did + '"' + (open ? '' : ' hidden') + '>' + this.detailHTML(r) + '</div></li>';
+  };
+
+  // ---------- Fate cards on a roll ----------
+  // After the viewer's own power roll for their hero, one quiet line under it names
+  // the fate cards in their hand that could change it. The result on screen is only
+  // ever what the server answers; the tier in the line is a preview of an offer.
+
+  var HOW_ALLOWED = { edge: 1, reroll: 1 };
+
+  function decksBase(t) { return '/campaigns/' + encodeURIComponent(t.campaignId) + '/decks'; }
+
+  // modOf: the bonus a formula like "2d10+5" carries, for the detail row's math.
+  function modOf(formula) {
+    var m = /([+-])(\d+)$/.exec(String(formula || ''));
+    return m ? (m[1] === '-' ? -1 : 1) * parseInt(m[2], 10) : 0;
+  }
+
+  Table.prototype.fateCards = function () {
+    var self = this;
+    return C.apiFetch(decksBase(this) + '/hand/bends').then(function (res) { return res.ok ? res.json() : []; }).then(function (list) {
+      var hero = self.power && self.power.heroId;
+      return (Array.isArray(list) ? list : []).filter(function (c) {
+        return c && c.deckId && c.copyId && HOW_ALLOWED[c.how] === 1 && (!hero || c.heroId === hero);
+      });
+    }).catch(function () { return []; });
+  };
+
+  // offerFate starts the line for a roll the viewer just made for their hero.
+  Table.prototype.offerFate = function (id) {
+    var self = this, r = this.byId[id];
+    if (!this.decks || !this.power || !C.powerRoll || !C.powerRoll.bendOffers || !r || !this.pread(r)) return;
+    this.fate = { rollId: id, cards: [], choosing: null, die: 0, busy: false, err: '' };
+    clearTimeout(this.fateTimer);
+    this.fateCards().then(function (cards) {
+      if (!self.alive || !self.fate || self.fate.rollId !== id) return;
+      self.fate.cards = cards;
+      self.renderFate();
+      // The line goes when the roll is too old for a card, without waiting for a refresh.
+      var left = Date.parse(r.createdAt) + C.powerRoll.BEND_WINDOW_MS - Date.now();
+      if (isFinite(left) && left > 0) self.fateTimer = setTimeout(function () { if (self.alive) self.renderFate(); }, left + 250);
+    });
+  };
+
+  Table.prototype.settleFate = function (id) {
+    if (this.fate && this.fate.rollId === id) { this.fate = null; clearTimeout(this.fateTimer); }
+    this.renderFate(id);
+  };
+
+  // fateOffers: the cards that still fit this roll, or none.
+  Table.prototype.fateOffers = function (r) {
+    if (!this.fate || this.fate.rollId !== r.id || !this.power || !r.mine) return [];
+    return C.powerRoll.bendOffers(r, this.power, this.fate.cards);
+  };
+
+  Table.prototype.fateHTML = function (r) {
+    var f = this.fate, offers = this.fateOffers(r);
+    if (!f || f.rollId !== r.id) return '';
+    if (!offers.length && !f.err) return '';
+    var err = f.err ? '<span class="tt-err" role="alert">' + esc(f.err) + '</span> ' : '';
+    if (f.choosing && f.choosing.card) {
+      var dice = (r.dice || []).map(function (d, i) {
+        var on = i === f.die;
+        return '<button type="button" class="tt-fdie" role="radio" aria-checked="' + on + '" data-tt-fate-die="' + i + '"' + (f.busy ? ' disabled' : '') +
+          ' aria-label="d' + num(d.sides) + ' showing ' + num(d.value) + '"><b>' + num(d.value) + '</b><span aria-hidden="true">d' + num(d.sides) + '</span></button>';
+      }).join('');
+      return '<span class="tt-from">Roll which die again with <b>' + esc(f.choosing.card.name) + '</b>?</span> ' +
+        '<span class="tt-fdice" role="radiogroup" aria-label="Die to roll again">' + dice + '</span> ' +
+        '<button type="button" class="tt-quiet" data-tt-fate-go' + (f.busy ? ' disabled aria-busy="true"' : '') + '>' + (f.busy ? 'Playing…' : 'Roll it again') + '</button> ' +
+        '<button type="button" class="tt-quiet" data-tt-fate-cancel' + (f.busy ? ' disabled' : '') + '>Never mind</button> ' + err;
+    }
+    var line = offers.map(function (o, i) {
+      return '<button type="button" class="tt-quiet tt-fword" data-tt-fate-pick="' + i + '"' + (f.busy ? ' disabled' : '') + '><b>' + esc(o.card.name) + '</b></button> ' + esc(C.powerRoll.describe(o));
+    }).join(' · ');
+    return '<span class="tt-from">Fate could help: ' + (f.busy ? '<span aria-busy="true">playing…</span>' : '') + '</span> ' + (f.busy ? '' : line + ' ') + err;
+  };
+
+  // drape unrolls the fate line down from the result it belongs to (the standard's
+  // Drape move): clipped closed, opening over the Drape duration with the line
+  // easing down a few pixels. Calm fades it in place and Off shows it at once.
+  // The line's height is already settled, so nothing below it moves afterwards.
+  function drape(slot) {
+    var m = motion();
+    if (m === 'off' || !slot || !slot.firstChild || typeof slot.animate !== 'function') return;
+    var ms = C.motionMs ? C.motionMs('--dur-standard', 200) : 200;
+    var ease = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    if (m === 'calm') { slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: ease }); return; }
+    slot.animate([
+      { clipPath: 'inset(0 0 100% 0)', transform: 'translateY(-12px)' },
+      { clipPath: 'inset(0 0 0 0)', transform: 'none' }
+    ], { duration: ms, easing: ease });
+  }
+
+  // renderFate redraws only the line, so the log keeps its scroll and open rows.
+  Table.prototype.renderFate = function (id) {
+    var self = this, rid = id || (this.fate && this.fate.rollId);
+    if (!rid) return;
+    $$('[data-tt-fate-slot]').forEach(function (slot) {
+      if (slot.getAttribute('data-tt-fate-slot') !== rid) return;
+      var r = self.byId[rid];
+      var had = slot.contains(document.activeElement) ? document.activeElement.getAttribute('data-tt-fate-pick') !== null ? 'pick' : null : null;
+      var wasEmpty = !slot.firstChild;
+      slot.innerHTML = r ? self.fateHTML(r) : '';
+      // Only the line's first appearance for a roll drapes; later redraws are in place.
+      if (wasEmpty && slot.firstChild && self.fate && !self.fate.draped) { self.fate.draped = true; drape(slot); }
+      if (self.fate && self.fate.focus) {
+        var want = self.fate.focus === 'die' ? slot.querySelector('[data-tt-fate-die][aria-checked="true"]') : slot.querySelector('[data-tt-fate-pick="' + self.fate.focusAt + '"]');
+        self.fate.focus = '';
+        if (want) want.focus({ preventScroll: true });
+      } else if (had) {
+        var first = slot.querySelector('[data-tt-fate-pick]');
+        if (first) first.focus({ preventScroll: true });
+      }
+    });
+  };
+
+  // fatePick: an edge card plays at once; a reroll first asks which die.
+  Table.prototype.fatePick = function (i) {
+    var f = this.fate, r = f && this.byId[f.rollId];
+    if (!f || !r || f.busy) return;
+    var o = this.fateOffers(r)[i];
+    if (!o) return;
+    f.choosing = { card: o.card, kind: o.kind };
+    f.err = '';
+    if (o.kind === 'reroll') {
+      f.die = C.powerRoll.lowerDie(r.dice || []);
+      f.focus = 'die';
+      this.renderFate();
+      return;
+    }
+    this.fateBend();
+  };
+
+  // fateBend asks the server to play the chosen card and shows only its answer.
+  Table.prototype.fateBend = function () {
+    var self = this, f = this.fate, c = f && f.choosing && f.choosing.card;
+    if (!f || !c || f.busy) return;
+    var id = f.rollId, body = { rollId: id };
+    if (f.choosing.kind === 'reroll') body.die = f.die;
+    f.busy = true;
+    f.err = '';
+    this.renderFate();
+    var url = decksBase(this) + '/' + encodeURIComponent(c.deckId) + '/copies/' + encodeURIComponent(c.copyId) + '/bend';
+    C.apiFetch(url, { method: 'POST', body: body }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (out) {
+      if (!self.alive || !self.fate || self.fate.rollId !== id) return;
+      if (out.ok && out.data && out.data.bend) { self.applyBend(id, out.data.bend, f.choosing && f.choosing.kind === 'reroll' ? f.die : -1); return; }
+      f.busy = false;
+      f.choosing = null;
+      f.err = (out.data && (out.data.message || out.data.error)) || 'That did not go through. Try again.';
+      // The hand may have changed under the refusal; the line reads it again.
+      self.fateCards().then(function (cards) {
+        if (!self.alive || self.fate !== f) return;
+        f.cards = cards;
+        f.focus = 'pick';
+        f.focusAt = 0;
+        self.renderFate();
+      });
+    }).catch(function () {
+      if (!self.alive || self.fate !== f) return;
+      f.busy = false;
+      f.choosing = null;
+      f.err = 'That did not go through. Check your connection and try again.';
+      self.renderFate();
+    });
+  };
+
+  // applyBend puts the server's bent roll in the row, from its reply; the same roll
+  // arrives live for everyone else and for this screen again, harmlessly.
+  //
+  // A reroll throws the one die that was rolled again, with the Table's own throw,
+  // and lands on the value the server kept; the row changes when it has landed.
+  // Nothing about the result is worked out here.
+  Table.prototype.applyBend = function (id, b, die) {
+    var self = this, had = this.byId[id];
+    var one = die >= 0 && b.dice && b.dice[die] ? b.dice[die] : null;
+    var thrown = had && one ? Promise.resolve().then(function () {
+      return self.throwDice({ id: id, mine: true, hidden: had.hidden, label: had.label, formula: had.formula,
+        dice: [{ sides: one.sides, value: one.value, crit: one.crit || '' }] });
+    }).catch(function () { /* a throw that fails is no throw: the row still changes */ }) : Promise.resolve();
+    thrown.then(function () { if (self.alive) self.landBend(id, b); });
+  };
+
+  Table.prototype.landBend = function (id, b) {
+    var had = this.byId[id];
+    this.fate = null;
+    clearTimeout(this.fateTimer);
+    if (had) {
+      var next = {};
+      Object.keys(had).forEach(function (k) { next[k] = had[k]; });
+      next.dice = (b.dice || []).map(function (d) { return { sides: d.sides, value: d.value, crit: d.crit || '' }; });
+      next.total = b.total;
+      next.label = b.label;
+      next.formula = b.formula;
+      next.modifier = modOf(b.formula);
+      next.bent = b.note;
+      this.replace(had, next);
+      this.refreshLog(true);
+      var row = $('#tt-log li[data-id="' + (W.CSS && CSS.escape ? CSS.escape(id) : id) + '"] .tt-row');
+      if (row) row.focus({ preventScroll: true });
+    }
+    this.say(b.note || '');
   };
 
   Table.prototype.logHTML = function () {
@@ -1876,6 +2092,8 @@
       if (err) err.hidden = true;
       out.data.mine = true;
       self.receive(out.data, true);
+      // A roll of the hero's own number may be bent by a card in their hand.
+      if (characterId && out.data.id) self.offerFate(out.data.id);
     }).catch(function () {
       if (err) { err.hidden = false; err.textContent = 'The roll didn’t go through. Check your connection and try again.'; }
     });
@@ -1893,6 +2111,12 @@
       if (self.open) self.closeTable(); else self.openTable();
     });
     if (this.momentsOn) this.wireMoments();
+    // Another part of the page can ask for the Table (a fate card's "play this on a
+    // roll"); it opens, and never closes, on the leaf asked for.
+    this.on(W, 'chronicle:open-table', function (ev) {
+      var leaf = ev && ev.detail && ev.detail.leaf;
+      self.openTable(leaf && self.leaves.indexOf(leaf) >= 0 ? leaf : undefined);
+    });
 
     this.on(document, 'click', function (ev) {
       var t = ev.target;
@@ -1933,6 +2157,13 @@
         return;
       }
       if (b.hasAttribute('data-tt-older')) { self.older(); return; }
+      if (d.ttFatePick !== undefined) { self.fatePick(+d.ttFatePick); return; }
+      if (d.ttFateDie !== undefined && self.fate && !self.fate.busy) { self.fate.die = +d.ttFateDie; self.fate.focus = 'die'; self.renderFate(); return; }
+      if (b.hasAttribute('data-tt-fate-go')) { self.fateBend(); return; }
+      if (b.hasAttribute('data-tt-fate-cancel')) {
+        if (self.fate) { self.fate.choosing = null; self.fate.focus = 'pick'; self.fate.focusAt = 0; self.renderFate(); }
+        return;
+      }
       if (d.ttRow) { self.toggleRow(b, d.ttRow); return; }
       if (d.ttQuick) { self.roll('1' + d.ttQuick, ''); return; }
       if (d.ttCrits) {

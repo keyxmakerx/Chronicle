@@ -966,7 +966,7 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 			}
 
 			// Tokens (owner sees all).
-			tokens, err := a.drawingSvc.ListTokens(ctx, m.ID, ownerRole)
+			tokens, err := a.drawingSvc.ListTokens(ctx, m.ID, ownerRole, "")
 			if err == nil {
 				for _, t := range tokens {
 					var entitySlug *string
@@ -1386,8 +1386,10 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 			EntityTypeID: typeID,
 			TypeLabel:    ptrString(e.TypeLabel),
 			IsPrivate:    e.IsPrivate,
-			ShopGood:     e.ShopGood,
-			FieldsData:   fieldsData,
+			// An import restores each page as the file carried it.
+			PrivacyChosen: true,
+			ShopGood:      e.ShopGood,
+			FieldsData:    fieldsData,
 		})
 		if err != nil {
 			slog.Warn("import: create entity failed", slog.String("name", e.Name), slog.Any("error", err))

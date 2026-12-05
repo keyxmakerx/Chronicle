@@ -183,7 +183,7 @@ templ EntityTypeCard(cc *campaigns.CampaignContext, et *EntityType, entityCount 
 	<div
 		class="card p-4"
 		id={ fmt.Sprintf("et-card-%d", et.ID) }
-		x-data={ fmt.Sprintf("{ editing: false, deleting: false, saving: false, saved: false, error: '', etName: '%s', etNamePlural: '%s', etIcon: '%s', etColor: '%s', etClaimable: %s }", jsEsc(et.Name), jsEsc(et.NamePlural), jsEsc(et.Icon), jsEsc(et.Color), strconv.FormatBool(isClaimableType(et))) }
+		x-data={ fmt.Sprintf("{ editing: false, deleting: false, saving: false, saved: false, error: '', etName: '%s', etNamePlural: '%s', etIcon: '%s', etColor: '%s', etClaimable: %s, etNewHidden: %s, etNewHiddenWas: %s }", jsEsc(et.Name), jsEsc(et.NamePlural), jsEsc(et.Icon), jsEsc(et.Color), strconv.FormatBool(isClaimableType(et)), newPagesHiddenJS(et), newPagesHiddenJS(et)) }
 	>
 		// Display mode.
 		<div x-show="!editing" class="flex items-center justify-between">
@@ -201,6 +201,10 @@ templ EntityTypeCard(cc *campaigns.CampaignContext, et *EntityType, entityCount 
 						if et.IsDefault {
 							&middot; <span class="text-blue-600 dark:text-blue-400">default</span>
 						}
+						// New pages hidden is Director-only content by default,
+						// so it wears the Director's amber.
+						<span x-show="etNewHidden" class="text-warn">&middot; <i class="fa-solid fa-eye-slash" aria-hidden="true"></i> new pages start hidden</span>
+						<span x-show="!etNewHidden" x-cloak>&middot; new pages start visible</span>
 					</div>
 				</div>
 			</div>
@@ -301,6 +305,23 @@ templ EntityTypeCard(cc *campaigns.CampaignContext, et *EntityType, entityCount 
 				</div>
 			}
 
+			// How new pages in this category start. With no stored choice the
+			// built-in hidden shows as selected;
+			// the save sends the choice only when it was changed, so a rename
+			// never turns the built-in default into a stored choice.
+			<fieldset class="pt-1">
+				<legend class="block text-xs font-medium text-fg-body mb-1">When someone adds a page here</legend>
+				<label class="flex items-center gap-2 cursor-pointer">
+					<input type="radio" name={ fmt.Sprintf("new_hidden_%d", et.ID) } class="text-accent" :checked="etNewHidden" @change="etNewHidden = true"/>
+					<span class="text-xs text-fg-body">New pages start hidden from players</span>
+				</label>
+				<label class="flex items-center gap-2 cursor-pointer">
+					<input type="radio" name={ fmt.Sprintf("new_hidden_%d", et.ID) } class="text-accent" :checked="!etNewHidden" @change="etNewHidden = false"/>
+					<span class="text-xs text-fg-body">New pages start visible to players</span>
+				</label>
+				<p class="text-xs text-fg-muted mt-1">Applies whenever a page is added here without choosing, the AI and Foundry included. You can still change any single page.</p>
+			</fieldset>
+
 			<div class="flex items-center justify-end gap-3 pt-2">
 				<span x-show="saved" x-transition class="text-xs text-green-600">Saved!</span>
 				<span x-show="error" x-transition class="text-xs text-red-500" x-text="error"></span>
@@ -317,7 +338,7 @@ templ EntityTypeCard(cc *campaigns.CampaignContext, et *EntityType, entityCount 
 						saving = true; saved = false; error = '';
 						Chronicle.apiFetch('/campaigns/%s/entity-types/%d', {
 							method: 'PUT',
-							body: { name: etName.trim(), name_plural: etNamePlural.trim(), icon: etIcon, color: etColor%s }
+							body: { name: etName.trim(), name_plural: etNamePlural.trim(), icon: etIcon, color: etColor%s, ...(etNewHidden !== etNewHiddenWas ? { new_pages_hidden: etNewHidden } : {}) }
 						}).then(r => {
 							if (!r.ok) return r.json().then(d => { throw new Error(d.error || 'Failed to save'); });
 							saved = true;

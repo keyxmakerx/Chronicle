@@ -70,6 +70,23 @@
 .tt-empty { padding: 20px 14px; text-align: center; color: var(--color-text-muted); font-size: 13px; list-style: none; }
 .tt-err { color: rgb(var(--color-bad-rgb)); }
 
+/* A card that bent a roll leaves its line under the row; the fate line offers a card
+   under the viewer's own power roll. Both are quiet words in the reading text. */
+.tt-bent { margin: 0; padding: 0 12px 6px 47px; font-size: 12.5px; color: var(--color-text-secondary); }
+.tt-fate { padding: 0 12px 6px 47px; font-size: 12.5px; line-height: 1.5; color: var(--color-text-secondary); }
+.tt-fate:empty { display: none; }
+.tt-fate .tt-quiet { font-size: 12.5px; line-height: 1.5; padding: 0 2px; min-height: 0; }
+.tt-fate .tt-quiet:disabled { color: var(--color-text-muted); cursor: default; text-decoration: none; }
+.tt-fword b { font-weight: 600; }
+.tt-fdice { display: inline-flex; gap: 6px; vertical-align: middle; margin: 2px 4px; }
+.tt-fdie { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 2px 6px; border-radius: var(--tt-r-ctl); border: var(--shape-edge, 1px) solid var(--color-border); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; cursor: pointer; line-height: 1.1; }
+.tt-fdie b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.tt-fdie span { font-size: 11px; color: var(--color-text-muted); }
+.tt-fdie:hover { background: var(--color-bg-tertiary); }
+.tt-fdie[aria-checked="true"] { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.tt-fdie:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.tt-fdie:disabled { opacity: 0.6; cursor: default; }
+
 /* A roll's details: the dice, the math, where it came from and who sees it. */
 .tt-detail { padding: 2px 12px 12px 47px; font-size: 12.5px; }
 .tt-detail[hidden] { display: none; }
@@ -269,6 +286,8 @@ html[data-motion="off"] .tt-island { transform: none; }
   :is(.tt-icon, .tt-quiet, .tt-dbtn, .tt-lpick, .tt-ptab, .tt-seg button, .tt-lmenu button, .tt-go, .tt-mode, .tt-field, .tt-waitrow) { min-height: 44px; }
   .tt-icon { width: 44px; }
   .tt-dbtn { min-width: 44px; }
+  .tt-fate .tt-quiet, .tt-fdie { min-height: 44px; }
+  .tt-fdie { min-width: 44px; }
 }
 
 /* Tonight: what the director has shown. A row is read, not pressed. */

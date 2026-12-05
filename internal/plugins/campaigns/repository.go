@@ -77,6 +77,9 @@ type CampaignRepository interface {
 	DeleteTransfer(ctx context.Context, id string) error
 	// DeleteTransfersInvolving cancels every pending hand-over to or from the user.
 	DeleteTransfersInvolving(ctx context.Context, userID string) error
+	// DeleteTransfersInvolvingInCampaign cancels the pending hand-over in one
+	// campaign if the user is on either side of it.
+	DeleteTransfersInvolvingInCampaign(ctx context.Context, campaignID, userID string) error
 
 	// ListOwnedByUser lists campaigns the user created or holds the owner
 	// role in, archived ones included.
@@ -1292,6 +1295,18 @@ func (r *campaignRepository) DeleteTransfersInvolving(ctx context.Context, userI
 	if _, err := r.db.ExecContext(ctx,
 		`DELETE FROM ownership_transfers WHERE from_user_id = ? OR to_user_id = ?`, userID, userID); err != nil {
 		return fmt.Errorf("deleting transfers: %w", err)
+	}
+	return nil
+}
+
+// DeleteTransfersInvolvingInCampaign cancels the campaign's pending hand-over
+// when the user is its sender or recipient. Scoped to one campaign so leaving
+// one table does not cancel hand-overs elsewhere.
+func (r *campaignRepository) DeleteTransfersInvolvingInCampaign(ctx context.Context, campaignID, userID string) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE FROM ownership_transfers WHERE campaign_id = ? AND (from_user_id = ? OR to_user_id = ?)`,
+		campaignID, userID, userID); err != nil {
+		return fmt.Errorf("deleting campaign transfers: %w", err)
 	}
 	return nil
 }

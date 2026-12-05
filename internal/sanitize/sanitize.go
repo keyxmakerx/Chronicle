@@ -5,7 +5,9 @@
 package sanitize
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"regexp"
 	"strings"
 	"sync"
@@ -51,8 +53,8 @@ func getPolicy() *bluemonday.Policy {
 		// readers resolve it to a title through the viewer's visibility.
 		policy.AllowAttrs("data-note-id").Matching(noteIDPattern).OnElements("a")
 
-		// Allow class attributes broadly — needed for TipTap/ProseMirror output
-		// which uses classes for text alignment, code blocks, etc.
+		// Class is allowed here and narrowed to the editor's own names by
+		// keepEditorClasses, since the policy can only judge a whole value.
 		policy.AllowAttrs("class").Globally()
 
 		// Allow style attribute with a whitelist of safe CSS properties.
@@ -98,7 +100,80 @@ func HTML(input string) string {
 	if input == "" {
 		return ""
 	}
-	return getPolicy().Sanitize(input)
+	return keepEditorClasses(getPolicy().Sanitize(input))
+}
+
+// editorClassPatterns are the class names the editor, the importers and the
+// mention converter write into stored text, and the only ones the stylesheet
+// needs there. Any other name would let a writer borrow the site's own layout
+// classes (fixed, inset-0 and the like) to cover or move page chrome.
+// Names with a variable part match a pattern; the rest are exact.
+var editorClassPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`^(entity-link|mention-link|note-link|scene-mention|chronicle-secret|chronicle-table)$`),
+	// Link styling the editor puts on every link it writes.
+	regexp.MustCompile(`^(text-accent|hover:underline|font-medium|cursor-pointer)$`),
+	// Picture, roller and diagram blocks.
+	regexp.MustCompile(`^ce-img(--(w\d{1,3}|left|right|center|gm))?$`),
+	regexp.MustCompile(`^ce-roll(--t-[a-z][a-z0-9-]{0,63}|--n-\d{1,2})?$`),
+	regexp.MustCompile(`^ce-diagram(--gm)?$`),
+	// Code block language, as the editor and Markdown import write it.
+	regexp.MustCompile(`^language-[A-Za-z0-9_+#.-]{1,32}$`),
+}
+
+func editorClass(name string) bool {
+	for _, re := range editorClassPatterns {
+		if re.MatchString(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepEditorClasses narrows every class attribute of already-sanitised HTML to
+// the names in editorClassPatterns, dropping the attribute when none remain.
+// Tags without a class are copied byte for byte.
+func keepEditorClasses(s string) string {
+	if !strings.Contains(s, "class") {
+		return s
+	}
+	z := html.NewTokenizer(strings.NewReader(s))
+	var b strings.Builder
+	for {
+		tt := z.Next()
+		if tt == html.ErrorToken {
+			if z.Err() != io.EOF {
+				// The input is a string, so this cannot happen; the
+				// sanitised text is the safer thing to hand back than none.
+				return s
+			}
+			return b.String()
+		}
+		raw := z.Raw()
+		if (tt != html.StartTagToken && tt != html.SelfClosingTagToken) || !bytes.Contains(raw, []byte("class")) {
+			b.Write(raw)
+			continue
+		}
+		tok := z.Token()
+		attrs := tok.Attr[:0:0]
+		for _, a := range tok.Attr {
+			if a.Key != "class" {
+				attrs = append(attrs, a)
+				continue
+			}
+			var keep []string
+			for _, name := range strings.Fields(a.Val) {
+				if editorClass(name) {
+					keep = append(keep, name)
+				}
+			}
+			if len(keep) > 0 {
+				a.Val = strings.Join(keep, " ")
+				attrs = append(attrs, a)
+			}
+		}
+		tok.Attr = attrs
+		b.WriteString(tok.String())
+	}
 }
 
 // HTMLPtr sanitizes the HTML behind a nullable string pointer and returns a

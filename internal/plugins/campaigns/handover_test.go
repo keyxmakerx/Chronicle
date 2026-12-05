@@ -148,3 +148,54 @@ func TestAdminHandOver(t *testing.T) {
 		})
 	}
 }
+
+// TestAcceptTransfer_RecipientNoLongerMember pins that an offer cannot be
+// accepted once the recipient has left or been removed.
+func TestAcceptTransfer_RecipientNoLongerMember(t *testing.T) {
+	deleted := ""
+	transferred := false
+	repo := &mockCampaignRepo{
+		findTransferByTokenFn: func(context.Context, string) (*OwnershipTransfer, error) {
+			return &OwnershipTransfer{ID: "t1", CampaignID: "camp-1", FromUserID: "owner", ToUserID: "gone", ExpiresAt: time.Now().Add(time.Hour)}, nil
+		},
+		// The default FindMember answers not found.
+		deleteTransferFn:    func(_ context.Context, id string) error { deleted = id; return nil },
+		transferOwnershipFn: func(context.Context, string, string, string) error { transferred = true; return nil },
+	}
+	svc := newTestCampaignService(repo, &mockUserFinder{})
+	assertAppError(t, svc.AcceptTransfer(context.Background(), "tok", "gone"), 403)
+	if transferred {
+		t.Error("ownership moved to a non-member")
+	}
+	if deleted != "t1" {
+		t.Errorf("stale hand-over not cleaned up, deleted=%q", deleted)
+	}
+}
+
+// TestMembershipEnd_CancelsHandOver pins that removing a member or a member
+// leaving drops pending hand-overs that involve them in that campaign.
+func TestMembershipEnd_CancelsHandOver(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(s *campaignService) error
+	}{
+		{"removed", func(s *campaignService) error { return s.RemoveMember(context.Background(), "camp-1", "m1") }},
+		{"left", func(s *campaignService) error { return s.LeaveCampaign(context.Background(), "camp-1", "m1") }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &mockCampaignRepo{
+				findMemberFn: func(context.Context, string, string) (*CampaignMember, error) {
+					return &CampaignMember{CampaignID: "camp-1", UserID: "m1", Role: RolePlayer}, nil
+				},
+			}
+			svc := newTestCampaignService(repo, &mockUserFinder{})
+			if err := tc.end(svc.(*campaignService)); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(repo.campaignTransfersCancelled) != 1 || repo.campaignTransfersCancelled[0] != "camp-1/m1" {
+				t.Errorf("cancelled = %v, want [camp-1/m1]", repo.campaignTransfersCancelled)
+			}
+		})
+	}
+}

@@ -29,6 +29,12 @@ type Repository interface {
 	// Insert adds a roll. A roll whose origin id is already recorded is not
 	// added again: it returns that roll's id and duplicate=true.
 	Insert(ctx context.Context, r Roll) (id string, duplicate bool, err error)
+	// Get reads one roll with the hero it was made for and its bend mark,
+	// which List never selects. found is false for another campaign's roll.
+	Get(ctx context.Context, campaignID, id string) (r Roll, found bool, err error)
+	// Bend writes a bend to a roll only if no card has bent it yet, and says
+	// whether it did: false is a lost race, and nothing was written.
+	Bend(ctx context.Context, campaignID, id string, a amendment) (bool, error)
 	// List returns up to limit rolls the viewer may see, newest first, made
 	// before the roll before (all when empty).
 	List(ctx context.Context, campaignID string, v Viewer, before string, limit int) ([]Roll, error)
@@ -72,10 +78,10 @@ func (r *repository) Insert(ctx context.Context, x Roll) (string, bool, error) {
 		look = string(b)
 	}
 	_, err = r.db.ExecContext(ctx, `INSERT INTO campaign_rolls
-		(id, campaign_id, origin, origin_id, source, roller_id, roller_name, label, formula, dice, modifier, total, outcome, why, from_where, mode, roller_dice, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, campaign_id, origin, origin_id, source, roller_id, roller_name, label, formula, dice, modifier, total, outcome, why, from_where, mode, roller_dice, character_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		x.ID, x.CampaignID, x.Origin, nullable(x.OriginID), x.Source, nullable(x.RollerID), x.RollerName, x.Label, x.Formula,
-		string(dice), x.Modifier, x.Total, x.Outcome, x.Why, x.From, x.Mode, look, x.CreatedAt)
+		string(dice), x.Modifier, x.Total, x.Outcome, x.Why, x.From, x.Mode, look, nullable(x.CharacterID), x.CreatedAt)
 	var me *mysql.MySQLError
 	if errors.As(err, &me) && me.Number == 1062 && x.OriginID != "" {
 		var id string
@@ -100,7 +106,7 @@ const visibleTo = `(mode = 'public' OR roller_id = ? OR (? AND mode IN ('gm', 'b
 func (r *repository) List(ctx context.Context, campaignID string, v Viewer, before string, limit int) ([]Roll, error) {
 	args := []any{campaignID, v.UserID, v.Director}
 	q := `SELECT id, origin, COALESCE(origin_id, ''), source, COALESCE(roller_id, ''), roller_name, label, formula, dice,
-		modifier, total, outcome, why, from_where, mode, roller_dice, created_at
+		modifier, total, outcome, why, from_where, mode, roller_dice, bent_note, created_at
 		FROM campaign_rolls WHERE campaign_id = ? AND ` + visibleTo
 	if before != "" {
 		q += ` AND (created_at, id) < (SELECT created_at, id FROM campaign_rolls WHERE campaign_id = ? AND id = ?)`
@@ -118,7 +124,7 @@ func (r *repository) List(ctx context.Context, campaignID string, v Viewer, befo
 		x := Roll{CampaignID: campaignID}
 		var dice, look string
 		if err := rows.Scan(&x.ID, &x.Origin, &x.OriginID, &x.Source, &x.RollerID, &x.RollerName, &x.Label, &x.Formula, &dice,
-			&x.Modifier, &x.Total, &x.Outcome, &x.Why, &x.From, &x.Mode, &look, &x.CreatedAt); err != nil {
+			&x.Modifier, &x.Total, &x.Outcome, &x.Why, &x.From, &x.Mode, &look, &x.Bent, &x.CreatedAt); err != nil {
 			return nil, apperror.NewInternal(fmt.Errorf("scan roll: %w", err))
 		}
 		// A row whose dice can't be read still shows its total.
@@ -137,6 +143,68 @@ func (r *repository) List(ctx context.Context, campaignID string, v Viewer, befo
 		return nil, apperror.NewInternal(fmt.Errorf("list rolls: %w", err))
 	}
 	return out, nil
+}
+
+func (r *repository) Get(ctx context.Context, campaignID, id string) (Roll, bool, error) {
+	x := Roll{CampaignID: campaignID}
+	var dice, look, before string
+	var bentAt sql.NullTime
+	err := r.db.QueryRowContext(ctx, `SELECT id, origin, COALESCE(origin_id, ''), source, COALESCE(roller_id, ''), roller_name, label, formula, dice,
+		modifier, total, outcome, why, from_where, mode, roller_dice, COALESCE(character_id, ''), bent_note, bent_at, COALESCE(bent_by_copy, ''), COALESCE(bent_before, ''), created_at
+		FROM campaign_rolls WHERE campaign_id = ? AND id = ?`, campaignID, id).
+		Scan(&x.ID, &x.Origin, &x.OriginID, &x.Source, &x.RollerID, &x.RollerName, &x.Label, &x.Formula, &dice,
+			&x.Modifier, &x.Total, &x.Outcome, &x.Why, &x.From, &x.Mode, &look, &x.CharacterID, &x.Bent, &bentAt, &x.BentByCopy, &before, &x.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Roll{}, false, nil
+	}
+	if err != nil {
+		return Roll{}, false, apperror.NewInternal(fmt.Errorf("read roll: %w", err))
+	}
+	// Dice that cannot be read leave a roll a bend refuses, never one it guesses at.
+	_ = json.Unmarshal([]byte(dice), &x.Dice)
+	if look != "" {
+		var l DiceLook
+		if json.Unmarshal([]byte(look), &l) == nil {
+			x.RollerDice = &l
+		}
+	}
+	if before != "" {
+		var b bentBefore
+		if json.Unmarshal([]byte(before), &b) == nil {
+			x.BentBefore = &b
+		}
+	}
+	if bentAt.Valid {
+		t := bentAt.Time.UTC()
+		x.BentAt = &t
+	}
+	x.CreatedAt = x.CreatedAt.UTC()
+	return x, true, nil
+}
+
+func (r *repository) Bend(ctx context.Context, campaignID, id string, a amendment) (bool, error) {
+	dice, err := json.Marshal(a.Dice)
+	if err != nil {
+		return false, apperror.NewInternal(fmt.Errorf("encode dice: %w", err))
+	}
+	before, err := json.Marshal(a.Before)
+	if err != nil {
+		return false, apperror.NewInternal(fmt.Errorf("encode roll before bend: %w", err))
+	}
+	// bent_at IS NULL is the claim: of two bends at once the database lets
+	// one update the row, and the other sees no row changed.
+	res, err := r.db.ExecContext(ctx, `UPDATE campaign_rolls
+		SET dice = ?, modifier = ?, total = ?, formula = ?, label = ?, bent_note = ?, bent_before = ?, bent_at = ?, bent_by_copy = ?
+		WHERE campaign_id = ? AND id = ? AND bent_at IS NULL`,
+		string(dice), a.Modifier, a.Total, a.Formula, a.Label, a.Note, string(before), a.At, a.ByCopy, campaignID, id)
+	if err != nil {
+		return false, apperror.NewInternal(fmt.Errorf("bend roll: %w", err))
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, apperror.NewInternal(fmt.Errorf("bend roll: %w", err))
+	}
+	return n == 1, nil
 }
 
 // settingsColumns maps each changeable setting to its column. SaveSettings

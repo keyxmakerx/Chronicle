@@ -31,6 +31,9 @@ type Settings struct {
 	// Notice is how a dealt card announces itself. It is stored and checked
 	// only; nothing reads it yet.
 	Notice string `json:"notice"`
+	// FightDeal is how many copies of this deck each hero in a fight holds
+	// when it starts: 0 deals none.
+	FightDeal int `json:"fightDeal"`
 }
 
 // SettingsInput is Settings with every key optional: nil keeps what is there.
@@ -43,7 +46,11 @@ type SettingsInput struct {
 	Empty     *string `json:"empty"`
 	Discard   *bool   `json:"discard"`
 	Notice    *string `json:"notice"`
+	FightDeal *int    `json:"fightDeal"`
 }
+
+// MaxFightDeal is the most copies of a deck a hero is dealt when a fight starts.
+const MaxFightDeal = 5
 
 // Allowed values, one list each so the check and the message agree.
 var (
@@ -140,6 +147,12 @@ func applySettings(cur Settings, in *SettingsInput) (Settings, error) {
 		if in.Discard != nil {
 			out.Discard = *in.Discard
 		}
+		if in.FightDeal != nil {
+			if *in.FightDeal < 0 || *in.FightDeal > MaxFightDeal {
+				return Settings{}, errInvalid(fmt.Sprintf("fightDeal must be a whole number from 0 to %d", MaxFightDeal))
+			}
+			out.FightDeal = *in.FightDeal
+		}
 	}
 	return out, nil
 }
@@ -166,6 +179,11 @@ func readSettings(kind, raw string) Settings {
 	fix(&got.Fate, def.Fate, fateValues)
 	fix(&got.Empty, def.Empty, emptyValues)
 	fix(&got.Notice, def.Notice, noticeValues)
+	// A hand-edited number outside the range deals nothing rather than a
+	// flood of cards when a fight starts.
+	if got.FightDeal < 0 || got.FightDeal > MaxFightDeal {
+		got.FightDeal = def.FightDeal
+	}
 	return got
 }
 

@@ -116,18 +116,40 @@ func (c *Classifier) folderProblem(ctx context.Context, p ParsedPage, cls Classi
 	if node != nil {
 		return ""
 	}
-	// A folder made in this paste counts only for the category it is made in;
-	// the folder block may spell the category by name, plural or slug.
-	for _, cat := range []string{et.Name, et.NamePlural, et.Slug} {
-		if cat != "" && c.pendingFolders[PendingFolderKey(cat, name)] {
-			return ""
-		}
+	if c.pendingFor(et, name) {
+		return ""
 	}
 	msg := "No folder called " + quoted + " exists in the " + et.Name + " category or is made in this paste."
 	if others := c.foldersElsewhere(ctx, name, et.ID); len(others) > 0 {
 		msg += " There is one in " + joinOr(others) + ": under Change the details, pick that category, then answer Yes."
 	}
 	return msg
+}
+
+// pendingFor reports whether this paste makes a folder of that name where
+// a page of category et can sit: in et itself or, for a sub-category, in its
+// parent, whose folders hold its pages on the sidebar. The folder block may
+// spell the category by name, plural or slug.
+func (c *Classifier) pendingFor(et *entities.EntityType, name string) bool {
+	for _, t := range []*entities.EntityType{et, c.parentType(et)} {
+		if t == nil {
+			continue
+		}
+		for _, cat := range []string{t.Name, t.NamePlural, t.Slug} {
+			if cat != "" && c.pendingFolders[PendingFolderKey(cat, name)] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// parentType is et's parent category, nil for a top-level one.
+func (c *Classifier) parentType(et *entities.EntityType) *entities.EntityType {
+	if et == nil || et.ParentTypeID == nil {
+		return nil
+	}
+	return c.typeByID(*et.ParentTypeID)
 }
 
 // foldersElsewhere names the other categories that have a folder of this name,
@@ -151,11 +173,27 @@ func (c *Classifier) foldersElsewhere(ctx context.Context, name string, skipType
 			// Any error only loses the hint.
 			found, _ = c.hasFolder(ctx, et.ID, name)
 		}
-		if found {
+		// A sub-category's lookup also sees its parent's folders, so it is
+		// named only when the parent isn't: the folder is the parent's.
+		if found && (et.ParentTypeID == nil || *et.ParentTypeID == skipTypeID || !c.foundIn(ctx, *et.ParentTypeID, name)) {
 			out = append(out, et.Name)
 		}
 	}
 	return out
+}
+
+// foundIn reports whether category typeID has a folder of this name, made
+// already or in this paste; an error counts as not found and only loses a hint.
+func (c *Classifier) foundIn(ctx context.Context, typeID int, name string) bool {
+	if et := c.typeByID(typeID); et != nil {
+		for _, cat := range []string{et.Name, et.NamePlural, et.Slug} {
+			if cat != "" && c.pendingFolders[PendingFolderKey(cat, name)] {
+				return true
+			}
+		}
+	}
+	found, _ := c.hasFolder(ctx, typeID, name)
+	return found
 }
 
 // joinOr lists names as "A", "A or B", or "A, B or C".
@@ -222,11 +260,7 @@ func (c *Classifier) NewPageFolderSlips(ctx context.Context, pages []ParsedPage)
 			if found, err := c.hasFolder(ctx, et.ID, name); found || err != nil {
 				continue
 			}
-			pending := false
-			for _, n := range []string{et.Name, et.NamePlural, et.Slug} {
-				pending = pending || (n != "" && c.pendingFolders[PendingFolderKey(n, name)])
-			}
-			if pending {
+			if c.pendingFor(et, name) {
 				continue
 			}
 			slip.Category = et.Name

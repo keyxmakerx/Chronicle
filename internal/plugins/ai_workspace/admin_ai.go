@@ -59,8 +59,8 @@ func RegisterAdminRoutes(admin *echo.Group, h *AdminAIHandler, reauth echo.Middl
 // AdminAIView is what the page renders.
 type AdminAIView struct {
 	*connector.AdminView
-	Now  time.Time
-	Loc  *time.Location
+	Now time.Time
+	Loc *time.Location
 	// Only lists only the keys with an open warning.
 	Only bool
 	Note string
@@ -123,7 +123,7 @@ func (h *AdminAIHandler) Key(c *echo.Context) error {
 		return apperror.NewBadRequest("that isn't a key")
 	}
 	act := c.Param("act")
-	k, err := h.svc.AdminKey(c.Request().Context(), id, act)
+	k, err := h.svc.AdminKey(c.Request().Context(), auth.GetUserID(c), id, act)
 	if err != nil {
 		return err
 	}
@@ -229,6 +229,14 @@ func keyWho(k connector.KeyRow) string {
 
 func keyState(k connector.KeyRow) string {
 	if k.PausedAt != nil {
+		switch k.PausedLevel {
+		case connector.PauseAdmin:
+			return "Paused by a site admin"
+		case connector.PauseOwner:
+			return "Paused by the campaign owner"
+		case connector.PauseSelf:
+			return "Paused by the key's holder"
+		}
 		return "Paused"
 	}
 	return ""

@@ -100,3 +100,81 @@ func TestPauseAndChange_Refusals(t *testing.T) {
 		})
 	}
 }
+
+// A pause belongs to the person's place in the campaign, not to one key:
+// disconnecting and making a new key does not lift it, and a resume does.
+func TestConnect_CarriesOverAPause(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name       string
+		between    func(svc *Service, first *Connection) error
+		wantPaused bool
+	}{
+		{"disconnect then new key", func(svc *Service, _ *Connection) error { return svc.Disconnect(ctx, "camp-1", "owner-1") }, true},
+		{"new key over the old", func(*Service, *Connection) error { return nil }, true},
+		{"resumed before the new key", func(svc *Service, f *Connection) error {
+			if err := svc.Resume(ctx, "camp-1", "owner-1", f.ID); err != nil {
+				return err
+			}
+			return svc.Disconnect(ctx, "camp-1", "owner-1")
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _, _, _ := newTestService()
+			_, first, err := svc.Connect(ctx, "camp-1", "owner-1", aiexport.PrivacyModeSafe, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.Pause(ctx, "camp-1", "owner-1", first.ID); err != nil {
+				t.Fatal(err)
+			}
+			paused, err := svc.Current(ctx, "camp-1", "owner-1")
+			if err != nil || paused == nil || paused.PausedAt == nil {
+				t.Fatalf("pause not recorded: %+v, %v", paused, err)
+			}
+			if err := tt.between(svc, first); err != nil {
+				t.Fatal(err)
+			}
+			raw, second, err := svc.Connect(ctx, "camp-1", "owner-1", aiexport.PrivacyModeSafe, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = svc.Authenticate(ctx, "camp-1", raw)
+			if got := errors.Is(err, ErrKeyPaused); got != tt.wantPaused {
+				t.Errorf("new key paused = %v (err %v), want %v", got, err, tt.wantPaused)
+			}
+			if tt.wantPaused && (second.PausedAt == nil || !second.PausedAt.Equal(*paused.PausedAt)) {
+				t.Errorf("returned connection PausedAt = %v, want the original pause time", second.PausedAt)
+			}
+		})
+	}
+}
+
+// Making a new key must not hand back a spent day budget.
+func TestAllowCall_DayBudgetSurvivesANewKey(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, now := newTestService()
+	_, first, _ := svc.Connect(ctx, "camp-1", "owner-1", aiexport.PrivacyModeSafe, false)
+	for i := 0; i < callsPerDay; i++ {
+		*now = now.Add(callRefill)
+		if ok, _ := svc.AllowCall(first); !ok {
+			t.Fatalf("refused under the budget at %d", i)
+		}
+	}
+	if ok, _ := svc.AllowCall(first); ok {
+		t.Fatal("allowed past the day budget")
+	}
+	if err := svc.Disconnect(ctx, "camp-1", "owner-1"); err != nil {
+		t.Fatal(err)
+	}
+	_, second, _ := svc.Connect(ctx, "camp-1", "owner-1", aiexport.PrivacyModeSafe, false)
+	if ok, _ := svc.AllowCall(second); ok {
+		t.Error("a new key reset the day budget")
+	}
+	// Another person's budget is their own.
+	_, other, _ := svc.Connect(ctx, "camp-2", "owner-2", aiexport.PrivacyModeSafe, false)
+	if ok, _ := svc.AllowCall(other); !ok {
+		t.Error("one person's budget stopped another's")
+	}
+}

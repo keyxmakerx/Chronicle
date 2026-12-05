@@ -39,6 +39,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/decks/moments", h.Moments)
 	cg.GET("/decks/moments/panel", h.MomentsPanel)
 	cg.GET("/decks/when-options", h.WhenOptions)
+	// What the card editor may offer for a card's effects; Director only.
+	cg.GET("/decks/effect-fields", h.EffectFields)
 	// The workshop pages sit beside the JSON routes under /workshop, as the
 	// rolling tables page sits beside its JSON; static paths win over :did.
 	cg.GET("/decks/workshop", h.WorkshopList)
@@ -55,6 +57,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// over :did, so neither "screen" nor "fresh" is read as an id.
 	cg.GET("/decks/screen", h.ScreenFragment)
 	cg.GET("/decks/hand/fresh", h.FreshCards)
+	// The viewer's own face-up fate cards, for the Table's line under a roll.
+	cg.GET("/decks/hand/bends", h.FateHand)
 	cg.GET("/decks/:did/draw-view", h.DrawView)
 	cg.GET("/decks/:did/copies/:copy/face", h.ShownFaceFragment)
 	cg.GET("/decks/hand/hero/:eid", h.HeroStripFragment)
@@ -73,6 +77,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.PUT("/decks/screen/picks", h.SetScreenPicks, moves)
 	cg.POST("/decks/hand/fresh/:copy/seen", h.FreshSeen, moves)
 	cg.POST("/decks/:did/draw", h.Draw, moves)
+	// A fate card played on a roll; static "bend" wins over :verb.
+	cg.POST("/decks/:did/copies/:copy/bend", h.Bend, moves)
 	cg.POST("/decks/:did/copies/:copy/:verb", h.Act, moves)
 	cg.POST("/decks/:did/deal-card", h.DealCard, moves)
 	cg.POST("/decks/:did/shuffle", h.Shuffle, moves)

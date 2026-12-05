@@ -142,7 +142,20 @@ test('a new step picks a material it accepts and its default setting', () => {
 
 test('a save sends the fields the server reads, and never the rules', () => {
   const sent = plain(L.input(recipe({ rules: [{ when: [], then: {} }], draft: true })));
-  assert.deepEqual(Object.keys(sent).sort(), ['bench', 'colors', 'cost', 'goal', 'known', 'materials', 'name', 'prerequisite', 'result', 'source', 'stat', 'steps', 'template', 'version', 'who']);
+  assert.deepEqual(Object.keys(sent).sort(), ['bench', 'colors', 'cost', 'goal', 'known', 'materials', 'name', 'prerequisite', 'result', 'rollDeck', 'source', 'stat', 'steps', 'template', 'version', 'who']);
+});
+
+test('a save carries the deck the roll draws from, and "" for dice', () => {
+  assert.equal(plain(L.input(recipe({}))).rollDeck, '');
+  assert.equal(plain(L.input(recipe({ rollDeck: 'd1' }))).rollDeck, 'd1');
+});
+
+test('the preview says a deck roll draws from a deck, in the server\'s words', () => {
+  assert.equal(L.rollWords(lib, 'reason', 'd1'), 'draws from a deck + Reason');
+  assert.equal(L.rollWords(lib, '', 'd1'), 'draws from a deck');
+  assert.equal(L.rollWords(lib, 'reason', ''), '2d10 + Reason');
+  assert.equal(L.book(lib, recipe({ stat: 'reason', goal: 45, rollDeck: 'd1' }), ITEMS).roll, 'draws from a deck + Reason');
+  assert.match(L.bookHTML(lib, L.book(lib, recipe({ stat: 'reason', goal: 45, rollDeck: 'd1' }), ITEMS)), /Project: draws from a deck \+ Reason, goal 45/);
 });
 
 test('the page escapes every word', () => {

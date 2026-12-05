@@ -175,7 +175,9 @@ func (h *Handler) UpdateTag(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if existing.CampaignID != cc.Campaign.ID {
+	if existing.CampaignID != cc.Campaign.ID || (existing.DmOnly && !canSeeDmOnly(cc)) {
+		// A Director-only tag is not served to this writer, so they may not
+		// rename, show or delete it, and it reads as missing.
 		return apperror.NewNotFound("tag not found")
 	}
 
@@ -225,7 +227,9 @@ func (h *Handler) DeleteTag(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if existing.CampaignID != cc.Campaign.ID {
+	if existing.CampaignID != cc.Campaign.ID || (existing.DmOnly && !canSeeDmOnly(cc)) {
+		// A Director-only tag is not served to this writer, so they may not
+		// rename, show or delete it, and it reads as missing.
 		return apperror.NewNotFound("tag not found")
 	}
 

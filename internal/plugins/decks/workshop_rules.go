@@ -50,6 +50,8 @@ func ruleGroups() []ruleGroup {
 		{"Drawing", []rule{
 			{Parts: []rulePart{blank("draws", opts("directors", "Only the Directors", "players", "The Directors and chosen players")), words(" draw from this deck.")},
 				Quiet: "Choose the players, and how many draws each has, on the Players tab."},
+			{Parts: []rulePart{words("When a fight starts, deal each hero "), blank("fightDeal", opts("0", "0 cards", "1", "1 card", "2", "2 cards", "3", "3 cards", "4", "4 cards", "5", "5 cards")), words(".")},
+				Quiet: "Each hero is topped up to that many cards from this deck, and only cards that fit right now are dealt. 0 deals nothing."},
 			{Parts: []rulePart{words("When the pile runs out, "), blank("empty", opts("stop", "stop and say so", "reshuffle", "shuffle the used pile back in")), words(".")}},
 		}},
 		{"What players see", []rule{
@@ -85,6 +87,8 @@ func ruleValue(s Settings, key string) string {
 		return s.Notice
 	case "discard":
 		return strconv.FormatBool(s.Discard)
+	case "fightDeal":
+		return strconv.Itoa(s.FightDeal)
 	}
 	return ""
 }
@@ -108,6 +112,8 @@ func ruleLabel(key string) string {
 		return "Whether players may throw away cards in their own hand"
 	case "notice":
 		return "How you are told when a card's moment comes"
+	case "fightDeal":
+		return "How many cards each hero is dealt when a fight starts"
 	}
 	return key
 }

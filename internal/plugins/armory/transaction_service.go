@@ -5,6 +5,7 @@ package armory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -94,6 +95,38 @@ type transactionService struct {
 	relationFinder  RelationFinder
 	entityFields    EntityFieldUpdater
 	buyerAccess     BuyerAccessChecker
+	entityCampaign  EntityCampaignChecker
+}
+
+// SetEntityCampaignChecker injects the check that manual transactions name
+// only this campaign's pages. When unset (unit tests) the check is skipped.
+func (s *transactionService) SetEntityCampaignChecker(c EntityCampaignChecker) {
+	s.entityCampaign = c
+}
+
+// requireCampaignEntities refuses ids that are not pages of campaignID, with
+// the answer a missing page gets.
+func (s *transactionService) requireCampaignEntities(ctx context.Context, campaignID string, ids ...string) error {
+	if s.entityCampaign == nil {
+		return nil
+	}
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		ok, err := s.entityCampaign.EntityBelongsToCampaign(ctx, id, campaignID)
+		if err != nil {
+			var appErr *apperror.AppError
+			if errors.As(err, &appErr) {
+				return err
+			}
+			return fmt.Errorf("verify transaction page: %w", err)
+		}
+		if !ok {
+			return apperror.NewNotFound("page not found in this campaign")
+		}
+	}
+	return nil
 }
 
 // NewTransactionService creates a new transaction service. Returns the concrete
@@ -230,6 +263,9 @@ func (s *transactionService) CreateTransaction(ctx context.Context, campaignID, 
 		return nil, apperror.NewBadRequest("transaction type is required")
 	}
 	if err := checkTxText(input.TransactionType, input.Currency, input.PricePaid); err != nil {
+		return nil, err
+	}
+	if err := s.requireCampaignEntities(ctx, campaignID, input.ShopEntityID, input.ItemEntityID, input.BuyerEntityID); err != nil {
 		return nil, err
 	}
 

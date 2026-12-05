@@ -117,7 +117,7 @@ func TestListTokens_FogHiding(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, svc := fogWriteFixture()
-			got, err := svc.ListTokens(context.Background(), "map-1", tc.role)
+			got, err := svc.ListTokens(context.Background(), "map-1", tc.role, "u")
 			if err != nil || len(got) != tc.want {
 				t.Fatalf("tokens = %v (err %v), want %d", got, err, tc.want)
 			}
@@ -130,7 +130,7 @@ func TestListTokens_FogHiding(t *testing.T) {
 		repo, _ := fogWriteFixture()
 		svc := NewDrawingService(repo)
 		svc.SetHexFogLookup(fakeFogLookup{err: errors.New("down")})
-		if _, err := svc.ListTokens(context.Background(), "map-1", permissions.RolePlayer); err == nil {
+		if _, err := svc.ListTokens(context.Background(), "map-1", permissions.RolePlayer, "u"); err == nil {
 			t.Error("must fail closed")
 		}
 	})

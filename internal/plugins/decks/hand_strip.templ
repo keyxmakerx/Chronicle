@@ -10,8 +10,11 @@ import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
 templ HeroStrip(p stripPage) {
 	@CardSheet()
 	<link rel="stylesheet" href={ layouts.AssetURL("/static/css/decks_hand.css") }/>
-	<div class="dkh dkh-strip" data-widget="deck-hand" data-dkh-root data-src={ p.base() + "/hand/hero/" + p.View.HeroID } data-base={ p.base() } data-campaign-id={ p.CampaignID }>
+	<div class="dkh dkh-strip" data-widget="deck-hand" data-dkh-root data-src={ p.base() + "/hand/hero/" + p.View.HeroID } data-base={ p.base() } data-campaign-id={ p.CampaignID } data-hero={ p.View.HeroID }>
 		@StripBody(p)
+		if p.View.Own != nil {
+			@stripMarks()
+		}
 	</div>
 }
 
@@ -54,4 +57,17 @@ templ StripBody(p stripPage) {
 		}
 	</div>
 	<p class="dkh-err" role="alert" data-dkh-err hidden></p>
+}
+
+// stripMarks is the "From cards" list: what played cards did to this hero's
+// numbers, for a Director and the hero's owner (the two who have Own). The
+// widget fills it from the marks route and shows it only while it has a line,
+// so it sits outside the body a refetch replaces.
+templ stripMarks() {
+	<section class="dkh-fx" data-dkh-fx aria-labelledby="dkh-fx-l" hidden>
+		<h4 class="dkh-sub" id="dkh-fx-l">From cards</h4>
+		<ul class="dkh-fxlist" data-dkh-fxlist></ul>
+		<p class="dkh-quiet" data-dkh-fxmore hidden>and more</p>
+		<p class="dkh-err" role="alert" data-dkh-fxerr hidden></p>
+	</section>
 }

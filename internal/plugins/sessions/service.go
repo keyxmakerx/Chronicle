@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -36,6 +37,9 @@ type EntityVisibilityFilter interface {
 // SessionService defines the business logic contract for sessions.
 type SessionService interface {
 	CreateSession(ctx context.Context, campaignID string, input CreateSessionInput) (*Session, error)
+	// MoveOccurrence moves one night of a repeating game night to a one-off
+	// night on another day (see occurrence_skips.go).
+	MoveOccurrence(ctx context.Context, campaignID, sessionID string, in MoveOccurrenceInput) (*Session, error)
 	GetSession(ctx context.Context, id string) (*Session, error)
 	// GetSessionIncludingDeleted is GetSession for a soft-deleted session —
 	// used only to confirm which campaign a session to be RESTORED belongs
@@ -1003,6 +1007,12 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 
 	if err := s.repo.Create(ctx, completed.CampaignID, next); err != nil {
 		return nil
+	}
+
+	// Nights moved off the series stay off on the row that continues it;
+	// without them the moved night comes back beside its one-off.
+	if err := s.repo.CarrySkips(ctx, completed.ID, next.ID, nextDate); err != nil {
+		slog.Warn("carrying skipped game nights", slog.String("session_id", completed.ID), slog.Any("error", err))
 	}
 
 	// Copy attendees from the completed session (all reset to "invited").

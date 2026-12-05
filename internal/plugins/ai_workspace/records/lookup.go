@@ -955,6 +955,31 @@ func (l *Lookups) MenuOrder(ctx context.Context, campaignID string, a Actor) str
 	return menuNames(menu)
 }
 
+// NewPages says, for the owner's AI, how a new page starts in each category
+// (hidden from players or visible), as the owner set it. A page block that
+// leaves `visibility:` out takes this; "" for anyone else or when unreadable.
+func (l *Lookups) NewPages(ctx context.Context, campaignID string, a Actor) string {
+	if l == nil || l.Menu == nil {
+		return ""
+	}
+	k := MenuOrderKind{Svc: l.Menu}
+	if owner, err := k.isOwner(ctx, campaignID, a); err != nil || !owner {
+		return ""
+	}
+	menu, err := l.Menu.MenuCategories(ctx, campaignID)
+	if err != nil || len(menu) == 0 {
+		return ""
+	}
+	parts := make([]string, len(menu))
+	for i, c := range menu {
+		parts[i] = menuName(c) + " start visible to players"
+		if c.NewPagesHidden {
+			parts[i] = menuName(c) + " start hidden from players"
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
 func (run *lookupRun) page(name string) (LookupAnswer, error) {
 	e, err := run.findPage(name)
 	if err != nil {

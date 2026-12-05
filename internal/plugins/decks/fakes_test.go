@@ -676,7 +676,7 @@ func (m *memRepo) Draw(_ context.Context, p DrawPlan) ([]Copy, error) {
 			lastUsed, last = true, ""
 		}
 		now := time.Now()
-		c.Zone, c.HolderEntityID, c.FaceUp, c.Open, c.AskedAt, c.TurnedAt = p.To.Zone, p.To.HolderEntityID, p.To.FaceUp, false, nil, nil
+		c.Zone, c.HolderEntityID, c.FaceUp, c.Open, c.AskedAt, c.TurnedAt = p.To.Zone, p.To.HolderEntityID, p.To.FaceUp, p.To.Open && p.To.FaceUp && p.To.Zone == ZoneHand, nil, nil
 		c.MovedAt = m.tick()
 		if p.DealtBy != "" {
 			c.DealtBy, c.DealtAt = p.DealtBy, &now
@@ -747,9 +747,13 @@ func (m *memRepo) Keep(_ context.Context, k KeepPlan) error {
 		if k.TargetKinds[src.KindKey] {
 			kind = src.KindKey
 		}
-		target = Card{ID: m.id("card"), DeckID: k.TargetDeckID, CampaignID: k.CampaignID, Name: src.Name, KindKey: kind,
+		newID := k.NewCardID
+		if newID == "" {
+			newID = m.id("card")
+		}
+		target = Card{ID: newID, DeckID: k.TargetDeckID, CampaignID: k.CampaignID, Name: src.Name, KindKey: kind,
 			Words: src.Words, DirectorNote: src.DirectorNote, Picture: src.Picture, Corner: src.Corner, Rare: src.Rare,
-			Copies: 1, Fate: src.Fate, AskFirst: src.AskFirst, SortOrder: len(targetCards)}
+			Copies: 1, Fate: src.Fate, AskFirst: src.AskFirst, Effects: src.Effects, SortOrder: len(targetCards)}
 	}
 	m.cards[target.ID] = target
 	m.copies[i].Zone, m.copies[i].HolderEntityID, m.copies[i].FaceUp, m.copies[i].Open, m.copies[i].AskedAt = ZoneGone, "", true, false, nil

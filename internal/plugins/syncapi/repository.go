@@ -27,6 +27,12 @@ type SyncAPIRepository interface {
 	UpdateKeyLastUsed(ctx context.Context, id int, ip, moduleVersion string) error
 	BindDevice(ctx context.Context, keyID int, fingerprint string, boundAt time.Time) error
 	UnbindDevice(ctx context.Context, keyID int) error
+	// SetPendingDevice keeps the latest refused world on the key for the owner.
+	SetPendingDevice(ctx context.Context, keyID int, fingerprint, ip string, at time.Time) error
+	// AllowPendingDevice moves the lock to the stored pending world; false
+	// when nothing was waiting.
+	AllowPendingDevice(ctx context.Context, keyID int, fingerprint string, at time.Time) (bool, error)
+	ClearPendingDevice(ctx context.Context, keyID int) error
 	DeleteKey(ctx context.Context, id int) error
 
 	// Request logging.
@@ -97,7 +103,8 @@ func (r *syncAPIRepository) CreateKey(ctx context.Context, key *APIKey) error {
 func (r *syncAPIRepository) FindKeyByID(ctx context.Context, id int) (*APIKey, error) {
 	return r.scanKey(r.db.QueryRowContext(ctx,
 		`SELECT id, key_hash, key_prefix, name, vtt_tag, user_id, campaign_id, permissions, ip_allowlist,
-		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version, created_at, updated_at
+		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version,
+		        pending_device_fingerprint, pending_device_ip, pending_device_at, created_at, updated_at
 		 FROM api_keys WHERE id = ?`, id))
 }
 
@@ -108,7 +115,8 @@ func (r *syncAPIRepository) FindKeyByID(ctx context.Context, id int) (*APIKey, e
 func (r *syncAPIRepository) FindKeyByPrefix(ctx context.Context, prefix string) (*APIKey, error) {
 	return r.scanKey(r.db.QueryRowContext(ctx,
 		`SELECT id, key_hash, key_prefix, name, vtt_tag, user_id, campaign_id, permissions, ip_allowlist,
-		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version, created_at, updated_at
+		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version,
+		        pending_device_fingerprint, pending_device_ip, pending_device_at, created_at, updated_at
 		 FROM api_keys
 		 WHERE key_prefix = ?
 		   AND EXISTS (SELECT 1 FROM users u WHERE u.id = api_keys.user_id AND u.is_disabled = FALSE)`, prefix))
@@ -118,7 +126,8 @@ func (r *syncAPIRepository) FindKeyByPrefix(ctx context.Context, prefix string) 
 func (r *syncAPIRepository) ListKeysByUser(ctx context.Context, userID string) ([]APIKey, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, key_hash, key_prefix, name, vtt_tag, user_id, campaign_id, permissions, ip_allowlist,
-		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version, created_at, updated_at
+		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version,
+		        pending_device_fingerprint, pending_device_ip, pending_device_at, created_at, updated_at
 		 FROM api_keys WHERE user_id = ? ORDER BY created_at DESC`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("listing keys by user: %w", err)
@@ -131,7 +140,8 @@ func (r *syncAPIRepository) ListKeysByUser(ctx context.Context, userID string) (
 func (r *syncAPIRepository) ListKeysByCampaign(ctx context.Context, campaignID string) ([]APIKey, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, key_hash, key_prefix, name, vtt_tag, user_id, campaign_id, permissions, ip_allowlist,
-		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version, created_at, updated_at
+		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version,
+		        pending_device_fingerprint, pending_device_ip, pending_device_at, created_at, updated_at
 		 FROM api_keys WHERE campaign_id = ? ORDER BY created_at DESC`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("listing keys by campaign: %w", err)
@@ -172,7 +182,8 @@ func (r *syncAPIRepository) ListAllKeys(ctx context.Context, limit, offset int) 
 
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, key_hash, key_prefix, name, vtt_tag, user_id, campaign_id, permissions, ip_allowlist,
-		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version, created_at, updated_at
+		        rate_limit, is_active, last_used_at, last_used_ip, expires_at, device_fingerprint, device_bound_at, module_version,
+		        pending_device_fingerprint, pending_device_ip, pending_device_at, created_at, updated_at
 		 FROM api_keys ORDER BY created_at DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing all keys: %w", err)
@@ -243,9 +254,49 @@ func (r *syncAPIRepository) BindDevice(ctx context.Context, keyID int, fingerpri
 // UnbindDevice removes device binding from an API key.
 func (r *syncAPIRepository) UnbindDevice(ctx context.Context, keyID int) error {
 	_, err := r.db.ExecContext(ctx,
-		`UPDATE api_keys SET device_fingerprint = NULL, device_bound_at = NULL WHERE id = ?`, keyID)
+		`UPDATE api_keys SET device_fingerprint = NULL, device_bound_at = NULL,
+		        pending_device_fingerprint = NULL, pending_device_ip = NULL, pending_device_at = NULL
+		 WHERE id = ?`, keyID)
 	if err != nil {
 		return fmt.Errorf("unbinding device: %w", err)
+	}
+	return nil
+}
+
+// SetPendingDevice records the latest refused world; an older one is replaced.
+func (r *syncAPIRepository) SetPendingDevice(ctx context.Context, keyID int, fingerprint, ip string, at time.Time) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE api_keys SET pending_device_fingerprint = ?, pending_device_ip = ?, pending_device_at = ?
+		 WHERE id = ?`, fingerprint, ip, at, keyID)
+	if err != nil {
+		return fmt.Errorf("recording pending device: %w", err)
+	}
+	return nil
+}
+
+// AllowPendingDevice copies the stored pending identity into the lock in one
+// statement, so the value that becomes the lock is always the one recorded
+// when the other world was refused. MariaDB evaluates the assignments left to
+// right, so the pending columns are cleared after they are read.
+func (r *syncAPIRepository) AllowPendingDevice(ctx context.Context, keyID int, fingerprint string, at time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE api_keys SET device_fingerprint = pending_device_fingerprint, device_bound_at = ?,
+		        pending_device_fingerprint = NULL, pending_device_ip = NULL, pending_device_at = NULL
+		 WHERE id = ? AND pending_device_fingerprint = ?`, at, keyID, fingerprint)
+	if err != nil {
+		return false, fmt.Errorf("allowing pending device: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ClearPendingDevice forgets the waiting request without changing the lock.
+func (r *syncAPIRepository) ClearPendingDevice(ctx context.Context, keyID int) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE api_keys SET pending_device_fingerprint = NULL, pending_device_ip = NULL, pending_device_at = NULL
+		 WHERE id = ?`, keyID)
+	if err != nil {
+		return fmt.Errorf("clearing pending device: %w", err)
 	}
 	return nil
 }
@@ -617,10 +668,13 @@ func (r *syncAPIRepository) scanKey(row *sql.Row) (*APIKey, error) {
 	var deviceFP sql.NullString
 	var deviceBoundAt sql.NullTime
 	var moduleVersion sql.NullString
+	var pendingFP, pendingIP sql.NullString
+	var pendingAt sql.NullTime
 
 	err := row.Scan(&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &vttTag, &k.UserID, &k.CampaignID,
 		&permsRaw, &ipRaw, &k.RateLimit, &k.IsActive,
 		&lastUsedAt, &lastUsedIP, &expiresAt, &deviceFP, &deviceBoundAt, &moduleVersion,
+		&pendingFP, &pendingIP, &pendingAt,
 		&k.CreatedAt, &k.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apperror.NewNotFound("api key not found")
@@ -653,6 +707,15 @@ func (r *syncAPIRepository) scanKey(row *sql.Row) (*APIKey, error) {
 	if deviceBoundAt.Valid {
 		k.DeviceBoundAt = &deviceBoundAt.Time
 	}
+	if pendingFP.Valid {
+		k.PendingDeviceFingerprint = &pendingFP.String
+		if pendingIP.Valid {
+			k.PendingDeviceIP = pendingIP.String
+		}
+		if pendingAt.Valid {
+			k.PendingDeviceAt = &pendingAt.Time
+		}
+	}
 	if moduleVersion.Valid {
 		k.ModuleVersion = &moduleVersion.String
 	}
@@ -672,10 +735,13 @@ func (r *syncAPIRepository) scanKeys(rows *sql.Rows) ([]APIKey, error) {
 		var deviceFP sql.NullString
 		var deviceBoundAt sql.NullTime
 		var moduleVersion sql.NullString
+		var pendingFP, pendingIP sql.NullString
+		var pendingAt sql.NullTime
 
 		if err := rows.Scan(&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &vttTag, &k.UserID, &k.CampaignID,
 			&permsRaw, &ipRaw, &k.RateLimit, &k.IsActive,
 			&lastUsedAt, &lastUsedIP, &expiresAt, &deviceFP, &deviceBoundAt, &moduleVersion,
+			&pendingFP, &pendingIP, &pendingAt,
 			&k.CreatedAt, &k.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scanning api key: %w", err)
 		}
@@ -703,6 +769,15 @@ func (r *syncAPIRepository) scanKeys(rows *sql.Rows) ([]APIKey, error) {
 		}
 		if deviceBoundAt.Valid {
 			k.DeviceBoundAt = &deviceBoundAt.Time
+		}
+		if pendingFP.Valid {
+			k.PendingDeviceFingerprint = &pendingFP.String
+			if pendingIP.Valid {
+				k.PendingDeviceIP = pendingIP.String
+			}
+			if pendingAt.Valid {
+				k.PendingDeviceAt = &pendingAt.Time
+			}
 		}
 		if moduleVersion.Valid {
 			k.ModuleVersion = &moduleVersion.String

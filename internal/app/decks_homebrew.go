@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -259,10 +261,14 @@ func (s *decksStory) playAnswered(ctx context.Context, campaignID string, a home
 }
 
 // cardNameArgs is a card event's test: which deck and which card, by name so a
-// recipe still works in another campaign. An empty field means any.
+// recipe still works in another campaign. An empty field means any. CardID is
+// set only by the rules a card's own effects are saved as (decks_card_rules.go)
+// on card.played: it names the card exactly, so the rule survives a rename, and
+// when it is set the names are labels and the id alone decides.
 type cardNameArgs struct {
-	Deck string `json:"deck,omitempty"`
-	Card string `json:"card,omitempty"`
+	Deck   string `json:"deck,omitempty"`
+	Card   string `json:"card,omitempty"`
+	CardID string `json:"cardId,omitempty"`
 }
 
 // foldName is a name as it is compared: single-spaced, lower-cased.
@@ -272,9 +278,34 @@ func foldName(s string) string {
 
 // checkCardNames trims, single-spaces and caps the two optional names.
 func checkCardNames(_ context.Context, _ string, raw json.RawMessage) (json.RawMessage, error) {
+	return checkCardArgs(raw, false)
+}
+
+// checkCardPlayed is checkCardNames for card.played, which may also carry the
+// exact card's id.
+func checkCardPlayed(_ context.Context, _ string, raw json.RawMessage) (json.RawMessage, error) {
+	return checkCardArgs(raw, true)
+}
+
+// shareCardPlayed drops the card's id from a shared recipe: an id means
+// nothing in another campaign, and the names the rule also holds still say
+// which card it is for.
+func shareCardPlayed(raw json.RawMessage) (json.RawMessage, error) {
 	var a cardNameArgs
 	if err := strictJSON(raw, &a); err != nil {
 		return nil, err
+	}
+	a.CardID = ""
+	return json.Marshal(a)
+}
+
+func checkCardArgs(raw json.RawMessage, allowID bool) (json.RawMessage, error) {
+	var a cardNameArgs
+	if err := strictJSON(raw, &a); err != nil {
+		return nil, err
+	}
+	if a.CardID != "" && (!allowID || !uuidLike(a.CardID)) {
+		return nil, apperror.NewValidation("this card rule has a card id it can't use")
 	}
 	var err error
 	if a.Deck, err = deckRefText("the deck's name", a.Deck, false); err != nil {
@@ -305,6 +336,9 @@ func cardMatches(args, payload json.RawMessage) (bool, error) {
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return false, fmt.Errorf("card event payload: %w", err)
 	}
+	if a.CardID != "" {
+		return a.CardID == p.CardID, nil
+	}
 	if a.Deck != "" && foldName(a.Deck) != foldName(p.Deck) {
 		return false, nil
 	}
@@ -323,16 +357,17 @@ func registerDecksHomebrew(reg *homebrew.Registry, st *decksStory) error {
 		{Name: "deck", Label: "Deck", Type: homebrew.FieldText},
 		{Name: "card", Label: "Card", Type: homebrew.FieldText},
 	}
+	carries := []homebrew.Carried{{Name: "deck", Label: "Deck"}, {Name: "card", Label: "Card"}}
 	regs := []func() error{
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: names, Check: checkCardNames, Match: cardMatches})
+			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: names, Carries: carries, Check: checkCardPlayed, Match: cardMatches, Share: shareCardPlayed, PlayerUndo: true})
 		},
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: cardDrawnEvent, Label: "A card is drawn", Fields: names, Check: checkCardNames, Match: cardMatches})
+			return reg.RegisterEvent(homebrew.EventDef{Name: cardDrawnEvent, Label: "A card is drawn", Fields: names, Carries: carries, Check: checkCardNames, Match: cardMatches})
 		},
 		func() error {
 			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayAsked, Label: "A card is about to be played (runs on the Director's yes)",
-				Fields: names, Check: checkCardNames, Match: cardMatches,
+				Fields: names, Carries: carries, Check: checkCardNames, Match: cardMatches,
 				Ask: &homebrew.EventAsk{Owner: "Card decks", Words: st.playAskWords, Answered: st.playAnswered}})
 		},
 		func() error {
@@ -690,4 +725,11 @@ func (s *decksStory) shuffleBack(ctx context.Context, campaignID string, a homeb
 		word = "card"
 	}
 	return fmt.Sprintf("Shuffled %d used %s back into %s.", used, word, sc.deck.Name), nil
+}
+
+// uuidLike says an id is the shape a card's id has, so a hand-written rule
+// can't carry text the matcher would only compare.
+func uuidLike(s string) bool {
+	_, err := uuid.Parse(s)
+	return err == nil
 }
