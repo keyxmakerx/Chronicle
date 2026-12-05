@@ -49,6 +49,8 @@ Each has an `.ai.md` (purpose, files, routes, rules, footguns).
   widget scripts sit in `internal/plugins/<slug>/static/js/` with their
   `.ai.md` (timeline: `timeline_viz`, `timeline_widget`; quests: `quest_board`;
   pageblocks: `page_blocks`; encounters: `encounters`; maps: `map_widget`).
+- **The effects engine** (`static/js/fx/`): `fx.ai.md` (the core, timing and
+  rules, things with weight, sound). Its asset maker is `tools/forge/`.
 - **Examples:** `extensions/example-wasm-go/`, `extensions/example-wasm-rust/`.
 
 ## Templates

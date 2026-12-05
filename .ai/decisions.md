@@ -1339,3 +1339,29 @@ Also under this ADR: the partial-update contract test only recognised structs na
 - Deleting a campaign entry also deletes the rows of the entries derived from its slug.
 - A player's own entry shows the border its writer chose until a Director accepts it; after that the owner's change to it is an ordinary edit of the entry.
 - An AI `system-entry` write of `card_border` to a campaign entry is that entry's truth; it is not shadowed by a row.
+
+## ADR-081: One effects engine with four ways to draw, chosen per effect
+
+**Status:** Accepted; operator decision on the Sign-offs card "How far should the new effects engine go?" (#3064).
+
+**Context:** Cut scene layers, crit effects, token frames, item looks, the shop and the sky were each drawn by their own code, most of it soft dots on a low-resolution 2D canvas. Only the dice had bloom and a tone curve, nothing shared light or timing, and the operator found the results short of modern detail. Studios split the work the same way everywhere: what flows (fire, smoke, water) is simulated offline and played back, and what must stay sharp or respond is drawn live.
+
+**Decision:**
+1. One engine, `static/js/fx/`, on WebGL2, draws every new effect. WebGPU is not on every device Chronicle runs on, and transparent video needs two encodings to cover browsers, so plates are images.
+2. An effect picks, per piece, one of four ways to draw: a finish over a picture other code drew, a baked plate, a live recipe, or the shared fluid. No one way is the ceiling; the operator asked for all four to stay available.
+3. Everything is drawn in linear light into float targets and passes once through one finish (bloom with no brightness cut-off, a film curve, grain). A recipe never tone-maps on its own.
+4. An effect's timing is data: a score of notes on a clock a note can hold. What plays when is data too: rules that match what happened (`when`, `if`) to a score, first fit wins. A player's choice for an ability, a character's style and a campaign's defaults are all lists of such rules.
+5. Every effect names a stand-in, and the engine is asked (`FX.can`, `FX.mode`) before anything is built, so Off, Calm, a device without WebGL2 and a slow device each get something honest.
+6. The asset maker (`tools/forge/`) is how an effect is recorded and measured before it is shown. Flashes are counted against the three-a-second limit there, not judged by eye.
+
+**Alternatives Considered:**
+- A finish over the existing drawings only: about a week of work, but it adds no detail that was never drawn.
+- An existing engine (PixiJS, three.js post-processing, a particle library): each covers one of the four ways, adds a large script to pages, and would not run unchanged inside Foundry beside its own PixiJS.
+- Pre-made effect clips, as the best-known Foundry effects use: the licences of the well-known packs do not allow shipping them, and video with transparency is not portable.
+
+**Consequences:**
+- Existing effects keep working as they are and move over one at a time; the finish alone can be laid over any of them first.
+- Each `FX` makes its own graphics context. A page with many small effects has to share one, as the sky and the crafting bench do, before items and shops move over.
+- A plate is a download (about 330 KB for the fire) and its motion is fixed; a live recipe is a few KB but costs the device more.
+- The Foundry module will need its own copy of the engine, kept identical by a guard as the cut scene engine is.
+- Speed on real devices is unmeasured: everything so far was drawn in software.

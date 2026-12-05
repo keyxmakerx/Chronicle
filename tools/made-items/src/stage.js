@@ -35,6 +35,7 @@ function measure(group) {
 
 // One finished still as a 2D canvas.
 // opts: size, samples, apart (0..1), pass ('full' | 'base' | 'light'), cut (clear background), yaw, t.
+// normal: the way each surface faces, in place of its colour. bare: no table, so no shadow on it.
 export function still(renderer, envs, key, recipe, preset, opts) {
   opts = opts || {};
   const p = PRESETS[preset || 'painted'], size = opts.size || 512, samples = opts.samples || 32, r = rng(opts.seed || 3), pass = opts.pass || 'full', cut = !!opts.cut;
@@ -55,6 +56,8 @@ export function still(renderer, envs, key, recipe, preset, opts) {
 
   const item = buildItem(key, recipe, opts.t), g = item.group, ap = opts.apart || 0;
   if (opts.mask) maskItem(key, recipe, opts.t, item, ground);
+  if (opts.normal) normalItem(item);
+  if (opts.normal || opts.bare) ground.visible = false;
   if (ap) for (const c of g.children) if (c.userData.ex) c.position.copy(c.userData.ex).multiplyScalar(ap * (item.spread || 1));
   // Everything is scaled to a common size so one set of lights and shadows suits a ring and a spear alike.
   // A moving item is framed as it stands at rest, so the picture does not shift from frame to frame.
@@ -165,6 +168,17 @@ function share(a, b) {
   let num = 0, den = 0;
   for (let k = 0; k < a.length && k < b.length; k++) for (let j = 0; j < 3; j++) { num += Math.max(0, a[k][j] - b[k][j]); den += a[k][j]; }
   return den > 1e-6 ? Math.min(1, num / den) : 0;
+}
+// The way each surface faces the camera, as a colour (red right, green up,
+// blue toward the viewer), so an effect's moving light can fall across the
+// picture in the browser. Light an item gives off has no surface, so it is
+// left out.
+function normalItem(item) {
+  meshes(item.group).forEach(m => {
+    const o = m.material; m.userData.glow = false;
+    if (m.isLineSegments || o.blending === THREE.AdditiveBlending) { m.visible = false; return; }
+    m.material = new THREE.MeshNormalMaterial({ side: o.side, flatShading: !!o.flatShading });
+  });
 }
 function meshes(g) { const out = []; g.traverse(m => { if (m.isMesh || m.isLineSegments) out.push(m); }); return out; }
 function maskItem(key, recipe, t, item, ground) {
