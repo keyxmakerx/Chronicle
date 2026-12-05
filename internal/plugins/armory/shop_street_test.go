@@ -19,6 +19,8 @@ func TestNormalizeShopFront(t *testing.T) {
 		{"minimal, colour lowered", `{` + ok + `}`, `{"style":"stone","colour":"#8d9098","awning":"none","sign":"board","wares":["sword"],"lamp":true,"closed":"board"}`, false},
 		{"text trimmed", `{` + ok + `,"words":"  Iron  ","closedNote":" At the forge "}`, `{"style":"stone","colour":"#8d9098","awning":"none","sign":"board","words":"Iron","wares":["sword"],"lamp":true,"closed":"board","closedNote":"At the forge"}`, false},
 		{"no wares is an empty list", `{"style":"timber","colour":"#d7b98f","awning":"stripe","sign":"hang","closed":"dark"}`, `{"style":"timber","colour":"#d7b98f","awning":"stripe","sign":"hang","wares":[],"lamp":false,"closed":"dark"}`, false},
+		{"drawn building", `{"facade":"quiet-foundry",` + ok + `}`, `{"facade":"quiet-foundry","style":"stone","colour":"#8d9098","awning":"none","sign":"board","wares":["sword"],"lamp":true,"closed":"board"}`, false},
+		{"unknown building", `{"facade":"../x",` + ok + `}`, ``, true},
 		{"unknown style", `{"style":"glass","colour":"#d7b98f","awning":"none","sign":"hang","closed":"dark"}`, ``, true},
 		{"unknown awning", `{"style":"stone","colour":"#d7b98f","awning":"tent","sign":"hang","closed":"dark"}`, ``, true},
 		{"unknown sign", `{"style":"stone","colour":"#d7b98f","awning":"none","sign":"neon","closed":"dark"}`, ``, true},

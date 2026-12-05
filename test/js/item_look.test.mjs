@@ -170,3 +170,10 @@ test('carried is null with neither look, and ignores junk', () => {
   assert.equal(FX.carried({ look: '' }, { look: 'fireball' }), null);
   assert.equal(FX.carried({ look: 'frost' }, { look: 'fireball' }).extra, undefined);
 });
+test('lantern breath draws its breath of light, and a chosen colour carries into it', () => {
+  const L = FX.resolve({ look: 'lantern', tint: '#8fd8ff' });
+  assert.equal(L.breath, true);
+  assert.equal(L.color, '#8fd8ff');
+  assert.equal(L.sound, 'none');
+  assert.equal(typeof FX.Stage.prototype.breath, 'function');
+});

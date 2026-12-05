@@ -89,6 +89,10 @@
 .ss .c-bar { transition: opacity .35s, transform .45s var(--ease-out); transform-box: fill-box; }
 .ss .front:not(.barred) .c-bar { opacity: 0; transform: translateY(-12px); }
 
+/* A drawn building has no shutters to close, so it dims instead. */
+.ss .facade { transition: filter .5s ease-out; }
+.ss .shut .facade { filter: brightness(.55) saturate(.7); }
+
 /* The GM's storefront icon: only the Director sees it. */
 .ss-gm {
   position: absolute; top: 6px; right: 6px; z-index: 2; width: var(--ss-hit); height: var(--ss-hit); border-radius: 50%;
