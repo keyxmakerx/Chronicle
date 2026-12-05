@@ -88,8 +88,13 @@ for (const look of ['burn', 'spill', 'sweep']) {
     const { pg, errors } = await open(t);
     if (!(await pg.evaluate(() => window.FX.can()))) { t.skip('this Chromium has no WebGL2'); return; }
     await pg.evaluate((s) => { window.run = ChronicleCutscene.play(document.body, s, {}); }, CHANGE(look));
-    await pg.waitForTimeout(1500);
-    const mid = await pixel(pg, 0.5, 0.5);
+    // A slow machine draws fewer frames, so the end is waited for, not timed.
+    let mid = [];
+    for (let i = 0; i < 12; i++) {
+      await pg.waitForTimeout(500);
+      mid = await pixel(pg, 0.5, 0.5);
+      if (mid[0] < 24 && mid[1] < 24 && mid[2] < 24) break;
+    }
     assert.ok(mid[3] === 255 && mid[0] < 24 && mid[1] < 24 && mid[2] < 24, `black at the end: ${mid}`);
     assert.deepEqual(errors, []);
   });
