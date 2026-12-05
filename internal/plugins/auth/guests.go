@@ -191,7 +191,7 @@ func (s *authService) KeepGuestAccount(ctx context.Context, userID string, in Ke
 		return "", err
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	if _, err := mail.ParseAddress(email); err != nil || len(email) > 255 || strings.HasSuffix(email, ".invalid") {
+	if !plainEmail(email) || len(email) > 255 || strings.HasSuffix(email, ".invalid") {
 		return "", apperror.NewBadRequest("type a real email address")
 	}
 	if n := len(in.Password); n < 8 || n > 128 {
@@ -318,6 +318,15 @@ func (s *authService) endGuest(ctx context.Context, user *User) {
 		fn(ctx, user.ID)
 	}
 	slog.Info("guest account ended", slog.String("user_id", user.ID))
+}
+
+// plainEmail reports whether s is a bare address. mail.ParseAddress also
+// takes a name or comment around it ("Rook <rook@else.org>"), which would be
+// stored whole: nobody could sign in with it or reset its password, and it
+// would slip past the one-account-per-email check.
+func plainEmail(s string) bool {
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Name == "" && a.Address == s
 }
 
 // IsGuestEmail reports whether an address is a guest's placeholder.

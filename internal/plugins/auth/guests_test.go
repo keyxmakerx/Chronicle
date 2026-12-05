@@ -222,6 +222,11 @@ func TestKeepGuestAccount(t *testing.T) {
 
 	_, err := r.svc.KeepGuestAccount(ctx, res.User.ID, KeepGuestInput{Email: "rook@guest.invalid", Password: "long enough"}, "", "")
 	assertAppError(t, err, http.StatusBadRequest)
+	// An address wrapped in a name or comment is refused, not stored whole.
+	for _, wrapped := range []string{"Rook <rook@else.org>", "<rook@else.org>", "rook@else.org (Rook)", `"Mara" <mara@example.com>`} {
+		_, err = r.svc.KeepGuestAccount(ctx, res.User.ID, KeepGuestInput{Email: wrapped, Password: "long enough"}, "", "")
+		assertAppError(t, err, http.StatusBadRequest)
+	}
 	_, err = r.svc.KeepGuestAccount(ctx, res.User.ID, KeepGuestInput{Email: "rook@else.org", Password: "short"}, "", "")
 	assertAppError(t, err, http.StatusBadRequest)
 	_, err = r.svc.KeepGuestAccount(ctx, res.User.ID, KeepGuestInput{Email: "mara@example.com", Password: "long enough"}, "", "")
