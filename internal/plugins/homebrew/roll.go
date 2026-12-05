@@ -228,7 +228,9 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 		ctx, _ = withBudget(ctx)
 		var more []string
 		var at int
-		status, more, at = s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, rule)
+		var undo []UndoStep
+		status, more, at, undo = s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, rule)
+		r.Undo = append(r.Undo, undo...)
 		lines = append(lines, more...)
 		if status == RunHeld {
 			r.Asked = at + 1

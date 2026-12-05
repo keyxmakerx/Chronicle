@@ -227,6 +227,37 @@ func (h *Handler) Act(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// Bend handles POST /campaigns/:id/decks/:did/copies/:copy/bend, a fate card
+// played on a roll.
+func (h *Handler) Bend(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	var in BendInput
+	if err := bind(c, &in, false); err != nil {
+		return err
+	}
+	out, err := h.svc.Bend(c.Request().Context(), cid, c.Param("did"), c.Param("copy"), v, in)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// FateHand handles GET /campaigns/:id/decks/hand/bends.
+func (h *Handler) FateHand(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.FateHand(c.Request().Context(), cid, v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
 // DealCard handles POST /campaigns/:id/decks/:did/deal-card.
 func (h *Handler) DealCard(c *echo.Context) error {
 	cid, v, err := viewerFrom(c)
@@ -277,6 +308,19 @@ func (h *Handler) Table(c *echo.Context) error {
 		return err
 	}
 	out, err := h.svc.Table(c.Request().Context(), cid, v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// EffectFields handles GET /campaigns/:id/decks/effect-fields.
+func (h *Handler) EffectFields(c *echo.Context) error {
+	cid, v, err := h.director(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.EffectFields(c.Request().Context(), cid, v)
 	if err != nil {
 		return err
 	}

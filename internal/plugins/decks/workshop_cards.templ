@@ -117,6 +117,14 @@ templ cardEditor(p deckPage, c DirectorCard) {
 					<label for="dkw-f-words">Words players read</label>
 					<textarea id="dkw-f-words" class="dkw-line" rows="3" maxlength="2000" data-field="words">{ c.Words }</textarea>
 				</div>
+				<section class="dkw-fx" data-dkw-fx aria-labelledby="dkw-fx-l" data-effects={ effectsData(c) }>
+					<h3 class="dkw-lab" id="dkw-fx-l">What it does</h3>
+					<div class="dkw-fxsay" data-dkw-fxsay role="group" aria-labelledby="dkw-fx-l"></div>
+					<p class="dkw-quiet dkw-fxhint" data-dkw-fxhint></p>
+					<p class="dkw-quiet dkw-fxnote" data-dkw-fxnote hidden></p>
+					<div class="dkw-fxadd" data-dkw-fxadd></div>
+					<p class="dkw-err" role="alert" data-dkw-fx-err hidden></p>
+				</section>
 				<div class="dkw-field">
 					<span class="dkw-flabel" id="dkw-pic-l">Picture</span>
 					<div class="dkw-pic" role="group" aria-labelledby="dkw-pic-l">
@@ -235,6 +243,20 @@ func whenData(c DirectorCard) string {
 	list := c.When
 	if list == nil {
 		list = []WhenView{}
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+// effectsData is a card's stored effects, labels and all, as the editor's
+// script reads them to draw its chips.
+func effectsData(c DirectorCard) string {
+	list := c.Effects
+	if list == nil {
+		list = []Effect{}
 	}
 	b, err := json.Marshal(list)
 	if err != nil {

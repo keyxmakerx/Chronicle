@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+
+	"github.com/google/uuid"
 )
 
 // Verbs a copy route accepts.
@@ -487,6 +490,11 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 			// for a Director, where it lands) what the card is.
 			return nil, conflict("turn the card over before playing it")
 		}
+		// A fate card is played on a roll, never by itself; this follows the
+		// face-up check so a face-down card says nothing of what it is.
+		if _, fate := bendOf(card); fate {
+			return nil, conflict(playOnRollWords)
+		}
 		if card.AskFirst && !v.Director {
 			if c.AskedAt != nil {
 				return nil, conflict("that card is already waiting for a Director's answer")
@@ -515,10 +523,11 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 				return nil, err
 			}
 			if found {
+				copyBack := c.ID
 				if verb == verbApprove && afterPlay(fateOf(d, card), c.HolderEntityID).Zone == ZonePile {
-					return r.result(d, "")
+					copyBack = ""
 				}
-				return r.result(d, c.ID)
+				return r.result(d, copyBack)
 			}
 		}
 		m.ExpectAsked, m.Asked = true, AskedClear
@@ -588,10 +597,11 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 		}
 	}
 	// A copy back in the pile has a new id, so the old one names nothing.
+	named := c.ID
 	if m.To.Zone == ZonePile {
-		return r.result(d, "")
+		named = ""
 	}
-	return r.result(d, c.ID)
+	return r.result(d, named)
 }
 
 func (s *service) Shuffle(ctx context.Context, campaignID, deckID string, v Viewer) (*ActionResult, error) {
@@ -654,8 +664,14 @@ func (s *service) keep(r *request, d Deck, c Copy, here Place, in ActInput) (*Ac
 	for _, k := range target.Look.Kinds {
 		kinds[k.Key] = true
 	}
+	// A sheet effect is a Homebrew rule on the source card: read before the
+	// copy goes, given to the target's new card after.
+	ruled, rerr := s.ruleEffectsOf(r.ctx, r.cid, c.CardID)
+	if rerr != nil {
+		slog.Warn("decks: a kept card's rule could not be read", slog.String("campaign_id", r.cid), slog.Any("error", rerr))
+	}
 	plan := KeepPlan{CampaignID: r.cid, DeckID: d.ID, CopyID: c.ID, From: here, TargetDeckID: target.ID, TargetKinds: kinds,
-		Log: LogLine{Action: ActKeep, ActorUserID: r.v.UserID, HolderEntityID: c.HolderEntityID}}
+		NewCardID: uuid.NewString(), Log: LogLine{Action: ActKeep, ActorUserID: r.v.UserID, HolderEntityID: c.HolderEntityID}}
 	if err := s.repo.Keep(r.ctx, plan); err != nil {
 		switch {
 		case errors.Is(err, errLostClaim):
@@ -670,6 +686,18 @@ func (s *service) keep(r *request, d Deck, c Copy, here Place, in ActInput) (*Ac
 			return nil, conflict("that deck changed while the card was being kept; look again and try once more")
 		}
 		return nil, apperrorInternal(err)
+	}
+	if len(ruled) > 0 {
+		// Found only when the keep made a card; one that joined a card of the
+		// same name keeps that card's own rule.
+		// The keep has committed, so a closed tab must not leave the new card
+		// without the rule its source card had.
+		kctx := context.WithoutCancel(r.ctx)
+		if made, ok, err := s.repo.GetCard(kctx, r.cid, target.ID, plan.NewCardID); err == nil && ok {
+			if err := s.saveRule(kctx, r.cid, r.v, target, made, ruled); err != nil {
+				slog.Warn("decks: a kept card's effects were not saved", slog.String("campaign_id", r.cid), slog.Any("error", err))
+			}
+		}
 	}
 	s.announce(r.ctx, r.cid, moveNote{Deck: d, Action: ActKeep, Target: &target,
 		Move: Move{CampaignID: r.cid, DeckID: d.ID, CopyID: c.ID, From: here, To: Place{Zone: ZoneGone}, Log: plan.Log}})

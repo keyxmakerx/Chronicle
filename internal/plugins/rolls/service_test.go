@@ -24,6 +24,8 @@ type fakeRepo struct {
 	has      bool
 	saved    [][]string
 	picks    map[string]DicePick // campaign/user → pick
+	// beforeBend runs once, between a bend's read and its write.
+	beforeBend func()
 }
 
 func (f *fakeRepo) DicePick(_ context.Context, campaignID, userID string) (DicePick, error) {

@@ -130,8 +130,11 @@ func catalogTail(e CatalogEntry) string {
 		var args []string
 		for _, f := range e.Fields {
 			kind := "text"
-			if f.Type == FieldWhole {
+			switch f.Type {
+			case FieldWhole:
 				kind = "a whole number"
+			case FieldList:
+				kind = "a list of objects"
 			}
 			if f.Optional {
 				kind += ", optional"
