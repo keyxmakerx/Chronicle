@@ -2,6 +2,7 @@ package entities
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -92,10 +93,10 @@ func (m *memSheetHistory) Get(_ context.Context, entityID string, id int64) (*Sh
 	return nil, nil
 }
 
-func (m *memSheetHistory) Since(_ context.Context, entityID string, id int64) ([]SheetHistoryEntry, error) {
+func (m *memSheetHistory) Since(_ context.Context, entityID string, id int64, limit int) ([]SheetHistoryEntry, error) {
 	var out []SheetHistoryEntry
 	for _, r := range m.rows {
-		if r.EntityID == entityID && r.ID > id {
+		if r.EntityID == entityID && r.ID > id && len(out) < limit {
 			out = append(out, r)
 		}
 	}
@@ -303,7 +304,7 @@ func TestSheetHistoryService_UndoAndBackTo(t *testing.T) {
 
 	// A player may put back only their own numbers: the domain stays.
 	onlyRecoveries := func(k string) bool { return k == "recoveries" }
-	res, err := svc.Undo(context.Background(), e, 2, nil, "player", onlyRecoveries)
+	res, err := svc.Undo(context.Background(), e, 2, nil, "player", SheetPutGate{Allowed: onlyRecoveries})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,14 +319,14 @@ func TestSheetHistoryService_UndoAndBackTo(t *testing.T) {
 	}
 
 	// Go back to the level-up: everything after it returns.
-	if _, err := svc.BackTo(context.Background(), e, 1, "dm", nil); err != nil {
+	if _, err := svc.BackTo(context.Background(), e, 1, "dm", SheetPutGate{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.patches[1]; !reflect.DeepEqual(got, map[string]any{"domains": []any{"Life", "War"}, "recoveries": float64(8)}) {
 		t.Errorf("back-to patch = %v", got)
 	}
 
-	if _, err := svc.Undo(context.Background(), e, 99, nil, "dm", nil); err == nil {
+	if _, err := svc.Undo(context.Background(), e, 99, nil, "dm", SheetPutGate{}); err == nil {
 		t.Error("a row that is gone must say so")
 	}
 }
@@ -379,6 +380,7 @@ func TestSheetHistoryHandler_Access(t *testing.T) {
 			{Key: "domains", Old: []any{"Life", "War"}, New: []any{"Life"}},
 			{Key: "recoveries", Old: float64(8), New: float64(7)},
 			{Key: "secret", Old: "ice", New: "fire"},
+			{Key: "retired_weakness", Old: "old", New: "new"},
 		}}}
 	}
 	cases := []struct {
@@ -433,6 +435,10 @@ func TestSheetHistoryHandler_Access(t *testing.T) {
 			if got := strings.Contains(out, "Weakness"); got != tc.wantSecret {
 				t.Errorf("GM-only field shown=%v, want %v", got, tc.wantSecret)
 			}
+			// A key the page no longer has shows only to the Director team.
+			if got := strings.Contains(out, "retired_weakness"); got != tc.wantSecret {
+				t.Errorf("field no longer on the page shown=%v, want %v", got, tc.wantSecret)
+			}
 			if got := strings.Contains(out, "Undo this change"); got != tc.wantUndo {
 				t.Errorf("Undo shown=%v, want %v", got, tc.wantUndo)
 			}
@@ -480,5 +486,113 @@ func TestSheetHistoryHandler_PlayerUndoKeepsPicks(t *testing.T) {
 	loc := rec.Header().Get("HX-Redirect")
 	if !strings.HasPrefix(loc, "/campaigns/c1/entities/e1?sheet_put=") || !strings.HasSuffix(loc, "#sheet-history") || strings.Contains(loc, "sheet_skipped") {
 		t.Errorf("redirect = %q", loc)
+	}
+}
+
+// TestSheetHistoryService_Gate: a field the gate refuses is never counted as
+// "changed again since", a judged value is refused rather than written, and
+// Go back to here refuses a row older than the history reaches.
+func TestSheetHistoryService_Gate(t *testing.T) {
+	store := &memSheetHistory{}
+	w := &recordingWriter{}
+	svc := NewSheetHistoryService(store, w)
+	e := &Entity{ID: "e1", CampaignID: "c1"}
+	_ = svc.FieldsChanged(webCtx("dm"), e,
+		map[string]any{"secret": "ice", "recoveries": float64(8)},
+		map[string]any{"secret": "fire", "recoveries": float64(7)})
+	e.FieldsData = map[string]any{"secret": "mud", "recoveries": float64(7)}
+
+	notSecret := func(k string) bool { return k != "secret" }
+	res, err := svc.Undo(context.Background(), e, 1, nil, "player", SheetPutGate{Allowed: notSecret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Skipped) != 0 {
+		t.Errorf("a refused field counted as changed since: %+v", res)
+	}
+
+	judge := func(patch map[string]any) map[string]error {
+		return map[string]error{"recoveries": apperror.NewBadRequest("too high")}
+	}
+	w.patches = nil
+	res, err = svc.Undo(context.Background(), e, 1, []string{"recoveries"}, "player", SheetPutGate{Allowed: notSecret, Judge: judge})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.patches) != 0 || len(res.Put) != 0 || !reflect.DeepEqual(res.Refused, []string{"recoveries"}) {
+		t.Errorf("a judged value was written: %+v, patches %v", res, w.patches)
+	}
+
+	for i := 0; i < sheetHistoryCeiling+1; i++ {
+		_ = svc.FieldsChanged(webCtx("dm"), e, map[string]any{"n": float64(i)}, map[string]any{"n": float64(i + 1)})
+	}
+	if _, err := svc.BackTo(context.Background(), e, 1, "dm", SheetPutGate{}); err == nil {
+		t.Error("going back past what the history reaches must be refused")
+	}
+}
+
+// TestSheetHistory_LongValues: a value past the cap is kept as its hash, still
+// matches the value it stands for, reads as too long, and is never put back.
+func TestSheetHistory_LongValues(t *testing.T) {
+	long := strings.Repeat("a", sheetValueCap+10)
+	changes := diffSheetFields(map[string]any{"story": long}, map[string]any{"story": "short"})
+	if len(changes) != 1 || !isSheetValueTooLong(changes[0].Old) || changes[0].New != "short" {
+		t.Fatalf("changes = %+v", changes)
+	}
+	if b, _ := json.Marshal(changes[0].Old); len(b) > 200 {
+		t.Errorf("stand-in is %d bytes", len(b))
+	}
+	if !sameHistoryValue(long, changes[0].Old) || sameHistoryValue(long+"b", changes[0].Old) {
+		t.Error("a stand-in must match only the value it stands for")
+	}
+	if got := historyValueText(changes[0].Old); got != "too long to keep" {
+		t.Errorf("text = %q", got)
+	}
+	store := &memSheetHistory{}
+	w := &recordingWriter{}
+	svc := NewSheetHistoryService(store, w)
+	e := &Entity{ID: "e1", CampaignID: "c1"}
+	_ = svc.FieldsChanged(webCtx("dm"), e, map[string]any{"story": long}, map[string]any{"story": "short"})
+	e.FieldsData = map[string]any{"story": "short"}
+	res, err := svc.Undo(context.Background(), e, 1, nil, "dm", SheetPutGate{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.patches) != 0 || !reflect.DeepEqual(res.Refused, []string{"story"}) {
+		t.Errorf("a stand-in was written back: %+v, %v", res, w.patches)
+	}
+}
+
+// TestSheetHistoryHandler_PlayerPutBackMeetsTheirLimits: a player's put-back
+// meets the checks their own edit would, so Recoveries can't come back above
+// a maximum the Director lowered since.
+func TestSheetHistoryHandler_PlayerPutBackMeetsTheirLimits(t *testing.T) {
+	et := &EntityType{ID: 7, Fields: []FieldDefinition{
+		{Key: "recoveries", Label: "Recoveries", Play: &FieldPlay{Edit: playEditOwner, Kind: playKindResource, MaxField: "recoveries_max"}},
+		{Key: "recoveries_max", Label: "Recoveries max"},
+	}}
+	owner := "player1"
+	ent := &Entity{ID: "e1", CampaignID: "c1", EntityTypeID: 7, Name: "Tyne", OwnerUserID: &owner,
+		FieldsData: map[string]any{"recoveries": float64(5), "recoveries_max": float64(6)}}
+	store := &memSheetHistory{access: []SheetHistoryAccess{{Audience: SheetAudiencePlayers}}}
+	store.rows = []SheetHistoryEntry{{ID: 1, EntityID: "e1", CampaignID: "c1", Changes: []SheetFieldChange{
+		{Key: "recoveries", Old: float64(8), New: float64(5)},
+	}}}
+	w := &recordingWriter{}
+	h := &Handler{service: &stubSvcForPeek{entity: ent, etype: et, canView: true}, sheetHistory: NewSheetHistoryService(store, w)}
+	e := echo.New()
+	req := httptest.NewRequest(http.MethodPost, "/campaigns/c1/entities/e1/sheet-history/1/undo", strings.NewReader(""))
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	c := e.NewContext(req, rec)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}, {Name: "hid", Value: "1"}})
+	c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RolePlayer})
+	auth.SetSession(c, &auth.Session{UserID: owner})
+	if err := h.UndoSheetChange(c); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.patches) != 0 {
+		t.Errorf("Recoveries came back above the maximum: %v", w.patches)
 	}
 }

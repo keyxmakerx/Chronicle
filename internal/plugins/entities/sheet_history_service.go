@@ -2,6 +2,7 @@ package entities
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -38,6 +39,16 @@ type SheetPutBack struct {
 	Put     []string
 	Skipped []string
 	Refused []string
+	// Patch is what was written, for the caller's bell.
+	Patch map[string]any
+}
+
+// SheetPutGate is what one person may put back. Allowed decides by key (nil
+// allows all); Judge, when set, refuses keys by the value they would get, the
+// same verdicts that person's own edit of the sheet would meet.
+type SheetPutGate struct {
+	Allowed func(key string) bool
+	Judge   func(patch map[string]any) map[string]error
 }
 
 // FieldsChanged records one field write as a row, or folds it into the last
@@ -104,9 +115,9 @@ func (s *SheetHistoryService) RecentInCampaign(ctx context.Context, campaignID s
 	return s.store.ListCampaign(ctx, campaignID, limit)
 }
 
-// Undo puts back what one row changed (only keys, when given). allowed says
-// which fields this person may put back; nil allows all.
-func (s *SheetHistoryService) Undo(ctx context.Context, e *Entity, rowID int64, keys []string, userID string, allowed func(string) bool) (SheetPutBack, error) {
+// Undo puts back what one row changed (only keys, when given), within what
+// gate lets this person put back.
+func (s *SheetHistoryService) Undo(ctx context.Context, e *Entity, rowID int64, keys []string, userID string, gate SheetPutGate) (SheetPutBack, error) {
 	row, err := s.store.Get(ctx, e.ID, rowID)
 	if err != nil {
 		return SheetPutBack{}, err
@@ -115,11 +126,11 @@ func (s *SheetHistoryService) Undo(ctx context.Context, e *Entity, rowID int64, 
 		return SheetPutBack{}, apperror.NewNotFound("that change is no longer in the history")
 	}
 	patch, skipped := sheetUndoPatch(row, keys, e.FieldsData)
-	return s.write(ctx, e, patch, skipped, userID, allowed)
+	return s.write(ctx, e, patch, skipped, userID, gate)
 }
 
 // BackTo returns the sheet to how it was right after one row.
-func (s *SheetHistoryService) BackTo(ctx context.Context, e *Entity, rowID int64, userID string, allowed func(string) bool) (SheetPutBack, error) {
+func (s *SheetHistoryService) BackTo(ctx context.Context, e *Entity, rowID int64, userID string, gate SheetPutGate) (SheetPutBack, error) {
 	row, err := s.store.Get(ctx, e.ID, rowID)
 	if err != nil {
 		return SheetPutBack{}, err
@@ -127,30 +138,52 @@ func (s *SheetHistoryService) BackTo(ctx context.Context, e *Entity, rowID int64
 	if row == nil {
 		return SheetPutBack{}, apperror.NewNotFound("that change is no longer in the history")
 	}
-	later, err := s.store.Since(ctx, e.ID, rowID)
+	// Pruning keeps at most the ceiling of rows, so a full page means the
+	// row is older than the history can still reach.
+	later, err := s.store.Since(ctx, e.ID, rowID, sheetHistoryCeiling+1)
 	if err != nil {
 		return SheetPutBack{}, err
 	}
-	return s.write(ctx, e, sheetBackToPatch(later, e.FieldsData), nil, userID, allowed)
+	if len(later) > sheetHistoryCeiling {
+		return SheetPutBack{}, apperror.NewBadRequest("that change is too far back to go back to")
+	}
+	return s.write(ctx, e, sheetBackToPatch(later, e.FieldsData), nil, userID, gate)
 }
 
-func (s *SheetHistoryService) write(ctx context.Context, e *Entity, patch map[string]any, skipped []string, userID string, allowed func(string) bool) (SheetPutBack, error) {
+// write puts back what the gate allows. A field the gate refuses is left out
+// of Skipped too, so the drawer's "changed again since" note never counts a
+// field this person can't see. A value too long to keep is never written.
+func (s *SheetHistoryService) write(ctx context.Context, e *Entity, patch map[string]any, skipped []string, userID string, gate SheetPutGate) (SheetPutBack, error) {
 	var out SheetPutBack
-	out.Skipped = skipped
-	for k := range patch {
-		if allowed != nil && !allowed(k) {
+	for _, k := range skipped {
+		if gate.Allowed == nil || gate.Allowed(k) {
+			out.Skipped = append(out.Skipped, k)
+		}
+	}
+	for k, v := range patch {
+		if (gate.Allowed != nil && !gate.Allowed(k)) || isSheetValueTooLong(v) {
 			delete(patch, k)
 			out.Refused = append(out.Refused, k)
-			continue
 		}
+	}
+	if gate.Judge != nil && len(patch) > 0 {
+		for k := range gate.Judge(patch) {
+			delete(patch, k)
+			out.Refused = append(out.Refused, k)
+		}
+	}
+	for k := range patch {
 		out.Put = append(out.Put, k)
 	}
+	sort.Strings(out.Put)
+	sort.Strings(out.Refused)
 	if len(patch) == 0 {
 		return out, nil
 	}
 	if err := s.writer.MergeFields(putBackContext(ctx, userID), e.ID, patch); err != nil {
 		return SheetPutBack{}, err
 	}
+	out.Patch = patch
 	return out, nil
 }
 
