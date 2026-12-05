@@ -28,15 +28,17 @@ templ HistoryPage(v PageView) {
 				<div class="ch-split">
 					<div class="ch-main">
 						@makeForm(v)
-						<nav class="ch-tabs" aria-label="Show">
-							for _, t := range tabs {
-								if t.key == v.Filter {
-									<a class="ch-tab" aria-current="page" href={ templ.SafeURL(tabURL(v.CC.Campaign.ID, t.key)) }>{ t.word }</a>
-								} else {
-									<a class="ch-tab" href={ templ.SafeURL(tabURL(v.CC.Campaign.ID, t.key)) }>{ t.word }</a>
+						if v.Director {
+							<nav class="ch-tabs" aria-label="Show">
+								for _, t := range tabs {
+									if t.key == v.Filter {
+										<a class="ch-tab" aria-current="page" href={ templ.SafeURL(tabURL(v.CC.Campaign.ID, t.key)) }>{ t.word }</a>
+									} else {
+										<a class="ch-tab" href={ templ.SafeURL(tabURL(v.CC.Campaign.ID, t.key)) }>{ t.word }</a>
+									}
 								}
-							}
-						</nav>
+							</nav>
+						}
 						if len(v.Rows) == 0 {
 							<p class="ch-empty">Nothing yet. Changes show here as people make them, and save points stay here for good.</p>
 						}
