@@ -6968,6 +6968,10 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 		dmSources.Board = dmscreen.NewBoardRepository(a.DB)
 		dmSources.Adventures = &dmAdventuresAdapter{entities: entityService}
+		// Level-up nights need the plugin's tables too; the self-serve
+		// switch and the member list come from the campaigns service.
+		dmSources.LevelUps = dmscreen.NewLevelUpRepository(a.DB)
+		dmSources.LevelUpSettings = dmLevelUpSettingsAdapter{camps: campaignService}
 	}
 	// The Homebrew drawer runs recipes' rules, so it needs the homebrew
 	// tables; its trackers section needs the trackers ones too.
@@ -7841,7 +7845,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "page-editor", Scripts: []string{"/static/js/widgets/page_editor.js"}},
 	{Name: "page-tabs", Scripts: []string{"/static/js/widgets/page_tabs.js"}},
 	{Name: "era-pages", Scripts: []string{"/static/js/widgets/era_pages.js"}},
-	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
+	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_levelup.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
 	{Name: "store", Scripts: []string{"/static/js/widgets/store.js"}},
 	{Name: "tile", Scripts: []string{"/static/js/widgets/tile.js"}},
 	{Name: "roll-tables-page", Scripts: []string{"/static/js/widgets/roll_tables_page.js"}},

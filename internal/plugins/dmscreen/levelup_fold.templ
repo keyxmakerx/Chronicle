@@ -1,0 +1,92 @@
+package dmscreen
+
+import "fmt"
+
+// levelUpEntry is the party card's level-up control: the one primary button
+// and the line under it. The fold it opens is levelUpFold, drawn right after.
+templ levelUpEntry(lu *LevelUpView) {
+	<div class="dms-lu-entry">
+		<button
+			type="button"
+			class="dms-lu-go"
+			data-dms-lu-open
+			aria-expanded="false"
+			onclick={ luOpenOnClick() }
+		>Level up the party</button>
+		<p class="dms-small dms-lu-line">{ lu.Line() }</p>
+	</div>
+}
+
+// levelUpFold is the level-up setup, folded open inside the party card: the
+// tick list, tonight's extras, the two switches and the start button. It
+// starts hidden, and its draft is kept by dm_levelup.js across redraws.
+templ levelUpFold(campaignID string, lu *LevelUpView) {
+	<div
+		class="dms-lu"
+		data-dms-lu
+		data-url={ fmt.Sprintf("/campaigns/%s/dm-screen/level-ups", campaignID) }
+		data-target={ fmt.Sprint(lu.Target) }
+		role="group"
+		aria-label="Level-up night"
+		hidden
+		oninput={ luTouchOnEvent() }
+		onchange={ luTouchOnEvent() }
+	>
+		<div class="dms-lu-head">
+			<span class="dms-lbl">Level-up night</span>
+			<button type="button" class="dms-quiet" onclick={ luCloseOnClick() }>Close</button>
+		</div>
+		<ul class="dms-lu-heroes">
+			for _, p := range lu.Picks {
+				<li>
+					<label>
+						<input type="checkbox" data-lu-hero={ p.ID } checked?={ p.Ticked }/>
+						<span class="dms-lu-name">{ p.Name }</span>
+					</label>
+					<span class="dms-lu-lv">
+						if p.Level == "" {
+							level not set
+						} else {
+							level { p.Level }
+						}
+					</span>
+				</li>
+			}
+		</ul>
+		<span class="dms-lbl dms-lu-sub">Tonight&#39;s extras</span>
+		<div class="dms-lu-extras" data-lu-extras></div>
+		<button type="button" class="dms-quiet" data-lu-add onclick={ luAddOnClick() }>Add an extra</button>
+		<template data-lu-tpl>
+			<div class="dms-lu-extra" data-lu-extra>
+				<input type="text" class="dms-lu-in" data-lu-name maxlength="80" placeholder="Name" aria-label="Extra name"/>
+				<textarea class="dms-lu-in" data-lu-desc maxlength="2000" rows="2" placeholder="What it does" aria-label="Extra description"></textarea>
+				<div class="dms-lu-aud">
+					<label>
+						Offer it to
+						<select class="dms-lu-in" data-lu-aud aria-label="Offer it to">
+							<option value="everyone">Everyone</option>
+							for _, pl := range lu.Players {
+								<option value={ pl.UserID }>{ pl.Name }</option>
+							}
+						</select>
+					</label>
+					<button type="button" class="dms-quiet" data-lu-rm onclick={ luRemoveOnClick() }>Remove</button>
+				</div>
+			</div>
+		</template>
+		<label class="dms-lu-sw">
+			<span>Check picks before they&#39;re saved</span>
+			<input type="checkbox" role="switch" data-lu-check checked?={ lu.CheckPicks }/>
+		</label>
+		<label class="dms-lu-sw">
+			<span>Let players level up on their own</span>
+			<input type="checkbox" role="switch" data-lu-self checked?={ lu.SelfServe } disabled?={ !lu.CanSetSelfServe }/>
+		</label>
+		if !lu.CanSetSelfServe {
+			<p class="dms-small">Only the campaign owner can change this one.</p>
+		}
+		<p class="dms-lu-err dms-small" data-lu-err role="alert" hidden></p>
+		<button type="button" class="dms-lu-go" data-lu-start onclick={ luStartOnClick() }>Start level-up night</button>
+		<p class="dms-small">This sets the night up. Nothing on a hero changes yet.</p>
+	</div>
+}

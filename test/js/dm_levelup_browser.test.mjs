@@ -1,0 +1,230 @@
+// dm_levelup_browser.test.mjs: the party card's level-up fold on the DM Screen
+// (static/js/widgets/dm_levelup.js with dm_screen.js), in a real browser. The
+// panel is the real Go-rendered one, dumped by TestDumpLevelUpPanelForBrowser;
+// the dock's own rules are cut from input.css; a small fake server answers the
+// panel fetch and the start post, and a stand-in htmx redraws the panel the way
+// the dms-refresh trigger does. It pins: the button, its line and the pills;
+// the fold opening and shutting; one hero's own "Level up" ticking only that
+// hero; the draft (open fold, ticks, typed extras) surviving a redraw; the
+// start post's body; and a refused start saying why without posting.
+
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { pw, chromePath, skip } from './_browser_env.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (p) => readFileSync(join(root, p), 'utf8');
+
+function dockCSS() {
+  const css = read('static/css/input.css');
+  const from = css.indexOf('/* DM Screen (internal/plugins/dmscreen');
+  const to = css.indexOf('/* ---- Pictures inside editor text');
+  if (from < 0 || to < from) throw new Error('the DM Screen rules moved in input.css');
+  return css.slice(from, to);
+}
+
+function panelHTML() {
+  const out = join(mkdtempSync(join(tmpdir(), 'dms-lu-')), 'panel.html');
+  execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', '^TestDumpLevelUpPanelForBrowser$', '-count=1'],
+    { cwd: root, env: { ...process.env, DMS_LEVELUP_OUT: out }, stdio: 'pipe' });
+  return readFileSync(out, 'utf8');
+}
+
+const TOKENS = `:root { --color-text-primary: #1b1b1f; --color-text-secondary: #444; --color-card-bg: #fff; --color-accent: #2563eb;
+  --surface-overlay: rgb(6 7 11 / .55); --surface-text: #1b1b1f; --surface-text-muted: #555; --surface-raised: #f1f1f4; --surface-border: #d4d4da;
+  --color-ok-rgb: 22 163 74; --color-warn-rgb: 217 119 6;
+  --dur-instant: 80ms; --dur-micro: 120ms; --dur-everyday: 120ms; --dur-standard: 200ms; --dur-large: 280ms; --dur-slide: 360ms; --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.4, 0, 1, 1); }
+  *, *::before, *::after { box-sizing: border-box; } body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #fafafa; } [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }`;
+
+let browser;
+after(async () => { if (browser) await browser.close(); });
+
+async function open(srv) {
+  browser = browser || await pw.chromium.launch({ executablePath: chromePath });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const files = {
+    '/js/dm_levelup.js': read('static/js/widgets/dm_levelup.js'),
+    '/js/dm_layout.js': read('static/js/widgets/dm_layout.js'),
+    '/js/dm_arrange.js': read('static/js/widgets/dm_arrange.js'),
+    '/js/dm_screen.js': read('static/js/widgets/dm_screen.js'),
+    '/css/dock.css': dockCSS(),
+  };
+  const body = `<!doctype html><html data-motion="off"><head><meta charset="utf-8"><style>${TOKENS}</style>
+<link rel="stylesheet" href="/css/dock.css"></head><body>
+<header id="app-topbar" style="height:56px"><div data-widget="dm-screen" data-url="/campaigns/c1/dm-screen"><button type="button" data-dms-toggle aria-expanded="false">Screen</button></div></header>
+<main id="main-content"></main>
+<script>
+var widgets = {};
+window.__notes = []; window.__swaps = 0;
+window.Chronicle = {
+  register: function (n, d) { widgets[n] = d; },
+  mountWidgets: function () {}, destroyWidget: function () {},
+  escapeHtml: function (s) { return String(s); },
+  apiFetch: function (u, o) { o = o || {}; return fetch(u, { method: o.method, headers: { 'Content-Type': 'application/json' }, body: o.body && typeof o.body === 'object' ? JSON.stringify(o.body) : o.body }); },
+  notify: function (m, k) { window.__notes.push(k + ': ' + m); }, motionMs: function (n, d) { return d; }, reducedMotion: function () { return true; }, gmTerm: function () { return 'DM'; }
+};
+// The real panel redraws itself on dms-refresh; this does the same swap.
+window.htmx = {
+  process: function () {},
+  trigger: function (el, name) {
+    if (name !== 'dms-refresh') return;
+    fetch('/campaigns/c1/dm-screen').then(function (r) { return r.text(); }).then(function (html) {
+      var old = document.querySelector('[data-dms-root]'), t = document.createElement('div');
+      t.innerHTML = html;
+      var n = t.firstElementChild;
+      old.replaceWith(n);
+      window.__swaps++;
+      n.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true }));
+    });
+  }
+};
+</script><script src="/js/dm_levelup.js"></script><script src="/js/dm_layout.js"></script><script src="/js/dm_arrange.js"></script><script src="/js/dm_screen.js"></script>
+<script>widgets['dm-screen'].init(document.querySelector('[data-widget="dm-screen"]'));</script></body></html>`;
+  await page.route('http://chronicle.test/**', async (r) => {
+    const req = r.request();
+    const path = new URL(req.url()).pathname;
+    srv.calls.push(req.method() + ' ' + path);
+    if (path === '/') return r.fulfill({ contentType: 'text/html', body });
+    if (files[path]) return r.fulfill({ contentType: path.endsWith('.css') ? 'text/css' : 'text/javascript', body: files[path] });
+    if (path === '/campaigns/c1/dm-screen') return r.fulfill({ contentType: 'text/html', body: srv.panel });
+    if (path === '/campaigns/c1/dm-screen/level-ups' && req.method() === 'POST') {
+      srv.posts.push(JSON.parse(req.postData()));
+      return r.fulfill({ status: 204, body: '' });
+    }
+    if (path.startsWith('/campaigns/c1/screen-prefs')) return r.fulfill({ status: 404, body: '' });
+    return r.fulfill({ status: 404, body: '' });
+  });
+  await page.goto('http://chronicle.test/');
+  await page.click('[data-dms-toggle]');
+  await page.waitForSelector('[data-dms-sec="party"]:not([hidden])');
+  page.done = async () => { await ctx.close(); assert.deepEqual(errors, [], 'the page threw'); };
+  return page;
+}
+
+const visible = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, sel);
+const FOLD = '[data-dms-sec="party"] [data-dms-lu]';
+
+test('level-up: the button, its line and the pills', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  assert.equal(await page.textContent('[data-dms-sec="party"] .dms-lu-go'), 'Level up the party');
+  assert.match(await page.textContent('[data-dms-sec="party"] .dms-lu-line'), /2 of 4 heroes are ready for level 4\./);
+  assert.equal(await page.locator('[data-dms-sec="party"] .dms-lu-pill').count(), 2);
+  assert.ok(!(await visible(page, FOLD)), 'the fold starts shut');
+  await page.done();
+});
+
+test('level-up: the fold opens inside the card, with a leading accent edge, and shuts again', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  assert.ok(await visible(page, FOLD));
+  assert.equal(await page.getAttribute('[data-dms-sec="party"] [data-dms-lu-open]', 'aria-expanded'), 'true');
+  const edge = await page.evaluate((s) => { const cs = getComputedStyle(document.querySelector(s)); return { w: cs.borderInlineStartWidth, other: cs.borderInlineEndWidth, top: cs.borderTopWidth }; }, FOLD);
+  assert.equal(edge.w, '2px');
+  assert.equal(edge.other, '0px');
+  assert.equal(edge.top, '0px');
+  // It lives inside the Party card, not in a sheet laid over the page.
+  assert.ok(await page.evaluate((s) => !!document.querySelector(s).closest('[data-dms-sec="party"] .dms-sec-b'), FOLD));
+  const ticks = await page.evaluate(() => Array.from(document.querySelectorAll('[data-lu-hero]')).map((b) => b.getAttribute('data-lu-hero') + ':' + b.checked).join());
+  assert.equal(ticks, 'h1:true,h2:false,h3:true,h4:true');
+  assert.equal(await page.isChecked('[data-lu-check]'), true, 'check picks defaults on');
+  assert.equal(await page.isChecked('[data-lu-self]'), false, 'self-serve defaults off');
+  assert.ok(!(await page.textContent(FOLD)).includes('XP'));
+  // The same button folds it shut; so does Close.
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  assert.ok(!(await visible(page, FOLD)));
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click(FOLD + ' .dms-lu-head .dms-quiet');
+  assert.ok(!(await visible(page, FOLD)));
+  await page.done();
+});
+
+test('level-up: a hero\'s own Level up ticks only that hero', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-hero]:nth-child(3) [data-dms-hrow]');
+  await page.click('[data-dms-sec="party"] [data-lu-open-hero="h3"]');
+  assert.ok(await visible(page, FOLD));
+  const ticks = await page.evaluate(() => Array.from(document.querySelectorAll('[data-lu-hero]')).filter((b) => b.checked).map((b) => b.getAttribute('data-lu-hero')).join());
+  assert.equal(ticks, 'h3');
+  await page.done();
+});
+
+test('level-up: an open fold and what was typed survive a redraw', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-hero="h4"]'); // untick one
+  await page.click('[data-lu-add]');
+  await page.fill('[data-lu-name]', 'Stormglass Charm');
+  await page.fill('[data-lu-desc]', 'Once per respite, reroll a power roll');
+  await page.selectOption('[data-lu-aud]', 'p1');
+  await page.click('[data-lu-check]'); // off
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.ok(await visible(page, FOLD), 'the fold is still open after the panel was swapped');
+  assert.equal(await page.inputValue('[data-lu-name]'), 'Stormglass Charm');
+  assert.equal(await page.inputValue('[data-lu-desc]'), 'Once per respite, reroll a power roll');
+  assert.equal(await page.inputValue('[data-lu-aud]'), 'p1');
+  assert.equal(await page.isChecked('[data-lu-hero="h4"]'), false);
+  assert.equal(await page.isChecked('[data-lu-check]'), false);
+  // Closing it is the way out: the next redraw leaves it shut.
+  await page.click(FOLD + ' .dms-lu-head .dms-quiet');
+  await page.evaluate(() => window.htmx.trigger(document.body, 'dms-refresh'));
+  await page.waitForFunction(() => window.__swaps >= 2);
+  assert.ok(!(await visible(page, FOLD)));
+  await page.done();
+});
+
+test('level-up: Start posts the picks and extras, then the fold is shut by the redraw', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-add]');
+  await page.fill('[data-lu-name]', '  Charm ');
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.equal(srv.posts.length, 1);
+  assert.deepEqual(srv.posts[0], {
+    target: 4, heroIds: ['h1', 'h3', 'h4'],
+    extras: [{ name: 'Charm', description: '', audience: { kind: 'everyone' } }],
+    checkPicks: true,
+  });
+  assert.ok(!('selfServe' in srv.posts[0]), 'an untouched switch is not sent');
+  assert.ok(!(await visible(page, FOLD)));
+  await page.done();
+});
+
+test('level-up: a changed self-serve switch is sent, and a refused start says why', { skip }, async () => {
+  const srv = { panel: panelHTML(), posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click('[data-dms-sec="party"] [data-dms-lu-open]');
+  await page.click('[data-lu-self]');
+  for (const id of ['h1', 'h3', 'h4']) await page.click(`[data-lu-hero="${id}"]`);
+  await page.click('[data-lu-start]');
+  assert.equal(srv.posts.length, 0, 'nothing is posted with nobody ticked');
+  assert.match(await page.textContent('[data-lu-err]'), /Tick at least one hero/);
+  await page.click('[data-lu-hero="h1"]');
+  await page.click('[data-lu-add]');
+  await page.fill('[data-lu-desc]', 'a description but no name');
+  await page.click('[data-lu-start]');
+  assert.equal(srv.posts.length, 0);
+  assert.match(await page.textContent('[data-lu-err]'), /Give each extra a name/);
+  await page.fill('[data-lu-name]', 'Boon');
+  await page.click('[data-lu-start]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.equal(srv.posts[0].selfServe, true);
+  assert.deepEqual(srv.posts[0].heroIds, ['h1']);
+  await page.done();
+});

@@ -221,6 +221,9 @@ type CampaignService interface {
 	// UpdateHeroChanges stores when players may change their own hero's
 	// picks; nil means any time.
 	UpdateHeroChanges(ctx context.Context, campaignID string, rule *HeroChangeRule) error
+	// UpdateLevelUpSelfServe stores whether players may level their own
+	// hero up without a night the Director started.
+	UpdateLevelUpSelfServe(ctx context.Context, campaignID string, on bool) error
 	// ClearCharacterLists removes both lists, so the campaign is seeded from
 	// its own page types the next time they are read.
 	ClearCharacterLists(ctx context.Context, campaignID string) error
@@ -501,6 +504,26 @@ func (s *campaignService) UpdateHeroChanges(ctx context.Context, campaignID stri
 	}
 	settings := campaign.ParseSettings()
 	settings.HeroChanges = rule
+	settingsJSON, err := json.Marshal(settings)
+	if err != nil {
+		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))
+	}
+	return s.saveSettingsChanges(ctx, campaign, campaignID, settingsJSON)
+}
+
+// UpdateLevelUpSelfServe stores whether players may level their own hero up
+// on their own. Every other setting is left as it was. Who may call it is the
+// caller's rule: like the hero-changes rule, it is the owner's.
+func (s *campaignService) UpdateLevelUpSelfServe(ctx context.Context, campaignID string, on bool) error {
+	campaign, err := s.repo.FindByID(ctx, campaignID)
+	if err != nil {
+		return err
+	}
+	if campaign == nil {
+		return apperror.NewNotFound("campaign not found")
+	}
+	settings := campaign.ParseSettings()
+	settings.LevelUpSelfServe = on
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))

@@ -131,6 +131,20 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 					</div>
 				}
 			</div>
+			if session.Status == StatusCompleted && cc.CanAuthorDmOnly() {
+				<!-- Only the people running the game are asked. The control is an
+				     inline handler because a boosted visit swaps this page in; it
+				     opens the DM Screen's party card with the level-up fold. -->
+				<p class="text-sm text-fg-secondary mb-6" data-testid="level-up-notice">
+					Played. Level up the party?
+					<button
+						type="button"
+						class="text-accent hover:underline ml-1"
+						data-dms-levelup
+						onclick="(function(){if(window.Chronicle&&Chronicle.dmsLevelUp&&Chronicle.dmsLevelUp.fromNight())return;if(window.Chronicle&&Chronicle.notify)Chronicle.notify('The screen is not ready on this page. Open it from the top bar.','error');})()"
+					>Level up</button>
+				</p>
+			}
 			if isScribe && dateNote.NoRealDate {
 				<div
 					class="card p-4 mb-6 flex flex-wrap items-end gap-3"

@@ -59,6 +59,9 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/dm-screen/adventures/pins", h.PinPage, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
 	cg.POST("/dm-screen/adventures/notes", h.AddBoardNote, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
 	cg.DELETE("/dm-screen/adventures/items/:itemID", h.RemoveBoardItem, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
+	// Level-up nights: DM team only, like the screen itself.
+	cg.POST("/dm-screen/level-ups", h.StartLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
+	cg.POST("/dm-screen/level-ups/:lid/withdraw", h.WithdrawLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
 
 	cg.GET("/player-screen", h.ShowPlayer, requirePlayers)
 	cg.GET("/player-screen/notes", h.ShowPlayerNote, requirePlayers)

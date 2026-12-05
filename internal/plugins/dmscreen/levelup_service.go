@@ -1,0 +1,125 @@
+package dmscreen
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
+)
+
+var errLevelUpsUnavailable = errors.New("level-up store or settings not wired")
+
+// StartLevelUp records a level-up night. It writes only level-up records:
+// the hero's sheet and any hold on it are the player flow's to touch, so
+// starting a night changes nothing a player can see on a hero yet:
+// TODO(#3025).
+func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer, in StartLevelUpInput) (int, error) {
+	if !v.IsOwner() {
+		return 0, apperror.NewForbidden("the DM Screen is for the people running this campaign")
+	}
+	if s.src.LevelUps == nil || s.src.LevelUpSettings == nil || s.src.Party == nil {
+		return 0, apperror.NewInternalMessage("level-ups are not available right now", errLevelUpsUnavailable)
+	}
+	if _, wantsSelf := in.SelfServe.Get(); wantsSelf && !v.Layouts {
+		// Campaign settings are the owner's, as for the other campaign switches.
+		return 0, apperror.NewForbidden("only the campaign owner can change who may level up on their own")
+	}
+	if in.Target < 2 || in.Target > maxLevelUpTarget {
+		return 0, apperror.NewBadRequest("pick a level to level up to")
+	}
+
+	heroes, err := s.src.Party.Heroes(ctx, campaignID, v)
+	if err != nil {
+		return 0, err
+	}
+	known := map[string]HeroView{}
+	for _, h := range heroViews(nil, heroes, nil, nil) {
+		known[h.ID] = h
+	}
+	var items []LevelUpItem
+	seen := map[string]bool{}
+	for _, id := range in.HeroIDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		h, ok := known[id]
+		if !ok {
+			return 0, apperror.NewBadRequest("that hero is not in this campaign's party")
+		}
+		from := heroLevelNum(h.Level)
+		if from >= in.Target {
+			return 0, apperror.NewBadRequest(fmt.Sprintf("%s is already at level %d", h.Name, from))
+		}
+		items = append(items, LevelUpItem{ID: uuid.NewString(), EntityID: id, From: from, To: in.Target, Status: LevelUpOpen})
+	}
+	if len(items) == 0 {
+		return 0, apperror.NewBadRequest("pick at least one hero to level up")
+	}
+
+	members, err := s.src.LevelUpSettings.Members(ctx, campaignID)
+	if err != nil {
+		return 0, err
+	}
+	memberSet := make(map[string]bool, len(members))
+	for _, m := range members {
+		memberSet[m.UserID] = true
+	}
+	extras, err := validateExtras(in.Extras, memberSet)
+	if err != nil {
+		return 0, err
+	}
+
+	night := &LevelUpNight{
+		ID: uuid.NewString(), CampaignID: campaignID, Extras: extras,
+		CheckPicks: in.CheckPicks.Val(true), CreatedBy: v.UserID, Items: items,
+	}
+	if err := s.src.LevelUps.Start(ctx, night); err != nil {
+		return 0, err
+	}
+	// The setting is written after the records, so a refused start never
+	// flips a campaign switch.
+	if on, ok := in.SelfServe.Get(); ok {
+		if err := s.src.LevelUpSettings.SetSelfServe(ctx, campaignID, on); err != nil {
+			return 0, err
+		}
+	}
+	return len(items), nil
+}
+
+// WithdrawLevelUp sets one hero's open level-up aside.
+func (s *service) WithdrawLevelUp(ctx context.Context, campaignID string, v Viewer, id string) error {
+	if !v.IsOwner() {
+		return apperror.NewForbidden("the DM Screen is for the people running this campaign")
+	}
+	if s.src.LevelUps == nil {
+		return apperror.NewInternalMessage("level-ups are not available right now", errLevelUpsUnavailable)
+	}
+	ok, err := s.src.LevelUps.Withdraw(ctx, campaignID, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperror.NewNotFound("that level-up is not open")
+	}
+	return nil
+}
+
+// levelUpView fills the party card's level-up control, or nil when the
+// table or settings are not wired or there are no heroes. It marks the
+// heroes below the target in party, which draws their pill.
+func (s *service) levelUpView(ctx context.Context, campaignID string, v Viewer, party []HeroView, warn func(string, error)) *LevelUpView {
+	if s.src.LevelUps == nil || s.src.LevelUpSettings == nil || len(party) == 0 {
+		return nil
+	}
+	self, err := s.src.LevelUpSettings.SelfServe(ctx, campaignID)
+	if err != nil {
+		warn("level-up settings", err)
+	}
+	lu := buildLevelUpView(party, v.Layouts, self)
+	markReady(party, lu.Target)
+	return lu
+}

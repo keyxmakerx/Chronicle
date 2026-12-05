@@ -42,6 +42,12 @@ type Service interface {
 	Note(ctx context.Context, campaignID string, v Viewer) (*NotesView, error)
 	SaveNote(ctx context.Context, campaignID string, v Viewer, text, version string) (*NotesView, error)
 
+	// StartLevelUp records a level-up night for the heroes in input and
+	// returns how many it started; WithdrawLevelUp sets one aside. Both are
+	// for the people running the campaign and write only level-up records.
+	StartLevelUp(ctx context.Context, campaignID string, v Viewer, in StartLevelUpInput) (int, error)
+	WithdrawLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
+
 	// The Adventures tab: pin an Adventures page, add a loose note, remove
 	// either, and list the pages the picker offers.
 	PinPage(ctx context.Context, campaignID string, v Viewer, entityID string) error
@@ -219,6 +225,7 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 		}
 		view.PartyFilled = def != nil && len(def.Party) > 0
 		view.Party = heroViews(def, heroes, presence, nil)
+		view.LevelUp = s.levelUpView(ctx, campaignID, v, view.Party, warn)
 	}
 
 	if s.src.Hidden != nil {

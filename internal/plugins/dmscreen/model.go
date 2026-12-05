@@ -70,6 +70,10 @@ type View struct {
 	// Conditions is empty when the system declares none; the tab is hidden.
 	Conditions []ConditionView `json:"conditions,omitempty"`
 
+	// LevelUp is the party card's level-up control and fold; nil leaves
+	// them out. Not on the wire, for the same reason as Adventures.
+	LevelUp *LevelUpView `json:"-"`
+
 	// Adventures is the Adventures tab, nil when the board is unavailable. It
 	// is not on the wire: the Foundry module has no use for it and the sync
 	// contract stays as it was.
@@ -196,7 +200,11 @@ type HeroView struct {
 	// Level is the sheet's `level` value when the hero has one, so a reader
 	// that is not the screen (the AI's players lookup) can say it. It is read
 	// from the same narrowed values as the meters.
-	Level      string      `json:"level,omitempty"`
+	Level string `json:"level,omitempty"`
+	// ReadyFor is the level this hero is below and so ready for, 0 when the
+	// hero is not below the level-up target. It draws the row's pill and is
+	// not on the wire.
+	ReadyFor   int         `json:"-"`
 	Conditions []string    `json:"conditions,omitempty"`
 	Meters     []MeterView `json:"meters,omitempty"`
 }

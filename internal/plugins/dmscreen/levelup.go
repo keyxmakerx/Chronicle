@@ -1,0 +1,274 @@
+package dmscreen
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/patch"
+)
+
+// Level-up statuses. LevelUpWaiting is reserved for the player flow, which
+// has nothing to wait on yet: TODO(#3025).
+const (
+	LevelUpOpen      = "open"
+	LevelUpWaiting   = "waiting"
+	LevelUpDone      = "done"
+	LevelUpWithdrawn = "withdrawn"
+)
+
+const (
+	maxExtras        = 12
+	maxExtraNameLen  = 80
+	maxExtraDescLen  = 2000
+	maxLevelUpTarget = 99
+	audienceEveryone = "everyone"
+	audiencePlayers  = "players"
+
+	noLevelStartsAtOne = 1
+)
+
+// ExtraAudience says who is offered an extra. Groups are not an audience
+// yet: TODO(#3026).
+type ExtraAudience struct {
+	Kind    string   `json:"kind"`
+	UserIDs []string `json:"userIds,omitempty"`
+}
+
+// LevelUpExtra is something offered for one night on top of the level-up,
+// such as a boon: a name, what it does, and who may take it.
+type LevelUpExtra struct {
+	Name        string        `json:"name"`
+	Description string        `json:"description,omitempty"`
+	Audience    ExtraAudience `json:"audience"`
+}
+
+// StartLevelUpInput is the body that starts a level-up night. Switches left
+// out keep their usual state: check picks is on, and the campaign's
+// self-serve setting is left as it is.
+type StartLevelUpInput struct {
+	Target     int               `json:"target"`
+	HeroIDs    []string          `json:"heroIds"`
+	Extras     []LevelUpExtra    `json:"extras"`
+	CheckPicks patch.Field[bool] `json:"checkPicks"`
+	SelfServe  patch.Field[bool] `json:"selfServe"`
+}
+
+// LevelUpItem is one hero's level-up row. From is 0 when the sheet had no
+// level.
+type LevelUpItem struct {
+	ID       string
+	EntityID string
+	From, To int
+	Status   string
+}
+
+// LevelUpNight is a started night with its rows.
+type LevelUpNight struct {
+	ID         string
+	CampaignID string
+	Extras     []LevelUpExtra
+	CheckPicks bool
+	CreatedBy  string
+	Items      []LevelUpItem
+}
+
+// LevelUpRepository stores level-up nights. Start must, in one transaction,
+// withdraw any open or waiting row of the heroes it names and write the new
+// night, so a hero never has two live level-ups and a failed start changes
+// nothing.
+type LevelUpRepository interface {
+	Start(ctx context.Context, n *LevelUpNight) error
+	// Withdraw sets one live row aside, scoped to the campaign, and reports
+	// whether there was one to withdraw.
+	Withdraw(ctx context.Context, campaignID, id string) (bool, error)
+}
+
+// LevelUpMember is a campaign member an extra may be offered to.
+type LevelUpMember struct {
+	UserID string
+	Name   string
+}
+
+// LevelUpSettings is the slice of campaign settings and membership the
+// level-up fold needs, reached through the campaigns service by the app's
+// adapter so this plugin never touches that plugin's tables.
+type LevelUpSettings interface {
+	SelfServe(ctx context.Context, campaignID string) (bool, error)
+	SetSelfServe(ctx context.Context, campaignID string, on bool) error
+	Members(ctx context.Context, campaignID string) ([]LevelUpMember, error)
+}
+
+// LevelUpPick is a hero in the fold's tick list.
+type LevelUpPick struct {
+	ID     string
+	Name   string
+	Level  string
+	Ticked bool
+}
+
+// LevelUpPlayer is a player an extra can be offered to by name.
+type LevelUpPlayer struct {
+	UserID string
+	Name   string
+}
+
+// LevelUpView is what the party card's level-up control and fold draw. It is
+// not on the wire: the sync contract is unchanged.
+type LevelUpView struct {
+	Target int
+	Ready  int
+	Total  int
+	Picks  []LevelUpPick
+	// Players are the people whose heroes are in the party, once each.
+	Players    []LevelUpPlayer
+	CheckPicks bool
+	SelfServe  bool
+	// CanSetSelfServe is true for the owner alone, who alone may change
+	// campaign settings; a co-DM sees the switch but cannot flip it.
+	CanSetSelfServe bool
+}
+
+// Line is the sentence under the button.
+func (v *LevelUpView) Line() string {
+	if v.Ready == 0 {
+		return "No hero has a level set yet."
+	}
+	if v.Total == 1 {
+		return fmt.Sprintf("%d of 1 hero is ready for level %d.", v.Ready, v.Target)
+	}
+	return fmt.Sprintf("%d of %d heroes are ready for level %d.", v.Ready, v.Total, v.Target)
+}
+
+// heroLevelNum reads a sheet's level text as a number; 0 means not set or
+// not a level.
+func heroLevelNum(s string) int {
+	s = strings.TrimSpace(strings.ToLower(s))
+	s = strings.TrimSpace(strings.TrimPrefix(s, "level"))
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return 0
+	}
+	return n
+}
+
+// defaultTarget is one above the lowest known level, so the least advanced
+// hero is always among those ready. With no level known anywhere the party
+// is taken to be at level 1.
+func defaultTarget(heroes []HeroView) int {
+	low := 0
+	for _, h := range heroes {
+		if n := heroLevelNum(h.Level); n > 0 && (low == 0 || n < low) {
+			low = n
+		}
+	}
+	if low == 0 {
+		low = noLevelStartsAtOne
+	}
+	return low + 1
+}
+
+// defaultPicks ticks every hero below the target and every hero whose level
+// is not set (the Director knows better than the sheet); a hero already at
+// or above the target starts unticked.
+func defaultPicks(heroes []HeroView, target int) []LevelUpPick {
+	out := make([]LevelUpPick, 0, len(heroes))
+	for _, h := range heroes {
+		n := heroLevelNum(h.Level)
+		out = append(out, LevelUpPick{ID: h.ID, Name: h.Name, Level: h.Level, Ticked: n == 0 || n < target})
+	}
+	return out
+}
+
+// readyCount is how many heroes are known to be below the target.
+func readyCount(heroes []HeroView, target int) int {
+	n := 0
+	for _, h := range heroes {
+		if l := heroLevelNum(h.Level); l > 0 && l < target {
+			n++
+		}
+	}
+	return n
+}
+
+// markReady sets ReadyFor on the heroes below the target, which draws their
+// pill.
+func markReady(heroes []HeroView, target int) []HeroView {
+	for i := range heroes {
+		if l := heroLevelNum(heroes[i].Level); l > 0 && l < target {
+			heroes[i].ReadyFor = target
+		}
+	}
+	return heroes
+}
+
+// buildLevelUpView is nil with no heroes, since there is nobody to level.
+func buildLevelUpView(heroes []HeroView, canSetSelfServe, selfServe bool) *LevelUpView {
+	if len(heroes) == 0 {
+		return nil
+	}
+	target := defaultTarget(heroes)
+	v := &LevelUpView{
+		Target: target, Ready: readyCount(heroes, target), Total: len(heroes),
+		Picks: defaultPicks(heroes, target), CheckPicks: true,
+		SelfServe: selfServe, CanSetSelfServe: canSetSelfServe,
+	}
+	seen := map[string]bool{}
+	for _, h := range heroes {
+		if h.PlayerUserID == "" || seen[h.PlayerUserID] {
+			continue
+		}
+		seen[h.PlayerUserID] = true
+		name := h.Name
+		v.Players = append(v.Players, LevelUpPlayer{UserID: h.PlayerUserID, Name: name})
+	}
+	return v
+}
+
+// validateExtras trims and checks tonight's extras. Named players must be
+// members of the campaign, so an extra can never be aimed at a stranger.
+func validateExtras(in []LevelUpExtra, members map[string]bool) ([]LevelUpExtra, error) {
+	if len(in) > maxExtras {
+		return nil, apperror.NewBadRequest(fmt.Sprintf("a night can have at most %d extras", maxExtras))
+	}
+	out := make([]LevelUpExtra, 0, len(in))
+	for _, e := range in {
+		name := strings.TrimSpace(e.Name)
+		desc := strings.TrimSpace(e.Description)
+		if name == "" {
+			return nil, apperror.NewBadRequest("every extra needs a name")
+		}
+		if utf8.RuneCountInString(name) > maxExtraNameLen {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("an extra's name can be at most %d characters", maxExtraNameLen))
+		}
+		if utf8.RuneCountInString(desc) > maxExtraDescLen {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("an extra's description can be at most %d characters", maxExtraDescLen))
+		}
+		aud := ExtraAudience{Kind: audienceEveryone}
+		switch e.Audience.Kind {
+		case "", audienceEveryone:
+		case audiencePlayers:
+			seen := map[string]bool{}
+			for _, id := range e.Audience.UserIDs {
+				if !members[id] {
+					return nil, apperror.NewBadRequest("an extra can only be offered to a member of this campaign")
+				}
+				if !seen[id] {
+					seen[id] = true
+					aud.UserIDs = append(aud.UserIDs, id)
+				}
+			}
+			if len(aud.UserIDs) == 0 {
+				return nil, apperror.NewBadRequest("say who each extra is offered to")
+			}
+			aud.Kind = audiencePlayers
+		default:
+			return nil, apperror.NewBadRequest("an extra's audience is everyone or named players")
+		}
+		out = append(out, LevelUpExtra{Name: name, Description: desc, Audience: aud})
+	}
+	return out, nil
+}

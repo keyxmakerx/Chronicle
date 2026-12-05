@@ -226,4 +226,10 @@ type Sources struct {
 	// missing (the table failed to migrate) the tab is left out.
 	Board      BoardRepository
 	Adventures AdventureSource
+
+	// LevelUps and LevelUpSettings together feed the party card's level-up
+	// control; with either missing (the table failed to migrate) the control
+	// is left out.
+	LevelUps        LevelUpRepository
+	LevelUpSettings LevelUpSettings
 }
