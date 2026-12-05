@@ -418,7 +418,7 @@ Chronicle.register('attributes', {
         var label = document.createElement('dt');
         label.className = 'cb-fact-l text-xs font-medium uppercase tracking-wider';
         label.style.color = 'var(--color-text-secondary)';
-        label.textContent = field.label;
+        label.textContent = (sh && sh.label) || field.label;
         row.appendChild(label);
 
         var value = document.createElement('dd');
@@ -431,6 +431,13 @@ Chronicle.register('attributes', {
         }
         if (field.type === 'climate' && sh && !blank && !marked) {
           renderClimate(group, row, value, sh);
+          return;
+        }
+        if (sh && sh.items && sh.items.length && !marked) {
+          row.classList.add('cb-fact-stack');
+          renderListItems(value, sh.items);
+          row.appendChild(value);
+          group.appendChild(row);
           return;
         }
 
@@ -624,6 +631,47 @@ Chronicle.register('attributes', {
       if (c.own && c.covers) {
         group.appendChild(factRow('Places here', 'Use ' + (c.here ? c.here + '’s' : 'this') + ' climate unless they set their own'));
       }
+    }
+
+    // A list field (a creature's traits or abilities) as entries: the name,
+    // a short line of its type, keywords, distance and target, its own text,
+    // then its labelled parts. The server has already read the stored JSON.
+    function renderListItems(value, items) {
+      value.classList.add('cb-list');
+      items.forEach(function (it) {
+        var box = document.createElement('div');
+        box.className = 'cb-list-item';
+        var name = document.createElement('div');
+        name.className = 'cb-list-name';
+        name.textContent = it.name;
+        box.appendChild(name);
+        if (it.meta) {
+          var meta = document.createElement('div');
+          meta.className = 'cb-list-meta';
+          meta.textContent = it.meta;
+          box.appendChild(meta);
+        }
+        if (it.text) {
+          var text = document.createElement('div');
+          text.className = 'cb-list-text';
+          text.textContent = it.text;
+          box.appendChild(text);
+        }
+        if (it.parts && it.parts.length) {
+          var dl = document.createElement('dl');
+          dl.className = 'cb-list-parts';
+          it.parts.forEach(function (p) {
+            var dt = document.createElement('dt');
+            dt.textContent = p.label;
+            var dd = document.createElement('dd');
+            dd.textContent = p.text;
+            dl.appendChild(dt);
+            dl.appendChild(dd);
+          });
+          box.appendChild(dl);
+        }
+        value.appendChild(box);
+      });
     }
 
     // factRow is one label and value pair in the facts' own look.
