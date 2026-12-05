@@ -65,7 +65,8 @@ func (f *fakeStoryRepo) MarkLater(context.Context, string, string) error {
 type fakeSheet struct {
 	hero    *LevelUpHero
 	patches []map[string]any
-	by      []string
+	owners  []string // who the claim was checked against
+	by      []string // who the change was recorded as
 	err     error
 }
 
@@ -76,12 +77,13 @@ func (f *fakeSheet) Hero(_ context.Context, _, id string) (*LevelUpHero, error) 
 	return f.hero, nil
 }
 
-func (f *fakeSheet) Apply(_ context.Context, _, _, userID string, patch map[string]any) error {
+func (f *fakeSheet) Apply(_ context.Context, _, _, ownerID, actorID string, patch map[string]any) error {
 	if f.err != nil {
 		return f.err
 	}
 	f.patches = append(f.patches, patch)
-	f.by = append(f.by, userID)
+	f.owners = append(f.owners, ownerID)
+	f.by = append(f.by, actorID)
 	return nil
 }
 
@@ -104,11 +106,25 @@ type fakeHold struct {
 	heldSide string
 	holds    int
 	released int
+	// renewed makes a successful Hold read as a renewal, not a new grant.
+	renewed bool
+	// onHold runs inside Hold, so a test can change the world the way a
+	// concurrent edit would between the Director's read and the hold.
+	onHold func()
 }
 
-func (f *fakeHold) Hold(context.Context, string, string, string) (string, bool, error) {
+func (f *fakeHold) Hold(context.Context, string, string, string) (string, HoldResult, error) {
 	f.holds++
-	return f.heldSide, !f.held, nil
+	if f.onHold != nil {
+		f.onHold()
+	}
+	switch {
+	case f.held:
+		return f.heldSide, HoldDenied, nil
+	case f.renewed:
+		return "", HoldRenewed, nil
+	}
+	return "", HoldGranted, nil
 }
 
 func (f *fakeHold) Release(context.Context, string, string, string) error {

@@ -96,9 +96,9 @@ func TestAllowLevelUp(t *testing.T) {
 			t.Errorf("an extra reached the sheet through %s", k)
 		}
 	}
-	// Written as the hero's own player: the sheet adapter checks the claim.
-	if !reflect.DeepEqual(r.sheet.by, []string{"p1"}) {
-		t.Errorf("written as %v, want the hero's player", r.sheet.by)
+	// The claim is checked against the hero's player; the change is the Director's.
+	if !reflect.DeepEqual(r.sheet.owners, []string{"p1"}) || !reflect.DeepEqual(r.sheet.by, []string{"dm"}) {
+		t.Errorf("claim checked against %v, recorded as %v", r.sheet.owners, r.sheet.by)
 	}
 	if r.repo.rec.Status != LevelUpDone || !reflect.DeepEqual(r.repo.settled, []string{"waiting>done"}) {
 		t.Errorf("status %s, settled %v", r.repo.rec.Status, r.repo.settled)
@@ -426,5 +426,101 @@ func TestAwayCardAsksForAChange(t *testing.T) {
 	}
 	if strings.Contains(out, "<i>Pick again") || strings.Contains(out, "is ready") {
 		t.Error("the card is unescaped or still says the story is fresh")
+	}
+}
+
+// The hero is read again once the Director holds it, so a sheet edit that
+// landed before the hold is what the patch is built on and checked against.
+func TestAllowLevelUp_ReadsTheHeroAfterTheHold(t *testing.T) {
+	tests := []struct {
+		name    string
+		change  func(r *reviewRig)
+		want    int
+		patched bool
+		might   any
+	}{
+		{"a stat edited before the hold is built on", func(r *reviewRig) {
+			h := *r.sheet.hero
+			h.Fields = map[string]any{"level": float64(3), "might": float64(5), "skills_json": `["Climb"]`}
+			r.sheet.hero = &h
+		}, 0, true, float64(6)},
+		{"a level reached before the hold supersedes", func(r *reviewRig) {
+			h := *r.sheet.hero
+			h.Fields = map[string]any{"level": float64(4), "might": float64(2)}
+			r.sheet.hero = &h
+		}, http.StatusConflict, false, nil},
+		{"a list broken before the hold is refused", func(r *reviewRig) {
+			h := *r.sheet.hero
+			h.Fields = map[string]any{"level": float64(3), "might": float64(2), "skills_json": `{"a":1}`}
+			r.sheet.hero = &h
+		}, http.StatusConflict, false, nil},
+		{"a player gone before the hold is refused", func(r *reviewRig) {
+			h := *r.sheet.hero
+			h.OwnerUserID = ""
+			r.sheet.hero = &h
+		}, http.StatusConflict, false, nil},
+		{"a hero gone before the hold is not found", func(r *reviewRig) { r.sheet.hero = nil }, http.StatusNotFound, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newReviewRig()
+			r.dhold.onHold = func() { tt.change(r) }
+			err := r.svc.AllowLevelUp(context.Background(), "c1", director, "lu1")
+			if got := status(err); got != tt.want {
+				t.Fatalf("status = %d (%v), want %d", got, err, tt.want)
+			}
+			if tt.patched {
+				if len(r.sheet.patches) != 1 || r.sheet.patches[0]["might"] != tt.might {
+					t.Fatalf("patches = %v, want might %v", r.sheet.patches, tt.might)
+				}
+			} else if len(r.sheet.patches) != 0 {
+				t.Errorf("wrote %v", r.sheet.patches)
+			}
+			if r.dhold.holds != 1 || r.dhold.released != 1 {
+				t.Errorf("hold taken %d released %d: every path gives it back", r.dhold.holds, r.dhold.released)
+			}
+		})
+	}
+}
+
+// The table can be edited between the player's finish and the Director's
+// Allow; picks that no longer fit it are never written.
+func TestAllowLevelUp_TableEditedSinceFinish(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(r *reviewRig)
+	}{
+		{"a new ask was added", func(r *reviewRig) {
+			r.table.row.Asks = append(r.table.row.Asks, LevelAsk{ID: "a9", Kind: "language", Count: 1, From: []string{"Variac"}})
+		}},
+		{"an entry is no longer accepted", func(r *reviewRig) { r.table.row = nil }},
+		{"the row was removed", func(r *reviewRig) { r.table.row = nil; r.table.err = nil }},
+		{"a chosen option was taken off", func(r *reviewRig) { r.table.row.Asks[0].From = []string{"Alchemy"} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newReviewRig()
+			tt.mutate(r)
+			err := r.svc.AllowLevelUp(context.Background(), "c1", director, "lu1")
+			if status(err) != http.StatusConflict {
+				t.Fatalf("err = %v, want 409", err)
+			}
+			if len(r.sheet.patches) != 0 || len(r.repo.settled) != 0 || r.repo.rec.Status != LevelUpWaiting {
+				t.Errorf("patches %v settled %v status %s", r.sheet.patches, r.repo.settled, r.repo.rec.Status)
+			}
+		})
+	}
+}
+
+// Only a hold this call took is given back: a renewal belongs to whoever took
+// it first.
+func TestAllowLevelUp_RenewedHoldIsNotReleased(t *testing.T) {
+	r := newReviewRig()
+	r.dhold.renewed = true
+	if err := r.svc.AllowLevelUp(context.Background(), "c1", director, "lu1"); err != nil {
+		t.Fatal(err)
+	}
+	if r.dhold.holds != 1 || r.dhold.released != 0 {
+		t.Errorf("hold taken %d released %d, want a renewed hold left standing", r.dhold.holds, r.dhold.released)
 	}
 }

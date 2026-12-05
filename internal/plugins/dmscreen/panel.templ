@@ -408,7 +408,7 @@ templ waitingBlock(campaignID string, r *RequestsView, picks []LevelUpWaitingVie
 						placeholder="What would you like changed?"
 						onkeydown={ luChangeKeyOnEvent() }
 					/>
-					<button type="button" class="dms-quiet" data-url={ w.ChangePath(campaignID) } onclick={ luChangeSendOnClick() }>Send back</button>
+					<button type="button" class="dms-lu-send" data-url={ w.ChangePath(campaignID) } onclick={ luChangeSendOnClick() }>Send back</button>
 					<button type="button" class="dms-quiet" onclick={ luChangeCancelOnClick() }>Cancel</button>
 				</div>
 			</div>

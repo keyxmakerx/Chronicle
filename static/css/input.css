@@ -6330,6 +6330,9 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-row button.dms-quiet { border: 0; padding: 0 .1rem; }
   .dms-lu-note { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding-top: .35rem; }
   .dms-lu-note[hidden] { display: none; }
+  /* Send back posts, so it is a real button; Cancel beside it stays a quiet word. */
+  .dms-lu-send { font-size: .78rem; border: 1px solid var(--dms-leaf-edge); border-radius: .35rem; padding: .1rem .45rem; color: var(--dms-ink); background: var(--dms-ok-soft); font-weight: 700; }
+  .dms-lu-note button.dms-quiet { border: 0; padding: 0 .1rem; }
   .dms-lu-note-in { flex: 1 1 10rem; min-width: 0; font-size: .85rem; padding: .2rem .4rem; border: 1px solid var(--dms-leaf-edge); border-radius: .35rem; background: transparent; color: var(--dms-ink); }
   .dms-lu-took { margin: 0; }
   .dms-done { font-size: .78rem; color: var(--dms-ok); }

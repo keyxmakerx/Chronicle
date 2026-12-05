@@ -53,21 +53,50 @@ func directorHeldMessage(side string) string {
 	return "This hero is being levelled by someone else right now."
 }
 
-// AllowLevelUp implements Service. Everything that can be refused is checked
-// before the hold is taken or the row moves: the picks must still fit the
-// table, and the patch must build against the sheet as it is now. The row
-// then leaves `waiting` first, so a double click writes once, and goes back
-// with the picks kept when the write fails.
+// AllowLevelUp implements Service. The Director's hold is taken before
+// anything about the hero is read for the write, so the sheet cannot move
+// under the patch: the hero is read again once held, and the picks must still
+// fit the table and the patch build against that copy. Everything that can be
+// refused is checked before the row moves. The row then leaves `waiting`
+// first, so a double click writes once, and goes back with the picks kept when
+// the write fails.
 func (s *service) AllowLevelUp(ctx context.Context, campaignID string, v Viewer, id string) error {
 	rec, hero, err := s.waitingLevelUp(ctx, campaignID, v, id)
 	if err != nil {
 		return err
 	}
-	if cur, done := s.supersede(ctx, campaignID, rec, hero); done {
-		return apperror.NewConflict(fmt.Sprintf("%s is already at level %d, so this level-up was set aside.", hero.Name, cur))
-	}
 	if rec.Picks == nil {
 		return apperror.NewConflict("There are no picks to apply. Use Change to ask the player to choose.")
+	}
+
+	if h := s.src.LevelUpDirectorHold; h != nil {
+		side, got, err := h.Hold(ctx, campaignID, rec.EntityID, v.UserID)
+		if err != nil {
+			return err
+		}
+		if got == HoldDenied {
+			return apperror.NewConflict(directorHeldMessage(side))
+		}
+		// Only a hold this call took is this call's to give back: renewing
+		// one means another request of the Director's still depends on it.
+		if got == HoldGranted {
+			defer func() {
+				if err := h.Release(ctx, campaignID, rec.EntityID, v.UserID); err != nil {
+					slog.Warn("level-up hold not released", "campaign", campaignID, "hero", rec.EntityID, "error", err)
+				}
+			}()
+		}
+		hero, err = s.src.LevelUpSheet.Hero(ctx, campaignID, rec.EntityID)
+		if err != nil {
+			return err
+		}
+		if hero == nil {
+			return apperror.NewNotFound("that level-up is not waiting on you")
+		}
+	}
+
+	if cur, done := s.supersede(ctx, campaignID, rec, hero); done {
+		return apperror.NewConflict(fmt.Sprintf("%s is already at level %d, so this level-up was set aside.", hero.Name, cur))
 	}
 	// The patch is written as the hero's own player, which is who the sheet
 	// adapter checks the claim against; with no player there is no one to
@@ -88,21 +117,6 @@ func (s *service) AllowLevelUp(ctx context.Context, campaignID string, v Viewer,
 		return apperror.NewConflict("A list on this hero's sheet can't be read, so nothing was saved. Open the hero's page to look at it.")
 	}
 
-	if h := s.src.LevelUpDirectorHold; h != nil {
-		side, ok, err := h.Hold(ctx, campaignID, rec.EntityID, v.UserID)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return apperror.NewConflict(directorHeldMessage(side))
-		}
-		defer func() {
-			if err := h.Release(ctx, campaignID, rec.EntityID, v.UserID); err != nil {
-				slog.Warn("level-up hold not released", "campaign", campaignID, "hero", rec.EntityID, "error", err)
-			}
-		}()
-	}
-
 	ok, err := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpWaiting, LevelUpDone, picks)
 	if err != nil {
 		return err
@@ -110,7 +124,9 @@ func (s *service) AllowLevelUp(ctx context.Context, campaignID string, v Viewer,
 	if !ok {
 		return apperror.NewConflict("that level-up already changed")
 	}
-	if err := s.src.LevelUpSheet.Apply(ctx, campaignID, hero.ID, player, patch); err != nil {
+	// The claim is checked against the player, the change is recorded as the
+	// Director's own.
+	if err := s.src.LevelUpSheet.Apply(ctx, campaignID, hero.ID, player, v.UserID, patch); err != nil {
 		if _, rerr := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpDone, LevelUpWaiting, picks); rerr != nil {
 			slog.Error("level-up not put back after a failed write", "level_up", rec.ID, "error", rerr)
 		}

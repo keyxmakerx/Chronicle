@@ -122,6 +122,8 @@ window.htmx = {
     if (path.startsWith('/campaigns/c1/dm-screen/level-ups/') && (path.endsWith('/allow') || path.endsWith('/change')) && req.method() === 'POST') {
       srv.reviews = srv.reviews || [];
       srv.reviews.push({ path, body: req.postData() });
+      if (srv.reviewAbort) return r.abort();
+      if (srv.reviewFail) return r.fulfill({ status: srv.reviewFail, contentType: 'application/json', body: JSON.stringify({ message: 'The server stumbled.' }) });
       if (srv.reviewRefuse) return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: srv.reviewRefuse }) });
       if (srv.afterReview) srv.panel = srv.afterReview;
       return r.fulfill({ status: 204, body: '' });
@@ -461,5 +463,42 @@ test('waiting level-up: typing in the note never reaches a shortcut, Enter sends
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__swaps >= 1);
   assert.deepEqual(JSON.parse(srv.reviews[0].body), { note: 'a?/Another skill' });
+  await page.done();
+});
+
+test('waiting level-up: a failed Send back keeps the typed note and says why, without redrawing', { skip }, async () => {
+  for (const fail of [{ reviewFail: 500 }, { reviewAbort: true }]) {
+    const srv = { panel: panelHTML('waiting'), ...fail, posts: [], calls: [] };
+    const page = await open(srv);
+    await page.click(WAIT + ' .dms-quiet[aria-expanded]');
+    await page.fill(NOTE + ' input', 'Pick another skill, please.');
+    await page.click(NOTE + ' [data-url]');
+    await page.waitForFunction(() => window.__notes.length >= 1);
+    const notes = await page.evaluate(() => window.__notes);
+    assert.ok(/^error: /.test(notes[0]), JSON.stringify(fail) + ' says so: ' + notes);
+    if (fail.reviewFail) assert.ok(/stumbled/.test(notes[0]), 'the server message is shown');
+    assert.equal(await page.evaluate(() => window.__swaps || 0), 0, 'the panel is not redrawn');
+    assert.equal(await page.inputValue(NOTE + ' input'), 'Pick another skill, please.', 'the note is kept');
+    assert.ok(await visible(page, NOTE), 'the field stays open');
+    assert.equal(await page.isDisabled(NOTE + ' [data-url]'), false, 'Send back can be pressed again');
+    await page.done();
+  }
+});
+
+test('waiting level-up: a Send back the row has moved past redraws, as the row is gone', { skip }, async () => {
+  const srv = { panel: panelHTML('waiting'), reviewRefuse: 'that level-up already changed', posts: [], calls: [] };
+  const page = await open(srv);
+  await page.click(WAIT + ' .dms-quiet[aria-expanded]');
+  await page.fill(NOTE + ' input', 'Another one.');
+  await page.click(NOTE + ' [data-url]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  await page.done();
+});
+
+test('waiting level-up: Send back is a real button and Cancel stays a quiet word', { skip }, async () => {
+  const srv = { panel: panelHTML('waiting'), posts: [], calls: [] };
+  const page = await open(srv);
+  assert.equal(await page.getAttribute(NOTE + ' [data-url]', 'class'), 'dms-lu-send');
+  assert.equal(await page.getAttribute(NOTE + ' button:last-child', 'class'), 'dms-quiet');
   await page.done();
 });

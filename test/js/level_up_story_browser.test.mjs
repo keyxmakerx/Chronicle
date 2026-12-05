@@ -224,6 +224,27 @@ test('story: focus moves into the dialog and Tab never leaves it', { skip }, asy
   await page.done();
 });
 
+test('story: focus that moves into another dialog or a toast is not pulled back', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend',
+      '<div id="d1" role="dialog"><button id="in-d1">one</button></div>' +
+      '<div id="d2" aria-modal="true"><button id="in-d2">two</button></div>' +
+      '<div id="toasts" role="status" aria-live="polite"><button id="in-toast">undo</button></div>' +
+      '<div id="al" role="alert"><button id="in-alert">retry</button></div>');
+  });
+  for (const id of ['in-d1', 'in-d2', 'in-toast', 'in-alert']) {
+    await page.evaluate((i) => document.getElementById(i).focus(), id);
+    assert.equal(await page.evaluate(() => document.activeElement.id), id, id + ' keeps focus');
+  }
+  // A plain control behind the story is still pulled back in.
+  await page.evaluate(() => document.getElementById('outside').focus());
+  assert.equal(await inDialog(page), true);
+  await page.done();
+});
+
 test('story: Tab wraps from the last control to the first and back', { skip }, async () => {
   const srv = newSrv();
   const page = await open(srv);

@@ -49,10 +49,12 @@ type LevelUpHero struct {
 
 // LevelUpSheet reads and writes the hero's page through the entities
 // service, so this plugin never reaches that plugin's tables. Apply writes
-// one partial patch as the player, the way their own edit would be recorded.
+// one partial patch: the page must still be claimed by ownerID, and the
+// change is recorded as actorID's, which is the player on their own finish
+// and the Director when they allow a checked one.
 type LevelUpSheet interface {
 	Hero(ctx context.Context, campaignID, entityID string) (*LevelUpHero, error)
-	Apply(ctx context.Context, campaignID, entityID, userID string, patch map[string]any) error
+	Apply(ctx context.Context, campaignID, entityID, ownerID, actorID string, patch map[string]any) error
 }
 
 // LevelGive is something a level gives. Kind is feature, ability or increase.
@@ -105,12 +107,24 @@ type LevelTable interface {
 	Row(ctx context.Context, campaignID string, hero LevelUpHero, userID string, level int) (*LevelRow, error)
 }
 
+// HoldResult is what asking for the hold came to. Granted and Renewed are both
+// ours, but only a Granted hold is the asker's to give back: a Renewed one was
+// already standing for someone's earlier request.
+type HoldResult int
+
+const (
+	HoldDenied HoldResult = iota
+	HoldGranted
+	HoldRenewed
+)
+
 // LevelUpHold keeps a hero's level-up in one window at a time: the web story
-// and the Foundry module each take it before they edit. Hold returns ok false
-// when another window has it, and heldSide names the side that does ("foundry")
-// or is empty when that is not known; asking again while holding it renews it.
+// and the Foundry module each take it before they edit. Hold returns
+// HoldDenied when another window has it, and heldSide names the side that does
+// ("foundry") or is empty when that is not known; asking again while holding
+// it renews it.
 type LevelUpHold interface {
-	Hold(ctx context.Context, campaignID, entityID, userID string) (heldSide string, ok bool, err error)
+	Hold(ctx context.Context, campaignID, entityID, userID string) (heldSide string, got HoldResult, err error)
 	Release(ctx context.Context, campaignID, entityID, userID string) error
 }
 
@@ -492,11 +506,11 @@ func (s *service) takeHold(ctx context.Context, campaignID string, rec *LevelUpR
 	if s.src.LevelUpHold == nil {
 		return LevelUpOpened{}, nil
 	}
-	side, ok, err := s.src.LevelUpHold.Hold(ctx, campaignID, rec.EntityID, userID)
+	side, got, err := s.src.LevelUpHold.Hold(ctx, campaignID, rec.EntityID, userID)
 	if err != nil {
 		return LevelUpOpened{}, err
 	}
-	return LevelUpOpened{Held: !ok, HeldSide: side}, nil
+	return LevelUpOpened{Held: got == HoldDenied, HeldSide: side}, nil
 }
 
 func (s *service) releaseHold(ctx context.Context, campaignID string, rec *LevelUpRecord, userID string) {
@@ -591,7 +605,7 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 	if !ok {
 		return nil, apperror.NewConflict("that level-up already changed")
 	}
-	if err := s.src.LevelUpSheet.Apply(ctx, campaignID, hero.ID, v.UserID, patch); err != nil {
+	if err := s.src.LevelUpSheet.Apply(ctx, campaignID, hero.ID, v.UserID, v.UserID, patch); err != nil {
 		if _, rerr := s.src.LevelUps.Settle(ctx, campaignID, rec.ID, LevelUpDone, LevelUpOpen, picks); rerr != nil {
 			slog.Error("level-up not reopened after a failed write", "level_up", rec.ID, "error", rerr)
 		}
@@ -731,7 +745,7 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 		if kind == "skill" {
 			keyOf = skillKey
 		}
-		merged, changed, err := mergeList(hero.Fields[key], items, keyOf)
+		merged, changed, err := mergeList(hero.Fields[key], kind == "language", items, keyOf)
 		if err != nil {
 			return nil, apperror.NewConflict(fmt.Sprintf("The %s on this sheet can't be read, so nothing was saved. Ask your Director to look at it.", listNoun[kind]))
 		}
@@ -792,10 +806,12 @@ func itemName(v any) string {
 }
 
 // readList reads a list the way the sheet does: an array, JSON text of an
-// array, or plain text split at commas and semicolons. A value that is none
-// of those, or JSON that does not parse as an array, is an error, so the
-// caller never replaces what it could not read.
-func readList(cur any) ([]any, error) {
+// array, or, only where plainText is set, plain text split at commas and
+// semicolons. The sheet's list reader accepts plain text for languages alone,
+// so any other field holding it is one the sheet reads differently from here.
+// A value that is none of those, or JSON that does not parse as an array, is
+// an error, so the caller never replaces what it could not read.
+func readList(cur any, plainText bool) ([]any, error) {
 	switch t := cur.(type) {
 	case nil:
 		return nil, nil
@@ -813,7 +829,7 @@ func readList(cur any) ([]any, error) {
 			}
 			return list, nil
 		}
-		if s[0] == '{' || s[0] == '"' {
+		if !plainText || s[0] == '{' || s[0] == '"' {
 			return nil, fmt.Errorf("text that is not a list")
 		}
 		var list []any
@@ -831,8 +847,8 @@ func readList(cur any) ([]any, error) {
 // key is already there. The sheet's own entries keep their shape and order;
 // the result is JSON text, which is what the sheet's fields hold. changed is
 // false when nothing was new.
-func mergeList(cur any, items []any, keyOf func(any) string) (string, bool, error) {
-	list, err := readList(cur)
+func mergeList(cur any, plainText bool, items []any, keyOf func(any) string) (string, bool, error) {
+	list, err := readList(cur, plainText)
 	if err != nil {
 		return "", false, err
 	}

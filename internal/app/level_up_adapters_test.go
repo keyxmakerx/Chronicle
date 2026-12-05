@@ -61,7 +61,7 @@ func TestLevelUpSheetAdapter(t *testing.T) {
 		f := &fakeLevelUpEntities{e: ownedHero("p1")}
 		a := levelUpSheetAdapter{entities: f}
 		patch := map[string]any{"level": 4, "might": float64(3)}
-		if err := a.Apply(ctx, "c1", "h1", "p1", patch); err != nil {
+		if err := a.Apply(ctx, "c1", "h1", "p1", "p1", patch); err != nil {
 			t.Fatal(err)
 		}
 		if len(f.merged) != 1 || !reflect.DeepEqual(f.merged[0], patch) {
@@ -71,10 +71,26 @@ func TestLevelUpSheetAdapter(t *testing.T) {
 			t.Errorf("source = %+v", f.source)
 		}
 	})
+	t.Run("a Director's write is checked against the player and recorded as the Director", func(t *testing.T) {
+		f := &fakeLevelUpEntities{e: ownedHero("p1")}
+		a := levelUpSheetAdapter{entities: f}
+		if err := a.Apply(ctx, "c1", "h1", "p1", "dm", map[string]any{"level": 4}); err != nil {
+			t.Fatal(err)
+		}
+		if f.source.Kind != changesource.KindWeb || f.source.UserID != "dm" {
+			t.Errorf("source = %+v, want the Director's", f.source)
+		}
+		// The claim is still the player's: a Director who is not the owner
+		// does not pass the check by being the actor.
+		f = &fakeLevelUpEntities{e: ownedHero("p1")}
+		if err := (levelUpSheetAdapter{entities: f}).Apply(ctx, "c1", "h1", "dm", "dm", map[string]any{"level": 4}); err == nil || len(f.merged) != 0 {
+			t.Errorf("a claim checked against the actor passed: err %v merged %v", err, f.merged)
+		}
+	})
 	t.Run("apply refuses a page that is no longer theirs", func(t *testing.T) {
 		f := &fakeLevelUpEntities{e: ownedHero("p2")}
 		a := levelUpSheetAdapter{entities: f}
-		if err := a.Apply(ctx, "c1", "h1", "p1", map[string]any{"level": 4}); err == nil || len(f.merged) != 0 {
+		if err := a.Apply(ctx, "c1", "h1", "p1", "p1", map[string]any{"level": 4}); err == nil || len(f.merged) != 0 {
 			t.Fatalf("err = %v merged = %v", err, f.merged)
 		}
 	})
@@ -216,7 +232,8 @@ func TestLevelUpPlayerHoldVerdicts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := &fakeHolder{d: tt.d}
 			a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: h}
-			side, ok, err := a.Hold(ctx, "c1", "h1", "p1")
+			side, got, err := a.Hold(ctx, "c1", "h1", "p1")
+			ok := got != dmscreen.HoldDenied
 			if tt.wantCode != 0 {
 				if apperror.SafeCode(err) != tt.wantCode {
 					t.Fatalf("err = %v", err)
@@ -233,10 +250,20 @@ func TestLevelUpPlayerHoldVerdicts(t *testing.T) {
 			}
 		})
 	}
+	t.Run("granted and renewed are told apart", func(t *testing.T) {
+		for v, want := range map[entities.LeaseVerdict]dmscreen.HoldResult{
+			entities.LeaseGranted: dmscreen.HoldGranted, entities.LeaseRenewed: dmscreen.HoldRenewed,
+		} {
+			a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: &fakeHolder{d: entities.LeaseDecision{Verdict: v}}}
+			if _, got, err := a.Hold(ctx, "c1", "h1", "p1"); err != nil || got != want {
+				t.Errorf("verdict %v: got %v %v, want %v", v, got, err, want)
+			}
+		}
+	})
 	t.Run("a store failure is passed on", func(t *testing.T) {
 		a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: &fakeHolder{err: errors.New("db down")}}
-		if _, ok, err := a.Hold(ctx, "c1", "h1", "p1"); err == nil || ok {
-			t.Errorf("ok %v err %v", ok, err)
+		if _, got, err := a.Hold(ctx, "c1", "h1", "p1"); err == nil || got != dmscreen.HoldDenied {
+			t.Errorf("got %v err %v", got, err)
 		}
 	})
 	t.Run("another campaign's hero is not found", func(t *testing.T) {
@@ -305,18 +332,20 @@ func TestLevelUpDirectorHold(t *testing.T) {
 	ctx := context.Background()
 	h := &fakeHolder{d: entities.LeaseDecision{Verdict: entities.LeaseGranted}}
 	a := levelUpPlayerHold{entities: &fakeLevelUpEntities{e: ownedHero("p1")}, holds: h, director: true}
-	if _, ok, err := a.Hold(ctx, "c1", "h1", "dm"); err != nil || !ok {
-		t.Fatalf("hold: %v %v", ok, err)
+	if _, got, err := a.Hold(ctx, "c1", "h1", "dm"); err != nil || got != dmscreen.HoldGranted {
+		t.Fatalf("hold: %v %v", got, err)
 	}
 	if h.side != entities.LeaseChronicle || h.user != "dm" || !h.director || h.takeover {
 		t.Errorf("asked as side %q user %q director %v takeover %v", h.side, h.user, h.director, h.takeover)
 	}
-	if err := a.Release(ctx, "c1", "h1", "dm"); err != nil || !h.released || !h.director {
+	// Release is always the caller's own: a Director's Allow must not end a
+	// hold that is someone else's.
+	if err := a.Release(ctx, "c1", "h1", "dm"); err != nil || !h.released || h.director {
 		t.Errorf("release: %v released %v director %v", err, h.released, h.director)
 	}
 	h = &fakeHolder{d: entities.LeaseDecision{Verdict: entities.LeaseHeld, Lease: entities.LevelUpLease{Side: entities.LeaseFoundry}}}
 	a.holds = h
-	if side, ok, err := a.Hold(ctx, "c1", "h1", "dm"); err != nil || ok || side != "foundry" {
-		t.Errorf("a Foundry hold: %q %v %v", side, ok, err)
+	if side, got, err := a.Hold(ctx, "c1", "h1", "dm"); err != nil || got != dmscreen.HoldDenied || side != "foundry" {
+		t.Errorf("a Foundry hold: %q %v %v", side, got, err)
 	}
 }

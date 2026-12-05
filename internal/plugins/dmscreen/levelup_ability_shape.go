@@ -31,12 +31,32 @@ var sheetCharacteristics = map[string]string{
 
 var (
 	distanceReach  = regexp.MustCompile(`^(melee|ranged)\s+(\d+)$`)
-	distanceArea   = regexp.MustCompile(`^(\d+)\s+(burst|cube|wall|line)$`)
+	distanceArea   = regexp.MustCompile(`^(\d+)\s+(burst|aura|cube|wall|line)$`)
+	distanceWithin = regexp.MustCompile(`^(\d+)\s+(cube|wall)\s+within\s+(\d+)$`)
 	distanceEither = regexp.MustCompile(`^melee\s+(\d+)\s+or\s+ranged\s+(\d+)$`)
 	costWithWord   = regexp.MustCompile(`^(\d+)\s+[A-Za-z][A-Za-z ]*$`)
 	wholeDigits    = regexp.MustCompile(`^\d+$`)
 	powerRollSplit = regexp.MustCompile(`\s*(?:,|\bor\b)\s*`)
+	// abilityRefMarkup is a {@category term|shown} cross-reference; the sheet draws
+	// plain text, so only the words a reader would see are kept.
+	abilityRefMarkup = regexp.MustCompile(`\{@[a-zA-Z]+\s+([^}|]*)(?:\|([^}]*))?\}`)
 )
+
+// richText reads a text part for the sheet: the entry's own `<key>_display`
+// twin when it has one (the table's flattened form), else the text with its
+// reference markup reduced to the words shown.
+func richText(a map[string]any, k string) string {
+	if v := textPart(a, k+"_display"); v != "" {
+		return v
+	}
+	return strings.TrimSpace(abilityRefMarkup.ReplaceAllStringFunc(textPart(a, k), func(m string) string {
+		sub := abilityRefMarkup.FindStringSubmatch(m)
+		if d := strings.TrimSpace(sub[2]); d != "" {
+			return d
+		}
+		return strings.TrimSpace(sub[1])
+	}))
+}
 
 func textPart(a map[string]any, k string) string {
 	s, _ := a[k].(string)
@@ -57,6 +77,9 @@ func sheetAbility(a map[string]any) map[string]any {
 		out["story"] = v
 	}
 	switch strings.TrimSpace(strings.TrimSuffix(strings.ToLower(textPart(a, "type")), " ability")) {
+	// The sheet files a free strike under its category, not its type.
+	case "free-strike", "free strike", "freestrike":
+		out["category"] = "freeStrike"
 	case "signature":
 		out["category"] = "signature"
 	case "heroic":
@@ -82,7 +105,9 @@ func sheetAbility(a map[string]any) map[string]any {
 	}
 	sheetDistance(textPart(a, "distance"), out)
 	if v := textPart(a, "target"); v != "" {
-		out["targetCustom"] = v
+		// The Foundry module writes the custom text only under a known
+		// target type, and the table's target is free text, so it is "special".
+		out["targetType"], out["targetCustom"] = "special", v
 	}
 	if chars := sheetPowerRoll(textPart(a, "power_roll")); len(chars) > 0 {
 		out["powerRollChars"] = chars
@@ -102,11 +127,11 @@ func sheetAbility(a map[string]any) map[string]any {
 			"description": "<p>" + html.EscapeString(text) + "</p>", "before": false, "sort": len(effects) + 1,
 		})
 	}
-	add("11 or less", textPart(a, "tier1"))
-	add("12 to 16", textPart(a, "tier2"))
-	add("17 or more", textPart(a, "tier3"))
-	add("", textPart(a, "effect"))
-	add("Special", textPart(a, "special"))
+	add("11 or less", richText(a, "tier1"))
+	add("12 to 16", richText(a, "tier2"))
+	add("17 or more", richText(a, "tier3"))
+	add("", richText(a, "effect"))
+	add("Special", richText(a, "special"))
 	if len(effects) > 0 {
 		out["effects"] = effects
 	}
@@ -160,6 +185,12 @@ func sheetDistance(s string, out map[string]any) {
 		out["distanceType"], out["distance"] = m[1], n
 		return
 	}
+	if m := distanceWithin.FindStringSubmatch(low); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		w, _ := strconv.Atoi(m[3])
+		out["distanceType"], out["distance"], out["distanceSecondary"] = m[2], n, w
+		return
+	}
 	if m := distanceArea.FindStringSubmatch(low); m != nil {
 		n, _ := strconv.Atoi(m[1])
 		out["distanceType"], out["distance"] = m[2], n
@@ -174,7 +205,12 @@ func sheetPowerRoll(s string) []string {
 	}
 	var out []string
 	for _, w := range powerRollSplit.Split(strings.ToLower(s), -1) {
-		k, ok := sheetCharacteristics[strings.TrimSpace(w)]
+		w = strings.TrimSpace(w)
+		if w == "" {
+			// "A, B, or C" splits into an empty word at ", or".
+			continue
+		}
+		k, ok := sheetCharacteristics[w]
 		if !ok {
 			return nil
 		}

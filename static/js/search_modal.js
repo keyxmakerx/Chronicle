@@ -398,8 +398,10 @@
   // Ctrl+K or Cmd+K opens and closes whichever search the page has. Where the
   // top bar carries its own search, topbar_search.js replaces
   // Chronicle.toggleSearch, so the shortcut opens the same search as the
-  // header button; everywhere else it is this modal.
+  // header button; everywhere else it is this modal. A full-window surface
+  // (the level-up story) owns the keyboard, so the shortcut waits.
   document.addEventListener('keydown', function (e) {
+    if (document.documentElement.hasAttribute('data-full-surface')) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
       Chronicle.toggleSearch();

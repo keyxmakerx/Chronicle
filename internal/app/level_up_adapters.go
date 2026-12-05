@@ -20,7 +20,7 @@ type levelUpEntities interface {
 
 // levelUpSheetAdapter gives the DM Screen's level-up story the hero's sheet.
 // The web fields door refuses `level`, so Finish writes server-side, once the
-// service has checked the picks, as the player's own change.
+// service has checked the picks.
 type levelUpSheetAdapter struct {
 	entities levelUpEntities
 }
@@ -47,15 +47,17 @@ func (a levelUpSheetAdapter) Hero(ctx context.Context, campaignID, entityID stri
 
 // Apply merges one patch. The owner is read again here so a page whose claim
 // moved between the check and the write is never changed for the old player.
-func (a levelUpSheetAdapter) Apply(ctx context.Context, campaignID, entityID, userID string, patch map[string]any) error {
+// The claim is checked against ownerID and the change is recorded as actorID's,
+// so a Director's Allow is not credited to the player.
+func (a levelUpSheetAdapter) Apply(ctx context.Context, campaignID, entityID, ownerID, actorID string, patch map[string]any) error {
 	e, err := a.entities.GetByID(ctx, entityID)
 	if err != nil {
 		return err
 	}
-	if e == nil || e.CampaignID != campaignID || !e.IsOwnedBy(userID) {
+	if e == nil || e.CampaignID != campaignID || !e.IsOwnedBy(ownerID) {
 		return apperror.NewNotFound("that level-up is not open")
 	}
-	wctx := changesource.With(entities.WithActor(ctx, userID), changesource.Source{Kind: changesource.KindWeb, UserID: userID})
+	wctx := changesource.With(entities.WithActor(ctx, actorID), changesource.Source{Kind: changesource.KindWeb, UserID: actorID})
 	return a.entities.MergeFields(wctx, entityID, patch)
 }
 
@@ -218,32 +220,35 @@ func (a levelUpPlayerHold) hero(ctx context.Context, campaignID, entityID string
 // Hold maps the rule's verdict: granted or renewed is ours; held names the
 // side that has it (empty when a lost race left it unknown); a refusal means
 // this person may not level the hero, which is an error rather than "held".
-func (a levelUpPlayerHold) Hold(ctx context.Context, campaignID, entityID, userID string) (string, bool, error) {
+func (a levelUpPlayerHold) Hold(ctx context.Context, campaignID, entityID, userID string) (string, dmscreen.HoldResult, error) {
 	e, err := a.hero(ctx, campaignID, entityID)
 	if err != nil {
-		return "", false, err
+		return "", dmscreen.HoldDenied, err
 	}
 	d, err := a.holds.Hold(ctx, e, entities.LeaseChronicle, userID, a.director, false)
 	if err != nil {
-		return "", false, err
+		return "", dmscreen.HoldDenied, err
 	}
 	switch d.Verdict {
-	case entities.LeaseGranted, entities.LeaseRenewed:
-		return "", true, nil
+	case entities.LeaseGranted:
+		return "", dmscreen.HoldGranted, nil
+	case entities.LeaseRenewed:
+		return "", dmscreen.HoldRenewed, nil
 	case entities.LeaseHeld:
-		return d.Lease.Side, false, nil
+		return d.Lease.Side, dmscreen.HoldDenied, nil
 	}
-	return "", false, apperror.NewForbidden("you cannot level this hero up")
+	return "", dmscreen.HoldDenied, apperror.NewForbidden("you cannot level this hero up")
 }
 
-// Release ends the player's own hold. Someone else's is left standing, which
-// is not a failure of the caller's.
+// Release ends the caller's own hold. It never passes the Director override,
+// even for a Director's Allow: that override would end a hold some other
+// window took, such as a Foundry window that took over after this one lapsed.
 func (a levelUpPlayerHold) Release(ctx context.Context, campaignID, entityID, userID string) error {
 	e, err := a.hero(ctx, campaignID, entityID)
 	if err != nil {
 		return err
 	}
-	_, err = a.holds.Release(ctx, e, userID, a.director)
+	_, err = a.holds.Release(ctx, e, userID, false)
 	return err
 }
 

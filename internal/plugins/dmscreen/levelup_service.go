@@ -13,9 +13,8 @@ import (
 var errLevelUpsUnavailable = errors.New("level-up store or settings not wired")
 
 // StartLevelUp records a level-up night. It writes only level-up records:
-// the hero's sheet and any hold on it are the player flow's to touch, so
-// starting a night changes nothing a player can see on a hero yet:
-// TODO(#3022).
+// the hero's sheet and any hold on it are the player flow's to touch, so a
+// hero changes only when its player finishes or the Director allows.
 func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer, in StartLevelUpInput) (int, error) {
 	if !v.IsOwner() {
 		return 0, apperror.NewForbidden("the DM Screen is for the people running this campaign")

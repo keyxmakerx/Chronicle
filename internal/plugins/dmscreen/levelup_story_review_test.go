@@ -102,25 +102,27 @@ func TestMergeListReadsWhatTheSheetReads(t *testing.T) {
 	tests := []struct {
 		name    string
 		cur     any
+		plain   bool
 		add     []any
 		want    string
 		changed bool
 		wantErr bool
 	}{
-		{"plain comma text", "Caelian, Variac", []any{"Vaslorian"}, `["Caelian","Variac","Vaslorian"]`, true, false},
-		{"semicolons too", "Caelian; Variac", []any{"Variac", "Hyrallic"}, `["Caelian","Variac","Hyrallic"]`, true, false},
-		{"plain text with nothing new is not rewritten", "Caelian, Variac", []any{"variac"}, `["Caelian","Variac"]`, false, false},
-		{"a JSON list", `["Caelian"]`, []any{"Variac"}, `["Caelian","Variac"]`, true, false},
-		{"an array", []any{"Caelian"}, []any{"Variac"}, `["Caelian","Variac"]`, true, false},
-		{"empty text", "  ", []any{"Variac"}, `["Variac"]`, true, false},
-		{"missing", nil, []any{"Variac"}, `["Variac"]`, true, false},
-		{"broken JSON is refused", `["Caelian", `, []any{"Variac"}, "", false, true},
-		{"JSON that is not a list is refused", `{"a":1}`, []any{"Variac"}, "", false, true},
-		{"a number is refused", float64(3), []any{"Variac"}, "", false, true},
+		{"plain comma text", "Caelian, Variac", true, []any{"Vaslorian"}, `["Caelian","Variac","Vaslorian"]`, true, false},
+		{"semicolons too", "Caelian; Variac", true, []any{"Variac", "Hyrallic"}, `["Caelian","Variac","Hyrallic"]`, true, false},
+		{"plain text with nothing new is not rewritten", "Caelian, Variac", true, []any{"variac"}, `["Caelian","Variac"]`, false, false},
+		{"plain text is refused outside languages", "Fireball, Charge", false, []any{"Variac"}, "", false, true},
+		{"a JSON list", `["Caelian"]`, false, []any{"Variac"}, `["Caelian","Variac"]`, true, false},
+		{"an array", []any{"Caelian"}, false, []any{"Variac"}, `["Caelian","Variac"]`, true, false},
+		{"empty text", "  ", false, []any{"Variac"}, `["Variac"]`, true, false},
+		{"missing", nil, false, []any{"Variac"}, `["Variac"]`, true, false},
+		{"broken JSON is refused", `["Caelian", `, false, []any{"Variac"}, "", false, true},
+		{"JSON that is not a list is refused", `{"a":1}`, false, []any{"Variac"}, "", false, true},
+		{"a number is refused", float64(3), false, []any{"Variac"}, "", false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, changed, err := mergeList(tt.cur, tt.add, itemName)
+			got, changed, err := mergeList(tt.cur, tt.plain, tt.add, itemName)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v", err)
 			}
@@ -153,6 +155,18 @@ func TestPickLevelUpKeepsPlainTextLanguages(t *testing.T) {
 	}
 	if got := r.sheet.patches[0]["languages_json"]; got != `["Caelian","Variac","Vaslorian"]` {
 		t.Errorf("languages_json = %v", got)
+	}
+}
+
+func TestPickLevelUpRefusesPlainTextOutsideLanguages(t *testing.T) {
+	r := newStoryRig(false, classRow())
+	r.sheet.hero.Fields["abilities_json"] = "Fireball, Charge"
+	_, err := r.svc.PickLevelUp(context.Background(), "c1", pat, "lu1", goodPicks())
+	if status(err) != http.StatusConflict {
+		t.Fatalf("err = %v", err)
+	}
+	if len(r.sheet.patches) != 0 {
+		t.Errorf("patches = %v", r.sheet.patches)
 	}
 }
 
@@ -227,7 +241,7 @@ func TestSheetAbility(t *testing.T) {
 			"effect": "You shift 1.",
 		}, map[string]any{
 			"name": "Thunderhead", "story": "Wind howls.", "category": "signature", "type": "main",
-			"keywords": []string{"melee", "weapon"}, "distanceType": "melee", "distance": 1, "targetCustom": "1 creature or object",
+			"keywords": []string{"melee", "weapon"}, "distanceType": "melee", "distance": 1, "targetType": "special", "targetCustom": "1 creature or object",
 			"powerRollChars": []string{"might", "agility"},
 			"effects": []map[string]any{
 				{"description": "<p>11 or less: 3 damage</p>", "before": false, "sort": 1},
@@ -254,6 +268,25 @@ func TestSheetAbility(t *testing.T) {
 		{"an area", map[string]any{"name": "Boom", "distance": "3 burst"}, map[string]any{"name": "Boom", "distanceType": "burst", "distance": 3}},
 		{"two ranges", map[string]any{"name": "Reach", "distance": "Melee 1 or ranged 5"},
 			map[string]any{"name": "Reach", "distanceType": "meleeRanged", "distance": 1, "distanceSecondary": 5}},
+		{"an Oxford comma list", map[string]any{"name": "P", "power_roll": "Reason, Intuition, or Presence"},
+			map[string]any{"name": "P", "powerRollChars": []string{"reason", "intuition", "presence"}}},
+		{"four characteristics", map[string]any{"name": "P", "power_roll": "Might, Reason, Intuition, or Presence"},
+			map[string]any{"name": "P", "powerRollChars": []string{"might", "reason", "intuition", "presence"}}},
+		{"an aura", map[string]any{"name": "A", "distance": "2 aura"}, map[string]any{"name": "A", "distanceType": "aura", "distance": 2}},
+		{"a cube within a range", map[string]any{"name": "C", "distance": "2 cube within 5"},
+			map[string]any{"name": "C", "distanceType": "cube", "distance": 2, "distanceSecondary": 5}},
+		{"a wall within a range", map[string]any{"name": "W", "distance": "4 wall within 10"},
+			map[string]any{"name": "W", "distanceType": "wall", "distance": 4, "distanceSecondary": 10}},
+		{"a free strike", map[string]any{"name": "F", "type": "free-strike"}, map[string]any{"name": "F", "category": "freeStrike"}},
+		{"markup is stripped to its display text", map[string]any{"name": "M",
+			"tier1": "3 damage; {@condition slowed|slow} (save ends)", "effect": "You {@movement shift} 1."},
+			map[string]any{"name": "M", "effects": []map[string]any{
+				{"description": "<p>11 or less: 3 damage; slow (save ends)</p>", "before": false, "sort": 1},
+				{"description": "<p>You shift 1.</p>", "before": false, "sort": 2},
+			}}},
+		{"a display twin wins over the marked text", map[string]any{"name": "D",
+			"effect": "{@condition bleeding} now", "effect_display": "bleeding now"},
+			map[string]any{"name": "D", "effects": []map[string]any{{"description": "<p>bleeding now</p>", "before": false, "sort": 1}}}},
 		{"a whole-number cost", map[string]any{"name": "Pay", "cost": float64(3)}, map[string]any{"name": "Pay", "cost": 3}},
 		{"no name is nothing", map[string]any{"type": "Signature"}, nil},
 	}

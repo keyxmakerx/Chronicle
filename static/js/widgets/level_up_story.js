@@ -239,8 +239,13 @@
         el.setAttribute('tabindex', '-1');
         el.focus({ preventScroll: true });
         var onTab = function (e) { trapTab(el, e); };
+        // Another dialog, or a toast or alert, is on top of the story on
+        // purpose (a confirm, an undo link), so focus there is left alone.
+        var onTop = function (t) {
+          return !!(t && t.closest && t.closest('[role="dialog"], [aria-modal="true"], [role="alert"], [role="status"], [aria-live]'));
+        };
         var onFocusIn = function (e) {
-          if (!el.contains(e.target)) {
+          if (!el.contains(e.target) && !onTop(e.target)) {
             var list = reachable(el);
             (list[0] || el).focus({ preventScroll: true });
           }

@@ -63,15 +63,17 @@ const (
 		`if(open)n.querySelector('input').focus();` +
 		`})(this)`
 
+	// A redraw drops the field with its note, so it follows only a send that
+	// worked or a row that is gone (404, 409); a failed send keeps what was typed.
 	luChangeSendJS = `(function(b){` +
 		`var n=b.closest('[data-dms-lu-note]'),i=n.querySelector('input'),t=i.value.trim();` +
 		`if(!t){i.focus();return;}if(b.disabled)return;b.disabled=true;` +
+		`var fail=function(m){if(Chronicle.notify)Chronicle.notify(m||'That could not be sent. Try again.','error');b.disabled=false;};` +
 		`Chronicle.apiFetch(b.getAttribute('data-url'),{method:'POST',body:{note:t}}).then(function(r){` +
-		`if(r.ok){if(Chronicle.notify)Chronicle.notify('Sent back to the player.','success');return null;}` +
+		`if(r.ok){if(Chronicle.notify)Chronicle.notify('Sent back to the player.','success');b.disabled=false;` + refreshScreen + `return null;}` +
 		`return r.json().catch(function(){return {};}).then(function(j){` +
-		`if(Chronicle.notify)Chronicle.notify((j&&j.message)||'That could not be sent. Try again.','error');});` +
-		`}).catch(function(){if(Chronicle.notify)Chronicle.notify('That could not be sent. Try again.','error');})` +
-		`.then(function(){b.disabled=false;` + refreshScreen + `});` +
+		`fail(j&&j.message);if(r.status===404||r.status===409){` + refreshScreen + `}});` +
+		`}).catch(function(){fail();});` +
 		`})(this)`
 
 	luChangeCancelJS = `(function(b){` +
