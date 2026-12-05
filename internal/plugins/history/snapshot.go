@@ -281,6 +281,14 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 		return nil, err
 	}
 
+	// Going back is a change to every page, so pages are stamped as changed
+	// now. Their saved times are older than what the Foundry module last
+	// recorded, and it drops a copy older than that as a stale echo, so
+	// without this linked actors and journals would keep the later values.
+	if _, err := tx.ExecContext(ctx, "UPDATE entities SET updated_at = NOW() WHERE campaign_id = ?", campaignID); err != nil {
+		return nil, fmt.Errorf("marking pages as changed: %w", err)
+	}
+
 	var nowSettings sql.NullString
 	if err := tx.QueryRowContext(ctx, "SELECT settings FROM campaigns WHERE id = ? FOR UPDATE", campaignID).Scan(&nowSettings); err != nil {
 		return nil, fmt.Errorf("reading the campaign's settings: %w", err)

@@ -111,6 +111,7 @@ func TestGoBack_Integration(t *testing.T) {
 	repo := NewRepository(db)
 	hooks := &countingHooks{}
 	svc := NewService(db, repo, NewPause(), hooks)
+	exec(t, db, `UPDATE entities SET updated_at = '2020-01-01 00:00:00' WHERE campaign_id = ?`, camp)
 	sp, err := svc.MakeSavePoint(ctx, camp, "Before the siege", KindYours, user, "")
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +160,14 @@ func TestGoBack_Integration(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	beforeBack := one(t, db, `SELECT NOW()`)
 	goBack(sp.ID)
+
+	// Foundry drops a copy older than the version it recorded, so going back
+	// must stamp pages as changed now rather than restore their old times.
+	if got := one(t, db, `SELECT MIN(updated_at >= ?) FROM entities WHERE campaign_id = ?`, beforeBack, camp); got != "1" {
+		t.Errorf("pages put back should be stamped as changed now, got %s", got)
+	}
 
 	if got := one(t, db, `SELECT name FROM campaigns WHERE id = ?`, camp); got != "Therin" {
 		t.Errorf("campaign name = %q, want Therin", got)
