@@ -19,6 +19,10 @@ const (
 	// VersionSync is a save by a sync client (Foundry) or an import, shown
 	// as "Sync or import" rather than under the key owner's name.
 	VersionSync = "sync"
+	// VersionAI is a change a person's AI asked for and that person applied:
+	// shown under their name "with AI", and never folded into their own
+	// edits, so their hand edit and the AI's change can be undone apart.
+	VersionAI = "ai"
 	// VersionBaseline is the state a page had before history was kept: the
 	// first save of a page created before this feature records it, so that
 	// save can be undone too. Who wrote it is unknown.

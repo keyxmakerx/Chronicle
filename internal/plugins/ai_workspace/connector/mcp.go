@@ -3,6 +3,7 @@ package connector
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
@@ -83,6 +85,16 @@ type Server struct {
 	Lookups      *records.Lookups
 	Asks         Asker
 	Instructions InstructionsFunc
+	// Pictures reads the small copy view_picture shows; nil says pictures
+	// can't be shown on this site.
+	Pictures PictureReader
+}
+
+// PictureReader reads a small copy of a campaign's picture, by media id. It
+// answers only for a picture of that campaign that is not in the Trash, so
+// an id an AI did not get from a page it may see shows nothing.
+type PictureReader interface {
+	SmallPicture(ctx context.Context, campaignID, mediaID string) (mimeType string, data []byte, err error)
 }
 
 type rpcMessage struct {
@@ -237,6 +249,8 @@ func (s *Server) call(ctx context.Context, m rpcMessage, sess Session) Outcome {
 		return s.howTo(ctx, m.ID, sess, args)
 	case toolWithdraw:
 		return s.withdraw(ctx, m.ID, sess, args)
+	case toolPicture:
+		return s.picture(ctx, m.ID, sess, args)
 	}
 	text, note, ok := t.answer(ctx, s.Lookups, sess, args)
 	out := toolResult(m.ID, text, !ok)
@@ -339,6 +353,42 @@ func (s *Server) withdraw(ctx context.Context, id json.RawMessage, sess Session,
 		who = "You"
 	}
 	out := toolResult(id, fmt.Sprintf("Withdrawn: request %d (“%s”) is no longer waiting, and nothing in the campaign changed. %s will see it was withdrawn and why.", n, oneLine(q.Summary, 120), who), false)
+	out.Called = line
+	return out
+}
+
+// picture answers view_picture: the page is found as read_page finds it, as
+// the session's Actor, so a hidden page or a GM-only token is "not found".
+func (s *Server) picture(ctx context.Context, id json.RawMessage, sess Session, args map[string]string) Outcome {
+	line := &CallLine{Tool: toolPicture, Summary: "Looked at a picture: " + oneLine(args["name"], 80)}
+	fail := func(msg string) Outcome {
+		out := toolResult(id, "Not shown: "+strings.TrimRight(msg, ".")+".", true)
+		line.Note = msg
+		out.Called = line
+		return out
+	}
+	if s.Pictures == nil || s.Lookups == nil || sess.Conn == nil {
+		return fail("pictures can't be shown on this Chronicle site")
+	}
+	ref, err := s.Lookups.PictureOf(ctx, sess.Conn.CampaignID, sess.Actor, args["name"], args["which"])
+	if err != nil {
+		// A refusal the AI can act on is said as written; anything else is
+		// Chronicle's own failure and says only to try again.
+		return fail(aiplug.PlanError(err))
+	}
+	mime, data, err := s.Pictures.SmallPicture(ctx, sess.Conn.CampaignID, ref.MediaID)
+	if err != nil {
+		return fail(fmt.Sprintf("the %s of %s couldn't be read", ref.Which, ref.Page))
+	}
+	line.Summary = fmt.Sprintf("Looked at the %s of %s", ref.Which, oneLine(ref.Page, 80))
+	line.OK = true
+	out := reply(id, map[string]any{
+		"content": []map[string]any{
+			{"type": "image", "data": base64.StdEncoding.EncodeToString(data), "mimeType": mime},
+			{"type": "text", "text": fmt.Sprintf("The %s of %s, shown small.", ref.Which, ref.Page)},
+		},
+		"isError": false,
+	})
 	out.Called = line
 	return out
 }

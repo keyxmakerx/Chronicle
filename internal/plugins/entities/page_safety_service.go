@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/sanitize"
 )
 
@@ -33,9 +34,11 @@ func (s *entityService) recordVersion(ctx context.Context, before, after *Entity
 	} else if kind == VersionEdit {
 		if isSync, _ := ctx.Value(syncKey{}).(bool); isSync || actorFrom(ctx) == "" {
 			kind = VersionSync
+		} else if src, ok := changesource.From(ctx); ok && src.Kind == changesource.KindAI {
+			kind = VersionAI
 		}
 	}
-	if kind == VersionEdit || kind == VersionSync {
+	if kind == VersionEdit || kind == VersionSync || kind == VersionAI {
 		s.notifyTextChanged(ctx, before, after)
 	}
 	now := time.Now().UTC()
@@ -217,8 +220,8 @@ type pageSafetyService struct {
 	entities  EntityRepository
 	svc       *entityService
 	retention TrashRetention
-	notes     NoteCounter // nil: the Trash and delete say nothing about notes
-	kinds     []TrashKind // other plugins' things that share the Trash
+	notes     NoteCounter   // nil: the Trash and delete say nothing about notes
+	kinds     []TrashKind   // other plugins' things that share the Trash
 	keeper    LongTermTrash // nil: every page goes when its Trash days are over
 }
 

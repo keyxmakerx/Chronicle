@@ -66,6 +66,8 @@ type Crafting struct {
 	// The Director's parts.
 	Items      []CraftItem
 	Characters []CraftNamed
+	// Decks are the campaign's card decks a recipe's roll may draw from.
+	Decks []CraftNamed
 	// ItemsCut says the campaign has more items or characters than were
 	// read.
 	ItemsCut bool
@@ -133,6 +135,9 @@ type CraftRecipe struct {
 	// Enchant is set on a recipe that enchants an item the hero already
 	// owns instead of making a new one.
 	Enchant *CraftEnchant
+	// Deck is the id of the card deck the project roll draws from instead
+	// of rolling dice; "" rolls dice.
+	Deck string
 }
 
 // CraftEnchant is a recipe's enchanting: Line is the material line (from 0)
@@ -163,6 +168,9 @@ type CraftRecipeInput struct {
 	// recipe's enchanting, nil turning it off.
 	SetEnchant bool
 	Enchant    *CraftEnchant
+	// Deck is the deck id the project roll draws from, "" for dice. The
+	// input is a whole recipe, so it always carries the deck it should have.
+	Deck string
 }
 
 // CraftDropLine is one line of a drop list: taken as it is (Qty), or
@@ -342,6 +350,32 @@ func (c *Crafting) character(name string) (string, error) {
 		}
 	}
 	return "", badRequestf("no character called %s", quote(name))
+}
+
+// deck finds a card deck by name for a recipe's draws_from.
+func (c *Crafting) deck(name string) (string, error) {
+	for _, d := range c.Decks {
+		if sameName(d.Name, name) {
+			return d.ID, nil
+		}
+	}
+	if len(c.Decks) == 0 {
+		return "", badRequestf("draws_from: the campaign has no card decks (or the Card decks add-on is off), so a roll can't draw from %s", quote(name))
+	}
+	names := make([]string, len(c.Decks))
+	for i, d := range c.Decks {
+		names[i] = d.Name
+	}
+	return "", badRequestf("draws_from: no deck called %s; the decks are %s", quote(name), strings.Join(names, ", "))
+}
+
+func (c *Crafting) deckName(id string) string {
+	for _, d := range c.Decks {
+		if d.ID == id {
+			return d.Name
+		}
+	}
+	return "a deck"
 }
 
 func (c *Crafting) characterName(id string) string {
