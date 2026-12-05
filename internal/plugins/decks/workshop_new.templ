@@ -8,9 +8,8 @@ import (
 
 // WorkshopNewPage is making a deck: a name, who it is for and one of four ways
 // to start it (a style, a ready-made deck, a copy of a deck, a rolling table),
-// as tabs. The
-// widget (deck_workshop.js) sends the choices to the same JSON route as any
-// other deck write; picking a style only fills in values.
+// as tabs. The widget (deck_workshop.js) sends the choices to the same JSON
+// route as any other deck write; picking a style only fills in values.
 templ WorkshopNewPage(p newPage) {
 	@layouts.App("New deck") {
 		@CardSheet()
