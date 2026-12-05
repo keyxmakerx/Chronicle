@@ -22,7 +22,8 @@ var errAIPictureNotShown = errors.New("picture not shown")
 // aiPicturesAdapter reads view_picture's small copy through the media
 // service. The page and which picture were already checked against the
 // AI's sight (records.Lookups.PictureOf); this checks the file itself
-// belongs to that campaign, is a picture and is not in the Trash, so a
+// belongs to that campaign, is a picture, is not in the Trash and is not a
+// file bound to a note or page (as the page picture checks refuse), so a
 // stale or foreign id shows nothing.
 type aiPicturesAdapter struct {
 	svc media.MediaService
@@ -30,7 +31,7 @@ type aiPicturesAdapter struct {
 
 func (a aiPicturesAdapter) SmallPicture(ctx context.Context, campaignID, mediaID string) (string, []byte, error) {
 	f, err := a.svc.GetByID(ctx, mediaID)
-	if err != nil || f == nil || f.CampaignID == nil || *f.CampaignID != campaignID || f.InTrash() {
+	if err != nil || f == nil || f.CampaignID == nil || *f.CampaignID != campaignID || f.InTrash() || f.IsBound() || f.IsTokenLoop() {
 		return "", nil, errAIPictureNotShown
 	}
 	mime := strings.ToLower(strings.TrimSpace(f.MimeType))

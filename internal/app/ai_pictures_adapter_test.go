@@ -55,6 +55,7 @@ func TestAIPicturesAdapter(t *testing.T) {
 		"trashed": {ID: "trashed", CampaignID: &camp, MimeType: "image/webp", Filename: "wolf.webp", ThumbnailPaths: map[string]string{"800": "wolf_800.webp"}, TrashBatchID: &batch},
 		"song":    {ID: "song", CampaignID: &camp, MimeType: "audio/mpeg", Filename: "song.mp3"},
 		"nofile":  {ID: "nofile", CampaignID: &camp, MimeType: "image/png", Filename: "gone.png"},
+		"note":    {ID: "note", CampaignID: &camp, MimeType: "image/webp", Filename: "wolf.webp", UsageType: media.UsageNoteImage, ThumbnailPaths: map[string]string{"800": "wolf_800.webp"}},
 	}
 	a := aiPicturesAdapter{svc: pictureMedia{files: files, dir: dir}}
 
@@ -62,7 +63,7 @@ func TestAIPicturesAdapter(t *testing.T) {
 	if err != nil || mime != "image/jpeg" || !bytes.Equal(data, jpg.Bytes()) {
 		t.Errorf("wolf: mime=%q len=%d err=%v; want the 800 copy as image/jpeg", mime, len(data), err)
 	}
-	for _, id := range []string{"foreign", "trashed", "song", "nofile", "missing"} {
+	for _, id := range []string{"foreign", "trashed", "song", "nofile", "missing", "note"} {
 		if _, data, err := a.SmallPicture(context.Background(), camp, id); err == nil || data != nil {
 			t.Errorf("%s was shown (%d bytes)", id, len(data))
 		}
