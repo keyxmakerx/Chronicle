@@ -4719,6 +4719,14 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
   @media (min-width: 768px) {
     .jnl { margin: -1rem -1.25rem; height: calc(100% + 2rem); }
   }
+  /* An outside app's frame (notes_embed.js: the Foundry notebook, jot and
+     calendar windows) is the whole page. Its body fills the frame exactly and
+     owns the one scrollbar, so the app inside reflows as the window resizes,
+     and a full-bleed app drops the bleed: the frame has no #main-content
+     padding to reach past, so the bleed would clip its left edge. */
+  .notes-embed { display: flex; flex-direction: column; overflow: hidden; }
+  .notes-embed-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .notes-embed .jnl { margin: 0; height: 100%; }
   .dark .jnl { color-scheme: dark; --teal: #2dd4bf; }
   .jnl ::-webkit-scrollbar { width: 8px; height: 8px; }
   .jnl ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
