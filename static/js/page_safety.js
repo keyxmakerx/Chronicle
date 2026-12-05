@@ -11,10 +11,12 @@
  *    Another kind of thing (a game night) adds &kind=<kind>, on whichever
  *    campaign page its delete lands, and restores through the Trash's
  *    route for that kind.
- * 3. A page opened at #history (the sidebar's Page history) loads its History
- *    panel into the slot under the header, as the History button does.
+ * 3. A page opened at #history (the sidebar's Page history) opens the History
+ *    side bar on the page's words, as the History button does.
  * 4. Sheet history: a page opened at #sheet-history (where a put-back lands)
- *    opens the drawer; its close button and Escape close it.
+ *    opens the side bar on the sheet's changes.
+ * 5. The History side bar (either drawer): its close button and Escape close
+ *    it, it takes focus as it opens, and only one is open at a time.
  */
 (function () {
   'use strict';
@@ -94,7 +96,6 @@
     // Seen once: a reload or Back must not reopen what was closed.
     history.replaceState(history.state, '', window.location.pathname + window.location.search);
     window.htmx.ajax('GET', m[1] + '/history', { target: slot });
-    slot.scrollIntoView({ block: 'nearest' });
   }
 
   // Sheet history: a put-back reloads the page with #sheet-history (and how
@@ -119,23 +120,27 @@
     window.htmx.ajax('GET', base + (q ? '?' + q : ''), { target: slot });
   }
 
-  function closeSheetHistory() {
-    var d = document.getElementById('sheet-history');
-    if (d) d.remove();
+  function closeHistory() {
+    [].forEach.call(document.querySelectorAll('.shx'), function (d) { d.remove(); });
   }
 
   document.addEventListener('click', function (e) {
-    if (e.target.closest && e.target.closest('[data-shx-close]')) closeSheetHistory();
+    if (e.target.closest && e.target.closest('[data-shx-close]')) closeHistory();
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && document.getElementById('sheet-history') && !e.defaultPrevented) closeSheetHistory();
+    if (e.key === 'Escape' && document.querySelector('.shx') && !e.defaultPrevented) closeHistory();
   });
-  // The drawer takes focus as it opens, so a keyboard reader lands in it.
+  // The side bar takes focus as it opens, so a keyboard reader lands in it,
+  // and a newly opened one closes any other. A tab or a picked version swaps
+  // the drawer in place and keeps focus where it was.
   document.addEventListener('htmx:afterSwap', function (e) {
-    if (e.target && e.target.id === 'sheet-history-slot') {
-      var x = e.target.querySelector('[data-shx-close]');
-      if (x) x.focus();
-    }
+    var slot = e.target;
+    if (!slot || (slot.id !== 'sheet-history-slot' && slot.id !== 'page-history-slot')) return;
+    var fresh = slot.querySelector('.shx');
+    if (!fresh) return;
+    [].forEach.call(document.querySelectorAll('.shx'), function (d) { if (d !== fresh) d.remove(); });
+    var x = fresh.querySelector('[data-shx-close]');
+    if (x) x.focus();
   });
 
   function init() {

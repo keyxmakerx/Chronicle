@@ -78,11 +78,16 @@ templ pageMoreMenu(cc *campaigns.CampaignContext, entity *Entity, csrfToken stri
 					role="menuitem"
 					class="pe-mi"
 					tabindex="-1"
-					hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/history", cc.Campaign.ID, entity.ID) }
-					hx-target="#page-history-slot"
+					if sheetHistoryOn(ctx) {
+						hx-get={ sheetHistoryURL(cc.Campaign.ID, entity.ID) }
+						hx-target="#sheet-history-slot"
+					} else {
+						hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/history", cc.Campaign.ID, entity.ID) }
+						hx-target="#page-history-slot"
+					}
 				>
-					<span>Page history</span>
-					<small>Earlier versions</small>
+					<span>History</span>
+					<small>Earlier versions, and a way back</small>
 				</button>
 			}
 			@sheetHistoryButton(cc, entity, "pe-mi", true)

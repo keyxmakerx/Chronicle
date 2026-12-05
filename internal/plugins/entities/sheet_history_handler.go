@@ -143,9 +143,14 @@ type SheetHistoryView struct {
 	EntityName string
 	Rows       []SheetHistoryRowView
 	Director   bool
-	Access     map[string]SheetHistoryAccess
-	Note       string
-	Now        time.Time
+	// Words is whether this person may also read the page's words history
+	// (Scribes and up), so the drawer offers that tab.
+	Words  bool
+	Access map[string]SheetHistoryAccess
+	// Still drops the slide-in, for a drawer reached by its tab.
+	Still bool
+	Note  string
+	Now   time.Time
 }
 
 // SheetHistoryRowView is one change as the drawer shows it.
@@ -212,7 +217,7 @@ func (h *Handler) sheetHistoryView(ctx context.Context, cc *campaigns.CampaignCo
 	}
 	out := SheetHistoryView{
 		CampaignID: cc.Campaign.ID, EntityID: entity.ID, EntityName: entity.Name,
-		Director: v.director, Now: time.Now(),
+		Director: v.director, Now: time.Now(), Words: cc.MemberRole >= campaigns.RoleScribe,
 	}
 	if v.director {
 		if out.Access, err = h.sheetHistory.Access(ctx, cc.Campaign.ID); err != nil {
@@ -298,6 +303,7 @@ func (h *Handler) SheetHistory(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	view.Still = c.QueryParam("tab") == "1"
 	if n, _ := strconv.Atoi(c.QueryParam("skipped")); n > 0 {
 		view.Note = fmt.Sprintf("Put back. %s changed again since, so %s left as %s.",
 			pluralWord(n, "One part", fmt.Sprintf("%d parts", n)), pluralWord(n, "it was", "they were"), pluralWord(n, "it is", "they are"))

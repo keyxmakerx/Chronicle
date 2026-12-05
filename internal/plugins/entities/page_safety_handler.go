@@ -128,6 +128,10 @@ func (h *PageSafetyHandler) History(c *echo.Context) error {
 		ViewerID:   auth.GetUserID(c),
 		Roles:      h.roleLabels(c, cc.Campaign.ID),
 		Now:        time.Now(),
+		// Only a link from the sheet's changes asks for the tab back; the
+		// sheet history route checks access itself.
+		SheetTab: c.QueryParam("sheet") == "1",
+		Still:    c.QueryParam("sheet") == "1" || c.QueryParam("v") != "",
 	}
 	return middleware.Render(c, http.StatusOK, HistoryPanel(data))
 }

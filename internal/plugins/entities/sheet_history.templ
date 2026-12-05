@@ -57,9 +57,10 @@ templ sheetHistorySlot(cc *campaigns.CampaignContext, entity *Entity) {
 	}
 }
 
-// sheetHistoryButton opens the drawer, beside the page's History button.
+// sheetHistoryButton opens the drawer for someone below Scribe who has sheet
+// history: Scribes and up reach it through the one History button.
 templ sheetHistoryButton(cc *campaigns.CampaignContext, entity *Entity, class string, menuItem bool) {
-	if sheetHistoryOn(ctx) {
+	if sheetHistoryOn(ctx) && cc.MemberRole < campaigns.RoleScribe {
 		<button
 			type="button"
 			class={ class }
@@ -85,13 +86,22 @@ templ sheetHistoryButton(cc *campaigns.CampaignContext, entity *Entity, class st
 // can still be undone leads with the Undo button; other rows offer theirs
 // quietly. Only the Director team sees who else may open it.
 templ SheetHistoryDrawer(v SheetHistoryView) {
-	<section id="sheet-history" class="shx" role="dialog" aria-modal="false" aria-labelledby="shx-title" data-sheet-history>
+	<section id="sheet-history" class={ "shx", templ.KV("is-still", v.Still) } role="dialog" aria-modal="false" aria-labelledby="shx-title" data-sheet-history>
 		<header class="shx-head">
-			<h2 id="shx-title">{ v.EntityName } &middot; sheet history</h2>
-			<button type="button" class="shx-x" aria-label="Close sheet history" title="Close" data-shx-close>
+			<h2 id="shx-title">
+				if v.Words {
+					{ v.EntityName } &middot; history
+				} else {
+					{ v.EntityName } &middot; sheet history
+				}
+			</h2>
+			<button type="button" class="shx-x" aria-label="Close history" title="Close" data-shx-close>
 				<i class="fa-solid fa-xmark"></i>
 			</button>
 		</header>
+		if v.Words {
+			@historyTabs(v.CampaignID, v.EntityID, "sheet", "#sheet-history")
+		}
 		<div class="shx-body">
 			if v.Note != "" {
 				<p class="shx-note" role="status">{ v.Note }</p>
@@ -104,7 +114,12 @@ templ SheetHistoryDrawer(v SheetHistoryView) {
 					@sheetHistoryRow(v, r, i == 0 && r.Taken > 0 && r.CanUndo)
 				}
 			</ol>
-			<p class="shx-foot">Every change to the sheet is kept for 60 days, and the last 100 however old. The words of the page keep their own history.</p>
+			<p class="shx-foot">
+				Every change to the sheet is kept for 60 days, and the last 100 however old.
+				if v.Words {
+					The words of the page are under Words.
+				}
+			</p>
 			if v.Director {
 				@sheetHistoryAccessBox(v)
 			}
@@ -213,4 +228,33 @@ templ sheetAccessRow(v SheetHistoryView, audience, label, help string) {
 			<option value="always" selected?={ sheetAccessWord(v, audience) == "always" }>Always</option>
 		</select>
 	</form>
+}
+
+// historyTabs switches the History side bar between the sheet's changes and
+// the page's words. Each tab swaps the drawer it sits in for the other one.
+templ historyTabs(campaignID, entityID, on, self string) {
+	<nav class="shx-tabs" aria-label="History of">
+		<button
+			type="button"
+			class={ "shx-tab", templ.KV("is-on", on == "sheet") }
+			if on == "sheet" {
+				aria-current="true"
+			} else {
+				hx-get={ sheetHistoryURL(campaignID, entityID) + "?tab=1" }
+				hx-target={ self }
+				hx-swap="outerHTML"
+			}
+		>Sheet</button>
+		<button
+			type="button"
+			class={ "shx-tab", templ.KV("is-on", on == "words") }
+			if on == "words" {
+				aria-current="true"
+			} else {
+				hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/history?sheet=1", campaignID, entityID) }
+				hx-target={ self }
+				hx-swap="outerHTML"
+			}
+		>Words</button>
+	</nav>
 }

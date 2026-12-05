@@ -1,6 +1,7 @@
 package entities
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -606,5 +608,55 @@ func TestSheetHistoryHandler_PlayerPutBackMeetsTheirLimits(t *testing.T) {
 	}
 	if !strings.Contains(out, "couldn") {
 		t.Errorf("held note missing: %s", out)
+	}
+}
+
+// TestHistorySideBar: Scribes and up have one History button. With sheet
+// history it opens the side bar on the sheet's changes, which has a Words tab;
+// the page's words open in the same side bar, never a box in the page, and
+// carry the Sheet tab back only when reached from it.
+func TestHistorySideBar(t *testing.T) {
+	ent := &Entity{ID: "e1", CampaignID: "c1", Name: "Tyne"}
+	render := func(c templ.Component, ctx context.Context) string {
+		var buf bytes.Buffer
+		if err := c.Render(ctx, &buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	on := withSheetHistoryOn(context.Background(), true)
+	off := withSheetHistoryOn(context.Background(), false)
+
+	dm := foldTestCC(campaigns.RoleOwner)
+	if got := render(entityHistoryButton(dm, ent, "b"), on); !strings.Contains(got, `hx-get="/campaigns/c1/entities/e1/sheet-history"`) {
+		t.Errorf("History should open the sheet's changes: %s", got)
+	}
+	if got := render(entityHistoryButton(dm, ent, "b"), off); !strings.Contains(got, `hx-get="/campaigns/c1/entities/e1/history"`) {
+		t.Errorf("without sheet history, History opens the words: %s", got)
+	}
+	if got := render(sheetHistoryButton(dm, ent, "b", false), on); strings.Contains(got, "Sheet history") {
+		t.Error("a Director gets one History button, not a second Sheet history one")
+	}
+	if got := render(sheetHistoryButton(foldTestCC(campaigns.RolePlayer), ent, "b", false), on); !strings.Contains(got, "Sheet history") {
+		t.Error("a player with sheet history keeps its button")
+	}
+
+	drawer := render(SheetHistoryDrawer(SheetHistoryView{CampaignID: "c1", EntityID: "e1", EntityName: "Tyne", Words: true}), context.Background())
+	if !strings.Contains(drawer, "shx-tabs") || !strings.Contains(drawer, "/history?sheet=1") {
+		t.Errorf("the sheet's changes should offer the Words tab: %s", drawer)
+	}
+	if got := render(SheetHistoryDrawer(SheetHistoryView{CampaignID: "c1", EntityID: "e1"}), context.Background()); strings.Contains(got, "shx-tabs") {
+		t.Error("a player can't read the words, so no tabs")
+	}
+
+	words := HistoryPanelData{CampaignID: "c1", Entity: ent, Versions: []VersionView{{ID: "v1"}, {ID: "v2"}}}
+	got := render(HistoryPanel(words), context.Background())
+	if !strings.Contains(got, `class="shx"`) || strings.Contains(got, "card") || strings.Contains(got, "onclick") || strings.Contains(got, "shx-tabs") {
+		t.Errorf("the words should open as the side bar, with no tabs of their own: %s", got)
+	}
+	words.SheetTab, words.Still = true, true
+	got = render(HistoryPanel(words), context.Background())
+	if !strings.Contains(got, "shx-tabs") || !strings.Contains(got, "is-still") || !strings.Contains(got, "?v=v2&amp;sheet=1") {
+		t.Errorf("reached from the sheet, the words carry the tab back: %s", got)
 	}
 }
