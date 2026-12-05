@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/gob"
 	"fmt"
 	"strconv"
@@ -109,17 +110,19 @@ func readSchema(ctx context.Context, q interface {
 		return s, err
 	}
 	keys, err := q.QueryContext(ctx, `
-		SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
-		FROM information_schema.KEY_COLUMN_USAGE
-		WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL
-		ORDER BY TABLE_NAME, COLUMN_NAME`)
+		SELECT k.TABLE_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.DELETE_RULE
+		FROM information_schema.KEY_COLUMN_USAGE k
+		JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+		  ON r.CONSTRAINT_SCHEMA = k.TABLE_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME
+		WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME IS NOT NULL
+		ORDER BY k.TABLE_NAME, k.COLUMN_NAME`)
 	if err != nil {
 		return s, fmt.Errorf("reading foreign keys: %w", err)
 	}
 	defer keys.Close()
 	for keys.Next() {
 		var k foreignKey
-		if err := keys.Scan(&k.Table, &k.Column, &k.RefTable, &k.RefColumn); err != nil {
+		if err := keys.Scan(&k.Table, &k.Column, &k.RefTable, &k.RefColumn, &k.OnDelete); err != nil {
 			return s, err
 		}
 		s.Keys = append(s.Keys, k)
@@ -136,7 +139,7 @@ func capture(ctx context.Context, db *sql.DB, campaignID string, now time.Time) 
 		return nil, err
 	}
 	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ"); err != nil {
+	if _, err := conn.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); err != nil {
 		return nil, err
 	}
 	if _, err := conn.ExecContext(ctx, "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY"); err != nil {
@@ -200,13 +203,28 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 	if _, err := conn.ExecContext(ctx, "SET SESSION foreign_key_checks = 0"); err != nil {
 		return err
 	}
-	defer conn.ExecContext(context.WithoutCancel(ctx), "SET SESSION foreign_key_checks = 1") //nolint:errcheck // the connection is closed next
+	defer func() {
+		// A pooled connection must never go back with key checks off; if
+		// switching them on fails, the connection is thrown away instead.
+		if _, err := conn.ExecContext(context.WithoutCancel(ctx), "SET SESSION foreign_key_checks = 1"); err != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+	}()
 
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+
+	keep, err := readKept(ctx, tx, info, plan, campaignID)
+	if err != nil {
+		return err
+	}
+	refs, err := readReferenced(ctx, tx, info, plan, campaignID)
+	if err != nil {
+		return err
+	}
 
 	for i := len(plan.Tables) - 1; i >= 0; i-- {
 		t := plan.Tables[i]
@@ -234,12 +252,30 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 		}
 	}
 
+	if err := settleReferences(ctx, tx, campaignID, refs); err != nil {
+		return err
+	}
+	if err := putKeptBack(ctx, tx, keep); err != nil {
+		return err
+	}
+
+	var nowSettings sql.NullString
+	if err := tx.QueryRowContext(ctx, "SELECT settings FROM campaigns WHERE id = ? FOR UPDATE", campaignID).Scan(&nowSettings); err != nil {
+		return fmt.Errorf("reading the campaign's settings: %w", err)
+	}
 	sets := make([]string, 0, len(campaignRowColumns))
 	args := make([]any, 0, len(campaignRowColumns)+1)
 	for _, name := range campaignRowColumns {
 		v, ok := snap.Campaign[name]
 		if !ok {
 			continue
+		}
+		if name == "settings" {
+			merged, err := mergeSettings(v, nowSettings)
+			if err != nil {
+				return err
+			}
+			v = merged
 		}
 		sets = append(sets, "`"+name+"` = ?")
 		args = append(args, cellArg(v))
@@ -315,7 +351,12 @@ func cellArg(c cell) any {
 	return c.V
 }
 
-func readRows(ctx context.Context, conn *sql.Conn, query string, args []any, width int) ([][]cell, error) {
+// querier is a connection or transaction.
+type querier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func readRows(ctx context.Context, conn querier, query string, args []any, width int) ([][]cell, error) {
 	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

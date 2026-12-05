@@ -32,10 +32,22 @@ type Activity struct {
 	Href, HrefWord string
 }
 
+// Viewer is who is reading the change list. Changes to a page the viewer
+// cannot see are left out, so the list never names a hidden page.
+type Viewer struct {
+	UserID string
+	// Role is the campaign role pages are checked against (a co-DM counts
+	// as owner for dm-only pages, not for someone's private page).
+	Role int
+	// Owner skips the check: the owner sees every page.
+	Owner bool
+}
+
 // ActivitySource lists a campaign's recent changes, newest first, from every
-// record that keeps them (the activity log and sheet history).
+// record that keeps them (the activity log and sheet history). More reports
+// that older changes were left out.
 type ActivitySource interface {
-	Recent(ctx context.Context, campaignID string, limit int) ([]Activity, error)
+	Recent(ctx context.Context, campaignID string, viewer Viewer, limit int) (acts []Activity, more bool, err error)
 }
 
 // Member is a campaign member the Director can give the history to.
@@ -133,14 +145,18 @@ func (h *Handler) Page(c *echo.Context) error {
 	if v.Rewinds, err = h.svc.repo.Rewinds(ctx, cc.Campaign.ID, 50); err != nil {
 		return err
 	}
-	if h.activity != nil {
-		if v.Activity, err = h.activity.Recent(ctx, cc.Campaign.ID, activityLimit); err != nil {
+	// The change list is the Director team's: it is the activity log, which
+	// only they read. Members they let in see the save points.
+	more := false
+	if h.activity != nil && v.Director {
+		viewer := Viewer{UserID: auth.GetUserID(c), Role: cc.VisibilityRole(), Owner: cc.MemberRole >= campaigns.RoleOwner}
+		if v.Activity, more, err = h.activity.Recent(ctx, cc.Campaign.ID, viewer, activityLimit); err != nil {
 			return err
 		}
 	}
 	v.Selected = pickSavePoint(v.Points, c.QueryParam("point"))
 	if v.Selected != nil {
-		v.Since = changesSince(v.Activity, v.Selected.CreatedAt)
+		v.Since = changesSince(v.Activity, v.Selected.CreatedAt, more)
 	}
 	if v.Director {
 		if v.Grants, err = h.svc.repo.Grants(ctx, cc.Campaign.ID); err != nil {
@@ -175,20 +191,26 @@ func pickSavePoint(points []SavePoint, id string) *SavePoint {
 }
 
 // SinceCount is what going back to a save point would undo, as far as the
-// records show.
+// records read show. AtLeast marks a count cut short: the list read did not
+// reach back to the save point.
 type SinceCount struct {
-	Total  int
-	ByArea map[string]int
+	Total   int
+	ByArea  map[string]int
+	AtLeast bool
 }
 
-func changesSince(acts []Activity, at time.Time) SinceCount {
+func changesSince(acts []Activity, at time.Time, more bool) SinceCount {
 	out := SinceCount{ByArea: map[string]int{}}
+	reached := false
 	for _, a := range acts {
 		if a.At.After(at) {
 			out.Total++
 			out.ByArea[a.Area]++
+		} else {
+			reached = true
 		}
 	}
+	out.AtLeast = more && !reached
 	return out
 }
 

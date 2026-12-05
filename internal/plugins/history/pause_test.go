@@ -45,6 +45,7 @@ func TestPauseGate(t *testing.T) {
 		{"the History page passes", "GET", "/campaigns/c1/history", nil, 200, "through", ""},
 		{"its progress check passes", "GET", "/campaigns/c1/history/status", nil, 200, "through", ""},
 		{"a write on the History page does not", "POST", "/campaigns/c1/history/save-points", nil, 503, "", ""},
+		{"an id in capitals is still closed", "POST", "/campaigns/C1/entities/e1", nil, 503, "", ""},
 		{"another campaign carries on", "GET", "/campaigns/c2/entities/e1", nil, 200, "through", ""},
 		{"the rest of the site carries on", "GET", "/account", nil, 200, "through", ""},
 	}

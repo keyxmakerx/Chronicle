@@ -140,17 +140,20 @@ templ savePointPanel(v PageView, sp *SavePoint) {
 			@components.Date(sp.CreatedAt.In(v.Loc), timeutil.DateWithTime)
 		</p>
 		<p class="ch-th">Holds { plural(sp.Pages, "page", "pages") } and { plural(sp.Maps, "map", "maps") }.</p>
-		if v.Since.Total == 0 {
-			<p>No changes are recorded since then.</p>
-		} else {
-			<p>Going back undoes <b>{ plural(v.Since.Total, "recorded change", "recorded changes") }</b> made since then:</p>
-			<p class="ch-sm">{ sinceLine(v.Since) }</p>
-		}
 		if v.Director {
+			if v.Since.Total == 0 {
+				<p>No changes are recorded since then.</p>
+			} else if v.Since.AtLeast {
+				<p>Going back undoes <b>more than { plural(v.Since.Total, "recorded change", "recorded changes") }</b> made since then. The newest are:</p>
+				<p class="ch-sm">{ sinceLine(v.Since) }</p>
+			} else {
+				<p>Going back undoes <b>{ plural(v.Since.Total, "recorded change", "recorded changes") }</b> made since then:</p>
+				<p class="ch-sm">{ sinceLine(v.Since) }</p>
+			}
 			<div class="ch-note">
 				Chronicle first saves the campaign as it is now, as <b>“Before going back”</b>, so you can return.
 				<br/><br/>
-				Players and Foundry pause for about a minute while it happens. Everyone’s notes stay as they are, and so do pictures.
+				Players and Foundry pause for about a minute while it happens. Everyone’s notes stay as they are, and so do pictures, members, co-DMs and who may see each page.
 			</div>
 			<details class="ch-step">
 				<summary class="btn-primary text-sm ch-wide">Go back to this save point</summary>
@@ -225,7 +228,7 @@ templ accessBox(v PageView) {
 					</select>
 					<button class="btn-secondary text-sm" type="submit">Let them in</button>
 				</form>
-				<p class="ch-th">They can look at the history and make save points. Only the DM and co-DMs can go back.</p>
+				<p class="ch-th">They see the save points and can make one. Only the DM and co-DMs see the list of changes and can go back.</p>
 			</details>
 		}
 	</section>

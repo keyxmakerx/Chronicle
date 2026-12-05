@@ -56,6 +56,7 @@ func NewPause() *Pause {
 // Begin closes a campaign. It returns false if it was already closed, so two
 // presses of Go back never run twice.
 func (p *Pause) Begin(campaignID string) bool {
+	campaignID = strings.ToLower(campaignID)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.paused[campaignID] {
@@ -67,6 +68,7 @@ func (p *Pause) Begin(campaignID string) bool {
 
 // End opens a campaign again.
 func (p *Pause) End(campaignID string) {
+	campaignID = strings.ToLower(campaignID)
 	p.mu.Lock()
 	delete(p.paused, campaignID)
 	p.mu.Unlock()
@@ -79,13 +81,14 @@ func (p *Pause) Paused(campaignID string) bool {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.paused[campaignID]
+	return p.paused[strings.ToLower(campaignID)]
 }
 
 // WaitIdle waits until no request for the campaign is still running, or until
 // max has passed. A request that slipped in just before the close finishes
 // before anything is put back, so its write is not lost halfway.
 func (p *Pause) WaitIdle(ctx context.Context, campaignID string, max time.Duration) bool {
+	campaignID = strings.ToLower(campaignID)
 	deadline := time.Now().Add(max)
 	for {
 		p.mu.Lock()
@@ -105,15 +108,17 @@ func (p *Pause) WaitIdle(ctx context.Context, campaignID string, max time.Durati
 	}
 }
 
-// campaignOf returns the campaign a request is for, or "".
+// campaignOf returns the campaign a request is for, or "". Ids are matched
+// without regard to case, as the database matches them, so an id typed in
+// capitals is still closed.
 func campaignOf(r *http.Request) string {
 	path := r.URL.Path
 	if path == "/ws" {
-		return r.URL.Query().Get("campaign")
+		return strings.ToLower(r.URL.Query().Get("campaign"))
 	}
 	for _, re := range campaignInPath {
 		if m := re.FindStringSubmatch(path); m != nil {
-			return m[1]
+			return strings.ToLower(m[1])
 		}
 	}
 	return ""

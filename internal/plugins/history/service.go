@@ -20,6 +20,10 @@ const gameNightKept = 8
 // maxNameLen bounds a save point's name.
 const maxNameLen = 120
 
+// maxYours is how many save points people may keep in one campaign; past it
+// they delete one first. Each is a whole copy of the campaign.
+const maxYours = 100
+
 // Hooks are the app-side steps around going back that this package cannot see
 // itself: closing live connections, telling Foundry to reload, and dropping
 // cached answers built from the old rows.
@@ -45,6 +49,9 @@ type Service struct {
 	// running holds the rewinds in progress, by campaign, for the progress check.
 	mu      sync.Mutex
 	running map[string]*Progress
+	// making holds the campaigns a save point is being made for: one at a
+	// time each, as every copy reads the whole campaign into memory.
+	making map[string]bool
 }
 
 // Progress is how going back is getting on, for the Director's page.
@@ -81,6 +88,36 @@ func (s *Service) MakeSavePoint(ctx context.Context, campaignID, name, kind, use
 	}
 	if len([]rune(name)) > maxNameLen {
 		name = string([]rune(name)[:maxNameLen])
+	}
+	s.mu.Lock()
+	if s.making == nil {
+		s.making = map[string]bool{}
+	}
+	if s.making[campaignID] {
+		s.mu.Unlock()
+		return nil, apperror.NewConflict("A save point is being made right now. Try again in a moment.")
+	}
+	s.making[campaignID] = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.making, campaignID)
+		s.mu.Unlock()
+	}()
+	if kind == KindYours {
+		points, err := s.repo.SavePoints(ctx, campaignID)
+		if err != nil {
+			return nil, err
+		}
+		n := 0
+		for _, p := range points {
+			if p.Kind == KindYours {
+				n++
+			}
+		}
+		if n >= maxYours {
+			return nil, apperror.NewConflict(fmt.Sprintf("This campaign keeps %d save points already. Delete one you no longer need first.", maxYours))
+		}
 	}
 	now := s.now()
 	snap, err := capture(ctx, s.db, campaignID, now)

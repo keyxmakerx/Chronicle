@@ -36,6 +36,11 @@ var notSaved = map[string]bool{
 	"ai_connection_requests": true, "ai_campaign_access": true, "ai_note_access": true,
 	"notes_app_grants": true, "campaign_storage_limits": true,
 	"session_calendar_feed_tokens": true, "session_calendar_feed_settings": true,
+	// Who may see or use one thing: a page, a tag, a group, a stash, a deck,
+	// a tracker, a shared design.
+	"entity_permissions": true, "tag_permissions": true, "campaign_group_members": true,
+	"stash_viewers": true, "design_share_owners": true, "deck_players": true,
+	"tracker_players": true,
 
 	// The link between Chronicle and Foundry. It names things on both sides;
 	// after going back Foundry reloads from Chronicle through it.
@@ -72,6 +77,27 @@ var keptAsIs = map[string]bool{
 	"entity_notes": true, "armory_hero_notes": true,
 }
 
+// keptColumns are columns that stay as they are now on every row that exists
+// both now and in the save point: who may see the row, and what players
+// wrote on it. Going back returns a page's words, not a secret the Director
+// has since hidden again, and never erases a player's notes. A row deleted
+// since comes back as it was; a row made since goes.
+var keptColumns = map[string]bool{
+	"visibility": true, "visibility_rules": true, "visibility_override": true,
+	"prior_visibility": true, "is_private": true, "dm_only": true, "hidden": true,
+	"is_visible": true, "shared": true, "owner_user_id": true,
+	"link_on": true, "link_token": true,
+	"player_notes": true, "player_notes_html": true,
+}
+
+// keptSettings are the campaign settings going back leaves as they are now:
+// who is a co-DM, who was removed, the owner's handover choice, what new pages
+// start as, and the game system (like add-ons, a feature turned on).
+var keptSettings = []string{
+	"dm_grant_ids", "removed_member_ids", "handover_after_months",
+	"default_visibility", "system_id",
+}
+
 // campaignRowColumns are the columns of the campaign's own row that going back
 // puts back: its words and its look. Its address, access and owner stay.
 var campaignRowColumns = []string{
@@ -89,6 +115,9 @@ type column struct {
 // foreignKey is one column that points at another table's column.
 type foreignKey struct {
 	Table, Column, RefTable, RefColumn string
+	// OnDelete is the key's delete rule: CASCADE, SET NULL, RESTRICT or NO
+	// ACTION.
+	OnDelete string
 }
 
 // schemaInfo is what the plan is built from, read from information_schema.

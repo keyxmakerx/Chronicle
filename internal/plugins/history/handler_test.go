@@ -98,9 +98,12 @@ func TestHistoryRows(t *testing.T) {
 		t.Errorf("dates tab should keep the save point and rewind beside its one change, got %v", kinds)
 	}
 
-	since := changesSince(v.Activity, now.Add(-2*time.Hour))
-	if since.Total != 1 || since.ByArea["page"] != 1 {
+	since := changesSince(v.Activity, now.Add(-2*time.Hour), true)
+	if since.Total != 1 || since.ByArea["page"] != 1 || since.AtLeast {
 		t.Errorf("changesSince = %+v", since)
+	}
+	if cut := changesSince(v.Activity[:1], now.Add(-2*time.Hour), true); !cut.AtLeast {
+		t.Error("a list that stops short of the save point should say the count is cut")
 	}
 	if got := sinceLine(SinceCount{ByArea: map[string]int{"page": 2, "sheet": 1}}); got != "1 sheet change · 2 page changes" {
 		t.Errorf("sinceLine = %q", got)

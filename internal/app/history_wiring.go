@@ -137,27 +137,55 @@ func areaOf(action string) string {
 	return area
 }
 
-func (s *historyActivity) Recent(ctx context.Context, campaignID string, limit int) ([]history.Activity, error) {
-	var out []history.Activity
-	for page := 1; len(out) < limit; page++ {
-		entries, _, err := s.audit.GetCampaignActivity(ctx, campaignID, page)
-		if err != nil {
-			return nil, err
+func (s *historyActivity) Recent(ctx context.Context, campaignID string, viewer history.Viewer, limit int) ([]history.Activity, bool, error) {
+	// canSee answers, once per page, whether the viewer may see it. A page
+	// that cannot be read (deleted since) is shown only to the owner.
+	seen := map[string]bool{}
+	canSee := func(entityID string) bool {
+		if viewer.Owner || entityID == "" {
+			return true
 		}
+		ok, done := seen[entityID]
+		if !done {
+			access, err := s.entities.CheckEntityAccess(ctx, entityID, viewer.Role, viewer.UserID)
+			ok = err == nil && access != nil && access.CanView
+			seen[entityID] = ok
+		}
+		return ok
+	}
+	var out []history.Activity
+	more := false
+	read := 0
+	for page := 1; read < limit; page++ {
+		entries, total, err := s.audit.GetCampaignActivity(ctx, campaignID, page)
+		if err != nil {
+			return nil, false, err
+		}
+		read += len(entries)
 		for _, e := range entries {
+			if e.EntityID != "" && audit.Area(e) == areaOf(audit.ActionEntityCreated) && !canSee(e.EntityID) {
+				continue
+			}
 			out = append(out, auditActivity(campaignID, e))
 		}
-		if len(entries) == 0 || page >= 20 {
+		if len(entries) == 0 {
 			break
+		}
+		if read >= limit {
+			more = total > read
 		}
 	}
 	if s.sheets != nil {
 		rows, err := s.sheets.RecentInCampaign(ctx, campaignID, limit)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
+		more = more || len(rows) >= limit
 		names := map[string]string{}
 		for _, r := range rows {
+			if !canSee(r.EntityID) {
+				continue
+			}
 			if _, ok := names[r.EntityID]; !ok {
 				names[r.EntityID] = ""
 				if e, err := s.entities.GetByID(ctx, r.EntityID); err == nil && e != nil {
@@ -167,7 +195,7 @@ func (s *historyActivity) Recent(ctx context.Context, campaignID string, limit i
 			out = append(out, sheetActivity(campaignID, r, names[r.EntityID]))
 		}
 	}
-	return out, nil
+	return out, more, nil
 }
 
 func auditActivity(campaignID string, e audit.AuditEntry) history.Activity {
