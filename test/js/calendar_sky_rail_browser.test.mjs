@@ -161,16 +161,19 @@ test('the sun saves its kind at once, and Escape or a press elsewhere puts the t
   await p.click('#cal5-sr-1');
   await p.waitForSelector('#cal5-skytray.open');
   await settle(p);
-  await p.click('#cal5-stage .day >> nth=20');
-  await p.waitForSelector('#cal5-skytray:not(.live)', { state: 'attached' });
-  assert.equal(await p.$eval('#cal5-skyrail', (r) => r.classList.contains('open')), false, 'a press elsewhere puts the menu away too');
-  // That press opened the day's card, and the Moons button puts it away
-  // again. Its film is slowed here, as a loaded machine slows it, so the
-  // card is still folding when Escape sends focus to the Moons button: the
-  // card ending must not pull focus back to itself or its day.
+  // The film is slowed from here, as a loaded machine slows it, so the day
+  // card this press opens is still folding when Escape sends focus to the
+  // Moons button: the card ending must not pull focus back to itself or its
+  // day. It is slowed while nothing moves, because an animation still
+  // waiting for its first frame when the speed changes can be given a start
+  // many seconds ahead and sit unplayed.
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Animation.enable');
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.25 });
+  await p.click('#cal5-stage .day >> nth=20');
+  await p.waitForSelector('#cal5-skytray:not(.live)', { state: 'attached' });
+  assert.equal(await p.$eval('#cal5-skyrail', (r) => r.classList.contains('open')), false, 'a press elsewhere puts the menu away too');
+  // That press opened the day's card, and the Moons button puts it away again.
   await menu(p);
   await p.focus('#cal5-sr-sun');
   await p.keyboard.press('Escape');
