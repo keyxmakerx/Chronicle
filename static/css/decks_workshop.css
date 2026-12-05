@@ -47,6 +47,12 @@
 .dkw-chip:hover { border-color: var(--color-accent); }
 .dkw-chip[aria-checked="true"], .dkw-chip[aria-pressed="true"] { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
 .dkw-chip .dk-sg { width: 0.9em; height: 0.9em; }
+/* the rune picker: the kind's sign first, then the twenty runes as square tiles in the kind's colour */
+.dkw-runes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dkw-rune { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: var(--shape-edge, 1px) solid transparent; border-radius: var(--shape-r-ctl); background: var(--color-bg-tertiary); cursor: pointer; }
+.dkw-rune:hover { border-color: var(--color-border); }
+.dkw-rune[aria-checked="true"] { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.dkw-rune .dk-sg { width: 26px; height: 26px; }
 
 /* The head. */
 .dkw-head { margin-bottom: 14px; }
@@ -376,6 +382,7 @@
 }
 @media (pointer: coarse), (max-width: 760px) {
   .dkw-word, .dkw-pick, .dkw-select, .dkw-chip, .dkw-btn { min-height: 44px; }
+  .dkw-rune { width: 44px; height: 44px; }
   .dkw-mark, .dkw-addsel, .dkw-when-s .dw-blank, .dkw-numblank, .dkw-textblank { min-height: 44px; }
   .dkw-rm { width: 44px; height: 44px; }
   .dkw-stepbtn { width: 44px; height: 44px; }
