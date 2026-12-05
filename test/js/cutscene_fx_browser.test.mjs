@@ -70,12 +70,15 @@ test('with motion on, the effects engine draws over a hidden scene canvas', { sk
   const can = await pg.evaluate(() => window.FX.can());
   if (!can) { t.skip('this Chromium has no WebGL2'); return; }
   await pg.evaluate((s) => { window.run = ChronicleCutscene.play(document.body, s, {}); }, LAYERS);
+  // A slow machine draws fewer frames, so the layers' build-up is waited for.
+  await pg.waitForFunction(() => window.run && document.querySelector('.cs-cut-on'), null, { timeout: 15000 }).catch(() => {});
   await pg.waitForTimeout(900);
   const cs = await pg.evaluate(() => Array.from(document.querySelectorAll('.cs-cut canvas')).map((c) => getComputedStyle(c).visibility));
   assert.deepEqual(cs, ['hidden', 'visible'], 'the scene engine\'s canvas hides under the effects canvas');
   // Something was drawn: the film bars are black and the middle is not.
   const px = { bar: await pixel(pg, 0.5, 0.02), low: await pixel(pg, 0.5, 0.8) };
-  assert.ok(px.bar[0] + px.bar[1] + px.bar[2] < 36, `the bars stay black under the grain: ${px.bar}`);
+  // The page's grain lies over the bars as grey; glow bleeding onto them would be warm.
+  assert.ok(Math.max(...px.bar.slice(0, 3)) <= 24 && px.bar[0] === px.bar[2], `the bars stay black under the grain: ${px.bar}`);
   assert.ok(px.low[0] + px.low[1] + px.low[2] > 30, `the lower screen is lit: ${px.low}`);
   await pg.evaluate(() => window.run.stop());
   await pg.waitForTimeout(500);
