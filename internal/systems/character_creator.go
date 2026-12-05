@@ -40,7 +40,14 @@ type CreatorStep struct {
 	Multi bool `json:"multi,omitempty"`
 	// Levels says this step's entries may carry a level table; see
 	// CreatorDef.Levels.
-	Levels *CreatorLevelsDef `json:"levels,omitempty"`
+	Levels *CreatorLevels `json:"levels,omitempty"`
+}
+
+// CreatorLevels is the levels hint checked against the preset: how many
+// levels the system has, and the sheet's own numbers a level may raise.
+type CreatorLevels struct {
+	Max   int            `json:"max"`
+	Stats []CreatorField `json:"stats"`
 }
 
 // CreatorPlan is everything the creator needs to draw its steps. Steps is
@@ -123,7 +130,9 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 			}
 			step.CountFrom = c.CountFrom
 			step.Multi = c.Multi
-			step.Levels = c.Levels
+			if c.Levels != nil {
+				step.Levels = &CreatorLevels{Max: c.Levels.Max, Stats: levelStats(preset, f.Key)}
+			}
 		}
 		plan.Steps = append(plan.Steps, step)
 		if len(plan.Steps) == maxCreatorSteps {

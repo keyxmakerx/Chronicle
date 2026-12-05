@@ -499,6 +499,9 @@ type CreatorDef struct {
 // CreatorLevelsDef is the levels hint on a creator step.
 type CreatorLevelsDef struct {
 	Max int `json:"max"`
+	// Stats names the number fields a level may raise, in the order to
+	// offer them. Empty offers every number field but the level itself.
+	Stats []string `json:"stats,omitempty"`
 }
 
 // MultiPickSeparator joins the picks of a Multi step in its field.

@@ -454,6 +454,26 @@ test('Levels: edit a give, add a choice, save: ids stay and the table is sent wh
   assert.deepEqual(levels[1], LV_TABLE()[1]);
 });
 
+test('Levels: an increase picks one of the sheet\'s numbers; an older table\'s unknown stat is shown, blocks Save, and is fixed by a pick', { skip }, async (t) => {
+  const plan = { ...PLAN, steps: [{ ...PLAN.steps[0], levels: { max: 10, stats: [{ key: 'stamina_max', label: 'Max Stamina' }, { key: 'might', label: 'Might' }] } }] };
+  const { pg, seen } = await lvOpen(t, { plan });
+  // The stored table raises "stamina", which this sheet does not hold.
+  assert.match(await pg.textContent(POP + ' .oe-problems'), /Level 1: the sheet has no number called “stamina”\. Pick the number to raise\./);
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), true);
+  await pg.locator(POP + ' .oe-lv__head').first().click();
+  const pick = pg.locator(POP + ' .oe-lv select[data-lvf="stat"]');
+  assert.equal(await pg.locator(POP + ' .oe-lv input[data-lvf="stat"]').count(), 0, 'no free text where the sheet names its numbers');
+  assert.deepEqual(await pick.locator('option').allTextContents(), ['Pick a number', 'Stamina (not on the sheet)', 'Max Stamina', 'Might']);
+  assert.equal(await pick.inputValue(), 'stamina');
+  await pick.selectOption('stamina_max');
+  assert.match(await pg.locator(POP + ' .oe-lv__head').first().textContent(), /\+2 Max Stamina/);
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), false);
+  await pg.click(POP + ' [data-act="save"]');
+  await pg.waitForFunction(() => document.querySelector('.oe-pop').hidden);
+  assert.deepEqual(seen.entry[0].body.properties.levels[0].gives[0], { id: 'g1abc123', kind: 'increase', stat: 'stamina_max', amount: 2 });
+  assert.deepEqual(seen.errors, []);
+});
+
 test('Levels: a missing name or too big a count blocks Save and says why', { skip }, async (t) => {
   const { pg } = await lvOpen(t);
   await pg.locator(POP + ' .oe-lv__head').first().click();

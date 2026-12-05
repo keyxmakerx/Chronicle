@@ -881,11 +881,24 @@
   // keystroke finds its place in the draft whatever the order on screen.
 
   function lvCount(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
-  function lvGiveText(g) {
+  function lvGiveText(g, stats) {
     if (g.kind === 'feature') return g.name.trim();
     if (g.kind === 'ability') return g.ab.name.trim();
     var s = OE.statWord(g.stat);
-    return '+' + g.amount + ' ' + (s ? words(s) : 'a stat');
+    return '+' + g.amount + ' ' + (s ? lvStatLabel(g.stat, stats || []) : 'a stat');
+  }
+  function lvStatLabel(stat, stats) {
+    var s = OE.statWord(stat), hit = stats.filter(function (st) { return st.key === s; })[0];
+    return hit ? hit.label : words(s);
+  }
+  // A picker of the sheet's numbers a level may raise. A stat the sheet lacks (an older table's) stays
+  // listed and selected, marked, so it is seen and changed, never dropped.
+  function lvStatPicker(g, at, stats) {
+    var cur = OE.statWord(g.stat), known = stats.some(function (st) { return st.key === cur; });
+    var opts = '<option value=""' + (cur ? '' : ' selected') + ' disabled>Pick a number</option>';
+    if (cur && !known) opts += '<option value="' + esc(cur) + '" selected>' + esc(words(cur)) + ' (not on the sheet)</option>';
+    opts += stats.map(function (st) { return '<option value="' + esc(st.key) + '"' + (st.key === cur ? ' selected' : '') + '>' + esc(st.label) + '</option>'; }).join('');
+    return '<select aria-label="Number to raise" data-lvf="stat"' + at + '>' + opts + '</select>';
   }
   function lvAskText(a) {
     return 'Choose ' + lvCount(a.count, a.kind);
@@ -900,8 +913,14 @@
   }
 
   // The folded row's line: the level, what it gives, what it asks.
+  // The numbers the open list's system lets a level raise; none when it
+  // names none, and the stat is then typed.
+  Entries.prototype.lvStats = function () {
+    var f = this.cur();
+    return (f && f.levels && f.levels.stats) || [];
+  };
   Entries.prototype.lvHeadHTML = function (r) {
-    var gives = r.gives.map(lvGiveText).filter(Boolean).join(', '), asks = r.asks.map(lvAskText).join('; ');
+    var stats = this.lvStats(), gives = r.gives.map(function (g) { return lvGiveText(g, stats); }).filter(Boolean).join(', '), asks = r.asks.map(lvAskText).join('; ');
     var counts = OE.levelHeading(r).split(' · ').slice(1).join(' · ');
     return '<span class="oe-lv__lv"><b class="oe-lv__n">' + esc(r.level === '' ? 'Level' : 'Level ' + r.level) + '</b><small class="oe-lv__c">' + esc(counts) + '</small></span>' +
       '<span class="oe-lv__g">' + (esc(gives) || '<i>Nothing yet</i>') + '</span><span class="oe-lv__a">' + (esc(asks) || '<i>None</i>') + '</span>';
@@ -917,11 +936,13 @@
       body = '<input aria-label="Feature name" data-lvf="name"' + at + ' maxlength="100" value="' + esc(g.name) + '" placeholder="Name, e.g. Storm Surge" autocomplete="off">' +
         '<textarea rows="2" aria-label="What the feature does" data-lvf="description"' + at + ' maxlength="2000" placeholder="What it does">' + esc(g.description) + '</textarea>';
     } else if (g.kind === 'increase') {
-      body = '<div class="oe-lv__two"><input aria-label="Stat to raise" data-lvf="stat"' + at + ' maxlength="40" value="' + esc(g.stat) + '" placeholder="Stat, e.g. stamina" autocomplete="off">' +
+      var stats = this.lvStats();
+      body = '<div class="oe-lv__two">' + (stats.length ? lvStatPicker(g, at, stats)
+        : '<input aria-label="Stat to raise" data-lvf="stat"' + at + ' maxlength="40" value="' + esc(g.stat) + '" placeholder="Stat, as the sheet names it" autocomplete="off">') +
         '<select aria-label="Raise it by" data-lvf="amount"' + at + '>' + lvNumbers(1, OE.LV_LIMIT.amount, g.amount) + '</select></div>';
     } else body = this.lvAbilityHTML(g.ab, pool);
     return '<div class="oe-lv__it"><div class="oe-lv__bar"><select aria-label="What it gives" data-lvf="gkind"' + at + '>' + lvOptions(OE.LV_GIVES, g.kind) + '</select>' +
-      '<button type="button" class="oe-rm" data-act="lvrmg"' + at + ' aria-label="Remove ' + esc(lvGiveText(g) || 'this give') + ' from level ' + esc(r.level) + '">×</button></div>' + body + '</div>';
+      '<button type="button" class="oe-rm" data-act="lvrmg"' + at + ' aria-label="Remove ' + esc(lvGiveText(g, this.lvStats()) || 'this give') + ' from level ' + esc(r.level) + '">×</button></div>' + body + '</div>';
   };
 
   Entries.prototype.lvOptionHTML = function (r, a, o, pool) {
@@ -1020,6 +1041,7 @@
   Entries.prototype.lvChange = function (el) {
     var at = this.lvFind(el), f = el.getAttribute('data-lvf'), v = el.value;
     if (f === 'amount' && at.give) at.give.amount = +v;
+    else if (f === 'stat' && at.give) at.give.stat = v;
     else if (f === 'count' && at.ask) at.ask.count = +v;
     else if (f === 'gkind' && at.give) at.give.kind = v;
     else if (f === 'akind' && at.ask) at.ask.kind = v;
@@ -1700,7 +1722,7 @@
       if (!f.levels) return 'This ' + lower(f.label) + ' list has no level table, so “levels” can’t be read in.';
       if (!Array.isArray(data.levels)) return '“levels” is a list of rows, each with a level, gives and asks.';
       lv = OE.levelsDraft(data.levels);
-      var lp = OE.levelProblems(lv, f.levels.max);
+      var lp = OE.levelProblems(lv, f.levels.max, f.levels.stats);
       if (lp.length) return 'The levels can’t be read in: ' + lp[0][0];
     }
     f.lists.forEach(function (l) { lists[l.key] = []; });

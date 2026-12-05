@@ -423,9 +423,75 @@ func newLevelID() string {
 func LevelsGuide() string {
 	return "A class may carry `" + EntryLevelsKey + "`, a list of rows, one per level 1 to 20 (each level once), each `{level, gives, asks}`. " +
 		"`gives` (up to 8 per level) is what the level hands the hero: `{kind: feature, name, description}`, `{kind: ability, ability: {...}}` (an ability object as above; these do not count toward the entry's ability limit) " +
-		"or `{kind: increase, stat: <a lowercase stat word such as might>, amount: 1 to 5}`. " +
+		"or `{kind: increase, stat: <the key of one of the character sheet's number fields, such as might; a stat the sheet lacks is refused>, amount: 1 to 5}`. " +
 		"`asks` (up to 4 per level) is what the hero chooses: `{kind: skill | language | perk, count, from: [words]}` or `{kind: feature, count, options: [{name, description}]}` or `{kind: ability, count, options: [{name, ability: {...}}]}`; " +
 		"`count` is 1 to 10 and no more than the words or options offered (40 at most). " +
 		"Leave out `id`: the server gives every give and ask a stable one and keeps it when you rewrite the table with the same level, kind and name. An ask has no name, so two asks of one kind at one level keep their ids by order: keep each ask's `id` when you reorder or remove asks. " +
 		"Any other key or kind is refused. The table has its own size limit (32 KB) apart from the rest of the entry."
+}
+
+// levelStats lists the number fields a level table on fieldKey's entries may
+// raise: the ones the step's levels hint names, in that order, else every
+// number field but the level itself. A name that is not one of the preset's
+// number fields is dropped, so an increase always lands on a real number.
+func levelStats(p *EntityPresetDef, fieldKey string) []CreatorField {
+	out := []CreatorField{}
+	if p == nil {
+		return out
+	}
+	numeric := map[string]FieldDef{}
+	var named []string
+	for _, f := range p.Fields {
+		if f.Type == "number" && f.Key != "level" {
+			numeric[f.Key] = f
+			named = append(named, f.Key)
+		}
+	}
+	for _, f := range p.Fields {
+		if f.Key == fieldKey && f.Creator != nil && f.Creator.Levels != nil && len(f.Creator.Levels.Stats) > 0 {
+			named = f.Creator.Levels.Stats
+		}
+	}
+	seen := map[string]bool{}
+	for _, k := range named {
+		f, ok := numeric[k]
+		if !ok || seen[k] {
+			continue
+		}
+		seen[k] = true
+		label := strings.TrimSpace(f.Label)
+		if label == "" {
+			label = k
+		}
+		out = append(out, CreatorField{Key: k, Label: label})
+	}
+	return out
+}
+
+// checkLevelStats refuses a level table whose increase names a stat the
+// sheet does not hold as a number: levelling would skip it without a word.
+// A table unchanged from stored rides along, as in validateEntryProperties,
+// and with no character preset to read there is nothing to check against.
+func checkLevelStats(preset *EntityPresetDef, fieldKey string, p, stored map[string]any) error {
+	v, ok := p[EntryLevelsKey]
+	if !ok || preset == nil || carried(v, stored, EntryLevelsKey) {
+		return nil
+	}
+	stats := levelStats(preset, fieldKey)
+	known := map[string]bool{}
+	labels := make([]string, 0, len(stats))
+	for _, f := range stats {
+		known[f.Key] = true
+		labels = append(labels, f.Label)
+	}
+	var err error
+	levelEntries(p, func(level int, section string, it map[string]any) {
+		if err != nil || section != "gives" || it["kind"] != "increase" {
+			return
+		}
+		if s, _ := it["stat"].(string); !known[s] {
+			err = apperror.NewValidation(fmt.Sprintf("Level %d: the sheet has no number called %q. Pick one of: %s.", level, s, strings.Join(labels, ", ")))
+		}
+	})
+	return err
 }

@@ -322,6 +322,39 @@ func TestLevels_UpdateKeepsIDs(t *testing.T) {
 	}
 }
 
+// An increase must name a number the sheet holds: an unknown stat is refused
+// on create and on a changed table, while a stored table saved unchanged
+// still rides along.
+func TestLevels_IncreaseNamesASheetNumber(t *testing.T) {
+	m := entryTestManifest()
+	m.EntityPresets[0].Fields = append(m.EntityPresets[0].Fields, FieldDef{Key: "stamina_max", Label: "Max Stamina", Type: "number"})
+	svc, repo := newEntrySvc(m)
+	ctx := context.Background()
+	raise := func(stat string, amount float64) map[string]any {
+		return lvlTable(lvlRow(2, []any{map[string]any{"kind": "increase", "stat": stat, "amount": amount}}, nil))
+	}
+	for _, stat := range []string{"stamina", "level", "ancestry"} {
+		_, err := svc.Create(ctx, "c1", dirActor, CreateSystemEntryInput{FieldKey: "ancestry", Name: "Bad " + stat, Properties: raise(stat, 1)})
+		if err == nil || !strings.Contains(err.Error(), "Max Stamina") {
+			t.Errorf("create with stat %q: err = %v, want a refusal naming the sheet's numbers", stat, err)
+		}
+	}
+	e, err := svc.Create(ctx, "c1", dirActor, CreateSystemEntryInput{FieldKey: "ancestry", Name: "Paladin", Properties: raise("stamina_max", 3)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, "c1", dirActor, e.ID, UpdateSystemEntryInput{Properties: patch.Of(raise("stamina", 3))}); err == nil {
+		t.Error("an update to an unknown stat was accepted")
+	}
+	// A table stored before the check keeps saving while it is left alone.
+	old := raise("stamina", 3)
+	fillLevelIDs(old, nil)
+	repo.rows[0].Properties = old
+	if _, err := svc.Update(ctx, "c1", dirActor, e.ID, UpdateSystemEntryInput{Summary: patch.Of("Holy."), Properties: patch.Of(copyProps(old))}); err != nil {
+		t.Errorf("an unchanged stored table was refused: %v", err)
+	}
+}
+
 func TestLevelsGuide(t *testing.T) {
 	g := LevelsGuide()
 	for _, want := range []string{EntryLevelsKey, "gives", "asks", "feature", "ability", "increase", "skill", "language", "perk", "options", "from", "count"} {

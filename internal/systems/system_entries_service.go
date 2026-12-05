@@ -408,6 +408,9 @@ func (s *systemEntryService) prepareCreate(ctx context.Context, campaignID strin
 	if !actor.IsDirector {
 		e.Properties = keepHidden(e.Properties, nil)
 	}
+	if err := checkLevelStats(characterPresetOf(m), e.FieldKey, e.Properties, nil); err != nil {
+		return nil, nil, err
+	}
 	if err := normalizeEntry(e); err != nil {
 		return nil, nil, err
 	}
@@ -594,6 +597,11 @@ func (s *systemEntryService) Update(ctx context.Context, campaignID string, acto
 	}
 	if !actor.IsDirector {
 		e.Properties = keepHidden(e.Properties, stored)
+	}
+	if m := s.manifestOrNil(ctx, campaignID); m != nil {
+		if err := checkLevelStats(characterPresetOf(m), e.FieldKey, e.Properties, stored); err != nil {
+			return nil, err
+		}
 	}
 	if err := normalizeEntryCarrying(e, stored); err != nil {
 		return nil, err

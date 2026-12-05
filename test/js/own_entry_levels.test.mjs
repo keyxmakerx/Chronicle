@@ -103,6 +103,12 @@ test('the problems say what the server would refuse', () => {
   assert.deepEqual(plain(bad([{ level: 1, gives: [{ kind: 'feature' }] }])), ['Level 1: a feature it gives needs a name.']);
   assert.deepEqual(plain(bad([{ level: 1, gives: [{ kind: 'increase', stat: ' ', amount: 1 }] }])), ['Level 1: a stat increase needs the stat’s name.']);
   assert.deepEqual(plain(bad([{ level: 1, gives: [{ kind: 'ability', ability: {} }] }])), ['Level 1: give the ability a name.']);
+  // When the system names the sheet's numbers, an increase raises one of them.
+  const STATS = [{ key: 'stamina_max', label: 'Max Stamina' }, { key: 'might', label: 'Might' }];
+  const picked = (stat) => plain(OE.levelProblems(OE.levelsDraft([{ level: 1, gives: [{ kind: 'increase', stat, amount: 1 }] }]), 10, STATS).map((p) => p[0]));
+  assert.deepEqual(picked('stamina_max'), []);
+  assert.deepEqual(picked(''), ['Level 1: pick the number the increase raises.']);
+  assert.deepEqual(picked('stamina'), ['Level 1: the sheet has no number called “stamina”. Pick the number to raise.']);
   assert.deepEqual(plain(bad([{ level: 1, asks: [{ kind: 'skill', count: 1, from: [] }] }])), ['Level 1: a choice of skills needs at least one to pick from.']);
   assert.deepEqual(plain(bad([{ level: 1, asks: [{ kind: 'perk', count: 3, from: ['A', 'B'] }] }])), ['Level 1: it asks for 3 but offers only 2.']);
   assert.deepEqual(plain(bad([{ level: 1, asks: [{ kind: 'feature', count: 1, options: [{ name: '' }] }] }])), ['Level 1: every option needs a name.']);

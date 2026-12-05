@@ -257,9 +257,12 @@ func TestCreatorPlanLevelsHint(t *testing.T) {
 	m := creatorTestManifest()
 	for i := range m.EntityPresets[0].Fields {
 		if m.EntityPresets[0].Fields[i].Key == "class" {
-			m.EntityPresets[0].Fields[i].Creator.Levels = &CreatorLevelsDef{Max: 10}
+			m.EntityPresets[0].Fields[i].Creator.Levels = &CreatorLevelsDef{Max: 10, Stats: []string{"stamina_max", "nope", "class", "might", "level", "might"}}
 		}
 	}
+	m.EntityPresets[0].Fields = append(m.EntityPresets[0].Fields,
+		FieldDef{Key: "level", Label: "Level", Type: "number"}, FieldDef{Key: "might", Label: "Might", Type: "number"},
+		FieldDef{Key: "speed", Type: "number"}, FieldDef{Key: "stamina_max", Label: "Max Stamina", Type: "number"})
 	svc := newTestChoiceService(t, creatorTestFiles, []*SystemManifest{m}, fakeAddons{"sys": true})
 	plan, err := svc.CreatorPlan(context.Background(), "c1")
 	if err != nil {
@@ -274,7 +277,14 @@ func TestCreatorPlanLevelsHint(t *testing.T) {
 		}
 	}
 	raw, _ := json.Marshal(plan.Steps)
-	if !strings.Contains(string(raw), `"levels":{"max":10}`) {
+	// Only the sheet's own numbers, in the order named: no text field, no
+	// unknown name, never the level itself, each once.
+	if !strings.Contains(string(raw), `"levels":{"max":10,"stats":[{"key":"stamina_max","label":"Max Stamina"},{"key":"might","label":"Might"}]}`) {
 		t.Errorf("not served as levels: %s", raw)
+	}
+	// With no names, every number but the level, labelled by key when unlabelled.
+	got := levelStats(&m.EntityPresets[0], "kit")
+	if len(got) != 3 || got[0].Key != "might" || got[1] != (CreatorField{Key: "speed", Label: "speed"}) || got[2].Key != "stamina_max" {
+		t.Errorf("default stats = %+v", got)
 	}
 }

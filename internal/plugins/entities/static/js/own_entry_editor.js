@@ -733,7 +733,7 @@
   function problems(d, f) {
     var out = [];
     if (!d.name.trim()) out.push(['Give it a name.', true, 'name']);
-    out = out.concat(abilityProblems(d), levelProblems(d.levels, f.levels && f.levels.max));
+    out = out.concat(abilityProblems(d), levelProblems(d.levels, f.levels && f.levels.max, f.levels && f.levels.stats));
     listsOf(d, f).forEach(function (l) {
       var items = d.lists[l.key] || [], seen = {}, total = 0;
       items.forEach(function (it) {
@@ -872,8 +872,11 @@
     return 0;
   }
   // What the server would refuse in the table, in plain words, as problems()
-  // lists them; all of these block a save.
-  function levelProblems(rows, max) {
+  // lists them; all of these block a save. stats, when the system names the
+  // sheet's numbers, are the only ones an increase may raise.
+  function levelProblems(rows, max, stats) {
+    var known = {}, any = !!(stats && stats.length);
+    (stats || []).forEach(function (st) { known[st.key] = true; });
     var out = [], top = Math.min(max || LV_LIMIT.rows, LV_LIMIT.rows), seen = {}, twice = {};
     var add = function (m) { out.push([m, true, 'levels']); };
     (rows || []).forEach(function (r) {
@@ -885,7 +888,8 @@
       r.gives.forEach(function (g) {
         if (['feature', 'ability', 'increase'].indexOf(g.kind) < 0) add(at + 'something it gives has a kind the table does not know: ' + String(g.kind) + '.');
         else if (g.kind === 'feature' && !g.name.trim()) add(at + 'a feature it gives needs a name.');
-        else if (g.kind === 'increase' && !statWord(g.stat)) add(at + 'a stat increase needs the stat’s name.');
+        else if (g.kind === 'increase' && !statWord(g.stat)) add(at + (any ? 'pick the number the increase raises.' : 'a stat increase needs the stat’s name.'));
+        else if (g.kind === 'increase' && any && !known[statWord(g.stat)]) add(at + 'the sheet has no number called “' + statWord(g.stat) + '”. Pick the number to raise.');
         else if (g.kind === 'ability') {
           var o = abilityProps(g.ab);
           if (!o || !String(o.name || '').trim()) add(at + 'give the ability a name.');
