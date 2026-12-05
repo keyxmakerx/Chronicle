@@ -11,8 +11,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/patch"
 )
 
-// Level-up statuses. LevelUpWaiting is reserved for the player flow, which
-// has nothing to wait on yet: TODO(#3025).
+// Level-up statuses. LevelUpWaiting is a player's checked picks waiting on
+// the Director; allowing or changing them is TODO(#3025).
 const (
 	LevelUpOpen      = "open"
 	LevelUpWaiting   = "waiting"
@@ -95,6 +95,18 @@ type LevelUpRepository interface {
 	// Live lists the campaign's open or waiting rows, one query on
 	// (campaign, status), so the party card can say a night is open.
 	Live(ctx context.Context, campaignID string) ([]LevelUpItem, error)
+
+	// Get reads one row with its night's extras and the player's picks, or
+	// nil, nil when the campaign has no such row.
+	Get(ctx context.Context, campaignID, id string) (*LevelUpRecord, error)
+	// LiveForHero is the hero's open or waiting row, or nil, nil.
+	LiveForHero(ctx context.Context, campaignID, entityID string) (*LevelUpRecord, error)
+	// Settle moves a row from one status to another, storing picks when
+	// given, only while it still has the status from, and says whether it did.
+	// That compare-and-set is what makes a double submit write once.
+	Settle(ctx context.Context, campaignID, id, from, to string, picks *LevelUpPicks) (bool, error)
+	// MarkLater records that the player put the story away.
+	MarkLater(ctx context.Context, campaignID, id string) error
 }
 
 // LevelUpMember is a campaign member an extra may be offered to.

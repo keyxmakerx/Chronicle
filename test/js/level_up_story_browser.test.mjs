@@ -1,0 +1,236 @@
+// level_up_story_browser.test.mjs: the player's level-up story
+// (static/js/widgets/level_up_story.js) in a real browser. The page body is the
+// real Go-rendered one, dumped by TestDumpLevelUpStoryForBrowser; its
+// stylesheet is the shipped static/css/level_up_story.css; a small fake server
+// answers the open, picks and later posts. It pins: only the first card showing
+// once the hold is taken; stepping forward and back; an ask's Next waiting for
+// its count and naming a single pick; Later posting and leaving; Finish posting
+// the picks and extras exactly; a story held in another window showing the quiet
+// line and no cards; the hold renewing; an arrow key stepping but never while
+// typing in a field; and the page leaving full-surface mode when it goes.
+
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { pw, chromePath, skip } from './_browser_env.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (p) => readFileSync(join(root, p), 'utf8');
+
+function storyHTML() {
+  const out = join(mkdtempSync(join(tmpdir(), 'lus-')), 'story.html');
+  const env = { ...process.env, DMS_STORY_OUT: out };
+  execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', '^TestDumpLevelUpStoryForBrowser$', '-count=1'],
+    { cwd: root, env, stdio: 'pipe' });
+  return readFileSync(out, 'utf8');
+}
+
+const TOKENS = `:root { --surface-bg: #fff; --surface-text: #1b1b1f; --surface-text-muted: #555; --surface-raised: #f1f1f4; --surface-border: #d4d4da; --color-accent: #6366f1;
+  --dur-large: 280ms; --ease-out: cubic-bezier(0.16, 1, 0.3, 1); }
+  *, *::before, *::after { box-sizing: border-box; } body { margin: 0; font: 16px/1.4 system-ui, sans-serif; }
+  .btn { padding: 8px 16px; border-radius: 8px; border: 1px solid #888; } .btn:disabled { opacity: .5; }`;
+
+let browser;
+after(async () => { if (browser) await browser.close(); });
+
+async function open(srv, motion = 'off') {
+  browser = browser || await pw.chromium.launch({ executablePath: chromePath });
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const body = `<!doctype html><html data-motion="${motion}"><head><meta charset="utf-8"><style>${TOKENS}</style>
+<link rel="stylesheet" href="/css/level_up_story.css"></head><body>
+<input id="outside" aria-label="outside">
+${srv.html}
+<script>
+var widgets = {};
+window.Chronicle = {
+  register: function (n, d) { widgets[n] = d; },
+  apiFetch: function (u, o) { o = o || {}; return fetch(u, { method: o.method, headers: { 'Content-Type': 'application/json' }, body: o.body && typeof o.body === 'object' ? JSON.stringify(o.body) : o.body }); }
+};
+</script><script src="/js/level_up_story.js"></script>
+<script>widgets['level-up-story'].init(document.querySelector('[data-widget="level-up-story"]'));</script></body></html>`;
+  await page.route('http://chronicle.test/**', async (r) => {
+    const req = r.request();
+    const path = new URL(req.url()).pathname;
+    srv.calls.push(req.method() + ' ' + path);
+    if (path === '/') return r.fulfill({ contentType: 'text/html', body });
+    if (path === '/js/level_up_story.js') return r.fulfill({ contentType: 'text/javascript', body: read('static/js/widgets/level_up_story.js') });
+    if (path === '/css/level_up_story.css') return r.fulfill({ contentType: 'text/css', body: read('static/css/level_up_story.css') });
+    if (path.endsWith('/open') && req.method() === 'POST') {
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ held: !!srv.held, heldBy: srv.held ? 'foundry' : '' }) });
+    }
+    if (path.endsWith('/picks') && req.method() === 'POST') {
+      srv.picks.push(JSON.parse(req.postData()));
+      if (srv.refuse) return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: 'Wren is already level 4.' }) });
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'waiting' }) });
+    }
+    if (path.endsWith('/later') && req.method() === 'POST') return r.fulfill({ status: 204, body: '' });
+    // Leaving the story is a navigation to the hero's page: answered, and noted.
+    if (path === '/campaigns/c1/entities/h1') { srv.left = true; return r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>hero</title>' }); }
+    return r.fulfill({ status: 404, body: '' });
+  });
+  if (srv.clock) await page.clock.install();
+  await page.goto('http://chronicle.test/');
+  page.done = async () => { await ctx.close(); assert.deepEqual(errors, [], 'the page threw'); };
+  return page;
+}
+
+const newSrv = (extra) => ({ html: storyHTML(), picks: [], calls: [], ...extra });
+const shownKind = (page) => page.evaluate(() => {
+  const c = Array.from(document.querySelectorAll('[data-lus-card]')).filter((e) => !e.hidden);
+  return c.length === 1 ? c[0].getAttribute('data-kind') : 'count:' + c.length;
+});
+const ready = (page) => page.waitForSelector('[data-lus][data-state="ready"]');
+const optIn = (page, kind, name) => page.locator(`[data-lus-card][data-kind="${kind}"]:not([hidden]) [data-lus-opt][data-name="${name}"]`);
+const nextBtn = (page) => page.locator('[data-lus-card]:not([hidden]) [data-lus-next]');
+
+test('story: opens by taking the hold, then shows only the first card', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  assert.ok(srv.calls.includes('POST /campaigns/c1/level-ups/lu1/open'));
+  assert.equal(await shownKind(page), 'recap');
+  assert.match(await page.textContent('[data-lus-card]:not([hidden]) h1'), /Level 4/);
+  assert.match(await page.textContent('[data-lus-fromto]'), /3\s*\S\s*4/);
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-full-surface')), true);
+  await page.done();
+});
+
+test('story: Next and Back step through every card, an ask waits for its pick', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  const order = [];
+  order.push(await shownKind(page));
+  await nextBtn(page).click(); order.push(await shownKind(page)); // numbers
+  await nextBtn(page).click(); order.push(await shownKind(page)); // ask a1
+  assert.equal(await nextBtn(page).isDisabled(), true, 'a choice cannot be skipped');
+  await optIn(page, 'ask', 'Lore').click();
+  assert.equal(await optIn(page, 'ask', 'Lore').getAttribute('aria-checked'), 'true');
+  assert.equal((await nextBtn(page).textContent()).trim(), 'Take Lore', 'a single pick names itself');
+  await optIn(page, 'ask', 'Alchemy').click();
+  assert.equal(await optIn(page, 'ask', 'Lore').getAttribute('aria-checked'), 'false', 'one answer: choosing another replaces it');
+  await nextBtn(page).click(); order.push(await shownKind(page)); // ask a2
+  await page.locator('[data-lus-card]:not([hidden]) [data-lus-back]').click();
+  assert.equal(await shownKind(page), 'ask');
+  assert.equal(await optIn(page, 'ask', 'Alchemy').getAttribute('aria-checked'), 'true', 'stepping back keeps the pick');
+  assert.deepEqual(order, ['recap', 'numbers', 'ask', 'ask']);
+  await page.done();
+});
+
+test('story: a two-pick ask holds at its count, and Finish posts every answer and extra', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  await nextBtn(page).click(); await nextBtn(page).click();
+  await optIn(page, 'ask', 'Lore').click(); await nextBtn(page).click();
+  await optIn(page, 'ask', 'Eye of the Gale').click(); await nextBtn(page).click();
+  // a3 wants two of three.
+  await optIn(page, 'ask', 'Ear').click();
+  assert.equal(await nextBtn(page).isDisabled(), true);
+  await optIn(page, 'ask', 'Eye').click();
+  await optIn(page, 'ask', 'Hand').click();
+  assert.equal(await optIn(page, 'ask', 'Hand').getAttribute('aria-checked'), 'false', 'a third pick is not taken');
+  await nextBtn(page).click();
+  assert.equal(await shownKind(page), 'gives');
+  await nextBtn(page).click();
+  assert.equal(await shownKind(page), 'extras');
+  await optIn(page, 'extras', 'Pat\'s boon').click();
+  await nextBtn(page).click();
+  assert.equal(await shownKind(page), 'finish');
+  assert.match(await page.textContent('[data-lus-card]:not([hidden]) .lus-lead'), /to your Director/);
+  await page.locator('[data-lus-finish]').click();
+  await page.waitForFunction(() => location.pathname === '/campaigns/c1/entities/h1');
+  assert.deepEqual(srv.picks, [{ asks: { a1: ['Lore'], a2: ['Eye of the Gale'], a3: ['Ear', 'Eye'] }, extras: ['Pat\'s boon'] }]);
+  await page.done();
+});
+
+test('story: a refused finish says why and posts nothing more', { skip }, async () => {
+  const srv = newSrv({ refuse: true });
+  const page = await open(srv);
+  await ready(page);
+  for (let i = 0; i < 2; i++) await nextBtn(page).click();
+  await optIn(page, 'ask', 'Lore').click(); await nextBtn(page).click();
+  await optIn(page, 'ask', 'Eye of the Gale').click(); await nextBtn(page).click();
+  await optIn(page, 'ask', 'Ear').click(); await optIn(page, 'ask', 'Eye').click(); await nextBtn(page).click();
+  await nextBtn(page).click(); await nextBtn(page).click();
+  await page.locator('[data-lus-finish]').click();
+  await page.waitForSelector('[data-lus-err]:not([hidden])');
+  assert.equal((await page.textContent('[data-lus-err]')).trim(), 'Wren is already level 4.');
+  assert.equal(await page.locator('[data-lus-finish]').isDisabled(), false, 'the player can try again');
+  assert.equal(srv.picks.length, 1);
+  await page.done();
+});
+
+test('story: Later posts and returns to the hero page', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  await page.locator('[data-lus-card]:not([hidden]) [data-lus-later]').click();
+  await page.waitForFunction(() => location.pathname === '/campaigns/c1/entities/h1');
+  assert.ok(srv.calls.includes('POST /campaigns/c1/level-ups/lu1/later'));
+  assert.equal(srv.picks.length, 0, 'Later saves nothing');
+  await page.done();
+});
+
+test('story: held in another window shows the quiet line and no cards', { skip }, async () => {
+  const srv = newSrv({ held: true });
+  const page = await open(srv);
+  await page.waitForSelector('[data-lus][data-state="held"]');
+  assert.match(await page.textContent('[data-lus-held]'), /This level-up is open in Foundry right now\./);
+  assert.equal(await page.locator('[data-lus-held]').isVisible(), true);
+  assert.equal(await page.locator('[data-lus-stage]').isVisible(), false);
+  assert.equal(await page.locator('[data-lus-opt]:visible').count(), 0, 'no picks');
+  await page.done();
+});
+
+test('story: arrows step, but never while typing in a field', { skip }, async () => {
+  const srv = newSrv();
+  const page = await open(srv);
+  await ready(page);
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await shownKind(page), 'numbers');
+  await page.focus('#outside');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await shownKind(page), 'numbers', 'a key typed in a field is the field\'s');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await shownKind(page), 'recap');
+  // An ask with nothing picked does not advance on the arrow.
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+  assert.equal(await shownKind(page), 'ask');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await shownKind(page), 'ask');
+  await page.done();
+});
+
+test('story: the hold is renewed while the page stays open', { skip }, async () => {
+  const srv = newSrv({ clock: true });
+  const page = await open(srv);
+  await ready(page);
+  const opens = () => srv.calls.filter((c) => c === 'POST /campaigns/c1/level-ups/lu1/open').length;
+  const before = opens();
+  await page.clock.runFor(31000);
+  await page.waitForTimeout(100);
+  assert.ok(opens() > before, 'no renewal after 31 seconds');
+  await page.done();
+});
+
+test('story: Calm fades and Off shows at once', { skip }, async () => {
+  for (const [motion, want] of [['calm', 'lus-fade'], ['off', 'none']]) {
+    const srv = newSrv();
+    const page = await open(srv, motion);
+    await ready(page);
+    const name = await page.evaluate(() => getComputedStyle(document.querySelector('[data-lus-card]:not([hidden])')).animationName);
+    assert.equal(name, want, motion);
+    await page.done();
+  }
+});

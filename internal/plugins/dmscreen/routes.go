@@ -63,6 +63,15 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/dm-screen/level-ups", h.StartLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
 	cg.POST("/dm-screen/level-ups/:lid/withdraw", h.WithdrawLevelUp, campaigns.RequireCapability(CanOpen, "the DM Screen is for the people running this campaign"))
 
+	// The player's level-up story and the card that offers it. Any member may
+	// reach the routes; the service answers 404 to everyone but the hero's own
+	// player, so a stranger learns nothing about a level-up.
+	cg.GET("/level-ups/card", h.LevelUpCard)
+	cg.GET("/level-ups/:lid", h.ShowLevelUp)
+	cg.POST("/level-ups/:lid/open", h.OpenLevelUp)
+	cg.POST("/level-ups/:lid/picks", h.PickLevelUp)
+	cg.POST("/level-ups/:lid/later", h.LaterLevelUp)
+
 	cg.GET("/player-screen", h.ShowPlayer, requirePlayers)
 	cg.GET("/player-screen/notes", h.ShowPlayerNote, requirePlayers)
 	cg.PUT("/player-screen/notes", h.SavePlayerNote, requirePlayers)

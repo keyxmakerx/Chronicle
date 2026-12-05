@@ -6972,6 +6972,12 @@ func (a *App) RegisterRoutes() {
 		// switch and the member list come from the campaigns service.
 		dmSources.LevelUps = dmscreen.NewLevelUpRepository(a.DB)
 		dmSources.LevelUpSettings = dmLevelUpSettingsAdapter{camps: campaignService}
+		// The player's story reads the hero and the class table and writes the
+		// finished level-up. TODO(#3018): set dmSources.LevelUpHold here once
+		// the hold lands; until then nothing stops two windows editing one
+		// level-up.
+		dmSources.LevelUpSheet = levelUpSheetAdapter{entities: entityService}
+		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc}
 	}
 	// The Homebrew drawer runs recipes' rules, so it needs the homebrew
 	// tables; its trackers section needs the trackers ones too.
@@ -7846,6 +7852,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "page-tabs", Scripts: []string{"/static/js/widgets/page_tabs.js"}},
 	{Name: "era-pages", Scripts: []string{"/static/js/widgets/era_pages.js"}},
 	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_levelup.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
+	{Name: "level-up-story", Scripts: []string{"/static/js/widgets/level_up_story.js"}},
 	{Name: "store", Scripts: []string{"/static/js/widgets/store.js"}},
 	{Name: "tile", Scripts: []string{"/static/js/widgets/tile.js"}},
 	{Name: "roll-tables-page", Scripts: []string{"/static/js/widgets/roll_tables_page.js"}},

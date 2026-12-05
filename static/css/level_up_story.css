@@ -1,0 +1,130 @@
+/* The player's level-up story (dmscreen/levelup_story.templ) and the card on
+   the hero's page that offers it. Colours, edges and timings come from the
+   shared tokens; the story is a Material surface, never paper. */
+
+.lus {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 9999);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.25rem 1rem 2rem;
+  overflow-y: auto;
+  /* The signed takeover is dark in both themes, so its text is light and its
+     cards (below) carry their own surface tokens. */
+  background: rgb(8 10 22 / 0.94);
+  color: #fff;
+}
+.lus[data-state="opening"] .lus-stage { visibility: hidden; }
+.lus[data-state="held"] .lus-stage { display: none; }
+
+.lus-progress {
+  display: flex;
+  gap: 0.5rem;
+  width: min(36rem, 100%);
+  margin: 0 0 2rem;
+  padding: 0;
+  list-style: none;
+}
+.lus-seg {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-border, #d4d4da);
+}
+.lus-seg[data-done="true"] { background: var(--color-accent, #6366f1); }
+
+.lus-held {
+  margin: 4rem 0 0;
+  font-size: 1.125rem;
+  text-align: center;
+  color: #fff;
+}
+.lus-held[hidden] { display: none; }
+
+.lus-stage {
+  margin-top: 6vh;
+  width: min(52rem, 100%);
+  text-align: center;
+  color: #fff;
+}
+
+.lus-card[hidden] { display: none; }
+.lus-card { animation: lus-settle var(--dur-large, 280ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+@keyframes lus-settle {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lus-fade { from { opacity: 0; } to { opacity: 1; } }
+html[data-motion="calm"] .lus-card { animation-name: lus-fade; }
+html[data-motion="off"] .lus-card { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lus-card { animation: none; } }
+
+.lus-eyebrow {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.lus-title { margin: 0 0 0.75rem; font-size: clamp(2rem, 5vw, 2.75rem); font-weight: 700; line-height: 1.1; }
+.lus-title:focus { outline: none; }
+.lus-fromto { margin: 0 0 0.5rem; font-size: 1.5rem; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.lus-lead { margin: 0 0 1.5rem; font-size: 1.125rem; opacity: 0.9; }
+
+.lus-numbers { display: grid; gap: 0.5rem; width: min(24rem, 100%); margin: 0 auto 1.5rem; padding: 0; list-style: none; }
+.lus-numbers li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+  padding: 0.5rem 0; border-bottom: 1px solid rgb(255 255 255 / 0.2);
+}
+.lus-num-label { font-weight: 600; }
+.lus-num-amount { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lus-num-change { opacity: 0.8; font-variant-numeric: tabular-nums; }
+
+.lus-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin: 0 0 1.5rem; }
+.lus-option {
+  flex: 1 1 15rem;
+  max-width: 24rem;
+  min-height: 44px;
+  padding: 1rem 1.25rem;
+  text-align: left;
+  font: inherit;
+  color: var(--surface-text, #1b1b1f);
+  background: var(--surface-raised, #f1f1f4);
+  border: 1px solid var(--surface-border, #d4d4da);
+  border-radius: 0.75rem;
+  display: flex; flex-direction: column; gap: 0.5rem;
+}
+button.lus-option { cursor: pointer; }
+button.lus-option:hover { border-color: var(--color-accent, #6366f1); }
+button.lus-option:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.lus-option[aria-checked="true"] { border: 2px solid var(--color-accent, #6366f1); padding: calc(1rem - 1px) calc(1.25rem - 1px); }
+.lus-option-name { font-size: 1.25rem; font-weight: 700; }
+.lus-option-text { opacity: 0.85; }
+.lus-lines { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9375rem; }
+.lus-line-label { font-weight: 600; }
+
+.lus-actions { display: flex; align-items: center; justify-content: center; gap: 1.25rem; flex-wrap: wrap; }
+.lus-quiet {
+  min-height: 44px; padding: 0 0.5rem;
+  background: none; border: 0; cursor: pointer; font: inherit;
+  color: inherit; opacity: 0.85;
+}
+.lus-quiet:hover { text-decoration: underline; opacity: 1; }
+.lus-quiet:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.lus-err { margin: 1rem 0 0; color: #fecaca; }
+.lus-err[hidden] { display: none; }
+
+/* The card on a hero's page. */
+.lus-away {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  margin: 0 0 1rem; padding: 1rem 1.25rem;
+  background: var(--surface-bg, #fff);
+  border: 1px solid var(--surface-border, #d4d4da);
+  border-left: 2px solid var(--color-accent, #6366f1);
+  border-radius: 0.75rem;
+}
+.lus-away-title { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--surface-text, #1b1b1f); }
+.lus-away-line { margin: 0.25rem 0 0; color: var(--surface-text-muted, #555); }

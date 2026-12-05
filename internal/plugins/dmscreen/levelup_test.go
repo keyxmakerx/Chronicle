@@ -192,6 +192,15 @@ func (f *fakeLevelUps) Live(_ context.Context, campaignID string) ([]LevelUpItem
 	return f.rows[campaignID], f.liveErr
 }
 
+func (f *fakeLevelUps) Get(context.Context, string, string) (*LevelUpRecord, error) { return nil, nil }
+func (f *fakeLevelUps) LiveForHero(context.Context, string, string) (*LevelUpRecord, error) {
+	return nil, nil
+}
+func (f *fakeLevelUps) Settle(context.Context, string, string, string, string, *LevelUpPicks) (bool, error) {
+	return false, nil
+}
+func (f *fakeLevelUps) MarkLater(context.Context, string, string) error { return nil }
+
 type fakeLevelUpSettings struct {
 	self    bool
 	setTo   *bool

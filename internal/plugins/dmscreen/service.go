@@ -48,6 +48,15 @@ type Service interface {
 	StartLevelUp(ctx context.Context, campaignID string, v Viewer, in StartLevelUpInput) (int, error)
 	WithdrawLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
 
+	// The player's level-up story (levelup_story.go). Only the hero's own
+	// player may use these; everyone else gets "not found".
+	LevelUpStory(ctx context.Context, campaignID string, v Viewer, levelUpID string) (*LevelUpStory, error)
+	OpenLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) (LevelUpOpened, error)
+	PickLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string, in LevelUpPicksInput) (*LevelUpResult, error)
+	LaterLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
+	// LevelUpCard is the away card for a hero, nil when there is none.
+	LevelUpCard(ctx context.Context, campaignID string, v Viewer, heroID string) (*LevelUpCardView, error)
+
 	// The Adventures tab: pin an Adventures page, add a loose note, remove
 	// either, and list the pages the picker offers.
 	PinPage(ctx context.Context, campaignID string, v Viewer, entityID string) error
