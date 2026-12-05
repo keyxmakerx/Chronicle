@@ -18,6 +18,9 @@ type fakeFolderAccess struct {
 	folders map[string]*entities.SidebarNode // lower-cased name, typeID 1 only
 	ambig   map[string]bool
 	sets    map[string]*string // entity id -> folder id written (nil = taken out)
+	// subOf marks sub-categories of typeID 1, which search its folders too,
+	// as entities.FolderService.FindFolder does.
+	subOf map[int]bool
 }
 
 func (f *fakeFolderAccess) FindFolder(_ context.Context, _ string, typeID int, name string) (*entities.SidebarNode, error) {
@@ -25,7 +28,7 @@ func (f *fakeFolderAccess) FindFolder(_ context.Context, _ string, typeID int, n
 	if f.ambig[n] {
 		return nil, apperror.NewBadRequest("more than one folder is called \"" + name + "\" in this category")
 	}
-	if n, ok := f.folders[n]; ok && typeID == 1 {
+	if n, ok := f.folders[n]; ok && (typeID == 1 || f.subOf[typeID]) {
 		return n, nil
 	}
 	return nil, nil
@@ -342,6 +345,73 @@ func TestClassify_FolderInAnotherCategory(t *testing.T) {
 			}
 			if tt.notWant != "" && strings.Contains(got.Reason, tt.notWant) {
 				t.Errorf("reason %q should not say %q", got.Reason, tt.notWant)
+			}
+		})
+	}
+}
+
+// A sub-category's pages sit in its parent's folders on the sidebar, so a
+// Races page under Lore may name a Lore folder, existing or made in the
+// same paste, without being told to change its category.
+func TestClassify_FolderInParentCategory(t *testing.T) {
+	lore := 1
+	lookup := &stubLookup{types: []entities.EntityType{
+		{ID: 1, Slug: "lore", Name: "Lore"}, {ID: 2, Slug: "places", Name: "Places"},
+		{ID: 3, Slug: "races", Name: "Race", NamePlural: "Races", ParentTypeID: &lore},
+	}}
+	inRaces := func(folder string) ParsedPage {
+		p := page("The Khepri", "races", "# The Khepri\nBody.")
+		p.FrontMatter.Folder = folder
+		return p
+	}
+	tests := []struct {
+		name    string
+		folder  string
+		pending map[string]bool
+		want    string // substring of the problem; "" = no problem
+	}{
+		{"parent's folder", "Gods", nil, ""},
+		{"parent's folder made in this paste", "Peoples", map[string]bool{"lore|peoples": true}, ""},
+		{"parent's folder made in this paste, by plural", "Peoples", map[string]bool{"races|peoples": true}, ""},
+		{"an unrelated category's folder still does not count", "Peoples", map[string]bool{"places|peoples": true}, "There is one in Places:"},
+		{"nowhere", "Nowhere", nil, "No folder called"},
+	}
+	t.Run("a Places page is pointed at Lore only, not at its sub-category", func(t *testing.T) {
+		folders := newFolders()
+		folders.subOf = map[int]bool{3: true}
+		p := page("Harbour", "places", "# Harbour\nBody.")
+		p.FrontMatter.Folder = "Gods"
+		cls, err := NewClassifier(lookup, "camp-1").WithFolders(folders, nil).ClassifyAll(context.Background(), []ParsedPage{p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(cls[0].Reason, "There is one in Lore:") {
+			t.Fatalf("reason %q, want it to name Lore alone", cls[0].Reason)
+		}
+	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			folders := newFolders()
+			folders.subOf = map[int]bool{3: true}
+			c := NewClassifier(lookup, "camp-1").WithFolders(folders, tt.pending)
+			cls, err := c.ClassifyAll(context.Background(), []ParsedPage{inRaces(tt.folder)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := cls[0]
+			if tt.want == "" {
+				if got.Status == StatusParentProblem {
+					t.Fatalf("unexpected problem: %s", got.Reason)
+				}
+			} else if got.Status != StatusParentProblem || !strings.Contains(got.Reason, tt.want) {
+				t.Fatalf("status %q reason %q, want problem containing %q", got.Status, got.Reason, tt.want)
+			}
+			slips, err := c.NewPageFolderSlips(context.Background(), []ParsedPage{inRaces(tt.folder)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (len(slips) == 0) != (tt.want == "") {
+				t.Errorf("slips = %+v, want a slip: %v", slips, tt.want != "")
 			}
 		})
 	}
