@@ -75,7 +75,7 @@ func heldReviewRequired(c *echo.Context) error {
 	}
 	target := signInCheckPath
 	if m := c.Request().Method; m == http.MethodGet || m == http.MethodHead {
-		target = signInCheckHref(c.Request().URL.RequestURI())
+		target = signInCheckHref(navigationURI(c))
 	}
 	if isHTMXRequest(c) {
 		c.Response().Header().Set("HX-Redirect", target)
@@ -131,7 +131,7 @@ func loginRedirectTarget(c *echo.Context) string {
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		return bare
 	}
-	dest := sanitizeRedirect(req.URL.RequestURI())
+	dest := sanitizeRedirect(navigationURI(c))
 	// Bouncing /login back to itself would nest the parameter on every retry.
 	if dest == "" || strings.HasPrefix(dest, "/login") {
 		return bare
@@ -330,6 +330,24 @@ func RequireReauth(service AuthService) echo.MiddlewareFunc {
 func isAPIRequest(c *echo.Context) bool {
 	path := c.Request().URL.Path
 	return len(path) >= 4 && path[:4] == "/api"
+}
+
+// navigationURI is the page a GET request stands for, as a path and query.
+// A plain or boosted request is itself the page. A non-boosted HTMX request
+// fetches a fragment (a banner, a panel) that renders as a blank page when
+// opened on its own, so the page is the one the browser was showing, which
+// HTMX sends as HX-Current-URL. Returns "" when that is missing or unusable;
+// callers still pass the result through sanitizeRedirect.
+func navigationURI(c *echo.Context) string {
+	req := c.Request()
+	if !isHTMXRequest(c) || req.Header.Get("HX-Boosted") == "true" {
+		return req.URL.RequestURI()
+	}
+	cur, err := url.Parse(req.Header.Get("HX-Current-URL"))
+	if err != nil || cur.Path == "" || (cur.Host != "" && cur.Host != req.Host) {
+		return ""
+	}
+	return cur.RequestURI()
 }
 
 // isHTMXRequest returns true if the request was made by HTMX.
