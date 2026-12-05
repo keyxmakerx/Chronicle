@@ -58,8 +58,9 @@ see a beam that starts as a stripe or a ring with a seam at the left.
 
 It passes when:
 
-- flashes are 3 a second or fewer, and no full-screen flash goes above a
-  tenth of full white
+- flashes are 3 a second or fewer (the checker counts these), and no
+  full-screen flash goes above a tenth of full white (the checker does not
+  measure this: judge it from the brightest frame)
 - under 2% of the picture is burnt out to white
 - its fine detail is higher than what it replaces
 - a loop's seam is under 1.5

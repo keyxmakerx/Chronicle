@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, normalize, extname } from 'node:path';
+import { dirname, join, normalize, extname, sep } from 'node:path';
 import { pw, chromePath, skip } from './_browser_env.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -23,8 +23,8 @@ let server, browser, base;
 before(async () => {
   if (skip) return;
   server = createServer((q, r) => {
-    const file = join(root, normalize(decodeURIComponent(q.url.split('?')[0])));
-    if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
+    let file; try { file = join(root, normalize(decodeURIComponent(q.url.split('?')[0]))); } catch (e) { r.writeHead(400); r.end(); return; }
+    if (!file.startsWith(root + sep) || !existsSync(file) || statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
     r.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' }); createReadStream(file).pipe(r);
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));

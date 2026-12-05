@@ -13,8 +13,8 @@ const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.cjs': '
 function serve(root) {
   return new Promise(ok => {
     const s = http.createServer((q, r) => {
-      const file = path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0])));
-      if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
+      let file; try { file = path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0]))); } catch (e) { r.writeHead(400); r.end(); return; }
+      if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
       r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r);
     });
     s.listen(0, '127.0.0.1', () => ok(s));

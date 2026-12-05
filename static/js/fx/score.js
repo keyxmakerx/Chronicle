@@ -15,11 +15,13 @@
   function Player() { this.clock = 0; this.held = 0; this.runs = []; this.fire = null; }
   // Starts a score now. about: whatever the notes need to know (who cast it, at whom, how much).
   Player.prototype.play = function (score, about) {
-    var run = { score: score, start: this.clock, about: about || {}, next: 0 };
+    var run = { score: score, start: this.clock, about: about || {}, next: 0, ended: {} };
     this.runs.push(run); return run;
   };
   // Moves the clock on by dt and returns the notes sounding now, each with
-  // how far through it is (k, 0 to 1) and its age in seconds. A note that is
+  // how far through it is (k, 0 to 1) and its age in seconds. Every long note
+  // is returned one last time at k = 1, even if a slow frame stepped clean
+  // over it, so what it leaves behind is never skipped. A note that is
   // a single moment is handed to player.fire(note, run) once, in order. A
   // 'hold' note stops this clock for its length; the caller's own clock, and
   // so a shake or a sound, carries on.
@@ -36,7 +38,9 @@
       }
       for (var i = 0; i < run.next; i++) {
         var m = N[i]; if (!m.for || m.do === 'hold') continue;
-        var age = t - m.at; if (age <= m.for) now.push({ note: m, run: run, age: age, k: Math.min(1, age / m.for) });
+        var age = t - m.at;
+        if (age < m.for) now.push({ note: m, run: run, age: age, k: age / m.for });
+        else if (!run.ended[i]) { run.ended[i] = true; now.push({ note: m, run: run, age: m.for, k: 1 }); }
       }
       return t <= run.score.length || run.next < N.length;
     });

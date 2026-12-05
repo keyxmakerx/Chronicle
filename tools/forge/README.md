@@ -73,5 +73,7 @@ base line and writes one sheet, colour over directions, for `lab/shelf.js`.
 | `detail` | Share of the picture that holds fine structure | higher than what it replaces |
 | `motion` | Average change from one frame to the next | not zero |
 
+The flash count is an estimate: it follows the picture in large parts, the
+way the guideline defines a flash, and can miss a small or very brief one.
 `--region x0,y0,x1,y1` limits `detail` to part of the picture. `--sheet`
 writes a contact sheet: always open it and look.

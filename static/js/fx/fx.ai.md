@@ -76,8 +76,9 @@ An effect picks per piece; one effect can mix them.
   playing: `off` shows the stand-in, `calm` waits to be asked, `full` plays.
 - Everything is drawn in linear light into float targets and goes through
   `finish` once, last. A recipe never applies its own gamma or tone curve.
-- No more than three flashes a second anywhere on screen. `tools/forge/check.py`
-  counts them; a full-screen flash stays under a tenth of full white.
+- No more than three flashes a second anywhere on screen; `tools/forge/check.py`
+  counts them. A full-screen flash stays under a tenth of full white; nothing
+  measures that, so look at the brightest frame on the contact sheet.
 - A recipe takes its time from the `t` it is given, never from the clock, so
   the recorder can step it and a held frame stays held.
 - A recipe that needs chance uses a seeded sequence, so a recording repeats.

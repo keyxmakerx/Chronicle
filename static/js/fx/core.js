@@ -161,9 +161,16 @@
 
   // Whether this browser can run the engine at all. An effect asks before it
   // builds anything, and plays its stand-in when the answer is no.
+  // The answer is kept, and the context it took to find out is given back:
+  // a browser allows only a handful at once.
+  var can = null;
   FX.can = function () {
-    try { var c = document.createElement('canvas'); return !!(root.WebGL2RenderingContext && c.getContext('webgl2', { failIfMajorPerformanceCaveat: true })); }
-    catch (e) { return false; }
+    if (can !== null) return can;
+    try {
+      var gl = root.WebGL2RenderingContext && document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+      can = !!gl; var lose = gl && gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    } catch (e) { can = false; }
+    return can;
   };
   // 'off', 'calm' or 'full', from the device setting and Chronicle's own
   // motion choices, read the way the crafting bench and the sky read them.

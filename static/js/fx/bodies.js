@@ -57,8 +57,11 @@
     }
   };
   // Steps the world by dt in small equal ticks, so a slow frame cannot push a
-  // body through the floor. Returns the knocks since the last step.
+  // body through the floor or a wall. A frame longer than a tenth of a second
+  // is cut to that: after a stall the world carries on, it does not leap.
+  // Returns the knocks since the last step.
   Bodies.prototype.step = function (dt) {
+    dt = Math.min(dt, 0.1);
     var ticks = Math.max(1, Math.min(12, Math.ceil(dt / (1 / 240)))), h = dt / ticks;
     this.knocks = [];
     for (var i = 0; i < ticks; i++) this._tick(h);

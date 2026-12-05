@@ -41,6 +41,16 @@ test('a long note reports how far through it is, then ends', () => {
   assert.equal(seen[1][0].age, 0.5);
 });
 
+test('a long note a slow frame steps clean over is still reported once, finished', () => {
+  const p = new FXPlayer();
+  p.play(new FXScore([{ at: 0.1, for: 0.05, do: 'flash' }, { at: 0.2, for: 2, do: 'seal' }]));
+  const first = p.step(0.5);
+  assert.deepEqual(first.map((x) => [x.note.do, x.k]).sort(), [['flash', 1], ['seal', 0.15]].sort());
+  const last = p.step(5);
+  assert.deepEqual(last.map((x) => [x.note.do, x.k, x.age]), [['seal', 1, 2]], 'the score ends on its last note finished');
+  assert.deepEqual(p.step(0.1), []); assert.equal(p.busy(), false);
+});
+
 test('a hold stops the score for its length and the notes after it land late', () => {
   const p = new FXPlayer(), at = [];
   let wall = 0;
