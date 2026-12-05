@@ -19,7 +19,10 @@
   initial-value: 0;
 }
 
-.lua {
+/* The cover and the travelling picture sit on the body, outside .lua. */
+.lua,
+.lua-grow,
+.lua-portrait {
   --lua-scrim: color-mix(in srgb, var(--color-accent, #6366f1) 14%, #0b0c1a);
   --lua-ink: #fff;
 }

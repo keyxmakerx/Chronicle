@@ -200,6 +200,7 @@ test('tapping the pill grows it into the story and goes there', { skip }, async 
   });
   assert.ok(first.some((a) => a.keys.includes('clipPath') && a.ms === 360), 'the story grows out of the pill over 360ms: ' + JSON.stringify(first));
   assert.equal(await pg.locator('.lua-portrait').count(), 1, 'her picture travels with it');
+  assert.notEqual(await pg.evaluate(() => getComputedStyle(document.querySelector('.lua-grow')).backgroundColor), 'rgba(0, 0, 0, 0)', 'the surface that grows has the story\'s dark, not nothing');
   await pg.waitForURL('**/campaigns/c1/level-ups/lu1');
   assert.deepEqual(srv.stories, ['/campaigns/c1/level-ups/lu1']);
   assert.equal(await pg.evaluate(() => sessionStorage.getItem('chronicle.levelup.bloom')), 'lu1');
