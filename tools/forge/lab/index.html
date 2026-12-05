@@ -21,7 +21,8 @@ var MAKE = {
   cues: function () { return new CueStage(fx, W, H, { stage: stage }); },
   change: function () { return new SceneChange(fx, W, H); }
 };
-var demo = MAKE[which]();
+// Only a name on the list runs: ?demo= comes from the address bar.
+var demo = (Object.prototype.hasOwnProperty.call(MAKE, which) ? MAKE[which] : MAKE.live)();
 window.FORGE = { names: Object.keys(MAKE), ready: demo.ready || Promise.resolve(), frame: function (i, fps) { demo.frame(i / fps, 1 / fps); } };
 if (qs.get('play')) { var t0 = performance.now(), last = 0; FORGE.ready.then(function loop() { var t = (performance.now() - t0) / 1000; demo.frame(t, Math.min(.05, t - last)); last = t; requestAnimationFrame(loop); }); }
 </script></body></html>
