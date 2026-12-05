@@ -29,6 +29,6 @@ CREATE TABLE IF NOT EXISTS sync_attention (
 
     PRIMARY KEY (id),
     KEY idx_sync_attention_open (campaign_id, resolved_at, kind, resource_id),
-    KEY idx_sync_attention_seen (seen_at),
+    KEY idx_sync_attention_prune (resolved_at, seen_at),
     CONSTRAINT fk_sync_attention_campaign FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

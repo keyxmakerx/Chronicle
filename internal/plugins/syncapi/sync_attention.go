@@ -157,6 +157,9 @@ type SyncAttentionRepository interface {
 	// Resolve settles an open problem. A problem already settled is a
 	// conflict, so two DMs pressing at once settle it once.
 	Resolve(ctx context.Context, campaignID string, id int64, userID, resolution string, at time.Time) error
+	// Reopen undoes a settle whose write then failed, only while the
+	// problem still carries that resolution.
+	Reopen(ctx context.Context, campaignID string, id int64, resolution string) error
 	// PruneOlderThan deletes problems settled, or last seen, before cutoff.
 	PruneOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
 }
@@ -192,7 +195,7 @@ func (r *syncAttentionRepo) Open(ctx context.Context, campaignID string, it *Att
 			(campaign_id, kind, resource_kind, resource_id, resource_name, call_desc, status, message, event_id,
 			 opened_at, seen_at, repeats, foundry_name, foundry_entry, chronicle_name, chronicle_entry)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)`,
-			campaignID, it.Kind, it.ResourceKind, it.ResourceID, truncate(it.ResourceName, 200), truncate(it.Call, 200),
+			campaignID, truncate(it.Kind, 16), truncate(it.ResourceKind, 20), truncate(it.ResourceID, 64), truncate(it.ResourceName, 200), truncate(it.Call, 200),
 			truncate(it.Status, 16), truncate(it.Message, 500), it.EventID, it.OpenedAt.UTC(), it.OpenedAt.UTC(),
 			fName, fEntry, cName, cEntry)
 		if err != nil {
@@ -346,12 +349,22 @@ func (r *syncAttentionRepo) Resolve(ctx context.Context, campaignID string, id i
 	return apperror.NewConflict("this sync problem was already settled")
 }
 
+// Reopen puts a problem back on the list after its settle failed.
+func (r *syncAttentionRepo) Reopen(ctx context.Context, campaignID string, id int64, resolution string) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE sync_attention SET resolved_at = NULL, resolved_by = NULL, resolution = ''
+		WHERE campaign_id = ? AND id = ? AND resolution = ?`, campaignID, id, resolution); err != nil {
+		return fmt.Errorf("reopen sync problem: %w", err)
+	}
+	return nil
+}
+
 // PruneOlderThan deletes problems settled before cutoff, and open ones last
 // seen before it. A problem still recurring stays; a quiet one and its
 // copies go.
 func (r *syncAttentionRepo) PruneOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
+	c := cutoff.UTC()
 	res, err := r.db.ExecContext(ctx, `DELETE FROM sync_attention
-		WHERE COALESCE(resolved_at, seen_at) < ?`, cutoff.UTC())
+		WHERE resolved_at < ? OR (resolved_at IS NULL AND seen_at < ?)`, c, c)
 	if err != nil {
 		return 0, fmt.Errorf("prune sync problems: %w", err)
 	}

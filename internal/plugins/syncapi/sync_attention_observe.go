@@ -114,13 +114,18 @@ func pageText(e *entities.Entity) string {
 }
 
 // noteClash keeps both versions of a page whose save was refused because
-// Chronicle's copy had changed. It runs after the response, so a slow or
-// failed write never holds up the module.
+// Chronicle's copy had changed. The write runs in its own goroutine, so a
+// slow or failed one never holds up the module. A refused save whose words
+// match the page's (the module resends a journal's text on any update) is
+// no clash: there is nothing to choose between.
 func noteClash(att SyncAttentionRepository, campaignID string, stored *entities.Entity, sentName, sentEntry *string, sentNull bool) {
 	if att == nil || stored == nil || (sentName == nil && sentEntry == nil && !sentNull) {
 		return
 	}
 	foundry, chronicle := clashCopies(stored, sentName, sentEntry, sentNull)
+	if copyName(foundry) == copyName(chronicle) && copyText(foundry) == copyText(chronicle) {
+		return
+	}
 	it := &AttentionItem{
 		Kind:         AttentionClash,
 		ResourceKind: "page",

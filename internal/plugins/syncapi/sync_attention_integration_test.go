@@ -109,6 +109,22 @@ func TestSyncAttentionIntegration(t *testing.T) {
 	if err := repo.Resolve(ctx, cid, clashID, uid, ResolvedKeep, now); apperror.SafeCode(err) != 409 {
 		t.Fatalf("a settled problem settled again: %v", err)
 	}
+	// A failed write puts it back, but only while it carries that choice.
+	if err := repo.Reopen(ctx, cid, clashID, ResolvedKeep); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := repo.CountOpen(ctx, cid); n != 0 {
+		t.Fatalf("Reopen with another choice reopened it: open = %d", n)
+	}
+	if err := repo.Reopen(ctx, cid, clashID, ResolvedFoundry); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := repo.CountOpen(ctx, cid); n != 1 {
+		t.Fatalf("Reopen left open = %d; want the clash back", n)
+	}
+	if err := repo.Resolve(ctx, cid, clashID, uid, ResolvedFoundry, now); err != nil {
+		t.Fatal(err)
+	}
 	if n, _ := repo.CountOpen(ctx, cid); n != 0 {
 		t.Fatalf("CountOpen after settling = %d", n)
 	}

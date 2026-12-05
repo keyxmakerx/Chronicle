@@ -33,28 +33,36 @@ const (
 // ClashPages reads and replaces a page's name and words for settling a
 // clash. Only a page of the named campaign is read or written.
 type ClashPages interface {
-	ClashPage(ctx context.Context, campaignID, entityID string) (name, text string, ok bool)
-	ReplaceClashPage(ctx context.Context, campaignID, entityID, userID string, use *ClashCopy) error
+	ClashPage(ctx context.Context, campaignID, entityID string) (page ClashPageNow, ok bool)
+	ReplaceClashPage(ctx context.Context, campaignID, entityID, userID string, use *ClashCopy, seen *time.Time) error
 }
 
-// ClashPage is the page's current name and words, compared like the copies.
-func (h *APIHandler) ClashPage(ctx context.Context, campaignID, entityID string) (string, string, bool) {
+// ClashPageNow is a page as it is now: its name and words, compared like
+// the copies, and when it last changed, so a choice made against it can
+// refuse to overwrite a later edit.
+type ClashPageNow struct {
+	Name, Text string
+	UpdatedAt  time.Time
+}
+
+// ClashPage is the page as it is now.
+func (h *APIHandler) ClashPage(ctx context.Context, campaignID, entityID string) (ClashPageNow, bool) {
 	e, err := h.entitySvc.GetByID(ctx, entityID)
 	if err != nil || e == nil || e.CampaignID != campaignID {
-		return "", "", false
+		return ClashPageNow{}, false
 	}
-	return e.Name, pageText(e), true
+	return ClashPageNow{Name: e.Name, Text: pageText(e), UpdatedAt: e.UpdatedAt}, true
 }
 
 // ReplaceClashPage writes one side's copy back as the DM's own save, so
 // the page's history credits them and Foundry hears of it as any change.
-// The copy is saved without a stale check: the DM chose it knowingly.
-func (h *APIHandler) ReplaceClashPage(ctx context.Context, campaignID, entityID, userID string, use *ClashCopy) error {
+// With seen set, an edit made after the DM looked refuses the save (409).
+func (h *APIHandler) ReplaceClashPage(ctx context.Context, campaignID, entityID, userID string, use *ClashCopy, seen *time.Time) error {
 	e, err := h.entitySvc.GetByID(ctx, entityID)
 	if err != nil || e == nil || e.CampaignID != campaignID {
 		return apperror.NewNotFound("the page is no longer in Chronicle")
 	}
-	in := entities.UpdateEntityInput{}
+	in := entities.UpdateEntityInput{ExpectedUpdatedAt: seen}
 	if use.Name != nil {
 		in.Name = patch.Of(*use.Name)
 	}
@@ -70,10 +78,11 @@ func (h *APIHandler) ReplaceClashPage(ctx context.Context, campaignID, entityID,
 	return err
 }
 
-// settleAttention carries out one of the DM's choices. A clash's version
-// is written before the problem is marked settled, so a failed write
-// leaves it open to try again.
-func (h *SyncHistoryHandler) settleAttention(ctx context.Context, campaignID string, id int64, userID, do string) (*AttentionItem, error) {
+// settleAttention carries out one of the DM's choices. The problem is
+// claimed (marked settled) before a version is written, so two people
+// choosing at once write once; a failed write puts it back on the list.
+// seen is when the chooser last saw the page, if known.
+func (h *SyncHistoryHandler) settleAttention(ctx context.Context, campaignID string, id int64, userID, do string, seen *time.Time) (*AttentionItem, error) {
 	if h.attention == nil {
 		return nil, apperror.NewNotFound("sync problems are not available")
 	}
@@ -85,22 +94,20 @@ func (h *SyncHistoryHandler) settleAttention(ctx context.Context, campaignID str
 		return nil, apperror.NewConflict("this sync problem was already settled")
 	}
 	var resolution, words string
+	var use *ClashCopy
 	switch {
 	case do == SettleLeave:
 		resolution, words = ResolvedLeave, "sync problem left as it is"
 	case do == SettleKeep && it.Kind == AttentionClash:
 		resolution, words = ResolvedKeep, "clash settled, page kept as it is"
 	case (do == SettleChronicle || do == SettleFoundry) && it.Kind == AttentionClash:
-		use, side := it.Chronicle, "Chronicle’s"
-		resolution = ResolvedChronicle
+		side := "Chronicle’s"
+		use, resolution = it.Chronicle, ResolvedChronicle
 		if do == SettleFoundry {
 			use, side, resolution = it.Foundry, "Foundry’s", ResolvedFoundry
 		}
 		if use == nil || h.pages == nil {
 			return nil, apperror.NewNotFound("that version was not kept")
-		}
-		if err := h.pages.ReplaceClashPage(ctx, campaignID, it.ResourceID, userID, use); err != nil {
-			return nil, err
 		}
 		words = "clash settled, " + side + " version brought back"
 	default:
@@ -108,6 +115,17 @@ func (h *SyncHistoryHandler) settleAttention(ctx context.Context, campaignID str
 	}
 	if err := h.attention.Resolve(ctx, campaignID, id, userID, resolution, h.now()); err != nil {
 		return nil, err
+	}
+	if use != nil {
+		if err := h.pages.ReplaceClashPage(ctx, campaignID, it.ResourceID, userID, use, seen); err != nil {
+			if rerr := h.attention.Reopen(ctx, campaignID, id, resolution); rerr != nil {
+				slog.Warn("sync problem not reopened after a failed write", slog.String("campaign_id", campaignID), slog.Any("error", rerr))
+			}
+			if apperror.SafeCode(err) == http.StatusConflict {
+				return nil, apperror.NewConflict("the page changed since you looked; compare again before choosing")
+			}
+			return nil, err
+		}
 	}
 	h.noteSettled(ctx, campaignID, it, userID, words)
 	return it, nil
@@ -146,6 +164,11 @@ type attentionView struct {
 	BringBack     string
 	BringLabel    string
 	KeepLabel     string
+	// AltBack offers the other version too, when the page has moved on
+	// from both.
+	AltBack, AltLabel string
+	// Seen is when the page last changed as this list was drawn.
+	Seen string
 }
 
 // attentionSide is one column of Compare.
@@ -162,6 +185,9 @@ type attentionBlock struct {
 	Total      int
 	Error      string
 }
+
+// More reports whether more problems are open than the list shows.
+func (b attentionBlock) More() bool { return b.Total > len(b.Items) }
 
 // loadAttention builds the "Needs you" list. A problem that fails to load
 // is left out rather than failing the history page.
@@ -193,26 +219,28 @@ func (h *SyncHistoryHandler) loadAttention(ctx context.Context, campaignID strin
 	return b
 }
 
-func (h *SyncHistoryHandler) viewAttention(ctx context.Context, campaignID string, it AttentionItem, now time.Time) attentionView {
+func (h *SyncHistoryHandler) viewAttention(ctx context.Context, campaignID string, it AttentionItem, drawn time.Time) attentionView {
 	v := attentionView{Item: it}
 	name := it.ResourceName
 	if name == "" {
 		name = "A page"
 	}
-	ago := attentionAgo(now, it.SeenAt)
+	ago := attentionAgo(drawn, it.SeenAt)
 	if it.Kind == AttentionClash {
 		v.Icon, v.Title = "fa-code-compare", name+" was changed in both places"
-		curName, curText, ok := "", "", false
+		var now ClashPageNow
+		ok := false
 		if h.pages != nil {
-			curName, curText, ok = h.pages.ClashPage(ctx, campaignID, it.ResourceID)
+			now, ok = h.pages.ClashPage(ctx, campaignID, it.ResourceID)
 		}
 		if !ok {
 			v.Gone, v.Trash = true, true
 			v.Line = "The page is no longer in Chronicle, so neither version can be brought back. If it is in the Trash, restore it first."
 			return v
 		}
-		v.Kept = ClashKept(&it, curName, curText)
-		made := attentionAgo(now, it.OpenedAt)
+		v.Kept = ClashKept(&it, now.Name, now.Text)
+		v.Seen = now.UpdatedAt.UTC().Format(time.RFC3339Nano)
+		made := attentionAgo(drawn, it.OpenedAt)
 		chron := attentionSide{Label: "Chronicle"}
 		found := attentionSide{Label: "Foundry, " + made}
 		chron.Name, found.Name = diffSides(copyName(it.Chronicle), copyName(it.Foundry))
@@ -229,9 +257,10 @@ func (h *SyncHistoryHandler) viewAttention(ctx context.Context, campaignID strin
 			v.Kept1, v.Aside1 = chron, found
 			v.BringBack, v.BringLabel, v.KeepLabel = SettleFoundry, "Bring back Foundry’s", "Keep Chronicle’s"
 		default:
-			v.Line = "The page has changed again since the clash " + made + ". Both versions from then are kept."
+			v.Line = "The page has changed again since the clash " + made + ". Both versions from then are kept, and either can be brought back."
 			v.Kept1, v.Aside1 = chron, found
 			v.BringBack, v.BringLabel, v.KeepLabel = SettleFoundry, "Bring back Foundry’s", "Keep the page as it is"
+			v.AltBack, v.AltLabel = SettleChronicle, "Bring back Chronicle’s"
 		}
 		return v
 	}
@@ -439,7 +468,7 @@ func (h *SyncHistoryHandler) SettleAttentionPage(c *echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
-	_, serr := h.settleAttention(ctx, cc.Campaign.ID, id, auth.GetUserID(c), c.FormValue("do"))
+	_, serr := h.settleAttention(ctx, cc.Campaign.ID, id, auth.GetUserID(c), c.FormValue("do"), seenFrom(c.FormValue("seen")))
 	b := h.loadAttention(ctx, cc.Campaign.ID, h.now())
 	if serr != nil {
 		var ae *apperror.AppError
@@ -503,6 +532,19 @@ func (h *SyncHistoryHandler) GetAttention(c *echo.Context) error {
 
 type settleRequest struct {
 	Do string `json:"do"`
+	// Seen, optional, is when the module last read the page; a later edit
+	// then refuses the write.
+	Seen *time.Time `json:"seen"`
+}
+
+// seenFrom reads the page time a choice was made against; blank or
+// unreadable means none, and the write goes ahead unchecked.
+func seenFrom(v string) *time.Time {
+	t, err := time.Parse(time.RFC3339Nano, v)
+	if err != nil {
+		return nil
+	}
+	return &t
 }
 
 // ResolveAttention settles a problem from Foundry, with the same choices
@@ -521,7 +563,7 @@ func (h *SyncHistoryHandler) ResolveAttention(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 	key := GetAPIKey(c)
-	it, err := h.settleAttention(c.Request().Context(), c.Param("id"), id, key.UserID, req.Do)
+	it, err := h.settleAttention(c.Request().Context(), c.Param("id"), id, key.UserID, req.Do, req.Seen)
 	if err != nil {
 		return err
 	}

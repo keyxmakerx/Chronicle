@@ -268,7 +268,7 @@ func (d SyncHistoryPageData) needsYou(ev SyncEvent) bool {
 	// A clash is opened as its 409 is answered, before the row is stored, so
 	// it is matched by page and time; an earlier, settled clash's row is not.
 	opened, ok := d.markedPages[ev.ResourceID]
-	return ok && ev.Status == "409" && !ev.OccurredAt.Before(opened.Add(-5*time.Second))
+	return ok && ev.Status == "409" && ev.Call == attentionClashCall && !ev.OccurredAt.Before(opened.Add(-5*time.Second))
 }
 
 // canSeeHistory is the page's gate: the owner, or a member given DM access.

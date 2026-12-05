@@ -19,7 +19,12 @@ templ SyncAttentionBlock(b attentionBlock) {
 		if len(b.Items) > 0 {
 			<h2 id="sa-head" class="sa-head">
 				Needs you
-				<span class="sa-count">{ strconv.Itoa(b.Total) } · the rows below are marked</span>
+				<span class="sa-count">
+					{ strconv.Itoa(b.Total) } · the rows below are marked
+					if b.More() {
+						· the newest { strconv.Itoa(len(b.Items)) } are shown; settle some to see the rest
+					}
+				</span>
 			</h2>
 			<ul class="sa-list">
 				for _, v := range b.Items {
@@ -48,7 +53,10 @@ templ syncAttentionItem(campaignID string, v attentionView) {
 						aria-expanded="false"
 						aria-controls={ fmt.Sprintf("sa-cmp-%d", v.Item.ID) }
 					>Compare</button>
-					@settleButton(campaignID, v.Item.ID, v.BringBack, v.BringLabel, "btn-secondary btn-sm")
+					@settleButton(campaignID, v.Item.ID, v.BringBack, v.BringLabel, v.Seen, "btn-secondary btn-sm")
+					if v.AltBack != "" {
+						@settleButton(campaignID, v.Item.ID, v.AltBack, v.AltLabel, v.Seen, "btn-secondary btn-sm")
+					}
 				</div>
 				<div id={ fmt.Sprintf("sa-cmp-%d", v.Item.ID) } class="sa-compare" hidden>
 					<div class="sa-cols">
@@ -57,7 +65,7 @@ templ syncAttentionItem(campaignID string, v attentionView) {
 					</div>
 					<div class="sa-foot">
 						<p>The set-aside copy is kept for 30 days. Bringing it back replaces the words on both sides.</p>
-						@settleButton(campaignID, v.Item.ID, SettleKeep, v.KeepLabel, "btn-secondary btn-sm")
+						@settleButton(campaignID, v.Item.ID, SettleKeep, v.KeepLabel, "", "btn-secondary btn-sm")
 					</div>
 				</div>
 			} else {
@@ -65,7 +73,7 @@ templ syncAttentionItem(campaignID string, v attentionView) {
 					if v.Trash {
 						<a class="quiet-word" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/trash", campaignID)) }>Open the Trash</a>
 					}
-					@settleButton(campaignID, v.Item.ID, SettleLeave, "Leave it", "btn-secondary btn-sm")
+					@settleButton(campaignID, v.Item.ID, SettleLeave, "Leave it", "", "btn-secondary btn-sm")
 				</div>
 			}
 		</div>
@@ -73,12 +81,14 @@ templ syncAttentionItem(campaignID string, v attentionView) {
 }
 
 // settleButton is one of the DM's choices; the answer replaces the list.
-templ settleButton(campaignID string, id int64, do, label, class string) {
+// seen carries when the page last changed as the list was drawn, so a
+// version brought back never overwrites a later edit.
+templ settleButton(campaignID string, id int64, do, label, seen, class string) {
 	<button
 		type="button"
 		class={ class }
 		hx-post={ fmt.Sprintf("/campaigns/%s/sync-history/attention/%d", campaignID, id) }
-		hx-vals={ fmt.Sprintf(`{"do":%q}`, do) }
+		hx-vals={ fmt.Sprintf(`{"do":%q,"seen":%q}`, do, seen) }
 		hx-target="#sh-attention"
 		hx-swap="outerHTML"
 		hx-disabled-elt="this"

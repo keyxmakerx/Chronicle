@@ -21,6 +21,7 @@ type fakeAttention struct {
 	closed   []string
 	items    map[int64]*AttentionItem
 	resolved map[int64]string
+	reopened []int64
 	count    int
 }
 
@@ -52,11 +53,29 @@ func (f *fakeAttention) Get(_ context.Context, _ string, id int64) (*AttentionIt
 	}
 	return nil, errNotFoundForTest
 }
-func (f *fakeAttention) Resolve(_ context.Context, _ string, id int64, _ string, resolution string, _ time.Time) error {
+func (f *fakeAttention) Resolve(_ context.Context, _ string, id int64, _ string, resolution string, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if it, ok := f.items[id]; ok {
+		if it.ResolvedAt != nil {
+			return apperror.NewConflict("this sync problem was already settled")
+		}
+		it.ResolvedAt, it.Resolution = &at, resolution
+	}
 	if f.resolved == nil {
 		f.resolved = map[int64]string{}
 	}
 	f.resolved[id] = resolution
+	return nil
+}
+func (f *fakeAttention) Reopen(_ context.Context, _ string, id int64, resolution string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if it, ok := f.items[id]; ok && it.Resolution == resolution {
+		it.ResolvedAt, it.Resolution = nil, ""
+	}
+	delete(f.resolved, id)
+	f.reopened = append(f.reopened, id)
 	return nil
 }
 func (f *fakeAttention) PruneOlderThan(context.Context, time.Time) (int64, error) { return 0, nil }

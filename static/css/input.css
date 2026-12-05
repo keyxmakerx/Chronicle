@@ -6868,8 +6868,8 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
 .sa-aside .sa-diff { background: rgb(var(--color-warn-rgb) / 0.22); }
 .sa-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.625rem 1rem; border-top: var(--shape-rule) solid var(--color-border); background: var(--surface-alt); font-size: 0.8125rem; color: var(--color-text-muted); }
 .sa-foot p { margin: 0; max-width: 32rem; }
-.sh-needs { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.5rem; font-size: 0.75rem; color: rgb(var(--color-warn-rgb)); }
-.sh-needs:hover { text-decoration: underline; }
+.sh-needs { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.5rem; font-size: 0.75rem; color: #b45309; }
+.dark .sh-needs { color: rgb(var(--color-warn-rgb)); }
 .sa-topbar { position: relative; }
 .sa-topbar .hdr-n { background: rgb(var(--color-warn-rgb)); color: #111827; }
 @media (max-width: 640px) {
