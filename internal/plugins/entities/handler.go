@@ -2601,6 +2601,11 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 		if entity.FieldOverrides != nil {
 			typeFields = append(typeFields, entity.FieldOverrides.Added...)
 		}
+		// A character page of a type that declares no token field still takes
+		// the owner's token, as "Make token" offers it there.
+		if takesToken(et, entity) && !declaresField(typeFields, TokenFieldKey) {
+			typeFields = append(typeFields, FieldDefinition{Key: TokenFieldKey, Label: "Token picture", Type: "string"})
+		}
 	}
 	// A claimed owner's patch past the identity keys can only be hero builder
 	// picks, checked against the plan a player sees.
