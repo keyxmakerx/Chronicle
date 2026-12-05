@@ -1,6 +1,6 @@
 // attributes_owner_browser.test.mjs — the claimed owner's Attributes box: the
 // GET lists owner_fields, the form shows only those, and Done sends a patch of
-// just what changed. A Scribe's box still sends the whole map.
+// just what changed. A Scribe's box sends a patch of what changed too.
 //
 // Runs boot.js and attributes.js in a real Chromium against a stubbed server.
 // Needs playwright-core and a Chromium (see _browser_env.mjs); skips locally,
@@ -42,6 +42,7 @@ async function open(editable, ownerFields, extra = {}, putReply = '{}', putStatu
         { key: 'race', label: 'Race', type: 'text' },
         { key: 'background', label: 'Background', type: 'text' },
         { key: 'str', label: 'STR', type: 'number' },
+        { key: 'veteran', label: 'Veteran', type: 'checkbox' },
       ];
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({
         fields, type_fields: fields, fields_data: { race: 'Elf', background: 'Sage', str: 14 },
@@ -92,13 +93,31 @@ test('a Scribe saves the form\'s fields as a patch, so keys the category does no
   const { browser, pg, puts } = await open(true, undefined);
   try {
     await edit(pg);
-    assert.equal(await pg.locator('[data-field-key]').count(), 3);
+    assert.equal(await pg.locator('[data-field-key]').count(), 4);
     await pg.fill('[data-field-key="race"]', 'Gnome');
     await pg.getByRole('button', { name: 'Done' }).click();
     await pg.waitForFunction(() => !document.querySelector('[data-field-key]'));
     assert.equal(puts.length, 1);
-    assert.deepEqual(Object.keys(puts[0]), ['fields_patch']);
-    assert.equal(puts[0].fields_patch.race, 'Gnome');
+    // Only the changed key: an unchanged one sent back would overwrite a
+    // value another tool wrote while the form was open.
+    assert.deepEqual(puts[0], { fields_patch: { race: 'Gnome' } });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a Scribe who empties a field sends it empty, and Done with no change sends nothing', { skip }, async () => {
+  const { browser, pg, puts } = await open(true, undefined);
+  try {
+    await edit(pg);
+    await pg.getByRole('button', { name: 'Done' }).click();
+    await pg.waitForFunction(() => !document.querySelector('[data-field-key]'));
+    assert.equal(puts.length, 0);
+    await edit(pg);
+    await pg.fill('[data-field-key="background"]', '');
+    await pg.getByRole('button', { name: 'Done' }).click();
+    await pg.waitForFunction(() => !document.querySelector('[data-field-key]'));
+    assert.deepEqual(puts, [{ fields_patch: { background: '' } }]);
   } finally {
     await browser.close();
   }

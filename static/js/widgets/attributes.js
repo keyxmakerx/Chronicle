@@ -212,8 +212,8 @@ Chronicle.register('attributes', {
     }
 
     // The token maker writes this page's token field by itself. Take the new
-    // value in, or this form's next save (which sends every field) would put
-    // the old one back.
+    // value in, so the form shows it and its next save does not count the
+    // old value as a change.
     function tokenSaved(e) {
       var d = e.detail || {};
       if (config.era || !d.field || !entityId || d.entityId !== entityId) return;
@@ -1381,22 +1381,31 @@ Chronicle.register('attributes', {
       return state.fields.filter(function (f) { return state.ownerFields.indexOf(f.key) >= 0; });
     }
 
-    // saveOwnFields sends a claimed owner's changes as a patch: only the keys
-    // they changed, an emptied one as null, since the server refuses them a
-    // whole-map write.
-    function saveOwnFields() {
+    // changedFields reads the edit form and returns only the keys whose value
+    // differs from what was loaded; an emptied field becomes emptyAs. Sending
+    // just these keeps every value the form never showed (a hidden field,
+    // one another tool wrote) as it is.
+    function changedFields(emptyAs) {
       var patch = {};
-      var changed = false;
       editableFields().forEach(function (field) {
         var input = el.querySelector('[data-field-key="' + field.key + '"]');
         if (!input) return;
         var was = state.fieldsData[field.key];
         var now = field.type === 'checkbox' ? input.checked : input.value;
-        if (String(was === undefined || was === null ? '' : was) === String(now)) return;
-        patch[field.key] = now === '' ? null : now;
-        changed = true;
+        // An unset checkbox shows unticked, so leaving it so is no change.
+        if (was === undefined || was === null) was = field.type === 'checkbox' ? false : '';
+        if (String(was) === String(now)) return;
+        patch[field.key] = now === '' ? emptyAs : now;
       });
-      if (!changed) {
+      return patch;
+    }
+
+    // saveOwnFields sends a claimed owner's changes as a patch: only the keys
+    // they changed, an emptied one as null, since the server refuses them a
+    // whole-map write.
+    function saveOwnFields() {
+      var patch = changedFields(null);
+      if (!Object.keys(patch).length) {
         state.isSaving = false;
         state.isEditing = false;
         state.draft = null;
@@ -1444,25 +1453,24 @@ Chronicle.register('attributes', {
         return;
       }
 
-      // Collect values from form inputs.
+      // Only the changed keys go, as a patch: a whole map built from the form
+      // would erase every value the form does not show. An emptied field is
+      // stored as an empty string, as the whole-map save did.
+      var patch = changedFields('');
+      if (!Object.keys(patch).length) {
+        state.isSaving = false;
+        state.isEditing = false;
+        state.draft = null;
+        render();
+        return;
+      }
       var newData = {};
-      state.fields.forEach(function (field) {
-        var input = el.querySelector('[data-field-key="' + field.key + '"]');
-        if (!input) return;
+      Object.keys(state.fieldsData).forEach(function (k) { newData[k] = state.fieldsData[k]; });
+      Object.keys(patch).forEach(function (k) { newData[k] = patch[k]; });
 
-        if (field.type === 'checkbox') {
-          newData[field.key] = input.checked;
-        } else {
-          newData[field.key] = input.value;
-        }
-      });
-
-      // A patch of the form's keys only: a page can hold keys its category
-      // doesn't declare (a hero's bought traits, a sync's lists), and a
-      // replace would erase them.
       Chronicle.apiFetch(config.endpoint, {
         method: 'PUT',
-        body: { fields_patch: newData }
+        body: { fields_patch: patch }
       })
         .then(function (r) {
           if (!r.ok) {
@@ -1473,10 +1481,7 @@ Chronicle.register('attributes', {
             });
           }
           return r.json().catch(function () { return {}; }).then(function (b) {
-          var merged = {};
-          Object.keys(state.fieldsData || {}).forEach(function (k) { merged[k] = state.fieldsData[k]; });
-          Object.keys(newData).forEach(function (k) { merged[k] = newData[k]; });
-          state.fieldsData = merged;
+          state.fieldsData = newData;
           state.draft = null;
           state.isEditing = false;
           state.isSaving = false;

@@ -177,6 +177,27 @@ func keepRestrictedFields(stored, incoming map[string]any, keys map[string]struc
 	return out
 }
 
+// keepUndeclaredFields returns incoming plus every stored value whose key is
+// not one of the declared fields and that incoming does not set itself. A
+// whole-map write comes from a form that only shows the declared fields, so
+// a key outside them was never offered for change.
+func keepUndeclaredFields(stored, incoming map[string]any, declared []FieldDefinition) map[string]any {
+	keys := make(map[string]struct{}, len(declared))
+	for _, f := range declared {
+		keys[f.Key] = struct{}{}
+	}
+	out := make(map[string]any, len(incoming)+len(stored))
+	for k, v := range stored {
+		if _, ok := keys[k]; !ok {
+			out[k] = v
+		}
+	}
+	for k, v := range incoming {
+		out[k] = v
+	}
+	return out
+}
+
 // KeepRestrictedFields is keepRestrictedFields for the sync API.
 func KeepRestrictedFields(stored, incoming map[string]any, keys map[string]struct{}) map[string]any {
 	return keepRestrictedFields(stored, incoming, keys)
