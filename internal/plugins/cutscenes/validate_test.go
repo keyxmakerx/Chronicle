@@ -216,6 +216,18 @@ func TestNormalize(t *testing.T) {
 				t.Errorf("colours %+v", s.Overlays)
 			}
 		}},
+		{name: "every new layer is accepted with its own colour", edit: func(s *Scene) {
+			s.Overlays = []Overlay{{Kind: OverlayRain}, {Kind: OverlayLightning}, {Kind: OverlaySnow}, {Kind: OverlayFog}, {Kind: OverlayStars}, {Kind: OverlaySigil}, {Kind: OverlayFirelight, Params: Params{Color: "#123456"}}}
+		}, check: func(t *testing.T, s Scene) {
+			for _, o := range s.Overlays[:6] {
+				if o.Params.Color != DefaultColors[o.Kind] {
+					t.Errorf("%s colour %q, want %q", o.Kind, o.Params.Color, DefaultColors[o.Kind])
+				}
+			}
+			if s.Overlays[6].Params.Color != "#123456" {
+				t.Errorf("a chosen colour was replaced: %q", s.Overlays[6].Params.Color)
+			}
+		}},
 		{name: "empty words refused", edit: func(s *Scene) { s.Text[0].Say = "   " }, wantErr: "words 1 are empty"},
 		{name: "words too long", edit: func(s *Scene) { s.Text[0].Say = strings.Repeat("é", MaxSayChars+1) }, wantErr: "the most is 280"},
 		{name: "words at the limit pass", edit: func(s *Scene) { s.Text[0].Say = strings.Repeat("é", MaxSayChars) }},
