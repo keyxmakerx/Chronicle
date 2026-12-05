@@ -56,7 +56,10 @@ type Service interface {
 	LaterLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
 	// StartingGives is what the class table gives outright to a hero made
 	// at level, as the keys to set on its fields (levelup_start.go).
-	StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int) map[string]any
+	StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) (map[string]any, error)
+	// StartingAsks is what level 1 of the class table asks a new hero to
+	// choose, for the hero maker to ask.
+	StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []StartAsk
 
 	// The Director's side of a checked level-up (levelup_review.go): Allow
 	// writes the stored picks to the hero, Change reopens the story with a
