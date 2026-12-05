@@ -69,6 +69,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// reach the routes; the service answers 404 to everyone but the hero's own
 	// player, so a stranger learns nothing about a level-up.
 	cg.GET("/level-ups/card", h.LevelUpCard)
+	cg.GET("/level-ups/mine", h.MyLevelUps)
 	cg.GET("/level-ups/:lid", h.ShowLevelUp)
 	cg.POST("/level-ups/:lid/open", h.OpenLevelUp)
 	cg.POST("/level-ups/:lid/picks", h.PickLevelUp)

@@ -139,7 +139,7 @@ func (s *service) AllowLevelUp(ctx context.Context, campaignID string, v Viewer,
 // learns this was the Director's doing rather than a failure, and an open row
 // that has a note is what their card reads as "asked for a change".
 func (s *service) ChangeLevelUp(ctx context.Context, campaignID string, v Viewer, id, note string) error {
-	rec, _, err := s.waitingLevelUp(ctx, campaignID, v, id)
+	rec, hero, err := s.waitingLevelUp(ctx, campaignID, v, id)
 	if err != nil {
 		return err
 	}
@@ -157,6 +157,8 @@ func (s *service) ChangeLevelUp(ctx context.Context, campaignID string, v Viewer
 	if !ok {
 		return apperror.NewConflict("that level-up already changed")
 	}
+	// The story is open again, so its player is told the way a new one is.
+	s.publishReady(campaignID, hero.OwnerUserID, hero.ID, rec.ID, rec.To)
 	return nil
 }
 

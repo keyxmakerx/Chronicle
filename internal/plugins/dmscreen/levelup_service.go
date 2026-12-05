@@ -86,6 +86,11 @@ func (s *service) StartLevelUp(ctx context.Context, campaignID string, v Viewer,
 	if err := s.src.LevelUps.Start(ctx, night); err != nil {
 		return 0, err
 	}
+	// Told as soon as the records exist, before the switch below can fail the
+	// call, since the night has started either way.
+	for _, it := range items {
+		s.publishReady(campaignID, known[it.EntityID].PlayerUserID, it.EntityID, it.ID, it.To)
+	}
 	// The setting is written after the records, so a refused start never
 	// flips a campaign switch.
 	if on, ok := in.SelfServe.Get(); ok {

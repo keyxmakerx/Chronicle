@@ -7113,6 +7113,9 @@ func (a *App) RegisterRoutes() {
 	// DM Screen: the owner's and scribes' control panel. It owns no data and
 	// reads every section through the adapters in dm_screen_adapters.go;
 	// registered here because Foundry presence comes from wsHub.
+	// A ready level-up reaches its player's open tabs; the bus is bound below
+	// with the other live publishers.
+	levelUpLive := &levelUpLivePublisher{}
 	dmSources := dmscreen.Sources{
 		Downtime: &dmDowntimeAdapter{stash: stashSvc, addons: addonService},
 		Notes:    &dmNotesAdapter{notes: noteSvc, members: campaignService},
@@ -7139,6 +7142,7 @@ func (a *App) RegisterRoutes() {
 		dmSources.LevelUps = dmscreen.NewLevelUpRepository(a.DB)
 		dmSources.LevelUpSettings = dmLevelUpSettingsAdapter{camps: campaignService}
 		dmSources.PlayerGroups = dmPlayerGroupsAdapter{groups: playerGroupService}
+		dmSources.LevelUpPublisher = levelUpLive
 		// The player's story reads the hero and the class table and writes the
 		// finished level-up; the hold keeps it in one window at a time, shared
 		// with the Foundry module.
@@ -7911,6 +7915,7 @@ func (a *App) RegisterRoutes() {
 	entityNotesNotifier.bus = wsEventBus
 	decksLive.bus = wsEventBus
 	cutsceneLive.bus = wsEventBus
+	levelUpLive.bus = wsEventBus
 	cutsceneFoundry.bus = wsEventBus
 
 	mapEvents := newMapEventPublisher(wsEventBus, drawingService)

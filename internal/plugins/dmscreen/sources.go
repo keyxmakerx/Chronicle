@@ -250,4 +250,8 @@ type Sources struct {
 	// LevelUpDirectorHold is the same hold taken as a Director, for Allow.
 	// It never takes the hold over from another window. Nil: no-op.
 	LevelUpDirectorHold LevelUpHold
+
+	// LevelUpPublisher puts a ready level-up on its player's screen. Nil: the
+	// level-up is stored and the player finds it on the hero's page.
+	LevelUpPublisher LevelUpPublisher
 }

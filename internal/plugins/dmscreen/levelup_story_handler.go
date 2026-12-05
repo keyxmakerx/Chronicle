@@ -89,3 +89,18 @@ func (h *Handler) LevelUpCard(c *echo.Context) error {
 	}
 	return middleware.Render(c, http.StatusOK, LevelUpAwayCard(cc.Campaign.ID, card))
 }
+
+// MyLevelUps handles GET /campaigns/:id/level-ups/mine: the viewer's own open
+// level-ups, which a page that opened after one arrived asks for. Anyone with
+// none, including the campaign's owner, gets an empty list.
+func (h *Handler) MyLevelUps(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	rows, err := h.svc.MyLevelUps(c.Request().Context(), cc.Campaign.ID, playerViewerOf(c, cc))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{"data": rows})
+}

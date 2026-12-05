@@ -60,6 +60,9 @@ type Service interface {
 	// note. For the people running the campaign only.
 	AllowLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
 	ChangeLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID, note string) error
+	// MyLevelUps is the viewer's own open level-ups, for a page that opened
+	// after one arrived (levelup_arrival.go).
+	MyLevelUps(ctx context.Context, campaignID string, v Viewer) ([]LevelUpMineRow, error)
 	// LevelUpCard is the away card for a hero, nil when there is none.
 	LevelUpCard(ctx context.Context, campaignID string, v Viewer, heroID string) (*LevelUpCardView, error)
 

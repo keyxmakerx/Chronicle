@@ -6,6 +6,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
+	ws "github.com/keyxmakerx/chronicle/internal/websocket"
 )
 
 // dmLevelUpCampaigns is the slice of the campaigns service the DM Screen's
@@ -76,4 +77,25 @@ func (a dmPlayerGroupsAdapter) List(ctx context.Context, campaignID string) ([]d
 
 func (a dmPlayerGroupsAdapter) Members(ctx context.Context, campaignID, groupID string) ([]string, bool, error) {
 	return a.groups.ResolveMembers(ctx, campaignID, groupID)
+}
+
+// levelUpLivePublisher puts a ready level-up on its player's browser tabs over
+// the hub. bus is bound once the event bus exists; until then the level-up is
+// only stored, and the player finds it on the hero's page.
+type levelUpLivePublisher struct {
+	bus ws.EventBus
+}
+
+// Ready sends the player, and only the player, the level-up's id, hero, level
+// and story address. StrictAudience keeps it from a Director's tab even when
+// the Director runs the campaign, and the browser source keeps it from the
+// Foundry module, which has no use for it.
+func (p *levelUpLivePublisher) Ready(campaignID, userID string, r dmscreen.LevelUpReady) {
+	if p.bus == nil || userID == "" {
+		return
+	}
+	msg := ws.NewMessage(ws.MsgLevelUpReady, campaignID, r.LevelUpID, r)
+	msg.AllowedUsers, msg.StrictAudience = []string{userID}, true
+	msg.Sources = []string{ws.BrowserSource}
+	p.bus.Publish(msg)
 }
