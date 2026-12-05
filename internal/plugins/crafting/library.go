@@ -235,7 +235,8 @@ var Moments = []string{"success", "progress", "failure", "breakthrough"}
 // (item_look_fx.js LOOKS, MOMENT_SPOTS) and the rules editor's two moves.
 var (
 	lookNames = setOf("ember", "frost", "storm", "bloom", "dawn", "rot", "venom", "glass", "quiet",
-		"shadow", "blood", "tide", "sand", "quake", "arcane", "gale", "starfall", "song", "lantern")
+		"shadow", "blood", "tide", "sand", "quake", "arcane", "gale", "starfall", "song", "lantern",
+		"echo", "cinder", "compass")
 	lookMoves   = setOf("shake", "dim")
 	momentSpots = []string{"window", "heat", "work", "bench", "result"}
 )

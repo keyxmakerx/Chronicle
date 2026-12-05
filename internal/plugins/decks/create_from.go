@@ -15,19 +15,21 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
-// Two more ways to start a deck besides a style: copy another deck of the
-// campaign, or turn one of its rolling tables into cards. Both go through the
-// same checks as a deck and a card made by hand, and store the deck and every
-// card in one transaction.
+// Three more ways to start a deck besides a style: copy another deck of the
+// campaign, turn one of its rolling tables into cards, or take a ready-made
+// deck. Each goes through the same checks as a deck and a card made by hand,
+// and stores the deck and every card in one transaction.
 
-// CreateFromInput names the new deck and exactly one source: a deck to copy or
-// a rolling table to read.
+// CreateFromInput names the new deck and exactly one source: a deck to copy, a
+// rolling table to read or a ready-made deck.
 type CreateFromInput struct {
 	Name           string `json:"name"`
 	Kind           string `json:"kind"`
 	HolderEntityID string `json:"holderEntityId"`
 	DeckID         string `json:"deckId"`
 	TableID        string `json:"tableId"`
+	// Ready names a ready-made deck (ReadyDecks).
+	Ready string `json:"ready"`
 }
 
 // CardTests is a card that lost some of its tests in a copy.
@@ -89,8 +91,14 @@ func (s *service) CreateFrom(ctx context.Context, campaignID string, v Viewer, i
 	if err := requireDirector(v); err != nil {
 		return nil, FromReport{}, err
 	}
-	if (in.DeckID == "") == (in.TableID == "") {
-		return nil, FromReport{}, errInvalid("choose one deck to copy or one rolling table")
+	sources := 0
+	for _, v := range []string{in.DeckID, in.TableID, in.Ready} {
+		if v != "" {
+			sources++
+		}
+	}
+	if sources != 1 {
+		return nil, FromReport{}, errInvalid("choose one deck to copy, one rolling table or one ready-made deck")
 	}
 	name, n, err := s.checkNewDeck(ctx, campaignID, in.Name, in.Kind, in.HolderEntityID)
 	if err != nil {
@@ -99,9 +107,12 @@ func (s *service) CreateFrom(ctx context.Context, campaignID string, v Viewer, i
 	d := Deck{ID: uuid.NewString(), CampaignID: campaignID, Name: name, Kind: in.Kind, HolderEntityID: in.HolderEntityID, SortOrder: n}
 	var cards []Card
 	var rep FromReport
-	if in.DeckID != "" {
+	switch {
+	case in.DeckID != "":
 		cards, rep, err = s.copyOf(ctx, campaignID, v, in.DeckID, &d)
-	} else {
+	case in.Ready != "":
+		cards, rep, err = fromReady(campaignID, in.Ready, &d)
+	default:
 		cards, rep, err = s.fromTable(ctx, campaignID, in.TableID, &d)
 	}
 	if err != nil {

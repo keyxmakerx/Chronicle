@@ -17,7 +17,7 @@ c20c1dbc2311  static/js/widgets/shop_room_icons.js  shop
 58550cb3b961  static/js/widgets/shop_room_paper.js  shop
 b6f7f2e14c95  static/js/widgets/shop_room_parts_places.js  shop
 487d24675a5f  static/js/widgets/shop_room_parts_buildings.js  shop
-e7e1dda536ae  static/js/widgets/shop_room_parts_strange.js  shop
+56c06195d21a  static/js/widgets/shop_room_parts_strange.js  shop
 118bc019657c  static/js/widgets/shop_room_parts_trades.js  shop
 558f714daeba  static/js/widgets/sky_2d.js  sky
 494946e9464a  static/js/widgets/sky_events.js  sky
