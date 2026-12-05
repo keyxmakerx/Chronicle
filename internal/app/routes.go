@@ -6198,6 +6198,7 @@ func (a *App) RegisterRoutes() {
 		ai_workspace.RegisterAdminRoutes(adminGroup, aiAdminHandler, auth.RequireReauth(authService))
 		aiConnectorEndpoint = connector.NewEndpoint(aiConnectorSvc, a.Config.BaseURL)
 		aiConnectorEndpoint.SetInstructions(aiWorkspaceHandler.ConnectorInstructions)
+		aiConnectorEndpoint.SetPictures(aiPicturesAdapter{svc: mediaService})
 		connector.RegisterRoutes(e, aiConnectorEndpoint)
 	}
 
