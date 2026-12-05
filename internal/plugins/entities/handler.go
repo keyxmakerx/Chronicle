@@ -135,6 +135,7 @@ type Handler struct {
 	charLists          CharacterListManager
 	heroPlanner        HeroPlanner
 	heroChanges        *HeroChangeService
+	companions         CompanionService // nil: no page is a companion
 	// levelHold keeps class and level from being written here while Foundry holds
 	// the hero's level-up; nil leaves every write open.
 	levelHold *LevelUpHoldService
@@ -897,6 +898,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 		cc.MemberRole >= campaigns.RoleScribe && access.CanEdit && !campaigns.ViewingAsPlayer(c, cc), userID))
 	ctx = withPageParent(ctx, parentOfEntity(entity, ancestors))
 	ctx = withOpenHistory(ctx, c.QueryParam("history"))
+	ctx = withPageCompanion(ctx, h.pageCompanionFor(c.Request().Context(), cc, entity, entityType, ownerName, userID))
 
 	// The items-and-money panel another plugin serves: drawn where the layout
 	// places it, and on its own only on player-character pages without it
@@ -4607,7 +4609,7 @@ func (h *Handler) buildYours(ctx context.Context, campaignID, userID string) []C
 	for _, e := range mine {
 		out = append(out, CastMember{Entity: e, IsViewer: true})
 	}
-	return out
+	return h.attachCompanions(ctx, campaignID, int(campaigns.RolePlayer), userID, out)
 }
 
 // UpdateCharacterLists adds or removes one page type on the party or NPC list.
@@ -4916,7 +4918,45 @@ func (h *Handler) buildCastParty(ctx context.Context, cc *campaigns.CampaignCont
 		}
 	}
 
-	return assembleCastParty(claimed, mine, ownerNames, userID)
+	return h.attachCompanions(ctx, campaignID, role, userID, assembleCastParty(claimed, mine, ownerNames, userID))
+}
+
+// attachCompanions hangs each hero's visible companions under it. A lookup that
+// fails leaves the party without chips; the party must never fail on it.
+func (h *Handler) attachCompanions(ctx context.Context, campaignID string, role int, userID string, members []CastMember) []CastMember {
+	if h.companions == nil || len(members) == 0 {
+		return members
+	}
+	ids := make([]string, len(members))
+	for i, m := range members {
+		ids[i] = m.Entity.ID
+	}
+	byHero, err := h.companions.CompanionsOfHeroes(ctx, campaignID, ids, role, userID)
+	if err != nil {
+		slog.Warn("cast page: companions lookup failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return members
+	}
+	return withCompanionChips(members, byHero)
+}
+
+// withCompanionChips is the pure step of attachCompanions.
+func withCompanionChips(members []CastMember, byHero map[string][]Entity) []CastMember {
+	if len(byHero) == 0 {
+		return members
+	}
+	out := make([]CastMember, len(members))
+	copy(out, members)
+	for i := range out {
+		for _, c := range byHero[out[i].Entity.ID] {
+			out[i].Companions = append(out[i].Companions, CastCompanion{ID: c.ID, Name: c.Name})
+		}
+	}
+	return out
+}
+
+// companionChipText is the chip's words: "Ash, Tyne’s companion".
+func companionChipText(heroName string, c CastCompanion) string {
+	return c.Name + ", " + possessive(heroName) + " companion"
 }
 
 // unclaimedHeroes lists the playable characters nobody has claimed yet, of
