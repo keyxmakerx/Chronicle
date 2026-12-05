@@ -134,6 +134,9 @@ func (k SystemEntryKind) Plan(ctx context.Context, campaignID string, a Actor, r
 		if err := systems.ValidateEntryPropertiesOnto(k.merged(cur, r), cur.Properties); err != nil {
 			return Plan{Error: planError(err)}
 		}
+		if err := k.Svc.CheckLevelStats(ctx, campaignID, cur.FieldKey, k.merged(cur, r), cur.Properties); err != nil {
+			return Plan{Error: planError(err)}
+		}
 		target, untie, err := k.inPlace(ctx, campaignID, a, r, cur)
 		if err != nil {
 			return Plan{Error: planError(err)}

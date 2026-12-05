@@ -471,13 +471,19 @@ func levelStats(p *EntityPresetDef, fieldKey string) []CreatorField {
 // checkLevelStats refuses a level table whose increase names a stat the
 // sheet does not hold as a number: levelling would skip it without a word.
 // A table unchanged from stored rides along, as in validateEntryProperties,
-// and with no character preset to read there is nothing to check against.
+// and with no character preset, or one with no numbers, there is nothing to
+// check against.
 func checkLevelStats(preset *EntityPresetDef, fieldKey string, p, stored map[string]any) error {
 	v, ok := p[EntryLevelsKey]
 	if !ok || preset == nil || carried(v, stored, EntryLevelsKey) {
 		return nil
 	}
 	stats := levelStats(preset, fieldKey)
+	// A sheet with no numbers to offer leaves the stat typed, as the editor
+	// does: there is nothing to check it against.
+	if len(stats) == 0 {
+		return nil
+	}
 	known := map[string]bool{}
 	labels := make([]string, 0, len(stats))
 	for _, f := range stats {

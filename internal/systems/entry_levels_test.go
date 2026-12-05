@@ -355,6 +355,18 @@ func TestLevels_IncreaseNamesASheetNumber(t *testing.T) {
 	}
 }
 
+// A sheet with no number to offer leaves the stat typed, so nothing is refused.
+func TestLevels_IncreaseUncheckedWithoutSheetNumbers(t *testing.T) {
+	svc, _ := newEntrySvc(entryTestManifest())
+	table := lvlTable(lvlRow(2, []any{map[string]any{"kind": "increase", "stat": "stamina", "amount": 1.0}}, nil))
+	if _, err := svc.Create(context.Background(), "c1", dirActor, CreateSystemEntryInput{FieldKey: "ancestry", Name: "Paladin", Properties: table}); err != nil {
+		t.Errorf("refused with no numbers to pick from: %v", err)
+	}
+	if err := svc.CheckLevelStats(context.Background(), "c1", "ancestry", table, nil); err != nil {
+		t.Errorf("CheckLevelStats = %v", err)
+	}
+}
+
 func TestLevelsGuide(t *testing.T) {
 	g := LevelsGuide()
 	for _, want := range []string{EntryLevelsKey, "gives", "asks", "feature", "ability", "increase", "skill", "language", "perk", "options", "from", "count"} {

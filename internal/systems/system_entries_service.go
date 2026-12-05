@@ -67,6 +67,10 @@ type SystemEntryService interface {
 	// CheckCreate runs every validation Create would, without writing, so a
 	// review screen can refuse a bad entry before anything is committed.
 	CheckCreate(ctx context.Context, campaignID string, actor EntryActor, in CreateSystemEntryInput) error
+	// CheckLevelStats says whether Update would refuse the details' level
+	// table for raising a number the sheet lacks, so a review of an update
+	// agrees with its save. stored is what the entry holds now.
+	CheckLevelStats(ctx context.Context, campaignID, fieldKey string, props, stored map[string]any) error
 	Update(ctx context.Context, campaignID string, actor EntryActor, id int64, in UpdateSystemEntryInput) (*SystemEntry, error)
 	// UpdateTelling is Update for the entry editor: beside the saved entry
 	// it returns the question to ask the Director when the save removed or
@@ -433,6 +437,14 @@ func (s *systemEntryService) prepareCreate(ctx context.Context, campaignID strin
 		return nil, nil, apperror.NewValidation(fmt.Sprintf("A field can hold at most %d campaign entries.", maxEntriesPerField))
 	}
 	return e, grant, nil
+}
+
+func (s *systemEntryService) CheckLevelStats(ctx context.Context, campaignID, fieldKey string, props, stored map[string]any) error {
+	m := s.manifestOrNil(ctx, campaignID)
+	if m == nil {
+		return nil
+	}
+	return checkLevelStats(characterPresetOf(m), fieldKey, props, stored)
 }
 
 func (s *systemEntryService) CheckCreate(ctx context.Context, campaignID string, actor EntryActor, in CreateSystemEntryInput) error {

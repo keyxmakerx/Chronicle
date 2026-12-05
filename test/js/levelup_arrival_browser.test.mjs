@@ -86,10 +86,12 @@ async function open(srv = {}) {
     if (u.pathname === '/static/css/levelup_arrival.css') return r.fulfill({ contentType: 'text/css', body: read('static/css/levelup_arrival.css') });
     if (u.pathname === '/campaigns/c1/level-ups/mine') {
       srv.mineCalls++;
-      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: srv.mine || [] }) });
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: srv.mine || srv.sent || [] }) });
     }
     if (/^\/campaigns\/c1\/level-ups\/[\w-]+$/.test(u.pathname)) {
       srv.stories.push(u.pathname);
+      // A leave that does not happen, as when the player refuses to lose unsaved work.
+      if (srv.storyAbort) return r.fulfill({ status: 204, body: '' });
       if (srv.storyDelay) await new Promise((res) => setTimeout(res, srv.storyDelay));
       return r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>story</title><p id="story">story</p>' });
     }
@@ -97,9 +99,13 @@ async function open(srv = {}) {
   });
   await pg.goto('http://chronicle.test/campaigns/c1/dashboard');
   pg.done = async () => { await ctx.close(); assert.deepEqual(errors, [], 'the page threw'); };
-  pg.send = (payload, over) => pg.evaluate(([p, o]) => {
+  pg.send = (payload, over) => {
+    // What the server would list once it has sent the offer.
+    if (!srv.mine && payload && payload.levelUpId) srv.sent = (srv.sent || []).filter((r) => r.id !== payload.levelUpId).concat([{ id: payload.levelUpId, to: payload.to }]);
+    return pg.evaluate(([p, o]) => {
     window.__socks[0].serverSend(Object.assign({ type: 'levelup.ready', campaignId: 'c1', resourceId: p.levelUpId, payload: p }, o || {}));
-  }, [payload, over]);
+    }, [payload, over]);
+  };
   return pg;
 }
 
@@ -325,5 +331,51 @@ test('a dropped socket reconnects and asks again for what it missed', { skip }, 
   await pg.waitForFunction(() => window.__socks.length === 2, null, { timeout: 5000 });
   await pg.waitForSelector('.lua-ring');
   assert.equal(srv.mineCalls, 2);
+  await pg.done();
+});
+
+test('a level-up taken back since the pill came up is not opened: the pill goes', { skip }, async () => {
+  const srv = { mine: [{ id: 'lu1', to: 4 }] };
+  const pg = await open(srv);
+  await pillUp(pg);
+  srv.mine = [];
+  await pg.click('.lua-open');
+  await pg.waitForFunction(() => !document.querySelector('.lua'));
+  assert.deepEqual(srv.stories, [], 'the story was not opened');
+  assert.equal(await pg.locator('.lua-grow').count(), 0);
+  await pg.done();
+});
+
+test('sent again after Later, the pill comes back', { skip }, async () => {
+  const pg = await open({});
+  await pg.send(READY);
+  await pillUp(pg);
+  await pg.click('.lua-later');
+  await pg.waitForFunction(() => !document.querySelector('.lua'));
+  await pg.send(READY);
+  await pillUp(pg);
+  await pg.done();
+});
+
+test('a leave that did not happen leaves no cover on the page, and the pill works again', { skip }, async () => {
+  const srv = { storyAbort: true };
+  const pg = await open(srv);
+  await pg.send(READY);
+  await pillUp(pg);
+  await pg.click('.lua-open');
+  await pg.waitForSelector('.lua-grow');
+  const t0 = Date.now();
+  while (!srv.stories.length && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(srv.stories.length, 1, 'the leave was tried');
+  // The page is still here: after a few seconds it is given back.
+  await pg.waitForFunction(() => !document.querySelector('.lua-grow') && !document.querySelector('.lua-portrait'), null, { timeout: 7000 });
+  await pillUp(pg);
+  assert.equal(await pg.evaluate(() => sessionStorage.getItem('chronicle.levelup.bloom')), null);
+  // And the same when the browser brings a kept page back.
+  await pg.click('.lua-open');
+  await pg.waitForSelector('.lua-grow');
+  while (srv.stories.length < 2 && Date.now() - t0 < 12000) await new Promise((r) => setTimeout(r, 50));
+  await pg.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+  await pg.waitForFunction(() => !document.querySelector('.lua-grow'), null, { timeout: 2000 });
   await pg.done();
 });

@@ -29,6 +29,8 @@
   var BLOOM_KEY = 'chronicle.levelup.bloom';
   var GLOW_MS = 1200;
   var RING_MS = 900;
+  // How long a page may still be here after being told to leave.
+  var LEAVE_MS = 4000;
 
   function rowsOf(body) {
     if (Array.isArray(body)) return body;
@@ -94,6 +96,9 @@
   }
   function remember(id) {
     try { W.sessionStorage.setItem('chronicle.levelup.put-away.' + id, '1'); } catch (e) { /* private window */ }
+  }
+  function forget(id) {
+    try { W.sessionStorage.removeItem('chronicle.levelup.put-away.' + id); } catch (e) { /* private window */ }
   }
 
   // The stylesheet comes in with the first arrival, so a page with nothing to
@@ -189,6 +194,8 @@
       var idleTimer = null;
       var opening = false;
       var placeFrame = 0;
+      var leaving = null;
+      var leaveTimer = null;
 
       // Keys only note the time; nothing here cancels, stops or redirects one.
       function noteKey(e) {
@@ -324,6 +331,8 @@
       }
 
       function arrive() {
+        // On the story itself there is nothing to announce.
+        if (STORY_PATH.test(W.location.pathname)) { pending = []; return; }
         if (!alive || !pending.length || opening) return;
         loadCSS(cssAttr).then(function () {
           if (!alive || !pending.length) return;
@@ -370,7 +379,25 @@
       function navigate(url) {
         try { W.sessionStorage.setItem(BLOOM_KEY, url.split('/').pop()); } catch (e) { /* private window */ }
         W.location.assign(url);
+        // The player can refuse to leave unsaved work, and the browser tells
+        // no one; a page still here after this long is given back.
+        clearTimeout(leaveTimer);
+        leaveTimer = setTimeout(stay, LEAVE_MS);
       }
+
+      // stay undoes a leave that did not happen (refused, or this page shown
+      // again by Back): the cover goes and the pill works again.
+      function stay() {
+        clearTimeout(leaveTimer);
+        (leaving || []).forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
+        leaving = null;
+        if (!opening) return;
+        opening = false;
+        try { W.sessionStorage.removeItem(BLOOM_KEY); } catch (e) { /* private window */ }
+        clear(false).then(function () { if (alive && pending.length) arrive(); });
+      }
+      function onShow(e) { if (e.persisted) stay(); }
+      W.addEventListener('pageshow', onShow);
 
       // The player's picture, as the story's title will show it.
       function portraitClone(a) {
@@ -406,6 +433,30 @@
         if (opening || !pending.length || !ui) return;
         opening = true;
         clearTimeout(idleTimer);
+        // The Director may have taken it back since the pill came up.
+        stillOffered().then(function (ids) {
+          if (!alive) return;
+          if (ids) pending = pending.filter(function (p) { return ids.indexOf(p.id) >= 0; });
+          if (pending.length) { grow(); return; }
+          opening = false;
+          if (ui) ui.live.textContent = 'That level-up is no longer offered.';
+          clear(true);
+        });
+      }
+
+      // The ids still on offer, or null when that could not be read (the
+      // story page then says so itself).
+      function stillOffered() {
+        return C.apiFetch('/campaigns/' + encodeURIComponent(campaignId) + '/level-ups/mine').then(function (res) {
+          if (!res.ok) return null;
+          return res.json().then(function (body) {
+            return rowsOf(body).map(arrival).filter(Boolean).map(function (r) { return r.id; });
+          });
+        }).catch(function () { return null; });
+      }
+
+      function grow() {
+        if (!ui) { opening = false; return; }
         var a = pending[0];
         var url = storyURL(campaignId, a.id);
         var dirty = !!(C && C.isDirty && C.isDirty());
@@ -413,21 +464,22 @@
         var u = ui;
         var r = u.pill.getBoundingClientRect();
         var vw = W.innerWidth, vh = W.innerHeight;
-        var grow = el('div', 'lua-grow');
-        grow.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(grow);
+        var cover = el('div', 'lua-grow');
+        cover.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(cover);
         var dur = ms('--dur-bloom', 360);
         var ease = token('--ease-bloom', EASE_SLIDE);
         var start = 'inset(' + r.top + 'px ' + (vw - r.right) + 'px ' + (vh - r.bottom) + 'px ' + r.left + 'px round 22px)';
         var end = 'inset(0px 0px 0px 0px round 0px)';
         var moves = [
-          move(grow, [{ clipPath: start, opacity: 1 }, { clipPath: end, opacity: 1 }], { dur: dur, ease: ease, calm: [{ opacity: 0 }, { opacity: 1 }] }),
+          move(cover, [{ clipPath: start, opacity: 1 }, { clipPath: end, opacity: 1 }], { dur: dur, ease: ease, calm: [{ opacity: 0 }, { opacity: 1 }] }),
           move(u.pill, [{ opacity: 1 }, { opacity: 0 }], { dur: ms('--dur-standard', 200), same: true })
         ];
         [u.ring, u.halo, u.badge].forEach(function (n) { n.style.visibility = 'hidden'; });
         var anchor = u.anchor || anchorRect();
         var por = portraitClone(anchor);
         document.body.appendChild(por);
+        leaving = [cover, por];
         var spot = portraitSpot();
         var size = spot.size;
         if (level() === 'full' && por.animate) {
@@ -471,7 +523,10 @@
         sock.addEventListener('message', function (ev) {
           var msg;
           try { msg = JSON.parse(ev.data); } catch (e) { return; }
-          if (add(fromMessage(msg, campaignId))) arrive();
+          var a = fromMessage(msg, campaignId);
+          // Sent again (the Director asked for a change): Later no longer holds.
+          if (a) forget(a.id);
+          if (add(a)) arrive();
         });
         sock.addEventListener('error', function (e) { if (e.preventDefault) e.preventDefault(); });
         sock.addEventListener('close', function () {
@@ -491,6 +546,8 @@
         alive = false;
         clearTimeout(wsTimer);
         clearTimeout(idleTimer);
+        clearTimeout(leaveTimer);
+        W.removeEventListener('pageshow', onShow);
         document.removeEventListener('keydown', noteKey, true);
         document.removeEventListener('input', noteKey, true);
         document.removeEventListener('compositionupdate', noteKey, true);
