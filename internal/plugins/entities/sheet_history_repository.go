@@ -25,8 +25,8 @@ type SheetHistoryStore interface {
 	List(ctx context.Context, entityID string, limit int) ([]SheetHistoryEntry, error)
 	// Get returns one row of the page, or a nil entry when it is not there.
 	Get(ctx context.Context, entityID string, id int64) (*SheetHistoryEntry, error)
-	// Since returns the page's rows newer than id, oldest first.
-	Since(ctx context.Context, entityID string, id int64) ([]SheetHistoryEntry, error)
+	// Since returns the page's rows newer than id, oldest first, at most limit.
+	Since(ctx context.Context, entityID string, id int64, limit int) ([]SheetHistoryEntry, error)
 	// Prune drops rows older than cutoff past the newest keepMin, and any
 	// past the newest ceiling.
 	Prune(ctx context.Context, entityID string, cutoff time.Time, keepMin, ceiling int) error
@@ -140,9 +140,9 @@ func (r *sheetHistoryRepository) Get(ctx context.Context, entityID string, id in
 	return e, err
 }
 
-func (r *sheetHistoryRepository) Since(ctx context.Context, entityID string, id int64) ([]SheetHistoryEntry, error) {
+func (r *sheetHistoryRepository) Since(ctx context.Context, entityID string, id int64, limit int) ([]SheetHistoryEntry, error) {
 	return r.list(ctx, `SELECT `+sheetHistoryCols+sheetHistoryFrom+
-		` WHERE h.entity_id = ? AND h.id > ? ORDER BY h.id ASC`, entityID, id)
+		` WHERE h.entity_id = ? AND h.id > ? ORDER BY h.id ASC LIMIT ?`, entityID, id, limit)
 }
 
 // Prune finds the id of the keepMin-th and ceiling-th newest rows first, so

@@ -2,6 +2,8 @@ package entities
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -93,16 +95,64 @@ func sheetHistorySource(src changesource.Source, ok bool) (kind, label, userID s
 
 // historyValueKey is a value in a form two writes can compare: JSON, whose maps
 // are written with sorted keys, so 7 read back as float64 equals 7 sent as an
-// int, and a list compares by its items.
+// int, and a list compares by its items. A value longer than sheetValueCap
+// compares by its hash, so the stand-in kept for it still matches it.
 func historyValueKey(v any) []byte {
 	if v == nil {
 		return nil
+	}
+	if h, ok := sheetValueHash(v); ok {
+		return []byte(sheetHashPrefix + h)
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return []byte(fmt.Sprintf("%v", v))
 	}
+	if len(b) > sheetValueCap {
+		sum := sha256.Sum256(b)
+		return []byte(sheetHashPrefix + hex.EncodeToString(sum[:]))
+	}
 	return b
+}
+
+// sheetValueCap bounds what one field of one row keeps, so a pasted wall of
+// text can't grow the history without limit. A longer value is kept as its
+// hash and length: the row still says it changed, but it can't be put back.
+const sheetValueCap = 32 << 10
+
+const (
+	sheetHashKey    = "sheetHistoryHash"
+	sheetHashPrefix = "sha256:"
+)
+
+// sheetValueKept is the value as a row stores it: itself, or for a value past
+// sheetValueCap, a stand-in holding its hash and length.
+func sheetValueKept(v any) any {
+	if v == nil || isSheetValueTooLong(v) {
+		return v
+	}
+	b, err := json.Marshal(v)
+	if err != nil || len(b) <= sheetValueCap {
+		return v
+	}
+	sum := sha256.Sum256(b)
+	return map[string]any{sheetHashKey: hex.EncodeToString(sum[:]), "bytes": float64(len(b))}
+}
+
+// sheetValueHash reads the hash out of a stand-in.
+func sheetValueHash(v any) (string, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return "", false
+	}
+	h, ok := m[sheetHashKey].(string)
+	return h, ok && h != ""
+}
+
+// isSheetValueTooLong reports whether v is a stand-in for a value too long to keep.
+func isSheetValueTooLong(v any) bool {
+	_, ok := sheetValueHash(v)
+	return ok
 }
 
 func sameHistoryValue(a, b any) bool {
@@ -125,7 +175,7 @@ func diffSheetFields(oldFields, newFields map[string]any) []SheetFieldChange {
 		if sameHistoryValue(o, n) {
 			continue
 		}
-		out = append(out, SheetFieldChange{Key: k, Old: o, New: n})
+		out = append(out, SheetFieldChange{Key: k, Old: sheetValueKept(o), New: sheetValueKept(n)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
@@ -295,6 +345,9 @@ const sheetLongText = 80
 // historyValueText is a value as a row prints it: names joined, numbers without
 // a trailing ".0", "none" for a blank.
 func historyValueText(v any) string {
+	if isSheetValueTooLong(v) {
+		return "too long to keep"
+	}
 	switch x := v.(type) {
 	case nil:
 		return "none"

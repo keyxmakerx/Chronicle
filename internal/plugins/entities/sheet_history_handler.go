@@ -33,9 +33,21 @@ func (h *Handler) SetSheetHistory(s *SheetHistoryService) { h.sheetHistory = s }
 // sheetHistoryViewer is what one person may do with one sheet's history.
 type sheetHistoryViewer struct {
 	director bool
-	hidden   map[string]struct{}
 	labels   map[string]string
-	canPut   func(key string) bool
+	// shown is whether a field appears in this person's rows. Below the
+	// Director team it is an allow-list of the page's fields today that
+	// aren't restricted, so a key renamed or removed since never shows.
+	shown  func(key string) bool
+	canPut func(key string) bool
+	// judge refuses a player's put-back by value, as their own edit would be;
+	// nil for everyone else.
+	judge func(patch map[string]any) map[string]error
+	// fields is the page's field list, for the Directors' bell.
+	fields []FieldDefinition
+}
+
+func (v *sheetHistoryViewer) gate() SheetPutGate {
+	return SheetPutGate{Allowed: v.canPut, Judge: v.judge}
 }
 
 // sheetHistoryFor decides whether this person may open the page's sheet
@@ -80,20 +92,34 @@ func (h *Handler) sheetHistoryFor(ctx context.Context, cc *campaigns.CampaignCon
 		defs[fields[i].Key] = &fields[i]
 		labels[fields[i].Key] = fieldName(fields[i])
 	}
-	v := &sheetHistoryViewer{
-		director: director,
-		hidden:   restrictedFieldKeys(entity, et, director, entity.IsOwnedBy(userID)),
-		labels:   labels,
+	hidden := restrictedFieldKeys(entity, et, director, entity.IsOwnedBy(userID))
+	v := &sheetHistoryViewer{director: director, labels: labels, fields: fields}
+	if director {
+		v.shown = func(string) bool { return true }
+	} else {
+		v.shown = func(k string) bool {
+			base, isOptions := strings.CutSuffix(k, heroOptionsSuffix)
+			if !isOptions {
+				base = k
+			}
+			_, hid := hidden[base]
+			_, hidKey := hidden[k]
+			return defs[base] != nil && !hid && !hidKey
+		}
 	}
 	switch {
 	case director:
 		v.canPut = func(string) bool { return true }
 	case scribe && perm.CanEdit:
-		v.canPut = func(k string) bool { _, hid := v.hidden[k]; return !hid }
+		v.canPut = v.shown
 	case player:
 		// A player puts back only the numbers they may change themselves
-		// during play (Recoveries, Stamina); a pick stays the Director's.
-		v.canPut = func(k string) bool { _, hid := v.hidden[k]; return !hid && playOwnerNumber(defs[k]) }
+		// during play (Recoveries, Stamina), and only to values their own
+		// edit could set; a pick stays the Director's.
+		v.canPut = func(k string) bool { return v.shown(k) && playOwnerNumber(defs[k]) }
+		v.judge = func(patch map[string]any) map[string]error {
+			return ownerFieldVerdicts(entity, patch, fields, nil, true)
+		}
 	default:
 		v.canPut = func(string) bool { return false }
 	}
@@ -190,7 +216,7 @@ func (h *Handler) sheetHistoryView(ctx context.Context, cc *campaigns.CampaignCo
 		var visible []SheetFieldChange
 		row := SheetHistoryRowView{ID: e.ID, Who: sheetHistoryWho(e, userID), At: e.UpdatedAt}
 		for _, c := range e.Changes {
-			if _, hid := v.hidden[c.Key]; hid {
+			if !v.shown(c.Key) {
 				continue
 			}
 			visible = append(visible, c)
@@ -200,7 +226,7 @@ func (h *Handler) sheetHistoryView(ctx context.Context, cc *campaigns.CampaignCo
 			}
 			row.Parts = append(row.Parts, SheetPartView{
 				Key: c.Key, Label: label, Old: historyValueText(c.Old), New: historyValueText(c.New),
-				Long: sheetChangeIsLong(c), CanPut: v.canPut(c.Key) && !sameHistoryValue(entity.FieldsData[c.Key], c.Old),
+				Long: sheetChangeIsLong(c), CanPut: v.canPut(c.Key) && !isSheetValueTooLong(c.Old) && !sameHistoryValue(entity.FieldsData[c.Key], c.Old),
 			})
 		}
 		if len(row.Parts) == 0 {
@@ -284,12 +310,17 @@ func sheetHistoryRowID(c *echo.Context) (int64, error) {
 	return id, nil
 }
 
-// afterPutBack logs the put-back and loads the page afresh with the drawer
-// open, so the sheet shows the values that came back.
-func (h *Handler) afterPutBack(c *echo.Context, cc *campaigns.CampaignContext, entity *Entity, res SheetPutBack) error {
+// afterPutBack logs the put-back, rings the Directors' bell for a player's
+// own put-back as for their own edit, and loads the page afresh with the
+// drawer open, so the sheet shows the values that came back.
+func (h *Handler) afterPutBack(c *echo.Context, cc *campaigns.CampaignContext, entity *Entity, v *sheetHistoryViewer, res SheetPutBack) error {
 	if len(res.Put) > 0 {
 		h.logAuditWithDetails(c, cc.Campaign.ID, auditSheetPutBack, entity.ID, entity.Name,
 			map[string]any{"count": len(res.Put)})
+	}
+	if v.judge != nil && len(res.Patch) > 0 && h.heroChanges != nil {
+		bell := heroBellChanges(entity, res.Patch, nil, nil, v.fields)
+		h.heroChanges.Changed(c.Request().Context(), entity, auth.GetUserID(c), bell)
 	}
 	// sheet_put makes every put-back a new address, so the browser loads the
 	// page afresh (a change to the hash alone would leave the sheet stale);
@@ -321,11 +352,11 @@ func (h *Handler) UndoSheetChange(c *echo.Context) error {
 			}
 		}
 	}
-	res, err := h.sheetHistory.Undo(c.Request().Context(), entity, id, keys, auth.GetUserID(c), v.canPut)
+	res, err := h.sheetHistory.Undo(c.Request().Context(), entity, id, keys, auth.GetUserID(c), v.gate())
 	if err != nil {
 		return err
 	}
-	return h.afterPutBack(c, cc, entity, res)
+	return h.afterPutBack(c, cc, entity, v, res)
 }
 
 // SheetBackTo returns the sheet to how it was right after one change
@@ -339,11 +370,11 @@ func (h *Handler) SheetBackTo(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	res, err := h.sheetHistory.BackTo(c.Request().Context(), entity, id, auth.GetUserID(c), v.canPut)
+	res, err := h.sheetHistory.BackTo(c.Request().Context(), entity, id, auth.GetUserID(c), v.gate())
 	if err != nil {
 		return err
 	}
-	return h.afterPutBack(c, cc, entity, res)
+	return h.afterPutBack(c, cc, entity, v, res)
 }
 
 // SetSheetHistoryAccess gives Scribes or players access for a day, a week or

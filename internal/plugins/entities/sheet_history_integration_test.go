@@ -75,7 +75,7 @@ func TestSheetHistoryRepository_Integration(t *testing.T) {
 	if len(list) != 2 {
 		t.Errorf("after prune: %d rows, want 2", len(list))
 	}
-	if since, _ := repo.Since(ctx, id, list[1].ID); len(since) != 1 || since[0].ID != list[0].ID {
+	if since, _ := repo.Since(ctx, id, list[1].ID, 10); len(since) != 1 || since[0].ID != list[0].ID {
 		t.Errorf("since = %+v", since)
 	}
 
