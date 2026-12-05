@@ -1,0 +1,172 @@
+package syncapi
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+)
+
+// DeckMove is a move on one copy, in the decks plugin's own words; internal/app
+// converts it so this plugin never imports decks.
+type DeckMove struct {
+	DeckID string
+	CopyID string
+	Verb   string
+	To     string
+	HeroID string
+}
+
+// DecksSyncService is the card decks as the Foundry module needs them,
+// implemented in internal/app over the decks service. Every call runs as the
+// viewer it is given, so the decks plugin's own rules decide what each person
+// sees and may do. Views are opaque here and serialised as returned.
+type DecksSyncService interface {
+	// Hand is the player's hand view: their heroes' hands, the party's hand,
+	// the table, other hands as the decks allow, and decks open to draw.
+	Hand(ctx context.Context, campaignID string, v BoardViewer) (any, error)
+	// Screen is the Director's decks: pile counts, drawn cards, heroes.
+	Screen(ctx context.Context, campaignID string, v BoardViewer) (any, error)
+	Draw(ctx context.Context, campaignID, deckID string, v BoardViewer, heroID string, count int) (any, error)
+	Act(ctx context.Context, campaignID string, v BoardViewer, m DeckMove) (any, error)
+}
+
+// playerVerbs are the moves the module may make as a player. The decks
+// service checks each one again; this list keeps a relayed request from even
+// reaching a Director's move such as deal or take-back.
+var playerVerbs = map[string]bool{"turn": true, "show": true, "play": true, "discard": true}
+
+// directorVerbs are the Director's moves the module offers.
+var directorVerbs = map[string]bool{
+	"deal": true, "put-back": true, "another": true, "take-off": true, "take-back": true,
+	"turn": true, "show": true, "play": true, "discard": true,
+}
+
+// DecksAPIHandler serves card decks to the Foundry module, which holds only
+// the GM's key. Only the owner or a co-DM may call it, because ?user= reads
+// and acts as another member: the module relays a player's request from that
+// player's own socket.
+type DecksAPIHandler struct {
+	svc         DecksSyncService
+	campaignSvc campaigns.CampaignService
+}
+
+// NewDecksAPIHandler creates the handler.
+func NewDecksAPIHandler(svc DecksSyncService, campaignSvc campaigns.CampaignService) *DecksAPIHandler {
+	return &DecksAPIHandler{svc: svc, campaignSvc: campaignSvc}
+}
+
+// WithDecks mounts the card deck endpoints.
+func WithDecks(h *DecksAPIHandler) func(*APIHandler) {
+	return func(api *APIHandler) { api.decks = h }
+}
+
+// viewer resolves who the call runs as: ?user= when given, else the key's
+// own user, who is a Director.
+func (h *DecksAPIHandler) viewer(c *echo.Context) (BoardViewer, error) {
+	keyUser, err := directorKeyUser(c, h.campaignSvc, "card decks")
+	if err != nil {
+		return BoardViewer{}, err
+	}
+	target := keyUser
+	if u := c.QueryParam("user"); u != "" {
+		target = u
+	}
+	return memberViewer(c.Request().Context(), h.campaignSvc, c.Param("id"), target)
+}
+
+// Hand reads the hand view.
+// GET /api/v1/campaigns/:id/decks/hand[?user=<chronicleUserID>]
+func (h *DecksAPIHandler) Hand(c *echo.Context) error {
+	v, err := h.viewer(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.Hand(c.Request().Context(), c.Param("id"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// Screen reads the Director's decks. It never takes ?user=: a player has no
+// screen, and the Director's view must never be read on a player's behalf.
+// GET /api/v1/campaigns/:id/decks/screen
+func (h *DecksAPIHandler) Screen(c *echo.Context) error {
+	if c.QueryParam("user") != "" {
+		return apperror.NewBadRequest("the decks screen is read as the key's own user")
+	}
+	v, err := h.viewer(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.Screen(c.Request().Context(), c.Param("id"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+type deckDrawBody struct {
+	HeroID string `json:"heroId"`
+	Count  int    `json:"count"`
+}
+
+// Draw draws from a deck: a Director's draw goes to the shown spot, a
+// player's into the named hero's hand.
+// POST /api/v1/campaigns/:id/decks/:deckID/draw[?user=] {"heroId","count"}
+func (h *DecksAPIHandler) Draw(c *echo.Context) error {
+	v, err := h.viewer(c)
+	if err != nil {
+		return err
+	}
+	var body deckDrawBody
+	if err := c.Bind(&body); err != nil {
+		return apperror.NewBadRequest("invalid request body")
+	}
+	if !v.Director {
+		body.Count = 0
+	}
+	out, err := h.svc.Draw(c.Request().Context(), c.Param("id"), c.Param("deckID"), v, body.HeroID, body.Count)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+type deckActBody struct {
+	To     string `json:"to"`
+	HeroID string `json:"heroId"`
+}
+
+// Act makes one move on a copy. Unknown verbs and verbs the viewer may not
+// use answer 404, like a copy they cannot see.
+// POST /api/v1/campaigns/:id/decks/:deckID/copies/:copyID/:verb[?user=] {"to","heroId"}
+func (h *DecksAPIHandler) Act(c *echo.Context) error {
+	v, err := h.viewer(c)
+	if err != nil {
+		return err
+	}
+	verb := c.Param("verb")
+	allowed := playerVerbs
+	if v.Director {
+		allowed = directorVerbs
+	}
+	if !allowed[verb] {
+		return apperror.NewNotFound("page not found")
+	}
+	var body deckActBody
+	if err := c.Bind(&body); err != nil {
+		return apperror.NewBadRequest("invalid request body")
+	}
+	out, err := h.svc.Act(c.Request().Context(), c.Param("id"), v, DeckMove{
+		DeckID: c.Param("deckID"), CopyID: c.Param("copyID"), Verb: verb, To: body.To, HeroID: body.HeroID,
+	})
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
