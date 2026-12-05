@@ -37,7 +37,7 @@ const (
 const MaxVersionsPerPage = 100
 
 // EntityVersion is one saved state of a page's title and text. Field values
-// are not versioned: sync clients like Foundry change them constantly.
+// keep their own, per-change history (sheet_history.go).
 type EntityVersion struct {
 	ID        string    `json:"id"`
 	EntityID  string    `json:"entity_id"`

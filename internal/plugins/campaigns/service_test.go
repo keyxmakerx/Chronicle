@@ -15,6 +15,8 @@ import (
 // --- Mock Repository ---
 
 type mockCampaignRepo struct {
+	memberCharacterSet         bool
+	memberCharacter            *string
 	setJoinCodeFn              func(ctx context.Context, campaignID, code string) error
 	ownerPresence              map[string]OwnerPresence
 	ownedByUser                []OwnedCampaign
@@ -220,6 +222,8 @@ func (m *mockCampaignRepo) UpdateMemberRole(ctx context.Context, campaignID, use
 }
 
 func (m *mockCampaignRepo) UpdateMemberCharacter(ctx context.Context, campaignID, userID string, characterEntityID *string) error {
+	m.memberCharacterSet = true
+	m.memberCharacter = characterEntityID
 	return nil
 }
 
@@ -1812,4 +1816,16 @@ func (m *mockCampaignRepo) ListMemberCampaignIDs(context.Context, string) ([]str
 
 func (m *mockCampaignRepo) ListOwnedMembershipIDs(context.Context, string) ([]string, error) {
 	return nil, nil
+}
+
+func TestUpdateMemberCharacter_EmptyClears(t *testing.T) {
+	repo := &mockCampaignRepo{}
+	svc := newTestCampaignService(repo, &mockUserFinder{})
+	empty := ""
+	if err := svc.UpdateMemberCharacter(context.Background(), "camp-1", "user-2", &empty); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !repo.memberCharacterSet || repo.memberCharacter != nil {
+		t.Errorf("empty id reached the repo as %v, want nil", repo.memberCharacter)
+	}
 }

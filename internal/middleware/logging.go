@@ -4,11 +4,14 @@
 package middleware
 
 import (
+	"errors"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/labstack/echo/v5"
 )
 
@@ -42,12 +45,13 @@ func RequestLogger() echo.MiddlewareFunc {
 			latency := time.Since(start)
 			req := c.Request()
 			res := ResponseState(c)
+			status := loggedStatus(res, err)
 
 			// Build structured log fields.
 			attrs := []slog.Attr{
 				slog.String("method", req.Method),
 				slog.String("path", req.URL.Path),
-				slog.Int("status", res.Status),
+				slog.Int("status", status),
 				slog.Duration("latency", latency),
 				slog.String("remote_ip", c.RealIP()),
 			}
@@ -59,9 +63,9 @@ func RequestLogger() echo.MiddlewareFunc {
 
 			// Log at different levels based on status code.
 			level := slog.LevelInfo
-			if res.Status >= 500 {
+			if status >= 500 {
 				level = slog.LevelError
-			} else if res.Status >= 400 {
+			} else if status >= 400 {
 				level = slog.LevelWarn
 			}
 
@@ -72,6 +76,24 @@ func RequestLogger() echo.MiddlewareFunc {
 			return err
 		}
 	}
+}
+
+// loggedStatus is the status the client receives. A handler's returned error
+// is only turned into a response by Echo's error handler after this middleware
+// returns, so an uncommitted response still reads 200; the log must use the
+// status that handler will write (an AppError's code first, as it does).
+func loggedStatus(res *echo.Response, err error) int {
+	if err == nil || res.Committed {
+		return res.Status
+	}
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		return appErr.Code
+	}
+	if sc := echo.StatusCode(err); sc != 0 {
+		return sc
+	}
+	return http.StatusInternalServerError
 }
 
 // redactQuery replaces values of sensitive query parameters with [REDACTED].

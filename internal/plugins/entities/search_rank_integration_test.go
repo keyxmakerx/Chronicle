@@ -53,6 +53,7 @@ func TestSearchRanksNameMatchesFirst_Integration(t *testing.T) {
 	page("The Gilded Eel", "a tavern")
 	page("Steelyard", "")
 	page("Wharf", "where the eel boats tie up")
+	page("Ян Гус", "")
 
 	repo := NewEntityRepository(db)
 	names := func(es []Entity) []string {
@@ -76,6 +77,11 @@ func TestSearchRanksNameMatchesFirst_Integration(t *testing.T) {
 			name:  "a short query ranks the same way, with a name that merely contains it after the word matches",
 			query: "eel",
 			want:  []string{"Eel", "Eel Market", "The Gilded Eel", "Steelyard", "Wharf"},
+		},
+		{
+			name:  "two non-Latin letters are a short query, matched as a run like two Latin ones",
+			query: "Ян",
+			want:  []string{"Ян Гус"},
 		},
 		{
 			name:  "several words match a name word by word, and those names still beat a passing mention",

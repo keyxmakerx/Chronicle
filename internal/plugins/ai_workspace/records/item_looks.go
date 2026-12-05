@@ -60,7 +60,8 @@ var (
 		"shadow": "Creeping shadow", "blood": "Blood price", "tide": "Tide surge",
 		"sand": "Sandstorm", "quake": "Stonebreak", "arcane": "Arcane runes",
 		"gale": "Gale and leaves", "starfall": "Starfall", "song": "Bard's tune",
-		"lantern": "Lantern breath",
+		"lantern": "Lantern breath", "echo": "Borrowed echo", "cinder": "Last ember",
+		"compass": "Dust compass",
 	}
 	itemLookColors = map[string]string{
 		"orange": "#ff7a2f", "gold": "#ffd66b", "green": "#8fe07a", "mint": "#7cf5c8",

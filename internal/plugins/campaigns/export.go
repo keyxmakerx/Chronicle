@@ -677,24 +677,27 @@ type ExportEventConnection struct {
 
 // ExportSession captures a game session.
 type ExportSession struct {
-	Name               string                `json:"name"`
-	Summary            *string               `json:"summary,omitempty"`
-	Notes              *string               `json:"notes,omitempty"`
-	NotesHTML          *string               `json:"notes_html,omitempty"`
-	Recap              *string               `json:"recap,omitempty"`
-	RecapHTML          *string               `json:"recap_html,omitempty"`
-	ScheduledDate      *string               `json:"scheduled_date,omitempty"`
-	ScheduledTime      *string               `json:"scheduled_time,omitempty"`
-	CalendarYear       *int                  `json:"calendar_year,omitempty"`
-	CalendarMonth      *int                  `json:"calendar_month,omitempty"`
-	CalendarDay        *int                  `json:"calendar_day,omitempty"`
-	Status             string                `json:"status"`
-	IsRecurring        bool                  `json:"is_recurring"`
-	RecurrenceType     *string               `json:"recurrence_type,omitempty"`
-	RecurrenceInterval int                   `json:"recurrence_interval,omitempty"`
-	SortOrder          int                   `json:"sort_order"`
-	Entities           []ExportSessionEntity `json:"entities,omitempty"`
-	Attendees          []ExportAttendee      `json:"attendees,omitempty"`
+	Name               string  `json:"name"`
+	Summary            *string `json:"summary,omitempty"`
+	Notes              *string `json:"notes,omitempty"`
+	NotesHTML          *string `json:"notes_html,omitempty"`
+	Recap              *string `json:"recap,omitempty"`
+	RecapHTML          *string `json:"recap_html,omitempty"`
+	ScheduledDate      *string `json:"scheduled_date,omitempty"`
+	ScheduledTime      *string `json:"scheduled_time,omitempty"`
+	CalendarYear       *int    `json:"calendar_year,omitempty"`
+	CalendarMonth      *int    `json:"calendar_month,omitempty"`
+	CalendarDay        *int    `json:"calendar_day,omitempty"`
+	Status             string  `json:"status"`
+	IsRecurring        bool    `json:"is_recurring"`
+	RecurrenceType     *string `json:"recurrence_type,omitempty"`
+	RecurrenceInterval int     `json:"recurrence_interval,omitempty"`
+	// RecurrenceDayOfMonth is a monthly series' own day of the month, which
+	// differs from ScheduledDate's day when the night falls in a short month.
+	RecurrenceDayOfMonth *int                  `json:"recurrence_day_of_month,omitempty"`
+	SortOrder            int                   `json:"sort_order"`
+	Entities             []ExportSessionEntity `json:"entities,omitempty"`
+	Attendees            []ExportAttendee      `json:"attendees,omitempty"`
 }
 
 // ExportSessionEntity captures an entity linked to a session.

@@ -236,6 +236,32 @@ func TestSettleOwnAlert(t *testing.T) {
 	}
 }
 
+// "Pause the key" on a warning raised before its key was replaced pauses the
+// key now in use, so making a new key first does not dodge the pause.
+func TestSettleOwnAlert_PausesTheKeyMadeSince(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _, _, c := watchedService(t)
+	svc.NoteConnect(ctx, c, "Claude", "")
+	svc.NoteConnect(ctx, c, "curl", "")
+	open, _ := svc.Alerts(ctx, "camp-1")
+	if len(open) != 1 || open[0].ConnectionID != c.ID {
+		t.Fatalf("want one warning on the first key, got %+v", open)
+	}
+	raw2, c2, err := svc.Connect(ctx, "camp-1", "owner-1", aiexport.PrivacyModeSafe, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c2.ID == c.ID {
+		t.Fatal("a new key kept the old id")
+	}
+	if err := svc.SettleOwnAlert(ctx, "camp-1", "owner-1", open[0].ID, SettledPaused); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Authenticate(ctx, "camp-1", raw2); !errors.Is(err, ErrKeyPaused) {
+		t.Errorf("the key made after the warning: err = %v, want ErrKeyPaused", err)
+	}
+}
+
 // The site admin pauses, resumes and ends any key; ending it settles its
 // warnings.
 func TestAdminKey(t *testing.T) {

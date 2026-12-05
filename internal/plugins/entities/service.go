@@ -519,6 +519,29 @@ func (s *entityService) folderInCampaign(ctx context.Context, campaignID string,
 	return nil
 }
 
+// folderHoldsCategory refuses a folder of another category, which would
+// file the page somewhere its own sidebar tree never draws it. A
+// sub-category's pages sit in its parent's tree, so the parent's folders
+// hold them too; SetEntityFolder applies the same rule. The folder's
+// campaign is checked separately by folderInCampaign.
+func (s *entityService) folderHoldsCategory(ctx context.Context, nodeID *string, entityTypeID int) error {
+	if nodeID == nil || *nodeID == "" || s.nodes == nil {
+		return nil
+	}
+	node, err := s.nodes.FindByID(ctx, *nodeID)
+	if err != nil {
+		return err
+	}
+	if node.EntityTypeID == entityTypeID {
+		return nil
+	}
+	et, err := s.types.FindByID(ctx, entityTypeID)
+	if err != nil || et.ParentTypeID == nil || *et.ParentTypeID != node.EntityTypeID {
+		return apperror.NewBadRequest("that folder belongs to a different category")
+	}
+	return nil
+}
+
 // SetMapVerifier wires the map-existence + same-campaign check used by
 // AssignMap. Call from startup after the maps service is constructed.
 func (s *entityService) SetMapVerifier(v MapCampaignVerifier) {
@@ -1063,6 +1086,9 @@ func (s *entityService) ReorderEntity(ctx context.Context, campaignID, entityID 
 	if entity.CampaignID != campaignID {
 		return apperror.NewNotFound("entity not found")
 	}
+	if err := s.folderHoldsCategory(ctx, parentNodeID, entity.EntityTypeID); err != nil {
+		return err
+	}
 
 	// If a parent entity is specified, verify it exists in the same campaign.
 	if parentID != nil {
@@ -1428,8 +1454,18 @@ func (s *entityService) UpdateImage(ctx context.Context, entityID, imagePath str
 	if err := s.CheckImagePath(ctx, entityID, imagePath); err != nil {
 		return err
 	}
+	before, _ := s.entities.FindByID(ctx, entityID)
 	if err := s.entities.UpdateImage(ctx, entityID, imagePath); err != nil {
 		return err
+	}
+	// The framed copy was made from the old picture, and hover art prefers
+	// it, so a new picture would keep showing the old one framed.
+	if before != nil && fieldText(before.FieldsData[FramedImageFieldKey]) != "" &&
+		(before.ImagePath == nil || *before.ImagePath != imagePath) {
+		if err := s.MergeFields(ctx, entityID, map[string]any{FramedImageFieldKey: nil}); err != nil {
+			slog.Warn("clearing the framed picture after a picture change",
+				slog.String("entity_id", entityID), slog.Any("error", err))
+		}
 	}
 	s.publishUpdatedFromStore(ctx, entityID)
 	slog.Info("entity image updated",

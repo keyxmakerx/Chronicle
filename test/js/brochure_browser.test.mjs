@@ -73,6 +73,17 @@ test('a wide table takes two folds, a small one does not, and every table has it
   assert.equal(r.parts, 2);
 });
 
+test('a click on the dimmed page closes the brochure; one inside, or a drag that ends outside, does not', { skip }, async (t) => {
+  const p = await open(t);
+  await p.addStyleTag({ content: 'dialog{width:400px;height:300px;padding:0}' });
+  const b = await p.locator('.cb-bro-body').boundingBox();
+  await p.mouse.click(b.x + 20, b.y + 20);
+  await p.mouse.move(b.x + 20, b.y + 20); await p.mouse.down(); await p.mouse.move(2, 2); await p.mouse.up();
+  assert.equal(await p.evaluate(() => document.querySelector('dialog').open), true);
+  await p.mouse.click(2, 2);
+  assert.equal(await p.evaluate(() => document.querySelector('dialog').open), false);
+});
+
 test('opening twice builds the panels once', { skip }, async (t) => {
   const p = await open(t);
   await p.evaluate(() => { document.querySelector('dialog').close(); Chronicle.brochure.open(document.querySelector('[data-box]')); });

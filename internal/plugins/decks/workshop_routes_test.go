@@ -470,9 +470,9 @@ func TestNoKindsSaysSoAndKindsArePickedWithButtons(t *testing.T) {
 	}
 }
 
-// The New deck page has the three ways to start as tabs, and each tab with
+// The New deck page has the four ways to start as tabs, and each tab with
 // nothing to offer says so in one quiet line instead of going missing.
-func TestNewDeckPageHasThreeStartsAndQuietLinesWhenEmpty(t *testing.T) {
+func TestNewDeckPageHasFourStartsAndQuietLinesWhenEmpty(t *testing.T) {
 	// No other deck and no rolling tables reader.
 	fx := newFixture(t)
 	e := echo.New()
@@ -489,7 +489,7 @@ func TestNewDeckPageHasThreeStartsAndQuietLinesWhenEmpty(t *testing.T) {
 	}
 	body := page(e)
 	last := -1
-	for _, tab := range []string{"A style", "Copy a deck", "From a rolling table"} {
+	for _, tab := range []string{"A style", "A ready-made deck", "Copy a deck", "From a rolling table"} {
 		i := strings.Index(body, ">"+tab+"</button>")
 		if i <= last {
 			t.Errorf("tab %q is missing or out of order", tab)
@@ -501,8 +501,11 @@ func TestNewDeckPageHasThreeStartsAndQuietLinesWhenEmpty(t *testing.T) {
 			t.Errorf("the quiet line %q is missing", line)
 		}
 	}
-	if strings.Count(body, `role="tab"`) != 3 || strings.Count(body, `role="tabpanel"`) != 3 {
-		t.Error("the tabs and their panels are not three each")
+	if strings.Count(body, `role="tab"`) != 4 || strings.Count(body, `role="tabpanel"`) != 4 {
+		t.Error("the tabs and their panels are not four each")
+	}
+	if !strings.Contains(body, `data-ready="common-arcana"`) || !strings.Contains(body, "20 cards") {
+		t.Error("the ready-made deck is not offered")
 	}
 
 	// With a deck and a table, both are offered as single-choice groups.

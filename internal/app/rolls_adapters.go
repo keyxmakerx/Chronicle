@@ -61,6 +61,14 @@ func (a *rollsSyncAdapter) Report(ctx context.Context, campaignID, memberID stri
 	})
 }
 
+func (a *rollsSyncAdapter) Look(ctx context.Context, campaignID string) (syncapi.RollLook, error) {
+	s, err := a.svc.Settings(ctx, campaignID)
+	if err != nil || s == nil {
+		return syncapi.RollLook{}, err
+	}
+	return syncapi.RollLook{DiceSet: s.DiceSet, DiceColour: s.DiceColour}, nil
+}
+
 // craftingRollLog adds each crafting project roll to the roll log. A roll
 // that can't be logged is still made; the Crafting app has its own record.
 type craftingRollLog struct {

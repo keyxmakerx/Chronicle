@@ -183,6 +183,7 @@ func writeCatalog(b *strings.Builder) {
 		b.WriteString("\n")
 	}
 	looks("Looks of falling asleep (`background.look`)", BackgroundFallAsleep)
+	looks("Looks of the fade (`background.look`)", BackgroundFadeToBlack)
 	section("Animations on top (`overlays[].kind`)", OverlayKinds)
 	looks("Looks of the eye (`overlays[].look`)", OverlayEye)
 	b.WriteString("Pupils of the eye (`overlays[].pupil`), any look; left out, the look's own:\n")

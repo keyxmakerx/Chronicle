@@ -237,3 +237,39 @@ func TestCheckTokenFields(t *testing.T) {
 		}
 	})
 }
+
+// A still token changed without a loop of its own drops the old loop: it was
+// made from the old picture, and Foundry plays a loop whenever motion is
+// moving.
+func TestDropStaleTokenLoop(t *testing.T) {
+	moving := map[string]any{TokenFieldKey: tfPic, TokenLoopFieldKey: tfLoop, TokenMotionFieldKey: TokenMotionMoving}
+	tests := []struct {
+		name      string
+		old, in   map[string]any
+		wantClear bool
+	}{
+		{"new still alone clears the loop", moving, map[string]any{TokenFieldKey: tfOther}, true},
+		{"still removed clears the loop", moving, map[string]any{TokenFieldKey: nil}, true},
+		{"new still with its own loop keeps it", moving, map[string]any{TokenFieldKey: tfOther, TokenLoopFieldKey: tfLoop}, false},
+		{"same still echoed back keeps the loop", moving, map[string]any{TokenFieldKey: tfPic, "name": "x"}, false},
+		{"write without the still keeps the loop", moving, map[string]any{"name": "x"}, false},
+		{"no loop before leaves motion alone", map[string]any{TokenFieldKey: tfPic}, map[string]any{TokenFieldKey: tfOther}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := map[string]any{}
+			for k, v := range tt.in {
+				in[k] = v
+			}
+			kinds := &kindsVerifier{kinds: map[string]TokenMediaKind{tfPic: TokenMediaPicture, tfLoop: TokenMediaLoop, tfOther: TokenMediaPicture}}
+			if err := tokenTestService(kinds).checkTokenFields(context.Background(), &Entity{ID: "e1", CampaignID: "c1"}, tt.old, in); err != nil {
+				t.Fatal(err)
+			}
+			loop, hasLoop := in[TokenLoopFieldKey]
+			cleared := hasLoop && loop == nil && in[TokenMotionFieldKey] == TokenMotionStill
+			if cleared != tt.wantClear {
+				t.Errorf("cleared = %v, want %v (write now %v)", cleared, tt.wantClear, in)
+			}
+		})
+	}
+}

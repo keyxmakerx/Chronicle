@@ -380,6 +380,7 @@ templ blockTitle(cc *campaigns.CampaignContext, entity *Entity, csrfToken string
 							@pageDeleteForm(cc, entity, csrfToken, "btn-ghost btn-ghost-danger btn-sm", "Delete")
 						}
 					}
+					@sheetHistoryButton(cc, entity, "btn-ghost btn-sm", false)
 				</div>
 			}
 		</div>
@@ -392,6 +393,7 @@ templ blockTitle(cc *campaigns.CampaignContext, entity *Entity, csrfToken string
 		if isScribe {
 			@pageHistorySlot(cc, entity)
 		}
+		@sheetHistorySlot(cc, entity)
 		if canRename && !editor {
 			// The fold renames the usual page, whichever era is shown.
 			@pageNameFold(cc, usualEntity(ctx, entity), isScribe)

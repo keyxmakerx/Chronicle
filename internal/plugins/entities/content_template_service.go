@@ -5,13 +5,41 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/sanitize"
 )
 
-// maxContentTemplateSize is the maximum allowed size for content JSON or HTML (100KB).
+// maxContentTemplateSize is the maximum allowed size for content JSON (100KB).
 const maxContentTemplateSize = 102400
+
+// maxContentTemplateHTML is the content_html column's limit: a TEXT column
+// holds 65,535 bytes, and a longer value fails the write in strict mode.
+const maxContentTemplateHTML = 65535
+
+// Name and description limits match their VARCHAR columns, which count
+// characters, not bytes.
+const (
+	maxContentTemplateName = 200
+	maxContentTemplateDesc = 500
+)
+
+func validateTemplateText(name, desc, html string) error {
+	if name == "" {
+		return apperror.NewBadRequest("template name is required")
+	}
+	if utf8.RuneCountInString(name) > maxContentTemplateName {
+		return apperror.NewBadRequest("template name must be at most 200 characters")
+	}
+	if utf8.RuneCountInString(desc) > maxContentTemplateDesc {
+		return apperror.NewBadRequest("description must be at most 500 characters")
+	}
+	if len(html) > maxContentTemplateHTML {
+		return apperror.NewBadRequest("content_html exceeds maximum size")
+	}
+	return nil
+}
 
 // ContentTemplateService handles business logic for content templates.
 type ContentTemplateService interface {
@@ -37,16 +65,9 @@ func NewContentTemplateService(repo ContentTemplateRepository, types EntityTypeR
 // Create creates a new campaign-scoped content template.
 func (s *contentTemplateService) Create(ctx context.Context, campaignID string, input CreateContentTemplateInput) (*ContentTemplate, error) {
 	name := strings.TrimSpace(input.Name)
-	if name == "" {
-		return nil, apperror.NewBadRequest("template name is required")
-	}
-	if len(name) > 200 {
-		return nil, apperror.NewBadRequest("template name must be at most 200 characters")
-	}
-
 	desc := strings.TrimSpace(input.Description)
-	if len(desc) > 500 {
-		return nil, apperror.NewBadRequest("description must be at most 500 characters")
+	if err := validateTemplateText(name, desc, strings.TrimSpace(input.ContentHTML)); err != nil {
+		return nil, err
 	}
 
 	contentJSON := strings.TrimSpace(input.ContentJSON)
@@ -58,9 +79,6 @@ func (s *contentTemplateService) Create(ctx context.Context, campaignID string, 
 	}
 	if len(contentJSON) > maxContentTemplateSize {
 		return nil, apperror.NewBadRequest("content_json exceeds maximum size")
-	}
-	if len(input.ContentHTML) > maxContentTemplateSize {
-		return nil, apperror.NewBadRequest("content_html exceeds maximum size")
 	}
 
 	icon, err := sanitize.ValidateIcon(input.Icon)
@@ -126,11 +144,10 @@ func (s *contentTemplateService) Update(ctx context.Context, id int, input Updat
 	// Load-merge-write: only a key the caller sent changes anything, so a
 	// rename cannot blank the description or the preview HTML.
 	name := strings.TrimSpace(input.Name.Val(t.Name))
-	if name == "" {
-		return nil, apperror.NewBadRequest("template name is required")
-	}
-	if len(name) > 200 {
-		return nil, apperror.NewBadRequest("template name must be at most 200 characters")
+	desc := strings.TrimSpace(input.Description.Val(t.Description))
+	contentHTML := strings.TrimSpace(input.ContentHTML.Val(t.ContentHTML))
+	if err := validateTemplateText(name, desc, contentHTML); err != nil {
+		return nil, err
 	}
 
 	contentJSON := strings.TrimSpace(input.ContentJSON.Val(t.ContentJSON))
@@ -143,15 +160,11 @@ func (s *contentTemplateService) Update(ctx context.Context, id int, input Updat
 	if len(contentJSON) > maxContentTemplateSize {
 		return nil, apperror.NewBadRequest("content_json exceeds maximum size")
 	}
-	contentHTML := input.ContentHTML.Val(t.ContentHTML)
-	if len(contentHTML) > maxContentTemplateSize {
-		return nil, apperror.NewBadRequest("content_html exceeds maximum size")
-	}
 
 	t.Name = name
-	t.Description = strings.TrimSpace(input.Description.Val(t.Description))
+	t.Description = desc
 	t.ContentJSON = contentJSON
-	t.ContentHTML = strings.TrimSpace(contentHTML)
+	t.ContentHTML = contentHTML
 	// An absent or empty icon keeps the stored one.
 	icon, err := sanitize.ValidateIcon(input.Icon.Val(""))
 	if err != nil {

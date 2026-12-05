@@ -20,6 +20,14 @@ import (
 // changed" both hear about writes.
 type fieldObservers []entities.FieldChangeObserver
 
+// noFieldObserver stands in for an observer whose feature is switched off, so
+// the list keeps one shape whether or not its schema is healthy.
+type noFieldObserver struct{}
+
+func (noFieldObserver) FieldsChanged(context.Context, *entities.Entity, map[string]any, map[string]any) error {
+	return nil
+}
+
 func (f fieldObservers) FieldsChanged(ctx context.Context, e *entities.Entity, oldFields, newFields map[string]any) error {
 	for _, o := range f {
 		if err := o.FieldsChanged(ctx, e, oldFields, newFields); err != nil {

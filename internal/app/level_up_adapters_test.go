@@ -387,22 +387,41 @@ func TestLevelUpDirectorHold(t *testing.T) {
 	}
 }
 
-type startSvc struct{ got int }
+type startSvc struct {
+	got   int
+	picks map[string][]string
+}
 
-func (s *startSvc) StartingGives(_ context.Context, _, _ string, _ map[string]any, level int) map[string]any {
-	s.got = level
-	return map[string]any{"might": float64(3)}
+func (s *startSvc) StartingGives(_ context.Context, _, _ string, _ map[string]any, level int, picks map[string][]string) (map[string]any, error) {
+	s.got, s.picks = level, picks
+	return map[string]any{"might": float64(3)}, nil
+}
+
+func (s *startSvc) StartingAsks(_ context.Context, _, _ string, _ map[string]any) []dmscreen.StartAsk {
+	return []dmscreen.StartAsk{{ID: "p", Kind: "perk", Verb: "Take a perk", Count: 1, Options: []dmscreen.StartOption{{Name: "Night Owl", Description: "Dim light.", Ability: map[string]any{"tier1": "x"}}}}}
 }
 
 // The hero creator is wired before the level tables' service exists.
 func TestLazyHeroStart(t *testing.T) {
 	l := &lazyHeroStart{}
-	if got := l.StartingGives(context.Background(), "c1", "u1", map[string]any{"class": "X"}, 1); got != nil {
-		t.Errorf("before the service exists: %v", got)
+	fields := map[string]any{"class": "X"}
+	if got, err := l.StartingGives(context.Background(), "c1", "u1", fields, 1, nil); got != nil || err != nil {
+		t.Errorf("before the service exists: %v %v", got, err)
+	}
+	if _, err := l.StartingGives(context.Background(), "c1", "u1", fields, 1, map[string][]string{"p": {"x"}}); err == nil {
+		t.Error("picks before the service exists were accepted")
+	}
+	if got := l.StartingAsks(context.Background(), "c1", "u1", fields); got != nil {
+		t.Errorf("asks before the service exists: %v", got)
 	}
 	svc := &startSvc{}
 	l.svc = svc
-	if got := l.StartingGives(context.Background(), "c1", "u1", map[string]any{"class": "X"}, 2); got["might"] != float64(3) || svc.got != 2 {
-		t.Errorf("got %v at level %d", got, svc.got)
+	picks := map[string][]string{"p": {"Night Owl"}}
+	if got, err := l.StartingGives(context.Background(), "c1", "u1", fields, 2, picks); err != nil || got["might"] != float64(3) || svc.got != 2 || !reflect.DeepEqual(svc.picks, picks) {
+		t.Errorf("got %v (%v) at level %d with %v", got, err, svc.got, svc.picks)
+	}
+	want := []entities.HeroLevelAsk{{ID: "p", Kind: "perk", Verb: "Take a perk", Count: 1, Options: []entities.HeroLevelOption{{Name: "Night Owl", Description: "Dim light.", Ability: map[string]any{"tier1": "x"}}}}}
+	if got := l.StartingAsks(context.Background(), "c1", "u1", fields); !reflect.DeepEqual(got, want) {
+		t.Errorf("asks = %+v", got)
 	}
 }

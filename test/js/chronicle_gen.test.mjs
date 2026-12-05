@@ -279,3 +279,20 @@ test('weather: a wind’s bearing is a whole number from 0 to 359, the range the
   }
   assert.ok(days > 4000);
 });
+
+// The generator's weekday is Calendar.WeekdayIndex: the leap-aware day count
+// mod week length. A leap-unaware count drifted one column per leap year, so
+// a generated "every Moonday" rule disagreed with the calendar page. Expected
+// values from Calendar.WeekdayIndex on the same calendar.
+test('weekday matches Calendar.WeekdayIndex across leap years', () => {
+  const cal = G._internal.makeCal({
+    leap_year_every: 4, leap_year_offset: 3,
+    months: [{ name: 'A', days: 30 }, { name: 'B', days: 28, leap_year_days: 1 }, { name: 'C', days: 32 }],
+    weekdays: [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }, { name: 'e' }]
+  });
+  assert.equal(cal.weekday(0, 1, 1), 1);
+  assert.equal(cal.weekday(3, 2, 29), 4);
+  assert.equal(cal.weekday(3, 3, 1), 0);
+  assert.equal(cal.weekday(15, 2, 10), 3);
+  assert.equal(cal.weekday(101, 3, 7), 0);
+});

@@ -43,6 +43,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 				if isScribe {
 					@entityHistoryButton(cc, entity, "btn-ghost btn-sm ph-wide")
 				}
+				@sheetHistoryButton(cc, entity, "btn-ghost btn-sm ph-wide", false)
 				<button
 					type="button"
 					class={ "btn-ghost btn-sm", templ.KV("ph-phone-only", !isScribe) }
@@ -59,6 +60,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 							<i class="fa-solid fa-pencil word-ic"></i> Edit name
 						</button>
 					}
+					@sheetHistoryButton(cc, entity, "ph-item ph-only-phone", false)
 					if isScribe {
 						@entityHistoryButton(cc, entity, "ph-item ph-only-phone")
 						<form
@@ -112,6 +114,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 	if isScribe {
 		@pageHistorySlot(cc, entity)
 	}
+	@sheetHistorySlot(cc, entity)
 }
 
 // claimMarker is the pill (or Claim button) next to the name.

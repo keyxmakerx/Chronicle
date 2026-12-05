@@ -160,7 +160,7 @@ var tools = []tool{
 	{Name: "foundry_monsters", Owner: true, Title: "Foundry's monsters", Did: "Looked at Foundry's monsters", What: "foundry-monsters",
 		Desc: "The monsters the campaign's Foundry world can place, from its actors and compendiums, with level, role and EV. Check here before writing a Creature page: a monster Foundry has needs no page to be used in a fight.",
 		Args: []arg{{Key: "name", Desc: "Part of a monster's name"}, {Key: "level", Desc: "A level, for example \"3\""}, {Key: "role", Desc: "A role or organization, for example \"Harrier\" or \"Horde\""}}},
-	{Name: "block_format", Title: "How to write a block", Did: "Read how to write a block", What: "format",
+	{Name: "block_format", Owner: true, Title: "How to write a block", Did: "Read how to write a block", What: "format",
 		Desc: "How Chronicle writes one kind of block (an event, a calendar, a rolling table...).",
 		Args: []arg{{Key: "block", Desc: "The kind of block, for example \"event\"", Required: true}}},
 	{Name: toolHowTo, Title: "How to write changes", Did: "Read how to write changes", Asks: true,

@@ -146,3 +146,11 @@ test('a long highlighter stroke is fitted under the size ceiling, ends kept', ()
   // A short stroke passes through untouched apart from rounding.
   assert.deepEqual(A.fitStroke([{ x: 1.234, y: 2 }, { x: 5, y: 6.789 }]), [{ x: 1.23, y: 2 }, { x: 5, y: 6.79 }]);
 });
+
+// The drawing size limit is on the points' JSON size, so freehand is thinned
+// before saving like the highlighter.
+test('a freehand stroke is thinned before it is saved', () => {
+  const tools = readFileSync(path.join(here, '..', '..', 'internal', 'plugins', 'maps', 'static', 'js', 'map_drawing_tools.js'), 'utf8');
+  assert.match(tools, /Ann\.fitStroke\(currentPoints\)/);
+  assert.match(tools, /saveDrawing\('freehand', stroke\)/);
+});

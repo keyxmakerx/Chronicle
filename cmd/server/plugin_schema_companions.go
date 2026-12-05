@@ -5,5 +5,5 @@ import "github.com/keyxmakerx/chronicle/internal/plugins/entities/companionschem
 // entity_companions: companion pages tied to a hero. Its foreign keys point at
 // core campaigns and entities.
 func init() {
-	addPluginSchema(199, companionschema.SchemaSlug, companionschema.MigrationsFS)
+	addPluginSchema(192, companionschema.SchemaSlug, companionschema.MigrationsFS)
 }

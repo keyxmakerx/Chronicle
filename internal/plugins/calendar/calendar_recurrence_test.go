@@ -278,15 +278,10 @@ func TestAbsDayIndexReconciledWithAbsoluteDay(t *testing.T) {
 	}
 }
 
-// TestAbsDayIndexStaysMonotonicForNonPositiveYears pins that delegating to
-// AbsoluteDay for year > 0 did not also break year <= 0: AbsoluteDay's own
-// doc comment says "a negative or zero year contributes nothing" to its
-// leap term, so calling it unconditionally would have collapsed every
-// non-positive year onto the same index (a campaign event dated year -5
-// would have reported the same day as one dated year 0), making a
-// weekly-recurring event starting in a negative year fire before its own
-// start date. absDayIndex's year<=0 branch (linearDayIndex) must stay
-// strictly increasing across the zero boundary instead.
+// TestAbsDayIndexStaysMonotonicForNonPositiveYears pins that year <= 0 never
+// collapses onto one index: a campaign event dated year -5 must not report
+// the same day as one dated year 0, or a weekly event starting in a negative
+// year would fire before its own start date.
 func TestAbsDayIndexStaysMonotonicForNonPositiveYears(t *testing.T) {
 	cal := recurrenceCal()
 

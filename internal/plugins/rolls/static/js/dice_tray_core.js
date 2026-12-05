@@ -36,6 +36,7 @@
 
   var SIDES = [4, 6, 8, 10, 12, 20];
   var LEVELS = ['simple', 'flat', 'detailed'];
+  var FINISH = ['paper', 'kit'].concat(Object.keys(Art.FINISHES || {}));
   // White name tags sit on these, so each reaches 4.5:1 against white.
   var TAGS = ['#4f46e5', '#0f766e', '#92400e', '#a16207', '#9d174d', '#166534', '#9a3412', '#1d4ed8'];
   // The mat's half sizes in world units; the stage's mat layout is the same.
@@ -109,7 +110,7 @@
   function mount(el, o) {
     o = o || {};
     var st = {
-      level: pick(o.level, LEVELS, 'detailed'), finish: pick(o.finish, ['paper', 'kit'], 'paper'), shape: pick(o.shape, ['tower', 'bowl'], 'tower'),
+      level: pick(o.level, LEVELS, 'detailed'), finish: pick(o.finish, FINISH, 'paper'), shape: pick(o.shape, ['tower', 'bowl'], 'tower'),
       others: o.others !== false, round: [], seen: {}, sides: {}, nextSide: 0, dead: false, flat: [], glBad: false
     };
     var self = {};
@@ -124,7 +125,7 @@
     function isDark() { return o.dark ? o.dark() : document.documentElement.classList.contains('dark'); }
     function look() {
       var kind = st.level === 'simple' ? 'simple' : st.level === 'flat' ? 'flat' : st.finish;
-      return Art.lookFrom(kind, o.tokens ? o.tokens() : pageTokens(), kitName(), isDark(), 'paper');
+      return Art.lookFrom(kind, o.tokens ? o.tokens() : pageTokens(), kitName(), isDark(), o.surface || 'paper');
     }
     function motion() { return o.motion ? o.motion() : motionNow(); }
     function matGL() { return st.level === 'detailed' && !st.glBad; }
@@ -169,7 +170,7 @@
       matInit = t.init().then(function () {
         if (st.dead) { t.destroy(); return null; }
         t.setMode('shared'); t.setStyle('mat'); t.setLook(look());
-        t.mount(matEl);
+        t.mount(matEl); addFx(t);
         mat = t;
         return t;
       }).catch(function (e) {
@@ -190,7 +191,7 @@
       ownInit = t.init().then(function () {
         if (st.dead) { t.destroy(); return null; }
         t.setMode('solo'); t.setStyle(st.shape); t.setLook(look());
-        t.mount(ownEl);
+        t.mount(ownEl); addFx(t);
         own = t;
         return t;
       }).catch(function (e) {
@@ -201,6 +202,16 @@
         return null;
       });
       return ownInit;
+    }
+    // The surface touches sit over the 3D dice and under the name tags.
+    var fxs = [];
+    function addFx(t) {
+      var F = W.Chronicle.diceTrayFx;
+      if (!F || !t.setSurfaceFx || !o.effects) return;
+      var fx = F.create(t.el, { motion: motion });
+      if (t.tagLayer) t.el.insertBefore(fx.el, t.tagLayer);
+      fx.set(Object.assign({ surface: o.surface || 'felt' }, o.effects));
+      t.setSurfaceFx(fx); fxs.push(fx);
     }
     function setMatLook() {
       matEl.setAttribute('data-level', st.level);
@@ -355,7 +366,7 @@
       setMatLook();
       if (matGL()) { ensureMat().then(function () { if (st.dead) return; setMatLook(); redraw(); }); } else redraw();
     };
-    self.setFinish = function (f) { st.finish = pick(f, ['paper', 'kit'], st.finish); setMatLook(); };
+    self.setFinish = function (f) { st.finish = pick(f, FINISH, st.finish); setMatLook(); };
     self.setShape = function (s) {
       s = pick(s, ['tower', 'bowl'], st.shape);
       if (s === st.shape) return;
@@ -380,6 +391,7 @@
       st.dead = true;
       clearTimeout(painter);
       if (mo) mo.disconnect();
+      fxs.forEach(function (f) { f.destroy(); });
       if (mat) mat.destroy();
       if (own) own.destroy();
       el.classList.remove('dtr-core');

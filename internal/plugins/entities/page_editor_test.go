@@ -237,15 +237,15 @@ func TestPageEditorBar_MoreMenuByRole(t *testing.T) {
 		none []string
 	}{
 		{"owner gets all four", campaigns.RoleOwner,
-			[]string{"data-pe-dots", "Make a copy", "Page history", "Earlier versions", "Move under another page", "Delete page", "Goes to Trash",
+			[]string{"data-pe-dots", "Make a copy", "<span>History</span>", "Earlier versions", "Move under another page", "Delete page", "Goes to Trash",
 				"/campaigns/c1/entities/e1/clone", "/campaigns/c1/entities/e1/history", `hx-delete="/campaigns/c1/entities/e1"`},
 			nil},
 		{"scribe gets no Delete page", campaigns.RoleScribe,
-			[]string{"data-pe-dots", "Make a copy", "Page history", "Move under another page"},
+			[]string{"data-pe-dots", "Make a copy", "<span>History</span>", "Move under another page"},
 			[]string{"Delete page", "Goes to Trash", "hx-delete"}},
 		{"player gets no dots", campaigns.RolePlayer,
 			nil,
-			[]string{"data-pe-dots", "Make a copy", "Page history", "Move under another page", "Delete page", "pe-menu"}},
+			[]string{"data-pe-dots", "Make a copy", "<span>History</span>", "Move under another page", "Delete page", "pe-menu"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

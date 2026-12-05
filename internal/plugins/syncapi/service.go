@@ -83,7 +83,7 @@ type SyncAPIService interface {
 	// Authentication.
 	AuthenticateKey(ctx context.Context, rawKey string) (*APIKey, error)
 	UpdateKeyLastUsed(ctx context.Context, id int, ip, moduleVersion string) error
-	BindDevice(ctx context.Context, keyID int, fingerprint string) error
+	BindDevice(ctx context.Context, keyID int, fingerprint string) (locked bool, err error)
 	UnbindDevice(ctx context.Context, keyID int) error
 	// CheckDeviceLock applies the one-world rule to a request that already
 	// authenticated; the REST middleware and the live socket both call it.
@@ -528,11 +528,12 @@ func (s *syncAPIService) UpdateKeyLastUsed(ctx context.Context, id int, ip, modu
 
 // BindDevice records a device fingerprint on an API key. Once bound, only
 // requests from this device are accepted. The fingerprint is a client-provided
-// opaque string (typically a hash of hardware/software identifiers).
-func (s *syncAPIService) BindDevice(ctx context.Context, keyID int, fingerprint string) error {
+// opaque string (typically a hash of hardware/software identifiers). locked
+// is false when the key was already locked.
+func (s *syncAPIService) BindDevice(ctx context.Context, keyID int, fingerprint string) (bool, error) {
 	fingerprint = strings.TrimSpace(fingerprint)
 	if fingerprint == "" {
-		return apperror.NewBadRequest("device fingerprint is required")
+		return false, apperror.NewBadRequest("device fingerprint is required")
 	}
 	now := time.Now().UTC()
 	return s.repo.BindDevice(ctx, keyID, fingerprint, now)
@@ -567,8 +568,10 @@ const KeyLockedErrorType = "key_locked_to_other_world"
 
 // CheckDeviceLock enforces that a key belongs to one Foundry world.
 //
-//   - Not locked yet: a presented identity locks it (first use); no identity
-//     keeps working, so modules from before the lock still connect.
+//   - Not locked yet: a presented identity locks it (first use) and drops the
+//     campaign's open sockets, since those were let in without one; no
+//     identity keeps working, so modules from before the lock still connect.
+//     Losing the race to lock it is judged against the lock that won.
 //   - Locked: only the same identity passes. A missing identity is refused,
 //     and a different one is refused and remembered as a pending request so
 //     the owner can allow it. A missing identity is not remembered: there is
@@ -583,11 +586,22 @@ func (s *syncAPIService) CheckDeviceLock(ctx context.Context, key *APIKey, finge
 		if fingerprint == "" {
 			return nil
 		}
-		if err := s.BindDevice(ctx, key.ID, fingerprint); err != nil {
+		locked, err := s.BindDevice(ctx, key.ID, fingerprint)
+		if err != nil {
+			// Passing unlocked grants no more than a request with no identity.
 			slog.Warn("device fingerprint binding failed",
 				slog.Int("key_id", key.ID), slog.Any("error", err))
+			return nil
 		}
-		return nil
+		if locked {
+			s.dropSockets(ctx, key.ID)
+			return nil
+		}
+		fresh, err := s.repo.FindKeyByID(ctx, key.ID)
+		if err != nil || fresh.DeviceFingerprint == nil {
+			return keyLockedError()
+		}
+		key = fresh
 	}
 
 	if fingerprint != "" && subtle.ConstantTimeCompare([]byte(*key.DeviceFingerprint), []byte(fingerprint)) == 1 {

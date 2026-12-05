@@ -29,6 +29,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/observability"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/packages"
 	"github.com/keyxmakerx/chronicle/internal/plugins/settings"
 	"github.com/keyxmakerx/chronicle/internal/plugins/vault_import"
@@ -99,6 +100,10 @@ type App struct {
 	// from the backup directory so a restart mid-restore comes back closed.
 	Maintenance *maintenance.State
 
+	// CampaignPause closes one campaign while it goes back to a save point.
+	// Its gate sits beside the maintenance gate; the history plugin drives it.
+	CampaignPause *history.Pause
+
 	// PostRestoreSchema brings a freshly restored database up to this build
 	// the way a normal start does. Set by cmd/server before RegisterRoutes;
 	// nil skips it (tests).
@@ -146,6 +151,7 @@ func New(cfg *config.Config, db *sql.DB, rdb *redis.Client, pluginHealth *databa
 		ShutdownCtx:    shutdownCtx,
 		ShutdownCancel: shutdownCancel,
 		Maintenance:    maintenance.NewState(filepath.Join(cfg.BackupDir, maintenance.MarkerName)),
+		CampaignPause:  history.NewPause(),
 	}
 
 	app.routeHandlers = make(map[string]string)
@@ -277,6 +283,12 @@ func (a *App) setupMiddleware() {
 	// the JSON refusal, and before CSRF so a refused request never touches
 	// anything else.
 	a.Echo.Use(a.Maintenance.Gate())
+
+	// Campaign pause -- while one campaign goes back to a save point, its
+	// pages get a short curtain, htmx is told to reload into it, and the API
+	// and Foundry get a 503 they can wait out. Same place as the maintenance
+	// gate, for the same reasons.
+	a.Echo.Use(a.CampaignPause.Gate())
 
 	// CSRF -- double-submit cookie pattern on all state-changing requests.
 	a.Echo.Use(middleware.CSRF())

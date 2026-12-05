@@ -120,7 +120,7 @@ func SearchTerms(query string) []string {
 		return nil
 	}
 	raw := []string{q}
-	if words := strings.Fields(stripFTOperators(q)); len(q) >= 4 && len(words) > 0 {
+	if words := strings.Fields(stripFTOperators(q)); fulltextLongEnough(q) && len(words) > 0 {
 		raw = words
 	}
 	terms := make([]string, 0, len(raw))

@@ -130,14 +130,18 @@ export function heart(c, t) {
 
 export function tentacle(c, t) {
   const n = makeNoise(57, 32), flesh = matte(c.body, { rough: .22, wet: 1, bump: 1.2 }), cup = matte(c.trim, { rough: .3, wet: .8 }), sp = [], N = 120;
-  for (let i = 0; i <= N; i++) { const s = i / N, th = .2 + s * 6.4, R = 1.0 * Math.pow(1 - s, .8) + .06; sp.push(V(Math.cos(th) * R - .1, Math.sin(th) * R, .22 * Math.pow(1 - s, .85) + .01)); }
+  // The free half slowly opens into a crescent and coils back; the cut end stays put. At t = 0 it is fully coiled, so the still is the coil.
+  const open = .5 - .5 * Math.cos((t || 0) * Math.PI * 2), spine = (s, o) => { const f = Math.pow(Math.max(0, (s - .35) / .65), 1.6), th = .2 + s * 6.4 - o * 2.4 * f, R = (1.0 * Math.pow(1 - s, .8) + .06) * (1 + o * .6 * f); return V(Math.cos(th) * R - .1, Math.sin(th) * R, .22 * Math.pow(1 - s, .85) + .01); };
+  for (let i = 0; i <= N; i++) sp.push(spine(i / N, open));
+  // Framed on the union of both extremes, so the motion reads as the limb moving, not the camera zooming.
+  const fit = new THREE.Box3(); for (let i = 0; i <= N; i++) { fit.expandByPoint(spine(i / N, 0)); fit.expandByPoint(spine(i / N, 1)); } fit.expandByScalar(.26);
   const rf = s => (.22 * Math.pow(1 - s, .85) + .012) * (1 + .05 * Math.sin(s * 60));
   const body = M(tube(sp, rf, 22), flesh), cups = [], cupIn = [];
   for (let i = 4; i < N - 6; i += 3) { const s = i / N, q = sp[i], tt = sp[i + 1].clone().sub(sp[i - 1]).normalize(), inward = V(-q.x - .1, -q.y, 0).normalize(), d = inward.clone().multiplyScalar(.75).add(V(0, 0, .66)).normalize(), rr = rf(s); for (const k of [-1, 1]) { const pos = q.clone().addScaledVector(d, rr * .98).addScaledVector(tt, 0).addScaledVector(V(0, 0, 1).cross(d).normalize(), 0); const side = d.clone().applyAxisAngle(tt, k * .42); const pp = q.clone().addScaledVector(side, rr * .99); cups.push({ p: pp, q: new THREE.Quaternion().setFromUnitVectors(Z, side), s: rr * 1.5 }); } }
   const cupsM = many(new THREE.TorusGeometry(.12, .05, 8, 16), cup, cups), cupsD = many(new THREE.CircleGeometry(.1, 12), matte('#3a2a3a', { wet: .5 }), cups.map(q => ({ p: q.p.clone().add(V(0, 0, 0)), q: q.q, s: q.s })));
   const base = sp[0], stump = ball(.2, matte('#6a2a4a', { wet: .8, rough: .3 }), { s: [1, 1, 1], p: [base.x + .0, base.y - .03, base.z] });
   const ph = (t || 0), drops = [[.0, -.12, .0], [.12, -.2, -.08], [-.1, -.26, -.1]].map(([x, y, z], i) => ball(.04 + i * .008, glow(c.detail, 1.4 * (1 + .45 * Math.sin(ph * Math.PI * 2 + i * 2.1))), { s: [1, .6, 1], p: [base.x + x, base.y + y - .1, .03] })), fall = ball(.034 * (1 - ph * .5), glow(c.detail, 1.6), { s: [1, 1.4, 1], p: [base.x + .02, base.y - .3 - .5 * ph * ph, .03] });
-  return item('Tendril', [part('tendril', 'body', [0, 0, 0], [body, stump]), part('cups', 'trim', [0, 0, .6], [cupsM, cupsD]), part('what it leaks', 'detail', [.4, -.4, 0], drops.concat([fall]))], { yaw: .2, fill: .88, lights: [{ p: [base.x, base.y - .2, .3], color: c.detail, power: .5 }], halo: .7 });
+  return item('Tendril', [part('tendril', 'body', [0, 0, 0], [body, stump]), part('cups', 'trim', [0, 0, .6], [cupsM, cupsD]), part('what it leaks', 'detail', [.4, -.4, 0], drops.concat([fall]))], { yaw: .2, fill: .88, fit: fit, lights: [{ p: [base.x, base.y - .2, .3], color: c.detail, power: .5 }], halo: .7 });
 }
 
 export function carapace(c) {

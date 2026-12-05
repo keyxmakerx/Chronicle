@@ -562,10 +562,13 @@ func (s *authService) oidcAccount(ctx context.Context, row oidcSettingsRow, c oi
 		if strings.ToLower(strings.TrimSpace(user.Email)) != c.Email {
 			return nil, apperror.NewForbidden("a Chronicle account already uses this email. Sign in with your password, then link your provider under Account settings, Sign-in methods.")
 		}
-		// With open sign-up anyone could have registered that email first,
-		// since Chronicle never checks it; matching would hand the provider
-		// account to them. The owner links it from inside their account.
-		if mode, err := s.registrationMode(ctx); err != nil || mode == registrationOpen {
+		// Only an account whose email was proven is matched. Anyone could
+		// have typed that address at registration while sign-up was open,
+		// even if it is closed now; matching would hand the provider account
+		// to them. An open site never matches, since an address can still be
+		// claimed there. Otherwise the owner links it from inside their
+		// account.
+		if mode, err := s.registrationMode(ctx); err != nil || mode == registrationOpen || !user.EmailProven {
 			if row.HidePassword {
 				return nil, apperror.NewForbidden("a Chronicle account already uses this email, but it isn't linked to this sign-in yet. Ask your site admin to let you sign in with your password once to link it.")
 			}
@@ -601,6 +604,8 @@ func (s *authService) oidcAccount(ctx context.Context, row oidcSettingsRow, c oi
 	if err := s.oidc.store.LinkIdentity(ctx, user.ID, row.Issuer, c.Subject, c.Email); err != nil {
 		return nil, err
 	}
+	// The provider vouched for this email.
+	s.markEmailProven(ctx, user.ID, user.Email)
 	slog.Info("user registered through provider", slog.String("user_id", user.ID))
 	return user, nil
 }
