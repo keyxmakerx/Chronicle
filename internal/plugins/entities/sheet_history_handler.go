@@ -284,18 +284,21 @@ func sheetHistoryRowID(c *echo.Context) (int64, error) {
 	return id, nil
 }
 
-// afterPutBack logs the put-back and reloads the page with the drawer open,
-// so the sheet shows the values that came back.
+// afterPutBack logs the put-back and loads the page afresh with the drawer
+// open, so the sheet shows the values that came back.
 func (h *Handler) afterPutBack(c *echo.Context, cc *campaigns.CampaignContext, entity *Entity, res SheetPutBack) error {
 	if len(res.Put) > 0 {
 		h.logAuditWithDetails(c, cc.Campaign.ID, auditSheetPutBack, entity.ID, entity.Name,
 			map[string]any{"count": len(res.Put)})
 	}
-	u := "/campaigns/" + cc.Campaign.ID + "/entities/" + entity.ID
+	// sheet_put makes every put-back a new address, so the browser loads the
+	// page afresh (a change to the hash alone would leave the sheet stale);
+	// page_safety.js drops both parameters as it reopens the drawer.
+	q := url.Values{"sheet_put": {strconv.FormatInt(time.Now().UnixMilli(), 10)}}
 	if len(res.Skipped) > 0 {
-		u += "?" + url.Values{"sheet_skipped": {strconv.Itoa(len(res.Skipped))}}.Encode()
+		q.Set("sheet_skipped", strconv.Itoa(len(res.Skipped)))
 	}
-	return middleware.HTMXRedirect(c, u+"#sheet-history")
+	return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/entities/"+entity.ID+"?"+q.Encode()+"#sheet-history")
 }
 
 // UndoSheetChange puts back what one change did

@@ -107,6 +107,7 @@
     var params = new URLSearchParams(window.location.search);
     var skipped = parseInt(params.get('sheet_skipped') || '', 10);
     params.delete('sheet_skipped');
+    params.delete('sheet_put');
     var rest = params.toString();
     history.replaceState(history.state, '', window.location.pathname + (rest ? '?' + rest : ''));
     window.htmx.ajax('GET', base + (skipped > 0 ? '?skipped=' + skipped : ''), { target: slot });

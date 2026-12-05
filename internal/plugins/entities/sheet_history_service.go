@@ -30,11 +30,14 @@ func NewSheetHistoryService(store SheetHistoryStore, writer sheetFieldWriter) *S
 	return &SheetHistoryService{store: store, writer: writer, now: func() time.Time { return time.Now().UTC() }}
 }
 
-// SheetPutBack is what an undo did: the fields it put back, and those it left
-// because they had changed again since.
+// SheetPutBack is what an undo did: the fields it put back, those it left
+// because they had changed again since, and those this person may not put
+// back. Refused is kept apart so the drawer's note never counts a field the
+// person can't see.
 type SheetPutBack struct {
 	Put     []string
 	Skipped []string
+	Refused []string
 }
 
 // FieldsChanged records one field write as a row, or folds it into the last
@@ -80,9 +83,13 @@ func (s *SheetHistoryService) FieldsChanged(ctx context.Context, e *Entity, oldF
 	return s.store.Prune(ctx, e.ID, now.AddDate(0, 0, -sheetHistoryKeepDays), sheetHistoryKeepMin, sheetHistoryCeiling)
 }
 
-// List returns the page's history, newest first.
+// sheetHistoryShown is how many rows the drawer lists; older rows are kept
+// and still count for Go back to here.
+const sheetHistoryShown = 200
+
+// List returns the page's history, newest first, as many as the drawer shows.
 func (s *SheetHistoryService) List(ctx context.Context, entityID string) ([]SheetHistoryEntry, error) {
-	return s.store.List(ctx, entityID, sheetHistoryCeiling)
+	return s.store.List(ctx, entityID, sheetHistoryShown)
 }
 
 // putBackContext marks the write as a person's put-back from the history.
@@ -127,7 +134,7 @@ func (s *SheetHistoryService) write(ctx context.Context, e *Entity, patch map[st
 	for k := range patch {
 		if allowed != nil && !allowed(k) {
 			delete(patch, k)
-			out.Skipped = append(out.Skipped, k)
+			out.Refused = append(out.Refused, k)
 			continue
 		}
 		out.Put = append(out.Put, k)

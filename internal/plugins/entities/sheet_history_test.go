@@ -297,7 +297,7 @@ func TestSheetHistoryService_UndoAndBackTo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(res.Put, []string{"recoveries"}) || !reflect.DeepEqual(res.Skipped, []string{"domains"}) {
+	if !reflect.DeepEqual(res.Put, []string{"recoveries"}) || !reflect.DeepEqual(res.Refused, []string{"domains"}) || len(res.Skipped) != 0 {
 		t.Errorf("player undo = %+v", res)
 	}
 	if got := w.patches[0]; !reflect.DeepEqual(got, map[string]any{"recoveries": float64(8)}) {
@@ -465,7 +465,10 @@ func TestSheetHistoryHandler_PlayerUndoKeepsPicks(t *testing.T) {
 	if len(w.patches) != 1 || !reflect.DeepEqual(w.patches[0], map[string]any{"recoveries": float64(8)}) {
 		t.Fatalf("patches = %v", w.patches)
 	}
-	if loc := rec.Header().Get("HX-Redirect"); loc != "/campaigns/c1/entities/e1?sheet_skipped=1#sheet-history" {
+	// Every put-back is a new address, so the page loads afresh; a refused
+	// field is never counted in the note.
+	loc := rec.Header().Get("HX-Redirect")
+	if !strings.HasPrefix(loc, "/campaigns/c1/entities/e1?sheet_put=") || !strings.HasSuffix(loc, "#sheet-history") || strings.Contains(loc, "sheet_skipped") {
 		t.Errorf("redirect = %q", loc)
 	}
 }
