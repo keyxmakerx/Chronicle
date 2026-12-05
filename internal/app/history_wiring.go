@@ -103,8 +103,8 @@ func (h *historyHooks) FlushCaches(ctx context.Context) error {
 	}
 	for _, pattern := range derivedCachePatterns {
 		iter := h.rdb.Scan(ctx, 0, pattern, 200).Iterator()
-		for iter.Next(ctx) {
-			if err := h.rdb.Del(ctx, iter.Val()).Err(); err != nil {
+		for key := range iter.Vals(ctx) {
+			if err := h.rdb.Del(ctx, key).Err(); err != nil {
 				return fmt.Errorf("clearing a cached answer: %w", err)
 			}
 		}

@@ -71,7 +71,7 @@ func decodeSnapshot(data []byte) (*snapshot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening save point: %w", err)
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	var s snapshot
 	if err := gob.NewDecoder(zr).Decode(&s); err != nil {
 		return nil, fmt.Errorf("reading save point: %w", err)
@@ -138,7 +138,7 @@ func capture(ctx context.Context, db *sql.DB, campaignID string, now time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if _, err := conn.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func restore(ctx context.Context, db *sql.DB, campaignID string, snap *snapshot)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	info, err := readSchema(ctx, conn)
 	if err != nil {

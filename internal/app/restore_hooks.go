@@ -59,8 +59,8 @@ func (h *restoreHooks) FlushCaches(ctx context.Context) (string, error) {
 	cleared := 0
 	for _, pattern := range derivedCachePatterns {
 		iter := h.rdb.Scan(ctx, 0, pattern, 200).Iterator()
-		for iter.Next(ctx) {
-			if err := h.rdb.Del(ctx, iter.Val()).Err(); err != nil {
+		for key := range iter.Vals(ctx) {
+			if err := h.rdb.Del(ctx, key).Err(); err != nil {
 				slog.Warn("restore: could not clear a cached answer", slog.Any("error", err))
 				continue
 			}

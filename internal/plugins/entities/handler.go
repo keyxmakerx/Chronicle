@@ -4310,8 +4310,8 @@ func isHTMX(c *echo.Context) bool {
 // Used for cache invalidation when entity data changes.
 func (h *Handler) invalidateCachePattern(ctx context.Context, pattern string) {
 	iter := h.cache.Scan(ctx, 0, pattern, 100).Iterator()
-	for iter.Next(ctx) {
-		h.cache.Del(ctx, iter.Val())
+	for key := range iter.Vals(ctx) {
+		h.cache.Del(ctx, key)
 	}
 	if err := iter.Err(); err != nil {
 		slog.Error("failed to invalidate cache", slog.String("pattern", pattern), slog.Any("error", err))

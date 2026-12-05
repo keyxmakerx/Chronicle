@@ -67,11 +67,11 @@ func putKeptBack(ctx context.Context, tx *sql.Tx, keep []keptRows) error {
 			}
 			args = append(args, cellArg(r[0]))
 			if _, err := stmt.ExecContext(ctx, args...); err != nil {
-				stmt.Close()
+				_ = stmt.Close()
 				return fmt.Errorf("keeping who may see %s: %w", k.Table, err)
 			}
 		}
-		stmt.Close()
+		_ = stmt.Close()
 	}
 	return nil
 }
