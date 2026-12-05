@@ -24,6 +24,8 @@ func TestActionLabel_Words(t *testing.T) {
 		{"campaign.archived", "archived the campaign"},
 		{"group.member_added", "added someone to group"},
 		{"trash.emptied", "emptied the Trash"},
+		{"sheet.put_back", "put back changes on the sheet of"},
+		{"sheet.history_access", "changed who can use sheet history"},
 		{ActionCalendarEventCreated, "changed the calendar"},
 		{ActionTimelineEventLinked, "changed timeline"},
 		{"entity.place_added", "changed"},

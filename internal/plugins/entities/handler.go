@@ -125,6 +125,7 @@ type Handler struct {
 	systemSearcher     SystemSearcher
 	memberLister       MemberLister
 	sheetChanges       *SheetChangeService
+	sheetHistory       *SheetHistoryService // Optional; see sheet_history_handler.go.
 	eraPages           EraPages
 	fieldWords         FieldWords    // Optional: homebrew rules and local words; see field_kinds.go.
 	fieldCalendar      FieldCalendar // Optional: the campaign calendar for date fields; see field_dates.go.
@@ -711,6 +712,11 @@ func (h *Handler) Show(c *echo.Context) error {
 	// Create lands here with ?write=1 and the text opens ready to type.
 	if c.QueryParam(startWritingParam) == "1" {
 		c.SetRequest(c.Request().WithContext(withStartWriting(c.Request().Context())))
+	}
+	// The Sheet history button shows only to someone the drawer would open for.
+	if h.sheetHistory != nil {
+		_, shErr := h.sheetHistoryFor(c.Request().Context(), p.cc, p.entity, p.userID)
+		c.SetRequest(c.Request().WithContext(withSheetHistoryOn(c.Request().Context(), shErr == nil)))
 	}
 	// The page's tags, connections, words and attributes arrive with it, so
 	// nothing lands late and pushes the text down. Built from the viewer
