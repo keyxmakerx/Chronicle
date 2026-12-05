@@ -106,6 +106,11 @@ type Session struct {
 	RecurrenceInterval  int     `json:"recurrence_interval,omitempty"`    // N for "every N weeks" (custom type)
 	RecurrenceDayOfWeek *int    `json:"recurrence_day_of_week,omitempty"` // 0=Sun, 1=Mon, ..., 6=Sat
 	RecurrenceEndDate   *string `json:"recurrence_end_date,omitempty"`    // YYYY-MM-DD when recurrence stops
+	// RecurrenceDayOfMonth is a monthly series' day of the month, kept apart
+	// from ScheduledDate because a night in a short month is clamped (the 31st
+	// falls on Feb 28) and the series must return to its own day after it.
+	// Nil on series saved before it existed: they count from ScheduledDate.
+	RecurrenceDayOfMonth *int `json:"recurrence_day_of_month,omitempty"`
 	// Skipped holds the nights taken out of a repeating series (moved to a
 	// one-off night of their own). The repository fills it on the reads the
 	// date walks use; occurrenceDates and nextUpcomingOccurrenceDate leave
