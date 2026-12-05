@@ -474,10 +474,12 @@ templ heroRow(campaignID string, hero HeroView, canLevelUp bool) {
 					</div>
 				}
 				if canLevelUp {
-					<button type="button" class="dms-quiet dms-lu-hero" data-lu-open-hero={ hero.ID } onclick={ luOpenHeroOnClick() }>Level up</button>
-					if hero.OfferID != "" {
-						<button type="button" class="dms-quiet dms-lu-hero" data-lu-withdraw-url={ fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/withdraw", campaignID, hero.OfferID) } onclick={ luTakeBackOnClick() }>Take it back</button>
-					}
+					<div class="dms-lu-acts">
+						<button type="button" class="dms-quiet dms-lu-hero" data-lu-open-hero={ hero.ID } onclick={ luOpenHeroOnClick() }>Level up</button>
+						if hero.OfferID != "" {
+							<button type="button" class="dms-quiet dms-lu-hero" data-lu-withdraw-url={ fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/withdraw", campaignID, hero.OfferID) } onclick={ luTakeBackOnClick() }>Take it back</button>
+						}
+					</div>
 				}
 			</div>
 		</div>

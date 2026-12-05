@@ -550,8 +550,9 @@ func TestLevelUpLine_Offered(t *testing.T) {
 		{"none open keeps the ready line", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "3"}}, nil, "2 of 2 heroes are ready for level 4."},
 		{"one open", []HeroView{{ID: "a", Name: "A", Level: "3"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}}, "Level-up night is open for 1 hero."},
 		{"several open", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "3"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}, {ID: "r2", EntityID: "b", To: 4}}, "Level-up night is open for 2 heroes."},
-		{"one open one ready", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "4"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}}, "Level-up night is open for 1 hero. 1 more is ready for level 5."},
-		{"two open two ready", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "3"}, {ID: "c", Name: "C", Level: "4"}, {ID: "d", Name: "D", Level: "4"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}, {ID: "r2", EntityID: "b", To: 4}}, "Level-up night is open for 2 heroes. 2 more are ready for level 5."},
+		{"a hero already at the offered level is not ready", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "4"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}}, "Level-up night is open for 1 hero."},
+		{"one open one behind", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "2"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}}, "Level-up night is open for 1 hero. 1 more is ready for level 4."},
+		{"two open two ready", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "3"}, {ID: "c", Name: "C", Level: "3"}, {ID: "d", Name: "D", Level: "3"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}, {ID: "r2", EntityID: "b", To: 4}}, "Level-up night is open for 2 heroes. 2 more are ready for level 4."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

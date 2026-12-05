@@ -192,17 +192,24 @@ func ownTarget(level string) int {
 	return noLevelStartsAtOne + 1
 }
 
-// defaultTarget is one above the lowest known level among heroes with no
-// level-up on offer, so the least advanced of those is always ready; heroes
-// already offered one would otherwise pin the target to a night that is
-// already open. With no level known anywhere the party is taken to be at
-// level 1.
+// defaultTarget is the highest level an open night offers, or else one above
+// the lowest known level, so the least advanced hero is ready. With no level
+// known anywhere the party is taken to be at level 1.
 func defaultTarget(heroes []HeroView) int {
+	// While a night is open, its highest offered level is the bar: a hero
+	// already there has caught up, which is the case the Director named
+	// ("they may have already leveled up").
+	offered := 0
+	for _, h := range heroes {
+		if h.OfferedTo > offered {
+			offered = h.OfferedTo
+		}
+	}
+	if offered > 0 {
+		return offered
+	}
 	low := 0
 	for _, h := range heroes {
-		if h.OfferedTo > 0 {
-			continue
-		}
 		if n := heroLevelNum(h.Level); n > 0 && (low == 0 || n < low) {
 			low = n
 		}

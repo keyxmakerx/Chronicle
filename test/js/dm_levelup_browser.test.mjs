@@ -358,9 +358,9 @@ test('level-up: the game-night entry says so when the party card has no fold', {
 test('level-up: an open night shows its pills and line, and Take it back posts that hero\'s own url', { skip }, async () => {
   const srv = { panel: panelHTML(true), afterWithdraw: panelHTML(false), posts: [], calls: [] };
   const page = await open(srv);
-  assert.match(await page.textContent('[data-dms-sec="party"] .dms-lu-line'), /Level-up night is open for 2 heroes\. 1 more is ready for level 5\./);
+  assert.match(await page.textContent('[data-dms-sec="party"] .dms-lu-line'), /Level-up night is open for 2 heroes\.\s*$/);
   const pills = await page.locator('[data-dms-sec="party"] .dms-lu-pill').allTextContents();
-  assert.deepEqual(pills.map((t) => t.trim()).sort(), ['Level 4 offered', 'Level 4 offered', 'Ready for level 5']);
+  assert.deepEqual(pills.map((t) => t.trim()).sort(), ['Level 4 offered', 'Level 4 offered']);
   assert.equal(await page.locator('[data-lu-withdraw-url]').count(), 2);
   // Open Mira's row and take hers back.
   await page.click('[data-dms-sec="party"] [data-dms-hero]:has-text("Mira Quill") [data-dms-hrow]');

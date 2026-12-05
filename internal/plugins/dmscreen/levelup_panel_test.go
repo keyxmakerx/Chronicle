@@ -36,12 +36,11 @@ func TestPanel_LevelUp_OfferedHeroes(t *testing.T) {
 	out := render(t, levelUpOfferedView())
 	for _, want := range []string{
 		"Level 4 offered",
-		"Level-up night is open for 2 heroes. 1 more is ready for level 5.",
+		"Level-up night is open for 2 heroes.",
 		"Take it back",
 		`data-lu-withdraw-url="/campaigns/c1/dm-screen/level-ups/lu-1/withdraw"`,
 		`data-lu-withdraw-url="/campaigns/c1/dm-screen/level-ups/lu-3/withdraw"`,
 		", offered level 4",
-		"Ready for level 5",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("panel is missing %q", want)
@@ -50,11 +49,12 @@ func TestPanel_LevelUp_OfferedHeroes(t *testing.T) {
 	if strings.Count(out, "Take it back") != 2 {
 		t.Errorf("only the two offered heroes can be taken back, got %d", strings.Count(out, "Take it back"))
 	}
-	if strings.Contains(out, "Ready for level 4") || strings.Contains(out, "are ready for level") {
-		t.Error("an offered hero must not also read as ready")
+	if strings.Contains(out, "Ready for level") || strings.Contains(out, "ready for level") {
+		t.Error("an offered hero, and Tarn who is already at the offered level, must not read as ready")
 	}
-	// Offered heroes start unticked in the fold; Tarn, who is ready, is ticked.
-	for id, ticked := range map[string]bool{"h1": false, "h3": false, "h2": true} {
+	// Offered heroes start unticked in the fold, and so does Tarn, already at
+	// the level the open night offers.
+	for id, ticked := range map[string]bool{"h1": false, "h3": false, "h2": false} {
 		box := out[strings.Index(out, `data-lu-hero="`+id+`"`):]
 		box = box[:strings.Index(box, ">")]
 		if strings.Contains(box, "checked") != ticked {
