@@ -2868,6 +2868,10 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 		// has to be reduced to the file id or the route never matches.
 		imagePath = layouts.MediaURL(c.Request().Context(), *entity.ImagePath)
 	}
+	// The token maker's framed copy of the picture stands in for the raw
+	// portrait when the page has one; the page's own picture is never changed.
+	// Read from the viewer-filtered fields below, so a GM-only field gives no
+	// one else a picture.
 
 	// Strip GM-only and owner-only field values for viewers who can't see
 	// them — this preview/tooltip is player-reachable via the public
@@ -2880,6 +2884,9 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	var tokenPath string
 	if cfg.ShowImage {
 		tokenPath = previewTokenPath(c.Request().Context(), fieldsData)
+		if framed := previewMediaPath(c.Request().Context(), fieldsData, FramedImageFieldKey); framed != "" && imagePath != "" {
+			imagePath = framed
+		}
 	}
 
 	// Build attributes list: field label + value pairs for the first few fields.
@@ -2888,8 +2895,8 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	if cfg.ShowAttributes && entityType != nil {
 		effectiveFields := MergeFields(entityType.Fields, entity.FieldOverrides)
 		for _, fd := range effectiveFields {
-			if fd.Key == TokenFieldKey {
-				continue // a picture, shown as one, never as its media id
+			if tokenFieldKeys[fd.Key] {
+				continue // a picture or a token setting, never shown as a raw value
 			}
 			val, ok := fieldsData[fd.Key]
 			if !ok || val == nil || fmt.Sprintf("%v", val) == "" {
@@ -2937,7 +2944,15 @@ const TokenFieldKey = "token_image"
 // previewTokenPath is the link to a page's token picture, or "" when the field
 // is empty or holds anything but a media id (it is free text to the editor).
 func previewTokenPath(ctx context.Context, fieldsData map[string]any) string {
-	s, _ := fieldsData[TokenFieldKey].(string)
+	return previewMediaPath(ctx, fieldsData, TokenFieldKey)
+}
+
+// previewMediaPath is the link to the picture a media-id field holds, or ""
+// when the field is empty or holds anything but a bare media id. A token loop
+// is never linked this way: it has its own route, and the hover card shows
+// stills.
+func previewMediaPath(ctx context.Context, fieldsData map[string]any, key string) string {
+	s, _ := fieldsData[key].(string)
 	s = strings.TrimSpace(s)
 	// uuid.Parse also takes braced and urn: forms; a stored id is the bare 36.
 	if len(s) != 36 {

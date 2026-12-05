@@ -697,6 +697,9 @@ func (s *entityService) Create(ctx context.Context, campaignID, userID string, i
 	if err := s.checkLinkValues(ctx, entity, nil, fieldsData); err != nil {
 		return nil, err
 	}
+	if err := s.checkTokenFields(ctx, entity, nil, fieldsData); err != nil {
+		return nil, err
+	}
 	entity.searchFields = searchableFields(fieldsData, et.Fields, nil)
 
 	if err := s.entities.Create(ctx, entity); err != nil {
@@ -978,6 +981,9 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	fieldsWritten := input.FieldsData != nil
 	if fieldsWritten {
 		if err := s.checkLinkValues(ctx, entity, entity.FieldsData, input.FieldsData); err != nil {
+			return nil, err
+		}
+		if err := s.checkTokenFields(ctx, entity, entity.FieldsData, input.FieldsData); err != nil {
 			return nil, err
 		}
 		oldFields = cloneFields(entity.FieldsData)
@@ -1280,6 +1286,9 @@ func (s *entityService) MergeFields(ctx context.Context, entityID string, patch 
 	if err := s.checkLinkValues(ctx, entity, entity.FieldsData, MergeFieldPatch(entity.FieldsData, patch)); err != nil {
 		return err
 	}
+	if err := s.checkTokenFields(ctx, entity, entity.FieldsData, patch); err != nil {
+		return err
+	}
 	var typeFields []FieldDefinition
 	if et, err := s.types.FindByID(ctx, entity.EntityTypeID); err == nil && et != nil {
 		typeFields = et.Fields
@@ -1329,6 +1338,9 @@ func (s *entityService) UpdateFields(ctx context.Context, entityID string, field
 	entity, _ := s.entities.FindByID(ctx, entityID)
 	if entity != nil {
 		if err := s.checkLinkValues(ctx, entity, entity.FieldsData, fieldsData); err != nil {
+			return err
+		}
+		if err := s.checkTokenFields(ctx, entity, entity.FieldsData, fieldsData); err != nil {
 			return err
 		}
 	}

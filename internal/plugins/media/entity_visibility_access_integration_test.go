@@ -155,6 +155,8 @@ type adr058Entity struct {
 	ImagePath      *string
 	CoverImagePath *string
 	EntryHTML      *string
+	// FieldsData is the page's fields_data as JSON text; "" leaves the default.
+	FieldsData string
 }
 
 // seedADR058Entity inserts an entity with full column control (raw SQL,
@@ -165,10 +167,14 @@ func seedADR058Entity(t *testing.T, db *sql.DB, campaignID string, entityTypeID 
 	t.Helper()
 	id := adr058DBID(t)
 	slug := "int-" + id[:8]
+	fields := e.FieldsData
+	if fields == "" {
+		fields = "{}"
+	}
 	mustADR058Exec(t, db, `INSERT INTO entities
-		(id, campaign_id, entity_type_id, name, slug, entry_html, image_path, cover_image_path, is_private, created_by, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`,
-		id, campaignID, entityTypeID, e.Name, slug, e.EntryHTML, e.ImagePath, e.CoverImagePath, e.IsPrivate, createdBy)
+		(id, campaign_id, entity_type_id, name, slug, entry_html, image_path, cover_image_path, fields_data, is_private, created_by, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`,
+		id, campaignID, entityTypeID, e.Name, slug, e.EntryHTML, e.ImagePath, e.CoverImagePath, fields, e.IsPrivate, createdBy)
 	return id
 }
 
@@ -495,4 +501,43 @@ func TestADR058Integration_ReferenceLookupError_Denies(t *testing.T) {
 	c := newADR058TestContext(player)
 
 	mustDeny(t, accessErr(h.checkMediaAccess(c, file, false, "")), "[real DB, connection closed] reference lookup failure must deny, not grant via membership")
+}
+
+// A file a page names in token_loop, token_image or framed_image is a file that
+// page shows, so a player who cannot open the page cannot open the file, and
+// the reference reaches both lookups.
+func TestADR058Integration_TokenKeyReference_PlayerDenied(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test requires a database; skipped under -short")
+	}
+	for _, key := range []string{"token_loop", "token_image", "framed_image"} {
+		t.Run(key, func(t *testing.T) {
+			db := newADR058ScratchDB(t)
+			campaignID, owner := seedADR058Campaign(t, db)
+			player := seedADR058User(t, db, "Player")
+			seedADR058Member(t, db, campaignID, player, "player")
+			typeID := seedADR058EntityType(t, db, campaignID)
+
+			fileID := seedADR058MediaFile(t, db, campaignID, owner)
+			pageID := seedADR058Entity(t, db, campaignID, typeID, owner, adr058Entity{
+				Name: "Secret Beast", IsPrivate: true, FieldsData: fmt.Sprintf(`{%q: %q}`, key, fileID),
+			})
+
+			repo := NewMediaRepository(db)
+			refs, err := repo.FindReferences(context.Background(), campaignID, fileID)
+			if err != nil || len(refs) != 1 || refs[0].EntityID != pageID {
+				t.Fatalf("FindReferences = %+v, %v; want the page", refs, err)
+			}
+			idx, err := repo.ReferencingEntities(context.Background(), campaignID)
+			if err != nil || len(idx[fileID]) != 1 || idx[fileID][0] != pageID {
+				t.Fatalf("ReferencingEntities[%s] = %v, %v; want the page", fileID, idx[fileID], err)
+			}
+
+			h := newADR058RealHandler(db)
+			mediaCampaignID := campaignID
+			file := &MediaFile{ID: fileID, CampaignID: &mediaCampaignID, CampaignIsPublic: boolPtr(false)}
+			mustDeny(t, accessErr(h.checkMediaAccess(newADR058TestContext(player), file, false, "")),
+				"[real DB] Player reading a file only a dm_only page names in "+key)
+		})
+	}
 }

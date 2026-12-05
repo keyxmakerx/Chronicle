@@ -20,15 +20,28 @@
  *
  * Save draws the token at TOKEN_PX as a PNG: the media sanitiser keeps a PNG's
  * transparency, while a WebP comes back as a JPEG with dark corners. A moving
- * frame is saved as its still picture. The page's own picture is never
- * changed, so the token can be made again from it at any time.
+ * frame is always saved as its still picture; when the person chose Moving and
+ * the browser can record a see-through WebM (Chromium), one seamless loop is
+ * saved beside it. The page's own picture is never changed, so the token can be
+ * made again from it at any time.
+ *
+ * The Picture tab frames the whole page picture (portrait, square or wide) in
+ * the frames that suit a rectangle, and saves that copy as framed_image.
+ *
+ * Where each frame was placed is remembered on the page (token_framing), so the
+ * maker reopens where it was left.
  *
  *   Chronicle.tokenMaker.open({
  *     campaignId, entityId, name,  // whose token
  *     art,   // URL of the picture to start from (same origin), or ''
  *     from,  // the element it grows out of and hands focus back to
- *     save,  // 'field': write the page's token_image field here; or a
- *            // function(mediaId) for a caller that saves it itself
+ *     save,  // 'field': write the page's fields here; or a
+ *            // function(mediaId, info) for a caller that saves it itself;
+ *            // info: the upload reply plus {loopId, motion, framing, framedId,
+ *            // patch}, patch being the fields a field save would write;
+ *            // a Picture save passes a null mediaId
+ *     framing, motion // optional: what to reopen with, when the caller has
+ *            // them; a 'field' save reads them from the page itself
  *     onClose // optional, after it closes, saved or not: a caller whose
  *            // redraw replaced `from` puts focus back itself
  *   });
@@ -37,7 +50,7 @@
   'use strict';
 
   var C = (window.Chronicle = window.Chronicle || {});
-  var TOKEN_PX = 512, TOKEN_FIELD = 'token_image', STORE = 'chronicle.tokenMaker', STORE_BG = 'chronicle.tokenMaker.bg';
+  var TOKEN_PX = 512, TOKEN_FIELD = 'token_image', PICTURE_PX = 1024, STORE = 'chronicle.tokenMaker', STORE_BG = 'chronicle.tokenMaker.bg';
   // The background is worked out on a copy at most this many pixels across;
   // the token is 512, so nothing it needs is lost.
   var CUT_PX = 1600;
@@ -46,6 +59,15 @@
   var COLOURS = [['', 'Original'], ['#b02a24', 'Red'], ['#e07a1c', 'Orange'], ['#d4a62a', 'Gold'], ['#3c9a4a', 'Green'], ['#2a8f9a', 'Teal'],
     ['#2f5fc8', 'Blue'], ['#7a3fb8', 'Purple'], ['#c8408a', 'Pink'], ['#ecebe6', 'White'], ['#26262a', 'Black']];
   var HINT = 'Inside the frame: move it. Frame corners: resize it. Outside: move the picture. Picture corners or the wheel: resize the picture.';
+  // Picture frames: width over height.
+  var ASPECTS = { portrait: 3 / 4, square: 1, wide: 4 / 3 };
+  // The moving token: one loop of LOOP_S seconds at LOOP_FPS, drawn on a fixed
+  // clock and rendered LOOP_FADE seconds past its end, which is blended over
+  // the start so the last frame runs straight into the first. The server
+  // refuses a loop over 2 MiB or 4 s.
+  var LOOP_S = 3, LOOP_FADE = 0.5, LOOP_FPS = 24, LOOP_MAX = 2 * 1024 * 1024;
+  var LOOP_TRIES = [{ px: 512, bps: 1800000 }, { px: 256, bps: 700000 }];
+  var LOOP_TYPES = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8'];
   // The previews sprite: tiles of PV_TILE pixels, PV_COLS to a row, in the engine's design order.
   var PV_COLS = 8;
 
@@ -155,9 +177,13 @@
       '<div class="tkm-p" tabindex="-1">' +
         '<div class="tkm-top">' +
           '<h2 class="tkm-title" id="tkm-title">Token for ' + esc(o.name || 'this page') + '</h2>' +
+          '<div class="tkm-tabs" role="tablist" aria-label="What to make">' +
+            '<button type="button" role="tab" class="tkm-tab" id="tkm-tab-token" aria-controls="tkm-panel" data-tkm-tab="token" aria-selected="true">Token</button>' +
+            '<button type="button" role="tab" class="tkm-tab" id="tkm-tab-picture" aria-controls="tkm-panel" data-tkm-tab="picture" aria-selected="false" tabindex="-1" disabled>Picture</button>' +
+          '</div>' +
           '<button type="button" class="tkm-x" data-tkm-close aria-label="Close the token maker"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
         '</div>' +
-        '<div class="tkm-body">' +
+        '<div class="tkm-body" id="tkm-panel" role="tabpanel" aria-labelledby="tkm-tab-token">' +
           '<div class="tkm-work">' +
             '<div class="tkm-stage">' +
               '<canvas class="tkm-surface" width="1100" height="1100" tabindex="0" aria-label="Work surface. Drag the frame or the picture; arrow keys move the frame, plus and minus resize it."></canvas>' +
@@ -194,25 +220,31 @@
             '<div class="tkm-tools">' +
               '<label class="tkm-slide">Picture <input type="range" min="10" max="400" step="1" value="100" data-tkm-zoom data-tkm-pic disabled></label>' +
               '<button type="button" class="btn-secondary btn-sm" data-tkm-fill data-tkm-pic disabled>Fill the frame</button>' +
-              '<button type="button" class="btn-secondary btn-sm" data-tkm-flip data-tkm-pic aria-pressed="false" disabled>Flip</button>' +
-              '<label class="btn-secondary btn-sm tkm-file"><span data-tkm-filel>Another picture</span><input type="file" accept="image/png,image/jpeg,image/webp" data-tkm-file disabled></label>' +
+              '<button type="button" class="btn-secondary btn-sm" data-tkm-flip data-tkm-pic data-tkm-tokenonly aria-pressed="false" disabled>Flip</button>' +
+              '<label class="btn-secondary btn-sm tkm-file" data-tkm-tokenonly><span data-tkm-filel>Another picture</span><input type="file" accept="image/png,image/jpeg,image/webp" data-tkm-file disabled></label>' +
             '</div>' +
           '</div>' +
           '<div class="tkm-side">' +
-            '<section class="tkm-sec"><p class="tkm-label" id="tkm-shape-l">Shape</p>' +
+            '<section class="tkm-sec" data-tkm-tokenonly><p class="tkm-label" id="tkm-shape-l">Shape</p>' +
               '<div class="tkm-seg" role="group" aria-labelledby="tkm-shape-l" data-tkm-shape>' +
                 '<button type="button" data-v="round" aria-pressed="true">Round</button><button type="button" data-v="square" aria-pressed="false">Square</button>' +
               '</div></section>' +
+            '<section class="tkm-sec" data-tkm-pictureonly><p class="tkm-label" id="tkm-aspect-l">Picture shape</p>' +
+              '<div class="tkm-seg" role="group" aria-labelledby="tkm-aspect-l" data-tkm-aspect>' +
+                '<button type="button" data-v="portrait" aria-pressed="true">Portrait</button><button type="button" data-v="square" aria-pressed="false">Square</button><button type="button" data-v="wide" aria-pressed="false">Wide</button>' +
+              '</div><p class="tkm-note">Frames the whole page picture. The page keeps its own picture.</p></section>' +
             '<section class="tkm-sec"><p class="tkm-label" id="tkm-frame-l">Frame</p>' +
               '<div class="tkm-groups" role="group" aria-labelledby="tkm-frame-l" data-tkm-groups></div>' +
               '<div class="tkm-frames" data-tkm-frames></div>' +
               '<p class="tkm-note" data-tkm-note></p>' +
               '<button type="button" class="tkm-quiet" data-tkm-motion hidden>Pause motion</button>' +
+              '<div class="tkm-pick" data-tkm-motionpick hidden><span class="tkm-pick-l" id="tkm-mo-l">Saved as</span>' +
+                '<span class="tkm-pair" role="group" aria-labelledby="tkm-mo-l"><button type="button" data-v="still" aria-pressed="true">Still</button><button type="button" data-v="moving" aria-pressed="false">Moving</button></span></div>' +
             '</section>' +
             '<section class="tkm-sec" data-tkm-colours><p class="tkm-label" id="tkm-colour-l">Colour</p>' +
               '<div class="tkm-swatches" role="group" aria-labelledby="tkm-colour-l">' + sw + '</div>' +
               '<p class="tkm-note" data-tkm-cname>Original: each frame in its own colours.</p></section>' +
-            '<section class="tkm-sec"><p class="tkm-label">On the map</p>' +
+            '<section class="tkm-sec" data-tkm-tokenonly><p class="tkm-label">On the map</p>' +
               '<div class="tkm-map" data-tkm-map></div>' +
               '<p class="tkm-note">One, two and three squares.</p></section>' +
           '</div>' +
@@ -262,16 +294,18 @@
   function picRect(st) { var i = st.place.img; return { x: i.x - iw(st) * i.s / 2, y: i.y - ih(st) * i.s / 2, w: iw(st) * i.s, h: ih(st) * i.s }; }
   function frRect(st) { var f = st.place.fr; return { x: f.x - f.w / 2, y: f.y - f.h / 2, w: f.w, h: f.h }; }
   function corners(r) { return [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]; }
+  // The frame keeps its shape (width over height: 1 for a token) and stays on the surface.
   function keepFrameIn(st) {
-    var W = F.W, fr = st.place.fr, k = Math.min(1, W * 0.98 / fr.w);
-    fr.w = Math.max(60, fr.w * k); fr.h = fr.w;
+    var W = F.W, fr = st.place.fr, a = st.aspect || 1, k = Math.min(1, W * 0.98 / fr.w, W * 0.98 / (fr.w / a));
+    fr.w = Math.max(60, fr.w * k); fr.h = fr.w / a;
     fr.x = Math.min(W - fr.w / 2, Math.max(fr.w / 2, fr.x));
     fr.y = Math.min(W - fr.h / 2, Math.max(fr.h / 2, fr.y));
   }
   function baseScale(st) { return Math.min(F.W * 0.9 / iw(st), F.W * 0.9 / ih(st)); }
 
   function opts(st, t, still) {
-    return { img: st.img, place: st.place, frame: st.frame, colour: st.colour, shape: st.shape, flip: st.flip, name: st.name, t: t, still: still, clear: st.img !== st.orig };
+    return { img: st.img, place: st.place, frame: st.frame, colour: st.colour, shape: st.shape, flip: st.flip, name: st.name, t: t, still: still,
+      clear: st.tab === 'token' && st.img !== st.orig, mode: st.tab, aspect: st.aspect };
   }
   function still(st) { return !st.playing || !design(st.frame).anim; }
 
@@ -282,9 +316,9 @@
     g.drawImage(st.img, -pr.w / 2, -pr.h / 2, pr.w, pr.h); g.restore();
     g.save(); g.beginPath(); g.rect(0, 0, W, W); g.rect(fr.x, fr.y, fr.w, fr.h);
     g.fillStyle = 'rgba(10,10,14,.62)'; g.fill('evenodd'); g.restore();
-    var tk = Math.min(1, F.MASTER / fr.w), tw = Math.max(1, Math.round(fr.w * tk));
-    if (st.tmp.width !== tw) { st.tmp.width = tw; st.tmp.height = tw; } // resizing reallocates; render clears it anyway
-    F.render(st.tmp.getContext('2d'), tw, tw, opts(st, t, still(st)));
+    var tk = Math.min(1, F.MASTER / fr.w), tw = Math.max(1, Math.round(fr.w * tk)), th = Math.max(1, Math.round(fr.h * tk));
+    if (st.tmp.width !== tw || st.tmp.height !== th) { st.tmp.width = tw; st.tmp.height = th; } // resizing reallocates; render clears it anyway
+    F.render(st.tmp.getContext('2d'), tw, th, opts(st, t, still(st)));
     g.drawImage(st.tmp, fr.x, fr.y, fr.w, fr.h);
     g.save(); g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 1.5; g.beginPath();
     for (var k = 1; k < 3; k++) {
@@ -311,6 +345,7 @@
     }
   }
   function drawMap(st) {
+    if (st.tab !== 'token') return;
     var t = clock(), s = still(st);
     Array.prototype.forEach.call(st.el.querySelectorAll('[data-tkm-map] canvas'), function (c) {
       F.render(c.getContext('2d'), c.width, c.height, opts(st, t, s));
@@ -450,26 +485,32 @@
     el.style.backgroundPosition = ((i % PV_COLS) / (PV_COLS - 1) * 100) + '% ' + (rows > 1 ? Math.floor(i / PV_COLS) / (rows - 1) * 100 : 0) + '%';
   }
   function known(id) { return F.designs.some(function (d) { return d.id === id; }); }
+  // The Picture tab offers only the frames that suit a rectangle that holds still.
+  function offered(st, id) { return known(id) && (st.tab !== 'picture' || F.fits(id, 'picture')); }
+  function groupsFor(st) {
+    var gs = F.groups.filter(function (g) { return g.ids.some(function (id) { return offered(st, id); }); });
+    return gs.length ? gs : F.groups;
+  }
 
   function buildGroups(st) {
-    st.el.querySelector('[data-tkm-groups]').innerHTML = F.groups.map(function (g) {
+    st.el.querySelector('[data-tkm-groups]').innerHTML = groupsFor(st).map(function (g) {
       return '<button type="button" class="tkm-chip" data-g="' + esc(g.id) + '" title="' + esc(g.line) + '" aria-pressed="false">' + esc(g.name) + '</button>';
     }).join('');
   }
   function showGroup(st, gid) {
-    var g = F.groups.filter(function (x) { return x.id === gid; })[0] || F.groups[0];
+    var gs = groupsFor(st), g = gs.filter(function (x) { return x.id === gid; })[0] || gs[0];
     st.group = g.id;
     Array.prototype.forEach.call(st.el.querySelectorAll('[data-tkm-groups] button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-g') === g.id)); });
     var box = st.el.querySelector('[data-tkm-frames]');
     unhot(st);
-    box.innerHTML = g.ids.filter(known).concat(['none']).map(function (id) {
+    box.innerHTML = g.ids.filter(function (id) { return offered(st, id); }).concat(['none']).map(function (id) {
       return '<button type="button" class="tkm-fr" data-v="' + esc(id) + '" aria-pressed="' + (id === st.frame) + '">' +
         '<span class="tkm-pv" aria-hidden="true"></span><span class="tkm-fr-n">' + esc(design(id).name) + '</span></button>';
     }).join('');
     Array.prototype.forEach.call(box.querySelectorAll('.tkm-fr'), function (b) { sprite(b.firstChild, b.getAttribute('data-v')); });
   }
   function chooseFrame(st, id) {
-    st.frame = known(id) ? id : 'none';
+    st.frame = offered(st, id) ? id : 'none';
     var g = groupOf(st.frame);
     if (g && g !== st.group) showGroup(st, g);
     Array.prototype.forEach.call(st.el.querySelectorAll('[data-tkm-frames] .tkm-fr'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === st.frame)); });
@@ -477,11 +518,19 @@
   }
   function syncFrame(st) {
     var d = design(st.frame), note = d.blurb, mb = st.el.querySelector('[data-tkm-motion]');
-    if (d.roundOnly && st.shape === 'square') note += ' Round only.';
-    if (d.anim && !motionOK()) note += ' It holds still while motion is set to Calm or Off, and it is saved as a still picture either way.';
-    else if (d.anim) note += ' The token is saved as its still picture.';
+    var token = st.tab === 'token', pick = st.el.querySelector('[data-tkm-motionpick]'), can = token && d.anim && loopOK(st);
+    if (d.roundOnly && st.shape === 'square' && token) note += ' Round only.';
+    if (token && d.anim) {
+      if (!loopCapable()) note += ' This browser cannot record a see-through loop, so the token is saved as its still picture. Chrome and Edge can make it move.';
+      else if (!st.o.entityId) note += ' A moving token can be made once the page is saved; for now it is saved as its still picture.';
+      else if (st.motion === 'moving') note += ' Saving also records a ' + LOOP_S + '-second loop that plays on the map in Foundry, with the still picture as its fallback.' +
+        (motionOK() ? '' : ' The preview holds still while motion is set to Calm or Off; the saved token still moves in Foundry, which has its own motion setting.');
+      else note += ' Saved as its still picture. Choose Moving to save a loop too.' + (motionOK() ? '' : ' The preview holds still while motion is set to Calm or Off.');
+    }
     st.el.querySelector('[data-tkm-note]').textContent = note;
-    mb.hidden = !d.anim || !motionOK();
+    pick.hidden = !can;
+    Array.prototype.forEach.call(pick.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === st.motion)); });
+    mb.hidden = !d.anim || !motionOK() || !token;
     mb.textContent = st.playing ? 'Pause motion' : 'Play motion';
     st.el.querySelector('[data-tkm-colours]').hidden = d.id === 'none';
   }
@@ -573,7 +622,8 @@
   // makes it, or the untouched picture, the one the token is drawn from.
   function recompose(st, x0, y0, x1, y1) {
     var W = st.work, cut = st.cut;
-    if (!W) return;
+    // The cutout belongs to the token view; it is drawn again on return to it.
+    if (!W || st.tab !== 'token') return;
     if (!cutActive(st)) { swapImg(st, st.orig, 1); return; }
     var w = W.px.width, h = W.px.height;
     if (!cut.canvas) {
@@ -846,6 +896,131 @@
     }
   }
 
+  /* ---------- The two tabs, and what is remembered on the page ---------- */
+
+  // Each tab has its own frame, colour, placement, picture and flip. The tab not
+  // showing keeps its view in st.alt, and switching swaps the two, so every
+  // drawing and pointer function reads the one view in front of it.
+  var VIEW = ['frame', 'colour', 'place', 'img', 'imgK', 'flip', 'aspect', 'aspName'];
+  function swapView(st) {
+    var other = st.alt || {};
+    st.alt = {};
+    VIEW.forEach(function (k) { st.alt[k] = st[k]; st[k] = other[k]; });
+  }
+  function aspectName(a) { return a && ASPECTS[a] ? a : 'portrait'; }
+
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function r2(v) { return Math.round(v * 100) / 100; }
+  // A placement as saved: numbers only, and the picture's scale in the
+  // original picture's units so a cutout on or off does not change it.
+  function packPlace(p, k) {
+    return { img: { x: r2(p.img.x), y: r2(p.img.y), s: Math.round(p.img.s * k * 10000) / 10000 }, fr: { x: r2(p.fr.x), y: r2(p.fr.y), w: r2(p.fr.w), h: r2(p.fr.h) } };
+  }
+  // A saved placement, if it still makes sense for this picture: sane numbers,
+  // a frame on the surface, and the picture still under most of it. A picture
+  // that was swapped for another size fails this and starts fresh.
+  function readPlace(raw, img, a) {
+    var i = raw && raw.img, f = raw && raw.fr, W = F.W;
+    if (!i || !f || !num(i.x) || !num(i.y) || !num(i.s) || !num(f.x) || !num(f.y) || !num(f.w) || !num(f.h)) return null;
+    if (i.s < 0.01 || i.s > 50 || f.w < 60 || f.w > W || f.h < 40 || f.h > W) return null;
+    if (Math.abs(f.w / f.h - a) > 0.05) return null;
+    if (f.x < f.w / 2 - 1 || f.x > W - f.w / 2 + 1 || f.y < f.h / 2 - 1 || f.y > W - f.h / 2 + 1) return null;
+    var pw = (img.naturalWidth || img.width) * i.s, ph = (img.naturalHeight || img.height) * i.s;
+    var ox = Math.min(f.x + f.w / 2, i.x + pw / 2) - Math.max(f.x - f.w / 2, i.x - pw / 2);
+    var oy = Math.min(f.y + f.h / 2, i.y + ph / 2) - Math.max(f.y - f.h / 2, i.y - ph / 2);
+    if (ox <= 0 || oy <= 0 || ox * oy < 0.4 * f.w * f.h) return null;
+    return { img: { x: i.x, y: i.y, s: i.s }, fr: { x: f.x, y: f.y, w: f.w, h: f.h } };
+  }
+  // The page's token_framing, trimmed to what is understood; null when it is
+  // missing or bad.
+  function readFraming(raw) {
+    if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { return null; } }
+    if (!raw || typeof raw !== 'object' || raw.v !== 1 || typeof raw.frame !== 'string') return null;
+    var out = { v: 1, frame: raw.frame, colour: /^#[0-9a-f]{6}$/i.test(raw.colour || '') ? raw.colour : '', shape: raw.shape === 'square' ? 'square' : 'round', flip: raw.flip === true, place: raw.place || null };
+    var p = raw.picture;
+    if (p && typeof p === 'object' && typeof p.frame === 'string') {
+      out.picture = { frame: p.frame, colour: /^#[0-9a-f]{6}$/i.test(p.colour || '') ? p.colour : '', aspect: aspectName(p.aspect), place: p.place || null };
+    }
+    return out;
+  }
+
+  // The view of one tab, whichever is in front.
+  function viewOf(st, tab) { return st.tab === tab ? st : st.alt; }
+  function tokenPart(st) {
+    var v = viewOf(st, 'token');
+    return { frame: v.frame, colour: v.colour, shape: st.shape, flip: !!v.flip, place: packPlace(v.place, v.imgK) };
+  }
+  function picturePart(st) {
+    var v = viewOf(st, 'picture');
+    return { frame: v.frame, colour: v.colour, aspect: v.aspName, place: packPlace(v.place, 1) };
+  }
+  // What a save writes as token_framing. The tab saved brings its own current
+  // state; the other tab keeps what was last saved, so an unsaved change on one
+  // tab never lands in the page through the other's save.
+  function framingFor(st, tab) {
+    var kept = st.saved, f = { v: 1 };
+    var tk = tab === 'token' ? tokenPart(st) : kept ? { frame: kept.frame, colour: kept.colour, shape: kept.shape, flip: kept.flip, place: kept.place } : tokenPart(st);
+    Object.keys(tk).forEach(function (k) { f[k] = tk[k]; });
+    var pic = tab === 'picture' ? picturePart(st) : kept && kept.picture;
+    if (pic) f.picture = pic;
+    return f;
+  }
+
+  // The Picture tab's first view: the whole page picture, from what was saved
+  // when it still fits, or fresh.
+  function pictureView(st) {
+    var img = st.pageImg, sv = st.saved && st.saved.picture, name = sv ? sv.aspect : 'portrait', a = ASPECTS[name];
+    var pl = sv && readPlace(sv.place, img, a);
+    var first = F.designs.filter(function (d) { return F.fits(d.id, 'picture'); })[0];
+    return {
+      frame: sv && known(sv.frame) && F.fits(sv.frame, 'picture') ? sv.frame : first ? first.id : 'none', colour: sv ? sv.colour : '',
+      place: pl || F.place(img, 'picture', a), img: img, imgK: 1, flip: false, aspect: a, aspName: name
+    };
+  }
+
+  function setTab(st, tab) {
+    if (st.tab === tab || !st.ready || st.saving) return;
+    if (tab === 'picture' && !st.pageImg) return;
+    if (!st.alt) st.alt = pictureView(st); // the other view, ready to swap in
+    var d = st.el.querySelector('[data-tkm-bgd]');
+    if (!d.hidden) bgDrawer(st, false);
+    swapView(st);
+    st.tab = tab;
+    var el = st.el;
+    el.classList.toggle('is-picture', tab === 'picture');
+    // The panel is whichever tab is selected; the fade is CSS and is off under
+    // reduced motion and Off, so only the class needs re-arming here.
+    var panel = el.querySelector('.tkm-body');
+    panel.setAttribute('aria-labelledby', 'tkm-tab-' + tab);
+    panel.classList.remove('is-tabfade'); void panel.offsetWidth; panel.classList.add('is-tabfade');
+    document.getElementById('tkm-title').textContent = (tab === 'picture' ? 'Picture for ' : 'Token for ') + (st.o.name || 'this page');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tkm-tab]'), function (b) {
+      var on = b.getAttribute('data-tkm-tab') === tab;
+      b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+    });
+    el.querySelector('[data-tkm-save]').textContent = tab === 'picture' ? 'Save the framed picture' : 'Save as the token';
+    unhot(st);
+    buildGroups(st);
+    showGroup(st, groupOf(st.frame));
+    chooseFrame(st, st.frame);
+    setColour(st, st.colour, nameOf(st.colour));
+    syncAspect(st);
+    if (tab === 'token' && st.work) recompose(st);
+    msg('');
+    draw(st); play(st);
+  }
+  function syncAspect(st) {
+    Array.prototype.forEach.call(st.el.querySelectorAll('[data-tkm-aspect] button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === st.aspName)); });
+  }
+  function setAspect(st, name) {
+    if (st.tab !== 'picture' || !ASPECTS[name]) return;
+    var fr = st.place.fr;
+    st.aspName = name; st.aspect = ASPECTS[name];
+    fr.h = fr.w / st.aspect;
+    keepFrameIn(st);
+    syncAspect(st);
+  }
+
   /* ---------- Controls ---------- */
 
   function setColour(st, value, name) {
@@ -869,6 +1044,13 @@
       if (t.closest('[data-tkm-close]')) { close(); return; }
       if (t.closest('[data-tkm-save]')) { save(); return; }
       if (!st.ready) return;
+      if ((b = t.closest('[data-tkm-tab]'))) { setTab(st, b.getAttribute('data-tkm-tab')); return; }
+      if ((b = t.closest('[data-tkm-aspect] button'))) { setAspect(st, b.getAttribute('data-v')); changed(st); return; }
+      if ((b = t.closest('[data-tkm-motionpick] button'))) {
+        st.motion = b.getAttribute('data-v') === 'moving' ? 'moving' : 'still'; syncFrame(st);
+        if (!st.dirty) { st.dirty = true; if (C.markDirty) C.markDirty('token-maker'); }
+        return;
+      }
       if ((b = t.closest('[data-tkm-groups] button'))) {
         showGroup(st, b.getAttribute('data-g'));
         var first = el.querySelector('[data-tkm-frames] .tkm-fr');
@@ -931,6 +1113,14 @@
     frames.addEventListener('focusin', function (e) { hot(st, e.target.closest('.tkm-fr')); });
     frames.addEventListener('pointerleave', function () { unhot(st); });
     frames.addEventListener('focusout', function (e) { if (!frames.contains(e.relatedTarget)) unhot(st); });
+    el.querySelector('.tkm-tabs').addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      var tabs = Array.prototype.filter.call(el.querySelectorAll('[data-tkm-tab]'), function (b) { return !b.disabled; }), i = tabs.indexOf(document.activeElement);
+      if (i < 0 || tabs.length < 2) return;
+      e.preventDefault();
+      var n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      n.focus(); setTab(st, n.getAttribute('data-tkm-tab'));
+    });
     el.addEventListener('keydown', function (e) {
       if (e.key !== 'Tab') return;
       var f = Array.prototype.filter.call(el.querySelectorAll(FOCUSABLE), function (n) { return !n.closest('[hidden]') && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden'; });
@@ -949,7 +1139,10 @@
     showOffer(st, '');
     if (!st.el.querySelector('[data-tkm-bgd]').hidden) bgDrawer(st, false);
     st.el.querySelector('[data-tkm-wand]').hidden = true;
-    st.place = F.place(img);
+    // The page's remembered placement is used once, for the page's own picture.
+    var kept = st.framing && st.framing.place && readPlace(st.framing.place, img, 1);
+    st.framing = null;
+    st.place = kept || F.place(img);
     keepFrameIn(st);
     st.el.querySelector('[data-tkm-filel]').textContent = 'Another picture';
     Array.prototype.forEach.call(st.el.querySelectorAll('[data-tkm-pic]'), function (n) { n.disabled = false; });
@@ -1014,6 +1207,7 @@
         o: o, el: el, panel: panel, from: from, surface: el.querySelector('.tkm-surface'), tmp: document.createElement('canvas'), hotCanvas: hc,
         img: null, orig: null, imgK: 1, work: null, smartOK: smartAvailable(), smartBusy: false, smartError: '', bg: null, bgKey: '', cut: freshCut(), offer: '', brush: '', brushAt: null, brushR: 26,
         place: null, url: '', group: '', hot: null, hotTimer: 0, frame: 'none', colour: '', shape: 'round', flip: false, name: o.name || '',
+        tab: 'token', aspect: 1, aspName: 'portrait', alt: null, pageImg: null, saved: null, framing: null, motion: 'still', pageMotion: 'still',
         playing: motionOK(), ready: false, dirty: false, saving: false, closing: false, raf: 0, ticks: 0, nextTick: 0, inert: []
       };
       document.body.appendChild(el);
@@ -1037,9 +1231,15 @@
       panel.focus({ preventScroll: true });
 
       var art = sameOrigin(o.art) ? o.art : '';
-      Promise.all([loadEngine(), loadPicture(art).catch(function () { return null; })]).then(function (r) {
+      Promise.all([loadEngine(), loadPicture(art).catch(function () { return null; }), loadSaved(o)]).then(function (r) {
         if (cur !== st) return;
         st.ready = true;
+        // What the page remembers wins over what this browser used last.
+        st.saved = readFraming(r[2].framing);
+        st.motion = r[2].motion === 'moving' ? 'moving' : 'still';
+        st.pageMotion = st.motion;
+        var sv = st.saved && known(st.saved.frame) ? st.saved : null;
+        if (sv) { mem = { frame: sv.frame, colour: sv.colour, shape: sv.shape }; st.flip = sv.flip; st.framing = sv; }
         st.el.querySelector('[data-tkm-file]').disabled = false;
         F.motion(st.playing);
         buildGroups(st);
@@ -1049,13 +1249,27 @@
         var first = F.designs[0] ? F.designs[0].id : 'none';
         chooseFrame(st, known(mem.frame) ? mem.frame : first);
         if (!st.group) showGroup(st, F.groups[0].id);
-        if (r[1]) usePicture(st, r[1], pictureKey(art));
-        else noPicture(st, art ? 'The page picture could not be opened. Choose a picture to make the token from.' : 'This page has no picture yet. Choose one to make the token from.');
+        if (r[1]) {
+          st.pageImg = r[1];
+          var pt = el.querySelector('[data-tkm-tab="picture"]'); pt.disabled = false;
+          usePicture(st, r[1], pictureKey(art));
+          if (st.flip) el.querySelector('[data-tkm-flip]').setAttribute('aria-pressed', 'true');
+        } else noPicture(st, art ? 'The page picture could not be opened. Choose a picture to make the token from.' : 'This page has no picture yet. Choose one to make the token from.');
       }).catch(function () {
         if (cur !== st) return;
         noPicture(st, 'The frames could not be loaded. Close this and try again.');
       });
     });
+  }
+  // The page's saved token fields, from the caller when it has them and
+  // otherwise from the page; a page that cannot be read opens as a fresh one.
+  function loadSaved(o) {
+    if (o.framing !== undefined || o.motion !== undefined || !o.campaignId || !o.entityId) return Promise.resolve({ framing: o.framing, motion: o.motion });
+    var url = '/campaigns/' + encodeURIComponent(o.campaignId) + '/entities/' + encodeURIComponent(o.entityId) + '/fields';
+    return C.apiFetch(url).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
+      var d = (j && j.fields_data) || {};
+      return { framing: d.token_framing, motion: d.token_motion };
+    }).catch(function () { return {}; });
   }
   function nameOf(hex) {
     for (var i = 0; i < COLOURS.length; i++) if (COLOURS[i][0] === hex) return COLOURS[i][1];
@@ -1105,17 +1319,118 @@
     if (r.ok) return r.json().catch(function () { return {}; });
     return r.json().catch(function () { return {}; }).then(function (b) { throw new Error((b && b.message) || fallback); });
   }
+  function upload(o, blob, name, usage, fallback) {
+    var fd = new FormData();
+    fd.append('file', blob, name);
+    fd.append('usage_type', usage);
+    if (o.campaignId) fd.append('campaign_id', o.campaignId);
+    if (o.entityId) fd.append('entity_id', o.entityId);
+    return C.apiFetch('/media/upload', { method: 'POST', body: fd }).then(function (r) { return refused(r, fallback); }).then(function (m) {
+      if (!m || !m.id) throw new Error(fallback);
+      return m;
+    });
+  }
+  function putFields(o, patch) {
+    var url = '/campaigns/' + encodeURIComponent(o.campaignId) + '/entities/' + encodeURIComponent(o.entityId) + '/fields';
+    return C.apiFetch(url, { method: 'PUT', body: { fields_patch: patch } })
+      .then(function (r) { return refused(r, 'It uploaded but could not be put on the page. Try again.'); });
+  }
 
-  function save() {
-    var st = cur;
-    if (!st || !st.img || st.saving) return;
-    var o = st.o, btn = st.el.querySelector('[data-tkm-save]'), label = btn.textContent;
-    var toField = typeof o.save !== 'function';
-    if (toField && (!o.campaignId || !o.entityId)) { msg('This token has nowhere to go. Close the maker and open it again from the page.', 'error'); return; }
-    st.saving = true;
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Saving…';
-    msg('');
+  /* ---------- The moving token: one seamless loop, recorded in the browser ---------- */
+
+  // Only Chromium's recorder keeps a canvas's transparency in a WebM; Firefox
+  // and Safari would put a black square behind the token, so they save the
+  // still picture only.
+  function recorderType() {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported || !HTMLCanvasElement.prototype.captureStream) return '';
+    var ua = navigator.userAgent || '';
+    if (!/(Chrome|Chromium|Edg)\//.test(ua) || /Firefox|FxiOS/.test(ua)) return '';
+    for (var i = 0; i < LOOP_TYPES.length; i++) if (MediaRecorder.isTypeSupported(LOOP_TYPES[i])) return LOOP_TYPES[i];
+    return '';
+  }
+  function loopCapable() { return !!recorderType(); }
+  // Moving needs a recorder and a saved page to attach the loop to.
+  function loopOK(st) { return loopCapable() && !!st.o.entityId; }
+
+  // Frame i of the loop at t = i / fps. The last LOOP_FADE seconds are drawn
+  // past the loop's end and blended over its first LOOP_FADE seconds, so the
+  // last frame leads straight into the first without a jump.
+  function loopFrame(st, g, a, b, i) {
+    var t = i / LOOP_FPS, n = g.canvas.width, o = opts(st, t, false);
+    o.mode = 'token'; o.aspect = 1;
+    g.clearRect(0, 0, n, n);
+    if (t >= LOOP_FADE) { F.render(g, n, n, o); return; }
+    var w = t / LOOP_FADE, o2 = opts(st, t + LOOP_S, false);
+    o2.mode = 'token'; o2.aspect = 1;
+    F.render(a.getContext('2d'), n, n, o);
+    F.render(b.getContext('2d'), n, n, o2);
+    g.globalAlpha = w; g.drawImage(a, 0, 0);
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - w; g.drawImage(b, 0, 0); // premultiplied, so a true blend
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  }
+
+  // Records one try at a size; resolves a Blob, or rejects with why.
+  function recordOnce(st, type, px, bps) {
+    return new Promise(function (resolve, reject) {
+      var c = document.createElement('canvas'), sa = document.createElement('canvas'), sb = document.createElement('canvas');
+      c.width = c.height = sa.width = sa.height = sb.width = sb.height = px;
+      var g = c.getContext('2d'), stream, rec, parts = [], total = LOOP_S * LOOP_FPS, i = 0, t0 = 0, dead = false;
+      try {
+        stream = c.captureStream(0);
+        rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bps });
+      } catch (e) { reject(new Error('record')); return; }
+      var track = stream.getVideoTracks()[0];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) parts.push(e.data); };
+      rec.onerror = function () { dead = true; reject(new Error('record')); };
+      rec.onstop = function () {
+        if (dead) return;
+        var blob = new Blob(parts, { type: 'video/webm' });
+        if (blob.size > 0) resolve(blob); else reject(new Error('record'));
+      };
+      function step() {
+        if (dead) return;
+        try {
+          if (i >= total) { rec.stop(); return; }
+          loopFrame(st, g, sa, sb, i);
+          if (track && track.requestFrame) track.requestFrame();
+        } catch (e) { dead = true; try { rec.stop(); } catch (x) { /* already stopped */ } reject(new Error('record')); return; }
+        i++;
+        // Frames go in at the real clock; a machine too slow to keep it would
+        // stretch the loop, so one that runs well over gives up for a smaller try.
+        var due = t0 + i * 1000 / LOOP_FPS, now = performance.now();
+        if (now - t0 > (LOOP_S + 0.8) * 1000) { dead = true; try { rec.stop(); } catch (x) { /* already stopped */ } reject(new Error('slow')); return; }
+        setTimeout(step, Math.max(0, due - now));
+      }
+      rec.start();
+      t0 = performance.now();
+      step();
+    });
+  }
+
+  // The loop, or null with a plain reason. The frame animates on its own clock
+  // here, whatever the preview's Calm or Off setting says.
+  function recordLoop(st) {
+    var type = recorderType(), keep = st.playing, k = 0;
+    F.motion(true);
+    function next(why) {
+      if (k >= LOOP_TRIES.length) return Promise.resolve({ blob: null, why: why });
+      var tr = LOOP_TRIES[k++];
+      return recordOnce(st, type, tr.px, tr.bps).then(function (blob) {
+        if (blob.size <= LOOP_MAX) return { blob: blob };
+        return next('The moving token came out too large (over 2 MB).');
+      }, function (e) {
+        return next(e && e.message === 'slow' ? 'This computer was too slow to record the moving token.' : 'The browser could not record the moving token.');
+      });
+    }
+    return next('').then(function (r) { F.motion(keep); return r; }, function (e) { F.motion(keep); throw e; });
+  }
+
+  /* ---------- Save ---------- */
+
+  // The token: its still PNG always, a loop when Moving was chosen and can be
+  // made, and the framing, in one patch to the page.
+  function saveToken(st, btn) {
+    var o = st.o, toField = typeof o.save !== 'function', d = design(st.frame);
     var c = document.createElement('canvas');
     c.width = c.height = TOKEN_PX;
     var made;
@@ -1123,36 +1438,96 @@
       F.render(c.getContext('2d'), TOKEN_PX, TOKEN_PX, opts(st, 0, true));
       made = toBlob(c);
     } catch (e) { made = Promise.reject(e); }
-    made.catch(function (e) {
+    var wantLoop = !!d.anim && st.motion === 'moving' && loopOK(st), still = null, loopId = '', why = '';
+    return made.catch(function (e) {
       // A picture from another site leaves the canvas unreadable.
       throw new Error(e && e.name === 'SecurityError' ? 'This picture comes from another site, so it cannot be made into a token. Choose another picture.' : 'The token could not be drawn. Try again.');
     }).then(function (blob) {
-      var fd = new FormData();
-      fd.append('file', blob, 'token.png');
-      fd.append('usage_type', 'entity_image');
-      if (o.campaignId) fd.append('campaign_id', o.campaignId);
-      return C.apiFetch('/media/upload', { method: 'POST', body: fd }).then(function (r) { return refused(r, 'The token did not upload. Check your connection and try again.'); });
+      return upload(o, blob, 'token.png', 'entity_image', 'The token did not upload. Check your connection and try again.');
     }).then(function (m) {
-      if (!m || !m.id) throw new Error('The token did not upload. Try again.');
-      if (!toField) return Promise.resolve(o.save(m.id, m)).then(function () { return m; });
-      var url = '/campaigns/' + encodeURIComponent(o.campaignId) + '/entities/' + encodeURIComponent(o.entityId) + '/fields';
-      return C.apiFetch(url, { method: 'PUT', body: { fields_patch: (function () { var p = {}; p[TOKEN_FIELD] = m.id; return p; })() } })
-        .then(function (r) { return refused(r, 'The token uploaded but could not be put on the page. Try again.'); })
-        .then(function () { return m; });
+      still = m;
+      if (!wantLoop) return null;
+      msg('Recording the moving token…');
+      return recordLoop(st).then(function (r) {
+        if (!r.blob) { why = r.why; return null; }
+        return upload(o, r.blob, 'token.webm', 'token_loop', 'The moving token did not upload.').then(function (lm) { loopId = lm.id; }, function (e) {
+          why = e && e.message ? e.message : 'The moving token did not upload.';
+        });
+      }, function () { why = 'The browser could not record the moving token.'; });
+    }).then(function () {
+      // A new still never goes out beside a loop that does not match it, so
+      // the motion is Still whenever no new loop was made. The old loop id
+      // stays while the frame still moves and Still was chosen, or this
+      // browser cannot record; it goes when the frame no longer moves, or
+      // Moving was asked for and failed.
+      var patch = {}, motion = 'still';
+      patch[TOKEN_FIELD] = still.id;
+      if (!d.anim) { patch.token_loop = null; patch.token_motion = 'still'; }
+      else if (wantLoop) {
+        if (loopId) { patch.token_loop = loopId; patch.token_motion = motion = 'moving'; }
+        else { patch.token_loop = null; patch.token_motion = 'still'; }
+      } else patch.token_motion = 'still';
+      var framing = framingFor(st, 'token');
+      patch.token_framing = framing;
+      var info = { loopId: loopId, motion: motion, framing: framing, framedId: '' };
+      if (toField) return putFields(o, patch).then(function () { return { m: still, info: info, patch: patch, why: why }; });
+      return Promise.resolve(o.save(still.id, Object.assign({}, still, info, { patch: patch }))).then(function () { return { m: still, info: info, patch: patch, why: why }; });
+    });
+  }
+
+  // The Picture tab: the whole page picture framed, at PICTURE_PX on its long
+  // side, as framed_image. The page's own picture and token are left alone.
+  function savePicture(st) {
+    var o = st.o, toField = typeof o.save !== 'function', a = st.aspect;
+    var c = document.createElement('canvas');
+    c.width = Math.round(a >= 1 ? PICTURE_PX : PICTURE_PX * a); c.height = Math.round(a >= 1 ? PICTURE_PX / a : PICTURE_PX);
+    var made;
+    try {
+      F.render(c.getContext('2d'), c.width, c.height, opts(st, 0, true));
+      made = toBlob(c);
+    } catch (e) { made = Promise.reject(e); }
+    return made.catch(function (e) {
+      throw new Error(e && e.name === 'SecurityError' ? 'This picture comes from another site, so it cannot be framed. Choose another picture on the page.' : 'The picture could not be drawn. Try again.');
+    }).then(function (blob) {
+      return upload(o, blob, 'framed.png', 'entity_image', 'The picture did not upload. Check your connection and try again.');
     }).then(function (m) {
-      remember(st);
+      var framing = framingFor(st, 'picture'), patch = { framed_image: m.id, token_framing: framing };
+      var info = { loopId: '', motion: st.pageMotion, framing: framing, framedId: m.id };
+      if (toField) return putFields(o, patch).then(function () { return { m: m, info: info, patch: patch, why: '', picture: true }; });
+      return Promise.resolve(o.save(null, Object.assign({}, m, info, { patch: patch }))).then(function () { return { m: m, info: info, patch: patch, why: '', picture: true }; });
+    });
+  }
+
+  function save() {
+    var st = cur;
+    if (!st || !st.img || st.saving) return;
+    var o = st.o, btn = st.el.querySelector('[data-tkm-save]'), label = btn.textContent, pic = st.tab === 'picture';
+    var toField = typeof o.save !== 'function';
+    if (toField && (!o.campaignId || !o.entityId)) { msg('This ' + (pic ? 'picture' : 'token') + ' has nowhere to go. Close the maker and open it again from the page.', 'error'); return; }
+    st.saving = true;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Saving…';
+    msg('');
+    (pic ? savePicture(st) : saveToken(st)).then(function (r) {
+      if (!pic) { remember(st); st.pageMotion = r.info.motion; }
+      st.saved = readFraming(r.info.framing) || st.saved;
       st.dirty = false;
-      var ev = new CustomEvent('chronicle:token-saved', { bubbles: true, detail: { entityId: o.entityId || '', mediaId: m.id, url: m.url || '', field: toField ? TOKEN_FIELD : '' } });
+      var d = { entityId: o.entityId || '', mediaId: pic ? '' : r.m.id, url: pic ? '' : r.m.url || '', field: !pic && toField ? TOKEN_FIELD : '',
+        loopId: r.info.loopId || '', motion: r.info.motion, framedId: r.info.framedId || '', patch: toField ? r.patch : {} };
+      var ev = new CustomEvent('chronicle:token-saved', { bubbles: true, detail: d });
       (st.from && st.from.isConnected ? st.from : document).dispatchEvent(ev);
       st.saving = false;
       close(true);
-      if (C.notify) C.notify('Token saved.', 'success');
+      if (C.notify) {
+        if (r.why) C.notify('Token saved as a still picture. ' + r.why, 'info');
+        else C.notify(pic ? 'Framed picture saved.' : 'Token saved.', 'success');
+      }
     }).catch(function (e) {
       st.saving = false;
       if (cur !== st) return;
       btn.disabled = false;
       btn.textContent = label;
-      msg(e instanceof TypeError || !(e && e.message) ? 'The token was not saved. Check your connection and try again.' : e.message, 'error');
+      msg(e instanceof TypeError || !(e && e.message) ? 'It was not saved. Check your connection and try again.' : e.message, 'error');
     });
   }
 

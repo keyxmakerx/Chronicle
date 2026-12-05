@@ -1407,7 +1407,9 @@ paths:
       tags: [Media]
       summary: Upload media file
       operationId: uploadMedia
-      description: Max file size 10 MB.
+      description: >-
+        Max file size 10 MB. usage_type token_loop is refused on this route;
+        moving tokens upload through the web route POST /media/upload.
       parameters:
         - $ref: "#/components/parameters/campaignId"
       requestBody:
@@ -1471,6 +1473,10 @@ paths:
       tags: [Media]
       summary: Get media file details
       operationId: getMedia
+      description: >-
+        For a moving token (usage_type token_loop, mime_type video/webm) the
+        url is the signed /media/loops/{id} link, which returns the WebM bytes
+        with Content-Type video/webm. A loop is not listed by the media list.
       parameters:
         - $ref: "#/components/parameters/campaignId"
         - $ref: "#/components/parameters/mediaId"
@@ -4439,7 +4445,9 @@ components:
           type: string
         url:
           type: string
-          description: Signed URL for file access
+          description: >-
+            Signed URL for file access. A token loop's link is under
+            /media/loops/, every other file's under /media/.
         thumbnail_url:
           type: string
         thumbnails:

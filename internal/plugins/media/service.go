@@ -250,6 +250,17 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 		if !PageFileMimeTypes[input.MimeType] {
 			return nil, apperror.NewBadRequest("unsupported file type: " + input.MimeType)
 		}
+	} else if input.UsageType == UsageTokenLoop {
+		// The one place a video is stored. The bytes decide what the file is,
+		// so the declared type (a browser sends "video/webm;codecs=vp9" for a
+		// recording) is replaced rather than trusted or compared.
+		if input.CampaignID == "" {
+			return nil, apperror.NewBadRequest("a moving token must belong to a campaign")
+		}
+		if err := validateTokenLoop(input.FileBytes); err != nil {
+			return nil, apperror.NewBadRequest(err.Error())
+		}
+		input.MimeType = MimeWebMVideo
 	} else if !AllowedMimeTypes[input.MimeType] {
 		return nil, apperror.NewBadRequest("unsupported file type: " + input.MimeType)
 	}
@@ -271,9 +282,10 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 		sum := sha256.Sum256(input.FileBytes)
 		contentHash = hex.EncodeToString(sum[:])
 		// Note pictures, page files and a player's hero picture (NoMerge) are
-		// never merged: each upload is its own file, so who may open it never
-		// depends on who else uploaded the same bytes.
-		if input.CampaignID != "" && !input.NoMerge && input.UsageType != UsageNoteImage && input.UsageType != UsagePageFile {
+		// never merged, and neither is a token loop (it is not a picture, and
+		// FindByContentHash never offers one): each upload is its own file, so
+		// who may open it never depends on who else uploaded the same bytes.
+		if input.CampaignID != "" && !input.NoMerge && input.UsageType != UsageNoteImage && input.UsageType != UsagePageFile && input.UsageType != UsageTokenLoop {
 			if existing, err := s.repo.FindByContentHash(ctx, input.CampaignID, contentHash); err == nil && existing == nil {
 				s.mergeCheckForNoMatch(ctx, input.CampaignID, input.UploadedBy)
 			} else if err != nil {
@@ -365,6 +377,8 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 		if err := validatePageFileContent(input.FileBytes, input.MimeType); err != nil {
 			return nil, apperror.NewBadRequest(err.Error())
 		}
+	} else if input.UsageType == UsageTokenLoop {
+		// Already read in full above; nothing more to match.
 	} else if !validateMagicBytes(input.FileBytes, input.MimeType) {
 		return nil, apperror.NewBadRequest("file content does not match declared type")
 	}
@@ -386,7 +400,13 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 	// Generate UUID filename in date-based directory.
 	id := generateUUID()
 	now := time.Now().UTC()
-	dir := filepath.Join(s.mediaPath, now.Format("2006/01"))
+	// A token loop has its own directory so a file listing tells it from a
+	// picture at a glance; the date layout under it is the same.
+	relDir := now.Format("2006/01")
+	if input.UsageType == UsageTokenLoop {
+		relDir = filepath.Join("loops", relDir)
+	}
+	dir := filepath.Join(s.mediaPath, relDir)
 	ext := MimeToExtension[input.MimeType]
 	filename := id + ext
 
@@ -428,7 +448,7 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 		ID:           id,
 		CampaignID:   campaignPtr,
 		UploadedBy:   input.UploadedBy,
-		Filename:     filepath.Join(now.Format("2006/01"), filename),
+		Filename:     filepath.Join(relDir, filename),
 		OriginalName: input.OriginalName,
 		MimeType:     input.MimeType,
 		FileSize:     input.FileSize,

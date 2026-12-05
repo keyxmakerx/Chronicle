@@ -733,7 +733,7 @@ func (a *backdropUploaderAdapter) OwnsFile(ctx context.Context, campaignID, file
 	}
 	// A note picture or page file is readable only through what holds it; a
 	// campaign backdrop must not adopt one by its stored name.
-	if mf.IsBound() {
+	if mf.IsBound() || mf.IsTokenLoop() {
 		return false, nil
 	}
 	return mf.Filename == filename && mf.CampaignID != nil && *mf.CampaignID == campaignID, nil
@@ -2993,10 +2993,36 @@ func (a *entityMediaVerifierAdapter) MediaExistsInCampaign(ctx context.Context, 
 		}
 		return false, err
 	}
-	if f == nil || f.IsBound() {
+	// A token loop is a video: it is never a page's picture or cover.
+	if f == nil || f.IsBound() || f.IsTokenLoop() {
 		return false, nil
 	}
 	return f.CampaignID != nil && *f.CampaignID == campaignID, nil
+}
+
+// TokenMediaKind tells the entities service what a token key's media id is: a
+// picture or a token loop of the page's campaign, or nothing it may use.
+// Not-found, another campaign's file and a file only a note or page may open
+// are all "missing", so the answer cannot be used to probe for media.
+func (a *entityMediaVerifierAdapter) TokenMediaKind(ctx context.Context, mediaID, campaignID string) (entities.TokenMediaKind, error) {
+	f, err := a.svc.GetByID(ctx, mediaID)
+	if err != nil {
+		var ae *apperror.AppError
+		if errors.As(err, &ae) && ae.Code == http.StatusNotFound {
+			return entities.TokenMediaMissing, nil
+		}
+		return entities.TokenMediaMissing, err
+	}
+	if f == nil || f.IsBound() || f.InTrash() || f.CampaignID == nil || *f.CampaignID != campaignID {
+		return entities.TokenMediaMissing, nil
+	}
+	switch {
+	case f.IsTokenLoop():
+		return entities.TokenMediaLoop, nil
+	case f.IsImage():
+		return entities.TokenMediaPicture, nil
+	}
+	return entities.TokenMediaMissing, nil
 }
 
 // mapMediaVerifierAdapter wraps media.MediaService to implement
