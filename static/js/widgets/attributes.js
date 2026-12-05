@@ -1457,9 +1457,12 @@ Chronicle.register('attributes', {
         }
       });
 
+      // A patch of the form's keys only: a page can hold keys its category
+      // doesn't declare (a hero's bought traits, a sync's lists), and a
+      // replace would erase them.
       Chronicle.apiFetch(config.endpoint, {
         method: 'PUT',
-        body: { fields_data: newData }
+        body: { fields_patch: newData }
       })
         .then(function (r) {
           if (!r.ok) {
@@ -1470,7 +1473,10 @@ Chronicle.register('attributes', {
             });
           }
           return r.json().catch(function () { return {}; }).then(function (b) {
-          state.fieldsData = newData;
+          var merged = {};
+          Object.keys(state.fieldsData || {}).forEach(function (k) { merged[k] = state.fieldsData[k]; });
+          Object.keys(newData).forEach(function (k) { merged[k] = newData[k]; });
+          state.fieldsData = merged;
           state.draft = null;
           state.isEditing = false;
           state.isSaving = false;

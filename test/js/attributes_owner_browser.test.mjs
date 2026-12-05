@@ -88,7 +88,7 @@ test('a page with no owner fields has no Edit for a player', { skip }, async () 
   }
 });
 
-test('a Scribe still saves the whole map', { skip }, async () => {
+test('a Scribe saves the form\'s fields as a patch, so keys the category does not declare survive', { skip }, async () => {
   const { browser, pg, puts } = await open(true, undefined);
   try {
     await edit(pg);
@@ -97,8 +97,8 @@ test('a Scribe still saves the whole map', { skip }, async () => {
     await pg.getByRole('button', { name: 'Done' }).click();
     await pg.waitForFunction(() => !document.querySelector('[data-field-key]'));
     assert.equal(puts.length, 1);
-    assert.deepEqual(Object.keys(puts[0]), ['fields_data']);
-    assert.equal(puts[0].fields_data.race, 'Gnome');
+    assert.deepEqual(Object.keys(puts[0]), ['fields_patch']);
+    assert.equal(puts[0].fields_patch.race, 'Gnome');
   } finally {
     await browser.close();
   }
