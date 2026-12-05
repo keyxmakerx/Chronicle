@@ -134,6 +134,9 @@ type Handler struct {
 	charLists          CharacterListManager
 	heroPlanner        HeroPlanner
 	heroChanges        *HeroChangeService
+	// levelHold keeps class and level from being written here while Foundry holds
+	// the hero's level-up; nil leaves every write open.
+	levelHold *LevelUpHoldService
 	visitorPlanner     VisitorPlanner
 	heroTerms          HeroTermsReader
 	heroRules          HeroRules
@@ -2596,6 +2599,20 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 	}
 	if err := h.requirePlayerCanView(c, cc, entity); err != nil {
 		return err
+	}
+	// Class and level stay with the side levelling the hero up: a write from
+	// here is refused while Foundry holds it.
+	if h.levelHold != nil {
+		written := fieldsPatch
+		if body.FieldsPatch == nil {
+			written = body.FieldsData
+		}
+		held, herr := h.levelHold.GuardKeys(c.Request().Context(), entity, LeaseChronicle, written)
+		if herr != nil {
+			slog.Warn("level-up hold unreadable; write allowed", slog.String("entity_id", entityID), slog.Any("error", herr))
+		} else if len(held) > 0 {
+			return apperror.NewConflict("This hero is being levelled up in Foundry, so class and level can't be changed here until that is finished or cancelled.")
+		}
 	}
 
 	// A claimed owner's pick of an ask-first entry is not written: it waits for

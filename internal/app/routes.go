@@ -5295,10 +5295,10 @@ func (a *App) RegisterRoutes() {
 	// The level-up hold: its table has its own schema, so while that is
 	// unhealthy the routes stay unwired (404) and no hero is ever held.
 	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
-		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{
-			actors: stashAPI, hero: entityService,
-			holds: entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB)),
-		})
+		holds := entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB))
+		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: holds})
+		syncAPIHandler.SetLevelUpGuard(holds)
+		entityHandler.SetLevelUpHold(holds)
 	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",

@@ -57,6 +57,7 @@ type APIHandler struct {
 	shopRoomAddon        string
 	shopBuyer            ShopBuyAPIService
 	levelUpHold          LevelUpHoldAPIService
+	levelUpGuard         LevelUpGuard
 	dmScreen             DMScreenProvider
 	layers               LayersReader
 	rolls                RollsProvider
@@ -984,6 +985,30 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 			}
 		}
 		req.FieldsData = kept
+	}
+	// Class and level belong to the side levelling the hero up: while Chronicle
+	// holds it, Foundry's write of either is held, and the history says so.
+	if h.levelUpGuard != nil {
+		heldLevel, gerr := h.levelUpGuard.GuardKeys(ctx, entity, entities.LeaseFoundry, req.FieldsData)
+		if gerr != nil {
+			slog.Warn("level-up hold unreadable; write allowed", slog.String("entity_id", entityID), slog.Any("error", gerr))
+		}
+		if len(heldLevel) > 0 {
+			kept := make(map[string]any, len(req.FieldsData))
+			for k, v := range req.FieldsData {
+				if _, refused := heldLevel[k]; !refused {
+					kept[k] = v
+				}
+			}
+			req.FieldsData = kept
+			if held == nil {
+				held = map[string]string{}
+			}
+			for k, why := range heldLevel {
+				held[k] = why
+			}
+			noteSyncResource(c, entityID, entity.Name+": class and level held, the hero is being levelled up in Chronicle")
+		}
 	}
 	noteSyncActor(c, req.ActingUserID)
 
