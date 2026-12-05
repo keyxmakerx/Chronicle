@@ -58,6 +58,9 @@ async function page(t, width, o = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const p = await browser.newPage({ viewport: { width, height: 1000 } });
+  // The fixtures are dated around the calendar's own today, so the browser's
+  // clock stands still there and the test doesn't expire.
+  await p.clock.install({ time: new Date('2026-10-25T12:00:00-05:00') });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
