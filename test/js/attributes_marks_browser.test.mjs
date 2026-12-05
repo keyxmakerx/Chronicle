@@ -38,13 +38,14 @@ async function open(t, o = {}) {
   const seen = { list: 0, undo: [], fields: 0 };
   let list = o.list === undefined ? { changes: [CHANGE('r1', 'Second wind', 5, 3)], truncated: false } : o.list;
   let stamina = 25;
-  await pg.route('http://t.test/**', (route) => {
+  await pg.route('http://t.test/**', async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
     const file = { '/htmx.js': 'static/vendor/htmx.min.js', '/boot.js': 'static/js/boot.js', '/notifications.js': 'static/js/notifications.js', '/sheet_marks.js': 'static/js/widgets/sheet_marks.js', '/attributes.js': 'static/js/widgets/attributes.js' }[p];
     if (file) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(join(root, file)) });
     if (p === EP) {
       seen.fields++;
+      if (o.hold) await o.hold;
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({
         fields: FIELDS, type_fields: FIELDS, fields_data: { stamina, recoveries: 8, race: 'Elf' }, field_overrides: {}, shown: {},
         ...(o.marks === false ? {} : { sheet_marks: true }),
@@ -67,7 +68,7 @@ async function open(t, o = {}) {
 <div data-widget="attributes" data-endpoint="${EP}" data-campaign-id="c1" style="width:420px"></div></body></html>` });
   });
   await pg.goto('http://t.test/');
-  await pg.waitForSelector('[data-widget="attributes"] .card');
+  if (!o.hold) await pg.waitForSelector('[data-widget="attributes"] .card');
   return { pg, seen, setList: (l) => { list = l; } };
 }
 
@@ -161,7 +162,6 @@ test('a refused or failed read is no mark and no noise', { skip }, async (t) => 
     const { pg, seen } = await open(t, { list });
     const errors = [];
     pg.on('pageerror', (e) => errors.push(e.message));
-    await pg.waitForFunction(() => true);
     await pg.waitForTimeout(300);
     assert.ok(seen.list >= 1, 'it did ask');
     assert.equal(await pg.locator('[data-sm-mark]').count(), 0);
@@ -186,4 +186,18 @@ test('a play elsewhere on the page makes the marks read again', { skip }, async 
   await pg.evaluate(() => document.dispatchEvent(new CustomEvent('chronicle:deck-effects-changed', { detail: { heroId: 'someone-else' } })));
   await pg.waitForTimeout(300);
   assert.equal(await pg.locator('[data-sm-mark]').count(), 0);
+});
+
+test('a box taken down before its fields arrive starts no marks and keeps no listeners', { skip }, async (t) => {
+  let release;
+  const hold = new Promise((r) => { release = r; });
+  const { pg, seen } = await open(t, { hold });
+  await pg.waitForFunction(() => window.Chronicle && Chronicle.isMounted && Chronicle.isMounted(document.querySelector('[data-widget="attributes"]')));
+  await pg.evaluate(() => Chronicle.destroyWidget(document.querySelector('[data-widget="attributes"]')));
+  release();
+  await pg.waitForTimeout(300);
+  await pg.evaluate(() => document.dispatchEvent(new CustomEvent('chronicle:deck-effects-changed', { detail: { heroId: 'e1' } })));
+  await pg.waitForTimeout(300);
+  assert.equal(seen.list, 0, 'a late answer after destroy asked for marks');
+  assert.equal(await pg.locator('[data-widget="attributes"] .card').count(), 0, 'a late answer after destroy drew the box');
 });

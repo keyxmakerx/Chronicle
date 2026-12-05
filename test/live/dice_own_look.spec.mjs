@@ -82,7 +82,10 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
 
   // The Director's side: the Players section of Customize › Dice.
   await owner.go(`/campaigns/${cid}/customize/x/dice`);
-  await owner.page.locator('[data-dcz-picks]').waitFor();
+  // Customize › Dice draws every die on load; a browser without a graphics
+  // card (the scratch runs) stays busy for about 17 seconds, past the
+  // default wait, so this one wait is longer.
+  await owner.page.locator('[data-dcz-picks]').waitFor({ timeout: 60000 });
   const players = owner.page.locator('section[aria-labelledby="dcz-h-players"]');
   await players.scrollIntoViewIfNeeded();
   await shot(owner.page, 'owner-players-and-sets-on-offer', players);
