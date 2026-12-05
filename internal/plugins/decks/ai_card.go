@@ -23,7 +23,7 @@ func (*cardKind) Brief() string {
 // is `card_kind` because the block's own `kind:` already says this is a card.
 var cardOwn = map[string]bool{
 	"deck": true, "words": true, "cardkind": true, "corner": true, "rare": true, "copies": true, "afteruse": true,
-	"askfirst": true, "note": true, "picture": true, "renameto": true, "when": true,
+	"askfirst": true, "note": true, "picture": true, "renameto": true, "when": true, "rune": true,
 }
 
 // deckTarget is the deck a card block names: one that exists, or one an
@@ -77,7 +77,21 @@ type cardEdit struct {
 	ask     *bool
 	note    *string
 	picture *string
+	sign    *string // a rune key; "" goes back to the kind's sign
 	when    *[]WhenTest
+}
+
+// resolveRune finds a rune by its key or by the name the card editor shows.
+func resolveRune(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	for _, key := range runeValues {
+		if key == s || aiplug.SameName(runeNames[key], s) {
+			return key, nil
+		}
+	}
+	return "", aiplug.BadRequestf("rune: %q is not one of the runes; they are %s, or empty for the kind's sign", s, runeList())
 }
 
 // resolveKind finds the deck's kind by key or by name.
@@ -136,6 +150,15 @@ func (k *cardKind) parse(ctx context.Context, campaignID string, v Viewer, t dec
 			return e, err
 		}
 		e.kind = &key
+	}
+	if s, err := aiText(r, "rune", "rune", true); err != nil {
+		return e, err
+	} else if s != nil {
+		key, err := resolveRune(*s)
+		if err != nil {
+			return e, err
+		}
+		e.sign = &key
 	}
 	if e.rare, err = aiYesNo(r, "rare", "rare"); err != nil {
 		return e, err
@@ -387,6 +410,9 @@ func (k *cardKind) workCreate(ctx context.Context, campaignID string, v Viewer, 
 	if e.picture != nil {
 		in.Picture = *e.picture
 	}
+	if e.sign != nil {
+		in.Sign, c.Sign = *e.sign, *e.sign
+	}
 	if p := checked(t.deck, c); p.Error != "" {
 		return refuseCard(p.Error)
 	}
@@ -445,6 +471,15 @@ func (k *cardKind) extras(e cardEdit, update bool) string {
 			parts = append(parts, "a picture")
 		}
 	}
+	if e.sign != nil {
+		if *e.sign == "" {
+			if update {
+				parts = append(parts, "the kind's sign")
+			}
+		} else {
+			parts = append(parts, "rune "+runeNames[*e.sign])
+		}
+	}
 	if e.note != nil && *e.note != "" {
 		parts = append(parts, "a note for the Director")
 	}
@@ -460,7 +495,7 @@ func (k *cardKind) workUpdate(ctx context.Context, campaignID string, v Viewer, 
 	}
 	in := UpdateCardInput{}
 	c := Card{Name: hit.Name, KindKey: hit.KindKey, Words: hit.Words, DirectorNote: hit.DirectorNote, Corner: hit.Corner,
-		Copies: hit.Copies, Fate: hit.Fate}
+		Copies: hit.Copies, Fate: hit.Fate, Sign: hit.Sign}
 	var parts []string
 	if e.rename != nil {
 		in.Name, c.Name = patch.Of(*e.rename), *e.rename
@@ -494,6 +529,9 @@ func (k *cardKind) workUpdate(ctx context.Context, campaignID string, v Viewer, 
 	}
 	if e.picture != nil {
 		in.Picture = patch.Of(*e.picture)
+	}
+	if e.sign != nil {
+		in.Sign, c.Sign = patch.Of(*e.sign), *e.sign
 	}
 	if p := checked(t.deck, c); p.Error != "" {
 		return refuseCard(p.Error)
@@ -552,6 +590,15 @@ func (*cardKind) Doc() string {
 	for _, o := range sharePhrases {
 		shares = append(shares, o.Key)
 	}
-	return fmt.Sprintf("A card in a deck, matched by `name` within the deck named by `deck` (a deck made by a `deck` block earlier in the same paste works). Keys: `words`, `card_kind` (one of the deck's kinds, by its key or its name; the block's own `kind:` already says this is a card), `corner` (at most %d characters), `rare` and `ask_first` (yes or no; ask first makes a player's play wait for the Director), `copies` (1 to %d), `after_use` (where a card goes once played: %s; empty is the deck's own rule), `note` (the Director's note, never shown to players), `picture` (a media id of an image in this campaign's media, checked when it is applied), `rename_to`, and `when`. On update only the keys written change. `when` is a list of up to %d tests that must all hold for the card to come up, and replaces the card's whole list (an empty list clears it). Each test has `test` (number, tracker, tag, layer, moon, event, time or say), `open` (yes prints the test on the card for players to read; the default is the Director's own, which no player is ever sent) and its kind's keys. `number`: `who`, `field` (a sheet field's key), `op` (%s), then `value` or `of` with `share` (%s). `tracker`: `who`, `kind` (the tracker's name), `op`, `value`. `tag`: `who`, `tag` (the tag's name), `has`. `layer`: `who`, `name`, `on`. `moon`: `name`, `is`, and `phase` (full, new, waxing, waning, crescent, gibbous, first-quarter, last-quarter or the phase's name) or `from` and `to` (days of its cycle, new moon 1). `event` (on today's date): `name` (an event or a kind of event), `has`. `time`: `time` (dawn, day, dusk or night), `is`. These three take no `who`. `say`: no other keys; it holds while the Director says so. `who` is `holder` (the hero a hero deck is for), `any` (any hero) or a page name. A test with a key its kind does not have is refused by name. The AI does not remove a card: `action: delete` is refused and a card is deleted in the deck workshop. Moving a card, who may draw and which card comes up next are not done by the AI.\n\n```\n---\nkind: card\ndeck: Omens\nname: Frostbite\ncopies: 3\ncard_kind: Bane\nwords: The cold finds every gap in the armour.\nwhen:\n  - {test: number, who: Orrin, field: hp, op: lte, value: 5, open: true}\n  - {test: say}\n---\n```",
-		MaxCornerChars, MaxCopiesPerCard, strings.Join(fateValues, ", "), MaxTests, strings.Join(ops, ", "), strings.Join(shares, ", "))
+	return fmt.Sprintf("A card in a deck, matched by `name` within the deck named by `deck` (a deck made by a `deck` block earlier in the same paste works). Keys: `words`, `card_kind` (one of the deck's kinds, by its key or its name; the block's own `kind:` already says this is a card), `corner` (at most %d characters), `rare` and `ask_first` (yes or no; ask first makes a player's play wait for the Director), `copies` (1 to %d), `after_use` (where a card goes once played: %s; empty is the deck's own rule), `note` (the Director's note, never shown to players), `picture` (a media id of an image in this campaign's media, checked when it is applied), `rune` (the sign drawn in the card's picture window: %s; empty goes back to the card kind's sign), `rename_to`, and `when`. On update only the keys written change. `when` is a list of up to %d tests that must all hold for the card to come up, and replaces the card's whole list (an empty list clears it). Each test has `test` (number, tracker, tag, layer, moon, event, time or say), `open` (yes prints the test on the card for players to read; the default is the Director's own, which no player is ever sent) and its kind's keys. `number`: `who`, `field` (a sheet field's key), `op` (%s), then `value` or `of` with `share` (%s). `tracker`: `who`, `kind` (the tracker's name), `op`, `value`. `tag`: `who`, `tag` (the tag's name), `has`. `layer`: `who`, `name`, `on`. `moon`: `name`, `is`, and `phase` (full, new, waxing, waning, crescent, gibbous, first-quarter, last-quarter or the phase's name) or `from` and `to` (days of its cycle, new moon 1). `event` (on today's date): `name` (an event or a kind of event), `has`. `time`: `time` (dawn, day, dusk or night), `is`. These three take no `who`. `say`: no other keys; it holds while the Director says so. `who` is `holder` (the hero a hero deck is for), `any` (any hero) or a page name. A test with a key its kind does not have is refused by name. The AI does not remove a card: `action: delete` is refused and a card is deleted in the deck workshop. Moving a card, who may draw and which card comes up next are not done by the AI.\n\n```\n---\nkind: card\ndeck: Omens\nname: Frostbite\ncopies: 3\ncard_kind: Bane\nwords: The cold finds every gap in the armour.\nwhen:\n  - {test: number, who: Orrin, field: hp, op: lte, value: 5, open: true}\n  - {test: say}\n---\n```",
+		MaxCornerChars, MaxCopiesPerCard, strings.Join(fateValues, ", "), runeList(), MaxTests, strings.Join(ops, ", "), strings.Join(shares, ", "))
+}
+
+// runeList is the runes by the names the card editor shows.
+func runeList() string {
+	names := make([]string, 0, len(runeValues))
+	for _, key := range runeValues {
+		names = append(names, runeNames[key])
+	}
+	return strings.Join(names, ", ")
 }

@@ -290,6 +290,12 @@ func TestAICardPlan(t *testing.T) {
 			summary: "adds Dread to Omens, 1 copy; comes up when Tam's Doom is at or above 3 (only you) and any hero has the tag Cursed (only you)"},
 		{name: "the extras are said", rec: aiRec("card", "create", "Aegis", map[string]any{"deck": "Wards", "card_kind": "Ward", "rare": true, "ask_first": true, "after_use": "gone", "note": "secret"}),
 			summary: "adds Aegis to Wards, 1 copy; card kind ward; rare; ask first; after use: gone; a note for the Director"},
+		{name: "a rune by the name the editor shows", rec: aiRec("card", "create", "Spark", fields(map[string]any{"rune": "kindle"})),
+			summary: "adds Spark to Omens, 1 copy; rune Kindle"},
+		{name: "a rune that is not one", rec: aiRec("card", "create", "Spark", fields(map[string]any{"rune": "Star"})),
+			err: `rune: "Star" is not one of the runes; they are Kindle, Flare`},
+		{name: "an update back to the kind's sign", rec: aiRec("card", "update", "Old", fields(map[string]any{"rune": ""})),
+			summary: "changes Old in Omens: the kind's sign"},
 		{name: "a card kind the deck does not have", rec: aiRec("card", "create", "Aegis", map[string]any{"deck": "Wards", "card_kind": "Hex"}),
 			err: `card_kind: "Hex" is not one of Wards's kinds; its kinds are Ward`},
 		{name: "a deck with no kinds", rec: aiRec("card", "create", "Aegis", fields(map[string]any{"card_kind": "Hex"})),
@@ -644,5 +650,27 @@ func TestAILookupAScribesKeyReadsOnlyTheirOwnHand(t *testing.T) {
 		if strings.Contains(text, "Doom") || strings.Contains(text, "DOOMWORDS") || strings.Contains(text, "pile") {
 			t.Errorf("a scribe's key was told of a Director's deck (%v):\n%s", fields, text)
 		}
+	}
+}
+
+// The AI sets a card's rune by key or by name, and clears it back to the kind's sign.
+func TestAICardRune(t *testing.T) {
+	r := newAIRig(t)
+	r.applyDeck(aiRec("deck", "create", "Omens", map[string]any{"for": "events"}))
+	r.applyCard(aiRec("card", "create", "Spark", map[string]any{"deck": "Omens", "rune": "Root"}))
+	if c := r.cardOf("Omens", "Spark"); c.Sign != "stone" {
+		t.Errorf("sign after create = %q, want stone", c.Sign)
+	}
+	r.applyCard(aiRec("card", "update", "Spark", map[string]any{"deck": "Omens", "rune": "mirror"}))
+	if c := r.cardOf("Omens", "Spark"); c.Sign != "mirror" {
+		t.Errorf("sign after update = %q, want mirror", c.Sign)
+	}
+	r.applyCard(aiRec("card", "update", "Spark", map[string]any{"deck": "Omens", "words": "Hot."}))
+	if c := r.cardOf("Omens", "Spark"); c.Sign != "mirror" {
+		t.Errorf("a words-only update changed the rune to %q", c.Sign)
+	}
+	r.applyCard(aiRec("card", "update", "Spark", map[string]any{"deck": "Omens", "rune": ""}))
+	if c := r.cardOf("Omens", "Spark"); c.Sign != "" {
+		t.Errorf("sign after clearing = %q, want empty", c.Sign)
 	}
 }
