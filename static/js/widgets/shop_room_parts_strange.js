@@ -52,6 +52,8 @@
     '@keyframes mp-trickle{to{stroke-dashoffset:-36}}',
     '.mp-trickle{animation:mp-trickle 1.2s linear infinite}',
     '@keyframes mp-curl{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg)}}',
+    '@keyframes mp-coil{0%,100%{transform:rotate(0deg)}50%{transform:rotate(var(--mp-coil))}}',
+    '.mp-coil{transform-box:view-box;animation:mp-coil 6s ease-in-out infinite}.mp-coil1{--mp-coil:-3deg}.mp-coil2{--mp-coil:-7deg;animation-delay:-.4s}.mp-coil3{--mp-coil:-16deg;animation-delay:-.8s}',
     '.mp-curl{transform-box:view-box;animation:mp-curl 6s ease-in-out infinite}',
     '.mp-curl.tip{animation-duration:4.3s}',
     '@keyframes mp-flame{0%,100%{transform:scale(1,1)}50%{transform:scale(.92,1.12)}}',
@@ -291,19 +293,28 @@
     return 'M' + L.join(' L') + ' L' + R.join(' L') + ' Z';
   }
   PROPS.tentacle = function (t, p) {
-    var x = p.x, y = 524, c = mix('#8a3a7a', t.th.accent, .18), cD = mix(c, '#07040a', .62), cL = mix(c, '#ffd8f0', .5), i, u, pts = [], a, rr, sx, sy;
-    // the spine rises out from behind the counter, leans, and winds into a curl at the tip
-    for (i = 0; i <= 26; i++) { u = i / 26; pts.push([x + Math.sin(u * 2.6) * 34 - u * 20, y - u * 250]); }
-    sx = pts[26][0]; sy = pts[26][1];
-    for (i = 1; i <= 26; i++) { a = -Math.PI / 2 - .5 + i * .2; rr = 40 * (1 - i / 30); pts.push([sx - 38 + Math.cos(a + 1.2) * rr + 12, sy + 6 + Math.sin(a + 1.2) * rr - 30 * (1 - i / 26)]); }
-    function wd(u) { return 62 * Math.pow(1 - u, 1.25) + 5; }
-    var d = mpTaper(pts, wd), s = '<g class="src-nohit"><defs>' + lin('mp-tn', 0, [[0, cL], [.35, c], [1, cD]]) + '</defs><g class="mp-curl" style="transform-origin:' + x + 'px ' + y + 'px">';
-    s += '<path d="' + d + '" fill="#000" opacity=".4" filter="url(#src-blur5)" transform="translate(8,4)"/><path d="' + d + '" fill="url(#mp-tn)" stroke="' + cD + '" stroke-width="1.4" stroke-linejoin="round"/>';
-    // suckers down the pale side, smaller as the limb thins
-    for (i = 2; i < 44; i += 3) { u = i / 52; rr = wd(u) * .2; s += '<circle cx="' + f1(pts[i][0] + wd(u) * .2) + '" cy="' + f1(pts[i][1]) + '" r="' + f1(rr) + '" fill="' + cL + '" opacity=".8"/><circle cx="' + f1(pts[i][0] + wd(u) * .2) + '" cy="' + f1(pts[i][1]) + '" r="' + f1(rr * .45) + '" fill="' + cD + '"/>'; }
-    // wet light along the lit edge
-    s += '<path d="M' + pts.slice(1, 30).map(function (q, j) { return f1(q[0] - wd((j + 1) / 52) * .32) + ',' + f1(q[1]); }).join(' L') + '" stroke="#fff" stroke-opacity=".4" stroke-width="2.2" fill="none" stroke-linecap="round"/>';
-    return s + '</g></g>';
+    var x0 = p.x + 58, y0 = 532, c = mix('#a8569a', t.th.accent, .14), cD = mix(c, '#07040a', .55), cL = mix(c, '#ffe2f4', .6), pts = [], N = 64, i, u, k, a, rr;
+    // It climbs from behind the counter's back edge, so the counter hides where it starts, and hooks over the wall above the scales, toward the window frame.
+    for (i = 0; i <= N; i++) {
+      u = i / N;
+      if (u <= .55) { k = u / .55; pts.push([x0 - 20 * k + 8 * Math.sin(k * 5.2), y0 - 300 * k]); }
+      else { k = (u - .55) / .45; a = -Math.PI * 1.62 * k; rr = 64 - 44 * k; pts.push([x0 - 84 + Math.cos(a) * rr, y0 - 300 + Math.sin(a) * rr]); }
+    }
+    function wd(u) { return 56 * Math.pow(1 - u, 1.05) + 5; }
+    function seg(i0, i1) { var q = pts.slice(Math.max(0, i0 - 1), Math.min(N, i1 + 1) + 1); return mpTaper(q, function (v) { return wd((Math.max(0, i0 - 1) + v * (q.length - 1)) / N); }); }
+    function inner(i) { var A = pts[Math.max(0, i - 1)], B = pts[Math.min(N, i + 1)], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.sqrt(dx * dx + dy * dy) || 1; return [dy / L, -dx / L]; }
+    // Four segments nested at three joints, each swaying a little more than the one below, so the hook slowly tightens and opens while the base stays put. With motion off it rests in the open hook.
+    var J = [0, 20, 36, 48, N], s = '<g class="src-nohit"><defs>' + lin('mp-tn', 0, [[0, cD], [.35, c], [.62, cL], [1, cD]], ' gradientUnits="userSpaceOnUse" x1="' + (x0 - 120) + '" x2="' + (x0 + 26) + '" y1="0" y2="0"') + '</defs>', close = '';
+    for (var j = 0; j < 4; j++) {
+      if (j) { s += '<g class="mp-coil mp-coil' + j + '" style="transform-origin:' + f1(pts[J[j]][0]) + 'px ' + f1(pts[J[j]][1]) + 'px">'; close += '</g>'; }
+      var d = seg(J[j], J[j + 1]);
+      s += '<path d="' + d + '" fill="#000" opacity=".35" filter="url(#src-blur5)" transform="translate(7,5)"/><path d="' + d + '" fill="url(#mp-tn)"/>';
+      // suckers along the inside of the curve, smaller as the limb thins
+      for (i = J[j] + 2; i < J[j + 1] && i < N - 4; i += 3) { u = i / N; var n = inner(i), o = wd(u) * .3; rr = wd(u) * .16; s += '<circle cx="' + f1(pts[i][0] + n[0] * o) + '" cy="' + f1(pts[i][1] + n[1] * o) + '" r="' + f1(rr) + '" fill="' + cL + '" opacity=".85"/><circle cx="' + f1(pts[i][0] + n[0] * o) + '" cy="' + f1(pts[i][1] + n[1] * o) + '" r="' + f1(rr * .45) + '" fill="' + cD + '"/>'; }
+      // wet light along the outer edge
+      s += '<path d="M' + pts.slice(J[j], J[j + 1] + 1).map(function (q, m) { var ii = J[j] + m, n = inner(ii), o = -wd(ii / N) * .3; return f1(q[0] + n[0] * o) + ',' + f1(q[1] + n[1] * o); }).join(' L') + '" stroke="#fff" stroke-opacity=".35" stroke-width="2" fill="none" stroke-linecap="round"/>';
+    }
+    return s + close + '</g>';
   };
 
   /* ---- Stranger places for the composed counter room: a fey glade, a
@@ -1053,7 +1064,7 @@
 
   // The layer each prop is drawn in: behind the keeper, on the counter, or over the whole room.
   CM_LAYER.back.push('cobwebs', 'nets', 'chains', 'magic-circle', 'eyes', 'floating-stones');
-  CM_LAYER.front.push('mushrooms', 'tentacle');
+  CM_LAYER.front.push('mushrooms'); CM_LAYER.back.push('tentacle');
   CM_LAYER.over.push('fireflies', 'drips', 'petals', 'butterflies', 'embers', 'smoke', 'comets', 'glyphs', 'dew', 'beads', 'rune-chase', 'arcs', 'bubbles', 'ghostlights', 'crumbs', 'dust');
   CM_WHERE.roots = 'among the roots'; CM_WHERE.adrift = 'floating in the air'; CM_WHERE.orbits = 'in its orbit'; CM_WHERE.columns = 'on the columns'; CM_WHERE.tendrils = 'in the tendrils'; CM_WHERE.circles = 'in its circle';
   CM_STARTERS.push(

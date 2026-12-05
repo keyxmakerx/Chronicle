@@ -171,9 +171,11 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	layersGroup := addonRoutes{cg, RequireAddonAPI(addonChecker, "transformations")}
 	layersGroup.GET("/entities/:entityID/layers", api.GetEntityLayers, RequirePermission(PermRead))
 
-	// Shared rolls: a roll made in Foundry joins the roll log; see
-	// rolls_api.go. Session callers are refused there.
+	// Shared rolls: a roll made in Foundry joins the roll log, and the
+	// module reads the campaign's dice pick; see rolls_api.go. Session
+	// callers are refused a report there.
 	cg.POST("/rolls", api.ReportRoll, RequirePermission(PermWrite))
+	cg.GET("/rolls/settings", api.RollSettings, RequirePermission(PermRead))
 
 	// Addon discovery (read).
 	cg.GET("/addons", api.ListAddons, RequirePermission(PermRead))

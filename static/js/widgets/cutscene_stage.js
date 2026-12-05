@@ -80,11 +80,31 @@
     engineLoad = new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       s.src = src;
-      s.onload = function () { if (W.ChronicleCutscene) resolve(W.ChronicleCutscene); else reject(new Error('engine missing')); };
+      s.onload = function () {
+        if (!W.ChronicleCutscene) { reject(new Error('engine missing')); return; }
+        loadEffects(m ? '?v=' + encodeURIComponent(m[1]) : '').then(function () { resolve(W.ChronicleCutscene); });
+      };
       s.onerror = function () { var e = new Error('The scene could not be loaded. Check the connection and try again.'); e.plain = true; reject(e); };
       document.head.appendChild(s);
     }).catch(function (e) { engineLoad = null; throw e; });
     return engineLoad;
+  }
+
+  // The effects engine draws the scene's richer layers. It is optional: a
+  // script that fails to load leaves the scene engine drawing everything.
+  var FX_PATHS = ['/static/js/fx/core.js', '/static/js/fx/cutscene_fx.js'];
+  function loadEffects(ver) {
+    if (W.ChronicleCutsceneFX) return Promise.resolve();
+    return FX_PATHS.reduce(function (p, path) {
+      return p.then(function () {
+        return new Promise(function (done) {
+          var s = document.createElement('script');
+          s.src = path + ver;
+          s.onload = done; s.onerror = done;
+          document.head.appendChild(s);
+        });
+      });
+    }, Promise.resolve());
   }
 
   function emit(name, detail) {

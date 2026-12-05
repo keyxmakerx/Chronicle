@@ -32,7 +32,10 @@ var WARE={
 function facade(c){var F=window.ChronicleFacades,f=F&&F[c.facade];if(!f)return null;var u='fc'+(++uidN)+'-',
  body=f.body.replace(/id="([\w-]+)"/g,'id="'+u+'$1"').replace(/url\(#([\w-]+)\)/g,'url(#'+u+'$1)');
  return '<svg viewBox="0 0 240 236" role="img" aria-label="'+esc(c.name||f.name)+' storefront"><g class="facade">'+body+'</g></svg>'}
-function front(c,o){o=o||{};if(c.facade){var d=facade(c);if(d)return d}var u='sf'+(++uidN),base=c.colour||'#b98a5e',dark=mix(base,'#000000',.45),lite=mix(base,'#ffffff',.25),beam=mix(base,'#1a0f07',.7);
+function front(c,o){o=o||{};if(c.facade){var d=facade(c);if(d)return d}
+ var architecture=window.ChronicleStorefrontArchitecture;
+ if(c.architecture&&architecture)return architecture.draw(c,++uidN);
+ var u='sf'+(++uidN),base=c.colour||'#b98a5e',dark=mix(base,'#000000',.45),lite=mix(base,'#ffffff',.25),beam=mix(base,'#1a0f07',.7);
  var s='<svg viewBox="0 0 240 236" role="img" aria-label="'+esc(c.name)+' storefront"><defs>'+
  '<linearGradient id="'+u+'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#ffcf7a"/><stop offset="1" stop-color="#e0913a"/></linearGradient>'+
  '<radialGradient id="'+u+'l"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>'+
@@ -48,10 +51,10 @@ function front(c,o){o=o||{};if(c.facade){var d=facade(c);if(d)return d}var u='sf
  s+='<rect x="10" y="30" width="220" height="204" fill="url(#'+u+'d)"/><rect x="10" y="30" width="220" height="204" fill="url(#'+u+'e)"/>';
  // roof line
  s+='<path d="M2 32h236l-10-20H12z" fill="'+mix(base,'#2b1a10',.75)+'"/><path d="M2 32h236l-10-20H12z" fill="url(#'+u+'r)"/>'+[16,20,24,28].map(function(y){return '<path d="M'+(12+(y-12)*0.5)+' '+y+'H'+(228-(y-12)*0.5)+'" stroke="rgb(0 0 0/.22)" stroke-width=".8"/>'}).join('')+'<rect x="2" y="30" width="236" height="4" fill="rgb(0 0 0/.3)"/><rect x="10" y="34" width="220" height="8" fill="rgb(0 0 0/.16)"/>';
- // sign
- var words=esc(c.words||c.name);
- if(c.sign==='board'){s+='<rect x="34" y="42" width="172" height="26" rx="3" fill="#2a1a0e"/><rect x="37" y="45" width="166" height="20" rx="2" fill="none" stroke="#c9a15a" stroke-width="1"/><text x="120" y="60" text-anchor="middle" font-family="Spectral,Georgia,serif" font-weight="700" font-size="'+(words.length>18?11:14)+'" fill="#f3d79b">'+words+'</text>'}
- else if(c.sign==='banner'){s+='<path d="M28 44h184l-8 12 8 12H28l8-12z" fill="'+(c.trim||'#7a1f2b')+'"/><text x="120" y="60" text-anchor="middle" font-family="Spectral,Georgia,serif" font-weight="700" font-size="'+(words.length>18?11:13)+'" fill="#fff4dc">'+words+'</text>'}
+ // sign; the sign kinds drawn only on built fronts fall back to the nearest classic one
+ var words=esc(c.words||c.name),sg=CLASSIC_SIGN[c.sign]||c.sign;
+ if(sg==='board'){s+='<rect x="34" y="42" width="172" height="26" rx="3" fill="#2a1a0e"/><rect x="37" y="45" width="166" height="20" rx="2" fill="none" stroke="#c9a15a" stroke-width="1"/><text x="120" y="60" text-anchor="middle" font-family="Spectral,Georgia,serif" font-weight="700" font-size="'+(words.length>18?11:14)+'" fill="#f3d79b">'+words+'</text>'}
+ else if(sg==='banner'){s+='<path d="M28 44h184l-8 12 8 12H28l8-12z" fill="'+(c.trim||'#7a1f2b')+'"/><text x="120" y="60" text-anchor="middle" font-family="Spectral,Georgia,serif" font-weight="700" font-size="'+(words.length>18?11:13)+'" fill="#fff4dc">'+words+'</text>'}
  else{s+='<rect x="14" y="44" width="40" height="3" fill="#2a1a0e"/><path d="M20 47v6M48 47v6" stroke="#2a1a0e" stroke-width="1.5"/><rect x="14" y="53" width="40" height="28" rx="3" fill="#2a1a0e"/><rect x="16.5" y="55.5" width="35" height="23" rx="2" fill="'+(c.trim||'#7a5a2a')+'"/>'+signIcon(c.icon||'bottle')+'<text x="120" y="62" text-anchor="middle" font-family="Spectral,Georgia,serif" font-weight="700" font-size="'+(words.length>18?11:13)+'" fill="'+(c.style==='painted'?'#fff6e0':'#2a1a0e')+'" opacity=".85">'+words+'</text>'}
  // windows
  var wins=[[24,96],[148,96]],ww=68,wh=74;
@@ -92,11 +95,12 @@ function front(c,o){o=o||{};if(c.facade){var d=facade(c);if(d)return d}var u='sf
   '<rect x="92" y="112" width="56" height="24" rx="2.5" fill="#f4e7cc" stroke="#8a2424" stroke-width="1.8"/><text x="120" y="128" text-anchor="middle" font-family="Spectral,Georgia,serif" font-weight="700" font-size="'+(rn.length>10?7.5:9.5)+'" fill="#8a2424">'+rn+'</text></g>';
  s+='</svg>';return s}
 function signIcon(k){var f=WARE[k]||WARE.bottle;return '<g fill="#f3d79b" color="#f3d79b" transform="translate(34 79) scale(.62) translate(-0 -0)">'+f(0,0)+'</g>'}
+var CLASSIC_SIGN={carved:'board',trade:'hang',lettered:'board',window:'board'};
 var LISTS={
  facade:['','bridgekeeper-s-kitchen','flood-bell-station','night-parcel-office','quiet-foundry','rooftop-seed-bank','salt-archive','shutter-theatre','skyline-survey-house','the-returning-well','threefold-bathhouse'],
  style:['timber','stone','plaster','painted'],
  awning:['none','plain','stripe'],
- sign:['hang','board','banner'],
+ sign:['hang','board','banner','carved','trade','lettered','window'],
  icon:['','bottle','sword','scroll','gem','bread','shield','hammer','herb'],
  ware:['bottle','sword','scroll','gem','bread','shield','hammer','herb'],
  closed:['shutters','curtains','boards','board','dark']
@@ -105,7 +109,7 @@ var HEX=/^#[0-9a-f]{6}$/;
 function pick(v,list,d){return list.indexOf(v)>=0?v:d}
 function col(v,d){v=String(v||'').toLowerCase();return HEX.test(v)?v:d}
 /* clean returns a copy of c holding only listed values and real colours. */
-function clean(c){c=c||{};return {
+function clean(c){c=c||{};var value={
  facade:pick(c.facade,LISTS.facade,''), name:String(c.name||''),words:String(c.words||''),
  style:pick(c.style,LISTS.style,'timber'),colour:col(c.colour,'#b98a5e'),trim:col(c.trim,''),
  awning:pick(c.awning,LISTS.awning,'none'),awningColour:col(c.awningColour,''),
@@ -113,6 +117,10 @@ function clean(c){c=c||{};return {
  wares:(Array.isArray(c.wares)?c.wares:[]).filter(function(w){return LISTS.ware.indexOf(w)>=0}).slice(0,3),
  lamp:!!c.lamp,closed:pick(c.closed,LISTS.closed,'shutters'),
  shutterColour:col(c.shutterColour,''),curtainColour:col(c.curtainColour,''),
- closedNote:String(c.closedNote||''),refuseNote:String(c.refuseNote||'')}}
+ closedNote:String(c.closedNote||''),refuseNote:String(c.refuseNote||'')};
+ var architecture=window.ChronicleStorefrontArchitecture;
+ var checked=architecture&&architecture.clean(c.architecture);
+ if(checked)value.architecture=checked;
+ return value;}
 window.ChronicleStorefront={draw:function(c,o){return front(clean(c),o)},clean:clean,mix:mix,esc:esc,LISTS:LISTS,WARES:Object.keys(WARE)};
 })();

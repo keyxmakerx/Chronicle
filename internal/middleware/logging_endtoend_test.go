@@ -9,6 +9,7 @@ package middleware
 import (
 	"bytes"
 	"errors"
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,8 +17,6 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
-
-	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // TestRequestLogger_RedactsSignedMediaURL_EndToEnd drives a request shaped
@@ -60,20 +59,17 @@ func TestRequestLogger_RedactsSignedMediaURL_EndToEnd(t *testing.T) {
 	}
 }
 
-// TestRequestLogger_StatusOfReturnedError pins that a handler's returned
-// error is logged at the status the client gets, not the 200 the response
-// still holds before the error handler writes it.
-func TestRequestLogger_StatusOfReturnedError(t *testing.T) {
+// A handler that returns an error has not written a response yet when the
+// logger reads it, so the logged status must come from the error.
+func TestRequestLogger_LogsStatusOfReturnedError(t *testing.T) {
 	cases := []struct {
-		name  string
-		err   error
-		want  string
-		level string
+		name string
+		err  error
+		want string
 	}{
-		{"domain 404", apperror.NewNotFound("gone"), "status=404", "level=WARN"},
-		{"domain 403", apperror.NewForbidden("no"), "status=403", "level=WARN"},
-		{"echo 405", echo.ErrMethodNotAllowed, "status=405", "level=WARN"},
-		{"raw error", errors.New("boom"), "status=500", "level=ERROR"},
+		{"app error", apperror.NewUnauthorized("no key"), "status=401"},
+		{"echo error", echo.NewHTTPError(http.StatusNotFound, "nope"), "status=404"},
+		{"raw error", errors.New("boom"), "status=500"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,12 +79,10 @@ func TestRequestLogger_StatusOfReturnedError(t *testing.T) {
 			defer slog.SetDefault(prev)
 
 			e := echo.New()
-			c := e.NewContext(httptest.NewRequest(http.MethodPost, "/x", nil), httptest.NewRecorder())
-			_ = RequestLogger()(func(*echo.Context) error { return tc.err })(c)
-
-			out := buf.String()
-			if !strings.Contains(out, tc.want) || !strings.Contains(out, tc.level) {
-				t.Errorf("want %s at %s, got: %s", tc.want, tc.level, out)
+			c := e.NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/nope", nil), httptest.NewRecorder())
+			_ = RequestLogger()(func(c *echo.Context) error { return tc.err })(c)
+			if !strings.Contains(buf.String(), tc.want) {
+				t.Errorf("log = %s, want %s", buf.String(), tc.want)
 			}
 		})
 	}

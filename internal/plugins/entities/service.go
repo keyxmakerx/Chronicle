@@ -1422,8 +1422,18 @@ func (s *entityService) UpdateImage(ctx context.Context, entityID, imagePath str
 	if err := s.CheckImagePath(ctx, entityID, imagePath); err != nil {
 		return err
 	}
+	before, _ := s.entities.FindByID(ctx, entityID)
 	if err := s.entities.UpdateImage(ctx, entityID, imagePath); err != nil {
 		return err
+	}
+	// The framed copy was made from the old picture, and hover art prefers
+	// it, so a new picture would keep showing the old one framed.
+	if before != nil && fieldText(before.FieldsData[FramedImageFieldKey]) != "" &&
+		(before.ImagePath == nil || *before.ImagePath != imagePath) {
+		if err := s.MergeFields(ctx, entityID, map[string]any{FramedImageFieldKey: nil}); err != nil {
+			slog.Warn("clearing the framed picture after a picture change",
+				slog.String("entity_id", entityID), slog.Any("error", err))
+		}
 	}
 	s.publishUpdatedFromStore(ctx, entityID)
 	slog.Info("entity image updated",

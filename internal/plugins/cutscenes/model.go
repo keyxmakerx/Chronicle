@@ -190,6 +190,14 @@ var Looks = map[string][]Look{
 		{"eyelids", "Heavy eyelids", "soft dark patches breathe in from the edges while eyelids droop and flutter open twice before they give in", ""},
 		{"drift", "The page drifts off", "the screen itself blurs, loses its colour and sinks while darkness closes in like tunnel vision and soft dark spots float across it", ""},
 	},
+	// The fade's other looks are scene changes drawn by the effects engine; a
+	// player without it plays them as the even fade.
+	BackgroundFadeToBlack: {
+		{"fade", "Even fade", "the whole screen dims evenly", ""},
+		{"burn", "Burns away", "the page burns away from one side, its edge glowing like an ember and charring what it has not reached yet", ""},
+		{"spill", "Ink spills", "ink spills from the middle, pushed out of round by a slow swirl, with a wet stain spreading ahead of it", ""},
+		{"sweep", "Light sweeps", "a band of warm light crosses the screen and leaves the dark behind it", ""},
+	},
 	OverlayEye: {
 		{"rift", "Burning seam", "a line of fire burns across the dark and tears open into a ragged eye with a round pupil that narrows onto you; as it opens, fire blooms around it in the eye's colour and a haze of heat veils the eye", PupilRound},
 		{"almond", "Lids part", "a thin seam of light cracks, hesitates, then the lids part on a burning iris with a slit pupil; as they open, fire blooms around the eye and a haze of heat veils it", PupilSlit},

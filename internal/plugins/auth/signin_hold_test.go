@@ -223,7 +223,7 @@ func TestRequireAuthSendsHeldAccountsToTheCheckPage(t *testing.T) {
 	}{
 		{"nothing held passes", nil, http.MethodGet, "/dashboard", false, http.StatusOK, ""},
 		{"held page redirects, carrying the destination", held, http.MethodGet, "/campaigns/c1", false, http.StatusSeeOther, "/account/sign-in/check?redirect=%2Fcampaigns%2Fc1"},
-		{"held htmx redirects", held, http.MethodGet, "/dashboard", true, http.StatusNoContent, "/account/sign-in/check?redirect=%2Fdashboard"},
+		{"held htmx fragment returns to the page it was on", held, http.MethodGet, "/notifications/call-to-action", true, http.StatusNoContent, "/account/sign-in/check?redirect=%2Fdashboard"},
 		{"held api call is refused", held, http.MethodGet, "/api/v1/x", false, http.StatusForbidden, ""},
 		{"held post goes to the bare page", held, http.MethodPost, "/campaigns/c1/x", false, http.StatusSeeOther, "/account/sign-in/check"},
 		{"the check page itself passes", held, http.MethodGet, "/account/sign-in/check", false, http.StatusOK, ""},
@@ -237,6 +237,7 @@ func TestRequireAuthSendsHeldAccountsToTheCheckPage(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "tok"})
 			if tt.htmx {
 				req.Header.Set("HX-Request", "true")
+				req.Header.Set("HX-Current-URL", "http://example.com/dashboard")
 			}
 			rec := httptest.NewRecorder()
 			c := e.NewContext(req, rec)

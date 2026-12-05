@@ -56,6 +56,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/pinschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/practiceschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheetchangeschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheethistoryschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
@@ -5022,7 +5023,20 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("hero changes schema degraded — players' hero picks are never locked")
 	}
-	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc})
+	// Sheet history keeps every change to a page's field values so one can be
+	// undone. Its tables belong to their own schema; while that is unhealthy
+	// the history is not recorded and its buttons are left out.
+	var sheetHistoryObs entities.FieldChangeObserver = noFieldObserver{}
+	var sheetHistorySvc *entities.SheetHistoryService
+	if a.PluginHealth.IsHealthy(sheethistoryschema.SchemaSlug) {
+		sheetHistorySvc = entities.NewSheetHistoryService(entities.NewSheetHistoryRepository(a.DB), entityService)
+		entityHandler.SetSheetHistory(sheetHistorySvc)
+		sheetHistoryObs = sheetHistorySvc
+		fieldSwitchService.SetHistory(sheetHistorySvc)
+	} else {
+		slog.Warn("sheet history schema degraded — sheet changes are not kept and cannot be undone")
+	}
+	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs})
 	// Numbers a player changes in Foundry that the game system keeps for the
 	// Director wait here for a yes. Its table belongs to its own schema; while
 	// that is unhealthy the Directors' list is left out, and filing fails, so
@@ -5289,7 +5303,14 @@ func (a *App) RegisterRoutes() {
 	var levelUpHoldSvc *entities.LevelUpHoldService
 	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
 		levelUpHoldSvc = entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB))
-		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc})
+		holdAdapter := &levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc}
+		syncAPIHandler.SetLevelUpHold(holdAdapter)
+		syncAPIHandler.SetLevelUpGuard(levelUpHoldSvc)
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			// Without the level-up tables no player rule can be read, so players keep the old rule.
+			holdAdapter.offers = levelUpOfferGate{settings: dmLevelUpSettingsAdapter{camps: campaignService}, ups: dmscreen.NewLevelUpRepository(a.DB)}
+		}
+		entityHandler.SetLevelUpHold(levelUpHoldSvc)
 	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
@@ -5470,6 +5491,13 @@ func (a *App) RegisterRoutes() {
 	// visibility, resolved via the entities service (SEC-IDOR-2).
 	auditHandler.SetEntityViewGuard(&auditEntityViewGuardAdapter{svc: entityService})
 	audit.RegisterRoutes(e, auditHandler, campaignService, authService)
+	// Campaign history: save points, going back, and the History page.
+	a.wireHistory(historyDeps{
+		campaigns: campaignService, auth: authService, audit: auditService,
+		entities: entityService, sheets: sheetHistorySvc,
+		changes: syncChangeRepo, ws: wsRevoker, nights: nightEntries,
+		settings: campaignHandler,
+	})
 
 	// Wire audit logging into mutation handlers so CRUD actions are recorded.
 	entityHandler.SetAuditService(auditService)
@@ -5568,7 +5596,7 @@ func (a *App) RegisterRoutes() {
 		keepMonths := func(ctx context.Context) int { return settingsService.LongTermTrashMonths(ctx) }
 		playerChangesSvc := playerchanges.NewService(playerchanges.NewRepository(a.DB),
 			&playerChangePages{entities: entityService, safety: pageSafetyService}, keepMonths)
-		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc,
+		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs,
 			&playerChangeRecorder{svc: playerChangesSvc, members: campaignService, types: entityService}})
 		playerchanges.RegisterRoutes(e, playerchanges.NewHandler(playerChangesSvc,
 			func(c *echo.Context) int { return keepMonths(c.Request().Context()) },
@@ -8016,6 +8044,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
+	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},
 	{Name: "transaction_log", Scripts: []string{"/static/js/widgets/transaction_log.js"}},
@@ -8061,7 +8090,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "shop_good_note", Scripts: []string{"/static/js/widgets/shop_good_note.js"}},
 	{Name: "shop_inventory", Scripts: []string{"/static/js/widgets/shop_stock_gen.js", "/static/js/widgets/shop_stock_fill.js", "/static/js/widgets/shop_inventory.js"}},
 	{Name: "hero-pack", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "/static/js/widgets/hero_pack.js"}},
-	{Name: "shop_street", Scripts: []string{"/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_street.js"}},
+	{Name: "shop_street", Scripts: []string{"/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront_architecture.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_street.js"}},
 	{Name: "item_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/item_look.js"}},
 	{Name: "shop_room", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/shop_room_icons.js", "/static/js/widgets/shop_room_paper.js", "/static/js/widgets/shop_room_counter.js", "/static/js/widgets/shop_room_parts_strange.js", "/static/js/widgets/shop_room_parts_trades.js", "/static/js/widgets/shop_room_parts_places.js", "/static/js/widgets/shop_room_parts_buildings.js", "/static/js/widgets/design_library.js", "/static/js/widgets/design_library_gallery.js", "/static/js/widgets/design_library_suggest.js", "/static/js/widgets/shop_room_builder.js", "/static/js/widgets/shop_room_keeper.js", "/static/js/widgets/shop_rolls.js", "/static/js/widgets/shop_room.js"}},
 	{Name: "design_library", Scripts: []string{"/static/js/widgets/design_library.js"}},

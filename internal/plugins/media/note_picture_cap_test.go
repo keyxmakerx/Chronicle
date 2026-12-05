@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
@@ -57,9 +58,9 @@ func TestCheckNotePictureCap(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := &mockMediaRepo{getUserNoteImageUsageFn: func(_ context.Context, camp, user string) (int64, int, error) {
-				if camp != "c1" || user != "u1" {
-					t.Errorf("usage asked for %q/%q, want c1/u1", camp, user)
+			repo := &mockMediaRepo{getUserUsageOfKindFn: func(_ context.Context, camp, user, kind string) (int64, int, error) {
+				if camp != "c1" || user != "u1" || kind != UsageNoteImage {
+					t.Errorf("usage asked for %q/%q/%q, want c1/u1/%s", camp, user, kind, UsageNoteImage)
 				}
 				return tt.usedBytes, tt.usedCount, tt.usageErr
 			}}
@@ -88,7 +89,7 @@ func TestCheckNotePictureCap(t *testing.T) {
 // Only note pictures are capped, and the cap runs without a limiter wired.
 func TestUpload_NotePictureCapOnlyForNotePictures(t *testing.T) {
 	called := 0
-	repo := &mockMediaRepo{getUserNoteImageUsageFn: func(context.Context, string, string) (int64, int, error) {
+	repo := &mockMediaRepo{getUserUsageOfKindFn: func(context.Context, string, string, string) (int64, int, error) {
 		called++
 		return 1 << 40, 1000, nil
 	}}
@@ -157,8 +158,112 @@ func TestDB_NotePictureCapCountsOnlyThatUploader(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		seedADR058MediaFile(t, db, camp, bo)
 	}
-	used, n, err := NewMediaRepository(db).GetUserNoteImageUsage(ctx, camp, bo)
+	used, n, err := NewMediaRepository(db).GetUserUsageOfKind(ctx, camp, bo, UsageNoteImage)
 	if err != nil || n != 1 || used != int64(len(img)) {
 		t.Errorf("Bo's note picture usage = %d bytes / %d files (err %v), want %d / 1", used, n, err, len(img))
+	}
+}
+
+// Moving tokens are bounded by the uploader's recent clips that no page
+// names: the ones a remake leaves behind, which nobody else can remove.
+func TestCheckTokenLoopCap(t *testing.T) {
+	const mb = 1024 * 1024
+	tests := []struct {
+		name        string
+		campaignMax int64
+		usedBytes   int64
+		usedCount   int
+		usageErr    error
+		fileSize    int64
+		wantCode    int // 0 = allowed
+	}{
+		{"first clip", 0, 0, 0, nil, 2 * mb, 0},
+		{"last allowed clip", 0, 10 * mb, 39, nil, 2 * mb, 0},
+		{"clip count cap", 0, 10 * mb, 40, nil, 1, 400},
+		{"byte ceiling", 0, 63 * mb, 5, nil, 2 * mb, 400},
+		{"quarter of a small campaign", 40 * mb, 9 * mb, 3, nil, 2 * mb, 400},
+		{"usage failure fails closed", 0, 0, 0, errors.New("db down"), 1, 500},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &mockMediaRepo{getUserSpareTokenLoopFn: func(_ context.Context, camp, user string, since time.Time) (int64, int, error) {
+				if camp != "c1" || user != "u1" {
+					t.Errorf("usage asked for %q/%q, want c1/u1", camp, user)
+				}
+				if ago := time.Since(since); ago < tokenLoopCapWindow-time.Minute || ago > tokenLoopCapWindow+time.Minute {
+					t.Errorf("counted clips since %v ago, want %v", ago, tokenLoopCapWindow)
+				}
+				return tt.usedBytes, tt.usedCount, tt.usageErr
+			}}
+			svc := newTestMediaService(repo)
+			svc.limiter = &mockStorageLimiter{getEffectiveLimitsFn: func(context.Context, string, string) (int64, int64, int, error) {
+				return 0, tt.campaignMax, 0, nil
+			}}
+			err := svc.checkTokenLoopCap(context.Background(), UploadInput{CampaignID: "c1", UploadedBy: "u1", FileSize: tt.fileSize})
+			if tt.wantCode == 0 {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			assertMediaAppError(t, err, tt.wantCode)
+		})
+	}
+}
+
+// The upload path runs the moving-token cap, and only for moving tokens.
+func TestUpload_TokenLoopCapRuns(t *testing.T) {
+	spare, kinds := 0, 0
+	repo := &mockMediaRepo{
+		getUserSpareTokenLoopFn: func(context.Context, string, string, time.Time) (int64, int, error) {
+			spare++
+			return 0, maxTokenLoopsPerUser, nil
+		},
+		getUserUsageOfKindFn: func(context.Context, string, string, string) (int64, int, error) {
+			kinds++
+			return 0, 0, nil
+		},
+	}
+	svc := newTestMediaService(repo)
+	svc.mediaPath = t.TempDir()
+	clip := chromeLoop(1000, 0)
+	_, err := svc.Upload(context.Background(), UploadInput{CampaignID: "c1", UploadedBy: "u1", OriginalName: "t.webm",
+		MimeType: "video/webm", FileSize: int64(len(clip)), UsageType: UsageTokenLoop, FileBytes: clip})
+	assertMediaAppError(t, err, 400)
+	if spare != 1 || kinds != 0 {
+		t.Errorf("spare clip lookups = %d, other usage lookups = %d; want 1 and 0", spare, kinds)
+	}
+}
+
+// Against a real MariaDB: a clip a page names, someone else's clip, another
+// campaign's clip and a clip older than the window are not counted.
+func TestDB_SpareTokenLoopsCountOnlyRecentUnnamedClips(t *testing.T) {
+	db := newADR058ScratchDB(t)
+	ctx := context.Background()
+	camp, gm := seedADR058Campaign(t, db)
+	otherCamp, _ := seedADR058Campaign(t, db)
+	ana := seedADR058User(t, db, "Ana")
+	seedADR058Member(t, db, camp, ana, "player")
+	et := seedADR058EntityType(t, db, camp)
+
+	clip := func(campaign, user string, age time.Duration) string {
+		id := adr058DBID(t)
+		mustADR058Exec(t, db, `INSERT INTO media_files
+			(id, campaign_id, uploaded_by, filename, original_name, mime_type, file_size, usage_type, created_at)
+			VALUES (?,?,?,?,?,?,?,?,?)`,
+			id, campaign, user, id+".webm", "token.webm", MimeWebMVideo, 1000, UsageTokenLoop, time.Now().UTC().Add(-age))
+		return id
+	}
+	spare1 := clip(camp, ana, time.Hour)
+	clip(camp, ana, 2*time.Hour)
+	named := clip(camp, ana, time.Hour)
+	seedADR058Entity(t, db, camp, et, gm, adr058Entity{Name: "Tyne", FieldsData: `{"token_loop":"` + named + `"}`})
+	clip(camp, ana, tokenLoopCapWindow+time.Hour)
+	clip(camp, gm, time.Hour)
+	clip(otherCamp, ana, time.Hour)
+
+	used, n, err := NewMediaRepository(db).GetUserSpareTokenLoopUsage(ctx, camp, ana, time.Now().UTC().Add(-tokenLoopCapWindow))
+	if err != nil || n != 2 || used != 2000 {
+		t.Errorf("Ana's spare clips = %d bytes / %d files (err %v), want 2000 / 2 (%s and one more)", used, n, err, spare1)
 	}
 }

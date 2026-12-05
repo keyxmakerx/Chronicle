@@ -1,0 +1,96 @@
+/* Campaign settings › History: one list of changes and save points beside the
+   chosen save point's panel. Tool chrome: theme tokens and the style kit's
+   corners and edges only, light and dark through them. The only motion is the
+   spinner while going back, and reduced motion stills it. */
+
+.ch {
+  --ch-panel: var(--color-bg-secondary);
+  --ch-alt: var(--color-bg-tertiary);
+  --ch-line: var(--color-border);
+  --ch-ink: var(--color-text-primary);
+  --ch-mut: var(--color-text-muted);
+  --ch-acc: var(--color-accent);
+  --ch-acc-soft: rgb(var(--color-accent-rgb) / 0.12);
+  --ch-acc-ink: var(--color-accent-link, var(--color-accent));
+  margin-top: 1rem;
+  color: var(--color-text-body);
+  container: chpage / inline-size;
+}
+.ch-split { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.75rem; align-items: start; }
+@container chpage (max-width: 52rem) { .ch-split { grid-template-columns: minmax(0, 1fr); } }
+.ch-aside { display: flex; flex-direction: column; gap: 1rem; position: sticky; top: 1rem; }
+
+/* Tabs: small capitals with a hairline under, the lit one marked. */
+.ch-tabs { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 1rem 0 0.25rem; border-bottom: var(--shape-edge) solid var(--ch-line); }
+.ch-tab {
+  padding: 0.5rem 0 0.4375rem; margin-bottom: calc(-1 * var(--shape-edge));
+  font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ch-mut); text-decoration: none; border-bottom: 2px solid transparent;
+}
+.ch-tab:hover { color: var(--ch-ink); }
+.ch-tab[aria-current="page"] { color: var(--ch-ink); border-bottom-color: var(--ch-acc); }
+.ch-tab:focus-visible { outline: 2px solid var(--ch-acc); outline-offset: 2px; border-radius: var(--shape-r-tag); }
+
+.ch-day { margin: 1.25rem 0 0.375rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-mut); }
+.ch-list { margin: 0; padding: 0; list-style: none; }
+.ch-row { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.5625rem 0.25rem; border-bottom: var(--shape-edge) solid var(--ch-line); font-size: 0.875rem; }
+.ch-mark { flex: none; width: 1.5rem; text-align: center; color: var(--ch-mut); font-size: 0.9375rem; line-height: 1.4; }
+.ch-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ch-who { font-weight: 600; color: var(--ch-ink); margin-right: 0.25rem; }
+.ch-sm { font-size: 0.75rem; color: var(--ch-mut); margin-top: 0.125rem; }
+.ch-empty { margin: 1.5rem 0; color: var(--ch-mut); }
+
+/* Save points stand out from changes: a framed row, starred; automatic ones quieter. */
+.ch-point { margin: 0.375rem 0; padding: 0.625rem 0.75rem; border: var(--shape-edge) solid var(--ch-line); border-radius: var(--shape-r-ctl); background: var(--ch-panel); }
+.ch-point .ch-mark { color: var(--ch-acc); }
+.ch-point.ch-auto { background: var(--ch-alt); }
+.ch-point.ch-auto .ch-mark { color: var(--ch-mut); }
+.ch-point.ch-on { outline: 2px solid var(--ch-acc); outline-offset: 1px; }
+.ch-name { font-weight: 600; color: var(--ch-ink); text-decoration: none; }
+.ch-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ch-name:focus-visible { outline: 2px solid var(--ch-acc); outline-offset: 2px; border-radius: var(--shape-r-tag); }
+.ch-rewind .ch-mark { color: var(--ch-acc); }
+.ch-bad .ch-mark { color: var(--color-danger, #b3261e); }
+
+/* Quiet words: no border, the accent ink. */
+.ch-word {
+  flex: none; display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 0.25rem;
+  font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--ch-acc-ink);
+  background: none; border: 0; cursor: pointer; text-decoration: none; list-style: none;
+}
+.ch-word::-webkit-details-marker { display: none; }
+.ch-word:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ch-word:focus-visible { outline: 2px solid var(--ch-acc); outline-offset: 2px; border-radius: var(--shape-r-tag); }
+
+/* The side panel. */
+.ch-sheet { padding: 1rem 1.125rem; border: var(--shape-edge) solid var(--ch-line); border-radius: var(--shape-r-panel); background: var(--ch-panel); box-shadow: var(--elev-resting); font-size: 0.875rem; }
+.ch-sheet > * + * { margin-top: 0.5rem; }
+.ch-k { margin: 0 0 0.5rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ch-mut); }
+.ch-sp-name { margin: 0; font-size: 1.1875rem; font-weight: 600; line-height: 1.25; color: var(--ch-ink); overflow-wrap: anywhere; }
+.ch-th { color: var(--ch-mut); font-size: 0.8125rem; }
+.ch-note { padding: 0.625rem 0.6875rem; border-radius: var(--shape-r-ctl); background: var(--ch-alt); font-size: 0.8125rem; }
+.ch-step > summary, .ch-make > summary { list-style: none; cursor: pointer; display: inline-flex; }
+.ch-step > summary::-webkit-details-marker, .ch-make > summary::-webkit-details-marker { display: none; }
+.ch-wide { width: 100%; justify-content: center; }
+.ch-step form { margin-top: 0.625rem; display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+.ch-words { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.ch-fold form { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+.ch-fold .input { width: 100%; }
+
+.ch-make { margin-top: 0.25rem; }
+.ch-make-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.625rem; }
+.ch-make-form .input { flex: 1; min-width: 12rem; }
+.ch-label { font-size: 0.8125rem; color: var(--ch-mut); }
+
+.ch-grants { margin: 0; padding: 0; list-style: none; }
+.ch-grants li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+.ch-grants li > span:first-child { flex: 1; min-width: 0; font-weight: 600; color: var(--ch-ink); overflow-wrap: anywhere; }
+.ch-grants form { margin: 0; }
+
+/* Going back, while it happens. */
+.ch-progress { display: flex; align-items: center; gap: 0.625rem; margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: var(--shape-r-panel); background: var(--ch-acc-soft); color: var(--ch-ink); font-size: 0.875rem; }
+.ch-spin { width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid var(--ch-acc); border-right-color: transparent; animation: ch-spin 0.9s linear infinite; }
+@keyframes ch-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ch-spin { animation: none; border-right-color: var(--ch-acc); opacity: 0.6; } }
+@media (pointer: coarse) { .ch-word, .ch .btn-primary, .ch .btn-secondary, .ch .btn-danger { min-height: 2.75rem; } }
+.ch-review { margin: 0.375rem 0 0; padding-left: 1.125rem; font-size: 0.8125rem; color: var(--ch-ink); }

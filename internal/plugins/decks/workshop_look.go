@@ -37,7 +37,8 @@ var lookRows = []lookRow{
 	{Key: "back.pattern", Title: "Back pattern", Kind: "back", Values: patternValues, Words: map[string]string{
 		"lattice": "Lattice", "rays": "Rays", "waves": "Waves", "stars": "Stars", "check": "Check", "plain": "Plain", "iron": "Iron"}},
 	{Key: "back.sign", Title: "Back sign", Kind: "back", Values: backSignValues, Words: map[string]string{
-		"star": "Star", "sun": "Sun", "moon": "Moon", "eye": "Eye", "crown": "Crown", "anchor": "Anchor", "flame": "Flame", "sword": "Sword", "none": "None"}},
+		"star": "Star", "sun": "Sun", "moon": "Moon", "eye": "Eye", "crown": "Crown", "anchor": "Anchor", "flame": "Flame", "sword": "Sword",
+		"ember": "Ember rune", "tide": "Tide rune", "stone": "Stone rune", "aether": "Aether rune", "none": "None"}},
 	{Key: "back.colour", Title: "Back colour", Kind: "colour", Values: append([]string{""}, Palette...), Words: map[string]string{"": "The campaign's colour",
 		"violet": "Violet", "indigo": "Indigo", "blue": "Blue", "cyan": "Cyan", "teal": "Teal", "moss": "Moss", "plum": "Plum", "rose": "Rose", "umber": "Umber", "slate": "Slate"}},
 	{Key: "turn", Title: "Turning over", Kind: "pose", Values: turnValues, Words: map[string]string{

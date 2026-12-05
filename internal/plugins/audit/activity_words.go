@@ -127,3 +127,12 @@ func listWords(w []string) string {
 	}
 	return strings.Join(w[:len(w)-1], ", ") + " and " + w[len(w)-1]
 }
+
+// Words is what an entry says someone did ("edited", "changed the calendar"),
+// for pages outside this plugin that list the same entries (the campaign's
+// history).
+func Words(e AuditEntry) string { return entryLabel(e) }
+
+// Area is the part of the campaign an entry's action belongs to ("entity",
+// "calendar", "map"), taken from the action's first word.
+func Area(e AuditEntry) string { return actionArea(e.Action) }

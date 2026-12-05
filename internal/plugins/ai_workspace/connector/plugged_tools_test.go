@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/aiplug"
+	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/aiexport"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 )
 
@@ -31,7 +32,7 @@ func (p *plugLookup) Answer(_ context.Context, _ string, _ aiplug.Actor, r aiplu
 func TestToolsFor_PluggedLookup(t *testing.T) {
 	p := &plugLookup{}
 	l := &records.Lookups{Plugged: []aiplug.Lookup{p}}
-	list := toolsFor(&Connection{}, l)
+	list := toolsFor(&Connection{Privacy: aiexport.PrivacyModePermitted}, l)
 	at, format := -1, -1
 	for i, tl := range list {
 		switch tl.Name {
@@ -48,7 +49,7 @@ func TestToolsFor_PluggedLookup(t *testing.T) {
 		t.Error("an unplugged server lists the tool")
 	}
 
-	tl := findTool(&Connection{}, l, "widgets")
+	tl := findTool(&Connection{Privacy: aiexport.PrivacyModePermitted}, l, "widgets")
 	args, err := tl.readArgs(map[string]any{"name": "Co"})
 	if err != nil {
 		t.Fatal(err)

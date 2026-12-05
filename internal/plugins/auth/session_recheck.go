@@ -23,8 +23,7 @@ func ForceSessionRevalidation(ctx context.Context, svc AuthService) (int, error)
 	}
 	marked := 0
 	iter := s.redis.Scan(ctx, 0, sessionKeyPrefix+"*", 200).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
+	for key := range iter.Vals(ctx) {
 		data, err := s.redis.Get(ctx, key).Bytes()
 		if err != nil {
 			continue
