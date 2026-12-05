@@ -566,7 +566,7 @@ func (r *request) directorFull(d Deck) (DirectorDeck, error) {
 // judge, namer and checker are nil for a card with no tests.
 func (s *service) directorCardOf(c Card, j *judge, nm *namer, chk *testChecker) DirectorCard {
 	dc := DirectorCard{ID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words,
-		DirectorNote: c.DirectorNote, Picture: c.Picture, Corner: c.Corner, Rare: c.Rare, Copies: c.Copies, Fate: c.Fate,
+		DirectorNote: c.DirectorNote, Picture: c.Picture, Corner: c.Corner, Sign: c.Sign, Rare: c.Rare, Copies: c.Copies, Fate: c.Fate,
 		When: []WhenView{}, WhenOpen: c.WhenOpen, SaidAt: c.SaidAt, AskFirst: c.AskFirst, SortOrder: c.SortOrder,
 		Effects: effectsOrEmpty(c.Effects)}
 	if len(c.When) > 0 {
@@ -581,7 +581,7 @@ func (s *service) directorCardOf(c Card, j *judge, nm *namer, chk *testChecker) 
 }
 
 func faceOf(c Card) Face {
-	return Face{CardID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words, Picture: c.Picture, Corner: c.Corner, Rare: c.Rare,
+	return Face{CardID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words, Picture: c.Picture, Corner: c.Corner, Sign: c.Sign, Rare: c.Rare,
 		When: c.Printed, Effects: c.Effects}
 }
 
@@ -1214,6 +1214,11 @@ func checkCard(d Deck, c *Card) error {
 	if c.Corner, err = plainText("the card's corner", c.Corner, MaxCornerChars); err != nil {
 		return err
 	}
+	if c.Sign != "" {
+		if err := oneOf("the card's rune", c.Sign, runeValues); err != nil {
+			return err
+		}
+	}
 	if c.Copies < 1 || c.Copies > MaxCopiesPerCard {
 		return errInvalid(fmt.Sprintf("copies must be between 1 and %d", MaxCopiesPerCard))
 	}
@@ -1264,7 +1269,7 @@ func (s *service) CreateCard(ctx context.Context, campaignID, deckID string, v V
 		copies = *in.Copies
 	}
 	c := Card{ID: uuid.NewString(), DeckID: d.ID, CampaignID: campaignID, Name: in.Name, KindKey: in.KindKey,
-		Words: in.Words, DirectorNote: in.DirectorNote, Picture: in.Picture, Corner: in.Corner, Rare: in.Rare, Copies: copies,
+		Words: in.Words, DirectorNote: in.DirectorNote, Picture: in.Picture, Corner: in.Corner, Sign: in.Sign, Rare: in.Rare, Copies: copies,
 		Fate: in.Fate, When: in.When, AskFirst: in.AskFirst}
 	if err := checkCard(d, &c); err != nil {
 		return nil, err
@@ -1334,6 +1339,7 @@ func (s *service) UpdateCard(ctx context.Context, campaignID, deckID, cardID str
 	c.DirectorNote = in.DirectorNote.Val(c.DirectorNote)
 	c.Picture = in.Picture.Val(c.Picture)
 	c.Corner = in.Corner.Val(c.Corner)
+	c.Sign = in.Sign.Val(c.Sign)
 	c.Rare = in.Rare.Val(c.Rare)
 	c.Copies = in.Copies.Val(c.Copies)
 	c.Fate = in.Fate.Val(c.Fate)

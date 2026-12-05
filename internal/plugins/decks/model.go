@@ -136,6 +136,9 @@ type Card struct {
 	DirectorNote string
 	Picture      string
 	Corner       string
+	// Sign is the rune the card wears in its window, one of runeValues, or ""
+	// for its kind's sign. It is part of the face.
+	Sign string
 	// Rare is part of the card's face: it is sent only with a face.
 	Rare   bool
 	Copies int
@@ -253,6 +256,7 @@ type CreateCardInput struct {
 	DirectorNote string `json:"directorNote"`
 	Picture      string `json:"picture"`
 	Corner       string `json:"corner"`
+	Sign         string `json:"sign"`
 	Rare         bool   `json:"rare"`
 	Copies       *int   `json:"copies"`
 	Fate         string `json:"fate"`
@@ -272,6 +276,7 @@ type UpdateCardInput struct {
 	DirectorNote patch.Field[string] `json:"directorNote"`
 	Picture      patch.Field[string] `json:"picture"`
 	Corner       patch.Field[string] `json:"corner"`
+	Sign         patch.Field[string] `json:"sign"`
 	Rare         patch.Field[bool]   `json:"rare"`
 	Copies       patch.Field[int]    `json:"copies"`
 	Fate         patch.Field[string] `json:"fate"`
@@ -342,6 +347,7 @@ type DirectorCard struct {
 	DirectorNote string `json:"directorNote"`
 	Picture      string `json:"picture"`
 	Corner       string `json:"corner"`
+	Sign         string `json:"sign"`
 	Rare         bool   `json:"rare"`
 	Copies       int    `json:"copies"`
 	Fate         string `json:"fate"`
@@ -418,6 +424,7 @@ type Face struct {
 	Words   string `json:"words"`
 	Picture string `json:"picture"`
 	Corner  string `json:"corner"`
+	Sign    string `json:"sign,omitempty"`
 	Rare    bool   `json:"rare"`
 	// When is the card's printed line ("When ... and ..."), empty when no test is
 	// printed. Only tests the Director chose to print are in it.

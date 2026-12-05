@@ -1,14 +1,16 @@
 package decks
 
 // cardArt is a card's picture window. Without a picture it shows the card's
-// material and the kind's sign (a card with no kind shows the deck's back
-// sign, faintly), so a card with no picture looks deliberate
+// material and its rune, else the kind's sign (a card with neither shows the
+// deck's back sign, faintly), so a card with no picture looks deliberate
 // and never shows a broken image. A deferred picture is named in data-src and
 // loaded by the widget after the turn has started.
 templ cardArt(l Look, s CardState, k KindDef, hasKind bool) {
 	<span class="dk-art" aria-hidden="true">
 		<span class="dk-ph">
-			if hasKind {
+			if s.face.Sign != "" {
+				@CardRune(s.face.Sign)
+			} else if hasKind {
 				@KindSign(k.Sign)
 			} else {
 				<span class="dk-ph-deck">@Emblem(l.Back.Sign)</span>

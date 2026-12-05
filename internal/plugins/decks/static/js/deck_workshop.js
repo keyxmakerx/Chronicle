@@ -197,6 +197,14 @@
     return j < 0 ? null : tabs[j];
   }
 
+  /** tintRunes: the rune picker takes the colour of the kind chip just chosen, so each rune shows as it will on the card. */
+  function tintRunes(chip) {
+    var runes = $('.dkw-runes', chip.closest('[data-card-id]') || document);
+    if (!runes) return;
+    var pal = (chip.className.match(/\bdk-pal-[a-z]+\b/) || [''])[0];
+    runes.className = runes.className.replace(/\s*\bdk-pal-[a-z]+\b/g, '') + (pal ? ' ' + pal : '');
+  }
+
   /** pickedValue: the value of the checked choice in a radio group. */
   function pickedValue(group) {
     var on = group && $('[role=radio][aria-checked=true]', group);
@@ -1898,12 +1906,22 @@
           saveCard(body, null, function () { flip(was); }).then(function () { tg.focus({ preventScroll: true }); });
           return;
         }
+        var rn = ev.target.closest('[role=radio][data-card-sign]');
+        if (rn && editor()) {
+          var rgrp = rn.closest('[role=radiogroup]');
+          var rprior = $('[aria-checked=true]', rgrp);
+          if (rprior === rn) return;
+          check(rgrp, rn);
+          saveCard({ sign: rn.getAttribute('data-card-sign') }, null, function () { if (rprior) check(rgrp, rprior); });
+          return;
+        }
         var r = ev.target.closest('[role=radio][data-kind-key]');
         if (r && editor()) {
           var grp = r.closest('[role=radiogroup]');
           var prior = $('[aria-checked=true]', grp);
           check(grp, r);
-          saveCard({ kindKey: r.getAttribute('data-kind-key') }, null, function () { if (prior) check(grp, prior); });
+          tintRunes(r);
+          saveCard({ kindKey: r.getAttribute('data-kind-key') }, null, function () { if (prior) { check(grp, prior); tintRunes(prior); } });
           return;
         }
         var btn = ev.target.closest('[data-act]');

@@ -1,9 +1,18 @@
 package decks
 
-// KindSign draws a kind's sign, a small shape in the kind's colour, so no kind
-// depends on colour alone. An unknown sign draws nothing.
+// KindSign draws a kind's sign or a card's rune, a small shape in the kind's
+// colour, so no kind depends on colour alone. An unknown sign draws nothing.
+// The runes' holes are their own subpaths, hence the even-odd rule.
 templ KindSign(sign string) {
-	if d, ok := kindSignPath[sign]; ok {
-		<svg class="dk-sg" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d={ d }></path></svg>
+	if d, ok := signPath(sign); ok {
+		<svg class="dk-sg" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d={ d }></path></svg>
+	}
+}
+
+// CardRune draws the rune a card wears in its window: the kind's colour like a
+// sign, but larger and stronger, because it is the card's picture.
+templ CardRune(sign string) {
+	if d, ok := signPath(sign); ok {
+		<svg class="dk-sg dk-rune" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d={ d }></path></svg>
 	}
 }

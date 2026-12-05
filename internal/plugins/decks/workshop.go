@@ -60,7 +60,7 @@ func pictureURL(id string, size CardSize) string {
 
 // dirFace is a card's face as a Director's page draws it.
 func dirFace(c DirectorCard) Face {
-	return Face{CardID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words, Picture: c.Picture, Corner: c.Corner, Rare: c.Rare,
+	return Face{CardID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words, Picture: c.Picture, Corner: c.Corner, Sign: c.Sign, Rare: c.Rare,
 		When: printedFrom(c.When), Effects: c.Effects}
 }
 
@@ -557,4 +557,14 @@ func styleJSON(s DeckStyle) string {
 		return "{}"
 	}
 	return string(b)
+}
+
+// runePalette is the colour class the rune picker draws in: the card's kind's
+// colour, so each rune shows as it will on the card. A card with no kind
+// draws in the campaign's colour.
+func runePalette(l Look, kindKey string) string {
+	if k, ok := kindOf(l, kindKey); ok {
+		return paletteOf(k.Colour)
+	}
+	return ""
 }

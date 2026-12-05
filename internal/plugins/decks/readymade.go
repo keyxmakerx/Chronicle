@@ -20,7 +20,8 @@ type ReadyDeck struct {
 	cards []readyCard
 }
 
-type readyCard struct{ name, kind, words string }
+// readyCard is one card of a ready-made deck; sign is the rune it wears.
+type readyCard struct{ name, kind, sign, words string }
 
 // Look is the ready-made deck's look with its kinds, as a new deck wears it.
 func (r ReadyDeck) Look() Look {
@@ -45,26 +46,26 @@ var readyDecks = []ReadyDeck{{
 		{Key: "aether", Name: "Aether", Colour: "violet", Sign: "aether"},
 	},
 	cards: []readyCard{
-		{"Kindle", "ember", "Beginnings. A small beginning with room to grow."},
-		{"Flare", "ember", "Attention. A moment when something quiet becomes visible."},
-		{"Temper", "ember", "Refinement. Pressure brings the useful parts into focus."},
-		{"Split", "ember", "Divergence. One motion takes two possible directions."},
-		{"Cinder", "ember", "Residue. Something of the first impulse remains."},
-		{"Ripple", "tide", "Influence. A small motion reaches beyond its source."},
-		{"Drift", "tide", "Movement. A change of course without a hard turn."},
-		{"Gather", "tide", "Confluence. Separate currents meet and keep moving."},
-		{"Ebb", "tide", "Release. Space opens as a force recedes."},
-		{"Deep", "tide", "Depth. The surface gives way to another layer."},
-		{"Root", "stone", "Grounding. A point of contact holds through change."},
-		{"Brace", "stone", "Support. Two forms share a weight."},
-		{"Shelter", "stone", "Protection. A boundary makes room for something to last."},
-		{"Keystone", "stone", "Dependence. One piece carries more than its own weight."},
-		{"Summit", "stone", "Resolve. An effort comes to a point."},
-		{"Thread", "aether", "Continuity. A fine connection can be followed."},
-		{"Knot", "aether", "Entanglement. Several paths hold each other in place."},
-		{"Mirror", "aether", "Reflection. One form makes another easier to see."},
-		{"Oath", "aether", "Commitment. An intention gains weight through connection."},
-		{"Return", "aether", "Renewal. A repeated path arrives differently."},
+		{"Kindle", "ember", "ember", "Beginnings. A small beginning with room to grow."},
+		{"Flare", "ember", "flare", "Attention. A moment when something quiet becomes visible."},
+		{"Temper", "ember", "temper", "Refinement. Pressure brings the useful parts into focus."},
+		{"Split", "ember", "split", "Divergence. One motion takes two possible directions."},
+		{"Cinder", "ember", "cinder", "Residue. Something of the first impulse remains."},
+		{"Ripple", "tide", "tide", "Influence. A small motion reaches beyond its source."},
+		{"Drift", "tide", "drift", "Movement. A change of course without a hard turn."},
+		{"Gather", "tide", "gather", "Confluence. Separate currents meet and keep moving."},
+		{"Ebb", "tide", "ebb", "Release. Space opens as a force recedes."},
+		{"Deep", "tide", "deep", "Depth. The surface gives way to another layer."},
+		{"Root", "stone", "stone", "Grounding. A point of contact holds through change."},
+		{"Brace", "stone", "brace", "Support. Two forms share a weight."},
+		{"Shelter", "stone", "shelter", "Protection. A boundary makes room for something to last."},
+		{"Keystone", "stone", "keystone", "Dependence. One piece carries more than its own weight."},
+		{"Summit", "stone", "summit", "Resolve. An effort comes to a point."},
+		{"Thread", "aether", "aether", "Continuity. A fine connection can be followed."},
+		{"Knot", "aether", "knot", "Entanglement. Several paths hold each other in place."},
+		{"Mirror", "aether", "mirror", "Reflection. One form makes another easier to see."},
+		{"Oath", "aether", "oath", "Commitment. An intention gains weight through connection."},
+		{"Return", "aether", "return", "Renewal. A repeated path arrives differently."},
 	},
 }}
 
@@ -93,7 +94,7 @@ func fromReady(campaignID, key string, d *Deck) ([]Card, FromReport, error) {
 	d.Look = r.Look()
 	cards := make([]Card, 0, len(r.cards))
 	for i, rc := range r.cards {
-		c := Card{ID: uuid.NewString(), DeckID: d.ID, CampaignID: campaignID, Name: rc.name, KindKey: rc.kind, Words: rc.words, Copies: 1, Corner: strconv.Itoa(i + 1)}
+		c := Card{ID: uuid.NewString(), DeckID: d.ID, CampaignID: campaignID, Name: rc.name, KindKey: rc.kind, Sign: rc.sign, Words: rc.words, Copies: 1, Corner: strconv.Itoa(i + 1)}
 		if err := checkCard(*d, &c); err != nil {
 			return nil, rep, apperrorInternal(err)
 		}
