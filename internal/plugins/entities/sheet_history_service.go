@@ -98,6 +98,12 @@ func putBackContext(ctx context.Context, userID string) context.Context {
 	return changesource.With(ctx, changesource.Source{Kind: changesource.KindWeb, Label: SheetHistoryLabel, UserID: userID})
 }
 
+// RecentInCampaign returns the newest changes across every sheet in a
+// campaign, for the campaign's history page.
+func (s *SheetHistoryService) RecentInCampaign(ctx context.Context, campaignID string, limit int) ([]SheetHistoryEntry, error) {
+	return s.store.ListCampaign(ctx, campaignID, limit)
+}
+
 // Undo puts back what one row changed (only keys, when given). allowed says
 // which fields this person may put back; nil allows all.
 func (s *SheetHistoryService) Undo(ctx context.Context, e *Entity, rowID int64, keys []string, userID string, allowed func(string) bool) (SheetPutBack, error) {

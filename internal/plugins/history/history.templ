@@ -1,0 +1,260 @@
+// history.templ draws Campaign settings › History: one list of every change,
+// save points and the times the campaign went back, newest first, with the
+// chosen save point's panel beside it.
+
+package history
+
+import (
+	"fmt"
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
+)
+
+// HistoryPage is the History page inside the settings frame.
+templ HistoryPage(v PageView) {
+	@layouts.App(v.CC.Campaign.Name + " — History") {
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/settings_board.css") }/>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/campaign_history.css") }/>
+		@layouts.ManageFrame(layouts.ManageFrameData{
+			Title: "History",
+			Tab:   "data",
+			Intro: "Every recorded change to " + v.CC.Campaign.Name + " and its save points. Only the DM, co-DMs and anyone they let in see this.",
+		}) {
+			<div class="ch" data-campaign={ v.CC.Campaign.ID }>
+				if v.Progress != nil && !v.Progress.Done && !v.Progress.Failed {
+					@progressBlock(v.CC.Campaign.ID, v.Progress)
+				}
+				<div class="ch-split">
+					<div class="ch-main">
+						@makeForm(v)
+						if v.Director {
+							<nav class="ch-tabs" aria-label="Show">
+								for _, t := range tabs {
+									if t.key == v.Filter {
+										<a class="ch-tab" aria-current="page" href={ templ.SafeURL(tabURL(v.CC.Campaign.ID, t.key)) }>{ t.word }</a>
+									} else {
+										<a class="ch-tab" href={ templ.SafeURL(tabURL(v.CC.Campaign.ID, t.key)) }>{ t.word }</a>
+									}
+								}
+							</nav>
+						}
+						if len(v.Rows) == 0 {
+							<p class="ch-empty">Nothing yet. Changes show here as people make them, and save points stay here for good.</p>
+						}
+						for _, d := range v.Rows {
+							<h2 class="ch-day">
+								if d.Label != "" {
+									{ d.Label }
+								} else {
+									@components.Date(d.At, timeutil.DateRecent)
+								}
+							</h2>
+							<ol class="ch-list">
+								for _, r := range d.Rows {
+									@historyRow(v, r)
+								}
+							</ol>
+						}
+					</div>
+					<aside class="ch-aside">
+						if v.Selected != nil {
+							@savePointPanel(v, v.Selected)
+						} else {
+							<section class="ch-sheet">
+								<p class="ch-k">Save points</p>
+								<p class="ch-th">A save point keeps the whole campaign as it is right now. You can come back to it later, and it stays until someone deletes it.</p>
+							</section>
+						}
+						if v.Director {
+							@accessBox(v)
+						}
+					</aside>
+				</div>
+			</div>
+		}
+	}
+}
+
+// makeForm saves the campaign as it is now under a name.
+templ makeForm(v PageView) {
+	<details class="ch-make">
+		<summary class="btn-primary text-sm">★ Make a save point</summary>
+		<form class="ch-make-form" method="post" action={ templ.SafeURL(historyURL(v.CC.Campaign.ID) + "/save-points") }>
+			<input type="hidden" name="csrf_token" value={ v.CSRF }/>
+			<label class="ch-label" for="ch-name">Name</label>
+			<input class="input" id="ch-name" name="name" maxlength="120" required placeholder="Before the siege"/>
+			<button class="btn-primary text-sm" type="submit">Save</button>
+		</form>
+	</details>
+}
+
+// historyRow is one line of the list.
+templ historyRow(v PageView, r Row) {
+	switch r.Kind {
+		case RowSavePoint:
+			<li
+				class={ "ch-row ch-point", templ.KV("ch-auto", r.Point.Kind != KindYours), templ.KV("ch-on", v.Selected != nil && v.Selected.ID == r.Point.ID) }
+				id={ "point-" + r.Point.ID }
+			>
+				<span class="ch-mark" aria-hidden="true">{ savePointMark(r.Point) }</span>
+				<div class="ch-body">
+					<a class="ch-name" href={ templ.SafeURL(pointURL(v.CC.Campaign.ID, v.Filter, r.Point.ID)) }>{ r.Point.Name }</a>
+					<div class="ch-sm">{ savePointLine(r.Point, v.Loc) }</div>
+				</div>
+			</li>
+		case RowRewind:
+			<li class={ "ch-row ch-rewind", templ.KV("ch-bad", r.Rewind.Status == RewindFailed) }>
+				<span class="ch-mark" aria-hidden="true">↶</span>
+				<div class="ch-body">
+					if r.Rewind.SavePointName != "" {
+						<span>Went back to <b>{ r.Rewind.SavePointName }</b></span>
+					} else {
+						<span>Went back to a save point that was later deleted</span>
+					}
+					<div class="ch-sm">{ rewindLine(r.Rewind, v.Loc) }</div>
+				</div>
+			</li>
+		default:
+			<li class="ch-row">
+				<span class="ch-mark" aria-hidden="true">{ areaMark(r.Change.Area) }</span>
+				<div class="ch-body">
+					if r.Change.Who != "" {
+						<span class="ch-who">{ r.Change.Who }</span>
+					}
+					{ r.Change.Words }
+					<div class="ch-sm">{ r.At.In(v.Loc).Format("15:04") }</div>
+				</div>
+				if r.Change.Href != "" && r.Change.HrefWord != "" {
+					<a class="ch-word" href={ templ.SafeURL(r.Change.Href) }>{ r.Change.HrefWord }</a>
+				}
+			</li>
+	}
+}
+
+// savePointPanel is the chosen save point: what going back would undo, the
+// step that does it, and renaming or deleting.
+templ savePointPanel(v PageView, sp *SavePoint) {
+	<section class="ch-sheet" aria-labelledby="ch-sp-name">
+		<p class="ch-k">Save point</p>
+		<h2 class="ch-sp-name" id="ch-sp-name">{ savePointMark(sp) } { sp.Name }</h2>
+		<p class="ch-sm">
+			@components.Date(sp.CreatedAt.In(v.Loc), timeutil.DateWithTime)
+		</p>
+		<p class="ch-th">Holds { plural(sp.Pages, "page", "pages") } and { plural(sp.Maps, "map", "maps") }.</p>
+		if v.Director {
+			if v.Since.Total == 0 {
+				<p>No changes are recorded since then.</p>
+			} else if v.Since.AtLeast {
+				<p>Going back undoes <b>more than { plural(v.Since.Total, "recorded change", "recorded changes") }</b> made since then. The newest are:</p>
+				<p class="ch-sm">{ sinceLine(v.Since) }</p>
+			} else {
+				<p>Going back undoes <b>{ plural(v.Since.Total, "recorded change", "recorded changes") }</b> made since then:</p>
+				<p class="ch-sm">{ sinceLine(v.Since) }</p>
+			}
+			<div class="ch-note">
+				Chronicle first saves the campaign as it is now, as <b>“Before going back”</b>, so you can return.
+				<br/><br/>
+				Players and Foundry pause for about a minute while it happens. Everyone’s notes stay as they are, and so do pictures, members, co-DMs and who may see each page.
+			</div>
+			<details class="ch-step">
+				<summary class="btn-primary text-sm ch-wide">Go back to this save point</summary>
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("%s/save-points/%s/back", historyURL(v.CC.Campaign.ID), sp.ID)) }>
+					<input type="hidden" name="csrf_token" value={ v.CSRF }/>
+					<p class="ch-th">Put the whole campaign back as it was then? Everyone’s pages, sheets, maps and calendar return to that moment.</p>
+					<button class="btn-danger text-sm" type="submit">Yes, go back</button>
+				</form>
+			</details>
+			<div class="ch-words">
+				<details class="ch-fold">
+					<summary class="ch-word">Rename</summary>
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("%s/save-points/%s/rename", historyURL(v.CC.Campaign.ID), sp.ID)) }>
+						<input type="hidden" name="csrf_token" value={ v.CSRF }/>
+						<input class="input" name="name" maxlength="120" required value={ sp.Name } aria-label="New name"/>
+						<button class="btn-secondary text-sm" type="submit">Rename</button>
+					</form>
+				</details>
+				<details class="ch-fold">
+					<summary class="ch-word">Delete</summary>
+					<form method="post" action={ templ.SafeURL(fmt.Sprintf("%s/save-points/%s/delete", historyURL(v.CC.Campaign.ID), sp.ID)) }>
+						<input type="hidden" name="csrf_token" value={ v.CSRF }/>
+						<p class="ch-th">Delete this save point for good? The campaign itself does not change.</p>
+						<button class="btn-danger text-sm" type="submit">Delete it</button>
+					</form>
+				</details>
+			</div>
+		}
+	</section>
+}
+
+// accessBox lets the Director team give the history to another member.
+templ accessBox(v PageView) {
+	<section class="ch-sheet" id="access" aria-labelledby="ch-access">
+		<h2 class="ch-k" id="ch-access">Who else can see this</h2>
+		if len(v.Grants) == 0 {
+			<p class="ch-th">Only the DM and co-DMs.</p>
+		}
+		<ul class="ch-grants">
+			for _, g := range v.Grants {
+				<li>
+					<span>{ g.UserName }</span>
+					<span class="ch-sm">
+						if g.Until == nil {
+							For good
+						} else {
+							Until
+							@components.Date(g.Until.In(v.Loc), timeutil.DateDay)
+						}
+					</span>
+					<form method="post" action={ templ.SafeURL(historyURL(v.CC.Campaign.ID) + "/access/" + g.UserID + "/remove") }>
+						<input type="hidden" name="csrf_token" value={ v.CSRF }/>
+						<button class="ch-word" type="submit">Take back</button>
+					</form>
+				</li>
+			}
+		</ul>
+		if len(v.Members) > 0 {
+			<details class="ch-fold">
+				<summary class="ch-word">Let someone in</summary>
+				<form class="ch-grant-form" method="post" action={ templ.SafeURL(historyURL(v.CC.Campaign.ID) + "/access") }>
+					<input type="hidden" name="csrf_token" value={ v.CSRF }/>
+					<select class="input" name="user_id" aria-label="Member" required>
+						for _, m := range v.Members {
+							<option value={ m.UserID }>{ m.Name }</option>
+						}
+					</select>
+					<select class="input" name="for" aria-label="For how long">
+						<option value="week">For a week</option>
+						<option value="month">For a month</option>
+						<option value="good">For good</option>
+					</select>
+					<button class="btn-secondary text-sm" type="submit">Let them in</button>
+				</form>
+				<p class="ch-th">They see the save points and can make one. Only the DM and co-DMs see the list of changes and can go back.</p>
+			</details>
+		}
+	</section>
+}
+
+// progressBlock shows going back as it happens, and looks again each second.
+templ progressBlock(campaignID string, p *Progress) {
+	<div
+		class="ch-progress"
+		role="status"
+		hx-get={ historyURL(campaignID) + "/status" }
+		hx-trigger="every 1s"
+		hx-swap="outerHTML"
+	>
+		<span class="ch-spin" aria-hidden="true"></span>
+		<span><b>Going back.</b> { p.Step }…</span>
+	</div>
+}
+
+// dataSection is History's part of Campaign settings › Data: what it is and
+// the way in.
+templ dataSection(campaignID string) {
+	<div class="sb-box">
+		<p class="sb-th">Every change to the campaign, and save points you can go back to. Only you and your co-DMs see it unless you let someone in.</p>
+		<p class="sb-words"><a class="sb-word" href={ templ.SafeURL(historyURL(campaignID)) }>Open the history</a></p>
+	</div>
+}

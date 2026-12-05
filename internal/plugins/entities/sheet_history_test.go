@@ -73,6 +73,16 @@ func (m *memSheetHistory) List(_ context.Context, entityID string, limit int) ([
 	return out, nil
 }
 
+func (m *memSheetHistory) ListCampaign(_ context.Context, campaignID string, limit int) ([]SheetHistoryEntry, error) {
+	var out []SheetHistoryEntry
+	for i := len(m.rows) - 1; i >= 0 && len(out) < limit; i-- {
+		if m.rows[i].CampaignID == campaignID {
+			out = append(out, m.rows[i])
+		}
+	}
+	return out, nil
+}
+
 func (m *memSheetHistory) Get(_ context.Context, entityID string, id int64) (*SheetHistoryEntry, error) {
 	for _, r := range m.rows {
 		if r.EntityID == entityID && r.ID == id {
