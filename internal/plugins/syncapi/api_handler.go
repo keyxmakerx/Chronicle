@@ -56,6 +56,7 @@ type APIHandler struct {
 	shopRoomReader       ShopRoomReader
 	shopRoomAddon        string
 	shopBuyer            ShopBuyAPIService
+	levelUpHold          LevelUpHoldAPIService
 	dmScreen             DMScreenProvider
 	layers               LayersReader
 	rolls                RollsProvider
