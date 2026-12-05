@@ -293,8 +293,13 @@ html.tkm-lock { overflow: hidden; }
   .tkm-chip, .tkm-seg button, .tkm-quiet, .tkm-pair button, .tkm-tab { min-height: 44px; }
   .tkm-x, .tkm-sw { width: 44px; height: 44px; }
 }
+/* Tab switch: a fade with no rise, 90ms (.ai/ui-standard.md). */
+.tkm-body.is-tabfade { animation: tkm-tabfade var(--dur-page, 90ms) var(--ease-out, ease-out) both; }
+@keyframes tkm-tabfade { from { opacity: 0; } to { opacity: 1; } }
+html[data-motion="off"] .tkm-body.is-tabfade { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .tkm-bg, .tkm-p { transition: none; clip-path: none; }
+  .tkm-body.is-tabfade { animation: none; }
 }
 
 /* On a phone the stage is small, so the folded brushes sit along its foot instead. */

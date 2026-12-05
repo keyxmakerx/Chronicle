@@ -99,8 +99,11 @@ so the last frame runs into the first. Over 2 MiB it is tried again at 256 px
 and 0.7 Mbit/s; failing that, or on a machine too slow to keep the clock, the
 token is saved as its still with a plain note and `token_loop` cleared (an old
 loop would no longer match). The loop uploads as `usage_type=token_loop` and its
-id goes into the same patch as `token_image`. Still on a moving frame leaves
-any saved loop alone; a frame that no longer moves clears it. The preview holds
+id goes into the same patch as `token_image`. A save that makes no new loop
+always writes `token_motion: 'still'` beside the new still (so Foundry never
+plays an old loop over a different picture), including Still on a moving frame
+and a browser that cannot record; the old loop id is left alone there, and a
+frame that no longer moves clears it. The preview holds
 still under Calm, Off and reduced motion, but a Moving save still records,
 since Foundry has its own motion setting.
 
@@ -119,7 +122,9 @@ own frame, colour and placement. Save there draws the framed picture at 1024 px
 on its long side, uploads it as `entity_image` and writes `framed_image` and
 `token_framing.picture`. A tab's save writes its own state into `token_framing`
 and keeps the other's last saved state, so an unsaved change on one tab never
-lands through the other.
+lands through the other. The two tabs control one `role="tabpanel"`
+(`#tkm-panel`, labelled by the selected tab); a switch fades it over 90 ms
+(`--dur-page`), off under reduced motion and Off.
 
 **The frames.** `token_frames.js` draws one token into a canvas it is handed
 (`ChronicleTokenFrames.render(ctx, w, h, o)`) and touches nothing else. It is

@@ -220,3 +220,66 @@ func TestValidateTokenLoop_ElementFlood(t *testing.T) {
 		t.Errorf("unexpected refusal: %v", err)
 	}
 }
+
+// The structure walk fails closed: each of these hides an audio track or a
+// long cluster from a walk that stops quietly at the first thing it cannot
+// follow, so each is refused as damaged.
+func TestValidateTokenLoop_HiddenContentIsRefused(t *testing.T) {
+	videoEntry := buildTrackEntry(1)
+	audioEntry := buildTrackEntry(2)
+	info := loopInfoEl(1_000_000, 1000, false)
+	short := loopElem(ebmlClusterID, 4, clusterContent(0, simpleBlock(0)))
+	withTracks := func(tracks []byte) []byte {
+		return joinBytes(loopHeader("webm"), sizedSegment(info, tracks, short))
+	}
+	oversizeVoid := joinBytes([]byte{0xEC}, encodeEBMLSize(5000, 2), audioEntry)
+	tests := []struct {
+		name string
+		data []byte
+		want error
+	}{
+		{"unknown-size TrackEntry swallowing an audio entry", withTracks(loopElem(ebmlTracksID, 4,
+			unknownSizeElem(ebmlTrackEntryID, 1, joinBytes(ebmlElem(ebmlTrackTypeID, 1, []byte{1}), audioEntry)))), errLoopMalformed},
+		{"Void longer than Tracks hiding an audio entry", withTracks(loopElem(ebmlTracksID, 4,
+			joinBytes(videoEntry, oversizeVoid))), errLoopMalformed},
+		{"Void longer than its TrackEntry", withTracks(loopElem(ebmlTracksID, 4,
+			loopElem(ebmlTrackEntryID, 1, joinBytes(ebmlElem(ebmlTrackTypeID, 1, []byte{1}), oversizeVoid)))), errLoopMalformed},
+		{"unknown-size Tracks", withTracks(unknownSizeElem(ebmlTracksID, 4, joinBytes(videoEntry, audioEntry))), errLoopMalformed},
+		{"Tracks larger than the file", withTracks(joinBytes(encodeEBMLID(ebmlTracksID, 4), encodeEBMLSize(9000, 2), videoEntry)), errLoopMalformed},
+		{"honest tracks still pass", withTracks(loopElem(ebmlTracksID, 4, joinBytes(videoEntry, []byte{0xEC, 0x82, 0, 0}))), nil},
+		{"junk bytes between two Clusters", joinBytes(loopHeader("webm"), unknownSizeElem(ebmlSegmentID, 4, joinBytes(
+			info, loopTracksEl(1),
+			unknownSizeElem(ebmlClusterID, 4, clusterContent(0, simpleBlock(0))),
+			[]byte{0x00, 0x00},
+			unknownSizeElem(ebmlClusterID, 4, clusterContent(60000, simpleBlock(0)))))), errLoopMalformed},
+		{"a second Info", joinBytes(loopHeader("webm"), sizedSegment(info, info, loopTracksEl(1), short)), errLoopMalformed},
+		{"unknown-size BlockGroup", joinBytes(loopHeader("webm"), sizedSegment(info, loopTracksEl(1),
+			loopElem(ebmlClusterID, 4, joinBytes(loopUint(ebmlClusterTimeID, 1, 0), unknownSizeElem(ebmlBlockGroupID, 1, nil))))), errLoopMalformed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := validateTokenLoop(tt.data); got != tt.want {
+				t.Errorf("validateTokenLoop = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// Info may follow the clusters; the length is measured with the TimecodeScale
+// the file finally declares, not the default that applied when the clusters
+// were read.
+func TestValidateTokenLoop_InfoAfterClusters(t *testing.T) {
+	cluster := loopElem(ebmlClusterID, 4, clusterContent(0, simpleBlock(0), simpleBlock(3000)))
+	// 3000 ticks at the 1 ms default is 3 s; at 10 ms it is 30 s.
+	slow := loopInfoEl(10_000_000, -1, false)
+	if err := validateTokenLoop(joinBytes(loopHeader("webm"), sizedSegment(loopTracksEl(1), cluster, slow))); err != errLoopTooLong {
+		t.Errorf("Info after the clusters, scale 10 ms: %v, want %v", err, errLoopTooLong)
+	}
+	if err := validateTokenLoop(joinBytes(loopHeader("webm"), sizedSegment(slow, loopTracksEl(1), cluster))); err != errLoopTooLong {
+		t.Errorf("Info before the clusters, scale 10 ms: %v, want %v", err, errLoopTooLong)
+	}
+	fast := loopInfoEl(1_000_000, -1, false)
+	if err := validateTokenLoop(joinBytes(loopHeader("webm"), sizedSegment(loopTracksEl(1), cluster, fast))); err != nil {
+		t.Errorf("Info after the clusters, scale 1 ms: %v", err)
+	}
+}

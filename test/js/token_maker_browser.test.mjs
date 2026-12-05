@@ -550,6 +550,8 @@ test('a browser that cannot keep transparency in a WebM saves the still and says
   await p.addInitScript(() => { Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0' }); });
   await p.goto('http://chronicle.test/');
   await p.waitForFunction(() => window.Chronicle && window.Chronicle.tokenMaker);
+  // The page already has a moving token: the new still must not go out beside it.
+  p.saved = { token_motion: 'moving', token_loop: MEDIA_ID };
   await openMaker(p);
   await p.click('[data-tkm-groups] [data-g="elements"]');
   await p.click('.tkm-fr[data-v="fire"]');
@@ -558,7 +560,9 @@ test('a browser that cannot keep transparency in a WebM saves the still and says
   await p.click('[data-tkm-save]');
   await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });
   assert.equal(p.uploads.length, 1);
-  assert.deepEqual(Object.keys(p.puts[0].fields_patch).sort(), ['token_framing', 'token_image']);
+  assert.deepEqual(Object.keys(p.puts[0].fields_patch).sort(), ['token_framing', 'token_image', 'token_motion']);
+  assert.equal(p.puts[0].fields_patch.token_motion, 'still', 'a new still beside an old loop says Still, so Foundry never plays a loop that does not match it');
+  assert.equal('token_loop' in p.puts[0].fields_patch, false, 'the old loop id is kept');
 });
 
 test('the page remembers the framing; a bad or mismatched one opens fresh', { skip }, async (t) => {
@@ -592,6 +596,19 @@ test('the page remembers the framing; a bad or mismatched one opens fresh', { sk
     await p.click('[data-tkm-close]');
     await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 10000 });
   }
+});
+
+test('the tab-switch fade is off under reduced motion and Off', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openMaker(p);
+  await p.click('[data-tkm-tab="picture"]');
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('tkm-panel')).animationName), 'none', 'data-motion=off');
+  await p.evaluate(() => document.documentElement.removeAttribute('data-motion'));
+  await p.click('[data-tkm-tab="token"]');
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('tkm-panel')).animationName), 'tkm-tabfade', 'it fades when motion is on');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.click('[data-tkm-tab="picture"]');
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('tkm-panel')).animationName), 'none', 'reduced motion');
 });
 
 test('the Picture tab frames the whole page picture and saves it as framed_image only', { skip }, async (t) => {
@@ -637,9 +654,16 @@ test('switching tabs keeps each tab\'s own frame; a function saver gets the extr
   await p.click('[data-tkm-groups] [data-g="elements"]');
   await p.click('.tkm-fr[data-v="fire"]');
   await p.click('[data-tkm-tab="picture"]');
+  const wired = await p.evaluate(() => {
+    const panel = document.getElementById('tkm-panel');
+    return [panel.getAttribute('role'), panel.getAttribute('aria-labelledby'), panel.classList.contains('is-tabfade'),
+      [...document.querySelectorAll('[role="tab"]')].map((b) => b.getAttribute('aria-controls')).join()];
+  });
+  assert.deepEqual(wired, ['tabpanel', 'tkm-tab-picture', true, 'tkm-panel,tkm-panel'], 'tabs control one panel that is labelled by the selected tab, and the switch fades');
   const pic = await p.evaluate(() => document.querySelector('[data-tkm-frames] .tkm-fr[aria-pressed="true"]').getAttribute('data-v'));
   assert.notEqual(pic, 'fire');
   await p.click('[data-tkm-tab="token"]');
+  assert.equal(await p.getAttribute('#tkm-panel', 'aria-labelledby'), 'tkm-tab-token');
   assert.equal(await p.getAttribute('.tkm-fr[data-v="fire"]', 'aria-pressed'), 'true');
   await p.click('[data-tkm-save]');
   await p.waitForFunction(() => !document.querySelector('.tkm'), null, { timeout: 30000 });

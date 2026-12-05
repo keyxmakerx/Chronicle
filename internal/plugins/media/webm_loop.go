@@ -63,9 +63,13 @@ type loopInfo struct {
 	haveDeclared bool
 	// observed is the latest block time seen across the clusters, valid when
 	// haveObserved. Chrome's MediaRecorder writes no Duration, so this is how
-	// its files are measured.
-	observed     time.Duration
-	haveObserved bool
+	// its files are measured. It is kept in ticks and scaled once at the end:
+	// Info may come after the clusters, so the TimecodeScale is not final
+	// until the whole file is read.
+	observedTicks int64
+	observed      time.Duration
+	haveObserved  bool
+	sawInfo       bool
 }
 
 // validateTokenLoop decides whether data is a token loop: at most 2 MiB, a
@@ -146,12 +150,14 @@ func readLoopInfo(data []byte) (loopInfo, error) {
 		budget--
 		el, ok := readEBMLElement(data, pos)
 		if !ok {
-			// Trailing bytes after real content are tolerated; a file whose
-			// very first element is unreadable is not a WebM.
+			// A file whose very first element is unreadable is not a WebM;
+			// an unreadable element anywhere later means the walk lost its
+			// place, and everything after it (a second Cluster, an audio
+			// track) would go unchecked, so the file is refused, not cut short.
 			if pos == 0 {
 				return info, errLoopNotWebM
 			}
-			break
+			return info, errLoopMalformed
 		}
 		switch el.id {
 		case ebmlSegmentID:
@@ -166,10 +172,16 @@ func readLoopInfo(data []byte) (loopInfo, error) {
 			pos = el.contentPos
 			continue
 		case ebmlBlockGroupID:
+			if el.unknownSize {
+				return info, errLoopMalformed
+			}
 			pos = el.contentPos
 			continue
 		}
 
+		// Only Segment and Cluster may have no declared end (a live recording
+		// writes them so); on any other element the next one could not be
+		// located, and a hidden track or block could sit inside it.
 		if el.unknownSize {
 			return info, errLoopMalformed
 		}
@@ -183,10 +195,17 @@ func readLoopInfo(data []byte) (loopInfo, error) {
 		case ebmlHeaderID:
 			readLoopHeader(data, el, end, &budget, &info)
 		case ebmlInfoID:
+			if info.sawInfo {
+				return info, errLoopMalformed
+			}
+			info.sawInfo = true
 			if d, ok := readLoopInfoElement(data, el, end, &budget, &scale); ok {
 				info.declared, info.haveDeclared = d, true
 			}
 		case ebmlTracksID:
+			if el.contentSize > uint64(len(data)-el.contentPos) {
+				return info, errLoopMalformed
+			}
 			if !readLoopTracks(data, el, end, &budget, &info) {
 				return info, errLoopMalformed
 			}
@@ -196,8 +215,8 @@ func readLoopInfo(data []byte) (loopInfo, error) {
 			}
 		case ebmlSimpleBlockID, ebmlBlockID:
 			if rel, ok := blockRelativeTime(data[el.contentPos:end]); ok {
-				if t, ok := ticksToDuration(clusterTime+rel, scale); ok && (!info.haveObserved || t > info.observed) {
-					info.observed, info.haveObserved = t, true
+				if t := max(clusterTime+rel, 0); !info.haveObserved || t > info.observedTicks {
+					info.observedTicks, info.haveObserved = t, true
 				}
 			}
 		}
@@ -205,6 +224,9 @@ func readLoopInfo(data []byte) (loopInfo, error) {
 	}
 	if !sawSegment {
 		return info, errLoopNotWebM
+	}
+	if info.haveObserved {
+		info.observed, _ = ticksToDuration(info.observedTicks, scale)
 	}
 	return info, nil
 }
@@ -250,40 +272,65 @@ func readLoopInfoElement(data []byte, el ebmlElement, end int, budget *int, scal
 	return time.Duration(ns), true
 }
 
-// readLoopTracks counts each kind of track. It reports false when a track's
-// type cannot be read or the walk ran out of budget, since an unread track
-// could be the audio one.
+// readLoopTracks counts each kind of track. The walk is strict: inside Tracks
+// and inside every TrackEntry the elements must tile the parent exactly, with
+// no unknown size, no element running past its parent and no unreadable
+// header. Anything else reports false, because the unread remainder could hold
+// the audio track (a Void with an oversize length, or an unknown-size entry
+// swallowing the next one, are the ways to hide it).
 func readLoopTracks(data []byte, tracks ebmlElement, end int, budget *int, info *loopInfo) bool {
-	clean := true
-	exhausted := ebmlWalkChildren(data, tracks.contentPos, end, budget, func(entry ebmlElement) bool {
+	end = tracks.contentPos + int(tracks.contentSize)
+	return loopWalkExact(data, tracks.contentPos, end, budget, func(entry ebmlElement, entryEnd int) bool {
 		if entry.id != ebmlTrackEntryID {
 			return true
 		}
-		entryEnd := ebmlChildEnd(entry, end)
-		typeKnown := false
-		fieldsExhausted := ebmlWalkChildren(data, entry.contentPos, entryEnd, budget, func(field ebmlElement) bool {
+		typeSeen := false
+		ok := loopWalkExact(data, entry.contentPos, entryEnd, budget, func(field ebmlElement, fieldEnd int) bool {
 			if field.id != ebmlTrackTypeID {
 				return true
 			}
-			if v, ok := ebmlReadUint(data, field, entryEnd); ok {
-				typeKnown = true
-				switch v {
-				case ebmlTrackTypeVideo:
-					info.videoTracks++
-				case ebmlTrackTypeAudio:
-					info.audioTracks++
-				default:
-					info.otherTracks++
-				}
+			v, ok := ebmlReadUint(data, field, entryEnd)
+			if !ok || typeSeen {
+				return false
+			}
+			typeSeen = true
+			switch v {
+			case ebmlTrackTypeVideo:
+				info.videoTracks++
+			case ebmlTrackTypeAudio:
+				info.audioTracks++
+			default:
+				info.otherTracks++
 			}
 			return true
 		})
-		if fieldsExhausted || !typeKnown {
-			clean = false
-		}
-		return true
+		return ok && typeSeen
 	})
-	return clean && !exhausted
+}
+
+// loopWalkExact visits the children of [pos, end) and reports whether they
+// tile it exactly: every header readable, no unknown size, every child inside
+// the parent, and the last child ending at end.
+func loopWalkExact(data []byte, pos, end int, budget *int, visit func(el ebmlElement, elEnd int) bool) bool {
+	if end > len(data) {
+		return false
+	}
+	for pos < end {
+		if *budget <= 0 {
+			return false
+		}
+		*budget--
+		el, ok := readEBMLElement(data, pos)
+		if !ok || el.unknownSize || el.contentPos > end || el.contentSize > uint64(end-el.contentPos) {
+			return false
+		}
+		elEnd := el.contentPos + int(el.contentSize)
+		if !visit(el, elEnd) {
+			return false
+		}
+		pos = elEnd
+	}
+	return pos == end
 }
 
 // ebmlReadFloat returns el's content as a 4 or 8 byte big-endian float.

@@ -1368,6 +1368,7 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 	// 2. Create entities (first pass: without parent references).
 	entitySlugToNewID := make(map[string]string)
 	missingPictures := 0
+	droppedTokens := 0
 	for _, e := range data.Entities {
 		typeID, ok := typeSlugToNewID[e.EntityTypeSlug]
 		if !ok {
@@ -1380,6 +1381,7 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		if len(e.FieldsData) > 0 {
 			_ = json.Unmarshal(e.FieldsData, &fieldsData)
 		}
+		droppedTokens += importTokenFields(fieldsData, idMap)
 
 		newEntity, err := a.entitySvc.Create(ctx, campaignID, userID, entities.CreateEntityInput{
 			Name:         e.Name,
@@ -1507,6 +1509,8 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 
 	report.FailN("entities", "page picture", "",
 		"its picture file was not in the upload; import the ZIP export to keep pictures", missingPictures)
+	report.FailN("entities", "token picture", "",
+		"moving tokens are not part of an export, and a token or framed picture whose file was not restored is left out; open the page in the token maker to make them again", droppedTokens)
 
 	// 2c. Category descriptions and pinned pages. Pins name pages by id, so
 	// they wait until every page has its new one; a pin whose page did not
@@ -1607,6 +1611,59 @@ func (a *entityImportAdapter) restoreEntityBody(ctx context.Context, entityID st
 		return err
 	}
 	return nil
+}
+
+// importTokenFields makes an archived page's token keys safe to hand to Create,
+// which checks them like any write: a file that did not come across must not
+// fail the whole page. token_loop is always dropped (moving tokens are not
+// exported, so no id could be remapped); token_image and framed_image are
+// remapped to the file this import restored, and dropped when they name none
+// of them (a missing file, another campaign's id, or legacy free text);
+// token_motion and token_framing are kept only when well formed. It edits
+// fields in place and returns how many keys carrying a picture or moving token
+// it dropped, for the report.
+func importTokenFields(fields map[string]any, idMap *campaigns.IDMap) int {
+	dropped := 0
+	if _, has := fields[entities.TokenLoopFieldKey]; has {
+		if fields[entities.TokenLoopFieldKey] != nil {
+			dropped++
+		}
+		delete(fields, entities.TokenLoopFieldKey)
+		// Moving needs a loop; leaving it set would only say something untrue.
+		if _, has := fields[entities.TokenMotionFieldKey]; has {
+			fields[entities.TokenMotionFieldKey] = entities.TokenMotionStill
+		}
+	}
+	for _, key := range []string{entities.TokenFieldKey, entities.FramedImageFieldKey} {
+		v, has := fields[key]
+		if !has || v == nil {
+			continue
+		}
+		if s, ok := v.(string); ok && s == "" {
+			continue
+		}
+		s, _ := v.(string)
+		newID, ok := idMap.MediaIDs[s]
+		if !ok || len(s) != 36 || uuid.Validate(s) != nil {
+			delete(fields, key)
+			dropped++
+			continue
+		}
+		fields[key] = newID
+	}
+	if v, has := fields[entities.TokenMotionFieldKey]; has && v != nil {
+		if s, _ := v.(string); s != entities.TokenMotionMoving && s != entities.TokenMotionStill {
+			delete(fields, entities.TokenMotionFieldKey)
+		}
+	}
+	if v, has := fields[entities.TokenFramingFieldKey]; has && v != nil {
+		if norm, err := entities.NormaliseTokenFraming(v); err != nil {
+			delete(fields, entities.TokenFramingFieldKey)
+		} else {
+			fields[entities.TokenFramingFieldKey] = norm
+		}
+	}
+	return dropped
 }
 
 // restoreEntityPicture sets a page's portrait or cover through its own

@@ -283,8 +283,16 @@ func ownerFieldVerdicts(entity *Entity, patch map[string]any, typeFields []Field
 	for i := range typeFields {
 		onType[typeFields[i].Key] = true
 		field[typeFields[i].Key] = &typeFields[i]
-		if typeFields[i].GMOnly {
-			gmOnly[typeFields[i].Key] = true
+	}
+	// A page-added field can restrict too, and a hidden token_image hides its
+	// companion keys: RestrictionDefs knows both.
+	var overrides *FieldOverrides
+	if entity != nil {
+		overrides = entity.FieldOverrides
+	}
+	for _, d := range RestrictionDefs(typeFields, overrides) {
+		if d.GMOnly {
+			gmOnly[d.Key] = true
 		}
 	}
 	known := func(k string) bool { return typeFields == nil || onType[k] }

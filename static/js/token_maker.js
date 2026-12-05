@@ -178,12 +178,12 @@
         '<div class="tkm-top">' +
           '<h2 class="tkm-title" id="tkm-title">Token for ' + esc(o.name || 'this page') + '</h2>' +
           '<div class="tkm-tabs" role="tablist" aria-label="What to make">' +
-            '<button type="button" role="tab" class="tkm-tab" data-tkm-tab="token" aria-selected="true">Token</button>' +
-            '<button type="button" role="tab" class="tkm-tab" data-tkm-tab="picture" aria-selected="false" tabindex="-1" disabled>Picture</button>' +
+            '<button type="button" role="tab" class="tkm-tab" id="tkm-tab-token" aria-controls="tkm-panel" data-tkm-tab="token" aria-selected="true">Token</button>' +
+            '<button type="button" role="tab" class="tkm-tab" id="tkm-tab-picture" aria-controls="tkm-panel" data-tkm-tab="picture" aria-selected="false" tabindex="-1" disabled>Picture</button>' +
           '</div>' +
           '<button type="button" class="tkm-x" data-tkm-close aria-label="Close the token maker"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
         '</div>' +
-        '<div class="tkm-body">' +
+        '<div class="tkm-body" id="tkm-panel" role="tabpanel" aria-labelledby="tkm-tab-token">' +
           '<div class="tkm-work">' +
             '<div class="tkm-stage">' +
               '<canvas class="tkm-surface" width="1100" height="1100" tabindex="0" aria-label="Work surface. Drag the frame or the picture; arrow keys move the frame, plus and minus resize it."></canvas>' +
@@ -988,6 +988,11 @@
     st.tab = tab;
     var el = st.el;
     el.classList.toggle('is-picture', tab === 'picture');
+    // The panel is whichever tab is selected; the fade is CSS and is off under
+    // reduced motion and Off, so only the class needs re-arming here.
+    var panel = el.querySelector('.tkm-body');
+    panel.setAttribute('aria-labelledby', 'tkm-tab-' + tab);
+    panel.classList.remove('is-tabfade'); void panel.offsetWidth; panel.classList.add('is-tabfade');
     document.getElementById('tkm-title').textContent = (tab === 'picture' ? 'Picture for ' : 'Token for ') + (st.o.name || 'this page');
     Array.prototype.forEach.call(el.querySelectorAll('[data-tkm-tab]'), function (b) {
       var on = b.getAttribute('data-tkm-tab') === tab;
@@ -1450,18 +1455,18 @@
         });
       }, function () { why = 'The browser could not record the moving token.'; });
     }).then(function () {
-      // A page's old loop stays while the frame still moves and Still was
-      // chosen, or this browser cannot make one; it goes when the frame no
-      // longer moves, or Moving was asked for and failed (the loop would no
-      // longer match the still).
+      // A new still never goes out beside a loop that does not match it, so
+      // the motion is Still whenever no new loop was made. The old loop id
+      // stays while the frame still moves and Still was chosen, or this
+      // browser cannot record; it goes when the frame no longer moves, or
+      // Moving was asked for and failed.
       var patch = {}, motion = 'still';
       patch[TOKEN_FIELD] = still.id;
       if (!d.anim) { patch.token_loop = null; patch.token_motion = 'still'; }
       else if (wantLoop) {
         if (loopId) { patch.token_loop = loopId; patch.token_motion = motion = 'moving'; }
         else { patch.token_loop = null; patch.token_motion = 'still'; }
-      } else if (loopOK(st)) patch.token_motion = 'still';
-      else motion = st.pageMotion;
+      } else patch.token_motion = 'still';
       var framing = framingFor(st, 'token');
       patch.token_framing = framing;
       var info = { loopId: loopId, motion: motion, framing: framing, framedId: '' };

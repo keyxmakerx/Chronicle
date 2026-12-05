@@ -196,7 +196,8 @@ const (
 	UsagePageFile = "page_file"
 
 	// UsageTokenLoop is the moving token of a page: a looping, silent WebM clip
-	// made by the token maker. Readers are decided like a page picture's, but
+	// made by the token maker. Readers are decided like a page picture's (a
+	// page naming it in fields_data counts as a reference), but
 	// the file is served only from /media/loops/:id and never offered as a
 	// picture, so it stays out of every picture list, lookup and dedup.
 	UsageTokenLoop = "token_loop"

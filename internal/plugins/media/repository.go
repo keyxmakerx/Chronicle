@@ -555,6 +555,14 @@ func (r *mediaRepository) ListAllFilenames(ctx context.Context) (map[string]bool
 	return known, rows.Err()
 }
 
+// tokenRefMatch is the FindReferences arm for the token keys of a page's
+// fields_data: each holds a bare media id, so an exact match is enough. A page
+// that uses a file as its token still, moving token or framed picture is a
+// page that shows it, so the file follows that page's visibility.
+const tokenRefMatch = `JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')) = ?
+	                 OR JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_image')) = ?
+	                 OR JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.framed_image')) = ?`
+
 // FindReferences returns entities that reference the given media file.
 // Checks entity image_path AND cover_image_path (direct references) and
 // entry_html (embedded in editor).
@@ -590,12 +598,17 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 	          SELECT id, name, slug, 'content' AS ref_type
 	          FROM entities
 	          WHERE campaign_id = ? AND entry_html LIKE CONCAT('%/media/', ?, '%')
+	          UNION
+	          SELECT id, name, slug, 'image' AS ref_type
+	          FROM entities
+	          WHERE campaign_id = ? AND (`+tokenRefMatch+`)
 	          ORDER BY name`
 
 	rows, err := r.db.QueryContext(ctx, query,
 		campaignID, mediaID, mediaID,
 		campaignID, mediaID, mediaID,
-		campaignID, mediaID)
+		campaignID, mediaID,
+		campaignID, mediaID, mediaID, mediaID)
 	if err != nil {
 		return nil, fmt.Errorf("finding media references: %w", err)
 	}
@@ -616,10 +629,16 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 // once, so a filtered picture list costs one query instead of one per file.
 func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(image_path, ''), COALESCE(cover_image_path, ''),
-	                 CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END
+	                 CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END,
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')), ''),
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_image')), ''),
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.framed_image')), '')
 	          FROM entities
 	          WHERE campaign_id = ? AND (COALESCE(image_path, '') <> '' OR COALESCE(cover_image_path, '') <> ''
-	                OR entry_html LIKE '%/media/%')`, campaignID)
+	                OR entry_html LIKE '%/media/%'
+	                OR JSON_EXTRACT(fields_data, '$.token_loop') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.token_image') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.framed_image') IS NOT NULL)`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("reading media references: %w", err)
 	}
@@ -627,7 +646,7 @@ func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID st
 	var srcs []mediaRefSource
 	for rows.Next() {
 		var s mediaRefSource
-		if err := rows.Scan(&s.EntityID, &s.ImagePath, &s.CoverImagePath, &s.EntryHTML); err != nil {
+		if err := rows.Scan(&s.EntityID, &s.ImagePath, &s.CoverImagePath, &s.EntryHTML, &s.TokenLoop, &s.TokenImage, &s.FramedImage); err != nil {
 			return nil, fmt.Errorf("scanning media reference: %w", err)
 		}
 		srcs = append(srcs, s)

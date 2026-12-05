@@ -83,7 +83,8 @@ type TokenMediaKinds interface {
 // its normalised form.
 //
 // A media key must hold a bare media id (or be cleared). token_loop must name
-// a loop of this campaign; token_image and framed_image must not name a loop.
+// a loop of this campaign; token_image and framed_image must name a picture of
+// this campaign (not a loop, audio, a trashed file or another campaign's).
 // A write that names a loop while the media check is not wired is refused:
 // without it a picture key could be pointed at a video.
 func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData, incoming map[string]any) error {
@@ -134,10 +135,11 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 			switch {
 			case key == TokenLoopFieldKey && kind != TokenMediaLoop:
 				return apperror.NewBadRequest(fmt.Sprintf("%q takes a moving token made for this campaign", key))
-			case key == FramedImageFieldKey && kind != TokenMediaPicture:
+			case (key == FramedImageFieldKey || key == TokenFieldKey) && kind != TokenMediaPicture:
+				// A changed value only: audio, a trashed file, another
+				// campaign's file and a moving token are all "missing" or
+				// "loop" here, and none is a picture of this campaign.
 				return apperror.NewBadRequest(fmt.Sprintf("%q takes a picture of this campaign", key))
-			case key == TokenFieldKey && kind == TokenMediaLoop:
-				return apperror.NewBadRequest(fmt.Sprintf("%q takes a picture, not a moving token", key))
 			}
 		}
 	}

@@ -12,6 +12,8 @@ type mediaRefSource struct {
 	ImagePath      string
 	CoverImagePath string
 	EntryHTML      string
+	// The token keys of the page's fields_data, each a bare media id or "".
+	TokenLoop, TokenImage, FramedImage string
 }
 
 // mediaPathInHTML finds the id after "/media/" in page text, the same
@@ -48,6 +50,9 @@ func indexMediaRefs(srcs []mediaRefSource) map[string][]string {
 			add(id, s.EntityID, seen)
 		}
 		for _, id := range fromPath(s.CoverImagePath) {
+			add(id, s.EntityID, seen)
+		}
+		for _, id := range []string{s.TokenLoop, s.TokenImage, s.FramedImage} {
 			add(id, s.EntityID, seen)
 		}
 		for _, m := range mediaPathInHTML.FindAllStringSubmatch(s.EntryHTML, -1) {

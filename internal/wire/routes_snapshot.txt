@@ -1560,6 +1560,7 @@ DELETE	/media/:fileID	session	plugins/media.(*Handler).Delete	plugins/auth.Requi
 GET	/media/:fileID/info	session	plugins/media.(*Handler).Info	plugins/auth.RequireAuth
 GET	/media/:id	optional-session	plugins/media.(*Handler).Serve	plugins/auth.OptionalAuth > middleware.RateLimit
 GET	/media/:id/thumb/:size	optional-session	plugins/media.(*Handler).ServeThumbnail	plugins/auth.OptionalAuth > middleware.RateLimit
+GET	/media/loops/:id	optional-session	plugins/media.(*Handler).ServeLoop	plugins/auth.OptionalAuth > middleware.RateLimit
 POST	/media/upload	session	plugins/media.(*Handler).Upload	plugins/auth.RequireAuth > middleware.RateLimit > plugins/media.dynamicBodyLimitMiddleware
 GET	/notifications	session	plugins/sessions.(*Handler).ListNotificationsAPI	plugins/auth.RequireAuth
 POST	/notifications/:nid/read	session	plugins/sessions.(*Handler).MarkNotificationReadAPI	plugins/auth.RequireAuth
