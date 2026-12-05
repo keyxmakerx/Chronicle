@@ -24,6 +24,7 @@ type mockMediaRepo struct {
 	getStorageStatsFn          func(ctx context.Context) (*StorageStats, error)
 	listAllFn                  func(ctx context.Context, limit, offset int) ([]AdminMediaFile, int, error)
 	getUserUsageOfKindFn       func(ctx context.Context, campaignID, userID, usageType string) (int64, int, error)
+	getUserSpareTokenLoopFn    func(ctx context.Context, campaignID, userID string, since time.Time) (int64, int, error)
 	getCampaignUsageFn         func(ctx context.Context, campaignID string) (int64, int, error)
 	getUserCampaignlessUsageFn func(ctx context.Context, userID string) (int64, int, error)
 	findReferencesFn           func(ctx context.Context, campaignID, mediaID string) ([]MediaRef, error)
@@ -111,6 +112,13 @@ func (m *mockMediaRepo) GetCampaignUsage(ctx context.Context, campaignID string)
 func (m *mockMediaRepo) GetUserUsageOfKind(ctx context.Context, campaignID, userID, usageType string) (int64, int, error) {
 	if m.getUserUsageOfKindFn != nil {
 		return m.getUserUsageOfKindFn(ctx, campaignID, userID, usageType)
+	}
+	return 0, 0, nil
+}
+
+func (m *mockMediaRepo) GetUserSpareTokenLoopUsage(ctx context.Context, campaignID, userID string, since time.Time) (int64, int, error) {
+	if m.getUserSpareTokenLoopFn != nil {
+		return m.getUserSpareTokenLoopFn(ctx, campaignID, userID, since)
 	}
 	return 0, 0, nil
 }

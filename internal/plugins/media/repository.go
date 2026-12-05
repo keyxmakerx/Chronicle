@@ -63,10 +63,14 @@ type MediaRepository interface {
 	GetCampaignUsage(ctx context.Context, campaignID string) (totalBytes int64, fileCount int, err error)
 
 	// GetUserUsageOfKind returns the bytes and file count of the files of one
-	// usage type a user uploaded into a campaign. Note pictures and moving
-	// tokens are never swept and the owner cannot list them, so this is the
-	// only place their total is bounded.
+	// usage type a user uploaded into a campaign. The owner cannot list note
+	// pictures, and bound ones are never swept, so this bounds their total.
 	GetUserUsageOfKind(ctx context.Context, campaignID, userID, usageType string) (totalBytes int64, fileCount int, err error)
+
+	// GetUserSpareTokenLoopUsage returns the bytes and count of the moving
+	// tokens a user uploaded into a campaign since `since` that no page names
+	// now: the clips a remake left behind, which nobody else can remove.
+	GetUserSpareTokenLoopUsage(ctx context.Context, campaignID, userID string, since time.Time) (totalBytes int64, fileCount int, err error)
 
 	// GetUserCampaignlessUsage returns the total bytes and file count for a
 	// user's uploads that carry no campaign_id (avatars, and any
@@ -505,6 +509,24 @@ func (r *mediaRepository) GetUserUsageOfKind(ctx context.Context, campaignID, us
 	).Scan(&fileCount, &totalBytes)
 	if err != nil {
 		return 0, 0, fmt.Errorf("querying %s usage: %w", usageType, err)
+	}
+	return totalBytes, fileCount, nil
+}
+
+// GetUserSpareTokenLoopUsage counts one uploader's recent moving tokens that
+// no page of the campaign names in its token_loop field.
+func (r *mediaRepository) GetUserSpareTokenLoopUsage(ctx context.Context, campaignID, userID string, since time.Time) (int64, int, error) {
+	var totalBytes int64
+	var fileCount int
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*), COALESCE(SUM(m.file_size), 0) FROM media_files m
+		 WHERE m.campaign_id = ? AND m.uploaded_by = ? AND m.usage_type = ? AND m.created_at >= ?
+		   AND NOT EXISTS (SELECT 1 FROM entities e WHERE e.campaign_id = m.campaign_id
+		                   AND JSON_UNQUOTE(JSON_EXTRACT(e.fields_data, '$.token_loop')) = m.id)`,
+		campaignID, userID, UsageTokenLoop, since.UTC(),
+	).Scan(&fileCount, &totalBytes)
+	if err != nil {
+		return 0, 0, fmt.Errorf("querying spare moving token usage: %w", err)
 	}
 	return totalBytes, fileCount, nil
 }

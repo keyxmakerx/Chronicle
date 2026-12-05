@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
@@ -163,8 +164,8 @@ func TestDB_NotePictureCapCountsOnlyThatUploader(t *testing.T) {
 	}
 }
 
-// Moving tokens get the same per-uploader bound: each upload is its own file
-// that the owner can neither list nor remove.
+// Moving tokens are bounded by the uploader's recent clips that no page
+// names: the ones a remake leaves behind, which nobody else can remove.
 func TestCheckTokenLoopCap(t *testing.T) {
 	const mb = 1024 * 1024
 	tests := []struct {
@@ -185,9 +186,12 @@ func TestCheckTokenLoopCap(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := &mockMediaRepo{getUserUsageOfKindFn: func(_ context.Context, camp, user, kind string) (int64, int, error) {
-				if camp != "c1" || user != "u1" || kind != UsageTokenLoop {
-					t.Errorf("usage asked for %q/%q/%q, want c1/u1/%s", camp, user, kind, UsageTokenLoop)
+			repo := &mockMediaRepo{getUserSpareTokenLoopFn: func(_ context.Context, camp, user string, since time.Time) (int64, int, error) {
+				if camp != "c1" || user != "u1" {
+					t.Errorf("usage asked for %q/%q, want c1/u1", camp, user)
+				}
+				if ago := time.Since(since); ago < tokenLoopCapWindow-time.Minute || ago > tokenLoopCapWindow+time.Minute {
+					t.Errorf("counted clips since %v ago, want %v", ago, tokenLoopCapWindow)
 				}
 				return tt.usedBytes, tt.usedCount, tt.usageErr
 			}}
@@ -209,18 +213,57 @@ func TestCheckTokenLoopCap(t *testing.T) {
 
 // The upload path runs the moving-token cap, and only for moving tokens.
 func TestUpload_TokenLoopCapRuns(t *testing.T) {
-	asked := map[string]int{}
-	repo := &mockMediaRepo{getUserUsageOfKindFn: func(_ context.Context, _, _, kind string) (int64, int, error) {
-		asked[kind]++
-		return 0, maxTokenLoopsPerUser, nil
-	}}
+	spare, kinds := 0, 0
+	repo := &mockMediaRepo{
+		getUserSpareTokenLoopFn: func(context.Context, string, string, time.Time) (int64, int, error) {
+			spare++
+			return 0, maxTokenLoopsPerUser, nil
+		},
+		getUserUsageOfKindFn: func(context.Context, string, string, string) (int64, int, error) {
+			kinds++
+			return 0, 0, nil
+		},
+	}
 	svc := newTestMediaService(repo)
 	svc.mediaPath = t.TempDir()
 	clip := chromeLoop(1000, 0)
 	_, err := svc.Upload(context.Background(), UploadInput{CampaignID: "c1", UploadedBy: "u1", OriginalName: "t.webm",
 		MimeType: "video/webm", FileSize: int64(len(clip)), UsageType: UsageTokenLoop, FileBytes: clip})
 	assertMediaAppError(t, err, 400)
-	if asked[UsageTokenLoop] != 1 || asked[UsageNoteImage] != 0 {
-		t.Errorf("usage lookups = %v, want one for %s only", asked, UsageTokenLoop)
+	if spare != 1 || kinds != 0 {
+		t.Errorf("spare clip lookups = %d, other usage lookups = %d; want 1 and 0", spare, kinds)
+	}
+}
+
+// Against a real MariaDB: a clip a page names, someone else's clip, another
+// campaign's clip and a clip older than the window are not counted.
+func TestDB_SpareTokenLoopsCountOnlyRecentUnnamedClips(t *testing.T) {
+	db := newADR058ScratchDB(t)
+	ctx := context.Background()
+	camp, gm := seedADR058Campaign(t, db)
+	otherCamp, _ := seedADR058Campaign(t, db)
+	ana := seedADR058User(t, db, "Ana")
+	seedADR058Member(t, db, camp, ana, "player")
+	et := seedADR058EntityType(t, db, camp)
+
+	clip := func(campaign, user string, age time.Duration) string {
+		id := adr058DBID(t)
+		mustADR058Exec(t, db, `INSERT INTO media_files
+			(id, campaign_id, uploaded_by, filename, original_name, mime_type, file_size, usage_type, created_at)
+			VALUES (?,?,?,?,?,?,?,?,?)`,
+			id, campaign, user, id+".webm", "token.webm", MimeWebMVideo, 1000, UsageTokenLoop, time.Now().UTC().Add(-age))
+		return id
+	}
+	spare1 := clip(camp, ana, time.Hour)
+	clip(camp, ana, 2*time.Hour)
+	named := clip(camp, ana, time.Hour)
+	seedADR058Entity(t, db, camp, et, gm, adr058Entity{Name: "Tyne", FieldsData: `{"token_loop":"` + named + `"}`})
+	clip(camp, ana, tokenLoopCapWindow+time.Hour)
+	clip(camp, gm, time.Hour)
+	clip(otherCamp, ana, time.Hour)
+
+	used, n, err := NewMediaRepository(db).GetUserSpareTokenLoopUsage(ctx, camp, ana, time.Now().UTC().Add(-tokenLoopCapWindow))
+	if err != nil || n != 2 || used != 2000 {
+		t.Errorf("Ana's spare clips = %d bytes / %d files (err %v), want 2000 / 2 (%s and one more)", used, n, err, spare1)
 	}
 }
