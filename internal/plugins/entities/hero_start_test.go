@@ -17,8 +17,8 @@ func (f *fakeHeroStart) StartingGives(_ context.Context, _, userID string, _ map
 	return f.gives
 }
 
-// What a class gives outright lands on the new hero's fields, read as the
-// person the hero is for, and with nothing wired the fields are untouched.
+// What a class gives outright lands on the new hero's fields, asked for as
+// the user named, and with nothing wired the fields are untouched.
 func TestAddHeroStart(t *testing.T) {
 	fields := map[string]any{"class": "Stormcaller", "might": float64(2)}
 	addHeroStart(context.Background(), nil, "c1", "u1", fields, 1)

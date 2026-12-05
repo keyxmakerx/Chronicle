@@ -343,6 +343,12 @@ func TestLevelUpPerkFromTheSystem(t *testing.T) {
 	if _, _, ok := unlisted.Perk(context.Background(), "c1", "Arcane Trick"); ok {
 		t.Error("a system that names no perk list must not be searched")
 	}
+	secret := *listed
+	secret.Categories = []systems.CategoryDef{{Slug: "perks", Director: true}}
+	hidden := levelUpSkills{sys: fakeSkillSystem{sys: skillSystem{p: skillProvider{perks: perks}, m: &secret}}}
+	if _, _, ok := hidden.Perk(context.Background(), "c1", "Arcane Trick"); ok {
+		t.Error("a list only Directors may read was searched for a player's sheet")
+	}
 	if _, _, ok := (levelUpSkills{}).Perk(context.Background(), "c1", "Arcane Trick"); ok {
 		t.Error("no system")
 	}

@@ -280,7 +280,9 @@ func (a levelUpSkills) list(ctx context.Context, campaignID, kind string) []syst
 	if category == "" && kind == "skill" {
 		category = "skills"
 	}
-	if category == "" {
+	// A level-up writes to a player's sheet, so a list only Directors may
+	// read is never searched.
+	if category == "" || (s.Info() != nil && s.Info().DirectorOnly(category)) {
 		return nil
 	}
 	items, err := s.DataProvider().List(category)

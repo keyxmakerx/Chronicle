@@ -14,8 +14,9 @@ const maxStartLevel = 30
 // those levels ask for are not answered here: nobody was asked.
 //
 // fields are the new hero's, read but not changed; the answer holds only the
-// keys to set. The table is read as userID may see the class, and only a
-// class a Director accepted counts. A failure gives nothing, so it never
+// keys to set. The table is read as userID may see the class as a player,
+// even when userID is a Director, so a class kept to Directors gives
+// nothing here; and only a class a Director accepted counts. A failure gives nothing, so it never
 // stops the hero being made.
 func (s *service) StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int) map[string]any {
 	if s.src.LevelTable == nil || len(fields) == 0 {
