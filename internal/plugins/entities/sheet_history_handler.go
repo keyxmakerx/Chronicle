@@ -46,6 +46,16 @@ type sheetHistoryViewer struct {
 	fields []FieldDefinition
 }
 
+// mayPut is whether the drawer offers to put back this part: a field this
+// person may put back, to an old value that was kept and that their own edit
+// could set today.
+func (v *sheetHistoryViewer) mayPut(c SheetFieldChange) bool {
+	if !v.canPut(c.Key) || isSheetValueTooLong(c.Old) {
+		return false
+	}
+	return v.judge == nil || len(v.judge(map[string]any{c.Key: c.Old})) == 0
+}
+
 func (v *sheetHistoryViewer) gate() SheetPutGate {
 	return SheetPutGate{Allowed: v.canPut, Judge: v.judge}
 }
@@ -226,7 +236,7 @@ func (h *Handler) sheetHistoryView(ctx context.Context, cc *campaigns.CampaignCo
 			}
 			row.Parts = append(row.Parts, SheetPartView{
 				Key: c.Key, Label: label, Old: historyValueText(c.Old), New: historyValueText(c.New),
-				Long: sheetChangeIsLong(c), CanPut: v.canPut(c.Key) && !isSheetValueTooLong(c.Old) && !sameHistoryValue(entity.FieldsData[c.Key], c.Old),
+				Long: sheetChangeIsLong(c), CanPut: v.mayPut(c) && !sameHistoryValue(entity.FieldsData[c.Key], c.Old),
 			})
 		}
 		if len(row.Parts) == 0 {
@@ -292,6 +302,11 @@ func (h *Handler) SheetHistory(c *echo.Context) error {
 		view.Note = fmt.Sprintf("Put back. %s changed again since, so %s left as %s.",
 			pluralWord(n, "One part", fmt.Sprintf("%d parts", n)), pluralWord(n, "it was", "they were"), pluralWord(n, "it is", "they are"))
 	}
+	if n, _ := strconv.Atoi(c.QueryParam("held")); n > 0 {
+		held := fmt.Sprintf("%s couldn't be put back: the old value was too long to keep, or is more than the sheet allows now.",
+			pluralWord(n, "One part", fmt.Sprintf("%d parts", n)))
+		view.Note = strings.TrimSpace(view.Note + " " + held)
+	}
 	return middleware.Render(c, http.StatusOK, SheetHistoryDrawer(view))
 }
 
@@ -328,6 +343,9 @@ func (h *Handler) afterPutBack(c *echo.Context, cc *campaigns.CampaignContext, e
 	q := url.Values{"sheet_put": {strconv.FormatInt(time.Now().UnixMilli(), 10)}}
 	if len(res.Skipped) > 0 {
 		q.Set("sheet_skipped", strconv.Itoa(len(res.Skipped)))
+	}
+	if len(res.Held) > 0 {
+		q.Set("sheet_held", strconv.Itoa(len(res.Held)))
 	}
 	return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/entities/"+entity.ID+"?"+q.Encode()+"#sheet-history")
 }

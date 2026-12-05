@@ -98,19 +98,25 @@
   }
 
   // Sheet history: a put-back reloads the page with #sheet-history (and how
-  // many parts were left because they changed again), which opens the drawer.
+  // many parts were left because they changed again, or couldn't be set),
+  // which opens the drawer.
   function openSheetHistory() {
     if (window.location.hash !== '#sheet-history') return;
     var slot = document.getElementById('sheet-history-slot');
     var base = slot && slot.getAttribute('data-sheet-history-url');
     if (!slot || !base || !window.htmx) return;
     var params = new URLSearchParams(window.location.search);
+    var note = new URLSearchParams();
     var skipped = parseInt(params.get('sheet_skipped') || '', 10);
+    var held = parseInt(params.get('sheet_held') || '', 10);
+    if (skipped > 0) note.set('skipped', String(skipped));
+    if (held > 0) note.set('held', String(held));
     params.delete('sheet_skipped');
+    params.delete('sheet_held');
     params.delete('sheet_put');
-    var rest = params.toString();
+    var rest = params.toString(), q = note.toString();
     history.replaceState(history.state, '', window.location.pathname + (rest ? '?' + rest : ''));
-    window.htmx.ajax('GET', base + (skipped > 0 ? '?skipped=' + skipped : ''), { target: slot });
+    window.htmx.ajax('GET', base + (q ? '?' + q : ''), { target: slot });
   }
 
   function closeSheetHistory() {

@@ -519,7 +519,7 @@ func TestSheetHistoryService_Gate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.patches) != 0 || len(res.Put) != 0 || !reflect.DeepEqual(res.Refused, []string{"recoveries"}) {
+	if len(w.patches) != 0 || len(res.Put) != 0 || !reflect.DeepEqual(res.Held, []string{"recoveries"}) {
 		t.Errorf("a judged value was written: %+v, patches %v", res, w.patches)
 	}
 
@@ -558,7 +558,7 @@ func TestSheetHistory_LongValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.patches) != 0 || !reflect.DeepEqual(res.Refused, []string{"story"}) {
+	if len(w.patches) != 0 || !reflect.DeepEqual(res.Held, []string{"story"}) {
 		t.Errorf("a stand-in was written back: %+v, %v", res, w.patches)
 	}
 }
@@ -594,5 +594,27 @@ func TestSheetHistoryHandler_PlayerPutBackMeetsTheirLimits(t *testing.T) {
 	}
 	if len(w.patches) != 0 {
 		t.Errorf("Recoveries came back above the maximum: %v", w.patches)
+	}
+	if loc := rec.Header().Get("HX-Redirect"); !strings.Contains(loc, "sheet_held=1") {
+		t.Errorf("a held part must be counted for the note: %q", loc)
+	}
+
+	// The drawer doesn't offer what would be held, and says why after a try.
+	req = httptest.NewRequest(http.MethodGet, "/campaigns/c1/entities/e1/sheet-history?held=1", nil)
+	req.Header.Set("HX-Request", "true")
+	rec = httptest.NewRecorder()
+	c = e.NewContext(req, rec)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}})
+	c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RolePlayer})
+	auth.SetSession(c, &auth.Session{UserID: owner})
+	if err := h.SheetHistory(c); err != nil {
+		t.Fatal(err)
+	}
+	out := rec.Body.String()
+	if strings.Contains(out, "Undo this change") {
+		t.Error("Put back offered for a value the player may not set now")
+	}
+	if !strings.Contains(out, "couldn") {
+		t.Errorf("held note missing: %s", out)
 	}
 }
