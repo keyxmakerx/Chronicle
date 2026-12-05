@@ -513,6 +513,29 @@ func (s *entityService) folderInCampaign(ctx context.Context, campaignID string,
 	return nil
 }
 
+// folderHoldsCategory refuses a folder of another category, which would
+// file the page somewhere its own sidebar tree never draws it. A
+// sub-category's pages sit in its parent's tree, so the parent's folders
+// hold them too; SetEntityFolder applies the same rule. The folder's
+// campaign is checked separately by folderInCampaign.
+func (s *entityService) folderHoldsCategory(ctx context.Context, nodeID *string, entityTypeID int) error {
+	if nodeID == nil || *nodeID == "" || s.nodes == nil {
+		return nil
+	}
+	node, err := s.nodes.FindByID(ctx, *nodeID)
+	if err != nil {
+		return err
+	}
+	if node.EntityTypeID == entityTypeID {
+		return nil
+	}
+	et, err := s.types.FindByID(ctx, entityTypeID)
+	if err != nil || et.ParentTypeID == nil || *et.ParentTypeID != node.EntityTypeID {
+		return apperror.NewBadRequest("that folder belongs to a different category")
+	}
+	return nil
+}
+
 // SetMapVerifier wires the map-existence + same-campaign check used by
 // AssignMap. Call from startup after the maps service is constructed.
 func (s *entityService) SetMapVerifier(v MapCampaignVerifier) {
@@ -1056,6 +1079,9 @@ func (s *entityService) ReorderEntity(ctx context.Context, campaignID, entityID 
 	}
 	if entity.CampaignID != campaignID {
 		return apperror.NewNotFound("entity not found")
+	}
+	if err := s.folderHoldsCategory(ctx, parentNodeID, entity.EntityTypeID); err != nil {
+		return err
 	}
 
 	// If a parent entity is specified, verify it exists in the same campaign.
