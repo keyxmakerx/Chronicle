@@ -179,11 +179,11 @@ const (
 // KindDefaults are the five pin kinds with their built-in labels and colours.
 // The ids are the server's pin_category set (and the Foundry module's pin
 // types), so this list is closed: a map can rename and recolour a kind but
-// never add one.
+// never add one. No kind is amber: amber marks what only the Director sees.
 var KindDefaults = []KindDisplay{
 	{ID: "location", Label: "Places", Color: "#2563eb"},
 	{ID: "danger", Label: "Danger", Color: "#dc2626"},
-	{ID: "treasure", Label: "Treasure", Color: "#d97706"},
+	{ID: "treasure", Label: "Treasure", Color: "#db2777"},
 	{ID: "quest", Label: "Quests", Color: "#7c3aed"},
 	{ID: "note", Label: "Notes", Color: "#0d9488"},
 }

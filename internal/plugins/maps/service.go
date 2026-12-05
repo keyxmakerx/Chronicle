@@ -97,6 +97,9 @@ type MapService interface {
 	// EntityVisibilityGate: the marker's own visibility is repo-filtered, but
 	// a linked entity's visibility is a separate check the caller must supply.
 	ListMarkers(ctx context.Context, campaignID, mapID string, role int, userID string) ([]Marker, error)
+	// BlankHiddenMarkerLinks clears the opened-map and linked-page fields the
+	// viewer may not see, with the exact rule ListMarkers applies; by-id reads use it.
+	BlankHiddenMarkerLinks(ctx context.Context, campaignID string, markers []Marker, role int, userID string) ([]Marker, error)
 	// IsMarkerShadowed reports whether a viewer of this role must not receive
 	// the marker because it lies under a shadow area. By-id reads use it so
 	// they cannot reveal what ListMarkers withholds.
@@ -901,6 +904,20 @@ func (s *mapService) ListMarkers(ctx context.Context, campaignID, mapID string, 
 		markers = kept
 	}
 
+	return s.BlankHiddenMarkerLinks(ctx, campaignID, markers, role, userID)
+}
+
+// BlankHiddenMarkerLinks clears, in place, the opened-map and linked-page
+// fields of markers the viewer may not follow. It is the one rule the list, the
+// by-id read and live events share; owners and DM-equivalents are unchanged.
+func (s *mapService) BlankHiddenMarkerLinks(ctx context.Context, campaignID string, markers []Marker, role int, userID string) ([]Marker, error) {
+	if permissions.CanSeeDmOnly(role) {
+		return markers, nil
+	}
+	mapID := ""
+	if len(markers) > 0 {
+		mapID = markers[0].MapID
+	}
 	// A pin that opens a map the viewer may not see keeps its place but not
 	// the link, which would name that map.
 	mf, err := s.MapFilterFor(ctx, campaignID, role, userID)

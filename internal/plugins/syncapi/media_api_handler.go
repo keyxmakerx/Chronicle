@@ -33,6 +33,28 @@ type MediaAPIHandler struct {
 	cardPictures media.CardPictureGuard
 	// players answers GetMedia's ?audience=players. Nil refuses that audience.
 	players PlayerMediaCheck
+	// viewable narrows ListMedia to the pictures a session caller below Director
+	// may open. Nil means unwired (tests); production wiring is pinned in app.
+	viewable ViewableMediaLister
+}
+
+// ViewableMediaLister pages the campaign's pictures for one member, leaving
+// out those the member may not open. Implemented by the media server, which
+// owns the per-picture rule; a Director gets the plain list.
+type ViewableMediaLister interface {
+	ListViewableMedia(ctx context.Context, campaignID, userID string, hidden []string, page, perPage int) ([]media.MediaFile, int, error)
+}
+
+// SetViewableMediaLister wires the per-viewer picture list. Called during
+// wiring in app/routes.go.
+func (h *MediaAPIHandler) SetViewableMediaLister(l ViewableMediaLister) {
+	h.viewable = l
+}
+
+// ViewableMediaListerWired reports whether the lister is set, for the app's
+// wiring test.
+func (h *MediaAPIHandler) ViewableMediaListerWired() bool {
+	return h.viewable != nil
 }
 
 // PlayerMediaCheck says whether any player of the campaign could open a file
@@ -266,9 +288,15 @@ func (h *MediaAPIHandler) ListMedia(c *echo.Context) error {
 	var files []media.MediaFile
 	var total int
 	var err error
-	if len(hidden) == 0 {
+	key := GetAPIKey(c)
+	switch {
+	case h.viewable != nil && key != nil && key.ID == synthKeySessionID && h.resolveRole(c) < int(campaigns.RoleOwner):
+		// The links minted below work without a cookie, so a session caller
+		// below Director is only ever handed links for pictures they may open.
+		files, total, err = h.viewable.ListViewableMedia(ctx, campaignID, key.UserID, hidden, page, perPage)
+	case len(hidden) == 0:
 		files, total, err = h.mediaSvc.ListCampaignMedia(ctx, campaignID, page, perPage)
-	} else {
+	default:
 		files, total, err = h.mediaSvc.ListCampaignMediaExcluding(ctx, campaignID, hidden, page, perPage)
 	}
 	if err != nil {

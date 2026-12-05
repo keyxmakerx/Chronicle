@@ -278,8 +278,8 @@ func (r *syncMappingRepo) ListMappingsWithNames(ctx context.Context, campaignID 
 	countQuery := `
 		SELECT COUNT(*)
 		FROM sync_mappings sm
-		LEFT JOIN entities e ON sm.chronicle_type = 'entity' AND sm.chronicle_id = e.id
-		LEFT JOIN maps m ON sm.chronicle_type = 'map' AND sm.chronicle_id = m.id
+		LEFT JOIN entities e ON sm.chronicle_type = 'entity' AND sm.chronicle_id = e.id AND e.campaign_id = sm.campaign_id
+		LEFT JOIN maps m ON sm.chronicle_type = 'map' AND sm.chronicle_id = m.id AND m.campaign_id = sm.campaign_id
 		WHERE ` + where
 	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, apperror.NewInternal(err)
@@ -306,8 +306,8 @@ func (r *syncMappingRepo) ListMappingsWithNames(ctx context.Context, campaignID 
 			COALESCE(e.name, m.name, '') AS chronicle_name,
 			sm.external_id, sm.sync_direction, sm.sync_version, sm.last_synced_at
 		FROM sync_mappings sm
-		LEFT JOIN entities e ON sm.chronicle_type = 'entity' AND sm.chronicle_id = e.id
-		LEFT JOIN maps m ON sm.chronicle_type = 'map' AND sm.chronicle_id = m.id
+		LEFT JOIN entities e ON sm.chronicle_type = 'entity' AND sm.chronicle_id = e.id AND e.campaign_id = sm.campaign_id
+		LEFT JOIN maps m ON sm.chronicle_type = 'map' AND sm.chronicle_id = m.id AND m.campaign_id = sm.campaign_id
 		WHERE ` + where + `
 		ORDER BY ` + orderBy + `
 		LIMIT ? OFFSET ?`

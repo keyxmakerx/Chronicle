@@ -99,3 +99,13 @@ test('sendLabel says what Send does', () => {
   assert.equal(H.sendLabel('yes', later, false), 'Send: yes, then shuffle copies of a card into a deck, then step');
   assert.equal(H.sendLabel('yes', later.slice(1), true), 'Send: yes, with changes, then step');
 });
+
+test('undoable offers Undo on a done or failed run the server marks', () => {
+  const { H } = load();
+  assert.equal(H.undoable({ status: 'done', canUndo: true }), true);
+  assert.equal(H.undoable({ status: 'done' }), false);
+  assert.equal(H.undoable({ status: 'failed', canUndo: true }), true);
+  assert.equal(H.undoable({ status: 'failed' }), false);
+  assert.equal(H.undoable({ status: 'waiting', canUndo: true }), false);
+  assert.equal(H.undoable(null), false);
+});

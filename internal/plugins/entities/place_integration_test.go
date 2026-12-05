@@ -73,7 +73,7 @@ func newPlacesDB(t *testing.T) *placesDB {
 func (p *placesDB) page(t *testing.T, name, parent string, private bool) *Entity {
 	t.Helper()
 	e, err := p.svc.Create(p.ctx, p.campaignID, p.owner, CreateEntityInput{
-		Name: name, EntityTypeID: p.typeID, ParentID: parent, IsPrivate: private,
+		Name: name, EntityTypeID: p.typeID, ParentID: parent, IsPrivate: private, PrivacyChosen: true,
 	})
 	if err != nil {
 		t.Fatalf("create %q: %v", name, err)

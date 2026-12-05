@@ -33,7 +33,7 @@ type Repository interface {
 	RevokeGuestKeys(ctx context.Context, at time.Time) (int64, error)
 	// SetPaused pauses (at set) or resumes (nil) the campaign's connection id
 	// while it is not revoked.
-	SetPaused(ctx context.Context, campaignID string, id int64, at *time.Time) error
+	SetPaused(ctx context.Context, campaignID string, id int64, p *Pause) error
 	// SetAccess changes what the campaign's connection id may see and
 	// whether it may ask, while it is not revoked.
 	SetAccess(ctx context.Context, campaignID string, id int64, privacy aiexport.PrivacyMode, canAsk bool) error
@@ -93,14 +93,16 @@ func dbError(what string, err error) error {
 }
 
 const connectionColumns = `c.id, c.campaign_id, c.user_id, c.key_hash, c.key_hint, c.privacy,
-	c.can_ask, c.client_name, c.created_at, c.expires_at, c.last_used_at, c.revoked_at, c.paused_at, c.for_player`
+	c.can_ask, c.client_name, c.created_at, c.expires_at, c.last_used_at, c.revoked_at, c.paused_at, c.for_player,
+	c.paused_by, c.paused_by_level`
 
 func scanConnection(row interface{ Scan(...any) error }) (*Connection, error) {
 	var c Connection
 	var privacy string
 	var lastUsed, revoked, paused sql.NullTime
+	var pausedBy, pausedLevel sql.NullString
 	if err := row.Scan(&c.ID, &c.CampaignID, &c.UserID, &c.KeyHash, &c.KeyHint, &privacy,
-		&c.CanAsk, &c.ClientName, &c.CreatedAt, &c.ExpiresAt, &lastUsed, &revoked, &paused, &c.ForPlayer); err != nil {
+		&c.CanAsk, &c.ClientName, &c.CreatedAt, &c.ExpiresAt, &lastUsed, &revoked, &paused, &c.ForPlayer, &pausedBy, &pausedLevel); err != nil {
 		return nil, err
 	}
 	c.Privacy = parsePrivacy(privacy)
@@ -115,6 +117,7 @@ func scanConnection(row interface{ Scan(...any) error }) (*Connection, error) {
 	if paused.Valid {
 		t := paused.Time
 		c.PausedAt = &t
+		c.PausedBy, c.PausedLevel = pausedBy.String, PauseLevel(pausedLevel.String)
 	}
 	return &c, nil
 }
@@ -142,15 +145,43 @@ func (r *repository) Replace(ctx context.Context, c *Connection) (id int64, err 
 	if err = tx.QueryRowContext(ctx, `SELECT id FROM campaigns WHERE id = ? FOR UPDATE`, c.CampaignID).Scan(&locked); err != nil {
 		return 0, dbError("locking campaign", err)
 	}
+	// A pause stays with the person: the newest key of theirs, revoked or not,
+	// says whether one is still in force, and the new key starts the same way.
+	var carried sql.NullTime
+	var carriedBy, carriedLevel sql.NullString
+	switch err = tx.QueryRowContext(ctx,
+		`SELECT paused_at, paused_by, paused_by_level FROM ai_connections WHERE campaign_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1`,
+		c.CampaignID, c.UserID).Scan(&carried, &carriedBy, &carriedLevel); {
+	case errors.Is(err, sql.ErrNoRows):
+		err = nil
+	case err != nil:
+		return 0, dbError("reading earlier pause", err)
+	}
+	// Who paused it travels with the pause, or a new key would let a player
+	// undo their owner's pause.
+	var pausedAt, pausedBy, pausedLevel any
+	c.PausedAt, c.PausedBy, c.PausedLevel = nil, "", ""
+	if carried.Valid {
+		t := carried.Time
+		c.PausedAt = &t
+		pausedAt = t.UTC()
+		c.PausedBy, c.PausedLevel = carriedBy.String, PauseLevel(carriedLevel.String)
+		if carriedBy.Valid {
+			pausedBy = carriedBy.String
+		}
+		if carriedLevel.Valid {
+			pausedLevel = carriedLevel.String
+		}
+	}
 	if _, err = tx.ExecContext(ctx,
 		`UPDATE ai_connections SET revoked_at = ? WHERE campaign_id = ? AND user_id = ? AND revoked_at IS NULL`,
 		c.CreatedAt.UTC(), c.CampaignID, c.UserID); err != nil {
 		return 0, dbError("revoking connections", err)
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO ai_connections (campaign_id, user_id, key_hash, key_hint, privacy, can_ask, created_at, expires_at, for_player)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.CampaignID, c.UserID, c.KeyHash, c.KeyHint, c.Privacy.String(), c.CanAsk, c.CreatedAt.UTC(), c.ExpiresAt.UTC(), c.ForPlayer)
+		`INSERT INTO ai_connections (campaign_id, user_id, key_hash, key_hint, privacy, can_ask, created_at, expires_at, for_player, paused_at, paused_by, paused_by_level)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.CampaignID, c.UserID, c.KeyHash, c.KeyHint, c.Privacy.String(), c.CanAsk, c.CreatedAt.UTC(), c.ExpiresAt.UTC(), c.ForPlayer, pausedAt, pausedBy, pausedLevel)
 	if err != nil {
 		return 0, dbError("creating connection", err)
 	}
@@ -212,14 +243,14 @@ func (r *repository) RevokeGuestKeys(ctx context.Context, at time.Time) (int64, 
 	return n, nil
 }
 
-func (r *repository) SetPaused(ctx context.Context, campaignID string, id int64, at *time.Time) error {
-	var v any
-	if at != nil {
-		v = at.UTC()
+func (r *repository) SetPaused(ctx context.Context, campaignID string, id int64, p *Pause) error {
+	var at, by, level any
+	if p != nil {
+		at, by, level = p.At.UTC(), p.By, string(p.Level)
 	}
 	if _, err := r.db.ExecContext(ctx,
-		`UPDATE ai_connections SET paused_at = ? WHERE campaign_id = ? AND id = ? AND revoked_at IS NULL`,
-		v, campaignID, id); err != nil {
+		`UPDATE ai_connections SET paused_at = ?, paused_by = ?, paused_by_level = ? WHERE campaign_id = ? AND id = ? AND revoked_at IS NULL`,
+		at, by, level, campaignID, id); err != nil {
 		return dbError("pausing connection", err)
 	}
 	return nil

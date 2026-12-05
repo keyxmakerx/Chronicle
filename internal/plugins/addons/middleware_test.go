@@ -104,3 +104,50 @@ func TestRequireAddon_DisabledRefusal(t *testing.T) {
 		})
 	}
 }
+
+// errAddonService cannot read the add-on switch, as during a database fault.
+type errAddonService struct {
+	AddonService
+}
+
+func (errAddonService) IsEnabledForCampaign(ctx context.Context, campaignID, addonSlug string) (bool, error) {
+	return false, errors.New("db down")
+}
+
+// TestRequireAddon_LookupErrorFailsClosed pins that an unreadable switch never
+// lets the request reach the handler: JSON and HTMX callers get a 404 and a
+// full page gets a 503 the error handler renders as a page.
+func TestRequireAddon_LookupErrorFailsClosed(t *testing.T) {
+	cases := []struct {
+		name     string
+		headers  map[string]string
+		wantCode int
+	}{
+		{"htmx", map[string]string{"HX-Request": "true"}, http.StatusNotFound},
+		{"json", map[string]string{"Accept": "application/json"}, http.StatusNotFound},
+		{"full page", map[string]string{}, http.StatusServiceUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := echo.New()
+			req := httptest.NewRequest(http.MethodGet, "/campaigns/c1/entities/e1/notes", nil)
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			c := e.NewContext(req, httptest.NewRecorder())
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}})
+
+			handler := RequireAddon(errAddonService{}, "player-notes")(func(c *echo.Context) error {
+				t.Fatal("next() must not be called when the switch cannot be read")
+				return nil
+			})
+			var appErr *apperror.AppError
+			if err := handler(c); !errors.As(err, &appErr) {
+				t.Fatalf("err = %v, want an *apperror.AppError", err)
+			}
+			if appErr.Code != tc.wantCode {
+				t.Errorf("code = %d, want %d", appErr.Code, tc.wantCode)
+			}
+		})
+	}
+}

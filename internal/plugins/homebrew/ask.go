@@ -487,7 +487,8 @@ func (s *service) Answer(ctx context.Context, campaignID, id string, v Viewer, i
 		}
 	}
 	ctx, _ = withBudget(ctx)
-	status, lines, at := s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v)
+	status, lines, at, undo := s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v)
+	r.Undo = append(r.Undo, undo...)
 	lines = append(append(append([]string{}, r.Lines...), "Answered yes."), lines...)
 	if status == RunHeld {
 		r.Asked = at + 1
@@ -529,7 +530,8 @@ func (s *service) applyEdits(ctx context.Context, campaignID string, docs *stepR
 			d.Args = e.Args
 		}
 		doc := docs.of(was).Doc
-		got, err := checkStep(ctx, s.reg, campaignID, fmt.Sprintf("step %d", e.Step+1), d, partKindsByKey(doc))
+		ev, _ := s.reg.event(r.Rule.When.Event)
+		got, err := checkStep(ctx, s.reg, campaignID, fmt.Sprintf("step %d", e.Step+1), d, partKindsByKey(doc), ev.Carries)
 		if err != nil {
 			return Rule{}, nil, err
 		}

@@ -63,6 +63,12 @@ type Service interface {
 	// SetMyDice replaces the viewer's own pick, checked against what the
 	// campaign offers. The zero pick follows the campaign's dice again.
 	SetMyDice(ctx context.Context, campaignID string, v Viewer, p DicePick) (*MyDice, error)
+	// Bend plays a fate card on a power roll made for a hero: turns a bane
+	// into an edge, or rolls one die again and keeps the better. The server
+	// decides the result and the roll is bent once.
+	Bend(ctx context.Context, campaignID string, v Viewer, in BendInput) (*Bent, error)
+	// BentBy is the bent roll when the named deck copy is the one that bent it.
+	BentBy(ctx context.Context, campaignID, rollID, copyID string) (*Bent, bool, error)
 }
 
 type service struct {
@@ -73,6 +79,12 @@ type service struct {
 	limit *limiter
 	crits CritSource
 	chars CharacterSource
+	// power is the game system's power roll, read when a card bends a roll;
+	// nil means nothing can be bent.
+	power PowerRulesSource
+	// hero is the hero's own characteristics, which a bend checks a roll's
+	// bonus against; nil means nothing can be bent.
+	hero HeroPowerSource
 }
 
 // NewService creates the roll log service. pub may be nil (nothing is sent
@@ -539,7 +551,7 @@ func visible(r Roll, v Viewer) bool {
 func viewOf(r Roll, v Viewer) View {
 	out := View{
 		ID: r.ID, Origin: r.Origin, OriginID: r.OriginID, Source: r.Source, RollerID: r.RollerID, RollerName: r.RollerName,
-		Label: r.Label, Formula: r.Formula, Why: r.Why, From: r.From, Mode: r.Mode, CharacterID: r.CharacterID,
+		Label: r.Label, Formula: r.Formula, Why: r.Why, From: r.From, Mode: r.Mode, CharacterID: r.CharacterID, Bent: r.Bent,
 		CreatedAt: r.CreatedAt, Mine: r.RollerID != "" && r.RollerID == v.UserID,
 	}
 	if r.Mode == ModeBlind && !v.Director {

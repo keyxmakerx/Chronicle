@@ -169,6 +169,11 @@ func TestFolderService_FindFolder(t *testing.T) {
 		{"none", "Nope", 1, "", ""},
 		{"other category is not searched", "Towns", 1, "", ""},
 		{"two share a name", "twin", 1, "", "more than one folder"},
+		// The sidebar shows a sub-category's pages in its parent's tree, so
+		// they are filed in the parent's folders.
+		{"sub-category finds its parent's folder", "Gods", 3, "gods", ""},
+		{"sub-category sees a parent's name clash", "twin", 3, "", "more than one folder"},
+		{"sub-category does not reach an unrelated category", "Towns", 3, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

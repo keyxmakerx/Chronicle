@@ -70,9 +70,9 @@ const txSelectColumns = `t.id, t.campaign_id, t.instance_id, t.shop_entity_id, t
 // deliberately keep their names: the ledger is a record of what happened, and
 // a restore must bring the same rows back.
 const txFromJoins = `FROM shop_transactions t
-	LEFT JOIN entities es ON es.id = t.shop_entity_id
-	LEFT JOIN entities ei ON ei.id = t.item_entity_id
-	LEFT JOIN entities eb ON eb.id = t.buyer_entity_id`
+	LEFT JOIN entities es ON es.id = t.shop_entity_id AND es.campaign_id = t.campaign_id
+	LEFT JOIN entities ei ON ei.id = t.item_entity_id AND ei.campaign_id = t.campaign_id
+	LEFT JOIN entities eb ON eb.id = t.buyer_entity_id AND eb.campaign_id = t.campaign_id`
 
 // ListByCampaign returns transactions for a campaign with entity name joins.
 func (r *transactionRepository) ListByCampaign(ctx context.Context, campaignID string, opts TransactionListOptions) ([]Transaction, int, error) {
@@ -251,4 +251,3 @@ func floatPtr(v float64) *float64 {
 	}
 	return &v
 }
-

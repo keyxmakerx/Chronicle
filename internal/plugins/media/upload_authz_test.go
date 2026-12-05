@@ -64,6 +64,9 @@ func (f *fakeUploadService) GetCampaignStats(ctx context.Context, campaignID str
 func (f *fakeUploadService) FindReferences(ctx context.Context, campaignID, mediaID string) ([]MediaRef, error) {
 	return nil, nil
 }
+func (f *fakeUploadService) ReferencingEntities(context.Context, string) (map[string][]string, error) {
+	return nil, nil
+}
 func (f *fakeUploadService) DeleteCampaignMedia(ctx context.Context, campaignID, mediaID string) error {
 	return nil
 }

@@ -51,9 +51,11 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herochangeschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herolevelupschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/layoutschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/pinschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/practiceschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheetchangeschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
@@ -138,20 +140,25 @@ type bestiaryEntityCreatorAdapter struct {
 // from the statblock (see creatureFields). A campaign with no creature type
 // is refused with a message saying so: the page needs a type to exist at all.
 //
-// Visibility comes from the campaign's DefaultVisibility setting: the
-// bestiary's EntityCreator interface has no is_private parameter and the
-// import UI has no per-import visibility control, so the campaign default is
-// the only input there is.
+// Visibility comes from the category's setting for new pages (creature
+// categories start hidden), falling back to the campaign's DefaultVisibility:
+// the bestiary's EntityCreator interface has no is_private parameter and the
+// import UI has no per-import visibility control.
 func (a *bestiaryEntityCreatorAdapter) CreateFromStatblock(ctx context.Context, campaignID, userID, name, systemID string, statblock json.RawMessage) (string, error) {
 	et, err := a.creatureType(ctx, campaignID, systemID)
 	if err != nil {
 		return "", err
 	}
+	private, unreadable := a.defaultPrivate(ctx, campaignID)
 	input := entities.CreateEntityInput{
 		Name:         name,
 		EntityTypeID: et.ID,
 		FieldsData:   creatureFields(et.Fields, statblock),
-		IsPrivate:    a.defaultPrivate(ctx, campaignID),
+		IsPrivate:    private,
+		// An import has no visibility control, so the category's setting
+		// decides (creature categories start hidden). Only the unreadable
+		// case is a decision of its own: hidden, whatever the category says.
+		PrivacyChosen: unreadable,
 	}
 	ent, err := a.svc.Create(ctx, campaignID, userID, input)
 	if err != nil {
@@ -319,19 +326,22 @@ func plainList(v any) (string, bool) {
 // but it succeeds hidden, because "we could not find out what the DM asked
 // for" is not a licence to publish. Over-hiding costs the DM one toggle;
 // revealing a boss statblock to the party cannot be undone.
-func (a *bestiaryEntityCreatorAdapter) defaultPrivate(ctx context.Context, campaignID string) bool {
+//
+// The second result says the settings could not be read, so the caller keeps
+// the hidden answer instead of letting a category setting overrule it.
+func (a *bestiaryEntityCreatorAdapter) defaultPrivate(ctx context.Context, campaignID string) (private, unreadable bool) {
 	if a.campaignSvc == nil {
 		slog.Error("bestiary import: no campaign service wired; imported entity defaults to private",
 			slog.String("campaign_id", campaignID))
-		return true
+		return true, true
 	}
 	campaign, err := a.campaignSvc.GetByID(ctx, campaignID)
 	if err != nil || campaign == nil {
 		slog.Error("bestiary import: could not read campaign default visibility; imported entity defaults to private",
 			slog.String("campaign_id", campaignID), slog.Any("error", err))
-		return true
+		return true, true
 	}
-	return campaign.ParseSettings().DefaultsToPrivate()
+	return campaign.ParseSettings().DefaultsToPrivate(), false
 }
 
 // bestiaryCampaignRoleAdapter wraps campaigns.CampaignService to implement the
@@ -911,6 +921,45 @@ func (a *entityCampaignCheckerAdapter) EntityBelongsToCampaign(ctx context.Conte
 		return false, err
 	}
 	return entity.CampaignID == campaignID, nil
+}
+
+// syncMappingTargetAdapter implements syncapi.MappingTargetChecker over the
+// entities and maps services, so a sync mapping can only name this campaign's
+// own pages and maps.
+type syncMappingTargetAdapter struct {
+	entities entities.EntityService
+	maps     maps.MapService
+}
+
+func (a *syncMappingTargetAdapter) TargetInCampaign(ctx context.Context, campaignID, chronicleType, chronicleID string) (bool, error) {
+	var campaign string
+	switch chronicleType {
+	case "entity":
+		e, err := a.entities.GetByID(ctx, chronicleID)
+		if err != nil {
+			return false, notFoundAsFalse(err)
+		}
+		campaign = e.CampaignID
+	case "map":
+		m, err := a.maps.GetMap(ctx, chronicleID)
+		if err != nil {
+			return false, notFoundAsFalse(err)
+		}
+		campaign = m.CampaignID
+	default:
+		return false, nil
+	}
+	return campaign == campaignID, nil
+}
+
+// notFoundAsFalse turns a not-found lookup into "not in this campaign" (nil)
+// and keeps any other error.
+func notFoundAsFalse(err error) error {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) && appErr.Code == http.StatusNotFound {
+		return nil
+	}
+	return err
 }
 
 // entityVisibilityFilterAdapter wraps entities.EntityService to implement the
@@ -1659,6 +1708,11 @@ type mapEventPublisherAdapter struct {
 	// published to DM-equivalent clients only. Nil fails closed: with no way to
 	// tell, every pin and drawing event is restricted.
 	shadows maps.ShadowLookup
+	// layers says whether an item sits on a Director layer; those events go to
+	// DM-equivalent clients only. Nil fails closed.
+	layers interface {
+		IsOnGMLayer(ctx context.Context, mapID string, layerID *string) (bool, error)
+	}
 	// frames reads a map's frame, to place a turned picture against shadows.
 	// Nil leaves the frame unknown, which withholds every turned picture.
 	frames interface {
@@ -1782,7 +1836,7 @@ func (a *mapImageSourceAdapter) ReadImage(ctx context.Context, campaignID, media
 
 // newMapEventPublisher builds the WebSocket publisher with its shadow lookup.
 func newMapEventPublisher(bus ws.EventBus, drawingService maps.DrawingService) *mapEventPublisherAdapter {
-	return &mapEventPublisherAdapter{bus: bus, shadows: drawingService, frames: drawingService}
+	return &mapEventPublisherAdapter{bus: bus, shadows: drawingService, frames: drawingService, layers: drawingService}
 }
 
 // underShadow reports whether an event about a pin or drawing on mapID must be
@@ -1807,6 +1861,27 @@ func (a *mapEventPublisherAdapter) underShadow(mapID string, check func([]maps.S
 		return true
 	}
 	return check(areas)
+}
+
+// onGMLayer reports whether an item on mapID sits on a Director layer. A failed
+// or missing lookup answers true: withholding a live update is recoverable.
+func (a *mapEventPublisherAdapter) onGMLayer(mapID string, layerID *string) bool {
+	if layerID == nil || *layerID == "" {
+		return false
+	}
+	if a.layers == nil {
+		slog.Error("maps: layer lookup not wired; restricting layered events to DMs", slog.String("map_id", mapID))
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	on, err := a.layers.IsOnGMLayer(ctx, mapID, layerID)
+	if err != nil {
+		slog.Error("maps: layer lookup failed while publishing; restricting event to DMs",
+			slog.String("map_id", mapID), slog.Any("error", err))
+		return true
+	}
+	return on
 }
 
 // underFog is underShadow for hex fog: it reports whether an event about a pin
@@ -1939,6 +2014,7 @@ func (a *mapEventPublisherAdapter) PublishDrawingEvent(eventType string, campaig
 		cancel()
 	}
 	dmOnly := drawing.Visibility == "dm_only" ||
+		a.onGMLayer(drawing.MapID, drawing.LayerID) ||
 		(drawing.DrawingType != maps.DrawingTypeShadow &&
 			(a.underShadow(drawing.MapID, func(areas []maps.ShadowArea) bool {
 				return maps.DrawingUnderShadow(areas, drawing) || maps.ShadowWithholdsImageOf(areas, drawing, frame)
@@ -1978,8 +2054,18 @@ func (a *mapEventPublisherAdapter) PublishTokenEvent(eventType string, campaignI
 	default:
 		return
 	}
-	dmOnly := token.IsHidden || a.underFog(token.MapID, func(f *maps.FogMask) bool { return f.HidesToken(token) })
-	a.publishWithAudience(msgType, campaignID, token.ID, token, dmOnly, nil, token.MapID)
+	dmOnly := token.IsHidden || a.onGMLayer(token.MapID, token.LayerID) ||
+		a.underShadow(token.MapID, func(areas []maps.ShadowArea) bool { return maps.PointUnderShadow(areas, token.X, token.Y) }) ||
+		a.underFog(token.MapID, func(f *maps.FogMask) bool { return f.HidesToken(token) })
+	payload := token
+	if !dmOnly && token.EntityID != nil {
+		// Players' clients refetch the filtered token list for the page link,
+		// so the broadcast never carries a page id they may not be allowed to see.
+		cp := *token
+		cp.EntityID = nil
+		payload = &cp
+	}
+	a.publishWithAudience(msgType, campaignID, token.ID, payload, dmOnly, nil, token.MapID)
 }
 
 // PublishTokenPositionEvent broadcasts a token position update via WebSocket.
@@ -1990,7 +2076,9 @@ func (a *mapEventPublisherAdapter) PublishTokenPositionEvent(campaignID, mapID, 
 	if campaignID == "" {
 		return
 	}
-	dmOnly := isHidden || a.underFog(mapID, func(f *maps.FogMask) bool { return f.HidesPoint(x, y) })
+	dmOnly := isHidden ||
+		a.underShadow(mapID, func(areas []maps.ShadowArea) bool { return maps.PointUnderShadow(areas, x, y) }) ||
+		a.underFog(mapID, func(f *maps.FogMask) bool { return f.HidesPoint(x, y) })
 	a.publishWithAudience(ws.MsgTokenMoved, campaignID, tokenID, map[string]float64{
 		"x": x,
 		"y": y,
@@ -1999,7 +2087,7 @@ func (a *mapEventPublisherAdapter) PublishTokenPositionEvent(campaignID, mapID, 
 
 // PublishLayerEvent broadcasts a map layer event via WebSocket. Layers
 // don't carry a visibility flag — they're z-order containers — so layer
-// events are everyone-visible. Hiding individual drawings/tokens on a
+// events are everyone-visible, except a Director ("gm") layer's. Hiding individual drawings/tokens on a
 // layer happens via their own visibility/is_hidden gates. eventType drives
 // the message type so clients can discriminate create/update/delete and
 // apply a targeted local mutation instead of refetching the full layer list.
@@ -2018,10 +2106,8 @@ func (a *mapEventPublisherAdapter) PublishLayerEvent(eventType string, campaignI
 	default:
 		return
 	}
-	msg := ws.NewMessage(msgType, campaignID, layer.ID, layer)
-	msg.Public = true
-	a.onlyHolders(msg, campaignID, layer.MapID)
-	a.bus.Publish(msg)
+	// A Director layer's name is the Director's own.
+	a.publishWithAudience(msgType, campaignID, layer.ID, layer, layer.LayerType == "gm", nil, layer.MapID)
 }
 
 // PublishFogEvent broadcasts a fog-of-war event via WebSocket. All fog
@@ -2087,7 +2173,15 @@ func (a *mapEventPublisherAdapter) PublishMarkerEvent(eventType string, campaign
 	if marker.LinkedMapID != nil {
 		linked = *marker.LinkedMapID
 	}
-	a.publishWithAudience(msgType, campaignID, marker.ID, marker, dmOnly, rules, marker.MapID, linked)
+	// The event reaches clients of every role, so a page link rides it only to
+	// DM-only audiences; the rest refetch the filtered list on the notice above.
+	payload := marker
+	if !dmOnly {
+		stripped := *marker
+		stripped.EntityID, stripped.EntityName, stripped.EntityIcon = nil, "", ""
+		payload = &stripped
+	}
+	a.publishWithAudience(msgType, campaignID, marker.ID, payload, dmOnly, rules, marker.MapID, linked)
 }
 
 // (The campaigns show page lazy-loads the Foundry banner via
@@ -3351,6 +3445,7 @@ func (a *App) RegisterRoutes() {
 
 	// Entity routes (campaign-scoped, registered after campaign service exists).
 	sidebarNodeRepo := entities.NewSidebarNodeRepository(a.DB)
+	entityService.SetSidebarNodeRepo(sidebarNodeRepo)
 	favoriteRepo := entities.NewFavoriteRepository(a.DB)
 	entityHandler := entities.NewHandler(entityService)
 	entityHandler.SetFieldSwitch(fieldSwitchService)
@@ -4527,6 +4622,13 @@ func (a *App) RegisterRoutes() {
 	mapsHandler.SetMemberLister(campaignService)
 	drawingRepo := maps.NewDrawingRepository(a.DB)
 	drawingService := maps.NewDrawingService(drawingRepo)
+	// Tokens share pins' page-visibility check; unwired, players lose every
+	// token's page link.
+	if g, ok := drawingService.(interface {
+		SetEntityVisibilityGate(maps.EntityVisibilityGate)
+	}); ok {
+		g.SetEntityVisibilityGate(&entityVisibilityFilterAdapter{svc: entityService})
+	}
 	hexService := maps.NewHexService(maps.NewHexRepository(a.DB))
 	// One-time, idempotent: hexes still painted with the old road terrain become
 	// land with a road line. Best-effort, never blocks startup.
@@ -4631,6 +4733,9 @@ func (a *App) RegisterRoutes() {
 		slog.Info("game nights addon enablement backfill complete", slog.Int("campaigns", n))
 	}
 	sessionsHandler := sessions.NewHandler(sessionsService)
+	// A Foundry server asking to use a key locked to another world rings the
+	// campaign owner, so the Allow choice isn't hidden in the key settings.
+	syncService.SetPendingDeviceBell(pendingDeviceBell{camps: campaignService, bell: sessionsService})
 	sessionsHandler.SetMemberLister(campaignService)
 	sessionsHandler.SetMentionHider(entityService)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
@@ -4926,6 +5031,17 @@ func (a *App) RegisterRoutes() {
 		slog.Warn("hero changes schema degraded — players' hero picks are never locked")
 	}
 	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc})
+	// Numbers a player changes in Foundry that the game system keeps for the
+	// Director wait here for a yes. Its table belongs to its own schema; while
+	// that is unhealthy the Directors' list is left out, and filing fails, so
+	// such a number is held with "try again" rather than stored unreviewed.
+	sheetChangeSvc := entities.NewSheetChangeService(entities.NewSheetChangeRepository(a.DB), entityService)
+	sheetChangeSvc.SetMoneyKeys(armory.SheetMoneyKeys())
+	if a.PluginHealth.IsHealthy(sheetchangeschema.SchemaSlug) {
+		entityHandler.SetSheetChanges(sheetChangeSvc)
+	} else {
+		slog.Warn("sheet changes schema degraded — players' Foundry changes to Director-held numbers are held until it recovers")
+	}
 	stashAPI := armory.NewStashAPI(stashSvc, &armoryMemberDirectoryAdapter{svc: campaignService})
 	stashAPIHandler := syncapi.NewStashAPIHandler(
 		&syncStashAPIAdapter{api: stashAPI},
@@ -4939,6 +5055,8 @@ func (a *App) RegisterRoutes() {
 	// Homebrew asks for the Foundry module's GM card; the Workshop attaches
 	// below, once it is built.
 	homebrewAskAPI := &syncHomebrewAskAdapter{}
+	// Page trackers for the same card; the trackers service attaches below.
+	trackersBoardAPI := &syncTrackersBoardAdapter{}
 	// Crafting for the Foundry module; the service attaches below, once the
 	// crafting plugin is built.
 	craftingAPI := &syncCraftingAPIAdapter{actors: stashAPI}
@@ -4947,6 +5065,7 @@ func (a *App) RegisterRoutes() {
 	// Authenticates via API keys, not browser sessions.
 	syncAPIHandler := syncapi.NewAPIHandler(syncService, entityService, campaignService, relService)
 	syncAPIHandler.SetHeroChanges(heroChangeSvc)
+	syncAPIHandler.SetSheetReviewer(sheetChangeSvc)
 	syncAPIHandler.SetItemFieldsGate(switchedCategoryGate(entityService, fieldSwitchService))
 	syncAPIHandler.SetAddonLister(&addonListerAPIAdapter{svc: addonService})
 	syncAPIHandler.SetFolderLister(folderService)
@@ -4976,6 +5095,8 @@ func (a *App) RegisterRoutes() {
 	mediaAPIHandler.SetMapImageGuard(mapsService)
 	// A link the module hands to every player is for a file any player could open.
 	mediaAPIHandler.SetPlayerMediaCheck(mediaHandler)
+	// A Scribe's picture list holds only pictures their pages let them see.
+	mediaAPIHandler.SetViewableMediaLister(mediaHandler)
 	// The decks service is built here, ahead of its routes, because the media
 	// server must be able to refuse a card's picture from the first request. It
 	// asks even where the decks plugin is degraded: a campaign with no decks
@@ -4996,13 +5117,21 @@ func (a *App) RegisterRoutes() {
 	// Told after each stored draw, deal and play; the Homebrew service joins it
 	// below, once it exists.
 	decksStory := newDecksStory(decksOn)
+	// Fate cards bend a roll through the roll log, which is built later; it is
+	// bound there.
+	decksBender := &decksRollBender{}
+	cardRules := &decksCardRules{sheet: entityService}
 	decksOpts := []decks.Option{
+		decks.WithRollBender(decksBender),
 		decks.WithPictures(&decksPictureAdapter{svc: mediaService}),
 		decks.WithNotifier(decksLive), decks.WithBell(&decksBellAdapter{notify: sessionsService}),
 		decks.WithFacts(decksFacts), decks.WithMoments(decks.NewMomentRepository(a.DB)),
 		decks.WithMomentNotifier(decksLive), decks.WithPoke(decksWatch.Poke),
 		decks.WithSwitch(decksOn), decks.WithStory(decksStory), decks.WithAsks(decksStory),
 		decks.WithScreen(decks.NewScreenRepository(a.DB)),
+		// A card's number and condition effects are Homebrew rules; the Workshop
+		// joins decksCardRules below, once it exists.
+		decks.WithCardRules(cardRules),
 	}
 	// "From a rolling table" is offered only while the rolling tables plugin is
 	// healthy; without it the option says so and a create is refused.
@@ -5015,6 +5144,11 @@ func (a *App) RegisterRoutes() {
 
 	// Sync mapping handler for Foundry VTT bidirectional sync.
 	// Reuses the sync mapping service created earlier for the owner dashboard.
+	if g, ok := syncMappingSvcEarly.(interface {
+		SetTargetChecker(syncapi.MappingTargetChecker)
+	}); ok {
+		g.SetTargetChecker(&syncMappingTargetAdapter{entities: entityService, maps: mapsService})
+	}
 	syncMappingHandler := syncapi.NewSyncHandler(syncMappingSvcEarly)
 	mapAPIHandler := syncapi.NewMapAPIHandler(syncService, mapsService, drawingService, campaignService)
 	syncChangeRepo := syncapi.NewSyncChangeRepository(a.DB)
@@ -5035,9 +5169,13 @@ func (a *App) RegisterRoutes() {
 
 	// Sync history: one record of both directions, read by the Manage page
 	// and the Foundry module's History tab.
-	syncHistoryRepo := syncapi.NewSyncHistoryRepository(a.DB)
+	// Every stored row also opens or closes a sync problem for the DM; a page
+	// both sides changed keeps both versions there.
+	syncAttentionRepo := syncapi.NewSyncAttentionRepository(a.DB)
+	syncHistoryRepo := syncapi.ObserveAttention(syncapi.NewSyncHistoryRepository(a.DB), syncAttentionRepo)
 	syncHistoryHandler := syncapi.NewSyncHistoryHandler(syncHistoryRepo, campaignService, syncService,
 		syncHistoryEditorAdapter{audit: audit.NewAuditService(audit.NewAuditRepository(a.DB))})
+	syncHistoryHandler.SetAttention(syncAttentionRepo)
 	// Who is in each campaign's Foundry world, as the GM's client reports it.
 	foundryPlayerRepo := syncapi.NewFoundryPlayerRepository(a.DB)
 	syncHistoryHandler.SetFoundryPlayers(foundryPlayerRepo)
@@ -5073,8 +5211,15 @@ func (a *App) RegisterRoutes() {
 	// every plugin's static files are mounted, at the end of RegisterRoutes.
 	vendoredAssets := syncapi.NewVendoredAssetsHandler()
 
+	// Card decks for the Foundry module; a degraded decks plugin leaves the
+	// adapter empty, so its routes answer not found.
+	decksSyncAPI := &syncDecksAdapter{}
+	if a.PluginHealth.IsHealthy(decks.PluginSlug) {
+		decksSyncAPI.attach(decksSvc, decksOn)
+	}
+
 	if a.PluginHealth.IsHealthy("syncapi") {
-		syncapi.RegisterAPIRoutes(e, syncAPIHandler, calendarAPIHandler, mediaAPIHandler, mapAPIHandler, noteAPIHandler, tagAPIHandler, syncMappingHandler, syncChangesHandler, stashAPIHandler, syncService, addonService, authService, campaignService, syncapi.WithSyncHistory(syncHistoryHandler), syncapi.WithQuests(syncapi.NewQuestAPIHandler(questAPI, campaignService, "armory")), syncapi.WithEncounters(syncapi.NewEncounterAPIHandler(encounterAPI, campaignService)), syncapi.WithCrafting(syncapi.NewCraftingAPIHandler(craftingAPI, crafting.AddonSlug)), syncapi.WithCutscenes(cutsceneSyncHandler), syncapi.WithVendoredAssets(vendoredAssets), syncapi.WithHomebrewAsks(syncapi.NewHomebrewAskAPIHandler(homebrewAskAPI, campaignService)))
+		syncapi.RegisterAPIRoutes(e, syncAPIHandler, calendarAPIHandler, mediaAPIHandler, mapAPIHandler, noteAPIHandler, tagAPIHandler, syncMappingHandler, syncChangesHandler, stashAPIHandler, syncService, addonService, authService, campaignService, syncapi.WithSyncHistory(syncHistoryHandler), syncapi.WithQuests(syncapi.NewQuestAPIHandler(questAPI, campaignService, "armory")), syncapi.WithEncounters(syncapi.NewEncounterAPIHandler(encounterAPI, campaignService)), syncapi.WithCrafting(syncapi.NewCraftingAPIHandler(craftingAPI, crafting.AddonSlug)), syncapi.WithCutscenes(cutsceneSyncHandler), syncapi.WithVendoredAssets(vendoredAssets), syncapi.WithHomebrewAsks(syncapi.NewHomebrewAskAPIHandler(homebrewAskAPI, campaignService)), syncapi.WithTrackersBoard(syncapi.NewTrackersBoardAPIHandler(trackersBoardAPI, campaignService)), syncapi.WithRollTables(syncapi.NewRollTablesAPIHandler(&syncRollTablesAdapter{svc: rolltables.NewService(rolltables.NewRepository(a.DB))}, campaignService)), syncapi.WithDecks(syncapi.NewDecksAPIHandler(decksSyncAPI, campaignService)))
 		syncapi.RegisterSyncHistoryPageRoutes(e, syncHistoryHandler, campaignService, authService)
 		syncapi.RegisterFoundryPageRoutes(e, syncHistoryHandler, campaignService, authService)
 		syncapi.RegisterAdminSyncFlowRoute(adminGroup, syncHistoryHandler)
@@ -5117,6 +5262,7 @@ func (a *App) RegisterRoutes() {
 	txSvc.SetRelationMetadataUpdater(&armoryRelationMetadataAdapter{svc: relService})
 	txSvc.SetRelationFinder(&armoryRelationFinderAdapter{svc: relService})
 	txSvc.SetBuyerAccessChecker(&armoryBuyerAccessAdapter{svc: entityService})
+	txSvc.SetEntityCampaignChecker(&entityCampaignCheckerAdapter{svc: entityService})
 	txHandler := armory.NewTransactionHandler(txSvc)
 	txHandler.SetEntityVisibility(&entityVisibilityFilterAdapter{svc: entityService})
 	// Stashes and moves: the service is built earlier, before the sync API.
@@ -5146,6 +5292,14 @@ func (a *App) RegisterRoutes() {
 	// with the same service and acting-as rule as the stash calls. Its routes
 	// are registered above and read this at request time.
 	syncAPIHandler.SetShopBuyer(&syncShopBuyAPIAdapter{actors: stashAPI, buy: shopBuySvc})
+	// The level-up hold: its table has its own schema, so while that is
+	// unhealthy the routes stay unwired (404) and no hero is ever held.
+	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
+		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{
+			actors: stashAPI, hero: entityService,
+			holds: entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB)),
+		})
+	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
 		URL: func(campaignID, entityID string) string {
@@ -6102,8 +6256,14 @@ func (a *App) RegisterRoutes() {
 	// --- WASM Runtime (Layer 3 Logic Extensions) ---
 	// Wire the WASM plugin manager with read-only host functions that let
 	// sandboxed WASM plugins query entities, calendar, and tags.
+	// Every host call acts for the member who made the call: a page they cannot
+	// see reads as missing and a write needs their own edit right. A hook the
+	// server fires has no member and keeps full authority (see wasmViewer).
 	wasmEntityInCampaign := func(ctx context.Context, campaignID, entityID string) (*entities.Entity, error) {
-		return entityInCampaign(ctx, entityService, campaignID, entityID)
+		return entityForCaller(ctx, entityService, campaignID, entityID, false)
+	}
+	wasmEntityEditable := func(ctx context.Context, campaignID, entityID string) (*entities.Entity, error) {
+		return entityForCaller(ctx, entityService, campaignID, entityID, true)
 	}
 	wasmEntityReader := extensions.NewWASMEntityAdapter(
 		// get_entity: returns entity JSON by ID.
@@ -6116,7 +6276,8 @@ func (a *App) RegisterRoutes() {
 		},
 		// search_entities: returns matching entities as JSON array.
 		func(ctx context.Context, campaignID, query string, limit int) (json.RawMessage, error) {
-			results, _, err := entityService.Search(ctx, campaignID, query, 0, int(campaigns.RoleOwner), "", entities.ListOptions{Page: 1, PerPage: limit})
+			role, userID := wasmViewer(ctx)
+			results, _, err := entityService.Search(ctx, campaignID, query, 0, role, userID, entities.ListOptions{Page: 1, PerPage: limit})
 			if err != nil {
 				return nil, err
 			}
@@ -6128,7 +6289,8 @@ func (a *App) RegisterRoutes() {
 			if err != nil {
 				return nil, err
 			}
-			return json.Marshal(types)
+			role, _ := wasmViewer(ctx)
+			return json.Marshal(entities.TypesForViewer(types, role))
 		},
 	)
 
@@ -6150,7 +6312,7 @@ func (a *App) RegisterRoutes() {
 	wasmTagReader := extensions.NewWASMTagAdapter(
 		// list_tags: returns all campaign tags as JSON.
 		func(ctx context.Context, campaignID string) (json.RawMessage, error) {
-			tags, err := tagService.ListByCampaign(ctx, campaignID, true)
+			tags, err := tagService.ListByCampaign(ctx, campaignID, wasmSeesDirectorContent(ctx))
 			if err != nil {
 				return nil, err
 			}
@@ -6165,7 +6327,7 @@ func (a *App) RegisterRoutes() {
 	wasmHostEnv.SetEntityWriter(extensions.NewWASMEntityWriteAdapter(
 		// update_entity_fields: unmarshal JSON fields and delegate to entity service.
 		func(ctx context.Context, campaignID, entityID string, fieldsData json.RawMessage) error {
-			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
+			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
 				return err
 			}
 			var fields map[string]any
@@ -6193,18 +6355,18 @@ func (a *App) RegisterRoutes() {
 			if err := json.Unmarshal(tagIDsJSON, &tagIDs); err != nil {
 				return fmt.Errorf("invalid tag_ids JSON: %w", err)
 			}
-			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
+			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
 				return err
 			}
 			ctx = changesource.With(ctx, changesource.Source{Kind: changesource.KindExtension})
 			return tagService.SetEntityTags(ctx, entityID, campaignID, tagIDs)
 		},
-		// get_entity_tags: return tags as JSON (include DM-only for WASM plugins).
+		// get_entity_tags: return tags as JSON (DM-only ones only for a Director).
 		func(ctx context.Context, campaignID, entityID string) (json.RawMessage, error) {
 			if _, err := wasmEntityInCampaign(ctx, campaignID, entityID); err != nil {
 				return nil, err
 			}
-			entityTags, err := tagService.GetEntityTags(ctx, entityID, true)
+			entityTags, err := tagService.GetEntityTags(ctx, entityID, wasmSeesDirectorContent(ctx))
 			if err != nil {
 				return nil, err
 			}
@@ -6243,7 +6405,7 @@ func (a *App) RegisterRoutes() {
 
 	wasmPluginMgr := extensions.NewPluginManager(a.Config.ExtensionsPath, wasmHostEnv)
 	wasmHostEnv.SetPluginManager(wasmPluginMgr)
-	wasmHookDispatcher := extensions.NewHookDispatcher(wasmPluginMgr)
+	wasmHookDispatcher := extensions.NewHookDispatcher(wasmPluginMgr, extService)
 	wasmHandler := extensions.NewWASMHandler(wasmPluginMgr, wasmHookDispatcher, extService)
 	wasmHandler.SetActivityRecorder(adminActivity)
 	extensions.RegisterWASMAdminRoutes(adminGroup, wasmHandler)
@@ -7276,8 +7438,9 @@ func (a *App) RegisterRoutes() {
 		}
 		// Every tracker change, of any kind, may bring a card's moment.
 		decksFacts.trackers = trackersSvc
+		trackersBoardAPI.attach(trackersSvc)
 		if o, ok := trackersSvc.(interface{ SetChangeObserver(trackers.ChangeObserver) }); ok {
-			o.SetChangeObserver(decksTrackerObserver{poke: decksWatch.Poke})
+			o.SetChangeObserver(trackerObservers{decksTrackerObserver{poke: decksWatch.Poke}, newTrackersLive(wsEventBus)})
 		} else {
 			slog.Error("decks: the trackers service cannot be observed, so cards will not hear tracker changes")
 		}
@@ -7316,6 +7479,15 @@ func (a *App) RegisterRoutes() {
 		rollsHandler := rolls.NewHandler(rollsSvc)
 		rollsPower = &rollsPowerAdapter{sys: systemHandler, entities: entityService, characters: characterListService}
 		rollsHandler.SetPowerRolls(rollsPower)
+		// A fate card plays on a power roll: the roll log learns which rolls
+		// are one from the system, and the deck service is given the log.
+		if p, ok := rollsSvc.(interface{ SetPowerRules(rolls.PowerRulesSource) }); ok {
+			p.SetPowerRules(&rollsPowerRulesAdapter{sys: systemHandler})
+		}
+		if p, ok := rollsSvc.(interface{ SetHeroPower(rolls.HeroPowerSource) }); ok {
+			p.SetHeroPower(rollsPower)
+		}
+		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
 		// The campaign's dice are a "Dice" tab on the Customize page; the
@@ -7363,6 +7535,9 @@ func (a *App) RegisterRoutes() {
 	}
 	// The Homebrew service is built further down; the hook is filled in then.
 	craftingRespites := &craftingRespiteHook{}
+	// craftingRolls tells the Workshop of each stored project roll; bound to
+	// it below once it exists, and silent while it is degraded.
+	craftingRolls := newCraftingStory()
 	var craftingListener respiteListener // nil while crafting is degraded
 	// The registry saved designs are checked by; crafting adds its kinds here.
 	designKinds := newDesignKinds()
@@ -7371,6 +7546,12 @@ func (a *App) RegisterRoutes() {
 	var craftingWorkshop crafting.Service // nil while crafting is degraded
 	if a.PluginHealth.IsHealthy(crafting.PluginSlug) {
 		craftingRepo := crafting.NewRepository(a.DB)
+		// A recipe's deck roll draws through the decks service; left nil while
+		// the decks plugin is degraded, so such a recipe refuses to roll.
+		var craftingDecks crafting.DeckDrawer
+		if a.PluginHealth.IsHealthy(decks.PluginSlug) {
+			craftingDecks = &craftingDeckAdapter{svc: decksSvc, enabled: decksOn}
+		}
 		craftingSvc := crafting.NewService(craftingRepo,
 			&craftingDirectoryAdapter{dir: stashDirectory}, &craftingRulesAdapter{sys: systemHandler},
 			crafting.ProjectDeps{
@@ -7388,6 +7569,8 @@ func (a *App) RegisterRoutes() {
 				Layouts:   &craftingLayoutPlacer{svc: entityService},
 				Campaigns: &craftingCampaigns{svc: campaignService},
 				Packs:     crafting.NewPackStore(a.DB),
+				Decks:     craftingDecks,
+				Events:    craftingRolls,
 			})
 		crafting.RegisterRoutes(e, crafting.NewHandler(craftingSvc, &craftingCalendarAdapter{cal: calendarService}),
 			campaignService, authService, addonService)
@@ -7450,9 +7633,11 @@ func (a *App) RegisterRoutes() {
 		Slug:     decks.PluginSlug,
 		StaticFS: echo.MustSubFS(decks.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
-			{Name: "deck-cards", Scripts: []string{"js/deck_cards.js"}},
-			{Name: "deck-workshop", Scripts: []string{"js/deck_cards.js", "js/deck_workshop.js"}},
-			{Name: "deck-hand", Scripts: []string{"js/deck_cards.js", "js/deck_hand.js"}},
+			// deck_effects.js is the hook for what a played card did to a hero
+			// (the notice, the marks, Undo); it loads wherever a card does.
+			{Name: "deck-cards", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js"}},
+			{Name: "deck-workshop", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js", "js/deck_workshop.js"}},
+			{Name: "deck-hand", Scripts: []string{"js/deck_cards.js", "js/deck_effects.js", "js/deck_hand.js"}},
 		},
 	})
 	// aiDecks stays nil while the plugin is degraded, so its AI part is left
@@ -7532,7 +7717,9 @@ func (a *App) RegisterRoutes() {
 		// the kind is unknown and the Store refuses it.
 		designKinds.Register(homebrewRecipeKind, homebrewStoreKind{svc: homebrewSvc, members: campaignService})
 		craftingRespites.homebrew = homebrewSvc
+		craftingRolls.bindHomebrew(homebrewSvc)
 		decksStory.bindHomebrew(homebrewSvc)
+		cardRules.bind(homebrewSvc)
 		// A saved recipe is placed with the Customizer only while the
 		// block that shows it exists.
 		if trackersSvc != nil {
@@ -7583,6 +7770,12 @@ func (a *App) RegisterRoutes() {
 			SetFightListener(encounters.FightListener)
 		}); ok && craftingFights != nil {
 			l.SetFightListener(craftingFights)
+		}
+		// A fight that starts deals each hero their fate cards.
+		if l, ok := runSvc.(interface {
+			SetStartListener(encounters.StartListener)
+		}); ok && a.PluginHealth.IsHealthy(decks.PluginSlug) {
+			l.SetStartListener(&decksFightDeal{svc: decksSvc, on: decksOn})
 		}
 		encounters.RegisterRunRoutes(e, encounters.NewRunHandler(runSvc), campaignService, authService)
 	} else {
@@ -7833,7 +8026,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "mini-bar-chart", Scripts: []string{"/static/js/widgets/mini_bar_chart.js"}},
 	{Name: "surface-demo", Scripts: []string{"/static/js/widgets/surface_demo.js"}},
 	{Name: "impact_tree", Scripts: []string{"/static/js/widgets/impact_tree.js"}},
-	{Name: "attributes", Scripts: []string{"/static/js/widgets/attributes.js"}},
+	{Name: "attributes", Scripts: []string{"/static/js/widgets/sheet_marks.js", "/static/js/widgets/attributes.js"}},
 	{Name: "entity-type-editor", Scripts: []string{"/static/js/widgets/entity_type_editor.js"}},
 	{Name: "template-editor", Scripts: []string{"/static/js/widgets/template_editor.js"}},
 	{Name: "layout-editor", Scripts: []string{"/static/js/widgets/layout_editor.js"}},
@@ -7859,9 +8052,9 @@ var coreWidgets = []PluginWidget{
 	{Name: "shop_good_note", Scripts: []string{"/static/js/widgets/shop_good_note.js"}},
 	{Name: "shop_inventory", Scripts: []string{"/static/js/widgets/shop_stock_gen.js", "/static/js/widgets/shop_stock_fill.js", "/static/js/widgets/shop_inventory.js"}},
 	{Name: "hero-pack", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "/static/js/widgets/hero_pack.js"}},
-	{Name: "shop_street", Scripts: []string{"/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_street.js"}},
+	{Name: "shop_street", Scripts: []string{"/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_street.js"}},
 	{Name: "item_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/item_look.js"}},
-	{Name: "shop_room", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/shop_room_icons.js", "/static/js/widgets/shop_room_paper.js", "/static/js/widgets/shop_room_counter.js", "/static/js/widgets/shop_room_parts_strange.js", "/static/js/widgets/shop_room_parts_trades.js", "/static/js/widgets/shop_room_parts_places.js", "/static/js/widgets/design_library.js", "/static/js/widgets/design_library_gallery.js", "/static/js/widgets/design_library_suggest.js", "/static/js/widgets/shop_room_builder.js", "/static/js/widgets/shop_room_keeper.js", "/static/js/widgets/shop_rolls.js", "/static/js/widgets/shop_room.js"}},
+	{Name: "shop_room", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/shop_room_icons.js", "/static/js/widgets/shop_room_paper.js", "/static/js/widgets/shop_room_counter.js", "/static/js/widgets/shop_room_parts_strange.js", "/static/js/widgets/shop_room_parts_trades.js", "/static/js/widgets/shop_room_parts_places.js", "/static/js/widgets/shop_room_parts_buildings.js", "/static/js/widgets/design_library.js", "/static/js/widgets/design_library_gallery.js", "/static/js/widgets/design_library_suggest.js", "/static/js/widgets/shop_room_builder.js", "/static/js/widgets/shop_room_keeper.js", "/static/js/widgets/shop_rolls.js", "/static/js/widgets/shop_room.js"}},
 	{Name: "design_library", Scripts: []string{"/static/js/widgets/design_library.js"}},
 	{Name: "design_gallery_admin", Scripts: []string{"/static/js/widgets/design_gallery_admin.js"}},
 	{Name: "craft_moment_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/craft_rules_stage.js", "/static/js/widgets/craft_moment_look.js"}},

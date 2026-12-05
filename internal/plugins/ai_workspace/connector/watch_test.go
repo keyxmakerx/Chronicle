@@ -243,19 +243,19 @@ func TestAdminKey(t *testing.T) {
 	svc, _, _, _, raw, c := watchedService(t)
 	svc.NoteConnect(ctx, c, "Claude", "")
 	svc.NoteConnect(ctx, c, "curl", "")
-	if _, err := svc.AdminKey(ctx, c.ID, "pause"); err != nil {
+	if _, err := svc.AdminKey(ctx, "admin-1", c.ID, "pause"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := svc.Authenticate(ctx, "camp-1", raw); !errors.Is(err, ErrKeyPaused) {
 		t.Fatalf("paused by admin: %v", err)
 	}
-	if _, err := svc.AdminKey(ctx, c.ID, "resume"); err != nil {
+	if _, err := svc.AdminKey(ctx, "admin-1", c.ID, "resume"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.AdminKey(ctx, c.ID, "explode"); err == nil {
+	if _, err := svc.AdminKey(ctx, "admin-1", c.ID, "explode"); err == nil {
 		t.Error("an unknown act was accepted")
 	}
-	if _, err := svc.AdminKey(ctx, c.ID, "end"); err != nil {
+	if _, err := svc.AdminKey(ctx, "admin-1", c.ID, "end"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := svc.Authenticate(ctx, "camp-1", raw); !errors.Is(err, ErrKeyEnded) {
@@ -264,7 +264,7 @@ func TestAdminKey(t *testing.T) {
 	if open, _ := svc.Alerts(ctx, "camp-1"); len(open) != 0 {
 		t.Errorf("warnings about an ended key stay open: %+v", open)
 	}
-	if _, err := svc.AdminKey(ctx, c.ID, "pause"); err == nil {
+	if _, err := svc.AdminKey(ctx, "admin-1", c.ID, "pause"); err == nil {
 		t.Error("an ended key was paused")
 	}
 }

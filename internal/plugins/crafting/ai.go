@@ -88,6 +88,8 @@ func (s *service) SaveAIRecipe(ctx context.Context, campaignID string, v Viewer,
 		Prerequisite: in.Prerequisite, Source: in.Source, Cost: in.Cost, Who: in.Who, Known: in.Known}
 	if stored != nil {
 		ri.Template, ri.Bench, ri.Colors, ri.Version = stored.Template, stored.Bench, stored.Colors, stored.Version
+		// An AI edit never sets or drops the deck; the editor owns it.
+		ri.RollDeck = stored.RollDeck
 		ri.Steps = KeepStepMaterials(stored.Materials, stored.Steps, ri.Materials)
 	}
 	if in.Method != "" {

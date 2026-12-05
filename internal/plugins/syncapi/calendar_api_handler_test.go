@@ -551,3 +551,37 @@ func TestCalendarAPI_TodayWeather(t *testing.T) {
 		})
 	}
 }
+
+// Every calendar read honours `?audience=players`: the owner's key asking for
+// the players' view gets the anonymous Player viewer, and without the
+// parameter the key's own role, so the sub-resource routes can't hand the
+// owner's view to the table.
+func TestCalendarAPI_SubRoutesHonourPlayersAudience(t *testing.T) {
+	for _, name := range []string{"seasons", "moons", "eras", "cycles", "festivals", "weather"} {
+		for _, audience := range []bool{true, false} {
+			t.Run(name, func(t *testing.T) {
+				svc := newCalendarFixture()
+				h := NewCalendarAPIHandler(nil, svc, &stubCampaignSvcForCalendarAPI{role: campaigns.RoleOwner})
+				fn := map[string]func(*echo.Context) error{
+					"seasons": h.GetSeasons, "moons": h.GetMoons, "eras": h.GetEras, "cycles": h.GetCycles,
+					"festivals": h.GetFestivals, "weather": h.GetWeather,
+				}[name]
+				target := "/api/v1/campaigns/camp-1/calendar/" + name
+				wantRole := int(campaigns.RoleOwner)
+				if audience {
+					target += "?audience=players"
+					wantRole = int(campaigns.RolePlayer)
+				}
+				if _, err := callCalendarAPI(t, h, fn, http.MethodGet, target, "", bearerKey()); err != nil {
+					t.Fatal(err)
+				}
+				if len(svc.viewers) == 0 {
+					t.Fatal("calendar service was never asked")
+				}
+				if got := svc.viewers[0].Role(); got != wantRole {
+					t.Fatalf("audience=%v: viewer role = %d, want %d", audience, got, wantRole)
+				}
+			})
+		}
+	}
+}

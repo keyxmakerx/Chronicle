@@ -107,6 +107,14 @@ type AuthService interface {
 	ValidateResetToken(ctx context.Context, token string) (email string, err error)
 	ResetPassword(ctx context.Context, token, newPassword string) error
 
+	// Linked provider sign-ins held for review after a reset or sign-out
+	// everywhere (signin_hold.go).
+	SignOutEverywhere(ctx context.Context, userID string) (int, error)
+	HeldSignIns(ctx context.Context, userID string) ([]HeldSignIn, error)
+	HasHeldSignIns(ctx context.Context, userID string) bool
+	KeepSignIn(ctx context.Context, userID string, id int64) error
+	RemoveSignIn(ctx context.Context, userID string, id int64) error
+
 	// User profile.
 	GetUser(ctx context.Context, userID string) (*User, error)
 	GetTimezonesByIDs(ctx context.Context, userIDs []string) (map[string]string, error)
@@ -122,7 +130,7 @@ type AuthService interface {
 	DeleteOwnAccount(ctx context.Context, userID string, input DeleteAccountInput) error
 	UpdateDisplayName(ctx context.Context, userID, displayName string) error
 	UpdateAvatarPath(ctx context.Context, userID string, avatarPath *string) error
-	ChangePassword(ctx context.Context, userID, currentPassword, newPassword, ip, userAgent string) (string, error)
+	ChangePassword(ctx context.Context, userID, currentPassword, newPassword, code, ip, userAgent string) (string, error)
 
 	// UploadAvatar stores fileBytes as userID's avatar through the wired
 	// AvatarUploader (media.MediaService, usage_type "avatar", no campaign)
@@ -139,7 +147,7 @@ type AuthService interface {
 	ClearAvatar(ctx context.Context, userID string) error
 
 	// Email change with verification.
-	RequestEmailChange(ctx context.Context, userID, newEmail, currentPassword string) error
+	RequestEmailChange(ctx context.Context, userID, newEmail, currentPassword, code string) error
 	ConfirmEmailChange(ctx context.Context, token string) error
 
 	// Admin session management.
@@ -170,6 +178,7 @@ type AuthService interface {
 	LoginOptions(ctx context.Context) LoginOptions
 	SignInMethods(ctx context.Context, userID string) (SignInMethods, error)
 	BeginOIDC(ctx context.Context, mode, userID, redirect string) (authURL, state string, err error)
+	BeginOIDCLink(ctx context.Context, userID, password, code string) (authURL, state string, err error)
 	FinishOIDC(ctx context.Context, in OIDCCallbackInput) (*OIDCResult, error)
 	UnlinkOIDC(ctx context.Context, userID string) error
 
@@ -229,7 +238,7 @@ type authService struct {
 
 	// Guest codes (ConfigureGuests, OnGuestMerged); nil codes means guests
 	// can't join.
-	guestCodes    GuestCodes
+	guestCodes GuestCodes
 	// invitations is the door's campaign lookup (ConfigureInvitations).
 	invitations   InvitationSource
 	onGuestMerged []func(ctx context.Context, campaignID, guestID, targetID string) error
@@ -633,6 +642,9 @@ func (s *authService) ValidateSession(ctx context.Context, token string) (*Sessi
 		}
 	}
 	s.noteSeen(ctx, session.UserID)
+	if session.GuestCampaignID == "" {
+		session.SignInReview = s.HasHeldSignIns(ctx, session.UserID)
+	}
 
 	return &session, nil
 }
@@ -1016,6 +1028,7 @@ func (s *authService) ResetPassword(ctx context.Context, token, newPassword stri
 	// Invalidate all existing sessions for this user. If an attacker stole a
 	// session, the legitimate user resetting their password revokes the attacker's access.
 	s.destroyUserSessions(ctx, userID)
+	s.protectSignIns(ctx, userID)
 
 	slog.Info("password reset completed", slog.String("user_id", userID))
 	return nil
@@ -1294,8 +1307,10 @@ func (s *authService) refreshSessionAvatar(ctx context.Context, userID string, a
 
 // ChangePassword verifies the current password, sets a new one, and returns
 // the token of a fresh session for the calling device. Every older session is
-// ended, so without the fresh one the caller would be signed out too.
-func (s *authService) ChangePassword(ctx context.Context, userID, currentPassword, newPassword, ip, userAgent string) (string, error) {
+// ended, so without the fresh one the caller would be signed out too. With
+// two-factor on, a code is needed as well: a stolen session and password
+// alone must not be enough to take the account over.
+func (s *authService) ChangePassword(ctx context.Context, userID, currentPassword, newPassword, code, ip, userAgent string) (string, error) {
 	user, err := s.repo.FindByID(ctx, userID)
 	if err != nil {
 		return "", err
@@ -1304,6 +1319,9 @@ func (s *authService) ChangePassword(ctx context.Context, userID, currentPasswor
 	// Verify current password.
 	if !verifyPassword(currentPassword, user.PasswordHash) {
 		return "", apperror.NewBadRequest("current password is incorrect")
+	}
+	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
+		return "", err
 	}
 
 	// Validate new password.
@@ -1343,7 +1361,7 @@ const emailVerifyExpiry = 24 * time.Hour
 // RequestEmailChange initiates an email change by verifying the user's password,
 // checking uniqueness of the new email, generating a verification token, and
 // sending a verification link to the NEW email address.
-func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, currentPassword string) error {
+func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, currentPassword, code string) error {
 	newEmail = strings.ToLower(strings.TrimSpace(newEmail))
 	if newEmail == "" {
 		return apperror.NewBadRequest("email address is required")
@@ -1356,6 +1374,9 @@ func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, 
 	}
 	if !verifyPassword(currentPassword, user.PasswordHash) {
 		return apperror.NewBadRequest("current password is incorrect")
+	}
+	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
+		return err
 	}
 
 	// Don't allow changing to the same email.
@@ -1410,6 +1431,22 @@ func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, 
 			slog.String("new_email", newEmail),
 		)
 		return apperror.NewBadRequest("SMTP is not configured — cannot send verification email")
+	}
+
+	// The old address is told too, so a change the owner didn't ask for
+	// doesn't go unnoticed. It carries no link; failing to send it never
+	// blocks the change.
+	if user.Email != "" && !strings.HasSuffix(user.Email, guestEmailDomain) {
+		site := s.siteName(ctx)
+		notice := fmt.Sprintf(
+			"Someone asked to change the email on your %s account to %s.\n\n"+
+				"Nothing changes until the link sent to that address is used. "+
+				"If this wasn't you, change your password now and sign out of your other devices under Account settings.",
+			site, newEmail,
+		)
+		if err := s.mail.SendMail(ctx, []string{user.Email}, "Email change requested — "+site, notice); err != nil {
+			slog.Warn("failed to send email change notice", slog.String("user_id", userID), slog.Any("error", err))
+		}
 	}
 
 	slog.Info("email change requested",

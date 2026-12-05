@@ -104,6 +104,10 @@ var historyRoutes = map[string]historyRoute{
 	"POST /stashes/moves":                     {kind: "stash", action: "item moved"},
 	"POST /armory/shops/:eid/buy":             {kind: "shop", action: "bought"},
 	"PUT /entities/:entityID/foundry-match":   {kind: "page", action: "Foundry match changed"},
+	"POST /entities/:entityID/levelup-hold":   {kind: "character", action: "level-up hold taken"},
+	// A heartbeat every 30 seconds would bury the history.
+	"PUT /entities/:entityID/levelup-hold":    {skip: true},
+	"DELETE /entities/:entityID/levelup-hold": {kind: "character", action: "level-up hold released"},
 	// A token drag sends a position on every step; one drag would bury the
 	// rest of the history.
 	"PATCH /maps/:mapID/tokens/:tokenID/position": {skip: true},

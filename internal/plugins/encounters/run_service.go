@@ -46,6 +46,10 @@ type runService struct {
 	enc    Service
 	pages  PageDirectory
 	listen FightListener
+	// started hears that a fight has begun; nil tells no one.
+	started StartListener
+	// spawn runs the start listener off the request; tests run it inline.
+	spawn  func(func())
 	scenes SceneDirectory
 	shown  ShownRepository
 	pub    ShowPublisher
@@ -60,6 +64,10 @@ func (s *runService) SetShowing(d SceneDirectory, shown ShownRepository, pub Sho
 	s.scenes, s.shown, s.pub = d, shown, pub
 }
 
+// SetStartListener sets who hears that a fight has started; nil for nobody. It
+// is set once while the app is wired, before any request.
+func (s *runService) SetStartListener(l StartListener) { s.started = l }
+
 // SetFightListener sets who hears about fights; nil for nobody. It is set
 // once while the app is wired, before any request.
 func (s *runService) SetFightListener(l FightListener) { s.listen = l }
@@ -67,7 +75,7 @@ func (s *runService) SetFightListener(l FightListener) { s.listen = l }
 // NewRunService builds the run service over the encounter service, which
 // decides which encounters the viewer may start.
 func NewRunService(repo RunRepository, enc Service, pages PageDirectory) RunService {
-	return &runService{repo: repo, enc: enc, pages: pages, now: time.Now, newID: uuid.NewString}
+	return &runService{repo: repo, enc: enc, pages: pages, now: time.Now, newID: uuid.NewString, spawn: func(f func()) { go f() }}
 }
 
 func errRunChanged() error {
@@ -164,7 +172,8 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(newRun(e))
+	run := newRun(e)
+	raw, err := json.Marshal(run)
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
@@ -175,7 +184,46 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	if !ok {
 		return nil, apperror.NewConflict("a fight is already on; end it before starting another")
 	}
+	s.tellStarted(ctx, campaignID, v, run)
 	return s.Current(ctx, campaignID, v)
+}
+
+// startedBudget bounds what the start listener may do after a fight is stored.
+const startedBudget = 2 * time.Minute
+
+// tellStarted tells the start listener which hero pages are in the fight that
+// was just stored. The fight has started whatever the listener does, so it
+// runs on its own goroutine, on a context cut loose from the request, and a
+// panic in it is caught and logged: Start never waits on it and never fails
+// because of it. A scene has no heroes and tells no one.
+func (s *runService) tellStarted(ctx context.Context, campaignID string, v Viewer, run *Run) {
+	if s.started == nil || run.Kind == KindScene {
+		return
+	}
+	var heroes []string
+	for _, l := range run.Lines {
+		if l.Kind == LineHero && l.EntityID != "" {
+			heroes = append(heroes, l.EntityID)
+		}
+	}
+	if len(heroes) == 0 {
+		return
+	}
+	listener, encounterID := s.started, run.EncounterID
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), startedBudget)
+	spawn := s.spawn
+	if spawn == nil {
+		spawn = func(f func()) { go f() }
+	}
+	spawn(func() {
+		defer cancel()
+		defer func() {
+			if p := recover(); p != nil {
+				slog.Error("encounters: the fight's start listener panicked", slog.Any("panic", p), slog.String("campaign_id", campaignID))
+			}
+		}()
+		listener.RunStarted(bg, campaignID, encounterID, v, heroes)
+	})
 }
 
 func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in RunSave) (*RunView, error) {

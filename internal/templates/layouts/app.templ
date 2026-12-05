@@ -1001,6 +1001,16 @@ templ Topbar() {
 					hx-swap="innerHTML"
 				></div>
 			}
+			if topbarHasSyncAttention(ctx) {
+				<!-- The sync icon: empty until a sync problem needs the DM team,
+				     then a number that opens the sync history's Needs you list. -->
+				<div
+					class="sa-host flex items-center"
+					hx-get={ "/campaigns/" + GetCampaignID(ctx) + "/sync-attention/icon" }
+					hx-trigger="load, every 300s, htmx:afterSettle from:#main-content"
+					hx-swap="innerHTML"
+				></div>
+			}
 			if topbarHasOwnerAI(ctx) {
 				@aiChip("ai", false)
 			} else if topbarHasMemberAI(ctx) {

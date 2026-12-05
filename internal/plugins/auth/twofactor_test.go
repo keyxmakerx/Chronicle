@@ -143,7 +143,7 @@ func TestTwoFactorSetup(t *testing.T) {
 func TestTwoFactorLogin(t *testing.T) {
 	r := newTwoFactorRig(t)
 	ctx := context.Background()
-	secret, _ := r.turnOn(t, "mara")
+	secret, codes := r.turnOn(t, "mara")
 
 	token, user, err := r.svc.Login(ctx, LoginInput{Email: "mara@example.com", Password: "correct horse"})
 	var need *TwoFactorRequired
@@ -188,7 +188,7 @@ func TestTwoFactorLogin(t *testing.T) {
 	// Changing the password forgets remembered devices and ends a
 	// half-finished sign-in.
 	pending := r.passwordStep(t, "mara", "")
-	if _, err := r.svc.ChangePassword(ctx, "mara", "correct horse", "correct horse", "", ""); err != nil {
+	if _, err := r.svc.ChangePassword(ctx, "mara", "correct horse", "correct horse", codes[1], "", ""); err != nil {
 		t.Fatal(err)
 	}
 	r.passwordStep(t, "mara", res.TrustedDevice)
@@ -376,7 +376,7 @@ func TestChangePasswordKeepsCallerSignedIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := r.svc.ChangePassword(ctx, "mara", "correct horse", "another horse", "1.2.3.4", "ua")
+	token, err := r.svc.ChangePassword(ctx, "mara", "correct horse", "another horse", "", "1.2.3.4", "ua")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -461,6 +461,53 @@
    }
   },
   {
+   "name": "a roll drawn from a deck",
+   "recipe": {
+    "id": "r4",
+    "name": "Fate draught",
+    "template": "",
+    "bench": "apothecary",
+    "materials": [],
+    "steps": [],
+    "result": {
+     "qty": 1
+    },
+    "goal": 45,
+    "stat": "reason",
+    "prerequisite": "",
+    "source": "",
+    "cost": {
+     "amount": 0,
+     "currency": "gp"
+    },
+    "who": "all",
+    "known": null,
+    "colors": {},
+    "rules": null,
+    "looks": null,
+    "draft": false,
+    "sortOrder": 0,
+    "version": 0,
+    "updatedAt": "0001-01-01T00:00:00Z",
+    "rollDeck": "deck-1"
+   },
+   "items": {},
+   "want": {
+    "id": "r4",
+    "name": "Fate draught",
+    "kind": "Recipe",
+    "bench": "Apothecary bench",
+    "needs": [],
+    "method": [],
+    "makes": "",
+    "makesQty": 1,
+    "goal": 45,
+    "roll": "draws from a deck + Reason",
+    "graded": false,
+    "lines": []
+   }
+  },
+  {
    "name": "nothing yet",
    "recipe": {
     "id": "r3",

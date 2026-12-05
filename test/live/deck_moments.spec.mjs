@@ -324,7 +324,7 @@ async function walk(tag, view, { keyboard = false } = {}) {
   await waitCount(owner, 1);
   await openWaiting(owner);
   await notice(owner).locator('[data-dkm-act="invite"]').click();
-  const invitation = tam.page.locator('#tt-drawer').getByText('Your Director invites you to draw.');
+  const invitation = tam.page.locator('#tt-drawer').getByText('Your GM invites you to draw.');
   await invitation.waitFor();
   assert.equal(await tam.page.locator('#tt-drawer [data-dkh-draws]').innerText().then((t) => /left/i.test(t)), false, 'an invited draw shows draws left');
   await noSideways(tam.page, 'the invitation');

@@ -31,6 +31,7 @@ function load(o = {}) {
     // A plain function, so `new Intl.DateTimeFormat(...)` still works.
     Intl: o.zone ? { DateTimeFormat: function (loc, opts) { return new RealDTF(loc, { timeZone: o.zone, ...(opts || {}) }); } } : Intl,
     window: { location: { search: o.search || '' } },
+    document: o.document,
     Chronicle: { escapeHtml,
       gmTerm: () => 'GM',
       register(name, def) { defs[name] = def; },
@@ -449,7 +450,8 @@ test('the Director plans a game night inside the day’s card', () => {
   let wing = v._freeWingHTML({ y: 2026, m: 10, d: 8 });
   assert.match(wing, /<button type="button" class="btn sm" data-plan="2026-10-08" data-plan-at="19">.*Plan a game night at 7pm/);
   v._planFor = { iso: '2026-10-08', start: 19 };
-  wing = v._freeWingHTML({ y: 2026, m: 10, d: 8 });
+  assert.doesNotMatch(v._freeWingHTML({ y: 2026, m: 10, d: 8 }), /data-plan=/, 'while planning, Who’s free drops its button');
+  wing = v._planSlotHTML({ y: 2026, m: 10, d: 8 });
   assert.match(wing, /<form class="gnplan" data-plan-form="2026-10-08">/);
   assert.match(wing, /Starts \(CDT\)<\/span><input type="time" name="time" value="19:00"/);
   assert.match(wing, /<button type="button" class="lnk" data-plan-more>More options<\/button>/, 'More options opens the game night editor');
@@ -459,6 +461,177 @@ test('the Director plans a game night inside the day’s card', () => {
     is_recurring: '1', recurrence_type: 'weekly',
   });
   assert.equal(v._planFields('2026-10-08', { name: 'x', time: '19:00', repeat: '' }).is_recurring, undefined);
+});
+
+test('any day from today on has its own plan-a-game-night icon, whoever is free', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  const day = { y: 2026, m: 10, d: 20 };
+  assert.match(v._planIconHTML(day), /data-plan-icon="2026-10-20"[^>]*aria-label="Plan a game night on this day"/);
+  assert.equal(v._planIconHTML({ y: 2026, m: 10, d: 1 }), '', 'not on a past day');
+  v.role = 1;
+  assert.equal(v._planIconHTML(day), '', 'players don’t plan nights');
+  v.role = 3;
+  assert.equal(v._planStartFor('2026-12-01'), 19, 'with nothing known, planning starts at 7pm');
+});
+
+test('a time fewer people are free is warned about, never refused', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  const hours = Array.from({ length: 24 }, (_, h) => (h >= 18 && h < 21 ? 3 : h === 21 ? 1 : 0));
+  v.freeByDate = { '2026-10-20': { total: 3, hours } };
+  assert.equal(v._freeWarn('2026-10-20', '19:00'), '', 'everyone free: no warning');
+  assert.equal(v._freeWarn('2026-10-20', '21:30'), 'Only 1 of 3 are free at 9:30pm. You can still plan it.');
+  assert.equal(v._freeWarn('2026-10-20', '08:00'), 'Nobody has said they’re free at 8am. You can still plan it.');
+  assert.equal(v._freeWarn('2026-11-02', '21:00'), '', 'no Who’s free data: nothing to warn about');
+  v._planFor = { iso: '2026-10-20', start: 21 };
+  assert.match(v._planSlotHTML({ y: 2026, m: 10, d: 20 }), /<p class="gpwarn" role="status">Only 1 of 3 are free at 9pm\. You can still plan it\.<\/p>/);
+});
+
+test('the Director’s warning names who isn’t free, and who hasn’t said', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  const hours = Array.from({ length: 24 }, (_, h) => (h >= 18 && h < 21 ? 2 : h === 21 ? 1 : 0));
+  const mem = (name, segs, extra) => Object.assign({ userId: name, name, answered: true, off: false, segs }, extra);
+  v.freeByDate = { '2026-10-20': { total: 4, hours, detail: true, members: [
+    mem('Ana', [[1080, 1380, false]]),
+    mem('Bo', [[1080, 1260, false]]),
+    mem('Cy', [[1080, 1380, false]], { off: true }),
+    mem('Dee', [], { answered: false }),
+  ] } };
+  assert.equal(v._freeWarn('2026-10-20', '21:30'), 'Bo and Cy aren’t free at 9:30pm, and Dee hasn’t given hours. You can still plan it.');
+  assert.equal(v._freeWarn('2026-10-20', '19:00'), 'Cy isn’t free at 7pm, and Dee hasn’t given hours. You can still plan it.');
+  v.freeByDate['2026-10-20'].members = ['A', 'B', 'C', 'D', 'E', 'F'].map((n) => mem(n, []));
+  v.freeByDate['2026-10-20'].total = 7;
+  assert.match(v._freeWarn('2026-10-20', '19:00'), /^A, B, C and 3 more aren’t free at 7pm\./);
+});
+
+test('dragging a night: a whole series moves by the days it was dragged', () => {
+  const { def } = load();
+  const v = view(def, []);
+  assert.equal(v._isoDays('2026-12-24', '2026-12-26'), 2);
+  assert.equal(v._isoDays('2026-12-31', '2027-01-02'), 2);
+  assert.equal(v._isoShift('2026-12-10', 2), '2026-12-12');
+  assert.equal(v._isoShift('2026-03-30', -31), '2026-02-27');
+});
+
+test('a dropped night saves the right way: one night, the series, or a one-off', async () => {
+  const series = night({ recurring: true, recurrenceType: 'weekly', seriesDate: '2026-10-01', date: '2026-10-08', tz: 'America/Chicago' });
+  const run = async (n, how, time) => {
+    const { def, calls } = load();
+    const v = view(def, [n]);
+    Object.assign(v, { closePop() {}, say() {}, reloadNights() { return Promise.resolve(); }, _todayIso: () => '2026-10-01' });
+    const els = [];
+    const form = { dataset: { sid: 's1', from: '2026-10-08', to: '2026-10-10' }, elements: { time: { value: time } },
+      querySelector: () => ({}), querySelectorAll: () => els };
+    v._gnMoveSave(form, how);
+    await new Promise((r) => setTimeout(r, 0));
+    return calls.at(-1);
+  };
+  let c = await run(series, 'one', '18:30');
+  assert.equal(c.url, '/campaigns/c1/sessions/s1/move-night');
+  assert.deepEqual({ ...c.opts.body }, { occurrenceDate: '2026-10-08', date: '2026-10-10', time: '18:30' });
+  c = await run(series, 'all', '19:00');
+  assert.equal(c.opts.method, 'PUT');
+  assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-03' }, 'the series start moves by the same two days; an unchanged time is not sent');
+  c = await run(night(), 'all', '20:00');
+  assert.deepEqual({ ...c.opts.body }, { scheduled_date: '2026-10-10', scheduled_time: '20:00' });
+});
+
+test('a night typed onto a day that has passed is refused before anything is sent', () => {
+  const { def, calls } = load();
+  const v = view(def, [night()]);
+  v._todayIso = () => '2026-10-12';
+  const err = { hidden: true, textContent: '' };
+  const form = { dataset: { sid: 's1', from: '2026-10-08', to: '2026-10-10' }, elements: { time: { value: '19:00' } },
+    querySelector: () => err, querySelectorAll: () => [] };
+  v._gnMoveSave(form, 'all');
+  assert.equal(calls.length, 0);
+  assert.equal(err.hidden, false);
+  assert.equal(err.textContent, 'Pick today or a later day.');
+});
+
+test('a night lands on any day from today on, but not on a day the same game night already meets', () => {
+  const { def } = load();
+  const series = night({ sessionId: 's1', recurring: true, recurrenceType: 'weekly', date: '2026-10-15' });
+  const other = night({ sessionId: 's2', date: '2026-10-16' });
+  const v = view(def, [series, other]);
+  v._todayIso = () => '2026-10-10';
+  assert.equal(v._gnCanDropOn('2026_10_12', series), true);
+  assert.equal(v._gnCanDropOn('2026_10_09', series), false, 'a day that has passed');
+  assert.equal(v._gnCanDropOn('2026_10_15', series), false, 'the series already meets that day');
+  assert.equal(v._gnCanDropOn('2026_10_16', series), true, 'another game night on the day is fine');
+});
+
+test('the button that moves a whole series names how often it repeats', () => {
+  const { def } = load();
+  const v = view(def, []);
+  const label = (recurrenceType, recurrenceInterval) => v._gnEveryLabel({ recurrenceType, recurrenceInterval });
+  assert.equal(label('weekly'), 'Every week');
+  assert.equal(label('biweekly'), 'Every 2 weeks');
+  assert.equal(label('monthly'), 'Every month');
+  assert.equal(label('custom', 3), 'Every 3 weeks');
+  assert.equal(label('custom', 1), 'Every week');
+  assert.equal(label(undefined), 'Whole series');
+});
+
+test('a night’s box offers "Move this night" to whoever can move it, and the card then asks for the day', () => {
+  const { def } = load();
+  const n = night({ recurring: true, recurrenceType: 'weekly', date: '2026-10-15' });
+  const v = view(def, [n]);
+  v.role = 3;
+  assert.match(v._gnBoxHTML(n), /<button type="button" class="lnk" data-gn-move>Move this night<\/button>/);
+  assert.doesNotMatch(v._gnBoxHTML(Object.assign({}, n, { past: true })), /data-gn-move/, 'not on a night that has passed');
+  v.role = 1;
+  assert.doesNotMatch(v._gnBoxHTML(n), /data-gn-move/, 'players don’t move nights');
+  v.role = 3;
+  v._todayIso = () => '2026-10-10';
+  v.popEl = { innerHTML: '', querySelector: () => null };
+  v._updateScrim = () => {};
+  v.calEl = {};
+  // growOpen positions the card, which needs a real page; only the markup is checked here.
+  try { v._gnMoveOpen(n, {}, true); } catch (e) { /* positioning */ }
+  const html = v.popEl.innerHTML;
+  assert.match(html, /<input type="date" name="date" value="2026-10-15" min="2026-10-10">/);
+  assert.match(html, /data-gnmove="one" data-working-label="Moving…">This night only/);
+});
+
+test('Escape ends a drag without closing the day card, and teardown lets go mid-drag', () => {
+  const listeners = [];
+  const doc = {
+    addEventListener(type, fn, capture) { listeners.push({ type, fn, capture: !!capture }); },
+    removeEventListener(type, fn, capture) {
+      const i = listeners.findIndex((l) => l.type === type && l.fn === fn && l.capture === !!capture);
+      if (i >= 0) listeners.splice(i, 1);
+    },
+    elementFromPoint: () => null,
+  };
+  const { def } = load({ document: doc });
+  const series = night({ sessionId: 's1', recurring: true, date: '2026-10-15' });
+  const v = view(def, [series]);
+  const stage = {};
+  v.stageEl = { addEventListener(type, fn) { stage[type] = fn; }, contains: () => true };
+  v.calEl = { appendChild() {} };
+  v.role = 3;
+  v._findNight = () => series;
+  v._gnDragWire();
+  const day = { classList: { contains: () => false, add() {}, remove() {} }, dataset: { key: '2026_10_15' } };
+  const mk = { closest: (sel) => (sel === '.day[data-key]' ? day : null), dataset: { ev: 'x' } };
+  const press = () => stage.pointerdown({ button: 0, clientX: 0, clientY: 0, target: { closest: (sel) => (sel === '.gndie .gnm' ? mk : null) } });
+  press();
+  assert.equal(listeners.filter((l) => l.type.startsWith('pointer')).length, 3, 'the drag listens on the document');
+  const esc = listeners.findLast((l) => l.type === 'keydown' && l.capture);
+  assert.ok(esc, 'Escape is caught before the card sees it');
+  let stopped = false;
+  esc.fn({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+  assert.equal(stopped, true, 'the card’s own Escape handler never runs');
+  assert.equal(listeners.filter((l) => l.type.startsWith('pointer')).length, 0);
+  stopped = false;
+  esc.fn({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+  assert.equal(stopped, false, 'with no drag, Escape is left to the card');
+  press();
+  v._gnDragEnd();
+  assert.equal(listeners.filter((l) => l.type.startsWith('pointer')).length, 0, 'teardown mid-drag removes them');
 });
 
 test('the Director’s Who’s free view lists the players, a reminder and the full planner', () => {

@@ -71,6 +71,10 @@ type EventDef struct {
 	// outside any part (a moon changing, a respite).
 	PartKinds []string
 	Fields    []Field // the args the Workshop asks for; nil when there are none
+	// Carries names the values a firing's payload holds, so an "Only if…"
+	// step can test one and a save refuses a test the event never carried.
+	// An event that declares none carries nothing to test.
+	Carries []Carried
 	// Preview lets the live preview act the event out; nil makes it a
 	// button the Director presses to say it happened.
 	Preview *Preview
@@ -100,6 +104,35 @@ type EventDef struct {
 	// the Director through Service.AskFor instead of firing it, and every
 	// saved rule on it waits behind that one ask, its steps running on Yes.
 	Ask *EventAsk
+	// PlayerUndo marks an event that is a player's own move (a card they
+	// play): the player whose move set a run off may take it back, when each
+	// step's owner allows it. Any other event's runs are the Director's to undo.
+	PlayerUndo bool
+}
+
+// Carried is one value an event's payload holds: its key in the payload, a
+// label for the Director, and whether it is a number (which a test may
+// compare with "15 or more") rather than a name.
+//
+// An Id is a record the firing names for a step to act on (the project that
+// was rolled): a step may need it, but it is no use to test, so "Only if…"
+// does not offer it.
+type Carried struct {
+	Name   string `json:"name"`
+	Label  string `json:"label,omitempty"`
+	Number bool   `json:"number,omitempty"`
+	Id     bool   `json:"id,omitempty"`
+}
+
+// HasCarried says whether a list of carried values names one, for a step
+// whose Needs requires the firing to carry a record.
+func HasCarried(carries []Carried, name string) bool {
+	for _, c := range carries {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Field is one arg of an event or action, as the Workshop's inspector asks
@@ -107,7 +140,7 @@ type EventDef struct {
 type Field struct {
 	Name  string `json:"name"`  // the arg's JSON key
 	Label string `json:"label"` // what the inspector calls it
-	Type  string `json:"type"`  // FieldWhole or FieldText
+	Type  string `json:"type"`  // FieldWhole, FieldText or FieldList
 	// Optional fields start empty on a new When or Then, where a whole
 	// number otherwise starts at 1.
 	Optional bool `json:"optional,omitempty"`
@@ -117,6 +150,9 @@ type Field struct {
 const (
 	FieldWhole = "whole" // a whole number
 	FieldText  = "text"  // one line of text
+	// FieldList is a list of settings the inspector shows but does not edit;
+	// the step's owner writes it, as a card's several effects.
+	FieldList = "list"
 )
 
 // ActionDef is something a rule can do.
@@ -140,6 +176,28 @@ type ActionDef struct {
 	// changed. Without it, and always for a ClientRun action, a rule that
 	// uses the action waits in the Homebrew drawer for the Director.
 	Run func(ctx context.Context, campaignID string, a Act) (string, error)
+	// RunUndoable is Run for an action that can be taken back: it also returns
+	// what Undo needs, which the run keeps. Its line and Undo's may hold
+	// several sentences separated by a newline; each is a line of its own. Set it instead of Run, never with
+	// it, and always with Undo. The service treats the action as one with a
+	// server Run everywhere else.
+	RunUndoable func(ctx context.Context, campaignID string, a Act) (line string, undo json.RawMessage, err error)
+	// Undo takes one earlier RunUndoable back from the state as it is now,
+	// given the data that run returned, and says in one line what it did. Its
+	// Act carries the run's scope and who is undoing, who may not be a
+	// Director. Its error is shown as the owner's own sentence.
+	Undo func(ctx context.Context, campaignID string, a Act, undo json.RawMessage) (line string, err error)
+	// MayUndo says whether a member who is not a Director (Act.By) may take
+	// their own run of this action back; nil means only a Director may. The
+	// service has already checked they are the person whose move set it off.
+	MayUndo func(ctx context.Context, campaignID string, a Act) (bool, error)
+	// Credit words where an undoable step's change came from ("card: Pact"),
+	// from the data it left, for the list of a hero's recent changes. Nil
+	// leaves it unsaid.
+	Credit func(undo json.RawMessage) string
+	// Marks says, from the data a step left, which numbers and conditions
+	// it moved, so a sheet can wear a mark on each. Nil marks nothing.
+	Marks func(undo json.RawMessage) []Mark
 	// Waits marks an action that is the Director's call even though the
 	// server can run it: a rule that uses it is held in the drawer however
 	// it is timed, and Run does it when the Director presses Run. It is for
@@ -158,6 +216,15 @@ type ActionDef struct {
 	// there, waiting on that player rather than a Director, and goes on only
 	// if the server's roll meets the step's target.
 	Rolls *PlayerRoll
+	// Gate marks a step that tests what the firing carried instead of doing
+	// anything: when it fails, the rest of the rule is skipped and the run
+	// ends quietly. It says whether the payload passes and, when it does
+	// not, the line to record. It takes no part and can't run, wait, ask,
+	// roll or preview, and it needs Needs.
+	Gate func(args, payload json.RawMessage) (pass bool, said string, err error)
+	// Needs, for a Gate, checks the step's args against the values the
+	// rule's When carries, at save time and again on a "Yes, and…" change.
+	Needs func(args json.RawMessage, carries []Carried) error
 }
 
 // PlayerRoll is how a "rolls first" step's owner makes its roll. Both run as
@@ -199,6 +266,14 @@ type Act struct {
 	By Viewer
 	// Note names the rule, for the line the owner writes in its own log.
 	Note string
+	// RecipeName, Event and Payload say which recipe, which event and what
+	// happened (the JSON its owner fired it with: the project rolled, the
+	// card drawn), so an action can act on it and an owner can word its
+	// change after its cause. Payload is nil for a press or an ask that
+	// carried nothing.
+	RecipeName string
+	Event      string
+	Payload    json.RawMessage
 }
 
 // Preview says how the Workshop's live preview acts out an event or action
@@ -340,7 +415,7 @@ func checkFields(what, name string, fields []Field) error {
 		if !fieldNameRe.MatchString(f.Name) || seen[f.Name] {
 			return fmt.Errorf("homebrew: %s %q has a bad or repeated field %q", what, name, f.Name)
 		}
-		if strings.TrimSpace(f.Label) == "" || (f.Type != FieldWhole && f.Type != FieldText) {
+		if strings.TrimSpace(f.Label) == "" || (f.Type != FieldWhole && f.Type != FieldText && f.Type != FieldList) {
 			return fmt.Errorf("homebrew: %s %q field %q needs a label and a known type", what, name, f.Name)
 		}
 		seen[f.Name] = true
@@ -383,6 +458,9 @@ func (r *Registry) RegisterEvent(e EventDef) error {
 	if err := checkFields("event", e.Name, e.Fields); err != nil {
 		return err
 	}
+	if err := checkCarries(e); err != nil {
+		return err
+	}
 	if err := checkPreview("event", e.Name, e.Preview, e.Fields, e.PartKinds, PreviewReach); err != nil {
 		return err
 	}
@@ -401,6 +479,18 @@ func (r *Registry) RegisterEvent(e EventDef) error {
 		return fmt.Errorf("homebrew: event %q is already registered", e.Name)
 	}
 	r.events[e.Name] = e
+	return nil
+}
+
+// checkCarries keeps an event's carried values nameable and each once.
+func checkCarries(e EventDef) error {
+	seen := map[string]bool{}
+	for _, c := range e.Carries {
+		if !fieldNameRe.MatchString(c.Name) || seen[c.Name] {
+			return fmt.Errorf("homebrew: event %q carries a bad or repeated value %q", e.Name, c.Name)
+		}
+		seen[c.Name] = true
+	}
 	return nil
 }
 
@@ -444,8 +534,14 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 	if a.ClientRun && a.Run != nil {
 		return fmt.Errorf("homebrew: action %q runs in the browser, so it can't run on the server", a.Name)
 	}
+	if err := checkUndo(&a); err != nil {
+		return err
+	}
 	if a.Asks && (a.ClientRun || a.Run != nil || a.Waits || a.Preview != nil || len(a.PartKinds) > 0) {
 		return fmt.Errorf("homebrew: action %q asks the Director, so it takes no part and can't run, wait or preview", a.Name)
+	}
+	if a.Gate != nil && (a.Needs == nil || a.Asks || a.Rolls != nil || a.ClientRun || a.Run != nil || a.Waits || a.Preview != nil || len(a.PartKinds) > 0) {
+		return fmt.Errorf("homebrew: action %q is a test, so it needs Needs and takes no part and can't ask, roll, run, wait or preview", a.Name)
 	}
 	if a.Rolls != nil && (a.Rolls.Offer == nil || a.Rolls.Roll == nil) {
 		return fmt.Errorf("homebrew: action %q has a player roll without both Offer and Roll", a.Name)
@@ -465,6 +561,32 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 		return fmt.Errorf("homebrew: action %q is already registered", a.Name)
 	}
 	r.actions[a.Name] = a
+	return nil
+}
+
+// checkUndo keeps an undoable action whole: it runs on the server, has both
+// halves, and the helpers that need an undo have one. Past this, RunUndoable
+// is also presented as Run, so every check for "the server can run it" holds.
+func checkUndo(a *ActionDef) error {
+	if a.RunUndoable == nil {
+		if a.Undo != nil || a.MayUndo != nil || a.Credit != nil || a.Marks != nil {
+			return fmt.Errorf("homebrew: action %q has an undo but no RunUndoable", a.Name)
+		}
+		return nil
+	}
+	switch {
+	case a.Run != nil:
+		return fmt.Errorf("homebrew: action %q sets both Run and RunUndoable", a.Name)
+	case a.Undo == nil:
+		return fmt.Errorf("homebrew: action %q can run but has no Undo", a.Name)
+	case a.ClientRun || a.Asks || a.Rolls != nil:
+		return fmt.Errorf("homebrew: action %q is undoable, so it runs on the server and can't be run in the browser, ask or roll", a.Name)
+	}
+	run := a.RunUndoable
+	a.Run = func(ctx context.Context, campaignID string, act Act) (string, error) {
+		line, _, err := run(ctx, campaignID, act)
+		return line, err
+	}
 	return nil
 }
 
@@ -583,6 +705,10 @@ type CatalogEntry struct {
 	PressArg string `json:"pressArg,omitempty"`
 	// Says is an action's Says, the preview's line for it.
 	Says string `json:"says,omitempty"`
+	// Carries is an event's carried values, which an "Only if…" step may test.
+	Carries []Carried `json:"carries,omitempty"`
+	// Gate is set on a step that tests rather than does ("Only if…").
+	Gate bool `json:"gate,omitempty"`
 	// Preview is a part kind's PreviewShape, or an event's or action's op.
 	Preview any `json:"preview,omitempty"`
 }
@@ -601,14 +727,14 @@ func (r *Registry) Catalog() Catalog {
 		c.Parts = append(c.Parts, e)
 	}
 	for _, e := range r.events {
-		ce := CatalogEntry{Name: e.Name, Label: e.Label, PartKinds: e.PartKinds, Fields: e.Fields, PressArg: e.PressArg}
+		ce := CatalogEntry{Name: e.Name, Label: e.Label, PartKinds: e.PartKinds, Fields: e.Fields, PressArg: e.PressArg, Carries: e.Carries}
 		if e.Preview != nil {
 			ce.Preview = e.Preview
 		}
 		c.Events = append(c.Events, ce)
 	}
 	for _, a := range r.actions {
-		ce := CatalogEntry{Name: a.Name, Label: a.Label, PartKinds: a.PartKinds, ClientRun: a.ClientRun, Waits: a.Waits, Asks: a.Asks, Rolls: a.Rolls != nil, Fields: a.Fields, Says: a.Says}
+		ce := CatalogEntry{Name: a.Name, Label: a.Label, PartKinds: a.PartKinds, ClientRun: a.ClientRun, Waits: a.Waits, Asks: a.Asks, Rolls: a.Rolls != nil, Fields: a.Fields, Says: a.Says, Gate: a.Gate != nil}
 		if a.Preview != nil {
 			ce.Preview = a.Preview
 		}

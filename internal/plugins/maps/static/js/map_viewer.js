@@ -309,7 +309,7 @@
 	var KINDS = (D.kinds && D.kinds.length ? D.kinds : [
 		{ id: 'location', label: 'Places', color: '#2563eb' },
 		{ id: 'danger', label: 'Danger', color: '#dc2626' },
-		{ id: 'treasure', label: 'Treasure', color: '#d97706' },
+		{ id: 'treasure', label: 'Treasure', color: '#db2777' },
 		{ id: 'quest', label: 'Quests', color: '#7c3aed' },
 		{ id: 'note', label: 'Notes', color: '#0d9488' }
 	]).map(function(k) { return { id: k.id, label: k.label, one: k.label, color: k.color }; });

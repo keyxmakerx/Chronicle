@@ -177,7 +177,7 @@ async function walk(tag, view, { keyboard = false } = {}) {
   // Empty: an honest line, no sideways scroll.
   await openHand(tam, cid);
   await openHand(ilse, cid);
-  assert.match(await hand(tam).innerText(), /No cards yet\. Your Director deals them\./);
+  assert.match(await hand(tam).innerText(), /No cards yet\. Your GM deals them\./);
   await noSideways(tam.page, 'the empty Hand leaf');
   await shot(tam, 'empty', view);
 
@@ -262,7 +262,7 @@ async function walk(tag, view, { keyboard = false } = {}) {
   const askedBefore = await bellHas(owner, 'asks to play Favourowed from Fates');
   await hand(tam).locator('[data-dkh-open]').first().click();
   await over.getByRole('button', { name: 'Ask to play' }).click();
-  await over.getByText('Waiting for your Director').first().waitFor();
+  await over.getByText('Waiting for your GM').first().waitFor();
   assert.equal(await over.getByRole('button', { name: 'Ask to play' }).count(), 0, 'the card can be asked twice');
   await shot(tam, 'waiting', view);
   await over.getByRole('button', { name: 'Keep it' }).click();
@@ -379,20 +379,25 @@ async function newSystemHero(owner, cid, name) {
   return id;
 }
 
-const dsTab = (who) => who.page.locator('[data-widget="page-tabs"] [data-pt-tab="hero_cards"]');
-const dsPane = (who) => who.page.locator('[data-widget="page-tabs"] [data-pt-pane="hero_cards"]');
+// On a computer the page's tabs join the hero sheet's own tab row, outside the
+// panel's element, so they are found by their own marks.
+const dsTab = (who) => who.page.locator('[data-pt-tab="hero_cards"]');
+const dsPane = (who) => who.page.locator('[data-pt-pane="hero_cards"]');
 
 // The hero page, once the tabbed panel is on it.
 async function openDsHero(who, cid, hero) {
   await who.go(`/campaigns/${cid}/entities/${hero}`);
-  await who.page.locator('[data-widget="page-tabs"] [data-pt-tab]').first().waitFor();
+  // A tab with nothing in it is hidden, and someone who doesn't own the hero
+  // gets no empty tab at all, so settle the page rather than wait for a tab.
+  await who.page.waitForLoadState('networkidle');
+  await who.page.locator('[data-widget="page-tabs"]').first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
 }
 
 // The Cards part as a tab on a hero page a game system draws. The walk installs
 // the Draw Steel package (the server fetches it from GitHub; with GitHub out of
 // reach it is skipped). With no Cards block on any layout: nothing dealt, no
 // Cards tab for anyone; a card dealt face down gives the hero's player the tab,
-// open on load, counting 1, with the card's back and the turn control; a
+// counting 1, with the card's back and the turn control; a
 // Director has the tab and no control; another player has the tab (counts only)
 // and no control; a card dealt while the tab is not showing arrives in it and
 // the count follows; with the Card decks add-on off, no tab for anyone.
@@ -445,11 +450,14 @@ test('the Cards part is a tab under a hero page a game system draws', async (t) 
   const dealt = await j(owner, `${A}/${omens}/deal-card`, 'POST', { cardId: card, to: 'hand', heroId: hero });
   assert.ok(dealt.ok, 'the deal failed: ' + JSON.stringify(dealt.body));
 
-  // The hero's player: the tab, open on load, counting one, the back of the card.
+  // The hero's player: the tab, counting one, the back of the card.
   await openDsHero(tam, cid, hero);
   await setAside(tam);
   await dsTab(tam).waitFor();
   assert.match(await dsTab(tam).innerText(), /^Cards\s*1$/i);
+  // Docked in the sheet's tab row, the sheet's own tab stays open until the
+  // viewer picks one, so the player opens Cards themselves.
+  await dsTab(tam).click();
   await tam.page.waitForFunction(() => document.querySelector('[data-pt-tab="hero_cards"]')?.getAttribute('aria-selected') === 'true');
   await dsPane(tam).locator('[data-widget="deck-hand"] .dkh-item').first().waitFor();
   assert.equal(await dsPane(tam).locator('.dkh-item').count(), 1);
@@ -468,12 +476,14 @@ test('the Cards part is a tab under a hero page a game system draws', async (t) 
   await openDsHero(owner, cid, hero);
   await dsTab(owner).waitFor();
   assert.match(await dsTab(owner).innerText(), /^Cards\s*1$/i);
+  await dsTab(owner).click();
   await dsPane(owner).locator('.dkh-item').first().waitFor();
   assert.equal(await dsPane(owner).locator('[data-dkh-open], .dk-turn').count(), 0, 'a Director was offered a control on the hero’s cards');
 
   // Another player: counts and faces only, and no control.
   await openDsHero(ilse, cid, hero);
   await dsTab(ilse).waitFor();
+  await dsTab(ilse).click();
   await dsPane(ilse).locator('.dkh-item').first().waitFor();
   assert.equal(await dsPane(ilse).locator('[data-dkh-open], .dk-turn').count(), 0, 'another player was offered a control on Tam’s cards');
   assert.ok(!(await ilse.page.content()).includes('Wordsofthemoonwell'), 'another player was sent the words of a card');

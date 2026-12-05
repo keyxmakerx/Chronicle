@@ -963,6 +963,30 @@ func (h *HostEnvironment) getCampaignIDFromContext(ctx context.Context) string {
 	return ""
 }
 
+// Caller is the member a WASM call runs for. VisibilityRole is the promoted
+// role page visibility uses (a Co-DM counts as Owner), so a host function can
+// show the extension only what that member could open themselves.
+type Caller struct {
+	UserID         string
+	VisibilityRole int
+}
+
+// contextKeyCaller carries the Caller through context.
+const contextKeyCaller contextKey = "wasm_caller"
+
+// WithCaller returns a context that carries who the call runs for.
+func WithCaller(ctx context.Context, caller Caller) context.Context {
+	return context.WithValue(ctx, contextKeyCaller, caller)
+}
+
+// CallerFrom reports who the call runs for. A call with no caller is the
+// system's own (a hook the server fires), which acts with the campaign's full
+// authority; a call a member makes always carries one.
+func CallerFrom(ctx context.Context) (Caller, bool) {
+	c, ok := ctx.Value(contextKeyCaller).(Caller)
+	return c, ok
+}
+
 // getExtensionIDFromContext extracts the extension ID from the Go context.
 func (h *HostEnvironment) getExtensionIDFromContext(ctx context.Context) string {
 	if id, ok := ctx.Value(contextKeyExtensionID).(string); ok {

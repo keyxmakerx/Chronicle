@@ -74,15 +74,11 @@ func (w *timelineWidgetType) DefaultInstance(ctx context.Context, host widgetbin
 }
 
 // ListInstances returns the campaign's timelines for the create-or-pick UI,
-// role-filtered via the service.
-//
-// Uses permissions.SystemViewer (ADR-049) rather than an empty userID, so
-// this trusted listing can never be confused with a request-derived
-// (possibly anonymous) viewer. The trust itself is justified because this
-// surface is Scribe-gated at the route and there is no per-request identity
-// to filter by here.
+// filtered by the picking member's own visibility (role and per-player
+// lists), so the picker never names a timeline they could not open. A listing
+// with no member named gets the least-privileged view.
 func (w *timelineWidgetType) ListInstances(ctx context.Context, campaignID string, role int) ([]widgetbindings.InstanceRef, error) {
-	tls, err := w.svc.ListTimelines(ctx, campaignID, permissions.SystemViewer(role))
+	tls, err := w.svc.ListTimelines(ctx, campaignID, permissions.RequestViewer(role, widgetbindings.ViewerID(ctx)))
 	if err != nil {
 		return nil, err
 	}

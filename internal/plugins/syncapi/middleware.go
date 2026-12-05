@@ -96,6 +96,26 @@ func RequireAuthOrAPIKey(authSvc auth.AuthService, campaignSvc campaigns.Campaig
 	}
 }
 
+// RequireSessionCSRF makes a cookie-authenticated caller prove the request came
+// from Chronicle's own page, as every other cookie-authenticated write does.
+// The global CSRF middleware skips /api/ because Bearer keys carry no cookie,
+// so a request that authenticated by session cookie gets the token check here.
+// Bearer callers pass untouched; they cannot be forged cross-site.
+func RequireSessionCSRF() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			req := c.Request()
+			if req.Method == http.MethodGet || req.Method == http.MethodHead || req.Method == http.MethodOptions {
+				return next(c)
+			}
+			if key := GetAPIKey(c); key != nil && key.ID == synthKeySessionID && !middleware.HeaderCSRFValid(req) {
+				return apperror.NewForbidden(middleware.CSRFFriendlyMessage)
+			}
+			return next(c)
+		}
+	}
+}
+
 // tryAuthFromSession attempts to resolve the caller from a session cookie.
 // Returns (key, true) when a valid session maps to a campaign membership
 // the URL allows, where `key` is a synthetic APIKey with permissions
@@ -234,9 +254,18 @@ func RequireAPIKey(service SyncAPIService) echo.MiddlewareFunc {
 				return apperror.NewUnauthorized("invalid authorization format, use: Bearer <key>")
 			}
 
+			// An address that keeps presenting wrong keys is refused before the
+			// prefix lookup, the bcrypt check and the alert row.
+			keyTag := failedKeyTag(rawKey)
+			if over, wait := globalFailedKeyLimiter.exhausted(ip, keyTag, time.Now()); over {
+				c.Response().Header().Set("Retry-After", strconv.Itoa(max(int(math.Ceil(wait.Seconds())), 1)))
+				return &apperror.AppError{Code: http.StatusTooManyRequests, Type: "rate_limit_exceeded", Message: "too many failed api key attempts"}
+			}
+
 			// Authenticate the key (prefix lookup + bcrypt verify).
 			key, err := service.AuthenticateKey(ctx, rawKey)
 			if err != nil {
+				globalFailedKeyLimiter.record(ip, keyTag, time.Now())
 				_ = service.LogSecurityEvent(ctx, &SecurityEvent{
 					EventType: EventAuthFailure,
 					IPAddress: ip,
@@ -258,33 +287,10 @@ func RequireAPIKey(service SyncAPIService) echo.MiddlewareFunc {
 				return apperror.NewForbidden("ip address not allowed for this key")
 			}
 
-			// Device fingerprint enforcement: if the client sends X-Device-Fingerprint,
-			// auto-bind on first use; reject mismatches on subsequent requests.
-			// This ensures a key can only be used by a single registered device.
-			// Binding uses a conditional UPDATE (WHERE fingerprint IS NULL) so
-			// concurrent first requests race safely — only one wins the bind.
-			deviceFP := c.Request().Header.Get("X-Device-Fingerprint")
-			if deviceFP != "" {
-				if key.DeviceFingerprint == nil {
-					// First use — bind the device synchronously.
-					if bindErr := service.BindDevice(ctx, key.ID, deviceFP); bindErr != nil {
-						slog.Warn("device fingerprint binding failed",
-							slog.Int("key_id", key.ID),
-							slog.Any("error", bindErr),
-						)
-					}
-				} else if *key.DeviceFingerprint != deviceFP {
-					// Device mismatch — reject.
-					_ = service.LogSecurityEvent(ctx, &SecurityEvent{
-						EventType:  EventSuspicious,
-						APIKeyID:   &key.ID,
-						CampaignID: &key.CampaignID,
-						IPAddress:  ip,
-						UserAgent:  strPtr(c.Request().UserAgent()),
-						Details:    map[string]any{"reason": "device fingerprint mismatch"},
-					})
-					return apperror.NewForbidden("device not authorized for this key")
-				}
+			// One key, one Foundry world: see CheckDeviceLock for the rules.
+			if lockErr := service.CheckDeviceLock(ctx, key, c.Request().Header.Get("X-Device-Fingerprint"),
+				ip, c.Request().UserAgent(), "rest"); lockErr != nil {
+				return lockErr
 			}
 
 			// Store the key in context for downstream handlers.
@@ -441,6 +447,75 @@ func RequireJSONContentType() echo.MiddlewareFunc {
 }
 
 // --- Rate Limiting ---
+
+// Failed key attempts are throttled before the key lookup, the password check
+// and the alert row, each of which costs the server more than the attempt
+// costs the sender. The tight cap counts one key from one address, so a stale
+// key in one browser never locks out a good key sharing that network; the
+// loose cap counts the whole address, so trying many keys is still bounded.
+const (
+	failedKeyMax     = 20
+	failedAddressMax = 200
+	failedKeyWindow  = 10 * time.Minute
+	// failedKeySweepAt bounds the table: past this many addresses, expired
+	// entries are dropped on the next failure.
+	failedKeySweepAt = 4096
+)
+
+// failedKeyLimiter counts failed key authentications per client address in a
+// fixed window. Process-local on purpose: it is a cost cap, not an audit trail.
+type failedKeyLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*rateLimitWindow
+}
+
+var globalFailedKeyLimiter = &failedKeyLimiter{entries: make(map[string]*rateLimitWindow)}
+
+// failedKeyTag is the part of a presented key the tight cap counts by: its
+// first characters, which carry the lookup prefix, never the secret.
+func failedKeyTag(rawKey string) string {
+	if len(rawKey) > 16 {
+		return rawKey[:16]
+	}
+	return rawKey
+}
+
+// exhausted reports whether this key from ip, or ip as a whole, has used up
+// its failures in the open window, and how long until that window closes.
+func (l *failedKeyLimiter) exhausted(ip, keyTag string, now time.Time) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, c := range []struct {
+		id  string
+		max int
+	}{{ip + "|" + keyTag, failedKeyMax}, {ip, failedAddressMax}} {
+		if w, ok := l.entries[c.id]; ok && now.Before(w.resetAt) && w.count >= c.max {
+			return true, w.resetAt.Sub(now)
+		}
+	}
+	return false, 0
+}
+
+// record notes one failed attempt with this key from ip.
+func (l *failedKeyLimiter) record(ip, keyTag string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.entries) >= failedKeySweepAt {
+		for k, w := range l.entries {
+			if !now.Before(w.resetAt) {
+				delete(l.entries, k)
+			}
+		}
+	}
+	for _, id := range []string{ip + "|" + keyTag, ip} {
+		w, ok := l.entries[id]
+		if !ok || !now.Before(w.resetAt) {
+			w = &rateLimitWindow{resetAt: now.Add(failedKeyWindow)}
+			l.entries[id] = w
+		}
+		w.count++
+	}
+}
 
 // rateLimiter tracks per-key request counts using a sliding window.
 type rateLimiter struct {

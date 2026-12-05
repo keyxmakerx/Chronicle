@@ -159,40 +159,40 @@ func TestLimiter(t *testing.T) {
 	l := newLimiter(callsBurst, callRefill, callsPerDay)
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < callsBurst; i++ {
-		if ok, _ := l.allow(1, now); !ok {
+		if ok, _ := l.allow("1", now); !ok {
 			t.Fatalf("call %d of the burst refused", i+1)
 		}
 	}
-	if ok, wait := l.allow(1, now); ok || wait != callRefill {
+	if ok, wait := l.allow("1", now); ok || wait != callRefill {
 		t.Errorf("over the burst: ok=%v wait=%v", ok, wait)
 	}
-	if ok, wait := l.allow(1, now.Add(callRefill/4)); ok || wait != 3*callRefill/4 {
+	if ok, wait := l.allow("1", now.Add(callRefill/4)); ok || wait != 3*callRefill/4 {
 		t.Errorf("part refilled: ok=%v wait=%v", ok, wait)
 	}
-	if ok, _ := l.allow(1, now.Add(callRefill)); !ok {
+	if ok, _ := l.allow("1", now.Add(callRefill)); !ok {
 		t.Error("a refilled call was refused")
 	}
-	if ok, _ := l.allow(2, now); !ok {
+	if ok, _ := l.allow("2", now); !ok {
 		t.Error("one connection's budget stopped another")
 	}
 	// A steady pace of one call per refill goes on until the day cap.
 	at := now.Add(callRefill)
 	for spent := callsBurst + 1; spent < callsPerDay; spent++ {
 		at = at.Add(callRefill)
-		if ok, _ := l.allow(1, at); !ok {
+		if ok, _ := l.allow("1", at); !ok {
 			t.Fatalf("refused under the day budget at %d", spent)
 		}
 	}
-	if ok, wait := l.allow(1, at.Add(time.Hour)); ok || wait <= 0 {
+	if ok, wait := l.allow("1", at.Add(time.Hour)); ok || wait <= 0 {
 		t.Errorf("allowed past the day budget (wait %v)", wait)
 	}
-	if ok, _ := l.allow(1, now.Add(24*time.Hour)); !ok {
+	if ok, _ := l.allow("1", now.Add(24*time.Hour)); !ok {
 		t.Error("the day budget didn't come back")
 	}
 	// A limiter with no day cap only paces.
 	free := newLimiter(2, time.Second, 0)
 	for i := 0; i < 5000; i++ {
-		if ok, _ := free.allow(1, now.Add(time.Duration(i)*time.Second)); !ok {
+		if ok, _ := free.allow("1", now.Add(time.Duration(i)*time.Second)); !ok {
 			t.Fatalf("no day cap, refused at %d", i)
 		}
 	}

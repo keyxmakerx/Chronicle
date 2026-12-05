@@ -132,3 +132,20 @@ func (r *Registry) Slugs() []string {
 	}
 	return out
 }
+
+// viewerKey carries the member a picker listing is for.
+type viewerKey struct{}
+
+// WithViewer returns a context naming the member a ListInstances call is for,
+// so a widget type can apply that member's own visibility rules and not only
+// their role.
+func WithViewer(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, viewerKey{}, userID)
+}
+
+// ViewerID is the member a ListInstances call is for. Empty means nobody is
+// named, which a widget type must treat as the least-privileged viewer.
+func ViewerID(ctx context.Context) string {
+	id, _ := ctx.Value(viewerKey{}).(string)
+	return id
+}
