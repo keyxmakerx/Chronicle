@@ -111,6 +111,8 @@ func (shapedSpy) CreatorPlan(context.Context, string) (*systems.CreatorPlan, err
 		FieldKey: "subclass", Label: "Subclass", Needed: true, Parent: "class",
 		Choices:   []systems.Choice{{Key: "fury--reaver", Name: "Reaver", Parent: "Fury"}},
 		CountFrom: []systems.CreatorCount{{Step: "class", Property: "kits", Note: "kit_note"}},
+		Levels: &systems.CreatorLevels{Max: 10, Stats: []systems.CreatorField{{Key: "might", Label: "Might"}},
+			Known: map[string][]string{"perk": {"Arcane Trick"}}},
 	}}}, nil
 }
 
@@ -131,6 +133,25 @@ func TestPlansCarryStepDeclarations(t *testing.T) {
 		if !st.Needed || st.Parent != "class" || len(st.CountFrom) != 1 || st.CountFrom[0].Note != "kit_note" || st.Choices[0].Parent != "Fury" {
 			t.Errorf("%s plan dropped a declaration: %+v", name, st)
 		}
+	}
+}
+
+// The levels hint reaches the entry editor as the wire it reads; without it
+// the editor never shows a class's level table. A visitor's plan has no
+// editor, so it carries none.
+func TestHeroPlanCarriesLevelsHint(t *testing.T) {
+	a := heroPlannerAdapter{choices: shapedSpy{}}
+	plan, err := a.HeroPlan(context.Background(), "camp", "u1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(plan.Steps[0].Levels)
+	if want := `{"max":10,"stats":[{"key":"might","label":"Might"}],"known":{"perk":["Arcane Trick"]}}`; string(raw) != want {
+		t.Errorf("levels = %s, want %s", raw, want)
+	}
+	visitor, _ := a.VisitorPlan(context.Background(), "camp")
+	if visitor.Steps[0].Levels != nil {
+		t.Errorf("a visitor's plan carries levels: %+v", visitor.Steps[0].Levels)
 	}
 }
 
