@@ -563,6 +563,10 @@
   // restored markup is hidden and left unmounted until the reload lands.
   var buildReload = false;
   document.addEventListener('htmx:historyCacheMissLoad', function (event) {
+    // The page being left is replaced whole (abortRequestsIn, retire).
+    var left = document.querySelector('[hx-history-elt],[data-hx-history-elt]') || document.body;
+    abortRequestsIn(left);
+    retire(left.children);
     if (!otherBuild(event.detail && event.detail.xhr)) return;
     buildReload = true;
     document.documentElement.style.visibility = 'hidden';
@@ -717,6 +721,45 @@
       }
     }
   });
+
+  // On window, so it runs after every document listener: one may still
+  // cancel the swap (page_live.js drops a stale refresh), and the page then
+  // shown must stay live.
+  window.addEventListener('htmx:beforeSwap', function (event) {
+    var d = event.detail;
+    if (!d || !d.target || d.shouldSwap === false || !replacesContent(d)) return;
+    abortRequestsIn(d.target);
+    if (d.target.id === 'main-content') retire(d.target.children);
+  });
+
+  // Whether the swap removes what the target holds, rather than adding to it.
+  function replacesContent(d) {
+    var from = d.elt && d.elt.closest && d.elt.closest('[hx-swap],[data-hx-swap]');
+    var spec = d.swapOverride || (from && (from.getAttribute('hx-swap') || from.getAttribute('data-hx-swap'))) || htmx.config.defaultSwapStyle;
+    var style = String(spec).split(/\s+/)[0];
+    return style === 'innerHTML' || style === 'outerHTML';
+  }
+
+  // A part that loads itself and answers after the reader left would be
+  // swapped into the removed page and wired up there, and a "from:body"
+  // trigger's listener on <body> then keeps that whole page alive. So reads
+  // still in flight inside replaced content are aborted; saves are left to
+  // finish, and so is a finished request, whose headers htmx still reads.
+  function abortRequestsIn(root) {
+    var all = Array.prototype.slice.call(root.querySelectorAll('[hx-get],[data-hx-get]'));
+    if (root.matches && root.matches('[hx-get],[data-hx-get]')) all.push(root);
+    for (var j = 0; j < all.length; j++) {
+      var data = all[j]['htmx-internal-data'];
+      if (data && data.xhr && data.xhr.readyState !== 4) htmx.trigger(all[j], 'htmx:abort');
+    }
+  }
+
+  // An answer already in is wired up ~20ms later (htmx's settle), possibly
+  // after its page was removed. htmx skips anything inside [hx-disable], so
+  // a page being replaced whole is marked with it.
+  function retire(children) {
+    for (var i = 0; i < children.length; i++) children[i].setAttribute('hx-disable', '');
+  }
 
   // --- Sidebar Active Link Highlighting (for hx-boost navigation) ---
   // When hx-boost swaps only #main-content, the sidebar is NOT re-rendered.
