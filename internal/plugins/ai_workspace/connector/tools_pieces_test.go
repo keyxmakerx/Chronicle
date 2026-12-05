@@ -50,3 +50,14 @@ func TestTools_PieceAndSearch(t *testing.T) {
 		t.Errorf("summary with piece = %q", got)
 	}
 }
+
+// block_format teaches every kind of change, most of which only the owner can
+// send, so a player's key is not offered it.
+func TestTools_BlockFormatIsOwnerOnly(t *testing.T) {
+	if findTool(&Connection{ForPlayer: true}, nil, "block_format") != nil {
+		t.Error("a player's key lists block_format")
+	}
+	if findTool(&Connection{Privacy: aiexport.PrivacyModePermitted}, nil, "block_format") == nil {
+		t.Error("an owner's key does not list block_format")
+	}
+}

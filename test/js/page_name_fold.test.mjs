@@ -66,3 +66,10 @@ test('a name-only fold never sends the descriptor or parent', () => {
   });
   assert.deepEqual(plain(changes(box)), { name: "Bran" });
 });
+
+// Only pages can be a parent; without pages=1 the search also lists maps,
+// timelines, events and sessions, and saving one fails.
+test('the parent search asks for pages only', () => {
+  const src = readFileSync(join(root, 'static/js/widgets/page_name_fold.js'), 'utf8');
+  assert.match(src, /url \+ '\?pages=1&q='/);
+});
