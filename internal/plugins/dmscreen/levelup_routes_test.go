@@ -60,6 +60,27 @@ func TestLevelUpRoutes(t *testing.T) {
 	}
 }
 
+// A withdraw reaches only the row it names, inside the campaign in the URL.
+func TestLevelUpWithdraw_PerRowAndCampaignScoped(t *testing.T) {
+	repo := &fakeLevelUps{rows: map[string][]LevelUpItem{
+		"c1": {{ID: "r1", EntityID: "h1"}, {ID: "r2", EntityID: "h2"}},
+		"c2": {{ID: "r3", EntityID: "h9"}},
+	}}
+	e := levelUpRoutes(repo)
+	if got := callAs(e, http.MethodPost, "/campaigns/c1/dm-screen/level-ups/r3/withdraw", "own", false, ""); got != http.StatusNotFound {
+		t.Errorf("another campaign's level-up = %d, want 404", got)
+	}
+	if len(repo.rows["c2"]) != 1 {
+		t.Fatal("another campaign's row was touched")
+	}
+	if got := callAs(e, http.MethodPost, "/campaigns/c1/dm-screen/level-ups/r1/withdraw", "own", false, ""); got != http.StatusNoContent {
+		t.Fatalf("withdraw = %d", got)
+	}
+	if len(repo.rows["c1"]) != 1 || repo.rows["c1"][0].ID != "r2" {
+		t.Errorf("only r1 should be gone: %+v", repo.rows["c1"])
+	}
+}
+
 // The panel redraws on dms-refresh, so a start must say so and must not ask
 // HTMX to swap anything into the page.
 func TestLevelUpStart_AsksThePanelToRefresh(t *testing.T) {

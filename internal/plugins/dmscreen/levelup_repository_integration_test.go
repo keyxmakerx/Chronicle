@@ -101,7 +101,8 @@ func TestDBLevelUpStartWithdrawAndCascade(t *testing.T) {
 	if _, err := db.Exec(`UPDATE dm_screen_level_ups SET status = 'done' WHERE id = ?`, a2.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Start(ctx, night(item(h2))); err != nil {
+	c2 := item(h2)
+	if err := repo.Start(ctx, night(c2)); err != nil {
 		t.Fatal(err)
 	}
 	if status(a2.ID) != "done" {
@@ -118,6 +119,23 @@ func TestDBLevelUpStartWithdrawAndCascade(t *testing.T) {
 		t.Errorf("the failed start withdrew the earlier row: %s", status(b1.ID))
 	}
 
+	// Live lists this campaign's open rows only: not the withdrawn a1, not
+	// the finished a2, and nothing from another campaign.
+	live, err := repo.Live(ctx, camp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]LevelUpItem{}
+	for _, it := range live {
+		got[it.ID] = it
+	}
+	if len(live) != 2 || got[b1.ID].EntityID != h1 || got[b1.ID].To != 4 || got[b1.ID].Status != LevelUpOpen || got[c2.ID].EntityID != h2 {
+		t.Fatalf("live = %+v, want only %s and %s", live, b1.ID, c2.ID)
+	}
+	if none, err := repo.Live(ctx, prefsID()); err != nil || len(none) != 0 {
+		t.Fatalf("another campaign's live rows = %+v %v", none, err)
+	}
+
 	// Withdraw is scoped to the campaign.
 	if ok, err := repo.Withdraw(ctx, prefsID(), b1.ID); err != nil || ok {
 		t.Fatalf("another campaign withdrew it: %v %v", ok, err)
@@ -127,6 +145,9 @@ func TestDBLevelUpStartWithdrawAndCascade(t *testing.T) {
 	}
 	if ok, _ := repo.Withdraw(ctx, camp, b1.ID); ok {
 		t.Error("withdrawing twice must report nothing to withdraw")
+	}
+	if live, _ := repo.Live(ctx, camp); len(live) != 1 || live[0].ID != c2.ID {
+		t.Errorf("withdrawing b1 must leave only c2 live: %+v", live)
 	}
 
 	count := func(table, col, id string) int {

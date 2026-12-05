@@ -92,6 +92,9 @@ type LevelUpRepository interface {
 	// Withdraw sets one live row aside, scoped to the campaign, and reports
 	// whether there was one to withdraw.
 	Withdraw(ctx context.Context, campaignID, id string) (bool, error)
+	// Live lists the campaign's open or waiting rows, one query on
+	// (campaign, status), so the party card can say a night is open.
+	Live(ctx context.Context, campaignID string) ([]LevelUpItem, error)
 }
 
 // LevelUpMember is a campaign member an extra may be offered to.
@@ -115,6 +118,8 @@ type LevelUpPick struct {
 	Name   string
 	Level  string
 	Ticked bool
+	// OfferedTo is the level this hero already has on offer, 0 when none.
+	OfferedTo int
 	// MinTarget is the lowest level this hero can go to, and where its
 	// "To level" field starts: its own level plus one.
 	MinTarget int
@@ -132,7 +137,9 @@ type LevelUpView struct {
 	Target int
 	Ready  int
 	Total  int
-	Picks  []LevelUpPick
+	// Offered is how many heroes have a live level-up.
+	Offered int
+	Picks   []LevelUpPick
 	// Players are the people whose heroes are in the party, once each.
 	Players    []LevelUpPlayer
 	CheckPicks bool
@@ -142,8 +149,19 @@ type LevelUpView struct {
 	CanSetSelfServe bool
 }
 
-// Line is the sentence under the button.
+// Line is the sentence under the button. A hero with a level-up on offer is
+// not counted as ready, so the two numbers never overlap.
 func (v *LevelUpView) Line() string {
+	if v.Offered > 0 {
+		open := "Level-up night is open for " + plural(v.Offered, "hero", "heroes") + "."
+		switch v.Ready {
+		case 0:
+			return open
+		case 1:
+			return fmt.Sprintf("%s 1 more is ready for level %d.", open, v.Target)
+		}
+		return fmt.Sprintf("%s %d more are ready for level %d.", open, v.Ready, v.Target)
+	}
 	if v.Ready == 0 {
 		return "No hero has a level set yet."
 	}
@@ -174,12 +192,17 @@ func ownTarget(level string) int {
 	return noLevelStartsAtOne + 1
 }
 
-// defaultTarget is one above the lowest known level, so the least advanced
-// hero is always among those ready. With no level known anywhere the party
-// is taken to be at level 1.
+// defaultTarget is one above the lowest known level among heroes with no
+// level-up on offer, so the least advanced of those is always ready; heroes
+// already offered one would otherwise pin the target to a night that is
+// already open. With no level known anywhere the party is taken to be at
+// level 1.
 func defaultTarget(heroes []HeroView) int {
 	low := 0
 	for _, h := range heroes {
+		if h.OfferedTo > 0 {
+			continue
+		}
 		if n := heroLevelNum(h.Level); n > 0 && (low == 0 || n < low) {
 			low = n
 		}
@@ -192,32 +215,52 @@ func defaultTarget(heroes []HeroView) int {
 
 // defaultPicks ticks every hero below the target and every hero whose level
 // is not set (the Director knows better than the sheet); a hero already at
-// or above the target starts unticked.
+// or above the target starts unticked, and so does one with a level-up on
+// offer, since ticking it again is a deliberate replacement.
 func defaultPicks(heroes []HeroView, target int) []LevelUpPick {
 	out := make([]LevelUpPick, 0, len(heroes))
 	for _, h := range heroes {
 		n := heroLevelNum(h.Level)
-		out = append(out, LevelUpPick{ID: h.ID, Name: h.Name, Level: h.Level, Ticked: n == 0 || n < target, MinTarget: ownTarget(h.Level)})
+		out = append(out, LevelUpPick{ID: h.ID, Name: h.Name, Level: h.Level, Ticked: h.OfferedTo == 0 && (n == 0 || n < target), OfferedTo: h.OfferedTo, MinTarget: ownTarget(h.Level)})
 	}
 	return out
 }
 
-// readyCount is how many heroes are known to be below the target.
+// readyCount is how many heroes without a level-up on offer are known to be
+// below the target.
 func readyCount(heroes []HeroView, target int) int {
 	n := 0
 	for _, h := range heroes {
-		if l := heroLevelNum(h.Level); l > 0 && l < target {
+		if l := heroLevelNum(h.Level); h.OfferedTo == 0 && l > 0 && l < target {
 			n++
 		}
 	}
 	return n
 }
 
-// markReady sets ReadyFor on the heroes below the target, which draws their
-// pill.
+// markOffered sets OfferedTo and OfferID on the heroes that have a live
+// level-up, which draws their pill and their "Take it back". Should a hero
+// somehow have two live rows, the higher level shows.
+func markOffered(heroes []HeroView, live []LevelUpItem) []HeroView {
+	byHero := map[string]LevelUpItem{}
+	for _, it := range live {
+		if old, ok := byHero[it.EntityID]; !ok || it.To > old.To {
+			byHero[it.EntityID] = it
+		}
+	}
+	for i := range heroes {
+		if it, ok := byHero[heroes[i].ID]; ok {
+			heroes[i].OfferedTo, heroes[i].OfferID = it.To, it.ID
+		}
+	}
+	return heroes
+}
+
+// markReady sets ReadyFor on the heroes below the target that have no
+// level-up on offer, which draws their pill.
 func markReady(heroes []HeroView, target int) []HeroView {
 	for i := range heroes {
-		if l := heroLevelNum(heroes[i].Level); l > 0 && l < target {
+		if l := heroLevelNum(heroes[i].Level); heroes[i].OfferedTo == 0 && l > 0 && l < target {
 			heroes[i].ReadyFor = target
 		}
 	}
@@ -230,8 +273,14 @@ func buildLevelUpView(heroes []HeroView, canSetSelfServe, selfServe bool) *Level
 		return nil
 	}
 	target := defaultTarget(heroes)
+	offered := 0
+	for _, h := range heroes {
+		if h.OfferedTo > 0 {
+			offered++
+		}
+	}
 	v := &LevelUpView{
-		Target: target, Ready: readyCount(heroes, target), Total: len(heroes),
+		Target: target, Ready: readyCount(heroes, target), Total: len(heroes), Offered: offered,
 		Picks: defaultPicks(heroes, target), CheckPicks: true,
 		SelfServe: selfServe, CanSetSelfServe: canSetSelfServe,
 	}

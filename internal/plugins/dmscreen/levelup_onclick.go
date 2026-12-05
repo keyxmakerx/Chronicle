@@ -24,6 +24,8 @@ var (
 	luStartJS  = luCall("start")
 	luTouchJS  = luCall("touch")
 	luSetupJS  = luCall("setup")
+	// luTakeBackJS reads the withdraw url from the button's own attribute.
+	luTakeBackJS = luCall("takeBack")
 )
 
 func luOpenOnClick() templ.ComponentScript { return inlineHandler("dms_lu_open", luOpenJS) }
@@ -36,3 +38,6 @@ func luRemoveOnClick() templ.ComponentScript { return inlineHandler("dms_lu_remo
 func luStartOnClick() templ.ComponentScript  { return inlineHandler("dms_lu_start", luStartJS) }
 func luTouchOnEvent() templ.ComponentScript  { return inlineHandler("dms_lu_touch", luTouchJS) }
 func luSetupOnClick() templ.ComponentScript  { return inlineHandler("dms_lu_setup", luSetupJS) }
+func luTakeBackOnClick() templ.ComponentScript {
+	return inlineHandler("dms_lu_take_back", luTakeBackJS)
+}

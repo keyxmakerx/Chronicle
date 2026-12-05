@@ -17,6 +17,61 @@ func levelUpPanelView(canSelf bool) *View {
 	return &View{CampaignID: "c1", Party: heroes, LevelUp: lu}
 }
 
+// levelUpOfferedView is the same party with a night open for Mira and Wren
+// (both to level 4): Tarn and the newcomer are not offered anything.
+func levelUpOfferedView() *View {
+	heroes := []HeroView{
+		{ID: "h1", Name: "Mira Quill", Level: "3", PlayerUserID: "p1", PlayerName: "Pat"},
+		{ID: "h2", Name: "Tarn Vey", Level: "4"},
+		{ID: "h3", Name: "Wren Ashby", Level: "3", PlayerUserID: "p2", PlayerName: "Sam"},
+		{ID: "h4", Name: "Odd Newcomer"},
+	}
+	heroes = markOffered(heroes, []LevelUpItem{{ID: "lu-1", EntityID: "h1", To: 4}, {ID: "lu-3", EntityID: "h3", To: 4}})
+	lu := buildLevelUpView(heroes, true, false)
+	heroes = markReady(heroes, lu.Target)
+	return &View{CampaignID: "c1", Party: heroes, LevelUp: lu}
+}
+
+func TestPanel_LevelUp_OfferedHeroes(t *testing.T) {
+	out := render(t, levelUpOfferedView())
+	for _, want := range []string{
+		"Level 4 offered",
+		"Level-up night is open for 2 heroes. 1 more is ready for level 5.",
+		"Take it back",
+		`data-lu-withdraw-url="/campaigns/c1/dm-screen/level-ups/lu-1/withdraw"`,
+		`data-lu-withdraw-url="/campaigns/c1/dm-screen/level-ups/lu-3/withdraw"`,
+		", offered level 4",
+		"Ready for level 5",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("panel is missing %q", want)
+		}
+	}
+	if strings.Count(out, "Take it back") != 2 {
+		t.Errorf("only the two offered heroes can be taken back, got %d", strings.Count(out, "Take it back"))
+	}
+	if strings.Contains(out, "Ready for level 4") || strings.Contains(out, "are ready for level") {
+		t.Error("an offered hero must not also read as ready")
+	}
+	// Offered heroes start unticked in the fold; Tarn, who is ready, is ticked.
+	for id, ticked := range map[string]bool{"h1": false, "h3": false, "h2": true} {
+		box := out[strings.Index(out, `data-lu-hero="`+id+`"`):]
+		box = box[:strings.Index(box, ">")]
+		if strings.Contains(box, "checked") != ticked {
+			t.Errorf("hero %s ticked = %v, want %v: %s", id, !ticked, ticked, box)
+		}
+	}
+}
+
+func TestPanel_LevelUp_NoOfferNoTakeItBack(t *testing.T) {
+	out := render(t, levelUpPanelView(true))
+	for _, bad := range []string{"Take it back", "offered", "Level-up night is open"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("no night is open, but the panel says %q", bad)
+		}
+	}
+}
+
 func TestPanel_LevelUp(t *testing.T) {
 	out := render(t, levelUpPanelView(true))
 	for _, want := range []string{
@@ -138,7 +193,7 @@ func TestPanel_LevelUp_PerHeroTargetField(t *testing.T) {
 func TestLevelUpHandlers_AreSwapSafe(t *testing.T) {
 	for name, js := range map[string]string{
 		"open": luOpenJS, "open hero": luOpenHeroJS, "close": luCloseJS, "add": luAddJS,
-		"remove": luRemoveJS, "start": luStartJS, "touch": luTouchJS, "setup": luSetupJS,
+		"remove": luRemoveJS, "start": luStartJS, "touch": luTouchJS, "setup": luSetupJS, "take it back": luTakeBackJS,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.HasPrefix(js, "(function(") {

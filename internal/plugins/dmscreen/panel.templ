@@ -217,7 +217,7 @@ templ sectionBody(v *View, id string, csrf string) {
 				<div class="dms-partywrap">
 					<div class="dms-party" data-dms-party>
 						for _, hero := range v.Party {
-							@heroRow(hero, v.LevelUp != nil)
+							@heroRow(v.CampaignID, hero, v.LevelUp != nil)
 						}
 					</div>
 					<span class="dms-more" data-dms-more hidden></span>
@@ -416,13 +416,15 @@ func plural(n int, one, many string) string {
 
 // heroRow is one hero folded to a single line (bar and chips); clicking it
 // folds the player's name and the remaining meters open below.
-templ heroRow(hero HeroView, canLevelUp bool) {
+templ heroRow(campaignID string, hero HeroView, canLevelUp bool) {
 	{{ bar, chips, rest := hero.Folded() }}
 	<div class="dms-hero" data-dms-hero>
 		<button type="button" class="dms-hrow" aria-expanded="false" data-dms-hrow>
 			<span class="dms-hero-name">
 				{ hero.Name }
-				if hero.ReadyFor > 0 {
+				if hero.OfferedTo > 0 {
+					<span class="dms-lu-pill">Level { fmt.Sprint(hero.OfferedTo) } offered</span>
+				} else if hero.ReadyFor > 0 {
 					<span class="dms-lu-pill">Ready for level { fmt.Sprint(hero.ReadyFor) }</span>
 				}
 				if n := len(hero.Conditions); n > 0 {
@@ -473,6 +475,9 @@ templ heroRow(hero HeroView, canLevelUp bool) {
 				}
 				if canLevelUp {
 					<button type="button" class="dms-quiet dms-lu-hero" data-lu-open-hero={ hero.ID } onclick={ luOpenHeroOnClick() }>Level up</button>
+					if hero.OfferID != "" {
+						<button type="button" class="dms-quiet dms-lu-hero" data-lu-withdraw-url={ fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/withdraw", campaignID, hero.OfferID) } onclick={ luTakeBackOnClick() }>Take it back</button>
+					}
 				}
 			</div>
 		</div>

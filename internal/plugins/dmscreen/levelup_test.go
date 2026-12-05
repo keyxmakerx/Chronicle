@@ -150,6 +150,10 @@ type fakeLevelUps struct {
 	active    map[string]string // entity id -> open level-up id
 	withdrawn []string
 	err       error
+	// rows, when set, is each campaign's live rows: Live reads it and
+	// Withdraw only finds a row inside the campaign it is asked about.
+	rows    map[string][]LevelUpItem
+	liveErr error
 }
 
 func (f *fakeLevelUps) Start(_ context.Context, n *LevelUpNight) error {
@@ -169,9 +173,23 @@ func (f *fakeLevelUps) Start(_ context.Context, n *LevelUpNight) error {
 	return nil
 }
 
-func (f *fakeLevelUps) Withdraw(_ context.Context, _, id string) (bool, error) {
+func (f *fakeLevelUps) Withdraw(_ context.Context, campaignID, id string) (bool, error) {
+	if f.rows != nil {
+		for i, it := range f.rows[campaignID] {
+			if it.ID == id {
+				f.rows[campaignID] = append(f.rows[campaignID][:i:i], f.rows[campaignID][i+1:]...)
+				f.withdrawn = append(f.withdrawn, id)
+				return true, nil
+			}
+		}
+		return false, nil
+	}
 	f.withdrawn = append(f.withdrawn, id)
 	return id != "gone", nil
+}
+
+func (f *fakeLevelUps) Live(_ context.Context, campaignID string) ([]LevelUpItem, error) {
+	return f.rows[campaignID], f.liveErr
 }
 
 type fakeLevelUpSettings struct {
@@ -519,5 +537,85 @@ func TestLevelUpLine(t *testing.T) {
 				t.Errorf("Line = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLevelUpLine_Offered(t *testing.T) {
+	tests := []struct {
+		name   string
+		heroes []HeroView
+		live   []LevelUpItem
+		want   string
+	}{
+		{"none open keeps the ready line", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "3"}}, nil, "2 of 2 heroes are ready for level 4."},
+		{"one open", []HeroView{{ID: "a", Name: "A", Level: "3"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}}, "Level-up night is open for 1 hero."},
+		{"several open", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "3"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}, {ID: "r2", EntityID: "b", To: 4}}, "Level-up night is open for 2 heroes."},
+		{"one open one ready", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "4"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}}, "Level-up night is open for 1 hero. 1 more is ready for level 5."},
+		{"two open two ready", []HeroView{{ID: "a", Name: "A", Level: "3"}, {ID: "b", Name: "B", Level: "3"}, {ID: "c", Name: "C", Level: "4"}, {ID: "d", Name: "D", Level: "4"}}, []LevelUpItem{{ID: "r1", EntityID: "a", To: 4}, {ID: "r2", EntityID: "b", To: 4}}, "Level-up night is open for 2 heroes. 2 more are ready for level 5."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hs := markOffered(tt.heroes, tt.live)
+			lu := buildLevelUpView(hs, true, false)
+			if got := lu.Line(); got != tt.want {
+				t.Errorf("Line = %q, want %q", got, tt.want)
+			}
+			for _, h := range markReady(hs, lu.Target) {
+				if h.OfferedTo > 0 && h.ReadyFor > 0 {
+					t.Errorf("%s is both offered and ready", h.Name)
+				}
+			}
+		})
+	}
+}
+
+func TestBuild_LevelUpView_MarksOfferedHeroes(t *testing.T) {
+	repo := &fakeLevelUps{rows: map[string][]LevelUpItem{"c1": {{ID: "r1", EntityID: "h1", To: 4, Status: LevelUpOpen}}}}
+	svc := levelUpService(repo, &fakeLevelUpSettings{})
+	v, err := svc.Build(context.Background(), "c1", director)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Party[0].OfferedTo != 4 || v.Party[0].OfferID != "r1" || v.Party[0].ReadyFor != 0 {
+		t.Errorf("Mira = %+v", v.Party[0])
+	}
+	if v.LevelUp.Offered != 1 || v.LevelUp.Picks[0].OfferedTo != 4 || v.LevelUp.Picks[0].Ticked {
+		t.Errorf("view = %+v", v.LevelUp)
+	}
+
+	// Another campaign's rows are never read here.
+	other := &fakeLevelUps{rows: map[string][]LevelUpItem{"c2": {{ID: "r9", EntityID: "h1", To: 4}}}}
+	v, _ = levelUpService(other, &fakeLevelUpSettings{}).Build(context.Background(), "c1", director)
+	if v.LevelUp.Offered != 0 {
+		t.Error("another campaign's level-up marked a hero")
+	}
+
+	// A failed read leaves the control up, as if no night were open.
+	broken := &fakeLevelUps{liveErr: errors.New("db down")}
+	v, err = levelUpService(broken, &fakeLevelUpSettings{}).Build(context.Background(), "c1", director)
+	if err != nil || v.LevelUp == nil || v.LevelUp.Offered != 0 {
+		t.Errorf("a failed read must degrade quietly: %v %+v", err, v.LevelUp)
+	}
+}
+
+// Withdrawing is per row and per campaign: another hero's row survives, and
+// another campaign's id is a not-found.
+func TestWithdrawLevelUp_PerRowAndCampaignScoped(t *testing.T) {
+	repo := &fakeLevelUps{rows: map[string][]LevelUpItem{
+		"c1": {{ID: "r1", EntityID: "h1"}, {ID: "r2", EntityID: "h2"}},
+		"c2": {{ID: "r3", EntityID: "h9"}},
+	}}
+	svc := levelUpService(repo, &fakeLevelUpSettings{})
+	ctx := context.Background()
+	var ae *apperror.AppError
+	err := svc.WithdrawLevelUp(ctx, "c1", director, "r3")
+	if !errors.As(err, &ae) || ae.Code != 404 {
+		t.Fatalf("another campaign's id = %v, want 404", err)
+	}
+	if err := svc.WithdrawLevelUp(ctx, "c1", director, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.rows["c1"]) != 1 || repo.rows["c1"][0].ID != "r2" || len(repo.rows["c2"]) != 1 {
+		t.Errorf("rows after = %+v", repo.rows)
 	}
 }

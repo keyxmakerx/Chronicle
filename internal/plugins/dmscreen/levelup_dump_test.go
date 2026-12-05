@@ -19,3 +19,15 @@ func TestDumpLevelUpPanelForBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestDumpLevelUpOfferedPanelForBrowser is the same with a night open for two
+// heroes, written to $DMS_LEVELUP_OFFERED_OUT.
+func TestDumpLevelUpOfferedPanelForBrowser(t *testing.T) {
+	out := os.Getenv("DMS_LEVELUP_OFFERED_OUT")
+	if out == "" {
+		t.Skip("DMS_LEVELUP_OFFERED_OUT not set")
+	}
+	if err := os.WriteFile(out, []byte(render(t, levelUpOfferedView())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -299,6 +299,28 @@
     }).then(function () { btn.disabled = false; });
   }
 
+  // A hero's quiet "Take it back" withdraws just that hero's open level-up.
+  // The url is the button's own attribute, so no id is ever built here.
+  function takeBack(btn) {
+    var url = btn.getAttribute('data-lu-withdraw-url');
+    if (!url || btn.disabled) return;
+    btn.disabled = true;
+    C.apiFetch(url, { method: 'POST' }).then(function (r) {
+      if (r.ok) {
+        if (C.notify) C.notify('Level-up taken back.', 'success');
+        if (window.htmx) window.htmx.trigger(document.body, 'dms-refresh');
+        return null;
+      }
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (C.notify) C.notify((j && j.message) || 'That could not be taken back. Try again.', 'error');
+        // A 404 means it is already gone; the redraw shows the true state.
+        if (r.status === 404 && window.htmx) window.htmx.trigger(document.body, 'dms-refresh');
+      });
+    }).catch(function () {
+      if (C.notify) C.notify('That could not be taken back. Try again.', 'error');
+    }).then(function () { btn.disabled = false; });
+  }
+
   // Called by dm_screen.js after the panel is redrawn: an open fold comes back
   // as it was left.
   function restore(rootEl) {
@@ -331,7 +353,7 @@
   }
 
   C.dmsLevelUp = {
-    open: open, close: close, add: add, remove: remove, touch: touch, setup: setup, start: start,
+    open: open, close: close, add: add, remove: remove, touch: touch, setup: setup, start: start, takeBack: takeBack,
     restore: restore, fromNight: fromNight
   };
 })();

@@ -115,7 +115,9 @@ func (s *service) WithdrawLevelUp(ctx context.Context, campaignID string, v View
 
 // levelUpView fills the party card's level-up control, or nil when the
 // table or settings are not wired or there are no heroes. It marks the
-// heroes below the target in party, which draws their pill.
+// heroes with a live level-up, then those below the target, in party, which
+// draws their pills. A failed read of the live rows leaves the card as if no
+// night were open rather than hiding the control.
 func (s *service) levelUpView(ctx context.Context, campaignID string, v Viewer, party []HeroView, warn func(string, error)) *LevelUpView {
 	if s.src.LevelUps == nil || s.src.LevelUpSettings == nil || len(party) == 0 {
 		return nil
@@ -124,6 +126,11 @@ func (s *service) levelUpView(ctx context.Context, campaignID string, v Viewer, 
 	if err != nil {
 		warn("level-up settings", err)
 	}
+	live, err := s.src.LevelUps.Live(ctx, campaignID)
+	if err != nil {
+		warn("level-ups", err)
+	}
+	markOffered(party, live)
 	lu := buildLevelUpView(party, v.Layouts, self)
 	markReady(party, lu.Target)
 	return lu

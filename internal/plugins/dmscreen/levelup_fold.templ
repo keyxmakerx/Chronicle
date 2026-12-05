@@ -49,6 +49,9 @@ templ levelUpFold(campaignID string, lu *LevelUpView) {
 							} else {
 								level { p.Level }
 							}
+							if p.OfferedTo > 0 {
+								{ ", offered level " + fmt.Sprint(p.OfferedTo) }
+							}
 						</span>
 						<button type="button" class="dms-quiet dms-lu-setup" data-lu-setup aria-expanded="false" onclick={ luSetupOnClick() }>Set up</button>
 					</div>

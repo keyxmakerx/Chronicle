@@ -75,3 +75,28 @@ func (r *levelUpRepository) Withdraw(ctx context.Context, campaignID, id string)
 	}
 	return n > 0, nil
 }
+
+// Live reads the campaign's open and waiting rows through idx_dm_lu_campaign.
+func (r *levelUpRepository) Live(ctx context.Context, campaignID string) ([]LevelUpItem, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, entity_id, from_level, to_level, status
+		   FROM dm_screen_level_ups
+		  WHERE campaign_id = ? AND status IN (?, ?)`,
+		campaignID, LevelUpOpen, LevelUpWaiting)
+	if err != nil {
+		return nil, fmt.Errorf("reading live level-ups: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []LevelUpItem
+	for rows.Next() {
+		var it LevelUpItem
+		if err := rows.Scan(&it.ID, &it.EntityID, &it.From, &it.To, &it.Status); err != nil {
+			return nil, fmt.Errorf("reading live level-ups: %w", err)
+		}
+		out = append(out, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading live level-ups: %w", err)
+	}
+	return out, nil
+}

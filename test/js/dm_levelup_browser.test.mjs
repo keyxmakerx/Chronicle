@@ -9,7 +9,8 @@
 // start post's body (a target per hero); a hero ahead of the party levelled
 // alone; the per-hero "To level" field; the self-serve draft rules and the
 // draft's per-campaign key; the game-night entry with no fold; and a refused
-// start saying why without posting.
+// start saying why without posting; and an open night's pills and line, with
+// "Take it back" posting that hero's own withdraw url.
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,10 +32,13 @@ function dockCSS() {
   return css.slice(from, to);
 }
 
-function panelHTML() {
+function panelHTML(offered) {
   const out = join(mkdtempSync(join(tmpdir(), 'dms-lu-')), 'panel.html');
-  execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', '^TestDumpLevelUpPanelForBrowser$', '-count=1'],
-    { cwd: root, env: { ...process.env, DMS_LEVELUP_OUT: out }, stdio: 'pipe' });
+  const [run, envName] = offered
+    ? ['^TestDumpLevelUpOfferedPanelForBrowser$', 'DMS_LEVELUP_OFFERED_OUT']
+    : ['^TestDumpLevelUpPanelForBrowser$', 'DMS_LEVELUP_OUT'];
+  execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', run, '-count=1'],
+    { cwd: root, env: { ...process.env, [envName]: out }, stdio: 'pipe' });
   return readFileSync(out, 'utf8');
 }
 
@@ -102,6 +106,12 @@ window.htmx = {
     if (path === '/campaigns/c1/dm-screen') return r.fulfill({ contentType: 'text/html', body: srv.panel });
     if (path === '/campaigns/c1/dm-screen/level-ups' && req.method() === 'POST') {
       srv.posts.push(JSON.parse(req.postData()));
+      return r.fulfill({ status: 204, body: '' });
+    }
+    if (path.startsWith('/campaigns/c1/dm-screen/level-ups/') && path.endsWith('/withdraw') && req.method() === 'POST') {
+      srv.withdraws = srv.withdraws || [];
+      srv.withdraws.push(path);
+      if (srv.afterWithdraw) srv.panel = srv.afterWithdraw;
       return r.fulfill({ status: 204, body: '' });
     }
     if (path.startsWith('/campaigns/c1/screen-prefs')) return r.fulfill({ status: 404, body: '' });
@@ -342,5 +352,23 @@ test('level-up: the game-night entry says so when the party card has no fold', {
   assert.equal(await page.evaluate(() => window.Chronicle.dmsLevelUp.fromNight()), true);
   await page.waitForFunction(() => window.__notes.length > 0);
   assert.deepEqual(await page.evaluate(() => window.__notes), ['info: No heroes in the party yet.']);
+  await page.done();
+});
+
+test('level-up: an open night shows its pills and line, and Take it back posts that hero\'s own url', { skip }, async () => {
+  const srv = { panel: panelHTML(true), afterWithdraw: panelHTML(false), posts: [], calls: [] };
+  const page = await open(srv);
+  assert.match(await page.textContent('[data-dms-sec="party"] .dms-lu-line'), /Level-up night is open for 2 heroes\. 1 more is ready for level 5\./);
+  const pills = await page.locator('[data-dms-sec="party"] .dms-lu-pill').allTextContents();
+  assert.deepEqual(pills.map((t) => t.trim()).sort(), ['Level 4 offered', 'Level 4 offered', 'Ready for level 5']);
+  assert.equal(await page.locator('[data-lu-withdraw-url]').count(), 2);
+  // Open Mira's row and take hers back.
+  await page.click('[data-dms-sec="party"] [data-dms-hero]:has-text("Mira Quill") [data-dms-hrow]');
+  await page.click('[data-lu-withdraw-url$="/lu-1/withdraw"]');
+  await page.waitForFunction(() => window.__swaps >= 1);
+  assert.deepEqual(srv.withdraws, ['/campaigns/c1/dm-screen/level-ups/lu-1/withdraw']);
+  assert.equal(srv.posts.length, 0, 'taking back never starts a night');
+  assert.ok((await page.evaluate(() => window.__notes)).some((n) => /taken back/.test(n)));
+  assert.equal(await page.locator('[data-lu-withdraw-url]').count(), 0, 'the redraw shows the true state');
   await page.done();
 });

@@ -204,7 +204,12 @@ type HeroView struct {
 	// ReadyFor is the level this hero is below and so ready for, 0 when the
 	// hero is not below the level-up target. It draws the row's pill and is
 	// not on the wire.
-	ReadyFor   int         `json:"-"`
+	ReadyFor int `json:"-"`
+	// OfferedTo and OfferID say this hero has a live level-up, to that level
+	// and with that row id. They draw the "Level N offered" pill and the
+	// hero's "Take it back"; neither is on the wire.
+	OfferedTo  int         `json:"-"`
+	OfferID    string      `json:"-"`
 	Conditions []string    `json:"conditions,omitempty"`
 	Meters     []MeterView `json:"meters,omitempty"`
 }
