@@ -75,9 +75,3 @@ func (o TransactionListOptions) Offset() int {
 	return (o.Page - 1) * o.PerPage
 }
 
-// PurchaseResult is returned after a successful purchase to inform
-// the caller of the outcome.
-type PurchaseResult struct {
-	Transaction   *Transaction `json:"transaction"`
-	StockRemaining int         `json:"stock_remaining"` // -1 means unlimited.
-}
