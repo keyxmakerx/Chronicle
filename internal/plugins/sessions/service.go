@@ -1132,15 +1132,9 @@ func occurrenceIndexBefore(session *Session, date string) int {
 	return max(n, 0)
 }
 
-// addMonthsClamped adds n calendar months to t, clamping the day to the last
-// day of the target month. time.AddDate normalises overflow forward instead
-// (Jan 31 + 1 month is Mar 3), which would shift the whole series.
-func addMonthsClamped(t time.Time, n int) time.Time {
-	return addMonthsClampedTo(t, n, t.Day())
-}
-
-// addMonthsClampedTo is addMonthsClamped landing on day (clamped to the
-// target month's last day) instead of t's own day.
+// addMonthsClampedTo adds n calendar months to t, landing on day clamped to
+// the target month's last day. time.AddDate normalises overflow forward
+// instead (Jan 31 + 1 month is Mar 3), which would shift the whole series.
 func addMonthsClampedTo(t time.Time, n, day int) time.Time {
 	year, month, _ := t.Date()
 	firstOfTarget := time.Date(year, month+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
