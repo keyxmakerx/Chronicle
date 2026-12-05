@@ -2104,12 +2104,25 @@ func (h *Handler) ReorderSidebarNodeAPI(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request")
 	}
-	if err := h.folderInCampaign(c.Request().Context(), cc.Campaign.ID, req.ParentID); err != nil {
-		return err
+	// An empty parent is the top level, stored as NULL like every other
+	// top-level folder.
+	if req.ParentID != nil && *req.ParentID == "" {
+		req.ParentID = nil
 	}
-
-	if err := h.sidebarNodeRepo.UpdateParent(c.Request().Context(), nodeID, cc.Campaign.ID, req.ParentID); err != nil {
-		return apperror.NewInternal(fmt.Errorf("updating node parent: %w", err))
+	// The folder service refuses a parent in another category and a move
+	// into the folder's own sub-tree, either of which hides folders from the
+	// sidebar. Two open tabs can each send a move the other's tree allowed.
+	if h.folders != nil {
+		if err := h.folders.MoveFolder(c.Request().Context(), cc.Campaign.ID, nodeID, req.ParentID); err != nil {
+			return err
+		}
+	} else {
+		if err := h.folderInCampaign(c.Request().Context(), cc.Campaign.ID, req.ParentID); err != nil {
+			return err
+		}
+		if err := h.sidebarNodeRepo.UpdateParent(c.Request().Context(), nodeID, cc.Campaign.ID, req.ParentID); err != nil {
+			return apperror.NewInternal(fmt.Errorf("updating node parent: %w", err))
+		}
 	}
 
 	// Dense re-sequence the moved node's new sibling set (same campaign, entity
