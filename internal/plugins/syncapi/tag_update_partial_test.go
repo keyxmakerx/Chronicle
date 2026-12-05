@@ -25,6 +25,13 @@ func (r *storedTagRepo) FindByID(context.Context, int) (*tags.Tag, error) {
 	return &tags.Tag{ID: 7, CampaignID: "camp-1", Name: "Villains", Slug: "villains", Color: "#112233", DmOnly: true}, nil
 }
 
+// ListByCampaign is the campaign's tags, which the service reads to pick a
+// free slug: just the stored one.
+func (r *storedTagRepo) ListByCampaign(ctx context.Context, _ string, _ bool) ([]tags.Tag, error) {
+	t, _ := r.FindByID(ctx, 7)
+	return []tags.Tag{*t}, nil
+}
+
 func (r *storedTagRepo) Update(_ context.Context, t *tags.Tag) error {
 	r.written = t
 	return nil

@@ -512,6 +512,7 @@ Stage.prototype.frame = function (dt) {
     g.globalCompositeOperation = 'source-over'; return true;
   });
   if (L.breath) this.breath(g, pose, A, Tg, tm, col);
+  if (L.mark) this.mark(g, pose, A, Tg, tm, col);
   var ps = this.parts, keep = [];
   for (var i = 0; i < ps.length; i++) {
     var p = ps[i]; p.age += dt; if (p.age >= p.life) continue;
@@ -556,6 +557,75 @@ Stage.prototype.breath = function (g, pose, A, Tg, tm, col) {
   }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
 };
+
+/* Quiet marks: looks drawn as one clear stroke of light instead of a spray
+   of particles. Echo sends three thin ring fronts to the target, cinder a
+   short streak that breaks into a few cinders where it lands, compass draws
+   a two-stroke needle at the target over a low ring of dust. Each keeps a
+   small sign on the item at rest. Calm drops the travel: the mark appears
+   where it lands. Off holds it still. Colours come from the look, so a tint
+   carries. */
+Stage.prototype.mark = function (g, pose, A, Tg, tm, col) {
+  var L = this.look, c2 = L.color2 || col, kind = L.mark, still = calm(), u, a;
+  g.globalCompositeOperation = 'lighter';
+  if (this.markMode !== this.mode) { this.markSince = this.markMode ? this.t : this.t - 1; this.markMode = this.mode; }
+  var held = motionLevel() === 'off' ? 1 : this.t - this.markSince, rest = this.mode === 'idle' ? Math.min(1, held / 0.5) : Math.max(0, 1 - held / 0.3);
+  if (rest > 0) markRest(g, kind, pose.x, pose.y - 4, col, c2, rest, still ? 0 : this.t);
+  if (this.mode !== 'idle') {
+    u = (this.mt - (this.mode === 'use' ? tm.motion : 0)) / 1.25;
+    a = u < 0 ? 0 : u <= 1 ? 1 : 1 - (u - 1) / 0.35;
+    if (a > 0) {
+      var made = this.mode === 'made', to = made ? { x: A.x, y: A.y - 40 } : { x: Tg.x - 34, y: Tg.y - 61 }, from = made || still ? to : { x: A.x + 20, y: A.y - 36 };
+      markTravel(g, kind, from, to, made ? 1 : u, a, col, c2, made || still ? 0 : 1, made ? u : null);
+    }
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+};
+function markRest(g, kind, x, y, col, c2, k, t) {
+  g.globalAlpha = 0.2 * k; g.drawImage(sprite(mix(col, c2, 0.4)), x - 46, y - 46, 92, 92);
+  if (kind === 'echo') { g.globalAlpha = 0.5 * k; g.strokeStyle = mix(c2, col, 0.25); g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, 11 + Math.sin(t * 2) * 1.2, 7, 0, 0, TAU); g.stroke(); }
+  else if (kind === 'cinder') { g.globalAlpha = (0.55 + 0.12 * Math.sin(t * 3.1)) * k; g.fillStyle = mix(col, '#7a1e10', 0.35); g.beginPath(); g.arc(x, y + 4, 3.2, 0, TAU); g.fill(); }
+  else { g.globalAlpha = 0.5 * k; g.strokeStyle = c2; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x - 6, y + 5); g.lineTo(x, y - 6); g.lineTo(x + 6, y + 5); g.stroke(); }
+}
+/* go is 1 while the mark travels from the item and 0 when it only lands;
+   land, when given, replaces u as the landing's own clock (the made reveal). */
+function markTravel(g, kind, from, to, u, a, col, c2, go, land) {
+  var lerp = function (p) { return { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p }; }, i, p, q, r, lu = land == null ? (go ? (u - 0.62) / 0.6 : u / 0.9) : land;
+  if (kind === 'echo') {
+    for (i = 0; i < 3 && go; i++) {
+      p = (u - i * 0.12) / 0.62; if (p <= 0 || p >= 1) continue;
+      q = lerp(ease(p)); r = 12 + 10 * p;
+      g.globalAlpha = a * 0.6 * (1 - p * 0.5); g.strokeStyle = i ? col : c2; g.lineWidth = 2 - i * 0.4;
+      g.beginPath(); g.ellipse(q.x, q.y, r * 0.55, r, 0, -1.1, 1.1); g.stroke();
+    }
+    for (i = 0; i < 2; i++) {
+      p = clamp(lu - i * 0.18, 0, 1); if (p <= 0) continue;
+      g.globalAlpha = a * 0.5 * (1 - p); g.strokeStyle = i ? col : c2; g.lineWidth = 1.6;
+      g.beginPath(); g.ellipse(to.x, to.y, 8 + 26 * ease(p), 6 + 16 * ease(p), 0, 0, TAU); g.stroke();
+    }
+  } else if (kind === 'cinder') {
+    if (go) {
+      var h = ease(clamp(u / 0.62, 0, 1)), tl = ease(clamp((u - 0.14) / 0.62, 0, 1));
+      if (h > tl) { var H = lerp(h), T = lerp(tl), gr = g.createLinearGradient(T.x, T.y, H.x, H.y); gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(1, rgba(c2, a * 0.85)); g.globalAlpha = 1; g.strokeStyle = gr; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(T.x, T.y); g.lineTo(H.x, H.y); g.stroke(); g.lineCap = 'butt'; }
+    }
+    p = clamp(lu, 0, 1);
+    if (p > 0) for (i = 0; i < 5; i++) {
+      var ang = -0.9 + i * 0.45, d = 6 + 26 * ease(p) * (0.7 + 0.3 * ((i * 7) % 3) / 2), cx = to.x + Math.cos(ang) * d, cy = to.y + Math.sin(ang) * d * 0.6 + 18 * p * p;
+      g.globalAlpha = a * (1 - p) * (0.5 + 0.1 * i); g.fillStyle = i % 2 ? col : c2; g.beginPath(); g.arc(cx, cy, 1.8 - p * 0.6, 0, TAU); g.fill();
+    }
+    if (p > 0.85 || (!go && p > 0.5)) { g.globalAlpha = a * 0.6; g.fillStyle = col; g.beginPath(); g.arc(to.x, to.y + 6, 2.2, 0, TAU); g.fill(); }
+  } else {
+    p = go ? clamp(u / 0.5, 0, 1) : clamp(lu * 1.6, 0, 1);
+    var gx = to.x + 4, gy = to.y + 150;
+    g.globalAlpha = a * 0.22 * (1 - p * 0.4); g.strokeStyle = mix(col, '#6b5030', 0.3); g.lineWidth = 3;
+    g.beginPath(); g.ellipse(gx, gy, 18 + 46 * ease(p), 4 + 9 * ease(p), 0, 0, TAU); g.stroke();
+    var s0 = { x: to.x - 6, y: to.y + 14 }, tip = { x: to.x + 4, y: to.y - 24 }, s1 = clamp(p / 0.6, 0, 1), s2 = clamp((p - 0.45) / 0.55, 0, 1);
+    g.strokeStyle = c2; g.lineWidth = 2.2; g.lineCap = 'round'; g.globalAlpha = a * 0.85;
+    g.beginPath(); g.moveTo(s0.x, s0.y); g.lineTo(s0.x + (tip.x - s0.x) * s1, s0.y + (tip.y - s0.y) * s1); g.stroke();
+    if (s2 > 0) { var sh = { x: s0.x + (tip.x - s0.x) * 0.55, y: s0.y + (tip.y - s0.y) * 0.55 }; g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.moveTo(sh.x, sh.y); g.lineTo(sh.x + 12 * s2, sh.y - 4 * s2); g.stroke(); }
+    g.lineCap = 'butt';
+  }
+}
 
 /* Light landing on the room: the backdrop, tinted by the light's colour,
    added back inside the light's reach, so the shelf and ledge pick up the
@@ -648,6 +718,7 @@ Mini.prototype.frame = function (dt) {
   (L.extra || []).forEach(function (e) { if (Math.random() < dt * 5) { var M = MOTIFS[e.motif]; if (!M) return; var p = { motif: e.motif, c: e.color, c2: e.color2, x: w / 2 + rand(-16, 16), y: h * 0.62, age: 0, seed: rand(0, 100), drag: 1, g: 0, rot: 0, vr: 0 }; M.make(p); self.parts.push(p); } });
   if (L.shimmer && Math.random() < dt * 4) this.parts.push({ motif: 'glints', c: L.shimmer, x: w / 2 + rand(-24, 24), y: h / 2 + rand(-20, 14), age: 0, life: 0.7, size: 6, vx: 0, vy: 0, g: 0, drag: 1, seed: 0 });
   if (L.breath) { var bk = calm() ? 0.5 : (this.t * 0.6) % 1; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 * (1 - bk); g.strokeStyle = mix(L.color2 || L.color, L.color, 0.3); g.lineWidth = 1.5; g.beginPath(); g.ellipse(w / 2, h / 2, 10 + 22 * bk, 7 + 12 * bk, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+  if (L.mark) { g.globalCompositeOperation = 'lighter'; markRest(g, L.mark, w / 2, h / 2, L.color, L.color2 || L.color, 1, calm() ? 0 : this.t); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   var keep = [];
   this.parts.forEach(function (p) { p.age += dt; if (p.age >= p.life) return; p.vy += (p.g || 0) * dt; p.vx *= Math.pow(p.drag || 1, dt * 60); p.x += p.vx * dt; p.y += p.vy * dt; p.rot += (p.vr || 0) * dt; g.globalCompositeOperation = (MOTIFS[p.motif] || {}).blend || 'lighter'; drawParticle(g, p); keep.push(p); });
   this.parts = keep.slice(-160); g.globalCompositeOperation = 'source-over';
@@ -691,7 +762,10 @@ var LOOKS = {
   gale:  { name: 'Gale and leaves', color: '#9ad36a', color2: '#eaffc8', motif: 'leaves', sound: 'gust', light: 0.6, flicker: 0.1 },
   starfall: { name: 'Starfall', color: '#7fa8ff', color2: '#ffffff', motif: 'stars', sound: 'twinkle', light: 0.9, flicker: 0.25 },
   song:  { name: "Bard's tune", color: '#ffb86b', color2: '#fff0d0', motif: 'notes', sound: 'lute', light: 0.7, flicker: 0.05, heals: true },
-  lantern: { name: 'Lantern breath', color: '#ffb967', color2: '#ffe7ad', motif: 'motes', amount: 0.25, sound: 'none', light: 0.78, flicker: 0.1, breath: true }
+  lantern: { name: 'Lantern breath', color: '#ffb967', color2: '#ffe7ad', motif: 'motes', amount: 0.25, sound: 'none', light: 0.78, flicker: 0.1, breath: true },
+  echo: { name: 'Borrowed echo', color: '#92bac9', color2: '#e6f8fd', motif: 'none', sound: 'none', light: 0.5, flicker: 0, mark: 'echo' },
+  cinder: { name: 'Last ember', color: '#d46b42', color2: '#ffd29e', motif: 'none', sound: 'none', light: 0.45, flicker: 0.15, mark: 'cinder' },
+  compass: { name: 'Dust compass', color: '#c7a76a', color2: '#efdb9e', motif: 'none', sound: 'none', light: 0.4, flicker: 0, mark: 'compass' }
 };
 var TINTS = ['#ff7a2f', '#ffd66b', '#8fe07a', '#7cf5c8', '#8fd8ff', '#a99bff', '#f59ac0', '#e8dcc0',
   '#e5484d', '#e056c1', '#c77dff', '#4f8cff', '#2fc4b2', '#c8e34a', '#d8b070', '#ffffff'];

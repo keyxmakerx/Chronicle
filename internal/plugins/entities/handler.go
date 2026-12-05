@@ -125,6 +125,7 @@ type Handler struct {
 	systemSearcher     SystemSearcher
 	memberLister       MemberLister
 	sheetChanges       *SheetChangeService
+	sheetHistory       *SheetHistoryService // Optional; see sheet_history_handler.go.
 	eraPages           EraPages
 	fieldWords         FieldWords    // Optional: homebrew rules and local words; see field_kinds.go.
 	fieldCalendar      FieldCalendar // Optional: the campaign calendar for date fields; see field_dates.go.
@@ -134,6 +135,9 @@ type Handler struct {
 	charLists          CharacterListManager
 	heroPlanner        HeroPlanner
 	heroChanges        *HeroChangeService
+	// levelHold keeps class and level from being written here while Foundry holds
+	// the hero's level-up; nil leaves every write open.
+	levelHold *LevelUpHoldService
 	visitorPlanner     VisitorPlanner
 	heroTerms          HeroTermsReader
 	heroRules          HeroRules
@@ -712,6 +716,11 @@ func (h *Handler) Show(c *echo.Context) error {
 	// Create lands here with ?write=1 and the text opens ready to type.
 	if c.QueryParam(startWritingParam) == "1" {
 		c.SetRequest(c.Request().WithContext(withStartWriting(c.Request().Context())))
+	}
+	// The Sheet history button shows only to someone the drawer would open for.
+	if h.sheetHistory != nil {
+		_, shErr := h.sheetHistoryFor(c.Request().Context(), p.cc, p.entity, p.userID)
+		c.SetRequest(c.Request().WithContext(withSheetHistoryOn(c.Request().Context(), shErr == nil)))
 	}
 	// The page's tags, connections, words and attributes arrive with it, so
 	// nothing lands late and pushes the text down. Built from the viewer
@@ -2104,12 +2113,25 @@ func (h *Handler) ReorderSidebarNodeAPI(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request")
 	}
-	if err := h.folderInCampaign(c.Request().Context(), cc.Campaign.ID, req.ParentID); err != nil {
-		return err
+	// An empty parent is the top level, stored as NULL like every other
+	// top-level folder.
+	if req.ParentID != nil && *req.ParentID == "" {
+		req.ParentID = nil
 	}
-
-	if err := h.sidebarNodeRepo.UpdateParent(c.Request().Context(), nodeID, cc.Campaign.ID, req.ParentID); err != nil {
-		return apperror.NewInternal(fmt.Errorf("updating node parent: %w", err))
+	// The folder service refuses a parent in another category and a move
+	// into the folder's own sub-tree, either of which hides folders from the
+	// sidebar. Two open tabs can each send a move the other's tree allowed.
+	if h.folders != nil {
+		if err := h.folders.MoveFolder(c.Request().Context(), cc.Campaign.ID, nodeID, req.ParentID); err != nil {
+			return err
+		}
+	} else {
+		if err := h.folderInCampaign(c.Request().Context(), cc.Campaign.ID, req.ParentID); err != nil {
+			return err
+		}
+		if err := h.sidebarNodeRepo.UpdateParent(c.Request().Context(), nodeID, cc.Campaign.ID, req.ParentID); err != nil {
+			return apperror.NewInternal(fmt.Errorf("updating node parent: %w", err))
+		}
 	}
 
 	// Dense re-sequence the moved node's new sibling set (same campaign, entity
@@ -2597,6 +2619,20 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 	}
 	if err := h.requirePlayerCanView(c, cc, entity); err != nil {
 		return err
+	}
+	// Class and level stay with the side levelling the hero up: a write from
+	// here is refused while Foundry holds it.
+	if h.levelHold != nil {
+		written := fieldsPatch
+		if body.FieldsPatch == nil {
+			written = body.FieldsData
+		}
+		held, herr := h.levelHold.GuardKeys(c.Request().Context(), entity, LeaseChronicle, written)
+		if herr != nil {
+			slog.Warn("level-up hold unreadable; write allowed", slog.String("entity_id", entityID), slog.Any("error", herr))
+		} else if len(held) > 0 {
+			return apperror.NewConflict("This hero is being levelled up in Foundry, so class and level can't be changed here until that is finished or cancelled.")
+		}
 	}
 
 	// A claimed owner's pick of an ask-first entry is not written: it waits for
@@ -4287,8 +4323,8 @@ func isHTMX(c *echo.Context) bool {
 // Used for cache invalidation when entity data changes.
 func (h *Handler) invalidateCachePattern(ctx context.Context, pattern string) {
 	iter := h.cache.Scan(ctx, 0, pattern, 100).Iterator()
-	for iter.Next(ctx) {
-		h.cache.Del(ctx, iter.Val())
+	for key := range iter.Vals(ctx) {
+		h.cache.Del(ctx, key)
 	}
 	if err := iter.Err(); err != nil {
 		slog.Error("failed to invalidate cache", slog.String("pattern", pattern), slog.Any("error", err))

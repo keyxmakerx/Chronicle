@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/database"
@@ -1903,7 +1904,7 @@ func (r *entityRepository) Search(ctx context.Context, campaignID, query string,
 	// A query of nothing but operators leaves MATCH no word, and it rejects a
 	// bare "*", so that one is matched as a run, like a short query.
 	cleaned := stripFTOperators(query)
-	fulltext := len(query) >= 4 && cleaned != ""
+	fulltext := fulltextLongEnough(query) && cleaned != ""
 	if fulltext {
 		nameCondition = "MATCH(e.name) AGAINST(? IN BOOLEAN MODE)"
 		nameArg = cleaned + "*"
@@ -2687,6 +2688,14 @@ var ftOperatorReplacer = strings.NewReplacer(
 	"+", " ", "-", " ", ">", " ", "<", " ",
 	"(", " ", ")", " ", "~", " ", "*", " ", "\"", " ", "@", " ",
 )
+
+// fulltextLongEnough says a query is long enough to match with FULLTEXT.
+// It counts characters, not bytes: two Cyrillic letters are four bytes but
+// one word too short for the FULLTEXT index (innodb_ft_min_token_size is 3),
+// so matching them there finds nothing that LIKE would find.
+func fulltextLongEnough(query string) bool {
+	return utf8.RuneCountInString(query) >= 4
+}
 
 // stripFTOperators returns the query's words, single-spaced, with FULLTEXT
 // boolean operators taken out. It is empty when the query held nothing else.

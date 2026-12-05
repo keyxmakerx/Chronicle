@@ -25,6 +25,9 @@ func (h *Handler) SetHeroPlanner(p HeroPlanner) { h.heroPlanner = p }
 // it every hero is open and no change rings the Directors' bell.
 func (h *Handler) SetHeroChanges(s *HeroChangeService) { h.heroChanges = s }
 
+// SetLevelUpHold wires the level-up hold; unset, no write is held.
+func (h *Handler) SetLevelUpHold(s *LevelUpHoldService) { h.levelHold = s }
+
 // heroTarget works out the page type a new hero becomes for this viewer and
 // whether they may make one. A player's hero must be a type they may claim.
 func (h *Handler) heroTarget(c *echo.Context, cc *campaigns.CampaignContext) (*EntityType, heroAccess, error) {
@@ -232,6 +235,7 @@ func (h *Handler) HeroPlanAPI(c *echo.Context) error {
 		return err
 	}
 	h.addHeroAbout(c, cc, plan)
+	plan.LevelAsks = heroLevelAsks(c.Request().Context(), h.heroStart, cc.Campaign.ID, auth.GetUserID(c), plan)
 	plan.CanPin = cc.CanAuthorDmOnly() && !plan.Practice && !plan.Tryout
 	return c.JSON(http.StatusOK, plan)
 }
@@ -288,7 +292,9 @@ func (h *Handler) CreateHero(c *echo.Context) error {
 	}
 
 	userID := auth.GetUserID(c)
-	addHeroStart(c.Request().Context(), h.heroStart, cc.Campaign.ID, userID, fields, 1)
+	if err := addHeroStart(c.Request().Context(), h.heroStart, cc.Campaign.ID, userID, fields, 1, req.LevelPicks); err != nil {
+		return err
+	}
 	var owner *string
 	if access.ForSelf {
 		owner = &userID

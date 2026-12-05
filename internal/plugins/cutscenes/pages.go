@@ -176,15 +176,6 @@ func endingOnChange() templ.ComponentScript {
 	return inline("cswEnding", `(function(b){var f=b.closest('form');if(!f){return;}var a=f.querySelector('[data-csw-after]');var on=f.querySelector('input[name=end_kind][value=auto]');if(a&&on){a.hidden=!on.checked;}})(this)`)
 }
 
-// bgKindOnChange shows the background's Look picker only for the kind that
-// has looks. The hidden picker still posts; the server drops a look on a kind
-// without looks, so a hidden choice never reaches the scene.
-// The background is two pickers, what it is and how it arrives: the arrival
-// and its time only mean something on black.
-func bgKindOnChange() templ.ComponentScript {
-	return inline("cswBgKind", `(function(s){var f=s.closest('form');if(!f){return;}var k=f.querySelector('[name=bg_kind]'),a=f.querySelector('[name=bg_in]');if(!k||!a){return;}var black=k.value!==`+jsStr(BackgroundNone)+`;f.querySelectorAll('[data-csw-bg-in]').forEach(function(e){e.hidden=!black;});var l=f.querySelector('[data-csw-bg-look]');if(l){l.hidden=!black||a.value!==`+jsStr(ArriveFallAsleep)+`;}var t=f.querySelector('[data-csw-bg-sec]');if(t){t.hidden=!black||a.value===`+jsStr(ArriveCut)+`;}})(this)`)
-}
-
 // ovKindOnChange does the same for one layer on top: only an eye has looks
 // and a pupil. A colour still at some kind's own default moves to the new
 // kind's, so rain picked over an eye isn't green; a colour the Director

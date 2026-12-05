@@ -23,9 +23,8 @@
   // internal/plugins/calendar/model.go so a recurring event's occurrence
   // days, the weekday grid column and moon phase can never disagree with
   // the server. dayIndex mirrors Calendar.absDayIndex exactly (a
-  // real-time calendar's Gregorian JDN; the leap-unaware linear counter
-  // for year <= 0, where AbsoluteDay's leap term is undefined; the
-  // leap-aware absoluteDay otherwise) and is the one day counter every
+  // real-time calendar's Gregorian JDN, the leap-aware absoluteDay
+  // otherwise) and is the one day counter every
   // caller here goes through — recurrence base/target, the weekday
   // column, span containment, past/today comparison — the same
   // reconciliation Calendar.absDayIndex's own doc comment describes
@@ -78,16 +77,6 @@
       return days;
     },
 
-    // constLenDayIndex mirrors Calendar.linearDayIndex (model.go): a
-    // constant-length counter (no leap adjustment at all), month 1-based —
-    // dayIndex's fallback for year <= 0, see its own doc comment.
-    constLenDayIndex: function (cal, year, month1, day) {
-      var months = cal.months || [];
-      var abs = year * CalDate.yearLength(cal);
-      for (var i = 0; i < month1 - 1 && i < months.length; i++) abs += months[i].days;
-      return abs + day;
-    },
-
     leapExtraDays: function (cal) {
       var total = 0;
       (cal.months || []).forEach(function (m) { total += (m.leap_year_days || 0); });
@@ -102,6 +91,18 @@
       return Math.floor((year - 1 - r) / e) + 1;
     },
 
+    // leapYearsFrom mirrors Calendar.leapYearsFrom: the leap years in
+    // [year, 0) for a negative year, counted on -year so every division is
+    // on non-negative operands.
+    leapYearsFrom: function (cal, year) {
+      var e = cal.leap_year_every;
+      if (!e || e <= 0 || year >= 0) return 0;
+      var s = CalDate.mod(e - CalDate.mod(cal.leap_year_offset, e), e), n = -year;
+      if (s === 0) return Math.floor(n / e);
+      if (n < s) return 0;
+      return Math.floor((n - s) / e) + 1;
+    },
+
     // absoluteDay mirrors Calendar.AbsoluteDay: leap-aware, and dayIndex's
     // count for every year after 0. Moon phases go through dayIndex, like
     // weekdays, because a real-time calendar's real Moon is anchored to the
@@ -112,6 +113,12 @@
         total = year * CalDate.yearLength(cal);
         var extra = CalDate.leapExtraDays(cal);
         if (extra) total += extra * CalDate.leapYearsBefore(cal, year);
+      } else if (year < 0) {
+        // Counts backwards from year 0, so a negative year is not folded
+        // onto year 0 (the game-night real dates read this).
+        total = year * CalDate.yearLength(cal);
+        var back = CalDate.leapExtraDays(cal);
+        if (back) total -= back * CalDate.leapYearsFrom(cal, year);
       }
       var months = cal.months || [];
       for (var i = 0; i < month1 - 1 && i < months.length; i++) total += CalDate.monthDays(cal, i, year);
@@ -131,16 +138,14 @@
     },
 
     // dayIndex mirrors Calendar.absDayIndex exactly: the real-time branch
-    // (JDN) for a real-time-tracked calendar; constLenDayIndex (leap-unaware)
-    // for year <= 0, where AbsoluteDay's leap term is undefined (its own doc
-    // comment: "a negative or zero year contributes nothing"); the leap-aware
-    // absoluteDay for every other year. Every caller that needs "the" day
+    // (JDN) for a real-time-tracked calendar, the leap-aware absoluteDay for
+    // every other, which counts through year 0 and negative years one day at
+    // a time. Every caller that needs "the" day
     // counter (recurrence base/target, the weekday column, span containment,
     // past/today comparison) goes through this, so none of them can drift
     // from what the server computes across an elapsed leap year.
     dayIndex: function (cal, year, month1, day) {
       if (CalDate.usesRealTime(cal)) return CalDate.gregorianJDN(year, month1, day);
-      if (year <= 0) return CalDate.constLenDayIndex(cal, year, month1, day);
       return CalDate.absoluteDay(cal, year, month1, day);
     },
 
@@ -374,7 +379,7 @@
     },
 
     // weekRowIndex mirrors Calendar.weekRowIndex: grid week rows numbered
-    // continuously, whole years in closed form, years <= 0 common-year only.
+    // continuously, whole years in closed form, negative years counted back.
     weekRowIndex: function (cal, year, month1, day) {
       var months = cal.months || [], common = 0, leap = 0, i;
       for (i = 0; i < months.length; i++) {
@@ -384,6 +389,7 @@
       }
       var total = year * common;
       if (year > 0) total += (leap - common) * CalDate.leapYearsBefore(cal, year);
+      else if (year < 0) total -= (leap - common) * CalDate.leapYearsFrom(cal, year);
       for (i = 0; i < month1 - 1 && i < months.length; i++) total += CalDate.monthRows(cal, i, CalDate.monthDays(cal, i, year));
       return total + Math.floor((day - 1) / (cal.weekdays || []).length);
     },
@@ -548,7 +554,7 @@
   // tests; the real today is the viewer's own.
   function realAnchor(cal, now) {
     if (CalDate.usesRealTime(cal)) return null;
-    if (!cal.current_year || !cal.current_month || !cal.current_day) return null;
+    if (cal.current_year == null || !cal.current_month || !cal.current_day) return null;
     var t = new Date(now == null ? Date.now() : now);
     return { abs: CalDate.absoluteDay(cal, cal.current_year, cal.current_month, cal.current_day), ms: Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) };
   }

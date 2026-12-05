@@ -20,13 +20,19 @@ type ShopFront struct {
 	// Facade names a drawn building from the fixed list; "" builds the front
 	// from the style, awning and sign settings below.
 	Facade string `json:"facade,omitempty"`
-	Style  string `json:"style"`
-	Colour string `json:"colour"`
-	Trim   string `json:"trim,omitempty"`
+	// Architecture builds the front from parts (footprint, roof, windows,
+	// door, walls, rooftop feature); nil keeps the classic front. A drawn
+	// Facade takes precedence while set, and these settings are kept.
+	Architecture *ShopFrontArchitecture `json:"architecture,omitempty"`
+	Style        string                 `json:"style"`
+	Colour       string                 `json:"colour"`
+	Trim         string                 `json:"trim,omitempty"`
 	// Awning is "none", "plain" or "stripe"; AwningColour colours it.
 	Awning       string `json:"awning"`
 	AwningColour string `json:"awningColour,omitempty"`
-	// Sign is how the name hangs: a swinging board, a fascia board or a banner.
+	// Sign is how the name is shown: a swinging board, a fascia board or a
+	// banner; carved, trade, lettered and window are drawn only on a front
+	// built from parts, and the classic front shows the nearest of the three.
 	Sign string `json:"sign"`
 	// Words replaces the shop's name on the sign; "" uses the name.
 	Words string `json:"words,omitempty"`
@@ -43,6 +49,17 @@ type ShopFront struct {
 	ClosedNote string `json:"closedNote,omitempty"`
 }
 
+// ShopFrontArchitecture is a storefront built from parts, each from a fixed
+// list. Feature is optional so fronts saved before it existed still load.
+type ShopFrontArchitecture struct {
+	Layout  string `json:"layout"`
+	Roof    string `json:"roof"`
+	Windows string `json:"windows"`
+	Entry   string `json:"entry"`
+	Masonry string `json:"masonry"`
+	Feature string `json:"feature,omitempty"`
+}
+
 const (
 	// maxShopFrontBytes caps the request body; a valid front is well under it.
 	maxShopFrontBytes = 2048
@@ -54,11 +71,17 @@ const (
 var (
 	shopFrontStyles  = setOf("timber", "stone", "plaster", "painted")
 	shopFrontAwnings = setOf("none", "plain", "stripe")
-	shopFrontSigns   = setOf("hang", "board", "banner")
+	shopFrontSigns   = setOf("hang", "board", "banner", "carved", "trade", "lettered", "window")
 	shopFrontWares   = setOf("bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb")
 	shopFrontIcons   = setOf("", "bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb")
 	shopFrontFacades = setOf("", "bridgekeeper-s-kitchen", "flood-bell-station", "night-parcel-office", "quiet-foundry", "rooftop-seed-bank", "salt-archive", "shutter-theatre", "skyline-survey-house", "the-returning-well", "threefold-bathhouse")
 	shopFrontClosed  = setOf("shutters", "curtains", "boards", "board", "dark")
+	shopFrontLayouts = setOf("market", "canal", "corner")
+	shopFrontRoofs   = setOf("hipped", "gable", "parapet")
+	shopFrontWindows = setOf("sash", "leaded", "plate")
+	shopFrontEntries = setOf("arch", "square", "double")
+	shopFrontMasonry = setOf("sandstone", "brick", "limewash", "timber")
+	shopFrontFeature = setOf("", "chimney", "bell", "glasshouse", "flags", "steam")
 	hexColour        = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
 
@@ -104,6 +127,22 @@ func (f *ShopFront) validate() error {
 		return bad("unknown sign picture")
 	case !shopFrontClosed[f.Closed]:
 		return bad("unknown closed look")
+	}
+	if a := f.Architecture; a != nil {
+		switch {
+		case !shopFrontLayouts[a.Layout]:
+			return bad("unknown storefront layout")
+		case !shopFrontRoofs[a.Roof]:
+			return bad("unknown storefront roof")
+		case !shopFrontWindows[a.Windows]:
+			return bad("unknown storefront windows")
+		case !shopFrontEntries[a.Entry]:
+			return bad("unknown storefront entry")
+		case !shopFrontMasonry[a.Masonry]:
+			return bad("unknown storefront masonry")
+		case !shopFrontFeature[a.Feature]:
+			return bad("unknown rooftop feature")
+		}
 	}
 	f.Colour = strings.ToLower(f.Colour)
 	if !hexColour.MatchString(f.Colour) {

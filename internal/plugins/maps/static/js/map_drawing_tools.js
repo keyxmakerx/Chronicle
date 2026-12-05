@@ -602,8 +602,11 @@
         if (!drawing) return;
         drawing = false;
         map.dragging.enable();
-        if (currentPoints.length >= 2) {
-          saveDrawing('freehand', currentPoints).then(function (d) {
+        // Thinned like the highlighter: the server's limit is on the points'
+        // JSON size, which a long stroke can exceed.
+        var stroke = Ann ? Ann.fitStroke(currentPoints) : currentPoints;
+        if (stroke.length >= 2) {
+          saveDrawing('freehand', stroke).then(function (d) {
             if (currentShape) map.removeLayer(currentShape);
             currentShape = null;
             addSaved(d);

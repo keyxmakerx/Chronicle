@@ -89,3 +89,35 @@ func TestReportRoll(t *testing.T) {
 		}
 	})
 }
+
+func (f *fakeRolls) Look(_ context.Context, campaignID string) (RollLook, error) {
+	f.gotCampaign = campaignID
+	return RollLook{DiceSet: "ember", DiceColour: "ash"}, nil
+}
+
+// The module's Dice So Nice "Sync with Chronicle" reads this route with its
+// key; without it every read was a 404 and the dice never followed the pick.
+func TestRollSettings(t *testing.T) {
+	t.Run("not wired is 404", func(t *testing.T) {
+		h := NewAPIHandler(nil, nil, nil, nil)
+		c, _ := dmScreenContext(http.MethodGet, "", 5)
+		if got := dmStatusOf(t, h.RollSettings(c)); got != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", got)
+		}
+	})
+	t.Run("answers the set and colour under the settings page's keys", func(t *testing.T) {
+		h, rolls := NewAPIHandler(nil, nil, nil, nil), &fakeRolls{}
+		h.SetRolls(rolls, fakeRollPlayers{})
+		c, rec := dmScreenContext(http.MethodGet, "", 5)
+		if err := h.RollSettings(c); err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out["diceSet"] != "ember" || out["diceColour"] != "ash" || len(out) != 2 {
+			t.Fatalf("body = %v", out)
+		}
+	})
+}

@@ -836,22 +836,23 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 	var result []campaigns.ExportSession
 	for _, sess := range allSessions {
 		es := campaigns.ExportSession{
-			Name:               sess.Name,
-			Summary:            sess.Summary,
-			Notes:              sess.Notes,
-			NotesHTML:          sess.NotesHTML,
-			Recap:              sess.Recap,
-			RecapHTML:          sess.RecapHTML,
-			ScheduledDate:      sess.ScheduledDate,
-			ScheduledTime:      sess.ScheduledTime,
-			CalendarYear:       sess.CalendarYear,
-			CalendarMonth:      sess.CalendarMonth,
-			CalendarDay:        sess.CalendarDay,
-			Status:             sess.Status,
-			IsRecurring:        sess.IsRecurring,
-			RecurrenceType:     sess.RecurrenceType,
-			RecurrenceInterval: sess.RecurrenceInterval,
-			SortOrder:          sess.SortOrder,
+			Name:                 sess.Name,
+			Summary:              sess.Summary,
+			Notes:                sess.Notes,
+			NotesHTML:            sess.NotesHTML,
+			Recap:                sess.Recap,
+			RecapHTML:            sess.RecapHTML,
+			ScheduledDate:        sess.ScheduledDate,
+			ScheduledTime:        sess.ScheduledTime,
+			CalendarYear:         sess.CalendarYear,
+			CalendarMonth:        sess.CalendarMonth,
+			CalendarDay:          sess.CalendarDay,
+			Status:               sess.Status,
+			IsRecurring:          sess.IsRecurring,
+			RecurrenceType:       sess.RecurrenceType,
+			RecurrenceInterval:   sess.RecurrenceInterval,
+			RecurrenceDayOfMonth: sess.RecurrenceDayOfMonth,
+			SortOrder:            sess.SortOrder,
 		}
 
 		// Session entities.
@@ -2688,16 +2689,17 @@ type sessionImportAdapter struct {
 func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, userID string, data []campaigns.ExportSession, idMap *campaigns.IDMap, report *campaigns.ImportReport) error {
 	for _, sess := range data {
 		newSession, err := a.svc.CreateSession(ctx, campaignID, sessions.CreateSessionInput{
-			Name:               sess.Name,
-			ScheduledDate:      sess.ScheduledDate,
-			ScheduledTime:      sess.ScheduledTime,
-			CalendarYear:       sess.CalendarYear,
-			CalendarMonth:      sess.CalendarMonth,
-			CalendarDay:        sess.CalendarDay,
-			IsRecurring:        sess.IsRecurring,
-			RecurrenceType:     sess.RecurrenceType,
-			RecurrenceInterval: sess.RecurrenceInterval,
-			CreatedBy:          userID,
+			Name:                 sess.Name,
+			ScheduledDate:        sess.ScheduledDate,
+			ScheduledTime:        sess.ScheduledTime,
+			CalendarYear:         sess.CalendarYear,
+			CalendarMonth:        sess.CalendarMonth,
+			CalendarDay:          sess.CalendarDay,
+			IsRecurring:          sess.IsRecurring,
+			RecurrenceType:       sess.RecurrenceType,
+			RecurrenceInterval:   sess.RecurrenceInterval,
+			RecurrenceDayOfMonth: sess.RecurrenceDayOfMonth,
+			CreatedBy:            userID,
 		})
 		if err != nil {
 			slog.Warn("import: create session failed", slog.String("name", sess.Name), slog.Any("error", err))

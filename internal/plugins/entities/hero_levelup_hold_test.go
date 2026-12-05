@@ -158,3 +158,56 @@ func TestReleaseLeavesAHoldTakenInBetween(t *testing.T) {
 		t.Fatal("a hold taken in between must survive a delete of the old one")
 	}
 }
+
+func TestGuardKeysRefusesClassAndLevelFromTheSideThatDoesNotHold(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	st := &fakeLeaseStore{row: &LevelUpLease{Side: LeaseChronicle, UserID: "p1", ExpiresAt: now.Add(time.Minute)}}
+	s := holdSvc(st, now)
+	hero := heroOwnedBy("p1")
+	patch := map[string]any{"level": 4, "class": "Fury", "stamina": 30}
+
+	held, err := s.GuardKeys(context.Background(), hero, LeaseFoundry, patch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(held) != 2 || held["level"] == "" || held["class"] == "" {
+		t.Fatalf("Foundry must be refused class and level while Chronicle holds, got %v", held)
+	}
+	if _, ok := held["stamina"]; ok {
+		t.Fatal("other fields are never held by the level-up hold")
+	}
+	if held, _ := s.GuardKeys(context.Background(), hero, LeaseChronicle, patch); len(held) != 0 {
+		t.Fatalf("the holding side may write, got %v", held)
+	}
+}
+
+func TestGuardKeysLetsEverythingThroughWhenFreeOrLapsed(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	hero := heroOwnedBy("p1")
+	patch := map[string]any{"level": 4}
+	if held, _ := holdSvc(&fakeLeaseStore{}, now).GuardKeys(context.Background(), hero, LeaseFoundry, patch); len(held) != 0 {
+		t.Fatalf("a free hero holds nothing, got %v", held)
+	}
+	lapsed := &fakeLeaseStore{row: &LevelUpLease{Side: LeaseChronicle, UserID: "p1", ExpiresAt: now.Add(-time.Second)}}
+	if held, _ := holdSvc(lapsed, now).GuardKeys(context.Background(), hero, LeaseFoundry, patch); len(held) != 0 {
+		t.Fatalf("a lapsed hold holds nothing, got %v", held)
+	}
+	if held, _ := holdSvc(&fakeLeaseStore{row: &LevelUpLease{Side: LeaseChronicle, UserID: "p1", ExpiresAt: now.Add(time.Minute)}}, now).GuardKeys(context.Background(), hero, LeaseFoundry, map[string]any{"stamina": 3}); len(held) != 0 {
+		t.Fatalf("a patch without class or level is untouched, got %v", held)
+	}
+}
+
+func TestGuardKeysIgnoresAValueTheHeroAlreadyHas(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	st := &fakeLeaseStore{row: &LevelUpLease{Side: LeaseChronicle, UserID: "p1", ExpiresAt: now.Add(time.Minute)}}
+	hero := heroOwnedBy("p1")
+	hero.FieldsData = map[string]any{"level": float64(3), "class": "Fury"}
+	held, _ := holdSvc(st, now).GuardKeys(context.Background(), hero, LeaseFoundry, map[string]any{"level": 3, "class": "Fury", "stamina": 9})
+	if len(held) != 0 {
+		t.Fatalf("an unchanged class and level are not a write, got %v", held)
+	}
+	held, _ = holdSvc(st, now).GuardKeys(context.Background(), hero, LeaseFoundry, map[string]any{"level": 4, "class": "Fury"})
+	if len(held) != 1 || held["level"] == "" {
+		t.Fatalf("only the changed key is held, got %v", held)
+	}
+}

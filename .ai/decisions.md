@@ -1365,3 +1365,20 @@ Also under this ADR: the partial-update contract test only recognised structs na
 - A plate is a download (about 330 KB for the fire) and its motion is fixed; a live recipe is a few KB but costs the device more.
 - The Foundry module will need its own copy of the engine, kept identical by a guard as the cut scene engine is.
 - Speed on real devices is unmeasured: everything so far was drawn in software.
+
+## ADR-082: A save point copies a campaign's rows table by table, read from the schema, outside the plugins' own services
+
+**Status:** Accepted; operator decision on whole-campaign save points and going back (#3052).
+
+**Context:** The Director wants named save points that hold the whole campaign (pages, sheets, maps, calendar, shops and every later feature) and a way to put it all back. Asking every plugin to export and import its own rows would leave out any plugin that forgot, and a half-restored campaign is worse than none. Plugins otherwise reach each other only through service interfaces (T-B2).
+
+**Decision:**
+1. The history plugin reads which tables belong to a campaign from information_schema each time: every table with `campaign_id`, then tables reached from those by foreign key. Only the exceptions are listed by hand (`notSaved`, `keptAsIs`, `keptColumns`, `keptSettings` in `internal/plugins/history/plan.go`). It reads and writes those tables directly, the one sanctioned exception to T-B2, because the copy must be one consistent read and the restore one transaction.
+2. A new table with `campaign_id` that is neither saved nor listed fails `TestFreshDatabase_EveryPluginSchemaApplies`.
+3. Going back never changes access: members, invites, keys, co-DMs, removed members, per-thing permissions and every row's visibility stay as they are now. People's own notes and pictures stay as they are.
+4. Rows outside the copy that point at rows going back removed are settled by their foreign key's own delete rule (CASCADE deletes, SET NULL clears), one level deep, in the same transaction.
+5. The campaign is closed while it goes back by an in-process gate; the pause is per process, so a deploy running two instances at once has no gate on the other.
+
+**Consequences:**
+- A new plugin's tables are saved with no work; a plugin whose table holds access or a personal choice adds it to `notSaved`.
+- Pictures (files on disk) and rows of excluded tables pointing at things going back brought back are not reconciled.

@@ -3,7 +3,9 @@ package tags
 import (
 	"context"
 	"errors"
+	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -714,4 +716,74 @@ func TestSetEntityTagsVisible_DmOnly(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Names that reduce to the same slug are different tags: each gets its own
+// numbered slug, while the same name twice is still a conflict.
+func TestCreate_SlugCollisions(t *testing.T) {
+	existing := []Tag{
+		{ID: 1, CampaignID: "camp-1", Name: "Эльф", Slug: "tag"},
+		{ID: 2, CampaignID: "camp-1", Name: "Hero!", Slug: "hero"},
+		{ID: 3, CampaignID: "camp-1", Name: "Hero?", Slug: "hero-2"},
+	}
+	tests := []struct {
+		name     string
+		in       string
+		wantSlug string
+		wantCode int
+	}{
+		{"second name with no Latin letters", "Дракон", "tag-2", 0},
+		{"third punctuation variant", "Hero.", "hero-3", 0},
+		{"free slug is kept", "Villain", "villain", 0},
+		{"same name, other case", "hero!", "", http.StatusConflict},
+		{"name too long", strings.Repeat("я", tagNameMax+1), "", http.StatusBadRequest},
+		{"longest name fits", strings.Repeat("я", tagNameMax), "tag-2", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got *Tag
+			repo := &mockTagRepo{
+				listByCampaignFn: func(context.Context, string, bool) ([]Tag, error) { return existing, nil },
+				createFn:         func(_ context.Context, tag *Tag) error { got = tag; return nil },
+			}
+			_, err := newTestService(repo).Create(context.Background(), "camp-1", tt.in, "", false)
+			if tt.wantCode != 0 {
+				assertAppError(t, err, tt.wantCode)
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got.Slug != tt.wantSlug {
+				t.Fatalf("slug = %q, want %q", got.Slug, tt.wantSlug)
+			}
+		})
+	}
+}
+
+// Renaming a tag to its own name, or a case change of it, keeps its slug
+// rather than colliding with itself.
+func TestUpdate_RenameKeepsOwnSlug(t *testing.T) {
+	existing := []Tag{
+		{ID: 7, CampaignID: "camp-1", Name: "Hero", Slug: "hero"},
+		{ID: 8, CampaignID: "camp-1", Name: "Villain", Slug: "villain"},
+	}
+	var saved *Tag
+	repo := &mockTagRepo{
+		findByIDFn: func(context.Context, int) (*Tag, error) {
+			c := existing[0]
+			return &c, nil
+		},
+		listByCampaignFn: func(context.Context, string, bool) ([]Tag, error) { return existing, nil },
+		updateFn:         func(_ context.Context, tag *Tag) error { saved = tag; return nil },
+	}
+	svc := newTestService(repo)
+	if _, err := svc.Update(context.Background(), 7, UpdateTagInput{Name: "HERO"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if saved.Slug != "hero" {
+		t.Fatalf("slug = %q, want hero", saved.Slug)
+	}
+	_, err := svc.Update(context.Background(), 7, UpdateTagInput{Name: "villain"})
+	assertAppError(t, err, http.StatusConflict)
 }

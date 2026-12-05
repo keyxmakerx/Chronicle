@@ -11,8 +11,12 @@
  *    Another kind of thing (a game night) adds &kind=<kind>, on whichever
  *    campaign page its delete lands, and restores through the Trash's
  *    route for that kind.
- * 3. A page opened at #history (the sidebar's Page history) loads its History
- *    panel into the slot under the header, as the History button does.
+ * 3. A page opened at #history (the sidebar's Page history) opens the History
+ *    side bar on the page's words, as the History button does.
+ * 4. Sheet history: a page opened at #sheet-history (where a put-back lands)
+ *    opens the side bar on the sheet's changes.
+ * 5. The History side bar (either drawer): its close button and Escape close
+ *    it, it takes focus as it opens, and only one is open at a time.
  */
 (function () {
   'use strict';
@@ -92,13 +96,58 @@
     // Seen once: a reload or Back must not reopen what was closed.
     history.replaceState(history.state, '', window.location.pathname + window.location.search);
     window.htmx.ajax('GET', m[1] + '/history', { target: slot });
-    slot.scrollIntoView({ block: 'nearest' });
   }
+
+  // Sheet history: a put-back reloads the page with #sheet-history (and how
+  // many parts were left because they changed again, or couldn't be set),
+  // which opens the drawer.
+  function openSheetHistory() {
+    if (window.location.hash !== '#sheet-history') return;
+    var slot = document.getElementById('sheet-history-slot');
+    var base = slot && slot.getAttribute('data-sheet-history-url');
+    if (!slot || !base || !window.htmx) return;
+    var params = new URLSearchParams(window.location.search);
+    var note = new URLSearchParams();
+    var skipped = parseInt(params.get('sheet_skipped') || '', 10);
+    var held = parseInt(params.get('sheet_held') || '', 10);
+    if (skipped > 0) note.set('skipped', String(skipped));
+    if (held > 0) note.set('held', String(held));
+    params.delete('sheet_skipped');
+    params.delete('sheet_held');
+    params.delete('sheet_put');
+    var rest = params.toString(), q = note.toString();
+    history.replaceState(history.state, '', window.location.pathname + (rest ? '?' + rest : ''));
+    window.htmx.ajax('GET', base + (q ? '?' + q : ''), { target: slot });
+  }
+
+  function closeHistory() {
+    [].forEach.call(document.querySelectorAll('.shx'), function (d) { d.remove(); });
+  }
+
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-shx-close]')) closeHistory();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.querySelector('.shx') && !e.defaultPrevented) closeHistory();
+  });
+  // The side bar takes focus as it opens, so a keyboard reader lands in it,
+  // and a newly opened one closes any other. A tab or a picked version swaps
+  // the drawer in place and keeps focus where it was.
+  document.addEventListener('htmx:afterSwap', function (e) {
+    var slot = e.target;
+    if (!slot || (slot.id !== 'sheet-history-slot' && slot.id !== 'page-history-slot')) return;
+    var fresh = slot.querySelector('.shx');
+    if (!fresh) return;
+    [].forEach.call(document.querySelectorAll('.shx'), function (d) { if (d !== fresh) d.remove(); });
+    var x = fresh.querySelector('[data-shx-close]');
+    if (x) x.focus();
+  });
 
   function init() {
     localizeTimes(document);
     offerUndo();
     openHistory();
+    openSheetHistory();
   }
 
   if (document.readyState === 'loading') {
@@ -108,6 +157,7 @@
   }
   document.addEventListener('htmx:afterSwap', function (e) { localizeTimes(e.target); });
   // hx-boost navigation into the page list arrives without a page load.
-  document.addEventListener('htmx:afterSettle', function () { offerUndo(); openHistory(); });
+  document.addEventListener('htmx:afterSettle', function () { offerUndo(); openHistory(); openSheetHistory(); });
   window.addEventListener('hashchange', openHistory);
+  window.addEventListener('hashchange', openSheetHistory);
 })();

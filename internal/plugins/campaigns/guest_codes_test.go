@@ -2,6 +2,7 @@ package campaigns
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"testing"
@@ -16,6 +17,7 @@ type memGuestCodes struct {
 	byHash   map[string]*GuestCode
 	released []string
 	usedBy   map[string]string
+	moved    []string
 }
 
 func (m *memGuestCodes) Create(_ context.Context, gc *GuestCode, hash string) error {
@@ -55,6 +57,11 @@ func (m *memGuestCodes) Release(_ context.Context, id string) error {
 
 func (m *memGuestCodes) SetUsedBy(_ context.Context, id, userID string) error {
 	m.usedBy[id] = userID
+	return nil
+}
+
+func (m *memGuestCodes) MoveMembership(_ context.Context, campaignID, fromUserID, toUserID string) error {
+	m.moved = append(m.moved, campaignID+":"+fromUserID+"->"+toUserID)
 	return nil
 }
 
@@ -132,10 +139,15 @@ type guestCampaigns struct {
 	CampaignRepository
 	archived bool
 	members  map[string]Role
+	removed  []string
 }
 
 func (g *guestCampaigns) FindByID(_ context.Context, id string) (*Campaign, error) {
 	c := &Campaign{ID: id}
+	if len(g.removed) > 0 {
+		raw, _ := json.Marshal(CampaignSettings{RemovedMemberIDs: g.removed})
+		c.Settings = string(raw)
+	}
 	if g.archived {
 		now := time.Now()
 		c.ArchivedAt = &now
@@ -384,4 +396,36 @@ func TestGuestCodeVisit(t *testing.T) {
 	_ = svc.AdmitWithGuestCode(ctx, id3, "camp-1", "tal")
 	assertGuestErr(t, svc.EndVisit(ctx, "camp-1", id3), http.StatusNotFound)
 	assertGuestErr(t, svc.MakeVisitorPlayer(ctx, "camp-1", id3), http.StatusNotFound)
+}
+
+// Someone the owner removed is turned away by a guest code, a look-around
+// pass and a guest merge alike, as the join link turns them away.
+func TestGuestCodeRefusesRemovedMembers(t *testing.T) {
+	ctx := context.Background()
+	for _, days := range []int{0, 3} {
+		svc, repo, camps := newGuestCodeRig()
+		camps.removed = []string{"gone"}
+		fresh, _ := svc.Create(ctx, "camp-1", "owner", "", days)
+		id, campaignID, err := svc.ClaimGuestCode(ctx, fresh.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertGuestErr(t, svc.AdmitWithGuestCode(ctx, id, campaignID, "gone"), http.StatusForbidden)
+		if _, ok := camps.members["gone"]; ok || repo.usedBy[id] != "" {
+			t.Fatalf("days %d: removed person let in: members %v usedBy %v", days, camps.members, repo.usedBy)
+		}
+		if err := svc.AdmitWithGuestCode(ctx, id, campaignID, "someone-else"); err != nil {
+			t.Fatalf("days %d: %v", days, err)
+		}
+	}
+
+	svc, repo, camps := newGuestCodeRig()
+	camps.removed = []string{"gone"}
+	assertGuestErr(t, svc.MoveGuestMembership(ctx, "camp-1", "guest-1", "gone"), http.StatusForbidden)
+	if len(repo.moved) != 0 {
+		t.Fatalf("moved = %v", repo.moved)
+	}
+	if err := svc.MoveGuestMembership(ctx, "camp-1", "guest-1", "kept"); err != nil || len(repo.moved) != 1 {
+		t.Fatalf("merge into a full account: %v, moved %v", err, repo.moved)
+	}
 }

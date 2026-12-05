@@ -139,17 +139,14 @@ func buildForecastEntry(key []byte, calendarID string, date DayDate, lead int, r
 		shown = n[rng.Intn(len(n))]
 	}
 
-	// A wet sky is sure in proportion to confidence when it is the truth,
-	// and only as likely as the forecast is wrong when it is not; a dry-ish
-	// sky keeps a small chance of rain that grows as confidence falls.
+	// The chance is the forecast's own belief in what it shows, never a
+	// function of the truth: a missed wet forecast reads exactly like a right
+	// one, or the number would tell players which forecasts are wrong. A
+	// dry-ish sky keeps a small chance of rain that grows as confidence falls.
 	var chance int
 	switch shown {
 	case fcWet, fcSnow, fcStorm:
-		if shown == truth {
-			chance = roundTo10(conf * 100)
-		} else {
-			chance = roundTo10((1 - conf) * 100)
-		}
+		chance = roundTo10(conf * 100)
 	default:
 		chance = roundTo10((1 - conf) * 40)
 	}

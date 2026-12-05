@@ -177,3 +177,12 @@ test('lantern breath draws its breath of light, and a chosen colour carries into
   assert.equal(L.sound, 'none');
   assert.equal(typeof FX.Stage.prototype.breath, 'function');
 });
+test('the quiet marks draw as one stroke of light, and a chosen colour carries into them', () => {
+  for (const [look, mark] of [['echo', 'echo'], ['cinder', 'cinder'], ['compass', 'compass']]) {
+    const L = FX.resolve({ look, tint: '#8fd8ff' });
+    assert.equal(L.mark, mark);
+    assert.equal(L.motif, 'none', look + ' sprays no particles');
+    assert.equal(L.color, '#8fd8ff');
+  }
+  assert.equal(typeof FX.Stage.prototype.mark, 'function');
+});
