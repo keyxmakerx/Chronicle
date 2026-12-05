@@ -76,7 +76,7 @@
 
   function assets() {
     var t = document.getElementById('chronicle-token-maker-src'), a = {};
-    ['engine', 'css', 'previews', 'cutout', 'smart-worker', 'smart-ort', 'smart-mjs', 'smart-wasm', 'smart-model'].forEach(function (k) {
+    ['engine', 'css', 'stage', 'stage-css', 'previews', 'cutout', 'smart-worker', 'smart-ort', 'smart-mjs', 'smart-wasm', 'smart-model'].forEach(function (k) {
       var v = t && t.getAttribute('data-' + k);
       a[k] = v && STATIC_URL.test(v) && v.indexOf('..') === -1 ? v : '';
     });
@@ -569,6 +569,13 @@
     var all = bgAnswers();
     for (var i = 0; i < all.length; i++) if (all[i] && all[i].k === key) return all[i];
     return null;
+  }
+  // The stage records the same per-picture answer, so either tool repeats it.
+  function bgSet(key, answer) {
+    if (!key) return;
+    var all = bgAnswers().filter(function (a) { return a && a.k !== key; });
+    all.unshift(answer === 'remove' ? { k: key, a: 'remove', s: 'medium' } : { k: key, a: 'keep' });
+    try { localStorage.setItem(STORE_BG, JSON.stringify(all.slice(0, 100))); } catch (e) { /* private window */ }
   }
   function bgRemember(st) {
     if (!st.bgKey) return;
@@ -1355,12 +1362,12 @@
   // Frame i of the loop at t = i / fps. The last LOOP_FADE seconds are drawn
   // past the loop's end and blended over its first LOOP_FADE seconds, so the
   // last frame leads straight into the first without a jump.
-  function loopFrame(st, g, a, b, i) {
-    var t = i / LOOP_FPS, n = g.canvas.width, o = opts(st, t, false);
+  function loopFrame(optsAt, g, a, b, i) {
+    var t = i / LOOP_FPS, n = g.canvas.width, o = optsAt(t);
     o.mode = 'token'; o.aspect = 1;
     g.clearRect(0, 0, n, n);
     if (t >= LOOP_FADE) { F.render(g, n, n, o); return; }
-    var w = t / LOOP_FADE, o2 = opts(st, t + LOOP_S, false);
+    var w = t / LOOP_FADE, o2 = optsAt(t + LOOP_S);
     o2.mode = 'token'; o2.aspect = 1;
     F.render(a.getContext('2d'), n, n, o);
     F.render(b.getContext('2d'), n, n, o2);
@@ -1370,7 +1377,7 @@
   }
 
   // Records one try at a size; resolves a Blob, or rejects with why.
-  function recordOnce(st, type, px, bps) {
+  function recordOnce(optsAt, type, px, bps) {
     return new Promise(function (resolve, reject) {
       var c = document.createElement('canvas'), sa = document.createElement('canvas'), sb = document.createElement('canvas');
       c.width = c.height = sa.width = sa.height = sb.width = sb.height = px;
@@ -1391,7 +1398,7 @@
         if (dead) return;
         try {
           if (i >= total) { rec.stop(); return; }
-          loopFrame(st, g, sa, sb, i);
+          loopFrame(optsAt, g, sa, sb, i);
           if (track && track.requestFrame) track.requestFrame();
         } catch (e) { dead = true; try { rec.stop(); } catch (x) { /* already stopped */ } reject(new Error('record')); return; }
         i++;
@@ -1407,15 +1414,16 @@
     });
   }
 
-  // The loop, or null with a plain reason. The frame animates on its own clock
-  // here, whatever the preview's Calm or Off setting says.
-  function recordLoop(st) {
-    var type = recorderType(), keep = st.playing, k = 0;
+  // The loop, or null with a plain reason. optsAt(t) gives the render options
+  // at t seconds; keep is the preview's own motion, put back afterwards. The
+  // frame animates on its own clock here, whatever Calm or Off says.
+  function recordLoopWith(optsAt, keep) {
+    var type = recorderType(), k = 0;
     F.motion(true);
     function next(why) {
       if (k >= LOOP_TRIES.length) return Promise.resolve({ blob: null, why: why });
       var tr = LOOP_TRIES[k++];
-      return recordOnce(st, type, tr.px, tr.bps).then(function (blob) {
+      return recordOnce(optsAt, type, tr.px, tr.bps).then(function (blob) {
         if (blob.size <= LOOP_MAX) return { blob: blob };
         return next('The moving token came out too large (over 2 MB).');
       }, function (e) {
@@ -1424,6 +1432,7 @@
     }
     return next('').then(function (r) { F.motion(keep); return r; }, function (e) { F.motion(keep); throw e; });
   }
+  function recordLoop(st) { return recordLoopWith(function (t) { return opts(st, t, false); }, st.playing); }
 
   /* ---------- Save ---------- */
 
@@ -1531,5 +1540,17 @@
     });
   }
 
-  C.tokenMaker = { open: open };
+  // kit is the save path and the parts the Hero stage shares, so a token made
+  // there is uploaded, recorded and written exactly as one made here.
+  C.tokenMaker = {
+    open: open,
+    ready: function () { return Promise.resolve(C.tokenMaker); },
+    kit: {
+      TOKEN_PX: TOKEN_PX, PICTURE_PX: PICTURE_PX, ASPECTS: ASPECTS, COLOURS: COLOURS,
+      assets: assets, loadEngine: function () { return loadEngine().then(function () { return F; }); }, loadCutout: loadCutout, loadPicture: loadPicture,
+      toBlob: toBlob, upload: upload, putFields: putFields, loopCapable: loopCapable, recordLoop: recordLoopWith,
+      readFraming: readFraming, readPlace: readPlace, packPlace: packPlace, loadSaved: loadSaved,
+      bgAnswer: bgAnswer, bgSet: bgSet, pictureKey: pictureKey, sameOrigin: sameOrigin, motionLevel: motionLevel, setOrigin: setOrigin, CUT_PX: CUT_PX, remember: function (st) { remember(st); }, remembered: remembered
+    }
+  };
 })();

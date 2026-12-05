@@ -80,7 +80,7 @@ Chronicle.register('image-upload', {
         warn.classList.remove('is-on');
       }
       // Making a token while the picture is replaced would frame the old one.
-      var chips = el.querySelectorAll('[data-pick], [data-token-maker]');
+      var chips = el.querySelectorAll('[data-pick], [data-token-maker], [data-hero-stage]');
       for (var i = 0; i < chips.length; i++) chips[i].disabled = on;
       el.setAttribute('aria-busy', on ? 'true' : 'false');
     }

@@ -428,11 +428,12 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 								<button
 									type="button"
 									class="fx-chip"
-									data-token-maker
+									data-hero-stage
 									data-campaign-id={ cc.Campaign.ID }
 									data-entity-id={ entity.ID }
 									data-name={ entity.Name }
 									data-art={ layouts.MediaURL(ctx, *entity.ImagePath) }
+									data-subtitle={ heroStageSubtitle(entityType) }
 									aria-label={ "Make token for " + entity.Name }
 								><i class="fa-solid fa-chess-pawn word-ic" aria-hidden="true"></i> Make token</button>
 								<button type="button" class="fx-chip" data-pick aria-label="Change image"><i class="fa-solid fa-camera word-ic"></i> Change</button>

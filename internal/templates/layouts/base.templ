@@ -211,6 +211,8 @@ templ Base(title string) {
 			data-css={ AssetURL("/static/css/token_maker.css") }
 			data-previews={ AssetURL("/static/img/token_frames.webp") }
 			data-cutout={ AssetURL("/static/js/token_cutout.js") }
+			data-stage={ AssetURL("/static/js/hero_stage.js") }
+			data-stage-css={ AssetURL("/static/css/hero_stage.css") }
 			if CutoutReady() {
 				data-smart-worker={ AssetURL("/static/js/token_cutout_worker.js") }
 				data-smart-ort={ AssetURL(CutoutDir + "ort.wasm.min.js") }
