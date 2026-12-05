@@ -365,11 +365,12 @@ func (s *mediaService) Upload(ctx context.Context, input UploadInput) (*MediaFil
 
 	// Runs with or without a limiter: the cap is what keeps one member from
 	// holding the campaign's space in files nobody else can remove.
-	if input.UsageType == UsageNoteImage {
+	switch input.UsageType {
+	case UsageNoteImage:
 		if err := s.checkNotePictureCap(ctx, input); err != nil {
 			return nil, err
 		}
-	} else if input.UsageType == UsageTokenLoop {
+	case UsageTokenLoop:
 		if err := s.checkTokenLoopCap(ctx, input); err != nil {
 			return nil, err
 		}
