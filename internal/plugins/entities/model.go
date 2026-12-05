@@ -846,6 +846,15 @@ type CastMember struct {
 	// Unclaimed marks a playable hero nobody plays yet; its card says so
 	// where a claimed one names its player.
 	Unclaimed bool
+	// Companions are the pages tied to this hero that the viewer may see; each
+	// shows as a small chip under the hero, never as a hero of its own.
+	Companions []CastCompanion
+}
+
+// CastCompanion is one companion chip under a hero.
+type CastCompanion struct {
+	ID   string
+	Name string
 }
 
 // CastView is the Characters page view-model. The page has addon-gated bands:

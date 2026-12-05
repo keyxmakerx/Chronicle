@@ -89,6 +89,15 @@ type powerHeroes struct {
 	entities.EntityService
 	mine  []entities.Entity
 	types map[int]*entities.EntityType
+	// owned are pages found by id that ListByOwner leaves out (companions).
+	owned map[string]entities.Entity
+}
+
+func (p powerHeroes) GetByID(_ context.Context, id string) (*entities.Entity, error) {
+	if e, ok := p.owned[id]; ok {
+		return &e, nil
+	}
+	return nil, errors.New("no such page")
 }
 
 func (p powerHeroes) ListByOwner(_ context.Context, _, _ string) ([]entities.Entity, error) {
@@ -172,6 +181,32 @@ func TestRollsPowerAdapter(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a := &rollsPowerAdapter{sys: powerSystems{sys: decl}, entities: powerHeroes{mine: []entities.Entity{hero, second}, types: plain}, characters: chars}
+			got, err := a.PowerRollOn(ctx, "c1", "u1", tt.heroID, false)
+			if err != nil || got.Hero != tt.want || got.Characteristics[0].Value == nil || *got.Characteristics[0].Value != tt.might {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+		})
+	}
+
+	// A companion is left out of ListByOwner (it is not a hero) but is owned, so
+	// a roll made for it reads its own numbers; one owned by someone else does not.
+	me, other := "u1", "u2"
+	ash := entities.Entity{ID: "e-ash", CampaignID: "c1", Name: "Ash", EntityTypeID: heroType, OwnerUserID: &me, FieldsData: map[string]any{"might": float64(6)}}
+	theirs := entities.Entity{ID: "e-theirs", CampaignID: "c1", Name: "Rook", EntityTypeID: heroType, OwnerUserID: &other, FieldsData: map[string]any{"might": float64(7)}}
+	foreign := ash
+	foreign.CampaignID = "c2"
+	for _, tt := range []struct {
+		name, heroID, want string
+		might              int
+	}{
+		{"a companion they own rolls as itself", "e-ash", "Ash", 6},
+		{"a companion someone else owns: the first hero", "e-theirs", "Sivin", 1},
+		{"a page of another campaign: the first hero", "e-foreign", "Sivin", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			heroes := powerHeroes{mine: []entities.Entity{hero}, types: plain,
+				owned: map[string]entities.Entity{"e-ash": ash, "e-theirs": theirs, "e-foreign": foreign}}
+			a := &rollsPowerAdapter{sys: powerSystems{sys: decl}, entities: heroes, characters: chars}
 			got, err := a.PowerRollOn(ctx, "c1", "u1", tt.heroID, false)
 			if err != nil || got.Hero != tt.want || got.Characteristics[0].Value == nil || *got.Characteristics[0].Value != tt.might {
 				t.Fatalf("got %+v, %v", got, err)

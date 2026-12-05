@@ -158,6 +158,7 @@ type rollsPowerAdapter struct {
 	}
 	entities interface {
 		ListByOwner(ctx context.Context, campaignID, userID string) ([]entities.Entity, error)
+		GetByID(ctx context.Context, id string) (*entities.Entity, error)
 		GetEntityTypeByID(ctx context.Context, id int) (*entities.EntityType, error)
 	}
 	characters interface {
@@ -331,6 +332,14 @@ func (a *rollsPowerAdapter) heroFields(ctx context.Context, campaignID, userID, 
 		if heroID != "" && mine[i].ID == heroID {
 			hero = &mine[i]
 			break
+		}
+	}
+	// ListByOwner leaves a player's companions out (they are not heroes), but a
+	// roll made for a page the player owns, a companion's included, still
+	// reads that page's own numbers rather than the hero's.
+	if hero == nil && heroID != "" {
+		if e, err := a.entities.GetByID(ctx, heroID); err == nil && e.CampaignID == campaignID && e.IsOwnedBy(userID) {
+			hero = e
 		}
 	}
 	for i := range mine {

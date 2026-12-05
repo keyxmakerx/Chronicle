@@ -67,6 +67,31 @@ the Party head:
 - A player with no character sees **Pick your character** above the Party,
   listing the free characters they can see.
 
+## Companions: a pet, a retainer or a mount tied to a hero
+
+A companion keeps its own page and stat block (a Creatures page, for a Draw
+Steel Beastheart's companion). A Director ties it to one hero, and it then
+follows whoever plays that hero: the same player owns it, so they can use the
+play controls on it and, in Foundry, own its actor. It sits under the hero in the
+party and on the home's party block instead of showing as a second hero.
+
+To tie one (Scribe and up, with the addon on):
+
+1. Open the companion's page (for example Ash, in Creatures).
+2. Under the page name, click the quiet word **Companion of…**.
+3. Type the hero's name and click **Tie** on the right row. The page reloads with
+   "Tyne's companion · played by Dana" (the player sees "Your companion, with
+   Tyne").
+4. To untie, open the same word and click **Untie**. The companion then has no
+   player.
+
+A hero can have several companions; a companion has one hero and cannot have
+companions. A playable hero page, a Director-only page and a page that already has
+companions of its own cannot be tied; the panel says why in place. A tied page
+cannot be given a player or marked playable on its own: change the hero's player
+and the companion follows, or untie it first. When a player leaves, or a practice
+hero replaces their old one, the hero's companions go back to no player with it.
+
 ## Claimable categories
 
 Under **Customize** > **Categories**, with the addon on:
@@ -87,6 +112,7 @@ Owner only, at `/campaigns/<id>/activity`:
 |---|---|---|
 | `entity.claimed` | claimed | "Alice claimed Tyne" |
 | `entity.owner_changed` | reassigned owner of | "GM Bob reassigned owner of Tyne" |
+| `entity.companion_changed` | changed the companion tie of | "GM Bob changed the companion tie of Ash" |
 
 The new owner's ID and display name (or `cleared`) are stored with the entry
 but not shown in the feed.
