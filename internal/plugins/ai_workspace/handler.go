@@ -22,6 +22,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/aiexport"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/connector"
@@ -30,6 +31,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
@@ -783,10 +785,16 @@ func (h *Handler) CommitImport(c *echo.Context) error {
 		return apperror.NewBadRequest("Nothing was applied: " + formulaErr.Error() + ".")
 	}
 
+	userID := auth.GetUserID(c)
+	// Every write below runs as the owner who said yes, through the AI door,
+	// so a page's history names them and a sheet's history says "with AI"
+	// instead of "Sync or import".
+	c.SetRequest(c.Request().WithContext(entities.WithActor(
+		changesource.With(c.Request().Context(), changesource.Source{Kind: changesource.KindAI, UserID: userID}), userID)))
+
 	early := h.commitEarlyFolders(c, cc, recs)
 	keep := claimedID != 0 && h.connector != nil && h.connector.CanUndo()
 
-	userID := auth.GetUserID(c)
 	var result importer.CommitResult
 	var err error
 	if len(pages) > 0 {
