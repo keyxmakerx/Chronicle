@@ -45,6 +45,10 @@ func (f *fakeSessionService) CreateSession(_ context.Context, campaignID string,
 		CalendarMonth: in.CalendarMonth,
 		CalendarDay:   in.CalendarDay,
 		Status:        sessions.StatusPlanned,
+
+		IsRecurring:          in.IsRecurring,
+		RecurrenceType:       in.RecurrenceType,
+		RecurrenceDayOfMonth: in.RecurrenceDayOfMonth,
 	}
 	f.byID[s.ID] = s
 	return s, nil
@@ -167,5 +171,32 @@ func TestSessionImportAdapter_OlderExportWithoutScheduledTime(t *testing.T) {
 	}
 	if imported.ScheduledDate == nil || *imported.ScheduledDate != date {
 		t.Errorf("imported ScheduledDate = %v, want %q — unrelated to the time field", imported.ScheduledDate, date)
+	}
+}
+
+// A monthly series exported on a clamped night (the 31st falling on Feb 28)
+// must come back on the 31st, so its own day travels with it.
+func TestCampaignExportImport_SessionSeriesDayRoundTrip(t *testing.T) {
+	date, monthly, day := "2025-02-28", sessions.RecurrenceMonthly, 31
+	src := newFakeSessionService(sessions.Session{
+		ID: "s1", Name: "Moot", Status: sessions.StatusPlanned, ScheduledDate: &date,
+		IsRecurring: true, RecurrenceType: &monthly, RecurrenceDayOfMonth: &day,
+	})
+	out, err := (&sessionExportAdapter{svc: src}).ExportSessions(context.Background(), "c1", func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("export sessions: %v", err)
+	}
+	if len(out) != 1 || out[0].RecurrenceDayOfMonth == nil || *out[0].RecurrenceDayOfMonth != 31 {
+		t.Fatalf("exported series day = %v, want 31", out)
+	}
+	dst := newFakeSessionService()
+	report := campaigns.NewImportReport()
+	if err := (&sessionImportAdapter{svc: dst}).ImportSessions(context.Background(), "c2", "user-1", out, campaigns.NewIDMap("c2"), report); err != nil {
+		t.Fatalf("import sessions: %v", err)
+	}
+	for _, s := range dst.byID {
+		if s.RecurrenceDayOfMonth == nil || *s.RecurrenceDayOfMonth != 31 {
+			t.Fatalf("imported series day = %v, want 31", s.RecurrenceDayOfMonth)
+		}
 	}
 }
