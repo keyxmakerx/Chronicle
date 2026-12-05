@@ -163,6 +163,8 @@ type SheetHistoryRowView struct {
 	CanUndo bool
 	CanBack bool
 	CanPick bool
+	// Switch marks a category field switch's row: nothing older can be put back.
+	Switch bool
 }
 
 // SheetPartView is one field of a change.
@@ -184,6 +186,8 @@ func sheetHistoryWho(e SheetHistoryEntry, viewerID string) string {
 	switch {
 	case e.SourceLabel == SheetHistoryLabel:
 		return name + ", put back from history"
+	case e.SourceLabel == SheetSwitchLabel:
+		return name + ", changed the category's fields"
 	case e.SourceKind == changesource.KindFoundry:
 		return "Foundry sync"
 	case e.SourceKind == changesource.KindWeb:
@@ -227,6 +231,9 @@ func (h *Handler) sheetHistoryView(ctx context.Context, cc *campaigns.CampaignCo
 	// Go back to here puts back what the newer rows changed, so it is offered
 	// when this person may put back at least one of those fields.
 	newerPutable := false
+	// Below a field switch's row nothing can be put back: those changes name
+	// the fields as they were before it.
+	crossed := false
 	for i, e := range rows {
 		var visible []SheetFieldChange
 		row := SheetHistoryRowView{ID: e.ID, Who: sheetHistoryWho(e, userID), At: e.UpdatedAt}
@@ -245,13 +252,25 @@ func (h *Handler) sheetHistoryView(ctx context.Context, cc *campaigns.CampaignCo
 			})
 		}
 		if len(row.Parts) == 0 {
+			// A switch that moved only fields this person can't see still
+			// stops older rows from being put back.
+			crossed = crossed || isSheetSwitch(e)
 			continue
 		}
 		row.Taken = sheetTakenAway(visible)
+		row.Switch = isSheetSwitch(e)
+		if row.Switch || crossed {
+			for j := range row.Parts {
+				row.Parts[j].CanPut = false
+			}
+		}
 		vis := SheetHistoryEntry{Changes: visible}
 		row.CanUndo = sheetRowCanUndo(&vis, entity.FieldsData) && anyPart(row.Parts)
 		row.CanPick = row.CanUndo && len(row.Parts) > 1
-		row.CanBack = i > 0 && newerPutable
+		row.CanBack = i > 0 && newerPutable && !crossed
+		if row.Switch {
+			crossed = true
+		}
 		out.Rows = append(out.Rows, row)
 		for _, c := range visible {
 			if v.canPut(c.Key) {

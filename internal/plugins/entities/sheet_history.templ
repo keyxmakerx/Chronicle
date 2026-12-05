@@ -150,6 +150,9 @@ templ sheetHistoryRow(v SheetHistoryView, r SheetHistoryRowView, lead bool) {
 				</li>
 			}
 		</ul>
+		if r.Switch {
+			<p class="shx-line">Changes before this can't be put back here: they name the fields as they were.</p>
+		}
 		if r.CanUndo || r.CanBack {
 			<div class="shx-acts">
 				if r.CanUndo {

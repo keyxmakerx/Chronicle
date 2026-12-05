@@ -96,6 +96,52 @@ func (s *SheetHistoryService) FieldsChanged(ctx context.Context, e *Entity, oldF
 	return s.store.Prune(ctx, e.ID, now.AddDate(0, 0, -sheetHistoryKeepDays), sheetHistoryKeepMin, sheetHistoryCeiling)
 }
 
+// FieldsSwitched records the values a category field switch moved, one row per
+// page, as the person who switched.
+func (s *SheetHistoryService) FieldsSwitched(ctx context.Context, pages []SwitchedPage, userID string) error {
+	now := s.now().Truncate(time.Millisecond)
+	for _, p := range pages {
+		changes := diffSheetFields(p.Old, p.New)
+		if len(changes) == 0 {
+			continue
+		}
+		row := &SheetHistoryEntry{
+			CampaignID: p.CampaignID, EntityID: p.ID, UserID: userID,
+			SourceKind: changesource.KindWeb, SourceLabel: SheetSwitchLabel, Changes: changes,
+			CreatedAt: now, UpdatedAt: now,
+		}
+		if err := s.store.Add(ctx, row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// errSheetSwitched refuses a put-back across a category field switch.
+func errSheetSwitched() error {
+	return apperror.NewBadRequest("the category's fields were changed since, so this can't be put back here")
+}
+
+// laterRows are the page's rows newer than rowID, refusing when the history
+// can't reach that far or a field switch lies between.
+func (s *SheetHistoryService) laterRows(ctx context.Context, entityID string, rowID int64) ([]SheetHistoryEntry, error) {
+	// Pruning keeps at most the ceiling of rows, so a full page means the
+	// row is older than the history can still reach.
+	later, err := s.store.Since(ctx, entityID, rowID, sheetHistoryCeiling+1)
+	if err != nil {
+		return nil, err
+	}
+	if len(later) > sheetHistoryCeiling {
+		return nil, apperror.NewBadRequest("that change is too far back to go back to")
+	}
+	for _, e := range later {
+		if isSheetSwitch(e) {
+			return nil, errSheetSwitched()
+		}
+	}
+	return later, nil
+}
+
 // sheetHistoryShown is how many rows the drawer lists; older rows are kept
 // and still count for Go back to here.
 const sheetHistoryShown = 200
@@ -127,6 +173,12 @@ func (s *SheetHistoryService) Undo(ctx context.Context, e *Entity, rowID int64, 
 	if row == nil {
 		return SheetPutBack{}, apperror.NewNotFound("that change is no longer in the history")
 	}
+	if isSheetSwitch(*row) {
+		return SheetPutBack{}, apperror.NewBadRequest("a change of the category's fields is switched back from the category, not undone here")
+	}
+	if _, err := s.laterRows(ctx, e.ID, rowID); err != nil {
+		return SheetPutBack{}, err
+	}
 	patch, skipped := sheetUndoPatch(row, keys, e.FieldsData)
 	return s.write(ctx, e, patch, skipped, userID, gate)
 }
@@ -140,14 +192,9 @@ func (s *SheetHistoryService) BackTo(ctx context.Context, e *Entity, rowID int64
 	if row == nil {
 		return SheetPutBack{}, apperror.NewNotFound("that change is no longer in the history")
 	}
-	// Pruning keeps at most the ceiling of rows, so a full page means the
-	// row is older than the history can still reach.
-	later, err := s.store.Since(ctx, e.ID, rowID, sheetHistoryCeiling+1)
+	later, err := s.laterRows(ctx, e.ID, rowID)
 	if err != nil {
 		return SheetPutBack{}, err
-	}
-	if len(later) > sheetHistoryCeiling {
-		return SheetPutBack{}, apperror.NewBadRequest("that change is too far back to go back to")
 	}
 	return s.write(ctx, e, sheetBackToPatch(later, e.FieldsData), nil, userID, gate)
 }

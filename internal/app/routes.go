@@ -5070,6 +5070,7 @@ func (a *App) RegisterRoutes() {
 		sheetHistorySvc = entities.NewSheetHistoryService(entities.NewSheetHistoryRepository(a.DB), entityService)
 		entityHandler.SetSheetHistory(sheetHistorySvc)
 		sheetHistoryObs = sheetHistorySvc
+		fieldSwitchService.SetHistory(sheetHistorySvc)
 	} else {
 		slog.Warn("sheet history schema degraded — sheet changes are not kept and cannot be undone")
 	}

@@ -670,3 +670,92 @@ func TestHistorySideBar(t *testing.T) {
 		t.Errorf("reached from the sheet, the words carry the tab back: %s", got)
 	}
 }
+
+// recordingSwitchHistory keeps what a field switch reported.
+type recordingSwitchHistory struct {
+	pages []SwitchedPage
+	by    string
+}
+
+func (r *recordingSwitchHistory) FieldsSwitched(_ context.Context, pages []SwitchedPage, userID string) error {
+	r.pages, r.by = append(r.pages, pages...), userID
+	return nil
+}
+
+// TestFieldSwitchIsInSheetHistory: a category field switch reports each page
+// it moved, by the person who switched; the row it leaves isn't undone here,
+// and nothing older can be put back across it, while going back to right
+// after it still works.
+func TestFieldSwitchIsInSheetHistory(t *testing.T) {
+	svc, _ := newSwitchService(true)
+	rec := &recordingSwitchHistory{}
+	svc.SetHistory(rec)
+	if _, err := svc.Accept(context.Background(), "c1", 4, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.pages) != 1 || rec.pages[0].ID != "p1" || rec.by != "owner" || rec.pages[0].Old["rarity"] != "Rare" {
+		t.Fatalf("switch reported %+v by %q", rec.pages, rec.by)
+	}
+
+	store := &memSheetHistory{}
+	w := &recordingWriter{}
+	hist := NewSheetHistoryService(store, w)
+	e := &Entity{ID: "p1", CampaignID: "c1"}
+	_ = hist.FieldsChanged(webCtx("dm"), e, map[string]any{"rarity": "Common"}, map[string]any{"rarity": "Rare"})
+	if err := hist.FieldsSwitched(context.Background(), []SwitchedPage{{ID: "p1", CampaignID: "c1",
+		Old: map[string]any{"rarity": "Rare"}, New: map[string]any{"kind": "Rare"}}}, "dm"); err != nil {
+		t.Fatal(err)
+	}
+	_ = hist.FieldsChanged(webCtx("dm"), e, map[string]any{"kind": "Rare"}, map[string]any{"kind": "Epic"})
+	e.FieldsData = map[string]any{"kind": "Epic"}
+	if len(store.rows) != 3 || store.rows[1].SourceLabel != SheetSwitchLabel || store.rows[1].UserID != "dm" {
+		t.Fatalf("rows = %+v", store.rows)
+	}
+	if _, err := hist.Undo(context.Background(), e, 1, nil, "dm", SheetPutGate{}); err == nil {
+		t.Error("a change from before the switch must not be undone across it")
+	}
+	if _, err := hist.Undo(context.Background(), e, 2, nil, "dm", SheetPutGate{}); err == nil {
+		t.Error("the switch's own row is switched back from the category")
+	}
+	if _, err := hist.BackTo(context.Background(), e, 1, "dm", SheetPutGate{}); err == nil {
+		t.Error("going back across the switch must be refused")
+	}
+	if _, err := hist.BackTo(context.Background(), e, 2, "dm", SheetPutGate{}); err != nil {
+		t.Errorf("going back to right after the switch: %v", err)
+	}
+	if len(w.patches) != 1 || !reflect.DeepEqual(w.patches[0], map[string]any{"kind": "Rare"}) {
+		t.Errorf("patches = %v", w.patches)
+	}
+}
+
+// TestSheetHistoryDrawer_SwitchLocksOlderRows: the drawer offers nothing to
+// put back below a field switch's row, and says why on that row.
+func TestSheetHistoryDrawer_SwitchLocksOlderRows(t *testing.T) {
+	et := &EntityType{ID: 7, Fields: []FieldDefinition{{Key: "kind", Label: "Kind"}, {Key: "rarity", Label: "Rarity"}}}
+	ent := &Entity{ID: "e1", CampaignID: "c1", EntityTypeID: 7, Name: "Lamp", FieldsData: map[string]any{"kind": "Epic"}}
+	store := &memSheetHistory{rows: []SheetHistoryEntry{
+		{ID: 1, EntityID: "e1", CampaignID: "c1", SourceKind: changesource.KindWeb, Changes: []SheetFieldChange{{Key: "rarity", Old: "Common", New: "Rare"}}},
+		{ID: 2, EntityID: "e1", CampaignID: "c1", SourceKind: changesource.KindWeb, SourceLabel: SheetSwitchLabel, Changes: []SheetFieldChange{{Key: "kind", Old: nil, New: "Rare"}, {Key: "rarity", Old: "Rare", New: nil}}},
+		{ID: 3, EntityID: "e1", CampaignID: "c1", SourceKind: changesource.KindWeb, Changes: []SheetFieldChange{{Key: "kind", Old: "Rare", New: "Epic"}}},
+	}}
+	h := &Handler{service: &stubSvcForPeek{entity: ent, etype: et, canView: true}, sheetHistory: NewSheetHistoryService(store, &recordingWriter{})}
+	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RoleOwner}
+	v, err := h.sheetHistoryFor(context.Background(), cc, ent, "dm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := h.sheetHistoryView(context.Background(), cc, ent, v, "dm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Rows) != 3 {
+		t.Fatalf("rows = %d", len(view.Rows))
+	}
+	newest, sw, oldest := view.Rows[0], view.Rows[1], view.Rows[2]
+	if !newest.CanUndo || !sw.Switch || sw.CanUndo || !sw.CanBack || oldest.CanUndo || oldest.CanBack || oldest.Parts[0].CanPut {
+		t.Errorf("newest %+v\nswitch %+v\noldest %+v", newest, sw, oldest)
+	}
+	if !strings.Contains(sheetHistoryWho(store.rows[1], "x"), "changed the category's fields") {
+		t.Error("the switch row should say what it was")
+	}
+}
