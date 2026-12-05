@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -226,6 +227,9 @@ func (s *GuestCodeService) AdmitWithGuestCode(ctx context.Context, codeID, campa
 	if _, err := s.campaigns.FindMember(ctx, campaignID, userID); err == nil {
 		return apperror.NewConflict("you're already in that campaign")
 	}
+	if err := s.refuseRemoved(ctx, campaignID, userID); err != nil {
+		return err
+	}
 	days, err := s.repo.VisitDays(ctx, codeID)
 	if err != nil {
 		return apperror.NewInternal(err)
@@ -316,7 +320,26 @@ func (s *GuestCodeService) EndVisits(ctx context.Context, campaignID, userID str
 	return s.repo.EndVisitsFor(ctx, campaignID, userID, s.now())
 }
 
-// MoveGuestMembership is the campaign step of merging a guest.
+// MoveGuestMembership is the campaign step of merging a guest. An account
+// the owner removed is turned away, as the join link turns it away: the
+// guest's place would otherwise carry it back in.
 func (s *GuestCodeService) MoveGuestMembership(ctx context.Context, campaignID, guestID, targetID string) error {
+	if err := s.refuseRemoved(ctx, campaignID, targetID); err != nil {
+		return err
+	}
 	return s.repo.MoveMembership(ctx, campaignID, guestID, targetID)
+}
+
+// refuseRemoved turns away someone the owner removed from the campaign. A
+// guest code is handed to whoever holds it, so it is no way back in; the
+// owner brings a removed person back by adding them or allowing them back.
+func (s *GuestCodeService) refuseRemoved(ctx context.Context, campaignID, userID string) error {
+	c, err := s.campaigns.FindByID(ctx, campaignID)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(c.ParseSettings().RemovedMemberIDs, userID) {
+		return apperror.NewForbidden("You were removed from this campaign. Ask the owner to add you back.")
+	}
+	return nil
 }
