@@ -92,7 +92,7 @@ func opensAttention(ev SyncEvent) bool {
 	if strings.Contains(ev.Call, "/levelup-hold") {
 		return false
 	}
-	return !(code == 409 && ev.Call == attentionClashCall)
+	return code != 409 || ev.Call != attentionClashCall
 }
 
 // closesAttention reports whether a history row shows the same call on the
