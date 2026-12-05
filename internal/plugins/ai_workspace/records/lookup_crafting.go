@@ -95,6 +95,13 @@ func craftRules(b *strings.Builder, c *Crafting, director bool) {
 		roll += " (from " + c.System + ")"
 	}
 	b.WriteString(roll + ".")
+	if director && len(c.Decks) > 0 {
+		names := make([]string, len(c.Decks))
+		for i, d := range c.Decks {
+			names[i] = d.Name
+		}
+		b.WriteString(" A recipe's roll can draw a card instead (`draws_from`), from: " + strings.Join(names, ", ") + ".")
+	}
 	if len(c.Tiers) == 3 {
 		b.WriteString(" A harvest's three outcomes: " + strings.Join(c.Tiers, ", ") + ".")
 	}
@@ -155,7 +162,7 @@ func (run *lookupRun) craftOverview(c *Crafting) (LookupAnswer, error) {
 	var lines []string
 	for _, rec := range c.Recipes {
 		in := CraftRecipeInput{Materials: rec.Materials, ResultID: rec.ResultID, ResultQty: rec.ResultQty, Goal: rec.Goal, Stat: rec.Stat,
-			Method: rec.Method, Cost: rec.Cost, Currency: rec.Currency, Who: rec.Who, Known: rec.Known}
+			Method: rec.Method, Cost: rec.Cost, Currency: rec.Currency, Who: rec.Who, Known: rec.Known, Deck: rec.Deck}
 		l := rec.Name
 		if rec.Draft {
 			l += " (a draft)"
