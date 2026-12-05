@@ -146,3 +146,32 @@ func TestUpdateSessionSeriesDay(t *testing.T) {
 		})
 	}
 }
+
+// An imported series' own day is kept only where it fits the imported date.
+func TestCreateSessionRestoresSeriesDay(t *testing.T) {
+	monthly := RecurrenceMonthly
+	tests := []struct {
+		name, date string
+		day        int
+		want       int
+	}{
+		{"the 31st on a clamped Feb 28", "2025-02-28", 31, 31},
+		{"a day that does not fit the date", "2025-03-10", 31, 10},
+		{"a day that is not a day", "2025-02-28", 40, 28},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var saved *Session
+			repo := &mockSessionRepo{createFn: func(_ context.Context, _ string, s *Session) error { saved = s; return nil }}
+			date, day := tt.date, tt.day
+			if _, err := newTestSessionService(repo).CreateSession(context.Background(), "c1", CreateSessionInput{
+				Name: "Moot", ScheduledDate: &date, IsRecurring: true, RecurrenceType: &monthly, RecurrenceDayOfMonth: &day, CreatedBy: "u1",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if saved.RecurrenceDayOfMonth == nil || *saved.RecurrenceDayOfMonth != tt.want {
+				t.Fatalf("day = %v, want %d", saved.RecurrenceDayOfMonth, tt.want)
+			}
+		})
+	}
+}

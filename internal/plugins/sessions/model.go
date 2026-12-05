@@ -262,7 +262,11 @@ type CreateSessionInput struct {
 	RecurrenceInterval  int
 	RecurrenceDayOfWeek *int
 	RecurrenceEndDate   *string
-	CreatedBy           string
+	// RecurrenceDayOfMonth restores a monthly series' own day on import, so
+	// a series exported on a clamped night (the 31st on Feb 28) keeps the
+	// 31st. It is kept only when it clamps to ScheduledDate's day.
+	RecurrenceDayOfMonth *int
+	CreatedBy            string
 	// CalendarEventID links the new night to the calendar event it was made
 	// from. Only the make-from-event path sets it.
 	CalendarEventID *string

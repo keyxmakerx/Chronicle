@@ -257,9 +257,9 @@ function uniq(arr) { var seen = {}, out = []; arr.forEach(function (x) { var k =
 
 /* ── Calendar maths ─────────────────────────────────────────────────────────────────────────────────
    Mirrors internal/plugins/calendar/model.go so generated dates, moon phases and weekdays agree with the
-   server: AbsoluteDay is the same closed form (leap-aware), and the weekday column is the model's
-   constant-length counter mod week length (constLenDayIndex). TODO(#741): V5 may reconcile the two; a
-   caller can pass weekdayOf to follow whatever it decides. Months are 1-based everywhere, like the Event model. */
+   server: AbsoluteDay is the same closed form (leap-aware), and the weekday column is that same day count
+   mod week length (Calendar.WeekdayIndex). A caller can pass weekdayOf for its own rule. Months are 1-based
+   everywhere, like the Event model. */
 
 function GenError(message, details) {
   var e = new Error(message);
@@ -369,7 +369,7 @@ function makeCal(input, opts) {
     if (y <= 0) return 0;
     return y * cal.baseYearLength + cal.leapExtra * leapYearsBefore(y);
   }
-  /* Chronicle's AbsoluteDay. Years below 0 collapse onto year 0 there, so generators never use them. */
+  /* Chronicle's AbsoluteDay for year 0 on. Generators never fill years below 0. */
   cal.abs = function (y, m, d) {
     if (cal.realTime) return gregorianJDN(y, m, d);
     var t = yearStart(y);
@@ -394,12 +394,8 @@ function makeCal(input, opts) {
   /* A day that exists only in leap years: a recurring event based there would skip three years in four. */
   cal.isLeapOnly = function (y, m, d) { var M = cal.months[m - 1]; return !cal.realTime && !!M && d > M.days; };
 
-  /* The model's weekday column (constLenDayIndex mod week length), or the caller's own rule. */
-  cal.constLenIndex = function (y, m, d) {
-    var t = y * cal.baseYearLength;
-    for (var i = 1; i < m && i <= cal.months.length; i++) t += cal.months[i - 1].days;
-    return t + d;
-  };
+  /* The model's weekday column (Calendar.WeekdayIndex: the leap-aware day count mod week length), or the
+     caller's own rule. */
   cal.weekday = function (y, m, d) {
     var wl = cal.weekLength;
     if (!wl) return -1;
@@ -408,8 +404,8 @@ function makeCal(input, opts) {
       var Mw = cal.months[m - 1];
       return Mw && Mw.intercalary ? -1 : mod(d - 1, wl);
     }
-    if (cal.realTime) return mod(gregorianJDN(y, m, d) + 0, wl); // JDN%7: 0 = Monday
-    return mod(cal.constLenIndex(y, m, d), wl);
+    // cal.abs is the JDN on a real-time calendar (JDN%7: 0 = Monday) and AbsoluteDay otherwise.
+    return mod(cal.abs(y, m, d), wl);
   };
   cal.weekdayOfAbs = function (n) { var d = cal.fromAbs(n); return cal.weekday(d.year, d.month, d.day); };
   cal.isRestDay = function (y, m, d) { var w = cal.weekday(y, m, d); return w >= 0 && !!cal.weekdays[w] && cal.weekdays[w].rest; };

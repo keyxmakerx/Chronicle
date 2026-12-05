@@ -397,6 +397,16 @@ func (s *sessionService) CreateSession(ctx context.Context, campaignID string, i
 		UpdatedAt:           time.Now().UTC(),
 	}
 	stampSeriesDay(session)
+	if d := input.RecurrenceDayOfMonth; d != nil && session.RecurrenceDayOfMonth != nil {
+		if start, err := time.Parse("2006-01-02", *session.ScheduledDate); err == nil {
+			try := *session
+			try.RecurrenceDayOfMonth = d
+			if seriesDay(&try, start) == *d {
+				day := *d
+				session.RecurrenceDayOfMonth = &day
+			}
+		}
+	}
 
 	s.stampWorldDateCalendar(ctx, session)
 
