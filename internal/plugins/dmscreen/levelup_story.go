@@ -99,6 +99,14 @@ type SkillCatalog interface {
 	SkillIDs(ctx context.Context, campaignID string) []string
 }
 
+// PerkCatalog finds one of the campaign system's own perks by name, however
+// the table's word is cased or spaced, and gives the system's spelling and
+// its text. A nil catalog, or a word the system does not have, leaves the
+// perk as the name typed.
+type PerkCatalog interface {
+	Perk(ctx context.Context, campaignID, word string) (name, description string, ok bool)
+}
+
 // LevelTable finds the class table's row for a level, as the player is
 // allowed to see the class (Director-only entries stay hidden). It returns
 // nil, nil when the hero has no class entry with a table or no row for that
@@ -630,7 +638,7 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 		return &LevelUpResult{Status: LevelUpWaiting}, nil
 	}
 
-	patch, err := buildPatch(rec.To, row, hero, picks, s.skillIDs(ctx, campaignID))
+	patch, err := buildPatch(rec.To, row, hero, picks, s.skillIDs(ctx, campaignID), s.perkOf(ctx, campaignID))
 	if err != nil {
 		return nil, err
 	}
@@ -649,6 +657,13 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 	}
 	s.releaseHold(ctx, campaignID, rec, v.UserID)
 	return &LevelUpResult{Status: LevelUpDone}, nil
+}
+
+func (s *service) perkOf(ctx context.Context, campaignID string) func(string) (string, string, bool) {
+	if s.src.PerkCatalog == nil {
+		return nil
+	}
+	return func(word string) (string, string, bool) { return s.src.PerkCatalog.Perk(ctx, campaignID, word) }
 }
 
 func (s *service) skillIDs(ctx context.Context, campaignID string) []string {
@@ -715,8 +730,9 @@ func validatePicks(row *LevelRow, offered []LevelUpExtra, in LevelUpPicksInput) 
 // a number is left alone (never started from 0), and a list nothing was added
 // to is not rewritten. A list the sheet holds in a form that cannot be read
 // is an error: it is never overwritten. skillIDs, when known, turn a table's
-// skill word into the id the sheet keeps.
-func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks, skillIDs []string) (map[string]any, error) {
+// skill word into the id the sheet keeps; perk, when given, finds a perk the
+// system has, so it is saved under the system's spelling with its text.
+func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks, skillIDs []string, perk func(word string) (string, string, bool)) (map[string]any, error) {
 	patch := map[string]any{"level": level}
 	if row == nil {
 		return patch, nil
@@ -747,7 +763,13 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 			case "language":
 				adds[a.Kind] = append(adds[a.Kind], n)
 			case "perk":
-				adds[a.Kind] = append(adds[a.Kind], namedItem(n, ""))
+				name, text := n, ""
+				if perk != nil {
+					if found, desc, ok := perk(n); ok {
+						name, text = found, plainRefs(desc)
+					}
+				}
+				adds[a.Kind] = append(adds[a.Kind], namedItem(name, text))
 			case "feature":
 				for _, o := range a.Options {
 					if o.Name == n {

@@ -289,19 +289,26 @@ func (f fakeSkillSystem) EnabledSystem(context.Context, string) systems.System {
 type skillProvider struct {
 	systems.DataProvider
 	items []systems.ReferenceItem
+	perks []systems.ReferenceItem
 	err   error
 }
 
 func (p skillProvider) List(cat string) ([]systems.ReferenceItem, error) {
+	if cat == "perks" {
+		return p.perks, nil
+	}
 	if cat != "skills" {
 		return nil, nil
 	}
 	return p.items, p.err
 }
 
-type skillSystem struct{ p systems.DataProvider }
+type skillSystem struct {
+	p systems.DataProvider
+	m *systems.SystemManifest
+}
 
-func (s skillSystem) Info() *systems.SystemManifest            { return nil }
+func (s skillSystem) Info() *systems.SystemManifest            { return s.m }
 func (s skillSystem) DataProvider() systems.DataProvider       { return s.p }
 func (s skillSystem) TooltipRenderer() systems.TooltipRenderer { return nil }
 
@@ -314,6 +321,30 @@ func TestLevelUpSkillsFromTheSystem(t *testing.T) {
 	bad := levelUpSkills{sys: fakeSkillSystem{sys: skillSystem{p: skillProvider{err: errors.New("x")}}}}
 	if got := bad.SkillIDs(context.Background(), "c1"); got != nil {
 		t.Errorf("a failed read must give no ids, got %v", got)
+	}
+}
+
+// A perk is found only in the list the system's levels hint names.
+func TestLevelUpPerkFromTheSystem(t *testing.T) {
+	perks := []systems.ReferenceItem{{Slug: "arcane-trick", Name: "Arcane Trick", Description: "Sparks."}}
+	listed := &systems.SystemManifest{ID: "s", EntityPresets: []systems.EntityPresetDef{{Slug: "s-character", Fields: []systems.FieldDef{
+		{Key: "class", Type: "string", Creator: &systems.CreatorDef{Levels: &systems.CreatorLevelsDef{Max: 10, Lists: map[string]string{"perk": "perks"}}}},
+	}}}}
+	a := levelUpSkills{sys: fakeSkillSystem{sys: skillSystem{p: skillProvider{perks: perks}, m: listed}}}
+	for _, w := range []string{"arcane trick", "Arcane-Trick", " ARCANE TRICK "} {
+		if n, d, ok := a.Perk(context.Background(), "c1", w); !ok || n != "Arcane Trick" || d != "Sparks." {
+			t.Errorf("Perk(%q) = %q, %q, %v", w, n, d, ok)
+		}
+	}
+	if _, _, ok := a.Perk(context.Background(), "c1", "Night Owl"); ok {
+		t.Error("a word the system lacks was found")
+	}
+	unlisted := levelUpSkills{sys: fakeSkillSystem{sys: skillSystem{p: skillProvider{perks: perks}}}}
+	if _, _, ok := unlisted.Perk(context.Background(), "c1", "Arcane Trick"); ok {
+		t.Error("a system that names no perk list must not be searched")
+	}
+	if _, _, ok := (levelUpSkills{}).Perk(context.Background(), "c1", "Arcane Trick"); ok {
+		t.Error("no system")
 	}
 }
 

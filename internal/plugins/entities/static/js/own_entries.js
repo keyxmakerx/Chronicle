@@ -954,13 +954,28 @@
       esc((a.kind === 'ability' ? o.ab.name : o.name).trim() || 'this option') + '">×</button></div>';
   };
 
+  // Which typed words the system does not have, so the Director knows they
+  // reach the hero as a bare name. Says nothing when the system lists none.
+  function lvWordNote(kind, text, known) {
+    var list = known && known[kind];
+    if (!list || !list.length) return '';
+    var key = function (w) { return String(w).toLowerCase().replace(/[\s_-]+/g, ''); }, have = {};
+    list.forEach(function (n) { have[key(n)] = true; });
+    var odd = String(text || '').split('\n').map(function (w) { return w.trim(); }).filter(function (w) { return w && !have[key(w)]; });
+    return odd.length ? 'Not in the rules: ' + odd.join(', ') + '. Added to the hero by name only.' : '';
+  }
+  Entries.prototype.lvKnown = function () {
+    var f = this.cur();
+    return (f && f.levels && f.levels.known) || null;
+  };
   Entries.prototype.lvAskHTML = function (r, a, pool) {
     var self = this, at = ' data-lv="' + r._u + '" data-la="' + a._u + '"', pick = a.kind === 'feature' || a.kind === 'ability', body;
     if (pick) {
       body = '<div class="oe-lv__opts">' + a.options.map(function (o) { return self.lvOptionHTML(r, a, o, pool); }).join('') + '</div>' +
         '<div><button type="button" class="oe-link" data-act="lvaddo"' + at + (a.options.length >= OE.LV_LIMIT.options ? ' disabled' : '') + '>+ Add an option</button></div>';
     } else {
-      body = '<textarea rows="3" aria-label="Words to pick from, one per line" data-lvf="from"' + at + ' placeholder="One ' + esc(a.kind) + ' per line">' + esc(a.from) + '</textarea>';
+      body = '<textarea rows="3" aria-label="Words to pick from, one per line" data-lvf="from"' + at + ' placeholder="One ' + esc(a.kind) + ' per line">' + esc(a.from) + '</textarea>' +
+        '<p class="oe-hint" role="status" data-lvnote="' + a._u + '">' + esc(lvWordNote(a.kind, a.from, this.lvKnown())) + '</p>';
     }
     return '<div class="oe-lv__it"><div class="oe-lv__bar"><select aria-label="What it asks for" data-lvf="akind"' + at + '>' + lvOptions(OE.LV_ASKS, a.kind) + '</select>' +
       '<label class="oe-lv__cnt"><span>Choose</span><select data-lvf="count"' + at + ' aria-label="How many to choose">' + lvNumbers(1, Math.max(OE.LV_LIMIT.count, a.count), a.count) + '</select></label>' +
@@ -1031,7 +1046,13 @@
       case 'name': if (at.give) at.give.name = v; break;
       case 'description': if (at.give) at.give.description = v; break;
       case 'stat': if (at.give) at.give.stat = v; break;
-      case 'from': if (at.ask) at.ask.from = v; break;
+      case 'from':
+        if (at.ask) {
+          at.ask.from = v;
+          var note = this.root.querySelector('[data-lvnote="' + at.ask._u + '"]');
+          if (note) note.textContent = lvWordNote(at.ask.kind, v, this.lvKnown());
+        }
+        break;
       case 'oname': if (at.opt) at.opt.name = v; break;
       case 'odescription': if (at.opt) at.opt.description = v; break;
     }

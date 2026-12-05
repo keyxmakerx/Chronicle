@@ -177,13 +177,39 @@ func TestIncreaseNeedsANumberOnTheSheet(t *testing.T) {
 		{Kind: "increase", Stat: "recoveries", Amount: 2},
 	}}
 	hero := &LevelUpHero{Fields: map[string]any{"might": float64(2), "recoveries": "lots"}}
-	p, err := buildPatch(4, row, hero, &LevelUpPicks{}, nil)
+	p, err := buildPatch(4, row, hero, &LevelUpPicks{}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{"level": 4, "might": float64(3)}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("patch = %v, want %v: a stat the sheet does not hold as a number is never made up", p, want)
+	}
+}
+
+// A perk the system has is saved under its spelling with its text; any
+// other word is saved as the name typed.
+func TestPerkWords(t *testing.T) {
+	row := &LevelRow{Level: 4, Asks: []LevelAsk{{ID: "p", Kind: "perk", Count: 3, From: []string{"arcane trick", "Night Owl", "Homesteader"}}}}
+	hero := &LevelUpHero{Fields: map[string]any{"perks_json": `[{"name":"Homesteader"}]`}}
+	picks := &LevelUpPicks{Asks: map[string][]string{"p": {"arcane trick", "Night Owl", "Homesteader"}}}
+	perk := func(w string) (string, string, bool) {
+		if strings.EqualFold(w, "arcane trick") {
+			return "Arcane Trick", "You cast a {@condition dazed|dazing} spell.", true
+		}
+		return "", "", false
+	}
+	p, err := buildPatch(4, row, hero, picks, nil, perk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"name":"Homesteader"},{"description":"You cast a dazing spell.","name":"Arcane Trick"},{"name":"Night Owl"}]`
+	if p["perks_json"] != want {
+		t.Errorf("perks_json = %v\nwant %v", p["perks_json"], want)
+	}
+	p, _ = buildPatch(4, row, hero, picks, nil, nil)
+	if want := `[{"name":"Homesteader"},{"name":"arcane trick"},{"name":"Night Owl"}]`; p["perks_json"] != want {
+		t.Errorf("with no catalog: %v", p["perks_json"])
 	}
 }
 
@@ -209,7 +235,7 @@ func TestSkillWords(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			hero := &LevelUpHero{Fields: map[string]any{"skills_json": tt.cur}}
 			picks := &LevelUpPicks{Asks: map[string][]string{"s": tt.words}}
-			p, err := buildPatch(4, row(tt.words...), hero, picks, tt.ids)
+			p, err := buildPatch(4, row(tt.words...), hero, picks, tt.ids, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

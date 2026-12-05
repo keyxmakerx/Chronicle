@@ -7149,6 +7149,7 @@ func (a *App) RegisterRoutes() {
 		dmSources.LevelUpSheet = levelUpSheetAdapter{entities: entityService}
 		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc}
 		dmSources.SkillCatalog = levelUpSkills{sys: systemHandler}
+		dmSources.PerkCatalog = levelUpSkills{sys: systemHandler}
 		if levelUpHoldSvc != nil {
 			dmSources.LevelUpHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc}
 			dmSources.LevelUpDirectorHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc, director: true}

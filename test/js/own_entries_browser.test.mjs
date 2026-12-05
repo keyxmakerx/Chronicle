@@ -474,6 +474,28 @@ test('Levels: an increase picks one of the sheet\'s numbers; an older table\'s u
   assert.deepEqual(seen.errors, []);
 });
 
+test('Levels: a word the rules do not have is named under its list, and only where the system lists its own', { skip }, async (t) => {
+  const plan = { ...PLAN, steps: [{ ...PLAN.steps[0], levels: { max: 10, known: { skill: ['Alertness', 'Pick Lock'] } } }] };
+  const { pg, seen } = await lvOpen(t, { plan });
+  await pg.locator(POP + ' .oe-lv__head').nth(1).click();
+  const note = pg.locator(POP + ' .oe-lv [data-lvnote]').first();
+  assert.equal(await note.textContent(), 'Not in the rules: Lore. Added to the hero by name only.');
+  const box = pg.locator(POP + ' .oe-lv [data-lvf="from"]').first();
+  await box.fill('alertness\npick-lock');
+  assert.equal(await note.textContent(), '');
+  assert.equal(await note.isVisible(), false, 'an empty note takes no room');
+  await box.fill('Alertness\nBasket Weaving\nSwim');
+  assert.equal(await note.textContent(), 'Not in the rules: Basket Weaving, Swim. Added to the hero by name only.');
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), false, 'a homemade word is allowed');
+  // No list for this kind: nothing is said.
+  await pg.click(POP + ' .oe-lv__body:not([hidden]) [data-act="lvadda"]');
+  const asks = pg.locator(POP + ' .oe-lv__body:not([hidden]) [data-lvf="akind"]');
+  await asks.last().selectOption('perk');
+  await pg.locator(POP + ' .oe-lv__body:not([hidden]) [data-lvf="from"]').last().fill('Night Owl');
+  assert.equal(await pg.locator(POP + ' .oe-lv__body:not([hidden]) [data-lvnote]').last().textContent(), '');
+  assert.deepEqual(seen.errors, []);
+});
+
 test('Levels: a missing name or too big a count blocks Save and says why', { skip }, async (t) => {
   const { pg } = await lvOpen(t);
   await pg.locator(POP + ' .oe-lv__head').first().click();

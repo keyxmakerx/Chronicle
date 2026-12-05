@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"math"
+	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
@@ -257,12 +258,14 @@ type levelUpSkills struct {
 	sys levelUpSystems
 }
 
-var _ dmscreen.SkillCatalog = levelUpSkills{}
+var (
+	_ dmscreen.SkillCatalog = levelUpSkills{}
+	_ dmscreen.PerkCatalog  = levelUpSkills{}
+)
 
-// SkillIDs are the ids of the system's skills; the sheet keeps skills as
-// those ids. A system with no data, or none called skills, gives none, and
-// the story then saves a skill word as typed.
-func (a levelUpSkills) SkillIDs(ctx context.Context, campaignID string) []string {
+// list reads the system's own words of one kind: from the data file its
+// levels hint names for that kind, else, for skills, the one called skills.
+func (a levelUpSkills) list(ctx context.Context, campaignID, kind string) []systems.ReferenceItem {
 	if a.sys == nil {
 		return nil
 	}
@@ -270,8 +273,54 @@ func (a levelUpSkills) SkillIDs(ctx context.Context, campaignID string) []string
 	if s == nil || s.DataProvider() == nil {
 		return nil
 	}
-	items, err := s.DataProvider().List("skills")
+	category := ""
+	if info := s.Info(); info != nil {
+		category = info.CharacterPreset().LevelWordList(kind)
+	}
+	if category == "" && kind == "skill" {
+		category = "skills"
+	}
+	if category == "" {
+		return nil
+	}
+	items, err := s.DataProvider().List(category)
 	if err != nil {
+		return nil
+	}
+	return items
+}
+
+// wordKey is a word with case, spaces and joining marks taken out, so
+// "Arcane Trick" and "arcane-trick" are one.
+func wordKey(w string) string {
+	return strings.NewReplacer(" ", "", "-", "", "_", "").Replace(strings.ToLower(strings.TrimSpace(w)))
+}
+
+// Perk finds a perk the system has by its name or id, and gives the
+// system's spelling and text.
+func (a levelUpSkills) Perk(ctx context.Context, campaignID, word string) (string, string, bool) {
+	k := wordKey(word)
+	if k == "" {
+		return "", "", false
+	}
+	for _, it := range a.list(ctx, campaignID, "perk") {
+		id := it.ID
+		if id == "" {
+			id = it.Slug
+		}
+		if it.Name != "" && (wordKey(it.Name) == k || wordKey(id) == k) {
+			return it.Name, it.Description, true
+		}
+	}
+	return "", "", false
+}
+
+// SkillIDs are the ids of the system's skills; the sheet keeps skills as
+// those ids. A system with no data, or none called skills, gives none, and
+// the story then saves a skill word as typed.
+func (a levelUpSkills) SkillIDs(ctx context.Context, campaignID string) []string {
+	items := a.list(ctx, campaignID, "skill")
+	if len(items) == 0 {
 		return nil
 	}
 	ids := make([]string, 0, len(items))

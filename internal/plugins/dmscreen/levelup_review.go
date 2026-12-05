@@ -112,7 +112,7 @@ func (s *service) AllowLevelUp(ctx context.Context, campaignID string, v Viewer,
 	if err != nil {
 		return apperror.NewConflict("These picks no longer fit the class table. Use Change to ask the player to choose again.")
 	}
-	patch, err := buildPatch(rec.To, row, hero, picks, s.skillIDs(ctx, campaignID))
+	patch, err := buildPatch(rec.To, row, hero, picks, s.skillIDs(ctx, campaignID), s.perkOf(ctx, campaignID))
 	if err != nil {
 		return apperror.NewConflict("A list on this hero's sheet can't be read, so nothing was saved. Open the hero's page to look at it.")
 	}

@@ -240,12 +240,13 @@ type Sources struct {
 	// LevelUpSheet, LevelTable, LevelUpHold and SkillCatalog feed the player's
 	// level-up story. Without a sheet there is no story; without a table the
 	// story tells the level and the extras alone; without a hold nothing
-	// stops two windows editing one level-up; without a catalog a skill word
-	// is saved as typed.
+	// stops two windows editing one level-up; without a catalog a skill or
+	// perk word is saved as typed.
 	LevelUpSheet LevelUpSheet
 	LevelTable   LevelTable
 	LevelUpHold  LevelUpHold
 	SkillCatalog SkillCatalog
+	PerkCatalog  PerkCatalog
 
 	// LevelUpDirectorHold is the same hold taken as a Director, for Allow.
 	// It never takes the hold over from another window. Nil: no-op.

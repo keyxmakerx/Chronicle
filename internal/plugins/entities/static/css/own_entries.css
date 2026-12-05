@@ -490,6 +490,7 @@ html[data-view-motion="calm"] .hc-leaf:not(.is-open), html[data-cz-reduce] .hc-l
 .oe-lv__opt > .oe-rm { grid-column: 2; grid-row: 1; }
 .oe-lv__opt > .oab { grid-column: 1; margin: 0; padding-top: 0; border-top: 0; }
 .oe-lv__it > .oab { margin: 0; padding-top: 0; border-top: 0; }
+.oe-lv__it > .oe-hint:empty { display: none; }
 .oe-lv__add { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .oe-lv__add .oe-link:disabled, .oe-lvs .oe-link:disabled { opacity: 0.45; cursor: default; text-decoration: none; }
 .oe-pop .oe-lv input, .oe-pop .oe-lv textarea, .oe-pop .oe-lv select {
