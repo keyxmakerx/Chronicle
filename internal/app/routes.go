@@ -8055,6 +8055,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
+	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},
 	{Name: "transaction_log", Scripts: []string{"/static/js/widgets/transaction_log.js"}},

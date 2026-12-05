@@ -2269,6 +2269,40 @@
   .jot-add-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .notes-foot-hint { @apply px-3 py-2.5 border-t border-edge text-[11px] text-fg-muted shrink-0; }
 
+  /* The app frame's writing line (jot_capture.js): a field, then "Jot on"
+     and the page as a quiet word that opens the page search above it. */
+  .jot-capture-foot { @apply relative p-2 border-t border-edge shrink-0; }
+  .jot-capture-input,
+  .jot-capture-find {
+    @apply w-full px-2 py-1.5 text-xs rounded-md bg-transparent text-fg border border-edge
+           focus:outline-none focus:border-indigo-400;
+  }
+  .jot-capture-input:disabled { opacity: .6; }
+  .jot-capture-row { @apply flex items-center gap-1.5 mt-1.5 text-[11px] text-fg-muted min-w-0; }
+  .jot-capture-target {
+    @apply min-w-0 truncate font-semibold cursor-pointer;
+    color: var(--color-accent-link, var(--color-accent));
+    background: none; border: 0; padding: 0;
+    text-decoration: underline dotted; text-underline-offset: 3px;
+  }
+  .jot-capture-target:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
+  .jot-capture-why { @apply truncate; }
+  .jot-capture-hint { @apply ml-auto shrink-0; }
+  .jot-capture-pick {
+    @apply absolute left-2 right-2 p-2 rounded-lg border border-edge bg-surface shadow-lg z-10;
+    bottom: calc(100% - 4px);
+  }
+  .jot-capture-list { @apply mt-1.5 overflow-y-auto; max-height: 12rem; }
+  .jot-capture-group { @apply px-1.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-fg-muted; }
+  .jot-capture-opt {
+    @apply block w-full text-left px-1.5 py-1 rounded text-xs text-fg cursor-pointer truncate;
+    background: none; border: 0;
+  }
+  .jot-capture-opt:hover,
+  .jot-capture-opt:focus-visible { outline: none; background: rgb(var(--color-accent-rgb) / .14); }
+  .jot-capture-type { @apply text-fg-muted text-[10px]; }
+  .jot-capture-none { @apply px-1.5 py-2 text-[11px] text-fg-muted; }
+
   /* Scrollable notes list. */
   .notes-list {
     @apply flex-1 overflow-y-auto p-2 space-y-2;
