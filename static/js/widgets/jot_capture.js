@@ -65,7 +65,7 @@
 
     el.classList.add('jot-capture');
     el.innerHTML =
-      '<input type="text" class="jot-capture-input" placeholder="Write a jot" aria-label="New jot" autocomplete="off" maxlength="2000">' +
+      '<input type="text" class="jot-capture-input" placeholder="Write a jot" aria-label="New jot" autocomplete="off">' +
       '<div class="jot-capture-row">' +
       '<span class="jot-capture-on">Jot on</span>' +
       '<button type="button" class="jot-capture-target" aria-haspopup="dialog" aria-expanded="false"></button>' +
@@ -91,20 +91,26 @@
       why.textContent = named && WHY[target.source] ? '· ' + WHY[target.source] : '';
     }
 
-    /** Ask Chronicle for the page's name; a page this player can't open is dropped. */
-    function name(t) {
+    /**
+     * Ask Chronicle for the page's name. A page this player can't open (404
+     * or 403) is dropped; any other failure keeps the page unnamed, and Enter
+     * asks again, so a passing error doesn't lose it. then runs once named.
+     */
+    function name(t, then) {
       var mine = ++seq;
       target = { id: t.id, name: '', source: t.source };
       paint();
       Chronicle.apiFetch(base + '/entities/' + encodeURIComponent(t.id) + '/preview').then(function (r) {
+        if (r.status === 404 || r.status === 403) return null;
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function (d) {
         if (mine !== seq) return;
         target = d && d.name ? { id: t.id, name: String(d.name), source: t.source } : null;
         paint();
+        if (target && then) then();
       }).catch(function () {
-        if (mine === seq) { target = null; paint(); }
+        if (mine === seq) { target = { id: t.id, name: '', source: t.source, unnamed: true }; paint(); }
       });
     }
 
@@ -124,7 +130,11 @@
         (p.type ? ' <span class="jot-capture-type">' + esc(p.type) + '</span>' : '') + '</button>';
     }
 
+    // shown: the rows on screen; listFor: the words they answer ('' for
+    // Recent), so Enter never picks a row from an older search.
     var shown = [];
+    var listFor = '';
+    var chooseWhenListed = false;
     function showList(groups) {
       shown = [];
       var html = '';
@@ -137,6 +147,7 @@
     }
 
     function showRecent() {
+      listFor = '';
       var g = [{ label: 'Recent', items: readRecent(cid) }];
       g.empty = 'Type two letters or more to find a page.';
       showList(g);
@@ -144,7 +155,12 @@
 
     function search() {
       var q = find.value.trim();
-      if (q.length < 2) { showRecent(); return; }
+      if (q.length < 2) {
+        searchSeq++;
+        showRecent();
+        if (chooseWhenListed) { chooseWhenListed = false; if (shown.length) choose(shown[0]); }
+        return;
+      }
       var mine = ++searchSeq;
       Chronicle.apiFetch(base + '/entities/search?pages=1&q=' + encodeURIComponent(q)).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -156,15 +172,23 @@
         var g = [{ label: 'Pages', items: items }];
         g.empty = 'No page by that name.';
         showList(g);
+        listFor = q;
+        if (chooseWhenListed && find.value.trim() === q) {
+          chooseWhenListed = false;
+          if (shown.length) choose(shown[0]);
+        }
       }).catch(function () {
         if (mine !== searchSeq) return;
         var none = [];
         none.empty = 'Chronicle couldn’t search just now.';
         showList(none);
+        listFor = q;
+        chooseWhenListed = false;
       });
     }
 
     function openPick() {
+      chooseWhenListed = false;
       pick.hidden = false;
       targetBtn.setAttribute('aria-expanded', 'true');
       find.value = '';
@@ -189,6 +213,7 @@
     function save() {
       var text = input.value.trim();
       if (!text || saving) return;
+      if (target && target.unnamed) { name(target, save); return; }
       if (!target || !target.name) { openPick(); return; }
       var to = { id: target.id, name: target.name };
       saving = true;
@@ -217,6 +242,9 @@
       if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); }
     }
     function onTarget() { if (pick.hidden) openPick(); else closePick(true); }
+    function onTargetKey(e) {
+      if (e.key === 'Escape' && !pick.hidden) { e.preventDefault(); e.stopPropagation(); closePick(true); }
+    }
     function onFind() {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(search, 180);
@@ -226,7 +254,16 @@
       else if (e.key === 'ArrowDown') {
         var first = list.querySelector('.jot-capture-opt');
         if (first) { e.preventDefault(); first.focus(); }
-      } else if (e.key === 'Enter' && shown.length) { e.preventDefault(); choose(shown[0]); }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        var q = find.value.trim();
+        if (q.length < 2) q = '';
+        if (listFor === q) { if (shown.length) choose(shown[0]); return; }
+        // The list is for older words: search now and take the first answer.
+        clearTimeout(searchTimer);
+        chooseWhenListed = true;
+        search();
+      }
     }
     function onListKey(e) {
       var opt = e.target.closest && e.target.closest('.jot-capture-opt');
@@ -247,6 +284,7 @@
 
     input.addEventListener('keydown', onInputKey);
     targetBtn.addEventListener('click', onTarget);
+    targetBtn.addEventListener('keydown', onTargetKey);
     find.addEventListener('input', onFind);
     find.addEventListener('keydown', onFindKey);
     list.addEventListener('keydown', onListKey);

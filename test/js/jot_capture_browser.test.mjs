@@ -33,6 +33,8 @@ async function setup(t) {
   t.after(() => assert.deepEqual(errors, []));
   p.posts = [];
   p.failNext = false;
+  p.previewFails = 0;
+  p.searchDelay = 0;
   await p.route('http://chronicle.test/**', async (r) => {
     const u = new URL(r.request().url());
     if (u.pathname.startsWith('/static/')) {
@@ -41,6 +43,7 @@ async function setup(t) {
     }
     const prev = u.pathname.match(/^\/campaigns\/c1\/entities\/([^/]+)\/preview$/);
     if (prev) {
+      if (p.previewFails > 0) { p.previewFails--; return r.fulfill({ status: 503, body: '' }); }
       return PAGES[prev[1]]
         ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: PAGES[prev[1]] }) })
         : r.fulfill({ status: 404, contentType: 'application/json', body: '{"message":"entity not found"}' });
@@ -48,6 +51,7 @@ async function setup(t) {
     if (u.pathname === '/campaigns/c1/entities/search') {
       assert.equal(u.searchParams.get('pages'), '1', 'the search asks for pages only');
       const q = (u.searchParams.get('q') || '').toLowerCase();
+      if (p.searchDelay) await new Promise((ok) => setTimeout(ok, p.searchDelay));
       const results = Object.entries(PAGES).filter(([, n]) => n.toLowerCase().includes(q)).map(([id, name]) => ({ id, name, type_name: 'Place' }));
       return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ results, total: results.length }) });
     }
@@ -122,6 +126,35 @@ test('a picked page holds until the app sends a different page', { skip }, async
   assert.deepEqual(await p.$$eval('.jot-capture-opt', (els) => els.map((e) => e.textContent)), ['The ferryman'], 'the page just used is listed under Recent');
   await p.press('.jot-capture-find', 'Escape');
   assert.equal(await p.isHidden('.jot-capture-pick'), true, 'Escape closes the search');
+});
+
+test('Enter in the search never picks a row from older words', { skip }, async (t) => {
+  const p = await setup(t);
+  await p.fill('.jot-capture-input', 'Seen at the docks');
+  await p.evaluate(() => cap.setTarget({ entityId: 'e1', source: 'sheet' }));
+  await p.waitForFunction(() => document.querySelector('.jot-capture-target').textContent === 'Saatraaol');
+  await p.fill('.jot-capture-input', '');
+  await p.click('.jot-capture-target');
+  await p.fill('.jot-capture-find', 'ferry');
+  await p.waitForSelector('.jot-capture-opt');
+  p.searchDelay = 300;
+  await p.fill('.jot-capture-find', 'gull');
+  await p.press('.jot-capture-find', 'Enter');
+  await p.waitForFunction(() => document.querySelector('.jot-capture-pick').hidden);
+  assert.equal((await label(p)).target, 'Gull Rock', 'the answer for "gull", not the ferryman still on screen');
+});
+
+test('a passing error naming the page keeps it, and Enter tries again', { skip }, async (t) => {
+  const p = await setup(t);
+  p.previewFails = 1;
+  await p.evaluate(() => cap.setTarget({ entityId: 'e2', source: 'token' }));
+  await p.waitForTimeout(200);
+  assert.equal((await label(p)).target, 'choose a page');
+  await p.fill('.jot-capture-input', 'Still filed');
+  await p.press('.jot-capture-input', 'Enter');
+  await p.waitForFunction(() => saved.length === 1);
+  assert.equal(p.posts[0].entityId, 'e2', 'saved on the page the app sent, once Chronicle named it');
+  assert.equal((await label(p)).target, 'The ferryman');
 });
 
 test('a failed save keeps the words for another try', { skip }, async (t) => {
