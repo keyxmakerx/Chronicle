@@ -155,4 +155,8 @@ test('on a phone the level 1 step follows the class under its own name', { skip 
   assert.equal(await pg.locator('.hc-app').getAttribute('data-step'), '2', 'the draft carries on at the first level 1 choice');
   assert.match(await text(pg, '.hc-shead'), /Level 1 perk/);
   assert.match(await text(pg, '.hc-body'), /Choose a perk[\s\S]*Arcane Trick/);
+  // A level 1 choice may be left for later, so the step can be skipped.
+  assert.equal(await pg.locator('[data-act="skip"]').count(), 1);
+  await pg.click('[data-act="skip"]');
+  await pg.waitForFunction(() => document.querySelector('.hc-app').getAttribute('data-step') === '3');
 });

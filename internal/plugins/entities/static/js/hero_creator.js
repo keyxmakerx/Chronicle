@@ -846,7 +846,8 @@
   // The system's own expectations still show in practice: a step it needs
   // reads as not optional, though nothing refuses a hero without it.
   Creator.prototype.needed = function (st) {
-    if (this.unused(st)) return false;
+    // A level 1 choice may be left for later: the server takes a hero without it.
+    if (this.unused(st) || st.levelAsk) return false;
     var a = this.allowance(st);
     return !!st.needed || (a.known && a.count >= 1);
   };
