@@ -121,6 +121,9 @@ type NightEntryService interface {
 	SetBellRoster(roster NightBellRoster)
 	// SendBells sends the bell items due at now that haven't gone out.
 	SendBells(ctx context.Context, now time.Time) error
+	// NightsStarting lists planned game nights whose start falls in
+	// [from, to), one entry per night of a repeating series.
+	NightsStarting(ctx context.Context, from, to time.Time) ([]NightStart, error)
 }
 
 type nightEntryService struct {

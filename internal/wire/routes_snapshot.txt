@@ -1139,6 +1139,14 @@ POST	/campaigns/:id/groups/:gid/members	session	plugins/campaigns.(*Handler).Add
 DELETE	/campaigns/:id/groups/:gid/members/:uid	session	plugins/campaigns.(*Handler).RemoveGroupMemberAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/groups/manage	session	plugins/campaigns.(*Handler).GroupsPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/handover-setting	session	plugins/campaigns.(*Handler).UpdateHandoverSettingAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/history	session	plugins/history.(*Handler).Page	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/access	session	plugins/history.(*Handler).Grant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/access/:uid/remove	session	plugins/history.(*Handler).Ungrant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points	session	plugins/history.(*Handler).Make	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points/:sid/back	session	plugins/history.(*Handler).Back	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points/:sid/delete	session	plugins/history.(*Handler).Delete	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points/:sid/rename	session	plugins/history.(*Handler).Rename	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/history/status	session	plugins/history.(*Handler).Status	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/homebrew	session	plugins/homebrew.(*Handler).Page	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/asks	session	plugins/homebrew.(*Handler).AsksPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/campaigns/:id/homebrew/asks/:run/roll	session	plugins/homebrew.(*Handler).Roll	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole

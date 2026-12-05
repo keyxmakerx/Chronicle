@@ -5035,8 +5035,9 @@ func (a *App) RegisterRoutes() {
 	// undone. Its tables belong to their own schema; while that is unhealthy
 	// the history is not recorded and its buttons are left out.
 	var sheetHistoryObs entities.FieldChangeObserver = noFieldObserver{}
+	var sheetHistorySvc *entities.SheetHistoryService
 	if a.PluginHealth.IsHealthy(sheethistoryschema.SchemaSlug) {
-		sheetHistorySvc := entities.NewSheetHistoryService(entities.NewSheetHistoryRepository(a.DB), entityService)
+		sheetHistorySvc = entities.NewSheetHistoryService(entities.NewSheetHistoryRepository(a.DB), entityService)
 		entityHandler.SetSheetHistory(sheetHistorySvc)
 		sheetHistoryObs = sheetHistorySvc
 	} else {
@@ -5491,6 +5492,13 @@ func (a *App) RegisterRoutes() {
 	// visibility, resolved via the entities service (SEC-IDOR-2).
 	auditHandler.SetEntityViewGuard(&auditEntityViewGuardAdapter{svc: entityService})
 	audit.RegisterRoutes(e, auditHandler, campaignService, authService)
+	// Campaign history: save points, going back, and the History page.
+	a.wireHistory(historyDeps{
+		campaigns: campaignService, auth: authService, audit: auditService,
+		entities: entityService, sheets: sheetHistorySvc,
+		changes: syncChangeRepo, ws: wsRevoker, nights: nightEntries,
+		settings: campaignHandler,
+	})
 
 	// Wire audit logging into mutation handlers so CRUD actions are recorded.
 	entityHandler.SetAuditService(auditService)
