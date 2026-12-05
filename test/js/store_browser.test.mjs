@@ -171,7 +171,33 @@ test('Escape rolls the sheet up and gives focus back to the button', { skip }, a
   await page.close();
 });
 
-test('on a phone the sheet fits the window and its choices are 44 tall', { skip }, async () => {
+test('a click on the dimmed page closes the sheet; a click inside, or a drag that ends outside, does not', { skip }, async () => {
+  const page = await openPage();
+  await page.click('[data-store-toggle]');
+  await page.waitForSelector('.st-dlg.st-in');
+  await page.click('.st-title');
+  await page.mouse.move(640, 300);
+  await page.mouse.down(); await page.mouse.move(5, 300); await page.mouse.up();
+  assert.equal(await page.evaluate(() => document.querySelector('.st-dlg').open), true);
+  await page.mouse.click(5, 300);
+  await page.waitForFunction(() => !document.querySelector('.st-dlg').open);
+  assert.equal(await page.getAttribute('[data-store-toggle]', 'aria-expanded'), 'false');
+  await page.close();
+});
+
+test('a click on the dimmed page keeps the sheet while a report note is typed', { skip }, async () => {
+  const page = await openPage();
+  await page.click('[data-store-toggle]');
+  await page.click('[data-id="g2"]');
+  await page.click('[data-st="report-open"]');
+  await page.fill('#st-rnote', 'half a thought');
+  await page.mouse.click(5, 300);
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => document.querySelector('.st-dlg').open), true);
+  await page.close();
+});
+
+test('on a phone the sheet fits the window and its choices are 44 tall',{ skip }, async () => {
   const page = await openPage({ viewport: { width: 390, height: 800 } });
   await page.click('[data-store-toggle]');
   await page.waitForSelector('#st-h-crafting');

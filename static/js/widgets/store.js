@@ -8,7 +8,8 @@
  *
  * The sheet is a native modal <dialog>: it drapes down from the top bar over
  * the page with its shadow, nothing behind it moves, and it rolls back up on
- * its close button or Escape. A stray click never closes it. Kinds and the
+ * its close button, Escape, or a click on the dimmed page around it (not while
+ * a report note is being written, so typing is never lost). Kinds and the
  * game system are down the side; "For you" leads with what is new for the
  * campaign's game system; a thing opens in place with Add to this campaign.
  *
@@ -366,11 +367,22 @@
     document.head.appendChild(l);
     return cssReady;
   }
+  var downOutside = false;
+  // The report note is the one place the Store holds text a person wrote.
+  function typing() { var n = $('#st-rnote'); return !!(n && n.value.trim()); }
+  function outsideSheet(t) { return t === dlg || (t && t.classList && t.classList.contains('st-scrim')); }
   function build() {
     dlg = document.createElement('dialog');
     dlg.className = 'st-dlg'; dlg.setAttribute('aria-labelledby', 'st-title');
     dlg.innerHTML = shell();
     dlg.addEventListener('click', onClick);
+    // Press and release both on the dimmed page, so a drag that starts inside
+    // the sheet (selecting text) and ends outside it does not close it.
+    dlg.addEventListener('pointerdown', function (e) { downOutside = outsideSheet(e.target); });
+    dlg.addEventListener('click', function (e) {
+      if (downOutside && outsideSheet(e.target) && !typing()) close();
+      downOutside = false;
+    });
     dlg.addEventListener('change', onChange);
     dlg.addEventListener('input', onInput);
     // Escape rolls the sheet back up the same way the close button does.
