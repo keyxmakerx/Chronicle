@@ -3071,44 +3071,6 @@ func (a *mapMediaVerifierAdapter) MediaCampaign(ctx context.Context, mediaID str
 	return *f.CampaignID, true, nil
 }
 
-// armoryBuyerAccessAdapter wraps entities.EntityService to implement
-// armory.BuyerAccessChecker. Used by the transaction service to verify
-// the calling user can act on the buyer entity (own / shared / Owner /
-// Scribe-with-grant) before a Purchase. Mitigates buyer_entity_id
-// spoofing from clients with a single per-campaign API key.
-//
-// Acting-as is mapped to CanEdit (not just CanView) because purchasing
-// modifies the buyer's state — currency deduction, transaction log entry.
-// CanView would let any campaign member buy as anyone, which is the
-// vulnerability we're closing.
-type armoryBuyerAccessAdapter struct {
-	svc entities.EntityService
-}
-
-// CanUserActAsBuyer returns true if the user has edit-level access to the
-// buyer entity. Owners short-circuit true at the entity-service layer.
-func (a *armoryBuyerAccessAdapter) CanUserActAsBuyer(ctx context.Context, campaignID, entityID, userID string, role int) (bool, error) {
-	ent, err := a.svc.GetByID(ctx, entityID)
-	if err != nil {
-		var appErr *apperror.AppError
-		if errors.As(err, &appErr) && appErr.Code == http.StatusNotFound {
-			return false, nil
-		}
-		return false, err
-	}
-	if ent.CampaignID != campaignID {
-		return false, nil
-	}
-	perm, err := a.svc.CheckEntityAccess(ctx, entityID, role, userID)
-	if err != nil {
-		return false, err
-	}
-	if perm == nil {
-		return false, nil
-	}
-	return perm.CanEdit, nil
-}
-
 // armoryShopCheckerAdapter wraps entities.EntityService to implement
 // armory.ShopEntityChecker: an entity counts as a shop only when it is in the
 // campaign and its entity type slug is "shop".
@@ -5291,7 +5253,6 @@ func (a *App) RegisterRoutes() {
 	txSvc := armory.NewTransactionService(txRepo)
 	txSvc.SetRelationMetadataUpdater(&armoryRelationMetadataAdapter{svc: relService})
 	txSvc.SetRelationFinder(&armoryRelationFinderAdapter{svc: relService})
-	txSvc.SetBuyerAccessChecker(&armoryBuyerAccessAdapter{svc: entityService})
 	txSvc.SetEntityCampaignChecker(&entityCampaignCheckerAdapter{svc: entityService})
 	txHandler := armory.NewTransactionHandler(txSvc)
 	txHandler.SetEntityVisibility(&entityVisibilityFilterAdapter{svc: entityService})

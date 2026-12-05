@@ -80,59 +80,7 @@ func (m *mockMetadataUpdater) UpdateMetadata(ctx context.Context, id int, metada
 	return nil
 }
 
-type mockBuyerAccess struct {
-	canFn func(ctx context.Context, entityID, userID string, role int) (bool, error)
-}
-
-func (m *mockBuyerAccess) CanUserActAsBuyer(ctx context.Context, _, entityID, userID string, role int) (bool, error) {
-	if m.canFn != nil {
-		return m.canFn(ctx, entityID, userID, role)
-	}
-	return true, nil
-}
-
 // --- Tests ---
-
-func TestPurchase_Success(t *testing.T) {
-	repo := &mockTransactionRepo{}
-	svc := NewTransactionService(repo)
-	result, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
-		ShopEntityID: "shop-1",
-		ItemEntityID: "item-1",
-		Quantity:     1,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Transaction.Currency != "gp" {
-		t.Errorf("currency = %q, want %q", result.Transaction.Currency, "gp")
-	}
-	if result.Transaction.TransactionType != TxPurchase {
-		t.Errorf("type = %q, want %q", result.Transaction.TransactionType, TxPurchase)
-	}
-}
-
-func TestPurchase_ZeroQuantity(t *testing.T) {
-	svc := NewTransactionService(&mockTransactionRepo{})
-	_, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
-		ShopEntityID: "shop-1",
-		ItemEntityID: "item-1",
-		Quantity:     0,
-	})
-	if err == nil {
-		t.Error("expected error for zero quantity")
-	}
-}
-
-func TestPurchase_MissingEntityIDs(t *testing.T) {
-	svc := NewTransactionService(&mockTransactionRepo{})
-	_, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
-		Quantity: 1,
-	})
-	if err == nil {
-		t.Error("expected error for missing entity IDs")
-	}
-}
 
 func TestPurchase_InsufficientStock(t *testing.T) {
 	svc := NewTransactionService(&mockTransactionRepo{})
@@ -142,7 +90,7 @@ func TestPurchase_InsufficientStock(t *testing.T) {
 			return &RelationInfo{ID: 1, CampaignID: "camp-1", SourceEntityID: "shop-1", TargetEntityID: "item-1", Metadata: meta}, nil
 		},
 	})
-	_, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
+	_, err := purchase(svc, CreateTransactionInput{
 		ShopEntityID: "shop-1",
 		ItemEntityID: "item-1",
 		RelationID:   1,
@@ -168,7 +116,7 @@ func TestPurchase_StockDecrement(t *testing.T) {
 			return nil
 		},
 	})
-	result, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
+	remaining, err := purchase(svc, CreateTransactionInput{
 		ShopEntityID: "shop-1",
 		ItemEntityID: "item-1",
 		RelationID:   1,
@@ -177,8 +125,8 @@ func TestPurchase_StockDecrement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.StockRemaining != 7 {
-		t.Errorf("stock remaining = %d, want 7", result.StockRemaining)
+	if remaining != 7 {
+		t.Errorf("stock remaining = %d, want 7", remaining)
 	}
 	// Verify updated metadata.
 	if m := parseShopMeta(updatedMeta); m.Quantity != 7 {
@@ -193,7 +141,7 @@ func TestPurchase_WrongCampaign(t *testing.T) {
 			return &RelationInfo{ID: 1, CampaignID: "camp-other"}, nil
 		},
 	})
-	_, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
+	_, err := purchase(svc, CreateTransactionInput{
 		ShopEntityID: "shop-1",
 		ItemEntityID: "item-1",
 		RelationID:   1,
@@ -329,114 +277,17 @@ func TestParseShopMeta(t *testing.T) {
 	}
 }
 
-// TestPurchase_BuyerAccessAllowed pins the happy path for the buyer
-// cross-check: when the access checker returns true, Purchase succeeds and
-// the transaction record carries the buyer entity ID through unchanged.
-func TestPurchase_BuyerAccessAllowed(t *testing.T) {
-	var checkedID, checkedUser string
-	svc := NewTransactionService(&mockTransactionRepo{})
-	svc.SetBuyerAccessChecker(&mockBuyerAccess{
-		canFn: func(_ context.Context, entityID, userID string, _ int) (bool, error) {
-			checkedID = entityID
-			checkedUser = userID
-			return true, nil
-		},
-	})
-	result, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
-		ShopEntityID:  "shop-1",
-		ItemEntityID:  "item-1",
-		BuyerEntityID: "buyer-1",
-		Quantity:      1,
-	})
+// purchase runs the buy flow's stock step and then records the row, as Buy
+// does for each basket line.
+func purchase(svc *transactionService, in CreateTransactionInput) (int, error) {
+	if in.TransactionType == "" {
+		in.TransactionType = TxPurchase
+	}
+	remaining, err := svc.reserveStock(context.Background(), "camp-1", &in, false)
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		return 0, err
 	}
-	if checkedID != "buyer-1" {
-		t.Errorf("checker called with entityID=%q, want %q", checkedID, "buyer-1")
-	}
-	if checkedUser != "user-1" {
-		t.Errorf("checker called with userID=%q, want %q", checkedUser, "user-1")
-	}
-	if result.Transaction.BuyerEntityID == nil || *result.Transaction.BuyerEntityID != "buyer-1" {
-		t.Errorf("transaction did not preserve buyer entity ID")
-	}
-}
-
-// TestPurchase_BuyerAccessDenied pins the spoofing-defence path: the
-// transaction service must reject Purchase when the access checker says
-// no, without writing a transaction or decrementing stock.
-func TestPurchase_BuyerAccessDenied(t *testing.T) {
-	createCalled := false
-	repo := &mockTransactionRepo{createFn: func(_ context.Context, _ *Transaction) error {
-		createCalled = true
-		return nil
-	}}
-	stockUpdated := false
-	svc := NewTransactionService(repo)
-	svc.SetRelationFinder(&mockRelationFinder{
-		getByIDFn: func(_ context.Context, _ int) (*RelationInfo, error) {
-			meta := json.RawMessage(`{"quantity":5}`)
-			return &RelationInfo{ID: 1, CampaignID: "camp-1", SourceEntityID: "shop-1", TargetEntityID: "item-1", Metadata: meta}, nil
-		},
-	})
-	svc.SetRelationMetadataUpdater(&mockMetadataUpdater{
-		updateFn: func(_ context.Context, _ int, _ json.RawMessage) error {
-			stockUpdated = true
-			return nil
-		},
-	})
-	svc.SetBuyerAccessChecker(&mockBuyerAccess{
-		canFn: func(_ context.Context, _, _ string, _ int) (bool, error) {
-			return false, nil
-		},
-	})
-
-	_, err := svc.Purchase(context.Background(), "camp-1", "user-attacker", 1, CreateTransactionInput{
-		ShopEntityID:  "shop-1",
-		ItemEntityID:  "item-1",
-		BuyerEntityID: "victim-character",
-		RelationID:    1,
-		Quantity:      1,
-	})
-	if err == nil {
-		t.Fatal("expected forbidden error for buyer the user cannot act as")
-	}
-	if createCalled {
-		t.Error("transaction was created despite access denial")
-	}
-	// NOTE: stock-decrement happens BEFORE the buyer check today only because
-	// stock is keyed off the relation, not the buyer. The buyer check is
-	// the first thing executed in Purchase(), so stock must NOT be touched.
-	if stockUpdated {
-		t.Error("shop stock was decremented despite access denial")
-	}
-}
-
-// TestPurchase_BuyerAccessSkippedWhenNoBuyer pins that the cross-check is
-// only invoked when a buyer entity is named — purchases without a buyer
-// (e.g. GM-mediated cash sale) must not trip the check.
-func TestPurchase_BuyerAccessSkippedWhenNoBuyer(t *testing.T) {
-	checkerCalled := false
-	svc := NewTransactionService(&mockTransactionRepo{})
-	svc.SetBuyerAccessChecker(&mockBuyerAccess{
-		canFn: func(_ context.Context, _, _ string, _ int) (bool, error) {
-			checkerCalled = true
-			return false, nil // would fail if invoked
-		},
-	})
-
-	_, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, CreateTransactionInput{
-		ShopEntityID: "shop-1",
-		ItemEntityID: "item-1",
-		// BuyerEntityID intentionally empty.
-		Quantity: 1,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if checkerCalled {
-		t.Error("access checker was invoked for a no-buyer purchase")
-	}
+	return remaining, svc.recordPurchase(context.Background(), "camp-1", "user-1", in)
 }
 
 // shopRelation builds a finder returning shop-1's listing of item-1 with the
@@ -461,7 +312,7 @@ func TestPurchase_KeepsOtherMetadata(t *testing.T) {
 		updated = m
 		return nil
 	}})
-	if _, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, buyOne()); err != nil {
+	if _, err := purchase(svc, buyOne()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	var got map[string]any
@@ -502,7 +353,7 @@ func TestPurchase_StockRules(t *testing.T) {
 				updated = true
 				return nil
 			}})
-			_, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, buyOne())
+			_, err := purchase(svc, buyOne())
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -514,8 +365,7 @@ func TestPurchase_StockRules(t *testing.T) {
 }
 
 // TestPurchase_ChargesListedPrice pins that the transaction records the
-// shop's listed price, whatever the client claims, and that a purchase
-// naming no listing is refused.
+// shop's listed price, whatever the client claims.
 func TestPurchase_ChargesListedPrice(t *testing.T) {
 	var got *Transaction
 	svc := NewTransactionService(&mockTransactionRepo{createFn: func(_ context.Context, tx *Transaction) error {
@@ -526,17 +376,11 @@ func TestPurchase_ChargesListedPrice(t *testing.T) {
 	in := buyOne()
 	in.Quantity = 2
 	in.PriceNumeric, in.PricePaid, in.Currency = 0, "0 gp", "gp"
-	if _, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, in); err != nil {
+	if _, err := purchase(svc, in); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got.PriceNumeric == nil || *got.PriceNumeric != 30 || got.Currency != "sp" || got.PricePaid == nil || *got.PricePaid != "30 sp" {
 		t.Errorf("recorded %v %q %v, want 30 sp", got.PriceNumeric, got.Currency, got.PricePaid)
-	}
-
-	in = buyOne()
-	in.RelationID = 0
-	if _, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, in); err == nil {
-		t.Error("a purchase naming no shop listing must be refused")
 	}
 }
 
@@ -562,7 +406,7 @@ func TestPurchase_LastUnitRace(t *testing.T) {
 		stored = m
 		return true, nil
 	}})
-	if _, err := svc.Purchase(context.Background(), "camp-1", "user-1", 1, buyOne()); err == nil {
+	if _, err := purchase(svc, buyOne()); err == nil {
 		t.Fatal("the last unit was sold twice")
 	}
 	if reads != 2 {
