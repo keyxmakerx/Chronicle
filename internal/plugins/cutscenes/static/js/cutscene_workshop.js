@@ -36,8 +36,8 @@
       s.src = src;
       s.async = true;
       s.onload = function () {
-        if (window.ChronicleCutscene) resolve(window.ChronicleCutscene);
-        else reject(new Error('missing'));
+        if (!window.ChronicleCutscene) { reject(new Error('missing')); return; }
+        loadEffects(src).then(function () { resolve(window.ChronicleCutscene); });
       };
       s.onerror = function () { reject(new Error('failed')); };
       document.head.appendChild(s);
@@ -45,6 +45,24 @@
     // A failed load may succeed on the next press.
     engine.catch(function () { engine = null; });
     return engine;
+  }
+
+  // The effects engine, beside the scene engine and with its version token,
+  // draws the preview's richer layers. A failed load only means the scene
+  // engine draws everything.
+  function loadEffects(src) {
+    if (window.ChronicleCutsceneFX) return Promise.resolve();
+    var m = /\?v=([A-Za-z0-9._-]{1,80})$/.exec(src || ''), ver = m ? '?v=' + encodeURIComponent(m[1]) : '';
+    return ['/static/js/fx/core.js', '/static/js/fx/cutscene_fx.js'].reduce(function (p, path) {
+      return p.then(function () {
+        return new Promise(function (done) {
+          var s = document.createElement('script');
+          s.src = path + ver;
+          s.onload = done; s.onerror = done;
+          document.head.appendChild(s);
+        });
+      });
+    }, Promise.resolve());
   }
 
   function showError(form, msg) {

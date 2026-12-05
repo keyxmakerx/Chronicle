@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Cut scenes on the effects engine</title><link rel="icon" href="data:,"><style>
+html,body{margin:0;background:#000}#stage{position:relative;width:960px;height:540px;overflow:hidden;background:#1b1d22 url(page.webp) center/cover}
+#stage .cs-cut-x,#stage .cs-cut-end{display:none!important}
+</style></head><body><div id="stage"></div>
+<!-- ?scene=<name>&fx=off|finish|redraw|air plays one scene through Chronicle's real
+     scene engine. fx=off leaves the effects engine out, which is today. Record it
+     with forge.cjs --clock. -->
+<script>
+var qs = new URLSearchParams(location.search), FXSTYLE = ['off', 'finish', 'redraw', 'air'].indexOf(qs.get('fx')) >= 0 ? qs.get('fx') : 'redraw';
+var SCENES = {
+  hearth: { background: { kind: 'black' }, overlays: [{ kind: 'firelight', at: 0, seconds: 2.5 }, { kind: 'embers', at: 0.4, seconds: 2.5 }],
+    text: [{ say: 'The fire is all that is left of the inn.', at: 1.2, seconds: 0, style: 'whisper' }] },
+  fog: { background: { kind: 'black' }, overlays: [{ kind: 'fog', at: 0, seconds: 3 }],
+    text: [{ say: 'The Greywater Marsh', at: 1, seconds: 0, style: 'title' }] },
+  rain: { background: { kind: 'black' }, overlays: [{ kind: 'rain', at: 0, seconds: 2.5 }],
+    text: [{ say: 'It has rained for nine days.', at: 1, seconds: 0, style: 'whisper' }] },
+  storm: { background: { kind: 'black' }, overlays: [{ kind: 'letterbox', at: 0, seconds: 1.5 }, { kind: 'fog', at: 0, seconds: 3, params: { color: '#7d8a99' } }, { kind: 'rain', at: 0.5, seconds: 2.5 }, { kind: 'firelight', at: 1, seconds: 3 }],
+    text: [{ say: 'Chapter Four', at: 1.2, seconds: 0, style: 'caption' }, { say: 'The Drowned Lantern', at: 1.8, seconds: 0, style: 'title' }] },
+  burn: { background: { kind: 'fade-to-black', seconds: 3.2, params: { look: 'burn' } }, overlays: [], text: [{ say: 'Elsewhere…', at: 3.6, seconds: 0, style: 'whisper' }] },
+  spill: { background: { kind: 'fade-to-black', seconds: 3.4, params: { look: 'spill' } }, overlays: [], text: [{ say: 'Elsewhere…', at: 3.8, seconds: 0, style: 'whisper' }] },
+  sweep: { background: { kind: 'fade-to-black', seconds: 3, params: { look: 'sweep' } }, overlays: [], text: [{ say: 'Elsewhere…', at: 3.4, seconds: 0, style: 'whisper' }] }
+};
+function go() {
+  var s = SCENES[qs.get('scene')] || SCENES.hearth;
+  window.ChronicleCutscene.play(document.getElementById('stage'), s, { contained: true, reducedMotion: qs.get('reduced') === '1', fxStyle: FXSTYLE });
+}
+function load(src, next) { var e = document.createElement('script'); e.src = src; e.onload = next; document.head.appendChild(e); }
+load('/static/js/cutscene_engine.js', function () {
+  if (FXSTYLE === 'off') return go();
+  load('/static/js/fx/core.js', function () { load('/static/js/fx/cutscene_fx.js', go); });
+});
+</script></body></html>

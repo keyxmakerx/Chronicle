@@ -3,7 +3,8 @@
 One engine for everything in Chronicle that glows, burns, falls or strikes:
 cut scene layers, spell and ability effects on tokens, crit effects, item
 looks, the shop shelf, and a finish over pictures other code already draws.
-It is a framework: nothing in the app loads it yet. The build order, and
+Cut scenes are the first feature on it (`cutscene_fx.js`); the rest of the
+app does not load it yet. The build order, and
 which thread is doing what, is in the engine's tracking issue (#3064).
 
 ## Purpose
@@ -22,6 +23,7 @@ inside Foundry.
 | `score.js` | `FXScore`, `FXPlayer`, `FXCues` | Timing and rules: a score of notes, a player whose clock a note can hold, and the rules that pick a score when something happens. No DOM | `test/js/fx_score.test.mjs` |
 | `bodies.js` | `FXBodies` | Things with weight: round bodies that fall, bounce, roll and rest, and report their knocks. No DOM | `test/js/fx_bodies.test.mjs` |
 | `sound.js` | `FXSound` | Sounds built from tones and hiss, so there are no sound files. Silent until switched on | by ear, in the lab |
+| `cutscene_fx.js` | `ChronicleCutsceneFX` | Cut scenes: fire, embers, fog, rain and the scene changes drawn live, the rest of the scene read from the scene engine's canvas, all through the finish with alpha so the page shows through. Plain 2D where it cannot run | `test/js/cutscene_fx_browser.test.mjs`; clips from `tools/forge/lab/cutscene/` |
 
 The recipes that draw with these (fire three ways, a healing spell, the cue
 stage, the lit shelf, the falling coins, scene changes) live in
@@ -75,7 +77,9 @@ An effect picks per piece; one effect can mix them.
 - Ask `FX.can()` before building anything, and `FX.mode(el, reduce)` before
   playing: `off` shows the stand-in, `calm` waits to be asked, `full` plays.
 - Everything is drawn in linear light into float targets and goes through
-  `finish` once, last. A recipe never applies its own gamma or tone curve.
+  `finish` once, last. Over a page, make the canvas with `{ alpha: true }`
+  and finish with `alpha: true`: the target holds premultiplied colour and
+  coverage, and the finish keeps it. A recipe never applies its own gamma or tone curve.
 - No more than three flashes a second anywhere on screen; `tools/forge/check.py`
   counts them. A full-screen flash stays under a tenth of full white; nothing
   measures that, so look at the brightest frame on the contact sheet.

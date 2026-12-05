@@ -71,11 +71,19 @@ templ editorForm(p editorPage) {
 						}
 					</select>
 				</div>
-				<div class="csw-field" data-csw-bg-look hidden?={ p.Scene.Background.Kind != BackgroundFallAsleep }>
+				<div class="csw-field" data-csw-bg-look={ BackgroundFallAsleep } hidden?={ p.Scene.Background.Kind != BackgroundFallAsleep }>
 					<label for="csw-bg-look">Look</label>
-					<select class="csw-select" id="csw-bg-look" name="bg_look">
+					<select class="csw-select" id="csw-bg-look" name="bg_look" disabled?={ p.Scene.Background.Kind != BackgroundFallAsleep }>
 						for _, l := range Looks[BackgroundFallAsleep] {
 							<option value={ l.Key } selected?={ LookKey(BackgroundFallAsleep, p.Scene.Background.Params.Look) == l.Key }>{ l.Name }</option>
+						}
+					</select>
+				</div>
+				<div class="csw-field" data-csw-bg-look={ BackgroundFadeToBlack } hidden?={ p.Scene.Background.Kind != BackgroundFadeToBlack }>
+					<label for="csw-bg-look-fade">Look</label>
+					<select class="csw-select" id="csw-bg-look-fade" name="bg_look" disabled?={ p.Scene.Background.Kind != BackgroundFadeToBlack }>
+						for _, l := range Looks[BackgroundFadeToBlack] {
+							<option value={ l.Key } selected?={ LookKey(BackgroundFadeToBlack, p.Scene.Background.Params.Look) == l.Key }>{ l.Name }</option>
 						}
 					</select>
 				</div>
@@ -84,7 +92,7 @@ templ editorForm(p editorPage) {
 					<input class="csw-line csw-num" id="csw-bg-sec" name="bg_seconds" type="number" inputmode="decimal" min="0.5" max="60" step="0.1" value={ num(p.Scene.Background.Seconds) }/>
 				</div>
 			</div>
-			<p class="csw-hint">The look changes how falling asleep is drawn.</p>
+			<p class="csw-hint">The look changes how falling asleep or the fade is drawn.</p>
 		</section>
 		<section class="csw-layer" aria-labelledby="csw-ov-h">
 			<h2 class="csw-lab" id="csw-ov-h">On top <span class="csw-quiet">drawn over the background, in order</span></h2>
