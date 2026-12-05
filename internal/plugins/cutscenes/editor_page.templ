@@ -57,7 +57,7 @@ templ editorForm(p editorPage) {
 			<div class="csw-row-fields">
 				<div class="csw-field">
 					<label for="csw-bg-kind">Background</label>
-					<select class="csw-select" id="csw-bg-kind" name="bg_kind" onchange={ bgKindOnChange() }>
+					<select class="csw-select" id="csw-bg-kind" name="bg_kind">
 						for _, k := range Backdrops {
 							<option value={ k.Key } selected?={ BackdropOf(p.Scene.Background.Kind) == k.Key }>{ k.Name }</option>
 						}
@@ -65,7 +65,7 @@ templ editorForm(p editorPage) {
 				</div>
 				<div class="csw-field" data-csw-bg-in hidden?={ p.Scene.Background.Kind == BackgroundNone }>
 					<label for="csw-bg-in">Arrives</label>
-					<select class="csw-select" id="csw-bg-in" name="bg_in" onchange={ bgKindOnChange() }>
+					<select class="csw-select" id="csw-bg-in" name="bg_in">
 						for _, k := range Arrivals {
 							<option value={ k.Key } selected?={ ArrivalOf(p.Scene.Background.Kind) == k.Key }>{ k.Name }</option>
 						}

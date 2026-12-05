@@ -150,14 +150,40 @@
       });
   }
 
+  // The background is two pickers, what it is and how it arrives. The arrival
+  // and its time mean something only on black, and only the arrival that has
+  // looks (falling asleep, the fade) shows its Look picker; the other picker
+  // is turned off so a single look posts. Values mirror model.go's
+  // BackgroundNone, ArriveCut, ArriveFade and ArriveFallAsleep.
+  var ARRIVAL_LOOKS = { 'fall-asleep': 'fall-asleep', fade: 'fade-to-black' };
+  function syncBackground(form) {
+    var k = form.querySelector('[name=bg_kind]'), a = form.querySelector('[name=bg_in]');
+    if (!k || !a) return;
+    var black = k.value !== 'none', want = black ? ARRIVAL_LOOKS[a.value] || '' : '';
+    form.querySelectorAll('[data-csw-bg-in]').forEach(function (e) { e.hidden = !black; });
+    form.querySelectorAll('[data-csw-bg-look]').forEach(function (e) {
+      var on = e.getAttribute('data-csw-bg-look') === want, sel = e.querySelector('select');
+      e.hidden = !on;
+      if (sel) sel.disabled = !on;
+    });
+    var sec = form.querySelector('[data-csw-bg-sec]');
+    if (sec) sec.hidden = !black || a.value === 'cut';
+  }
+  function onBackgroundChange(ev) {
+    var n = ev.target && ev.target.name;
+    if ((n === 'bg_kind' || n === 'bg_in') && ev.target.form) syncBackground(ev.target.form);
+  }
+
   window.ChronicleCutsceneWorkshop = { preview: preview, previewInFoundry: previewInFoundry };
 
   if (C.register) {
     C.register('cutscene-workshop', {
       init: function (el) {
+        el.addEventListener('change', onBackgroundChange);
         if (window.ChronicleCutsceneTimeline) timelines.set(el, window.ChronicleCutsceneTimeline.mount(el));
       },
       destroy: function (el) {
+        el.removeEventListener('change', onBackgroundChange);
         if (playing && playing.stop) playing.stop();
         playing = null;
         var tl = timelines.get(el);
