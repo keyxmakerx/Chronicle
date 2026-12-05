@@ -82,7 +82,9 @@ picture itself is never changed. It fires `chronicle:token-saved`
 and `patch` empty for a caller's own `save`) on the control that opened it; the
 page's Attributes form takes the new `token_image` in from it, since that form
 saves every field at once. A caller's own `save` gets `(mediaId, info)`, where
-`info` is the upload reply plus `{ loopId, motion, framing, framedId }`. It
+`info` is the upload reply plus `{ loopId, motion, framing, framedId, patch }`,
+where `patch` is exactly the fields a field save would write, so the caller can
+write them with its own save; a Picture save passes a null `mediaId`. It
 remembers the frame, colour and shape in `localStorage` for the next token.
 
 **Moving tokens.** For a frame that moves, a quiet Still / Moving choice sits

@@ -37,7 +37,9 @@
  *     from,  // the element it grows out of and hands focus back to
  *     save,  // 'field': write the page's fields here; or a
  *            // function(mediaId, info) for a caller that saves it itself;
- *            // info: the upload reply plus {loopId, motion, framing, framedId}
+ *            // info: the upload reply plus {loopId, motion, framing, framedId,
+ *            // patch}, patch being the fields a field save would write;
+ *            // a Picture save passes a null mediaId
  *     framing, motion // optional: what to reopen with, when the caller has
  *            // them; a 'field' save reads them from the page itself
  *     onClose // optional, after it closes, saved or not: a caller whose
@@ -1464,7 +1466,7 @@
       patch.token_framing = framing;
       var info = { loopId: loopId, motion: motion, framing: framing, framedId: '' };
       if (toField) return putFields(o, patch).then(function () { return { m: still, info: info, patch: patch, why: why }; });
-      return Promise.resolve(o.save(still.id, Object.assign({}, still, info))).then(function () { return { m: still, info: info, patch: patch, why: why }; });
+      return Promise.resolve(o.save(still.id, Object.assign({}, still, info, { patch: patch }))).then(function () { return { m: still, info: info, patch: patch, why: why }; });
     });
   }
 
@@ -1487,7 +1489,7 @@
       var framing = framingFor(st, 'picture'), patch = { framed_image: m.id, token_framing: framing };
       var info = { loopId: '', motion: st.pageMotion, framing: framing, framedId: m.id };
       if (toField) return putFields(o, patch).then(function () { return { m: m, info: info, patch: patch, why: '', picture: true }; });
-      return Promise.resolve(o.save(null, Object.assign({}, m, info))).then(function () { return { m: m, info: info, patch: patch, why: '', picture: true }; });
+      return Promise.resolve(o.save(null, Object.assign({}, m, info, { patch: patch }))).then(function () { return { m: m, info: info, patch: patch, why: '', picture: true }; });
     });
   }
 
