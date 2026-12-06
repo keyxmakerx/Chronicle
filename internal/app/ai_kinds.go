@@ -19,6 +19,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
+	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
@@ -104,6 +105,10 @@ type aiDeps struct {
 	DecksAI    *decks.AI                 // the card decks' own AI part; nil without the plugin
 	CutsAI     *cutscenes.AI             // the cut scenes' own AI part; nil without the plugin
 	WorkshopAI *homebrew.AI              // the Homebrew Workshop's own AI part; nil without the plugin
+	HistoryAI  *history.AI               // save points' own AI part; nil while the history schema is unhealthy
+	// SheetHistory is each page's kept sheet changes; nil while its schema
+	// is unhealthy.
+	SheetHistory *entities.SheetHistoryService
 	CalLookups *calendarai.Lookups       // the calendar's own lookups
 	PageMaps   records.PageMapsAPI       // nil while page blocks are degraded
 	Tests      records.TestsAPI          // nil without the Tests block
@@ -293,6 +298,9 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 	if d.WorkshopAI != nil {
 		out = append(out, d.WorkshopAI)
 	}
+	if d.HistoryAI != nil {
+		out = append(out, d.HistoryAI.Lookup())
+	}
 	if d.SystemState != nil {
 		out = append(out, systemstate.NewAIPageState(d.SystemState, aiEnabledSystem{systems: d.Systems}))
 	}
@@ -351,6 +359,17 @@ func init() {
 			return nil
 		}
 		return d.CutsAI.Kinds()
+	})
+}
+
+// Save points follow the page maps and sit before the generator: making one
+// copies the whole campaign, so it is the rarest row in a paste.
+func init() {
+	addAIKinds(215, func(d *aiDeps) []records.Kind {
+		if d.HistoryAI == nil {
+			return nil
+		}
+		return []records.Kind{d.HistoryAI.Kind()}
 	})
 }
 

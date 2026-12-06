@@ -37,11 +37,12 @@ type historyDeps struct {
 
 // wireHistory mounts Campaign settings › History, starts the game-night save
 // points and settles any going-back a restart cut short. While its schema is
-// unhealthy the page is left out and the gate stays open.
-func (a *App) wireHistory(d historyDeps) {
+// unhealthy the page is left out and the gate stays open. It returns the
+// history's AI part, nil while the schema is unhealthy.
+func (a *App) wireHistory(d historyDeps) *history.AI {
 	if !a.PluginHealth.IsHealthy(historyschema.SchemaSlug) {
 		slog.Warn("campaign history schema degraded — save points and the History page are off")
-		return
+		return nil
 	}
 	svc := history.NewService(a.DB, history.NewRepository(a.DB), a.CampaignPause,
 		&historyHooks{rdb: a.Redis, ws: d.ws, changes: d.changes})
@@ -51,6 +52,7 @@ func (a *App) wireHistory(d historyDeps) {
 		&historyActivity{audit: d.audit, sheets: d.sheets, entities: d.entities},
 		&historyMembers{campaigns: d.campaigns})
 	h.SetRecorder(historyRecorder{audit: d.audit})
+	ai := history.NewAI(svc, historyRecorder{audit: d.audit})
 	h.SetZone(func(ctx context.Context, userID string) *time.Location {
 		u, err := d.auth.GetUser(ctx, userID)
 		if err != nil || u == nil || u.Timezone == nil {
@@ -79,6 +81,7 @@ func (a *App) wireHistory(d historyDeps) {
 			return out, nil
 		})
 	}
+	return ai
 }
 
 // historyRecorder logs save point actions in the campaign's activity log.
