@@ -9,6 +9,7 @@ package armory
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -274,8 +275,11 @@ func (l *campaignLocks) lock(campaignID string) func() {
 
 func forbidden() error { return apperror.NewForbidden("You can't do that.") }
 
-// notFound hides whether an id exists in another campaign.
-func notFound(what string) error { return apperror.NewNotFound(what) }
+// notFound hides whether an id exists in another campaign. The message is
+// shown to the user as it is, so it is a whole sentence, never a bare noun.
+func notFound(what string) error {
+	return apperror.NewNotFound(fmt.Sprintf("That %s couldn't be found. It may have been deleted; refresh the page and try again.", what))
+}
 
 // loadCharacter returns a character-family entity in the campaign, else NotFound.
 func (s *stashService) loadCharacter(ctx context.Context, campaignID, id string) (*EntityRef, error) {

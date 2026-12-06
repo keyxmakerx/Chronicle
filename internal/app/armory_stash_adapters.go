@@ -119,9 +119,13 @@ func (a *armoryStashDirectoryAdapter) types(ctx context.Context, campaignID stri
 	for _, id := range ti.charIDs {
 		ti.character[id] = true
 	}
+	// itemIDs are the categories to list (a listing brings their
+	// sub-categories along); item is everything that listing can return.
 	for _, et := range entities.ItemTypes(all) {
-		ti.item[et.ID] = true
 		ti.itemIDs = append(ti.itemIDs, et.ID)
+	}
+	for _, id := range entities.ItemFamilyTypeIDs(all) {
+		ti.item[id] = true
 	}
 	for _, et := range all {
 		ti.money[et.ID], ti.moneyName[et.ID] = moneyField(et.Fields)
