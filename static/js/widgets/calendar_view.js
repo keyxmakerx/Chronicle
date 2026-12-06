@@ -1928,6 +1928,10 @@
       this._skyDay();
       this._announce('Showing the sky on ' + this._dateLabel(y, m, d) + '. Only you see this.');
     },
+    // Saved weather redraws the sky: the dock reads the shown day again.
+    skyWeatherChanged: function () {
+      if (this.skyDock && this.skyDock.refreshWeather) this.skyDock.refreshWeather();
+    },
     endSkyPreview: function () {
       if (!this._skyPrev) return;
       this._skyPrev = null;

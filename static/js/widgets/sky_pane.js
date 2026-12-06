@@ -114,15 +114,16 @@
   }
   // The shown day's own weather reading, or null. A day's reading wins over
   // the calendar's current weather; a server without day weather, or any
-  // failure, just leaves the current weather in charge.
-  function fetchDayWeather(cid, calid, cal) {
+  // failure, just leaves the current weather in charge. onFail, when given,
+  // is what a failure resolves to instead of null.
+  function fetchDayWeather(cid, calid, cal, onFail) {
     var y = cal.current_year, m = cal.current_month, d = cal.current_day;
     return getJSON('/campaigns/' + encodeURIComponent(cid) + '/calendars/' + encodeURIComponent(calid) + '/weather/days?year=' + y + '&month=' + m)
       .then(function (days) {
         days = Array.isArray(days) ? days : (days && days.data) || [];
         for (var i = 0; i < days.length; i++) if (days[i] && days[i].year === y && days[i].month === m && days[i].day === d) return days[i];
         return null;
-      }, function () { return null; });
+      }, function () { return onFail === undefined ? null : onFail; });
   }
   function hashSeed(s) { s = String(s || ''); var v = 0; for (var i = 0; i < s.length; i++) v = (v * 131 + s.charCodeAt(i)) >>> 0; return v || 1; }
 
@@ -718,11 +719,21 @@
     if (same && this._wxDay === day) return;
     this._wxDay = day;
     var tok = this._wxTok = (this._wxTok || 0) + 1;
-    if (this.o.campaignId && this.o.calendarId) fetchDayWeather(this.o.campaignId, this.o.calendarId, cal).then(function (w) {
-      if (tok !== self._wxTok || !self.model || JSON.stringify(w) === JSON.stringify(self.model.dayWeather)) return;
+    // A failed read keeps the reading the day already has.
+    var failed = {};
+    if (this.o.campaignId && this.o.calendarId) fetchDayWeather(this.o.campaignId, this.o.calendarId, cal, failed).then(function (w) {
+      if (w === failed || tok !== self._wxTok || !self.model || JSON.stringify(w) === JSON.stringify(self.model.dayWeather)) return;
       self.model.dayWeather = w;
       self.redraw();
     });
+  };
+  // Reads the shown day's weather again, for a page that has just saved
+  // weather: setDay keeps a day's reading, so without this the sky shows the
+  // old weather until a reload. The new weather rolls in like any change.
+  Dock.prototype.refreshWeather = function () {
+    if (this.destroyed || !this.model) return;
+    this._wxDay = null;
+    this.setDay(this.model.calendar, this.model.todayEvents);
   };
   // Re-reads the model into the chip, the pace and (when it rests open) the sky.
   Dock.prototype.redraw = function () {
