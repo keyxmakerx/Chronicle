@@ -433,7 +433,7 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 						data-upload-url="/media/upload"
 						data-csrf-token={ csrfToken }
 					>
-						@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity))
+						@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity), entity.ID)
 						if showsTokenMaker(entityType, entity) {
 							<div class="fx-chips">
 								<button
@@ -455,7 +455,7 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 						@eraPictureLabel()
 					</div>
 				} else {
-					@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity))
+					@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity), entity.ID)
 				}
 			} else if entity.StandIn != nil {
 				@standInPicture(cc, entity, canChange, csrfToken)

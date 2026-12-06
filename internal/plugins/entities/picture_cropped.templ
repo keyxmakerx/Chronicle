@@ -1,14 +1,11 @@
 package entities
 
-// pictureCropped is the page header's picture. With a crop saved in the
-// token maker, the picture-crop widget fits that crop into the box; without
-// one, or before the script runs, it is a plain centre crop.
-templ pictureCropped(src, name, place string) {
-	if place != "" {
-		<div class="pc-box w-full h-56" data-widget="picture-crop" data-place={ place }>
-			<img src={ src } alt={ name } class="w-full h-56 object-cover"/>
-		</div>
-	} else {
+// pictureCropped is the page header's picture. The picture-crop widget fits the
+// crop saved in the token maker into the box, and refits when the Hero stage
+// saves a new one on this page, so the header follows without a reload. With
+// no crop, or before the script runs, it is a plain centre crop.
+templ pictureCropped(src, name, place, entityID string) {
+	<div class="pc-box w-full h-56" data-widget="picture-crop" data-place={ place } data-entity-id={ entityID }>
 		<img src={ src } alt={ name } class="w-full h-56 object-cover"/>
-	}
+	</div>
 }
