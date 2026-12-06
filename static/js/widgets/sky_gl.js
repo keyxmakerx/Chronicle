@@ -571,7 +571,7 @@
         if (!window.WebGL2RenderingContext || !window.SkyShaders){ P.err = 'no-webgl2'; return null; }
         var C = GS.context();
         if (!C){ P.err = GS.error() || 'no-webgl2'; return null; }
-        try { P.S = GLX.create(C, 'painted'); P.S.onRestore = P.wait; C.onLost(touch); }
+        try { P.S = GLX.create(C, 'painted'); P.S.onRestore = P.wait; C.onLost(lost); }
         catch (e){ P.err = e; return null; }
         P.wait();
         return null;
@@ -594,6 +594,11 @@
        session. */
     P.SLOW_MS = 28; P.WINDOW = 45; P.STALL_MS = 120; P.stalls = 0;
     function giveUp(){ P.slow = true; GS.markSlow(); touch(); }
+    /* A browser short of graphics memory takes the context away; one that does it a second time while the page is in
+       view gets the basic sky for the rest of the session rather than rebuilding the painter again and again. A loss in a
+       hidden tab (a phone reclaiming a background tab) does not count. */
+    P.losses = 0;
+    function lost(){ if (!document.hidden) P.losses++; if (P.losses >= 2) giveUp(); else touch(); }
     /* A copy that arrives empty means this browser cannot hand the painted sky over at all: the basic sky draws instead
        for the rest of the page, never a blank pane. */
     P.blank = function(){ P.err = 'painted sky copied as empty'; if (window.console) console.warn('Sky: the painted sky came through empty here, so the basic sky is drawn instead.'); touch(); };
