@@ -9,6 +9,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/plugins/audit"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
@@ -53,6 +54,16 @@ func (a *App) wireHistory(d historyDeps) *history.AI {
 		&historyMembers{campaigns: d.campaigns})
 	h.SetRecorder(historyRecorder{audit: d.audit})
 	ai := history.NewAI(svc, historyRecorder{audit: d.audit})
+	ai.SetMember(func(ctx context.Context, campaignID, userID string) (bool, error) {
+		m, err := d.campaigns.GetMember(ctx, campaignID, userID)
+		if err != nil {
+			if apperror.SafeCode(err) == 404 {
+				return false, nil
+			}
+			return false, err
+		}
+		return m != nil && m.Role >= campaigns.RolePlayer, nil
+	})
 	h.SetZone(func(ctx context.Context, userID string) *time.Location {
 		u, err := d.auth.GetUser(ctx, userID)
 		if err != nil || u == nil || u.Timezone == nil {

@@ -16,6 +16,14 @@ import (
 type AI struct {
 	svc      *Service
 	recorder Recorder
+	// member reports whether someone is still a member at player role or
+	// above, as the page's guard requires; nil skips the check.
+	member func(ctx context.Context, campaignID, userID string) (bool, error)
+}
+
+// SetMember adds the page guard's membership check to a granted member's read.
+func (a *AI) SetMember(member func(ctx context.Context, campaignID, userID string) (bool, error)) {
+	a.member = member
 }
 
 // NewAI builds the AI part. recorder may be nil; a made save point is then
@@ -47,6 +55,11 @@ func (a *AI) canRead(ctx context.Context, campaignID string, act aiplug.Actor) (
 	}
 	if !act.ReadsOwnNotes || act.UserID == "" {
 		return false, nil
+	}
+	if a.member != nil {
+		if ok, err := a.member(ctx, campaignID, act.UserID); err != nil || !ok {
+			return false, err
+		}
 	}
 	return a.svc.repo.HasGrant(ctx, campaignID, act.UserID, a.svc.now())
 }

@@ -835,8 +835,12 @@ func (k *deckKind) Apply(ctx context.Context, campaignID string, a aiplug.Actor,
 	if !ok {
 		return apperror.NewBadRequest("the deck could not be read back to choose its players")
 	}
-	_, err = k.svc.SetPlayers(ctx, campaignID, d.ID, v, SetPlayersInput{Version: d.Version, Players: w.players.list})
-	return err
+	if _, err = k.svc.SetPlayers(ctx, campaignID, d.ID, v, SetPlayersInput{Version: d.Version, Players: w.players.list}); err != nil {
+		// The deck itself is already written; say so, so the owner knows to
+		// ask again for the players only.
+		return apperror.NewBadRequest("the deck " + aiplug.Quote(d.Name) + " was saved, but its players were not: " + aiplug.PlanError(err) + ". Ask for the players again.")
+	}
+	return nil
 }
 
 // Export is empty: decks are read with `what: decks`, which also says what

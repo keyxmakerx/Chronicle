@@ -30,9 +30,11 @@ var (
 )
 
 func newAITest(points ...SavePoint) (*AI, *aiRepo, *Service) {
-	repo := &aiRepo{points: points, grants: map[string]bool{"u-pat": true, "u-owner": true}}
+	repo := &aiRepo{points: points, grants: map[string]bool{"u-pat": true, "u-owner": true, "u-gone": true}}
 	svc := NewService(nil, repo, NewPause(), nil)
-	return NewAI(svc, nil), repo, svc
+	ai := NewAI(svc, nil)
+	ai.SetMember(func(_ context.Context, _, userID string) (bool, error) { return userID != "u-gone", nil })
+	return ai, repo, svc
 }
 
 func aiRecord(action, name string, fields map[string]any) aiplug.Record {
@@ -59,6 +61,7 @@ func TestAISavePointsLookupSight(t *testing.T) {
 		{"a member given the history", aiGranted, true},
 		{"a member not given it", aiPlayer, false},
 		{"the owner's what-players-see key", aiSafe, false},
+		{"a member who has left keeps no grant's reach", aiplug.Actor{UserID: "u-gone", Role: 1, ReadsOwnNotes: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, text, err := l.Answer(context.Background(), "c", tc.a, aiplug.Record{})
