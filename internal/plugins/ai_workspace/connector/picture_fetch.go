@@ -171,7 +171,7 @@ func (f *pictureFetcher) Fetch(ctx context.Context, link string) (*fetched, erro
 		}
 		return nil, refusal("the site could not be reached")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, refusalf("the site answered %d instead of a picture", resp.StatusCode)
 	}
