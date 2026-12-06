@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -73,6 +74,23 @@ type HealthCheckConfig struct {
 	// BaseURL is the public-facing URL of the server.
 	BaseURL string
 
+	// DiskPaths are the folders whose free space the disk checks report.
+	// Folders on the same disk are reported as one row.
+	DiskPaths []DiskPath
+
+	// CgroupRoot and MeminfoPath are where the memory check reads the
+	// container limit and the host's memory. Empty means the Linux defaults.
+	CgroupRoot  string
+	MeminfoPath string
+
+	// RedisPing reaches Redis. Nil skips the check (boot runs before the
+	// Redis connection exists, and exits by itself if Redis is down).
+	RedisPing func(ctx context.Context) error
+
+	// PluginHealth is the per-feature schema registry. Nil skips the check
+	// (boot runs before the feature migrations).
+	PluginHealth *PluginHealthRegistry
+
 	// SmokeTests are startup probes that run actual SELECT + Scan queries
 	// against critical tables. Catches column count mismatches and type errors
 	// that information_schema checks cannot detect.
@@ -115,6 +133,8 @@ func RunHealthChecks(db *sql.DB, cfg HealthCheckConfig) *HealthCheckResult {
 	checkSecurity(db, cfg, result)               // 4. Security audit.
 	checkSmokeTests(db, cfg, result)             // 5. SELECT+Scan smoke tests.
 	checkDataHygiene(db, result)                 // 6. Data-shape hygiene.
+	checkPluginSchemas(cfg, result)              // 7. Feature schemas.
+	checkResources(db, cfg, result)              // 8. Disk, memory, size, Redis.
 	return result
 }
 
@@ -157,19 +177,19 @@ func checkMigrationVersion(db *sql.DB, cfg HealthCheckConfig, result *HealthChec
 	err := db.QueryRow("SELECT version, dirty FROM schema_migrations LIMIT 1").Scan(&version, &dirty)
 	if err != nil {
 		addFail(result, "migration_version",
-			fmt.Sprintf("cannot read schema_migrations: %v — has 'make migrate-up' been run?", err))
+			fmt.Sprintf("cannot read schema_migrations: %v — Chronicle creates it when it first starts, so the startup log says why it couldn't (docs/deployment.md §10)", err))
 		return
 	}
 
 	if dirty {
 		addFail(result, "migration_version",
-			fmt.Sprintf("migration %d is in DIRTY state — a migration failed mid-apply. Run 'make migrate-down' then 'make migrate-up'", version))
+			fmt.Sprintf("migration %d is in DIRTY state — a migration failed partway, and re-running it can be unsafe. Restore the backup made before the update (docs/deployment.md §7 Scenario A)", version))
 		return
 	}
 
 	if uint(version) < cfg.ExpectedMigrationVersion {
 		addFail(result, "migration_version",
-			fmt.Sprintf("database at migration %d but code requires %d — run 'make migrate-up'", version, cfg.ExpectedMigrationVersion))
+			fmt.Sprintf("database at migration %d but code requires %d — Chronicle applies migrations when it starts, so one failed: the startup log names it (docs/deployment.md §10)", version, cfg.ExpectedMigrationVersion))
 		return
 	}
 
@@ -200,7 +220,7 @@ func checkCriticalColumns(db *sql.DB, cfg HealthCheckConfig, result *HealthCheck
 
 	if len(missing) > 0 {
 		addFail(result, "schema_columns",
-			fmt.Sprintf("%d critical column(s) missing: %s — run 'make migrate-up'",
+			fmt.Sprintf("%d critical column(s) missing: %s — migrations did not finish or a column was dropped by hand; see docs/deployment.md §10",
 				len(missing), strings.Join(missing, ", ")))
 		return
 	}
@@ -233,18 +253,23 @@ func checkDBHealth(db *sql.DB, result *HealthCheckResult) {
 
 	// Check connection pool stats.
 	stats := db.Stats()
-	if stats.OpenConnections > stats.MaxOpenConnections*80/100 {
+	// MaxOpenConnections is 0 when the pool is unlimited; nothing to be near.
+	if stats.MaxOpenConnections > 0 && stats.OpenConnections > stats.MaxOpenConnections*80/100 {
 		addWarn(result, "db_pool",
 			fmt.Sprintf("connection pool near capacity (%d/%d open)", stats.OpenConnections, stats.MaxOpenConnections))
 	}
 
-	addPass(result, "db_connectivity", fmt.Sprintf("ping %dms, pool %d/%d connections",
-		pingMs, stats.OpenConnections, stats.MaxOpenConnections))
+	limit := "unlimited"
+	if stats.MaxOpenConnections > 0 {
+		limit = fmt.Sprint(stats.MaxOpenConnections)
+	}
+	addPass(result, "db_connectivity", fmt.Sprintf("ping %dms, pool %d/%s connections",
+		pingMs, stats.OpenConnections, limit))
 }
 
 // checkSecurity runs security-related startup audits.
 func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult) {
-	isProd := cfg.Env == "production"
+	isProd := isProduction(cfg.Env)
 
 	// Check for default database credentials in production.
 	if isProd && cfg.DBPassword != "" {
@@ -261,10 +286,14 @@ func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult)
 		addWarn(result, "security_db_password", "no database password set in production")
 	}
 
-	// Check for HTTP in production BaseURL.
-	if isProd && cfg.BaseURL != "" && strings.HasPrefix(cfg.BaseURL, "http://") {
-		addWarn(result, "security_base_url",
-			"BASE_URL uses http:// in production — CSRF cookies require HTTPS; set BASE_URL to https://")
+	// BASE_URL is the address put in email links, sign-in provider
+	// redirects, the AI connector and the Foundry connection, and the only
+	// origin the WebSocket accepts. Cookies follow each request's own
+	// scheme, so they are not what an http:// address breaks.
+	if isProd {
+		if msg := baseURLProblem(cfg.BaseURL); msg != "" {
+			addWarn(result, "security_base_url", msg)
+		}
 	}
 
 	// Check for unencrypted database connections in production. "required"
@@ -277,41 +306,15 @@ func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult)
 			"database connection is unencrypted in production — set DB_TLS_MODE=skip-verify for a database on the same host or Docker network, or required when its certificate is signed by a trusted authority")
 	}
 
-	// Check for overprivileged DB user (SUPER, FILE, PROCESS grants).
-	var grantRows *sql.Rows
-	grantRows, err := db.Query("SHOW GRANTS FOR CURRENT_USER()")
-	if err == nil {
-		defer grantRows.Close()
-		dangerousPrivs := []string{"ALL PRIVILEGES", "SUPER", "FILE", "PROCESS", "GRANT OPTION"}
-		for grantRows.Next() {
-			var grant string
-			if grantRows.Scan(&grant) == nil {
-				for _, priv := range dangerousPrivs {
-					if strings.Contains(strings.ToUpper(grant), priv) {
-						if isProd {
-							addWarn(result, "security_db_grants",
-								fmt.Sprintf("DB user has %s privilege — use a least-privilege account in production", priv))
-						}
-						break
-					}
-				}
-			}
+	// Server-wide rights let a stolen database password reach other
+	// databases and the server's files. Full rights on Chronicle's own
+	// database are normal (MariaDB's Docker image grants exactly that) and
+	// migrations need them, so only grants ON *.* and GRANT OPTION count.
+	if isProd {
+		if risky := riskyGrants(readGrants(db)); len(risky) > 0 {
+			addWarn(result, "security_db_grants",
+				"DB user has "+strings.Join(risky, ", ")+" — give it rights on Chronicle's own database only (GRANT ALL ON chronicle.*), without WITH GRANT OPTION")
 		}
-	}
-
-	// Check that schema_migrations table isn't world-writable.
-	// (If an attacker can write to it, they can mark migrations as applied
-	// and prevent security patches from being deployed.)
-	var tablePriv string
-	err = db.QueryRow(`
-		SELECT PRIVILEGE_TYPE FROM information_schema.TABLE_PRIVILEGES
-		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'schema_migrations'
-		AND GRANTEE != CONCAT("'", CURRENT_USER(), "'")
-		LIMIT 1
-	`).Scan(&tablePriv)
-	if err == nil && tablePriv != "" {
-		addWarn(result, "security_migration_table",
-			"schema_migrations has grants to other users — only the app user should have access")
 	}
 
 	if !isProd {
@@ -355,6 +358,85 @@ func checkSmokeTests(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResul
 }
 
 // --- Helper functions ---
+
+// isProduction matches config.Load's reading of ENV, so a site that runs as
+// production there is audited as production here.
+func isProduction(env string) bool {
+	e := strings.ToLower(strings.TrimSpace(env))
+	return e == "production" || e == "prod"
+}
+
+// baseURLProblem says what is wrong with a production BASE_URL, or "".
+func baseURLProblem(baseURL string) string {
+	if baseURL == "" {
+		return ""
+	}
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return "BASE_URL is not a valid address — set it to the https:// address players use"
+	}
+	switch host := strings.ToLower(u.Hostname()); host {
+	case "localhost", "127.0.0.1", "::1", "0.0.0.0":
+		return "BASE_URL is still " + baseURL + " — invite and password emails, sign-in with a provider, the AI connector and Foundry all send people there; set it to the https:// address players use"
+	}
+	if u.Scheme == "http" {
+		return "BASE_URL uses http:// in production — email links, sign-in with a provider, the AI connector and Foundry use this address, and AI connectors refuse plain http; set it to the https:// address players use"
+	}
+	return ""
+}
+
+// readGrants returns SHOW GRANTS for the app's own user; nil when unreadable.
+func readGrants(db *sql.DB) []string {
+	rows, err := db.Query("SHOW GRANTS FOR CURRENT_USER()")
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var g string
+		if rows.Scan(&g) == nil {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// riskyGrants lists the server-wide privileges and GRANT OPTION found in
+// SHOW GRANTS lines, deduplicated, in the order first seen. USAGE ON *.* is
+// the "may log in" row every account has, so it is not a right.
+// Rights that come through a role show only as the role's name and are not
+// expanded here.
+func riskyGrants(grants []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, g := range grants {
+		up := strings.ToUpper(g)
+		if strings.Contains(up, "WITH GRANT OPTION") {
+			add("GRANT OPTION (it can hand its rights to other accounts)")
+		}
+		if !strings.HasPrefix(up, "GRANT ") {
+			continue
+		}
+		on := strings.Index(up, " ON ")
+		if on < 0 || !strings.HasPrefix(strings.TrimSpace(up[on+4:]), "*.*") {
+			continue
+		}
+		for _, p := range strings.Split(up[len("GRANT "):on], ",") {
+			p = strings.TrimSpace(p)
+			if p != "" && p != "USAGE" {
+				add(p + " on *.*")
+			}
+		}
+	}
+	return out
+}
 
 func addPass(r *HealthCheckResult, name, msg string) {
 	r.Checks = append(r.Checks, CheckOutcome{Name: name, Status: "pass", Message: msg})

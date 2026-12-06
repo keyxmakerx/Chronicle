@@ -4141,7 +4141,11 @@ func (a *App) RegisterRoutes() {
 	// Database page Health + Backups tabs: run the same checks boot runs, and
 	// surface the existing backup/restore artifacts — adapters so admin imports
 	// neither the boot config nor the backup/restore plugins.
-	adminHandler.SetHealthChecker(&adminHealthChecker{db: a.DB, cfg: a.Config})
+	healthChecker := &adminHealthChecker{db: a.DB, cfg: a.Config, plugins: a.PluginHealth}
+	if a.Redis != nil {
+		healthChecker.redisPing = func(ctx context.Context) error { return a.Redis.Ping(ctx).Err() }
+	}
+	adminHandler.SetHealthChecker(healthChecker)
 	adminBackups := &adminBackupLister{backups: backupSvc, restores: restoreSvc, settings: settingsRepo, backupDir: a.Config.BackupDir}
 	adminHandler.SetBackupLister(adminBackups)
 
