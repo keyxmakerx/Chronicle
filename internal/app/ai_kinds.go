@@ -265,6 +265,9 @@ func aiLookups(d *aiDeps, reg *records.Registry) *records.Lookups {
 	if cp, ok := d.Carried.(records.CopiesAPI); ok {
 		l.Copies = cp
 	}
+	if c, ok := d.Entities.(records.CompanionsAPI); ok {
+		l.Companions = c
+	}
 	return l
 }
 
@@ -372,6 +375,17 @@ func init() {
 			return nil
 		}
 		return d.CutsAI.Kinds()
+	})
+}
+
+// Companions follow the page maps: a tie is between two pages that exist.
+func init() {
+	addAIKinds(212, func(d *aiDeps) []records.Kind {
+		svc, ok := d.Entities.(entities.CompanionService)
+		if !ok || !svc.CompanionsAvailable() {
+			return nil
+		}
+		return []records.Kind{entities.NewAICompanion(d.Entities, svc)}
 	})
 }
 
