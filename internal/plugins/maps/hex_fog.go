@@ -130,8 +130,13 @@ func (f *FogMask) HidesPoint(xPct, yPct float64) bool {
 	return f.Geo.PointInUnexplored(f.Explored, xPct/100*f.MapW, yPct/100*f.MapH)
 }
 
-// HidesMarker reports whether a pin sits in an unexplored hex.
+// HidesMarker reports whether a pin sits in an unexplored hex. The party pin
+// is never hidden by fog: it marks where the players themselves are, which
+// they always know. Its own visibility (Director-only) still applies.
 func (f *FogMask) HidesMarker(mk *Marker) bool {
+	if mk != nil && mk.PinCategory != nil && *mk.PinCategory == partyKind {
+		return false
+	}
 	return f != nil && mk != nil && f.HidesPoint(mk.X, mk.Y)
 }
 
