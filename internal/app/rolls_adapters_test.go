@@ -91,6 +91,12 @@ type powerHeroes struct {
 	types map[int]*entities.EntityType
 	// owned are pages found by id that ListByOwner leaves out (companions).
 	owned map[string]entities.Entity
+	// hidden are page ids a player may not read.
+	hidden map[string]bool
+}
+
+func (p powerHeroes) CheckEntityAccess(_ context.Context, id string, role int, _ string) (*entities.EffectivePermission, error) {
+	return &entities.EffectivePermission{CanView: role >= 3 || !p.hidden[id]}, nil
 }
 
 func (p powerHeroes) GetByID(_ context.Context, id string) (*entities.Entity, error) {
@@ -202,10 +208,14 @@ func TestRollsPowerAdapter(t *testing.T) {
 		{"a companion they own rolls as itself", "e-ash", "Ash", 6},
 		{"a companion someone else owns: the first hero", "e-theirs", "Sivin", 1},
 		{"a page of another campaign: the first hero", "e-foreign", "Sivin", 1},
+		{"a companion of theirs hidden from players: the first hero", "e-hid", "Sivin", 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			hid := ash
+			hid.ID = "e-hid"
 			heroes := powerHeroes{mine: []entities.Entity{hero}, types: plain,
-				owned: map[string]entities.Entity{"e-ash": ash, "e-theirs": theirs, "e-foreign": foreign}}
+				owned:  map[string]entities.Entity{"e-ash": ash, "e-theirs": theirs, "e-foreign": foreign, "e-hid": hid},
+				hidden: map[string]bool{"e-hid": true}}
 			a := &rollsPowerAdapter{sys: powerSystems{sys: decl}, entities: heroes, characters: chars}
 			got, err := a.PowerRollOn(ctx, "c1", "u1", tt.heroID, false)
 			if err != nil || got.Hero != tt.want || got.Characteristics[0].Value == nil || *got.Characteristics[0].Value != tt.might {

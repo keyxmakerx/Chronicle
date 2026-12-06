@@ -86,8 +86,9 @@ To tie one (Scribe and up, with the addon on):
    player.
 
 A hero can have several companions; a companion has one hero and cannot have
-companions. A playable hero page, a Director-only page and a page that already has
-companions of its own cannot be tied; the panel says why in place. A tied page
+companions. A playable hero page, a Director-only page, a page hidden from players
+or shown only to chosen people, and a page that already has companions of its own
+cannot be tied; the panel says why in place. A tied page
 cannot be given a player or marked playable on its own: change the hero's player
 and the companion follows, or untie it first. When a player leaves, or a practice
 hero replaces their old one, the hero's companions go back to no player with it.

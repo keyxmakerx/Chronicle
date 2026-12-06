@@ -135,6 +135,8 @@ func TestCheckCompanionTie(t *testing.T) {
 		{"a playable page is a hero", &Entity{ID: "a", CampaignID: "c1", Playable: true}, hero, heroKind, heroKind, false, false, "playable hero"},
 		{"a character-type page that is not playable may be one", &Entity{ID: "a", CampaignID: "c1"}, hero, heroKind, heroKind, false, false, ""},
 		{"missing page", nil, hero, creatureKind, heroKind, false, false, "not found"},
+		{"a page hidden from players", &Entity{ID: "a", CampaignID: "c1", IsPrivate: true}, hero, creatureKind, heroKind, false, false, "show this page to players"},
+		{"a page shown only to chosen people", &Entity{ID: "a", CampaignID: "c1", Visibility: VisibilityCustom}, hero, creatureKind, heroKind, false, false, "show this page to players"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -666,5 +668,40 @@ func TestTiedCompanionOffersNoClaim(t *testing.T) {
 				t.Errorf("claim offered = %v, want %v", got, tt.wantClaim)
 			}
 		})
+	}
+}
+
+// A companion the player can't read is left off the party chip, even their
+// own: a page hidden after its tie stays hidden from its player too.
+func TestCompanionsOfHeroesHidesUnreadable(t *testing.T) {
+	dana := "u-dana"
+	pages := map[string]*Entity{
+		"ash":  {ID: "ash", CampaignID: "c1", Name: "Ash", OwnerUserID: &dana},
+		"wisp": {ID: "wisp", CampaignID: "c1", Name: "Wisp", OwnerUserID: &dana},
+	}
+	repo := &mockEntityRepo{
+		findByIDFn: func(_ context.Context, id string) (*Entity, error) {
+			if e, ok := pages[id]; ok {
+				cp := *e
+				return &cp, nil
+			}
+			return nil, apperror.NewNotFound("entity not found")
+		},
+		filterViewableFn: func(ids []string) (map[string]bool, error) {
+			out := map[string]bool{}
+			for _, id := range ids {
+				out[id] = id != "wisp"
+			}
+			return out, nil
+		},
+	}
+	svc := newTestService(repo, &mockEntityTypeRepo{})
+	svc.SetCompanionStore(newFakeCompanions(map[string]string{"ash": "h", "wisp": "h"}))
+	got, err := svc.CompanionsOfHeroes(context.Background(), "c1", []string{"h"}, 1, dana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got["h"]) != 1 || got["h"][0].ID != "ash" {
+		t.Fatalf("got %+v, want only Ash", got["h"])
 	}
 }
