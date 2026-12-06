@@ -40,7 +40,7 @@ func (a levelUpSheetAdapter) Hero(ctx context.Context, campaignID, entityID stri
 		return nil, nil
 	}
 	h := &dmscreen.LevelUpHero{ID: e.ID, Name: e.Name, Fields: e.FieldsData}
-	if e.OwnerUserID != nil {
+	if e.OwnerUserID != nil && playerHolds(ctx, a.entities, e, *e.OwnerUserID) {
 		h.OwnerUserID = *e.OwnerUserID
 	}
 	return h, nil
@@ -55,7 +55,7 @@ func (a levelUpSheetAdapter) Apply(ctx context.Context, campaignID, entityID, ow
 	if err != nil {
 		return err
 	}
-	if e == nil || e.CampaignID != campaignID || !e.IsOwnedBy(ownerID) {
+	if e == nil || e.CampaignID != campaignID || !playerHolds(ctx, a.entities, e, ownerID) {
 		return apperror.NewNotFound("that level-up is not open")
 	}
 	wctx := changesource.With(entities.WithActor(ctx, actorID), changesource.Source{Kind: changesource.KindWeb, UserID: actorID})

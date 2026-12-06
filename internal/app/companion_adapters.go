@@ -59,3 +59,29 @@ func (r *companionReleaser) ReleaseOne(ctx context.Context, campaignID, entityID
 	}
 	return released, err
 }
+
+// companionLookup names the hero a page is a companion of.
+type companionLookup interface {
+	CompanionHero(ctx context.Context, entityID string) (heroID string, ok bool, err error)
+}
+
+// playerHolds reports whether userID holds e as its player. A companion
+// hidden from players after its tie keeps its hero's owner on the row, but
+// that owner gets nothing from it until the page is shown again, since the
+// tie itself needs a page players can see. A failed lookup counts as a
+// companion. src is checked for companionLookup so a reader without
+// companions behaves as before.
+func playerHolds(ctx context.Context, src any, e *entities.Entity, userID string) bool {
+	if e == nil || userID == "" || !e.IsOwnedBy(userID) {
+		return false
+	}
+	if !e.IsPrivate && e.Visibility != entities.VisibilityCustom {
+		return true
+	}
+	c, ok := src.(companionLookup)
+	if !ok {
+		return true
+	}
+	_, tied, err := c.CompanionHero(ctx, e.ID)
+	return err == nil && !tied
+}
