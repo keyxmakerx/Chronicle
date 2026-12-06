@@ -7438,6 +7438,24 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
 .ag-pop .ag-menu button:hover { background: var(--color-bg-tertiary); }
 .ag-pop .ag-menu i { width: 14px; color: var(--color-text-muted); }
 .ag-pop .ag-box { margin: 0; border: 0; background: transparent; }
+/* The map page's "Share with players": a details whose summary is the button
+   and whose list hangs under it at the right (armory map_share.templ). */
+.ms-share { position: relative; }
+.ms-share > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.ms-share > summary::-webkit-details-marker { display: none; }
+.ms-share > .ms-pop { width: min(300px, calc(100vw - 32px)); right: 0; top: calc(100% + 6px); }
+.ms-share .ag-body { padding: 4px 12px 12px; }
+.ms-count { font-size: 11.5px; color: var(--color-text-muted); }
+.ms-rows { margin-top: 6px; }
+.ms-row { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-primary); cursor: pointer; }
+.ms-row input { accent-color: var(--color-accent); }
+.ms-row .ms-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ms-row small { color: var(--color-text-muted); font-size: 11.5px; }
+.ms-has { font-size: 11px; color: var(--color-text-muted); }
+.ms-said { margin-top: 8px; font-size: 12px; color: var(--color-text-secondary); }
+.ms-quiet { border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
+.ms-quiet:hover { text-decoration: underline; }
+.ms-quiet:disabled, .ms-row input:disabled { opacity: .5; cursor: progress; }
 .ag-toast { position: fixed; z-index: 90; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 11px; background: var(--color-card-bg); color: var(--color-text-primary); border: 1px solid var(--color-border); box-shadow: 0 14px 34px -14px rgba(0,0,0,.4); font-size: 13px; animation: ag-in .28s ease-out both; }
 .ag-toast i { color: #16a34a; }
 /* A toast the server renders into a swapped fragment fades itself out, since no

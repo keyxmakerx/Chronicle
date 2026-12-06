@@ -181,6 +181,16 @@ templ mapShowContent(cc *campaigns.CampaignContext, data MapViewData) {
 					}
 				</div>
 			</div>
+			// "Share with players", owned by the armory (a map is shared by
+			// giving its handout item) and lazy-loaded so this plugin knows
+			// nothing of items. It answers empty when the Armory is off.
+			if data.IsOwner {
+				<span
+					hx-get={ fmt.Sprintf("/campaigns/%s/armory/maps/%s/share-button", data.CampaignID, data.Map.ID) }
+					hx-trigger="load"
+					hx-swap="outerHTML"
+				></span>
+			}
 		</div>
 
 		<!-- The map sits in the campaign's frame (or this map's own pick): a mat

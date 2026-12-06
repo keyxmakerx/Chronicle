@@ -148,6 +148,12 @@ type StashService interface {
 	GiveDialog(ctx context.Context, campaignID string, a Actor, characterID, itemID, query string) (*GiveDialogView, error)
 	// Give hands a character an Armory item or a map. Owner visibility only.
 	Give(ctx context.Context, campaignID string, a Actor, in GiveInput) (*GiveOutcome, error)
+	// CanShareMaps, MapShare, SetMapShare and ShareMapWithAll are the map
+	// page's Share list (map_share.go).
+	CanShareMaps(a Actor) bool
+	MapShare(ctx context.Context, campaignID string, a Actor, mapID string) (*MapShareView, error)
+	SetMapShare(ctx context.Context, campaignID string, a Actor, mapID, characterID string, on bool) (string, error)
+	ShareMapWithAll(ctx context.Context, campaignID string, a Actor, mapID string) (string, error)
 	// SetCarried sets how many of an Armory item a character carries, as a
 	// give or a take with its history line. Owner visibility only.
 	SetCarried(ctx context.Context, campaignID string, a Actor, characterID, itemID string, qty int) (*CarriedCount, error)
