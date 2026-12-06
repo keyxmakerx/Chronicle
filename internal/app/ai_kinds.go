@@ -109,10 +109,10 @@ type aiDeps struct {
 	// SheetHistory is each page's kept sheet changes; nil while its schema
 	// is unhealthy.
 	SheetHistory *entities.SheetHistoryService
-	CalLookups *calendarai.Lookups       // the calendar's own lookups
-	PageMaps   records.PageMapsAPI       // nil while page blocks are degraded
-	Tests      records.TestsAPI          // nil without the Tests block
-	Monsters   records.FoundryMonstersAPI
+	CalLookups   *calendarai.Lookups // the calendar's own lookups
+	PageMaps     records.PageMapsAPI // nil while page blocks are degraded
+	Tests        records.TestsAPI    // nil without the Tests block
+	Monsters     records.FoundryMonstersAPI
 }
 
 // newAIDeps fills the derived fields from the services.
@@ -300,6 +300,19 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 	}
 	if d.HistoryAI != nil {
 		out = append(out, d.HistoryAI.Lookup())
+	}
+	if d.SheetHistory != nil {
+		members := d.Campaigns
+		out = append(out, entities.NewAISheetHistory(d.Entities, d.SheetHistory, func(ctx context.Context, campaignID, userID string) (campaigns.Role, error) {
+			m, err := members.GetMember(ctx, campaignID, userID)
+			if err != nil {
+				return 0, err
+			}
+			if m == nil {
+				return 0, apperror.NewNotFound("not a member of this campaign")
+			}
+			return m.Role, nil
+		}))
 	}
 	if d.SystemState != nil {
 		out = append(out, systemstate.NewAIPageState(d.SystemState, aiEnabledSystem{systems: d.Systems}))

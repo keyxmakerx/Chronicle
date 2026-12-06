@@ -95,7 +95,7 @@ func (savePointsLookup) LookupInfo() aiplug.LookupInfo {
 		Brief:   "the campaign's save points (whole copies of the campaign kept on the History page), newest first: name, what made it, when and how many pages and maps it holds. The Director team, or a member the Director gave the history to",
 		Tool: aiplug.Tool{
 			Name: "save_points", Title: "Save points", Did: "Listed the campaign's save points",
-			Desc: "The campaign's save points, newest first: each one's name, whether a person made it, it was made before a game night or Chronicle made it before going back, when, who made it, and how many pages and maps it holds. A save point is asked for with a `save-point` block in ask_for_changes; going back to one, renaming and deleting are done by the owner on the History page, never by the AI.",
+			Desc:       "The campaign's save points, newest first: each one's name, whether a person made it, it was made before a game night or Chronicle made it before going back, when, who made it, and how many pages and maps it holds. A save point is asked for with a `save-point` block in ask_for_changes; going back to one, renaming and deleting are done by the owner on the History page, never by the AI.",
 			PlayerDesc: "The campaign's save points (whole copies of the campaign the Director can go back to), newest first, if the Director gave you the campaign's history; otherwise it is refused.",
 		},
 	}

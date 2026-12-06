@@ -3,10 +3,12 @@ package entities
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
 // sheetFieldWriter is the one write sheet history makes: a partial field
@@ -280,4 +282,64 @@ func (s *SheetHistoryService) SetAccess(ctx context.Context, campaignID, audienc
 		until = &t
 	}
 	return s.store.SetAccess(ctx, campaignID, audience, until, by)
+}
+
+// SheetHistoryReader is what one person may see of a page's sheet history:
+// why they may open it, the page's fields and their names, and which changed
+// keys they may see.
+type SheetHistoryReader struct {
+	Director, Scribe, Player bool
+	Fields                   []FieldDefinition
+	Labels                   map[string]string
+	// Shown reports whether a changed key may be shown to this person.
+	Shown func(key string) bool
+}
+
+// ReaderFor decides whether this person may open the page's sheet history
+// and what they may see in it, for the page and for an AI reading on their
+// behalf alike. The Director team always may; a Scribe or a hero's player
+// only while the Director has given their audience access. nil is "may not";
+// the caller has already checked that the person can see the page.
+func (s *SheetHistoryService) ReaderFor(ctx context.Context, campaignID string, entity *Entity, et *EntityType, director bool, memberRole campaigns.Role, userID string) (*SheetHistoryReader, error) {
+	if entity == nil || et == nil || entity.CampaignID != campaignID {
+		return nil, nil
+	}
+	r := &SheetHistoryReader{Director: director, Labels: map[string]string{}}
+	if !director {
+		access, err := s.Access(ctx, campaignID)
+		if err != nil {
+			return nil, err
+		}
+		_, scribesOpen := access[SheetAudienceScribes]
+		_, playersOpen := access[SheetAudiencePlayers]
+		r.Scribe = scribesOpen && memberRole >= campaigns.RoleScribe
+		r.Player = playersOpen && IsClaimedOwnerPlayer(memberRole, entity, userID)
+		if !r.Scribe && !r.Player {
+			return nil, nil
+		}
+	}
+	r.Fields = append([]FieldDefinition{}, et.Fields...)
+	if entity.FieldOverrides != nil {
+		r.Fields = append(r.Fields, entity.FieldOverrides.Added...)
+	}
+	defs := map[string]bool{}
+	for i := range r.Fields {
+		defs[r.Fields[i].Key] = true
+		r.Labels[r.Fields[i].Key] = fieldName(r.Fields[i])
+	}
+	if director {
+		r.Shown = func(string) bool { return true }
+		return r, nil
+	}
+	hidden := restrictedFieldKeys(entity, et, false, entity.IsOwnedBy(userID))
+	r.Shown = func(k string) bool {
+		base, isOptions := strings.CutSuffix(k, heroOptionsSuffix)
+		if !isOptions {
+			base = k
+		}
+		_, hid := hidden[base]
+		_, hidKey := hidden[k]
+		return defs[base] && !hid && !hidKey
+	}
+	return r, nil
 }

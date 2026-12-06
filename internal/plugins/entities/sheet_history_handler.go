@@ -74,49 +74,24 @@ func (h *Handler) sheetHistoryFor(ctx context.Context, cc *campaigns.CampaignCon
 		return nil, notFound
 	}
 	director := cc.CanAuthorDmOnly()
-	scribe, player := false, false
-	if !director {
-		access, err := h.sheetHistory.Access(ctx, cc.Campaign.ID)
-		if err != nil {
-			return nil, err
-		}
-		_, scribesOpen := access[SheetAudienceScribes]
-		_, playersOpen := access[SheetAudiencePlayers]
-		scribe = scribesOpen && cc.MemberRole >= campaigns.RoleScribe
-		player = playersOpen && IsClaimedOwnerPlayer(cc.MemberRole, entity, userID)
-		if !scribe && !player {
-			return nil, notFound
-		}
-	}
 	et, err := h.service.GetEntityTypeByID(ctx, entity.EntityTypeID)
 	if err != nil {
 		return nil, err
 	}
+	r, err := h.sheetHistory.ReaderFor(ctx, cc.Campaign.ID, entity, et, director, cc.MemberRole, userID)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, notFound
+	}
+	director, scribe, player := r.Director, r.Scribe, r.Player
 	defs := map[string]*FieldDefinition{}
-	labels := map[string]string{}
-	fields := append([]FieldDefinition{}, et.Fields...)
-	if entity.FieldOverrides != nil {
-		fields = append(fields, entity.FieldOverrides.Added...)
+	for i := range r.Fields {
+		defs[r.Fields[i].Key] = &r.Fields[i]
 	}
-	for i := range fields {
-		defs[fields[i].Key] = &fields[i]
-		labels[fields[i].Key] = fieldName(fields[i])
-	}
-	hidden := restrictedFieldKeys(entity, et, director, entity.IsOwnedBy(userID))
-	v := &sheetHistoryViewer{director: director, labels: labels, fields: fields}
-	if director {
-		v.shown = func(string) bool { return true }
-	} else {
-		v.shown = func(k string) bool {
-			base, isOptions := strings.CutSuffix(k, heroOptionsSuffix)
-			if !isOptions {
-				base = k
-			}
-			_, hid := hidden[base]
-			_, hidKey := hidden[k]
-			return defs[base] != nil && !hid && !hidKey
-		}
-	}
+	fields := r.Fields
+	v := &sheetHistoryViewer{director: director, labels: r.Labels, fields: fields, shown: r.Shown}
 	switch {
 	case director:
 		v.canPut = func(string) bool { return true }
