@@ -10,6 +10,11 @@
  * face-down card with no name, so this file only mirrors the rules to keep
  * buttons honest.
  *
+ * On a category page the block also shows every place's real boards, one tab
+ * per place after the category's own "All quests" boards, so a quest posted at
+ * a place is never pinned twice. A place tab reads and writes that place's
+ * own endpoint, so its rules and gates are exactly the place page's.
+ *
  * Mount: <div data-widget="notice_boards" data-endpoint data-campaign-id
  * data-entity-id (page mount only) data-csrf-token data-can-manage data-member-role>. Shared
  * parts: quest_board_kit.js; styles: static/css/quest_board.css.
@@ -36,7 +41,12 @@
       el.innerHTML = '<div class="loading">Loading the notice boards…</div>';
       el._nb = S;
       K.api(cfg.endpoint).then(function (data) {
-        S.seen = JSON.stringify(data); S.data = normalise(data); first(S);
+        S.seen = JSON.stringify(data); S.data = normalise(data); setHomes(S, data);
+        // Opening on a place: its boards come from its own endpoint.
+        var h = home(S);
+        if (!h || h.endpoint === cfg.endpoint) { first(S); return; }
+        S.cfg.endpoint = h.endpoint;
+        return K.api(h.endpoint).then(function (pd) { S.seen = JSON.stringify(pd); S.data = normalise(pd); first(S); });
       }).catch(function (err) {
         if (err.status === 404) { el.hidden = true; return; }
         el.innerHTML = '<div class="loading">' + esc(err.message) + '</div>';
@@ -68,12 +78,45 @@
   function base(S) { return S.cfg.endpoint; }
   function itemUrl(S, b, id) { return base(S) + '/boards/' + encodeURIComponent(b.id) + '/items' + (id ? '/' + encodeURIComponent(id) : ''); }
   function itemById(S, id) { var b = board(S); return b && b.items.filter(function (i) { return i.id === id; })[0]; }
+  // The tabs of a category mount: its own boards, then each place's. A player
+  // gets no empty "All quests" tab; the DM always has it, to set one up.
+  function setHomes(S, data) {
+    var places = data.places || [];
+    if (S.cfg.endpoint.indexOf('/category-boards/') < 0 || !places.length) { S.homes = null; return; }
+    var own = { name: 'All quests', endpoint: S.cfg.endpoint };
+    S.homes = (isDm(S) || S.data.boards.length ? [own] : []).concat(places.map(function (p) {
+      return { name: p.name, endpoint: S.campaignUrl + '/notice-boards/' + encodeURIComponent(p.id), url: S.campaignUrl + '/entities/' + encodeURIComponent(p.id) };
+    }));
+    // Open where the quests are: the category's own boards if it has any,
+    // else the first place.
+    S.home = S.data.boards.length || S.homes.length < 2 ? 0 : S.homes[0] === own ? 1 : 0;
+  }
+  function home(S) { return S.homes && S.homes[S.home]; }
+  function tabsHTML(S) {
+    if (!S.homes) return '';
+    var h = home(S);
+    return '<div class="htabs"><div role="tablist" aria-label="Boards">' + S.homes.map(function (x, i) {
+      var on = i === S.home;
+      return '<button type="button" role="tab" class="htab' + (on ? ' on' : '') + '" aria-selected="' + on + '" data-home="' + i + '">' + esc(x.name) + '</button>';
+    }).join('') + '</div>' + (h && h.url ? '<a class="hopen" href="' + esc(h.url) + '">Open ' + esc(h.name) + '</a>' : '') + '</div>';
+  }
+  // Turning to another home loads its boards from its own endpoint.
+  function goHome(S, i) {
+    if (!S.homes || i === S.home || !S.homes[i]) return;
+    S.home = i; S.cfg.endpoint = S.homes[i].endpoint;
+    var tabs = S.el.querySelector('.htabs'); if (tabs) tabs.outerHTML = tabsHTML(S);
+    K.api(S.cfg.endpoint).then(function (data) {
+      if (S.home !== i) return;
+      S.seen = JSON.stringify(data); S.cur = 0; S.tab = 'boards';
+      apply(S, data); K.setLooks(S.el, S.data.looks);
+    }).catch(function (err) { K.toast(err.message); });
+  }
   function colour(name) { var h = 0; String(name || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return PEOPLE[h % PEOPLE.length]; }
 
   // ---------- Rendering ----------
   function first(S) {
     var el = S.el;
-    el.innerHTML = '<div class="bw wide">' + frameHTML(S) + (isDm(S) ? K.ribbon('Board ledger') + ledgerHTML(S) : '') + '</div>';
+    el.innerHTML = tabsHTML(S) + '<div class="bw wide">' + frameHTML(S) + (isDm(S) ? K.ribbon('Board ledger') + ledgerHTML(S) : '') + '</div>';
     K.setLooks(el, S.data.looks);
     var b = el.querySelector('.board');
     setTimeout(function () { b.classList.remove('enter'); }, 1600);
@@ -98,16 +141,21 @@
   function drawFace(S) {
     var el = S.el, face = el.querySelector('.face'), b = board(S), boards = S.data.boards;
     if (!b) {
-      face.innerHTML = '<div class="empty">' + (isDm(S) ? 'No boards yet. Add one in the Board ledger below.' : 'Nothing is posted here yet.') + '</div>';
-      el.querySelector('.bnm').textContent = 'Notices';
+      // The category's own boards, not set up yet: one press makes the main
+      // board that fills itself with open and taken quests.
+      var setup = isDm(S) && S.homes && S.home === 0 && S.homes[0].endpoint.indexOf('/category-boards/') >= 0;
+      face.innerHTML = '<div class="empty">' + (setup ? '<span>No main quest board yet. <button type="button" class="qword" data-setup>Set one up</button> that pins every open and taken quest by itself.</span>' :
+        isDm(S) ? 'No boards yet. Add one in the Board ledger below.' : 'Nothing is posted here yet.') + '</div>';
+      el.querySelector('.bnm').textContent = home(S) && home(S).url ? home(S).name : 'Notices';
       el.querySelector('.addw').hidden = true;
+      el.querySelector('.dots').innerHTML = '';
       el.querySelectorAll('[data-turn]').forEach(function (a) { a.hidden = true; });
       return;
     }
     var shown = b.items.filter(function (it) { return it.kind !== 'string'; });
     face.innerHTML = '<svg class="strings" aria-hidden="true"></svg>' + shown.map(function (it, i) { return itemHTML(S, it, i); }).join('') +
       (shown.length ? '' : '<div class="empty">' + (b.canChange ? 'Nothing pinned yet. Use “Add to board”.' : 'Nothing is posted here yet.') + '</div>');
-    el.querySelector('.bnm').textContent = b.name;
+    el.querySelector('.bnm').textContent = (home(S) && home(S).url ? home(S).name + ' · ' : '') + b.name;
     el.querySelector('.dots').innerHTML = boards.map(function (_, i) { return '<i' + (i === S.cur ? ' class="on"' : '') + '></i>'; }).join('');
     el.querySelectorAll('[data-turn]').forEach(function (a) { a.hidden = boards.length < 2; });
     el.querySelector('.lockline').innerHTML = isDm(S) || !WHO_TEXT[b.who] ? '' : I.lock + esc(WHO_TEXT[b.who]);
@@ -294,7 +342,7 @@
     var theirs = b ? b.items.filter(function (it) { return !it.byDm && it.kind !== 'notice'; }).length : 0;
     var fixed = lrow('<span class="ico">' + I.note + '</span><span class="grow">' + (b ? 'Showing “' + esc(b.name) + '”' : 'No boards yet') + '</span><span class="sub">' +
       (b ? (S.cur + 1) + ' of ' + boards.length : '') + '</span>');
-    return K.ledgerShell({ title: 'Board Ledger', fixed: fixed, tab: S.tab,
+    return K.ledgerShell({ title: home(S) && home(S).url ? 'Board Ledger · ' + home(S).name : 'Board Ledger', fixed: fixed, tab: S.tab,
       tabs: [['boards', 'Boards'], ['quests', 'Quests'], ['players', 'Players'], ['look', I.gear, 'Looks']],
       panels: {
         boards: list,
@@ -378,6 +426,8 @@
       var t = e.target, b = board(S);
       var db = t.closest('.dmtab button'); if (db) { e.preventDefault(); e.stopPropagation(); act(S, db); return; }
       var tab = t.closest('[data-ltab]'); if (tab) { S.tab = tab.dataset.ltab; return; }
+      var ht = t.closest('[data-home]'); if (ht) { goHome(S, +ht.dataset.home); return; }
+      if (t.closest('[data-setup]')) { setupMain(S); return; }
       var tr = t.closest('[data-turn]'); if (tr) { turn(S, +tr.dataset.turn); return; }
       var menu = el.querySelector('.menu'), addB = t.closest('.addb');
       if (addB) { menu.hidden = !menu.hidden; addB.setAttribute('aria-expanded', String(!menu.hidden)); return; }
@@ -403,6 +453,14 @@
     el.addEventListener('keydown', function (e) {
       var item = e.target.closest && e.target.closest('.face [data-id]');
       if (item && e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); item.click(); }
+      // Arrow keys walk the place tabs, the usual tablist keys.
+      var ht = e.target.closest && e.target.closest('[data-home]');
+      if (ht && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && S.homes) {
+        e.preventDefault();
+        var n = (S.home + (e.key === 'ArrowRight' ? 1 : -1) + S.homes.length) % S.homes.length;
+        goHome(S, n);
+        var nt = S.el.querySelector('[data-home="' + n + '"]'); if (nt) nt.focus();
+      }
       if (e.key === 'Escape' && S.tying) endTie(S);
     });
     // A note saves when you leave it; one left empty comes down again.
@@ -443,6 +501,15 @@
     });
   }
 
+  function setupMain(S) {
+    send(S, 'POST', base(S) + '/boards', { name: 'Quest board', who: 'dm' }).then(function (saved) {
+      if (!saved || !saved.id) return reload(S);
+      return send(S, 'PATCH', base(S) + '/boards/' + encodeURIComponent(saved.id), { fill: ['not_started', 'active'] }).then(function () {
+        K.toast('Main quest board set up. Open and taken quests come and go on their own.');
+        return reload(S);
+      });
+    }).catch(function () {});
+  }
   function startAdd(S, kind) {
     var host = S.el.querySelector('.board'), p = spot();
     if (kind === 'note') {

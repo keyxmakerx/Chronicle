@@ -352,6 +352,19 @@ templ castCard(campaignID string, m CastMember) {
 				}
 			</div>
 		</a>
+		if len(m.Companions) > 0 {
+			// Companions sit under their hero as small links, outside the
+			// card's own link: a link may not hold a link.
+			<p class="px-3 pb-3 -mt-1 text-[11px] text-fg-secondary" data-cast-companions="true">
+				for _, comp := range m.Companions {
+					<a
+						href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", campaignID, comp.ID)) }
+						class="quiet-word quiet-word-sm block truncate"
+						data-cast-companion={ comp.ID }
+					>{ companionChipText(m.Entity.Name, comp) }</a>
+				}
+			</p>
+		}
 		<button
 			type="button"
 			data-cast-peek="true"

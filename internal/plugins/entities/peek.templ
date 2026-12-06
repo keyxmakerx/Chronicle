@@ -33,6 +33,30 @@ templ EntityPeekPanel(v PeekView) {
 				}
 			</dl>
 		}
+		for _, l := range v.Lists {
+			<section class="peek-list" aria-label={ l.Label }>
+				<h3 class="peek-list__h">{ l.Label }</h3>
+				for _, it := range l.Items {
+					<div class="peek-item">
+						<p class="peek-item__name">{ it.Name }</p>
+						if it.Meta != "" {
+							<p class="peek-item__meta">{ it.Meta }</p>
+						}
+						if it.Text != "" {
+							<p class="peek-item__text">{ it.Text }</p>
+						}
+						if len(it.Parts) > 0 {
+							<dl class="peek-item__parts">
+								for _, p := range it.Parts {
+									<dt>{ p.Label }</dt>
+									<dd>{ p.Text }</dd>
+								}
+							</dl>
+						}
+					</div>
+				}
+			</section>
+		}
 		if v.BodyHTML != "" {
 			<div class="prose peek-prose">
 				@templ.Raw(v.BodyHTML)

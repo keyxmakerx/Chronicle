@@ -165,13 +165,18 @@ Chronicle.register('notes', {
     // --bottom-bar (the Table's line on a touch screen), and the sheet keeps
     // above it. The height is read as the sheet is drawn, but not while it
     // is dragged: the window does not change under a drag.
-    var barH = 0;
+    // One probe stays on the page: adding and removing it on every resize
+    // frame made the browser restyle the whole page each time.
+    var barH = 0, barProbe = null;
     function readBar() {
-      var probe = document.createElement('div');
-      probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:var(--bottom-bar,0px);visibility:hidden;pointer-events:none';
-      document.body.appendChild(probe);
-      barH = probe.offsetHeight;
-      document.body.removeChild(probe);
+      if (!barProbe || !barProbe.isConnected) {
+        barProbe = document.createElement('div');
+        barProbe.setAttribute('aria-hidden', 'true');
+        barProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:var(--bottom-bar,0px);visibility:hidden;pointer-events:none';
+        document.body.appendChild(barProbe);
+        el._notesBarProbe = barProbe;
+      }
+      barH = barProbe.offsetHeight;
     }
     /** The lowest the sheet may reach: the window's bottom, or the bar's top. */
     function floorY() { return window.innerHeight - barH; }
@@ -2125,6 +2130,10 @@ Chronicle.register('notes', {
     if (el._notesOnResize) {
       window.removeEventListener('resize', el._notesOnResize);
       delete el._notesOnResize;
+    }
+    if (el._notesBarProbe) {
+      if (el._notesBarProbe.parentNode) el._notesBarProbe.parentNode.removeChild(el._notesBarProbe);
+      delete el._notesBarProbe;
     }
     // The page gets its room back; a re-mount pins the sheet again if it is open.
     document.documentElement.classList.remove('jot-dock-l', 'jot-dock-r');

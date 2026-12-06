@@ -135,6 +135,7 @@ type Handler struct {
 	charLists          CharacterListManager
 	heroPlanner        HeroPlanner
 	heroChanges        *HeroChangeService
+	companions         CompanionService // nil: no page is a companion
 	// levelHold keeps class and level from being written here while Foundry holds
 	// the hero's level-up; nil leaves every write open.
 	levelHold *LevelUpHoldService
@@ -670,7 +671,14 @@ func (h *Handler) Create(c *echo.Context) error {
 					slog.Int("template_id", req.TemplateID),
 					slog.String("campaign_id", cc.Campaign.ID),
 				)
-			} else if err := h.service.UpdateEntry(c.Request().Context(), entity.ID, tmpl.ContentJSON, tmpl.ContentHTML); err != nil {
+			} else if shaped := h.contentTemplateSvc.ForViewer(c.Request().Context(), []ContentTemplate{*tmpl}, cc.CanAuthorDmOnly()); len(shaped) == 0 {
+				// The same template a reader below the DM team is not listed:
+				// one for a DM-only category is not applied by its id either.
+				slog.Warn("content template not open to this writer",
+					slog.Int("template_id", req.TemplateID),
+					slog.String("campaign_id", cc.Campaign.ID),
+				)
+			} else if err := h.service.UpdateEntry(c.Request().Context(), entity.ID, shaped[0].ContentJSON, shaped[0].ContentHTML); err != nil {
 				slog.Warn("failed to apply content template",
 					slog.Int("template_id", req.TemplateID),
 					slog.String("entity_id", entity.ID),
@@ -897,6 +905,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 		cc.MemberRole >= campaigns.RoleScribe && access.CanEdit && !campaigns.ViewingAsPlayer(c, cc), userID))
 	ctx = withPageParent(ctx, parentOfEntity(entity, ancestors))
 	ctx = withOpenHistory(ctx, c.QueryParam("history"))
+	ctx = withPageCompanion(ctx, h.pageCompanionFor(c.Request().Context(), cc, entity, entityType, ownerName, userID))
 
 	// The items-and-money panel another plugin serves: drawn where the layout
 	// places it, and on its own only on player-character pages without it
@@ -2941,12 +2950,16 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 				continue // a picture or a token setting, never shown as a raw value
 			}
 			val, ok := fieldsData[fd.Key]
-			if !ok || val == nil || fmt.Sprintf("%v", val) == "" {
+			if !ok || val == nil {
+				continue
+			}
+			label, text := fieldLine(fd, val)
+			if text == "" {
 				continue
 			}
 			attributes = append(attributes, map[string]string{
-				"label": fd.Label,
-				"value": fmt.Sprintf("%v", val),
+				"label": label,
+				"value": text,
 			})
 			if len(attributes) >= 5 {
 				break // Limit to 5 attributes in tooltip.
@@ -4612,7 +4625,7 @@ func (h *Handler) buildYours(ctx context.Context, campaignID, userID string) []C
 	for _, e := range mine {
 		out = append(out, CastMember{Entity: e, IsViewer: true})
 	}
-	return out
+	return h.attachCompanions(ctx, campaignID, int(campaigns.RolePlayer), userID, out)
 }
 
 // UpdateCharacterLists adds or removes one page type on the party or NPC list.
@@ -4921,7 +4934,45 @@ func (h *Handler) buildCastParty(ctx context.Context, cc *campaigns.CampaignCont
 		}
 	}
 
-	return assembleCastParty(claimed, mine, ownerNames, userID)
+	return h.attachCompanions(ctx, campaignID, role, userID, assembleCastParty(claimed, mine, ownerNames, userID))
+}
+
+// attachCompanions hangs each hero's visible companions under it. A lookup that
+// fails leaves the party without chips; the party must never fail on it.
+func (h *Handler) attachCompanions(ctx context.Context, campaignID string, role int, userID string, members []CastMember) []CastMember {
+	if h.companions == nil || len(members) == 0 {
+		return members
+	}
+	ids := make([]string, len(members))
+	for i, m := range members {
+		ids[i] = m.Entity.ID
+	}
+	byHero, err := h.companions.CompanionsOfHeroes(ctx, campaignID, ids, role, userID)
+	if err != nil {
+		slog.Warn("cast page: companions lookup failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return members
+	}
+	return withCompanionChips(members, byHero)
+}
+
+// withCompanionChips is the pure step of attachCompanions.
+func withCompanionChips(members []CastMember, byHero map[string][]Entity) []CastMember {
+	if len(byHero) == 0 {
+		return members
+	}
+	out := make([]CastMember, len(members))
+	copy(out, members)
+	for i := range out {
+		for _, c := range byHero[out[i].Entity.ID] {
+			out[i].Companions = append(out[i].Companions, CastCompanion{ID: c.ID, Name: c.Name})
+		}
+	}
+	return out
+}
+
+// companionChipText is the chip's words: "Ash, Tyne’s companion".
+func companionChipText(heroName string, c CastCompanion) string {
+	return c.Name + ", " + possessive(heroName) + " companion"
 }
 
 // unclaimedHeroes lists the playable characters nobody has claimed yet, of
@@ -5117,7 +5168,7 @@ func (h *Handler) ClaimEntity(c *echo.Context) error {
 		// Return the entity show page so the claim button disappears.
 		return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/entities/"+entityID)
 	}
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // assignOwnerRequest is the JSON body for PUT .../owner. owner_user_id may
@@ -5177,7 +5228,7 @@ func (h *Handler) AssignOwner(c *echo.Context) error {
 	}
 	h.logAuditWithDetails(c, cc.Campaign.ID, audit.ActionEntityOwnerChanged, entityID, entity.Name, details)
 
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // resolveOwnerMember validates a requested owner against the campaign's
@@ -5249,7 +5300,7 @@ func (h *Handler) AssignMap(c *echo.Context) error {
 	}
 
 	h.logAudit(c, cc.Campaign.ID, audit.ActionEntityUpdated, entityID, "map assigned")
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // requirePlayerCanView keeps a write to pages the writer can still open: a

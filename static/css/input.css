@@ -375,6 +375,9 @@
   }
   .quiet-word:hover,
   .quiet-word:focus-visible { text-decoration-color: currentColor; outline: none; }
+  /* A quiet word set inside a card or a list row (a companion's chip under its
+   * hero), where the full 32px line would crowd the row. */
+  .quiet-word-sm { min-height: 0; font-size: 0.75rem; max-width: 100%; }
 
   /* Menus and pickers open and close (Alpine x-transition classes): a fade and
      a small grow in --dur-everyday, out in --dur-everyday-out, retimed by the
@@ -7696,6 +7699,10 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .ph-claim .btn-primary { display: inline-flex; align-items: center; gap: 7px; }
 .ph-claim .btn-primary.is-loading i { animation: ph-spin .7s linear infinite; }
 .ph-acts { display: flex; align-items: center; gap: 4px; position: relative; }
+/* The Director's quiet "Companion of…" word sits under the title row, and its
+   finder opens in the slot beneath it. */
+.ph-companion { margin: -6px 0 10px; }
+#companion-slot:not(:empty) { margin: 0 0 14px; max-width: 34rem; }
 .ph-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; width: 250px; padding: 6px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-card-bg); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .35); animation: ag-pop var(--dur-standard, 200ms) var(--ease-out, ease-out) both; transform-origin: 90% 0; }
 .ph-more-menu[hidden] { display: none; }
 .ph-more-menu form { margin: 0; }
@@ -7840,6 +7847,27 @@ html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [d
 .peek-facts dt { color: var(--color-text-secondary); }
 .peek-facts dd { margin: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
 .peek-prose { margin-top: 1rem; }
+/* A list field (a creature's traits, abilities) as entries: a small-caps
+   heading on a hairline, then rows split by hairlines, no boxes. */
+.peek-list { margin: 1rem 0; font-size: 0.875rem; }
+.peek-list__h { margin: 0; padding-bottom: 0.375rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border); }
+.peek-item { padding: 0.625rem 0; border-bottom: 1px solid var(--color-border); }
+.peek-item p { margin: 0; }
+.peek-item__name { font-weight: 600; color: var(--color-text-primary); }
+.peek-item__meta { margin-top: 0.125rem; font-size: 0.8125rem; color: var(--color-text-secondary); }
+.peek-item__text { margin-top: 0.25rem; color: var(--color-text-body); }
+.peek-item__parts { display: grid; grid-template-columns: max-content 1fr; gap: 0.125rem 0.75rem; margin: 0.375rem 0 0; }
+.peek-item__parts dt { color: var(--color-text-secondary); }
+.peek-item__parts dd { margin: 0; color: var(--color-text-body); overflow-wrap: anywhere; }
+/* The same entries in a page's field list (static/js/widgets/attributes.js). */
+.cb-list { display: block; }
+.cb-list-item + .cb-list-item { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--color-border); }
+.cb-list-name { font-weight: 600; }
+.cb-list-meta { font-size: 0.8125rem; color: var(--color-text-secondary); }
+.cb-list-text { margin-top: 0.125rem; color: var(--color-text-body); }
+.cb-list-parts { display: grid; grid-template-columns: max-content 1fr; gap: 0.125rem 0.75rem; margin: 0.25rem 0 0; }
+.cb-list-parts dt { color: var(--color-text-secondary); }
+.cb-list-parts dd { margin: 0; color: var(--color-text-body); overflow-wrap: anywhere; }
 .peek-empty { margin: 1rem 0; font-size: 0.875rem; color: var(--color-text-secondary); }
 .peek-icon {
   position: fixed; z-index: 69; width: 20px; height: 20px; border-radius: 0.375rem; font-size: 0.6875rem;
