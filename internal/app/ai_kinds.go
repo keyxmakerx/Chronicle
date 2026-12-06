@@ -92,6 +92,7 @@ type aiDeps struct {
 	LookDrafts      campaigns.CustomizeDraftService  // the owner's unpublished Customize draft; nil in tests
 	SystemState     systemstate.Service              // nil while the system state plugin is degraded
 	FieldSwitch     records.CategorySwitchAPI        // a game system's one-time field switch; nil without one
+	TokenPictures   records.TokenPictureAPI          // pictures a token may name by id; nil without the AI connector
 
 	// Derived once and shared by several kinds and the lookups.
 	Rolls      calendarai.EventRollAPI      // the calendar's roll half; nil without one
@@ -467,6 +468,11 @@ func init() {
 			return nil
 		}
 		return []records.Kind{records.ItemLookKind{Svc: d.ItemLooks, Entities: d.Entities, Owners: aiMenuAdapter{campaigns: d.Campaigns, types: d.Entities}}}
+	})
+	// A token is drawn by the reviewer's browser and written through the
+	// entity service's own token checks.
+	addAIKinds(205, func(d *aiDeps) []records.Kind {
+		return []records.Kind{records.TokenKind{Pages: d.Entities, Pictures: d.TokenPictures}}
 	})
 	addAIKinds(210, func(d *aiDeps) []records.Kind {
 		if d.PageMaps == nil {

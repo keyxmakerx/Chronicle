@@ -6134,6 +6134,9 @@ func (a *App) RegisterRoutes() {
 	// The connector's request queue, for the AI's `waiting` lookup; nil
 	// without the connector.
 	var aiAsks aiAskLister
+	// Pictures a token block may name by id, with where an AI brought them
+	// from; nil without the connector, so tokens use the page's picture.
+	var aiTokenPics records.TokenPictureAPI
 	if a.PluginHealth == nil || a.PluginHealth.IsHealthy(connector.SchemaSlug) {
 		aiConnectorSvc := connector.NewService(connector.NewRepository(a.DB), aiConnectorOwners{campaigns: campaignService})
 		aiWorkspaceHandler.SetConnector(aiConnectorSvc, a.Config.BaseURL)
@@ -6188,6 +6191,13 @@ func (a *App) RegisterRoutes() {
 		aiConnectorEndpoint = connector.NewEndpoint(aiConnectorSvc, a.Config.BaseURL)
 		aiConnectorEndpoint.SetInstructions(aiWorkspaceHandler.ConnectorInstructions)
 		aiConnectorEndpoint.SetPictures(aiPicturesAdapter{svc: mediaService})
+		// Pictures an AI brings by link or drop link, kept as the campaign's
+		// own and put in the Trash when no token ends up using them.
+		broughtStore := connector.NewBroughtStore(a.DB)
+		bringer := connector.NewBringer(aiBroughtKeeper{svc: mediaService}, broughtStore)
+		aiConnectorEndpoint.SetBringer(bringer, aiPictureLibrary{svc: mediaService})
+		aiTokenPics = aiTokenPictures{svc: mediaService, brought: broughtStore}
+		go bringer.StartSweeper(a.ShutdownCtx)
 		connector.RegisterRoutes(e, aiConnectorEndpoint)
 	}
 
@@ -7875,6 +7885,7 @@ func (a *App) RegisterRoutes() {
 		Hexes:           hexService,
 		Encounters:      encounterAPI.svc,
 		Entities:        aiPageNames{entityService},
+		TokenPictures:   aiTokenPics,
 		FieldRules:      fieldRulesSvc,
 		Folders:         folderService,
 		Health:          a.PluginHealth,
@@ -8054,6 +8065,9 @@ var coreWidgets = []PluginWidget{
 	{Name: "diag-picker", Scripts: []string{"/static/js/widgets/diag_picker.js"}},
 	{Name: "import-sheet-check", Scripts: []string{"/static/js/widgets/import_sheet_check.js"}},
 	{Name: "ai-import-review", Scripts: []string{"/static/js/widgets/ai_import_review.js"}},
+	// A token row on the review is drawn with the token maker's own frames,
+	// which the widget loads through Chronicle.tokenMaker on first sight.
+	{Name: "ai-token-preview", Scripts: []string{"/static/js/widgets/ai_token_preview.js"}},
 	// The picture of a hex map on the review is drawn with the map page's own
 	// art and line code, so its widget loads them first.
 	{Name: "hex-map-preview", Scripts: []string{

@@ -77,7 +77,7 @@ func TestHandle_ToolsListForAskingConnection(t *testing.T) {
 		t.Fatalf("got %d tools, want %d", len(res.Tools), want)
 	}
 	for _, tl := range res.Tools {
-		wantRead := tl.Name != toolAsk && tl.Name != toolWithdraw
+		wantRead := tl.Name != toolAsk && tl.Name != toolWithdraw && tl.Name != toolBring
 		if tl.Annotations["readOnlyHint"] != wantRead || tl.Annotations["destructiveHint"] != false {
 			t.Errorf("%s annotations = %v", tl.Name, tl.Annotations)
 		}

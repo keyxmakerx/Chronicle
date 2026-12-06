@@ -50,7 +50,7 @@ func RequestLogger() echo.MiddlewareFunc {
 			// Build structured log fields.
 			attrs := []slog.Attr{
 				slog.String("method", req.Method),
-				slog.String("path", req.URL.Path),
+				slog.String("path", redactPath(req.URL.Path)),
 				slog.Int("status", status),
 				slog.Duration("latency", latency),
 				slog.String("remote_ip", c.RealIP()),
@@ -117,4 +117,17 @@ func redactQuery(rawQuery string) string {
 		return rawQuery // Avoid re-encoding when nothing changed.
 	}
 	return parsed.Encode()
+}
+
+// dropPathPrefix is where an AI app sends a picture to a one-time drop link;
+// the rest of the path is the link's secret.
+const dropPathPrefix = "/api/ai/drop/"
+
+// redactPath hides a drop link's secret, which stays good until used, so
+// whoever reads the logs can't use a link a failed upload left open.
+func redactPath(p string) string {
+	if strings.HasPrefix(p, dropPathPrefix) && len(p) > len(dropPathPrefix) {
+		return dropPathPrefix + "REDACTED"
+	}
+	return p
 }

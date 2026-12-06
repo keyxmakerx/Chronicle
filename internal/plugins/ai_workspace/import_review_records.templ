@@ -27,6 +27,8 @@ type RecordRow struct {
 // actionWord is the plain verb the chip shows.
 func (r RecordRow) actionWord() string {
 	switch {
+	case r.isToken():
+		return "Make"
 	case r.Plan.Client != "":
 		return "Generate"
 	case r.Action == records.ActionUpdate:
@@ -36,6 +38,9 @@ func (r RecordRow) actionWord() string {
 	}
 	return "Add"
 }
+
+// isToken is a token row: its browser plan draws a token, not a generator.
+func (r RecordRow) isToken() bool { return records.TokenClientPicture(r.Plan.Client) != "" }
 
 func (r RecordRow) title() string {
 	if r.Name != "" {
@@ -58,7 +63,10 @@ templ reviewRecordRow(campaignID string, r RecordRow, fromAI bool) {
 		if r.Repeat != "" {
 			data-air-hold
 		}
-		if r.Plan.Client != "" {
+		if r.isToken() {
+			data-ai-token={ r.Plan.Client }
+		}
+		if r.Plan.Client != "" && !r.isToken() {
 			data-ai-gen={ r.Plan.Client }
 		}
 	>
@@ -74,6 +82,9 @@ templ reviewRecordRow(campaignID string, r RecordRow, fromAI bool) {
 			}
 			if r.Plan.Preview != "" {
 				@recordPreview(campaignID, r)
+			}
+			if r.isToken() {
+				@recordToken(r)
 			}
 			if r.Plan.Client != "" {
 				<input type="hidden" name={ fmt.Sprintf("rec_%d_generated", r.Index) } value=""/>
@@ -107,6 +118,26 @@ templ reviewRecordRow(campaignID string, r RecordRow, fromAI bool) {
 			}
 		</div>
 		@yesNo(fmt.Sprintf("rec_%d_include", r.Index), recordStartsYes(r, fromAI), fmt.Sprintf("%s %s", r.actionWord(), r.title()))
+	</div>
+}
+
+// recordToken is a token row's small picture and the token drawn from it,
+// side by side. The token is drawn by the ai-token-preview widget with the
+// token maker's own frames; clicking either opens them larger in a card over
+// the panel. Without the script the picture still shows.
+templ recordToken(r RecordRow) {
+	<div class="air-token" data-widget="ai-token-preview" data-picture={ layouts.MediaURL(ctx, records.TokenClientPicture(r.Plan.Client)) }>
+		<button
+			type="button"
+			class="air-token-thumbs"
+			data-token-open
+			aria-expanded="false"
+			aria-label={ fmt.Sprintf("See the picture and token for %s larger", r.title()) }
+		>
+			<img class="air-token-pic" src={ layouts.MediaURL(ctx, records.TokenClientPicture(r.Plan.Client)) } alt="" loading="lazy" width="56" height="56"/>
+			<i class="fa-solid fa-arrow-right air-token-arrow" aria-hidden="true"></i>
+			<canvas class="air-token-small" data-token-small width="112" height="112" aria-hidden="true"></canvas>
+		</button>
 	</div>
 }
 

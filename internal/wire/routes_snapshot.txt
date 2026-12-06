@@ -181,6 +181,7 @@ PUT	/admin/users/:id/storage/bypass	site-admin	plugins/settings.(*Handler).SetUs
 DELETE	/api/ai/campaigns/:id/mcp	none	plugins/ai_workspace/connector.(*Endpoint).NoStream	-
 GET	/api/ai/campaigns/:id/mcp	none	plugins/ai_workspace/connector.(*Endpoint).NoStream	-
 POST	/api/ai/campaigns/:id/mcp	none	plugins/ai_workspace/connector.(*Endpoint).Serve	-
+POST	/api/ai/drop/:token	none	plugins/ai_workspace/connector.(*Endpoint).Drop	-
 GET	/api/notes-app/campaigns/:id/calendars/:calid	none	plugins/calendar.(*Handler).GetCalendarAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 PUT	/api/notes-app/campaigns/:id/calendars/:calid/era-look	none	plugins/calendar.(*Handler).SaveEraLookAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/api/notes-app/campaigns/:id/calendars/:calid/eras	none	plugins/calendar.(*Handler).CreateEraAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
