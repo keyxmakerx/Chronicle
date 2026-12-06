@@ -110,3 +110,68 @@ test('the AI asks for a token; the owner sees it small, then large, and Apply sa
   assert.equal(f.token_framing && f.token_framing.colour, '#3c9a4a');
   owner.assertClean();
 });
+
+// A picture the AI app sends to a one-time drop link, drawn in the page so
+// the check needs no file.
+async function dropPicture(owner, url) {
+  return owner.page.evaluate(async (url) => {
+    const c = document.createElement('canvas'); c.width = c.height = 400;
+    const x = c.getContext('2d');
+    x.fillStyle = '#1d2733'; x.fillRect(0, 0, 400, 400);
+    x.fillStyle = '#8a8f96'; x.beginPath(); x.moveTo(110, 300); x.lineTo(200, 90); x.lineTo(290, 300); x.fill();
+    x.fillStyle = '#e8c547'; x.beginPath(); x.arc(170, 200, 10, 0, 7); x.arc(230, 200, 10, 0, 7); x.fill();
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob });
+    return { status: r.status, body: await r.json() };
+  }, url);
+}
+
+test('the AI brings a picture: a private link is refused, a drop link becomes the page picture and token', async () => {
+  const owner = await person({ tag: 'aibring', name: 'Bring Owner' });
+  const { page } = owner;
+  const cid = await newCampaign(owner, 'AI Pictures');
+  const eid = await newPage(owner, cid, 'Character', 'Dire Wolf');
+  const call = await makeKey(owner, cid);
+
+  const inside = await call('bring_picture', { link: 'https://127.0.0.1/wolf.png' });
+  assert.ok(inside.isError, 'fetched a picture from this machine');
+  assert.match(inside.out, /public internet/);
+
+  const drop = await call('bring_picture', {});
+  assert.ok(!drop.isError, drop.out);
+  const url = (drop.out.match(/https?:\/\/\S+\/api\/ai\/drop\/[A-Za-z0-9_-]+/) || [])[0];
+  assert.ok(url, 'no drop link in: ' + drop.out);
+  const sent = await dropPicture(owner, url);
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const id = sent.body.picture;
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  assert.equal((await dropPicture(owner, url)).status, 404, 'the drop link took a second picture');
+
+  const listed = await call('list_pictures', {});
+  assert.ok(listed.out.includes(id), 'list_pictures does not list the dropped picture');
+
+  const asked = await call('ask_for_changes', { summary: 'A picture and token for the wolf', changes: `---\nkind: token\npage: Dire Wolf\npicture: ${id}\nframe: granite\n---\n` });
+  assert.ok(!asked.isError, asked.out);
+
+  await owner.go(`/campaigns/${cid}/ai`);
+  await page.locator('[data-ai-open]').first().click();
+  await page.locator('#ai-panel.is-open').waitFor();
+  const card = page.locator('#ai-panel section.aic-request');
+  await card.getByRole('button', { name: 'Review' }).click();
+  const row = card.locator('.air-row[data-ai-token]');
+  await row.waitFor();
+  assert.match(await row.innerText(), /a picture your AI app sent/);
+  await row.locator('.air-token-small.is-ready').waitFor({ timeout: 60000 });
+  await picture(page, 'ai-token-dropped', { check: '#3095', about: 'A token row for a picture the AI app sent', locator: row });
+
+  await card.getByRole('button', { name: 'Apply' }).click();
+  await page.locator('#ai-panel .aic-done').waitFor({ timeout: 60000 });
+  assert.match(await page.locator('#ai-panel .aic-done-line').innerText(), /Made 1 of 1 change/);
+
+  const f = await fields(owner, cid, eid);
+  assert.match(f.token_image || '', /^[0-9a-f-]{36}$/, 'no token after Apply');
+  assert.equal(f.token_framing && f.token_framing.frame, 'granite');
+  await owner.go(`/campaigns/${cid}/entities/${eid}`);
+  assert.ok(await page.locator(`img[src*="${id}"]`).count() > 0, 'the dropped picture is not the page picture');
+  owner.assertClean();
+});

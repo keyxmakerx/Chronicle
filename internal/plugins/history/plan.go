@@ -22,7 +22,7 @@ var notSaved = map[string]bool{
 	"sync_events": true, "sync_attention": true, "sync_calendar_date_beacons": true,
 	"sheet_field_changes": true, "sheet_history_access": true, "entity_versions": true,
 	"note_versions": true, "api_request_log": true, "api_security_events": true,
-	"ai_connection_calls": true, "ai_connection_alerts": true, "notifications": true,
+	"ai_connection_calls": true, "ai_connection_alerts": true, "ai_brought_pictures": true, "notifications": true,
 	"player_changes": true, "player_change_kept_pages": true, "player_change_packs": true,
 	"campaign_rolls":       true,
 	"campaign_save_points": true, "campaign_save_point_parts": true,

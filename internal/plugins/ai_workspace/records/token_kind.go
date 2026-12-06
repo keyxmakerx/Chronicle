@@ -22,6 +22,16 @@ type TokenPagesAPI interface {
 	GetBySlug(ctx context.Context, campaignID, slug string) (*entities.Entity, error)
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
 	MergeFields(ctx context.Context, entityID string, patch map[string]any) error
+	UpdateImage(ctx context.Context, entityID, imagePath string) error
+}
+
+// TokenPictureAPI checks a picture a token block names by id.
+type TokenPictureAPI interface {
+	// TokenPicture says where a usable picture of the campaign came from:
+	// "" for one already in the campaign, a site's name for one an AI
+	// brought by link, or "drop" for one its app sent. It errs for an id
+	// that is no picture of this campaign a page may show.
+	TokenPicture(ctx context.Context, campaignID, mediaID string) (source string, err error)
 }
 
 // tokenFrames are the token maker's frames by id, with the names its picker
@@ -94,6 +104,9 @@ func TokenFrameChoices() (ids, roundOnly []string) {
 // for one: they may change any creature or NPC, as on the Hero stage.
 type TokenKind struct {
 	Pages TokenPagesAPI
+	// Pictures checks a picture named with the picture key; nil leaves the
+	// key off, so a token is made only from the page's own picture.
+	Pictures TokenPictureAPI
 }
 
 func (TokenKind) Name() string  { return "token" }
@@ -102,8 +115,9 @@ func (TokenKind) Brief() string {
 	return "a creature's or NPC's map token, made from the picture its page already has, in a frame and colour you pick"
 }
 func (TokenKind) Doc() string {
-	return "A map token for a creature or NPC page, made from the page's own picture (the page must already have one; `list_pages` with `missing: token` lists pages without a token). " +
+	return "A map token for a creature or NPC page, made from the page's own picture, or from the picture named by `picture` (`list_pages` with `missing: token` lists pages without a token). " +
 		"Matched by `page`. It replaces any token the page has, and is saved still; a moving frame moves once the Director remakes it with Make token. Keys: " +
+		"`picture` (a picture id from list_pictures or bring_picture; it becomes the page's picture too, replacing any it has; leave it out to use the page's own picture), " +
 		"`frame` (" + tokenFrameList() + "), " +
 		"`colour` (" + tokenColourList() + ", or any #rrggbb; leave it out for the frame's own colour), " +
 		"`shape` (round or square; the frames marked round only are always round).\n\n" +
@@ -143,6 +157,12 @@ type tokenLook struct {
 	page          *entities.Entity
 	frame, colour string
 	shape         string
+	// picture is the media id the token is drawn from. newPicture is set
+	// when it is not the page's picture yet, and source is where it came
+	// from, as TokenPicture says.
+	picture    string
+	newPicture bool
+	source     string
 }
 
 // tokenClient is what the reviewer's browser draws, as Plan.Client.
@@ -180,13 +200,16 @@ func (k TokenKind) Plan(ctx context.Context, campaignID string, a Actor, r Recor
 	if err != nil {
 		return Plan{Error: aiplug.PlanError(err)}
 	}
-	c, _ := json.Marshal(tokenClient{Token: true, Campaign: campaignID, Entity: l.page.ID, Picture: *l.page.ImagePath,
+	c, _ := json.Marshal(tokenClient{Token: true, Campaign: campaignID, Entity: l.page.ID, Picture: l.picture,
 		Name: l.page.Name, Frame: l.frame, Colour: l.colour, Shape: l.shape})
 	return Plan{Summary: l.summary(), Client: string(c), Warnings: l.warnings()}
 }
 
 func (l tokenLook) summary() string {
 	s := fmt.Sprintf("Make a token for %s from its picture: %s frame", l.page.Name, tokenFrames[l.frame])
+	if l.newPicture {
+		s = fmt.Sprintf("Give %s %s as its picture, and a token from it: %s frame", l.page.Name, l.sourceWords(), tokenFrames[l.frame])
+	}
 	if l.colour != "" {
 		s += ", " + tokenColourName(l.colour)
 	}
@@ -196,8 +219,22 @@ func (l tokenLook) summary() string {
 	return s + "."
 }
 
+// sourceWords says where a named picture came from, for the review.
+func (l tokenLook) sourceWords() string {
+	switch l.source {
+	case "":
+		return "a picture already in the campaign"
+	case "drop":
+		return "a picture your AI app sent"
+	}
+	return "a picture from " + l.source
+}
+
 func (l tokenLook) warnings() []string {
 	var w []string
+	if l.newPicture && l.page.ImagePath != nil && strings.TrimSpace(*l.page.ImagePath) != "" {
+		w = append(w, "This replaces the picture "+l.page.Name+" has now.")
+	}
 	if filledAny(l.page.FieldsData[entities.TokenFieldKey]) {
 		w = append(w, "This replaces the token "+l.page.Name+" has now.")
 	}
@@ -235,10 +272,10 @@ func (k TokenKind) read(ctx context.Context, campaignID string, a Actor, r Recor
 	if !entities.TakesToken(et, e) {
 		return l, badRequestf("page: %s is not a character or creature page, so it has no token", quote(e.Name))
 	}
-	if e.ImagePath == nil || strings.TrimSpace(*e.ImagePath) == "" {
-		return l, badRequestf("page: %s has no picture yet, and a token is made from the page's picture", quote(e.Name))
-	}
 	l.page = e
+	if err := k.readPicture(ctx, campaignID, r, &l); err != nil {
+		return l, err
+	}
 	l.frame = strings.ToLower(strings.TrimSpace(r.Str("frame")))
 	if l.frame == "" {
 		return l, badRequestf("frame: pick one of %s", tokenFrameList())
@@ -278,6 +315,33 @@ func (k TokenKind) read(ctx context.Context, campaignID string, a Actor, r Recor
 	return l, nil
 }
 
+// readPicture settles which picture the token is drawn from: the one the
+// picture key names, else the page's own.
+func (k TokenKind) readPicture(ctx context.Context, campaignID string, r Record, l *tokenLook) error {
+	own := strings.ToLower(mediaIDOf(l.page.ImagePath))
+	named := strings.TrimSpace(r.Str("picture"))
+	if named == "" || isNone(named) {
+		if own == "" {
+			return badRequestf("page: %s has no picture yet; give picture, a picture id from list_pictures or bring_picture, to make one", quote(l.page.Name))
+		}
+		l.picture = *l.page.ImagePath
+		return nil
+	}
+	if k.Pictures == nil {
+		return apperror.NewBadRequest("picture: naming a picture isn't available on this Chronicle site; the token is made from the page's own picture")
+	}
+	if id, err := uuid.Parse(named); err != nil || id.String() != strings.ToLower(named) {
+		return badRequestf("picture: %q is not a picture id; list_pictures and bring_picture give them", named)
+	}
+	named = strings.ToLower(named)
+	src, err := k.Pictures.TokenPicture(ctx, campaignID, named)
+	if err != nil {
+		return badRequestf("picture: no picture of this campaign has the id %s", named)
+	}
+	l.picture, l.source, l.newPicture = named, src, named != own
+	return nil
+}
+
 // Apply writes the token the reviewer's browser drew, with its look. Without
 // one (the browser could not draw it) nothing changes.
 func (k TokenKind) Apply(ctx context.Context, campaignID string, a Actor, r Record) error {
@@ -299,6 +363,14 @@ func (k TokenKind) Apply(ctx context.Context, campaignID string, a Actor, r Reco
 	norm, err := entities.NormaliseTokenFraming(framing)
 	if err != nil {
 		return apperror.NewBadRequest("the drawn token's placement could not be read, so nothing changed")
+	}
+	// The page's picture is set first, so a token never lands on a page
+	// whose picture it wasn't drawn from. UpdateImage checks the file is the
+	// campaign's own.
+	if l.newPicture {
+		if err := k.Pages.UpdateImage(ctx, l.page.ID, l.picture); err != nil {
+			return err
+		}
 	}
 	// MergeFields checks the id names a picture of this campaign, as it does
 	// for the token maker's own save.

@@ -226,13 +226,11 @@
         return inc && inc.checked && out && !out.value;
       });
     }
-    var rows = waiting('[data-ai-gen]');
-    // Token rows are drawn and uploaded by ai_token_preview.js; without it
-    // they go empty and the server changes nothing for them.
-    var tokens = window.Chronicle && window.Chronicle.aiTokens ? waiting('[data-ai-token]') : [];
-    if (!rows.length && !tokens.length) return;
+    var rows = waiting('[data-ai-gen]'), tk = window.Chronicle && Chronicle.aiTokens;
+    var toks = tk ? waiting('[data-ai-token]') : [];
+    if (!rows.length && !toks.length) return;
     evt.preventDefault();
-    var gens = !rows.length ? Promise.resolve() : engine(form.getAttribute('data-engine-src')).then(function (G) {
+    Promise.all([rows.length && engine(form.getAttribute('data-engine-src')).then(function (G) {
       rows.forEach(function (row) {
         var out = row.querySelector('input[name$="_generated"]');
         try {
@@ -241,8 +239,7 @@
           out.value = ''; // the server reports the row as not run
         }
       });
-    }, function () { /* rows go without output; the server reports them */ });
-    var made = Promise.all(tokens.map(function (row) { return window.Chronicle.aiTokens.make(row); }));
-    Promise.all([gens, made]).then(function () { evt.detail.issueRequest(true); });
+    }, function () { /* rows go without output; the server reports them */ })].concat(toks.map(function (row) { return tk.make(row); })))
+      .then(function () { evt.detail.issueRequest(true); });
   });
 })();
