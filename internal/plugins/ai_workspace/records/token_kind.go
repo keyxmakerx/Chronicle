@@ -25,7 +25,7 @@ type TokenPagesAPI interface {
 }
 
 // tokenFrames are the token maker's frames by id, with the names its picker
-// shows. roundOnlyFrames can't be cut square. TestTokenFramesMatchTheMaker
+// shows. roundOnlyFrames can't be cut square. test/js/ai_token_frames.test.mjs
 // pins both to static/js/token_frames.js.
 var (
 	tokenFrames = map[string]string{
@@ -44,8 +44,32 @@ var (
 		"divine": true, "inkring": true, "lava": true, "arcane": true, "prismatic": true, "astral": true,
 		"ghost": true, "poison": true, "storm": true, "watercolor": true, "whirlpool": true,
 	}
+	// tokenColours are the token maker's named colours (its COLOURS list).
+	tokenColours = map[string]string{
+		"red": "#b02a24", "orange": "#e07a1c", "gold": "#d4a62a", "green": "#3c9a4a", "teal": "#2a8f9a",
+		"blue": "#2f5fc8", "purple": "#7a3fb8", "pink": "#c8408a", "white": "#ecebe6", "black": "#26262a",
+	}
 	tokenHex = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 )
+
+func tokenColourList() string {
+	names := make([]string, 0, len(tokenColours))
+	for k := range tokenColours {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
+// tokenColourName is the word for a stored colour, or the colour itself.
+func tokenColourName(hex string) string {
+	for k, v := range tokenColours {
+		if v == hex {
+			return k
+		}
+	}
+	return hex
+}
 
 // TokenFrameChoices lists the frame ids and the round-only ones, for the test
 // that pins them to the token maker.
@@ -81,7 +105,7 @@ func (TokenKind) Doc() string {
 	return "A map token for a creature or NPC page, made from the page's own picture (the page must already have one; `list_pages` with `missing: token` lists pages without a token). " +
 		"Matched by `page`. It replaces any token the page has, and is saved still; a moving frame moves once the Director remakes it with Make token. Keys: " +
 		"`frame` (" + tokenFrameList() + "), " +
-		"`colour` (a colour name such as " + colorChoiceList() + ", or #rrggbb; leave it out for the frame's own colour), " +
+		"`colour` (" + tokenColourList() + ", or any #rrggbb; leave it out for the frame's own colour), " +
 		"`shape` (round or square; the frames marked round only are always round).\n\n" +
 		"```\n---\nkind: token\npage: Goblin Sneak\nframe: rustiron\ncolour: green\n---\n```"
 }
@@ -164,7 +188,7 @@ func (k TokenKind) Plan(ctx context.Context, campaignID string, a Actor, r Recor
 func (l tokenLook) summary() string {
 	s := fmt.Sprintf("Make a token for %s from its picture: %s frame", l.page.Name, tokenFrames[l.frame])
 	if l.colour != "" {
-		s += ", " + colorName(l.colour)
+		s += ", " + tokenColourName(l.colour)
 	}
 	if l.shape == "square" {
 		s += ", square"
@@ -234,10 +258,10 @@ func (k TokenKind) read(ctx context.Context, campaignID string, a Actor, r Recor
 	if s := strings.TrimSpace(r.Str("colour")); s != "" && !isNone(s) {
 		if tokenHex.MatchString(s) {
 			l.colour = strings.ToLower(s)
-		} else if hex, ok := itemLookColors[strings.ToLower(s)]; ok {
+		} else if hex, ok := tokenColours[strings.ToLower(s)]; ok {
 			l.colour = hex
 		} else {
-			return l, badRequestf("colour: %q is not a colour; write a name (%s) or #rrggbb", s, colorChoiceList())
+			return l, badRequestf("colour: %q is not a colour; write a name (%s) or #rrggbb", s, tokenColourList())
 		}
 	}
 	switch s := strings.ToLower(strings.TrimSpace(r.Str("shape"))); s {

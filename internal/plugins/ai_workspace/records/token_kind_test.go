@@ -151,7 +151,7 @@ func TestTokenKind_Apply(t *testing.T) {
 			t.Errorf("token_motion = %v", f.patched[entities.TokenMotionFieldKey])
 		}
 		b, _ := json.Marshal(f.patched[entities.TokenFramingFieldKey])
-		for _, want := range []string{`"frame":"rustiron"`, `"colour":"#8fe07a"`, `"shape":"round"`, `"place"`} {
+		for _, want := range []string{`"frame":"rustiron"`, `"colour":"#3c9a4a"`, `"shape":"round"`, `"place"`} {
 			if !strings.Contains(string(b), want) {
 				t.Errorf("framing %s lacks %s", b, want)
 			}

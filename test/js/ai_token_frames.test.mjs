@@ -33,3 +33,13 @@ test('the AI token kind lists exactly the token maker frames', () => {
     assert.equal(!!round[d.id], d.roundOnly, 'round only for ' + d.id);
   }
 });
+
+test('the AI token kind names the token maker colours', () => {
+  const go = readFileSync('internal/plugins/ai_workspace/records/token_kind.go', 'utf8');
+  const named = goMap(go, 'tokenColours');
+  const js = readFileSync('static/js/token_maker.js', 'utf8');
+  const list = /var COLOURS = (\[[\s\S]*?\]\]);/.exec(js);
+  assert.ok(list, 'COLOURS not found in token_maker.js');
+  const maker = Object.fromEntries(JSON.parse(list[1].replace(/'/g, '"')).filter((c) => c[0]).map((c) => [c[1].toLowerCase(), c[0]]));
+  assert.deepEqual(named, maker);
+});
