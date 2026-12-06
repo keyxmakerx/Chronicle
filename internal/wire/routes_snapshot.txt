@@ -91,6 +91,7 @@ GET	/admin/diagnostics	site-admin	systems.(*SystemHandler).OperatorDiagnosticsAP
 GET	/admin/diagnostics/workspace	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspace	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/compose	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceCompose	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/parse	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceParse	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
+GET	/admin/diagnostics/workspace/report	site-admin	plugins/admin.(*Handler).DiagnosticsReport	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/run	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceRun	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 GET	/admin/extensions	site-admin	extensions.(*Handler).ListExtensions	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 DELETE	/admin/extensions/:extID	site-admin	extensions.(*Handler).UninstallExtension	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin > plugins/auth.RequireReauth
