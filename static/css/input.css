@@ -5683,16 +5683,8 @@ html[data-motion="off"] .manage-find { transition: none; }
 .header-sky canvas { display: block; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: reduce) { .header-sky { transition: none; } }
 :is([data-cz-reduce], [data-view-motion="calm"]) .header-sky { transition: none; }
-/* Over a picture the name and icons carry the same soft shadow, on top of the
-   shade, so a bright picture never leaves them unreadable. */
-#app-topbar:has([data-topbar-scrim]) { text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
-#app-topbar:has([data-topbar-scrim]) svg:not(:is(.bg-surface, #topbar-tray) svg) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5)); }
-#app-topbar:has([data-topbar-scrim]) :is(.bg-surface, #topbar-tray) { text-shadow: none; }
-/* Over the sky the words and icons carry a soft shadow, so they read over a
-   bright noon as well as a night; menus that open from the bar stay plain. */
-#app-topbar:has(.header-sky) { text-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
-#app-topbar:has(.header-sky) svg:not(:is(.bg-surface, #topbar-tray) svg) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4)); }
-#app-topbar:has(.header-sky) :is(.bg-surface, #topbar-tray) { text-shadow: none; }
+/* The soft shadow on the header's words and icons over a picture or the sky
+   is in topbar_shade.css. */
 
 /* The header's "+N" tray opens over the page, so it keeps the page's own ink
    rather than the light ink above. The snapshot is taken on <html>, where the
