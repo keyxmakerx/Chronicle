@@ -44,6 +44,7 @@ type AddonInfo struct {
 // External clients (Foundry VTT, custom scripts) use these endpoints to
 // read and write campaign data programmatically via API key authentication.
 type APIHandler struct {
+	standIns             StandInSource // nil: pages carry no stand-in picture
 	syncSvc              SyncAPIService
 	entitySvc            entities.EntityService
 	campaignSvc          campaigns.CampaignService
@@ -469,6 +470,7 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 	// GetEntity's same check at list scope.
 	stripEntitiesSecretsForEgress(items, role)
 	h.hideEntityMentionsForEgress(c, campaignID, role, userID, entityPtrs(items)...)
+	h.fillStandIns(c.Request().Context(), role, entityPtrs(items)...)
 
 	// Strip GM-only and owner-only field VALUES at list scope. Load the
 	// campaign's entity types ONCE (not per-entity) to resolve the markers.
@@ -548,6 +550,7 @@ func (h *APIHandler) viewerCopy(c *echo.Context, entity *entities.Entity, role i
 	// secret PROSE inside it must not ship.
 	stripEntitySecretsForEgress(entity, role)
 	h.hideEntityMentionsForEgress(c, entity.CampaignID, role, userID, entity)
+	h.fillStandIns(ctx, role, entity)
 
 	// Strip GM-only and owner-only field VALUES from fields_data for callers
 	// who can't see them. The CanView gate above lets a player read this

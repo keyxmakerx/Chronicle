@@ -873,6 +873,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// when it has one; the DM can pick another era in the Eras panel.
 	reqCtx := withNPCPage(c.Request().Context(), npcPage)
 	entity, eraV := h.applyEraView(reqCtx, cc, entity, entityType, userID, c.QueryParam("era"), c.QueryParam("hl"))
+	h.fillStandIn(reqCtx, cc, entity)
 
 	categoryPath := fmt.Sprintf("/campaigns/%s/%s", cc.Campaign.ID, entityType.Slug)
 	ctx := layouts.SetActivePath(reqCtx, categoryPath)
@@ -2963,6 +2964,13 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 		}
 		if framed := previewMediaPath(c.Request().Context(), fieldsData, FramedImageFieldKey); framed != "" && imagePath != "" {
 			imagePath = framed
+		}
+	}
+	// A page with no picture shows its tag's picture, as its page does.
+	if cfg.ShowImage && imagePath == "" && tokenPath == "" {
+		h.fillStandIn(c.Request().Context(), cc, entity)
+		if entity.StandIn != nil {
+			imagePath = layouts.MediaURL(c.Request().Context(), entity.StandIn.ImagePath)
 		}
 	}
 

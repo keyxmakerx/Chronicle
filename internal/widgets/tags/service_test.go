@@ -23,6 +23,12 @@ type mockTagRepo struct {
 	removeTagFromEntityFn func(ctx context.Context, entityID string, tagID int) error
 	getEntityTagsFn       func(ctx context.Context, entityID string, includeDmOnly bool) ([]Tag, error)
 	getEntityTagsBatchFn  func(ctx context.Context, entityIDs []string, includeDmOnly bool) (map[string][]Tag, error)
+	orderCalls            [][]int
+}
+
+func (m *mockTagRepo) SetEntityTagOrder(_ context.Context, _ string, tagIDs []int) error {
+	m.orderCalls = append(m.orderCalls, append([]int(nil), tagIDs...))
+	return nil
 }
 
 func (m *mockTagRepo) Create(ctx context.Context, tag *Tag) error {

@@ -68,6 +68,20 @@ type TagService interface {
 	// SetCampaignColours wires where a following tag's colour comes from.
 	// Unset, following tags wear DefaultTagColour.
 	SetCampaignColours(c CampaignColours)
+
+	// SetEntityTagsOrdered is SetEntityTagsVisible that also keeps the order
+	// the ids are given in, for callers that show the tags as a list a person
+	// (or the AI) arranged: the tag picker and the AI's `tags:` line.
+	SetEntityTagsOrdered(ctx context.Context, entityID string, campaignID string, tagIDs []int, includeDmOnly bool) error
+
+	// SetMediaChecker wires the check that a tag's picture is a picture in
+	// the tag's own campaign. Unset, no tag can be given a picture.
+	SetMediaChecker(m MediaChecker)
+}
+
+// MediaChecker says whether a media id is a picture in the given campaign.
+type MediaChecker interface {
+	MediaExistsInCampaign(ctx context.Context, mediaID, campaignID string) (bool, error)
 }
 
 // TagHookDispatcher tells extension (WASM) plugins that a tag was put on or
@@ -83,6 +97,7 @@ type tagService struct {
 	repo    TagRepository
 	hooks   TagHookDispatcher // nil: extension plugins are not told
 	colours CampaignColours   // nil: following tags wear DefaultTagColour
+	media   MediaChecker      // nil: tag pictures are refused
 }
 
 // NewTagService creates a new TagService backed by the given repository.
@@ -98,6 +113,11 @@ func (s *tagService) SetHookDispatcher(d TagHookDispatcher) {
 // SetCampaignColours wires the campaign colour lookup.
 func (s *tagService) SetCampaignColours(c CampaignColours) {
 	s.colours = c
+}
+
+// SetMediaChecker wires the tag-picture check.
+func (s *tagService) SetMediaChecker(m MediaChecker) {
+	s.media = m
 }
 
 // painter is a fresh per-call painter, so each read path asks each campaign
@@ -198,10 +218,19 @@ func (s *tagService) Update(ctx context.Context, id int, input UpdateTagInput) (
 		dmOnly = *input.DmOnly
 	}
 
+	imagePath := tag.ImagePath
+	if input.ImagePath != nil {
+		imagePath = strings.TrimSpace(*input.ImagePath)
+		if err := s.checkPicture(ctx, tag.CampaignID, imagePath); err != nil {
+			return nil, err
+		}
+	}
+
 	tag.Name = name
 	tag.Slug = slug
 	tag.Color = color
 	tag.DmOnly = dmOnly
+	tag.ImagePath = imagePath
 
 	if err := s.repo.Update(ctx, tag); err != nil {
 		return nil, err
@@ -209,6 +238,26 @@ func (s *tagService) Update(ctx context.Context, id int, input UpdateTagInput) (
 
 	s.painter().paint(ctx, tag)
 	return tag, nil
+}
+
+// checkPicture refuses a tag picture that isn't a picture in the tag's own
+// campaign, with one answer for missing and foreign so another campaign's
+// media can't be probed. "" (no picture) always passes.
+func (s *tagService) checkPicture(ctx context.Context, campaignID, mediaID string) error {
+	if mediaID == "" {
+		return nil
+	}
+	if s.media == nil || strings.ContainsAny(mediaID, "/\\") || strings.Contains(mediaID, "..") {
+		return apperror.NewBadRequest("invalid image path")
+	}
+	ok, err := s.media.MediaExistsInCampaign(ctx, mediaID, campaignID)
+	if err != nil {
+		return apperror.NewInternal(fmt.Errorf("checking tag picture: %w", err))
+	}
+	if !ok {
+		return apperror.NewBadRequest("invalid image path")
+	}
+	return nil
 }
 
 // Delete removes a tag by ID. The database cascade deletes entity_tags rows.
@@ -303,6 +352,16 @@ func (s *tagService) SetEntityTagsVisible(ctx context.Context, entityID string, 
 	}
 
 	return nil
+}
+
+// SetEntityTagsOrdered sets the page's tags, then numbers the ones given in
+// the order given. A caller who can't see dm_only tags leaves theirs where
+// they were.
+func (s *tagService) SetEntityTagsOrdered(ctx context.Context, entityID string, campaignID string, tagIDs []int, includeDmOnly bool) error {
+	if err := s.SetEntityTagsVisible(ctx, entityID, campaignID, tagIDs, includeDmOnly); err != nil {
+		return err
+	}
+	return s.repo.SetEntityTagOrder(ctx, entityID, tagIDs)
 }
 
 // GetEntityTags returns all tags associated with the given entity.

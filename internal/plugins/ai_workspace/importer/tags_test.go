@@ -44,7 +44,7 @@ func (f *fakeTags) GetEntityTags(_ context.Context, entityID string, _ bool) ([]
 	return out, nil
 }
 
-func (f *fakeTags) SetEntityTags(_ context.Context, entityID, _ string, ids []int) error {
+func (f *fakeTags) SetEntityTagsOrdered(_ context.Context, entityID, _ string, ids []int, _ bool) error {
 	f.setCalls++
 	if f.setErr != nil {
 		return f.setErr

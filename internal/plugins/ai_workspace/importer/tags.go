@@ -14,7 +14,7 @@ type TagWriter interface {
 	ListByCampaign(ctx context.Context, campaignID string, includeDmOnly bool) ([]tags.Tag, error)
 	Create(ctx context.Context, campaignID string, name, color string, dmOnly bool) (*tags.Tag, error)
 	GetEntityTags(ctx context.Context, entityID string, includeDmOnly bool) ([]tags.Tag, error)
-	SetEntityTags(ctx context.Context, entityID string, campaignID string, tagIDs []int) error
+	SetEntityTagsOrdered(ctx context.Context, entityID string, campaignID string, tagIDs []int, includeDmOnly bool) error
 }
 
 // SetTagWriter wires `tags:` on page rows. Optional: unwired, a page is saved
@@ -46,9 +46,11 @@ func TagSlug(name string) string {
 
 // applyTags sets a page's tags from its block. A nil list (no `tags:` line)
 // leaves them alone; `tags: []` clears them. A name is matched to the
-// campaign's tags by slug, and a tag that doesn't exist yet is made. On an
-// update the page's GM-only tags always stay, since the AI's export may not
-// have shown them. Returns a plain-words reason on failure.
+// campaign's tags by slug, and a tag that doesn't exist yet is made. The
+// page keeps the list's order, so the AI can rearrange tags; the first tag
+// with a picture is the one a page without its own shows. On an update the
+// page's GM-only tags always stay, after the listed ones, since the AI's
+// export may not have shown them. Returns a plain-words reason on failure.
 func (c *Committer) applyTags(ctx context.Context, campaignID, entityID string, want []string, update bool) string {
 	if want == nil {
 		return ""
@@ -102,7 +104,7 @@ func (c *Committer) applyTags(ctx context.Context, campaignID, entityID string, 
 			}
 		}
 	}
-	if err := c.tags.SetEntityTags(ctx, entityID, campaignID, ids); err != nil {
+	if err := c.tags.SetEntityTagsOrdered(ctx, entityID, campaignID, ids, true); err != nil {
 		return "Saved the page, but could not set its tags. Add them on the page."
 	}
 	return ""

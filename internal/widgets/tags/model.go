@@ -19,14 +19,20 @@ import "time"
 // and OwnColor saying which of the two it is; StoredColor gives back what is
 // stored.
 type Tag struct {
-	ID         int       `json:"id"`
-	CampaignID string    `json:"campaignId"`
-	Name       string    `json:"name"`
-	Slug       string    `json:"slug"`
-	Color      string    `json:"color"`
-	OwnColor   bool      `json:"ownColor"`
-	DmOnly     bool      `json:"dmOnly"`
-	CreatedAt  time.Time `json:"createdAt"`
+	ID         int    `json:"id"`
+	CampaignID string `json:"campaignId"`
+	Name       string `json:"name"`
+	Slug       string `json:"slug"`
+	Color      string `json:"color"`
+	OwnColor   bool   `json:"ownColor"`
+	DmOnly     bool   `json:"dmOnly"`
+	// ImagePath is the media id of the tag's picture, or "". A page wearing
+	// the tag shows it until the page has a picture of its own.
+	ImagePath string `json:"imagePath"`
+	// ImageURL is the picture's link for the reader, set by the handler
+	// that answers (media links are signed per reader).
+	ImageURL  string    `json:"imageUrl,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // EntityTag represents the many-to-many relationship between entities and tags.
@@ -57,9 +63,10 @@ type CreateTagRequest struct {
 // so an absent name fails loudly instead of overwriting silently. A Color
 // sent as "" puts the tag back to following the campaign's colour.
 type UpdateTagRequest struct {
-	Name   string  `json:"name" form:"name"`
-	Color  *string `json:"color" form:"color"`
-	DmOnly *bool   `json:"dmOnly" form:"dmOnly"`
+	Name      string  `json:"name" form:"name"`
+	Color     *string `json:"color" form:"color"`
+	DmOnly    *bool   `json:"dmOnly" form:"dmOnly"`
+	ImagePath *string `json:"imagePath" form:"imagePath"`
 }
 
 // UpdateTagInput is the service-layer form of UpdateTagRequest — identical
@@ -70,6 +77,9 @@ type UpdateTagInput struct {
 	Name   string
 	Color  *string
 	DmOnly *bool
+	// ImagePath, when sent, is a media id in the tag's campaign, or "" to
+	// take the picture off.
+	ImagePath *string
 }
 
 // SetEntityTagsRequest holds the array of tag IDs to assign to an entity.

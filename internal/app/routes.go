@@ -860,7 +860,7 @@ func (a *entityTagFetcherAdapter) GetEntityTagsBatch(ctx context.Context, entity
 	for eid, tagList := range tagsMap {
 		infos := make([]entities.EntityTagInfo, len(tagList))
 		for i, t := range tagList {
-			infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color}
+			infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color, ImagePath: t.ImagePath}
 		}
 		result[eid] = infos
 	}
@@ -875,7 +875,7 @@ func (a *entityTagFetcherAdapter) GetEntityTags(ctx context.Context, entityID st
 	}
 	infos := make([]entities.EntityTagInfo, len(tagList))
 	for i, t := range tagList {
-		infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color}
+		infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color, ImagePath: t.ImagePath}
 	}
 	return infos, nil
 }
@@ -4956,6 +4956,7 @@ func (a *App) RegisterRoutes() {
 	// colour, read through this adapter so the widget never reads settings.
 	tagColours := &tagColoursAdapter{svc: campaignService}
 	tagService.SetCampaignColours(tagColours)
+	tagService.SetMediaChecker(&entityMediaVerifierAdapter{svc: mediaService})
 	tagHandler := tags.NewHandler(tagService)
 	// Entity-privacy gate: the public per-entity tag read must respect
 	// entity visibility + campaign binding, like the entity page.
@@ -5115,6 +5116,7 @@ func (a *App) RegisterRoutes() {
 	// Expose tag-derived grants on the permissions endpoint for Foundry
 	// ownership sync, reusing the entities glance adapter.
 	syncAPIHandler.SetTagGrantLister(tagFetcherAdapter)
+	syncAPIHandler.SetStandInSource(tagFetcherAdapter)
 	syncAPIHandler.SetSystemEnabler(addonService)
 	// The shop room service is shared with the armory web routes below, so the
 	// Foundry module reads the same layout and visibility rules.

@@ -8,6 +8,11 @@
  *   data-tags-endpoint  - Tag list endpoint (GET), e.g. /campaigns/:id/tags
  *   data-entity-tags-endpoint - Entity tags endpoint (GET/PUT), e.g. /campaigns/:id/entities/:eid/tags
  *   data-editable        - "true" if user can modify tags (Scribe+)
+ *
+ * Editable chips can be dragged (or moved with Alt+Arrow) into order, and the
+ * order is saved: the first tag with a picture gives a page without its own
+ * picture a stand-in. Clicking a chip opens its picture drawer, where the tag's
+ * picture is uploaded or taken off.
  */
 Chronicle.register('tag-picker', {
   init: function (el, config) {
@@ -17,7 +22,9 @@ Chronicle.register('tag-picker', {
       isOpen: false,
       search: '',
       creating: false,
-      createDmOnly: false
+      createDmOnly: false,
+      pictureFor: null, // id of the tag whose picture drawer is open
+      busy: false
     };
 
     el._tagPickerState = state;
@@ -61,7 +68,17 @@ Chronicle.register('tag-picker', {
         chip.className = 'tp-chip';
         if (window.ChronicleChip) window.ChronicleChip.paint(chip, tag.color);
         else chip.style.color = tag.color;
-        chip.textContent = tag.name;
+        if (tag.imagePath && tag.imageUrl) {
+          var thumb = document.createElement('img');
+          thumb.className = 'tp-chip-pic';
+          thumb.src = tag.imageUrl;
+          thumb.alt = '';
+          chip.appendChild(thumb);
+        }
+        var label = document.createElement('span');
+        label.textContent = tag.name;
+        chip.appendChild(label);
+        chip.setAttribute('data-tag-id', String(tag.id));
 
         // Show DM-only indicator for dm_only tags.
         if (tag.dmOnly) {
@@ -73,6 +90,26 @@ Chronicle.register('tag-picker', {
         }
 
         if (config.editable) {
+          chip.tabIndex = 0;
+          chip.setAttribute('role', 'button');
+          chip.setAttribute('aria-expanded', state.pictureFor === tag.id ? 'true' : 'false');
+          chip.title = 'Drag to reorder. Click for its picture.';
+          chip.addEventListener('click', function () {
+            if (chip._dragged) { chip._dragged = false; return; }
+            state.pictureFor = state.pictureFor === tag.id ? null : tag.id;
+            render();
+          });
+          chip.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              state.pictureFor = state.pictureFor === tag.id ? null : tag.id;
+              render();
+            } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+              e.preventDefault();
+              moveTag(tag.id, e.key === 'ArrowLeft' ? -1 : 1);
+            }
+          });
+          dragChip(chip, wrap);
           var remove = document.createElement('span');
           remove.className = 'tp-chip-remove';
           remove.innerHTML = '&#10005;';
@@ -107,6 +144,12 @@ Chronicle.register('tag-picker', {
       }
 
       el.appendChild(wrap);
+
+      if (config.editable && state.pictureFor !== null) {
+        var open = state.entityTags.find(function (t) { return t.id === state.pictureFor; });
+        if (open) el.appendChild(pictureDrawer(open));
+        else state.pictureFor = null;
+      }
 
       // Dropdown.
       if (state.isOpen && config.editable) {
@@ -255,6 +298,164 @@ Chronicle.register('tag-picker', {
       });
     }
 
+    function campaignId() {
+      var m = (config.tagsEndpoint || '').match(/\/campaigns\/([^/]+)\//);
+      return m ? m[1] : '';
+    }
+
+    // The drawer under the chips for one tag's picture.
+    function pictureDrawer(tag) {
+      var box = document.createElement('div');
+      box.className = 'tp-pic-drawer';
+      var head = document.createElement('div');
+      head.className = 'tp-pic-head';
+      if (tag.imagePath && tag.imageUrl) {
+        var img = document.createElement('img');
+        img.src = tag.imageUrl;
+        img.alt = '';
+        head.appendChild(img);
+      }
+      var words = document.createElement('div');
+      var title = document.createElement('div');
+      title.className = 'tp-pic-title';
+      title.textContent = tag.imagePath ? 'Picture for “' + tag.name + '”' : '“' + tag.name + '” has no picture';
+      words.appendChild(title);
+      var line = document.createElement('div');
+      line.className = 'tp-pic-line';
+      line.textContent = 'Pages with this tag that have no picture of their own show it, here and on their Foundry token after its next sync. If a page has several tags with pictures, the first one is used.';
+      words.appendChild(line);
+      var acts = document.createElement('div');
+      acts.className = 'tp-pic-acts';
+      var file = document.createElement('input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.hidden = true;
+      file.addEventListener('change', function () {
+        if (file.files && file.files[0]) uploadPicture(tag, file.files[0]);
+      });
+      var up = document.createElement('button');
+      up.type = 'button';
+      up.className = 'tp-pic-word';
+      up.textContent = state.busy ? 'Uploading…' : (tag.imagePath ? 'Change picture' : 'Upload a picture');
+      up.disabled = state.busy;
+      up.addEventListener('click', function () { file.click(); });
+      acts.appendChild(up);
+      acts.appendChild(file);
+      if (tag.imagePath) {
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'tp-pic-word';
+        rm.textContent = 'Remove picture';
+        rm.disabled = state.busy;
+        rm.addEventListener('click', function () { setPicture(tag, ''); });
+        acts.appendChild(rm);
+      }
+      words.appendChild(acts);
+      head.appendChild(words);
+      box.appendChild(head);
+      return box;
+    }
+
+    function uploadPicture(tag, f) {
+      state.busy = true;
+      render();
+      var fd = new FormData();
+      fd.append('file', f);
+      fd.append('usage_type', 'entity_image');
+      if (campaignId()) fd.append('campaign_id', campaignId());
+      var csrf = (Chronicle.getCsrf && Chronicle.getCsrf()) || config.csrfToken || '';
+      fetch('/media/upload', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf } })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            if (!r.ok || !b.id) throw new Error(b.message || 'The upload did not go through.');
+            return b.id;
+          });
+        })
+        .then(function (id) { setPicture(tag, id); })
+        .catch(function (err) {
+          state.busy = false;
+          render();
+          Chronicle.notify((err && err.message) || 'The upload did not go through.', 'error');
+        });
+    }
+
+    // The tag update is partial: only the picture changes (name is required).
+    function setPicture(tag, id) {
+      state.busy = true;
+      Chronicle.apiFetch(config.tagsEndpoint + '/' + tag.id, { method: 'PUT', body: { name: tag.name, imagePath: id } })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            if (!r.ok) throw new Error(b.message || 'The picture was not saved.');
+            return b;
+          });
+        })
+        .then(function (saved) {
+          [state.entityTags, state.allTags].forEach(function (list) {
+            list.forEach(function (t) {
+              if (t.id === tag.id) { t.imagePath = saved.imagePath || ''; t.imageUrl = saved.imageUrl || ''; }
+            });
+          });
+          state.busy = false;
+          render();
+          Chronicle.notify(id ? 'Picture saved. Reload to see it on pages without one.' : 'Picture removed.', 'success');
+        })
+        .catch(function (err) {
+          state.busy = false;
+          render();
+          Chronicle.notify((err && err.message) || 'The picture was not saved.', 'error');
+        });
+    }
+
+    function moveTag(tagId, step) {
+      var ids = state.entityTags.map(function (t) { return t.id; });
+      var i = ids.indexOf(tagId), j = i + step;
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      ids.splice(j, 0, ids.splice(i, 1)[0]);
+      saveEntityTags(ids, tagId);
+    }
+
+    // Drag a chip along the row with the pointer (mouse, pen or finger). A
+    // move under 6px is a click; a drop saves the new order.
+    function dragChip(chip, row) {
+      chip.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || e.target.closest('.tp-chip-remove')) return;
+        var sx = e.clientX, sy = e.clientY, moving = false;
+        function move(ev) {
+          if (!moving) {
+            if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 6) return;
+            moving = true;
+            chip.classList.add('is-dragging');
+            try { chip.setPointerCapture(e.pointerId); } catch (_) { /* older browsers */ }
+          }
+          ev.preventDefault();
+          var others = Array.prototype.filter.call(row.querySelectorAll('.tp-chip'), function (c) { return c !== chip; });
+          var before = null;
+          for (var k = 0; k < others.length; k++) {
+            var b = others[k].getBoundingClientRect();
+            var sameLine = ev.clientY >= b.top && ev.clientY <= b.bottom;
+            if ((sameLine && ev.clientX < b.left + b.width / 2) || ev.clientY < b.top) { before = others[k]; break; }
+          }
+          if (before) row.insertBefore(chip, before);
+          else if (others.length) row.insertBefore(chip, others[others.length - 1].nextSibling);
+        }
+        function up() {
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          document.removeEventListener('pointercancel', up);
+          if (!moving) return;
+          chip.classList.remove('is-dragging');
+          chip._dragged = true;
+          setTimeout(function () { chip._dragged = false; }, 0);
+          var ids = Array.prototype.map.call(row.querySelectorAll('.tp-chip'), function (c) { return Number(c.getAttribute('data-tag-id')); });
+          var was = state.entityTags.map(function (t) { return t.id; });
+          if (ids.join(',') !== was.join(',')) saveEntityTags(ids);
+        }
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', up);
+      });
+    }
+
     function toggleTag(tagId) {
       var isSelected = state.entityTags.some(function (t) { return t.id === tagId; });
       var newIds;
@@ -271,7 +472,7 @@ Chronicle.register('tag-picker', {
       saveEntityTags(newIds);
     }
 
-    function saveEntityTags(tagIds) {
+    function saveEntityTags(tagIds, focusId) {
       Chronicle.apiFetch(config.entityTagsEndpoint, {
         method: 'PUT',
         body: { tagIds: tagIds }
@@ -283,10 +484,16 @@ Chronicle.register('tag-picker', {
         .then(function (updatedTags) {
           state.entityTags = updatedTags || [];
           render();
+          if (focusId) {
+            var again = el.querySelector('.tp-chip[data-tag-id="' + focusId + '"]');
+            if (again) again.focus();
+          }
         })
         .catch(function (err) {
           console.error('[tag-picker] Failed to save tags:', err);
           Chronicle.notify('Failed to save tags', 'error');
+          // A dragged chip must not stay where the save didn't put it.
+          render();
         });
     }
 
