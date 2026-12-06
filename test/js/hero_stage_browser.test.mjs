@@ -441,3 +441,39 @@ test('with nothing on the page, Looks for states says so; unsaved work is saved 
   assert.equal(await p.locator('.hs.is-lookmode').count(), 0);
   assert.match(await p.textContent('[data-hs-msg]'), /Press Done/);
 });
+
+test('a look just made reopens on its picture; with the saved looks unread, no look can be made', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  p.layers = [{ name: 'Lycanthrope', source: '' }];
+  p.saved = { token_image: MEDIA_ID, token_source: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
+  await openStage(p);
+  await p.click('[data-hs-tab="token"]');
+  await p.waitForSelector('[data-hs-tpage]');
+  await p.click('[data-hs-tab="looks"]');
+  await p.click('[data-hs-states]');
+  await p.click('[data-hs-lookfor="0"]');
+  await p.waitForSelector('.hs.is-lookmode');
+  await p.click('[data-hs-done]');
+  await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
+  assert.equal(p.puts[0].fields_patch.token_looks[0].token_source, MEDIA_ID, 'the look did not keep the picture it was cut from');
+  await p.click('[data-hs-states]');
+  await p.click('[data-hs-lookfor="0"]');
+  await p.waitForSelector('.hs.is-lookmode');
+  assert.doesNotMatch(await p.textContent('[data-hs-msg]'), /could not be opened/);
+  await p.click('[data-hs-tab="token"]');
+  await p.waitForSelector('[data-hs-tpage]');
+  // Escape with nothing unsaved goes back to the everyday token, not out.
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
+  assert.equal(await p.locator('.hs.is-open').count(), 1);
+
+  const q = await page(t, 'off');
+  q.unreadable = true;
+  q.layers = [{ name: 'Lycanthrope', source: '' }];
+  await openStage(q);
+  await q.click('[data-hs-states]');
+  await q.click('[data-hs-lookfor="0"]');
+  assert.equal(await q.locator('.hs.is-lookmode').count(), 0);
+  assert.match(await q.textContent('[data-hs-msg]'), /saved looks could not be read/);
+});

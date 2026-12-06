@@ -270,6 +270,7 @@
       if (st.el.querySelector('.ask-slip.is-on')) { if (C.askSlip && C.askSlip.close) C.askSlip.close(st.panel); return; }
       if (st.wall) { setWall(st, false); return; }
       if (st.pressed && !st.revealed) { press(st, ''); return; }
+      if (st.lk && !st.saving && !st.dirtyToken) { leaveLook(st); return; }
       close();
       return;
     }
@@ -958,15 +959,19 @@
   function enterLook(st, i) {
     var l = (st.layers || [])[i];
     if (!l || st.saving || st.revealed) return;
+    // Looks are saved as one list; without the stored list a save would drop
+    // every other look.
+    if (st.unread) { msg(st, 'The saved looks could not be read, so a look cannot be made now. Close this and try again.', 'error'); return; }
     if (st.dirtyToken || st.dirtyPicture) { msg(st, 'Press Done to save these changes first, then make the look.', 'error'); return; }
     var have = lookFor(st, l.key);
     st.every = { token: copyLook(st.token), timg: st.timg || null, tsrc: st.tsrc || null, cut: st.cut, cleared: st.cleared, cutK: st.cutK, bgOffer: st.bgOffer,
       bgKey: st.bgKey, pal: st.pal, looks: st.looks, motion: st.motion, wantStill: st.wantStill, start: st.start, needToken: st.needToken };
-    st.lk = { key: l.key, layer: l.layer, name: have ? have.name : l.layer, had: !!have };
+    st.lk = { key: l.key, layer: l.layer, name: have ? have.name : l.layer.slice(0, 60), had: !!have };
     st.statesOpen = false;
     q(st, '[data-hs-statelist]').hidden = true;
+    var mine = st.lk;
     var go = function (img, src) {
-      if (cur !== st || !st.lk) return;
+      if (cur !== st || st.lk !== mine) return;
       var sv = have ? K.readFraming(have.token_framing) : null;
       st.timg = img; st.tsrc = src;
       st.cut = null; st.cleared = null; st.cutK = 1; st.bgOffer = false;
@@ -975,6 +980,7 @@
       st.pal = paletteOf(timg(st)); st.looks = makeLooks(st.pal); st.look = lookIndex(st);
       st.history = []; st.dirtyToken = false; st.needToken = !have;
       st.start = { token: copyLook(st.token), picture: copyLook(st.picture), motion: st.motion, wantStill: st.wantStill, timg: st.timg || null, tsrc: st.tsrc || null };
+      mine.ready = true;
       st.el.classList.add('is-lookmode');
       q(st, '.hs-title').textContent = (st.o.name || 'This page') + ' \u00b7 ' + st.lk.name;
       showTokenPicture(st);
@@ -1019,6 +1025,8 @@
         return K.upload(o, file, file.name || 'token-picture.png', 'entity_image', 'The look\u2019s picture did not upload. Check your connection and try again.');
       }).then(function (m) { st.tsrc = { id: m.id, key: '/media/' + m.id }; srcId = m.id; });
     } else if (st.tsrc && st.tsrc.id) srcId = st.tsrc.id;
+    // The picture already on screen reopens the look in this visit.
+    var shown = timg(st) && timg(st).src;
     return work.then(function () {
       var c = document.createElement('canvas');
       c.width = c.height = K.TOKEN_PX;
@@ -1028,13 +1036,13 @@
       return K.upload(o, blob, 'token.png', 'entity_image', 'The look did not upload. Check your connection and try again.');
     }).then(function (m) {
       var tk = st.token, look = { state: lk.key, name: lk.name, token_image: m.id, token_framing: { v: 1, frame: tk.frame, colour: tk.colour, shape: tk.shape, flip: tk.flip, place: placeOut(tk.place) } };
-      if (srcId) look.token_source = srcId;
+      if (srcId) { look.token_source = srcId; st.lookUrls = st.lookUrls || {}; if (!st.lookUrls[srcId] && shown) st.lookUrls[srcId] = shown; }
       var list = lookList(st, lk.key).concat([look]);
       return K.putFields(o, { token_looks: list }).then(function () { return { patch: { token_looks: list }, look: true }; });
     });
   }
   function removeLook(st) {
-    if (!st.lk || st.saving) return;
+    if (!st.lk || st.saving || st.unread) return;
     var lk = st.lk, list = lookList(st, lk.key), btn = q(st, '[data-hs-done]');
     st.saving = true; btn.disabled = true; syncTools(st);
     K.putFields(st.o, { token_looks: list.length ? list : null }).then(function () {
@@ -1144,6 +1152,7 @@
     if (st.failed) { close(true); return; }
     if (!st.ready || st.saving) return;
     // A first visit always saves a token, even when the opening look is kept.
+    if (st.lk && !st.lk.ready) return;
     if (st.lk && !st.dirtyToken && !st.needToken) { leaveLook(st); return; }
     if (st.revealed || (!st.dirtyToken && !st.dirtyPicture && !st.needToken)) { close(true); return; }
     if (!st.o.campaignId || !st.o.entityId) { msg(st, 'This look has nowhere to go. Close this and open it again from the page.', 'error'); return; }

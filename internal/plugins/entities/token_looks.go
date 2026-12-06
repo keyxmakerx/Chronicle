@@ -126,6 +126,20 @@ func normaliseTokenLooks(v any) ([]any, []string, error) {
 	return out, ids, nil
 }
 
+// NormaliseTokenLook checks one look on its own, for a reader that keeps the
+// good looks of a list and drops the rest (an import).
+func NormaliseTokenLook(look any) (map[string]any, error) {
+	out, _, err := normaliseTokenLooks([]any{look})
+	if err != nil {
+		return nil, err
+	}
+	if len(out) != 1 {
+		return nil, apperror.NewBadRequest("not a look")
+	}
+	m, _ := out[0].(map[string]any)
+	return m, nil
+}
+
 // ReadTokenLooks reads stored looks, skipping anything malformed: a reader
 // never fails a page over one bad entry.
 func ReadTokenLooks(fields map[string]any) []TokenLook {

@@ -306,9 +306,11 @@ func ownerFieldVerdicts(entity *Entity, patch map[string]any, typeFields []Field
 		switch {
 		case tokenFieldKeys[k] && !gmOnly[k]:
 			// The owner's map token, as made in the token maker: the still,
-			// the moving clip, the choice between them, the framing to reopen
-			// and the framed picture. Each is a media id, a fixed word or an
-			// object of numbers, never free text. Declaring token_image on the
+			// the moving clip, the choice between them, the framing to reopen,
+			// the framed picture, the token's own picture and its looks for
+			// states. Each is a media id, a fixed word or an object of numbers,
+			// except a look's short name and state, which are bounded plain
+			// text the format check limits. Declaring token_image on the
 			// character's category declares the whole set, so a system adds one
 			// field and its sheet form never shows the maker's bookkeeping.
 			if !known(TokenFieldKey) {

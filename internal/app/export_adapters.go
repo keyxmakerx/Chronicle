@@ -1671,6 +1671,9 @@ func importTokenFields(fields map[string]any, idMap *campaigns.IDMap) int {
 	return dropped
 }
 
+// maxImportLooks matches the most looks a page may hold.
+const maxImportLooks = 8
+
 // importTokenLooks remaps the pictures of an archived page's looks for states
 // and returns how many looks it dropped.
 func importTokenLooks(fields map[string]any, idMap *campaigns.IDMap) int {
@@ -1687,7 +1690,7 @@ func importTokenLooks(fields map[string]any, idMap *campaigns.IDMap) int {
 		newID, ok := idMap.MediaIDs[s]
 		return newID, ok && len(s) == 36 && uuid.Validate(s) == nil
 	}
-	kept, dropped := make([]any, 0, len(list)), 0
+	kept, dropped, seen := make([]any, 0, len(list)), 0, map[string]bool{}
 	for _, it := range list {
 		m, ok := it.(map[string]any)
 		img, mapped := "", false
@@ -1708,9 +1711,18 @@ func importTokenLooks(fields map[string]any, idMap *campaigns.IDMap) int {
 				look["token_source"] = id
 			} else {
 				delete(look, "token_source")
+				dropped++
 			}
 		}
-		kept = append(kept, look)
+		// Create checks looks like any write; one bad look is dropped here
+		// rather than failing the page.
+		norm, err := entities.NormaliseTokenLook(look)
+		if err != nil || seen[norm["state"].(string)] || len(kept) >= maxImportLooks {
+			dropped++
+			continue
+		}
+		seen[norm["state"].(string)] = true
+		kept = append(kept, norm)
 	}
 	if len(kept) == 0 {
 		delete(fields, entities.TokenLooksFieldKey)
