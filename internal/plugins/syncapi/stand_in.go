@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
@@ -19,9 +18,11 @@ type StandInSource interface {
 func (h *APIHandler) SetStandInSource(s StandInSource) { h.standIns = s }
 
 // fillStandIns sets the stand-in on each page without a picture of its own,
-// from the tags this caller may see: a dm_only tag's picture reaches only
-// callers who see dm_only tags. A failed read leaves the pages without one.
-func (h *APIHandler) fillStandIns(ctx context.Context, role int, pages ...*entities.Entity) {
+// from its public tags only, whatever the key's role: Foundry writes the
+// stand-in into actor and token pictures players can see, and Director-only
+// content never goes into a saved Foundry document. A failed read leaves the
+// pages without one.
+func (h *APIHandler) fillStandIns(ctx context.Context, pages ...*entities.Entity) {
 	if h.standIns == nil {
 		return
 	}
@@ -34,7 +35,7 @@ func (h *APIHandler) fillStandIns(ctx context.Context, role int, pages ...*entit
 	if len(ids) == 0 {
 		return
 	}
-	byPage, err := h.standIns.GetEntityTagsBatch(ctx, ids, role >= int(campaigns.RoleOwner))
+	byPage, err := h.standIns.GetEntityTagsBatch(ctx, ids, false)
 	if err != nil {
 		slog.Warn("api: reading tags for stand-in pictures", slog.Any("error", err))
 		return
