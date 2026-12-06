@@ -98,3 +98,19 @@ test('a category page opens on the first place when it has no boards of its own'
   assert.deepEqual(tabs, ['All quests', 'Saltreach*']);
   assert.equal(await p.textContent('.bnm'), 'Saltreach · Guild contract board');
 });
+
+test('the fold-out of buttons sits centred beside its card', { skip }, async (t) => {
+  const p = await page(t, `window.ROUTES = function () {
+    return Object.assign(${JSON.stringify(DM)}, { boards: [{ id: 'b1', name: 'Board', who: 'dm', canChange: true, fill: [], items: ${JSON.stringify(ITEMS.slice(0, 1))} }] });
+  };`);
+  await p.evaluate(() => mount('/campaigns/c1/notice-boards/tavern'));
+  const card = await p.waitForSelector('.face [data-id="it-notice"]');
+  await card.hover();
+  await p.waitForTimeout(600);
+  if (process.env.QB_SHOT) { const b = await card.boundingBox(); await p.screenshot({ path: process.env.QB_SHOT, clip: { x: b.x - 20, y: b.y - 60, width: b.width + 80, height: b.height + 120 } }); }
+  const [c, r] = await p.evaluate(() => {
+    const el = document.querySelector('.face [data-id="it-notice"]');
+    return [el.getBoundingClientRect(), el.querySelector(':scope > .dmtab').getBoundingClientRect()].map((b) => b.top + b.height / 2);
+  });
+  assert.ok(Math.abs(c - r) <= 1.5, 'card centre ' + c + ', fold-out centre ' + r);
+});
