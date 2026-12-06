@@ -32,6 +32,20 @@ func (h *Handler) Spoils(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// PageDrops handles GET /campaigns/:id/crafting/drops/:eid: the Drops
+// panel on that page.
+func (h *Handler) PageDrops(c *echo.Context) error {
+	cc, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.PageDrops(c.Request().Context(), cc.Campaign.ID, c.Param("eid"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
 // SaveDrops handles PUT /campaigns/:id/crafting/drops/:eid.
 func (h *Handler) SaveDrops(c *echo.Context) error {
 	cc, v, err := viewerFrom(c)

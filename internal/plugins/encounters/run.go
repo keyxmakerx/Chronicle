@@ -120,8 +120,11 @@ type RunView struct {
 
 // EndedFight is a fight as it stood when the DM ended it.
 type EndedFight struct {
-	Name      string
-	Creatures []EndedCreature
+	Name string
+	// EncounterID is the planned encounter the fight ran, so a listener can
+	// tell this fight from the same one ended again in Foundry.
+	EncounterID string
+	Creatures   []EndedCreature
 }
 
 // EndedCreature is one creature row of an ended fight: its page ("" for a
@@ -169,7 +172,7 @@ type StartListener interface {
 
 // endedFight reads which creatures were down when the fight ended.
 func endedFight(run *Run) EndedFight {
-	f := EndedFight{Name: run.Name, Creatures: []EndedCreature{}}
+	f := EndedFight{Name: run.Name, EncounterID: run.EncounterID, Creatures: []EndedCreature{}}
 	for _, l := range run.Lines {
 		if l.Kind != LineCreature {
 			continue

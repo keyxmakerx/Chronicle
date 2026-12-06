@@ -17,14 +17,16 @@ import (
 // blocks allow them (a companion's Stamina); the server still checks writes.
 templ entitySystemPanels(cc *campaigns.CampaignContext, entity *Entity) {
 	for _, p := range systemPanelsFrom(ctx) {
-		<div
-			class="mt-3"
-			data-widget={ p.Widget }
-			data-campaign-id={ cc.Campaign.ID }
-			data-entity-id={ entity.ID }
-			data-system-id={ p.SystemID }
-			data-is-gm={ fmt.Sprintf("%t", cc.CanAuthorDmOnly()) }
-			data-is-owner={ fmt.Sprintf("%t", entity.IsOwnedBy(layouts.GetUserID(ctx))) }
-		></div>
+		if !p.DirectorOnly || cc.CanAuthorDmOnly() {
+			<div
+				class="mt-3"
+				data-widget={ p.Widget }
+				data-campaign-id={ cc.Campaign.ID }
+				data-entity-id={ entity.ID }
+				data-system-id={ p.SystemID }
+				data-is-gm={ fmt.Sprintf("%t", cc.CanAuthorDmOnly()) }
+				data-is-owner={ fmt.Sprintf("%t", entity.IsOwnedBy(layouts.GetUserID(ctx))) }
+			></div>
+		}
 	}
 }
