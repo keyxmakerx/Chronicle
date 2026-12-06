@@ -50,7 +50,7 @@
   // for each one so the two cannot drift.
   var KINDS = {
     background: ['fall-asleep', 'black', 'fade-to-black', 'none'],
-    overlays: ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight'],
+    overlays: ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight', 'dust'],
     textStyles: ['whisper', 'title', 'plain', 'caption'],
     endings: ['tap', 'auto']
   };
@@ -68,9 +68,13 @@
   var WAYS = ['write', 'director'];
   var TEXT = {
     layouts: ['middle', 'corner'],
-    arrivals: ['fade', 'rise', 'settle', 'slide'],
-    leavings: ['fade', 'sink', 'slide']
+    arrivals: ['fade', 'rise', 'settle', 'slide', 'ink', 'stars', 'burn'],
+    leavings: ['fade', 'sink', 'slide', 'ash', 'water']
   };
+  // The arrivals and leavings that act on the letters take longer than a
+  // fade, so the scene's clock gives them their own time.
+  var TEXT_IN_OF = { ink: 2.6, stars: 3.2, burn: 2.8 };
+  var TEXT_OUT_OF = { ash: 2.2, water: 2.2 };
 
   // Looks are params of a kind, so a scene that names none plays the default
   // and an unknown one falls back to it rather than drawing nothing.
@@ -86,7 +90,8 @@
       { id: 'fade', name: 'Even fade', about: 'The whole screen dims evenly.' },
       { id: 'burn', name: 'Burns away', about: 'The page burns away from one side, its edge glowing like an ember and charring what it has not reached yet.' },
       { id: 'spill', name: 'Ink spills', about: 'Ink spills from the middle, pushed out of round by a slow swirl, with a wet stain spreading ahead of it.' },
-      { id: 'sweep', name: 'Light sweeps', about: 'A band of warm light crosses the screen and leaves the dark behind it.' }
+      { id: 'sweep', name: 'Light sweeps', about: 'A band of warm light crosses the screen and leaves the dark behind it.' },
+      { id: 'dust', name: 'Dust storm rolls in', about: 'A wall of dust rolls across from one side, its billowing front lit amber, and leaves the dark behind it.' }
     ],
     eye: [
       { id: 'rift', name: 'Burning seam', about: 'A line of green fire burns across the dark and tears open into a ragged eye with a round pupil that narrows onto you; as it opens, emerald fire blooms around it and a haze of heat veils the eye.', pupil: 'round' },
@@ -107,7 +112,7 @@
   // same table (DefaultColors), so a layer saved without one plays the same.
   var DEFAULT_COLOR = {
     eye: DEFAULT_EYE, embers: DEFAULT_EMBER, rain: '#9fb4c8', lightning: '#cfe0ff', snow: '#f2f6ff',
-    fog: '#8c96a0', stars: '#fff3dc', sigil: '#b47cff', firelight: '#ffa04a'
+    fog: '#8c96a0', stars: '#fff3dc', sigil: '#b47cff', firelight: '#ffa04a', dust: '#c8955a'
   };
 
   // A trapped screen is hostile: the close mark and Esc work from this many
@@ -116,6 +121,8 @@
   // How long a line of words takes to arrive and to leave.
   var TEXT_IN = 1.4;
   var TEXT_OUT = 1.1;
+  function textIn(line) { return (line && TEXT_IN_OF[line['in']]) || TEXT_IN; }
+  function textOut(line) { return (line && TEXT_OUT_OF[line.out]) || TEXT_OUT; }
 
   // A duration from the page's motion tokens, so the owner's Motion speed
   // retimes it. A page without them (Foundry) gets the fallback.
@@ -239,7 +246,11 @@
     });
     s.text.forEach(function (t, i) {
       var end = t.seconds > 0 ? t.at + t.seconds : Infinity;
-      layers.push({ type: 'text', index: i, kind: t.style, start: t.at, built: Math.min(end, t.at + TEXT_IN), end: end });
+      var lay = { type: 'text', index: i, kind: t.style, start: t.at, built: Math.min(end, t.at + textIn(t)), end: end };
+      // Only the longer letter effects carry their own times; the rest keep the shared ones.
+      if (textIn(t) !== TEXT_IN) lay.span = textIn(t);
+      if (textOut(t) !== TEXT_OUT) lay.out = textOut(t);
+      layers.push(lay);
     });
     var last = 0;
     layers.forEach(function (l) { last = Math.max(last, l.end === Infinity ? l.built : l.end); });
@@ -262,10 +273,11 @@
     tl.layers.forEach(function (l) {
       if (t < l.start) return;
       if (l.type === 'background' && l.kind === 'none') return;
-      if (l.end !== Infinity && t >= l.end + (l.type === 'text' ? TEXT_OUT : 0)) return;
-      var span = l.type === 'text' ? TEXT_IN : l.built - l.start;
+      var gone = l.type === 'text' ? l.out || TEXT_OUT : 0;
+      if (l.end !== Infinity && t >= l.end + gone) return;
+      var span = l.type === 'text' ? l.span || TEXT_IN : l.built - l.start;
       var progress = span > 0 ? Math.min(1, (t - l.start) / span) : 1;
-      var leaving = l.end !== Infinity && t > l.end ? Math.min(1, (t - l.end) / TEXT_OUT) : 0;
+      var leaving = l.end !== Infinity && t > l.end ? Math.min(1, (t - l.end) / gone) : 0;
       out.push({ type: l.type, index: l.index, kind: l.kind, progress: progress, leaving: leaving });
     });
     return out;
@@ -351,7 +363,7 @@
   }
 
   var pure = {
-    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT,
+    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT, TEXT_IN_OF: TEXT_IN_OF, TEXT_OUT_OF: TEXT_OUT_OF,
     normalise: normalise, timeline: timeline, activeAt: activeAt, ending: ending,
     lidOpen: lidOpen, eyeOpen: eyeOpen, noise: noise, rng: rng
   };
@@ -406,6 +418,35 @@
     '@keyframes cs-cut-sink{from{opacity:1}to{opacity:0;transform:translateY(.5em)}}',
     '.cs-cut-line.cs-cut-gone.cs-cut-out-slide{animation:cs-cut-slideout .9s ease-in forwards}',
     '@keyframes cs-cut-slideout{from{opacity:1}to{opacity:0;transform:translateX(-.9em)}}',
+    // Ink: the line is uncovered left to right, a little soft while it is
+    // wet. The canvas draws the pen's glow and the ink spreading at the edge.
+    '.cs-cut-line.cs-cut-in-ink{-webkit-mask-image:linear-gradient(90deg,#000 47%,transparent 53%);mask-image:linear-gradient(90deg,#000 47%,transparent 53%);-webkit-mask-size:250% 100%;mask-size:250% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;animation:cs-cut-ink 2.6s linear forwards}',
+    '@keyframes cs-cut-ink{0%{-webkit-mask-position:100% 0;mask-position:100% 0;filter:blur(1.4px)}80%{filter:blur(.5px)}100%{-webkit-mask-position:0 0;mask-position:0 0;filter:blur(0)}}',
+    // Stars: the canvas draws the constellation; the line itself shines
+    // through only once the stars are out.
+    '.cs-cut-line.cs-cut-in-stars{animation:cs-cut-stars 3.2s ease-out forwards}',
+    '@keyframes cs-cut-stars{0%,58%{opacity:0;filter:blur(4px)}100%{opacity:1;filter:blur(0)}}',
+    // Burns in: ember-hot letters cool to the style's own colour and glow;
+    // the last keyframe names neither, so each style keeps its own.
+    '.cs-cut-line.cs-cut-in-burn{animation:cs-cut-burn 2.8s cubic-bezier(.3,.6,.4,1) forwards}',
+    '@keyframes cs-cut-burn{0%{opacity:0;color:#fff2c0;text-shadow:0 0 22px #ff6a1a,0 0 6px #ffb347}14%{opacity:1;color:#ffd27a;text-shadow:0 0 26px #ff5a10,0 0 8px #ff9a3c}50%{color:#ffb070;text-shadow:0 0 18px rgba(255,90,20,.7),0 0 3px rgba(0,0,0,.9)}100%{opacity:1}}',
+    // Ash: the line is eaten from the left while the canvas blows its ash away.
+    '.cs-cut-line.cs-cut-gone.cs-cut-out-ash{-webkit-mask-image:linear-gradient(90deg,transparent 45%,#000 55%);mask-image:linear-gradient(90deg,transparent 45%,#000 55%);-webkit-mask-size:250% 100%;mask-size:250% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:0 0;mask-position:0 0;animation:cs-cut-ash 2.2s linear forwards}',
+    '@keyframes cs-cut-ash{0%{-webkit-mask-position:100% 0;mask-position:100% 0}70%,100%{-webkit-mask-position:0 0;mask-position:0 0}}',
+    // Water: the line sinks while its lower edge is hidden at a fixed water
+    // line; the canvas draws the surface and the drowned reflection.
+    '.cs-cut-line.cs-cut-gone.cs-cut-out-water{-webkit-mask-image:linear-gradient(180deg,#000 46%,transparent 54%);mask-image:linear-gradient(180deg,#000 46%,transparent 54%);-webkit-mask-size:100% 250%;mask-size:100% 250%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:0 100%;mask-position:0 100%;animation:cs-cut-water 2.2s cubic-bezier(.5,0,.7,1) forwards}',
+    '@keyframes cs-cut-water{0%{-webkit-mask-position:0 16.667%;mask-position:0 16.667%;transform:none}100%{-webkit-mask-position:0 83.333%;mask-position:0 83.333%;transform:translateY(100%)}}',
+    // Where the canvas draws the letters, the line waits hidden and comes in
+    // under the drawing at the end (ink), or hides at once (ash).
+    '.cs-cut-line.cs-cut-in-ink.cs-cut-drawn:not(.cs-cut-gone){-webkit-mask-image:none;mask-image:none;animation:cs-cut-inkdrawn 2.6s linear forwards}',
+    '@keyframes cs-cut-inkdrawn{0%,86%{opacity:0}100%{opacity:1}}',
+    '.cs-cut-line.cs-cut-gone.cs-cut-out-ash.cs-cut-drawn{-webkit-mask-image:none;mask-image:none;animation:none;opacity:0}',
+    '.cs-cut.cs-cut-calm .cs-cut-line,.cs-cut.cs-cut-calm .cs-cut-line.cs-cut-gone{-webkit-mask-image:none;mask-image:none}',
+    // Off moves nothing: the letter effects are plain fades there too.
+    '.cs-cut.cs-cut-still .cs-cut-line,.cs-cut.cs-cut-still .cs-cut-line.cs-cut-gone{-webkit-mask-image:none;mask-image:none;filter:none}',
+    '.cs-cut-still .cs-cut-line.cs-cut-in-ink,.cs-cut-still .cs-cut-line.cs-cut-in-stars,.cs-cut-still .cs-cut-line.cs-cut-in-burn{animation-name:cs-cut-fade;animation-duration:.6s}',
+    '.cs-cut-still .cs-cut-line.cs-cut-gone.cs-cut-out-ash,.cs-cut-still .cs-cut-line.cs-cut-gone.cs-cut-out-water{animation-name:cs-cut-fadeout;transform:none}',
     '.cs-cut-calm .cs-cut-line,.cs-cut-calm .cs-cut-w{animation-name:cs-cut-fade;animation-timing-function:ease-out}',
     '.cs-cut-calm .cs-cut-line.cs-cut-gone{animation-name:cs-cut-fadeout}',
     '@keyframes cs-cut-fade{from{opacity:0}to{opacity:1}}',
@@ -1324,8 +1365,58 @@
     ctx.globalCompositeOperation = 'source-over';
   };
 
+  // Dust storm: the light goes dim and amber, banks of dust blow past at
+  // three depths, fastest nearest, and grains streak by on the wind. Gusts
+  // thicken it now and then, so it never reads as a still tint.
+  function Dust(ov, seed, rm) {
+    this.hex = ov.params.color; this.col = rgb(this.hex); this.rm = rm; this.seed = seed;
+    var dark = mix(this.col, BLACK, 0.45), hexOf = function (c) { return '#' + c.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); };
+    this.strips = [fogStrip(hexOf(mix(this.col, BLACK, 0.7)), seed), fogStrip(hexOf(dark), seed + 5), fogStrip(this.hex, seed + 11)];
+  }
+  Dust.prototype.layout = function (w, h) {
+    this.w = w; this.h = h;
+    var r = rng(this.seed + 17), n = Math.min(260, Math.round(w * h / 4200));
+    this.grains = [];
+    for (var i = 0; i < n; i++) this.grains.push({ x: r() * w, y: r() * h, z: r(), s: r(), ph: r() * 6.28 });
+  };
+  var DUST_BANKS = [[0.38, 60, 0.6, 0.9], [0.6, 120, 0.55, 1.1], [0.8, 210, 0.45, 1.3]];
+  Dust.prototype.draw = function (ctx, t, u, after, dt, alpha) {
+    var w = this.w, h = this.h, dens = smooth(0, 1, u), tt = this.rm ? 0 : t;
+    var gust = this.rm ? 0.5 : 0.5 + 0.5 * noise(tt * 0.35 + 3);
+    ctx.fillStyle = css(mix(this.col, BLACK, 0.7), (0.5 + 0.1 * gust) * dens * alpha);
+    ctx.fillRect(0, 0, w, h);
+    var low = ctx.createLinearGradient(0, h, 0, h * 0.35);
+    low.addColorStop(0, css(mix(this.col, BLACK, 0.3), (0.3 + 0.12 * gust) * dens * alpha));
+    low.addColorStop(1, css(this.col, 0));
+    ctx.fillStyle = low;
+    ctx.fillRect(0, h * 0.35, w, h * 0.65);
+    var sw = w * 1.6, sh = h * 0.62;
+    for (var b = 0; b < DUST_BANKS.length; b++) {
+      var bank = DUST_BANKS[b], off = ((tt * bank[1] * (0.7 + 0.6 * gust) + b * 230) % sw + sw) % sw;
+      var y = h * bank[0] - sh / 2 + Math.sin(tt * 0.4 + b * 2) * h * 0.02;
+      ctx.globalAlpha = Math.min(1, bank[2] * dens * alpha * (0.75 + 0.5 * gust));
+      ctx.drawImage(this.strips[b], off - sw, y, sw * bank[3], sh);
+      ctx.drawImage(this.strips[b], off - sw + sw * bank[3], y, sw * bank[3], sh);
+    }
+    ctx.globalAlpha = 1;
+    if (this.rm) return;
+    var hot = mix(this.col, WHITE, 0.35);
+    ctx.lineCap = 'round';
+    for (var i = 0; i < this.grains.length; i++) {
+      var g = this.grains[i];
+      if (g.s > dens) continue;
+      var sp = (260 + 620 * g.z) * (0.7 + 0.6 * gust), len = 4 + 22 * g.z;
+      var x = ((g.x + tt * sp) % (w + 60) + w + 60) % (w + 60) - 30;
+      var y = g.y + Math.sin(tt * 2 + g.ph) * 6 * g.z + tt * 14 * g.z;
+      y = ((y % h) + h) % h;
+      ctx.strokeStyle = css(g.z > 0.5 ? hot : this.col, (0.25 + 0.45 * g.z) * alpha);
+      ctx.lineWidth = 0.6 + 1.4 * g.z;
+      ctx.beginPath(); ctx.moveTo(x - len, y - len * 0.06); ctx.lineTo(x, y); ctx.stroke();
+    }
+  };
+
   // The layers above, by kind.
-  var ATMOSPHERE = { rain: Rain, lightning: Lightning, snow: Snow, fog: Fog, stars: Stars, sigil: Sigil, firelight: Firelight };
+  var ATMOSPHERE = { rain: Rain, lightning: Lightning, snow: Snow, fog: Fog, stars: Stars, sigil: Sigil, firelight: Firelight, dust: Dust };
 
   // ---------- Fire ----------
   // The eye's fire is a field of turbulent noise worked out per pixel on a
@@ -1995,14 +2086,431 @@
     g.globalCompositeOperation = 'source-over';
   };
 
+  // ---------- Word effects ----------
+  // The arrivals and leavings that act on the letters draw their ink, sparks,
+  // stars, ash and water on the scene's canvas, under the words, so the
+  // finish lights them with everything else. Each line is traced once, when
+  // the effect starts: its letters drawn into a small picture and sampled to
+  // points. Under Calm and Off none of this runs; the line only fades.
+
+  var WORD_FX = { ink: 1, stars: 1, burn: 1, ash: 1, water: 1 }, DRAWN = { ink: 1, ash: 1 };
+
+  // The y of a CSS cubic-bezier at x, so the canvas keeps time with a CSS
+  // animation that uses the same curve.
+  function bezier(x1, y1, x2, y2, x) {
+    x = clamp01(x);
+    var u = x;
+    for (var i = 0; i < 8; i++) {
+      var ix = 3 * x1 * u * (1 - u) * (1 - u) + 3 * x2 * u * u * (1 - u) + u * u * u - x;
+      var dx = 3 * x1 * (1 - u) * (1 - 3 * u) + 3 * x2 * u * (2 - 3 * u) + 3 * u * u;
+      if (Math.abs(ix) < 1e-4 || !dx) break;
+      u = clamp01(u - ix / dx);
+    }
+    return 3 * y1 * u * (1 - u) * (1 - u) + 3 * y2 * u * u * (1 - u) + u * u * u;
+  }
+
+  function colourOf(str) {
+    var m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(str || '');
+    return m ? [+m[1], +m[2], +m[3]] : [233, 243, 234];
+  }
+
+  // traceLine draws a line's letters into its own picture, word by word at the
+  // place the page laid each word out, and samples the ink to points. Places
+  // are in the host's CSS pixels.
+  function traceLine(node, host) {
+    var hr = host.getBoundingClientRect(), r = node.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return null;
+    var cs = window.getComputedStyle(node), fs = parseFloat(cs.fontSize) || 20, pad = Math.ceil(fs);
+    var W = Math.ceil(r.width) + pad * 2, H = Math.ceil(r.height) + pad * 2;
+    var c = canvasOf(W, H), g = c.getContext('2d'), col = colourOf(cs.color);
+    g.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    if ('letterSpacing' in g && cs.letterSpacing && cs.letterSpacing !== 'normal') g.letterSpacing = cs.letterSpacing;
+    g.fillStyle = css(col);
+    var up = cs.textTransform === 'uppercase', range = document.createRange(), rows = [];
+    var walk = document.createTreeWalker(node, 4, null, false), tn, m;
+    while ((tn = walk.nextNode())) {
+      var s = tn.nodeValue, re = /\S+/g;
+      while ((m = re.exec(s))) {
+        range.setStart(tn, m.index); range.setEnd(tn, m.index + m[0].length);
+        var q = range.getClientRects()[0];
+        if (!q) continue;
+        var word = up ? m[0].toUpperCase() : m[0], mt = g.measureText(word);
+        var asc = mt.fontBoundingBoxAscent || fs * 0.8, desc = mt.fontBoundingBoxDescent || fs * 0.2;
+        var base = q.top - r.top + pad + (q.height - asc - desc) / 2 + asc;
+        // The page's own line breaks: words whose tops meet share a row.
+        var top = q.top - r.top, row = null;
+        for (var k = 0; k < rows.length && !row; k++) if (Math.abs(rows[k].y0 - top) < fs * 0.5) row = rows[k];
+        if (!row) rows.push(row = { x0: Infinity, x1: -Infinity, y0: top, y1: top + q.height });
+        row.x0 = Math.min(row.x0, q.left - r.left); row.x1 = Math.max(row.x1, q.right - r.left);
+        g.save();
+        g.translate(q.left - r.left + pad, base);
+        g.scale(q.width / (mt.width || 1), 1);
+        g.fillText(word, 0, 0);
+        g.restore();
+      }
+    }
+    var pts = [], step = Math.max(2, Math.round(fs / 12));
+    try {
+      var d = g.getImageData(0, 0, W, H).data;
+      for (var y = 0; y < H; y += step) for (var x = 0; x < W; x += step) if (d[(y * W + x) * 4 + 3] > 140) pts.push([x - pad, y - pad]);
+    } catch (e) { /* a tainted picture: the effect plays without points */ }
+    rows.sort(function (a, b) { return a.y0 - b.y0; });
+    return { img: c, pad: pad, x: r.left - hr.left, y: r.top - hr.top, w: r.width, h: r.height, fs: fs, col: col, pts: pts, rows: rows };
+  }
+
+  // pick takes up to n of a line's points, spread out, in a fixed order.
+  function pick(pts, n, r) {
+    var out = [];
+    if (!pts.length) return out;
+    var stride = Math.max(1, pts.length / n);
+    for (var i = 0; i < pts.length && out.length < n; i += stride) {
+      var k = Math.min(pts.length - 1, Math.floor(i + r() * stride));
+      out.push(pts[k]);
+    }
+    return out;
+  }
+
+  // WordFX is one line's effect: kind, the wall-clock time it began, and its
+  // traced letters. paint answers false once there is nothing left to draw.
+  function WordFX(kind, line, t0, seed) {
+    this.kind = kind;
+    this.L = line;
+    this.t0 = t0;
+    this.r = rng(seed);
+    this.prep();
+  }
+  // A copy of a line's letters filled with one colour, at alpha a.
+  function tinted(img, hex, a) {
+    var c = canvasOf(img.width, img.height), g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = css(rgb(hex), a);
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  // part draws the piece of a line's letters from x0 to x1 and y0 to y1, in
+  // the line's own pixels.
+  function part(g, img, L, x0, x1, y0, y1, alpha) {
+    x0 = Math.max(x0, -L.pad); x1 = Math.min(x1, L.w + L.pad);
+    y0 = Math.max(y0, -L.pad); y1 = Math.min(y1, L.h + L.pad);
+    if (x1 - x0 < 0.5 || y1 - y0 < 0.5 || alpha <= 0.003) return;
+    g.globalAlpha = Math.min(1, alpha);
+    g.drawImage(img, x0 + L.pad, y0 + L.pad, x1 - x0, y1 - y0, L.x + x0, L.y + y0, x1 - x0, y1 - y0);
+    g.globalAlpha = 1;
+  }
+
+  // How long the pen writes, and how long the ash takes to eat a line.
+  var INK_WRITE = 2.2, ASH_EDGE = 1.5;
+
+  WordFX.prototype.rowOf = function (y) {
+    for (var i = 0; i < this.rows.length; i++) {
+      var w = this.rows[i];
+      if (y >= w.y0 - this.L.fs * 0.2 && y <= w.y1 + this.L.fs * 0.2) return w;
+    }
+    return null;
+  };
+  // Where the pen is at a: its row and x, or null before and after writing.
+  WordFX.prototype.pen = function (a) {
+    for (var i = 0; i < this.rows.length; i++) {
+      var w = this.rows[i];
+      if (a >= w.s0 && a < w.s1) return { w: w, x: lerp(w.x0, w.x1, (a - w.s0) / (w.s1 - w.s0)) };
+    }
+    return null;
+  };
+
+  function hexOf(c) { return '#' + ((1 << 24) | (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2])).toString(16).slice(1); }
+
+  WordFX.prototype.prep = function () {
+    var L = this.L, r = this.r, i;
+    this.hex = hexOf(L.col);
+    if (this.kind === 'ink') {
+      // The pen writes the page's rows in turn, each for a time in step with
+      // its width, and its glow rides between the tops and bottoms of the
+      // letters where it is.
+      var rows = L.rows.length ? L.rows : [{ x0: 0, x1: L.w, y0: 0, y1: L.h }], total = 0, gap = 0.1;
+      rows.forEach(function (w) { total += w.x1 - w.x0; });
+      var at = 0, write = INK_WRITE - gap * (rows.length - 1);
+      this.rows = rows.map(function (w) {
+        var span = write * (w.x1 - w.x0) / Math.max(1, total), o = { x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1, s0: at, s1: at + span, cols: {} };
+        at += span + gap;
+        return o;
+      });
+      // Each row's band stops halfway to its neighbours, so one row never
+      // shows the tops of the next.
+      var lift = L.fs * 0.35;
+      this.rows.forEach(function (w, q, all) {
+        w.b0 = q ? Math.max(w.y0 - lift, (all[q - 1].y1 + w.y0) / 2) : w.y0 - lift;
+        w.b1 = q < all.length - 1 ? Math.min(w.y1 + lift, (w.y1 + all[q + 1].y0) / 2) : w.y1 + lift;
+      });
+      this.bin = Math.max(3, L.fs * 0.2);
+      var self = this;
+      L.pts.forEach(function (p) {
+        var w = self.rowOf(p[1]);
+        if (!w) return;
+        var k = Math.floor(p[0] / self.bin), c = w.cols[k] || (w.cols[k] = [p[1], p[1]]);
+        if (p[1] < c[0]) c[0] = p[1];
+        if (p[1] > c[1]) c[1] = p[1];
+      });
+      this.specks = pick(L.pts, 40, r).map(function (p) {
+        var w = self.rowOf(p[1]) || self.rows[0];
+        return { x: p[0], y: p[1], r: L.fs * (0.05 + r() * 0.1), tb: w.s0 + (w.s1 - w.s0) * clamp01((p[0] - w.x0) / Math.max(1, w.x1 - w.x0)) };
+      });
+    } else if (this.kind === 'stars') {
+      var far = L.fs * 0.6, chosen = [], pool = L.pts.slice();
+      var n = Math.min(48, Math.max(10, Math.round(L.w / L.fs * 2.2)));
+      for (i = pool.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), sw = pool[i]; pool[i] = pool[j]; pool[j] = sw; }
+      for (i = 0; i < pool.length && chosen.length < n; i++) {
+        var ok = true;
+        for (var k = 0; k < chosen.length && ok; k++) if (Math.abs(chosen[k][0] - pool[i][0]) < far && Math.abs(chosen[k][1] - pool[i][1]) < far) ok = false;
+        if (ok) chosen.push(pool[i]);
+      }
+      chosen.sort(function (a, b) { return a[0] - b[0]; });
+      this.sky = chosen.map(function (p, q) {
+        var best = -1, bd = L.fs * 3.2;
+        for (var e = 0; e < q; e++) {
+          var d = Math.hypot(chosen[e][0] - p[0], chosen[e][1] - p[1]);
+          if (d < bd) { bd = d; best = e; }
+        }
+        return { x: p[0], y: p[1], tb: 0.15 + 1.5 * q / Math.max(1, chosen.length - 1) + r() * 0.08, s: L.fs * (r() < 0.15 ? 0.42 : 0.16 + r() * 0.16), to: best, ph: r() * 6.28, sp: 2 + r() * 4 };
+      });
+    } else if (this.kind === 'burn') {
+      this.sparks = pick(L.pts, Math.min(150, Math.max(30, L.pts.length / 3)), r).map(function (p) {
+        return { x: p[0], y: p[1], tb: 1.4 * Math.pow(r(), 1.7), life: 0.8 + r() * 0.9, vx: L.fs * ((r() - 0.5) * 0.7 + 0.25), vy: -L.fs * (1.1 + r() * 1.9), sz: 1.2 + r() * 2, ph: r() * 6.28 };
+      });
+    } else if (this.kind === 'ash') {
+      // The edge is ragged: each thin band of the line has its own lead.
+      var nb = Math.max(1, Math.ceil((L.h + L.fs) / (L.fs * 0.3)));
+      this.bands = [];
+      for (i = 0; i < nb; i++) this.bands.push((noise(i * 0.9 + (this.r() * 10)) - 0.5) * L.fs * 1.4);
+      this.hot = tinted(L.img, '#ff8a3a', 1);
+      var bands = this.bands, bh = L.fs * 0.3, half = L.fs * 0.5;
+      this.bits = pick(L.pts, Math.min(900, L.pts.length), r).map(function (p) {
+        var off = bands[Math.max(0, Math.min(bands.length - 1, Math.floor((p[1] + half) / bh)))];
+        return { x: p[0], y: p[1], tb: ASH_EDGE * clamp01((p[0] - off + L.fs) / (L.w + L.fs * 2.4)) + r() * 0.05, life: 1.1 + r() * 0.9, vx: L.fs * (0.7 + r() * 1.6), vy: -L.fs * (0.4 + r() * 1.1), sz: 0.8 + r() * 1.6, ph: r() * 6.28, hot: r() < 0.4 };
+      });
+    } else if (this.kind === 'water') {
+      // The drowned copy is the line's own letters in the water's colour.
+      this.drowned = tinted(L.img, hexOf(mix(L.col, [40, 90, 120], 0.6)), 0.7);
+      this.rings = [];
+      for (i = 0; i < 6; i++) this.rings.push({ x: r() * L.w, tb: 0.2 + r() * 1.7, life: 1.2 + r() * 0.6 });
+      this.glints = [];
+      for (i = 0; i < 9; i++) this.glints.push({ x: r(), sp: (r() - 0.5) * 0.12, ph: r() * 6.28 });
+    }
+  };
+
+  WordFX.prototype.paint = function (g, now) {
+    var a = now - this.t0;
+    if (a < 0) return true;
+    g.save();
+    var more = this[this.kind](g, a, now);
+    g.restore();
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    return more;
+  };
+
+  // Ink: a nib of light writes each row in turn. Just behind it the ink is
+  // wet and shines; beads of it swell and sink in; once the words are
+  // written the page's own line takes over.
+  WordFX.prototype.ink = function (g, a, now) {
+    var L = this.L, sp = sprites(this.hex), dt = dot(this.hex), soft = L.fs * 0.45;
+    var hand = this.gain * (1 - clamp01((a - 2.24) / 0.36)), i, k;
+    for (i = 0; i < this.rows.length; i++) {
+      var w = this.rows[i], y0 = w.b0, y1 = w.b1;
+      if (a >= w.s1) { part(g, L.img, L, w.x0 - soft, w.x1 + soft, y0, y1, hand); continue; }
+      if (a < w.s0) break;
+      var x = lerp(w.x0, w.x1, (a - w.s0) / (w.s1 - w.s0));
+      part(g, L.img, L, w.x0 - soft, x - soft, y0, y1, hand);
+      for (k = 0; k < 4; k++) part(g, L.img, L, x - soft + k * soft / 4, x - soft + (k + 1) * soft / 4, y0, y1, hand * (1 - (k + 0.5) / 4));
+      // The wet shine behind the nib.
+      g.globalCompositeOperation = 'lighter';
+      for (k = 0; k < 3; k++) part(g, L.img, L, x - soft * (2 + 2 * k), x - soft * (2 * k), y0, y1, [0.4, 0.22, 0.1][k]);
+      g.globalCompositeOperation = 'source-over';
+    }
+    g.globalCompositeOperation = 'lighter';
+    for (i = 0; i < this.specks.length; i++) {
+      var s = this.specks[i], age = a - s.tb;
+      if (age < 0) continue;
+      var al = 0.4 * (1 - smooth(0.25, 1.1, age));
+      if (al <= 0) continue;
+      var rr = s.r * (0.6 + 1.2 * easeOut(age / 0.4));
+      stamp(g, dt, L.x + s.x, L.y + s.y, rr * 2, rr * 2, 0, al);
+    }
+    // The nib, with a short trail where it has just been.
+    for (k = 5; k >= 0; k--) {
+      var p = this.pen(a - k * 0.018);
+      if (!p) continue;
+      var c = p.w.cols[Math.floor(p.x / this.bin)];
+      var y = c ? lerp(c[0], c[1], 0.5 + 0.5 * Math.sin((now - k * 0.018) * 21)) : (p.w.y0 + p.w.y1) / 2;
+      if (k === 0) stamp(g, sp.glow, L.x + p.x, L.y + y, L.fs * 1.5, L.fs * 1.5, 0, 0.32);
+      stamp(g, sp.ember, L.x + p.x, L.y + y, L.fs * 0.3 * (1 - k * 0.12), L.fs * 0.3 * (1 - k * 0.12), 0, 0.8 * (1 - k / 6));
+    }
+    return a < 3.6;
+  };
+
+  // Stars: they come out along the letters one by one, each joined to its
+  // nearest neighbour by a faint line, and dim once the words shine through.
+  WordFX.prototype.stars = function (g, a, now) {
+    var L = this.L, white = mix(L.col, WHITE, 0.55), dt = dot(hexOf(white)), sp = sprites(this.hex);
+    var fade = 1 - smooth(3.0, 4.6, a), st = this.sky, i;
+    g.globalCompositeOperation = 'lighter';
+    // The shape of the words, faint, before the line itself arrives.
+    var hint = 0.1 * smooth(0.5, 1.8, a) * (1 - smooth(2.2, 3.2, a));
+    if (hint > 0) { g.globalAlpha = hint; g.drawImage(L.img, L.x - L.pad, L.y - L.pad); g.globalAlpha = 1; }
+    g.lineWidth = 0.8;
+    for (i = 0; i < st.length; i++) {
+      var s = st[i], age = a - s.tb;
+      if (age < 0 || s.to < 0) continue;
+      var o = st[s.to], k = easeOut(age / 0.45);
+      g.strokeStyle = css(white, 0.42 * fade);
+      g.beginPath();
+      g.moveTo(L.x + o.x, L.y + o.y);
+      g.lineTo(L.x + lerp(o.x, s.x, k), L.y + lerp(o.y, s.y, k));
+      g.stroke();
+    }
+    for (i = 0; i < st.length; i++) {
+      var q = st[i], ag = a - q.tb;
+      if (ag < 0) continue;
+      var on = easeOut(ag / 0.3), tw = 0.75 + 0.25 * Math.sin(now * q.sp + q.ph), flare = 1 + 0.9 * Math.exp(-ag * 5);
+      var sz = q.s * 2.4 * on * flare;
+      stamp(g, dt, L.x + q.x, L.y + q.y, sz, sz, 0, 0.9 * tw * fade);
+      stamp(g, sp.glow, L.x + q.x, L.y + q.y, q.s * 7, q.s * 7, 0, 0.1 * on * tw * fade);
+    }
+    return a < 4.7;
+  };
+
+  // Burns in: a heat glow under the line while sparks fly up off the letters.
+  WordFX.prototype.burn = function (g, a) {
+    var L = this.L, sp = sprites('#ff7a2a'), heat = smooth(0, 0.25, a) * (1 - smooth(0.4, 2.6, a));
+    g.globalCompositeOperation = 'lighter';
+    if (heat > 0) stamp(g, sp.glow, L.x + L.w / 2, L.y + L.h * 0.6, L.w * 1.3, L.fs * 3.4, 0, 0.42 * heat);
+    for (var i = 0; i < this.sparks.length; i++) {
+      var s = this.sparks[i], age = a - s.tb;
+      if (age < 0 || age > s.life) continue;
+      var k = age / s.life;
+      var x = L.x + s.x + s.vx * age + Math.sin(age * 5 + s.ph) * L.fs * 0.15 * age;
+      var y = L.y + s.y + s.vy * age - L.fs * 0.6 * age * age;
+      var fl = 0.7 + 0.3 * Math.sin(age * 31 + s.ph * 3);
+      stamp(g, sp.ember, x, y, s.sz * 4, s.sz * 4, 0, Math.pow(1 - k, 1.5) * fl);
+    }
+    return a < 3.4;
+  };
+
+  // Ash: a ragged burning edge eats the line from the left. The letters
+  // glow at the edge, crumble into hot flakes that cool to grey, and blow
+  // away on the wind.
+  WordFX.prototype.ash = function (g, a) {
+    var L = this.L, sp = sprites('#ff8a3a'), edge = -L.fs + (L.w + L.fs * 2.4) * clamp01(a / ASH_EDGE);
+    var grey = [128, 121, 114], fire = [255, 150, 64], bh = L.fs * 0.3, soft = L.fs * 0.35, i, k;
+    if (a < ASH_EDGE + 0.1) {
+      for (i = 0; i < this.bands.length; i++) {
+        var y0 = -L.fs * 0.5 + i * bh, e = edge + this.bands[i];
+        part(g, L.img, L, e + soft, L.w + L.pad, y0, y0 + bh, this.gain);
+        for (k = 0; k < 3; k++) part(g, L.img, L, e + k * soft / 3, e + (k + 1) * soft / 3, y0, y0 + bh, this.gain * (k + 0.5) / 3);
+        g.globalCompositeOperation = 'lighter';
+        for (k = 0; k < 3; k++) part(g, this.hot, L, e + k * soft, e + (k + 1) * soft, y0, y0 + bh, [0.9, 0.5, 0.2][k]);
+        g.globalCompositeOperation = 'source-over';
+      }
+    }
+    g.globalCompositeOperation = 'lighter';
+    if (edge > 0 && edge < L.w) stamp(g, sp.glow, L.x + edge, L.y + L.h * 0.5, L.fs * 1.6, L.h * 1.5, 0, 0.28);
+    for (i = 0; i < this.bits.length; i++) {
+      var b = this.bits[i], age = a - b.tb;
+      if (age < 0 || age > b.life) continue;
+      var q = age / b.life, h = b.hot ? Math.max(0, 1 - age / 0.45) : Math.max(0, 1 - age / 0.12);
+      var x = L.x + b.x + b.vx * age + L.fs * 0.9 * age * age;
+      var y = L.y + b.y + b.vy * age - L.fs * 0.25 * age * age + Math.sin(age * 4 + b.ph) * L.fs * 0.2 * age;
+      var al = (1 - q) * (0.5 + 0.5 * h);
+      if (h > 0.25) { stamp(g, sp.ember, x, y, b.sz * 5, b.sz * 5, 0, al); continue; }
+      g.globalAlpha = al * 0.8;
+      g.fillStyle = css(mix(grey, fire, h));
+      g.fillRect(x, y, b.sz, b.sz);
+    }
+    g.globalAlpha = 1;
+    return a < ASH_EDGE + 2.1;
+  };
+
+  // Water: the line sinks through a still dark surface. Above it, its
+  // reflection ripples; below it, the drowned letters waver as they go down.
+  WordFX.prototype.water = function (g, a, now) {
+    var L = this.L, H = L.h, Y = L.y + L.h, T = bezier(0.5, 0, 0.7, 1, a / 2.2);
+    var D = H * (T + Math.max(0, a - 2.2) * 0.6), surf = smooth(0, 0.35, a) * (1 - smooth(2.4, 3.6, a));
+    var iw = L.img.width, ix = L.x - L.pad, sy0 = L.pad, s, y, dx, dd;
+    var white = mix(L.col, WHITE, 0.3), sp = sprites(hexOf(white));
+    // A dark pool under the surface, so the line has somewhere to sink to.
+    if (surf > 0) {
+      g.save();
+      g.beginPath(); g.rect(L.x - L.w, Y, L.w * 3, H * 2.5); g.clip();
+      g.translate(L.x + L.w / 2, Y); g.scale(1, 0.32);
+      var pool = g.createRadialGradient(0, 0, 0, 0, 0, L.w * 0.7);
+      pool.addColorStop(0, 'rgba(3,10,18,' + 0.6 * surf + ')');
+      pool.addColorStop(1, 'rgba(3,10,18,0)');
+      g.fillStyle = pool; g.fillRect(-L.w, 0, L.w * 2, L.w * 0.8);
+      g.restore();
+    }
+    // The reflection of what is still above the water.
+    for (s = 0; s < H - D; s += 2) {
+      dd = H - D - s;
+      y = Y + dd;
+      dx = Math.sin(dd * 0.35 - now * 4.5) * (0.6 + dd * 0.08);
+      g.globalAlpha = 0.3 * (1 - dd / (H * 1.3)) * surf;
+      if (g.globalAlpha > 0.01) g.drawImage(L.img, 0, sy0 + s, iw, 2, ix + dx, y, iw, 2);
+    }
+    // The drowned part, going down.
+    var gone = 1 - smooth(2.2, 3.1, a);
+    for (s = Math.max(0, H - D); s < H; s += 2) {
+      y = L.y + D + s;
+      dd = (y - Y) / H;
+      dx = Math.sin(s * 0.28 + now * 3.2) * L.fs * 0.07 * (0.3 + dd);
+      g.globalAlpha = 0.55 * (1 - dd * 0.75) * gone;
+      if (g.globalAlpha > 0.01) g.drawImage(this.drowned, 0, sy0 + s, iw, 2, ix + dx, y, iw, 2);
+    }
+    g.globalAlpha = 1;
+    if (surf <= 0) return a < 3.7;
+    g.globalCompositeOperation = 'lighter';
+    // The surface: a fine line of light, wavering, fading at both ends.
+    var x0 = L.x - L.w * 0.18, x1 = L.x + L.w * 1.18, gr = g.createLinearGradient(x0, 0, x1, 0);
+    gr.addColorStop(0, css(white, 0));
+    gr.addColorStop(0.3, css(white, 0.6 * surf));
+    gr.addColorStop(0.7, css(white, 0.6 * surf));
+    gr.addColorStop(1, css(white, 0));
+    g.strokeStyle = gr; g.lineWidth = 1;
+    g.beginPath();
+    for (var x = x0; x <= x1; x += 6) {
+      var wy = Y + Math.sin(x * 0.045 + now * 2.1) * 0.9 + Math.sin(x * 0.11 - now * 3.3) * 0.5 * T;
+      if (x === x0) g.moveTo(x, wy); else g.lineTo(x, wy);
+    }
+    g.stroke();
+    for (var i = 0; i < this.glints.length; i++) {
+      var gl = this.glints[i], u = ((gl.x + gl.sp * now) % 1 + 1) % 1, edgeFade = Math.sin(u * Math.PI);
+      stamp(g, sp.ember, lerp(x0, x1, u), Y, L.fs * 0.9, 2.4, 0, 0.35 * surf * edgeFade * (0.5 + 0.5 * Math.sin(now * 3 + gl.ph)));
+    }
+    g.lineWidth = 0.8;
+    for (i = 0; i < this.rings.length; i++) {
+      var rg = this.rings[i], k = (a - rg.tb) / rg.life;
+      if (k < 0 || k > 1) continue;
+      var rx = L.fs * (0.3 + 2.4 * easeOut(k));
+      g.strokeStyle = css(white, 0.3 * (1 - k) * surf);
+      g.beginPath();
+      g.ellipse(L.x + rg.x, Y + 1, rx, rx * 0.16, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    return true;
+  };
+
   // ---------- Words ----------
 
   // Lines are plain text nodes: a scene's words are never read as markup.
   // boxes holds one container per layout; a line goes to its layout's box,
   // in scene order among the lines already there.
-  function Words(boxes, scene, still) {
+  function Words(boxes, scene, still, host, quiet) {
     this.boxes = boxes;
     this.still = !!still;
+    this.host = host;
+    this.quiet = !!quiet || !host;
+    this.live = [];
+    this.seed = seedOf(scene.id + '|words');
     this.lines = scene.text.map(function (t) { return { spec: t, box: boxes[t.layout || 'middle'] || boxes.middle, node: null, gone: false }; });
   }
   // Where each shown line sits, by layout: its box's place on screen plus
@@ -2047,9 +2555,12 @@
         var next = null;
         for (var j = i + 1; j < this.lines.length; j++) if (this.lines[j].node && this.lines[j].box === l.box) { next = this.lines[j].node; break; }
         l.box.insertBefore(l.node, next);
+        // Traced on the next frame, once the line has its place.
+        if (!this.quiet && WORD_FX[l.spec['in']]) l.trace = true;
       }
       if (a && l.node && a.leaving > 0 && !l.gone) {
         l.gone = true;
+        if (!this.quiet && WORD_FX[l.spec.out]) this.start(l.spec.out, l, i, true);
         l.node.className += ' cs-cut-gone' + (l.spec.out ? ' cs-cut-out-' + l.spec.out : '');
       }
       if (!a && l.node && l.gone) {
@@ -2058,6 +2569,35 @@
       }
     }
     this.glide(before);
+  };
+  Words.prototype.start = function (kind, l, i, now) {
+    l.trace = false;
+    var line = l.node && traceLine(l.node, this.host);
+    if (!line) return;
+    // Ink and ash draw the letters themselves while they play; the page's
+    // line keeps its CSS mask only for when the canvas cannot trace it. It
+    // is hidden only once the canvas has drawn them, so it never blinks.
+    this.live.push({ kind: kind, line: line, i: i, at: now === true ? null : now, node: DRAWN[kind] ? l.node : null });
+  };
+  // paint draws the word effects under way on the scene's canvas, in the
+  // host's CSS pixels; now is the wall clock, which the CSS animations keep.
+  Words.prototype.paint = function (g, now, lit) {
+    if (this.quiet) return;
+    // The effects engine lifts and blooms bright canvas pixels, so letters
+    // drawn there go in fainter to come out as bright as the page's own.
+    this.gain = lit ? 0.65 : 1;
+    for (var i = 0; i < this.lines.length; i++) {
+      var l = this.lines[i];
+      if (l.trace && l.node && !l.gone) this.start(l.spec['in'], l, i, now);
+    }
+    for (i = this.live.length - 1; i >= 0; i--) {
+      var e = this.live[i];
+      if (!e.fx) e.fx = new WordFX(e.kind, e.line, e.at == null ? now : e.at, this.seed + e.i * 7 + e.kind.length);
+      e.fx.gain = this.gain;
+      var more = e.fx.paint(g, now);
+      if (e.node) { e.node.classList.add('cs-cut-drawn'); e.node = null; }
+      if (!more) this.live.splice(i, 1);
+    }
   };
   Words.prototype.make = function (spec) {
     var p = document.createElement('p');
@@ -2183,7 +2723,7 @@
     // null where it cannot run, or under Calm and Off, and then every layer
     // is drawn here as before.
     var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, { reduced: rm || still }) : null;
-    var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm);
+    var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm, el, rm || still);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
     var sigil = null;
     layers.forEach(function (l) { if (!sigil && l instanceof Sigil) sigil = l; });
@@ -2255,6 +2795,7 @@
         if (fx && ov.kind === 'letterbox') fx.letterbox(BAR * easeOut(act[i].progress));
         layers[act[i].index].draw(ctx, t, act[i].progress, since, dt, rm ? smooth(0, 1, act[i].progress) : 1);
       }
+      words.paint(ctx, t, !!fx);
       if (fx) fx.render(t);
       words.update(act);
       if (grainEl && !grainOn && (bgp > 0.3 || scene.background.kind === 'black')) { grainOn = true; grainEl.style.opacity = '0.07'; }
