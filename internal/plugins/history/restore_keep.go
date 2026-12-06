@@ -28,7 +28,7 @@ func readAudience(ctx context.Context, tx *sql.Tx, info schemaInfo, plan savePla
 		}
 		var cols []string
 		for _, c := range info.Columns[t.Name] {
-			if keptColumns[c.Name] && !c.Generated {
+			if (keptColumns[c.Name] || fieldListColumns[t.Name] == c.Name) && !c.Generated {
 				cols = append(cols, c.Name)
 			}
 		}
@@ -192,11 +192,199 @@ func mergeRow(row []cell, col map[string]int, cols []string, now []cell) bool {
 			}
 		case c == "visibility" || c == "visibility_override" || c == "visibility_rules":
 			// Settled with the group above.
+		case isFieldListColumn(c):
+			if merged, changed := mergeFieldMarks(s, n, c == "field_overrides"); changed {
+				row[j] = merged
+				differed = true
+			}
 		default:
 			row[j] = n
 		}
 	}
 	return differed
+}
+
+// fieldListColumns are the columns, by table, that hold field definitions
+// whose gm_only and owner_only marks hide one field's value: a category's
+// fields and the fields added to one page. The marks live inside the JSON,
+// not in a column of their own, so they are merged field by field.
+var fieldListColumns = map[string]string{
+	"entity_types": "fields",
+	"entities":     "field_overrides",
+}
+
+func isFieldListColumn(name string) bool {
+	for _, c := range fieldListColumns {
+		if c == name {
+			return true
+		}
+	}
+	return false
+}
+
+// fieldMarks are the marks on a field definition that hide its value.
+var fieldMarks = []string{"gm_only", "owner_only"}
+
+// mergeFieldMarks is the save point's field list with every mark a field
+// carries now kept on it: a field hidden now stays hidden after going back,
+// and one hidden now that the save point doesn't list is added back with
+// today's definition, since a value without a definition is shown. Labels,
+// order and the rest come from the save point. A list that can't be read
+// keeps today's value whole. It reports whether anything changed.
+func mergeFieldMarks(saved, now cell, overrides bool) (cell, bool) {
+	if now.Null || len(now.V) == 0 {
+		return saved, false
+	}
+	_, nowDefs, ok := readFieldList(now, overrides)
+	if !ok {
+		return saved, false
+	}
+	marked := map[string]map[string]any{}
+	var order []string
+	for _, d := range nowDefs {
+		k, _ := d["key"].(string)
+		if k == "" || marked[k] != nil {
+			continue
+		}
+		hides := len(hiddenCountdowns(d)) > 0
+		for _, m := range fieldMarks {
+			if v, _ := d[m].(bool); v {
+				hides = true
+			}
+		}
+		if hides {
+			order = append(order, k)
+			marked[k] = d
+		}
+	}
+	if len(marked) == 0 {
+		return saved, false
+	}
+	obj, defs, ok := map[string]any{}, []map[string]any(nil), true
+	if !saved.Null && len(saved.V) > 0 {
+		obj, defs, ok = readFieldList(saved, overrides)
+	}
+	if !ok {
+		return now, !sameCell(saved, now)
+	}
+	seen := map[string]bool{}
+	for _, d := range defs {
+		k, _ := d["key"].(string)
+		cur, hidden := marked[k]
+		if !hidden {
+			continue
+		}
+		seen[k] = true
+		for _, m := range fieldMarks {
+			if v, _ := cur[m].(bool); v {
+				d[m] = true
+			}
+		}
+		keepCountdownMarks(d, cur)
+	}
+	for _, k := range order {
+		if !seen[k] {
+			defs = append(defs, marked[k])
+		}
+	}
+	var out []byte
+	var err error
+	if overrides {
+		list := make([]any, len(defs))
+		for i, d := range defs {
+			list[i] = d
+		}
+		obj["added"] = list
+		out, err = json.Marshal(obj)
+	} else {
+		out, err = json.Marshal(defs)
+	}
+	if err != nil {
+		return now, !sameCell(saved, now)
+	}
+	merged := cell{V: out}
+	if saved.Null {
+		return merged, true
+	}
+	return merged, !sameJSON(saved.V, out)
+}
+
+// hiddenCountdowns are the countdowns on a date field marked for the DM team
+// only, by name: a countdown hides on its own even when its date is shown.
+func hiddenCountdowns(d map[string]any) map[string]map[string]any {
+	list, _ := d["countdowns"].([]any)
+	out := map[string]map[string]any{}
+	for _, item := range list {
+		cd, _ := item.(map[string]any)
+		if v, _ := cd["gm_only"].(bool); v {
+			name, _ := cd["name"].(string)
+			out[name] = cd
+		}
+	}
+	return out
+}
+
+// keepCountdownMarks marks the saved field's countdowns that are hidden now,
+// and adds back any hidden now that the saved field lacks.
+func keepCountdownMarks(saved, now map[string]any) {
+	hidden := hiddenCountdowns(now)
+	if len(hidden) == 0 {
+		return
+	}
+	list, _ := saved["countdowns"].([]any)
+	seen := map[string]bool{}
+	for _, item := range list {
+		cd, _ := item.(map[string]any)
+		name, _ := cd["name"].(string)
+		if _, ok := hidden[name]; ok && cd != nil {
+			cd["gm_only"] = true
+			seen[name] = true
+		}
+	}
+	nowList, _ := now["countdowns"].([]any)
+	for _, item := range nowList {
+		cd, _ := item.(map[string]any)
+		name, _ := cd["name"].(string)
+		if _, ok := hidden[name]; ok && !seen[name] {
+			list = append(list, cd)
+			seen[name] = true
+		}
+	}
+	saved["countdowns"] = list
+}
+
+// readFieldList reads a field list: the array itself, or a page's overrides
+// object and its "added" array.
+func readFieldList(c cell, overrides bool) (map[string]any, []map[string]any, bool) {
+	var defs []map[string]any
+	if !overrides {
+		if err := json.Unmarshal(c.V, &defs); err != nil {
+			return nil, nil, false
+		}
+		return nil, defs, true
+	}
+	obj := map[string]any{}
+	if err := json.Unmarshal(c.V, &obj); err != nil || obj == nil {
+		return nil, nil, false
+	}
+	if raw, has := obj["added"]; has && raw != nil {
+		b, err := json.Marshal(raw)
+		if err != nil || json.Unmarshal(b, &defs) != nil {
+			return nil, nil, false
+		}
+	}
+	return obj, defs, true
+}
+
+// sameJSON reports whether two JSON texts hold the same value.
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return string(a) == string(b)
+	}
+	xb, _ := json.Marshal(x)
+	yb, _ := json.Marshal(y)
+	return string(xb) == string(yb)
 }
 
 // hideFlags are columns where 1 hides the row from players; showFlags where 1

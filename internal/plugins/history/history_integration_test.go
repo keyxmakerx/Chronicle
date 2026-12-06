@@ -107,6 +107,9 @@ func TestGoBack_Integration(t *testing.T) {
 	exec(t, db, `INSERT INTO campaign_members (campaign_id, user_id, role) VALUES (?, ?, 'player')`, camp, player)
 	exec(t, db, `UPDATE campaigns SET settings = ? WHERE id = ?`, `{"dm_grant_ids":["`+player+`"],"accent_color":"#111111"}`, camp)
 	exec(t, db, `UPDATE entities SET is_private = 0, visibility = 'default', player_notes = '"old note"' WHERE id = ?`, tyne)
+	// Field lists as saved: nothing hidden yet.
+	exec(t, db, `UPDATE entity_types SET fields = ? WHERE id = ?`, `[{"key":"bio","label":"Old bio"},{"key":"plot","label":"Plot"}]`, et)
+	exec(t, db, `UPDATE entities SET field_overrides = ? WHERE id = ?`, `{"added":[{"key":"oath","label":"Oath"}]}`, tyne)
 
 	repo := NewRepository(db)
 	hooks := &countingHooks{}
@@ -136,6 +139,9 @@ func TestGoBack_Integration(t *testing.T) {
 	exec(t, db, `UPDATE entities SET is_private = 1, visibility = 'custom', player_notes = '"new note"' WHERE id = ?`, tyne)
 	exec(t, db, `UPDATE campaign_members SET character_entity_id = ? WHERE campaign_id = ? AND user_id = ?`, newer, camp, player)
 	exec(t, db, `INSERT INTO entity_permissions (entity_id, subject_type, subject_id, permission) VALUES (?, 'user', ?, 'view')`, newer, player)
+	// Fields hidden from players since: one on the category, one on Tyne alone.
+	exec(t, db, `UPDATE entity_types SET fields = ? WHERE id = ?`, `[{"key":"bio","label":"Bio"},{"key":"plot","label":"Plot","gm_only":true}]`, et)
+	exec(t, db, `UPDATE entities SET field_overrides = ? WHERE id = ?`, `{"added":[{"key":"oath","label":"Oath","owner_only":true}]}`, tyne)
 
 	goBack := func(to string) {
 		t.Helper()
@@ -201,6 +207,12 @@ func TestGoBack_Integration(t *testing.T) {
 	}
 	if got := one(t, db, `SELECT CONCAT(is_private, '/', visibility, '/', JSON_UNQUOTE(player_notes)) FROM entities WHERE id = ?`, tyne); got != "1/custom/new note" {
 		t.Errorf("who may see a page and players' notes on it stay as they are now, got %q", got)
+	}
+	if got := one(t, db, `SELECT CONCAT(JSON_UNQUOTE(JSON_EXTRACT(fields, '$[0].label')), '/', JSON_EXTRACT(fields, '$[1].gm_only')) FROM entity_types WHERE id = ?`, et); got != "Old bio/true" {
+		t.Errorf("a category's fields go back but a field hidden since stays hidden, got %q", got)
+	}
+	if got := one(t, db, `SELECT JSON_EXTRACT(field_overrides, '$.added[0].owner_only') FROM entities WHERE id = ?`, tyne); got != "true" {
+		t.Errorf("a page's own field hidden since stays hidden, got %q", got)
 	}
 	if got := one(t, db, `SELECT COALESCE(character_entity_id, 'none') FROM campaign_members WHERE campaign_id = ? AND user_id = ?`, camp, player); got != "none" {
 		t.Errorf("a member's link to a page going back removed should be cleared, got %q", got)

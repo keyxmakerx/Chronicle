@@ -168,3 +168,34 @@ func TestListViewableMedia_OneReferenceRead(t *testing.T) {
 		t.Errorf("index reads = %d, per-file reads = %d; want 1 and 0", svc.indexCalls, svc.findReferencesCalls)
 	}
 }
+
+// MemberCanOpen answers for one picture by the list's rule: a Scribe may open
+// an unused picture and one on a page they see, not one used only on a hidden
+// page; a Director opens any; no user opens none.
+func TestMemberCanOpen(t *testing.T) {
+	h, camp := listFixture()
+	file := func(id string) *MediaFile { return &MediaFile{ID: id, CampaignID: &camp} }
+	tests := []struct {
+		name string
+		user string
+		id   string
+		want bool
+	}{
+		{"scribe, unused picture", "scribe", "plain", true},
+		{"scribe, picture on a page they see", "scribe", "shown", true},
+		{"scribe, picture only on a hidden page", "scribe", "secret", false},
+		{"director, picture only on a hidden page", "owner", "secret", true},
+		{"no user", "", "plain", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := h.MemberCanOpen(context.Background(), file(tt.id), tt.user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("MemberCanOpen = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
