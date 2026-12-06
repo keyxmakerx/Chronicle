@@ -95,6 +95,9 @@ func TestAppRoutes_KeepSiteGates(t *testing.T) {
 		{"non-member is refused", http.MethodGet, "/calendars/embed", "u-stranger", "", true, http.StatusForbidden},
 		{"calendar addon off", http.MethodGet, "/calendars/embed", "u-player", "", false, http.StatusNotFound},
 		{"calendar settings stay on the site", http.MethodPut, "/calendars/cal-1", "u-owner", `{}`, true, http.StatusNotFound},
+		{"owner sets today", http.MethodPut, "/calendars/cal-1/today", "u-owner", `{"year":1,"month":1,"day":2,"hour":3,"minute":0}`, true, http.StatusNoContent},
+		{"scribe cannot set today", http.MethodPut, "/calendars/cal-1/today", "u-scribe", `{"year":1,"month":1,"day":2}`, true, http.StatusForbidden},
+		{"player cannot set today", http.MethodPut, "/calendars/cal-1/today", "u-player", `{"year":1,"month":1,"day":2}`, true, http.StatusForbidden},
 		{"structure editor stays on the site", http.MethodPost, "/calendars/cal-1/structure", "u-owner", `{}`, true, http.StatusNotFound},
 	}
 	for _, tc := range cases {

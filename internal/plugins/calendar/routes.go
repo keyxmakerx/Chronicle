@@ -158,6 +158,9 @@ func registerCalendarJSONRoutes(g *echo.Group, h *Handler) {
 	// What the calendar asks about after today moves past events: Owner,
 	// like setting today.
 	g.GET("/calendars/:calid/events/passed", h.ListPassedEventsAPI, campaigns.RequireRole(campaigns.RoleOwner))
+	// Setting today: Owner, like the settings save. Served to an allowed app
+	// too; the rest of PUT /calendars/:calid stays on the site.
+	g.PUT("/calendars/:calid/today", h.SetTodayAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	g.GET("/calendars/:calid/events/:eid", h.GetEventAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	g.GET("/calendars/:calid/eras/:eraID/events", h.ListEraEventsAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	g.POST("/calendars/:calid/events", h.CreateEventAPI, campaigns.RequireRole(campaigns.RoleScribe))
