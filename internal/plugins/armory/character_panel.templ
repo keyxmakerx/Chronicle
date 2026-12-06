@@ -238,6 +238,9 @@ templ heldDetail(v *CharacterPanelView, self Endpoint, it HeldItem) {
 				}
 			</h4>
 			<span class="flex items-center gap-3">
+				if it.CanRead {
+					<a class="text-xs text-accent hover:underline shrink-0" href={ templ.SafeURL("/campaigns/" + v.CampaignID + "/entities/" + it.ItemID) } aria-label={ "Read " + it.Name }>Read it</a>
+				}
 				if it.CanShare {
 					<button
 						type="button"

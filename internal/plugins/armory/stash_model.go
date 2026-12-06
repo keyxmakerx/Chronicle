@@ -304,6 +304,10 @@ type HeldItem struct {
 	Copies []Copy
 	// Place is the container the hero carries it in.
 	Place Place
+	// CanRead gives the card a "Read it" link to the item's page: set only
+	// when the viewer may see that page, so a hidden item's page is never
+	// offered.
+	CanRead bool
 }
 
 // CharacterPanelView feeds the "Items and money" panel on a character page.
@@ -319,12 +323,12 @@ type CharacterPanelView struct {
 	// CanCraft says the viewer may work crafting for this hero (the Director
 	// or the claiming player) with crafting on; Bench says the page asked for
 	// the bench, which only a game system's hero page does.
-	CanCraft    bool
+	CanCraft bool
 	// HasLog turns the hero's log on; CanDirect lets the viewer mark a line
 	// Director only.
-	HasLog    bool
-	CanDirect bool
-	Log       []LogNight
+	HasLog      bool
+	CanDirect   bool
+	Log         []LogNight
 	Bench       bool
 	Items       []HeldItem
 	HasMoney    bool
