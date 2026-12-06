@@ -906,7 +906,8 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 		cc.MemberRole >= campaigns.RoleScribe && access.CanEdit && !campaigns.ViewingAsPlayer(c, cc), userID))
 	ctx = withPageParent(ctx, parentOfEntity(entity, ancestors))
 	ctx = withOpenHistory(ctx, c.QueryParam("history"))
-	ctx = withPageCompanion(ctx, h.pageCompanionFor(c.Request().Context(), cc, entity, entityType, ownerName, userID))
+	companion := h.pageCompanionFor(c.Request().Context(), cc, entity, entityType, ownerName, userID)
+	ctx = withPageCompanion(ctx, companion)
 
 	// The items-and-money panel another plugin serves: drawn where the layout
 	// places it, and on its own only on player-character pages without it
@@ -930,7 +931,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// Widget panels the enabled game system mounts under the title. The
 	// resolver owns the system and page-type rules; this only carries the result.
 	if r := h.systemPanels; r != nil {
-		if panels := r(c.Request().Context(), cc.Campaign.ID, entityType, isPlayersCharacter(entity)); len(panels) > 0 {
+		if panels := r(c.Request().Context(), cc.Campaign.ID, entityType, panelsClaimed(entity, companion)); len(panels) > 0 {
 			ctx = withSystemPanels(ctx, panels)
 		}
 	}
@@ -3845,6 +3846,13 @@ func (h *Handler) typeOnNPCList(ctx context.Context, campaignID string, typeID i
 // its type: claimed, or marked playable (a hero nobody has claimed yet).
 func isPlayersCharacter(entity *Entity) bool {
 	return entity != nil && (entity.OwnerUserID != nil || entity.Playable)
+}
+
+// panelsClaimed is the "a player's character" the game-system panels go by. A
+// companion is still its own creature though its hero's player holds it, so
+// it keeps its stat block, which is where that player plays it from.
+func panelsClaimed(entity *Entity, companion pageCompanion) bool {
+	return isPlayersCharacter(entity) && !companion.Tied
 }
 
 // isNPCPage reports whether a page is an NPC's: not a player's character, and

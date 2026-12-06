@@ -131,3 +131,52 @@ func TestHeroBellChanges_PlayNumbers(t *testing.T) {
 		}
 	}
 }
+
+// A claimed owner may put on and take off the conditions the system lists,
+// and nothing else in that field.
+func TestOwnerFieldVerdicts_PlayConditions(t *testing.T) {
+	defs := []FieldDefinition{
+		{Key: "conditions_json", Label: "Conditions", Play: &FieldPlay{Edit: "owner", Kind: "conditions", Options: []string{"dazed", "prone", "bleeding"}}},
+		{Key: "curse_json", Label: "Curses", GMOnly: true, Play: &FieldPlay{Edit: "owner", Kind: "conditions", Options: []string{"hexed"}}},
+		{Key: "marks_json", Label: "Marks", Play: &FieldPlay{Edit: "gm", Kind: "conditions", Options: []string{"marked"}}},
+	}
+	e := &Entity{ID: "e1", FieldsData: map[string]any{}}
+	cases := []struct {
+		name  string
+		patch map[string]any
+		want  string
+	}{
+		{"two listed, as text", map[string]any{"conditions_json": `["dazed","prone"]`}, ""},
+		{"as a list", map[string]any{"conditions_json": []any{"bleeding"}}, ""},
+		{"any case", map[string]any{"conditions_json": `["Dazed"]`}, ""},
+		{"cleared as an empty list", map[string]any{"conditions_json": `[]`}, ""},
+		{"cleared as empty text", map[string]any{"conditions_json": ""}, ""},
+		{"cleared as null", map[string]any{"conditions_json": nil}, ""},
+		{"one not listed", map[string]any{"conditions_json": `["dazed","dead"]`}, "only hold the conditions the system lists"},
+		{"twice", map[string]any{"conditions_json": `["prone","prone"]`}, "lists a condition twice"},
+		{"not JSON", map[string]any{"conditions_json": "dazed"}, "takes a list of conditions"},
+		{"an object", map[string]any{"conditions_json": `[{"name":"dazed"}]`}, "only hold the conditions the system lists"},
+		{"a number", map[string]any{"conditions_json": float64(1)}, "takes a list of conditions"},
+		{"a GM-only field whatever its block says", map[string]any{"curse_json": `["hexed"]`}, "your GM's to change"},
+		{"the GM keeps it", map[string]any{"marks_json": `["marked"]`}, "your GM's to change"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			held := ownerFieldVerdicts(e, tc.patch, defs, nil, false)
+			if tc.want == "" {
+				if len(held) != 0 {
+					t.Fatalf("refused: %v", held)
+				}
+				return
+			}
+			if len(held) != 1 {
+				t.Fatalf("want one refusal %q, got %v", tc.want, held)
+			}
+			for _, err := range held {
+				if !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("refusal %q, want it to say %q", err.Error(), tc.want)
+				}
+			}
+		})
+	}
+}
