@@ -331,6 +331,7 @@
     // The just-created announcement has been made; coming back must not make it again.
     root.removeAttribute('data-created-name');
     root.removeAttribute('data-created-id');
+    root.removeAttribute('data-created-note');
     clearTouchPeek();
 
     var listState = { scroll: main.scrollTop, title: document.title, url: location.href, href: href };

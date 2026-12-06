@@ -1967,6 +1967,51 @@ function runMoons(opts) {
   return { generator: 'moons', seed: seed, recipe: recipe, scope: { label: 'a set of moons', days: 0 }, moons: out, presetMoons: preset, summary: summary, stats: { count: out.length }, warnings: [] };
 }
 
+/* ── A hidden moon players only glimpse ──
+   One extra moon the Director keeps from players, plus what shows it to them: a few short day ranges in the
+   calendar's current year and one yearly event ("<Moon> rises") that shows it every time it comes round.
+   Slots are spread evenly through the year and land on the moon's own full nights when the year holds enough
+   of them, so the glimpses fall where the sky says the moon is brightest. The event is Directors-only: a
+   reveal hands players the days it covers, never the event, so it never names the moon to them. */
+var HIDDEN_MOON_SLOTS = 4;
+
+function runHiddenMoon(opts) {
+  var cal = makeCal(opts.calendar), seed = seedOf(opts), year = cal.currentYear;
+  var existing = (cal.raw.moons || []).map(function (m) { return clone(m); });
+  var made = runMoons({ seed: seed + '/hidden-moon', locked: existing, recipe: { generator: 'moons', makes: { count: existing.length + 1 }, details: { theme: opts.theme || 'pastoral' } } });
+  var gen = made.moons[made.moons.length - 1];
+  var moon = { name: gen.name, cycle_days: gen.cycle_days, phase_offset: gen.phase_offset, color: gen.color, hidden_from_players: true };
+
+  var span = cal.yearSpan(year), len = span[1] - span[0] + 1;
+  var fulls = phaseInstants({ cycle: moon.cycle_days, offset: moon.phase_offset }, span[0], span[1], 0.5).map(function (x) { return x.abs; });
+  function slotDay(j) {
+    if (fulls.length >= HIDDEN_MOON_SLOTS) return fulls[Math.floor((j + 0.5) * fulls.length / HIDDEN_MOON_SLOTS)];
+    return span[0] + Math.floor((j + 0.5) * len / HIDDEN_MOON_SLOTS);
+  }
+  var rng = makeRng(seed, 'hidden-moon', year);
+  var eventSlot = rng.int(0, HIDDEN_MOON_SLOTS - 1), days = [], lastEnd = span[0] - 1;
+  for (var j = 0; j < HIDDEN_MOON_SLOTS; j++) {
+    var from = slotDay(j), n = rng.int(1, 3);
+    if (j === eventSlot) continue;
+    if (from <= lastEnd) continue;
+    var to = Math.min(from + n - 1, span[1]);
+    days.push({ start: cal.fromAbs(from), end: cal.fromAbs(to) });
+    lastEnd = to;
+  }
+  /* A yearly event on a day that exists only in leap years would skip three years in four. */
+  var at = slotDay(eventSlot), d = cal.fromAbs(at);
+  while (at > span[0] && cal.isLeapOnly(d.year, d.month, d.day)) d = cal.fromAbs(--at);
+  var event = {
+    name: moon.name + ' rises', year: d.year, month: d.month, day: d.day, is_recurring: true, recurrence_type: 'yearly',
+    recurrence_interval: 1, visibility: 'dm_only', all_day: true
+  };
+  return {
+    moon: moon, events: [event], plan: { moon: moon.name, days: days, event: event.name },
+    summary: moon.name + ', a moon players only glimpse: shown on ' + days.length + (days.length === 1 ? ' short stretch' : ' short stretches') +
+      ' of ' + year + ' and whenever "' + event.name + '" comes round.'
+  };
+}
+
 /* ── Weather catalogue ──────────────────────────────────────────────────────────────────────────────
    The first 42 preset ids are Calendaria's, verbatim (the list the v4 weather-catalog contract test pinned
    against upstream), so Foundry shows them as its own. The rest are Chronicle's; each still carries one of
@@ -5508,7 +5553,7 @@ var CAL_YEAR = { pastoral: [1100, 1600], nautical: [300, 700], dwarven: [3000, 5
 var SEASON_COLOURS = { winter: 'oklch(0.65 0.05 240)', spring: 'oklch(0.65 0.10 140)', summer: 'oklch(0.72 0.12 85)', autumn: 'oklch(0.58 0.12 40)', wet: 'oklch(0.60 0.10 205)', dry: 'oklch(0.70 0.10 80)' };
 var EXPORT_KEYS = {
   calendar: 'name description mode epoch_name current_year current_month current_day current_hour current_minute hours_per_day minutes_per_hour seconds_per_minute leap_year_every leap_year_offset tracks_real_time real_time_zone month_starts_new_week months weekdays moons seasons eras cycles festivals weather',
-  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color',
+  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color hidden_from_players',
   season: 'name start_month start_day end_month end_day description color weather_effect', era: 'name start_year end_year description color sort_order',
   festival: 'name month day after_month description color icon sort_order'
 };
@@ -6091,6 +6136,7 @@ var API = {
   },
   moons: {
     generate: function (o) { return run('moons', o); },
+    hiddenFor: runHiddenMoon,
     phase: function (moon, calendar, date) { var c = makeCal(calendar), m = { cycle: +moon.cycle_days || +moon.cycle, offset: +moon.phase_offset || +moon.offset || 0 }; var p = moonPhaseAt(m, c.absOf(dateOf(date))); return { phase: round2(p), name: moonPhaseName(p), lit: round2(litFraction(p)) }; },
     moonEvents: function (o) { var c = makeCal(o.calendar), s = resolveScope(c, o.scope); return findMoonEvents(c, s.moons.filter(function (m) { return m.cycle > 0; }), s.from, s.to).map(function (e) { return { type: e.type, date: c.fromAbs(e.abs), moon: e.moon ? e.moon.name : null, moons: e.moons ? e.moons.map(function (m) { return m.name; }) : null }; }); }
   },
