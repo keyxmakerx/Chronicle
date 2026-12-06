@@ -449,7 +449,7 @@ func TestCompanionHeader(t *testing.T) {
 		if err := systemPageHeader(cc, ash, et, true, "Dana", "tok", userID).Render(ctx, &buf); err != nil {
 			t.Fatal(err)
 		}
-		if err := companionTools(cc, ash).Render(ctx, &buf); err != nil {
+		if err := companionSlot(cc).Render(ctx, &buf); err != nil {
 			t.Fatal(err)
 		}
 		return buf.String()
@@ -460,7 +460,7 @@ func TestCompanionHeader(t *testing.T) {
 		if !strings.Contains(out, "Tyne’s companion · played by Dana") || strings.Contains(out, "Claim character") {
 			t.Errorf("claim line wrong:\n%s", out)
 		}
-		if strings.Contains(out, "Companion of…") || strings.Contains(out, "data-companion-tools") {
+		if strings.Contains(out, "as a pet") || strings.Contains(out, "untie pet") || strings.Contains(out, "data-companion-tools") {
 			t.Errorf("a player must not get the Director's word")
 		}
 	})
@@ -472,7 +472,7 @@ func TestCompanionHeader(t *testing.T) {
 	})
 	t.Run("a Director gets the quiet word and the slot", func(t *testing.T) {
 		out := render(campaigns.RoleScribe, "u-gm", info)
-		for _, want := range []string{"Companion of…", `class="quiet-word"`, "/campaigns/c1/entities/ash/companion", `id="companion-slot"`} {
+		for _, want := range []string{"Change or untie pet…", "fa-paw", `class="quiet-word ph-companion-word"`, "/campaigns/c1/entities/ash/companion", `id="companion-slot"`} {
 			if !strings.Contains(out, want) {
 				t.Errorf("missing %q in:\n%s", want, out)
 			}

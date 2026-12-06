@@ -109,8 +109,6 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 			} else {
 				@claimBanner(cc, entity, entityType, claimingEnabled, ownerName, csrfToken)
 			}
-			// The Director's quiet "Companion of…" word, under either header.
-			@companionTools(cc, entity)
 			// "Link to Foundry" for the player who claimed this page. syncapi owns
 			// it and answers empty unless the campaign's Foundry world has
 			// reported its players, so this stays VTT-agnostic.
@@ -332,6 +330,7 @@ templ blockTitle(cc *campaigns.CampaignContext, entity *Entity, csrfToken string
 					@entityFavoriteButton(cc, entity)
 					@pagePinMount(cc, entity)
 					@dmOnlyTitleLabel(cc, entity)
+					@companionWord(cc, entity)
 					// "Show in Foundry" for NPC pages. foundry_vtt owns it and
 					// answers empty for anything else, so this stays VTT-agnostic.
 					if cc.CanAuthorDmOnly() {
@@ -351,6 +350,7 @@ templ blockTitle(cc *campaigns.CampaignContext, entity *Entity, csrfToken string
 						@pageEditorPen("header", "Edit the name and details")
 					}
 				</div>
+				@companionSlot(cc)
 				@pageMoonChips(cc)
 				// Aliases ("aka") sit under the name they are alternatives to.
 				// In the page editor they are changed on the header's sheet.

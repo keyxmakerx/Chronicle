@@ -121,7 +121,7 @@ func (h *Handler) companionFailed(c *echo.Context, cc *campaigns.CampaignContext
 	return h.renderCompanionPanel(c, cc, companion, ae.Message)
 }
 
-// CompanionPanel is the finder panel the "Companion of…" word opens.
+// CompanionPanel is the finder panel the title line's pet word opens.
 //
 // Route: GET /campaigns/:id/entities/:eid/companion
 func (h *Handler) CompanionPanel(c *echo.Context) error {

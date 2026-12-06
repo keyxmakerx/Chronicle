@@ -22,7 +22,7 @@ type pageCompanion struct {
 	// Tied is true when the page is a companion, even if the viewer cannot see
 	// its hero (the Director's control then still offers Untie).
 	Tied bool
-	// CanTie is true when the Director's "Companion of…" word is offered.
+	// CanTie is true when the Director's pet word is offered.
 	CanTie bool
 	// OwnerName is the player who has it through the hero, when known.
 	OwnerName string
