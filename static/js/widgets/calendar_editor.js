@@ -959,6 +959,7 @@
     var view = this.view, self = this;
     // The Director's "Players see" line follows the saved weather.
     if (view.canAuthorDmOnly && view.fetchForecast) view.fetchForecast(true);
+    if (view.skyWeatherChanged) view.skyWeatherChanged();
     if (place) {
       return view.refreshPlaceWeather().then(function () {
         view.renderMonth();

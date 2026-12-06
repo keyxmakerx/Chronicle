@@ -704,6 +704,14 @@
       self.redraw();
     });
   };
+  // Reads the shown day's weather again, for a page that has just saved
+  // weather: setDay keeps a day's reading, so without this the sky shows the
+  // old weather until a reload. The new weather rolls in like any change.
+  Dock.prototype.refreshWeather = function () {
+    if (this.destroyed || !this.model) return;
+    this._wxDay = null;
+    this.setDay(this.model.calendar, this.model.todayEvents);
+  };
   // Re-reads the model into the chip, the pace and (when it rests open) the sky.
   Dock.prototype.redraw = function () {
     if (this.destroyed) return;
