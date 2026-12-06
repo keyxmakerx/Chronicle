@@ -75,7 +75,8 @@ func TestMapRoadKind_Refusals(t *testing.T) {
 	}{
 		{"another campaign's map", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Elsewhere"}, "1,1\n2,2"), "no map called"},
 		{"unknown pin", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Grimvale"}, "Oakhold\nNowhere"), "no pin called"},
-		{"one stop", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Grimvale"}, "Oakhold"), "at least 2 stops"},
+		{"one stop", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Grimvale"}, "Oakhold"), "at least 2 different stops"},
+		{"one pin twice", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Grimvale"}, "Oakhold\nOakhold"), "at least 2 different stops"},
 		{"no stops", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Grimvale"}, ""), "needs its stops"},
 		{"off the map", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Grimvale"}, "Oakhold\n140,3"), "no pin called"},
 		{"bad kind", owner, rec("road", ActionCreate, "R", map[string]any{"map": "Grimvale", "kind_of_road": "canal"}, "Oakhold\nHarbor"), "road, trail, river route or sea lane"},

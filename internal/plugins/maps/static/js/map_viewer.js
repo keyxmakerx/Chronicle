@@ -2057,7 +2057,7 @@
 		if (lk === 'v') { setTool('move'); e.preventDefault(); return; }
 		if (!isScribe) return;
 		// Enter and Backspace belong to a road being clicked out.
-		if (tool === 'draw' && drawShape === 'road' && draw() && draw().roadKey && draw().roadKey(e)) { e.preventDefault(); return; }
+		if (tool === 'draw' && drawShape === 'road' && (e.key === 'Enter' || e.key === 'Backspace')) { if (draw() && draw().roadKey && draw().roadKey(e)) e.preventDefault(); return; }
 		// Delete (or Backspace) removes the selected shape or picture, after the
 		// usual confirm.
 		if ((e.key === 'Delete' || e.key === 'Backspace') && canDraw && draw() && draw().deleteSelected) {

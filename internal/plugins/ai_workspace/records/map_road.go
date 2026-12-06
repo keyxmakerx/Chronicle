@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -118,8 +119,16 @@ func roadStops(body string, pins []PinRef) ([]SketchPoint, []string, error) {
 		out = append(out, SketchPoint{X: round3(hit.X), Y: round3(hit.Y)})
 		said = append(said, hit.Name)
 	}
-	if len(out) < minRoadStops {
-		return nil, nil, badRequestf("a road needs at least %d stops", minRoadStops)
+	// The server drops a stop repeated in a row; count as it will.
+	kept := out[:0:0]
+	for _, p := range out {
+		if n := len(kept); n > 0 && math.Hypot(p.X-kept[n-1].X, p.Y-kept[n-1].Y) < 0.05 {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	if len(kept) < minRoadStops {
+		return nil, nil, badRequestf("a road needs at least %d different stops", minRoadStops)
 	}
 	if len(out) > maxRoadStops {
 		return nil, nil, badRequestf("a road has at most %d stops", maxRoadStops)
