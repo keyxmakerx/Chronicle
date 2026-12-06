@@ -6,8 +6,8 @@
 package npcs
 
 import (
-	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 	"fmt"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
@@ -22,7 +22,7 @@ templ NPCSectionComponent(cc *campaigns.CampaignContext, featured []NPCCard, lis
 			<h3 class="text-xs font-medium text-fg-muted mb-2">
 				<i class="fa-solid fa-star text-amber-400 mr-1" aria-hidden="true"></i>Featured
 			</h3>
-			<div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+			<div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3 items-start">
 				for i := range featured {
 					@NPCCardComponent(cc, &featured[i], csrfToken)
 				}
@@ -94,14 +94,15 @@ templ npcControls(cc *campaigns.CampaignContext, list NPCListView) {
 }
 
 // NPCResults is the list part the filter controls swap: the card grid plus the
-// "Showing X of N" footer.
+// "Showing X of N" footer. Cards align to the top of their row, so a card
+// without a portrait keeps its own short height beside portrait cards.
 templ NPCResults(cc *campaigns.CampaignContext, list NPCListView, csrfToken string) {
 	if len(list.Cards) == 0 {
 		<div class="rounded-lg border border-edge bg-surface p-6 text-center text-sm text-fg-secondary">
 			No NPCs match your search.
 		</div>
 	} else {
-		<div id="npc-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-6 gap-4">
+		<div id="npc-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-6 gap-4 items-start">
 			for i := range list.Cards {
 				@NPCCardComponent(cc, &list.Cards[i], csrfToken)
 			}

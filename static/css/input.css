@@ -809,6 +809,64 @@
            transition-all duration-200;
   }
 
+  /* .cast-art — an NPC card with a portrait (npcs/npc_card.templ). The
+   * picture fills a card a little wider than tall, so a portrait card sits
+   * between a picture-less card and a full portrait. The words ride on a
+   * panel at its foot; hover or keyboard focus slides the panel down until
+   * only the name line shows, revealing more of the picture. Transform only,
+   * so the card never changes size and its row never shifts. The Fold's
+   * timing; Calm and Off move it at once, and reduced motion is the guard at
+   * the top of this file. Hover only where the pointer can hover, so a tap
+   * on a phone doesn't leave the panel stuck down. */
+  .cast-art {
+    position: relative;
+    aspect-ratio: 8 / 9;
+    overflow: hidden;
+    --cast-name-h: 2.25rem; /* pt-2.5 + the 20px name line + 6px below it */
+  }
+  .cast-art-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 20%; /* faces sit high in most portraits */
+  }
+  /* Two to a row on a phone, with no hover to reveal more, so the card
+   * stands taller there to give the picture room above the words. */
+  @media (max-width: 639px) {
+    .cast-art { aspect-ratio: 3 / 4; }
+  }
+  .cast-art-panel {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    transition: transform var(--dur-standard) var(--ease-out);
+  }
+  .cast-art-panel > :not(.cast-name) { transition: opacity var(--dur-micro) var(--ease-out); }
+  .cast-art:focus-visible .cast-art-panel { transform: translateY(calc(100% - var(--cast-name-h))); }
+  .cast-art:focus-visible .cast-art-panel > :not(.cast-name) { opacity: 0; }
+  @media (hover: hover) {
+    .cast-art:hover .cast-art-panel { transform: translateY(calc(100% - var(--cast-name-h))); }
+    .cast-art:hover .cast-art-panel > :not(.cast-name) { opacity: 0; }
+  }
+  html[data-motion="calm"] .cast-art-panel,
+  html[data-motion="off"] .cast-art-panel { transition: none; }
+  html[data-motion="off"] .cast-art-panel > * { transition: none; }
+
+  /* The card clips its corners, which would clip a focus outline on the link
+   * inside, so the ring is drawn inside the card's edge instead. It sits under
+   * the reveal chip and quick-look button, which carry their own rings. */
+  [data-cast-link]:focus-visible { outline: none; }
+  [data-cast-link]:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+    pointer-events: none;
+  }
+
   /* .card-elev — V2 elevation/lift add-on. Composes on top of `.card`
    * (or any card-shaped container); supplies the elevation-tier shadow +
    * hover lift defined by the V2 motion + elevation tokens above.
