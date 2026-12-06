@@ -472,6 +472,7 @@ type entityService struct {
 	fieldWords    FieldWords            // nil: rule fields are not checked against rules
 	fieldCalendar FieldCalendar         // nil: date fields are checked for form only
 	fieldClimate  FieldClimate          // nil: climate fields are not checked against the calendar's list
+	tokenStates   TokenStates           // nil: a token never follows a state
 	pageLayouts   PageLayoutService     // nil: each category has only its main layout
 	hooks         EntityHookDispatcher  // nil: extension plugins are not told
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused

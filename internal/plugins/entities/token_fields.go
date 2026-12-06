@@ -14,7 +14,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
-// token_fields.go is the one place that says what the five token keys of a
+// token_fields.go is the one place that says what the token keys of a
 // page's fields_data may hold. A game system declares them on its creature
 // and hero types; the token maker writes them; the hover card and the Foundry
 // module read them. Every writer (Director and Scribe edits, a claimed
@@ -58,6 +58,7 @@ var tokenFieldKeys = map[string]bool{
 	TokenFramingFieldKey: true,
 	FramedImageFieldKey:  true,
 	TokenSourceFieldKey:  true,
+	TokenLooksFieldKey:   true,
 }
 
 // TokenMediaKind is what a media id names, from the page's campaign's point of
@@ -103,13 +104,38 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 		if !carried || (v == nil && oldData[key] == nil) {
 			continue
 		}
-		if key != TokenFramingFieldKey && fieldText(v) == fieldText(oldData[key]) {
+		if key != TokenFramingFieldKey && key != TokenLooksFieldKey && fieldText(v) == fieldText(oldData[key]) {
 			continue
 		}
 		switch key {
 		case TokenMotionFieldKey:
 			if err := checkTokenMotion(v); err != nil {
 				return err
+			}
+		case TokenLooksFieldKey:
+			if v != nil && sameJSON(v, oldData[key]) {
+				continue
+			}
+			norm, ids, err := normaliseTokenLooks(v)
+			if err != nil {
+				return err
+			}
+			if norm == nil {
+				incoming[key] = nil
+			} else {
+				incoming[key] = norm
+			}
+			for _, id := range ids {
+				if kinds == nil {
+					continue
+				}
+				kind, err := kinds.TokenMediaKind(ctx, id, e.CampaignID)
+				if err != nil {
+					return apperror.NewInternal(fmt.Errorf("verifying token media: %w", err))
+				}
+				if kind != TokenMediaPicture {
+					return apperror.NewBadRequest(fmt.Sprintf("%q takes pictures of this campaign", key))
+				}
 			}
 		case TokenFramingFieldKey:
 			if v != nil && sameJSON(v, oldData[key]) {
@@ -228,6 +254,9 @@ func checkOwnerTokenField(key string, v any) error {
 		return checkTokenMotion(v)
 	case TokenFramingFieldKey:
 		_, err := NormaliseTokenFraming(v)
+		return err
+	case TokenLooksFieldKey:
+		_, _, err := normaliseTokenLooks(v)
 		return err
 	default:
 		_, err := checkTokenMediaID(key, v)

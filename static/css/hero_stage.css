@@ -204,6 +204,19 @@ html.hs-lock { overflow: hidden; }
 .hs-note { font-size: 12px; color: var(--color-text-muted, #6b7280); }
 .hs-note[hidden] { display: none; }
 .hs-tray-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+/* Looks for states: a drawer under the tray's tabs, and the look being made. */
+.hs-states { padding: 6px 2px 8px; }
+.hs-states[hidden] { display: none; }
+.hs-state-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.hs-state { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: var(--shape-hairline, 1px solid color-mix(in srgb, var(--color-border, #e5e7eb) 70%, transparent)); }
+.hs-state b { font-weight: 600; }
+.hs-state span { color: var(--color-text-muted, #6b7280); font-size: 13px; }
+.hs-state .hs-word { margin-left: auto; }
+.hs-states-note { margin: 6px 0 0; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-lookname { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-lookname input { width: 12em; font: inherit; font-size: 13px; color: var(--color-text-primary, #111827); background: transparent; border: 0; border-bottom: var(--shape-hairline, 1px solid var(--color-border, #e5e7eb)); padding: 2px 0; }
+.hs-lookname input:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.hs.is-lookmode [data-hs-tab="portrait"], .hs.is-lookmode .hs-card { display: none; }
 .hs-tiles { display: flex; gap: 10px; overflow-x: auto; padding: 6px 2px 4px; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .hs-tiles.is-wall { flex-wrap: wrap; overflow-x: visible; max-height: 38vh; overflow-y: auto; }
 .hs-tile {

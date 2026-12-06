@@ -1634,7 +1634,9 @@ func (a *entityImportAdapter) restoreEntityBody(ctx context.Context, entityID st
 // token_source are remapped to the file this import restored, and dropped when
 // they name none of them (a missing file, another campaign's id, or legacy free
 // text);
-// token_motion and token_framing are kept only when well formed. It edits
+// a look in token_looks keeps its pictures remapped the same way and is
+// dropped when its token picture did not come across; token_motion and
+// token_framing are kept only when well formed. It edits
 // fields in place and returns how many keys carrying a picture or moving token
 // it dropped, for the report.
 func importTokenFields(fields map[string]any, idMap *campaigns.IDMap) int {
@@ -1666,6 +1668,7 @@ func importTokenFields(fields map[string]any, idMap *campaigns.IDMap) int {
 		}
 		fields[key] = newID
 	}
+	dropped += importTokenLooks(fields, idMap)
 	if v, has := fields[entities.TokenMotionFieldKey]; has && v != nil {
 		if s, _ := v.(string); s != entities.TokenMotionMoving && s != entities.TokenMotionStill {
 			delete(fields, entities.TokenMotionFieldKey)
@@ -1677,6 +1680,67 @@ func importTokenFields(fields map[string]any, idMap *campaigns.IDMap) int {
 		} else {
 			fields[entities.TokenFramingFieldKey] = norm
 		}
+	}
+	return dropped
+}
+
+// maxImportLooks matches the most looks a page may hold.
+const maxImportLooks = 8
+
+// importTokenLooks remaps the pictures of an archived page's looks for states
+// and returns how many looks it dropped.
+func importTokenLooks(fields map[string]any, idMap *campaigns.IDMap) int {
+	list, ok := fields[entities.TokenLooksFieldKey].([]any)
+	if !ok {
+		if v, has := fields[entities.TokenLooksFieldKey]; has && v != nil {
+			delete(fields, entities.TokenLooksFieldKey)
+			return 1
+		}
+		return 0
+	}
+	remap := func(v any) (string, bool) {
+		s, _ := v.(string)
+		newID, ok := idMap.MediaIDs[s]
+		return newID, ok && len(s) == 36 && uuid.Validate(s) == nil
+	}
+	kept, dropped, seen := make([]any, 0, len(list)), 0, map[string]bool{}
+	for _, it := range list {
+		m, ok := it.(map[string]any)
+		img, mapped := "", false
+		if ok {
+			img, mapped = remap(m["token_image"])
+		}
+		if !mapped {
+			dropped++
+			continue
+		}
+		look := map[string]any{}
+		for k, v := range m {
+			look[k] = v
+		}
+		look["token_image"] = img
+		if src, has := m["token_source"]; has && src != nil {
+			if id, ok := remap(src); ok {
+				look["token_source"] = id
+			} else {
+				delete(look, "token_source")
+				dropped++
+			}
+		}
+		// Create checks looks like any write; one bad look is dropped here
+		// rather than failing the page.
+		norm, err := entities.NormaliseTokenLook(look)
+		if err != nil || seen[norm["state"].(string)] || len(kept) >= maxImportLooks {
+			dropped++
+			continue
+		}
+		seen[norm["state"].(string)] = true
+		kept = append(kept, norm)
+	}
+	if len(kept) == 0 {
+		delete(fields, entities.TokenLooksFieldKey)
+	} else {
+		fields[entities.TokenLooksFieldKey] = kept
 	}
 	return dropped
 }

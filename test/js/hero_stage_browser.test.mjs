@@ -74,9 +74,11 @@ async function page(t, motion, viewport = { width: 1280, height: 860 }) {
     }
     if (u.pathname === '/campaigns/c1/entities/e1/fields' && p.unreadable) return route.fulfill({ status: 500, body: '' });
     if (u.pathname === '/media/own.svg') return route.fulfill({ contentType: 'image/svg+xml', body: OWN });
+    if (u.pathname === '/campaigns/c1/pages/e1/layers') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ layers: p.layers || [], canEdit: false }) });
     if (u.pathname === '/campaigns/c1/entities/e1/fields') {
       const body = { fields_data: { token_image: '', ...p.saved } };
       if (p.saved.token_source) body.token_source_url = '/media/own.svg';
+      if (p.saved.token_looks) body.token_look_urls = { [MEDIA_ID]: '/media/own.svg' };
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     }
     const file = join(root, u.pathname);
@@ -366,4 +368,112 @@ test('after Change again, Start over keeps the token\'s own picture and never cl
   await p.waitForSelector('[data-hs-reveal]:not([hidden])');
   const last = p.puts[p.puts.length - 1].fields_patch;
   assert.ok(!('token_source' in last), 'the token\'s picture was cleared: ' + JSON.stringify(last));
+});
+
+test('a look for a state: made from the Looks tab, saved on its own, and the everyday token is untouched', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  p.layers = [{ name: 'Lycanthrope', source: '' }, { name: 'Risen', source: 'drawsteel:revenant' }];
+  p.saved = { token_image: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
+  await openStage(p);
+  const everyday = await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL());
+  await p.click('[data-hs-states]');
+  await p.waitForSelector('[data-hs-lookfor="0"]');
+  assert.match(await p.textContent('[data-hs-statelist]'), /Lycanthrope\s*on now, no look yet/);
+  await p.click('[data-hs-lookfor="0"]');
+  await p.waitForSelector('.hs.is-lookmode');
+  assert.equal(await p.isVisible('[data-hs-tab="portrait"]'), false, 'the portrait is offered while making a look');
+  await p.fill('[data-hs-lookname]', 'Wolf form');
+  await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
+  await p.click('[data-hs-done]');
+  await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
+  assert.equal(p.puts.length, 1);
+  const patch = p.puts[0].fields_patch;
+  assert.deepEqual(Object.keys(patch), ['token_looks'], 'a look save touched other keys: ' + JSON.stringify(patch));
+  assert.equal(patch.token_looks.length, 1);
+  const l = patch.token_looks[0];
+  assert.equal(l.state, 'name:lycanthrope');
+  assert.equal(l.name, 'Wolf form');
+  assert.equal(l.token_image, MEDIA_ID);
+  assert.equal(l.token_framing.v, 1);
+  assert.match(await p.textContent('[data-hs-msg]'), /While Lycanthrope is on, the token shows Wolf form/);
+  assert.equal(await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL()), everyday, 'the everyday token changed');
+  assert.equal(await p.textContent('.hs-title'), 'Brother Ansel');
+  // The list now offers to change it; a preset layer is keyed by its preset.
+  await p.click('[data-hs-states]');
+  await p.waitForSelector('[data-hs-lookfor="0"]');
+  assert.equal(await p.textContent('[data-hs-lookfor="0"]'), 'Change');
+  await p.click('[data-hs-lookfor="1"]');
+  await p.waitForSelector('.hs.is-lookmode');
+  await p.click('[data-hs-done]');
+  await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
+  assert.deepEqual(p.puts[1].fields_patch.token_looks.map((x) => x.state), ['name:lycanthrope', 'drawsteel:revenant']);
+});
+
+test('a look reopens on its saved framing and picture, and Remove this look takes it out', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  p.layers = [{ name: 'Lycanthrope', source: '' }];
+  const look = { state: 'name:lycanthrope', name: 'Wolf form', token_image: MEDIA_ID, token_source: MEDIA_ID, token_framing: { v: 1, frame: 'fire', colour: '', shape: 'square', flip: false } };
+  p.saved = { token_image: MEDIA_ID, token_looks: [look, { state: 'name:other', name: 'Bat', token_image: MEDIA_ID }] };
+  await openStage(p);
+  await p.click('[data-hs-states]');
+  await p.click('[data-hs-lookfor="0"]');
+  await p.waitForSelector('.hs.is-lookmode');
+  assert.equal(await p.inputValue('[data-hs-lookname]'), 'Wolf form');
+  await p.click('[data-hs-tab="token"]');
+  await p.waitForSelector('[data-hs-tpage]');
+  await p.click('[data-hs-unlook]');
+  await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
+  assert.deepEqual(p.puts[0].fields_patch, { token_looks: [{ state: 'name:other', name: 'Bat', token_image: MEDIA_ID }] });
+});
+
+test('with nothing on the page, Looks for states says so; unsaved work is saved before making a look', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  p.layers = [];
+  p.saved = { token_image: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
+  await openStage(p);
+  await p.click('[data-hs-states]');
+  await p.waitForFunction(() => /Nothing is changing/.test(document.querySelector('[data-hs-statelist]').textContent));
+  p.layers = [{ name: 'Lycanthrope', source: '' }];
+  await p.click('[data-hs-states]');
+  await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
+  await p.click('[data-hs-states]');
+  await p.click('[data-hs-lookfor="0"]');
+  assert.equal(await p.locator('.hs.is-lookmode').count(), 0);
+  assert.match(await p.textContent('[data-hs-msg]'), /Press Done/);
+});
+
+test('a look just made reopens on its picture; with the saved looks unread, no look can be made', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  p.layers = [{ name: 'Lycanthrope', source: '' }];
+  p.saved = { token_image: MEDIA_ID, token_source: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
+  await openStage(p);
+  await p.click('[data-hs-tab="token"]');
+  await p.waitForSelector('[data-hs-tpage]');
+  await p.click('[data-hs-tab="looks"]');
+  await p.click('[data-hs-states]');
+  await p.click('[data-hs-lookfor="0"]');
+  await p.waitForSelector('.hs.is-lookmode');
+  await p.click('[data-hs-done]');
+  await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
+  assert.equal(p.puts[0].fields_patch.token_looks[0].token_source, MEDIA_ID, 'the look did not keep the picture it was cut from');
+  await p.click('[data-hs-states]');
+  await p.click('[data-hs-lookfor="0"]');
+  await p.waitForSelector('.hs.is-lookmode');
+  assert.doesNotMatch(await p.textContent('[data-hs-msg]'), /could not be opened/);
+  await p.click('[data-hs-tab="token"]');
+  await p.waitForSelector('[data-hs-tpage]');
+  // Escape with nothing unsaved goes back to the everyday token, not out.
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
+  assert.equal(await p.locator('.hs.is-open').count(), 1);
+
+  const q = await page(t, 'off');
+  q.unreadable = true;
+  q.layers = [{ name: 'Lycanthrope', source: '' }];
+  await openStage(q);
+  await q.click('[data-hs-states]');
+  await q.click('[data-hs-lookfor="0"]');
+  assert.equal(await q.locator('.hs.is-lookmode').count(), 0);
+  assert.match(await q.textContent('[data-hs-msg]'), /saved looks could not be read/);
 });
