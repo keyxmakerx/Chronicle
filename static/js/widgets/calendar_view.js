@@ -1607,6 +1607,7 @@
       this.engineSrc = config.engineSrc; // chronicle_gen.js, loaded only when an editor paints weather
       this.skyRailSrc = config.skyRailSrc; // calendar_sky_rail.js, loaded only for the owner's sky controls
       this.yearTrackSrc = config.yearTrackSrc; // calendar_year_track.js, loaded only when an editor opens Edit
+      this.moonRevealsSrc = config.moonRevealsSrc; // calendar_moon_reveals.js: a hidden moon's reveal controls, loaded when an editor opens Edit
       this.outcomeSrc = config.outcomeSrc; // calendar_outcome.js: the day-passes sheet and the card's change form, loaded when first wanted
 
       var cfgEl = $('#calendar-config', el);
@@ -7489,7 +7490,8 @@
       if (!this.mvEl.classList.contains('open')) return;
       var btn = this._mvBtn();
       btn.setAttribute('aria-expanded', 'false');
-      growClose(this.mvEl, btn);
+      var self = this;
+      growClose(this.mvEl, btn).then(function () { self._updateScrim(); });
       if (this._mvObserver) this._mvObserver.disconnect();
       this._updateScrim();
     },
