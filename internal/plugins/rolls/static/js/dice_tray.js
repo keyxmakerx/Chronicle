@@ -5,14 +5,14 @@
  * The card holds the shared game mat (every member's public rolls, each roller's dice coming in from
  * their own side) and the member's own tray, a tower or a bowl, which the rolls they make from the
  * card go through. The drawing is dice_tray_core.js; this file is the page around it: the roll
- * control, the four personal choices, and the rolls arriving from the Table.
+ * control, the personal choices, and the rolls arriving from the Table.
  *
  * Rolls arrive as the page's Table receives them (it fires chronicle:roll-made for each live roll
  * from the campaign's socket), so the card adds no route and no socket of its own. What reaches this
  * browser was already narrowed by the server to what this member may see; the core then draws only
  * the public ones.
  *
- * The four choices (level, finish, tower or bowl, Others' dice) are saved with the screen's style
+ * The choices (level, finish, mat, tower or bowl, Others' dice) are saved with the screen's style
  * prefs through dm_arrange.js, on the dock element. A page without a dock keeps them for the card's
  * life.
  */
@@ -25,9 +25,16 @@
   var DICE = [4, 6, 8, 10, 12, 20];
   var QUICK = [{ label: '2d10 + 2', c: { 10: 2 }, m: 2 }, { label: '2d10', c: { 10: 2 }, m: 0 }, { label: 'd20', c: { 20: 1 }, m: 0 }, { label: '3d6', c: { 6: 3 }, m: 0 }];
   var MAX_DICE = 10;
-  var DEFAULTS = { trayLevel: 'detailed', trayFinish: 'paper', trayShape: 'tower', trayOthers: 'on' };
+  var DEFAULTS = { trayLevel: 'detailed', trayFinish: 'paper', trayMat: 'paper', trayShape: 'tower', trayOthers: 'on' };
+  var Art = C.diceTrayArt || {};
+  // The finishes and mats come from the art, so a look added there shows up here; Paper and Style kit
+  // lead because they follow the page.
+  var FINISHES = [['paper', 'Paper'], ['kit', 'Style kit']].concat(Object.keys(Art.FINISHES || {}).map(function (k) { return [k, Art.FINISHES[k].label]; }));
+  var MAT_SETS = [['tabletop', 'Tabletop'], ['storybook', 'Storybook'], ['otherworld', 'Otherworldly']];
+  var MATS = [['paper', 'Plain']].concat(Object.keys(Art.SURFACES || {}).map(function (k) { return [k, Art.SURFACES[k].label, Art.SURFACES[k].set]; }));
+  function keys(list) { return list.map(function (c) { return c[0]; }); }
   // The saved keys and the values each may hold, so a stale or hand-edited copy cannot draw anything odd.
-  var ALLOWED = { trayLevel: ['simple', 'flat', 'detailed'], trayFinish: ['paper', 'kit'], trayShape: ['tower', 'bowl'], trayOthers: ['on', 'off'] };
+  var ALLOWED = { trayLevel: ['simple', 'flat', 'detailed'], trayFinish: keys(FINISHES), trayMat: keys(MATS), trayShape: ['tower', 'bowl'], trayOthers: ['on', 'off'] };
 
   function esc(s) { return C.escapeHtml(String(s == null ? '' : s)); }
   function seg(label, key, choices, cur) {
@@ -35,6 +42,19 @@
       '<span class="dtr-seg" role="group" aria-labelledby="dtr-l-' + key + '">' + choices.map(function (c) {
         return '<button type="button" data-dtr-set="' + key + '" data-v="' + c[0] + '" aria-pressed="' + (c[0] === cur) + '">' + esc(c[1]) + '</button>';
       }).join('') + '</span></div>';
+  }
+  // A long list of values is a picker: one control in the row, not a strip of buttons too wide for the card.
+  function pickerRow(label, key, choices, cur) {
+    var opt = function (c) { return '<option value="' + esc(c[0]) + '"' + (c[0] === cur ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; };
+    var grouped = choices.some(function (c) { return c[2]; });
+    var body = grouped
+      ? choices.filter(function (c) { return !c[2]; }).map(opt).join('') + MAT_SETS.map(function (g) {
+        var inSet = choices.filter(function (c) { return c[2] === g[0]; });
+        return inSet.length ? '<optgroup label="' + esc(g[1]) + '">' + inSet.map(opt).join('') + '</optgroup>' : '';
+      }).join('')
+      : choices.map(opt).join('');
+    return '<div class="dtr-set-row" data-dtr-row="' + key + '"><label class="dtr-lbl" for="dtr-p-' + key + '">' + esc(label) + '</label>' +
+      '<select class="dtr-pick" id="dtr-p-' + key + '" data-dtr-pick="' + key + '">' + body + '</select></div>';
   }
   function formula(counts, mod) {
     var parts = DICE.slice().reverse().filter(function (s) { return counts[s]; }).map(function (s) { return (counts[s] > 1 ? counts[s] : '') + 'd' + s; });
@@ -68,12 +88,13 @@
           '<p class="dtr-hint">Public: everyone at the table sees it. Press R here to roll, C to clear.</p></div>' +
         '<div class="dtr-set">' +
           seg('Level', 'trayLevel', [['simple', 'Simple'], ['flat', 'Flat paper'], ['detailed', 'Detailed']], kept.trayLevel) +
-          seg('Finish', 'trayFinish', [['paper', 'Paper'], ['kit', 'Style kit']], kept.trayFinish) +
+          pickerRow('Finish', 'trayFinish', FINISHES, kept.trayFinish) +
+          pickerRow('Mat', 'trayMat', MATS, kept.trayMat) +
           seg('Your tray', 'trayShape', [['tower', 'Tower'], ['bowl', 'Bowl']], kept.trayShape) +
           seg('Others’ dice', 'trayOthers', [['on', 'On'], ['off', 'Off']], kept.trayOthers) +
         '</div>';
       var stage = el.querySelector('[data-dtr-stage]'), errEl = el.querySelector('.dtr-err'), goBtn = el.querySelector('[data-dtr-go]');
-      var tray = C.diceTray.mount(stage, { level: kept.trayLevel, finish: kept.trayFinish, shape: kept.trayShape, others: kept.trayOthers !== 'off' });
+      var tray = C.diceTray.mount(stage, { level: kept.trayLevel, finish: kept.trayFinish, surface: kept.trayMat, shape: kept.trayShape, others: kept.trayOthers !== 'off' });
 
       function total() { return Object.keys(counts).reduce(function (n, k) { return n + counts[k]; }, 0); }
       function paintPool() {
@@ -90,10 +111,13 @@
         Array.prototype.forEach.call(el.querySelectorAll('[data-dtr-set]'), function (b) {
           b.setAttribute('aria-pressed', String(kept[b.getAttribute('data-dtr-set')] === b.getAttribute('data-v')));
         });
+        Array.prototype.forEach.call(el.querySelectorAll('[data-dtr-pick]'), function (p) { p.value = kept[p.getAttribute('data-dtr-pick')]; });
+        // The finish and the mat are drawn only at Detailed.
         el.querySelector('[data-dtr-row="trayFinish"]').hidden = kept.trayLevel !== 'detailed';
+        el.querySelector('[data-dtr-row="trayMat"]').hidden = kept.trayLevel !== 'detailed';
       }
       function apply() {
-        tray.setLevel(kept.trayLevel); tray.setFinish(kept.trayFinish); tray.setShape(kept.trayShape); tray.setOthers(kept.trayOthers !== 'off');
+        tray.setLevel(kept.trayLevel); tray.setFinish(kept.trayFinish); tray.setSurface(kept.trayMat); tray.setShape(kept.trayShape); tray.setOthers(kept.trayOthers !== 'off');
         paintSet();
       }
       paintPool(); paintSet();
@@ -136,6 +160,13 @@
           if (saved) saved.set(key, kept[key]);
         }
       }
+      function onPick(ev) {
+        var p = ev.target, key = p && p.getAttribute && p.getAttribute('data-dtr-pick');
+        if (!key || !ALLOWED[key] || ALLOWED[key].indexOf(p.value) < 0) return;
+        kept[key] = p.value;
+        apply();
+        if (saved) saved.set(key, kept[key]);
+      }
       // A right-click on a die button takes one away.
       function onMenu(ev) {
         var b = ev.target.closest('.dtr-die');
@@ -157,12 +188,13 @@
         if (changed) apply();
       }
       el.addEventListener('click', onClick);
+      el.addEventListener('change', onPick);
       el.addEventListener('contextmenu', onMenu);
       el.addEventListener('keydown', onKey);
       window.addEventListener('chronicle:roll-made', onRoll);
       if (dock) dock.addEventListener('dms-style', onStyle);
       el._dtr = { tray: tray, off: function () {
-        el.removeEventListener('click', onClick); el.removeEventListener('contextmenu', onMenu); el.removeEventListener('keydown', onKey);
+        el.removeEventListener('click', onClick); el.removeEventListener('change', onPick); el.removeEventListener('contextmenu', onMenu); el.removeEventListener('keydown', onKey);
         window.removeEventListener('chronicle:roll-made', onRoll);
         if (dock) dock.removeEventListener('dms-style', onStyle);
       } };
