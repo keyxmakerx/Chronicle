@@ -9,6 +9,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/importer"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
 func TestImportReview_SimilarLine(t *testing.T) {
@@ -187,5 +188,46 @@ func TestImportReview_AnswerAllFixture(t *testing.T) {
 	}
 	if string(want) != out {
 		t.Fatal("the review's markup changed; refresh test/js/fixtures/ai_import_answer_all_review.html (see the comment above this test)")
+	}
+}
+
+// The browser test test/js/ai_import_gm_tick_browser.test.mjs drives the
+// "Replace the text anyway" box and Apply's second press, so it reads this
+// fixture. Refresh it with CHRONICLE_UPDATE_FIXTURES=1 go test -run
+// GMTickFixture ./internal/plugins/ai_workspace/.
+func TestImportReview_GMTickFixture(t *testing.T) {
+	types := []entities.EntityType{{ID: 1, Name: "Character", Slug: "character"}}
+	d := ImportReviewData{
+		CampaignID:     "camp-1",
+		MarkdownSource: "---\nname: X\n---\n# X\n",
+		SummaryCounts:  ReviewSummary{Total: 3, Selectable: 3},
+		Pages: []importer.ParsedPage{
+			{Name: "Ser Aldric", Status: importer.StatusNew, FrontMatter: importer.FrontMatter{Action: importer.ActionUpdate}},
+			{Name: "The Crypt", Status: importer.StatusNew, FrontMatter: importer.FrontMatter{Action: importer.ActionUpdate}},
+			{Name: "Rope", Status: importer.StatusNew},
+		},
+		Classes: []importer.Classification{
+			{Status: importer.StatusNew, ConflictEntity: &entities.Entity{Name: "Ser Aldric"}, GMOnly: importer.GMOnlyParts{Passages: 2}, AvailableTypes: types},
+			{Status: importer.StatusNew, ConflictEntity: &entities.Entity{Name: "The Crypt"}, GMOnly: importer.GMOnlyParts{Pictures: 1}, AvailableTypes: types},
+			{Status: importer.StatusNew, ExistingType: &types[0], AvailableTypes: types},
+		},
+	}
+	out := regexp.MustCompile(`\?v=[0-9a-f]+`).ReplaceAllString(renderReview(t, d), "")
+	if strings.Count(out, "data-air-gm-tick") != 2 {
+		t.Fatalf("want two GM-only boxes, got %d", strings.Count(out, "data-air-gm-tick"))
+	}
+	path := filepath.Join("..", "..", "..", "test", "js", "fixtures", "ai_import_gm_tick_review.html")
+	if os.Getenv("CHRONICLE_UPDATE_FIXTURES") == "1" {
+		if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != out {
+		t.Fatal("the review's markup changed; refresh test/js/fixtures/ai_import_gm_tick_review.html (see the comment above this test)")
 	}
 }

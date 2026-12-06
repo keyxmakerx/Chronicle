@@ -85,6 +85,14 @@ button.air-stat:focus-visible { outline: 2px solid var(--color-accent); outline-
 
 /* A removal's "for good" tick only shows once the row is answered Yes. */
 .air-row:not(:has(.air-y input:checked)) .air-confirm { display: none; }
+/* The "Replace the text anyway" box: amber while it would skip the page,
+   quiet once ticked, outlined when Apply was pressed past it. */
+.air-gm { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: rgb(var(--color-warn-rgb) / 0.10); box-shadow: inset 3px 0 0 rgb(var(--color-warn-rgb)); color: var(--color-text-body); }
+.air-gm label { font-weight: 600; }
+.air-gm input[type="checkbox"] { width: 1.15rem; height: 1.15rem; accent-color: rgb(var(--color-warn-rgb)); }
+.air-gm:has(input:checked) { background: transparent; box-shadow: inset 3px 0 0 var(--color-border-light); color: var(--color-text-secondary); }
+.air-gm.is-asked:not(:has(input:checked)) { outline: 2px solid rgb(var(--color-warn-rgb)); outline-offset: 2px; }
+.air-row:not(:has(.air-y input:checked)) .air-gm { background: transparent; box-shadow: none; }
 .air-confirm { margin-top: 4px; font-size: 0.84rem; color: rgb(var(--color-bad-rgb)); display: flex; gap: 6px; align-items: flex-start; }
 
 .air-pill { display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--color-bg-tertiary); color: var(--color-text-secondary); margin-top: 1px; }
@@ -145,6 +153,7 @@ button.air-stat:focus-visible { outline: 2px solid var(--color-accent); outline-
 .air-savebar { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--color-border); background: var(--color-bg-secondary); box-shadow: 0 -6px 16px -8px rgb(0 0 0 / 0.12); }
 .air-count { flex: 1 1 200px; font-size: 0.88rem; color: var(--color-text-primary); min-width: 0; }
 .air-count .air-bad { color: rgb(var(--color-bad-rgb)); }
+.air-gm-held { flex-basis: 100%; order: -1; font-size: 0.84rem; color: var(--color-text-body); padding: 6px 10px; border-radius: 8px; background: rgb(var(--color-warn-rgb) / 0.12); }
 
 @media (max-width: 560px) {
   .air-row { grid-template-columns: auto minmax(0, 1fr); }
