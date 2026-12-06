@@ -125,11 +125,11 @@ func (r *drawingRepo) GetDrawing(ctx context.Context, id string) (*Drawing, erro
 // UpdateDrawing updates a drawing.
 func (r *drawingRepo) UpdateDrawing(ctx context.Context, d *Drawing) error {
 	result, err := r.db.ExecContext(ctx, `
-		UPDATE map_drawings SET points = ?, stroke_color = ?, stroke_width = ?,
+		UPDATE map_drawings SET drawing_type = ?, points = ?, stroke_color = ?, stroke_width = ?,
 			fill_color = ?, fill_alpha = ?, text_content = ?, font_size = ?,
 			rotation = ?, visibility = ?, image_id = ?, crop = ?, sort_order = ?
 		WHERE id = ?`,
-		d.Points, d.StrokeColor, d.StrokeWidth, d.FillColor, d.FillAlpha,
+		d.DrawingType, d.Points, d.StrokeColor, d.StrokeWidth, d.FillColor, d.FillAlpha,
 		d.TextContent, d.FontSize, d.Rotation, d.Visibility,
 		d.ImageID, nullableJSON(d.Crop), d.SortOrder, d.ID,
 	)

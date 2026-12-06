@@ -5683,16 +5683,8 @@ html[data-motion="off"] .manage-find { transition: none; }
 .header-sky canvas { display: block; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: reduce) { .header-sky { transition: none; } }
 :is([data-cz-reduce], [data-view-motion="calm"]) .header-sky { transition: none; }
-/* Over a picture the name and icons carry the same soft shadow, on top of the
-   shade, so a bright picture never leaves them unreadable. */
-#app-topbar:has([data-topbar-scrim]) { text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
-#app-topbar:has([data-topbar-scrim]) svg:not(:is(.bg-surface, #topbar-tray) svg) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5)); }
-#app-topbar:has([data-topbar-scrim]) :is(.bg-surface, #topbar-tray) { text-shadow: none; }
-/* Over the sky the words and icons carry a soft shadow, so they read over a
-   bright noon as well as a night; menus that open from the bar stay plain. */
-#app-topbar:has(.header-sky) { text-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
-#app-topbar:has(.header-sky) svg:not(:is(.bg-surface, #topbar-tray) svg) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4)); }
-#app-topbar:has(.header-sky) :is(.bg-surface, #topbar-tray) { text-shadow: none; }
+/* The soft shadow on the header's words and icons over a picture or the sky
+   is in topbar_shade.css. */
 
 /* The header's "+N" tray opens over the page, so it keeps the page's own ink
    rather than the light ink above. The snapshot is taken on <html>, where the
@@ -7499,6 +7491,24 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
 .ag-pop .ag-menu button:hover { background: var(--color-bg-tertiary); }
 .ag-pop .ag-menu i { width: 14px; color: var(--color-text-muted); }
 .ag-pop .ag-box { margin: 0; border: 0; background: transparent; }
+/* The map page's "Share with players": a details whose summary is the button
+   and whose list hangs under it at the right (armory map_share.templ). */
+.ms-share { position: relative; }
+.ms-share > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.ms-share > summary::-webkit-details-marker { display: none; }
+.ms-share > .ms-pop { width: min(300px, calc(100vw - 32px)); right: 0; top: calc(100% + 6px); }
+.ms-share .ag-body { padding: 4px 12px 12px; }
+.ms-count { font-size: 11.5px; color: var(--color-text-muted); }
+.ms-rows { margin-top: 6px; }
+.ms-row { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-primary); cursor: pointer; }
+.ms-row input { accent-color: var(--color-accent); }
+.ms-row .ms-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ms-row small { color: var(--color-text-muted); font-size: 11.5px; }
+.ms-has { font-size: 11px; color: var(--color-text-muted); }
+.ms-said { margin-top: 8px; font-size: 12px; color: var(--color-text-secondary); }
+.ms-quiet { border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
+.ms-quiet:hover { text-decoration: underline; }
+.ms-quiet:disabled, .ms-row input:disabled { opacity: .5; cursor: progress; }
 .ag-toast { position: fixed; z-index: 90; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 11px; background: var(--color-card-bg); color: var(--color-text-primary); border: 1px solid var(--color-border); box-shadow: 0 14px 34px -14px rgba(0,0,0,.4); font-size: 13px; animation: ag-in .28s ease-out both; }
 .ag-toast i { color: #16a34a; }
 /* A toast the server renders into a swapped fragment fades itself out, since no
@@ -7689,6 +7699,11 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .fx-chip.is-corner { left: auto; right: 12px; bottom: 12px; transform: none; }
 /* Two chips in the corner sit side by side ("Make token" and "Change"). */
 .fx-chips { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+/* A page wearing its tag's picture says so to whoever may change it; the
+   warning appears when later tags carry pictures too. */
+.standin-mark { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 2px 9px; border-radius: 999px; background: rgba(15, 15, 18, .72); color: #f1efe9; font-size: 11.5px; font-weight: 600; }
+.standin-warn { color: rgb(var(--color-warn-rgb)); cursor: help; }
+.standin-warn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
 .fx-chips .fx-chip { position: relative; transform: none; }
 /* The chips look small but answer over 32 pixels (44 on touch). */
 .fx-chips .fx-chip::before { content: ""; position: absolute; inset: -4px -3px; }
@@ -7767,9 +7782,13 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .ph-claim .btn-primary { display: inline-flex; align-items: center; gap: 7px; }
 .ph-claim .btn-primary.is-loading i { animation: ph-spin .7s linear infinite; }
 .ph-acts { display: flex; align-items: center; gap: 4px; position: relative; }
-/* The Director's quiet "Companion of…" word sits under the title row, and its
-   finder opens in the slot beneath it. */
-.ph-companion { margin: -6px 0 10px; }
+/* The Director's pet word sits on the title line in body text with a dotted
+   underline, so it reads as a control there without becoming a button; its
+   finder opens in the slot under the title line. */
+.ph-companion-word { gap: 0.35rem; min-height: 0; color: var(--color-text-body); text-decoration: underline dotted; text-decoration-color: var(--color-text-muted); white-space: nowrap; }
+.ph-companion-word:hover,
+.ph-companion-word:focus-visible { color: var(--color-accent-link, var(--color-accent)); text-decoration-style: solid; text-decoration-color: currentColor; }
+.ph-companion-word i { font-size: 0.8em; }
 #companion-slot:not(:empty) { margin: 0 0 14px; max-width: 34rem; }
 .ph-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; width: 250px; padding: 6px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-card-bg); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .35); animation: ag-pop var(--dur-standard, 200ms) var(--ease-out, ease-out) both; transform-origin: 90% 0; }
 .ph-more-menu[hidden] { display: none; }
@@ -8567,6 +8586,24 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .dark .chip-ink { color: var(--chip-d, inherit); }
 .tp-chip-remove { cursor: pointer; opacity: 0.6; margin-left: 2px; font-size: 10px; }
 .tp-chip-remove:hover { opacity: 1; }
+/* An editable chip can be picked up and moved; its picture drawer opens on a
+   click. The drawer is a quiet panel under the chips with words, not buttons. */
+.tp-chip[role="button"] { cursor: grab; touch-action: none; }
+.tp-chip[role="button"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.tp-chip[aria-expanded="true"] { box-shadow: inset 0 -2px 0 currentColor; }
+.tp-chip.is-dragging { cursor: grabbing; opacity: .85; box-shadow: var(--elev-dragged, 0 8px 24px rgba(0, 0, 0, .25)); }
+.tp-chip-pic { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; margin-left: -4px; flex: none; }
+.tp-pic-drawer { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg-secondary); }
+.tp-pic-head { display: flex; gap: 12px; align-items: flex-start; }
+.tp-pic-head > img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; }
+.tp-pic-title { font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+.tp-pic-line { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; max-width: 46ch; }
+.tp-pic-acts { display: flex; gap: 14px; margin-top: 6px; }
+.tp-pic-word { padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--color-accent-link, var(--color-accent)); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
+.tp-pic-word:hover, .tp-pic-word:focus-visible { text-decoration-color: currentColor; outline: none; }
+.tp-pic-word:disabled { opacity: .6; cursor: default; }
+@media (pointer: coarse) { .tp-pic-word { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .tp-chip.is-dragging { box-shadow: none; } }
 .tp-wrap { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tp-add-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 9999px; font-size: 12px; color: var(--color-text-secondary); border: 1px dashed var(--color-border); cursor: pointer; background: none; white-space: nowrap; }
 .tp-add-btn:hover { color: var(--color-text-primary); border-color: var(--color-text-muted); }

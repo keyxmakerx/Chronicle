@@ -15,17 +15,18 @@ import (
 // MakeWidgetMountRenderer emits, so no inline script is involved.
 // data-is-owner lets a panel offer the page's player what the system's play
 // blocks allow them (a companion's Stamina); the server still checks writes.
+// The Director's "view as player" preview mounts them as a player gets them.
 templ entitySystemPanels(cc *campaigns.CampaignContext, entity *Entity) {
 	for _, p := range systemPanelsFrom(ctx) {
-		if !p.DirectorOnly || cc.CanAuthorDmOnly() {
+		if !p.DirectorOnly || (cc.CanAuthorDmOnly() && !layouts.IsViewingAsPlayer(ctx)) {
 			<div
 				class="mt-3"
 				data-widget={ p.Widget }
 				data-campaign-id={ cc.Campaign.ID }
 				data-entity-id={ entity.ID }
 				data-system-id={ p.SystemID }
-				data-is-gm={ fmt.Sprintf("%t", cc.CanAuthorDmOnly()) }
-				data-is-owner={ fmt.Sprintf("%t", entity.IsOwnedBy(layouts.GetUserID(ctx))) }
+				data-is-gm={ fmt.Sprintf("%t", cc.CanAuthorDmOnly() && !layouts.IsViewingAsPlayer(ctx)) }
+				data-is-owner={ fmt.Sprintf("%t", entity.IsOwnedBy(layouts.GetUserID(ctx)) && !layouts.IsViewingAsPlayer(ctx)) }
 			></div>
 		}
 	}

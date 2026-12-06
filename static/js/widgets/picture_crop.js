@@ -10,7 +10,8 @@
  * Config (from data-* attributes):
  *   data-place - the saved crop, {img:{x,y,s}, fr:{x,y,w,h}} in the token
  *                maker's work units: img is the picture's centre and scale,
- *                fr the crop's centre and size.
+ *                fr the crop's centre and size. Empty when none is saved.
+ *   data-entity-id - the page, so only a Hero stage save on it moves the crop.
  */
 (function () {
   function num(v) { return typeof v === 'number' && isFinite(v); }
@@ -41,18 +42,27 @@
     return { w: pw, h: ph, x: axis(pw, W, c.x), y: axis(ph, H, c.y) };
   }
 
+  // The crop a Hero stage save on this page carries, or null when it saved no
+  // picture crop (a token-only save keeps the header as it is).
+  function savedPlace(detail, entityId) {
+    var patch = detail && detail.patch, f = patch && patch.token_framing;
+    if (!entityId || !detail || detail.entityId !== entityId || !f) return null;
+    if (typeof f === 'string') { try { f = JSON.parse(f); } catch (e) { return null; } }
+    return (f && f.picture && f.picture.place) || null;
+  }
+
   Chronicle.register('picture-crop', {
     init: function (el, config) {
       var img = el.querySelector('img');
       var place = null;
       try { place = JSON.parse(config.place || ''); } catch (e) { place = null; }
-      if (!img || !place) return;
+      if (!img) return;
       var lastW = -1, lastH = -1;
       function fit() {
         var iw = img.naturalWidth, ih = img.naturalHeight, W = el.clientWidth, H = el.clientHeight;
         if (W === lastW && H === lastH) return;
         lastW = W; lastH = H;
-        var c = cropOf(place, iw, ih);
+        var c = place && cropOf(place, iw, ih);
         if (!c || !W || !H) { img.removeAttribute('style'); el.removeAttribute('style'); return; }
         var p = layout(c, iw, ih, W, H);
         el.style.position = 'relative';
@@ -69,12 +79,24 @@
         el._pcRo = new ResizeObserver(fit);
         el._pcRo.observe(el);
       }
+      // The Hero stage announces its save on the document; the header takes
+      // the new crop at once instead of keeping the old one until a reload.
+      el._pcSaved = function (e) {
+        var next = savedPlace(e.detail, config.entityId);
+        if (!next) return;
+        place = next;
+        el.setAttribute('data-place', JSON.stringify(next));
+        refit();
+      };
+      document.addEventListener('chronicle:token-saved', el._pcSaved);
     },
     destroy: function (el) {
       if (el._pcRo) el._pcRo.disconnect();
+      if (el._pcSaved) document.removeEventListener('chronicle:token-saved', el._pcSaved);
       var img = el.querySelector('img');
       if (img && el._pcLoad) img.removeEventListener('load', el._pcLoad);
     },
+    _savedPlace: savedPlace,
     _cropOf: cropOf,
     _layout: layout
   });

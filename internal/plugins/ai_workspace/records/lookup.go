@@ -149,6 +149,8 @@ type Lookups struct {
 	Tags TagsAPI
 	// Hexes adds a hex map's hexes to its `pins` answer; nil leaves them out.
 	Hexes HexMapAPI
+	// Roads adds a map's roads to its `pins` answer; nil leaves them out.
+	Roads RoadAPI
 	// Plugged are the lookups features register themselves (aiplug),
 	// answered after the built-in ones; a `what:` both know is the
 	// built-in one's.
@@ -1562,6 +1564,13 @@ func (run *lookupRun) pins(mapName, rows string) (LookupAnswer, error) {
 			return ans, err
 		}
 		b.WriteString(hexes)
+		if run.l.Roads != nil {
+			roads, err := run.l.Roads.ListRoads(run.ctx, m.ID, run.a)
+			if err != nil {
+				return ans, err
+			}
+			b.WriteString(roadsText(m.Name, roads, pins, run.director()))
+		}
 		ans.Text = b.String()
 		return ans, nil
 	}
@@ -1628,10 +1637,11 @@ func (run *lookupRun) hexes(m MapRef, rows string) (string, error) {
 		return "", err
 	}
 	text, shown, _ := hexMapRead(m.Name, st, band)
+	settings := hexSettingsText(st)
 	if text == "" {
-		return "\n## Hexes on " + m.Name + "\n\nIt uses a hex grid and no hex is painted that you can see.\n", nil
+		return "\n## Hexes on " + m.Name + "\n\nIt uses a hex grid and no hex is painted that you can see.\n" + settings, nil
 	}
-	return fmt.Sprintf("\n## Hexes on %s (%d)\n\nThe hexes you can see, as a `hex-map` block. Send back only the lines you want to add or change, not the whole block; `#` lines are notes for you.\n\n", m.Name, shown) + text, nil
+	return fmt.Sprintf("\n## Hexes on %s (%d)\n\nThe hexes you can see, as a `hex-map` block. Send back only the lines you want to add or change, not the whole block; `#` lines are notes for you.\n\n", m.Name, shown) + text + settings, nil
 }
 
 // ---- game-system entries and players ----

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/hexsketch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
 )
@@ -256,5 +257,97 @@ func TestAIHexRead_APlayerUnderFogReadsOnlyExploredHexes(t *testing.T) {
 	got := l.Answer(context.Background(), "camp", records.Actor{UserID: "o", Role: 3}, ask)[0].Text
 	if !strings.Contains(got, "river 1,2 2,2 3,2\n") || !strings.Contains(got, `place "Lich Fen" 3,2: The lich sleeps here.`) {
 		t.Fatalf("the owner does not read the whole map:\n%s", got)
+	}
+}
+
+// hexControlStub records the layer, fog and party calls a hex-map row makes.
+type hexControlStub struct {
+	hexLayerStub
+	layerIn  *maps.UpdateHexLayerInput
+	resets   int
+	reveals  [][]maps.HexFogCell
+	explored []bool
+	partyTo  *maps.HexFogCell
+}
+
+func (s *hexControlStub) UpdateLayer(_ context.Context, _, _ string, a maps.HexActor, in maps.UpdateHexLayerInput) (*maps.HexLayerWriteResult, error) {
+	s.actor, s.layerIn = a, &in
+	return &maps.HexLayerWriteResult{}, nil
+}
+
+func (s *hexControlStub) ResetFog(context.Context, string, string, maps.HexActor) (*maps.HexWriteResult, error) {
+	s.resets++
+	return &maps.HexWriteResult{}, nil
+}
+
+func (s *hexControlStub) RevealFog(_ context.Context, _, _ string, _ maps.HexActor, cells []maps.HexFogCell, explored bool) (*maps.HexWriteResult, error) {
+	s.reveals, s.explored = append(s.reveals, cells), append(s.explored, explored)
+	return &maps.HexWriteResult{}, nil
+}
+
+func (s *hexControlStub) MoveParty(_ context.Context, _, _ string, _ maps.HexActor, to maps.HexFogCell) (*maps.PartyMoveResult, error) {
+	s.partyTo = &to
+	return &maps.PartyMoveResult{}, nil
+}
+
+func TestAIHexMapAdapter_SetSettingsKeepsTheRestOfTheGrid(t *testing.T) {
+	stored, err := maps.MergeDisplaySettings(nil, json.RawMessage(`{"grid":{"type":"hex","size":115,"strength":45},"hexes":{"art":"real"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms := &hexMapsStub{stored: &maps.Map{ID: "m", CampaignID: "camp", Name: "Imix", Display: stored}}
+	hs := &hexControlStub{}
+	across, perHex, fog, who := 20, 3, true, "owners"
+	owner := records.Actor{UserID: "u1", Role: 3}
+	err = aiHexMapAdapter{maps: ms, hexes: hs}.SetSettings(context.Background(), "camp", "m", owner,
+		records.HexSettings{Across: &across, MilesPerHex: &perHex, Fog: &fog, PartyWho: &who})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := ms.updated.DisplaySettings.Get()
+	next, err := maps.MergeDisplaySettings(stored, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := maps.ResolveDisplay(&maps.Map{Display: next}, "")
+	if got.GridType != maps.GridHex || got.GridSize != maps.HexGridSizeFor(20) || got.GridStrength != 45 {
+		t.Errorf("grid = %s %d %d, want hex %d 45: only the size changes", got.GridType, got.GridSize, got.GridStrength, maps.HexGridSizeFor(20))
+	}
+	m := &maps.Map{Display: next}
+	if m.PartyWho() != maps.PartyWhoOwners || m.HexArt() != "real" {
+		t.Errorf("party %q art %q: the party rule changes and the art stays", m.PartyWho(), m.HexArt())
+	}
+	if hs.layerIn == nil || !hs.layerIn.MilesPerHex.Present() || !hs.layerIn.FogEnabled.Present() || hs.layerIn.MilesPerDay.Present() || hs.layerIn.Art.Present() || hs.layerIn.AnchorDrawingID.Present() {
+		t.Errorf("layer update %+v, want only miles per hex and fog", hs.layerIn)
+	}
+
+	// A player's key is refused before anything is written.
+	ms.updated, hs.layerIn = nil, nil
+	if err := (aiHexMapAdapter{maps: ms, hexes: hs}).SetSettings(context.Background(), "camp", "m", records.Actor{UserID: "p", Role: 1}, records.HexSettings{Fog: &fog}); err == nil || ms.updated != nil || hs.layerIn != nil {
+		t.Errorf("a player changed settings: err %v", err)
+	}
+	// A map in another campaign is refused.
+	if err := (aiHexMapAdapter{maps: ms, hexes: hs}).SetSettings(context.Background(), "other", "m", owner, records.HexSettings{Across: &across}); err == nil {
+		t.Error("a map in another campaign took a grid change")
+	}
+}
+
+func TestAIHexMapAdapter_FogInBatchesAndParty(t *testing.T) {
+	hs := &hexControlStub{}
+	var fog []hexsketch.FogHex
+	for i := 0; i < maps.MaxFogBatch+3; i++ {
+		fog = append(fog, hexsketch.FogHex{Hex: hexsketch.Hex{Col: i % 100, Row: i / 100}, Explored: true})
+	}
+	fog = append(fog, hexsketch.FogHex{Hex: hexsketch.Hex{Col: 1, Row: 99}})
+	a := records.Actor{UserID: "u1", Role: 3}
+	ad := aiHexMapAdapter{hexes: hs}
+	if err := ad.SetFog(context.Background(), "camp", "m", a, true, fog); err != nil {
+		t.Fatal(err)
+	}
+	if hs.resets != 1 || len(hs.reveals) != 3 || len(hs.reveals[0]) != maps.MaxFogBatch || len(hs.reveals[1]) != 3 || !hs.explored[0] || hs.explored[2] {
+		t.Errorf("resets %d, batches %d %v", hs.resets, len(hs.reveals), hs.explored)
+	}
+	if err := ad.MoveParty(context.Background(), "camp", "m", a, hexsketch.Hex{Col: 4, Row: 2}); err != nil || hs.partyTo == nil || *hs.partyTo != (maps.HexFogCell{Col: 4, Row: 2}) {
+		t.Errorf("party to %v, err %v", hs.partyTo, err)
 	}
 }

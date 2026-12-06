@@ -32,6 +32,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 			@pagePinMount(cc, entity)
 			@dmOnlyTitleLabel(cc, entity)
 			@claimMarker(cc, entity, claim, ownerName)
+			@companionWord(cc, entity)
 		</div>
 		if hasMenu {
 			<div class="ph-acts">
@@ -100,6 +101,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 			</div>
 		}
 	</div>
+	@companionSlot(cc)
 	@entityPlacesLine(cc, entity)
 	if claim == claimAvailable {
 		<div class="ag-warn" role="alert" data-claim-warn style="margin:-6px 0 12px">

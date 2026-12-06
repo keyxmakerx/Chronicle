@@ -169,6 +169,32 @@ test('the level switch changes the drawing: 3D dice at Detailed, flat dice at th
   assert.deepEqual(await pg.evaluate(() => window.__sets.map((x) => x[1])), ['flat', 'simple', 'detailed'], 'each choice is saved');
 });
 
+test('the Finish and Mat pickers offer every crafted finish and mat, save the pick and show only at Detailed', { skip }, async (t) => {
+  const pg = await open(t);
+  const opts = (key) => pg.evaluate((k) => [...document.querySelectorAll('[data-dtr-pick="' + k + '"] option')].map((o) => o.value), key);
+  assert.deepEqual(await opts('trayFinish'), ['paper', 'kit', 'oak', 'stone', 'brass', 'bone']);
+  const mats = await opts('trayMat');
+  assert.equal(mats[0], 'paper', 'a plain mat comes first');
+  assert.equal(mats.length, 13, 'the plain mat and the twelve surfaces');
+  assert.deepEqual(await pg.evaluate(() => [...document.querySelectorAll('[data-dtr-pick="trayMat"] optgroup')].map((g) => g.label)), ['Tabletop', 'Storybook', 'Otherworldly']);
+
+  await pg.selectOption('[data-dtr-pick="trayFinish"]', 'brass');
+  await pg.selectOption('[data-dtr-pick="trayMat"]', 'starfield');
+  const s = await tray(pg);
+  assert.equal(s.finish, 'brass');
+  assert.equal(s.surface, 'starfield');
+  assert.deepEqual(await pg.evaluate(() => window.__sets.slice(-2)), [['trayFinish', 'brass'], ['trayMat', 'starfield']], 'both picks are saved with the screen prefs');
+
+  // Neither is drawn at Flat paper or Simple, so neither is offered there.
+  await pg.click('[data-dtr-set="trayLevel"][data-v="flat"]');
+  assert.deepEqual(await pg.evaluate(() => ['trayFinish', 'trayMat'].map((k) => document.querySelector('[data-dtr-row="' + k + '"]').hidden)), [true, true]);
+  await pg.click('[data-dtr-set="trayLevel"][data-v="detailed"]');
+  assert.deepEqual(await pg.evaluate(() => ['trayFinish', 'trayMat'].map((k) => document.querySelector('[data-dtr-row="' + k + '"]').hidden)), [false, false]);
+  // A hand-edited value is never drawn.
+  await pg.evaluate(() => { const p = document.querySelector('[data-dtr-pick="trayMat"]'); const o = document.createElement('option'); o.value = 'lava'; p.appendChild(o); p.value = 'lava'; p.dispatchEvent(new Event('change', { bubbles: true })); });
+  assert.equal((await tray(pg)).surface, 'starfield');
+});
+
 test('at Flat paper and Simple a name tag never covers its roller\'s own dice', { skip }, async (t) => {
   const pg = await open(t);
   await pg.click('[data-dtr-set="trayLevel"][data-v="flat"]');

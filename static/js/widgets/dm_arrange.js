@@ -821,10 +821,10 @@
     function onRoom() { if (st.cols === 2) api.applyOpen(); else paintBar(); }
     try { if (mq) mq.addEventListener('change', onRoom); } catch (e) { /* the next redraw catches up */ }
 
-    // The Dice tray card reads its four choices here and saves a change through the same mark and
+    // The Dice tray card reads its choices here and saves a change through the same mark and
     // flush as the surface and density, so they ride the screen's prefs to the account.
     dock._dmsTray = {
-      get: function () { return { trayLevel: P.style.trayLevel, trayFinish: P.style.trayFinish, trayShape: P.style.trayShape, trayOthers: P.style.trayOthers }; },
+      get: function () { return { trayLevel: P.style.trayLevel, trayFinish: P.style.trayFinish, trayMat: P.style.trayMat, trayShape: P.style.trayShape, trayOthers: P.style.trayOthers }; },
       set: function (key, value) {
         if (key.indexOf('tray') !== 0 || !(key in P.style)) return;
         P.style[key] = value;

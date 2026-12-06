@@ -17,6 +17,11 @@
 (function (root) {
   'use strict';
 
+  // The Dice tray's finishes and mats, as the art names them (dice_tray_art.js FINISHES and SURFACES)
+  // and the server allows them; TestTrayLooksMatchArt keeps the three lists equal.
+  var TRAY_FINISHES = ['paper', 'kit', 'oak', 'stone', 'brass', 'bone'];
+  var TRAY_MATS = ['paper', 'felt', 'leather', 'walnut', 'slate', 'parchment', 'seachart', 'vellum', 'tavern', 'starfield', 'pool', 'forge', 'moss'];
+
   var L = {
     MAX_LAYOUTS: 8,
     MAX_NAME: 40,
@@ -104,7 +109,8 @@
         density: style.density === 'compact' ? 'compact' : 'roomy',
         // The Dice tray card's own choices; the starting ones fill what is absent.
         trayLevel: ['simple', 'flat'].indexOf(style.trayLevel) >= 0 ? style.trayLevel : 'detailed',
-        trayFinish: style.trayFinish === 'kit' ? 'kit' : 'paper',
+        trayFinish: TRAY_FINISHES.indexOf(style.trayFinish) >= 0 ? style.trayFinish : 'paper',
+        trayMat: TRAY_MATS.indexOf(style.trayMat) >= 0 ? style.trayMat : 'paper',
         trayShape: style.trayShape === 'bowl' ? 'bowl' : 'tower',
         trayOthers: style.trayOthers === 'off' ? 'off' : 'on'
       }
@@ -228,6 +234,7 @@
           density: p.style.density === 'roomy' ? '' : p.style.density,
           trayLevel: p.style.trayLevel === 'detailed' ? '' : p.style.trayLevel,
           trayFinish: p.style.trayFinish === 'paper' ? '' : p.style.trayFinish,
+          trayMat: p.style.trayMat === 'paper' ? '' : p.style.trayMat,
           trayShape: p.style.trayShape === 'tower' ? '' : p.style.trayShape,
           trayOthers: p.style.trayOthers === 'on' ? '' : p.style.trayOthers
         };

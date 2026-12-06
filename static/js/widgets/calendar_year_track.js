@@ -1372,6 +1372,7 @@
     var v = this.view;
     v.eventsByMonth = {}; v.rollsByMonth = {}; v.weatherByYear = {};
     if (v.canAuthorDmOnly && v.fetchForecast) v.fetchForecast(true);
+    if (v.skyWeatherChanged) v.skyWeatherChanged();
   };
   P.reload = function () {
     var v = this.view;

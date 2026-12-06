@@ -9,6 +9,7 @@ package armory
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -148,6 +149,12 @@ type StashService interface {
 	GiveDialog(ctx context.Context, campaignID string, a Actor, characterID, itemID, query string) (*GiveDialogView, error)
 	// Give hands a character an Armory item or a map. Owner visibility only.
 	Give(ctx context.Context, campaignID string, a Actor, in GiveInput) (*GiveOutcome, error)
+	// CanShareMaps, MapShare, SetMapShare and ShareMapWithAll are the map
+	// page's Share list (map_share.go).
+	CanShareMaps(a Actor) bool
+	MapShare(ctx context.Context, campaignID string, a Actor, mapID string) (*MapShareView, error)
+	SetMapShare(ctx context.Context, campaignID string, a Actor, mapID, characterID string, on bool) (string, error)
+	ShareMapWithAll(ctx context.Context, campaignID string, a Actor, mapID string) (string, error)
 	// SetCarried sets how many of an Armory item a character carries, as a
 	// give or a take with its history line. Owner visibility only.
 	SetCarried(ctx context.Context, campaignID string, a Actor, characterID, itemID string, qty int) (*CarriedCount, error)
@@ -275,8 +282,11 @@ func (l *campaignLocks) lock(campaignID string) func() {
 
 func forbidden() error { return apperror.NewForbidden("You can't do that.") }
 
-// notFound hides whether an id exists in another campaign.
-func notFound(what string) error { return apperror.NewNotFound(what) }
+// notFound hides whether an id exists in another campaign. The message is
+// shown to the user as it is, so it is a whole sentence, never a bare noun.
+func notFound(what string) error {
+	return apperror.NewNotFound(fmt.Sprintf("That %s couldn't be found. It may have been deleted; refresh the page and try again.", what))
+}
 
 // loadCharacter returns a character-family entity in the campaign, else NotFound.
 func (s *stashService) loadCharacter(ctx context.Context, campaignID, id string) (*EntityRef, error) {

@@ -109,8 +109,6 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 			} else {
 				@claimBanner(cc, entity, entityType, claimingEnabled, ownerName, csrfToken)
 			}
-			// The Director's quiet "Companion of…" word, under either header.
-			@companionTools(cc, entity)
 			// "Link to Foundry" for the player who claimed this page. syncapi owns
 			// it and answers empty unless the campaign's Foundry world has
 			// reported its players, so this stays VTT-agnostic.
@@ -153,6 +151,7 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 			} else {
 				<!-- Dynamic layout from entity type template -->
 				if entityType != nil && len(entityType.Layout.Rows) > 0 {
+					{{ tagsSpot := !layoutHasBlock(entityType.Layout, "tags") }}
 					for _, row := range entityType.Layout.Rows {
 						if row.Kind == "tiles" {
 							@entityTileSection(row, cc, entity, entityType, showAttributes, csrfToken)
@@ -162,11 +161,21 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 									<div class={ entityColSpan(col.Width) } data-page-col>
 										for _, block := range col.Blocks {
 											@entityBlock(block, cc, entity, entityType, showAttributes, csrfToken)
+											// A layout made before tags were part of
+											// it still gets them, under the title.
+											if tagsSpot && block.Type == "title" {
+												@blockTags(cc, entity, csrfToken)
+											}
 										}
 									</div>
 								}
 							</div>
 						}
+					}
+					if tagsSpot && !layoutHasBlock(entityType.Layout, "title") {
+						<div class="mb-4 md:mb-6">
+							@blockTags(cc, entity, csrfToken)
+						</div>
 					}
 				} else {
 					<!-- Fallback: default two-column layout if no layout defined -->
@@ -321,6 +330,7 @@ templ blockTitle(cc *campaigns.CampaignContext, entity *Entity, csrfToken string
 					@entityFavoriteButton(cc, entity)
 					@pagePinMount(cc, entity)
 					@dmOnlyTitleLabel(cc, entity)
+					@companionWord(cc, entity)
 					// "Show in Foundry" for NPC pages. foundry_vtt owns it and
 					// answers empty for anything else, so this stays VTT-agnostic.
 					if cc.CanAuthorDmOnly() {
@@ -340,6 +350,7 @@ templ blockTitle(cc *campaigns.CampaignContext, entity *Entity, csrfToken string
 						@pageEditorPen("header", "Edit the name and details")
 					}
 				</div>
+				@companionSlot(cc)
 				@pageMoonChips(cc)
 				// Aliases ("aka") sit under the name they are alternatives to.
 				// In the page editor they are changed on the header's sheet.
@@ -411,7 +422,7 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 	// A viewer who can't add a picture gets no empty frame: on a phone it pushed
 	// the stats they came for a screen further down.
 	{{ canChange := canChangeOwnPage(ctx, cc, entity) }}
-	if (entity.ImagePath != nil && *entity.ImagePath != "") || canChange {
+	if entity.HasPicture() || entity.StandIn != nil || canChange {
 		<div class={ "card cb-card overflow-hidden p-0", templ.KV("era-settle", eraViewOf(ctx).Open()) }>
 			if entity.ImagePath != nil && *entity.ImagePath != "" {
 				if canChange {
@@ -422,7 +433,7 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 						data-upload-url="/media/upload"
 						data-csrf-token={ csrfToken }
 					>
-						@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity))
+						@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity), entity.ID)
 						if showsTokenMaker(entityType, entity) {
 							<div class="fx-chips">
 								<button
@@ -444,8 +455,10 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 						@eraPictureLabel()
 					</div>
 				} else {
-					@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity))
+					@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity), entity.ID)
 				}
+			} else if entity.StandIn != nil {
+				@standInPicture(cc, entity, canChange, csrfToken)
 			} else {
 				if canChange {
 					// The whole box is one real button (data-pick), so Tab and
@@ -467,6 +480,39 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 				}
 			}
 		</div>
+	}
+}
+
+// standInPicture is a page with no picture of its own wearing its tag's
+// picture. Whoever may change the picture sees where it comes from, a warning
+// when later tags carry pictures too, and a word to add the page's own.
+templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bool, csrfToken string) {
+	if canChange {
+		<div
+			class="relative"
+			data-widget="image-upload"
+			data-endpoint={ widgetEndpoint(ctx, cc.Campaign.ID, entity.ID, "image") }
+			data-upload-url="/media/upload"
+			data-csrf-token={ csrfToken }
+			data-standin
+		>
+			<img src={ layouts.MediaURL(ctx, entity.StandIn.ImagePath) } alt={ entity.Name } class="w-full h-56 object-cover"/>
+			<span class="standin-mark">
+				From the tag { entity.StandIn.Tag }
+				if len(entity.StandIn.Others) > 0 {
+					<i
+						class="fa-solid fa-triangle-exclamation standin-warn"
+						role="img"
+						aria-label={ standInWarning(entity.StandIn) }
+						title={ standInWarning(entity.StandIn) }
+						tabindex="0"
+					></i>
+				}
+			</span>
+			<button type="button" class="fx-chip is-corner" data-pick aria-label="Add a picture of its own"><i class="fa-solid fa-camera word-ic"></i> Add its own</button>
+		</div>
+	} else {
+		<img src={ layouts.MediaURL(ctx, entity.StandIn.ImagePath) } alt={ entity.Name } class="w-full h-56 object-cover"/>
 	}
 }
 

@@ -33,7 +33,7 @@ a676d711de88  internal/plugins/crafting/static/js/crafting_lib.js  crafting
 9026584998ec  internal/plugins/crafting/static/css/crafting.css  crafting
 eed01b5e6662  internal/plugins/crafting/static/css/spoils.css  crafting
 3f176a43fca6  internal/plugins/rolls/static/js/dice_tray_art.js  dice
-8af5c910d827  internal/plugins/rolls/static/js/dice_tray_core.js  dice
+837551f7c8a5  internal/plugins/rolls/static/js/dice_tray_core.js  dice
 cdf1420f8a14  static/js/fx/core.js  effects
 d6284dbe8687  static/js/fx/score.js  effects
 7b46f9e94401  static/js/fx/bodies.js  effects

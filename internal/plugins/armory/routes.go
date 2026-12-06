@@ -92,6 +92,11 @@ func RegisterRoutes(e *echo.Echo, h *Handler, th *TransactionHandler, ih *Instan
 	// visibility enforced in the service.
 	cg.GET("/armory/give", sh.GiveDialog, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/armory/give", sh.Give, campaigns.RequireRole(campaigns.RolePlayer))
+	// The map page's Share list: Player+ at the route, Owner visibility in
+	// the service; the button answers empty for anyone else.
+	cg.GET("/armory/maps/:mid/share-button", sh.MapShareButton, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.GET("/armory/maps/:mid/share", sh.MapShare, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.POST("/armory/maps/:mid/share", sh.SetMapShare, campaigns.RequireRole(campaigns.RolePlayer))
 	// Paying coins onto a character's sheet (quest rewards): Owner
 	// visibility enforced in the service, as for a give.
 	cg.POST("/armory/pay", sh.Pay, campaigns.RequireRole(campaigns.RolePlayer))

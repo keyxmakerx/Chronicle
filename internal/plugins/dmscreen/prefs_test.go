@@ -6,6 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -457,6 +460,8 @@ func TestPrefsTrayStyle(t *testing.T) {
 		{"the starting values are not stored", `{"style":{"trayLevel":"detailed","trayFinish":"paper","trayShape":"tower","trayOthers":"on"}}`, Style{}},
 		{"every other value is kept", `{"style":{"trayLevel":"flat","trayFinish":"kit","trayShape":"bowl","trayOthers":"off"}}`, Style{TrayLevel: "flat", TrayFinish: "kit", TrayShape: "bowl", TrayOthers: "off"}},
 		{"simple is kept", `{"style":{"trayLevel":"simple"}}`, Style{TrayLevel: "simple"}},
+		{"a plain mat is not stored", `{"style":{"trayMat":"paper"}}`, Style{}},
+		{"a crafted finish and a mat are kept", `{"style":{"trayFinish":"brass","trayMat":"starfield"}}`, Style{TrayFinish: "brass", TrayMat: "starfield"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -473,5 +478,63 @@ func TestPrefsTrayStyle(t *testing.T) {
 	// PUT takes.
 	if _, err := mergePrefs(ScreenPrefs{}, decodeInput(t, `{"style":{"trayLevel":"ultra"}}`)); errCode(err) != http.StatusBadRequest {
 		t.Errorf("unknown level: want 400, got %v", err)
+	}
+	if _, err := mergePrefs(ScreenPrefs{}, decodeInput(t, `{"style":{"trayMat":"lava"}}`)); errCode(err) != http.StatusBadRequest {
+		t.Errorf("unknown mat: want 400, got %v", err)
+	}
+}
+
+// The finishes and mats the server stores are exactly the ones the tray's art
+// draws (FINISHES and SURFACES in dice_tray_art.js) and the screen's prefs
+// keep (dm_layout.js), so a look added to the art can be saved and one the art
+// lost cannot be.
+func TestTrayLooksMatchArt(t *testing.T) {
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	art := read("../rolls/static/js/dice_tray_art.js")
+	block := func(name string) []string {
+		start := strings.Index(art, "var "+name+" = {")
+		if start < 0 {
+			t.Fatalf("no %s in dice_tray_art.js", name)
+		}
+		end := strings.Index(art[start:], "\n};")
+		var out []string
+		for _, m := range regexp.MustCompile(`(?m)^  (\w+): \{ label`).FindAllStringSubmatch(art[start:start+end], -1) {
+			out = append(out, m[1])
+		}
+		return out
+	}
+	layout := read("../../../static/js/widgets/dm_layout.js")
+	jsList := func(name string) []string {
+		m := regexp.MustCompile(`var ` + name + ` = \[([^\]]*)\]`).FindStringSubmatch(layout)
+		if m == nil {
+			t.Fatalf("no %s in dm_layout.js", name)
+		}
+		var out []string
+		for _, q := range regexp.MustCompile(`'(\w+)'`).FindAllStringSubmatch(m[1], -1) {
+			out = append(out, q[1])
+		}
+		return out
+	}
+	finishes := append([]string{"paper", "kit"}, block("FINISHES")...)
+	mats := append([]string{"paper"}, block("SURFACES")...)
+	for _, c := range []struct {
+		name            string
+		art, js, goList []string
+	}{
+		{"finishes", finishes, jsList("TRAY_FINISHES"), prefsTrayFinishs[1:]},
+		{"mats", mats, jsList("TRAY_MATS"), prefsTrayMats[1:]},
+	} {
+		if !reflect.DeepEqual(c.art, c.goList) {
+			t.Errorf("%s: server allows %v, art draws %v", c.name, c.goList, c.art)
+		}
+		if !reflect.DeepEqual(c.art, c.js) {
+			t.Errorf("%s: dm_layout.js keeps %v, art draws %v", c.name, c.js, c.art)
+		}
 	}
 }

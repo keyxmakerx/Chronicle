@@ -6,12 +6,18 @@
 
 package entities
 
-import "github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+import (
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// The Director's "view as player" preview seeds what a player who doesn't
+// own the page would get, so GM-only and owner-only values are left out.
 
 templ blockCharacterSurface(cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType, csrfToken, userID string) {
 	<div
 		class="cs-character-surface"
 		data-widget="dynamic-surface"
-		data-surface-schema={ CharacterSurfaceSchemaJSON(entity, entityType, cc.Campaign.ID, csrfToken, canWriteDescription(ctx, cc, entity), cc.CanAuthorDmOnly(), entity.IsOwnedBy(userID), surfacePictureEndpoint(ctx, cc, entity)) }
+		data-surface-schema={ CharacterSurfaceSchemaJSON(entity, entityType, cc.Campaign.ID, csrfToken, canWriteDescription(ctx, cc, entity) && !layouts.IsViewingAsPlayer(ctx), cc.CanAuthorDmOnly() && !layouts.IsViewingAsPlayer(ctx), entity.IsOwnedBy(userID) && !layouts.IsViewingAsPlayer(ctx), surfacePictureEndpoint(ctx, cc, entity)) }
 	></div>
 }

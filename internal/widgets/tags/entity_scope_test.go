@@ -28,6 +28,10 @@ func (s scopeTagService) SetEntityTagsVisible(_ context.Context, entityID, _ str
 	return nil
 }
 
+func (s scopeTagService) SetEntityTagsOrdered(ctx context.Context, entityID, campaignID string, ids []int, dm bool) error {
+	return s.SetEntityTagsVisible(ctx, entityID, campaignID, ids, dm)
+}
+
 func (s scopeTagService) GetEntityTags(_ context.Context, _ string, _ bool) ([]Tag, error) {
 	return []Tag{}, nil
 }

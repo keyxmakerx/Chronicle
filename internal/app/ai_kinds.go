@@ -211,6 +211,7 @@ func aiLookups(d *aiDeps, reg *records.Registry) *records.Lookups {
 		FolderTree: aiFoldersAdapter{folders: d.Folders, types: d.Entities},
 		Maps:       aiMapsAdapter{d.Maps},
 		Hexes:      aiHexMapAdapter{maps: d.Maps, hexes: d.Hexes},
+		Roads:      aiRoadAdapter{drawings: d.Drawings},
 		Pages:      d.Entities,
 		Rels:       d.Relations,
 		Notes:      d.Notes,
@@ -471,6 +472,7 @@ func init() {
 			records.PinKind{Svc: aiMapsAdapter{d.Maps}, Entities: d.Entities},
 			records.MapSketchKind{Svc: aiMapSketchAdapter{maps: d.Maps, drawings: d.Drawings}, Pins: aiMapsAdapter{d.Maps}},
 			records.HexMapKind{Svc: aiHexMapAdapter{maps: d.Maps, hexes: d.Hexes}, Maps: aiMapsAdapter{d.Maps}},
+			records.MapRoadKind{Svc: aiRoadAdapter{drawings: d.Drawings}, Maps: aiMapsAdapter{d.Maps}},
 			records.NoteKind{Svc: d.Notes, Entities: d.Entities, Access: d.NoteAccess},
 		}
 		if d.PlayerNotes != nil {
@@ -561,7 +563,7 @@ func aiFeatureGate(addons aiAddonChecker) func(ctx context.Context, campaignID s
 			out[cutscenes.KindName] = "Cut scenes"
 		}
 		if off("maps") {
-			out["map"], out["hex-map"], out["pin"] = "Maps", "Maps", "Maps"
+			out["map"], out["hex-map"], out["road"], out["pin"] = "Maps", "Maps", "Maps", "Maps"
 		}
 		if off(entity_notes.AddonSlug) {
 			out[records.KindPlayerNote] = "Player Notes"

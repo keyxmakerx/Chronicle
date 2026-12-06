@@ -114,15 +114,16 @@
   }
   // The shown day's own weather reading, or null. A day's reading wins over
   // the calendar's current weather; a server without day weather, or any
-  // failure, just leaves the current weather in charge.
-  function fetchDayWeather(cid, calid, cal) {
+  // failure, just leaves the current weather in charge. onFail, when given,
+  // is what a failure resolves to instead of null.
+  function fetchDayWeather(cid, calid, cal, onFail) {
     var y = cal.current_year, m = cal.current_month, d = cal.current_day;
     return getJSON('/campaigns/' + encodeURIComponent(cid) + '/calendars/' + encodeURIComponent(calid) + '/weather/days?year=' + y + '&month=' + m)
       .then(function (days) {
         days = Array.isArray(days) ? days : (days && days.data) || [];
         for (var i = 0; i < days.length; i++) if (days[i] && days[i].year === y && days[i].month === m && days[i].day === d) return days[i];
         return null;
-      }, function () { return null; });
+      }, function () { return onFail === undefined ? null : onFail; });
   }
   function hashSeed(s) { s = String(s || ''); var v = 0; for (var i = 0; i < s.length; i++) v = (v * 131 + s.charCodeAt(i)) >>> 0; return v || 1; }
 
@@ -608,6 +609,23 @@
     catch (e) { /* a private window: not remembered */ }
   }
 
+  // When the browser struggles with the moving sky, the sky folds itself away
+  // and, for the rest of the visit, opens only as a still picture. The verdict
+  // lives in sessionStorage, not beside the player's own fold choice, so a bad
+  // evening never hides the sky for good. Firefox tells a page nothing about
+  // its memory, so slow frames are the signal there (memory pressure shows as
+  // garbage-collection pauses); where the browser does report its JS heap, a
+  // heap close to its limit counts as well.
+  var TROUBLE_KEY = 'chronicle.calendar.sky.still';
+  var TROUBLE = { WINDOW: 60, SLOW_MS: 40, STALL_MS: 250, STALLS: 3, GAP_MS: 400, GAPS: 5, HEAP: .85, HEAP_EVERY_MS: 20000 };
+  function readTrouble() { try { return window.sessionStorage.getItem(TROUBLE_KEY) || ''; } catch (e) { return ''; } }
+  function writeTrouble(why) { try { window.sessionStorage.setItem(TROUBLE_KEY, why); } catch (e) { /* not remembered */ } }
+  function troubleTitle(why) { return 'Fold or open the sky. It is held still for this visit because this browser was struggling (' + why + ').'; }
+  function heapNearLimit() {
+    var m = window.performance && performance.memory;
+    return !!(m && m.jsHeapSizeLimit && m.usedJSHeapSize / m.jsHeapSizeLimit > TROUBLE.HEAP);
+  }
+
   // Opening springs with a little give; closing is critically damped and
   // stiffer, so it settles sooner without passing its mark.
   function spring(sp, dt, opening) {
@@ -648,17 +666,20 @@
     this.rm = reducedMotion();
     this.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     this.model = null; this.pace = 0; this.tmo = 0; this.W = 0; this.H = 0; this.raf = 0; this.lastT = 0; this.onScreen = true;
-    var open = !readFolded();
+    this.trouble = readTrouble();
+    this.frames = []; this.stalls = 0; this.gaps = 0; this.heapAt = 0;
+    var open = !readFolded() && !this.trouble;
     this.S = { target: open ? 1 : 0, e: open ? 1 : 0, v: 0, on: false, layout: open, fade: 1, lastE: open ? 1 : 0 };
     this.wrap.classList.toggle('open', open);
     this.chip.setAttribute('aria-expanded', String(open));
+    if (this.trouble) this.chip.title = troubleTitle(this.trouble);
     this._tick = function (tMs) { self.tick(tMs); };
     this._click = function () { self.fold(!self.S.layout); };
     this._vis = function () { self.kick(); };
     // Back from rest: start drawing again.
     if (window.MotionRest) window.MotionRest.onWake(this._vis);
     // The painted sky becoming ready, or giving way to the basic one, repaints.
-    this._glChange = function () { if (self.S.layout && !self.S.on) self.paint(clock(), 0, self.H); self.kick(); };
+    this._glChange = function () { self.frames = []; self.stalls = 0; if (self.S.layout && !self.S.on) self.paint(clock(), 0, self.H); self.kick(); };
     if (window.SkyGL) window.SkyGL.onChange(this._glChange);
     this.chip.addEventListener('click', this._click);
     document.addEventListener('visibilitychange', this._vis);
@@ -698,11 +719,21 @@
     if (same && this._wxDay === day) return;
     this._wxDay = day;
     var tok = this._wxTok = (this._wxTok || 0) + 1;
-    if (this.o.campaignId && this.o.calendarId) fetchDayWeather(this.o.campaignId, this.o.calendarId, cal).then(function (w) {
-      if (tok !== self._wxTok || !self.model || JSON.stringify(w) === JSON.stringify(self.model.dayWeather)) return;
+    // A failed read keeps the reading the day already has.
+    var failed = {};
+    if (this.o.campaignId && this.o.calendarId) fetchDayWeather(this.o.campaignId, this.o.calendarId, cal, failed).then(function (w) {
+      if (w === failed || tok !== self._wxTok || !self.model || JSON.stringify(w) === JSON.stringify(self.model.dayWeather)) return;
       self.model.dayWeather = w;
       self.redraw();
     });
+  };
+  // Reads the shown day's weather again, for a page that has just saved
+  // weather: setDay keeps a day's reading, so without this the sky shows the
+  // old weather until a reload. The new weather rolls in like any change.
+  Dock.prototype.refreshWeather = function () {
+    if (this.destroyed || !this.model) return;
+    this._wxDay = null;
+    this.setDay(this.model.calendar, this.model.todayEvents);
   };
   // Re-reads the model into the chip, the pace and (when it rests open) the sky.
   Dock.prototype.redraw = function () {
@@ -758,7 +789,8 @@
     if (st.alt > -.02) up.sun = true;
     return up;
   };
-  Dock.prototype.fold = function (open) {
+  // auto: the sky folding itself, which leaves the player's own choice alone.
+  Dock.prototype.fold = function (open, auto) {
     var S = this.S, target = open ? 1 : 0;
     if (target === S.target && (S.on || S.e === target)) return;
     if (this.o.before) this.o.before();
@@ -766,15 +798,45 @@
     // The first frame: the room changes at once; transforms hold everything where it was.
     this.wrap.classList.toggle('open', open); S.layout = open;
     this.chip.setAttribute('aria-expanded', String(open));
-    writeFolded(!open);
-    var travel = !this.rm && !document.hidden && (!this.o.travel || this.o.travel());
+    if (!auto) writeFolded(!open);
+    // A browser already struggling is not asked to run the fold's frames too.
+    var travel = !this.rm && !this.trouble && !document.hidden && (!this.o.travel || this.o.travel());
     if (travel) S.on = true;
     else { S.e = target; S.v = 0; S.on = false; S.fade = open && this.rm ? 0 : 1; }
     this.measure();
     this.geo = cardGeo(this.card);
     this.apply(clock());
     this.kick();
-    if (this.o.say) this.o.say(open ? 'Sky open' : 'Sky folded into its chip');
+    if (this.o.say) this.o.say(open ? (this.trouble ? 'Sky open, held still' : 'Sky open') : 'Sky folded into its chip');
+  };
+  // Moving frames are watched for trouble: how long a paint takes, how long
+  // the browser leaves between frames, and the heap where it is reported.
+  Dock.prototype.watch = function (paintMs, gapMs) {
+    if (this.trouble) return;
+    this.stalls = paintMs > TROUBLE.STALL_MS ? this.stalls + 1 : 0;
+    if (this.stalls >= TROUBLE.STALLS) return this.struggling('slow frames');
+    this.gaps = gapMs > TROUBLE.GAP_MS ? this.gaps + 1 : 0;
+    if (this.gaps >= TROUBLE.GAPS) return this.struggling('long pauses');
+    this.frames.push(paintMs); if (this.frames.length > TROUBLE.WINDOW) this.frames.shift();
+    if (this.frames.length === TROUBLE.WINDOW) {
+      var sum = 0; this.frames.forEach(function (v) { sum += v; });
+      if (sum / TROUBLE.WINDOW > TROUBLE.SLOW_MS) return this.struggling('slow frames');
+    }
+    var now = performance.now();
+    if (now - this.heapAt > TROUBLE.HEAP_EVERY_MS) { this.heapAt = now; if (heapNearLimit()) return this.struggling('memory'); }
+  };
+  // The sky stops moving for the rest of the visit and folds into its chip;
+  // pressing the chip still opens it, as one still picture.
+  Dock.prototype.struggling = function (why) {
+    if (this.trouble || this.destroyed) return;
+    this.trouble = why;
+    writeTrouble(why);
+    this.chip.title = troubleTitle(why);
+    if (window.console) console.warn('[sky] the moving sky was put away: ' + why);
+    var said = this.o.say;
+    if (this.S.layout) { this.o.say = null; try { this.fold(false, true); } finally { this.o.say = said; } }
+    else this.kick();
+    if (said) said('The sky was folded away because this browser was struggling. Press Sky to see it still.');
   };
   Dock.prototype.apply = function (t) {
     var S = this.S, H = this.H, e = S.e, card = this.card, fol = this.o.followers ? this.o.followers() : [];
@@ -799,18 +861,22 @@
   };
   Dock.prototype.tick = function (tMs) {
     this.raf = 0;
-    var S = this.S, dt = this.lastT ? Math.min(.05, (tMs - this.lastT) / 1000) : 1 / 60, t = clock();
+    var S = this.S, gap = this.lastT ? tMs - this.lastT : 0, dt = gap ? Math.min(.05, gap / 1000) : 1 / 60, t = clock();
     this.lastT = tMs;
     if (S.on || S.fade < 1) {
       if (S.fade < 1) S.fade = Math.min(1, S.fade + dt / .18);
       // The frame a spring settles in is applied too, so the rest state lands.
       if (S.on) spring(S, dt, S.target === 1);
       this.apply(t);
-    } else if (this.pace && S.layout) { this.looping = true; this.paint(t, 0, this.H); this.looping = false; }
+    } else if (this.pace && S.layout) {
+      var t0 = performance.now();
+      this.looping = true; this.paint(t, 0, this.H); this.looping = false;
+      this.watch(performance.now() - t0, gap);
+    }
     this.kick();
   };
   Dock.prototype.kick = function () {
-    var S = this.S, self = this, live = !document.hidden && !this.rm && S.layout && this.onScreen && !resting();
+    var S = this.S, self = this, live = !document.hidden && !this.rm && !this.trouble && S.layout && this.onScreen && !resting();
     var want = !document.hidden && (S.on || S.fade < 1 || (live && this.pace === 2));
     if (want) { if (this.tmo) { clearTimeout(this.tmo); this.tmo = 0; } if (!this.raf) this.raf = requestAnimationFrame(this._tick); return; }
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
@@ -843,7 +909,7 @@
     this.card.style.transform = ''; this.card.style.clipPath = ''; this.card.classList.remove('moving');
     (this.o.followers ? this.o.followers() : []).forEach(function (el) { el.style.transform = ''; });
   };
-  window.SkyPane = { Dock: Dock, paneHeight: paneHeight, spring: spring, FOLD_KEY: FOLD_KEY };
+  window.SkyPane = { Dock: Dock, paneHeight: paneHeight, spring: spring, FOLD_KEY: FOLD_KEY, TROUBLE_KEY: TROUBLE_KEY, TROUBLE: TROUBLE };
   // The pieces another sky (the header's Sky background) draws with, so it
   // shows the same sky as the pane: the same state, painters, pace and words.
   window.SkyPane.Scene = {

@@ -1006,3 +1006,25 @@ test('removing the art canvas cancels a redraw and the swap tolerates a missing 
   assert.match(drop[1], /cancelPass\(\)/);
   assert.match(src, /artPass\.done = function \(\) \{\s*if \(direct \|\| !artCv \|\| !artBack\) return;/);
 });
+
+test('the Size steps run from big hexes to small, each a valid grid size that reads back as its count', () => {
+  let last = Infinity;
+  H.SIZE_STEPS.forEach((n, i) => {
+    const size = H.gridSizeFor(n);
+    assert.ok(size >= 10 && size <= 300, `step ${n} gives ${size}, outside the settings sheet's range`);
+    assert.ok(size < last, 'each step gives smaller hexes than the one before');
+    last = size;
+    assert.equal(H.acrossFor(size), n);
+    assert.equal(H.sizeStepFor(size), i);
+    // A picture this many hexes across fits within one hex of the count.
+    const g = H.anchoredGeometry(size, 1000, 700);
+    assert.ok(Math.abs(g.cols - n) <= 1, `step ${n} lays ${g.cols} across`);
+  });
+});
+
+test('a size set in the settings sheet lands the slider on the nearest step', () => {
+  assert.equal(H.sizeStepFor(300), 0);
+  assert.equal(H.sizeStepFor(10), H.SIZE_STEPS.length - 1);
+  assert.equal(H.SIZE_STEPS[H.sizeStepFor(50)], 25);
+  assert.equal(H.SIZE_STEPS[H.sizeStepFor(41)], 30);
+});

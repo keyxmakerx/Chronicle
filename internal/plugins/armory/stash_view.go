@@ -4,6 +4,7 @@
 package armory
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -360,4 +361,49 @@ func logEntryClass(e LogEntry) string {
 		return "hl-ev hl-note"
 	}
 	return "hl-ev"
+}
+
+// mapShareURL is the map page's share list for one map.
+func mapShareURL(campaignID, mapID string) string {
+	return "/campaigns/" + campaignID + "/armory/maps/" + url.PathEscape(mapID) + "/share"
+}
+
+// mapShareVals is what one tick posts: the character and whether it should
+// now hold the map.
+func mapShareVals(characterID string, on bool) string {
+	b, _ := json.Marshal(map[string]string{"character_id": characterID, "on": boolDigitStr(on)})
+	return string(b)
+}
+
+func boolDigitStr(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
+// mapShareLabel names a tick for a screen reader: the character, their
+// player, and what pressing it does.
+func mapShareLabel(r MapShareRow) string {
+	who := r.Name
+	if r.Player != "" {
+		who += " (" + r.Player + ")"
+	}
+	if r.Holds {
+		return who + " has this map. Untick to take it back."
+	}
+	return "Give this map to " + who
+}
+
+// unclaimedLine explains the characters the share list leaves out.
+func unclaimedLine(n int) string {
+	if n == 1 {
+		return "1 character has no player, so it isn't listed: a map given to it would show to nobody."
+	}
+	return fmt.Sprintf("%d characters have no player, so they aren't listed: a map given to them would show to nobody.", n)
+}
+
+// mapShareDone shuts the share list.
+func mapShareDone() templ.ComponentScript {
+	return inlineOnClick("armory_mapShareDone", `(function(b){var d=b.closest('details');if(d){d.open=false;var s=d.querySelector('summary');if(s)s.focus();}})(this)`)
 }

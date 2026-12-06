@@ -510,6 +510,8 @@ Chronicle.register('attributes', {
         // shown is how a field reads when that isn't its stored value: a
         // link's page name, a rule's result, a local word.
         var sh = shownOf(field.key);
+        // hidden is a value only tools read, such as a token's media id.
+        if (sh && sh.hidden) return;
         var blank = sh ? !sh.text : (val === undefined || val === null || val === '');
         if (blank && !marked) return;
 
