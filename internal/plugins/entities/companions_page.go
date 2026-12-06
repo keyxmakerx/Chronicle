@@ -63,3 +63,9 @@ func companionClaimText(c pageCompanion, owned bool) string {
 		return possessive(c.HeroName) + " companion"
 	}
 }
+
+// closeCompanionPanel empties the panel's slot and returns focus to the word
+// that opened it. It lives on the button rather than in page_header.js so the
+// Director-only panel adds nothing to the script every page loads.
+var closeCompanionPanel = inlineHandler("companion_close",
+	`(function(){var s=document.getElementById('companion-slot'),o=document.querySelector('[data-companion-open]');if(s)s.innerHTML='';if(o)o.focus();})()`)

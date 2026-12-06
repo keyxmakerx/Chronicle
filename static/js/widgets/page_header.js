@@ -80,17 +80,6 @@
     if (H.nameFold) H.nameFold(trigger);
   };
 
-  // ---- The Director's companion panel ----
-
-  // The panel is fetched into #companion-slot by the "Companion of…" word;
-  // closing only empties the slot, and focus returns to the word.
-  H.closeCompanion = function () {
-    var slot = document.getElementById('companion-slot');
-    if (slot) slot.innerHTML = '';
-    var open = document.querySelector('[data-companion-open]');
-    if (open) open.focus();
-  };
-
   // ---- Delete's inline confirm ----
 
   H.askDelete = function (el) {
