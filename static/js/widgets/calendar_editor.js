@@ -178,6 +178,8 @@
       self._decorateGrid();
       if (view.mvEl.classList.contains('open')) view._refreshMv();
     };
+    // A failed fetch is tried again the next time Edit opens.
+    s.onerror = function () { self._rvWait = null; s.remove(); };
     document.head.appendChild(s);
   };
 
