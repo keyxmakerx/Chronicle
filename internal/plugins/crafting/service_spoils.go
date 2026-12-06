@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/systems"
@@ -626,8 +627,16 @@ func (s *service) FightEnded(ctx context.Context, campaignID string, v Viewer, f
 	if err != nil {
 		return nil, err
 	}
-	items := map[string]*EntityInfo{}
 	now := s.now()
+	// An id that can't be an encounter's is treated as none.
+	if f.EncounterID = strings.TrimSpace(f.EncounterID); len(f.EncounterID) > 36 {
+		f.EncounterID = ""
+	}
+	already, err := s.fightAgain(ctx, campaignID, f.EncounterID, now)
+	if err != nil {
+		return nil, err
+	}
+	items := map[string]*EntityInfo{}
 	var spoils []Spoil
 	full := false
 	for _, c := range f.Creatures {
@@ -643,6 +652,18 @@ func (s *service) FightEnded(ctx context.Context, campaignID string, v Viewer, f
 			out.Lines = append(out.Lines, c.Name+" wasn’t down, so it left nothing.")
 			continue
 		}
+		down := c.Down
+		if had := already[c.PageID]; had > 0 {
+			// This encounter already dropped some of these, ended on the
+			// other side: only copies past those drop now.
+			used := min(had, down)
+			already[c.PageID] -= used
+			down -= used
+			if down == 0 {
+				out.Lines = append(out.Lines, c.Name+"’s spoils from this fight are already in the tray.")
+				continue
+			}
+		}
 		copied, err := s.spoilLines(ctx, campaignID, lines, items)
 		if err != nil {
 			return nil, err
@@ -651,7 +672,7 @@ func (s *service) FightEnded(ctx context.Context, campaignID string, v Viewer, f
 			out.Lines = append(out.Lines, c.Name+"’s drop list has no items left, so it left nothing.")
 			continue
 		}
-		n := min(c.Down, maxSpoilCopies)
+		n := min(down, maxSpoilCopies)
 		if room < n*len(copied) {
 			full = true
 			n = room / len(copied)
@@ -666,7 +687,7 @@ func (s *service) FightEnded(ctx context.Context, campaignID string, v Viewer, f
 		}
 		for i := 0; i < n; i++ {
 			spoils = append(spoils, Spoil{ID: s.newID(), PageID: c.PageID, PageName: name, Copy: i + 1, Copies: n,
-				Origin: f.Name, CreatedBy: v.UserID, CreatedAt: now, Lines: copied})
+				Origin: f.Name, EncounterID: f.EncounterID, CreatedBy: v.UserID, CreatedAt: now, Lines: copied})
 		}
 		room -= n * len(copied)
 		if n == 0 {
@@ -679,7 +700,10 @@ func (s *service) FightEnded(ctx context.Context, campaignID string, v Viewer, f
 			who = fmt.Sprintf("%s (%d down)", c.Name, c.Down)
 		}
 		line := fmt.Sprintf("%s left spoils in the tray: %s.", who, dropSummary(copied))
-		if n < c.Down {
+		switch {
+		case down < c.Down && n == down:
+			line += fmt.Sprintf(" %d of them were already in the tray from this fight, so %d more went in.", c.Down-down, n)
+		case n < c.Down:
 			line += fmt.Sprintf(" Only %d of them left spoils.", n)
 		}
 		out.Lines = append(out.Lines, line)
@@ -694,6 +718,25 @@ func (s *service) FightEnded(ctx context.Context, campaignID string, v Viewer, f
 	}
 	out.Spoils = len(spoils)
 	return out, nil
+}
+
+// fightWindow is how long after a fight's spoils drop that ending the same
+// planned encounter again counts as the same fight: long enough for a
+// session, short enough that running the encounter again next week drops.
+const fightWindow = 12 * time.Hour
+
+// fightAgain counts, per page, the spoils this planned encounter already put
+// in the tray within fightWindow, so a fight ended on the Fight tab and in
+// Foundry drops once. A fight with no encounter never matches.
+func (s *service) fightAgain(ctx context.Context, campaignID, encounterID string, now time.Time) (map[string]int, error) {
+	if encounterID == "" {
+		return map[string]int{}, nil
+	}
+	got, err := s.projects.Spoils.FightCopies(ctx, campaignID, encounterID, now.Add(-fightWindow))
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	return got, nil
 }
 
 // DropNotes says, for each page asked about, whether it has a drop list,

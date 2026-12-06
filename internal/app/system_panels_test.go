@@ -105,3 +105,45 @@ func TestSystemPanelResolver(t *testing.T) {
 		})
 	}
 }
+
+// TestDropsPanel pins where the Drops panel mounts: after the system's own
+// panels, on NPC and creature pages only, never on a player's character,
+// and only while crafting is on. It needs no game system.
+func TestDropsPanel(t *testing.T) {
+	sys := func(context.Context, string, *entities.EntityType, bool) []entities.SystemPanel {
+		return []entities.SystemPanel{{Widget: "statblock", SystemID: "drawsteel"}}
+	}
+	on := func(context.Context, string) bool { return true }
+	off := func(context.Context, string) bool { return false }
+	types := fakeNPCTypes{ids: []int{1}, creatures: []int{5}}
+	drops := entities.SystemPanel{Widget: dropsPanelWidget, DirectorOnly: true}
+	tests := []struct {
+		name    string
+		inner   entities.SystemPanelResolver
+		types   fakeNPCTypes
+		on      func(context.Context, string) bool
+		typeID  int
+		claimed bool
+		want    []entities.SystemPanel
+	}{
+		{"creature page, after the stat block", sys, types, on, 5, false, []entities.SystemPanel{{Widget: "statblock", SystemID: "drawsteel"}, drops}},
+		{"NPC page with no game system", nil, types, on, 1, false, []entities.SystemPanel{drops}},
+		{"a place cannot fight", nil, types, on, 2, false, nil},
+		{"a player's character", nil, types, on, 1, true, nil},
+		{"crafting off", sys, types, off, 5, false, []entities.SystemPanel{{Widget: "statblock", SystemID: "drawsteel"}}},
+		{"types unreadable", nil, fakeNPCTypes{err: errors.New("down")}, on, 5, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := withDropsPanel(tt.inner, tt.types, tt.on)(context.Background(), "c1", &entities.EntityType{ID: tt.typeID}, tt.claimed)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Fatalf("panel %d: got %+v, want %+v", i, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+}

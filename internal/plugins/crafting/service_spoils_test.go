@@ -78,6 +78,15 @@ func (f *fakeSpoils) AddSpoils(_ context.Context, campaignID string, spoils []Sp
 	}
 	return nil
 }
+func (f *fakeSpoils) FightCopies(_ context.Context, campaignID, encounterID string, since time.Time) (map[string]int, error) {
+	out := map[string]int{}
+	for _, s := range f.spoils {
+		if s.CampaignID == campaignID && s.EncounterID == encounterID && s.PageID != "" && !s.CreatedAt.Before(since) {
+			out[s.PageID]++
+		}
+	}
+	return out, nil
+}
 func (f *fakeSpoils) CountWaiting(context.Context, string) (int, error) {
 	n := 0
 	for _, l := range f.lines {
@@ -476,6 +485,48 @@ func TestFightEnded_StopsWhenTheTrayIsFull(t *testing.T) {
 	}
 	if n, _ := fx.sp.CountWaiting(context.Background(), "c"); n > maxTrayLines {
 		t.Errorf("tray holds %d", n)
+	}
+}
+
+// TestFightEnded_OnceForTheSameEncounter pins the double fill fix: a fight
+// ended on the Fight tab and again in Foundry names the same encounter, so
+// the second end drops only copies the first didn't, and nothing when it
+// saw the same deaths. Another encounter, or the same one past the window,
+// drops as usual.
+func TestFightEnded_OnceForTheSameEncounter(t *testing.T) {
+	ctx := context.Background()
+	trolls := func(enc string, down int) Fight {
+		return Fight{Name: "Shrine cellar", EncounterID: enc, Creatures: []FightCreature{{PageID: "troll", Name: "Troll", Down: down, Copies: 3}}}
+	}
+	fx := newSpoilFx()
+	if got, err := fx.s.FightEnded(ctx, "c", director, trolls("enc-1", 2)); err != nil || got.Spoils != 2 {
+		t.Fatalf("first end: %+v, %v", got, err)
+	}
+	got, err := fx.s.FightEnded(ctx, "c", director, trolls("enc-1", 2))
+	if err != nil || got.Spoils != 0 || !reflect.DeepEqual(got.Lines, []string{"Troll’s spoils from this fight are already in the tray."}) {
+		t.Fatalf("same fight again: %+v, %v", got, err)
+	}
+	// Foundry saw one more troll fall than the Fight tab did.
+	got, err = fx.s.FightEnded(ctx, "c", director, trolls("enc-1", 3))
+	if err != nil || got.Spoils != 1 || !strings.Contains(got.Lines[0], "2 of them were already in the tray from this fight, so 1 more went in.") {
+		t.Fatalf("one more down: %+v, %v", got, err)
+	}
+	if got, err := fx.s.FightEnded(ctx, "c", director, trolls("enc-2", 1)); err != nil || got.Spoils != 1 {
+		t.Fatalf("another encounter: %+v, %v", got, err)
+	}
+	if got, err := fx.s.FightEnded(ctx, "c", director, trolls("", 1)); err != nil || got.Spoils != 1 {
+		t.Fatalf("no encounter: %+v, %v", got, err)
+	}
+	for _, sp := range fx.sp.spoils[:3] {
+		if sp.EncounterID != "enc-1" {
+			t.Errorf("spoil %+v lost its encounter", sp)
+		}
+	}
+	// Past the window, the encounter run again drops again.
+	later := fx.s.now().Add(fightWindow + time.Minute)
+	fx.s.projects.Now = func() time.Time { return later }
+	if got, err := fx.s.FightEnded(ctx, "c", director, trolls("enc-1", 2)); err != nil || got.Spoils != 2 {
+		t.Fatalf("next week: %+v, %v", got, err)
 	}
 }
 

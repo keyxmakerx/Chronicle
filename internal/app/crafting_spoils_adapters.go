@@ -94,7 +94,7 @@ func (l *craftingFightListener) FightEnded(ctx context.Context, campaignID strin
 	if !l.on(ctx, campaignID) {
 		return nil, nil
 	}
-	fight := crafting.Fight{Name: f.Name, Creatures: make([]crafting.FightCreature, 0, len(f.Creatures))}
+	fight := crafting.Fight{Name: f.Name, EncounterID: f.EncounterID, Creatures: make([]crafting.FightCreature, 0, len(f.Creatures))}
 	for _, c := range f.Creatures {
 		fight.Creatures = append(fight.Creatures, crafting.FightCreature{PageID: c.EntityID, Name: c.Name, Down: c.Down, Copies: c.Copies})
 	}

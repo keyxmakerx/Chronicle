@@ -83,6 +83,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/crafting/spoil-lines/:lid/take", h.TakeSpoil, member)
 	cg.POST("/crafting/spoil-lines/:lid/study", h.StudySpoil, member)
 	cg.POST("/crafting/spoil-lines/:lid/reveal", h.RevealSpoil, member)
+	cg.GET("/crafting/drops/:eid", h.PageDrops, member)
 	cg.PUT("/crafting/drops/:eid", h.SaveDrops, member)
 	cg.DELETE("/crafting/drops/:eid", h.DeleteDrops, member)
 }

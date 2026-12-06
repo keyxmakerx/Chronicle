@@ -1095,6 +1095,7 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 	md += pageMapText(run.ctx, run.l.PageMaps, run.campaignID, e, run.a)
 	md += run.pageQuestText(e)
 	md += run.pageLookText(e)
+	md += run.pageDropsText(e)
 	ans.Chip = "Page · " + e.Name
 	ans.Text = md
 	return ans, nil

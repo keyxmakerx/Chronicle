@@ -88,6 +88,8 @@ type Service interface {
 	SetPoints(ctx context.Context, campaignID, id string, v Viewer, in SetPointsInput) (*ProjectView, error)
 
 	Spoils(ctx context.Context, campaignID string, v Viewer) (*SpoilsPage, error)
+	// PageDrops is the Drops panel on one creature's or NPC's page.
+	PageDrops(ctx context.Context, campaignID, pageID string, v Viewer) (*PageDropsView, error)
 	SaveDrops(ctx context.Context, campaignID, pageID string, v Viewer, in DropInput) (*DropView, error)
 	DeleteDrops(ctx context.Context, campaignID, pageID string, v Viewer) error
 	PutSpoils(ctx context.Context, campaignID string, v Viewer, in PutInput) (*PutResult, error)
