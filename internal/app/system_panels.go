@@ -22,7 +22,8 @@ type panelTypeLister interface {
 // (the owner's NPC page types); "creature" follows the page's type, so a
 // bestiary page gets its stat block without being listed as an NPC. A page a
 // player has claimed is their character, never an NPC or creature, even when
-// its type also holds those. A widget aimed at both audiences mounts once. The
+// its type also holds those; the handler does not count a tied companion as
+// claimed, so a pet keeps its stat block. A widget aimed at both audiences mounts once. The
 // entities plugin only sees the finished list, so it never learns about
 // systems or manifests.
 func newSystemPanelResolver(sys enabledSystemResolver, types panelTypeLister) entities.SystemPanelResolver {

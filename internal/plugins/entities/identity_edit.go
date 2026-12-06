@@ -323,6 +323,11 @@ func ownerFieldVerdicts(entity *Entity, patch map[string]any, typeFields []Field
 			if err := checkPlayNumber(entity, patch, field, *field[k], v); err != nil {
 				held[k] = err
 			}
+		case !gmOnly[k] && !isStep && playOwnerConditions(field[k]):
+			// Conditions the system lets the owner put on and take off.
+			if err := checkPlayConditions(*field[k], v); err != nil {
+				held[k] = err
+			}
 		case gmOnly[k] || (!ownerIdentityFieldKeys[k] && !ownerStoryFieldKeys[k] && !ownerListFieldKeys[k] && !isStep && !isOptions):
 			// Naming the key lets a player's AI drop it and resend the rest.
 			held[k] = apperror.NewForbidden(fmt.Sprintf("%q is your GM's to change, not yours", k))

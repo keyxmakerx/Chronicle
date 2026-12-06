@@ -705,3 +705,27 @@ func TestCompanionsOfHeroesHidesUnreadable(t *testing.T) {
 		t.Fatalf("got %+v, want only Ash", got["h"])
 	}
 }
+
+// A tied companion keeps its type's game-system panels (its stat block),
+// though its hero's player owns it; a claimed hero still gets none.
+func TestPanelsClaimed(t *testing.T) {
+	owner := "u1"
+	cases := []struct {
+		name      string
+		entity    *Entity
+		companion pageCompanion
+		want      bool
+	}{
+		{"a monster no one holds", &Entity{ID: "m"}, pageCompanion{}, false},
+		{"a claimed hero", &Entity{ID: "h", OwnerUserID: &owner}, pageCompanion{}, true},
+		{"a playable hero", &Entity{ID: "h", Playable: true}, pageCompanion{}, true},
+		{"a tied companion", &Entity{ID: "w", OwnerUserID: &owner}, pageCompanion{Available: true, Tied: true, HeroID: "h"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := panelsClaimed(tc.entity, tc.companion); got != tc.want {
+				t.Fatalf("panelsClaimed = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
