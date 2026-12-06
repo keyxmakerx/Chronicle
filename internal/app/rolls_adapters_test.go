@@ -267,6 +267,16 @@ func (p rollAsPages) GetByID(_ context.Context, id string) (*entities.Entity, er
 	return nil, apperror.NewNotFound("entity not found")
 }
 
+// rollAsCompanions adds the companion ties to rollAsPages.
+type rollAsCompanions struct {
+	rollAsPages
+	tied map[string]bool
+}
+
+func (p rollAsCompanions) CompanionHero(_ context.Context, id string) (string, bool, error) {
+	return "hero", p.tied[id], nil
+}
+
 type failingPages struct{}
 
 func (failingPages) GetByID(context.Context, string) (*entities.Entity, error) {
@@ -324,6 +334,18 @@ func TestRollsCharacterAdapter(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a companion hidden after its tie is not its player's to roll as", func(t *testing.T) {
+		pet := rollAsCompanions{rollAsPages: rollAsPages{
+			"pet": {ID: "pet", CampaignID: "c1", OwnerUserID: &owner, IsPrivate: true},
+		}, tied: map[string]bool{"pet": true}}
+		ca := &rollsCharacterAdapter{entities: pet}
+		if got, err := ca.MayRollAs(ctx, "c1", kai, "pet", rolls.ModeGM); err != nil || got {
+			t.Fatalf("player: got %v, %v; want false", got, err)
+		}
+		if got, err := ca.MayRollAs(ctx, "c1", dm, "pet", rolls.ModeGM); err != nil || !got {
+			t.Fatalf("Director: got %v, %v; want true", got, err)
+		}
+	})
 	t.Run("a read failure is an error, not a yes", func(t *testing.T) {
 		got, err := (&rollsCharacterAdapter{entities: failingPages{}}).MayRollAs(ctx, "c1", dm, "hero-kai", rolls.ModePublic)
 		if err == nil || got {

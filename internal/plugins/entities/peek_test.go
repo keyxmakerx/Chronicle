@@ -23,6 +23,12 @@ type stubSvcForPeek struct {
 	entity  *Entity
 	etype   *EntityType
 	canView bool
+	// tied makes the page a companion of some hero.
+	tied bool
+}
+
+func (s *stubSvcForPeek) CompanionHero(_ context.Context, _ string) (string, bool, error) {
+	return "hero", s.tied, nil
 }
 
 func (s *stubSvcForPeek) GetByID(_ context.Context, _ string) (*Entity, error) {

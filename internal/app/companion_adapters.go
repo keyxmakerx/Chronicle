@@ -59,3 +59,4 @@ func (r *companionReleaser) ReleaseOne(ctx context.Context, campaignID, entityID
 	}
 	return released, err
 }
+
