@@ -217,6 +217,13 @@ func (h *CalendarAPIHandler) GetCurrentDate(c *echo.Context) error {
 		phases := make([]map[string]any, 0, len(cal.Moons))
 		for i := range cal.Moons {
 			m := &cal.Moons[i]
+			// A hand-set moon with no state this viewer may know yet is left
+			// out, as the calendar grid and the sky leave it out: a player's
+			// copy keeps only shown marks, so its name alone would give away
+			// a moon not yet revealed.
+			if m.Manual() && m.StateOn(absDay) == "" {
+				continue
+			}
 			phases = append(phases, map[string]any{
 				"moon_id":        m.ID,
 				"moon_name":      m.Name,
