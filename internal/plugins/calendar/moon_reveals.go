@@ -23,6 +23,10 @@ const (
 	RevealEvent = "event"
 )
 
+// MaxMoonReveals is maxMoonReveals for callers that check a plan before the
+// service does, such as the AI's review.
+const MaxMoonReveals = maxMoonReveals
+
 const (
 	// maxMoonReveals bounds one moon's reveals: a festival a year for the
 	// length of a campaign stays far under it.

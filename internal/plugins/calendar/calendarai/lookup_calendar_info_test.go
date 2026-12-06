@@ -116,3 +116,29 @@ func TestLookups_CalendarRevealedOnlyMoon(t *testing.T) {
 		})
 	}
 }
+
+// A Director reads each hidden moon's reveals in words; anyone below does not.
+func TestLookups_CalendarListsRevealsToDirectorOnly(t *testing.T) {
+	ev := "ev-1"
+	for _, tt := range []struct {
+		name  string
+		actor Actor
+		want  bool
+	}{{"owner", owner, true}, {"player", player, false}} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := calendarWorld()
+			c := w.Cal.(*fakeCal)
+			c.stored = []calendar.Event{{ID: ev, Name: "Umbra turns to blood"}}
+			c.cal.Moons = append(c.cal.Moons, calendar.Moon{ID: 9, Name: "Umbra", CycleDays: 10, HiddenFromPlayers: true,
+				Reveals: []calendar.MoonReveal{
+					{Kind: calendar.RevealDays, Start: &calendar.DayDate{Year: 1492, Month: 1, Day: 20}, End: &calendar.DayDate{Year: 1492, Month: 1, Day: 22}},
+					{Kind: calendar.RevealEvent, EventID: &ev}}})
+			ans := w.Answer(context.Background(), camp, tt.actor, []Record{lookup(WhatCalendar, nil)})[0]
+			for _, want := range []string{"shown to players Hammer 20 1492 to Hammer 22 1492; during \"Umbra turns to blood\", each time"} {
+				if got := strings.Contains(ans.Text, want); got != tt.want {
+					t.Errorf("lists reveals = %v, want %v:\n%s", got, tt.want, ans.Text)
+				}
+			}
+		})
+	}
+}

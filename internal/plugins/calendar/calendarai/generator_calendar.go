@@ -333,6 +333,9 @@ type moonsRow struct {
 	cal     *calendar.Calendar
 	count   int
 	summary string
+	// reveals are given to every new moon the generator makes hidden; the
+	// browser's engine decides which those are, so the days cannot differ.
+	reveals []calendar.MoonReveal
 }
 
 func (k GeneratorKind) planMoonsRow(ctx context.Context, campaignID string, a Actor, r Record) (moonsRow, error) {
@@ -392,6 +395,27 @@ func (k GeneratorKind) planMoonsRow(ctx context.Context, campaignID string, a Ac
 		return row, err
 	}
 	details["hidden"] = hidden
+	if r.Has("reveals") {
+		if k.Reveals == nil {
+			return row, apperror.NewBadRequest("moon reveals aren't available on this server, so `reveals` can't be used")
+		}
+		if hidden == 0 {
+			return row, apperror.NewBadRequest("`reveals` are for hidden moons; say how many of the new moons are `hidden`")
+		}
+		parsed, err := readRevealItems(ctx, k.Cal, campaignID, a, cal, r.Fields["reveals"])
+		if err != nil {
+			return row, err
+		}
+		for _, pr := range parsed {
+			if pr.remove {
+				return row, apperror.NewBadRequest("a new moon has no reveals to remove; leave out `remove`")
+			}
+			row.reveals = append(row.reveals, pr.rev)
+		}
+		if len(row.reveals) > calendar.MaxMoonReveals {
+			return row, badRequestf("a moon keeps at most %d reveals", calendar.MaxMoonReveals)
+		}
+	}
 
 	p := buildPlan{Generator: "moons", Seed: genSeed(r), Recipe: map[string]any{"generator": "moons", "makes": makes, "details": details}}
 	kept := make([]string, 0, len(cal.Moons))
@@ -402,7 +426,11 @@ func (k GeneratorKind) planMoonsRow(ctx context.Context, campaignID string, a Ac
 	row.plan = p
 	row.summary = "adds " + plural(n, "moon", "moons") + " to " + cal.Name
 	if hidden > 0 {
-		row.summary += fmt.Sprintf(" (%d hidden from players)", hidden)
+		row.summary += fmt.Sprintf(" (%d hidden from players", hidden)
+		if n := len(row.reveals); n > 0 {
+			row.summary += ", shown on " + plural(n, "set reveal", "set reveals")
+		}
+		row.summary += ")"
 	}
 	if len(kept) > 0 {
 		row.summary += ", keeping " + strings.Join(kept, ", ") + " as they are"
@@ -469,8 +497,35 @@ func (k GeneratorKind) applyMoons(ctx context.Context, campaignID string, a Acto
 	if err != nil {
 		return err
 	}
-	_, err = k.Structure.ApplyStructureEdit(ctx, cal.ID, campaignID, pv.Fingerprint, *edit)
-	return err
+	if _, err = k.Structure.ApplyStructureEdit(ctx, cal.ID, campaignID, pv.Fingerprint, *edit); err != nil {
+		return err
+	}
+	return k.revealNewMoons(ctx, campaignID, a, row, got)
+}
+
+// revealNewMoons gives each new hidden moon the row's reveals. The moons
+// have ids only once saved, so the calendar is read again; a failure here is
+// said plainly because the moons themselves are already saved.
+func (k GeneratorKind) revealNewMoons(ctx context.Context, campaignID string, a Actor, row moonsRow, got []genMoon) error {
+	if len(row.reveals) == 0 {
+		return nil
+	}
+	cal, err := defaultCalendar(ctx, k.Cal, campaignID, a)
+	if err != nil {
+		return badRequestf("the moons were saved, but their reveals were not: %s", planError(err))
+	}
+	for _, g := range got {
+		m := baseMoon(cal, g.Name)
+		if !g.Hidden || m == nil {
+			continue
+		}
+		for _, rv := range row.reveals {
+			if _, err := k.Reveals.AddMoonReveal(ctx, cal.ID, campaignID, m.ID, rv, a.Viewer()); err != nil {
+				return badRequestf("the moons were saved, but %s's reveals were not all added: %s", m.Name, planError(err))
+			}
+		}
+	}
+	return nil
 }
 
 func baseMoonInItems(items []any, name string) bool {
