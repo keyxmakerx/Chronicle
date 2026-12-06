@@ -87,3 +87,23 @@ func TestCharacterSurfaceBlock_PreviewLeavesOutHiddenValues(t *testing.T) {
 		}
 	}
 }
+
+// System panels on the same page follow the preview too.
+func TestSystemPanels_PreviewMountsWithoutGMFlag(t *testing.T) {
+	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RoleOwner, IsMember: true}
+	render := func(ctx context.Context) string {
+		t.Helper()
+		var b strings.Builder
+		ctx = withSystemPanels(ctx, []SystemPanel{{Widget: "panel", SystemID: "drawsteel"}})
+		if err := entitySystemPanels(cc, &Entity{ID: "e1"}).Render(ctx, &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	if got := render(context.Background()); !strings.Contains(got, `data-is-gm="true"`) {
+		t.Fatalf("the Director's own view keeps the flag: %s", got)
+	}
+	if got := render(layouts.SetViewingAsPlayer(context.Background(), true)); !strings.Contains(got, `data-is-gm="false"`) {
+		t.Errorf("preview mounts panels as a player: %s", got)
+	}
+}

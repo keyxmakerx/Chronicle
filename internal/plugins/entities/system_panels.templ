@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // entitySystemPanels mounts the widget panels a game-system package declared
@@ -11,7 +12,8 @@ import (
 // show handler and carried in the render context, so this stays
 // system-agnostic. It renders nothing when no
 // panel applies. The mounts are plain boot.js widget elements, the same shape
-// MakeWidgetMountRenderer emits, so no inline script is involved.
+// MakeWidgetMountRenderer emits, so no inline script is involved. The
+// Director's "view as player" preview mounts them as a player gets them.
 templ entitySystemPanels(cc *campaigns.CampaignContext, entity *Entity) {
 	for _, p := range systemPanelsFrom(ctx) {
 		<div
@@ -20,7 +22,7 @@ templ entitySystemPanels(cc *campaigns.CampaignContext, entity *Entity) {
 			data-campaign-id={ cc.Campaign.ID }
 			data-entity-id={ entity.ID }
 			data-system-id={ p.SystemID }
-			data-is-gm={ fmt.Sprintf("%t", cc.CanAuthorDmOnly()) }
+			data-is-gm={ fmt.Sprintf("%t", cc.CanAuthorDmOnly() && !layouts.IsViewingAsPlayer(ctx)) }
 		></div>
 	}
 }
