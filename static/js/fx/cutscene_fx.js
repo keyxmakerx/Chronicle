@@ -12,12 +12,12 @@
 
   // The layers this draws instead of the scene engine, and the scene changes
   // it adds to the fade to black (its looks).
-  var CLAIMS = { firelight: 1, embers: 1, fog: 1, rain: 1 };
-  var CHANGES = ['burn', 'spill', 'sweep'];
+  var CLAIMS = { firelight: 1, embers: 1, fog: 1, rain: 1, dust: 1 };
+  var CHANGES = ['burn', 'spill', 'sweep', 'dust'];
 
   var SRC = FX.NOISE + [
     'uniform sampler2D src;uniform float t,asp,letter,bgLook,bgP;',
-    'uniform vec4 fire,ember,fog,rain;uniform float fogRise;',
+    'uniform vec4 fire,ember,fog,rain,dust;uniform float fogRise;',
     'float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}',
     // The colour of a heat in a chosen hue: the hue itself when cool,
     // rolling to near white when hot, so any colour burns like fire.
@@ -42,6 +42,22 @@
     '  float ink=1.-smoothstep(-.004,.004,e);float stain=smoothstep(.09,0.,e)*step(0.,e)*.45;',
     '  vec3 sheen=vec3(.03,.04,.08)*smoothstep(.06,0.,-e)*step(e,0.);',
     '  return vec4(sheen*ink+vec3(.004,.006,.014)*stain,max(ink,stain));}',
+    // A dust storm rolls in: a billowing wall from the left, its front lit
+    // amber, grains streaking ahead of it, and the dark left behind it.
+    ' if(bgLook>3.5){',
+    // Billows: big heads of dust bulge out of the front and roll forward.
+    '  vec2 w=vec2(p.x*1.8-t*.5,uv.y*2.2);w+=.8*vec2(fbm3(w*.8+vec2(-t*.2,0.)),fbm3(w*.8+5.+t*.1));',
+    '  float roll=fbm(w)*.5+.5;float heads=fbm3(vec2(uv.y*1.7,t*.18))*.22+fbm3(vec2(uv.y*4.,t*.35+4.))*.07;',
+    '  float e=uv.x-mix(-.35,1.9,k)+heads+(roll-.5)*.16;',
+    '  float body=1.-smoothstep(-.03,.03,e);float deep=1.-smoothstep(-.6,-.05,e);',
+    '  vec3 amber=vec3(.55,.28,.09);float end=1.-smoothstep(.85,1.,k);float on=step(.001,k);',
+    // Lit from ahead: the billows facing the light glow, the folds stay dark.
+    '  float face=clamp((roll-(fbm(w-vec2(.09,.04))*.5+.5))*5.+.5,0.,1.);',
+    '  vec3 dc=amber*(.06+.5*face*roll)*(1.-deep)*end;',
+    '  float rim=exp(-e*e/.0008)*(.35+.6*face)*on*end;',
+    '  float gr=smoothstep(.82,1.,gnoise(vec2(p.x*26.-t*9.,uv.y*110.))*.5+.5)*(1.-smoothstep(0.,.3,abs(e)))*on*end;',
+    '  vec3 l=amber*rim*.35+vec3(1.,.75,.45)*gr*.25;float haze=(1.-smoothstep(0.,.45,e))*.45*on;',
+    '  return vec4(dc*body+amber*.05*haze*(1.-body)+l,clamp(max(max(body,haze*(1.-body)),lum(l)*.8),0.,1.));}',
     // Light sweeps: a band of light crosses the page and leaves the dark
     // scene behind it.
     ' float e=uv.x*.72+(1.-uv.y)*.25+fbm3(p*2.)*.05-mix(-.16,1.14,k);float s=sin(k*3.14159);',
@@ -88,6 +104,21 @@
     '   tot=1.-(1.-tot)*(1.-m*d);lit+=c*m*(.5+.25*fi);}',
     '  lit+=fire.rgb*fire.a*.8*(1.-smoothstep(0.,.5,uv.y))*tot;',
     '  col=col*(1.-tot*.7)+lit*d*.45;a=a+(1.-a)*tot*.7;}',
+    // Dust storm: the light drops and turns amber, banks of dust roll past
+    // at three depths, each lit on its upwind side and shadowed below, and
+    // grains streak by on the wind.
+    ' if(dust.a>0.){float d=dust.a;vec3 c=dust.rgb;float gust=.75+.25*fbm3(vec2(t*.3,7.));',
+    '  col=mix(col,col*c*1.4,.6*d)*(1.-.65*d);a=a+(1.-a)*.6*d;',
+    '  for(int i=0;i<3;i++){float fi=float(i);float sp=(.12+fi*.1)*gust;',
+    '   vec2 q=vec2(p.x*(1.2+fi*.6)-t*sp*(2.+fi),uv.y*(1.6+fi*.8)+fi*2.7);',
+    '   q+=.7*vec2(fbm3(q*.7+vec2(-t*.15,fi)),fbm3(q*.7+vec2(3.1,t*.1)));',
+    '   float hgt=1.-smoothstep(.25+fi*.18,.85+fi*.15,uv.y);',
+    '   float m=smoothstep(-.1,.6,fbm(q)+.15)*hgt*(.5+fi*.15);float sh=smoothstep(-.1,.6,fbm(q+vec2(.12,-.1))+.15)*hgt;',
+    '   vec3 dc=c*(.18+.55*clamp(m-sh*.7+.3,0.,1.))*(.55+fi*.2);',
+    '   col=mix(col,dc,m*d*.8);a=a+(1.-a)*m*d*.8;}',
+    '  vec2 g=vec2(p.x*7.-t*6.*gust,uv.y*60.);vec2 id=floor(g);vec2 f=fract(g);float on=step(.9,hash12(id))*d;',
+    '  float st=exp(-pow(f.y-.5,2.)*90.)*smoothstep(0.,.7,f.x)*(1.-f.x)*on;',
+    '  col+=c*st*.5;a=max(a,clamp(st*.5,0.,1.));}',
     // Rain: an overcast dimming, three depths of streaks (fine and far,
     // heavier and nearer, a few large and soft right at the lens), rings
     // where it lands and a mist low down.
@@ -179,12 +210,12 @@
     return !this.dead && bg.kind === 'fade-to-black' && CHANGES.indexOf(bg.params && bg.params.look) >= 0;
   };
   Renderer.prototype.begin = function () {
-    this.u = { fire: [0, 0, 0, 0], ember: [0, 0, 0, 0], fog: [0, 0, 0, 0], rain: [0, 0, 0, 0] };
+    this.u = { fire: [0, 0, 0, 0], ember: [0, 0, 0, 0], fog: [0, 0, 0, 0], rain: [0, 0, 0, 0], dust: [0, 0, 0, 0] };
     this.bgLook = 0; this.bgP = 0; this.letter = 0; this.fogRise = 0;
   };
   // A claimed layer for this frame: u is its build-up, alpha its fade.
   Renderer.prototype.layer = function (kind, u, alpha, hex) {
-    var k = { firelight: 'fire', embers: 'ember', fog: 'fog', rain: 'rain' }[kind];
+    var k = { firelight: 'fire', embers: 'ember', fog: 'fog', rain: 'rain', dust: 'dust' }[kind];
     var d = Math.max(0, Math.min(1, u)), c = lin(hex), slot = this.u[k];
     d = d * d * (3 - 2 * d) * alpha;
     // Two layers of one kind count as the stronger, in its colour.
@@ -214,7 +245,7 @@
     var u = this.u;
     fx.draw(this.pr, this.hdr, {
       src: this.srcTex, t: t, asp: W / H, letter: this.letter, bgLook: this.bgLook, bgP: this.bgP,
-      fire: u.fire, ember: u.ember, fog: u.fog, rain: u.rain,
+      fire: u.fire, ember: u.ember, fog: u.fog, rain: u.rain, dust: u.dust,
       fogRise: this.fogRise
     });
     if (u.ember[3] > 0) {

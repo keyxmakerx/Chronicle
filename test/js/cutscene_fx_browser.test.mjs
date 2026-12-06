@@ -86,7 +86,7 @@ test('with motion on, the effects engine draws over a hidden scene canvas', { sk
   assert.deepEqual(errors, []);
 });
 
-for (const look of ['burn', 'spill', 'sweep']) {
+for (const look of ['burn', 'spill', 'sweep', 'dust']) {
   test(`the ${look} scene change ends fully black`, { skip }, async (t) => {
     const { pg, errors } = await open(t);
     if (!(await pg.evaluate(() => window.FX.can()))) { t.skip('this Chromium has no WebGL2'); return; }

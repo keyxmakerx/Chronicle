@@ -21,13 +21,13 @@ const EYE_SCENE = {
 test('the kinds the engine lists are the ones it is built to draw', () => {
   assert.deepEqual(engine.kinds.background, ['fall-asleep', 'black', 'fade-to-black', 'none']);
   assert.deepEqual(engine.kinds.arrivals, ['cut', 'fade', 'fall-asleep']);
-  assert.deepEqual(engine.kinds.overlays, ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight']);
+  assert.deepEqual(engine.kinds.overlays, ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight', 'dust']);
   // Every layer but the film bars has its own colour.
   for (const k of engine.kinds.overlays) assert.equal(k === 'letterbox', !engine.colors[k], k + ' colour');
   assert.deepEqual(engine.kinds.textStyles, ['whisper', 'title', 'plain', 'caption']);
   assert.deepEqual(engine.kinds.layouts, ['middle', 'corner']);
-  assert.deepEqual(engine.kinds.textArrivals, ['fade', 'rise', 'settle', 'slide']);
-  assert.deepEqual(engine.kinds.textLeavings, ['fade', 'sink', 'slide']);
+  assert.deepEqual(engine.kinds.textArrivals, ['fade', 'rise', 'settle', 'slide', 'ink', 'stars', 'burn']);
+  assert.deepEqual(engine.kinds.textLeavings, ['fade', 'sink', 'slide', 'ash', 'water']);
   assert.deepEqual(engine.kinds.ways, ['write', 'director']);
   // Every look has a plain name for the editor and the AI, and the default is one of them.
   for (const [kind, looks] of Object.entries(engine.looks)) {
