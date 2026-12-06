@@ -50,6 +50,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/companionschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herochangeschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herolevelupschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/layoutschema"
@@ -5059,6 +5060,17 @@ func (a *App) RegisterRoutes() {
 		slog.Warn("sheet history schema degraded — sheet changes are not kept and cannot be undone")
 	}
 	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs})
+	// Companions: pages tied to a hero that follow the hero's player. The table
+	// belongs to its own schema; while that is unhealthy no page is a companion,
+	// the lists stay as they were and the Director's control is absent.
+	var companionReconcile companionReconciler
+	if a.PluginHealth.IsHealthy(companionschema.SchemaSlug) {
+		entityService.SetCompanionStore(entities.NewCompanionRepository(a.DB))
+		entityHandler.SetCompanions(entityService)
+		companionReconcile = entityService
+	} else {
+		slog.Warn("companions schema degraded — companion pages are left out until it recovers")
+	}
 	// Numbers a player changes in Foundry that the game system keeps for the
 	// Director wait here for a yes. Its table belongs to its own schema; while
 	// that is unhealthy the Directors' list is left out, and filing fails, so
@@ -5471,7 +5483,7 @@ func (a *App) RegisterRoutes() {
 	// Leaving a campaign: the leaver's characters go back to "Free to pick" and
 	// the owner gets one bell note.
 	campaigns.ConfigureLeaving(campaignService,
-		&leaveCharacterAdapter{store: entityRepo.(leaveCharacterStore)},
+		&companionLeaveAdapter{inner: &leaveCharacterAdapter{store: entityRepo.(leaveCharacterStore)}, reconciler: companionReconcile},
 		&leaveNotifierAdapter{svc: sessionsService})
 	// The campaign's Sync API switch governs outside apps, the notebook too.
 	notesAppGate := func(ctx context.Context, campaignID string) (bool, error) {
@@ -6600,7 +6612,7 @@ func (a *App) RegisterRoutes() {
 	if practiceRepo != nil {
 		entityHandler.SetPracticeService(entities.NewPracticeService(practiceRepo, heroPlannerAdapter{choices: characterChoiceSvc}, entities.PracticeDeps{
 			Pages: entityService, Types: characterListService, Members: campaignService,
-			Releaser: entityRepo.(entities.HeroReleaser),
+			Releaser: &companionReleaser{inner: entityRepo.(entities.HeroReleaser), reconciler: companionReconcile},
 			Start:    heroStart,
 		}))
 	}
@@ -8064,6 +8076,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
 	{Name: "entity-posts", Scripts: []string{"/static/js/widgets/entity_posts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
+	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
@@ -8519,7 +8532,7 @@ type ownPageCheckerAdapter struct {
 
 func (a *ownPageCheckerAdapter) OwnsPage(ctx context.Context, campaignID, entityID, userID string) bool {
 	e, err := a.svc.GetByID(ctx, entityID)
-	return err == nil && e != nil && e.CampaignID == campaignID && userID != "" && e.IsOwnedBy(userID)
+	return err == nil && e != nil && e.CampaignID == campaignID && entities.PlayerHolds(ctx, a.svc, e, userID)
 }
 
 // noteMediaAccessAdapter answers the media plugin's note-picture question

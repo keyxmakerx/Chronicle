@@ -388,6 +388,12 @@ REST API for external tools (Foundry VTT); wire contract: `API-CONTRACT.md` in t
 |---|---|
 | `hero_change_state` | What decides when a player may change their hero's picks beyond the campaign's rule (`hero_changes` in the campaign settings JSON, `campaigns.HeroChangeRule`): PK `entity_id`; `level` and `level_at` are the level the hero last reached and when, written by a field observer as the `level` field goes up; `reopened_until` is a Director's exception for this hero, `reopened_by` who gave it (no FK). A hero with no row has no recorded level-up and no exception. FK cascade to `entities` and `campaigns` |
 
+### companions (`internal/plugins/entities/companionschema/migrations/`, registry slug `entity_companions`)
+
+| Table | Notes |
+|---|---|
+| `entity_companions` | A companion page tied to one hero page: PK `companion_id` (so a companion has one hero; a hero may have several), `hero_id`, `campaign_id`, `tied_by` (no FK), `created_at`. Indexes on `campaign_id` and `hero_id`. FK cascade to `entities` (both ends) and `campaigns`. The companion's `entities.owner_user_id` is kept equal to the hero's, with `playable = 0`, by the reconcile in `companions.go`; the lists drop companion ids so a companion is never a second hero |
+
 ### page layouts (`internal/plugins/entities/layoutschema/migrations/`, registry slug `page_layouts`)
 
 | Table | Notes |
