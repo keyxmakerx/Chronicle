@@ -507,3 +507,44 @@ func TestDropName(t *testing.T) {
 		}
 	}
 }
+
+// neverRead fails the test if a handler reads the body.
+type neverRead struct{ t *testing.T }
+
+func (n neverRead) Read([]byte) (int, error) {
+	n.t.Error("the body of a made-up link was read")
+	return 0, errors.New("read")
+}
+
+func TestDropRoute_UnknownLinkReadsNoBody(t *testing.T) {
+	r, _ := dropRig(t)
+	req := httptest.NewRequest(http.MethodPost, DropURLPrefix+"made-up", neverRead{t})
+	req.Header.Set("Content-Type", "image/png")
+	rec := httptest.NewRecorder()
+	c := echo.New().NewContext(req, rec)
+	c.SetPathValues(echo.PathValues{{Name: "token", Value: "made-up"}})
+	if err := r.ep.Drop(c); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestDropRoute_FormMessages(t *testing.T) {
+	ctx := context.Background()
+	r, br := dropRig(t)
+	c, _ := r.svc.Current(ctx, "camp-1", "owner-1")
+	tok, _ := br.b.NewDrop(c)
+	body, ct := formFile(t, "picture", "wolf.png", pngBytes(t))
+	rec := r.drop(tok, body, ct, "")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "field named file") {
+		t.Errorf("wrong field: %d %s", rec.Code, rec.Body)
+	}
+	tok, _ = br.b.NewDrop(c)
+	body, ct = formFile(t, "file", "wolf.png", pngBytes(t))
+	rec = r.drop(tok, body[:len(body)/2], ct, "")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "stopped part way") {
+		t.Errorf("cut off: %d %s", rec.Code, rec.Body)
+	}
+}

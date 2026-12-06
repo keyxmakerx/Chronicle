@@ -299,6 +299,18 @@ func (d *dropLinks) take(tok string, now time.Time) (Connection, bool) {
 	return l.conn, true
 }
 
+// waiting reports whether a link is known and in time, without using it up.
+func (d *dropLinks) waiting(tok string, now time.Time) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	l, ok := d.links[tok]
+	return ok && !now.After(l.expires)
+}
+
+// DropWaiting reports whether tok is a drop link that can still take a
+// picture, so the route can turn a made-up link away before reading a body.
+func (b *Bringer) DropWaiting(tok string) bool { return b.drops.waiting(tok, b.now()) }
+
 // NewDrop makes a drop link's secret for a connection.
 func (b *Bringer) NewDrop(c *Connection) (string, error) { return b.drops.make(c, b.now()) }
 

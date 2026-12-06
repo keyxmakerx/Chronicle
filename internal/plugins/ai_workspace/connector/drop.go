@@ -23,6 +23,10 @@ const (
 	DropPath      = DropURLPrefix + ":token"
 )
 
+// dropReads caps the drop uploads read at once across the site; each may
+// hold up to DropBodyMax in memory.
+var dropReads = make(chan struct{}, 4)
+
 // DropBodyMax is a picture at its largest plus room for a form around it.
 const DropBodyMax = BroughtPictureMax + 64*1024
 
@@ -42,6 +46,19 @@ func (e *Endpoint) Drop(c *echo.Context) error {
 	if e.failures.count(ip, time.Now()) > failuresPerMinute {
 		c.Response().Header().Set("Retry-After", "60")
 		return refuse(c, http.StatusTooManyRequests, "Too many wrong links from this address. Wait a minute.")
+	}
+	// An unknown or past-time link is answered before any body is read, so
+	// a made-up link can't make the server take in 10 MB.
+	if !b.DropWaiting(c.Param("token")) {
+		e.failures.add(ip, time.Now())
+		return refuse(c, http.StatusNotFound, aiplug.PlanError(errDropGone))
+	}
+	select {
+	case dropReads <- struct{}{}:
+		defer func() { <-dropReads }()
+	default:
+		c.Response().Header().Set("Retry-After", "5")
+		return refuse(c, http.StatusServiceUnavailable, "Too many pictures arriving at once. Try again in a few seconds.")
 	}
 	name, data, err := readDropped(req, c.Response())
 	if err != nil {
@@ -89,7 +106,7 @@ func readDropped(req *http.Request, w http.ResponseWriter) (string, []byte, erro
 		for {
 			part, err := mr.NextPart()
 			if err != nil {
-				return "", nil, refusal("send the picture in a form field named file")
+				return "", nil, formError(err)
 			}
 			if part.FormName() == "file" {
 				r = part
@@ -102,7 +119,7 @@ func readDropped(req *http.Request, w http.ResponseWriter) (string, []byte, erro
 	}
 	data, err := io.ReadAll(io.LimitReader(r, BroughtPictureMax+1))
 	if err != nil {
-		return "", nil, refusalf("the picture is over %d MB, or stopped part way", BroughtPictureMax>>20)
+		return "", nil, formError(err)
 	}
 	if len(data) == 0 {
 		return "", nil, refusal("no picture came with it")
@@ -132,4 +149,17 @@ func dropName(n string) string {
 		return "picture"
 	}
 	return n
+}
+
+// formError says why an upload couldn't be read: too big, cut off, or a
+// form with no file field.
+func formError(err error) error {
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		return refusalf("the picture is over %d MB", BroughtPictureMax>>20)
+	case errors.Is(err, io.EOF):
+		return refusal("send the picture in a form field named file")
+	}
+	return refusal("the upload stopped part way; send it again")
 }
