@@ -79,6 +79,10 @@ Chronicle.register('attributes', {
     // Takes what the fields endpoint answers, which the page may also have
     // sent with itself, and draws it.
     function take(data) {
+      // An answer that lands after the box was taken down (the reader left
+      // quickly) draws nothing and starts nothing: destroy has already run,
+      // so listeners added now would never come off and keep the old page.
+      if (el._attributesState !== state) return;
       state.fields = data.fields || [];
       state.typeFields = data.type_fields || data.fields || [];
       state.fieldsData = data.fields_data || {};
@@ -115,6 +119,11 @@ Chronicle.register('attributes', {
         });
     }
 
+    // Declared before the first draw: take() starts the marks, and a later
+    // declaration would reset marksOn after that, so the next reload added
+    // a second set of listeners that destroy never took off.
+    var marksOn = false, marksTimer = 0;
+
     // A page that sent the fields with itself draws them at once, so the box
     // never lands late and pushes the page down.
     var first = Chronicle.firstPaint(el);
@@ -130,8 +139,6 @@ Chronicle.register('attributes', {
     // (sheet_marks: the Director and the hero's owner), so no one else's page
     // makes a request. Anything that goes wrong is no mark: the numbers are
     // still true.
-    var marksOn = false, marksTimer = 0;
-
     function drawMarksIfIdle() {
       if (!state.isEditing && !state.isCustomizing) render();
     }
@@ -411,7 +418,7 @@ Chronicle.register('attributes', {
         var label = document.createElement('dt');
         label.className = 'cb-fact-l text-xs font-medium uppercase tracking-wider';
         label.style.color = 'var(--color-text-secondary)';
-        label.textContent = field.label;
+        label.textContent = (sh && sh.label) || field.label;
         row.appendChild(label);
 
         var value = document.createElement('dd');
@@ -424,6 +431,13 @@ Chronicle.register('attributes', {
         }
         if (field.type === 'climate' && sh && !blank && !marked) {
           renderClimate(group, row, value, sh);
+          return;
+        }
+        if (sh && sh.items && sh.items.length && !marked) {
+          row.classList.add('cb-fact-stack');
+          renderListItems(value, sh.items);
+          row.appendChild(value);
+          group.appendChild(row);
           return;
         }
 
@@ -617,6 +631,47 @@ Chronicle.register('attributes', {
       if (c.own && c.covers) {
         group.appendChild(factRow('Places here', 'Use ' + (c.here ? c.here + '’s' : 'this') + ' climate unless they set their own'));
       }
+    }
+
+    // A list field (a creature's traits or abilities) as entries: the name,
+    // a short line of its type, keywords, distance and target, its own text,
+    // then its labelled parts. The server has already read the stored JSON.
+    function renderListItems(value, items) {
+      value.classList.add('cb-list');
+      items.forEach(function (it) {
+        var box = document.createElement('div');
+        box.className = 'cb-list-item';
+        var name = document.createElement('div');
+        name.className = 'cb-list-name';
+        name.textContent = it.name;
+        box.appendChild(name);
+        if (it.meta) {
+          var meta = document.createElement('div');
+          meta.className = 'cb-list-meta';
+          meta.textContent = it.meta;
+          box.appendChild(meta);
+        }
+        if (it.text) {
+          var text = document.createElement('div');
+          text.className = 'cb-list-text';
+          text.textContent = it.text;
+          box.appendChild(text);
+        }
+        if (it.parts && it.parts.length) {
+          var dl = document.createElement('dl');
+          dl.className = 'cb-list-parts';
+          it.parts.forEach(function (p) {
+            var dt = document.createElement('dt');
+            dt.textContent = p.label;
+            var dd = document.createElement('dd');
+            dd.textContent = p.text;
+            dl.appendChild(dt);
+            dl.appendChild(dd);
+          });
+          box.appendChild(dl);
+        }
+        value.appendChild(box);
+      });
     }
 
     // factRow is one label and value pair in the facts' own look.

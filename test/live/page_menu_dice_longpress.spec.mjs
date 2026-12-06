@@ -139,7 +139,7 @@ test('a scribe gets three rows and a player gets no dots', async () => {
   await scribe.go(`/campaigns/${cid}/entities/${eid}`);
   await scribe.page.locator('[data-pe-dots]').click();
   const rows = await scribe.page.locator('[data-pe-menu]').getByRole('menuitem').allInnerTexts();
-  assert.deepEqual(rows.map((r) => r.replace(/\s+/g, ' ').trim()), ['Make a copy', 'Page history Earlier versions', 'Move under another page']);
+  assert.deepEqual(rows.map((r) => r.replace(/\s+/g, ' ').trim()), ['Make a copy', 'History Earlier versions, and a way back', 'Move under another page']);
   await player.go(`/campaigns/${cid}/entities/${eid}`);
   await player.page.waitForLoadState('networkidle');
   assert.equal(await player.page.locator('[data-pe-dots]').count(), 0, 'a player has dots');

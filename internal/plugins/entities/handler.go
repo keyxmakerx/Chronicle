@@ -671,7 +671,14 @@ func (h *Handler) Create(c *echo.Context) error {
 					slog.Int("template_id", req.TemplateID),
 					slog.String("campaign_id", cc.Campaign.ID),
 				)
-			} else if err := h.service.UpdateEntry(c.Request().Context(), entity.ID, tmpl.ContentJSON, tmpl.ContentHTML); err != nil {
+			} else if shaped := h.contentTemplateSvc.ForViewer(c.Request().Context(), []ContentTemplate{*tmpl}, cc.CanAuthorDmOnly()); len(shaped) == 0 {
+				// The same template a reader below the DM team is not listed:
+				// one for a DM-only category is not applied by its id either.
+				slog.Warn("content template not open to this writer",
+					slog.Int("template_id", req.TemplateID),
+					slog.String("campaign_id", cc.Campaign.ID),
+				)
+			} else if err := h.service.UpdateEntry(c.Request().Context(), entity.ID, shaped[0].ContentJSON, shaped[0].ContentHTML); err != nil {
 				slog.Warn("failed to apply content template",
 					slog.Int("template_id", req.TemplateID),
 					slog.String("entity_id", entity.ID),
@@ -2603,6 +2610,11 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 		if entity.FieldOverrides != nil {
 			typeFields = append(typeFields, entity.FieldOverrides.Added...)
 		}
+		// A character page of a type that declares no token field still takes
+		// the owner's token, as "Make token" offers it there.
+		if takesToken(et, entity) && !declaresField(typeFields, TokenFieldKey) {
+			typeFields = append(typeFields, FieldDefinition{Key: TokenFieldKey, Label: "Token picture", Type: "string"})
+		}
 	}
 	// A claimed owner's patch past the identity keys can only be hero builder
 	// picks, checked against the plan a player sees.
@@ -2938,12 +2950,16 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 				continue // a picture or a token setting, never shown as a raw value
 			}
 			val, ok := fieldsData[fd.Key]
-			if !ok || val == nil || fmt.Sprintf("%v", val) == "" {
+			if !ok || val == nil {
+				continue
+			}
+			label, text := fieldLine(fd, val)
+			if text == "" {
 				continue
 			}
 			attributes = append(attributes, map[string]string{
-				"label": fd.Label,
-				"value": fmt.Sprintf("%v", val),
+				"label": label,
+				"value": text,
 			})
 			if len(attributes) >= 5 {
 				break // Limit to 5 attributes in tooltip.
@@ -5152,7 +5168,7 @@ func (h *Handler) ClaimEntity(c *echo.Context) error {
 		// Return the entity show page so the claim button disappears.
 		return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/entities/"+entityID)
 	}
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // assignOwnerRequest is the JSON body for PUT .../owner. owner_user_id may
@@ -5212,7 +5228,7 @@ func (h *Handler) AssignOwner(c *echo.Context) error {
 	}
 	h.logAuditWithDetails(c, cc.Campaign.ID, audit.ActionEntityOwnerChanged, entityID, entity.Name, details)
 
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // resolveOwnerMember validates a requested owner against the campaign's
@@ -5284,7 +5300,7 @@ func (h *Handler) AssignMap(c *echo.Context) error {
 	}
 
 	h.logAudit(c, cc.Campaign.ID, audit.ActionEntityUpdated, entityID, "map assigned")
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // requirePlayerCanView keeps a write to pages the writer can still open: a

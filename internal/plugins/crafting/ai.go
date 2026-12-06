@@ -31,6 +31,10 @@ type AIRecipe struct {
 	Who          string
 	Known        []string
 	Rules        json.RawMessage
+	// RollDeck, when set, is the deck id the project roll draws from instead
+	// of rolling dice, "" for dice; nil keeps what is stored. The id must be
+	// one of the campaign's decks (checked as the editor's save checks it).
+	RollDeck *string
 	// SetEnchant says the AI wrote the recipe's enchanting: Enchant then
 	// replaces it, nil turning it off. Unset keeps what is stored.
 	SetEnchant bool
@@ -88,9 +92,11 @@ func (s *service) SaveAIRecipe(ctx context.Context, campaignID string, v Viewer,
 		Prerequisite: in.Prerequisite, Source: in.Source, Cost: in.Cost, Who: in.Who, Known: in.Known}
 	if stored != nil {
 		ri.Template, ri.Bench, ri.Colors, ri.Version = stored.Template, stored.Bench, stored.Colors, stored.Version
-		// An AI edit never sets or drops the deck; the editor owns it.
 		ri.RollDeck = stored.RollDeck
 		ri.Steps = KeepStepMaterials(stored.Materials, stored.Steps, ri.Materials)
+	}
+	if in.RollDeck != nil {
+		ri.RollDeck = *in.RollDeck
 	}
 	if in.Method != "" {
 		tags, err := s.repo.ListTags(ctx, campaignID)

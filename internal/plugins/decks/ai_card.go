@@ -23,7 +23,7 @@ func (*cardKind) Brief() string {
 // is `card_kind` because the block's own `kind:` already says this is a card.
 var cardOwn = map[string]bool{
 	"deck": true, "words": true, "cardkind": true, "corner": true, "rare": true, "copies": true, "afteruse": true,
-	"askfirst": true, "note": true, "picture": true, "renameto": true, "when": true,
+	"askfirst": true, "note": true, "picture": true, "renameto": true, "when": true, "effects": true,
 }
 
 // deckTarget is the deck a card block names: one that exists, or one an
@@ -78,6 +78,7 @@ type cardEdit struct {
 	note    *string
 	picture *string
 	when    *[]WhenTest
+	effects *[]Effect
 }
 
 // resolveKind finds the deck's kind by key or by name.
@@ -160,7 +161,60 @@ func (k *cardKind) parse(ctx context.Context, campaignID string, v Viewer, t dec
 		}
 		e.when = &tests
 	}
+	if r.Has("effects") {
+		effects, err := k.readEffects(ctx, campaignID, r.Fields["effects"])
+		if err != nil {
+			return e, err
+		}
+		e.effects = &effects
+	}
 	return e, nil
+}
+
+// readEffects reads the block's effects with the same strict decoder the
+// HTTP route uses (an unknown kind or key is refused by name), then has the
+// service check them against the character sheet, as saving the card will.
+func (k *cardKind) readEffects(ctx context.Context, campaignID string, raw any) ([]Effect, error) {
+	raw = jsonable(raw)
+	if m, isMap := raw.(map[string]any); isMap {
+		raw = []any{m}
+	}
+	if raw == nil {
+		return []Effect{}, nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil, aiplug.BadRequestf("effects can't be read")
+	}
+	var list EffectList
+	if err := json.Unmarshal(b, &list); err != nil {
+		return nil, aiplug.BadRequestf("effects: %s", aiplug.PlanError(err))
+	}
+	if len(list) == 0 {
+		return []Effect{}, nil
+	}
+	return k.svc.CheckEffects(ctx, campaignID, list)
+}
+
+// effectWords says a card's effects as the review and the lookup show them:
+// "Stamina -3, puts on Dazed" or "bends a roll: edge".
+func effectWords(effects []Effect) string {
+	parts := make([]string, 0, len(effects))
+	for _, e := range effects {
+		name := e.Field
+		if e.Label != "" && e.Label != e.Field {
+			name = e.Label + " (" + e.Field + ")"
+		}
+		switch e.Kind {
+		case EffectNumber:
+			parts = append(parts, fmt.Sprintf("%s %+d", name, e.By))
+		case EffectCondition:
+			parts = append(parts, fmt.Sprintf("puts %s on %s", e.Value, name))
+		case EffectBend:
+			parts = append(parts, "bends a roll: "+e.How)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // readWhen turns the block's list of tests into the stored shape and has the
@@ -387,6 +441,9 @@ func (k *cardKind) workCreate(ctx context.Context, campaignID string, v Viewer, 
 	if e.picture != nil {
 		in.Picture = *e.picture
 	}
+	if e.effects != nil {
+		in.Effects = EffectList(*e.effects)
+	}
 	if p := checked(t.deck, c); p.Error != "" {
 		return refuseCard(p.Error)
 	}
@@ -448,6 +505,15 @@ func (k *cardKind) extras(e cardEdit, update bool) string {
 	if e.note != nil && *e.note != "" {
 		parts = append(parts, "a note for the Director")
 	}
+	if e.effects != nil {
+		if len(*e.effects) == 0 {
+			if update {
+				parts = append(parts, "no effects")
+			}
+		} else {
+			parts = append(parts, "when played: "+effectWords(*e.effects))
+		}
+	}
 	if len(parts) == 0 {
 		return ""
 	}
@@ -494,6 +560,9 @@ func (k *cardKind) workUpdate(ctx context.Context, campaignID string, v Viewer, 
 	}
 	if e.picture != nil {
 		in.Picture = patch.Of(*e.picture)
+	}
+	if e.effects != nil {
+		in.Effects = patch.Of(EffectList(*e.effects))
 	}
 	if p := checked(t.deck, c); p.Error != "" {
 		return refuseCard(p.Error)
@@ -552,6 +621,6 @@ func (*cardKind) Doc() string {
 	for _, o := range sharePhrases {
 		shares = append(shares, o.Key)
 	}
-	return fmt.Sprintf("A card in a deck, matched by `name` within the deck named by `deck` (a deck made by a `deck` block earlier in the same paste works). Keys: `words`, `card_kind` (one of the deck's kinds, by its key or its name; the block's own `kind:` already says this is a card), `corner` (at most %d characters), `rare` and `ask_first` (yes or no; ask first makes a player's play wait for the Director), `copies` (1 to %d), `after_use` (where a card goes once played: %s; empty is the deck's own rule), `note` (the Director's note, never shown to players), `picture` (a media id of an image in this campaign's media, checked when it is applied), `rename_to`, and `when`. On update only the keys written change. `when` is a list of up to %d tests that must all hold for the card to come up, and replaces the card's whole list (an empty list clears it). Each test has `test` (number, tracker, tag, layer, moon, event, time or say), `open` (yes prints the test on the card for players to read; the default is the Director's own, which no player is ever sent) and its kind's keys. `number`: `who`, `field` (a sheet field's key), `op` (%s), then `value` or `of` with `share` (%s). `tracker`: `who`, `kind` (the tracker's name), `op`, `value`. `tag`: `who`, `tag` (the tag's name), `has`. `layer`: `who`, `name`, `on`. `moon`: `name`, `is`, and `phase` (full, new, waxing, waning, crescent, gibbous, first-quarter, last-quarter or the phase's name) or `from` and `to` (days of its cycle, new moon 1). `event` (on today's date): `name` (an event or a kind of event), `has`. `time`: `time` (dawn, day, dusk or night), `is`. These three take no `who`. `say`: no other keys; it holds while the Director says so. `who` is `holder` (the hero a hero deck is for), `any` (any hero) or a page name. A test with a key its kind does not have is refused by name. The AI does not remove a card: `action: delete` is refused and a card is deleted in the deck workshop. Moving a card, who may draw and which card comes up next are not done by the AI.\n\n```\n---\nkind: card\ndeck: Omens\nname: Frostbite\ncopies: 3\ncard_kind: Bane\nwords: The cold finds every gap in the armour.\nwhen:\n  - {test: number, who: Orrin, field: hp, op: lte, value: 5, open: true}\n  - {test: say}\n---\n```",
-		MaxCornerChars, MaxCopiesPerCard, strings.Join(fateValues, ", "), MaxTests, strings.Join(ops, ", "), strings.Join(shares, ", "))
+	return fmt.Sprintf("A card in a deck, matched by `name` within the deck named by `deck` (a deck made by a `deck` block earlier in the same paste works). Keys: `words`, `card_kind` (one of the deck's kinds, by its key or its name; the block's own `kind:` already says this is a card), `corner` (at most %d characters), `rare` and `ask_first` (yes or no; ask first makes a player's play wait for the Director), `copies` (1 to %d), `after_use` (where a card goes once played: %s; empty is the deck's own rule), `note` (the Director's note, never shown to players), `picture` (a media id of an image in this campaign's media, checked when it is applied), `rename_to`, `effects` and `when`. On update only the keys written change. `effects` is what playing the card from a hero's hand does to that hero, a list of up to %d that replaces the card's whole list (an empty list clears it): `{kind: number, field: <sheet field key>, by: <whole number, not 0>}` moves a counter or resource, `{kind: condition, field: <sheet field key>, value: <one of its conditions>}` puts a condition on, and `{kind: bend, how: edge|reroll}` makes it a fate card that bends a roll, which must then be its only effect. The fields a card may change, and each one's conditions, are listed by `what: decks`; an effect naming any other is refused at review. `when` is a list of up to %d tests that must all hold for the card to come up, and replaces the card's whole list (an empty list clears it). Each test has `test` (number, tracker, tag, layer, moon, event, time or say), `open` (yes prints the test on the card for players to read; the default is the Director's own, which no player is ever sent) and its kind's keys. `number`: `who`, `field` (a sheet field's key), `op` (%s), then `value` or `of` with `share` (%s). `tracker`: `who`, `kind` (the tracker's name), `op`, `value`. `tag`: `who`, `tag` (the tag's name), `has`. `layer`: `who`, `name`, `on`. `moon`: `name`, `is`, and `phase` (full, new, waxing, waning, crescent, gibbous, first-quarter, last-quarter or the phase's name) or `from` and `to` (days of its cycle, new moon 1). `event` (on today's date): `name` (an event or a kind of event), `has`. `time`: `time` (dawn, day, dusk or night), `is`. These three take no `who`. `say`: no other keys; it holds while the Director says so. `who` is `holder` (the hero a hero deck is for), `any` (any hero) or a page name. A test with a key its kind does not have is refused by name. The AI does not remove a card: `action: delete` is refused and a card is deleted in the deck workshop. Moving a card, who may draw and which card comes up next are not done by the AI.\n\n```\n---\nkind: card\ndeck: Omens\nname: Frostbite\ncopies: 3\ncard_kind: Bane\nwords: The cold finds every gap in the armour.\nwhen:\n  - {test: number, who: Orrin, field: hp, op: lte, value: 5, open: true}\n  - {test: say}\n---\n```",
+		MaxCornerChars, MaxCopiesPerCard, strings.Join(fateValues, ", "), MaxEffects, MaxTests, strings.Join(ops, ", "), strings.Join(shares, ", "))
 }

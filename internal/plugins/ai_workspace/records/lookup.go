@@ -308,11 +308,11 @@ type LookupAnswer struct {
 // lookupWhats is every `what:` a lookup may ask, in the prompt's order, with
 // its keys for the prompt's description.
 var lookupWhats = []struct{ what, keys, brief string }{
-	{"pages", "optional `type` (e.g. Character) and `tag` (a tag's name)", "page names with their tags, by type or tag"},
+	{"pages", "optional `type` (e.g. Character), `tag` (a tag's name) and `missing` (picture, token, portrait or art)", "page names with their tags, by type or tag; with `missing`, only pages without that art, each saying what art it has (token and portrait only count on pages whose sheet takes a token)"},
 	{"folders", "optional `category` (one category's name)", "each category's sidebar folders as a nested tree, empty ones included, with how many pages each holds: the names a `folder` block and a page's `folder:` take"},
 	{"tags", "none", "every tag with how many pages carry it, colour and whether it is Directors only"},
 	{"search", "`query` (words to find), optional `type` (a kind of page)", "the pages whose name, other names or text hold the words, with a short quote from each, as far as you can see them; `piece` steps to the next hits"},
-	{"page", "`name`", "one page: its text, tags and links, its item look, and for a Director its quest notice and notice boards"},
+	{"page", "`name`", "one page: its text, tags and links, whether it has a picture, cover, token (still or moving) and framed portrait, its item look, and for a Director its quest notice and notice boards"},
 	{"table", "optional `name`", "rolling tables, or one table's entries"},
 	{"pins", "optional `map`, and `rows` (like 0-19) for part of a big hex map", "maps, or one map's pins and, on a hex map, its hexes"},
 	{"scenes", "optional `name` (part of a scene's name or folder)", "the scenes in the campaign's Foundry world, as Foundry last reported them, which says which maps already exist there (owner and co-DM only)"},
@@ -484,13 +484,15 @@ func (run *lookupRun) one(what string, r Record) LookupAnswer {
 	var err error
 	switch what {
 	case "pages":
-		ans, err = run.pagesIndex(r.Str("type"), r.Str("tag"))
+		ans, err = run.pagesIndex(r.Str("type"), r.Str("tag"), r.Str("missing"))
 	case "folders", "folder":
 		ans, err = run.foldersLookup(firstNonEmpty(r.Str("category"), r.Str("type"), r.Name))
 	case "search", "find":
 		ans, err = run.search(firstNonEmpty(r.Str("query"), r.Name), r.Str("type"))
 	case "page":
 		ans, err = run.page(firstNonEmpty(r.Name, r.Str("page")))
+	case "picture":
+		ans, err = run.picture(firstNonEmpty(r.Name, r.Str("page")), r.Str("which"))
 	case "table", "tables":
 		ans, err = run.table(r.Name)
 	case "pins", "map", "maps":
@@ -736,10 +738,20 @@ func (run *lookupRun) relationsOf(e *entities.Entity) ([]relations.Relation, err
 
 // ---- pages ----
 
-func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error) {
+func (run *lookupRun) pagesIndex(typeName, tagName, missingArt string) (LookupAnswer, error) {
+	missing, ok := normMissing(missingArt)
+	if !ok {
+		return LookupAnswer{Chip: "Pages"}, badRequestf("missing takes picture, token, portrait or art, not %s", quote(missingArt))
+	}
 	pages, err := run.visiblePages()
 	if err != nil {
 		return LookupAnswer{Chip: "Pages"}, err
+	}
+	var types []entities.EntityType
+	if missing != "" {
+		if types, err = run.l.Pages.GetEntityTypes(run.ctx, run.campaignID); err != nil {
+			return LookupAnswer{Chip: "Pages"}, err
+		}
 	}
 	// Tags are read as the Actor sees them, so a player never learns a
 	// Directors-only tag exists, not even through a filter.
@@ -765,6 +777,13 @@ func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error)
 		if tagName != "" && !hasTag(byPage[p.ID], tagSlug) {
 			continue
 		}
+		var art pageArt
+		if missing != "" {
+			art = artOf(&p, types, director, p.OwnerUserID != nil && *p.OwnerUserID == run.a.UserID)
+			if !art.lacks(missing) {
+				continue
+			}
+		}
 		if _, ok := groups[label]; !ok {
 			order = append(order, label)
 		}
@@ -780,6 +799,9 @@ func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error)
 		if names := pageTagNames(byPage[p.ID]); len(names) > 0 {
 			line += " [" + strings.Join(names, ", ") + "]"
 		}
+		if missing != "" {
+			line += " (" + art.has() + ")"
+		}
 		groups[label] = append(groups[label], line)
 	}
 	n := 0
@@ -794,6 +816,12 @@ func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error)
 		chip = typeName + " · " + strconv.Itoa(n)
 	case tagName != "":
 		chip = "Tagged " + tagName + " · " + strconv.Itoa(n)
+	}
+	if missing != "" {
+		chip = "Missing " + missing + " · " + strconv.Itoa(n)
+		if n == 0 {
+			return LookupAnswer{Chip: chip, Text: "## Pages (0)\n\nNo page here is missing its " + missing + "."}, nil
+		}
 	}
 	if n == 0 && (typeName != "" || tagName != "") {
 		switch {
@@ -1062,7 +1090,7 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 			md = head + "\n\n" + note + "\n\n" + rest
 		}
 	}
-	md += pageImageText(e) + run.pageAliasText(e)
+	md += artOf(e, types, run.director(), e.OwnerUserID != nil && *e.OwnerUserID == run.a.UserID).text() + run.pageAliasText(e)
 	md += sheetFieldsText(e, types, run.director(), e.OwnerUserID != nil && *e.OwnerUserID == run.a.UserID)
 	md += pageMapText(run.ctx, run.l.PageMaps, run.campaignID, e, run.a)
 	md += run.pageQuestText(e)
@@ -1070,18 +1098,6 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 	ans.Chip = "Page · " + e.Name
 	ans.Text = md
 	return ans, nil
-}
-
-// pageImageText says whether the page has a picture and a cover, never where
-// the files are: an AI can't open them, and a path is not its to know.
-func pageImageText(e *entities.Entity) string {
-	yn := func(p *string) string {
-		if p != nil && strings.TrimSpace(*p) != "" {
-			return "yes"
-		}
-		return "no"
-	}
-	return "\n\nPicture: " + yn(e.ImagePath) + "\nCover: " + yn(e.CoverImagePath)
 }
 
 // pageAliasText lists the page's other names. It runs only for a page the

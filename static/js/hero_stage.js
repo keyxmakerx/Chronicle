@@ -1,0 +1,1139 @@
+/**
+ * hero_stage.js -- the Hero stage (Chronicle.heroStage): one scene where a
+ * character's token, portrait and look are changed together, opened over the
+ * page from its picture or token and folded back into it on Done or close.
+ * It never leaves the page.
+ *
+ * boot.js holds a stub that loads the token maker first and then this file:
+ * the stage draws with the token maker's frames (token_frames.js) and saves
+ * through its kit, so a token made here is uploaded, recorded as a loop and
+ * written to the page exactly as one made in the maker.
+ *
+ * The scene is a rehearsal stage: a dark floor, the character's token, a foe,
+ * and the character's card in the corner. Three things change what the tray
+ * under the scene offers: nothing pressed (six whole looks made from the
+ * picture's colours, and a die for six more), the token (every frame wearing
+ * the picture, colours, Moving or Still, real size) and the portrait (the
+ * full picture with its two cuts, portrait and token).
+ *
+ * Who may open it is the caller's check: the page shows the control only to
+ * whoever may change the page's picture, and the fields API checks again.
+ *
+ *   Chronicle.heroStage.open({
+ *     campaignId, entityId, name,
+ *     art,      // same-origin URL of the page picture
+ *     subtitle, // a short line under the name on the card ('Conduit · Level 1')
+ *     press,    // what starts pressed: 'token', 'portrait' or '' for the looks
+ *     from      // the element it grows out of and hands focus back to
+ *   });
+ */
+(function () {
+  'use strict';
+
+  var C = (window.Chronicle = window.Chronicle || {});
+  var TM = C.tokenMaker, K = TM && TM.kit;
+  if (!K) return;
+
+  // Frames that read as a whole look. The plain carved and cast bands are left
+  // to the full list so a made-for-you look never starts plain. Each carries
+  // the hue its own art sits at, so looks follow the picture's colours.
+  var MOODS = [
+    ['fire', 22], ['lava', 12], ['divine', 46], ['acid', 88], ['poison', 112], ['whirlpool', 188],
+    ['blizzard', 200], ['storm', 222], ['astral', 248], ['arcane', 276], ['prismatic', -1], ['stainedglass', -1],
+    ['scales', -2], ['chain', -2], ['rope', -2], ['leather', -2], ['shadow', -3], ['ghost', -3], ['inkring', -2], ['snowflake', 205]
+  ];
+  var TRAYS = ['looks', 'token', 'portrait'];
+  var TRAY_NAMES = { looks: 'Looks', token: 'Token', portrait: 'Picture' };
+  var PORTRAIT = 3 / 4;
+  var TILE = 88;
+  var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  var F = null;    // ChronicleTokenFrames
+  var cur = null;  // the open stage
+
+  function esc(s) { return C.escapeHtml ? C.escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function known(id) { return !!F && F.designs.some(function (d) { return d.id === id; }); }
+  function design(id) {
+    for (var i = 0; i < F.designs.length; i++) if (F.designs[i].id === id) return F.designs[i];
+    return F.designs[F.designs.length - 1];
+  }
+  function clock() { return window.MotionRest ? window.MotionRest.now() : performance.now() / 1000; }
+  function dpr() { return Math.min(2, window.devicePixelRatio || 1); }
+  function iw(img) { return img.naturalWidth || img.width; }
+  function ih(img) { return img.naturalHeight || img.height; }
+  function copyPlace(p) { return { img: { x: p.img.x, y: p.img.y, s: p.img.s }, fr: { x: p.fr.x, y: p.fr.y, w: p.fr.w, h: p.fr.h } }; }
+  function hex2(n) { n = Math.max(0, Math.min(255, Math.round(n))); return (n < 16 ? '0' : '') + n.toString(16); }
+  function toHex(rgb) { return '#' + hex2(rgb[0]) + hex2(rgb[1]) + hex2(rgb[2]); }
+
+  /* ---------- Colours from the picture ---------- */
+
+  function hsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d) {
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h *= 60;
+    }
+    return [h, s, l];
+  }
+  // A few strong colours from the picture, most of the picture first: hue
+  // buckets of a small copy, weighted by how much colour each pixel carries,
+  // so a grey backdrop does not crowd out the figure's cloak.
+  function paletteOf(img) {
+    var n = 48, c = document.createElement('canvas'), px;
+    c.width = c.height = n;
+    try { var g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n); px = g.getImageData(0, 0, n, n).data; } catch (e) { return []; }
+    var buckets = [];
+    for (var b = 0; b < 12; b++) buckets.push({ w: 0, r: 0, g: 0, b: 0 });
+    for (var i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 128) continue;
+      var x = hsl(px[i], px[i + 1], px[i + 2]), w = x[1] * (1 - Math.abs(x[2] - 0.5) * 2);
+      if (w < 0.12) continue;
+      var k = buckets[Math.floor(x[0] / 30) % 12];
+      k.w += w; k.r += px[i] * w; k.g += px[i + 1] * w; k.b += px[i + 2] * w;
+    }
+    return buckets.filter(function (k) { return k.w > 0.6; }).sort(function (a, z) { return z.w - a.w; }).slice(0, 4).map(function (k) {
+      var rgb = [k.r / k.w, k.g / k.w, k.b / k.w], x = hsl(rgb[0], rgb[1], rgb[2]);
+      return { hex: toHex(rgb), hue: x[0] };
+    });
+  }
+
+  /* ---------- Whole looks ---------- */
+
+  function hueGap(a, b) { var d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+  function moodName(id) { return design(id).name; }
+  // Six looks: the mood frames nearest the picture's colours, one made frame
+  // in the picture's main colour, and one magic frame, never two the same.
+  // rnd, when given, shuffles for the die.
+  function makeLooks(pal, rnd) {
+    var have = MOODS.filter(function (m) { return known(m[0]); }), out = [], used = {};
+    function add(id, colour) {
+      if (used[id] || out.length >= 6) return;
+      used[id] = true;
+      out.push({ frame: id, colour: colour || '', name: moodName(id) });
+    }
+    if (rnd) {
+      var pool = have.slice();
+      for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+      pool.forEach(function (m, n) {
+        var c = m[1] === -2 && pal.length ? pal[n % pal.length].hex : '';
+        add(m[0], c);
+      });
+      return out;
+    }
+    // Every picture colour gets one look before any gets a second, and the
+    // made and magic frames keep their places.
+    var hues = have.filter(function (m) { return m[1] >= 0; });
+    var near = pal.slice(0, 4).map(function (p) {
+      return hues.slice().sort(function (a, z) { return hueGap(a[1], p.hue) - hueGap(z[1], p.hue); });
+    });
+    near.forEach(function (list) { for (var k = 0; k < list.length; k++) if (!used[list[k][0]]) { add(list[k][0], ''); return; } });
+    var made = have.filter(function (m) { return m[1] === -2; });
+    if (made.length) add(made[0][0], pal.length ? pal[0].hex : '');
+    add(known('prismatic') ? 'prismatic' : 'astral', '');
+    near.forEach(function (list) { for (var k = 0; k < list.length; k++) if (!used[list[k][0]]) { add(list[k][0], ''); return; } });
+    add('astral', '');
+    ['fire', 'storm', 'divine', 'arcane', 'blizzard', 'chain'].forEach(function (id) { if (known(id)) add(id, ''); });
+    return out;
+  }
+
+  /* ---------- Rendering ---------- */
+
+  // Render options for the token: the cleared copy when the page's own
+  // answer was to remove the backdrop, with the placement in its units.
+  function tokenOpts(st, t, still) {
+    var tk = st.token, img = st.cut || st.img, pl = copyPlace(tk.place);
+    if (st.cut) pl.img.s = tk.place.img.s / st.cutK;
+    return { img: img, place: pl, frame: tk.frame, colour: tk.colour, shape: tk.shape, flip: tk.flip, name: st.o.name || '', t: t, still: still, clear: !!st.cut, mode: 'token', aspect: 1 };
+  }
+  function pictureOpts(st) {
+    var p = st.picture;
+    return { img: st.img, place: p.place, frame: p.frame, colour: p.colour, t: 0, still: true, mode: 'picture', aspect: PORTRAIT };
+  }
+  function sized(c, w, h) {
+    var d = dpr(), W = Math.max(1, Math.round(w * d)), H = Math.max(1, Math.round(h * d));
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    return c;
+  }
+  function drawToken(st, c, t, still) {
+    F.render(c.getContext('2d'), c.width, c.height, tokenOpts(st, t, still));
+  }
+  // The scene shows what will be saved: a moving frame plays only when the
+  // token will be saved moving.
+  function moving(st) { return st.playing && !!design(st.token.frame).anim && st.motion === 'moving'; }
+  // A moving frame is saved moving where this browser can record it, unless
+  // the person chose Still.
+  function motionFor(st, id) { return design(id).anim && K.loopCapable() && !st.wantStill ? 'moving' : 'still'; }
+
+  /* ---------- Build ---------- */
+
+  function build(o) {
+    var el = document.createElement('div');
+    el.className = 'hs';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'hs-title');
+    var name = esc(o.name || 'This page');
+    el.innerHTML =
+      '<div class="hs-bg"></div>' +
+      '<div class="hs-p" tabindex="-1">' +
+        '<header class="hs-top">' +
+          '<h2 class="hs-title" id="hs-title">' + name + '</h2>' +
+          '<p class="hs-msg" data-hs-msg role="status" aria-live="polite"></p>' +
+          '<button type="button" class="hs-word" data-hs-reset disabled>Start over</button>' +
+          '<button type="button" class="hs-ic" data-hs-undo disabled aria-label="Undo" title="Undo"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>' +
+          '<button type="button" class="hs-ic" data-hs-close aria-label="Close" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
+          '<button type="button" class="btn-primary hs-done" data-hs-done disabled>Done</button>' +
+        '</header>' +
+        '<div class="hs-scene" data-hs-scene>' +
+          '<span class="hs-tag">How it looks in play</span>' +
+          '<div class="hs-floor" aria-hidden="true"></div>' +
+          '<div class="hs-foe" aria-hidden="true"><canvas></canvas></div>' +
+          '<button type="button" class="hs-token" data-hs-press="token" aria-label="Token"><canvas></canvas><span class="hs-pen" aria-hidden="true"><i class="fa-solid fa-pen"></i></span></button>' +
+          '<div class="hs-card">' +
+            '<button type="button" class="hs-portrait" data-hs-press="portrait" aria-label="Picture"><canvas></canvas><span class="hs-pen" aria-hidden="true"><i class="fa-solid fa-pen"></i></span></button>' +
+            '<div class="hs-who"><b>' + name + '</b>' + (o.subtitle ? '<span>' + esc(o.subtitle) + '</span>' : '') + '</div>' +
+          '</div>' +
+          '<div class="hs-pic" data-hs-pic hidden>' +
+            '<div class="hs-pic-frame"><img alt="" draggable="false">' +
+              '<button type="button" class="hs-cut is-portrait" data-hs-cut="picture" aria-label="Portrait crop. Drag to move, drag the corner to resize, or use the arrow keys; plus and minus resize."><span class="hs-cut-h" aria-hidden="true"></span></button>' +
+              '<button type="button" class="hs-cut is-token" data-hs-cut="token" aria-label="Token crop. Drag to move, drag the corner to resize, or use the arrow keys; plus and minus resize."><span class="hs-cut-h" aria-hidden="true"></span></button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="hs-reveal" data-hs-reveal hidden></div>' +
+          '<p class="hs-wait" data-hs-wait>Loading the frames…</p>' +
+        '</div>' +
+        '<div class="hs-tray" data-hs-tray>' +
+          '<div class="hs-tray-top">' +
+            '<div class="hs-tabs" role="tablist" aria-label="Choices">' +
+              '<button type="button" class="hs-tab" role="tab" data-hs-tab="looks" aria-selected="true">Looks</button>' +
+              '<button type="button" class="hs-tab" role="tab" data-hs-tab="token" aria-selected="false" tabindex="-1">Token</button>' +
+              '<button type="button" class="hs-tab" role="tab" data-hs-tab="portrait" aria-selected="false" tabindex="-1">Picture</button>' +
+            '</div>' +
+            '<span class="hs-tray-tools" data-hs-tools></span>' +
+          '</div>' +
+          '<div class="hs-tiles" data-hs-tiles role="listbox" aria-label="Looks"></div>' +
+          '<div class="hs-dots" data-hs-dots hidden></div>' +
+        '</div>' +
+      '</div>';
+    return el;
+  }
+
+  /* ---------- Opening ---------- */
+
+  var stylesLoad = null;
+  function loadStyles() {
+    stylesLoad = stylesLoad || new Promise(function (resolve) {
+      var url = K.assets()['stage-css'];
+      if (!url) { resolve(); return; }
+      var l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = url; l.setAttribute('data-hero-stage-css', '');
+      l.onload = l.onerror = function () { resolve(); };
+      setTimeout(resolve, 8000);
+      document.head.appendChild(l);
+    });
+    return stylesLoad;
+  }
+
+  // The page's token fields; a page that cannot be read opens as a fresh one.
+  function loadFields(o) {
+    if (!o.campaignId || !o.entityId) return Promise.resolve({});
+    // null means the page could not be read, which is not the same as a page
+    // with no token: the stage then saves only what the person changes.
+    var url = '/campaigns/' + encodeURIComponent(o.campaignId) + '/entities/' + encodeURIComponent(o.entityId) + '/fields';
+    var read = C.apiFetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return j ? j.fields_data || {} : null; }).catch(function () { return null; });
+    return Promise.race([read, new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 10000); })]);
+  }
+
+  function q(st, sel) { return st.el.querySelector(sel); }
+  function msg(st, text, kind) {
+    var m = q(st, '[data-hs-msg]');
+    m.textContent = text || '';
+    m.className = 'hs-msg' + (kind ? ' is-' + kind : '');
+  }
+
+  function onKey(e) {
+    var st = cur;
+    if (!st || e.defaultPrevented) return;
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      // A second Escape puts the discard question away and keeps the work.
+      if (st.el.querySelector('.ask-slip.is-on')) { if (C.askSlip && C.askSlip.close) C.askSlip.close(st.panel); return; }
+      if (st.wall) { setWall(st, false); return; }
+      if (st.pressed && !st.revealed) { press(st, ''); return; }
+      close();
+      return;
+    }
+    // One-key shortcuts never fire while typing.
+    var t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    if (typing || e.altKey) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z') && !st.revealed) { e.preventDefault(); undo(st); return; }
+    if (e.ctrlKey || e.metaKey) return;
+    if ((e.key === 'e' || e.key === 'E') && !st.revealed) { st.el.classList.add('is-hints'); clearTimeout(st.hintTimer); st.hintTimer = setTimeout(function () { st.el.classList.remove('is-hints'); }, 1600); }
+    if ((e.key === 'z' || e.key === 'Z') && !st.revealed) undo(st);
+  }
+  function onFocusIn(e) {
+    if (cur && !cur.el.contains(e.target)) cur.panel.focus({ preventScroll: true });
+  }
+
+  var opening = false;
+  function open(o) {
+    o = o || {};
+    // A second click while open is ignored; its busy mark is not left behind.
+    if (cur || opening) { if (cur && o.from && o.from.removeAttribute) o.from.removeAttribute('aria-busy'); return; }
+    opening = true;
+    var from = o.from || document.activeElement;
+    Promise.all([loadStyles(), K.loadEngine().catch(function () { return null; })]).then(function (r) {
+      opening = false;
+      if (cur) return;
+      F = r[1];
+      var el = build(o), panel = el.querySelector('.hs-p');
+      var st = cur = {
+        o: o, el: el, panel: panel, from: from, inert: [], ready: false, saving: false, closing: false, revealed: false,
+        img: null, cut: null, cutK: 1, token: null, picture: null, motion: 'still', looks: [], look: -1, pal: [], pressed: '', tray: 'looks',
+        wall: false, real: false, history: [], saved: null, fields: {}, dirtyToken: false, dirtyPicture: false, firstVisit: false,
+        playing: K.motionLevel() === 'full', raf: 0, hot: null, hintTimer: 0, tiles: []
+      };
+      if (from && from.removeAttribute) from.removeAttribute('aria-busy');
+      document.body.appendChild(el);
+      Array.prototype.forEach.call(document.body.children, function (n) {
+        // Toasts stay reachable while the stage is open.
+        if (n !== el && !n.inert && n.tagName !== 'SCRIPT' && !n.hasAttribute('aria-live') && n.getAttribute('role') !== 'status') { n.inert = true; st.inert.push(n); }
+      });
+      document.documentElement.classList.add('hs-lock');
+      var lvl = K.motionLevel();
+      if (lvl === 'full' && K.setOrigin(panel, from)) {
+        requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('is-open'); }); });
+      } else if (lvl === 'calm') {
+        el.classList.add('is-calm');
+        requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('is-open'); }); });
+      } else el.classList.add('is-open', 'is-still');
+      window.addEventListener('keydown', onKey, true);
+      document.addEventListener('focusin', onFocusIn);
+      bind(st);
+      panel.focus({ preventScroll: true });
+      if (!F) { wait(st, 'The frames could not be loaded. Close this and try again.'); return; }
+      var art = K.sameOrigin(o.art) ? o.art : '';
+      Promise.all([K.loadPicture(art).catch(function () { return null; }), loadFields(o)]).then(function (res) {
+        if (cur !== st) return;
+        if (!res[0]) {
+          wait(st, art ? 'The page picture could not be opened. Close this and try again.' : o.art ? 'This picture comes from another site, so it cannot be used here. Choose another picture on the page.' : 'This page has no picture yet. Add one on the page, then open this again.');
+          return;
+        }
+        ready(st, res[0], res[1], K.pictureKey(art));
+      });
+    });
+  }
+
+  function wait(st, text) {
+    var w = q(st, '[data-hs-wait]');
+    w.textContent = text; w.hidden = false;
+    q(st, '[data-hs-tray]').hidden = true;
+    q(st, '[data-hs-reset]').hidden = true;
+    q(st, '[data-hs-undo]').hidden = true;
+    var d = q(st, '[data-hs-done]');
+    d.disabled = false; d.textContent = 'Close'; st.failed = true;
+  }
+
+  // Everything that needs the picture, the frames and the page's fields.
+  function ready(st, img, fields, key) {
+    st.img = img; st.unread = fields === null; st.fields = fields || {};
+    st.saved = K.readFraming(st.fields.token_framing);
+    st.motion = st.fields.token_motion === 'moving' ? 'moving' : 'still';
+    st.firstVisit = !st.unread && !st.fields.token_image;
+    var sv = st.saved, mem = K.remembered();
+    var frame = sv && known(sv.frame) ? sv.frame : known(mem.frame) ? mem.frame : 'fire';
+    st.token = {
+      frame: known(frame) ? frame : F.designs[0].id,
+      colour: sv ? sv.colour : /^#[0-9a-f]{6}$/i.test(mem.colour || '') ? mem.colour : '',
+      shape: sv ? sv.shape : mem.shape === 'square' ? 'square' : 'round',
+      flip: sv ? sv.flip : false,
+      place: (sv && K.readPlace(sv.place, img, 1)) || F.place(img, 'token', 1)
+    };
+    var sp = sv && sv.picture;
+    st.picture = {
+      frame: sp && known(sp.frame) && F.fits(sp.frame, 'picture') ? sp.frame : 'none',
+      colour: sp ? sp.colour : '',
+      place: (sp && sp.aspect === 'portrait' && K.readPlace(sp.place, img, PORTRAIT)) || F.place(img, 'picture', PORTRAIT)
+    };
+    st.needToken = st.firstVisit;
+    st.wantStill = !st.firstVisit && st.motion === 'still';
+    st.motion = st.firstVisit ? motionFor(st, st.token.frame) : st.motion;
+    st.start = { token: copyLook(st.token), picture: copyLook(st.picture), motion: st.motion, wantStill: st.wantStill };
+    st.pal = paletteOf(img);
+    st.looks = makeLooks(st.pal);
+    st.look = lookIndex(st);
+    F.motion(st.playing);
+    q(st, '[data-hs-wait]').hidden = true;
+    q(st, '.hs-pic-frame img').src = img.src;
+    st.ready = true;
+    q(st, '[data-hs-done]').disabled = false;
+    clearBackdrop(st, key);
+    drawStatic(st);
+    press(st, st.o.press === 'portrait' || st.o.press === 'token' ? st.o.press : '');
+    if (st.firstVisit) firstCut(st);
+    if (st.unread) msg(st, 'The saved look could not be read, so only what you change here is saved.', 'error');
+    play(st);
+  }
+
+  // The token maker remembers, per picture, that the person cleared its
+  // painted backdrop; the stage repeats that answer so a token saved here
+  // never brings the backdrop back.
+  function clearBackdrop(st, key) {
+    var was = key && K.bgAnswer && K.bgAnswer(key);
+    st.bgKey = key;
+    if (was && was.a === 'keep') return;
+    K.loadCutout().then(function (T) {
+      if (cur !== st) return;
+      var img = st.img, w0 = iw(img), h0 = ih(img), k = Math.min(1, K.CUT_PX / Math.max(w0, h0));
+      var w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k)), c = document.createElement('canvas'), px;
+      c.width = w; c.height = h;
+      try { var g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); px = g.getImageData(0, 0, w, h); } catch (e) { return; }
+      var bg = T.detect(px);
+      if (bg.kind === 'clear') return;
+      var out = g.createImageData(w, h), strength = was && T.strengths.indexOf(was.s) >= 0 ? was.s : 'medium';
+      T.compose(px, bg, T.mask(px, bg, strength), null, out, 0, 0, w, h);
+      g.putImageData(out, 0, 0);
+      st.cleared = c; st.cutK = w / w0;
+      // A picture with a painted backdrop and no answer yet is offered the
+      // clearing as a quiet word on the token strip; an earlier "remove" is
+      // simply repeated.
+      st.bgOffer = !was;
+      if (was) st.cut = c;
+      drawStatic(st);
+      if (st.tray !== 'portrait') showTray(st, st.tray);
+    }).catch(function () { /* the token is drawn from the picture as it is */ });
+  }
+  function setBackdrop(st, clear) {
+    if (!st.cleared || !!st.cut === clear) return;
+    snap(st);
+    st.cut = clear ? st.cleared : null;
+    st.bgTouched = true;
+    changed(st, 'token');
+  }
+
+  /* ---------- The scene ---------- */
+
+  function lookIndex(st) {
+    for (var i = 0; i < st.looks.length; i++) if (st.looks[i].frame === st.token.frame && st.looks[i].colour === st.token.colour) return i;
+    return -1;
+  }
+  // The look's colour reaches the card's trim and the light on the floor.
+  function trim(st) {
+    var c = st.token.colour || (st.pal[0] && st.pal[0].hex) || '';
+    if (c) st.el.style.setProperty('--hs-trim', c); else st.el.style.removeProperty('--hs-trim');
+  }
+  function tokenSize(st) {
+    if (st.real) return 56;
+    var sc = q(st, '[data-hs-scene]').getBoundingClientRect();
+    var n = st.pressed === 'token' ? Math.max(140, Math.min(360, sc.height - 120, sc.width * 0.42)) : Math.max(96, Math.min(150, sc.height * 0.34));
+    // Never taller than the scene, as on a phone held sideways.
+    return Math.max(48, Math.min(n, sc.height - 16));
+  }
+  function sizeToken(st) {
+    var b = q(st, '.hs-token'), n = tokenSize(st);
+    b.style.setProperty('--hs-tk', n + 'px');
+    sized(b.querySelector('canvas'), n, n);
+  }
+  function drawPortrait(st) {
+    var c = sized(q(st, '.hs-portrait canvas'), 84, 112);
+    F.render(c.getContext('2d'), c.width, c.height, pictureOpts(st));
+  }
+  function drawFoe(st) {
+    var c = sized(q(st, '.hs-foe canvas'), 110, 110), art = F.sample && F.sample();
+    if (!art) return;
+    st.foeArt = st.foeArt || { img: art, place: F.place(art, 'token', 1) };
+    F.render(c.getContext('2d'), c.width, c.height, { img: art, place: st.foeArt.place, frame: known('chain') ? 'chain' : 'none', colour: '#8a2f2f', t: 0, still: true, mode: 'token', aspect: 1 });
+  }
+  function drawStatic(st) {
+    if (!st.ready) return;
+    trim(st);
+    sizeToken(st);
+    drawToken(st, q(st, '.hs-token canvas'), clock(), !moving(st));
+    drawPortrait(st);
+    drawFoe(st);
+    syncPic(st);
+  }
+
+  // Moving frames play on the token and on the tile the pointer rests on, at
+  // most 24 times a second; Calm, Off and reduced motion hold them still.
+  function tick() {
+    var st = cur;
+    if (!st || st.closing) return;
+    st.raf = 0;
+    var now = performance.now();
+    if (!st.nextDraw || now >= st.nextDraw) {
+      st.nextDraw = now + 1000 / 24;
+      var t = clock();
+      if (moving(st)) drawToken(st, q(st, '.hs-token canvas'), t, false);
+      if (st.hot && st.playing) drawTile(st, st.hot, t, false);
+    }
+    // Still tiles are drawn on every frame, so a strip fills quickly.
+    if (st.queue && st.queue.length) drainTiles(st);
+    if (moving(st) || (st.hot && st.playing) || (st.queue && st.queue.length)) st.raf = requestAnimationFrame(tick);
+  }
+  function play(st) { if (st && !st.raf && !st.closing) st.raf = requestAnimationFrame(tick); }
+
+  // The first visit: the token is cut from the picture and set down on its
+  // square. Calm fades it in; Off shows it in place.
+  function firstCut(st) {
+    var lvl = K.motionLevel(), tk = q(st, '.hs-token');
+    if (lvl === 'off') return;
+    tk.classList.add(lvl === 'full' ? 'is-cutting' : 'is-fading');
+    var clean = function () { tk.classList.remove('is-cutting', 'is-fading', 'is-set'); };
+    // The cut starts once the stage has finished opening; the clean-up waits
+    // for the last transition, with a timer behind it for a slow device.
+    setTimeout(function () {
+      requestAnimationFrame(function () {
+        tk.classList.add('is-set');
+        tk.addEventListener('transitionend', function te(e) {
+          if (e.target !== tk || (e.propertyName !== 'transform' && e.propertyName !== 'opacity')) return;
+          tk.removeEventListener('transitionend', te); clean();
+        });
+        setTimeout(clean, 1400);
+      });
+    }, lvl === 'full' ? 220 : 0);
+  }
+
+  /* ---------- Pressing a thing ---------- */
+
+  function press(st, what) {
+    if (!st.ready || st.revealed) return;
+    if (what === st.pressed && what) what = '';
+    st.pressed = what;
+    st.wall = false;
+    if (what !== 'token') st.real = false;
+    var el = st.el;
+    el.classList.toggle('is-token', what === 'token');
+    el.classList.toggle('is-portrait', what === 'portrait');
+    el.classList.toggle('is-real', st.real);
+    Array.prototype.forEach.call(el.querySelectorAll('[data-hs-press]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-hs-press') === what));
+    });
+    q(st, '[data-hs-pic]').hidden = what !== 'portrait';
+    showTray(st, what || 'looks');
+    drawStatic(st);
+    play(st);
+  }
+
+  /* ---------- The tray ---------- */
+
+  // Rebuilding the strip keeps keyboard focus on the same control.
+  function focusKey(st) {
+    var a = document.activeElement;
+    if (!a || !st.el.contains(a) || !a.closest('[data-hs-tray]')) return '';
+    var attrs = ['data-hs-tab', 'data-hs-colour', 'data-hs-motion', 'data-hs-tile'];
+    for (var i = 0; i < attrs.length; i++) if (a.hasAttribute(attrs[i])) return '[' + attrs[i] + '="' + a.getAttribute(attrs[i]) + '"]';
+    var flags = ['data-hs-roll', 'data-hs-real', 'data-hs-wall', 'data-hs-backdrop', 'data-hs-finetune'];
+    for (var j = 0; j < flags.length; j++) if (a.hasAttribute(flags[j])) return '[' + flags[j] + ']';
+    return '';
+  }
+  function showTray(st, tray) {
+    var keep = focusKey(st);
+    st.tray = tray;
+    st.hot = null;
+    var tiles = q(st, '[data-hs-tiles]'), tools = q(st, '[data-hs-tools]'), dots = q(st, '[data-hs-dots]');
+    Array.prototype.forEach.call(st.el.querySelectorAll('[data-hs-tab]'), function (b) {
+      var on = b.getAttribute('data-hs-tab') === tray;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    tiles.setAttribute('aria-label', TRAY_NAMES[tray]);
+    tiles.classList.toggle('is-wall', st.wall);
+    tiles.classList.toggle('is-picture', tray === 'portrait');
+    tiles.classList.toggle('is-looks', tray === 'looks');
+    st.tiles = []; st.queue = [];
+    var items = tray === 'looks' ? st.looks.map(function (l, i) { return { kind: 'look', i: i, frame: l.frame, colour: l.colour, name: l.name }; })
+      : tray === 'token' ? frameOrder(st).map(function (id) { return { kind: 'frame', frame: id, name: design(id).name }; })
+      : pictureFrames().map(function (id) { return { kind: 'pframe', frame: id, name: id === 'none' ? 'Plain' : design(id).name }; });
+    if (tray === 'token' && !st.wall) items = items.slice(0, 12);
+    tiles.innerHTML = items.map(function (it, n) {
+      return '<button type="button" class="hs-tile" role="option" tabindex="-1" data-hs-tile="' + n + '" title="' + esc(it.name) + '"><canvas aria-hidden="true"></canvas><span class="hs-tile-name">' + esc(it.name) + '</span></button>';
+    }).join('');
+    Array.prototype.forEach.call(tiles.querySelectorAll('.hs-tile'), function (b, n) {
+      var it = items[n];
+      it.el = b; it.canvas = b.querySelector('canvas');
+      if (tray === 'portrait') sized(it.canvas, TILE * PORTRAIT, TILE); else sized(it.canvas, TILE, TILE);
+      st.tiles.push(it); st.queue.push(it);
+    });
+    tools.innerHTML = trayTools(st, tray);
+    dots.hidden = tray !== 'token';
+    dots.innerHTML = tray === 'token' ? colourDots(st) : '';
+    syncTiles(st);
+    syncTools(st);
+    if (keep) { var f = q(st, '[data-hs-tray] ' + keep); if (f) f.focus({ preventScroll: true }); }
+    play(st);
+  }
+
+  // The token tray: the frames of the six looks first, then every other.
+  function frameOrder(st) {
+    var out = [];
+    st.looks.forEach(function (l) { if (out.indexOf(l.frame) === -1) out.push(l.frame); });
+    if (out.indexOf(st.token.frame) === -1) out.unshift(st.token.frame);
+    F.designs.forEach(function (d) { if (out.indexOf(d.id) === -1) out.push(d.id); });
+    return out;
+  }
+  function pictureFrames() {
+    return ['none'].concat(F.designs.filter(function (d) { return d.id !== 'none' && F.fits(d.id, 'picture'); }).map(function (d) { return d.id; }));
+  }
+
+  function trayTools(st, tray) {
+    var bd = st.cleared ? '<button type="button" class="hs-word" data-hs-backdrop>Clear the backdrop</button>' : '';
+    if (tray === 'looks') return bd + '<button type="button" class="hs-ic" data-hs-roll aria-label="Six more looks" title="Six more looks"><i class="fa-solid fa-dice" aria-hidden="true"></i></button>';
+    if (tray === 'token') {
+      var h = '';
+      if (K.loopCapable()) h += '<span class="hs-seg" role="group" aria-label="Motion" title="A moving token plays on the Foundry map"><button type="button" data-hs-motion="moving">Moving</button><button type="button" data-hs-motion="still">Still</button></span>';
+      if (!K.loopCapable()) h += '<span class="hs-note" data-hs-nomove>Saved still: this browser cannot record a moving token.</span>';
+      h += bd;
+      h += '<button type="button" class="hs-word" data-hs-real aria-pressed="false">Real size</button>';
+      h += '<button type="button" class="hs-word" data-hs-wall aria-pressed="false">All ' + F.designs.length + '</button>';
+      h += '<button type="button" class="hs-word" data-hs-finetune>Fine-tune</button>';
+      return h;
+    }
+    return '<button type="button" class="hs-word" data-hs-finetune>Fine-tune</button>';
+  }
+  function syncTools(st) {
+    var d = design(st.token.frame), seg = q(st, '.hs-seg');
+    var nm = q(st, '[data-hs-nomove]'); if (nm) nm.hidden = !d.anim;
+    if (seg) {
+      seg.hidden = !d.anim;
+      Array.prototype.forEach.call(seg.querySelectorAll('[data-hs-motion]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-hs-motion') === st.motion)); });
+    }
+    var real = q(st, '[data-hs-real]'); if (real) real.setAttribute('aria-pressed', String(st.real));
+    var bd = q(st, '[data-hs-backdrop]'); if (bd) bd.textContent = st.cut ? 'Put the backdrop back' : 'Clear the backdrop';
+    var wall = q(st, '[data-hs-wall]'); if (wall) wall.setAttribute('aria-pressed', String(st.wall));
+    var undoB = q(st, '[data-hs-undo]'); undoB.disabled = !st.history.length || st.saving;
+    q(st, '[data-hs-reset]').disabled = !st.ready || st.saving || !(st.dirtyToken || st.dirtyPicture || st.history.length || st.rolled);
+  }
+  function colourDots(st) {
+    var seen = {}, list = [['', 'The frame’s own colours']];
+    st.pal.forEach(function (p, i) { list.push([p.hex, 'From the picture ' + (i + 1)]); });
+    K.COLOURS.forEach(function (c) { if (c[0]) list.push(c); });
+    return list.filter(function (c) { if (seen[c[0]]) return false; seen[c[0]] = true; return true; }).map(function (c) {
+      return '<button type="button" class="hs-dot' + (c[0] ? '' : ' is-orig') + '" data-hs-colour="' + c[0] + '" aria-label="' + esc(c[1]) + '" title="' + esc(c[1]) + '"' + (c[0] ? ' style="--c:' + c[0] + '"' : '') + '></button>';
+    }).join('');
+  }
+
+  function tileSelected(st, it) {
+    if (it.kind === 'look') return it.i === st.look;
+    if (it.kind === 'frame') return it.frame === st.token.frame;
+    return it.frame === st.picture.frame;
+  }
+  function syncTiles(st) {
+    st.tiles.forEach(function (it) {
+      var on = tileSelected(st, it);
+      it.el.setAttribute('aria-selected', String(on));
+      it.el.classList.toggle('is-on', on);
+    });
+    // One tab stop for the whole strip: the chosen tile, or the first.
+    var stop = st.tiles.filter(function (it) { return tileSelected(st, it); })[0] || st.tiles[0];
+    st.tiles.forEach(function (it) { it.el.tabIndex = it === stop ? 0 : -1; });
+    Array.prototype.forEach.call(st.el.querySelectorAll('[data-hs-colour]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-hs-colour') === st.token.colour));
+    });
+  }
+  function drawTile(st, it, t, still) {
+    var g = it.canvas.getContext('2d'), w = it.canvas.width, h = it.canvas.height;
+    if (it.kind === 'pframe') {
+      F.render(g, w, h, { img: st.img, place: st.picture.place, frame: it.frame, colour: st.picture.colour, t: 0, still: true, mode: 'picture', aspect: PORTRAIT });
+      return;
+    }
+    var o = tokenOpts(st, t, still);
+    o.frame = it.frame;
+    if (it.kind === 'look') o.colour = it.colour;
+    F.render(g, w, h, o);
+  }
+  // Tiles are drawn a few at a time, so the first drawing of each frame's
+  // materials never holds the page up.
+  function drainTiles(st) {
+    var t0 = performance.now();
+    while (st.queue.length && performance.now() - t0 < 12) drawTile(st, st.queue.shift(), 0, true);
+  }
+
+  /* ---------- Changes ---------- */
+
+  function copyLook(x) { return { frame: x.frame, colour: x.colour, shape: x.shape, flip: x.flip, place: copyPlace(x.place) }; }
+  function snap(st) {
+    st.history.push({ token: copyLook(st.token), picture: copyLook(st.picture), motion: st.motion, ws: st.wantStill, cut: st.cut, dt: st.dirtyToken, dp: st.dirtyPicture });
+    if (st.history.length > 60) st.history.shift();
+  }
+  function changed(st, what, quiet) {
+    if (what === 'token') st.dirtyToken = true; else st.dirtyPicture = true;
+    if (C.markDirty) C.markDirty('hero-stage');
+    msg(st, '');
+    st.look = lookIndex(st);
+    drawStatic(st);
+    syncTiles(st); syncTools(st);
+    if (!quiet) glow(st, what === 'token' ? '.hs-token' : '.hs-portrait');
+    play(st);
+  }
+  // The changed thing glows once, so the eye finds it.
+  function glow(st, sel) {
+    if (K.motionLevel() === 'off') return;
+    var b = q(st, sel);
+    b.classList.remove('is-glow'); void b.offsetWidth; b.classList.add('is-glow');
+  }
+  function undo(st) {
+    if (st.saving || st.revealed) return;
+    var h = st.history.pop();
+    if (!h) return;
+    st.token = h.token; st.picture = h.picture; st.motion = h.motion; st.wantStill = h.ws; st.cut = h.cut; st.dirtyToken = h.dt; st.dirtyPicture = h.dp;
+    if (!st.dirtyToken && !st.dirtyPicture) { if (C.markClean) C.markClean('hero-stage'); }
+    else if (C.markDirty) C.markDirty('hero-stage');
+    st.look = lookIndex(st);
+    drawStatic(st);
+    showTray(st, st.tray);
+    play(st);
+  }
+
+  function pickLook(st, i) {
+    var l = st.looks[i];
+    if (!l || i === st.look) return;
+    snap(st);
+    st.token.frame = l.frame; st.token.colour = l.colour;
+    st.motion = motionFor(st, l.frame);
+    changed(st, 'token');
+  }
+  function pickFrame(st, id) {
+    if (id === st.token.frame) return;
+    snap(st);
+    st.token.frame = id;
+    st.motion = motionFor(st, id);
+    changed(st, 'token');
+  }
+  function pickColour(st, hex) {
+    if (hex === st.token.colour) return;
+    snap(st);
+    st.token.colour = hex;
+    changed(st, 'token');
+    showTray(st, 'token');
+  }
+  function pickPictureFrame(st, id) {
+    if (id === st.picture.frame) return;
+    snap(st);
+    st.picture.frame = id;
+    changed(st, 'picture');
+  }
+  function setMotion(st, m) {
+    if (m === st.motion) return;
+    snap(st);
+    st.motion = m;
+    st.wantStill = m === 'still';
+    changed(st, 'token');
+  }
+  function setWall(st, on) {
+    st.wall = !!on;
+    showTray(st, 'token');
+    var first = q(st, '.hs-tile'); if (first && on) first.focus({ preventScroll: true });
+  }
+  function roll(st) {
+    st.looks = makeLooks(st.pal, Math.random);
+    st.rolled = true;
+    st.look = lookIndex(st);
+    showTray(st, 'looks');
+  }
+
+  /* ---------- The picture and its two cuts ---------- */
+
+  // A cut is a rectangle in the picture's own pixels; a placement is the
+  // frame on the maker's work surface with the picture under it. Each can be
+  // turned into the other, so the token maker reopens on what was cut here.
+  function cutOf(st, which) {
+    var p = which === 'token' ? st.token.place : st.picture.place, flip = which === 'token' && st.token.flip, s = p.img.s;
+    var dx = (p.fr.x - p.img.x) / s;
+    return { cx: (flip ? -dx : dx) + iw(st.img) / 2, cy: (p.fr.y - p.img.y) / s + ih(st.img) / 2, w: p.fr.w / s, h: p.fr.h / s };
+  }
+  function applyCut(st, which, c) {
+    var p = which === 'token' ? st.token.place : st.picture.place, flip = which === 'token' && st.token.flip;
+    var s = p.fr.w / c.w, dx = c.cx - iw(st.img) / 2;
+    p.img.s = s;
+    p.img.x = p.fr.x - (flip ? -dx : dx) * s;
+    p.img.y = p.fr.y - (c.cy - ih(st.img) / 2) * s;
+  }
+  // A cut stays inside the picture and no smaller than a tenth of it.
+  function clampCut(st, which, c) {
+    var W = iw(st.img), H = ih(st.img), a = which === 'token' ? 1 : PORTRAIT;
+    var maxW = Math.min(W, H * a), w = Math.max(maxW * 0.1, Math.min(maxW, c.w)), h = w / a;
+    return { cx: Math.max(w / 2, Math.min(W - w / 2, c.cx)), cy: Math.max(h / 2, Math.min(H - h / 2, c.cy)), w: w, h: h };
+  }
+  function syncPic(st) {
+    if (st.pressed !== 'portrait' || !st.img) return;
+    var W = iw(st.img), H = ih(st.img), fr = q(st, '.hs-pic-frame');
+    fr.style.setProperty('--hs-ar', String(W / H));
+    ['token', 'picture'].forEach(function (which) {
+      var c = cutOf(st, which), b = q(st, '[data-hs-cut="' + which + '"]');
+      b.style.left = ((c.cx - c.w / 2) / W * 100) + '%';
+      b.style.top = ((c.cy - c.h / 2) / H * 100) + '%';
+      b.style.width = (c.w / W * 100) + '%';
+      b.style.height = (c.h / H * 100) + '%';
+    });
+  }
+  function moveCut(st, which, dx, dy, k) {
+    var c = cutOf(st, which);
+    c.cx += dx; c.cy += dy;
+    if (k) { c.w *= k; c.h *= k; }
+    applyCut(st, which, clampCut(st, which, c));
+  }
+  function bindCuts(st) {
+    var drag = null;
+    Array.prototype.forEach.call(st.el.querySelectorAll('[data-hs-cut]'), function (b) {
+      var which = b.getAttribute('data-hs-cut');
+      b.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        b.focus({ preventScroll: true });
+        drag = { which: which, x: e.clientX, y: e.clientY, k: iw(st.img) / q(st, '.hs-pic-frame').getBoundingClientRect().width, moved: false,
+          resize: !!(e.target.classList && e.target.classList.contains('hs-cut-h')) };
+      });
+      b.addEventListener('pointermove', function (e) {
+        if (!drag || drag.which !== which) return;
+        if (!drag.moved) { snap(st); drag.moved = true; }
+        var dx = (e.clientX - drag.x) * drag.k, dy = (e.clientY - drag.y) * drag.k;
+        // The corner handle resizes about the centre; anywhere else moves.
+        if (drag.resize) { var w = cutOf(st, which).w; moveCut(st, which, 0, 0, Math.max(0.2, (w + dx + dy) / w)); }
+        else moveCut(st, which, dx, dy, 0);
+        drag.x = e.clientX; drag.y = e.clientY;
+        changed(st, which, true);
+      });
+      b.addEventListener('pointerup', function () {
+        if (drag && drag.moved) { glow(st, which === 'token' ? '.hs-token' : '.hs-portrait'); showTray(st, st.tray); }
+        drag = null;
+      });
+      b.addEventListener('pointercancel', function () { drag = null; });
+      b.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        // One undo step for a whole turn of the wheel.
+        var now = performance.now();
+        if (!st.wheelAt || now - st.wheelAt > 500) snap(st);
+        st.wheelAt = now;
+        moveCut(st, which, 0, 0, e.deltaY > 0 ? 1.05 : 1 / 1.05);
+        changed(st, which, true);
+      }, { passive: false });
+      b.addEventListener('keydown', function (e) {
+        var step = iw(st.img) * (e.shiftKey ? 0.05 : 0.01), dx = 0, dy = 0, k = 0;
+        if (e.key === 'ArrowLeft') dx = -step; else if (e.key === 'ArrowRight') dx = step;
+        else if (e.key === 'ArrowUp') dy = -step; else if (e.key === 'ArrowDown') dy = step;
+        else if (e.key === '+' || e.key === '=') k = 1 / 1.05; else if (e.key === '-') k = 1.05;
+        else return;
+        e.preventDefault();
+        snap(st);
+        moveCut(st, which, dx, dy, k);
+        changed(st, which);
+      });
+    });
+  }
+
+  /* ---------- Done: save, then show where the look appears ---------- */
+
+  function placeOut(p) { return K.packPlace(p, 1); }
+  function framingOut(st) {
+    // The half that did not change keeps what was saved, so a picture-only
+    // save never describes a token that was not made here.
+    var tk = st.token, sv = st.saved, f = { v: 1 };
+    if (st.dirtyToken || st.needToken) { f.frame = tk.frame; f.colour = tk.colour; f.shape = tk.shape; f.flip = tk.flip; f.place = placeOut(tk.place); }
+    else if (sv) ['frame', 'colour', 'shape', 'flip', 'place'].forEach(function (k) { if (sv[k] !== undefined && sv[k] !== null) f[k] = sv[k]; });
+    if (st.dirtyPicture) f.picture = { frame: st.picture.frame, colour: st.picture.colour, aspect: 'portrait', place: placeOut(st.picture.place) };
+    else if (st.saved && st.saved.picture) f.picture = st.saved.picture;
+    return f;
+  }
+  function drawn(canvas, what) {
+    return K.toBlob(canvas).catch(function (e) {
+      throw new Error(e && e.name === 'SecurityError' ? 'This picture comes from another site, so it cannot be used here. Choose another picture on the page.' : 'The ' + what + ' could not be drawn. Try again.');
+    });
+  }
+
+  // The token (its still always, a loop when Moving was chosen and this
+  // browser can record one) and the framed portrait when its cut changed, in
+  // one patch to the page, with the same rules as the token maker: a new
+  // still never goes out beside a loop that does not match it.
+  function save(st) {
+    var o = st.o, d = design(st.token.frame), patch = {}, why = '', still = null, loopId = '';
+    var tok = st.dirtyToken || st.needToken;
+    var wantLoop = tok && !!d.anim && st.motion === 'moving' && K.loopCapable() && !!o.entityId;
+    var work = Promise.resolve();
+    if (tok) {
+      work = work.then(function () {
+        var c = document.createElement('canvas');
+        c.width = c.height = K.TOKEN_PX;
+        F.render(c.getContext('2d'), c.width, c.height, tokenOpts(st, 0, true));
+        return drawn(c, 'token');
+      }).then(function (blob) {
+        return K.upload(o, blob, 'token.png', 'entity_image', 'The token did not upload. Check your connection and try again.');
+      }).then(function (m) {
+        still = m;
+        if (!wantLoop) return null;
+        msg(st, 'Recording the moving token…');
+        return K.recordLoop(function (t) { return tokenOpts(st, t, false); }, st.playing).then(function (r) {
+          if (!r.blob) { why = r.why; return null; }
+          return K.upload(o, r.blob, 'token.webm', 'token_loop', 'The moving token did not upload.').then(function (lm) { loopId = lm.id; }, function (e) {
+            why = e && e.message ? e.message : 'The moving token did not upload.';
+          });
+        }, function () { why = 'The browser could not record the moving token.'; });
+      }).then(function () {
+        patch.token_image = still.id;
+        if (!d.anim) { patch.token_loop = null; patch.token_motion = 'still'; }
+        else if (wantLoop) {
+          if (loopId) { patch.token_loop = loopId; patch.token_motion = 'moving'; }
+          else { patch.token_loop = null; patch.token_motion = 'still'; }
+        } else patch.token_motion = 'still';
+      });
+    }
+    if (st.dirtyPicture) {
+      work = work.then(function () {
+        var c = document.createElement('canvas');
+        c.width = Math.round(K.PICTURE_PX * PORTRAIT); c.height = K.PICTURE_PX;
+        F.render(c.getContext('2d'), c.width, c.height, pictureOpts(st));
+        return drawn(c, 'portrait');
+      }).then(function (blob) {
+        return K.upload(o, blob, 'framed.png', 'entity_image', 'The portrait did not upload. Check your connection and try again.');
+      }).then(function (m) { patch.framed_image = m.id; });
+    }
+    return work.then(function () {
+      patch.token_framing = framingOut(st);
+      return K.putFields(o, patch);
+    }).then(function () {
+      return { still: still, loopId: loopId, patch: patch, why: why };
+    });
+  }
+
+  function done(st) {
+    if (st.failed) { close(true); return; }
+    if (!st.ready || st.saving) return;
+    // A first visit always saves a token, even when the opening look is kept.
+    if (st.revealed || (!st.dirtyToken && !st.dirtyPicture && !st.needToken)) { close(true); return; }
+    if (!st.o.campaignId || !st.o.entityId) { msg(st, 'This look has nowhere to go. Close this and open it again from the page.', 'error'); return; }
+    var btn = q(st, '[data-hs-done]');
+    st.saving = true;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Saving…';
+    syncTools(st);
+    msg(st, '');
+    save(st).then(function (r) {
+      st.saving = false;
+      if (cur !== st) return;
+      K.remember({ frame: st.token.frame, colour: st.token.colour, shape: st.token.shape });
+      if (st.bgTouched && K.bgSet) K.bgSet(st.bgKey, st.cut ? 'remove' : 'keep');
+      if (C.markClean) C.markClean('hero-stage');
+      var p = r.patch, d = { entityId: st.o.entityId, mediaId: r.still ? r.still.id : '', url: r.still ? r.still.url || '' : '', field: r.still ? 'token_image' : '',
+        loopId: r.loopId || '', motion: p.token_motion || st.fields.token_motion || 'still', framedId: p.framed_image || '', patch: p };
+      (st.from && st.from.isConnected ? st.from : document).dispatchEvent(new CustomEvent('chronicle:token-saved', { bubbles: true, detail: d }));
+      st.saved = r.patch.token_framing;
+      st.dirtyToken = st.dirtyPicture = st.needToken = false;
+      st.history = [];
+      if (st.then) { var then = st.then; st.then = null; then(); return; }
+      reveal(st, r.why);
+    }).catch(function (e) {
+      st.saving = false;
+      st.then = null;
+      if (cur !== st) return;
+      btn.disabled = false;
+      btn.textContent = 'Done';
+      syncTools(st);
+      msg(st, e instanceof TypeError || !(e && e.message) ? 'It was not saved. Check your connection and try again.' : e.message, 'error');
+    });
+  }
+
+  // After a save: the two places the look shows today, the campaign's hover
+  // card and the Foundry map, drawn from what was just saved.
+  function reveal(st, why) {
+    var el = st.el, name = esc(st.o.name || 'This character'), box = q(st, '[data-hs-reveal]');
+    press(st, '');
+    st.revealed = true;
+    el.classList.add('is-revealed');
+    box.innerHTML =
+      '<p class="hs-rv-title">' + name + '’s look is saved. It shows here:</p>' +
+      '<div class="hs-rv-row">' +
+        '<figure class="hs-rv"><div class="hs-rv-card"><canvas data-hs-rv-portrait></canvas><canvas class="hs-rv-tok" data-hs-rv-token></canvas><b>' + name + '</b></div><figcaption>The hover card</figcaption></figure>' +
+        '<figure class="hs-rv"><div class="hs-rv-map"><canvas data-hs-rv-map></canvas></div><figcaption>The Foundry map</figcaption></figure>' +
+      '</div>' +
+      (why ? '<p class="hs-rv-note">Saved as a still picture. ' + esc(why) + '</p>' : '') +
+      '<button type="button" class="hs-word hs-rv-again" data-hs-again>Change it again</button>';
+    box.hidden = false;
+    var pc = sized(box.querySelector('[data-hs-rv-portrait]'), 120, 160);
+    F.render(pc.getContext('2d'), pc.width, pc.height, pictureOpts(st));
+    var tc = sized(box.querySelector('[data-hs-rv-token]'), 56, 56);
+    drawToken(st, tc, 0, true);
+    var mc = sized(box.querySelector('[data-hs-rv-map]'), 240, 160);
+    drawMap(st, mc);
+    q(st, '[data-hs-tray]').hidden = true;
+    q(st, '[data-hs-undo]').hidden = true;
+    q(st, '[data-hs-reset]').hidden = true;
+    var btn = q(st, '[data-hs-done]');
+    btn.disabled = false;
+    btn.textContent = 'Back to the page';
+    btn.focus({ preventScroll: true });
+    msg(st, '');
+  }
+  // A few squares of a battle map, the token standing on one at table size.
+  function drawMap(st, c) {
+    var g = c.getContext('2d'), w = c.width, h = c.height, cell = Math.round(40 * dpr());
+    g.fillStyle = '#3b3a33'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
+    for (var x = 0; x <= w; x += cell) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, h); g.stroke(); }
+    for (var y = 0; y <= h; y += cell) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(w, y + 0.5); g.stroke(); }
+    var t = document.createElement('canvas');
+    t.width = t.height = cell;
+    drawToken(st, t, 0, true);
+    g.drawImage(t, cell * 2, cell);
+  }
+
+  /* ---------- Starting over and closing ---------- */
+
+  // Start over puts back what the page had when the stage opened (or the
+  // automatic cut for a first visit), closes every open view, and can itself
+  // be undone, so nobody gets stuck in a state they cannot find their way out of.
+  function startOver(st) {
+    if (!st.ready || st.saving || st.revealed) return;
+    snap(st);
+    st.token = copyLook(st.start.token);
+    st.picture = copyLook(st.start.picture);
+    st.motion = st.start.motion;
+    st.wantStill = st.start.wantStill;
+    st.cut = st.bgOffer ? null : st.cleared || null;
+    st.looks = makeLooks(st.pal);
+    st.rolled = false;
+    st.look = lookIndex(st);
+    st.dirtyToken = st.dirtyPicture = false;
+    if (C.markClean) C.markClean('hero-stage');
+    st.real = false;
+    press(st, '');
+    msg(st, 'Back to where you started. Press undo to return to your changes.');
+  }
+
+  // Closing with unsaved work asks in place first; force closes as it is.
+  function close(force) {
+    var st = cur;
+    if (!st || st.closing) return;
+    if (!force && st.saving) return;
+    if (!force && (st.dirtyToken || st.dirtyPicture)) {
+      if (C.askSlip) {
+        C.askSlip(st.panel, { ask: 'Discard these changes?', detail: 'The look you chose has not been saved.', discard: 'Discard the changes', onDiscard: function () { close(true); } });
+        return;
+      }
+      if (!window.confirm('Discard these changes? The look you chose has not been saved.')) return;
+    }
+    st.closing = true;
+    cur = null;
+    clearTimeout(st.hintTimer);
+    if (st.raf) cancelAnimationFrame(st.raf);
+    if (C.markClean) C.markClean('hero-stage');
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('resize', st.onResize);
+    document.removeEventListener('focusin', onFocusIn);
+    st.inert.forEach(function (n) { n.inert = false; });
+    document.documentElement.classList.remove('hs-lock');
+    var fin = function () {
+      st.el.remove();
+      if (st.from && st.from.isConnected && st.from.focus) st.from.focus({ preventScroll: true });
+      if (typeof st.o.onClose === 'function') st.o.onClose();
+      if (typeof st.after === 'function') st.after();
+    };
+    if (st.el.classList.contains('is-still') || !st.el.classList.contains('is-open')) { fin(); return; }
+    st.el.classList.remove('is-open');
+    setTimeout(fin, 200);
+  }
+
+  // Fine-tune hands the same picture to the token maker; the stage closes
+  // first so two full-window dialogs never stack.
+  function fineTune(st) {
+    var o = st.o;
+    var go = function () {
+      st.after = function () {
+        if (C.tokenMaker) C.tokenMaker.open({ campaignId: o.campaignId, entityId: o.entityId, name: o.name, art: o.art, from: st.from, save: 'field' });
+      };
+      close(true);
+    };
+    // Changes are saved first, so the token maker opens on this look.
+    if (st.dirtyToken || st.dirtyPicture) { st.then = go; done(st); return; }
+    go();
+  }
+
+  // Back from the saved view to the stage, to change the look again.
+  function again(st) {
+    st.revealed = false;
+    st.el.classList.remove('is-revealed');
+    q(st, '[data-hs-reveal]').hidden = true;
+    q(st, '[data-hs-tray]').hidden = false;
+    q(st, '[data-hs-undo]').hidden = false;
+    q(st, '[data-hs-reset]').hidden = false;
+    q(st, '[data-hs-done]').textContent = 'Done';
+    st.start = { token: copyLook(st.token), picture: copyLook(st.picture), motion: st.motion, wantStill: st.wantStill };
+    showTray(st, 'looks');
+    syncTools(st);
+    q(st, '[data-hs-tab="looks"]').focus({ preventScroll: true });
+  }
+
+  function showTab(st, t) {
+    if (t === st.tray) return;
+    press(st, t === 'looks' ? '' : t);
+  }
+  // Arrow keys move along the tabs and along the tiles, so each is one tab stop.
+  function onArrows(st, e) {
+    var dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    var home = e.key === 'Home', end = e.key === 'End';
+    if (!dir && !home && !end) return;
+    var b = e.target, list, sel;
+    if (b.hasAttribute('data-hs-tab')) sel = '[data-hs-tab]';
+    else if (b.hasAttribute('data-hs-tile')) sel = '.hs-tile';
+    else return;
+    list = Array.prototype.slice.call(st.el.querySelectorAll(sel));
+    var i = list.indexOf(b), n = home ? 0 : end ? list.length - 1 : (i + dir + list.length) % list.length;
+    e.preventDefault();
+    if (sel === '[data-hs-tab]') { showTab(st, list[n].getAttribute('data-hs-tab')); var tb = q(st, '[data-hs-tab="' + st.tray + '"]'); if (tb) tb.focus({ preventScroll: true }); return; }
+    list.forEach(function (x, k) { x.tabIndex = k === n ? 0 : -1; });
+    list[n].focus({ preventScroll: true });
+  }
+
+  function bind(st) {
+    var el = st.el;
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b || !el.contains(b) || b.disabled) return;
+      if (b.hasAttribute('data-hs-close')) close();
+      else if (b.hasAttribute('data-hs-done')) done(st);
+      else if (b.hasAttribute('data-hs-undo')) undo(st);
+      else if (b.hasAttribute('data-hs-reset')) startOver(st);
+      else if (b.hasAttribute('data-hs-press')) press(st, b.getAttribute('data-hs-press'));
+      else if (b.hasAttribute('data-hs-tab')) showTab(st, b.getAttribute('data-hs-tab'));
+      else if (b.hasAttribute('data-hs-tile')) {
+        var it = st.tiles[+b.getAttribute('data-hs-tile')];
+        if (!it) return;
+        if (it.kind === 'look') pickLook(st, it.i);
+        else if (it.kind === 'frame') pickFrame(st, it.frame);
+        else pickPictureFrame(st, it.frame);
+      }
+      else if (b.hasAttribute('data-hs-colour')) pickColour(st, b.getAttribute('data-hs-colour'));
+      else if (b.hasAttribute('data-hs-motion')) setMotion(st, b.getAttribute('data-hs-motion'));
+      else if (b.hasAttribute('data-hs-backdrop')) setBackdrop(st, !st.cut);
+      else if (b.hasAttribute('data-hs-real')) { st.real = !st.real; el.classList.toggle('is-real', st.real); syncTools(st); drawStatic(st); }
+      else if (b.hasAttribute('data-hs-wall')) setWall(st, !st.wall);
+      else if (b.hasAttribute('data-hs-roll')) roll(st);
+      else if (b.hasAttribute('data-hs-finetune')) fineTune(st);
+      else if (b.hasAttribute('data-hs-again')) again(st);
+    });
+    el.addEventListener('keydown', function (e) { if (!e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey) onArrows(st, e); });
+    // A moving frame plays on the tile the pointer rests on.
+    el.addEventListener('pointerover', function (e) {
+      var b = e.target.closest && e.target.closest('.hs-tile');
+      var it = b ? st.tiles[+b.getAttribute('data-hs-tile')] : null;
+      if (it && it.kind !== 'pframe' && design(it.frame).anim) { st.hot = it; play(st); }
+    });
+    el.addEventListener('pointerout', function (e) {
+      if (!st.hot || !e.target.closest) return;
+      var b = e.target.closest('.hs-tile');
+      if (b && b === st.hot.el && !b.contains(e.relatedTarget)) {
+        var it = st.hot; st.hot = null;
+        drawTile(st, it, 0, true);
+      }
+    });
+    bindCuts(st);
+    var t = 0;
+    st.onResize = function () { clearTimeout(t); t = setTimeout(function () { if (cur === st) drawStatic(st); }, 120); };
+    window.addEventListener('resize', st.onResize);
+  }
+
+
+  C.heroStage = { open: open, close: function () { close(); } };
+})();

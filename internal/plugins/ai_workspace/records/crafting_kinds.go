@@ -38,7 +38,7 @@ func (RecipeKind) Doc() string {
 	return "A crafting recipe, matched by `name`. Keys: `makes` (the Armory item it makes, with how many first: `1 Healing potion`), " +
 		"`materials` (a list, one line each: `2 Troll tooth` for an item, `1 any herb` for any item of a kind), " +
 		"`method` (the steps a hero plays at the bench: `steady`, a brew that ends on the heat, or `volatile`, one that ends on a timing bar; it adds an `any` line for a step that has no material to use), " +
-		"`goal` (the project's points, required on create), `characteristic` (what the project roll adds; `what: crafting` lists the system's), `prerequisite` and `source` (the system's words for what the item needs and where its knowledge comes from), " +
+		"`goal` (the project's points, required on create), `characteristic` (what the project roll adds; `what: crafting` lists the system's), `draws_from` (a card deck's name: the project roll draws a card from it instead of rolling dice, the card's number standing for the dice; `none` goes back to dice; `what: crafting` lists the decks), `prerequisite` and `source` (the system's words for what the item needs and where its knowledge comes from), " +
 		"`cost` (coins on top of the materials, like `25 gp`; a hero who keeps Wealth needs it instead), `who` (`everyone`, the default, or `learned`) and `known_by` (the characters who learned it; naming them makes it `learned`), `rename_to`, " +
 		"`enchant` (`{line, name, slots}`: the recipe enchants an item the hero already owns instead of making one; `line` is the material, counting from 1, the hero's item fills, `name` the enchantment it gains, `slots` how many enchantments an item may hold, 1 to 6, default 3; `none` stops it), and `rules`, the recipe's \"When… then…\" rules (below). " +
 		"A new recipe arrives as a draft players don't see until the Director approves it in Crafting. On update, a key you leave out keeps what is there; `materials`, `known_by` and `rules` replace the whole list, and without `method` the steps stay as they are, each on the same material. " +
@@ -53,7 +53,7 @@ func (k RecipeKind) input(c *Crafting, r Record, cur *CraftRecipe) (CraftRecipeI
 	if cur != nil {
 		in = CraftRecipeInput{ID: cur.ID, Name: cur.Name, Materials: cur.Materials, ResultID: cur.ResultID, ResultQty: cur.ResultQty,
 			Goal: cur.Goal, Stat: cur.Stat, Prerequisite: cur.Prerequisite, Source: cur.Source, Cost: cur.Cost, Currency: cur.Currency,
-			Who: cur.Who, Known: cur.Known}
+			Who: cur.Who, Known: cur.Known, Deck: cur.Deck}
 	}
 	var pending []string
 	note := func(id *string, err error) error {
@@ -117,6 +117,17 @@ func (k RecipeKind) input(c *Crafting, r Record, cur *CraftRecipe) (CraftRecipeI
 			return in, nil, err
 		}
 		in.Stat = s
+	}
+	if r.Has("draws_from") {
+		if s := strings.TrimSpace(r.Str("draws_from")); isNone(s) || strings.EqualFold(s, "dice") {
+			in.Deck = ""
+		} else {
+			id, err := c.deck(s)
+			if err != nil {
+				return in, nil, err
+			}
+			in.Deck = id
+		}
 	}
 	for _, key := range []string{"prerequisite", "source"} {
 		if !r.Has(key) {
@@ -264,6 +275,9 @@ func recipeWords(c *Crafting, in CraftRecipeInput, pending []string) string {
 	parts = append(parts, what)
 	parts = append(parts, fmt.Sprintf("goal %d", in.Goal))
 	roll := c.Dice
+	if in.Deck != "" {
+		roll = "draws from " + c.deckName(in.Deck)
+	}
 	if in.Stat != "" {
 		roll += " + " + c.statLabel(in.Stat)
 	}
@@ -478,6 +492,9 @@ func recipeBlock(c *Crafting, rec CraftRecipe) string {
 	fmt.Fprintf(&b, "goal: %d\n", rec.Goal)
 	if rec.Stat != "" {
 		b.WriteString("characteristic: " + quote(c.statLabel(rec.Stat)) + "\n")
+	}
+	if rec.Deck != "" {
+		b.WriteString("draws_from: " + quote(c.deckName(rec.Deck)) + "\n")
 	}
 	if rec.Prerequisite != "" {
 		b.WriteString("prerequisite: " + quote(rec.Prerequisite) + "\n")

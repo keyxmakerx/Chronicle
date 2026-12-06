@@ -82,6 +82,9 @@ func (c aiCraftingAdapter) Read(ctx context.Context, campaignID string, a record
 	for _, ch := range cat.Characters {
 		out.Characters = append(out.Characters, records.CraftNamed{ID: ch.ID, Name: ch.Name})
 	}
+	for _, d := range cat.Decks {
+		out.Decks = append(out.Decks, records.CraftNamed{ID: d.ID, Name: d.Name})
+	}
 
 	recipes, err := c.svc.ListRecipes(ctx, campaignID, v)
 	if err != nil {
@@ -179,7 +182,7 @@ func craftingRules(lib *crafting.Library) *records.Crafting {
 func craftRecipe(r *crafting.Recipe, tags map[string][]string) records.CraftRecipe {
 	out := records.CraftRecipe{ID: r.ID, Name: r.Name, Draft: r.Draft, Method: r.Template, Steps: len(r.Steps),
 		ResultID: r.Result.ItemID, ResultQty: r.Result.Qty, Goal: r.Goal, Stat: r.Stat, Prerequisite: r.Prerequisite, Source: r.Source,
-		Cost: r.Cost.Amount, Currency: r.Cost.Currency, Who: r.Who, Known: r.Known}
+		Cost: r.Cost.Amount, Currency: r.Cost.Currency, Who: r.Who, Known: r.Known, Deck: r.RollDeck}
 	for _, m := range r.Materials {
 		out.Materials = append(out.Materials, records.CraftMaterial{ItemID: m.ItemID, Tag: m.Tag, Qty: m.Qty})
 	}
@@ -255,7 +258,8 @@ func bookPage(p crafting.BookPage) records.CraftBookPage {
 func (c aiCraftingAdapter) SaveRecipe(ctx context.Context, campaignID string, a records.Actor, in records.CraftRecipeInput, check bool) error {
 	r := crafting.AIRecipe{ID: in.ID, Name: in.Name, Method: in.Method, Result: crafting.Result{ItemID: in.ResultID, Qty: in.ResultQty},
 		Goal: in.Goal, Stat: in.Stat, Prerequisite: in.Prerequisite, Source: in.Source,
-		Cost: crafting.Cost{Amount: in.Cost, Currency: in.Currency}, Who: in.Who, Known: in.Known, Rules: in.Rules, SetEnchant: in.SetEnchant}
+		Cost: crafting.Cost{Amount: in.Cost, Currency: in.Currency}, Who: in.Who, Known: in.Known, Rules: in.Rules, SetEnchant: in.SetEnchant,
+		RollDeck: &in.Deck}
 	if e := in.Enchant; e != nil {
 		r.Enchant = &crafting.Enchant{Line: e.Line, Name: e.Name, Slots: e.Slots}
 	}

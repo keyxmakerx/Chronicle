@@ -88,6 +88,9 @@ func rulesIn(s Settings) string {
 	if s.Discard {
 		parts = append(parts, "players may discard from their own hand")
 	}
+	if s.FightDeal > 0 {
+		parts = append(parts, fmt.Sprintf("each hero holds %d %s from it when a fight starts (fight_deal %d)", s.FightDeal, plural(s.FightDeal, "card", "cards"), s.FightDeal))
+	}
 	return strings.Join(parts, "; ")
 }
 
@@ -187,7 +190,35 @@ func (l *decksLookup) directorAnswer(ctx context.Context, campaignID string, a a
 	if !ok {
 		return chip, "", aiplug.BadRequestf("the deck could not be read")
 	}
-	return directorDeckText(d, names, moments, momErr, from)
+	chip, text, err := directorDeckText(d, names, moments, momErr, from)
+	if err == nil {
+		text += effectFieldsText(l.svc.EffectFields(ctx, campaignID, v))
+	}
+	return chip, text, err
+}
+
+// effectFieldsText lists the sheet fields a card's effects may change, so an
+// AI writing `effects` names only fields the review will take.
+func effectFieldsText(view EffectFieldsView, err error) string {
+	if err != nil {
+		return "\nThe fields a card's effects may change could not be read just now.\n"
+	}
+	if !view.Available {
+		return "\nA card's effects can only bend a roll here: the character sheet or the Homebrew Workshop isn't available.\n"
+	}
+	if len(view.Fields) == 0 {
+		return "\nThe character sheet has no field a card's effects may change; a card can still bend a roll.\n"
+	}
+	var b strings.Builder
+	b.WriteString("\n### Fields a card's effects may change\n\n")
+	for _, f := range view.Fields {
+		line := fmt.Sprintf("- `%s` (%s, %s)", f.Key, aiplug.OneLine(f.Label, 80), f.Kind)
+		if len(f.Options) > 0 {
+			line += ": " + aiplug.OneLine(strings.Join(f.Options, ", "), 300)
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
 }
 
 func (l *decksLookup) directorList(list DirectorList, names deckNames, moments []MomentView, momErr error) (string, string, error) {
@@ -358,6 +389,9 @@ func cardLines(d DirectorDeck, c DirectorCard) []string {
 	line := "- " + aiplug.OneLine(c.Name, 120) + " (" + strings.Join(attrs, ", ") + ")"
 	if c.Words != "" {
 		line += ": " + aiplug.OneLine(c.Words, 200)
+	}
+	if len(c.Effects) > 0 {
+		line += " When played: " + effectWords(c.Effects) + "."
 	}
 	if c.DirectorNote != "" {
 		line += " Note for you: " + aiplug.OneLine(c.DirectorNote, 200)

@@ -127,6 +127,10 @@ type Service interface {
 	// Directors only.
 	CardPictureUses(ctx context.Context, campaignID, mediaID string, v Viewer) ([]PictureUse, error)
 
+	// CheckEffects checks a card's effects against the character sheet and
+	// returns them normalized, as saving a card does; the AI's review calls it
+	// so a bad effect is refused before the owner says yes.
+	CheckEffects(ctx context.Context, campaignID string, in []Effect) ([]Effect, error)
 	// EffectFields lists the sheet's play fields a card's effect may name.
 	// Directors only.
 	EffectFields(ctx context.Context, campaignID string, v Viewer) (EffectFieldsView, error)

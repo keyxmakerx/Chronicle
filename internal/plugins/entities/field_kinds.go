@@ -60,6 +60,12 @@ type FieldShown struct {
 	Date *DateShown `json:"date,omitempty"`
 	// Climate is a climate field's source and today's weather there.
 	Climate *ClimateShown `json:"climate,omitempty"`
+	// Items is a list field's entries (a creature's abilities); Text then
+	// holds their names.
+	Items []FieldListItem `json:"items,omitempty"`
+	// Label replaces the field's label for a reader, when its own names
+	// storage ("Abilities Data").
+	Label string `json:"label,omitempty"`
 }
 
 // linkedPage is a link field's target as the viewer may see it.
@@ -86,6 +92,25 @@ func shapeFields(defs []FieldDefinition, data map[string]any, links map[string]l
 	}
 	for _, d := range defs {
 		raw, has := data[d.Key]
+		// A list stored as JSON text reads as entries or a comma line, never
+		// as the stored text; one that does not parse is shown as stored.
+		if has && isListField(d) {
+			if words, items, ok := readListField(raw); ok {
+				sh := FieldShown{Text: words, Items: items}
+				if l := listFieldLabel(d); l != strings.TrimSpace(d.Label) {
+					sh.Label = l
+				}
+				if len(items) > 0 {
+					names := make([]string, len(items))
+					for i, it := range items {
+						names[i] = it.Name
+					}
+					sh.Text = strings.Join(names, ", ")
+				}
+				out[d.Key] = sh
+				continue
+			}
+		}
 		text := strings.TrimSpace(fieldText(raw))
 		switch d.Type {
 		case FieldTypeLink:

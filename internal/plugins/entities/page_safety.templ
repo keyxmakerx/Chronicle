@@ -92,17 +92,21 @@ func versionAuthor(v VersionView, d HistoryPanelData) string {
 	if v.Kind == VersionSync || v.UserID == nil {
 		return "Sync or import"
 	}
+	withAI := ""
+	if v.Kind == VersionAI {
+		withAI = ", with AI"
+	}
 	if *v.UserID == d.ViewerID {
-		return "You"
+		return "You" + withAI
 	}
 	name := v.UserName
 	if name == "" {
 		name = "A former member"
 	}
 	if role, ok := d.Roles[*v.UserID]; ok && role != "" {
-		return name + " (" + role + ")"
+		return name + " (" + role + ")" + withAI
 	}
-	return name
+	return name + withAI
 }
 
 // versionChange is the right-hand summary of a history row.

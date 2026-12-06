@@ -802,7 +802,7 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 		ImagePath:      source.ImagePath,
 		ParentID:       source.ParentID,
 		TypeLabel:      source.TypeLabel,
-		IsPrivate:      source.IsPrivate,
+		IsPrivate:      source.IsPrivate || source.Visibility == VisibilityCustom,
 		IsTemplate:     source.IsTemplate,
 		ShopGood:       source.ShopGood,
 		FieldsData:     fieldsData,
@@ -818,6 +818,18 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 		return nil, apperror.NewInternal(fmt.Errorf("creating cloned entity: %w", err))
 	}
 
+	// A copy of a page shared with chosen people is shared with the same
+	// people. It is made private above, so a failed copy of the grants leaves
+	// it hidden rather than open to every player.
+	if source.Visibility == VisibilityCustom {
+		if err := s.copyCustomVisibility(ctx, sourceEntityID, clone.ID); err != nil {
+			slog.Warn("clone of a custom-visibility page left private; its grants could not be copied",
+				slog.String("source", sourceEntityID), slog.String("clone", clone.ID), slog.Any("error", err))
+		} else {
+			clone.Visibility = VisibilityCustom
+		}
+	}
+
 	// Copy tags from source to clone.
 	if err := s.entities.CopyEntityTags(ctx, sourceEntityID, clone.ID); err != nil {
 		slog.Warn("failed to copy tags during clone", slog.String("source", sourceEntityID), slog.String("clone", clone.ID), slog.Any("error", err))
@@ -831,6 +843,26 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 	)
 
 	return clone, nil
+}
+
+// copyCustomVisibility gives the clone the source page's grants and custom
+// visibility.
+func (s *entityService) copyCustomVisibility(ctx context.Context, sourceID, cloneID string) error {
+	if s.permissions == nil {
+		return fmt.Errorf("permission store not configured")
+	}
+	perms, err := s.permissions.ListByEntity(ctx, sourceID)
+	if err != nil {
+		return err
+	}
+	grants := make([]PermissionGrant, 0, len(perms))
+	for _, p := range perms {
+		grants = append(grants, PermissionGrant{SubjectType: p.SubjectType, SubjectID: p.SubjectID, Permission: p.Permission})
+	}
+	if err := s.permissions.SetPermissions(ctx, cloneID, grants); err != nil {
+		return err
+	}
+	return s.permissions.UpdateVisibility(ctx, cloneID, VisibilityCustom)
 }
 
 // GetByID retrieves an entity by ID.
@@ -1020,6 +1052,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	}
 
 	entity.UpdatedAt = time.Now().UTC()
+	entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("updating entity: %w", err))
@@ -3364,6 +3397,7 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 		// Switch to legacy mode: update is_private, clear custom permissions.
 		entity.IsPrivate = input.IsPrivate
 		entity.UpdatedAt = time.Now().UTC()
+		entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 		if err := s.entities.Update(ctx, entity); err != nil {
 			return wrapPermissionError(ctx, "updating entity privacy", err)
 		}
@@ -3617,6 +3651,11 @@ func (s *entityService) GetBacklinksWithSnippets(ctx context.Context, campaignID
 			// omit the entry entirely for a sub-Scribe viewer rather than
 			// showing a bare "referenced by" row with an empty snippet.
 			if !strings.Contains(*html, needle) {
+				continue
+			}
+			// The snippet quotes the text around the mention, so a mention of
+			// another page this viewer can't open would show its name.
+			if _, err := s.HideUnviewableMentions(ctx, campaignID, role, userID, html); err != nil {
 				continue
 			}
 		}

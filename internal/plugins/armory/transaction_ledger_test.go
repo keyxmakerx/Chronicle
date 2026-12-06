@@ -27,7 +27,7 @@ func TestPurchase_RecordsWhatBuyCharges(t *testing.T) {
 			svc.relationFinder = shopRelation(`{"in_stock":true,"price":` + tc.price + `,"quantity":-1}`)
 			in := buyOne()
 			in.Quantity = tc.qty
-			if _, err := svc.Purchase(context.Background(), "camp-1", "u", 3, in); err != nil {
+			if _, err := purchase(svc, in); err != nil {
 				t.Fatal(err)
 			}
 			if got == nil || got.PriceNumeric == nil || *got.PriceNumeric != tc.wantTotal {
@@ -74,7 +74,7 @@ func TestPurchase_LongListingCurrencyRefusedBeforeStockTaken(t *testing.T) {
 		updated = true
 		return true, nil
 	}}
-	_, err := svc.Purchase(context.Background(), "camp-1", "u", 3, buyOne())
+	_, err := purchase(svc, buyOne())
 	if code(err) != 400 || updated {
 		t.Fatalf("code %d, stock written %v", code(err), updated)
 	}

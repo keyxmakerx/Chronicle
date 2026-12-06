@@ -157,6 +157,10 @@
   // A stub until its first open loads token_maker.js (#chronicle-token-maker-src),
   // which replaces it. A [data-token-maker] control opens it for its page.
   var tmLoad = null, tmStub = { open: function (o) {
+    return tmStub.ready().then(function (tm) { return tm.open(o); }, function () {
+      if (Chronicle.notify) Chronicle.notify('The token maker could not be loaded. Try again.', 'error');
+    });
+  }, ready: function () {
     tmLoad = tmLoad || new Promise(function (resolve, reject) {
       var src = document.getElementById('chronicle-token-maker-src'), url = (src && src.getAttribute('data-src')) || '', s = document.createElement('script');
       function fail() { if (Chronicle.tokenMaker === tmStub) tmLoad = null; reject(); }
@@ -166,14 +170,43 @@
       s.onerror = fail;
       document.head.appendChild(s);
     });
-    return tmLoad.then(function () { return Chronicle.tokenMaker.open(o); }, function () {
-      if (Chronicle.notify) Chronicle.notify('The token maker could not be loaded. Try again.', 'error');
-    });
+    return tmLoad.then(function () { return Chronicle.tokenMaker; });
   } };
   if (!Chronicle.tokenMaker) Chronicle.tokenMaker = tmStub;
+
+  // --- The Hero stage on first use ---
+  // It saves through the token maker, so its stub loads that first, then
+  // hero_stage.js (the same template's data-stage), which replaces the stub.
+  var hsLoad = null, hsStub = { open: function (o) {
+    hsLoad = hsLoad || Chronicle.tokenMaker.ready().then(function () {
+      return new Promise(function (resolve, reject) {
+        var src = document.getElementById('chronicle-token-maker-src'), url = (src && src.getAttribute('data-stage')) || '', s = document.createElement('script');
+        if (!WIDGET_SCRIPT_URL.test(url) || url.indexOf('..') !== -1) { reject(); return; }
+        s.src = url;
+        s.onload = function () { if (Chronicle.heroStage === hsStub) reject(); else resolve(); };
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    });
+    hsLoad.catch(function () { hsLoad = null; });
+    return hsLoad.then(function () { return Chronicle.heroStage.open(o); }, function () {
+      if (o && o.from && o.from.removeAttribute) o.from.removeAttribute('aria-busy');
+      if (Chronicle.notify) Chronicle.notify('The Hero stage could not be loaded. Try again.', 'error');
+    });
+  } };
+  if (!Chronicle.heroStage) Chronicle.heroStage = hsStub;
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-token-maker]'), d = b && b.dataset;
-    if (d) { e.preventDefault(); Chronicle.tokenMaker.open({ campaignId: d.campaignId, entityId: d.entityId, name: d.name, art: d.art, from: b, save: 'field' }); }
+    var b = e.target.closest && e.target.closest('[data-token-maker], [data-hero-stage]'), d = b && b.dataset;
+    if (!d) return;
+    e.preventDefault();
+    var o = { campaignId: d.campaignId, entityId: d.entityId, name: d.name, art: d.art, from: b, save: 'field' };
+    if (b.hasAttribute('data-hero-stage')) {
+      o.press = d.press || ''; o.subtitle = d.subtitle || '';
+      // The stage's files may take a moment; the button says so until it opens.
+      b.setAttribute('aria-busy', 'true');
+      setTimeout(function () { b.removeAttribute('aria-busy'); }, 15000);
+      Chronicle.heroStage.open(o);
+    } else Chronicle.tokenMaker.open(o);
   });
 
   /**

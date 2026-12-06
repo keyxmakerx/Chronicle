@@ -419,7 +419,7 @@ test('kinds are picked with dots and glyph buttons, and a deck with none says so
   await page.locator('.dkw-kindrow').waitFor();
   const row = page.locator('.dkw-kindrow').first();
   assert.equal(await row.locator('[data-kind-colour] [role=radio]').count(), 10);
-  assert.equal(await row.locator('[data-kind-sign] [role=radio]').count(), 8);
+  assert.equal(await row.locator('[data-kind-sign] [role=radio]').count(), 12, 'eight plain signs and the four rune signs');
   assert.equal(await row.locator('select').count(), 0, 'colour and sign are not dropdowns');
   await row.locator('[data-kind-colour] [aria-label=rose]').click();
   await page.locator('.dkw-kindrow [data-kind-colour] [aria-label=rose][aria-checked=true]').waitFor();
@@ -610,8 +610,10 @@ test('make a deck from a rolling table by keyboard alone, and read what the card
   await owner.go(`/campaigns/${cid}/decks/workshop/new`);
   await page.locator('#dkw-name').focus();
   await page.keyboard.type('Dock omens');
-  // To the tab strip, to "From a rolling table", into the list, down to the first table, choose it.
+  // To the tab strip, past "A ready-made deck" and "Copy a deck" to "From a
+  // rolling table", into the list, down to the first table, choose it.
   await page.getByRole('tab', { name: 'A style' }).focus();
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.locator('#dkw-start-table[aria-selected=true]').waitFor();
