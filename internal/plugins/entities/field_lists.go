@@ -50,6 +50,21 @@ func isListField(fd FieldDefinition) bool {
 	return fd.JSONList || strings.HasSuffix(fd.Key, "_json")
 }
 
+// readFieldList is readListField for one field. A field the system flags as
+// a list reads either way; any other text field is read only when it holds
+// a list of named objects, so a category made before the system flagged its
+// field still shows entries, while a hand-typed "[x]" is left as typed.
+func readFieldList(fd FieldDefinition, val any) (words string, items []FieldListItem, ok bool) {
+	words, items, ok = readListField(val)
+	if !ok || isListField(fd) {
+		return words, items, ok
+	}
+	if len(items) == 0 {
+		return "", nil, false
+	}
+	return "", items, true
+}
+
 // listFieldLabel drops the " Data" a system adds to name a list field's
 // storage ("Abilities Data"), which means nothing to a reader.
 func listFieldLabel(fd FieldDefinition) string {
@@ -234,17 +249,18 @@ func upperFirst(s string) string {
 // a label and a value (a hover card, a sheet summary): a list field reads as
 // its entries' names, never as the stored JSON.
 func fieldLine(fd FieldDefinition, val any) (label, text string) {
-	if isListField(fd) {
-		if words, items, ok := readListField(val); ok {
-			if len(items) > 0 {
-				names := make([]string, len(items))
-				for i, it := range items {
-					names[i] = it.Name
-				}
-				words = strings.Join(names, ", ")
+	if tokenFieldKeys[fd.Key] {
+		return fd.Label, "" // a media id; the picture shows the token
+	}
+	if words, items, ok := readFieldList(fd, val); ok {
+		if len(items) > 0 {
+			names := make([]string, len(items))
+			for i, it := range items {
+				names[i] = it.Name
 			}
-			return listFieldLabel(fd), words
+			words = strings.Join(names, ", ")
 		}
+		return listFieldLabel(fd), words
 	}
 	if val == nil {
 		return fd.Label, ""
