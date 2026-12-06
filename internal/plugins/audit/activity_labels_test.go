@@ -18,6 +18,7 @@ func TestActionLabel_Words(t *testing.T) {
 	}{
 		{ActionEntityCreated, "created"},
 		{ActionMemberJoined, "joined the campaign"},
+		{ActionEntityCompanionChanged, "changed the companion tie of"},
 		{ActionEntityTypeCreated, "created category"},
 		{"member.invited", "invited someone"},
 		{"member.allowed_back", "let someone back in"},
@@ -46,7 +47,7 @@ func TestActionLabel_Words(t *testing.T) {
 func TestActionLabel_NeverRawKey(t *testing.T) {
 	keys := []string{
 		ActionEntityCreated, ActionEntityUpdated, ActionEntityDeleted, ActionEntityClaimed,
-		ActionEntityOwnerChanged, ActionMemberJoined, ActionMemberLeft, ActionMemberRoleChanged,
+		ActionEntityOwnerChanged, ActionEntityCompanionChanged, ActionMemberJoined, ActionMemberLeft, ActionMemberRoleChanged,
 		ActionCampaignUpdated, ActionEntityTypeCreated, ActionEntityTypeUpdated, ActionEntityTypeDeleted,
 		ActionItemShared, ActionTagCreated, ActionTagDeleted, ActionTrashRestored,
 		ActionCalendarCreated, ActionCalendarUpdated, ActionCalendarDeleted, ActionCalendarDateAdvanced,

@@ -3,6 +3,7 @@ package entities
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,6 +15,12 @@ type purgeRepo struct {
 	calls  int
 	keep   []string
 	cutoff time.Time
+	due    []string // ids PurgeableIDs reports
+	dueErr error
+}
+
+func (r *purgeRepo) PurgeableIDs(context.Context, time.Time, []string) ([]string, error) {
+	return r.due, r.dueErr
 }
 
 func (r *purgeRepo) PurgeTrashedBefore(_ context.Context, cutoff time.Time, keep []string) (int, error) {
@@ -127,5 +134,43 @@ func TestLongTermTrash_ListHidesKeptPages(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].ID != "recent" {
 		t.Fatalf("Trash lists %+v; a page past its Trash days is brought back elsewhere", items)
+	}
+}
+
+// The purge releases the companions of the heroes it is about to delete, and
+// deletes nothing in a round where it could not.
+func TestPurgeReleasesCompanions(t *testing.T) {
+	dana := "u-dana"
+	for _, tt := range []struct {
+		name      string
+		store     *fakeCompanionStore
+		dueErr    error
+		wantClear []string
+		wantCalls int
+	}{
+		{"companions of a purged hero are cleared first", newFakeCompanions(map[string]string{"ash": "h"}), nil, []string{"ash"}, 1},
+		{"a companion of a page not purged is left", newFakeCompanions(map[string]string{"ash": "other"}), nil, nil, 1},
+		{"no store purges as before", nil, nil, nil, 1},
+		{"an unreadable purge list deletes nothing", newFakeCompanions(map[string]string{"ash": "h"}), errors.New("down"), nil, 0},
+		{"an unreadable tie list deletes nothing", &fakeCompanionStore{links: map[string]string{"ash": "h"}, heroesErr: errors.New("down")}, nil, nil, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			entities := &mockEntityRepo{findByIDFn: func(_ context.Context, id string) (*Entity, error) {
+				return &Entity{ID: id, CampaignID: "c1", OwnerUserID: &dana}, nil
+			}}
+			svc := newTestService(entities, &mockEntityTypeRepo{}).(*entityService)
+			if tt.store != nil {
+				svc.SetCompanionStore(tt.store)
+			}
+			repo := &purgeRepo{due: []string{"h"}, dueErr: tt.dueErr}
+			p := &pageSafetyService{repo: repo, svc: svc}
+			p.purgeOnce(context.Background())
+			if repo.calls != tt.wantCalls {
+				t.Errorf("purge calls = %d, want %d", repo.calls, tt.wantCalls)
+			}
+			if tt.store != nil && strings.Join(tt.store.clearedFor, ",") != strings.Join(tt.wantClear, ",") {
+				t.Errorf("cleared %v, want %v", tt.store.clearedFor, tt.wantClear)
+			}
+		})
 	}
 }

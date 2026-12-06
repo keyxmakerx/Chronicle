@@ -56,6 +56,9 @@ type PageSafetyRepository interface {
 	// PurgeTrashedBefore deletes for good the pages trashed before cutoff,
 	// except the Trash items whose root is in keep (Long-term trash).
 	PurgeTrashedBefore(ctx context.Context, cutoff time.Time, keep []string) (int, error)
+	// PurgeableIDs lists the ids PurgeTrashedBefore would delete, so the
+	// companions of a purged hero can be released first.
+	PurgeableIDs(ctx context.Context, cutoff time.Time, keep []string) ([]string, error)
 }
 
 type pageSafetyRepository struct {
@@ -387,15 +390,41 @@ func (r *pageSafetyRepository) RestoreTrashItem(ctx context.Context, campaignID,
 // purgeBatch keeps each purge statement short so it never holds locks long.
 const purgeBatch = 200
 
-func (r *pageSafetyRepository) PurgeTrashedBefore(ctx context.Context, cutoff time.Time, keep []string) (int, error) {
-	query := `DELETE FROM entities WHERE deleted_at IS NOT NULL AND deleted_at < ?`
+// purgeWhere is the one definition of "due for purge", shared by the listing
+// and the delete so they cannot drift apart.
+func purgeWhere(cutoff time.Time, keep []string) (string, []any) {
+	where := `deleted_at IS NOT NULL AND deleted_at < ?`
 	args := []any{cutoff}
 	if len(keep) > 0 {
-		query += ` AND (trash_root_id IS NULL OR trash_root_id NOT IN (` + sqlPlaceholders(len(keep)) + `))`
+		where += ` AND (trash_root_id IS NULL OR trash_root_id NOT IN (` + sqlPlaceholders(len(keep)) + `))`
 		for _, id := range keep {
 			args = append(args, id)
 		}
 	}
+	return where, args
+}
+
+func (r *pageSafetyRepository) PurgeableIDs(ctx context.Context, cutoff time.Time, keep []string) ([]string, error) {
+	where, args := purgeWhere(cutoff, keep)
+	rows, err := r.db.QueryContext(ctx, `SELECT id FROM entities WHERE `+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing purgeable pages: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning purgeable page: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (r *pageSafetyRepository) PurgeTrashedBefore(ctx context.Context, cutoff time.Time, keep []string) (int, error) {
+	where, args := purgeWhere(cutoff, keep)
+	query := `DELETE FROM entities WHERE ` + where
 	args = append(args, purgeBatch)
 	total := 0
 	for {

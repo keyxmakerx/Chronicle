@@ -109,6 +109,8 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 			} else {
 				@claimBanner(cc, entity, entityType, claimingEnabled, ownerName, csrfToken)
 			}
+			// The Director's quiet "Companion of…" word, under either header.
+			@companionTools(cc, entity)
 			// "Link to Foundry" for the player who claimed this page. syncapi owns
 			// it and answers empty unless the campaign's Foundry world has
 			// reported its players, so this stays VTT-agnostic.

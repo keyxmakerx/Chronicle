@@ -166,7 +166,9 @@ type rollsPowerAdapter struct {
 	}
 	entities interface {
 		ListByOwner(ctx context.Context, campaignID, userID string) ([]entities.Entity, error)
+		GetByID(ctx context.Context, id string) (*entities.Entity, error)
 		GetEntityTypeByID(ctx context.Context, id int) (*entities.EntityType, error)
+		CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*entities.EffectivePermission, error)
 	}
 	characters interface {
 		CharacterTypeIDs(ctx context.Context, campaignID string) ([]int, error)
@@ -339,6 +341,21 @@ func (a *rollsPowerAdapter) heroFields(ctx context.Context, campaignID, userID, 
 		if heroID != "" && mine[i].ID == heroID {
 			hero = &mine[i]
 			break
+		}
+	}
+	// ListByOwner leaves a player's companions out (they are not heroes), but a
+	// roll made for a page the player owns, a companion's included, still
+	// reads that page's own numbers rather than the hero's, but only a page
+	// they may read: a companion hidden after its tie gives nothing.
+	if hero == nil && heroID != "" {
+		if e, err := a.entities.GetByID(ctx, heroID); err == nil && e.CampaignID == campaignID && e.IsOwnedBy(userID) {
+			role := permissions.RolePlayer
+			if canSeeGM {
+				role = permissions.RoleOwner
+			}
+			if perm, err := a.entities.CheckEntityAccess(ctx, e.ID, role, userID); err == nil && perm != nil && perm.CanView {
+				hero = e
+			}
 		}
 	}
 	for i := range mine {

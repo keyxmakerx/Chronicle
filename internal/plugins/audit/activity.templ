@@ -24,6 +24,8 @@ func actionLabel(action string) string {
 		return "claimed"
 	case ActionEntityOwnerChanged:
 		return "reassigned owner of"
+	case ActionEntityCompanionChanged:
+		return "changed the companion tie of"
 	case ActionMemberJoined:
 		return "joined the campaign"
 	case ActionMemberLeft:
@@ -153,7 +155,7 @@ func actionColor(action string) string {
 		return "bg-red-400 dark:bg-red-500"
 	case ActionEntityClaimed:
 		return "bg-green-400 dark:bg-green-500"
-	case ActionEntityOwnerChanged:
+	case ActionEntityOwnerChanged, ActionEntityCompanionChanged:
 		return "bg-amber-400 dark:bg-amber-500"
 	case ActionMemberJoined:
 		return "bg-violet-400 dark:bg-violet-500"

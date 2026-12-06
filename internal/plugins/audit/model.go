@@ -33,6 +33,11 @@ const (
 	// clears an entity's owner (the GM-side counterpart to a player claim).
 	ActionEntityOwnerChanged = "entity.owner_changed"
 
+	// ActionEntityCompanionChanged is logged when a Director ties a companion
+	// page to a hero or unties it. Its own key because the companion's owner
+	// moves as a side effect, and the feed should say why.
+	ActionEntityCompanionChanged = "entity.companion_changed"
+
 	// ActionMemberJoined is logged when a user is added to a campaign.
 	ActionMemberJoined = "member.joined"
 
