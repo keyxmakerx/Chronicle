@@ -85,6 +85,8 @@ type CreateDrawingInput struct {
 // UpdateTokenInput). A caller sending only {points} to reshape a freehand
 // stroke must not wipe fill, text content, font size or rotation.
 type UpdateDrawingInput struct {
+	// DrawingType may change only between the road kinds (drawing_road.go).
+	DrawingType patch.Field[string]
 	Points      patch.Field[json.RawMessage]
 	StrokeColor patch.Field[string]
 	StrokeWidth patch.Field[float64]

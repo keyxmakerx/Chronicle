@@ -35,6 +35,11 @@ var validDrawingTypes = map[string]bool{
 	DrawingTypeWater:  true,
 	DrawingTypeDanger: true,
 	DrawingTypeWall:   true,
+	// Roads: see drawing_road.go.
+	DrawingTypeRoad:       true,
+	DrawingTypeTrail:      true,
+	DrawingTypeRiverRoute: true,
+	DrawingTypeSeaLane:    true,
 }
 
 // validLayerTypes enumerates allowed layer types.
@@ -495,6 +500,13 @@ func (s *drawingService) UpdateDrawing(ctx context.Context, id, mapID, actorID s
 	d.Rotation = input.Rotation.Val(d.Rotation)
 	d.Visibility = input.Visibility.Val(d.Visibility)
 	d.SortOrder = input.SortOrder.Val(d.SortOrder)
+	if input.DrawingType.IsNull() {
+		return apperror.NewBadRequest("drawing_type cannot be cleared")
+	}
+	want, wantSet := input.DrawingType.Get()
+	if err := changeRoadKind(d, want, wantSet); err != nil {
+		return err
+	}
 
 	if d.DrawingType == DrawingTypeImage {
 		if err := s.mergeImageFields(ctx, d, input); err != nil {
@@ -551,6 +563,9 @@ func validateDrawingContent(d *Drawing, textWritten bool) error {
 	}
 	if isBoxShapeType(d.DrawingType) {
 		return validateBoxShape(d)
+	}
+	if isRoadType(d.DrawingType) {
+		return validateRoad(d)
 	}
 	if d.DrawingType == "text" {
 		// The label's colour is written into a style attribute by the viewer.

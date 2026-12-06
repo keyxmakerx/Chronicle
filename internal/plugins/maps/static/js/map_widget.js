@@ -408,6 +408,17 @@
           if (box) box.addTo(map);
           return;
         }
+        // Roads come from the roads module, drawn read-only as curves.
+        var R = window.ChronicleMapRoads;
+        if (R && R.isRoadType(d.drawing_type)) {
+          var road = R.render(Object.assign({}, d, { points: points }), {
+            map: map,
+            interactive: false,
+            toLatLng: function (p) { return L.latLng(imageH - (p.y / 100) * imageH, (p.x / 100) * imageW); }
+          });
+          if (road) road.addTo(map);
+          return;
+        }
         if (points.length < 2) return;
         // Shadows and pictures are drawn only by the full map page; as lines
         // here they would be misleading.

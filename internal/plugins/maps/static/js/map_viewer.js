@@ -70,6 +70,11 @@
     if (window.ChronicleMapShapes || !cfg.shapesSrc) return Promise.resolve();
     return loadScript(cfg.shapesSrc).catch(function () { /* shapes simply do not render */ });
   }
+  // Roads through places. Optional: without it roads are not drawn.
+  function ensureRoads(cfg) {
+    if (window.ChronicleMapRoads || !cfg.roadsSrc) return Promise.resolve();
+    return loadScript(cfg.roadsSrc).catch(function () { /* roads simply do not render */ });
+  }
   // The live-refresh core is optional too: without it the page simply keeps
   // showing what it loaded until it is reloaded.
   function ensureLive(cfg) {
@@ -435,6 +440,8 @@
 		// measuring, a pin is a turn of the path instead.
 		lm.on('click', function() {
 			if (tool === 'measure' && measureTool()) { measureTool().addPoint(lm.getLatLng()); return; }
+			// While a road is being clicked out, a pin is its next stop.
+			if (tool === 'draw' && drawShape === 'road' && draw() && draw().roadAddPoint) { draw().roadAddPoint(lm.getLatLng()); return; }
 			openCard(mk, 'read');
 		});
 
@@ -870,7 +877,8 @@
 		polygon: 'Click each corner, double-click to finish',
 		highlight: 'Drag over what matters',
 		callout: 'Click where the speech bubble goes',
-		text: 'Click where the label goes'
+		text: 'Click where the label goes',
+		road: 'Click each place in order; click the last one again or press Enter to finish · Backspace takes back a stop'
 	};
 	// The step hint names the number the next click places.
 	function isPaletteShape(s) { return typeof s === 'string' && s.indexOf('pal:') === 0; }
@@ -2048,6 +2056,8 @@
 		if (lk === 'm' && measureTool()) { setTool(tool === 'measure' ? 'move' : 'measure'); e.preventDefault(); return; }
 		if (lk === 'v') { setTool('move'); e.preventDefault(); return; }
 		if (!isScribe) return;
+		// Enter and Backspace belong to a road being clicked out.
+		if (tool === 'draw' && drawShape === 'road' && draw() && draw().roadKey && draw().roadKey(e)) { e.preventDefault(); return; }
 		// Delete (or Backspace) removes the selected shape or picture, after the
 		// usual confirm.
 		if ((e.key === 'Delete' || e.key === 'Backspace') && canDraw && draw() && draw().deleteSelected) {
@@ -2381,6 +2391,11 @@
 		// What the hex module needs from the viewer: the live display settings,
 		// a way to hand the hex lines over, and the tool rail and hint bar.
 		getDisplay: function() { return D; },
+		// The pins this viewer sees, for roads: a stop snaps to one and a road
+		// names the places it passes.
+		places: function() {
+			return markers.filter(pinShown).map(function(mk) { return { x: mk.x, y: mk.y, name: mk.name || '' }; });
+		},
 		hexCover: hexCover,
 		onHexAnchor: function(id) { hexAnchor = id; hexCoverNotify(); },
 		onHexFog: function(on) { hexFog = !!on; if (window.__mpSyncFog) window.__mpSyncFog(); },
@@ -2533,6 +2548,8 @@
           return ensureAnnotations({ annotationsSrc: d.annotationsSrc });
         }).then(function () {
           return ensureShapes({ shapesSrc: d.shapesSrc });
+        }).then(function () {
+          return ensureRoads({ roadsSrc: d.roadsSrc });
         }).then(function () {
           return ensureDrawing({ drawSrc: d.drawSrc });
         }).then(function () {

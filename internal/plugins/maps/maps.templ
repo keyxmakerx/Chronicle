@@ -245,6 +245,7 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		data-pictures-src={ scriptURL("map_pictures.js") }
 		data-annotations-src={ scriptURL("map_annotations.js") }
 		data-shapes-src={ scriptURL("map_shapes.js") }
+		data-roads-src={ scriptURL("map_roads.js") }
 		data-hex-art-src={ scriptURL("map_hex_art.js") }
 		data-hex-look-src={ scriptURL("map_hex_look.js") }
 		data-hexes-src={ scriptURL("map_hexes.js") }
@@ -788,6 +789,7 @@ templ mapControls(data MapViewData) {
 					<button type="button" class="mp-btn" data-shape="step" aria-pressed="false" aria-label="Numbered step"><svg class="mp-hexico mp-shapeico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M11 9l2-1v8"/></svg><span class="mp-tip">Numbered step</span></button>
 					<button type="button" class="mp-btn" data-shape="callout" aria-pressed="false" aria-label="Speech bubble"><svg class="mp-hexico mp-shapeico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="mp-tip">Speech bubble</span></button>
 					<button type="button" class="mp-btn" data-shape="text" aria-pressed="false" aria-label="Text"><i class="fa-solid fa-font" aria-hidden="true"></i><span class="mp-tip">Label</span></button>
+					<button type="button" class="mp-btn" data-shape="road" aria-pressed="false" aria-label="Road"><svg class="mp-hexico mp-shapeico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c3-1 4-6 8-6s5-5 8-6"/><circle cx="4" cy="18" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="20" cy="6" r="1.6"/></svg><span class="mp-tip">Road through places</span></button>
 				</div>
 			</div>
 			<!-- The Shapes palette: the diagram vocabulary (rooms, areas, water,

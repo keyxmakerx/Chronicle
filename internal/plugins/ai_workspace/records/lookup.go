@@ -142,6 +142,8 @@ type Lookups struct {
 	Tags TagsAPI
 	// Hexes adds a hex map's hexes to its `pins` answer; nil leaves them out.
 	Hexes HexMapAPI
+	// Roads adds a map's roads to its `pins` answer; nil leaves them out.
+	Roads RoadAPI
 	// Plugged are the lookups features register themselves (aiplug),
 	// answered after the built-in ones; a `what:` both know is the
 	// built-in one's.
@@ -1518,6 +1520,13 @@ func (run *lookupRun) pins(mapName, rows string) (LookupAnswer, error) {
 			return ans, err
 		}
 		b.WriteString(hexes)
+		if run.l.Roads != nil {
+			roads, err := run.l.Roads.ListRoads(run.ctx, m.ID, run.a)
+			if err != nil {
+				return ans, err
+			}
+			b.WriteString(roadsText(m.Name, roads, pins, run.director()))
+		}
 		ans.Text = b.String()
 		return ans, nil
 	}
