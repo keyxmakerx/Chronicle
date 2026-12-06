@@ -142,6 +142,43 @@ test('a press skips to the result, which stays until a second press', { skip }, 
   await p.waitForFunction(() => !document.querySelector('canvas.chronicle-dice'), null, { timeout: 2000 });
 });
 
+test('a press on a link or a control carries on and leaves the dice rolling', { skip }, async (t) => {
+  const p = await page(t, null);
+  await p.evaluate(() => {
+    const a = document.createElement('a');
+    a.id = 'away'; a.href = '#elsewhere'; a.textContent = 'Another page';
+    a.style.cssText = 'position:absolute;left:40px;top:80px';
+    document.body.appendChild(a);
+    window.__settled = 0;
+    window.__roll = Chronicle.dice.roll([{ label: 'x', dice: [{ sides: 20 }, { sides: 20 }] }], { results: [[20, 7]], onSettle: () => { window.__settled = performance.now(); } });
+  });
+  // The press listeners arm a moment after the throw starts.
+  await p.waitForFunction(() => !!document.body._chronicleDice, null, { timeout: 30000 });
+  await new Promise((r) => setTimeout(r, 50));
+  // Following a link (to another page, in place), pressing a button, and keys that move or type.
+  await p.click('#away');
+  await p.click('#roll');
+  await p.keyboard.press('Tab');
+  const pressed = await p.evaluate(() => ({ at: performance.now(), settled: window.__settled }));
+  assert.equal(pressed.settled, 0, 'still rolling after the presses');
+  await p.evaluate(() => window.__roll);
+});
+
+test('Escape on the page skips the dice like a press', { skip }, async (t) => {
+  const p = await page(t, null);
+  await p.evaluate(() => {
+    window.__settled = 0;
+    window.__roll = Chronicle.dice.roll([{ label: 'x', dice: [{ sides: 20 }] }], { results: [[12]], onSettle: () => { window.__settled = performance.now(); } });
+  });
+  await p.waitForFunction(() => !!document.body._chronicleDice, null, { timeout: 30000 });
+  await new Promise((r) => setTimeout(r, 50));
+  const pressed = await p.evaluate(() => performance.now());
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => window.__settled > 0, null, { timeout: 10000 });
+  const settledAfter = await p.evaluate((at) => window.__settled - at, pressed);
+  assert.ok(settledAfter < 1500, `Escape lands the dice at once (${Math.round(settledAfter)}ms)`);
+});
+
 test('the catalogue lists every set, colour and crit with the defaults', { skip }, async (t) => {
   const p = await page(t, 'off');
   const c = await p.evaluate(() => Chronicle.dice.catalogue());

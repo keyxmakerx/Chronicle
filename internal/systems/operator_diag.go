@@ -380,7 +380,41 @@ var bearerToken = regexp.MustCompile(`(?i)\bbearer\s+\S+`)
 func redactSecrets(s string) string {
 	s = secretLine.ReplaceAllString(s, "$1=[REDACTED]")
 	s = bearerToken.ReplaceAllString(s, "bearer [REDACTED]")
+	s = urlCredentials.ReplaceAllString(s, "$1[REDACTED]@")
+	s = driverDSN.ReplaceAllString(s, "[REDACTED]@$1(")
+	s = emailAddress.ReplaceAllString(s, "[EMAIL]")
 	return s
+}
+
+// urlCredentials catches a password inside a connection string or URL
+// ("redis://user:pass@host"), which has no key name
+// for secretLine to find. The scheme stays so the reader still sees the kind.
+var urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]*:[^\s/@]*@`)
+
+// driverDSN is the MySQL driver's own form, "user:pass@tcp(host)/db",
+// which has no scheme for urlCredentials to anchor on.
+var driverDSN = regexp.MustCompile(`[^\s/@:]*:\S*@(tcp|unix)\(`)
+
+// emailAddress is removed from anything an operator pastes outside the site:
+// a report for support or an AI must not carry who uses this server.
+var emailAddress = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+
+// RedactSecrets is the same safety net for text built outside the catalog,
+// such as the admin debug report.
+func RedactSecrets(s string) string { return redactSecrets(s) }
+
+// RunNamed runs the named catalog diagnostics in order and joins their
+// redacted results. An unknown name is skipped rather than failing the rest.
+func RunNamed(names ...string) string {
+	cat := diagnosticCatalog()
+	var b strings.Builder
+	for _, n := range names {
+		if out, ok := RunDiagnostic(cat, n, ""); ok {
+			b.WriteString(strings.TrimRight(out, "\n"))
+			b.WriteString("\n\n")
+		}
+	}
+	return b.String()
 }
 
 // --- shared renderers (also used by the full bundle) -----------------------

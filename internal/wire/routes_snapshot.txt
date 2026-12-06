@@ -91,6 +91,7 @@ GET	/admin/diagnostics	site-admin	systems.(*SystemHandler).OperatorDiagnosticsAP
 GET	/admin/diagnostics/workspace	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspace	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/compose	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceCompose	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/parse	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceParse	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
+GET	/admin/diagnostics/workspace/report	site-admin	plugins/admin.(*Handler).DiagnosticsReport	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/run	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceRun	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 GET	/admin/extensions	site-admin	extensions.(*Handler).ListExtensions	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 DELETE	/admin/extensions/:extID	site-admin	extensions.(*Handler).UninstallExtension	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin > plugins/auth.RequireReauth
@@ -971,6 +972,9 @@ PUT	/campaigns/:id/entities/:eid/aliases	session	plugins/entities.(*Handler).Set
 GET	/campaigns/:id/entities/:eid/backlinks	public-capable	plugins/entities.(*Handler).BacklinksFragment	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/entities/:eid/claim	session	plugins/entities.(*Handler).ClaimEntity	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 POST	/campaigns/:id/entities/:eid/clone	session	plugins/entities.(*Handler).Clone	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
+GET	/campaigns/:id/entities/:eid/companion	session	plugins/entities.(*Handler).CompanionPanel	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
+PUT	/campaigns/:id/entities/:eid/companion-of	session	plugins/entities.(*Handler).SetCompanionOf	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
+GET	/campaigns/:id/entities/:eid/companion/search	session	plugins/entities.(*Handler).CompanionSearch	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
 PUT	/campaigns/:id/entities/:eid/cover-image	session	plugins/entities.(*Handler).UpdateCoverImageAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
 GET	/campaigns/:id/entities/:eid/edit	session	plugins/entities.(*Handler).EditForm	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 GET	/campaigns/:id/entities/:eid/entry	session	plugins/entities.(*Handler).GetEntry	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole

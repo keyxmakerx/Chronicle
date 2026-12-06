@@ -536,25 +536,32 @@
     }
 
     // ----- peeks: the edge of the paper behind each part
+    // The peeks are kept and moved, not rebuilt: this runs on every frame of
+    // a resize, and adding or removing nodes there restyles far more of the
+    // page than moving them does.
     function layoutPeeks() {
-      $$('.paper-peek', folio).forEach(function (p) { p.remove(); });
+      var had = $$('.paper-peek', folio);
       var sheet = sheetEl();
-      if (!sheet || narrow()) return;
+      if (!sheet || narrow()) { had.forEach(function (p) { p.remove(); }); return; }
       var fr = folio.getBoundingClientRect(), sr = sheet.getBoundingClientRect(), runs = [];
       $$('[data-sheet-section]', sheet).forEach(function (el) {
         var r = el.getBoundingClientRect(), last = runs[runs.length - 1];
         if (last && r.top - last.bottom < 8) { last.bottom = r.bottom; last.parts.push(el); } else runs.push({ top: r.top, bottom: r.bottom, parts: [el] });
       });
-      runs.forEach(function (run) {
-        var p = document.createElement('i');
+      runs.forEach(function (run, i) {
+        var p = had[i];
+        if (!p) {
+          p = document.createElement('i');
+          p.setAttribute('aria-hidden', 'true');
+          folio.appendChild(p);
+        }
         p.className = 'paper-peek';
-        p.setAttribute('aria-hidden', 'true');
         p.style.left = (sr.right - fr.left - 1) + 'px';
         p.style.top = (run.top - fr.top + 5) + 'px';
         p.style.height = Math.max(20, run.bottom - run.top - 10) + 'px';
-        folio.appendChild(p);
         run.parts.forEach(function (el) { el._peek = p; });
       });
+      had.slice(runs.length).forEach(function (p) { p.remove(); });
       if (S.panel && S.panel.part && S.panel.part._peek) S.panel.part._peek.classList.add('is-pulled');
     }
     // Resizes and the sheet's own size changes come in bursts; measure once per frame.

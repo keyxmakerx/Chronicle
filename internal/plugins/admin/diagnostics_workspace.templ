@@ -51,7 +51,10 @@ type DiagnosticsReviewData struct {
 }
 
 // DiagnosticsResultData backs the result fragment: the compact redacted output.
+// Title and Hint default to the batch run's wording when empty.
 type DiagnosticsResultData struct {
+	Title  string
+	Hint   string
 	Result string
 }
 
@@ -69,6 +72,13 @@ templ DiagnosticsWorkspacePage(data DiagnosticsWorkspaceData) {
 						<pre data-ai-export-body hidden>{ data.FunctionsJSON }</pre>
 					</span>
 					<button type="button" class="quiet-word" data-dw-toggle="dw-paste" aria-expanded="false" aria-controls="dw-paste">Paste an AI's request</button>
+					// The debug report is the generic version: no question asked,
+					// just which versions run and what is wrong, for an AI or support.
+					<span class="dw-report" role="group" aria-label="Debug report">
+						<span class="dw-report-label">Debug report</span>
+						<button type="button" class="quiet-word" hx-get="/admin/diagnostics/workspace/report?size=short" hx-target="#dw-review" hx-swap="innerHTML">Short</button>
+						<button type="button" class="quiet-word" hx-get="/admin/diagnostics/workspace/report?size=long" hx-target="#dw-review" hx-swap="innerHTML">Long</button>
+					</span>
 				</div>
 			</div>
 			<div id="dw-paste" class="dw-drape">
@@ -237,7 +247,7 @@ templ DiagnosticsBatchResult(data DiagnosticsResultData) {
 	<div class="card space-y-3" data-widget="ai-export">
 		<div class="flex items-center justify-between">
 			<h2 class="text-lg font-semibold text-fg">
-				<i class="fa-solid fa-circle-check mr-2 text-emerald-500"></i> Result
+				<i class="fa-solid fa-circle-check mr-2 text-emerald-500"></i> { resultTitle(data) }
 			</h2>
 			<button
 				type="button"
@@ -250,7 +260,7 @@ templ DiagnosticsBatchResult(data DiagnosticsResultData) {
 				<span x-show="copied" x-cloak><i class="fa-solid fa-check mr-1"></i> Copied</span>
 			</button>
 		</div>
-		<p class="text-xs text-fg-muted">Paste this back to your AI. Read-only and secret-redacted.</p>
+		<p class="text-xs text-fg-muted">{ resultHint(data) }</p>
 		<pre
 			data-ai-export-body
 			class="select-all whitespace-pre-wrap break-words text-xs font-mono text-fg leading-relaxed bg-surface-alt p-4 rounded border border-edge max-h-[60vh] overflow-auto"
@@ -270,4 +280,20 @@ templ planBadge(status systems.PlanStatus) {
 				<i class="fa-solid fa-xmark text-[10px]"></i>
 			</span>
 	}
+}
+
+// resultTitle is the result sheet's heading.
+func resultTitle(d DiagnosticsResultData) string {
+	if d.Title != "" {
+		return d.Title
+	}
+	return "Result"
+}
+
+// resultHint is the line under the result sheet's heading.
+func resultHint(d DiagnosticsResultData) string {
+	if d.Hint != "" {
+		return d.Hint
+	}
+	return "Paste this back to your AI. Read-only and secret-redacted."
 }

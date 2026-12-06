@@ -32,19 +32,23 @@ func TestHeaderClaimState(t *testing.T) {
 		scribe    bool
 		enabled   bool
 		claimable bool
+		tied      bool
 		want      claimPillState
 	}{
-		{"claimant sees Yours", claimed, owner, false, true, true, claimMine},
-		{"claimant sees Yours with the addon off", claimed, owner, false, false, true, claimMine},
-		{"another player sees who claimed it", claimed, "u-other", false, true, true, claimOther},
-		{"the GM sees who claimed it", claimed, "u-gm", true, true, true, claimOther},
-		{"GM sees not claimed yet", free, "u-gm", true, true, true, claimNotYet},
-		{"player gets the Claim button", free, "u-other", false, true, true, claimAvailable},
-		{"addon off shows nothing", free, "u-other", false, false, true, claimNone},
-		{"unclaimable type shows nothing", free, "u-other", false, true, false, claimNone},
+		{"claimant sees Yours", claimed, owner, false, true, true, false, claimMine},
+		{"claimant sees Yours with the addon off", claimed, owner, false, false, true, false, claimMine},
+		{"another player sees who claimed it", claimed, "u-other", false, true, true, false, claimOther},
+		{"the GM sees who claimed it", claimed, "u-gm", true, true, true, false, claimOther},
+		{"GM sees not claimed yet", free, "u-gm", true, true, true, false, claimNotYet},
+		{"player gets the Claim button", free, "u-other", false, true, true, false, claimAvailable},
+		{"addon off shows nothing", free, "u-other", false, false, true, false, claimNone},
+		{"unclaimable type shows nothing", free, "u-other", false, true, false, false, claimNone},
+		{"a tied companion offers a player no claim", free, "u-other", false, true, true, true, claimNone},
+		{"a tied companion offers the Director no claim", free, "u-gm", true, true, true, true, claimNone},
+		{"a tied companion that is owned still shows its owner", claimed, "u-other", false, true, true, true, claimOther},
 	}
 	for _, tc := range cases {
-		if got := headerClaimState(tc.entity, tc.userID, tc.scribe, tc.enabled, tc.claimable); got != tc.want {
+		if got := headerClaimState(tc.entity, tc.userID, tc.scribe, tc.enabled, tc.claimable, tc.tied); got != tc.want {
 			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
 		}
 	}

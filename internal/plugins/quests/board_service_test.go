@@ -771,3 +771,52 @@ func TestPickerLeavesOutMapsNotGiven(t *testing.T) {
 		t.Fatalf("DM picker = %+v %v, want both maps", got, err)
 	}
 }
+
+// A category's boards carry the places with boards, gated per viewer exactly
+// as each place's own view is; a page's boards carry none.
+func TestCategoryViewListsPlacesTheViewerMayOpen(t *testing.T) {
+	e := newBoardEnv()
+	ctx := context.Background()
+	for _, h := range []Home{pageHome, PageHome("page-secret")} {
+		if _, err := e.svc.CreateBoard(ctx, camp, h, dm, "Board", WhoDM); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.svc.CreateBoard(ctx, other, PageHome("tavern2"), dm, "Board", WhoDM); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		v    Viewer
+		want string
+	}{
+		{"dm sees every place", dm, "Hidden Villain,Tavern"},
+		{"player loses the hidden place", PlainPlayer(), "Tavern"},
+		{"guest loses the hidden place", guest, "Tavern"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := e.svc.View(ctx, camp, TypeHome(catType), tt.v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(out.Boards) != 0 {
+				t.Fatalf("category has no boards of its own, got %d", len(out.Boards))
+			}
+			var got []string
+			for _, p := range out.Places {
+				got = append(got, p.Name)
+			}
+			if s := strings.Join(got, ","); s != tt.want {
+				t.Errorf("places = %q want %q", s, tt.want)
+			}
+		})
+	}
+	page, err := e.svc.View(ctx, camp, pageHome, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Places != nil {
+		t.Errorf("a page's boards should carry no places, got %+v", page.Places)
+	}
+}
