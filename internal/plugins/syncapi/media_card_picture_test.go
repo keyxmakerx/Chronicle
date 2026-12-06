@@ -157,6 +157,7 @@ func TestGetMedia_CardPicture(t *testing.T) {
 	}
 
 	h, _, key := cardFixture(campaigns.RoleScribe, g)
+	h.SetViewableMediaLister(&viewableLister{files: []media.MediaFile{{ID: "plain"}, {ID: "card-pic"}}})
 	if code, _ := get(h, key, "card-pic"); code != http.StatusNotFound {
 		t.Errorf("a Scribe's lookup of a card picture answered %d, want 404", code)
 	}

@@ -47,6 +47,7 @@ func (h *ContentTemplateHandler) ListAPI(c *echo.Context) error {
 		return err
 	}
 
+	templates = h.service.ForViewer(c.Request().Context(), templates, cc.CanAuthorDmOnly())
 	if templates == nil {
 		templates = []ContentTemplate{}
 	}
@@ -75,8 +76,12 @@ func (h *ContentTemplateHandler) GetAPI(c *echo.Context) error {
 	if t.CampaignID != nil && *t.CampaignID != cc.Campaign.ID {
 		return apperror.NewNotFound("content template not found")
 	}
+	shaped := h.service.ForViewer(c.Request().Context(), []ContentTemplate{*t}, cc.CanAuthorDmOnly())
+	if len(shaped) == 0 {
+		return apperror.NewNotFound("content template not found")
+	}
 
-	return c.JSON(http.StatusOK, t)
+	return c.JSON(http.StatusOK, shaped[0])
 }
 
 // CreateAPI creates a new content template.

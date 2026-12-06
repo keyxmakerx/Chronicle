@@ -1094,17 +1094,26 @@ func (r *entityRepository) Update(ctx context.Context, entity *Entity) error {
 		return fmt.Errorf("marshaling fields data: %w", err)
 	}
 
+	// search_text is rebuilt with the text, as Create and UpdateEntry do, so
+	// search never quotes words a save took away or hid. The caller sets
+	// searchFields to the page's searchable field values.
+	entryHTML := ""
+	if entity.EntryHTML != nil {
+		entryHTML = *entity.EntryHTML
+	}
+	searchText := buildSearchText(entryHTML, entity.searchFields)
+
 	// entry_rev is assigned before entry_html so it compares against the
 	// stored text: MariaDB applies SET assignments left to right.
 	query := `UPDATE entities SET entry_rev = entry_rev + IF(entry_html <=> ?, 0, 1),
-	          name = ?, slug = ?, entry = ?, entry_html = ?,
+	          name = ?, slug = ?, entry = ?, entry_html = ?, search_text = ?,
 	          player_notes = ?, player_notes_html = ?,
 	          type_label = ?, parent_id = ?, sort_order = ?, is_private = ?, fields_data = ?, updated_at = ?
 	          WHERE id = ?`
 
 	result, err := r.db.ExecContext(ctx, query,
 		entity.EntryHTML,
-		entity.Name, entity.Slug, entity.Entry, entity.EntryHTML,
+		entity.Name, entity.Slug, entity.Entry, entity.EntryHTML, searchText,
 		entity.PlayerNotes, entity.PlayerNotesHTML,
 		entity.TypeLabel, entity.ParentID, entity.SortOrder, entity.IsPrivate, fieldsJSON, entity.UpdatedAt,
 		entity.ID,

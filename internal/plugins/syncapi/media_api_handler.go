@@ -43,6 +43,7 @@ type MediaAPIHandler struct {
 // owns the per-picture rule; a Director gets the plain list.
 type ViewableMediaLister interface {
 	ListViewableMedia(ctx context.Context, campaignID, userID string, hidden []string, page, perPage int) ([]media.MediaFile, int, error)
+	MemberCanOpen(ctx context.Context, file *media.MediaFile, userID string) (bool, error)
 }
 
 // SetViewableMediaLister wires the per-viewer picture list. Called during
@@ -352,6 +353,21 @@ func (h *MediaAPIHandler) GetMedia(c *echo.Context) error {
 	}
 	if h.hidesCardPicture(c, file) {
 		return apperror.NewNotFound("media file not found")
+	}
+	// A session caller below Director gets a link only to a picture they may
+	// open, as ListMedia lists only those: the link works without a cookie.
+	if key := GetAPIKey(c); key != nil && key.ID == synthKeySessionID && h.resolveRole(c) < int(campaigns.RoleOwner) {
+		if h.viewable == nil {
+			return apperror.NewNotFound("media file not found")
+		}
+		ok, err := h.viewable.MemberCanOpen(ctx, file, key.UserID)
+		if err != nil {
+			slog.Error("api: media access check failed; refusing",
+				slog.String("file_id", file.ID), slog.Any("error", err))
+		}
+		if err != nil || !ok {
+			return apperror.NewNotFound("media file not found")
+		}
 	}
 
 	switch audience := c.QueryParam("audience"); audience {
