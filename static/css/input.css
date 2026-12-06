@@ -7840,6 +7840,27 @@ html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [d
 .peek-facts dt { color: var(--color-text-secondary); }
 .peek-facts dd { margin: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
 .peek-prose { margin-top: 1rem; }
+/* A list field (a creature's traits, abilities) as entries: a small-caps
+   heading on a hairline, then rows split by hairlines, no boxes. */
+.peek-list { margin: 1rem 0; font-size: 0.875rem; }
+.peek-list__h { margin: 0; padding-bottom: 0.375rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border); }
+.peek-item { padding: 0.625rem 0; border-bottom: 1px solid var(--color-border); }
+.peek-item p { margin: 0; }
+.peek-item__name { font-weight: 600; color: var(--color-text-primary); }
+.peek-item__meta { margin-top: 0.125rem; font-size: 0.8125rem; color: var(--color-text-secondary); }
+.peek-item__text { margin-top: 0.25rem; color: var(--color-text-body); }
+.peek-item__parts { display: grid; grid-template-columns: max-content 1fr; gap: 0.125rem 0.75rem; margin: 0.375rem 0 0; }
+.peek-item__parts dt { color: var(--color-text-secondary); }
+.peek-item__parts dd { margin: 0; color: var(--color-text-body); overflow-wrap: anywhere; }
+/* The same entries in a page's field list (static/js/widgets/attributes.js). */
+.cb-list { display: block; }
+.cb-list-item + .cb-list-item { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--color-border); }
+.cb-list-name { font-weight: 600; }
+.cb-list-meta { font-size: 0.8125rem; color: var(--color-text-secondary); }
+.cb-list-text { margin-top: 0.125rem; color: var(--color-text-body); }
+.cb-list-parts { display: grid; grid-template-columns: max-content 1fr; gap: 0.125rem 0.75rem; margin: 0.25rem 0 0; }
+.cb-list-parts dt { color: var(--color-text-secondary); }
+.cb-list-parts dd { margin: 0; color: var(--color-text-body); overflow-wrap: anywhere; }
 .peek-empty { margin: 1rem 0; font-size: 0.875rem; color: var(--color-text-secondary); }
 .peek-icon {
   position: fixed; z-index: 69; width: 20px; height: 20px; border-radius: 0.375rem; font-size: 0.6875rem;

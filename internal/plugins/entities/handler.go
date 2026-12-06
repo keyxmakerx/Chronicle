@@ -2941,12 +2941,16 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 				continue // a picture or a token setting, never shown as a raw value
 			}
 			val, ok := fieldsData[fd.Key]
-			if !ok || val == nil || fmt.Sprintf("%v", val) == "" {
+			if !ok || val == nil {
+				continue
+			}
+			label, text := fieldLine(fd, val)
+			if text == "" {
 				continue
 			}
 			attributes = append(attributes, map[string]string{
-				"label": fd.Label,
-				"value": fmt.Sprintf("%v", val),
+				"label": label,
+				"value": text,
 			})
 			if len(attributes) >= 5 {
 				break // Limit to 5 attributes in tooltip.

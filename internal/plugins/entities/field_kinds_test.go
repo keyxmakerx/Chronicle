@@ -3,6 +3,7 @@ package entities
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -79,7 +80,7 @@ func TestShapeFields(t *testing.T) {
 				t.Fatalf("got %+v, want %+v", got, tc.want)
 			}
 			for k, w := range tc.want {
-				if g, ok := got[k]; !ok || g != w {
+				if g, ok := got[k]; !ok || !reflect.DeepEqual(g, w) {
 					t.Errorf("%s = %+v (present %v), want %+v", k, g, ok, w)
 				}
 			}
