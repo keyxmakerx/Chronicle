@@ -63,13 +63,14 @@ func (v todayView) Empty() bool {
 
 // todayMoons words each moon's phase today. A hand-set moon with no state
 // this viewer may know yet, and a moon with no cycle, are left out, as the
-// header leaves them.
+// header leaves them. A moon a player sees only on revealed days is left out
+// on any other day.
 func todayMoons(c *Calendar) []string {
 	day := c.CurrentDayIndex()
 	var out []string
 	for i := range c.Moons {
 		m := &c.Moons[i]
-		if m.Manual() && m.StateOn(day) == "" || !m.Manual() && m.CycleDays <= 0 {
+		if m.Manual() && m.StateOn(day) == "" || !m.Manual() && m.CycleDays <= 0 || !c.MoonNamedOn(m, day) {
 			continue
 		}
 		out = append(out, fmt.Sprintf("%s, %s", m.Name, strings.ToLower(m.MoonPhaseName(day))))

@@ -436,6 +436,9 @@ func (a *craftingDaysAdapter) Today(ctx context.Context, campaignID string) (*cr
 	}
 	for i := range c.Moons {
 		mo := &c.Moons[i]
+		if !c.MoonNamedOn(mo, abs) {
+			continue
+		}
 		if mo.Manual() {
 			day.Moons = append(day.Moons, crafting.DayMoon{Name: mo.Name, Manual: true, State: mo.StateOn(abs)})
 		} else {

@@ -128,7 +128,7 @@ templ calendarCardFace(data CalendarsListData, cal Calendar) {
 			}
 		</div>
 		<div class="calv5-cc-moon">
-			if m := mainMoon(&cal); m != nil {
+			if m := mainMoon(&cal); m != nil && cal.MoonNamedToday(m) {
 				@MoonSilhouette(m.MoonPhase(cal.CurrentDayIndex()))
 			} else {
 				<span class="calv5-blankmoon"><i class="fa-solid fa-moon i"></i></span>

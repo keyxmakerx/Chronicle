@@ -4489,6 +4489,12 @@ func (a *App) RegisterRoutes() {
 	}); ok {
 		marks.SetMoonMarkRepository(calendar.NewMoonMarkRepository(a.DB))
 	}
+	// A hidden moon's reveals: the days players are shown it.
+	if reveals, ok := calendarService.(interface {
+		SetMoonRevealRepository(calendar.MoonRevealRepository)
+	}); ok {
+		reveals.SetMoonRevealRepository(calendar.NewMoonRevealRepository(a.DB))
+	}
 	calendarHandler := calendar.NewHandler(calendarService)
 	// Optional UX nicety: suggest the owner's own stored account timezone as
 	// the real-world calendar wizard step's starting default (see

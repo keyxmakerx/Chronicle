@@ -228,6 +228,9 @@ var eventReadExempt = map[string]string{
 	"ListAllEventsForCalendar": "system callers only (refuses any other viewer)",
 	"ListOccurrenceOverrides":  "system callers only (refuses any other viewer)",
 	"EventRollsForBackup":      "owner and granted co-DM only (requireBackupViewer)",
+	"AddMoonReveal":            "a Director's write that returns a moon; the event is read only to check it is on the calendar",
+	"RestoreMoonReveals":       "owner and granted co-DM only (requireBackupViewer); returns a count",
+	"MoonsForEntity":           "returns moon chips; an event is read only to work out the days a reveal covers, and none of it is returned",
 }
 
 // eventStoreReads are the EventRepository methods that return events.

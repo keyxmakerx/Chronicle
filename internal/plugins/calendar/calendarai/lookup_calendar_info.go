@@ -167,6 +167,15 @@ func (run *lookupRun) calendarInfo() (LookupAnswer, error) {
 	if len(cal.Moons) > 0 {
 		b.WriteString("\n### Moons\n\n")
 		for _, m := range cal.Moons {
+			// A hidden moon the reader sees only on revealed days is named
+			// only on those days, and its cycle and next phases would let
+			// them work out the days it is not shown.
+			if m.RevealedOnly {
+				if cal.MoonNamedToday(&m) {
+					fmt.Fprintf(&b, "- %s: revealed today; today %s\n", m.Name, strings.ToLower(m.MoonPhaseName(cal.CurrentDayIndex())))
+				}
+				continue
+			}
 			line := fmt.Sprintf("- %s: a %s-day cycle, phase offset %s, colour %s", m.Name, num(m.CycleDays), num(m.PhaseOffset), m.Color)
 			if v, ok := calendar.MoonStrength(m.Tint); ok {
 				line += " at strength " + num(v)
