@@ -186,7 +186,7 @@
       }
       return '<div class="rvrow"><i class="' + (isEvent ? 'fa-solid fa-star' : 'fa-regular fa-square') + '" aria-hidden="true"' + tint + '></i>' +
         '<span class="rvt">' + title + '<small>' + sub + '</small></span>' +
-        '<button type="button" class="mvact" data-rv-del="' + esc(r.id) + '" aria-label="Remove this reveal: ' + title.replace(/<[^>]*>/g, '') + '"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>';
+        '<button type="button" class="mvact" data-rv-del="' + esc(r.id) + '" aria-label="Remove this reveal: ' + title + '"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>';
     }).join('') + '</div>' : '<p class="mvhint">No days yet, so players never see ' + name + '.</p>';
     var f = this.form;
     return '<div class="mvrv' + (this.busy ? ' busy' : '') + '" aria-busy="' + this.busy + '">' +
