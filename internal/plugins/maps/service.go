@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -19,12 +20,30 @@ import (
 // color field which is rendered into CSS style attributes.
 var colorPattern = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
-// pinCategories is the closed set of pin kinds. The map page's kind picker and
-// the Foundry module's pin-type table both speak exactly these five, so a value
-// outside the set could never be shown or round-tripped.
-var pinCategories = map[string]struct{}{
-	"location": {}, "danger": {}, "treasure": {}, "quest": {}, "note": {},
+// pinCategories is the closed set of pin kinds, built from KindDefaults. The
+// map page's kind picker and the Foundry module's pin-type table both speak
+// exactly these, so a value outside the set could never be shown or
+// round-tripped.
+var pinCategories = func() map[string]struct{} {
+	m := make(map[string]struct{}, len(KindDefaults))
+	for _, k := range KindDefaults {
+		m[k.ID] = struct{}{}
+	}
+	return m
+}()
+
+// pinCategoryList names every kind for a validation message, in picker order.
+func pinCategoryList() string {
+	ids := make([]string, len(KindDefaults))
+	for i, k := range KindDefaults {
+		ids[i] = k.ID
+	}
+	return strings.Join(ids, ", ")
 }
+
+// partyKind is the one kind a map holds at most one pin of: the party is in
+// one place at a time.
+const partyKind = "party"
 
 // validatePinCategory rejects a pin_category outside the allowed set. A nil
 // pointer (no kind) is valid. It is applied only to a value the caller sent:
@@ -35,7 +54,7 @@ func validatePinCategory(c *string) error {
 		return nil
 	}
 	if _, ok := pinCategories[*c]; !ok {
-		return apperror.NewValidation("pin_category must be one of: location, danger, treasure, quest, note")
+		return apperror.NewValidation("pin_category must be one of: " + pinCategoryList())
 	}
 	return nil
 }
@@ -651,8 +670,24 @@ func (s *mapService) CreateMarker(ctx context.Context, input CreateMarkerInput) 
 	if err := validatePinCategory(input.PinCategory); err != nil {
 		return nil, err
 	}
+	if input.PinCategory != nil && *input.PinCategory == partyKind {
+		if err := s.checkOneParty(ctx, input.MapID, ""); err != nil {
+			return nil, err
+		}
+	}
 	if input.Visibility == "" {
 		input.Visibility = "everyone"
+	}
+	// A pin given a kind but no icon or colour (the AI, the API, Foundry's
+	// older dialogs) takes the kind's own, as the map page's pickers do.
+	if input.PinCategory != nil && (input.Icon == "" || input.Color == "") {
+		k := s.kindLook(ctx, input.MapID, *input.PinCategory)
+		if input.Icon == "" {
+			input.Icon = k.Icon
+		}
+		if input.Color == "" {
+			input.Color = k.Color
+		}
 	}
 	icon, err := sanitize.ValidateIcon(input.Icon)
 	if err != nil {
@@ -712,6 +747,40 @@ func (s *mapService) CreateMarker(ctx context.Context, input CreateMarkerInput) 
 	return mk, nil
 }
 
+// checkOneParty refuses a second party pin on a map. Every pin counts, hidden
+// ones too, so the rule holds whoever is placing it; except is the pin being
+// changed. Two saves at the same instant could both pass: the rule keeps the
+// map readable, it guards nothing secret.
+func (s *mapService) checkOneParty(ctx context.Context, mapID, except string) error {
+	all, err := s.repo.ListMarkers(ctx, mapID, permissions.RoleOwner, "")
+	if err != nil {
+		return fmt.Errorf("list markers for the party check: %w", err)
+	}
+	for _, m := range all {
+		if m.ID != except && m.PinCategory != nil && *m.PinCategory == partyKind {
+			return apperror.NewValidation("this map already has the party pin; move that one instead")
+		}
+	}
+	return nil
+}
+
+// kindLook is a kind's colour as this map shows it (renamed and recoloured in
+// Map settings) and its icon. A map that cannot be read falls back to the
+// built-in look rather than failing the save.
+func (s *mapService) kindLook(ctx context.Context, mapID, kind string) KindDisplay {
+	def, _ := KindDefault(kind)
+	m, err := s.repo.GetMap(ctx, mapID)
+	if err != nil || m == nil {
+		return def
+	}
+	for _, k := range ResolveDisplay(m, "").Kinds {
+		if k.ID == kind {
+			return k
+		}
+	}
+	return def
+}
+
 // GetMarker returns a single marker by ID.
 func (s *mapService) GetMarker(ctx context.Context, id string) (*Marker, error) {
 	mk, err := s.repo.GetMarker(ctx, id)
@@ -763,6 +832,11 @@ func (s *mapService) UpdateMarker(ctx context.Context, id string, input UpdateMa
 	if pc, sent := input.PinCategory.Get(); sent {
 		if err := validatePinCategory(&pc); err != nil {
 			return err
+		}
+		if pc == partyKind && (mk.PinCategory == nil || *mk.PinCategory != partyKind) {
+			if err := s.checkOneParty(ctx, mk.MapID, mk.ID); err != nil {
+				return err
+			}
 		}
 	}
 

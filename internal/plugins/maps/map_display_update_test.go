@@ -200,7 +200,7 @@ func TestResolveDisplay_LookupFailureStillResolves(t *testing.T) {
 	if err == nil {
 		t.Error("want the error surfaced")
 	}
-	if r.Frame != "atlas" || len(r.Kinds) != 5 {
+	if r.Frame != "atlas" || len(r.Kinds) != len(KindDefaults) {
 		t.Errorf("want usable defaults, got %+v", r)
 	}
 }

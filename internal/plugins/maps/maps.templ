@@ -262,6 +262,7 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		data-live-src={ scriptURL("map_live.js") }
 		data-measure-src={ scriptURL("map_measure.js") }
 		data-links-src={ scriptURL("map_links.js") }
+		data-pin-looks-src={ scriptURL("map_pin_looks.js") }
 		data-map-id={ data.Map.ID }
 		data-image-id={ derefStr(data.Map.ImageID) }
 		data-image-url={ mapImageSrc(ctx, data.Map) }
@@ -313,6 +314,7 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		/* Leaflet lifts every svg inside the map to z-index 200, which would put a
 		   pin's shape over its own icon. */
 		.chronicle-marker .mp-pin > svg { z-index: auto; }
+		.mp-pin-dim > svg { opacity: 0.7; }
 		.mp-pin-ico { position: absolute; transform: translate(-50%, -50%); color: #fff; line-height: 1; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.55)); pointer-events: none; }
 		.mp-pin-badge {
 			position: absolute; top: -4px; right: -8px; width: 14px; height: 14px;
@@ -989,11 +991,9 @@ templ markerModal(data MapViewData) {
 					<label class="block text-xs font-medium text-fg-body mb-1">Kind</label>
 					<select name="pin_category" id="mk-kind" class="input w-full">
 						<option value="">Other</option>
-						<option value="location">Place</option>
-						<option value="danger">Danger</option>
-						<option value="treasure">Treasure</option>
-						<option value="quest">Quest</option>
-						<option value="note">Note</option>
+						for _, k := range KindDefaults {
+							<option value={ k.ID } data-icon={ k.Icon }>{ k.Label }</option>
+						}
 					</select>
 				</div>
 				<div>

@@ -25,6 +25,14 @@ func pinStyleChoices() []sheetChoice {
 	return out
 }
 
+func pinFinishChoices() []sheetChoice {
+	out := make([]sheetChoice, len(PinFinishes))
+	for i, p := range PinFinishes {
+		out[i] = sheetChoice{p.ID, p.Label}
+	}
+	return out
+}
+
 // sheetChips renders a segmented control bound to one resolved-display key.
 // The pressed state is set by the script from the live settings, so the markup
 // carries no state of its own.
@@ -114,7 +122,11 @@ templ mapSettingsSheet(data MapViewData) {
 			</section>
 			<section>
 				<h3>Pins</h3>
-				<div class="mp-f"><span>Pin style</span>
+				<div class="mp-f"><span>Pin finish</span>
+					@sheetChips("pin_finish", pinFinishChoices())
+					<small>Tiny pieces stand on the map like game pieces: a castle for a city, a cottage for a town, a banner for the party.</small>
+				</div>
+				<div class="mp-f" id="ms-pin-shape"><span>Flat pin shape</span>
 					@sheetChips("pin_style", pinStyleChoices())
 				</div>
 				<div class="mp-f"><span>Pin size</span>
@@ -131,7 +143,7 @@ templ mapSettingsSheet(data MapViewData) {
 							<input type="text" data-kn={ k.ID } class="mp-input" maxlength="30" aria-label={ k.Label + " name" } value={ k.Label }/>
 						</div>
 					}
-					<small>Renaming and recolouring these five works here. Adding your own kinds comes later.</small>
+					<small>Rename and recolour the kinds here. A map holds one party pin.</small>
 				</div>
 			</section>
 			<section>

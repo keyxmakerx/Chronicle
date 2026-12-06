@@ -95,7 +95,9 @@ test('sharing a map from its page: tick to give, untick to take back', async () 
   const opened = await api(player.page, mapURL);
   assert.equal(opened.status, 200, 'the player still cannot open the given map');
   await player.go(`/campaigns/${cid}/entities/${hero}`);
-  await player.page.getByText('Map: Grimvale').first().waitFor();
+  await player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().waitFor();
+  await player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().scrollIntoViewIfNeeded();
+  await picture(player.page, 'map-share-hero-items', { locator: player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().locator('xpath=ancestor::section[1]'), check: 'map share', about: 'The given map in the hero’s Items and money panel, as the player sees it' });
 
   // 3. Untick: taken back.
   posted = page.waitForResponse((r) => r.url().endsWith('/share') && r.request().method() === 'POST');

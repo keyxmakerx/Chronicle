@@ -237,7 +237,7 @@ func TestMapPage_ConfigCarriesResolvedDisplay(t *testing.T) {
 			danger = k
 		}
 	}
-	if danger.Label != "Monsters" || danger.Color != "#dc2626" {
+	if danger.Label != "Monsters" || danger.Color != "#991b1b" {
 		t.Errorf("danger kind = %+v", danger)
 	}
 }
