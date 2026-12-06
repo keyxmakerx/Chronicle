@@ -126,10 +126,25 @@ func TestAIDeckPlan(t *testing.T) {
 			err: "only the Director changes card decks"},
 		{name: "the owner's what-players-see key is refused", actor: aiSafe, rec: aiRec("deck", "create", "Omens", map[string]any{"for": "events"}),
 			err: "only the Director changes card decks"},
-		{name: "who may draw is refused by name", rec: aiRec("deck", "create", "Omens", map[string]any{"for": "events", "draws": "players"}),
-			err: "`draws` is not something the AI sets: " + whyDraws},
-		{name: "the chosen players are refused by name", rec: aiRec("deck", "update", "Omens", map[string]any{"Players": "Tam"}),
-			err: "`Players` is not something the AI sets: " + whyDraws},
+		{name: "who may draw is a rule", rec: aiRec("deck", "create", "Omens", map[string]any{"for": "events", "draws": "players"}),
+			summary: `makes the event deck "Omens"; rules: draws players`},
+		{name: "who may draw outside its list", rec: aiRec("deck", "create", "Omens", map[string]any{"for": "events", "draws": "anyone"}),
+			err: "draws must be one of: directors, players"},
+		{name: "players chosen by hero page, with and without a limit", seed: func(r *aiRig) { r.fx.deck("Omens", KindEvent, nil) },
+			rec:     aiRec("deck", "update", "Omens", map[string]any{"draws": "players", "players": []any{"Tam", yaml{"player": "Ilse", "draws_left": 2}}}),
+			summary: `changes the deck "Omens": rules: draws players; chooses players to draw: Tam (no limit), Ilse (2 draws)`},
+		{name: "an empty list clears the players", seed: func(r *aiRig) { r.fx.deck("Omens", KindEvent, nil) },
+			rec: aiRec("deck", "update", "Omens", map[string]any{"players": []any{}}), summary: `changes the deck "Omens": chooses no players to draw`},
+		{name: "a player who is not one", seed: func(r *aiRig) { r.fx.deck("Omens", KindEvent, nil) },
+			rec: aiRec("deck", "update", "Omens", map[string]any{"players": []any{"Npc"}}), err: `players: no player called "Npc"`},
+		{name: "a player chosen twice", seed: func(r *aiRig) { r.fx.deck("Omens", KindEvent, nil) },
+			rec: aiRec("deck", "update", "Omens", map[string]any{"players": []any{"Tam", "tam"}}), err: `players: "tam" is chosen twice`},
+		{name: "draws left out of range", seed: func(r *aiRig) { r.fx.deck("Omens", KindEvent, nil) },
+			rec: aiRec("deck", "update", "Omens", map[string]any{"players": []any{yaml{"player": "Tam", "draws_left": -1}}}), err: "draws_left must be a whole number from 0 to"},
+		{name: "an entry key that is not one", seed: func(r *aiRig) { r.fx.deck("Omens", KindEvent, nil) },
+			rec: aiRec("deck", "update", "Omens", map[string]any{"players": []any{yaml{"player": "Tam", "hand": 3}}}), err: `players: entry 1 has no key "hand"`},
+		{name: "a player's key cannot grant draws", actor: aiPlayer, seed: func(r *aiRig) { r.fx.deck("Omens", KindEvent, nil) },
+			rec: aiRec("deck", "update", "Omens", map[string]any{"players": []any{"Tam"}}), err: "only the Director changes card decks"},
 		{name: "comes up next is refused by name", rec: aiRec("deck", "update", "Omens", map[string]any{"next_card": "Doom"}),
 			err: "`next_card` is not something the AI sets: " + whyNext},
 		{name: "moving a card is refused by name", rec: aiRec("deck", "update", "Omens", map[string]any{"shuffle": true}),
@@ -228,6 +243,44 @@ func TestAIDeckApply(t *testing.T) {
 	}
 	if err := r.deck.Apply(bg, camp, aiPlayer, aiRec("deck", "create", "Mine", map[string]any{"for": "party"})); err == nil {
 		t.Error("a player's key made a deck")
+	}
+}
+
+func TestAIDeckGrantsDraws(t *testing.T) {
+	r := newAIRig(t)
+	r.fx.deck("Omens", KindEvent, nil)
+	p := r.deck.Plan(bg, camp, aiDirector, aiRec("deck", "update", "Omens", map[string]any{"players": []any{"Tam"}}))
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "Only Directors draw") {
+		t.Errorf("a list on a Directors-only deck should warn: %+v", p)
+	}
+	r.applyDeck(aiRec("deck", "update", "Omens", map[string]any{"draws": "players", "players": []any{"Tam", yaml{"player": "Ilse", "draws_left": 2}}}))
+	d := r.director("Omens")
+	if d.Settings.Draws != "players" || len(d.Players) != 2 {
+		t.Fatalf("after the grant: %+v %+v", d.Settings, d.Players)
+	}
+	got := map[string]*int{}
+	for _, pl := range d.Players {
+		got[pl.UserID] = pl.DrawsLeft
+	}
+	if l, ok := got["u-tam"]; !ok || l != nil {
+		t.Errorf("Tam should draw with no limit: %+v", got)
+	}
+	if l := got["u-ilse"]; l == nil || *l != 2 {
+		t.Errorf("Ilse should have 2 draws: %+v", got)
+	}
+	// A players-only update writes no other change and moves the version once.
+	r.applyDeck(aiRec("deck", "update", "Omens", map[string]any{"players": []any{}}))
+	if u := r.director("Omens"); len(u.Players) != 0 || u.Settings.Draws != "players" || u.Version != d.Version+1 {
+		t.Errorf("after clearing: %+v", u)
+	}
+	// A new deck takes its players in the same block.
+	r.applyDeck(aiRec("deck", "create", "Boons", map[string]any{"for": "party", "draws": "players", "players": []any{yaml{"player": "Tam", "draws_left": 1}}}))
+	if b := r.director("Boons"); len(b.Players) != 1 || b.Players[0].UserID != "u-tam" || b.Players[0].DrawsLeft == nil || *b.Players[0].DrawsLeft != 1 {
+		t.Errorf("new deck's players = %+v", b.Players)
+	}
+	// A Director is never chosen.
+	if p := r.deck.Plan(bg, camp, aiDirector, aiRec("deck", "update", "Omens", map[string]any{"players": []any{"u-dir"}})); p.Error == "" {
+		t.Errorf("a Director's id was accepted: %+v", p)
 	}
 }
 
@@ -490,7 +543,7 @@ func TestAIKindsAreBriefedAndDocumented(t *testing.T) {
 		}
 	}
 	// The Director is told what the AI does not do.
-	for _, want := range []string{"`action: delete` removes the deck", "does not remove a single card", "who may draw", "comes up next", "move a card"} {
+	for _, want := range []string{"`action: delete` removes the deck", "does not remove a single card", "`players`", "comes up next", "move a card"} {
 		if !strings.Contains(r.deck.Doc(), want) {
 			t.Errorf("the deck's format does not say %q", want)
 		}

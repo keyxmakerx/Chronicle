@@ -78,6 +78,9 @@ type CompanionService interface {
 	// ReconcileCompanions re-points the campaign's companions at their heroes'
 	// owners, announcing each page whose owner moved.
 	ReconcileCompanions(ctx context.Context, campaignID string) error
+	// CheckCompanionTie runs every rule TieCompanion runs and writes nothing,
+	// so a review can show the refusal before anyone says yes.
+	CheckCompanionTie(ctx context.Context, campaignID, companionID string, heroID *string) error
 }
 
 // companionRepository is the MariaDB CompanionStore.
@@ -325,52 +328,12 @@ func checkCompanionTie(companion, hero *Entity, companionType, heroType *EntityT
 
 // TieCompanion ties or unties a companion and brings its owner in line.
 func (s *entityService) TieCompanion(ctx context.Context, campaignID, companionID string, heroID *string, actorID string) (*CompanionTie, error) {
-	if s.companions == nil {
-		return nil, apperror.NewNotFound("companions are not available")
-	}
-	companion, err := s.entities.FindByID(ctx, companionID)
+	companion, hero, err := s.companionTiePages(ctx, campaignID, companionID, heroID)
 	if err != nil {
 		return nil, err
 	}
-	if companion.CampaignID != campaignID {
-		return nil, apperror.NewNotFound("entity not found")
-	}
-	// Companions ride on the claiming addon: without it no owner is ever
-	// assigned, so the same gate as AssignOwner applies.
-	if !s.isAddonEnabled(ctx, campaignID, AddonPlayerCharacterClaiming) {
-		return nil, apperror.NewForbidden("player character claiming is not enabled for this campaign")
-	}
-
-	if heroID == nil || *heroID == "" {
+	if hero == nil {
 		return s.untieCompanion(ctx, campaignID, companion)
-	}
-
-	hero, err := s.entities.FindByID(ctx, *heroID)
-	if err != nil {
-		return nil, err
-	}
-	if hero.CampaignID != campaignID {
-		// The same answer as a missing page, so a foreign id is not probed.
-		return nil, apperror.NewNotFound("entity not found")
-	}
-	cType, err := s.types.FindByID(ctx, companion.EntityTypeID)
-	if err != nil {
-		return nil, apperror.NewInternal(fmt.Errorf("loading companion type: %w", err))
-	}
-	hType, err := s.types.FindByID(ctx, hero.EntityTypeID)
-	if err != nil {
-		return nil, apperror.NewInternal(fmt.Errorf("loading hero type: %w", err))
-	}
-	_, heroIsCompanion, err := s.companions.HeroOf(ctx, hero.ID)
-	if err != nil {
-		return nil, apperror.NewInternal(err)
-	}
-	own, err := s.companions.CompanionIDsOf(ctx, companion.ID)
-	if err != nil {
-		return nil, apperror.NewInternal(err)
-	}
-	if r := checkCompanionTie(companion, hero, cType, hType, heroIsCompanion, len(own) > 0); r != nil {
-		return nil, apperror.NewBadRequest(r.msg)
 	}
 
 	if err := s.companions.Link(ctx, campaignID, companion.ID, hero.ID, actorID); err != nil {
@@ -382,6 +345,65 @@ func (s *entityService) TieCompanion(ctx context.Context, campaignID, companionI
 		return nil, apperror.NewInternal(err)
 	}
 	return &CompanionTie{CompanionID: companion.ID, HeroID: hero.ID, CampaignID: campaignID}, nil
+}
+
+// CheckCompanionTie runs TieCompanion's rules and writes nothing.
+func (s *entityService) CheckCompanionTie(ctx context.Context, campaignID, companionID string, heroID *string) error {
+	_, _, err := s.companionTiePages(ctx, campaignID, companionID, heroID)
+	return err
+}
+
+// companionTiePages loads the two pages of a tie and applies every rule to
+// them; hero is nil for an untie. TieCompanion and the review share it, so a
+// tie the review allows is the tie the write allows.
+func (s *entityService) companionTiePages(ctx context.Context, campaignID, companionID string, heroID *string) (companion, hero *Entity, err error) {
+	if s.companions == nil {
+		return nil, nil, apperror.NewNotFound("companions are not available")
+	}
+	companion, err = s.entities.FindByID(ctx, companionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if companion.CampaignID != campaignID {
+		return nil, nil, apperror.NewNotFound("entity not found")
+	}
+	// Companions ride on the claiming addon: without it no owner is ever
+	// assigned, so the same gate as AssignOwner applies.
+	if !s.isAddonEnabled(ctx, campaignID, AddonPlayerCharacterClaiming) {
+		return nil, nil, apperror.NewForbidden("player character claiming is not enabled for this campaign")
+	}
+	if heroID == nil || *heroID == "" {
+		return companion, nil, nil
+	}
+
+	hero, err = s.entities.FindByID(ctx, *heroID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if hero.CampaignID != campaignID {
+		// The same answer as a missing page, so a foreign id is not probed.
+		return nil, nil, apperror.NewNotFound("entity not found")
+	}
+	cType, err := s.types.FindByID(ctx, companion.EntityTypeID)
+	if err != nil {
+		return nil, nil, apperror.NewInternal(fmt.Errorf("loading companion type: %w", err))
+	}
+	hType, err := s.types.FindByID(ctx, hero.EntityTypeID)
+	if err != nil {
+		return nil, nil, apperror.NewInternal(fmt.Errorf("loading hero type: %w", err))
+	}
+	_, heroIsCompanion, err := s.companions.HeroOf(ctx, hero.ID)
+	if err != nil {
+		return nil, nil, apperror.NewInternal(err)
+	}
+	own, err := s.companions.CompanionIDsOf(ctx, companion.ID)
+	if err != nil {
+		return nil, nil, apperror.NewInternal(err)
+	}
+	if r := checkCompanionTie(companion, hero, cType, hType, heroIsCompanion, len(own) > 0); r != nil {
+		return nil, nil, apperror.NewBadRequest(r.msg)
+	}
+	return companion, hero, nil
 }
 
 // untieCompanion removes the tie and clears the companion's owner. The owner is

@@ -19,6 +19,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
+	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
@@ -104,10 +105,14 @@ type aiDeps struct {
 	DecksAI    *decks.AI                 // the card decks' own AI part; nil without the plugin
 	CutsAI     *cutscenes.AI             // the cut scenes' own AI part; nil without the plugin
 	WorkshopAI *homebrew.AI              // the Homebrew Workshop's own AI part; nil without the plugin
-	CalLookups *calendarai.Lookups       // the calendar's own lookups
-	PageMaps   records.PageMapsAPI       // nil while page blocks are degraded
-	Tests      records.TestsAPI          // nil without the Tests block
-	Monsters   records.FoundryMonstersAPI
+	HistoryAI  *history.AI               // save points' own AI part; nil while the history schema is unhealthy
+	// SheetHistory is each page's kept sheet changes; nil while its schema
+	// is unhealthy.
+	SheetHistory *entities.SheetHistoryService
+	CalLookups   *calendarai.Lookups // the calendar's own lookups
+	PageMaps     records.PageMapsAPI // nil while page blocks are degraded
+	Tests        records.TestsAPI    // nil without the Tests block
+	Monsters     records.FoundryMonstersAPI
 }
 
 // newAIDeps fills the derived fields from the services.
@@ -260,6 +265,9 @@ func aiLookups(d *aiDeps, reg *records.Registry) *records.Lookups {
 	if cp, ok := d.Carried.(records.CopiesAPI); ok {
 		l.Copies = cp
 	}
+	if c, ok := d.Entities.(records.CompanionsAPI); ok {
+		l.Companions = c
+	}
 	return l
 }
 
@@ -292,6 +300,22 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 	}
 	if d.WorkshopAI != nil {
 		out = append(out, d.WorkshopAI)
+	}
+	if d.HistoryAI != nil {
+		out = append(out, d.HistoryAI.Lookup())
+	}
+	if d.SheetHistory != nil {
+		members := d.Campaigns
+		out = append(out, entities.NewAISheetHistory(d.Entities, d.SheetHistory, func(ctx context.Context, campaignID, userID string) (campaigns.Role, error) {
+			m, err := members.GetMember(ctx, campaignID, userID)
+			if err != nil {
+				return 0, err
+			}
+			if m == nil {
+				return 0, apperror.NewNotFound("not a member of this campaign")
+			}
+			return m.Role, nil
+		}))
 	}
 	if d.SystemState != nil {
 		out = append(out, systemstate.NewAIPageState(d.SystemState, aiEnabledSystem{systems: d.Systems}))
@@ -351,6 +375,28 @@ func init() {
 			return nil
 		}
 		return d.CutsAI.Kinds()
+	})
+}
+
+// Companions follow the page maps: a tie is between two pages that exist.
+func init() {
+	addAIKinds(212, func(d *aiDeps) []records.Kind {
+		svc, ok := d.Entities.(entities.CompanionService)
+		if !ok || !svc.CompanionsAvailable() {
+			return nil
+		}
+		return []records.Kind{entities.NewAICompanion(d.Entities, svc)}
+	})
+}
+
+// Save points follow the page maps and sit before the generator: making one
+// copies the whole campaign, so it is the rarest row in a paste.
+func init() {
+	addAIKinds(215, func(d *aiDeps) []records.Kind {
+		if d.HistoryAI == nil {
+			return nil
+		}
+		return []records.Kind{d.HistoryAI.Kind()}
 	})
 }
 

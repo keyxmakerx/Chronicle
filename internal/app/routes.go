@@ -5520,7 +5520,7 @@ func (a *App) RegisterRoutes() {
 	auditHandler.SetEntityViewGuard(&auditEntityViewGuardAdapter{svc: entityService})
 	audit.RegisterRoutes(e, auditHandler, campaignService, authService)
 	// Campaign history: save points, going back, and the History page.
-	a.wireHistory(historyDeps{
+	historyAI := a.wireHistory(historyDeps{
 		campaigns: campaignService, auth: authService, audit: auditService,
 		entities: entityService, sheets: sheetHistorySvc,
 		changes: syncChangeRepo, ws: wsRevoker, nights: nightEntries,
@@ -7894,6 +7894,8 @@ func (a *App) RegisterRoutes() {
 		aiTimelines = timelineSvc
 	}
 	aiWiring := newAIDeps(aiDeps{
+		HistoryAI:       historyAI,
+		SheetHistory:    sheetHistorySvc,
 		SystemState:     systemStateSvc,
 		Calendar:        calendarService,
 		Campaigns:       campaignService,
