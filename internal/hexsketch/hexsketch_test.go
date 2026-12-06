@@ -356,3 +356,84 @@ func TestResult_JSONShape(t *testing.T) {
 		}
 	}
 }
+
+func TestParse_ClearTakesOffAndMarks(t *testing.T) {
+	cases := []struct {
+		name, body string
+		check      func(c Cell) bool
+	}{
+		{"clear all", "forest 1,1\nroad 1,1 2,1\nclear 1,1", func(c Cell) bool {
+			return c.Terrain == "" && c.Road == nil && c.ClearLand && c.ClearRoad && c.ClearRiver && c.ClearTrail && c.ClearPlace
+		}},
+		{"clear land only", "forest 1,1\nroad 1,1 2,1\nclear land 1,1", func(c Cell) bool {
+			return c.Terrain == "" && c.Road != nil && c.ClearLand && !c.ClearRoad
+		}},
+		{"clear road then paint road", "clear road 1,1\nroad 1,1 2,1", func(c Cell) bool {
+			return c.ClearRoad && c.Road != nil && *c.Road != 0
+		}},
+		{"clear place", "place \"Keep\" 1,1: x\nclear place 1,1", func(c Cell) bool {
+			return c.Name == "" && c.Notes == "" && c.ClearPlace && !c.ClearLand
+		}},
+	}
+	for _, tc := range cases {
+		res := Parse(tc.body, 5, 5)
+		if len(res.Problems) > 0 {
+			t.Fatalf("%s: problems %v", tc.name, res.Problems)
+		}
+		var got *Cell
+		for i := range res.Cells {
+			if res.Cells[i].Col == 1 && res.Cells[i].Row == 1 {
+				got = &res.Cells[i]
+			}
+		}
+		if got == nil || !tc.check(*got) {
+			t.Errorf("%s: cell 1,1 = %+v", tc.name, got)
+		}
+	}
+	if res := Parse("clear 0,0 to 4,4", 5, 5); len(res.Cells) != 25 {
+		t.Errorf("a clear box reaches %d hexes, want 25", len(res.Cells))
+	}
+}
+
+func TestParse_FogAndParty(t *testing.T) {
+	cases := []struct {
+		name     string
+		body     string
+		hideAll  bool
+		fog      []FogHex
+		party    *Hex
+		problems int
+	}{
+		{"reveal one, hide one", "reveal 1,1\nhide 2,2", false, []FogHex{{Hex{1, 1}, true}, {Hex{2, 2}, false}}, nil, 0},
+		{"later line wins", "reveal 1,1\nhide 1,1", false, []FogHex{{Hex{1, 1}, false}}, nil, 0},
+		{"hide all forgets earlier reveals", "reveal 1,1\nhide all\nreveal 2,2", true, []FogHex{{Hex{2, 2}, true}}, nil, 0},
+		{"party moves to the last", "party 1,1\nparty 3,2", false, nil, &Hex{3, 2}, 0},
+		{"party outside", "party 9,9", false, nil, nil, 1},
+		{"party needs one hex", "party 1,1 2,2", false, nil, nil, 1},
+	}
+	for _, tc := range cases {
+		res := Parse(tc.body, 5, 5)
+		if len(res.Problems) != tc.problems {
+			t.Errorf("%s: problems %v", tc.name, res.Problems)
+			continue
+		}
+		if res.HideAll != tc.hideAll {
+			t.Errorf("%s: hideAll %v", tc.name, res.HideAll)
+		}
+		if len(res.Fog) != len(tc.fog) {
+			t.Errorf("%s: fog %v, want %v", tc.name, res.Fog, tc.fog)
+		} else {
+			for i := range tc.fog {
+				if res.Fog[i] != tc.fog[i] {
+					t.Errorf("%s: fog %v, want %v", tc.name, res.Fog, tc.fog)
+				}
+			}
+		}
+		if (res.Party == nil) != (tc.party == nil) || (res.Party != nil && *res.Party != *tc.party) {
+			t.Errorf("%s: party %v, want %v", tc.name, res.Party, tc.party)
+		}
+	}
+	if res := Parse("reveal all", 4, 5); len(res.Fog) != 20 {
+		t.Errorf("reveal all reaches %d hexes, want 20", len(res.Fog))
+	}
+}

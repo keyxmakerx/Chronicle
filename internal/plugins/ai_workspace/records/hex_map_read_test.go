@@ -179,3 +179,24 @@ func TestLookupPins_AHexMapComesWithItsHexesReadAsTheAsker(t *testing.T) {
 		t.Fatal("rows that cannot be read were not refused")
 	}
 }
+
+func TestHexSettingsText(t *testing.T) {
+	on, art, who := true, "real", "owners"
+	st := HexMapState{
+		Cells:    []HexCellState{{Col: 2, Row: 3, Explored: true}, {Col: 3, Row: 3, Explored: true}, {Col: 4, Row: 3, Explored: true}, {Col: 9, Row: 3, Explored: true}, {Col: 1, Row: 1}},
+		Settings: HexSettings{Across: intp(25), GridStrength: intp(30), MilesPerHex: intp(6), MilesPerDay: intp(24), Fog: &on, Art: &art, PartyWho: &who},
+		Party:    &hexsketch.Hex{Col: 4, Row: 3},
+	}
+	got := hexSettingsText(st)
+	for _, want := range []string{
+		"hexes about 25 across (`hex_size`)", "6 miles a hex (`miles_per_hex`)", "fog of war on (`fog`)", "realistic art (`art`)",
+		"only owners move the party (`party_movers`)", "The party stands at 4,3", "Players see 4 hexes", "2,3 to 4,3, 9,3",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("settings text lacks %q:\n%s", want, got)
+		}
+	}
+	if hexSettingsText(HexMapState{}) != "" {
+		t.Error("a reader given no settings gets a settings line")
+	}
+}

@@ -1584,10 +1584,11 @@ func (run *lookupRun) hexes(m MapRef, rows string) (string, error) {
 		return "", err
 	}
 	text, shown, _ := hexMapRead(m.Name, st, band)
+	settings := hexSettingsText(st)
 	if text == "" {
-		return "\n## Hexes on " + m.Name + "\n\nIt uses a hex grid and no hex is painted that you can see.\n", nil
+		return "\n## Hexes on " + m.Name + "\n\nIt uses a hex grid and no hex is painted that you can see.\n" + settings, nil
 	}
-	return fmt.Sprintf("\n## Hexes on %s (%d)\n\nThe hexes you can see, as a `hex-map` block. Send back only the lines you want to add or change, not the whole block; `#` lines are notes for you.\n\n", m.Name, shown) + text, nil
+	return fmt.Sprintf("\n## Hexes on %s (%d)\n\nThe hexes you can see, as a `hex-map` block. Send back only the lines you want to add or change, not the whole block; `#` lines are notes for you.\n\n", m.Name, shown) + text + settings, nil
 }
 
 // ---- game-system entries and players ----

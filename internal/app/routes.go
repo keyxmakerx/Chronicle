@@ -22,6 +22,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/extensions"
+	"github.com/keyxmakerx/chronicle/internal/hexsketch"
 	"github.com/keyxmakerx/chronicle/internal/hostinfo"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
@@ -8769,7 +8770,7 @@ func (m aiHexMapAdapter) Read(ctx context.Context, campaignID, mapID string, a r
 	}
 	st := records.HexMapState{Cells: make([]records.HexCellState, len(layer.Cells)), Art: layer.Art}
 	for i, c := range layer.Cells {
-		cs := records.HexCellState{Col: c.Col, Row: c.Row, Road: c.Road, River: c.River, Trail: c.Trail, Name: c.Name}
+		cs := records.HexCellState{Col: c.Col, Row: c.Row, Road: c.Road, River: c.River, Trail: c.Trail, Name: c.Name, Explored: c.Explored}
 		if c.Terrain != nil {
 			cs.Terrain = *c.Terrain
 		}
@@ -8778,12 +8779,24 @@ func (m aiHexMapAdapter) Read(ctx context.Context, campaignID, mapID string, a r
 		}
 		st.Cells[i] = cs
 	}
-	if layer.Layer.AnchorDrawingID != nil {
-		return st, nil
-	}
 	mp, err := m.maps.GetMap(ctx, mapID)
 	if err != nil {
 		return records.HexMapState{}, err
+	}
+	// A layer hidden from this reader tells it nothing about the hexes.
+	if layer.Hidden {
+		return st, nil
+	}
+	d := maps.ResolveDisplay(mp, "")
+	across, strength := maps.HexAcrossFor(d.GridSize), d.GridStrength
+	perHex, perDay, fog := layer.Layer.MilesPerHex, layer.Layer.MilesPerDay, layer.Layer.FogEnabled
+	art, who := mp.HexArt(), mp.PartyWho()
+	st.Settings = records.HexSettings{Across: &across, GridStrength: &strength, MilesPerHex: &perHex, MilesPerDay: &perDay, Fog: &fog, Art: &art, PartyWho: &who}
+	if layer.Layer.PartyCol != nil && layer.Layer.PartyRow != nil {
+		st.Party = &hexsketch.Hex{Col: *layer.Layer.PartyCol, Row: *layer.Layer.PartyRow}
+	}
+	if layer.Layer.AnchorDrawingID != nil {
+		return st, nil
 	}
 	if mp.ImageWidth > 0 && mp.ImageHeight > 0 {
 		g := maps.NewHexGeometry(float64(maps.ResolveDisplay(mp, "").GridSize), float64(mp.ImageWidth), float64(mp.ImageHeight))
@@ -8807,6 +8820,23 @@ func (m aiHexMapAdapter) PaintCells(ctx context.Context, campaignID, mapID strin
 				*l.to = patch.Of(*l.mask)
 			}
 		}
+		// A clear with nothing new in its place writes null, which removes it.
+		// The stamp belongs to the land, so it goes with it.
+		if c.ClearLand && c.Terrain == "" {
+			e.Terrain, e.Piece = patch.Null[string](), patch.Null[int]()
+		}
+		for _, l := range []struct {
+			to      *patch.Field[int]
+			cleared bool
+			mask    *int
+		}{{&e.Road, c.ClearRoad, c.Road}, {&e.River, c.ClearRiver, c.River}, {&e.Trail, c.ClearTrail, c.Trail}} {
+			if l.cleared && l.mask == nil {
+				*l.to = patch.Null[int]()
+			}
+		}
+		if c.ClearPlace && !c.Place {
+			e.Name, e.Notes = patch.Null[string](), patch.Null[string]()
+		}
 		if c.Place {
 			e.Name = patch.Of(c.Name)
 			// A place written without notes keeps the notes already on the
@@ -8817,7 +8847,107 @@ func (m aiHexMapAdapter) PaintCells(ctx context.Context, campaignID, mapID strin
 		}
 		entries[i] = e
 	}
-	_, err := m.hexes.PatchCells(ctx, campaignID, mapID, maps.HexActor{UserID: a.UserID, Role: a.Role, IsDM: a.CanAuthorDmOnly()}, entries)
+	_, err := m.hexes.PatchCells(ctx, campaignID, mapID, hexActor(a), entries)
+	return err
+}
+
+func hexActor(a records.Actor) maps.HexActor {
+	return maps.HexActor{UserID: a.UserID, Role: a.Role, IsDM: a.CanAuthorDmOnly()}
+}
+
+// SetSettings writes the grid and the party rule into the map's display
+// settings (only the fields named, through the settings merge) and the fog,
+// travel figures and art through the hex layer's own update, which holds the
+// owner-or-DM rule. The grid and party rule are the map settings' too, so
+// they ask for the same access first.
+func (m aiHexMapAdapter) SetSettings(ctx context.Context, campaignID, mapID string, a records.Actor, s records.HexSettings) error {
+	act := hexActor(a)
+	if !act.IsDM {
+		return apperror.NewForbidden("only the owner or a DM can change a hex map's settings")
+	}
+	if s.Across != nil || s.GridStrength != nil || s.PartyWho != nil {
+		mp, err := m.maps.GetMap(ctx, mapID)
+		if err != nil {
+			return err
+		}
+		if mp.CampaignID != campaignID {
+			return apperror.NewNotFound("map not found")
+		}
+		// A settings group is replaced whole, so the grid is sent with its
+		// type and the other figure as stored.
+		d := maps.ResolveDisplay(mp, "")
+		display := map[string]map[string]any{}
+		if s.Across != nil || s.GridStrength != nil {
+			size, strength := d.GridSize, d.GridStrength
+			if s.Across != nil {
+				size = maps.HexGridSizeFor(*s.Across)
+			}
+			if s.GridStrength != nil {
+				strength = *s.GridStrength
+			}
+			display["grid"] = map[string]any{"type": d.GridType, "size": size, "strength": strength}
+		}
+		if s.PartyWho != nil {
+			display["hexes"] = map[string]any{"party_who": *s.PartyWho, "art": mp.HexArt()}
+		}
+		raw, err := json.Marshal(display)
+		if err != nil {
+			return err
+		}
+		if err := m.maps.UpdateMap(ctx, mapID, maps.UpdateMapInput{Name: mp.Name, DisplaySettings: patch.Of(json.RawMessage(raw))}); err != nil {
+			return err
+		}
+	}
+	var in maps.UpdateHexLayerInput
+	layer := false
+	if s.Fog != nil {
+		in.FogEnabled, layer = patch.Of(*s.Fog), true
+	}
+	if s.MilesPerHex != nil {
+		in.MilesPerHex, layer = patch.Of(*s.MilesPerHex), true
+	}
+	if s.MilesPerDay != nil {
+		in.MilesPerDay, layer = patch.Of(*s.MilesPerDay), true
+	}
+	if s.Art != nil {
+		in.Art, layer = patch.Of(*s.Art), true
+	}
+	if !layer {
+		return nil
+	}
+	_, err := m.hexes.UpdateLayer(ctx, campaignID, mapID, act, in)
+	return err
+}
+
+// SetFog resets the fog first when asked, then reveals and hides in batches
+// the layer accepts.
+func (m aiHexMapAdapter) SetFog(ctx context.Context, campaignID, mapID string, a records.Actor, hideAll bool, fog []hexsketch.FogHex) error {
+	act := hexActor(a)
+	if hideAll {
+		if _, err := m.hexes.ResetFog(ctx, campaignID, mapID, act); err != nil {
+			return err
+		}
+	}
+	for _, explored := range []bool{true, false} {
+		var cells []maps.HexFogCell
+		for _, f := range fog {
+			if f.Explored == explored {
+				cells = append(cells, maps.HexFogCell{Col: f.Col, Row: f.Row})
+			}
+		}
+		for len(cells) > 0 {
+			n := min(len(cells), maps.MaxFogBatch)
+			if _, err := m.hexes.RevealFog(ctx, campaignID, mapID, act, cells[:n], explored); err != nil {
+				return err
+			}
+			cells = cells[n:]
+		}
+	}
+	return nil
+}
+
+func (m aiHexMapAdapter) MoveParty(ctx context.Context, campaignID, mapID string, a records.Actor, to hexsketch.Hex) error {
+	_, err := m.hexes.MoveParty(ctx, campaignID, mapID, hexActor(a), maps.HexFogCell{Col: to.Col, Row: to.Row})
 	return err
 }
 

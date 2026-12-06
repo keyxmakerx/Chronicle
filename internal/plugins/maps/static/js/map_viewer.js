@@ -1317,8 +1317,9 @@
 	var liveSocket = null, liveSocketTries = 0, liveSocketTimer = null, liveSocketLost = false;
 	var hexCoverSubs = [];
 	var savedMapName = '';
-	// About ten hexes across a picture, whatever its size.
-	var PICTURE_GRID_SIZE = 115;
+	// About twenty hexes across a picture, whatever its size; the Hexes tool's
+	// Size steps go larger and smaller from there.
+	var PICTURE_GRID_SIZE = 58;
 	var RELAY_CONFIRM = 'Painted hexes stay where they are in the grid, so they may land on different spots. Continue?';
 	function hexCoverNotify() { hexCoverSubs.slice().forEach(function(fn) { fn(); }); }
 	function hexPictureList() { return viewerCtx && viewerCtx.pictures ? viewerCtx.pictures.list() : []; }
@@ -1436,8 +1437,28 @@
 		turnInto: function(id) { return setHexCover(id, 'paint'); },
 		open: function() { openHexes('look'); },
 		takeOff: function() { return takeHexesOff(); },
-		onChange: function(fn) { hexCoverSubs.push(fn); }
+		onChange: function(fn) { hexCoverSubs.push(fn); },
+		// The grid size is the owner's, as in the settings sheet. The Hexes
+		// tool previews a size while its slider moves and saves it on release.
+		canResize: function() { return isOwner && savedD.grid_type === 'hex'; },
+		size: function() { return D.grid_size; },
+		previewSize: function(size) { D.grid_size = size; applyDisplay(); },
+		saveSize: function(size) { return saveHexSize(size); }
 	};
+
+	// saveHexSize keeps a size the Hexes tool previewed, after the usual
+	// re-lay confirm; a refusal puts the saved size back on screen.
+	async function saveHexSize(size) {
+		if (size === savedD.grid_size) return true;
+		var ok = !(await hexHasCells()) || confirm(RELAY_CONFIRM);
+		if (ok) ok = await putGrid('hex', size);
+		if (ok) savedD.grid_size = size;
+		// A step taken while this one saved stays on screen; its own save follows.
+		else D.grid_size = savedD.grid_size;
+		applyDisplay();
+		window.__mpSyncFog && window.__mpSyncFog();
+		return ok;
+	}
 
 	// The rail's "Make a hex map" button, shown while the grid is not hexes.
 	function syncMakeHex() { if (makeHexBtn) makeHexBtn.hidden = D.grid_type === 'hex'; }
