@@ -2,8 +2,8 @@ package records
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -33,6 +33,12 @@ func (f *tokenPages) GetEntityTypes(context.Context, string) ([]entities.EntityT
 func (f *tokenPages) MergeFields(_ context.Context, id string, patch map[string]any) error {
 	f.patchOn, f.patched = id, patch
 	f.order = append(f.order, "fields")
+	return nil
+}
+func (f *tokenPages) CheckImagePath(_ context.Context, _, path string) error {
+	if path == "99999999-9999-9999-9999-999999999999" {
+		return errors.New("not a picture of this campaign")
+	}
 	return nil
 }
 func (f *tokenPages) UpdateImage(_ context.Context, _, path string) error {
@@ -283,4 +289,16 @@ func TestTokenKind_ApplyNamedPictureSetsItFirst(t *testing.T) {
 			t.Errorf("set the picture again: %q", f.imaged)
 		}
 	})
+}
+
+func TestTokenKind_ApplyChecksBothBeforeWriting(t *testing.T) {
+	f := newTokenPages()
+	r := tokenRec(map[string]any{"page": "Dire Wolf", "frame": "bone", "picture": broughtPic})
+	r.Generated = `{"token":"99999999-9999-9999-9999-999999999999"}`
+	if err := (TokenKind{Pages: f, Pictures: testPictures}).Apply(context.Background(), "c1", director, r); err == nil {
+		t.Fatal("applied with a token the page may not use")
+	}
+	if len(f.order) != 0 {
+		t.Errorf("calls = %v: the page picture changed though the token was refused", f.order)
+	}
 }

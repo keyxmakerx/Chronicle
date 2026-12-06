@@ -147,6 +147,22 @@ test('the AI brings a picture: a private link is refused, a drop link becomes th
   assert.match(id, /^[0-9a-f-]{36}$/);
   assert.equal((await dropPicture(owner, url)).status, 404, 'the drop link took a second picture');
 
+  // A picture over the site's general 2 MB request cap still gets through:
+  // the drop route has its own, up to 10 MB.
+  const drop2 = await call('bring_picture', {});
+  const url2 = (drop2.out.match(/https?:\/\/\S+\/api\/ai\/drop\/[A-Za-z0-9_-]+/) || [])[0];
+  const bigSent = await owner.page.evaluate(async (url) => {
+    const c = document.createElement('canvas'); c.width = c.height = 1100;
+    const x = c.getContext('2d'); const img = x.createImageData(1100, 1100);
+    for (let i = 0; i < img.data.length; i++) img.data[i] = (Math.random() * 256) | 0;
+    x.putImageData(img, 0, 0);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob });
+    return { size: blob.size, status: r.status, text: await r.text() };
+  }, url2);
+  assert.ok(bigSent.size > 2 << 20, 'the test picture is not over 2 MB: ' + bigSent.size);
+  assert.equal(bigSent.status, 200, bigSent.text);
+
   const listed = await call('list_pictures', {});
   assert.ok(listed.out.includes(id), 'list_pictures does not list the dropped picture');
 

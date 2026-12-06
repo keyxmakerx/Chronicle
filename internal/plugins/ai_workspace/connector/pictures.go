@@ -43,7 +43,7 @@ type Brought struct {
 // BroughtSourceDrop is the source of a picture sent to a drop link.
 const BroughtSourceDrop = "drop"
 
-// broughtKeep is how long a picture no request has named is kept.
+// broughtKeep is how long a picture no request has named is tracked.
 const broughtKeep = 24 * time.Hour
 
 // BroughtStore is the ai_brought_pictures table.
@@ -170,10 +170,13 @@ func (b *Bringer) FromLink(ctx context.Context, c *Connection, link string) (id,
 	return id, f.Host, err
 }
 
-// Sweep puts in the Trash the brought pictures nobody kept: no page uses
-// them and no waiting request names them, and either a request that named
-// them was answered or a day has passed. A picture a page uses is kept and
-// forgotten here.
+// Sweep puts in the Trash the brought pictures a request named and the
+// owner did not keep: the request was answered (turned down, withdrawn or
+// failed), no waiting request names them, and no page uses them. A picture
+// no request named is never trashed on time alone, since the owner may have
+// picked it from the library for something a page check can't see; after a
+// day it is simply no longer tracked, and stays the campaign's like any
+// upload. A picture a page uses is forgotten here too.
 func (b *Bringer) Sweep(ctx context.Context) (int, error) {
 	list, err := b.Store.Older(ctx, b.now().Add(-5*time.Minute), 200)
 	if err != nil {
@@ -181,19 +184,24 @@ func (b *Bringer) Sweep(ctx context.Context) (int, error) {
 	}
 	n := 0
 	for _, p := range list {
+		// Requests first: one applied between the two checks then reads as
+		// answered and the page check after it sees the picture in use.
+		waiting, answered, err := b.Store.Named(ctx, p.CampaignID, p.MediaID)
+		if err != nil || waiting {
+			continue
+		}
+		if !answered {
+			if b.now().Sub(p.CreatedAt) >= broughtKeep {
+				_ = b.Store.Forget(ctx, p.MediaID)
+			}
+			continue
+		}
 		unused, err := b.Keeper.Unused(ctx, p.CampaignID, p.MediaID)
 		if err != nil {
 			continue
 		}
 		if !unused {
 			_ = b.Store.Forget(ctx, p.MediaID)
-			continue
-		}
-		waiting, answered, err := b.Store.Named(ctx, p.CampaignID, p.MediaID)
-		if err != nil || waiting {
-			continue
-		}
-		if !answered && b.now().Sub(p.CreatedAt) < broughtKeep {
 			continue
 		}
 		if err := b.Keeper.Trash(ctx, p.CampaignID, p.MediaID); err != nil {

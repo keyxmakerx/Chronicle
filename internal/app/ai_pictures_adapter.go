@@ -36,7 +36,7 @@ func (a aiPicturesAdapter) SmallPicture(ctx context.Context, campaignID, mediaID
 		return "", nil, errAIPictureNotShown
 	}
 	mime := strings.ToLower(strings.TrimSpace(f.MimeType))
-	if !aiPictureTypes[mime] {
+	if !aiPictureTypes[mime] || inCampaignTrash(ctx, a.svc, campaignID, mediaID) {
 		return "", nil, errAIPictureNotShown
 	}
 	// The 800 copy when there is one; a picture no bigger than that has none
@@ -108,16 +108,8 @@ func (p aiTokenPictures) TokenPicture(ctx context.Context, campaignID, mediaID s
 		!aiPictureTypes[strings.ToLower(strings.TrimSpace(f.MimeType))] {
 		return "", errAIPictureNotShown
 	}
-	// The campaign Trash is kept apart from the file's own row, so it is
-	// asked separately: a picture the sweep put there is no longer offered.
-	trashed, err := p.svc.ListTrashedPictures(ctx, campaignID)
-	if err != nil {
-		return "", err
-	}
-	for _, t := range trashed {
-		if t.ID == mediaID {
-			return "", errAIPictureNotShown
-		}
+	if inCampaignTrash(ctx, p.svc, campaignID, mediaID) {
+		return "", errAIPictureNotShown
 	}
 	src, _, err := p.brought.Source(ctx, campaignID, mediaID)
 	if err != nil {
@@ -150,4 +142,21 @@ func (l aiPictureLibrary) ListPictures(ctx context.Context, campaignID string, p
 		out = append(out, connector.LibraryPicture{ID: f.ID, Name: f.OriginalName, Pages: len(used[f.ID])})
 	}
 	return out, total, nil
+}
+
+// inCampaignTrash reports a picture in the campaign Trash, or one that can't
+// be checked. That Trash is kept apart from the file's own row (InTrash
+// doesn't see it), so it is asked separately: a picture the sweep or the
+// owner put there is no longer shown or offered.
+func inCampaignTrash(ctx context.Context, svc media.MediaService, campaignID, mediaID string) bool {
+	trashed, err := svc.ListTrashedPictures(ctx, campaignID)
+	if err != nil {
+		return true
+	}
+	for _, t := range trashed {
+		if t.ID == mediaID {
+			return true
+		}
+	}
+	return false
 }

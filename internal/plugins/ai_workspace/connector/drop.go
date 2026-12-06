@@ -23,8 +23,8 @@ const (
 	DropPath      = DropURLPrefix + ":token"
 )
 
-// dropBodyMax is a picture at its largest plus room for a form around it.
-const dropBodyMax = BroughtPictureMax + 64*1024
+// DropBodyMax is a picture at its largest plus room for a form around it.
+const DropBodyMax = BroughtPictureMax + 64*1024
 
 // Drop takes one picture for a drop link. A wrong link is counted against
 // the address like a wrong key, though at 32 random bytes it can't be
@@ -80,7 +80,7 @@ func (e *Endpoint) Drop(c *echo.Context) error {
 // readDropped reads the picture from a form's file field, or the raw body
 // when it isn't a form. The body is capped before anything reads it.
 func readDropped(req *http.Request, w http.ResponseWriter) (string, []byte, error) {
-	body := http.MaxBytesReader(w, req.Body, dropBodyMax)
+	body := http.MaxBytesReader(w, req.Body, DropBodyMax)
 	mt, params, _ := mime.ParseMediaType(req.Header.Get("Content-Type"))
 	var r io.Reader = body
 	name := "picture"

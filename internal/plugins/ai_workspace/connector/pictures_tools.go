@@ -94,7 +94,7 @@ func (s *Server) bring(ctx context.Context, id json.RawMessage, sess Session, ar
 	line.Summary = "Brought a picture from " + oneLine(host, 80)
 	line.OK = true
 	text := fmt.Sprintf("Brought the picture from %s as picture id %s. To make it a creature's or NPC's picture and token, send a token block with picture: %s in %s. "+
-		"If it is not the picture you meant, just don't use it: a picture no token uses is put in the campaign's Trash within a day.", host, pid, pid, toolAsk)
+		"If it is not the picture you meant, just don't use it; it stays in the campaign's library, where the owner can remove it.", host, pid, pid, toolAsk)
 	content := []map[string]any{{"type": "text", "text": text}}
 	if s.Pictures != nil {
 		if mime, data, err := s.Pictures.SmallPicture(ctx, sess.Conn.CampaignID, pid); err == nil {
@@ -161,7 +161,7 @@ func (s *Server) listPictures(ctx context.Context, id json.RawMessage, sess Sess
 	} else if len(list) == 0 {
 		fmt.Fprintf(&b, "There is no piece %d: the %d pictures fit in %d.", piece, total, pieces)
 	} else {
-		fmt.Fprintf(&b, "%d pictures, newest first", total)
+		fmt.Fprintf(&b, "%d files in the campaign's library, newest first, pictures only listed", total)
 		if pieces > 1 {
 			fmt.Fprintf(&b, " (piece %d of %d; give piece for the next)", piece, pieces)
 		}

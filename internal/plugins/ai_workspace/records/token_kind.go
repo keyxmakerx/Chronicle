@@ -23,6 +23,7 @@ type TokenPagesAPI interface {
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
 	MergeFields(ctx context.Context, entityID string, patch map[string]any) error
 	UpdateImage(ctx context.Context, entityID, imagePath string) error
+	CheckImagePath(ctx context.Context, entityID, imagePath string) error
 }
 
 // TokenPictureAPI checks a picture a token block names by id.
@@ -368,6 +369,14 @@ func (k TokenKind) Apply(ctx context.Context, campaignID string, a Actor, r Reco
 	// whose picture it wasn't drawn from. UpdateImage checks the file is the
 	// campaign's own.
 	if l.newPicture {
+		// Both writes are checked before either is made, so a refused
+		// picture never leaves the page half changed.
+		if err := k.Pages.CheckImagePath(ctx, l.page.ID, l.picture); err != nil {
+			return err
+		}
+		if err := k.Pages.CheckImagePath(ctx, l.page.ID, made.Token); err != nil {
+			return err
+		}
 		if err := k.Pages.UpdateImage(ctx, l.page.ID, l.picture); err != nil {
 			return err
 		}

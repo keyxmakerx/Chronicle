@@ -176,34 +176,34 @@ func TestSweep(t *testing.T) {
 	add := func(id string, age time.Duration) {
 		r.s.rows[id] = Brought{MediaID: id, CampaignID: "camp-1", ConnectionID: 1, Source: "drop", CreatedAt: r.clock.Add(-age)}
 	}
-	add("fresh-unnamed", time.Minute) // too new to judge
-	add("young-unnamed", 2*time.Hour) // under a day, no request yet
-	add("old-unnamed", 25*time.Hour)  // a day passed: Trash
-	add("answered", 2*time.Hour)      // its request was answered: Trash
-	add("waiting", 30*time.Hour)      // a waiting request names it: keep
-	add("on-a-page", 30*time.Hour)    // a page uses it: keep, forget
+	add("fresh-answered", time.Minute) // too new to judge
+	add("young-unnamed", 2*time.Hour)  // no request yet: still tracked
+	add("old-unnamed", 25*time.Hour)   // never named: no longer tracked, never trashed
+	add("answered", 2*time.Hour)       // its request was answered and nothing uses it: Trash
+	add("waiting", 30*time.Hour)       // a waiting request names it: keep
+	add("on-a-page", 30*time.Hour)     // answered, and a page uses it: keep, forget
+	r.s.answered["fresh-answered"] = true
 	r.s.answered["answered"] = true
 	r.s.waiting["waiting"], r.s.answered["waiting"] = true, true
+	r.s.answered["on-a-page"] = true
 	r.k.used["on-a-page"] = true
 
 	n, err := r.b.Sweep(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	trashed := strings.Join(r.k.trashed, ",")
-	if n != 2 || !strings.Contains(trashed, "old-unnamed") || !strings.Contains(trashed, "answered") {
-		t.Fatalf("trashed %d: %s", n, trashed)
+	if n != 1 || strings.Join(r.k.trashed, ",") != "answered" {
+		t.Fatalf("trashed %d: %v, want only the answered, unused one", n, r.k.trashed)
 	}
-	for _, kept := range []string{"fresh-unnamed", "young-unnamed", "waiting"} {
+	for _, kept := range []string{"fresh-answered", "young-unnamed", "waiting"} {
 		if _, ok := r.s.rows[kept]; !ok {
 			t.Errorf("%s was forgotten", kept)
 		}
 	}
-	if _, ok := r.s.rows["on-a-page"]; ok {
-		t.Error("a picture a page uses is still tracked")
-	}
-	if strings.Contains(trashed, "on-a-page") || strings.Contains(trashed, "waiting") {
-		t.Errorf("trashed a kept picture: %s", trashed)
+	for _, gone := range []string{"old-unnamed", "on-a-page", "answered"} {
+		if _, ok := r.s.rows[gone]; ok {
+			t.Errorf("%s is still tracked", gone)
+		}
 	}
 }
 
@@ -331,7 +331,7 @@ func TestListPicturesTool(t *testing.T) {
 	s := &Server{Library: fakeLibrary{}}
 	asker := Session{Conn: ownerConn, Actor: actorFor(ownerConn)}
 	text, _, isErr := pictureAnswer(t, s.Handle(ctx, asker, callBody(toolPictures, nil)))
-	if isErr || !strings.Contains(text, "piece 1 of 2") || !strings.Contains(text, "00000000-0000-0000-0000-000000000000 · art-0.png · on no page") {
+	if isErr || !strings.Contains(text, "60 files") || !strings.Contains(text, "piece 1 of 2") || !strings.Contains(text, "00000000-0000-0000-0000-000000000000 · art-0.png · on no page") {
 		t.Fatalf("%s", text)
 	}
 	text, _, _ = pictureAnswer(t, s.Handle(ctx, asker, callBody(toolPictures, map[string]any{"piece": "2"})))

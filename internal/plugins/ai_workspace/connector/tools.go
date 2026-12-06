@@ -197,7 +197,7 @@ var tools = []tool{
 	{Name: toolBring, Title: "Bring a picture", Did: "Brought a picture", Asks: true, Owner: true,
 		Desc: "Bring in a picture to make a creature's or NPC's picture and token from. Give link, an https link straight to a JPEG, PNG, WebP or GIF of at most 10 MB, and Chronicle fetches it once and shows it back to you; " +
 			"or leave link out to get a one-time drop link your app can upload a picture file to (for a picture you made or were given). Either way you get a picture id: name it as picture on a token block in ask_for_changes. " +
-			"Nothing on any page changes until the owner says yes to that token, and a picture no token uses is put in the campaign's Trash within a day.",
+			"Nothing on any page changes until the owner says yes to that token; a picture whose token the owner turns down is put in the campaign's Trash, and one never named stays in the library.",
 		Args: []arg{{Key: "link", Desc: "An https link to the picture itself; leave out for a drop link"}}},
 	{Name: toolWithdraw, Title: "Withdraw a request", Did: "Withdrew a request", Asks: true,
 		Desc: "Take back one of your own requests for changes while it is still waiting, when it is wrong or no longer wanted. Give its number, as ask_for_changes and waiting_for_review show it, and a reason: the owner sees the reason in Chronicle. " +
