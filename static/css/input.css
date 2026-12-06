@@ -7628,6 +7628,11 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .fx-chip.is-corner { left: auto; right: 12px; bottom: 12px; transform: none; }
 /* Two chips in the corner sit side by side ("Make token" and "Change"). */
 .fx-chips { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+/* A page wearing its tag's picture says so to whoever may change it; the
+   warning appears when later tags carry pictures too. */
+.standin-mark { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 2px 9px; border-radius: 999px; background: rgba(15, 15, 18, .72); color: #f1efe9; font-size: 11.5px; font-weight: 600; }
+.standin-warn { color: rgb(var(--color-warn-rgb)); cursor: help; }
+.standin-warn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
 .fx-chips .fx-chip { position: relative; transform: none; }
 /* The chips look small but answer over 32 pixels (44 on touch). */
 .fx-chips .fx-chip::before { content: ""; position: absolute; inset: -4px -3px; }
@@ -8492,6 +8497,24 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .dark .chip-ink { color: var(--chip-d, inherit); }
 .tp-chip-remove { cursor: pointer; opacity: 0.6; margin-left: 2px; font-size: 10px; }
 .tp-chip-remove:hover { opacity: 1; }
+/* An editable chip can be picked up and moved; its picture drawer opens on a
+   click. The drawer is a quiet panel under the chips with words, not buttons. */
+.tp-chip[role="button"] { cursor: grab; touch-action: none; }
+.tp-chip[role="button"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.tp-chip[aria-expanded="true"] { box-shadow: inset 0 -2px 0 currentColor; }
+.tp-chip.is-dragging { cursor: grabbing; opacity: .85; box-shadow: var(--elev-dragged, 0 8px 24px rgba(0, 0, 0, .25)); }
+.tp-chip-pic { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; margin-left: -4px; flex: none; }
+.tp-pic-drawer { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg-secondary); }
+.tp-pic-head { display: flex; gap: 12px; align-items: flex-start; }
+.tp-pic-head > img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; }
+.tp-pic-title { font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+.tp-pic-line { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; max-width: 46ch; }
+.tp-pic-acts { display: flex; gap: 14px; margin-top: 6px; }
+.tp-pic-word { padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--color-accent-link, var(--color-accent)); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
+.tp-pic-word:hover, .tp-pic-word:focus-visible { text-decoration-color: currentColor; outline: none; }
+.tp-pic-word:disabled { opacity: .6; cursor: default; }
+@media (pointer: coarse) { .tp-pic-word { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .tp-chip.is-dragging { box-shadow: none; } }
 .tp-wrap { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tp-add-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 9999px; font-size: 12px; color: var(--color-text-secondary); border: 1px dashed var(--color-border); cursor: pointer; background: none; white-space: nowrap; }
 .tp-add-btn:hover { color: var(--color-text-primary); border-color: var(--color-text-muted); }
