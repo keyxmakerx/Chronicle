@@ -3313,8 +3313,10 @@ paths:
       description: >
         The same as ending a fight on the DM Screen: each creature row whose
         page has a drop list drops a share per copy down. The Foundry module
-        sends it once per combat, after the GM confirms; a second call drops
-        again.
+        sends it once per combat, after the GM confirms. With encounterId, a
+        call within 12 hours of that encounter's spoils dropping (on the DM
+        Screen or an earlier call) drops only the copies past those already
+        in; without it, a second call drops again.
       operationId: craftingFightEnded
       parameters:
         - $ref: "#/components/parameters/campaignId"
@@ -3327,6 +3329,7 @@ paths:
               properties:
                 actingUserId: {type: string}
                 name: {type: string, description: The fight's name, shown on the spoils}
+                encounterId: {type: string, description: "The planned Chronicle encounter the combat ran, when exactly one did"}
                 creatures:
                   type: array
                   items:

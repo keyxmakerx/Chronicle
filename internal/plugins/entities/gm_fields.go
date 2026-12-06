@@ -24,8 +24,9 @@ func RestrictionDefs(typeFields []FieldDefinition, overrides *FieldOverrides) []
 	return withTokenCompanions(typeFields)
 }
 
-// withTokenCompanions makes the four token keys that ride with token_image
-// (the moving clip, the choice, the framing and the framed picture) as
+// withTokenCompanions makes the token keys that ride with token_image (the
+// moving clip, the choice, the framing, the framed picture and the token's own
+// picture) as
 // restricted as token_image itself. They are never declared as fields, so
 // without this a GM-only or owner-only token would still leak through its
 // companions: the framed picture is the same portrait the token is made from.
@@ -41,7 +42,7 @@ func withTokenCompanions(defs []FieldDefinition) []FieldDefinition {
 	if !gm && !own {
 		return defs
 	}
-	out := make([]FieldDefinition, len(defs), len(defs)+4)
+	out := make([]FieldDefinition, len(defs), len(defs)+len(tokenFieldKeys))
 	copy(out, defs)
 	for k := range tokenFieldKeys {
 		if k != TokenFieldKey {

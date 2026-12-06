@@ -135,6 +135,7 @@ type Handler struct {
 	charLists          CharacterListManager
 	heroPlanner        HeroPlanner
 	heroChanges        *HeroChangeService
+	companions         CompanionService // nil: no page is a companion
 	// levelHold keeps class and level from being written here while Foundry holds
 	// the hero's level-up; nil leaves every write open.
 	levelHold *LevelUpHoldService
@@ -872,6 +873,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// when it has one; the DM can pick another era in the Eras panel.
 	reqCtx := withNPCPage(c.Request().Context(), npcPage)
 	entity, eraV := h.applyEraView(reqCtx, cc, entity, entityType, userID, c.QueryParam("era"), c.QueryParam("hl"))
+	h.fillStandIn(reqCtx, cc, entity)
 
 	categoryPath := fmt.Sprintf("/campaigns/%s/%s", cc.Campaign.ID, entityType.Slug)
 	ctx := layouts.SetActivePath(reqCtx, categoryPath)
@@ -904,6 +906,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 		cc.MemberRole >= campaigns.RoleScribe && access.CanEdit && !campaigns.ViewingAsPlayer(c, cc), userID))
 	ctx = withPageParent(ctx, parentOfEntity(entity, ancestors))
 	ctx = withOpenHistory(ctx, c.QueryParam("history"))
+	ctx = withPageCompanion(ctx, h.pageCompanionFor(c.Request().Context(), cc, entity, entityType, ownerName, userID))
 
 	// The items-and-money panel another plugin serves: drawn where the layout
 	// places it, and on its own only on player-character pages without it
@@ -2521,6 +2524,26 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 		"shown": h.shownFields(c.Request().Context(), cc.Campaign.ID, entity, effectiveFields, visible,
 			restrictedKeys(canSeeGM, isOwner, et.Fields, effectiveFields), int(cc.VisibilityRole()), userID, canSeeGM),
 	}
+	// The token's own picture goes out as a link the Hero stage can load to
+	// reframe it; only when the viewer was sent the key at all.
+	if src, ok := visible[TokenSourceFieldKey].(string); ok && src != "" {
+		response["token_source_url"] = layouts.MediaURL(c.Request().Context(), src)
+	}
+	// The Hero stage reopens a look on its own pictures.
+	if looks := ReadTokenLooks(visible); len(looks) > 0 {
+		urls := map[string]string{}
+		for _, l := range looks {
+			for _, id := range []string{l.TokenImage, l.Source} {
+				if id != "" {
+					urls[id] = layouts.MediaURL(c.Request().Context(), id)
+				}
+			}
+		}
+		response["token_look_urls"] = urls
+	}
+	if look, ok := h.tokenLook(c.Request().Context(), entity, visible); ok {
+		response["token_look"] = map[string]any{"state": look.State, "name": look.Name, "url": layouts.MediaURL(c.Request().Context(), look.TokenImage)}
+	}
 	if cal := h.dateFieldCalendar(c.Request().Context(), cc.Campaign.ID, effectiveFields); cal != nil {
 		response["dateBook"] = cal
 	}
@@ -2933,8 +2956,21 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	var tokenPath string
 	if cfg.ShowImage {
 		tokenPath = previewTokenPath(c.Request().Context(), fieldsData)
+		// A look for a state replaces the token while the state is on. Read
+		// from the viewer-filtered fields: a viewer kept from the token is
+		// kept from its looks too.
+		if look, ok := h.tokenLook(c.Request().Context(), entity, fieldsData); ok {
+			tokenPath = layouts.MediaURL(c.Request().Context(), look.TokenImage)
+		}
 		if framed := previewMediaPath(c.Request().Context(), fieldsData, FramedImageFieldKey); framed != "" && imagePath != "" {
 			imagePath = framed
+		}
+	}
+	// A page with no picture shows its tag's picture, as its page does.
+	if cfg.ShowImage && imagePath == "" && tokenPath == "" {
+		h.fillStandIn(c.Request().Context(), cc, entity)
+		if entity.StandIn != nil {
+			imagePath = layouts.MediaURL(c.Request().Context(), entity.StandIn.ImagePath)
 		}
 	}
 
@@ -2993,6 +3029,17 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 // on the corner of the page picture, and the Foundry module uses it as the
 // creature's token.
 const TokenFieldKey = "token_image"
+
+// tokenLook is the look a page's token shows now, when the service can say.
+func (h *Handler) tokenLook(ctx context.Context, e *Entity, fields map[string]any) (TokenLook, bool) {
+	r, ok := h.service.(interface {
+		ActiveTokenLookFor(context.Context, *Entity, map[string]any) (TokenLook, bool)
+	})
+	if !ok || fields == nil {
+		return TokenLook{}, false
+	}
+	return r.ActiveTokenLookFor(ctx, e, fields)
+}
 
 // previewTokenPath is the link to a page's token picture, or "" when the field
 // is empty or holds anything but a media id (it is free text to the editor).
@@ -4623,7 +4670,7 @@ func (h *Handler) buildYours(ctx context.Context, campaignID, userID string) []C
 	for _, e := range mine {
 		out = append(out, CastMember{Entity: e, IsViewer: true})
 	}
-	return out
+	return h.attachCompanions(ctx, campaignID, int(campaigns.RolePlayer), userID, out)
 }
 
 // UpdateCharacterLists adds or removes one page type on the party or NPC list.
@@ -4932,7 +4979,45 @@ func (h *Handler) buildCastParty(ctx context.Context, cc *campaigns.CampaignCont
 		}
 	}
 
-	return assembleCastParty(claimed, mine, ownerNames, userID)
+	return h.attachCompanions(ctx, campaignID, role, userID, assembleCastParty(claimed, mine, ownerNames, userID))
+}
+
+// attachCompanions hangs each hero's visible companions under it. A lookup that
+// fails leaves the party without chips; the party must never fail on it.
+func (h *Handler) attachCompanions(ctx context.Context, campaignID string, role int, userID string, members []CastMember) []CastMember {
+	if h.companions == nil || len(members) == 0 {
+		return members
+	}
+	ids := make([]string, len(members))
+	for i, m := range members {
+		ids[i] = m.Entity.ID
+	}
+	byHero, err := h.companions.CompanionsOfHeroes(ctx, campaignID, ids, role, userID)
+	if err != nil {
+		slog.Warn("cast page: companions lookup failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return members
+	}
+	return withCompanionChips(members, byHero)
+}
+
+// withCompanionChips is the pure step of attachCompanions.
+func withCompanionChips(members []CastMember, byHero map[string][]Entity) []CastMember {
+	if len(byHero) == 0 {
+		return members
+	}
+	out := make([]CastMember, len(members))
+	copy(out, members)
+	for i := range out {
+		for _, c := range byHero[out[i].Entity.ID] {
+			out[i].Companions = append(out[i].Companions, CastCompanion{ID: c.ID, Name: c.Name})
+		}
+	}
+	return out
+}
+
+// companionChipText is the chip's words: "Ash, Tyne’s companion".
+func companionChipText(heroName string, c CastCompanion) string {
+	return c.Name + ", " + possessive(heroName) + " companion"
 }
 
 // unclaimedHeroes lists the playable characters nobody has claimed yet, of

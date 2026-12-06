@@ -127,3 +127,36 @@ func TestShapeFields_ListFields(t *testing.T) {
 		t.Errorf("text that is not a list was reshaped: %+v", got["villain_actions_json"])
 	}
 }
+
+// TestShapeFields_UnflaggedListsAndTokens pins two leaks on pages whose
+// category predates the system's list flag: a list of named objects still
+// reads as entries, a hand-typed bracket stays as typed, and a token's media
+// id never reaches the field list, the hover card or the sheet summary.
+func TestShapeFields_UnflaggedListsAndTokens(t *testing.T) {
+	defs := []FieldDefinition{
+		{Key: "traits", Label: "Traits"},
+		{Key: "notes", Label: "Notes"},
+		{Key: TokenFieldKey, Label: "Token picture"},
+	}
+	data := map[string]any{
+		"traits":      stalkerTraits,
+		"notes":       `["see the map"]`,
+		TokenFieldKey: "a89ce807-2dbf-4314-bb0b-bb756e302165",
+	}
+	got := shapeFields(defs, data, nil, nil, nil, nil)
+	if tr := got["traits"]; tr.Text != "Pack hunter" || len(tr.Items) != 1 {
+		t.Errorf("unflagged traits = %+v", tr)
+	}
+	if n, has := got["notes"]; has {
+		t.Errorf("a hand-typed bracket was reshaped: %+v", n)
+	}
+	if tok := got[TokenFieldKey]; !tok.Hidden || tok.Text != "" {
+		t.Errorf("token = %+v, want hidden", tok)
+	}
+	if _, text := fieldLine(defs[2], data[TokenFieldKey]); text != "" {
+		t.Errorf("fieldLine shows the token id %q", text)
+	}
+	if _, text := fieldLine(defs[0], data["traits"]); text != "Pack hunter" {
+		t.Errorf("fieldLine traits = %q", text)
+	}
+}

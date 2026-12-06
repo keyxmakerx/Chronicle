@@ -108,6 +108,8 @@ seasonsN: 4,
 rnd: 0.15,
 more: false,
 sky: false,
+hiddenMoon: false,
+hidden: null,
 suns: 1,
 skyMoons: 1,
 planets: 2,
@@ -190,6 +192,24 @@ setCulture(v){
   this.cultureSet = true;
   this.build();
 },
+toggleHiddenMoon(){
+  if (!this.ready) return;
+  this.touched();
+  this.hiddenMoon = !this.hiddenMoon;
+  this.syncHidden();
+},
+// The hidden moon is made from the calendar on screen and the seed, so it
+// stays put while the sheet is edited; it lives beside cal.moons, never in
+// it, so the moon rerolls and keeps leave it alone.
+syncHidden(){
+  this.hidden = null;
+  if (!this.hiddenMoon || !this.cal) return;
+  try {
+    this.hidden = window.ChronicleGen.moons.hiddenFor({ calendar: this.cal, seed: this.seed, theme: this.culture });
+  } catch (e) {
+    this.hidden = null;
+  }
+},
 toggleSky(){
   if (!this.ready) return;
   this.touched();
@@ -248,6 +268,7 @@ build(){
     if (!this.weekOverride) this.weekOverride = cal.weekdays.length;
   }
   this.cal = cal;
+  this.syncHidden();
   this.summary = out.summary;
   var v = window.ChronicleGen.cal.validatePreset(out.preset);
   this.validOk = v.ok;
@@ -278,6 +299,7 @@ rerollPart(part){
     if (!count) return;
     var rm = window.ChronicleGen.moons.generate({ seed: seed, recipe: { generator: 'moons', makes: { count: count }, details: { theme: this.culture } } });
     this.cal.moons = rm.moons.map(function (m) { return { name: m.name, cycle_days: m.cycle_days, phase_offset: m.phase_offset, color: m.color }; });
+    this.syncHidden();
     return;
   }
   var count2 = (this.cal[part] || []).length;
@@ -341,7 +363,7 @@ applySeed(){
 // itself in this tab's sessionStorage on the way to Review and takes it
 // back once; a fresh visit from Start then gets a fresh calendar.
 memKey(){ return 'chronicle.calendarWizard.generate.' + (this.$root.dataset.campaign || ''); },
-memFields: ['recipe', 'culture', 'cultureSet', 'monthsOverride', 'weekOverride', 'moonsN', 'leap', 'fest', 'seasonsN', 'rnd', 'more', 'sky', 'suns', 'skyMoons', 'planets', 'seed', 'kept', 'keptOne', 'cal', 'summary', 'validOk', 'validText', 'view'],
+memFields: ['recipe', 'culture', 'cultureSet', 'monthsOverride', 'weekOverride', 'moonsN', 'leap', 'fest', 'seasonsN', 'rnd', 'more', 'sky', 'hiddenMoon', 'hidden', 'suns', 'skyMoons', 'planets', 'seed', 'kept', 'keptOne', 'cal', 'summary', 'validOk', 'validText', 'view'],
 remember(){
   if (!this.cal) return;
   var self = this, out = {};
@@ -361,8 +383,17 @@ recall(){
   this.ready = true;
   return true;
 },
-toPreset(){ return window.ChronicleGen.cal.toPreset({ format: 'chronicle-calendar-v1', version: 2, calendar: this.cal }); },
-reviewJSON(){ return this.cal ? JSON.stringify(this.toPreset()) : ''; }
+toPreset(){
+  var p = window.ChronicleGen.cal.toPreset({ format: 'chronicle-calendar-v1', version: 2, calendar: this.cal });
+  if (this.hiddenMoon && this.hidden) {
+    p.calendar.moons = (p.calendar.moons || []).concat([this.hidden.moon]);
+    p.events = this.hidden.events;
+  }
+  return p;
+},
+reviewJSON(){ return this.cal ? JSON.stringify(this.toPreset()) : ''; },
+// What shows the hidden moon to players, checked again by the server.
+hiddenJSON(){ return this.hiddenMoon && this.hidden ? JSON.stringify(this.hidden.plan) : ''; }
 }`, recipesJSON, culturesJSON)
 }
 
@@ -514,6 +545,10 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 						<input type="checkbox" x-on:change="toggleSky()" x-bind:checked="sky"/>
 						<span>Work it out from the sky <small>Derive the shape from suns, moons and wandering planets instead of a recipe</small></span>
 					</label>
+					<label class="calv5-toggle-row" style="margin-top:10px">
+						<input type="checkbox" x-on:change="toggleHiddenMoon()" x-bind:checked="hiddenMoon"/>
+						<span>A hidden moon players only glimpse <small>Adds a moon only you see, shown to players on a few set days and whenever its yearly event comes round</small></span>
+					</label>
 					<button type="button" class="btn quiet sm" style="margin-top:14px" x-on:click="more = !more" x-bind:aria-expanded="String(more)">
 						<span x-text="more ? 'Less' : 'More'"></span>
 					</button>
@@ -639,7 +674,7 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 									</div>
 								</div>
 							</template>
-							<template x-if="cal.moons.length">
+							<template x-if="cal.moons.length || hidden">
 								<div>
 									@wizardGenPartHeader("moons", "Moons")
 									<div class="calv5-blist">
@@ -650,7 +685,17 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 												<span class="calv5-meta" x-text="mo.cycle_days + ' d'"></span>
 											</div>
 										</template>
+										<template x-if="hidden">
+											<div class="calv5-brow" data-dm-only>
+												<span class="calv5-swatch" x-bind:style="'background:' + hidden.moon.color"></span>
+												<span class="nm" x-text="hidden.moon.name"></span>
+												<span class="calv5-meta" x-text="hidden.moon.cycle_days + ' d · hidden'"></span>
+											</div>
+										</template>
 									</div>
+									<template x-if="hidden">
+										<p class="calv5-wz-lead" style="max-width:none;margin-top:8px" x-text="hidden.summary"></p>
+									</template>
 								</div>
 							</template>
 							<template x-if="cal.festivals && cal.festivals.length">
@@ -682,6 +727,7 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 			>
 				<input type="hidden" name="csrf_token" value={ csrfToken }/>
 				<input type="hidden" name="generated_json" x-bind:value="reviewJSON()"/>
+				<input type="hidden" name="hidden_moon_json" x-bind:value="hiddenJSON()"/>
 				<div style="margin-top:18px;display:flex;gap:8px;align-items:center">
 					<button
 						type="button"

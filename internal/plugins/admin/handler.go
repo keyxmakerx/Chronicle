@@ -86,6 +86,11 @@ type Handler struct {
 	// checkup is the site check-up behind the top bar's shield; nil until wired.
 	checkup       *CheckupService
 	checkupRunCtx context.Context
+	// inventory lists installed packages and connected module versions for
+	// Parts of Chronicle and the debug report; nil leaves them out.
+	inventory InstalledInventory
+	// runtimeMode is "production" or "development", shown in the report.
+	runtimeMode string
 }
 
 // StoragePageData holds all data needed for the combined storage management page.
@@ -1472,7 +1477,56 @@ func (h *Handler) Systems(c *echo.Context) error {
 
 	events := systems.DiagnosticEvents()
 
-	return middleware.Render(c, http.StatusOK, AdminSystemsPage(entries, events))
+	return middleware.Render(c, http.StatusOK, AdminSystemsPage(h.loadSiteVersions(ctx), entries, events))
+}
+
+// DiagnosticsReport returns the short or long debug report in the AI helper's
+// result sheet, ready to copy. Read-only, and redacted over the whole text.
+// GET /admin/diagnostics/workspace/report?size=short|long.
+func (h *Handler) DiagnosticsReport(c *echo.Context) error {
+	size := ReportShort
+	if c.QueryParam("size") == string(ReportLong) {
+		size = ReportLong
+	}
+	report := h.buildSiteReport(c.Request().Context(), size)
+	title := "Short debug report"
+	if size == ReportLong {
+		title = "Long debug report"
+	}
+	hint := "Paste this to an AI or to whoever is helping you. Passwords, keys, tokens and email addresses are removed."
+	if size == ReportLong {
+		hint += " The long report also names this server's host name and quotes recent error messages."
+	}
+	return middleware.Render(c, http.StatusOK, DiagnosticsBatchResult(DiagnosticsResultData{
+		Title:  title,
+		Hint:   hint,
+		Result: report,
+	}))
+}
+
+// buildSiteReport gathers every section and renders the redacted report.
+func (h *Handler) buildSiteReport(ctx context.Context, size ReportSize) string {
+	in := siteReportInput{Size: size, Now: time.Now(), Versions: h.loadSiteVersions(ctx)}
+	if h.healthChecker != nil {
+		in.Health = h.healthChecker.RunChecks()
+	}
+	if h.databaseExplorer != nil {
+		parts, err := h.databaseExplorer.GetMigrationStatus(ctx)
+		if err != nil {
+			in.PartsErr = err.Error()
+		}
+		in.Parts = parts
+		if core, err := h.databaseExplorer.GetCoreMigrationStatus(ctx); err == nil {
+			in.Core = &core
+		}
+	} else {
+		in.PartsErr = "the database explorer is not running"
+	}
+	if size == ReportLong {
+		in.Extra = systems.RunNamed("host.build", "host.runtime", "host.errors-summary",
+			"host.plugins", "system.versions", "packages.installed-vs-loaded", "systems.load-events")
+	}
+	return systems.RedactSecrets(renderSiteReport(in))
 }
 
 // diagnosticsCampaigns loads the campaign list for the workspace reference panel

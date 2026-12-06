@@ -387,3 +387,80 @@ func TestGeneratorKind_CalendarAndMoons_Integration(t *testing.T) {
 		t.Fatalf("Ashka = %+v", ash)
 	}
 }
+
+// savingStructure makes a saved structure edit show up in the calendar the
+// next read returns, with ids for the moons that were new.
+type savingStructure struct{ *fakeStructure }
+
+func (s savingStructure) ApplyStructureEdit(ctx context.Context, cid, camp, fp string, e calendar.StructureEdit) (*calendar.StructurePreview, error) {
+	p, err := s.fakeStructure.ApplyStructureEdit(ctx, cid, camp, fp, e)
+	if err == nil {
+		s.cal.Moons = nil
+		for i, m := range e.Moons {
+			s.cal.Moons = append(s.cal.Moons, calendar.Moon{ID: i + 1, Name: m.Name, HiddenFromPlayers: m.HiddenFromPlayers})
+		}
+	}
+	return p, err
+}
+
+func TestGeneratorKind_MoonsReveals(t *testing.T) {
+	const generated = `[{"name":"Vantre","cycle_days":12.5,"phase_offset":3,"color":"#aabbcc","hidden":false},{"name":"Ashka","cycle_days":61,"phase_offset":0,"color":"#cc3333","hidden":true}]`
+	days := map[string]any{"year": 1492, "month": "Hammer", "day": 4, "end_year": 1492, "end_month": 1, "end_day": 6}
+	tests := []struct {
+		name    string
+		fields  map[string]any
+		wantErr string
+		wantSum string
+		wantAdd int // reveals written to the one hidden moon
+	}{
+		{"days and an event", map[string]any{"hidden": 1, "reveals": []any{days, map[string]any{"event": "Blood moon"}}}, "", "shown on 2 set reveals", 2},
+		{"no reveals asked", map[string]any{"hidden": 1}, "", "1 hidden from players)", 0},
+		{"needs a hidden moon", map[string]any{"reveals": []any{days}}, "say how many of the new moons are `hidden`", "", 0},
+		{"unknown event", map[string]any{"hidden": 1, "reveals": []any{map[string]any{"event": "Nope"}}}, "no event called", "", 0},
+		{"a new moon has none to remove", map[string]any{"hidden": 1, "reveals": []any{map[string]any{"year": 1492, "month": 1, "day": 4, "remove": true}}}, "no reveals to remove", "", 0},
+		{"bad day", map[string]any{"hidden": 1, "reveals": []any{map[string]any{"year": 1492, "month": 1, "day": 31}}}, "no day 31", "", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fs := &fakeStructure{cal: moonCal()}
+			fc := newCal()
+			fc.stored = []calendar.Event{{ID: "ev-9", Name: "Blood moon"}}
+			fr := &fakeReveals{}
+			k := GeneratorKind{Cal: fakeStructureCal{fs, fc}, Structure: savingStructure{fs}, Reveals: fr}
+			fields := map[string]any{"generator": "moons", "count": 2}
+			for key, v := range tt.fields {
+				fields[key] = v
+			}
+			r := rec("generator", ActionCreate, "", fields, "")
+			p := k.Plan(context.Background(), camp, owner, r)
+			if tt.wantErr != "" {
+				if !strings.Contains(p.Error, tt.wantErr) {
+					t.Fatalf("plan error %q, want %q", p.Error, tt.wantErr)
+				}
+				return
+			}
+			if p.Error != "" || !strings.Contains(p.Summary, tt.wantSum) {
+				t.Fatalf("plan %+v, want summary with %q", p, tt.wantSum)
+			}
+			r.Generated = generated
+			if err := k.Apply(context.Background(), camp, owner, r); err != nil {
+				t.Fatal(err)
+			}
+			if len(fr.added) != tt.wantAdd {
+				t.Fatalf("reveals added %+v, want %d", fr.added, tt.wantAdd)
+			}
+			if tt.wantAdd == 2 && (fr.added[1].EventID == nil || *fr.added[1].EventID != "ev-9") {
+				t.Errorf("event reveal %+v is not by the event's id", fr.added[1])
+			}
+		})
+	}
+}
+
+func TestGeneratorKind_MoonsRevealsNeedService(t *testing.T) {
+	k := genKind(&fakeStructure{cal: moonCal()})
+	p := k.Plan(context.Background(), camp, owner, rec("generator", ActionCreate, "", map[string]any{
+		"generator": "moons", "count": 1, "hidden": 1, "reveals": []any{map[string]any{"year": 1492, "month": 1, "day": 4}}}, ""))
+	if !strings.Contains(p.Error, "aren't available") {
+		t.Fatalf("plan %+v", p)
+	}
+}

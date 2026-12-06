@@ -166,8 +166,11 @@ func (a *syncCraftingAPIAdapter) Help(ctx context.Context, campaignID, keyUserID
 // confirmed what dropped: each creature row with a Chronicle page, and how
 // many of its copies were down.
 type syncFight struct {
-	Name      string `json:"name"`
-	Creatures []struct {
+	Name string `json:"name"`
+	// EncounterID is the planned Chronicle encounter the combat ran, when
+	// one did, so a fight also ended on the Fight tab drops once.
+	EncounterID string `json:"encounterId"`
+	Creatures   []struct {
 		PageID string `json:"pageId"`
 		Name   string `json:"name"`
 		Down   int    `json:"down"`
@@ -191,7 +194,7 @@ func (a *syncCraftingAPIAdapter) FightEnded(ctx context.Context, campaignID, key
 	if err := decodeCrafting(body, &in); err != nil {
 		return nil, err
 	}
-	fight := crafting.Fight{Name: in.Name, Creatures: make([]crafting.FightCreature, 0, len(in.Creatures))}
+	fight := crafting.Fight{Name: in.Name, EncounterID: in.EncounterID, Creatures: make([]crafting.FightCreature, 0, len(in.Creatures))}
 	for _, c := range in.Creatures {
 		fight.Creatures = append(fight.Creatures, crafting.FightCreature{PageID: c.PageID, Name: c.Name, Down: c.Down, Copies: c.Copies})
 	}

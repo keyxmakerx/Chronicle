@@ -71,6 +71,10 @@ type ImportResult struct {
 	// the kind slug against the TARGET campaign rather than trusting a
 	// numeric id that means nothing there.
 	Events []ExportEvent `json:"events,omitempty"`
+	// MoonReveals is when the hidden moons of this import are shown to
+	// players. Only the wizard's Generate step fills it (never a parser), and
+	// it round-trips through the Review step with the rest of the import.
+	MoonReveals []ImportMoonReveals `json:"moon_reveals,omitempty"`
 	// MoonRefs and SeasonRefs are each moon's and season's id in the
 	// exporting calendar, in the same order as Moons and Seasons, so the
 	// repeat rules in Events can be pointed at the re-created ones. Only

@@ -1,0 +1,134 @@
+// companions.templ draws the Director's pet control on a page's title line and
+// the panel it opens. It is a quiet word, the lightest control weight, because
+// tying a companion is rare; it sits on the title line, where the eye already
+// is, with a paw and words that say what it does. The panel loads into
+// #companion-slot under the title line; every control is an
+// htmx attribute or an inline handler into Chronicle.PageHeader, so nothing
+// relies on a script inside a swapped fragment.
+
+package entities
+
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+)
+
+// companionWord is the Director's quiet word on the page's title line: "Give
+// to a hero as a pet…", or "Change or untie pet…" on a page that already is
+// one. Players, and pages that cannot be tied, get nothing.
+templ companionWord(cc *campaigns.CampaignContext, entity *Entity) {
+	if info := pageCompanionOf(ctx); info.CanTie && cc.MemberRole >= campaigns.RoleScribe {
+		<button
+			type="button"
+			class="quiet-word ph-companion-word"
+			data-companion-tools
+			data-companion-open
+			hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion", cc.Campaign.ID, entity.ID) }
+			hx-target="#companion-slot"
+			hx-swap="innerHTML"
+		>
+			<i class="fa-solid fa-paw" aria-hidden="true"></i>
+			if info.Tied {
+				Change or untie pet…
+			} else {
+				Give to a hero as a pet…
+			}
+		</button>
+	}
+}
+
+// companionSlot is where the word's panel opens, just under the title line.
+templ companionSlot(cc *campaigns.CampaignContext) {
+	if info := pageCompanionOf(ctx); info.CanTie && cc.MemberRole >= campaigns.RoleScribe {
+		<div id="companion-slot"></div>
+	}
+}
+
+// companionPanel is the finder a Director ties a companion with: who it is tied
+// to now (with Untie), a search over hero pages, and the answer to the last try.
+// notice is a refusal worded for the Director, shown in place.
+templ companionPanel(campaignID, csrf string, entity *Entity, heroName, notice string) {
+	<div
+		class="ag-box ph-companion-panel"
+		data-companion-panel
+		hx-target="#companion-slot"
+		hx-swap="innerHTML"
+		hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, csrf) }
+	>
+		<div class="ag-head">
+			<h4>Companion of…</h4>
+			<button type="button" class="ag-x" aria-label="Close" onclick={ closeCompanionPanel }>
+				<i class="fa-solid fa-xmark" aria-hidden="true"></i>
+			</button>
+		</div>
+		<div class="ag-body">
+			if notice != "" {
+				<div class="ag-warn is-on" role="alert">
+					<i class="fa-solid fa-triangle-exclamation"></i>
+					<span>{ notice }</span>
+				</div>
+			}
+			if heroName != "" {
+				<p class="text-sm text-fg">
+					{ entity.Name } is { possessive(heroName) } companion. It follows whoever plays { heroName }.
+					<button
+						type="button"
+						class="quiet-word"
+						hx-put={ fmt.Sprintf("/campaigns/%s/entities/%s/companion-of", campaignID, entity.ID) }
+						hx-vals={ htmxVals(map[string]string{"hero_id": ""}) }
+					>Untie</button>
+				</p>
+			} else {
+				<p class="text-sm text-fg-secondary">Tie { entity.Name } to a hero. It then follows whoever plays that hero, and shows under the hero in the party.</p>
+			}
+			<div class="ag-search">
+				<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+				<input
+					type="search"
+					name="q"
+					class="input w-full text-sm"
+					placeholder="Type a hero’s name"
+					aria-label="Find a hero"
+					autocomplete="off"
+					hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion/search", campaignID, entity.ID) }
+					hx-trigger="input changed delay:200ms, search"
+					hx-target="#companion-results"
+					hx-swap="innerHTML"
+					hx-sync="this:replace"
+				/>
+			</div>
+			<div class="ag-list pw-results" id="companion-results">
+				@companionFinderResults(campaignID, entity.ID, nil, false)
+			</div>
+		</div>
+	</div>
+}
+
+// companionFinderResults is the finder's answer: up to eight heroes, each with
+// where it stands now and the one button that ties the companion to it.
+templ companionFinderResults(campaignID, companionID string, hits []rosterHit, searched bool) {
+	for _, h := range hits {
+		<div class="ag-row pw-res">
+			<span class="ag-ico"><i class={ "fa-solid", castIcon(h.Entity) } aria-hidden="true"></i></span>
+			<span class="ag-name"><b>{ h.Entity.Name }</b></span>
+			<span class="ag-tag">{ h.Tag }</span>
+			<button
+				type="button"
+				class="btn-secondary btn-sm"
+				aria-label={ "Tie to " + h.Entity.Name }
+				hx-put={ fmt.Sprintf("/campaigns/%s/entities/%s/companion-of", campaignID, companionID) }
+				hx-vals={ htmxVals(map[string]string{"hero_id": h.Entity.ID}) }
+				hx-target="#companion-slot"
+				hx-swap="innerHTML"
+			>Tie</button>
+		</div>
+	}
+	if len(hits) == 0 {
+		if searched {
+			<div class="ag-more">No hero matches.</div>
+		} else {
+			<div class="ag-more">Type a hero’s name.</div>
+		}
+	}
+}

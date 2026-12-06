@@ -51,6 +51,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/companionschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herochangeschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herolevelupschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/layoutschema"
@@ -860,7 +861,7 @@ func (a *entityTagFetcherAdapter) GetEntityTagsBatch(ctx context.Context, entity
 	for eid, tagList := range tagsMap {
 		infos := make([]entities.EntityTagInfo, len(tagList))
 		for i, t := range tagList {
-			infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color}
+			infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color, ImagePath: t.ImagePath}
 		}
 		result[eid] = infos
 	}
@@ -875,7 +876,7 @@ func (a *entityTagFetcherAdapter) GetEntityTags(ctx context.Context, entityID st
 	}
 	infos := make([]entities.EntityTagInfo, len(tagList))
 	for i, t := range tagList {
-		infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color}
+		infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color, ImagePath: t.ImagePath}
 	}
 	return infos, nil
 }
@@ -3384,6 +3385,20 @@ func (a *App) RegisterRoutes() {
 	} else if n > 0 {
 		slog.Info("pruned group rows of removed members", slog.Int64("rows", n))
 	}
+	// Pages and tags shared with someone by name stop being shared when they
+	// leave or are removed; the prune clears grants left by earlier removals.
+	memberGrants := entities.NewMemberGrants(a.DB)
+	if n, err := memberGrants.PruneNonMembers(context.Background()); err != nil {
+		slog.Error("pruning page and tag grants of removed members failed", slog.Any("error", err))
+	} else if n > 0 {
+		slog.Info("pruned page and tag grants of removed members", slog.Int64("rows", n))
+	}
+	campaigns.OnMemberRemoved(campaignService, func(ctx context.Context, campaignID, userID string) {
+		if err := memberGrants.DropInCampaign(ctx, campaignID, userID); err != nil {
+			slog.Error("dropping a former member's page and tag grants failed",
+				slog.String("campaign_id", campaignID), slog.String("user_id", userID), slog.Any("error", err))
+		}
+	})
 	groupService := campaigns.NewGroupService(groupRepo)
 	campaignHandler.SetGroupService(groupService)
 	// Player groups are the campaign's named lists of players; the DM
@@ -4393,6 +4408,8 @@ func (a *App) RegisterRoutes() {
 	syncHandler.SetCORSOriginLister(settingsService)
 	syncHandler.SetActivityRecorder(adminActivity)
 	adminHandler.SetAPIAlertCounter(adminAPIAlertCounter{sync: syncService})
+	adminHandler.SetInstalledInventory(adminInventory{pkgs: pkgService, sync: syncService})
+	adminHandler.SetRuntimeMode(a.Config.Env)
 	syncHandler.SetBaseURL(a.Config.BaseURL)
 	if a.PluginHealth.IsHealthy("syncapi") {
 		syncapi.RegisterAdminRoutes(adminGroup, syncHandler, auth.RequireReauth(authService))
@@ -4473,6 +4490,12 @@ func (a *App) RegisterRoutes() {
 		SetMoonMarkRepository(calendar.MoonMarkRepository)
 	}); ok {
 		marks.SetMoonMarkRepository(calendar.NewMoonMarkRepository(a.DB))
+	}
+	// A hidden moon's reveals: the days players are shown it.
+	if reveals, ok := calendarService.(interface {
+		SetMoonRevealRepository(calendar.MoonRevealRepository)
+	}); ok {
+		reveals.SetMoonRevealRepository(calendar.NewMoonRevealRepository(a.DB))
 	}
 	calendarHandler := calendar.NewHandler(calendarService)
 	// Optional UX nicety: suggest the owner's own stored account timezone as
@@ -4934,6 +4957,7 @@ func (a *App) RegisterRoutes() {
 	// colour, read through this adapter so the widget never reads settings.
 	tagColours := &tagColoursAdapter{svc: campaignService}
 	tagService.SetCampaignColours(tagColours)
+	tagService.SetMediaChecker(&entityMediaVerifierAdapter{svc: mediaService})
 	tagHandler := tags.NewHandler(tagService)
 	// Entity-privacy gate: the public per-entity tag read must respect
 	// entity visibility + campaign binding, like the entity page.
@@ -5038,6 +5062,17 @@ func (a *App) RegisterRoutes() {
 		slog.Warn("sheet history schema degraded — sheet changes are not kept and cannot be undone")
 	}
 	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs})
+	// Companions: pages tied to a hero that follow the hero's player. The table
+	// belongs to its own schema; while that is unhealthy no page is a companion,
+	// the lists stay as they were and the Director's control is absent.
+	var companionReconcile companionReconciler
+	if a.PluginHealth.IsHealthy(companionschema.SchemaSlug) {
+		entityService.SetCompanionStore(entities.NewCompanionRepository(a.DB))
+		entityHandler.SetCompanions(entityService)
+		companionReconcile = entityService
+	} else {
+		slog.Warn("companions schema degraded — companion pages are left out until it recovers")
+	}
 	// Numbers a player changes in Foundry that the game system keeps for the
 	// Director wait here for a yes. Its table belongs to its own schema; while
 	// that is unhealthy the Directors' list is left out, and filing fails, so
@@ -5082,6 +5117,7 @@ func (a *App) RegisterRoutes() {
 	// Expose tag-derived grants on the permissions endpoint for Foundry
 	// ownership sync, reusing the entities glance adapter.
 	syncAPIHandler.SetTagGrantLister(tagFetcherAdapter)
+	syncAPIHandler.SetStandInSource(tagFetcherAdapter)
 	syncAPIHandler.SetSystemEnabler(addonService)
 	// The shop room service is shared with the armory web routes below, so the
 	// Foundry module reads the same layout and visibility rules.
@@ -5450,7 +5486,7 @@ func (a *App) RegisterRoutes() {
 	// Leaving a campaign: the leaver's characters go back to "Free to pick" and
 	// the owner gets one bell note.
 	campaigns.ConfigureLeaving(campaignService,
-		&leaveCharacterAdapter{store: entityRepo.(leaveCharacterStore)},
+		&companionLeaveAdapter{inner: &leaveCharacterAdapter{store: entityRepo.(leaveCharacterStore)}, reconciler: companionReconcile},
 		&leaveNotifierAdapter{svc: sessionsService})
 	// The campaign's Sync API switch governs outside apps, the notebook too.
 	notesAppGate := func(ctx context.Context, campaignID string) (bool, error) {
@@ -5493,7 +5529,7 @@ func (a *App) RegisterRoutes() {
 	auditHandler.SetEntityViewGuard(&auditEntityViewGuardAdapter{svc: entityService})
 	audit.RegisterRoutes(e, auditHandler, campaignService, authService)
 	// Campaign history: save points, going back, and the History page.
-	a.wireHistory(historyDeps{
+	historyAI := a.wireHistory(historyDeps{
 		campaigns: campaignService, auth: authService, audit: auditService,
 		entities: entityService, sheets: sheetHistorySvc,
 		changes: syncChangeRepo, ws: wsRevoker, nights: nightEntries,
@@ -6579,7 +6615,7 @@ func (a *App) RegisterRoutes() {
 	if practiceRepo != nil {
 		entityHandler.SetPracticeService(entities.NewPracticeService(practiceRepo, heroPlannerAdapter{choices: characterChoiceSvc}, entities.PracticeDeps{
 			Pages: entityService, Types: characterListService, Members: campaignService,
-			Releaser: entityRepo.(entities.HeroReleaser),
+			Releaser: &companionReleaser{inner: entityRepo.(entities.HeroReleaser), reconciler: companionReconcile},
 			Start:    heroStart,
 		}))
 	}
@@ -7261,7 +7297,15 @@ func (a *App) RegisterRoutes() {
 	fvttHandler.SetCreatureAdd(&creatureAddResolver{entities: entityService}, &creatureAddPublisher{bus: wsEventBus})
 
 	// Game-system widget panels under NPC page titles (manifest entity_panels).
-	entityHandler.SetSystemPanelResolver(newSystemPanelResolver(systemHandler, characterListService))
+	// Crafting adds the Drops panel on the same NPC and creature pages.
+	entityHandler.SetSystemPanelResolver(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
+		func(ctx context.Context, campaignID string) bool {
+			if !a.PluginHealth.IsHealthy(crafting.PluginSlug) {
+				return false
+			}
+			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, crafting.AddonSlug)
+			return err == nil && on
+		}))
 
 	// Per-page game-system state. system_state.updated is not a change-feed
 	// type, so the recording wrapper passes it straight to the hub. Kept for
@@ -7562,6 +7606,7 @@ func (a *App) RegisterRoutes() {
 			{Name: "crafting", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_recipes.js", "js/crafting_materials.js", "js/crafting_upgrades.js", "js/crafting_benches.js", "js/crafting_book.js", "js/crafting_projects.js", "js/crafting_tray.js", "js/crafting_spoils.js", "js/crafting.js"}},
 			{Name: "crafting-block", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js"}},
 			{Name: "hero-bench", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js", "js/hero_bench.js"}},
+			{Name: "crafting-drops", Scripts: []string{"js/crafting_drops.js"}},
 			{Name: "crafting-item", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_item.js"}},
 			{Name: "crafting-recipes-part", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_part_more.js", "js/crafting_part.js"}},
 		},
@@ -7660,7 +7705,10 @@ func (a *App) RegisterRoutes() {
 			rollsPower.layers, rollsPower.addons = layersSvc, addonService
 		}
 		transformations.RegisterRoutes(e, transformations.NewHandler(layersSvc), campaignService, authService, addonService)
-		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc})
+		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc, pages: entityService})
+		if ts, ok := entityService.(interface{ SetTokenStates(entities.TokenStates) }); ok {
+			ts.SetTokenStates(&transformationsTokenStates{svc: layersSvc, addons: addonService})
+		}
 	} else {
 		slog.Warn("transformations plugin degraded — layers on heroes are not available")
 	}
@@ -7867,6 +7915,8 @@ func (a *App) RegisterRoutes() {
 		aiTimelines = timelineSvc
 	}
 	aiWiring := newAIDeps(aiDeps{
+		HistoryAI:       historyAI,
+		SheetHistory:    sheetHistorySvc,
 		SystemState:     systemStateSvc,
 		Calendar:        calendarService,
 		Campaigns:       campaignService,
@@ -8043,6 +8093,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
 	{Name: "entity-posts", Scripts: []string{"/static/js/widgets/entity_posts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
+	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
@@ -8498,7 +8549,7 @@ type ownPageCheckerAdapter struct {
 
 func (a *ownPageCheckerAdapter) OwnsPage(ctx context.Context, campaignID, entityID, userID string) bool {
 	e, err := a.svc.GetByID(ctx, entityID)
-	return err == nil && e != nil && e.CampaignID == campaignID && userID != "" && e.IsOwnedBy(userID)
+	return err == nil && e != nil && e.CampaignID == campaignID && entities.PlayerHolds(ctx, a.svc, e, userID)
 }
 
 // noteMediaAccessAdapter answers the media plugin's note-picture question

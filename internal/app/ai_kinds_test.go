@@ -11,6 +11,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
+	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolltables"
@@ -72,8 +73,8 @@ func TestAIKindsPromptOrder(t *testing.T) {
 		{
 			name: "everything wired",
 			deps: aiDeps{Calendar: fullCalendar{}, Health: healthy, FieldRules: stubFieldRules{},
-				PageBlocks: stubPageBlocks{}, Encounters: stubEncounters{}, Quests: stubQuestSvc{}, Boards: stubBoardSvc{}, PlayerNotes: stubPlayerNotes{}, Crafting: stubCrafting{}, ShopLooks: stubShopLooks{}, SavedLayouts: stubSavedLayouts{}, PageTemplates: stubPageTemplates{}, Decks: stubDecks{}, ChoiceRules: stubChoiceRules{}},
-			want: "calendar event weather roll_night moon table shop-stock carried-item relation pin map hex-map road note player-note house-rule system-entry hero-choice-rule quest notice-board field-rule local-word category-field encounter folder game-night tag menu-order category home look layout category-home saved-layout page-template material recipe drops bench deck card shop-room storefront page-map generator",
+				PageBlocks: stubPageBlocks{}, Encounters: stubEncounters{}, Quests: stubQuestSvc{}, Boards: stubBoardSvc{}, PlayerNotes: stubPlayerNotes{}, Crafting: stubCrafting{}, ShopLooks: stubShopLooks{}, SavedLayouts: stubSavedLayouts{}, PageTemplates: stubPageTemplates{}, Decks: stubDecks{}, ChoiceRules: stubChoiceRules{}, HistoryAI: history.NewAI(nil, nil)},
+			want: "calendar event weather roll_night moon table shop-stock carried-item relation pin map hex-map road note player-note house-rule system-entry hero-choice-rule quest notice-board field-rule local-word category-field encounter folder game-night tag menu-order category home look layout category-home saved-layout page-template material recipe drops bench deck card shop-room storefront page-map save-point generator",
 		},
 		{
 			name: "optional plugins degraded",

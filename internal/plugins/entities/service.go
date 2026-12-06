@@ -354,6 +354,11 @@ type EntityService interface {
 	SetBlockRegistry(reg *BlockRegistry)
 	SetSidebarAutoAdder(adder SidebarAutoAdder)
 	SetFieldChangeObserver(obs FieldChangeObserver)
+
+	// Companions are pages tied to a hero; see companions.go. The store is
+	// wired only while its schema is healthy.
+	SetCompanionStore(store CompanionStore)
+	CompanionService
 	SetHookDispatcher(d EntityHookDispatcher)
 }
 
@@ -467,9 +472,11 @@ type entityService struct {
 	fieldWords    FieldWords            // nil: rule fields are not checked against rules
 	fieldCalendar FieldCalendar         // nil: date fields are checked for form only
 	fieldClimate  FieldClimate          // nil: climate fields are not checked against the calendar's list
+	tokenStates   TokenStates           // nil: a token never follows a state
 	pageLayouts   PageLayoutService     // nil: each category has only its main layout
 	hooks         EntityHookDispatcher  // nil: extension plugins are not told
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused
+	companions    CompanionStore        // nil: no page is a companion
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -1597,6 +1604,9 @@ func (s *entityService) Delete(ctx context.Context, entityID string) error {
 		return nil
 	}
 
+	if err := s.releaseCompanionsOf(ctx, []string{entityID}); err != nil {
+		return apperror.NewInternal(fmt.Errorf("releasing companions before delete: %w", err))
+	}
 	if err := s.entities.Delete(ctx, entityID); err != nil {
 		return err
 	}
@@ -1674,14 +1684,24 @@ func (s *entityService) ListByOwner(ctx context.Context, campaignID, ownerUserID
 	if ownerUserID == "" {
 		return nil, apperror.NewBadRequest("owner user id is required")
 	}
-	return s.entities.ListByOwner(ctx, campaignID, ownerUserID)
+	list, err := s.entities.ListByOwner(ctx, campaignID, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	// A companion is owned but is not one of the player's heroes.
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // ListClaimed returns every claimed entity in a campaign (the whole party),
 // visibility-filtered for the viewer. Powers the "party" band of the Characters
 // page. Trusts the caller (handler) has verified campaign membership.
 func (s *entityService) ListClaimed(ctx context.Context, campaignID string, role int, userID string) ([]Entity, error) {
-	return s.entities.ListClaimed(ctx, campaignID, role, userID)
+	list, err := s.entities.ListClaimed(ctx, campaignID, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	// The party counts heroes; a companion shows under its hero instead.
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // Player Character Claiming constants.
@@ -2013,6 +2033,13 @@ func (s *entityService) ClaimEntity(ctx context.Context, entityID, userID string
 		return nil, apperror.NewForbidden("player character claiming is not enabled for this campaign")
 	}
 
+	// A companion's owner is its hero's; claiming it directly would make it a
+	// second hero. Checked before the idempotent case so a player cannot
+	// "claim" a companion they already follow into the hero lists.
+	if err := s.refuseCompanionOwnerChange(ctx, entityID); err != nil {
+		return nil, err
+	}
+
 	// Idempotent: already owned by this user, no-op.
 	if entity.OwnerUserID != nil && *entity.OwnerUserID == userID {
 		return entity, nil
@@ -2044,6 +2071,8 @@ func (s *entityService) ClaimEntity(ctx context.Context, entityID, userID string
 	entity.OwnerUserID = &userID
 	entity.Playable = true // ClaimOwner marks it in the same statement.
 	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
+	// The hero's companions follow their new player.
+	_ = s.ReconcileCompanions(ctx, entity.CampaignID)
 	slog.Info("entity claimed",
 		slog.String("entity_id", entityID),
 		slog.String("user_id", userID),
@@ -2069,6 +2098,10 @@ func (s *entityService) AssignOwner(ctx context.Context, entityID string, ownerU
 	// Mirrors ClaimEntity / CreateEntityType.
 	if !s.isAddonEnabled(ctx, entity.CampaignID, AddonPlayerCharacterClaiming) {
 		return nil, apperror.NewForbidden("player character claiming is not enabled for this campaign")
+	}
+
+	if err := s.refuseCompanionOwnerChange(ctx, entityID); err != nil {
+		return nil, err
 	}
 
 	// No-op if the new value matches current.
@@ -2104,6 +2137,8 @@ func (s *entityService) AssignOwner(ctx context.Context, entityID string, ownerU
 		entity.Playable = true // UpdateOwner marks it in the same statement.
 	}
 	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
+	// The hero's companions follow their new player (or lose theirs).
+	_ = s.ReconcileCompanions(ctx, entity.CampaignID)
 	slog.Info("entity owner reassigned",
 		slog.String("entity_id", entityID),
 		slog.String("campaign_id", entity.CampaignID),
@@ -2131,6 +2166,10 @@ func (s *entityService) SetPlayable(ctx context.Context, campaignID, entityID st
 	// Only marking is gated on type: a stale mark must stay removable even
 	// after the type stops being claimable.
 	if playable {
+		// A companion is kept off the roster; marking it would make it a hero.
+		if err := s.refuseCompanionOwnerChange(ctx, entityID); err != nil {
+			return nil, err
+		}
 		et, err := s.types.FindByID(ctx, entity.EntityTypeID)
 		if err != nil {
 			return nil, apperror.NewInternal(fmt.Errorf("loading entity type for playable mark: %w", err))
@@ -2149,13 +2188,23 @@ func (s *entityService) SetPlayable(ctx context.Context, campaignID, entityID st
 
 // ListRoster returns the entities of typeIDs on the Players list.
 func (s *entityService) ListRoster(ctx context.Context, campaignID string, typeIDs []int, role int, userID string) ([]Entity, error) {
-	return s.entities.ListOnRoster(ctx, campaignID, typeIDs, role, userID)
+	list, err := s.entities.ListOnRoster(ctx, campaignID, typeIDs, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	// A companion is owned but is not a hero, and its owner and playable mark
+	// are its hero's to set, so it is no roster entry.
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // SearchRoster returns the characters the Players finder offers.
 func (s *entityService) SearchRoster(ctx context.Context, campaignID string, typeIDs []int, f RosterSearch, role int, userID string) ([]Entity, error) {
 	f.Query = strings.TrimSpace(f.Query)
-	return s.entities.SearchRoster(ctx, campaignID, typeIDs, f, role, userID)
+	list, err := s.entities.SearchRoster(ctx, campaignID, typeIDs, f, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // AssignMap sets or clears entity.map_id. Pass mapID = nil to unassign.

@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // Caps keep one page's boards bounded; they are abuse limits, so the small
@@ -240,6 +242,19 @@ func (s *boardService) View(ctx context.Context, campaignID string, h Home, v Vi
 		}
 		out.Boards = append(out.Boards, bv)
 	}
+	if h.IsType() {
+		// Homes applies the same page gate a place's own view does, so a
+		// player is never told of a place they cannot open.
+		homes, err := s.Homes(ctx, campaignID, v)
+		if err != nil {
+			return nil, err
+		}
+		for _, hv := range homes {
+			if hv.Kind == "page" {
+				out.Places = append(out.Places, hv)
+			}
+		}
+	}
 	return out, nil
 }
 
@@ -272,6 +287,14 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 	if len(entIDs) > 0 {
 		if ents, viewable, err = s.viewable(ctx, campaignID, v, entIDs); err != nil {
 			return nil, nil, err
+		}
+	}
+	// Which pages a plain player may open, so the DM can see at a glance
+	// what is still hidden from the table.
+	var playerOK map[string]bool
+	if v.IsDM && len(entIDs) > 0 {
+		if playerOK, err = s.entities.FilterViewable(ctx, campaignID, entIDs, permissions.RolePlayer, ""); err != nil {
+			return nil, nil, apperrorInternal(err)
 		}
 	}
 	if len(mapIDs) > 0 {
@@ -369,6 +392,9 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 			if viewable[it.RefID] {
 				iv.EntityID, iv.Name, iv.TypeName, iv.ImagePath = e.ID, e.Name, e.TypeName, e.ImagePath
 				iv.URL = fmt.Sprintf("/campaigns/%s/entities/%s", campaignID, e.ID)
+				if v.IsDM && !playerOK[it.RefID] {
+					iv.Unseen = "page"
+				}
 			} else {
 				iv.Concealed = true
 			}
@@ -392,6 +418,14 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 			iv.Blurb, iv.Status, iv.HasSheet = q.Notice.Blurb, q.Status, true
 			if q.DueDate != nil {
 				iv.DaysLeft = daysLeft(*q.DueDate)
+			}
+			if v.IsDM {
+				switch {
+				case !playerOK[it.RefID]:
+					iv.Unseen = "page"
+				case q.Layout.Notice.Hidden:
+					iv.Unseen = "notice"
+				}
 			}
 			// The reward travels with its tag: hidden on the quest page, hidden here.
 			if v.IsDM || !q.Layout.Tag.Hidden {

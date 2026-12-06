@@ -117,18 +117,19 @@ func (h *Handler) Peek(c *echo.Context) error {
 		if !ok || val == nil {
 			continue
 		}
+		if tokenFieldKeys[fd.Key] {
+			continue // a media id; the full page shows the token
+		}
 		// A list stored as JSON text reads as entries or a comma line, never
 		// as the stored text; one that does not parse is shown as stored.
-		if isListField(fd) {
-			if words, items, ok := readListField(val); ok {
-				label := listFieldLabel(fd)
-				if len(items) > 0 {
-					view.Lists = append(view.Lists, PeekList{Label: label, Items: items})
-				} else if words != "" {
-					view.Facts = append(view.Facts, PeekFact{Label: label, Value: words})
-				}
-				continue
+		if words, items, ok := readFieldList(fd, val); ok {
+			label := listFieldLabel(fd)
+			if len(items) > 0 {
+				view.Lists = append(view.Lists, PeekList{Label: label, Items: items})
+			} else if words != "" {
+				view.Facts = append(view.Facts, PeekFact{Label: label, Value: words})
 			}
+			continue
 		}
 		s := fmt.Sprintf("%v", val)
 		if s == "" {

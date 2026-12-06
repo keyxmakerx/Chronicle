@@ -14,7 +14,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
-// token_fields.go is the one place that says what the five token keys of a
+// token_fields.go is the one place that says what the token keys of a
 // page's fields_data may hold. A game system declares them on its creature
 // and hero types; the token maker writes them; the hover card and the Foundry
 // module read them. Every writer (Director and Scribe edits, a claimed
@@ -33,6 +33,10 @@ const (
 	// FramedImageFieldKey holds the media id of the page picture's framed
 	// copy, which hover art prefers to the raw picture.
 	FramedImageFieldKey = "framed_image"
+	// TokenSourceFieldKey holds the media id of the picture the token is cut
+	// from when the player chose one of its own; absent means the token is
+	// cut from the page picture, which stays the profile picture either way.
+	TokenSourceFieldKey = "token_source"
 )
 
 // Token motion values.
@@ -45,7 +49,7 @@ const (
 // numbers and short words, never a place to keep a document on a page.
 const maxTokenFramingBytes = 2048
 
-// tokenFieldKeys are the five keys, in one place so the owner door, the
+// tokenFieldKeys are the token keys, in one place so the owner door, the
 // service check and the hover card agree on which keys are token keys.
 var tokenFieldKeys = map[string]bool{
 	TokenFieldKey:        true,
@@ -53,6 +57,8 @@ var tokenFieldKeys = map[string]bool{
 	TokenMotionFieldKey:  true,
 	TokenFramingFieldKey: true,
 	FramedImageFieldKey:  true,
+	TokenSourceFieldKey:  true,
+	TokenLooksFieldKey:   true,
 }
 
 // TokenMediaKind is what a media id names, from the page's campaign's point of
@@ -83,7 +89,7 @@ type TokenMediaKinds interface {
 // its normalised form.
 //
 // A media key must hold a bare media id (or be cleared). token_loop must name
-// a loop of this campaign; token_image and framed_image must name a picture of
+// a loop of this campaign; token_image, framed_image and token_source must name a picture of
 // this campaign (not a loop, audio, a trashed file or another campaign's).
 // A write that names a loop while the media check is not wired is refused:
 // without it a picture key could be pointed at a video.
@@ -98,13 +104,38 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 		if !carried || (v == nil && oldData[key] == nil) {
 			continue
 		}
-		if key != TokenFramingFieldKey && fieldText(v) == fieldText(oldData[key]) {
+		if key != TokenFramingFieldKey && key != TokenLooksFieldKey && fieldText(v) == fieldText(oldData[key]) {
 			continue
 		}
 		switch key {
 		case TokenMotionFieldKey:
 			if err := checkTokenMotion(v); err != nil {
 				return err
+			}
+		case TokenLooksFieldKey:
+			if v != nil && sameJSON(v, oldData[key]) {
+				continue
+			}
+			norm, ids, err := normaliseTokenLooks(v)
+			if err != nil {
+				return err
+			}
+			if norm == nil {
+				incoming[key] = nil
+			} else {
+				incoming[key] = norm
+			}
+			for _, id := range ids {
+				if kinds == nil {
+					continue
+				}
+				kind, err := kinds.TokenMediaKind(ctx, id, e.CampaignID)
+				if err != nil {
+					return apperror.NewInternal(fmt.Errorf("verifying token media: %w", err))
+				}
+				if kind != TokenMediaPicture {
+					return apperror.NewBadRequest(fmt.Sprintf("%q takes pictures of this campaign", key))
+				}
 			}
 		case TokenFramingFieldKey:
 			if v != nil && sameJSON(v, oldData[key]) {
@@ -136,7 +167,7 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 			switch {
 			case key == TokenLoopFieldKey && kind != TokenMediaLoop:
 				return apperror.NewBadRequest(fmt.Sprintf("%q takes a moving token made for this campaign", key))
-			case (key == FramedImageFieldKey || key == TokenFieldKey) && kind != TokenMediaPicture:
+			case (key == FramedImageFieldKey || key == TokenFieldKey || key == TokenSourceFieldKey) && kind != TokenMediaPicture:
 				// A changed value only: audio, a trashed file, another
 				// campaign's file and a moving token are all "missing" or
 				// "loop" here, and none is a picture of this campaign.
@@ -223,6 +254,9 @@ func checkOwnerTokenField(key string, v any) error {
 		return checkTokenMotion(v)
 	case TokenFramingFieldKey:
 		_, err := NormaliseTokenFraming(v)
+		return err
+	case TokenLooksFieldKey:
+		_, _, err := normaliseTokenLooks(v)
 		return err
 	default:
 		_, err := checkTokenMediaID(key, v)

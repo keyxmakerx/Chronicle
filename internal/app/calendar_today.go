@@ -48,6 +48,9 @@ func readCalendarToday(ctx context.Context, cals calendar.CalendarService, campa
 	out.DayPart = c.DayPart(y, m, d, c.CurrentHour, c.CurrentMinute)
 	for i := range c.Moons {
 		mo := &c.Moons[i]
+		if !c.MoonNamedOn(mo, abs) {
+			continue
+		}
 		out.Moons = append(out.Moons, calendarMoonNow{Name: strings.TrimSpace(mo.Name), Day: mo.CycleDay(abs), Words: mo.PhaseWords(abs)})
 	}
 	events, err := cals.ListEventsForMonth(ctx, c.ID, campaignID, y, m, pv)

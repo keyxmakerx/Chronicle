@@ -8,6 +8,11 @@
  * swapped in under the paste box or inside a connected AI's request. Alpine
  * reads x-data the moment the form arrives and htmx strips a script tag that
  * comes with it, so this loads on sight and init hands the form to Alpine.
+ *
+ * A page answered Yes whose GM-only parts would be lost is skipped unless its
+ * "Replace the text anyway" box is ticked. That box is easy to miss, so the
+ * first Apply while any such page waits only says so and goes to the box;
+ * a second Apply goes ahead and skips them.
  */
 (function () {
   function typing(ev) {
@@ -22,23 +27,51 @@
     return {
       yes: startYes || 0,
       removals: 0,
+      gmHeld: 0,
+      gmWarned: false,
       at: -1,
       init: function () { this.sync(); },
       rows: function () { return Array.prototype.slice.call(this.$root.querySelectorAll('[data-air-row]')); },
       // sync recounts the answers and makes each removal's tick
       // required exactly while that removal is answered Yes.
       sync: function () {
-        var yes = 0, removals = 0;
+        var yes = 0, removals = 0, held = 0;
         this.rows().forEach(function (row) {
           var on = !!row.querySelector('.air-y input:checked');
           var confirm = row.querySelector('[data-air-confirm]');
           if (confirm) { confirm.required = on; }
           var gm = row.hasAttribute('data-air-gm') ? row.querySelector('[data-air-gm-tick]') : null;
           if (on && !(gm && !gm.checked)) { yes++; }
+          if (on && gm && !gm.checked) { held++; }
           if (on && row.dataset.airVerb === 'Remove') { removals++; }
         });
         this.yes = yes;
         this.removals = removals;
+        // A changed set of skipped pages is a new question, asked again.
+        if (held !== this.gmHeld) { this.gmWarned = false; }
+        this.gmHeld = held;
+        if (!held) { this.$root.querySelectorAll('.air-gm.is-asked').forEach(function (g) { g.classList.remove('is-asked'); }); }
+      },
+      // confirmGM holds the first Apply while a page would be skipped for its
+      // GM-only parts, marks those boxes and moves to the first one.
+      confirmGM: function (ev) {
+        if (ev.detail && ev.detail.elt !== this.$root) { return; }
+        this.sync();
+        if (!this.gmHeld || this.gmWarned) { return; }
+        ev.preventDefault();
+        this.gmWarned = true;
+        var first = null;
+        this.rows().forEach(function (row) {
+          var gm = row.hasAttribute('data-air-gm') ? row.querySelector('[data-air-gm-tick]') : null;
+          if (gm && !gm.checked && row.querySelector('.air-y input:checked')) {
+            gm.closest('.air-gm').classList.add('is-asked');
+            if (!first) { first = gm; }
+          }
+        });
+        if (first) {
+          first.closest('[data-air-row]').scrollIntoView({ block: 'center' });
+          first.focus({ preventScroll: true });
+        }
       },
       onChange: function () { this.sync(); },
       answerAll: function (yes) {

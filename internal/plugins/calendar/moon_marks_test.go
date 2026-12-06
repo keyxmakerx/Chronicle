@@ -149,7 +149,7 @@ func TestPlayersKeepOnlyShownMarks(t *testing.T) {
 		{ID: 1, Name: "Umbra", PhaseMode: MoonManual, Marks: []MoonMark{{Day: 1, State: MoonFull, Shown: true}, {Day: 5, State: MoonVanished}}},
 		{ID: 2, Name: "Secret", HiddenFromPlayers: true},
 	}
-	got := filterMoonsForViewer(moons, player)
+	got := filterMoonsForViewer(&Calendar{}, moons, player)
 	if len(got) != 1 || len(got[0].Marks) != 1 || got[0].Marks[0].State != MoonFull {
 		t.Fatalf("player moons = %+v", got)
 	}

@@ -163,9 +163,11 @@
     // from the GM. The server decides what a viewer receives; this widget
     // trusts the response as-is (CLAUDE.md).
     // A moon set by hand is missing from the sky while it is vanished, or
-    // before the first mark this viewer was shown.
+    // before the first mark this viewer was shown; a moon shown only on
+    // revealed days is missing on every other day.
     var today = Math.floor(tCont);
     var astro = (cal.moons || []).filter(function (mo) {
+      if (!SW.revealedOn(cal, mo, today)) return false;
       if (mo.phase_mode !== 'manual') return true;
       var st = SW.handState(cal, mo, today);
       return st && st !== 'vanished';

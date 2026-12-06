@@ -66,6 +66,8 @@ type FieldShown struct {
 	// Label replaces the field's label for a reader, when its own names
 	// storage ("Abilities Data").
 	Label string `json:"label,omitempty"`
+	// Hidden keeps the field out of the read view (a token's media id).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // linkedPage is a link field's target as the viewer may see it.
@@ -92,10 +94,16 @@ func shapeFields(defs []FieldDefinition, data map[string]any, links map[string]l
 	}
 	for _, d := range defs {
 		raw, has := data[d.Key]
+		// Token keys hold media ids: the page's picture and Make token show
+		// the token, so the field list leaves them out.
+		if tokenFieldKeys[d.Key] {
+			out[d.Key] = FieldShown{Hidden: true}
+			continue
+		}
 		// A list stored as JSON text reads as entries or a comma line, never
 		// as the stored text; one that does not parse is shown as stored.
-		if has && isListField(d) {
-			if words, items, ok := readListField(raw); ok {
+		if has {
+			if words, items, ok := readFieldList(d, raw); ok {
 				sh := FieldShown{Text: words, Items: items}
 				if l := listFieldLabel(d); l != strings.TrimSpace(d.Label) {
 					sh.Label = l

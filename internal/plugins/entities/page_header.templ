@@ -22,7 +22,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 	{{
 		isScribe := cc.MemberRole >= campaigns.RoleScribe
 		canRename := CanEditIdentity(cc.MemberRole, entity, userID)
-		claim := headerClaimState(entity, userID, isScribe, claimingEnabled, entityType != nil && isClaimableType(entityType))
+		claim := headerClaimState(entity, userID, isScribe, claimingEnabled, entityType != nil && isClaimableType(entityType), pageCompanionOf(ctx).Tied)
 		hasMenu := canRename || isScribe
 	}}
 	<div class="ph-title" data-page-header>
@@ -32,6 +32,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 			@pagePinMount(cc, entity)
 			@dmOnlyTitleLabel(cc, entity)
 			@claimMarker(cc, entity, claim, ownerName)
+			@companionWord(cc, entity)
 		</div>
 		if hasMenu {
 			<div class="ph-acts">
@@ -100,6 +101,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 			</div>
 		}
 	</div>
+	@companionSlot(cc)
 	@entityPlacesLine(cc, entity)
 	if claim == claimAvailable {
 		<div class="ag-warn" role="alert" data-claim-warn style="margin:-6px 0 12px">
@@ -119,6 +121,14 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 
 // claimMarker is the pill (or Claim button) next to the name.
 templ claimMarker(cc *campaigns.CampaignContext, entity *Entity, state claimPillState, ownerName string) {
+	if text := companionClaimText(pageCompanionOf(ctx), entity.IsOwnedBy(layouts.GetUserID(ctx))); text != "" {
+		// A companion follows its hero's player, so its claim line says whose
+		// companion it is instead of offering a claim.
+		<span class={ "ph-pill", templ.KV("is-yours", state == claimMine), templ.KV("is-claim", state == claimOther) } data-claim-pill data-companion-pill>
+			<i class="fa-solid fa-link"></i>
+			{ text }
+		</span>
+	} else {
 	switch state {
 		case claimMine:
 			<span class="ph-pill is-yours" data-claim-pill><i class="fa-solid fa-circle-check"></i> Yours</span>
@@ -145,6 +155,7 @@ templ claimMarker(cc *campaigns.CampaignContext, entity *Entity, state claimPill
 				><i class="fa-solid fa-user-shield word-ic"></i> <span data-claim-label>Claim character</span></button>
 			</span>
 		}
+	}
 }
 
 // systemImageMount is the image-upload mount a system widget's Change
