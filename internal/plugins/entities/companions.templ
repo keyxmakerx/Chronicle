@@ -1,7 +1,8 @@
-// companions.templ draws the Director's "Companion of…" control on a page's
-// header and the panel it opens. The word is a quiet word, the lightest control
-// weight, because tying a companion is rare and sits beside the page rather than
-// being its main act. The panel loads into #companion-slot; every control is an
+// companions.templ draws the Director's pet control on a page's title line and
+// the panel it opens. It is a quiet word, the lightest control weight, because
+// tying a companion is rare; it sits on the title line, where the eye already
+// is, with a paw and words that say what it does. The panel loads into
+// #companion-slot under the title line; every control is an
 // htmx attribute or an inline handler into Chronicle.PageHeader, so nothing
 // relies on a script inside a swapped fragment.
 
@@ -13,20 +14,33 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-// companionTools is the Director's quiet word and the slot the panel opens in.
-// Players, and pages that cannot be tied, get nothing.
-templ companionTools(cc *campaigns.CampaignContext, entity *Entity) {
+// companionWord is the Director's quiet word on the page's title line: "Give
+// to a hero as a pet…", or "Change or untie pet…" on a page that already is
+// one. Players, and pages that cannot be tied, get nothing.
+templ companionWord(cc *campaigns.CampaignContext, entity *Entity) {
 	if info := pageCompanionOf(ctx); info.CanTie && cc.MemberRole >= campaigns.RoleScribe {
-		<div class="ph-companion" data-companion-tools>
-			<button
-				type="button"
-				class="quiet-word"
-				data-companion-open
-				hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion", cc.Campaign.ID, entity.ID) }
-				hx-target="#companion-slot"
-				hx-swap="innerHTML"
-			>Companion of…</button>
-		</div>
+		<button
+			type="button"
+			class="quiet-word ph-companion-word"
+			data-companion-tools
+			data-companion-open
+			hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion", cc.Campaign.ID, entity.ID) }
+			hx-target="#companion-slot"
+			hx-swap="innerHTML"
+		>
+			<i class="fa-solid fa-paw" aria-hidden="true"></i>
+			if info.Tied {
+				Change or untie pet…
+			} else {
+				Give to a hero as a pet…
+			}
+		</button>
+	}
+}
+
+// companionSlot is where the word's panel opens, just under the title line.
+templ companionSlot(cc *campaigns.CampaignContext) {
+	if info := pageCompanionOf(ctx); info.CanTie && cc.MemberRole >= campaigns.RoleScribe {
 		<div id="companion-slot"></div>
 	}
 }

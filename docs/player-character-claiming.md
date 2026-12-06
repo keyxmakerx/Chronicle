@@ -78,7 +78,7 @@ party and on the home's party block instead of showing as a second hero.
 To tie one (Scribe and up, with the addon on):
 
 1. Open the companion's page (for example Ash, in Creatures).
-2. Under the page name, click the quiet word **Companion of…**.
+2. On the page's title line, click the quiet word **Give to a hero as a pet…** (a paw mark; on a page that already is a pet it reads **Change or untie pet…**).
 3. Type the hero's name and click **Tie** on the right row. The page reloads with
    "Tyne's companion · played by Dana" (the player sees "Your companion, with
    Tyne").

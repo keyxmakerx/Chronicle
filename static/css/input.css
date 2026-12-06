@@ -7757,9 +7757,13 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .ph-claim .btn-primary { display: inline-flex; align-items: center; gap: 7px; }
 .ph-claim .btn-primary.is-loading i { animation: ph-spin .7s linear infinite; }
 .ph-acts { display: flex; align-items: center; gap: 4px; position: relative; }
-/* The Director's quiet "Companion of…" word sits under the title row, and its
-   finder opens in the slot beneath it. */
-.ph-companion { margin: -6px 0 10px; }
+/* The Director's pet word sits on the title line in body text with a dotted
+   underline, so it reads as a control there without becoming a button; its
+   finder opens in the slot under the title line. */
+.ph-companion-word { gap: 0.35rem; min-height: 0; color: var(--color-text-body); text-decoration: underline dotted; text-decoration-color: var(--color-text-muted); white-space: nowrap; }
+.ph-companion-word:hover,
+.ph-companion-word:focus-visible { color: var(--color-accent-link, var(--color-accent)); text-decoration-style: solid; text-decoration-color: currentColor; }
+.ph-companion-word i { font-size: 0.8em; }
 #companion-slot:not(:empty) { margin: 0 0 14px; max-width: 34rem; }
 .ph-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; width: 250px; padding: 6px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-card-bg); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .35); animation: ag-pop var(--dur-standard, 200ms) var(--ease-out, ease-out) both; transform-origin: 90% 0; }
 .ph-more-menu[hidden] { display: none; }
