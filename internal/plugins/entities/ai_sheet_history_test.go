@@ -91,3 +91,40 @@ func TestAISheetHistory(t *testing.T) {
 		})
 	}
 }
+
+// aiHiddenCompanionPages is a hidden page tied as a companion.
+type aiHiddenCompanionPages struct{ aiSheetPages }
+
+func (aiHiddenCompanionPages) CompanionHero(context.Context, string) (string, bool, error) {
+	return "hero", true, nil
+}
+
+// aiUntiedPages is the same page, tied to no hero.
+type aiUntiedPages struct{ aiSheetPages }
+
+func (aiUntiedPages) CompanionHero(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
+// A companion hidden from players after its tie gives its hero's player no
+// sheet history through ownership, even with the players' audience open.
+func TestAISheetHistory_HiddenCompanion(t *testing.T) {
+	owner := "player1"
+	et := &EntityType{ID: 7, Fields: []FieldDefinition{{Key: "hp", Label: "HP"}}}
+	ent := &Entity{ID: "e1", CampaignID: "c1", EntityTypeID: 7, Name: "Grey Wolf", OwnerUserID: &owner, IsPrivate: true}
+	store := &memSheetHistory{access: []SheetHistoryAccess{{Audience: SheetAudiencePlayers}}}
+	store.rows = []SheetHistoryEntry{{ID: 1, EntityID: "e1", CampaignID: "c1", Changes: []SheetFieldChange{{Key: "hp", Old: float64(3), New: float64(2)}}}}
+	role := func(context.Context, string, string) (campaigns.Role, error) { return campaigns.RolePlayer, nil }
+	key := aiplug.Actor{UserID: owner, Role: 1, ReadsOwnNotes: true}
+	rec := aiplug.Record{Fields: map[string]any{"page": "Grey Wolf"}}
+
+	hidden := aiHiddenCompanionPages{aiSheetPages{&stubSvcForPeek{entity: ent, etype: et, canView: true}}}
+	if _, _, err := NewAISheetHistory(hidden, NewSheetHistoryService(store, &recordingWriter{}), role).Answer(context.Background(), "c1", key, rec); err == nil {
+		t.Fatal("a hidden companion's sheet history reached its hero's player")
+	}
+	// The same page, not a companion, is the player's own hero page as before.
+	plain := aiUntiedPages{aiSheetPages{&stubSvcForPeek{entity: ent, etype: et, canView: true}}}
+	if _, _, err := NewAISheetHistory(plain, NewSheetHistoryService(store, &recordingWriter{}), role).Answer(context.Background(), "c1", key, rec); err != nil {
+		t.Fatalf("a hidden page the player owns, not a companion: %v", err)
+	}
+}

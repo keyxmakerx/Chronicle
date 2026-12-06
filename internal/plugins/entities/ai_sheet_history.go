@@ -77,6 +77,18 @@ func (l *AISheetHistory) Answer(ctx context.Context, campaignID string, a aiplug
 		if role, err = l.role(ctx, campaignID, a.UserID); err != nil {
 			return chip, "", err
 		}
+		// A companion hidden from players after its tie keeps its hero's
+		// owner on the row, but that player holds nothing through it until
+		// the page is shown again; a failed lookup counts as a companion.
+		if e.IsOwnedBy(a.UserID) && (e.IsPrivate || e.Visibility == VisibilityCustom) {
+			if c, ok := l.pages.(interface {
+				CompanionHero(ctx context.Context, entityID string) (string, bool, error)
+			}); ok {
+				if _, tied, err := c.CompanionHero(ctx, e.ID); err != nil || tied {
+					return chip, "", aiplug.BadRequestf("the sheet history of %s is not open to this key", aiplug.Quote(e.Name))
+				}
+			}
+		}
 	}
 	et, err := l.pages.GetEntityTypeByID(ctx, e.EntityTypeID)
 	if err != nil {
