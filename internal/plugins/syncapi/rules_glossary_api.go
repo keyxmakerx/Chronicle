@@ -27,6 +27,8 @@ var (
 // a rule reads the same on a Foundry sheet as on a Chronicle page. It is the
 // same raw data/rules-glossary.json the page's rule cards read, and answers
 // an empty list when the system ships none, so the module degrades quietly.
+// Only installed systems are served; a campaign's own uploaded system is not
+// looked up here yet, and its sheets simply show no Rules at hand.
 // GET /api/v1/campaigns/:id/systems/:systemId/rules-glossary
 func (h *APIHandler) GetRulesGlossary(c *echo.Context) error {
 	systemID := c.Param("systemId")
