@@ -157,6 +157,8 @@
 }
 [data-cz-page="annals"] .cb-fact-v { margin-top: 0; font-variant-numeric: tabular-nums; }
 [data-cz-page="annals"] .cb-fact > .era-was { grid-column: 2; }
+/* A list field's entries need the row's full width: label above, entries under. */
+[data-cz-page="annals"] .cb-section > .cb-fact.cb-fact.cb-fact-stack { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 @media (max-width: 480px) {
   [data-cz-page="annals"] .cb-section > .cb-fact.cb-fact { grid-template-columns: minmax(0, 6rem) minmax(0, 1fr); }
 }
