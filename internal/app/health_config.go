@@ -35,6 +35,12 @@ func StartupHealthCheckConfig(cfg *config.Config) database.HealthCheckConfig {
 		DBHost:     cfg.Database.Host,
 		DBUser:     cfg.Database.User,
 		DBName:     cfg.Database.Name,
+		// Uploads and installed game systems share MEDIA_PATH; backups go
+		// to BACKUP_DIR. The database's own volume is in its container.
+		DiskPaths: []database.DiskPath{
+			{Label: "uploads and game systems", Path: cfg.Upload.MediaPath},
+			{Label: "backups", Path: cfg.BackupDir, Backups: true},
+		},
 		SmokeTests: []database.SmokeTest{
 			campaigns.ScanSmokeTest(),
 		},
