@@ -7364,13 +7364,20 @@ func (a *App) RegisterRoutes() {
 		}
 	}
 	// Every character category gets Stance and True stance once per site
-	// (stance_fields.go). Best-effort, never blocks startup.
+	// (stance_fields.go). Detached: a new GM-only field reindexes every page
+	// in the category's search, which must not hold up serving after a deploy.
+	// The marker is still written only after the whole sweep succeeds.
 	if se, ok := entityService.(stanceFieldEnsurer); ok {
-		if n, err := addStanceFieldsOnce(context.Background(), settingsRepo, se); err != nil {
-			slog.Error("entities: stance field reconcile failed", slog.Any("error", err))
-		} else if n > 0 {
-			slog.Info("entities: stance field reconcile added fields", slog.Int("categories", n))
-		}
+		go func() {
+			n, err := addStanceFieldsOnce(a.ShutdownCtx, settingsRepo, se)
+			if err != nil {
+				slog.Error("entities: stance field reconcile failed", slog.Any("error", err), slog.Int("categories", n))
+				return
+			}
+			if n > 0 {
+				slog.Info("entities: stance field reconcile added fields", slog.Int("categories", n))
+			}
+		}()
 	}
 
 	// Quest sheets and notice boards. Cross-plugin lookups go through the

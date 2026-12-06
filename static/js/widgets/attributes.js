@@ -386,7 +386,8 @@ Chronicle.register('attributes', {
     // stancePair returns the two field definitions when the page has both a
     // stance (what players believe) and the GM's true stance, so they are
     // drawn as one row. An era version keeps the plain rows: its marks work
-    // per field.
+    // per field. An owner's own stance field of another type keeps its row,
+    // since the pair draws selects.
     function stancePair() {
       if (config.era) return null;
       var s = null, t = null;
@@ -394,7 +395,8 @@ Chronicle.register('attributes', {
         if (f.key === 'stance') s = f;
         if (f.key === 'stance_truth') t = f;
       });
-      return s && t ? { stance: s, truth: t } : null;
+      if (!s || !t || s.type !== 'select' || t.type !== 'select') return null;
+      return { stance: s, truth: t };
     }
 
     // revealStance sets the stance players believe to the true one. A patch
