@@ -300,8 +300,8 @@ test('with no reading for the day, or no answer, the current weather stays', asy
 });
 
 test('weather saved on the shown day replaces the reading without a reload', async () => {
-  let saved = [];
-  const env = loadSky({ apiFetch: () => reply(saved) });
+  let saved = [], fail = false;
+  const env = loadSky({ apiFetch: () => (fail ? reply({ error: 'calendar_rebuilding' }, false) : reply(saved)) });
   const { d, sky } = dock(env, { campaignId: 'c-1', calendarId: 'cal-1', cal: WITH_CURRENT });
   await settle();
   assert.match(sky.getAttribute('aria-label'), /Clear skies/);
@@ -310,6 +310,11 @@ test('weather saved on the shown day replaces the reading without a reload', asy
   saved = [{ year: 1491, month: 1, day: 14, preset_id: 'dust-wall', preset_label: 'Dust Wall', source: 'manual' }];
   await settle();
   assert.match(sky.getAttribute('aria-label'), /Clear skies/);
+  d.refreshWeather();
+  await settle();
+  assert.match(sky.getAttribute('aria-label'), /Dust Wall/);
+  // A read that fails keeps the reading the sky already shows.
+  fail = true;
   d.refreshWeather();
   await settle();
   assert.match(sky.getAttribute('aria-label'), /Dust Wall/);
