@@ -160,8 +160,8 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 									<div class={ entityColSpan(col.Width) } data-page-col>
 										for _, block := range col.Blocks {
 											@entityBlock(block, cc, entity, entityType, showAttributes, csrfToken)
-											if block.Type == "title" && tagsFollowTitle(entityType) {
-												@blockTags(cc, entity, csrfToken)
+											if block.ID != "" && block.ID == tagsAfterBlock(entityType) {
+												@entityBlock(autoTagsBlock(block), cc, entity, entityType, showAttributes, csrfToken)
 											}
 										}
 									</div>

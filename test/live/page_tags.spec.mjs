@@ -1,6 +1,6 @@
 // page_tags.spec.mjs — a page's tags can be seen and changed on the page
 // whatever its category's layout places: a layout with no Tags box (every
-// category a new campaign starts with) draws them under the title. The owner
+// category made from the presets) draws them under the title. The owner
 // tags a page there, and the tag is on the page after a reload, for the
 // owner and for a player.
 //

@@ -144,13 +144,36 @@ func layoutPlacesBlock(layout EntityTypeLayout, blockType string) bool {
 	return strings.Contains(string(raw), `"type":`+string(needle))
 }
 
-// tagsFollowTitle reports whether a layout page draws its tags under the
-// title although its layout places no Tags block. Most stored layouts were
-// made before new categories carried one, and the page editor offers no other
-// way to tag a page, so without this a page's tags are neither seen nor
-// changeable. A layout that places Tags anywhere keeps it where it is.
-func tagsFollowTitle(et *EntityType) bool {
-	return et != nil && !layoutPlacesBlock(et.Layout, "tags")
+// tagsAfterBlock is the id of the title block a layout page draws its tags
+// right after, or "" when the layout places a Tags block itself. Most stored
+// layouts were made before new categories carried one, and the page editor
+// offers no other way to tag a page, so without this a page's tags are
+// neither seen nor changeable. Only the first top-level title counts, so a
+// page never shows two pickers.
+func tagsAfterBlock(et *EntityType) string {
+	if et == nil || layoutPlacesBlock(et.Layout, "tags") {
+		return ""
+	}
+	for _, row := range et.Layout.Rows {
+		for _, col := range row.Columns {
+			for _, b := range col.Blocks {
+				if b.Type == "title" {
+					return b.ID
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// autoTagsBlock is the Tags block drawn after a title: it takes the title's
+// visibility, so a title hidden from players hides its tags too.
+func autoTagsBlock(title TemplateBlock) TemplateBlock {
+	b := TemplateBlock{ID: title.ID + "-tags", Type: "tags"}
+	if v, ok := title.Config["visibility"]; ok {
+		b.Config = map[string]any{"visibility": v}
+	}
+	return b
 }
 
 // autoCharacterPanel reports whether a page shows the items-and-money panel
