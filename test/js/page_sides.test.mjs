@@ -36,3 +36,18 @@ for (const c of cases) {
     assert.equal(load().stickTop(c.colH, c.viewH), c.top);
   });
 }
+
+// A row folded to one column (narrow page area, or beside a docked sidebar)
+// stacks its columns at one left edge; sticking one there slides it over the
+// others, so only columns at distinct left edges may stick.
+const layouts = [
+  { name: 'two columns side by side', lefts: [280, 860], side: true },
+  { name: 'three columns side by side', lefts: [280, 560, 840], side: true },
+  { name: 'row folded to one column', lefts: [280, 280], side: false },
+  { name: 'sub-pixel stacked columns', lefts: [280.2, 280.6], side: false },
+];
+for (const c of layouts) {
+  test(c.name, () => {
+    assert.equal(load().sideBySide(c.lefts), c.side);
+  });
+}
