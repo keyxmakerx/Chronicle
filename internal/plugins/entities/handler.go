@@ -2523,6 +2523,11 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 		"shown": h.shownFields(c.Request().Context(), cc.Campaign.ID, entity, effectiveFields, visible,
 			restrictedKeys(canSeeGM, isOwner, et.Fields, effectiveFields), int(cc.VisibilityRole()), userID, canSeeGM),
 	}
+	// The token's own picture goes out as a link the Hero stage can load to
+	// reframe it; only when the viewer was sent the key at all.
+	if src, ok := visible[TokenSourceFieldKey].(string); ok && src != "" {
+		response["token_source_url"] = layouts.MediaURL(c.Request().Context(), src)
+	}
 	if cal := h.dateFieldCalendar(c.Request().Context(), cc.Campaign.ID, effectiveFields); cal != nil {
 		response["dateBook"] = cal
 	}

@@ -33,6 +33,10 @@ const (
 	// FramedImageFieldKey holds the media id of the page picture's framed
 	// copy, which hover art prefers to the raw picture.
 	FramedImageFieldKey = "framed_image"
+	// TokenSourceFieldKey holds the media id of the picture the token is cut
+	// from when the player chose one of its own; absent means the token is
+	// cut from the page picture, which stays the profile picture either way.
+	TokenSourceFieldKey = "token_source"
 )
 
 // Token motion values.
@@ -45,7 +49,7 @@ const (
 // numbers and short words, never a place to keep a document on a page.
 const maxTokenFramingBytes = 2048
 
-// tokenFieldKeys are the five keys, in one place so the owner door, the
+// tokenFieldKeys are the token keys, in one place so the owner door, the
 // service check and the hover card agree on which keys are token keys.
 var tokenFieldKeys = map[string]bool{
 	TokenFieldKey:        true,
@@ -53,6 +57,7 @@ var tokenFieldKeys = map[string]bool{
 	TokenMotionFieldKey:  true,
 	TokenFramingFieldKey: true,
 	FramedImageFieldKey:  true,
+	TokenSourceFieldKey:  true,
 }
 
 // TokenMediaKind is what a media id names, from the page's campaign's point of
@@ -83,7 +88,7 @@ type TokenMediaKinds interface {
 // its normalised form.
 //
 // A media key must hold a bare media id (or be cleared). token_loop must name
-// a loop of this campaign; token_image and framed_image must name a picture of
+// a loop of this campaign; token_image, framed_image and token_source must name a picture of
 // this campaign (not a loop, audio, a trashed file or another campaign's).
 // A write that names a loop while the media check is not wired is refused:
 // without it a picture key could be pointed at a video.
@@ -136,7 +141,7 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 			switch {
 			case key == TokenLoopFieldKey && kind != TokenMediaLoop:
 				return apperror.NewBadRequest(fmt.Sprintf("%q takes a moving token made for this campaign", key))
-			case (key == FramedImageFieldKey || key == TokenFieldKey) && kind != TokenMediaPicture:
+			case (key == FramedImageFieldKey || key == TokenFieldKey || key == TokenSourceFieldKey) && kind != TokenMediaPicture:
 				// A changed value only: audio, a trashed file, another
 				// campaign's file and a moving token are all "missing" or
 				// "loop" here, and none is a picture of this campaign.

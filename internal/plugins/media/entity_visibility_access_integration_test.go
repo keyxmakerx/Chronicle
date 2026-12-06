@@ -503,14 +503,15 @@ func TestADR058Integration_ReferenceLookupError_Denies(t *testing.T) {
 	mustDeny(t, accessErr(h.checkMediaAccess(c, file, false, "")), "[real DB, connection closed] reference lookup failure must deny, not grant via membership")
 }
 
-// A file a page names in token_loop, token_image or framed_image is a file that
+// A file a page names in token_loop, token_image, framed_image or
+// token_source is a file that
 // page shows, so a player who cannot open the page cannot open the file, and
 // the reference reaches both lookups.
 func TestADR058Integration_TokenKeyReference_PlayerDenied(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test requires a database; skipped under -short")
 	}
-	for _, key := range []string{"token_loop", "token_image", "framed_image"} {
+	for _, key := range []string{"token_loop", "token_image", "framed_image", "token_source"} {
 		t.Run(key, func(t *testing.T) {
 			db := newADR058ScratchDB(t)
 			campaignID, owner := seedADR058Campaign(t, db)
