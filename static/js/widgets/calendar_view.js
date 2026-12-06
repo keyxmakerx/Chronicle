@@ -524,6 +524,16 @@
     return out;
   }
 
+  // One week a month off: the availability API's monthly cadences, every
+  // week except days 1-7, 8-14, 15-21, 22-28 or the month's last seven
+  // (availability_cadence.go).
+  var SKIP_WEEKS = [[11, '1st'], [12, '2nd'], [13, '3rd'], [14, '4th'], [15, 'Last']];
+  function isSkipCadence(v) { return v >= 11 && v <= 15; }
+  function skipWeekWords(v) {
+    return { 11: 'the 1st week (the 1st to the 7th)', 12: 'the 2nd week (the 8th to the 14th)', 13: 'the 3rd week (the 15th to the 21st)',
+      14: 'the 4th week (the 22nd to the 28th)', 15: 'the last seven days' }[v] || '';
+  }
+
   // The Sundays that name the two alternating weeks, from the week holding
   // iso: { 1: week A's, 2: week B's }, whichever comes first. Weeks are
   // counted from Sunday 1970-01-04, as the server's WeekCadenceFor counts
@@ -4830,7 +4840,15 @@
         var segs = blocks.filter(function (b) { return b.dayOfWeek === dw; }).map(function (b) { return [b.startMinute, b.endMinute]; });
         return '<div class="fr"><span class="nm">' + names[i] + '</span>' + self._lineHTML(segs) + '</div>';
       }).join('') + '</div><div class="fticks" aria-hidden="true"><span>12am</span><span>6am</span><span>noon</span><span>6pm</span><span>12am</span></div>' +
-        (mine.tz ? '<p class="fnote">Repeats every week, in ' + esc(mine.tz.replace(/_/g, ' ')) + ' time.</p>' : '');
+        (mine.tz ? '<p class="fnote">' + esc(this._repeatWords(blocks)) + ', in ' + esc(mine.tz.replace(/_/g, ' ')) + ' time.</p>' : '');
+    },
+
+    // How a member's weekly hours repeat, in words.
+    _repeatWords: function (blocks) {
+      var skip = 0, alt = false;
+      blocks.forEach(function (b) { if (isSkipCadence(b.weekCadence)) skip = b.weekCadence; else if (b.weekCadence === 1 || b.weekCadence === 2) alt = true; });
+      if (skip) return 'Repeats every week except ' + skipWeekWords(skip) + ' of each month';
+      return alt ? 'Two weeks that take turns' : 'Repeats every week';
     },
 
     // --------------------------------------------------------------
@@ -4960,11 +4978,14 @@
     // '' | available | preferred, the Availability page's layers at the same
     // one-hour grain. Alternating mode paints grids 1 and 2; otherwise
     // grid 0. Every-week hours in a member who also has alternating ones
-    // apply on both weeks, so they are painted into both.
+    // apply on both weeks, so they are painted into both. One week a month
+    // off paints grid 0 too and saves it with the monthly cadence.
     _plLoadGrid: function () {
       var mine = this.mine || {}, grids = { 0: emptyWeekGrid(), 1: emptyWeekGrid(), 2: emptyWeekGrid() };
       var blocks = mine.blocks || [];
       var alt = blocks.some(function (b) { return b.weekCadence === 1 || b.weekCadence === 2; });
+      var skip = 0;
+      blocks.forEach(function (b) { if (isSkipCadence(b.weekCadence)) skip = b.weekCadence; });
       blocks.forEach(function (b) {
         var cad = b.weekCadence === 1 || b.weekCadence === 2 ? b.weekCadence : 0;
         var targets = alt && cad === 0 ? [1, 2] : [cad];
@@ -4974,27 +4995,30 @@
         });
       });
       this._plGrids = grids;
-      this._plAlt = alt;
+      this._plMode = alt ? 'alt' : skip ? 'month' : 'week';
+      this._plSkip = skip || 12;
       this._plTool = this._plTool || 'available';
       this._plDirty = false;
     },
 
     _plBlocks: function () {
       var g = this._plGrids;
-      return this._plAlt ? weekGridBlocks(g[1], 1).concat(weekGridBlocks(g[2], 2)) : weekGridBlocks(g[0], 0);
+      if (this._plMode === 'alt') return weekGridBlocks(g[1], 1).concat(weekGridBlocks(g[2], 2));
+      return weekGridBlocks(g[0], this._plMode === 'month' ? this._plSkip : 0);
     },
 
     // Switching to alternating weeks starts both weeks from the usual
     // hours; switching back keeps the first week's hours as the usual ones.
-    _plSetAlt: function (on) {
-      if (on === this._plAlt) return;
+    // Every week and one week a month off share the one usual week.
+    _plSetMode: function (mode) {
+      if (mode === this._plMode) return;
       var g = this._plGrids;
-      if (on) {
+      if (mode === 'alt') {
         if (weekGridEmpty(g[1]) && weekGridEmpty(g[2])) { g[1] = copyWeekGrid(g[0]); g[2] = copyWeekGrid(g[0]); }
-      } else if (weekGridEmpty(g[0])) {
+      } else if (this._plMode === 'alt' && weekGridEmpty(g[0])) {
         g[0] = copyWeekGrid(g[1]);
       }
-      this._plAlt = on;
+      this._plMode = mode;
       this._plDirty = true;
       this._plStatus = '';
       this.refreshPlanner();
@@ -5019,14 +5043,18 @@
 
     _plMineHTML: function () {
       if (!this._plGrids) return '<section class="dsec"><p class="none">Loading your hours…</p></section>';
-      var self = this, zone = (this.mine && this.mine.tz) || browserZone() || '', alt = this._plAlt;
+      var self = this, zone = (this.mine && this.mine.tz) || browserZone() || '', mode = this._plMode, alt = mode === 'alt';
       var tools = [['available', 'Free'], ['preferred', 'Best'], ['', 'Clear']];
       var inZone = zone ? ', in ' + esc(zone.replace(/_/g, ' ')) + ' time' : '';
       var h = '<section class="dsec"><h4>Your hours</h4>' + this._zoneAskHTML() +
         '<div class="rseg plalt" role="group" aria-label="How your hours repeat">' +
-          '<button type="button" data-pl-alt="0" aria-pressed="' + !alt + '">Same every week</button>' +
-          '<button type="button" data-pl-alt="1" aria-pressed="' + alt + '">Alternating weeks</button></div>' +
-        '<p class="dnote">' + (alt ? 'Paint each of the two weeks. They take turns, every other week' : 'Drag across the hours you can usually play. They repeat every week') + inZone + '.</p>' +
+          '<button type="button" data-pl-mode="week" aria-pressed="' + (mode === 'week') + '">Same every week</button>' +
+          '<button type="button" data-pl-mode="alt" aria-pressed="' + alt + '">Alternating weeks</button>' +
+          '<button type="button" data-pl-mode="month" aria-pressed="' + (mode === 'month') + '">One week a month off</button></div>' +
+        (mode === 'month' ? this._plSkipHTML() : '') +
+        '<p class="dnote">' + (alt ? 'Paint each of the two weeks. They take turns, every other week' :
+          mode === 'month' ? 'Drag across the hours you can usually play. They repeat every week except ' + esc(skipWeekWords(this._plSkip)) + ' of each month' :
+          'Drag across the hours you can usually play. They repeat every week') + inZone + '.</p>' +
         '<div class="rseg pltools" role="group" aria-label="Paint">' + tools.map(function (t) {
           return '<button type="button" data-pl-tool="' + t[0] + '" aria-pressed="' + (self._plTool === t[0]) + '"><span class="plsw ' + (t[0] || 'none') + '"></span>' + t[1] + '</button>';
         }).join('') + '</div>';
@@ -5043,6 +5071,21 @@
       h += '<div class="plsave"><button type="button" class="btn primary" data-pl-save' + (this._plDirty ? '' : ' disabled') + '>Save my hours</button><span class="plstat" role="status">' + esc(this._plStatus || '') + '</span></div>';
       h += '<p class="dnote">A day that’s different, or a day you can’t play: open that day in the calendar.</p></section>';
       h += '<section class="dsec">' + this._awayHTML() + '</section>';
+      return h;
+    },
+
+    // Which week of the month the member is away, with the next real dates
+    // it leaves out (from the server, which skips the same ones).
+    _plSkipHTML: function () {
+      var self = this, next = null;
+      ((this.mine && this.mine.skipWeeks) || []).forEach(function (w) { if (w.cadence === self._plSkip) next = w; });
+      var h = '<div class="rseg plskip" role="group" aria-label="Which week of the month you’re away">' + SKIP_WEEKS.map(function (w) {
+        return '<button type="button" data-pl-skip="' + w[0] + '" aria-pressed="' + (self._plSkip === w[0]) + '">' + w[1] + '</button>';
+      }).join('') + '</div>';
+      if (next && next.from) {
+        var a = realDateWords(next.from), b = realDateWords(next.to);
+        h += '<p class="dnote plnext">Next week off: ' + esc(a) + (next.to !== next.from ? ' to ' + esc(b) : '') + '.</p>';
+      }
       return h;
     },
 
@@ -5107,8 +5150,14 @@
       if (tab) { this._plPaint = tab.dataset.plTab === 'mine'; this.refreshPlanner(); return; }
       var tool = t.closest('[data-pl-tool]');
       if (tool) { this._plTool = tool.dataset.plTool; this.refreshPlanner(); return; }
-      var alt = t.closest('[data-pl-alt]');
-      if (alt) { this._plSetAlt(alt.dataset.plAlt === '1'); return; }
+      var mode = t.closest('[data-pl-mode]');
+      if (mode) { this._plSetMode(mode.dataset.plMode); return; }
+      var skip = t.closest('[data-pl-skip]');
+      if (skip) {
+        var v = +skip.dataset.plSkip;
+        if (v !== this._plSkip) { this._plSkip = v; this._plDirty = true; this._plStatus = ''; this.refreshPlanner(); }
+        return;
+      }
       if (t.closest('[data-pl-save]')) { this._plSave(t.closest('[data-pl-save]')); return; }
       var wk = t.closest('[data-pl-week]');
       if (wk) {

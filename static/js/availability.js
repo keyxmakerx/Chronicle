@@ -198,6 +198,10 @@
     this.grids = [[], [], []];
     this.cadence = 0;
     this.cadenceLabels = { 1: '', 2: '' };   // YYYY-MM-DD, filled by loadMine
+    // A monthly cadence (11-15, one week a month off) the every-week layer
+    // was saved with in the calendar's planner. Kept on save, so painting
+    // here never quietly turns it back into every week.
+    this.skipWeek = 0;
     this.answered = true;                    // until told otherwise; see loadMine
     this.grid = [];
     this.tool = STATE_AVAIL;
@@ -429,8 +433,10 @@
     var note = $('[data-avail-note]', this.root);
     if (!note) return;
     if (this.cadence === 0) {
-      note.textContent = 'Click or drag to paint the hours you can play. This repeats every week. ' +
-        'Times are in your timezone.';
+      var skip = { 11: '1st', 12: '2nd', 13: '3rd', 14: '4th', 15: 'last' }[this.skipWeek];
+      note.textContent = 'Click or drag to paint the hours you can play. ' +
+        (skip ? 'This repeats every week except the ' + skip + ' week of each month (change that in the calendar’s Who’s free). '
+          : 'This repeats every week. ') + 'Times are in your timezone.';
       return;
     }
     var label = prettyDate(this.cadenceLabels[this.cadence]);
@@ -480,6 +486,7 @@
         (data.blocks || []).forEach(function (b) {
           var col = DISPLAY_DOW.indexOf(b.dayOfWeek);
           if (col < 0) return;
+          if (b.weekCadence >= 11 && b.weekCadence <= 15) self.skipWeek = b.weekCadence;
           var layer = self.grids[b.weekCadence === 1 || b.weekCadence === 2 ? b.weekCadence : 0];
           for (var h = Math.floor(b.startMinute / 60); h < Math.ceil(b.endMinute / 60) && h < HOURS; h++) {
             if (h < HOURS) layer[col][h] = b.state;
@@ -532,7 +539,7 @@
           if (run) {
             blocks.push({
               dayOfWeek: dow, startMinute: run.start * 60, endMinute: run.end * 60,
-              state: run.state, weekCadence: layer
+              state: run.state, weekCadence: layer === 0 ? (this.skipWeek || 0) : layer
             });
           }
           run = st ? { state: st, start: h, end: h + 1 } : null;
