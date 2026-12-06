@@ -392,7 +392,9 @@
     var self = this;
     host.innerHTML = '';
     var opts = [[0, 'Every week']];
-    if (this.cadenceLabels[1] && this.cadenceLabels[2]) {
+    // A week a month off and alternating weeks are one choice or the
+    // other, as in the calendar's planner, so neither can quietly undo the other.
+    if (this.cadenceLabels[1] && this.cadenceLabels[2] && !this.skipWeek) {
       opts.push([1, 'Week of ' + prettyDate(this.cadenceLabels[1])]);
       opts.push([2, 'Week of ' + prettyDate(this.cadenceLabels[2])]);
     }

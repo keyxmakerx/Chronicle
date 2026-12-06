@@ -72,9 +72,10 @@ func daysInMonth(y int, m time.Month) int {
 }
 
 // NextSkippedWeek is the first and last date of the next stretch, on or after
-// from (so a stretch already under way starts at from), that the monthly cadence v leaves out, so the picker can say "next:
-// 8 to 14 January" rather than leave the member to work out what "the 2nd
-// week" means. Both are zero for a cadence that is not monthly.
+// from, that the monthly cadence v leaves out (a stretch already under way
+// starts at from). The picker shows it as "next: 8 to 14 Jan" so the member
+// need not work out what "the 2nd week" means. Both are zero for a cadence
+// that is not monthly.
 func NextSkippedWeek(v int, from timeutil.CivilDate) (first, last timeutil.CivilDate) {
 	if !isMonthlyCadence(v) {
 		return
