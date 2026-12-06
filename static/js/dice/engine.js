@@ -2635,6 +2635,19 @@ var SKIPHOLD = 3000;
 function stop(host) { if (host && host._chronicleDice) { var old = host._chronicleDice; host._chronicleDice = null; old.cancel(); } }
 // Resolves once three.js and cannon-es are loaded, so a caller can wait for every file a roll needs.
 function ready() { return libs().then(function () {}); }
+// Controls a press may be meant for. The dice sit over the whole page with no pointer events, so a
+// press on one of these is someone carrying on (following a link to another page, opening a menu),
+// and skipping their dice for it would cut the throw short under them.
+var PRESS_TARGETS = 'a[href],button,input,select,textarea,label,summary,[contenteditable]:not([contenteditable="false"]),' +
+  '[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="option"],[role="checkbox"],[role="switch"]';
+// Whether a press asks the dice to skip: a press on the page itself, or Escape, Space or Enter
+// with no control focused. Typing, shortcuts and moving around the page never count.
+function meantForDice(e) {
+  var t = e.target, el = t && t.nodeType === 1 ? t : null;
+  if (el && (el.isContentEditable || (el.closest && el.closest(PRESS_TARGETS)))) return false;
+  if (e.type !== 'keydown') return true;
+  return !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter');
+}
 function roll(o) {
   var host = o.host || document.body, fixed = !o.host;
   return libs().then(function (L) {
@@ -2695,10 +2708,9 @@ function throwOn(T, C, st, host, qp, o) {
     var t0 = performance.now(), last = t0, phase = o.still ? 'land' : 'throw', holdUntil = 0, skip = !!o.still, dismiss = false, raf = 0, ended = false, qs = new T.Quaternion();
     var times = [], lastChange = 0, frames = 0, stepped = [], allT = 0, allN = 0;
     // A press skips the animations, not the result: the dice stay a few seconds with their numbers
-    // lit so everyone can read them, and a second press once they rest clears them. Typing in a
-    // field never counts as a press.
+    // lit so everyone can read them, and a second press once they rest clears them.
     function onSkip(e) {
-      var t = e.target; if (e.type === 'keydown' && t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (!meantForDice(e)) return;
       if (skip && phase === 'hold') dismiss = true;
       skip = true;
     }
