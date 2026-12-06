@@ -47,6 +47,15 @@ type partyHero struct {
 	Player string
 	// You marks the viewer's own hero.
 	You bool
+	// Companions are the pages tied to the hero the viewer may see, worded
+	// "Ash, Tyne’s companion". They are not heroes and are not counted.
+	Companions []partyCompanion
+}
+
+// partyCompanion is one companion chip under a hero's row.
+type partyCompanion struct {
+	Text string
+	Href string
 }
 
 // partyView is what the block draws.
@@ -143,6 +152,12 @@ func buildParty(campaignID string, members []CastMember, types map[int]*EntityTy
 		}
 		if level != "" {
 			h.Level = "Level " + level
+		}
+		for _, comp := range m.Companions {
+			h.Companions = append(h.Companions, partyCompanion{
+				Text: companionChipText(e.Name, comp),
+				Href: "/campaigns/" + campaignID + "/entities/" + comp.ID,
+			})
 		}
 		view.Heroes = append(view.Heroes, h)
 	}
