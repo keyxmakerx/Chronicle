@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -741,16 +742,19 @@ func (s *mapService) CreateMarker(ctx context.Context, input CreateMarkerInput) 
 		mk.LinkedMapName = linkedMap.Name
 	}
 	if err := s.repo.CreateMarker(ctx, mk); err != nil {
+		if errors.Is(err, ErrPartyTaken) {
+			return nil, partyTakenErr()
+		}
 		return nil, fmt.Errorf("create marker: %w", err)
 	}
 	s.events.PublishMarkerEvent("created", s.campaignForMap(ctx, mk.MapID), mk)
 	return mk, nil
 }
 
-// checkOneParty refuses a second party pin on a map. Every pin counts, hidden
-// ones too, so the rule holds whoever is placing it; except is the pin being
-// changed. Two saves at the same instant could both pass: the rule keeps the
-// map readable, it guards nothing secret.
+// checkOneParty refuses a second party pin on a map before any other work.
+// Every pin counts, hidden ones too, so the rule holds whoever is placing it;
+// except is the pin being changed. The strict guard is the repository's
+// locked write (ErrPartyTaken); this answers the common case early.
 func (s *mapService) checkOneParty(ctx context.Context, mapID, except string) error {
 	all, err := s.repo.ListMarkers(ctx, mapID, permissions.RoleOwner, "")
 	if err != nil {
@@ -758,10 +762,16 @@ func (s *mapService) checkOneParty(ctx context.Context, mapID, except string) er
 	}
 	for _, m := range all {
 		if m.ID != except && m.PinCategory != nil && *m.PinCategory == partyKind {
-			return apperror.NewValidation("this map already has the party pin; move that one instead")
+			return partyTakenErr()
 		}
 	}
 	return nil
+}
+
+// partyTakenErr is the answer to a second party pin, from the early check
+// or from the repository's locked one.
+func partyTakenErr() error {
+	return apperror.NewValidation("this map already has the party pin; move that one instead")
 }
 
 // kindLook is a kind's colour as this map shows it (renamed and recoloured in
@@ -887,6 +897,9 @@ func (s *mapService) UpdateMarker(ctx context.Context, id string, input UpdateMa
 	mk.FoundryID = input.FoundryID.Ptr(mk.FoundryID)
 
 	if err := s.repo.UpdateMarker(ctx, mk); err != nil {
+		if errors.Is(err, ErrPartyTaken) {
+			return partyTakenErr()
+		}
 		return fmt.Errorf("update marker: %w", err)
 	}
 	s.events.PublishMarkerEvent("updated", s.campaignForMap(ctx, mk.MapID), mk)

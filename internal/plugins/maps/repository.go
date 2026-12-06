@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -214,17 +215,61 @@ func scanMarker(scanner interface{ Scan(...any) error }) (*Marker, error) {
 	return mk, err
 }
 
-// CreateMarker inserts a new marker.
+// ErrPartyTaken is returned by CreateMarker and UpdateMarker when a party pin
+// would be the map's second.
+var ErrPartyTaken = errors.New("map already has a party pin")
+
+// CreateMarker inserts a new marker. A party pin is written under a lock on
+// its map row (see writeMarker), so two at once cannot both be the party.
 func (r *mapRepo) CreateMarker(ctx context.Context, mk *Marker) error {
-	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO map_markers (id, map_id, name, description,
-		        x, y, icon, color, pin_category, entity_id, linked_map_id, visibility, visibility_rules, created_by, foundry_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		mk.ID, mk.MapID, mk.Name, mk.Description,
-		mk.X, mk.Y, mk.Icon, mk.Color, mk.PinCategory, mk.EntityID, mk.LinkedMapID, mk.Visibility,
-		mk.VisibilityRules, mk.CreatedBy, mk.FoundryID,
-	)
-	return err
+	return r.writeMarker(ctx, mk, func(ex sqlExec) error {
+		_, err := ex.ExecContext(ctx,
+			`INSERT INTO map_markers (id, map_id, name, description,
+			        x, y, icon, color, pin_category, entity_id, linked_map_id, visibility, visibility_rules, created_by, foundry_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			mk.ID, mk.MapID, mk.Name, mk.Description,
+			mk.X, mk.Y, mk.Icon, mk.Color, mk.PinCategory, mk.EntityID, mk.LinkedMapID, mk.Visibility,
+			mk.VisibilityRules, mk.CreatedBy, mk.FoundryID,
+		)
+		return err
+	})
+}
+
+// sqlExec is what a marker write needs from the database or a transaction.
+type sqlExec interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// writeMarker runs write directly, or, for a party pin, inside a transaction
+// that first locks the map row and checks no other pin on it is the party.
+// The lock serialises party writes per map, so the one-party rule holds
+// under concurrent saves without a unique index.
+func (r *mapRepo) writeMarker(ctx context.Context, mk *Marker, write func(sqlExec) error) error {
+	if mk.PinCategory == nil || *mk.PinCategory != "party" {
+		return write(r.db)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var locked string
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM maps WHERE id = ? FOR UPDATE`, mk.MapID).Scan(&locked); err != nil {
+		return err
+	}
+	var others int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM map_markers WHERE map_id = ? AND pin_category = 'party' AND id <> ?`,
+		mk.MapID, mk.ID).Scan(&others); err != nil {
+		return err
+	}
+	if others > 0 {
+		return ErrPartyTaken
+	}
+	if err := write(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GetMarker returns a single marker by ID.
@@ -237,7 +282,13 @@ func (r *mapRepo) GetMarker(ctx context.Context, id string) (*Marker, error) {
 
 // UpdateMarker modifies an existing marker.
 func (r *mapRepo) UpdateMarker(ctx context.Context, mk *Marker) error {
-	_, err := r.db.ExecContext(ctx,
+	return r.writeMarker(ctx, mk, func(ex sqlExec) error {
+		return r.updateMarkerRow(ctx, ex, mk)
+	})
+}
+
+func (r *mapRepo) updateMarkerRow(ctx context.Context, ex sqlExec, mk *Marker) error {
+	_, err := ex.ExecContext(ctx,
 		`UPDATE map_markers SET name = ?, description = ?,
 		        x = ?, y = ?, icon = ?, color = ?, pin_category = ?,
 		        entity_id = ?, linked_map_id = ?, visibility = ?, visibility_rules = ?,
