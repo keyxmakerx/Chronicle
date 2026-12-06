@@ -7710,6 +7710,16 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .ag-pick .chev { margin-left: auto; font-size: 10px; color: var(--color-text-muted); transition: transform var(--dur-standard, 200ms) var(--ease-out, ease-out); }
 .ag-pick[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .ag-src { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; background: var(--color-bg-tertiary); color: var(--color-text-secondary); font-size: 10.5px; font-weight: 500; white-space: nowrap; }
+/* Stance row (attributes widget): the GM's truth beside what players see.
+   The amber mark is the Director's; the words stay in the normal ink. */
+.ag-truth { color: var(--color-text-secondary); white-space: nowrap; }
+.ag-truth .cb-dm, .ag-truth-mark { color: rgb(var(--color-warn-rgb)); font-size: 11px; margin-right: 5px; }
+.ag-reveal { margin-left: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
+.ag-reveal:hover { text-decoration: underline; }
+.ag-reveal:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 3px; }
+.ag-reveal:disabled { color: var(--color-text-muted); cursor: default; text-decoration: none; }
+.ag-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 8px 12px; }
+@media (pointer: coarse) { .ag-reveal { min-height: 44px; padding: 0 8px; } }
 .ag-note { margin-top: 2px; font-size: 11.5px; color: var(--color-text-muted); }
 .ag-ask { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border: 1px solid var(--color-accent); border-radius: 999px; color: var(--color-accent-link, var(--color-accent)); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
 .ag-rules { display: grid; gap: 4px; margin: 0 0 10px; }

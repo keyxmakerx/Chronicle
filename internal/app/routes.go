@@ -7363,6 +7363,15 @@ func (a *App) RegisterRoutes() {
 			slog.Info("entities: climate field reconcile added fields", slog.Int("categories", n))
 		}
 	}
+	// Every character category gets Stance and True stance once per site
+	// (stance_fields.go). Best-effort, never blocks startup.
+	if se, ok := entityService.(stanceFieldEnsurer); ok {
+		if n, err := addStanceFieldsOnce(context.Background(), settingsRepo, se); err != nil {
+			slog.Error("entities: stance field reconcile failed", slog.Any("error", err))
+		} else if n > 0 {
+			slog.Info("entities: stance field reconcile added fields", slog.Int("categories", n))
+		}
+	}
 
 	// Quest sheets and notice boards. Cross-plugin lookups go through the
 	// adapters in quests_adapters.go. Both boards share quest_board_kit.js,

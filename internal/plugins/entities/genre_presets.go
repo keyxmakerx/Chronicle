@@ -47,6 +47,8 @@ func fantasyPreset() GenrePreset {
 					{Key: "class", Label: "Class", Type: "text", Section: "Basics"},
 					{Key: "level", Label: "Level", Type: "number", Section: "Basics"},
 					{Key: "alignment", Label: "Alignment", Type: "text", Section: "Basics"},
+					stanceFieldDef,
+					stanceTruthFieldDef,
 				}},
 			{Slug: "location", Name: "Location", NamePlural: "Locations", Icon: "fa-map-pin", Color: "#ef4444", SortOrder: 2, IsDefault: true, Enabled: true,
 				Fields: []FieldDefinition{
@@ -108,6 +110,8 @@ func sciFiPreset() GenrePreset {
 					{Key: "homeworld", Label: "Homeworld", Type: "text", Section: "Basics"},
 					{Key: "role", Label: "Role", Type: "text", Section: "Basics"},
 					{Key: "affiliation", Label: "Affiliation", Type: "text", Section: "Basics"},
+					stanceFieldDef,
+					stanceTruthFieldDef,
 				}},
 			{Slug: "planet", Name: "Planet", NamePlural: "Planets", Icon: "fa-globe", Color: "#10b981", SortOrder: 2, IsDefault: true, Enabled: true,
 				Fields: []FieldDefinition{
@@ -218,6 +222,8 @@ func modernPreset() GenrePreset {
 					{Key: "occupation", Label: "Occupation", Type: "text", Section: "Basics"},
 					{Key: "age", Label: "Age", Type: "number", Section: "Basics"},
 					{Key: "affiliation", Label: "Affiliation", Type: "text", Section: "Basics"},
+					stanceFieldDef,
+					stanceTruthFieldDef,
 				}},
 			{Slug: "location", Name: "Location", NamePlural: "Locations", Icon: "fa-map-pin", Color: "#ef4444", SortOrder: 2, IsDefault: true, Enabled: true,
 				Fields: []FieldDefinition{
