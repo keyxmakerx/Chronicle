@@ -238,9 +238,9 @@ to { filter: none; }
 .qbk .pthumb{ width: 28px; height: 32px; border-radius: 4px; overflow: hidden; flex: none; display: block; }
 .qbk .pthumb svg{ width: 100%; height: 100%; display: block; }
 .qbk .pthumb .noimg{ height: 100%; font-size: .9rem; }
-.qbk .dmtab{ position: absolute; top: 22px; left: 100%; z-index: -1; display: flex; flex-direction: column; gap: 2px; padding: 6px 5px 6px 7px; background: linear-gradient(90deg, #3b1d10, #5a2e1a); border-radius: 0 7px 7px 0; box-shadow: 2px 3px 8px rgb(0 0 0 / .4); transform: translateX(-100%); opacity: 0; transition: transform .35s var(--ease), opacity .2s ease; }
-.qbk .dmtab.tl{ left: auto; right: 100%; border-radius: 7px 0 0 7px; padding: 6px 7px 6px 5px; transform: translateX(100%); }
-.qbk .bi:hover > .dmtab,.qbk .note:hover > .dmtab,.qbk .tag:hover > .dmtab,.qbk .bi:focus-within > .dmtab,.qbk .note:focus-within > .dmtab,.qbk .tag:focus-within > .dmtab,.qbk .dmtab.ask{ transform: none; opacity: 1; }
+.qbk .dmtab{ position: absolute; top: 50%; left: 100%; z-index: -1; display: flex; flex-direction: column; gap: 2px; padding: 6px 5px 6px 7px; background: linear-gradient(90deg, #3b1d10, #5a2e1a); border-radius: 0 7px 7px 0; box-shadow: 2px 3px 8px rgb(0 0 0 / .4); transform: translate(-100%, -50%); opacity: 0; transition: transform .35s var(--ease), opacity .2s ease; }
+.qbk .dmtab.tl{ left: auto; right: 100%; border-radius: 7px 0 0 7px; padding: 6px 7px 6px 5px; transform: translate(100%, -50%); }
+.qbk .bi:hover > .dmtab,.qbk .note:hover > .dmtab,.qbk .tag:hover > .dmtab,.qbk .bi:focus-within > .dmtab,.qbk .note:focus-within > .dmtab,.qbk .tag:focus-within > .dmtab,.qbk .dmtab.ask{ transform: translateY(-50%); opacity: 1; }
 .qbk .dragging > .dmtab{ opacity: 0 !important; }
 .qbk .board .note:hover,.qbk .board .tag:hover,.qbk .board .bi:hover,.qbk .board .note:focus-within,.qbk .board .tag:focus-within,.qbk .board .bi:focus-within{ z-index: 9; }
 .qbk .dmtab button{ width: 26px; height: 26px; border: 0; border-radius: 5px; background: transparent; color: #e8cf9a; display: grid; place-items: center; cursor: pointer; }
