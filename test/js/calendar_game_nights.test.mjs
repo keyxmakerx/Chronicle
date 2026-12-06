@@ -721,7 +721,7 @@ test('painting your hours saves the every-week pattern', () => {
     { dayOfWeek: 6, startMinute: 1080, endMinute: 1320, state: 'available', weekCadence: 0 },
   ] };
   v._plLoadGrid();
-  assert.equal(v._plAlt, false);
+  assert.equal(v._plMode, 'week');
   assert.equal(v._plGrids[0][5][18], 'available', 'Saturday 6pm, Monday first');
   v._plGrids[0][0][19] = 'preferred'; v._plGrids[0][0][20] = 'preferred';
   assert.deepEqual(JSON.parse(JSON.stringify(v._plBlocks())), [
@@ -731,7 +731,7 @@ test('painting your hours saves the every-week pattern', () => {
   v._plPaint = true; v._plTool = 'available';
   const html = v._plMineHTML();
   assert.match(html, /data-g="0" data-c="5" data-h="18" data-st="available"/);
-  assert.match(html, /data-pl-alt="0" aria-pressed="true">Same every week/);
+  assert.match(html, /data-pl-mode="week" aria-pressed="true">Same every week/);
   assert.doesNotMatch(html, /href="[^"]*\/availability/, 'alternating weeks are painted here, not on another page');
 });
 
@@ -743,7 +743,7 @@ test('alternating weeks paint two weeks, named by date, and save each as its own
     { dayOfWeek: 2, startMinute: 600, endMinute: 720, state: 'preferred', weekCadence: 1 },
   ] };
   v._plLoadGrid();
-  assert.equal(v._plAlt, true, 'a member with alternating hours opens on them');
+  assert.equal(v._plMode, 'alt', 'a member with alternating hours opens on them');
   assert.equal(v._plGrids[1][5][18], 'available', 'every-week Saturday holds on week one');
   assert.equal(v._plGrids[2][5][18], 'available', 'and on week two');
   assert.equal(v._plGrids[1][1][10], 'preferred', 'the alternating Tuesday is on week one only');
@@ -768,14 +768,49 @@ test('switching to alternating weeks starts both weeks from the usual hours', ()
   v.mine = { answered: true, tz: 'UTC', blocks: [{ dayOfWeek: 1, startMinute: 1140, endMinute: 1200, state: 'available', weekCadence: 0 }] };
   v._plLoadGrid();
   v.refreshPlanner = () => {};
-  v._plSetAlt(true);
+  v._plSetMode('alt');
   assert.equal(v._plGrids[1][0][19], 'available');
   assert.equal(v._plGrids[2][0][19], 'available');
   assert.equal(v._plDirty, true);
   v._plGrids[2][0][19] = '';
   assert.deepEqual(JSON.parse(JSON.stringify(v._plBlocks())), [{ dayOfWeek: 1, startMinute: 1140, endMinute: 1200, state: 'available', weekCadence: 1 }]);
-  v._plSetAlt(false);
+  v._plSetMode('week');
   assert.deepEqual(JSON.parse(JSON.stringify(v._plBlocks())), [{ dayOfWeek: 1, startMinute: 1140, endMinute: 1200, state: 'available', weekCadence: 0 }]);
+});
+
+test('one week a month off paints the usual week and saves it with the week the member is away', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  v.mine = { answered: true, tz: 'UTC', blocks: [{ dayOfWeek: 5, startMinute: 1080, endMinute: 1320, state: 'available', weekCadence: 0 }],
+    skipWeeks: [{ cadence: 12, from: '2026-11-08', to: '2026-11-14' }, { cadence: 15, from: '2026-10-25', to: '2026-10-31' }] };
+  v._plLoadGrid();
+  v.refreshPlanner = () => {};
+  v._plSetMode('month');
+  assert.equal(v._plDirty, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(v._plBlocks())), [{ dayOfWeek: 5, startMinute: 1080, endMinute: 1320, state: 'available', weekCadence: 12 }], 'the 2nd week by default');
+  v._plPaint = true;
+  let html = v._plMineHTML();
+  assert.match(html, /data-pl-mode="month" aria-pressed="true">One week a month off/);
+  assert.match(html, /data-pl-skip="12" aria-pressed="true">2nd/);
+  assert.match(html, /Next week off: Sun Nov 8 to Sat Nov 14\./);
+  assert.match(html, /every week except the 2nd week \(the 8th to the 14th\) of each month/);
+  v._plClick({ target: { closest: (sel) => sel === '[data-pl-skip]' ? { dataset: { plSkip: '15' } } : null } });
+  assert.equal(v._plSkip, 15);
+  assert.equal(v._plBlocks()[0].weekCadence, 15);
+  assert.match(v._plMineHTML(), /Next week off: Sun Oct 25 to Sat Oct 31\./);
+  v._plSetMode('week');
+  assert.equal(v._plBlocks()[0].weekCadence, 0, 'back to every week, the same hours');
+});
+
+test('a member with a week a month off opens on it, and the quick view says so', () => {
+  const { def } = load();
+  const v = freeView(def, overlay());
+  v.mine = { answered: true, tz: 'UTC', blocks: [{ dayOfWeek: 5, startMinute: 1080, endMinute: 1320, state: 'available', weekCadence: 13 }] };
+  v._plLoadGrid();
+  assert.equal(v._plMode, 'month');
+  assert.equal(v._plSkip, 13);
+  assert.equal(v._plGrids[0][4][18], 'available', 'Friday 6pm, Monday first');
+  assert.match(v._mineWeekHTML(v.mine), /Repeats every week except the 3rd week \(the 15th to the 21st\) of each month, in UTC time\./);
 });
 
 test('a day’s card shows the viewer’s own hours that day and changes just that day', async () => {

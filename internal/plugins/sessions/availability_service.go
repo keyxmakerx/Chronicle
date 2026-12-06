@@ -89,6 +89,10 @@ func (s *sessionService) GetMyAvailability(ctx context.Context, campaignID, user
 	resp.ZoneConfirmed = confirmed
 	resp.WeekALabel = CadenceLabel(CadenceWeekA, today).String()
 	resp.WeekBLabel = CadenceLabel(CadenceWeekB, today).String()
+	for v := CadenceSkipWeek1; v <= CadenceSkipLastWeek; v++ {
+		first, last := NextSkippedWeek(v, today)
+		resp.SkipWeeks = append(resp.SkipWeeks, SkipWeekLabel{Cadence: v, From: first.String(), To: last.String()})
+	}
 	return resp, nil
 }
 
@@ -647,8 +651,11 @@ func composeDayWithState(date string, windows []AvailabilityWindowDTO, state str
 			return nil, apperror.NewBadRequest("onDate must be YYYY-MM-DD")
 		}
 		wd := int(d.Weekday())
+		day := timeutil.CivilDate{Year: d.Year(), Month: d.Month(), Day: d.Day()}
 		for _, b := range recurring {
-			if b.DayOfWeek == wd {
+			// The usual hours of THIS date: a block on another week track, or
+			// in the week of the month it skips, is not in force here.
+			if b.DayOfWeek == wd && cadenceApplies(b.WeekCadence, day) {
 				paint(canvas, b.StartMinute, b.EndMinute, b.State, false)
 			}
 		}

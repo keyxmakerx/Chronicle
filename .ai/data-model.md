@@ -281,7 +281,7 @@ core migrations cannot reference a plugin table on a fresh DB).
 | `session_calendar_feed_tokens` | One private, replaceable calendar-feed link per campaign member | `UNIQUE(token)`, `UNIQUE(campaign_id, user_id)` |
 | `session_calendar_feed_settings` | Owner kill switch for the feed, per campaign | PK `campaign_id`; `enabled` — no row means enabled |
 | `session_rsvp_tokens` | Single-use email RSVP links | `token` UNIQUE; 7-day expiry |
-| `member_availability` | Recurring per-member weekly free/busy blocks | zone-local wall-clock (`day_of_week`, `start_minute`, `end_minute`, `tz`) — never UTC, so DST doesn't shift it; `week_parity` (0=every week, 1/2=alternating tracks) |
+| `member_availability` | Recurring per-member weekly free/busy blocks | zone-local wall-clock (`day_of_week`, `start_minute`, `end_minute`, `tz`) — never UTC, so DST doesn't shift it; `week_parity` (0=every week, 1/2=alternating tracks, 11-15=every week but one week of the month) |
 | `availability_exceptions` | One-off date overrides to the recurring pattern | `on_date` + zone-local wall-clock, same shape as `member_availability` |
 | `member_availability_status` | "Has this member answered at all?" (distinct from "answered and is free") | composite PK `(campaign_id, user_id)`; `answered_at` |
 | `slot_proposals` | A DM's scheduling proposal (title + candidate slots) | `status` (open/closed) |

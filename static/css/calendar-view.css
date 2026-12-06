@@ -2226,12 +2226,14 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .myday.edit .fld input{height:30px;background:var(--paper);font-size:12.5px}
 .cal-v5 .myday.edit .gprow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 /* My hours: the same week every week, or two weeks taking turns. */
-.cal-v5 .plalt{display:flex;width:max-content;margin:4px 0 2px}
+.cal-v5 .plalt{display:flex;flex-wrap:wrap;max-width:100%;width:max-content;margin:4px 0 2px}
+.cal-v5 .plskip{display:flex;width:max-content;margin:8px 0 0}
+.cal-v5 .plnext{margin-top:4px}
 .cal-v5 .plwk{margin:14px 0 6px;font:600 12px/1.3 var(--sans);color:var(--ink)}
 /* The era ribbon's segments are also .rseg; its bar must not cover the
    planner's tab and paint buttons and swallow their presses. */
-.cal-v5 .rseg.fvtabs, .cal-v5 .rseg.pltools, .cal-v5 .rseg.plalt{height:auto}
-.cal-v5 .rseg.fvtabs::before, .cal-v5 .rseg.pltools::before, .cal-v5 .rseg.plalt::before{content:none}
+.cal-v5 .rseg.fvtabs, .cal-v5 .rseg.pltools, .cal-v5 .rseg.plalt, .cal-v5 .rseg.plskip{height:auto}
+.cal-v5 .rseg.fvtabs::before, .cal-v5 .rseg.pltools::before, .cal-v5 .rseg.plalt::before, .cal-v5 .rseg.plskip::before{content:none}
 
 /* "Waiting on you": a gold count beside Who's free, shown only while the
    member owes the table an answer, opening a short list under it. */
