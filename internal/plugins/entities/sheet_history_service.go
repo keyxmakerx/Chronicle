@@ -298,9 +298,10 @@ type SheetHistoryReader struct {
 // ReaderFor decides whether this person may open the page's sheet history
 // and what they may see in it, for the page and for an AI reading on their
 // behalf alike. The Director team always may; a Scribe or a hero's player
-// only while the Director has given their audience access. nil is "may not";
+// only while the Director has given their audience access, and a player only
+// while they hold the page (PlayerHolds, read from pages). nil is "may not";
 // the caller has already checked that the person can see the page.
-func (s *SheetHistoryService) ReaderFor(ctx context.Context, campaignID string, entity *Entity, et *EntityType, director bool, memberRole campaigns.Role, userID string) (*SheetHistoryReader, error) {
+func (s *SheetHistoryService) ReaderFor(ctx context.Context, campaignID string, pages any, entity *Entity, et *EntityType, director bool, memberRole campaigns.Role, userID string) (*SheetHistoryReader, error) {
 	if entity == nil || et == nil || entity.CampaignID != campaignID {
 		return nil, nil
 	}
@@ -313,7 +314,7 @@ func (s *SheetHistoryService) ReaderFor(ctx context.Context, campaignID string, 
 		_, scribesOpen := access[SheetAudienceScribes]
 		_, playersOpen := access[SheetAudiencePlayers]
 		r.Scribe = scribesOpen && memberRole >= campaigns.RoleScribe
-		r.Player = playersOpen && IsClaimedOwnerPlayer(memberRole, entity, userID)
+		r.Player = playersOpen && IsClaimedOwnerPlayer(memberRole, entity, userID) && PlayerHolds(ctx, pages, entity, userID)
 		if !r.Scribe && !r.Player {
 			return nil, nil
 		}

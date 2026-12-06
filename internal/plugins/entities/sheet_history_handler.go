@@ -78,7 +78,7 @@ func (h *Handler) sheetHistoryFor(ctx context.Context, cc *campaigns.CampaignCon
 	if err != nil {
 		return nil, err
 	}
-	r, err := h.sheetHistory.ReaderFor(ctx, cc.Campaign.ID, entity, et, director, cc.MemberRole, userID)
+	r, err := h.sheetHistory.ReaderFor(ctx, cc.Campaign.ID, h.service, entity, et, director, cc.MemberRole, userID)
 	if err != nil {
 		return nil, err
 	}

@@ -1100,8 +1100,10 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 			md = head + "\n\n" + note + "\n\n" + rest
 		}
 	}
-	md += artOf(e, types, run.director(), e.OwnerUserID != nil && *e.OwnerUserID == run.a.UserID).text() + run.pageAliasText(e) + run.pageCompanionText(e)
-	md += sheetFieldsText(e, types, run.director(), e.OwnerUserID != nil && *e.OwnerUserID == run.a.UserID)
+	// A companion hidden after its tie is not its player's here either.
+	isOwner := entities.PlayerHolds(run.ctx, run.l.Pages, e, run.a.UserID)
+	md += artOf(e, types, run.director(), isOwner).text() + run.pageAliasText(e) + run.pageCompanionText(e)
+	md += sheetFieldsText(e, types, run.director(), isOwner)
 	md += pageMapText(run.ctx, run.l.PageMaps, run.campaignID, e, run.a)
 	md += run.pageQuestText(e)
 	md += run.pageLookText(e)
