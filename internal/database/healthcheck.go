@@ -313,7 +313,7 @@ func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult)
 	if isProd {
 		if risky := riskyGrants(readGrants(db)); len(risky) > 0 {
 			addWarn(result, "security_db_grants",
-				"DB user has "+strings.Join(risky, ", ")+" — give it rights on Chronicle's own database only (GRANT ALL ON chronicle.*), not on *.*")
+				"DB user has "+strings.Join(risky, ", ")+" — give it rights on Chronicle's own database only (GRANT ALL ON chronicle.*), without WITH GRANT OPTION")
 		}
 	}
 
@@ -405,6 +405,8 @@ func readGrants(db *sql.DB) []string {
 // riskyGrants lists the server-wide privileges and GRANT OPTION found in
 // SHOW GRANTS lines, deduplicated, in the order first seen. USAGE ON *.* is
 // the "may log in" row every account has, so it is not a right.
+// Rights that come through a role show only as the role's name and are not
+// expanded here.
 func riskyGrants(grants []string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -417,7 +419,7 @@ func riskyGrants(grants []string) []string {
 	for _, g := range grants {
 		up := strings.ToUpper(g)
 		if strings.Contains(up, "WITH GRANT OPTION") {
-			add("GRANT OPTION")
+			add("GRANT OPTION (it can hand its rights to other accounts)")
 		}
 		if !strings.HasPrefix(up, "GRANT ") {
 			continue

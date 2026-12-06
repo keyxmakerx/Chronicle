@@ -62,7 +62,7 @@ func TestRiskyGrants(t *testing.T) {
 		{
 			name:   "server-wide all",
 			grants: []string{"GRANT ALL PRIVILEGES ON *.* TO `root`@`%` WITH GRANT OPTION"},
-			want:   []string{"GRANT OPTION", "ALL PRIVILEGES on *.*"},
+			want:   []string{"GRANT OPTION (it can hand its rights to other accounts)", "ALL PRIVILEGES on *.*"},
 		},
 		{
 			name: "server-wide specific rights, deduplicated",
@@ -75,7 +75,7 @@ func TestRiskyGrants(t *testing.T) {
 		{
 			name:   "grant option on its own database",
 			grants: []string{"GRANT ALL PRIVILEGES ON `chronicle`.* TO `chronicle`@`%` WITH GRANT OPTION"},
-			want:   []string{"GRANT OPTION"},
+			want:   []string{"GRANT OPTION (it can hand its rights to other accounts)"},
 		},
 		{
 			name:   "role grant line is ignored",

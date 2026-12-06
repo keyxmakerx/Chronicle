@@ -30,6 +30,9 @@ type DiskPath struct {
 	// Backups marks the folder backups are written to: its row also says
 	// whether the next backup is likely to fit.
 	Backups bool
+	// Uploads marks the folder uploads go to, which refuse to write below
+	// the media plugin's 100 MB reserve.
+	Uploads bool
 }
 
 // Disk thresholds. Uploads already refuse to write below 100 MB free (the
@@ -91,6 +94,7 @@ type diskGroup struct {
 	labels   []string
 	stat     diskStat
 	backups  bool
+	uploads  bool
 	unusable []string // "<label> can't be written to"
 }
 
@@ -116,6 +120,7 @@ func checkDisks(paths []DiskPath, backupNeed uint64, result *HealthCheckResult) 
 		}
 		g.labels = append(g.labels, p.Label)
 		g.backups = g.backups || p.Backups
+		g.uploads = g.uploads || p.Uploads
 		if err := probeWritable(dir); err != nil {
 			g.unusable = append(g.unusable, fmt.Sprintf("%s (%s) can't be written to: %v", p.Label, dir, err))
 		}
@@ -140,15 +145,28 @@ func diskVerdict(g *diskGroup, backupNeed uint64) (string, string) {
 	var problems []string
 	problems = append(problems, g.unusable...)
 	if free < diskWarnFreeBytes || pct < diskWarnFreePercent {
-		problems = append(problems, "the disk is nearly full; uploads stop below 100 MB free — keep fewer days of backups (Site admin > Backups & restore) or give the volume more space")
+		problems = append(problems, lowSpaceAdvice(g))
 	}
 	if g.backups && backupNeed > 0 && free < backupNeed {
-		problems = append(problems, fmt.Sprintf("a backup can need up to %s before compression (database plus uploads), so the next one may not fit", humanBytes(backupNeed)))
+		problems = append(problems, fmt.Sprintf("the database plus uploads come to about %s before compression, so the next backup may not fit", humanBytes(backupNeed)))
 	}
 	if len(problems) > 0 {
 		return "warn", line + " — " + strings.Join(problems, "; ")
 	}
 	return "pass", line
+}
+
+// lowSpaceAdvice says what a nearly full disk breaks and what frees space,
+// naming only what lives on that disk.
+func lowSpaceAdvice(g *diskGroup) string {
+	msg := "the disk is nearly full"
+	if g.uploads {
+		msg += "; uploads stop below 100 MB free"
+	}
+	if g.backups {
+		return msg + " — keep fewer days of backups (Site admin > Backups & restore) or give the volume more space"
+	}
+	return msg + " — give the volume more space"
 }
 
 // existingAncestor is path, or its nearest parent that exists: a folder
@@ -292,7 +310,7 @@ func memVerdict(r memReading) (string, string) {
 		pct := int(r.Used * 100 / r.Limit)
 		line := fmt.Sprintf("Chronicle is using %s of its %s memory limit (%d%%)", humanBytes(r.Used), humanBytes(r.Limit), pct)
 		if pct >= memWarnPercent {
-			return "warn", line + " — Docker stops the container when it reaches the limit; raise it (mem_limit in docker-compose.yml) or restart Chronicle and watch whether it climbs again" + others
+			return "warn", line + " — Docker stops the container when it reaches the limit; set a higher limit (mem_limit on the chronicle service in docker-compose.yml, or your host's container settings) or restart Chronicle and watch whether it climbs again" + others
 		}
 		return "pass", line + others
 	}
