@@ -240,6 +240,19 @@ func (s *boardService) View(ctx context.Context, campaignID string, h Home, v Vi
 		}
 		out.Boards = append(out.Boards, bv)
 	}
+	if h.IsType() {
+		// Homes applies the same page gate a place's own view does, so a
+		// player is never told of a place they cannot open.
+		homes, err := s.Homes(ctx, campaignID, v)
+		if err != nil {
+			return nil, err
+		}
+		for _, hv := range homes {
+			if hv.Kind == "page" {
+				out.Places = append(out.Places, hv)
+			}
+		}
+	}
 	return out, nil
 }
 

@@ -267,11 +267,14 @@ func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult)
 			"BASE_URL uses http:// in production — CSRF cookies require HTTPS; set BASE_URL to https://")
 	}
 
-	// Check for unencrypted database connections in production.
+	// Check for unencrypted database connections in production. "required"
+	// verifies the certificate against the system's trusted authorities, so
+	// it refuses MariaDB's own self-signed certificate and Chronicle would not
+	// start; the advice names skip-verify for that case.
 	tlsMode := strings.ToLower(cfg.DBTLSMode)
 	if isProd && (tlsMode == "" || tlsMode == "disabled") {
 		addWarn(result, "security_db_tls",
-			"database connection is unencrypted in production — set DB_TLS_MODE=required for TLS encryption")
+			"database connection is unencrypted in production — set DB_TLS_MODE=skip-verify for a database on the same host or Docker network, or required when its certificate is signed by a trusted authority")
 	}
 
 	// Check for overprivileged DB user (SUPER, FILE, PROCESS grants).

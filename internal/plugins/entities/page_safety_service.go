@@ -348,12 +348,11 @@ func (s *entityService) restoreVersion(ctx context.Context, entityID string, v *
 		entity.Entry, entity.EntryHTML = &entry, &html
 	}
 	entity.UpdatedAt = time.Now().UTC()
+	searchFields := s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
+	entity.searchFields = searchFields
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(err)
 	}
-	// Update leaves search_text alone, so refresh it, or search would still
-	// find the text the restore took away.
-	searchFields := s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 	if entity.Entry != nil {
 		if err := s.entities.UpdateEntry(ctx, entityID, *entity.Entry, *entity.EntryHTML,
 			buildSearchText(*entity.EntryHTML, searchFields)); err != nil {

@@ -503,6 +503,10 @@ type BoardsView struct {
 	Boards    []BoardView `json:"boards"`
 	// MapsOn is false when the maps addon is off, so map choices are hidden.
 	MapsOn bool `json:"mapsOn"`
+	// Places lists the pages with boards this viewer may open, sent only
+	// with a category's boards: a quest posted at a place then shows on the
+	// category page without being pinned twice.
+	Places []HomeView `json:"places,omitempty"`
 }
 
 // PickerItem is one search hit for the pinning picker; maps carry only id

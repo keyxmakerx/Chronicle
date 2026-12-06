@@ -3383,6 +3383,20 @@ func (a *App) RegisterRoutes() {
 	} else if n > 0 {
 		slog.Info("pruned group rows of removed members", slog.Int64("rows", n))
 	}
+	// Pages and tags shared with someone by name stop being shared when they
+	// leave or are removed; the prune clears grants left by earlier removals.
+	memberGrants := entities.NewMemberGrants(a.DB)
+	if n, err := memberGrants.PruneNonMembers(context.Background()); err != nil {
+		slog.Error("pruning page and tag grants of removed members failed", slog.Any("error", err))
+	} else if n > 0 {
+		slog.Info("pruned page and tag grants of removed members", slog.Int64("rows", n))
+	}
+	campaigns.OnMemberRemoved(campaignService, func(ctx context.Context, campaignID, userID string) {
+		if err := memberGrants.DropInCampaign(ctx, campaignID, userID); err != nil {
+			slog.Error("dropping a former member's page and tag grants failed",
+				slog.String("campaign_id", campaignID), slog.String("user_id", userID), slog.Any("error", err))
+		}
+	})
 	groupService := campaigns.NewGroupService(groupRepo)
 	campaignHandler.SetGroupService(groupService)
 	// Player groups are the campaign's named lists of players; the DM
@@ -4392,6 +4406,8 @@ func (a *App) RegisterRoutes() {
 	syncHandler.SetCORSOriginLister(settingsService)
 	syncHandler.SetActivityRecorder(adminActivity)
 	adminHandler.SetAPIAlertCounter(adminAPIAlertCounter{sync: syncService})
+	adminHandler.SetInstalledInventory(adminInventory{pkgs: pkgService, sync: syncService})
+	adminHandler.SetRuntimeMode(a.Config.Env)
 	syncHandler.SetBaseURL(a.Config.BaseURL)
 	if a.PluginHealth.IsHealthy("syncapi") {
 		syncapi.RegisterAdminRoutes(adminGroup, syncHandler, auth.RequireReauth(authService))

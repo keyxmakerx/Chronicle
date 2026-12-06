@@ -54,6 +54,19 @@ func artOf(e *entities.Entity, types []entities.EntityType, canSeeGM, isOwner bo
 	return art
 }
 
+// visibleFieldsOf is a page's field values without the ones hidden from this
+// reader.
+func visibleFieldsOf(e *entities.Entity, types []entities.EntityType, canSeeGM, isOwner bool) map[string]any {
+	var typeDefs []entities.FieldDefinition
+	for _, t := range types {
+		if t.ID == e.EntityTypeID {
+			typeDefs = t.Fields
+			break
+		}
+	}
+	return entities.FilterRestrictedFields(e.FieldsData, entities.RestrictionDefs(typeDefs, e.FieldOverrides), canSeeGM, isOwner)
+}
+
 func filled(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
 
 func filledAny(v any) bool {
@@ -184,9 +197,11 @@ func (l *Lookups) PictureOf(ctx context.Context, campaignID string, a Actor, pag
 		PictureCover: mediaIDOf(e.CoverImagePath),
 	}
 	if art.TakesToken {
-		// artOf has already checked this reader may see the token keys.
-		ids[PictureToken], _ = e.FieldsData[entities.TokenFieldKey].(string)
-		ids[PicturePortrait], _ = e.FieldsData[entities.FramedImageFieldKey].(string)
+		// Read each id from the fields this reader may see: a framed portrait
+		// can be hidden on its own even when the token is not.
+		vals := visibleFieldsOf(e, types, run.director(), isOwner)
+		ids[PictureToken], _ = vals[entities.TokenFieldKey].(string)
+		ids[PicturePortrait], _ = vals[entities.FramedImageFieldKey].(string)
 	}
 	w := strings.ToLower(strings.TrimSpace(which))
 	switch w {

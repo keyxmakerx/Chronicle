@@ -9164,3 +9164,33 @@ dialog.np-sheet {
 .fs-aside-list dt { flex: 0 0 auto; min-width: 7rem; color: var(--color-text-muted); }
 .fs-aside-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--color-text-body); }
 @media (pointer: coarse) { .fs-aside > summary { min-height: 44px; } }
+
+/* Versions at the top of Health & diagnostics: the server's facts beside the
+   installed packages, on hairlines rather than boxes. Labels and figures in
+   mono, as everywhere in Site admin. */
+.sv { display: grid; gap: 20px 40px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .sv { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+.sv-part { min-width: 0; }
+.sv-head {
+  font-family: theme('fontFamily.mono'); font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--color-text-muted); padding-bottom: 6px; border-bottom: 1px solid var(--color-border-light);
+}
+.sv-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin: 0; }
+.sv-facts > dt, .sv-facts > dd { padding: 7px 0; border-bottom: 1px solid var(--color-border-light); margin: 0; }
+.sv-facts > dt { font-family: theme('fontFamily.mono'); font-size: 12px; color: var(--color-text-muted); padding-right: 20px; }
+.sv-facts > dd { font-family: theme('fontFamily.mono'); font-size: 13px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.sv-facts > dd.sv-strong { color: var(--color-text-primary); font-weight: 600; }
+.sv-rows { margin: 0; padding: 0; list-style: none; }
+.sv-rows > li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ver" "kind flag";
+  gap: 0 16px; padding: 7px 0; border-bottom: 1px solid var(--color-border-light);
+}
+.sv-name { grid-area: name; color: var(--color-text-primary); font-size: 13.5px; overflow-wrap: anywhere; }
+.sv-kind { grid-area: kind; font-family: theme('fontFamily.mono'); font-size: 11.5px; color: var(--color-text-muted); }
+.sv-ver { grid-area: ver; font-family: theme('fontFamily.mono'); font-size: 13px; color: var(--color-text-primary); text-align: right; font-variant-numeric: tabular-nums; }
+.sv-flag { grid-area: flag; font-family: theme('fontFamily.mono'); font-size: 11.5px; color: var(--color-text-muted); text-align: right; }
+.sv-bad { color: rgb(var(--color-bad-rgb)); }
+.sv-note { font-size: 12.5px; color: var(--color-text-muted); padding-top: 8px; }
+.sv-note .quiet-word { min-height: 0; font-size: inherit; }
+.dw-report { display: inline-flex; align-items: baseline; gap: 10px; }
+.dw-report-label { font-family: theme('fontFamily.mono'); font-size: 11.5px; color: var(--color-text-muted); }

@@ -1494,9 +1494,11 @@ func (h *APIHandler) ListEntityRelations(c *echo.Context) error {
 		return apperror.NewInternal(fmt.Errorf("failed to list relations"))
 	}
 
-	// A relation names the page at its other end, so one to a page the caller
-	// cannot view (a DM-only Adventures page, a private page) is left out
-	// rather than reveal that the page exists.
+	// Below the DM team a DM-only relation is left out, as the web list and
+	// the single-relation route do. A relation also names the page at its
+	// other end, so one to a page the caller cannot view (a DM-only Adventures
+	// page, a private page) is left out rather than reveal that the page
+	// exists.
 	if visRole < int(campaigns.RoleOwner) && len(rels) > 0 {
 		ids := make([]string, 0, 2*len(rels))
 		for i := range rels {
@@ -1509,7 +1511,7 @@ func (h *APIHandler) ListEntityRelations(c *echo.Context) error {
 		}
 		kept := rels[:0:0]
 		for i := range rels {
-			if viewable[rels[i].SourceEntityID] && viewable[rels[i].TargetEntityID] {
+			if !rels[i].DmOnly && viewable[rels[i].SourceEntityID] && viewable[rels[i].TargetEntityID] {
 				kept = append(kept, rels[i])
 			}
 		}
@@ -1587,15 +1589,19 @@ func (h *APIHandler) GetEntityPermissions(c *echo.Context) error {
 	entityID := c.Param("entityID")
 	ctx := c.Request().Context()
 
-	// The page must be in the key's campaign and viewable by the caller: its
-	// grants say who else can see it, which a player has no business reading
-	// for a page they cannot open.
+	// The page must be in the key's campaign and viewable by the caller, and
+	// the grants are for the DM team only, as on the web route: they name who
+	// else may see the page and, through tag grants, Director-only tags.
 	entity, err := h.entitySvc.GetByID(ctx, entityID)
 	if err != nil {
 		return apperror.NewNotFound("entity not found")
 	}
-	if _, _, err := h.requireViewableEntity(c, entityID); err != nil {
+	visRole, _, err := h.requireViewableEntity(c, entityID)
+	if err != nil {
 		return err
+	}
+	if visRole < int(campaigns.RoleOwner) {
+		return apperror.NewForbidden("only the owner or a Co-DM can see who a page is shared with")
 	}
 
 	grants, err := h.entitySvc.GetEntityPermissions(ctx, entityID)
