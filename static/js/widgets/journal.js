@@ -2352,6 +2352,7 @@
     var was = d.classList.contains('open');
     d.classList.toggle('open', !!open);
     this.dom.drawerBtn.setAttribute('aria-expanded', String(!!open));
+    if (!!open !== was) this.markEdge(open);
     // A wide list gives way while the drawer is docked, and takes the room back after.
     if (!!open !== was && this.size === 'wide') this.applySize('wide', { first: true });
     if (open && !was) {
@@ -2359,6 +2360,17 @@
       if (fromKeyboard) { var c = d.querySelector('[data-act="drawer-close"]'); if (c) c.focus(); }
     }
     if (!open && was && d.contains(document.activeElement)) this.dom.drawerBtn.focus();
+  };
+
+  /**
+   * The docked drawer's header holds its close button at the right edge, where
+   * the DM Screen's tucked tab also sits; marking it moves the tab below it.
+   */
+  Journal.prototype.markEdge = function (on) {
+    var head = this.dom.drawer.querySelector('.dr-head');
+    if (!head) return;
+    if (on) head.setAttribute('data-dms-clear', ''); else head.removeAttribute('data-dms-clear');
+    document.dispatchEvent(new CustomEvent('chronicle:edge-panel'));
   };
 
   /** History and audio load when the drawer is first shown for a note. */
@@ -3021,6 +3033,7 @@
   // --- Teardown ------------------------------------------------------------------------------------------------
 
   Journal.prototype.destroy = function () {
+    if (this.dom.drawer.classList.contains('open')) this.markEdge(false);
     this.leave(false);
     this.dead = true;
     for (var k in this.timers) { clearTimeout(this.timers[k]); clearInterval(this.timers[k]); }
