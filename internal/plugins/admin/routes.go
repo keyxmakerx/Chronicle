@@ -105,6 +105,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, authService auth.AuthService, smtp
 	admin.POST("/diagnostics/workspace/parse", h.DiagnosticsWorkspaceParse)
 	admin.POST("/diagnostics/workspace/compose", h.DiagnosticsWorkspaceCompose)
 	admin.POST("/diagnostics/workspace/run", h.DiagnosticsWorkspaceRun)
+	admin.GET("/diagnostics/workspace/report", h.DiagnosticsReport)
 
 	// Database explorer.
 	admin.GET("/database", h.Database)

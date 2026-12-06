@@ -8,6 +8,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	"github.com/keyxmakerx/chronicle/internal/templates/components"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
 // SystemDiagnosticEntry represents a single system's status for the admin page.
@@ -22,11 +23,13 @@ type SystemDiagnosticEntry struct {
 	CampaignCount   int    // Number of campaigns using this system.
 }
 
-// AdminSystemsPage renders the system diagnostics page.
-templ AdminSystemsPage(entries []SystemDiagnosticEntry, events []systems.LoadEvent) {
+// AdminSystemsPage renders the system diagnostics page: which build this is and
+// what is installed first, then the game systems' loading status and log.
+templ AdminSystemsPage(versions siteVersions, entries []SystemDiagnosticEntry, events []systems.LoadEvent) {
 	@layouts.App("Systems - Admin") {
 		<div class="max-w-7xl mx-auto space-y-6">
 			@components.AdminGroupHeading(components.AdminTabsHealth, "/admin/systems")
+			@siteVersionsSection(versions)
 			<p class="text-sm text-fg-secondary">
 				Game system loading status and error log.
 			</p>
@@ -184,6 +187,68 @@ templ AdminSystemsPage(entries []SystemDiagnosticEntry, events []systems.LoadEve
 			</div>
 		</div>
 	}
+}
+
+// siteVersionsSection is the top of Health & diagnostics: which Chronicle
+// build this process is, and every installed package and connected module
+// with its version. Facts on the left, the list on the right; one column on
+// a phone.
+templ siteVersionsSection(v siteVersions) {
+	<section class="sv" aria-label="Versions">
+		<div class="sv-part">
+			<h2 class="sv-head">This server</h2>
+			<dl class="sv-facts">
+				<dt>Chronicle</dt>
+				<dd class="sv-strong" data-sv="version">{ v.Server.Version }</dd>
+				<dt>Build</dt>
+				<dd>{ v.Server.buildLine() }</dd>
+				<dt>Mode</dt>
+				<dd>{ v.Server.Mode }</dd>
+				<dt>Running since</dt>
+				<dd>@components.Date(v.Server.Started, timeutil.DateWithTime)</dd>
+				<dt>Go</dt>
+				<dd>{ v.Server.GoVersion } · { v.Server.Platform }</dd>
+			</dl>
+		</div>
+		<div class="sv-part">
+			<h2 class="sv-head">Packages and modules</h2>
+			if v.NoInventory {
+				<p class="sv-note">The package manager is not running on this server, so nothing is listed.</p>
+			} else {
+				<ul class="sv-rows">
+					for _, p := range v.Packages {
+						<li data-sv="package">
+							<span class="sv-name">{ p.Name }</span>
+							<span class="sv-kind">{ packageKindLabel(p.Kind) }</span>
+							<span class="sv-ver">{ versionOrDash(p.Version) }</span>
+							if p.Problem != "" {
+								<span class="sv-flag sv-bad" title={ p.Problem }>Problem</span>
+							} else if p.Pinned != "" {
+								<span class="sv-flag">Held at { p.Pinned }</span>
+							}
+						</li>
+					}
+					for _, c := range v.Connected {
+						<li data-sv="connected">
+							<span class="sv-name">Chronicle Sync in Foundry</span>
+							<span class="sv-kind">{ fmt.Sprintf("%d %s · seen ", c.Connections, plural(c.Connections, "world key", "world keys")) }@components.Date(c.LastSeen, timeutil.DateWithTime)</span>
+							<span class="sv-ver">{ c.Version }</span>
+						</li>
+					}
+				</ul>
+				if len(v.Packages) == 0 {
+					<p class="sv-note">No packages installed yet. Add them in <a class="quiet-word" href="/admin/packages">Packages</a>.</p>
+				}
+				if len(v.Connected) == 0 {
+					<p class="sv-note">No Foundry world has reported its Chronicle Sync version yet. It reports on its next sync.</p>
+				}
+				if v.InventoryErr != "" {
+					<p class="sv-note sv-bad">Could not read everything: { v.InventoryErr }</p>
+				}
+				<p class="sv-note">Other Foundry modules live only inside Foundry, so Chronicle cannot see them.</p>
+			}
+		</div>
+	</section>
 }
 
 // countInstantiated returns the number of entries with Instantiated=true.

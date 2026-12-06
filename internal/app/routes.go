@@ -4392,6 +4392,8 @@ func (a *App) RegisterRoutes() {
 	syncHandler.SetCORSOriginLister(settingsService)
 	syncHandler.SetActivityRecorder(adminActivity)
 	adminHandler.SetAPIAlertCounter(adminAPIAlertCounter{sync: syncService})
+	adminHandler.SetInstalledInventory(adminInventory{pkgs: pkgService, sync: syncService})
+	adminHandler.SetRuntimeMode(a.Config.Env)
 	syncHandler.SetBaseURL(a.Config.BaseURL)
 	if a.PluginHealth.IsHealthy("syncapi") {
 		syncapi.RegisterAdminRoutes(adminGroup, syncHandler, auth.RequireReauth(authService))
