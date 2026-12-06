@@ -161,14 +161,13 @@ func memberNamed(ro Roster, name string) (Member, error) {
 	}
 	for id := range hits {
 		m, ok := byID[id]
-		switch {
-		case !ok || m.Role < permissions.RolePlayer:
-			break
-		case m.Director:
-			return Member{}, aiplug.BadRequestf("players: %s is a Director and already draws from every deck", aiplug.Quote(name))
-		default:
-			return m, nil
+		if !ok || m.Role < permissions.RolePlayer {
+			continue
 		}
+		if m.Director {
+			return Member{}, aiplug.BadRequestf("players: %s is a Director and already draws from every deck", aiplug.Quote(name))
+		}
+		return m, nil
 	}
 	return Member{}, aiplug.BadRequestf("players: no player called %s, and no hero page of that name that a player plays", aiplug.Quote(name))
 }
