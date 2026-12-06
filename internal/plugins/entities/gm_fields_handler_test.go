@@ -153,3 +153,38 @@ func TestGetFieldsAPI_StripsOwnerOnlyFieldsForNonOwner(t *testing.T) {
 		})
 	}
 }
+
+// The link to the token's own picture follows token_image's restriction: a
+// player never gets it for a GM-only token, so a hidden form cannot show
+// through it.
+func TestGetFieldsAPI_TokenSourceLinkFollowsTokenRestriction(t *testing.T) {
+	et := &EntityType{ID: 7, Fields: []FieldDefinition{{Key: TokenFieldKey, Label: "Token", GMOnly: true}}}
+	ent := &Entity{ID: "e1", CampaignID: "c1", EntityTypeID: 7, FieldsData: map[string]any{
+		TokenFieldKey: tfPic, TokenSourceFieldKey: tfOther,
+	}}
+	for _, tc := range []struct {
+		role campaigns.Role
+		want bool
+	}{{campaigns.RolePlayer, false}, {campaigns.RoleScribe, false}, {campaigns.RoleOwner, true}} {
+		h := &Handler{service: &stubSvcForFields{entity: ent, etype: et}}
+		req := httptest.NewRequest(http.MethodGet, "/campaigns/c1/entities/e1/fields", nil)
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(req, rec)
+		c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}})
+		c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: tc.role})
+		auth.SetSession(c, &auth.Session{UserID: "u1"})
+		if err := h.GetFieldsAPI(c); err != nil {
+			t.Fatalf("GetFieldsAPI: %v", err)
+		}
+		var resp map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		fd, _ := resp["fields_data"].(map[string]any)
+		_, hasKey := fd[TokenSourceFieldKey]
+		_, hasLink := resp["token_source_url"]
+		if hasKey != tc.want || hasLink != tc.want {
+			t.Errorf("role %v: token_source=%v token_source_url=%v, want %v", tc.role, hasKey, hasLink, tc.want)
+		}
+	}
+}

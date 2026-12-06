@@ -312,6 +312,26 @@ type ExportCalendarMoon struct {
 	PhaseMode  string                   `json:"phase_mode,omitempty"`
 	StateNames map[string]string        `json:"state_names,omitempty"`
 	Marks      []ExportCalendarMoonMark `json:"marks,omitempty"`
+	// Reveals are the days a hidden moon is shown to players. Additive: an
+	// older backup has none, so its hidden moons stay hidden.
+	Reveals []ExportCalendarMoonReveal `json:"reveals,omitempty"`
+}
+
+// ExportCalendarMoonReveal is one lifting of a hidden moon: a days range, or
+// an event named by its Ref in the same backup (an event is re-created with a
+// new id, so its old id means nothing on import).
+type ExportCalendarMoonReveal struct {
+	Kind     string              `json:"kind"`
+	Start    *ExportCalendarDate `json:"start,omitempty"`
+	End      *ExportCalendarDate `json:"end,omitempty"`
+	EventRef string              `json:"event_ref,omitempty"`
+}
+
+// ExportCalendarDate is one calendar day.
+type ExportCalendarDate struct {
+	Year  int `json:"year"`
+	Month int `json:"month"`
+	Day   int `json:"day"`
 }
 
 // ExportCalendarMoonMark is one day a hand-set moon was set to a state, and

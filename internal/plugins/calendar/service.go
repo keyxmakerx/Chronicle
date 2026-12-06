@@ -476,6 +476,7 @@ type calendarService struct {
 	rollRepo    EventRollRepository
 	batchRepo   EventBatchRepository
 	markRepo    MoonMarkRepository
+	revealRepo  MoonRevealRepository
 	rollTables  RollTableSource
 	// placeRepo and places give each place with a climate its own weather
 	// (place_weather.go); both nil leaves the calendar one weather.
@@ -634,20 +635,19 @@ func filterEventsByUser(events []Event, v permissions.Viewer) []Event {
 	return filtered
 }
 
-// filterMoonsForViewer strips moons HiddenFromPlayers, and the marks they
-// were not shown, for a viewer that does not skip the per-user layer.
-// GetMoons returns every moon regardless of caller (see its doc comment);
-// this is the one place that narrows it for players.
-func filterMoonsForViewer(moons []Moon, v permissions.Viewer) []Moon {
+// filterMoonsForViewer cuts cal's moons to what a viewer that does not skip
+// the per-user layer may see: a hidden moon only if a reveal has begun (as
+// Calendar.moonForPlayer), and a manual moon's marks only as shown. GetMoons
+// returns every moon regardless of caller (see its doc comment); this is
+// the one place that narrows it for players. cal supplies the current date.
+func filterMoonsForViewer(cal *Calendar, moons []Moon, v permissions.Viewer) []Moon {
 	if v.SkipsPerUserRules() {
 		return moons
 	}
 	filtered := moons[:0]
 	for _, m := range moons {
-		if !m.HiddenFromPlayers {
-			// A player's manual moon holds the last state they were shown.
-			m.Marks = shownMarksOnly(m.Marks)
-			filtered = append(filtered, m)
+		if pm, ok := cal.moonForPlayer(m); ok {
+			filtered = append(filtered, pm)
 		}
 	}
 	return filtered
@@ -847,6 +847,10 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 	if err := s.loadSubresources(ctx, cal); err != nil {
 		return nil, err
 	}
+	// Event reveals are worked out before the player copy is cut from them.
+	if err := s.resolveMoonReveals(ctx, cal); err != nil {
+		return nil, err
+	}
 	if !v.SkipsPerUserRules() {
 		// Event kinds are calendar STRUCTURE (Owner-only end to end, see
 		// .ai/conventions.md's permission table); a Player never learns of
@@ -854,7 +858,7 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 		// only hidden moons, eras still hidden until they begin, and the
 		// Director's own era notes are taken out.
 		cal.EventKinds = nil
-		cal.Moons = filterMoonsForViewer(cal.Moons, v)
+		cal.Moons = filterMoonsForViewer(cal, cal.Moons, v)
 		cal.Eras = erasForPlayer(cal)
 		s.partyCurrentWeather(ctx, cal)
 	}

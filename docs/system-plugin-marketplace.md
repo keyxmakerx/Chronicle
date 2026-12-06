@@ -466,6 +466,7 @@ Registered in `internal/plugins/syncapi/routes.go` under `/api/v1/campaigns/:id`
 | GET | `/systems/:systemId/character-fields` | Character field definitions with foundry_path |
 | GET | `/systems/:systemId/item-fields` | Item field definitions |
 | GET | `/systems/:systemId/creature-fields` | Creature field definitions, with the fields Foundry may send back |
+| GET | `/systems/:systemId/rules-glossary` | The system's rules glossary as shipped, for rule help on Foundry sheets |
 
 ### Package Management (Admin)
 | Method | Path | Description |

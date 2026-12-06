@@ -482,6 +482,27 @@ func TestRepoIntegration_Spoils(t *testing.T) {
 	if n, _ := store.CountWaiting(ctx, f.campaign); n != 4 {
 		t.Fatalf("waiting %d, want 4", n)
 	}
+
+	// A fight's spoils remember their encounter; the count is per page,
+	// from that encounter, since the moment asked about, in this campaign.
+	enc := newUUID(t)
+	s3 := s1
+	s3.ID, s3.EncounterID, s3.Lines = newUUID(t), enc, lines[:1]
+	if err := store.AddSpoils(ctx, f.campaign, []Spoil{s3}); err != nil {
+		t.Fatalf("add encounter spoil: %v", err)
+	}
+	if got, err := store.FightCopies(ctx, f.campaign, enc, at.Add(-time.Hour)); err != nil || !reflect.DeepEqual(got, map[string]int{troll: 1}) {
+		t.Fatalf("fight copies: %v %v", got, err)
+	}
+	if got, _ := store.FightCopies(ctx, f.campaign, enc, at.Add(time.Hour)); len(got) != 0 {
+		t.Fatalf("fight copies past the window: %v", got)
+	}
+	if got, _ := store.FightCopies(ctx, f.other, enc, at.Add(-time.Hour)); len(got) != 0 {
+		t.Fatalf("fight copies through another campaign: %v", got)
+	}
+	if _, err := store.ClearSpoil(ctx, f.campaign, s3.ID); err != nil {
+		t.Fatal(err)
+	}
 	tray, err := store.ListTray(ctx, f.campaign)
 	if err != nil || len(tray) != 2 || tray[0].ID != s1.ID || tray[1].Copy != 2 || len(tray[0].Lines) != 2 {
 		t.Fatalf("tray: %+v %v", tray, err)

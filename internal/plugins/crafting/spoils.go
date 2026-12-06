@@ -105,9 +105,12 @@ type Spoil struct {
 	Copy       int
 	Copies     int
 	Origin     string
-	CreatedBy  string
-	CreatedAt  time.Time
-	Lines      []SpoilLine
+	// EncounterID is the planned encounter a fight's spoil came from, ""
+	// for one put in by hand or a fight with none.
+	EncounterID string
+	CreatedBy   string
+	CreatedAt   time.Time
+	Lines       []SpoilLine
 }
 
 // SpoilLine is one line of a spoil. ItemName is the item's name when it
@@ -291,8 +294,12 @@ type PutResult struct {
 // Fight is a fight that ended, as crafting hears it: each creature row,
 // with how many of its copies were down.
 type Fight struct {
-	Name      string
-	Creatures []FightCreature
+	Name string
+	// EncounterID is the planned encounter the fight ran, "" for none. The
+	// Fight tab and Foundry both send it, so ending the same fight on both
+	// drops once (fightAgain).
+	EncounterID string
+	Creatures   []FightCreature
 }
 
 // FightCreature is one creature row of a fight. PageID is "" for a row

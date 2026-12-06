@@ -961,8 +961,18 @@ type Moon struct {
 	// indexed (Calendar.indexMoonMarks). A player's copy holds only the
 	// marks they were shown.
 	Marks []MoonMark `json:"marks,omitempty"`
+	// Reveals are the days a hidden moon is shown to players (moon_reveals.go).
+	// The Director's copy holds them as stored; a player's holds only
+	// resolved day ranges up to today.
+	Reveals []MoonReveal `json:"reveals,omitempty"`
+	// RevealedOnly marks a player's copy of a hidden moon: players are shown
+	// it only on the days in Reveals, so anything that names moons day by
+	// day must check Calendar.MoonNamedOn.
+	RevealedOnly bool `json:"revealed_only,omitempty"`
 	// marksIndexed says Marks carry their day counters.
 	marksIndexed bool
+	// revealSpans are Reveals as sorted, merged runs of days.
+	revealSpans []revealSpan
 }
 
 // MoonPhase returns the phase (0.0–1.0) of this moon on a given absolute day

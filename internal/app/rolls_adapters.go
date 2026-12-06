@@ -145,7 +145,7 @@ func (a *rollsCharacterAdapter) MayRollAs(ctx context.Context, campaignID string
 	if e == nil || e.CampaignID != campaignID {
 		return false, nil
 	}
-	if !v.Director && !e.IsOwnedBy(v.UserID) {
+	if !v.Director && !entities.PlayerHolds(ctx, a.entities, e, v.UserID) {
 		return false, nil
 	}
 	if mode == rolls.ModePublic && (e.IsPrivate || (e.Visibility != "" && e.Visibility != entities.VisibilityDefault)) {

@@ -22,6 +22,12 @@ type backupCalendarService struct {
 	restoredDays  []calendar.DayWeather
 	moonHands     map[int]calendar.MoonHand
 	restoredRolls map[string]calendar.EventRollBackup
+	moonReveals   map[int][]calendar.MoonReveal
+}
+
+func (b *backupCalendarService) RestoreMoonReveals(_ context.Context, _, _ string, moonID int, reveals []calendar.MoonReveal, _ permissions.Viewer) (int, error) {
+	b.moonReveals[moonID] = reveals
+	return 0, nil
 }
 
 func (b *backupCalendarService) DayWeatherForBackup(context.Context, string, string, permissions.Viewer) ([]calendar.DayWeather, error) {
@@ -64,8 +70,13 @@ func TestCampaignExportImport_CalendarDaysMoonsRollsRoundTrip(t *testing.T) {
 				Months: []calendar.Month{{Name: "One", Days: 30}},
 				Moons: []calendar.Moon{
 					{ID: 7, Name: "Umbra", CycleDays: 30, PhaseMode: calendar.MoonManual,
-						StateNames: map[string]string{calendar.MoonFull: "Blazing"},
-						Marks:      []calendar.MoonMark{{Year: 5, Month: 1, Day: 4, State: calendar.MoonFull, Shown: true}}},
+						StateNames:        map[string]string{calendar.MoonFull: "Blazing"},
+						Marks:             []calendar.MoonMark{{Year: 5, Month: 1, Day: 4, State: calendar.MoonFull, Shown: true}},
+						HiddenFromPlayers: true,
+						Reveals: []calendar.MoonReveal{
+							{ID: 1, Kind: calendar.RevealDays, Start: &calendar.DayDate{Year: 5, Month: 1, Day: 8}, End: &calendar.DayDate{Year: 5, Month: 1, Day: 9}},
+							{ID: 2, Kind: calendar.RevealEvent, EventID: strPtr("evt-1")},
+						}},
 					{ID: 8, Name: "Selune", CycleDays: 28, PhaseMode: calendar.MoonCycle},
 				},
 			},
@@ -119,6 +130,7 @@ func TestCampaignExportImport_CalendarDaysMoonsRollsRoundTrip(t *testing.T) {
 	dst := &backupCalendarService{
 		fakeCalendarService: &fakeCalendarService{},
 		moonHands:           map[int]calendar.MoonHand{},
+		moonReveals:         map[int][]calendar.MoonReveal{},
 		restoredRolls:       map[string]calendar.EventRollBackup{},
 	}
 	report := campaigns.NewImportReport()
@@ -134,6 +146,13 @@ func TestCampaignExportImport_CalendarDaysMoonsRollsRoundTrip(t *testing.T) {
 	if len(dst.moonHands) != 1 || dst.moonHands[200].StateNames[calendar.MoonFull] != "Blazing" ||
 		len(dst.moonHands[200].Marks) != 1 || !dst.moonHands[200].Marks[0].Shown {
 		t.Errorf("restored moon hands = %+v", dst.moonHands)
+	}
+	// A days reveal keeps its range; an event reveal is pointed at the
+	// re-created event, never the exporting id.
+	rv := dst.moonReveals[200]
+	if len(rv) != 2 || rv[0].Kind != calendar.RevealDays || rv[0].Start.Day != 8 || rv[0].End.Day != 9 ||
+		rv[1].Kind != calendar.RevealEvent || rv[1].EventID == nil || *rv[1].EventID != "evt-Bloodnight" {
+		t.Errorf("restored moon reveals = %+v", rv)
 	}
 	roll, ok := dst.restoredRolls["evt-Bloodnight"]
 	if !ok || roll.Config.Dice != "2d10" || len(roll.Nights) != 1 || !roll.Nights[0].Locked ||

@@ -90,6 +90,15 @@ func (h *Handler) WizardGeneratePreview(c *echo.Context) error {
 		body := wizardGenerateBody(cc.Campaign.ID, middleware.GetCSRFToken(c), apperror.UserMessage(err, "couldn't use that generated calendar"))
 		return middleware.Render(c, http.StatusOK, wizardShell("Generate one", body))
 	}
+	plans, err := parseHiddenMoonPlan(c.FormValue("hidden_moon_json"))
+	if err == nil {
+		ir.MoonReveals = plans
+		err = validateMoonRevealPlans(ir)
+	}
+	if err != nil {
+		body := wizardGenerateBody(cc.Campaign.ID, middleware.GetCSRFToken(c), apperror.UserMessage(err, "couldn't use that generated calendar"))
+		return middleware.Render(c, http.StatusOK, wizardShell("Generate one", body))
+	}
 	importJSON, err := json.Marshal(ir)
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("marshal import result: %w", err))

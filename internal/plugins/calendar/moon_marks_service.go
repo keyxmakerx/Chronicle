@@ -33,7 +33,10 @@ func (s *calendarService) loadMoons(ctx context.Context, cal *Calendar) error {
 		return err
 	}
 	cal.Moons = moons
-	return s.attachMoonMarks(ctx, cal)
+	if err := s.attachMoonMarks(ctx, cal); err != nil {
+		return err
+	}
+	return s.attachMoonReveals(ctx, cal)
 }
 
 // attachMoonMarks reads the marks of cal's manual moons onto them and
@@ -64,6 +67,13 @@ func (s *calendarService) moonTarget(ctx context.Context, calendarID, campaignID
 	if s.markRepo == nil {
 		return nil, nil, apperror.NewInternalMessage("hand-set moons are not available", nil)
 	}
+	return s.directorMoon(ctx, calendarID, campaignID, moonID, v)
+}
+
+// directorMoon is moonTarget without the choice of store, shared with the
+// reveal writes: the same permission check, so no write to a moon can be
+// gated differently from another.
+func (s *calendarService) directorMoon(ctx context.Context, calendarID, campaignID string, moonID int, v permissions.Viewer) (*Calendar, *Moon, error) {
 	if !v.SkipsPerUserRules() {
 		return nil, nil, apperror.NewForbidden("only the campaign owner or a granted co-DM may set a moon")
 	}

@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,12 @@ const (
 type PagesAPI interface {
 	List(ctx context.Context, campaignID string, typeID int, role int, userID string, opts entities.ListOptions) ([]entities.Entity, int, error)
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
+}
+
+// CompanionsAPI reads which pages are companions tied to a hero
+// (entities.CompanionService): every tie, companion id to hero id.
+type CompanionsAPI interface {
+	CompanionLinks(ctx context.Context, campaignID string) (map[string]string, error)
 }
 
 // AliasesAPI reads a page's other names (entities.EntityService).
@@ -161,6 +168,9 @@ type Lookups struct {
 	// Aliases adds a page's other names to the `page` answer; nil leaves
 	// them out.
 	Aliases AliasesAPI
+	// Companions adds "Companion of" and "Companions" lines to a page; nil
+	// leaves them out.
+	Companions CompanionsAPI
 	// Quests adds a page's quest notice and notice boards to the `page`
 	// answer for a Director; nil leaves them out.
 	Quests QuestsAPI
@@ -1090,11 +1100,14 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 			md = head + "\n\n" + note + "\n\n" + rest
 		}
 	}
-	md += artOf(e, types, run.director(), e.OwnerUserID != nil && *e.OwnerUserID == run.a.UserID).text() + run.pageAliasText(e)
-	md += sheetFieldsText(e, types, run.director(), e.OwnerUserID != nil && *e.OwnerUserID == run.a.UserID)
+	// A companion hidden after its tie is not its player's here either.
+	isOwner := entities.PlayerHolds(run.ctx, run.l.Pages, e, run.a.UserID)
+	md += artOf(e, types, run.director(), isOwner).text() + run.pageAliasText(e) + run.pageCompanionText(e)
+	md += sheetFieldsText(e, types, run.director(), isOwner)
 	md += pageMapText(run.ctx, run.l.PageMaps, run.campaignID, e, run.a)
 	md += run.pageQuestText(e)
 	md += run.pageLookText(e)
+	md += run.pageDropsText(e)
 	ans.Chip = "Page · " + e.Name
 	ans.Text = md
 	return ans, nil
@@ -1115,6 +1128,37 @@ func (run *lookupRun) pageAliasText(e *entities.Entity) string {
 		names = append(names, oneLine(a.Alias, 80))
 	}
 	return "\nOther names: " + strings.Join(names, ", ")
+}
+
+// pageCompanionText says whose companion the page is, or which companions
+// it has. A page on the other end is named only when the Actor can see it,
+// so a tie never reveals a page kept from them.
+func (run *lookupRun) pageCompanionText(e *entities.Entity) string {
+	if run.l.Companions == nil {
+		return ""
+	}
+	links, err := run.l.Companions.CompanionLinks(run.ctx, run.campaignID)
+	if err != nil || len(links) == 0 {
+		return ""
+	}
+	names := run.parentNames()
+	if hero, ok := links[e.ID]; ok {
+		if n := names[hero]; n != "" {
+			return "\nCompanion of: " + n
+		}
+		return ""
+	}
+	var list []string
+	for companion, hero := range links {
+		if hero == e.ID && names[companion] != "" {
+			list = append(list, names[companion])
+		}
+	}
+	if len(list) == 0 {
+		return ""
+	}
+	sort.Strings(list)
+	return "\nCompanions: " + strings.Join(list, ", ")
 }
 
 // pageQuestText is the page's quest notice and the notice boards hanging on

@@ -4490,6 +4490,12 @@ func (a *App) RegisterRoutes() {
 	}); ok {
 		marks.SetMoonMarkRepository(calendar.NewMoonMarkRepository(a.DB))
 	}
+	// A hidden moon's reveals: the days players are shown it.
+	if reveals, ok := calendarService.(interface {
+		SetMoonRevealRepository(calendar.MoonRevealRepository)
+	}); ok {
+		reveals.SetMoonRevealRepository(calendar.NewMoonRevealRepository(a.DB))
+	}
 	calendarHandler := calendar.NewHandler(calendarService)
 	// Optional UX nicety: suggest the owner's own stored account timezone as
 	// the real-world calendar wizard step's starting default (see
@@ -5520,7 +5526,7 @@ func (a *App) RegisterRoutes() {
 	auditHandler.SetEntityViewGuard(&auditEntityViewGuardAdapter{svc: entityService})
 	audit.RegisterRoutes(e, auditHandler, campaignService, authService)
 	// Campaign history: save points, going back, and the History page.
-	a.wireHistory(historyDeps{
+	historyAI := a.wireHistory(historyDeps{
 		campaigns: campaignService, auth: authService, audit: auditService,
 		entities: entityService, sheets: sheetHistorySvc,
 		changes: syncChangeRepo, ws: wsRevoker, nights: nightEntries,
@@ -7288,7 +7294,15 @@ func (a *App) RegisterRoutes() {
 	fvttHandler.SetCreatureAdd(&creatureAddResolver{entities: entityService}, &creatureAddPublisher{bus: wsEventBus})
 
 	// Game-system widget panels under NPC page titles (manifest entity_panels).
-	entityHandler.SetSystemPanelResolver(newSystemPanelResolver(systemHandler, characterListService))
+	// Crafting adds the Drops panel on the same NPC and creature pages.
+	entityHandler.SetSystemPanelResolver(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
+		func(ctx context.Context, campaignID string) bool {
+			if !a.PluginHealth.IsHealthy(crafting.PluginSlug) {
+				return false
+			}
+			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, crafting.AddonSlug)
+			return err == nil && on
+		}))
 
 	// Per-page game-system state. system_state.updated is not a change-feed
 	// type, so the recording wrapper passes it straight to the hub. Kept for
@@ -7589,6 +7603,7 @@ func (a *App) RegisterRoutes() {
 			{Name: "crafting", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_recipes.js", "js/crafting_materials.js", "js/crafting_upgrades.js", "js/crafting_benches.js", "js/crafting_book.js", "js/crafting_projects.js", "js/crafting_tray.js", "js/crafting_spoils.js", "js/crafting.js"}},
 			{Name: "crafting-block", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js"}},
 			{Name: "hero-bench", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js", "js/hero_bench.js"}},
+			{Name: "crafting-drops", Scripts: []string{"js/crafting_drops.js"}},
 			{Name: "crafting-item", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_item.js"}},
 			{Name: "crafting-recipes-part", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_part_more.js", "js/crafting_part.js"}},
 		},
@@ -7687,7 +7702,10 @@ func (a *App) RegisterRoutes() {
 			rollsPower.layers, rollsPower.addons = layersSvc, addonService
 		}
 		transformations.RegisterRoutes(e, transformations.NewHandler(layersSvc), campaignService, authService, addonService)
-		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc})
+		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc, pages: entityService})
+		if ts, ok := entityService.(interface{ SetTokenStates(entities.TokenStates) }); ok {
+			ts.SetTokenStates(&transformationsTokenStates{svc: layersSvc, addons: addonService})
+		}
 	} else {
 		slog.Warn("transformations plugin degraded — layers on heroes are not available")
 	}
@@ -7894,6 +7912,8 @@ func (a *App) RegisterRoutes() {
 		aiTimelines = timelineSvc
 	}
 	aiWiring := newAIDeps(aiDeps{
+		HistoryAI:       historyAI,
+		SheetHistory:    sheetHistorySvc,
 		SystemState:     systemStateSvc,
 		Calendar:        calendarService,
 		Campaigns:       campaignService,
@@ -8526,7 +8546,7 @@ type ownPageCheckerAdapter struct {
 
 func (a *ownPageCheckerAdapter) OwnsPage(ctx context.Context, campaignID, entityID, userID string) bool {
 	e, err := a.svc.GetByID(ctx, entityID)
-	return err == nil && e != nil && e.CampaignID == campaignID && userID != "" && e.IsOwnedBy(userID)
+	return err == nil && e != nil && e.CampaignID == campaignID && entities.PlayerHolds(ctx, a.svc, e, userID)
 }
 
 // noteMediaAccessAdapter answers the media plugin's note-picture question

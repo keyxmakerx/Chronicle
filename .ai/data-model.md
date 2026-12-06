@@ -236,6 +236,7 @@ its two siblings are one-way (`docs/deployment.md` §6). `sessions` and
 | `calendar_months`, `calendar_weekdays` | The year's shape | `sort_order`; months carry `is_intercalary`, `leap_year_days`; weekdays `is_rest_day` |
 | `calendar_moons`, `calendar_seasons` | Moons (cycle, offset, look, `hidden_from_players`, `lore_entity_id` (migration 026), `phase_mode` `cycle`/`manual`, `state_names` JSON; migration 029) and seasons (start/end month and day) | per calendar, FK CASCADE |
 | `calendar_moon_marks` | Days the Director set a manual moon's state; a mark holds until the next | PK `(moon_id, year, month, day)`; `state`; `shown` (players see it); FK→`calendar_moons` CASCADE |
+| `calendar_moon_reveals` | The days a hidden moon is shown to players (migration 033): `kind` `days` (start..end) or `event` (`event_id`, every day the event spans, every occurrence) | `calendar_id`, `moon_id`, `event_id` FKs CASCADE |
 | `calendar_eras` | Named stretches of years | `start_*`/`end_*`; look: `color`, `color_2`, `style`, `feel`; `lore_entity_id`, `dm_note`, `hidden_until_begins` (migration 024) |
 | `calendar_cycles`, `calendar_cycle_entries`, `calendar_festivals` | Repeating year-cycles and their entries; named festival days | `cycle_length`; festival `month`/`day` or `after_month` |
 | `calendar_event_kinds` | Per-campaign kinds of event (name, icon, colour, default announcement) | `UNIQUE`-slug per `campaign_id` |
@@ -281,7 +282,7 @@ core migrations cannot reference a plugin table on a fresh DB).
 | `session_calendar_feed_tokens` | One private, replaceable calendar-feed link per campaign member | `UNIQUE(token)`, `UNIQUE(campaign_id, user_id)` |
 | `session_calendar_feed_settings` | Owner kill switch for the feed, per campaign | PK `campaign_id`; `enabled` — no row means enabled |
 | `session_rsvp_tokens` | Single-use email RSVP links | `token` UNIQUE; 7-day expiry |
-| `member_availability` | Recurring per-member weekly free/busy blocks | zone-local wall-clock (`day_of_week`, `start_minute`, `end_minute`, `tz`) — never UTC, so DST doesn't shift it; `week_parity` (0=every week, 1/2=alternating tracks) |
+| `member_availability` | Recurring per-member weekly free/busy blocks | zone-local wall-clock (`day_of_week`, `start_minute`, `end_minute`, `tz`) — never UTC, so DST doesn't shift it; `week_parity` (0=every week, 1/2=alternating tracks, 11-15=every week but one week of the month) |
 | `availability_exceptions` | One-off date overrides to the recurring pattern | `on_date` + zone-local wall-clock, same shape as `member_availability` |
 | `member_availability_status` | "Has this member answered at all?" (distinct from "answered and is free") | composite PK `(campaign_id, user_id)`; `answered_at` |
 | `slot_proposals` | A DM's scheduling proposal (title + candidate slots) | `status` (open/closed) |

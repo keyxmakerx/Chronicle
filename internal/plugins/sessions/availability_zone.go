@@ -64,8 +64,12 @@ func convertBlocks(blocks []AvailabilityBlock, to string, ref timeutil.CivilDate
 			if err != nil {
 				continue
 			}
+			// An alternating track is a fact about the week the block now
+			// lands in. A monthly skip keeps its week of the month, so a block
+			// pushed across midnight skips one day later or earlier than it
+			// did: a weekday pattern can't say "the 8th to the 14th, shifted".
 			cadence := b.WeekCadence
-			if cadence != CadenceEveryWeek {
+			if cadence == CadenceWeekA || cadence == CadenceWeekB {
 				cadence = WeekCadenceFor(sd)
 			}
 			nb := AvailabilityBlock{DayOfWeek: int(sd.Weekday()), StartMinute: seg.startMin, EndMinute: seg.endMin, State: b.State, TZ: to, WeekCadence: cadence}

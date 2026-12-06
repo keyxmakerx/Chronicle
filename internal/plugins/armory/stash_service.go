@@ -9,6 +9,7 @@ package armory
 
 import (
 	"context"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -310,6 +311,35 @@ func (s *stashService) viewable(ctx context.Context, campaignID string, a Actor,
 		return false, err
 	}
 	return m[id], nil
+}
+
+// markReadable sets CanRead on the items whose pages the viewer may open.
+// A failure only costs the links; the panel still shows.
+func (s *stashService) markReadable(ctx context.Context, campaignID string, a Actor, held []HeldItem) {
+	if len(held) == 0 {
+		return
+	}
+	if a.IsOwner() {
+		for i := range held {
+			held[i].CanRead = true
+		}
+		return
+	}
+	if s.Visibility == nil {
+		return
+	}
+	ids := make([]string, len(held))
+	for i := range held {
+		ids[i] = held[i].ItemID
+	}
+	seen, err := s.Visibility.FilterViewableEntityIDs(ctx, campaignID, ids, a.Role, a.UserID)
+	if err != nil {
+		slog.Warn("panel: could not check which items can be read", slog.Any("error", err))
+		return
+	}
+	for i := range held {
+		held[i].CanRead = seen[held[i].ItemID]
+	}
 }
 
 // stashVisible reports whether the actor sees the stash: the GM always does,
@@ -871,6 +901,7 @@ func (s *stashService) CharacterPanel(ctx context.Context, campaignID string, a 
 	}
 	s.markMaps(ctx, campaignID, held)
 	s.markShares(ctx, campaignID, a, ref, held)
+	s.markReadable(ctx, campaignID, a, held)
 	if s.Places != nil {
 		placed, err := s.Places.List(ctx, campaignID, ref.ID)
 		if err != nil {

@@ -44,6 +44,9 @@ type GeneratorKind struct {
 	// Places runs a weather row's `place`: that place's own weather, from its
 	// own climate; without it such a row is refused.
 	Places calendar.PlaceWeatherService
+	// Reveals gives the hidden moons the moons generator adds their reveal
+	// days; without it a row's `reveals` is refused.
+	Reveals calendar.MoonRevealService
 }
 
 // Weather tuning a row may set, with the generator's own bounds.
@@ -85,7 +88,7 @@ func (GeneratorKind) Doc() string {
 		"- `history` (owner or co-DM): the default calendar's past, as eras and one-off events on real dates up to its current year. Optional: `recipe` (kingdom, frontier, dark), `years` back (up to 5000; 0 or left out lets the generator choose), `eras` (up to 8), `density` (events per century, 0.5 to 20), `tone` (bright, balanced, grim), `theme` (as for names), `realm` (the realm's name), `secrets` (true by default: adds hidden history only the owner and co-DMs see), and how often each kind happens, off, rare, normal or often: `foundings`, `wars`, `plagues`, `famines`, `discoveries`, `coronations`, `disasters`, `portents`, `migrations`, `schisms`. `years` times `density` over 100 can be at most 250. A calendar with more than one era keeps its eras: the run adds only events.\n" +
 		"- `rolls` (owner or co-DM): rolls every night of one `year` for the `event` (by name) that has a `roll:`, on Chronicle's own server roller. Locked nights keep their result (`keep_locked: true`, the only choice), and a night that has passed keeps a result it already has. `only_unrolled: true` rolls just the nights with no result yet.\n" +
 		"- `calendar` (owner only): a whole new calendar, as the new-calendar wizard's Generate one makes. It never changes a calendar already there; it becomes the main calendar only when the campaign has none. Optional: `style` (familiar, tendays, deep-count, moon-reckoned, strange), `template` (gregorian-like, harptos-like, even, lunar, wild), `theme` (as for names), `randomness` (0 to 1, how far from the template), `months` (1 to 24), `week_length` (1 to 14), `current_year`, `calendar_name` (up to 80 characters), `moons` (0 to 5), `seasons` (0 to 6), `festival_days` (off, rare, normal, often), `leap_years` and `festivals` (true or false). Blocks that need the new calendar go in a later import.\n" +
-		"- `moons` (owner only): adds `count` new moons to the main calendar; the moons already there are kept as they are, and new ones get names and cycles clear of them. Up to 6 moons in all. Optional: `theme`, `cycles` (natural, varied, fast, slow), `pale`, `coloured` and `strange` (off, rare, normal, often), `hidden` (how many of the new moons players can't see).\n\n" +
+		"- `moons` (owner only): adds `count` new moons to the main calendar; the moons already there are kept as they are, and new ones get names and cycles clear of them. Up to 6 moons in all. Optional: `theme`, `cycles` (natural, varied, fast, slow), `pale`, `coloured` and `strange` (off, rare, normal, often), `hidden` (how many of the new moons players can't see) and, with `hidden`, `reveals` (the days players are shown each of the new hidden moons, written as in a `kind: moon` block: `{year, month, day}`, optionally `end_year`, `end_month`, `end_day`, or `{event: <name of an event already on the calendar>}`).\n\n" +
 		"```\n---\nkind: generator\nname: Spring weather\ngenerator: weather\nyear: 1492\nmonth: 3\nday: 1\nend_year: 1492\nend_month: 3\nend_day: 30\nclimate: temperate\n---\n```"
 }
 

@@ -106,4 +106,20 @@ func TestSystemPanels_PreviewMountsWithoutGMFlag(t *testing.T) {
 	if got := render(layouts.SetViewingAsPlayer(context.Background(), true)); !strings.Contains(got, `data-is-gm="false"`) {
 		t.Errorf("preview mounts panels as a player: %s", got)
 	}
+
+	directorOnly := func(ctx context.Context) string {
+		t.Helper()
+		var b strings.Builder
+		ctx = withSystemPanels(ctx, []SystemPanel{{Widget: "dm-panel", SystemID: "drawsteel", DirectorOnly: true}})
+		if err := entitySystemPanels(cc, &Entity{ID: "e1"}).Render(ctx, &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	if !strings.Contains(directorOnly(context.Background()), "dm-panel") {
+		t.Fatal("the Director's own view mounts a Director-only panel")
+	}
+	if got := directorOnly(layouts.SetViewingAsPlayer(context.Background(), true)); strings.Contains(got, "dm-panel") {
+		t.Errorf("preview leaves out a Director-only panel: %s", got)
+	}
 }

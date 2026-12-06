@@ -1,6 +1,6 @@
 // Package calendar - backup.go reads and restores the calendar data a
 // campaign backup carries beyond the calendar's own row and sub-resources:
-// each day's weather, a hand-set moon's mode and marks, and event rolls with
+// each day's weather, a hand-set moon's mode and marks, the days a hidden moon is shown, and event rolls with
 // their stored nights. Only a viewer who sees everything (the backup's
 // system viewer, or the Director) may call it, since all three hold
 // Director-only state.
@@ -28,6 +28,10 @@ type BackupService interface {
 	// and marks. Marks on days the calendar does not have are skipped and
 	// counted.
 	RestoreMoonHand(ctx context.Context, calendarID, campaignID string, moonID int, hand MoonHand, v permissions.Viewer) (skipped int, err error)
+	// RestoreMoonReveals puts the days a hidden moon is shown back. A reveal
+	// that fails the usual checks, or beyond the per-moon cap, is skipped and
+	// counted.
+	RestoreMoonReveals(ctx context.Context, calendarID, campaignID string, moonID int, reveals []MoonReveal, v permissions.Viewer) (skipped int, err error)
 	// EventRollsForBackup returns, by event id, the roll and stored nights of
 	// every event in the calendar that has one; none where rolls are not
 	// wired.
@@ -181,6 +185,45 @@ func (s *calendarService) RestoreMoonHand(ctx context.Context, calendarID, campa
 		if err := s.markRepo.PutMark(ctx, moonID, MoonMark{Year: d.Year, Month: d.Month, Day: d.Day, State: mark.State, Shown: mark.Shown}); err != nil {
 			return 0, fmt.Errorf("restore moon mark: %w", err)
 		}
+	}
+	return skipped, nil
+}
+
+// RestoreMoonReveals: see BackupService. Each reveal goes through the
+// Director's own checks (normalizeMoonReveal, the event being on the
+// calendar, the cap), loading the calendar once.
+func (s *calendarService) RestoreMoonReveals(ctx context.Context, calendarID, campaignID string, moonID int, reveals []MoonReveal, v permissions.Viewer) (int, error) {
+	if err := requireBackupViewer(v); err != nil {
+		return 0, err
+	}
+	cal, m, err := s.revealTarget(ctx, calendarID, campaignID, moonID, v)
+	if err != nil {
+		return 0, err
+	}
+	skipped, have := 0, len(m.Reveals)
+	for _, r := range reveals {
+		r, err := normalizeMoonReveal(cal, r)
+		if err != nil || have >= maxMoonReveals {
+			skipped++
+			continue
+		}
+		if r.Kind == RevealEvent {
+			found, err := s.eventRepo.GetEventsByIDs(ctx, cal.ID, []string{*r.EventID})
+			if err != nil {
+				return 0, fmt.Errorf("restore moon reveal: %w", err)
+			}
+			if len(found) == 0 {
+				skipped++
+				continue
+			}
+		}
+		if _, ok, err := s.revealRepo.AddReveal(ctx, calendarID, moonID, r); err != nil {
+			return 0, fmt.Errorf("restore moon reveal: %w", err)
+		} else if !ok {
+			skipped++
+			continue
+		}
+		have++
 	}
 	return skipped, nil
 }

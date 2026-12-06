@@ -31,6 +31,7 @@ templ CalendarsListFragment(data CalendarsListData) {
 			x-data="{}"
 			data-created-name={ data.JustCreated }
 			data-created-id={ data.NewCalendarID }
+			data-created-note={ data.CreatedNote }
 			x-init={ calv5CreatedInit }
 		>
 			<div class="calv5-wrap list">
@@ -128,7 +129,7 @@ templ calendarCardFace(data CalendarsListData, cal Calendar) {
 			}
 		</div>
 		<div class="calv5-cc-moon">
-			if m := mainMoon(&cal); m != nil {
+			if m := mainMoon(&cal); m != nil && cal.MoonNamedToday(m) {
 				@MoonSilhouette(m.MoonPhase(cal.CurrentDayIndex()))
 			} else {
 				<span class="calv5-blankmoon"><i class="fa-solid fa-moon i"></i></span>
@@ -225,5 +226,6 @@ func csrfHeaderJSON(token string) string {
 // <script> tag (see CLAUDE.md's swap-safety rule).
 const calv5CreatedInit = `if($el.dataset.createdName){` +
 	`try{window.Chronicle&&Chronicle.notify($el.dataset.createdName+' created.','success')}catch(e){}; ` +
+	`try{if($el.dataset.createdNote&&window.Chronicle)Chronicle.notify($el.dataset.createdNote,'warning',{duration:8000})}catch(e){}; ` +
 	`try{var c=document.querySelector('[data-card-id="'+CSS.escape($el.dataset.createdId)+'"]');if(c)c.classList.add('enter')}catch(e){}; ` +
-	`try{var u=new URL(window.location.href);u.searchParams.delete('created');u.searchParams.delete('new');window.history.replaceState({},'',u)}catch(e){}}`
+	`try{var u=new URL(window.location.href);u.searchParams.delete('created');u.searchParams.delete('new');u.searchParams.delete('note');window.history.replaceState({},'',u)}catch(e){}}`

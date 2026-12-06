@@ -820,3 +820,50 @@ func TestCategoryViewListsPlacesTheViewerMayOpen(t *testing.T) {
 		t.Errorf("a page's boards should carry no places, got %+v", page.Places)
 	}
 }
+
+// The DM is told which notices and page pins players can't see because the
+// page is hidden; players are never told, and never get the hidden ones.
+func TestDMSeesWhatIsHiddenFromPlayers(t *testing.T) {
+	e := newBoardEnv()
+	ctx := context.Background()
+	b := e.board(t, WhoDM)
+	for _, in := range []ItemInput{
+		{Kind: KindNotice, RefID: "q1"}, {Kind: KindNotice, RefID: "q-secret"},
+		{Kind: KindPage, RefID: "page-ok"}, {Kind: KindPage, RefID: "page-secret"},
+	} {
+		if _, err := e.svc.CreateItem(ctx, camp, pageHome, b, dm, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unseen := func(v Viewer) map[string]string {
+		out, err := e.svc.View(ctx, camp, pageHome, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, it := range out.Boards[0].Items {
+			ref := it.QuestID + it.EntityID
+			if it.Concealed {
+				ref = "concealed"
+			}
+			got[ref] = it.Unseen
+		}
+		return got
+	}
+	dmGot := unseen(dm)
+	want := map[string]string{"q1": "", "q-secret": "page", "page-ok": "", "page-secret": "page"}
+	for ref, w := range want {
+		if g, ok := dmGot[ref]; !ok || g != w {
+			t.Errorf("dm %s: unseen=%q present=%v, want %q", ref, g, ok, w)
+		}
+	}
+	plGot := unseen(PlainPlayer())
+	if _, ok := plGot["q-secret"]; ok {
+		t.Error("player got the hidden quest's notice")
+	}
+	for ref, g := range plGot {
+		if g != "" {
+			t.Errorf("player told %s is unseen (%q)", ref, g)
+		}
+	}
+}

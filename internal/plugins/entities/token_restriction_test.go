@@ -11,16 +11,16 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-var companionKeys = []string{TokenLoopFieldKey, TokenMotionFieldKey, TokenFramingFieldKey, FramedImageFieldKey}
+var companionKeys = []string{TokenLoopFieldKey, TokenMotionFieldKey, TokenFramingFieldKey, FramedImageFieldKey, TokenSourceFieldKey}
 
 func tokenData() map[string]any {
 	return map[string]any{
 		TokenFieldKey: tfPic, TokenLoopFieldKey: tfLoop, TokenMotionFieldKey: "moving",
-		TokenFramingFieldKey: map[string]any{"v": 1.0}, FramedImageFieldKey: tfOther, "level": 1.0,
+		TokenFramingFieldKey: map[string]any{"v": 1.0}, FramedImageFieldKey: tfOther, TokenSourceFieldKey: tfOther, "level": 1.0,
 	}
 }
 
-// A GM-only or owner-only token_image takes its four companion keys with it,
+// A GM-only or owner-only token_image takes its companion keys with it,
 // whether the restriction is on the category or on this page alone.
 func TestTokenCompanionsFollowTokenImageRestriction(t *testing.T) {
 	gm := FieldDefinition{Key: TokenFieldKey, GMOnly: true}

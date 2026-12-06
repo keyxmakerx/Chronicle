@@ -24,8 +24,8 @@ type AvailabilityBlock struct {
 	EndMinute   int
 	State       string // available | preferred
 	TZ          string // IANA zone the wall-clock is in
-	// WeekCadence is CadenceEveryWeek / CadenceWeekA / CadenceWeekB
-	// (availability_cadence.go). Zero means every week.
+	// WeekCadence is CadenceEveryWeek, CadenceWeekA/B, or a monthly
+	// CadenceSkipWeek* (availability_cadence.go). Zero means every week.
 	WeekCadence int
 	UpdatedAt   time.Time
 }
@@ -79,7 +79,8 @@ type AvailabilityBlockDTO struct {
 	StartMinute int    `json:"startMinute"` // minutes from local midnight
 	EndMinute   int    `json:"endMinute"`
 	State       string `json:"state"` // available | preferred
-	// WeekCadence is 0 every week / 1 week A / 2 week B. Omitted by a client
+	// WeekCadence is 0 every week / 1 week A / 2 week B / 11-15 every week
+	// but one week of the month (availability_cadence.go). Omitted by a client
 	// that predates alternating weeks, which decodes to 0 — every week — so an
 	// old client keeps working and keeps meaning what it always meant.
 	WeekCadence int `json:"weekCadence"`
@@ -109,6 +110,19 @@ type MyAvailabilityResponse struct {
 	// can find on a calendar instead of the words "odd" and "even".
 	WeekALabel string `json:"weekALabel"`
 	WeekBLabel string `json:"weekBLabel"`
+
+	// SkipWeeks names, for each one-week-a-month choice, the next real dates
+	// it would leave out, so the picker shows "8 to 14 Jan" instead of making
+	// the member work out what "the 2nd week" means.
+	SkipWeeks []SkipWeekLabel `json:"skipWeeks"`
+}
+
+// SkipWeekLabel is one monthly cadence and the next stretch it leaves out,
+// From..To inclusive, YYYY-MM-DD in the member's zone.
+type SkipWeekLabel struct {
+	Cadence int    `json:"cadence"`
+	From    string `json:"from"`
+	To      string `json:"to"`
 }
 
 // AvailabilityAnswerStatus is one member's answered-or-not state, as the

@@ -180,6 +180,30 @@ func (h *Handler) CreateCalendarAPI(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, cal)
 }
 
+// SetTodayAPI moves the calendar's current date and time, and nothing else.
+// Owner only, like the settings save it narrows. It is its own route so an
+// app the Owner allowed (the Foundry calendar window) can set today without
+// also reaching the rest of the calendar's settings.
+// PUT /campaigns/:id/calendars/:calid/today
+func (h *Handler) SetTodayAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	var req struct {
+		Year   int `json:"year"`
+		Month  int `json:"month"`
+		Day    int `json:"day"`
+		Hour   int `json:"hour"`
+		Minute int `json:"minute"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return apperror.NewBadRequest("invalid request")
+	}
+	if err := h.svc.SetCurrentDate(c.Request().Context(), c.Param("calid"), cc.Campaign.ID,
+		req.Year, req.Month, req.Day, req.Hour, req.Minute); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
 // UpdateCalendarAPI applies a partial settings update. Owner only.
 // PUT /campaigns/:id/calendars/:calid
 func (h *Handler) UpdateCalendarAPI(c *echo.Context) error {

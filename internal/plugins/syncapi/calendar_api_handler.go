@@ -224,6 +224,11 @@ func (h *CalendarAPIHandler) GetCurrentDate(c *echo.Context) error {
 			if m.Manual() && m.StateOn(absDay) == "" {
 				continue
 			}
+			// A moon players see only on revealed days is named only on
+			// those days.
+			if !cal.MoonNamedOn(m, absDay) {
+				continue
+			}
 			phases = append(phases, map[string]any{
 				"moon_id":        m.ID,
 				"moon_name":      m.Name,

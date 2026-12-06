@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 
@@ -377,6 +378,15 @@ func (h *Handler) WizardCreate(c *echo.Context) error {
 		return apperror.NewBadRequest("source must be \"preset\", \"import\", \"build\", \"generate\" or \"reallife\"")
 	}
 
+	// Only the Generate step makes reveal plans; for any other source a
+	// plan in the round-tripped JSON is dropped. A kept one is checked again
+	// here because the Review form carries it back as client data.
+	if form.Source != "generate" {
+		ir.MoonReveals = nil
+	} else if err := validateMoonRevealPlans(ir); err != nil {
+		return apperror.NewBadRequest(apperror.UserMessage(err, "the hidden moon's reveals are not valid"))
+	}
+
 	// Reflect exactly what the owner submitted, not the source's own
 	// defaults, so CreateCalendarFromImport validates (and, on failure, the
 	// Review step redisplays) the values actually on screen.
@@ -407,6 +417,13 @@ func (h *Handler) WizardCreate(c *echo.Context) error {
 
 	redirect := fmt.Sprintf("/campaigns/%s/calendars?created=%s&new=%s",
 		cc.Campaign.ID, url.QueryEscape(cal.Name), url.QueryEscape(cal.ID))
+	// The calendar is complete and stays whatever happens to its reveals;
+	// the list page says when they are missing so the owner can add them.
+	if err := applyMoonRevealPlans(ctx, h.svc, cc.Campaign.ID, cal, ir.MoonReveals, ownViewer(c, cc)); err != nil {
+		slog.Error("calendar: wizard created a calendar but not its moon reveals",
+			slog.String("calendar_id", cal.ID), slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+		redirect += "&note=reveals"
+	}
 	return middleware.HTMXRedirect(c, redirect)
 }
 

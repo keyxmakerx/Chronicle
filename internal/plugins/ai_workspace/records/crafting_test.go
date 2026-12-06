@@ -633,3 +633,36 @@ func TestRecipeKind_Enchant(t *testing.T) {
 		}
 	}
 }
+
+// TestLookup_PageShowsItsDrops pins that reading a creature's page shows its
+// drop list as the block that changes it, for the owner only, and nothing
+// for a page with no list or with crafting off.
+func TestLookup_PageShowsItsDrops(t *testing.T) {
+	f := newFakeCrafting()
+	troll, wolf := page("troll", "Troll", "Creature", false), page("wolf", "Dire wolf", "Creature", false)
+	l := &Lookups{Crafting: f, Pages: &fakePages{all: []entities.Entity{troll, wolf}}}
+	ctx := context.Background()
+	read := func(a Actor, name string) string {
+		ans := l.Answer(ctx, camp, a, []Record{lookup("page", map[string]any{"name": name})})[0]
+		if ans.Error != "" {
+			t.Fatalf("read %s: %s", name, ans.Error)
+		}
+		return ans.Text
+	}
+	text := read(owner, "Troll")
+	for _, want := range []string{"### Drop list", "kind: drops", "page: \"Troll\"", "- \"2 Troll tooth\"", "harvest Troll hide with Might: 1/2/4", "`action: update`"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("the owner's page misses %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(read(player, "Troll"), "Drop list") {
+		t.Fatal("a player read a drop list")
+	}
+	if strings.Contains(read(owner, "Dire wolf"), "Drop list") {
+		t.Fatal("a page with no list showed one")
+	}
+	f.c.Off = true
+	if strings.Contains(read(owner, "Troll"), "Drop list") {
+		t.Fatal("crafting off still showed the list")
+	}
+}

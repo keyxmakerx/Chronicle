@@ -26,6 +26,9 @@ type SpoilStore interface {
 
 	// AddSpoils stores spoils and their lines in one transaction.
 	AddSpoils(ctx context.Context, campaignID string, spoils []Spoil) error
+	// FightCopies counts, per page, the spoils one encounter's fights put in
+	// the tray since a moment, so a fight ended twice drops once.
+	FightCopies(ctx context.Context, campaignID, encounterID string, since time.Time) (map[string]int, error)
 	CountWaiting(ctx context.Context, campaignID string) (int, error)
 	// ListTray lists the spoils with waiting lines, oldest first, each
 	// holding only its waiting lines.
@@ -191,10 +194,10 @@ func (r *sqlRepository) AddSpoils(ctx context.Context, campaignID string, spoils
 	defer func() { _ = tx.Rollback() }()
 	for _, s := range spoils {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO crafting_spoils (id, campaign_id, page_id, page_name, copy_no, copies, origin, created_by, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO crafting_spoils (id, campaign_id, page_id, page_name, copy_no, copies, origin, encounter_id, created_by, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			s.ID, campaignID, nullString(s.PageID), clipText(s.PageName, maxPageName), s.Copy, s.Copies,
-			clipText(s.Origin, maxOriginLen), nullString(s.CreatedBy), s.CreatedAt); err != nil {
+			clipText(s.Origin, maxOriginLen), nullString(s.EncounterID), nullString(s.CreatedBy), s.CreatedAt); err != nil {
 			return fmt.Errorf("add crafting spoil: %w", err)
 		}
 		for _, l := range s.Lines {
@@ -211,6 +214,30 @@ func (r *sqlRepository) AddSpoils(ctx context.Context, campaignID string, spoils
 		return fmt.Errorf("add crafting spoils: %w", err)
 	}
 	return nil
+}
+
+func (r *sqlRepository) FightCopies(ctx context.Context, campaignID, encounterID string, since time.Time) (map[string]int, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT page_id, COUNT(*) FROM crafting_spoils
+		 WHERE campaign_id = ? AND encounter_id = ? AND created_at >= ? AND page_id IS NOT NULL
+		 GROUP BY page_id`, campaignID, encounterID, since)
+	if err != nil {
+		return nil, fmt.Errorf("count crafting fight spoils: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("scan crafting fight spoils: %w", err)
+		}
+		out[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("count crafting fight spoils: %w", err)
+	}
+	return out, nil
 }
 
 func (r *sqlRepository) CountWaiting(ctx context.Context, campaignID string) (int, error) {

@@ -103,7 +103,7 @@ window.CraftJournal = (function () {
 
   /* Tonight, from the calendar as players see it: the date line, the moons
      for the margin and the weather for the window. Moons hidden from players
-     are never drawn, whoever is looking. */
+     are never drawn, whoever is looking, except on days revealed to players. */
   var SKY={ok:false,line:'',label:'',moons:[],wx:'clear',day:false};
   var HAND_PHASE={full:.5,half:.25,crescent:.125,dark:0,vanished:0};
   function phaseName(p){var n=['new','a waxing crescent','at first quarter','waxing gibbous','full','waning gibbous','at last quarter','a waning crescent'];return n[Math.round(p*8)%8];}
@@ -116,7 +116,7 @@ window.CraftJournal = (function () {
     SKY.line=(mo.name?mo.name+' ':'')+d+', '+y+(cal.epoch_name?' '+cal.epoch_name:'')+(SKY.label?' · '+SKY.label.toLowerCase():'');
     SKY.moons=[];
     if(W2&&W2.dayIndex){var t=W2.dayIndex(cal,y,m,d)+(h/hpd);
-      (cal.moons||[]).filter(function(x){return x&&!x.hidden_from_players;}).slice(0,3).forEach(function(x){
+      (cal.moons||[]).filter(function(x){return x&&(!x.hidden_from_players||(x.revealed_only&&W2.revealedOn(cal,x,Math.floor(t))));}).slice(0,3).forEach(function(x){
         var manual=x.phase_mode==='manual',p=manual?HAND_PHASE[W2.handState(cal,x,Math.floor(t))]||0:W2.phaseAt(x,t),cy=+x.cycle_days||0,note='';
         if(!manual&&cy>0){var toFull=((.5-p)%1+1)%1*cy,toNew=((1-p)%1+1)%1*cy,k=Math.round(Math.min(toFull,toNew));
           note=k<1?'':(toFull<toNew?'full':'new')+' in '+k+(k===1?' day':' days');}
