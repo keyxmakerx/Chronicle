@@ -2139,8 +2139,9 @@
 		document.getElementById('mk-color').value = mk.color || '#3b82f6';
 		document.getElementById('mk-visibility').value = mk.visibility || 'everyone';
 		var kindSel = document.getElementById('mk-kind');
-		// A stored value outside the five kinds shows as "Other" and is only
+		// A stored value outside the kinds shows as "Other" and is only
 		// rewritten if the person picks something else.
+		syncPartyOption(mk.id);
 		kindSel.value = KINDS.some(function(k) { return k.id === mk.pin_category; }) ? mk.pin_category : '';
 		kindSel.dataset.original = kindSel.value;
 		var entityInput = document.getElementById('mk-entity-id');
@@ -2170,6 +2171,14 @@
 		hideMarkerDeleteConfirm();
 	};
 
+	// The full editor offers the party only while no other pin is it, as the
+	// quick card does; the server refuses a second either way.
+	function syncPartyOption(exceptID) {
+		var opt = document.querySelector('#mk-kind option[value="party"]');
+		if (!opt) return;
+		opt.hidden = opt.disabled = markers.some(function(m) { return m.pin_category === 'party' && m.id !== exceptID; });
+	}
+
 	function resetMarkerModal() {
 		var form = document.getElementById('marker-form');
 		form.reset();
@@ -2178,6 +2187,7 @@
 		document.getElementById('mk-color').value = '#3b82f6';
 		document.getElementById('mk-kind').dataset.original = '';
 		delete document.getElementById('mk-kind').dataset.shown;
+		syncPartyOption(null);
 		document.getElementById('mk-entity-id').dataset.original = '';
 		setPagePick('', '');
 		document.getElementById('mk-modal-title').textContent = 'New pin';

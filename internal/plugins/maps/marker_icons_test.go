@@ -170,7 +170,7 @@ func TestMapEditorBody_QuickCardSendsOnlyChanges(t *testing.T) {
 	}
 }
 
-// All five kinds are offered in the full modal too, so "More options" loses
+// Every kind is offered in the full modal too, so "More options" loses
 // nothing.
 func TestMapEditorBody_ModalOffersEveryPinKind(t *testing.T) {
 	html := renderMapEditor(t, true)
