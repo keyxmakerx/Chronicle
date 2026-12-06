@@ -40,3 +40,4 @@ d6284dbe8687  static/js/fx/score.js  effects
 972d8567b64d  static/js/fx/sound.js  effects
 01e7aa4c452d  static/js/fx/stage.js  effects
 80176931b79f  static/js/fx/ladder.js  effects
+a73804c65f09  internal/plugins/maps/static/js/map_pin_looks.js  maps

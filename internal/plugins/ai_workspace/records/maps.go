@@ -63,7 +63,7 @@ type PinKind struct {
 func (PinKind) Name() string  { return "pin" }
 func (PinKind) Label() string { return "Map pin" }
 func (PinKind) Doc() string {
-	return "A pin on a map, matched by `map` (the map's name) and `name`. Keys: `x` and `y` (0 to 100, percent across and down the map), optional `icon`, `color`, `category` (location, danger, treasure, quest, note), `page` (a page name to link), `visibility` (`everyone` or `dm_only`), `rename_to`. The body is the pin's description.\n\n```\n---\nkind: pin\nmap: Grimvale\nname: Old Mill\nx: 42.5\ny: 61\ncategory: location\n---\nAbandoned since the flood.\n```"
+	return "A pin on a map, matched by `map` (the map's name) and `name`. Keys: `x` and `y` (0 to 100, percent across and down the map), optional `icon`, `color`, `category` (location, city, town, party, danger, treasure, quest, note; a pin given a category and no icon or colour takes the kind's own, and a map holds one `party` pin), `page` (a page name to link), `visibility` (`everyone` or `dm_only`), `rename_to`. The body is the pin's description.\n\n```\n---\nkind: pin\nmap: Grimvale\nname: Old Mill\nx: 42.5\ny: 61\ncategory: location\n---\nAbandoned since the flood.\n```"
 }
 
 type pendingMapsKey struct{}

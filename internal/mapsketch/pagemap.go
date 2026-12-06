@@ -47,6 +47,7 @@ var Icons = []string{"location-dot", "house", "chess-rook", "anchor", "church", 
 // a map record still draws sensibly.
 var categoryIcons = map[string]string{
 	"danger": "skull", "treasure": "gem", "quest": "star", "note": "eye", "location": "location-dot",
+	"city": "chess-rook", "town": "house",
 }
 
 // Shape kinds. The four box kinds use x,y,w,h; wall and path use pts; a label

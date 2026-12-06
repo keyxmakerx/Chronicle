@@ -127,7 +127,7 @@ type Marker struct {
 	Y           float64 `json:"y"`
 	Icon        string  `json:"icon"`
 	Color       string  `json:"color"`
-	PinCategory *string `json:"pin_category,omitempty"` // location, danger, treasure, quest, note.
+	PinCategory *string `json:"pin_category,omitempty"` // one of KindDefaults: location, city, town, party, danger, treasure, quest, note.
 	EntityID    *string `json:"entity_id,omitempty"`
 	// LinkedMapID is the map this pin opens: another map of the same
 	// campaign, never the pin's own. Who may follow it is the pin's own

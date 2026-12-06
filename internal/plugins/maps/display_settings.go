@@ -95,6 +95,28 @@ func IsValidPinStyle(id string) bool {
 	return false
 }
 
+// PinFinishes is the closed set of pin finishes, in the order the Map
+// settings sheet offers them. Tiny pieces are first because they are the
+// default; flat is today's plain pin, the only finish that uses PinStyles.
+var PinFinishes = []PinStyle{
+	{PinFinishPiece, "Tiny pieces"},
+	{PinFinishEnamel, "Enamel"},
+	{PinFinishMedal, "Gold medallion"},
+	{PinFinishStamp, "Cartographer's stamp"},
+	{PinFinishMetal, "Metal tack"},
+	{PinFinishFlat, "Flat"},
+}
+
+// IsValidPinFinish reports whether id names one of the pin finishes.
+func IsValidPinFinish(id string) bool {
+	for _, p := range PinFinishes {
+		if p.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // pinStyleIDList names every pin shape id for a validation message.
 func pinStyleIDList() string {
 	ids := make([]string, len(PinStyles))
@@ -125,6 +147,13 @@ const (
 	PinStyleTack    = "tack"
 	PinStyleDiamond = "diamond"
 	PinStylePlaque  = "plaque"
+
+	PinFinishPiece  = "piece"
+	PinFinishEnamel = "enamel"
+	PinFinishMedal  = "medal"
+	PinFinishStamp  = "stamp"
+	PinFinishMetal  = "metal"
+	PinFinishFlat   = "flat"
 
 	PinSizeSmall  = "s"
 	PinSizeMedium = "m"
@@ -176,16 +205,33 @@ const (
 	defaultGridStrength = 30
 )
 
-// KindDefaults are the five pin kinds with their built-in labels and colours.
-// The ids are the server's pin_category set (and the Foundry module's pin
-// types), so this list is closed: a map can rename and recolour a kind but
-// never add one. No kind is amber: amber marks what only the Director sees.
+// KindDefaults are the pin kinds with their built-in labels, colours and
+// icons. The ids are the server's pin_category set (and the Foundry module's
+// pin types), so this list is closed: a map can rename and recolour a kind but
+// never add one. The colours are deep rather than pastel so the finishes read
+// as made things on a busy map. No kind is amber: amber marks what only the
+// Director sees. Icon is the kind's own icon from the shared catalog: a new
+// pin of the kind starts with it.
 var KindDefaults = []KindDisplay{
-	{ID: "location", Label: "Places", Color: "#2563eb"},
-	{ID: "danger", Label: "Danger", Color: "#dc2626"},
-	{ID: "treasure", Label: "Treasure", Color: "#db2777"},
-	{ID: "quest", Label: "Quests", Color: "#7c3aed"},
-	{ID: "note", Label: "Notes", Color: "#0d9488"},
+	{ID: "location", Label: "Places", Color: "#1d4ed8", Icon: "fa-location-dot"},
+	{ID: "city", Label: "Cities", Color: "#334155", Icon: "fa-chess-rook"},
+	{ID: "town", Label: "Towns", Color: "#166534", Icon: "fa-house"},
+	{ID: "party", Label: "The party", Color: "#9a3412", Icon: "fa-flag"},
+	{ID: "danger", Label: "Danger", Color: "#991b1b", Icon: "fa-skull"},
+	{ID: "treasure", Label: "Treasure", Color: "#9d174d", Icon: "fa-gem"},
+	{ID: "quest", Label: "Quests", Color: "#5b21b6", Icon: "fa-book-open"},
+	{ID: "note", Label: "Notes", Color: "#115e59", Icon: "fa-map-pin"},
+}
+
+// KindDefault returns the built-in look of one kind, and false for an id
+// outside the set.
+func KindDefault(id string) (KindDisplay, bool) {
+	for _, k := range KindDefaults {
+		if k.ID == id {
+			return k, true
+		}
+	}
+	return KindDisplay{}, false
 }
 
 // DisplaySettings is the stored per-map document. Every group is optional and
@@ -221,20 +267,23 @@ type FrameDisplay struct {
 	Tint  *bool  `json:"tint,omitempty"`
 }
 
-// PinDisplay is the marker shape drawn around the Font Awesome icon, its size,
-// and when the pin's name shows on the map.
+// PinDisplay is how pins are finished (Finish), the marker shape a flat pin
+// is drawn in (Style), their size, and when the pin's name shows on the map.
 type PinDisplay struct {
+	Finish string `json:"finish,omitempty"`
 	Style  string `json:"style,omitempty"`
 	Size   string `json:"size,omitempty"`
 	Labels string `json:"labels,omitempty"`
 }
 
-// KindDisplay renames and recolours one of the five pin kinds for this map.
-// ID is set only on the resolved copy, never stored: the map key is the id.
+// KindDisplay renames and recolours one of the pin kinds for this map. ID and
+// Icon are set only on the resolved copy, never stored: the map key is the id,
+// and a kind's icon is not a per-map choice.
 type KindDisplay struct {
 	ID    string `json:"id,omitempty"`
 	Label string `json:"label,omitempty"`
 	Color string `json:"color,omitempty"`
+	Icon  string `json:"icon,omitempty"`
 }
 
 // GridDisplay is the grid overlay, drawn in map coordinates so it scales with
@@ -371,6 +420,9 @@ func normalizePins(raw json.RawMessage) (*PinDisplay, error) {
 	if err := decodeGroup("pins", raw, &p); err != nil {
 		return nil, err
 	}
+	if p.Finish != "" && !IsValidPinFinish(p.Finish) {
+		return nil, apperror.NewValidation("pin finish must be one of: piece, enamel, medal, stamp, metal, flat")
+	}
 	if p.Style != "" && !IsValidPinStyle(p.Style) {
 		return nil, apperror.NewValidation("pin style must be one of: " + pinStyleIDList())
 	}
@@ -382,6 +434,9 @@ func normalizePins(raw json.RawMessage) (*PinDisplay, error) {
 	}
 	// Values equal to the default are not stored: absent already means default,
 	// and a group that reduces to nothing clears itself back to NULL.
+	if p.Finish == PinFinishPiece {
+		p.Finish = ""
+	}
 	if p.Style == PinStyleDrop {
 		p.Style = ""
 	}
@@ -425,7 +480,7 @@ func normalizeKinds(raw json.RawMessage) (map[string]KindDisplay, error) {
 		if !ok {
 			continue // Unknown kind ids are dropped: the set is closed.
 		}
-		k.ID = ""
+		k.ID, k.Icon = "", ""
 		k.Label = cleanKindLabel(k.Label)
 		k.Color = strings.ToLower(strings.TrimSpace(k.Color))
 		if k.Color != "" && !colorPattern.MatchString(k.Color) {
@@ -786,6 +841,7 @@ type ResolvedDisplay struct {
 	// CampaignFrame is the campaign style, so the sheet can label "Campaign style (Atlas)".
 	CampaignFrame string        `json:"campaign_frame"`
 	Tint          bool          `json:"tint"`
+	PinFinish     string        `json:"pin_finish"`
 	PinStyle      string        `json:"pin_style"`
 	PinSize       string        `json:"pin_size"`
 	PinLabels     string        `json:"pin_labels"`
@@ -816,7 +872,7 @@ func ResolveDisplay(m *Map, campaignFrame string) ResolvedDisplay {
 	}
 	r := ResolvedDisplay{
 		Frame: campaignFrame, FrameSource: "campaign", CampaignFrame: campaignFrame,
-		Tint: true, PinStyle: PinStyleDrop, PinSize: PinSizeMedium, PinLabels: PinLabelsHover,
+		Tint: true, PinFinish: PinFinishPiece, PinStyle: PinStyleDrop, PinSize: PinSizeMedium, PinLabels: PinLabelsHover,
 		GridType: GridNone, GridSize: defaultGridSize, GridStrength: defaultGridStrength,
 		OpenMode: OpenWhole, OpenX: 50, OpenY: 50, OpenZoom: 0, DrawWho: DrawWhoScribes, PartyWho: PartyWhoScribes,
 	}
@@ -836,6 +892,9 @@ func ResolveDisplay(m *Map, campaignFrame string) ResolvedDisplay {
 		}
 	}
 	if d.Pins != nil {
+		if d.Pins.Finish != "" {
+			r.PinFinish = d.Pins.Finish
+		}
 		if d.Pins.Style != "" {
 			r.PinStyle = d.Pins.Style
 		}

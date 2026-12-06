@@ -161,7 +161,7 @@ func TestMapEditorBody_QuickCardSendsOnlyChanges(t *testing.T) {
 	text := templSource(t) + viewerScript(t)
 	for _, want := range []string{
 		"if (nm !== mk.name) body.name = nm;",
-		"if (kind !== origKind) body.pin_category = kind || null;",
+		"if (kind !== origKind) {\n\t\t\tbody.pin_category = kind || null;",
 		"if (visibility !== (mk.visibility || 'everyone')) body.visibility = visibility;",
 	} {
 		if !strings.Contains(text, want) {
