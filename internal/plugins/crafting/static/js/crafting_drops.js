@@ -115,6 +115,9 @@
     function item(id) { for (var i = 0; i < D.items.length; i++) if (D.items[i].id === id) return D.items[i]; return null; }
     function other(id) { for (var i = 0; i < D.others.length; i++) if (D.others[i].pageId === id) return D.others[i]; return null; }
     function name() { return D.page.name; }
+    // An item the list doesn't hold: deleted, or past where a long Armory
+    // list was cut.
+    function missing() { return D.truncated ? 'An item the list here can’t show' : 'An item no longer in the Armory'; }
     function say(msg) { note = msg; var n = el.querySelector('.cdp-note'); if (n) { n.textContent = msg; n.hidden = !msg; } }
     function status(msg) { state = msg; var n = el.querySelector('.cdp-state'); if (n) n.textContent = msg; }
     function focus(sel) { setTimeout(function () { var f = el.querySelector(sel); if (f) f.focus(); }, 0); }
@@ -134,7 +137,7 @@
     /* A row's fields, unfolded under it. */
     function fields(l, i) {
       var items = D.items.map(function (it) { return {value: it.id, label: it.name}; });
-      if (!item(l.itemId)) items.unshift({value: l.itemId, label: 'An item no longer in the Armory'});
+      if (!item(l.itemId)) items.unshift({value: l.itemId, label: missing()});
       var h = '<div class="cdp-fold" id="cdp-fold-' + i + '">' +
         selectOf('item', i, items, l.itemId, 'Item') +
         selectOf('mode', i, [{value: 'take', label: 'Taken as it is'}, {value: 'harvest', label: 'Harvested with a test'}], l.mode, 'How');
@@ -163,7 +166,7 @@
       var chipHtml = chips(l).map(function (c) { return '<span class="cdp-chip">' + esc(c) + '</span>'; }).join('');
       return '<li class="cdp-row' + (on ? ' is-open' : '') + '">' +
         '<button type="button" class="cdp-line" data-act="open" data-i="' + i + '" aria-expanded="' + on + '" aria-controls="cdp-fold-' + i + '">' +
-        '<span class="cdp-it"><b>' + esc(it ? it.name : 'An item no longer in the Armory') + '</b>' + chipHtml +
+        '<span class="cdp-it"><b>' + esc(it ? it.name : missing()) + '</b>' + chipHtml +
         (used.length ? '<small>Used in ' + esc(used.join(', ')) + '</small>' : '') + '</span>' +
         '<span class="cdp-how">' + esc(howWords(l, D.stats)) + '</span>' +
         '<span class="cdp-many">' + esc(manyWords(l)) + '</span></button>' +
@@ -241,7 +244,12 @@
       if (!d) return;
       saving = true;
       var p = (!d.lines.length && !d.also)
-        ? (d.version ? api('DELETE', '/drops/' + encodeURIComponent(eid)).then(function () { D.drop = null; return null; }) : Promise.resolve(null))
+        ? (d.version ? api('DELETE', '/drops/' + encodeURIComponent(eid)).then(function () {
+          // A line added while the delete was out starts a new list.
+          if (D.drop && !D.drop.lines.length && !D.drop.also) D.drop = null;
+          else if (D.drop) D.drop.version = 0;
+          return null;
+        }) : Promise.resolve(null))
         : api('PUT', '/drops/' + encodeURIComponent(eid), {also: d.also || '', lines: d.lines.map(saveLine), version: d.version || 0}).then(function (v) {
           // Keep the lines as edited: a change made while this save was out
           // is still on the page and goes in the next save.
@@ -354,7 +362,7 @@
         var line = el.querySelector('[data-act="open"][data-i="' + i + '"]');
         if (line) {
           var it = item(l.itemId);
-          line.querySelector('.cdp-it b').textContent = it ? it.name : 'An item no longer in the Armory';
+          line.querySelector('.cdp-it b').textContent = it ? it.name : missing();
           line.querySelector('.cdp-how').textContent = howWords(l, D.stats);
           line.querySelector('.cdp-many').textContent = manyWords(l);
         }

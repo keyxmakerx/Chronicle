@@ -703,6 +703,8 @@ func (s *service) FightEnded(ctx context.Context, campaignID string, v Viewer, f
 		switch {
 		case down < c.Down && n == down:
 			line += fmt.Sprintf(" %d of them were already in the tray from this fight, so %d more went in.", c.Down-down, n)
+		case down < c.Down:
+			line += fmt.Sprintf(" %d of them were already in the tray from this fight; only %d more left spoils.", c.Down-down, n)
 		case n < c.Down:
 			line += fmt.Sprintf(" Only %d of them left spoils.", n)
 		}
