@@ -75,6 +75,19 @@ func TestMapService_ListMarkers_FogHiding(t *testing.T) {
 		})
 	}
 
+	t.Run("the party pin shows under fog: players know where they are", func(t *testing.T) {
+		party := "party"
+		withParty := &mockMapRepo{listMarkersFn: func(context.Context, string, int) ([]Marker, error) {
+			return []Marker{{ID: "us", MapID: "map-1", X: dx, Y: dy, PinCategory: &party}, all[0]}, nil
+		}}
+		s := NewMapService(withParty).(*mapService)
+		s.SetHexFogLookup(fakeFogLookup{mask: mask})
+		got, _ := s.ListMarkers(context.Background(), "camp-1", "map-1", permissions.RolePlayer, "u")
+		if ids(got) != "us" {
+			t.Errorf("player sees %q, want only the party pin", ids(got))
+		}
+	})
+
 	t.Run("no fog hides nothing", func(t *testing.T) {
 		got, _ := build(fakeFogLookup{}).ListMarkers(context.Background(), "camp-1", "map-1", permissions.RolePlayer, "u")
 		if len(got) != 2 {
