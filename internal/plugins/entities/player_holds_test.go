@@ -1,11 +1,9 @@
-package app
+package entities
 
 import (
 	"context"
 	"errors"
 	"testing"
-
-	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
 type fakeCompanionLookup struct {
@@ -19,22 +17,22 @@ func (f fakeCompanionLookup) CompanionHero(_ context.Context, id string) (string
 
 // A companion hidden from players after its tie gives its player nothing
 // through the owner-keyed readers; heroes and shown companions are unchanged.
-func TestPlayerHolds(t *testing.T) {
+func TestPlayerHoldsCompanions(t *testing.T) {
 	owner := "u1"
-	page := func(id string, private bool, vis entities.VisibilityMode) *entities.Entity {
-		return &entities.Entity{ID: id, OwnerUserID: &owner, IsPrivate: private, Visibility: vis}
+	page := func(id string, private bool, vis VisibilityMode) *Entity {
+		return &Entity{ID: id, OwnerUserID: &owner, IsPrivate: private, Visibility: vis}
 	}
 	tied := fakeCompanionLookup{tied: map[string]bool{"pet": true}}
 	cases := []struct {
 		name string
 		src  any
-		e    *entities.Entity
+		e    *Entity
 		user string
 		want bool
 	}{
 		{"a shown companion", tied, page("pet", false, ""), owner, true},
 		{"a companion made private", tied, page("pet", true, ""), owner, false},
-		{"a companion shown to chosen people", tied, page("pet", false, entities.VisibilityCustom), owner, false},
+		{"a companion shown to chosen people", tied, page("pet", false, VisibilityCustom), owner, false},
 		{"a private hero", tied, page("hero", true, ""), owner, true},
 		{"someone else", tied, page("pet", false, ""), "u2", false},
 		{"no user", tied, page("pet", false, ""), "", false},
@@ -44,8 +42,8 @@ func TestPlayerHolds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := playerHolds(context.Background(), tc.src, tc.e, tc.user); got != tc.want {
-				t.Errorf("playerHolds = %v, want %v", got, tc.want)
+			if got := PlayerHolds(context.Background(), tc.src, tc.e, tc.user); got != tc.want {
+				t.Errorf("PlayerHolds = %v, want %v", got, tc.want)
 			}
 		})
 	}

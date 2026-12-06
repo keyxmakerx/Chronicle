@@ -8526,7 +8526,7 @@ type ownPageCheckerAdapter struct {
 
 func (a *ownPageCheckerAdapter) OwnsPage(ctx context.Context, campaignID, entityID, userID string) bool {
 	e, err := a.svc.GetByID(ctx, entityID)
-	return err == nil && e != nil && e.CampaignID == campaignID && playerHolds(ctx, a.svc, e, userID)
+	return err == nil && e != nil && e.CampaignID == campaignID && entities.PlayerHolds(ctx, a.svc, e, userID)
 }
 
 // noteMediaAccessAdapter answers the media plugin's note-picture question

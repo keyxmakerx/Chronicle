@@ -451,6 +451,43 @@ func TestSheetHistoryHandler_Access(t *testing.T) {
 	}
 }
 
+// A companion hidden from players after its tie opens no sheet history to
+// its player, even with player access on; a private hero still does.
+func TestSheetHistoryHandler_HiddenCompanion(t *testing.T) {
+	et := &EntityType{ID: 7, Name: "Creature", Fields: []FieldDefinition{{Key: "stamina", Label: "Stamina"}}}
+	owner := "player1"
+	for _, tc := range []struct {
+		name    string
+		tied    bool
+		want404 bool
+	}{
+		{"a private companion", true, true},
+		{"a private hero", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &memSheetHistory{access: []SheetHistoryAccess{{Audience: SheetAudiencePlayers}}}
+			store.rows = []SheetHistoryEntry{{ID: 1, EntityID: "e1", CampaignID: "c1", SourceKind: changesource.KindWeb,
+				Changes: []SheetFieldChange{{Key: "stamina", Old: float64(8), New: float64(7)}}}}
+			ent := &Entity{ID: "e1", CampaignID: "c1", EntityTypeID: 7, Name: "Ash", OwnerUserID: &owner, IsPrivate: true,
+				FieldsData: map[string]any{"stamina": float64(7)}}
+			h := &Handler{service: &stubSvcForPeek{entity: ent, etype: et, canView: true, tied: tc.tied},
+				sheetHistory: NewSheetHistoryService(store, &recordingWriter{})}
+			e := echo.New()
+			req := httptest.NewRequest(http.MethodGet, "/campaigns/c1/entities/e1/sheet-history", nil)
+			req.Header.Set("HX-Request", "true")
+			c := e.NewContext(req, httptest.NewRecorder())
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}})
+			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RolePlayer})
+			auth.SetSession(c, &auth.Session{UserID: owner})
+			err := h.SheetHistory(c)
+			var ae *apperror.AppError
+			if got := errors.As(err, &ae) && ae.Code == http.StatusNotFound; got != tc.want404 {
+				t.Fatalf("404 = %v, want %v (err %v)", got, tc.want404, err)
+			}
+		})
+	}
+}
+
 // TestSheetHistoryHandler_PlayerUndoKeepsPicks: a player with access who
 // undoes a Foundry push gets their number back, never the domain.
 func TestSheetHistoryHandler_PlayerUndoKeepsPicks(t *testing.T) {

@@ -89,7 +89,7 @@ func (a choiceHeroesAdapter) Members(ctx context.Context, campaignID string) ([]
 // so sheet history names them and keeps each Allow its own row.
 func (a choiceHeroesAdapter) SetField(ctx context.Context, campaignID, entityID, ownerUserID, byUserID, fieldKey, value string, add bool) (bool, error) {
 	e, err := a.entities.GetByID(ctx, entityID)
-	if err != nil || e == nil || e.CampaignID != campaignID || !playerHolds(ctx, a.entities, e, ownerUserID) {
+	if err != nil || e == nil || e.CampaignID != campaignID || !entities.PlayerHolds(ctx, a.entities, e, ownerUserID) {
 		// A page that is gone, or no longer theirs, is not an error: the
 		// request is still answered and the player can pick the entry.
 		return false, nil
