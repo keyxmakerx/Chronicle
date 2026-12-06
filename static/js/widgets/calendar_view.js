@@ -421,9 +421,19 @@
         mo._marks = (mo.phase_mode === 'manual' ? mo.marks || [] : []).map(function (k) {
           return { abs: CalDate.dayIndex(cal, k.year, k.month, k.day), k: k };
         }).sort(function (a, b) { return a.abs - b.abs; });
+        mo._reveals = !mo.revealed_only ? null : (mo.reveals || []).filter(function (r) { return r && r.start; }).map(function (r) {
+          var e = r.end || r.start;
+          return { a: CalDate.dayIndex(cal, r.start.year, r.start.month, r.start.day), b: CalDate.dayIndex(cal, e.year, e.month, e.day) };
+        });
       });
     },
     manual: function (moon) { return moon.phase_mode === 'manual'; },
+    // revealed: a player's copy of a hidden moon (revealed_only) is there
+    // only on its reveal days; every other copy is always there.
+    revealed: function (moon, absoluteDay) {
+      if (!moon.revealed_only) return true;
+      return (moon._reveals || []).some(function (r) { return r.a <= absoluteDay && absoluteDay <= r.b; });
+    },
     // markOn is the mark a day falls under, null before the first.
     markOn: function (moon, absoluteDay) {
       var list = moon._marks || [], lo = 0, hi = list.length;
@@ -439,6 +449,7 @@
     // label names the moon's look on a day: a hand-set moon's word, or the
     // cycle's phase name.
     label: function (moon, absoluteDay) {
+      if (!MoonMath.revealed(moon, absoluteDay)) return 'Not shown';
       if (!MoonMath.manual(moon)) return MoonMath.name(MoonMath.phase(moon, absoluteDay));
       var st = MoonMath.state(moon, absoluteDay);
       return st ? MoonMath.word(moon, st) : 'Not set';
@@ -446,12 +457,15 @@
     // describe adds how lit a cycling moon is; a hand-set moon's word is
     // all there is to say.
     describe: function (moon, absoluteDay) {
+      if (!MoonMath.revealed(moon, absoluteDay)) return 'Not shown';
       if (MoonMath.manual(moon)) return MoonMath.label(moon, absoluteDay);
       var p = MoonMath.phase(moon, absoluteDay);
       return MoonMath.name(p) + ' · ' + MoonMath.litPct(p) + '% lit';
     },
-    // unseen: a hand-set moon that is gone, or not set yet, on that day.
+    // unseen: a moon outside its reveal days, or a hand-set moon that is
+    // gone or not set yet, on that day.
     unseen: function (moon, absoluteDay) {
+      if (!MoonMath.revealed(moon, absoluteDay)) return true;
       if (!MoonMath.manual(moon)) return false;
       var st = MoonMath.state(moon, absoluteDay);
       return !st || st === 'vanished';
@@ -5807,7 +5821,7 @@
     _gridMoons: function (abs) {
       var dm = this.canAuthorDmOnly;
       return (this.cal.moons || []).filter(function (mo) {
-        return dm || !(MoonMath.manual(mo) && !MoonMath.state(mo, abs));
+        return dm || (MoonMath.revealed(mo, abs) && !(MoonMath.manual(mo) && !MoonMath.state(mo, abs)));
       });
     },
 
@@ -7003,7 +7017,7 @@
         why: function (r) {
           var abs = CalDate.dayIndex(cal, d.y, d.m, d.d), w = '';
           var moon = (r.moon && (cal.moons || []).filter(function (mo) { return mo.name === r.moon; })[0]) || self.mainMoon();
-          if (moon) w += '<em><i class="fa-solid fa-moon"></i> ' + esc(moon.name) + ': ' + esc(MoonMath.label(moon, abs)) + '</em>';
+          if (moon && (self.canAuthorDmOnly || MoonMath.revealed(moon, abs))) w += '<em><i class="fa-solid fa-moon"></i> ' + esc(moon.name) + ': ' + esc(MoonMath.label(moon, abs)) + '</em>';
           var season = self.seasonForDate(d.m, d.d);
           if (season) w += '<em><i class="fa-solid fa-leaf"></i> ' + esc(season.name) + '</em>';
           return w;
@@ -7051,7 +7065,7 @@
       var moonRows = (cal.moons || []).map(function (mo) {
         var abs = CalDate.dayIndex(cal, d.y, d.m, d.d);
         // A player learns of a hand-set moon only from a change shown to them.
-        if (!dmMoons && MoonMath.manual(mo) && !MoonMath.state(mo, abs)) return '';
+        if (!dmMoons && (!MoonMath.revealed(mo, abs) || (MoonMath.manual(mo) && !MoonMath.state(mo, abs)))) return '';
         return '<button type="button" class="mrow" data-moon="' + esc(mo.id) + '"><span class="mt"><b>' + esc(mo.name) + '</b><small>' + esc(MoonMath.describe(mo, abs)) + '</small></span><i class="fa-solid fa-chevron-right chev"></i></button>';
       }).join('');
 
@@ -7089,7 +7103,7 @@
       // Two leaves: the head (the date and the weather), which stays in
       // view, and the rest, which scrolls on a desktop: the day's events
       // first, then its moons.
-      var moonCount = (cal.moons || []).length;
+      var moonCount = (cal.moons || []).filter(function (mo) { return dmMoons || MoonMath.revealed(mo, CalDate.dayIndex(cal, d.y, d.m, d.d)); }).length;
       return '<div class="leaf lf1"><div class="grab" aria-hidden="true"></div>' +
           '<div class="crease"><span>Day</span>' + this._planIconHTML(d) + '<button type="button" class="x" data-close aria-label="Close">✕</button></div>' +
           '<div class="wb wbh"><h3 class="wdate">' + esc(label) + '</h3>' + (isForecast ? '<span class="wxtag fctag">Forecast</span>' : '') +
@@ -7516,11 +7530,12 @@
     },
 
     _mvHTML: function () {
-      var cal = this.cal, moon = this.moonById(this.mvMoonId) || (cal.moons || [])[0];
-      var day = this.mvDayDate(), abs = CalDate.dayIndex(cal, day.y, day.m, day.d);
+      var cal = this.cal, day = this.mvDayDate(), abs = CalDate.dayIndex(cal, day.y, day.m, day.d), dm = this.canAuthorDmOnly;
+      var shown = (cal.moons || []).filter(function (mo) { return dm || MoonMath.revealed(mo, abs); });
+      var moon = shown.filter(function (mo) { return String(mo.id) === String(this.mvMoonId); }, this)[0] || shown[0];
       var phase = moon ? MoonMath.phase(moon, abs) : 0;
 
-      var strip = (cal.moons || []).map(function (mo) {
+      var strip = shown.map(function (mo) {
         return '<button type="button" class="msi' + (mo.id === (moon && moon.id) ? ' on' : '') + '" data-moon="' + esc(mo.id) + '" aria-pressed="' + (mo.id === (moon && moon.id)) + '">' +
           '<span class="msw">' + this._moonSilFor(mo, abs) + '</span><span class="mst"><b>' + esc(mo.name) + '</b></span></button>';
       }.bind(this)).join('');
