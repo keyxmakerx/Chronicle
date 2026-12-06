@@ -15,6 +15,7 @@ func TestIndexMediaRefs(t *testing.T) {
 		{EntityID: "e3", EntryHTML: `<img src="/media/ghi-3"> and <a href="/media/abc-1/thumb">`},
 		{EntityID: "e4", ImagePath: "uploads/abc-1.png", EntryHTML: `<img src="/media/abc-1">`},
 		{EntityID: "e5", TokenLoop: "loop-5", TokenImage: "abc-1", FramedImage: "frm-5"},
+		{EntityID: "e6", TokenSource: "src-6"},
 	})
 	for _, ids := range idx {
 		sort.Strings(ids)
@@ -26,6 +27,7 @@ func TestIndexMediaRefs(t *testing.T) {
 		{"abc-1", []string{"e1", "e3", "e4", "e5"}},
 		{"loop-5", []string{"e5"}},
 		{"frm-5", []string{"e5"}},
+		{"src-6", []string{"e6"}},
 		{"def-2", []string{"e2"}},
 		{"ghi-3", []string{"e3"}},
 		{"nope", nil},

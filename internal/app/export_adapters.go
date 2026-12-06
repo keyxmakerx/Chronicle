@@ -1617,9 +1617,10 @@ func (a *entityImportAdapter) restoreEntityBody(ctx context.Context, entityID st
 // importTokenFields makes an archived page's token keys safe to hand to Create,
 // which checks them like any write: a file that did not come across must not
 // fail the whole page. token_loop is always dropped (moving tokens are not
-// exported, so no id could be remapped); token_image and framed_image are
-// remapped to the file this import restored, and dropped when they name none
-// of them (a missing file, another campaign's id, or legacy free text);
+// exported, so no id could be remapped); token_image, framed_image and
+// token_source are remapped to the file this import restored, and dropped when
+// they name none of them (a missing file, another campaign's id, or legacy free
+// text);
 // token_motion and token_framing are kept only when well formed. It edits
 // fields in place and returns how many keys carrying a picture or moving token
 // it dropped, for the report.
@@ -1635,7 +1636,7 @@ func importTokenFields(fields map[string]any, idMap *campaigns.IDMap) int {
 			fields[entities.TokenMotionFieldKey] = entities.TokenMotionStill
 		}
 	}
-	for _, key := range []string{entities.TokenFieldKey, entities.FramedImageFieldKey} {
+	for _, key := range []string{entities.TokenFieldKey, entities.FramedImageFieldKey, entities.TokenSourceFieldKey} {
 		v, has := fields[key]
 		if !has || v == nil {
 			continue

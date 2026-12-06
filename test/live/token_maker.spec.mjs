@@ -229,3 +229,40 @@ test('the Picture tab frames the page picture, and Save keeps it without changin
   assert.equal(await src(), before, 'the page picture changed');
   owner.assertClean();
 });
+
+test('the token can use another picture: Done saves it with the token, the page picture stays, and the stage reopens on it', async () => {
+  const { owner, cid, eid } = w;
+  const { page } = owner;
+  await owner.go(`/campaigns/${cid}/entities/${eid}`);
+  const src = async () => (await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src')).split('?')[0];
+  const before = await src();
+  const fields = () => page.evaluate(async ({ cid, eid }) => (await (await Chronicle.apiFetch(`/campaigns/${cid}/entities/${eid}/fields`)).json()), { cid, eid });
+  const pageImage = (await fields()).fields_data.token_source;
+  assert.ok(!pageImage, 'the token already had its own picture');
+  // Another picture: a part of the screen, saved as a PNG.
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 160, height: 160 } });
+  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  await page.locator('[data-hs-tab="token"]').click();
+  await page.setInputFiles('[data-hs-tfile]', { name: 'wolf.png', mimeType: 'image/png', buffer: png });
+  await page.locator('[data-hs-tpage]').waitFor();
+  await page.locator('[data-hs-tab="portrait"]').click();
+  await page.locator('[data-hs-tframe]:not([hidden]) img').waitFor();
+  await picture(page, 'hero-stage-token-own-picture', { check: 'token picture', about: 'The picture view with the page picture and the token\'s own picture', mask: [] });
+  await page.locator('[data-hs-done]').click();
+  await page.locator('[data-hs-reveal]:not([hidden])').waitFor({ timeout: 60000 });
+  const after = await fields();
+  assert.ok(after.fields_data.token_source, 'the token\'s picture was not saved');
+  assert.ok(after.fields_data.token_image, 'no token was saved');
+  assert.ok(after.token_source_url, 'the fields answer gives no link to the token\'s picture');
+  await owner.go(`/campaigns/${cid}/entities/${eid}`);
+  assert.equal(await src(), before, 'the page picture changed');
+  // Reopening shows the token's own picture and the way back to the page picture.
+  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  await page.locator('[data-hs-tab="token"]').click();
+  await page.locator('[data-hs-tpage]').waitFor();
+  assert.equal(await page.getByText(/could not be loaded|cut from the page picture/i).count(), 0, 'the token\'s picture did not load');
+  await page.locator('[data-hs-close]').first().click();
+  owner.assertClean();
+});

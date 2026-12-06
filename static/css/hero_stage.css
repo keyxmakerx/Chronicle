@@ -144,6 +144,14 @@ html.hs-lock { overflow: hidden; }
 .hs-cut-h { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.5); cursor: nwse-resize; }
 .hs-cut.is-token .hs-cut-h { right: 12%; bottom: 12%; background: var(--hs-trim); }
 .hs-cut:focus-visible { outline: 3px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+/* A token with a picture of its own: two frames side by side, each named,
+   the token's circle on its own picture with a dim of its own. */
+.hs-pic.is-two { gap: 16px; }
+.hs-pic.is-two .hs-pic-frame { width: min(calc(50cqw - 8px), calc(100cqh * var(--hs-ar, 1))); }
+.hs-pic-frame[hidden] { display: none; }
+.hs-pic-lab { display: none; position: absolute; left: 8px; top: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; pointer-events: none; }
+.hs-pic.is-two .hs-pic-lab { display: block; }
+.hs-pic-frame.is-tsrc .hs-cut.is-token { box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.42), 0 0 0 1px rgb(0 0 0 / 0.5); }
 
 .hs-wait {
   position: absolute; inset: 0; z-index: 6; margin: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center;

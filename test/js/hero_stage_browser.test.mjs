@@ -46,6 +46,10 @@ const CHECKER = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800
   '<rect width="600" height="800" fill="url(#c)"/>' +
   '<circle cx="300" cy="260" r="120" fill="#e8c39e"/><rect x="150" y="380" width="300" height="420" rx="60" fill="#8a2f2f"/></svg>';
 
+// A second picture: the token's own, a wolf-grey square.
+const OWN = '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500"><rect width="500" height="500" fill="#3b4250"/>' +
+  '<circle cx="250" cy="220" r="130" fill="#9aa3ad"/></svg>';
+
 const TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 
 async function page(t, motion, viewport = { width: 1280, height: 860 }) {
@@ -69,8 +73,11 @@ async function page(t, motion, viewport = { width: 1280, height: 860 }) {
       return route.fulfill({ contentType: 'application/json', body: '{}' });
     }
     if (u.pathname === '/campaigns/c1/entities/e1/fields' && p.unreadable) return route.fulfill({ status: 500, body: '' });
+    if (u.pathname === '/media/own.svg') return route.fulfill({ contentType: 'image/svg+xml', body: OWN });
     if (u.pathname === '/campaigns/c1/entities/e1/fields') {
-      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ fields_data: { token_image: '', ...p.saved } }) });
+      const body = { fields_data: { token_image: '', ...p.saved } };
+      if (p.saved.token_source) body.token_source_url = '/media/own.svg';
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     }
     const file = join(root, u.pathname);
     if (!u.pathname.startsWith('/static/') || !existsSync(file)) return route.fulfill({ status: 404, body: '' });
@@ -285,4 +292,78 @@ test('when the page cannot be read, Done with no changes saves nothing over the 
   await p.waitForFunction(() => !document.querySelector('.hs'));
   assert.equal(p.puts.length, 0);
   assert.equal(p.uploads.length, 0);
+});
+
+test('the token can use another picture: the portrait keeps the page picture, and Done saves the token\'s picture with it', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openStage(p);
+  const png = await p.screenshot({ clip: { x: 0, y: 0, width: 120, height: 120 } });
+  const before = await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL());
+  const portrait = await p.evaluate(() => document.querySelector('.hs-portrait canvas').toDataURL());
+  await p.click('[data-hs-tab="token"]');
+  assert.equal(await p.locator('[data-hs-tpage]').count(), 0, 'no way back before another picture is chosen');
+  await p.setInputFiles('[data-hs-tfile]', { name: 'wolf.png', mimeType: 'image/png', buffer: png });
+  await p.waitForSelector('[data-hs-tpage]');
+  assert.notEqual(await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL()), before, 'the token did not change');
+  assert.equal(await p.evaluate(() => document.querySelector('.hs-portrait canvas').toDataURL()), portrait, 'the portrait changed');
+  // The picture view shows both pictures, each with its own cut.
+  await p.click('[data-hs-tab="portrait"]');
+  const view = await p.evaluate(() => ({
+    two: document.querySelector('[data-hs-pic]').classList.contains('is-two'),
+    tframe: !document.querySelector('[data-hs-tframe]').hidden,
+    tokenCutHome: document.querySelector('[data-hs-cut="token"]').parentElement.hasAttribute('data-hs-tframe'),
+    pictureCutHome: document.querySelector('[data-hs-cut="picture"]').parentElement.hasAttribute('data-hs-mframe')
+  }));
+  assert.deepEqual(view, { two: true, tframe: true, tokenCutHome: true, pictureCutHome: true });
+  await p.click('[data-hs-done]');
+  await p.waitForSelector('[data-hs-reveal]:not([hidden])');
+  assert.equal(p.puts.length, 1);
+  const patch = p.puts[0].fields_patch;
+  assert.equal(patch.token_source, MEDIA_ID, 'the token\'s picture is saved');
+  assert.equal(patch.token_image, MEDIA_ID);
+  assert.ok(!('framed_image' in patch), 'the portrait is not re-made');
+  // Picture, still, and a loop when the frame moves.
+  assert.ok(p.uploads.length === 2 || p.uploads.length === 3, `uploads: ${p.uploads.length}`);
+});
+
+test('a token with its own picture reopens on it, and Back to the page picture clears it on Done', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  p.saved = { token_image: MEDIA_ID, token_source: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
+  await openStage(p);
+  await p.click('[data-hs-tab="token"]');
+  await p.waitForSelector('[data-hs-tpage]');
+  assert.match(await p.evaluate(() => document.querySelector('[data-hs-tframe] img').src), /\/media\/own\.svg$/);
+  await p.click('[data-hs-tpage]');
+  assert.equal(await p.locator('[data-hs-tpage]').count(), 0);
+  // One undo step brings the picture back.
+  await p.click('[data-hs-undo]');
+  await p.waitForSelector('[data-hs-tpage]');
+  await p.click('[data-hs-tpage]');
+  await p.click('[data-hs-done]');
+  await p.waitForSelector('[data-hs-reveal]:not([hidden])');
+  const patch = p.puts[0].fields_patch;
+  assert.ok('token_source' in patch && patch.token_source === null, 'going back clears the token\'s picture');
+});
+
+test('after Change again, Start over keeps the token\'s own picture and never clears it on Done', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  p.saved = { token_image: MEDIA_ID, token_source: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
+  await openStage(p);
+  await p.click('[data-hs-tab="token"]');
+  await p.waitForSelector('[data-hs-tpage]');
+  await p.click('[data-hs-tab="looks"]');
+  await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
+  await p.click('[data-hs-done]');
+  await p.waitForSelector('[data-hs-reveal]:not([hidden])');
+  assert.ok(!('token_source' in p.puts[0].fields_patch), 'a look change touched the token\'s picture');
+  await p.click('[data-hs-again]');
+  await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
+  await p.click('[data-hs-reset]');
+  await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
+  await p.click('[data-hs-tab="token"]');
+  assert.equal(await p.locator('[data-hs-tpage]').count(), 1, 'Start over dropped the token\'s picture');
+  await p.click('[data-hs-done]');
+  await p.waitForSelector('[data-hs-reveal]:not([hidden])');
+  const last = p.puts[p.puts.length - 1].fields_patch;
+  assert.ok(!('token_source' in last), 'the token\'s picture was cleared: ' + JSON.stringify(last));
 });
