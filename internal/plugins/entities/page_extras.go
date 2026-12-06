@@ -144,6 +144,15 @@ func layoutPlacesBlock(layout EntityTypeLayout, blockType string) bool {
 	return strings.Contains(string(raw), `"type":`+string(needle))
 }
 
+// tagsFollowTitle reports whether a layout page draws its tags under the
+// title although its layout places no Tags block. Most stored layouts were
+// made before new categories carried one, and the page editor offers no other
+// way to tag a page, so without this a page's tags are neither seen nor
+// changeable. A layout that places Tags anywhere keeps it where it is.
+func tagsFollowTitle(et *EntityType) bool {
+	return et != nil && !layoutPlacesBlock(et.Layout, "tags")
+}
+
 // autoCharacterPanel reports whether a page shows the items-and-money panel
 // although its layout does not place it: player-character pages only, and
 // only when the layout has neither that block nor the Inventory block, so a
