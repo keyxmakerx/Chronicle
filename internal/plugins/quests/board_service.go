@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // Caps keep one page's boards bounded; they are abuse limits, so the small
@@ -287,6 +289,14 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 			return nil, nil, err
 		}
 	}
+	// Which pages a plain player may open, so the DM can see at a glance
+	// what is still hidden from the table.
+	var playerOK map[string]bool
+	if v.IsDM && len(entIDs) > 0 {
+		if playerOK, err = s.entities.FilterViewable(ctx, campaignID, entIDs, permissions.RolePlayer, ""); err != nil {
+			return nil, nil, apperrorInternal(err)
+		}
+	}
 	if len(mapIDs) > 0 {
 		if maps, err = s.maps.Maps(ctx, campaignID, mapIDs); err != nil {
 			return nil, nil, apperrorInternal(err)
@@ -382,6 +392,9 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 			if viewable[it.RefID] {
 				iv.EntityID, iv.Name, iv.TypeName, iv.ImagePath = e.ID, e.Name, e.TypeName, e.ImagePath
 				iv.URL = fmt.Sprintf("/campaigns/%s/entities/%s", campaignID, e.ID)
+				if v.IsDM && !playerOK[it.RefID] {
+					iv.Unseen = "page"
+				}
 			} else {
 				iv.Concealed = true
 			}
@@ -405,6 +418,14 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 			iv.Blurb, iv.Status, iv.HasSheet = q.Notice.Blurb, q.Status, true
 			if q.DueDate != nil {
 				iv.DaysLeft = daysLeft(*q.DueDate)
+			}
+			if v.IsDM {
+				switch {
+				case !playerOK[it.RefID]:
+					iv.Unseen = "page"
+				case q.Layout.Notice.Hidden:
+					iv.Unseen = "notice"
+				}
 			}
 			// The reward travels with its tag: hidden on the quest page, hidden here.
 			if v.IsDM || !q.Layout.Tag.Hidden {

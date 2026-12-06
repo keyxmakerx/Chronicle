@@ -170,12 +170,15 @@
   }
   function itemHTML(S, it, i) {
     var mine = canMoveItem(S, it), style = K.placeStyle(it, i);
-    var head = '<div class="bi k-' + (it.concealed ? 'hidden' : it.kind) + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + '" data-id="' + esc(it.id) + '" tabindex="0" style="' + style + '"';
+    // A board-hidden item says so already; otherwise the DM is told when
+    // players can't see it for another reason.
+    var unseen = !it.hidden && it.unseen ? ' unseen-' + (it.unseen === 'notice' ? 'notice' : 'page') : '';
+    var head = '<div class="bi k-' + (it.concealed ? 'hidden' : it.kind) + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + unseen + '" data-id="' + esc(it.id) + '" tabindex="0" style="' + style + '"';
     var who = it.ownerName && !it.byDm ? '<span class="by" title="Pinned by ' + esc(it.ownerName) + '" style="background:' + colour(it.ownerName) + '">' + esc(it.ownerInitial || it.ownerName[0]) + '</span>' : '';
     if (it.kind === 'notice') {
       var stamp = it.status === 'done' ? 'Done' : it.status === 'active' ? 'Taken' : it.status === 'failed' ? 'Failed' : '';
       return K.noticeHTML({ kicker: it.kicker, title: it.title, blurb: it.blurb, reward: it.reward }, {
-        cls: 'bi notice' + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : ''), attrs: ' data-id="' + esc(it.id) + '" data-notice="' + esc(it.questId) + '"',
+        cls: 'bi notice' + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + unseen, attrs: ' data-id="' + esc(it.id) + '" data-notice="' + esc(it.questId) + '"',
         style: style, stamp: stamp, brass: i % 3 === 1, torn: i % 3 === 2,
         left: it.status === 'done' || it.status === 'failed' ? '' : K.daysText(it.daysLeft), late: it.daysLeft < 0 });
     }
@@ -213,6 +216,7 @@
     S.el.querySelectorAll('.face [data-id]').forEach(function (el) {
       var it = itemById(S, el.dataset.id); if (!it) return;
       var acts = [], dm = isDm(S), man = manages(S, b);
+      if (dm && it.unseen === 'page') acts.push(['reveal', I.unlock, it.kind === 'notice' ? 'Show the quest page to players' : 'Show the page to players']);
       if (dm) acts.push(['vis', it.hidden ? I.eyeOff : I.eye, it.hidden ? 'Show to players' : 'Hide from players']);
       if (dm && it.kind === 'notice') acts.push(['done', I.check, it.status === 'done' ? 'Lift the Done stamp' : 'Stamp it done']);
       if ((it.kind === 'notice' || it.kind === 'page' || it.kind === 'map') && !it.concealed) acts.push(['open', I.out, it.kind === 'map' ? 'Open the map' : 'Open the page']);
@@ -231,6 +235,17 @@
       it.hidden = !it.hidden; el.classList.toggle('veiled', it.hidden); decorate(S);
       K.toast(it.hidden ? 'Hidden from players. It stays on your board only.' : 'Players can see it again.');
       send(S, 'PATCH', itemUrl(S, b, it.id), { hidden: it.hidden });
+    } else if (a === 'reveal') {
+      // Clears the page's hidden-from-players switch, the same one the page
+      // list's "Show to players" uses. A page shared with chosen players, or
+      // in a DM-only category, stays as it is.
+      var pid = it.questId || it.entityId;
+      K.api(S.campaignUrl + '/entities/bulk-visibility', 'POST', { entity_ids: [pid], private: false }, S.cfg.csrfToken).then(function () {
+        return reload(S);
+      }).then(function () {
+        var now = itemById(S, it.id);
+        K.toast(now && now.unseen === 'page' ? 'Still hidden: this page is shared with chosen players only, or its category is for the DM. Change it on the page.' : 'Players can see it now.');
+      }).catch(function (err) { K.toast(err.message); });
     } else if (a === 'done') {
       var qurl = S.campaignUrl + '/quests/' + encodeURIComponent(it.questId), want = it.status === 'done' ? 'active' : 'done';
       K.api(qurl).then(function (q) {
@@ -267,6 +282,16 @@
     var hit = m.type === 'reconnected' ||
       (m.type === 'notice_boards.updated' && m.resourceId === key && (m.payload && m.payload.home) === (cat ? 'category' : 'page')) ||
       (m.type === 'quest.updated' && S.data && S.data.boards.some(function (b) { return b.items.some(function (it) { return it.questId === m.resourceId; }); }));
+    // A page shown, hidden, renamed or deleted can change what a board shows:
+    // its own pins and notices, and on a board that fills itself, which
+    // quests a player gets at all. Edits arrive in bursts, so wait a moment.
+    var pageMsg = m.type === 'page.changed' || m.type === 'entity.updated' || m.type === 'entity.deleted';
+    if (!hit && pageMsg && S.data && S.data.boards.some(function (b) {
+      return b.fill.length || b.items.some(function (it) { return it.questId === m.resourceId || it.entityId === m.resourceId; });
+    })) {
+      S.stale = true; clearTimeout(S.liveTimer); S.liveTimer = setTimeout(function () { refreshWhenIdle(S); }, 800);
+      return;
+    }
     if (hit) { S.stale = true; refreshWhenIdle(S); }
   }
   function idle(S) {
