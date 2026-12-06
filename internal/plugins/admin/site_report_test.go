@@ -23,8 +23,8 @@ func reportFixture(size ReportSize) siteReportInput {
 				Started: now.Add(-50 * time.Hour),
 			},
 			Packages: []InstalledPackage{
-				{Kind: "system", Name: "Draw Steel", Slug: "drawsteel", Version: "2.1.0"},
-				{Kind: "foundry-module", Name: "Chronicle Sync", Slug: "chronicle-sync", Version: "3.2.0", Pinned: "3.2.0"},
+				{Kind: PackageKindSystem, Name: "Draw Steel", Slug: "drawsteel", Version: "2.1.0"},
+				{Kind: PackageKindModule, Name: "Chronicle Sync", Slug: "chronicle-sync", Version: "3.2.0", Pinned: "3.2.0"},
 			},
 			Connected: []ConnectedModule{{Version: "3.1.0", Connections: 2, LastSeen: now.Add(-time.Hour)}},
 		},
@@ -36,8 +36,8 @@ func reportFixture(size ReportSize) siteReportInput {
 			},
 		},
 		Parts: []PluginMigrationStatus{
-			{Slug: "calendar", Healthy: true, CurrentVersion: 4, LatestVersion: 4},
-			{Slug: "maps", Healthy: false, Error: "table missing"},
+			{Slug: "part_a", Healthy: true, CurrentVersion: 4, LatestVersion: 4},
+			{Slug: "part_b", Healthy: false, Error: "table missing"},
 		},
 		Core:  &CoreMigrationStatus{Version: 210, Highest: 210},
 		Extra: "## host.build\n\nrevision abc\n",
@@ -59,13 +59,13 @@ func TestRenderSiteReportShort(t *testing.T) {
 		"Chronicle Sync 3.1.0 on 2 keys",
 		"- 1 passed, 1 warning, 0 failed",
 		"- warn security_db_tls · database connection is unencrypted",
-		"- maps: not working: table missing",
+		"- part_b: not working: table missing",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("short report missing %q\n%s", want, out)
 		}
 	}
-	for _, not := range []string{"db_connectivity", "## Detail", "calendar schema"} {
+	for _, not := range []string{"db_connectivity", "## Detail", "part_a schema"} {
 		if strings.Contains(out, not) {
 			t.Errorf("short report should not carry %q", not)
 		}
@@ -75,7 +75,7 @@ func TestRenderSiteReportShort(t *testing.T) {
 // The long report adds passing checks, every part's schema and the detail.
 func TestRenderSiteReportLong(t *testing.T) {
 	out := renderSiteReport(reportFixture(ReportLong))
-	for _, want := range []string{"(long)", "- pass db_connectivity · ping 1ms", "- calendar schema 4 of 4", "## Detail", "## host.build"} {
+	for _, want := range []string{"(long)", "- pass db_connectivity · ping 1ms", "- part_a schema 4 of 4", "## Detail", "## host.build"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("long report missing %q", want)
 		}

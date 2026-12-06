@@ -31,8 +31,12 @@ func (a adminInventory) InstalledPackages(ctx context.Context) ([]admin.Installe
 		if p.Status != "" && p.Status != packages.StatusApproved && p.Status != packages.StatusDeprecated {
 			continue
 		}
+		kind := admin.PackageKindSystem
+		if p.Type == packages.PackageTypeFoundryModule {
+			kind = admin.PackageKindModule
+		}
 		out = append(out, admin.InstalledPackage{
-			Kind:    string(p.Type),
+			Kind:    kind,
 			Name:    p.Name,
 			Slug:    p.Slug,
 			Version: p.InstalledVersion,

@@ -20,13 +20,20 @@ import (
 // InstalledPackage is one package the package manager installed: a game
 // system or the Foundry sync module.
 type InstalledPackage struct {
-	Kind    string // "system" or "foundry-module"
+	Kind    string // PackageKindSystem or PackageKindModule
 	Name    string
 	Slug    string
 	Version string // "" when not installed yet
 	Pinned  string // the version it is held at, "" when it follows updates
 	Problem string // the last install or load failure, "" when healthy
 }
+
+// Package kinds, named here so admin never spells the package manager's own
+// type strings.
+const (
+	PackageKindSystem = "system"
+	PackageKindModule = "vtt-module"
+)
 
 // ConnectedModule is one Chronicle Sync module version that Foundry worlds
 // reported when they last called in, grouped across their API keys.
@@ -128,7 +135,7 @@ func (h *Handler) loadSiteVersions(ctx context.Context) siteVersions {
 func sortPackages(p []InstalledPackage) {
 	sort.SliceStable(p, func(i, j int) bool {
 		if p[i].Kind != p[j].Kind {
-			return p[i].Kind == "system"
+			return p[i].Kind == PackageKindSystem
 		}
 		return strings.ToLower(p[i].Name) < strings.ToLower(p[j].Name)
 	})
@@ -137,9 +144,9 @@ func sortPackages(p []InstalledPackage) {
 // packageKindLabel names a package kind in words.
 func packageKindLabel(kind string) string {
 	switch kind {
-	case "system":
+	case PackageKindSystem:
 		return "Game system"
-	case "foundry-module":
+	case PackageKindModule:
 		return "Foundry module"
 	}
 	return kind
