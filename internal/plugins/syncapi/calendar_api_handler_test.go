@@ -585,3 +585,32 @@ func TestCalendarAPI_SubRoutesHonourPlayersAudience(t *testing.T) {
 		}
 	}
 }
+
+// TestCalendarAPI_CurrentDateSkipsUnrevealedHandSetMoon: a hand-set moon
+// with no state the viewer may know today is not named in the date's moon
+// list, so the module cannot show players a moon not yet revealed; a
+// cycling moon still is.
+func TestCalendarAPI_CurrentDateSkipsUnrevealedHandSetMoon(t *testing.T) {
+	svc := newCalendarFixture()
+	svc.cal.Months = []calendar.Month{{Name: "A", Days: 30}, {Name: "B", Days: 30}, {Name: "C", Days: 30}}
+	svc.cal.Moons = []calendar.Moon{
+		{ID: 1, Name: "Selune", CycleDays: 30, PhaseMode: calendar.MoonCycle},
+		{ID: 2, Name: "Umbra", PhaseMode: calendar.MoonManual},
+	}
+	h := NewCalendarAPIHandler(nil, svc, &stubCampaignSvcForCalendarAPI{role: campaigns.RolePlayer})
+	rec, err := callCalendarAPI(t, h, h.GetCurrentDate, http.MethodGet, "/", "", sessionKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body struct {
+		Phases []struct {
+			Name string `json:"moon_name"`
+		} `json:"current_moon_phases"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Phases) != 1 || body.Phases[0].Name != "Selune" {
+		t.Errorf("moons = %+v, want only Selune", body.Phases)
+	}
+}

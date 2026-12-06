@@ -302,6 +302,18 @@ to { filter: none; }
 .qbk .ledger .give .mini:not(.pri){ background: transparent; border: 1px solid rgb(58 42 24 / .4); color: var(--ink); font-family: var(--fellsc); border-radius: 3px; }
 .qbk .ledger .give .sel{ background: rgb(255 255 255 / .35); border-color: rgb(58 42 24 / .3); color: var(--ink); }
 .qbk .bw{ position: relative; }
+/* A category page's tabs: its own boards, then each place's. Tabs follow the
+   UI standard's tab weight: small capitals, a hairline under the open one and
+   up its side, no fill. */
+.qbk .htabs{ display: flex; align-items: flex-end; gap: 16px; margin: 0 4px 10px; flex-wrap: wrap; }
+.qbk .htabs [role="tablist"]{ display: flex; gap: 20px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.qbk .htab{ position: relative; border: 0; background: none; padding: 6px 8px 6px 0; min-height: 32px; cursor: pointer; font: 600 .72rem/1 var(--ui); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.qbk .htab:hover{ color: var(--fg); }
+.qbk .htab.on{ color: var(--fg); box-shadow: inset 0 -1px 0 var(--acc); }
+.qbk .htab.on::after{ content: ''; position: absolute; right: 0; bottom: 0; height: 14px; border-right: 1px solid var(--acc); }
+.qbk .hopen, .qbk .qword{ color: var(--acc); font: 500 .85rem/1.4 var(--ui); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
+.qbk .hopen:hover, .qbk .qword:hover{ text-decoration: underline; }
+.qbk .hopen{ padding-bottom: 6px; }
 .qbk .bw.open{ z-index: 30; }
 .qbk .ribbon{ position: absolute; right: 22px; top: calc(100% - 4px); z-index: 32; display: inline-flex; align-items: center; gap: 4px; border: 0; cursor: pointer; padding: 6px 10px 10px; color: #e8cf9a; font-family: var(--fellsc); font-size: .82rem; letter-spacing: .05em; background: linear-gradient(#6e3a20, #4a2414); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); filter: drop-shadow(0 3px 3px rgb(0 0 0 / .35)); transition: transform .3s var(--ease); }
 .qbk .ribbon svg{ width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2.2; transition: transform .35s var(--ease); }
