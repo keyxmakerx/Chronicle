@@ -250,6 +250,9 @@ to { filter: none; }
 .qbk .dmtab.ask button{ width: auto; height: 22px; padding: 0 8px; font-family: var(--ui); font-size: .72rem; border: 1px solid rgb(232 207 154 / .35); }
 .qbk .veiled > .pp,.qbk .veiled > .photo,.qbk .veiled > .sticky,.qbk .veiled > .tg,.qbk .veiled > .cardback{ opacity: .5; filter: saturate(.4); }
 .qbk .veiled::before{ content: "Hidden from players"; position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); z-index: 4; white-space: nowrap; font: 600 .62rem var(--ui); color: #fff; background: rgb(30 20 10 / .8); padding: 1px 7px; border-radius: 99px; }
+.qbk .unseen-page::before,.qbk .unseen-notice::before{ position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); z-index: 4; white-space: nowrap; font: 600 .62rem var(--ui); color: #fff; background: rgb(30 20 10 / .8); padding: 1px 7px; border-radius: 99px; }
+.qbk .unseen-page::before{ content: "Page hidden from players"; }
+.qbk .unseen-notice::before{ content: "Notice hidden on its quest page"; }
 .qbk .stamp.done{ top: auto; bottom: 30%; right: 8px; border-color: #2f6b3a; color: #2f6b3a; }
 .qbk .whosel{ display: inline-flex; align-items: center; gap: 6px; }
 .qbk .whosel select{ appearance: none; background: rgb(0 0 0 / .25); color: #f3e2b8; border: 1px solid rgb(232 207 154 / .35); border-radius: 5px; padding: 3px 8px; font-size: .78rem; cursor: pointer; }

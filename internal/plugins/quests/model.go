@@ -433,6 +433,10 @@ type ItemView struct {
 	OwnerName    string  `json:"ownerName"`
 	OwnerInitial string  `json:"ownerInitial"`
 	Hidden       *bool   `json:"hidden,omitempty"` // DM only
+	// Unseen tells the DM why players don't see a notice or page pin that
+	// the board itself shows: "page" (the page is hidden from players) or
+	// "notice" (the notice is hidden on its quest page). DM only.
+	Unseen string `json:"unseen,omitempty"`
 	// Auto is a notice the board placed itself; it leaves when the quest's
 	// status no longer matches.
 	Auto bool `json:"auto,omitempty"`
