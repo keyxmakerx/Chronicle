@@ -7366,6 +7366,22 @@ func (a *App) RegisterRoutes() {
 			slog.Info("entities: climate field reconcile added fields", slog.Int("categories", n))
 		}
 	}
+	// Every character category gets Stance and True stance once per site
+	// (stance_fields.go). Detached: a new GM-only field reindexes every page
+	// in the category's search, which must not hold up serving after a deploy.
+	// The marker is still written only after the whole sweep succeeds.
+	if se, ok := entityService.(stanceFieldEnsurer); ok {
+		go func() {
+			n, err := addStanceFieldsOnce(a.ShutdownCtx, settingsRepo, se)
+			if err != nil {
+				slog.Error("entities: stance field reconcile failed", slog.Any("error", err), slog.Int("categories", n))
+				return
+			}
+			if n > 0 {
+				slog.Info("entities: stance field reconcile added fields", slog.Int("categories", n))
+			}
+		}()
+	}
 
 	// Quest sheets and notice boards. Cross-plugin lookups go through the
 	// adapters in quests_adapters.go. Both boards share quest_board_kit.js,

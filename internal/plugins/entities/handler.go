@@ -2522,6 +2522,10 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 		"fields_data":     visible,
 		"field_overrides": overrides,
 		"type_fields":     et.Fields,
+		// sees_gm tells the widget whether gm_only values were sent to this
+		// viewer, so a Scribe's form leaves out a control whose value they
+		// are never given and whose write the server would drop.
+		"sees_gm": canSeeGM,
 		"shown": h.shownFields(c.Request().Context(), cc.Campaign.ID, entity, effectiveFields, visible,
 			restrictedKeys(canSeeGM, isOwner, et.Fields, effectiveFields), int(cc.VisibilityRole()), userID, canSeeGM),
 	}

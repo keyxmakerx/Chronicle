@@ -671,6 +671,8 @@ var defaultEntityTypes = withAdventures([]EntityType{
 			{Key: "gender", Label: "Gender", Type: "text", Section: "Basics"},
 			{Key: "race", Label: "Race", Type: "text", Section: "Basics"},
 			{Key: "class", Label: "Class", Type: "text", Section: "Basics"},
+			stanceFieldDef,
+			stanceTruthFieldDef,
 		}},
 	{Slug: "location", Name: "Location", NamePlural: "Locations", Icon: "fa-map-pin", Color: "#ef4444", SortOrder: 2, IsDefault: true, Enabled: true,
 		Fields: []FieldDefinition{
