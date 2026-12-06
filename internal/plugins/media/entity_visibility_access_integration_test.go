@@ -503,15 +503,20 @@ func TestADR058Integration_ReferenceLookupError_Denies(t *testing.T) {
 	mustDeny(t, accessErr(h.checkMediaAccess(c, file, false, "")), "[real DB, connection closed] reference lookup failure must deny, not grant via membership")
 }
 
-// A file a page names in token_loop, token_image, framed_image or
-// token_source is a file that
-// page shows, so a player who cannot open the page cannot open the file, and
-// the reference reaches both lookups.
+// A file a page names in token_loop, token_image, framed_image, token_source
+// or a look in token_looks is a file that page shows, so a player who cannot
+// open the page cannot open the file, and the reference reaches both lookups.
 func TestADR058Integration_TokenKeyReference_PlayerDenied(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test requires a database; skipped under -short")
 	}
-	for _, key := range []string{"token_loop", "token_image", "framed_image", "token_source"} {
+	shapes := map[string]string{
+		"token_loop": `{"token_loop": %q}`, "token_image": `{"token_image": %q}`, "framed_image": `{"framed_image": %q}`,
+		"token_source": `{"token_source": %q}`,
+		"token_looks picture": `{"token_looks": [{"state": "drawsteel:revenant", "name": "Risen", "token_image": %q}]}`,
+		"token_looks source":  `{"token_looks": [{"state": "drawsteel:revenant", "name": "Risen", "token_image": "00000000-0000-0000-0000-000000000000", "token_source": %q}]}`,
+	}
+	for key, shape := range shapes {
 		t.Run(key, func(t *testing.T) {
 			db := newADR058ScratchDB(t)
 			campaignID, owner := seedADR058Campaign(t, db)
@@ -521,7 +526,7 @@ func TestADR058Integration_TokenKeyReference_PlayerDenied(t *testing.T) {
 
 			fileID := seedADR058MediaFile(t, db, campaignID, owner)
 			pageID := seedADR058Entity(t, db, campaignID, typeID, owner, adr058Entity{
-				Name: "Secret Beast", IsPrivate: true, FieldsData: fmt.Sprintf(`{%q: %q}`, key, fileID),
+				Name: "Secret Beast", IsPrivate: true, FieldsData: fmt.Sprintf(shape, fileID),
 			})
 
 			repo := NewMediaRepository(db)

@@ -2519,6 +2519,9 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 	if src, ok := visible[TokenSourceFieldKey].(string); ok && src != "" {
 		response["token_source_url"] = layouts.MediaURL(c.Request().Context(), src)
 	}
+	if look, ok := h.tokenLook(c.Request().Context(), entity, visible); ok {
+		response["token_look"] = map[string]any{"state": look.State, "name": look.Name, "url": layouts.MediaURL(c.Request().Context(), look.TokenImage)}
+	}
 	if cal := h.dateFieldCalendar(c.Request().Context(), cc.Campaign.ID, effectiveFields); cal != nil {
 		response["dateBook"] = cal
 	}
@@ -2931,6 +2934,12 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	var tokenPath string
 	if cfg.ShowImage {
 		tokenPath = previewTokenPath(c.Request().Context(), fieldsData)
+		// A look for a state replaces the token while the state is on. Read
+		// from the viewer-filtered fields: a viewer kept from the token is
+		// kept from its looks too.
+		if look, ok := h.tokenLook(c.Request().Context(), entity, fieldsData); ok {
+			tokenPath = layouts.MediaURL(c.Request().Context(), look.TokenImage)
+		}
 		if framed := previewMediaPath(c.Request().Context(), fieldsData, FramedImageFieldKey); framed != "" && imagePath != "" {
 			imagePath = framed
 		}
@@ -2987,6 +2996,17 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 // on the corner of the page picture, and the Foundry module uses it as the
 // creature's token.
 const TokenFieldKey = "token_image"
+
+// tokenLook is the look a page's token shows now, when the service can say.
+func (h *Handler) tokenLook(ctx context.Context, e *Entity, fields map[string]any) (TokenLook, bool) {
+	r, ok := h.service.(interface {
+		ActiveTokenLookFor(context.Context, *Entity, map[string]any) (TokenLook, bool)
+	})
+	if !ok || fields == nil {
+		return TokenLook{}, false
+	}
+	return r.ActiveTokenLookFor(ctx, e, fields)
+}
 
 // previewTokenPath is the link to a page's token picture, or "" when the field
 // is empty or holds anything but a media id (it is free text to the editor).

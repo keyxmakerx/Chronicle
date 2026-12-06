@@ -37,6 +37,13 @@ func TestImportTokenFields(t *testing.T) {
 		{"the token's own picture remapped, or dropped when not restored",
 			map[string]any{"token_source": impOldPic, "token_image": impForeign},
 			map[string]any{"token_source": impNewPic}, 1},
+		{"a look keeps its remapped pictures; a look whose picture did not come across is dropped",
+			map[string]any{"token_looks": []any{
+				map[string]any{"state": "s1", "name": "Wolf", "token_image": impOldPic, "token_source": impForeign},
+				map[string]any{"state": "s2", "name": "Bat", "token_image": impForeign},
+			}},
+			map[string]any{"token_looks": []any{map[string]any{"state": "s1", "name": "Wolf", "token_image": impNewPic}}}, 1},
+		{"looks that are not a list are dropped", map[string]any{"token_looks": "x"}, map[string]any{}, 1},
 		{"loop dropped and motion set back to still",
 			map[string]any{"token_image": impOldPic, "token_loop": impLoop, "token_motion": "moving"},
 			map[string]any{"token_image": impNewPic, "token_motion": "still"}, 1},

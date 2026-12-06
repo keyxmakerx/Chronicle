@@ -1,6 +1,7 @@
 package media
 
 import (
+	"encoding/json"
 	"path"
 	"regexp"
 	"strings"
@@ -14,6 +15,8 @@ type mediaRefSource struct {
 	EntryHTML      string
 	// The token keys of the page's fields_data, each a bare media id or "".
 	TokenLoop, TokenImage, FramedImage, TokenSource string
+	// TokenLooks is the page's token_looks list as stored JSON, or "".
+	TokenLooks string
 }
 
 // mediaPathInHTML finds the id after "/media/" in page text, the same
@@ -55,9 +58,32 @@ func indexMediaRefs(srcs []mediaRefSource) map[string][]string {
 		for _, id := range []string{s.TokenLoop, s.TokenImage, s.FramedImage, s.TokenSource} {
 			add(id, s.EntityID, seen)
 		}
+		for _, id := range lookPictureIDs(s.TokenLooks) {
+			add(id, s.EntityID, seen)
+		}
 		for _, m := range mediaPathInHTML.FindAllStringSubmatch(s.EntryHTML, -1) {
 			add(m[1], s.EntityID, seen)
 		}
 	}
 	return idx
+}
+
+// lookPictureIDs reads the picture ids of a stored token_looks list; anything
+// that does not parse names no file.
+func lookPictureIDs(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	var looks []struct {
+		TokenImage  string `json:"token_image"`
+		TokenSource string `json:"token_source"`
+	}
+	if json.Unmarshal([]byte(raw), &looks) != nil {
+		return nil
+	}
+	out := make([]string, 0, 2*len(looks))
+	for _, l := range looks {
+		out = append(out, l.TokenImage, l.TokenSource)
+	}
+	return out
 }

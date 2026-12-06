@@ -7659,7 +7659,10 @@ func (a *App) RegisterRoutes() {
 			rollsPower.layers, rollsPower.addons = layersSvc, addonService
 		}
 		transformations.RegisterRoutes(e, transformations.NewHandler(layersSvc), campaignService, authService, addonService)
-		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc})
+		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc, pages: entityService})
+		if ts, ok := entityService.(interface{ SetTokenStates(entities.TokenStates) }); ok {
+			ts.SetTokenStates(&transformationsTokenStates{svc: layersSvc, addons: addonService})
+		}
 	} else {
 		slog.Warn("transformations plugin degraded — layers on heroes are not available")
 	}
