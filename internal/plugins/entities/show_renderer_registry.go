@@ -333,6 +333,13 @@ func foundryLinked(ctx context.Context, campaignID string) bool {
 // access setting; a sheet offers its quick one-step changes only then,
 // because each one lands in that history and the campaign log.
 func (w widgetMount) Render(ctx context.Context, out io.Writer) error {
+	// The Director's "view as player" preview draws the sheet a player who
+	// doesn't own it would get: no GM-only or owner-only boxes, no edits.
+	// The preview only lowers what is shown; a real player's flags come from
+	// their own role above.
+	if layouts.IsViewingAsPlayer(ctx) {
+		w.isGM, w.isOwner, w.canEditIdentity, w.canChangeImage = false, false, false, false
+	}
 	claimedName := w.claimedName
 	if w.claimed && claimedName == "" {
 		claimedName = "a player"
@@ -352,7 +359,7 @@ func (w widgetMount) Render(ctx context.Context, out io.Writer) error {
 		w.canChangeImage,
 		autoPagePanel(ctx),
 		foundryLinked(ctx, w.campaignID),
-		sheetHistoryOn(ctx),
+		sheetHistoryOn(ctx) && !layouts.IsViewingAsPlayer(ctx),
 		w.claimed,
 		w.claimed && w.isOwner,
 		templ.EscapeString(claimedName),
