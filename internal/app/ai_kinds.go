@@ -449,11 +449,12 @@ func init() {
 	})
 	// Moons set by hand: the calendar service's moon mark half.
 	addAIKinds(50, func(d *aiDeps) []records.Kind {
-		ms, ok := d.Calendar.(calendar.MoonMarkService)
-		if !ok {
+		ms, _ := d.Calendar.(calendar.MoonMarkService)
+		rv, _ := d.Calendar.(calendar.MoonRevealService)
+		if ms == nil && rv == nil {
 			return nil
 		}
-		return []records.Kind{calendarai.MoonKind{Cal: d.Calendar, Marks: ms}}
+		return []records.Kind{calendarai.MoonKind{Cal: d.Calendar, Marks: ms, Reveals: rv}}
 	})
 	addAIKinds(60, func(d *aiDeps) []records.Kind {
 		if !d.Health.IsHealthy(rolltables.PluginSlug) {
@@ -521,7 +522,7 @@ func init() {
 		return []records.Kind{records.PageMapKind{Svc: d.PageMaps, Entities: d.Entities}}
 	})
 	addAIKinds(220, func(d *aiDeps) []records.Kind {
-		return []records.Kind{calendarai.GeneratorKind{Cal: d.Calendar, Tables: d.Tables, Weather: d.Calendar, Rolls: d.Rolls, Structure: d.Calendar, Eras: d.Calendar, Places: d.Places}}
+		return []records.Kind{calendarai.GeneratorKind{Cal: d.Calendar, Tables: d.Tables, Weather: d.Calendar, Rolls: d.Rolls, Structure: d.Calendar, Eras: d.Calendar, Places: d.Places, Reveals: revealsOf(d.Calendar)}}
 	})
 }
 
@@ -577,4 +578,11 @@ func aiFeatureGate(addons aiAddonChecker) func(ctx context.Context, campaignID s
 		}
 		return out
 	}
+}
+
+// revealsOf is the calendar service's moon reveal half, or nil when this
+// build's calendar service has none.
+func revealsOf(c any) calendar.MoonRevealService {
+	rv, _ := c.(calendar.MoonRevealService)
+	return rv
 }

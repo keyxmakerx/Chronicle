@@ -31,7 +31,8 @@ type EntityMoonRef struct {
 // calendar itself would not show that viewer. A hand-set moon is read from
 // its marks (a player's copy keeps only the marks they were shown), and one
 // with no state a player may know yet is left out too, as the calendar grid
-// and the sky leave it out: its name alone would give it away.
+// and the sky leave it out: its name alone would give it away. A hidden moon
+// players see only on revealed days is named only on those days.
 //
 // It does not judge whether v may see the entity: the entity page that asks
 // has already shown it to them.
@@ -63,13 +64,31 @@ func (s *calendarService) MoonsForEntity(ctx context.Context, campaignID, entity
 		if err := s.loadCalendarGeometry(ctx, cal); err != nil {
 			return nil, err
 		}
-		cal.Moons = mine
+		// Every moon is attached, not just the lore ones: an event reveal
+		// resolves through rules that may read any moon of the calendar.
+		cal.Moons = moons
 		if err := s.attachMoonMarks(ctx, cal); err != nil {
 			return nil, fmt.Errorf("load moon marks: %w", err)
 		}
+		if err := s.attachMoonReveals(ctx, cal); err != nil {
+			return nil, fmt.Errorf("load moon reveals: %w", err)
+		}
+		if err := s.resolveMoonReveals(ctx, cal); err != nil {
+			return nil, fmt.Errorf("resolve moon reveals: %w", err)
+		}
+		mine = mine[:0]
+		for _, m := range cal.Moons {
+			if m.LoreEntityID != nil && *m.LoreEntityID == entityID {
+				mine = append(mine, m)
+			}
+		}
+		cal.Moons = mine
 		day := cal.CurrentDayIndex()
-		for _, m := range filterMoonsForViewer(cal.Moons, v) {
+		for _, m := range filterMoonsForViewer(cal, cal.Moons, v) {
 			if !v.SkipsPerUserRules() && m.Manual() && m.StateOn(day) == "" {
+				continue
+			}
+			if !cal.MoonNamedOn(&m, day) {
 				continue
 			}
 			out = append(out, EntityMoonRef{

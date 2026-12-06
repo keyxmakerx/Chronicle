@@ -91,9 +91,10 @@ func buildMonthGrid(cal *Calendar, year, month int, eventCounts map[int]int, mai
 			IsPast:     dateLess(year, month, d, cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay),
 			EventCount: eventCounts[d],
 		}
-		if mainMoonPtr != nil {
+		// A moon players see only on revealed days draws only on those days.
+		if abs := cal.absDayIndex(year, month, d); mainMoonPtr != nil && cal.MoonNamedOn(mainMoonPtr, abs) {
 			cell.HasMoon = true
-			cell.MoonPhase = mainMoonPtr.MoonPhase(cal.absDayIndex(year, month, d))
+			cell.MoonPhase = mainMoonPtr.MoonPhase(abs)
 		}
 		cells = append(cells, cell)
 	}

@@ -246,6 +246,12 @@ func registerCalendarJSONRoutes(g *echo.Group, h *Handler) {
 	g.PUT("/calendars/:calid/moons/:moonID/marks", h.SetMoonMarkAPI, dmMoon)
 	g.DELETE("/calendars/:calid/moons/:moonID/marks", h.DeleteMoonMarkAPI, dmMoon)
 
+	// The days a hidden moon is shown to players. Gated like the hidden
+	// flag it lifts; players see reveals only as day ranges up to today in
+	// the calendar read.
+	g.POST("/calendars/:calid/moons/:moonID/reveals", h.AddMoonRevealAPI, dmMoon)
+	g.DELETE("/calendars/:calid/moons/:moonID/reveals/:revealID", h.RemoveMoonRevealAPI, dmMoon)
+
 	// Day weather: one reading per day. Read Player (the service hides
 	// future days from anyone who can't see dm_only content); painting,
 	// storing generated weather, clearing and locking are gated CanAuthorDmOnly like

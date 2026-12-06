@@ -186,6 +186,19 @@
   // the marks itself, since the sky also draws on pages without the
   // calendar view.
   var HAND_PHASE = { full: 0.5, half: 0.25, crescent: 0.125, dark: 0, vanished: 0 };
+  // revealedOn: whether a viewer's copy of a moon is shown on day abs. A
+  // moon marked revealed_only (a player's copy of a hidden moon) exists only
+  // inside its reveal ranges; every other copy is always there.
+  function revealedOn(cal, mo, abs) {
+    if (!mo.revealed_only) return true;
+    if (!mo._skyReveals) {
+      mo._skyReveals = (mo.reveals || []).filter(function (r) { return r && r.start; }).map(function (r) {
+        var e = r.end || r.start;
+        return { a: dayIndex(cal, r.start.year, r.start.month, r.start.day), b: dayIndex(cal, e.year, e.month, e.day) };
+      });
+    }
+    return mo._skyReveals.some(function (r) { return r.a <= abs && abs <= r.b; });
+  }
   function handState(cal, mo, abs) {
     if (mo.phase_mode !== 'manual') return '';
     if (!mo._skyMarks) {
@@ -336,7 +349,7 @@
   window.SkyWorld = {
     D2R: D2R, TAU: TAU, clamp: clamp, mod: mod, smooth01: smooth01, dot3: dot3,
     absoluteDay: absoluteDay, dayIndex: dayIndex, yearLength: yearLength, isLeapYear: isLeapYear, monthDays: monthDays, hour24: hour24,
-    phaseAt: phaseAt, handState: handState, inclinationFor: inclinationFor, hash01: hash01,
+    phaseAt: phaseAt, handState: handState, revealedOn: revealedOn, inclinationFor: inclinationFor, hash01: hash01,
     makeSkym: makeSkym, PROJ: PROJ, moonTurn: moonTurn,
     PAL: PAL, paletteFor: paletteFor, tintPalette: tintPalette, sunHue: sunHue, SUN_KINDS: SUN_KINDS
   };

@@ -131,6 +131,9 @@ func TestWizardGenerateStep_GateAndContent(t *testing.T) {
 			t.Errorf("expected the generate step to mention %q, body:\n%s", want, body)
 		}
 	}
+	if !strings.Contains(body, `name="hidden_moon_json"`) || !strings.Contains(body, "A hidden moon players only glimpse") {
+		t.Errorf("expected the opt-in hidden moon switch and its plan field, body:\n%s", body)
+	}
 	if !strings.Contains(body, `name="generated_json"`) {
 		t.Errorf("expected the hidden generated_json field the engine serializes into, body:\n%s", body)
 	}

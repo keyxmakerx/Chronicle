@@ -159,7 +159,7 @@ func headerMoons(c *calendar.Calendar) []layouts.TopbarMoon {
 	for i := range c.Moons {
 		m := &c.Moons[i]
 		// A hand-set moon shows once it has a state this viewer may know.
-		if m.Manual() && m.StateOn(day) == "" || !m.Manual() && m.CycleDays <= 0 {
+		if m.Manual() && m.StateOn(day) == "" || !m.Manual() && m.CycleDays <= 0 || !c.MoonNamedOn(m, day) {
 			continue
 		}
 		out = append(out, layouts.TopbarMoon{Name: m.Name, Phase: m.MoonPhaseName(day)})

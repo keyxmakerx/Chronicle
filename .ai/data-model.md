@@ -236,6 +236,7 @@ its two siblings are one-way (`docs/deployment.md` §6). `sessions` and
 | `calendar_months`, `calendar_weekdays` | The year's shape | `sort_order`; months carry `is_intercalary`, `leap_year_days`; weekdays `is_rest_day` |
 | `calendar_moons`, `calendar_seasons` | Moons (cycle, offset, look, `hidden_from_players`, `lore_entity_id` (migration 026), `phase_mode` `cycle`/`manual`, `state_names` JSON; migration 029) and seasons (start/end month and day) | per calendar, FK CASCADE |
 | `calendar_moon_marks` | Days the Director set a manual moon's state; a mark holds until the next | PK `(moon_id, year, month, day)`; `state`; `shown` (players see it); FK→`calendar_moons` CASCADE |
+| `calendar_moon_reveals` | The days a hidden moon is shown to players (migration 033): `kind` `days` (start..end) or `event` (`event_id`, every day the event spans, every occurrence) | `calendar_id`, `moon_id`, `event_id` FKs CASCADE |
 | `calendar_eras` | Named stretches of years | `start_*`/`end_*`; look: `color`, `color_2`, `style`, `feel`; `lore_entity_id`, `dm_note`, `hidden_until_begins` (migration 024) |
 | `calendar_cycles`, `calendar_cycle_entries`, `calendar_festivals` | Repeating year-cycles and their entries; named festival days | `cycle_length`; festival `month`/`day` or `after_month` |
 | `calendar_event_kinds` | Per-campaign kinds of event (name, icon, colour, default announcement) | `UNIQUE`-slug per `campaign_id` |

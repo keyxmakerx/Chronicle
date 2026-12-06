@@ -513,6 +513,19 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 				})
 			}
 		}
+		for _, r := range m.Reveals {
+			er := campaigns.ExportCalendarMoonReveal{Kind: r.Kind}
+			if r.Start != nil {
+				er.Start = &campaigns.ExportCalendarDate{Year: r.Start.Year, Month: r.Start.Month, Day: r.Start.Day}
+			}
+			if r.End != nil {
+				er.End = &campaigns.ExportCalendarDate{Year: r.End.Year, Month: r.End.Month, Day: r.End.Day}
+			}
+			if r.EventID != nil {
+				er.EventRef = *r.EventID
+			}
+			em.Reveals = append(em.Reveals, er)
+		}
 		data.Moons = append(data.Moons, em)
 	}
 	for _, s := range cal.Seasons {
@@ -2149,6 +2162,10 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 			a.importEventRoll(ctx, backup, cal.ID, campaignID, created[i], evt, systemViewer, report)
 		}
 	}
+	// Reveals go on last: an event reveal needs the re-created event.
+	if backup != nil && calendarDataHasMoonReveals(data) {
+		a.importMoonReveals(ctx, backup, cal.ID, campaignID, data, idMap.CalendarEventIDs, systemViewer, report)
+	}
 
 	return kindIDBySlug, nil
 }
@@ -2296,6 +2313,71 @@ func calendarDataHasHandSetMoons(data *campaigns.ExportCalendarData) bool {
 		}
 	}
 	return false
+}
+
+// calendarDataHasMoonReveals reports whether any moon carries a reveal.
+func calendarDataHasMoonReveals(data *campaigns.ExportCalendarData) bool {
+	for _, m := range data.Moons {
+		if len(m.Reveals) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// importMoonReveals puts the days hidden moons are shown back, matching each
+// moon by name and each event reveal to the re-created event by its export
+// ref. A reveal whose event was not restored is skipped and counted, never
+// pointed at another event.
+func (a *calendarImportAdapter) importMoonReveals(ctx context.Context, backup calendar.BackupService, calendarID, campaignID string, data *campaigns.ExportCalendarData, eventIDs map[string]string, v permissions.Viewer, report *campaigns.ImportReport) {
+	cal, err := a.svc.GetCalendarForViewer(ctx, calendarID, campaignID, v)
+	if err != nil {
+		report.Fail(campaigns.SectionCalendar, "moons", data.Name, apperror.SafeMessage(err))
+		return
+	}
+	idByName := make(map[string]int, len(cal.Moons))
+	for _, m := range cal.Moons {
+		idByName[m.Name] = m.ID
+	}
+	for _, m := range data.Moons {
+		if len(m.Reveals) == 0 {
+			continue
+		}
+		id, ok := idByName[m.Name]
+		if !ok {
+			report.Fail(campaigns.SectionCalendar, "moon", m.Name, "the moon was not restored, so the days it is shown were not either")
+			continue
+		}
+		var reveals []calendar.MoonReveal
+		unmatched := 0
+		for _, r := range m.Reveals {
+			rv := calendar.MoonReveal{Kind: r.Kind}
+			if r.Start != nil {
+				rv.Start = &calendar.DayDate{Year: r.Start.Year, Month: r.Start.Month, Day: r.Start.Day}
+			}
+			if r.End != nil {
+				rv.End = &calendar.DayDate{Year: r.End.Year, Month: r.End.Month, Day: r.End.Day}
+			}
+			if r.Kind == calendar.RevealEvent {
+				newID, ok := eventIDs[r.EventRef]
+				if !ok {
+					unmatched++
+					continue
+				}
+				rv.EventID = &newID
+			}
+			reveals = append(reveals, rv)
+		}
+		skipped, err := backup.RestoreMoonReveals(ctx, calendarID, campaignID, id, reveals, v)
+		if err != nil {
+			slog.Warn("import: moon reveals failed", slog.String("moon", m.Name), slog.Any("error", err))
+			report.Fail(campaigns.SectionCalendar, "moon", m.Name, apperror.SafeMessage(err))
+			continue
+		}
+		if skipped+unmatched > 0 {
+			report.FailN(campaigns.SectionCalendar, "moon reveal", m.Name, "a reveal's day is not on this calendar, or its event was not restored", skipped+unmatched)
+		}
+	}
 }
 
 // importMoonHands puts hand-set moons back, matching each to the re-created

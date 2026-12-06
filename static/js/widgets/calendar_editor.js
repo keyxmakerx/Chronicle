@@ -117,6 +117,7 @@
 
   CalendarEditor.prototype.install = function () {
     this.view._editor = this;
+    this.reveals = null; // calendar_moon_reveals.js, fetched the first time Edit opens
     this._injectDeck();
     this._wrapEvpRendering();
     this._wrapMvRendering();
@@ -163,6 +164,26 @@
     s.onerror = function () { self._ytWait = null; };
     document.head.appendChild(s);
   };
+
+  // The moon reveal controls are fetched the first time Edit opens; a page
+  // that is only looked at never pays for them.
+  CalendarEditor.prototype._withReveals = function () {
+    var self = this, view = this.view, s;
+    if (this.reveals || this._rvWait || !view.canAuthorDmOnly || !view.moonRevealsSrc) return;
+    s = this._rvWait = document.createElement('script');
+    s.src = view.moonRevealsSrc;
+    s.onload = function () {
+      if (view._editor !== self) return;
+      self.reveals = Chronicle.calendarMoonReveals.attach(self);
+      self._decorateGrid();
+      if (view.mvEl.classList.contains('open')) view._refreshMv();
+    };
+    // A failed fetch is tried again the next time Edit opens.
+    s.onerror = function () { self._rvWait = null; s.remove(); };
+    document.head.appendChild(s);
+  };
+
+  CalendarEditor.prototype._painting = function () { return !!(this.reveals && this.reveals.painting); };
 
   // The helpers the year track shares with the weather writes in this file,
   // so a stored reading, a batch and the lazy engine load each have one copy.
@@ -279,6 +300,8 @@
       view.setPlayersView(false).then(function (ok) { self._paintDeck(); if (ok) self.setEditing(true); });
       return;
     }
+    // Leaving edit mode ends painting, and saves it.
+    if (!on && this.reveals) this.reveals.finish();
     this.editing = on;
     view.calEl.classList.toggle('editing', on);
     // Edit mode shows each day's stored weather (.cwx) to whoever may paint it.
@@ -294,6 +317,7 @@
     // A year-track draft shows on the grid only while editing.
     if (this.yearTrack) this.yearTrack.onEditing();
     else if (on) this._withYearTrack();
+    if (on) this._withReveals();
   };
 
   // ------------------------------------------------------------------
@@ -323,7 +347,7 @@
     this._lastPointerType = 'mouse';
 
     stage.addEventListener('click', function (e) {
-      if (!self.editing) return;
+      if (!self.editing || self._painting()) return;
       if (self._swallowClick || self._spaceDown) { self._swallowClick = false; e.stopPropagation(); e.preventDefault(); return; }
       var wkh = e.target.closest('.wkh');
       if (wkh) { e.stopPropagation(); self._pickKeys(wkh.dataset.keys.split(',').filter(Boolean), e); return; }
@@ -358,7 +382,7 @@
     // A double click is the same door as the Open day button: the card is the
     // only place the day roller lives while editing.
     stage.addEventListener('dblclick', function (e) {
-      if (!self.editing) return;
+      if (!self.editing || self._painting()) return;
       var day = e.target.closest('.day');
       if (!day || !day.dataset.key) return;
       e.stopPropagation();
@@ -377,7 +401,7 @@
     stage.addEventListener('pointerdown', function (e) {
       self._lastPointerType = e.pointerType || 'mouse';
       self._swallowClick = false;
-      if (!self.editing || e.shiftKey) return;
+      if (!self.editing || self._painting() || e.shiftKey) return;
       var day = e.target.closest('.day[data-key]');
       if (!day) return;
       var isTouch = e.pointerType === 'touch';
@@ -530,6 +554,7 @@
 
   CalendarEditor.prototype._decorateGrid = function () {
     var self = this, view = this.view;
+    if (this.reveals) this.reveals.decorate();
     $$('.wkh', view.stageEl).forEach(function (h) { h.remove(); });
     var dow = view.dowEl;
     if (!this.editing) {
@@ -572,7 +597,7 @@
   CalendarEditor.prototype._bindKeys = function () {
     var self = this, view = this.view, stage = view.stageEl;
     stage.addEventListener('keydown', function (e) {
-      if (!self.editing) return;
+      if (!self.editing || self._painting()) return;
       var day = e.target.closest ? e.target.closest('.day[data-key]') : null;
       if (!day) return;
       // Enter on the only chosen day opens its card, like Open day; on any
@@ -615,7 +640,7 @@
 
     var onEsc = function (e) {
       if (!document.contains(view.el)) { document.removeEventListener('keydown', onEsc, true); return; }
-      if (e.key !== 'Escape' || !self.editing || view._editor !== self) return;
+      if (e.key !== 'Escape' || !self.editing || view._editor !== self || self._painting()) return;
       if (!self._selectedKeys().length) return;
       var panelOpen = view.evpEl.classList.contains('open') || view.mvEl.classList.contains('open') ||
         view._pf.state !== 'closed' || view.popEl.classList.contains('open') || view.wingFor ||
@@ -1459,8 +1484,11 @@
       if (!view.canAuthorDmOnly) return html;
       var moon = view.moonById(view.mvMoonId) || (view.cal.moons || [])[0];
       if (!moon) return html;
-      var toggle = '<div class="sw mvshow" style="margin-top:10px"><span>Shown to players<small>Hide a moon while it is still a secret.</small></span>' +
-        '<button type="button" class="tog" role="switch" aria-checked="' + !moon.hidden_from_players + '" data-toggle-moon="' + moon.id + '"></button></div>';
+      var sub = moon.hidden_from_players && (moon.reveals || []).length ? 'Hidden, except on the days below.' : 'Hide a moon while it is still a secret.';
+      var toggle = '<div class="sw mvshow" style="margin-top:10px"><span>Shown to players<small>' + sub + '</small></span>' +
+        '<button type="button" class="tog" role="switch" aria-checked="' + !moon.hidden_from_players + '" data-toggle-moon="' + moon.id + '"></button></div>' +
+        (self.reveals ? self.reveals.sectionHTML(moon) : '');
+      if (self.reveals) self.reveals.afterPanel(moon);
       return html.replace('<div class="mvstrip">', toggle + '<div class="mvstrip">');
     });
     if (view.canAuthorDmOnly) this._set('_mvDirectorHTML', function (moon, day) { return self._moonHandHTML(moon, day); });

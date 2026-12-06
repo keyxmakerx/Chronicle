@@ -296,3 +296,88 @@ test('weekday matches Calendar.WeekdayIndex across leap years', () => {
   assert.equal(cal.weekday(15, 2, 10), 3);
   assert.equal(cal.weekday(101, 3, 7), 0);
 });
+
+// ── The hidden moon the wizard offers ──
+
+const hiddenFor = (recipeId, seed) => {
+  const out = G.calendar.generate({ recipe: G.recipes.get(recipeId), seed });
+  const cal = out.preset.calendar;
+  return { cal, c: G.cal.from(cal), h: G.moons.hiddenFor({ calendar: cal, seed, theme: 'pastoral' }) };
+};
+
+test('a hidden moon is one extra moon, flagged hidden, with a fresh name', () => {
+  for (const id of ['calendar.gregorian-like', 'calendar.dwarven', 'calendar.lunar', 'calendar.wild']) {
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      const { cal, h } = hiddenFor(id, seed);
+      assert.equal(h.moon.hidden_from_players, true);
+      assert.ok(h.moon.cycle_days > 0 && typeof h.moon.color === 'string' && typeof h.moon.phase_offset === 'number');
+      assert.ok(!cal.moons.some((m) => m.name === h.moon.name), 'the name must not repeat a moon the calendar has');
+      assert.equal(cal.moons.some((m) => m.hidden_from_players), false, 'the calendar itself is left as it was');
+    }
+  }
+});
+
+test('its reveal days are short, spread out, and real days of the first year', () => {
+  for (const id of ['calendar.gregorian-like', 'calendar.harptos-like', 'calendar.dwarven', 'calendar.lunar', 'calendar.wild']) {
+    for (const seed of ['a', 'b', 'c', 'd', 'e']) {
+      const { cal, c, h } = hiddenFor(id, seed);
+      const days = h.plan.days;
+      assert.ok(days.length >= 2 && days.length <= 3, id + ' ' + seed + ': ' + days.length + ' ranges');
+      let prevEnd = -Infinity;
+      for (const d of days) {
+        assert.ok(c.valid(d.start.year, d.start.month, d.start.day) && c.valid(d.end.year, d.end.month, d.end.day));
+        assert.equal(d.start.year, cal.current_year);
+        const a = c.absOf(d.start), b = c.absOf(d.end);
+        assert.ok(b >= a && b - a + 1 <= 3, 'one to three days');
+        assert.ok(a > prevEnd, 'ranges are in order and never overlap');
+        prevEnd = b;
+      }
+      const first = c.absOf(days[0].start), last = c.absOf(days[days.length - 1].start);
+      assert.ok(last - first >= c.yearLength(cal.current_year) / 4, 'spread through the year, not bunched');
+    }
+  }
+});
+
+test('its event is yearly, on a day that exists every year, and named in the plan', () => {
+  for (const id of ['calendar.gregorian-like', 'calendar.harptos-like', 'calendar.lunar', 'calendar.wild']) {
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const { c, h } = hiddenFor(id, seed);
+      assert.equal(h.events.length, 1);
+      const e = h.events[0];
+      assert.equal(e.name, h.moon.name + ' rises');
+      assert.equal(h.plan.event, e.name);
+      assert.equal(h.plan.moon, h.moon.name);
+      assert.equal(e.is_recurring, true);
+      assert.equal(e.recurrence_type, 'yearly');
+      assert.equal(e.visibility, 'dm_only');
+      assert.ok(c.valid(e.year, e.month, e.day) && !c.isLeapOnly(e.year, e.month, e.day));
+    }
+  }
+});
+
+test('the hidden moon is the same for the same seed and differs between seeds', () => {
+  const a1 = hiddenFor('calendar.gregorian-like', 'same').h, a2 = hiddenFor('calendar.gregorian-like', 'same').h;
+  assert.equal(J(a1), J(a2));
+  const names = new Set(['p', 'q', 'r', 's', 't', 'u'].map((s) => hiddenFor('calendar.gregorian-like', s).h.moon.name));
+  assert.ok(names.size > 1);
+});
+
+test('a calendar with no moons can still have a hidden one, and a bare year still gets days', () => {
+  const { h } = hiddenFor('calendar.dwarven', 'a');
+  assert.ok(h.plan.days.length >= 1);
+  const tiny = { name: 'Tiny', mode: 'fantasy', current_year: 3, current_month: 1, current_day: 1, hours_per_day: 24, minutes_per_hour: 60, seconds_per_minute: 60,
+    leap_year_every: 0, leap_year_offset: 0, tracks_real_time: false, months: [{ name: 'Only', days: 20, sort_order: 0 }], weekdays: [{ name: 'A', sort_order: 0 }], moons: [] };
+  const t = G.moons.hiddenFor({ calendar: tiny, seed: 'tiny' });
+  const c = G.cal.from(tiny);
+  assert.ok(t.plan.days.length >= 1);
+  t.plan.days.forEach((d) => assert.ok(c.valid(d.start.year, d.start.month, d.start.day) && c.valid(d.end.year, d.end.month, d.end.day)));
+  assert.ok(c.valid(t.events[0].year, t.events[0].month, t.events[0].day));
+});
+
+test('toPreset keeps a moon\'s hidden flag so the preset the wizard posts carries it', () => {
+  const { cal, h } = hiddenFor('calendar.gregorian-like', 'a');
+  const withMoon = { ...cal, moons: [...cal.moons, h.moon] };
+  const p = G.cal.toPreset({ format: 'chronicle-calendar-v1', version: 2, calendar: withMoon });
+  assert.equal(p.calendar.moons[p.calendar.moons.length - 1].hidden_from_players, true);
+  assert.equal(G.cal.validatePreset(p).ok, true);
+});
