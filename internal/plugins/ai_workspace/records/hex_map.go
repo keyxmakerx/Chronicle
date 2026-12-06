@@ -24,6 +24,34 @@ type HexMapAPI interface {
 	Read(ctx context.Context, campaignID, mapID string, a Actor) (HexMapState, error)
 	// PaintCells writes one batch through the hex layer's own checks.
 	PaintCells(ctx context.Context, campaignID, mapID string, a Actor, cells []HexWrite) error
+	// SetSettings changes the settings that are set, through the same checks
+	// as the map settings and the Hexes tool.
+	SetSettings(ctx context.Context, campaignID, mapID string, a Actor, s HexSettings) error
+	// SetFog hides every hex first when hideAll, then reveals or hides each
+	// hex in fog, in batches the layer accepts.
+	SetFog(ctx context.Context, campaignID, mapID string, a Actor, hideAll bool, fog []hexsketch.FogHex) error
+	// MoveParty walks the party to a hex the way the Party mode does, which
+	// reveals the hexes along its way.
+	MoveParty(ctx context.Context, campaignID, mapID string, a Actor, to hexsketch.Hex) error
+}
+
+// HexSettings are a hex map's settings, as a record sets them; nil leaves a
+// setting as it is. Across is how many hexes span the map (or the picture the
+// hexes cover), which is the map settings' grid size put in words people use.
+type HexSettings struct {
+	Across       *int
+	GridStrength *int
+	MilesPerHex  *int
+	MilesPerDay  *int
+	Fog          *bool
+	Art          *string
+	PartyWho     *string
+}
+
+// any reports whether a record sets any setting.
+func (s HexSettings) any() bool {
+	return s.Across != nil || s.GridStrength != nil || s.MilesPerHex != nil || s.MilesPerDay != nil ||
+		s.Fog != nil || s.Art != nil || s.PartyWho != nil
 }
 
 // HexCellState is a stored hex, as far as an update needs it: that it exists,
@@ -33,6 +61,8 @@ type HexCellState struct {
 	Terrain            string
 	Road, River, Trail *int
 	Name, Notes        string
+	// Explored is whether players see the hex while the fog is on.
+	Explored bool
 }
 
 // HexMapState is what a map holds now. Cols and Rows are the map's own hex
@@ -43,6 +73,11 @@ type HexMapState struct {
 	Cells      []HexCellState
 	Cols, Rows int
 	Art        string
+	// Settings are the map's settings as they are now, every field set;
+	// Across is 0 when the grid size reads as no whole number of hexes.
+	Settings HexSettings
+	// Party is where the party stands, nil when it has not been placed.
+	Party *hexsketch.Hex
 }
 
 // HexWrite is one hex a block paints. Unset fields leave what is stored: an
@@ -54,6 +89,9 @@ type HexWrite struct {
 	Road, River, Trail *int
 	Place              bool
 	Name, Notes        string
+	// The Clear flags remove what is stored when the matching value is unset:
+	// the land, a line, or the name and notes.
+	ClearLand, ClearRoad, ClearRiver, ClearTrail, ClearPlace bool
 }
 
 // HexBatch is how many hexes go to the maps plugin in one call; it is the hex
@@ -81,7 +119,168 @@ func (HexMapKind) Doc() string {
 		"- `place \"Name\" c,r[: notes]`: names a hex\n\n" +
 		"`<land>` is plains, forest, hills, mountain, water, swamp, desert, snow, town, jungle, farmland, scrub, badlands, waste, volcanic, coast, deep, ice or cavern (also mountains, deep sea, caverns, sea, lake, city, village). `road` is a line, never land. A \"Name\" on land or a line is only a label at review and is not saved. A box or `around` is clipped to the size; a single hex, line point or place outside it leaves that line out. A line that cannot be read is shown at review and left out; the rest is still made.\n\n" +
 		"```\n---\nkind: hex-map\nname: The Ashen Coast\nsize: 16 x 10\n---\nfill water\nplains 2,1 to 12,7\nforest around 6,4 radius 2\nmountain along 12,1 14,3 14,6\nriver \"Slow Run\" 6,4 4,7 3,9\nroad 2,3 6,4 11,5\ntown 2,3\nplace \"Harbor\" 2,3: The only deep-water port.\n```\n\n" +
-		"To paint onto a hex map that already exists:\n\n```\n---\nkind: hex-map\naction: update\nname: Imix\nsize: 30 x 20\n---\ntrail 4,4 9,6\nplace \"Old Shrine\" 9,6: Candles still burn.\n```"
+		"To paint onto a hex map that already exists:\n\n```\n---\nkind: hex-map\naction: update\nname: Imix\nsize: 30 x 20\n---\ntrail 4,4 9,6\nplace \"Old Shrine\" 9,6: Candles still burn.\n```\n\n" +
+		"Taking things off, the fog and the party (any of these lines, on a new map or an update):\n\n" +
+		"- `clear <hexes>`: takes everything off those hexes (land with its stamp, lines, name and notes; what players have seen stays); `clear land|road|river|trail|place <hexes>` takes only that. `<hexes>` is written as for land (one hex, a box, `around`, `along`) or `all`\n" +
+		"- `reveal <hexes>` shows those hexes to players while the fog is on; `hide <hexes>` covers them again; `reveal all`, `hide all` do the whole map\n" +
+		"- `party c,r`: walks the party there, as the map page's Party mode does, revealing the hexes on its way\n\n" +
+		"Settings, as keys beside `name` (an update needs no `size` or body to change only these): `hex_size` (about how many hexes across the map, or the picture the hexes cover, 4 to 100; not on a new map, where `size` decides it), `grid_strength` (how strong the hex lines are, 5 to 80), `miles_per_hex` and `miles_per_day` (1 to 1000; the map's travel figures), `fog` (on or off), `art` (realistic, detailed or simple), `party_movers` (owners, or scribes for owners and scribes). Painted hexes keep their column and row when `hex_size` changes, so they grow or shrink with the grid.\n\n" +
+		"```\n---\nkind: hex-map\naction: update\nname: Imix\nsize: 30 x 20\nhex_size: 40\nmiles_per_hex: 3\nfog: on\n---\nclear road 4,4 to 6,6\nreveal around 9,6 radius 2\nparty 9,6\n```"
+}
+
+// hexArtWords are the spellings `art` takes, to the stored style.
+var hexArtWords = map[string]string{"realistic": "real", "real": "real", "detailed": "detailed", "simple": "simple"}
+
+// readSettings reads the settings a record sets. A value that cannot be
+// used blocks the row, since a setting is one change the owner asked for.
+func readSettings(r Record) (HexSettings, string) {
+	var out HexSettings
+	ints := []struct {
+		key    string
+		lo, hi int
+		to     **int
+		what   string
+	}{
+		{"hex_size", 4, 100, &out.Across, "hex_size is about how many hexes across, 4 to 100"},
+		{"grid_strength", 5, 80, &out.GridStrength, "grid_strength is 5 to 80"},
+		{"miles_per_hex", 1, 1000, &out.MilesPerHex, "miles_per_hex is a whole number from 1 to 1000"},
+		{"miles_per_day", 1, 1000, &out.MilesPerDay, "miles_per_day is a whole number from 1 to 1000"},
+	}
+	for _, f := range ints {
+		n, ok, err := r.Int(f.key)
+		if !ok {
+			continue
+		}
+		if err != nil || n < f.lo || n > f.hi {
+			return out, f.what
+		}
+		v := n
+		*f.to = &v
+	}
+	if r.Has("fog") {
+		switch strings.ToLower(r.Str("fog")) {
+		case "on", "yes", "true":
+			v := true
+			out.Fog = &v
+		case "off", "no", "false":
+			v := false
+			out.Fog = &v
+		default:
+			return out, "fog is on or off"
+		}
+	}
+	if r.Has("art") {
+		a, ok := hexArtWords[strings.ToLower(r.Str("art"))]
+		if !ok {
+			return out, "art is realistic, detailed or simple"
+		}
+		out.Art = &a
+	}
+	if r.Has("party_movers") {
+		var w string
+		switch strings.ToLower(r.Str("party_movers")) {
+		case "owners", "owner":
+			w = "owners"
+		case "scribes", "owners and scribes":
+			w = "scribes"
+		default:
+			return out, "party_movers is owners, or scribes for owners and scribes"
+		}
+		out.PartyWho = &w
+	}
+	if out.Across != nil && r.Action == ActionCreate {
+		return out, "on a new map `size` decides the hexes; set hex_size with `action: update` afterwards"
+	}
+	return out, ""
+}
+
+// changedSettings drops the settings already as the map has them, so the
+// review lists only real changes and sending a read block back changes nothing.
+func changedSettings(want, have HexSettings) HexSettings {
+	same := func(a, b *int) bool { return a != nil && b != nil && *a == *b }
+	if same(want.Across, have.Across) {
+		want.Across = nil
+	}
+	if same(want.GridStrength, have.GridStrength) {
+		want.GridStrength = nil
+	}
+	if same(want.MilesPerHex, have.MilesPerHex) {
+		want.MilesPerHex = nil
+	}
+	if same(want.MilesPerDay, have.MilesPerDay) {
+		want.MilesPerDay = nil
+	}
+	if want.Fog != nil && have.Fog != nil && *want.Fog == *have.Fog {
+		want.Fog = nil
+	}
+	if want.Art != nil && have.Art != nil && *want.Art == *have.Art {
+		want.Art = nil
+	}
+	if want.PartyWho != nil && have.PartyWho != nil && *want.PartyWho == *have.PartyWho {
+		want.PartyWho = nil
+	}
+	return want
+}
+
+// settingsItems says each setting a record changes, in plain words.
+func settingsItems(s HexSettings) []string {
+	var out []string
+	if s.Across != nil {
+		out = append(out, fmt.Sprintf("hexes about %d across", *s.Across))
+	}
+	if s.GridStrength != nil {
+		out = append(out, fmt.Sprintf("hex lines at strength %d", *s.GridStrength))
+	}
+	if s.MilesPerHex != nil {
+		out = append(out, plural(*s.MilesPerHex, "mile", "miles")+" a hex")
+	}
+	if s.MilesPerDay != nil {
+		out = append(out, plural(*s.MilesPerDay, "mile", "miles")+" a day")
+	}
+	if s.Fog != nil {
+		if *s.Fog {
+			out = append(out, "fog of war on")
+		} else {
+			out = append(out, "fog of war off")
+		}
+	}
+	if s.Art != nil {
+		out = append(out, map[string]string{"real": "realistic", "detailed": "detailed", "simple": "simple"}[*s.Art]+" art")
+	}
+	if s.PartyWho != nil {
+		if *s.PartyWho == "owners" {
+			out = append(out, "only owners move the party")
+		} else {
+			out = append(out, "owners and scribes move the party")
+		}
+	}
+	return out
+}
+
+// fogItems says what a block does to the fog and the party.
+func fogItems(res hexsketch.Result) []string {
+	var out []string
+	if res.HideAll {
+		out = append(out, "hides every hex from players")
+	}
+	shown, hidden := 0, 0
+	for _, f := range res.Fog {
+		if f.Explored {
+			shown++
+		} else {
+			hidden++
+		}
+	}
+	if shown > 0 {
+		out = append(out, "reveals "+plural(shown, "hex", "hexes")+" to players")
+	}
+	if hidden > 0 {
+		out = append(out, "hides "+plural(hidden, "hex", "hexes"))
+	}
+	if res.Party != nil {
+		out = append(out, fmt.Sprintf("walks the party to %d,%d, revealing the hexes on its way", res.Party.Col, res.Party.Row))
+	}
+	return out
 }
 
 // hexName is the map a record names: `map:` on an update, else `name`.
@@ -101,7 +300,15 @@ func (k HexMapKind) plan(r Record) (hexsketch.Result, string) {
 	if hexName(r) == "" {
 		return hexsketch.Result{}, "a hex map needs `name`"
 	}
+	set, bad := readSettings(r)
+	if bad != "" {
+		return hexsketch.Result{}, bad
+	}
 	if r.Str("size") == "" {
+		// An update that only changes settings has no hexes to bound.
+		if r.Action == ActionUpdate && set.any() && len(hexsketch.Parse(r.Body, hexsketch.MaxSide, hexsketch.MaxSide).Parts) == 0 {
+			return hexsketch.Result{}, ""
+		}
 		return hexsketch.Result{}, "a hex map needs `size`, like 30 x 20"
 	}
 	cols, rows, err := hexsketch.ParseSize(r.Str("size"))
@@ -109,7 +316,7 @@ func (k HexMapKind) plan(r Record) (hexsketch.Result, string) {
 		return hexsketch.Result{}, err.Error()
 	}
 	res := hexsketch.Parse(r.Body, cols, rows)
-	if len(res.Parts) == 0 {
+	if len(res.Parts) == 0 && !set.any() {
 		return res, "there is nothing on this hex map that can be drawn"
 	}
 	return res, ""
@@ -199,10 +406,15 @@ func (k HexMapKind) Plan(ctx context.Context, campaignID string, a Actor, r Reco
 				}
 			}
 		}
-		sum := fmt.Sprintf("paints %s on the %s map: %d new, %d painted over",
-			plural(len(res.Cells), "hex", "hexes"), m.Name, len(res.Cells)-over, over)
-		if over > 0 {
-			sum += fmt.Sprintf(", of which %d would change", change)
+		var sum string
+		if len(res.Cells) > 0 {
+			sum = fmt.Sprintf("paints %s on the %s map: %d new, %d painted over",
+				plural(len(res.Cells), "hex", "hexes"), m.Name, len(res.Cells)-over, over)
+			if over > 0 {
+				sum += fmt.Sprintf(", of which %d would change", change)
+			}
+		} else {
+			sum = "changes the " + m.Name + " map"
 		}
 		if l := lineSummary(res); l != "" {
 			sum += "; adds " + l
@@ -210,13 +422,34 @@ func (k HexMapKind) Plan(ctx context.Context, campaignID string, a Actor, r Reco
 		if n := namedPlaces(res); n > 0 {
 			sum += "; names " + plural(n, "place", "places")
 		}
+		if n := clearedHexes(res); n > 0 {
+			sum += "; clears " + plural(n, "hex", "hexes")
+		}
+		set, _ := readSettings(r)
+		set = changedSettings(set, state.Settings)
+		if it := settingsItems(set); len(it) > 0 {
+			sum += "; sets " + joinAnd(it)
+		}
+		if it := fogItems(res); len(it) > 0 {
+			sum += "; " + joinAnd(it)
+		}
+		if len(res.Cells) == 0 && !set.any() && len(res.Fog) == 0 && !res.HideAll && res.Party == nil {
+			sum = "changes nothing on the " + m.Name + " map: every setting is already as written"
+		}
+		if set.Across != nil && len(state.Cells) > 0 {
+			warnings = append(warnings, "Painted hexes keep their column and row, so they grow or shrink with the new hex size and may land on different spots of the picture")
+		}
 		if change > 0 {
 			warnings = append(warnings, ringedLine(change))
 		}
 		if w := outsideField(res, state); w != "" {
 			warnings = append(warnings, w)
 		}
-		return Plan{Summary: sum, Warnings: warnings, HexMap: updatePreview(res, have, state)}
+		out := Plan{Summary: sum, Warnings: warnings}
+		if len(res.Cells) > 0 {
+			out.HexMap = updatePreview(res, have, state)
+		}
+		return out
 	}
 
 	items := []string{}
@@ -230,6 +463,13 @@ func (k HexMapKind) Plan(ctx context.Context, campaignID string, a Actor, r Reco
 	sum := fmt.Sprintf("makes a hex map %d by %d", res.Cols, res.Rows)
 	if len(items) > 0 {
 		sum += " with " + joinAnd(items)
+	}
+	set, _ := readSettings(r)
+	if it := settingsItems(set); len(it) > 0 {
+		sum += "; sets " + joinAnd(it)
+	}
+	if it := fogItems(res); len(it) > 0 {
+		sum += "; " + joinAnd(it)
 	}
 	out := Plan{Summary: sum, Warnings: warnings, HexMap: createPreview(res)}
 	if ms, err := k.Maps.ListMaps(ctx, campaignID); err == nil {
@@ -299,6 +539,17 @@ func lineItems(res hexsketch.Result) []string {
 
 func lineSummary(res hexsketch.Result) string { return joinAnd(lineItems(res)) }
 
+// clearedHexes counts the hexes a clear line reaches.
+func clearedHexes(res hexsketch.Result) int {
+	n := 0
+	for _, c := range res.Cells {
+		if c.ClearLand || c.ClearRoad || c.ClearRiver || c.ClearTrail || c.ClearPlace {
+			n++
+		}
+	}
+	return n
+}
+
 func namedPlaces(res hexsketch.Result) int {
 	n := 0
 	for _, c := range res.Cells {
@@ -328,11 +579,26 @@ func writesFor(cells []hexsketch.Cell, have map[hexsketch.Hex]HexCellState) []He
 	out := make([]HexWrite, 0, len(cells))
 	for _, c := range cells {
 		old := have[hexsketch.Hex{Col: c.Col, Row: c.Row}]
-		out = append(out, HexWrite{
+		// A cleared line starts again from the block's own exits.
+		keep := func(cleared bool, stored *int) *int {
+			if cleared {
+				return nil
+			}
+			return stored
+		}
+		w := HexWrite{
 			Col: c.Col, Row: c.Row, Terrain: c.Terrain,
-			Road: orMask(c.Road, old.Road), River: orMask(c.River, old.River), Trail: orMask(c.Trail, old.Trail),
+			Road: orMask(c.Road, keep(c.ClearRoad, old.Road)), River: orMask(c.River, keep(c.ClearRiver, old.River)),
+			Trail: orMask(c.Trail, keep(c.ClearTrail, old.Trail)),
 			Place: c.Name != "", Name: c.Name, Notes: c.Notes,
-		})
+			ClearLand: c.ClearLand, ClearRoad: c.ClearRoad, ClearRiver: c.ClearRiver, ClearTrail: c.ClearTrail, ClearPlace: c.ClearPlace,
+		}
+		// A clear on a hex that holds nothing stored and gets nothing new
+		// has nothing to write; skipping it keeps a big clear box cheap.
+		if _, stored := have[hexsketch.Hex{Col: c.Col, Row: c.Row}]; !stored && c.Terrain == "" && c.Road == nil && c.River == nil && c.Trail == nil && c.Name == "" {
+			continue
+		}
+		out = append(out, w)
 	}
 	return out
 }
@@ -381,6 +647,30 @@ func (k HexMapKind) Apply(ctx context.Context, campaignID string, a Actor, r Rec
 				name, painted, len(writes), left, planError(err))
 		}
 		painted += len(batch)
+	}
+	set, _ := readSettings(r)
+	fog := res.HideAll || len(res.Fog) > 0 || res.Party != nil
+	if update && (set.any() || fog) {
+		_, state, err := k.stored(ctx, campaignID, MapRef{ID: mapID, Name: name}, a)
+		if err != nil {
+			return err
+		}
+		set = changedSettings(set, state.Settings)
+	}
+	if set.any() {
+		if err := k.Svc.SetSettings(ctx, campaignID, mapID, a, set); err != nil {
+			return badRequestf("painted the %s map, but could not change its settings (%s)", name, planError(err))
+		}
+	}
+	if res.HideAll || len(res.Fog) > 0 {
+		if err := k.Svc.SetFog(ctx, campaignID, mapID, a, res.HideAll, res.Fog); err != nil {
+			return badRequestf("painted the %s map, but could not change its fog (%s)", name, planError(err))
+		}
+	}
+	if res.Party != nil {
+		if err := k.Svc.MoveParty(ctx, campaignID, mapID, a, *res.Party); err != nil {
+			return badRequestf("painted the %s map, but could not move the party (%s)", name, planError(err))
+		}
 	}
 	return nil
 }

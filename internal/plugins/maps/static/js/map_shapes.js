@@ -24,7 +24,10 @@
   // danger is drawn and edited like the others but has no palette button: only
   // the AI map sketch creates it.
   var BOX_TYPES = ['room', 'area', 'water', 'wall', 'danger'];
-  var SHAPE_TYPES = BOX_TYPES.concat(['arrow', 'callout']);
+  // Roads are drawn by map_roads.js; here they are selected, with a handle on
+  // each stop, renamed, given a kind and deleted.
+  var ROAD_TYPES = ['road', 'trail', 'river_route', 'sea_lane'];
+  var SHAPE_TYPES = BOX_TYPES.concat(['arrow', 'callout'], ROAD_TYPES);
   // Mirrors minBoxExtent on the server: the smallest width or height, in map
   // percent, a box may have.
   var MIN_EXTENT = 0.5;
@@ -54,6 +57,7 @@
 
   function isBoxType(t) { return BOX_TYPES.indexOf(t) !== -1; }
   function isShapeType(t) { return SHAPE_TYPES.indexOf(t) !== -1; }
+  function isRoadType(t) { return ROAD_TYPES.indexOf(t) !== -1; }
 
   function kindOf(key) {
     for (var i = 0; i < KINDS.length; i++) if (KINDS[i].key === key) return KINDS[i];
@@ -70,6 +74,10 @@
       case 'danger': return 'Danger';
       case 'arrow': return 'Arrow';
       case 'callout': return 'Speech bubble';
+      case 'road': return 'Road';
+      case 'trail': return 'Trail';
+      case 'river_route': return 'River route';
+      case 'sea_lane': return 'Sea lane';
     }
     return 'Shape';
   }
@@ -77,7 +85,7 @@
   // fieldLabel names the text field a shape has, or '' for one with no text.
   function fieldLabel(t) {
     if (t === 'callout') return 'Bubble text';
-    if (t === 'room' || t === 'area' || t === 'water' || t === 'danger') return 'Name';
+    if (t === 'room' || t === 'area' || t === 'water' || t === 'danger' || isRoadType(t)) return 'Name';
     return '';
   }
 
@@ -284,7 +292,7 @@
   }
 
   var pure = {
-    BOX_TYPES: BOX_TYPES, SHAPE_TYPES: SHAPE_TYPES, KINDS: KINDS, HANDLES: HANDLES, MIN_EXTENT: MIN_EXTENT,
+    BOX_TYPES: BOX_TYPES, SHAPE_TYPES: SHAPE_TYPES, ROAD_TYPES: ROAD_TYPES, isRoadType: isRoadType, KINDS: KINDS, HANDLES: HANDLES, MIN_EXTENT: MIN_EXTENT,
     MAX_TEXT: MAX_TEXT, BOX_STROKE: BOX_STROKE,
     isBoxType: isBoxType, isShapeType: isShapeType, kindOf: kindOf, typeLabel: typeLabel, fieldLabel: fieldLabel,
     gridStep: gridStep, stepFor: stepFor, snap: snap, boxOf: boxOf, pointsOfBox: pointsOfBox, minSize: minSize,
@@ -339,6 +347,8 @@
       '.mp-shpbar button { border: 1px solid var(--color-border); background: var(--color-card-bg); border-radius: 7px; padding: 4px 10px; font-size: 12px; color: var(--color-text-body); }',
       '.mp-shpbar button:hover { background: var(--color-bg-tertiary); }',
       '.mp-shpbar .mp-shp-del { color: var(--color-danger-strong, #dc2626); border-color: var(--color-danger-strong, #dc2626); }',
+      '.mp-shpbar select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-card-bg); color: var(--color-text-primary); }',
+      '.mp-shpbar .mp-shp-info { color: var(--color-text-body); font-variant-numeric: tabular-nums; }',
       '.mp-shpbar .mp-shp-hint { order: 9; flex-basis: 100%; text-align: center; color: var(--color-text-secondary); }',
       '@keyframes mp-shp-in { from { opacity: 0; transform: translateX(-50%) translateY(6px); } to { opacity: 1; transform: translateX(-50%); } }',
       '@keyframes mp-shp-fade { from { opacity: 0; } to { opacity: 1; } }',
@@ -661,6 +671,9 @@
       } else if (d.drawing_type === 'arrow' && pts.length === 2) {
         addHandle('a', pts[0]);
         addHandle('b', pts[1]);
+      } else if (isRoadType(d.drawing_type)) {
+        ui.key = String(pts.length);
+        pts.forEach(function (p, i) { addHandle('p' + i, p); });
       } else if (pts.length) {
         addHandle('mv', pts[0]);
       }
@@ -683,6 +696,9 @@
       } else if (d.drawing_type === 'arrow' && pts.length === 2) {
         ui.handles.a.setLatLng(opts.toLatLng(pts[0]));
         ui.handles.b.setLatLng(opts.toLatLng(pts[1]));
+      } else if (isRoadType(d.drawing_type)) {
+        if (String(pts.length) !== ui.key) { showSelection(); return; }
+        pts.forEach(function (p, i) { if (ui.handles['p' + i]) ui.handles['p' + i].setLatLng(opts.toLatLng(p)); });
       } else if (ui.handles.mv && pts.length) {
         ui.handles.mv.setLatLng(opts.toLatLng(pts[0]));
       }
@@ -764,7 +780,8 @@
       drag(startEvent, function (e) {
         var p = pctOf(e);
         var dx = p.x - sp.x, dy = p.y - sp.y;
-        var on = !e.altKey;
+        // Roads follow the land, not the grid.
+        var on = !e.altKey && !isRoadType(type);
         var b = isBoxType(type) ? boxOf(d0.points) : null;
         var pts = b ? pointsOfBox(moveBox(b, dx, dy, st, on)) : shiftPoints(d0.points, dx, dy, st, on);
         preview(id, { points: pts });
@@ -789,6 +806,15 @@
           if (b) pts = pointsOfBox(resizeBox(b, handle, p, st, on, minSize(type, step())));
         } else if (type === 'arrow') {
           pts = moveEnd(d0.points, handle === 'a' ? 0 : 1, p, st, on);
+        } else if (isRoadType(type)) {
+          // A stop lands on a pin near the pointer; Alt places it freely.
+          var R = window.ChronicleMapRoads;
+          var q = p;
+          if (R && !e.altKey && opts.places) {
+            var t = e.touches && e.touches[0] ? e.touches[0] : (e.changedTouches && e.changedTouches[0]) || e;
+            q = R.snap(map, map.mouseEventToLatLng({ clientX: t.clientX, clientY: t.clientY }), opts.places(), opts.toLatLng, opts.toPercent).pt;
+          }
+          pts = R ? R.moveStop(d0.points, parseInt(handle.slice(1), 10), q) : null;
         } else {
           pts = placePoint(p, st, on);
         }
@@ -836,6 +862,21 @@
       field.appendChild(area);
       bar.appendChild(field);
 
+      // A road's kind: road, trail, river route or sea lane.
+      var kindWrap = el('label');
+      kindWrap.appendChild(document.createTextNode('Kind'));
+      var kind = el('select');
+      ROAD_TYPES.forEach(function (t) {
+        var o = el('option', '', { value: t });
+        o.textContent = typeLabel(t);
+        kind.appendChild(o);
+      });
+      kindWrap.appendChild(kind);
+      bar.appendChild(kindWrap);
+      // What a road says about itself: its places, length and days.
+      var info = el('span', 'mp-shp-info');
+      bar.appendChild(info);
+
       var hideWrap = el('label');
       var hide = el('input', '', { type: 'checkbox' });
       hideWrap.appendChild(hide);
@@ -866,6 +907,13 @@
         // Enter saves; Shift+Enter starts a new line, as in the bubble editor.
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); area.blur(); }
       });
+      kind.addEventListener('change', function () {
+        var it = selectedId ? items[selectedId] : null;
+        if (!it || !isRoadType(kind.value) || kind.value === it.d.drawing_type) return;
+        var before = clone(it.d);
+        preview(it.id, { drawing_type: kind.value });
+        commit(it.id, before, { drawing_type: kind.value });
+      });
       hide.addEventListener('change', function () {
         var it = selectedId ? items[selectedId] : null;
         if (!it) return;
@@ -880,7 +928,7 @@
       });
       done.addEventListener('click', function () { deselect(); });
       host.appendChild(bar);
-      refs = { field: field, name: fieldName, line: line, area: area, hideWrap: hideWrap, hide: hide, hint: hint, del: del };
+      refs = { field: field, name: fieldName, line: line, area: area, kindWrap: kindWrap, kind: kind, info: info, hideWrap: hideWrap, hide: hide, hint: hint, del: del };
     }
 
     function anchorOf(d) {
@@ -910,6 +958,13 @@
       f.setAttribute('aria-label', label || 'Text');
       // Do not overwrite what is being typed.
       if (document.activeElement !== f) f.value = d.text_content == null ? '' : String(d.text_content);
+      var road = isRoadType(d.drawing_type);
+      refs.kindWrap.hidden = !road;
+      if (road) refs.kind.value = d.drawing_type;
+      var info = road && opts.roadInfo ? opts.roadInfo(d) : '';
+      refs.info.hidden = !info;
+      refs.info.textContent = info;
+      refs.line.maxLength = road ? 80 : MAX_TEXT;
       refs.hideWrap.hidden = !opts.canDmOnly;
       refs.hide.checked = d.visibility === 'dm_only';
       refs.del.hidden = !opts.canDelete(d);
@@ -917,7 +972,7 @@
       // re-syncs the bar on every frame.
       if (refs.hintFor !== it.id) {
         refs.hintFor = it.id;
-        refs.hint.textContent = typeLabel(d.drawing_type) + ' selected. Arrow keys move it' +
+        refs.hint.textContent = typeLabel(d.drawing_type) + ' selected. ' + (road ? 'Drag a stop to reshape it. ' : '') + 'Arrow keys move it' +
           (isBoxType(d.drawing_type) ? ', Shift and arrows resize it' : d.drawing_type === 'arrow' ? ', Shift and arrows move the tip' : '') + '.';
       }
     }
@@ -1030,6 +1085,6 @@
     };
   }
 
-  var api = Object.assign({ attach: attach, renderBox: renderBox, ensureStyle: addStyle }, pure);
+  var api = Object.assign({ attach: attach, renderBox: renderBox, ensureStyle: addStyle, labelPane: labelPane }, pure);
   window.ChronicleMapShapes = api;
 })();

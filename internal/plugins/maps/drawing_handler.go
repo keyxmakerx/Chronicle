@@ -212,6 +212,7 @@ func (h *DrawingHandler) UpdateDrawing(c *echo.Context) error {
 	// value replaces (.ai/conventions.md).
 	var req struct {
 		Points            patch.Field[json.RawMessage] `json:"points"`
+		DrawingType       patch.Field[string]          `json:"drawing_type"`
 		StrokeColor       patch.Field[string]          `json:"stroke_color"`
 		StrokeWidth       patch.Field[float64]         `json:"stroke_width"`
 		FillColor         patch.Field[string]          `json:"fill_color"`
@@ -230,6 +231,7 @@ func (h *DrawingHandler) UpdateDrawing(c *echo.Context) error {
 	}
 
 	if err := h.drawingSvc.UpdateDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), getUserID(c), int(cc.MemberRole), cc.CanAuthorDmOnly(), UpdateDrawingInput{
+		DrawingType:       req.DrawingType,
 		Points:            req.Points,
 		StrokeColor:       req.StrokeColor,
 		StrokeWidth:       req.StrokeWidth,

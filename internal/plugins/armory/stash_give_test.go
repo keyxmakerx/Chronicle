@@ -923,3 +923,18 @@ func TestCharacterPanel_MapLinesAndLandingIDs(t *testing.T) {
 		}
 	}
 }
+
+// The refusal is shown to the GM word for word, so it names the page and says
+// what to do, never a bare "item".
+func TestGive_RefusalsReadAsSentences(t *testing.T) {
+	g := newGiveFx()
+	var ae *apperror.AppError
+	_, err := g.svc.Give(context.Background(), "camp", gm, GiveInput{CharacterID: "c2", ItemID: "n1", Quantity: 1})
+	if !errors.As(err, &ae) || !strings.Contains(ae.Message, "isn't an Armory item") || !strings.Contains(ae.Message, "A map") {
+		t.Fatalf("not-an-item refusal = %v, want it to say so and point at the map tab", err)
+	}
+	_, err = g.svc.Give(context.Background(), "camp", gm, GiveInput{CharacterID: "c2", ItemID: "nope", Quantity: 1})
+	if !errors.As(err, &ae) || !strings.HasPrefix(ae.Message, "That item couldn't be found.") {
+		t.Fatalf("unknown-item refusal = %v, want a sentence", err)
+	}
+}

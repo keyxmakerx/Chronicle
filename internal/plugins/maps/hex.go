@@ -293,6 +293,35 @@ type HexGeometry struct {
 	Cols, Rows int
 }
 
+// HexGridSizeFor is the grid size that fits about n hexes across the map, or
+// across the picture the hexes cover: a hex is Sqrt(3)/2 of the grid size wide
+// out of 1000. The Hexes tool's Size steps use the same rule.
+func HexGridSizeFor(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return int(math.Round(2000 / (math.Sqrt(3) * float64(n))))
+}
+
+// HexSizeSteps are the Hexes tool's Size steps in hexes across, the same list
+// as SIZE_STEPS in map_hexes.js (pinned by a test).
+var HexSizeSteps = []int{10, 12, 15, 20, 25, 30, 40, 50, 60, 80}
+
+// HexAcrossFor is about how many hexes across a grid size gives. A step's own
+// grid size reads as that step, as the slider says, because rounding the grid
+// size to a whole number tips the smallest steps one or two over.
+func HexAcrossFor(size int) int {
+	if size <= 0 {
+		return 0
+	}
+	for _, n := range HexSizeSteps {
+		if HexGridSizeFor(n) == size {
+			return n
+		}
+	}
+	return int(math.Round(2000 / (math.Sqrt(3) * float64(size))))
+}
+
 // NewHexGeometry lays the field over the whole map picture. gridSize is the
 // stored grid.size, measured as if the map were 1000 wide, so the same number
 // looks the same on any picture; the field starts with hex (0, 0) centred on

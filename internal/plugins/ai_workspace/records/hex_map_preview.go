@@ -100,6 +100,9 @@ func updatePreview(res hexsketch.Result, have map[hexsketch.Hex]HexCellState, st
 	}
 	for _, c := range res.Cells {
 		old, stored := have[hexsketch.Hex{Col: c.Col, Row: c.Row}]
+		if !stored && c.Terrain == "" && c.Road == nil && c.River == nil && c.Trail == nil && c.Name == "" {
+			continue // a clear over a hex that holds nothing changes nothing
+		}
 		p.After = append(p.After, previewCell(merged(old, c)))
 		if stored && wouldChange(old, c) {
 			p.Ring = append(p.Ring, [2]int{c.Col, c.Row})
@@ -123,8 +126,23 @@ func mergeLine(added, have *int) *int {
 func merged(old HexCellState, c hexsketch.Cell) HexCellState {
 	out := old
 	out.Col, out.Row = c.Col, c.Row
+	if c.ClearLand {
+		out.Terrain = ""
+	}
 	if c.Terrain != "" {
 		out.Terrain = c.Terrain
+	}
+	if c.ClearRoad {
+		old.Road = nil
+	}
+	if c.ClearRiver {
+		old.River = nil
+	}
+	if c.ClearTrail {
+		old.Trail = nil
+	}
+	if c.ClearPlace {
+		out.Name, out.Notes = "", ""
 	}
 	out.Road, out.River, out.Trail = mergeLine(c.Road, old.Road), mergeLine(c.River, old.River), mergeLine(c.Trail, old.Trail)
 	if c.Name != "" {
@@ -142,6 +160,12 @@ func merged(old HexCellState, c hexsketch.Cell) HexCellState {
 // already has, loses nothing.
 func wouldChange(old HexCellState, c hexsketch.Cell) bool {
 	if old.Terrain != "" && c.Terrain != "" && old.Terrain != c.Terrain {
+		return true
+	}
+	// A clear takes away whatever it reaches that is stored.
+	if (c.ClearLand && old.Terrain != "" && c.Terrain == "") || (c.ClearRoad && old.Road != nil) ||
+		(c.ClearRiver && old.River != nil) || (c.ClearTrail && old.Trail != nil) ||
+		(c.ClearPlace && (old.Name != "" || old.Notes != "") && c.Name == "") {
 		return true
 	}
 	if c.Name == "" {

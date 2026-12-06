@@ -117,6 +117,28 @@
     };
   }
 
+  // gridSizeFor is the grid size that fits about n hexes across.
+  function gridSizeFor(n) { return Math.round(2000 / (SQRT3 * n)); }
+
+  // acrossFor is how many hexes across a grid size gives, to the nearest one;
+  // a Size step's own grid size reads as that step, since rounding the grid
+  // size to a whole number can tip the small hexes one over.
+  function acrossFor(size) {
+    for (var i = 0; i < SIZE_STEPS.length; i++) if (gridSizeFor(SIZE_STEPS[i]) === size) return SIZE_STEPS[i];
+    return size > 0 ? Math.round(2000 / (SQRT3 * size)) : 0;
+  }
+
+  // sizeStepFor is the Size step nearest a stored grid size, so a size set
+  // in the settings sheet still puts the slider somewhere sensible.
+  function sizeStepFor(size) {
+    var best = 0, bestD = Infinity, n = acrossFor(size);
+    for (var i = 0; i < SIZE_STEPS.length; i++) {
+      var d = Math.abs(SIZE_STEPS[i] - n);
+      if (d < bestD) { best = i; bestD = d; }
+    }
+    return best;
+  }
+
   // The width a pinned field is built at. grid.size is measured as if the
   // picture were this wide, so a picture's real size only scales the result.
   var REF_W = 1000;
@@ -585,6 +607,11 @@
   var DEFAULT_MILES_PER_DAY = 24;
   // The server's bounds on both travel figures (MinTravelMiles..MaxTravelMiles in hex.go).
   var MAX_TRAVEL_MILES = 1000;
+  // The Hexes tool's Size steps, as hexes across the map or picture, largest
+  // hexes first. A hex is SQRT3/2 of the grid size wide (out of 1000), so
+  // each step's grid size is 1000 / (count * SQRT3 / 2), rounded; all stay
+  // inside the settings sheet's 10 to 300 range.
+  var SIZE_STEPS = [10, 12, 15, 20, 25, 30, 40, 50, 60, 80];
   var TRIP_UNEXPLORED = 'unexplored land';
   var TRIP_OPEN = 'open country';
   var TRIP_KINDS = 3;
@@ -740,7 +767,8 @@
       STAMPS: STAMPS, STAMP_KEY: STAMP_KEY, SPIRAL: SPIRAL, FAMILIES: FAMILIES, LINES: LINES, stampCells: stampCells, around: around,
       sideNeighbor: sideNeighbor, sideToward: sideToward, oppositeSide: oppositeSide, lineValue: lineValue,
       lineDraw: lineDraw, lineRubOut: lineRubOut, hexChangeable: hexChangeable, linePath: linePath, roadLine: roadLine, floodSame: floodSame, FILL_MAX: FILL_MAX,
-      UNDO_MAX: UNDO_MAX, pushStep: pushStep
+      UNDO_MAX: UNDO_MAX, pushStep: pushStep,
+      SIZE_STEPS: SIZE_STEPS, gridSizeFor: gridSizeFor, acrossFor: acrossFor, sizeStepFor: sizeStepFor
     };
   }
   if (typeof window === 'undefined') return;
@@ -767,6 +795,8 @@
     var layerOn = false;      // grid type is hex and the field is small enough to draw
     var active = false;       // the Hexes tool is the current tool
     var mode = 'look';
+    var sizing = false;       // the Size slider is moving; the panel holds still
+    var sizeSaving = false, sizeAgain = false, sizeTimer = null;
     var paintTerrain = 'forest';
     var geo = null;
     var layout = null;        // { geo, xf }: where the field sits on the map
@@ -2499,8 +2529,11 @@
       return a.classList.contains('mp-hx-x') ? '.mp-hx-x' : null;
     }
 
+    // sizeWords says what a grid size means on this map.
+    function sizeWords(size) { return 'About ' + acrossFor(size) + ' across'; }
+
     function renderPanel() {
-      if (!panel) return;
+      if (!panel || sizing) return;
       if (!active || !layerOn) { panel.hidden = true; return; }
       var again = focusToken();
       var ms = modes();
@@ -2587,6 +2620,14 @@
       // Taking the hexes off is the owner's, like turning them on; the
       // map settings sheet's Grid row does the same thing less visibly.
       var cover = ctx.hexCover;
+      // Size is the owner's, like taking the hexes off: ten steps that
+      // re-lay the hexes live and save when the slider is let go.
+      if (cover && cover.canResize && cover.canResize()) {
+        var gs = cover.size();
+        h += '<div class="mp-hx-foot mp-hx-size"><label for="mp-hx-size">Hex size</label>' +
+          '<input type="range" id="mp-hx-size" min="0" max="' + (SIZE_STEPS.length - 1) + '" step="1" value="' + sizeStepFor(gs) + '" aria-valuetext="' + sizeWords(gs) + '">' +
+          '<span id="mp-hx-sizeout" aria-hidden="true">' + sizeWords(gs) + '</span></div>';
+      }
       if (cover && cover.canTakeOff()) h += '<div class="mp-hx-foot"><button type="button" class="mp-hx-off" id="mp-hx-off"><svg class="mp-hexico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 4l16 16"/></svg>Take the hexes off</button></div>';
       panel.innerHTML = h;
       panel.hidden = false;
@@ -2661,6 +2702,42 @@
       if (reset) reset.onclick = resetFog;
       var off = document.getElementById('mp-hx-off');
       if (off) off.onclick = function () { flush(); cover.takeOff(); };
+      var sz = document.getElementById('mp-hx-size');
+      if (sz) {
+        // The size the slider started from: let go on the step it started
+        // on, it keeps that size even when the map settings set one between
+        // steps.
+        var startStep = +sz.value, startSize = cover.size();
+        var sizeAt = function () { return +sz.value === startStep ? startSize : gridSizeFor(SIZE_STEPS[+sz.value]); };
+        // The re-lay redraws the panel; while the slider moves that would
+        // drop the drag, so only its words change until it is let go.
+        sz.oninput = function () {
+          var size = sizeAt();
+          sizing = true;
+          clearTimeout(sizeTimer);
+          var out = document.getElementById('mp-hx-sizeout');
+          if (out) out.textContent = sizeWords(size);
+          sz.setAttribute('aria-valuetext', sizeWords(size));
+          flush();
+          cover.previewSize(size);
+        };
+        // Saving waits a moment after the last step, so a few arrow presses
+        // are one save and one question. A step taken while a save is on its
+        // way is saved after it, never dropped.
+        var save = function () {
+          if (!sizing) return;
+          if (sizeSaving) { sizeAgain = true; return; }
+          sizeSaving = true;
+          Promise.resolve(cover.saveSize(sizeAt())).finally(function () {
+            sizeSaving = false;
+            if (sizeAgain) { sizeAgain = false; save(); return; }
+            sizing = false;
+            renderPanel();
+          });
+        };
+        sz.onchange = sz.onpointerup = function () { clearTimeout(sizeTimer); sizeTimer = setTimeout(save, 400); };
+        sz.onblur = function () { clearTimeout(sizeTimer); save(); };
+      }
       showHint();
       if (again) { var back = panel.querySelector(again); if (back && !back.disabled) back.focus(); }
       if (mode === 'look' && selected) fillCard();
