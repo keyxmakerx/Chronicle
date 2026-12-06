@@ -5,12 +5,13 @@
  *   tray.roll(view);          // a roll as the roll feed delivers it: it lands on the shared mat
  *   tray.own(view);           // a roll thrown in the member's own tower or bowl
  *   tray.setLevel('simple' | 'flat' | 'detailed');
- *   tray.setFinish('paper' | 'kit');   // Detailed only
+ *   tray.setFinish('paper' | 'kit' | 'oak' | ...);   // Detailed only; the crafted finishes are Art.FINISHES
+ *   tray.setSurface('paper' | 'felt' | ...);          // the Detailed mat and tray floors; Art.SURFACES
  *   tray.setShape('tower' | 'bowl');   // the member's own tray
  *   tray.setOthers(true | false);      // other members' dice on the mat
  *   tray.destroy();
  *
- * opts: level, finish, shape, others (the starting choices), own (false leaves the member's own
+ * opts: level, finish, surface, shape, others (the starting choices), own (false leaves the member's own
  * tray out), tokens() and kit() and dark() (the host page's colours, kit and theme, for a host that
  * is not Chronicle), look(view) (the roller's { set, colour }), color(view) (a roller's tag colour),
  * motion() ('full' | 'calm' | 'off'). The 3D dice come from Chronicle.diceTrayStage; a host without
@@ -37,6 +38,7 @@
   var SIDES = [4, 6, 8, 10, 12, 20];
   var LEVELS = ['simple', 'flat', 'detailed'];
   var FINISH = ['paper', 'kit'].concat(Object.keys(Art.FINISHES || {}));
+  var SURFACE = ['paper'].concat(Object.keys(Art.SURFACES || {}));
   // White name tags sit on these, so each reaches 4.5:1 against white.
   var TAGS = ['#4f46e5', '#0f766e', '#92400e', '#a16207', '#9d174d', '#166534', '#9a3412', '#1d4ed8'];
   // The mat's half sizes in world units; the stage's mat layout is the same.
@@ -110,7 +112,7 @@
   function mount(el, o) {
     o = o || {};
     var st = {
-      level: pick(o.level, LEVELS, 'detailed'), finish: pick(o.finish, FINISH, 'paper'), shape: pick(o.shape, ['tower', 'bowl'], 'tower'),
+      level: pick(o.level, LEVELS, 'detailed'), finish: pick(o.finish, FINISH, 'paper'), surface: pick(o.surface, SURFACE, 'paper'), shape: pick(o.shape, ['tower', 'bowl'], 'tower'),
       others: o.others !== false, round: [], seen: {}, sides: {}, nextSide: 0, dead: false, flat: [], glBad: false
     };
     var self = {};
@@ -125,7 +127,7 @@
     function isDark() { return o.dark ? o.dark() : document.documentElement.classList.contains('dark'); }
     function look() {
       var kind = st.level === 'simple' ? 'simple' : st.level === 'flat' ? 'flat' : st.finish;
-      return Art.lookFrom(kind, o.tokens ? o.tokens() : pageTokens(), kitName(), isDark(), o.surface || 'paper');
+      return Art.lookFrom(kind, o.tokens ? o.tokens() : pageTokens(), kitName(), isDark(), st.surface);
     }
     function motion() { return o.motion ? o.motion() : motionNow(); }
     // With motion off nothing is ever thrown, so the mat and the member's own tray take no 3D stage:
@@ -378,6 +380,7 @@
       if (matGL()) { ensureMat().then(function () { if (st.dead) return; setMatLook(); redraw(); }); } else redraw();
     };
     self.setFinish = function (f) { st.finish = pick(f, FINISH, st.finish); setMatLook(); };
+    self.setSurface = function (f) { st.surface = pick(f, SURFACE, st.surface); setMatLook(); };
     self.setShape = function (s) {
       s = pick(s, ['tower', 'bowl'], st.shape);
       if (s === st.shape) return;
@@ -396,7 +399,7 @@
       var three = 0;
       if (mat) mat.rolls.forEach(function (r) { if (r.state !== 'leave') three += r.dice.length; });
       var tags = Array.prototype.map.call(el.querySelectorAll('[data-dtr-mat] .tray3d-tag'), function (n) { return n.textContent; });
-      return { level: st.level, finish: st.finish, shape: st.shape, others: st.others, mode: matEl.getAttribute('data-mode'), three: three, flat: el.querySelectorAll('[data-dtr-mat] .dtr-fd').length, tags: tags, result: resEl.textContent };
+      return { level: st.level, finish: st.finish, surface: st.surface, shape: st.shape, others: st.others, mode: matEl.getAttribute('data-mode'), three: three, flat: el.querySelectorAll('[data-dtr-mat] .dtr-fd').length, tags: tags, result: resEl.textContent };
     };
     self.destroy = function () {
       st.dead = true;

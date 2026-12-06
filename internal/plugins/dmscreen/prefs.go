@@ -68,10 +68,13 @@ var (
 )
 
 // The dice tray's own choices. As with surface and density, the starting value
-// (Detailed, Paper, tower, On) is the empty string so it is never stored.
+// (Detailed, Paper, a plain mat, tower, On) is the empty string so it is never
+// stored. The finishes and mats are the keys of FINISHES and SURFACES in the
+// rolls plugin's dice_tray_art.js; TestTrayLooksMatchArt keeps them equal.
 var (
 	prefsTrayLevels  = []string{"", "simple", "flat", "detailed"}
-	prefsTrayFinishs = []string{"", "paper", "kit"}
+	prefsTrayFinishs = []string{"", "paper", "kit", "oak", "stone", "brass", "bone"}
+	prefsTrayMats    = []string{"", "paper", "felt", "leather", "walnut", "slate", "parchment", "seachart", "vellum", "tavern", "starfield", "pool", "forge", "moss"}
 	prefsTrayShapes  = []string{"", "tower", "bowl"}
 	prefsTrayOthers  = []string{"", "on", "off"}
 )
@@ -102,7 +105,7 @@ type Layout struct {
 }
 
 // Style is the screen's surface and density, and how this person's Dice tray
-// card draws: its level of detail, its finish at the detailed level, tower or
+// card draws: its level of detail, its finish and mat at the detailed level, tower or
 // bowl for their own tray, and whether other members' dice show on the shared
 // mat. The kit is not here: it is a member look pick, governed by the owner's
 // "who can change" setting.
@@ -111,6 +114,7 @@ type Style struct {
 	Density    string `json:"density,omitempty"`
 	TrayLevel  string `json:"trayLevel,omitempty"`
 	TrayFinish string `json:"trayFinish,omitempty"`
+	TrayMat    string `json:"trayMat,omitempty"`
 	TrayShape  string `json:"trayShape,omitempty"`
 	TrayOthers string `json:"trayOthers,omitempty"`
 }
@@ -353,6 +357,7 @@ func cleanStyle(s Style) (Style, error) {
 		{s.Density, "a density", prefsDensities},
 		{s.TrayLevel, "a dice tray level", prefsTrayLevels},
 		{s.TrayFinish, "a dice tray finish", prefsTrayFinishs},
+		{s.TrayMat, "a dice tray mat", prefsTrayMats},
 		{s.TrayShape, "a dice tray shape", prefsTrayShapes},
 		{s.TrayOthers, "an Others' dice setting", prefsTrayOthers},
 	}
@@ -365,7 +370,7 @@ func cleanStyle(s Style) (Style, error) {
 	for _, d := range []struct {
 		field *string
 		dflt  string
-	}{{&out.Surface, "solid"}, {&out.Density, "roomy"}, {&out.TrayLevel, "detailed"}, {&out.TrayFinish, "paper"}, {&out.TrayShape, "tower"}, {&out.TrayOthers, "on"}} {
+	}{{&out.Surface, "solid"}, {&out.Density, "roomy"}, {&out.TrayLevel, "detailed"}, {&out.TrayFinish, "paper"}, {&out.TrayMat, "paper"}, {&out.TrayShape, "tower"}, {&out.TrayOthers, "on"}} {
 		if *d.field == d.dflt {
 			*d.field = ""
 		}
