@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -73,5 +74,27 @@ func TestTransformationsTokenStates(t *testing.T) {
 				t.Errorf("read as %+v, want the owner as a plain player", tt.svc.seen)
 			}
 		})
+	}
+}
+
+// The Sync API's layers answer keeps {layers, canEdit} and adds the look the
+// token follows now under tokenLook, or null.
+func TestTransformationsLayersSyncAdapter_Shape(t *testing.T) {
+	a := &transformationsLayersSyncAdapter{svc: &fakeLayersSvc{layers: []transformations.Layer{{Name: "Wolf"}}}}
+	out, err := a.PageLayers(context.Background(), "c1", "e1", "u1", permissions.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(out)
+	var got map[string]any
+	_ = json.Unmarshal(raw, &got)
+	if _, ok := got["layers"]; !ok {
+		t.Errorf("no layers in %s", raw)
+	}
+	if _, ok := got["canEdit"]; !ok {
+		t.Errorf("no canEdit in %s", raw)
+	}
+	if v, ok := got["tokenLook"]; !ok || v != nil {
+		t.Errorf("tokenLook = %v (present %v), want null with no pages wired", v, ok)
 	}
 }

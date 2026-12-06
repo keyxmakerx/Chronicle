@@ -2519,6 +2519,18 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 	if src, ok := visible[TokenSourceFieldKey].(string); ok && src != "" {
 		response["token_source_url"] = layouts.MediaURL(c.Request().Context(), src)
 	}
+	// The Hero stage reopens a look on its own pictures.
+	if looks := ReadTokenLooks(visible); len(looks) > 0 {
+		urls := map[string]string{}
+		for _, l := range looks {
+			for _, id := range []string{l.TokenImage, l.Source} {
+				if id != "" {
+					urls[id] = layouts.MediaURL(c.Request().Context(), id)
+				}
+			}
+		}
+		response["token_look_urls"] = urls
+	}
 	if look, ok := h.tokenLook(c.Request().Context(), entity, visible); ok {
 		response["token_look"] = map[string]any{"state": look.State, "name": look.Name, "url": layouts.MediaURL(c.Request().Context(), look.TokenImage)}
 	}
