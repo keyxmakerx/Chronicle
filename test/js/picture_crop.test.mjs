@@ -43,3 +43,13 @@ test('a wide picture is slid so no gap opens on a side it covers', () => {
   const p = w._layout(c, 4000, 1000, 800, 224);
   assert.equal(p.x, 0);
 });
+
+test('a Hero stage save on this page brings its new crop; a token-only or other page save does not', () => {
+  const framing = { v: 1, frame: 'none', picture: { aspect: 'portrait', place } };
+  assert.deepEqual(w._savedPlace({ entityId: 'e1', patch: { token_framing: framing } }, 'e1'), place);
+  assert.deepEqual(JSON.parse(JSON.stringify(w._savedPlace({ entityId: 'e1', patch: { token_framing: JSON.stringify(framing) } }, 'e1'))), place);
+  assert.equal(w._savedPlace({ entityId: 'e2', patch: { token_framing: framing } }, 'e1'), null);
+  assert.equal(w._savedPlace({ entityId: 'e1', patch: { token_framing: { v: 1, frame: 'fire' } } }, 'e1'), null);
+  assert.equal(w._savedPlace({ entityId: 'e1', patch: { token_looks: [] } }, 'e1'), null);
+  assert.equal(w._savedPlace({ entityId: 'e1', patch: { token_framing: framing } }, ''), null);
+});
