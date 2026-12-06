@@ -8054,6 +8054,9 @@ var coreWidgets = []PluginWidget{
 	{Name: "diag-picker", Scripts: []string{"/static/js/widgets/diag_picker.js"}},
 	{Name: "import-sheet-check", Scripts: []string{"/static/js/widgets/import_sheet_check.js"}},
 	{Name: "ai-import-review", Scripts: []string{"/static/js/widgets/ai_import_review.js"}},
+	// A token row on the review is drawn with the token maker's own frames,
+	// which the widget loads through Chronicle.tokenMaker on first sight.
+	{Name: "ai-token-preview", Scripts: []string{"/static/js/widgets/ai_token_preview.js"}},
 	// The picture of a hex map on the review is drawn with the map page's own
 	// art and line code, so its widget loads them first.
 	{Name: "hex-map-preview", Scripts: []string{

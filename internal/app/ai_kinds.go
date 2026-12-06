@@ -468,6 +468,11 @@ func init() {
 		}
 		return []records.Kind{records.ItemLookKind{Svc: d.ItemLooks, Entities: d.Entities, Owners: aiMenuAdapter{campaigns: d.Campaigns, types: d.Entities}}}
 	})
+	// A token is drawn by the reviewer's browser and written through the
+	// entity service's own token checks.
+	addAIKinds(205, func(d *aiDeps) []records.Kind {
+		return []records.Kind{records.TokenKind{Pages: d.Entities}}
+	})
 	addAIKinds(210, func(d *aiDeps) []records.Kind {
 		if d.PageMaps == nil {
 			return nil

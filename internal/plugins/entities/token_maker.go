@@ -83,3 +83,9 @@ func declaresField(defs []FieldDefinition, key string) bool {
 	}
 	return false
 }
+
+// TakesToken is takesToken for callers outside this package, such as the AI
+// kind that makes a token, so every reader agrees on which pages have one.
+func TakesToken(entityType *EntityType, entity *Entity) bool {
+	return takesToken(entityType, entity)
+}

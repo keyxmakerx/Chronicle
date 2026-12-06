@@ -219,14 +219,20 @@
   document.addEventListener('htmx:confirm', function (evt) {
     var form = evt.detail && evt.detail.elt;
     if (!form || form.id !== 'ai-import-review') return;
-    var rows = Array.prototype.filter.call(form.querySelectorAll('[data-ai-gen]'), function (row) {
-      var inc = row.querySelector('input[name$="_include"]');
-      var out = row.querySelector('input[name$="_generated"]');
-      return inc && inc.checked && out && !out.value;
-    });
-    if (!rows.length) return;
+    function waiting(sel) {
+      return Array.prototype.filter.call(form.querySelectorAll(sel), function (row) {
+        var inc = row.querySelector('input[name$="_include"]');
+        var out = row.querySelector('input[name$="_generated"]');
+        return inc && inc.checked && out && !out.value;
+      });
+    }
+    var rows = waiting('[data-ai-gen]');
+    // Token rows are drawn and uploaded by ai_token_preview.js; without it
+    // they go empty and the server changes nothing for them.
+    var tokens = window.Chronicle && window.Chronicle.aiTokens ? waiting('[data-ai-token]') : [];
+    if (!rows.length && !tokens.length) return;
     evt.preventDefault();
-    engine(form.getAttribute('data-engine-src')).then(function (G) {
+    var gens = !rows.length ? Promise.resolve() : engine(form.getAttribute('data-engine-src')).then(function (G) {
       rows.forEach(function (row) {
         var out = row.querySelector('input[name$="_generated"]');
         try {
@@ -235,7 +241,8 @@
           out.value = ''; // the server reports the row as not run
         }
       });
-    }, function () { /* rows go without output; the server reports them */ })
-      .then(function () { evt.detail.issueRequest(true); });
+    }, function () { /* rows go without output; the server reports them */ });
+    var made = Promise.all(tokens.map(function (row) { return window.Chronicle.aiTokens.make(row); }));
+    Promise.all([gens, made]).then(function () { evt.detail.issueRequest(true); });
   });
 })();
