@@ -173,7 +173,7 @@
     // A board-hidden item says so already; otherwise the DM is told when
     // players can't see it for another reason.
     var unseen = !it.hidden && it.unseen ? ' unseen-' + (it.unseen === 'notice' ? 'notice' : 'page') : '';
-    var head = '<div class="bi k-' + (it.concealed ? 'hidden' : it.kind) + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + unseen + '" data-id=""' + esc(it.id) + '" tabindex="0" style="' + style + '"';
+    var head = '<div class="bi k-' + (it.concealed ? 'hidden' : it.kind) + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + unseen + '" data-id="' + esc(it.id) + '" tabindex="0" style="' + style + '"';
     var who = it.ownerName && !it.byDm ? '<span class="by" title="Pinned by ' + esc(it.ownerName) + '" style="background:' + colour(it.ownerName) + '">' + esc(it.ownerInitial || it.ownerName[0]) + '</span>' : '';
     if (it.kind === 'notice') {
       var stamp = it.status === 'done' ? 'Done' : it.status === 'active' ? 'Taken' : it.status === 'failed' ? 'Failed' : '';
