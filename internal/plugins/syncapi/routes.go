@@ -142,6 +142,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	cg.GET("/systems/:systemId/character-fields", api.GetCharacterFields, RequirePermission(PermRead))
 	cg.GET("/systems/:systemId/item-fields", api.GetItemFields, RequirePermission(PermRead))
 	cg.GET("/systems/:systemId/creature-fields", api.GetCreatureFields, RequirePermission(PermRead))
+	cg.GET("/systems/:systemId/rules-glossary", api.GetRulesGlossary, RequirePermission(PermRead))
 	cg.GET("/system-entries", api.ListSystemEntries, RequirePermission(PermRead))
 	cg.GET("/entity-types", api.ListEntityTypes, RequirePermission(PermRead))
 	cg.GET("/entity-types/:typeID", api.GetEntityType, RequirePermission(PermRead))
