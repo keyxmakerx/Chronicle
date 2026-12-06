@@ -216,3 +216,61 @@ func TestStructureEditorMoonLore(t *testing.T) {
 		}
 	}
 }
+
+// A hand-set moon's chip follows its marks: a player sees it only from the
+// first mark they were shown, and reads that mark's state; the owner reads
+// every mark, and still sees the moon before any.
+func TestMoonsForEntity_HandSetMoon(t *testing.T) {
+	tests := []struct {
+		name  string
+		role  int
+		marks []MoonMark
+		want  []string
+	}{
+		{"player: no marks yet, no chip", permissions.RolePlayer, nil, nil},
+		{"player: only an unshown mark, no chip", permissions.RolePlayer,
+			[]MoonMark{{Year: 0, Month: 1, Day: 3, State: MoonFull}}, nil},
+		{"player: reads the last shown mark", permissions.RolePlayer,
+			[]MoonMark{{Year: 0, Month: 1, Day: 2, State: MoonHalf, Shown: true}, {Year: 0, Month: 1, Day: 3, State: MoonFull}},
+			[]string{"Umbra|Half"}},
+		{"player: a mark after today is not yet known", permissions.RolePlayer,
+			[]MoonMark{{Year: 0, Month: 1, Day: 15, State: MoonFull, Shown: true}}, nil},
+		{"owner: sees it before any mark", permissions.RoleOwner, nil, []string{"Umbra|Not set"}},
+		{"owner: reads unshown marks too", permissions.RoleOwner,
+			[]MoonMark{{Year: 0, Month: 1, Day: 2, State: MoonHalf, Shown: true}, {Year: 0, Month: 1, Day: 3, State: MoonFull}},
+			[]string{"Umbra|Full"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeCalendarRepo{
+				listByCampaignFn: func(context.Context, string) ([]Calendar, error) {
+					return []Calendar{{ID: "cal-a", CampaignID: "camp", Name: "Common reckoning", Mode: ModeFantasy,
+						Visibility: "everyone", CurrentYear: 0, CurrentMonth: 1, CurrentDay: 10}}, nil
+				},
+				getMoonsFn: func(context.Context, string) ([]Moon, error) {
+					return []Moon{{ID: 7, CalendarID: "cal-a", Name: "Umbra", PhaseMode: MoonManual, LoreEntityID: strp("ent-moon")}}, nil
+				},
+				getMonthsFn: func(context.Context, string) ([]Month, error) { return []Month{{Name: "Only", Days: 20}}, nil },
+			}
+			marks := newFakeMarkRepo()
+			for _, k := range tt.marks {
+				if marks.marks[7] == nil {
+					marks.marks[7] = map[DayDate]MoonMark{}
+				}
+				marks.marks[7][k.date()] = k
+			}
+			svc := &calendarService{calRepo: repo, markRepo: marks}
+			got, err := svc.MoonsForEntity(context.Background(), "camp", "ent-moon", permissions.RequestViewer(tt.role, "u1"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lines []string
+			for _, ref := range got {
+				lines = append(lines, ref.MoonName+"|"+ref.PhaseName)
+			}
+			if strings.Join(lines, ";") != strings.Join(tt.want, ";") {
+				t.Errorf("chips = %v, want %v", lines, tt.want)
+			}
+		})
+	}
+}

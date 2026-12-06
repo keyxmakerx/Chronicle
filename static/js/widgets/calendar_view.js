@@ -5322,16 +5322,17 @@
 
     // _saveToday writes the world's new today and, once it is stored,
     // redraws everything that hangs off it. Resolves to an error message or ''.
-    // The settings save keeps the name required, so it is resent unchanged.
+    // It uses the today route, not the settings save, because that is the
+    // one an allowed app's frame (the Foundry calendar window) is served.
     // A failure shows the server's sentence, never its machine-readable code.
     _saveToday: function (d) {
       var self = this;
-      var body = { name: this.cal.name, current_year: d.y, current_month: d.m, current_day: d.d, current_hour: d.h, current_minute: d.mi };
+      var body = { year: d.y, month: d.m, day: d.d, hour: d.h, minute: d.mi };
       var was = { y: this.cal.current_year, m: this.cal.current_month, d: this.cal.current_day };
-      return Chronicle.apiFetch(this.apiBase, { method: 'PUT', body: body })
+      return Chronicle.apiFetch(this.apiBase + '/today', { method: 'PUT', body: body })
         .then(function (resp) {
           if (!resp.ok) return resp.json().then(function (j) { return (j && j.message) || 'Could not set today.'; }, function () { return 'Could not set today.'; });
-          Object.assign(self.cal, body);
+          Object.assign(self.cal, { current_year: d.y, current_month: d.m, current_day: d.d, current_hour: d.h, current_minute: d.mi });
           self._askWhatBecame(was, { y: d.y, m: d.m, d: d.d });
           self._anchor = realAnchor(self.cal);
           self.nightsByMonth = {};

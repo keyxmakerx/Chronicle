@@ -239,6 +239,24 @@ func (h *Handler) servedCopy(c *echo.Context, cc *campaigns.CampaignContext, ent
 	return &cp
 }
 
+// servedReply is the page a write route answers with: the copy a read would
+// serve this caller, never the stored row. A write the caller is allowed to
+// make does not make them a reader of the hidden parts.
+func (h *Handler) servedReply(c *echo.Context, cc *campaigns.CampaignContext, entity *Entity) *Entity {
+	if entity == nil || cc.CanAuthorDmOnly() {
+		return entity
+	}
+	et, err := h.service.GetEntityTypeByID(c.Request().Context(), entity.EntityTypeID)
+	if err != nil {
+		// Without the category the restricted fields can't be told apart, so
+		// none are served.
+		cp := h.servedCopy(c, cc, entity, nil, auth.GetUserID(c))
+		cp.FieldsData = nil
+		return cp
+	}
+	return h.servedCopy(c, cc, entity, et, auth.GetUserID(c))
+}
+
 // editablePageIDs keeps the ids of pages this caller may edit, in order. The
 // owner and Co-DMs keep every id; the ids come from a request body, so for
 // anyone else each is checked like requirePageWrite checks one page.

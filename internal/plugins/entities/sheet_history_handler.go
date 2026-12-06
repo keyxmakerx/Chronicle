@@ -83,7 +83,7 @@ func (h *Handler) sheetHistoryFor(ctx context.Context, cc *campaigns.CampaignCon
 		_, scribesOpen := access[SheetAudienceScribes]
 		_, playersOpen := access[SheetAudiencePlayers]
 		scribe = scribesOpen && cc.MemberRole >= campaigns.RoleScribe
-		player = playersOpen && IsClaimedOwnerPlayer(cc.MemberRole, entity, userID)
+		player = playersOpen && IsClaimedOwnerPlayer(cc.MemberRole, entity, userID) && PlayerHolds(ctx, h.service, entity, userID)
 		if !scribe && !player {
 			return nil, notFound
 		}

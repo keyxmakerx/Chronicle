@@ -111,8 +111,11 @@ kind play their table's echo after the grand's peak.
   dice are set down with the decided face up and fade in, with no throw and no
   crits.
 - `off`, or the device's reduce-motion setting, draws nothing.
-- A press (pointer or key, never typing in a field) skips the animations, not the
-  result: the dice stay 3 s with their numbers lit. A second press clears them.
+- A press on the page itself, or Escape, Space or Enter with no control focused,
+  skips the animations, not the result: the dice stay 3 s with their numbers lit.
+  A second press clears them. A press on a link or control (following a link to
+  another page, opening a menu), typing, shortcuts and Tab leave the dice rolling
+  (`meantForDice` in `engine.js`).
 
 **Quality**
 - Auto starts from hints (a software renderer or small device is Basic) or the

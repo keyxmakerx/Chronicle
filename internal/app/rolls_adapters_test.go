@@ -89,6 +89,21 @@ type powerHeroes struct {
 	entities.EntityService
 	mine  []entities.Entity
 	types map[int]*entities.EntityType
+	// owned are pages found by id that ListByOwner leaves out (companions).
+	owned map[string]entities.Entity
+	// hidden are page ids a player may not read.
+	hidden map[string]bool
+}
+
+func (p powerHeroes) CheckEntityAccess(_ context.Context, id string, role int, _ string) (*entities.EffectivePermission, error) {
+	return &entities.EffectivePermission{CanView: role >= 3 || !p.hidden[id]}, nil
+}
+
+func (p powerHeroes) GetByID(_ context.Context, id string) (*entities.Entity, error) {
+	if e, ok := p.owned[id]; ok {
+		return &e, nil
+	}
+	return nil, errors.New("no such page")
 }
 
 func (p powerHeroes) ListByOwner(_ context.Context, _, _ string) ([]entities.Entity, error) {
@@ -179,6 +194,36 @@ func TestRollsPowerAdapter(t *testing.T) {
 		})
 	}
 
+	// A companion is left out of ListByOwner (it is not a hero) but is owned, so
+	// a roll made for it reads its own numbers; one owned by someone else does not.
+	me, other := "u1", "u2"
+	ash := entities.Entity{ID: "e-ash", CampaignID: "c1", Name: "Ash", EntityTypeID: heroType, OwnerUserID: &me, FieldsData: map[string]any{"might": float64(6)}}
+	theirs := entities.Entity{ID: "e-theirs", CampaignID: "c1", Name: "Rook", EntityTypeID: heroType, OwnerUserID: &other, FieldsData: map[string]any{"might": float64(7)}}
+	foreign := ash
+	foreign.CampaignID = "c2"
+	for _, tt := range []struct {
+		name, heroID, want string
+		might              int
+	}{
+		{"a companion they own rolls as itself", "e-ash", "Ash", 6},
+		{"a companion someone else owns: the first hero", "e-theirs", "Sivin", 1},
+		{"a page of another campaign: the first hero", "e-foreign", "Sivin", 1},
+		{"a companion of theirs hidden from players: the first hero", "e-hid", "Sivin", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			hid := ash
+			hid.ID = "e-hid"
+			heroes := powerHeroes{mine: []entities.Entity{hero}, types: plain,
+				owned:  map[string]entities.Entity{"e-ash": ash, "e-theirs": theirs, "e-foreign": foreign, "e-hid": hid},
+				hidden: map[string]bool{"e-hid": true}}
+			a := &rollsPowerAdapter{sys: powerSystems{sys: decl}, entities: heroes, characters: chars}
+			got, err := a.PowerRollOn(ctx, "c1", "u1", tt.heroID, false)
+			if err != nil || got.Hero != tt.want || got.Characteristics[0].Value == nil || *got.Characteristics[0].Value != tt.might {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+		})
+	}
+
 	// A number the GM marked GM-only, on the category or on just this page,
 	// never reaches a player; a Director still sees it.
 	gmOnType := map[int]*entities.EntityType{heroType: {ID: heroType, Fields: []entities.FieldDefinition{{Key: "might", GMOnly: true}}}}
@@ -220,6 +265,16 @@ func (p rollAsPages) GetByID(_ context.Context, id string) (*entities.Entity, er
 		return e, nil
 	}
 	return nil, apperror.NewNotFound("entity not found")
+}
+
+// rollAsCompanions adds the companion ties to rollAsPages.
+type rollAsCompanions struct {
+	rollAsPages
+	tied map[string]bool
+}
+
+func (p rollAsCompanions) CompanionHero(_ context.Context, id string) (string, bool, error) {
+	return "hero", p.tied[id], nil
 }
 
 type failingPages struct{}
@@ -279,6 +334,18 @@ func TestRollsCharacterAdapter(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a companion hidden after its tie is not its player's to roll as", func(t *testing.T) {
+		pet := rollAsCompanions{rollAsPages: rollAsPages{
+			"pet": {ID: "pet", CampaignID: "c1", OwnerUserID: &owner, IsPrivate: true},
+		}, tied: map[string]bool{"pet": true}}
+		ca := &rollsCharacterAdapter{entities: pet}
+		if got, err := ca.MayRollAs(ctx, "c1", kai, "pet", rolls.ModeGM); err != nil || got {
+			t.Fatalf("player: got %v, %v; want false", got, err)
+		}
+		if got, err := ca.MayRollAs(ctx, "c1", dm, "pet", rolls.ModeGM); err != nil || !got {
+			t.Fatalf("Director: got %v, %v; want true", got, err)
+		}
+	})
 	t.Run("a read failure is an error, not a yes", func(t *testing.T) {
 		got, err := (&rollsCharacterAdapter{entities: failingPages{}}).MayRollAs(ctx, "c1", dm, "hero-kai", rolls.ModePublic)
 		if err == nil || got {

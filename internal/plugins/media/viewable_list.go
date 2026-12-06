@@ -44,6 +44,21 @@ func (h *Handler) checkSessionSignedAccess(c *echo.Context, file *MediaFile) err
 	return nil
 }
 
+// MemberCanOpen reports whether one member may open one picture by the same
+// rule the media server applies to an unsigned request. A Director may open
+// any; for anyone else a used picture needs a page they may see. A caller
+// about to mint a cookieless link for the member asks this first, since the
+// link skips the media server's own check. Any failure refuses.
+func (h *Handler) MemberCanOpen(ctx context.Context, file *MediaFile, userID string) (bool, error) {
+	if file == nil || file.CampaignID == nil || userID == "" {
+		return false, nil
+	}
+	if h.isDirectorUser(*file.CampaignID, userID) {
+		return true, nil
+	}
+	return h.checkEntityScopedAccess(ctx, file, userID)
+}
+
 // ListViewableMedia is the campaign's picture list for one member, paged, with
 // only the pictures that member may open: the same per-picture rule the media
 // server applies to an unsigned request. A Director gets the plain list. For

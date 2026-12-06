@@ -109,6 +109,8 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 			} else {
 				@claimBanner(cc, entity, entityType, claimingEnabled, ownerName, csrfToken)
 			}
+			// The Director's quiet "Companion of…" word, under either header.
+			@companionTools(cc, entity)
 			// "Link to Foundry" for the player who claimed this page. syncapi owns
 			// it and answers empty unless the campaign's Foundry world has
 			// reported its players, so this stays VTT-agnostic.
@@ -420,11 +422,7 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 						data-upload-url="/media/upload"
 						data-csrf-token={ csrfToken }
 					>
-						<img
-							src={ layouts.MediaURL(ctx, *entity.ImagePath) }
-							alt={ entity.Name }
-							class="w-full h-56 object-cover"
-						/>
+						@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity))
 						if showsTokenMaker(entityType, entity) {
 							<div class="fx-chips">
 								<button
@@ -446,11 +444,7 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 						@eraPictureLabel()
 					</div>
 				} else {
-					<img
-						src={ layouts.MediaURL(ctx, *entity.ImagePath) }
-						alt={ entity.Name }
-						class="w-full h-56 object-cover"
-					/>
+					@pictureCropped(layouts.MediaURL(ctx, *entity.ImagePath), entity.Name, picturePlace(entity))
 				}
 			} else {
 				if canChange {

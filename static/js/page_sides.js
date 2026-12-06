@@ -7,7 +7,8 @@
  * column taller than the visible area scrolls with the page until its bottom
  * shows, then holds there, so nothing in it is ever out of reach.
  *
- * Phones stack the columns, so nothing sticks below the md breakpoint.
+ * Phones and narrow page areas stack the columns, and stacked columns never
+ * stick.
  */
 (function () {
   'use strict';
@@ -26,6 +27,21 @@
   // is testable without a DOM.
   function stickTop(colH, viewH) {
     return Math.min(EDGE_PX, viewH - colH - EDGE_PX);
+  }
+
+  // Columns stand side by side only when no two start at the same left edge.
+  // The row folds to one column on narrow page areas (phone_shell.css, which
+  // also folds beside a docked sidebar), and a stacked column must never
+  // stick: sticky is bounded by the whole row, so it would slide over the
+  // columns above and below it. Left edges, not tops, because a stuck column's
+  // top moves as the page scrolls.
+  function sideBySide(lefts) {
+    for (var i = 0; i < lefts.length; i++) {
+      for (var j = i + 1; j < lefts.length; j++) {
+        if (Math.abs(lefts[i] - lefts[j]) < 1) return false;
+      }
+    }
+    return true;
   }
 
   function rows() {
@@ -65,7 +81,8 @@
     var on = !wide || wide.matches;
     rows().forEach(function (row) {
       var list = cols(row);
-      if (!on || list.length < 2) { list.forEach(unstick); return; }
+      var lefts = list.map(function (c) { return c.getBoundingClientRect().left; });
+      if (!on || list.length < 2 || !sideBySide(lefts)) { list.forEach(unstick); return; }
       var hs = list.map(contentHeight);
       var maxH = Math.max.apply(null, hs);
       var tallest = list[hs.indexOf(maxH)];
@@ -105,5 +122,5 @@
   else watch();
 
   window.Chronicle = window.Chronicle || {};
-  window.Chronicle.PageSides = { stickTop: stickTop, refresh: queue };
+  window.Chronicle.PageSides = { stickTop: stickTop, sideBySide: sideBySide, refresh: queue };
 })();

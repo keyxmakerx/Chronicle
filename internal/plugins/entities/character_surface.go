@@ -127,7 +127,7 @@ func CharacterSurfaceSchemaJSON(entity *Entity, entityType *EntityType, campaign
 			if !ok || raw == nil {
 				continue
 			}
-			val := fmt.Sprintf("%v", raw)
+			label, val := fieldLine(f, raw)
 			if val == "" {
 				continue
 			}
@@ -137,7 +137,7 @@ func CharacterSurfaceSchemaJSON(entity *Entity, entityType *EntityType, campaign
 				s = &characterSurfaceSection{Title: f.Section, Fields: []characterSurfaceField{}}
 				bySection[f.Section] = s
 			}
-			s.Fields = append(s.Fields, characterSurfaceField{Label: f.Label, Value: val})
+			s.Fields = append(s.Fields, characterSurfaceField{Label: label, Value: val})
 		}
 		for _, sec := range order {
 			seed.Sections = append(seed.Sections, *bySection[sec])
