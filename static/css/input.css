@@ -7789,7 +7789,32 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .ph-companion-word:hover,
 .ph-companion-word:focus-visible { color: var(--color-accent-link, var(--color-accent)); text-decoration-style: solid; text-decoration-color: currentColor; }
 .ph-companion-word i { font-size: 0.8em; }
-#companion-slot:not(:empty) { margin: 0 0 14px; max-width: 34rem; }
+/* The pet panel is a sheet laid over the page under the title line: it hangs
+   from the zero-height slot and covers what is below rather than pushing it
+   down. Its corners and edge are the visibility panel's tokens, so a style kit
+   dresses both alike. */
+#companion-slot { position: relative; }
+.ph-companion-panel { position: absolute; left: 0; top: 6px; z-index: var(--z-popup); width: min(34rem, calc(100vw - 32px)); padding: 14px 16px; background: var(--color-card-bg); color: var(--color-text-body); border: var(--perm-panel-edge, 1px solid var(--color-border)); border-radius: var(--perm-panel-r, 12px); box-shadow: var(--elev-hover); text-align: left; }
+.ph-pet-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ph-pet-head h4 { flex: 1; margin: 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.ph-pet-x { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-muted); cursor: pointer; }
+.ph-pet-x:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.ph-pet-x:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.ph-pet-lead { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; color: var(--color-text-secondary); }
+.ph-pet-note { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; padding: 9px 12px; border-left: 3px solid var(--color-danger, #dc2626); border-radius: 0 8px 8px 0; background: var(--color-danger-bg, rgb(220 38 38 / .08)); font-size: 13.5px; line-height: 1.45; color: var(--color-text-primary); }
+.ph-pet-note i { margin-top: 3px; color: var(--color-danger, #dc2626); }
+.ph-pet-list { margin-top: 8px; max-height: 320px; overflow-y: auto; }
+.ph-pet-list:not(:empty) { border-top: 1px solid var(--color-border); }
+.ph-pet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--color-border); font-size: 14px; color: var(--color-text-primary); }
+.ph-pet-av { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 12px; font-weight: 600; background: rgb(var(--color-accent-rgb, 99 102 241) / .14); color: var(--color-accent-link, var(--color-accent)); }
+.ph-pet-nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ph-pet-nm small { display: block; font-size: 12px; color: var(--color-text-muted); }
+.ph-pet-row.is-open { padding-left: 10px; border-left: 2px solid var(--color-accent); background: rgb(var(--color-accent-rgb, 99 102 241) / .05); }
+.ph-pet-ask { flex-basis: 100%; margin: 2px 0 4px 38px; font-size: 13.5px; line-height: 1.45; }
+.ph-pet-ask p { margin: 0; }
+.ph-pet-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 8px; }
+.ph-pet-none { margin: 0; padding: 8px 2px; font-size: 13px; color: var(--color-text-muted); }
+@media (max-width: 639px) { .ph-pet-ask { margin-left: 0; } }
 .ph-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; width: 250px; padding: 6px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-card-bg); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .35); animation: ag-pop var(--dur-standard, 200ms) var(--ease-out, ease-out) both; transform-origin: 90% 0; }
 .ph-more-menu[hidden] { display: none; }
 .ph-more-menu form { margin: 0; }
