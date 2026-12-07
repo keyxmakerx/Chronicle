@@ -2802,3 +2802,9 @@ html[data-motion="off"] .cal-v5 .yt-tk.kept::before, html[data-motion="off"] .ca
   .cal-v5 .dpchip{flex:1;justify-content:center}
   .cal-v5 .qword{min-height:44px;display:inline-flex;align-items:center}
 }
+
+/* In an outside app's window (the Foundry calendar window) the window is the
+   frame, so the calendar fills it edge to edge: no card corners, edge or
+   shadow of its own. */
+.cal-embed .cal-v5 .cal{border-radius:0;border:0;box-shadow:none}
+.cal-embed .cal-v5 .skywrap .sky{border-radius:0}
