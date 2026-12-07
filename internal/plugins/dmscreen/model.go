@@ -100,6 +100,11 @@ type View struct {
 	Decks        templ.Component `json:"-"`
 	DecksSummary string          `json:"-"`
 
+	// Framed is set for the screen shown in an outside app's frame (the Foundry
+	// window), where the Table, the armory's routes and the encounter and
+	// homebrew widgets are not on the page. Not on the wire.
+	Framed bool `json:"-"`
+
 	// FightReady is how many fights are marked Ready; FightCounted is false
 	// when that could not be read, so the summary stays a plain line rather
 	// than a made-up count. Neither is on the wire.
