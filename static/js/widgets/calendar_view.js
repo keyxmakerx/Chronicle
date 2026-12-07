@@ -7578,10 +7578,7 @@
     },
 
     _refreshMv: function () {
-      var scrollLeft = this.mvEl.querySelector('.gframe') ? this.mvEl.querySelector('.gframe').scrollLeft : 0;
       this.mvEl.innerHTML = this._mvHTML();
-      var frame = this.mvEl.querySelector('.gframe');
-      if (frame) frame.scrollLeft = scrollLeft;
       this._observeMvGraph();
     },
 
@@ -7604,7 +7601,7 @@
           '<div class="mvl">' +
             '<div class="mvbig"><div class="mvhead">' +
               '<h3 class="mvname">' + esc(moon ? moon.name : 'No moons') + '</h3>' +
-              (moon ? '<div class="mvlit">' + (MoonMath.manual(moon) ? '<b>' + esc(MoonMath.label(moon, abs)) + '</b>' : '<b>' + MoonMath.litPct(phase) + '%</b> lit · ' + esc(MoonMath.name(phase))) +
+              (moon ? '<div class="mvlit">' + this._mvLitHTML(moon, abs, phase) +
                 (day.y !== cal.current_year || day.m !== cal.current_month || day.d !== cal.current_day ? ' · ' + esc(this._dateLabel(day.y, day.m, day.d)) : '') + '</div>' : '') +
             '</div></div>' +
             '<div class="mvstrip">' + strip + '</div>' +
@@ -7617,6 +7614,16 @@
             this._mvPhaseEventsHTML() +
           '</div>' +
         '</div>';
+    },
+
+    // The line under the moon's name. A hand-set moon with no mark yet on or
+    // before the day has nothing to report, so it says so quietly instead of
+    // printing a bold "Not set" where a figure would be.
+    _mvLitHTML: function (moon, abs, phase) {
+      if (!MoonMath.manual(moon)) return '<b>' + MoonMath.litPct(phase) + '%</b> lit · ' + esc(MoonMath.name(phase));
+      if (!MoonMath.revealed(moon, abs)) return '<span class="mvnone">Not shown</span>';
+      if (!MoonMath.state(moon, abs)) return '<span class="mvnone">No phase set yet</span>';
+      return '<b>' + esc(MoonMath.label(moon, abs)) + '</b>';
     },
 
     // A day-tick strip standing in for the mockups' ambient canvas graph:
@@ -7654,7 +7661,7 @@
         ticks += '<' + tag + ' class="gtick' + (d === todayD ? ' today' : '') + (pick && d === sel.d ? ' sel' : '') + (marked ? ' mkd' : '') + '"' + badge +
           ' title="' + esc(MoonMath.label(moon, abs)) + '">' + this._moonSilFor(moon, abs) + '<span>' + d + '</span></' + (pick ? 'button' : 'div') + '>';
       }
-      return '<div class="gframe" tabindex="0">' + ticks + '</div>';
+      return '<div class="gframe">' + ticks + '</div>';
     },
 
     _parsePayload: function (e) {
