@@ -366,6 +366,7 @@
     return {
       folders: this.folders,
       memberName: function (id) { return self.memberName(id); },
+      visLabel: function (v) { return self.visLabel(v); },
       noteTitle: function (id) {
         var n = self.byId[id];
         return n && !n.isFolder ? n.title : '';
