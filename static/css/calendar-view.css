@@ -1031,9 +1031,10 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .mvcrease{position:relative;flex:none;border-bottom:1px dashed var(--edge);background:var(--paper);border-radius:16px 16px 0 0}
 .cal-v5 .mvcrease .mvt{color:var(--ink2)}
 .cal-v5 .mvsub{font-weight:600;letter-spacing:.1em;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.cal-v5 .mvbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:268px minmax(0,1fr)}
-.cal-v5 .mvl{padding:14px 18px 18px;border-right:1px solid var(--hair);min-width:0}
-.cal-v5 .mvr{padding:12px 18px 18px;min-width:0}
+.cal-v5 .mvbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:288px minmax(0,1fr)}
+/* Both columns start on the same line, so the moon's name and "This month" share a top edge. */
+.cal-v5 .mvl{padding:16px 20px 20px;border-right:1px solid var(--hair);min-width:0}
+.cal-v5 .mvr{padding:16px 20px 20px;min-width:0}
 .cal-v5 .mvclean{margin-top:16px;padding-top:12px;border-top:1px solid var(--hair)}
 .cal-v5 .mvcnote{margin:4px 0 8px;font:500 12px/1.45 var(--sans);color:var(--mut)}
 .cal-v5 .mvclist{list-style:none;margin:0;padding:0}
@@ -1043,7 +1044,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .mvcx{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--mut);cursor:pointer}
 .cal-v5 .mvcx:hover, .cal-v5 .mvcx:focus-visible{background:var(--hair);color:var(--ink)}
 .cal-v5 .mvcx:disabled{opacity:.4;cursor:default}
-.cal-v5 .mvbig{position:relative;display:grid;place-items:center;padding:0 0 10px}
+/* Everything in the left column hangs from one left edge: the name, the picker and the lore link. */
+.cal-v5 .mvbig{position:relative;padding:0}
 /* A magic night's aura and sigils sit round the big moon; the words stay above them. */
 .cal-v5 .bigaura{position:absolute;left:50%;top:calc(50% - 5px);transform:translate(-50%,-50%);pointer-events:none}
 .cal-v5 .bigaura[hidden]{display:none}
@@ -1052,7 +1054,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .bigmoon{display:block;border-radius:50%;box-shadow:0 0 0 1px var(--mring),0 14px 40px -18px oklch(.15 .03 265 / .6)}
 .cal-v5 .bigmoon.wait{visibility:hidden}
 .cal-v5 .mvname{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0;font:500 26px/1.12 var(--serif);color:var(--ink)}
-.cal-v5 .mvlit{margin-top:5px;font:500 12.5px/1.35 var(--sans);color:var(--ink2)}
+.cal-v5 .mvlit{margin-top:4px;font:500 12.5px/1.35 var(--sans);color:var(--ink2)}
+.cal-v5 .mvnone{color:var(--mut)}
 .cal-v5 .mvlit b{font:650 17px/1 var(--sans);color:var(--ink);margin-right:1px}
 .cal-v5 .mvname .mtag{font-family:var(--sans)}
 .cal-v5 .mvhead{text-align:left}
@@ -1066,10 +1069,11 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .mve small{display:block;font-size:11.5px;color:var(--mut)}
 .cal-v5 .mve .eg{margin-top:4px}
 .cal-v5 .mve .gchip{margin-left:auto}
-.cal-v5 .mvstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:10px -6px 0}
-.cal-v5 .msi{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:7px 2px 6px;border-radius:10px;color:var(--ink2);text-align:center}
+/* The picker packs moons left at their names' width, wrapping to a new row rather than cutting a name short. */
+.cal-v5 .mvstrip{display:flex;flex-wrap:wrap;gap:4px;margin:12px -6px 0}
+.cal-v5 .msi{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px;max-width:100%;padding:8px 6px 6px;border-radius:var(--shape-r-ctl,8px);color:var(--ink2);text-align:center}
 .cal-v5 .msi:hover{background:var(--paper2)}
-.cal-v5 .msi[aria-pressed="true"]{background:var(--paper2);box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* The chosen moon is marked once, by the ring round its disc and a firmer name; a box as well would stack two edges. */
 .cal-v5 .msi:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
 .cal-v5 .msw{position:relative;flex:none;display:grid;place-items:center}
 .cal-v5 .smoon{display:block;border-radius:50%;box-shadow:0 0 0 1px var(--mring)}
@@ -1077,7 +1081,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .msw::after{content:"";position:absolute;inset:-3.5px;border-radius:50%;box-shadow:0 0 0 1.5px var(--ink);opacity:0;transition:opacity .2s var(--ease)}
 .cal-v5 .msi.on .msw::after{opacity:1}
 .cal-v5 .mst{display:flex;flex-direction:column;gap:1px;min-width:0;max-width:100%}
-.cal-v5 .mst b{font:600 12.5px/1.2 var(--sans);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-v5 .mst b{font:500 12.5px/1.2 var(--sans);color:var(--ink2);overflow-wrap:anywhere}
+.cal-v5 .msi[aria-pressed="true"] .mst b{font-weight:650;color:var(--ink)}
 .cal-v5 .mst small{font:500 11px/1.2 var(--sans);color:var(--mut)}
 .cal-v5 .msi .dirnote{position:absolute;top:5px;right:6px}
 .cal-v5 .msi .dirnote .i{width:11px;height:11px}
@@ -1144,8 +1149,9 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
    future canvas and has no flow height of its own — every child of
    .gframe being position:absolute collapses .gframe to zero height. .gtick is a normal
    flow item instead, so .gframe sizes itself from its content. */
-.cal-v5 .gframe{display:flex;align-items:flex-end;gap:2px;min-height:78px;padding:10px 8px}
-.cal-v5 .gtick{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;flex:none;width:22px;color:var(--gtx2);font:500 10px/1 var(--sans);font-variant-numeric:tabular-nums}
+/* The month wraps into rows that fill the column, so a whole month is seen at once with no sideways scroll. */
+.cal-v5 .gframe{display:grid;grid-template-columns:repeat(auto-fill,minmax(24px,1fr));align-items:end;gap:8px 0;min-height:78px;padding:12px 8px;overflow:visible}
+.cal-v5 .gtick{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;color:var(--gtx2);font:500 10px/1 var(--sans);font-variant-numeric:tabular-nums}
 .cal-v5 .gtick .sil{width:18px;height:18px}
 .cal-v5 .gtick.today{color:var(--gtx)}
 .cal-v5 .gtick.today span{font-weight:650}
@@ -1241,7 +1247,7 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .dmoon:hover{background:var(--hair2)}
 .cal-v5 .dmoon:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
 .cal-v5 .wb .wdate, .cal-v5 .wb .wsub{padding-right:44px}
-@media (max-width:900px){.cal-v5 .mvbody{grid-template-columns:236px minmax(0,1fr)}
+@media (max-width:900px){.cal-v5 .mvbody{grid-template-columns:252px minmax(0,1fr)}
 .cal-v5 .gkey{grid-template-columns:1fr}
 }
 @media (max-width:600px){/* The moon sits under the date on phones, where a corner would crowd the number. */
@@ -1260,7 +1266,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .dc .marks{margin-top:13px}
 .cal-v5 .band .msil{top:auto;left:auto;margin-left:6px}
 .cal-v5 .band .dc .marks{margin-top:0}
-.cal-v5 .mv{position:fixed;left:0!important;right:0;top:10px!important;bottom:0;width:auto!important;max-height:none!important;border-radius:18px 18px 0 0;border-left:0;border-right:0;border-bottom:0}
+/* A bottom sheet sized to its content, like the day's sheet: pinned to the top it ran under the site header, hiding its close. */
+.cal-v5 .mv{position:fixed;left:0!important;right:0;top:auto!important;bottom:var(--bottom-bar,0px);width:auto!important;max-height:calc(88vh - var(--bottom-bar,0px))!important;max-height:calc(88dvh - var(--bottom-bar,0px))!important;border-radius:18px 18px 0 0;border-left:0;border-right:0;border-bottom:0}
 .cal-v5 .mvcrease{border-radius:18px 18px 0 0}
 .cal-v5 .mvbody{display:block}
 .cal-v5 .mvl{border-right:0;padding:12px 14px 8px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"big head" "strip strip" "facts facts";column-gap:14px;align-items:center}
