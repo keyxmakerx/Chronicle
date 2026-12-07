@@ -109,6 +109,7 @@ type WidgetBlockLister interface {
 // bind request, call service, render response. No business logic lives here.
 type Handler struct {
 	characterPanel     *PagePanel          // Optional panel under character pages; see page_panel.go.
+	pageBoards         func(ctx context.Context, campaignID, entityID string) bool // see page_boards.go
 	systemPanels       SystemPanelResolver // Optional game-system panels under the title; see system_panels.go.
 	pageLayouts        PageLayoutService   // Optional: a category's named layouts; see page_layouts_handler.go.
 	service            EntityService
@@ -926,6 +927,12 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 				ctx = withAutoPagePanel(ctx)
 			}
 		}
+	}
+
+	// A page renderer has no layout to add the block to, so only layout
+	// pages draw it on their own.
+	if !hasEntityShowRenderer(ctx, entityType) && h.autoNoticeBoards(c.Request().Context(), cc.Campaign.ID, entity, entityType) {
+		ctx = withAutoBoards(ctx)
 	}
 
 	// Widget panels the enabled game system mounts under the title. The

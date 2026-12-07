@@ -177,6 +177,15 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 							@blockTags(cc, entity, csrfToken)
 						</div>
 					}
+					// Boards the layout leaves out still show on the page
+					// that holds them (page_boards.go).
+					// The bottom margin leaves room for the ledger ribbon that
+					// hangs below the board.
+					if autoBoards(ctx) {
+						<div class="mb-10">
+							@entityBlock(TemplateBlock{ID: "blk-auto-notice-boards", Type: BlockNoticeBoards}, cc, entity, entityType, showAttributes, csrfToken)
+						</div>
+					}
 				} else {
 					<!-- Fallback: default two-column layout if no layout defined -->
 					<div class="block-row grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6" data-page-row>
@@ -200,6 +209,11 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 					@blockPosts(cc, entity, csrfToken)
 					@blockWritingPrompts(cc, entityType)
 					@blockBacklinksMount(cc, entity)
+					if autoBoards(ctx) {
+						<div class="mt-8 mb-10">
+							@entityBlock(TemplateBlock{ID: "blk-auto-notice-boards", Type: BlockNoticeBoards}, cc, entity, entityType, showAttributes, csrfToken)
+						</div>
+					}
 				}
 				// The items-and-money panel on player-character pages whose layout
 				// does not place it; every other page gets it only as a block.
@@ -908,11 +922,11 @@ templ blockChildren(cc *campaigns.CampaignContext, entity *Entity, children []En
 			}
 		</div>
 		if len(children) > 0 {
-			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+			<div class="cb-subpages grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
 				for _, child := range children {
 					<a
 						href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, child.ID)) }
-						class="cb-link card p-4 hover:bg-surface-alt transition-colors group"
+						class="cb-link cb-subpage card p-4 hover:bg-surface-alt transition-colors group"
 						data-dm-only?={ hiddenFromPlayers(ctx, child.ID) }
 					>
 						<div class="flex items-center gap-3">

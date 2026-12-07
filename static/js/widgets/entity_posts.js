@@ -139,15 +139,15 @@
         var html = '';
 
         // Header with create button.
-        html += '<div class="flex items-center justify-between mb-3">';
-        html += '<h3 class="cb-head text-sm font-semibold text-fg-secondary uppercase tracking-wider">';
-        html += '<i class="fa-solid fa-layer-group mr-1.5"></i>Posts';
+        // Same heading as Sub-pages above it, so the two line up.
+        html += '<div class="ep-head mt-8 flex items-center justify-between mb-4">';
+        html += '<h2 class="cb-head text-lg font-semibold text-fg">Posts';
         if (state.posts.length > 0) {
           html += ' <span class="cb-count cb-count-paren text-xs font-normal text-fg-muted">' + state.posts.length + '</span>';
         }
-        html += '</h3>';
+        html += '</h2>';
         if (editable) {
-          html += '<button class="btn-secondary text-xs" data-action="create-post">';
+          html += '<button class="btn-secondary text-sm" data-action="create-post">';
           html += '<i class="fa-solid fa-plus word-ic"></i>Add post';
           html += '</button>';
         }
@@ -156,7 +156,6 @@
         // Post list.
         if (state.posts.length === 0) {
           html += '<div class="card p-6 text-center">';
-          html += '<i class="fa-solid fa-layer-group text-2xl text-fg-muted mb-2"></i>';
           html += '<p class="text-sm text-fg-muted">No posts yet.';
           if (editable) {
             html += ' Add a post for anything that needs its own section on this page.';

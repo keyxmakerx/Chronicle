@@ -7859,7 +7859,7 @@ html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [d
 }
 .pt-empty, .pt-none { margin: 0; color: var(--color-text-muted); font-size: 13.5px; }
 .pt-pane [data-widget="entity-notes"] .en-head,
-.pt-pane [data-widget="entity-posts"] > .flex.items-center.justify-between.mb-3,
+.pt-pane [data-widget="entity-posts"] > .ep-head,
 .pt-pane [id^="armory-panel-"] > .flex.items-center.justify-between > h3,
 .pt-pane:not(.is-piece) [data-open-give], .pt-pane #page-files-title, .pt-pane [data-pf-attach], .pt-pane .rel-add-btn,
 .pt-grp .mt-8 > .flex.items-center.gap-2.mb-3:first-child, .pt-grp .mt-8 > .flex.items-center.justify-between:first-child > h2,
