@@ -541,3 +541,6 @@ to { filter: none; }
 .qbk .ledger .lbtn + .lbtn { margin-left: 6px; }
 .qbk .sheet a.pbtn { text-decoration: none; display: inline-block; }
 .qbk .board .picker .wh { padding: 8px 10px; }
+
+/* A link to page#notice-boards stops a step above the block, not flush. */
+#notice-boards { scroll-margin-top: 16px; }

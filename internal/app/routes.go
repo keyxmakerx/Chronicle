@@ -7422,6 +7422,13 @@ func (a *App) RegisterRoutes() {
 		questAPI.attach(questSvc, boardSvc, questPicker)
 		questsHandler := quests.NewHandler(questSvc, boardSvc, questPicker)
 		questsHandler.SetPlacementChecker(blockPlacement)
+		entityHandler.SetPageBoardsCheck(func(ctx context.Context, campaignID, entityID string) bool {
+			has, err := boardSvc.PageHasBoards(ctx, campaignID, entityID)
+			if err != nil {
+				slog.Warn("page boards check failed", slog.String("entity_id", entityID), slog.Any("error", err))
+			}
+			return has
+		})
 		quests.RegisterRoutes(e, questsHandler, campaignService, authService)
 	} else {
 		slog.Warn("quests plugin degraded — routes not registered")

@@ -53,6 +53,12 @@ type BoardService interface {
 	// does. It runs after a quest is saved, so it takes no viewer, and returns
 	// the homes whose boards changed.
 	FillQuest(ctx context.Context, campaignID, questID string) ([]Home, error)
+
+	// PageHasBoards reports whether a page holds any boards at all. The page
+	// draws its boards from it when its layout does not place the block, so
+	// a board never exists where nobody can find it. It takes no viewer: the
+	// block itself decides what each viewer sees.
+	PageHasBoards(ctx context.Context, campaignID, entityID string) (bool, error)
 }
 
 type boardService struct {
@@ -865,4 +871,15 @@ func (s *boardService) DeleteItem(ctx context.Context, campaignID string, h Home
 		return apperrorInternal(err)
 	}
 	return nil
+}
+
+func (s *boardService) PageHasBoards(ctx context.Context, campaignID, entityID string) (bool, error) {
+	if entityID == "" {
+		return false, nil
+	}
+	boards, err := s.repo.ListBoards(ctx, campaignID, PageHome(entityID))
+	if err != nil {
+		return false, err
+	}
+	return len(boards) > 0, nil
 }
