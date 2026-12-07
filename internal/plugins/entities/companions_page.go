@@ -100,6 +100,35 @@ func companionClaimText(c pageCompanion, owned bool) string {
 	}
 }
 
+// heroInitials is a hero row's avatar: the first letters of the first two
+// words of the name.
+func heroInitials(name string) string {
+	var out []rune
+	for _, w := range strings.Fields(name) {
+		r, _ := utf8.DecodeRuneInString(w)
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			out = append(out, unicode.ToUpper(r))
+		}
+		if len(out) == 2 {
+			break
+		}
+	}
+	return string(out)
+}
+
+// firstName is how the pet panel's question names a hero: "Tyne" for Tyne
+// Ashford, the way a table talks about its heroes.
+func firstName(name string) string {
+	if f := strings.Fields(name); len(f) > 0 {
+		return f[0]
+	}
+	return name
+}
+
+// escapeCompanionPanel closes the pet panel on Escape, like its close button.
+var escapeCompanionPanel = inlineHandler("companion_escape",
+	`(function(e){if(e.key!=='Escape')return;e.stopPropagation();var s=document.getElementById('companion-slot'),o=document.querySelector('[data-companion-open]');if(s)s.innerHTML='';if(o)o.focus();})(event)`)
+
 // closeCompanionPanel empties the panel's slot and returns focus to the word
 // that opened it. It lives on the button rather than in page_header.js so the
 // Director-only panel adds nothing to the script every page loads.

@@ -15,6 +15,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/audit"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // SetCompanions wires the companion service. Without it no route answers, no
@@ -29,8 +30,11 @@ func (h *Handler) companionsOn(ctx context.Context, campaignID string) bool {
 
 // companionOfRequest is the body of PUT .../companion-of. A null or empty
 // hero_id unties; it takes a form value too, for the panel's htmx buttons.
+// Show also shows a page players cannot see to everyone before tying it, the
+// pet panel's "Show to everyone and give".
 type companionOfRequest struct {
 	HeroID *string `json:"hero_id" form:"hero_id"`
+	Show   bool    `json:"show" form:"show"`
 }
 
 // SetCompanionOf ties a page to a hero, or unties it. Scribe and up, and the
@@ -80,7 +84,18 @@ func (h *Handler) SetCompanionOf(c *echo.Context) error {
 	if err != nil {
 		return apperror.NewInternal(err)
 	}
-	if _, err := h.companions.TieCompanion(ctx, cc.Campaign.ID, companion.ID, req.HeroID, userID); err != nil {
+	shown := false
+	if req.Show && hero != nil && companionHiddenFromPlayers(companion) {
+		// Who sees a page is the Director's team's to change, as on the
+		// page's own visibility control.
+		if !cc.CanAuthorDmOnly() {
+			return h.companionFailed(c, cc, companion, apperror.NewForbidden("only the "+layouts.GMTerm(ctx)+"’s team can show a page to everyone"))
+		}
+		if _, err := h.companions.ShowAndTieCompanion(ctx, cc.Campaign.ID, companion.ID, hero.ID, userID); err != nil {
+			return h.companionFailed(c, cc, companion, err)
+		}
+		shown = true
+	} else if _, err := h.companions.TieCompanion(ctx, cc.Campaign.ID, companion.ID, req.HeroID, userID); err != nil {
 		return h.companionFailed(c, cc, companion, err)
 	}
 
@@ -89,6 +104,9 @@ func (h *Handler) SetCompanionOf(c *echo.Context) error {
 	case hero != nil:
 		details["hero_id"] = hero.ID
 		details["hero_name"] = hero.Name
+		if shown {
+			details["shown_to_everyone"] = true
+		}
 	case wasTied:
 		details["untied"] = true
 		details["hero_id"] = previous
@@ -156,15 +174,19 @@ func (h *Handler) renderCompanionPanel(c *echo.Context, cc *campaigns.CampaignCo
 			heroName = "a hero you cannot see"
 		}
 	}
-	// A page players cannot see can never be tied, so the panel says so the
-	// moment it opens, with the way to fix it, instead of after a hero is
-	// picked. Other refusals are service messages, set as a sentence here.
-	if companionHiddenFromPlayers(companion) {
+	// A refusal is a service message, set as a sentence here; a page players
+	// cannot see gets the words that say how to fix it.
+	hidden := companionHiddenFromPlayers(companion)
+	if notice != "" && hidden {
 		notice = companionHiddenNotice(ctx, baseVisibilityState(companion), cc.CanAuthorDmOnly())
 	} else {
 		notice = sentenceCase(notice)
 	}
-	return middleware.Render(c, http.StatusOK, companionPanel(cc.Campaign.ID, middleware.GetCSRFToken(c), companion, heroName, notice))
+	hits, err := h.companionHeroHits(ctx, cc, companion, "", auth.GetUserID(c))
+	if err != nil {
+		slog.Warn("companion panel: hero list failed", slog.String("entity_id", companion.ID), slog.Any("error", err))
+	}
+	return middleware.Render(c, http.StatusOK, companionPanel(cc.Campaign.ID, middleware.GetCSRFToken(c), companion, heroName, notice, hits, hidden))
 }
 
 // CompanionSearch answers the panel's finder with hero rows. Players' own
@@ -187,42 +209,94 @@ func (h *Handler) CompanionSearch(c *echo.Context) error {
 		return err
 	}
 	q := strings.TrimSpace(c.QueryParam("q"))
-	var hits []rosterHit
-	if q != "" {
-		typeIDs, err := h.charLists.CharacterTypeIDs(ctx, campaignID)
-		if err != nil {
-			return err
-		}
-		found, err := h.service.SearchRoster(ctx, campaignID, typeIDs, RosterSearch{Query: q, Limit: finderLimit + 4}, cc.VisibilityRole(), auth.GetUserID(c))
-		if err != nil {
-			return err
-		}
-		links, err := h.companions.CompanionLinks(ctx, campaignID)
-		if err != nil {
-			return apperror.NewInternal(err)
-		}
-		var ownerNames map[string]string
-		if h.memberLister != nil {
-			if members, merr := h.memberLister.ListMembers(ctx, campaignID); merr == nil {
-				ownerNames = ownerDisplayNames(members)
-			}
-		}
-		var keep []Entity
-		for _, e := range found {
-			if e.ID == companion.ID {
-				continue
-			}
-			if _, isCompanion := links[e.ID]; isCompanion {
-				continue
-			}
-			keep = append(keep, e)
-			if len(keep) == finderLimit {
-				break
-			}
-		}
-		hits = rosterHits(keep, ownerNames)
+	hits, err := h.companionHeroHits(ctx, cc, companion, q, auth.GetUserID(c))
+	if err != nil {
+		return err
 	}
-	return middleware.Render(c, http.StatusOK, companionFinderResults(campaignID, companion.ID, hits, q != ""))
+	return middleware.Render(c, http.StatusOK, companionFinderResults(campaignID, companion.ID, hits, q != "", companionHiddenFromPlayers(companion)))
+}
+
+// companionHeroHits finds the heroes a page may be tied to: characters the
+// viewer can see, matching q, or the first few when q is empty so a small
+// party needs no typing. The page itself, its current hero and pages that are
+// already companions are left out (a companion cannot have companions).
+func (h *Handler) companionHeroHits(ctx context.Context, cc *campaigns.CampaignContext, companion *Entity, q, userID string) ([]rosterHit, error) {
+	if h.charLists == nil {
+		return nil, nil
+	}
+	campaignID := cc.Campaign.ID
+	typeIDs, err := h.charLists.CharacterTypeIDs(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	found, err := h.service.SearchRoster(ctx, campaignID, typeIDs, RosterSearch{Query: q, Limit: finderLimit + 4}, cc.VisibilityRole(), userID)
+	if err != nil {
+		return nil, err
+	}
+	links, err := h.companions.CompanionLinks(ctx, campaignID)
+	if err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	var ownerNames map[string]string
+	if h.memberLister != nil {
+		if members, merr := h.memberLister.ListMembers(ctx, campaignID); merr == nil {
+			ownerNames = ownerDisplayNames(members)
+		}
+	}
+	var keep []Entity
+	for _, e := range found {
+		// The page itself, and the hero it is already tied to.
+		if e.ID == companion.ID || e.ID == links[companion.ID] {
+			continue
+		}
+		if _, isCompanion := links[e.ID]; isCompanion {
+			continue
+		}
+		keep = append(keep, e)
+		if len(keep) == finderLimit {
+			break
+		}
+	}
+	return rosterHits(keep, ownerNames), nil
+}
+
+// CompanionAsk opens a hero's row in the pet panel to ask before a page
+// players cannot see is shown to everyone and tied to that hero. A scribe,
+// who cannot change who sees a page, is told to ask the Director's team.
+//
+// Route: GET /campaigns/:id/entities/:eid/companion/ask?hero_id=
+func (h *Handler) CompanionAsk(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	ctx := c.Request().Context()
+	if !h.companionsOn(ctx, cc.Campaign.ID) {
+		return apperror.NewNotFound("companions are not available")
+	}
+	companion, err := h.campaignEntity(c, cc, c.Param("eid"))
+	if err != nil {
+		return err
+	}
+	hero, err := h.campaignEntity(c, cc, c.QueryParam("hero_id"))
+	if err != nil {
+		return err
+	}
+	viewable, err := h.service.FilterViewableEntityIDs(ctx, cc.Campaign.ID, []string{hero.ID}, int(cc.VisibilityRole()), auth.GetUserID(c))
+	if err != nil {
+		return apperror.NewInternal(err)
+	}
+	if !viewable[hero.ID] {
+		return apperror.NewNotFound("entity not found")
+	}
+	var ownerNames map[string]string
+	if h.memberLister != nil {
+		if members, merr := h.memberLister.ListMembers(ctx, cc.Campaign.ID); merr == nil {
+			ownerNames = ownerDisplayNames(members)
+		}
+	}
+	hit := rosterHit{Entity: *hero, Tag: rosterHitTag(*hero, ownerNames)}
+	return middleware.Render(c, http.StatusOK, companionAskRow(cc.Campaign.ID, companion, hit, cc.CanAuthorDmOnly()))
 }
 
 // pageCompanionFor works out what the page's header says about a tie for this

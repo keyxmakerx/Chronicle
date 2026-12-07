@@ -81,6 +81,10 @@ type CompanionService interface {
 	// CheckCompanionTie runs every rule TieCompanion runs and writes nothing,
 	// so a review can show the refusal before anyone says yes.
 	CheckCompanionTie(ctx context.Context, campaignID, companionID string, heroID *string) error
+	// ShowAndTieCompanion shows a page players cannot see to everyone and ties
+	// it to heroID, the one step the pet panel offers for a hidden page. Only
+	// the Director's team may change who sees a page: the caller checks that.
+	ShowAndTieCompanion(ctx context.Context, campaignID, companionID, heroID, actorID string) (*CompanionTie, error)
 }
 
 // companionRepository is the MariaDB CompanionStore.
@@ -333,7 +337,7 @@ func companionHiddenFromPlayers(e *Entity) bool {
 
 // TieCompanion ties or unties a companion and brings its owner in line.
 func (s *entityService) TieCompanion(ctx context.Context, campaignID, companionID string, heroID *string, actorID string) (*CompanionTie, error) {
-	companion, hero, err := s.companionTiePages(ctx, campaignID, companionID, heroID)
+	companion, hero, err := s.companionTiePages(ctx, campaignID, companionID, heroID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -354,14 +358,31 @@ func (s *entityService) TieCompanion(ctx context.Context, campaignID, companionI
 
 // CheckCompanionTie runs TieCompanion's rules and writes nothing.
 func (s *entityService) CheckCompanionTie(ctx context.Context, campaignID, companionID string, heroID *string) error {
-	_, _, err := s.companionTiePages(ctx, campaignID, companionID, heroID)
+	_, _, err := s.companionTiePages(ctx, campaignID, companionID, heroID, false)
 	return err
+}
+
+// ShowAndTieCompanion checks the tie as if the page were already shown, so a
+// tie some other rule refuses never changes who sees the page, then shows it
+// to everyone and ties it.
+func (s *entityService) ShowAndTieCompanion(ctx context.Context, campaignID, companionID, heroID, actorID string) (*CompanionTie, error) {
+	companion, _, err := s.companionTiePages(ctx, campaignID, companionID, &heroID, true)
+	if err != nil {
+		return nil, err
+	}
+	if companionHiddenFromPlayers(companion) {
+		if err := s.SetEntityPermissions(ctx, companion.ID, SetPermissionsInput{Visibility: VisibilityDefault}); err != nil {
+			return nil, err
+		}
+	}
+	return s.TieCompanion(ctx, campaignID, companionID, &heroID, actorID)
 }
 
 // companionTiePages loads the two pages of a tie and applies every rule to
 // them; hero is nil for an untie. TieCompanion and the review share it, so a
-// tie the review allows is the tie the write allows.
-func (s *entityService) companionTiePages(ctx context.Context, campaignID, companionID string, heroID *string) (companion, hero *Entity, err error) {
+// tie the review allows is the tie the write allows. assumeShown checks the
+// companion as if every player could already see it.
+func (s *entityService) companionTiePages(ctx context.Context, campaignID, companionID string, heroID *string, assumeShown bool) (companion, hero *Entity, err error) {
 	if s.companions == nil {
 		return nil, nil, apperror.NewNotFound("companions are not available")
 	}
@@ -405,7 +426,13 @@ func (s *entityService) companionTiePages(ctx context.Context, campaignID, compa
 	if err != nil {
 		return nil, nil, apperror.NewInternal(err)
 	}
-	if r := checkCompanionTie(companion, hero, cType, hType, heroIsCompanion, len(own) > 0); r != nil {
+	checked := companion
+	if assumeShown {
+		shown := *companion
+		shown.IsPrivate, shown.Visibility = false, VisibilityDefault
+		checked = &shown
+	}
+	if r := checkCompanionTie(checked, hero, cType, hType, heroIsCompanion, len(own) > 0); r != nil {
 		return nil, nil, apperror.NewBadRequest(r.msg)
 	}
 	return companion, hero, nil
