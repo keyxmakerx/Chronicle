@@ -139,8 +139,12 @@ templ companionFinderResults(campaignID, companionID string, hits []rosterHit, s
 			}
 		</div>
 	}
-	if len(hits) == 0 && searched {
-		<p class="ph-pet-none">No hero matches.</p>
+	if len(hits) == 0 {
+		if searched {
+			<p class="ph-pet-none">No hero matches.</p>
+		} else {
+			<p class="ph-pet-none">No heroes to pick yet.</p>
+		}
 	}
 }
 

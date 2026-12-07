@@ -601,15 +601,14 @@ func TestSentenceCase(t *testing.T) {
 	}
 }
 
-// With no heroes to list the finder draws nothing; a search with no hit says
-// so.
+// With no heroes to list, and after a search with no hit, the finder says so.
 func TestCompanionFinderResultsEmpty(t *testing.T) {
 	var buf bytes.Buffer
 	if err := companionFinderResults("c1", "ash", nil, false, false).Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(buf.String()); got != "" {
-		t.Errorf("with no heroes the list should be empty, got %q", got)
+	if !strings.Contains(buf.String(), "No heroes to pick yet.") {
+		t.Errorf("with no heroes the list should say so, got %q", buf.String())
 	}
 	buf.Reset()
 	if err := companionFinderResults("c1", "ash", nil, true, false).Render(context.Background(), &buf); err != nil {

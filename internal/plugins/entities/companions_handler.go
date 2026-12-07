@@ -174,10 +174,10 @@ func (h *Handler) renderCompanionPanel(c *echo.Context, cc *campaigns.CampaignCo
 			heroName = "a hero you cannot see"
 		}
 	}
-	// A refusal is a service message, set as a sentence here; a page players
-	// cannot see gets the words that say how to fix it.
+	// A refusal is a service message, set as a sentence here; the hidden-page
+	// refusal gets the words that say how to fix it.
 	hidden := companionHiddenFromPlayers(companion)
-	if notice != "" && hidden {
+	if notice == companionHiddenRefusal {
 		notice = companionHiddenNotice(ctx, baseVisibilityState(companion), cc.CanAuthorDmOnly())
 	} else {
 		notice = sentenceCase(notice)
