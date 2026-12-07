@@ -128,7 +128,7 @@ func mustMarshalEvents(events []Event) string {
 // loaded the widget scripts.
 templ CalendarEmbed(data CalendarViewData) {
 	<link rel="stylesheet" href={ layouts.AssetURL("/static/css/calendar-view.css") }/>
-	<div class="cal-embed p-3">
+	<div class="cal-embed">
 		@calendarViewMount(data)
 	</div>
 }
