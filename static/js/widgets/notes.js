@@ -1231,6 +1231,10 @@ Chronicle.register('notes', {
       }
 
       notesList.innerHTML = sortJots(list).map(renderNoteCard).join('');
+      // Someone else's jot names its writer; names load once, then redraw.
+      if (!state.members && !state.membersLoading && list.some(function (n) { return n.userId && n.userId !== currentUserId; })) {
+        fetchMembers().then(function (m) { if (m && m.length) renderNotes(); });
+      }
 
       // [[links]] to notes are stored without titles; label them for this viewer.
       if (noteLinksOff) noteLinksOff();
@@ -1258,6 +1262,12 @@ Chronicle.register('notes', {
         var it = b && b.items && b.items[parseInt(inp.getAttribute('data-item'), 10)];
         if (it) it.text = inp.value;
       });
+    }
+
+    /** The writer's name, once the members have loaded; '' until then. */
+    function authorName(userId) {
+      var m = (state.members || []).filter(function (x) { return x.user_id === userId; })[0];
+      return m ? (m.username || '') : '';
     }
 
     /** Who can see a jot, as the share button's label. */
@@ -1329,7 +1339,9 @@ Chronicle.register('notes', {
         html += '<span class="note-lock-badge" title="Being edited by another user"><i class="fa-solid fa-lock text-[9px]"></i></span>';
       }
       if (isSharedAny && !isOwner) {
-        html += '<span class="note-shared-badge" title="' + Chronicle.escapeAttr(shareLabel(note)) + '"><i class="fa-solid fa-users text-[9px]"></i></span>';
+        var writer = authorName(note.userId);
+        html += '<span class="note-shared-badge" title="' + Chronicle.escapeAttr(shareLabel(note) + (writer ? ', by ' + writer : '')) + '"><i class="fa-solid fa-users text-[9px]" aria-hidden="true"></i>' +
+          (writer ? '<span class="note-author">' + Chronicle.escapeHtml(writer) + '</span>' : '') + '</span>';
       }
       if (note.pinned) {
         html += '<span class="note-pin-mark" title="Pinned"><i class="fa-solid fa-thumbtack text-[9px]"></i></span>';
