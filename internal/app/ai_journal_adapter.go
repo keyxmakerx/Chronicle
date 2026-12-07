@@ -59,6 +59,10 @@ func (j aiJournalAdapter) JournalNotes(ctx context.Context, campaignID string, v
 	for i := range all {
 		n := &all[i]
 		if n.IsFolder {
+			// Only the viewer's own folders: the AI files notes in those.
+			if n.UserID == v.UserID() {
+				out = append(out, records.JournalNote{ID: n.ID, Title: n.Title, AuthorID: n.UserID, Folder: folderPath(n, folders), IsFolder: true})
+			}
 			continue
 		}
 		jn := records.JournalNote{

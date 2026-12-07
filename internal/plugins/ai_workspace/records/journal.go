@@ -36,7 +36,10 @@ type JournalNote struct {
 	// custom, or for a Player Note dm_only, dm_scribe or everyone.
 	Audience string
 	// Night names the game night this is an entry for, "" when it is not one.
-	Night    string
+	Night string
+	// IsFolder marks a folder in the viewer's own Journal, listed so the AI
+	// sees empty folders too. Title is its name and Folder its parent path.
+	IsFolder bool
 	Archived bool
 	Updated  time.Time
 	Body     *string // sanitized HTML
@@ -149,7 +152,16 @@ func (run *lookupRun) notes() (LookupAnswer, error) {
 		return ans, err
 	}
 	var own, jots, player, shared []string
+	var folders []string
+	inFolder := map[string]int{}
 	for _, n := range all {
+		if n.IsFolder {
+			folders = append(folders, strings.Join(append(splitPath(n.Folder), n.Title), " / "))
+			continue
+		}
+		if n.AuthorID == run.a.UserID && n.Folder != "" && n.PageID == "" && !n.PlayerNote {
+			inFolder[n.Folder]++
+		}
 		line := fmt.Sprintf("- %s (%s)", firstNonEmpty(n.Title, "Untitled"), run.noteDetails(n, n.AuthorID == run.a.UserID))
 		switch {
 		case n.AuthorID != run.a.UserID:
@@ -162,7 +174,7 @@ func (run *lookupRun) notes() (LookupAnswer, error) {
 			own = append(own, line)
 		}
 	}
-	ans.Chip = fmt.Sprintf("Notes · %d", len(all))
+	ans.Chip = fmt.Sprintf("Notes · %d", len(all)-len(folders))
 	var b strings.Builder
 	section := func(title string, lines []string) {
 		fmt.Fprintf(&b, "## %s (%d)\n\n", title, len(lines))
@@ -174,10 +186,16 @@ func (run *lookupRun) notes() (LookupAnswer, error) {
 		b.WriteString("\n")
 	}
 	section("My Journal", own)
+	sort.Strings(folders)
+	fl := make([]string, 0, len(folders))
+	for _, f := range folders {
+		fl = append(fl, fmt.Sprintf("- %s (%s)", f, plural(inFolder[f], "note", "notes")))
+	}
+	section("My Journal folders", fl)
 	section("My jots on pages", jots)
 	section("My Player Notes on pages", player)
 	section("Shared with me by other members", shared)
-	b.WriteString("Read one with `what: note` and its `name`. Notes other members wrote can be read, and changed only where marked \"I can change its title and text\". My Journal notes and jots are changed with a `note` block, my Player Notes with a `player-note` block.\n")
+	b.WriteString("Read one with `what: note` and its `name`, adding `folder` when two share a title. Notes other members wrote can be read, and changed only where marked \"I can change its title and text\". My Journal notes and jots are changed with a `note` block, my Player Notes with a `player-note` block. To add to a note, such as a night's game night entry, update it with `add: end` rather than making a new note; `folder` files a new note and `move_to` refiles one.\n")
 	ans.Text = b.String()
 	return ans, nil
 }
@@ -195,9 +213,13 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 		return ans, err
 	}
 	page, by := r.Str("page"), r.Str("by")
+	folder, inOne := folderArg(r, "folder")
 	var hits []JournalNote
 	for _, n := range all {
-		if !sameName(n.Title, name) {
+		if n.IsFolder || !sameName(n.Title, name) {
+			continue
+		}
+		if inOne && (n.PageID != "" || !samePath(splitPath(n.Folder), folder)) {
 			continue
 		}
 		if page != "" && (n.PageID == "" || !sameName(run.pageName(n.PageID), page)) {
@@ -213,10 +235,14 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 		return ans, badRequestf("no note called %s that you can read", quote(name))
 	case len(hits) > 1:
 		// Mine first, then the newest: the one most likely meant.
+		oldest := strings.EqualFold(r.Str("pick"), "oldest")
 		sort.SliceStable(hits, func(i, j int) bool {
 			mi, mj := hits[i].AuthorID == run.a.UserID, hits[j].AuthorID == run.a.UserID
 			if mi != mj {
 				return mi
+			}
+			if oldest {
+				return hits[i].Updated.Before(hits[j].Updated)
 			}
 			return hits[i].Updated.After(hits[j].Updated)
 		})
@@ -241,7 +267,11 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 		b.WriteString("My Player Note: change it with a `player-note` block naming its page.\n\n")
 	}
 	if len(hits) > 1 {
-		fmt.Fprintf(&b, "(%d notes have this title; this is the first. Add `page` or `by` to pick another.)\n\n", len(hits))
+		var where []string
+		for _, h := range hits {
+			where = append(where, firstNonEmpty(h.Folder, "no folder"))
+		}
+		fmt.Fprintf(&b, "(%d notes have this title, in: %s. Shown: yours first, then the %s. Add `folder`, `page` or `by` to pick another, or `pick: oldest` or `newest` between copies in one place.)\n\n", len(hits), strings.Join(where, "; "), map[bool]string{true: "oldest", false: "newest"}[strings.EqualFold(r.Str("pick"), "oldest")])
 	}
 	if strings.TrimSpace(body) == "" {
 		body = "_(empty)_"
