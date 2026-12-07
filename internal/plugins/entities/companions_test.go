@@ -516,8 +516,8 @@ func TestCompanionPanel(t *testing.T) {
 }
 
 // The panel's warning on a page players cannot see says how to fix it: the
-// Director's team is pointed at the badge as it reads now, a scribe is told
-// to ask the Director.
+// Director's team is pointed at the visibility control by its icon, a scribe
+// is told to ask the Director.
 func TestCompanionHiddenNotice(t *testing.T) {
 	ctx := layouts.SetGMTerm(context.Background(), "Director")
 	tests := []struct {
@@ -527,9 +527,9 @@ func TestCompanionHiddenNotice(t *testing.T) {
 		want    []string
 		not     string
 	}{
-		{"director, hidden page", VisStateDMOnly, true, []string{"Players can’t see this page yet", "Change “Director team only” beside the title to Everyone"}, "Ask"},
-		{"director, hand-picked page", VisStateCustom, true, []string{"Change “Custom” beside the title"}, "Ask"},
-		{"scribe", VisStateDMOnly, false, []string{"Ask the Director to show it to everyone first."}, "Change"},
+		{"director, hidden page", VisStateDMOnly, true, []string{"Players can’t see this page yet", "(the lock beside Edit page), choose Everyone"}, "Ask"},
+		{"director, hand-picked page", VisStateCustom, true, []string{"(the shield beside Edit page)"}, "Ask"},
+		{"scribe", VisStateDMOnly, false, []string{"Ask the Director to show it to everyone first."}, "Open"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

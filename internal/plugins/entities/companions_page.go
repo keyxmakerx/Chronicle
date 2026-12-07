@@ -52,13 +52,18 @@ func possessive(name string) string {
 }
 
 // companionHiddenNotice is the pet panel's warning on a page some players
-// cannot see. It names the badge by the title as it reads now, because that
-// badge is where the page is shown to everyone; only the Director's team can
-// change it, so a scribe is told to ask.
+// cannot see. It points at the page's visibility control by its look (the
+// lock or shield beside Edit page), because the amber label by the title only
+// reports the state and cannot be clicked; only the Director's team can change
+// it, so a scribe is told to ask.
 func companionHiddenNotice(ctx context.Context, state string, canShow bool) string {
 	const why = "Players can’t see this page yet, so it can’t be a hero’s pet. "
 	if canShow {
-		return why + "Change “" + visibilityCornerLabel(ctx, state) + "” beside the title to Everyone, then pick the hero."
+		mark := "lock"
+		if state == VisStateCustom {
+			mark = "shield"
+		}
+		return why + "Open “Who can see this page” (the " + mark + " beside Edit page), choose Everyone, then pick the hero."
 	}
 	return why + "Ask the " + layouts.GMTerm(ctx) + " to show it to everyone first."
 }
