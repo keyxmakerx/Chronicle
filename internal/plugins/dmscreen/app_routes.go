@@ -121,3 +121,13 @@ func (h *Handler) EmbedFragment(c *echo.Context) error {
 	}
 	return apperror.NewForbidden("there is no screen for your role in this campaign")
 }
+
+// railTitle is a rail icon's tooltip. Dragging a section onto its own leaf is
+// off in a frame, so the frame's tooltip doesn't offer it.
+func railTitle(sec SectionView, framed bool) string {
+	t := sec.Title + ": " + sec.Summary + "."
+	if framed {
+		return t
+	}
+	return t + " Drag toward the page to open it on its own leaf."
+}

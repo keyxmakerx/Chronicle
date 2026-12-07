@@ -31,7 +31,7 @@ templ PlayerPanel(v *PlayerView) {
 					data-dms-open={ sec.ID }
 					aria-pressed="false"
 					aria-label={ sec.Title }
-					title={ sec.Title + ": " + sec.Summary + ". Drag toward the page to open it on its own leaf." }
+					title={ railTitle(sec, v.Framed) }
 				>
 					<i class={ "fa-solid fa-" + sec.Icon } aria-hidden="true"></i>
 				</button>
