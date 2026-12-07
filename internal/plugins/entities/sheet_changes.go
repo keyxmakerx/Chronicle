@@ -157,6 +157,8 @@ type SheetChangeStore interface {
 	Get(ctx context.Context, campaignID string, id int64) (*SheetChange, error)
 	// Waiting lists the campaign's waiting requests, oldest first.
 	Waiting(ctx context.Context, campaignID string) ([]SheetChange, error)
+	// CountWaiting counts every waiting request of the campaign, uncapped.
+	CountWaiting(ctx context.Context, campaignID string) (int, error)
 	// Decide moves a waiting request to status and reports whether it did
 	// (false when it was no longer waiting).
 	Decide(ctx context.Context, campaignID string, id int64, status, by string, at time.Time) (bool, error)
@@ -236,6 +238,12 @@ func (s *SheetChangeService) File(ctx context.Context, entity *Entity, userID, p
 // Waiting lists what waits for a Director.
 func (s *SheetChangeService) Waiting(ctx context.Context, campaignID string) ([]SheetChange, error) {
 	return s.store.Waiting(ctx, campaignID)
+}
+
+// CountWaiting is how many requests wait for a Director, for the owner's
+// Needs you.
+func (s *SheetChangeService) CountWaiting(ctx context.Context, campaignID string) (int, error) {
+	return s.store.CountWaiting(ctx, campaignID)
 }
 
 // Approve stores the player's number on the hero through the ordinary entity
@@ -370,6 +378,15 @@ func (r *sheetChangeRepository) Get(ctx context.Context, campaignID string, id i
 		return nil, fmt.Errorf("reading sheet change: %w", err)
 	}
 	return &c, nil
+}
+
+func (r *sheetChangeRepository) CountWaiting(ctx context.Context, campaignID string) (int, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sheet_change_requests WHERE campaign_id = ? AND status = 'waiting'`, campaignID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("counting sheet changes: %w", err)
+	}
+	return n, nil
 }
 
 func (r *sheetChangeRepository) Waiting(ctx context.Context, campaignID string) ([]SheetChange, error) {

@@ -227,8 +227,5 @@ func withoutDisabled(f DeskFacts, addons map[string]bool) DeskFacts {
 	if !addons["sync-api"] {
 		f.Foundry = nil
 	}
-	if !addons["armory"] {
-		f.Armory = nil
-	}
 	return f
 }

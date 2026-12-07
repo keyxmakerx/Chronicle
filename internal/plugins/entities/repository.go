@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -2609,24 +2610,6 @@ func (r *entityPermissionRepository) SetPermissions(ctx context.Context, entityI
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Who could see it before, so a grant to someone new reads as a reveal.
-	before := map[string]bool{}
-	rows, err := tx.QueryContext(ctx, `SELECT subject_type, subject_id FROM entity_permissions WHERE entity_id = ?`, entityID)
-	if err != nil {
-		return fmt.Errorf("reading entity permissions: %w", err)
-	}
-	for rows.Next() {
-		var t, id string
-		if err := rows.Scan(&t, &id); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("scanning entity permission: %w", err)
-		}
-		before[t+"/"+id] = true
-	}
-	if err := rows.Close(); err != nil {
-		return fmt.Errorf("reading entity permissions: %w", err)
-	}
-
 	// Clear existing grants.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_permissions WHERE entity_id = ?`, entityID); err != nil {
 		return fmt.Errorf("clearing entity permissions: %w", err)
@@ -2648,20 +2631,33 @@ func (r *entityPermissionRepository) SetPermissions(ctx context.Context, entityI
 		}
 	}
 
-	// A grant to someone who had none shows the page to them: record the
-	// reveal, unless the page is already open to every player.
-	for _, g := range grants {
-		if before[string(g.SubjectType)+"/"+g.SubjectID] {
-			continue
-		}
+	// Granting a page no player could see to someone outside the DM team
+	// shows it to them: record the reveal. Only a page hidden from every
+	// player counts (default rules, private), so no one who already had it
+	// is told it is new; adding people to a page already shared to some is
+	// left unrecorded rather than reported to those who had it.
+	if reachesPlayers(grants) {
 		if _, err := tx.ExecContext(ctx, `UPDATE entities SET revealed_at = ?
-			WHERE id = ? AND NOT (visibility = 'default' AND is_private = 0)`, revealTime(time.Time{}), entityID); err != nil {
+			WHERE id = ? AND visibility = 'default' AND is_private = 1`, revealTime(time.Time{}), entityID); err != nil {
 			return fmt.Errorf("recording the reveal: %w", err)
 		}
-		break
 	}
 
 	return tx.Commit()
+}
+
+// reachesPlayers reports whether any grant lets in someone outside the DM
+// team: a person, a group, the public, or a role below Owner.
+func reachesPlayers(grants []PermissionGrant) bool {
+	for _, g := range grants {
+		if g.SubjectType != SubjectRole {
+			return true
+		}
+		if n, err := strconv.Atoi(g.SubjectID); err == nil && n < permissions.RoleOwner {
+			return true
+		}
+	}
+	return false
 }
 
 // DeleteByEntity removes all permission grants for an entity.
@@ -2714,11 +2710,15 @@ func (r *entityPermissionRepository) GetEffectivePermission(ctx context.Context,
 // UpdateVisibility sets the visibility mode for an entity.
 func (r *entityPermissionRepository) UpdateVisibility(ctx context.Context, entityID string, visibility VisibilityMode) error {
 	// Leaving custom for the default rules on a page that is not private
-	// opens it to every player: that is a reveal. revealed_at is assigned
-	// before visibility so it reads the stored mode.
-	query := `UPDATE entities SET revealed_at = IF(visibility = 'custom' AND ? = 'default' AND is_private = 0, ?, revealed_at),
+	// opens it to every player: a reveal, unless a grant already let every
+	// player in. Callers switch visibility before clearing the old grants,
+	// so they are still there to ask. revealed_at is assigned before
+	// visibility so it reads the stored mode.
+	query := `UPDATE entities SET revealed_at = IF(visibility = 'custom' AND ? = 'default' AND is_private = 0
+	              AND NOT EXISTS (SELECT 1 FROM entity_permissions ep WHERE ep.entity_id = entities.id
+	                  AND (ep.subject_type = 'public' OR (ep.subject_type = 'role' AND CAST(ep.subject_id AS UNSIGNED) <= ?))), ?, revealed_at),
 	          visibility = ?, updated_at = NOW() WHERE id = ?`
-	result, err := r.db.ExecContext(ctx, query, visibility, revealTime(time.Time{}), visibility, entityID)
+	result, err := r.db.ExecContext(ctx, query, visibility, permissions.RolePlayer, revealTime(time.Time{}), visibility, entityID)
 	if err != nil {
 		return fmt.Errorf("updating entity visibility: %w", err)
 	}

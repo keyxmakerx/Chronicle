@@ -324,6 +324,9 @@ func TestMyAsks(t *testing.T) {
 	if _, err := ar.svc.Asks(ctx, camp, mira); appCode(err) != 403 {
 		t.Errorf("a player listed the waiting asks: %v", err)
 	}
+	if _, err := ar.svc.CountAsks(ctx, camp, mira); appCode(err) != 403 {
+		t.Errorf("a player counted the waiting asks: %v", err)
+	}
 }
 
 func TestAskRegistration(t *testing.T) {

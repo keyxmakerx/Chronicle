@@ -26,7 +26,7 @@ const (
 	DeskTrash   DeskSlot = "trash"   // pages waiting in the campaign Trash
 	DeskKeys    DeskSlot = "keys"    // the campaign's API keys
 	DeskEntries DeskSlot = "entries" // the campaign's own rules entries
-	DeskArmory  DeskSlot = "armory"  // buy and stash requests waiting for an answer
+	DeskArmory  DeskSlot = "requests" // buy and stash requests waiting for an answer
 	DeskSheets  DeskSlot = "sheets"  // Foundry sheet changes waiting for review
 	DeskAsks    DeskSlot = "asks"    // Ask the Director asks waiting for an answer
 )

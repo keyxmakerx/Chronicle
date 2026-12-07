@@ -21,12 +21,12 @@ func NewSheetChangesDeskProvider(svc *SheetChangeService) *SheetChangesDeskProvi
 // Slot is the one desk line this provider fills.
 func (p *SheetChangesDeskProvider) Slot() campaigns.DeskSlot { return campaigns.DeskSheets }
 
-// Facts counts the campaign's waiting sheet changes, the same list the
-// Characters page shows under "Waiting for review" (capped where it is).
+// Facts counts the campaign's waiting sheet changes, the ones the Characters
+// page shows under "Waiting for review", in SQL and uncapped.
 func (p *SheetChangesDeskProvider) Facts(ctx context.Context, req campaigns.DeskRequest) (campaigns.DeskFacts, error) {
-	waiting, err := p.svc.Waiting(ctx, req.CampaignID)
+	n, err := p.svc.CountWaiting(ctx, req.CampaignID)
 	if err != nil {
 		return campaigns.DeskFacts{}, err
 	}
-	return campaigns.DeskFacts{Sheets: &campaigns.DeskWaitingFacts{Waiting: len(waiting)}}, nil
+	return campaigns.DeskFacts{Sheets: &campaigns.DeskWaitingFacts{Waiting: n}}, nil
 }

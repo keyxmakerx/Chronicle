@@ -3402,11 +3402,13 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 		if err := s.entities.Update(ctx, entity); err != nil {
 			return wrapPermissionError(ctx, "updating entity privacy", err)
 		}
-		if err := s.permissions.DeleteByEntity(ctx, entityID); err != nil {
-			return wrapPermissionError(ctx, "clearing existing grants", err)
-		}
+		// Visibility switches before the grants are cleared, so the switch
+		// can tell whether every player could already see the page.
 		if err := s.permissions.UpdateVisibility(ctx, entityID, VisibilityDefault); err != nil {
 			return wrapPermissionError(ctx, "switching visibility to default", err)
+		}
+		if err := s.permissions.DeleteByEntity(ctx, entityID); err != nil {
+			return wrapPermissionError(ctx, "clearing existing grants", err)
 		}
 
 	case VisibilityCustom:

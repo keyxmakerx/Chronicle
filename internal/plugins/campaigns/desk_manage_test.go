@@ -257,14 +257,13 @@ func TestDeskService_NeedsCountEveryQueue(t *testing.T) {
 		want   int
 		lines  []string
 	}{
-		{"all on", map[string]bool{"armory": true}, 2 + 3 + 1 + 1 + 3, []string{
+		{"every queue", map[string]bool{}, 2 + 3 + 1 + 1 + 3, []string{
 			"Your AI|2 requests waiting for your answer|/campaigns/c1/ai",
 			"Armory|2 buy requests · 1 stash request|/campaigns/c1/armory/stashes",
 			"Foundry sheet changes|1 change to review|/campaigns/c1/characters",
 			"Ask the Director|1 ask waiting for your answer|/campaigns/c1/dm-screen",
 			"Players changed pages|3 changes since you looked · 1 page removed|/campaigns/c1/players/changes",
 		}},
-		{"Armory off: its requests are not counted", map[string]bool{}, 2 + 1 + 1 + 3, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

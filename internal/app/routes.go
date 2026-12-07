@@ -5330,9 +5330,12 @@ func (a *App) RegisterRoutes() {
 		shopRollRepo = armory.NewShopRollRepository(a.DB)
 		shopBuyOpts = append(shopBuyOpts, armory.WithHaggles(shopRollRepo))
 	}
-	purchaseRequests := armory.NewPurchaseRequestRepository(a.DB)
-	shopBuySvc := armory.NewShopBuyService(stashSvc, txSvc, &armoryShopCheckerAdapter{svc: entityService}, purchaseRequests, shopTodaySvc, shopBuyOpts...)
-	campaignHandler.RegisterDeskProvider(armory.NewDeskProvider(purchaseRequests, stashRepo))
+	shopBuySvc := armory.NewShopBuyService(stashSvc, txSvc, &armoryShopCheckerAdapter{svc: entityService}, armory.NewPurchaseRequestRepository(a.DB), shopTodaySvc, shopBuyOpts...)
+	// The owner's Needs you counts waiting buy and stash requests while the
+	// Armory is on for the campaign; a degraded Armory adds no line.
+	if a.PluginHealth.IsHealthy(armory.AddonSlug) {
+		campaignHandler.RegisterDeskProvider(armory.NewDeskProvider(a.DB, armoryOnFor(addonService)))
+	}
 	shopBuyHandler := armory.NewShopBuyHandler(shopBuySvc)
 	// The Foundry module buys through the sync API as the player at the table,
 	// with the same service and acting-as rule as the stash calls. Its routes
@@ -7440,8 +7443,7 @@ func (a *App) RegisterRoutes() {
 		Reveals: sincePagesReader,
 		Answers: armory.NewAnsweredReader(a.DB),
 		ArmoryOn: func(ctx context.Context, campaignID string) bool {
-			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, armory.AddonSlug)
-			return err == nil && on && (a.PluginHealth == nil || a.PluginHealth.IsHealthy(armory.AddonSlug))
+			return (a.PluginHealth == nil || a.PluginHealth.IsHealthy(armory.AddonSlug)) && armoryOnFor(addonService)(ctx, campaignID)
 		},
 		Nights: sessions.NewSinceReader(a.DB),
 		NightsOn: sinceNightsOn(addonService, func(slug string) bool {

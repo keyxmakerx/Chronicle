@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
 // A player's answered requests are read for that player alone, newest first,
@@ -58,6 +60,15 @@ func TestAnsweredReaderIntegration(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].What != "Rope (50 ft)" || got[0].Status != MoveApplied || got[1].What != "The Gilded Anchor" || got[1].Status != MoveDeclined {
 		t.Fatalf("answered = %+v", got)
+	}
+	// The owner's Needs you counts what still waits: the one basket.
+	f, err := NewDeskProvider(db, nil).Facts(ctx, campaigns.DeskRequest{CampaignID: camp})
+	if err != nil || f.Armory == nil || f.Armory.Buys != 1 || f.Armory.Moves != 0 {
+		t.Errorf("desk facts = %+v, %v", f.Armory, err)
+	}
+	off, _ := NewDeskProvider(db, func(context.Context, string) bool { return false }).Facts(ctx, campaigns.DeskRequest{CampaignID: camp})
+	if off.Armory != nil {
+		t.Errorf("an Armory switched off still counted: %+v", off.Armory)
 	}
 	if none, _ := NewAnsweredReader(db).AnsweredSince(ctx, camp, "u1", time.Now().UTC().Add(time.Minute), 10); len(none) != 0 {
 		t.Errorf("nothing was answered after now: %+v", none)

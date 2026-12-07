@@ -501,3 +501,14 @@ func sinceNightsOn(addons comingUpAddons, healthy func(slug string) bool) func(c
 		return true
 	}
 }
+
+// armoryOnFor says whether the Armory add-on is on for a campaign; an add-on
+// list that cannot be read reads as off, so nothing is shown on a guess.
+func armoryOnFor(addons interface {
+	IsEnabledForCampaign(ctx context.Context, campaignID, slug string) (bool, error)
+}) func(ctx context.Context, campaignID string) bool {
+	return func(ctx context.Context, campaignID string) bool {
+		on, err := addons.IsEnabledForCampaign(ctx, campaignID, armory.AddonSlug)
+		return err == nil && on
+	}
+}

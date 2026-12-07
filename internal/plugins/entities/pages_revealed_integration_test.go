@@ -110,6 +110,25 @@ func TestPagesRevealed_Integration(t *testing.T) {
 			}
 		}
 	}
+	// Adding Bea to a page Cal already had, or opening to everyone a page
+	// every player could already see, tells no one it is new.
+	shared, everyone := page("Shared map", false), page("Notice board", false)
+	mustExec(t, db, `UPDATE entities SET visibility = 'custom' WHERE id IN (?, ?)`, shared, everyone)
+	mustExec(t, db, `INSERT INTO entity_permissions (entity_id, subject_type, subject_id, permission) VALUES (?, 'user', ?, 'view'), (?, 'role', '1', 'view')`, shared, cal, everyone)
+	if err := perms.SetPermissions(ctx, shared, []PermissionGrant{{SubjectType: SubjectUser, SubjectID: cal, Permission: PermView}, {SubjectType: SubjectUser, SubjectID: bea, Permission: PermView}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := perms.UpdateVisibility(ctx, everyone, VisibilityDefault); err != nil {
+		t.Fatal(err)
+	}
+	var stamped int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM entities WHERE id IN (?, ?) AND revealed_at IS NOT NULL`, shared, everyone).Scan(&stamped); err != nil {
+		t.Fatal(err)
+	}
+	if stamped != 0 {
+		t.Errorf("%d pages players already had were stamped as revealed", stamped)
+	}
+
 	// A page written after the cut-off is new, not revealed, even if shown.
 	fresh := testUUID(t)
 	now := time.Now().UTC()

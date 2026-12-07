@@ -144,27 +144,21 @@ func (a *syncHomebrewAskAdapter) Answer(ctx context.Context, campaignID, userID,
 }
 
 // homebrewAskDesk fills the desk's Ask the Director line under Needs you,
-// through the same adapter the Foundry GM card reads, so the two agree.
+// through the Workshop the Foundry GM card's adapter is attached to.
 type homebrewAskDesk struct{ asks *syncHomebrewAskAdapter }
 
 func (d homebrewAskDesk) Slot() campaigns.DeskSlot { return campaigns.DeskAsks }
 
-// Facts counts the asks waiting for a Director's answer. Rolls waiting on a
-// player are listed with them but no Director answers those, so they are
-// left out. Before the Workshop is attached the line is simply absent.
+// Facts counts the asks waiting for a Director's answer; rolls waiting on a
+// player are not a Director's to answer. Before the Workshop is attached the
+// line is simply absent.
 func (d homebrewAskDesk) Facts(ctx context.Context, req campaigns.DeskRequest) (campaigns.DeskFacts, error) {
 	if d.asks == nil || d.asks.svc == nil {
 		return campaigns.DeskFacts{}, nil
 	}
-	list, err := d.asks.svc.Asks(ctx, req.CampaignID, homebrewAPIViewer(req.OwnerID))
+	n, err := d.asks.svc.CountAsks(ctx, req.CampaignID, homebrewAPIViewer(req.OwnerID))
 	if err != nil {
 		return campaigns.DeskFacts{}, err
-	}
-	n := 0
-	for _, rv := range list {
-		if rv.Kind != "roll" {
-			n++
-		}
 	}
 	return campaigns.DeskFacts{Asks: &campaigns.DeskWaitingFacts{Waiting: n}}, nil
 }

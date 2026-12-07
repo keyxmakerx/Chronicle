@@ -1340,7 +1340,8 @@ Chronicle.register('notes', {
       }
       if (isSharedAny && !isOwner) {
         var writer = authorName(note.userId);
-        html += '<span class="note-shared-badge" title="' + Chronicle.escapeAttr(shareLabel(note) + (writer ? ', by ' + writer : '')) + '"><i class="fa-solid fa-users text-[9px]" aria-hidden="true"></i>' +
+        var audIcon = note.visibility === 'gm' ? 'fa-shield-halved' : note.visibility === 'custom' ? 'fa-user-group' : 'fa-users';
+        html += '<span class="note-shared-badge" title="' + Chronicle.escapeAttr(shareLabel(note) + (writer ? ', by ' + writer : '')) + '"><i class="fa-solid ' + audIcon + ' text-[9px]" aria-hidden="true"></i>' +
           (writer ? '<span class="note-author">' + Chronicle.escapeHtml(writer) + '</span>' : '') + '</span>';
       }
       if (note.pinned) {
