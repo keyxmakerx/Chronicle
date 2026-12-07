@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -1105,19 +1106,23 @@ func (r *entityRepository) Update(ctx context.Context, entity *Entity) error {
 	}
 	searchText := buildSearchText(entryHTML, entity.searchFields)
 
-	// entry_rev is assigned before entry_html so it compares against the
-	// stored text: MariaDB applies SET assignments left to right.
+	// entry_rev is assigned before entry_html, and revealed_at before
+	// is_private, so each compares against the stored value: MariaDB applies
+	// SET assignments left to right.
 	query := `UPDATE entities SET entry_rev = entry_rev + IF(entry_html <=> ?, 0, 1),
 	          name = ?, slug = ?, entry = ?, entry_html = ?, search_text = ?,
 	          player_notes = ?, player_notes_html = ?,
-	          type_label = ?, parent_id = ?, sort_order = ?, is_private = ?, fields_data = ?, updated_at = ?
+	          type_label = ?, parent_id = ?, sort_order = ?,
+	          revealed_at = ` + revealIf + `, is_private = ?, fields_data = ?, updated_at = ?
 	          WHERE id = ?`
 
 	result, err := r.db.ExecContext(ctx, query,
 		entity.EntryHTML,
 		entity.Name, entity.Slug, entity.Entry, entity.EntryHTML, searchText,
 		entity.PlayerNotes, entity.PlayerNotesHTML,
-		entity.TypeLabel, entity.ParentID, entity.SortOrder, entity.IsPrivate, fieldsJSON, entity.UpdatedAt,
+		entity.TypeLabel, entity.ParentID, entity.SortOrder,
+		entity.IsPrivate, revealTime(entity.UpdatedAt),
+		entity.IsPrivate, fieldsJSON, entity.UpdatedAt,
 		entity.ID,
 	)
 	if err != nil {
@@ -2323,10 +2328,24 @@ func (r *entityRepository) FindShopGoodByName(ctx context.Context, campaignID, n
 	return e, nil
 }
 
+// revealIf is the value revealed_at takes in an UPDATE that sets is_private,
+// placed before that assignment: the new time when a page players could not
+// see under the default rules stops being private, else what it was. Its two
+// arguments are the new is_private and the time.
+const revealIf = `IF(is_private AND NOT ? AND visibility = 'default', ?, revealed_at)`
+
+// revealTime is the time a reveal records: the write's own time, in UTC.
+func revealTime(at time.Time) time.Time {
+	if at.IsZero() {
+		at = time.Now()
+	}
+	return at.UTC()
+}
+
 // UpdatePrivate sets an entity's is_private flag. Used by the NPC reveal toggle.
 func (r *entityRepository) UpdatePrivate(ctx context.Context, entityID string, isPrivate bool) error {
-	query := `UPDATE entities SET is_private = ?, updated_at = NOW() WHERE id = ?`
-	result, err := database.Q(ctx, r.db).ExecContext(ctx, query, isPrivate, entityID)
+	query := `UPDATE entities SET revealed_at = ` + revealIf + `, is_private = ?, updated_at = NOW() WHERE id = ?`
+	result, err := database.Q(ctx, r.db).ExecContext(ctx, query, isPrivate, revealTime(time.Time{}), isPrivate, entityID)
 	if err != nil {
 		return fmt.Errorf("updating entity privacy: %w", err)
 	}
@@ -2590,6 +2609,24 @@ func (r *entityPermissionRepository) SetPermissions(ctx context.Context, entityI
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Who could see it before, so a grant to someone new reads as a reveal.
+	before := map[string]bool{}
+	rows, err := tx.QueryContext(ctx, `SELECT subject_type, subject_id FROM entity_permissions WHERE entity_id = ?`, entityID)
+	if err != nil {
+		return fmt.Errorf("reading entity permissions: %w", err)
+	}
+	for rows.Next() {
+		var t, id string
+		if err := rows.Scan(&t, &id); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scanning entity permission: %w", err)
+		}
+		before[t+"/"+id] = true
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("reading entity permissions: %w", err)
+	}
+
 	// Clear existing grants.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_permissions WHERE entity_id = ?`, entityID); err != nil {
 		return fmt.Errorf("clearing entity permissions: %w", err)
@@ -2609,6 +2646,19 @@ func (r *entityPermissionRepository) SetPermissions(ctx context.Context, entityI
 				return fmt.Errorf("inserting permission grant: %w", err)
 			}
 		}
+	}
+
+	// A grant to someone who had none shows the page to them: record the
+	// reveal, unless the page is already open to every player.
+	for _, g := range grants {
+		if before[string(g.SubjectType)+"/"+g.SubjectID] {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE entities SET revealed_at = ?
+			WHERE id = ? AND NOT (visibility = 'default' AND is_private = 0)`, revealTime(time.Time{}), entityID); err != nil {
+			return fmt.Errorf("recording the reveal: %w", err)
+		}
+		break
 	}
 
 	return tx.Commit()
@@ -2663,8 +2713,12 @@ func (r *entityPermissionRepository) GetEffectivePermission(ctx context.Context,
 
 // UpdateVisibility sets the visibility mode for an entity.
 func (r *entityPermissionRepository) UpdateVisibility(ctx context.Context, entityID string, visibility VisibilityMode) error {
-	query := `UPDATE entities SET visibility = ?, updated_at = NOW() WHERE id = ?`
-	result, err := r.db.ExecContext(ctx, query, visibility, entityID)
+	// Leaving custom for the default rules on a page that is not private
+	// opens it to every player: that is a reveal. revealed_at is assigned
+	// before visibility so it reads the stored mode.
+	query := `UPDATE entities SET revealed_at = IF(visibility = 'custom' AND ? = 'default' AND is_private = 0, ?, revealed_at),
+	          visibility = ?, updated_at = NOW() WHERE id = ?`
+	result, err := r.db.ExecContext(ctx, query, visibility, revealTime(time.Time{}), visibility, entityID)
 	if err != nil {
 		return fmt.Errorf("updating entity visibility: %w", err)
 	}

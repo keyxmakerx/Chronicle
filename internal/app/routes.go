@@ -7432,10 +7432,17 @@ func (a *App) RegisterRoutes() {
 	}
 
 	// The home's "Since you were last here", wired here because its news comes
-	// from the entities, quests and sessions plugins. Quests are left out while
+	// from the entities, quests, sessions and armory plugins. Quests are left out while
 	// that plugin is degraded; game nights need both addons and both plugins.
+	sincePagesReader := entities.NewPagesSinceReader(a.DB)
 	sinceSrc := sinceSources{
-		Pages:  entities.NewPagesSinceReader(a.DB),
+		Pages:   sincePagesReader,
+		Reveals: sincePagesReader,
+		Answers: armory.NewAnsweredReader(a.DB),
+		ArmoryOn: func(ctx context.Context, campaignID string) bool {
+			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, armory.AddonSlug)
+			return err == nil && on && (a.PluginHealth == nil || a.PluginHealth.IsHealthy(armory.AddonSlug))
+		},
 		Nights: sessions.NewSinceReader(a.DB),
 		NightsOn: sinceNightsOn(addonService, func(slug string) bool {
 			return a.PluginHealth == nil || a.PluginHealth.IsHealthy(slug)
