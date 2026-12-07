@@ -1,6 +1,7 @@
 package playerchanges
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -70,6 +71,11 @@ func (h *Handler) Page(c *echo.Context) error {
 	sugg, err := h.svc.Suggestions(c.Request().Context(), cc.Campaign.ID)
 	if err != nil {
 		return err
+	}
+	// Opening the page is looking at what changed: Needs you stops counting
+	// it. A failed mark only leaves the count up; the page still opens.
+	if err := h.svc.MarkSeen(c.Request().Context(), cc.Campaign.ID, auth.GetUserID(c)); err != nil {
+		slog.Warn("player changes: marking seen failed", slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 	}
 	return middleware.Render(c, http.StatusOK, PlayerChangesPage(View{CampaignID: cc.Campaign.ID, Suggestions: sugg, KeepMonths: h.months(c)}))
 }

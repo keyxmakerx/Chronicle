@@ -26,6 +26,9 @@ const (
 	DeskTrash   DeskSlot = "trash"   // pages waiting in the campaign Trash
 	DeskKeys    DeskSlot = "keys"    // the campaign's API keys
 	DeskEntries DeskSlot = "entries" // the campaign's own rules entries
+	DeskArmory  DeskSlot = "armory"  // buy and stash requests waiting for an answer
+	DeskSheets  DeskSlot = "sheets"  // Foundry sheet changes waiting for review
+	DeskAsks    DeskSlot = "asks"    // Ask the Director asks waiting for an answer
 )
 
 // DeskRequest says whose desk is being drawn. Providers read it, never an
@@ -59,6 +62,20 @@ type DeskFacts struct {
 	Trash   *DeskTrashFacts
 	Keys    *DeskKeysFacts
 	Entries *DeskEntriesFacts
+	Armory  *DeskArmoryFacts
+	Sheets  *DeskWaitingFacts
+	Asks    *DeskWaitingFacts
+}
+
+// DeskArmoryFacts counts the Armory requests waiting for the owner's answer.
+type DeskArmoryFacts struct {
+	Buys  int // shop baskets a player asked to buy
+	Moves int // stash and item moves a player asked for
+}
+
+// DeskWaitingFacts is how many things in one queue wait for an answer.
+type DeskWaitingFacts struct {
+	Waiting int
 }
 
 // DeskEntriesFacts counts the campaign's own rules entries and what waits on
@@ -72,10 +89,15 @@ type DeskEntriesFacts struct {
 // Waiting is everything in the lists that waits for a Director.
 func (f DeskEntriesFacts) Waiting() int { return f.Drafts + f.Asks }
 
-// DeskChangesFacts counts what players changed in the last week.
+// DeskChangesFacts counts what players changed in the last week, and what
+// they changed since the owner last opened the changes page.
 type DeskChangesFacts struct {
 	Changes int // changes recorded in the last 7 days
 	Players int // how many different players made them
+	// Unseen is the changes made since the owner last looked, of which
+	// Removed took a page away; both zero when nothing is new.
+	Unseen  int
+	Removed int
 }
 
 // DeskMediaFacts is what the campaign's picture store holds.

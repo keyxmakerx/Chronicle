@@ -5081,6 +5081,7 @@ func (a *App) RegisterRoutes() {
 	sheetChangeSvc.SetMoneyKeys(armory.SheetMoneyKeys())
 	if a.PluginHealth.IsHealthy(sheetchangeschema.SchemaSlug) {
 		entityHandler.SetSheetChanges(sheetChangeSvc)
+		campaignHandler.RegisterDeskProvider(entities.NewSheetChangesDeskProvider(sheetChangeSvc))
 	} else {
 		slog.Warn("sheet changes schema degraded — players' Foundry changes to Director-held numbers are held until it recovers")
 	}
@@ -5097,6 +5098,7 @@ func (a *App) RegisterRoutes() {
 	// Homebrew asks for the Foundry module's GM card; the Workshop attaches
 	// below, once it is built.
 	homebrewAskAPI := &syncHomebrewAskAdapter{}
+	campaignHandler.RegisterDeskProvider(homebrewAskDesk{asks: homebrewAskAPI})
 	// Page trackers for the same card; the trackers service attaches below.
 	trackersBoardAPI := &syncTrackersBoardAdapter{}
 	// Crafting for the Foundry module; the service attaches below, once the
@@ -5328,7 +5330,9 @@ func (a *App) RegisterRoutes() {
 		shopRollRepo = armory.NewShopRollRepository(a.DB)
 		shopBuyOpts = append(shopBuyOpts, armory.WithHaggles(shopRollRepo))
 	}
-	shopBuySvc := armory.NewShopBuyService(stashSvc, txSvc, &armoryShopCheckerAdapter{svc: entityService}, armory.NewPurchaseRequestRepository(a.DB), shopTodaySvc, shopBuyOpts...)
+	purchaseRequests := armory.NewPurchaseRequestRepository(a.DB)
+	shopBuySvc := armory.NewShopBuyService(stashSvc, txSvc, &armoryShopCheckerAdapter{svc: entityService}, purchaseRequests, shopTodaySvc, shopBuyOpts...)
+	campaignHandler.RegisterDeskProvider(armory.NewDeskProvider(purchaseRequests, stashRepo))
 	shopBuyHandler := armory.NewShopBuyHandler(shopBuySvc)
 	// The Foundry module buys through the sync API as the player at the table,
 	// with the same service and acting-as rule as the stash calls. Its routes

@@ -498,8 +498,8 @@ func trashFigure(c *Campaign, f *DeskTrashFacts) DeskFigure {
 
 // needsYou lists what only the owner can unblock, most urgent first. Only
 // what a provider could actually measure appears: a missing or failed
-// provider adds nothing, never a guess. Today that is Foundry silent for a
-// week and AI requests waiting for an answer.
+// provider adds nothing, never a guess. Each row counts the things it stands
+// for, so the sidebar's number is every waiting thing, not every kind.
 func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 	var out []NeedsYouItem
 	if f.Foundry != nil {
@@ -507,14 +507,14 @@ func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 		if seen := foundrySeen(conn); conn.HasKey && !conn.Connected && seen != nil && now.Sub(*seen) >= foundryStoppedAfter {
 			out = append(out, NeedsYouItem{
 				Lead: "Foundry", Rest: "Stopped answering " + relativeAgo(now.Sub(*seen)),
-				URL: deskHref(c.ID, "/foundry"), State: "warn",
+				URL: deskHref(c.ID, "/foundry"), State: "warn", Count: 1,
 			})
 		}
 	}
 	if f.AI != nil && f.AI.Waiting > 0 {
 		out = append(out, NeedsYouItem{
 			Lead: "Your AI", Rest: plural(f.AI.Waiting, "request", "requests") + " waiting for your answer",
-			URL: deskHref(c.ID, "/ai"),
+			URL: deskHref(c.ID, "/ai"), Count: f.AI.Waiting,
 		})
 	}
 	if f.Entries != nil && f.Entries.Waiting() > 0 {
@@ -527,7 +527,42 @@ func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 		}
 		out = append(out, NeedsYouItem{
 			Lead: "Own entries", Rest: strings.Join(parts, " · "),
-			URL: deskHref(c.ID, "/characters/entries"),
+			URL: deskHref(c.ID, "/characters/entries"), Count: f.Entries.Waiting(),
+		})
+	}
+	if a := f.Armory; a != nil && a.Buys+a.Moves > 0 {
+		var parts []string
+		if a.Buys > 0 {
+			parts = append(parts, plural(a.Buys, "buy request", "buy requests"))
+		}
+		if a.Moves > 0 {
+			parts = append(parts, plural(a.Moves, "stash request", "stash requests"))
+		}
+		out = append(out, NeedsYouItem{
+			Lead: "Armory", Rest: strings.Join(parts, " · "),
+			URL: deskHref(c.ID, "/armory/stashes"), Count: a.Buys + a.Moves,
+		})
+	}
+	if f.Sheets != nil && f.Sheets.Waiting > 0 {
+		out = append(out, NeedsYouItem{
+			Lead: "Foundry sheet changes", Rest: plural(f.Sheets.Waiting, "change", "changes") + " to review",
+			URL: deskHref(c.ID, "/characters"), Count: f.Sheets.Waiting,
+		})
+	}
+	if f.Asks != nil && f.Asks.Waiting > 0 {
+		out = append(out, NeedsYouItem{
+			Lead: "Ask the Director", Rest: plural(f.Asks.Waiting, "ask", "asks") + " waiting for your answer",
+			URL: deskHref(c.ID, "/dm-screen"), Count: f.Asks.Waiting,
+		})
+	}
+	if ch := f.Changes; ch != nil && ch.Unseen > 0 {
+		rest := plural(ch.Unseen, "change", "changes") + " since you looked"
+		if ch.Removed > 0 {
+			rest += " · " + plural(ch.Removed, "page", "pages") + " removed"
+		}
+		out = append(out, NeedsYouItem{
+			Lead: "Players changed pages", Rest: rest,
+			URL: deskHref(c.ID, "/players/changes"), Count: ch.Unseen,
 		})
 	}
 	return out

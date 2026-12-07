@@ -10,4 +10,16 @@ type NeedsYouItem struct {
 	// State is the dot before the row: "warn" or "" for a plain dot. Amber
 	// here means state only; the Director's amber edge is never used.
 	State string
+	// Count is how many things the row stands for, so the sidebar's count
+	// is every waiting thing, not every kind; at least 1.
+	Count int
+}
+
+// needsTotal adds up what the rows stand for.
+func needsTotal(items []NeedsYouItem) int {
+	n := 0
+	for _, it := range items {
+		n += max(it.Count, 1)
+	}
+	return n
 }
