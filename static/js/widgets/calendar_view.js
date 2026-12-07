@@ -7578,10 +7578,7 @@
     },
 
     _refreshMv: function () {
-      var scrollLeft = this.mvEl.querySelector('.gframe') ? this.mvEl.querySelector('.gframe').scrollLeft : 0;
       this.mvEl.innerHTML = this._mvHTML();
-      var frame = this.mvEl.querySelector('.gframe');
-      if (frame) frame.scrollLeft = scrollLeft;
       this._observeMvGraph();
     },
 
@@ -7624,7 +7621,7 @@
     // printing a bold "Not set" where a figure would be.
     _mvLitHTML: function (moon, abs, phase) {
       if (!MoonMath.manual(moon)) return '<b>' + MoonMath.litPct(phase) + '%</b> lit · ' + esc(MoonMath.name(phase));
-      if (!MoonMath.revealed(moon, abs)) return '<span class="mvnone">Not shown on this day</span>';
+      if (!MoonMath.revealed(moon, abs)) return '<span class="mvnone">Not shown</span>';
       if (!MoonMath.state(moon, abs)) return '<span class="mvnone">No phase set yet</span>';
       return '<b>' + esc(MoonMath.label(moon, abs)) + '</b>';
     },
@@ -7664,7 +7661,7 @@
         ticks += '<' + tag + ' class="gtick' + (d === todayD ? ' today' : '') + (pick && d === sel.d ? ' sel' : '') + (marked ? ' mkd' : '') + '"' + badge +
           ' title="' + esc(MoonMath.label(moon, abs)) + '">' + this._moonSilFor(moon, abs) + '<span>' + d + '</span></' + (pick ? 'button' : 'div') + '>';
       }
-      return '<div class="gframe" tabindex="0">' + ticks + '</div>';
+      return '<div class="gframe">' + ticks + '</div>';
     },
 
     _parsePayload: function (e) {

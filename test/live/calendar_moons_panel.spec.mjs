@@ -34,7 +34,8 @@ const readPanel = (page) => page.evaluate(() => {
   const frame = mv.querySelector('.gframe');
   return {
     nameLeft: left('.mvname'), litLeft: left('.mvlit'), loreLeft: left('.mv-lore'), stripLeft: left('.msi .msw'),
-    cut: names.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
+    // A name is cut if it is clipped, or broken over a second line.
+    cut: names.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.offsetHeight > 1.5 * parseFloat(getComputedStyle(b).lineHeight)).map((b) => b.textContent),
     names: names.map((b) => b.textContent),
     onBox: on ? getComputedStyle(on).boxShadow : '',
     stripScrolls: frame ? frame.scrollWidth > frame.clientWidth + 1 : null,
