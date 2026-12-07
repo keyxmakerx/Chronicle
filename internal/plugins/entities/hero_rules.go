@@ -3,7 +3,10 @@ package entities
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // hero_rules.go is how the hero creator and the sheet's choice boxes meet the
@@ -95,6 +98,82 @@ type HeroRules interface {
 
 // SetHeroRules wires the hero-choice rules. Without them nothing is limited.
 func (h *Handler) SetHeroRules(r HeroRules) { h.heroRules = r }
+
+// HeroStart says what a new hero's class gives it outright at the level it
+// is made at, as field values to set, and what level 1 asks the maker to
+// choose. picks are the maker's answers by ask id; later levels' choices are
+// left to the level-up. Nil means nothing is added or asked.
+type HeroStart interface {
+	StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) (map[string]any, error)
+	StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []HeroLevelAsk
+}
+
+// HeroLevelAsk is one choice a class asks at level 1.
+type HeroLevelAsk struct {
+	ID      string            `json:"id"`
+	Kind    string            `json:"kind"`
+	Verb    string            `json:"verb"`
+	Count   int               `json:"count"`
+	Options []HeroLevelOption `json:"options"`
+}
+
+// HeroLevelOption is one thing such a choice offers.
+type HeroLevelOption struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Ability     map[string]any `json:"ability,omitempty"`
+}
+
+// SetHeroStart wires what a new hero's class gives it.
+func (h *Handler) SetHeroStart(s HeroStart) { h.heroStart = s }
+
+// addHeroStart sets what the class gives outright, and what the maker chose
+// at level 1, on a new hero's fields.
+func addHeroStart(ctx context.Context, start HeroStart, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) error {
+	if start == nil {
+		if len(picks) > 0 {
+			return apperror.NewBadRequest("this campaign has no level 1 choices to make")
+		}
+		return nil
+	}
+	gives, err := start.StartingGives(ctx, campaignID, userID, fields, level, picks)
+	if err != nil {
+		return err
+	}
+	for k, v := range gives {
+		fields[k] = v
+	}
+	return nil
+}
+
+// heroLevelAsks is what each entry of the steps that carry a level table asks
+// at level 1, by step field key and then entry name in lower case. Entries
+// that ask nothing are left out; nil when nothing asks anything.
+func heroLevelAsks(ctx context.Context, start HeroStart, campaignID, userID string, plan *HeroPlan) map[string]map[string][]HeroLevelAsk {
+	if start == nil || plan == nil || plan.Practice || plan.Tryout {
+		return nil
+	}
+	var out map[string]map[string][]HeroLevelAsk
+	for _, st := range plan.Steps {
+		if st.Levels == nil {
+			continue
+		}
+		for _, c := range st.Choices {
+			asks := start.StartingAsks(ctx, campaignID, userID, map[string]any{st.FieldKey: c.Name})
+			if len(asks) == 0 {
+				continue
+			}
+			if out == nil {
+				out = map[string]map[string][]HeroLevelAsk{}
+			}
+			if out[st.FieldKey] == nil {
+				out[st.FieldKey] = map[string][]HeroLevelAsk{}
+			}
+			out[st.FieldKey][strings.ToLower(c.Name)] = asks
+		}
+	}
+	return out
+}
 
 // unlimitedPlanKey marks a plan read for staff making a hero for the table,
 // who are not limited.

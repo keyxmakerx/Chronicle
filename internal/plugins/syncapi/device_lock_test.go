@@ -203,3 +203,62 @@ func TestCheckDeviceLock_RingsOwnerOnNewRequest(t *testing.T) {
 		t.Errorf("rang on a request with no identity: %d", bell.rang)
 	}
 }
+
+// The first world to lock a key drops the sockets already open on it: they
+// were let in with no identity, and would otherwise outlive the lock.
+func TestCheckDeviceLock_FirstLockDropsOpenSockets(t *testing.T) {
+	repo := &mockSyncAPIRepo{findKeyByIDFn: func(_ context.Context, id int) (*APIKey, error) {
+		return &APIKey{ID: id, CampaignID: "camp-1"}, nil
+	}}
+	svc := NewSyncAPIService(repo)
+	revoker := &mockConnectionRevoker{}
+	svc.SetConnectionRevoker(revoker)
+	key := &APIKey{ID: 7, CampaignID: "camp-1"}
+
+	if err := svc.CheckDeviceLock(context.Background(), key, "", "203.0.113.5", "", "websocket"); err != nil {
+		t.Fatalf("unlocked key, no identity: %v", err)
+	}
+	if len(revoker.revokedCampaigns) != 0 {
+		t.Fatalf("a request with no identity locks nothing and must drop nothing, dropped %v", revoker.revokedCampaigns)
+	}
+	if err := svc.CheckDeviceLock(context.Background(), key, "world-aaaa", "203.0.113.5", "", "rest"); err != nil {
+		t.Fatalf("first identity locks the key: %v", err)
+	}
+	if len(repo.bindCalls) != 1 || len(revoker.revokedCampaigns) != 1 || revoker.revokedCampaigns[0] != "camp-1" {
+		t.Errorf("binds=%v dropped=%v, want one lock and the campaign's sockets dropped", repo.bindCalls, revoker.revokedCampaigns)
+	}
+}
+
+// Two worlds racing to lock a key: the one whose lock did not land is judged
+// against the lock that did, and is refused if it is another world.
+func TestCheckDeviceLock_LosingTheRaceIsJudgedAgainstTheWinner(t *testing.T) {
+	winner := "world-aaaa"
+	for _, tc := range []struct {
+		name string
+		fp   string
+		ok   bool
+	}{
+		{"another world is refused", "world-bbbb", false},
+		{"the same world passes", "world-aaaa", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &mockSyncAPIRepo{
+				bindLost: true,
+				findKeyByIDFn: func(_ context.Context, id int) (*APIKey, error) {
+					return &APIKey{ID: id, CampaignID: "camp-1", DeviceFingerprint: &winner}, nil
+				},
+				logSecurityEventFn: func(context.Context, *SecurityEvent) error { return nil },
+			}
+			svc := NewSyncAPIService(repo)
+			revoker := &mockConnectionRevoker{}
+			svc.SetConnectionRevoker(revoker)
+			err := svc.CheckDeviceLock(context.Background(), &APIKey{ID: 7, CampaignID: "camp-1"}, tc.fp, "203.0.113.5", "", "websocket")
+			if (err == nil) != tc.ok {
+				t.Fatalf("err = %v, want allowed %v", err, tc.ok)
+			}
+			if len(revoker.revokedCampaigns) != 0 {
+				t.Errorf("a lock this request did not make must not drop sockets, dropped %v", revoker.revokedCampaigns)
+			}
+		})
+	}
+}

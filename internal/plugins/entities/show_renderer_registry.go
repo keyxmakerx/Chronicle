@@ -246,6 +246,9 @@ func MakeWidgetMountRenderer(widget string) EntityShowRenderer {
 			if !ctx.CC.IsMember && ctx.Entity != nil {
 				m.seed = visitorSeed(ctx)
 			}
+			if ctx.Entity != nil && ctx.Entity.StandIn != nil {
+				m.standIn = ctx.Entity.StandIn.ImagePath
+			}
 		}
 		return m
 	}
@@ -266,6 +269,7 @@ type widgetMount struct {
 	canEditIdentity bool   // viewer may edit identity fields and rename (Scribe+ or the claimed owner)
 	canChangeImage  bool   // viewer may replace the picture (Scribe+ or the claimed owner)
 	seed            string // the entity as JSON, for a visitor who can't fetch it; "" for members
+	standIn         string // the tag picture (a media id) a page with no picture shows, or ""
 }
 
 // visitorSeed is the entity as a visitor may read it: name, visibility, the
@@ -298,7 +302,10 @@ func visitorSeed(ctx EntityShowRenderContext) string {
 // visitorImagePath is the page picture a visitor's sheet draws as the
 // portrait, the same picture the page shows them everywhere else.
 func visitorImagePath(e *Entity) string {
-	if e.ImagePath == nil {
+	if e.ImagePath == nil || *e.ImagePath == "" {
+		if e.StandIn != nil {
+			return e.StandIn.ImagePath
+		}
 		return ""
 	}
 	return *e.ImagePath
@@ -321,8 +328,18 @@ func foundryLinked(ctx context.Context, campaignID string) bool {
 
 // Render writes the mount div. data-armory-items is true when the
 // items-and-money panel draws on this same page, so the widget can leave its
-// own item list out instead of showing two inventories.
+// own item list out instead of showing two inventories. data-sheet-history
+// is true when this viewer may use the page's sheet history, the Director's
+// access setting; a sheet offers its quick one-step changes only then,
+// because each one lands in that history and the campaign log.
 func (w widgetMount) Render(ctx context.Context, out io.Writer) error {
+	// The Director's "view as player" preview draws the sheet a player who
+	// doesn't own it would get: no GM-only or owner-only boxes, no edits.
+	// The preview only lowers what is shown; a real player's flags come from
+	// their own role above.
+	if layouts.IsViewingAsPlayer(ctx) {
+		w.isGM, w.isOwner, w.canEditIdentity, w.canChangeImage = false, false, false, false
+	}
 	claimedName := w.claimedName
 	if w.claimed && claimedName == "" {
 		claimedName = "a player"
@@ -330,8 +347,8 @@ func (w widgetMount) Render(ctx context.Context, out io.Writer) error {
 	_, err := fmt.Fprintf(
 		out,
 		`<div data-widget="%s" data-entity-id="%s" data-campaign-id="%s" data-is-gm="%t" data-is-owner="%t" data-visibility="%s"`+
-			` data-can-edit-identity="%t" data-can-change-image="%t" data-armory-items="%t" data-foundry-linked="%t"`+
-			` data-claimed="%t" data-claimed-by-me="%t" data-claimed-name="%s"%s></div>`,
+			` data-can-edit-identity="%t" data-can-change-image="%t" data-armory-items="%t" data-foundry-linked="%t" data-sheet-history="%t"`+
+			` data-claimed="%t" data-claimed-by-me="%t" data-claimed-name="%s"%s%s></div>`,
 		templ.EscapeString(w.widget),
 		templ.EscapeString(w.entityID),
 		templ.EscapeString(w.campaignID),
@@ -342,12 +359,23 @@ func (w widgetMount) Render(ctx context.Context, out io.Writer) error {
 		w.canChangeImage,
 		autoPagePanel(ctx),
 		foundryLinked(ctx, w.campaignID),
+		sheetHistoryOn(ctx) && !layouts.IsViewingAsPlayer(ctx),
 		w.claimed,
 		w.claimed && w.isOwner,
 		templ.EscapeString(claimedName),
 		seedAttr(w.seed),
+		standInAttr(w.standIn),
 	)
 	return err
+}
+
+// standInAttr hands a sheet the picture to draw as the portrait of a page
+// with none of its own; the sheet reads it as data-standin-image.
+func standInAttr(mediaID string) string {
+	if mediaID == "" {
+		return ""
+	}
+	return ` data-standin-image="` + templ.EscapeString(mediaID) + `"`
 }
 
 func seedAttr(seed string) string {

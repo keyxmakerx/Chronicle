@@ -199,12 +199,13 @@ func TestAICraftingAdapterWrites(t *testing.T) {
 	ctx := context.Background()
 
 	in := records.CraftRecipeInput{ID: "r1", Name: "Tonic", Method: "steady", Materials: []records.CraftMaterial{{ItemID: "moss", Qty: 2}, {Tag: "liquid", Qty: 1}},
-		ResultID: "potion", ResultQty: 1, Goal: 45, Stat: "might", Cost: 5, Currency: "gp", Who: "learned", Known: []string{"mira"}}
+		ResultID: "potion", ResultQty: 1, Goal: 45, Stat: "might", Cost: 5, Currency: "gp", Who: "learned", Known: []string{"mira"}, Deck: "d1"}
 	if err := a.SaveRecipe(ctx, "camp", craftOwner, in, true); err != nil {
 		t.Fatal(err)
 	}
 	want := crafting.AIRecipe{ID: "r1", Name: "Tonic", Method: "steady", Materials: []crafting.Material{{ItemID: "moss", Qty: 2}, {Tag: "liquid", Qty: 1}},
-		Result: crafting.Result{ItemID: "potion", Qty: 1}, Goal: 45, Stat: "might", Cost: crafting.Cost{Amount: 5, Currency: "gp"}, Who: "learned", Known: []string{"mira"}}
+		Result: crafting.Result{ItemID: "potion", Qty: 1}, Goal: 45, Stat: "might", Cost: crafting.Cost{Amount: 5, Currency: "gp"}, Who: "learned", Known: []string{"mira"},
+		RollDeck: new("d1")}
 	if !reflect.DeepEqual(f.saved, want) || !f.check {
 		t.Errorf("recipe sent %+v check=%v", f.saved, f.check)
 	}

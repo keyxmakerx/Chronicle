@@ -43,6 +43,7 @@ type MediaAPIHandler struct {
 // owns the per-picture rule; a Director gets the plain list.
 type ViewableMediaLister interface {
 	ListViewableMedia(ctx context.Context, campaignID, userID string, hidden []string, page, perPage int) ([]media.MediaFile, int, error)
+	MemberCanOpen(ctx context.Context, file *media.MediaFile, userID string) (bool, error)
 }
 
 // SetViewableMediaLister wires the per-viewer picture list. Called during
@@ -185,6 +186,8 @@ func (h *MediaAPIHandler) resolveRole(c *echo.Context) int {
 
 // apiMediaFileResponse is the API-safe representation of a media file.
 // Includes signed URLs for direct file access when a signer is configured.
+// For a token loop (usage_type "token_loop", mime_type "video/webm") url is the
+// signed /media/loops/:id link; fetching it returns the WebM bytes.
 type apiMediaFileResponse struct {
 	ID           string            `json:"id"`
 	CampaignID   *string           `json:"campaign_id,omitempty"`
@@ -223,7 +226,7 @@ func (h *MediaAPIHandler) toAPIResponse(file *media.MediaFile) apiMediaFileRespo
 
 	// Generate signed URLs if signer is available.
 	if h.signer != nil {
-		resp.URL = h.signer.Sign(file.ID, media.ViewerAPIKey, media.SignedURLTTL)
+		resp.URL = h.signer.SignFile(file, media.ViewerAPIKey, media.SignedURLTTL)
 		resp.Thumbnails = make(map[string]string)
 		for size := range file.ThumbnailPaths {
 			resp.Thumbnails[size] = h.signer.SignThumb(file.ID, size, media.ViewerAPIKey, media.SignedURLTTL)
@@ -232,7 +235,7 @@ func (h *MediaAPIHandler) toAPIResponse(file *media.MediaFile) apiMediaFileRespo
 			resp.ThumbnailURL = thumbURL
 		}
 	} else {
-		resp.URL = "/media/" + file.ID
+		resp.URL = media.UnsignedPath(file)
 		if _, ok := file.ThumbnailPaths["300"]; ok {
 			resp.ThumbnailURL = "/media/" + file.ID + "/thumb/300"
 		}
@@ -351,6 +354,21 @@ func (h *MediaAPIHandler) GetMedia(c *echo.Context) error {
 	if h.hidesCardPicture(c, file) {
 		return apperror.NewNotFound("media file not found")
 	}
+	// A session caller below Director gets a link only to a picture they may
+	// open, as ListMedia lists only those: the link works without a cookie.
+	if key := GetAPIKey(c); key != nil && key.ID == synthKeySessionID && h.resolveRole(c) < int(campaigns.RoleOwner) {
+		if h.viewable == nil {
+			return apperror.NewNotFound("media file not found")
+		}
+		ok, err := h.viewable.MemberCanOpen(ctx, file, key.UserID)
+		if err != nil {
+			slog.Error("api: media access check failed; refusing",
+				slog.String("file_id", file.ID), slog.Any("error", err))
+		}
+		if err != nil || !ok {
+			return apperror.NewNotFound("media file not found")
+		}
+	}
 
 	switch audience := c.QueryParam("audience"); audience {
 	case "":
@@ -435,6 +453,12 @@ func (h *MediaAPIHandler) UploadMedia(c *echo.Context) error {
 	usageType, err := media.ClientUsageType(c.FormValue("usage_type"))
 	if err != nil {
 		return err
+	}
+
+	// A moving token is made and saved by the token maker, which names its page
+	// and answers to the page's own upload rule; a key has no such page here.
+	if usageType == media.UsageTokenLoop {
+		return apperror.NewBadRequest("unsupported usage type")
 	}
 
 	input := media.UploadInput{

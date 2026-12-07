@@ -91,6 +91,7 @@ GET	/admin/diagnostics	site-admin	systems.(*SystemHandler).OperatorDiagnosticsAP
 GET	/admin/diagnostics/workspace	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspace	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/compose	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceCompose	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/parse	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceParse	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
+GET	/admin/diagnostics/workspace/report	site-admin	plugins/admin.(*Handler).DiagnosticsReport	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 POST	/admin/diagnostics/workspace/run	site-admin	plugins/admin.(*Handler).DiagnosticsWorkspaceRun	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 GET	/admin/extensions	site-admin	extensions.(*Handler).ListExtensions	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin
 DELETE	/admin/extensions/:extID	site-admin	extensions.(*Handler).UninstallExtension	plugins/auth.RequireAuth > plugins/auth.RequireSiteAdmin > plugins/auth.RequireReauth
@@ -212,9 +213,12 @@ PUT	/api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/look	none	plugin
 DELETE	/api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/marks	none	plugins/calendar.(*Handler).DeleteMoonMarkAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
 PUT	/api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/marks	none	plugins/calendar.(*Handler).SetMoonMarkAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
 PUT	/api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/mode	none	plugins/calendar.(*Handler).SetMoonModeAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
+POST	/api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/reveals	none	plugins/calendar.(*Handler).AddMoonRevealAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
+DELETE	/api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/reveals/:revealID	none	plugins/calendar.(*Handler).RemoveMoonRevealAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
 POST	/api/notes-app/campaigns/:id/calendars/:calid/recurrence/preview	none	plugins/calendar.(*Handler).PreviewRecurrenceAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/calendars/:calid/rolls	none	plugins/calendar.(*Handler).ListMonthRollsAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 PUT	/api/notes-app/campaigns/:id/calendars/:calid/sun	none	plugins/calendar.(*Handler).SaveSunLookAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
+PUT	/api/notes-app/campaigns/:id/calendars/:calid/today	none	plugins/calendar.(*Handler).SetTodayAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/calendars/:calid/weather/days	none	plugins/calendar.(*Handler).ListDayWeatherAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 PUT	/api/notes-app/campaigns/:id/calendars/:calid/weather/days	none	plugins/calendar.(*Handler).SetDayWeatherAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
 POST	/api/notes-app/campaigns/:id/calendars/:calid/weather/days/clear	none	plugins/calendar.(*Handler).ClearDayWeatherAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
@@ -412,6 +416,7 @@ GET	/api/v1/campaigns/:id/relations/types	session-or-bearer	plugins/syncapi.(*AP
 GET	/api/v1/campaigns/:id/roll-tables	session-or-bearer	plugins/syncapi.(*RollTablesAPIHandler).List	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 POST	/api/v1/campaigns/:id/roll-tables/:tableID/roll	session-or-bearer	plugins/syncapi.(*RollTablesAPIHandler).Roll	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 POST	/api/v1/campaigns/:id/rolls	session-or-bearer	plugins/syncapi.(*APIHandler).ReportRoll	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
+GET	/api/v1/campaigns/:id/rolls/settings	session-or-bearer	plugins/syncapi.(*APIHandler).RollSettings	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 GET	/api/v1/campaigns/:id/stashes/downtime	session-or-bearer	plugins/syncapi.(*StashAPIHandler).Downtime	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequireAddonAPI > plugins/syncapi.RequirePermission
 PUT	/api/v1/campaigns/:id/stashes/downtime	session-or-bearer	plugins/syncapi.(*StashAPIHandler).SetDowntime	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequireAddonAPI > plugins/syncapi.RequirePermission
 POST	/api/v1/campaigns/:id/stashes/give	session-or-bearer	plugins/syncapi.(*StashAPIHandler).Give	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequireAddonAPI > plugins/syncapi.RequirePermission
@@ -443,6 +448,7 @@ GET	/api/v1/campaigns/:id/systems	session-or-bearer	plugins/syncapi.(*APIHandler
 GET	/api/v1/campaigns/:id/systems/:systemId/character-fields	session-or-bearer	plugins/syncapi.(*APIHandler).GetCharacterFields	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 GET	/api/v1/campaigns/:id/systems/:systemId/creature-fields	session-or-bearer	plugins/syncapi.(*APIHandler).GetCreatureFields	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 GET	/api/v1/campaigns/:id/systems/:systemId/item-fields	session-or-bearer	plugins/syncapi.(*APIHandler).GetItemFields	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
+GET	/api/v1/campaigns/:id/systems/:systemId/rules-glossary	session-or-bearer	plugins/syncapi.(*APIHandler).GetRulesGlossary	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 GET	/api/v1/campaigns/:id/tags	session-or-bearer	plugins/syncapi.(*TagAPIHandler).ListTags	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 POST	/api/v1/campaigns/:id/tags	session-or-bearer	plugins/syncapi.(*TagAPIHandler).CreateTag	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
 DELETE	/api/v1/campaigns/:id/tags/:tagId	session-or-bearer	plugins/syncapi.(*TagAPIHandler).DeleteTag	plugins/syncapi.RequireAuthOrAPIKey > plugins/syncapi.RequireKeyOwnerStillOwner > plugins/syncapi.RequireSyncAPIAddon > plugins/syncapi.RateLimit > plugins/syncapi.RequireJSONContentType > plugins/syncapi.WithChangeSource > plugins/syncapi.RequireCampaignMatch > plugins/syncapi.RecordSyncHistory > plugins/syncapi.RequirePermission
@@ -560,6 +566,9 @@ GET	/campaigns/:id/armory/instances/manage	session	plugins/armory.(*Handler).Man
 GET	/campaigns/:id/armory/items/:eid/collections	session	plugins/armory.(*InstanceHandler).ItemCollections	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/armory/items/:eid/look	public-capable	plugins/armory.(*ItemLookHandler).Get	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireViewAccess
 PUT	/campaigns/:id/armory/items/:eid/look	session	plugins/armory.(*ItemLookHandler).Put	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
+GET	/campaigns/:id/armory/maps/:mid/share	session	plugins/armory.(*StashHandler).MapShare	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
+POST	/campaigns/:id/armory/maps/:mid/share	session	plugins/armory.(*StashHandler).SetMapShare	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
+GET	/campaigns/:id/armory/maps/:mid/share-button	session	plugins/armory.(*StashHandler).MapShareButton	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/armory/move	session	plugins/armory.(*StashHandler).MoveDialog	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/campaigns/:id/armory/moves	session	plugins/armory.(*StashHandler).Move	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/campaigns/:id/armory/moves/:mid/approve	session	plugins/armory.(*StashHandler).Approve	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
@@ -658,12 +667,15 @@ PUT	/campaigns/:id/calendars/:calid/moons/:moonID/look	session	plugins/calendar.
 DELETE	/campaigns/:id/calendars/:calid/moons/:moonID/marks	session	plugins/calendar.(*Handler).DeleteMoonMarkAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
 PUT	/campaigns/:id/calendars/:calid/moons/:moonID/marks	session	plugins/calendar.(*Handler).SetMoonMarkAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
 PUT	/campaigns/:id/calendars/:calid/moons/:moonID/mode	session	plugins/calendar.(*Handler).SetMoonModeAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/calendars/:calid/moons/:moonID/reveals	session	plugins/calendar.(*Handler).AddMoonRevealAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
+DELETE	/campaigns/:id/calendars/:calid/moons/:moonID/reveals/:revealID	session	plugins/calendar.(*Handler).RemoveMoonRevealAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireCapability
 POST	/campaigns/:id/calendars/:calid/recurrence/preview	session	plugins/calendar.(*Handler).PreviewRecurrenceAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/calendars/:calid/rolls	session	plugins/calendar.(*Handler).ListMonthRollsAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/calendars/:calid/structure	session	plugins/calendar.(*Handler).StructureEditPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/campaigns/:id/calendars/:calid/structure	session	plugins/calendar.(*Handler).StructureEditApply	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/campaigns/:id/calendars/:calid/structure/preview	session	plugins/calendar.(*Handler).StructureEditPreview	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/calendars/:calid/sun	session	plugins/calendar.(*Handler).SaveSunLookAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
+PUT	/campaigns/:id/calendars/:calid/today	session	plugins/calendar.(*Handler).SetTodayAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/calendars/:calid/view	session	plugins/calendar.(*Handler).CalendarViewPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/calendars/:calid/view	public-capable	plugins/calendar.(*Handler).CalendarViewPage	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/calendars/:calid/weather/days	session	plugins/calendar.(*Handler).ListDayWeatherAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
@@ -776,6 +788,7 @@ POST	/campaigns/:id/crafting/characters/:eid/break-down	session	plugins/crafting
 POST	/campaigns/:id/crafting/characters/:eid/experiment	session	plugins/crafting.(*Handler).Experiment	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/campaigns/:id/crafting/characters/:eid/projects	session	plugins/crafting.(*Handler).StartProject	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/crafting/drops/:eid	session	plugins/crafting.(*Handler).DeleteDrops	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
+GET	/campaigns/:id/crafting/drops/:eid	session	plugins/crafting.(*Handler).PageDrops	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/crafting/drops/:eid	session	plugins/crafting.(*Handler).SaveDrops	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/campaigns/:id/crafting/generate	session	plugins/crafting.(*Handler).Generate	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/crafting/item-block	session	plugins/crafting.(*Handler).ItemBlock	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
@@ -941,6 +954,10 @@ POST	/campaigns/:id/dm-screen/adventures/notes	session	plugins/dmscreen.(*Handle
 GET	/campaigns/:id/dm-screen/adventures/pages	session	plugins/dmscreen.(*Handler).PickPages	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 POST	/campaigns/:id/dm-screen/adventures/pins	session	plugins/dmscreen.(*Handler).PinPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 POST	/campaigns/:id/dm-screen/hide/:eid	session	plugins/dmscreen.(*Handler).UndoReveal	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/dm-screen/level-ups	session	plugins/dmscreen.(*Handler).StartLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/dm-screen/level-ups/:lid/allow	session	plugins/dmscreen.(*Handler).AllowLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/dm-screen/level-ups/:lid/change	session	plugins/dmscreen.(*Handler).ChangeLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/dm-screen/level-ups/:lid/withdraw	session	plugins/dmscreen.(*Handler).WithdrawLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/dm-screen/notes	session	plugins/dmscreen.(*Handler).ShowNote	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 PUT	/campaigns/:id/dm-screen/notes	session	plugins/dmscreen.(*Handler).SaveNote	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 POST	/campaigns/:id/dm-screen/reveal/:eid	session	plugins/dmscreen.(*Handler).Reveal	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
@@ -965,6 +982,9 @@ PUT	/campaigns/:id/entities/:eid/aliases	session	plugins/entities.(*Handler).Set
 GET	/campaigns/:id/entities/:eid/backlinks	public-capable	plugins/entities.(*Handler).BacklinksFragment	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/entities/:eid/claim	session	plugins/entities.(*Handler).ClaimEntity	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 POST	/campaigns/:id/entities/:eid/clone	session	plugins/entities.(*Handler).Clone	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
+GET	/campaigns/:id/entities/:eid/companion	session	plugins/entities.(*Handler).CompanionPanel	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
+PUT	/campaigns/:id/entities/:eid/companion-of	session	plugins/entities.(*Handler).SetCompanionOf	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
+GET	/campaigns/:id/entities/:eid/companion/search	session	plugins/entities.(*Handler).CompanionSearch	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
 PUT	/campaigns/:id/entities/:eid/cover-image	session	plugins/entities.(*Handler).UpdateCoverImageAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
 GET	/campaigns/:id/entities/:eid/edit	session	plugins/entities.(*Handler).EditForm	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 GET	/campaigns/:id/entities/:eid/entry	session	plugins/entities.(*Handler).GetEntry	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
@@ -1034,6 +1054,10 @@ PUT	/campaigns/:id/entities/:eid/rumours/:rid	session	plugins/rumours.(*Handler)
 PUT	/campaigns/:id/entities/:eid/rumours/:rid/belief	session	plugins/rumours.(*Handler).SetBelief	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 PUT	/campaigns/:id/entities/:eid/rumours/:rid/truth	session	plugins/rumours.(*Handler).SetTruth	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/entities/:eid/sheet	session	plugins/entities.(*Handler).Sheet	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware
+GET	/campaigns/:id/entities/:eid/sheet-history	session	plugins/entities.(*Handler).SheetHistory	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
+POST	/campaigns/:id/entities/:eid/sheet-history/:hid/back	session	plugins/entities.(*Handler).SheetBackTo	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
+POST	/campaigns/:id/entities/:eid/sheet-history/:hid/undo	session	plugins/entities.(*Handler).UndoSheetChange	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
+POST	/campaigns/:id/entities/:eid/sheet-history/access	session	plugins/entities.(*Handler).SetSheetHistoryAccess	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/entities/:eid/standing-settings	session	plugins/entities.(*StandingHandler).SetSettings	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/entities/:eid/standing/:subject	session	plugins/entities.(*StandingHandler).Get	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 POST	/campaigns/:id/entities/:eid/standing/:subject/reasons	session	plugins/entities.(*StandingHandler).AddReason	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireCapability
@@ -1135,6 +1159,14 @@ POST	/campaigns/:id/groups/:gid/members	session	plugins/campaigns.(*Handler).Add
 DELETE	/campaigns/:id/groups/:gid/members/:uid	session	plugins/campaigns.(*Handler).RemoveGroupMemberAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/groups/manage	session	plugins/campaigns.(*Handler).GroupsPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/handover-setting	session	plugins/campaigns.(*Handler).UpdateHandoverSettingAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/history	session	plugins/history.(*Handler).Page	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/access	session	plugins/history.(*Handler).Grant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/access/:uid/remove	session	plugins/history.(*Handler).Ungrant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points	session	plugins/history.(*Handler).Make	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points/:sid/back	session	plugins/history.(*Handler).Back	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points/:sid/delete	session	plugins/history.(*Handler).Delete	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/history/save-points/:sid/rename	session	plugins/history.(*Handler).Rename	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/history/status	session	plugins/history.(*Handler).Status	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/homebrew	session	plugins/homebrew.(*Handler).Page	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/asks	session	plugins/homebrew.(*Handler).AsksPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/campaigns/:id/homebrew/asks/:run/roll	session	plugins/homebrew.(*Handler).Roll	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1194,6 +1226,12 @@ DELETE	/campaigns/:id/layout-presets/:pid	session	plugins/entities.(*LayoutPrese
 GET	/campaigns/:id/layout-presets/:pid	session	plugins/entities.(*LayoutPresetHandler).GetAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/layout-presets/:pid	session	plugins/entities.(*LayoutPresetHandler).UpdateAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/campaigns/:id/leave	session	plugins/campaigns.(*Handler).LeaveCampaign	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/level-ups/:lid	session	plugins/dmscreen.(*Handler).ShowLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/level-ups/:lid/later	session	plugins/dmscreen.(*Handler).LaterLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/level-ups/:lid/open	session	plugins/dmscreen.(*Handler).OpenLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/level-ups/:lid/picks	session	plugins/dmscreen.(*Handler).PickLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/level-ups/card	session	plugins/dmscreen.(*Handler).LevelUpCard	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/level-ups/mine	session	plugins/dmscreen.(*Handler).MyLevelUps	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/maps	public-capable	plugins/maps.(*Handler).Index	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/maps	session	plugins/maps.(*Handler).CreateMapAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/maps/:mid	session	plugins/maps.(*Handler).DeleteMapAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
@@ -1318,6 +1356,10 @@ GET	/campaigns/:id/party	public-capable	plugins/entities.(*Handler).PartyBlock	p
 GET	/campaigns/:id/pinned-pages	public-capable	plugins/entities.(*PagePinHandler).Widget	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 DELETE	/campaigns/:id/pinned-pages/everyone/:eid	session	plugins/entities.(*PagePinHandler).UnpinShared	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 DELETE	/campaigns/:id/pinned-pages/mine/:eid	session	plugins/entities.(*PagePinHandler).UnpinOwn	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/player-groups	session	plugins/campaigns.(*Handler).ListPlayerGroupsAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/player-groups	session	plugins/campaigns.(*Handler).CreatePlayerGroupAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+DELETE	/campaigns/:id/player-groups/:gid	session	plugins/campaigns.(*Handler).DeletePlayerGroupAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+PUT	/campaigns/:id/player-groups/:gid	session	plugins/campaigns.(*Handler).UpdatePlayerGroupAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/player-screen	session	plugins/dmscreen.(*Handler).ShowPlayer	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 GET	/campaigns/:id/player-screen/notes	session	plugins/dmscreen.(*Handler).ShowPlayerNote	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 PUT	/campaigns/:id/player-screen/notes	session	plugins/dmscreen.(*Handler).SavePlayerNote	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
@@ -1560,6 +1602,7 @@ DELETE	/media/:fileID	session	plugins/media.(*Handler).Delete	plugins/auth.Requi
 GET	/media/:fileID/info	session	plugins/media.(*Handler).Info	plugins/auth.RequireAuth
 GET	/media/:id	optional-session	plugins/media.(*Handler).Serve	plugins/auth.OptionalAuth > middleware.RateLimit
 GET	/media/:id/thumb/:size	optional-session	plugins/media.(*Handler).ServeThumbnail	plugins/auth.OptionalAuth > middleware.RateLimit
+GET	/media/loops/:id	optional-session	plugins/media.(*Handler).ServeLoop	plugins/auth.OptionalAuth > middleware.RateLimit
 POST	/media/upload	session	plugins/media.(*Handler).Upload	plugins/auth.RequireAuth > middleware.RateLimit > plugins/media.dynamicBodyLimitMiddleware
 GET	/notifications	session	plugins/sessions.(*Handler).ListNotificationsAPI	plugins/auth.RequireAuth
 POST	/notifications/:nid/read	session	plugins/sessions.(*Handler).MarkNotificationReadAPI	plugins/auth.RequireAuth
@@ -1577,22 +1620,38 @@ POST	/rsvp/:token	none	plugins/sessions.(*Handler).ApplyRSVPToken	-
 GET	/rsvp/:token/suggest	none	plugins/sessions.(*Handler).RedeemSuggestToken	-
 POST	/rsvp/:token/suggest	none	plugins/sessions.(*Handler).ApplySuggestToken	-
 GET	/sessions/feed/:token	none	plugins/sessions.(*Handler).GameNightFeedICS	-
-GET	/static/plugins/crafting*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/cutscenes*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/decks*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/encounters*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/entities*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/homebrew*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/maps*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/page_tests*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/pageblocks*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/player_changes*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/quests*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/rolls*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/rumours*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/sessions*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/timeline*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
-GET	/static/plugins/trackers*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/crafting	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/crafting/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/cutscenes	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/cutscenes/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/decks	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/decks/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/encounters	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/encounters/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/entities	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/entities/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/homebrew	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/homebrew/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/maps	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/maps/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/page_tests	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/page_tests/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/pageblocks	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/pageblocks/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/player_changes	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/player_changes/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/quests	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/quests/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/rolls	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/rolls/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/rumours	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/rumours/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/sessions	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/sessions/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/timeline	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/timeline/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/trackers	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/trackers/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/systems/browse	session	plugins/packages.(*OwnerHandler).BrowseSystems	plugins/auth.RequireAuth
 GET	/systems/my-submissions	session	plugins/packages.(*OwnerHandler).MySubmissions	plugins/auth.RequireAuth
 GET	/systems/submit	session	plugins/packages.(*OwnerHandler).SubmitSystemForm	plugins/auth.RequireAuth

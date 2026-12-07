@@ -135,3 +135,57 @@ func TestCharacterPanel_Boxes(t *testing.T) {
 		t.Error("no store: nothing to rearrange")
 	}
 }
+
+// "Read it" opens the item's page, so it is offered only on items whose
+// page the viewer may see: a hidden note never leaks through the link.
+func TestCharacterPanel_ReadIt(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name     string
+		who      Actor
+		hidden   map[string]bool
+		wantRead map[string]bool
+	}{
+		{"player sees both pages", robin, map[string]bool{}, map[string]bool{"i1": true, "z1": true}},
+		{"player, cloak page hidden", robin, map[string]bool{"z1": true}, map[string]bool{"i1": true, "z1": false}},
+		{"gm sees every page", gm, map[string]bool{"z1": true, "i1": true}, map[string]bool{"i1": true, "z1": true}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _ := placesFx()
+			f.svc.(*stashService).Visibility = fakeVis{hidden: tc.hidden}
+			v, err := f.svc.CharacterPanel(ctx, "camp", tc.who, "c2")
+			if err != nil || v == nil {
+				t.Fatalf("%v %v", v, err)
+			}
+			var sb strings.Builder
+			if err := CharacterPanel(v, "tok").Render(ctx, &sb); err != nil {
+				t.Fatal(err)
+			}
+			out := sb.String()
+			if len(v.Items) == 0 {
+				t.Fatal("no items")
+			}
+			// A page hidden from the viewer is never linked, whether or not
+			// the panel lists the item.
+			for id, hid := range tc.hidden {
+				if hid && !tc.who.IsOwner() && strings.Contains(out, `href="/campaigns/camp/entities/`+id+`"`) {
+					t.Errorf("hidden page %s is linked", id)
+				}
+			}
+			for _, it := range v.Items {
+				want, ok := tc.wantRead[it.ItemID]
+				if !ok {
+					continue
+				}
+				if it.CanRead != want {
+					t.Errorf("%s CanRead=%v want %v", it.ItemID, it.CanRead, want)
+				}
+				link := `href="/campaigns/camp/entities/` + it.ItemID + `"`
+				if strings.Contains(out, link) != want {
+					t.Errorf("%s link shown=%v want %v", it.ItemID, !want, want)
+				}
+			}
+		})
+	}
+}

@@ -70,6 +70,15 @@ type View struct {
 	// Conditions is empty when the system declares none; the tab is hidden.
 	Conditions []ConditionView `json:"conditions,omitempty"`
 
+	// LevelUp is the party card's level-up control and fold; nil leaves
+	// them out. Not on the wire, for the same reason as Adventures.
+	LevelUp *LevelUpView `json:"-"`
+
+	// LevelUpPicks are the checked level-ups waiting on the Director, drawn
+	// in the "Waiting on you" block beside the armory's requests. Not on the
+	// wire: the Foundry module reads Requests as it always did.
+	LevelUpPicks []LevelUpWaitingView `json:"-"`
+
 	// Adventures is the Adventures tab, nil when the board is unavailable. It
 	// is not on the wire: the Foundry module has no use for it and the sync
 	// contract stays as it was.
@@ -196,7 +205,20 @@ type HeroView struct {
 	// Level is the sheet's `level` value when the hero has one, so a reader
 	// that is not the screen (the AI's players lookup) can say it. It is read
 	// from the same narrowed values as the meters.
-	Level      string      `json:"level,omitempty"`
+	Level string `json:"level,omitempty"`
+	// ReadyFor is the level this hero is below and so ready for, 0 when the
+	// hero is not below the level-up target. It draws the row's pill and is
+	// not on the wire.
+	ReadyFor int `json:"-"`
+	// OfferedTo and OfferID say this hero has a live level-up, to that level
+	// and with that row id. They draw the "Level N offered" pill and the
+	// hero's "Take it back"; neither is on the wire.
+	OfferedTo int    `json:"-"`
+	OfferID   string `json:"-"`
+	// Took names the extras this hero took at the latest night's level-up,
+	// kept for the Director since the sheet has no field for them. Not on
+	// the wire.
+	Took       []string    `json:"-"`
 	Conditions []string    `json:"conditions,omitempty"`
 	Meters     []MeterView `json:"meters,omitempty"`
 }
@@ -302,6 +324,55 @@ func (r RequestView) path(campaignID, verb string) string {
 		dir = "purchase-requests"
 	}
 	return fmt.Sprintf("/campaigns/%s/armory/%s/%d/%s", campaignID, dir, r.ID, verb)
+}
+
+// LevelUpWaitingView is one hero's checked level-up waiting on the Director:
+// what the player chose, in plain words, and the extras taken.
+type LevelUpWaitingView struct {
+	ID       string
+	HeroID   string
+	HeroName string
+	To       int
+	Chose    []string
+	Extras   []string
+}
+
+// Summary is the row's one plain line. The picks are the table's own words
+// and the extras are named as extras, so the Director can tell a choice of
+// the class from something they handed out themselves.
+func (w LevelUpWaitingView) Summary() string {
+	var b strings.Builder
+	b.WriteString(w.HeroName)
+	if len(w.Chose) > 0 {
+		b.WriteString(" chose " + joinWords(w.Chose))
+	} else {
+		b.WriteString(" is ready")
+	}
+	fmt.Fprintf(&b, " for level %d", w.To)
+	switch len(w.Extras) {
+	case 0:
+	case 1:
+		b.WriteString(", and took the extra " + w.Extras[0])
+	default:
+		b.WriteString(", and took the extras " + joinWords(w.Extras))
+	}
+	return b.String()
+}
+
+// joinWords reads a list as "A", "A and B" or "A, B and C".
+func joinWords(ws []string) string {
+	if len(ws) <= 1 {
+		return strings.Join(ws, "")
+	}
+	return strings.Join(ws[:len(ws)-1], ", ") + " and " + ws[len(ws)-1]
+}
+
+// AllowPath and ChangePath are the DM Screen routes the row's controls use.
+func (w LevelUpWaitingView) AllowPath(campaignID string) string {
+	return fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/allow", campaignID, w.ID)
+}
+func (w LevelUpWaitingView) ChangePath(campaignID string) string {
+	return fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/change", campaignID, w.ID)
 }
 
 // RequestsView is the "Waiting on you" block: the oldest few requests, and

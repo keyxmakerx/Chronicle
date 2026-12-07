@@ -280,3 +280,59 @@ func TestUserRepository_UpdateIsAdmin_LastAdmin_Integration(t *testing.T) {
 		t.Fatalf("revoking the only admin who can sign in: got %v, want ErrLastAdmin", err)
 	}
 }
+
+// TestUserRepository_EmailProven_Integration checks the proof provider
+// sign-in relies on: a new account starts unproven, a proof for its current
+// email sticks, a proof for another address does nothing, and keeping a guest
+// or deleting the account clears it.
+func TestUserRepository_EmailProven_Integration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test requires a database; skipped under -short")
+	}
+	db := openAuthTestDB(t)
+	defer db.Close()
+	ctx := context.Background()
+	repo := NewUserRepository(db)
+
+	userID := authTestUUID(t)
+	email := "proven-int-" + userID + "@example.test"
+	mustAuthExec(t, db, `INSERT INTO users (id, email, display_name, password_hash) VALUES (?, ?, ?, ?)`,
+		userID, email, "Proven Int Test", "x")
+	defer mustAuthExec(t, db, `DELETE FROM users WHERE id = ?`, userID)
+
+	proven := func() bool {
+		t.Helper()
+		u, err := repo.FindByEmail(ctx, email)
+		if err != nil {
+			t.Fatalf("FindByEmail: %v", err)
+		}
+		byID, err := repo.FindByID(ctx, userID)
+		if err != nil || byID.EmailProven != u.EmailProven {
+			t.Fatalf("FindByID disagrees: %+v, %v", byID, err)
+		}
+		return u.EmailProven
+	}
+	if proven() {
+		t.Fatal("a new account starts proven")
+	}
+	if err := repo.MarkEmailProven(ctx, userID, "someone-else@example.test"); err != nil || proven() {
+		t.Fatalf("a proof for another address counted: %v", err)
+	}
+	if err := repo.MarkEmailProven(ctx, userID, email); err != nil || !proven() {
+		t.Fatalf("a proof for the account's email didn't stick: %v", err)
+	}
+
+	// A guest who keeps their account types an address nobody checked.
+	campaignID := authTestUUID(t)
+	mustAuthExec(t, db, `UPDATE users SET guest_campaign_id = ? WHERE id = ?`, campaignID, userID)
+	email = "kept-int-" + userID + "@example.test"
+	if err := repo.KeepGuestAccount(ctx, userID, email, "y"); err != nil {
+		t.Fatalf("KeepGuestAccount: %v", err)
+	}
+	if proven() {
+		t.Fatal("keeping a guest account left a proof standing")
+	}
+	if err := repo.ConfirmEmailChange(ctx, userID, email); err != nil || !proven() {
+		t.Fatalf("a confirmed email change isn't a proof: %v", err)
+	}
+}

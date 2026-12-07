@@ -181,6 +181,16 @@ templ mapShowContent(cc *campaigns.CampaignContext, data MapViewData) {
 					}
 				</div>
 			</div>
+			// "Share with players", owned by the armory (a map is shared by
+			// giving its handout item) and lazy-loaded so this plugin knows
+			// nothing of items. It answers empty when the Armory is off.
+			if data.IsOwner {
+				<span
+					hx-get={ fmt.Sprintf("/campaigns/%s/armory/maps/%s/share-button", data.CampaignID, data.Map.ID) }
+					hx-trigger="load"
+					hx-swap="outerHTML"
+				></span>
+			}
 		</div>
 
 		<!-- The map sits in the campaign's frame (or this map's own pick): a mat
@@ -245,12 +255,14 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		data-pictures-src={ scriptURL("map_pictures.js") }
 		data-annotations-src={ scriptURL("map_annotations.js") }
 		data-shapes-src={ scriptURL("map_shapes.js") }
+		data-roads-src={ scriptURL("map_roads.js") }
 		data-hex-art-src={ scriptURL("map_hex_art.js") }
 		data-hex-look-src={ scriptURL("map_hex_look.js") }
 		data-hexes-src={ scriptURL("map_hexes.js") }
 		data-live-src={ scriptURL("map_live.js") }
 		data-measure-src={ scriptURL("map_measure.js") }
 		data-links-src={ scriptURL("map_links.js") }
+		data-pin-looks-src={ scriptURL("map_pin_looks.js") }
 		data-map-id={ data.Map.ID }
 		data-image-id={ derefStr(data.Map.ImageID) }
 		data-image-url={ mapImageSrc(ctx, data.Map) }
@@ -302,6 +314,7 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		/* Leaflet lifts every svg inside the map to z-index 200, which would put a
 		   pin's shape over its own icon. */
 		.chronicle-marker .mp-pin > svg { z-index: auto; }
+		.mp-pin-dim > svg { opacity: 0.7; }
 		.mp-pin-ico { position: absolute; transform: translate(-50%, -50%); color: #fff; line-height: 1; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.55)); pointer-events: none; }
 		.mp-pin-badge {
 			position: absolute; top: -4px; right: -8px; width: 14px; height: 14px;
@@ -389,6 +402,9 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		.mp-hexpanel .mp-hx-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 		.mp-hexpanel .mp-hx-row input[type="number"] { width: 64px; }
 		.mp-hexpanel .mp-hx-foot { border-top: 1px solid var(--color-border); padding-top: 8px; margin-top: 2px; }
+		.mp-hexpanel .mp-hx-size { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 10px; font-size: 12.5px; }
+		.mp-hexpanel .mp-hx-size input[type="range"] { width: 100%; accent-color: var(--color-accent); }
+		.mp-hexpanel .mp-hx-size > span { grid-column: 2; font-size: 11.5px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 		.mp-hexpanel .mp-hx-off { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--color-border); background: var(--color-card-bg); border-radius: 7px; padding: 5px 10px 5px 8px; font-size: 12.5px; color: var(--color-text-body); transition: background-color 0.12s, color 0.12s, transform 0.08s; }
 		.mp-hexpanel .mp-hx-off:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
 		.mp-hexpanel .mp-hx-off:active { transform: scale(0.98); }
@@ -785,6 +801,7 @@ templ mapControls(data MapViewData) {
 					<button type="button" class="mp-btn" data-shape="step" aria-pressed="false" aria-label="Numbered step"><svg class="mp-hexico mp-shapeico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M11 9l2-1v8"/></svg><span class="mp-tip">Numbered step</span></button>
 					<button type="button" class="mp-btn" data-shape="callout" aria-pressed="false" aria-label="Speech bubble"><svg class="mp-hexico mp-shapeico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="mp-tip">Speech bubble</span></button>
 					<button type="button" class="mp-btn" data-shape="text" aria-pressed="false" aria-label="Text"><i class="fa-solid fa-font" aria-hidden="true"></i><span class="mp-tip">Label</span></button>
+					<button type="button" class="mp-btn" data-shape="road" aria-pressed="false" aria-label="Road"><svg class="mp-hexico mp-shapeico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c3-1 4-6 8-6s5-5 8-6"/><circle cx="4" cy="18" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="20" cy="6" r="1.6"/></svg><span class="mp-tip">Road through places</span></button>
 				</div>
 			</div>
 			<!-- The Shapes palette: the diagram vocabulary (rooms, areas, water,
@@ -974,11 +991,9 @@ templ markerModal(data MapViewData) {
 					<label class="block text-xs font-medium text-fg-body mb-1">Kind</label>
 					<select name="pin_category" id="mk-kind" class="input w-full">
 						<option value="">Other</option>
-						<option value="location">Place</option>
-						<option value="danger">Danger</option>
-						<option value="treasure">Treasure</option>
-						<option value="quest">Quest</option>
-						<option value="note">Note</option>
+						for _, k := range KindDefaults {
+							<option value={ k.ID } data-icon={ k.Icon }>{ k.Label }</option>
+						}
 					</select>
 				</div>
 				<div>

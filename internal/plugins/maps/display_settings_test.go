@@ -228,11 +228,18 @@ func TestMergeDisplaySettings(t *testing.T) {
 		},
 		{
 			name:     "a kind left at its built-in label and colour is not stored",
-			incoming: `{"kinds":{"danger":{"label":"Danger","color":"#dc2626"},"quest":{"label":"Hooks"}}}`,
+			incoming: `{"kinds":{"danger":{"label":"Danger","color":"#991b1b","icon":"fa-ship"},"quest":{"label":"Hooks"}}}`,
 			want:     &DisplaySettings{Kinds: map[string]KindDisplay{"quest": {Label: "Hooks"}}},
 		},
 		{
-			name:     "a sixth kind cannot be added: unknown ids are dropped",
+			name:     "a pin finish is stored; tiny pieces, the default, is not",
+			incoming: `{"pins":{"finish":"metal"}}`,
+			want:     &DisplaySettings{Pins: &PinDisplay{Finish: PinFinishMetal}},
+		},
+		{name: "the default finish stores nothing", incoming: `{"pins":{"finish":"piece"}}`, want: &DisplaySettings{}},
+		{name: "an unknown finish is refused", incoming: `{"pins":{"finish":"chrome"}}`, wantErr: true},
+		{
+			name:     "a new kind cannot be added: unknown ids are dropped",
 			incoming: `{"kinds":{"faction":{"label":"Factions","color":"#123456"}}}`,
 			want:     &DisplaySettings{},
 		},
@@ -321,8 +328,8 @@ func TestResolveDisplay(t *testing.T) {
 		if r.GridType != "none" || r.OpenMode != "whole" || r.DrawWho != "scribes" {
 			t.Errorf("other defaults wrong: %+v", r)
 		}
-		if len(r.Kinds) != 5 {
-			t.Errorf("want the five kinds, got %d", len(r.Kinds))
+		if len(r.Kinds) != len(KindDefaults) || r.PinFinish != PinFinishPiece {
+			t.Errorf("want every kind and tiny pieces, got %d kinds, finish %q", len(r.Kinds), r.PinFinish)
 		}
 	})
 	t.Run("a map follows the campaign frame until it picks its own", func(t *testing.T) {
@@ -358,18 +365,18 @@ func TestResolveDisplay(t *testing.T) {
 		if byID["danger"].Label != "Monsters" || byID["danger"].Color != "#111111" {
 			t.Errorf("danger not applied: %+v", byID["danger"])
 		}
-		if byID["location"].Label != "Towns" || byID["location"].Color != "#2563eb" {
+		if byID["location"].Label != "Towns" || byID["location"].Color != "#1d4ed8" || byID["location"].Icon != "fa-location-dot" {
 			t.Errorf("location should keep its colour: %+v", byID["location"])
 		}
-		if len(r.Kinds) != 5 {
+		if len(r.Kinds) != len(KindDefaults) {
 			t.Errorf("kinds grew to %d", len(r.Kinds))
 		}
 	})
 	t.Run("kind defaults are not mutated by a resolve", func(t *testing.T) {
 		m := &Map{Display: &DisplaySettings{Kinds: map[string]KindDisplay{"note": {Label: "Lore"}}}}
 		ResolveDisplay(m, "")
-		if KindDefaults[4].Label != "Notes" {
-			t.Errorf("shared defaults were mutated: %+v", KindDefaults[4])
+		if def, _ := KindDefault("note"); def.Label != "Notes" {
+			t.Errorf("shared defaults were mutated: %+v", def)
 		}
 	})
 	t.Run("a spot without coordinates opens on the whole map", func(t *testing.T) {

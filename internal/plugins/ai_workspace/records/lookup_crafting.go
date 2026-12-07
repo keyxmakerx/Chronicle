@@ -3,6 +3,8 @@ package records
 import (
 	"fmt"
 	"strings"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
 // Caps that keep the crafting answer inside one lookup's size: the lines
@@ -95,6 +97,13 @@ func craftRules(b *strings.Builder, c *Crafting, director bool) {
 		roll += " (from " + c.System + ")"
 	}
 	b.WriteString(roll + ".")
+	if director && len(c.Decks) > 0 {
+		names := make([]string, len(c.Decks))
+		for i, d := range c.Decks {
+			names[i] = d.Name
+		}
+		b.WriteString(" A recipe's roll can draw a card instead (`draws_from`), from: " + strings.Join(names, ", ") + ".")
+	}
 	if len(c.Tiers) == 3 {
 		b.WriteString(" A harvest's three outcomes: " + strings.Join(c.Tiers, ", ") + ".")
 	}
@@ -155,7 +164,7 @@ func (run *lookupRun) craftOverview(c *Crafting) (LookupAnswer, error) {
 	var lines []string
 	for _, rec := range c.Recipes {
 		in := CraftRecipeInput{Materials: rec.Materials, ResultID: rec.ResultID, ResultQty: rec.ResultQty, Goal: rec.Goal, Stat: rec.Stat,
-			Method: rec.Method, Cost: rec.Cost, Currency: rec.Currency, Who: rec.Who, Known: rec.Known}
+			Method: rec.Method, Cost: rec.Cost, Currency: rec.Currency, Who: rec.Who, Known: rec.Known, Deck: rec.Deck}
 		l := rec.Name
 		if rec.Draft {
 			l += " (a draft)"
@@ -450,4 +459,24 @@ func (run *lookupRun) craftLooks() (LookupAnswer, error) {
 	ans.Chip = "Item looks · " + plural(len(list), "look", "looks")
 	ans.Text = b.String()
 	return ans, nil
+}
+
+// pageDropsText is a page's drop list under its text, for a Director, as
+// the drops block that changes it, so an AI reading a creature sees what it
+// leaves and can send it back changed. A page with no list, crafting off, or
+// drop lists that can't be read add nothing.
+func (run *lookupRun) pageDropsText(e *entities.Entity) string {
+	if !run.director() || run.l.Crafting == nil {
+		return ""
+	}
+	c, err := run.l.Crafting.Read(run.ctx, run.campaignID, run.a)
+	if err != nil || c == nil || c.Off || c.DropsOff {
+		return ""
+	}
+	for _, d := range c.Drops {
+		if d.PageID == e.ID {
+			return "\n\n### Drop list\n\nWhat " + e.Name + " leaves in the party's spoils tray when a fight ends with it down; heroes take it into their packs or harvest it with a test. Send it back changed with `action: update`.\n\n```\n" + dropsBlock(c, d) + "```\n"
+		}
+	}
+	return ""
 }

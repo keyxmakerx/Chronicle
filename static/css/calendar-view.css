@@ -1313,7 +1313,7 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 /* Looking writes nothing: the event's own edit controls, adding and linking, and the moons' director controls wait for Edit. */
 .cal-v5 .cal.decked:not(.editing) [data-add-event], .cal-v5 .cal.decked:not(.editing) [data-roll-one], .cal-v5 .cal.decked:not(.editing) .evp .efoot,
 .cal-v5 .cal.decked:not(.editing) .evp .occ, .cal-v5 .cal.decked:not(.editing) [data-evp-link-open], .cal-v5 .cal.decked:not(.editing) [data-evp-unlink],
-.cal-v5 .cal.decked:not(.editing) .mvdm, .cal-v5 .cal.decked:not(.editing) .mvshow, .cal-v5 .cal.decked:not(.editing) .mvclean{display:none}
+.cal-v5 .cal.decked:not(.editing) .mvdm, .cal-v5 .cal.decked:not(.editing) .mvshow, .cal-v5 .cal.decked:not(.editing) .mvrv, .cal-v5 .cal.decked:not(.editing) .mvclean{display:none}
 .cal-v5 .echange{display:none;align-items:center;gap:7px;margin:4px 18px 16px;font:600 12.5px/1 var(--sans);color:var(--ink2)}
 .cal-v5 .echange:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .cal-v5 .cal.decked:not(.editing):not(.pv) .echange{display:inline-flex}
@@ -2226,12 +2226,14 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .myday.edit .fld input{height:30px;background:var(--paper);font-size:12.5px}
 .cal-v5 .myday.edit .gprow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 /* My hours: the same week every week, or two weeks taking turns. */
-.cal-v5 .plalt{display:flex;width:max-content;margin:4px 0 2px}
+.cal-v5 .plalt{display:flex;flex-wrap:wrap;max-width:100%;width:max-content;margin:4px 0 2px}
+.cal-v5 .plskip{display:flex;width:max-content;margin:8px 0 0}
+.cal-v5 .plnext{margin-top:4px}
 .cal-v5 .plwk{margin:14px 0 6px;font:600 12px/1.3 var(--sans);color:var(--ink)}
 /* The era ribbon's segments are also .rseg; its bar must not cover the
    planner's tab and paint buttons and swallow their presses. */
-.cal-v5 .rseg.fvtabs, .cal-v5 .rseg.pltools, .cal-v5 .rseg.plalt{height:auto}
-.cal-v5 .rseg.fvtabs::before, .cal-v5 .rseg.pltools::before, .cal-v5 .rseg.plalt::before{content:none}
+.cal-v5 .rseg.fvtabs, .cal-v5 .rseg.pltools, .cal-v5 .rseg.plalt, .cal-v5 .rseg.plskip{height:auto}
+.cal-v5 .rseg.fvtabs::before, .cal-v5 .rseg.pltools::before, .cal-v5 .rseg.plalt::before, .cal-v5 .rseg.plskip::before{content:none}
 
 /* "Waiting on you": a gold count beside Who's free, shown only while the
    member owes the table an answer, opening a short list under it. */
@@ -2441,6 +2443,40 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .mvwords[open] summary{margin-bottom:6px}
 .cal-v5 .mvwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:8px 0}
 .cal-v5 .msil.dim{opacity:.45}
+/* The days players see a hidden moon: its list in the moon's panel, a line under each revealed day (Director only), and painting days on the grid. */
+.cal-v5 .mvrv{margin-top:6px;display:flex;flex-direction:column;gap:6px}
+.cal-v5 .mvrv.busy{opacity:.6;pointer-events:none}
+.cal-v5 .rvlist{display:flex;flex-direction:column}
+.cal-v5 .rvrow{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:48px;border-top:1px solid var(--hair2);font:500 12.5px/1.3 var(--sans);color:var(--ink)}
+.cal-v5 .rvrow:first-child{border-top:0}
+.cal-v5 .rvrow>i{font-size:12px;text-align:center;color:var(--ink2)}
+.cal-v5 .rvt{min-width:0;overflow-wrap:anywhere}
+.cal-v5 .rvt small{display:block;margin-top:2px;font:500 11px/1.3 var(--sans);color:var(--mut)}
+.cal-v5 .rvadd{display:flex;flex-wrap:wrap;gap:0 16px}
+.cal-v5 .rvadd .qword{min-height:32px;padding:0 2px}
+.cal-v5 .rvform{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--shape-r-ctl,10px);background:var(--paper2);box-shadow:inset 0 0 0 1px var(--hair)}
+.cal-v5 .rvdate{display:grid;grid-template-columns:40px minmax(0,1fr) 56px 76px;gap:6px;align-items:center}
+.cal-v5 .rvl{font:600 11px/1 var(--sans);color:var(--mut)}
+.cal-v5 .rvdate select,.cal-v5 .rvdate input,.cal-v5 .rvform .fld input{height:32px;min-width:0;padding:0 8px;border:1px solid var(--edge);border-radius:var(--shape-r-ctl,9px);background:var(--paper);color:var(--ink);font:500 12.5px/1 var(--sans)}
+.cal-v5 .rvdate select:focus-visible,.cal-v5 .rvdate input:focus-visible,.cal-v5 .rvform .fld input:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
+.cal-v5 .rvgo{display:flex;justify-content:flex-end;align-items:center;gap:12px}
+.cal-v5 .rvpick{display:flex;flex-direction:column;max-height:190px;overflow-y:auto;overscroll-behavior:contain}
+.cal-v5 .rvev{display:flex;justify-content:space-between;align-items:baseline;gap:10px;min-height:36px;padding:6px 8px;border:0;border-radius:8px;background:none;text-align:left;font:500 12.5px/1.3 var(--sans);color:var(--ink);cursor:pointer}
+.cal-v5 .rvev small{flex:none;font:500 11px/1.3 var(--sans);color:var(--mut)}
+.cal-v5 .rvev:hover{background:var(--hair2)}
+.cal-v5 .rvev:focus-visible{outline:1.5px solid var(--ink);outline-offset:-1.5px}
+.cal-v5 .day .rvline{position:absolute;left:0;right:0;height:3px;z-index:1;background:var(--rvl);pointer-events:none}
+.cal-v5 .rvbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 8px;padding:8px 12px;border-radius:var(--shape-r-ctl,10px);border:1px solid color-mix(in srgb,var(--rvc) 55%,transparent);background:color-mix(in srgb,var(--rvc) 14%,var(--paper));font:500 12.5px/1.3 var(--sans);color:var(--ink2)}
+.cal-v5 .rvbar b{font-weight:650;color:var(--ink)}
+.cal-v5 .rvdot{width:16px;height:16px;border-radius:50%;flex:none;background:var(--rvc)}
+.cal-v5 .rvsay{flex:1 1 220px;min-width:0}
+.cal-v5 .rvend{display:flex;align-items:center;gap:12px;margin-left:auto}
+/* The count never changes the bar's height, or the grid would move under a drag. */
+.cal-v5 .rvn{min-width:8.5em;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.cal-v5 .cal.rvpainting .stage{cursor:cell;touch-action:none;-webkit-user-select:none;user-select:none}
+.cal-v5 .cal.rvpainting .day.rvp{background:color-mix(in srgb,var(--rvc) 17%,transparent)}
+.cal-v5 .cal.rvpainting .day:focus-visible{box-shadow:inset 0 0 0 2px var(--rvc);border-radius:10px}
+@media (pointer:coarse){.cal-v5 .rvadd .qword,.cal-v5 .rvrow .mvact,.cal-v5 .rvev{min-height:44px}.cal-v5 .rvrow .mvact{min-width:44px}}
 .cal-v5 .gframe .sil.gone .dg{stroke:var(--gtx2)}
 /* ── The sky's menu: the owner's hand controls for the sky's look. It slides down out of the sky's lower edge (or the card's top when the sky is folded) and floats over the calendar; a tray lifts from the chosen body. ── */
 .cal-v5 .skyrail{position:absolute;left:0;right:0;top:0;z-index:46;overflow:hidden;padding:0 10px 18px;pointer-events:none}

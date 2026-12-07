@@ -11,9 +11,11 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/plugins/audit"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // EntityGate is the narrow cross-plugin seam the tags widget uses to honor
@@ -105,8 +107,18 @@ func (h *Handler) ListTags(c *echo.Context) error {
 	if tags == nil {
 		tags = []Tag{}
 	}
+	withPictureLinks(middleware.MediaContext(c), tags)
 
 	return c.JSON(http.StatusOK, tags)
+}
+
+// withPictureLinks gives each tag with a picture its link for this reader.
+func withPictureLinks(ctx context.Context, tags []Tag) {
+	for i := range tags {
+		if tags[i].ImagePath != "" {
+			tags[i].ImageURL = layouts.MediaURL(ctx, tags[i].ImagePath)
+		}
+	}
 }
 
 // FirstPaint is what the tag picker would fetch on load (every tag the viewer
@@ -127,6 +139,8 @@ func (h *Handler) FirstPaint(ctx context.Context, cc *campaigns.CampaignContext,
 	if mine == nil {
 		mine = []Tag{}
 	}
+	withPictureLinks(ctx, all)
+	withPictureLinks(ctx, mine)
 	return all, mine, nil
 }
 
@@ -199,15 +213,18 @@ func (h *Handler) UpdateTag(c *echo.Context) error {
 	}
 
 	tag, err := h.service.Update(c.Request().Context(), tagID, UpdateTagInput{
-		Name:   req.Name,
-		Color:  req.Color,
-		DmOnly: dmOnly,
+		Name:      req.Name,
+		Color:     req.Color,
+		DmOnly:    dmOnly,
+		ImagePath: req.ImagePath,
 	})
 	if err != nil {
 		return err
 	}
+	one := []Tag{*tag}
+	withPictureLinks(middleware.MediaContext(c), one)
 
-	return c.JSON(http.StatusOK, tag)
+	return c.JSON(http.StatusOK, one[0])
 }
 
 // DeleteTag removes a tag from the campaign (DELETE /campaigns/:id/tags/:tagId).
@@ -246,6 +263,7 @@ func (h *Handler) DeleteTag(c *echo.Context) error {
 // IDs (PUT /campaigns/:id/entities/:eid/tags). Accepts a JSON body with a
 // "tagIds" array. This is an idempotent replacement operation: the entity
 // will have exactly the tags specified, with old ones removed and new ones added.
+// The ids' order is kept: the picker sends the chips as they are arranged.
 func (h *Handler) SetEntityTags(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -268,7 +286,7 @@ func (h *Handler) SetEntityTags(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid JSON body")
 	}
 
-	if err := h.service.SetEntityTagsVisible(c.Request().Context(), entityID, cc.Campaign.ID, req.TagIDs, canSeeDmOnly(cc)); err != nil {
+	if err := h.service.SetEntityTagsOrdered(c.Request().Context(), entityID, cc.Campaign.ID, req.TagIDs, canSeeDmOnly(cc)); err != nil {
 		return err
 	}
 
@@ -280,6 +298,7 @@ func (h *Handler) SetEntityTags(c *echo.Context) error {
 	if tags == nil {
 		tags = []Tag{}
 	}
+	withPictureLinks(middleware.MediaContext(c), tags)
 
 	return c.JSON(http.StatusOK, tags)
 }
@@ -334,6 +353,7 @@ func (h *Handler) GetEntityTags(c *echo.Context) error {
 	if tags == nil {
 		tags = []Tag{}
 	}
+	withPictureLinks(middleware.MediaContext(c), tags)
 
 	return c.JSON(http.StatusOK, tags)
 }

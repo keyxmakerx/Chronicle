@@ -31,6 +31,9 @@ type CalendarsListData struct {
 	// the URL, so a crafted link can't make the page announce arbitrary text.
 	JustCreated   string
 	NewCalendarID string
+	// CreatedNote is a fixed sentence about the calendar just made (never
+	// text from the URL), set when ?note= names a known case.
+	CreatedNote string
 	// OpenWizard is the wizard step the page opens on load (?wizard=), so a
 	// link can land on a step without the step's bare dialog becoming the
 	// whole page. Only known steps, and only for the owner; "" otherwise.
@@ -99,6 +102,9 @@ func (h *Handler) Index(c *echo.Context) error {
 		for _, cal := range full {
 			if cal.ID == newID {
 				data.JustCreated, data.NewCalendarID = cal.Name, cal.ID
+				if c.QueryParam("note") == "reveals" {
+					data.CreatedNote = "The hidden moon's reveal days could not be added. Add them from the moon's panel while editing the calendar."
+				}
 				break
 			}
 		}

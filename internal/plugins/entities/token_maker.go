@@ -1,20 +1,83 @@
 package entities
 
+import "strings"
+
 // showsTokenMaker reports whether a page's picture offers "Make token": the
-// page has a picture to start from, and its type (or the page itself)
-// declares the token field, so the token lands where the hover card and the
-// Foundry module look for it rather than in a field no one sees. Whether the
-// viewer may edit is the caller's check.
+// page has a picture to start from and takes a token (takesToken). Whether
+// the viewer may edit is the caller's check.
 func showsTokenMaker(entityType *EntityType, entity *Entity) bool {
 	if entity == nil || entity.ImagePath == nil || *entity.ImagePath == "" {
 		return false
 	}
+	return takesToken(entityType, entity)
+}
+
+// takesToken reports whether a page keeps a map token: its type or the page
+// itself declares the token field, or it is a character or creature page of
+// any type, so an NPC made on a plain category gets a token too. The token
+// keys live in fields_data where the hover card and the Foundry module read
+// them whether or not a field is declared. A Director who hid the token field
+// on the page has said no.
+func takesToken(entityType *EntityType, entity *Entity) bool {
 	var typeFields []FieldDefinition
 	if entityType != nil {
 		typeFields = entityType.Fields
 	}
-	for _, fd := range MergeFields(typeFields, entity.FieldOverrides) {
+	var overrides *FieldOverrides
+	if entity != nil {
+		overrides = entity.FieldOverrides
+	}
+	for _, fd := range MergeFields(typeFields, overrides) {
 		if fd.Key == TokenFieldKey {
+			return true
+		}
+	}
+	if overrides != nil {
+		for _, k := range overrides.Hidden {
+			if k == TokenFieldKey {
+				return false
+			}
+		}
+	}
+	return isTokenCategory(entityType)
+}
+
+// isTokenCategory reports whether a category's pages are characters or
+// creatures: one a player may claim, a system's character or creature preset,
+// or a category named for characters, NPCs or creatures. A DM-only NPC
+// category counts, as its pages stand on the map too.
+func isTokenCategory(et *EntityType) bool {
+	if et == nil {
+		return false
+	}
+	if isClaimableType(et) {
+		return true
+	}
+	if et.PresetCategory != nil && (*et.PresetCategory == "character" || *et.PresetCategory == "creature") {
+		return true
+	}
+	slug := strings.ToLower(et.Slug)
+	for _, w := range []string{"character", "npc", "creature", "monster"} {
+		if slug == w || slug == w+"s" || strings.HasSuffix(slug, "-"+w) || strings.HasSuffix(slug, "-"+w+"s") {
+			return true
+		}
+	}
+	return false
+}
+
+// heroStageSubtitle is the line under the name on the Hero stage's card: the
+// page's type, so a director dressing a creature sees which kind it is.
+func heroStageSubtitle(entityType *EntityType) string {
+	if entityType == nil {
+		return ""
+	}
+	return entityType.Name
+}
+
+// declaresField reports whether a field list has the key.
+func declaresField(defs []FieldDefinition, key string) bool {
+	for _, d := range defs {
+		if d.Key == key {
 			return true
 		}
 	}

@@ -119,9 +119,13 @@ func (a *armoryStashDirectoryAdapter) types(ctx context.Context, campaignID stri
 	for _, id := range ti.charIDs {
 		ti.character[id] = true
 	}
+	// itemIDs are the categories to list (a listing brings their
+	// sub-categories along); item is everything that listing can return.
 	for _, et := range entities.ItemTypes(all) {
-		ti.item[et.ID] = true
 		ti.itemIDs = append(ti.itemIDs, et.ID)
+	}
+	for _, id := range entities.ItemFamilyTypeIDs(all) {
+		ti.item[id] = true
 	}
 	for _, et := range all {
 		ti.money[et.ID], ti.moneyName[et.ID] = moneyField(et.Fields)
@@ -277,10 +281,9 @@ func (a *armoryStashDirectoryAdapter) OwnedCharacterIDs(ctx context.Context, cam
 
 // armoryCharacterActorAdapter implements armory.BuyerAccessChecker for moves:
 // a user may act as a character they have claimed, or when they are Owner or
-// Scribe, or when the entity's own permissions grant them edit. It differs
-// from armoryBuyerAccessAdapter, which needs edit access alone and so refuses
-// a player on their own claimed character whenever the character is simply
-// visible to everyone.
+// Scribe, or when the entity's own permissions grant them edit. Edit access
+// alone would refuse a player on their own claimed character whenever the
+// character is simply visible to everyone.
 type armoryCharacterActorAdapter struct {
 	svc entities.EntityService
 }

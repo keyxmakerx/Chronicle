@@ -62,11 +62,15 @@ type MediaRepository interface {
 	// Used for storage quota enforcement at upload time.
 	GetCampaignUsage(ctx context.Context, campaignID string) (totalBytes int64, fileCount int, err error)
 
-	// GetUserNoteImageUsage returns the bytes and file count of the note
-	// pictures a user uploaded into a campaign, bound to a note or not. Bound
-	// ones are never swept and the owner cannot list them, so this is the only
-	// place their total is bounded.
-	GetUserNoteImageUsage(ctx context.Context, campaignID, userID string) (totalBytes int64, fileCount int, err error)
+	// GetUserUsageOfKind returns the bytes and file count of the files of one
+	// usage type a user uploaded into a campaign. The owner cannot list note
+	// pictures, and bound ones are never swept, so this bounds their total.
+	GetUserUsageOfKind(ctx context.Context, campaignID, userID, usageType string) (totalBytes int64, fileCount int, err error)
+
+	// GetUserSpareTokenLoopUsage returns the bytes and count of the moving
+	// tokens a user uploaded into a campaign since `since` that no page names
+	// now: the clips a remake left behind, which nobody else can remove.
+	GetUserSpareTokenLoopUsage(ctx context.Context, campaignID, userID string, since time.Time) (totalBytes int64, fileCount int, err error)
 
 	// GetUserCampaignlessUsage returns the total bytes and file count for a
 	// user's uploads that carry no campaign_id (avatars, and any
@@ -224,14 +228,14 @@ func (r *mediaRepository) FindByContentHash(ctx context.Context, campaignID, has
 	                 c.is_public
 	          FROM media_files m
 	          LEFT JOIN campaigns c ON m.campaign_id = c.id
-	          WHERE m.campaign_id = ? AND m.content_hash = ? AND m.usage_type NOT IN (?, ?)
+	          WHERE m.campaign_id = ? AND m.content_hash = ? AND m.usage_type NOT IN (?, ?, ?)
 	            AND m.deleted_at IS NULL
 	          LIMIT 1`
 
 	file := &MediaFile{}
 	var thumbJSON string
 	var contentHash sql.NullString
-	err := r.db.QueryRowContext(ctx, query, campaignID, hash, UsageNoteImage, UsagePageFile).Scan(
+	err := r.db.QueryRowContext(ctx, query, campaignID, hash, UsageNoteImage, UsagePageFile, UsageTokenLoop).Scan(
 		&file.ID, &file.CampaignID, &file.UploadedBy,
 		&file.Filename, &file.OriginalName, &file.MimeType,
 		&file.FileSize, &contentHash, &file.UsageType, &thumbJSON,
@@ -325,9 +329,10 @@ func (r *mediaRepository) Delete(ctx context.Context, id string) error {
 }
 
 // ListByCampaign returns media files for a campaign with pagination. Note
-// pictures and page files are left out: this feeds the media browser, the
-// picker, the sync API and the campaign export, none of which may name a file
-// that only its note's or page's readers can open.
+// pictures, page files and token loops are left out: this feeds the media
+// browser, the picker, the sync API and the campaign export, none of which may
+// name a file that only its note's or page's readers can open, or a video as a
+// picture.
 // Pictures in the campaign Trash are left out too.
 func (r *mediaRepository) ListByCampaign(ctx context.Context, campaignID string, limit, offset int) ([]MediaFile, int, error) {
 	return r.ListByCampaignExcluding(ctx, campaignID, nil, limit, offset)
@@ -337,8 +342,8 @@ func (r *mediaRepository) ListByCampaign(ctx context.Context, campaignID string,
 // part of both the count and the page query; filtering a fetched page instead
 // would leave short pages and a wrong total.
 func (r *mediaRepository) ListByCampaignExcluding(ctx context.Context, campaignID string, excludeIDs []string, limit, offset int) ([]MediaFile, int, error) {
-	where := `campaign_id = ? AND usage_type NOT IN (?, ?) AND deleted_at IS NULL`
-	args := []any{campaignID, UsageNoteImage, UsagePageFile}
+	where := `campaign_id = ? AND usage_type NOT IN (?, ?, ?) AND deleted_at IS NULL`
+	args := []any{campaignID, UsageNoteImage, UsagePageFile, UsageTokenLoop}
 	if len(excludeIDs) > 0 {
 		where += ` AND id NOT IN (?` + strings.Repeat(`,?`, len(excludeIDs)-1) + `)`
 		for _, id := range excludeIDs {
@@ -491,19 +496,37 @@ func (r *mediaRepository) GetCampaignUsage(ctx context.Context, campaignID strin
 	return totalBytes, fileCount, nil
 }
 
-// GetUserNoteImageUsage counts one uploader's note pictures in one campaign.
-// Every row counts, bound or not, so a member cannot dodge the cap by saving
-// each picture into a note.
-func (r *mediaRepository) GetUserNoteImageUsage(ctx context.Context, campaignID, userID string) (int64, int, error) {
+// GetUserUsageOfKind counts one uploader's files of one usage type in one
+// campaign. Every row counts, in use or not, so a member cannot dodge a cap by
+// saving each file somewhere.
+func (r *mediaRepository) GetUserUsageOfKind(ctx context.Context, campaignID, userID, usageType string) (int64, int, error) {
 	var totalBytes int64
 	var fileCount int
 	err := r.db.QueryRowContext(ctx,
 		`SELECT COUNT(*), COALESCE(SUM(file_size), 0) FROM media_files
 		 WHERE campaign_id = ? AND uploaded_by = ? AND usage_type = ?`,
-		campaignID, userID, UsageNoteImage,
+		campaignID, userID, usageType,
 	).Scan(&fileCount, &totalBytes)
 	if err != nil {
-		return 0, 0, fmt.Errorf("querying note picture usage: %w", err)
+		return 0, 0, fmt.Errorf("querying %s usage: %w", usageType, err)
+	}
+	return totalBytes, fileCount, nil
+}
+
+// GetUserSpareTokenLoopUsage counts one uploader's recent moving tokens that
+// no page of the campaign names in its token_loop field.
+func (r *mediaRepository) GetUserSpareTokenLoopUsage(ctx context.Context, campaignID, userID string, since time.Time) (int64, int, error) {
+	var totalBytes int64
+	var fileCount int
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*), COALESCE(SUM(m.file_size), 0) FROM media_files m
+		 WHERE m.campaign_id = ? AND m.uploaded_by = ? AND m.usage_type = ? AND m.created_at >= ?
+		   AND NOT EXISTS (SELECT 1 FROM entities e WHERE e.campaign_id = m.campaign_id
+		                   AND JSON_UNQUOTE(JSON_EXTRACT(e.fields_data, '$.token_loop')) = m.id)`,
+		campaignID, userID, UsageTokenLoop, since.UTC(),
+	).Scan(&fileCount, &totalBytes)
+	if err != nil {
+		return 0, 0, fmt.Errorf("querying spare moving token usage: %w", err)
 	}
 	return totalBytes, fileCount, nil
 }
@@ -554,6 +577,18 @@ func (r *mediaRepository) ListAllFilenames(ctx context.Context) (map[string]bool
 	return known, rows.Err()
 }
 
+// tokenRefMatch is the FindReferences arm for the token keys of a page's
+// fields_data: each holds a bare media id, so an exact match is enough. A page
+// that uses a file as its token still, moving token, framed picture or the
+// token's own picture, or a picture of one of its looks for a state, is a page
+// that shows it, so the file follows that page's visibility.
+const tokenRefMatch = `JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')) = ?
+	                 OR JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_image')) = ?
+	                 OR JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.framed_image')) = ?
+	                 OR JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_source')) = ?
+	                 OR JSON_CONTAINS(JSON_EXTRACT(fields_data, '$.token_looks[*].token_image'), JSON_QUOTE(?))
+	                 OR JSON_CONTAINS(JSON_EXTRACT(fields_data, '$.token_looks[*].token_source'), JSON_QUOTE(?))`
+
 // FindReferences returns entities that reference the given media file.
 // Checks entity image_path AND cover_image_path (direct references) and
 // entry_html (embedded in editor).
@@ -589,12 +624,17 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 	          SELECT id, name, slug, 'content' AS ref_type
 	          FROM entities
 	          WHERE campaign_id = ? AND entry_html LIKE CONCAT('%/media/', ?, '%')
+	          UNION
+	          SELECT id, name, slug, 'image' AS ref_type
+	          FROM entities
+	          WHERE campaign_id = ? AND (`+tokenRefMatch+`)
 	          ORDER BY name`
 
 	rows, err := r.db.QueryContext(ctx, query,
 		campaignID, mediaID, mediaID,
 		campaignID, mediaID, mediaID,
-		campaignID, mediaID)
+		campaignID, mediaID,
+		campaignID, mediaID, mediaID, mediaID, mediaID, mediaID, mediaID)
 	if err != nil {
 		return nil, fmt.Errorf("finding media references: %w", err)
 	}
@@ -615,10 +655,20 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 // once, so a filtered picture list costs one query instead of one per file.
 func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(image_path, ''), COALESCE(cover_image_path, ''),
-	                 CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END
+	                 CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END,
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')), ''),
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_image')), ''),
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.framed_image')), ''),
+	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_source')), ''),
+	                 COALESCE(JSON_EXTRACT(fields_data, '$.token_looks'), '')
 	          FROM entities
 	          WHERE campaign_id = ? AND (COALESCE(image_path, '') <> '' OR COALESCE(cover_image_path, '') <> ''
-	                OR entry_html LIKE '%/media/%')`, campaignID)
+	                OR entry_html LIKE '%/media/%'
+	                OR JSON_EXTRACT(fields_data, '$.token_loop') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.token_image') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.framed_image') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.token_source') IS NOT NULL
+	                OR JSON_EXTRACT(fields_data, '$.token_looks') IS NOT NULL)`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("reading media references: %w", err)
 	}
@@ -626,7 +676,7 @@ func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID st
 	var srcs []mediaRefSource
 	for rows.Next() {
 		var s mediaRefSource
-		if err := rows.Scan(&s.EntityID, &s.ImagePath, &s.CoverImagePath, &s.EntryHTML); err != nil {
+		if err := rows.Scan(&s.EntityID, &s.ImagePath, &s.CoverImagePath, &s.EntryHTML, &s.TokenLoop, &s.TokenImage, &s.FramedImage, &s.TokenSource, &s.TokenLooks); err != nil {
 			return nil, fmt.Errorf("scanning media reference: %w", err)
 		}
 		srcs = append(srcs, s)

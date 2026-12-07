@@ -46,7 +46,7 @@ type TagKind struct {
 func (TagKind) Name() string  { return "tag" }
 func (TagKind) Label() string { return "Tag" }
 func (TagKind) Doc() string {
-	return "A tag the campaign puts on pages, matched by `name` (\"Trade Hub\" finds the tag trade-hub). Keys: `color` (#RRGGBB, or \"\" to follow the campaign's Tags and marks colour; a tag with no colour of its own follows it, and a new tag without `color` starts that way), `dm_only` (true hides the tag and its filter from players), `rename_to`. Putting a tag on or off a page is done on the page block with `tags:`, which makes missing tags itself; use this kind to tidy the tags themselves. Removing a tag takes it off every page that carries it, and only the owner or a co-DM may change tags. Ask `what: tags` to see the tags and how many pages carry each.\n\n```\n---\nkind: tag\nname: Gods\ncolor: \"#8b5cf6\"\ndm_only: false\n---\n```\n\n```\n---\nkind: tag\naction: update\nname: Gods\nrename_to: Deities\n---\n```"
+	return "A tag the campaign puts on pages, matched by `name` (\"Trade Hub\" finds the tag trade-hub). Keys: `color` (#RRGGBB, or \"\" to follow the campaign's Tags and marks colour; a tag with no colour of its own follows it, and a new tag without `color` starts that way), `dm_only` (true hides the tag and its filter from players), `rename_to`. Putting a tag on or off a page is done on the page block with `tags:`, which makes missing tags itself and keeps the order you list them in: a page with no picture of its own shows the picture of its first tag that has one (`what: tags` says which tags have a picture), so reorder a page's `tags:` to change it. Use this kind to tidy the tags themselves. Removing a tag takes it off every page that carries it, and only the owner or a co-DM may change tags. Ask `what: tags` to see the tags and how many pages carry each.\n\n```\n---\nkind: tag\nname: Gods\ncolor: \"#8b5cf6\"\ndm_only: false\n---\n```\n\n```\n---\nkind: tag\naction: update\nname: Gods\nrename_to: Deities\n---\n```"
 }
 
 // find is the campaign tag the record names, or nil.
@@ -353,6 +353,9 @@ func (run *lookupRun) tagsLookup() (LookupAnswer, error) {
 		}
 		if t.DmOnly {
 			line += ", Directors only"
+		}
+		if t.ImagePath != "" {
+			line += ", has a picture"
 		}
 		if counted {
 			line += ", " + pageCountText(counts[t.ID])

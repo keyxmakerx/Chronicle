@@ -76,7 +76,7 @@ test('the owner opens a page: three dots beside Edit page, a copy, and Delete pa
   await menu.waitFor({ state: 'visible' });
   const rows = await menu.getByRole('menuitem').allInnerTexts();
   assert.deepEqual(rows.map((r) => r.replace(/\s+/g, ' ').trim()),
-    ['Make a copy', 'Page history Earlier versions', 'Move under another page', 'Delete page Goes to Trash']);
+    ['Make a copy', 'History Earlier versions, and a way back', 'Move under another page', 'Delete page Goes to Trash']);
   assert.equal(await dots.getAttribute('aria-expanded'), 'true');
   await shots(page, 'menu-open', 'The three-dots menu open', {
     prep: async () => { if (!(await menu.isVisible())) await dots.click(); await page.waitForTimeout(200); },
@@ -88,11 +88,16 @@ test('the owner opens a page: three dots beside Edit page, a copy, and Delete pa
   await menu.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-pe-dots')), true, 'focus did not return to the dots');
 
-  // Page history opens the History panel under the header.
+  // History opens the History side bar, on the sheet's changes for the
+  // Director, with a tab to the page's words.
   await dots.click();
-  await menu.getByRole('menuitem', { name: /Page history/ }).click();
-  await page.locator('#page-history-slot').getByText(/./).first().waitFor();
+  await menu.getByRole('menuitem', { name: /^History/ }).click();
+  await page.locator('.shx').waitFor();
   await menu.waitFor({ state: 'hidden' });
+  await page.locator('.shx-tab', { hasText: 'Words' }).click();
+  await page.locator('#page-history.shx').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.shx').waitFor({ state: 'detached' });
 
   // Make a copy: a new page is made and shown.
   await dots.click();
@@ -134,7 +139,7 @@ test('a scribe gets three rows and a player gets no dots', async () => {
   await scribe.go(`/campaigns/${cid}/entities/${eid}`);
   await scribe.page.locator('[data-pe-dots]').click();
   const rows = await scribe.page.locator('[data-pe-menu]').getByRole('menuitem').allInnerTexts();
-  assert.deepEqual(rows.map((r) => r.replace(/\s+/g, ' ').trim()), ['Make a copy', 'Page history Earlier versions', 'Move under another page']);
+  assert.deepEqual(rows.map((r) => r.replace(/\s+/g, ' ').trim()), ['Make a copy', 'History Earlier versions, and a way back', 'Move under another page']);
   await player.go(`/campaigns/${cid}/entities/${eid}`);
   await player.page.waitForLoadState('networkidle');
   assert.equal(await player.page.locator('[data-pe-dots]').count(), 0, 'a player has dots');

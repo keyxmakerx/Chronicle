@@ -174,6 +174,7 @@ func TestGetMedia_RoleGate(t *testing.T) {
 			mediaSvc := &fakeMediaSvcForGet{}
 			h := NewMediaAPIHandler(&stubSyncSvcForRole{}, mediaSvc)
 			h.SetCampaignService(&stubCampaignSvcForRole{getMemberFn: memberWithRole(tt.role)})
+			h.SetViewableMediaLister(&viewableLister{files: []media.MediaFile{{ID: "file-1"}}})
 			c, rec := newRoleContext(tt.key)
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "mediaID", Value: "file-1"}})
 

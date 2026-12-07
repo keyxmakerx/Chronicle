@@ -167,6 +167,10 @@ func TestStorefrontKind(t *testing.T) {
 		{"too many wares", map[string]any{"wares": []any{"gem", "gem", "gem", "gem"}}, "", "at most 3"},
 		{"an unknown ware", map[string]any{"wares": []any{"cheese"}}, "", `wares: "cheese" is not one of`},
 		{"an unknown style", map[string]any{"style": "glass"}, "", `style: "glass" is not one of painted, plaster, stone, timber`},
+		{"a shape starts from its usual parts", map[string]any{"shape": "canal", "on_the_roof": "bell", "sign": "trade sign"},
+			"dresses The Rusty Anchor's storefront: sign trade; shape canal; on the roof bell (the rest stays the street's default)", ""},
+		{"a part needs a shape", map[string]any{"roof": "gable"}, "", "a classic front has no parts"},
+		{"an unknown part", map[string]any{"shape": "corner", "walls": "glass"}, "", `walls: "glass" is not one of`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -200,14 +204,14 @@ func TestStorefrontKind(t *testing.T) {
 // to "changes nothing".
 func TestStockLookupShowsTheShopsLooks(t *testing.T) {
 	room, front, f := shopKinds()
-	f.fronts["forge"] = json.RawMessage(`{"style":"stone","colour":"#333333","awning":"none","sign":"board","words":"Ember & Son","wares":["sword"],"lamp":false,"closed":"dark"}`)
+	f.fronts["forge"] = json.RawMessage(`{"style":"stone","colour":"#333333","awning":"none","sign":"carved","words":"Ember & Son","wares":["sword"],"lamp":false,"closed":"dark","architecture":{"layout":"corner","roof":"gable","windows":"plate","entry":"double","masonry":"brick","feature":"chimney"}}`)
 	pages := []entities.Entity{}
 	for _, e := range shopPages() {
 		pages = append(pages, *e)
 	}
 	l := &Lookups{Pages: &fakePages{all: pages}, Rels: &fakeRels{}, Shops: f}
 	ans := l.Answer(context.Background(), camp, owner, []Record{lookup("stock", map[string]any{"shop": "Ember Forge"}), lookup("stock", map[string]any{"shop": "The Rusty Anchor"})})
-	if ans[0].Error != "" || !strings.Contains(ans[0].Text, "says:\n  bye: [\"Off with you.\"]\nchatter: [\"Mind the sparks.\"]") || !strings.Contains(ans[0].Text, "sign_words: \"Ember & Son\"") {
+	if ans[0].Error != "" || !strings.Contains(ans[0].Text, "says:\n  bye: [\"Off with you.\"]\nchatter: [\"Mind the sparks.\"]") || !strings.Contains(ans[0].Text, "sign_words: \"Ember & Son\"") || !strings.Contains(ans[0].Text, "shape: corner\nroof: gable") {
 		t.Fatalf("stock with looks:\n%s", ans[0].Text)
 	}
 	if !strings.Contains(ans[1].Text, "Nobody has arranged it yet") || !strings.Contains(ans[1].Text, "Not dressed yet") {

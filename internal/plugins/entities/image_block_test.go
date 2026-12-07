@@ -82,7 +82,7 @@ func TestBlockImage_MakeTokenChip(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := buf.String()
-			if got := strings.Contains(out, "data-token-maker"); got != tt.wantMk {
+			if got := strings.Contains(out, "data-hero-stage"); got != tt.wantMk {
 				t.Errorf("Make token present = %v, want %v\n%s", got, tt.wantMk, out)
 			}
 			if tt.wantMk {
@@ -91,6 +91,48 @@ func TestBlockImage_MakeTokenChip(t *testing.T) {
 						t.Errorf("missing %s\n%s", want, out)
 					}
 				}
+			}
+		})
+	}
+}
+
+// A page with no picture wears its tag's picture. Whoever may change the
+// picture is told where it comes from, warned when later tags have pictures
+// too, and offered a way to add the page's own; a player sees only the picture.
+func TestBlockImage_StandIn(t *testing.T) {
+	si := &StandIn{ImagePath: "0b0c5a4e-1111-4222-8333-444455556666", Tag: "Guard", Others: []string{"Soldier"}}
+	tests := []struct {
+		name     string
+		role     campaigns.Role
+		standIn  *StandIn
+		wantPic  bool
+		wantMark bool
+		wantWarn bool
+	}{
+		{"scribe sees the mark and warning", campaigns.RoleScribe, si, true, true, true},
+		{"player sees the picture only", campaigns.RolePlayer, si, true, false, false},
+		{"one tag picture, no warning", campaigns.RoleScribe, &StandIn{ImagePath: si.ImagePath, Tag: "Guard"}, true, true, false},
+		{"no stand-in, player sees nothing", campaigns.RolePlayer, nil, false, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: tt.role}
+			var buf bytes.Buffer
+			if err := blockImage(cc, &Entity{ID: "e1", Name: "Maric", StandIn: tt.standIn}, nil, "csrf").Render(context.Background(), &buf); err != nil {
+				t.Fatal(err)
+			}
+			out := buf.String()
+			if got := strings.Contains(out, si.ImagePath); got != tt.wantPic {
+				t.Errorf("picture shown = %v, want %v\n%s", got, tt.wantPic, out)
+			}
+			if got := strings.Contains(out, "From the tag Guard"); got != tt.wantMark {
+				t.Errorf("mark shown = %v, want %v", got, tt.wantMark)
+			}
+			if got := strings.Contains(out, "standin-warn"); got != tt.wantWarn {
+				t.Errorf("warning shown = %v, want %v", got, tt.wantWarn)
+			}
+			if tt.wantMark && !strings.Contains(out, "Add its own") {
+				t.Error("an editor must be offered a picture of the page's own")
 			}
 		})
 	}

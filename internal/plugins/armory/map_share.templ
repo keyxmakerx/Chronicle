@@ -1,0 +1,94 @@
+// map_share.templ renders the map page's "Share with players" button and the
+// list it opens (map_share.go). The maps plugin only leaves a slot that loads
+// the button from here, so maps knows nothing of items. The list is plain
+// htmx: each tick posts and the server sends the list back, so no script
+// lives in the swapped fragment.
+package armory
+
+import "fmt"
+
+// MapShareButton is the button beside the map's name and its closed list.
+// The list loads the first time it opens.
+templ MapShareButton(campaignID, mapID string) {
+	<details class="ms-share" data-map-share>
+		<summary class="btn-secondary btn-sm ms-share-btn" aria-label="Share this map with players">
+			<i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+			<span>Share with players</span>
+		</summary>
+		<div
+			class="ag-pop ms-pop"
+			hx-get={ mapShareURL(campaignID, mapID) }
+			hx-trigger="toggle once from:closest details"
+			hx-swap="innerHTML"
+		>
+			<div class="ag-hint">Loading the party&hellip;</div>
+		</div>
+	</details>
+}
+
+// MapShareList is the list inside the open button: a tick per character a
+// player has claimed. Each tick posts at once; the answer is this list again.
+templ MapShareList(v *MapShareView) {
+	<div class="ag-box" data-map-share-list>
+		<div class="ag-head">
+			<h4>Who has this map</h4>
+			<span class="ms-count">{ fmt.Sprintf("%d of %d", v.HoldCount(), len(v.Rows)) }</span>
+		</div>
+		<div class="ag-body">
+			if len(v.Rows) == 0 {
+				<div class="ag-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>No player has claimed a character yet. A map is shared by giving it to a player's character.</span></div>
+			} else {
+				<div class="ms-rows">
+					for _, r := range v.Rows {
+						<label class="ms-row">
+							<input
+								type="checkbox"
+								name="on"
+								value="1"
+								checked?={ r.Holds }
+								hx-post={ mapShareURL(v.CampaignID, v.Map.ID) }
+								hx-vals={ mapShareVals(r.CharacterID, !r.Holds) }
+								hx-target="closest .ms-pop"
+								hx-swap="innerHTML"
+								hx-disabled-elt="this"
+								aria-label={ mapShareLabel(r) }
+							/>
+							<span class="ms-name">{ r.Name }
+								if r.Player != "" {
+									<small>&middot; { r.Player }</small>
+								}
+							</span>
+							if r.Holds {
+								<span class="ms-has">has it</span>
+							}
+						</label>
+					}
+				</div>
+			}
+			if v.Unclaimed > 0 {
+				<div class="ag-hint"><span>{ unclaimedLine(v.Unclaimed) }</span></div>
+			}
+			if v.Truncated {
+				<div class="ag-hint"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>This campaign has so many characters that some may be missing from this list.</span></div>
+			}
+			if v.Said != "" {
+				<div class="ms-said" role="status">{ v.Said }</div>
+			}
+			<div class="ag-foot">
+				if v.HoldCount() < len(v.Rows) {
+					<button
+						type="button"
+						class="ms-quiet"
+						hx-post={ mapShareURL(v.CampaignID, v.Map.ID) }
+						hx-vals={ `{"all":"1"}` }
+						hx-target="closest .ms-pop"
+						hx-swap="innerHTML"
+						hx-disabled-elt="this"
+					>Give to everyone</button>
+				}
+				<span class="ag-sp"></span>
+				<button type="button" class="btn-secondary btn-sm" onclick={ mapShareDone() }>Done</button>
+			</div>
+		</div>
+	</div>
+}

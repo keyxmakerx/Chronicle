@@ -447,6 +447,10 @@ type Entity struct {
 	// Tags is populated at the handler level via batch fetch, not by the repository.
 	Tags []EntityTagInfo `json:"tags,omitempty"`
 
+	// StandIn is the tag picture this reader sees in place of a missing page
+	// picture; set by the handler that serves the page, never stored.
+	StandIn *StandIn `json:"standin,omitempty"`
+
 	// Opening is the page's first words as this reader is served them, set
 	// by the list handler for pages with no picture so the Gallery has
 	// something true to show. Never the stored text: it has had secrets and
@@ -555,6 +559,8 @@ type EntityTagInfo struct {
 	ID    int    `json:"id"`
 	Name  string `json:"name"`
 	Color string `json:"color"`
+	// ImagePath is the tag's picture (a media id), or "".
+	ImagePath string `json:"imagePath,omitempty"`
 }
 
 // --- Request DTOs (bound from HTTP requests) ---
@@ -846,6 +852,15 @@ type CastMember struct {
 	// Unclaimed marks a playable hero nobody plays yet; its card says so
 	// where a claimed one names its player.
 	Unclaimed bool
+	// Companions are the pages tied to this hero that the viewer may see; each
+	// shows as a small chip under the hero, never as a hero of its own.
+	Companions []CastCompanion
+}
+
+// CastCompanion is one companion chip under a hero.
+type CastCompanion struct {
+	ID   string
+	Name string
 }
 
 // CastView is the Characters page view-model. The page has addon-gated bands:

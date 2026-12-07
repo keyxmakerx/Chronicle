@@ -24,6 +24,7 @@ const (
 	OverlayStars     = "stars"
 	OverlaySigil     = "sigil"
 	OverlayFirelight = "firelight"
+	OverlayDust      = "dust"
 
 	StyleWhisper = "whisper"
 	StyleTitle   = "title"
@@ -47,6 +48,13 @@ const (
 	TextSettle   = "settle"
 	TextSlide    = "slide"
 	TextSink     = "sink"
+	// Arrivals and leavings that act on the letters themselves; the engine
+	// draws their ink, sparks, stars, ash and water around the line.
+	TextInk   = "ink"
+	TextStars = "stars"
+	TextBurn  = "burn"
+	TextAsh   = "ash"
+	TextWater = "water"
 
 	EndingTap  = "tap"
 	EndingAuto = "auto"
@@ -87,6 +95,7 @@ var (
 		{OverlayStars, "Night sky", "a night sky comes out one star at a time over a faint band of nebula, twinkles, and now and then a star falls"},
 		{OverlaySigil, "Magic circle", "a glowing circle draws itself in the middle of the screen, then a seven-pointed star and a ring of made-up runes that turns slowly"},
 		{OverlayFirelight, "Firelight", "the warm, flickering light of a fire just out of sight below, with the dark gathering above it"},
+		{OverlayDust, "Dust storm", "a dust storm blows across the screen: the light turns dim and amber, banks of dust roll past at three depths and grains streak by on the wind"},
 	}
 	TextStyles = []Kind{
 		{StyleWhisper, "Whisper", "small, spaced italic letters that fade in softly"},
@@ -114,11 +123,16 @@ var (
 		{TextRise, "Rises", "the line rises a little as it fades in"},
 		{TextSettle, "Settles", "the letters start blurred and wide apart and draw together into place"},
 		{TextSlide, "Slides in", "the line slides in from the left"},
+		{TextInk, "Written in ink", "the line is written left to right as if by a pen, the ink wet and spreading a little before it dries"},
+		{TextStars, "Drawn in stars", "stars come out along the letters one by one, joined by faint lines like a constellation, then the line shines through them"},
+		{TextBurn, "Burns in", "the letters glow like embers, throw off sparks and cool to their colour"},
 	}
 	TextLeavings = []Kind{
 		{TextFade, "Fades", "the line fades away where it stands"},
 		{TextSink, "Sinks", "the line sinks a little as it fades"},
 		{TextSlide, "Slides away", "the line slides back out to the left"},
+		{TextAsh, "Blows away as ash", "the line crumbles from the left into glowing ash that drifts away on the wind"},
+		{TextWater, "Sinks into water", "the line sinks below a dark water line, its reflection rippling away beneath it"},
 	}
 	// WayKinds are the ways a moment offers, in the order they are stored
 	// and drawn; the first is the default for a moment that names none.
@@ -189,6 +203,15 @@ var Looks = map[string][]Look{
 		{"ink", "Ink in water", "darkness bleeds in from the edges like ink spreading through water, in curling soft tendrils that meet in the middle", ""},
 		{"eyelids", "Heavy eyelids", "soft dark patches breathe in from the edges while eyelids droop and flutter open twice before they give in", ""},
 		{"drift", "The page drifts off", "the screen itself blurs, loses its colour and sinks while darkness closes in like tunnel vision and soft dark spots float across it", ""},
+	},
+	// The fade's other looks are scene changes drawn by the effects engine; a
+	// player without it plays them as the even fade.
+	BackgroundFadeToBlack: {
+		{"fade", "Even fade", "the whole screen dims evenly", ""},
+		{"burn", "Burns away", "the page burns away from one side, its edge glowing like an ember and charring what it has not reached yet", ""},
+		{"spill", "Ink spills", "ink spills from the middle, pushed out of round by a slow swirl, with a wet stain spreading ahead of it", ""},
+		{"sweep", "Light sweeps", "a band of warm light crosses the screen and leaves the dark behind it", ""},
+		{"dust", "Dust storm rolls in", "a wall of dust rolls across from one side, its billowing front lit amber, and leaves the dark behind it", ""},
 	},
 	OverlayEye: {
 		{"rift", "Burning seam", "a line of fire burns across the dark and tears open into a ragged eye with a round pupil that narrows onto you; as it opens, fire blooms around it in the eye's colour and a haze of heat veils the eye", PupilRound},
@@ -271,6 +294,7 @@ var DefaultColors = map[string]string{
 	OverlayStars:     "#fff3dc",
 	OverlaySigil:     "#b47cff",
 	OverlayFirelight: "#ffa04a",
+	OverlayDust:      "#c8955a",
 }
 
 // Scene is a cut scene, in the shape the engine reads and the database keeps

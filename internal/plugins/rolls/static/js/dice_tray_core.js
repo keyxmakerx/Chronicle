@@ -5,12 +5,13 @@
  *   tray.roll(view);          // a roll as the roll feed delivers it: it lands on the shared mat
  *   tray.own(view);           // a roll thrown in the member's own tower or bowl
  *   tray.setLevel('simple' | 'flat' | 'detailed');
- *   tray.setFinish('paper' | 'kit');   // Detailed only
+ *   tray.setFinish('paper' | 'kit' | 'oak' | ...);   // Detailed only; the crafted finishes are Art.FINISHES
+ *   tray.setSurface('paper' | 'felt' | ...);          // the Detailed mat and tray floors; Art.SURFACES
  *   tray.setShape('tower' | 'bowl');   // the member's own tray
  *   tray.setOthers(true | false);      // other members' dice on the mat
  *   tray.destroy();
  *
- * opts: level, finish, shape, others (the starting choices), own (false leaves the member's own
+ * opts: level, finish, surface, shape, others (the starting choices), own (false leaves the member's own
  * tray out), tokens() and kit() and dark() (the host page's colours, kit and theme, for a host that
  * is not Chronicle), look(view) (the roller's { set, colour }), color(view) (a roller's tag colour),
  * motion() ('full' | 'calm' | 'off'). The 3D dice come from Chronicle.diceTrayStage; a host without
@@ -36,6 +37,8 @@
 
   var SIDES = [4, 6, 8, 10, 12, 20];
   var LEVELS = ['simple', 'flat', 'detailed'];
+  var FINISH = ['paper', 'kit'].concat(Object.keys(Art.FINISHES || {}));
+  var SURFACE = ['paper'].concat(Object.keys(Art.SURFACES || {}));
   // White name tags sit on these, so each reaches 4.5:1 against white.
   var TAGS = ['#4f46e5', '#0f766e', '#92400e', '#a16207', '#9d174d', '#166534', '#9a3412', '#1d4ed8'];
   // The mat's half sizes in world units; the stage's mat layout is the same.
@@ -109,7 +112,7 @@
   function mount(el, o) {
     o = o || {};
     var st = {
-      level: pick(o.level, LEVELS, 'detailed'), finish: pick(o.finish, ['paper', 'kit'], 'paper'), shape: pick(o.shape, ['tower', 'bowl'], 'tower'),
+      level: pick(o.level, LEVELS, 'detailed'), finish: pick(o.finish, FINISH, 'paper'), surface: pick(o.surface, SURFACE, 'paper'), shape: pick(o.shape, ['tower', 'bowl'], 'tower'),
       others: o.others !== false, round: [], seen: {}, sides: {}, nextSide: 0, dead: false, flat: [], glBad: false
     };
     var self = {};
@@ -124,10 +127,13 @@
     function isDark() { return o.dark ? o.dark() : document.documentElement.classList.contains('dark'); }
     function look() {
       var kind = st.level === 'simple' ? 'simple' : st.level === 'flat' ? 'flat' : st.finish;
-      return Art.lookFrom(kind, o.tokens ? o.tokens() : pageTokens(), kitName(), isDark(), 'paper');
+      return Art.lookFrom(kind, o.tokens ? o.tokens() : pageTokens(), kitName(), isDark(), st.surface);
     }
     function motion() { return o.motion ? o.motion() : motionNow(); }
-    function matGL() { return st.level === 'detailed' && !st.glBad; }
+    // With motion off nothing is ever thrown, so the mat and the member's own tray take no 3D stage:
+    // building one keeps the page busy for seconds on a slow device or software rendering, and the
+    // result line would wait behind it.
+    function matGL() { return st.level === 'detailed' && !st.glBad && motion() !== 'off'; }
     var saidKey = '';
     function say(text, key) { resEl.textContent = text; saidKey = text ? key || '' : ''; }
 
@@ -169,7 +175,7 @@
       matInit = t.init().then(function () {
         if (st.dead) { t.destroy(); return null; }
         t.setMode('shared'); t.setStyle('mat'); t.setLook(look());
-        t.mount(matEl);
+        t.mount(matEl); addFx(t);
         mat = t;
         return t;
       }).catch(function (e) {
@@ -186,11 +192,12 @@
       if (ownInit) return ownInit;
       var S = W.Chronicle.diceTrayStage || Stage;
       if (!S || !S.Tray) return Promise.resolve(null);
+      ownEl.hidden = false;
       var t = new S.Tray({ style: st.shape, cls: 'dtr-own-tray' });
       ownInit = t.init().then(function () {
         if (st.dead) { t.destroy(); return null; }
         t.setMode('solo'); t.setStyle(st.shape); t.setLook(look());
-        t.mount(ownEl);
+        t.mount(ownEl); addFx(t);
         own = t;
         return t;
       }).catch(function (e) {
@@ -202,17 +209,34 @@
       });
       return ownInit;
     }
+    // The surface touches sit over the 3D dice and under the name tags.
+    var fxs = [];
+    function addFx(t) {
+      var F = W.Chronicle.diceTrayFx;
+      if (!F || !t.setSurfaceFx || !o.effects) return;
+      var fx = F.create(t.el, { motion: motion });
+      if (t.tagLayer) t.el.insertBefore(fx.el, t.tagLayer);
+      fx.set(Object.assign({ surface: o.surface || 'felt' }, o.effects));
+      t.setSurfaceFx(fx); fxs.push(fx);
+    }
     function setMatLook() {
       matEl.setAttribute('data-level', st.level);
       matEl.setAttribute('data-mode', matGL() && mat ? 'gl' : 'flat');
-      if (matGL()) {
+      if (matGL() && mat) {
         if (matArtEl) { matArtEl.remove(); matArtEl = null; }
-        if (mat) { mat.setLook(look()); if (mat.el.parentNode !== matEl) matEl.appendChild(mat.el); mat.el.hidden = false; }
+        mat.setLook(look()); if (mat.el.parentNode !== matEl) matEl.appendChild(mat.el); mat.el.hidden = false;
       } else {
+        // The painted art stands in until the stage is ready, so the mat is never blank.
         if (mat) mat.el.hidden = true;
         paintMatFlat();
+        if (matGL()) ensureMat().then(function (t) { if (t && !st.dead) setMatLook(); });
       }
       if (own) own.setLook(look());
+    }
+    // The member's own tray shows only while dice can be thrown in it; it is built the first time.
+    function syncOwn() {
+      if (!ownEl || own) return;
+      if (motion() === 'off') ownEl.hidden = true; else ensureOwn();
     }
 
     // ---------- Flat dice ----------
@@ -355,7 +379,8 @@
       setMatLook();
       if (matGL()) { ensureMat().then(function () { if (st.dead) return; setMatLook(); redraw(); }); } else redraw();
     };
-    self.setFinish = function (f) { st.finish = pick(f, ['paper', 'kit'], st.finish); setMatLook(); };
+    self.setFinish = function (f) { st.finish = pick(f, FINISH, st.finish); setMatLook(); };
+    self.setSurface = function (f) { st.surface = pick(f, SURFACE, st.surface); setMatLook(); };
     self.setShape = function (s) {
       s = pick(s, ['tower', 'bowl'], st.shape);
       if (s === st.shape) return;
@@ -374,12 +399,13 @@
       var three = 0;
       if (mat) mat.rolls.forEach(function (r) { if (r.state !== 'leave') three += r.dice.length; });
       var tags = Array.prototype.map.call(el.querySelectorAll('[data-dtr-mat] .tray3d-tag'), function (n) { return n.textContent; });
-      return { level: st.level, finish: st.finish, shape: st.shape, others: st.others, mode: matEl.getAttribute('data-mode'), three: three, flat: el.querySelectorAll('[data-dtr-mat] .dtr-fd').length, tags: tags, result: resEl.textContent };
+      return { level: st.level, finish: st.finish, surface: st.surface, shape: st.shape, others: st.others, mode: matEl.getAttribute('data-mode'), three: three, flat: el.querySelectorAll('[data-dtr-mat] .dtr-fd').length, tags: tags, result: resEl.textContent };
     };
     self.destroy = function () {
       st.dead = true;
       clearTimeout(painter);
       if (mo) mo.disconnect();
+      fxs.forEach(function (f) { f.destroy(); });
       if (mat) mat.destroy();
       if (own) own.destroy();
       el.classList.remove('dtr-core');
@@ -390,18 +416,17 @@
     var mo = null;
     function repaint() {
       clearTimeout(painter);
-      painter = setTimeout(function () { if (!st.dead) setMatLook(); }, 60);
+      painter = setTimeout(function () { if (!st.dead) { setMatLook(); syncOwn(); } }, 60);
     }
     try {
       mo = new MutationObserver(repaint);
-      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-cz-kit', 'data-theme'] });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-cz-kit', 'data-theme', 'data-motion'] });
       var dock = el.closest('[data-dms-kit]');
       if (dock) mo.observe(dock, { attributes: true, attributeFilter: ['data-dms-kit'] });
     } catch (e) { /* the art then repaints with the next change of level */ }
 
     setMatLook();
-    if (matGL()) ensureMat().then(function () { if (!st.dead) setMatLook(); });
-    if (ownEl) ensureOwn();
+    syncOwn();
     return self;
   }
 

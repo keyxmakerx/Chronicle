@@ -70,11 +70,22 @@
     if (window.ChronicleMapShapes || !cfg.shapesSrc) return Promise.resolve();
     return loadScript(cfg.shapesSrc).catch(function () { /* shapes simply do not render */ });
   }
+  // Roads through places. Optional: without it roads are not drawn.
+  function ensureRoads(cfg) {
+    if (window.ChronicleMapRoads || !cfg.roadsSrc) return Promise.resolve();
+    return loadScript(cfg.roadsSrc).catch(function () { /* roads simply do not render */ });
+  }
   // The live-refresh core is optional too: without it the page simply keeps
   // showing what it loaded until it is reloaded.
   function ensureLive(cfg) {
     if (window.ChronicleMapLive) return Promise.resolve();
     return loadScript(cfg.liveSrc).catch(function () { /* live refresh simply stays off */ });
+  }
+  // Pin finishes (tiny pieces, enamel, medallion, stamp, metal). Optional:
+  // without it every pin is drawn flat.
+  function ensurePinLooks(cfg) {
+    if (window.ChronicleMapPinLooks || !cfg.pinLooksSrc) return Promise.resolve();
+    return loadScript(cfg.pinLooksSrc).catch(function () { /* pins simply stay flat */ });
   }
   // Pins that open other maps (badges, trail, tree). Optional: without it a
   // linking pin is an ordinary pin.
@@ -136,6 +147,7 @@
 	try { D = JSON.parse(cfg.dataset.display || '{}'); } catch (e) { D = {}; }
 	if (!D || typeof D !== 'object') D = {};
 	var savedD = JSON.parse(JSON.stringify(D));
+	if (window.ChronicleMapPinLooks) window.ChronicleMapPinLooks.ensureDefs();
 	// Coerce defensively: JSON.parse('null') returns null and would
 	// crash on every markers.length / markers.forEach below. Server
 	// now returns "[]" for empty (mustMarshalMarkers), but keep this
@@ -301,19 +313,22 @@
 		});
 	}
 
-	// Pin kinds. The five ids are the server's pin_category set (and the
-	// Foundry module's pin types); 'other' is the client-only bucket for
-	// markers that have none. Labels and colours come from this map's
-	// display settings (renamed/recoloured in Map settings), and a pin
-	// created from the quick card gets its kind's colour.
+	// Pin kinds. The ids are the server's pin_category set (and the Foundry
+	// module's pin types); 'other' is the client-only bucket for markers that
+	// have none. Labels, colours and icons come from this map's resolved
+	// display settings (the server's KindDefaults, renamed and recoloured in
+	// Map settings), and a pin given a kind takes its colour and icon.
 	var KINDS = (D.kinds && D.kinds.length ? D.kinds : [
-		{ id: 'location', label: 'Places', color: '#2563eb' },
-		{ id: 'danger', label: 'Danger', color: '#dc2626' },
-		{ id: 'treasure', label: 'Treasure', color: '#db2777' },
-		{ id: 'quest', label: 'Quests', color: '#7c3aed' },
-		{ id: 'note', label: 'Notes', color: '#0d9488' }
-	]).map(function(k) { return { id: k.id, label: k.label, one: k.label, color: k.color }; });
-	var OTHER_KIND = { id: 'other', label: 'Other', one: 'Other', color: '#6b7280' };
+		{ id: 'location', label: 'Places', color: '#1d4ed8', icon: 'fa-location-dot' },
+		{ id: 'city', label: 'Cities', color: '#334155', icon: 'fa-chess-rook' },
+		{ id: 'town', label: 'Towns', color: '#166534', icon: 'fa-house' },
+		{ id: 'party', label: 'The party', color: '#9a3412', icon: 'fa-flag' },
+		{ id: 'danger', label: 'Danger', color: '#991b1b', icon: 'fa-skull' },
+		{ id: 'treasure', label: 'Treasure', color: '#9d174d', icon: 'fa-gem' },
+		{ id: 'quest', label: 'Quests', color: '#5b21b6', icon: 'fa-book-open' },
+		{ id: 'note', label: 'Notes', color: '#115e59', icon: 'fa-map-pin' }
+	]).map(function(k) { return { id: k.id, label: k.label, one: k.label, color: k.color, icon: k.icon || 'fa-map-pin' }; });
+	var OTHER_KIND = { id: 'other', label: 'Other', one: 'Other', color: '#6b7280', icon: 'fa-map-pin' };
 	function kindInfo(id) {
 		for (var i = 0; i < KINDS.length; i++) if (KINDS[i].id === id) return KINDS[i];
 		return OTHER_KIND;
@@ -321,9 +336,20 @@
 	// A stored legacy value outside the set reads as "other"; it is only
 	// ever rewritten if the person picks a different kind.
 	function kindOf(mk) { return kindInfo(mk.pin_category).id; }
+	// Changing a pin's kind brings the new kind's colour and icon, but only
+	// where the pin still wears the old kind's: a colour or icon someone
+	// picked by hand stays. Returns just the fields that change.
+	function kindSwap(fromKind, toKind, icon, color) {
+		var a = kindInfo(fromKind), b = kindInfo(toKind), out = {};
+		if (!toKind || toKind === 'other') return out;
+		if (!color || String(color).toLowerCase() === String(a.color).toLowerCase()) out.color = b.color;
+		if (!icon || icon === a.icon || icon === 'fa-map-pin') out.icon = b.icon;
+		return out;
+	}
 
 	var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-	var kindOn = { location: true, danger: true, treasure: true, quest: true, note: true, other: true };
+	var kindOn = { other: true };
+	KINDS.forEach(function(k) { kindOn[k.id] = true; });
 	var showDrawings = true;
 	var showHiddenPins = true;
 
@@ -367,18 +393,28 @@
 		if (style === 'dot') return '<svg viewBox="0 0 30 38" aria-hidden="true"><circle cx="15" cy="19" r="10" fill="' + c + '" stroke="#fff" stroke-width="2.5"' + dash + '/></svg>';
 		return '<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37s-12-12.5-12-22a12 12 0 0124 0c0 9.5-12 22-12 22z" fill="' + c + '" stroke="#fff" stroke-width="2"' + dash + '/></svg>';
 	}
+	// A finish other than flat comes from map_pin_looks.js; without that
+	// module the pins are simply flat.
+	function finishLook(mk) {
+		var looks = window.ChronicleMapPinLooks;
+		return looks && D.pin_finish && D.pin_finish !== 'flat' ? looks.look(D.pin_finish, mk.icon, mk.color) : null;
+	}
 	function markerIcon(mk) {
 		var m = pinMetrics();
+		var lk = finishLook(mk);
+		if (lk) { m.ax = lk.ax * m.k; m.ay = lk.ay * m.k; }
 		var hidden = mk.visibility === 'dm_only';
 		// A pin that opens a map wears the link badge, which also says when only
 		// DMs can follow it, so it takes the place of the hidden mark.
 		var linkBadge = links && mk.linked_map_id ? links.badge(mk) : null;
 		var badge = hidden && !linkBadge
 			? '<span class="mp-pin-badge" title="Hidden from players"><i class="fa-solid fa-eye-slash"></i></span>' : '';
-		var ico = '<i class="fa-solid ' + escapeAttr(mk.icon) + ' mp-pin-ico" style="left:' + (m.sh.cx * m.k) + 'px;top:' + (m.sh.cy * m.k) + 'px;font-size:' + (m.sh.fs * m.k) + 'px"></i>';
+		var at = lk ? lk.ico : m.sh;
+		var ico = at ? '<i class="fa-solid ' + escapeAttr(mk.icon) + ' mp-pin-ico" style="left:' + (at.cx * m.k) + 'px;top:' + (at.cy * m.k) + 'px;font-size:' + (at.fs * m.k) + 'px' + (at.color ? ';color:' + at.color : '') + '"></i>' : '';
 		// A name shown always sits under the pin; otherwise it appears above.
 		var below = D.pin_labels === 'always';
-		var html = '<div class="mp-pin" style="width:' + m.w + 'px;height:' + m.h + 'px">' + pinShapeSvg(D.pin_style, mk.color, hidden) + ico + badge + '</div>';
+		var shape = lk ? lk.svg : pinShapeSvg(D.pin_style, mk.color, hidden);
+		var html = '<div class="mp-pin' + (lk && hidden ? ' mp-pin-dim' : '') + '" style="width:' + m.w + 'px;height:' + m.h + 'px">' + shape + ico + badge + '</div>';
 		// The badge carries a map name, so it is built as elements (textContent),
 		// never spliced into the markup string.
 		if (linkBadge) {
@@ -435,6 +471,8 @@
 		// measuring, a pin is a turn of the path instead.
 		lm.on('click', function() {
 			if (tool === 'measure' && measureTool()) { measureTool().addPoint(lm.getLatLng()); return; }
+			// While a road is being clicked out, a pin is its next stop.
+			if (tool === 'draw' && drawShape === 'road' && draw() && draw().roadAddPoint) { draw().roadAddPoint(lm.getLatLng()); return; }
 			openCard(mk, 'read');
 		});
 
@@ -649,7 +687,10 @@
 
 		var kind = el('select', 'mp-input');
 		if (origKind === '') kind.appendChild(new Option('Other', ''));
-		KINDS.forEach(function(k) { kind.appendChild(new Option(k.one, k.id)); });
+		// A map holds one party pin (the server refuses a second), so the
+		// party is offered only while no other pin is it.
+		var partyTaken = markers.some(function(m) { return m.pin_category === 'party' && (isNew || m.id !== mk.id); });
+		KINDS.forEach(function(k) { if (k.id !== 'party' || !partyTaken) kind.appendChild(new Option(k.one, k.id)); });
 		kind.value = origKind;
 		card.appendChild(field('Kind', kind));
 
@@ -712,7 +753,10 @@
 			if (carry.name) document.getElementById('mk-name').value = carry.name;
 			document.getElementById('mk-kind').value = carry.kind;
 			// A new pin starts in its kind's colour, as the quick card's does.
-			if (isNew && carry.kind) document.getElementById('mk-color').value = kindInfo(carry.kind).color;
+			if (isNew && carry.kind) {
+				document.getElementById('mk-color').value = kindInfo(carry.kind).color;
+				document.getElementById('mk-icon').value = kindInfo(carry.kind).icon;
+			}
 			document.getElementById('mk-visibility').value = carry.vis;
 		});
 		return card;
@@ -722,7 +766,7 @@
 	function createPin(d, nm, kind, visibility, linkedMapID, btn) {
 		var body = { name: nm, x: d.x, y: d.y, visibility: visibility };
 		if (linkedMapID) body.linked_map_id = linkedMapID;
-		if (kind) { body.pin_category = kind; body.color = kindInfo(kind).color; }
+		if (kind) { body.pin_category = kind; body.color = kindInfo(kind).color; body.icon = kindInfo(kind).icon; }
 		btn.disabled = true;
 		Chronicle.apiFetch('/campaigns/' + campaignID + '/maps/' + mapID + '/markers', { method: 'POST', body: body })
 			.then(function(resp) {
@@ -755,7 +799,12 @@
 	function updatePin(mk, nm, kind, origKind, visibility, link, btn) {
 		var body = {};
 		if (nm !== mk.name) body.name = nm;
-		if (kind !== origKind) body.pin_category = kind || null;
+		if (kind !== origKind) {
+			body.pin_category = kind || null;
+			var swap = kindSwap(origKind, kind, mk.icon, mk.color);
+			if (swap.color) body.color = swap.color;
+			if (swap.icon) body.icon = swap.icon;
+		}
 		if (visibility !== (mk.visibility || 'everyone')) body.visibility = visibility;
 		if (link) body.linked_map_id = link.id || null;
 		if (!Object.keys(body).length) { openCard(mk, 'read'); return; }
@@ -768,6 +817,8 @@
 				});
 				if ('name' in body) mk.name = body.name;
 				if ('pin_category' in body) { if (body.pin_category) mk.pin_category = body.pin_category; else delete mk.pin_category; }
+				if (body.color) mk.color = body.color;
+				if (body.icon) mk.icon = body.icon;
 				if ('visibility' in body) mk.visibility = body.visibility;
 				if ('linked_map_id' in body) {
 					if (link.id) { mk.linked_map_id = link.id; mk.linked_map_name = link.name; }
@@ -870,7 +921,8 @@
 		polygon: 'Click each corner, double-click to finish',
 		highlight: 'Drag over what matters',
 		callout: 'Click where the speech bubble goes',
-		text: 'Click where the label goes'
+		text: 'Click where the label goes',
+		road: 'Click each place in order; click the last one again or press Enter to finish · Backspace takes back a stop'
 	};
 	// The step hint names the number the next click places.
 	function isPaletteShape(s) { return typeof s === 'string' && s.indexOf('pal:') === 0; }
@@ -1317,8 +1369,9 @@
 	var liveSocket = null, liveSocketTries = 0, liveSocketTimer = null, liveSocketLost = false;
 	var hexCoverSubs = [];
 	var savedMapName = '';
-	// About ten hexes across a picture, whatever its size.
-	var PICTURE_GRID_SIZE = 115;
+	// About twenty hexes across a picture, whatever its size; the Hexes tool's
+	// Size steps go larger and smaller from there.
+	var PICTURE_GRID_SIZE = 58;
 	var RELAY_CONFIRM = 'Painted hexes stay where they are in the grid, so they may land on different spots. Continue?';
 	function hexCoverNotify() { hexCoverSubs.slice().forEach(function(fn) { fn(); }); }
 	function hexPictureList() { return viewerCtx && viewerCtx.pictures ? viewerCtx.pictures.list() : []; }
@@ -1436,8 +1489,28 @@
 		turnInto: function(id) { return setHexCover(id, 'paint'); },
 		open: function() { openHexes('look'); },
 		takeOff: function() { return takeHexesOff(); },
-		onChange: function(fn) { hexCoverSubs.push(fn); }
+		onChange: function(fn) { hexCoverSubs.push(fn); },
+		// The grid size is the owner's, as in the settings sheet. The Hexes
+		// tool previews a size while its slider moves and saves it on release.
+		canResize: function() { return isOwner && savedD.grid_type === 'hex'; },
+		size: function() { return D.grid_size; },
+		previewSize: function(size) { D.grid_size = size; applyDisplay(); },
+		saveSize: function(size) { return saveHexSize(size); }
 	};
+
+	// saveHexSize keeps a size the Hexes tool previewed, after the usual
+	// re-lay confirm; a refusal puts the saved size back on screen.
+	async function saveHexSize(size) {
+		if (size === savedD.grid_size) return true;
+		var ok = !(await hexHasCells()) || confirm(RELAY_CONFIRM);
+		if (ok) ok = await putGrid('hex', size);
+		if (ok) savedD.grid_size = size;
+		// A step taken while this one saved stays on screen; its own save follows.
+		else D.grid_size = savedD.grid_size;
+		applyDisplay();
+		window.__mpSyncFog && window.__mpSyncFog();
+		return ok;
+	}
 
 	// The rail's "Make a hex map" button, shown while the grid is not hexes.
 	function syncMakeHex() { if (makeHexBtn) makeHexBtn.hidden = D.grid_type === 'hex'; }
@@ -1499,7 +1572,7 @@
 	function groupsOf(R) {
 		return {
 			frame: { style: R.frame_source === 'map' ? R.frame : '', tint: R.tint },
-			pins: { style: R.pin_style, size: R.pin_size, labels: R.pin_labels },
+			pins: { finish: R.pin_finish, style: R.pin_style, size: R.pin_size, labels: R.pin_labels },
 			kinds: (function() {
 				var o = {};
 				R.kinds.forEach(function(k) { o[k.id] = { label: k.label, color: k.color }; });
@@ -1597,6 +1670,9 @@
 			var miBox = $id('ms-mi'), spBox = $id('ms-sp');
 			if (miBox && document.activeElement !== miBox) miBox.value = Object.prototype.hasOwnProperty.call(D, 'hex_miles') ? D.hex_miles : hexMiles;
 			if (spBox && document.activeElement !== spBox) spBox.value = Object.prototype.hasOwnProperty.call(D, 'hex_speed') ? D.hex_speed : hexSpeed;
+			// The shape only applies to flat pins.
+			var shapeRow = $id('ms-pin-shape');
+			if (shapeRow) shapeRow.hidden = D.pin_finish !== 'flat';
 			$id('ms-frame-pick').hidden = D.frame_source !== 'map';
 			$id('ms-frame-note').hidden = D.frame_source === 'map';
 			sInputs.tint.checked = !!D.tint;
@@ -2027,6 +2103,8 @@
 		if (lk === 'm' && measureTool()) { setTool(tool === 'measure' ? 'move' : 'measure'); e.preventDefault(); return; }
 		if (lk === 'v') { setTool('move'); e.preventDefault(); return; }
 		if (!isScribe) return;
+		// Enter and Backspace belong to a road being clicked out.
+		if (tool === 'draw' && drawShape === 'road' && (e.key === 'Enter' || e.key === 'Backspace')) { if (draw() && draw().roadKey && draw().roadKey(e)) e.preventDefault(); return; }
 		// Delete (or Backspace) removes the selected shape or picture, after the
 		// usual confirm.
 		if ((e.key === 'Delete' || e.key === 'Backspace') && canDraw && draw() && draw().deleteSelected) {
@@ -2061,8 +2139,9 @@
 		document.getElementById('mk-color').value = mk.color || '#3b82f6';
 		document.getElementById('mk-visibility').value = mk.visibility || 'everyone';
 		var kindSel = document.getElementById('mk-kind');
-		// A stored value outside the five kinds shows as "Other" and is only
+		// A stored value outside the kinds shows as "Other" and is only
 		// rewritten if the person picks something else.
+		syncPartyOption(mk.id);
 		kindSel.value = KINDS.some(function(k) { return k.id === mk.pin_category; }) ? mk.pin_category : '';
 		kindSel.dataset.original = kindSel.value;
 		var entityInput = document.getElementById('mk-entity-id');
@@ -2092,6 +2171,14 @@
 		hideMarkerDeleteConfirm();
 	};
 
+	// The full editor offers the party only while no other pin is it, as the
+	// quick card does; the server refuses a second either way.
+	function syncPartyOption(exceptID) {
+		var opt = document.querySelector('#mk-kind option[value="party"]');
+		if (!opt) return;
+		opt.hidden = opt.disabled = markers.some(function(m) { return m.pin_category === 'party' && m.id !== exceptID; });
+	}
+
 	function resetMarkerModal() {
 		var form = document.getElementById('marker-form');
 		form.reset();
@@ -2099,6 +2186,8 @@
 		document.getElementById('mk-icon').value = 'fa-map-pin';
 		document.getElementById('mk-color').value = '#3b82f6';
 		document.getElementById('mk-kind').dataset.original = '';
+		delete document.getElementById('mk-kind').dataset.shown;
+		syncPartyOption(null);
 		document.getElementById('mk-entity-id').dataset.original = '';
 		setPagePick('', '');
 		document.getElementById('mk-modal-title').textContent = 'New pin';
@@ -2205,12 +2294,23 @@
 		});
 	}
 
-	// Choosing a kind for a NEW pin in the full editor sets its colour too.
+	// Choosing a kind in the full editor brings its colour and icon, unless
+	// the person already picked their own (kindSwap). Kept as the last kind
+	// chosen so a second change compares against what is showing now.
 	var kindSel = document.getElementById('mk-kind');
-	if (kindSel) kindSel.addEventListener('change', function() {
-		var creating = !document.getElementById('mk-id').value;
-		if (creating && this.value) document.getElementById('mk-color').value = kindInfo(this.value).color;
-	});
+	if (kindSel) {
+		kindSel.addEventListener('focus', function() { this.dataset.shown = this.value; });
+		kindSel.addEventListener('change', function() {
+			var iconSel = document.getElementById('mk-icon'), colorIn = document.getElementById('mk-color');
+			var from = this.dataset.shown !== undefined ? this.dataset.shown : (this.dataset.original || '');
+			var swap = kindSwap(from, this.value, iconSel.value, colorIn.value);
+			// A new pin has no colour of its own yet, only the form's starting one.
+			if (this.value && !document.getElementById('mk-id').value) swap.color = kindInfo(this.value).color;
+			if (swap.color) colorIn.value = swap.color;
+			if (swap.icon) iconSel.value = swap.icon;
+			this.dataset.shown = this.value;
+		});
+	}
 
 	// Form submit — create or update.
 	// The modal markup is Scribe+ only; players have no form to wire, and a
@@ -2360,6 +2460,11 @@
 		// What the hex module needs from the viewer: the live display settings,
 		// a way to hand the hex lines over, and the tool rail and hint bar.
 		getDisplay: function() { return D; },
+		// The pins this viewer sees, for roads: a stop snaps to one and a road
+		// names the places it passes.
+		places: function() {
+			return markers.filter(pinShown).map(function(mk) { return { x: mk.x, y: mk.y, name: mk.name || '' }; });
+		},
 		hexCover: hexCover,
 		onHexAnchor: function(id) { hexAnchor = id; hexCoverNotify(); },
 		onHexFog: function(on) { hexFog = !!on; if (window.__mpSyncFog) window.__mpSyncFog(); },
@@ -2437,6 +2542,9 @@
 				if (!msg || msg.campaignId !== campaignID) return;
 				if (msg.type === 'hex.changed') {
 					if (viewerCtx && viewerCtx.hexes && viewerCtx.hexes.onChanged) viewerCtx.hexes.onChanged(msg.payload);
+					// Fog decides which pins and drawings a player may see, so a
+					// hex change can reveal or hide them.
+					if (live) { live.notify('markers'); live.notify('drawings'); }
 				} else if (msg.type === 'map.items.changed') {
 					// Only this map's notices count; the socket carries the whole campaign.
 					if (live && msg.payload && msg.payload.map_id === mapID) {
@@ -2494,8 +2602,8 @@
     var p = ensureLeaflet({ leafletSrc: d.leafletSrc, clusterSrc: d.clusterSrc })
       .then(function () { return ensureLive({ liveSrc: d.liveSrc }); })
       .then(function () {
-        // The pin badges are drawn as the pins are, so links come first.
-        return ensureLinks({ linksSrc: d.linksSrc });
+        // The pin badges and finishes are drawn as the pins are, so they come first.
+        return Promise.all([ensureLinks({ linksSrc: d.linksSrc }), ensurePinLooks({ pinLooksSrc: d.pinLooksSrc })]);
       })
       .then(function () {
         if (cfgEl.__mapViewerDestroyed) return null;
@@ -2509,6 +2617,8 @@
           return ensureAnnotations({ annotationsSrc: d.annotationsSrc });
         }).then(function () {
           return ensureShapes({ shapesSrc: d.shapesSrc });
+        }).then(function () {
+          return ensureRoads({ roadsSrc: d.roadsSrc });
         }).then(function () {
           return ensureDrawing({ drawSrc: d.drawSrc });
         }).then(function () {

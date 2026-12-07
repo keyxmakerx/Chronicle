@@ -3,6 +3,7 @@ package entities
 import (
 	"github.com/keyxmakerx/chronicle/internal/timeutil"
 	"fmt"
+	"net/url"
 	"sort"
 	"time"
 
@@ -19,6 +20,17 @@ type HistoryPanelData struct {
 	ViewerID   string
 	Roles      map[string]string // user id -> role word
 	Now        time.Time
+	SheetTab   bool // reached from the sheet's changes, so it offers the tab back
+	Still      bool // already open (a tab or a picked version), so no slide-in
+}
+
+// historyVersionURL picks a version in the panel, keeping the Sheet tab.
+func historyVersionURL(d HistoryPanelData, versionID string) string {
+	u := fmt.Sprintf("/campaigns/%s/entities/%s/history?v=%s", d.CampaignID, d.Entity.ID, url.QueryEscape(versionID))
+	if d.SheetTab {
+		u += "&sheet=1"
+	}
+	return u
 }
 
 // TrashPageData is what the Trash page shows.
@@ -80,17 +92,21 @@ func versionAuthor(v VersionView, d HistoryPanelData) string {
 	if v.Kind == VersionSync || v.UserID == nil {
 		return "Sync or import"
 	}
+	withAI := ""
+	if v.Kind == VersionAI {
+		withAI = ", with AI"
+	}
 	if *v.UserID == d.ViewerID {
-		return "You"
+		return "You" + withAI
 	}
 	name := v.UserName
 	if name == "" {
 		name = "A former member"
 	}
 	if role, ok := d.Roles[*v.UserID]; ok && role != "" {
-		return name + " (" + role + ")"
+		return name + " (" + role + ")" + withAI
 	}
-	return name
+	return name + withAI
 }
 
 // versionChange is the right-hand summary of a history row.
@@ -167,16 +183,22 @@ func trashNotesLine(t TrashItem, retention int) string {
 		timeutil.FixedDate(when, timeutil.DateDay), t.NoteCount, plural(t.NoteCount, "note", "notes"))
 }
 
-// HistoryPanel is the History box opened from a page's History button. It
-// replaces itself when a version is picked, so it needs no script of its own.
+// HistoryPanel is the page's words in the History side bar, the same drawer as
+// the sheet's changes. It replaces itself when a version is picked; closing
+// and Escape are page_safety.js. With SheetTab it carries the tab back to the
+// sheet's changes.
 templ HistoryPanel(d HistoryPanelData) {
-	<section id="page-history" class="mt-4 card p-4 text-sm" aria-label="Page history">
-		<div class="flex items-center justify-between mb-2">
-			<h2 class="text-base font-semibold text-fg">History of &ldquo;{ d.Entity.Name }&rdquo;</h2>
-			<button type="button" class="btn-ghost btn-sm" onclick="document.getElementById('page-history').remove()" aria-label="Close history">
+	<section id="page-history" class={ "shx", templ.KV("is-still", d.Still) } role="dialog" aria-modal="false" aria-labelledby="phx-title">
+		<header class="shx-head">
+			<h2 id="phx-title">{ d.Entity.Name } &middot; history</h2>
+			<button type="button" class="shx-x" aria-label="Close history" title="Close" data-shx-close>
 				<i class="fa-solid fa-xmark"></i>
 			</button>
-		</div>
+		</header>
+		if d.SheetTab {
+			@historyTabs(d.CampaignID, d.Entity.ID, "words", "#page-history")
+		}
+		<div class="shx-body shx-words text-sm">
 		if len(d.Versions) == 0 {
 			<p class="text-fg-muted">No versions yet. Each save from now on is kept here, and any of them can be put back.</p>
 		} else {
@@ -187,7 +209,7 @@ templ HistoryPanel(d HistoryPanelData) {
 							type="button"
 							role="option"
 							aria-selected={ fmt.Sprintf("%t", i == d.Selected) }
-							hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/history?v=%s", d.CampaignID, d.Entity.ID, v.ID) }
+							hx-get={ historyVersionURL(d, v.ID) }
 							hx-target="#page-history"
 							hx-swap="outerHTML"
 							class={ "w-full flex items-center justify-between gap-2 py-1.5 px-1.5 rounded text-left hover:bg-surface-alt",
@@ -204,6 +226,7 @@ templ HistoryPanel(d HistoryPanelData) {
 			</ul>
 			@historyDiff(d)
 		}
+		</div>
 	</section>
 }
 

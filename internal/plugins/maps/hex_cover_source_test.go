@@ -51,7 +51,7 @@ func TestHexCoverControls_Source(t *testing.T) {
 	}
 	// Every path that moves the hexes asks first; counting the confirm keeps a
 	// new path from skipping it unnoticed.
-	if n := strings.Count(viewer, "confirm(RELAY_CONFIRM)"); n != 2 {
-		t.Errorf("RELAY_CONFIRM is asked in %d places, want 2 (setHexCover and the settings save)", n)
+	if n := strings.Count(viewer, "confirm(RELAY_CONFIRM)"); n != 3 {
+		t.Errorf("RELAY_CONFIRM is asked in %d places, want 3 (setHexCover, the settings save and the Hexes tool's Size slider)", n)
 	}
 }

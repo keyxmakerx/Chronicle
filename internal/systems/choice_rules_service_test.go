@@ -185,6 +185,8 @@ type testChoices struct {
 	// rewrites marks campaign entries, by name, as rewrites of a package
 	// slug, as the real list does for an entry that stands for one.
 	rewrites map[string]string
+	// multi marks fields kept as several joined picks.
+	multi map[string]bool
 }
 
 func (t *testChoices) CharacterChoices(ctx context.Context, c, k string) ([]Choice, error) {
@@ -196,7 +198,7 @@ func (t *testChoices) CharacterChoices(ctx context.Context, c, k string) ([]Choi
 }
 
 func (t *testChoices) CharacterChoiceList(ctx context.Context, campaignID, field string) (*ChoiceList, error) {
-	l := &ChoiceList{FieldKey: field, SystemID: "sys", SystemName: "Test System", Choices: append([]Choice{}, t.pkg...)}
+	l := &ChoiceList{FieldKey: field, SystemID: "sys", SystemName: "Test System", Choices: append([]Choice{}, t.pkg...), Multi: t.multi[field]}
 	extra, err := t.entries.Choices(ctx, campaignID, field)
 	if err != nil {
 		return nil, err
@@ -238,7 +240,10 @@ func (f *fakeHeroes) Heroes(context.Context, string) ([]ChoiceHero, error) { ret
 func (f *fakeHeroes) Members(context.Context, string) ([]ChoiceMember, error) {
 	return f.members, nil
 }
-func (f *fakeHeroes) SetField(_ context.Context, _, entity, owner, field, value string) (bool, error) {
+func (f *fakeHeroes) SetField(_ context.Context, _, entity, owner, _, field, value string, add bool) (bool, error) {
+	if add {
+		value = "+" + value
+	}
 	f.set = append(f.set, entity+"|"+owner+"|"+field+"|"+value)
 	return f.setOK, nil
 }
@@ -906,5 +911,38 @@ func TestChoiceRuleService_MarkOnRewriteReachesStandardRow(t *testing.T) {
 	}
 	if choiceByName(l.Choices, rewrite.Name) == nil {
 		t.Fatal("Pat's own opening on the standard entry should beat the everyone row on the rewrite")
+	}
+}
+
+func TestChoiceRuleService_AllowJoinsAMultiPick(t *testing.T) {
+	env := newRuleEnv(t)
+	env.choices.multi = map[string]bool{"ancestry": true}
+	env.mark(t, "package", "fury", "", RuleAskFirst)
+	ctx := context.Background()
+	if _, err := env.svc.RequestChoice(env.ctxFor("pat"), ChoiceRequestInput{CampaignID: camp, UserID: "pat", EntityID: "hero1", EntityName: "Tess", FieldKey: "ancestry", EntryName: "Fury"}); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := env.svc.WaitingRequests(ctx, camp, dirActor)
+	if err != nil || len(waiting) != 1 {
+		t.Fatalf("waiting = %+v, %v", waiting, err)
+	}
+	if _, err := env.svc.AllowRequest(ctx, camp, dirActor, waiting[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(env.heroes.set, ";"); got != "hero1|pat|ancestry|+Fury" {
+		t.Fatalf("hero writes = %q, want the pick added to the others", got)
+	}
+}
+
+func TestAddPick(t *testing.T) {
+	for _, tc := range []struct{ cur, name, want string }{
+		{"Life", "War", "Life, War"},
+		{"", "War", "War"},
+		{"Life, War", "war", "Life, War"},
+		{" Life ,  ", "Sun", "Life, Sun"},
+	} {
+		if got := AddPick(tc.cur, tc.name); got != tc.want {
+			t.Errorf("AddPick(%q, %q) = %q, want %q", tc.cur, tc.name, got, tc.want)
+		}
 	}
 }

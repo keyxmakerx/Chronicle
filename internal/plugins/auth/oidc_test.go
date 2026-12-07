@@ -292,6 +292,7 @@ func TestOIDCLogin(t *testing.T) {
 	}{
 		{"verified email matches an account", map[string]any{"sub": "s1", "email": "mara@example.com", "email_verified": true}, "good-code", false, "invite", 0, "mara@example.com"},
 		{"verified as a string", map[string]any{"sub": "s2", "email": "mara@example.com", "email_verified": "true"}, "good-code", false, "closed", 0, "mara@example.com"},
+		{"never-proven account email never matches", map[string]any{"sub": "s8", "email": "mara@example.com", "email_verified": true}, "good-code", false, "invite", http.StatusForbidden, ""},
 		{"open sign-up never matches by email", map[string]any{"sub": "s7", "email": "mara@example.com", "email_verified": true}, "good-code", true, "", http.StatusForbidden, ""},
 		{"unverified email never matches", map[string]any{"sub": "s3", "email": "mara@example.com", "email_verified": false}, "good-code", false, "invite", http.StatusForbidden, ""},
 		{"unknown person, sign-up off", map[string]any{"sub": "s4", "email": "new@else.org", "email_verified": true}, "good-code", false, "", http.StatusForbidden, ""},
@@ -305,11 +306,22 @@ func TestOIDCLogin(t *testing.T) {
 			if tt.regMode != "" {
 				r.svc.regPolicy = fakeRegPolicy{mode: tt.regMode}
 			}
+			// An account registered with a typed-in address while sign-up
+			// was open has nothing proving its email, even once it closes.
+			if tt.claims["sub"] == "s8" {
+				r.repo.unproven = map[string]bool{"mara": true}
+			}
 			r.op.claims = tt.claims
 			res, err := r.roundTrip(t, OIDCModeLogin, "", "", tt.code)
 			if tt.wantCode != 0 {
 				assertAppError(t, err, tt.wantCode)
+				if len(r.store.links) != 0 {
+					t.Fatalf("linked anyway: %v", r.store.links)
+				}
 				return
+			}
+			if tt.signup && len(r.repo.proven) != 1 {
+				t.Fatalf("a provider-made account's email is not proven: %v", r.repo.proven)
 			}
 			if err != nil {
 				t.Fatalf("FinishOIDC: %v", err)

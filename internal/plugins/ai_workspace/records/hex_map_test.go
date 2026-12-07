@@ -21,6 +21,26 @@ type fakeHexMaps struct {
 	actors  []Actor
 	// failBatch is the 1-based batch that fails; 0 never fails.
 	failBatch int
+	settings  HexSettings
+	setCalls  []HexSettings
+	hideAll   bool
+	fog       []hexsketch.FogHex
+	party     *hexsketch.Hex
+}
+
+func (f *fakeHexMaps) SetSettings(_ context.Context, _, _ string, _ Actor, s HexSettings) error {
+	f.setCalls = append(f.setCalls, s)
+	return nil
+}
+
+func (f *fakeHexMaps) SetFog(_ context.Context, _, _ string, _ Actor, hideAll bool, fog []hexsketch.FogHex) error {
+	f.hideAll, f.fog = hideAll, fog
+	return nil
+}
+
+func (f *fakeHexMaps) MoveParty(_ context.Context, _, _ string, _ Actor, to hexsketch.Hex) error {
+	f.party = &to
+	return nil
 }
 
 func (f *fakeHexMaps) CreateHexMap(_ context.Context, _, name string, cols, rows int) (string, error) {
@@ -35,7 +55,7 @@ func (f *fakeHexMaps) UsesHexGrid(_ context.Context, id string) (bool, error) {
 
 func (f *fakeHexMaps) Read(_ context.Context, _, _ string, a Actor) (HexMapState, error) {
 	f.actors = append(f.actors, a)
-	return HexMapState{Cells: f.cells, Cols: f.cols, Rows: f.rows, Art: f.art}, nil
+	return HexMapState{Cells: f.cells, Cols: f.cols, Rows: f.rows, Art: f.art, Settings: f.settings}, nil
 }
 
 func (f *fakeHexMaps) PaintCells(_ context.Context, _, mapID string, a Actor, cells []HexWrite) error {
@@ -318,7 +338,7 @@ func TestHexMapKind_PromptText(t *testing.T) {
 		t.Errorf("Export = %q, %v", got, err)
 	}
 
-	// Both worked examples in the Doc must be accepted by the real parser.
+	// Every worked example in the Doc must be accepted by the real parser.
 	doc := k.Doc()
 	blocks := strings.Split(doc, "```")
 	var examples int
@@ -342,8 +362,141 @@ func TestHexMapKind_PromptText(t *testing.T) {
 		}
 		examples++
 	}
-	if examples != 2 {
-		t.Errorf("%d examples in the Doc, want a create and an update", examples)
+	if examples != 3 {
+		t.Errorf("%d examples in the Doc, want a create, an update and one with settings, fog and the party", examples)
 	}
 	_, _ = svc, maps
+}
+
+func boolp(b bool) *bool { return &b }
+
+func TestHexMapKind_Settings(t *testing.T) {
+	have := HexSettings{Across: intp(20), GridStrength: intp(30), MilesPerHex: intp(6), MilesPerDay: intp(24), Fog: boolp(false), Art: strp("detailed"), PartyWho: strp("scribes")}
+	tests := []struct {
+		name    string
+		action  string
+		fields  map[string]any
+		body    string
+		wantErr string
+		wantSum string
+		wantSet *HexSettings // nil: SetSettings is not called
+	}{
+		{name: "settings alone need no size or body", action: ActionUpdate,
+			fields:  map[string]any{"hex_size": 40, "miles_per_hex": 3, "fog": "on", "art": "Realistic", "party_movers": "owners", "grid_strength": 50},
+			wantSum: "sets hexes about 40 across, hex lines at strength 50, 3 miles a hex, fog of war on, realistic art and only owners move the party",
+			wantSet: &HexSettings{Across: intp(40), GridStrength: intp(50), MilesPerHex: intp(3), Fog: boolp(true), Art: strp("real"), PartyWho: strp("owners")}},
+		{name: "settings already as stored change nothing", action: ActionUpdate,
+			fields:  map[string]any{"hex_size": 20, "miles_per_hex": 6, "fog": "off"},
+			wantSum: "changes nothing on the Imix map"},
+		{name: "only the changed one is written", action: ActionUpdate,
+			fields:  map[string]any{"hex_size": 20, "miles_per_day": 30},
+			wantSum: "sets 30 miles a day",
+			wantSet: &HexSettings{MilesPerDay: intp(30)}},
+		{name: "hex size out of range", action: ActionUpdate, fields: map[string]any{"hex_size": 200}, wantErr: "hex_size is about how many hexes across, 4 to 100"},
+		{name: "fog must be on or off", action: ActionUpdate, fields: map[string]any{"fog": "maybe"}, wantErr: "fog is on or off"},
+		{name: "art must be a style", action: ActionUpdate, fields: map[string]any{"art": "neon"}, wantErr: "art is realistic, detailed or simple"},
+		{name: "miles must fit", action: ActionUpdate, fields: map[string]any{"miles_per_hex": 0}, wantErr: "miles_per_hex is a whole number from 1 to 1000"},
+		{name: "hex size not on a new map", action: ActionCreate, fields: map[string]any{"size": "6 x 5", "hex_size": 30}, body: "fill plains", wantErr: "on a new map `size` decides the hexes"},
+		{name: "a body still needs size", action: ActionUpdate, fields: map[string]any{"fog": "on"}, body: "water 1,1", wantErr: "a hex map needs `size`"},
+		{name: "a new map takes travel and fog", action: ActionCreate, fields: map[string]any{"size": "6 x 5", "miles_per_hex": 12, "fog": "on"}, body: "fill plains\nreveal 0,0 to 2,2\nparty 1,1",
+			wantSum: "sets 12 miles a hex and fog of war on; reveals 9 hexes to players and walks the party to 1,1",
+			wantSet: &HexSettings{MilesPerHex: intp(12), Fog: boolp(true)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _, k := hexKit()
+			svc.settings = have
+			r := rec("hex-map", tt.action, "Imix", tt.fields, tt.body)
+			if tt.action == ActionCreate {
+				r.Name = "Fresh"
+			}
+			p := k.Plan(context.Background(), camp, owner, r)
+			if tt.wantErr != "" {
+				if !strings.Contains(p.Error, tt.wantErr) {
+					t.Fatalf("plan error %q, want %q", p.Error, tt.wantErr)
+				}
+				return
+			}
+			if p.Error != "" {
+				t.Fatalf("plan error %q", p.Error)
+			}
+			if !strings.Contains(p.Summary, tt.wantSum) {
+				t.Errorf("summary %q, want it to contain %q", p.Summary, tt.wantSum)
+			}
+			if err := k.Apply(context.Background(), camp, owner, r); err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantSet == nil {
+				if len(svc.setCalls) != 0 {
+					t.Errorf("SetSettings called with %+v", svc.setCalls)
+				}
+				return
+			}
+			if len(svc.setCalls) != 1 {
+				t.Fatalf("SetSettings called %d times", len(svc.setCalls))
+			}
+			got, want := svc.setCalls[0], *tt.wantSet
+			eqI := func(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+			eqS := func(a, b *string) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+			eqB := func(a, b *bool) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+			if !eqI(got.Across, want.Across) || !eqI(got.GridStrength, want.GridStrength) || !eqI(got.MilesPerHex, want.MilesPerHex) ||
+				!eqI(got.MilesPerDay, want.MilesPerDay) || !eqB(got.Fog, want.Fog) || !eqS(got.Art, want.Art) || !eqS(got.PartyWho, want.PartyWho) {
+				t.Errorf("SetSettings got %+v", got)
+			}
+		})
+	}
+}
+
+func TestHexMapKind_ClearFogParty(t *testing.T) {
+	svc, _, k := hexKit()
+	road := 1
+	svc.cells = []HexCellState{
+		{Col: 1, Row: 1, Terrain: "forest", Road: &road, Name: "Keep", Notes: "old"},
+		{Col: 2, Row: 1, Terrain: "hills", Road: &road},
+	}
+	svc.settings = HexSettings{Across: intp(20)}
+	body := "clear 1,1\nclear road 2,1\nclear 3,3\nhide all\nreveal 1,1\nparty 2,1"
+	r := hexRec(ActionUpdate, "Imix", "6 x 5", body)
+	p := k.Plan(context.Background(), camp, owner, r)
+	if p.Error != "" {
+		t.Fatal(p.Error)
+	}
+	for _, want := range []string{"clears 3 hexes", "hides every hex from players", "reveals 1 hex to players", "walks the party to 2,1", "2 would change"} {
+		if !strings.Contains(p.Summary, want) {
+			t.Errorf("summary %q lacks %q", p.Summary, want)
+		}
+	}
+	if err := k.Apply(context.Background(), camp, owner, r); err != nil {
+		t.Fatal(err)
+	}
+	if len(svc.batches) != 1 || len(svc.batches[0]) != 2 {
+		t.Fatalf("writes %+v, want the two stored hexes only (3,3 holds nothing)", svc.batches)
+	}
+	w1, w2 := svc.batches[0][0], svc.batches[0][1]
+	if !w1.ClearLand || !w1.ClearRoad || !w1.ClearPlace || w1.Road != nil || w1.Terrain != "" {
+		t.Errorf("1,1 write %+v, want everything cleared", w1)
+	}
+	if w2.ClearLand || !w2.ClearRoad || w2.Road != nil {
+		t.Errorf("2,1 write %+v, want only the road cleared", w2)
+	}
+	if !svc.hideAll || len(svc.fog) != 1 || !svc.fog[0].Explored {
+		t.Errorf("fog hideAll=%v fog=%+v", svc.hideAll, svc.fog)
+	}
+	if svc.party == nil || *svc.party != (hexsketch.Hex{Col: 2, Row: 1}) {
+		t.Errorf("party %v", svc.party)
+	}
+}
+
+func TestHexMapKind_ClearThenRoadReplacesStoredRoad(t *testing.T) {
+	svc, _, k := hexKit()
+	stored := 1 << 3
+	svc.cells = []HexCellState{{Col: 1, Row: 1, Road: &stored}}
+	if err := k.Apply(context.Background(), camp, owner, hexRec(ActionUpdate, "Imix", "6 x 5", "clear road 1,1\nroad 1,1 2,1")); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range svc.batches[0] {
+		if w.Col == 1 && w.Row == 1 && (w.Road == nil || *w.Road&stored != 0) {
+			t.Errorf("1,1 road %v still carries the cleared exit", w.Road)
+		}
+	}
 }

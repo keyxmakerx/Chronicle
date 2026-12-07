@@ -23,8 +23,13 @@
   'use strict';
 
   // The engine's own text timings, so a line's bar is as long as it shows.
+  // Arrivals and leavings that act on the letters take longer.
   var TEXT_IN = 1.4;
   var TEXT_OUT = 1.1;
+  var TEXT_IN_OF = { ink: 2.6, stars: 3.2, burn: 2.8 };
+  var TEXT_OUT_OF = { ash: 2.2, water: 2.2 };
+  function textIn(sel) { return (sel && TEXT_IN_OF[sel.value]) || TEXT_IN; }
+  function textOut(sel) { return (sel && TEXT_OUT_OF[sel.value]) || TEXT_OUT; }
   var STEP = 0.1;
   var DRAG_PX = 4;
 
@@ -32,9 +37,9 @@
   // here shows its own value.
   var TAGS = {
     bg_in: { cut: 'cut', fade: 'fade', 'fall-asleep': 'asleep' },
-    ov_kind: { eye: 'opens', embers: 'rise', letterbox: 'slide', rain: 'falls', lightning: 'gathers', snow: 'falls', fog: 'rolls in', stars: 'come out', sigil: 'draws', firelight: 'glows' },
-    tx_in: { '': 'own', fade: 'fade', rise: 'rise', settle: 'settle', slide: 'slide' },
-    tx_out: { '': 'blur', fade: 'fade', sink: 'sink', slide: 'slide' }
+    ov_kind: { eye: 'opens', embers: 'rise', letterbox: 'slide', rain: 'falls', lightning: 'gathers', snow: 'falls', fog: 'rolls in', stars: 'come out', sigil: 'draws', firelight: 'glows', dust: 'blows in' },
+    tx_in: { '': 'own', fade: 'fade', rise: 'rise', settle: 'settle', slide: 'slide', ink: 'ink', stars: 'stars', burn: 'burn' },
+    tx_out: { '': 'blur', fade: 'fade', sink: 'sink', slide: 'slide', ash: 'ash', water: 'water' }
   };
 
   function num(input) {
@@ -93,9 +98,10 @@
       var at = num(q(txs[j], '[name="tx_at"]'));
       var len = num(q(txs[j], '[name="tx_seconds"]'));
       var name = say.trim() || 'Words ' + (j + 1);
+      var tin = textIn(q(txs[j], '[name="tx_in"]')), tout = textOut(q(txs[j], '[name="tx_out"]'));
       bars.push({
         label: name, title: 'Words ' + (j + 1) + ': ' + name,
-        start: at, end: len > 0 ? at + len + TEXT_OUT : Infinity, fadeIn: len > 0 ? Math.min(TEXT_IN, len) : TEXT_IN, fadeOut: len > 0 ? TEXT_OUT : 0,
+        start: at, end: len > 0 ? at + len + tout : Infinity, fadeIn: len > 0 ? Math.min(tin, len) : tin, fadeOut: len > 0 ? tout : 0,
         inSel: q(txs[j], '[name="tx_in"]'), outSel: len > 0 ? q(txs[j], '[name="tx_out"]') : null,
         atInput: q(txs[j], '[name="tx_at"]'), lenInput: q(txs[j], '[name="tx_seconds"]'), shown: len
       });
@@ -348,15 +354,15 @@
       if (d.what === 'move') {
         set(b.atInput, d.start + ds, null, true);
         b.start = num(b.atInput);
-        if (b.end !== Infinity) b.end = b.start + b.shown + TEXT_OUT;
+        if (b.end !== Infinity) b.end = b.start + b.shown + textOut(b.outSel);
       } else if (d.what === 'build') {
         set(b.buildInput, d.build + ds, null, true);
         b.fadeIn = num(b.buildInput);
       } else if (d.what === 'len') {
         set(b.lenInput, d.len + ds, 0.5, true);
         b.shown = num(b.lenInput);
-        b.fadeIn = Math.min(TEXT_IN, b.shown);
-        b.end = b.start + b.shown + TEXT_OUT;
+        b.fadeIn = Math.min(textIn(b.inSel), b.shown);
+        b.end = b.start + b.shown + textOut(b.outSel);
       }
       self.place(bar, b);
       fit(bar);

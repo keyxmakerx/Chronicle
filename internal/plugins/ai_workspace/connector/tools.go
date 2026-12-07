@@ -65,7 +65,7 @@ func withPiece(args []arg) []arg {
 
 func init() {
 	for i := range tools {
-		if tools[i].What != "" && !tools[i].Asks {
+		if tools[i].What != "" && !tools[i].Asks && tools[i].Name != toolPicture {
 			tools[i].Args = withPiece(tools[i].Args)
 		}
 	}
@@ -78,6 +78,8 @@ const toolConnect = "connect"
 const (
 	toolHowTo = "how_to_write_changes"
 	toolAsk   = "ask_for_changes"
+	// toolPicture shows a page's picture as an image.
+	toolPicture = "view_picture"
 	// toolWithdraw takes back one of the AI's own waiting requests.
 	toolWithdraw = "withdraw_request"
 )
@@ -89,8 +91,8 @@ var tools = []tool{
 		Desc:       "Start here. It opens with what this connection reads as (the owner, GM-only pages and secrets included, or only what the campaign's players see) and whether it may ask for changes. Then the campaign's name and every page it can see, grouped by kind (characters, places...), with pages players never see marked (GM only), and, for the owner, how new pages start in each category (hidden from players or visible; a page asked for with no visibility line takes it). Use read_page for one page's text.",
 		PlayerDesc: "Start here. It opens with what this connection reads as (you, as a player: nothing GM-only) and whether it may ask for changes. Then every page you can see, grouped by kind (characters, places...). Use read_page for one page's text."},
 	{Name: "list_pages", Title: "List pages", Did: "Listed pages", What: "pages",
-		Desc: "Page names with their tags, optionally only one kind of page or one tag.",
-		Args: []arg{{Key: "type", Desc: "A kind of page, for example \"Character\""}, {Key: "tag", Desc: "A tag's name"}}},
+		Desc: "Page names with their tags, optionally only one kind of page or one tag. With missing, only pages without that art, each saying what art it has: use it to find characters and creatures that still need a picture or a token.",
+		Args: []arg{{Key: "type", Desc: "A kind of page, for example \"Character\""}, {Key: "tag", Desc: "A tag's name"}, {Key: "missing", Desc: "picture, token, portrait (the framed copy hover cards show) or art (no picture, or no token where the sheet takes one)"}}},
 	{Name: "list_folders", Title: "Folders", Did: "Listed the folders", What: "folders",
 		Desc: "Each category's sidebar folders as a nested tree, empty ones included, with how many pages each holds. Read it before renaming, moving or removing a folder: a folder block names the folder's own category, which can differ from its pages' (a sub-category's pages sit in its parent category's folders).",
 		Args: []arg{{Key: "category", Desc: "One category's name, for example \"Lore\""}}},
@@ -98,8 +100,11 @@ var tools = []tool{
 		Desc: "Find pages by words: matches a page's name, other names, kind and text, and quotes a short line from each hit. Use it when you don't know a page's exact name; read_page then reads the hit in full. Only pages you can see are searched. A long list of hits comes in pieces: give piece for the next.",
 		Args: []arg{{Key: "query", Desc: "The words to look for (at least two characters)", Required: true}, {Key: "type", Desc: "Only this kind of page, for example \"Character\""}}},
 	{Name: "read_page", Title: "Read a page", Did: "Read the page", What: "page",
-		Desc: "One page: its text, tags, links and sheet, and its map when it has one.",
+		Desc: "One page: its text, tags, links and sheet, whether it has a picture, cover, token (still or moving) and framed portrait, and its map when it has one.",
 		Args: []arg{{Key: "name", Desc: "The page's name", Required: true}}},
+	{Name: toolPicture, Title: "Look at a picture", Did: "Looked at a picture", What: "picture",
+		Desc: "See one page's picture, cover, token or framed portrait, as a small image. Use read_page or list_pages with missing first to learn which a page has. A moving token is shown as its still.",
+		Args: []arg{{Key: "name", Desc: "The page's name", Required: true}, {Key: "which", Desc: "picture, cover, token or portrait; leave out for the portrait, else the picture, else the token"}}},
 	{Name: "list_tags", Title: "Tags", Did: "Listed the tags", What: "tags",
 		Desc: "Every tag, with how many pages carry it."},
 	{Name: "rolling_tables", Owner: true, Title: "Rolling tables", Did: "Read rolling tables", What: "table",
@@ -160,7 +165,7 @@ var tools = []tool{
 	{Name: "foundry_monsters", Owner: true, Title: "Foundry's monsters", Did: "Looked at Foundry's monsters", What: "foundry-monsters",
 		Desc: "The monsters the campaign's Foundry world can place, from its actors and compendiums, with level, role and EV. Check here before writing a Creature page: a monster Foundry has needs no page to be used in a fight.",
 		Args: []arg{{Key: "name", Desc: "Part of a monster's name"}, {Key: "level", Desc: "A level, for example \"3\""}, {Key: "role", Desc: "A role or organization, for example \"Harrier\" or \"Horde\""}}},
-	{Name: "block_format", Title: "How to write a block", Did: "Read how to write a block", What: "format",
+	{Name: "block_format", Owner: true, Title: "How to write a block", Did: "Read how to write a block", What: "format",
 		Desc: "How Chronicle writes one kind of block (an event, a calendar, a rolling table...).",
 		Args: []arg{{Key: "block", Desc: "The kind of block, for example \"event\"", Required: true}}},
 	{Name: toolHowTo, Title: "How to write changes", Did: "Read how to write changes", Asks: true,

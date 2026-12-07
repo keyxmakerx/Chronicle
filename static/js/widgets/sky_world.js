@@ -69,6 +69,16 @@
     if (year <= r) return 0;
     return Math.floor((year - 1 - r) / e) + 1;
   }
+  // leapYearsFrom: the leap years in [year, 0) for a negative year
+  // (Calendar.leapYearsFrom).
+  function leapYearsFrom(cal, year) {
+    var e = cal.leap_year_every;
+    if (!e || e <= 0 || year >= 0) return 0;
+    var s = mod(e - mod(cal.leap_year_offset || 0, e), e), n = -year;
+    if (s === 0) return Math.floor(n / e);
+    if (n < s) return 0;
+    return Math.floor((n - s) / e) + 1;
+  }
   // absoluteDay(cal, year, month, day): month is 1-based, matching the wire
   // format's current_month/Event.Month. Same closed form as the Go method.
   function absoluteDay(cal, year, month, day) {
@@ -77,6 +87,10 @@
       total = year * yearLength(cal);
       var extra = leapExtraDays(cal);
       if (extra) total += extra * leapYearsBefore(cal, year);
+    } else if (year < 0) {
+      total = year * yearLength(cal);
+      var back = leapExtraDays(cal);
+      if (back) total -= back * leapYearsFrom(cal, year);
     }
     for (var i = 0; i < month - 1 && i < (cal.months || []).length; i++) total += monthDays(cal, i, year);
     return total + day;
@@ -86,17 +100,12 @@
   // A real-world calendar that tracks real time counts Julian days, which
   // its real Moon is anchored to — mode alone is not enough, since a manual
   // (non-real-time) reallife calendar keeps its stored, non-Julian day count
-  // server-side (Calendar.UsesRealTime); a year at or before 0 counts
-  // constant-length years; any other year counts absoluteDay.
+  // server-side (Calendar.UsesRealTime); every other calendar counts
+  // absoluteDay, through year 0 and negative years alike.
   function dayIndex(cal, year, month, day) {
     if (cal.mode === 'reallife' && cal.tracks_real_time) {
       var a = Math.floor((14 - month) / 12), yy = year + 4800 - a, mm = month + 12 * a - 3;
       return day + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
-    }
-    if (year <= 0) {
-      var t = year * yearLength(cal), ms = cal.months || [];
-      for (var i = 0; i < month - 1 && i < ms.length; i++) t += ms[i].days || 0;
-      return t + day;
     }
     return absoluteDay(cal, year, month, day);
   }
@@ -177,6 +186,19 @@
   // the marks itself, since the sky also draws on pages without the
   // calendar view.
   var HAND_PHASE = { full: 0.5, half: 0.25, crescent: 0.125, dark: 0, vanished: 0 };
+  // revealedOn: whether a viewer's copy of a moon is shown on day abs. A
+  // moon marked revealed_only (a player's copy of a hidden moon) exists only
+  // inside its reveal ranges; every other copy is always there.
+  function revealedOn(cal, mo, abs) {
+    if (!mo.revealed_only) return true;
+    if (!mo._skyReveals) {
+      mo._skyReveals = (mo.reveals || []).filter(function (r) { return r && r.start; }).map(function (r) {
+        var e = r.end || r.start;
+        return { a: dayIndex(cal, r.start.year, r.start.month, r.start.day), b: dayIndex(cal, e.year, e.month, e.day) };
+      });
+    }
+    return mo._skyReveals.some(function (r) { return r.a <= abs && abs <= r.b; });
+  }
   function handState(cal, mo, abs) {
     if (mo.phase_mode !== 'manual') return '';
     if (!mo._skyMarks) {
@@ -327,7 +349,7 @@
   window.SkyWorld = {
     D2R: D2R, TAU: TAU, clamp: clamp, mod: mod, smooth01: smooth01, dot3: dot3,
     absoluteDay: absoluteDay, dayIndex: dayIndex, yearLength: yearLength, isLeapYear: isLeapYear, monthDays: monthDays, hour24: hour24,
-    phaseAt: phaseAt, handState: handState, inclinationFor: inclinationFor, hash01: hash01,
+    phaseAt: phaseAt, handState: handState, revealedOn: revealedOn, inclinationFor: inclinationFor, hash01: hash01,
     makeSkym: makeSkym, PROJ: PROJ, moonTurn: moonTurn,
     PAL: PAL, paletteFor: paletteFor, tintPalette: tintPalette, sunHue: sunHue, SUN_KINDS: SUN_KINDS
   };

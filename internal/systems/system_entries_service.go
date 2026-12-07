@@ -67,6 +67,10 @@ type SystemEntryService interface {
 	// CheckCreate runs every validation Create would, without writing, so a
 	// review screen can refuse a bad entry before anything is committed.
 	CheckCreate(ctx context.Context, campaignID string, actor EntryActor, in CreateSystemEntryInput) error
+	// CheckLevelStats says whether Update would refuse the details' level
+	// table for raising a number the sheet lacks, so a review of an update
+	// agrees with its save. stored is what the entry holds now.
+	CheckLevelStats(ctx context.Context, campaignID, fieldKey string, props, stored map[string]any) error
 	Update(ctx context.Context, campaignID string, actor EntryActor, id int64, in UpdateSystemEntryInput) (*SystemEntry, error)
 	// UpdateTelling is Update for the entry editor: beside the saved entry
 	// it returns the question to ask the Director when the save removed or
@@ -408,6 +412,9 @@ func (s *systemEntryService) prepareCreate(ctx context.Context, campaignID strin
 	if !actor.IsDirector {
 		e.Properties = keepHidden(e.Properties, nil)
 	}
+	if err := checkLevelStats(characterPresetOf(m), e.FieldKey, e.Properties, nil); err != nil {
+		return nil, nil, err
+	}
 	if err := normalizeEntry(e); err != nil {
 		return nil, nil, err
 	}
@@ -430,6 +437,14 @@ func (s *systemEntryService) prepareCreate(ctx context.Context, campaignID strin
 		return nil, nil, apperror.NewValidation(fmt.Sprintf("A field can hold at most %d campaign entries.", maxEntriesPerField))
 	}
 	return e, grant, nil
+}
+
+func (s *systemEntryService) CheckLevelStats(ctx context.Context, campaignID, fieldKey string, props, stored map[string]any) error {
+	m := s.manifestOrNil(ctx, campaignID)
+	if m == nil {
+		return nil
+	}
+	return checkLevelStats(characterPresetOf(m), fieldKey, props, stored)
 }
 
 func (s *systemEntryService) CheckCreate(ctx context.Context, campaignID string, actor EntryActor, in CreateSystemEntryInput) error {
@@ -594,6 +609,11 @@ func (s *systemEntryService) Update(ctx context.Context, campaignID string, acto
 	}
 	if !actor.IsDirector {
 		e.Properties = keepHidden(e.Properties, stored)
+	}
+	if m := s.manifestOrNil(ctx, campaignID); m != nil {
+		if err := checkLevelStats(characterPresetOf(m), e.FieldKey, e.Properties, stored); err != nil {
+			return nil, err
+		}
 	}
 	if err := normalizeEntryCarrying(e, stored); err != nil {
 		return nil, err
@@ -928,6 +948,8 @@ func normalizeEntryCarrying(e *SystemEntry, stored map[string]any) error {
 	// Item texts get the description's HTML policy after validation, so a
 	// list carried unchanged still compares equal to the stored one.
 	cleanItemTexts(e.Properties)
+	cleanLevelTexts(e.Properties)
+	fillLevelIDs(e.Properties, stored)
 	return nil
 }
 

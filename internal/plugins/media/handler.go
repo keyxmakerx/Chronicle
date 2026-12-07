@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -300,6 +301,11 @@ func (h *Handler) Upload(c *echo.Context) error {
 	// claimed, named by entity_id. Such an upload never merges with an
 	// existing file (see UploadInput.NoMerge).
 	ownPicture := false
+	// A moving token belongs to a page, and the page is what decides who may
+	// add one, so an upload that names no page is refused for every role.
+	if c.FormValue("usage_type") == UsageTokenLoop && c.FormValue("entity_id") == "" {
+		return apperror.NewBadRequest("a moving token must name its page")
+	}
 	if campaignID := c.FormValue("campaign_id"); campaignID != "" {
 		role := int(campaigns.RoleNone)
 		if h.memberChecker != nil {
@@ -307,7 +313,7 @@ func (h *Handler) Upload(c *echo.Context) error {
 		}
 		if role < int(campaigns.RoleScribe) {
 			ownPicture = role >= int(campaigns.RolePlayer) && h.ownPages != nil &&
-				c.FormValue("usage_type") == UsageEntityImage && c.FormValue("entity_id") != "" &&
+				(c.FormValue("usage_type") == UsageEntityImage || c.FormValue("usage_type") == UsageTokenLoop) && c.FormValue("entity_id") != "" &&
 				h.ownPages.OwnsPage(c.Request().Context(), campaignID, c.FormValue("entity_id"), userID)
 			if !ownPicture {
 				slog.Warn("media upload: rejected, insufficient campaign role",
@@ -404,12 +410,12 @@ func (h *Handler) Upload(c *echo.Context) error {
 	var url, thumbURL string
 	if h.signer != nil {
 		viewer := ViewerSession(userID)
-		url = h.signer.Sign(mediaFile.ID, viewer, SignedURLTTL)
+		url = h.signer.SignFile(mediaFile, viewer, SignedURLTTL)
 		if _, ok := mediaFile.ThumbnailPaths["300"]; ok {
 			thumbURL = h.signer.SignThumb(mediaFile.ID, "300", viewer, SignedURLTTL)
 		}
 	} else {
-		url = "/media/" + mediaFile.ID
+		url = UnsignedPath(mediaFile)
 		if _, ok := mediaFile.ThumbnailPaths["300"]; ok {
 			thumbURL = "/media/" + mediaFile.ID + "/thumb/300"
 		}
@@ -439,7 +445,22 @@ func (h *Handler) Serve(c *echo.Context) error {
 	return h.holdRefusal(c, start, h.serve(c))
 }
 
+// ServeLoop serves a token loop (GET /media/loops/:id). It is Serve for the one
+// file kind that has its own route: the same signature, access layers, rate
+// limit and refusal timing, and a 404 for anything that is not a loop.
+func (h *Handler) ServeLoop(c *echo.Context) error {
+	start := time.Now()
+	return h.holdRefusal(c, start, h.serveFile(c, true))
+}
+
 func (h *Handler) serve(c *echo.Context) error {
+	return h.serveFile(c, false)
+}
+
+// serveFile is the body of Serve and ServeLoop. wantLoop picks the route's
+// kind: /media/:id never serves a loop and /media/loops/:id serves nothing
+// else, so a link for one cannot be used to fetch the other as the wrong type.
+func (h *Handler) serveFile(c *echo.Context, wantLoop bool) error {
 	fileID := c.Param("id")
 	fileID = strings.TrimSuffix(fileID, "/")
 
@@ -453,6 +474,9 @@ func (h *Handler) serve(c *echo.Context) error {
 	if file.IsPageFile() {
 		return apperror.NewNotFound("media file not found")
 	}
+	if file.IsTokenLoop() != wantLoop {
+		return apperror.NewNotFound("media file not found")
+	}
 
 	// Enforce access control.
 	guarded, err := h.checkMediaAccess(c, file, false, "")
@@ -462,7 +486,13 @@ func (h *Handler) serve(c *echo.Context) error {
 
 	filePath := h.service.FilePath(file)
 	h.setSecurityHeaders(c, file, guarded)
-	c.Response().Header().Set("Content-Type", file.MimeType)
+	if file.IsTokenLoop() {
+		// Exactly video/webm whatever the row holds, so a clip is never
+		// served as anything a browser would sniff differently.
+		c.Response().Header().Set("Content-Type", MimeWebMVideo)
+	} else {
+		c.Response().Header().Set("Content-Type", file.MimeType)
+	}
 
 	return middleware.ServeFile(c, filePath)
 }
@@ -490,7 +520,9 @@ func (h *Handler) serveThumbnail(c *echo.Context) error {
 		return err
 	}
 
-	if file.IsPageFile() {
+	// A loop has no thumbnails and is served only by its own route; without
+	// this the thumbnail fallback would send the clip itself.
+	if file.IsPageFile() || file.IsTokenLoop() {
 		return apperror.NewNotFound("media file not found")
 	}
 
@@ -1153,16 +1185,25 @@ func (h *Handler) setSecurityHeaders(c *echo.Context, file *MediaFile, guarded b
 	resp.Header().Set("X-Content-Type-Options", "nosniff")
 
 	// Safe filename for Content-Disposition. Serve images inline with a
-	// sanitized filename to prevent header injection.
-	resp.Header().Set("Content-Disposition",
-		fmt.Sprintf(`inline; filename="%s"`, sanitizeFilename(file.OriginalName)))
+	// sanitized filename to prevent header injection. A loop's name always
+	// ends in .webm, whatever it was uploaded as.
+	name := sanitizeFilename(file.OriginalName)
+	if file.IsTokenLoop() {
+		name = loopFilename(file.OriginalName)
+	}
+	resp.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, name))
 
 	// Prevent media URLs from being embedded as iframes.
 	resp.Header().Set("X-Frame-Options", "DENY")
 
-	// Restrictive CSP on media responses: no scripts, no styles.
-	resp.Header().Set("Content-Security-Policy",
-		"default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'")
+	// Restrictive CSP on media responses: no scripts, no styles. A loop is the
+	// one response that is a video, so it may load media from itself.
+	if file.IsTokenLoop() {
+		resp.Header().Set("Content-Security-Policy", "default-src 'none'; media-src 'self'")
+	} else {
+		resp.Header().Set("Content-Security-Policy",
+			"default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'")
+	}
 
 	// Prevent referrer leakage of signed URLs or UUIDs.
 	resp.Header().Set("Referrer-Policy", "no-referrer")
@@ -1193,6 +1234,18 @@ func (h *Handler) setSecurityHeaders(c *echo.Context, file *MediaFile, guarded b
 		// Public/orphan media: cache aggressively (UUID filenames are immutable).
 		resp.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
+}
+
+// loopFilename is the Content-Disposition name of a token loop: the sanitized
+// stem of the uploaded name with a .webm extension, so no uploaded extension
+// can suggest another type.
+func loopFilename(original string) string {
+	stem := strings.TrimSuffix(original, filepath.Ext(original))
+	safe := sanitizeFilename(stem)
+	if safe == "" || safe == "file" {
+		safe = "token"
+	}
+	return safe + ".webm"
 }
 
 // sanitizeFilename strips characters that could be used for header injection,
@@ -1375,7 +1428,7 @@ func (h *Handler) CampaignMediaList(c *echo.Context) error {
 		// picker's URLs viewer-bound and short-lived (SignedURLTTL),
 		// fall back to unsigned when no signer is configured (dev / tests).
 		if h.signer != nil {
-			item.URL = h.signer.Sign(f.ID, viewer, SignedURLTTL)
+			item.URL = h.signer.SignFile(f, viewer, SignedURLTTL)
 			if thumb := pickThumbnail(f); thumb != "" {
 				item.ThumbnailURL = h.signer.SignThumb(f.ID, thumb, viewer, SignedURLTTL)
 			}

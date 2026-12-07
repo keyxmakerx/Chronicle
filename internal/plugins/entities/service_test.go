@@ -2984,3 +2984,44 @@ func TestCreateEntityType_PlayerCharacterGate(t *testing.T) {
 		}
 	})
 }
+
+// A new page picture drops the framed copy of the old one, which hover art
+// would otherwise keep preferring; the same picture saved again keeps it.
+func TestUpdateImage_DropsStaleFramedCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		path      string
+		wantClear bool
+	}{
+		{"new picture", "", true},
+		{"same picture", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := "old.png"
+			if !tc.wantClear {
+				old = ""
+			}
+			ent := &Entity{ID: "e1", CampaignID: "campA", ImagePath: &old, FieldsData: map[string]any{FramedImageFieldKey: "f1"}}
+			var written map[string]any
+			repo := &mockEntityRepo{
+				findByIDFn:    func(_ context.Context, _ string) (*Entity, error) { return ent, nil },
+				updateImageFn: func(_ context.Context, _, _ string) error { return nil },
+				updateFieldsFn: func(_ context.Context, _ string, fd map[string]any, _ string) error {
+					written = fd
+					return nil
+				},
+			}
+			svc := newTestService(repo, &mockEntityTypeRepo{})
+			if err := svc.UpdateImage(context.Background(), "e1", tc.path); err != nil {
+				t.Fatal(err)
+			}
+			_, kept := written[FramedImageFieldKey]
+			if tc.wantClear && (written == nil || kept) {
+				t.Errorf("framed copy should be dropped, fields written = %v", written)
+			}
+			if !tc.wantClear && written != nil {
+				t.Errorf("same picture should leave fields alone, wrote %v", written)
+			}
+		})
+	}
+}

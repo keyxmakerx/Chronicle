@@ -1339,3 +1339,46 @@ Also under this ADR: the partial-update contract test only recognised structs na
 - Deleting a campaign entry also deletes the rows of the entries derived from its slug.
 - A player's own entry shows the border its writer chose until a Director accepts it; after that the owner's change to it is an ordinary edit of the entry.
 - An AI `system-entry` write of `card_border` to a campaign entry is that entry's truth; it is not shadowed by a row.
+
+## ADR-081: One effects engine with four ways to draw, chosen per effect
+
+**Status:** Accepted; operator decision on the Sign-offs card "How far should the new effects engine go?" (#3064).
+
+**Context:** Cut scene layers, crit effects, token frames, item looks, the shop and the sky were each drawn by their own code, most of it soft dots on a low-resolution 2D canvas. Only the dice had bloom and a tone curve, nothing shared light or timing, and the operator found the results short of modern detail. Studios split the work the same way everywhere: what flows (fire, smoke, water) is simulated offline and played back, and what must stay sharp or respond is drawn live.
+
+**Decision:**
+1. One engine, `static/js/fx/`, on WebGL2, draws every new effect. WebGPU is not on every device Chronicle runs on, and transparent video needs two encodings to cover browsers, so plates are images.
+2. An effect picks, per piece, one of four ways to draw: a finish over a picture other code drew, a baked plate, a live recipe, or the shared fluid. No one way is the ceiling; the operator asked for all four to stay available.
+3. Everything is drawn in linear light into float targets and passes once through one finish (bloom with no brightness cut-off, a film curve, grain). A recipe never tone-maps on its own.
+4. An effect's timing is data: a score of notes on a clock a note can hold. What plays when is data too: rules that match what happened (`when`, `if`) to a score, first fit wins. A player's choice for an ability, a character's style and a campaign's defaults are all lists of such rules.
+5. Every effect names a stand-in, and the engine is asked (`FX.can`, `FX.mode`) before anything is built, so Off, Calm, a device without WebGL2 and a slow device each get something honest.
+6. The asset maker (`tools/forge/`) is how an effect is recorded and measured before it is shown. Flashes are counted against the three-a-second limit there, not judged by eye.
+
+**Alternatives Considered:**
+- A finish over the existing drawings only: about a week of work, but it adds no detail that was never drawn.
+- An existing engine (PixiJS, three.js post-processing, a particle library): each covers one of the four ways, adds a large script to pages, and would not run unchanged inside Foundry beside its own PixiJS.
+- Pre-made effect clips, as the best-known Foundry effects use: the licences of the well-known packs do not allow shipping them, and video with transparency is not portable.
+
+**Consequences:**
+- Existing effects keep working as they are and move over one at a time; the finish alone can be laid over any of them first.
+- Each `FX` makes its own graphics context. A page with many small effects has to share one, as the sky and the crafting bench do, before items and shops move over.
+- A plate is a download (about 330 KB for the fire) and its motion is fixed; a live recipe is a few KB but costs the device more.
+- The Foundry module will need its own copy of the engine, kept identical by a guard as the cut scene engine is.
+- Speed on real devices is unmeasured: everything so far was drawn in software.
+
+## ADR-082: A save point copies a campaign's rows table by table, read from the schema, outside the plugins' own services
+
+**Status:** Accepted; operator decision on whole-campaign save points and going back (#3052).
+
+**Context:** The Director wants named save points that hold the whole campaign (pages, sheets, maps, calendar, shops and every later feature) and a way to put it all back. Asking every plugin to export and import its own rows would leave out any plugin that forgot, and a half-restored campaign is worse than none. Plugins otherwise reach each other only through service interfaces (T-B2).
+
+**Decision:**
+1. The history plugin reads which tables belong to a campaign from information_schema each time: every table with `campaign_id`, then tables reached from those by foreign key. Only the exceptions are listed by hand (`notSaved`, `keptAsIs`, `keptColumns`, `keptSettings` in `internal/plugins/history/plan.go`). It reads and writes those tables directly, the one sanctioned exception to T-B2, because the copy must be one consistent read and the restore one transaction.
+2. A new table with `campaign_id` that is neither saved nor listed fails `TestFreshDatabase_EveryPluginSchemaApplies`.
+3. Going back never changes access: members, invites, keys, co-DMs, removed members, per-thing permissions and every row's visibility stay as they are now. People's own notes and pictures stay as they are.
+4. Rows outside the copy that point at rows going back removed are settled by their foreign key's own delete rule (CASCADE deletes, SET NULL clears), one level deep, in the same transaction.
+5. The campaign is closed while it goes back by an in-process gate; the pause is per process, so a deploy running two instances at once has no gate on the other.
+
+**Consequences:**
+- A new plugin's tables are saved with no work; a plugin whose table holds access or a personal choice adds it to `notSaved`.
+- Pictures (files on disk) and rows of excluded tables pointing at things going back brought back are not reconciled.

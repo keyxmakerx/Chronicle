@@ -56,6 +56,21 @@ which also links `static/css/quest_board.css` and the period fonts.
   list set elsewhere shows by its statuses. The board pins and takes down its
   own notices; those offer Hide but not Take it down, and stamping one done
   reloads the board so it can leave.
+- On a category page the response also carries `places`: the pages with
+  boards the viewer may open (the same gate as each page's own view). The
+  block then shows tabs, "All quests" (the category's own boards; a player
+  only gets it once it has a board) then one per place. A place tab reads and
+  writes that place's own `/notice-boards/:eid` endpoint, so its rules are the
+  place page's. It opens on "All quests" when that has boards, else the first
+  place. With no boards of its own, the DM's "All quests" offers "Set one up":
+  a board named Quest board that fills itself with open and taken quests.
+- The DM's view marks a notice or page pin that players can't see for a
+  reason other than the board's own Hide (`unseen`: "page" when the page is
+  hidden from players, "notice" when the notice is hidden on its quest page).
+  For "page" the fold-out offers "Show the quest page to players", which
+  clears the page's hidden switch through `POST /entities/bulk-visibility`;
+  a page shared with chosen players or in a DM-only category stays as it is
+  and the toast says so.
 - Ledgers open by clicking the bookmark and fold away on a click outside or
   Escape, unless pinned. While the hand-out panel is open a fold-away asks
   first if something was picked.
@@ -70,5 +85,9 @@ which also links `static/css/quest_board.css` and the period fonts.
   (or a reconnect, or coming back to the tab) refetches through the widget's
   own route. A refetch waits while the viewer is typing, dragging, tying
   string, reading a notice or handing out, so nothing in progress is lost.
+  Notice boards also refetch, after a short pause, on `page.changed`,
+  `entity.updated` or `entity.deleted` for a page they show, or for any page
+  when a board fills itself, because showing or hiding a page changes who
+  gets which notice.
 - Looping animations slow to rest through `MotionRest`, and stop under
   reduced motion.

@@ -286,3 +286,77 @@ func sortRowCol(hs []hexsketch.Hex) {
 		return hs[i].Col < hs[j].Col
 	})
 }
+
+// hexSettingsText lists the map's settings with the key that changes each,
+// where the party stands, and which hexes players see while the fog is on,
+// so the AI can read every setting it may ask to change. "" when the reader
+// was given no settings.
+func hexSettingsText(st HexMapState) string {
+	s := st.Settings
+	if !s.any() {
+		return ""
+	}
+	var items []string
+	add := func(text, key string) { items = append(items, text+" (`"+key+"`)") }
+	if s.Across != nil && *s.Across > 0 {
+		add(fmt.Sprintf("hexes about %d across", *s.Across), "hex_size")
+	}
+	if s.GridStrength != nil {
+		add(fmt.Sprintf("hex lines at strength %d", *s.GridStrength), "grid_strength")
+	}
+	if s.MilesPerHex != nil {
+		add(plural(*s.MilesPerHex, "mile", "miles")+" a hex", "miles_per_hex")
+	}
+	if s.MilesPerDay != nil {
+		add(plural(*s.MilesPerDay, "mile", "miles")+" a day", "miles_per_day")
+	}
+	if s.Fog != nil {
+		add(map[bool]string{true: "fog of war on", false: "fog of war off"}[*s.Fog], "fog")
+	}
+	if s.Art != nil {
+		add(map[string]string{"real": "realistic", "detailed": "detailed", "simple": "simple"}[*s.Art]+" art", "art")
+	}
+	if s.PartyWho != nil {
+		add(map[bool]string{true: "only owners move the party", false: "owners and scribes move the party"}[*s.PartyWho == "owners"], "party_movers")
+	}
+	var b strings.Builder
+	b.WriteString("\nSettings: " + strings.Join(items, ", ") + ".\n")
+	if st.Party != nil {
+		fmt.Fprintf(&b, "The party stands at %d,%d (`party c,r` walks it).\n", st.Party.Col, st.Party.Row)
+	} else {
+		b.WriteString("The party has not been placed (`party c,r` places it).\n")
+	}
+	if s.Fog != nil && *s.Fog {
+		var seen []hexsketch.Hex
+		for _, c := range st.Cells {
+			if c.Explored {
+				seen = append(seen, hexsketch.Hex{Col: c.Col, Row: c.Row})
+			}
+		}
+		if len(seen) == 0 {
+			b.WriteString("Players see no hexes yet (`reveal` shows them).\n")
+		} else {
+			fmt.Fprintf(&b, "Players see %s (`reveal` and `hide` change it): %s.\n", plural(len(seen), "hex", "hexes"), hexRuns(seen))
+		}
+	}
+	return b.String()
+}
+
+// hexRuns writes hexes as runs along each row: "2,3 to 6,3, 9,3".
+func hexRuns(hs []hexsketch.Hex) string {
+	sortRowCol(hs)
+	var out []string
+	for i := 0; i < len(hs); {
+		j := i
+		for j+1 < len(hs) && hs[j+1].Row == hs[i].Row && hs[j+1].Col == hs[j].Col+1 {
+			j++
+		}
+		if j == i {
+			out = append(out, fmt.Sprintf("%d,%d", hs[i].Col, hs[i].Row))
+		} else {
+			out = append(out, fmt.Sprintf("%d,%d to %d,%d", hs[i].Col, hs[i].Row, hs[j].Col, hs[j].Row))
+		}
+		i = j + 1
+	}
+	return strings.Join(out, ", ")
+}

@@ -2,8 +2,8 @@
 // (internal/plugins/crafting/static/js/hero_bench.js).
 //
 // The box shows a tile per project being made and drapes the Crafting block
-// down on a press. Hover shows a peek that leaves with the pointer; a press
-// keeps it open; Escape, the close button or a second press closes it. Runs in
+// down on a press, never on hover; Escape, the close button or a second press
+// closes it. Runs in
 // a real Chromium on markup shaped like character_panel.templ's benchBox.
 //
 // Needs playwright-core and a Chromium (see _browser_env.mjs); skips locally,
@@ -112,16 +112,13 @@ test('Escape leaves the drape open while the block has a menu open', { skip }, a
   assert.equal(await p.isVisible('[data-hb-drape]'), true);
 });
 
-test('resting the pointer shows a peek that leaves with it; a press keeps it', { skip }, async (t) => {
+test('resting the pointer never opens it, so the pack below stays reachable; a press opens it and keeps it', { skip }, async (t) => {
   const p = await page(t, busy);
   await p.hover('[data-hb-face]');
-  await p.waitForSelector('[data-hb-drape]:not([hidden])');
-  assert.equal(await p.getAttribute('[data-hb-face]', 'aria-expanded'), 'false', 'a peek is not a press');
-  await p.mouse.move(700, 500);
-  await p.waitForSelector('[data-hb-drape][hidden]', { state: 'attached' });
-  await p.hover('[data-hb-face]');
-  await p.waitForSelector('[data-hb-drape]:not([hidden])');
+  await p.waitForTimeout(500);
+  assert.equal(await p.isVisible('[data-hb-drape]'), false, 'hover opened the drape');
   await p.click('[data-hb-face]');
+  assert.equal(await p.getAttribute('[data-hb-face]', 'aria-expanded'), 'true');
   await p.mouse.move(700, 500);
   await p.waitForTimeout(500);
   assert.equal(await p.isVisible('[data-hb-drape]'), true, 'a press keeps it open');

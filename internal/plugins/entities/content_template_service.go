@@ -5,13 +5,41 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/sanitize"
 )
 
-// maxContentTemplateSize is the maximum allowed size for content JSON or HTML (100KB).
+// maxContentTemplateSize is the maximum allowed size for content JSON (100KB).
 const maxContentTemplateSize = 102400
+
+// maxContentTemplateHTML is the content_html column's limit: a TEXT column
+// holds 65,535 bytes, and a longer value fails the write in strict mode.
+const maxContentTemplateHTML = 65535
+
+// Name and description limits match their VARCHAR columns, which count
+// characters, not bytes.
+const (
+	maxContentTemplateName = 200
+	maxContentTemplateDesc = 500
+)
+
+func validateTemplateText(name, desc, html string) error {
+	if name == "" {
+		return apperror.NewBadRequest("template name is required")
+	}
+	if utf8.RuneCountInString(name) > maxContentTemplateName {
+		return apperror.NewBadRequest("template name must be at most 200 characters")
+	}
+	if utf8.RuneCountInString(desc) > maxContentTemplateDesc {
+		return apperror.NewBadRequest("description must be at most 500 characters")
+	}
+	if len(html) > maxContentTemplateHTML {
+		return apperror.NewBadRequest("content_html exceeds maximum size")
+	}
+	return nil
+}
 
 // ContentTemplateService handles business logic for content templates.
 type ContentTemplateService interface {
@@ -22,6 +50,10 @@ type ContentTemplateService interface {
 	Update(ctx context.Context, id int, input UpdateContentTemplateInput) (*ContentTemplate, error)
 	Delete(ctx context.Context, id int) error
 	SeedDefaults(ctx context.Context, campaignID string) error
+	// ForViewer shapes templates for a reader. The DM team gets them as
+	// stored; anyone else gets no template for a DM-only category and no
+	// secret text in the rest.
+	ForViewer(ctx context.Context, templates []ContentTemplate, seesDM bool) []ContentTemplate
 }
 
 type contentTemplateService struct {
@@ -37,16 +69,9 @@ func NewContentTemplateService(repo ContentTemplateRepository, types EntityTypeR
 // Create creates a new campaign-scoped content template.
 func (s *contentTemplateService) Create(ctx context.Context, campaignID string, input CreateContentTemplateInput) (*ContentTemplate, error) {
 	name := strings.TrimSpace(input.Name)
-	if name == "" {
-		return nil, apperror.NewBadRequest("template name is required")
-	}
-	if len(name) > 200 {
-		return nil, apperror.NewBadRequest("template name must be at most 200 characters")
-	}
-
 	desc := strings.TrimSpace(input.Description)
-	if len(desc) > 500 {
-		return nil, apperror.NewBadRequest("description must be at most 500 characters")
+	if err := validateTemplateText(name, desc, strings.TrimSpace(input.ContentHTML)); err != nil {
+		return nil, err
 	}
 
 	contentJSON := strings.TrimSpace(input.ContentJSON)
@@ -58,9 +83,6 @@ func (s *contentTemplateService) Create(ctx context.Context, campaignID string, 
 	}
 	if len(contentJSON) > maxContentTemplateSize {
 		return nil, apperror.NewBadRequest("content_json exceeds maximum size")
-	}
-	if len(input.ContentHTML) > maxContentTemplateSize {
-		return nil, apperror.NewBadRequest("content_html exceeds maximum size")
 	}
 
 	icon, err := sanitize.ValidateIcon(input.Icon)
@@ -126,11 +148,10 @@ func (s *contentTemplateService) Update(ctx context.Context, id int, input Updat
 	// Load-merge-write: only a key the caller sent changes anything, so a
 	// rename cannot blank the description or the preview HTML.
 	name := strings.TrimSpace(input.Name.Val(t.Name))
-	if name == "" {
-		return nil, apperror.NewBadRequest("template name is required")
-	}
-	if len(name) > 200 {
-		return nil, apperror.NewBadRequest("template name must be at most 200 characters")
+	desc := strings.TrimSpace(input.Description.Val(t.Description))
+	contentHTML := strings.TrimSpace(input.ContentHTML.Val(t.ContentHTML))
+	if err := validateTemplateText(name, desc, contentHTML); err != nil {
+		return nil, err
 	}
 
 	contentJSON := strings.TrimSpace(input.ContentJSON.Val(t.ContentJSON))
@@ -143,15 +164,11 @@ func (s *contentTemplateService) Update(ctx context.Context, id int, input Updat
 	if len(contentJSON) > maxContentTemplateSize {
 		return nil, apperror.NewBadRequest("content_json exceeds maximum size")
 	}
-	contentHTML := input.ContentHTML.Val(t.ContentHTML)
-	if len(contentHTML) > maxContentTemplateSize {
-		return nil, apperror.NewBadRequest("content_html exceeds maximum size")
-	}
 
 	t.Name = name
-	t.Description = strings.TrimSpace(input.Description.Val(t.Description))
+	t.Description = desc
 	t.ContentJSON = contentJSON
-	t.ContentHTML = strings.TrimSpace(contentHTML)
+	t.ContentHTML = contentHTML
 	// An absent or empty icon keeps the stored one.
 	icon, err := sanitize.ValidateIcon(input.Icon.Val(""))
 	if err != nil {
@@ -253,3 +270,33 @@ var locationHTML = `<h2>Overview</h2><p data-prompt="General description of this
 var questLogJSON = `{"type":"doc","content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Objective"}]},{"type":"paragraph","attrs":{"prompt":"What needs to be accomplished?"}},{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Background"}]},{"type":"paragraph","attrs":{"prompt":"How was this quest discovered? Who gave it?"}},{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Key Steps"}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","attrs":{"prompt":"Step 1"}}]},{"type":"listItem","content":[{"type":"paragraph","attrs":{"prompt":"Step 2"}}]},{"type":"listItem","content":[{"type":"paragraph","attrs":{"prompt":"Step 3"}}]}]},{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Rewards"}]},{"type":"paragraph","attrs":{"prompt":"Expected rewards — gold, items, reputation, story progression."}},{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Complications"}]},{"type":"paragraph","attrs":{"prompt":"Potential obstacles, rival factions, time pressure, moral dilemmas."}},{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Status"}]},{"type":"paragraph","attrs":{"prompt":"Current progress and notes."}}]}`
 
 var questLogHTML = `<h2>Objective</h2><p data-prompt="What needs to be accomplished?"></p><h2>Background</h2><p data-prompt="How was this quest discovered? Who gave it?"></p><h2>Key Steps</h2><ul><li><p data-prompt="Step 1"></p></li><li><p data-prompt="Step 2"></p></li><li><p data-prompt="Step 3"></p></li></ul><h2>Rewards</h2><p data-prompt="Expected rewards — gold, items, reputation, story progression."></p><h2>Complications</h2><p data-prompt="Potential obstacles, rival factions, time pressure, moral dilemmas."></p><h2>Status</h2><p data-prompt="Current progress and notes."></p>`
+
+// ForViewer is the template list as one reader may see it. Templates are open
+// to players for the page and hero forms, but a template can carry the
+// Director's secret blocks, and one for a DM-only category names that
+// category's pages' shape. A category that can't be looked up drops its
+// templates, failing closed.
+func (s *contentTemplateService) ForViewer(ctx context.Context, templates []ContentTemplate, seesDM bool) []ContentTemplate {
+	if seesDM {
+		return templates
+	}
+	dmOnly := map[int]bool{}
+	out := make([]ContentTemplate, 0, len(templates))
+	for _, t := range templates {
+		if t.EntityTypeID != nil {
+			hidden, known := dmOnly[*t.EntityTypeID]
+			if !known {
+				et, err := s.types.FindByID(ctx, *t.EntityTypeID)
+				hidden = err != nil || et.DMOnly()
+				dmOnly[*t.EntityTypeID] = hidden
+			}
+			if hidden {
+				continue
+			}
+		}
+		t.ContentJSON = sanitize.StripSecretsJSON(t.ContentJSON)
+		t.ContentHTML = sanitize.StripSecretsHTML(t.ContentHTML)
+		out = append(out, t)
+	}
+	return out
+}

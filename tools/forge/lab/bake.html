@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style></head><body>
+<canvas id="c"></canvas>
+<script src="/static/js/fx/core.js"></script><script src="fire_live.js"></script><script src="fluid.js"></script>
+<script>
+// Bakes the simulated fire far finer than a phone could run it live, and
+// saves the raw heat, smoke and movement of every frame, not a picture.
+var qs = new URLSearchParams(location.search), cell = +qs.get('cell') || 512, grid = +qs.get('grid') || 384;
+var sub = +qs.get('sub') || 4, c = document.getElementById('c'); c.width = cell * 2; c.height = cell;
+var fx = new FX(c, { keep: true });
+var sim = new FluidSim(fx, 1, 1, { grid: grid, fine: 2, iters: +qs.get('iters') || 40, width: +qs.get('width') || 0.3, cool: +qs.get('cool') || 0.95, lift: +qs.get('lift') || 2.1, gust: 0.02, swirl: +qs.get('swirl') || 26, drag: 0.25, calm: 0 });
+var T = 0;
+window.FORGE = { canvas: c, frame: function (i, fps) {
+  for (var k = 0; k < sub; k++) { sim.step(T, 1 / (fps * sub), 1); T += 1 / (fps * sub); }
+  fx.draw(sim.p.raw, null, { dye: sim.dye.read, vel: sim.vel.read, px: sim.px, span: 1 / fps });
+} };
+</script></body></html>

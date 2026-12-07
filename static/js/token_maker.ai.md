@@ -1,7 +1,7 @@
 # token_maker.js, token_frames.js and token_cutout.js
 
 The token maker (`window.Chronicle.tokenMaker`): a creature's map token made
-from its picture, in one of thirty frames drawn in code, in any colour.
+from its picture, in one of thirty-six frames drawn in code, in any colour.
 
 **Where it opens.** The page picture's "Make token" chip (`blockImage` in
 `internal/plugins/entities/show.templ`) shows for Scribes and up when the page
@@ -14,7 +14,7 @@ Chronicle.tokenMaker.open({
   campaignId, entityId, name,  // whose token
   art,      // same-origin URL of the picture to start from, or ''
   from,     // the element it grows out of and hands focus back to
-  save,     // 'field', or function(mediaId) for a caller that keeps it itself
+  save,     // 'field', or function(mediaId, info) for a caller that keeps it itself
   onClose   // optional, called after it closes, saved or not
 });
 ```
@@ -22,13 +22,13 @@ Chronicle.tokenMaker.open({
 **Loading (ADR-063).** `boot.js` puts a stub `Chronicle.tokenMaker` on every
 page and opens it for any `[data-token-maker]` control. The first open fetches
 `token_maker.js` from the layout's `#chronicle-token-maker-src`, and that file
-fetches the frames (`token_frames.js`, about 350 KB), its styles
+fetches the frames (`token_frames.js`, about 380 KB), its styles
 (`static/css/token_maker.css`), the picker's previews
 (`static/img/token_frames.webp`) and the background remover
 (`token_cutout.js`, once the picture is up) from the same element. A page pays
 for none of it until someone makes a token.
 
-**Previews are stills.** The picker never draws thirty frames live: each tile
+**Previews are stills.** The picker never draws thirty-six frames live: each tile
 is one 128 px cell of the previews sprite, in the engine's design order, eight
 to a row. Only the frame being edited is drawn live, plus a moving frame the
 pointer rests on (250 ms), which plays in its tile with this picture and colour.
@@ -71,16 +71,60 @@ on disk (`layouts.CutoutReady`), so without them the button is simply absent.
 `test/js/token_maker_browser.test.mjs` drives it with a stand-in worker.
 
 **Saving.** Save draws the token 512 px square as a PNG and uploads it
-(`POST /media/upload`, `usage_type=entity_image`): the media sanitiser keeps a
-PNG's transparency, while a WebP comes back as a JPEG with dark corners. A
-moving frame is saved as its still picture. With `save: 'field'` it then writes
-`fields_patch: { token_image: <id> }` to the page, which the hover card shows on
-the picture's corner and the Foundry module uses as the creature's token. The
-page picture itself is never changed. It fires `chronicle:token-saved`
-(`{ entityId, mediaId, url, field }`, `field` empty for a caller's own `save`)
-on the control that opened it; the page's Attributes form takes the new value
-in from it, since that form saves every field at once. It remembers the frame,
-colour and shape in `localStorage` for the next token.
+(`POST /media/upload`, `usage_type=entity_image`, with `campaign_id` and
+`entity_id`): the media sanitiser keeps a PNG's transparency, while a WebP comes
+back as a JPEG with dark corners. With `save: 'field'` it then writes one
+`fields_patch` to the page: `token_image` (which the hover card shows on the
+picture's corner and the Foundry module uses as the creature's token),
+`token_motion`, `token_loop` when there is one, and `token_framing`. The page
+picture itself is never changed. It fires `chronicle:token-saved`
+(`{ entityId, mediaId, url, field, loopId, motion, framedId, patch }`, `field`
+and `patch` empty for a caller's own `save`) on the control that opened it; the
+page's Attributes form takes the new `token_image` in from it, since that form
+saves every field at once. A caller's own `save` gets `(mediaId, info)`, where
+`info` is the upload reply plus `{ loopId, motion, framing, framedId, patch }`,
+where `patch` is exactly the fields a field save would write, so the caller can
+write them with its own save; a Picture save passes a null `mediaId`. It
+remembers the frame, colour and shape in `localStorage` for the next token.
+
+**Moving tokens.** For a frame that moves, a quiet Still / Moving choice sits
+under the frame's note (default Still; the page's saved `token_motion` is shown
+on reopening). Moving needs a recorder that keeps transparency, which only
+Chromium's `MediaRecorder` does: other browsers hide the choice, say so, and
+save the still only. With Moving, Save records one loop beside the still: the
+chosen frame drawn on a fixed clock (24 fps, 3 s, WebM VP9 or VP8, no audio) at
+512 px and 1.8 Mbit/s, via `canvas.captureStream(0)` and `requestFrame`. The
+frame is rendered half a second past the loop's end and blended over its start,
+so the last frame runs into the first. Over 2 MiB it is tried again at 256 px
+and 0.7 Mbit/s; failing that, or on a machine too slow to keep the clock, the
+token is saved as its still with a plain note and `token_loop` cleared (an old
+loop would no longer match). The loop uploads as `usage_type=token_loop` and its
+id goes into the same patch as `token_image`. A save that makes no new loop
+always writes `token_motion: 'still'` beside the new still (so Foundry never
+plays an old loop over a different picture), including Still on a moving frame
+and a browser that cannot record; the old loop id is left alone there, and a
+frame that no longer moves clears it. The preview holds
+still under Calm, Off and reduced motion, but a Moving save still records,
+since Foundry has its own motion setting.
+
+**Remembered framing.** `token_framing` (`v: 1`: frame, colour, shape, flip, the
+placement of picture and frame, and the Picture tab's own) is read from the
+page when the maker opens (`GET .../entities/:id/fields`, or the `framing` and
+`motion` options when a caller has them) and used instead of the starting
+placement. The picture's scale is saved in the original picture's units, so a
+cutout on or off does not change it. A placement that is missing, malformed, or
+no longer under the picture (a picture of another size) starts fresh.
+
+**The Picture tab.** A second tab beside Token frames the whole page picture as
+Portrait (3:4), Square or Wide (4:3) in only the frames that suit a rectangle
+that holds still (`ChronicleTokenFrames.fits(id, 'picture')`). Each tab keeps its
+own frame, colour and placement. Save there draws the framed picture at 1024 px
+on its long side, uploads it as `entity_image` and writes `framed_image` and
+`token_framing.picture`. A tab's save writes its own state into `token_framing`
+and keeps the other's last saved state, so an unsaved change on one tab never
+lands through the other. The two tabs control one `role="tabpanel"`
+(`#tkm-panel`, labelled by the selected tab); a switch fades it over 90 ms
+(`--dur-page`), off under reduced motion and Off.
 
 **The frames.** `token_frames.js` draws one token into a canvas it is handed
 (`ChronicleTokenFrames.render(ctx, w, h, o)`) and touches nothing else. It is

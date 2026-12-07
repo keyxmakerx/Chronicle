@@ -5,6 +5,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/a-h/templ"
 )
 
 // ctxWithTopbarStyle builds a context carrying the given topbar style, mirroring
@@ -365,5 +367,55 @@ func TestNotesWidget_EntityIDFromTheRequestPath(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), `data-entity-id="0a1b2c3d-0000-4000-8000-000000000001"`) {
 		t.Fatalf("the jot panel must know its page: %s", buf.String())
+	}
+}
+
+// A level-up arrives on its player's screen through a widget every campaign
+// member's pages carry; a visitor, a signed-out page and a guest preview carry
+// none, since they own no hero to level.
+func TestLevelUpArrivalVisible(t *testing.T) {
+	base := func() context.Context {
+		ctx := SetIsAuthenticated(context.Background(), true)
+		ctx = SetCampaignID(ctx, "camp1")
+		return SetCampaignRole(ctx, 1)
+	}
+	tests := []struct {
+		name string
+		ctx  context.Context
+		want bool
+	}{
+		{"a player", base(), true},
+		{"the owner, who may also have a hero", SetCampaignRole(base(), 4), true},
+		{"a visitor with no membership", SetCampaignRole(base(), 0), false},
+		{"signed out", SetIsAuthenticated(base(), false), false},
+		{"outside a campaign", SetCampaignID(base(), ""), false},
+		{"a guest preview", SetPreviewAs(base(), "guest"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := levelUpArrivalVisible(tt.ctx); got != tt.want {
+				t.Fatalf("levelUpArrivalVisible() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	// The widget is mounted for a player, carries who and where, and is
+	// missing for someone with no membership.
+	render := func(ctx context.Context) string {
+		var buf bytes.Buffer
+		if err := App("Home").Render(templ.WithChildren(ctx, templ.NopComponent), &buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	player := SetUserID(base(), "u1")
+	html := render(player)
+	for _, want := range []string{`data-widget="levelup-arrival"`, `data-campaign-id="camp1"`, `data-user-id="u1"`, `levelup_arrival.css`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the layout lacks %s for a player", want)
+		}
+	}
+	if strings.Contains(render(SetCampaignRole(player, 0)), `data-widget="levelup-arrival"`) {
+		t.Error("a visitor was given the arrival widget")
 	}
 }

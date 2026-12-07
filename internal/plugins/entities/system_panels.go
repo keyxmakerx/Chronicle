@@ -15,6 +15,9 @@ type SystemPanel struct {
 	// SystemID is the owning system, passed to the widget so it addresses its
 	// own state without guessing.
 	SystemID string
+	// DirectorOnly mounts the panel only for the Director team, for a panel
+	// whose every route is theirs (a creature's drop list).
+	DirectorOnly bool
 }
 
 // SystemPanelResolver returns the panels that apply to a page of this type in

@@ -512,6 +512,26 @@ func ItemTypes(types []EntityType) []EntityType {
 	return out
 }
 
+// ItemFamilyTypeIDs is the Armory item categories and every sub-category
+// under them. Listing an item category also lists its sub-categories' pages,
+// so anything that decides "is this an item" has to agree with that listing,
+// or an item the GM was offered is refused when picked.
+func ItemFamilyTypeIDs(types []EntityType) []int {
+	var roots []int
+	for _, t := range types {
+		if IsItemType(t) {
+			roots = append(roots, t.ID)
+		}
+	}
+	var ids []int
+	for _, t := range types {
+		if coveredBy(types, roots, t.ID) {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
+}
+
 // CreatureTypeIDs is the enabled creature types and their enabled sub-types,
 // the pages a game system's creature panels go on. Unlike the NPC list it is
 // not a choice: a type is a creature type by what it is.

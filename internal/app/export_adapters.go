@@ -513,6 +513,19 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 				})
 			}
 		}
+		for _, r := range m.Reveals {
+			er := campaigns.ExportCalendarMoonReveal{Kind: r.Kind}
+			if r.Start != nil {
+				er.Start = &campaigns.ExportCalendarDate{Year: r.Start.Year, Month: r.Start.Month, Day: r.Start.Day}
+			}
+			if r.End != nil {
+				er.End = &campaigns.ExportCalendarDate{Year: r.End.Year, Month: r.End.Month, Day: r.End.Day}
+			}
+			if r.EventID != nil {
+				er.EventRef = *r.EventID
+			}
+			em.Reveals = append(em.Reveals, er)
+		}
 		data.Moons = append(data.Moons, em)
 	}
 	for _, s := range cal.Seasons {
@@ -836,22 +849,23 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 	var result []campaigns.ExportSession
 	for _, sess := range allSessions {
 		es := campaigns.ExportSession{
-			Name:               sess.Name,
-			Summary:            sess.Summary,
-			Notes:              sess.Notes,
-			NotesHTML:          sess.NotesHTML,
-			Recap:              sess.Recap,
-			RecapHTML:          sess.RecapHTML,
-			ScheduledDate:      sess.ScheduledDate,
-			ScheduledTime:      sess.ScheduledTime,
-			CalendarYear:       sess.CalendarYear,
-			CalendarMonth:      sess.CalendarMonth,
-			CalendarDay:        sess.CalendarDay,
-			Status:             sess.Status,
-			IsRecurring:        sess.IsRecurring,
-			RecurrenceType:     sess.RecurrenceType,
-			RecurrenceInterval: sess.RecurrenceInterval,
-			SortOrder:          sess.SortOrder,
+			Name:                 sess.Name,
+			Summary:              sess.Summary,
+			Notes:                sess.Notes,
+			NotesHTML:            sess.NotesHTML,
+			Recap:                sess.Recap,
+			RecapHTML:            sess.RecapHTML,
+			ScheduledDate:        sess.ScheduledDate,
+			ScheduledTime:        sess.ScheduledTime,
+			CalendarYear:         sess.CalendarYear,
+			CalendarMonth:        sess.CalendarMonth,
+			CalendarDay:          sess.CalendarDay,
+			Status:               sess.Status,
+			IsRecurring:          sess.IsRecurring,
+			RecurrenceType:       sess.RecurrenceType,
+			RecurrenceInterval:   sess.RecurrenceInterval,
+			RecurrenceDayOfMonth: sess.RecurrenceDayOfMonth,
+			SortOrder:            sess.SortOrder,
 		}
 
 		// Session entities.
@@ -1368,6 +1382,7 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 	// 2. Create entities (first pass: without parent references).
 	entitySlugToNewID := make(map[string]string)
 	missingPictures := 0
+	droppedTokens := 0
 	for _, e := range data.Entities {
 		typeID, ok := typeSlugToNewID[e.EntityTypeSlug]
 		if !ok {
@@ -1380,6 +1395,7 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		if len(e.FieldsData) > 0 {
 			_ = json.Unmarshal(e.FieldsData, &fieldsData)
 		}
+		droppedTokens += importTokenFields(fieldsData, idMap)
 
 		newEntity, err := a.entitySvc.Create(ctx, campaignID, userID, entities.CreateEntityInput{
 			Name:         e.Name,
@@ -1507,6 +1523,8 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 
 	report.FailN("entities", "page picture", "",
 		"its picture file was not in the upload; import the ZIP export to keep pictures", missingPictures)
+	report.FailN("entities", "token picture", "",
+		"moving tokens are not part of an export, and a token or framed picture whose file was not restored is left out; open the page in the token maker to make them again", droppedTokens)
 
 	// 2c. Category descriptions and pinned pages. Pins name pages by id, so
 	// they wait until every page has its new one; a pin whose page did not
@@ -1607,6 +1625,124 @@ func (a *entityImportAdapter) restoreEntityBody(ctx context.Context, entityID st
 		return err
 	}
 	return nil
+}
+
+// importTokenFields makes an archived page's token keys safe to hand to Create,
+// which checks them like any write: a file that did not come across must not
+// fail the whole page. token_loop is always dropped (moving tokens are not
+// exported, so no id could be remapped); token_image, framed_image and
+// token_source are remapped to the file this import restored, and dropped when
+// they name none of them (a missing file, another campaign's id, or legacy free
+// text);
+// a look in token_looks keeps its pictures remapped the same way and is
+// dropped when its token picture did not come across; token_motion and
+// token_framing are kept only when well formed. It edits
+// fields in place and returns how many keys carrying a picture or moving token
+// it dropped, for the report.
+func importTokenFields(fields map[string]any, idMap *campaigns.IDMap) int {
+	dropped := 0
+	if _, has := fields[entities.TokenLoopFieldKey]; has {
+		if fields[entities.TokenLoopFieldKey] != nil {
+			dropped++
+		}
+		delete(fields, entities.TokenLoopFieldKey)
+		// Moving needs a loop; leaving it set would only say something untrue.
+		if _, has := fields[entities.TokenMotionFieldKey]; has {
+			fields[entities.TokenMotionFieldKey] = entities.TokenMotionStill
+		}
+	}
+	for _, key := range []string{entities.TokenFieldKey, entities.FramedImageFieldKey, entities.TokenSourceFieldKey} {
+		v, has := fields[key]
+		if !has || v == nil {
+			continue
+		}
+		if s, ok := v.(string); ok && s == "" {
+			continue
+		}
+		s, _ := v.(string)
+		newID, ok := idMap.MediaIDs[s]
+		if !ok || len(s) != 36 || uuid.Validate(s) != nil {
+			delete(fields, key)
+			dropped++
+			continue
+		}
+		fields[key] = newID
+	}
+	dropped += importTokenLooks(fields, idMap)
+	if v, has := fields[entities.TokenMotionFieldKey]; has && v != nil {
+		if s, _ := v.(string); s != entities.TokenMotionMoving && s != entities.TokenMotionStill {
+			delete(fields, entities.TokenMotionFieldKey)
+		}
+	}
+	if v, has := fields[entities.TokenFramingFieldKey]; has && v != nil {
+		if norm, err := entities.NormaliseTokenFraming(v); err != nil {
+			delete(fields, entities.TokenFramingFieldKey)
+		} else {
+			fields[entities.TokenFramingFieldKey] = norm
+		}
+	}
+	return dropped
+}
+
+// maxImportLooks matches the most looks a page may hold.
+const maxImportLooks = 8
+
+// importTokenLooks remaps the pictures of an archived page's looks for states
+// and returns how many looks it dropped.
+func importTokenLooks(fields map[string]any, idMap *campaigns.IDMap) int {
+	list, ok := fields[entities.TokenLooksFieldKey].([]any)
+	if !ok {
+		if v, has := fields[entities.TokenLooksFieldKey]; has && v != nil {
+			delete(fields, entities.TokenLooksFieldKey)
+			return 1
+		}
+		return 0
+	}
+	remap := func(v any) (string, bool) {
+		s, _ := v.(string)
+		newID, ok := idMap.MediaIDs[s]
+		return newID, ok && len(s) == 36 && uuid.Validate(s) == nil
+	}
+	kept, dropped, seen := make([]any, 0, len(list)), 0, map[string]bool{}
+	for _, it := range list {
+		m, ok := it.(map[string]any)
+		img, mapped := "", false
+		if ok {
+			img, mapped = remap(m["token_image"])
+		}
+		if !mapped {
+			dropped++
+			continue
+		}
+		look := map[string]any{}
+		for k, v := range m {
+			look[k] = v
+		}
+		look["token_image"] = img
+		if src, has := m["token_source"]; has && src != nil {
+			if id, ok := remap(src); ok {
+				look["token_source"] = id
+			} else {
+				delete(look, "token_source")
+				dropped++
+			}
+		}
+		// Create checks looks like any write; one bad look is dropped here
+		// rather than failing the page.
+		norm, err := entities.NormaliseTokenLook(look)
+		if err != nil || seen[norm["state"].(string)] || len(kept) >= maxImportLooks {
+			dropped++
+			continue
+		}
+		seen[norm["state"].(string)] = true
+		kept = append(kept, norm)
+	}
+	if len(kept) == 0 {
+		delete(fields, entities.TokenLooksFieldKey)
+	} else {
+		fields[entities.TokenLooksFieldKey] = kept
+	}
+	return dropped
 }
 
 // restoreEntityPicture sets a page's portrait or cover through its own
@@ -2090,6 +2226,10 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 			a.importEventRoll(ctx, backup, cal.ID, campaignID, created[i], evt, systemViewer, report)
 		}
 	}
+	// Reveals go on last: an event reveal needs the re-created event.
+	if backup != nil && calendarDataHasMoonReveals(data) {
+		a.importMoonReveals(ctx, backup, cal.ID, campaignID, data, idMap.CalendarEventIDs, systemViewer, report)
+	}
 
 	return kindIDBySlug, nil
 }
@@ -2237,6 +2377,71 @@ func calendarDataHasHandSetMoons(data *campaigns.ExportCalendarData) bool {
 		}
 	}
 	return false
+}
+
+// calendarDataHasMoonReveals reports whether any moon carries a reveal.
+func calendarDataHasMoonReveals(data *campaigns.ExportCalendarData) bool {
+	for _, m := range data.Moons {
+		if len(m.Reveals) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// importMoonReveals puts the days hidden moons are shown back, matching each
+// moon by name and each event reveal to the re-created event by its export
+// ref. A reveal whose event was not restored is skipped and counted, never
+// pointed at another event.
+func (a *calendarImportAdapter) importMoonReveals(ctx context.Context, backup calendar.BackupService, calendarID, campaignID string, data *campaigns.ExportCalendarData, eventIDs map[string]string, v permissions.Viewer, report *campaigns.ImportReport) {
+	cal, err := a.svc.GetCalendarForViewer(ctx, calendarID, campaignID, v)
+	if err != nil {
+		report.Fail(campaigns.SectionCalendar, "moons", data.Name, apperror.SafeMessage(err))
+		return
+	}
+	idByName := make(map[string]int, len(cal.Moons))
+	for _, m := range cal.Moons {
+		idByName[m.Name] = m.ID
+	}
+	for _, m := range data.Moons {
+		if len(m.Reveals) == 0 {
+			continue
+		}
+		id, ok := idByName[m.Name]
+		if !ok {
+			report.Fail(campaigns.SectionCalendar, "moon", m.Name, "the moon was not restored, so the days it is shown were not either")
+			continue
+		}
+		var reveals []calendar.MoonReveal
+		unmatched := 0
+		for _, r := range m.Reveals {
+			rv := calendar.MoonReveal{Kind: r.Kind}
+			if r.Start != nil {
+				rv.Start = &calendar.DayDate{Year: r.Start.Year, Month: r.Start.Month, Day: r.Start.Day}
+			}
+			if r.End != nil {
+				rv.End = &calendar.DayDate{Year: r.End.Year, Month: r.End.Month, Day: r.End.Day}
+			}
+			if r.Kind == calendar.RevealEvent {
+				newID, ok := eventIDs[r.EventRef]
+				if !ok {
+					unmatched++
+					continue
+				}
+				rv.EventID = &newID
+			}
+			reveals = append(reveals, rv)
+		}
+		skipped, err := backup.RestoreMoonReveals(ctx, calendarID, campaignID, id, reveals, v)
+		if err != nil {
+			slog.Warn("import: moon reveals failed", slog.String("moon", m.Name), slog.Any("error", err))
+			report.Fail(campaigns.SectionCalendar, "moon", m.Name, apperror.SafeMessage(err))
+			continue
+		}
+		if skipped+unmatched > 0 {
+			report.FailN(campaigns.SectionCalendar, "moon reveal", m.Name, "a reveal's day is not on this calendar, or its event was not restored", skipped+unmatched)
+		}
+	}
 }
 
 // importMoonHands puts hand-set moons back, matching each to the re-created
@@ -2631,16 +2836,17 @@ type sessionImportAdapter struct {
 func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, userID string, data []campaigns.ExportSession, idMap *campaigns.IDMap, report *campaigns.ImportReport) error {
 	for _, sess := range data {
 		newSession, err := a.svc.CreateSession(ctx, campaignID, sessions.CreateSessionInput{
-			Name:               sess.Name,
-			ScheduledDate:      sess.ScheduledDate,
-			ScheduledTime:      sess.ScheduledTime,
-			CalendarYear:       sess.CalendarYear,
-			CalendarMonth:      sess.CalendarMonth,
-			CalendarDay:        sess.CalendarDay,
-			IsRecurring:        sess.IsRecurring,
-			RecurrenceType:     sess.RecurrenceType,
-			RecurrenceInterval: sess.RecurrenceInterval,
-			CreatedBy:          userID,
+			Name:                 sess.Name,
+			ScheduledDate:        sess.ScheduledDate,
+			ScheduledTime:        sess.ScheduledTime,
+			CalendarYear:         sess.CalendarYear,
+			CalendarMonth:        sess.CalendarMonth,
+			CalendarDay:          sess.CalendarDay,
+			IsRecurring:          sess.IsRecurring,
+			RecurrenceType:       sess.RecurrenceType,
+			RecurrenceInterval:   sess.RecurrenceInterval,
+			RecurrenceDayOfMonth: sess.RecurrenceDayOfMonth,
+			CreatedBy:            userID,
 		})
 		if err != nil {
 			slog.Warn("import: create session failed", slog.String("name", sess.Name), slog.Any("error", err))

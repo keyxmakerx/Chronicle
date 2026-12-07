@@ -440,11 +440,32 @@ func oneOf(list []string, s string) bool {
 var (
 	frontStyles  = wordsOf("timber", "stone", "plaster", "painted")
 	frontAwnings = wordsOf("none", "plain", "stripe")
-	frontSigns   = with(wordsOf("hang", "board", "banner"), "hanging", "hang", "hanging sign", "hang", "fascia", "board")
+	frontSigns   = with(wordsOf("hang", "board", "banner", "carved", "trade", "lettered", "window"), "hanging", "hang", "hanging sign", "hang", "fascia", "board",
+		"trade sign", "trade", "gilt letters", "lettered", "glass", "window", "on the glass", "window")
 	frontWares   = wordsOf("bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb")
 	frontIcons   = with(wordsOf("bottle", "sword", "scroll", "gem", "bread", "shield", "hammer", "herb"), "none", "")
 	frontFacades = with(wordsOf("bridgekeeper-s-kitchen", "flood-bell-station", "night-parcel-office", "quiet-foundry", "rooftop-seed-bank", "salt-archive", "shutter-theatre", "skyline-survey-house", "the-returning-well", "threefold-bathhouse"), "none", "")
 	frontClosed  = wordsOf("shutters", "curtains", "boards", "board", "dark")
+	// A front built from parts: its shape, then one word per part. The
+	// armory's normalizer holds the authoritative lists.
+	frontShapes = wordsOf("classic", "market", "canal", "corner")
+	frontParts  = []struct {
+		key, field string
+		words      map[string]string
+	}{
+		{"roof", "roof", with(wordsOf("hipped", "gable", "parapet"), "gabled", "gable", "flat", "parapet")},
+		{"windows", "windows", wordsOf("sash", "leaded", "plate")},
+		{"door", "entry", with(wordsOf("arch", "square", "double"), "arched", "arch")},
+		{"walls", "masonry", with(wordsOf("sandstone", "brick", "limewash", "timber"), "half-timbered", "timber")},
+		{"on_the_roof", "feature", with(wordsOf("chimney", "bell", "glasshouse", "flags", "steam"), "none", "", "nothing", "")},
+	}
+	// shapeParts is what a shape starts with when a classic front first
+	// takes one, as the designer does.
+	shapeParts = map[string]map[string]any{
+		"market": {"roof": "hipped", "windows": "sash", "entry": "arch", "masonry": "sandstone"},
+		"canal":  {"roof": "gable", "windows": "leaded", "entry": "square", "masonry": "timber"},
+		"corner": {"roof": "parapet", "windows": "plate", "entry": "double", "masonry": "brick"},
+	}
 )
 
 // StorefrontKind dresses how a shop's front looks on the Shops street.
@@ -461,7 +482,8 @@ func (StorefrontKind) Doc() string {
 	return "How a shop's front looks on the Shops street, matched by `shop` (the shop's page name). Keys, each optional: " +
 		"`facade` (a drawn building: bridgekeeper-s-kitchen, flood-bell-station, night-parcel-office, quiet-foundry, rooftop-seed-bank, salt-archive, shutter-theatre, skyline-survey-house, the-returning-well, threefold-bathhouse, or none to build the front from the keys below; while a facade is set the keys below are kept but not drawn), " +
 		"`style` (timber, stone, plaster, painted), `colour` (the walls, as `#rrggbb`), `trim` (`#rrggbb` or none), " +
-		"`awning` (none, plain, stripe) and `awning_colour`, `sign` (hang, a swinging board; board, over the door; banner), " +
+		"`shape` (classic, the plain street front; or market, canal, corner, a front built from parts) and, for a built front, `roof` (hipped, gable, parapet), `windows` (sash, leaded, plate), `door` (arch, square, double), `walls` (sandstone, brick, limewash, timber) and `on_the_roof` (chimney, bell, glasshouse, flags, steam, or none), " +
+		"`awning` (none, plain, stripe) and `awning_colour`, `sign` (hang, a swinging board; board, over the door; banner; and on a built front only: carved, a carved board; trade, a carved board and a gilded picture on a bracket; lettered, gilt letters on the wall; window, gilt letters on the shop window), " +
 		"`sign_words` (at most 24 characters in place of the shop's name; none for the name), `sign_picture` (bottle, sword, scroll, gem, bread, shield, hammer, herb, or none), " +
 		"`wares` (up to 3 of bottle, sword, scroll, gem, bread, shield, hammer, herb, shown in the windows), `lamp` (true or false), " +
 		"`closed` (the look while the shop is shut: shutters, curtains, boards, board, dark) with `shutter_colour`, `curtain_colour` and `closed_note` (at most 26 characters on the board). " +
@@ -516,6 +538,9 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 			}
 			set(f.key, f.field, v)
 		}
+	}
+	if e := planParts(front, r, &said); e != "" {
+		return Plan{Error: e}, "", nil
 	}
 	colours := []struct{ key, field string }{
 		{"colour", "colour"}, {"trim", "trim"}, {"awning_colour", "awningColour"}, {"shutter_colour", "shutterColour"}, {"curtain_colour", "curtainColour"},
@@ -592,6 +617,57 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 	return Plan{Summary: sum}, id, out
 }
 
+// planParts applies `shape` and the part keys to front, noting each change.
+func planParts(front map[string]any, r Record, said *[]string) string {
+	arch, _ := front["architecture"].(map[string]any)
+	if r.Has("shape") {
+		v, err := pickWord("shape", r.Str("shape"), frontShapes)
+		if err != nil {
+			return planError(err)
+		}
+		switch {
+		case v == "classic" && arch != nil:
+			delete(front, "architecture")
+			arch = nil
+			*said = append(*said, "shape classic")
+		case v != "classic" && (arch == nil || arch["layout"] != v):
+			if arch == nil {
+				arch = map[string]any{}
+				for k, p := range shapeParts[v] {
+					arch[k] = p
+				}
+			}
+			arch["layout"] = v
+			front["architecture"] = arch
+			*said = append(*said, "shape "+v)
+		}
+	}
+	for _, p := range frontParts {
+		if !r.Has(p.key) {
+			continue
+		}
+		if arch == nil {
+			return p.key + ": a classic front has no parts; set `shape` to market, canal or corner first"
+		}
+		v, err := pickWord(p.key, r.Str(p.key), p.words)
+		if err != nil {
+			return planError(err)
+		}
+		was, _ := arch[p.field].(string)
+		if was == v {
+			continue
+		}
+		if v == "" {
+			delete(arch, p.field)
+			v = "none"
+		} else {
+			arch[p.field] = v
+		}
+		*said = append(*said, strings.ReplaceAll(p.key, "_", " ")+" "+v)
+	}
+	return ""
+}
+
 func (k StorefrontKind) Apply(ctx context.Context, campaignID string, a Actor, r Record) error {
 	p, id, front := k.plan(ctx, campaignID, a, r)
 	if p.Error != "" {
@@ -621,12 +697,19 @@ func frontBlock(shop string, raw json.RawMessage) string {
 		Facade, Style, Colour, Trim, Awning, AwningColour, Sign, Words, Icon, Closed, ShutterColour, CurtainColour, ClosedNote string
 		Wares                                                                                                                  []string
 		Lamp                                                                                                                   bool
+		Architecture                                                                                                           *struct{ Layout, Roof, Windows, Entry, Masonry, Feature string }
 	}
 	if json.Unmarshal(raw, &f) != nil {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("---\nkind: storefront\nshop: " + quote(shop) + "\n")
+	if a := f.Architecture; a != nil {
+		b.WriteString("shape: " + a.Layout + "\nroof: " + a.Roof + "\nwindows: " + a.Windows + "\ndoor: " + a.Entry + "\nwalls: " + a.Masonry + "\n")
+		if a.Feature != "" {
+			b.WriteString("on_the_roof: " + a.Feature + "\n")
+		}
+	}
 	for _, kv := range [][2]string{{"facade", f.Facade}, {"style", f.Style}, {"colour", f.Colour}, {"trim", f.Trim}, {"awning", f.Awning}, {"awning_colour", f.AwningColour},
 		{"sign", f.Sign}, {"sign_words", f.Words}, {"sign_picture", f.Icon}, {"closed", f.Closed}, {"shutter_colour", f.ShutterColour},
 		{"curtain_colour", f.CurtainColour}, {"closed_note", f.ClosedNote}} {

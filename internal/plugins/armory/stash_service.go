@@ -9,6 +9,8 @@ package armory
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -147,6 +149,12 @@ type StashService interface {
 	GiveDialog(ctx context.Context, campaignID string, a Actor, characterID, itemID, query string) (*GiveDialogView, error)
 	// Give hands a character an Armory item or a map. Owner visibility only.
 	Give(ctx context.Context, campaignID string, a Actor, in GiveInput) (*GiveOutcome, error)
+	// CanShareMaps, MapShare, SetMapShare and ShareMapWithAll are the map
+	// page's Share list (map_share.go).
+	CanShareMaps(a Actor) bool
+	MapShare(ctx context.Context, campaignID string, a Actor, mapID string) (*MapShareView, error)
+	SetMapShare(ctx context.Context, campaignID string, a Actor, mapID, characterID string, on bool) (string, error)
+	ShareMapWithAll(ctx context.Context, campaignID string, a Actor, mapID string) (string, error)
 	// SetCarried sets how many of an Armory item a character carries, as a
 	// give or a take with its history line. Owner visibility only.
 	SetCarried(ctx context.Context, campaignID string, a Actor, characterID, itemID string, qty int) (*CarriedCount, error)
@@ -274,8 +282,11 @@ func (l *campaignLocks) lock(campaignID string) func() {
 
 func forbidden() error { return apperror.NewForbidden("You can't do that.") }
 
-// notFound hides whether an id exists in another campaign.
-func notFound(what string) error { return apperror.NewNotFound(what) }
+// notFound hides whether an id exists in another campaign. The message is
+// shown to the user as it is, so it is a whole sentence, never a bare noun.
+func notFound(what string) error {
+	return apperror.NewNotFound(fmt.Sprintf("That %s couldn't be found. It may have been deleted; refresh the page and try again.", what))
+}
 
 // loadCharacter returns a character-family entity in the campaign, else NotFound.
 func (s *stashService) loadCharacter(ctx context.Context, campaignID, id string) (*EntityRef, error) {
@@ -310,6 +321,35 @@ func (s *stashService) viewable(ctx context.Context, campaignID string, a Actor,
 		return false, err
 	}
 	return m[id], nil
+}
+
+// markReadable sets CanRead on the items whose pages the viewer may open.
+// A failure only costs the links; the panel still shows.
+func (s *stashService) markReadable(ctx context.Context, campaignID string, a Actor, held []HeldItem) {
+	if len(held) == 0 {
+		return
+	}
+	if a.IsOwner() {
+		for i := range held {
+			held[i].CanRead = true
+		}
+		return
+	}
+	if s.Visibility == nil {
+		return
+	}
+	ids := make([]string, len(held))
+	for i := range held {
+		ids[i] = held[i].ItemID
+	}
+	seen, err := s.Visibility.FilterViewableEntityIDs(ctx, campaignID, ids, a.Role, a.UserID)
+	if err != nil {
+		slog.Warn("panel: could not check which items can be read", slog.Any("error", err))
+		return
+	}
+	for i := range held {
+		held[i].CanRead = seen[held[i].ItemID]
+	}
 }
 
 // stashVisible reports whether the actor sees the stash: the GM always does,
@@ -871,6 +911,7 @@ func (s *stashService) CharacterPanel(ctx context.Context, campaignID string, a 
 	}
 	s.markMaps(ctx, campaignID, held)
 	s.markShares(ctx, campaignID, a, ref, held)
+	s.markReadable(ctx, campaignID, a, held)
 	if s.Places != nil {
 		placed, err := s.Places.List(ctx, campaignID, ref.ID)
 		if err != nil {

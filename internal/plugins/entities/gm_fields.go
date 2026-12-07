@@ -17,11 +17,39 @@ package entities
 // one page never un-restricts its value, and a page-added field marked
 // gm_only or owner_only is withheld like a category field.
 func RestrictionDefs(typeFields []FieldDefinition, overrides *FieldOverrides) []FieldDefinition {
-	if overrides == nil || len(overrides.Added) == 0 {
-		return typeFields
+	if overrides != nil && len(overrides.Added) > 0 {
+		defs := make([]FieldDefinition, 0, len(typeFields)+len(overrides.Added))
+		typeFields = append(append(defs, typeFields...), overrides.Added...)
 	}
-	defs := make([]FieldDefinition, 0, len(typeFields)+len(overrides.Added))
-	return append(append(defs, typeFields...), overrides.Added...)
+	return withTokenCompanions(typeFields)
+}
+
+// withTokenCompanions makes the token keys that ride with token_image (the
+// moving clip, the choice, the framing, the framed picture and the token's own
+// picture) as
+// restricted as token_image itself. They are never declared as fields, so
+// without this a GM-only or owner-only token would still leak through its
+// companions: the framed picture is the same portrait the token is made from.
+// The input slice is never modified.
+func withTokenCompanions(defs []FieldDefinition) []FieldDefinition {
+	var gm, own bool
+	for i := range defs {
+		if defs[i].Key == TokenFieldKey {
+			gm = gm || defs[i].GMOnly
+			own = own || defs[i].OwnerOnly
+		}
+	}
+	if !gm && !own {
+		return defs
+	}
+	out := make([]FieldDefinition, len(defs), len(defs)+len(tokenFieldKeys))
+	copy(out, defs)
+	for k := range tokenFieldKeys {
+		if k != TokenFieldKey {
+			out = append(out, FieldDefinition{Key: k, GMOnly: gm, OwnerOnly: own && !gm})
+		}
+	}
+	return out
 }
 
 // FilterGMOnlyFields returns fieldsData with GM-only field VALUES removed

@@ -18,12 +18,17 @@ import (
 type MoonKind struct {
 	Cal   CalendarAPI
 	Marks calendar.MoonMarkService
+	// Reveals adds and removes the days a hidden moon is shown to players;
+	// without it a block's `reveals` is refused.
+	Reveals calendar.MoonRevealService
 }
 
 func (MoonKind) Name() string  { return "moon" }
 func (MoonKind) Label() string { return "Moon set by hand" }
 func (MoonKind) Doc() string {
 	return "A moon of the main calendar that the Director sets by hand instead of following its cycle (owner or co-DM only), matched by `name`; the moon itself comes from the calendar block. Use `action: update` with any of `moves` (`by_hand` or `cycle`), `words` (your word for each state, replacing every word: `full`, `half`, `crescent`, `dark`, `vanished`; one left out reads as the state's own name) and `marks`. A mark sets the moon's `state` from its `year`, `month`, `day` until the next mark; `players_see: true` lets players see that change, and `remove: true` removes the mark on that day. A moon that moves by cycle keeps its marks for when it is set by hand again. A real-world calendar's moon cannot be set by hand.\n\n" +
+		"`reveals` are the days players are shown a moon that is hidden from them (`hidden: true` in the calendar block), for any moon, set by hand or not. Each is a list item: a day `{year, month, day}` or a range with `end_year`, `end_month`, `end_day` (both ends included), or `{event: <the event's name>}` for every day that event lasts, each time it happens. The event must already exist, and its name must be unique. `remove: true` takes away the reveal with exactly those days or that event. A reveal already there is kept, and a moon holds at most 200.\n\n" +
+		"```\n---\nkind: moon\naction: update\nname: Umbra\nreveals:\n  - {year: 100, month: Firstfrost, day: 20, end_year: 100, end_month: Firstfrost, end_day: 22}\n  - {event: \"Umbra turns to blood\"}\n  - {year: 99, month: Ashfall, day: 3, remove: true}\n---\n```\n\n" +
 		"```\n---\nkind: moon\naction: update\nname: Umbra\nmoves: by_hand\nwords: {vanished: Gone below}\nmarks:\n  - {year: 1043, month: Ashfall, day: 3, state: full}\n  - {year: 1043, month: Ashfall, day: 9, state: vanished, players_see: true}\n  - {year: 1043, month: Ashfall, day: 21, remove: true}\n---\n```"
 }
 
@@ -50,6 +55,10 @@ type moonPlan struct {
 	nameOn bool
 	puts   []calendar.MoonMark
 	dels   []calendar.DayDate
+	// revealAdds and revealDels are the reveals to add and the stored ids to
+	// remove.
+	revealAdds []calendar.MoonReveal
+	revealDels []int
 }
 
 func (k MoonKind) plan(ctx context.Context, campaignID string, a Actor, r Record) (moonPlan, string, error) {
@@ -57,8 +66,11 @@ func (k MoonKind) plan(ctx context.Context, campaignID string, a Actor, r Record
 	if !a.CanAuthorDmOnly() {
 		return p, "", apperror.NewBadRequest("only the owner or a co-DM can set a moon by hand")
 	}
-	if k.Marks == nil {
+	if k.Marks == nil && k.Reveals == nil {
 		return p, "", apperror.NewBadRequest("moons set by hand aren't available on this server")
+	}
+	if k.Marks == nil && (r.Has("moves") || r.Has("words") || r.Has("marks")) {
+		return p, "", apperror.NewBadRequest("moons set by hand aren't available on this server, so `moves`, `words` and `marks` can't be used")
 	}
 	if r.Action != ActionUpdate {
 		return p, "", apperror.NewBadRequest("a moon block only takes action: update; add the moon itself in the calendar block")
@@ -169,8 +181,15 @@ func (k MoonKind) plan(ctx context.Context, campaignID string, a Actor, r Record
 			did = append(did, "removes "+plural(n, "mark", "marks"))
 		}
 	}
+	if r.Has("reveals") {
+		d, err := k.planReveals(ctx, campaignID, a, &p, r.Fields["reveals"])
+		if err != nil {
+			return p, "", err
+		}
+		did = append(did, d)
+	}
 	if len(did) == 0 {
-		return p, "", apperror.NewBadRequest("say what to change: moves, words or marks")
+		return p, "", apperror.NewBadRequest("say what to change: moves, words, marks or reveals")
 	}
 	return p, strings.Join(did, "; "), nil
 }
@@ -212,13 +231,16 @@ func (k MoonKind) Apply(ctx context.Context, campaignID string, a Actor, r Recor
 			return err
 		}
 	}
+	if len(p.revealAdds) > 0 || len(p.revealDels) > 0 {
+		return k.applyReveals(ctx, campaignID, a, p)
+	}
 	return nil
 }
 
 // Export lists the main calendar's moons set by hand, with every mark, so
 // an AI can carry them on.
 func (k MoonKind) Export(ctx context.Context, campaignID string, a Actor) (string, error) {
-	if !a.CanAuthorDmOnly() || k.Marks == nil {
+	if !a.CanAuthorDmOnly() || (k.Marks == nil && k.Reveals == nil) {
 		return "", nil
 	}
 	cal, err := k.Cal.GetDefaultCalendarForViewer(ctx, campaignID, a.Viewer())
@@ -226,12 +248,24 @@ func (k MoonKind) Export(ctx context.Context, campaignID string, a Actor) (strin
 		return "", nil
 	}
 	var b strings.Builder
+	var eventNames map[string]string
 	for _, m := range cal.Moons {
-		if !m.Manual() {
+		byHand := m.Manual() && k.Marks != nil
+		var reveals string
+		if k.Reveals != nil && len(m.Reveals) > 0 {
+			if eventNames == nil {
+				eventNames = eventNameIndex(ctx, k.Cal, campaignID, cal, a)
+			}
+			reveals = exportReveals(cal, m, eventNames)
+		}
+		if !byHand && reveals == "" {
 			continue
 		}
-		b.WriteString("---\nkind: moon\nname: " + quote(m.Name) + "\nmoves: by_hand\n")
-		if len(m.StateNames) > 0 {
+		b.WriteString("---\nkind: moon\nname: " + quote(m.Name) + "\n")
+		if byHand {
+			b.WriteString("moves: by_hand\n")
+		}
+		if byHand && len(m.StateNames) > 0 {
 			states := make([]string, 0, len(m.StateNames))
 			for st := range m.StateNames {
 				states = append(states, st)
@@ -242,12 +276,13 @@ func (k MoonKind) Export(ctx context.Context, campaignID string, a Actor) (strin
 				b.WriteString("  " + st + ": " + quote(m.StateNames[st]) + "\n")
 			}
 		}
-		if len(m.Marks) > 0 {
+		if byHand && len(m.Marks) > 0 {
 			b.WriteString("marks:\n")
 			for _, mk := range m.Marks {
 				fmt.Fprintf(&b, "  - {year: %d, month: %d, day: %d, state: %s, players_see: %t}\n", mk.Year, mk.Month, mk.Day, mk.State, mk.Shown)
 			}
 		}
+		b.WriteString(reveals)
 		b.WriteString("---\n\n")
 	}
 	return b.String(), nil

@@ -125,6 +125,7 @@ type Handler struct {
 	systemSearcher     SystemSearcher
 	memberLister       MemberLister
 	sheetChanges       *SheetChangeService
+	sheetHistory       *SheetHistoryService // Optional; see sheet_history_handler.go.
 	eraPages           EraPages
 	fieldWords         FieldWords    // Optional: homebrew rules and local words; see field_kinds.go.
 	fieldCalendar      FieldCalendar // Optional: the campaign calendar for date fields; see field_dates.go.
@@ -134,9 +135,14 @@ type Handler struct {
 	charLists          CharacterListManager
 	heroPlanner        HeroPlanner
 	heroChanges        *HeroChangeService
+	companions         CompanionService // nil: no page is a companion
+	// levelHold keeps class and level from being written here while Foundry holds
+	// the hero's level-up; nil leaves every write open.
+	levelHold *LevelUpHoldService
 	visitorPlanner     VisitorPlanner
 	heroTerms          HeroTermsReader
 	heroRules          HeroRules
+	heroStart          HeroStart
 	practice           PracticeService // Optional: practice heroes; see practice_handler.go.
 	groupLister        GroupLister
 	widgetBlockLister  WidgetBlockLister
@@ -665,7 +671,14 @@ func (h *Handler) Create(c *echo.Context) error {
 					slog.Int("template_id", req.TemplateID),
 					slog.String("campaign_id", cc.Campaign.ID),
 				)
-			} else if err := h.service.UpdateEntry(c.Request().Context(), entity.ID, tmpl.ContentJSON, tmpl.ContentHTML); err != nil {
+			} else if shaped := h.contentTemplateSvc.ForViewer(c.Request().Context(), []ContentTemplate{*tmpl}, cc.CanAuthorDmOnly()); len(shaped) == 0 {
+				// The same template a reader below the DM team is not listed:
+				// one for a DM-only category is not applied by its id either.
+				slog.Warn("content template not open to this writer",
+					slog.Int("template_id", req.TemplateID),
+					slog.String("campaign_id", cc.Campaign.ID),
+				)
+			} else if err := h.service.UpdateEntry(c.Request().Context(), entity.ID, shaped[0].ContentJSON, shaped[0].ContentHTML); err != nil {
 				slog.Warn("failed to apply content template",
 					slog.Int("template_id", req.TemplateID),
 					slog.String("entity_id", entity.ID),
@@ -711,6 +724,11 @@ func (h *Handler) Show(c *echo.Context) error {
 	// Create lands here with ?write=1 and the text opens ready to type.
 	if c.QueryParam(startWritingParam) == "1" {
 		c.SetRequest(c.Request().WithContext(withStartWriting(c.Request().Context())))
+	}
+	// The Sheet history button shows only to someone the drawer would open for.
+	if h.sheetHistory != nil {
+		_, shErr := h.sheetHistoryFor(c.Request().Context(), p.cc, p.entity, p.userID)
+		c.SetRequest(c.Request().WithContext(withSheetHistoryOn(c.Request().Context(), shErr == nil)))
 	}
 	// The page's tags, connections, words and attributes arrive with it, so
 	// nothing lands late and pushes the text down. Built from the viewer
@@ -855,6 +873,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// when it has one; the DM can pick another era in the Eras panel.
 	reqCtx := withNPCPage(c.Request().Context(), npcPage)
 	entity, eraV := h.applyEraView(reqCtx, cc, entity, entityType, userID, c.QueryParam("era"), c.QueryParam("hl"))
+	h.fillStandIn(reqCtx, cc, entity)
 
 	categoryPath := fmt.Sprintf("/campaigns/%s/%s", cc.Campaign.ID, entityType.Slug)
 	ctx := layouts.SetActivePath(reqCtx, categoryPath)
@@ -887,6 +906,8 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 		cc.MemberRole >= campaigns.RoleScribe && access.CanEdit && !campaigns.ViewingAsPlayer(c, cc), userID))
 	ctx = withPageParent(ctx, parentOfEntity(entity, ancestors))
 	ctx = withOpenHistory(ctx, c.QueryParam("history"))
+	companion := h.pageCompanionFor(c.Request().Context(), cc, entity, entityType, ownerName, userID)
+	ctx = withPageCompanion(ctx, companion)
 
 	// The items-and-money panel another plugin serves: drawn where the layout
 	// places it, and on its own only on player-character pages without it
@@ -910,7 +931,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// Widget panels the enabled game system mounts under the title. The
 	// resolver owns the system and page-type rules; this only carries the result.
 	if r := h.systemPanels; r != nil {
-		if panels := r(c.Request().Context(), cc.Campaign.ID, entityType, isPlayersCharacter(entity)); len(panels) > 0 {
+		if panels := r(c.Request().Context(), cc.Campaign.ID, entityType, panelsClaimed(entity, companion)); len(panels) > 0 {
 			ctx = withSystemPanels(ctx, panels)
 		}
 	}
@@ -2103,12 +2124,25 @@ func (h *Handler) ReorderSidebarNodeAPI(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request")
 	}
-	if err := h.folderInCampaign(c.Request().Context(), cc.Campaign.ID, req.ParentID); err != nil {
-		return err
+	// An empty parent is the top level, stored as NULL like every other
+	// top-level folder.
+	if req.ParentID != nil && *req.ParentID == "" {
+		req.ParentID = nil
 	}
-
-	if err := h.sidebarNodeRepo.UpdateParent(c.Request().Context(), nodeID, cc.Campaign.ID, req.ParentID); err != nil {
-		return apperror.NewInternal(fmt.Errorf("updating node parent: %w", err))
+	// The folder service refuses a parent in another category and a move
+	// into the folder's own sub-tree, either of which hides folders from the
+	// sidebar. Two open tabs can each send a move the other's tree allowed.
+	if h.folders != nil {
+		if err := h.folders.MoveFolder(c.Request().Context(), cc.Campaign.ID, nodeID, req.ParentID); err != nil {
+			return err
+		}
+	} else {
+		if err := h.folderInCampaign(c.Request().Context(), cc.Campaign.ID, req.ParentID); err != nil {
+			return err
+		}
+		if err := h.sidebarNodeRepo.UpdateParent(c.Request().Context(), nodeID, cc.Campaign.ID, req.ParentID); err != nil {
+			return apperror.NewInternal(fmt.Errorf("updating node parent: %w", err))
+		}
 	}
 
 	// Dense re-sequence the moved node's new sibling set (same campaign, entity
@@ -2488,8 +2522,32 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 		"fields_data":     visible,
 		"field_overrides": overrides,
 		"type_fields":     et.Fields,
+		// sees_gm tells the widget whether gm_only values were sent to this
+		// viewer, so a Scribe's form leaves out a control whose value they
+		// are never given and whose write the server would drop.
+		"sees_gm": canSeeGM,
 		"shown": h.shownFields(c.Request().Context(), cc.Campaign.ID, entity, effectiveFields, visible,
 			restrictedKeys(canSeeGM, isOwner, et.Fields, effectiveFields), int(cc.VisibilityRole()), userID, canSeeGM),
+	}
+	// The token's own picture goes out as a link the Hero stage can load to
+	// reframe it; only when the viewer was sent the key at all.
+	if src, ok := visible[TokenSourceFieldKey].(string); ok && src != "" {
+		response["token_source_url"] = layouts.MediaURL(c.Request().Context(), src)
+	}
+	// The Hero stage reopens a look on its own pictures.
+	if looks := ReadTokenLooks(visible); len(looks) > 0 {
+		urls := map[string]string{}
+		for _, l := range looks {
+			for _, id := range []string{l.TokenImage, l.Source} {
+				if id != "" {
+					urls[id] = layouts.MediaURL(c.Request().Context(), id)
+				}
+			}
+		}
+		response["token_look_urls"] = urls
+	}
+	if look, ok := h.tokenLook(c.Request().Context(), entity, visible); ok {
+		response["token_look"] = map[string]any{"state": look.State, "name": look.Name, "url": layouts.MediaURL(c.Request().Context(), look.TokenImage)}
 	}
 	if cal := h.dateFieldCalendar(c.Request().Context(), cc.Campaign.ID, effectiveFields); cal != nil {
 		response["dateBook"] = cal
@@ -2578,6 +2636,11 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 		if entity.FieldOverrides != nil {
 			typeFields = append(typeFields, entity.FieldOverrides.Added...)
 		}
+		// A character page of a type that declares no token field still takes
+		// the owner's token, as "Make token" offers it there.
+		if takesToken(et, entity) && !declaresField(typeFields, TokenFieldKey) {
+			typeFields = append(typeFields, FieldDefinition{Key: TokenFieldKey, Label: "Token picture", Type: "string"})
+		}
 	}
 	// A claimed owner's patch past the identity keys can only be hero builder
 	// picks, checked against the plan a player sees.
@@ -2596,6 +2659,20 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 	}
 	if err := h.requirePlayerCanView(c, cc, entity); err != nil {
 		return err
+	}
+	// Class and level stay with the side levelling the hero up: a write from
+	// here is refused while Foundry holds it.
+	if h.levelHold != nil {
+		written := fieldsPatch
+		if body.FieldsPatch == nil {
+			written = body.FieldsData
+		}
+		held, herr := h.levelHold.GuardKeys(c.Request().Context(), entity, LeaseChronicle, written)
+		if herr != nil {
+			slog.Warn("level-up hold unreadable; write allowed", slog.String("entity_id", entityID), slog.Any("error", herr))
+		} else if len(held) > 0 {
+			return apperror.NewConflict("This hero is being levelled up in Foundry, so class and level can't be changed here until that is finished or cancelled.")
+		}
 	}
 
 	// A claimed owner's pick of an ask-first entry is not written: it waits for
@@ -2641,6 +2718,16 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 			saveErr = h.service.MergeFields(webWriteContext(c), entityID, patch)
 		}
 	} else {
+		// A whole-map write replaces only the fields this page declares; a
+		// value under any other key (a hidden field, a hero builder pick, a
+		// sync client's key) was never on the form, so it is kept, not erased.
+		// When the category can't be read, nothing counts as declared, so the
+		// save keeps every stored key rather than fail or erase.
+		var declared []FieldDefinition
+		if et, err := h.service.GetEntityTypeByID(c.Request().Context(), entity.EntityTypeID); err == nil && et != nil {
+			declared = MergeFields(et.Fields, entity.FieldOverrides)
+		}
+		fieldsData = keepUndeclaredFields(entity.FieldsData, fieldsData, declared)
 		saveErr = h.service.UpdateFields(webWriteContext(c), entityID, fieldsData)
 	}
 	if saveErr != nil {
@@ -2858,6 +2945,10 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 		// has to be reduced to the file id or the route never matches.
 		imagePath = layouts.MediaURL(c.Request().Context(), *entity.ImagePath)
 	}
+	// The token maker's framed copy of the picture stands in for the raw
+	// portrait when the page has one; the page's own picture is never changed.
+	// Read from the viewer-filtered fields below, so a GM-only field gives no
+	// one else a picture.
 
 	// Strip GM-only and owner-only field values for viewers who can't see
 	// them — this preview/tooltip is player-reachable via the public
@@ -2870,6 +2961,22 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	var tokenPath string
 	if cfg.ShowImage {
 		tokenPath = previewTokenPath(c.Request().Context(), fieldsData)
+		// A look for a state replaces the token while the state is on. Read
+		// from the viewer-filtered fields: a viewer kept from the token is
+		// kept from its looks too.
+		if look, ok := h.tokenLook(c.Request().Context(), entity, fieldsData); ok {
+			tokenPath = layouts.MediaURL(c.Request().Context(), look.TokenImage)
+		}
+		if framed := previewMediaPath(c.Request().Context(), fieldsData, FramedImageFieldKey); framed != "" && imagePath != "" {
+			imagePath = framed
+		}
+	}
+	// A page with no picture shows its tag's picture, as its page does.
+	if cfg.ShowImage && imagePath == "" && tokenPath == "" {
+		h.fillStandIn(c.Request().Context(), cc, entity)
+		if entity.StandIn != nil {
+			imagePath = layouts.MediaURL(c.Request().Context(), entity.StandIn.ImagePath)
+		}
 	}
 
 	// Build attributes list: field label + value pairs for the first few fields.
@@ -2878,16 +2985,20 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	if cfg.ShowAttributes && entityType != nil {
 		effectiveFields := MergeFields(entityType.Fields, entity.FieldOverrides)
 		for _, fd := range effectiveFields {
-			if fd.Key == TokenFieldKey {
-				continue // a picture, shown as one, never as its media id
+			if tokenFieldKeys[fd.Key] {
+				continue // a picture or a token setting, never shown as a raw value
 			}
 			val, ok := fieldsData[fd.Key]
-			if !ok || val == nil || fmt.Sprintf("%v", val) == "" {
+			if !ok || val == nil {
+				continue
+			}
+			label, text := fieldLine(fd, val)
+			if text == "" {
 				continue
 			}
 			attributes = append(attributes, map[string]string{
-				"label": fd.Label,
-				"value": fmt.Sprintf("%v", val),
+				"label": label,
+				"value": text,
 			})
 			if len(attributes) >= 5 {
 				break // Limit to 5 attributes in tooltip.
@@ -2924,10 +3035,29 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 // creature's token.
 const TokenFieldKey = "token_image"
 
+// tokenLook is the look a page's token shows now, when the service can say.
+func (h *Handler) tokenLook(ctx context.Context, e *Entity, fields map[string]any) (TokenLook, bool) {
+	r, ok := h.service.(interface {
+		ActiveTokenLookFor(context.Context, *Entity, map[string]any) (TokenLook, bool)
+	})
+	if !ok || fields == nil {
+		return TokenLook{}, false
+	}
+	return r.ActiveTokenLookFor(ctx, e, fields)
+}
+
 // previewTokenPath is the link to a page's token picture, or "" when the field
 // is empty or holds anything but a media id (it is free text to the editor).
 func previewTokenPath(ctx context.Context, fieldsData map[string]any) string {
-	s, _ := fieldsData[TokenFieldKey].(string)
+	return previewMediaPath(ctx, fieldsData, TokenFieldKey)
+}
+
+// previewMediaPath is the link to the picture a media-id field holds, or ""
+// when the field is empty or holds anything but a bare media id. A token loop
+// is never linked this way: it has its own route, and the hover card shows
+// stills.
+func previewMediaPath(ctx context.Context, fieldsData map[string]any, key string) string {
+	s, _ := fieldsData[key].(string)
 	s = strings.TrimSpace(s)
 	// uuid.Parse also takes braced and urn: forms; a stored id is the bare 36.
 	if len(s) != 36 {
@@ -3722,6 +3852,13 @@ func isPlayersCharacter(entity *Entity) bool {
 	return entity != nil && (entity.OwnerUserID != nil || entity.Playable)
 }
 
+// panelsClaimed is the "a player's character" the game-system panels go by. A
+// companion is still its own creature though its hero's player holds it, so
+// it keeps its stat block, which is where that player plays it from.
+func panelsClaimed(entity *Entity, companion pageCompanion) bool {
+	return isPlayersCharacter(entity) && !companion.Tied
+}
+
 // isNPCPage reports whether a page is an NPC's: not a player's character, and
 // of a type on the NPC list.
 func (h *Handler) isNPCPage(ctx context.Context, campaignID string, entity *Entity, et *EntityType) bool {
@@ -4261,8 +4398,8 @@ func isHTMX(c *echo.Context) bool {
 // Used for cache invalidation when entity data changes.
 func (h *Handler) invalidateCachePattern(ctx context.Context, pattern string) {
 	iter := h.cache.Scan(ctx, 0, pattern, 100).Iterator()
-	for iter.Next(ctx) {
-		h.cache.Del(ctx, iter.Val())
+	for key := range iter.Vals(ctx) {
+		h.cache.Del(ctx, key)
 	}
 	if err := iter.Err(); err != nil {
 		slog.Error("failed to invalidate cache", slog.String("pattern", pattern), slog.Any("error", err))
@@ -4545,7 +4682,7 @@ func (h *Handler) buildYours(ctx context.Context, campaignID, userID string) []C
 	for _, e := range mine {
 		out = append(out, CastMember{Entity: e, IsViewer: true})
 	}
-	return out
+	return h.attachCompanions(ctx, campaignID, int(campaigns.RolePlayer), userID, out)
 }
 
 // UpdateCharacterLists adds or removes one page type on the party or NPC list.
@@ -4854,7 +4991,45 @@ func (h *Handler) buildCastParty(ctx context.Context, cc *campaigns.CampaignCont
 		}
 	}
 
-	return assembleCastParty(claimed, mine, ownerNames, userID)
+	return h.attachCompanions(ctx, campaignID, role, userID, assembleCastParty(claimed, mine, ownerNames, userID))
+}
+
+// attachCompanions hangs each hero's visible companions under it. A lookup that
+// fails leaves the party without chips; the party must never fail on it.
+func (h *Handler) attachCompanions(ctx context.Context, campaignID string, role int, userID string, members []CastMember) []CastMember {
+	if h.companions == nil || len(members) == 0 {
+		return members
+	}
+	ids := make([]string, len(members))
+	for i, m := range members {
+		ids[i] = m.Entity.ID
+	}
+	byHero, err := h.companions.CompanionsOfHeroes(ctx, campaignID, ids, role, userID)
+	if err != nil {
+		slog.Warn("cast page: companions lookup failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return members
+	}
+	return withCompanionChips(members, byHero)
+}
+
+// withCompanionChips is the pure step of attachCompanions.
+func withCompanionChips(members []CastMember, byHero map[string][]Entity) []CastMember {
+	if len(byHero) == 0 {
+		return members
+	}
+	out := make([]CastMember, len(members))
+	copy(out, members)
+	for i := range out {
+		for _, c := range byHero[out[i].Entity.ID] {
+			out[i].Companions = append(out[i].Companions, CastCompanion{ID: c.ID, Name: c.Name})
+		}
+	}
+	return out
+}
+
+// companionChipText is the chip's words: "Ash, Tyne’s companion".
+func companionChipText(heroName string, c CastCompanion) string {
+	return c.Name + ", " + possessive(heroName) + " companion"
 }
 
 // unclaimedHeroes lists the playable characters nobody has claimed yet, of
@@ -5050,7 +5225,7 @@ func (h *Handler) ClaimEntity(c *echo.Context) error {
 		// Return the entity show page so the claim button disappears.
 		return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/entities/"+entityID)
 	}
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // assignOwnerRequest is the JSON body for PUT .../owner. owner_user_id may
@@ -5110,7 +5285,7 @@ func (h *Handler) AssignOwner(c *echo.Context) error {
 	}
 	h.logAuditWithDetails(c, cc.Campaign.ID, audit.ActionEntityOwnerChanged, entityID, entity.Name, details)
 
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // resolveOwnerMember validates a requested owner against the campaign's
@@ -5182,7 +5357,7 @@ func (h *Handler) AssignMap(c *echo.Context) error {
 	}
 
 	h.logAudit(c, cc.Campaign.ID, audit.ActionEntityUpdated, entityID, "map assigned")
-	return c.JSON(http.StatusOK, updated)
+	return c.JSON(http.StatusOK, h.servedReply(c, cc, updated))
 }
 
 // requirePlayerCanView keeps a write to pages the writer can still open: a

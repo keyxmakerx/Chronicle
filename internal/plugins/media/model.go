@@ -126,6 +126,9 @@ var MimeToExtension = map[string]string{
 	"audio/ogg":  ".ogg",
 	"audio/wav":  ".wav",
 	"audio/webm": ".webm",
+	// Token loops only; AllowedMimeTypes does not list it, so no other usage
+	// type can store a video.
+	MimeWebMVideo: ".webm",
 	// Page files only; AllowedMimeTypes does not list them, so no other
 	// upload route can store one.
 	mimePDF:  ".pdf",
@@ -140,6 +143,12 @@ var MimeToExtension = map[string]string{
 // IsNotePicture reports whether the file is a picture that lives in notes.
 func (f *MediaFile) IsNotePicture() bool {
 	return f.UsageType == UsageNoteImage
+}
+
+// IsTokenLoop reports whether the file is a creature's moving token: a short
+// silent WebM clip that only its own route serves, never as a picture.
+func (f *MediaFile) IsTokenLoop() bool {
+	return f.UsageType == UsageTokenLoop
 }
 
 // IsPageFile reports whether the file is attached to a page.
@@ -185,7 +194,18 @@ const (
 	// a download, so like a note picture it stays out of every campaign-wide
 	// listing, lookup and dedup.
 	UsagePageFile = "page_file"
+
+	// UsageTokenLoop is the moving token of a page: a looping, silent WebM clip
+	// made by the token maker. Readers are decided like a page picture's (a
+	// page naming it in fields_data counts as a reference), but
+	// the file is served only from /media/loops/:id and never offered as a
+	// picture, so it stays out of every picture list, lookup and dedup.
+	UsageTokenLoop = "token_loop"
 )
+
+// MimeWebMVideo is the one video type the server stores, and only for
+// UsageTokenLoop.
+const MimeWebMVideo = "video/webm"
 
 // MediaRef is a lightweight reference from an entity to a media file.
 // Used by the campaign media browser to show which entities use each file,

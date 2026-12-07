@@ -318,7 +318,7 @@ test('under reduced motion the chosen arrivals are plain fades and the bars are 
 // The weather and atmosphere layers draw for real, with motion and under
 // reduced motion, at desktop and phone size, without a page error; and under
 // reduced motion lightning never lights the screen with a flash.
-const WEATHER = ['rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight'];
+const WEATHER = ['rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight', 'dust'];
 for (const reduced of [false, true]) {
   test(`every weather layer draws ${reduced ? 'under reduced motion' : 'with motion'}`, { skip }, async (t) => {
     for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
@@ -349,5 +349,58 @@ test('under reduced motion lightning never flashes the screen', { skip }, async 
     brightest = Math.max(brightest, v);
   }
   assert.ok(brightest < 40, 'corner stayed dark, brightest ' + brightest);
+  assert.deepEqual(errors, []);
+});
+
+// The arrivals and leavings that act on the letters draw their light on the
+// scene's canvas around the line while they play; under reduced motion they
+// are plain fades and the canvas round the line stays dark.
+const LETTERS = [['in', 'ink', 1.2], ['in', 'stars', 1.0], ['in', 'burn', 0.6], ['out', 'ash', 1.9], ['out', 'water', 1.9]];
+for (const reduced of [false, true]) {
+  test(`the letter effects ${reduced ? 'are plain fades under reduced motion' : 'draw round their line with motion'}`, { skip }, async (t) => {
+    for (const [side, kind, when] of LETTERS) {
+      const { pg, errors } = await open(t, { width: 960, height: 540 }, reduced);
+      const line = { say: 'The bell rang under the water.', at: 0, seconds: side === 'out' ? 1 : 0, style: 'title' };
+      line[side] = kind;
+      await start(pg, { id: 'l-' + kind, name: 'Letters', background: { kind: 'black', seconds: 1 }, overlays: [], text: [line], ending: { kind: 'tap' } });
+      await pg.waitForTimeout(when * 1000);
+      const lit = await pg.evaluate(() => {
+        const c = document.querySelector('.cs-cut-canvas'), r = c.getBoundingClientRect();
+        const p = document.querySelector('.cs-cut-line'), q = p ? p.getBoundingClientRect() : { left: 0, top: r.height / 2 - 40, width: r.width, height: 80 };
+        const k = c.width / r.width, g = c.getContext('2d');
+        const x = Math.max(0, (q.left - r.left - 40) * k), y = Math.max(0, (q.top - r.top - 60) * k);
+        const d = g.getImageData(x, y, Math.min(c.width - x, (q.width + 80) * k), Math.min(c.height - y, (q.height + 120) * k)).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
+        return { n, mask: p ? getComputedStyle(p).maskImage || getComputedStyle(p).webkitMaskImage : 'none' };
+      });
+      if (reduced) {
+        assert.equal(lit.n, 0, kind + ' draws nothing under reduced motion');
+        assert.equal(lit.mask, 'none', kind + ' has no mask under reduced motion');
+      } else {
+        assert.ok(lit.n > 20, `${kind} lit ${lit.n} pixels round its line`);
+      }
+      assert.deepEqual(errors, [], kind + ': no page errors');
+    }
+  });
+}
+
+// A line written in ink still leaves its own way, and under Off the letter
+// effects neither mask nor move the line.
+test('a line written in ink leaves the way its leaving says, and Off moves nothing', { skip }, async (t) => {
+  for (const out of ['fade', 'water', 'ash']) {
+    const { pg, errors } = await open(t, { width: 960, height: 540 });
+    await start(pg, { id: 'p-' + out, name: 'Pair', background: { kind: 'black', seconds: 0.5 }, overlays: [], text: [{ say: 'Gone with the tide.', at: 0, seconds: 2.8, style: 'title', in: 'ink', out }], ending: { kind: 'tap' } });
+    await pg.waitForFunction(() => document.querySelector('.cs-cut-line.cs-cut-gone'), null, { timeout: 6000 });
+    await pg.waitForTimeout(150);
+    const name = await pg.evaluate(() => getComputedStyle(document.querySelector('.cs-cut-line')).animationName);
+    assert.notEqual(name, 'cs-cut-inkdrawn', `ink then ${out} keeps the ink arrival running`);
+    assert.deepEqual(errors, []);
+  }
+  const { pg, errors } = await open(t, { width: 960, height: 540 });
+  await pg.evaluate(() => { window.run = ChronicleCutscene.play(document.body, { id: 'off', name: 'Off', background: { kind: 'black', seconds: 0.5 }, overlays: [], text: [{ say: 'Still.', at: 0, seconds: 0, style: 'title', in: 'ink' }], ending: { kind: 'tap' } }, { motion: 'off' }); });
+  await pg.waitForSelector('.cs-cut-line');
+  const s = await pg.evaluate(() => { const c = getComputedStyle(document.querySelector('.cs-cut-line')); return [c.maskImage || c.webkitMaskImage, c.animationName]; });
+  assert.deepEqual(s, ['none', 'cs-cut-fade']);
   assert.deepEqual(errors, []);
 });

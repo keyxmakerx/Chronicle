@@ -165,13 +165,18 @@ Chronicle.register('notes', {
     // --bottom-bar (the Table's line on a touch screen), and the sheet keeps
     // above it. The height is read as the sheet is drawn, but not while it
     // is dragged: the window does not change under a drag.
-    var barH = 0;
+    // One probe stays on the page: adding and removing it on every resize
+    // frame made the browser restyle the whole page each time.
+    var barH = 0, barProbe = null;
     function readBar() {
-      var probe = document.createElement('div');
-      probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:var(--bottom-bar,0px);visibility:hidden;pointer-events:none';
-      document.body.appendChild(probe);
-      barH = probe.offsetHeight;
-      document.body.removeChild(probe);
+      if (!barProbe || !barProbe.isConnected) {
+        barProbe = document.createElement('div');
+        barProbe.setAttribute('aria-hidden', 'true');
+        barProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:var(--bottom-bar,0px);visibility:hidden;pointer-events:none';
+        document.body.appendChild(barProbe);
+        el._notesBarProbe = barProbe;
+      }
+      barH = barProbe.offsetHeight;
     }
     /** The lowest the sheet may reach: the window's bottom, or the bar's top. */
     function floorY() { return window.innerHeight - barH; }
@@ -627,6 +632,32 @@ Chronicle.register('notes', {
 
     // New jot on this page: made at once and opened for writing.
     if (addBtn) addBtn.addEventListener('click', createNote);
+
+    // The frame's writing line is its own widget, loaded on sight; it says
+    // when it saved a jot.
+    var captureEl = panel.querySelector('[data-widget="jot-capture"]');
+    if (captureEl) {
+      captureEl.addEventListener('chronicle:jot-captured', function (e) { onCaptured(e.detail.note, e.detail.page); });
+      Chronicle.mountWidget(captureEl);
+    }
+
+    /**
+     * A jot written in the line joins the lists it belongs in. One filed on
+     * another page than the one in view is listed under All my jots; while
+     * This page is open it would not show, so a toast says where it went.
+     */
+    function onCaptured(note, page) {
+      state.pageNames[page.id] = page.name;
+      if (note.entityId && note.entityId === entityId) {
+        state.pageJots.unshift(note);
+      }
+      if (note.userId === currentUserId) state.jots.unshift(note);
+      updateTabCount();
+      renderNotes();
+      if (state.tab === 'page' && note.entityId !== entityId) {
+        Chronicle.notify('Jot saved on ' + page.name + '. It is under All my jots.', 'success');
+      }
+    }
 
     // Search filter: re-render on input with debounce.
     var searchTimer = null;
@@ -1950,7 +1981,12 @@ Chronicle.register('notes', {
           '<div class="jot-refs-list"></div></details>'
         : '';
 
-      var footHtml = eid
+      // In an app's frame the foot is a writing line that names its page
+      // (the jot-capture widget), so a jot can be added with no page open.
+      var footHtml = embedded
+        ? '<div class="jot-capture-foot" data-widget="jot-capture" data-campaign-id="' + Chronicle.escapeAttr(campaignId) +
+          '" data-entity-id="' + Chronicle.escapeAttr(eid || '') + '"></div>'
+        : eid
         ? '<div class="jot-foot"><button class="jot-add-btn" type="button"><i class="fa-solid fa-plus word-ic" aria-hidden="true"></i> New jot on this page</button></div>'
         : '<div class="notes-foot-hint">Jots live on pages: open one to add a jot there.</div>';
 
@@ -2063,6 +2099,7 @@ Chronicle.register('notes', {
     };
     el._notesRelease = releaseLockIfHeld;
     el._notesLive = live;
+    el._notesCapture = captureEl;
   },
 
   /**
@@ -2094,6 +2131,10 @@ Chronicle.register('notes', {
       window.removeEventListener('resize', el._notesOnResize);
       delete el._notesOnResize;
     }
+    if (el._notesBarProbe) {
+      if (el._notesBarProbe.parentNode) el._notesBarProbe.parentNode.removeChild(el._notesBarProbe);
+      delete el._notesBarProbe;
+    }
     // The page gets its room back; a re-mount pins the sheet again if it is open.
     document.documentElement.classList.remove('jot-dock-l', 'jot-dock-r');
     document.removeEventListener('click', el._notesDocClick);
@@ -2113,6 +2154,10 @@ Chronicle.register('notes', {
     if (el._notesOnOpenNote) {
       window.removeEventListener('chronicle:open-note', el._notesOnOpenNote);
       delete el._notesOnOpenNote;
+    }
+    if (el._notesCapture) {
+      if (Chronicle.destroyWidget) Chronicle.destroyWidget(el._notesCapture);
+      delete el._notesCapture;
     }
     if (el._notesLive) {
       el._notesLive.stop();

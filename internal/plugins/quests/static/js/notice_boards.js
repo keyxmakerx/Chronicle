@@ -10,6 +10,11 @@
  * face-down card with no name, so this file only mirrors the rules to keep
  * buttons honest.
  *
+ * On a category page the block also shows every place's real boards, one tab
+ * per place after the category's own "All quests" boards, so a quest posted at
+ * a place is never pinned twice. A place tab reads and writes that place's
+ * own endpoint, so its rules and gates are exactly the place page's.
+ *
  * Mount: <div data-widget="notice_boards" data-endpoint data-campaign-id
  * data-entity-id (page mount only) data-csrf-token data-can-manage data-member-role>. Shared
  * parts: quest_board_kit.js; styles: static/css/quest_board.css.
@@ -36,7 +41,12 @@
       el.innerHTML = '<div class="loading">Loading the notice boards…</div>';
       el._nb = S;
       K.api(cfg.endpoint).then(function (data) {
-        S.seen = JSON.stringify(data); S.data = normalise(data); first(S);
+        S.seen = JSON.stringify(data); S.data = normalise(data); setHomes(S, data);
+        // Opening on a place: its boards come from its own endpoint.
+        var h = home(S);
+        if (!h || h.endpoint === cfg.endpoint) { first(S); return; }
+        S.cfg.endpoint = h.endpoint;
+        return K.api(h.endpoint).then(function (pd) { S.seen = JSON.stringify(pd); S.data = normalise(pd); first(S); });
       }).catch(function (err) {
         if (err.status === 404) { el.hidden = true; return; }
         el.innerHTML = '<div class="loading">' + esc(err.message) + '</div>';
@@ -68,12 +78,45 @@
   function base(S) { return S.cfg.endpoint; }
   function itemUrl(S, b, id) { return base(S) + '/boards/' + encodeURIComponent(b.id) + '/items' + (id ? '/' + encodeURIComponent(id) : ''); }
   function itemById(S, id) { var b = board(S); return b && b.items.filter(function (i) { return i.id === id; })[0]; }
+  // The tabs of a category mount: its own boards, then each place's. A player
+  // gets no empty "All quests" tab; the DM always has it, to set one up.
+  function setHomes(S, data) {
+    var places = data.places || [];
+    if (S.cfg.endpoint.indexOf('/category-boards/') < 0 || !places.length) { S.homes = null; return; }
+    var own = { name: 'All quests', endpoint: S.cfg.endpoint };
+    S.homes = (isDm(S) || S.data.boards.length ? [own] : []).concat(places.map(function (p) {
+      return { name: p.name, endpoint: S.campaignUrl + '/notice-boards/' + encodeURIComponent(p.id), url: S.campaignUrl + '/entities/' + encodeURIComponent(p.id) };
+    }));
+    // Open where the quests are: the category's own boards if it has any,
+    // else the first place.
+    S.home = S.data.boards.length || S.homes.length < 2 ? 0 : S.homes[0] === own ? 1 : 0;
+  }
+  function home(S) { return S.homes && S.homes[S.home]; }
+  function tabsHTML(S) {
+    if (!S.homes) return '';
+    var h = home(S);
+    return '<div class="htabs"><div role="tablist" aria-label="Boards">' + S.homes.map(function (x, i) {
+      var on = i === S.home;
+      return '<button type="button" role="tab" class="htab' + (on ? ' on' : '') + '" aria-selected="' + on + '" data-home="' + i + '">' + esc(x.name) + '</button>';
+    }).join('') + '</div>' + (h && h.url ? '<a class="hopen" href="' + esc(h.url) + '">Open ' + esc(h.name) + '</a>' : '') + '</div>';
+  }
+  // Turning to another home loads its boards from its own endpoint.
+  function goHome(S, i) {
+    if (!S.homes || i === S.home || !S.homes[i]) return;
+    S.home = i; S.cfg.endpoint = S.homes[i].endpoint;
+    var tabs = S.el.querySelector('.htabs'); if (tabs) tabs.outerHTML = tabsHTML(S);
+    K.api(S.cfg.endpoint).then(function (data) {
+      if (S.home !== i) return;
+      S.seen = JSON.stringify(data); S.cur = 0; S.tab = 'boards';
+      apply(S, data); K.setLooks(S.el, S.data.looks);
+    }).catch(function (err) { K.toast(err.message); });
+  }
   function colour(name) { var h = 0; String(name || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return PEOPLE[h % PEOPLE.length]; }
 
   // ---------- Rendering ----------
   function first(S) {
     var el = S.el;
-    el.innerHTML = '<div class="bw wide">' + frameHTML(S) + (isDm(S) ? K.ribbon('Board ledger') + ledgerHTML(S) : '') + '</div>';
+    el.innerHTML = tabsHTML(S) + '<div class="bw wide">' + frameHTML(S) + (isDm(S) ? K.ribbon('Board ledger') + ledgerHTML(S) : '') + '</div>';
     K.setLooks(el, S.data.looks);
     var b = el.querySelector('.board');
     setTimeout(function () { b.classList.remove('enter'); }, 1600);
@@ -98,16 +141,21 @@
   function drawFace(S) {
     var el = S.el, face = el.querySelector('.face'), b = board(S), boards = S.data.boards;
     if (!b) {
-      face.innerHTML = '<div class="empty">' + (isDm(S) ? 'No boards yet. Add one in the Board ledger below.' : 'Nothing is posted here yet.') + '</div>';
-      el.querySelector('.bnm').textContent = 'Notices';
+      // The category's own boards, not set up yet: one press makes the main
+      // board that fills itself with open and taken quests.
+      var setup = isDm(S) && S.homes && S.home === 0 && S.homes[0].endpoint.indexOf('/category-boards/') >= 0;
+      face.innerHTML = '<div class="empty">' + (setup ? '<span>No main quest board yet. <button type="button" class="qword" data-setup>Set one up</button> that pins every open and taken quest by itself.</span>' :
+        isDm(S) ? 'No boards yet. Add one in the Board ledger below.' : 'Nothing is posted here yet.') + '</div>';
+      el.querySelector('.bnm').textContent = home(S) && home(S).url ? home(S).name : 'Notices';
       el.querySelector('.addw').hidden = true;
+      el.querySelector('.dots').innerHTML = '';
       el.querySelectorAll('[data-turn]').forEach(function (a) { a.hidden = true; });
       return;
     }
     var shown = b.items.filter(function (it) { return it.kind !== 'string'; });
     face.innerHTML = '<svg class="strings" aria-hidden="true"></svg>' + shown.map(function (it, i) { return itemHTML(S, it, i); }).join('') +
       (shown.length ? '' : '<div class="empty">' + (b.canChange ? 'Nothing pinned yet. Use “Add to board”.' : 'Nothing is posted here yet.') + '</div>');
-    el.querySelector('.bnm').textContent = b.name;
+    el.querySelector('.bnm').textContent = (home(S) && home(S).url ? home(S).name + ' · ' : '') + b.name;
     el.querySelector('.dots').innerHTML = boards.map(function (_, i) { return '<i' + (i === S.cur ? ' class="on"' : '') + '></i>'; }).join('');
     el.querySelectorAll('[data-turn]').forEach(function (a) { a.hidden = boards.length < 2; });
     el.querySelector('.lockline').innerHTML = isDm(S) || !WHO_TEXT[b.who] ? '' : I.lock + esc(WHO_TEXT[b.who]);
@@ -122,12 +170,15 @@
   }
   function itemHTML(S, it, i) {
     var mine = canMoveItem(S, it), style = K.placeStyle(it, i);
-    var head = '<div class="bi k-' + (it.concealed ? 'hidden' : it.kind) + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + '" data-id="' + esc(it.id) + '" tabindex="0" style="' + style + '"';
+    // A board-hidden item says so already; otherwise the DM is told when
+    // players can't see it for another reason.
+    var unseen = !it.hidden && it.unseen ? ' unseen-' + (it.unseen === 'notice' ? 'notice' : 'page') : '';
+    var head = '<div class="bi k-' + (it.concealed ? 'hidden' : it.kind) + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + unseen + '" data-id="' + esc(it.id) + '" tabindex="0" style="' + style + '"';
     var who = it.ownerName && !it.byDm ? '<span class="by" title="Pinned by ' + esc(it.ownerName) + '" style="background:' + colour(it.ownerName) + '">' + esc(it.ownerInitial || it.ownerName[0]) + '</span>' : '';
     if (it.kind === 'notice') {
       var stamp = it.status === 'done' ? 'Done' : it.status === 'active' ? 'Taken' : it.status === 'failed' ? 'Failed' : '';
       return K.noticeHTML({ kicker: it.kicker, title: it.title, blurb: it.blurb, reward: it.reward }, {
-        cls: 'bi notice' + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : ''), attrs: ' data-id="' + esc(it.id) + '" data-notice="' + esc(it.questId) + '"',
+        cls: 'bi notice' + (mine ? ' mine' : '') + (it.hidden ? ' veiled' : '') + unseen, attrs: ' data-id="' + esc(it.id) + '" data-notice="' + esc(it.questId) + '"',
         style: style, stamp: stamp, brass: i % 3 === 1, torn: i % 3 === 2,
         left: it.status === 'done' || it.status === 'failed' ? '' : K.daysText(it.daysLeft), late: it.daysLeft < 0 });
     }
@@ -165,6 +216,7 @@
     S.el.querySelectorAll('.face [data-id]').forEach(function (el) {
       var it = itemById(S, el.dataset.id); if (!it) return;
       var acts = [], dm = isDm(S), man = manages(S, b);
+      if (dm && it.unseen === 'page') acts.push(['reveal', I.unlock, it.kind === 'notice' ? 'Show the quest page to players' : 'Show the page to players']);
       if (dm) acts.push(['vis', it.hidden ? I.eyeOff : I.eye, it.hidden ? 'Show to players' : 'Hide from players']);
       if (dm && it.kind === 'notice') acts.push(['done', I.check, it.status === 'done' ? 'Lift the Done stamp' : 'Stamp it done']);
       if ((it.kind === 'notice' || it.kind === 'page' || it.kind === 'map') && !it.concealed) acts.push(['open', I.out, it.kind === 'map' ? 'Open the map' : 'Open the page']);
@@ -183,6 +235,17 @@
       it.hidden = !it.hidden; el.classList.toggle('veiled', it.hidden); decorate(S);
       K.toast(it.hidden ? 'Hidden from players. It stays on your board only.' : 'Players can see it again.');
       send(S, 'PATCH', itemUrl(S, b, it.id), { hidden: it.hidden });
+    } else if (a === 'reveal') {
+      // Clears the page's hidden-from-players switch, the same one the page
+      // list's "Show to players" uses. A page shared with chosen players, or
+      // in a DM-only category, stays as it is.
+      var pid = it.questId || it.entityId;
+      K.api(S.campaignUrl + '/entities/bulk-visibility', 'POST', { entity_ids: [pid], private: false }, S.cfg.csrfToken).then(function () {
+        return reload(S);
+      }).then(function () {
+        var now = itemById(S, it.id);
+        K.toast(now && now.unseen === 'page' ? 'Still hidden: this page is shared with chosen players only, or its category is for the DM. Change it on the page.' : 'Players can see it now.');
+      }).catch(function (err) { K.toast(err.message); });
     } else if (a === 'done') {
       var qurl = S.campaignUrl + '/quests/' + encodeURIComponent(it.questId), want = it.status === 'done' ? 'active' : 'done';
       K.api(qurl).then(function (q) {
@@ -219,6 +282,16 @@
     var hit = m.type === 'reconnected' ||
       (m.type === 'notice_boards.updated' && m.resourceId === key && (m.payload && m.payload.home) === (cat ? 'category' : 'page')) ||
       (m.type === 'quest.updated' && S.data && S.data.boards.some(function (b) { return b.items.some(function (it) { return it.questId === m.resourceId; }); }));
+    // A page shown, hidden, renamed or deleted can change what a board shows:
+    // its own pins and notices, and on a board that fills itself, which
+    // quests a player gets at all. Edits arrive in bursts, so wait a moment.
+    var pageMsg = m.type === 'page.changed' || m.type === 'entity.updated' || m.type === 'entity.deleted';
+    if (!hit && pageMsg && S.data && S.data.boards.some(function (b) {
+      return b.fill.length || b.items.some(function (it) { return it.questId === m.resourceId || it.entityId === m.resourceId; });
+    })) {
+      S.stale = true; clearTimeout(S.liveTimer); S.liveTimer = setTimeout(function () { refreshWhenIdle(S); }, 800);
+      return;
+    }
     if (hit) { S.stale = true; refreshWhenIdle(S); }
   }
   function idle(S) {
@@ -294,7 +367,7 @@
     var theirs = b ? b.items.filter(function (it) { return !it.byDm && it.kind !== 'notice'; }).length : 0;
     var fixed = lrow('<span class="ico">' + I.note + '</span><span class="grow">' + (b ? 'Showing “' + esc(b.name) + '”' : 'No boards yet') + '</span><span class="sub">' +
       (b ? (S.cur + 1) + ' of ' + boards.length : '') + '</span>');
-    return K.ledgerShell({ title: 'Board Ledger', fixed: fixed, tab: S.tab,
+    return K.ledgerShell({ title: home(S) && home(S).url ? 'Board Ledger · ' + home(S).name : 'Board Ledger', fixed: fixed, tab: S.tab,
       tabs: [['boards', 'Boards'], ['quests', 'Quests'], ['players', 'Players'], ['look', I.gear, 'Looks']],
       panels: {
         boards: list,
@@ -378,6 +451,8 @@
       var t = e.target, b = board(S);
       var db = t.closest('.dmtab button'); if (db) { e.preventDefault(); e.stopPropagation(); act(S, db); return; }
       var tab = t.closest('[data-ltab]'); if (tab) { S.tab = tab.dataset.ltab; return; }
+      var ht = t.closest('[data-home]'); if (ht) { goHome(S, +ht.dataset.home); return; }
+      if (t.closest('[data-setup]')) { setupMain(S); return; }
       var tr = t.closest('[data-turn]'); if (tr) { turn(S, +tr.dataset.turn); return; }
       var menu = el.querySelector('.menu'), addB = t.closest('.addb');
       if (addB) { menu.hidden = !menu.hidden; addB.setAttribute('aria-expanded', String(!menu.hidden)); return; }
@@ -403,6 +478,14 @@
     el.addEventListener('keydown', function (e) {
       var item = e.target.closest && e.target.closest('.face [data-id]');
       if (item && e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); item.click(); }
+      // Arrow keys walk the place tabs, the usual tablist keys.
+      var ht = e.target.closest && e.target.closest('[data-home]');
+      if (ht && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && S.homes) {
+        e.preventDefault();
+        var n = (S.home + (e.key === 'ArrowRight' ? 1 : -1) + S.homes.length) % S.homes.length;
+        goHome(S, n);
+        var nt = S.el.querySelector('[data-home="' + n + '"]'); if (nt) nt.focus();
+      }
       if (e.key === 'Escape' && S.tying) endTie(S);
     });
     // A note saves when you leave it; one left empty comes down again.
@@ -443,6 +526,15 @@
     });
   }
 
+  function setupMain(S) {
+    send(S, 'POST', base(S) + '/boards', { name: 'Quest board', who: 'dm' }).then(function (saved) {
+      if (!saved || !saved.id) return reload(S);
+      return send(S, 'PATCH', base(S) + '/boards/' + encodeURIComponent(saved.id), { fill: ['not_started', 'active'] }).then(function () {
+        K.toast('Main quest board set up. Open and taken quests come and go on their own.');
+        return reload(S);
+      });
+    }).catch(function () {});
+  }
   function startAdd(S, kind) {
     var host = S.el.querySelector('.board'), p = spot();
     if (kind === 'note') {

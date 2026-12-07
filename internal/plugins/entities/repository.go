@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/database"
@@ -670,6 +671,8 @@ var defaultEntityTypes = withAdventures([]EntityType{
 			{Key: "gender", Label: "Gender", Type: "text", Section: "Basics"},
 			{Key: "race", Label: "Race", Type: "text", Section: "Basics"},
 			{Key: "class", Label: "Class", Type: "text", Section: "Basics"},
+			stanceFieldDef,
+			stanceTruthFieldDef,
 		}},
 	{Slug: "location", Name: "Location", NamePlural: "Locations", Icon: "fa-map-pin", Color: "#ef4444", SortOrder: 2, IsDefault: true, Enabled: true,
 		Fields: []FieldDefinition{
@@ -1093,17 +1096,26 @@ func (r *entityRepository) Update(ctx context.Context, entity *Entity) error {
 		return fmt.Errorf("marshaling fields data: %w", err)
 	}
 
+	// search_text is rebuilt with the text, as Create and UpdateEntry do, so
+	// search never quotes words a save took away or hid. The caller sets
+	// searchFields to the page's searchable field values.
+	entryHTML := ""
+	if entity.EntryHTML != nil {
+		entryHTML = *entity.EntryHTML
+	}
+	searchText := buildSearchText(entryHTML, entity.searchFields)
+
 	// entry_rev is assigned before entry_html so it compares against the
 	// stored text: MariaDB applies SET assignments left to right.
 	query := `UPDATE entities SET entry_rev = entry_rev + IF(entry_html <=> ?, 0, 1),
-	          name = ?, slug = ?, entry = ?, entry_html = ?,
+	          name = ?, slug = ?, entry = ?, entry_html = ?, search_text = ?,
 	          player_notes = ?, player_notes_html = ?,
 	          type_label = ?, parent_id = ?, sort_order = ?, is_private = ?, fields_data = ?, updated_at = ?
 	          WHERE id = ?`
 
 	result, err := r.db.ExecContext(ctx, query,
 		entity.EntryHTML,
-		entity.Name, entity.Slug, entity.Entry, entity.EntryHTML,
+		entity.Name, entity.Slug, entity.Entry, entity.EntryHTML, searchText,
 		entity.PlayerNotes, entity.PlayerNotesHTML,
 		entity.TypeLabel, entity.ParentID, entity.SortOrder, entity.IsPrivate, fieldsJSON, entity.UpdatedAt,
 		entity.ID,
@@ -1903,7 +1915,7 @@ func (r *entityRepository) Search(ctx context.Context, campaignID, query string,
 	// A query of nothing but operators leaves MATCH no word, and it rejects a
 	// bare "*", so that one is matched as a run, like a short query.
 	cleaned := stripFTOperators(query)
-	fulltext := len(query) >= 4 && cleaned != ""
+	fulltext := fulltextLongEnough(query) && cleaned != ""
 	if fulltext {
 		nameCondition = "MATCH(e.name) AGAINST(? IN BOOLEAN MODE)"
 		nameArg = cleaned + "*"
@@ -2687,6 +2699,14 @@ var ftOperatorReplacer = strings.NewReplacer(
 	"+", " ", "-", " ", ">", " ", "<", " ",
 	"(", " ", ")", " ", "~", " ", "*", " ", "\"", " ", "@", " ",
 )
+
+// fulltextLongEnough says a query is long enough to match with FULLTEXT.
+// It counts characters, not bytes: two Cyrillic letters are four bytes but
+// one word too short for the FULLTEXT index (innodb_ft_min_token_size is 3),
+// so matching them there finds nothing that LIKE would find.
+func fulltextLongEnough(query string) bool {
+	return utf8.RuneCountInString(query) >= 4
+}
 
 // stripFTOperators returns the query's words, single-spaced, with FULLTEXT
 // boolean operators taken out. It is empty when the query held nothing else.

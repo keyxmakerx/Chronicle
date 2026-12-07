@@ -396,6 +396,17 @@ func (s *sessionService) CreateSession(ctx context.Context, campaignID string, i
 		CreatedAt:           time.Now().UTC(),
 		UpdatedAt:           time.Now().UTC(),
 	}
+	stampSeriesDay(session)
+	if d := input.RecurrenceDayOfMonth; d != nil && session.RecurrenceDayOfMonth != nil {
+		if start, err := time.Parse("2006-01-02", *session.ScheduledDate); err == nil {
+			try := *session
+			try.RecurrenceDayOfMonth = d
+			if seriesDay(&try, start) == *d {
+				day := *d
+				session.RecurrenceDayOfMonth = &day
+			}
+		}
+	}
 
 	s.stampWorldDateCalendar(ctx, session)
 
@@ -571,6 +582,7 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 	// Track whether this is a planned→completed transition for recurring logic.
 	wasPlanned := session.Status == StatusPlanned
 	wasRecurring := session.IsRecurring
+	beforeDate, beforeType := derefStr(session.ScheduledDate), derefStr(session.RecurrenceType)
 
 	// Load-merge-write. `session` is the row as stored, so every merge below
 	// defaults to the stored value and only a key the caller actually sent
@@ -592,6 +604,14 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 	session.RecurrenceDayOfWeek = input.RecurrenceDayOfWeek.Ptr(session.RecurrenceDayOfWeek)
 	session.RecurrenceEndDate = input.RecurrenceEndDate.Ptr(session.RecurrenceEndDate)
 	session.ScheduledTZ = input.ScheduledTZ.Ptr(session.ScheduledTZ)
+	// A changed date or repeat sets the series' day afresh; an edit that
+	// leaves both alone keeps the day, which a clamped night (the 31st on
+	// Feb 28) would otherwise lose. A series saved before the day was kept
+	// gets one now.
+	if derefStr(session.ScheduledDate) != beforeDate || derefStr(session.RecurrenceType) != beforeType ||
+		!session.IsRecurring || session.RecurrenceDayOfMonth == nil {
+		stampSeriesDay(session)
+	}
 	s.stampWorldDateCalendar(ctx, session)
 
 	if err := s.repo.Update(ctx, session); err != nil {
@@ -1000,9 +1020,12 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		RecurrenceInterval:  completed.RecurrenceInterval,
 		RecurrenceDayOfWeek: completed.RecurrenceDayOfWeek,
 		RecurrenceEndDate:   completed.RecurrenceEndDate,
-		CreatedBy:           completed.CreatedBy,
-		CreatedAt:           time.Now().UTC(),
-		UpdatedAt:           time.Now().UTC(),
+		// The series' own day goes on, so a night clamped into a short month
+		// does not become the series' new day.
+		RecurrenceDayOfMonth: completed.RecurrenceDayOfMonth,
+		CreatedBy:            completed.CreatedBy,
+		CreatedAt:            time.Now().UTC(),
+		UpdatedAt:            time.Now().UTC(),
 	}
 
 	if err := s.repo.Create(ctx, completed.CampaignID, next); err != nil {
@@ -1056,7 +1079,7 @@ func occurrenceAt(session *Session, n int) string {
 	case RecurrenceBiWeekly:
 		at = start.AddDate(0, 0, 14*n)
 	case RecurrenceMonthly:
-		at = addMonthsClamped(start, n)
+		at = addMonthsClampedTo(start, n, seriesDay(session, start))
 	case RecurrenceCustom:
 		interval := session.RecurrenceInterval
 		if interval < 1 {
@@ -1109,17 +1132,50 @@ func occurrenceIndexBefore(session *Session, date string) int {
 	return max(n, 0)
 }
 
-// addMonthsClamped adds n calendar months to t, clamping the day to the last
-// day of the target month. time.AddDate normalises overflow forward instead
-// (Jan 31 + 1 month is Mar 3), which would shift the whole series.
-func addMonthsClamped(t time.Time, n int) time.Time {
-	year, month, day := t.Date()
+// addMonthsClampedTo adds n calendar months to t, landing on day clamped to
+// the target month's last day. time.AddDate normalises overflow forward
+// instead (Jan 31 + 1 month is Mar 3), which would shift the whole series.
+func addMonthsClampedTo(t time.Time, n, day int) time.Time {
+	year, month, _ := t.Date()
 	firstOfTarget := time.Date(year, month+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
 	lastDay := firstOfTarget.AddDate(0, 1, -1).Day()
 	if day > lastDay {
 		day = lastDay
 	}
 	return time.Date(firstOfTarget.Year(), firstOfTarget.Month(), day, 0, 0, 0, 0, time.UTC)
+}
+
+// seriesDay is the day of the month a monthly series lands on. The stored
+// day counts only while start is that day clamped to start's month, so a
+// series moved by any path that leaves the stored day behind counts from
+// its new date instead of jumping back to the old day.
+func seriesDay(s *Session, start time.Time) int {
+	if s.RecurrenceDayOfMonth == nil {
+		return start.Day()
+	}
+	d := *s.RecurrenceDayOfMonth
+	if d < 1 || d > 31 {
+		return start.Day()
+	}
+	if addMonthsClampedTo(start, 0, d).Day() != start.Day() {
+		return start.Day()
+	}
+	return d
+}
+
+// stampSeriesDay records a monthly series' day of the month from its
+// scheduled date, and clears it for anything else. It runs only where a
+// person sets the series' date or repeat, never when a completed night makes
+// the next one, which must keep the day a short month clamped away.
+func stampSeriesDay(s *Session) {
+	s.RecurrenceDayOfMonth = nil
+	if !s.IsRecurring || s.RecurrenceType == nil || *s.RecurrenceType != RecurrenceMonthly || s.ScheduledDate == nil {
+		return
+	}
+	if t, err := time.Parse("2006-01-02", *s.ScheduledDate); err == nil {
+		d := t.Day()
+		s.RecurrenceDayOfMonth = &d
+	}
 }
 
 // generateToken creates a secure random token for RSVP email links.

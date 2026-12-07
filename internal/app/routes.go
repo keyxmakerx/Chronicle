@@ -22,6 +22,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
 	"github.com/keyxmakerx/chronicle/internal/extensions"
+	"github.com/keyxmakerx/chronicle/internal/hexsketch"
 	"github.com/keyxmakerx/chronicle/internal/hostinfo"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
@@ -50,12 +51,14 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/companionschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herochangeschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/herolevelupschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/layoutschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/pinschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/practiceschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheetchangeschema"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheethistoryschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
@@ -733,7 +736,7 @@ func (a *backdropUploaderAdapter) OwnsFile(ctx context.Context, campaignID, file
 	}
 	// A note picture or page file is readable only through what holds it; a
 	// campaign backdrop must not adopt one by its stored name.
-	if mf.IsBound() {
+	if mf.IsBound() || mf.IsTokenLoop() {
 		return false, nil
 	}
 	return mf.Filename == filename && mf.CampaignID != nil && *mf.CampaignID == campaignID, nil
@@ -858,7 +861,7 @@ func (a *entityTagFetcherAdapter) GetEntityTagsBatch(ctx context.Context, entity
 	for eid, tagList := range tagsMap {
 		infos := make([]entities.EntityTagInfo, len(tagList))
 		for i, t := range tagList {
-			infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color}
+			infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color, ImagePath: t.ImagePath}
 		}
 		result[eid] = infos
 	}
@@ -873,7 +876,7 @@ func (a *entityTagFetcherAdapter) GetEntityTags(ctx context.Context, entityID st
 	}
 	infos := make([]entities.EntityTagInfo, len(tagList))
 	for i, t := range tagList {
-		infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color}
+		infos[i] = entities.EntityTagInfo{ID: t.ID, Name: t.Name, Color: t.Color, ImagePath: t.ImagePath}
 	}
 	return infos, nil
 }
@@ -2993,10 +2996,36 @@ func (a *entityMediaVerifierAdapter) MediaExistsInCampaign(ctx context.Context, 
 		}
 		return false, err
 	}
-	if f == nil || f.IsBound() {
+	// A token loop is a video: it is never a page's picture or cover.
+	if f == nil || f.IsBound() || f.IsTokenLoop() {
 		return false, nil
 	}
 	return f.CampaignID != nil && *f.CampaignID == campaignID, nil
+}
+
+// TokenMediaKind tells the entities service what a token key's media id is: a
+// picture or a token loop of the page's campaign, or nothing it may use.
+// Not-found, another campaign's file and a file only a note or page may open
+// are all "missing", so the answer cannot be used to probe for media.
+func (a *entityMediaVerifierAdapter) TokenMediaKind(ctx context.Context, mediaID, campaignID string) (entities.TokenMediaKind, error) {
+	f, err := a.svc.GetByID(ctx, mediaID)
+	if err != nil {
+		var ae *apperror.AppError
+		if errors.As(err, &ae) && ae.Code == http.StatusNotFound {
+			return entities.TokenMediaMissing, nil
+		}
+		return entities.TokenMediaMissing, err
+	}
+	if f == nil || f.IsBound() || f.InTrash() || f.CampaignID == nil || *f.CampaignID != campaignID {
+		return entities.TokenMediaMissing, nil
+	}
+	switch {
+	case f.IsTokenLoop():
+		return entities.TokenMediaLoop, nil
+	case f.IsImage():
+		return entities.TokenMediaPicture, nil
+	}
+	return entities.TokenMediaMissing, nil
 }
 
 // mapMediaVerifierAdapter wraps media.MediaService to implement
@@ -3043,44 +3072,6 @@ func (a *mapMediaVerifierAdapter) MediaCampaign(ctx context.Context, mediaID str
 		return "", true, nil
 	}
 	return *f.CampaignID, true, nil
-}
-
-// armoryBuyerAccessAdapter wraps entities.EntityService to implement
-// armory.BuyerAccessChecker. Used by the transaction service to verify
-// the calling user can act on the buyer entity (own / shared / Owner /
-// Scribe-with-grant) before a Purchase. Mitigates buyer_entity_id
-// spoofing from clients with a single per-campaign API key.
-//
-// Acting-as is mapped to CanEdit (not just CanView) because purchasing
-// modifies the buyer's state — currency deduction, transaction log entry.
-// CanView would let any campaign member buy as anyone, which is the
-// vulnerability we're closing.
-type armoryBuyerAccessAdapter struct {
-	svc entities.EntityService
-}
-
-// CanUserActAsBuyer returns true if the user has edit-level access to the
-// buyer entity. Owners short-circuit true at the entity-service layer.
-func (a *armoryBuyerAccessAdapter) CanUserActAsBuyer(ctx context.Context, campaignID, entityID, userID string, role int) (bool, error) {
-	ent, err := a.svc.GetByID(ctx, entityID)
-	if err != nil {
-		var appErr *apperror.AppError
-		if errors.As(err, &appErr) && appErr.Code == http.StatusNotFound {
-			return false, nil
-		}
-		return false, err
-	}
-	if ent.CampaignID != campaignID {
-		return false, nil
-	}
-	perm, err := a.svc.CheckEntityAccess(ctx, entityID, role, userID)
-	if err != nil {
-		return false, err
-	}
-	if perm == nil {
-		return false, nil
-	}
-	return perm.CanEdit, nil
 }
 
 // armoryShopCheckerAdapter wraps entities.EntityService to implement
@@ -3394,8 +3385,26 @@ func (a *App) RegisterRoutes() {
 	} else if n > 0 {
 		slog.Info("pruned group rows of removed members", slog.Int64("rows", n))
 	}
+	// Pages and tags shared with someone by name stop being shared when they
+	// leave or are removed; the prune clears grants left by earlier removals.
+	memberGrants := entities.NewMemberGrants(a.DB)
+	if n, err := memberGrants.PruneNonMembers(context.Background()); err != nil {
+		slog.Error("pruning page and tag grants of removed members failed", slog.Any("error", err))
+	} else if n > 0 {
+		slog.Info("pruned page and tag grants of removed members", slog.Int64("rows", n))
+	}
+	campaigns.OnMemberRemoved(campaignService, func(ctx context.Context, campaignID, userID string) {
+		if err := memberGrants.DropInCampaign(ctx, campaignID, userID); err != nil {
+			slog.Error("dropping a former member's page and tag grants failed",
+				slog.String("campaign_id", campaignID), slog.String("user_id", userID), slog.Any("error", err))
+		}
+	})
 	groupService := campaigns.NewGroupService(groupRepo)
 	campaignHandler.SetGroupService(groupService)
+	// Player groups are the campaign's named lists of players; the DM
+	// Screen's level-up extras resolve them through playerGroupService.
+	playerGroupService := campaigns.NewPlayerGroupService(campaigns.NewPlayerGroupRepository(a.DB), campaignRepo)
+	campaignHandler.SetPlayerGroupService(playerGroupService)
 	campaigns.RegisterRoutes(e, campaignHandler, campaignService, authService)
 
 	// Campaign invites.
@@ -4399,6 +4408,8 @@ func (a *App) RegisterRoutes() {
 	syncHandler.SetCORSOriginLister(settingsService)
 	syncHandler.SetActivityRecorder(adminActivity)
 	adminHandler.SetAPIAlertCounter(adminAPIAlertCounter{sync: syncService})
+	adminHandler.SetInstalledInventory(adminInventory{pkgs: pkgService, sync: syncService})
+	adminHandler.SetRuntimeMode(a.Config.Env)
 	syncHandler.SetBaseURL(a.Config.BaseURL)
 	if a.PluginHealth.IsHealthy("syncapi") {
 		syncapi.RegisterAdminRoutes(adminGroup, syncHandler, auth.RequireReauth(authService))
@@ -4479,6 +4490,12 @@ func (a *App) RegisterRoutes() {
 		SetMoonMarkRepository(calendar.MoonMarkRepository)
 	}); ok {
 		marks.SetMoonMarkRepository(calendar.NewMoonMarkRepository(a.DB))
+	}
+	// A hidden moon's reveals: the days players are shown it.
+	if reveals, ok := calendarService.(interface {
+		SetMoonRevealRepository(calendar.MoonRevealRepository)
+	}); ok {
+		reveals.SetMoonRevealRepository(calendar.NewMoonRevealRepository(a.DB))
 	}
 	calendarHandler := calendar.NewHandler(calendarService)
 	// Optional UX nicety: suggest the owner's own stored account timezone as
@@ -4660,7 +4677,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "map-viewer", Scripts: []string{"js/map_viewer.js"}},
 			{Name: "entity-map", Scripts: []string{"js/map_viewer.js", "js/map_focus.js", "js/entity_map.js"}},
-			{Name: "map-widget", Scripts: []string{"js/map_annotations.js", "js/map_shapes.js", "js/map_widget.js"}},
+			{Name: "map-widget", Scripts: []string{"js/map_annotations.js", "js/map_shapes.js", "js/map_roads.js", "js/map_widget.js"}},
 			{Name: "map-block-picker", Scripts: []string{"js/map_block_picker.js"}},
 			{Name: "where-it-is", Scripts: []string{"js/where_it_is.js"}},
 		},
@@ -4940,6 +4957,7 @@ func (a *App) RegisterRoutes() {
 	// colour, read through this adapter so the widget never reads settings.
 	tagColours := &tagColoursAdapter{svc: campaignService}
 	tagService.SetCampaignColours(tagColours)
+	tagService.SetMediaChecker(&entityMediaVerifierAdapter{svc: mediaService})
 	tagHandler := tags.NewHandler(tagService)
 	// Entity-privacy gate: the public per-entity tag read must respect
 	// entity visibility + campaign binding, like the entity page.
@@ -5030,7 +5048,31 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("hero changes schema degraded — players' hero picks are never locked")
 	}
-	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc})
+	// Sheet history keeps every change to a page's field values so one can be
+	// undone. Its tables belong to their own schema; while that is unhealthy
+	// the history is not recorded and its buttons are left out.
+	var sheetHistoryObs entities.FieldChangeObserver = noFieldObserver{}
+	var sheetHistorySvc *entities.SheetHistoryService
+	if a.PluginHealth.IsHealthy(sheethistoryschema.SchemaSlug) {
+		sheetHistorySvc = entities.NewSheetHistoryService(entities.NewSheetHistoryRepository(a.DB), entityService)
+		entityHandler.SetSheetHistory(sheetHistorySvc)
+		sheetHistoryObs = sheetHistorySvc
+		fieldSwitchService.SetHistory(sheetHistorySvc)
+	} else {
+		slog.Warn("sheet history schema degraded — sheet changes are not kept and cannot be undone")
+	}
+	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs})
+	// Companions: pages tied to a hero that follow the hero's player. The table
+	// belongs to its own schema; while that is unhealthy no page is a companion,
+	// the lists stay as they were and the Director's control is absent.
+	var companionReconcile companionReconciler
+	if a.PluginHealth.IsHealthy(companionschema.SchemaSlug) {
+		entityService.SetCompanionStore(entities.NewCompanionRepository(a.DB))
+		entityHandler.SetCompanions(entityService)
+		companionReconcile = entityService
+	} else {
+		slog.Warn("companions schema degraded — companion pages are left out until it recovers")
+	}
 	// Numbers a player changes in Foundry that the game system keeps for the
 	// Director wait here for a yes. Its table belongs to its own schema; while
 	// that is unhealthy the Directors' list is left out, and filing fails, so
@@ -5075,6 +5117,7 @@ func (a *App) RegisterRoutes() {
 	// Expose tag-derived grants on the permissions endpoint for Foundry
 	// ownership sync, reusing the entities glance adapter.
 	syncAPIHandler.SetTagGrantLister(tagFetcherAdapter)
+	syncAPIHandler.SetStandInSource(tagFetcherAdapter)
 	syncAPIHandler.SetSystemEnabler(addonService)
 	// The shop room service is shared with the armory web routes below, so the
 	// Foundry module reads the same layout and visibility rules.
@@ -5261,7 +5304,6 @@ func (a *App) RegisterRoutes() {
 	txSvc := armory.NewTransactionService(txRepo)
 	txSvc.SetRelationMetadataUpdater(&armoryRelationMetadataAdapter{svc: relService})
 	txSvc.SetRelationFinder(&armoryRelationFinderAdapter{svc: relService})
-	txSvc.SetBuyerAccessChecker(&armoryBuyerAccessAdapter{svc: entityService})
 	txSvc.SetEntityCampaignChecker(&entityCampaignCheckerAdapter{svc: entityService})
 	txHandler := armory.NewTransactionHandler(txSvc)
 	txHandler.SetEntityVisibility(&entityVisibilityFilterAdapter{svc: entityService})
@@ -5294,11 +5336,18 @@ func (a *App) RegisterRoutes() {
 	syncAPIHandler.SetShopBuyer(&syncShopBuyAPIAdapter{actors: stashAPI, buy: shopBuySvc})
 	// The level-up hold: its table has its own schema, so while that is
 	// unhealthy the routes stay unwired (404) and no hero is ever held.
+	// The player's web story takes the same hold, so it is built once here.
+	var levelUpHoldSvc *entities.LevelUpHoldService
 	if a.PluginHealth.IsHealthy(herolevelupschema.SchemaSlug) {
-		syncAPIHandler.SetLevelUpHold(&levelUpHoldAdapter{
-			actors: stashAPI, hero: entityService,
-			holds: entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB)),
-		})
+		levelUpHoldSvc = entities.NewLevelUpHoldService(entities.NewLevelUpLeaseStore(a.DB))
+		holdAdapter := &levelUpHoldAdapter{actors: stashAPI, hero: entityService, holds: levelUpHoldSvc}
+		syncAPIHandler.SetLevelUpHold(holdAdapter)
+		syncAPIHandler.SetLevelUpGuard(levelUpHoldSvc)
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			// Without the level-up tables no player rule can be read, so players keep the old rule.
+			holdAdapter.offers = levelUpOfferGate{settings: dmLevelUpSettingsAdapter{camps: campaignService}, ups: dmscreen.NewLevelUpRepository(a.DB)}
+		}
+		entityHandler.SetLevelUpHold(levelUpHoldSvc)
 	}
 	entityHandler.SetCharacterPagePanel(entities.PagePanel{
 		Addon: "armory",
@@ -5437,7 +5486,7 @@ func (a *App) RegisterRoutes() {
 	// Leaving a campaign: the leaver's characters go back to "Free to pick" and
 	// the owner gets one bell note.
 	campaigns.ConfigureLeaving(campaignService,
-		&leaveCharacterAdapter{store: entityRepo.(leaveCharacterStore)},
+		&companionLeaveAdapter{inner: &leaveCharacterAdapter{store: entityRepo.(leaveCharacterStore)}, reconciler: companionReconcile},
 		&leaveNotifierAdapter{svc: sessionsService})
 	// The campaign's Sync API switch governs outside apps, the notebook too.
 	notesAppGate := func(ctx context.Context, campaignID string) (bool, error) {
@@ -5479,6 +5528,13 @@ func (a *App) RegisterRoutes() {
 	// visibility, resolved via the entities service (SEC-IDOR-2).
 	auditHandler.SetEntityViewGuard(&auditEntityViewGuardAdapter{svc: entityService})
 	audit.RegisterRoutes(e, auditHandler, campaignService, authService)
+	// Campaign history: save points, going back, and the History page.
+	historyAI := a.wireHistory(historyDeps{
+		campaigns: campaignService, auth: authService, audit: auditService,
+		entities: entityService, sheets: sheetHistorySvc,
+		changes: syncChangeRepo, ws: wsRevoker, nights: nightEntries,
+		settings: campaignHandler,
+	})
 
 	// Wire audit logging into mutation handlers so CRUD actions are recorded.
 	entityHandler.SetAuditService(auditService)
@@ -5577,7 +5633,7 @@ func (a *App) RegisterRoutes() {
 		keepMonths := func(ctx context.Context) int { return settingsService.LongTermTrashMonths(ctx) }
 		playerChangesSvc := playerchanges.NewService(playerchanges.NewRepository(a.DB),
 			&playerChangePages{entities: entityService, safety: pageSafetyService}, keepMonths)
-		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc,
+		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs,
 			&playerChangeRecorder{svc: playerChangesSvc, members: campaignService, types: entityService}})
 		playerchanges.RegisterRoutes(e, playerchanges.NewHandler(playerChangesSvc,
 			func(c *echo.Context) int { return keepMonths(c.Request().Context()) },
@@ -6168,6 +6224,7 @@ func (a *App) RegisterRoutes() {
 		ai_workspace.RegisterAdminRoutes(adminGroup, aiAdminHandler, auth.RequireReauth(authService))
 		aiConnectorEndpoint = connector.NewEndpoint(aiConnectorSvc, a.Config.BaseURL)
 		aiConnectorEndpoint.SetInstructions(aiWorkspaceHandler.ConnectorInstructions)
+		aiConnectorEndpoint.SetPictures(aiPicturesAdapter{svc: mediaService})
 		connector.RegisterRoutes(e, aiConnectorEndpoint)
 	}
 
@@ -6549,12 +6606,17 @@ func (a *App) RegisterRoutes() {
 	// A player's Foundry edit is judged with the same plan the web door uses.
 	syncAPIHandler.SetHeroPlanner(heroPlannerAdapter{choices: characterChoiceSvc})
 	entityHandler.SetHeroRules(heroRulesAdapter{rules: choiceRuleSvc})
+	// What a class gives a new hero comes from the level tables the Director's
+	// screen reads, which is built further down.
+	heroStart := &lazyHeroStart{}
+	entityHandler.SetHeroStart(heroStart)
 	// Practice heroes exist only while their own schema migrated; without it
 	// the shelf is absent.
 	if practiceRepo != nil {
 		entityHandler.SetPracticeService(entities.NewPracticeService(practiceRepo, heroPlannerAdapter{choices: characterChoiceSvc}, entities.PracticeDeps{
 			Pages: entityService, Types: characterListService, Members: campaignService,
-			Releaser: entityRepo.(entities.HeroReleaser),
+			Releaser: &companionReleaser{inner: entityRepo.(entities.HeroReleaser), reconciler: companionReconcile},
+			Start:    heroStart,
 		}))
 	}
 	// A player's AI changes only that player's own character, through the
@@ -7109,6 +7171,9 @@ func (a *App) RegisterRoutes() {
 	// DM Screen: the owner's and scribes' control panel. It owns no data and
 	// reads every section through the adapters in dm_screen_adapters.go;
 	// registered here because Foundry presence comes from wsHub.
+	// A ready level-up reaches its player's open tabs; the bus is bound below
+	// with the other live publishers.
+	levelUpLive := &levelUpLivePublisher{}
 	dmSources := dmscreen.Sources{
 		Downtime: &dmDowntimeAdapter{stash: stashSvc, addons: addonService},
 		Notes:    &dmNotesAdapter{notes: noteSvc, members: campaignService},
@@ -7130,6 +7195,23 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 		dmSources.Board = dmscreen.NewBoardRepository(a.DB)
 		dmSources.Adventures = &dmAdventuresAdapter{entities: entityService}
+		// Level-up nights need the plugin's tables too; the self-serve
+		// switch and the member list come from the campaigns service.
+		dmSources.LevelUps = dmscreen.NewLevelUpRepository(a.DB)
+		dmSources.LevelUpSettings = dmLevelUpSettingsAdapter{camps: campaignService}
+		dmSources.PlayerGroups = dmPlayerGroupsAdapter{groups: playerGroupService}
+		dmSources.LevelUpPublisher = levelUpLive
+		// The player's story reads the hero and the class table and writes the
+		// finished level-up; the hold keeps it in one window at a time, shared
+		// with the Foundry module.
+		dmSources.LevelUpSheet = levelUpSheetAdapter{entities: entityService}
+		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc}
+		dmSources.SkillCatalog = levelUpSkills{sys: systemHandler}
+		dmSources.PerkCatalog = levelUpSkills{sys: systemHandler}
+		if levelUpHoldSvc != nil {
+			dmSources.LevelUpHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc}
+			dmSources.LevelUpDirectorHold = levelUpPlayerHold{entities: entityService, holds: levelUpHoldSvc, director: true}
+		}
 	}
 	// The Homebrew drawer runs recipes' rules, so it needs the homebrew
 	// tables; its trackers section needs the trackers ones too.
@@ -7146,6 +7228,7 @@ func (a *App) RegisterRoutes() {
 		dmSources.Decks = &dmDecksAdapter{svc: decksSvc, addons: addonService}
 	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
+	heroStart.svc = dmScreenSvc
 	dmscreen.RegisterRoutes(e, dmscreen.NewHandler(dmScreenSvc), campaignService, authService)
 	// Each person's screen layouts and style follow them between devices.
 	// With the plugin degraded they stay in the browser alone.
@@ -7214,7 +7297,15 @@ func (a *App) RegisterRoutes() {
 	fvttHandler.SetCreatureAdd(&creatureAddResolver{entities: entityService}, &creatureAddPublisher{bus: wsEventBus})
 
 	// Game-system widget panels under NPC page titles (manifest entity_panels).
-	entityHandler.SetSystemPanelResolver(newSystemPanelResolver(systemHandler, characterListService))
+	// Crafting adds the Drops panel on the same NPC and creature pages.
+	entityHandler.SetSystemPanelResolver(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
+		func(ctx context.Context, campaignID string) bool {
+			if !a.PluginHealth.IsHealthy(crafting.PluginSlug) {
+				return false
+			}
+			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, crafting.AddonSlug)
+			return err == nil && on
+		}))
 
 	// Per-page game-system state. system_state.updated is not a change-feed
 	// type, so the recording wrapper passes it straight to the hub. Kept for
@@ -7274,6 +7365,22 @@ func (a *App) RegisterRoutes() {
 		} else if n > 0 {
 			slog.Info("entities: climate field reconcile added fields", slog.Int("categories", n))
 		}
+	}
+	// Every character category gets Stance and True stance once per site
+	// (stance_fields.go). Detached: a new GM-only field reindexes every page
+	// in the category's search, which must not hold up serving after a deploy.
+	// The marker is still written only after the whole sweep succeeds.
+	if se, ok := entityService.(stanceFieldEnsurer); ok {
+		go func() {
+			n, err := addStanceFieldsOnce(a.ShutdownCtx, settingsRepo, se)
+			if err != nil {
+				slog.Error("entities: stance field reconcile failed", slog.Any("error", err), slog.Int("categories", n))
+				return
+			}
+			if n > 0 {
+				slog.Info("entities: stance field reconcile added fields", slog.Int("categories", n))
+			}
+		}()
 	}
 
 	// Quest sheets and notice boards. Cross-plugin lookups go through the
@@ -7515,6 +7622,7 @@ func (a *App) RegisterRoutes() {
 			{Name: "crafting", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_recipes.js", "js/crafting_materials.js", "js/crafting_upgrades.js", "js/crafting_benches.js", "js/crafting_book.js", "js/crafting_projects.js", "js/crafting_tray.js", "js/crafting_spoils.js", "js/crafting.js"}},
 			{Name: "crafting-block", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js"}},
 			{Name: "hero-bench", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js", "js/hero_bench.js"}},
+			{Name: "crafting-drops", Scripts: []string{"js/crafting_drops.js"}},
 			{Name: "crafting-item", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_item.js"}},
 			{Name: "crafting-recipes-part", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_part_more.js", "js/crafting_part.js"}},
 		},
@@ -7613,7 +7721,10 @@ func (a *App) RegisterRoutes() {
 			rollsPower.layers, rollsPower.addons = layersSvc, addonService
 		}
 		transformations.RegisterRoutes(e, transformations.NewHandler(layersSvc), campaignService, authService, addonService)
-		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc})
+		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc, pages: entityService})
+		if ts, ok := entityService.(interface{ SetTokenStates(entities.TokenStates) }); ok {
+			ts.SetTokenStates(&transformationsTokenStates{svc: layersSvc, addons: addonService})
+		}
 	} else {
 		slog.Warn("transformations plugin degraded — layers on heroes are not available")
 	}
@@ -7820,6 +7931,8 @@ func (a *App) RegisterRoutes() {
 		aiTimelines = timelineSvc
 	}
 	aiWiring := newAIDeps(aiDeps{
+		HistoryAI:       historyAI,
+		SheetHistory:    sheetHistorySvc,
 		SystemState:     systemStateSvc,
 		Calendar:        calendarService,
 		Campaigns:       campaignService,
@@ -7892,6 +8005,7 @@ func (a *App) RegisterRoutes() {
 	entityNotesNotifier.bus = wsEventBus
 	decksLive.bus = wsEventBus
 	cutsceneLive.bus = wsEventBus
+	levelUpLive.bus = wsEventBus
 	cutsceneFoundry.bus = wsEventBus
 
 	mapEvents := newMapEventPublisher(wsEventBus, drawingService)
@@ -7995,8 +8109,11 @@ var coreWidgets = []PluginWidget{
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
 	{Name: "entity-posts", Scripts: []string{"/static/js/widgets/entity_posts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
+	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
+	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
+	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},
 	{Name: "transaction_log", Scripts: []string{"/static/js/widgets/transaction_log.js"}},
@@ -8034,14 +8151,15 @@ var coreWidgets = []PluginWidget{
 	{Name: "page-editor", Scripts: []string{"/static/js/widgets/page_editor.js"}},
 	{Name: "page-tabs", Scripts: []string{"/static/js/widgets/page_tabs.js"}},
 	{Name: "era-pages", Scripts: []string{"/static/js/widgets/era_pages.js"}},
-	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
+	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_levelup.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
+	{Name: "level-up-story", Scripts: []string{"/static/js/widgets/level_up_story.js"}},
 	{Name: "store", Scripts: []string{"/static/js/widgets/store.js"}},
 	{Name: "tile", Scripts: []string{"/static/js/widgets/tile.js"}},
 	{Name: "roll-tables-page", Scripts: []string{"/static/js/widgets/roll_tables_page.js"}},
 	{Name: "shop_good_note", Scripts: []string{"/static/js/widgets/shop_good_note.js"}},
 	{Name: "shop_inventory", Scripts: []string{"/static/js/widgets/shop_stock_gen.js", "/static/js/widgets/shop_stock_fill.js", "/static/js/widgets/shop_inventory.js"}},
 	{Name: "hero-pack", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "/static/js/widgets/hero_pack.js"}},
-	{Name: "shop_street", Scripts: []string{"/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_street.js"}},
+	{Name: "shop_street", Scripts: []string{"/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront_architecture.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_street.js"}},
 	{Name: "item_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/item_look.js"}},
 	{Name: "shop_room", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/shop_room_icons.js", "/static/js/widgets/shop_room_paper.js", "/static/js/widgets/shop_room_counter.js", "/static/js/widgets/shop_room_parts_strange.js", "/static/js/widgets/shop_room_parts_trades.js", "/static/js/widgets/shop_room_parts_places.js", "/static/js/widgets/shop_room_parts_buildings.js", "/static/js/widgets/design_library.js", "/static/js/widgets/design_library_gallery.js", "/static/js/widgets/design_library_suggest.js", "/static/js/widgets/shop_room_builder.js", "/static/js/widgets/shop_room_keeper.js", "/static/js/widgets/shop_rolls.js", "/static/js/widgets/shop_room.js"}},
 	{Name: "design_library", Scripts: []string{"/static/js/widgets/design_library.js"}},
@@ -8447,7 +8565,7 @@ type ownPageCheckerAdapter struct {
 
 func (a *ownPageCheckerAdapter) OwnsPage(ctx context.Context, campaignID, entityID, userID string) bool {
 	e, err := a.svc.GetByID(ctx, entityID)
-	return err == nil && e != nil && e.CampaignID == campaignID && userID != "" && e.IsOwnedBy(userID)
+	return err == nil && e != nil && e.CampaignID == campaignID && entities.PlayerHolds(ctx, a.svc, e, userID)
 }
 
 // noteMediaAccessAdapter answers the media plugin's note-picture question
@@ -8719,7 +8837,7 @@ func (m aiHexMapAdapter) Read(ctx context.Context, campaignID, mapID string, a r
 	}
 	st := records.HexMapState{Cells: make([]records.HexCellState, len(layer.Cells)), Art: layer.Art}
 	for i, c := range layer.Cells {
-		cs := records.HexCellState{Col: c.Col, Row: c.Row, Road: c.Road, River: c.River, Trail: c.Trail, Name: c.Name}
+		cs := records.HexCellState{Col: c.Col, Row: c.Row, Road: c.Road, River: c.River, Trail: c.Trail, Name: c.Name, Explored: c.Explored}
 		if c.Terrain != nil {
 			cs.Terrain = *c.Terrain
 		}
@@ -8728,12 +8846,24 @@ func (m aiHexMapAdapter) Read(ctx context.Context, campaignID, mapID string, a r
 		}
 		st.Cells[i] = cs
 	}
-	if layer.Layer.AnchorDrawingID != nil {
-		return st, nil
-	}
 	mp, err := m.maps.GetMap(ctx, mapID)
 	if err != nil {
 		return records.HexMapState{}, err
+	}
+	// A layer hidden from this reader tells it nothing about the hexes.
+	if layer.Hidden {
+		return st, nil
+	}
+	d := maps.ResolveDisplay(mp, "")
+	across, strength := maps.HexAcrossFor(d.GridSize), d.GridStrength
+	perHex, perDay, fog := layer.Layer.MilesPerHex, layer.Layer.MilesPerDay, layer.Layer.FogEnabled
+	art, who := mp.HexArt(), mp.PartyWho()
+	st.Settings = records.HexSettings{Across: &across, GridStrength: &strength, MilesPerHex: &perHex, MilesPerDay: &perDay, Fog: &fog, Art: &art, PartyWho: &who}
+	if layer.Layer.PartyCol != nil && layer.Layer.PartyRow != nil {
+		st.Party = &hexsketch.Hex{Col: *layer.Layer.PartyCol, Row: *layer.Layer.PartyRow}
+	}
+	if layer.Layer.AnchorDrawingID != nil {
+		return st, nil
 	}
 	if mp.ImageWidth > 0 && mp.ImageHeight > 0 {
 		g := maps.NewHexGeometry(float64(maps.ResolveDisplay(mp, "").GridSize), float64(mp.ImageWidth), float64(mp.ImageHeight))
@@ -8757,6 +8887,23 @@ func (m aiHexMapAdapter) PaintCells(ctx context.Context, campaignID, mapID strin
 				*l.to = patch.Of(*l.mask)
 			}
 		}
+		// A clear with nothing new in its place writes null, which removes it.
+		// The stamp belongs to the land, so it goes with it.
+		if c.ClearLand && c.Terrain == "" {
+			e.Terrain, e.Piece = patch.Null[string](), patch.Null[int]()
+		}
+		for _, l := range []struct {
+			to      *patch.Field[int]
+			cleared bool
+			mask    *int
+		}{{&e.Road, c.ClearRoad, c.Road}, {&e.River, c.ClearRiver, c.River}, {&e.Trail, c.ClearTrail, c.Trail}} {
+			if l.cleared && l.mask == nil {
+				*l.to = patch.Null[int]()
+			}
+		}
+		if c.ClearPlace && !c.Place {
+			e.Name, e.Notes = patch.Null[string](), patch.Null[string]()
+		}
 		if c.Place {
 			e.Name = patch.Of(c.Name)
 			// A place written without notes keeps the notes already on the
@@ -8767,7 +8914,107 @@ func (m aiHexMapAdapter) PaintCells(ctx context.Context, campaignID, mapID strin
 		}
 		entries[i] = e
 	}
-	_, err := m.hexes.PatchCells(ctx, campaignID, mapID, maps.HexActor{UserID: a.UserID, Role: a.Role, IsDM: a.CanAuthorDmOnly()}, entries)
+	_, err := m.hexes.PatchCells(ctx, campaignID, mapID, hexActor(a), entries)
+	return err
+}
+
+func hexActor(a records.Actor) maps.HexActor {
+	return maps.HexActor{UserID: a.UserID, Role: a.Role, IsDM: a.CanAuthorDmOnly()}
+}
+
+// SetSettings writes the grid and the party rule into the map's display
+// settings (only the fields named, through the settings merge) and the fog,
+// travel figures and art through the hex layer's own update, which holds the
+// owner-or-DM rule. The grid and party rule are the map settings' too, so
+// they ask for the same access first.
+func (m aiHexMapAdapter) SetSettings(ctx context.Context, campaignID, mapID string, a records.Actor, s records.HexSettings) error {
+	act := hexActor(a)
+	if !act.IsDM {
+		return apperror.NewForbidden("only the owner or a DM can change a hex map's settings")
+	}
+	if s.Across != nil || s.GridStrength != nil || s.PartyWho != nil {
+		mp, err := m.maps.GetMap(ctx, mapID)
+		if err != nil {
+			return err
+		}
+		if mp.CampaignID != campaignID {
+			return apperror.NewNotFound("map not found")
+		}
+		// A settings group is replaced whole, so the grid is sent with its
+		// type and the other figure as stored.
+		d := maps.ResolveDisplay(mp, "")
+		display := map[string]map[string]any{}
+		if s.Across != nil || s.GridStrength != nil {
+			size, strength := d.GridSize, d.GridStrength
+			if s.Across != nil {
+				size = maps.HexGridSizeFor(*s.Across)
+			}
+			if s.GridStrength != nil {
+				strength = *s.GridStrength
+			}
+			display["grid"] = map[string]any{"type": d.GridType, "size": size, "strength": strength}
+		}
+		if s.PartyWho != nil {
+			display["hexes"] = map[string]any{"party_who": *s.PartyWho, "art": mp.HexArt()}
+		}
+		raw, err := json.Marshal(display)
+		if err != nil {
+			return err
+		}
+		if err := m.maps.UpdateMap(ctx, mapID, maps.UpdateMapInput{Name: mp.Name, DisplaySettings: patch.Of(json.RawMessage(raw))}); err != nil {
+			return err
+		}
+	}
+	var in maps.UpdateHexLayerInput
+	layer := false
+	if s.Fog != nil {
+		in.FogEnabled, layer = patch.Of(*s.Fog), true
+	}
+	if s.MilesPerHex != nil {
+		in.MilesPerHex, layer = patch.Of(*s.MilesPerHex), true
+	}
+	if s.MilesPerDay != nil {
+		in.MilesPerDay, layer = patch.Of(*s.MilesPerDay), true
+	}
+	if s.Art != nil {
+		in.Art, layer = patch.Of(*s.Art), true
+	}
+	if !layer {
+		return nil
+	}
+	_, err := m.hexes.UpdateLayer(ctx, campaignID, mapID, act, in)
+	return err
+}
+
+// SetFog resets the fog first when asked, then reveals and hides in batches
+// the layer accepts.
+func (m aiHexMapAdapter) SetFog(ctx context.Context, campaignID, mapID string, a records.Actor, hideAll bool, fog []hexsketch.FogHex) error {
+	act := hexActor(a)
+	if hideAll {
+		if _, err := m.hexes.ResetFog(ctx, campaignID, mapID, act); err != nil {
+			return err
+		}
+	}
+	for _, explored := range []bool{true, false} {
+		var cells []maps.HexFogCell
+		for _, f := range fog {
+			if f.Explored == explored {
+				cells = append(cells, maps.HexFogCell{Col: f.Col, Row: f.Row})
+			}
+		}
+		for len(cells) > 0 {
+			n := min(len(cells), maps.MaxFogBatch)
+			if _, err := m.hexes.RevealFog(ctx, campaignID, mapID, act, cells[:n], explored); err != nil {
+				return err
+			}
+			cells = cells[n:]
+		}
+	}
+	return nil
+}
+
+func (m aiHexMapAdapter) MoveParty(ctx context.Context, campaignID, mapID string, a records.Actor, to hexsketch.Hex) error {
+	_, err := m.hexes.MoveParty(ctx, campaignID, mapID, hexActor(a), maps.HexFogCell{Col: to.Col, Row: to.Row})
 	return err
 }
 

@@ -257,9 +257,9 @@ function uniq(arr) { var seen = {}, out = []; arr.forEach(function (x) { var k =
 
 /* ── Calendar maths ─────────────────────────────────────────────────────────────────────────────────
    Mirrors internal/plugins/calendar/model.go so generated dates, moon phases and weekdays agree with the
-   server: AbsoluteDay is the same closed form (leap-aware), and the weekday column is the model's
-   constant-length counter mod week length (constLenDayIndex). TODO(#741): V5 may reconcile the two; a
-   caller can pass weekdayOf to follow whatever it decides. Months are 1-based everywhere, like the Event model. */
+   server: AbsoluteDay is the same closed form (leap-aware), and the weekday column is that same day count
+   mod week length (Calendar.WeekdayIndex). A caller can pass weekdayOf for its own rule. Months are 1-based
+   everywhere, like the Event model. */
 
 function GenError(message, details) {
   var e = new Error(message);
@@ -369,7 +369,7 @@ function makeCal(input, opts) {
     if (y <= 0) return 0;
     return y * cal.baseYearLength + cal.leapExtra * leapYearsBefore(y);
   }
-  /* Chronicle's AbsoluteDay. Years below 0 collapse onto year 0 there, so generators never use them. */
+  /* Chronicle's AbsoluteDay for year 0 on. Generators never fill years below 0. */
   cal.abs = function (y, m, d) {
     if (cal.realTime) return gregorianJDN(y, m, d);
     var t = yearStart(y);
@@ -394,12 +394,8 @@ function makeCal(input, opts) {
   /* A day that exists only in leap years: a recurring event based there would skip three years in four. */
   cal.isLeapOnly = function (y, m, d) { var M = cal.months[m - 1]; return !cal.realTime && !!M && d > M.days; };
 
-  /* The model's weekday column (constLenDayIndex mod week length), or the caller's own rule. */
-  cal.constLenIndex = function (y, m, d) {
-    var t = y * cal.baseYearLength;
-    for (var i = 1; i < m && i <= cal.months.length; i++) t += cal.months[i - 1].days;
-    return t + d;
-  };
+  /* The model's weekday column (Calendar.WeekdayIndex: the leap-aware day count mod week length), or the
+     caller's own rule. */
   cal.weekday = function (y, m, d) {
     var wl = cal.weekLength;
     if (!wl) return -1;
@@ -408,8 +404,8 @@ function makeCal(input, opts) {
       var Mw = cal.months[m - 1];
       return Mw && Mw.intercalary ? -1 : mod(d - 1, wl);
     }
-    if (cal.realTime) return mod(gregorianJDN(y, m, d) + 0, wl); // JDN%7: 0 = Monday
-    return mod(cal.constLenIndex(y, m, d), wl);
+    // cal.abs is the JDN on a real-time calendar (JDN%7: 0 = Monday) and AbsoluteDay otherwise.
+    return mod(cal.abs(y, m, d), wl);
   };
   cal.weekdayOfAbs = function (n) { var d = cal.fromAbs(n); return cal.weekday(d.year, d.month, d.day); };
   cal.isRestDay = function (y, m, d) { var w = cal.weekday(y, m, d); return w >= 0 && !!cal.weekdays[w] && cal.weekdays[w].rest; };
@@ -1969,6 +1965,51 @@ function runMoons(opts) {
     (out.length >= 2 ? ' Their cycles are kept apart and out of step, so they drift in and out of alignment instead of repeating every month.' : '') + extra;
   var preset = out.map(function (m) { return { name: m.name, cycle_days: m.cycle_days, phase_offset: m.phase_offset, color: m.color }; });
   return { generator: 'moons', seed: seed, recipe: recipe, scope: { label: 'a set of moons', days: 0 }, moons: out, presetMoons: preset, summary: summary, stats: { count: out.length }, warnings: [] };
+}
+
+/* ── A hidden moon players only glimpse ──
+   One extra moon the Director keeps from players, plus what shows it to them: a few short day ranges in the
+   calendar's current year and one yearly event ("<Moon> rises") that shows it every time it comes round.
+   Slots are spread evenly through the year and land on the moon's own full nights when the year holds enough
+   of them, so the glimpses fall where the sky says the moon is brightest. The event is Directors-only: a
+   reveal hands players the days it covers, never the event, so it never names the moon to them. */
+var HIDDEN_MOON_SLOTS = 4;
+
+function runHiddenMoon(opts) {
+  var cal = makeCal(opts.calendar), seed = seedOf(opts), year = cal.currentYear;
+  var existing = (cal.raw.moons || []).map(function (m) { return clone(m); });
+  var made = runMoons({ seed: seed + '/hidden-moon', locked: existing, recipe: { generator: 'moons', makes: { count: existing.length + 1 }, details: { theme: opts.theme || 'pastoral' } } });
+  var gen = made.moons[made.moons.length - 1];
+  var moon = { name: gen.name, cycle_days: gen.cycle_days, phase_offset: gen.phase_offset, color: gen.color, hidden_from_players: true };
+
+  var span = cal.yearSpan(year), len = span[1] - span[0] + 1;
+  var fulls = phaseInstants({ cycle: moon.cycle_days, offset: moon.phase_offset }, span[0], span[1], 0.5).map(function (x) { return x.abs; });
+  function slotDay(j) {
+    if (fulls.length >= HIDDEN_MOON_SLOTS) return fulls[Math.floor((j + 0.5) * fulls.length / HIDDEN_MOON_SLOTS)];
+    return span[0] + Math.floor((j + 0.5) * len / HIDDEN_MOON_SLOTS);
+  }
+  var rng = makeRng(seed, 'hidden-moon', year);
+  var eventSlot = rng.int(0, HIDDEN_MOON_SLOTS - 1), days = [], lastEnd = span[0] - 1;
+  for (var j = 0; j < HIDDEN_MOON_SLOTS; j++) {
+    var from = slotDay(j), n = rng.int(1, 3);
+    if (j === eventSlot) continue;
+    if (from <= lastEnd) continue;
+    var to = Math.min(from + n - 1, span[1]);
+    days.push({ start: cal.fromAbs(from), end: cal.fromAbs(to) });
+    lastEnd = to;
+  }
+  /* A yearly event on a day that exists only in leap years would skip three years in four. */
+  var at = slotDay(eventSlot), d = cal.fromAbs(at);
+  while (at > span[0] && cal.isLeapOnly(d.year, d.month, d.day)) d = cal.fromAbs(--at);
+  var event = {
+    name: moon.name + ' rises', year: d.year, month: d.month, day: d.day, is_recurring: true, recurrence_type: 'yearly',
+    recurrence_interval: 1, visibility: 'dm_only', all_day: true
+  };
+  return {
+    moon: moon, events: [event], plan: { moon: moon.name, days: days, event: event.name },
+    summary: moon.name + ', a moon players only glimpse: shown on ' + days.length + (days.length === 1 ? ' short stretch' : ' short stretches') +
+      ' of ' + year + ' and whenever "' + event.name + '" comes round.'
+  };
 }
 
 /* ── Weather catalogue ──────────────────────────────────────────────────────────────────────────────
@@ -5512,7 +5553,7 @@ var CAL_YEAR = { pastoral: [1100, 1600], nautical: [300, 700], dwarven: [3000, 5
 var SEASON_COLOURS = { winter: 'oklch(0.65 0.05 240)', spring: 'oklch(0.65 0.10 140)', summer: 'oklch(0.72 0.12 85)', autumn: 'oklch(0.58 0.12 40)', wet: 'oklch(0.60 0.10 205)', dry: 'oklch(0.70 0.10 80)' };
 var EXPORT_KEYS = {
   calendar: 'name description mode epoch_name current_year current_month current_day current_hour current_minute hours_per_day minutes_per_hour seconds_per_minute leap_year_every leap_year_offset tracks_real_time real_time_zone month_starts_new_week months weekdays moons seasons eras cycles festivals weather',
-  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color',
+  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color hidden_from_players',
   season: 'name start_month start_day end_month end_day description color weather_effect', era: 'name start_year end_year description color sort_order',
   festival: 'name month day after_month description color icon sort_order'
 };
@@ -6095,6 +6136,7 @@ var API = {
   },
   moons: {
     generate: function (o) { return run('moons', o); },
+    hiddenFor: runHiddenMoon,
     phase: function (moon, calendar, date) { var c = makeCal(calendar), m = { cycle: +moon.cycle_days || +moon.cycle, offset: +moon.phase_offset || +moon.offset || 0 }; var p = moonPhaseAt(m, c.absOf(dateOf(date))); return { phase: round2(p), name: moonPhaseName(p), lit: round2(litFraction(p)) }; },
     moonEvents: function (o) { var c = makeCal(o.calendar), s = resolveScope(c, o.scope); return findMoonEvents(c, s.moons.filter(function (m) { return m.cycle > 0; }), s.from, s.to).map(function (e) { return { type: e.type, date: c.fromAbs(e.abs), moon: e.moon ? e.moon.name : null, moons: e.moons ? e.moons.map(function (m) { return m.name; }) : null }; }); }
   },

@@ -19,6 +19,10 @@ const (
 	// VersionSync is a save by a sync client (Foundry) or an import, shown
 	// as "Sync or import" rather than under the key owner's name.
 	VersionSync = "sync"
+	// VersionAI is a change a person's AI asked for and that person applied:
+	// shown under their name "with AI", and never folded into their own
+	// edits, so their hand edit and the AI's change can be undone apart.
+	VersionAI = "ai"
 	// VersionBaseline is the state a page had before history was kept: the
 	// first save of a page created before this feature records it, so that
 	// save can be undone too. Who wrote it is unknown.
@@ -37,7 +41,7 @@ const (
 const MaxVersionsPerPage = 100
 
 // EntityVersion is one saved state of a page's title and text. Field values
-// are not versioned: sync clients like Foundry change them constantly.
+// keep their own, per-change history (sheet_history.go).
 type EntityVersion struct {
 	ID        string    `json:"id"`
 	EntityID  string    `json:"entity_id"`

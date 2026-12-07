@@ -23,9 +23,8 @@
   // internal/plugins/calendar/model.go so a recurring event's occurrence
   // days, the weekday grid column and moon phase can never disagree with
   // the server. dayIndex mirrors Calendar.absDayIndex exactly (a
-  // real-time calendar's Gregorian JDN; the leap-unaware linear counter
-  // for year <= 0, where AbsoluteDay's leap term is undefined; the
-  // leap-aware absoluteDay otherwise) and is the one day counter every
+  // real-time calendar's Gregorian JDN, the leap-aware absoluteDay
+  // otherwise) and is the one day counter every
   // caller here goes through — recurrence base/target, the weekday
   // column, span containment, past/today comparison — the same
   // reconciliation Calendar.absDayIndex's own doc comment describes
@@ -78,16 +77,6 @@
       return days;
     },
 
-    // constLenDayIndex mirrors Calendar.linearDayIndex (model.go): a
-    // constant-length counter (no leap adjustment at all), month 1-based —
-    // dayIndex's fallback for year <= 0, see its own doc comment.
-    constLenDayIndex: function (cal, year, month1, day) {
-      var months = cal.months || [];
-      var abs = year * CalDate.yearLength(cal);
-      for (var i = 0; i < month1 - 1 && i < months.length; i++) abs += months[i].days;
-      return abs + day;
-    },
-
     leapExtraDays: function (cal) {
       var total = 0;
       (cal.months || []).forEach(function (m) { total += (m.leap_year_days || 0); });
@@ -102,6 +91,18 @@
       return Math.floor((year - 1 - r) / e) + 1;
     },
 
+    // leapYearsFrom mirrors Calendar.leapYearsFrom: the leap years in
+    // [year, 0) for a negative year, counted on -year so every division is
+    // on non-negative operands.
+    leapYearsFrom: function (cal, year) {
+      var e = cal.leap_year_every;
+      if (!e || e <= 0 || year >= 0) return 0;
+      var s = CalDate.mod(e - CalDate.mod(cal.leap_year_offset, e), e), n = -year;
+      if (s === 0) return Math.floor(n / e);
+      if (n < s) return 0;
+      return Math.floor((n - s) / e) + 1;
+    },
+
     // absoluteDay mirrors Calendar.AbsoluteDay: leap-aware, and dayIndex's
     // count for every year after 0. Moon phases go through dayIndex, like
     // weekdays, because a real-time calendar's real Moon is anchored to the
@@ -112,6 +113,12 @@
         total = year * CalDate.yearLength(cal);
         var extra = CalDate.leapExtraDays(cal);
         if (extra) total += extra * CalDate.leapYearsBefore(cal, year);
+      } else if (year < 0) {
+        // Counts backwards from year 0, so a negative year is not folded
+        // onto year 0 (the game-night real dates read this).
+        total = year * CalDate.yearLength(cal);
+        var back = CalDate.leapExtraDays(cal);
+        if (back) total -= back * CalDate.leapYearsFrom(cal, year);
       }
       var months = cal.months || [];
       for (var i = 0; i < month1 - 1 && i < months.length; i++) total += CalDate.monthDays(cal, i, year);
@@ -131,16 +138,14 @@
     },
 
     // dayIndex mirrors Calendar.absDayIndex exactly: the real-time branch
-    // (JDN) for a real-time-tracked calendar; constLenDayIndex (leap-unaware)
-    // for year <= 0, where AbsoluteDay's leap term is undefined (its own doc
-    // comment: "a negative or zero year contributes nothing"); the leap-aware
-    // absoluteDay for every other year. Every caller that needs "the" day
+    // (JDN) for a real-time-tracked calendar, the leap-aware absoluteDay for
+    // every other, which counts through year 0 and negative years one day at
+    // a time. Every caller that needs "the" day
     // counter (recurrence base/target, the weekday column, span containment,
     // past/today comparison) goes through this, so none of them can drift
     // from what the server computes across an elapsed leap year.
     dayIndex: function (cal, year, month1, day) {
       if (CalDate.usesRealTime(cal)) return CalDate.gregorianJDN(year, month1, day);
-      if (year <= 0) return CalDate.constLenDayIndex(cal, year, month1, day);
       return CalDate.absoluteDay(cal, year, month1, day);
     },
 
@@ -374,7 +379,7 @@
     },
 
     // weekRowIndex mirrors Calendar.weekRowIndex: grid week rows numbered
-    // continuously, whole years in closed form, years <= 0 common-year only.
+    // continuously, whole years in closed form, negative years counted back.
     weekRowIndex: function (cal, year, month1, day) {
       var months = cal.months || [], common = 0, leap = 0, i;
       for (i = 0; i < months.length; i++) {
@@ -384,6 +389,7 @@
       }
       var total = year * common;
       if (year > 0) total += (leap - common) * CalDate.leapYearsBefore(cal, year);
+      else if (year < 0) total -= (leap - common) * CalDate.leapYearsFrom(cal, year);
       for (i = 0; i < month1 - 1 && i < months.length; i++) total += CalDate.monthRows(cal, i, CalDate.monthDays(cal, i, year));
       return total + Math.floor((day - 1) / (cal.weekdays || []).length);
     },
@@ -415,9 +421,19 @@
         mo._marks = (mo.phase_mode === 'manual' ? mo.marks || [] : []).map(function (k) {
           return { abs: CalDate.dayIndex(cal, k.year, k.month, k.day), k: k };
         }).sort(function (a, b) { return a.abs - b.abs; });
+        mo._reveals = !mo.revealed_only ? null : (mo.reveals || []).filter(function (r) { return r && r.start; }).map(function (r) {
+          var e = r.end || r.start;
+          return { a: CalDate.dayIndex(cal, r.start.year, r.start.month, r.start.day), b: CalDate.dayIndex(cal, e.year, e.month, e.day) };
+        });
       });
     },
     manual: function (moon) { return moon.phase_mode === 'manual'; },
+    // revealed: a player's copy of a hidden moon (revealed_only) is there
+    // only on its reveal days; every other copy is always there.
+    revealed: function (moon, absoluteDay) {
+      if (!moon.revealed_only) return true;
+      return (moon._reveals || []).some(function (r) { return r.a <= absoluteDay && absoluteDay <= r.b; });
+    },
     // markOn is the mark a day falls under, null before the first.
     markOn: function (moon, absoluteDay) {
       var list = moon._marks || [], lo = 0, hi = list.length;
@@ -433,6 +449,7 @@
     // label names the moon's look on a day: a hand-set moon's word, or the
     // cycle's phase name.
     label: function (moon, absoluteDay) {
+      if (!MoonMath.revealed(moon, absoluteDay)) return 'Not shown';
       if (!MoonMath.manual(moon)) return MoonMath.name(MoonMath.phase(moon, absoluteDay));
       var st = MoonMath.state(moon, absoluteDay);
       return st ? MoonMath.word(moon, st) : 'Not set';
@@ -440,12 +457,15 @@
     // describe adds how lit a cycling moon is; a hand-set moon's word is
     // all there is to say.
     describe: function (moon, absoluteDay) {
+      if (!MoonMath.revealed(moon, absoluteDay)) return 'Not shown';
       if (MoonMath.manual(moon)) return MoonMath.label(moon, absoluteDay);
       var p = MoonMath.phase(moon, absoluteDay);
       return MoonMath.name(p) + ' · ' + MoonMath.litPct(p) + '% lit';
     },
-    // unseen: a hand-set moon that is gone, or not set yet, on that day.
+    // unseen: a moon outside its reveal days, or a hand-set moon that is
+    // gone or not set yet, on that day.
     unseen: function (moon, absoluteDay) {
+      if (!MoonMath.revealed(moon, absoluteDay)) return true;
       if (!MoonMath.manual(moon)) return false;
       var st = MoonMath.state(moon, absoluteDay);
       return !st || st === 'vanished';
@@ -518,6 +538,16 @@
     return out;
   }
 
+  // One week a month off: the availability API's monthly cadences, every
+  // week except days 1-7, 8-14, 15-21, 22-28 or the month's last seven
+  // (availability_cadence.go).
+  var SKIP_WEEKS = [[11, '1st'], [12, '2nd'], [13, '3rd'], [14, '4th'], [15, 'Last']];
+  function isSkipCadence(v) { return v >= 11 && v <= 15; }
+  function skipWeekWords(v) {
+    return { 11: 'the 1st week (the 1st to the 7th)', 12: 'the 2nd week (the 8th to the 14th)', 13: 'the 3rd week (the 15th to the 21st)',
+      14: 'the 4th week (the 22nd to the 28th)', 15: 'the last seven days' }[v] || '';
+  }
+
   // The Sundays that name the two alternating weeks, from the week holding
   // iso: { 1: week A's, 2: week B's }, whichever comes first. Weeks are
   // counted from Sunday 1970-01-04, as the server's WeekCadenceFor counts
@@ -548,7 +578,7 @@
   // tests; the real today is the viewer's own.
   function realAnchor(cal, now) {
     if (CalDate.usesRealTime(cal)) return null;
-    if (!cal.current_year || !cal.current_month || !cal.current_day) return null;
+    if (cal.current_year == null || !cal.current_month || !cal.current_day) return null;
     var t = new Date(now == null ? Date.now() : now);
     return { abs: CalDate.absoluteDay(cal, cal.current_year, cal.current_month, cal.current_day), ms: Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) };
   }
@@ -1587,6 +1617,7 @@
       this.engineSrc = config.engineSrc; // chronicle_gen.js, loaded only when an editor paints weather
       this.skyRailSrc = config.skyRailSrc; // calendar_sky_rail.js, loaded only for the owner's sky controls
       this.yearTrackSrc = config.yearTrackSrc; // calendar_year_track.js, loaded only when an editor opens Edit
+      this.moonRevealsSrc = config.moonRevealsSrc; // calendar_moon_reveals.js: a hidden moon's reveal controls, loaded when an editor opens Edit
       this.outcomeSrc = config.outcomeSrc; // calendar_outcome.js: the day-passes sheet and the card's change form, loaded when first wanted
 
       var cfgEl = $('#calendar-config', el);
@@ -1896,6 +1927,10 @@
       this.fetchMonth(y, m).then(function () { if (self._skyPrev && self._skyPrev.d === d) self._skyDay(); });
       this._skyDay();
       this._announce('Showing the sky on ' + this._dateLabel(y, m, d) + '. Only you see this.');
+    },
+    // Saved weather redraws the sky: the dock reads the shown day again.
+    skyWeatherChanged: function () {
+      if (this.skyDock && this.skyDock.refreshWeather) this.skyDock.refreshWeather();
     },
     endSkyPreview: function () {
       if (!this._skyPrev) return;
@@ -4824,7 +4859,15 @@
         var segs = blocks.filter(function (b) { return b.dayOfWeek === dw; }).map(function (b) { return [b.startMinute, b.endMinute]; });
         return '<div class="fr"><span class="nm">' + names[i] + '</span>' + self._lineHTML(segs) + '</div>';
       }).join('') + '</div><div class="fticks" aria-hidden="true"><span>12am</span><span>6am</span><span>noon</span><span>6pm</span><span>12am</span></div>' +
-        (mine.tz ? '<p class="fnote">Repeats every week, in ' + esc(mine.tz.replace(/_/g, ' ')) + ' time.</p>' : '');
+        (mine.tz ? '<p class="fnote">' + esc(this._repeatWords(blocks)) + ', in ' + esc(mine.tz.replace(/_/g, ' ')) + ' time.</p>' : '');
+    },
+
+    // How a member's weekly hours repeat, in words.
+    _repeatWords: function (blocks) {
+      var skip = 0, alt = false;
+      blocks.forEach(function (b) { if (isSkipCadence(b.weekCadence)) skip = b.weekCadence; else if (b.weekCadence === 1 || b.weekCadence === 2) alt = true; });
+      if (skip) return 'Repeats every week except ' + skipWeekWords(skip) + ' of each month';
+      return alt ? 'Two weeks that take turns' : 'Repeats every week';
     },
 
     // --------------------------------------------------------------
@@ -4954,11 +4997,14 @@
     // '' | available | preferred, the Availability page's layers at the same
     // one-hour grain. Alternating mode paints grids 1 and 2; otherwise
     // grid 0. Every-week hours in a member who also has alternating ones
-    // apply on both weeks, so they are painted into both.
+    // apply on both weeks, so they are painted into both. One week a month
+    // off paints grid 0 too and saves it with the monthly cadence.
     _plLoadGrid: function () {
       var mine = this.mine || {}, grids = { 0: emptyWeekGrid(), 1: emptyWeekGrid(), 2: emptyWeekGrid() };
       var blocks = mine.blocks || [];
       var alt = blocks.some(function (b) { return b.weekCadence === 1 || b.weekCadence === 2; });
+      var skip = 0;
+      blocks.forEach(function (b) { if (isSkipCadence(b.weekCadence)) skip = b.weekCadence; });
       blocks.forEach(function (b) {
         var cad = b.weekCadence === 1 || b.weekCadence === 2 ? b.weekCadence : 0;
         var targets = alt && cad === 0 ? [1, 2] : [cad];
@@ -4968,27 +5014,30 @@
         });
       });
       this._plGrids = grids;
-      this._plAlt = alt;
+      this._plMode = alt ? 'alt' : skip ? 'month' : 'week';
+      this._plSkip = skip || 12;
       this._plTool = this._plTool || 'available';
       this._plDirty = false;
     },
 
     _plBlocks: function () {
       var g = this._plGrids;
-      return this._plAlt ? weekGridBlocks(g[1], 1).concat(weekGridBlocks(g[2], 2)) : weekGridBlocks(g[0], 0);
+      if (this._plMode === 'alt') return weekGridBlocks(g[1], 1).concat(weekGridBlocks(g[2], 2));
+      return weekGridBlocks(g[0], this._plMode === 'month' ? this._plSkip : 0);
     },
 
     // Switching to alternating weeks starts both weeks from the usual
     // hours; switching back keeps the first week's hours as the usual ones.
-    _plSetAlt: function (on) {
-      if (on === this._plAlt) return;
+    // Every week and one week a month off share the one usual week.
+    _plSetMode: function (mode) {
+      if (mode === this._plMode) return;
       var g = this._plGrids;
-      if (on) {
+      if (mode === 'alt') {
         if (weekGridEmpty(g[1]) && weekGridEmpty(g[2])) { g[1] = copyWeekGrid(g[0]); g[2] = copyWeekGrid(g[0]); }
-      } else if (weekGridEmpty(g[0])) {
+      } else if (this._plMode === 'alt' && weekGridEmpty(g[0])) {
         g[0] = copyWeekGrid(g[1]);
       }
-      this._plAlt = on;
+      this._plMode = mode;
       this._plDirty = true;
       this._plStatus = '';
       this.refreshPlanner();
@@ -5013,14 +5062,18 @@
 
     _plMineHTML: function () {
       if (!this._plGrids) return '<section class="dsec"><p class="none">Loading your hours…</p></section>';
-      var self = this, zone = (this.mine && this.mine.tz) || browserZone() || '', alt = this._plAlt;
+      var self = this, zone = (this.mine && this.mine.tz) || browserZone() || '', mode = this._plMode, alt = mode === 'alt';
       var tools = [['available', 'Free'], ['preferred', 'Best'], ['', 'Clear']];
       var inZone = zone ? ', in ' + esc(zone.replace(/_/g, ' ')) + ' time' : '';
       var h = '<section class="dsec"><h4>Your hours</h4>' + this._zoneAskHTML() +
         '<div class="rseg plalt" role="group" aria-label="How your hours repeat">' +
-          '<button type="button" data-pl-alt="0" aria-pressed="' + !alt + '">Same every week</button>' +
-          '<button type="button" data-pl-alt="1" aria-pressed="' + alt + '">Alternating weeks</button></div>' +
-        '<p class="dnote">' + (alt ? 'Paint each of the two weeks. They take turns, every other week' : 'Drag across the hours you can usually play. They repeat every week') + inZone + '.</p>' +
+          '<button type="button" data-pl-mode="week" aria-pressed="' + (mode === 'week') + '">Same every week</button>' +
+          '<button type="button" data-pl-mode="alt" aria-pressed="' + alt + '">Alternating weeks</button>' +
+          '<button type="button" data-pl-mode="month" aria-pressed="' + (mode === 'month') + '">One week a month off</button></div>' +
+        (mode === 'month' ? this._plSkipHTML() : '') +
+        '<p class="dnote">' + (alt ? 'Paint each of the two weeks. They take turns, every other week' :
+          mode === 'month' ? 'Drag across the hours you can usually play. They repeat every week except ' + esc(skipWeekWords(this._plSkip)) + ' of each month' :
+          'Drag across the hours you can usually play. They repeat every week') + inZone + '.</p>' +
         '<div class="rseg pltools" role="group" aria-label="Paint">' + tools.map(function (t) {
           return '<button type="button" data-pl-tool="' + t[0] + '" aria-pressed="' + (self._plTool === t[0]) + '"><span class="plsw ' + (t[0] || 'none') + '"></span>' + t[1] + '</button>';
         }).join('') + '</div>';
@@ -5037,6 +5090,21 @@
       h += '<div class="plsave"><button type="button" class="btn primary" data-pl-save' + (this._plDirty ? '' : ' disabled') + '>Save my hours</button><span class="plstat" role="status">' + esc(this._plStatus || '') + '</span></div>';
       h += '<p class="dnote">A day that’s different, or a day you can’t play: open that day in the calendar.</p></section>';
       h += '<section class="dsec">' + this._awayHTML() + '</section>';
+      return h;
+    },
+
+    // Which week of the month the member is away, with the next real dates
+    // it leaves out (from the server, which skips the same ones).
+    _plSkipHTML: function () {
+      var self = this, next = null;
+      ((this.mine && this.mine.skipWeeks) || []).forEach(function (w) { if (w.cadence === self._plSkip) next = w; });
+      var h = '<div class="rseg plskip" role="group" aria-label="Which week of the month you’re away">' + SKIP_WEEKS.map(function (w) {
+        return '<button type="button" data-pl-skip="' + w[0] + '" aria-pressed="' + (self._plSkip === w[0]) + '">' + w[1] + '</button>';
+      }).join('') + '</div>';
+      if (next && next.from) {
+        var a = realDateWords(next.from), b = realDateWords(next.to);
+        h += '<p class="dnote plnext">Next week off: ' + esc(a) + (next.to !== next.from ? ' to ' + esc(b) : '') + '.</p>';
+      }
       return h;
     },
 
@@ -5101,8 +5169,14 @@
       if (tab) { this._plPaint = tab.dataset.plTab === 'mine'; this.refreshPlanner(); return; }
       var tool = t.closest('[data-pl-tool]');
       if (tool) { this._plTool = tool.dataset.plTool; this.refreshPlanner(); return; }
-      var alt = t.closest('[data-pl-alt]');
-      if (alt) { this._plSetAlt(alt.dataset.plAlt === '1'); return; }
+      var mode = t.closest('[data-pl-mode]');
+      if (mode) { this._plSetMode(mode.dataset.plMode); return; }
+      var skip = t.closest('[data-pl-skip]');
+      if (skip) {
+        var v = +skip.dataset.plSkip;
+        if (v !== this._plSkip) { this._plSkip = v; this._plDirty = true; this._plStatus = ''; this.refreshPlanner(); }
+        return;
+      }
       if (t.closest('[data-pl-save]')) { this._plSave(t.closest('[data-pl-save]')); return; }
       var wk = t.closest('[data-pl-week]');
       if (wk) {
@@ -5316,16 +5390,17 @@
 
     // _saveToday writes the world's new today and, once it is stored,
     // redraws everything that hangs off it. Resolves to an error message or ''.
-    // The settings save keeps the name required, so it is resent unchanged.
+    // It uses the today route, not the settings save, because that is the
+    // one an allowed app's frame (the Foundry calendar window) is served.
     // A failure shows the server's sentence, never its machine-readable code.
     _saveToday: function (d) {
       var self = this;
-      var body = { name: this.cal.name, current_year: d.y, current_month: d.m, current_day: d.d, current_hour: d.h, current_minute: d.mi };
+      var body = { year: d.y, month: d.m, day: d.d, hour: d.h, minute: d.mi };
       var was = { y: this.cal.current_year, m: this.cal.current_month, d: this.cal.current_day };
-      return Chronicle.apiFetch(this.apiBase, { method: 'PUT', body: body })
+      return Chronicle.apiFetch(this.apiBase + '/today', { method: 'PUT', body: body })
         .then(function (resp) {
           if (!resp.ok) return resp.json().then(function (j) { return (j && j.message) || 'Could not set today.'; }, function () { return 'Could not set today.'; });
-          Object.assign(self.cal, body);
+          Object.assign(self.cal, { current_year: d.y, current_month: d.m, current_day: d.d, current_hour: d.h, current_minute: d.mi });
           self._askWhatBecame(was, { y: d.y, m: d.m, d: d.d });
           self._anchor = realAnchor(self.cal);
           self.nightsByMonth = {};
@@ -5801,7 +5876,7 @@
     _gridMoons: function (abs) {
       var dm = this.canAuthorDmOnly;
       return (this.cal.moons || []).filter(function (mo) {
-        return dm || !(MoonMath.manual(mo) && !MoonMath.state(mo, abs));
+        return dm || (MoonMath.revealed(mo, abs) && !(MoonMath.manual(mo) && !MoonMath.state(mo, abs)));
       });
     },
 
@@ -6997,7 +7072,7 @@
         why: function (r) {
           var abs = CalDate.dayIndex(cal, d.y, d.m, d.d), w = '';
           var moon = (r.moon && (cal.moons || []).filter(function (mo) { return mo.name === r.moon; })[0]) || self.mainMoon();
-          if (moon) w += '<em><i class="fa-solid fa-moon"></i> ' + esc(moon.name) + ': ' + esc(MoonMath.label(moon, abs)) + '</em>';
+          if (moon && (self.canAuthorDmOnly || MoonMath.revealed(moon, abs))) w += '<em><i class="fa-solid fa-moon"></i> ' + esc(moon.name) + ': ' + esc(MoonMath.label(moon, abs)) + '</em>';
           var season = self.seasonForDate(d.m, d.d);
           if (season) w += '<em><i class="fa-solid fa-leaf"></i> ' + esc(season.name) + '</em>';
           return w;
@@ -7045,7 +7120,7 @@
       var moonRows = (cal.moons || []).map(function (mo) {
         var abs = CalDate.dayIndex(cal, d.y, d.m, d.d);
         // A player learns of a hand-set moon only from a change shown to them.
-        if (!dmMoons && MoonMath.manual(mo) && !MoonMath.state(mo, abs)) return '';
+        if (!dmMoons && (!MoonMath.revealed(mo, abs) || (MoonMath.manual(mo) && !MoonMath.state(mo, abs)))) return '';
         return '<button type="button" class="mrow" data-moon="' + esc(mo.id) + '"><span class="mt"><b>' + esc(mo.name) + '</b><small>' + esc(MoonMath.describe(mo, abs)) + '</small></span><i class="fa-solid fa-chevron-right chev"></i></button>';
       }).join('');
 
@@ -7083,7 +7158,7 @@
       // Two leaves: the head (the date and the weather), which stays in
       // view, and the rest, which scrolls on a desktop: the day's events
       // first, then its moons.
-      var moonCount = (cal.moons || []).length;
+      var moonCount = (cal.moons || []).filter(function (mo) { return dmMoons || MoonMath.revealed(mo, CalDate.dayIndex(cal, d.y, d.m, d.d)); }).length;
       return '<div class="leaf lf1"><div class="grab" aria-hidden="true"></div>' +
           '<div class="crease"><span>Day</span>' + this._planIconHTML(d) + '<button type="button" class="x" data-close aria-label="Close">✕</button></div>' +
           '<div class="wb wbh"><h3 class="wdate">' + esc(label) + '</h3>' + (isForecast ? '<span class="wxtag fctag">Forecast</span>' : '') +
@@ -7469,7 +7544,8 @@
       if (!this.mvEl.classList.contains('open')) return;
       var btn = this._mvBtn();
       btn.setAttribute('aria-expanded', 'false');
-      growClose(this.mvEl, btn);
+      var self = this;
+      growClose(this.mvEl, btn).then(function () { self._updateScrim(); });
       if (this._mvObserver) this._mvObserver.disconnect();
       this._updateScrim();
     },
@@ -7510,11 +7586,12 @@
     },
 
     _mvHTML: function () {
-      var cal = this.cal, moon = this.moonById(this.mvMoonId) || (cal.moons || [])[0];
-      var day = this.mvDayDate(), abs = CalDate.dayIndex(cal, day.y, day.m, day.d);
+      var cal = this.cal, day = this.mvDayDate(), abs = CalDate.dayIndex(cal, day.y, day.m, day.d), dm = this.canAuthorDmOnly;
+      var shown = (cal.moons || []).filter(function (mo) { return dm || MoonMath.revealed(mo, abs); });
+      var moon = shown.filter(function (mo) { return String(mo.id) === String(this.mvMoonId); }, this)[0] || shown[0];
       var phase = moon ? MoonMath.phase(moon, abs) : 0;
 
-      var strip = (cal.moons || []).map(function (mo) {
+      var strip = shown.map(function (mo) {
         return '<button type="button" class="msi' + (mo.id === (moon && moon.id) ? ' on' : '') + '" data-moon="' + esc(mo.id) + '" aria-pressed="' + (mo.id === (moon && moon.id)) + '">' +
           '<span class="msw">' + this._moonSilFor(mo, abs) + '</span><span class="mst"><b>' + esc(mo.name) + '</b></span></button>';
       }.bind(this)).join('');

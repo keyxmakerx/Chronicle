@@ -57,6 +57,9 @@ func NewEndpoint(svc *Service, baseURL string) *Endpoint {
 // SetLookups wires the lookups every tool answers with.
 func (e *Endpoint) SetLookups(l *records.Lookups) { e.server.Lookups = l }
 
+// SetPictures wires view_picture's reader.
+func (e *Endpoint) SetPictures(p PictureReader) { e.server.Pictures = p }
+
 // SetInstructions wires how_to_write_changes' answer.
 func (e *Endpoint) SetInstructions(f InstructionsFunc) { e.server.Instructions = f }
 

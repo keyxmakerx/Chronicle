@@ -44,14 +44,33 @@ function grain(c, amt, fibres, seed) {
 // lines and no texture), or the detailed tower's finish, 'paper' or 'kit'. tok holds the page's colours
 // as hex; kit is the style kit's name.
 var KIT_R = { material: 0.12, sharp: 0, ornate: 0.06, flowing: 0.42, lumen: 0.14, sketchbook: 0.05 };
+// The crafted finishes, beside Paper and Style kit. face/under/edge/light are the card tones, ink the
+// outline, trim an accent the Ornate details use, felt the floor when no surface is chosen.
+var FINISHES = {
+  oak: { label: 'Oak', face: '#b98a55', under: '#8a6136', edge: '#6b4724', light: '#d9b27e', ink: '#3b2412', felt: '#3c5a3a', pattern: 'lines', grain: 18, fibres: 1.4, r: 0.04 },
+  stone: { label: 'Carved stone', face: '#a9a49a', under: '#86817a', edge: '#6a665f', light: '#cfcac0', ink: '#3a3833', felt: '#3d434b', pattern: 'stone', grain: 22, r: 0.02 },
+  brass: { label: 'Brass and iron', face: '#4a4744', under: '#33312f', edge: '#22211f', light: '#6c6862', ink: '#141312', felt: '#5a1f1c', pattern: null, grain: 6, trim: '#c9a24a', r: 0.03, lw: 1.3 },
+  bone: { label: 'Bone', face: '#e8dfc8', under: '#cbbf9f', edge: '#a89a77', light: '#f7f1e2', ink: '#5b4f3a', felt: '#2f2a3a', pattern: 'courses', grain: 12, fibres: 0.6, r: 0.08 }
+};
 function lookFrom(kind, tok, kit, dark, floor) {
-  var L = { kind: kind, kit: kit, dark: dark, floor: floor || 'paper', accent: tok.accent };
+  // floor: 'paper', 'felt', or a surface's key (Detailed only; Simple and Flat paper keep their own floor).
+  var surf = kind !== 'simple' && kind !== 'flat' && SURFACES[floor] ? floor : null;
+  var L = { kind: kind, kit: kit, dark: dark, floor: surf ? 'surface' : floor || 'paper', surface: surf, accent: tok.accent };
   if (kind === 'simple') {
     // One or two flat tones, a hairline border and a soft shadow; the kit changes only these values.
     var s0 = tok.surface, a0 = tok.alt, b0 = tok.border, t0 = tok.text;
     Object.assign(L, { card: s0, card2: a0, edge: b0, ink: mix(b0, t0, dark ? 0.25 : 0.35), inner: mix(a0, t0, dark ? 0.2 : 0.16), base: a0, light: s0,
       shadow: dark ? 'rgba(0,0,0,.45)' : 'rgba(20,24,40,.12)', burn: 'rgba(0,0,0,0)', burnHex: t0, felt: mix(a0, tok.accent, dark ? 0.22 : 0.16) });
     L.r = KIT_R[kit] == null ? 0.12 : KIT_R[kit]; L.lw = 1; L.grain = 0; L.fibres = 0; L.pattern = null; L.simple = true;
+    return L;
+  }
+  if (FINISHES[kind]) {
+    // A crafted finish: the detailed tower's shapes in wood, stone, metal or bone. Like paper it keeps
+    // its own colours in dark mode, only dimmed.
+    var F = FINISHES[kind], fd = dark ? function (c) { return mix(c, '#14151b', 0.22); } : function (c) { return c; };
+    Object.assign(L, { card: fd(F.face), card2: fd(F.under), edge: fd(F.edge), ink: F.ink, inner: fd(mix(F.under, F.ink, 0.5)), base: fd(F.face), light: fd(F.light),
+      shadow: dark ? 'rgba(0,0,0,.7)' : 'rgba(30,20,10,.4)', burn: 'rgba(0,0,0,0)', burnHex: F.ink, felt: F.felt, accent: F.trim || tok.accent });
+    L.r = F.r; L.lw = F.lw || 1.1; L.grain = F.grain; L.fibres = F.fibres || 0; L.pattern = F.pattern; L.ornate = !!F.trim; L.finish = kind;
     return L;
   }
   if (kind === 'paper' || kind === 'flat') {
@@ -348,8 +367,153 @@ function towerArt(L, d, k) {
   return out;
 }
 
+// ---------- Surfaces ----------
+// What the Detailed mat and the tray and bowl floors are made of. Each is drawn from code with a fixed
+// seed, so a surface looks the same on every screen and ships no image files. base is the field,
+// band the mat's border, stitch its seam, grid the faint square grid (null for none), and paint adds
+// the texture inside the clipped field. Dice must read on every one, so each field stays mid-dark or
+// mid-light, never busy at the size of a die.
+function blots(g, r, x, y, w, h, n, col, rMin, rMax, alpha) {
+  for (var i = 0; i < n; i++) {
+    var cx = x + r() * w, cy = y + r() * h, rad = (rMin + r() * (rMax - rMin)) * Math.min(w, h);
+    var gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    gr.addColorStop(0, rgba(col, alpha * (0.4 + r() * 0.6))); gr.addColorStop(1, rgba(col, 0));
+    g.fillStyle = gr; g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+}
+function speck(g, r, x, y, w, h, n, col, size, alpha) {
+  g.fillStyle = col;
+  for (var i = 0; i < n; i++) { g.globalAlpha = alpha * r(); var s = size * (0.5 + r()); g.fillRect(x + r() * w, y + r() * h, s, s); }
+  g.globalAlpha = 1;
+}
+function woodGrain(g, r, x, y, w, h, k, plank, dark, light) {
+  var rows = Math.max(3, Math.round(h / (plank * k)));
+  for (var p = 0; p < rows; p++) {
+    var y0 = y + p * h / rows, ph = h / rows, off = r() * 6.28, tone = r();
+    g.fillStyle = rgba(tone > 0.5 ? light : dark, 0.12 + 0.1 * r()); g.fillRect(x, y0, w, ph);
+    g.lineWidth = Math.max(1, k / 90);
+    for (var l = 0; l < 9; l++) {
+      var ly = y0 + ph * (0.08 + l * 0.11), amp = ph * (0.04 + r() * 0.08), fr = (1 + r() * 2) / w * 6.28;
+      g.strokeStyle = rgba(r() > 0.4 ? dark : light, 0.18 + r() * 0.2); g.beginPath();
+      for (var sx = 0; sx <= w; sx += Math.max(4, w / 120)) { var yy = ly + Math.sin(sx * fr + off + l) * amp; if (sx) g.lineTo(x + sx, yy); else g.moveTo(x, yy); }
+      g.stroke();
+    }
+    if (r() > 0.4) { var kx = x + r() * w, ky = y0 + ph * (0.3 + r() * 0.4); g.strokeStyle = rgba(dark, 0.35); g.beginPath(); g.ellipse(kx, ky, ph * 0.22, ph * 0.1, 0, 0, 6.3); g.stroke(); g.beginPath(); g.ellipse(kx, ky, ph * 0.1, ph * 0.04, 0, 0, 6.3); g.stroke(); }
+    g.fillStyle = rgba('#000000', 0.45); g.fillRect(x, y0 + ph - Math.max(1, k / 60), w, Math.max(1, k / 60));
+    var seam = x + (0.2 + r() * 0.6) * w; g.fillRect(seam, y0, Math.max(1, k / 60), ph);
+  }
+}
+var SURFACES = {
+  felt: { label: 'Green felt', set: 'tabletop', base: '#2d5b50', band: '#1f4038', stitch: '#cfe3da', grid: 'rgba(255,255,255,.07)',
+    paint: function (g, r, x, y, w, h) { speck(g, r, x, y, w, h, w * h / 60, '#ffffff', 1, 0.05); } },
+  leather: { label: 'Oxblood leather', set: 'tabletop', base: '#6b2a24', band: '#3e1712', stitch: '#d9a066', grid: null,
+    paint: function (g, r, x, y, w, h, k) {
+      blots(g, r, x, y, w, h, 40, '#000000', 0.04, 0.16, 0.18); blots(g, r, x, y, w, h, 18, '#c0644f', 0.05, 0.15, 0.12);
+      g.lineWidth = Math.max(1, k / 110);
+      for (var i = 0; i < w * h / 900; i++) { var cx = x + r() * w, cy = y + r() * h, s = (0.03 + r() * 0.05) * k; g.strokeStyle = rgba(r() > 0.5 ? '#000000' : '#d08a70', 0.16); g.beginPath(); g.arc(cx, cy, s, r() * 6, r() * 6 + 2.5); g.stroke(); }
+    } },
+  walnut: { label: 'Walnut', set: 'tabletop', base: '#5b3a24', band: '#2e1c10', stitch: '#c99a5b', grid: null,
+    paint: function (g, r, x, y, w, h, k) { woodGrain(g, r, x, y, w, h, k, 1.1, '#2a170a', '#9a6a3e'); } },
+  slate: { label: 'Slate', set: 'tabletop', base: '#3d434b', band: '#23272d', stitch: '#9aa3ad', grid: 'rgba(255,255,255,.05)',
+    paint: function (g, r, x, y, w, h, k) {
+      blots(g, r, x, y, w, h, 34, '#000000', 0.06, 0.2, 0.22); blots(g, r, x, y, w, h, 20, '#7d8792', 0.05, 0.18, 0.16);
+      g.lineWidth = Math.max(1, k / 100);
+      for (var i = 0; i < 14; i++) { var sx = x + r() * w, sy = y + r() * h, a = -0.3 + r() * 0.6, l = (0.6 + r() * 2.2) * k; g.strokeStyle = rgba(r() > 0.5 ? '#000000' : '#aab3bd', 0.22); g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a) * l * 0.5, sy + Math.sin(a) * l * 0.5 + (r() - 0.5) * 6); g.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l); g.stroke(); }
+      speck(g, r, x, y, w, h, w * h / 80, '#ffffff', 1, 0.06);
+    } },
+  parchment: { label: 'Parchment', set: 'storybook', base: '#e4d3a8', band: '#9c7a45', stitch: '#5a4127', grid: 'rgba(90,65,39,.10)', light: true,
+    paint: function (g, r, x, y, w, h) {
+      blots(g, r, x, y, w, h, 26, '#a37b3f', 0.05, 0.22, 0.2); blots(g, r, x, y, w, h, 12, '#fff6dc', 0.08, 0.25, 0.35);
+      speck(g, r, x, y, w, h, w * h / 140, '#6e5028', 1.2, 0.18);
+    } },
+  seachart: { label: 'Sea chart', set: 'storybook', base: '#d9cfa6', band: '#2f4f5e', stitch: '#e7dcb6', grid: null, light: true,
+    paint: function (g, r, x, y, w, h, k) {
+      blots(g, r, x, y, w, h, 20, '#93804d', 0.06, 0.22, 0.16);
+      // A coast along one side, with depth lines offshore and rhumb lines from a compass rose.
+      var cx = x + w * 0.74, cy = y + h * 0.66, lw = Math.max(1, k / 90);
+      g.save(); g.lineWidth = lw;
+      for (var i = 0; i < 32; i++) { var a = i / 32 * 6.283; g.strokeStyle = rgba(i % 4 ? '#7c6a44' : '#8a3b2a', i % 4 ? 0.22 : 0.4); g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * w, cy + Math.sin(a) * w); g.stroke(); }
+      var coast = function (o) { g.beginPath(); g.moveTo(x, y + h * 0.18 + o); for (var sx = 0; sx <= w * 0.55; sx += w / 60) g.lineTo(x + sx, y + h * (0.18 + 0.1 * Math.sin(sx / w * 9) + 0.05 * Math.sin(sx / w * 23)) + o - sx * 0.25); g.lineTo(x + w * 0.55, y); g.lineTo(x, y); g.closePath(); };
+      coast(0); g.fillStyle = 'rgba(160,140,90,.35)'; g.fill(); g.strokeStyle = 'rgba(70,55,35,.6)'; g.lineWidth = lw * 1.6; g.stroke();
+      [0.06, 0.12].forEach(function (o) { coast(o * h); g.setLineDash([0.05 * k, 0.05 * k]); g.strokeStyle = 'rgba(47,79,94,.35)'; g.lineWidth = lw; g.stroke(); g.setLineDash([]); });
+      g.translate(cx, cy); var R = 0.55 * k;
+      for (var p = 0; p < 8; p++) { var pa = p / 8 * 6.283, L2 = p % 2 ? R * 0.55 : R; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(pa - 0.18) * R * 0.22, Math.sin(pa - 0.18) * R * 0.22); g.lineTo(Math.cos(pa) * L2, Math.sin(pa) * L2); g.closePath(); g.fillStyle = p % 2 ? 'rgba(47,79,94,.55)' : 'rgba(138,59,42,.6)'; g.fill(); }
+      g.beginPath(); g.arc(0, 0, R * 1.1, 0, 6.3); g.strokeStyle = 'rgba(70,55,35,.5)'; g.stroke();
+      g.restore();
+    } },
+  vellum: { label: 'Spellbook', set: 'storybook', base: '#3a2f4a', band: '#1f1828', stitch: '#c9a85a', grid: null,
+    paint: function (g, r, x, y, w, h, k) {
+      blots(g, r, x, y, w, h, 24, '#000000', 0.06, 0.2, 0.25); blots(g, r, x, y, w, h, 10, '#6d5a8a', 0.1, 0.3, 0.2);
+      // A drawn circle of warding: two rings, rune ticks between them and a star inside.
+      var cx = x + w / 2, cy = y + h / 2, R = Math.min(w, h) * 0.38;
+      g.save(); g.strokeStyle = 'rgba(201,168,90,.28)'; g.lineWidth = Math.max(1, k / 70);
+      g.beginPath(); g.arc(cx, cy, R, 0, 6.3); g.stroke(); g.beginPath(); g.arc(cx, cy, R * 0.86, 0, 6.3); g.stroke();
+      for (var i = 0; i < 36; i++) { var a = i / 36 * 6.283, m = R * 0.93; g.save(); g.translate(cx + Math.cos(a) * m, cy + Math.sin(a) * m); g.rotate(a + 1.57); g.beginPath(); var t = Math.floor(r() * 3); g.moveTo(-0.04 * k, -0.04 * k); g.lineTo(t ? 0.04 * k : 0, 0.04 * k); if (t === 2) { g.moveTo(0.04 * k, -0.04 * k); g.lineTo(-0.02 * k, 0.03 * k); } g.stroke(); g.restore(); }
+      g.beginPath(); for (var s = 0; s <= 7; s++) { var sa = -1.5708 + s * 6.283 * 2 / 7, sx = cx + Math.cos(sa) * R * 0.86, sy = cy + Math.sin(sa) * R * 0.86; if (s) g.lineTo(sx, sy); else g.moveTo(sx, sy); } g.stroke();
+      g.restore();
+      speck(g, r, x, y, w, h, w * h / 200, '#e8d9a8', 1, 0.12);
+    } },
+  tavern: { label: 'Tavern table', set: 'storybook', base: '#4a3020', band: '#24160c', stitch: '#b88a52', grid: null,
+    paint: function (g, r, x, y, w, h, k) {
+      woodGrain(g, r, x, y, w, h, k, 1.5, '#1e1108', '#8a5a32');
+      // Years of use: knife scratches, and a ring where a tankard stood.
+      g.lineWidth = Math.max(1, k / 120);
+      for (var i = 0; i < 40; i++) { var sx = x + r() * w, sy = y + r() * h, a = r() * 6.28, l = (0.1 + r() * 0.5) * k; g.strokeStyle = rgba('#e0b07a', 0.18 + r() * 0.15); g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l); g.stroke(); }
+      var rx = x + w * 0.2, ry = y + h * 0.72, rr2 = 0.42 * k; g.lineWidth = 0.07 * k; g.strokeStyle = 'rgba(20,10,4,.35)'; g.beginPath(); g.arc(rx, ry, rr2, 0.3, 5.9); g.stroke();
+    } },
+  starfield: { label: 'Starfield', set: 'otherworld', base: '#0e1330', band: '#070a1c', stitch: '#8fa3ff', grid: null, ambient: 'stars',
+    paint: function (g, r, x, y, w, h, k) {
+      blots(g, r, x, y, w, h, 7, '#5b3fa0', 0.15, 0.4, 0.35); blots(g, r, x, y, w, h, 5, '#1f6f9a', 0.15, 0.35, 0.3);
+      for (var i = 0; i < w * h / 400; i++) { var sx = x + r() * w, sy = y + r() * h, s = r(); g.fillStyle = rgba(s > 0.9 ? '#ffe9b0' : '#ffffff', 0.25 + s * 0.6); g.beginPath(); g.arc(sx, sy, s > 0.97 ? 0.035 * k : Math.max(0.6, s * k / 90), 0, 6.3); g.fill(); }
+    } },
+  pool: { label: 'Still pool', set: 'otherworld', base: '#12424a', band: '#0a252a', stitch: '#8fd3cf', grid: null, ambient: 'ripple',
+    paint: function (g, r, x, y, w, h, k) {
+      blots(g, r, x, y, w, h, 16, '#000000', 0.1, 0.3, 0.25); blots(g, r, x, y, w, h, 10, '#2f8a8a', 0.1, 0.3, 0.2);
+      // Caustics: thin, broken bright lines like light on a pool's floor.
+      g.lineWidth = Math.max(1, k / 80);
+      for (var i = 0; i < w * h / 1400; i++) { var cx = x + r() * w, cy = y + r() * h, s = (0.15 + r() * 0.3) * k; g.strokeStyle = rgba('#bff3ec', 0.14 + r() * 0.2); g.beginPath(); g.moveTo(cx, cy); g.bezierCurveTo(cx + s, cy - s * 0.4, cx + s * 0.6, cy + s * 0.8, cx + s * 1.4, cy + s * 0.3); g.stroke(); }
+    } },
+  forge: { label: 'Forge embers', set: 'otherworld', base: '#1d1715', band: '#0e0b0a', stitch: '#ff9a3c', grid: null, ambient: 'embers',
+    paint: function (g, r, x, y, w, h, k) {
+      blots(g, r, x, y, w, h, 30, '#000000', 0.06, 0.2, 0.3); blots(g, r, x, y, w, h, 6, '#7a2a0a', 0.15, 0.35, 0.35);
+      // Glowing cracks, branching from a few points, brightest at the core.
+      for (var c = 0; c < 9; c++) {
+        var px = x + r() * w, py = y + r() * h, a = r() * 6.28;
+        for (var sgm = 0; sgm < 6; sgm++) {
+          var l = (0.15 + r() * 0.35) * k, nx = px + Math.cos(a) * l, ny = py + Math.sin(a) * l;
+          [[0.32, 'rgba(255,80,20,.10)'], [0.14, 'rgba(255,90,20,.2)'], [0.05, 'rgba(255,150,60,.55)'], [0.015, 'rgba(255,230,170,.9)']].forEach(function (s) { g.lineWidth = s[0] * k; g.strokeStyle = s[1]; g.lineCap = 'round'; g.beginPath(); g.moveTo(px, py); g.lineTo(nx, ny); g.stroke(); });
+          px = nx; py = ny; a += (r() - 0.5) * 1.4;
+        }
+      }
+      speck(g, r, x, y, w, h, w * h / 300, '#ffb070', 1, 0.2);
+    } },
+  moss: { label: 'Mossy flagstones', set: 'otherworld', base: '#56604a', band: '#2c3324', stitch: '#b9c98a', grid: null,
+    paint: function (g, r, x, y, w, h, k) {
+      // Irregular flagstones with moss in the joints.
+      var cell = 1.05 * k;
+      g.fillStyle = '#3c5a2a'; g.fillRect(x, y, w, h);
+      for (var gy = y - cell; gy < y + h + cell; gy += cell) for (var gx = x - cell; gx < x + w + cell; gx += cell) {
+        var j = function () { return (r() - 0.5) * cell * 0.28; }, gap = cell * 0.06;
+        g.beginPath(); g.moveTo(gx + gap + j(), gy + gap + j()); g.lineTo(gx + cell - gap + j(), gy + gap + j()); g.lineTo(gx + cell - gap + j(), gy + cell - gap + j()); g.lineTo(gx + gap + j(), gy + cell - gap + j()); g.closePath();
+        var t = r(); g.fillStyle = mix('#5f6656', '#4b5244', t); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = Math.max(1, k / 70); g.stroke();
+      }
+      blots(g, r, x, y, w, h, 40, '#5f8a35', 0.02, 0.07, 0.45); speck(g, r, x, y, w, h, w * h / 120, '#a5c46a', 1.2, 0.25);
+    } }
+};
+function surfaceOf(L) { return L && L.surface && SURFACES[L.surface] ? SURFACES[L.surface] : null; }
+// Fills a rectangle with a surface: the field, then its texture, clipped to the rectangle.
+function paintSurface(g, S, x, y, w, h, k, seed) {
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.fillStyle = S.base; g.fillRect(x, y, w, h);
+  S.paint(g, rnd(seed || 21), x, y, w, h, k);
+  g.restore();
+}
+
 function floorFill(g, L, w, h) {
-  if (L.floor === 'felt') { g.fillStyle = L.felt; g.fillRect(0, 0, w, h); }
+  var S = surfaceOf(L);
+  if (S) paintSurface(g, S, 0, 0, w, h, Math.min(w, h) / 6, 31);
+  else if (L.floor === 'felt') { g.fillStyle = L.felt; g.fillRect(0, 0, w, h); }
   else {
     g.fillStyle = L.base; g.fillRect(0, 0, w, h);
     if (L.kind === 'paper') { g.strokeStyle = rgba(L.edge, 0.22); g.lineWidth = 1; var s = Math.max(12, w / 28); for (var x = s; x < w; x += s) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (var y = s; y < h; y += s) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }
@@ -440,12 +604,16 @@ function matArt(L, hw, hd, k) {
     return c;
   }
   // Cloth: the felt tone, a darker border band, a stitched seam, a faint grid, and shading toward the edge.
-  var cloth = L.felt, band = mix(cloth, '#000000', 0.28), stitch = L.kind === 'kit' ? L.accent : mix(L.light || '#ffffff', cloth, 0.25);
+  // A surface brings its own field, border band and seam colour.
+  var S = surfaceOf(L), cloth = S ? S.base : L.felt, band = S ? S.band : mix(cloth, '#000000', 0.28);
+  var stitch = S ? S.stitch : L.kind === 'kit' ? L.accent : mix(L.light || '#ffffff', cloth, 0.25);
   g.save(); shadowOn(g, L, k, 2); g.beginPath(); rr(g, x0, y0, w, h, Math.max(0.08, L.r) * k); g.fillStyle = band; g.fill(); g.restore();
-  g.beginPath(); rr(g, x0 + b * 0.8, y0 + b * 0.8, w - b * 1.6, h - b * 1.6, Math.max(0.04, L.r * 0.6) * k); g.fillStyle = cloth; g.fill();
-  grid('rgba(255,255,255,.07)', 1);
+  g.save(); g.beginPath(); rr(g, x0 + b * 0.8, y0 + b * 0.8, w - b * 1.6, h - b * 1.6, Math.max(0.04, L.r * 0.6) * k); g.fillStyle = cloth; g.fill();
+  if (S) { g.clip(); S.paint(g, rnd(23), x0 + b * 0.8, y0 + b * 0.8, w - b * 1.6, h - b * 1.6, k); }
+  g.restore();
+  if (!S || S.grid) grid(S ? S.grid : 'rgba(255,255,255,.07)', 1);
   var v = g.createRadialGradient(x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.25, x0 + w / 2, y0 + h / 2, Math.max(w, h) * 0.62);
-  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.28)');
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,' + (S && S.light ? 0.18 : 0.28) + ')');
   g.save(); g.beginPath(); rr(g, x0 + b * 0.8, y0 + b * 0.8, w - b * 1.6, h - b * 1.6, Math.max(0.04, L.r * 0.6) * k); g.clip(); g.fillStyle = v; g.fillRect(x0, y0, w, h);
   g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 0.08 * k; g.stroke(); g.restore();
   g.save(); g.setLineDash([0.12 * k, 0.08 * k]); g.lineWidth = Math.max(1.5, k / 45); g.strokeStyle = stitch;
@@ -455,5 +623,5 @@ function matArt(L, hw, hd, k) {
   return c;
 }
 
-  W.Chronicle.diceTrayArt = { mix: mix, KIT_R: KIT_R, lookFrom: lookFrom, CAP: CAP, MER: MER, OVER: OVER, MAT_B: MAT_B, towerShape: towerShape, towerArt: towerArt, bowlArt: bowlArt, matArt: matArt };
+  W.Chronicle.diceTrayArt = { mix: mix, KIT_R: KIT_R, lookFrom: lookFrom, CAP: CAP, MER: MER, OVER: OVER, MAT_B: MAT_B, towerShape: towerShape, towerArt: towerArt, bowlArt: bowlArt, matArt: matArt, SURFACES: SURFACES, FINISHES: FINISHES };
 })();

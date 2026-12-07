@@ -33,14 +33,20 @@ templ entityFavoriteButton(cc *campaigns.CampaignContext, entity *Entity) {
 	}
 }
 
-// entityHistoryButton loads the page's earlier versions into #page-history-slot.
+// entityHistoryButton opens the History side bar: on the sheet's changes for
+// someone with sheet history, with a tab to the words; else on the words.
 templ entityHistoryButton(cc *campaigns.CampaignContext, entity *Entity, class string) {
 	<button
 		type="button"
 		class={ class }
-		hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/history", cc.Campaign.ID, entity.ID) }
-		hx-target="#page-history-slot"
-		title="See earlier versions of this page and put one back"
+		if sheetHistoryOn(ctx) {
+			hx-get={ sheetHistoryURL(cc.Campaign.ID, entity.ID) }
+			hx-target="#sheet-history-slot"
+		} else {
+			hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/history", cc.Campaign.ID, entity.ID) }
+			hx-target="#page-history-slot"
+		}
+		title="Earlier versions of this page, and a way to put any of them back"
 	>
 		<i class="fa-solid fa-clock-rotate-left mr-1 word-ic"></i> History
 	</button>

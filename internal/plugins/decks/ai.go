@@ -132,13 +132,11 @@ var aiEngineKeys = map[string]bool{"kind": true, "action": true, "name": true, "
 // What the AI never does, said once. A refused key is named in the plan, so
 // the Director sees why the row stopped rather than a key quietly ignored.
 const (
-	whyDraws = "who may draw, the chosen players and their draws left are chosen in the deck workshop"
 	whyNext  = "which card comes up next and which is kept for last are chosen in the deck workshop"
 	whyMoves = "moving a card (draw, deal, play, shuffle, gather) is done at the table, never by the AI"
 )
 
 var aiRefused = map[string]string{
-	"draws": whyDraws, "players": whyDraws, "chosenplayers": whyDraws, "drawsleft": whyDraws, "drawcount": whyDraws,
 	"next": whyNext, "last": whyNext, "nextcard": whyNext, "lastcard": whyNext, "comesupnext": whyNext, "keptforlast": whyNext,
 	"nextcardid": whyNext, "lastcardid": whyNext,
 	"draw": whyMoves, "deal": whyMoves, "dealcard": whyMoves, "play": whyMoves, "shuffle": whyMoves, "gather": whyMoves,
@@ -284,7 +282,7 @@ type deckKind struct{ *aiCore }
 func (*deckKind) Name() string  { return "deck" }
 func (*deckKind) Label() string { return "Card deck" }
 func (*deckKind) Brief() string {
-	return "card decks: make a hero, party or event deck in one of the starting styles and change its rules and look, or delete it with its cards (the review warns what players lose); who draws, which card comes up next and moving cards stay with the Director at the table"
+	return "card decks: make a hero, party or event deck in one of the starting styles and change its rules and look, choose which players draw and how many draws each has left, or delete it with its cards (the review warns what players lose); which card comes up next and moving cards stay with the Director at the table"
 }
 
 // aiPick is one rule or look key a deck block takes: the key as the block
@@ -305,6 +303,7 @@ func lookBack(l *LookInput) *BackInput {
 // Their values are checked by the service's own lists (applySettings and
 // applyLook), never by a second list here.
 var aiPicks = []aiPick{
+	{"draws", func(s *SettingsInput, _ *LookInput, v string) { s.Draws = &v }},
 	{"knows", func(s *SettingsInput, _ *LookInput, v string) { s.Knows = &v }},
 	{"others_see", func(s *SettingsInput, _ *LookInput, v string) { s.OthersSee = &v }},
 	{"arrives", func(s *SettingsInput, _ *LookInput, v string) { s.Arrives = &v }},
@@ -330,7 +329,7 @@ var aiPicks = []aiPick{
 
 func isRule(key string) bool {
 	switch key {
-	case "knows", "others_see", "arrives", "fate", "empty", "notice", "discard":
+	case "draws", "knows", "others_see", "arrives", "fate", "empty", "notice", "discard":
 		return true
 	}
 	return false
@@ -338,7 +337,7 @@ func isRule(key string) bool {
 
 // deckOwn is the set of normalised keys a deck block takes.
 var deckOwn = func() map[string]bool {
-	m := map[string]bool{"for": true, "hero": true, "style": true, "renameto": true, "discard": true, "kinds": true}
+	m := map[string]bool{"for": true, "hero": true, "style": true, "renameto": true, "discard": true, "kinds": true, "fightdeal": true, "players": true}
 	for _, p := range aiPicks {
 		m[aiKey(p.key)] = true
 	}
@@ -359,6 +358,8 @@ type deckEdit struct {
 	style    *DeckStyle
 	rules    []string // for the summary
 	looks    []string
+	// players replaces the deck's chosen players; nil leaves them be.
+	players *chosenPlayers
 }
 
 // styleNamed finds a starting style by key or by name.
@@ -409,7 +410,7 @@ func kindDefs(v any) ([]KindDef, error) {
 
 // parse reads a deck block's keys. The hero page is found by name; every
 // other value is only carried, for the service's own lists to check.
-func (k *deckKind) parse(ctx context.Context, campaignID string, r aiplug.Record) (deckEdit, error) {
+func (k *deckKind) parse(ctx context.Context, campaignID string, v Viewer, r aiplug.Record) (deckEdit, error) {
 	var e deckEdit
 	var err error
 	if e.rename, err = aiText(r, "renameto", "rename_to", false); err != nil {
@@ -466,6 +467,19 @@ func (k *deckKind) parse(ctx context.Context, campaignID string, r aiplug.Record
 		in.Discard = d
 		e.rules = append(e.rules, fmt.Sprintf("discard %t", *d))
 	}
+	if r.Has("fightdeal") {
+		// The range is the service's own (applySettings); this only reads a
+		// whole number so a word is refused by name rather than as a type.
+		n, ok, err := r.Int("fightdeal")
+		if err != nil {
+			return e, err
+		}
+		if !ok {
+			return e, aiplug.BadRequestf("fight_deal needs a whole number, 0 to %d", MaxFightDeal)
+		}
+		in.FightDeal = &n
+		e.rules = append(e.rules, fmt.Sprintf("fight_deal %d", n))
+	}
 	if r.Has("kinds") {
 		kinds, err := kindDefs(r.Fields["kinds"])
 		if err != nil {
@@ -482,6 +496,13 @@ func (k *deckKind) parse(ctx context.Context, campaignID string, r aiplug.Record
 			return e, aiplug.BadRequestf("style: %q is not one of %s", *s, styleKeys())
 		}
 		e.style = &st
+	}
+	if r.Has("players") {
+		cp, err := k.readPlayers(ctx, campaignID, v, r.Fields["players"])
+		if err != nil {
+			return e, err
+		}
+		e.players = &cp
 	}
 	if in != (SettingsInput{}) {
 		e.settings = &in
@@ -539,6 +560,9 @@ type deckWork struct {
 	update *UpdateDeckInput
 	staged *stagedDeck
 	remove bool
+	// players is written after the deck itself, so a new deck can be given
+	// its players in the same block.
+	players *chosenPlayers
 }
 
 func refuse(msg string) deckWork { return deckWork{plan: aiplug.Plan{Error: msg}} }
@@ -557,11 +581,11 @@ func (k *deckKind) work(ctx context.Context, campaignID string, a aiplug.Actor, 
 	if r.Name == "" {
 		return refuse("a deck needs a name")
 	}
-	e, err := k.parse(ctx, campaignID, rec)
+	v := directorViewer(a)
+	e, err := k.parse(ctx, campaignID, v, rec)
 	if err != nil {
 		return refuse(aiplug.PlanError(err))
 	}
-	v := directorViewer(a)
 	hit, err := k.deckNamed(ctx, campaignID, v, r.Name)
 	if err != nil {
 		return refuse(aiplug.PlanError(err))
@@ -662,7 +686,16 @@ func (k *deckKind) workCreate(e deckEdit, hit *DirectorDeck, r aiplug.Record) de
 	if len(e.looks) > 0 {
 		s += "; look: " + strings.Join(e.looks, ", ")
 	}
-	return deckWork{plan: aiplug.Plan{Summary: s}, create: &in,
+	var warns []string
+	if e.players != nil {
+		s += "; " + e.players.words()
+		draws := defaultSettings(kind).Draws
+		if e.settings != nil && e.settings.Draws != nil {
+			draws = *e.settings.Draws
+		}
+		warns = e.players.warnings(draws)
+	}
+	return deckWork{plan: aiplug.Plan{Summary: s, Warnings: warns}, create: &in, players: e.players,
 		staged: &stagedDeck{Name: name, Kind: kind, Holder: holder, Look: look}}
 }
 
@@ -723,11 +756,23 @@ func (k *deckKind) workUpdate(e deckEdit, hit *DirectorDeck, r aiplug.Record) de
 			parts = append(parts, "look: "+strings.Join(e.looks, ", "))
 		}
 	}
+	var upd *UpdateDeckInput
+	if len(parts) > 0 {
+		upd = &in
+	}
+	if e.players != nil {
+		parts = append(parts, e.players.words())
+		draws := hit.Settings.Draws
+		if e.settings != nil && e.settings.Draws != nil {
+			draws = *e.settings.Draws
+		}
+		warns = append(warns, e.players.warnings(draws)...)
+	}
 	if len(parts) == 0 {
 		return refuse("nothing to change: name a key to change")
 	}
 	return deckWork{plan: aiplug.Plan{Summary: "changes the deck " + aiplug.Quote(hit.Name) + ": " + strings.Join(parts, "; "), Warnings: warns},
-		id: hit.ID, update: &in}
+		id: hit.ID, update: upd, players: e.players}
 }
 
 func deckNoun(kind string) string {
@@ -771,12 +816,31 @@ func (k *deckKind) Apply(ctx context.Context, campaignID string, a aiplug.Actor,
 		}
 		return k.svc.Delete(ctx, campaignID, w.id, v)
 	}
-	if w.create != nil {
-		_, err := k.svc.Create(ctx, campaignID, v, *w.create)
+	var dv DeckView
+	var err error
+	switch {
+	case w.create != nil:
+		dv, err = k.svc.Create(ctx, campaignID, v, *w.create)
+	case w.update != nil:
+		dv, err = k.svc.Update(ctx, campaignID, w.id, v, *w.update)
+	default:
+		dv, err = k.svc.Get(ctx, campaignID, w.id, v)
+	}
+	if err != nil || w.players == nil {
 		return err
 	}
-	_, err := k.svc.Update(ctx, campaignID, w.id, v, *w.update)
-	return err
+	// The players go on the deck as just written, at its new version, so a
+	// change made in between is never overwritten.
+	d, ok := dv.(DirectorDeck)
+	if !ok {
+		return apperror.NewBadRequest("the deck could not be read back to choose its players")
+	}
+	if _, err = k.svc.SetPlayers(ctx, campaignID, d.ID, v, SetPlayersInput{Version: d.Version, Players: w.players.list}); err != nil {
+		// The deck itself is already written; say so, so the owner knows to
+		// ask again for the players only.
+		return apperror.NewBadRequest("the deck " + aiplug.Quote(d.Name) + " was saved, but its players were not: " + aiplug.PlanError(err) + ". Ask for the players again.")
+	}
+	return nil
 }
 
 // Export is empty: decks are read with `what: decks`, which also says what
@@ -784,11 +848,11 @@ func (k *deckKind) Apply(ctx context.Context, campaignID string, a aiplug.Actor,
 func (*deckKind) Export(context.Context, string, aiplug.Actor) (string, error) { return "", nil }
 
 func (*deckKind) Doc() string {
-	return fmt.Sprintf("A deck of cards, matched by `name`. Keys: `for` (hero, party or events; needed to make one), `hero` (the page name of a hero deck's hero, needed for a hero deck; `none` takes a deck off its hero), `style` (a starting look: %s; it fills the whole look first and the single look keys below then override it), `rename_to`. Rules, each with the values the deck workshop offers: `knows` (what a player who sees the deck may know: %s), `others_see` (what others see of a card dealt to one hero: %s), `arrives` (how a card dealt to a hero lands: %s), `fate` (where a played card goes: %s), `empty` (a draw from an empty pile: %s), `discard` (yes or no, may players discard from their own hand), `notice` (how loudly a card's moment tells the Director: %s). Look: `shape` (%s), `border` (%s), `turn` (%s), `window` (%s), `name_position` (%s), `lettering` (%s), `corner` (the corner mark: %s), `marker` (%s), `finish` (%s), `back_pattern` (%s), `back_sign` (%s), `back_colour` (a palette colour: %s; empty is the campaign's colour), `back_words` (at most %d characters), and `kinds`, a list of `{key, name, colour, sign}` that replaces the deck's whole list (at most %d; the key is lowercase letters, digits and hyphens, the sign is one of %s). On update only the keys written change. The AI does not choose who may draw (the `draws` rule, the chosen players and their draws left), which card comes up next or is kept for last, or move a card (draw, deal, play, shuffle, gather): a block naming any of these is refused, and those are done in the deck workshop and at the table. `action: delete` removes the deck named by `name` and takes no other key; the review line says how many cards go and how many are in hands or on the table, warns that the deck's cards and anything players hold from it go with it and that this cannot be undone, and nothing is removed until the owner says yes. The AI never deals, draws, plays, shuffles or gathers, and it does not remove a single card. Cards go in `card` blocks.\n\n```\n---\nkind: deck\nname: Omens\nfor: events\nstyle: iron-omens\nknows: count\nfate: used\nborder: metal\nkinds:\n  - {key: bane, name: Bane, colour: rose}\n---\n```",
+	return fmt.Sprintf("A deck of cards, matched by `name`. Keys: `for` (hero, party or events; needed to make one), `hero` (the page name of a hero deck's hero, needed for a hero deck; `none` takes a deck off its hero), `style` (a starting look: %s; it fills the whole look first and the single look keys below then override it), `rename_to`. Rules, each with the values the deck workshop offers: `knows` (what a player who sees the deck may know: %s), `others_see` (what others see of a card dealt to one hero: %s), `arrives` (how a card dealt to a hero lands: %s), `fate` (where a played card goes: %s), `empty` (a draw from an empty pile: %s), `discard` (yes or no, may players discard from their own hand), `fight_deal` (how many cards from this deck each hero holds when a fight starts, 0 to %d; 0 deals none), `notice` (how loudly a card's moment tells the Director: %s). Look: `shape` (%s), `border` (%s), `turn` (%s), `window` (%s), `name_position` (%s), `lettering` (%s), `corner` (the corner mark: %s), `marker` (%s), `finish` (%s), `back_pattern` (%s), `back_sign` (%s), `back_colour` (a palette colour: %s; empty is the campaign's colour), `back_words` (at most %d characters), and `kinds`, a list of `{key, name, colour, sign}` that replaces the deck's whole list (at most %d; the key is lowercase letters, digits and hyphens, the sign is one of %s). `draws` (who draws from the deck: %s) and `players`, the players chosen to draw for themselves, which replaces the deck's whole list: each entry is a player (their name, or the name of the hero page they play) or `{player, draws_left}`, where `draws_left` is 0 to %d and left out means no limit; `players: []` clears the list. A Director is never chosen, since they already draw from every deck, and chosen players draw only while `draws` is players. On update only the keys written change. The AI does not choose which card comes up next or is kept for last, or move a card (draw, deal, play, shuffle, gather): a block naming any of these is refused, and those are done in the deck workshop and at the table. `action: delete` removes the deck named by `name` and takes no other key; the review line says how many cards go and how many are in hands or on the table, warns that the deck's cards and anything players hold from it go with it and that this cannot be undone, and nothing is removed until the owner says yes. The AI never deals, draws, plays, shuffles or gathers, and it does not remove a single card. Cards go in `card` blocks.\n\n```\n---\nkind: deck\nname: Omens\nfor: events\nstyle: iron-omens\nknows: count\nfate: used\nborder: metal\nkinds:\n  - {key: bane, name: Bane, colour: rose}\n---\n```",
 		styleKeys(), strings.Join(knowsValues, ", "), strings.Join(othersSeeValues, ", "), strings.Join(arrivesValues, ", "),
-		strings.Join(fateValues, ", "), strings.Join(emptyValues, ", "), strings.Join(noticeValues, ", "),
+		strings.Join(fateValues, ", "), strings.Join(emptyValues, ", "), MaxFightDeal, strings.Join(noticeValues, ", "),
 		strings.Join(shapeValues, ", "), strings.Join(borderValues, ", "), strings.Join(turnValues, ", "), strings.Join(windowValues, ", "),
 		strings.Join(nameValues, ", "), strings.Join(letteringValues, ", "), strings.Join(cornerValues, ", "), strings.Join(markerValues, ", "),
 		strings.Join(finishValues, ", "), strings.Join(patternValues, ", "), strings.Join(backSignValues, ", "), strings.Join(Palette, ", "),
-		MaxBackWordsChars, MaxKinds, strings.Join(signValues, ", "))
+		MaxBackWordsChars, MaxKinds, strings.Join(signValues, ", "), strings.Join(drawsValues, ", "), MaxDraws)
 }

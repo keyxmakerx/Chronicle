@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,12 @@ const (
 type PagesAPI interface {
 	List(ctx context.Context, campaignID string, typeID int, role int, userID string, opts entities.ListOptions) ([]entities.Entity, int, error)
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
+}
+
+// CompanionsAPI reads which pages are companions tied to a hero
+// (entities.CompanionService): every tie, companion id to hero id.
+type CompanionsAPI interface {
+	CompanionLinks(ctx context.Context, campaignID string) (map[string]string, error)
 }
 
 // AliasesAPI reads a page's other names (entities.EntityService).
@@ -142,6 +149,8 @@ type Lookups struct {
 	Tags TagsAPI
 	// Hexes adds a hex map's hexes to its `pins` answer; nil leaves them out.
 	Hexes HexMapAPI
+	// Roads adds a map's roads to its `pins` answer; nil leaves them out.
+	Roads RoadAPI
 	// Plugged are the lookups features register themselves (aiplug),
 	// answered after the built-in ones; a `what:` both know is the
 	// built-in one's.
@@ -161,6 +170,9 @@ type Lookups struct {
 	// Aliases adds a page's other names to the `page` answer; nil leaves
 	// them out.
 	Aliases AliasesAPI
+	// Companions adds "Companion of" and "Companions" lines to a page; nil
+	// leaves them out.
+	Companions CompanionsAPI
 	// Quests adds a page's quest notice and notice boards to the `page`
 	// answer for a Director; nil leaves them out.
 	Quests QuestsAPI
@@ -308,11 +320,11 @@ type LookupAnswer struct {
 // lookupWhats is every `what:` a lookup may ask, in the prompt's order, with
 // its keys for the prompt's description.
 var lookupWhats = []struct{ what, keys, brief string }{
-	{"pages", "optional `type` (e.g. Character) and `tag` (a tag's name)", "page names with their tags, by type or tag"},
+	{"pages", "optional `type` (e.g. Character), `tag` (a tag's name) and `missing` (picture, token, portrait or art)", "page names with their tags, by type or tag; with `missing`, only pages without that art, each saying what art it has (token and portrait only count on pages whose sheet takes a token)"},
 	{"folders", "optional `category` (one category's name)", "each category's sidebar folders as a nested tree, empty ones included, with how many pages each holds: the names a `folder` block and a page's `folder:` take"},
 	{"tags", "none", "every tag with how many pages carry it, colour and whether it is Directors only"},
 	{"search", "`query` (words to find), optional `type` (a kind of page)", "the pages whose name, other names or text hold the words, with a short quote from each, as far as you can see them; `piece` steps to the next hits"},
-	{"page", "`name`", "one page: its text, tags and links, its item look, and for a Director its quest notice and notice boards"},
+	{"page", "`name`", "one page: its text, tags and links, whether it has a picture, cover, token (still or moving) and framed portrait, its item look, and for a Director its quest notice and notice boards"},
 	{"table", "optional `name`", "rolling tables, or one table's entries"},
 	{"pins", "optional `map`, and `rows` (like 0-19) for part of a big hex map", "maps, or one map's pins and, on a hex map, its hexes"},
 	{"scenes", "optional `name` (part of a scene's name or folder)", "the scenes in the campaign's Foundry world, as Foundry last reported them, which says which maps already exist there (owner and co-DM only)"},
@@ -484,13 +496,15 @@ func (run *lookupRun) one(what string, r Record) LookupAnswer {
 	var err error
 	switch what {
 	case "pages":
-		ans, err = run.pagesIndex(r.Str("type"), r.Str("tag"))
+		ans, err = run.pagesIndex(r.Str("type"), r.Str("tag"), r.Str("missing"))
 	case "folders", "folder":
 		ans, err = run.foldersLookup(firstNonEmpty(r.Str("category"), r.Str("type"), r.Name))
 	case "search", "find":
 		ans, err = run.search(firstNonEmpty(r.Str("query"), r.Name), r.Str("type"))
 	case "page":
 		ans, err = run.page(firstNonEmpty(r.Name, r.Str("page")))
+	case "picture":
+		ans, err = run.picture(firstNonEmpty(r.Name, r.Str("page")), r.Str("which"))
 	case "table", "tables":
 		ans, err = run.table(r.Name)
 	case "pins", "map", "maps":
@@ -736,10 +750,20 @@ func (run *lookupRun) relationsOf(e *entities.Entity) ([]relations.Relation, err
 
 // ---- pages ----
 
-func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error) {
+func (run *lookupRun) pagesIndex(typeName, tagName, missingArt string) (LookupAnswer, error) {
+	missing, ok := normMissing(missingArt)
+	if !ok {
+		return LookupAnswer{Chip: "Pages"}, badRequestf("missing takes picture, token, portrait or art, not %s", quote(missingArt))
+	}
 	pages, err := run.visiblePages()
 	if err != nil {
 		return LookupAnswer{Chip: "Pages"}, err
+	}
+	var types []entities.EntityType
+	if missing != "" {
+		if types, err = run.l.Pages.GetEntityTypes(run.ctx, run.campaignID); err != nil {
+			return LookupAnswer{Chip: "Pages"}, err
+		}
 	}
 	// Tags are read as the Actor sees them, so a player never learns a
 	// Directors-only tag exists, not even through a filter.
@@ -765,6 +789,13 @@ func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error)
 		if tagName != "" && !hasTag(byPage[p.ID], tagSlug) {
 			continue
 		}
+		var art pageArt
+		if missing != "" {
+			art = artOf(&p, types, director, p.OwnerUserID != nil && *p.OwnerUserID == run.a.UserID)
+			if !art.lacks(missing) {
+				continue
+			}
+		}
 		if _, ok := groups[label]; !ok {
 			order = append(order, label)
 		}
@@ -780,6 +811,9 @@ func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error)
 		if names := pageTagNames(byPage[p.ID]); len(names) > 0 {
 			line += " [" + strings.Join(names, ", ") + "]"
 		}
+		if missing != "" {
+			line += " (" + art.has() + ")"
+		}
 		groups[label] = append(groups[label], line)
 	}
 	n := 0
@@ -794,6 +828,12 @@ func (run *lookupRun) pagesIndex(typeName, tagName string) (LookupAnswer, error)
 		chip = typeName + " · " + strconv.Itoa(n)
 	case tagName != "":
 		chip = "Tagged " + tagName + " · " + strconv.Itoa(n)
+	}
+	if missing != "" {
+		chip = "Missing " + missing + " · " + strconv.Itoa(n)
+		if n == 0 {
+			return LookupAnswer{Chip: chip, Text: "## Pages (0)\n\nNo page here is missing its " + missing + "."}, nil
+		}
 	}
 	if n == 0 && (typeName != "" || tagName != "") {
 		switch {
@@ -1062,26 +1102,17 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 			md = head + "\n\n" + note + "\n\n" + rest
 		}
 	}
-	md += pageImageText(e) + run.pageAliasText(e)
-	md += sheetFieldsText(e, types, run.director(), e.OwnerUserID != nil && *e.OwnerUserID == run.a.UserID)
+	// A companion hidden after its tie is not its player's here either.
+	isOwner := entities.PlayerHolds(run.ctx, run.l.Pages, e, run.a.UserID)
+	md += artOf(e, types, run.director(), isOwner).text() + run.pageAliasText(e) + run.pageCompanionText(e)
+	md += sheetFieldsText(e, types, run.director(), isOwner)
 	md += pageMapText(run.ctx, run.l.PageMaps, run.campaignID, e, run.a)
 	md += run.pageQuestText(e)
 	md += run.pageLookText(e)
+	md += run.pageDropsText(e)
 	ans.Chip = "Page · " + e.Name
 	ans.Text = md
 	return ans, nil
-}
-
-// pageImageText says whether the page has a picture and a cover, never where
-// the files are: an AI can't open them, and a path is not its to know.
-func pageImageText(e *entities.Entity) string {
-	yn := func(p *string) string {
-		if p != nil && strings.TrimSpace(*p) != "" {
-			return "yes"
-		}
-		return "no"
-	}
-	return "\n\nPicture: " + yn(e.ImagePath) + "\nCover: " + yn(e.CoverImagePath)
 }
 
 // pageAliasText lists the page's other names. It runs only for a page the
@@ -1099,6 +1130,37 @@ func (run *lookupRun) pageAliasText(e *entities.Entity) string {
 		names = append(names, oneLine(a.Alias, 80))
 	}
 	return "\nOther names: " + strings.Join(names, ", ")
+}
+
+// pageCompanionText says whose companion the page is, or which companions
+// it has. A page on the other end is named only when the Actor can see it,
+// so a tie never reveals a page kept from them.
+func (run *lookupRun) pageCompanionText(e *entities.Entity) string {
+	if run.l.Companions == nil {
+		return ""
+	}
+	links, err := run.l.Companions.CompanionLinks(run.ctx, run.campaignID)
+	if err != nil || len(links) == 0 {
+		return ""
+	}
+	names := run.parentNames()
+	if hero, ok := links[e.ID]; ok {
+		if n := names[hero]; n != "" {
+			return "\nCompanion of: " + n
+		}
+		return ""
+	}
+	var list []string
+	for companion, hero := range links {
+		if hero == e.ID && names[companion] != "" {
+			list = append(list, names[companion])
+		}
+	}
+	if len(list) == 0 {
+		return ""
+	}
+	sort.Strings(list)
+	return "\nCompanions: " + strings.Join(list, ", ")
 }
 
 // pageQuestText is the page's quest notice and the notice boards hanging on
@@ -1502,6 +1564,13 @@ func (run *lookupRun) pins(mapName, rows string) (LookupAnswer, error) {
 			return ans, err
 		}
 		b.WriteString(hexes)
+		if run.l.Roads != nil {
+			roads, err := run.l.Roads.ListRoads(run.ctx, m.ID, run.a)
+			if err != nil {
+				return ans, err
+			}
+			b.WriteString(roadsText(m.Name, roads, pins, run.director()))
+		}
 		ans.Text = b.String()
 		return ans, nil
 	}
@@ -1568,10 +1637,11 @@ func (run *lookupRun) hexes(m MapRef, rows string) (string, error) {
 		return "", err
 	}
 	text, shown, _ := hexMapRead(m.Name, st, band)
+	settings := hexSettingsText(st)
 	if text == "" {
-		return "\n## Hexes on " + m.Name + "\n\nIt uses a hex grid and no hex is painted that you can see.\n", nil
+		return "\n## Hexes on " + m.Name + "\n\nIt uses a hex grid and no hex is painted that you can see.\n" + settings, nil
 	}
-	return fmt.Sprintf("\n## Hexes on %s (%d)\n\nThe hexes you can see, as a `hex-map` block. Send back only the lines you want to add or change, not the whole block; `#` lines are notes for you.\n\n", m.Name, shown) + text, nil
+	return fmt.Sprintf("\n## Hexes on %s (%d)\n\nThe hexes you can see, as a `hex-map` block. Send back only the lines you want to add or change, not the whole block; `#` lines are notes for you.\n\n", m.Name, shown) + text + settings, nil
 }
 
 // ---- game-system entries and players ----

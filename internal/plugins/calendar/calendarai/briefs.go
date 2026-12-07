@@ -29,7 +29,7 @@ func (RollNightKind) Brief() string {
 	return "one night of an event's yearly roll: roll it again, give it a result by hand, lock it, or choose whether players are told"
 }
 func (MoonKind) Brief() string {
-	return "a moon the Director moves by hand: the day it turns full, dark or vanished, and what players see"
+	return "a moon the Director moves by hand: the day it turns full, dark or vanished, and what players see, and the days a hidden moon is shown to them"
 }
 func (GeneratorKind) Brief() string {
 	return "run Chronicle's own generators (weather for a range of days, festivals and other events, sky events, the calendar's past history of eras and events, names into a rolling table, a whole new calendar, new moons) instead of inventing the result"

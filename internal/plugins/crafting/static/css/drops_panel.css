@@ -1,0 +1,60 @@
+/* drops_panel.css: the Drops panel on a creature's or NPC's page
+ * (crafting_drops.js), as the signed "Harvesting: what first" option A. It
+ * sits on the page like the stat block's own sections: a small-capitals
+ * label, hairline rows and quiet words, no box. It is the Director's alone,
+ * so it carries the Director's amber edge. Theme tokens only, light and dark. */
+
+.cdp { position: relative; margin-top: 20px; padding-left: 14px; box-shadow: inset 3px 0 0 rgb(var(--color-warn-rgb)); color: var(--color-text-primary); }
+.cdp-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; padding-bottom: 8px; border-bottom: 1px solid var(--color-border-light); }
+.cdp-label { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--color-text-secondary); }
+.cdp-dm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: rgb(var(--color-warn-rgb)); }
+.cdp-state { margin-left: auto; font-size: 12.5px; color: var(--color-text-muted); }
+.cdp-all { margin-left: 4px; }
+
+.cdp-cols, .cdp-line { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr); gap: 4px 16px; align-items: center; }
+.cdp-cols { padding: 10px 8px 6px; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--color-text-muted); }
+.cdp-rows { list-style: none; margin: 0; padding: 0; }
+.cdp-row { border-bottom: 1px solid var(--color-border-light); }
+.cdp-line { width: 100%; padding: 10px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.cdp-line.is-static { cursor: default; }
+.cdp-line:not(.is-static):hover, .cdp-row.is-open > .cdp-line { background: var(--color-bg-tertiary); }
+.cdp-line:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.cdp-it { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.cdp-it b { font-weight: 500; overflow-wrap: anywhere; }
+.cdp-it small { flex-basis: 100%; font-size: 12.5px; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.cdp-row.is-also .cdp-it b { font-weight: 400; font-style: italic; }
+.cdp-how, .cdp-many { font-size: 13.5px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cdp-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border: 1px solid var(--color-border-light); border-radius: 999px; font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+
+/* A row's fields unfold under it: a line under each value, no fill. */
+.cdp-fold { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding: 6px 8px 14px; }
+.cdp-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--color-text-muted); min-width: 0; }
+.cdp-f select, .cdp-f input { min-height: 32px; padding: 2px 0; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: transparent; color: var(--color-text-primary); font-size: 14px; max-width: 260px; }
+.cdp-f select:focus, .cdp-f input:focus { outline: none; border-bottom-color: var(--color-accent); box-shadow: 0 1px 0 var(--color-accent); }
+.cdp-num input { width: 72px; }
+.cdp-tiers { display: inline-flex; flex-wrap: wrap; gap: 12px; }
+.cdp-check { display: flex; align-items: flex-start; gap: 8px; flex-basis: 100%; font-size: 13.5px; color: var(--color-text-secondary); }
+.cdp-check input { margin-top: 3px; accent-color: var(--color-accent); }
+.cdp-fold-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex-basis: 100%; font-size: 13.5px; color: var(--color-text-secondary); }
+
+/* Quiet words: no border, the accent, underlined at 40%. */
+.cdp-word { padding: 2px 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.cdp-word:hover { text-decoration-color: currentColor; }
+.cdp-word:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 3px; }
+.cdp-word.is-bad { color: rgb(var(--color-bad-rgb)); }
+.cdp-acts { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 12px 0 4px; }
+.cdp-pick { padding: 4px 0 8px; }
+.cdp-pick ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cdp-pick li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.cdp-fine, .cdp-empty { margin: 6px 0 0; font-size: 13.5px; color: var(--color-text-muted); }
+.cdp-empty { padding: 10px 8px 0; color: var(--color-text-secondary); }
+.cdp-tail { max-width: 68ch; }
+.cdp-note { margin: 6px 0 0; font-size: 12.5px; color: var(--color-text-muted); }
+
+@media (max-width: 640px) {
+  .cdp-cols { display: none; }
+  .cdp-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .cdp-how { grid-column: 1; grid-row: 2; }
+  .cdp-many { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+}

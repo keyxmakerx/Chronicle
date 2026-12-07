@@ -38,3 +38,29 @@ func TestItemTypes(t *testing.T) {
 		t.Fatalf("ItemTypes = %+v, want types 2 and 3 in order", got)
 	}
 }
+
+// A sub-category of Items (a GM's "Maps" under Items, say) is listed with its
+// parent, so it must count as an item too; a sub-category of anything else
+// must not.
+func TestItemFamilyTypeIDs(t *testing.T) {
+	str := func(s string) *string { return &s }
+	id := func(n int) *int { return &n }
+	types := []EntityType{
+		{ID: 1, Slug: "character"},
+		{ID: 2, Slug: "item"},
+		{ID: 3, Slug: "maps", ParentTypeID: id(2)},
+		{ID: 4, Slug: "old-maps", ParentTypeID: id(3)},
+		{ID: 5, Slug: "npc", ParentTypeID: id(1)},
+		{ID: 6, Slug: "dnd5e-spell", PresetCategory: str("item")},
+	}
+	got := ItemFamilyTypeIDs(types)
+	want := []int{2, 3, 4, 6}
+	if len(got) != len(want) {
+		t.Fatalf("ItemFamilyTypeIDs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("ItemFamilyTypeIDs = %v, want %v", got, want)
+		}
+	}
+}

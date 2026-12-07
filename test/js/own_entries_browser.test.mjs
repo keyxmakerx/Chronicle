@@ -46,7 +46,7 @@ const html = (director, o = {}) => `<!doctype html><html${o.dark ? ' class="dark
 <script>window.Chronicle = { gmTerm: () => 'Director', register: (n, d) => document.querySelectorAll('[data-widget="' + n + '"]').forEach((el) => d.init(el)), escapeHtml: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) };</script>
 ${o.lib && o.scripts !== false ? pickerScripts : ''}<script src="/own_entry_editor.js"></script><script src="/own_entries.js"></script></body></html>`;
 
-async function open(t, { director = true, checkCount = 0, requests = [REQUEST], putStatus = 200, lib = false, pick = true, scripts = true, css = false, dark = false, width = 1100, entries = [], grants = [] } = {}) {
+async function open(t, { director = true, checkCount = 0, requests = [REQUEST], putStatus = 200, lib = false, pick = true, scripts = true, css = false, dark = false, width = 1100, entries = [], grants = [], plan = PLAN, campaignRows = false } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const pg = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: dark ? 'dark' : 'light' });
@@ -63,7 +63,7 @@ async function open(t, { director = true, checkCount = 0, requests = [REQUEST], 
     if (p === '/own_entries.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(join(root, 'internal/plugins/entities/static/css/own_entries.css')) });
     if (p === '/paper.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(join(root, 'static/css/paper.css')) });
     if (p === '/own_entries.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(join(root, 'internal/plugins/entities/static/js/own_entries.js')) });
-    if (p === C + '/characters/new/plan') return ok(PLAN);
+    if (p === C + '/characters/new/plan') return ok(plan);
     if (p === C + '/system-entries' && m === 'GET') return ok({ entries: store });
     if (p === C + '/system-entries' && m === 'POST') {
       const b = JSON.parse(req.postData());
@@ -89,7 +89,11 @@ async function open(t, { director = true, checkCount = 0, requests = [REQUEST], 
     if (p === C + '/system-entries/grants') return ok({ grants });
     if (p === C + '/members') return ok([{ user_id: 'u2', display_name: 'Pat Lee' }]);
     if (p === C + '/choice-requests') return ok({ requests, count: requests.length });
-    if (p === C + '/choice-rules/entries') return ok(RULES());
+    if (p === C + '/choice-rules/entries') {
+      const r = RULES();
+      if (campaignRows) store.forEach((e) => r.entries.push(entry(String(e.id), e.name, { source: 'campaign', entryId: e.id, slug: e.slug, summary: e.summary })));
+      return ok(r);
+    }
     if (p === C + '/choice-rules/check') {
       seen.check.push(JSON.parse(req.postData()));
       return ok({ count: checkCount, heroes: checkCount ? [{ heroId: 'e1', heroName: 'Tess', playerId: 'u2', playerName: 'Pat', fieldKey: 'class', value: 'Fury', kind: 'not_offered' }] : [] });
@@ -383,4 +387,193 @@ test('Card border: review picture of the Own entries page', { skip: skip || !pro
   await pg.locator(FIELD + ' .oed-k, ' + FIELD + ' .oe-k').first().evaluate((e) => e.scrollIntoView({ block: 'start' }));
     await pg.waitForTimeout(150);
   await pg.screenshot({ path: join(process.env.ROW_SHOTS, 'row-ownentries-360.png') });
+});
+
+// The level table of a homemade class: shown only where the creator step
+// carries one, folded one row per level, saved with the ids it was given.
+const LV_PLAN = { ...PLAN, steps: [{ ...PLAN.steps[0], levels: { max: 10 } }] };
+const LV_TABLE = () => [
+  { level: 1, gives: [{ id: 'g1abc123', kind: 'increase', stat: 'stamina', amount: 2 }, { id: 'g2abc123', kind: 'feature', name: 'Storm Surge', description: 'Wind.' }] },
+  { level: 3, gives: [{ id: 'g3abc123', kind: 'ability', ability: { name: 'Crackle', distance: 'Ranged 5', effect: 'Zap.' } }],
+    asks: [{ id: 'a1abc123', kind: 'skill', count: 1, from: ['Alertness', 'Lore'] },
+      { id: 'a2abc123', kind: 'feature', count: 1, options: [{ name: 'Thunderhead', description: 'Boom.' }, { name: 'Eye of the Gale' }] }] },
+];
+const lvEntries = (levels) => [{ id: 41, fieldKey: 'class', slug: 'stormcaller', name: 'Stormcaller', summary: 'Weather.', description: '<p>A storm on a leash.</p>', status: 'accepted', visibility: 'everyone', createdBy: 'u1', properties: { levels: levels || LV_TABLE() } }];
+const lvOpen = async (t, o = {}) => {
+  const r = await open(t, { css: true, plan: LV_PLAN, campaignRows: true, entries: lvEntries(o.levels), ...o });
+  await r.pg.waitForSelector('.hc-row[data-open="41"]', { timeout: 8000 });
+  await r.pg.click('.hc-row[data-open="41"]');
+  await r.pg.waitForSelector(POP + ' [data-k="name"]');
+  return r;
+};
+
+test('Levels: shown for a class step that carries a table, hidden for one that does not', { skip }, async (t) => {
+  const a = await lvOpen(t);
+  assert.equal(await a.pg.locator(POP + ' .oe-lvs__h').textContent(), 'Levels');
+  const b = await open(t, { css: true, campaignRows: true, entries: lvEntries() });
+  await b.pg.waitForSelector('.hc-row[data-open="41"]');
+  await b.pg.click('.hc-row[data-open="41"]');
+  await b.pg.waitForSelector(POP + ' [data-k="name"]');
+  assert.equal(await b.pg.locator(POP + ' .oe-lvs').count(), 0);
+  assert.deepEqual(a.seen.errors.concat(b.seen.errors), []);
+});
+
+test('Levels: one folded row per level, its line opens it, and it says what it gives and asks', { skip }, async (t) => {
+  const { pg } = await lvOpen(t);
+  const rows = pg.locator(POP + ' .oe-lv');
+  assert.equal(await rows.count(), 2);
+  const head = rows.nth(1).locator('.oe-lv__head');
+  assert.equal((await head.locator('.oe-lv__n').textContent()), 'Level 3');
+  assert.equal((await head.locator('.oe-lv__c').textContent()), '1 give · 2 choices');
+  assert.equal((await head.locator('.oe-lv__g').textContent()), 'Crackle');
+  assert.match(await head.locator('.oe-lv__a').textContent(), /Choose 1 skill; Choose 1 feature/);
+  assert.equal(await pg.locator(POP + ' .oe-lv__body').nth(1).isVisible(), false);
+  assert.equal(await head.getAttribute('aria-expanded'), 'false');
+  await head.click();
+  assert.equal(await head.getAttribute('aria-expanded'), 'true');
+  assert.equal(await pg.locator(POP + ' .oe-lv__body').nth(1).isVisible(), true);
+  assert.equal(await pg.locator(POP + ' .oe-lv__body:not([hidden]) :is([data-act="lvaddg"], [data-act="lvadda"])').count(), 2, 'one open row shows its two quiet words');
+  assert.equal(await pg.getByText('Add an extra').count(), 0, 'extras are not in this slice');
+});
+
+test('Levels: edit a give, add a choice, save: ids stay and the table is sent whole', { skip }, async (t) => {
+  const { pg, seen } = await lvOpen(t);
+  await pg.locator(POP + ' .oe-lv__head').first().click();
+  await pg.fill(POP + ' .oe-lv [data-lvf="name"]', 'Storm Surge II');
+  await pg.click(POP + ' .oe-lv [data-act="lvadda"]');
+  await pg.selectOption(POP + ' .oe-lv [data-lvf="akind"]', 'language');
+  await pg.fill(POP + ' .oe-lv [data-lvf="from"]', 'Aquan\nAuran');
+  assert.match(await pg.locator(POP + ' .oe-lv__head').first().textContent(), /Choose 1 language/);
+  await pg.click(POP + ' [data-act="save"]');
+  await pg.waitForFunction(() => document.querySelector('.oe-pop').hidden);
+  const levels = seen.entry[0].body.properties.levels;
+  assert.equal(seen.entry[0].method, 'PUT');
+  assert.deepEqual(levels[0].gives.map((g) => g.id), ['g1abc123', 'g2abc123']);
+  assert.equal(levels[0].gives[1].name, 'Storm Surge II');
+  assert.deepEqual(levels[0].asks, [{ kind: 'language', count: 1, from: ['Aquan', 'Auran'] }]);
+  assert.deepEqual(levels[1], LV_TABLE()[1]);
+});
+
+test('Levels: an increase picks one of the sheet\'s numbers; an older table\'s unknown stat is shown, blocks Save, and is fixed by a pick', { skip }, async (t) => {
+  const plan = { ...PLAN, steps: [{ ...PLAN.steps[0], levels: { max: 10, stats: [{ key: 'stamina_max', label: 'Max Stamina' }, { key: 'might', label: 'Might' }] } }] };
+  const { pg, seen } = await lvOpen(t, { plan });
+  // The stored table raises "stamina", which this sheet does not hold.
+  assert.match(await pg.textContent(POP + ' .oe-problems'), /Level 1: the sheet has no number called “stamina”\. Pick the number to raise\./);
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), true);
+  await pg.locator(POP + ' .oe-lv__head').first().click();
+  const pick = pg.locator(POP + ' .oe-lv select[data-lvf="stat"]');
+  assert.equal(await pg.locator(POP + ' .oe-lv input[data-lvf="stat"]').count(), 0, 'no free text where the sheet names its numbers');
+  assert.deepEqual(await pick.locator('option').allTextContents(), ['Pick a number', 'Stamina (not on the sheet)', 'Max Stamina', 'Might']);
+  assert.equal(await pick.inputValue(), 'stamina');
+  await pick.selectOption('stamina_max');
+  assert.match(await pg.locator(POP + ' .oe-lv__head').first().textContent(), /\+2 Max Stamina/);
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), false);
+  await pg.click(POP + ' [data-act="save"]');
+  await pg.waitForFunction(() => document.querySelector('.oe-pop').hidden);
+  assert.deepEqual(seen.entry[0].body.properties.levels[0].gives[0], { id: 'g1abc123', kind: 'increase', stat: 'stamina_max', amount: 2 });
+  assert.deepEqual(seen.errors, []);
+});
+
+test('Levels: a word the rules do not have is named under its list, and only where the system lists its own', { skip }, async (t) => {
+  const plan = { ...PLAN, steps: [{ ...PLAN.steps[0], levels: { max: 10, known: { skill: ['Alertness', 'Pick Lock'] } } }] };
+  const { pg, seen } = await lvOpen(t, { plan });
+  await pg.locator(POP + ' .oe-lv__head').nth(1).click();
+  const note = pg.locator(POP + ' .oe-lv [data-lvnote]').first();
+  assert.equal(await note.textContent(), 'Not in the rules: Lore. Added to the hero by name only.');
+  const box = pg.locator(POP + ' .oe-lv [data-lvf="from"]').first();
+  await box.fill('alertness\npick-lock');
+  assert.equal(await note.textContent(), '');
+  assert.equal(await note.isVisible(), false, 'an empty note takes no room');
+  await box.fill('Alertness\nBasket Weaving\nSwim');
+  assert.equal(await note.textContent(), 'Not in the rules: Basket Weaving, Swim. Added to the hero by name only.');
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), false, 'a homemade word is allowed');
+  // No list for this kind: nothing is said.
+  await pg.click(POP + ' .oe-lv__body:not([hidden]) [data-act="lvadda"]');
+  const asks = pg.locator(POP + ' .oe-lv__body:not([hidden]) [data-lvf="akind"]');
+  await asks.last().selectOption('perk');
+  await pg.locator(POP + ' .oe-lv__body:not([hidden]) [data-lvf="from"]').last().fill('Night Owl');
+  assert.equal(await pg.locator(POP + ' .oe-lv__body:not([hidden]) [data-lvnote]').last().textContent(), '');
+  assert.deepEqual(seen.errors, []);
+});
+
+test('Levels: a missing name or too big a count blocks Save and says why', { skip }, async (t) => {
+  const { pg } = await lvOpen(t);
+  await pg.locator(POP + ' .oe-lv__head').first().click();
+  await pg.fill(POP + ' .oe-lv [data-lvf="name"]', '');
+  assert.match(await pg.textContent(POP + ' .oe-problems'), /Level 1: a feature it gives needs a name\./);
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), true);
+  await pg.fill(POP + ' .oe-lv [data-lvf="name"]', 'Storm Surge');
+  await pg.locator(POP + ' .oe-lv__head').nth(1).click();
+  await pg.selectOption(POP + ' .oe-lv:nth-child(2) [data-lvf="count"]', '3');
+  assert.match(await pg.textContent(POP + ' .oe-problems'), /Level 3: it asks for 3 but offers only 2\./);
+  assert.equal(await pg.locator(POP + ' [data-act="save"]').isDisabled(), true);
+});
+
+test('Levels: add a level takes the next free number; removing a row with content asks first', { skip }, async (t) => {
+  const { pg } = await lvOpen(t);
+  await pg.click(POP + ' [data-act="lvadd"]');
+  assert.equal(await pg.locator(POP + ' .oe-lv').count(), 3);
+  assert.equal(await pg.locator(POP + ' .oe-lv:nth-child(2) [data-lvf="level"]').inputValue(), '2', 'sorted between 1 and 3');
+  assert.equal(await pg.evaluate(() => document.activeElement.getAttribute('data-lvf')), 'level');
+  // An empty row goes at once.
+  await pg.click(POP + ' .oe-lv:nth-child(2) [data-act="lvrm"]');
+  assert.equal(await pg.locator(POP + ' .oe-lv').count(), 2);
+  // A row that holds something asks.
+  await pg.click(POP + ' .oe-lv:nth-child(1) [data-act="lvrm"]');
+  assert.match(await pg.textContent(POP + ' .oe-lv__confirm'), /Remove level 1 and what it holds\?/);
+  assert.equal(await pg.locator(POP + ' .oe-lv').count(), 2, 'not removed yet');
+  await pg.click(POP + ' [data-act="lvkeep"]');
+  assert.equal(await pg.locator(POP + ' .oe-lv').count(), 2);
+  await pg.click(POP + ' .oe-lv:nth-child(1) [data-act="lvrm"]');
+  await pg.click(POP + ' [data-act="lvrmyes"]');
+  assert.equal(await pg.locator(POP + ' .oe-lv').count(), 1);
+});
+
+test('Levels: an ability give uses the ability form, and its keywords stay its own', { skip }, async (t) => {
+  const { pg, seen } = await lvOpen(t);
+  await pg.locator(POP + ' .oe-lv__head').nth(1).click();
+  const kw = pg.locator(POP + ' .oe-lv [data-abpool="lv"][data-abkw]');
+  await kw.fill('Magic');
+  await kw.press('Enter');
+  assert.equal(await pg.locator(POP + ' .oe-lv .oab-chip').count(), 1);
+  await pg.fill(POP + ' .oe-lv [data-abpool="lv"][data-part="name"]', 'Crackle II');
+  assert.equal(await pg.locator(POP + ' .oe-lv__g').nth(1).textContent(), 'Crackle II');
+  await pg.click(POP + ' [data-act="save"]');
+  await pg.waitForFunction(() => document.querySelector('.oe-pop').hidden);
+  const g = seen.entry[0].body.properties.levels[1].gives[0];
+  assert.deepEqual([g.id, g.ability.name, g.ability.keywords], ['g3abc123', 'Crackle II', ['Magic']]);
+});
+
+test('Levels: on a 320px phone it is one column, nothing scrolls sideways and controls are 44px', { skip }, async (t) => {
+  const { pg } = await lvOpen(t, { width: 320 });
+  await pg.locator(POP + ' .oe-lv__head').nth(1).click();
+  const m = await pg.evaluate(() => {
+    const sec = document.querySelector('.oe-lvs'), body = document.querySelector('.oe-pop__body');
+    const small = Array.from(sec.querySelectorAll('.oe-lv:nth-child(2) input, .oe-lv:nth-child(2) select, .oe-lv__head, .oe-lv .oe-rm, .oe-lv__add .oe-link'))
+      .filter((e) => e.offsetParent && e.getBoundingClientRect().height < 43.5).map((e) => e.outerHTML.slice(0, 90) + ' ' + e.getBoundingClientRect().height);
+    return { wide: body.scrollWidth - body.clientWidth, secWide: sec.scrollWidth - sec.clientWidth, cols: getComputedStyle(document.querySelector('.oe-lv__head')).gridTemplateColumns.split(' ').length, small };
+  });
+  assert.equal(m.wide <= 0, true, 'drawer body scrolls sideways by ' + m.wide);
+  assert.equal(m.secWide <= 0, true);
+  assert.equal(m.cols, 1);
+  assert.deepEqual(m.small, []);
+});
+
+test('Levels: html[data-motion="off"] opens a row with no animation', { skip }, async (t) => {
+  const { pg } = await lvOpen(t);
+  await pg.evaluate(() => document.documentElement.setAttribute('data-motion', 'off'));
+  await pg.locator(POP + ' .oe-lv__head').first().click();
+  assert.equal(await pg.evaluate(() => getComputedStyle(document.querySelector('.oe-lv.is-open .oe-lv__body')).animationName), 'none');
+});
+
+test('Levels: review pictures', { skip: skip || !process.env.LV_SHOTS }, async (t) => {
+  for (const [name, o] of [['desktop-dark', { dark: true, width: 1400 }], ['phone-light', { dark: false, width: 390 }]]) {
+    const { pg } = await lvOpen(t, o);
+    await pg.locator(POP + ' .oe-lv__head').nth(1).click();
+    await pg.waitForTimeout(400);
+    await pg.locator(POP + ' .oe-lvs').scrollIntoViewIfNeeded();
+    await pg.locator(POP + ' .oe-lvs').screenshot({ path: join(process.env.LV_SHOTS, 'levels-' + name + '.png') });
+    await pg.locator(POP + ' .oe-lv__head').nth(1).click();
+    await pg.locator(POP + ' .oe-lvs').screenshot({ path: join(process.env.LV_SHOTS, 'levels-' + name + '-folded.png') });
+  }
 });

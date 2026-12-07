@@ -312,6 +312,26 @@ type ExportCalendarMoon struct {
 	PhaseMode  string                   `json:"phase_mode,omitempty"`
 	StateNames map[string]string        `json:"state_names,omitempty"`
 	Marks      []ExportCalendarMoonMark `json:"marks,omitempty"`
+	// Reveals are the days a hidden moon is shown to players. Additive: an
+	// older backup has none, so its hidden moons stay hidden.
+	Reveals []ExportCalendarMoonReveal `json:"reveals,omitempty"`
+}
+
+// ExportCalendarMoonReveal is one lifting of a hidden moon: a days range, or
+// an event named by its Ref in the same backup (an event is re-created with a
+// new id, so its old id means nothing on import).
+type ExportCalendarMoonReveal struct {
+	Kind     string              `json:"kind"`
+	Start    *ExportCalendarDate `json:"start,omitempty"`
+	End      *ExportCalendarDate `json:"end,omitempty"`
+	EventRef string              `json:"event_ref,omitempty"`
+}
+
+// ExportCalendarDate is one calendar day.
+type ExportCalendarDate struct {
+	Year  int `json:"year"`
+	Month int `json:"month"`
+	Day   int `json:"day"`
 }
 
 // ExportCalendarMoonMark is one day a hand-set moon was set to a state, and
@@ -677,24 +697,27 @@ type ExportEventConnection struct {
 
 // ExportSession captures a game session.
 type ExportSession struct {
-	Name               string                `json:"name"`
-	Summary            *string               `json:"summary,omitempty"`
-	Notes              *string               `json:"notes,omitempty"`
-	NotesHTML          *string               `json:"notes_html,omitempty"`
-	Recap              *string               `json:"recap,omitempty"`
-	RecapHTML          *string               `json:"recap_html,omitempty"`
-	ScheduledDate      *string               `json:"scheduled_date,omitempty"`
-	ScheduledTime      *string               `json:"scheduled_time,omitempty"`
-	CalendarYear       *int                  `json:"calendar_year,omitempty"`
-	CalendarMonth      *int                  `json:"calendar_month,omitempty"`
-	CalendarDay        *int                  `json:"calendar_day,omitempty"`
-	Status             string                `json:"status"`
-	IsRecurring        bool                  `json:"is_recurring"`
-	RecurrenceType     *string               `json:"recurrence_type,omitempty"`
-	RecurrenceInterval int                   `json:"recurrence_interval,omitempty"`
-	SortOrder          int                   `json:"sort_order"`
-	Entities           []ExportSessionEntity `json:"entities,omitempty"`
-	Attendees          []ExportAttendee      `json:"attendees,omitempty"`
+	Name               string  `json:"name"`
+	Summary            *string `json:"summary,omitempty"`
+	Notes              *string `json:"notes,omitempty"`
+	NotesHTML          *string `json:"notes_html,omitempty"`
+	Recap              *string `json:"recap,omitempty"`
+	RecapHTML          *string `json:"recap_html,omitempty"`
+	ScheduledDate      *string `json:"scheduled_date,omitempty"`
+	ScheduledTime      *string `json:"scheduled_time,omitempty"`
+	CalendarYear       *int    `json:"calendar_year,omitempty"`
+	CalendarMonth      *int    `json:"calendar_month,omitempty"`
+	CalendarDay        *int    `json:"calendar_day,omitempty"`
+	Status             string  `json:"status"`
+	IsRecurring        bool    `json:"is_recurring"`
+	RecurrenceType     *string `json:"recurrence_type,omitempty"`
+	RecurrenceInterval int     `json:"recurrence_interval,omitempty"`
+	// RecurrenceDayOfMonth is a monthly series' own day of the month, which
+	// differs from ScheduledDate's day when the night falls in a short month.
+	RecurrenceDayOfMonth *int                  `json:"recurrence_day_of_month,omitempty"`
+	SortOrder            int                   `json:"sort_order"`
+	Entities             []ExportSessionEntity `json:"entities,omitempty"`
+	Attendees            []ExportAttendee      `json:"attendees,omitempty"`
 }
 
 // ExportSessionEntity captures an entity linked to a session.

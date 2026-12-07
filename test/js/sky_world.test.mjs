@@ -242,3 +242,13 @@ test('sunHue: an exact colour wins over the kind, a broken one does not', () => 
   assert.equal(SW.sunHue({ kind: 'red', color: 'red;x:y' }).hex, SW.sunHue({ kind: 'red' }).hex);
   assert.equal(SW.sunHue({ kind: 'yellow', color: '#3366ff' }).hex, '#3366ff');
 });
+
+// The sky's day counter matches the calendar's before year 1: AbsoluteDay,
+// leap days included, one day at a time through year 0.
+test('dayIndex counts leap days before year 1', () => {
+  // Year -4 and year 0 are leap years here.
+  assert.equal(SW.dayIndex(CAL, -4, 3, 1), SW.dayIndex(CAL, -4, 2, 29) + 1);
+  assert.equal(SW.dayIndex(CAL, 0, 3, 1), SW.dayIndex(CAL, 0, 2, 29) + 1);
+  assert.equal(SW.dayIndex(CAL, 0, 1, 1), SW.dayIndex(CAL, -1, 3, 31) + 1);
+  assert.equal(SW.dayIndex(CAL, 1, 1, 1), SW.dayIndex(CAL, 0, 3, 31) + 1);
+});

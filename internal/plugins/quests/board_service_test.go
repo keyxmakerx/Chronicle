@@ -771,3 +771,99 @@ func TestPickerLeavesOutMapsNotGiven(t *testing.T) {
 		t.Fatalf("DM picker = %+v %v, want both maps", got, err)
 	}
 }
+
+// A category's boards carry the places with boards, gated per viewer exactly
+// as each place's own view is; a page's boards carry none.
+func TestCategoryViewListsPlacesTheViewerMayOpen(t *testing.T) {
+	e := newBoardEnv()
+	ctx := context.Background()
+	for _, h := range []Home{pageHome, PageHome("page-secret")} {
+		if _, err := e.svc.CreateBoard(ctx, camp, h, dm, "Board", WhoDM); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.svc.CreateBoard(ctx, other, PageHome("tavern2"), dm, "Board", WhoDM); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		v    Viewer
+		want string
+	}{
+		{"dm sees every place", dm, "Hidden Villain,Tavern"},
+		{"player loses the hidden place", PlainPlayer(), "Tavern"},
+		{"guest loses the hidden place", guest, "Tavern"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := e.svc.View(ctx, camp, TypeHome(catType), tt.v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(out.Boards) != 0 {
+				t.Fatalf("category has no boards of its own, got %d", len(out.Boards))
+			}
+			var got []string
+			for _, p := range out.Places {
+				got = append(got, p.Name)
+			}
+			if s := strings.Join(got, ","); s != tt.want {
+				t.Errorf("places = %q want %q", s, tt.want)
+			}
+		})
+	}
+	page, err := e.svc.View(ctx, camp, pageHome, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Places != nil {
+		t.Errorf("a page's boards should carry no places, got %+v", page.Places)
+	}
+}
+
+// The DM is told which notices and page pins players can't see because the
+// page is hidden; players are never told, and never get the hidden ones.
+func TestDMSeesWhatIsHiddenFromPlayers(t *testing.T) {
+	e := newBoardEnv()
+	ctx := context.Background()
+	b := e.board(t, WhoDM)
+	for _, in := range []ItemInput{
+		{Kind: KindNotice, RefID: "q1"}, {Kind: KindNotice, RefID: "q-secret"},
+		{Kind: KindPage, RefID: "page-ok"}, {Kind: KindPage, RefID: "page-secret"},
+	} {
+		if _, err := e.svc.CreateItem(ctx, camp, pageHome, b, dm, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unseen := func(v Viewer) map[string]string {
+		out, err := e.svc.View(ctx, camp, pageHome, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, it := range out.Boards[0].Items {
+			ref := it.QuestID + it.EntityID
+			if it.Concealed {
+				ref = "concealed"
+			}
+			got[ref] = it.Unseen
+		}
+		return got
+	}
+	dmGot := unseen(dm)
+	want := map[string]string{"q1": "", "q-secret": "page", "page-ok": "", "page-secret": "page"}
+	for ref, w := range want {
+		if g, ok := dmGot[ref]; !ok || g != w {
+			t.Errorf("dm %s: unseen=%q present=%v, want %q", ref, g, ok, w)
+		}
+	}
+	plGot := unseen(PlainPlayer())
+	if _, ok := plGot["q-secret"]; ok {
+		t.Error("player got the hidden quest's notice")
+	}
+	for ref, g := range plGot {
+		if g != "" {
+			t.Errorf("player told %s is unseen (%q)", ref, g)
+		}
+	}
+}

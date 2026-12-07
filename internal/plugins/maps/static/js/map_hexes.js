@@ -93,6 +93,7 @@
   // How long the old art takes to fade into the new, and how long painting
   // waits for more strokes before it saves.
   var FX_MS = 480;
+  var FILL_CHUNK = 16;      // the Simple terrain is drawn in blocks this many hexes across, so an edit rebuilds one block
   var FLUSH_MS = 250;
   var TEXT_FLUSH_MS = 700;
   // How long a new trip line eases in, and the stagger between its hexes.
@@ -114,6 +115,28 @@
       cols: Math.min(MAX_HEX_AXIS, Math.ceil(mapW / w) + 1),
       rows: Math.min(MAX_HEX_AXIS, Math.ceil((mapH + r) / (1.5 * r)))
     };
+  }
+
+  // gridSizeFor is the grid size that fits about n hexes across.
+  function gridSizeFor(n) { return Math.round(2000 / (SQRT3 * n)); }
+
+  // acrossFor is how many hexes across a grid size gives, to the nearest one;
+  // a Size step's own grid size reads as that step, since rounding the grid
+  // size to a whole number can tip the small hexes one over.
+  function acrossFor(size) {
+    for (var i = 0; i < SIZE_STEPS.length; i++) if (gridSizeFor(SIZE_STEPS[i]) === size) return SIZE_STEPS[i];
+    return size > 0 ? Math.round(2000 / (SQRT3 * size)) : 0;
+  }
+
+  // sizeStepFor is the Size step nearest a stored grid size, so a size set
+  // in the settings sheet still puts the slider somewhere sensible.
+  function sizeStepFor(size) {
+    var best = 0, bestD = Infinity, n = acrossFor(size);
+    for (var i = 0; i < SIZE_STEPS.length; i++) {
+      var d = Math.abs(SIZE_STEPS[i] - n);
+      if (d < bestD) { best = i; bestD = d; }
+    }
+    return best;
   }
 
   // The width a pinned field is built at. grid.size is measured as if the
@@ -584,6 +607,11 @@
   var DEFAULT_MILES_PER_DAY = 24;
   // The server's bounds on both travel figures (MinTravelMiles..MaxTravelMiles in hex.go).
   var MAX_TRAVEL_MILES = 1000;
+  // The Hexes tool's Size steps, as hexes across the map or picture, largest
+  // hexes first. A hex is SQRT3/2 of the grid size wide (out of 1000), so
+  // each step's grid size is 1000 / (count * SQRT3 / 2), rounded; all stay
+  // inside the settings sheet's 10 to 300 range.
+  var SIZE_STEPS = [10, 12, 15, 20, 25, 30, 40, 50, 60, 80];
   var TRIP_UNEXPLORED = 'unexplored land';
   var TRIP_OPEN = 'open country';
   var TRIP_KINDS = 3;
@@ -739,7 +767,8 @@
       STAMPS: STAMPS, STAMP_KEY: STAMP_KEY, SPIRAL: SPIRAL, FAMILIES: FAMILIES, LINES: LINES, stampCells: stampCells, around: around,
       sideNeighbor: sideNeighbor, sideToward: sideToward, oppositeSide: oppositeSide, lineValue: lineValue,
       lineDraw: lineDraw, lineRubOut: lineRubOut, hexChangeable: hexChangeable, linePath: linePath, roadLine: roadLine, floodSame: floodSame, FILL_MAX: FILL_MAX,
-      UNDO_MAX: UNDO_MAX, pushStep: pushStep
+      UNDO_MAX: UNDO_MAX, pushStep: pushStep,
+      SIZE_STEPS: SIZE_STEPS, gridSizeFor: gridSizeFor, acrossFor: acrossFor, sizeStepFor: sizeStepFor
     };
   }
   if (typeof window === 'undefined') return;
@@ -766,6 +795,8 @@
     var layerOn = false;      // grid type is hex and the field is small enough to draw
     var active = false;       // the Hexes tool is the current tool
     var mode = 'look';
+    var sizing = false;       // the Size slider is moving; the panel holds still
+    var sizeSaving = false, sizeAgain = false, sizeTimer = null;
     var paintTerrain = 'forest';
     var geo = null;
     var layout = null;        // { geo, xf }: where the field sits on the map
@@ -791,6 +822,11 @@
     var saving = Promise.resolve();
     var overlay = null;
     var gFills, gLines, gTop, gHover, hoverPath, hoverGhost, defs;
+    var gChunks, gLineArt, gFx;   // inside gFills: the Simple terrain, the lines over it, the hexes cross-fading
+    var fillMode = null, fillDefs = null, fillLines = null;   // the art style and geometry, defs and lines those groups were last built from
+    var fillChunks = {};      // block key -> { el, sig }: the Simple terrain of one block of the field
+    var fxNodes = {};         // "col,row" -> { el, sig, wait }: a cross-fading hex's node
+    var topShown = null;      // what the top group (names, trip, selection) was last built from
     var dragDisabled = false;
     var stroke = null;        // { last: {col,row} } while the pointer is down in Paint mode
     var canWrite = !!ctx.canPaintHexes;
@@ -910,6 +946,15 @@
 
     // renderTrip draws the planned hexes and the dashed line through their
     // centres into the top group, easing in when the destination is new.
+    // tripKey names the trip line renderTrip would draw now, so the top group
+    // is rebuilt when it changes. render() shadows mode with the art style,
+    // so this reads the tool mode here.
+    function tripKey() {
+      if (!active || mode !== 'trip') return '';
+      var line = tripLine();
+      return line.length < 2 ? '' : line.map(function (h) { return h.col + ',' + h.row; }).join(';');
+    }
+
     function renderTrip() {
       if (!active || mode !== 'trip') return;
       var line = tripLine();
@@ -954,6 +999,16 @@
       var svg = svgEl('svg', { xmlns: NS, viewBox: '0 0 ' + mapW + ' ' + mapH, preserveAspectRatio: 'none' });
       defs = svgEl('defs');
       gFills = svgEl('g');
+      gChunks = svgEl('g');
+      gLineArt = svgEl('g');
+      gFx = svgEl('g');
+      gFills.appendChild(gChunks);
+      gFills.appendChild(gLineArt);
+      gFills.appendChild(gFx);
+      fillMode = fillDefs = fillLines = null;
+      fillChunks = {};
+      fxNodes = {};
+      topShown = null;
       gLines = svgEl('g');
       gTop = svgEl('g');
       gHover = svgEl('g');
@@ -1162,10 +1217,13 @@
         return;
       }
       ensureArtCanvas();
+      // Edits that land while a whole-canvas redraw is under way wait for it:
+      // the redraw may already have passed their rows, so their blocks are
+      // painted over it once it is whole. Starting the redraw again instead
+      // would never let it finish while a stroke goes on over a large field.
+      if (artPass && !artFull && artView) return;
       var dirty = Object.keys(artDirty);
       artDirty = {};
-      // The pass under way would draw an edited hex from before the edit.
-      if (artPass && dirty.length) artFull = true;
       if (artFull || !artView) {
         artFull = false;
         cancelPass();
@@ -1270,7 +1328,7 @@
       passMs = p.busy;
       p.done();
       // Tiles that finished while this pass ran are drawn by the next one.
-      if (artAgain) { artAgain = false; scheduleArt(true); }
+      if (artAgain) { artAgain = false; scheduleArt(true); } else if (Object.keys(artDirty).length) scheduleArt(false);
     }
 
     // startPaint prepares a redraw of every hex whose art reaches the canvas
@@ -1528,46 +1586,127 @@
     map.on('moveend resize viewreset', onArtView);
     map.on('zoomanim', onZoomAnim);
 
+    // fillDrop empties the fill groups, for a change of art style or geometry.
+    function fillDrop() {
+      fillDefs = fillLines = null;
+      fillChunks = {};
+      fxNodes = {};
+      gChunks.textContent = '';
+      gLineArt.textContent = '';
+      gFx.textContent = '';
+    }
+
+    // renderChunks draws the Simple terrain block by block: each block holds a
+    // tint and an icon path per terrain in it, and only a block whose hexes
+    // changed is rebuilt. Hexes never overlap and the icon patterns are laid
+    // out in field units, so splitting a terrain across blocks looks the same.
+    function renderChunks(chunks) {
+      var ck, seen = {};
+      for (ck in chunks) {
+        var list = chunks[ck], sig = '', i;
+        for (i = 0; i < list.length; i++) sig += list[i].col + ',' + list[i].row + list[i].terrain + ';';
+        seen[ck] = true;
+        var node = fillChunks[ck];
+        if (node && node.sig === sig) continue;
+        if (!node) { node = fillChunks[ck] = { el: svgEl('g'), sig: '' }; gChunks.appendChild(node.el); }
+        node.sig = sig;
+        var by = {}, f = '';
+        for (i = 0; i < list.length; i++) (by[list[i].terrain] = by[list[i].terrain] || []).push(list[i]);
+        TERRAINS.forEach(function (t) {
+          if (!by[t[0]]) return;
+          var p = cellsPath(geo, by[t[0]]);
+          f += '<path d="' + p + '" fill="' + t[2] + '" fill-opacity=".4"/><path d="' + p + '" fill="url(#' + uid + t[0] + ')"/>';
+        });
+        node.el.innerHTML = f;
+      }
+      for (ck in fillChunks) {
+        if (seen[ck]) continue;
+        gChunks.removeChild(fillChunks[ck].el);
+        delete fillChunks[ck];
+      }
+    }
+
+    // renderFx keeps one node per hex in transition, so its fade plays once
+    // from when it was painted. A Realistic hex whose tile was not ready shows
+    // a stand-in and is drawn again at the next render.
+    function renderFx(mode) {
+      var k, seen = {};
+      for (k in fx) {
+        var e = fx[k], cc = cells[k];
+        if (!cc) continue;
+        seen[k] = true;
+        var sig = e.prev + '|' + e.prevPiece + '|' + e.next + '|' + e.nextPiece + '|' + e.t;
+        var node = fxNodes[k];
+        if (node && node.sig === sig && !node.wait) continue;
+        if (!node) { node = fxNodes[k] = { el: svgEl('g'), sig: '', wait: false }; gFx.appendChild(node.el); }
+        var ct = center(geo, cc.col, cc.row), out = '', inn = '';
+        if (e.prev && e.prev !== 'road') out = fxArt(e.prev, e.prevPiece, k, ct[0], ct[1], geo.r, mode);
+        if (e.next && e.next !== 'road') inn = fxArt(e.next, e.nextPiece, k, ct[0], ct[1], geo.r, mode);
+        var wait = mode === 'real' && ((out && out.indexOf('<image') < 0) || (inn && inn.indexOf('<image') < 0));
+        var m = (out ? '<g class="mp-hx-out">' + out + '</g>' : '') + (inn ? '<g class="mp-hx-in">' + inn + '</g>' : '');
+        if (node.sig !== sig || m !== node.markup) { node.el.innerHTML = m; node.markup = m; }
+        node.sig = sig;
+        node.wait = wait;
+      }
+      for (k in fxNodes) {
+        if (seen[k]) continue;
+        gFx.removeChild(fxNodes[k].el);
+        delete fxNodes[k];
+      }
+    }
+
     function render() {
       renderPending = false;
       if (!overlay) return;
       var mode = artMode();
-      var byTerrain = {}, nameCells = [], k;
+      var nameCells = [], roads = [], terrains = {}, chunks = {}, lineKey = '', k, c;
+      // One walk over the cells sorts them into what each part of the layer
+      // needs; the parts below then rebuild only where their input changed,
+      // so a stroke on a large field costs the hexes it touches, not the field.
       for (k in cells) {
-        var c = cells[k];
-        if (c.terrain && !fx[k]) (byTerrain[c.terrain] = byTerrain[c.terrain] || []).push(c);
+        c = cells[k];
+        if (c.terrain && !fx[k]) {
+          if (c.terrain === 'road') { roads.push(c); lineKey += 'R' + k; } else if (mode === 'simple') {
+            var ck = Math.floor(c.col / FILL_CHUNK) + ',' + Math.floor(c.row / FILL_CHUNK);
+            (chunks[ck] = chunks[ck] || []).push(c);
+            terrains[c.terrain] = true;
+          }
+        }
+        if (c.road != null || c.river != null || c.trail != null) lineKey += k + ':' + c.road + ',' + c.river + ',' + c.trail + ';';
         if (c.name) nameCells.push(c);
       }
-      var d = '', f = '', kk0 = geo.r / 26;
-      // Simple art is SVG, one path per terrain; Detailed and Realistic are on
-      // the art canvas below (drawArt).
+      var d = '', kk0 = geo.r / 26;
+      var fk = mode + '|' + geo.r + '|' + geo.ox + '|' + geo.oy;
+      if (fk !== fillMode) { fillMode = fk; fillDrop(); }
+      // Simple art is SVG, one path per terrain in each block of the field;
+      // Detailed and Realistic are on the art canvas below (drawArt).
       if (mode === 'simple') {
-        TERRAINS.forEach(function (t) {
-          var list = byTerrain[t[0]];
-          if (!list || t[0] === 'road') return;
-          d += iconPattern(t[0]);
-          var p = cellsPath(geo, list);
-          f += '<path d="' + p + '" fill="' + t[2] + '" fill-opacity=".4"/><path d="' + p + '" fill="url(#' + uid + t[0] + ')"/>';
-        });
+        TERRAINS.forEach(function (t) { if (terrains[t[0]]) d += iconPattern(t[0]); });
+        renderChunks(chunks);
       } else if (mode === 'detailed') {
         d += HA.detailedDefs(uid);
       }
+      if (d !== fillDefs) { fillDefs = d; defs.innerHTML = d; }
       // Lines are drawn over the terrain, with the stroke of the chosen art.
-      f += linesMarkup(mode, kk0);
-      if (byTerrain.road) f += roadMarkup(roadPath(geo, byTerrain.road), mode, kk0);
-      // Hexes in transition: the old art fades out as the new fades in.
-      for (k in fx) {
-        var e = fx[k], cc = cells[k];
-        if (!cc) continue;
-        var ct = center(geo, cc.col, cc.row);
-        if (e.prev && e.prev !== 'road') f += '<g class="mp-hx-out">' + fxArt(e.prev, e.prevPiece, k, ct[0], ct[1], geo.r, mode) + '</g>';
-        if (e.next && e.next !== 'road') f += '<g class="mp-hx-in">' + fxArt(e.next, e.nextPiece, k, ct[0], ct[1], geo.r, mode) + '</g>';
+      lineKey += '|' + kk0;
+      if (lineKey !== fillLines) {
+        fillLines = lineKey;
+        gLineArt.innerHTML = linesMarkup(mode, kk0) + (roads.length ? roadMarkup(roadPath(geo, roads), mode, kk0) : '');
       }
-      defs.innerHTML = d;
-      gFills.innerHTML = f;
+      renderFx(mode);
 
       // The top group is rebuilt from DOM nodes, never from strings, because
-      // hex names are typed by people.
+      // hex names are typed by people, and only when what it shows changed:
+      // putting nodes into the page makes the browser restyle all of it, which
+      // on a large field costs more than the frame has.
+      var topKey = fk + '|' + (selected && active ? selected : '') + '|' + tripKey();
+      nameCells.forEach(function (c2) { topKey += '|' + c2.col + ',' + c2.row + ':' + c2.name; });
+      if (topKey !== topShown) { topShown = topKey; renderTop(nameCells); }
+      if (hatchDirty) renderHatch();
+      renderParty();
+    }
+
+    function renderTop(nameCells) {
       while (gTop.firstChild) gTop.removeChild(gTop.firstChild);
       var kk = geo.r / 26;
       nameCells.forEach(function (c2) {
@@ -1591,8 +1730,6 @@
           'stroke-width': '3', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke'
         }));
       }
-      if (hatchDirty) renderHatch();
-      renderParty();
     }
 
     // ---- Fog: what is unexplored, and how each kind of viewer sees it ----
@@ -2392,8 +2529,11 @@
       return a.classList.contains('mp-hx-x') ? '.mp-hx-x' : null;
     }
 
+    // sizeWords says what a grid size means on this map.
+    function sizeWords(size) { return 'About ' + acrossFor(size) + ' across'; }
+
     function renderPanel() {
-      if (!panel) return;
+      if (!panel || sizing) return;
       if (!active || !layerOn) { panel.hidden = true; return; }
       var again = focusToken();
       var ms = modes();
@@ -2480,6 +2620,14 @@
       // Taking the hexes off is the owner's, like turning them on; the
       // map settings sheet's Grid row does the same thing less visibly.
       var cover = ctx.hexCover;
+      // Size is the owner's, like taking the hexes off: ten steps that
+      // re-lay the hexes live and save when the slider is let go.
+      if (cover && cover.canResize && cover.canResize()) {
+        var gs = cover.size();
+        h += '<div class="mp-hx-foot mp-hx-size"><label for="mp-hx-size">Hex size</label>' +
+          '<input type="range" id="mp-hx-size" min="0" max="' + (SIZE_STEPS.length - 1) + '" step="1" value="' + sizeStepFor(gs) + '" aria-valuetext="' + sizeWords(gs) + '">' +
+          '<span id="mp-hx-sizeout" aria-hidden="true">' + sizeWords(gs) + '</span></div>';
+      }
       if (cover && cover.canTakeOff()) h += '<div class="mp-hx-foot"><button type="button" class="mp-hx-off" id="mp-hx-off"><svg class="mp-hexico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 4l16 16"/></svg>Take the hexes off</button></div>';
       panel.innerHTML = h;
       panel.hidden = false;
@@ -2554,6 +2702,42 @@
       if (reset) reset.onclick = resetFog;
       var off = document.getElementById('mp-hx-off');
       if (off) off.onclick = function () { flush(); cover.takeOff(); };
+      var sz = document.getElementById('mp-hx-size');
+      if (sz) {
+        // The size the slider started from: let go on the step it started
+        // on, it keeps that size even when the map settings set one between
+        // steps.
+        var startStep = +sz.value, startSize = cover.size();
+        var sizeAt = function () { return +sz.value === startStep ? startSize : gridSizeFor(SIZE_STEPS[+sz.value]); };
+        // The re-lay redraws the panel; while the slider moves that would
+        // drop the drag, so only its words change until it is let go.
+        sz.oninput = function () {
+          var size = sizeAt();
+          sizing = true;
+          clearTimeout(sizeTimer);
+          var out = document.getElementById('mp-hx-sizeout');
+          if (out) out.textContent = sizeWords(size);
+          sz.setAttribute('aria-valuetext', sizeWords(size));
+          flush();
+          cover.previewSize(size);
+        };
+        // Saving waits a moment after the last step, so a few arrow presses
+        // are one save and one question. A step taken while a save is on its
+        // way is saved after it, never dropped.
+        var save = function () {
+          if (!sizing) return;
+          if (sizeSaving) { sizeAgain = true; return; }
+          sizeSaving = true;
+          Promise.resolve(cover.saveSize(sizeAt())).finally(function () {
+            sizeSaving = false;
+            if (sizeAgain) { sizeAgain = false; save(); return; }
+            sizing = false;
+            renderPanel();
+          });
+        };
+        sz.onchange = sz.onpointerup = function () { clearTimeout(sizeTimer); sizeTimer = setTimeout(save, 400); };
+        sz.onblur = function () { clearTimeout(sizeTimer); save(); };
+      }
       showHint();
       if (again) { var back = panel.querySelector(again); if (back && !back.disabled) back.focus(); }
       if (mode === 'look' && selected) fillCard();

@@ -55,12 +55,19 @@ type Hex struct {
 	Row int `json:"row"`
 }
 
-// Part kinds.
+// Part kinds. A clear takes things off hexes, a fog part reveals or hides
+// them for players, and a party part moves the party.
 const (
 	PartLand  = "land"
 	PartLine  = "line"
 	PartPlace = "place"
+	PartClear = "clear"
+	PartFog   = "fog"
+	PartParty = "party"
 )
+
+// What a clear line may take off a hex: everything, or one thing.
+var Clears = []string{"all", "land", "road", "river", "trail", "place"}
 
 // Part is one line of the body as it was understood. Hexes are in drawing
 // order for a line (consecutive hexes are joined) and row by row otherwise.
@@ -73,6 +80,9 @@ type Part struct {
 	Notes string `json:"notes,omitempty"`
 	Line  int    `json:"line"`
 	Hexes []Hex  `json:"hexes"`
+	// All marks a fog part written with `all`: every hex of the map, which
+	// for hiding is the whole map's fog reset rather than a list of hexes.
+	All bool `json:"all,omitempty"`
 }
 
 // Cell is what a block leaves on one hex. A nil line mask means no such line;
@@ -87,6 +97,20 @@ type Cell struct {
 	Trail   *int   `json:"trail,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Notes   string `json:"notes,omitempty"`
+	// The Clear flags say a clear line took that thing off the hex. A value
+	// painted after it in the block is then written as it stands (a line is
+	// not added to the stored one); without one, the stored value is removed.
+	ClearLand  bool `json:"clearLand,omitempty"`
+	ClearRoad  bool `json:"clearRoad,omitempty"`
+	ClearRiver bool `json:"clearRiver,omitempty"`
+	ClearTrail bool `json:"clearTrail,omitempty"`
+	ClearPlace bool `json:"clearPlace,omitempty"`
+}
+
+// FogHex is one hex a block reveals (Explored) or hides for players.
+type FogHex struct {
+	Hex
+	Explored bool `json:"explored"`
 }
 
 // Problem is a line that could not be read, in plain words.
@@ -104,6 +128,13 @@ type Result struct {
 	Parts    []Part    `json:"parts"`
 	Cells    []Cell    `json:"cells"`
 	Problems []Problem `json:"problems,omitempty"`
+	// HideAll is a `hide all` that no later fog line undid: every hex goes
+	// back under the fog first, then Fog applies.
+	HideAll bool `json:"hideAll,omitempty"`
+	// Fog is each hex's last reveal or hide in the block, by row then column.
+	Fog []FogHex `json:"fog,omitempty"`
+	// Party is where the last party line puts the party, nil for none.
+	Party *Hex `json:"party,omitempty"`
 }
 
 var (
@@ -170,7 +201,48 @@ func Parse(body string, cols, rows int) Result {
 		res.Parts = append(res.Parts, part)
 	}
 	res.Cells = Fold(res.Parts)
+	res.HideAll, res.Fog = FoldFog(res.Parts)
+	for _, p := range res.Parts {
+		if p.Kind == PartParty {
+			h := p.Hexes[0]
+			res.Party = &h
+		}
+	}
 	return res
+}
+
+// FoldFog applies the fog parts in order: a later line wins on a hex, and
+// `hide all` forgets every reveal before it.
+func FoldFog(parts []Part) (hideAll bool, fog []FogHex) {
+	state := map[Hex]bool{}
+	for _, p := range parts {
+		if p.Kind != PartFog {
+			continue
+		}
+		explored := p.Word == "reveal"
+		if p.All && !explored {
+			hideAll = true
+			state = map[Hex]bool{}
+			continue
+		}
+		for _, h := range p.Hexes {
+			state[h] = explored
+		}
+	}
+	for h, e := range state {
+		// After a hide all, hiding a hex again changes nothing.
+		if hideAll && !e {
+			continue
+		}
+		fog = append(fog, FogHex{Hex: h, Explored: e})
+	}
+	sort.Slice(fog, func(i, j int) bool {
+		if fog[i].Row != fog[j].Row {
+			return fog[i].Row < fog[j].Row
+		}
+		return fog[i].Col < fog[j].Col
+	})
+	return hideAll, fog
 }
 
 // cleanLine trims a line and drops a list bullet, so a pasted markdown list
@@ -207,6 +279,22 @@ func parseLine(n int, l string, cols, rows int) (Part, string) {
 	in := bounds{cols, rows}
 
 	switch {
+	case verb == "clear":
+		return parseClear(n, toks, in)
+	case verb == "reveal" || verb == "hide":
+		return parseFog(n, verb, toks, in)
+	case verb == "party":
+		pts, _, bad := readPoints(toks)
+		if bad != "" {
+			return Part{}, unreadable(bad)
+		}
+		if len(pts) != 1 {
+			return Part{}, "party takes one hex, like party 4,7."
+		}
+		if !in.has(pts[0]) {
+			return Part{}, outside(pts[0], in)
+		}
+		return Part{Kind: PartParty, Line: n, Hexes: pts}, ""
 	case verb == "fill":
 		land, left, ok := takeLand(toks)
 		if !ok {
@@ -222,7 +310,7 @@ func parseLine(n int, l string, cols, rows int) (Part, string) {
 
 	land, toks, ok := takeLand(append([]string{verb}, toks...))
 	if !ok {
-		return Part{}, fmt.Sprintf("%q isn't a kind of land, a line (road, river, trail), fill or place. Land is one of %s.",
+		return Part{}, fmt.Sprintf("%q isn't a kind of land, a line (road, river, trail), fill, place, clear, reveal, hide or party. Land is one of %s.",
 			verb, strings.Join(Lands, ", "))
 	}
 	hexes, msg := parseLandShape(land, toks, in)
@@ -432,6 +520,46 @@ func parseLinePart(n int, word, name string, toks []string, in bounds) (Part, st
 	return Part{Kind: PartLine, Word: word, Name: name, Line: n, Hexes: hexes}, ""
 }
 
+// parseClear reads `clear [what] <hexes>`: what is all (the default), land,
+// road, river, trail or place, and the hexes are written as for land.
+func parseClear(n int, toks []string, in bounds) (Part, string) {
+	what := "all"
+	if len(toks) > 0 {
+		w := strings.ToLower(toks[0])
+		for _, c := range Clears {
+			if c == w {
+				what, toks = c, toks[1:]
+				break
+			}
+		}
+	}
+	if len(toks) > 0 && strings.EqualFold(toks[0], "all") && len(toks) == 1 {
+		return Part{Kind: PartClear, Word: what, Line: n, Hexes: in.all()}, ""
+	}
+	hexes, msg := parseLandShape("clear", toks, in)
+	if msg != "" {
+		return Part{}, msg
+	}
+	return Part{Kind: PartClear, Word: what, Line: n, Hexes: hexes}, ""
+}
+
+// parseFog reads `reveal|hide <hexes>` or `reveal|hide all`.
+func parseFog(n int, verb string, toks []string, in bounds) (Part, string) {
+	if len(toks) == 1 && strings.EqualFold(toks[0], "all") {
+		p := Part{Kind: PartFog, Word: verb, Line: n, All: true}
+		// Hiding everything is one reset, so it needs no list of hexes.
+		if verb == "reveal" {
+			p.Hexes = in.all()
+		}
+		return p, ""
+	}
+	hexes, msg := parseLandShape(verb, toks, in)
+	if msg != "" {
+		return Part{}, msg
+	}
+	return Part{Kind: PartFog, Word: verb, Line: n, Hexes: hexes}, ""
+}
+
 func parsePlace(n int, l string, cols, rows int) (Part, string) {
 	m := placeRe.FindStringSubmatch(l)
 	if m == nil {
@@ -495,6 +623,10 @@ func Fold(parts []Part) []Cell {
 	}
 	for _, p := range parts {
 		switch p.Kind {
+		case PartClear:
+			for _, h := range p.Hexes {
+				clearCell(get(h), p.Word)
+			}
 		case PartLand:
 			for _, h := range p.Hexes {
 				get(h).Terrain = p.Word
@@ -529,6 +661,26 @@ func Fold(parts []Part) []Cell {
 		return out[i].Col < out[j].Col
 	})
 	return out
+}
+
+// clearCell takes what off the cell, and marks it so the stored value goes too.
+func clearCell(c *Cell, what string) {
+	all := what == "all"
+	if all || what == "land" {
+		c.Terrain, c.ClearLand = "", true
+	}
+	if all || what == "road" {
+		c.Road, c.ClearRoad = nil, true
+	}
+	if all || what == "river" {
+		c.River, c.ClearRiver = nil, true
+	}
+	if all || what == "trail" {
+		c.Trail, c.ClearTrail = nil, true
+	}
+	if all || what == "place" {
+		c.Name, c.Notes, c.ClearPlace = "", "", true
+	}
 }
 
 // lineMask is the cell's mask for a line word, made (as no exits) on first use.

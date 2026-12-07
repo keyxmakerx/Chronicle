@@ -16,6 +16,7 @@ package entities
 import (
 	"fmt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // claimBanner renders the owner indicator / claim affordance for the entity
@@ -23,7 +24,14 @@ import (
 // owner could not be resolved to a current member); claimingEnabled reports
 // whether the player-character-claiming addon is on for this campaign.
 templ claimBanner(cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType, claimingEnabled bool, ownerName, csrfToken string) {
-	if entity.OwnerUserID != nil {
+	if text := companionClaimText(pageCompanionOf(ctx), entity.IsOwnedBy(layouts.GetUserID(ctx))); text != "" {
+		// A companion follows its hero's player and is never claimed on its
+		// own, so the banner names the hero instead of offering a claim.
+		<div class="mb-4 rounded-md border border-edge bg-surface-alt px-4 py-2.5 flex items-center gap-3" data-claim-state="companion">
+			<i class="fa-solid fa-link text-accent"></i>
+			<p class="text-sm text-fg">{ text }</p>
+		</div>
+	} else if entity.OwnerUserID != nil {
 		// Claimed: surface who owns this character. Informational only — no
 		// addon gate, so the ownership stays visible even if the Owner later
 		// toggles the addon off.
@@ -40,7 +48,7 @@ templ claimBanner(cc *campaigns.CampaignContext, entity *Entity, entityType *Ent
 				</span>.
 			</p>
 		</div>
-	} else if claimingEnabled && entityType != nil && isClaimableType(entityType) {
+	} else if claimingEnabled && entityType != nil && isClaimableType(entityType) && !pageCompanionOf(ctx).Tied {
 		// Unclaimed + claimable + addon on: offer the claim action. The form
 		// still posts on its own; the handler only adds the working, success
 		// and failure states in place.

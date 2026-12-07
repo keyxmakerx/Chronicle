@@ -297,8 +297,11 @@
       if (e.type !== 'eclipse-solar' || !st.sp) return;
       var w = when(st, e); if (!w) return;
       // The moon that crosses must be in this sky: one hidden from players
-      // would leave their noon dark with the sun uncovered.
-      var ms = (st.cal && st.cal.moons) || [];
+      // would leave their noon dark with the sun uncovered, and one not
+      // revealed today must not be named by the eclipse.
+      var ms = ((st.cal && st.cal.moons) || []).filter(function (m) {
+        return !window.SkyWorld.revealedOn || window.SkyWorld.revealedOn(st.cal, m, Math.floor(st.tNow));
+      });
       if (!ms.length || ((e.moons || []).length && !ms.some(function (m) { return e.moons.indexOf(m.id) >= 0; }))) return;
       var s = e.sky, sp2 = span(e), u = (st.tNow - w.tp) * 24 / sp2;
       if (Math.abs(u) >= 1) return;

@@ -168,7 +168,9 @@
       // tab instead hangs from the top of the page area, so it clears any strip
       // (call-to-action, guest, view-as, check-up) rather than sitting in its row.
       // A page opened beside has its close mark at that same edge, so there the
-      // tab hangs below that page's header.
+      // tab hangs below that page's header. Any other panel open at the right
+      // edge marks its header data-dms-clear, and the tab hangs below that too,
+      // so it never covers a panel's close button.
       function place() {
         var bar = document.getElementById('app-topbar');
         var top = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 56;
@@ -178,6 +180,13 @@
           var heads = row.querySelectorAll('.beside-head');
           var edge = heads.length ? heads[heads.length - 1].getBoundingClientRect().bottom : row.getBoundingClientRect().top;
           tabTop = Math.max(0, Math.round(edge));
+        }
+        var clear = document.querySelectorAll('[data-dms-clear]');
+        for (var i = 0; i < clear.length; i++) {
+          var r = clear[i].getBoundingClientRect();
+          // Only a header reaching the strip the tab sits in counts.
+          if (!r.height || r.right < window.innerWidth - 40) continue;
+          tabTop = Math.max(tabTop, Math.round(r.bottom));
         }
         var rs = document.documentElement.style;
         rs.setProperty('--dms-top', top + 'px');
@@ -222,6 +231,7 @@
         document.addEventListener('keydown', onKey);
         document.addEventListener('click', onOutside);
         window.addEventListener('resize', place);
+        document.addEventListener('chronicle:edge-panel', place);
         window.addEventListener('resize', onLeafRoom);
         d.addEventListener('pointerdown', dragDown);
         window.addEventListener('pointermove', dragMove);
@@ -1232,6 +1242,8 @@
         if (ar) ar.mounted();
         applyOpen();
         applyBrew();
+        // An open level-up fold keeps what was typed across the redraw.
+        if (Chronicle.dmsLevelUp) Chronicle.dmsLevelUp.restore(root());
         paintTab();
         // A draft left by a failed save (or a refetch) comes back with the
         // fresh markup.

@@ -158,6 +158,9 @@ func registerCalendarJSONRoutes(g *echo.Group, h *Handler) {
 	// What the calendar asks about after today moves past events: Owner,
 	// like setting today.
 	g.GET("/calendars/:calid/events/passed", h.ListPassedEventsAPI, campaigns.RequireRole(campaigns.RoleOwner))
+	// Setting today: Owner, like the settings save. Served to an allowed app
+	// too; the rest of PUT /calendars/:calid stays on the site.
+	g.PUT("/calendars/:calid/today", h.SetTodayAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	g.GET("/calendars/:calid/events/:eid", h.GetEventAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	g.GET("/calendars/:calid/eras/:eraID/events", h.ListEraEventsAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	g.POST("/calendars/:calid/events", h.CreateEventAPI, campaigns.RequireRole(campaigns.RoleScribe))
@@ -242,6 +245,12 @@ func registerCalendarJSONRoutes(g *echo.Group, h *Handler) {
 	g.PUT("/calendars/:calid/moons/:moonID/mode", h.SetMoonModeAPI, dmMoon)
 	g.PUT("/calendars/:calid/moons/:moonID/marks", h.SetMoonMarkAPI, dmMoon)
 	g.DELETE("/calendars/:calid/moons/:moonID/marks", h.DeleteMoonMarkAPI, dmMoon)
+
+	// The days a hidden moon is shown to players. Gated like the hidden
+	// flag it lifts; players see reveals only as day ranges up to today in
+	// the calendar read.
+	g.POST("/calendars/:calid/moons/:moonID/reveals", h.AddMoonRevealAPI, dmMoon)
+	g.DELETE("/calendars/:calid/moons/:moonID/reveals/:revealID", h.RemoveMoonRevealAPI, dmMoon)
 
 	// Day weather: one reading per day. Read Player (the service hides
 	// future days from anyone who can't see dm_only content); painting,

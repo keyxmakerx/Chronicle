@@ -124,6 +124,8 @@
       replace: replaceDrawing,
       patch: patchDrawing,
       remove: confirmDelete,
+      places: places,
+      roadInfo: roadInfo,
       beforeSelect: function () { if (pictures) pictures.escape(); }
     }) : null;
     if (pictures) {
@@ -180,6 +182,10 @@
     // reuse a number.
     var pendingSteps = [];
     var Ann = window.ChronicleMapAnnotations || null;
+    // Roads through places (map_roads.js); optional like the others.
+    var Roads = window.ChronicleMapRoads || null;
+    // The road being clicked out, while the Road tool runs.
+    var roadDraft = null;
     // Layers by drawing id, and the ids created in THIS page session in order.
     // Undo only ever walks the session stack, so it can never reach back and
     // delete a drawing someone else made earlier.
@@ -431,6 +437,20 @@
         case 'callout':
           if (Ann) layer = Ann.render(d, { map: map, toLatLng: toLatLng, animate: !!animate });
           break;
+        case 'road':
+        case 'trail':
+        case 'river_route':
+        case 'sea_lane':
+          if (Roads) layer = Roads.render(d, { map: map, toLatLng: toLatLng, interactive: true, animate: !!animate });
+          // Pointing at a road says what it is, for everyone who can see it.
+          // Built as an element so the name is text, never markup.
+          if (layer) layer.bindTooltip(function () {
+            var tip = document.createElement('span');
+            var D = typeof ctx.getDisplay === 'function' ? ctx.getDisplay() : null;
+            tip.textContent = Roads.summary(Roads.readout(d, { mapW: w, mapH: h, scale: D && D.measure, places: places() }));
+            return tip;
+          }, { sticky: true, direction: 'top', className: 'mp-name' });
+          break;
         default: // freehand / line
           if (latlngs.length >= 2) {
             layer = L.polyline(latlngs, opts);
@@ -602,8 +622,11 @@
         if (!drawing) return;
         drawing = false;
         map.dragging.enable();
-        if (currentPoints.length >= 2) {
-          saveDrawing('freehand', currentPoints).then(function (d) {
+        // Thinned like the highlighter: the server's limit is on the points'
+        // JSON size, which a long stroke can exceed.
+        var stroke = Ann ? Ann.fitStroke(currentPoints) : currentPoints;
+        if (stroke.length >= 2) {
+          saveDrawing('freehand', stroke).then(function (d) {
             if (currentShape) map.removeLayer(currentShape);
             currentShape = null;
             addSaved(d);
@@ -1029,6 +1052,118 @@
       map._drawCleanup = cleanup;
     }
 
+    // The pins this viewer can see, as { x, y, name } in map percent: a road
+    // stop snaps to one and the road reads out the places it passes.
+    function places() { return typeof ctx.places === 'function' ? ctx.places() : []; }
+
+    // roadInfo is the line the selected road's bar shows: its places, its
+    // length from the map's scale and its days on foot. Without a scale it
+    // says where to set one, to those who may.
+    function roadInfo(d) {
+      if (!Roads) return '';
+      var D = typeof ctx.getDisplay === 'function' ? ctx.getDisplay() : null;
+      var r = Roads.readout(d, { mapW: w, mapH: h, scale: D && D.measure, places: places() });
+      var parts = [];
+      if (r.via.length >= 2) parts.push(r.via.join(' → '));
+      if (r.distance) parts.push(r.distance);
+      if (r.days) parts.push(r.days);
+      if (!r.distance && ctx.canSetScale) parts.push('Set the map\'s scale in Measure to see how far it is');
+      return parts.join(' · ');
+    }
+
+    // Road: click each place in order and a curve joins them. Clicking the
+    // last stop again (a double-click does) or Enter finishes; Backspace takes
+    // back a stop; Esc drops the road. The new road is then selected so it can
+    // be named and given a kind.
+    function startRoad() {
+      if (!Roads) return;
+      setTool('road');
+      var stops = [];
+      var group = L.layerGroup().addTo(map);
+      var line = L.polyline([], { className: 'mp-road-draft', interactive: false }).addTo(group);
+      var saving = false;
+      var cursor = null;
+      roadDraft = { stops: stops, finish: finish, back: back, clear: clear, add: function (ll) { onClick({ latlng: ll }); } };
+
+      function redraw() {
+        var pts = cursor ? stops.concat([cursor]) : stops;
+        line.setLatLngs(Roads.curve(pts).map(toLatLng));
+        group.eachLayer(function (l) { if (l !== line) group.removeLayer(l); });
+        stops.forEach(function (p) {
+          group.addLayer(L.marker(toLatLng(p), {
+            interactive: false, keyboard: false,
+            icon: L.divIcon({ className: 'mp-road-stop-icon', html: '<div class="mp-road-stop"></div>', iconSize: [10, 10], iconAnchor: [5, 5] })
+          }));
+        });
+      }
+
+      function onClick(e) {
+        if (activeTool !== 'road') return cleanup();
+        if (saving) return;
+        var hit = Roads.snap(map, e.latlng, places(), toLatLng, toPercent);
+        var last = stops[stops.length - 1];
+        if (last) {
+          var a = map.latLngToContainerPoint(toLatLng(last)), b = map.latLngToContainerPoint(toLatLng(hit.pt));
+          // Clicking the last stop again finishes the road.
+          if (Math.hypot(a.x - b.x, a.y - b.y) < Roads.SNAP_PX / 2) { finish(); return; }
+        }
+        if (stops.length >= Roads.MAX_STOPS) { Chronicle.notify('A road has at most ' + Roads.MAX_STOPS + ' stops', 'error'); return; }
+        stops.push(hit.pt);
+        redraw();
+      }
+
+      function onMove(e) {
+        if (!stops.length) return;
+        cursor = toPercent(e.latlng);
+        redraw();
+      }
+
+      function back() {
+        if (!stops.length) return false;
+        stops.pop();
+        redraw();
+        return true;
+      }
+
+      function clear() {
+        if (!stops.length) return false;
+        stops.length = 0;
+        cursor = null;
+        redraw();
+        return true;
+      }
+
+      function finish() {
+        if (saving) return true;
+        if (stops.length < Roads.MIN_STOPS) {
+          Chronicle.notify('Click at least two places for a road', 'info');
+          return true;
+        }
+        saving = true;
+        saveDrawing('road', stops.slice(), { stroke_color: '#8a5a2c', stroke_width: 4 }).then(function (d) {
+          saving = false;
+          if (!d) return;
+          clear();
+          addSaved(d);
+          if (typeof ctx.setTool === 'function') ctx.setTool('move');
+          else { cancelTool(); if (shapes) shapes.selectMode(true); }
+          if (shapes) shapes.select(d.id, { focus: true });
+        });
+        return true;
+      }
+
+      function cleanup() {
+        map.off('click', onClick);
+        map.off('mousemove', onMove);
+        map.removeLayer(group);
+        roadDraft = null;
+      }
+
+      map.on('click', onClick);
+      map.on('mousemove', onMove);
+      map._drawCleanup = cleanup;
+    }
+
     // --- Tool State ---
 
     function setTool(tool) {
@@ -1058,7 +1193,8 @@
       arrow: startArrow,
       highlight: startHighlight,
       step: startStep,
-      callout: function () { startWords('callout'); }
+      callout: function () { startWords('callout'); },
+      road: startRoad
     };
     // The Shapes palette's tools are 'pal:' plus the palette key.
     if (Shapes) Shapes.KINDS.forEach(function (k) { starters['pal:' + k.key] = function () { startPlace(k.key); }; });
@@ -1088,8 +1224,20 @@
         if (pictures) pictures.selectMode(on);
         if (shapes) shapes.selectMode(on);
       },
-      // Esc: true when it only deselected a shape or picture (or left cropping).
+      // The Road tool's keys: Enter finishes the road, Backspace takes back the
+      // last stop. True when the key was the road's.
+      roadKey: function (e) {
+        if (!roadDraft) return false;
+        if (e.key === 'Enter') return roadDraft.finish();
+        if (e.key === 'Backspace') return roadDraft.back();
+        return false;
+      },
+      // A pin clicked while the Road tool runs is the road's next stop.
+      roadAddPoint: function (latlng) { if (roadDraft) roadDraft.add(latlng); },
+      // Esc: true when it only deselected a shape or picture (or left cropping),
+      // or dropped a road being clicked out.
       escape: function () {
+        if (roadDraft && roadDraft.clear()) return true;
         if (shapes && shapes.escape()) return true;
         return pictures ? pictures.escape() : false;
       },

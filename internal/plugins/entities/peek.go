@@ -20,6 +20,12 @@ type PeekFact struct {
 	Value string
 }
 
+// PeekList is one list field drawn as entries under its label.
+type PeekList struct {
+	Label string
+	Items []FieldListItem
+}
+
 // PeekView is everything the side panel draws. It is built only from data
 // that has already passed the same checks as the full page, so the template
 // never has to decide who may see what.
@@ -29,6 +35,9 @@ type PeekView struct {
 	KindIcon string
 	Private  bool
 	Facts    []PeekFact
+	// Lists are fields that store a list of named entries (a creature's
+	// traits and abilities), drawn as readable entries under the facts.
+	Lists []PeekList
 	// BodyHTML is already stripped of GM-only content for viewers who may not
 	// see it and sanitized; the template renders it as-is.
 	BodyHTML string
@@ -106,6 +115,20 @@ func (h *Handler) Peek(c *echo.Context) error {
 	for _, fd := range MergeFields(entityType.Fields, entity.FieldOverrides) {
 		val, ok := fieldsData[fd.Key]
 		if !ok || val == nil {
+			continue
+		}
+		if tokenFieldKeys[fd.Key] {
+			continue // a media id; the full page shows the token
+		}
+		// A list stored as JSON text reads as entries or a comma line, never
+		// as the stored text; one that does not parse is shown as stored.
+		if words, items, ok := readFieldList(fd, val); ok {
+			label := listFieldLabel(fd)
+			if len(items) > 0 {
+				view.Lists = append(view.Lists, PeekList{Label: label, Items: items})
+			} else if words != "" {
+				view.Facts = append(view.Facts, PeekFact{Label: label, Value: words})
+			}
 			continue
 		}
 		s := fmt.Sprintf("%v", val)

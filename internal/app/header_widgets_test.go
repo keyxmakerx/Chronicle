@@ -261,3 +261,23 @@ func TestHeaderSkyCalendarID(t *testing.T) {
 		t.Errorf("no calendar service: got %q", got)
 	}
 }
+
+// A moon players see only on revealed days is left out of the bar on any
+// other day, and shown on a revealed one.
+func TestHeaderMoonsHonourReveals(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		day  int
+		want int
+	}{{"revealed today", 14, 2}, {"revealed on another day", 13, 1}} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := testCalendar()
+			c.Moons = append(c.Moons, calendar.Moon{Name: "Veiled", CycleDays: 30, HiddenFromPlayers: true, RevealedOnly: true,
+				Reveals: []calendar.MoonReveal{{Kind: calendar.RevealDays, Start: &calendar.DayDate{Year: 1203, Month: 1, Day: tt.day}}}})
+			c.IndexMoonReveals()
+			if got := len(headerMoons(c)); got != tt.want {
+				t.Errorf("header moons = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

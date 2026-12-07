@@ -8,7 +8,7 @@
 # this one, so the sync bench tests the two together.
 # tools/check-foundry-vendored.sh and TestVendoredManifestMatchesFiles fail
 # when a listed file no longer matches its hash.
-79a0c7380ac0  static/js/cutscene_engine.js  cutscenes
+dcdcfb31880e  static/js/cutscene_engine.js  cutscenes
 58a97f609643  static/js/widgets/gl_shared.js  sky
 7daf8fe6d37d  static/js/widgets/shop_room.js  shop
 52b370c18113  static/js/widgets/shop_room_counter.js  shop
@@ -17,20 +17,27 @@ c20c1dbc2311  static/js/widgets/shop_room_icons.js  shop
 58550cb3b961  static/js/widgets/shop_room_paper.js  shop
 b6f7f2e14c95  static/js/widgets/shop_room_parts_places.js  shop
 487d24675a5f  static/js/widgets/shop_room_parts_buildings.js  shop
-e7e1dda536ae  static/js/widgets/shop_room_parts_strange.js  shop
+56c06195d21a  static/js/widgets/shop_room_parts_strange.js  shop
 118bc019657c  static/js/widgets/shop_room_parts_trades.js  shop
 558f714daeba  static/js/widgets/sky_2d.js  sky
-494946e9464a  static/js/widgets/sky_events.js  sky
-81d6f13ed18d  static/js/widgets/sky_gl.js  sky
+c5abd6cb9b37  static/js/widgets/sky_events.js  sky
+94e81a9caf1c  static/js/widgets/sky_gl.js  sky
 34a4f4e2979e  static/js/widgets/sky_looks.js  sky
 2a530ca4278a  static/js/widgets/sky_moon.js  sky
-e3ab11ccd3e8  static/js/widgets/sky_pane.js  sky
+da87eece7b1a  static/js/widgets/sky_pane.js  sky
 2e89e8d30253  static/js/widgets/sky_shaders.js  sky
-07a69640716b  static/js/widgets/sky_world.js  sky
+8c5c233f4931  static/js/widgets/sky_world.js  sky
 a676d711de88  internal/plugins/crafting/static/js/crafting_lib.js  crafting
 0aa68e6e69e1  internal/plugins/crafting/static/js/crafting_tray.js  crafting
 8b4806df733c  internal/plugins/crafting/static/js/crafting_block.js  crafting
 9026584998ec  internal/plugins/crafting/static/css/crafting.css  crafting
 eed01b5e6662  internal/plugins/crafting/static/css/spoils.css  crafting
-4314ba71f2d0  internal/plugins/rolls/static/js/dice_tray_art.js  dice
-cbc6453e3291  internal/plugins/rolls/static/js/dice_tray_core.js  dice
+3f176a43fca6  internal/plugins/rolls/static/js/dice_tray_art.js  dice
+837551f7c8a5  internal/plugins/rolls/static/js/dice_tray_core.js  dice
+cdf1420f8a14  static/js/fx/core.js  effects
+d6284dbe8687  static/js/fx/score.js  effects
+7b46f9e94401  static/js/fx/bodies.js  effects
+972d8567b64d  static/js/fx/sound.js  effects
+01e7aa4c452d  static/js/fx/stage.js  effects
+80176931b79f  static/js/fx/ladder.js  effects
+a73804c65f09  internal/plugins/maps/static/js/map_pin_looks.js  maps

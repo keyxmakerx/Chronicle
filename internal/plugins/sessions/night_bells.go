@@ -203,6 +203,36 @@ func (s *nightEntryService) campaignBells(ctx context.Context, campaignID string
 	return nil
 }
 
+// NightStart is one planned game night and when it begins.
+type NightStart struct {
+	CampaignID, SessionID, Name, Date string
+	StartsAt                          time.Time
+}
+
+// NightsStarting lists planned nights starting in [from, to), read the same
+// way the bells read them, so a repeating series gives one entry per night.
+func (s *nightEntryService) NightsStarting(ctx context.Context, from, to time.Time) ([]NightStart, error) {
+	day := func(t time.Time, n int) string { return t.UTC().AddDate(0, 0, n).Format("2006-01-02") }
+	list, err := s.entries.ListBellNights(ctx, day(from, -1), day(to, 1))
+	if err != nil {
+		return nil, err
+	}
+	var out []NightStart
+	for _, sess := range list {
+		if sess.Status != StatusPlanned {
+			continue
+		}
+		for _, date := range occurrenceDates(sess, day(from, -1), day(to, 1)) {
+			start, ok := nightStart(date, strPtrVal(sess.ScheduledTime), strPtrVal(sess.ScheduledTZ))
+			if !ok || start.Before(from) || !start.Before(to) {
+				continue
+			}
+			out = append(out, NightStart{CampaignID: sess.CampaignID, SessionID: sess.ID, Name: sess.Name, Date: date, StartsAt: start})
+		}
+	}
+	return out, nil
+}
+
 // journalLink opens one note in the Journal.
 func journalLink(campaignID, noteID string) string {
 	return "/campaigns/" + url.PathEscape(campaignID) + "/journal/" + url.PathEscape(noteID)

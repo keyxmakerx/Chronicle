@@ -79,6 +79,10 @@ Chronicle.register('attributes', {
     // Takes what the fields endpoint answers, which the page may also have
     // sent with itself, and draws it.
     function take(data) {
+      // An answer that lands after the box was taken down (the reader left
+      // quickly) draws nothing and starts nothing: destroy has already run,
+      // so listeners added now would never come off and keep the old page.
+      if (el._attributesState !== state) return;
       state.fields = data.fields || [];
       state.typeFields = data.type_fields || data.fields || [];
       state.fieldsData = data.fields_data || {};
@@ -88,6 +92,9 @@ Chronicle.register('attributes', {
       state.calendar = data.dateBook || null;
       state.climates = data.climateBook || null;
       state.ownerFields = data.owner_fields || null;
+      // Whether gm_only values were sent to this viewer; absent on an era
+      // version's answer, which is read as "unknown".
+      state.seesGM = data.sees_gm;
       // The Director's hero-choice rules, for the player's page: what the
       // hero keeps that is no longer offered, and picks waiting for an answer.
       state.choiceBreaks = data.choice_breaks || [];
@@ -115,6 +122,11 @@ Chronicle.register('attributes', {
         });
     }
 
+    // Declared before the first draw: take() starts the marks, and a later
+    // declaration would reset marksOn after that, so the next reload added
+    // a second set of listeners that destroy never took off.
+    var marksOn = false, marksTimer = 0;
+
     // A page that sent the fields with itself draws them at once, so the box
     // never lands late and pushes the page down.
     var first = Chronicle.firstPaint(el);
@@ -130,8 +142,6 @@ Chronicle.register('attributes', {
     // (sheet_marks: the Director and the hero's owner), so no one else's page
     // makes a request. Anything that goes wrong is no mark: the numbers are
     // still true.
-    var marksOn = false, marksTimer = 0;
-
     function drawMarksIfIdle() {
       if (!state.isEditing && !state.isCustomizing) render();
     }
@@ -212,8 +222,8 @@ Chronicle.register('attributes', {
     }
 
     // The token maker writes this page's token field by itself. Take the new
-    // value in, or this form's next save (which sends every field) would put
-    // the old one back.
+    // value in, so the form shows it and its next save does not count the
+    // old value as a change.
     function tokenSaved(e) {
       var d = e.detail || {};
       if (config.era || !d.field || !entityId || d.entityId !== entityId) return;
@@ -371,6 +381,106 @@ Chronicle.register('attributes', {
       card.appendChild(box);
     }
 
+    // --- Stance pair ---
+
+    // stancePair returns the two field definitions when the page has both a
+    // stance (what players believe) and the GM's true stance, so they are
+    // drawn as one row. An era version keeps the plain rows: its marks work
+    // per field. An owner's own stance field of another type keeps its row,
+    // since the pair draws selects.
+    function stancePair() {
+      if (config.era) return null;
+      var s = null, t = null;
+      state.fields.forEach(function (f) {
+        if (f.key === 'stance') s = f;
+        if (f.key === 'stance_truth') t = f;
+      });
+      if (!s || !t || s.type !== 'select' || t.type !== 'select') return null;
+      return { stance: s, truth: t };
+    }
+
+    // revealStance sets the stance players believe to the true one. A patch
+    // of that one key, so nothing else on the page is rewritten.
+    function revealStance(btn) {
+      var truth = state.fieldsData.stance_truth;
+      if (!truth || btn.disabled) return;
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.textContent = 'Revealing\u2026';
+      Chronicle.apiFetch(config.endpoint, { method: 'PUT', body: { fields_patch: { stance: truth } } })
+        .then(function (r) {
+          if (!r.ok) throw new Error('Failed to reveal');
+          state.fieldsData.stance = truth;
+          state.error = null;
+          render();
+        })
+        .catch(function (err) {
+          console.error('[attributes] Reveal failed:', err);
+          state.error = 'Could not reveal the stance. Please try again.';
+          render();
+        });
+    }
+
+    // renderStanceRow draws the pair as one row: "Friendly", and for the GM,
+    // when the truth is set and differs, "truly Hostile" with a Reveal word.
+    // The truth never arrives for a player, so its absence is the player view.
+    // Returns whether it drew anything.
+    function renderStanceRow(group, pair) {
+      var stance = state.fieldsData.stance;
+      var truth = state.fieldsData.stance_truth;
+      var hasStance = stance !== undefined && stance !== null && stance !== '';
+      var differs = !!truth && truth !== stance;
+      if (!hasStance && !differs) return false;
+
+      var row = document.createElement('div');
+      row.className = 'cb-fact';
+      var label = document.createElement('dt');
+      label.className = 'cb-fact-l text-xs font-medium uppercase tracking-wider';
+      label.style.color = 'var(--color-text-secondary)';
+      label.textContent = pair.stance.label;
+      row.appendChild(label);
+
+      var value = document.createElement('dd');
+      value.className = 'cb-fact-v text-sm mt-0.5 ag-stance';
+      value.style.color = 'var(--color-text-primary)';
+      var shown = document.createElement('span');
+      shown.textContent = hasStance ? String(stance) : 'Not set';
+      if (!hasStance) shown.style.color = 'var(--color-text-muted)';
+      value.appendChild(shown);
+
+      if (differs) {
+        // One wrapper so the owner's view-as-player preview hides all of it.
+        var gm = document.createElement('span');
+        gm.className = 'ag-truth';
+        gm.setAttribute('data-dm-only', '');
+        gm.appendChild(document.createTextNode(' \u00b7 '));
+        var who = Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM';
+        var mark = document.createElement('i');
+        mark.className = 'cb-dm fa-solid fa-eye-slash';
+        mark.setAttribute('role', 'img');
+        mark.setAttribute('aria-label', 'Only the ' + who + ' sees this');
+        mark.title = 'Only the ' + who + ' sees this';
+        gm.appendChild(mark);
+        var truly = document.createElement('span');
+        truly.textContent = 'truly ' + String(truth);
+        gm.appendChild(truly);
+        if (config.editable && state.seesGM !== false) {
+          var reveal = document.createElement('button');
+          gm.appendChild(document.createTextNode(' '));
+          reveal.type = 'button';
+          reveal.className = 'ag-reveal';
+          reveal.textContent = 'Reveal';
+          reveal.title = 'Show players the true stance';
+          reveal.addEventListener('click', function () { revealStance(reveal); });
+          gm.appendChild(reveal);
+        }
+        value.appendChild(gm);
+      }
+      row.appendChild(value);
+      group.appendChild(row);
+      return true;
+    }
+
     // --- Read-only view ---
 
     function renderReadOnly(container) {
@@ -388,12 +498,20 @@ Chronicle.register('attributes', {
         }
       });
 
+      var pair = stancePair();
       state.fields.forEach(function (field) {
+        if (pair && field === pair.truth) return;
+        if (pair && field === pair.stance) {
+          if (renderStanceRow(groups[field.section || 'General'], pair)) hasValues = true;
+          return;
+        }
         var val = state.fieldsData[field.key];
         var marked = isMarked(field.key);
         // shown is how a field reads when that isn't its stored value: a
         // link's page name, a rule's result, a local word.
         var sh = shownOf(field.key);
+        // hidden is a value only tools read, such as a token's media id.
+        if (sh && sh.hidden) return;
         var blank = sh ? !sh.text : (val === undefined || val === null || val === '');
         if (blank && !marked) return;
 
@@ -411,7 +529,7 @@ Chronicle.register('attributes', {
         var label = document.createElement('dt');
         label.className = 'cb-fact-l text-xs font-medium uppercase tracking-wider';
         label.style.color = 'var(--color-text-secondary)';
-        label.textContent = field.label;
+        label.textContent = (sh && sh.label) || field.label;
         row.appendChild(label);
 
         var value = document.createElement('dd');
@@ -424,6 +542,13 @@ Chronicle.register('attributes', {
         }
         if (field.type === 'climate' && sh && !blank && !marked) {
           renderClimate(group, row, value, sh);
+          return;
+        }
+        if (sh && sh.items && sh.items.length && !marked) {
+          row.classList.add('cb-fact-stack');
+          renderListItems(value, sh.items);
+          row.appendChild(value);
+          group.appendChild(row);
           return;
         }
 
@@ -619,6 +744,47 @@ Chronicle.register('attributes', {
       }
     }
 
+    // A list field (a creature's traits or abilities) as entries: the name,
+    // a short line of its type, keywords, distance and target, its own text,
+    // then its labelled parts. The server has already read the stored JSON.
+    function renderListItems(value, items) {
+      value.classList.add('cb-list');
+      items.forEach(function (it) {
+        var box = document.createElement('div');
+        box.className = 'cb-list-item';
+        var name = document.createElement('div');
+        name.className = 'cb-list-name';
+        name.textContent = it.name;
+        box.appendChild(name);
+        if (it.meta) {
+          var meta = document.createElement('div');
+          meta.className = 'cb-list-meta';
+          meta.textContent = it.meta;
+          box.appendChild(meta);
+        }
+        if (it.text) {
+          var text = document.createElement('div');
+          text.className = 'cb-list-text';
+          text.textContent = it.text;
+          box.appendChild(text);
+        }
+        if (it.parts && it.parts.length) {
+          var dl = document.createElement('dl');
+          dl.className = 'cb-list-parts';
+          it.parts.forEach(function (p) {
+            var dt = document.createElement('dt');
+            dt.textContent = p.label;
+            var dd = document.createElement('dd');
+            dd.textContent = p.text;
+            dl.appendChild(dt);
+            dl.appendChild(dd);
+          });
+          box.appendChild(dl);
+        }
+        value.appendChild(box);
+      });
+    }
+
     // factRow is one label and value pair in the facts' own look.
     function factRow(label, text) {
       var r = document.createElement('div');
@@ -691,7 +857,14 @@ Chronicle.register('attributes', {
         container.appendChild(ownNote);
       }
 
+      // Drawn as one row only when the viewer may see the true stance; a Scribe
+      // gets the plain Stance select.
+      var pair = stancePair();
+      if (pair && state.seesGM === false) {
+        pair = null;
+      }
       editableFields().forEach(function (field) {
+        if (!pair && state.seesGM === false && field.key === 'stance_truth' && stancePair()) return;
         var sec = field.section || 'General';
         if (!sections[sec]) {
           sections[sec] = [];
@@ -711,6 +884,13 @@ Chronicle.register('attributes', {
         }
 
         sections[sectionName].forEach(function (field) {
+          // The pair shares one row; a viewer who is never sent the truth has
+          // no control for it.
+          if (pair && field === pair.truth) return;
+          if (pair && field === pair.stance) {
+            container.appendChild(buildStancePair(pair));
+            return;
+          }
           var row = document.createElement('div');
 
           var label = document.createElement('label');
@@ -816,6 +996,52 @@ Chronicle.register('attributes', {
           container.appendChild(row);
         });
       });
+    }
+
+    // buildStancePair is the edit form's one row for the pair: what players
+    // see beside what is true, two selects that wrap on a narrow screen. Each
+    // keeps its own data-field-key, so a save sends only the one that changed.
+    function buildStancePair(pair) {
+      var wrap = document.createElement('div');
+      wrap.className = 'ag-pair';
+      var who = Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM';
+      [[pair.stance, 'Players see', false], [pair.truth, 'Truly (only you)', true]].forEach(function (spec) {
+        var field = spec[0];
+        var cell = document.createElement('div');
+        var label = document.createElement('label');
+        label.className = 'block text-xs font-medium mb-1';
+        label.style.color = 'var(--color-text-secondary)';
+        label.htmlFor = 'attr-' + field.key;
+        if (spec[2]) {
+          var mark = document.createElement('i');
+          mark.className = 'cb-dm fa-solid fa-eye-slash ag-truth-mark';
+          mark.setAttribute('aria-hidden', 'true');
+          label.appendChild(mark);
+          label.title = 'Only the ' + who + ' sees this';
+        }
+        label.appendChild(document.createTextNode(spec[1]));
+        cell.appendChild(label);
+        var cur = (state.draft || state.fieldsData)[field.key];
+        if (cur === undefined || cur === null) cur = '';
+        var input = document.createElement('select');
+        input.className = 'input';
+        var empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = 'Select...';
+        input.appendChild(empty);
+        (field.options || []).forEach(function (opt) {
+          var o = document.createElement('option');
+          o.value = opt;
+          o.textContent = opt;
+          if (String(cur) === opt) o.selected = true;
+          input.appendChild(o);
+        });
+        input.id = 'attr-' + field.key;
+        input.setAttribute('data-field-key', field.key);
+        cell.appendChild(input);
+        wrap.appendChild(cell);
+      });
+      return wrap;
     }
 
     // buildClimatePicker lists the calendar's climates. Empty is "the same
@@ -1381,22 +1607,31 @@ Chronicle.register('attributes', {
       return state.fields.filter(function (f) { return state.ownerFields.indexOf(f.key) >= 0; });
     }
 
-    // saveOwnFields sends a claimed owner's changes as a patch: only the keys
-    // they changed, an emptied one as null, since the server refuses them a
-    // whole-map write.
-    function saveOwnFields() {
+    // changedFields reads the edit form and returns only the keys whose value
+    // differs from what was loaded; an emptied field becomes emptyAs. Sending
+    // just these keeps every value the form never showed (a hidden field,
+    // one another tool wrote) as it is.
+    function changedFields(emptyAs) {
       var patch = {};
-      var changed = false;
       editableFields().forEach(function (field) {
         var input = el.querySelector('[data-field-key="' + field.key + '"]');
         if (!input) return;
         var was = state.fieldsData[field.key];
         var now = field.type === 'checkbox' ? input.checked : input.value;
-        if (String(was === undefined || was === null ? '' : was) === String(now)) return;
-        patch[field.key] = now === '' ? null : now;
-        changed = true;
+        // An unset checkbox shows unticked, so leaving it so is no change.
+        if (was === undefined || was === null) was = field.type === 'checkbox' ? false : '';
+        if (String(was) === String(now)) return;
+        patch[field.key] = now === '' ? emptyAs : now;
       });
-      if (!changed) {
+      return patch;
+    }
+
+    // saveOwnFields sends a claimed owner's changes as a patch: only the keys
+    // they changed, an emptied one as null, since the server refuses them a
+    // whole-map write.
+    function saveOwnFields() {
+      var patch = changedFields(null);
+      if (!Object.keys(patch).length) {
         state.isSaving = false;
         state.isEditing = false;
         state.draft = null;
@@ -1444,22 +1679,24 @@ Chronicle.register('attributes', {
         return;
       }
 
-      // Collect values from form inputs.
+      // Only the changed keys go, as a patch: a whole map built from the form
+      // would erase every value the form does not show. An emptied field is
+      // stored as an empty string, as the whole-map save did.
+      var patch = changedFields('');
+      if (!Object.keys(patch).length) {
+        state.isSaving = false;
+        state.isEditing = false;
+        state.draft = null;
+        render();
+        return;
+      }
       var newData = {};
-      state.fields.forEach(function (field) {
-        var input = el.querySelector('[data-field-key="' + field.key + '"]');
-        if (!input) return;
-
-        if (field.type === 'checkbox') {
-          newData[field.key] = input.checked;
-        } else {
-          newData[field.key] = input.value;
-        }
-      });
+      Object.keys(state.fieldsData).forEach(function (k) { newData[k] = state.fieldsData[k]; });
+      Object.keys(patch).forEach(function (k) { newData[k] = patch[k]; });
 
       Chronicle.apiFetch(config.endpoint, {
         method: 'PUT',
-        body: { fields_data: newData }
+        body: { fields_patch: patch }
       })
         .then(function (r) {
           if (!r.ok) {

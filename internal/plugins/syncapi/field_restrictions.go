@@ -47,7 +47,7 @@ func presetRestrictions(types []entities.EntityType, presetSlug, category string
 		if !from[t.ID] && (t.ParentTypeID == nil || !from[*t.ParentTypeID]) {
 			continue
 		}
-		for _, f := range t.Fields {
+		for _, f := range entities.RestrictionDefs(t.Fields, nil) {
 			if f.GMOnly {
 				gmOnly[f.Key] = true
 			}

@@ -278,7 +278,7 @@ func (a *armoryHandoutAdapter) permissionsOf(ctx context.Context, campaignID, en
 		return nil, nil, err
 	}
 	if e.CampaignID != campaignID {
-		return nil, nil, apperror.NewNotFound("item")
+		return nil, nil, apperror.NewNotFound("That item couldn't be found in this campaign.")
 	}
 	existing, err := a.svc.GetEntityPermissions(ctx, entityID)
 	if err != nil {

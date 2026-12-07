@@ -132,6 +132,12 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// the handlers admit the Director team only.
 	cg.POST("/characters/hero-changes", h.SaveHeroChanges, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/characters/hero-changes/:eid/reopen", h.ReopenHeroChanges, campaigns.RequireRole(campaigns.RoleScribe))
+	// Sheet history: the routes admit Players; the handlers answer 404 to anyone
+	// the Director has not given access (sheet_history_handler.go).
+	cg.GET("/entities/:eid/sheet-history", h.SheetHistory, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.POST("/entities/:eid/sheet-history/access", h.SetSheetHistoryAccess, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.POST("/entities/:eid/sheet-history/:hid/undo", h.UndoSheetChange, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.POST("/entities/:eid/sheet-history/:hid/back", h.SheetBackTo, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/characters/sheet-changes/:rid/approve", h.ApproveSheetChange, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/characters/sheet-changes/:rid/turn-down", h.TurnDownSheetChange, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/characters/owner", h.SetCharacterOwner, campaigns.RequireRole(campaigns.RoleScribe))
@@ -162,6 +168,13 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/characters/practice/:pid/decline", h.PracticeDecline, campaigns.RequireRole(campaigns.RolePlayer))
 	// Owner reassignment: Scribe+ only. Pass owner_user_id=null to clear.
 	cg.PUT("/entities/:eid/owner", h.AssignOwner, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
+	// Companions: the Director ties a page to a hero (it then follows the hero's
+	// player). The routes are always registered; the handlers answer 404
+	// while the feature is off (the companion schema degraded, or
+	// player character claiming switched off for the campaign).
+	cg.PUT("/entities/:eid/companion-of", h.SetCompanionOf, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
+	cg.GET("/entities/:eid/companion", h.CompanionPanel, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
+	cg.GET("/entities/:eid/companion/search", h.CompanionSearch, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	// Map assignment for the per-entity Map Editor block: Scribe+ only.
 	// Pass map_id=null (or empty string) to unassign.
 	cg.PUT("/entities/:eid/map", h.AssignMap, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)

@@ -136,6 +136,7 @@ type SystemLister interface {
 type Handler struct {
 	service            CampaignService
 	groupSvc           GroupService
+	playerGroups       PlayerGroupService
 	entityLister       EntityTypeLister
 	recentLister       RecentEntityLister
 	auditLogger        AuditLogger
@@ -210,6 +211,12 @@ func (h *Handler) SetInviteService(svc InviteService) {
 // SetGroupService sets the group service for campaign group management.
 func (h *Handler) SetGroupService(svc GroupService) {
 	h.groupSvc = svc
+}
+
+// SetPlayerGroupService wires the player groups the DM Screen's level-up
+// extras can be offered to.
+func (h *Handler) SetPlayerGroupService(svc PlayerGroupService) {
+	h.playerGroups = svc
 }
 
 // SetEntityLister sets the entity type lister for the settings page.

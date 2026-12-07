@@ -24,6 +24,8 @@ func actionLabel(action string) string {
 		return "claimed"
 	case ActionEntityOwnerChanged:
 		return "reassigned owner of"
+	case ActionEntityCompanionChanged:
+		return "changed the companion tie of"
 	case ActionMemberJoined:
 		return "joined the campaign"
 	case ActionMemberLeft:
@@ -46,6 +48,18 @@ func actionLabel(action string) string {
 		return "changed category"
 	case ActionEntityTypeDeleted:
 		return "deleted category"
+	case "save_point.made":
+		return "made a save point"
+	case "save_point.renamed":
+		return "renamed a save point"
+	case "save_point.deleted":
+		return "deleted a save point"
+	case "save_point.went_back":
+		return "took the campaign back to a save point"
+	case "save_point.access_given":
+		return "let someone see the save points"
+	case "save_point.access_taken":
+		return "stopped someone seeing the save points"
 	case "member.invited":
 		return "invited someone"
 	case "member.allowed_back":
@@ -74,6 +88,10 @@ func actionLabel(action string) string {
 		return "brought files back from the Trash"
 	case "trash.retention_changed", "trash.long_term_changed":
 		return "changed how long the Trash keeps things"
+	case "sheet.put_back":
+		return "put back changes on the sheet of"
+	case "sheet.history_access":
+		return "changed who can use sheet history"
 	case "addon.changed":
 		return "switched a feature"
 	case "addon.enabled":
@@ -137,7 +155,7 @@ func actionColor(action string) string {
 		return "bg-red-400 dark:bg-red-500"
 	case ActionEntityClaimed:
 		return "bg-green-400 dark:bg-green-500"
-	case ActionEntityOwnerChanged:
+	case ActionEntityOwnerChanged, ActionEntityCompanionChanged:
 		return "bg-amber-400 dark:bg-amber-500"
 	case ActionMemberJoined:
 		return "bg-violet-400 dark:bg-violet-500"

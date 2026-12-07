@@ -177,6 +177,27 @@ func keepRestrictedFields(stored, incoming map[string]any, keys map[string]struc
 	return out
 }
 
+// keepUndeclaredFields returns incoming plus every stored value whose key is
+// not one of the declared fields and that incoming does not set itself. A
+// whole-map write comes from a form that only shows the declared fields, so
+// a key outside them was never offered for change.
+func keepUndeclaredFields(stored, incoming map[string]any, declared []FieldDefinition) map[string]any {
+	keys := make(map[string]struct{}, len(declared))
+	for _, f := range declared {
+		keys[f.Key] = struct{}{}
+	}
+	out := make(map[string]any, len(incoming)+len(stored))
+	for k, v := range stored {
+		if _, ok := keys[k]; !ok {
+			out[k] = v
+		}
+	}
+	for k, v := range incoming {
+		out[k] = v
+	}
+	return out
+}
+
 // KeepRestrictedFields is keepRestrictedFields for the sync API.
 func KeepRestrictedFields(stored, incoming map[string]any, keys map[string]struct{}) map[string]any {
 	return keepRestrictedFields(stored, incoming, keys)
@@ -216,6 +237,24 @@ func (h *Handler) servedCopy(c *echo.Context, cc *campaigns.CampaignContext, ent
 		cp.FieldsData = FilterRestrictedFields(cp.FieldsData, RestrictionDefs(et.Fields, cp.FieldOverrides), false, cp.IsOwnedBy(userID))
 	}
 	return &cp
+}
+
+// servedReply is the page a write route answers with: the copy a read would
+// serve this caller, never the stored row. A write the caller is allowed to
+// make does not make them a reader of the hidden parts.
+func (h *Handler) servedReply(c *echo.Context, cc *campaigns.CampaignContext, entity *Entity) *Entity {
+	if entity == nil || cc.CanAuthorDmOnly() {
+		return entity
+	}
+	et, err := h.service.GetEntityTypeByID(c.Request().Context(), entity.EntityTypeID)
+	if err != nil {
+		// Without the category the restricted fields can't be told apart, so
+		// none are served.
+		cp := h.servedCopy(c, cc, entity, nil, auth.GetUserID(c))
+		cp.FieldsData = nil
+		return cp
+	}
+	return h.servedCopy(c, cc, entity, et, auth.GetUserID(c))
 }
 
 // editablePageIDs keeps the ids of pages this caller may edit, in order. The

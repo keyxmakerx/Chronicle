@@ -18,11 +18,12 @@ import (
 // Play edit modes and kinds as stored on FieldDefinition.Play, matching the
 // systems package's names.
 const (
-	playEditOwner    = "owner"
-	playEditGM       = "gm"
-	playKindCounter  = "counter"
-	playKindResource = "resource"
-	playNumberLimit  = 1e9 // larger than any stat; keeps stored numbers exact
+	playEditOwner      = "owner"
+	playEditGM         = "gm"
+	playKindCounter    = "counter"
+	playKindResource   = "resource"
+	playKindConditions = "conditions"
+	playNumberLimit    = 1e9 // larger than any stat; keeps stored numbers exact
 )
 
 // playOwnerNumber reports whether f is a number the claimed owner may change
@@ -32,6 +33,52 @@ func playOwnerNumber(f *FieldDefinition) bool {
 		return false
 	}
 	return f.Play.Kind == playKindCounter || f.Play.Kind == playKindResource
+}
+
+// playOwnerConditions reports whether f is a list of conditions the owner may
+// put on and take off during play, such as a hero's or a companion's.
+func playOwnerConditions(f *FieldDefinition) bool {
+	return f != nil && !f.GMOnly && f.Play != nil && f.Play.Edit == playEditOwner &&
+		f.Play.Kind == playKindConditions && len(f.Play.Options) > 0
+}
+
+// checkPlayConditions checks an owner's conditions: empty or null clears
+// them, otherwise a JSON list (as text, the way the sheet stores it, or as a
+// list) of the block's options, each once. Anything else is refused whole, so
+// a player's write can only name conditions the system lists.
+func checkPlayConditions(f FieldDefinition, v any) error {
+	var list []any
+	switch x := v.(type) {
+	case nil:
+		return nil
+	case string:
+		if strings.TrimSpace(x) == "" {
+			return nil
+		}
+		if len(x) > 4096 || json.Unmarshal([]byte(x), &list) != nil {
+			return apperror.NewBadRequest(fmt.Sprintf("%s takes a list of conditions", fieldName(f)))
+		}
+	case []any:
+		list = x
+	default:
+		return apperror.NewBadRequest(fmt.Sprintf("%s takes a list of conditions", fieldName(f)))
+	}
+	allowed := make(map[string]bool, len(f.Play.Options))
+	for _, o := range f.Play.Options {
+		allowed[strings.ToLower(o)] = true
+	}
+	seen := map[string]bool{}
+	for _, item := range list {
+		name, ok := item.(string)
+		if !ok || !allowed[strings.ToLower(name)] {
+			return apperror.NewBadRequest(fmt.Sprintf("%s can only hold the conditions the system lists", fieldName(f)))
+		}
+		if seen[strings.ToLower(name)] {
+			return apperror.NewBadRequest(fmt.Sprintf("%s lists a condition twice", fieldName(f)))
+		}
+		seen[strings.ToLower(name)] = true
+	}
+	return nil
 }
 
 // playNumber reads a written number. JSON numbers arrive as float64; a

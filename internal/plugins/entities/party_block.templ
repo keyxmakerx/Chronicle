@@ -42,6 +42,9 @@ templ partyBlock(v partyView) {
 								}
 							</span>
 						}
+						for _, comp := range h.Companions {
+							<a href={ templ.SafeURL(comp.Href) } class="quiet-word quiet-word-sm block truncate" data-party-companion>{ comp.Text }</a>
+						}
 					</span>
 					if h.Level != "" {
 						<span class="cb-line-end whitespace-nowrap text-xs tabular-nums text-fg-muted">{ h.Level }</span>

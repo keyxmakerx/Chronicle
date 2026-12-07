@@ -563,3 +563,57 @@ func (h *StashHandler) SetPlace(c *echo.Context) error {
 	}
 	return c.NoContent(http.StatusNoContent)
 }
+
+// MapShareButton handles GET /armory/maps/:mid/share-button: the map page's
+// Share button, or nothing for someone who may not share maps.
+func (h *StashHandler) MapShareButton(c *echo.Context) error {
+	cc, a, err := caller(c)
+	if err != nil {
+		return err
+	}
+	if !h.svc.CanShareMaps(a) {
+		return c.NoContent(http.StatusOK)
+	}
+	return middleware.Render(c, http.StatusOK, MapShareButton(cc.Campaign.ID, c.Param("mid")))
+}
+
+// MapShare handles GET /armory/maps/:mid/share: who holds the map.
+func (h *StashHandler) MapShare(c *echo.Context) error {
+	cc, a, err := caller(c)
+	if err != nil {
+		return err
+	}
+	view, err := h.svc.MapShare(c.Request().Context(), cc.Campaign.ID, a, c.Param("mid"))
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, MapShareList(view))
+}
+
+// SetMapShare handles POST /armory/maps/:mid/share: a tick (character_id and
+// on) or "Give to everyone" (all). It answers with the list again, saying
+// what changed, and the usual reload signal for any armory panel open
+// elsewhere.
+func (h *StashHandler) SetMapShare(c *echo.Context) error {
+	cc, a, err := caller(c)
+	if err != nil {
+		return err
+	}
+	ctx, mapID := c.Request().Context(), c.Param("mid")
+	var said string
+	if c.FormValue("all") == "1" {
+		said, err = h.svc.ShareMapWithAll(ctx, cc.Campaign.ID, a, mapID)
+	} else {
+		said, err = h.svc.SetMapShare(ctx, cc.Campaign.ID, a, mapID, c.FormValue("character_id"), c.FormValue("on") == "1")
+	}
+	if err != nil {
+		return err
+	}
+	view, err := h.svc.MapShare(ctx, cc.Campaign.ID, a, mapID)
+	if err != nil {
+		return err
+	}
+	view.Said = said
+	c.Response().Header().Set("HX-Trigger", triggerJSON(map[string]any{"armory-moved": true}))
+	return middleware.Render(c, http.StatusOK, MapShareList(view))
+}

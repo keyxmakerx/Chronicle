@@ -1,5 +1,5 @@
 /**
- * token_frames.js -- the thirty frames of the token maker, drawn in code on
+ * token_frames.js -- the thirty-six frames of the token maker, drawn in code on
  * canvas (window.ChronicleTokenFrames).
  *
  * The token maker (token_maker.js) loads this file the first time it opens,
@@ -423,128 +423,8 @@
   };
   }
   var OBSIDIAN = obsidianMat(null);
-  // Snowflake obsidian: grey-white crystals grown in the glass, soft blotches made of fine radiating needles.
-  var SNOWFLAKE = obsidianMat(function (s) {
-    var v = voronoi(s.X * 11 + 3, s.Y * 11);
-    if (v.id > 0.8) return [0, 0, 0, 0];
-    var dx = s.X * 11 + 3 - v.cx, dy = s.Y * 11 - v.cy, ang = Math.atan2(dy, dx), R = 0.2 + 0.24 * lat(Math.floor(v.cx * 5) & 255, 9);
-    var edge = 0.65 + 0.5 * fbm(Math.cos(ang) * 1.5 + v.id * 40, Math.sin(ang) * 1.5, 3);
-    var rr = v.f1 / (R * edge), needles = 0.6 + 0.4 * vnoise(ang * 9 + v.id * 30, v.f1 * 4);
-    var m = (1 - smooth(0.25, 1, rr)) * needles * (0.6 + 0.4 * smooth(0.3, 0.7, fbm(dx * 12, dy * 12, 2)));
-    return [200, 200, 196, Math.min(1, m * 1.1)];
-  });
-  // Mahogany obsidian: red-brown iron oxide swirled through the black as the glass flowed.
-  var MAHOGANY = obsidianMat(function (s) {
-    var w = fbm(s.X * 3 + 5, s.Y * 3, 3), f = fbm(s.X * 5 + w * 2.4, s.Y * 5 - w * 1.8, 4);
-    var m = smooth(0.48, 0.6, f) * (0.7 + 0.3 * smooth(0.4, 0.7, fbm(s.X * 14, s.Y * 14 + 4, 2)));
-    return mix3([96, 34, 18], [140, 58, 30], fbm(s.X * 9, s.Y * 9, 2)).concat([m * 0.85]);
-  });
-  /* ---------- Stone ----------
-     A ring cut by a mason: a broad band with a rounded outer edge, a groove, and a rounded bead next to the
-     picture. Real carved stone reads as stone because its faces are calm and its edges tell the story, so the
-     faces carry only fine grain and the wear goes where wear really goes: the arrises are rounded back unevenly,
-     a few flakes have broken off them in flat facets, and a hairline crack or two runs across. The polished
-     kinds use the same carving with a mirror finish instead of weathering. */
-  // The mason's profile across the rim, 0 at the outer edge to 1 at the picture.
-  function stoneBand(u) { return 0.97 - 0.05 * Math.pow((u - 0.4) / 0.27, 2); }   // the band, very slightly domed
-  function stoneProfile(u) {
-    if (u < 0.13) { var t = 1 - u / 0.13; return 0.14 + (stoneBand(0.13) - 0.14) * Math.sqrt(Math.max(0, 1 - t * t)); }   // rounded outer arris
-    if (u < 0.64) return stoneBand(u);
-    if (u < 0.7) { var q = (u - 0.64) / 0.06; return 0.58 + (stoneBand(0.64) - 0.58) * Math.sqrt(Math.max(0, 1 - q * q)); }  // rolled into the groove
-    if (u < 0.74) return 0.58 - 0.03 * Math.sin(Math.PI * (u - 0.7) / 0.04);                      // the groove floor
-    if (u < 0.95) { var b = (u - 0.845) / 0.105; return 0.58 + 0.3 * Math.sqrt(Math.max(0, 1 - b * b)); }  // the bead
-    return 0.58 - 0.16 * smooth(0.95, 1, u);                                                       // a small fillet down to the picture
-  }
-  // How exposed an arris is at u: wear and chips live on edges, not on faces.
-  function stoneEdgeness(u) {
-    return Math.max(1 - smooth(0.02, 0.17, u), Math.exp(-Math.pow((u - 0.66) / 0.035, 2)), Math.exp(-Math.pow((u - 0.845) / 0.06, 2)) * 0.7);
-  }
-  // Flakes broken off an edge: where round the rim (fraction), the edge (0 outer, 0.95 the bead's inner side), length
-  // and depth as fractions of the rim width. Each break is two flat fracture faces meeting in a ridge.
-  var STONE_CHIPS = [[0.03, 0, 1.0, 0.24], [0.17, 0, 0.5, 0.14], [0.29, 0.95, 0.6, 0.12], [0.41, 0, 1.4, 0.28], [0.55, 0.95, 0.5, 0.1],
-    [0.66, 0, 0.6, 0.16], [0.78, 0, 0.8, 0.2], [0.93, 0, 0.45, 0.12]];
-  var STONE_CRACKS = [[0.12, 0.7], [0.47, 1.0], [0.81, 0.55]]; // where, and how far in from the outer edge it runs
-  var SF = { chip: 0, crack: 0, stain: 0 };
-  function stoneFeatures(m, A, u, X, Y) {
-    var per = perOf(m), wdt = m.width, seed = m.kind.seed, H = 9, fresh = 0, crack = 0, stain = 0;
-    if (m.kind.chips) for (var j = 0; j < STONE_CHIPS.length; j++) {
-      var c = STONE_CHIPS[j], at = fract(c[0] + seed * 0.073) * per, len = c[2] * wdt * 0.5, dep = c[3] * wdt;
-      var da = wrapD(A - at, per);
-      if (Math.abs(da) > len * 1.3) continue;
-      var dv = Math.abs(u - c[1]) * wdt;                                                 // in from the edge it broke from
-      var q = Math.hypot(da / len, dv / dep) * (1 + 0.3 * (vnoise(da * 160 + j * 7, dv * 160) - 0.5) + 0.05 * (vnoise(da * 400, dv * 400 + j) - 0.5) * bl(400));
-      if (q > 1) continue;
-      // A spall: a shallow fracture face sloping down to the broken edge, in two facets that meet in a ridge,
-      // ending at the back in a low step where the flake came away.
-      var x = dv / dep, tilt = (lat(j, 7) - 0.5) * 0.3 / len, b0 = c[1] ? 0.5 : 0.08;
-      var p1 = b0 + 0.78 * x + tilt * da, p2 = b0 + 0.1 + 0.6 * x - tilt * da * 0.8;
-      var pl = Math.min(p1, p2) + 0.012 * (vnoise(da * 500 + j, dv * 500) - 0.5) + 0.015 * Math.sin(x * 11 + j) * x;   // faint conchoidal ripples
-      pl = lerp(pl, 1.3, smooth(0.72, 1, q));                                          // the break dies out at its rim, no cliff
-      if (pl < H) H = pl;
-      fresh = Math.max(fresh, 1 - smooth(0.82, 1, q));
-    }
-    if (m.kind.cracks) for (var k = 0; k < STONE_CRACKS.length; k++) {
-      var ck = STONE_CRACKS[k];
-      if (u > ck[1]) continue;
-      var path = fract(ck[0] + seed * 0.111) * per + 0.018 * (fbm(u * 3 + k * 5 + seed, k, 3) - 0.5) + 0.004 * (vnoise(u * 20 + k * 3, 9) - 0.5);
-      var dd = Math.abs(wrapD(A - path, per)), fade = 1 - smooth(ck[1] - 0.25, ck[1], u);
-      var w = 0.0016 * (0.6 + 0.6 * vnoise(u * 14 + k * 9, 3)) * fade;
-      if (w > 0) { crack = Math.max(crack, clamp(1 - dd / w, 0, 1)); stain = Math.max(stain, (1 - smooth(0, 0.012, dd)) * fade); }
-    }
-    SF.chip = H; SF.fresh = fresh; SF.crack = crack; SF.stain = stain; return SF;
-  }
-  function stoneHeight(m, u, X, Y, A) {
-    var K = m.kind;
-    // The carving is by hand: the profile drifts a little round the ring.
-    var uu = u + 0.012 * (fbm(A * 9 + K.seed, 3, 3) - 0.5);
-    var h = stoneProfile(clamp(uu, 0, 1));
-    if (K.wear) {
-      // Edges worn back unevenly: broad nibbles out of the arrises, none on the faces.
-      var ed = stoneEdgeness(uu), nib = fbm(X * 22 + K.seed, Y * 22, 4), nib2 = vnoise(X * 70 + 4, Y * 70);
-      h -= ed * K.wear * (0.1 * smooth(0.35, 0.75, nib) + 0.035 * nib2);
-      if (u < 0.045 * smooth(0.5, 0.75, fbm(A * 14 + K.seed, 7, 3))) return NaN;    // the outline is worn back in places
-      h -= (fbm(X * 5 + 3, Y * 5, 2) - 0.5) * 0.04 * K.wear;                         // the band itself is worn very slightly hollow
-    }
-    // Fine texture: grain and the odd pore, small enough to read as surface, not as lumps.
-    h += (vnoise(X * 260, Y * 260) - 0.5) * 0.012 * K.grain * bl(260);
-    if (K.pores) { var pv = voronoi(X * 150 + 7, Y * 150); if (pv.id < K.pores) h -= (1 - smooth(0.04, 0.22, pv.f1)) * 0.04 * bl(150); }
-    var f = stoneFeatures(m, A, u, X, Y);
-    if (f.chip < h + 0.03) {                                                      // a smooth minimum: a crisp step, never a jagged one
-      var k = 0.03, m2 = clamp(0.5 + 0.5 * (h - f.chip) / k, 0, 1); h = lerp(h, f.chip, m2) - k * m2 * (1 - m2);
-      if (h < 0.03) return NaN;
-    }
-    return h - f.crack * 0.35;
-  }
-  function stoneColor(m, s) {
-    var K = m.kind, X = s.X, Y = s.Y, f = stoneFeatures(m, s.A, s.u, X, Y);
-    var alb = K.base(X, Y, s);
-    // Mineral grains, one per pixel of the master: a few dark, a few pale. Scaled down, they become the stone's tooth.
-    var g = hash(s.px * 1.37 + K.seed, s.py * 0.91), g2 = hash(s.px * 0.73 + 11, s.py * 1.19 + K.seed);
-    var gk = g < K.dark ? 0.72 : g > 1 - K.pale ? 1.12 : 0.96 + 0.08 * g2;
-    alb = alb.map(function (v) { return v * gk; });
-    if (f.fresh > 0) alb = mix3(alb, K.fresh(X, Y), f.fresh * 0.8);              // a fresh break is cleaner than the skin
-    var occ = clamp(s.occ * 3.5, 0, 1) * (1 - f.fresh * 0.7), expo = clamp(s.expo * 5, 0, 1);   // a fresh break is open, not a hollow
-    if (K.grime) alb = mix3(alb, K.grime, clamp(occ * 0.5 + f.stain * 0.35, 0, 0.8) * (1 - f.fresh * 0.7));   // dirt in the hollows and along cracks
-    if (K.algae) {                                                                     // a green-grey film in the damp of the groove
-      var al = smooth(0.45, 0.7, fbm(X * 8 + 30, Y * 8, 3)) * clamp(occ * 1.6, 0, 1) * K.algae;
-      alb = mix3(alb, [96, 104, 70], al * 0.55);
-    }
-    if (K.wear) alb = alb.map(function (v) { return v * (1 + expo * 0.12); });      // worn edges are paler
-    // Matte stone scatters light: a wrapped key light, a soft sky from above, both dimmed in the hollows.
-    var NL = s.N[0] * LIGHT[0] + s.N[1] * LIGHT[1] + s.N[2] * LIGHT[2], wrap = clamp((NL + 0.25) / 1.25, 0, 1) * s.lit;
-    var sky = 0.55 + 0.45 * s.N[2], ao = 1 - occ * 0.6;
-    var key = wrap * (K.keyK || 0.95), amb = sky * (K.ambK || 0.38) * ao;
-    var out = [alb[0] * (key * 1.02 + amb * 0.92), alb[1] * (key + amb * 0.97), alb[2] * (key * 0.94 + amb * 1.06)];
-    if (K.polish) {                                                                    // a mirror finish shows the room
-      var env = stonePolish(s, K.polish);
-      out = [out[0] * (1 - env.f) + env.c, out[1] * (1 - env.f) + env.c, out[2] * (1 - env.f) + env.c * 1.03];
-    } else {
-      var sp = specular(s.N, 10) * 0.025 * s.lit * ao;
-      out = out.map(function (v) { return v + 255 * sp; });
-    }
-    if (f.crack > 0) out = out.map(function (v) { return v * (1 - f.crack * 0.55); });
-    return out;
-  }
+  /* ---------- Stone surfaces ----------
+     The stone colours and the polished room that the built stone rings below share. */
   // Reflection of the room in polished stone: a window up and to the left, a pale ceiling, and Fresnel, so the
   // reflection is faint on the flat band and strong on the rolled edges and the bead. Shared with obsidian's room.
   function stonePolish(s, amt) {
@@ -556,20 +436,13 @@
     var F = (0.05 + 0.95 * Math.pow(1 - N[2], 4)) * amt;
     return { f: F * 0.5, c: (win * s.lit + key * s.lit + sky) * F };
   }
-  function stoneMat(kind) {
-    return { width: 0.12, depth: 0.85, shadow: 0.72, selfShadow: true, ao: true, kind: kind,
-      height: function (u, X, Y, A) { return stoneHeight(this, u, X, Y, A); },
-      color: function (s) { return stoneColor(this, s); } };
+  // Limestone: pale and warm, with soft iron staining and patches of weathered grey crust.
+  function limestoneBase(X, Y) {
+    var tone = fbm(X * 3 + 2, Y * 3, 3), alb = mix3([172, 162, 142], [194, 184, 162], tone);
+    alb = mix3(alb, [186, 160, 122], smooth(0.5, 0.8, fbm(X * 4 + 20, Y * 4, 3)) * 0.35);          // warm iron staining
+    alb = mix3(alb, [134, 132, 126], smooth(0.55, 0.75, fbm(X * 6 + 9, Y * 6 + 4, 4)) * 0.4);       // weathered grey crust
+    return alb.map(function (v) { return v * (0.95 + 0.1 * fbm(X * 18, Y * 18, 3)); });
   }
-  // Limestone: pale and warm, weathered grey on the band in soft patches, with a few dark pores.
-  var SANDSTONE = stoneMat({ seed: 0, wear: 1, grain: 1, pores: 0.05, chips: true, cracks: true, dark: 0.05, pale: 0.12, algae: 0.6,
-    grime: [88, 80, 66], fresh: function () { return [206, 196, 174]; },
-    base: function (X, Y) {
-      var tone = fbm(X * 3 + 2, Y * 3, 3), alb = mix3([172, 162, 142], [194, 184, 162], tone);
-      alb = mix3(alb, [186, 160, 122], smooth(0.5, 0.8, fbm(X * 4 + 20, Y * 4, 3)) * 0.35);          // warm iron staining
-      alb = mix3(alb, [134, 132, 126], smooth(0.55, 0.75, fbm(X * 6 + 9, Y * 6 + 4, 4)) * 0.4);       // weathered grey crust
-      return alb.map(function (v) { return v * (0.95 + 0.1 * fbm(X * 18, Y * 18, 3)); });
-    } });
   // Polished granite, crystals at three sizes the way the rock grew: big blocky feldspar, mostly salmon pink with
   // some milky white; grey glassy quartz filling between them; and the dark mica in small flakes that gather in
   // clots and streaks, never spread evenly, and are brown-black rather than black. An even scatter of separate black
@@ -598,8 +471,6 @@
     var inner = 0.94 + 0.12 * vnoise(X * 700, Y * 700) * bl(700);
     return c.map(function (q) { return q * inner * (0.95 + 0.08 * fbm(X * 3 + 9, Y * 3, 3)); });
   }
-  var GRANITE = stoneMat({ seed: 3, wear: 0, grain: 0.3, pores: 0, chips: true, cracks: false, dark: 0.02, pale: 0.03, polish: 1, keyK: 0.8, ambK: 0.32,
-    fresh: function (X, Y) { return graniteBase(X, Y).map(function (v) { return v * 1.08; }); }, base: graniteBase });
   // Polished marble: white with soft grey clouds and veins. The veins are healed fractures, so they run as a
   // branching network, sharp where narrow and smoky where they widen.
   function marbleBase(X, Y) {
@@ -620,8 +491,6 @@
     return mix3(alb, [112, 114, 122], Math.min(0.9, vein));
   }
   function marbleWarp(X, Y) { return 1.4 * fbm(X * 2.5 + 4, Y * 2.5, 3); }
-  var MARBLE = stoneMat({ seed: 6, wear: 0, grain: 0.2, pores: 0, chips: true, cracks: false, dark: 0.01, pale: 0.02, polish: 0.85, keyK: 0.72, ambK: 0.44,
-    fresh: function (X, Y) { return marbleBase(X, Y).map(function (v) { return Math.min(255, v * 1.04); }); }, base: marbleBase });
   /* ---------- Weathered metal ----------
      Two cast beads with a groove between them, dented and pitted with age. Each metal ages its own way:
      bronze goes green and powdery in the recesses, silver tarnishes black, iron rusts. The high points that
@@ -660,7 +529,6 @@
     };
   }
   var BRONZE = metalMat({ base: [140, 92, 56], spec: [255, 210, 165], shine: 30, rough: 1, pits: 0.06, patina: [108, 146, 124], patina2: [84, 128, 104], patinaAmt: 0.92, bias: 0.06, grime: [52, 40, 28] });
-  var SILVER = metalMat({ base: [186, 188, 192], spec: [255, 255, 255], shine: 44, rough: 0.6, pits: 0.02, patina: [58, 50, 44], patinaAmt: 0.8, bias: -0.12, grime: [40, 34, 30] });
   var RUSTIRON = metalMat({ base: [78, 76, 74], spec: [200, 200, 205], shine: 22, rough: 1.4, pits: 0.12, patina: [156, 80, 36], patina2: [86, 40, 20], patinaAmt: 1, bias: 0.08, flake: 1, grime: [64, 34, 18] });
   // Adventurer's leather: a strap pieced together from different hides over years on the road. Each patch is
   // lapped over the last and saddle-stitched down with waxed thread; one seam is laced with a thong. No metal.
@@ -4582,6 +4450,516 @@
     spec: { anim: true, roundOnly: true, rim: 0.115, inset: function (G) { return G.bs * 0.115; }, front: whirlpoolFront } });
 
   /* ---------- The set ---------- */
+  /* ---------- Built rings ----------
+     A band with a profile reads as a smooth tube once it is small. A real frame is built: blocks, beads,
+     plates, teeth or crystals laid round the rim, each a little different, with joints between them. These
+     materials work in units round the rim, so the joints and edges catch the light and cast their own
+     shadows, and the rhythm of the units still reads at map size. */
+  var BU = { k: 0, a: 0, d: 0, x: 0, step: 0, key: false };
+  // Which of n equal units round the rim this point is in: k, a (0..1 across it), x (token units from its middle)
+  // and d (token units to its nearer side). centreTop puts unit 0 at the top, for a keystone.
+  function unitAt(m, A, r, n, centreTop) {
+    var per = perOf(m), step = per / n, top = m.isRound ? per / 4 : 1.5;
+    var t = A / step + (centreTop ? 0.5 - top / step : 0), k = Math.floor(t);
+    BU.k = ((k % n) + n) % n; BU.a = t - k; BU.key = !!centreTop && BU.k === 0;
+    BU.step = step * (m.isRound ? Math.max(0.2, 1 - 2 * r) : 1);           // the arc is shorter nearer the middle
+    BU.x = (BU.a - 0.5) * BU.step; BU.d = Math.min(BU.a, 1 - BU.a) * BU.step;
+    return BU;
+  }
+  function dome(t) { return Math.sqrt(Math.max(0, 1 - t * t)); }
+  function segD(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+  }
+  // Matte light: a wrapped key from the top left and a soft sky, both dimmed in the hollows.
+  function litMatte(alb, s, key, amb, spec, shine) {
+    var N = s.N, NL = N[0] * LIGHT[0] + N[1] * LIGHT[1] + N[2] * LIGHT[2], wrap = clamp((NL + 0.25) / 1.25, 0, 1) * s.lit;
+    var ao = 1 - clamp(s.occ * 3.5, 0, 1) * 0.65, sky = (0.55 + 0.45 * N[2]) * ao * (amb || 0.38), k = wrap * (key || 0.95);
+    var sp = 255 * specular(N, shine || 10) * (spec || 0.03) * s.lit * ao;
+    return [alb[0] * (k * 1.02 + sky * 0.92) + sp, alb[1] * (k + sky * 0.97) + sp, alb[2] * (k * 0.94 + sky * 1.06) + sp];
+  }
+  function litPolish(c, s, amt) { var e = stonePolish(s, amt); return [c[0] * (1 - e.f) + e.c, c[1] * (1 - e.f) + e.c, c[2] * (1 - e.f) + e.c * 1.03]; }
+  // Metal shows the room tinted by its own colour: the window, the key light as a hot spot, a pale ceiling, a dark floor.
+  function envAt(N, lit) {
+    var Rx = 2 * N[2] * N[0], Ry = 2 * N[2] * N[1], Rz = 2 * N[2] * N[2] - 1;
+    var kx = Rx + 0.3, ky = Ry + 0.36, wx = kx * 0.8 + ky * 0.6, wy = -kx * 0.6 + ky * 0.8;
+    var win = (1 - smooth(0.13, 0.16, Math.abs(wx))) * (1 - smooth(0.2, 0.23, Math.abs(wy))) + Math.exp(-(kx * kx + ky * ky) / 0.12) * 0.35;
+    var key = Math.pow(Math.max(0, Rx * LIGHT[0] + Ry * LIGHT[1] + Rz * LIGHT[2]), 50);
+    return (win * 0.85 + key * 1.4) * lit + 0.32 * smooth(-0.6, 0.7, -Ry) + 0.14 * smooth(0.2, 1, Rz) + 0.05;
+  }
+  function litMetal(base, s, rough) {
+    var ao = 1 - clamp(s.occ * 4, 0, 1) * 0.7, e = envAt(s.N, s.lit), dif = s.diff * (0.25 + 0.35 * rough);
+    var k = (e * (1.25 - 0.6 * rough) + dif + 0.06) * ao;
+    return [base[0] * k + 30 * e * e * ao, base[1] * k + 28 * e * e * ao, base[2] * k + 24 * e * e * ao];
+  }
+  // A cast shadow on the map under a built ring, so it stands on the table instead of being printed on it.
+  function builtBack(ctx, G) {
+    if (S.clear) return;
+    var D = G.D, rim = rimLayer(D.id, G.bw, G.bh, G.isRound, D.mat);
+    ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px) brightness(0)'; ctx.globalAlpha = 0.55;
+    ctx.drawImage(rim, G.ox + G.bs * 0.012, G.oy + G.bs * 0.02); ctx.restore();
+  }
+
+  // Carved stone: a worn limestone ring with a band of incised runes between two cut lines. The outer edge has
+  // weathered back unevenly, the soft beds of the stone have eroded into faint ridges, and lichen has taken hold.
+  var RUNE_P = [[0, 0], [0, 0.33], [0, 0.66], [0, 1], [0.5, 0], [0.5, 0.33], [0.5, 0.66], [0.5, 1], [1, 0], [1, 0.33], [1, 0.66], [1, 1]];
+  function runeD(k, gx, gy, gw, gh) { // distance to the nearest stroke of mark k; every sixth is a round divider
+    if (k % 6 === 5) return Math.max(0, Math.hypot(gx - gw * 0.5, gy - gh * 0.5) - gw * 0.1);
+    var d = 9, j, a, b;
+    if (lat(k, 1) < 0.7) d = segD(gx, gy, gw * 0.5, 0, gw * 0.5, gh);
+    for (j = 0; j < 2 + Math.floor(lat(k, 2) * 2); j++) {
+      a = RUNE_P[Math.floor(lat(k, 10 + j) * 12)]; b = RUNE_P[Math.floor(lat(k, 30 + j) * 12)];
+      if (a !== b) d = Math.min(d, segD(gx, gy, a[0] * gw, a[1] * gh, b[0] * gw, b[1] * gh));
+    }
+    return d;
+  }
+  var CV = { e: 0, tt: 0, g: 0, db: 0 };
+  function carvedAt(m, u, X, Y, A, r) {
+    var e = 0.04 + 0.1 * fbm(A * 7 + 3, 1.7, 3) + 0.14 * smooth(0.55, 0.8, fbm(A * 2.6 + 9, 4.1, 2));   // weathered back, with a few bites
+    var tt = (u - e) / (1 - e), db = Math.abs(tt - 0.5) / 0.21, g = 0;
+    if (db < 1) {
+      var U = unitAt(m, A, r, 30, true), bandH = 0.42 * (1 - e) * m.width, gw = U.step * 0.42, gh = bandH * 0.6;
+      var dd = runeD(U.k, U.x + gw / 2, ((tt - 0.29) / 0.42 - 0.2) * bandH, gw, gh);
+      g = clamp(1 - dd / 0.0042, 0, 1);
+    }
+    CV.e = e; CV.tt = tt; CV.g = g; CV.db = db; return CV;
+  }
+  var CARVED = { width: 0.12, depth: 0.8, selfShadow: true, ao: true, shadow: 0.7,
+    height: function (u, X, Y, A, r) {
+      var c = carvedAt(this, u, X, Y, A, r);
+      if (c.tt < 0) return NaN;
+      var tt = c.tt, h = 0.5 + 0.42 * Math.pow(Math.max(0, 1 - Math.pow(2 * tt - 1, 2)), 0.45);
+      h -= 0.13 * Math.exp(-Math.pow((c.db - 1) / 0.09, 2));                                   // the two cut lines
+      var wear = 0.55 + 0.45 * smooth(-0.3, 0.6, vnoise(A * 30 + 7, 2));
+      h -= 0.2 * Math.sqrt(c.g) * wear;                                                        // V-cut marks, softened unevenly
+      var layer = (Y + 0.25 * X + 0.04 * fbm(X * 4, Y * 4, 3)) * 16, lf = fract(layer);
+      h -= 0.03 * lat(Math.floor(layer) & 255, 5) * (1 - smooth(0, 0.14, lf) * smooth(0, 0.14, 1 - lf));   // soft beds eroded back
+      h -= 0.06 * smooth(0.6, 0.9, vnoise(X * 60 + 8, Y * 60)) + 0.04 * smooth(0.7, 0.95, vnoise(X * 150, Y * 150 + 3)) * bl(150);
+      return h + 0.05 * fbm(X * 18 + 10, Y * 18, 4) + 0.012 * (vnoise(X * 400, Y * 400) - 0.5) * bl(400);
+    },
+    color: function (s) {
+      var c = carvedAt(this, s.u, s.X, s.Y, s.A, s.r), X = s.X, Y = s.Y;
+      var alb = limestoneBase(X, Y);
+      var g = hash(s.px * 1.37, s.py * 0.91); alb = alb.map(function (v) { return v * (g < 0.05 ? 0.75 : g > 0.9 ? 1.08 : 0.97 + 0.06 * g); });
+      var occ = clamp(s.occ * 3.5, 0, 1);
+      alb = mix3(alb, [84, 74, 60], clamp(occ * 0.6 + c.g * 0.35, 0, 0.75));                 // dirt in the hollows and the cut marks
+      var li = smooth(0.6, 0.75, fbm(X * 9 + 41, Y * 9, 4)) * smooth(0.45, 0.6, fbm(X * 70 + 3, Y * 70, 3)) * smooth(0.3, 0.6, s.N[2] - s.N[1] * 0.4) * (1 - c.g);
+      var lc = fbm(X * 30, Y * 30 + 6, 2) > 0.5 ? [190, 160, 70] : [150, 156, 128];           // crusty lichen, mustard and grey-green
+      alb = mix3(alb, lc, li * 0.55);
+      alb = alb.map(function (v) { return v * (1 + clamp(s.expo * 5, 0, 1) * 0.12); });       // worn high points are paler
+      var out = litMatte(alb, s, 0.95, 0.4, 0.02, 8);
+      if (li > 0.2) { var lb = (vnoise(X * 500, Y * 500) - 0.5) * 40 * li * bl(500); out = out.map(function (v) { return v + lb; }); }
+      return out;
+    } };
+
+  // Granite: a ring of dressed voussoirs round a keystone, sitting on a rounded inner bead. Each block is cut by
+  // hand, its own height and tilt, chamfered at the arrises, with chips knocked off the edges and mortar between.
+  function voussoir(m, u, X, Y, A, r, n, lip, seed) {
+    var U = unitAt(m, A, r, n, true), k = U.k, w = m.width, gap = 0.0045;
+    var oe = U.key ? 0 : 0.07 + 0.03 * lat(k + seed, 3);                                      // the keystone stands proud of the rest
+    var dIn = (lip - u) * w - gap / 2, dOut = (u - oe) * w, dA = U.d - gap / 2, d = Math.min(dA, dIn, dOut);
+    BU.edge = d; BU.oe = oe; return U;
+  }
+  var GRANITE_B = { width: 0.12, depth: 0.85, selfShadow: true, ao: true, shadow: 0.72,
+    height: function (u, X, Y, A, r) {
+      var U = voussoir(this, u, X, Y, A, r, 14, 0.84, 3), d = BU.edge, k = U.k;
+      if (u > 0.82) { var tb = (u - 0.82) / 0.18; return 0.3 + 0.24 * dome(2 * tb - 1) + 0.02 * fbm(X * 30, Y * 30, 3); }  // the bead
+      if (u < BU.oe && d <= 0) return NaN;
+      if (d <= 0) return 0.18 + 0.03 * vnoise(X * 120, Y * 120) + 0.02 * fbm(X * 24, Y * 24, 3);   // mortar
+      var h = 0.48 + 0.36 * Math.pow(smooth(0, 0.016, d), 0.7) + 0.12 * Math.sqrt(clamp(d / 0.04, 0, 1));
+      h += 0.05 * (lat(k, 7) - 0.5) + 0.06 * (lat(k, 9) - 0.5) * (U.a - 0.5) * 2 + (U.key ? 0.1 : 0);
+      h += 0.06 * fbm(X * 20 + k, Y * 20, 5) - 0.03 * smooth(0.55, 0.85, vnoise(X * 75 + 8, Y * 75));
+      var chip = smooth(0.25, 0.55, vnoise(X * 50 + 13, Y * 50) * 0.6 + vnoise(X * 115, Y * 115 + 14) * 0.4) * (1 - smooth(0.002, 0.016, d));
+      BU.chip = chip;
+      return h - chip * 0.25;
+    },
+    color: function (s) {
+      var U = voussoir(this, s.u, s.X, s.Y, s.A, s.r, 14, 0.84, 3), d = BU.edge, X = s.X, Y = s.Y;
+      var alb, mortar = s.u <= 0.82 && d <= 0;
+      if (mortar) alb = mix3([66, 58, 50], [92, 84, 74], vnoise(X * 300, Y * 300));
+      else alb = graniteBase(X, Y).map(function (v) { return v * (1 + 0.08 * (lat(U.k, 11) - 0.5)); });
+      var chip = s.u <= 0.82 && d > 0 ? smooth(0.25, 0.55, vnoise(X * 50 + 13, Y * 50) * 0.6 + vnoise(X * 115, Y * 115 + 14) * 0.4) * (1 - smooth(0.002, 0.016, d)) : 0;
+      alb = alb.map(function (v) { return v * (1 + chip * 0.25); });                         // fresh breaks are paler
+      alb = mix3(alb, [60, 54, 50], clamp(s.occ * 2, 0, 0.5));
+      var out = litMatte(alb, s, 0.85, 0.34, 0.06, 14);
+      return mortar || chip > 0.5 ? out : litPolish(out, s, 0.7 * (1 - chip));
+    } };
+
+  // Marble: a classical moulding turned in white marble, from the picture out: bead-and-reel, a gilded fillet,
+  // a band of egg-and-dart, a big rounded torus and a small step at the edge.
+  function marbleOrn(m, u, A, r) {
+    var t = 1 - u, h, part, per = perOf(m);
+    function bump(c, w, hh) { return hh * dome((t - c) / w); }
+    if (t < 0.2) {
+      var ab = fract(A / per * 48) - 0.5, reel = Math.abs(ab) < 0.15 ? 0.55 : 1;
+      h = 0.3 + bump(0.1, 0.1, 0.22) * (dome(ab / 0.5) * 0.5 + 0.5) * reel; part = 0;
+    } else if (t < 0.3) { h = 0.36 + bump(0.25, 0.05, 0.12); part = 1; }
+    else if (t < 0.6) {
+      var a = fract(A / per * 40) - 0.5, v = (t - 0.45) / 0.16, e = Math.pow(a / 0.34, 2) + v * v;
+      var egg = 0.44 + 0.26 * dome(Math.sqrt(Math.min(1, e))), cup = 0.46 + 0.1 * Math.exp(-Math.pow((Math.sqrt(e) - 1.18) / 0.1, 2));
+      var wd = 0.07 * clamp(0.5 - v * 0.5, 0, 1), dart = 0.4 + 0.16 * clamp(1 - (0.5 - Math.abs(a)) / Math.max(wd, 1e-3), 0, 1) * (v > -0.9 && v < 0.95 ? 1 : 0);
+      h = e < 1 ? egg : Math.max(e < 1.6 ? cup : 0.4, dart); part = e < 1 ? 2 : 3;
+    } else if (t < 0.95) { h = Math.max(0.36 + bump(0.78, 0.19, 0.6), t < 0.62 ? 0.45 + 0.3 * Math.pow((t - 0.3) / 0.3, 2.2) : 0); part = 4; }
+    else { h = Math.max(0.3 + bump(0.97, 0.04, 0.08), t < 0.97 ? 0.36 + bump(0.78, 0.19, 0.6) : 0); part = 5; }
+    BU.part = part; return h;
+  }
+  var MARBLE_B = { width: 0.12, depth: 0.7, selfShadow: true, ao: true, shadow: 0.7,
+    height: function (u, X, Y, A, r) {
+      var h = marbleOrn(this, u, A, r);
+      var ch = smooth(0.8, 0.95, vnoise(X * 60 + 1, Y * 60)) * smooth(0.6, 0.9, vnoise(X * 180, Y * 180 + 2)) * (BU.part === 4 ? 1 : 0);
+      return h - ch * 0.08;
+    },
+    color: function (s) {
+      marbleOrn(this, s.u, s.A, s.r);
+      if (BU.part === 1) {                                                                     // the gilded fillet
+        var gb = [212, 160, 72], wornG = smooth(0.55, 0.8, fbm(s.X * 40, s.Y * 40, 3)) * 0.35;
+        return mix3(litMetal(gb, s, 0.35), litMatte([200, 196, 188], s), wornG);
+      }
+      var alb = marbleBase(s.X * 0.8, s.Y * 0.8).map(function (v) { return 241 - (241 - v) * 1.5; });   // the veins have to survive the carving
+      alb = mix3(alb, [170, 164, 152], clamp(s.occ * 1.6, 0, 0.4));                           // old wax and dust in the carving
+      return litPolish(litMatte(alb, s, 0.8, 0.62, 0.05, 24), s, 0.35);
+    } };
+
+  // Obsidian: knapped blades of black glass set round a polished band, long and short in turn, like the points
+  // of an old sun mirror. Each blade has a ridge down its middle and flake scars either side meeting in sharp
+  // edges; the thin tips let a little smoky light through.
+  function obsBlade(m, u, A, r) {
+    var U = unitAt(m, A, r, 16, true), k = U.k, tip = k % 2 ? 0.22 : 0, v = (0.72 - u) / (0.72 - tip);
+    var hw = U.step * 0.44 * Math.pow(clamp(1 - v, 0, 1), 0.8) * (1 + 0.25 * Math.sin(Math.PI * clamp(1 - v, 0, 1)));
+    hw *= 1 - 0.06 * Math.abs(Math.sin(v * 30 + k * 3.1));                                     // the pressure-flaked edge
+    BU.v = v; BU.hw = hw; return U;
+  }
+  var OBSIDIAN_B = { width: 0.13, depth: 1.0, selfShadow: true, ao: true, shadow: 0.72,
+    height: function (u, X, Y, A, r) {
+      if (u > 0.7) {                                                                           // the polished band
+        var tb = (u - 0.7) / 0.3;
+        return 0.4 + 0.32 * dome(2 * tb - 1) + 0.01 * (fbm(A * 12, u * 2, 2) - 0.5);
+      }
+      var U = obsBlade(this, u, A, r), v = BU.v, xn = Math.abs(U.x) / BU.hw;
+      if (v > 1 || xn >= 1) return NaN;
+      var h = 0.16 + 0.75 * Math.pow(1 - xn, 0.8) * (1 - 0.4 * v);
+      var fl = voronoi(Math.abs(U.x) * 30 + U.k * 7.3, u * this.width * 22 + U.k + (U.x < 0 ? 31 : 0));
+      h -= 0.2 * (1 - Math.min(1, fl.f1 * fl.f1 * 2));                                        // flake scars, shallow bowls meeting in sharp edges                                        // the sharp ridges between them
+      return h;
+    },
+    color: function (s) {
+      var c = OBSIDIAN.color(s);
+      if (s.u > 0.7) return c;
+      // Knapped glass is thin at its edges and tip, and the light through it is smoky brown.
+      var U = obsBlade(this, s.u, s.A, s.r), thin = Math.max(smooth(0.55, 1, Math.abs(U.x) / BU.hw), smooth(0.6, 1, BU.v)) * (0.5 + 0.5 * s.lit);
+      return [c[0] + 92 * thin, c[1] + 64 * thin, c[2] + 46 * thin];
+    } };
+
+  // Snowflake obsidian: a string of polished beads, each with its grey-white crystal flowers, on a silver cord
+  // with small silver spacers between them.
+  var SNOW_IN = obsidianMat(function (s) {
+    var v = voronoi(s.X * 15 + 3, s.Y * 15);
+    if (v.id > 0.45) return [0, 0, 0, 0];
+    var dx = s.X * 15 + 3 - v.cx, dy = s.Y * 15 - v.cy, ang = Math.atan2(dy, dx), R = 0.35 + 0.5 * v.id;
+    var edge = 0.65 + 0.5 * fbm(Math.cos(ang) * 1.5 + v.id * 40, Math.sin(ang) * 1.5, 3);
+    var m = (1 - smooth(0.25, 1, v.f1 / (R * edge))) * (0.6 + 0.4 * vnoise(ang * 9 + v.id * 30, v.f1 * 4));
+    return [222, 222, 216, Math.min(1, m * 1.5)];
+  });
+  function snowBead(m, u, A, r) {
+    var U = unitAt(m, A, r, 16, true), w = m.width, cy = (u - 0.5) * w, Rb = Math.min(U.step * 0.44, w * 0.5);
+    var d = Math.hypot(U.x, cy) / Rb, ds = Math.hypot(U.d, cy) / (w * 0.17);
+    BU.part = d < 1 ? 0 : ds < 1 ? 1 : Math.abs(cy) < w * 0.06 ? 2 : u > 0.9 ? 3 : -1; BU.dd = BU.part === 0 ? d : BU.part === 1 ? ds : Math.abs(cy) / (w * 0.06);
+    return Rb / (w * m.depth);
+  }
+  var SNOWFLAKE_B = { width: 0.12, depth: 0.5, selfShadow: true, ao: true, shadow: 0.72,
+    height: function (u, X, Y, A, r) {
+      var sc = snowBead(this, u, A, r), d = BU.dd;
+      if (BU.part === 0) return 0.08 + sc * dome(d);
+      if (BU.part === 1) return 0.08 + 0.36 * dome(d) + 0.02 * Math.cos(Math.atan2(u - 0.5, BU.d) * 14) * dome(d);  // a ribbed spacer
+      if (BU.part === 2) return 0.04 + 0.12 * dome(d);
+      if (BU.part === 3) return 0.06 + 0.12 * dome((u - 0.95) / 0.05);                          // a fine silver edge round the picture
+      return NaN;
+    },
+    color: function (s) {
+      snowBead(this, s.u, s.A, s.r);
+      if (BU.part === 0) { var hi = 255 * specular(s.N, 90) * 0.7 * s.lit; return SNOW_IN.color(s).map(function (v) { return v + hi; }); }
+      return litMetal([168, 170, 176], s, 0.3).map(function (v, i) { return v * (1 - clamp(s.occ * 3, 0, 0.5)) + [-6, -6, -2][i]; });
+    } };
+
+  // Mahogany obsidian: a mosaic of polished glass tiles, black and red-brown in turn, set in gold wire with a gold
+  // rim each side, the way a jeweller sets cloisonné. Each tile is set by hand at its own height and tilt, so the
+  // reflection of the room breaks from tile to tile.
+  var MAHOG_IN = obsidianMat(function (s) {
+    var kind = BU.k % 3, w = fbm(s.X * 3 + 5 + BU.k, s.Y * 3, 3), f = fbm(s.X * 6 + w * 2.4, s.Y * 6 - w * 1.8, 4);
+    var m = kind === 0 ? smooth(0.58, 0.66, f) * 0.6 : kind === 1 ? 0.55 + 0.45 * smooth(0.35, 0.6, f) : smooth(0.45, 0.55, f);
+    return mix3([96, 34, 18], [146, 60, 30], fbm(s.X * 9, s.Y * 9, 2)).concat([m * 0.9]);
+  });
+  function mahogTile(m, u, A, r) {
+    var U = unitAt(m, A, r, 18, true), w = m.width, d = Math.min(U.d, (u - 0.12) * w, (0.88 - u) * w) - 0.0022;
+    BU.edge = d; BU.part = u < 0.12 || u > 0.88 ? 2 : d < 0 ? 1 : 0; return U;
+  }
+  var MAHOGANY_B = { width: 0.12, depth: 0.7, selfShadow: true, ao: true, shadow: 0.72,
+    height: function (u, X, Y, A, r) {
+      var U = mahogTile(this, u, A, r), d = BU.edge;
+      if (BU.part === 2) { var t = u < 0.12 ? u / 0.12 : (1 - u) / 0.12; return 0.3 + 0.32 * dome(1 - 2 * t) + 0.015 * Math.sin(U.a * 40); }   // gold rims, milled
+      if (BU.part === 1) return 0.4 + 0.14 * dome(d / 0.0022 + 1);                                // gold wire
+      var h = 0.38 + 0.3 * Math.pow(smooth(0, 0.012, d), 0.6) + 0.1 * dome(2 * (u - 0.12) / 0.76 - 1);
+      return h + 0.05 * (lat(U.k, 4) - 0.5) + 0.08 * (lat(U.k, 6) - 0.5) * (U.a - 0.5) * 2;
+    },
+    color: function (s) {
+      mahogTile(this, s.u, s.A, s.r);
+      if (BU.part) return litMetal([214, 164, 78], s, 0.25);
+      return MAHOG_IN.color(s);
+    } };
+
+  // Weathered bronze: a cast ring with real relief, a rolled outer edge, a row of round bosses and a twisted cable
+  // next to the picture. Verdigris fills every recess; the bosses and the cable's ridges are rubbed bright.
+  function bronzeH(m, u, X, Y, A, r) {
+    var per = perOf(m), w = m.width, h;
+    if (u < 0.22) h = 0.3 + 0.5 * dome(2 * u / 0.22 - 1);                            // the rolled outer edge
+    else if (u < 0.7) {
+      var U = unitAt(m, A, r, 20, true), d = Math.hypot(U.x, (u - 0.46) * w) / (w * 0.19);
+      h = 0.32 + (d < 1 ? 0.5 * Math.pow(dome(d), 0.8) : 0) + 0.08 * Math.exp(-Math.pow((d - 1.12) / 0.08, 2));   // bosses, each in a raised collar
+      BU.boss = d < 1 ? 1 - d : 0;
+    } else {
+      var t = (u - 0.72) / 0.26, g = Math.cos(TAU * (A / per * 64 + t * 0.6));
+      h = u < 0.72 ? 0.32 : 0.3 + 0.42 * dome(2 * t - 1) * (0.8 + 0.2 * g);
+      h -= 0.1 * smooth(0.85, 1, -g) * dome(2 * t - 1);                                        // the grooves between strands
+    }
+    return h;
+  }
+  var BRONZE_B = { width: 0.12, depth: 0.7, selfShadow: true, ao: true, shadow: 0.66,
+    height: function (u, X, Y, A, r) {
+      var h = bronzeH(this, u, X, Y, A, r) + (fbm(X * 9 + 40, Y * 9, 3) - 0.5) * 0.08;          // the casting is never true
+      var pv = voronoi(X * 70 + 3, Y * 70);
+      if (pv.id < 0.06) h -= (1 - smooth(0.05, 0.28, pv.f1)) * 0.06;                             // corrosion pits
+      return h + (vnoise(X * 60, Y * 60) - 0.5) * 0.025;
+    },
+    color: function (s) { return BRONZE.color(s); } };
+
+  // Rusted iron: a hoop forged from eight lapped plates, each riveted over the next, hammered by hand so the
+  // face is all shallow dimples. Rust has blistered the plates and eaten right through in a couple of places.
+  function ironPlate(m, u, A, r) {
+    var U = unitAt(m, A, r, 8, false), w = m.width, cy, rv = 9;
+    for (var j = 0; j < 2; j++) { cy = (u - (j ? 0.68 : 0.32)) * w; rv = Math.min(rv, Math.hypot((U.a - 0.88) * U.step, cy) / (w * 0.13)); }
+    BU.rivet = rv; return U;
+  }
+  var RUSTIRON_B = { width: 0.11, depth: 0.7, selfShadow: true, ao: true, shadow: 0.68,
+    height: function (u, X, Y, A, r) {
+      var U = ironPlate(this, u, A, r), a = U.a, rv = BU.rivet;
+      if (smooth(0.74, 0.8, fbm(X * 14 + 5, Y * 14, 4)) * smooth(0.25, 0.5, Math.min(u, 1 - u)) > 0.5 && rv > 1.5) return NaN;   // rusted through
+      var h = (0.42 + 0.16 * a) * Math.pow(dome(2 * u - 1), 0.22);                            // each plate rises to where it laps the next
+      h -= 0.22 * smooth(0.97, 1, a);
+      var hv = voronoi(X * 45 + U.k, Y * 45);
+      h -= 0.035 * hv.f1 * hv.f1;                                                             // hammer dimples
+      if (rv < 1) h += 0.42 * Math.pow(dome(rv), 0.7);
+      h += (fbm(X * 44 + 9, Y * 44, 3) - 0.5) * 0.08 + (vnoise(X * 130, Y * 130) - 0.5) * 0.04 * bl(130);   // rust lifting in flakes
+      return h;
+    },
+    color: function (s) { return RUSTIRON.color(s); } };
+
+  // Coopered oak: staves of quartersawn oak jointed round the token and pinned with brass, the grain running
+  // along each stave and the silver rays of the oak catching the light. Waxed, and worn pale on the high points.
+  function oakGrain(U, y) { // grain along the stave, cut a little off true, wandering, and bent round the odd knot
+    var kx = (lat(U.k, 5) - 0.5) * U.step * 0.7, kn = Math.exp(-(Math.pow(U.x - kx, 2) + Math.pow(y - 0.05, 2)) / 0.00012) * (lat(U.k, 8) > 0.6 ? 1 : 0);
+    return fract((y + U.x * (lat(U.k, 4) - 0.5) * 0.25 + 0.01 * fbm(U.x * 14 + U.k * 9, y * 14, 3) + kn * 0.012) * 110 + lat(U.k, 3) * 7);
+  }
+  function oakStave(m, u, A, r) { var U = unitAt(m, A, r, 10, true); BU.pin = Math.hypot(U.d, (u - 0.42) * m.width) / 0.0075; return U; }
+  var OAK = { width: 0.12, depth: 0.75, selfShadow: true, ao: true, shadow: 0.7,
+    height: function (u, X, Y, A, r) {
+      var U = oakStave(this, u, A, r), y = u * this.width;
+      var h = 0.3 + 0.5 * Math.pow(dome(2 * clamp(u / 0.84, 0, 1) - 1), 0.6);
+      if (u > 0.84) h = 0.36 + 0.22 * dome((u - 0.92) / 0.08);                               // a turned bead round the picture
+      h -= 0.06 * Math.exp(-Math.pow((u - 0.84) / 0.012, 2));
+      h -= 0.3 * (1 - smooth(0.0006, 0.0022, U.d)) * (u < 0.84 ? 1 : 0);                        // the joint
+      var g = oakGrain(U, y);
+      h += 0.025 * smooth(0.2, 0.5, g) * (1 - smooth(0.6, 0.9, g));                            // late wood stands proud where the soft early wood wore
+      if (BU.pin < 1) h += 0.08 * dome(BU.pin);
+      return h + 0.01 * (vnoise(X * 300, Y * 300) - 0.5) * bl(300);
+    },
+    color: function (s) {
+      var U = oakStave(this, s.u, s.A, s.r), y = s.u * this.width;
+      if (BU.pin < 1) return litMetal([200, 156, 80], s, 0.3);
+      var tone = lat(U.k, 9), base = mix3([150, 104, 58], [184, 136, 84], tone);
+      var g = oakGrain(U, y);
+      var late = smooth(0.2, 0.5, g) * (1 - smooth(0.6, 0.9, g));
+      var alb = mix3(base, base.map(function (v) { return v * 0.62; }), late * 0.7);
+      var ray = smooth(0.62, 0.8, vnoise(U.x * 90 + U.k * 13, y * 900)) * smooth(0.4, 0.7, vnoise(U.x * 20, y * 60 + U.k));
+      alb = mix3(alb, [214, 178, 128], ray * 0.6);                                              // medullary rays, the silver flecks of oak
+      alb = mix3(alb, [60, 38, 22], clamp(s.occ * 3, 0, 0.6) + (1 - smooth(0.0006, 0.003, U.d)) * 0.5 * (s.u < 0.84 ? 1 : 0));
+      alb = alb.map(function (v) { return v * (1 + clamp(s.expo * 6, 0, 1) * 0.18); });
+      return litPolish(litMatte(alb, s, 0.95, 0.36, 0.08, 18), s, 0.35);
+    } };
+
+  // Bone: a ring of vertebrae, each with its round body, wings either side and a spine pointing out over the map,
+  // joined by dried cartilage. Old ivory, stained in the hollows, pitted with small holes, the odd hairline crack.
+  function vertebra(m, u, A, r) {
+    var U = unitAt(m, A, r, 14, true), w = m.width, cy = (u - 0.52) * w, sx = U.step;
+    var bx = Math.abs(U.x) / (0.3 * sx), by = Math.abs(cy) / (0.23 * w), body = Math.pow(Math.pow(bx, 4) + Math.pow(by, 4), 0.25);
+    BU.by = by;
+    var ue = Math.abs(u - 0.52) / 0.46, wingW = sx * (0.2 - 0.1 * ue + 0.04 * smooth(0.75, 0.95, ue) * dome((ue - 0.88) / 0.12)), wing = Math.abs(U.x) / wingW, wingU = ue < 1;
+    var spine = Math.abs(U.x) / (0.16 * sx * Math.pow(u / 0.32, 0.7)), spU = u < 0.32;
+    var disc = U.d < 0.24 * sx ? Math.abs(cy) / (0.2 * w) : 9;
+    BU.body = body; BU.wing = wingU ? wing : 9; BU.spine = spU ? spine : 9; BU.disc = disc; return U;
+  }
+  var BONE = { width: 0.13, depth: 0.7, selfShadow: true, ao: true, shadow: 0.72,
+    height: function (u, X, Y, A, r) {
+      vertebra(this, u, A, r);
+      var h = -1;
+      if (BU.body < 1) h = Math.max(h, 0.3 + 0.55 * Math.pow(dome(BU.by), 0.6) * Math.pow(dome(Math.pow(BU.body, 3)), 0.5) - 0.06 * Math.exp(-Math.pow((BU.body - 0.7) / 0.08, 2)));
+      if (BU.wing < 1) h = Math.max(h, 0.25 + 0.32 * dome(BU.wing) + 0.12 * smooth(0.82, 0.95, Math.abs(u - 0.52) * 2.2));
+      if (BU.spine < 1) h = Math.max(h, 0.22 + 0.36 * dome(BU.spine) * (0.4 + u / 0.5));
+      if (BU.disc < 1) h = Math.max(h, 0.18 + 0.26 * Math.pow(dome(BU.disc), 0.6) + 0.02 * Math.sin(BU.disc * 30));
+      if (h < 0) return NaN;
+      var pv = voronoi(X * 120 + 5, Y * 120);
+      if (pv.id < 0.05) h -= (1 - smooth(0.05, 0.3, pv.f1)) * 0.07;                               // foramina
+      return h + 0.03 * fbm(X * 30, Y * 30, 4) + 0.008 * (vnoise(X * 350, Y * 350) - 0.5) * bl(350);
+    },
+    color: function (s) {
+      vertebra(this, s.u, s.A, s.r);
+      var X = s.X, Y = s.Y, disc = BU.body >= 1 && BU.wing >= 1 && BU.spine >= 1;
+      var alb = disc ? [104, 80, 58] : mix3([186, 168, 132], [218, 204, 172], fbm(X * 8 + 3, Y * 8, 3));
+      alb = mix3(alb, [140, 108, 66], smooth(0.4, 0.75, fbm(X * 5 + 11, Y * 5, 3)) * 0.55);          // tea-brown staining
+      alb = mix3(alb, [70, 52, 36], clamp(s.occ * 3.5, 0, 0.7));
+      var ck = Math.abs(fbm(X * 12 + 3, Y * 12, 3) - 0.5);
+      if (ck < 0.006 && !disc) alb = alb.map(function (v) { return v * 0.55; });
+      return litMatte(alb, s, 0.95, 0.4, disc ? 0.02 : 0.06, 16);
+    } };
+
+  // Briar: two woody stems twisting round each other, armed with hooked thorns pointing out over the map and in
+  // over the picture, and a few leaves still on. The bark is ridged along the stem.
+  var BRIAR_LEAVES = [[0.07, 0.3], [0.19, 0.72], [0.33, 0.26], [0.46, 0.7], [0.6, 0.32], [0.74, 0.74], [0.88, 0.28]];
+  var BR = { h: 0, part: 0, t: 0, j: 0 };
+  function briarAt(m, u, A, r) {
+    var per = perOf(m), w = m.width, ph = A / per * TAU * 9, best = -1, part = -1, t = 0, jj = 0, j;
+    for (j = 0; j < 2; j++) {                                                                 // the stems: the nearer one is on top
+      var c = 0.5 + 0.21 * Math.sin(ph + j * Math.PI), z = Math.cos(ph + j * Math.PI), q = (u - c) / 0.16;
+      if (Math.abs(q) < 1) { var h = 0.32 + 0.36 * Math.pow(dome(q), 0.7) + 0.16 * z; if (h > best) { best = h; part = 0; t = q; jj = j; } }
+      for (var k = 0; k < 2; k++) {                                                           // thorns, out from one side and in from the other
+        var s = k ? 1 : -1, at = (Math.round((A / per * 30 - j * 0.5 - k * 0.25)) + j * 0.5 + k * 0.25) / 30 * per;
+        var ca = 0.5 + 0.21 * Math.sin(at / per * TAU * 9 + j * Math.PI);
+        var e = (s < 0 ? (ca - 0.14) - u : u - (ca + 0.14)) / 0.28;                               // 0 at the stem, 1 at the tip
+        if (e < -0.1 || e > 1) continue;
+        var da = wrapD(A - at, per) * (m.isRound ? 1 - 2 * r : 1) - 0.012 * e * e, hw = 0.013 * (1 - e) + 0.0008;
+        if (Math.abs(da) < hw) { var th = 0.3 + 0.4 * (1 - e) * dome(da / hw) + 0.1 * z; if (th > best) { best = th; part = 1; t = e; jj = j; } }
+      }
+    }
+    for (j = 0; j < BRIAR_LEAVES.length; j++) {                                                // leaves lie over everything
+      var L = BRIAR_LEAVES[j], la = wrapD(A - L[0] * per, per) * (m.isRound ? 1 - 2 * r : 1), lv = (u - L[1]) * w, rot = 0.6 * (j % 2 ? 1 : -1);
+      var lx = la * Math.cos(rot) + lv * Math.sin(rot), ly = -la * Math.sin(rot) + lv * Math.cos(rot), len = 0.05, wid = 0.02 * Math.sin(Math.PI * clamp(0.5 + lx / (2 * len), 0, 1));
+      if (Math.abs(lx) < len && Math.abs(ly) < wid) {
+        var lh = 0.74 + 0.12 * dome(ly / Math.max(wid, 1e-4)) - 0.06 * Math.exp(-Math.pow(ly / 0.0012, 2)) - 0.03 * Math.pow(Math.abs(Math.sin((lx * 0.6 + Math.abs(ly)) * 500)), 8);
+        if (lh > best) { best = lh; part = 2; t = ly / Math.max(wid, 1e-4); }
+      }
+    }
+    BR.h = best; BR.part = part; BR.t = t; BR.j = jj; return BR;
+  }
+  var BRIAR = { width: 0.13, depth: 0.7, selfShadow: true, ao: true, shadow: 0.72,
+    height: function (u, X, Y, A, r) {
+      var b = briarAt(this, u, A, r);
+      if (b.part < 0) return NaN;
+      if (b.part === 0) return b.h + 0.04 * (vnoise(A * 220 + b.j * 50, b.t * 3) - 0.5) + 0.03 * fbm(A * 40, b.t * 2 + b.j * 9, 3);   // ridged bark
+      return b.h;
+    },
+    color: function (s) {
+      var b = briarAt(this, s.u, s.A, s.r), alb;
+      if (b.part === 2) { alb = mix3([44, 74, 30], [70, 104, 40], fbm(s.X * 30, s.Y * 30, 2)); return litPolish(litMatte(alb, s, 0.95, 0.4, 0.12, 24), s, 0.3); }
+      if (b.part === 1) alb = mix3([86, 50, 34], [196, 160, 120], smooth(0.4, 1, b.t));            // thorns pale toward the point
+      else alb = mix3([74, 58, 40], [104, 92, 58], fbm(s.A * 30 + b.j * 7, b.t * 2, 3));
+      alb = mix3(alb, [30, 24, 18], clamp(s.occ * 3, 0, 0.6));
+      return litMatte(alb, s, 0.95, 0.38, 0.05, 14);
+    } };
+
+  // Clockwork: a brass gear wheel, cut teeth all round, lightened with six rounded slots, a raised collar round
+  // the picture held by steel screws. The faces are turned on a lathe, so the light runs round them in rings.
+  function gearAt(m, u, A, r) {
+    var w = m.width, part = 1, d = 9;
+    if (u < 0.16) { var T = unitAt(m, A, r, 44, true), tw = 0.3 - 0.11 * (1 - u / 0.16); part = Math.abs(T.a - 0.5) < tw ? 0 : -1; d = (tw - Math.abs(T.a - 0.5)) * T.step; }
+    else if (u < 0.84) {
+      var U = unitAt(m, A, r, 6, true), sl = segD(U.x, (u - 0.5) * w, -0.3 * U.step, 0, 0.3 * U.step, 0) - 0.15 * w;
+      part = sl < 0 ? -1 : 1; d = Math.min(sl, (u - 0.16) * w + 0.01);
+    } else {
+      var S2 = unitAt(m, A, r, 12, true), sd = Math.hypot(S2.x, (u - 0.92) * w) / (0.055 * w);
+      part = sd < 1 ? 3 : 2; d = sd;
+    }
+    BU.part = part; BU.dd = d; return part;
+  }
+  var GEAR = { width: 0.13, depth: 0.6, selfShadow: true, ao: true, shadow: 0.7,
+    height: function (u, X, Y, A, r) {
+      var p = gearAt(this, u, A, r), d = BU.dd;
+      if (p < 0) return NaN;
+      if (p === 0 || p === 1) return 0.38 + 0.16 * Math.pow(smooth(0, 0.008, d), 0.7) + 0.004 * Math.sin(u * this.width * 2600) * bl(400);
+      if (p === 2) return 0.5 + 0.3 * dome((u - 0.92) / 0.085) + 0.004 * Math.sin(u * this.width * 2600) * bl(400);
+      var slot = Math.abs((u - 0.92) * this.width) < 0.0018 ? 0.1 : 0;
+      return 0.72 + 0.18 * dome(d) - slot * dome(d);
+    },
+    color: function (s) {
+      var p = gearAt(this, s.u, s.A, s.r), ring = 0.5 + 0.5 * Math.sin(s.u * this.width * 2600 + vnoise(s.A * 8, 3) * 6);
+      if (p === 3) return litMetal([150, 152, 160], s, 0.35);
+      var base = mix3([196, 150, 72], [214, 172, 96], ring * bl(400) * 0.6);
+      base = mix3(base, [96, 70, 36], clamp(s.occ * 3, 0, 0.6) + smooth(0.6, 0.85, fbm(s.X * 8 + 3, s.Y * 8, 3)) * 0.3);   // tarnish, thickest out of reach
+      // Turned metal throws its highlight as a bright spoke across the rings, pointing at the lamp.
+      var th = Math.atan2(s.Y, s.X) - Math.atan2(LIGHT[1], LIGHT[0]), aniso = Math.pow(Math.abs(Math.cos(th)), 10) * s.N[2] * s.N[2] * s.lit;
+      return litMetal(base, s, 0.3).map(function (v, i) { return v + aniso * [120, 100, 70][i]; });
+    } };
+
+  // Amethyst geode: a split geode, rough grey rock on the outside, a thin rind of banded agate, and inside a bed
+  // of purple crystal points, deeper in colour at their tips, catching the light on every face.
+  var GEODE = { width: 0.14, depth: 0.65, selfShadow: true, ao: true, shadow: 0.74,
+    height: function (u, X, Y, A, r) {
+      var crust = 0.03 + 0.1 * fbm(A * 9 + 2, 3.3, 3);
+      if (u < crust) return NaN;
+      if (u < 0.3) return 0.5 + 0.25 * fbm(X * 22 + 4, Y * 22, 5) - 0.12 * smooth(0.2, 0.3, u) + 0.1 * dome((u - 0.16) / 0.16);
+      if (u < 0.38) return 0.36 + 0.02 * Math.sin(u * 200);
+      var v = voronoi(A * 34 + 3, u * this.width * 34), sz = 0.5 + 0.5 * lat(Math.floor(v.cx * 7) & 255, Math.floor(v.cy * 7) & 255);
+      return 0.25 + (0.25 + 0.4 * sz) * smooth(0, 0.6, v.f2 - v.f1) * smooth(0.38, 0.46, u);
+    },
+    color: function (s) {
+      var u = s.u, X = s.X, Y = s.Y, alb;
+      if (u < 0.3) {
+        alb = mix3([96, 92, 88], [138, 132, 124], fbm(X * 18, Y * 18, 4));
+        alb = mix3(alb, [70, 64, 58], clamp(s.occ * 3, 0, 0.6));
+        return litMatte(alb, s, 0.95, 0.38, 0.03, 10);
+      }
+      if (u < 0.38) {
+        var bands = 0.5 + 0.5 * Math.sin((u + 0.02 * fbm(s.A * 20, 1, 3)) * 260);
+        alb = mix3([150, 150, 170], [226, 224, 230], bands);
+        return litPolish(litMatte(alb, s, 0.9, 0.42, 0.1, 30), s, 0.6);
+      }
+      var v = voronoi(s.A * 34 + 3, u * this.width * 34), tip = smooth(0.1, 0.55, v.f2 - v.f1);
+      var deep = smooth(0.4, 1, u) * 0.5 + tip * 0.5;
+      alb = mix3([206, 186, 222], [96, 30, 140], deep);
+      var c = litMatte(alb, s, 0.85, 0.5, 0.0, 10), glow = [60, 18, 90].map(function (q) { return q * deep * 0.7; });   // light carried through the crystal
+      var hi = 255 * specular(s.N, 70) * 0.8 * s.lit;
+      return litPolish([c[0] + glow[0] + hi, c[1] + glow[1] + hi, c[2] + glow[2] + hi], s, 0.8);
+    } };
+
+  // Jewelled gold: a domed gold band edged with milgrain and engraved with scrolls, set with eight cabochon stones
+  // in turn ruby, sapphire, emerald and amethyst, each in a raised bezel.
+  var GEMS = [[150, 14, 34], [26, 46, 150], [14, 112, 64], [104, 40, 140]];
+  function jewelAt(m, u, A, r) {
+    var w = m.width, U = unitAt(m, A, r, 8, true), d = Math.hypot(U.x, (u - 0.5) * w) / (0.38 * w);
+    BU.gem = d; BU.k = U.k; return U;
+  }
+  var JEWELS = { width: 0.12, depth: 0.7, selfShadow: true, ao: true, shadow: 0.7,
+    height: function (u, X, Y, A, r) {
+      jewelAt(this, u, A, r);
+      var d = BU.gem, per = perOf(this);
+      if (d < 0.8) return 0.6 + 0.42 * Math.pow(dome(d / 0.8), 0.8);
+      if (d < 1.05) return 0.64 + 0.1 * dome((d - 0.925) / 0.125);
+      var h = 0.32 + 0.3 * dome(2 * u - 1);
+      var mg = Math.min(Math.abs(u - 0.08), Math.abs(u - 0.92));
+      if (mg < 0.05) { var mb = Math.hypot(fract(A / per * 150) - 0.5, mg / 0.05 * 0.5); h += 0.08 * dome(mb / 0.5); }   // milgrain
+      var sc = Math.abs(Math.sin(A / per * TAU * 48 + 3 * Math.sin((u - 0.5) * 14 + A / per * TAU * 8)));
+      if (u > 0.16 && u < 0.84) h -= 0.05 * (1 - smooth(0, 0.08, sc));                         // engraved scrollwork
+      return h;
+    },
+    color: function (s) {
+      jewelAt(this, s.u, s.A, s.r);
+      var d = BU.gem;
+      if (d >= 0.8) return litMetal([224, 172, 74], s, 0.22).map(function (v) { return v * (1 - clamp(s.occ * 3, 0, 0.5)); });
+      var g = GEMS[BU.k % 4], N = s.N;
+      // A cabochon gathers light and gives it back on the side away from the lamp, darkest round its rim.
+      var inner = Math.exp(-(Math.pow(N[0] + LIGHT[0] * 0.6, 2) + Math.pow(N[1] + LIGHT[1] * 0.6, 2)) / 0.12);
+      var k = 0.35 + 1.4 * inner - 0.3 * smooth(0.5, 0.8, d);
+      var hi = 255 * specular(N, 120) * 1.2 * s.lit + 255 * specular(N, 18) * 0.12 * s.lit;
+      return litPolish([g[0] * k + hi, g[1] * k + hi, g[2] * k + hi], s, 0.9);
+    } };
   function plainBack(ctx, G) {
     if (S.clear) return; // the shadow is under the picture; with no background it would show as a grey disc
     ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px)'; ctx.fillStyle = 'rgba(0,0,0,.4)';
@@ -4608,12 +4986,13 @@
     return { anim: true, roundOnly: true, rim: 0.11, inset: function (G) { return G.bs * 0.11; }, back: paperBack,
       front: function (ctx, G, t) { paperFront(ctx, G, t, playing && !G.still, STORYBOOKS[kind]); } };
   }
-  // Six groups, thirty designs. Every design is its own idea: colour is the colour control's job, so no two are
+  // Seven groups, thirty-six designs. Every design is its own idea: colour is the colour control's job, so no two are
   // the same design in different colours. key is a design's own main colour and luma how far its lightness
   // follows a new one (see Recolouring).
   var GROUPS = [
     { id: 'stone', name: 'Stone and glass', line: 'Carved, cut and polished, and glass with the light coming through.', ids: ['stone', 'granite', 'marble', 'obsidian', 'snowflake', 'mahogany', 'stainedglass'] },
-    { id: 'crafted', name: 'Hide, metal and rope', line: 'Made by hand and worn by years of use.', ids: ['leather', 'bronze', 'rustiron', 'chain', 'rope', 'scales'] },
+    { id: 'crafted', name: 'Hide, metal and rope', line: 'Made by hand and worn by years of use.', ids: ['leather', 'bronze', 'rustiron', 'chain', 'rope', 'scales', 'gear', 'jewels'] },
+    { id: 'grown', name: 'Wood, bone and crystal', line: 'Cut, grown and dug out of the ground.', ids: ['oak', 'bone', 'briar', 'geode'] },
     { id: 'ink', name: 'Ink, paint and paper', line: 'Drawn, painted and cut by hand.', ids: ['ink', 'inkring', 'watercolor', 'paper'] },
     { id: 'elements', name: 'Elements', line: 'Fire, storm, ice, molten rock, acid and water, all moving.', ids: ['fire', 'storm', 'blizzard', 'lava', 'acid', 'whirlpool'] },
     { id: 'magic', name: 'Magic', line: 'Arcane, prismatic, holy and starlit light.', ids: ['arcane', 'prismatic', 'divine', 'astral'] },
@@ -4621,19 +5000,25 @@
   ];
   function design(id, name, blurb, key, luma, spec) { spec.id = id; spec.name = name; spec.blurb = blurb; spec.key = key; spec.luma = luma; return spec; }
   var DESIGNS = [
-    design('stone', 'Carved stone', 'Pale limestone cut by a mason: calm, finely grained faces, the edges worn back and chipped, a hairline crack or two.', [176, 150, 112], 0.5, { mat: SANDSTONE, inset: stoneInset }),
-    design('granite', 'Granite', 'Polished pink and grey granite speckled with black, the light of the room caught in its shine.', [150, 128, 122], 0.5, { mat: GRANITE, inset: stoneInset }),
-    design('marble', 'Marble', 'Polished white marble with soft grey veins through it and a chip or two off the outer edge.', [216, 210, 198], 0.5, { mat: MARBLE, inset: stoneInset }),
-    design('obsidian', 'Obsidian', 'Black glass with a faint rainbow sheen under the polish.', [18, 18, 22], 0.25, { mat: OBSIDIAN }),
-    design('snowflake', 'Snowflake obsidian', 'Black glass with grey-white crystal flowers grown inside it.', [200, 200, 196], 0.2, { mat: SNOWFLAKE }),
-    design('mahogany', 'Mahogany obsidian', 'Black glass swirled through with red-brown, the way it flowed as it cooled.', [120, 48, 26], 0.3, { mat: MAHOGANY }),
+    design('stone', 'Carved stone', 'Worn limestone with a band of carved runes between two cut lines, its edge weathered back and crusted with lichen.', [176, 150, 112], 0.5, { mat: CARVED, inset: stoneInset, back: builtBack }),
+    design('granite', 'Granite', 'A ring of polished pink granite blocks round a keystone, chipped at the edges, mortar between them and a rounded bead inside.', [150, 128, 122], 0.5, { mat: GRANITE_B, inset: stoneInset, back: builtBack }),
+    design('marble', 'Marble', 'A classical moulding in veined white marble: bead-and-reel, a gilded fillet, egg-and-dart and a rounded torus.', [216, 210, 198], 0.5, { mat: MARBLE_B, inset: stoneInset, back: builtBack }),
+    design('obsidian', 'Obsidian', 'Knapped blades of black glass round a polished band, flake scars on every point and smoky light through the thin edges.', [18, 18, 22], 0.25, { mat: OBSIDIAN_B, back: builtBack }),
+    design('snowflake', 'Snowflake obsidian', 'A string of polished black beads with grey-white crystal flowers inside, on a silver cord with silver spacers.', [200, 200, 196], 0.2, { mat: SNOWFLAKE_B, back: builtBack }),
+    design('mahogany', 'Mahogany obsidian', 'A mosaic of polished black and red-brown glass tiles, each set at its own angle in gold wire between two gold rims.', [120, 48, 26], 0.3, { mat: MAHOGANY_B, back: builtBack }),
     design('leather', 'Adventurer leather', 'Tan, brown and red hides, smooth, pebbled and suede, one seam laced with a thong.', [150, 96, 58], 0.5, { mat: LEATHER }),
-    design('bronze', 'Weathered bronze', 'Old bronze gone green and powdery in the recesses, pitted and scratched.', [140, 92, 56], 0.3, { mat: BRONZE }),
-    design('rustiron', 'Rusted iron', 'Dark iron with rust blooming through, pitted where it has eaten in.', [156, 80, 36], 0.3, { mat: RUSTIRON }),
+    design('bronze', 'Weathered bronze', 'Cast bronze with a rolled edge, a row of bosses and a twisted cable, green and powdery in every recess and rubbed bright on top.', [140, 92, 56], 0.3, { mat: BRONZE_B, back: builtBack }),
+    design('rustiron', 'Rusted iron', 'A hoop of hammered iron plates, each riveted over the next, rust blistered across them and eaten through in places.', [156, 80, 36], 0.3, { mat: RUSTIRON_B, back: builtBack }),
     design('ink', 'Ink on washi', 'One dry-brush circle on cream washi paper, with a vermilion seal.', [14, 14, 20], 1, inkPaper('washi')),
     design('fire', 'Ring of fire', 'Burning all the way round, the flames streaming outward, embers flung off and ash drifting away.', [242, 112, 22], 0, Object.assign(fire('orange'), { spread: 0.2 })),
     design('shadow', 'Living shadow', 'No ring at all: the ring is the smoke itself, rolling round and spilling over the edges.', [5, 6, 9], 0, smoke('shadow')),
-    design('paper', 'Paper storybook', 'A hand-inked paper cut-out with a waving name banner. Set it to still and it is a paper token.', [143, 42, 42], 0.5, storybook('cream'))
+    design('paper', 'Paper storybook', 'A hand-inked paper cut-out with a waving name banner. Set it to still and it is a paper token.', [143, 42, 42], 0.5, storybook('cream')),
+    design('oak', 'Coopered oak', 'Quartersawn oak staves jointed round the token and pinned with brass, waxed and worn pale on the high points.', [168, 120, 70], 0.5, { mat: OAK, back: builtBack }),
+    design('bone', 'Bone', 'A ring of old vertebrae joined by dried cartilage, their spines pointing out over the map.', [222, 206, 172], 0.5, { mat: BONE, back: builtBack }),
+    design('briar', 'Briar', 'Two woody stems twisted round each other, hooked thorns out over the map and in over the picture, a few leaves still on.', [80, 70, 46], 0.4, { mat: BRIAR, back: builtBack }),
+    design('gear', 'Clockwork', 'A brass gear wheel, teeth all round and six slots cut through, a collar of steel screws round the picture.', [200, 156, 80], 0.4, { mat: GEAR, back: builtBack }),
+    design('geode', 'Amethyst geode', 'A split geode: rough grey rock outside, a rind of banded agate, and purple crystal points catching the light inside.', [120, 50, 160], 0.4, { mat: GEODE, back: builtBack }),
+    design('jewels', 'Jewelled gold', 'A domed gold band edged with milgrain and engraved with scrolls, set with ruby, sapphire, emerald and amethyst.', [224, 172, 74], 0.4, { mat: JEWELS, back: builtBack })
   ];
   // Designs defined in their own files add themselves to EXTRA as { id, name, blurb, key, luma, spec }.
   EXTRA.forEach(function (e) { if (e.spread != null) e.spec.spread = e.spread; DESIGNS.push(design(e.id, e.name, e.blurb, e.key, e.luma, e.spec)); });
@@ -4683,7 +5068,7 @@
     var D = BY[id] || BY.none, p = P(), k = outW / p.fr.w, isRound = D.roundOnly ? true : round(), time = still ? 2.5 : t || 0;
     var sc = D.scale || 1, bw = Math.round(outW * sc), bh = Math.round(outH * sc), bs = Math.min(bw, bh);
     var G = { outW: outW, outH: outH, bw: bw, bh: bh, ox: (outW - bw) / 2, oy: (outH - bh) / 2, bs: bs, isRound: isRound, still: !!still,
-      rw: D.mat ? D.mat.width * bs : (D.rim || 0) * bs };
+      rw: D.mat ? D.mat.width * bs : (D.rim || 0) * bs, D: D };
     GRADE = gradeFor(D, colour);
     ctx.save(); ctx.clearRect(0, 0, outW, outH);
     if (D.back) D.back(ctx, G, time);
@@ -4724,20 +5109,30 @@
     // place is the starting placement for a picture: the frame on the work
     // surface and the picture filling it. Placement is always the person's;
     // this is only where it starts.
-    place: function (img) {
-      var keep = S.img; S.img = img; S.mode = 'token';
-      startPlacement('token'); fillFrame();
-      var p = copyPlace(S.token); S.img = keep; return p;
+    place: function (img, mode, aspect) {
+      var keep = S.img, m = mode === 'picture' ? 'picture' : 'token';
+      S.img = img; S.mode = m; S.aspect = aspect > 0 ? aspect : 1;
+      startPlacement(m); fillFrame();
+      var p = copyPlace(S[m]); S.img = keep; S.mode = 'token'; return p;
     },
+    // Whether a design suits a mode: the page-picture frame must be a
+    // rectangle that holds still.
+    fits: function (id, mode) { return !!BY[id] && fitsShape(BY[id], mode); },
     // render draws one token into ctx, w by h pixels. o: img (the picture),
     // place (from place, as moved), frame (a design id), colour ('' or
     // '#rrggbb'), shape ('round' or 'square'), flip, name (the storybook's
     // banner), t (seconds), still (draw a moving design as its still picture)
     // and clear (the picture's background was removed, so nothing is put behind it).
+    // mode 'picture' (with aspect, width over height) frames the whole page
+    // picture as a rectangle instead of a token.
     render: function (ctx, w, h, o) {
       if (!o || !o.img || !o.place) return;
-      S.img = o.img; S.flip = !!o.flip; S.clear = !!o.clear; S.shape = o.shape === 'square' ? 'square' : 'round'; S.token = o.place; S.mode = 'token'; S.name = o.name || '';
-      render(ctx, w, h, 'token', BY[o.frame] ? o.frame : 'none', o.t || 0, !!o.still, o.colour || '');
+      var m = o.mode === 'picture' ? 'picture' : 'token';
+      S.img = o.img; S.flip = !!o.flip; S.clear = !!o.clear; S.shape = o.shape === 'square' ? 'square' : 'round'; S[m] = o.place; S.mode = m; S.name = o.name || '';
+      if (m === 'picture') S.aspect = o.aspect > 0 ? o.aspect : 1;
+      var id = BY[o.frame] && fitsShape(BY[o.frame], m) ? o.frame : 'none';
+      render(ctx, w, h, m, id, o.t || 0, !!o.still, o.colour || '');
+      S.mode = 'token';
     },
     motion: function (on) { playing = !!on; },
     // The painted sample figure, for the previews tool.

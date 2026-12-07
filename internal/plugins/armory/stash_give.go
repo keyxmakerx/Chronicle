@@ -133,12 +133,25 @@ func (s *stashService) requireOwner(a Actor) error {
 
 // loadItem returns an item-category entity in the campaign, else NotFound.
 func (s *stashService) loadItem(ctx context.Context, campaignID, id string) (*EntityRef, error) {
+	return s.loadItemOr(ctx, campaignID, id, "")
+}
+
+// loadItemOr is loadItem with a next step added when the page exists but is
+// not an Armory item, so the user learns what to do instead.
+func (s *stashService) loadItemOr(ctx context.Context, campaignID, id, instead string) (*EntityRef, error) {
 	ref, err := s.Directory.GetEntity(ctx, campaignID, strings.TrimSpace(id))
 	if err != nil {
 		return nil, err
 	}
-	if ref == nil || !ref.IsItem {
+	if ref == nil {
 		return nil, notFound("item")
+	}
+	if !ref.IsItem {
+		name := ref.Name
+		if strings.TrimSpace(name) == "" {
+			name = "That page"
+		}
+		return nil, apperror.NewNotFound(strings.TrimSpace(fmt.Sprintf("%s isn't an Armory item. %s", name, instead)))
 	}
 	return ref, nil
 }
@@ -281,6 +294,10 @@ func matchItems(items []EntityRef, query string, limit int) ([]NamedRef, int) {
 	return all, total
 }
 
+// giveNotItemHint follows the refusal of a page that is not an item: a map
+// is given from its own tab, the likely intent when a map page is picked.
+const giveNotItemHint = "If you meant to share a map, pick it on the \u201cA map\u201d tab instead."
+
 // handoutName is the item name a map's handout carries.
 func handoutName(mapName string) string {
 	mapName = strings.TrimSpace(mapName)
@@ -318,7 +335,7 @@ func (s *stashService) Give(ctx context.Context, campaignID string, a Actor, in 
 		if mp == nil {
 			return nil, notFound("map")
 		}
-	} else if item, err = s.loadItem(ctx, campaignID, in.ItemID); err != nil {
+	} else if item, err = s.loadItemOr(ctx, campaignID, in.ItemID, giveNotItemHint); err != nil {
 		return nil, err
 	}
 

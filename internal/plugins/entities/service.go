@@ -354,6 +354,11 @@ type EntityService interface {
 	SetBlockRegistry(reg *BlockRegistry)
 	SetSidebarAutoAdder(adder SidebarAutoAdder)
 	SetFieldChangeObserver(obs FieldChangeObserver)
+
+	// Companions are pages tied to a hero; see companions.go. The store is
+	// wired only while its schema is healthy.
+	SetCompanionStore(store CompanionStore)
+	CompanionService
 	SetHookDispatcher(d EntityHookDispatcher)
 }
 
@@ -467,9 +472,11 @@ type entityService struct {
 	fieldWords    FieldWords            // nil: rule fields are not checked against rules
 	fieldCalendar FieldCalendar         // nil: date fields are checked for form only
 	fieldClimate  FieldClimate          // nil: climate fields are not checked against the calendar's list
+	tokenStates   TokenStates           // nil: a token never follows a state
 	pageLayouts   PageLayoutService     // nil: each category has only its main layout
 	hooks         EntityHookDispatcher  // nil: extension plugins are not told
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused
+	companions    CompanionStore        // nil: no page is a companion
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -509,6 +516,29 @@ func (s *entityService) folderInCampaign(ctx context.Context, campaignID string,
 	}
 	if node.CampaignID != campaignID {
 		return apperror.NewNotFound("sidebar node not found")
+	}
+	return nil
+}
+
+// folderHoldsCategory refuses a folder of another category, which would
+// file the page somewhere its own sidebar tree never draws it. A
+// sub-category's pages sit in its parent's tree, so the parent's folders
+// hold them too; SetEntityFolder applies the same rule. The folder's
+// campaign is checked separately by folderInCampaign.
+func (s *entityService) folderHoldsCategory(ctx context.Context, nodeID *string, entityTypeID int) error {
+	if nodeID == nil || *nodeID == "" || s.nodes == nil {
+		return nil
+	}
+	node, err := s.nodes.FindByID(ctx, *nodeID)
+	if err != nil {
+		return err
+	}
+	if node.EntityTypeID == entityTypeID {
+		return nil
+	}
+	et, err := s.types.FindByID(ctx, entityTypeID)
+	if err != nil || et.ParentTypeID == nil || *et.ParentTypeID != node.EntityTypeID {
+		return apperror.NewBadRequest("that folder belongs to a different category")
 	}
 	return nil
 }
@@ -697,6 +727,9 @@ func (s *entityService) Create(ctx context.Context, campaignID, userID string, i
 	if err := s.checkLinkValues(ctx, entity, nil, fieldsData); err != nil {
 		return nil, err
 	}
+	if err := s.checkTokenFields(ctx, entity, nil, fieldsData); err != nil {
+		return nil, err
+	}
 	entity.searchFields = searchableFields(fieldsData, et.Fields, nil)
 
 	if err := s.entities.Create(ctx, entity); err != nil {
@@ -770,7 +803,7 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 		ImagePath:      source.ImagePath,
 		ParentID:       source.ParentID,
 		TypeLabel:      source.TypeLabel,
-		IsPrivate:      source.IsPrivate,
+		IsPrivate:      source.IsPrivate || source.Visibility == VisibilityCustom,
 		IsTemplate:     source.IsTemplate,
 		ShopGood:       source.ShopGood,
 		FieldsData:     fieldsData,
@@ -786,6 +819,18 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 		return nil, apperror.NewInternal(fmt.Errorf("creating cloned entity: %w", err))
 	}
 
+	// A copy of a page shared with chosen people is shared with the same
+	// people. It is made private above, so a failed copy of the grants leaves
+	// it hidden rather than open to every player.
+	if source.Visibility == VisibilityCustom {
+		if err := s.copyCustomVisibility(ctx, sourceEntityID, clone.ID); err != nil {
+			slog.Warn("clone of a custom-visibility page left private; its grants could not be copied",
+				slog.String("source", sourceEntityID), slog.String("clone", clone.ID), slog.Any("error", err))
+		} else {
+			clone.Visibility = VisibilityCustom
+		}
+	}
+
 	// Copy tags from source to clone.
 	if err := s.entities.CopyEntityTags(ctx, sourceEntityID, clone.ID); err != nil {
 		slog.Warn("failed to copy tags during clone", slog.String("source", sourceEntityID), slog.String("clone", clone.ID), slog.Any("error", err))
@@ -799,6 +844,26 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 	)
 
 	return clone, nil
+}
+
+// copyCustomVisibility gives the clone the source page's grants and custom
+// visibility.
+func (s *entityService) copyCustomVisibility(ctx context.Context, sourceID, cloneID string) error {
+	if s.permissions == nil {
+		return fmt.Errorf("permission store not configured")
+	}
+	perms, err := s.permissions.ListByEntity(ctx, sourceID)
+	if err != nil {
+		return err
+	}
+	grants := make([]PermissionGrant, 0, len(perms))
+	for _, p := range perms {
+		grants = append(grants, PermissionGrant{SubjectType: p.SubjectType, SubjectID: p.SubjectID, Permission: p.Permission})
+	}
+	if err := s.permissions.SetPermissions(ctx, cloneID, grants); err != nil {
+		return err
+	}
+	return s.permissions.UpdateVisibility(ctx, cloneID, VisibilityCustom)
 }
 
 // GetByID retrieves an entity by ID.
@@ -980,11 +1045,15 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 		if err := s.checkLinkValues(ctx, entity, entity.FieldsData, input.FieldsData); err != nil {
 			return nil, err
 		}
+		if err := s.checkTokenFields(ctx, entity, entity.FieldsData, input.FieldsData); err != nil {
+			return nil, err
+		}
 		oldFields = cloneFields(entity.FieldsData)
 		entity.FieldsData = input.FieldsData
 	}
 
 	entity.UpdatedAt = time.Now().UTC()
+	entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("updating entity: %w", err))
@@ -1050,6 +1119,9 @@ func (s *entityService) ReorderEntity(ctx context.Context, campaignID, entityID 
 	}
 	if entity.CampaignID != campaignID {
 		return apperror.NewNotFound("entity not found")
+	}
+	if err := s.folderHoldsCategory(ctx, parentNodeID, entity.EntityTypeID); err != nil {
+		return err
 	}
 
 	// If a parent entity is specified, verify it exists in the same campaign.
@@ -1280,6 +1352,9 @@ func (s *entityService) MergeFields(ctx context.Context, entityID string, patch 
 	if err := s.checkLinkValues(ctx, entity, entity.FieldsData, MergeFieldPatch(entity.FieldsData, patch)); err != nil {
 		return err
 	}
+	if err := s.checkTokenFields(ctx, entity, entity.FieldsData, patch); err != nil {
+		return err
+	}
 	var typeFields []FieldDefinition
 	if et, err := s.types.FindByID(ctx, entity.EntityTypeID); err == nil && et != nil {
 		typeFields = et.Fields
@@ -1329,6 +1404,9 @@ func (s *entityService) UpdateFields(ctx context.Context, entityID string, field
 	entity, _ := s.entities.FindByID(ctx, entityID)
 	if entity != nil {
 		if err := s.checkLinkValues(ctx, entity, entity.FieldsData, fieldsData); err != nil {
+			return err
+		}
+		if err := s.checkTokenFields(ctx, entity, entity.FieldsData, fieldsData); err != nil {
 			return err
 		}
 	}
@@ -1410,8 +1488,18 @@ func (s *entityService) UpdateImage(ctx context.Context, entityID, imagePath str
 	if err := s.CheckImagePath(ctx, entityID, imagePath); err != nil {
 		return err
 	}
+	before, _ := s.entities.FindByID(ctx, entityID)
 	if err := s.entities.UpdateImage(ctx, entityID, imagePath); err != nil {
 		return err
+	}
+	// The framed copy was made from the old picture, and hover art prefers
+	// it, so a new picture would keep showing the old one framed.
+	if before != nil && fieldText(before.FieldsData[FramedImageFieldKey]) != "" &&
+		(before.ImagePath == nil || *before.ImagePath != imagePath) {
+		if err := s.MergeFields(ctx, entityID, map[string]any{FramedImageFieldKey: nil}); err != nil {
+			slog.Warn("clearing the framed picture after a picture change",
+				slog.String("entity_id", entityID), slog.Any("error", err))
+		}
 	}
 	s.publishUpdatedFromStore(ctx, entityID)
 	slog.Info("entity image updated",
@@ -1516,6 +1604,9 @@ func (s *entityService) Delete(ctx context.Context, entityID string) error {
 		return nil
 	}
 
+	if err := s.releaseCompanionsOf(ctx, []string{entityID}); err != nil {
+		return apperror.NewInternal(fmt.Errorf("releasing companions before delete: %w", err))
+	}
 	if err := s.entities.Delete(ctx, entityID); err != nil {
 		return err
 	}
@@ -1593,14 +1684,24 @@ func (s *entityService) ListByOwner(ctx context.Context, campaignID, ownerUserID
 	if ownerUserID == "" {
 		return nil, apperror.NewBadRequest("owner user id is required")
 	}
-	return s.entities.ListByOwner(ctx, campaignID, ownerUserID)
+	list, err := s.entities.ListByOwner(ctx, campaignID, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	// A companion is owned but is not one of the player's heroes.
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // ListClaimed returns every claimed entity in a campaign (the whole party),
 // visibility-filtered for the viewer. Powers the "party" band of the Characters
 // page. Trusts the caller (handler) has verified campaign membership.
 func (s *entityService) ListClaimed(ctx context.Context, campaignID string, role int, userID string) ([]Entity, error) {
-	return s.entities.ListClaimed(ctx, campaignID, role, userID)
+	list, err := s.entities.ListClaimed(ctx, campaignID, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	// The party counts heroes; a companion shows under its hero instead.
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // Player Character Claiming constants.
@@ -1932,6 +2033,13 @@ func (s *entityService) ClaimEntity(ctx context.Context, entityID, userID string
 		return nil, apperror.NewForbidden("player character claiming is not enabled for this campaign")
 	}
 
+	// A companion's owner is its hero's; claiming it directly would make it a
+	// second hero. Checked before the idempotent case so a player cannot
+	// "claim" a companion they already follow into the hero lists.
+	if err := s.refuseCompanionOwnerChange(ctx, entityID); err != nil {
+		return nil, err
+	}
+
 	// Idempotent: already owned by this user, no-op.
 	if entity.OwnerUserID != nil && *entity.OwnerUserID == userID {
 		return entity, nil
@@ -1963,6 +2071,8 @@ func (s *entityService) ClaimEntity(ctx context.Context, entityID, userID string
 	entity.OwnerUserID = &userID
 	entity.Playable = true // ClaimOwner marks it in the same statement.
 	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
+	// The hero's companions follow their new player.
+	_ = s.ReconcileCompanions(ctx, entity.CampaignID)
 	slog.Info("entity claimed",
 		slog.String("entity_id", entityID),
 		slog.String("user_id", userID),
@@ -1988,6 +2098,10 @@ func (s *entityService) AssignOwner(ctx context.Context, entityID string, ownerU
 	// Mirrors ClaimEntity / CreateEntityType.
 	if !s.isAddonEnabled(ctx, entity.CampaignID, AddonPlayerCharacterClaiming) {
 		return nil, apperror.NewForbidden("player character claiming is not enabled for this campaign")
+	}
+
+	if err := s.refuseCompanionOwnerChange(ctx, entityID); err != nil {
+		return nil, err
 	}
 
 	// No-op if the new value matches current.
@@ -2023,6 +2137,8 @@ func (s *entityService) AssignOwner(ctx context.Context, entityID string, ownerU
 		entity.Playable = true // UpdateOwner marks it in the same statement.
 	}
 	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
+	// The hero's companions follow their new player (or lose theirs).
+	_ = s.ReconcileCompanions(ctx, entity.CampaignID)
 	slog.Info("entity owner reassigned",
 		slog.String("entity_id", entityID),
 		slog.String("campaign_id", entity.CampaignID),
@@ -2050,6 +2166,10 @@ func (s *entityService) SetPlayable(ctx context.Context, campaignID, entityID st
 	// Only marking is gated on type: a stale mark must stay removable even
 	// after the type stops being claimable.
 	if playable {
+		// A companion is kept off the roster; marking it would make it a hero.
+		if err := s.refuseCompanionOwnerChange(ctx, entityID); err != nil {
+			return nil, err
+		}
 		et, err := s.types.FindByID(ctx, entity.EntityTypeID)
 		if err != nil {
 			return nil, apperror.NewInternal(fmt.Errorf("loading entity type for playable mark: %w", err))
@@ -2068,13 +2188,23 @@ func (s *entityService) SetPlayable(ctx context.Context, campaignID, entityID st
 
 // ListRoster returns the entities of typeIDs on the Players list.
 func (s *entityService) ListRoster(ctx context.Context, campaignID string, typeIDs []int, role int, userID string) ([]Entity, error) {
-	return s.entities.ListOnRoster(ctx, campaignID, typeIDs, role, userID)
+	list, err := s.entities.ListOnRoster(ctx, campaignID, typeIDs, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	// A companion is owned but is not a hero, and its owner and playable mark
+	// are its hero's to set, so it is no roster entry.
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // SearchRoster returns the characters the Players finder offers.
 func (s *entityService) SearchRoster(ctx context.Context, campaignID string, typeIDs []int, f RosterSearch, role int, userID string) ([]Entity, error) {
 	f.Query = strings.TrimSpace(f.Query)
-	return s.entities.SearchRoster(ctx, campaignID, typeIDs, f, role, userID)
+	list, err := s.entities.SearchRoster(ctx, campaignID, typeIDs, f, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
 // AssignMap sets or clears entity.map_id. Pass mapID = nil to unassign.
@@ -3268,6 +3398,7 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 		// Switch to legacy mode: update is_private, clear custom permissions.
 		entity.IsPrivate = input.IsPrivate
 		entity.UpdatedAt = time.Now().UTC()
+		entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 		if err := s.entities.Update(ctx, entity); err != nil {
 			return wrapPermissionError(ctx, "updating entity privacy", err)
 		}
@@ -3521,6 +3652,11 @@ func (s *entityService) GetBacklinksWithSnippets(ctx context.Context, campaignID
 			// omit the entry entirely for a sub-Scribe viewer rather than
 			// showing a bare "referenced by" row with an empty snippet.
 			if !strings.Contains(*html, needle) {
+				continue
+			}
+			// The snippet quotes the text around the mention, so a mention of
+			// another page this viewer can't open would show its name.
+			if _, err := s.HideUnviewableMentions(ctx, campaignID, role, userID, html); err != nil {
 				continue
 			}
 		}

@@ -60,6 +60,14 @@ type FieldShown struct {
 	Date *DateShown `json:"date,omitempty"`
 	// Climate is a climate field's source and today's weather there.
 	Climate *ClimateShown `json:"climate,omitempty"`
+	// Items is a list field's entries (a creature's abilities); Text then
+	// holds their names.
+	Items []FieldListItem `json:"items,omitempty"`
+	// Label replaces the field's label for a reader, when its own names
+	// storage ("Abilities Data").
+	Label string `json:"label,omitempty"`
+	// Hidden keeps the field out of the read view (a token's media id).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // linkedPage is a link field's target as the viewer may see it.
@@ -86,6 +94,31 @@ func shapeFields(defs []FieldDefinition, data map[string]any, links map[string]l
 	}
 	for _, d := range defs {
 		raw, has := data[d.Key]
+		// Token keys hold media ids: the page's picture and Make token show
+		// the token, so the field list leaves them out.
+		if tokenFieldKeys[d.Key] {
+			out[d.Key] = FieldShown{Hidden: true}
+			continue
+		}
+		// A list stored as JSON text reads as entries or a comma line, never
+		// as the stored text; one that does not parse is shown as stored.
+		if has {
+			if words, items, ok := readFieldList(d, raw); ok {
+				sh := FieldShown{Text: words, Items: items}
+				if l := listFieldLabel(d); l != strings.TrimSpace(d.Label) {
+					sh.Label = l
+				}
+				if len(items) > 0 {
+					names := make([]string, len(items))
+					for i, it := range items {
+						names[i] = it.Name
+					}
+					sh.Text = strings.Join(names, ", ")
+				}
+				out[d.Key] = sh
+				continue
+			}
+		}
 		text := strings.TrimSpace(fieldText(raw))
 		switch d.Type {
 		case FieldTypeLink:
@@ -260,6 +293,7 @@ func linkTypeOK(typeID, linkTo int, typeOf func(int) *EntityType) bool {
 // service's own writes (an era version's fields).
 type linkChecker interface {
 	checkLinkValues(ctx context.Context, e *Entity, oldData, newData map[string]any) error
+	checkTokenFields(ctx context.Context, e *Entity, oldData, incoming map[string]any) error
 }
 
 // checkFieldKinds checks a category's link, rule and calendar date fields

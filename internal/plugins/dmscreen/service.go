@@ -42,6 +42,36 @@ type Service interface {
 	Note(ctx context.Context, campaignID string, v Viewer) (*NotesView, error)
 	SaveNote(ctx context.Context, campaignID string, v Viewer, text, version string) (*NotesView, error)
 
+	// StartLevelUp records a level-up night for the heroes in input and
+	// returns how many it started; WithdrawLevelUp sets one aside. Both are
+	// for the people running the campaign and write only level-up records.
+	StartLevelUp(ctx context.Context, campaignID string, v Viewer, in StartLevelUpInput) (int, error)
+	WithdrawLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
+
+	// The player's level-up story (levelup_story.go). Only the hero's own
+	// player may use these; everyone else gets "not found".
+	LevelUpStory(ctx context.Context, campaignID string, v Viewer, levelUpID string) (*LevelUpStory, error)
+	OpenLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) (LevelUpOpened, error)
+	PickLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string, in LevelUpPicksInput) (*LevelUpResult, error)
+	LaterLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
+	// StartingGives is what the class table gives outright to a hero made
+	// at level, as the keys to set on its fields (levelup_start.go).
+	StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) (map[string]any, error)
+	// StartingAsks is what level 1 of the class table asks a new hero to
+	// choose, for the hero maker to ask.
+	StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []StartAsk
+
+	// The Director's side of a checked level-up (levelup_review.go): Allow
+	// writes the stored picks to the hero, Change reopens the story with a
+	// note. For the people running the campaign only.
+	AllowLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID string) error
+	ChangeLevelUp(ctx context.Context, campaignID string, v Viewer, levelUpID, note string) error
+	// MyLevelUps is the viewer's own open level-ups, for a page that opened
+	// after one arrived (levelup_arrival.go).
+	MyLevelUps(ctx context.Context, campaignID string, v Viewer) ([]LevelUpMineRow, error)
+	// LevelUpCard is the away card for a hero, nil when there is none.
+	LevelUpCard(ctx context.Context, campaignID string, v Viewer, heroID string) (*LevelUpCardView, error)
+
 	// The Adventures tab: pin an Adventures page, add a loose note, remove
 	// either, and list the pages the picker offers.
 	PinPage(ctx context.Context, campaignID string, v Viewer, entityID string) error
@@ -219,7 +249,10 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 		}
 		view.PartyFilled = def != nil && len(def.Party) > 0
 		view.Party = heroViews(def, heroes, presence, nil)
+		view.LevelUp = s.levelUpView(ctx, campaignID, v, view.Party, warn)
+		s.markTook(ctx, campaignID, view.Party, warn)
 	}
+	view.LevelUpPicks = s.waitingLevelUps(ctx, campaignID, view.Party, warn)
 
 	if s.src.Hidden != nil {
 		hidden, more, err := s.src.Hidden.HiddenCharacters(ctx, campaignID, v, hiddenLimit)

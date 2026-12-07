@@ -18,12 +18,15 @@ func TestActionLabel_Words(t *testing.T) {
 	}{
 		{ActionEntityCreated, "created"},
 		{ActionMemberJoined, "joined the campaign"},
+		{ActionEntityCompanionChanged, "changed the companion tie of"},
 		{ActionEntityTypeCreated, "created category"},
 		{"member.invited", "invited someone"},
 		{"member.allowed_back", "let someone back in"},
 		{"campaign.archived", "archived the campaign"},
 		{"group.member_added", "added someone to group"},
 		{"trash.emptied", "emptied the Trash"},
+		{"sheet.put_back", "put back changes on the sheet of"},
+		{"sheet.history_access", "changed who can use sheet history"},
 		{ActionCalendarEventCreated, "changed the calendar"},
 		{ActionTimelineEventLinked, "changed timeline"},
 		{"entity.place_added", "changed"},
@@ -44,7 +47,7 @@ func TestActionLabel_Words(t *testing.T) {
 func TestActionLabel_NeverRawKey(t *testing.T) {
 	keys := []string{
 		ActionEntityCreated, ActionEntityUpdated, ActionEntityDeleted, ActionEntityClaimed,
-		ActionEntityOwnerChanged, ActionMemberJoined, ActionMemberLeft, ActionMemberRoleChanged,
+		ActionEntityOwnerChanged, ActionEntityCompanionChanged, ActionMemberJoined, ActionMemberLeft, ActionMemberRoleChanged,
 		ActionCampaignUpdated, ActionEntityTypeCreated, ActionEntityTypeUpdated, ActionEntityTypeDeleted,
 		ActionItemShared, ActionTagCreated, ActionTagDeleted, ActionTrashRestored,
 		ActionCalendarCreated, ActionCalendarUpdated, ActionCalendarDeleted, ActionCalendarDateAdvanced,
@@ -56,6 +59,8 @@ func TestActionLabel_NeverRawKey(t *testing.T) {
 		"entity.clone", "tag.added", "tag.removed", "trash.campaign_restored", "trash.files_restored",
 		"trash.retention_changed", "trash.long_term_changed", "trash.emptied", "guest.joined",
 		"addon.changed", "addon.enabled", "addon.disabled", "session.terminated",
+		"save_point.made", "save_point.renamed", "save_point.deleted", "save_point.went_back",
+		"save_point.access_given", "save_point.access_taken",
 	}
 	for _, k := range keys {
 		if got := actionLabel(k); got == "" || strings.ContainsAny(got, "._") {

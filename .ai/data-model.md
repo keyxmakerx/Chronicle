@@ -75,7 +75,7 @@ tracked in `golang-migrate`'s `schema_migrations` table.
 
 | Table | Purpose | Notable columns |
 |---|---|---|
-| `users` | Accounts | `email` UNIQUE; `password_hash` (argon2id); `totp_secret` (the authenticator key, AES-256-GCM under a key derived from `SECRET_KEY`)/`totp_enabled`; `is_admin`, `is_disabled`; `pending_email`/`email_verify_token` (email-change flow); `admin_nav_pins`, `view_prefs` JSON (the person's own pins and My view choices); `notify_prefs` JSON (which messages reach them on the bell and by email, `internal/notifyprefs`); `deleted_at` (set when the person deleted their own account: the row stays, emptied, disabled and named "Former member", because content references it); `guest_campaign_id` (set while the account is a guest: joined with a guest code, fenced to that one campaign, placeholder `guest+…@guest.invalid` email and no usable password; cleared when they keep the account); `last_seen_at` (when they last used Chronicle, in the browser or through a sync key, written at most once a day, used for an owner's "if you're away" hand-over) |
+| `users` | Accounts | `email` UNIQUE; `password_hash` (argon2id); `totp_secret` (the authenticator key, AES-256-GCM under a key derived from `SECRET_KEY`)/`totp_enabled`; `is_admin`, `is_disabled`; `pending_email`/`email_verify_token` (email-change flow); `admin_nav_pins`, `view_prefs` JSON (the person's own pins and My view choices); `notify_prefs` JSON (which messages reach them on the bell and by email, `internal/notifyprefs`); `deleted_at` (set when the person deleted their own account: the row stays, emptied, disabled and named "Former member", because content references it); `guest_campaign_id` (set while the account is a guest: joined with a guest code, fenced to that one campaign, placeholder `guest+…@guest.invalid` email and no usable password; cleared when they keep the account); `last_seen_at` (when they last used Chronicle, in the browser or through a sync key, written at most once a day, used for an owner's "if you're away" hand-over); `email_proven_at` (when the email was shown to reach its owner: an emailed reset link used, an email change confirmed, or made by provider sign-in; NULL means never, and provider sign-in links an account by email only when it is set) |
 | `user_recovery_codes` | Two-factor recovery codes, each good for one sign-in | `code_hash` (SHA-256 of the code without its dash); `used_at`; FK→`users` CASCADE |
 | `oidc_settings` | The site's one sign-in provider (OpenID Connect), singleton | `id` CHECK = 1; `client_secret_encrypted` AES-256-GCM under a key derived from `SECRET_KEY`; `allow_signup`, `hide_password`; `last_test_*` (the admin's last test sign-in, cleared on save) |
 | `user_identities` | Which provider account belongs to which Chronicle account | UNIQUE (`issuer`, `subject`); FK→`users` CASCADE; `email` as the provider gave it |
@@ -100,6 +100,7 @@ tracked in `golang-migrate`'s `schema_migrations` table.
 | `ownership_transfers` | Pending campaign-owner handoff | one pending per campaign (`campaign_id` UNIQUE); `token` UNIQUE; 72h expiry |
 | `campaign_storage_limits` | Per-campaign upload/storage overrides | PK `campaign_id`; `bypass_*` columns |
 | `campaign_groups` / `campaign_group_members` | Named member groups (a permission `subject_type`) | `UNIQUE(campaign_id, name)`; members table is a plain junction |
+| `campaign_player_groups` | A campaign's named lists of players ("The Salt Crew") that a Director offers things to, such as a level-up extra; they grant no access to anything (the permission groups above do) | PK `id` CHAR(36); `UNIQUE(campaign_id, name)` (case-insensitive by collation); `name` VARCHAR(60); `user_ids` JSON array of user ids, no FK, so a member who left is skipped when the group is resolved; FK to `campaigns` CASCADE; at most 30 per campaign (enforced in the insert) |
 | `trash_batches` | One row per admin file clean-up waiting in the site Trash (migration 48; lives in core because the media and campaign columns ship with it) | `kind`; `label`; `item_count`/`byte_count`; `state` (`trashed`/`restoring`/`purging`, moved by single conditional UPDATEs so Undo and purge exclude each other); `deleted_by_name` copied |
 | `audit_log` | Per-campaign action log (create/update/delete) | `action`, `entity_type`, `entity_id`, `entity_name`, `details` JSON |
 
@@ -235,6 +236,7 @@ its two siblings are one-way (`docs/deployment.md` §6). `sessions` and
 | `calendar_months`, `calendar_weekdays` | The year's shape | `sort_order`; months carry `is_intercalary`, `leap_year_days`; weekdays `is_rest_day` |
 | `calendar_moons`, `calendar_seasons` | Moons (cycle, offset, look, `hidden_from_players`, `lore_entity_id` (migration 026), `phase_mode` `cycle`/`manual`, `state_names` JSON; migration 029) and seasons (start/end month and day) | per calendar, FK CASCADE |
 | `calendar_moon_marks` | Days the Director set a manual moon's state; a mark holds until the next | PK `(moon_id, year, month, day)`; `state`; `shown` (players see it); FK→`calendar_moons` CASCADE |
+| `calendar_moon_reveals` | The days a hidden moon is shown to players (migration 033): `kind` `days` (start..end) or `event` (`event_id`, every day the event spans, every occurrence) | `calendar_id`, `moon_id`, `event_id` FKs CASCADE |
 | `calendar_eras` | Named stretches of years | `start_*`/`end_*`; look: `color`, `color_2`, `style`, `feel`; `lore_entity_id`, `dm_note`, `hidden_until_begins` (migration 024) |
 | `calendar_cycles`, `calendar_cycle_entries`, `calendar_festivals` | Repeating year-cycles and their entries; named festival days | `cycle_length`; festival `month`/`day` or `after_month` |
 | `calendar_event_kinds` | Per-campaign kinds of event (name, icon, colour, default announcement) | `UNIQUE`-slug per `campaign_id` |
@@ -280,7 +282,7 @@ core migrations cannot reference a plugin table on a fresh DB).
 | `session_calendar_feed_tokens` | One private, replaceable calendar-feed link per campaign member | `UNIQUE(token)`, `UNIQUE(campaign_id, user_id)` |
 | `session_calendar_feed_settings` | Owner kill switch for the feed, per campaign | PK `campaign_id`; `enabled` — no row means enabled |
 | `session_rsvp_tokens` | Single-use email RSVP links | `token` UNIQUE; 7-day expiry |
-| `member_availability` | Recurring per-member weekly free/busy blocks | zone-local wall-clock (`day_of_week`, `start_minute`, `end_minute`, `tz`) — never UTC, so DST doesn't shift it; `week_parity` (0=every week, 1/2=alternating tracks) |
+| `member_availability` | Recurring per-member weekly free/busy blocks | zone-local wall-clock (`day_of_week`, `start_minute`, `end_minute`, `tz`) — never UTC, so DST doesn't shift it; `week_parity` (0=every week, 1/2=alternating tracks, 11-15=every week but one week of the month) |
 | `availability_exceptions` | One-off date overrides to the recurring pattern | `on_date` + zone-local wall-clock, same shape as `member_availability` |
 | `member_availability_status` | "Has this member answered at all?" (distinct from "answered and is free") | composite PK `(campaign_id, user_id)`; `answered_at` |
 | `slot_proposals` | A DM's scheduling proposal (title + candidate slots) | `status` (open/closed) |
@@ -385,6 +387,12 @@ REST API for external tools (Foundry VTT); wire contract: `API-CONTRACT.md` in t
 | Table | Notes |
 |---|---|
 | `hero_change_state` | What decides when a player may change their hero's picks beyond the campaign's rule (`hero_changes` in the campaign settings JSON, `campaigns.HeroChangeRule`): PK `entity_id`; `level` and `level_at` are the level the hero last reached and when, written by a field observer as the `level` field goes up; `reopened_until` is a Director's exception for this hero, `reopened_by` who gave it (no FK). A hero with no row has no recorded level-up and no exception. FK cascade to `entities` and `campaigns` |
+
+### companions (`internal/plugins/entities/companionschema/migrations/`, registry slug `entity_companions`)
+
+| Table | Notes |
+|---|---|
+| `entity_companions` | A companion page tied to one hero page: PK `companion_id` (so a companion has one hero; a hero may have several), `hero_id`, `campaign_id`, `tied_by` (no FK), `created_at`. Indexes on `campaign_id` and `hero_id`. FK cascade to `entities` (both ends) and `campaigns`. The companion's `entities.owner_user_id` is kept equal to the hero's, with `playable = 0`, by the reconcile in `companions.go`; the lists drop companion ids so a companion is never a second hero |
 
 ### page layouts (`internal/plugins/entities/layoutschema/migrations/`, registry slug `page_layouts`)
 

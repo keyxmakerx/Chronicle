@@ -313,6 +313,11 @@ func (s *service) EffectFields(ctx context.Context, campaignID string, v Viewer)
 	return out, nil
 }
 
+// CheckEffects is checkEffects for a caller outside the package.
+func (s *service) CheckEffects(ctx context.Context, campaignID string, in []Effect) ([]Effect, error) {
+	return s.checkEffects(ctx, campaignID, in)
+}
+
 // checkEffects validates a card's effects against the character sheet and
 // returns them normalized, with each field's label filled in. Every writer of
 // a card's effects calls it. Its messages are for a Director.

@@ -169,6 +169,32 @@ test('the level switch changes the drawing: 3D dice at Detailed, flat dice at th
   assert.deepEqual(await pg.evaluate(() => window.__sets.map((x) => x[1])), ['flat', 'simple', 'detailed'], 'each choice is saved');
 });
 
+test('the Finish and Mat pickers offer every crafted finish and mat, save the pick and show only at Detailed', { skip }, async (t) => {
+  const pg = await open(t);
+  const opts = (key) => pg.evaluate((k) => [...document.querySelectorAll('[data-dtr-pick="' + k + '"] option')].map((o) => o.value), key);
+  assert.deepEqual(await opts('trayFinish'), ['paper', 'kit', 'oak', 'stone', 'brass', 'bone']);
+  const mats = await opts('trayMat');
+  assert.equal(mats[0], 'paper', 'a plain mat comes first');
+  assert.equal(mats.length, 13, 'the plain mat and the twelve surfaces');
+  assert.deepEqual(await pg.evaluate(() => [...document.querySelectorAll('[data-dtr-pick="trayMat"] optgroup')].map((g) => g.label)), ['Tabletop', 'Storybook', 'Otherworldly']);
+
+  await pg.selectOption('[data-dtr-pick="trayFinish"]', 'brass');
+  await pg.selectOption('[data-dtr-pick="trayMat"]', 'starfield');
+  const s = await tray(pg);
+  assert.equal(s.finish, 'brass');
+  assert.equal(s.surface, 'starfield');
+  assert.deepEqual(await pg.evaluate(() => window.__sets.slice(-2)), [['trayFinish', 'brass'], ['trayMat', 'starfield']], 'both picks are saved with the screen prefs');
+
+  // Neither is drawn at Flat paper or Simple, so neither is offered there.
+  await pg.click('[data-dtr-set="trayLevel"][data-v="flat"]');
+  assert.deepEqual(await pg.evaluate(() => ['trayFinish', 'trayMat'].map((k) => document.querySelector('[data-dtr-row="' + k + '"]').hidden)), [true, true]);
+  await pg.click('[data-dtr-set="trayLevel"][data-v="detailed"]');
+  assert.deepEqual(await pg.evaluate(() => ['trayFinish', 'trayMat'].map((k) => document.querySelector('[data-dtr-row="' + k + '"]').hidden)), [false, false]);
+  // A hand-edited value is never drawn.
+  await pg.evaluate(() => { const p = document.querySelector('[data-dtr-pick="trayMat"]'); const o = document.createElement('option'); o.value = 'lava'; p.appendChild(o); p.value = 'lava'; p.dispatchEvent(new Event('change', { bubbles: true })); });
+  assert.equal((await tray(pg)).surface, 'starfield');
+});
+
 test('at Flat paper and Simple a name tag never covers its roller\'s own dice', { skip }, async (t) => {
   const pg = await open(t);
   await pg.click('[data-dtr-set="trayLevel"][data-v="flat"]');
@@ -208,6 +234,12 @@ test('with motion reduced the result shows at once and no dice are thrown', { sk
   await pg.waitForFunction(() => /Tyne rolled 2d10\+1: 4 \+ 6 \+ 1 = 11/.test(document.querySelector('.dtr-result').textContent), null, { timeout: 6000 });
   const s = await tray(pg);
   assert.equal(dice(s), 0, 'nothing is thrown');
+  // Nothing is ever thrown with motion off, so no 3D stage is built: on software rendering one
+  // keeps the page busy for seconds, and the result line waited behind it.
+  await pg.waitForTimeout(500);
+  assert.equal(s.mode, 'flat', 'the mat is the painted art');
+  assert.equal(await pg.locator('#card .tray3d').count(), 0, 'no 3D stage was made');
+  assert.equal(await pg.locator('[data-dtr-own]').isHidden(), true, 'the own tray, never thrown in, is put away');
 });
 
 test('a roll made from the card is decided by the server, thrown in the card and kept off the page-wide throw', { skip }, async (t) => {

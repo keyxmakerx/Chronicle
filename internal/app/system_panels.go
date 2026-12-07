@@ -22,7 +22,8 @@ type panelTypeLister interface {
 // (the owner's NPC page types); "creature" follows the page's type, so a
 // bestiary page gets its stat block without being listed as an NPC. A page a
 // player has claimed is their character, never an NPC or creature, even when
-// its type also holds those. A widget aimed at both audiences mounts once. The
+// its type also holds those; the handler does not count a tied companion as
+// claimed, so a pet keeps its stat block. A widget aimed at both audiences mounts once. The
 // entities plugin only sees the finished list, so it never learns about
 // systems or manifests.
 func newSystemPanelResolver(sys enabledSystemResolver, types panelTypeLister) entities.SystemPanelResolver {
@@ -74,6 +75,40 @@ func newSystemPanelResolver(sys enabledSystemResolver, types panelTypeLister) en
 			if ok && !slices.Contains(panels, panel) {
 				panels = append(panels, panel)
 			}
+		}
+		return panels
+	}
+}
+
+// dropsPanelWidget is the crafting widget that edits a page's drop list.
+const dropsPanelWidget = "crafting-drops"
+
+// withDropsPanel adds the Drops panel after the game system's panels on any
+// page that can fight: an NPC or creature page, never a player's character.
+// It needs no game system, only crafting on in the campaign, and it mounts
+// for the Director team alone, since drop lists are theirs (the routes
+// refuse anyone else as well).
+func withDropsPanel(inner entities.SystemPanelResolver, types panelTypeLister, craftingOn func(ctx context.Context, campaignID string) bool) entities.SystemPanelResolver {
+	return func(ctx context.Context, campaignID string, et *entities.EntityType, claimed bool) []entities.SystemPanel {
+		var panels []entities.SystemPanel
+		if inner != nil {
+			panels = inner(ctx, campaignID, et, claimed)
+		}
+		if et == nil || claimed || craftingOn == nil || !craftingOn(ctx, campaignID) {
+			return panels
+		}
+		npcs, err := types.NPCTypeIDs(ctx, campaignID)
+		if err != nil {
+			slog.Warn("drops panel: NPC types unavailable", slog.String("campaign_id", campaignID), slog.Any("error", err))
+			return panels
+		}
+		creatures, err := types.CreatureTypeIDs(ctx, campaignID)
+		if err != nil {
+			slog.Warn("drops panel: creature types unavailable", slog.String("campaign_id", campaignID), slog.Any("error", err))
+			return panels
+		}
+		if slices.Contains(npcs, et.ID) || slices.Contains(creatures, et.ID) {
+			panels = append(panels, entities.SystemPanel{Widget: dropsPanelWidget, DirectorOnly: true})
 		}
 		return panels
 	}

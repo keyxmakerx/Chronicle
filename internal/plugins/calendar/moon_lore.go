@@ -28,7 +28,11 @@ type EntityMoonRef struct {
 // across every calendar v may open. A moon hidden from players is left out
 // for anyone who does not skip the per-user layer, the same rule
 // finishCalendarForViewer applies, so a chip can never name a moon the
-// calendar itself would not show that viewer.
+// calendar itself would not show that viewer. A hand-set moon is read from
+// its marks (a player's copy keeps only the marks they were shown), and one
+// with no state a player may know yet is left out too, as the calendar grid
+// and the sky leave it out: its name alone would give it away. A hidden moon
+// players see only on revealed days is named only on those days.
 //
 // It does not judge whether v may see the entity: the entity page that asks
 // has already shown it to them.
@@ -45,7 +49,7 @@ func (s *calendarService) MoonsForEntity(ctx context.Context, campaignID, entity
 			return nil, fmt.Errorf("load moons: %w", err)
 		}
 		var mine []Moon
-		for _, m := range filterMoonsForViewer(moons, v) {
+		for _, m := range moons {
 			if m.LoreEntityID != nil && *m.LoreEntityID == entityID {
 				mine = append(mine, m)
 			}
@@ -55,18 +59,44 @@ func (s *calendarService) MoonsForEntity(ctx context.Context, campaignID, entity
 		}
 		// Months and weekdays are only needed to turn today's date into the
 		// day counter moon phases read, so they are loaded only for a
-		// calendar that has a moon to name.
+		// calendar that has a moon to name. Marks are attached before the
+		// viewer filter, which is what trims them to the shown ones.
 		if err := s.loadCalendarGeometry(ctx, cal); err != nil {
 			return nil, err
 		}
+		// Every moon is attached, not just the lore ones: an event reveal
+		// resolves through rules that may read any moon of the calendar.
+		cal.Moons = moons
+		if err := s.attachMoonMarks(ctx, cal); err != nil {
+			return nil, fmt.Errorf("load moon marks: %w", err)
+		}
+		if err := s.attachMoonReveals(ctx, cal); err != nil {
+			return nil, fmt.Errorf("load moon reveals: %w", err)
+		}
+		if err := s.resolveMoonReveals(ctx, cal); err != nil {
+			return nil, fmt.Errorf("resolve moon reveals: %w", err)
+		}
+		mine = mine[:0]
+		for _, m := range cal.Moons {
+			if m.LoreEntityID != nil && *m.LoreEntityID == entityID {
+				mine = append(mine, m)
+			}
+		}
+		cal.Moons = mine
 		day := cal.CurrentDayIndex()
-		for j := range mine {
+		for _, m := range filterMoonsForViewer(cal, cal.Moons, v) {
+			if !v.SkipsPerUserRules() && m.Manual() && m.StateOn(day) == "" {
+				continue
+			}
+			if !cal.MoonNamedOn(&m, day) {
+				continue
+			}
 			out = append(out, EntityMoonRef{
-				MoonID:       mine[j].ID,
-				MoonName:     mine[j].Name,
+				MoonID:       m.ID,
+				MoonName:     m.Name,
 				CalendarID:   cal.ID,
 				CalendarName: cal.Name,
-				PhaseName:    mine[j].MoonPhaseName(day),
+				PhaseName:    m.MoonPhaseName(day),
 			})
 		}
 	}

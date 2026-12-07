@@ -44,6 +44,7 @@ type AddonInfo struct {
 // External clients (Foundry VTT, custom scripts) use these endpoints to
 // read and write campaign data programmatically via API key authentication.
 type APIHandler struct {
+	standIns             StandInSource // nil: pages carry no stand-in picture
 	syncSvc              SyncAPIService
 	entitySvc            entities.EntityService
 	campaignSvc          campaigns.CampaignService
@@ -57,6 +58,7 @@ type APIHandler struct {
 	shopRoomAddon        string
 	shopBuyer            ShopBuyAPIService
 	levelUpHold          LevelUpHoldAPIService
+	levelUpGuard         LevelUpGuard
 	dmScreen             DMScreenProvider
 	layers               LayersReader
 	rolls                RollsProvider
@@ -468,6 +470,7 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 	// GetEntity's same check at list scope.
 	stripEntitiesSecretsForEgress(items, role)
 	h.hideEntityMentionsForEgress(c, campaignID, role, userID, entityPtrs(items)...)
+	h.fillStandIns(c.Request().Context(), entityPtrs(items)...)
 
 	// Strip GM-only and owner-only field VALUES at list scope. Load the
 	// campaign's entity types ONCE (not per-entity) to resolve the markers.
@@ -547,6 +550,7 @@ func (h *APIHandler) viewerCopy(c *echo.Context, entity *entities.Entity, role i
 	// secret PROSE inside it must not ship.
 	stripEntitySecretsForEgress(entity, role)
 	h.hideEntityMentionsForEgress(c, entity.CampaignID, role, userID, entity)
+	h.fillStandIns(ctx, entity)
 
 	// Strip GM-only and owner-only field VALUES from fields_data for callers
 	// who can't see them. The CanView gate above lets a player read this
@@ -968,6 +972,26 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 		}
 	}
 
+	var levelHeld map[string]string
+	// Class and level belong to the side levelling the hero up: while Chronicle
+	// holds it, Foundry's write of either is held, and the history says so.
+	if h.levelUpGuard != nil {
+		heldLevel, gerr := h.levelUpGuard.GuardKeys(ctx, entity, entities.LeaseFoundry, req.FieldsData)
+		if gerr != nil {
+			slog.Warn("level-up hold unreadable; write allowed", slog.String("entity_id", entityID), slog.Any("error", gerr))
+		}
+		if len(heldLevel) > 0 {
+			kept := make(map[string]any, len(req.FieldsData))
+			for k, v := range req.FieldsData {
+				if _, refused := heldLevel[k]; !refused {
+					kept[k] = v
+				}
+			}
+			req.FieldsData = kept
+			levelHeld = heldLevel
+			noteSyncResource(c, entityID, entity.Name+": class and level held, the hero is being levelled up in Chronicle")
+		}
+	}
 	// A player's change comes in under the GM's key, so the key's rights say
 	// nothing about it: judge it as the player, keep the keys that pass and
 	// hold the rest. Held keys are reported, never silently dropped.
@@ -976,6 +1000,12 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 		return err
 	}
 	held := verdict.held
+	if len(levelHeld) > 0 && held == nil {
+		held = map[string]string{}
+	}
+	for k, why := range levelHeld {
+		held[k] = why
+	}
 	if len(held) > 0 {
 		kept := make(map[string]any, len(req.FieldsData))
 		for k, v := range req.FieldsData {
@@ -1464,9 +1494,11 @@ func (h *APIHandler) ListEntityRelations(c *echo.Context) error {
 		return apperror.NewInternal(fmt.Errorf("failed to list relations"))
 	}
 
-	// A relation names the page at its other end, so one to a page the caller
-	// cannot view (a DM-only Adventures page, a private page) is left out
-	// rather than reveal that the page exists.
+	// Below the DM team a DM-only relation is left out, as the web list and
+	// the single-relation route do. A relation also names the page at its
+	// other end, so one to a page the caller cannot view (a DM-only Adventures
+	// page, a private page) is left out rather than reveal that the page
+	// exists.
 	if visRole < int(campaigns.RoleOwner) && len(rels) > 0 {
 		ids := make([]string, 0, 2*len(rels))
 		for i := range rels {
@@ -1479,7 +1511,7 @@ func (h *APIHandler) ListEntityRelations(c *echo.Context) error {
 		}
 		kept := rels[:0:0]
 		for i := range rels {
-			if viewable[rels[i].SourceEntityID] && viewable[rels[i].TargetEntityID] {
+			if !rels[i].DmOnly && viewable[rels[i].SourceEntityID] && viewable[rels[i].TargetEntityID] {
 				kept = append(kept, rels[i])
 			}
 		}
@@ -1557,15 +1589,19 @@ func (h *APIHandler) GetEntityPermissions(c *echo.Context) error {
 	entityID := c.Param("entityID")
 	ctx := c.Request().Context()
 
-	// The page must be in the key's campaign and viewable by the caller: its
-	// grants say who else can see it, which a player has no business reading
-	// for a page they cannot open.
+	// The page must be in the key's campaign and viewable by the caller, and
+	// the grants are for the DM team only, as on the web route: they name who
+	// else may see the page and, through tag grants, Director-only tags.
 	entity, err := h.entitySvc.GetByID(ctx, entityID)
 	if err != nil {
 		return apperror.NewNotFound("entity not found")
 	}
-	if _, _, err := h.requireViewableEntity(c, entityID); err != nil {
+	visRole, _, err := h.requireViewableEntity(c, entityID)
+	if err != nil {
 		return err
+	}
+	if visRole < int(campaigns.RoleOwner) {
+		return apperror.NewForbidden("only the owner or a Co-DM can see who a page is shared with")
 	}
 
 	grants, err := h.entitySvc.GetEntityPermissions(ctx, entityID)
