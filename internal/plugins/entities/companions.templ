@@ -124,11 +124,10 @@ templ companionFinderResults(campaignID, companionID string, hits []rosterHit, s
 			>Tie</button>
 		</div>
 	}
-	if len(hits) == 0 {
-		if searched {
-			<div class="ag-more">No hero matches.</div>
-		} else {
-			<div class="ag-more">Type a hero’s name.</div>
-		}
+	// Before a search the list stays empty, and so out of sight: the search
+	// field's own placeholder already asks for a name, and an empty bordered
+	// box under it read as a second field.
+	if len(hits) == 0 && searched {
+		<div class="ag-more">No hero matches.</div>
 	}
 }

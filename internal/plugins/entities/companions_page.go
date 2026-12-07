@@ -3,6 +3,10 @@ package entities
 import (
 	"context"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // companions_page.go carries what a page's header needs to say about a
@@ -45,6 +49,33 @@ func possessive(name string) string {
 		return name + "’"
 	}
 	return name + "’s"
+}
+
+// companionHiddenNotice is the pet panel's warning on a page some players
+// cannot see. It names the badge by the title as it reads now, because that
+// badge is where the page is shown to everyone; only the Director's team can
+// change it, so a scribe is told to ask.
+func companionHiddenNotice(ctx context.Context, state string, canShow bool) string {
+	const why = "Players can’t see this page yet, so it can’t be a hero’s pet. "
+	if canShow {
+		return why + "Change “" + visibilityCornerLabel(ctx, state) + "” beside the title to Everyone, then pick the hero."
+	}
+	return why + "Ask the " + layouts.GMTerm(ctx) + " to show it to everyone first."
+}
+
+// sentenceCase sets a refusal written for logs and the API ("a companion
+// cannot have companions") as a sentence for the panel.
+func sentenceCase(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	r, n := utf8.DecodeRuneInString(s)
+	s = string(unicode.ToUpper(r)) + s[n:]
+	if !strings.ContainsAny(s[len(s)-1:], ".!?") {
+		s += "."
+	}
+	return s
 }
 
 // companionClaimText is the claim line for a companion page: who it

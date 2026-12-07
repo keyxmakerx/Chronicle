@@ -308,10 +308,7 @@ func checkCompanionTie(companion, hero *Entity, companionType, heroType *EntityT
 		// An owner can see their own page, so a Director-only page is never
 		// handed to a player through a tie.
 		return &companionRefusal{"a Director-only page cannot be a companion"}
-	case companion.IsPrivate || companion.Visibility == VisibilityCustom:
-		// The tie hands the page to the hero's player, so it must be one every
-		// player may already read; a hidden or hand-picked page would reach
-		// someone it was kept from.
+	case companionHiddenFromPlayers(companion):
 		return &companionRefusal{"show this page to players before tying it to a hero"}
 	case !isClaimableType(heroType):
 		return &companionRefusal{"a companion can only be tied to a character page"}
@@ -324,6 +321,14 @@ func checkCompanionTie(companion, hero *Entity, companionType, heroType *EntityT
 		return &companionRefusal{"this page is a playable hero, so it cannot be a companion"}
 	}
 	return nil
+}
+
+// companionHiddenFromPlayers reports a page some player may not read. A tie
+// hands the page to the hero's player, so it must be one every player may
+// already read; a hidden or hand-picked page would reach someone it was kept
+// from.
+func companionHiddenFromPlayers(e *Entity) bool {
+	return e.IsPrivate || e.Visibility == VisibilityCustom
 }
 
 // TieCompanion ties or unties a companion and brings its owner in line.

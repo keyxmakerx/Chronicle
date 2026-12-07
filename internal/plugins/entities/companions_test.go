@@ -515,6 +515,71 @@ func TestCompanionPanel(t *testing.T) {
 	}
 }
 
+// The panel's warning on a page players cannot see says how to fix it: the
+// Director's team is pointed at the badge as it reads now, a scribe is told
+// to ask the Director.
+func TestCompanionHiddenNotice(t *testing.T) {
+	ctx := layouts.SetGMTerm(context.Background(), "Director")
+	tests := []struct {
+		name    string
+		state   string
+		canShow bool
+		want    []string
+		not     string
+	}{
+		{"director, hidden page", VisStateDMOnly, true, []string{"Players can’t see this page yet", "Change “Director team only” beside the title to Everyone"}, "Ask"},
+		{"director, hand-picked page", VisStateCustom, true, []string{"Change “Custom” beside the title"}, "Ask"},
+		{"scribe", VisStateDMOnly, false, []string{"Ask the Director to show it to everyone first."}, "Change"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := companionHiddenNotice(ctx, tt.state, tt.canShow)
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q in %q", w, got)
+				}
+			}
+			if strings.Contains(got, tt.not) {
+				t.Errorf("unexpected %q in %q", tt.not, got)
+			}
+		})
+	}
+}
+
+func TestSentenceCase(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"a companion cannot have companions", "A companion cannot have companions."},
+		{"Already a sentence.", "Already a sentence."},
+		{"  ends with a question?", "Ends with a question?"},
+		{"", ""},
+		{"élan", "Élan."},
+	}
+	for _, tt := range tests {
+		if got := sentenceCase(tt.in); got != tt.want {
+			t.Errorf("sentenceCase(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+// Before a search the finder's list is empty, so the edged list box stays out
+// of sight; a search with no hit says so.
+func TestCompanionFinderResultsEmpty(t *testing.T) {
+	var buf bytes.Buffer
+	if err := companionFinderResults("c1", "ash", nil, false).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(buf.String()); got != "" {
+		t.Errorf("before a search the list should be empty, got %q", got)
+	}
+	buf.Reset()
+	if err := companionFinderResults("c1", "ash", nil, true).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "No hero matches.") {
+		t.Errorf("a search with no hit should say so, got %q", buf.String())
+	}
+}
+
 // A hero's hard delete (direct, or a purge of the Trash) clears each
 // companion's owner first; without a store, or with nothing owned, it does
 // nothing, and a failure is reported so the delete does not go ahead.

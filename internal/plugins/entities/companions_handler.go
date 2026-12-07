@@ -156,6 +156,14 @@ func (h *Handler) renderCompanionPanel(c *echo.Context, cc *campaigns.CampaignCo
 			heroName = "a hero you cannot see"
 		}
 	}
+	// A page players cannot see can never be tied, so the panel says so the
+	// moment it opens, with the way to fix it, instead of after a hero is
+	// picked. Other refusals are service messages, set as a sentence here.
+	if companionHiddenFromPlayers(companion) {
+		notice = companionHiddenNotice(ctx, baseVisibilityState(companion), cc.CanAuthorDmOnly())
+	} else {
+		notice = sentenceCase(notice)
+	}
 	return middleware.Render(c, http.StatusOK, companionPanel(cc.Campaign.ID, middleware.GetCSRFToken(c), companion, heroName, notice))
 }
 

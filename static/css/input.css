@@ -7790,6 +7790,10 @@ html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .a
 .ph-companion-word:focus-visible { color: var(--color-accent-link, var(--color-accent)); text-decoration-style: solid; text-decoration-color: currentColor; }
 .ph-companion-word i { font-size: 0.8em; }
 #companion-slot:not(:empty) { margin: 0 0 14px; max-width: 34rem; }
+/* The finder's result list is empty until a search answers; an empty edged
+   box under the search field read as a second field. */
+.ph-companion-panel .ag-list:empty { display: none; }
+.ph-companion-panel .ag-list > .ag-more:first-child { border-top: 0; }
 .ph-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; width: 250px; padding: 6px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-card-bg); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .35); animation: ag-pop var(--dur-standard, 200ms) var(--ease-out, ease-out) both; transform-origin: 90% 0; }
 .ph-more-menu[hidden] { display: none; }
 .ph-more-menu form { margin: 0; }
