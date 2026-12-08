@@ -180,7 +180,20 @@
         ctx.fillStyle = 'rgba(236,240,255,' + (sv * (.25 + .75 * m)).toFixed(3) + ')'; ctx.fillRect(x, y, .6 + m * 1.2, .6 + m * 1.2);
       }
     }
-    if (st.alt > -1 * W.D2R) { var sr = st.R * .95, sk = (1 - wx.cloud * .82); ctx.fillStyle = st.sunHue ? css(W.PAL.mixLin(W.PAL.hexLin('#fff6de'), W.PAL.hexLin(st.sunHue.hex), .7), sk) : 'rgba(255,246,222,' + sk.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(st.sp.x, st.sp.y, sr, 0, TAU); ctx.fill(); }
+    if (st.alt > -1 * W.D2R) {
+      var sr = st.R * .95, sk = (1 - wx.cloud * .82), sx = st.sp.x, sy = st.sp.y;
+      if (st.sunStyle === 'black') {
+        // A dark disc in a pale crown, the stand-in for the painted sky's.
+        var cg0 = ctx.createRadialGradient(sx, sy, sr, sx, sy, sr * 4);
+        cg0.addColorStop(0, 'rgba(236,230,255,' + (.55 * sk).toFixed(3) + ')'); cg0.addColorStop(1, 'rgba(236,230,255,0)');
+        ctx.fillStyle = cg0; ctx.fillRect(sx - sr * 4, sy - sr * 4, sr * 8, sr * 8);
+        ctx.fillStyle = 'rgba(8,6,12,' + Math.max(.6, sk).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(242,90,60,' + (.7 * sk).toFixed(3) + ')'; ctx.lineWidth = Math.max(1, sr * .08); ctx.stroke();
+      } else {
+        ctx.fillStyle = st.sunStyle === 'rimmed' ? 'rgba(255,176,82,' + sk.toFixed(3) + ')' : st.sunHue ? css(W.PAL.mixLin(W.PAL.hexLin('#fff6de'), W.PAL.hexLin(st.sunHue.hex), .7), sk) : 'rgba(255,246,222,' + sk.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
+        if (st.sunStyle === 'rimmed') { ctx.strokeStyle = 'rgba(255,255,255,' + sk.toFixed(3) + ')'; ctx.lineWidth = Math.max(1.2, sr * .14); ctx.beginPath(); ctx.arc(sx, sy, sr * .97, 0, TAU); ctx.stroke(); }
+      }
+    }
     var through = clamp((1 - wx.cloud * .9) * (1 - wx.fog * .75), .04, 1);
     // A daytime moon's unlit side is the sky behind it, as in the painted sky:
     // by day the sprite is added as light, so its near-black side vanishes and

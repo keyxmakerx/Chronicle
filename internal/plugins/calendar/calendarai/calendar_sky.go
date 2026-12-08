@@ -16,6 +16,7 @@ type sunSpec struct {
 	kind     string
 	color    *string
 	colorSet bool
+	style    string
 }
 
 // sunKindWords maps what an AI may write for a kind to the stored kind,
@@ -27,6 +28,21 @@ var sunKindWords = map[string]string{
 	"blue white": calendar.SunKindBlue,
 }
 
+// sunStyleWords maps what an AI may write for a style to the stored style.
+var sunStyleWords = map[string]string{
+	"plain": calendar.SunStylePlain, "normal": calendar.SunStylePlain, "none": calendar.SunStylePlain,
+	"black": calendar.SunStyleBlack, "black sun": calendar.SunStyleBlack, "dark": calendar.SunStyleBlack,
+	"rimmed": calendar.SunStyleRimmed, "white rim": calendar.SunStyleRimmed, "white-rimmed": calendar.SunStyleRimmed, "rim": calendar.SunStyleRimmed,
+	"ringed": calendar.SunStyleRinged, "ring": calendar.SunStyleRinged, "halo": calendar.SunStyleRinged,
+}
+
+func readSunStyle(v string) (string, error) {
+	if k, ok := sunStyleWords[strings.ToLower(strings.TrimSpace(v))]; ok {
+		return k, nil
+	}
+	return "", badRequestf("sun: %q is not a sun style; use plain, black, rimmed or ringed", v)
+}
+
 func readSunKind(v string) (string, error) {
 	if k, ok := sunKindWords[strings.ToLower(strings.TrimSpace(v))]; ok {
 		return k, nil
@@ -34,7 +50,7 @@ func readSunKind(v string) (string, error) {
 	return "", badRequestf("sun: %q is not a kind of sun; use red, orange, yellow, white or blue", v)
 }
 
-// readSun reads `sun: red` or `sun: {kind: red, color: "#ff6a3a"}`.
+// readSun reads `sun: red` or `sun: {kind: red, color: "#ff6a3a", style: black}`.
 func readSun(v any) (*sunSpec, error) {
 	switch t := v.(type) {
 	case string:
@@ -57,18 +73,25 @@ func readSun(v any) (*sunSpec, error) {
 			}
 			s.kind = kind
 		}
+		if st := r.Str("style"); st != "" {
+			style, err := readSunStyle(st)
+			if err != nil {
+				return nil, err
+			}
+			s.style = style
+		}
 		if r.Has("color") {
 			s.colorSet = true
 			if c := r.Str("color"); c != "" && !strings.EqualFold(c, "none") {
 				s.color = &c
 			}
 		}
-		if s.kind == "" && !s.colorSet {
-			return nil, badRequestf("sun needs a kind (red, orange, yellow, white or blue) or a color")
+		if s.kind == "" && !s.colorSet && s.style == "" {
+			return nil, badRequestf("sun needs a kind (red, orange, yellow, white or blue), a color or a style")
 		}
 		return s, nil
 	}
-	return nil, badRequestf("sun is a kind, like `sun: red`, or a map of kind and color")
+	return nil, badRequestf("sun is a kind, like `sun: red`, or a map of kind, color and style")
 }
 
 // look is the sun the calendar will have: base with the block's changes.
@@ -81,6 +104,9 @@ func (s *sunSpec) look(base calendar.SunLook) calendar.SunLook {
 	}
 	if s.colorSet {
 		base.Color = s.color
+	}
+	if s.style != "" {
+		base.Style = s.style
 	}
 	return base
 }
@@ -307,8 +333,15 @@ func sunLine(l calendar.SunLook) string {
 	if kind == "" {
 		kind = calendar.SunKindYellow
 	}
-	if l.Color == nil {
-		return "sun: " + kind + "\n"
+	style := ""
+	if l.Style != "" && l.Style != calendar.SunStylePlain {
+		style = ", style: " + l.Style
 	}
-	return fmt.Sprintf("sun: {kind: %s, color: %s}\n", kind, quote(*l.Color))
+	if l.Color == nil {
+		if style == "" {
+			return "sun: " + kind + "\n"
+		}
+		return fmt.Sprintf("sun: {kind: %s%s}\n", kind, style)
+	}
+	return fmt.Sprintf("sun: {kind: %s, color: %s%s}\n", kind, quote(*l.Color), style)
 }

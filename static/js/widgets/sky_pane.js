@@ -190,6 +190,10 @@
     if (EV.pre) EV.pre(when, dayEvents);
     var eSky = when.eclSky || when.ecl || 0;
     var altDeg = eSky > 0 ? sunDeg + (Math.min(sunDeg, -7) - sunDeg) * Math.pow(eSky, 5) : sunDeg;
+    // A black sun gives no daylight: while it is up the sky stays in deep
+    // dusk, the stars out, as if the sun had just set.
+    var sunStyle = SW.sunStyle(cal.sun), blackK = sunStyle === 'black' ? SW.smooth01(-9, 1, sunDeg) : 0;
+    if (blackK > 0) altDeg += (Math.min(altDeg, -8) - altDeg) * blackK;
     var dark = SW.smooth01(4, -14, altDeg);
     // A folding pane draws at every height it passes through, but shades its
     // moons once, at the height it rests at (restH), and scales them.
@@ -262,11 +266,12 @@
       SW.tintPalette(P, sunHue.hex, sunHue.k * (1 - dark), ['hor', 'anti', 'clit', 'glow']);
       SW.tintPalette(P, sunHue.hex, sunHue.k * .3 * (1 - dark), ['zen', 'mid']);
     }
+    if (blackK > 0) SW.tintPalette(P, '#3a2560', .4 * blackK, ['zen', 'mid', 'hor', 'anti', 'clit', 'glow']);
     if (overlay.magic) SW.tintPalette(P, '#8a5fe0', .3 * opened('magic'), ['zen', 'mid', 'hor', 'anti', 'clit', 'cshade', 'h0', 'h1', 'h2', 'h3']);
 
     var st = {
       P: P, L: L, W: model.width, H: model.height, wx: wx, t: tSeconds, look: look, rm: !!model.reduced, almanac: false,
-      sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue,
+      sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue, sunStyle: sunStyle, blackSun: blackK,
       cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon,
       moons: moons, cam: cam, sidereal: SW.mod((sun.H + sun.lon) / SW.D2R, 360),
       landSeed: model.landSeed, overlay: overlay, fxItems: [],

@@ -444,6 +444,11 @@
     var sunVis = (1 - wx.cloud * .82) * (1 - wx.fog * .5) * (1 - wx.dark * .5) * (1 - clamp(wx.rain, 0, 1) * .85) * (1 - (lk ? lk.sun.dim : 0));
     /* An eclipse covers the disc; near totality the corona and the diamond ring show. */
     U.uSunK = [sunVis * smooth01(-4, .5, sunAlt), ecl, ecl > .985 ? smooth01(.985, 1, ecl) : 0, lk ? lk.sun['void'] : 0];
+    /* A black sun is the weather's void disc held up all day, with a pale crown always round it; a rimmed sun gets
+       its white rim in the shader, and a ringed sun its halo in the drawn layer (SkyLooks.lookItems). */
+    var bk = st.blackSun || 0;
+    if (bk > 0){ U.uSunK[2] = Math.max(U.uSunK[2], .85 * bk * U.uSunK[0]); U.uSunK[3] = Math.max(U.uSunK[3], bk); }
+    U.uSunS = [bk, st.sunStyle === 'rimmed' ? 1 : 0, 0, 0];
     U.uSunT = lk && lk.sun.tint ? PAL.hexLin(lk.sun.tint).concat([.6 * (lk.sun.tk != null ? lk.sun.tk : 1)]) : [1, 1, 1, 0];
     /* Moons: four slots, a moon's slot its place in the calendar's list. */
     var mv = [], ma = [], mk = [], mc = [], me = [], rects = {};

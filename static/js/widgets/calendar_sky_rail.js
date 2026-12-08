@@ -22,6 +22,7 @@
   'use strict';
 
   var KINDS = [['red', 'Red ember'], ['orange', 'Orange'], ['yellow', 'Yellow'], ['white', 'White'], ['blue', 'Blue-white']];
+  var STYLES = [['plain', 'Glow', ''], ['black', 'Black', 'black'], ['rimmed', 'White rim', 'rim'], ['ringed', 'Ringed', 'ring']];
   // The sky's own default strength (SkyMoon.specFor) when a moon has none.
   var DEFAULT_STRENGTH = 0.4;
   var HEX6 = /^#[0-9a-fA-F]{6}$/;
@@ -39,7 +40,8 @@
     var t = m.tint != null && m.tint !== '' ? Number(m.tint) : DEFAULT_STRENGTH;
     return t >= 0 && t <= 1 ? t : DEFAULT_STRENGTH;
   }
-  function sunOf(cal) { var s = cal.sun || {}; return { kind: s.kind || 'yellow', color: HEX6.test(s.color || '') ? s.color : null }; }
+  function styleOf(v) { for (var i = 0; i < STYLES.length; i++) if (STYLES[i][0] === v) return v; return 'plain'; }
+  function sunOf(cal) { var s = cal.sun || {}; return { kind: s.kind || 'yellow', color: HEX6.test(s.color || '') ? s.color : null, style: styleOf(s.style) }; }
   // A colour input takes only #rrggbb; a stored #rgb is widened for it.
   function hex6(c) {
     if (HEX6.test(c || '')) return c.toLowerCase();
@@ -133,10 +135,10 @@
       return '<button type="button" class="stc" role="radio" data-sr-kind="' + k[0] + '" aria-checked="' + (s.kind === k[0]) + '">' +
         '<span class="std" style="--c:' + kindColor(k[0]) + '" aria-hidden="true"></span>' + k[1] + '</button>';
     }).join('');
-    // Black and white-rimmed suns are planned (#1659); shown so the row's shape is settled.
-    var styles = '<button type="button" class="stc" role="radio" aria-checked="true"><span class="std" style="--c:' + (s.color || kindColor(s.kind)) + '" aria-hidden="true"></span>Glow</button>' +
-      '<button type="button" class="stc" role="radio" aria-checked="false" disabled><span class="std black" aria-hidden="true"></span>Black<small>Planned</small></button>' +
-      '<button type="button" class="stc" role="radio" aria-checked="false" disabled><span class="std rim" style="--c:' + kindColor(s.kind) + '" aria-hidden="true"></span>White rim<small>Planned</small></button>';
+    var styles = STYLES.map(function (st) {
+      return '<button type="button" class="stc" role="radio" data-sr-style="' + st[0] + '" aria-checked="' + (s.style === st[0]) + '">' +
+        '<span class="std' + (st[2] ? ' ' + st[2] : '') + '" style="--c:' + (s.color || kindColor(s.kind)) + '" aria-hidden="true"></span>' + st[1] + '</button>';
+    }).join('');
     var exact = s.color
       ? '<div class="stline"><input type="color" data-sr-suncolor value="' + s.color + '" aria-label="The sun’s exact colour"><code>' + s.color + '</code>' +
         '<button type="button" class="stq" data-sr-exact="off">Use the kind’s own colour</button></div>'
@@ -251,11 +253,12 @@
   Rail.prototype.refill = function () { if (this.sel) { this.render(); this.fillTray(); } };
 
   Rail.prototype.saveSun = function (next, focusSel) {
-    var cal = this.view.cal, before = cal.sun ? { kind: cal.sun.kind, color: cal.sun.color } : null;
-    cal.sun = { kind: next.kind, color: next.color || undefined };
+    var cal = this.view.cal, before = cal.sun ? { kind: cal.sun.kind, color: cal.sun.color, style: cal.sun.style } : null;
+    var style = next.style || sunOf(cal).style;
+    cal.sun = { kind: next.kind, color: next.color || undefined, style: style };
     this.refill();
     if (focusSel) { var f = this.tray.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
-    this.put('/sun', { kind: next.kind, color: next.color || null }, function () {}, function () { cal.sun = before; });
+    this.put('/sun', { kind: next.kind, color: next.color || null, style: style }, function () {}, function () { cal.sun = before; });
   };
   // The moon's colour and strength go together, as the route takes them.
   Rail.prototype.saveMoonLook = function (m, saved) {
@@ -277,6 +280,11 @@
     if ((t = e.target.closest('[data-sr-kind]'))) {
       if (t.getAttribute('aria-checked') === 'true') return;
       this.saveSun({ kind: t.dataset.srKind, color: sun.color }, '[data-sr-kind="' + t.dataset.srKind + '"]');
+      return;
+    }
+    if ((t = e.target.closest('[data-sr-style]'))) {
+      if (t.getAttribute('aria-checked') === 'true') return;
+      this.saveSun({ kind: sun.kind, color: sun.color, style: t.dataset.srStyle }, '[data-sr-style="' + t.dataset.srStyle + '"]');
       return;
     }
     if ((t = e.target.closest('[data-sr-exact]'))) {
@@ -308,7 +316,8 @@
       if (!this._before) this._before = { color: m.color, tint: m.tint };
       m.tint = String(Number(t.value));
     } else if (t.matches('[data-sr-suncolor]')) {
-      this.view.cal.sun = { kind: sunOf(this.view.cal).kind, color: t.value };
+      var cur = sunOf(this.view.cal);
+      this.view.cal.sun = { kind: cur.kind, color: t.value, style: cur.style };
     } else return;
     var out = row && row.querySelector('output, code');
     if (out) out.textContent = t.type === 'range' ? pct(Number(t.value)) : t.value;

@@ -23,15 +23,38 @@ const (
 // SunKinds lists the kinds in order, coolest-burning first.
 var SunKinds = []string{SunKindRed, SunKindOrange, SunKindYellow, SunKindWhite, SunKindBlue}
 
-// SunLook is the calendar's sun: its kind of star, and an optional exact
-// colour that overrides the kind's own.
+// How the sky draws a calendar's sun, beside its colour. Plain is the sun
+// every calendar had before styles.
+const (
+	SunStylePlain  = "plain"
+	SunStyleBlack  = "black"
+	SunStyleRimmed = "rimmed"
+	SunStyleRinged = "ringed"
+)
+
+// SunStyles lists the styles in the order the settings show them.
+var SunStyles = []string{SunStylePlain, SunStyleBlack, SunStyleRimmed, SunStyleRinged}
+
+// SunLook is the calendar's sun: its kind of star, an optional exact
+// colour that overrides the kind's own, and how it is drawn.
 type SunLook struct {
 	Kind  string  `json:"kind"`
 	Color *string `json:"color,omitempty"`
+	Style string  `json:"style,omitempty"` // empty on a write: keep the stored style
+}
+
+// IsSunStyle reports whether s is one of SunStyles.
+func IsSunStyle(s string) bool {
+	for _, v := range SunStyles {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 // DefaultSunLook is a calendar's sun until its owner changes it, the same
-// values migration 030's column defaults hold.
+// values the column defaults of migrations 030 and 034 hold.
 func DefaultSunLook() SunLook {
 	return SunLook{Kind: SunKindYellow}
 }
@@ -55,6 +78,12 @@ func normalizeSunLook(l SunLook) (SunLook, error) {
 	}
 	if !IsSunKind(l.Kind) {
 		return l, apperror.NewBadRequest("the sun's kind must be red, orange, yellow, white or blue")
+	}
+	// An empty style keeps the stored one, so a request or file from before
+	// styles, or one that only changes the colour, never resets a black sun.
+	l.Style = strings.ToLower(strings.TrimSpace(l.Style))
+	if l.Style != "" && !IsSunStyle(l.Style) {
+		return l, apperror.NewBadRequest("the sun's style must be plain, black, rimmed or ringed")
 	}
 	if l.Color != nil {
 		c := strings.TrimSpace(*l.Color)
@@ -143,6 +172,14 @@ func (l SunLook) SunDescription() string {
 	s := "a " + sunKindLabel(kind) + " sun"
 	if l.Color != nil {
 		s += fmt.Sprintf(", drawn %s", *l.Color)
+	}
+	switch l.Style {
+	case SunStyleBlack:
+		s += ", a black sun with a pale crown that dims the day"
+	case SunStyleRimmed:
+		s += ", with a hard white rim"
+	case SunStyleRinged:
+		s += ", always wearing a ring of light"
 	}
 	return s
 }
