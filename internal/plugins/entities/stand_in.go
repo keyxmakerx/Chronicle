@@ -19,6 +19,10 @@ type StandIn struct {
 	ImagePath string   `json:"image_path"`
 	Tag       string   `json:"tag"`
 	Others    []string `json:"others,omitempty"`
+	// Figure names the drawn stand-in (standInFigures) a page shows when no
+	// tag has a picture either; ImagePath is empty then. Web pages only: the
+	// sync API sends tag pictures alone.
+	Figure string `json:"figure,omitempty"`
 }
 
 // StandInOf picks the stand-in from a page's tags, already in the page's
@@ -44,9 +48,10 @@ func (e *Entity) HasPicture() bool {
 }
 
 // fillStandIn sets entity.StandIn for this reader when the page has no
-// picture of its own. A failed tag read leaves the page without one: the
-// stand-in is a nicety, never a reason to fail the page.
-func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity) {
+// picture of its own: a tag's picture, else a drawn figure that fits. A
+// failed tag read leaves the page without one: the stand-in is a nicety,
+// never a reason to fail the page.
+func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType) {
 	if h.tagFetcher == nil || entity == nil || entity.HasPicture() {
 		return
 	}
@@ -57,6 +62,15 @@ func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext
 		return
 	}
 	entity.StandIn = StandInOf(pageTags)
+	if entity.StandIn == nil {
+		var fields map[string]any
+		if entityType != nil {
+			fields = FilterRestrictedFields(entity.FieldsData, RestrictionDefs(entityType.Fields, entity.FieldOverrides), cc.CanAuthorDmOnly(), false)
+		}
+		if f := drawnStandInFigure(entity, entityType, fields, pageTags); f != "" {
+			entity.StandIn = &StandIn{Figure: f}
+		}
+	}
 }
 
 // standInWarning is the hover line on a stand-in whose page has more than one
