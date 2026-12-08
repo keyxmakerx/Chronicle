@@ -633,6 +633,30 @@ test('detailed variants are stable and in range', () => {
   assert.equal(A.detailedSeed('forest', 4), 'dforest4');
 });
 
+test('Detailed draws every piece of every terrain, and Mix keeps the plain scatter', () => {
+  for (const t of Object.keys(A.PIECES)) {
+    assert.equal(A.DETAILED_PIECES[t].length, A.PIECES[t].length, t + ' has a Detailed look for each piece');
+    const seen = new Set();
+    for (let v = 0; v < A.PIECES[t].length; v++) {
+      const dv = A.detailedVariantFor('4,7', t, v);
+      assert.equal(dv, A.DETAILED_VARIANTS + v);
+      assert.equal(A.detailedPieceOf(dv), v);
+      const svg = A.detailedArt(t, 0, 0, 26, A.detailedSeed(t, dv), 'u', v);
+      assert.ok(!/undefined|NaN/.test(svg), t + ' ' + A.PIECES[t][v]);
+      assert.equal(svg, A.detailedArt(t, 0, 0, 26, A.detailedSeed(t, dv), 'u', v), 'a piece draws the same every time');
+      seen.add(svg);
+    }
+    assert.equal(seen.size, A.PIECES[t].length, t + ': no two pieces look alike');
+  }
+  // Mix: the seed from the position, the art unchanged.
+  assert.equal(A.detailedVariantFor('4,7', 'forest', null), A.detailedVariant('4,7'));
+  assert.equal(A.detailedPieceOf(A.detailedVariant('4,7')), null);
+  assert.equal(A.detailedArt('forest', 0, 0, 26, 'dforest3', 'u', null), A.detailedArt('forest', 0, 0, 26, 'dforest3', 'u'));
+  // A road or an unknown piece falls back to Mix.
+  assert.equal(A.detailedVariantFor('4,7', 'road', 2), A.detailedVariant('4,7'));
+  assert.equal(A.detailedVariantFor('4,7', 'forest', 40), A.detailedVariant('4,7'));
+});
+
 test('Detailed art is plain SVG that names its own shading', () => {
   const svg = A.detailedArt('forest', 0, 0, 26, 'dforest1', 'u');
   assert.match(svg, /url\(#ugforest\)/);
