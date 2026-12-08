@@ -162,3 +162,22 @@ test('holdForUndo: gone at once, sent after eight seconds, Undo sends nothing', 
   await p.clock.runFor(9000);
   assert.deepEqual(await p.evaluate(() => sent), [false, true]);
 });
+
+test('a card with no button, or a too-tall one, still opens on screen', { skip }, async (t) => {
+  const p = await page(t);
+  const box = () => p.evaluate(() => {
+    const r = document.querySelector('.ask-here').getBoundingClientRect();
+    return r.top >= 8 && r.bottom <= innerHeight - 8 && r.left >= 8 && r.right <= innerWidth - 8;
+  });
+  await p.evaluate(() => { window.got = []; Chronicle.askHere(null, { ask: 'Delete the group?', onYes: () => got.push('yes') }); });
+  assert.equal(await box(), true);
+  await p.click('.ask-here .btn-danger');
+  assert.deepEqual(await p.evaluate(() => got), ['yes']);
+  await p.evaluate(() => {
+    const tall = document.createElement('div');
+    tall.style.cssText = 'height:2000px';
+    document.body.prepend(tall);
+    Chronicle.askHere(tall, { ask: 'Switch role and leave your changes?' });
+  });
+  assert.equal(await box(), true);
+});

@@ -173,7 +173,9 @@
               self.load();
             };
             if (!self.dirty) { switchRole(); return; }
-            Chronicle.askHere(self.el, {
+            // Ask at the role control that was pressed; the editor itself
+            // is too tall to hang a card from.
+            Chronicle.askHere(e.target !== self.el ? e.target : null, {
               ask: 'Switch role and leave your changes?',
               detail: 'You have unsaved changes to this layout.',
               yes: 'Discard and switch',

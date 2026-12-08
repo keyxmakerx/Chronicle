@@ -775,8 +775,11 @@ Chronicle.register('notes', {
         .catch(function () { return null; });
     }
 
+    // Jots deleted but still inside their undo window: a reload from the
+    // server, which still has them, must not bring them back.
+    var heldIds = {};
     function jotsOnly(list) {
-      return (list || []).filter(function (n) { return n.entityId && !n.isFolder; });
+      return (list || []).filter(function (n) { return n.entityId && !n.isFolder && !heldIds[n.id]; });
     }
 
     /**
@@ -968,11 +971,13 @@ Chronicle.register('notes', {
       });
     }
 
-    // The jot leaves the lists at once, so a redraw in the undo window
-    // can't bring it back; the request waits until the window closes.
+    // The jot leaves the lists at once and is held out of reloads, so
+    // nothing brings it back in the undo window; the request waits until
+    // the window closes.
     function deleteNote(id) {
       var was = { jots: state.jots.slice(), pageJots: state.pageJots.slice() };
       var drop = function () {
+        heldIds[id] = true;
         state.jots = state.jots.filter(function (n) { return n.id !== id; });
         state.pageJots = state.pageJots.filter(function (n) { return n.id !== id; });
         if (state.editingId === id) state.editingId = null;
@@ -981,6 +986,7 @@ Chronicle.register('notes', {
       };
       // Undo or a failed delete puts the jot back where it was.
       var putBack = function () {
+        delete heldIds[id];
         var keep = function (list, old) {
           var j = old.filter(function (n) { return n.id === id; })[0];
           if (!j || list.some(function (n) { return n.id === id; })) return list;
@@ -1007,6 +1013,7 @@ Chronicle.register('notes', {
             keepalive: !!leaving
           }).then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
+            delete heldIds[id];
           }).catch(function () {
             putBack();
             Chronicle.notify('Could not delete the jot.', 'error');

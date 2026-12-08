@@ -564,15 +564,24 @@
   // below, lined up with whichever edge keeps it on screen. It grows from
   // the corner nearest the button.
   function place(card, anchor) {
-    var r = anchor.getBoundingClientRect();
     var vw = document.documentElement.clientWidth, vh = window.innerHeight;
     var w = card.offsetWidth, h = card.offsetHeight, gap = 6;
+    // With no button to hang from (or one that is off screen), the card sits
+    // at the middle of the window's upper third.
+    var r = anchor ? anchor.getBoundingClientRect() : null;
+    if (!r || r.bottom < 0 || r.top > vh || (r.width === 0 && r.height === 0)) {
+      card.style.top = Math.round(Math.max(8, vh / 3 - h / 2)) + 'px';
+      card.style.left = Math.round(Math.max(8, (vw - w) / 2)) + 'px';
+      card.style.transformOrigin = 'center';
+      return;
+    }
     var below = r.bottom + gap + h <= vh - 8 || r.top - gap - h < 8;
     var top = below ? r.bottom + gap : r.top - gap - h;
     var left = r.right - w;
     if (left < 8) left = Math.min(r.left, vw - w - 8);
     left = Math.max(8, left);
-    card.style.top = Math.round(Math.max(8, top)) + 'px';
+    // A tall button can leave no room either side: keep the card on screen.
+    card.style.top = Math.round(Math.max(8, Math.min(top, vh - h - 8))) + 'px';
     card.style.left = Math.round(left) + 'px';
     var fromRight = left + w - r.right < 24;
     card.style.transformOrigin = (below ? 'top ' : 'bottom ') + (fromRight ? 'right' : 'left');
@@ -590,13 +599,12 @@
     card.classList.remove('is-on');
     var gone = function () { if (card.parentNode) card.parentNode.removeChild(card); };
     if (reduced()) gone(); else setTimeout(gone, 160);
-    if (st.anchor && st.anchor.isConnected && !acted) st.anchor.focus({ preventScroll: true });
+    if (st.anchor && st.anchor.isConnected) st.anchor.focus({ preventScroll: true });
     if (!acted && st.onKeep) st.onKeep();
   }
 
   function open(anchor, o, field) {
     close(false);
-    if (!anchor) return close;
     var card = document.createElement('div');
     card.className = 'ask-here';
     card.setAttribute('role', 'alertdialog');
@@ -656,7 +664,7 @@
     }
     keep.addEventListener('click', function () { close(false); });
     yes.addEventListener('click', act);
-    st.outside = function (e) { if (!card.contains(e.target) && !anchor.contains(e.target)) close(false); };
+    st.outside = function (e) { if (!card.contains(e.target) && !(anchor && anchor.contains(e.target))) close(false); };
     st.key = function (e) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); return; }
       if (e.key === 'Enter' && input && e.target === input) { e.preventDefault(); act(); return; }
@@ -711,7 +719,6 @@
     o = o || {};
     var at = anchor || pressed();
     return new Promise(function (resolve) {
-      if (!at) { resolve(false); return; }
       open(at, {
         ask: o.ask, detail: o.detail, yes: o.yes, keep: o.keep, danger: o.danger,
         onYes: function () { resolve(true); },
