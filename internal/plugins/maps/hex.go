@@ -60,9 +60,8 @@ func IsValidTerrain(t string) bool {
 
 // HexPiecesPerTerrain is how many pieces (looks) the Realistic and Detailed
 // art offer for each terrain that has any; a hex's piece column picks one, and
-// NULL ("Mix")
-// lets the viewer pick a stable one from the hex's position. It must match the
-// viewer's PIECES list in static/js/map_hex_art.js.
+// NULL ("Mix") lets the viewer pick a stable one from the hex's position. It
+// must match the viewer's PIECES list in static/js/map_hex_art.js.
 const HexPiecesPerTerrain = 12
 
 // PieceCount is how many pieces a terrain offers. A road is a line through its
