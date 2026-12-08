@@ -325,7 +325,7 @@ Chronicle.register('template-editor', {
       const savePresetBtn = document.createElement('button');
       savePresetBtn.className = 'flex items-center gap-2 w-full px-3 py-2 bg-surface-raised border border-edge rounded-md hover:border-accent/50 hover:shadow-sm transition-all text-sm text-left';
       savePresetBtn.innerHTML = '<i class="fa-solid fa-floppy-disk word-ic w-4 text-fg-muted text-center"></i><span class="text-fg">Save as Preset</span>';
-      savePresetBtn.addEventListener('click', () => this.saveAsPreset());
+      savePresetBtn.addEventListener('click', (e) => this.saveAsPreset(e.currentTarget));
       presetActionsContent.appendChild(savePresetBtn);
 
       palette.appendChild(presetActions);
@@ -1121,12 +1121,14 @@ Chronicle.register('template-editor', {
       });
       labelSpan.addEventListener('dblclick', (e) => {
         e.stopPropagation();
-        const newLabel = prompt('Tab label:', tab.label);
-        if (newLabel !== null && newLabel.trim() !== '') {
-          tab.label = newLabel.trim();
-          this.markDirty();
-          this.renderCanvas();
-        }
+        Chronicle.askName(labelSpan, {
+          ask: 'Rename this tab', value: tab.label, placeholder: 'Tab label', yes: 'Rename',
+          onSave: (newLabel) => {
+            tab.label = newLabel;
+            this.markDirty();
+            this.renderCanvas();
+          },
+        });
       });
       labelSpan.addEventListener('mousedown', (e) => e.stopPropagation());
       tabBtn.appendChild(labelSpan);
@@ -1648,7 +1650,7 @@ Chronicle.register('template-editor', {
             (preset.is_builtin ? '<span class="ml-auto text-[9px] text-fg-muted border border-edge rounded px-1">Built-in</span>' : '');
           item.addEventListener('click', function () {
             self.closePresetMenu();
-            self.loadPreset(preset);
+            self.loadPreset(preset, anchorEl);
           });
           menu.appendChild(item);
         });
@@ -1671,10 +1673,16 @@ Chronicle.register('template-editor', {
   },
 
   /** Apply a layout preset, replacing the current layout after confirmation. */
-  loadPreset(preset) {
-    if (!confirm('Replace current layout with "' + preset.name + '"? This cannot be undone.')) {
-      return;
-    }
+  loadPreset(preset, anchorEl) {
+    Chronicle.askHere(anchorEl || this.el, {
+      ask: 'Replace the current layout with “' + preset.name + '”?',
+      detail: 'This can’t be undone.',
+      yes: 'Replace the layout',
+      onYes: () => this.applyPreset(preset),
+    });
+  },
+
+  applyPreset(preset) {
     try {
       const layout = JSON.parse(preset.layout_json);
       if (layout && layout.rows) {
@@ -1692,17 +1700,21 @@ Chronicle.register('template-editor', {
   },
 
   /** Save the current layout as a new preset. */
-  async saveAsPreset() {
-    const name = prompt('Preset name:');
-    if (!name || !name.trim()) return;
+  saveAsPreset(anchorEl) {
+    Chronicle.askName(anchorEl || this.el, {
+      ask: 'Name this preset', placeholder: 'Preset name', yes: 'Save preset',
+      onSave: (name) => this.savePresetNamed(name),
+    });
+  },
 
+  async savePresetNamed(name) {
     const status = this.findSaveStatus();
     try {
       const cleanLayout = this.cleanLayoutForSave(this.layout);
       const res = await Chronicle.apiFetch('/campaigns/' + this.campaignId + '/layout-presets', {
         method: 'POST',
         body: {
-          name: name.trim(),
+          name: name,
           description: '',
           layout_json: JSON.stringify(cleanLayout),
           icon: 'fa-table-columns',

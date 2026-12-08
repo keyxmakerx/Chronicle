@@ -161,8 +161,10 @@
 
     // A repeat of an on-screen toast (same message and type) reuses it --
     // a count badge and a restarted timer -- instead of stacking a copy
-    // underneath it. Everything else about toasts stays the same.
-    var existing = findActiveToast(message, type);
+    // underneath it. Everything else about toasts stays the same. A toast
+    // with its own button (Undo) is about one thing and is never merged, or
+    // the second Undo would be lost.
+    var existing = opts.action ? null : findActiveToast(message, type);
     if (existing) {
       bumpToast(existing, duration);
       return;
@@ -371,4 +373,63 @@
   document.addEventListener('htmx:sendError', function () {
     Chronicle.notify('Connection error. Please check your network.', 'error', { duration: 6000 });
   });
+})();
+
+/**
+ * Undo instead of asking (Chronicle.holdForUndo).
+ *
+ * A delete that only touches one thing doesn't ask first. The thing leaves
+ * the page at once and a message at the bottom says what went, with Undo,
+ * for eight seconds. The request is held back until the message leaves, so
+ * Undo needs nothing from the server; leaving the page sends every held
+ * request at once (with keepalive, so the browser finishes it).
+ *
+ *   Chronicle.holdForUndo({
+ *     message: 'Jot “Grey Chapel” deleted',
+ *     hide:    function () { ... },          // take it off the page now
+ *     restore: function () { ... },          // Undo: put it back
+ *     commit:  function (leaving) { ... }    // send the delete; leaving is
+ *   });                                      // true when the page is closing
+ *
+ * commit runs exactly once unless Undo was pressed. A commit that fails
+ * should restore the thing and say so, as any failed save does.
+ */
+(function () {
+  'use strict';
+
+  var C = (window.Chronicle = window.Chronicle || {});
+  var WAIT = 8000;
+  var held = [];
+
+  function settle(h, leaving) {
+    var i = held.indexOf(h);
+    if (i === -1) return;
+    held.splice(i, 1);
+    clearTimeout(h.timer);
+    if (h.commit) h.commit(!!leaving);
+  }
+
+  C.holdForUndo = function (o) {
+    o = o || {};
+    var h = { commit: o.commit, timer: null };
+    held.push(h);
+    if (o.hide) o.hide();
+    h.timer = setTimeout(function () { settle(h, false); }, WAIT);
+    var undo = function () {
+      var i = held.indexOf(h);
+      if (i === -1) return;
+      held.splice(i, 1);
+      clearTimeout(h.timer);
+      if (o.restore) o.restore();
+    };
+    if (C.notify) C.notify(o.message || 'Deleted', 'info', { duration: WAIT, undo: undo });
+    return { undo: undo, now: function () { settle(h, false); } };
+  };
+
+  // Closing or reloading the page sends what is held rather than lose it.
+  if (window.addEventListener) {
+    window.addEventListener('pagehide', function () {
+      held.slice().forEach(function (h) { settle(h, true); });
+    });
+  }
 })();

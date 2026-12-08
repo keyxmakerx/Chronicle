@@ -7648,6 +7648,20 @@ html[data-view-motion="calm"] .pl-chip, .nav-rm .pl-chip, html.rm .pl-chip, html
 html[data-motion="off"] .ask-slip-in, html[data-motion="off"] .ask-slip.is-on .ask-slip-in { transition: none; }
 @media (prefers-reduced-motion: reduce) { .ask-slip, .ask-slip-in { transition: none !important; transform: none !important; } }
 
+/* Asking at the button (static/js/theme.js, Chronicle.askHere/askName): a
+   small card Grows out of the button that was pressed (the Dialog timing:
+   in from 96% over 200ms, out over 150ms). Above every band but toasts. */
+.ask-here { position: fixed; z-index: var(--z-modal); width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--color-bg-primary); color: var(--color-text-primary); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: var(--elev-dragged); opacity: 0; transform: scale(.96); transition: opacity 150ms linear, transform 150ms ease-in; }
+.ask-here.is-on { opacity: 1; transform: none; transition: opacity var(--dur-standard) linear, transform var(--dur-standard) var(--ease-out); }
+.ask-here-q { margin: 0; font-size: 13.5px; line-height: 1.4; }
+.ask-here-q b { display: block; font-weight: 600; }
+.ask-here-q span { display: block; margin-top: 2px; color: var(--color-text-secondary, var(--color-text-muted)); font-size: 12.5px; }
+.ask-here-in { width: min(300px, calc(100vw - 48px)); font: inherit; font-size: 16px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-bg-primary); color: var(--color-text-primary); }
+.ask-here-in:focus { outline: 2px solid var(--color-accent); outline-offset: -1px; }
+.ask-here-row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+:is(html[data-motion], html[data-view-motion="calm"]) .ask-here { transform: none; }
+html[data-motion="off"] .ask-here { transition: none; }
+
 /* Picture box in the user menu, and member avatars. The box reuses the
    ag-fold/ag-box/ag-warn pieces above; static/js/widgets/picture_box.js drives it. */
 .ag-av { position: relative; flex: none; border-radius: 999px; overflow: hidden; display: grid; place-items: center; background: var(--color-accent-fill, rgb(var(--color-accent-rgb, 99 102 241))); color: var(--color-accent-on-fill, #fff); font-weight: 600; }

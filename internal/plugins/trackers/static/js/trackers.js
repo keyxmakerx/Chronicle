@@ -514,15 +514,20 @@
     var m = h('div', 'tk-menu', '', { role: 'group', 'aria-label': 'More for ' + t.name });
     var hidden = t.visibility !== 'everyone';
     append(m, [
-      quiet('Rename', function () {
-        var name = window.prompt('New name for ' + t.name, t.name);
-        if (name == null || !name.trim() || name.trim() === t.name) return;
-        patch(S, t, { name: name.trim() });
+      quiet('Rename', function (e) {
+        Chronicle.askName(e.currentTarget, {
+          ask: 'New name for ' + t.name, value: t.name, yes: 'Rename',
+          onSave: function (name) { if (name !== t.name) patch(S, t, { name: name }); }
+        });
       }),
       quiet(hidden ? 'Show to players' : 'Hide from players', function () { patch(S, t, { visibility: hidden ? 'everyone' : 'directors' }); }),
-      quiet('Remove', function () {
-        if (!window.confirm('Remove ' + t.name + ' and its log from this page? This cannot be undone.')) return;
-        remove(S, t);
+      quiet('Remove', function (e) {
+        Chronicle.askHere(e.currentTarget, {
+          ask: 'Remove ' + t.name + '?',
+          detail: 'Its log goes from this page too. This can’t be undone.',
+          yes: 'Remove the tracker',
+          onYes: function () { remove(S, t); }
+        });
       }, { 'class': 'tk-q tk-danger' })
     ]);
     return m;

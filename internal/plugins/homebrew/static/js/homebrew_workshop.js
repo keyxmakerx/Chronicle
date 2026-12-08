@@ -536,9 +536,16 @@
     setStatus(S, 'Not saved yet');
   }
 
-  // leaveOk asks before throwing away unsaved changes.
-  function leaveOk(S) {
-    return !S.dirty || window.confirm('This recipe has changes that are not saved. Leave it anyway?');
+  // leaveOk runs go at once when nothing is unsaved, otherwise asks at the
+  // pressed button first.
+  function leaveOk(S, anchor, go) {
+    if (!S.dirty) { go(); return; }
+    Chronicle.askHere(anchor, {
+      ask: 'Leave this recipe?',
+      detail: 'It has changes that are not saved.',
+      yes: 'Discard and leave',
+      onYes: go
+    });
   }
 
   function fresh(S) {
@@ -582,16 +589,22 @@
     });
   }
 
-  function remove(S) {
+  function remove(S, anchor) {
     var c = S.cur;
     if (!c.id) { fresh(S); return; }
-    if (!window.confirm('Delete "' + c.name + '"? This cannot be undone.')) return;
-    api(S, '/recipes/' + encodeURIComponent(c.id), 'DELETE').then(function () {
-      S.list = S.list.filter(function (r) { return r.id !== c.id; });
-      S.dirty = false;
-      if (S.list.length) open(S, S.list[0].id); else fresh(S);
-      setStatus(S, 'Deleted');
-    }).catch(function (e) { setStatus(S, e.message, true); });
+    Chronicle.askHere(anchor, {
+      ask: 'Delete “' + c.name + '”?',
+      detail: 'This can’t be undone.',
+      yes: 'Delete the recipe',
+      onYes: function () {
+        api(S, '/recipes/' + encodeURIComponent(c.id), 'DELETE').then(function () {
+          S.list = S.list.filter(function (r) { return r.id !== c.id; });
+          S.dirty = false;
+          if (S.list.length) open(S, S.list[0].id); else fresh(S);
+          setStatus(S, 'Deleted');
+        }).catch(function (e) { setStatus(S, e.message, true); });
+      }
+    });
   }
 
   // frame builds the three panes once; redraw fills them.
@@ -630,7 +643,7 @@
       append(h('div', 'hbw-work'), [
         append(h('section', 'hbw-pane hbw-lib', '', { 'aria-label': 'Your homebrew' }), [
           append(h('div', 'hbw-pane-h'), [h('h2', 'hbw-h', 'Your homebrew'),
-            iconBtn('fa-plus', 'New recipe', function () { if (leaveOk(S)) fresh(S); })]),
+            iconBtn('fa-plus', 'New recipe', function (e) { leaveOk(S, e.currentTarget, function () { fresh(S); }); })]),
           S.libEl
         ]),
         S.cvPane = append(h('section', 'hbw-pane hbw-cvpane', '', { 'aria-label': 'Recipe' }), [
@@ -675,7 +688,7 @@
     S.list.forEach(function (r) {
       var cur = S.cur.id === r.id;
       list.appendChild(append(h('li'), [append(h('button', 'hbw-item', '', { type: 'button', 'aria-current': cur ? 'true' : 'false' }, {
-        click: function () { if (!cur && leaveOk(S)) open(S, r.id); }
+        click: function (e) { if (!cur) leaveOk(S, e.currentTarget, function () { open(S, r.id); }); }
       }), [fa('fa-flask-vial'), append(h('span'), [document.createTextNode(cur ? S.cur.name : r.name),
         h('small', '', plural(r.parts, 'part') + ', ' + plural(r.rules, 'rule'))])])]));
     });
@@ -1091,7 +1104,7 @@
       labelled('Recipe name', input('text', c.name, function (v) { c.name = v.trim() || 'Untitled recipe'; changed(S); drawLibrary(S); }, { maxlength: '80' })),
       h('p', 'hbw-muted', 'A recipe is parts, such as a tracker or a clock, and rules that change them. Add a part from the left, then a When to start a rule and a Then for what it does. Click any card to edit it.'),
       h('p', 'hbw-muted', 'Placing a recipe on pages and running its rules at the table come in later updates.'),
-      append(h('div', 'hbw-row'), [quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function () { remove(S); }, 'hbw-danger')])
+      append(h('div', 'hbw-row'), [quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function (e) { remove(S, e.currentTarget); }, 'hbw-danger')])
     ]);
   }
 
@@ -1133,10 +1146,18 @@
     var uses = usesOf(S.cur.doc, p.key);
     append(box, [
       uses ? h('p', 'hbw-muted', 'Used by ' + uses + '.') : null,
-      append(h('div', 'hbw-row'), [quiet('Remove this part', function () {
-        if (uses && !window.confirm('Removing "' + p.label + '" also removes ' + uses + ' that use it. Remove it?')) return;
-        keepPlaces(S.cur.doc, function () { return removePart(S.cur.doc, p.key); });
-        S.sel = null; touch(S); redraw(S);
+      append(h('div', 'hbw-row'), [quiet('Remove this part', function (e) {
+        var go = function () {
+          keepPlaces(S.cur.doc, function () { return removePart(S.cur.doc, p.key); });
+          S.sel = null; touch(S); redraw(S);
+        };
+        if (!uses) { go(); return; }
+        Chronicle.askHere(e.currentTarget, {
+          ask: 'Remove “' + p.label + '”?',
+          detail: 'It also removes ' + uses + ' that use it.',
+          yes: 'Remove the part',
+          onYes: go
+        });
       }, 'hbw-danger')])
     ]);
   }

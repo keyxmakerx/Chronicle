@@ -19,7 +19,7 @@ import (
 // When a feature moves out, lower them to the new totals.
 const (
 	everyPageScriptBudget     = 104
-	everyPageGzipBudgetKB     = 1001
+	everyPageGzipBudgetKB     = 1005
 	everyPageScriptReportRows = 15
 )
 

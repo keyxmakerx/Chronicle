@@ -408,9 +408,15 @@
       }
       if (b.hasAttribute('data-del')) {
         var q = k.list.filter(function (x) { return x.id === b.getAttribute('data-del'); })[0];
-        if (!window.confirm('Delete the pack “' + q.name + '”? Recipes already brought in from it stay.')) return;
-        st.api('DELETE', '/packs/' + encodeURIComponent(q.id)).then(function () { k.list = k.list.filter(function (x) { return x !== q; }); st.say('Deleted.'); st.emit(); },
-          function (err) { st.say(err.message, true); });
+        Chronicle.askHere(b, {
+          ask: 'Delete the pack “' + q.name + '”?',
+          detail: 'Recipes already brought in from it stay.',
+          yes: 'Delete the pack',
+          onYes: function () {
+            st.api('DELETE', '/packs/' + encodeURIComponent(q.id)).then(function () { k.list = k.list.filter(function (x) { return x !== q; }); st.say('Deleted.'); st.emit(); },
+              function (err) { st.say(err.message, true); });
+          }
+        });
         return;
       }
       if (act === 'save-pack') {

@@ -189,26 +189,28 @@
       // Folder creation (Scribe+ only)
       // ---------------------------------------------------------------
 
-      function createFolder() {
+      function createFolder(e) {
         if (!quickCreateEndpoint || role < 2 || !entityTypeId) return;
 
-        var name = prompt('Folder name:');
-        if (!name || !name.trim()) return;
-
-        Chronicle.apiFetch(quickCreateEndpoint, {
-          method: 'POST',
-          body: { name: name.trim(), entity_type_id: entityTypeId }
-        })
-          .then(function (res) {
-            if (!res.ok) throw new Error('Create failed');
-            return res.json();
-          })
-          .then(function () {
-            fetchEntities();
-          })
-          .catch(function () {
-            Chronicle.notify('Failed to create folder', 'error');
-          });
+        Chronicle.askName(e.currentTarget, {
+          ask: 'Name the new folder', placeholder: 'Folder name', yes: 'Create folder',
+          onSave: function (name) {
+            Chronicle.apiFetch(quickCreateEndpoint, {
+              method: 'POST',
+              body: { name: name, entity_type_id: entityTypeId }
+            })
+              .then(function (res) {
+                if (!res.ok) throw new Error('Create failed');
+                return res.json();
+              })
+              .then(function () {
+                fetchEntities();
+              })
+              .catch(function () {
+                Chronicle.notify('Failed to create folder', 'error');
+              });
+          }
+        });
       }
 
       // ---------------------------------------------------------------
