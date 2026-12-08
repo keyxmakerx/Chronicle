@@ -787,3 +787,42 @@ html[data-annals-mode="fade"]::view-transition-new(annals-page) { animation-dura
 [data-cz-page="annals"] [data-widget="tag-picker"]:not([data-tp-empty]) .tp-add-btn::before,
 [data-cz-page="annals"] [data-widget="relations"]:not([data-rel-empty]) .rel-add-btn::before { content: "+\00a0"; }
 @media (pointer: coarse) { [data-cz-page="annals"] :is(.tp-add-btn, .rel-add-btn) { min-height: 44px; } }
+
+/* A category's page reads like the home: pinned and recent pages are a line
+   of names (picture after the name, no tinted stand-in square), lists of rows
+   lose their frame and keep their hairlines, and the list's Grid / List / Tree
+   switch is a row of tabs. The tinted icon squares in front of names go, as on
+   every reading page. The map keeps its frame: a picture means something. */
+.cat-view-word { display: none; }
+[data-cz-page="annals"] :is(.cat-label, .cat-label > span) { color: var(--annals-acc) !important; }
+[data-cz-page="annals"] .cat-label > i { display: none; }
+[data-cz-page="annals"] .cat-chips { display: flex; flex-wrap: wrap; gap: 2px 20px; }
+[data-cz-page="annals"] #main-content .cat-chip {
+  background: none; border: 0;
+  border-radius: var(--shape-r-ctl, 8px);
+  padding: 4px 6px; margin: 0 -6px;
+}
+[data-cz-page="annals"] #main-content .cat-chip:hover { background: var(--color-bg-tertiary); }
+[data-cz-page="annals"] .cat-chip-stand { display: none; }
+[data-cz-page="annals"] .cat-chip > img { order: 1; width: 24px; height: 24px; border-radius: var(--shape-r-tag, 4px); }
+[data-cz-page="annals"] #main-content .card.cat-plain {
+  background: none; box-shadow: none;
+  border: 0; border-top: var(--shape-rule, 1px) solid var(--annals-line);
+  border-radius: 0;
+  padding-left: 0; padding-right: 0;
+  text-align: left;
+}
+[data-cz-page="annals"] #main-content .cat-plain > * { padding-left: 0; padding-right: 0; }
+[data-cz-page="annals"] #main-content .cat-plain > i { display: none; }
+[data-cz-page="annals"] .cat-views { background: none !important; padding: 0; gap: 16px; }
+[data-cz-page="annals"] .cat-views > button {
+  background: none !important; box-shadow: none !important;
+  border-radius: 0; padding: 6px 2px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--color-text-secondary) !important;
+  border-bottom: var(--shape-rule, 1px) solid transparent;
+}
+[data-cz-page="annals"] .cat-views > button:hover { color: var(--color-text-primary) !important; }
+[data-cz-page="annals"] .cat-views > button[aria-pressed="true"] { color: var(--color-text-primary) !important; border-bottom-color: var(--annals-acc); }
+[data-cz-page="annals"] .cat-views > button > i { display: none; }
+[data-cz-page="annals"] .cat-view-word { display: inline; }
