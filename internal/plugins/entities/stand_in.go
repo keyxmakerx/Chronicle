@@ -20,8 +20,8 @@ type StandIn struct {
 	Tag       string   `json:"tag"`
 	Others    []string `json:"others,omitempty"`
 	// Figure names the drawn stand-in (standInFigures) a page shows when no
-	// tag has a picture either; ImagePath is empty then. Web pages only: the
-	// sync API sends tag pictures alone.
+	// tag has a picture either; ImagePath is empty then. Foundry draws it from
+	// its own copy of the same figure.
 	Figure string `json:"figure,omitempty"`
 }
 
@@ -61,16 +61,25 @@ func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext
 		slog.Warn("reading tags for a stand-in picture", slog.String("entity_id", entity.ID), slog.Any("error", err))
 		return
 	}
-	entity.StandIn = StandInOf(pageTags)
-	if entity.StandIn == nil {
-		var fields map[string]any
-		if entityType != nil {
-			fields = FilterRestrictedFields(entity.FieldsData, RestrictionDefs(entityType.Fields, entity.FieldOverrides), cc.CanAuthorDmOnly(), false)
-		}
-		if f := drawnStandInFigure(entity, entityType, fields, pageTags); f != "" {
-			entity.StandIn = &StandIn{Figure: f}
-		}
+	entity.StandIn = StandInFor(entity, entityType, pageTags, cc.CanAuthorDmOnly())
+}
+
+// StandInFor picks a page's stand-in from the tags its reader may see, in the
+// page's order: the first tag picture, else a drawn figure that fits. The
+// figure reads only fields shown to everyone, or to the DM team too when
+// canSeeGM. Nil when the page gets neither.
+func StandInFor(e *Entity, t *EntityType, pageTags []EntityTagInfo, canSeeGM bool) *StandIn {
+	if s := StandInOf(pageTags); s != nil {
+		return s
 	}
+	var fields map[string]any
+	if e != nil && t != nil {
+		fields = FilterRestrictedFields(e.FieldsData, RestrictionDefs(t.Fields, e.FieldOverrides), canSeeGM, false)
+	}
+	if f := drawnStandInFigure(e, t, fields, pageTags); f != "" {
+		return &StandIn{Figure: f}
+	}
+	return nil
 }
 
 // standInWarning is the hover line on a stand-in whose page has more than one
