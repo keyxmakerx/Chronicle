@@ -2523,6 +2523,7 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .std{width:17px;height:17px;border-radius:50%;flex:none;background:radial-gradient(circle at 40% 38%,#fff 0 16%,var(--c) 66%);box-shadow:0 0 6px 1px var(--c),inset 0 0 0 1px oklch(0 0 0 / .1)}
 .cal-v5 .std.black{background:radial-gradient(circle,#05060a 0 58%,#ffcf8a 64%,transparent 74%);box-shadow:none}
 .cal-v5 .std.rim{background:radial-gradient(circle,var(--c) 0 54%,#fff 60% 70%,transparent 74%);box-shadow:0 0 5px 1px #fff}
+.cal-v5 .std.ring{background:radial-gradient(circle,var(--c) 0 30%,transparent 36% 62%,rgba(255,255,255,.9) 66% 72%,transparent 78%);box-shadow:none}
 .cal-v5 .stline{display:flex;align-items:center;gap:10px;min-width:0}
 .cal-v5 .stline input[type=color]{width:44px;height:32px;padding:2px;border-radius:8px;border:1px solid var(--edge);background:var(--paper);cursor:pointer;flex:none}
 .cal-v5 .stline input[type=range]{flex:1;min-width:0;height:32px;accent-color:var(--ink)}

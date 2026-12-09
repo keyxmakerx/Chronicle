@@ -413,6 +413,7 @@ type ExportCalendarEraLook struct {
 type ExportCalendarSun struct {
 	Kind  string  `json:"kind"`
 	Color *string `json:"color,omitempty"`
+	Style string  `json:"style,omitempty"`
 }
 
 // ExportCalendarCycle is a repeating named cycle (a zodiac of years, say)

@@ -1099,6 +1099,12 @@
     F.peaks = peaks;
     F.lookItems = function(st){
       var R = st.look, sl = st.sl, W = st.W, H = st.H, L = st.L;
+      /* A ringed sun wears the halo whatever the weather, unless the weather already brings one. */
+      var ownRing = R && R.shapes && R.shapes.some(function(q){ return q.s === 'sunring' && q.k > .01; });
+      if (st.sunStyle === 'ringed' && !ownRing && st.sun.alt / D2R > -2){
+        var sd = dirOf(st.sun.v), vis = (1 - st.wx.cloud * .6) * (1 - st.wx.fog * .5);
+        st.fxItems.push({shape:'sunring', alt:sd.alt, az:sd.az, k:.85 * vis, dogs:1, col:LOOKS.lit('#f4f7ff', 'glow', sl), warm:LOOKS.lit('#ffd9b0', 'glow', sl), still:true});
+      }
       if (!R || !R.shapes || !R.shapes.length) return;
       var clear = (1 - st.wx.cloud * .7) * (1 - st.wx.fog * .5), sunAlt = st.sun.alt / D2R, night = smooth01(.25, .75, st.dark);
       R.shapes.forEach(function(q, n){

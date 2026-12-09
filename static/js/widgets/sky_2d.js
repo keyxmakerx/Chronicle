@@ -18,6 +18,26 @@
 
   function h(i, k) { var x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }
   function css(c, a) { return LOOKS.srgb(c, a == null ? 1 : a); }
+  // daySprite: the moon sprite as light alone, for adding onto a day sky. The
+  // unlit side's faint glow is cut to nothing, or it would show as a pale disc.
+  var DAY = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function daySprite(spr) {
+    var hit = DAY && DAY.get(spr);
+    if (hit) return hit;
+    var cv = document.createElement('canvas'); cv.width = spr.width; cv.height = spr.height;
+    var g = cv.getContext('2d'); g.drawImage(spr, 0, 0);
+    try {
+      var img = g.getImageData(0, 0, cv.width, cv.height), d = img.data, FLOOR = 46, K = 255 / (255 - FLOOR);
+      for (var i = 0; i < d.length; i += 4) {
+        var a = d[i + 3] / 255;
+        d[i] = Math.max(0, d[i] - FLOOR) * K * a; d[i + 1] = Math.max(0, d[i + 1] - FLOOR) * K * a; d[i + 2] = Math.max(0, d[i + 2] - FLOOR) * K * a;
+        d[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    } catch (e) { return spr; }
+    if (DAY) DAY.set(spr, cv);
+    return cv;
+  }
 
   // ── Land: four parallax ridge layers, generated once per (size, seed) and
   // cached as a canvas, same caching shape as the contract's own land(). ──
@@ -160,14 +180,34 @@
         ctx.fillStyle = 'rgba(236,240,255,' + (sv * (.25 + .75 * m)).toFixed(3) + ')'; ctx.fillRect(x, y, .6 + m * 1.2, .6 + m * 1.2);
       }
     }
-    if (st.alt > -1 * W.D2R) { var sr = st.R * .95, sk = (1 - wx.cloud * .82); ctx.fillStyle = st.sunHue ? css(W.PAL.mixLin(W.PAL.hexLin('#fff6de'), W.PAL.hexLin(st.sunHue.hex), .7), sk) : 'rgba(255,246,222,' + sk.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(st.sp.x, st.sp.y, sr, 0, TAU); ctx.fill(); }
+    if (st.alt > -1 * W.D2R) {
+      var sr = st.R * .95, sk = (1 - wx.cloud * .82), sx = st.sp.x, sy = st.sp.y;
+      if (st.sunStyle === 'black') {
+        // A dark disc in a pale crown, the stand-in for the painted sky's.
+        var cg0 = ctx.createRadialGradient(sx, sy, sr, sx, sy, sr * 4);
+        cg0.addColorStop(0, 'rgba(236,230,255,' + (.55 * sk).toFixed(3) + ')'); cg0.addColorStop(1, 'rgba(236,230,255,0)');
+        ctx.fillStyle = cg0; ctx.fillRect(sx - sr * 4, sy - sr * 4, sr * 8, sr * 8);
+        ctx.fillStyle = 'rgba(8,6,12,' + Math.max(.6, sk).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(242,90,60,' + (.7 * sk).toFixed(3) + ')'; ctx.lineWidth = Math.max(1, sr * .08); ctx.stroke();
+      } else {
+        ctx.fillStyle = st.sunStyle === 'rimmed' ? 'rgba(255,176,82,' + sk.toFixed(3) + ')' : st.sunHue ? css(W.PAL.mixLin(W.PAL.hexLin('#fff6de'), W.PAL.hexLin(st.sunHue.hex), .7), sk) : 'rgba(255,246,222,' + sk.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
+        if (st.sunStyle === 'rimmed') { ctx.strokeStyle = 'rgba(255,255,255,' + sk.toFixed(3) + ')'; ctx.lineWidth = Math.max(1.2, sr * .14); ctx.beginPath(); ctx.arc(sx, sy, sr * .97, 0, TAU); ctx.stroke(); }
+      }
+    }
     var through = clamp((1 - wx.cloud * .9) * (1 - wx.fog * .75), .04, 1);
+    // A daytime moon's unlit side is the sky behind it, as in the painted sky:
+    // by day the sprite is added as light, so its near-black side vanishes and
+    // the lit side reads paler the brighter the sky. Night lays it on whole.
+    var moonNight = smooth01(.2, .7, st.dark);
     st.moons.forEach(function (M) {
       if (!M.up) return;
       // M.sr, when set, is the moon's resting radius: a folding pane scales
       // that sprite rather than shading a new one at every size it passes.
       var sz = Math.max(8, Math.ceil((M.sr || M.r) * 2 * dpr / 8) * 8), spr = window.MOONR.sprite(M.spec, M.m.p, sz, { blood: M.blood });
-      ctx.save(); ctx.globalAlpha = through; ctx.translate(M.x, M.y); ctx.rotate(M.rot); ctx.drawImage(spr, -M.r, -M.r, M.r * 2, M.r * 2);
+      ctx.save(); ctx.translate(M.x, M.y); ctx.rotate(M.rot);
+      if (moonNight > .001) { ctx.globalAlpha = through * moonNight; ctx.drawImage(spr, -M.r, -M.r, M.r * 2, M.r * 2); }
+      if (moonNight < .999) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = through * .62 * (1 - moonNight); ctx.drawImage(daySprite(spr), -M.r, -M.r, M.r * 2, M.r * 2); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.globalAlpha = through;
       if (M.shadow) { ctx.rotate(-M.rot); ctx.beginPath(); ctx.arc(0, 0, M.r, 0, TAU); ctx.clip(); ctx.fillStyle = 'rgba(40,12,8,' + (.85 * M.shadow[3]).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(M.shadow[0], M.shadow[1], M.shadow[2], 0, TAU); ctx.fill(); }
       ctx.restore();
     });
