@@ -818,6 +818,7 @@ html[data-annals-mode="fade"]::view-transition-new(annals-page) { animation-dura
 [data-cz-page="annals"] .cat-views > button {
   background: none !important; box-shadow: none !important;
   border-radius: 0; padding: 6px 2px;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px;
   font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--color-text-secondary) !important;
   border-bottom: var(--shape-rule, 1px) solid transparent;
@@ -826,3 +827,5 @@ html[data-annals-mode="fade"]::view-transition-new(annals-page) { animation-dura
 [data-cz-page="annals"] .cat-views > button[aria-pressed="true"] { color: var(--color-text-primary) !important; border-bottom-color: var(--annals-acc); }
 [data-cz-page="annals"] .cat-views > button > i { display: none; }
 [data-cz-page="annals"] .cat-view-word { display: inline; }
+[data-cz-page="annals"] #main-content .cat-chip { min-height: 32px; }
+@media (pointer: coarse) { [data-cz-page="annals"] :is(.cat-views > button, #main-content .cat-chip) { min-height: 44px; } }

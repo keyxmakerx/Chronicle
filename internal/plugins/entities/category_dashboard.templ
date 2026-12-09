@@ -119,6 +119,7 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 					:class="view === 'grid' ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg transition-colors'"
 					class="px-2 py-1 rounded text-xs font-medium"
 					title="Grid view"
+					aria-label="Grid view"
 				>
 					<i class="fa-solid fa-table-cells text-[11px]"></i><span class="cat-view-word">Grid</span>
 				</button>
@@ -128,6 +129,7 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 					:class="view === 'table' ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg transition-colors'"
 					class="px-2 py-1 rounded text-xs font-medium"
 					title="Table view"
+					aria-label="List view"
 				>
 					<i class="fa-solid fa-list text-[11px]"></i><span class="cat-view-word">List</span>
 				</button>
@@ -137,6 +139,7 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 					:class="view === 'tree' ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg transition-colors'"
 					class="px-2 py-1 rounded text-xs font-medium"
 					title="Tree view"
+					aria-label="Tree view"
 				>
 					<i class="fa-solid fa-folder-tree text-[11px]"></i><span class="cat-view-word">Tree</span>
 				</button>
