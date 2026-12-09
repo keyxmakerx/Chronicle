@@ -22,8 +22,8 @@ func TestTimelineListOpening_ByViewer(t *testing.T) {
 		want    []string
 		notWant []string
 	}{
-		{"player", base, false, []string{"Timelines your Director shares will show here", "Nothing to do yet"}, []string{"Add a timeline", "New Timeline", "Create", "create-timeline-modal"}},
-		{"co-DM", layouts.SetIsDmGranted(base, true), false, []string{"Timelines the owner adds"}, []string{"Add a timeline", "New Timeline", "create-timeline-modal"}},
+		{"player", base, false, []string{"Timelines your Director shares will show here", "Nothing to do yet"}, []string{"Add a timeline", "New timeline", "Create", "create-timeline-modal"}},
+		{"co-DM", layouts.SetIsDmGranted(base, true), false, []string{"Timelines the owner adds"}, []string{"Add a timeline", "New timeline", "create-timeline-modal"}},
 		{"owner", layouts.SetIsOwner(base, true), true, []string{"Lay out events along a line", "Add a timeline", "create-timeline-modal"}, []string{"Nothing to do yet"}},
 	}
 	for _, tt := range tests {
