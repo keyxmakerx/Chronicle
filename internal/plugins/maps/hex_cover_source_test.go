@@ -32,9 +32,9 @@ func TestHexCoverControls_Source(t *testing.T) {
 		{"flyout, one picture", viewer, "'Hexes cover just this picture'"},
 		{"flyout, helper text with pictures", viewer, "You can also click any picture and choose Turn into a hex map."},
 		{"flyout, helper text without", viewer, "Add a picture first to turn just that picture into a hex map."},
-		{"take-off confirm", viewer, "Take the hexes off this map? Painted hexes are kept, so making it a hex map again brings them back."},
+		{"take-off confirm", viewer, "ask: 'Take the hexes off this map?', detail: 'Painted hexes are kept, so making it a hex map again brings them back.'"},
 		{"hexes panel, take off", hexes, ">Take the hexes off</button>"},
-		{"re-lay confirm", viewer, "Painted hexes stay where they are in the grid, so they may land on different spots. Continue?"},
+		{"re-lay confirm", viewer, "detail: 'Painted hexes stay where they are in the grid, so they may land on different spots.'"},
 		{"chips, one picture", viewer, "Just “"},
 		{"picture bar, way in", string(pictures), "Turn into a hex map"},
 		{"picture bar, what it is", string(pictures), "This picture is a hex map. The hexes move and resize with it."},
@@ -51,7 +51,7 @@ func TestHexCoverControls_Source(t *testing.T) {
 	}
 	// Every path that moves the hexes asks first; counting the confirm keeps a
 	// new path from skipping it unnoticed.
-	if n := strings.Count(viewer, "confirm(RELAY_CONFIRM)"); n != 3 {
+	if n := strings.Count(viewer, "ask(RELAY_CONFIRM)"); n != 3 {
 		t.Errorf("RELAY_CONFIRM is asked in %d places, want 3 (setHexCover, the settings save and the Hexes tool's Size slider)", n)
 	}
 }

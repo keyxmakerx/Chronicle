@@ -166,11 +166,21 @@
         this._onRoleChange = function (e) {
           var newRole = e.detail && e.detail.role;
           if (newRole && newRole !== self.role) {
-            if (self.dirty && !confirm('You have unsaved changes. Switch role and discard them?')) return;
-            self.role = newRole;
-            self.endpoint = self._buildEndpoint();
-            self.dirty = false;
-            self.load();
+            var switchRole = function () {
+              self.role = newRole;
+              self.endpoint = self._buildEndpoint();
+              self.dirty = false;
+              self.load();
+            };
+            if (!self.dirty) { switchRole(); return; }
+            // Ask at the role control that was pressed; the editor itself
+            // is too tall to hang a card from.
+            Chronicle.askHere(e.target !== self.el ? e.target : null, {
+              ask: 'Switch role and leave your changes?',
+              detail: 'You have unsaved changes to this layout.',
+              yes: 'Discard and switch',
+              onYes: switchRole
+            });
           }
         };
         el.addEventListener('role-change', this._onRoleChange);
@@ -420,7 +430,7 @@
         var savePresetBtn = document.createElement('button');
         savePresetBtn.className = 'flex items-center gap-2 w-full px-3 py-2 bg-surface-raised border border-edge rounded-md hover:border-accent/50 hover:shadow-sm transition-all text-sm text-left';
         savePresetBtn.innerHTML = '<i class="fa-solid fa-floppy-disk word-ic w-4 text-fg-muted text-center"></i><span class="text-fg">Save as Preset</span>';
-        savePresetBtn.addEventListener('click', function () { self.saveAsPreset(); });
+        savePresetBtn.addEventListener('click', function (e) { self.saveAsPreset(e.currentTarget); });
         actContent.appendChild(savePresetBtn);
 
         palette.appendChild(presetActions);
@@ -930,12 +940,14 @@
             });
             labelSpan.addEventListener('dblclick', function (e) {
               e.stopPropagation();
-              var newLabel = prompt('Tab label:', tab.label);
-              if (newLabel !== null && newLabel.trim() !== '') {
-                tab.label = newLabel.trim();
-                self.markDirty();
-                self.renderCanvas();
-              }
+              Chronicle.askName(labelSpan, {
+                ask: 'Rename this tab', value: tab.label, placeholder: 'Tab label', yes: 'Rename',
+                onSave: function (newLabel) {
+                  tab.label = newLabel;
+                  self.markDirty();
+                  self.renderCanvas();
+                }
+              });
             });
             labelSpan.addEventListener('mousedown', function (e) { e.stopPropagation(); });
             tabBtn.appendChild(labelSpan);
@@ -1715,7 +1727,7 @@
               (preset.is_builtin ? '<span class="ml-auto text-[9px] text-fg-muted border border-edge rounded px-1">Built-in</span>' : '');
             item.addEventListener('click', function () {
               self._closePresetMenu();
-              self._loadPreset(preset);
+              self._loadPreset(preset, anchorEl);
             });
             menu.appendChild(item);
           });
@@ -1730,8 +1742,17 @@
       if (this._presetMenuClickHandler) { document.removeEventListener('click', this._presetMenuClickHandler); this._presetMenuClickHandler = null; }
     },
 
-    _loadPreset: function (preset) {
-      if (!confirm('Replace current layout with "' + preset.name + '"? This cannot be undone.')) return;
+    _loadPreset: function (preset, anchorEl) {
+      var self = this;
+      Chronicle.askHere(anchorEl || this.el, {
+        ask: 'Replace the current layout with “' + preset.name + '”?',
+        detail: 'This can’t be undone.',
+        yes: 'Replace the layout',
+        onYes: function () { self._applyPreset(preset); }
+      });
+    },
+
+    _applyPreset: function (preset) {
       try {
         var layout = JSON.parse(preset.layout_json);
         if (layout && layout.rows) {
@@ -1747,16 +1768,22 @@
       }
     },
 
-    saveAsPreset: function () {
-      var name = prompt('Preset name:');
-      if (!name || !name.trim()) return;
+    saveAsPreset: function (anchorEl) {
+      var self = this;
+      Chronicle.askName(anchorEl || this.el, {
+        ask: 'Name this preset', placeholder: 'Preset name', yes: 'Save preset',
+        onSave: function (name) { self._savePresetNamed(name); }
+      });
+    },
+
+    _savePresetNamed: function (name) {
       var self = this;
       var status = this._findSaveStatus();
 
       var cleanLayout = this._cleanLayoutForSave(this.layout);
       Chronicle.apiFetch('/campaigns/' + this.campaignId + '/layout-presets', {
         method: 'POST',
-        body: { name: name.trim(), description: '', layout_json: JSON.stringify(cleanLayout), icon: 'fa-table-columns' },
+        body: { name: name, description: '', layout_json: JSON.stringify(cleanLayout), icon: 'fa-table-columns' },
       })
         .then(function (res) {
           if (!res.ok) throw new Error('Failed to save preset');
@@ -1879,10 +1906,18 @@
         });
     },
 
-    resetLayout: function () {
+    resetLayout: function (anchorEl) {
       var self = this;
-      if (!confirm('Reset to default? This will remove your custom layout.')) return;
+      Chronicle.askHere(anchorEl || this.el, {
+        ask: 'Reset to the default layout?',
+        detail: 'This removes your custom layout.',
+        yes: 'Reset the layout',
+        onYes: function () { self._doResetLayout(); }
+      });
+    },
 
+    _doResetLayout: function () {
+      var self = this;
       Chronicle.apiFetch(this.endpoint, { method: 'DELETE' })
         .then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);

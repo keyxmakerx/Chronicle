@@ -521,3 +521,209 @@
     if (b) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 })();
+
+/**
+ * Asking at the button (Chronicle.askHere, Chronicle.askName).
+ *
+ * Chronicle never uses the browser's own confirm or prompt pop-ups. A loss
+ * that can be undone doesn't ask at all (Chronicle.holdForUndo); one that
+ * can't asks here: a small card grows out of the button that was pressed,
+ * says what goes, and offers Keep (focused, so Enter never destroys) and a
+ * red button naming the loss. askName is the same card with a field, for
+ * anything that used to prompt for a name or a link.
+ *
+ *   Chronicle.askHere(button, {
+ *     ask: 'Delete “Saltreach”?',     // the question
+ *     detail: 'This can’t be undone.',  // what goes, plain text, optional
+ *     yes: 'Delete the calendar',      // the button that acts
+ *     danger: true,                    // red (default); false for a plain go-ahead
+ *     onYes: function () { ... },
+ *     onKeep: function () { ... }      // optional
+ *   });
+ *   Chronicle.askName(button, {
+ *     ask: 'Name this filter', value: '', placeholder: 'Filter name',
+ *     yes: 'Save', type: 'text',       // 'url' for a link
+ *     onSave: function (value) { ... } // only with a non-empty value
+ *   });
+ *   Chronicle.askHere.close();         // put away any open card (Keep)
+ *
+ * Escape, a press outside, or scrolling the page away means Keep. Only one
+ * card is out at a time, and focus goes back to the button when it closes.
+ */
+(function () {
+  'use strict';
+
+  var C = (window.Chronicle = window.Chronicle || {});
+  var cur = null;
+
+  function reduced() {
+    return C.reducedMotion ? C.reducedMotion() : false;
+  }
+
+  // place puts the card under the button, or over it when there is no room
+  // below, lined up with whichever edge keeps it on screen. It grows from
+  // the corner nearest the button.
+  function place(card, anchor) {
+    var vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    var w = card.offsetWidth, h = card.offsetHeight, gap = 6;
+    // With no button to hang from (or one that is off screen), the card sits
+    // at the middle of the window's upper third.
+    var r = anchor ? anchor.getBoundingClientRect() : null;
+    if (!r || r.bottom < 0 || r.top > vh || (r.width === 0 && r.height === 0)) {
+      card.style.top = Math.round(Math.max(8, vh / 3 - h / 2)) + 'px';
+      card.style.left = Math.round(Math.max(8, (vw - w) / 2)) + 'px';
+      card.style.transformOrigin = 'center';
+      return;
+    }
+    var below = r.bottom + gap + h <= vh - 8 || r.top - gap - h < 8;
+    var top = below ? r.bottom + gap : r.top - gap - h;
+    var left = r.right - w;
+    if (left < 8) left = Math.min(r.left, vw - w - 8);
+    left = Math.max(8, left);
+    // A tall button can leave no room either side: keep the card on screen.
+    card.style.top = Math.round(Math.max(8, Math.min(top, vh - h - 8))) + 'px';
+    card.style.left = Math.round(left) + 'px';
+    var fromRight = left + w - r.right < 24;
+    card.style.transformOrigin = (below ? 'top ' : 'bottom ') + (fromRight ? 'right' : 'left');
+  }
+
+  function close(acted) {
+    var st = cur;
+    if (!st) return;
+    cur = null;
+    document.removeEventListener('pointerdown', st.outside, true);
+    document.removeEventListener('keydown', st.key, true);
+    window.removeEventListener('scroll', st.away, true);
+    window.removeEventListener('resize', st.away);
+    var card = st.card;
+    card.classList.remove('is-on');
+    var gone = function () { if (card.parentNode) card.parentNode.removeChild(card); };
+    if (reduced()) gone(); else setTimeout(gone, 160);
+    if (st.anchor && st.anchor.isConnected) st.anchor.focus({ preventScroll: true });
+    if (!acted && st.onKeep) st.onKeep();
+  }
+
+  function open(anchor, o, field) {
+    close(false);
+    var card = document.createElement('div');
+    card.className = 'ask-here';
+    card.setAttribute('role', 'alertdialog');
+    card.setAttribute('aria-modal', 'false');
+    var id = 'ask-here-' + Date.now();
+    card.setAttribute('aria-labelledby', id);
+
+    var q = document.createElement('p');
+    q.className = 'ask-here-q';
+    var b = document.createElement('b');
+    b.id = id;
+    b.textContent = o.ask || (field ? 'Name' : 'Are you sure?');
+    q.appendChild(b);
+    if (o.detail) {
+      var d = document.createElement('span');
+      d.textContent = o.detail;
+      q.appendChild(d);
+    }
+    card.appendChild(q);
+
+    var input = null;
+    if (field) {
+      input = document.createElement('input');
+      input.className = 'ask-here-in';
+      input.type = o.type === 'url' ? 'url' : 'text';
+      input.value = o.value || '';
+      input.placeholder = o.placeholder || '';
+      input.setAttribute('aria-labelledby', id);
+      input.autocomplete = 'off';
+      card.appendChild(input);
+    }
+
+    var row = document.createElement('div');
+    row.className = 'ask-here-row';
+    var keep = document.createElement('button');
+    keep.type = 'button';
+    keep.className = 'btn-secondary btn-sm';
+    keep.textContent = field ? 'Cancel' : (o.keep || 'Keep');
+    var yes = document.createElement('button');
+    yes.type = 'button';
+    yes.className = (field || o.danger === false ? 'btn-primary' : 'btn-danger') + ' btn-sm';
+    yes.textContent = o.yes || (field ? 'Save' : 'Yes');
+    row.appendChild(keep);
+    row.appendChild(yes);
+    card.appendChild(row);
+
+    var st = cur = { card: card, anchor: anchor, onKeep: o.onKeep || null };
+    function act() {
+      var v = null;
+      if (input) {
+        v = input.value.trim();
+        if (!v) { input.focus(); return; }
+      }
+      close(true);
+      if (field) { if (o.onSave) o.onSave(v); }
+      else if (o.onYes) o.onYes();
+    }
+    keep.addEventListener('click', function () { close(false); });
+    yes.addEventListener('click', act);
+    st.outside = function (e) { if (!card.contains(e.target) && !(anchor && anchor.contains(e.target))) close(false); };
+    st.key = function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); return; }
+      if (e.key === 'Enter' && input && e.target === input) { e.preventDefault(); act(); return; }
+      // Tab stays inside the card while it is out.
+      if (e.key === 'Tab' && card.contains(document.activeElement)) {
+        var f = card.querySelectorAll('input,button');
+        var first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    // The card only makes sense beside its button; moving the page away keeps.
+    st.away = function (e) { if (!e || !e.target || !card.contains(e.target)) close(false); };
+
+    (C.layerHost ? C.layerHost() : document.body).appendChild(card);
+    place(card, anchor);
+    void card.offsetWidth;
+    card.classList.add('is-on');
+    (input || keep).focus({ preventScroll: true });
+    if (input) input.select();
+    // Listeners go on after this press has finished, so it can't close the card.
+    setTimeout(function () {
+      if (cur !== st) return;
+      document.addEventListener('pointerdown', st.outside, true);
+      window.addEventListener('scroll', st.away, true);
+      window.addEventListener('resize', st.away);
+    }, 0);
+    document.addEventListener('keydown', st.key, true);
+    return function () { if (cur === st) close(false); };
+  }
+
+  C.askHere = function (anchor, o) { return open(anchor || pressed(), o || {}, false); };
+  C.askHere.close = function () { close(false); };
+  C.askHere.isOpen = function () { return !!cur; };
+  C.askName = function (anchor, o) { return open(anchor || pressed(), o || {}, true); };
+  // The control pressed last, for callers that have no button to hand.
+  // Safari doesn't focus a pressed button, so focus alone can't say.
+  var lastPressed = null;
+  document.addEventListener('pointerdown', function (e) {
+    lastPressed = e.target && e.target.closest ? e.target.closest('button,a,[role="button"],input,select,label') : null;
+  }, true);
+  function pressed() {
+    var f = document.activeElement;
+    if (f && f !== document.body && !(cur && cur.card.contains(f))) return f;
+    return lastPressed && lastPressed.isConnected ? lastPressed : null;
+  }
+
+  // askFirst is askHere for code that waits on the answer: resolves true on
+  // the go-ahead, false on Keep. With no anchor it asks at the control just
+  // pressed.
+  C.askFirst = function (anchor, o) {
+    o = o || {};
+    var at = anchor || pressed();
+    return new Promise(function (resolve) {
+      open(at, {
+        ask: o.ask, detail: o.detail, yes: o.yes, keep: o.keep, danger: o.danger,
+        onYes: function () { resolve(true); },
+        onKeep: function () { resolve(false); }
+      }, false);
+    });
+  };
+})();

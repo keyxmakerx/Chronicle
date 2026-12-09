@@ -51,8 +51,13 @@
           // picker render branch on next page load. Confirm first since
           // it momentarily looks like a destructive action — though no
           // map data is actually deleted.
-          if (!window.confirm('Switch to a different map for this entity?')) return;
-          self._assign(null);
+          Chronicle.askHere(changeBtn, {
+            ask: 'Switch to a different map?',
+            detail: 'This page lets go of its current map. The map itself is kept.',
+            yes: 'Choose another map',
+            danger: false,
+            onYes: function () { self._assign(null); }
+          });
           return;
         }
       };
