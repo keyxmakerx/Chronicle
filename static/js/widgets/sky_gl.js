@@ -556,7 +556,7 @@
     var ml = 0;
     st.moons.forEach(function(Mn){ if (Mn.up && Mn.m.alt > 0) ml = Math.max(ml, Mn.m.lit * (Mn.mo.size || 1) * smooth01(0, 12, Mn.m.alt / D2R)); });
     ml *= st.dark * (1 - wx.cloud * .8);
-    U.uZen = P.zen; U.uMid = P.mid; U.uHor = P.hor; U.uGlow = P.glow; U.uAnti = P.anti; U.uCLit = P.clit; U.uCShade = P.cshade; U.uFogC = P.fog;
+    U.uZen = P.zen; U.uMid = P.mid; U.uHor = P.hor; U.uGlow = P.glow; U.uAnti = P.anti; U.uCLit = P.clit; U.uCShade = P.cshade; U.uFogC = P.fog; U.uFxFog = P.fog;
     U.uRim = PAL.mixLin(P.rim, [.36, .44, .66], ml * .6);
     U.uHill0 = P.h0; U.uHill1 = P.h1; U.uHill2 = P.h2; U.uHill3 = P.h3;
     U.uPal = [.55 * (1 - wx.cloud * .7), smooth01(-8, -1, alt) * (1 - smooth01(4, 10, alt)) * (1 - wx.cloud), st.dark, ml];
