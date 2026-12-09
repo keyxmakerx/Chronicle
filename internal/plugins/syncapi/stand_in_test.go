@@ -62,3 +62,49 @@ func TestFillStandIns(t *testing.T) {
 		t.Error("an unwired handler must not set a stand-in")
 	}
 }
+
+type noPictureTags struct{}
+
+func (noPictureTags) GetEntityTagsBatch(_ context.Context, ids []string, _ bool) (map[string][]entities.EntityTagInfo, error) {
+	return map[string][]entities.EntityTagInfo{}, nil
+}
+
+type standInTypesSvc struct {
+	entities.EntityService
+	types []entities.EntityType
+}
+
+func (s standInTypesSvc) GetEntityTypes(context.Context, string) ([]entities.EntityType, error) {
+	return s.types, nil
+}
+
+// With no tag picture, a creature gets its drawn figure for Foundry, read
+// from public fields only: a GM-only keyword never picks the figure.
+func TestFillStandIns_DrawnFigure(t *testing.T) {
+	public := entities.EntityType{ID: 1, Slug: "creature", Fields: []entities.FieldDefinition{{Key: "keywords"}}}
+	secret := entities.EntityType{ID: 2, Slug: "drawsteel-monster", Fields: []entities.FieldDefinition{{Key: "keywords", GMOnly: true}}}
+	tests := []struct {
+		name string
+		page entities.Entity
+		want string
+	}{
+		{"public keyword", entities.Entity{ID: "e1", EntityTypeID: 1, FieldsData: map[string]any{"keywords": "Undead"}}, "undead"},
+		{"GM-only keyword is not read", entities.Entity{ID: "e2", EntityTypeID: 2, FieldsData: map[string]any{"keywords": "Undead"}}, "monstrous"},
+		{"unknown type gets none", entities.Entity{ID: "e3", EntityTypeID: 9}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := &APIHandler{entitySvc: standInTypesSvc{types: []entities.EntityType{public, secret}}}
+			h.SetStandInSource(noPictureTags{})
+			p := tt.page
+			h.fillStandIns(context.Background(), &p)
+			got := ""
+			if p.StandIn != nil {
+				got = p.StandIn.Figure
+			}
+			if got != tt.want {
+				t.Errorf("figure = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
