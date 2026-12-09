@@ -7528,16 +7528,23 @@
 
     _removePhaseEvent: function (id, btn) {
       var self = this, ev = (this._phaseEvents || []).filter(function (e) { return e.id === id; })[0];
-      if (!ev || !window.confirm('Remove “' + ev.name + '”? This cannot be undone.')) return;
-      btn.disabled = true;
-      Chronicle.apiFetch(this.apiBase + '/events/' + encodeURIComponent(id), { method: 'DELETE' }).then(function (resp) {
-        if (!resp.ok) { btn.disabled = false; self.say('Could not remove the event.'); return; }
-        self._phaseEvents = self._phaseEvents.filter(function (e) { return e.id !== id; });
-        self.eventsByMonth = {};
-        self.renderMonth();
-        self._refreshMv();
-        self.say('Removed ' + ev.name + '.');
-      }).catch(function () { btn.disabled = false; self.say('Could not remove the event.'); });
+      if (!ev) return;
+      Chronicle.askHere(btn, {
+        ask: 'Remove “' + ev.name + '”?',
+        detail: 'This can’t be undone.',
+        yes: 'Remove the event',
+        onYes: function () {
+          btn.disabled = true;
+          Chronicle.apiFetch(self.apiBase + '/events/' + encodeURIComponent(id), { method: 'DELETE' }).then(function (resp) {
+            if (!resp.ok) { btn.disabled = false; self.say('Could not remove the event.'); return; }
+            self._phaseEvents = self._phaseEvents.filter(function (e) { return e.id !== id; });
+            self.eventsByMonth = {};
+            self.renderMonth();
+            self._refreshMv();
+            self.say('Removed ' + ev.name + '.');
+          }).catch(function () { btn.disabled = false; self.say('Could not remove the event.'); });
+        }
+      });
     },
 
     closeMoonView: function () {

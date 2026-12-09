@@ -23,8 +23,8 @@ func TestMapListOpening_ByViewer(t *testing.T) {
 		notWant  []string
 		wantCtrl bool
 	}{
-		{"player", base, false, []string{"Maps your Director shares will show here", "Nothing to do yet"}, []string{"Add a map", "New Map", "Create", "create-map-modal"}, false},
-		{"co-DM", layouts.SetIsDmGranted(base, true), false, []string{"Maps the owner draws or uploads"}, []string{"Add a map", "New Map", "create-map-modal"}, false},
+		{"player", base, false, []string{"Maps your Director shares will show here", "Nothing to do yet"}, []string{"Add a map", "New map", "Create", "create-map-modal"}, false},
+		{"co-DM", layouts.SetIsDmGranted(base, true), false, []string{"Maps the owner draws or uploads"}, []string{"Add a map", "New map", "create-map-modal"}, false},
 		{"owner", layouts.SetIsOwner(base, true), true, []string{"Draw or upload a map", "Add a map", "create-map-modal"}, []string{"Nothing to do yet"}, true},
 	}
 	for _, tt := range tests {

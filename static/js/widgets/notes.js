@@ -775,8 +775,11 @@ Chronicle.register('notes', {
         .catch(function () { return null; });
     }
 
+    // Jots deleted but still inside their undo window: a reload from the
+    // server, which still has them, must not bring them back.
+    var heldIds = {};
     function jotsOnly(list) {
-      return (list || []).filter(function (n) { return n.entityId && !n.isFolder; });
+      return (list || []).filter(function (n) { return n.entityId && !n.isFolder && !heldIds[n.id]; });
     }
 
     /**
@@ -968,23 +971,54 @@ Chronicle.register('notes', {
       });
     }
 
+    // The jot leaves the lists at once and is held out of reloads, so
+    // nothing brings it back in the undo window; the request waits until
+    // the window closes.
     function deleteNote(id) {
-      if (!confirm('Delete this jot? This cannot be undone.')) return;
-      // Release lock before deleting if we hold one.
-      if (state.lockedNoteId === id) {
-        releaseLockIfHeld();
-      }
-      Chronicle.apiFetch(apiUrl('/' + id), {
-        method: 'DELETE'
-      }).then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
+      var was = { jots: state.jots.slice(), pageJots: state.pageJots.slice() };
+      var drop = function () {
+        heldIds[id] = true;
         state.jots = state.jots.filter(function (n) { return n.id !== id; });
         state.pageJots = state.pageJots.filter(function (n) { return n.id !== id; });
         if (state.editingId === id) state.editingId = null;
         updateTabCount();
         renderNotes();
-      }).catch(function () {
-        Chronicle.notify('Could not delete the jot.', 'error');
+      };
+      // Undo or a failed delete puts the jot back where it was.
+      var putBack = function () {
+        delete heldIds[id];
+        var keep = function (list, old) {
+          var j = old.filter(function (n) { return n.id === id; })[0];
+          if (!j || list.some(function (n) { return n.id === id; })) return list;
+          var at = old.indexOf(j), out = list.slice();
+          out.splice(Math.min(at, out.length), 0, j);
+          return out;
+        };
+        state.jots = keep(state.jots, was.jots);
+        state.pageJots = keep(state.pageJots, was.pageJots);
+        updateTabCount();
+        renderNotes();
+      };
+      Chronicle.holdForUndo({
+        message: 'Jot deleted',
+        hide: drop,
+        restore: putBack,
+        commit: function (leaving) {
+          // Release lock before deleting if we hold one.
+          if (state.lockedNoteId === id) {
+            releaseLockIfHeld();
+          }
+          Chronicle.apiFetch(apiUrl('/' + id), {
+            method: 'DELETE',
+            keepalive: !!leaving
+          }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            delete heldIds[id];
+          }).catch(function () {
+            putBack();
+            Chronicle.notify('Could not delete the jot.', 'error');
+          });
+        }
       });
     }
 
@@ -1584,7 +1618,8 @@ Chronicle.register('notes', {
       notesList.querySelectorAll('.note-delete-btn').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
           e.stopPropagation();
-          deleteNote(btn.closest('.note-card').getAttribute('data-id'));
+          var card = btn.closest('.note-card');
+          deleteNote(card.getAttribute('data-id'), card);
         });
       });
 

@@ -112,30 +112,36 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 			</div>
 
 			<!-- Grid/Table/Tree toggle -->
-			<div class="flex items-center gap-1 bg-surface-alt rounded-md p-0.5">
+			<div class="cat-views flex items-center gap-1 bg-surface-alt rounded-md p-0.5" role="group" aria-label="Show as">
 				<button
 					@click="view = 'grid'"
+					:aria-pressed="view === 'grid' ? 'true' : 'false'"
 					:class="view === 'grid' ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg transition-colors'"
 					class="px-2 py-1 rounded text-xs font-medium"
 					title="Grid view"
+					aria-label="Grid view"
 				>
-					<i class="fa-solid fa-table-cells text-[11px]"></i>
+					<i class="fa-solid fa-table-cells text-[11px]"></i><span class="cat-view-word">Grid</span>
 				</button>
 				<button
 					@click="view = 'table'"
+					:aria-pressed="view === 'table' ? 'true' : 'false'"
 					:class="view === 'table' ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg transition-colors'"
 					class="px-2 py-1 rounded text-xs font-medium"
 					title="Table view"
+					aria-label="List view"
 				>
-					<i class="fa-solid fa-list text-[11px]"></i>
+					<i class="fa-solid fa-list text-[11px]"></i><span class="cat-view-word">List</span>
 				</button>
 				<button
 					@click="view = 'tree'"
+					:aria-pressed="view === 'tree' ? 'true' : 'false'"
 					:class="view === 'tree' ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg transition-colors'"
 					class="px-2 py-1 rounded text-xs font-medium"
 					title="Tree view"
+					aria-label="Tree view"
 				>
-					<i class="fa-solid fa-folder-tree text-[11px]"></i>
+					<i class="fa-solid fa-folder-tree text-[11px]"></i><span class="cat-view-word">Tree</span>
 				</button>
 			</div>
 		</div>
@@ -144,11 +150,11 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 		<!-- Pinned pages -->
 		if len(et.PinnedEntityIDs) > 0 {
 			<div class="mb-5">
-				<div class="flex items-center gap-2 mb-2">
+				<div class="cat-label flex items-center gap-2 mb-2">
 					<i class="fa-solid fa-thumbtack text-xs text-fg-muted"></i>
 					<span class="text-xs font-semibold uppercase tracking-wider text-fg-secondary">Pinned</span>
 				</div>
-				<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+				<div class="cat-chips grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
 					for _, entity := range entities {
 						if isPinned(entity.ID, et.PinnedEntityIDs) {
 							@PinnedCard(&entity, cc)
@@ -185,7 +191,7 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 
 				<!-- Tree view -->
 				<div x-show="view === 'tree'" x-cloak>
-					<div class="card p-4">
+					<div class="cat-plain card p-4">
 						@entityTreeLevel(cc, buildEntityTreeWithPlaces(entities, treePlacesOf(ctx)), 0)
 					</div>
 				</div>
@@ -208,7 +214,7 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 templ PinnedCard(entity *Entity, cc *campaigns.CampaignContext) {
 	<a
 		href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, entity.ID)) }
-		class="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-alt hover:bg-surface border border-edge-light hover:border-edge transition-colors group"
+		class="cat-chip flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-alt hover:bg-surface border border-edge-light hover:border-edge transition-colors group"
 	>
 		if entity.ImagePath != nil && *entity.ImagePath != "" {
 			<img
@@ -218,7 +224,7 @@ templ PinnedCard(entity *Entity, cc *campaigns.CampaignContext) {
 			/>
 		} else {
 			<span
-				class="w-8 h-8 rounded flex items-center justify-center shrink-0"
+				class="cat-chip-stand w-8 h-8 rounded flex items-center justify-center shrink-0"
 				style={ fmt.Sprintf("background-color: %s15; color: %s", entity.TypeColor, entity.TypeColor) }
 			>
 				if entity.TypeIcon != "" {
@@ -360,7 +366,7 @@ templ entityTreeLevel(cc *campaigns.CampaignContext, nodes []EntityTreeNode, dep
 
 						// Entity icon.
 						<span
-							class="w-6 h-6 rounded flex items-center justify-center shrink-0"
+							class="cat-chip-stand w-6 h-6 rounded flex items-center justify-center shrink-0"
 							style={ fmt.Sprintf("background-color: %s20; color: %s", node.Entity.TypeColor, node.Entity.TypeColor) }
 						>
 							if node.Entity.TypeIcon != "" {

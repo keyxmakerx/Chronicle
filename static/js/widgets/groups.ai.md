@@ -31,7 +31,7 @@ Via `Chronicle.apiFetch`, all in `routes_snapshot.txt` and all
 ## Events
 
 None emitted. A single delegated click listener on the mount element handles
-every action; `destroy()` removes it. Delete uses a native `confirm()`.
+every action; `destroy()` removes it. Delete asks at the button with `Chronicle.askHere`.
 
 ## Gotchas
 

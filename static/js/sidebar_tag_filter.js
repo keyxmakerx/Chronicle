@@ -93,17 +93,23 @@
           // Delete on right-click.
           btn.addEventListener('contextmenu', function (e) {
             e.preventDefault();
-            if (!confirm('Delete saved filter "' + filter.name + '"?')) return;
-            Chronicle.apiFetch('/campaigns/' + campaignId + '/saved-filters/' + filter.id, { method: 'DELETE' })
-              .then(function (res) {
-                if (!res.ok) throw new Error('delete refused');
-                savedFiltersCache = null;
-                btn.remove();
-                Chronicle.notify('Filter deleted', 'success');
-              })
-              .catch(function () {
-                Chronicle.notify('Could not delete the filter. It is still saved.', 'error');
-              });
+            Chronicle.holdForUndo({
+              message: 'Filter “' + filter.name + '” deleted',
+              hide: function () { btn.style.display = 'none'; },
+              restore: function () { btn.style.display = ''; },
+              commit: function (leaving) {
+                Chronicle.apiFetch('/campaigns/' + campaignId + '/saved-filters/' + filter.id, { method: 'DELETE', keepalive: !!leaving })
+                  .then(function (res) {
+                    if (!res.ok) throw new Error('delete refused');
+                    savedFiltersCache = null;
+                    btn.remove();
+                  })
+                  .catch(function () {
+                    btn.style.display = '';
+                    Chronicle.notify('Could not delete the filter. It is still saved.', 'error');
+                  });
+              }
+            });
           });
           presetsRow.appendChild(btn);
         });
@@ -138,21 +144,24 @@
         });
 
         foot.lastChild.addEventListener('click', function () { applyPreset([]); });
-        foot.firstChild.addEventListener('click', function () {
-          var name = prompt('Filter name:');
-          if (!name || !name.trim()) return;
-          Chronicle.apiFetch('/campaigns/' + campaignId + '/saved-filters', {
-            method: 'POST',
-            body: { name: name.trim(), tag_slugs: activeTags.slice() }
-          }).then(function (res) {
-            if (!res.ok) throw new Error('save refused');
-            Chronicle.notify('Filter saved', 'success');
-            savedFiltersCache = null;
-            // Refresh the whole filter UI to show the new preset.
-            wrapper.remove();
-            injectTagFilter();
-          }).catch(function () {
-            Chronicle.notify('Could not save the filter.', 'error');
+        foot.firstChild.addEventListener('click', function (e) {
+          Chronicle.askName(e.currentTarget, {
+            ask: 'Name this filter', placeholder: 'Filter name', yes: 'Save filter',
+            onSave: function (name) {
+              Chronicle.apiFetch('/campaigns/' + campaignId + '/saved-filters', {
+                method: 'POST',
+                body: { name: name, tag_slugs: activeTags.slice() }
+              }).then(function (res) {
+                if (!res.ok) throw new Error('save refused');
+                Chronicle.notify('Filter saved', 'success');
+                savedFiltersCache = null;
+                // Refresh the whole filter UI to show the new preset.
+                wrapper.remove();
+                injectTagFilter();
+              }).catch(function () {
+                Chronicle.notify('Could not save the filter.', 'error');
+              });
+            }
           });
         });
         list.appendChild(chipsRow);
