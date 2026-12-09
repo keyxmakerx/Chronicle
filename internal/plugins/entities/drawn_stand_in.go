@@ -34,26 +34,31 @@ var keywordFigures = map[string]string{
 }
 
 // wordFigures are words in a page's name or tags that say what it is, tried
-// in this order so "town guard" is a guard, not townsfolk.
-var wordFigures = []struct{ figure, words string }{
-	{"veteran", "veteran|captain|sergeant|mercenary|sellsword|knight"},
-	{"guard", "guard|guards|watch|watchman|sentry|warden|constable|jailer"},
-	{"soldier", "soldier|soldiers|warrior|legionary|militia|archer|trooper"},
-	{"priest", "priest|priestess|cleric|monk|nun|acolyte|abbot|oracle|shaman|druid"},
-	{"clerk", "clerk|scribe|scholar|sage|librarian|wizard|mage|sorcerer|archivist|alchemist"},
-	{"keeper", "innkeeper|barkeep|bartender|tavern|brewer|cook|publican"},
-	{"merchant", "merchant|trader|shopkeeper|peddler|smith|blacksmith|vendor|banker|jeweler"},
-	{"noble", "noble|lord|lady|duke|duchess|baron|baroness|count|countess|king|queen|prince|princess|emperor|empress"},
-	{"driver", "driver|coachman|carter|teamster|sailor|boatman|ferryman|courier"},
-	{"undead", "skeleton|zombie|ghoul|ghost|wraith|lich|vampire|mummy|revenant"},
-	{"devil", "devil|demon|fiend|imp"},
-	{"insect", "spider|beetle|ant|wasp|scorpion|centipede"},
-	{"goblin", "goblin|kobold|hobgoblin|bugbear"},
-	{"construct", "golem|automaton|construct|clockwork"},
-	{"elemental", "elemental|salamander"},
-	{"fey", "fey|fairy|faerie|pixie|sprite|dryad|hag"},
-	{"animal", "wolf|dog|hound|bear|boar|horse|rat|cat|bird|hawk|crow|snake|deer|fox"},
-	{"beast", "beast|drake|dragon|wyvern|griffon|owlbear|basilisk"},
+// in this order so "town guard" is a guard, not townsfolk. Words that are
+// common surnames (Smith, Cook, Carter, King) are left out, and creature
+// figures are only for creature pages, so a person named Wolf stays a person.
+var wordFigures = []struct {
+	figure, words string
+	creatureOnly  bool
+}{
+	{"veteran", "veteran|captain|sergeant|mercenary|sellsword|knight", false},
+	{"guard", "guard|guards|watch|watchman|sentry|warden|constable|jailer", false},
+	{"soldier", "soldier|soldiers|warrior|legionary|militia|archer|trooper", false},
+	{"priest", "priest|priestess|cleric|monk|nun|acolyte|abbot|oracle|shaman|druid", false},
+	{"clerk", "clerk|scribe|scholar|sage|librarian|wizard|mage|sorcerer|archivist|alchemist", false},
+	{"keeper", "innkeeper|barkeep|bartender|tavern|brewer|publican", false},
+	{"merchant", "merchant|trader|shopkeeper|peddler|blacksmith|vendor|banker|jeweler", false},
+	{"noble", "noble|lord|duke|duchess|baron|baroness|countess|queen|prince|princess|emperor|empress", false},
+	{"driver", "driver|coachman|teamster|sailor|boatman|ferryman|courier", false},
+	{"undead", "skeleton|zombie|ghoul|ghost|wraith|lich|vampire|mummy|revenant", true},
+	{"devil", "devil|demon|fiend|imp", true},
+	{"insect", "spider|beetle|ant|wasp|scorpion|centipede", true},
+	{"goblin", "goblin|kobold|hobgoblin|bugbear", true},
+	{"construct", "golem|automaton|construct|clockwork", true},
+	{"elemental", "elemental|salamander", true},
+	{"fey", "fey|fairy|faerie|pixie|sprite|dryad|hag", true},
+	{"animal", "wolf|dog|hound|bear|boar|horse|rat|cat|bird|hawk|crow|snake|deer|fox", true},
+	{"beast", "beast|drake|dragon|wyvern|griffon|owlbear|basilisk", true},
 }
 
 var wordFigureRes = func() []*regexp.Regexp {
@@ -95,6 +100,9 @@ func drawnStandInFigure(e *Entity, t *EntityType, fields map[string]any, pageTag
 	}
 	text := strings.Join(words, " ")
 	for i, re := range wordFigureRes {
+		if wordFigures[i].creatureOnly && !creature {
+			continue
+		}
 		if re.MatchString(text) {
 			return wordFigures[i].figure
 		}

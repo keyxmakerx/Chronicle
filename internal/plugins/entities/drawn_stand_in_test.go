@@ -36,6 +36,8 @@ func TestDrawnStandInFigure(t *testing.T) {
 		{"npc by tag", &Entity{Name: "Maric"}, npc, nil, []EntityTagInfo{{Name: "Innkeeper"}}, "keeper"},
 		{"veteran before guard", &Entity{Name: "Captain of the guard"}, npc, nil, nil, "veteran"},
 		{"npc default", &Entity{Name: "Maric"}, npc, nil, nil, "townsfolk"},
+		{"a person named Wolf stays a person", &Entity{Name: "Bren Wolf"}, npc, nil, nil, "townsfolk"},
+		{"surname Smith is not a merchant", &Entity{Name: "John Smith"}, npc, nil, nil, "townsfolk"},
 		{"a word inside a word is not a match", &Entity{Name: "Lordana"}, npc, nil, nil, "townsfolk"},
 		{"player character type", &Entity{Name: "Guard"}, pc, nil, nil, ""},
 		{"playable npc-type page", &Entity{Name: "Guard", Playable: true}, npc, nil, nil, ""},
