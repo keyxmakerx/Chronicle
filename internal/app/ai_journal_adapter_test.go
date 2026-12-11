@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -48,8 +49,17 @@ func TestAIJournalAdapter(t *testing.T) {
 	}
 	type row struct{ ID, Author, Folder, Page, Night, Audience string }
 	var rows []row
+	var folders []string
 	for _, n := range got {
+		if n.IsFolder {
+			folders = append(folders, n.Folder+"|"+n.Title)
+			continue
+		}
 		rows = append(rows, row{n.ID, n.Author, n.Folder, n.PageID, n.Night, n.Audience})
+	}
+	// The viewer's own folders are listed too, each with its parent path.
+	if strings.Join(folders, ",") != "|Game nights,Game nights|Deep" {
+		t.Errorf("folders = %v", folders)
 	}
 	want := []row{
 		{"e1", "Key", "Game nights / Deep", "", "Session 12, 2026-10-09", "private"},
