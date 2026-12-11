@@ -583,7 +583,9 @@
     }).catch(function () {
       a.busy = false;
       draw(S);
-      status(S, 'Couldn\u2019t award it. Try again.');
+      // The award may have landed before the answer was lost, so a blind
+      // retry could give a second win.
+      status(S, 'Couldn\u2019t confirm the award. Check the heroes\u2019 sheets before pressing again.');
     });
   }
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
@@ -76,6 +77,7 @@ func (a *dmRespiteAdapter) LogRespite(ctx context.Context, campaignID string, v 
 	err := a.homebrew.Fire(ctx, campaignID, homebrew.Viewer{UserID: v.UserID, Director: v.IsOwner(), VisibilityRole: v.Role},
 		homebrew.Fired{Event: respiteEvent})
 	if err != nil {
+		slog.Warn("dm screen: the respite's Homebrew rules did not run", slog.String("campaign_id", campaignID), slog.Any("error", err))
 		return []string{"The Homebrew rules a respite sets off didn’t run."}, nil
 	}
 	return nil, nil

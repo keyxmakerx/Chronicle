@@ -54,6 +54,10 @@ func TestValidateDMScreen(t *testing.T) {
 		{"bank into itself", &DMScreenDef{Respite: &RespiteDef{Bank: &RespiteBank{From: "xp", FromLabel: "XP", Into: "xp", IntoLabel: "XP"}}}, true},
 		{"bank without labels", &DMScreenDef{Respite: &RespiteDef{Bank: &RespiteBank{From: "victories", Into: "xp"}}}, true},
 		{"too many days", &DMScreenDef{Respite: &RespiteDef{Bank: &RespiteBank{From: "v", FromLabel: "V", Into: "x", IntoLabel: "X"}, Days: 8}}, true},
+		{"max also written", &DMScreenDef{Respite: &RespiteDef{
+			Refill: []RespiteRefill{{Label: "HP", Current: "hp", Max: "xp"}},
+			Bank:   &RespiteBank{From: "victories", FromLabel: "Victories", Into: "xp", IntoLabel: "XP"},
+		}}, true},
 		{"award without label", &DMScreenDef{Award: &AwardDef{Field: "victories"}}, true},
 		{"award bad field", &DMScreenDef{Award: &AwardDef{Field: "Victories!", Label: "Award"}}, true},
 	}

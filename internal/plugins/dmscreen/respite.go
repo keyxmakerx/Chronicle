@@ -220,6 +220,17 @@ func (s *service) TakeRespite(ctx context.Context, campaignID string, v Viewer, 
 	for _, id := range in.Leave {
 		leave[id] = true
 	}
+	resting := 0
+	for _, h := range heroes {
+		if !leave[h.ID] {
+			resting++
+		}
+	}
+	// With every hero left out nothing rests, so the projects don't roll
+	// and the date stays: those parts have no Undo.
+	if resting == 0 {
+		return nil, apperror.NewBadRequest("Tick at least one hero to take the respite.")
+	}
 	out := &RespiteResult{Rested: []string{}, Undo: []RespiteUndo{}}
 	for _, h := range heroes {
 		if leave[h.ID] {
@@ -236,7 +247,9 @@ func (s *service) TakeRespite(ctx context.Context, campaignID string, v Viewer, 
 		}
 		out.Rested = append(out.Rested, h.Name)
 	}
-	if n, ok, err := s.src.Respite.Projects(ctx, campaignID, v); err == nil && ok {
+	if n, ok, err := s.src.Respite.Projects(ctx, campaignID, v); err != nil {
+		slog.Warn("dm screen: respite could not count projects", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	} else if ok {
 		out.Projects = n
 	}
 	warns, err := s.src.Respite.LogRespite(ctx, campaignID, v)
@@ -276,8 +289,8 @@ func respiteMessage(r *RespiteResult) string {
 	return msg
 }
 
-// maxRespiteUndo bounds one Undo, well past any party.
-const maxRespiteUndo = 50
+// maxRespiteUndo bounds one Undo, well past any party or any fight's heroes.
+const maxRespiteUndo = 60
 
 // UndoRespite puts back the numbers a respite wrote. The projects' rolls
 // and the date stay as they are.
@@ -289,13 +302,16 @@ func (s *service) UndoRespite(ctx context.Context, campaignID string, v Viewer, 
 	if def == nil || s.src.Respite == nil || s.src.Party == nil {
 		return nil, apperror.NewNotFound("this game system has no respite")
 	}
-	return s.undoWrites(ctx, campaignID, v, undo, respiteKeys(def))
+	return s.undoWrites(ctx, campaignID, v, undo, respiteGroups(def))
 }
 
-// undoWrites puts back numbers written to heroes' sheets. Only allowed keys
-// are touched, only for heroes in the party, and a number someone changed
-// since is kept, so Undo never wipes a later edit.
-func (s *service) undoWrites(ctx context.Context, campaignID string, v Viewer, undo []RespiteUndo, allowed map[string]bool) (*UndoRespiteResult, error) {
+// undoWrites puts back numbers written to heroes' sheets, a group of keys
+// at a time: the bank's two numbers moved together, so they go back
+// together or not at all, or Undo could lose or double the banked amount.
+// Only the groups' keys are touched, only for heroes in the party, and a
+// group with a number someone changed since is kept whole, so Undo never
+// wipes a later edit.
+func (s *service) undoWrites(ctx context.Context, campaignID string, v Viewer, undo []RespiteUndo, groups [][]string) (*UndoRespiteResult, error) {
 	if len(undo) > maxRespiteUndo {
 		return nil, apperror.NewBadRequest("too many heroes in one undo")
 	}
@@ -315,17 +331,31 @@ func (s *service) undoWrites(ctx context.Context, campaignID string, v Viewer, u
 		}
 		patch := map[string]any{}
 		changed := false
-		for k, was := range u.Before {
-			now, ok := u.After[k]
-			if !allowed[k] || !ok || was < 0 || was > maxRespiteNumber {
-				continue
+		for _, g := range groups {
+			back, written, still := map[string]any{}, false, true
+			for _, k := range g {
+				was, ok1 := u.Before[k]
+				now, ok2 := u.After[k]
+				if !ok1 || !ok2 {
+					still = false
+					continue
+				}
+				written = true
+				cur, ok := wholeField(h.Fields, k)
+				if !ok || cur != now || was < 0 || was > maxRespiteNumber {
+					still = false
+				}
+				back[k] = was
 			}
-			cur, ok := wholeField(h.Fields, k)
-			if !ok || cur != now {
+			switch {
+			case !written:
+			case !still:
 				changed = true
-				continue
+			default:
+				for k, was := range back {
+					patch[k] = was
+				}
 			}
-			patch[k] = was
 		}
 		if len(patch) == 0 {
 			if changed {
@@ -365,8 +395,8 @@ func (s *service) awardDef(ctx context.Context, campaignID string) *systems.Awar
 	return sys.Info().DMScreen.Award
 }
 
-// maxAwardHeroes bounds one award, the most lines a fight holds.
-const maxAwardHeroes = 60
+// maxAwardHeroes bounds one award; its Undo takes as many.
+const maxAwardHeroes = maxRespiteUndo
 
 // AwardVictory adds one to the system's award number (Victories) on each
 // named hero who is in the party. A hero whose number is unreadable is left
@@ -431,18 +461,18 @@ func (s *service) UndoAward(ctx context.Context, campaignID string, v Viewer, un
 	if def == nil || s.src.Respite == nil || s.src.Party == nil {
 		return nil, apperror.NewNotFound("this game system has no award")
 	}
-	return s.undoWrites(ctx, campaignID, v, undo, map[string]bool{def.Field: true})
+	return s.undoWrites(ctx, campaignID, v, undo, [][]string{{def.Field}})
 }
 
-// respiteKeys is every sheet key the respite writes.
-func respiteKeys(def *systems.RespiteDef) map[string]bool {
-	keys := map[string]bool{}
+// respiteGroups is the sheet keys the respite writes, grouped as they
+// change together: each refill alone, the bank's two numbers as one.
+func respiteGroups(def *systems.RespiteDef) [][]string {
+	var groups [][]string
 	for _, r := range def.Refill {
-		keys[r.Current] = true
+		groups = append(groups, []string{r.Current})
 	}
 	if def.Bank != nil {
-		keys[def.Bank.From] = true
-		keys[def.Bank.Into] = true
+		groups = append(groups, []string{def.Bank.From, def.Bank.Into})
 	}
-	return keys
+	return groups
 }

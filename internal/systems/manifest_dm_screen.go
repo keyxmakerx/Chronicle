@@ -227,6 +227,7 @@ func validateRespite(r *RespiteDef) error {
 		return fmt.Errorf("respite: at most %d refills", maxRespiteRefills)
 	}
 	seen := map[string]bool{}
+	var maxes []string
 	claim := func(key string) error {
 		if !fieldKeyPattern.MatchString(key) {
 			return fmt.Errorf("respite: %q is not a sheet field key", key)
@@ -247,6 +248,7 @@ func validateRespite(r *RespiteDef) error {
 		if !fieldKeyPattern.MatchString(f.Max) || f.Max == f.Current {
 			return fmt.Errorf("respite: refill %q needs its own max field", f.Label)
 		}
+		maxes = append(maxes, f.Max)
 	}
 	if b := r.Bank; b != nil {
 		if b.FromLabel == "" || len(b.FromLabel) > maxFightLabel || b.IntoLabel == "" || len(b.IntoLabel) > maxFightLabel {
@@ -257,6 +259,12 @@ func validateRespite(r *RespiteDef) error {
 		}
 		if err := claim(b.Into); err != nil {
 			return err
+		}
+	}
+	// A ceiling the respite also writes would move under the refill.
+	for _, m := range maxes {
+		if seen[m] {
+			return fmt.Errorf("respite: %q is both a max and a number the respite writes", m)
 		}
 	}
 	if r.Days < 0 || r.Days > maxRespiteDays {

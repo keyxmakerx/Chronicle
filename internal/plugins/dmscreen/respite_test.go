@@ -225,7 +225,7 @@ func TestUndoRespite(t *testing.T) {
 func TestUndoRespiteTouchesOnlyRespiteKeysOfPartyHeroes(t *testing.T) {
 	svc, rest, _ := respiteRig(tyneAndBrin())
 	forged := []RespiteUndo{
-		{Hero: "tyne", Before: map[string]int{"level": 10, "xp": 99}, After: map[string]int{"level": 0, "xp": 14}},
+		{Hero: "tyne", Before: map[string]int{"level": 10, "xp": 99, "victories": 5}, After: map[string]int{"level": 0, "xp": 14, "victories": 3}},
 		{Hero: "stranger", Before: map[string]int{"xp": 1}, After: map[string]int{"xp": 0}},
 	}
 	if _, err := svc.UndoRespite(context.Background(), "c", restDM, forged); err != nil {
@@ -234,7 +234,7 @@ func TestUndoRespiteTouchesOnlyRespiteKeysOfPartyHeroes(t *testing.T) {
 	if _, ok := rest.writes["tyne"]["level"]; ok {
 		t.Errorf("Undo wrote a key the respite never writes: %v", rest.writes["tyne"])
 	}
-	if rest.writes["tyne"]["xp"] != 99 {
+	if rest.writes["tyne"]["xp"] != 99 || rest.writes["tyne"]["victories"] != 5 {
 		t.Errorf("tyne xp = %v", rest.writes["tyne"])
 	}
 	if _, ok := rest.writes["stranger"]; ok {
@@ -322,5 +322,40 @@ func TestRespiteFoldDrawsThePreview(t *testing.T) {
 	v.Respite = nil
 	if strings.Contains(render(t, v), "data-dms-rest") {
 		t.Error("a system with no respite drew the fold")
+	}
+}
+
+func TestUndoRespiteKeepsTheBankWhole(t *testing.T) {
+	svc, rest, _ := respiteRig(tyneAndBrin())
+	out, err := svc.TakeRespite(context.Background(), "c", restDM, RespiteInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A victory awarded after the respite: Victories moved, XP did not.
+	rest.party.heroes[0].Fields["victories"] = float64(1)
+	rest.writes = nil
+	u, err := svc.UndoRespite(context.Background(), "c", restDM, out.Undo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := rest.writes["tyne"]
+	if _, ok := w["xp"]; ok {
+		t.Errorf("XP went back without its Victories, losing the banked amount: %v", w)
+	}
+	if w["stamina_current"] != 12 || w["recoveries"] != 2 {
+		t.Errorf("the refills should still go back: %v", w)
+	}
+	if len(u.Kept) != 1 || u.Kept[0] != "Tyne" {
+		t.Errorf("undo result = %+v", u)
+	}
+}
+
+func TestTakeRespiteRefusesWithEveryHeroLeftOut(t *testing.T) {
+	svc, rest, world := respiteRig(tyneAndBrin())
+	if _, err := svc.TakeRespite(context.Background(), "c", restDM, RespiteInput{Leave: []string{"tyne", "brin"}, MoveDate: true}); err == nil {
+		t.Fatal("a respite with nobody in it was taken")
+	}
+	if rest.logged != 0 || world.advanced {
+		t.Errorf("projects rolled (%d) or the date moved (%v) with nobody resting", rest.logged, world.advanced)
 	}
 }
