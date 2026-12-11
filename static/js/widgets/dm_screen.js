@@ -1244,6 +1244,7 @@
         applyBrew();
         // An open level-up fold keeps what was typed across the redraw.
         if (Chronicle.dmsLevelUp) Chronicle.dmsLevelUp.restore(root());
+        if (Chronicle.dmsRespite) Chronicle.dmsRespite.restore(root());
         paintTab();
         // A draft left by a failed save (or a refetch) comes back with the
         // fresh markup.

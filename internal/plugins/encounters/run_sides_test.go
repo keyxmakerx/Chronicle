@@ -244,3 +244,17 @@ func TestAverageCountsEveryHero(t *testing.T) {
 		t.Errorf("average = %d, want 7 over 4 heroes = 1", got)
 	}
 }
+
+func TestAwardLabelComesFromTheRulesAndStays(t *testing.T) {
+	run := &Run{Kind: KindFight, Lines: []RunLine{{ID: "h", Kind: LineHero, Name: "Tyne", EntityID: "tyne", HP: []*int{nil}}}}
+	applyRules(run, &FightRules{Award: "Award a victory"}, nil)
+	if run.AwardLabel != "Award a victory" || run.Turns != "" {
+		t.Fatalf("award-only rules: label %q turns %q", run.AwardLabel, run.Turns)
+	}
+	saved := *run
+	saved.AwardLabel = "Award a thousand victories"
+	keepRules(&saved, run)
+	if saved.AwardLabel != "Award a victory" {
+		t.Errorf("a save changed the award label to %q", saved.AwardLabel)
+	}
+}

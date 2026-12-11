@@ -301,3 +301,18 @@ test('a fight without sides reads as before', () => {
   assert.equal(r.lines[0].acted, false);
   assert.equal(r.lines[0].squad, false);
 });
+
+test('the award offers the win to the heroes who fought, never in a scene', () => {
+  const H = load();
+  const lines = [
+    { id: 'h1', kind: 'hero', name: 'Tyne', entityId: 'tyne', hp: [null] },
+    { id: 'h2', kind: 'hero', name: 'Guest', entityId: '', hp: [null] },
+    { id: 'c1', kind: 'creature', name: 'Goblin', entityId: 'gob', hp: [null] },
+  ];
+  const a = H.awardFor(H.normaliseRun({ round: 2, awardLabel: 'Award a victory', lines }));
+  assert.equal(a.label, 'Award a victory');
+  assert.equal(JSON.stringify(a.heroes), '["tyne"]');
+  assert.equal(H.awardFor(H.normaliseRun({ round: 2, lines })), null, 'no award without the game’s label');
+  assert.equal(H.awardFor(H.normaliseRun({ kind: 'scene', awardLabel: 'Award a victory', lines })), null);
+  assert.equal(H.awardFor(H.normaliseRun({ awardLabel: 'Award a victory', lines: [lines[2]] })), null, 'no heroes, no award');
+});

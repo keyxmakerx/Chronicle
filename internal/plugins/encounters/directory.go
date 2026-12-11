@@ -59,6 +59,9 @@ type FightRules struct {
 	Squads         []string
 	Villains       []string
 	VillainActions int
+	// Award labels the end-of-fight control that adds a win to each hero
+	// in it ("Award a victory"); empty for none.
+	Award string
 }
 
 // FightPool is one side's resource: its label, where it starts and whether

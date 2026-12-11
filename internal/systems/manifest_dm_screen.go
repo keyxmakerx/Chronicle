@@ -27,6 +27,44 @@ type DMScreenDef struct {
 	// Fight is how the Fight tab runs this game's rounds; nil keeps the
 	// typed-initiative list every system gets.
 	Fight *FightDef `json:"fight,omitempty"`
+
+	// Respite is what one rest does to every hero, for the party card's
+	// "Take a respite"; nil leaves the control out.
+	Respite *RespiteDef `json:"respite,omitempty"`
+
+	// Award names the sheet number a won fight or challenge adds one to, for
+	// the Fight tab's "Award a victory"; nil leaves the control out.
+	Award *AwardDef `json:"award,omitempty"`
+}
+
+// RespiteDef is one rest for the whole party: each refill sets a number back
+// to its maximum and the bank moves one number into another (Victories into
+// XP). Days is how far the calendar moves with it, 0 for not at all.
+type RespiteDef struct {
+	Refill []RespiteRefill `json:"refill,omitempty"`
+	Bank   *RespiteBank    `json:"bank,omitempty"`
+	Days   int             `json:"days,omitempty"`
+}
+
+// RespiteRefill sets Current back to Max.
+type RespiteRefill struct {
+	Label   string `json:"label"`
+	Current string `json:"current"`
+	Max     string `json:"max"`
+}
+
+// RespiteBank adds From to Into and sets From to 0.
+type RespiteBank struct {
+	From      string `json:"from"`
+	FromLabel string `json:"from_label"`
+	Into      string `json:"into"`
+	IntoLabel string `json:"into_label"`
+}
+
+// AwardDef is the number one win adds to every hero who took part.
+type AwardDef struct {
+	Field string `json:"field"`
+	Label string `json:"label"`
 }
 
 // Ways a fight takes turns.
@@ -163,7 +201,82 @@ func validateDMScreen(d *DMScreenDef) error {
 			return fmt.Errorf("conditions: property and value go together")
 		}
 	}
-	return validateFight(d.Fight)
+	if err := validateFight(d.Fight); err != nil {
+		return err
+	}
+	if err := validateRespite(d.Respite); err != nil {
+		return err
+	}
+	return validateAward(d.Award)
+}
+
+const (
+	maxRespiteRefills = 8
+	maxRespiteDays    = 7
+)
+
+// validateRespite rejects a rest the party card could not carry out.
+func validateRespite(r *RespiteDef) error {
+	if r == nil {
+		return nil
+	}
+	if len(r.Refill) == 0 && r.Bank == nil {
+		return fmt.Errorf("respite: needs a refill or a bank")
+	}
+	if len(r.Refill) > maxRespiteRefills {
+		return fmt.Errorf("respite: at most %d refills", maxRespiteRefills)
+	}
+	seen := map[string]bool{}
+	claim := func(key string) error {
+		if !fieldKeyPattern.MatchString(key) {
+			return fmt.Errorf("respite: %q is not a sheet field key", key)
+		}
+		if seen[key] {
+			return fmt.Errorf("respite: %q is written twice", key)
+		}
+		seen[key] = true
+		return nil
+	}
+	for _, f := range r.Refill {
+		if f.Label == "" || len(f.Label) > maxFightLabel {
+			return fmt.Errorf("respite: each refill needs a label of at most %d characters", maxFightLabel)
+		}
+		if err := claim(f.Current); err != nil {
+			return err
+		}
+		if !fieldKeyPattern.MatchString(f.Max) || f.Max == f.Current {
+			return fmt.Errorf("respite: refill %q needs its own max field", f.Label)
+		}
+	}
+	if b := r.Bank; b != nil {
+		if b.FromLabel == "" || len(b.FromLabel) > maxFightLabel || b.IntoLabel == "" || len(b.IntoLabel) > maxFightLabel {
+			return fmt.Errorf("respite: the bank needs labels of at most %d characters", maxFightLabel)
+		}
+		if err := claim(b.From); err != nil {
+			return err
+		}
+		if err := claim(b.Into); err != nil {
+			return err
+		}
+	}
+	if r.Days < 0 || r.Days > maxRespiteDays {
+		return fmt.Errorf("respite: days must be between 0 and %d", maxRespiteDays)
+	}
+	return nil
+}
+
+// validateAward rejects an award with no number to add to.
+func validateAward(a *AwardDef) error {
+	if a == nil {
+		return nil
+	}
+	if !fieldKeyPattern.MatchString(a.Field) {
+		return fmt.Errorf("award: field must be a sheet field key")
+	}
+	if a.Label == "" || len(a.Label) > maxFightLabel {
+		return fmt.Errorf("award: needs a label of at most %d characters", maxFightLabel)
+	}
+	return nil
 }
 
 // validateFight rejects fight rules the tab could not follow.

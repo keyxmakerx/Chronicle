@@ -74,6 +74,10 @@ type View struct {
 	// them out. Not on the wire, for the same reason as Adventures.
 	LevelUp *LevelUpView `json:"-"`
 
+	// Respite is the party card's "Take a respite" and its preview; nil
+	// leaves them out. Not on the wire, for the same reason as Adventures.
+	Respite *RespiteView `json:"-"`
+
 	// LevelUpPicks are the checked level-ups waiting on the Director, drawn
 	// in the "Waiting on you" block beside the armory's requests. Not on the
 	// wire: the Foundry module reads Requests as it always did.

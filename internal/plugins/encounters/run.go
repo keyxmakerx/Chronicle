@@ -69,6 +69,9 @@ type Run struct {
 	DirectorGrows bool   `json:"directorGrows,omitempty"`
 	Party         *int   `json:"party,omitempty"`
 	PartyLabel    string `json:"partyLabel,omitempty"`
+	// AwardLabel names the control that adds a win to each hero once the
+	// fight is over; empty when the game has none.
+	AwardLabel string `json:"awardLabel,omitempty"`
 }
 
 // Turn modes and sides.
@@ -478,6 +481,7 @@ func applyRules(run *Run, r *FightRules, fields map[string]map[string]string) {
 	if r == nil || run.Kind == KindScene {
 		return
 	}
+	run.AwardLabel = clipLabel(r.Award)
 	if r.Sides {
 		run.Turns = TurnsSides
 	}
@@ -568,6 +572,7 @@ func clipLabel(s string) string {
 // line's villain actions.
 func keepRules(run, stored *Run) {
 	run.Turns, run.DirectorLabel, run.PartyLabel, run.DirectorGrows = stored.Turns, stored.DirectorLabel, stored.PartyLabel, stored.DirectorGrows
+	run.AwardLabel = stored.AwardLabel
 	if stored.Director == nil {
 		run.Director = nil
 	} else if run.Director == nil {

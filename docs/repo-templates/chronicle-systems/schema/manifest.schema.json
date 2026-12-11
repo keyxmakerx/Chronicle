@@ -803,6 +803,29 @@
         },
         "fight": {
           "$ref": "#/$defs/FightDef"
+        },
+        "respite": {
+          "$ref": "#/$defs/RespiteDef"
+        },
+        "award": {
+          "type": "object",
+          "description": "The hero number one won fight adds one to, offered as a button when a fight ends.",
+          "required": [
+            "field",
+            "label"
+          ],
+          "properties": {
+            "field": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -853,6 +876,79 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9
+        }
+      },
+      "additionalProperties": false
+    },
+    "RespiteDef": {
+      "type": "object",
+      "description": "One rest for the whole party, from the DM Screen's party card. Needs a refill or a bank; no field is written twice.",
+      "properties": {
+        "refill": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "current",
+              "max"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "current": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+$",
+                "description": "The hero field set back to max."
+              },
+              "max": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "bank": {
+          "type": "object",
+          "description": "Adds from to into and sets from to 0 (Victories into XP).",
+          "required": [
+            "from",
+            "from_label",
+            "into",
+            "into_label"
+          ],
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+$"
+            },
+            "from_label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "into": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+$"
+            },
+            "into_label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "additionalProperties": false
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "How far the calendar moves with the respite; the DM can untick it."
         }
       },
       "additionalProperties": false

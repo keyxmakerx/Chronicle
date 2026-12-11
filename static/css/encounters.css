@@ -350,6 +350,10 @@
 .erun-ended ul { margin: 0; padding-left: 1.1em; font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
 .erun-ended-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .erun-ended-foot .erun-note { flex: 1 1 12em; }
+/* The win to award once a fight is over: the command, what it adds, and Done. */
+.erun-award { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; padding: 10px 12px;
+  border: 1px solid var(--erun-edge); border-left: 3px solid var(--erun-acc); border-radius: var(--shape-r-ctl, 8px); }
+.erun-award .erun-note { flex: 1 1 12em; }
 a.erun-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .erun [hidden] { display: none !important; }
 @media (pointer: coarse) {

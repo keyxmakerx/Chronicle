@@ -113,10 +113,20 @@ func (a *encountersPageAdapter) fightRules(ctx context.Context, campaignID strin
 		return nil
 	}
 	active := a.sys.EnabledSystem(ctx, campaignID)
-	if active == nil || active.Info() == nil || active.Info().DMScreen == nil || active.Info().DMScreen.Fight == nil {
+	if active == nil || active.Info() == nil || active.Info().DMScreen == nil {
 		return nil
 	}
+	award := ""
+	if aw := active.Info().DMScreen.Award; aw != nil {
+		award = aw.Label
+	}
 	f := active.Info().DMScreen.Fight
+	if f == nil {
+		if award == "" {
+			return nil
+		}
+		return &encounters.FightRules{Award: award}
+	}
 	pool := func(p *systems.FightPool) *encounters.FightPool {
 		if p == nil {
 			return nil
@@ -132,6 +142,7 @@ func (a *encountersPageAdapter) fightRules(ctx context.Context, campaignID strin
 		Director: pool(f.DirectorPool), Party: pool(f.PartyPool),
 		Stamina: f.CreatureStamina, Organization: f.Organization,
 		Squads: lowerAll(f.Squads), Villains: lowerAll(f.Villains), VillainActions: f.VillainActions,
+		Award: award,
 	}
 }
 

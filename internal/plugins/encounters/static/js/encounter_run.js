@@ -70,6 +70,7 @@
       director: intOrNull(r.director), directorLabel: typeof r.directorLabel === 'string' ? r.directorLabel : '',
       directorGrows: !!r.directorGrows,
       party: intOrNull(r.party), partyLabel: typeof r.partyLabel === 'string' ? r.partyLabel : '',
+      awardLabel: typeof r.awardLabel === 'string' ? r.awardLabel : '',
       shows: (r.shows || []).map(function (sh) {
         return {
           id: String(sh.id || ''), kind: sh.kind || 'note', label: typeof sh.label === 'string' ? sh.label : '',
@@ -305,7 +306,7 @@
     removeCond: removeCond, current: current, isDown: isDown, dropNote: dropNote, LIM: LIM,
     sideOf: sideOf, waitingOn: waitingOn, roundDone: roundDone, pickFirst: pickFirst, markActed: markActed,
     nextRound: nextRound, setPool: setPool, squadFull: squadFull, squadLeft: squadLeft, setSquadPool: setSquadPool,
-    markVillain: markVillain
+    markVillain: markVillain, awardFor: awardFor
   };
 
   if (!window.Chronicle || typeof window.Chronicle.register !== 'function') return;
@@ -353,7 +354,7 @@
         el: el, cid: cid, url: url, conds: conds, run: null, version: 0, ready: [], planned: [], plannedTotal: 0, blocks: [], leaves: {},
         showAll: false, plan: null,
         nodes: {}, open: {}, folds: {}, timer: 0, dirty: false, saving: null, again: false,
-        confirmEnd: false, loaded: false, gone: false, report: null
+        confirmEnd: false, loaded: false, gone: false, report: null, award: null
       };
       el._erun = S;
       el.classList.add('erun');
@@ -522,10 +523,75 @@
     return box;
   }
 
+  // awardFor is what "Award a victory" will need once the run is gone: the
+  // label and the hero pages that fought. Nil for a scene or a game with no
+  // award.
+  function awardFor(run) {
+    if (!run || run.kind === 'scene' || !run.awardLabel) return null;
+    var heroes = [];
+    run.lines.forEach(function (l) { if (l.kind === 'hero' && l.entityId) heroes.push(l.entityId); });
+    return heroes.length ? { label: run.awardLabel, heroes: heroes, busy: false, done: '' } : null;
+  }
+
+  // awardBox offers the win to every hero who fought, once; after the press
+  // it says what was given, and the toast carries the Undo.
+  function awardBox(S) {
+    var a = S.award, box = h('div', 'erun-award');
+    if (a.done) {
+      box.appendChild(h('span', 'erun-note', a.done));
+    } else {
+      var b = btn('erun-go', a.busy ? 'Saving\u2026' : a.label, 'award');
+      if (a.busy) b.disabled = true;
+      box.appendChild(b);
+      box.appendChild(h('span', 'erun-note', a.heroes.length === 1 ? 'Adds one to the hero who fought.' : 'Adds one to each of the ' + a.heroes.length + ' heroes who fought.'));
+    }
+    box.appendChild(btn('', 'Done', 'report-done'));
+    return box;
+  }
+
+  // The award is the DM Screen's, which owns writing to heroes' sheets.
+  function awardUrl(S, tail) {
+    return '/campaigns/' + encodeURIComponent(S.cid) + '/dm-screen/award' + (tail || '');
+  }
+
+  function award(S) {
+    var a = S.award;
+    if (!a || a.busy || a.done) return;
+    a.busy = true;
+    draw(S);
+    C.apiFetch(awardUrl(S), { method: 'POST', body: { heroes: a.heroes } }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        if (!res.ok) throw new Error(j.message || '');
+        return j;
+      });
+    }).then(function (r) {
+      a.busy = false;
+      a.done = r.message || 'Awarded.';
+      var undo = r.undo || [];
+      if (C.notify) {
+        C.notify(a.done, r.failed && r.failed.length ? 'warning' : 'success', undo.length ? { undo: function () {
+          C.apiFetch(awardUrl(S, '/undo'), { method: 'POST', body: { undo: undo } }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (j) {
+              if (!res.ok) throw new Error(j.message || '');
+              C.notify(j.message || 'Taken back.', 'success');
+              if (S.award === a) { a.done = ''; draw(S); }
+            });
+          }).catch(function () { C.notify('Not taken back. Try again from the heroes\u2019 sheets.', 'error'); });
+        } } : undefined);
+      }
+      draw(S);
+    }).catch(function () {
+      a.busy = false;
+      draw(S);
+      status(S, 'Couldn\u2019t award it. Try again.');
+    });
+  }
+
   function drawReady(S) {
     var box = S.el.querySelector('.erun-none');
     box.textContent = '';
     if (S.report) box.appendChild(ended(S));
+    if (S.award) box.appendChild(awardBox(S));
     var g = groupFights(S.ready, S.planned, S.plannedTotal, S.showAll);
     if (!g.total) {
       box.appendChild(h('p', 'erun-lbl', 'Ready to run'));
@@ -1223,7 +1289,8 @@
     if (act === 'plan') { togglePlan(S); return; }
     if (act === 'plan-on') { openFight(S, b, b.getAttribute('data-page'), true); return; }
     if (act === 'fights-all') { S.showAll = !S.showAll; draw(S); focusSel(S, '[data-act="fights-all"]'); return; }
-    if (act === 'report-done') { S.report = null; draw(S); return; }
+    if (act === 'report-done') { S.report = null; S.award = null; draw(S); return; }
+    if (act === 'award') { award(S); return; }
     if (!S.run) return;
     if (act === 'show') { show(S, b.getAttribute('data-id'), b); return; }
     if (act === 'first') {
@@ -1289,6 +1356,7 @@
   function start(S, encounterId, b) {
     b.disabled = true;
     S.report = null;
+    S.award = null;
     C.apiFetch(S.url, { method: 'POST', body: { encounterId: encounterId } }).then(function (res) {
       if (res.status === 409) return load(S, 'A fight was already on, so this is that one.', true);
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1304,6 +1372,7 @@
   // end, so the fight isn't over on numbers the server never got.
   function end(S, b) {
     var scene = !!(S.run && S.run.kind === 'scene');
+    var won = awardFor(S.run);
     b.disabled = true;
     save(S).then(function () {
       if (S.dirty) throw new Error('unsaved');
@@ -1313,6 +1382,7 @@
       return res.status === 404 ? null : res.json().catch(function () { return null; });
     }).then(function (rep) {
       S.report = rep && Array.isArray(rep.lines) && rep.lines.length ? rep : null;
+      S.award = won;
       return load(S, scene ? 'The scene is over.' : 'The fight is over.', true);
     }).catch(function () {
       b.disabled = false;
