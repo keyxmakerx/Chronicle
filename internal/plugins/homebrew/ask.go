@@ -694,6 +694,28 @@ func (s *service) MyAsks(ctx context.Context, campaignID string, v Viewer) ([]As
 	return out, nil
 }
 
+func (s *service) CountAsks(ctx context.Context, campaignID string, v Viewer) (int, error) {
+	if err := requireDirector(v); err != nil {
+		return 0, err
+	}
+	if s.runs == nil {
+		return 0, nil
+	}
+	// maxHeldRuns bounds the held runs a campaign can have, so this reads
+	// them all.
+	rs, err := s.runs.ListRuns(ctx, campaignID, true, maxHeldRuns)
+	if err != nil {
+		return 0, errInternal(err)
+	}
+	n := 0
+	for _, r := range rs {
+		if r.Asked > 0 && !s.waitsOnRoll(r) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // Asks lists the asks waiting for a Director, oldest first so the first
 // asked is answered first, as the drawer and the Foundry module show them,
 // with the rolls waiting on players among them (kind "roll"), which a

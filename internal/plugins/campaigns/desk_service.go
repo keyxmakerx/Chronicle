@@ -109,6 +109,12 @@ func (s *deskService) gather(ctx context.Context, req DeskRequest, only ...DeskS
 				merged.Keys = f.Keys
 			case DeskEntries:
 				merged.Entries = f.Entries
+			case DeskArmory:
+				merged.Armory = f.Armory
+			case DeskSheets:
+				merged.Sheets = f.Sheets
+			case DeskAsks:
+				merged.Asks = f.Asks
 			}
 		}(p)
 	}
@@ -193,9 +199,12 @@ func (s *deskService) Facts(ctx context.Context, req DeskRequest, slots ...DeskS
 	return s.gather(ctx, req, slots...)
 }
 
+// needsSlots are the providers whose numbers feed Needs you.
+var needsSlots = []DeskSlot{DeskFoundry, DeskAI, DeskEntries, DeskArmory, DeskSheets, DeskAsks, DeskChanges}
+
 func (s *deskService) NeedsCount(ctx context.Context, req DeskRequest, in DeskInputs) int {
-	facts := s.gather(ctx, req, DeskFoundry, DeskAI, DeskEntries)
-	return len(needsYou(in.Campaign, withoutDisabled(facts, in.Addons), req.Now))
+	facts := s.gather(ctx, req, needsSlots...)
+	return needsTotal(needsYou(in.Campaign, withoutDisabled(facts, in.Addons), req.Now))
 }
 
 func (s *deskService) Figure(ctx context.Context, req DeskRequest, in DeskInputs, id string) (DeskFigure, bool) {

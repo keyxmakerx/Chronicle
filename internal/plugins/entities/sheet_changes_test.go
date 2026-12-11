@@ -102,6 +102,11 @@ func (f *fakeSheetStore) Get(_ context.Context, campaignID string, id int64) (*S
 	return nil, apperror.NewNotFound("change not found")
 }
 
+func (f *fakeSheetStore) CountWaiting(ctx context.Context, campaignID string) (int, error) {
+	w, err := f.Waiting(ctx, campaignID)
+	return len(w), err
+}
+
 func (f *fakeSheetStore) Waiting(_ context.Context, campaignID string) ([]SheetChange, error) {
 	var out []SheetChange
 	for id := int64(1); id <= f.nextID; id++ {

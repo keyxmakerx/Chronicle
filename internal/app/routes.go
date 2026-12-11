@@ -5081,6 +5081,7 @@ func (a *App) RegisterRoutes() {
 	sheetChangeSvc.SetMoneyKeys(armory.SheetMoneyKeys())
 	if a.PluginHealth.IsHealthy(sheetchangeschema.SchemaSlug) {
 		entityHandler.SetSheetChanges(sheetChangeSvc)
+		campaignHandler.RegisterDeskProvider(entities.NewSheetChangesDeskProvider(sheetChangeSvc))
 	} else {
 		slog.Warn("sheet changes schema degraded — players' Foundry changes to Director-held numbers are held until it recovers")
 	}
@@ -5097,6 +5098,7 @@ func (a *App) RegisterRoutes() {
 	// Homebrew asks for the Foundry module's GM card; the Workshop attaches
 	// below, once it is built.
 	homebrewAskAPI := &syncHomebrewAskAdapter{}
+	campaignHandler.RegisterDeskProvider(homebrewAskDesk{asks: homebrewAskAPI})
 	// Page trackers for the same card; the trackers service attaches below.
 	trackersBoardAPI := &syncTrackersBoardAdapter{}
 	// Crafting for the Foundry module; the service attaches below, once the
@@ -5329,6 +5331,11 @@ func (a *App) RegisterRoutes() {
 		shopBuyOpts = append(shopBuyOpts, armory.WithHaggles(shopRollRepo))
 	}
 	shopBuySvc := armory.NewShopBuyService(stashSvc, txSvc, &armoryShopCheckerAdapter{svc: entityService}, armory.NewPurchaseRequestRepository(a.DB), shopTodaySvc, shopBuyOpts...)
+	// The owner's Needs you counts waiting buy and stash requests while the
+	// Armory is on for the campaign; a degraded Armory adds no line.
+	if a.PluginHealth.IsHealthy(armory.AddonSlug) {
+		campaignHandler.RegisterDeskProvider(armory.NewDeskProvider(a.DB, armoryOnFor(addonService)))
+	}
 	shopBuyHandler := armory.NewShopBuyHandler(shopBuySvc)
 	// The Foundry module buys through the sync API as the player at the table,
 	// with the same service and acting-as rule as the stash calls. Its routes
@@ -7428,10 +7435,16 @@ func (a *App) RegisterRoutes() {
 	}
 
 	// The home's "Since you were last here", wired here because its news comes
-	// from the entities, quests and sessions plugins. Quests are left out while
+	// from the entities, quests, sessions and armory plugins. Quests are left out while
 	// that plugin is degraded; game nights need both addons and both plugins.
+	sincePagesReader := entities.NewPagesSinceReader(a.DB)
 	sinceSrc := sinceSources{
-		Pages:  entities.NewPagesSinceReader(a.DB),
+		Pages:   sincePagesReader,
+		Reveals: sincePagesReader,
+		Answers: armory.NewAnsweredReader(a.DB),
+		ArmoryOn: func(ctx context.Context, campaignID string) bool {
+			return (a.PluginHealth == nil || a.PluginHealth.IsHealthy(armory.AddonSlug)) && armoryOnFor(addonService)(ctx, campaignID)
+		},
 		Nights: sessions.NewSinceReader(a.DB),
 		NightsOn: sinceNightsOn(addonService, func(slug string) bool {
 			return a.PluginHealth == nil || a.PluginHealth.IsHealthy(slug)

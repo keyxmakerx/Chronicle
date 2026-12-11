@@ -66,6 +66,9 @@ type Service interface {
 	// Asks lists the runs waiting at an "Ask the Director" step (ask.go);
 	// Answer answers one. Both are the Director's.
 	Asks(ctx context.Context, campaignID string, v Viewer) ([]RunView, error)
+	// CountAsks counts the asks waiting for a Director's answer, leaving out
+	// rolls waiting on a player, without building the list.
+	CountAsks(ctx context.Context, campaignID string, v Viewer) (int, error)
 	Answer(ctx context.Context, campaignID, id string, v Viewer, in AnswerInput) (*RunView, error)
 	// MyAsks lists the viewer's own asks and TakeBack withdraws one; these
 	// are for whoever set the ask off, player or Director.

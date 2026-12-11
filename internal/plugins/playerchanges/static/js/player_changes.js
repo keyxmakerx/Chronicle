@@ -60,6 +60,9 @@
 
   Chronicle.register('player-changes', {
     init: function (host) {
+      // Opening this page marks the changes seen, so the sidebar's "needs
+      // you" is asked again now rather than when its kept answer runs out.
+      try { if (window.Chronicle && Chronicle.nav && Chronicle.nav.refreshCount) Chronicle.nav.refreshCount(true); } catch (e) { /* the badge catches up on the next load */ }
       var url = host.getAttribute('data-results-url') || '';
       var list = [];
       try { list = JSON.parse(host.getAttribute('data-suggestions') || '[]') || []; } catch (e) { list = []; }

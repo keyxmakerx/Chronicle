@@ -366,6 +366,7 @@
     return {
       folders: this.folders,
       memberName: function (id) { return self.memberName(id); },
+      visLabel: function (v) { return self.visLabel(v); },
       noteTitle: function (id) {
         var n = self.byId[id];
         return n && !n.isFolder ? n.title : '';
@@ -459,18 +460,23 @@
     var hint = link ? link.label : JL.folderPath(n.parentId, this.folders);
     if (it.snippet && !comfy) hint = it.snippet;
     var snip = comfy ? (it.snippet || n.snippet || '') : '';
-    // Visibility shows only when it is not the everyday "shared with the
-    // party": a muted glyph, never a coloured dot.
+    // Every title starts the row; who can see it and who wrote it sit at the
+    // row's end. The everyday party mark shows only on someone else's note,
+    // beside their name, so the viewer's own notes stay plain.
+    var mine = !n.userId || n.userId === this.uid;
     var vis = '';
     if (n.visibility === 'private') vis = '<i class="fa-solid fa-eye-slash nl-vis" title="Private" aria-label="Private"></i>';
     else if (n.visibility === 'gm') vis = '<i class="fa-solid fa-shield-halved nl-vis" title="' + attr(this.gmLabel()) + '" aria-label="' + attr(this.gmLabel()) + '"></i>';
     else if (n.visibility === 'custom') vis = '<i class="fa-solid fa-user-group nl-vis" title="Specific people" aria-label="Specific people"></i>';
+    else if (!mine) vis = '<i class="fa-solid fa-users nl-vis" title="' + attr(JL.visLabel('party')) + '" aria-label="' + attr(JL.visLabel('party')) + '"></i>';
+    var who = mine ? vis : '<span class="nl-who" title="Written by ' + attr(this.memberName(n.userId)) + '">' + vis +
+      '<span class="nl-author">' + esc(this.memberName(n.userId)) + '</span></span>';
     var title = n.title || 'Untitled';
     var line1 =
-      '<span class="nl-gutter"><span class="nl-circle" data-select></span></span>' + vis +
-      (n.pinned ? '<i class="fa-solid fa-thumbtack nl-pin" title="Pinned" aria-label="Pinned"></i>' : '') +
+      '<span class="nl-gutter"><span class="nl-circle" data-select></span></span>' +
       '<span class="nl-title" title="' + attr(title) + '">' + mark(title, q) + '</span>' +
-      (hint ? '<span class="nl-hint">' + esc(hint) + '</span>' : '') +
+      (hint ? '<span class="nl-hint">' + esc(hint) + '</span>' : '<span class="nl-hint"></span>') +
+      (n.pinned ? '<i class="fa-solid fa-thumbtack nl-pin" title="Pinned" aria-label="Pinned"></i>' : '') + who +
       '<span class="nl-date" title="' + attr(JL.longDate(n.updatedAt)) + '">' + esc(JL.relDate(n.updatedAt, Date.now())) + '</span>';
     return '<div class="nl-row' + (active ? ' active' : '') + (sel ? ' selected' : '') + (comfy ? ' comfy' : '') +
       '" data-note="' + attr(n.id) + '" role="option" aria-selected="' + sel + '"' + (active ? ' aria-current="true"' : '') + ' tabindex="-1">' +

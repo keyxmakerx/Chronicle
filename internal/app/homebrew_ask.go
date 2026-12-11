@@ -142,3 +142,23 @@ func (a *syncHomebrewAskAdapter) Answer(ctx context.Context, campaignID, userID,
 	}
 	return a.svc.Answer(ctx, campaignID, runID, homebrewAPIViewer(userID), in)
 }
+
+// homebrewAskDesk fills the desk's Ask the Director line under Needs you,
+// through the Workshop the Foundry GM card's adapter is attached to.
+type homebrewAskDesk struct{ asks *syncHomebrewAskAdapter }
+
+func (d homebrewAskDesk) Slot() campaigns.DeskSlot { return campaigns.DeskAsks }
+
+// Facts counts the asks waiting for a Director's answer; rolls waiting on a
+// player are not a Director's to answer. Before the Workshop is attached the
+// line is simply absent.
+func (d homebrewAskDesk) Facts(ctx context.Context, req campaigns.DeskRequest) (campaigns.DeskFacts, error) {
+	if d.asks == nil || d.asks.svc == nil {
+		return campaigns.DeskFacts{}, nil
+	}
+	n, err := d.asks.svc.CountAsks(ctx, req.CampaignID, homebrewAPIViewer(req.OwnerID))
+	if err != nil {
+		return campaigns.DeskFacts{}, err
+	}
+	return campaigns.DeskFacts{Asks: &campaigns.DeskWaitingFacts{Waiting: n}}, nil
+}

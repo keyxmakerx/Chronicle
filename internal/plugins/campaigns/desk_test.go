@@ -1062,8 +1062,9 @@ func TestDeskService_EntriesWaitingNeedsYou(t *testing.T) {
 	if len(d.Board.Needs) != 1 || d.Board.Needs[0].Rest != "2 drafts to read" || d.Board.Needs[0].URL != "/campaigns/c/characters/entries" {
 		t.Errorf("needs = %+v", d.Board.Needs)
 	}
-	if n := s.NeedsCount(context.Background(), DeskRequest{}, in); n != 1 {
-		t.Errorf("needs count = %d, want 1", n)
+	// Two drafts are two things waiting, not one kind.
+	if n := s.NeedsCount(context.Background(), DeskRequest{}, in); n != 2 {
+		t.Errorf("needs count = %d, want 2", n)
 	}
 }
 

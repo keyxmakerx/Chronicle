@@ -17,6 +17,7 @@ type fakeRepo struct {
 	rows   []Change
 	packs  []Pack
 	nextID int64
+	seen   map[string]time.Time
 }
 
 func (f *fakeRepo) Insert(_ context.Context, c Change) error {
@@ -139,6 +140,37 @@ func (f *fakeRepo) MonthlyBytes(context.Context) (int64, bool, error) { return 0
 func (f *fakeRepo) ForgetPage(context.Context, string, string) error  { return nil }
 func (f *fakeRepo) CountSince(context.Context, string, time.Time) (int, int, error) {
 	return 0, 0, nil
+}
+
+func (f *fakeRepo) CountUnseen(_ context.Context, campaignID, userID string, since time.Time) (int, int, error) {
+	var changes, removed int
+	for _, r := range f.rows {
+		if r.CampaignID != campaignID || !r.CreatedAt.After(since) || r.UndoneAt != nil || r.UserID == userID {
+			continue
+		}
+		changes++
+		if r.Kind == KindRemoved {
+			removed++
+		}
+	}
+	return changes, removed, nil
+}
+
+func (f *fakeRepo) SeenAt(_ context.Context, campaignID, userID string) (*time.Time, error) {
+	if at, ok := f.seen[campaignID+"/"+userID]; ok {
+		return &at, nil
+	}
+	return nil, nil
+}
+
+func (f *fakeRepo) MarkSeen(_ context.Context, campaignID, userID string, at time.Time) error {
+	if f.seen == nil {
+		f.seen = map[string]time.Time{}
+	}
+	if prev, ok := f.seen[campaignID+"/"+userID]; !ok || at.After(prev) {
+		f.seen[campaignID+"/"+userID] = at
+	}
+	return nil
 }
 
 // fakePages is one page with sheet fields, and a Trash.
@@ -468,3 +500,54 @@ func (p *restoringPages) RestorePage(ctx context.Context, c, e string) error {
 	p.onRestore(ctx)
 	return nil
 }
+
+func TestUnseen_SinceTheOwnerLastLooked(t *testing.T) {
+	removal := func(at time.Time) Change {
+		c := fieldChange(at, "", "")
+		c.Kind, c.EntityID = KindRemoved, "e2"
+		return c
+	}
+	tests := []struct {
+		name        string
+		seen        *time.Time
+		rows        []Change
+		wantChanges int
+		wantRemoved int
+	}{
+		{"never looked: the last week", nil,
+			[]Change{fieldChange(t0.Add(-8*24*time.Hour), "1", "2"), fieldChange(t0.Add(-time.Hour), "2", "3")}, 1, 0},
+		{"looked: only what came after", ptrTime(t0.Add(-2 * time.Hour)),
+			[]Change{fieldChange(t0.Add(-3*time.Hour), "1", "2"), fieldChange(t0.Add(-time.Hour), "2", "3"), removal(t0.Add(-30 * time.Minute))}, 2, 1},
+		{"the owner's own changes never count", ptrTime(t0.Add(-2 * time.Hour)),
+			[]Change{func() Change { c := fieldChange(t0.Add(-time.Hour), "1", "2"); c.UserID = "owner"; return c }()}, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeRepo{rows: tt.rows}
+			if tt.seen != nil {
+				_ = repo.MarkSeen(context.Background(), "c1", "owner", *tt.seen)
+			}
+			s := newTestService(repo, &fakePages{}, t0)
+			changes, removed, err := s.Unseen(context.Background(), "c1", "owner")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changes != tt.wantChanges || removed != tt.wantRemoved {
+				t.Fatalf("got %d changes, %d removed; want %d, %d", changes, removed, tt.wantChanges, tt.wantRemoved)
+			}
+		})
+	}
+}
+
+func TestMarkSeen_ClearsTheCount(t *testing.T) {
+	repo := &fakeRepo{rows: []Change{fieldChange(t0.Add(-time.Hour), "1", "2")}}
+	s := newTestService(repo, &fakePages{}, t0)
+	if err := s.MarkSeen(context.Background(), "c1", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, _ := s.Unseen(context.Background(), "c1", "owner"); n != 0 {
+		t.Fatalf("after looking, %d changes still count", n)
+	}
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }

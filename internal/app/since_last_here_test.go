@@ -15,6 +15,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -523,4 +524,84 @@ func TestSinceHandler_GuestEmptyWhereverPlaced(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fakeSinceReveals answers Revealed through the same visibility rule as the
+// pages fake, and records whether it was asked.
+type fakeSinceReveals struct {
+	fakeSincePages
+	asked bool
+}
+
+func (f *fakeSinceReveals) Revealed(ctx context.Context, cid string, since time.Time, role int, uid string, limit int) (entities.PagesSince, error) {
+	f.asked = true
+	return f.Since(ctx, cid, since, role, uid, limit)
+}
+
+type fakeSinceAnswers struct {
+	list   []armory.AnsweredRequest
+	gotUID string
+}
+
+func (f *fakeSinceAnswers) AnsweredSince(_ context.Context, _, uid string, _ time.Time, limit int) ([]armory.AnsweredRequest, error) {
+	f.gotUID = uid
+	if len(f.list) > limit {
+		return f.list[:limit], nil
+	}
+	return f.list, nil
+}
+
+func armoryOn(context.Context, string) bool  { return true }
+func armoryOff(context.Context, string) bool { return false }
+
+func TestSinceBuild_RevealsAndAnswers(t *testing.T) {
+	req := sinceRequest{CampaignID: "c1", UserID: "u1", Role: int(campaigns.RolePlayer), From: at(10), Now: sinceNow}
+
+	t.Run("a page shown to the player reads as Shown to you, a hidden one not at all", func(t *testing.T) {
+		rv := &fakeSinceReveals{fakeSincePages: fakeSincePages{
+			pages:  []entities.PageSinceRef{{ID: "p1", Name: "The Salt Mines", CreatedAt: at(0)}, {ID: "p2", Name: "Secret", CreatedAt: at(0)}},
+			hidden: map[string]bool{"p2": true},
+		}}
+		rows, failed := sinceBuild(context.Background(), sinceSources{Reveals: rv}, req)
+		if failed || len(rows) != 1 {
+			t.Fatalf("rows=%+v failed=%v", rows, failed)
+		}
+		if rows[0].Bold != "Shown to you" || rows[0].Sub != "The Salt Mines" || rows[0].Href != "/campaigns/c1/entities/p1" {
+			t.Errorf("row = %+v", rows[0])
+		}
+	})
+
+	t.Run("the DM team is not told about its own reveals", func(t *testing.T) {
+		rv := &fakeSinceReveals{fakeSincePages: fakeSincePages{pages: []entities.PageSinceRef{{ID: "p1", Name: "X", CreatedAt: at(0)}}}}
+		dm := req
+		dm.DMTeam, dm.Role = true, int(campaigns.RoleOwner)
+		if rows, _ := sinceBuild(context.Background(), sinceSources{Reveals: rv}, dm); len(rows) != 0 || rv.asked {
+			t.Errorf("rows = %+v, asked = %v", rows, rv.asked)
+		}
+	})
+
+	t.Run("answered requests name what and how, for the asking player", func(t *testing.T) {
+		ans := &fakeSinceAnswers{list: []armory.AnsweredRequest{
+			{What: "Rope (50 ft)", Status: armory.MoveApplied, DecidedAt: at(0)},
+			{What: "The Gilded Anchor", Status: armory.MoveDeclined, DecidedAt: at(1)},
+		}}
+		rows, _ := sinceBuild(context.Background(), sinceSources{Answers: ans, ArmoryOn: armoryOn}, req)
+		if len(rows) != 1 || ans.gotUID != "u1" {
+			t.Fatalf("rows = %+v, asked for %q", rows, ans.gotUID)
+		}
+		if rows[0].Bold != "2 requests answered" || rows[0].Sub != "Rope (50 ft): allowed, The Gilded Anchor: turned down" || rows[0].Href != "/campaigns/c1/armory/stashes" {
+			t.Errorf("row = %+v", rows[0])
+		}
+		one := &fakeSinceAnswers{list: ans.list[:1]}
+		if rows, _ := sinceBuild(context.Background(), sinceSources{Answers: one, ArmoryOn: armoryOn}, req); len(rows) != 1 || rows[0].Bold != "Your request" {
+			t.Errorf("one answer = %+v", rows)
+		}
+	})
+
+	t.Run("no Armory, no request row", func(t *testing.T) {
+		ans := &fakeSinceAnswers{list: []armory.AnsweredRequest{{What: "Rope", Status: armory.MoveApplied, DecidedAt: at(0)}}}
+		if rows, _ := sinceBuild(context.Background(), sinceSources{Answers: ans, ArmoryOn: armoryOff}, req); len(rows) != 0 {
+			t.Errorf("rows = %+v", rows)
+		}
+	})
 }

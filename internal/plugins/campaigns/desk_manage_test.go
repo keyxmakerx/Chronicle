@@ -210,7 +210,7 @@ func TestDeskService_NeedsCount(t *testing.T) {
 		want   int
 	}{
 		{"nothing waits", map[string]bool{}, 0, 0},
-		{"the AI has a request waiting", map[string]bool{}, 2, 1},
+		{"each waiting AI request counts", map[string]bool{}, 2, 2},
 		{"Foundry facts of a campaign without the add-on are not counted", map[string]bool{"sync-api": false}, 1, 1},
 	}
 	for _, tt := range tests {
@@ -227,6 +227,60 @@ func TestDeskService_NeedsCount(t *testing.T) {
 			in := DeskInputs{Campaign: &Campaign{ID: "c1"}, Addons: tt.addons}
 			if got := s.NeedsCount(context.Background(), DeskRequest{Now: time.Now()}, in); got != tt.want {
 				t.Fatalf("count = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// Every queue that waits on the owner adds each waiting thing to the count,
+// and gets its own Needs-you line leading to where it is answered.
+func TestDeskService_NeedsCountEveryQueue(t *testing.T) {
+	s := NewDeskService()
+	s.Register(stubProvider{DeskAI, func(context.Context) (DeskFacts, error) {
+		return DeskFacts{AI: &DeskAIFacts{Waiting: 2}}, nil
+	}})
+	s.Register(stubProvider{DeskArmory, func(context.Context) (DeskFacts, error) {
+		return DeskFacts{Armory: &DeskArmoryFacts{Buys: 2, Moves: 1}}, nil
+	}})
+	s.Register(stubProvider{DeskSheets, func(context.Context) (DeskFacts, error) {
+		return DeskFacts{Sheets: &DeskWaitingFacts{Waiting: 1}}, nil
+	}})
+	s.Register(stubProvider{DeskAsks, func(context.Context) (DeskFacts, error) {
+		return DeskFacts{Asks: &DeskWaitingFacts{Waiting: 1}}, nil
+	}})
+	s.Register(stubProvider{DeskChanges, func(context.Context) (DeskFacts, error) {
+		return DeskFacts{Changes: &DeskChangesFacts{Changes: 9, Players: 2, Unseen: 3, Removed: 1}}, nil
+	}})
+	tests := []struct {
+		name   string
+		addons map[string]bool
+		want   int
+		lines  []string
+	}{
+		{"every queue", map[string]bool{}, 2 + 3 + 1 + 1 + 3, []string{
+			"Your AI|2 requests waiting for your answer|/campaigns/c1/ai",
+			"Armory|2 buy requests · 1 stash request|/campaigns/c1/armory/stashes",
+			"Foundry sheet changes|1 change to review|/campaigns/c1/characters",
+			"Ask the Director|1 ask waiting for your answer|/campaigns/c1/dm-screen",
+			"Players changed pages|3 changes since you looked · 1 page removed|/campaigns/c1/players/changes",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := DeskInputs{Campaign: &Campaign{ID: "c1", Settings: "{}"}, Addons: tt.addons}
+			if got := s.NeedsCount(context.Background(), DeskRequest{Now: time.Now()}, in); got != tt.want {
+				t.Fatalf("count = %d, want %d", got, tt.want)
+			}
+			if tt.lines == nil {
+				return
+			}
+			d := s.Build(context.Background(), DeskRequest{Now: time.Now()}, in)
+			var got []string
+			for _, n := range d.Board.Needs {
+				got = append(got, n.Lead+"|"+n.Rest+"|"+n.URL)
+			}
+			if strings.Join(got, "\n") != strings.Join(tt.lines, "\n") {
+				t.Errorf("lines =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tt.lines, "\n"))
 			}
 		})
 	}

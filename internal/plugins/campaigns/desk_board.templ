@@ -34,12 +34,15 @@ templ deskBoard(cc *CampaignContext, b DeskBoard) {
 // to where it is answered.
 templ boardNeeds(items []NeedsYouItem) {
 	<section class="sb-t sb-w2 sb-needs" aria-labelledby="sb-needs-l" data-desk-needs>
-		<h2 class="sb-tl" id="sb-needs-l">Needs you <span class="sb-cnt">{ itoa(len(items)) }</span></h2>
+		<h2 class="sb-tl" id="sb-needs-l">Needs you <span class="sb-cnt">{ itoa(needsTotal(items)) }</span></h2>
 		<ul class="sb-needs-list">
 			for _, n := range items {
 				<li>
 					<i class={ "desk-dot", templ.KV("warn", n.State == "warn") } aria-hidden="true"></i>
 					<span class="sb-grow"><b>{ n.Lead }</b> { n.Rest }</span>
+					if n.Count > 0 && n.State != "warn" {
+						<span class="sb-cnt" aria-hidden="true">{ itoa(n.Count) }</span>
+					}
 					<a class="sb-word" href={ templ.SafeURL(n.URL) } aria-label={ "Open " + n.Lead }>Open</a>
 				</li>
 			}
