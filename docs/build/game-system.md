@@ -93,7 +93,7 @@ Validation lives in `internal/systems/manifest.go` (`ValidateManifest`).
 | `widgets`, `text_renderers` | Browser JS; renderers load first | `internal/systems/handler.go` |
 | `renderers`, `entity_panels` | Widgets Chronicle mounts itself on entity pages | `internal/systems/handler.go` |
 | widget `host_mounted` | `true` for a widget Chronicle mounts itself elsewhere (the encounter builder's budget panel); the Customizer doesn't offer it. A widget the package's book places is left out the same way. | `internal/systems/handler.go` |
-| `dm_screen` | Party tracker and conditions on the DM Screen | `internal/systems/manifest_dm_screen.go` |
+| `dm_screen` | Party tracker and conditions on the DM Screen; `fight` says how the Fight tab runs a round (sides that take turns, the two sides' pools, minion squads, villain actions) | `internal/systems/manifest_dm_screen.go` |
 | `terms.gm` | The game's name for the game master ("Director"), used across the campaign; default "GM" | `internal/systems/manifest.go` |
 | `goods` | The categories a shop's Fill the shelves may stock, and the properties holding each entry's kind, rarity and price (see "Goods" below) | `internal/systems/shop_goods.go` |
 | `shop_tests` | The dice a player throws to haggle or look closer at a shop counter (see "Shop tests" below) | `internal/systems/shop_tests.go` |

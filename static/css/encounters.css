@@ -329,12 +329,14 @@
 .erun-line.erun-acted .erun-who, .erun-line.erun-acted .erun-hp { opacity: .55; }
 .erun-va { display: inline-flex; align-items: center; gap: 3px; }
 .erun-va-k { font-size: 12px; color: var(--erun-muted); margin-right: 2px; }
-.erun-va-dot { all: unset; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; cursor: pointer; border: 1.5px solid var(--erun-muted); }
-.erun-va-dot.erun-used { background: var(--erun-muted); }
+/* The dot is small; its padded box is the 24px target. */
+.erun-va-dot { all: unset; box-sizing: border-box; width: 24px; height: 24px; margin: 0 -6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.erun-va-dot::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--erun-muted); box-sizing: border-box; }
+.erun-va-dot.erun-used::before { background: var(--erun-muted); }
 .erun-pool-box { width: 4em; }
 @media (pointer: coarse) {
   .erun-acted-btn, .erun-step { min-width: 44px; min-height: 44px; }
-  .erun-va-dot { width: 22px; height: 22px; }
+  .erun-va-dot { width: 44px; height: 44px; margin: 0 -14px; }
 }
 @media (prefers-reduced-motion: reduce) { .erun-side, .erun-acted-btn { transition: none; } }
 

@@ -230,3 +230,17 @@ func TestValidateRunSides(t *testing.T) {
 		})
 	}
 }
+
+// A hero with no Victories on the sheet counts as 0 in the average.
+func TestAverageCountsEveryHero(t *testing.T) {
+	run := &Run{Round: 1, Lines: []RunLine{
+		{ID: "h-a", Kind: LineHero, EntityID: "a", HP: []*int{nil}},
+		{ID: "h-b", Kind: LineHero, EntityID: "b", HP: []*int{nil}},
+		{ID: "h-c", Kind: LineHero, HP: []*int{nil}},
+		{ID: "h-d", Kind: LineHero, EntityID: "d", HP: []*int{nil}},
+	}}
+	got := averageOf(run, map[string]map[string]string{"a": {"victories": "7"}, "d": {"victories": "x"}}, "victories")
+	if got != 1 {
+		t.Errorf("average = %d, want 7 over 4 heroes = 1", got)
+	}
+}

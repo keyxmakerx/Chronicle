@@ -131,8 +131,18 @@ func (a *encountersPageAdapter) fightRules(ctx context.Context, campaignID strin
 		Sides:    f.Turns == systems.FightTurnsSides,
 		Director: pool(f.DirectorPool), Party: pool(f.PartyPool),
 		Stamina: f.CreatureStamina, Organization: f.Organization,
-		Squads: slices.Clone(f.Squads), Villains: slices.Clone(f.Villains), VillainActions: f.VillainActions,
+		Squads: lowerAll(f.Squads), Villains: lowerAll(f.Villains), VillainActions: f.VillainActions,
 	}
+}
+
+// lowerAll lower-cases and trims organization names, the way the tab
+// compares a creature's own organization.
+func lowerAll(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		out = append(out, strings.ToLower(strings.TrimSpace(s)))
+	}
+	return out
 }
 
 // Fields reads page fields for a fight's start: only pages of the campaign

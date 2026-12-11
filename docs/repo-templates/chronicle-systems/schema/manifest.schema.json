@@ -800,6 +800,91 @@
             }
           },
           "additionalProperties": false
+        },
+        "fight": {
+          "$ref": "#/$defs/FightDef"
+        }
+      },
+      "additionalProperties": false
+    },
+    "FightDef": {
+      "type": "object",
+      "description": "How the Fight tab runs this game's rounds. Left out, a fight is a typed-initiative list.",
+      "properties": {
+        "turns": {
+          "enum": [
+            "sides"
+          ],
+          "description": "sides: the two sides take turns, each line marked when it has acted."
+        },
+        "director_pool": {
+          "$ref": "#/$defs/FightPool"
+        },
+        "party_pool": {
+          "$ref": "#/$defs/FightPool"
+        },
+        "creature_stamina": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "The creature field holding a copy's full Stamina."
+        },
+        "organization": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "The creature field squads and villains are read from."
+        },
+        "squads": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string"
+          },
+          "description": "Organizations whose copies share one Stamina box."
+        },
+        "villains": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string"
+          },
+          "description": "Organizations that get villain_actions to mark used. Goes with villain_actions."
+        },
+        "villain_actions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        }
+      },
+      "additionalProperties": false
+    },
+    "FightPool": {
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "start": {
+          "enum": [
+            "heroes",
+            "average"
+          ],
+          "description": "heroes: the number of heroes. average: the heroes' average of start_field, rounded down. Left out: 0."
+        },
+        "start_field": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "The hero field that start \"average\" averages."
+        },
+        "grow": {
+          "enum": [
+            "heroes_plus_round"
+          ],
+          "description": "Adds the heroes plus the round number at the start of every round, the first included."
         }
       },
       "additionalProperties": false

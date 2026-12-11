@@ -528,17 +528,18 @@ func applyRules(run *Run, r *FightRules, fields map[string]map[string]string) {
 	}
 }
 
-// averageOf is the heroes' average of a field, rounded down, over the
-// heroes whose field is a whole number; 0 when none is.
+// averageOf is the heroes' average of a field, rounded down, over every
+// hero in the fight: a hero whose field is unset, unreadable or who has no
+// page counts as 0, since a fresh sheet stores no Victories at all.
 func averageOf(run *Run, fields map[string]map[string]string, key string) int {
 	sum, n := 0, 0
 	for _, l := range run.Lines {
-		if l.Kind != LineHero || l.EntityID == "" {
+		if l.Kind != LineHero {
 			continue
 		}
-		if v, ok := wholeNumber(fields[l.EntityID][key]); ok && v >= 0 {
+		n++
+		if v, ok := wholeNumber(fields[l.EntityID][key]); ok && v > 0 {
 			sum += v
-			n++
 		}
 	}
 	if n == 0 {
