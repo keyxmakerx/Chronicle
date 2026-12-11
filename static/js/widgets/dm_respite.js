@@ -33,7 +33,13 @@
     if (!C.apiFetch) return Promise.reject(new Error('Chronicle didn’t answer.'));
     return C.apiFetch(url, { method: 'POST', body: body }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw new Error((j && (j.message || j.error)) || 'Chronicle didn’t take it.');
+        if (!r.ok) {
+          var e = new Error((j && (j.message || j.error)) || 'Chronicle didn’t take it.');
+          // A 4xx is a refusal before anything was written; anything else may
+          // have landed with only the answer lost.
+          e.refused = r.status >= 400 && r.status < 500;
+          throw e;
+        }
         return j;
       });
     }, function () { throw new Error('Chronicle didn’t answer.'); });
@@ -128,7 +134,10 @@
       busy = false;
       btn.disabled = false;
       btn.textContent = 'Take the respite';
-      err(fold, 'Nothing changed. ' + e.message + ' Try again.');
+      // A second respite rolls projects and moves the date again, and neither
+      // can be undone, so an unconfirmed one is never offered as a blind retry.
+      if (e.refused) err(fold, 'Nothing changed. ' + e.message + ' Try again.');
+      else err(fold, 'Couldn’t confirm the respite. It may have gone through: check a hero’s Stamina and the date before pressing again.');
     });
   }
 
