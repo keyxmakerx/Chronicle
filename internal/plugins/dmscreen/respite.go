@@ -274,10 +274,10 @@ func (s *service) TakeRespite(ctx context.Context, campaignID string, v Viewer, 
 // respiteMessage is the toast after a respite.
 func respiteMessage(r *RespiteResult) string {
 	msg := "The party took a respite."
-	switch n := len(r.Rested); {
-	case n == 0:
+	switch len(r.Rested) {
+	case 0:
 		msg = "No hero took the respite."
-	case n == 1:
+	case 1:
 		msg = r.Rested[0] + " took a respite."
 	}
 	if len(r.Failed) > 0 {
@@ -438,10 +438,10 @@ func (s *service) AwardVictory(ctx context.Context, campaignID string, v Viewer,
 		out.Rested = append(out.Rested, h.Name)
 		out.Undo = append(out.Undo, RespiteUndo{Hero: h.ID, Before: map[string]int{def.Field: cur}, After: map[string]int{def.Field: cur + 1}})
 	}
-	switch n := len(out.Rested); {
-	case n == 0:
+	switch len(out.Rested) {
+	case 0:
 		out.Message = "No hero in the party was in this fight."
-	case n == 1:
+	case 1:
 		out.Message = out.Rested[0] + " won a victory."
 	default:
 		out.Message = strings.Join(out.Rested, ", ") + " each won a victory."
