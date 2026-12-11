@@ -22,7 +22,7 @@ Chronicle.tokenMaker.open({
 **Loading (ADR-063).** `boot.js` puts a stub `Chronicle.tokenMaker` on every
 page and opens it for any `[data-token-maker]` control. The first open fetches
 `token_maker.js` from the layout's `#chronicle-token-maker-src`, and that file
-fetches the frames (`token_frames.js`, about 380 KB), its styles
+fetches the frames (`token_frames.js`, about 400 KB), its styles
 (`static/css/token_maker.css`), the picker's previews
 (`static/img/token_frames.webp`) and the background remover
 (`token_cutout.js`, once the picture is up) from the same element. A page pays

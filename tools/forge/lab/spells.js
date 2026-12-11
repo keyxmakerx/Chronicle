@@ -225,7 +225,7 @@
   };
   SpellStage.prototype.frame = function (t, dt) {
     dt = Math.min(dt || 1 / 60, 0.05); this.now = t;
-    if (t >= this.nextAt) { if (this.mix) this.look = this.n % 3; var c = this.reel[this.n++ % this.reel.length]; this.cast(c[0], c[1]); this.nextAt += this.slot; }
+    if (t >= this.nextAt) { if (this.mix) this.look = this.n % 3; var c = this.reel[this.n++ % this.reel.length]; this.cast(c[0], c[1]); this.nextAt = Math.max(this.nextAt + this.slot, t); }
     var u = { uGather: [0, 0], uSigil: [-1, -1], uBolt: [0, 0], uBeam: [0, 0], uCone: -1, uRing: -1, uBurst: -1, uAura: [-1, 1] }, lift = 0;
     this.player.step(dt).forEach(function (x) {
       var d = x.note.do, k = x.k, a = x.age;

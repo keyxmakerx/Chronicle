@@ -4962,8 +4962,8 @@
     } };
   /* ---------- Fine rings ----------
      Slim bands, about a third the width of the built rings, for a token that should be mostly picture. At map size a
-     thin band is two or three pixels wide, so each is built on one strong rhythm (beads, a twist, ticks, cells, leaves)
-     that still reads there; the moving ones are light rather than matter, so they cost a few strokes a frame. */
+     thin band is two or three pixels wide, so each has one strong rhythm (a twist, ticks, cells, leaves) or a fine grain
+     (milgrain) that keeps it from flattening into a plain line there; the moving ones are light rather than matter, so they cost a few strokes a frame. */
   var SILVER = [196, 199, 206], GOLD = [222, 172, 78], BRASS = [200, 160, 84];
   // One row of beads round the rim, centred at u = at; rad is the bead radius as a fraction of the band's width.
   function beadRow(m, u, A, r, at, rad) {
