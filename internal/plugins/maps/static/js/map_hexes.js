@@ -19,7 +19,7 @@
  *    piece and zoom step in a bounded cache. Realistic tiles are costly, so
  *    they are painted a few at a time between frames, with a flat colour or a
  *    nearby size standing in until they are ready.
- * In Realistic each terrain has a dozen pieces; a hex's piece is the one it was
+ * In Realistic and Detailed each terrain has a dozen pieces; a hex's piece is the one it was
  * painted with, or, for Mix (null), one picked from where it sits, so it never
  * changes on a redraw. The art uses only the cells this viewer was sent, so it
  * cannot show fogged land. Only a hex that is changing right now gets its own
@@ -1072,7 +1072,7 @@
     function fxArt(t, piece, k, cx, cy, r, mode) {
       if (!t || t === 'road') return '';
       if (mode === 'simple' || !HA) return artFor(t, cx, cy, r);
-      if (mode === 'detailed') return HA.detailedArt(t, cx, cy, r, HA.detailedSeed(t, HA.detailedVariant(k)), uid);
+      if (mode === 'detailed') { var dv = HA.detailedVariantFor(k, t, piece); return HA.detailedArt(t, cx, cy, r, HA.detailedSeed(t, dv), uid, HA.detailedPieceOf(dv)); }
       var p = k.split(',');
       var tile = realTile(t, HA.pieceOf(t, k, piece), lowerRaised(cells, +p[0], +p[1]), artBucket('real'), true);
       startJobs();
@@ -1373,7 +1373,7 @@
           if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true) || null;
           return pass.memo[mk];
         }
-        var vr = HA.detailedVariant(k), dk = c.terrain + '|' + vr;
+        var vr = HA.detailedVariantFor(k, c.terrain, c.piece), dk = c.terrain + '|' + vr;
         if (pass.memo[dk] === undefined) pass.memo[dk] = detTile(c.terrain, vr, bucket, true) || null;
         return pass.memo[dk];
       }
@@ -1498,7 +1498,7 @@
       decoding++;
       var P = j.bucket, w = Math.ceil(2 * P), h = Math.ceil(2.35 * P), r = DET_R;
       var svg = '<svg xmlns="' + NS + '" width="' + w + '" height="' + h + '" viewBox="' + (-r) + ' ' + (-1.25 * r) + ' ' + (2 * r) + ' ' + (2.35 * r) + '">' +
-        '<defs>' + HA.detailedDefs('t') + '</defs>' + HA.detailedArt(j.t, 0, 0, r, HA.detailedSeed(j.t, j.v), 't') + '</svg>';
+        '<defs>' + HA.detailedDefs('t') + '</defs>' + HA.detailedArt(j.t, 0, 0, r, HA.detailedSeed(j.t, j.v), 't', HA.detailedPieceOf(j.v)) + '</svg>';
       var img = new Image();
       img.onload = function () {
         decoding--;
@@ -1993,9 +1993,9 @@
       c.terrain = e.terrain;
       if (HA) c.piece = e.piece;
       // Roads are a line, not a fill, so only a change in the filled art fades.
-      // A new piece fades too where pieces show (Realistic).
+      // A new piece fades too where pieces show (Realistic and Detailed).
       var a = prev === 'road' ? null : prev, b = e.terrain === 'road' ? null : e.terrain;
-      var pieceShows = artMode() === 'real' && a && a === b && before !== c.piece;
+      var pieceShows = artMode() !== 'simple' && a && a === b && before !== c.piece;
       if (!reduced() && (a !== b || pieceShows)) {
         fx[key(col, row)] = { prev: prev, next: e.terrain, prevPiece: before, nextPiece: c.piece, t: Date.now() };
         if (!fxTimer) fxTimer = setTimeout(endFx, FX_MS + 60);
@@ -2465,28 +2465,35 @@
       return swatch(t);
     }
 
-    function pieceBtn(t, i, label, sel) {
-      var art = i < 0 ? '<path d="' + hexD(0, 0, 13) + '" fill="#efe6cf"/><text y="4" text-anchor="middle" font-size="9" font-weight="600" fill="#6b5a3a">Mix</text>' : thumb(t, i);
+    // pieceThumb is piece i drawn in the map's own style, so the picker shows
+    // what the hex will look like.
+    function pieceThumb(t, i, am) {
+      if (am !== 'detailed') return thumb(t, i);
+      return '<path d="' + hexD(0, 0, 13) + '" fill="#efe6cf"/>' + HA.detailedArt(t, 0, 0, 13, HA.detailedSeed(t, HA.DETAILED_VARIANTS + i), uid + 'p', i);
+    }
+
+    function pieceBtn(t, i, label, sel, am) {
+      var art = i < 0 ? '<path d="' + hexD(0, 0, 13) + '" fill="#efe6cf"/><text y="4" text-anchor="middle" font-size="9" font-weight="600" fill="#6b5a3a">Mix</text>' : pieceThumb(t, i, am);
       return '<button type="button" data-pc="' + i + '" aria-pressed="' + (sel === i) + '" title="' + esc(label) + '"><svg viewBox="-15 -24 30 40" width="36" height="46" aria-hidden="true">' + art + '</svg>' + esc(label) + '</button>';
     }
 
-    // piecePicker offers the brush's terrain's pieces in Realistic, the only
-    // style that draws them. Folders keep a dozen pieces scannable; each shows
+    // piecePicker offers the brush's terrain's pieces in Realistic and
+    // Detailed, the styles that draw them. Folders keep a dozen pieces scannable; each shows
     // its first piece as the cover. Mix gives every hex its own.
     function piecePicker(am) {
       var t = paintTerrain;
-      if (am !== 'real' || !t || !HA.terrainHasPieces(t)) return '';
+      if ((am !== 'real' && am !== 'detailed') || !t || !HA.terrainHasPieces(t)) return '';
       var sel = paintPiece == null ? -1 : paintPiece, name = terrainName(t);
       var F = HA.PFOLD[t], open = pfold && pfold[0] === t ? pfold[1] : -1;
       var h = '<div class="mp-hx-pcs-h"><b>' + esc(name) + ' pieces</b><span>Mix gives each hex its own. Open a folder to pick one.</span></div>';
       if (open < 0) {
-        return h + '<div class="mp-hx-pal mp-hx-pcs">' + pieceBtn(t, -1, 'Mix', sel) + F.map(function (f, fi) {
+        return h + '<div class="mp-hx-pal mp-hx-pcs">' + pieceBtn(t, -1, 'Mix', sel, am) + F.map(function (f, fi) {
           var on = f[1].indexOf(sel) >= 0;
-          return '<button type="button" data-pf="' + fi + '" class="mp-hx-pf" aria-pressed="' + on + '" title="' + esc(f[0]) + '"><svg viewBox="-15 -24 30 40" width="36" height="46" aria-hidden="true">' + thumb(t, f[1][0]) + '</svg>' + esc(f[0]) + '<span class="mp-hx-cnt">' + f[1].length + ' pieces</span></button>';
+          return '<button type="button" data-pf="' + fi + '" class="mp-hx-pf" aria-pressed="' + on + '" title="' + esc(f[0]) + '"><svg viewBox="-15 -24 30 40" width="36" height="46" aria-hidden="true">' + pieceThumb(t, f[1][0], am) + '</svg>' + esc(f[0]) + '<span class="mp-hx-cnt">' + f[1].length + ' pieces</span></button>';
         }).join('') + '</div>';
       }
       return h + '<button type="button" class="mp-chip mp-hx-pfback" data-pf="-1">‹ All ' + esc(name.toLowerCase()) + ' folders</button><div class="mp-hx-pfname">' + esc(F[open][0]) + '</div>' +
-        '<div class="mp-hx-pal mp-hx-pcs">' + F[open][1].map(function (i) { return pieceBtn(t, i, HA.PIECES[t][i], sel); }).join('') + '</div>';
+        '<div class="mp-hx-pal mp-hx-pcs">' + F[open][1].map(function (i) { return pieceBtn(t, i, HA.PIECES[t][i], sel, am); }).join('') + '</div>';
     }
 
     function terrainName(t) {
