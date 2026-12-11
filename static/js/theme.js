@@ -677,7 +677,14 @@
       }
     };
     // The card only makes sense beside its button; moving the page away keeps.
-    st.away = function (e) { if (!e || !e.target || !card.contains(e.target)) close(false); };
+    // While its name field is being typed in it follows the button instead:
+    // a phone's keyboard opening resizes and scrolls the page, and that must
+    // not throw the half-typed name away.
+    st.away = function (e) {
+      if (e && e.target && e.target.nodeType && card.contains(e.target)) return;
+      if (input && document.activeElement === input) { place(card, anchor); return; }
+      close(false);
+    };
 
     (C.layerHost ? C.layerHost() : document.body).appendChild(card);
     place(card, anchor);

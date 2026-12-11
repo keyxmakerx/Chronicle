@@ -114,6 +114,31 @@ test('askName: Enter saves the trimmed name, an empty one is not saved, Escape c
   assert.deepEqual(await p.evaluate(() => names), ['Letters to Mira']);
 });
 
+test('askName: a phone keyboard opening (resize, scroll) keeps the half-typed name', { skip }, async (t) => {
+  const p = await page(t);
+  await p.evaluate(() => {
+    window.names = [];
+    document.getElementById('del').addEventListener('click', (e) => Chronicle.askName(e.currentTarget, {
+      ask: 'Name this filter', yes: 'Save', onSave: (v) => names.push(v)
+    }));
+  });
+  await p.click('#del');
+  await p.clock.runFor(10);
+  await p.keyboard.type('Coast');
+  await p.evaluate(() => { window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('scroll')); });
+  assert.equal(await p.locator('.ask-here').count(), 1, 'the card stays while its field is typed in');
+  await p.keyboard.type(' roads');
+  await p.keyboard.press('Enter');
+  assert.deepEqual(await p.evaluate(() => names), ['Coast roads']);
+  // A plain question with no field still steps aside when the page moves.
+  await p.evaluate(() => document.getElementById('other').addEventListener('click', (e) => Chronicle.askHere(e.currentTarget, { ask: 'Delete?', yes: 'Delete' })));
+  await p.click('#other');
+  await p.clock.runFor(10);
+  assert.equal(await p.locator('.ask-here.is-on').count(), 1);
+  await p.evaluate(() => window.dispatchEvent(new Event('resize')));
+  assert.equal(await p.locator('.ask-here.is-on').count(), 0, 'a question without a field closes as Keep');
+});
+
 test('askFirst resolves with the answer, at the control just pressed', { skip }, async (t) => {
   const p = await page(t);
   await p.evaluate(() => {
