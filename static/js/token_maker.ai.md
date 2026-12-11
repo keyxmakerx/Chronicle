@@ -1,7 +1,7 @@
 # token_maker.js, token_frames.js and token_cutout.js
 
 The token maker (`window.Chronicle.tokenMaker`): a creature's map token made
-from its picture, in one of thirty-six frames drawn in code, in any colour.
+from its picture, in one of forty-four frames drawn in code, in any colour.
 
 **Where it opens.** The page picture's "Make token" chip (`blockImage` in
 `internal/plugins/entities/show.templ`) shows for Scribes and up when the page
@@ -28,7 +28,7 @@ fetches the frames (`token_frames.js`, about 380 KB), its styles
 (`token_cutout.js`, once the picture is up) from the same element. A page pays
 for none of it until someone makes a token.
 
-**Previews are stills.** The picker never draws thirty-six frames live: each tile
+**Previews are stills.** The picker never draws forty-four frames live: each tile
 is one 128 px cell of the previews sprite, in the engine's design order, eight
 to a row. Only the frame being edited is drawn live, plus a moving frame the
 pointer rests on (250 ms), which plays in its tile with this picture and colour.
