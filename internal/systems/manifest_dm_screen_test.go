@@ -32,6 +32,17 @@ func TestValidateDMScreen(t *testing.T) {
 		{"property without value", &DMScreenDef{Conditions: &DMScreenConditions{Category: "conditions", Property: "category"}}, true},
 		{"bad category", &DMScreenDef{Conditions: &DMScreenConditions{Category: "../x"}}, true},
 		{"category only", &DMScreenDef{Conditions: &DMScreenConditions{Category: "conditions"}}, false},
+		{"draw steel fight", &DMScreenDef{Fight: drawSteelFight()}, false},
+		{"unknown turns", &DMScreenDef{Fight: &FightDef{Turns: "popcorn"}}, true},
+		{"pool without label", &DMScreenDef{Fight: &FightDef{PartyPool: &FightPool{Start: PoolStartHeroes}}}, true},
+		{"unknown start", &DMScreenDef{Fight: &FightDef{PartyPool: &FightPool{Label: "Tokens", Start: "dice"}}}, true},
+		{"average without field", &DMScreenDef{Fight: &FightDef{DirectorPool: &FightPool{Label: "Malice", Start: PoolStartAverage}}}, true},
+		{"field without average", &DMScreenDef{Fight: &FightDef{PartyPool: &FightPool{Label: "Tokens", StartField: "victories"}}}, true},
+		{"unknown grow", &DMScreenDef{Fight: &FightDef{DirectorPool: &FightPool{Label: "Malice", Grow: "doubling"}}}, true},
+		{"squads without organization", &DMScreenDef{Fight: &FightDef{Squads: []string{"minion"}}}, true},
+		{"villains without count", &DMScreenDef{Fight: &FightDef{Organization: "organization", Villains: []string{"solo"}}}, true},
+		{"too many villain actions", &DMScreenDef{Fight: &FightDef{Organization: "organization", Villains: []string{"solo"}, VillainActions: 10}}, true},
+		{"bad stamina key", &DMScreenDef{Fight: &FightDef{CreatureStamina: "Stamina Max"}}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,5 +67,19 @@ func TestValidateManifest_DMScreen(t *testing.T) {
 	m.DMScreen.Party[0].Current = "hp_current"
 	if err := ValidateManifest(&m); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// drawSteelFight is the fight block the Draw Steel package declares.
+func drawSteelFight() *FightDef {
+	return &FightDef{
+		Turns:           FightTurnsSides,
+		DirectorPool:    &FightPool{Label: "Malice", Start: PoolStartAverage, StartField: "victories", Grow: PoolGrowHeroesPlusRound},
+		PartyPool:       &FightPool{Label: "Hero tokens", Start: PoolStartHeroes},
+		CreatureStamina: "stamina",
+		Organization:    "organization",
+		Squads:          []string{"minion"},
+		Villains:        []string{"leader", "solo"},
+		VillainActions:  3,
 	}
 }

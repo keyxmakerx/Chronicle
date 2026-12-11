@@ -193,3 +193,111 @@ test('fightLine names the adventure and how many foes, or that there are none ye
   assert.equal(H.fightLine({ page: { name: 'Hollowmere' }, creatureCount: 1 }), 'Hollowmere · 1 foe');
   assert.equal(H.fightLine({ page: { name: 'Hollowmere' }, kind: 'scene', showCount: 2 }), 'Hollowmere · Scene · 2 things to show');
 });
+
+// A fight whose sides take turns (a system's fight rules, Draw Steel).
+function sidesFight(H) {
+  return H.normaliseRun({
+    name: 'Ambush at the Lastwell', round: 1, turn: '', turns: 'sides',
+    director: 6, directorLabel: 'Malice', directorGrows: true, party: 2, partyLabel: 'Hero tokens',
+    lines: [
+      { id: 'h-1', kind: 'hero', name: 'Tyne', hp: [null] },
+      { id: 'h-2', kind: 'hero', name: 'Orsolya', hp: [null] },
+      { id: 'r1', kind: 'creature', name: 'Goblin skirmishers', hp: [null, null, null, null], squad: true, max: 5 },
+      { id: 'r2', kind: 'creature', name: 'Bugbear chief', hp: [null], villainMax: 3 },
+      { id: 'r3', kind: 'creature', name: 'Wolves', hp: [null], waiting: true }
+    ]
+  });
+}
+
+test('sides: the pick passes to the other side while it has anyone left', () => {
+  const H = load();
+  let r = H.pickFirst(sidesFight(H), 'heroes');
+  assert.equal(r.first, 'heroes');
+  assert.equal(r.side, 'heroes');
+  r = H.markActed(r, 'h-1', true);
+  assert.equal(r.side, 'enemies');
+  r = H.markActed(r, 'r1', true);
+  assert.equal(r.side, 'heroes');
+  r = H.markActed(r, 'h-2', true);
+  assert.equal(r.side, 'enemies');
+  assert.equal(H.roundDone(r), false);
+  // The heroes are all done, so the enemies' last one keeps the pick.
+  r = H.markActed(r, 'r2', true);
+  assert.equal(H.roundDone(r), true, 'the waiting wolves are not in the round');
+  // Taking a mark back leaves whose pick it is alone.
+  const back = H.markActed(r, 'r2', false);
+  assert.equal(back.lines[3].acted, false);
+  assert.equal(back.side, r.side);
+});
+
+test('sides: a side with no one left lets the other side go on', () => {
+  const H = load();
+  let r = H.pickFirst(sidesFight(H), 'enemies');
+  r = H.markActed(r, 'r1', true);
+  r = H.markActed(r, 'h-1', true);
+  r = H.markActed(r, 'r2', true);
+  assert.equal(r.side, 'heroes');
+  assert.deepEqual(plain(H.waitingOn(r, 'heroes').map((l) => l.id)), ['h-2']);
+});
+
+test('sides: a new round clears the marks, gives the pick back and grows the pool', () => {
+  const H = load();
+  let r = H.pickFirst(sidesFight(H), 'enemies');
+  r = H.markActed(r, 'r1', true);
+  r = H.markActed(r, 'h-1', true);
+  r = H.nextRound(r);
+  assert.equal(r.round, 2);
+  assert.equal(r.side, 'enemies');
+  assert.ok(r.lines.every((l) => !l.acted));
+  assert.equal(r.director, 6 + 2 + 2, 'two heroes plus round 2');
+  assert.equal(r.party, 2, 'the heroes’ pool does not grow');
+  const flat = H.nextRound(H.normaliseRun(Object.assign(plain(r), { directorGrows: false })));
+  assert.equal(flat.director, r.director);
+});
+
+test('sides: pools stay between 0 and the limit, and a missing pool stays missing', () => {
+  const H = load();
+  const r = sidesFight(H);
+  assert.equal(H.setPool(r, 'director', -3).director, 0);
+  assert.equal(H.setPool(r, 'party', 1e9).party, H.LIM.pool);
+  const none = H.normaliseRun(Object.assign(plain(r), { party: null }));
+  assert.equal(H.setPool(none, 'party', 4).party, null);
+});
+
+test('sides: a squad shares one box and counts who is left', () => {
+  const H = load();
+  const r = sidesFight(H);
+  const sq = r.lines[2];
+  assert.equal(H.squadFull(sq), 20);
+  assert.equal(H.squadLeft(sq), 4);
+  assert.equal(H.squadLeft(H.setSquadPool(r, 'r1', 11).lines[2]), 3);
+  assert.equal(H.squadLeft(H.setSquadPool(r, 'r1', 10).lines[2]), 2);
+  assert.equal(H.squadLeft(H.setSquadPool(r, 'r1', 0).lines[2]), 0);
+  const unknown = H.normaliseRun(Object.assign(plain(r), {})).lines[2];
+  unknown.max = null;
+  assert.equal(H.squadFull(unknown), null);
+  assert.equal(H.squadLeft(unknown), 4);
+});
+
+test('sides: villain actions mark in order and a used one can be taken back', () => {
+  const H = load();
+  let r = sidesFight(H);
+  r = H.markVillain(r, 'r2', 1);
+  assert.equal(r.lines[3].villain, 1);
+  r = H.markVillain(r, 'r2', 3);
+  assert.equal(r.lines[3].villain, 3);
+  r = H.markVillain(r, 'r2', 2);
+  assert.equal(r.lines[3].villain, 1, 'pressing a used dot takes it and the ones after back');
+  r = H.markVillain(r, 'r2', 9);
+  assert.equal(r.lines[3].villain, 3, 'kept to the creature’s villain actions');
+});
+
+test('a fight without sides reads as before', () => {
+  const H = load();
+  const r = H.normaliseRun({ round: 1, lines: [{ id: 'a', kind: 'creature', name: 'A', hp: [null] }] });
+  assert.equal(r.turns, '');
+  assert.equal(r.director, null);
+  assert.equal(r.party, null);
+  assert.equal(r.lines[0].acted, false);
+  assert.equal(r.lines[0].squad, false);
+});

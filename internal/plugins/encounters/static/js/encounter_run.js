@@ -29,7 +29,7 @@
   'use strict';
 
   // The server's limits, mirrored so the tab stops short of a refusal.
-  var LIM = { conds: 12, cond: 40, hp: 99999, initLo: -99, initHi: 999, round: 9999 };
+  var LIM = { conds: 12, cond: 40, hp: 99999, initLo: -99, initHi: 999, round: 9999, pool: 9999, villain: 9, creatures: 40 };
   var SAVE_DELAY = 500;
 
   // A save still in flight when the tab is torn down (a refresh of the
@@ -51,9 +51,13 @@
       group: typeof l.group === 'string' ? l.group : '',
       init: intOrNull(l.init), max: intOrNull(l.max), hp: hp,
       conds: (l.conds || []).filter(function (c) { return typeof c === 'string' && c; }),
-      waiting: !!l.waiting
+      waiting: !!l.waiting, acted: !!l.acted,
+      squad: !!l.squad, pool: intOrNull(l.pool),
+      villain: Math.max(0, intOrNull(l.villain) || 0), villainMax: Math.max(0, intOrNull(l.villainMax) || 0)
     };
   }
+
+  function sideWord(v) { return v === 'heroes' || v === 'enemies' ? v : ''; }
 
   function normaliseRun(r) {
     if (!r || typeof r !== 'object') return null;
@@ -62,6 +66,10 @@
       round: Math.max(1, intOrNull(r.round) || 1), turn: r.turn || '',
       lines: (r.lines || []).map(normaliseLine),
       kind: r.kind === 'scene' ? 'scene' : 'fight',
+      turns: r.turns === 'sides' ? 'sides' : '', first: sideWord(r.first), side: sideWord(r.side),
+      director: intOrNull(r.director), directorLabel: typeof r.directorLabel === 'string' ? r.directorLabel : '',
+      directorGrows: !!r.directorGrows,
+      party: intOrNull(r.party), partyLabel: typeof r.partyLabel === 'string' ? r.partyLabel : '',
       shows: (r.shows || []).map(function (sh) {
         return {
           id: String(sh.id || ''), kind: sh.kind || 'note', label: typeof sh.label === 'string' ? sh.label : '',
@@ -146,6 +154,94 @@
     return edit(run, id, function (l) { l.conds = l.conds.filter(function (c) { return c !== name; }); });
   }
 
+  // ---------- Sides that take turns (Draw Steel) ----------
+  // In a fight whose sides take turns there is no initiative: the side that
+  // goes first picks one of its own to act, then the other side does, and
+  // so on; when one side has no one left to act the other side's remaining
+  // ones go in turn. Each line is marked when it has acted. The side that
+  // went first goes first every round.
+
+  function sideOf(l) { return l.kind === 'hero' ? 'heroes' : 'enemies'; }
+  function otherSide(side) { return side === 'heroes' ? 'enemies' : 'heroes'; }
+
+  // waitingOn is the lines of a side still to act this round.
+  function waitingOn(run, side) {
+    return run.lines.filter(function (l) { return !l.waiting && !l.acted && sideOf(l) === side; });
+  }
+
+  function roundDone(run) {
+    return run.lines.some(function (l) { return !l.waiting; }) && !waitingOn(run, 'heroes').length && !waitingOn(run, 'enemies').length;
+  }
+
+  // pickFirst starts round 1 with the side that goes first.
+  function pickFirst(run, side) {
+    var n = clone(run);
+    n.first = n.side = sideWord(side);
+    return n;
+  }
+
+  // markActed marks a line acted (or not). Marking it passes the pick to
+  // the other side while that side has anyone left, else keeps it here.
+  function markActed(run, id, acted) {
+    var n = clone(run), line = null;
+    n.lines.forEach(function (l) { if (l.id === id) { l.acted = !!acted; line = l; } });
+    if (!line || !acted) return n;
+    var other = otherSide(sideOf(line));
+    if (waitingOn(n, other).length) n.side = other;
+    else if (waitingOn(n, sideOf(line)).length) n.side = sideOf(line);
+    return n;
+  }
+
+  // heroCount is the heroes in the fight, which is what grows the
+  // Director's pool each round.
+  function heroCount(run) {
+    return run.lines.filter(function (l) { return l.kind === 'hero'; }).length;
+  }
+
+  // nextRound clears every mark, gives the pick back to the side that went
+  // first and grows the Director's pool by the heroes plus the new round.
+  function nextRound(run) {
+    var n = clone(run);
+    n.round = Math.min(LIM.round, n.round + 1);
+    n.lines.forEach(function (l) { l.acted = false; });
+    n.side = n.first || n.side;
+    if (n.directorGrows && n.director !== null) n.director = Math.min(LIM.pool, n.director + heroCount(n) + n.round);
+    return n;
+  }
+
+  function setPool(run, which, v) {
+    var n = clone(run);
+    if (which === 'director' && n.director !== null) n.director = Math.max(0, Math.min(LIM.pool, v));
+    if (which === 'party' && n.party !== null) n.party = Math.max(0, Math.min(LIM.pool, v));
+    return n;
+  }
+
+  // squadFull is a squad's shared box at full: each copy's Stamina times
+  // the copies; null while the full number isn't known.
+  function squadFull(l) { return l.max === null ? null : l.max * l.hp.length; }
+  function squadNow(l) { return l.pool !== null ? l.pool : squadFull(l); }
+
+  // squadLeft is how many of a squad still stand: one for every full
+  // copy's worth of Stamina, a part counting as one.
+  function squadLeft(l) {
+    var now = squadNow(l);
+    if (now === null) return l.hp.length;
+    if (now <= 0) return 0;
+    if (!l.max) return l.hp.length;
+    return Math.min(l.hp.length, Math.ceil(now / l.max));
+  }
+
+  function setSquadPool(run, id, v) { return edit(run, id, function (l) { l.pool = v; }); }
+
+  // markVillain marks the k-th villain action used, or unmarks it (and the
+  // ones after it) when it already was.
+  function markVillain(run, id, k) {
+    return edit(run, id, function (l) {
+      k = Math.max(1, Math.min(l.villainMax, k));
+      l.villain = l.villain >= k ? k - 1 : k;
+    });
+  }
+
   // current is what a box shows: its own number, or the line's full hit
   // points while it hasn't been touched; null when neither is known.
   function current(line, box) {
@@ -206,7 +302,10 @@
     groupFights: groupFights, fightLine: fightLine, SHOW_NEAREST: SHOW_NEAREST,
     normaliseRun: normaliseRun, parseNum: parseNum, order: order, shown: shown, nextTurn: nextTurn,
     setInit: setInit, setMax: setMax, setHP: setHP, bringIn: bringIn, addCond: addCond,
-    removeCond: removeCond, current: current, isDown: isDown, dropNote: dropNote, LIM: LIM
+    removeCond: removeCond, current: current, isDown: isDown, dropNote: dropNote, LIM: LIM,
+    sideOf: sideOf, waitingOn: waitingOn, roundDone: roundDone, pickFirst: pickFirst, markActed: markActed,
+    nextRound: nextRound, setPool: setPool, squadFull: squadFull, squadLeft: squadLeft, setSquadPool: setSquadPool,
+    markVillain: markVillain
   };
 
   if (!window.Chronicle || typeof window.Chronicle.register !== 'function') return;
@@ -361,7 +460,8 @@
     if (!S.loaded) return 'loading';
     if (S.failed) return 'failed';
     if (!S.run) return 'none';
-    return S.run.kind === 'scene' ? 'scene' : 'run';
+    if (S.run.kind === 'scene') return 'scene';
+    return S.run.turns === 'sides' ? 'sides' : 'run';
   }
 
   function draw(S) {
@@ -381,11 +481,13 @@
       }
       if (m === 'none') S.el.appendChild(h('div', 'erun-none'));
       if (m === 'run') skeleton(S);
+      if (m === 'sides') sidesSkeleton(S);
       if (m === 'scene') sceneSkeleton(S);
       if (m !== 'loading' && m !== 'failed') S.el.appendChild(foot());
     }
     if (m === 'none') drawReady(S);
     if (m === 'run') drawRun(S);
+    if (m === 'sides') drawSides(S);
     if (m === 'scene') drawScene(S);
   }
 
@@ -570,6 +672,12 @@
     list.setAttribute('aria-label', 'Turn order');
     S.el.appendChild(list);
     S.el.appendChild(h('p', 'erun-note erun-empty', 'No one is in this fight.'));
+    skeletonTail(S);
+  }
+
+  // skeletonTail is what every fight has under its lines: who arrives
+  // later, the condition names and the end of the fight.
+  function skeletonTail(S) {
     var wait = h('div', 'erun-wait');
     wait.appendChild(h('p', 'erun-lbl', 'Arriving later'));
     wait.appendChild(h('ul', 'erun-waiting'));
@@ -589,6 +697,115 @@
     ask.appendChild(btn('', 'Keep going', 'end-no'));
     end.appendChild(ask);
     S.el.appendChild(end);
+  }
+
+  // ---------- A fight whose sides take turns ----------
+  var SIDE_NAME = { heroes: 'Heroes', enemies: 'Enemies' };
+
+  function sidesSkeleton(S) {
+    var bar = h('div', 'erun-bar');
+    bar.appendChild(h('b', 'erun-name'));
+    bar.appendChild(h('span', 'erun-round'));
+    bar.appendChild(btn('', 'Next round', 'next-round'));
+    S.el.appendChild(bar);
+    var first = h('div', 'erun-first');
+    first.setAttribute('role', 'group');
+    first.setAttribute('aria-label', 'Who goes first');
+    first.appendChild(h('p', 'erun-note', 'Who goes first? Roll a d10: on 6 or more the heroes do. That side goes first every round.'));
+    ['heroes', 'enemies'].forEach(function (sd) {
+      var b = btn('erun-go', SIDE_NAME[sd], 'first');
+      b.setAttribute('data-side', sd);
+      b.setAttribute('aria-label', SIDE_NAME[sd] + ' go first');
+      first.appendChild(b);
+    });
+    S.el.appendChild(first);
+    var cols = h('div', 'erun-sides');
+    ['heroes', 'enemies'].forEach(function (sd) {
+      var col = h('section', 'erun-side');
+      col.setAttribute('data-side', sd);
+      col.setAttribute('aria-label', SIDE_NAME[sd]);
+      var hd = h('div', 'erun-side-hd');
+      hd.appendChild(h('p', 'erun-lbl', SIDE_NAME[sd]));
+      hd.appendChild(h('span', 'erun-pick-now'));
+      hd.appendChild(h('div', 'erun-pool'));
+      col.appendChild(hd);
+      var list = h('ol', 'erun-order');
+      list.setAttribute('aria-label', SIDE_NAME[sd]);
+      col.appendChild(list);
+      cols.appendChild(col);
+    });
+    S.el.appendChild(cols);
+    S.el.appendChild(h('p', 'erun-note erun-empty', 'No one is in this fight.'));
+    skeletonTail(S);
+  }
+
+  // drawPool draws one side's pool with a step down and a step up. It is
+  // rebuilt only when its number changes, and a pressed step keeps focus.
+  function drawPool(box, which, label, value) {
+    if (value === null) { box.textContent = ''; box.removeAttribute('data-sig'); return; }
+    var sig = which + ':' + label + ':' + value;
+    if (box.getAttribute('data-sig') === sig) return;
+    var had = document.activeElement && box.contains(document.activeElement) && document.activeElement.getAttribute('data-d');
+    box.setAttribute('data-sig', sig);
+    box.textContent = '';
+    box.appendChild(h('span', 'erun-pool-k', label));
+    var down = btn('erun-step', '\u2212', 'pool', 'One less');
+    down.setAttribute('data-pool', which);
+    down.setAttribute('data-d', '-1');
+    down.setAttribute('aria-label', 'One less: ' + label);
+    down.disabled = value <= 0;
+    var num = h('span', 'erun-pool-n', String(value));
+    var up = btn('erun-step', '+', 'pool', 'One more');
+    up.setAttribute('data-pool', which);
+    up.setAttribute('data-d', '1');
+    up.setAttribute('aria-label', 'One more: ' + label);
+    box.appendChild(down);
+    box.appendChild(num);
+    box.appendChild(up);
+    if (had) {
+      var again = box.querySelector('[data-d="' + had + '"]');
+      if (again && !again.disabled) again.focus({ preventScroll: true });
+    }
+  }
+
+  function drawSides(S) {
+    var run = S.run, el = S.el;
+    el.querySelector('.erun-name').textContent = run.name || 'Untitled encounter';
+    var done = roundDone(run);
+    var where = !run.side ? 'who goes first?' : done ? 'everyone has acted' : (run.side === 'heroes' ? 'heroes pick' : 'enemies pick');
+    el.querySelector('.erun-round').textContent = 'Round ' + run.round + ' \u00b7 ' + where;
+    var next = el.querySelector('[data-act="next-round"]');
+    next.hidden = !run.side;
+    next.classList.toggle('erun-go', done);
+    el.querySelector('.erun-first').hidden = !!run.side;
+    var live = run.lines.filter(function (l) { return !l.waiting; });
+    el.querySelector('.erun-empty').hidden = live.length > 0 || run.lines.length > 0;
+    var active = document.activeElement;
+    var inside = active && el.contains(active);
+    var keep = {};
+    live.forEach(function (l) { keep[l.id] = true; });
+    Object.keys(S.nodes).forEach(function (id) {
+      if (!keep[id]) { S.nodes[id].remove(); delete S.nodes[id]; }
+    });
+    ['heroes', 'enemies'].forEach(function (sd) {
+      var col = el.querySelector('.erun-side[data-side="' + sd + '"]');
+      var up = run.side === sd && !done;
+      col.classList.toggle('erun-up', up);
+      col.querySelector('.erun-pick-now').textContent = up ? 'their pick' : '';
+      if (sd === 'heroes') drawPool(col.querySelector('.erun-pool'), 'party', run.partyLabel || 'Pool', run.party);
+      else drawPool(col.querySelector('.erun-pool'), 'director', run.directorLabel || 'Pool', run.director);
+      var list = col.querySelector('.erun-order');
+      live.filter(function (l) { return sideOf(l) === sd; }).forEach(function (l, i) {
+        var node = S.nodes[l.id] || (S.nodes[l.id] = makeLine(S, l));
+        updateLine(S, node, l);
+        if (list.children[i] !== node) list.insertBefore(node, list.children[i] || null);
+      });
+    });
+    if (inside && active.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
+    drawWaiting(S);
+    var box = el.querySelector('.erun-endbox');
+    box.querySelector('[data-act="end"]').hidden = S.confirmEnd;
+    box.querySelector('.erun-confirm').hidden = !S.confirmEnd;
   }
 
   // ---------- A running scene ----------
@@ -700,6 +917,14 @@
     });
     if (inside && active.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
 
+    drawWaiting(S);
+    var box = el.querySelector('.erun-endbox');
+    box.querySelector('[data-act="end"]').hidden = S.confirmEnd;
+    box.querySelector('.erun-confirm').hidden = !S.confirmEnd;
+  }
+
+  function drawWaiting(S) {
+    var run = S.run, el = S.el;
     var waiting = run.lines.filter(function (l) { return l.waiting; });
     var wait = el.querySelector('.erun-wait');
     wait.hidden = !waiting.length;
@@ -714,20 +939,26 @@
       li.appendChild(b);
       ul.appendChild(li);
     });
-
-    var box = el.querySelector('.erun-endbox');
-    box.querySelector('[data-act="end"]').hidden = S.confirmEnd;
-    box.querySelector('.erun-confirm').hidden = !S.confirmEnd;
   }
 
   function makeLine(S, l) {
     var li = h('li', 'erun-line');
     li.setAttribute('data-line', l.id);
     var row = h('div', 'erun-row');
-    var init = numInput('erun-init', 'Initiative for ' + l.name, l.init);
-    init.setAttribute('data-f', 'init');
-    init.placeholder = '\u2013';
-    row.appendChild(init);
+    if (S.run.turns === 'sides') {
+      // The mark sits where initiative would: press it when the line has
+      // acted, like flipping its marker on the table.
+      var mark = h('button', 'erun-acted-btn');
+      mark.type = 'button';
+      mark.setAttribute('data-act', 'acted');
+      mark.setAttribute('aria-label', l.name + ' has acted');
+      row.appendChild(mark);
+    } else {
+      var init = numInput('erun-init', 'Initiative for ' + l.name, l.init);
+      init.setAttribute('data-f', 'init');
+      init.placeholder = '\u2013';
+      row.appendChild(init);
+    }
     // The boxes sit beside the name while they fit and wrap under it when
     // they don't, so a name is never squeezed to a few letters a line.
     var main = h('div', 'erun-main');
@@ -751,14 +982,21 @@
     var now = S.run.turn === l.id;
     li.classList.toggle('erun-now', now);
     if (now) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
-    setValue(li.querySelector('.erun-init'), l.init);
+    var initIn = li.querySelector('.erun-init');
+    if (initIn) setValue(initIn, l.init);
+    var mark = li.querySelector('.erun-acted-btn');
+    if (mark) {
+      mark.setAttribute('aria-pressed', l.acted ? 'true' : 'false');
+      mark.title = l.acted ? 'Acted this round. Press to take it back.' : 'Press when ' + l.name + ' has acted';
+    }
+    li.classList.toggle('erun-acted', !!l.acted);
 
     var who = li.querySelector('.erun-who');
     var fold = S.folds[l.id];
     // Rebuilt only when what it shows changes: a change event can redraw
     // while Tab is moving focus into it, and a replaced button drops focus.
     var drop = dropNote(S.leaves, l);
-    var sig = JSON.stringify([l.name, l.kind, l.entityId, l.hp.length, l.conds, !!fold, drop]);
+    var sig = JSON.stringify([l.name, l.kind, l.entityId, l.hp.length, l.conds, !!fold, drop, l.squad, l.villain, l.villainMax, l.squad ? squadLeft(l) : 0]);
     if (who.getAttribute('data-sig') !== sig) {
       who.setAttribute('data-sig', sig);
       drawWho(S, who, l, fold, drop);
@@ -783,7 +1021,13 @@
     } else {
       who.appendChild(h('b', 'erun-nm', l.name));
     }
-    if (l.hp.length > 1) who.appendChild(h('span', 'erun-x', '\u00d7' + l.hp.length));
+    if (l.squad) {
+      var left = squadLeft(l);
+      who.appendChild(h('span', 'erun-x', left === l.hp.length ? 'squad of ' + l.hp.length : left + ' of ' + l.hp.length + ' left'));
+    } else if (l.hp.length > 1) {
+      who.appendChild(h('span', 'erun-x', '\u00d7' + l.hp.length));
+    }
+    if (l.villainMax > 0) who.appendChild(villainMarks(l));
     if (drop) who.appendChild(h('span', 'erun-drop' + (drop.indexOf('No ') === 0 ? '' : ' erun-has'), drop));
     l.conds.forEach(function (c) {
       var chip = h('button', 'erun-cond', c);
@@ -796,9 +1040,30 @@
     });
   }
 
+  // villainMarks is a dot per villain action, filled once used; pressing a
+  // dot marks it, pressing a used one takes it back.
+  function villainMarks(l) {
+    var g = h('span', 'erun-va');
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', 'Villain actions used by ' + l.name);
+    g.appendChild(h('span', 'erun-va-k', 'Villain actions'));
+    for (var k = 1; k <= l.villainMax; k++) {
+      var used = k <= l.villain;
+      var b = h('button', 'erun-va-dot' + (used ? ' erun-used' : ''));
+      b.type = 'button';
+      b.setAttribute('data-act', 'va');
+      b.setAttribute('data-k', String(k));
+      b.setAttribute('aria-pressed', used ? 'true' : 'false');
+      b.setAttribute('aria-label', 'Villain action ' + k + (used ? ', used' : ''));
+      g.appendChild(b);
+    }
+    return g;
+  }
+
   // drawHP keeps the boxes while their number and shape hold, so a box the
   // DM is typing in is never replaced under them.
   function drawHP(box, l) {
+    if (l.squad) { drawSquadHP(box, l); return; }
     var shape = l.hp.length + ':' + (l.max !== null);
     if (box.getAttribute('data-shape') !== shape) {
       box.setAttribute('data-shape', shape);
@@ -819,6 +1084,26 @@
     });
     var of = box.querySelector('.erun-of');
     if (of) of.textContent = '/' + l.max;
+  }
+
+  // drawSquadHP is a squad's one shared box, out of every copy's Stamina.
+  function drawSquadHP(box, l) {
+    var full = squadFull(l);
+    var shape = 'squad:' + (full !== null);
+    if (box.getAttribute('data-shape') !== shape) {
+      box.setAttribute('data-shape', shape);
+      box.textContent = '';
+      var inp = numInput('erun-box erun-pool-box', l.name + ', the squad\u2019s Stamina', null);
+      inp.setAttribute('data-f', 'pool');
+      box.appendChild(inp);
+      if (full !== null) box.appendChild(h('span', 'erun-of'));
+    }
+    var b = box.querySelector('.erun-box');
+    setValue(b, squadNow(l));
+    b.placeholder = full === null ? 'HP' : String(full);
+    b.classList.toggle('erun-down', squadLeft(l) === 0);
+    var of = box.querySelector('.erun-of');
+    if (of) of.textContent = '/' + full;
   }
 
   function makeDetail(S, l) {
@@ -887,6 +1172,11 @@
       if (v !== undefined && v !== null && v === l.max) v = null;
       if (v !== undefined && v !== l.hp[i]) next = setHP(S.run, id, i, v);
       if (v === undefined) t.value = current(l, i) === null ? '' : String(current(l, i));
+    } else if (f === 'pool') {
+      v = parseNum(t.value, -LIM.hp, LIM.hp * LIM.creatures);
+      if (v !== undefined && v !== null && v === squadFull(l)) v = null;
+      if (v !== undefined && v !== l.pool) next = setSquadPool(S.run, id, v);
+      if (v === undefined) t.value = squadNow(l) === null ? '' : String(squadNow(l));
     } else if (f === 'max') {
       v = parseNum(t.value, 0, LIM.hp);
       if (v !== undefined && v !== l.max) next = setMax(S.run, id, v);
@@ -936,6 +1226,35 @@
     if (act === 'report-done') { S.report = null; draw(S); return; }
     if (!S.run) return;
     if (act === 'show') { show(S, b.getAttribute('data-id'), b); return; }
+    if (act === 'first') {
+      change(S, pickFirst(S.run, b.getAttribute('data-side')));
+      focusSel(S, '.erun-side.erun-up .erun-acted-btn');
+      return;
+    }
+    if (act === 'acted') {
+      var was = lineOf(S, id);
+      if (was) change(S, markActed(S.run, id, !was.acted));
+      return;
+    }
+    if (act === 'next-round') {
+      change(S, nextRound(S.run));
+      var grew = S.run.directorGrows && S.run.director !== null;
+      status(S, 'Round ' + S.run.round + '.' + (grew ? ' ' + (S.run.directorLabel || 'The pool') + ' is ' + S.run.director + '.' : ''));
+      focusSel(S, '.erun-side.erun-up .erun-acted-btn');
+      return;
+    }
+    if (act === 'pool') {
+      var which = b.getAttribute('data-pool'), cur = which === 'party' ? S.run.party : S.run.director;
+      if (cur !== null) change(S, setPool(S.run, which, cur + parseInt(b.getAttribute('data-d'), 10)));
+      return;
+    }
+    if (act === 'va') {
+      var k = b.getAttribute('data-k');
+      change(S, markVillain(S.run, id, parseInt(k, 10)));
+      var dot = S.nodes[id] && S.nodes[id].querySelector('[data-act="va"][data-k="' + k + '"]');
+      if (dot) dot.focus({ preventScroll: true });
+      return;
+    }
     if (act === 'next') {
       change(S, nextTurn(S.run));
       var now = S.nodes[S.run.turn];

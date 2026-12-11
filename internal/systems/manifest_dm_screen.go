@@ -23,7 +23,70 @@ type DMScreenDef struct {
 
 	// Conditions points at the reference entries the rules tab lists.
 	Conditions *DMScreenConditions `json:"conditions,omitempty"`
+
+	// Fight is how the Fight tab runs this game's rounds; nil keeps the
+	// typed-initiative list every system gets.
+	Fight *FightDef `json:"fight,omitempty"`
 }
+
+// Ways a fight takes turns.
+const (
+	// FightTurnsSides: the two sides take turns, one hero or creature group
+	// at a time, and each is marked when it has acted (Draw Steel).
+	FightTurnsSides = "sides"
+)
+
+// Where a fight pool starts and how it grows. The names are rules
+// Chronicle knows how to work out; the package picks among them.
+const (
+	// PoolStartHeroes starts the pool at the number of heroes.
+	PoolStartHeroes = "heroes"
+	// PoolStartAverage starts it at the heroes' average of a sheet field,
+	// rounded down (Draw Steel's Malice: the average Victories).
+	PoolStartAverage = "average"
+	// PoolGrowHeroesPlusRound adds the number of heroes plus the round
+	// number at the start of every round, the first included.
+	PoolGrowHeroesPlusRound = "heroes_plus_round"
+)
+
+// FightDef is a system's rules for the Fight tab. Chronicle can't know what
+// a game's rounds look like, so the package says how turns go, which pools
+// the two sides spend and which creature pages share one Stamina box.
+type FightDef struct {
+	// Turns is how the round goes: FightTurnsSides, or empty for initiative.
+	Turns string `json:"turns,omitempty"`
+	// DirectorPool is the Director's resource (Malice); PartyPool the
+	// heroes' shared one (hero tokens).
+	DirectorPool *FightPool `json:"director_pool,omitempty"`
+	PartyPool    *FightPool `json:"party_pool,omitempty"`
+	// CreatureStamina names the creature field that fills a box's full
+	// number when the fight starts.
+	CreatureStamina string `json:"creature_stamina,omitempty"`
+	// Organization names the creature field read for Squads and Villains.
+	Organization string `json:"organization,omitempty"`
+	// Squads are the organizations whose copies share one Stamina box.
+	Squads []string `json:"squads,omitempty"`
+	// Villains are the organizations that get VillainActions to mark used.
+	Villains       []string `json:"villains,omitempty"`
+	VillainActions int      `json:"villain_actions,omitempty"`
+}
+
+// FightPool is one side's resource in a fight.
+type FightPool struct {
+	Label string `json:"label"`
+	// Start is PoolStartHeroes, PoolStartAverage or empty for 0; StartField
+	// is the hero field PoolStartAverage averages.
+	Start      string `json:"start,omitempty"`
+	StartField string `json:"start_field,omitempty"`
+	// Grow is PoolGrowHeroesPlusRound or empty for no growth.
+	Grow string `json:"grow,omitempty"`
+}
+
+const (
+	maxFightOrgs           = 12
+	maxFightVillainActions = 9
+	maxFightLabel          = 40
+)
 
 // DMScreenMeter is one number (or current/max pair) read from a hero's
 // character-sheet fields.
@@ -99,6 +162,58 @@ func validateDMScreen(d *DMScreenDef) error {
 		if (c.Property == "") != (c.Value == "") {
 			return fmt.Errorf("conditions: property and value go together")
 		}
+	}
+	return validateFight(d.Fight)
+}
+
+// validateFight rejects fight rules the tab could not follow.
+func validateFight(f *FightDef) error {
+	if f == nil {
+		return nil
+	}
+	if f.Turns != "" && f.Turns != FightTurnsSides {
+		return fmt.Errorf("fight: turns must be %q or left out", FightTurnsSides)
+	}
+	for name, p := range map[string]*FightPool{"director_pool": f.DirectorPool, "party_pool": f.PartyPool} {
+		if p == nil {
+			continue
+		}
+		if p.Label == "" || len(p.Label) > maxFightLabel {
+			return fmt.Errorf("fight: %s needs a label of at most %d characters", name, maxFightLabel)
+		}
+		switch p.Start {
+		case "", PoolStartHeroes:
+			if p.StartField != "" {
+				return fmt.Errorf("fight: %s start_field goes only with start %q", name, PoolStartAverage)
+			}
+		case PoolStartAverage:
+			if !fieldKeyPattern.MatchString(p.StartField) {
+				return fmt.Errorf("fight: %s start_field must be a sheet field key", name)
+			}
+		default:
+			return fmt.Errorf("fight: %s start must be %q, %q or left out", name, PoolStartHeroes, PoolStartAverage)
+		}
+		if p.Grow != "" && p.Grow != PoolGrowHeroesPlusRound {
+			return fmt.Errorf("fight: %s grow must be %q or left out", name, PoolGrowHeroesPlusRound)
+		}
+	}
+	if f.CreatureStamina != "" && !fieldKeyPattern.MatchString(f.CreatureStamina) {
+		return fmt.Errorf("fight: creature_stamina must be a sheet field key")
+	}
+	if f.Organization != "" && !fieldKeyPattern.MatchString(f.Organization) {
+		return fmt.Errorf("fight: organization must be a sheet field key")
+	}
+	if (len(f.Squads) > 0 || len(f.Villains) > 0) && f.Organization == "" {
+		return fmt.Errorf("fight: squads and villains need an organization field")
+	}
+	if len(f.Squads) > maxFightOrgs || len(f.Villains) > maxFightOrgs {
+		return fmt.Errorf("fight: at most %d organizations each in squads and villains", maxFightOrgs)
+	}
+	if f.VillainActions < 0 || f.VillainActions > maxFightVillainActions {
+		return fmt.Errorf("fight: villain_actions must be between 0 and %d", maxFightVillainActions)
+	}
+	if (f.VillainActions > 0) != (len(f.Villains) > 0) {
+		return fmt.Errorf("fight: villains and villain_actions go together")
 	}
 	return nil
 }

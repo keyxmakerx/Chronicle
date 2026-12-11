@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,6 +30,10 @@ const (
 	MaxRound         = 9999
 	MinInit, MaxInit = -99, 999
 	MaxHitPoints     = 99999
+	// MaxPool bounds a fight pool (Malice, hero tokens).
+	MaxPool = 9999
+	// MaxPoolLabelChars bounds a pool's label.
+	MaxPoolLabelChars = 40
 	// MaxRunBodyBytes is well above the largest legal run.
 	MaxRunBodyBytes = 128 << 10
 )
@@ -47,7 +52,31 @@ type Run struct {
 	// its Shows are copied from the encounter when it starts.
 	Kind  string    `json:"kind,omitempty"`
 	Shows []RunShow `json:"shows,omitempty"`
+
+	// Turns is "sides" when the game's sides take turns (FightRules.Sides):
+	// there is no initiative, each line is marked Acted, and First is the
+	// side that goes first every round while Side is whose pick it is now.
+	// Empty Side is before the first round, while the DM says who goes
+	// first. Turns and the labels are copied from the rules at the start,
+	// and kept from the stored run on every save.
+	Turns string `json:"turns,omitempty"`
+	First string `json:"first,omitempty"`
+	Side  string `json:"side,omitempty"`
+	// Director and Party are the two sides' pools (Malice, hero tokens);
+	// nil when the game has none.
+	Director      *int   `json:"director,omitempty"`
+	DirectorLabel string `json:"directorLabel,omitempty"`
+	DirectorGrows bool   `json:"directorGrows,omitempty"`
+	Party         *int   `json:"party,omitempty"`
+	PartyLabel    string `json:"partyLabel,omitempty"`
 }
+
+// Turn modes and sides.
+const (
+	TurnsSides  = "sides"
+	SideHeroes  = "heroes"
+	SideEnemies = "enemies"
+)
 
 // RunShow is one row of a running scene and when it was last shown.
 type RunShow struct {
@@ -98,6 +127,19 @@ type RunLine struct {
 	// Waiting is a creature that starts "later": listed, but out of the
 	// turn order until the DM brings it in.
 	Waiting bool `json:"waiting"`
+	// Acted marks a line that has taken its turn this round, in a fight
+	// whose sides take turns.
+	Acted bool `json:"acted,omitempty"`
+	// Squad is a creature row whose copies share one Stamina box (Draw
+	// Steel's minions): Pool is that box, nil while full, and its full
+	// number is Max times the copies. HP is kept, one entry a copy, so the
+	// count stays what it was. Squad is kept from the stored run.
+	Squad bool `json:"squad,omitempty"`
+	Pool  *int `json:"pool,omitempty"`
+	// VillainMax is how many villain actions the creature has; Villain how
+	// many are used. VillainMax is kept from the stored run.
+	Villain    int `json:"villain,omitempty"`
+	VillainMax int `json:"villainMax,omitempty"`
 }
 
 // RunView is what the Fight tab receives. Run is nil when no fight is on;
@@ -178,7 +220,9 @@ func endedFight(run *Run) EndedFight {
 			continue
 		}
 		c := EndedCreature{EntityID: l.EntityID, Name: l.Name, Copies: len(l.HP)}
-		if !l.Waiting {
+		if l.Squad && !l.Waiting {
+			c.Down = squadDown(l)
+		} else if !l.Waiting {
 			for _, hp := range l.HP {
 				if hp == nil {
 					hp = l.Max
@@ -191,6 +235,27 @@ func endedFight(run *Run) EndedFight {
 		f.Creatures = append(f.Creatures, c)
 	}
 	return f
+}
+
+// squadDown is how many of a squad's copies its shared box has taken down:
+// every full copy's worth of Stamina lost is one minion gone. Without a full
+// number only an empty box says anything, and then they all are.
+func squadDown(l RunLine) int {
+	n := len(l.HP)
+	if l.Pool == nil {
+		return 0
+	}
+	if l.Max == nil || *l.Max <= 0 {
+		if *l.Pool <= 0 {
+			return n
+		}
+		return 0
+	}
+	if *l.Pool <= 0 {
+		return n
+	}
+	left := (*l.Pool + *l.Max - 1) / *l.Max
+	return max(0, n-left)
 }
 
 // RunSave is a save body: the whole run and the version it was read at.
@@ -248,6 +313,17 @@ func validateRun(in *Run) (*Run, error) {
 	if out.Turn != "" && !ids[out.Turn] {
 		return nil, errInvalid("the turn names a line that isn't in the fight")
 	}
+	for _, sd := range []string{out.First, out.Side} {
+		if sd != "" && sd != SideHeroes && sd != SideEnemies {
+			return nil, errInvalid("a side must be the heroes or the enemies")
+		}
+	}
+	if err := inRange("the director's pool", out.Director, 0, MaxPool); err != nil {
+		return nil, err
+	}
+	if err := inRange("the party's pool", out.Party, 0, MaxPool); err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -300,8 +376,17 @@ func validateLine(l RunLine) (RunLine, error) {
 		}
 	}
 	l.Conds = conds
+	if err := inRange("the squad's Stamina", l.Pool, -MaxHitPoints, MaxHitPoints*MaxCreatureCount); err != nil {
+		return RunLine{}, err
+	}
+	if l.Villain < 0 || l.Villain > MaxVillainActions {
+		return RunLine{}, errInvalid(fmt.Sprintf("villain actions used must be between 0 and %d", MaxVillainActions))
+	}
 	return l, nil
 }
+
+// MaxVillainActions bounds a creature's villain actions.
+const MaxVillainActions = 9
 
 // playedRows is the creature rows the fight plays: the version the recorded
 // results pick, or the base rows when none does.
@@ -336,7 +421,8 @@ func playedRows(e *Encounter) []Creature {
 }
 
 // newRun lays out a fight from an encounter: its heroes, then its creature
-// rows, each with a full hit point box per copy. "Later" rows wait.
+// rows, each with a full hit point box per copy. "Later" rows wait. With
+// rules it is laid out the game's way (applyRules).
 func newRun(e *Encounter) *Run {
 	r := &Run{EncounterID: e.ID, Name: e.Name, Round: 1, Lines: []RunLine{}}
 	if e.Kind == KindScene {
@@ -364,4 +450,154 @@ func newRun(e *Encounter) *Run {
 		r.Lines = r.Lines[:MaxRunLines]
 	}
 	return r
+}
+
+// fightFieldKeys is the page fields applyRules reads: the heroes' for the
+// pools, the creatures' for Stamina and organization.
+func fightFieldKeys(r *FightRules) (heroes, creatures []string) {
+	for _, p := range []*FightPool{r.Director, r.Party} {
+		if p != nil && p.AverageOf != "" && !slices.Contains(heroes, p.AverageOf) {
+			heroes = append(heroes, p.AverageOf)
+		}
+	}
+	for _, k := range []string{r.Stamina, r.Organization} {
+		if k != "" {
+			creatures = append(creatures, k)
+		}
+	}
+	return heroes, creatures
+}
+
+// applyRules lays a new fight out the way the game runs it: sides that take
+// turns, the two pools at their start (the first round's growth included,
+// since the fight opens on round 1), each creature's full Stamina from its
+// page, squads sharing one box, and villain actions to mark. fields is the
+// pages' fields by id (PageDirectory.Fields); a value that isn't a whole
+// number is left for the DM, never guessed.
+func applyRules(run *Run, r *FightRules, fields map[string]map[string]string) {
+	if r == nil || run.Kind == KindScene {
+		return
+	}
+	if r.Sides {
+		run.Turns = TurnsSides
+	}
+	heroes := 0
+	for _, l := range run.Lines {
+		if l.Kind == LineHero {
+			heroes++
+		}
+	}
+	pool := func(p *FightPool) *int {
+		n := 0
+		switch {
+		case p.StartHeroes:
+			n = heroes
+		case p.AverageOf != "":
+			n = averageOf(run, fields, p.AverageOf)
+		}
+		if p.GrowHeroesPlusRound {
+			n += heroes + run.Round
+		}
+		n = min(max(n, 0), MaxPool)
+		return &n
+	}
+	if p := r.Director; p != nil {
+		run.Director, run.DirectorLabel, run.DirectorGrows = pool(p), clipLabel(p.Label), p.GrowHeroesPlusRound
+	}
+	if p := r.Party; p != nil {
+		run.Party, run.PartyLabel = pool(p), clipLabel(p.Label)
+	}
+	for i, l := range run.Lines {
+		if l.Kind != LineCreature || l.EntityID == "" {
+			continue
+		}
+		f := fields[l.EntityID]
+		if n, ok := wholeNumber(f[r.Stamina]); ok && n >= 0 && n <= MaxHitPoints {
+			run.Lines[i].Max = &n
+		}
+		org := strings.ToLower(strings.TrimSpace(f[r.Organization]))
+		if org == "" {
+			continue
+		}
+		if slices.Contains(r.Squads, org) && len(l.HP) > 1 {
+			run.Lines[i].Squad = true
+		}
+		if slices.Contains(r.Villains, org) {
+			run.Lines[i].VillainMax = min(max(r.VillainActions, 0), MaxVillainActions)
+		}
+	}
+}
+
+// averageOf is the heroes' average of a field, rounded down, over the
+// heroes whose field is a whole number; 0 when none is.
+func averageOf(run *Run, fields map[string]map[string]string, key string) int {
+	sum, n := 0, 0
+	for _, l := range run.Lines {
+		if l.Kind != LineHero || l.EntityID == "" {
+			continue
+		}
+		if v, ok := wholeNumber(fields[l.EntityID][key]); ok && v >= 0 {
+			sum += v
+			n++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return sum / n
+}
+
+func wholeNumber(s string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	return n, err == nil
+}
+
+func clipLabel(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > MaxPoolLabelChars {
+		s = string(r[:MaxPoolLabelChars])
+	}
+	return s
+}
+
+// keepRules puts back what the game's rules decided when the fight started,
+// whatever a save says: how turns go, the pools' labels and whether they
+// exist, which lines are squads and how many villain actions each has. A
+// pool the fight never had stays absent, and a used count stays under the
+// line's villain actions.
+func keepRules(run, stored *Run) {
+	run.Turns, run.DirectorLabel, run.PartyLabel, run.DirectorGrows = stored.Turns, stored.DirectorLabel, stored.PartyLabel, stored.DirectorGrows
+	if stored.Director == nil {
+		run.Director = nil
+	} else if run.Director == nil {
+		run.Director = stored.Director
+	}
+	if stored.Party == nil {
+		run.Party = nil
+	} else if run.Party == nil {
+		run.Party = stored.Party
+	}
+	if run.Turns != TurnsSides {
+		run.First, run.Side = "", ""
+	}
+	type kept struct {
+		squad bool
+		vmax  int
+	}
+	byID := make(map[string]kept, len(stored.Lines))
+	for _, l := range stored.Lines {
+		byID[l.ID] = kept{l.Squad, l.VillainMax}
+	}
+	for i := range run.Lines {
+		k := byID[run.Lines[i].ID]
+		l := &run.Lines[i]
+		l.Squad, l.VillainMax = k.squad, k.vmax
+		if !l.Squad {
+			l.Pool = nil
+		}
+		l.Villain = min(l.Villain, l.VillainMax)
+		if run.Turns != TurnsSides {
+			l.Acted = false
+		}
+	}
 }
