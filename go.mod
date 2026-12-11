@@ -1,6 +1,6 @@
 module github.com/keyxmakerx/chronicle
 
-go 1.27.5
+go 1.27.1
 
 require (
 	github.com/JohannesKaufmann/html-to-markdown v1.6.0
