@@ -14,7 +14,7 @@
   var LOOKS = ['matter', 'light', 'sigil'];
 
   var FS = FX.NOISE + [
-    'uniform sampler2D tokA,tokB;uniform float hasTok,t,look,el,flash,hurt,lift,uCone,uRing,uBurst;uniform vec2 res,A,B,shake,uGather,uSigil,uBolt,uBeam,uAura,BP,AP;',
+    'uniform sampler2D tokA,tokB;uniform float hasTok,t,look,el,flash,hurt,lift,uCone,uRing,uBurst,uCharge;uniform vec2 res,A,B,shake,uGather,uSigil,uBolt,uBeam,uAura,BP,AP;',
     'const float PI=3.14159265,TAU=6.2831853,R=.085;',
     'vec3 em=vec3(0.),gl=vec3(0.),gem=vec3(0.);float ab=0.,mk=0.,rime=0.;',
     'float eout(float x){x=clamp(x,0.,1.);return 1.-(1.-x)*(1.-x)*(1.-x);}',
@@ -110,12 +110,18 @@
     '  float pa=PI*.5+max(1.-k*1.15,0.)*TAU;vec2 pen=A+RS*vec2(cos(pa),sin(pa));float pk=step(k*1.15,1.)*step(.01,k);',
     '  sig=ec*(s*keep*(1.2+fl*3.)+s*burn*gone*3.)+mix(ec,vec3(1.),.5)*(exp(-dot(p-pen,p-pen)/.00003)*2.5+exp(-dot(p-pen,p-pen)/.0008)*.3)*pk;gl+=ec*exp(-r*r/(RS*RS*1.6))*(k*.25+fl*1.4)*(1.-gone);}',
 
-    // Bolt: a shot from caster to target on a shallow arc, with a trail.
+    // Charge: the bolt's head swells at the caster's hand before it is thrown,
+    // so the shot reads as made, then let go.
+    ' if(uCharge>=0.&&e!=2){float k=uCharge;vec2 d=normalize(B-A);vec2 hq=p-(A+d*R*1.15);float sz=.00012+.0011*k*k;',
+    '  float hd=exp(-dot(hq,hq)/sz)*(.5+1.1*k)*smoothstep(0.,.25,k);put(hd,hq*16.+vec2(sin(t*5.),cos(t*4.))*.8,k*.6,1.);gl+=ec*exp(-dot(hq,hq)*90.)*.35*k;}',
+
+    // Bolt: a straight shot from caster to target, with a trail; it speeds up
+    // as it goes rather than easing in to land.
     ' if(uBolt.y>0.){float k=uBolt.x;vec2 v=B-A;float len=length(v);vec2 d=v/len,n=vec2(-d.y,d.x);',
-    '  float s=dot(p-A,d)/len,off=dot(p-A,n),ek=k*k*(3.-2.*k)*.35+k*.65;float arc=.09*sin(clamp(s,0.,1.)*PI);',
-    '  vec2 H=A+v*ek+n*.09*sin(ek*PI);vec2 hq=p-H;',
+    '  float s=dot(p-A,d)/len,off=dot(p-A,n),ek=mix(R*1.15/len,1.,k*.7+k*k*.3);float arc=0.;',
+    '  vec2 H=A+v*ek;vec2 hq=p-H;',
     '  if(e==2){float bl=bolt(p,A+d*R*1.1,B-d*R*1.05,ek,floor(t*14.));em+=(vec3(1.,.98,.95)*.9+vec3(.5,.6,1.)*.6)*bl*smoothstep(1.,.97,k)*1.;gl+=vec3(.45,.5,1.)*min(bl,1.5)*.12;}',
-    '  else{float tail=smoothstep(ek-.42,ek,s)*step(s,ek)*step(.0,s);float w=.02+.012*(ek-s)*4.;',
+    '  else{float tail=smoothstep(ek-.42,ek,s)*step(s,ek)*step(R*1.1/len,s);float w=.02+.012*(ek-s)*4.;',
     '   float tr=exp(-pow((off-arc)/w,2.))*tail*(.65+.6*rough()*(fbm3(vec2(s*30.-t*9.,off*40.))));',
     '   float hd=exp(-dot(hq,hq)/(e==1?.0009:.0012))*1.6;if(e==1){vec2 hl=vec2(dot(hq,d),dot(hq,n));hd=exp(-(hl.x*hl.x/.0016+hl.y*hl.y/.00016))*1.7;}',
     '   put(tr+hd,(p-H)*16.-d*t*7.,k,1.);gl+=ec*exp(-dot(hq,hq)*55.)*.5;}}',
@@ -171,8 +177,10 @@
   // after the sigil is written. Each note is one thing that happens.
   function score(shape, sigil) {
     var g = sigil ? 0.78 : 0.34, n = [];
+    if (shape === 'bolt' && !sigil) g = 0.52;
     if (sigil) n.push({ at: 0, for: 0.62, do: 'sigil' }, { at: 0.62, for: 1.2, do: 'release' });
     else n.push({ at: 0, for: g, do: 'gather' });
+    if (shape === 'bolt') n.push({ at: g - 0.36, for: 0.36, do: 'charge' });
     if (shape === 'bolt') n.push({ at: g, for: 0.4, do: 'bolt' }, { at: g + 0.4, for: 2, do: 'burst', on: 'B' }, { at: g + 0.4, do: 'hold', for: 0.05 },
       { at: g + 0.4, do: 'shake', amount: 0.55 }, { at: g + 0.4, do: 'hit', amount: 0.8 });
     else if (shape === 'beam') n.push({ at: g, for: 1.15, do: 'beam' }, { at: g + 0.12, do: 'hit', amount: 0.5 }, { at: g + 0.12, do: 'shake', amount: 0.2 }, { at: g + 0.6, do: 'hit', amount: 0.5 });
@@ -226,12 +234,13 @@
   SpellStage.prototype.frame = function (t, dt) {
     dt = Math.min(dt || 1 / 60, 0.05); this.now = t;
     if (t >= this.nextAt) { if (this.mix) this.look = this.n % 3; var c = this.reel[this.n++ % this.reel.length]; this.cast(c[0], c[1]); this.nextAt = Math.max(this.nextAt + this.slot, t); }
-    var u = { uGather: [0, 0], uSigil: [-1, -1], uBolt: [0, 0], uBeam: [0, 0], uCone: -1, uRing: -1, uBurst: -1, uAura: [-1, 1] }, lift = 0;
+    var u = { uGather: [0, 0], uSigil: [-1, -1], uBolt: [0, 0], uBeam: [0, 0], uCone: -1, uRing: -1, uBurst: -1, uCharge: -1, uAura: [-1, 1] }, lift = 0;
     this.player.step(dt).forEach(function (x) {
       var d = x.note.do, k = x.k, a = x.age;
       if (d === 'gather') { u.uGather = [k, 1]; lift = Math.max(lift, k * 0.5); }
       else if (d === 'sigil') { u.uSigil = [k, u.uSigil[1]]; lift = Math.max(lift, k * 0.4); }
       else if (d === 'release') u.uSigil = [1, a];
+      else if (d === 'charge') u.uCharge = k;
       else if (d === 'bolt') u.uBolt = [k, k < 1 ? 1 : 0];
       else if (d === 'beam') u.uBeam = [Math.min(1, a / 0.12), 1 - Math.max(0, (a - 0.85) / 0.3)];
       else if (d === 'cone') u.uCone = a;
