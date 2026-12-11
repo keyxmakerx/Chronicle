@@ -75,7 +75,9 @@ func (v *View) Sections() []SectionView {
 	if n := len(v.Conditions); n > 0 {
 		out = append(out, SectionView{ID: "rules", Title: "Rules", Icon: "book", Summary: plural(n, "condition", "conditions")})
 	}
-	out = append(out, traySection)
+	if !v.Framed {
+		out = append(out, traySection)
+	}
 	reveal := SectionView{ID: "reveal", Title: "Reveal", Icon: "eye", Summary: "Nothing hidden"}
 	if n := len(v.Hidden); n > 0 {
 		reveal.Summary = plural(n, "character", "characters") + " hidden"

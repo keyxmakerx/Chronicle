@@ -139,6 +139,11 @@
       var defOpen = idList('data-dms-default-open', DEFAULT_OPEN);
       var defLines = idList('data-dms-default-lines', DEFAULT_LINES);
 
+      // Filling an outside app's frame (the Foundry window): the screen is the
+      // whole page there, so it never tucks, has no tab or leaves to drag out
+      // over a page that is not there, and keeps no account layouts.
+      var EMBED = el.hasAttribute('data-dms-embed');
+
       var cid = (url.match(/\/campaigns\/([^/]+)\//) || [])[1] || '';
       var OUT_KEY = PREFIX + 'out.' + cid;
       var OPEN_KEY = PREFIX + 'open.' + cid;
@@ -155,7 +160,7 @@
       var savedLines = readJSON(LINES_KEY, defLines);
       var st = {
         lines: Array.isArray(savedLines) ? savedLines.filter(function (x) { return typeof x === 'string'; }) : defLines.slice(),
-        out: readJSON(OUT_KEY, false) === true,
+        out: EMBED || readJSON(OUT_KEY, false) === true,
         open: Array.isArray(savedOpen) ? savedOpen.filter(function (s) { return typeof s === 'string'; }) : defOpen.slice(),
         leaves: cleanLeaves(readJSON(LEAVES_KEY, [])),
         folded: cleanIds(readJSON(FOLDED_KEY, [])),
@@ -486,6 +491,7 @@
 
       // How many leaves fit to the left of the dock without leaving the window.
       function leafRoom() {
+        if (EMBED) return 0;
         var dockW = st.dock ? st.dock.offsetWidth || 320 : 320;
         return Math.max(0, Math.min(MAX_LEAVES, Math.floor((window.innerWidth - dockW - 16) / LEAF_W)));
       }
@@ -760,7 +766,7 @@
       // the pointer travels.
 
       function dragDown(e) {
-        if (e.button !== 0 || phone() || st.drag) return;
+        if (EMBED || e.button !== 0 || phone() || st.drag) return;
         var ic = e.target.closest('.dms-rail [data-dms-open]');
         if (ic) {
           st.drag = { kind: 'sec', id: ic.getAttribute('data-dms-open'), x: e.clientX, y: e.clientY, live: false, p: 0 };
@@ -1073,6 +1079,7 @@
       // refocus asks a driver with no button here (the Table) to take focus
       // back, since a narrow window draws no tab to land on.
       function setDocked(on, refocus) {
+        if (EMBED) return;
         document.documentElement.classList.toggle('dms-docked', on);
         if (toggleBtn) toggleBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
         el.dispatchEvent(new CustomEvent('dms:docked', { detail: { out: on, refocus: !!refocus } }));
@@ -1100,7 +1107,7 @@
       }
 
       function tuck(focus) {
-        if (!st.dock || st.dock.hidden) return;
+        if (EMBED || !st.dock || st.dock.hidden) return;
         saveNote();
         var had = st.dock.contains(document.activeElement);
         st.out = false;
@@ -1569,7 +1576,8 @@
       };
 
       build();
-      if (Chronicle.dmsArrange) {
+      if (EMBED) document.documentElement.classList.add('dms-embedded');
+      if (Chronicle.dmsArrange && !EMBED) {
         ar = Chronicle.dmsArrange({
           st: st, dock: st.dock, cid: cid, screen: el.getAttribute('data-screen') || 'dm',
           // The account copy's local cache sits beside the dock's other keys.
@@ -1580,7 +1588,11 @@
         });
       }
       setDocked(false);
-      if (st.out) {
+      if (EMBED) {
+        st.dock.hidden = false;
+        paintTab();
+        ensure(true);
+      } else if (st.out) {
         // Out last time: back out at once, without the slide, on a wide
         // window. A narrow window starts tucked so the page is readable.
         if (narrow()) { st.out = false; paintTab(); if (!LAZY) ensure(false); }
@@ -1619,7 +1631,7 @@
       if (window.Chronicle && Chronicle.destroyWidget) st.dock.querySelectorAll('[data-widget]').forEach(Chronicle.destroyWidget);
       st.dock.remove();
       if (st.tab) st.tab.remove();
-      document.documentElement.classList.remove('dms-docked');
+      document.documentElement.classList.remove('dms-docked', 'dms-embedded');
     }
   });
 })();

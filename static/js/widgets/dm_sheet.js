@@ -75,6 +75,9 @@
     if (!btn || cur) return;
     var url = btn.getAttribute('data-sheet-url');
     if (!url) return;
+    // In an outside app's frame there is no site page to lay a sheet over;
+    // the page itself opens on the site in a new tab.
+    if (C.embed) { C.go(url.replace(/\/sheet$/, '')); return; }
 
     var sheet = build();
     var panel = sheet.querySelector('.dms-sheet-p');

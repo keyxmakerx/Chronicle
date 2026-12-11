@@ -7229,7 +7229,15 @@ func (a *App) RegisterRoutes() {
 	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
 	heroStart.svc = dmScreenSvc
-	dmscreen.RegisterRoutes(e, dmscreen.NewHandler(dmScreenSvc), campaignService, authService)
+	dmScreenHandler := dmscreen.NewHandler(dmScreenSvc)
+	dmscreen.RegisterRoutes(e, dmScreenHandler, campaignService, authService)
+	// The Foundry window's docked screen: the same screens over the notes
+	// grant, each route at its site gate, only while the plugin is healthy and
+	// only through the Sync API switch (notesApp's gate).
+	if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+		dmscreen.RegisterAppRoutes(notesApp, dmScreenHandler)
+		campaigns.RegisterPlayerGroupRoutes(notesApp, campaignHandler)
+	}
 	// Each person's screen layouts and style follow them between devices.
 	// With the plugin degraded they stay in the browser alone.
 	var screenPrefs dmscreen.PrefsRepository

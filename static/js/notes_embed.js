@@ -1,12 +1,13 @@
 /**
- * notes_embed.js -- the Journal or Jot notes, or the calendar, inside an
- * outside app's frame (the Foundry notebook, jot and calendar windows).
+ * notes_embed.js -- the Journal or Jot notes, the calendar, or the docked
+ * screen, inside an outside app's frame (the Foundry notebook, jot, calendar
+ * and screen windows).
  *
  * The frame has no Chronicle sign-in. Its parent window (only an allowed
  * origin can frame this page) hands it the player's notes grant; from then
  * on Chronicle.apiFetch sends campaign requests to the grant's routes with
  * that token, and the frame fetches and mounts the same Journal or Jot
- * notes (or calendar) the site shows.
+ * notes (or calendar, or screen) the site shows.
  *
  * Messages, all {type: ...}:
  *   frame -> parent  chronicle:embed-ready     {mode}      ready for a token
@@ -35,6 +36,31 @@
 
   // The frame sits in Foundry's dark windows.
   document.documentElement.classList.add('dark');
+
+  // The screen's own htmx requests (a time step, a refetch after a level-up)
+  // name site paths and carry no cookie here, so they go to the grant's routes
+  // with the token, as Chronicle.apiFetch does for everything else.
+  if (mode === 'screen') {
+    document.body.addEventListener('htmx:configRequest', function (e) {
+      var d = e.detail;
+      if (!Chronicle.embed || !d || typeof d.path !== 'string' || d.path.indexOf('/campaigns/') !== 0) return;
+      d.path = '/api/notes-app' + d.path;
+      d.headers['Authorization'] = 'Bearer ' + Chronicle.embed.token;
+    });
+    document.body.addEventListener('htmx:responseError', function (e) {
+      var xhr = e.detail && e.detail.xhr;
+      if (xhr && xhr.status === 401) tell({ type: 'chronicle:grant-rejected' });
+    });
+    // The screen fetches for itself, so a grant that stopped working is
+    // noticed on any of its calls, not only the first.
+    var plainFetch = Chronicle.apiFetch;
+    Chronicle.apiFetch = function () {
+      return plainFetch.apply(this, arguments).then(function (res) {
+        if (res.status === 401 && Chronicle.embed) tell({ type: 'chronicle:grant-rejected' });
+        return res;
+      });
+    };
+  }
 
   function tell(msg) {
     try { window.parent.postMessage(msg, '*'); } catch (e) { /* parent gone */ }
@@ -158,7 +184,7 @@
     if (mode === 'jots' && entityId) q += '&entity=' + encodeURIComponent(entityId);
     // The calendar window shows the calendar plugin's own page over the
     // same grant; the notes modes show the notes fragment.
-    var path = mode === 'calendar' ? '/calendars/embed' : '/notes/embed' + q;
+    var path = mode === 'calendar' ? '/calendars/embed' : mode === 'screen' ? '/screen/embed' : '/notes/embed' + q;
     Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + path, {
       headers: { Accept: 'text/html' }
     }).then(function (res) {
@@ -167,10 +193,12 @@
           if (seq !== loading) return;
           var msg = '';
           try { msg = JSON.parse(t).message || ''; } catch (e) { /* not JSON */ }
-          if (res.status === 401) tell({ type: 'chronicle:grant-rejected' });
+          if (res.status === 401 && mode !== 'screen') tell({ type: 'chronicle:grant-rejected' });
           say(msg || (mode === 'calendar'
             ? 'Chronicle turned this window away. Close it and open the calendar again to reconnect.'
-            : 'Chronicle turned this window away. Reconnect from the notebook button.'));
+            : mode === 'screen'
+              ? 'Chronicle turned this window away. Close it and open the screen again to reconnect.'
+              : 'Chronicle turned this window away. Reconnect from the notebook button.'));
         });
       }
       if (!res.ok) throw new Error('embed ' + res.status);
