@@ -5374,8 +5374,8 @@ func (a *App) RegisterRoutes() {
 		URL: func(campaignID, entityID string) string {
 			return "/campaigns/" + campaignID + "/armory/characters/" + entityID + "/panel"
 		},
-		// The panel answers empty to anyone who can't act for the hero
-		// (the stash service's canAct: Scribe and up, else the actor rule).
+		// The panel answers empty to anyone who can't act for the hero (the
+		// stash service's canAct). A Scribe is already on a page they can see.
 		Draws: func(ctx context.Context, campaignID, entityID, userID string, role int) bool {
 			if role >= int(campaigns.RoleScribe) {
 				return true
