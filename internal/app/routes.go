@@ -7174,7 +7174,10 @@ func (a *App) RegisterRoutes() {
 	// A ready level-up reaches its player's open tabs; the bus is bound below
 	// with the other live publishers.
 	levelUpLive := &levelUpLivePublisher{}
+	// The respite reaches Crafting and Homebrew, wired further down.
+	dmRespite := &dmRespiteAdapter{entities: entityService}
 	dmSources := dmscreen.Sources{
+		Respite:  dmRespite,
 		Downtime: &dmDowntimeAdapter{stash: stashSvc, addons: addonService},
 		Notes:    &dmNotesAdapter{notes: noteSvc, members: campaignService},
 		Requests: &dmRequestsAdapter{stash: stashSvc, addons: addonService},
@@ -7675,6 +7678,7 @@ func (a *App) RegisterRoutes() {
 		registerCraftingBlock(blockRegistry, craftingSvc)
 		registerCraftingItemBlock(blockRegistry)
 		craftingWorkshop = craftingSvc
+		dmRespite.crafting, dmRespite.craftingOn = craftingSvc, craftingOn
 		exportSvc.SetRecipeExporter(&recipeExportAdapter{svc: craftingSvc})
 		exportSvc.SetRecipeImporter(&recipeImportAdapter{svc: craftingSvc})
 		craftingListener = &craftingRespiteListener{svc: craftingSvc, enabled: craftingOn}
@@ -7818,6 +7822,7 @@ func (a *App) RegisterRoutes() {
 		// the kind is unknown and the Store refuses it.
 		designKinds.Register(homebrewRecipeKind, homebrewStoreKind{svc: homebrewSvc, members: campaignService})
 		craftingRespites.homebrew = homebrewSvc
+		dmRespite.homebrew = homebrewSvc
 		craftingRolls.bindHomebrew(homebrewSvc)
 		decksStory.bindHomebrew(homebrewSvc)
 		cardRules.bind(homebrewSvc)
@@ -8151,7 +8156,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "page-editor", Scripts: []string{"/static/js/widgets/page_editor.js"}},
 	{Name: "page-tabs", Scripts: []string{"/static/js/widgets/page_tabs.js"}},
 	{Name: "era-pages", Scripts: []string{"/static/js/widgets/era_pages.js"}},
-	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_levelup.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
+	{Name: "dm-screen", Scripts: []string{"/static/js/widgets/dm_sheet.js", "/static/js/widgets/dm_levelup.js", "/static/js/widgets/dm_respite.js", "/static/js/widgets/dm_layout.js", "/static/js/widgets/dm_arrange.js", "/static/js/widgets/dm_screen.js"}},
 	{Name: "level-up-story", Scripts: []string{"/static/js/widgets/level_up_story.js"}},
 	{Name: "store", Scripts: []string{"/static/js/widgets/store.js"}},
 	{Name: "tile", Scripts: []string{"/static/js/widgets/tile.js"}},

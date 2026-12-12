@@ -102,7 +102,91 @@ func (a *encountersPageAdapter) PickerTypes(ctx context.Context, campaignID stri
 		Heroes:     heroes,
 		Creatures:  unionIDs(creatures, npcs),
 		StatBlocks: a.statBlocks(ctx, campaignID, creatures, npcs),
+		Fight:      a.fightRules(ctx, campaignID),
 	}, nil
+}
+
+// fightRules copies the enabled game system's Fight tab rules into the
+// encounters plugin's own type; nil without a system or without rules.
+func (a *encountersPageAdapter) fightRules(ctx context.Context, campaignID string) *encounters.FightRules {
+	if a.sys == nil {
+		return nil
+	}
+	active := a.sys.EnabledSystem(ctx, campaignID)
+	if active == nil || active.Info() == nil || active.Info().DMScreen == nil {
+		return nil
+	}
+	award := ""
+	if aw := active.Info().DMScreen.Award; aw != nil {
+		award = aw.Label
+	}
+	f := active.Info().DMScreen.Fight
+	if f == nil {
+		if award == "" {
+			return nil
+		}
+		return &encounters.FightRules{Award: award}
+	}
+	pool := func(p *systems.FightPool) *encounters.FightPool {
+		if p == nil {
+			return nil
+		}
+		out := &encounters.FightPool{Label: p.Label, StartHeroes: p.Start == systems.PoolStartHeroes, GrowHeroesPlusRound: p.Grow == systems.PoolGrowHeroesPlusRound}
+		if p.Start == systems.PoolStartAverage {
+			out.AverageOf = p.StartField
+		}
+		return out
+	}
+	return &encounters.FightRules{
+		Sides:    f.Turns == systems.FightTurnsSides,
+		Director: pool(f.DirectorPool), Party: pool(f.PartyPool),
+		Stamina: f.CreatureStamina, Organization: f.Organization,
+		Squads: lowerAll(f.Squads), Villains: lowerAll(f.Villains), VillainActions: f.VillainActions,
+		Award: award,
+	}
+}
+
+// lowerAll lower-cases and trims organization names, the way the tab
+// compares a creature's own organization.
+func lowerAll(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		out = append(out, strings.ToLower(strings.TrimSpace(s)))
+	}
+	return out
+}
+
+// Fields reads page fields for a fight's start: only pages of the campaign
+// the viewer may see (Names), each read whole and its named fields turned
+// to text (fieldText). A fight holds at most MaxRunLines pages, so one read a page is
+// bounded.
+func (a *encountersPageAdapter) Fields(ctx context.Context, campaignID string, ids, keys []string, v encounters.Viewer) (map[string]map[string]string, error) {
+	out := map[string]map[string]string{}
+	if len(ids) == 0 || len(keys) == 0 {
+		return out, nil
+	}
+	if len(ids) > encounters.MaxRunLines {
+		ids = ids[:encounters.MaxRunLines]
+	}
+	visible, err := a.Names(ctx, campaignID, ids, v)
+	if err != nil {
+		return nil, err
+	}
+	for id := range visible {
+		e, err := a.svc.GetByID(ctx, id)
+		if err != nil || e == nil || e.CampaignID != campaignID {
+			continue
+		}
+		for _, k := range keys {
+			if s := strings.TrimSpace(fieldText(e.FieldsData[k])); s != "" {
+				if out[id] == nil {
+					out[id] = map[string]string{}
+				}
+				out[id][k] = s
+			}
+		}
+	}
+	return out, nil
 }
 
 // Heroes walks every page of typeIDs the viewer may see, a page of results
