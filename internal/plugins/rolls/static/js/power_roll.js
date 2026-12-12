@@ -8,6 +8,10 @@
  *   edgePreview(roll, rules)       the tier a bane turned into an edge would give
  *   describe(offer)                the words the offer line says for one card
  *   lowerDie(dice)                 the die a reroll starts on
+ *   breakdown(roll, rules)         the sum part by part, and why the tier is what it is
+ *   nearMiss(b, rules)             how far a breakdown fell short of the next tier
+ *   scale(b, rules)                the tier bar: three bands and where the total sits
+ *   sumWords(b, n)                 "8 + 4 + 2 Might + 2 edge", with the first n parts
  *
  * The server rolls the dice and keeps the formula and label; the tier is worked
  * out here from those, so every viewer of the log reads the same one. One net
@@ -139,5 +143,75 @@
     return at;
   }
 
-  W.Chronicle.powerRoll = { bendOffers: bendOffers, edgePreview: edgePreview, describe: describe, lowerDie: lowerDie, parse: parse, BEND_WINDOW_MS: BEND_WINDOW_MS, net: net, plan: plan, read: read, tierOf: tierOf, headline: headline, WORDS: WORDS, PLAIN: PLAIN };
+  function stepOf(n) { return n >= 2 ? 1 : n <= -2 ? -1 : 0; }
+
+  // breakdown: a power roll's sum as the reveal and the details show it, or
+  // null when the stored numbers don't add up (a roll reported from elsewhere).
+  // plan folded a single edge or bane into the bonus, so the characteristic's
+  // own number is the bonus less what that edge or bane added. A double edge
+  // or bane adds nothing; moved is the tier step it made. top is a natural 19
+  // or 20, which is the top tier whatever the bonus.
+  function breakdown(r, rules) {
+    var rd = read(r, rules);
+    if (!rd || r.modifier == null || !isFinite(Number(r.modifier))) return null;
+    var mod = Math.trunc(Number(r.modifier)), nat = sumOf(r.dice);
+    if (nat + mod !== rd.total) return null;
+    var p = parse(r.label), add = bonusOf(rules, p.net), own = mod - add;
+    var plain = p.name === PLAIN, parts = [];
+    if (!plain || own) parts.push({ value: own, word: plain ? '' : p.name });
+    if (add) parts.push({ value: add, word: WORDS[p.net] });
+    var base = baseTier(rd.total, rules.tiers), top = r.dice.length === 2 && nat >= 19;
+    return {
+      dice: r.dice.map(function (d) { return Math.trunc(Number(d.value) || 0); }),
+      natural: nat, parts: parts, total: rd.total, tier: rd.tier, base: base, crit: rd.crit,
+      net: p.net, top: top, moved: top ? 0 : rd.tier - base
+    };
+  }
+
+  // nearMiss: { short, tier } when one or two more would have reached a
+  // higher tier, else null. The step a double edge or bane makes applies to
+  // the higher total too.
+  function nearMiss(b, rules) {
+    if (!b || b.top || b.tier >= 3 || b.base >= 3) return null;
+    var short = rules.tiers[b.base - 1] + 1 - b.total;
+    if (short < 1 || short > 2) return null;
+    var next = Math.max(1, Math.min(3, b.base + 1 + stepOf(b.net)));
+    return next > b.tier ? { short: short, tier: next } : null;
+  }
+
+  // scale: the tier bar from the system's breaks. Each band's share is the
+  // totals it covers between the lowest and highest the dice alone can make
+  // (at least three each, so a band is never a sliver); at is where the total
+  // sits, 0 to 1, held inside the bar.
+  function scale(b, rules) {
+    // read only accepts d10s, so the dice alone make lo to ten times lo.
+    var t = rules.tiers, lo = b.dice.length, hi = lo * 10;
+    var w = [Math.max(3, t[0] - lo + 1), Math.max(3, t[1] - t[0]), Math.max(3, hi - t[1])];
+    var all = w[0] + w[1] + w[2];
+    var labels = ['Tier 1 · ' + t[0] + ' or less', 'Tier 2 · ' + (t[0] + 1) + '–' + t[1], 'Tier 3 · ' + (t[1] + 1) + '+'];
+    var at = (b.total - lo + 0.5) / all;
+    return {
+      bands: labels.map(function (l, k) { return { tier: k + 1, label: l, share: w[k] / all }; }),
+      at: at < 0.01 ? 0.01 : at > 0.99 ? 0.99 : at
+    };
+  }
+
+  // signed: "+2", "−1" (a real minus sign).
+  function signed(v) { return (v < 0 ? '−' : '+') + Math.abs(v); }
+
+  // partWord: one added part as its chip reads, "+2 Might", "−2 bane", "+3".
+  function partWord(p) { return signed(p.value) + (p.word ? ' ' + p.word : ''); }
+
+  // sumWords: the dice and the first n parts, "8 + 4 + 2 Might + 2 edge".
+  function sumWords(b, n) {
+    var s = b.dice.join(' + ');
+    var k = n == null ? b.parts.length : Math.min(n, b.parts.length);
+    for (var i = 0; i < k; i++) {
+      var v = b.parts[i].value;
+      s += (v < 0 ? ' − ' : ' + ') + Math.abs(v) + (b.parts[i].word ? ' ' + b.parts[i].word : '');
+    }
+    return s;
+  }
+
+  W.Chronicle.powerRoll = { breakdown: breakdown, nearMiss: nearMiss, scale: scale, sumWords: sumWords, partWord: partWord, bendOffers: bendOffers, edgePreview: edgePreview, describe: describe, lowerDie: lowerDie, parse: parse, BEND_WINDOW_MS: BEND_WINDOW_MS, net: net, plan: plan, read: read, tierOf: tierOf, headline: headline, WORDS: WORDS, PLAIN: PLAIN };
 })();
