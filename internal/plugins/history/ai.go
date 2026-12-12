@@ -19,7 +19,14 @@ type AI struct {
 	// member reports whether someone is still a member at player role or
 	// above, as the page's guard requires; nil skips the check.
 	member func(ctx context.Context, campaignID, userID string) (bool, error)
+	// members lists who the Director team can give the history to, as the
+	// page's access form does; nil refuses every access row.
+	members MemberSource
 }
+
+// SetMembers gives the access block the same member list the History page's
+// access form offers.
+func (a *AI) SetMembers(m MemberSource) { a.members = m }
 
 // SetMember adds the page guard's membership check to a granted member's read.
 func (a *AI) SetMember(member func(ctx context.Context, campaignID, userID string) (bool, error)) {
