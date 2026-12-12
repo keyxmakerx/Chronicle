@@ -163,6 +163,12 @@ func (a *bestiaryEntityCreatorAdapter) CreateFromStatblock(ctx context.Context, 
 		// case is a decision of its own: hidden, whatever the category says.
 		PrivacyChosen: unreadable,
 	}
+	// A Scribe's new page is open to players, as on every other create path
+	// (ADR-070): only the owner and Co-DMs make hidden pages. A failed lookup
+	// leaves the hidden default alone.
+	if a.isPlainMember(ctx, campaignID, userID) {
+		input.IsPrivate, input.PrivacyChosen = false, true
+	}
 	ent, err := a.svc.Create(ctx, campaignID, userID, input)
 	if err != nil {
 		return "", err
@@ -345,6 +351,20 @@ func (a *bestiaryEntityCreatorAdapter) defaultPrivate(ctx context.Context, campa
 		return true, true
 	}
 	return campaign.ParseSettings().DefaultsToPrivate(), false
+}
+
+// isPlainMember reports a member known to be neither the owner nor a Co-DM.
+// Any failed lookup answers false, so it can never open a page up by mistake.
+func (a *bestiaryEntityCreatorAdapter) isPlainMember(ctx context.Context, campaignID, userID string) bool {
+	if a.campaignSvc == nil {
+		return false
+	}
+	m, err := a.campaignSvc.GetMember(ctx, campaignID, userID)
+	if err != nil || m == nil || m.Role >= campaigns.RoleOwner {
+		return false
+	}
+	granted, err := a.campaignSvc.IsUserDmGranted(ctx, campaignID, userID)
+	return err == nil && !granted
 }
 
 // bestiaryCampaignRoleAdapter wraps campaigns.CampaignService to implement the
@@ -5748,7 +5768,9 @@ func (a *App) RegisterRoutes() {
 		m.SetBindingCleaner(widgetBindingSvc)
 	}
 	// The create-or-pick binding UI (picker + bind/create/unbind, Scribe+).
-	widgetbindings.RegisterRoutes(e, widgetbindings.NewHandler(widgetBindingSvc, widgetRegistry), campaignService, authService)
+	bindingHandler := widgetbindings.NewHandler(widgetBindingSvc, widgetRegistry)
+	bindingHandler.SetPageAccess(bindingPageAccess{entities: entityService})
+	widgetbindings.RegisterRoutes(e, bindingHandler, campaignService, authService)
 
 	// renderBoundBlock is the single seam every widget-bound entity block goes
 	// through on first render. It resolves the host's instance via the

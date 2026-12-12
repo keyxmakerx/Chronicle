@@ -1124,3 +1124,32 @@ func TestCarried_DmOnlyLinesFollowTheDmOnlyRule(t *testing.T) {
 		})
 	}
 }
+
+// A Scribe acts for heroes they can see; a hero page hidden from them gives
+// neither its history nor its belongings (ADR-070). The owner still can.
+func TestScribeAndHiddenHero(t *testing.T) {
+	f := newFx()
+	f.vis.hidden["c1"] = true
+	sid := f.stash(t, "Chest", "c1")
+	ctx := context.Background()
+	scribe := Actor{"s9", rScribe}
+	if _, err := f.svc.CharacterHistory(ctx, "camp", scribe, "c1"); code(err) != http.StatusNotFound {
+		t.Fatalf("scribe read a hidden hero's history: %v", err)
+	}
+	if v, err := f.svc.CharacterPanel(ctx, "camp", scribe, "c1"); err != nil || v != nil {
+		t.Fatalf("scribe got a hidden hero's panel: %+v %v", v, err)
+	}
+	move := MoveInput{Kind: MoveKindItem, ItemEntityID: "i1", Quantity: 1, From: charEP("c1"), To: StashEndpoint(sid)}
+	if _, err := f.svc.Move(ctx, "camp", scribe, move); err == nil || f.carried("c1", "i1") != 3 {
+		t.Fatalf("scribe moved a hidden hero's item: %v, held %d", err, f.carried("c1", "i1"))
+	}
+	if _, err := f.svc.CharacterHistory(ctx, "camp", scribe, "c2"); err != nil {
+		t.Fatalf("scribe lost a visible hero's history: %v", err)
+	}
+	if _, err := f.svc.CharacterHistory(ctx, "camp", Actor{"gm", rOwner}, "c1"); err != nil {
+		t.Fatalf("owner lost a hidden hero's history: %v", err)
+	}
+	if _, err := f.svc.Move(ctx, "camp", Actor{"gm", rOwner}, move); err != nil {
+		t.Fatalf("owner could not move: %v", err)
+	}
+}

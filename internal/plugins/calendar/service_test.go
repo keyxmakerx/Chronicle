@@ -504,10 +504,9 @@ func assertForbidden(t *testing.T, err error) {
 // all, never silently downgraded to "everyone" — see canChangeVisibility's
 // doc comment on why a downgrade is the wrong fix, and
 // CreateEventInput.CanAuthorDmOnly's on why this travels as a plain bool
-// rather than a Viewer parameter. visibility_rules is deliberately NOT
-// gated here (canChangeVisibility's doc comment says why): a non-author
-// setting an allow/deny list on their own new "everyone" event is an
-// ordinary content decision within the Scribe route's existing authority.
+// rather than a Viewer parameter. visibility_rules and announced are
+// refused the same way, as UpdateEvent refuses a change to them (ADR-070:
+// a Scribe's new content is open to every player).
 func TestCreateEvent_DMOnlyAuthorization(t *testing.T) {
 	calRepo := &fakeCalendarRepo{
 		getByIDFn: func(_ context.Context, id string) (*Calendar, error) {
@@ -521,10 +520,26 @@ func TestCreateEvent_DMOnlyAuthorization(t *testing.T) {
 		_, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Secret", Visibility: "dm_only"})
 		assertForbidden(t, err)
 	})
-	t.Run("non-author attaching visibility_rules to an everyone event is fine", func(t *testing.T) {
+	t.Run("non-author attaching visibility_rules is refused", func(t *testing.T) {
 		rules := `{"denied_users":["u-1"]}`
-		if _, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Secret", VisibilityRules: &rules}); err != nil {
-			t.Errorf("visibility_rules on an everyone event must not require CanAuthorDmOnly: %v", err)
+		_, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Secret", VisibilityRules: &rules})
+		assertForbidden(t, err)
+	})
+	t.Run("non-author sending empty visibility_rules is fine", func(t *testing.T) {
+		rules := `{}`
+		if _, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Feast", VisibilityRules: &rules}); err != nil {
+			t.Errorf("empty rules hide nothing: %v", err)
+		}
+	})
+	t.Run("non-author making an event unannounced is refused", func(t *testing.T) {
+		onDay := AnnouncedOnDay
+		_, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Ambush", Announced: &onDay})
+		assertForbidden(t, err)
+	})
+	t.Run("an author may set visibility_rules and announced", func(t *testing.T) {
+		rules, onDay := `{"denied_users":["u-1"]}`, AnnouncedOnDay
+		if _, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Ambush", VisibilityRules: &rules, Announced: &onDay, CanAuthorDmOnly: true}); err != nil {
+			t.Errorf("author refused: %v", err)
 		}
 	})
 	t.Run("non-author creating an ordinary everyone event is fine", func(t *testing.T) {
