@@ -156,6 +156,9 @@ test('askFirst resolves with the answer, at the control just pressed', { skip },
 
 test('holdForUndo: gone at once, sent after eight seconds, Undo sends nothing', { skip }, async (t) => {
   const p = await page(t);
+  // The installed clock still flows with real time; paused, only runFor moves
+  // it, so a slow runner can't push the eight seconds past the 7.9s check.
+  await p.clock.pauseAt(Date.now() + 1000);
   await p.evaluate(() => {
     window.sent = [];
     window.hold = () => Chronicle.holdForUndo({
