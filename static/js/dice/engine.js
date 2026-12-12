@@ -6,8 +6,8 @@
  * ahead, then each die is turned by one of its own symmetries so the decided face is the one that
  * lands: the shape is identical after that turn, so the motion is still true physics.
  *
- * Twelve sets of dice, each with its own colours and its own way of lighting the number that lands
- * (a show). Jewelled, Confetti glass and Acrylic are built here; the other nine sets live in
+ * Sets of dice, each with its own colours and its own way of lighting the number that lands
+ * (a show). Jewelled, Confetti glass and Acrylic are built here; the others live in
  * ./sets/<key>.js and the crit effects in ./crits/<key>.js, each imported the first time a roll
  * needs it. Those files import what they share from this module by its bare URL, which is why
  * dice.js imports it without a version query: every importer has to name the same URL, or the
@@ -2910,7 +2910,8 @@ function portrait(o) {
 // ---------- Sets and crits, imported when first needed ----------
 // Every set in the order a picker lists them; the first three are built in above.
 var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
-  'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork'];
+  'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
+  'dichroic', 'machined', 'opal', 'liquidcore', 'rutile'];
 var CRIT_KEYS = { succ: ['storm', 'phoenix', 'dawn', 'starfall', 'bloom', 'hoard', 'koi', 'prism', 'festival', 'encore', 'fortune', 'flutter'],
   fail: ['grasp', 'frost', 'shatter', 'hex', 'crows', 'abyss', 'mimic', 'engulf', 'omen', 'shackle', 'melt', 'dust'] };
 var LOADING = {};
