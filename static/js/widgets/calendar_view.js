@@ -1051,6 +1051,8 @@
     for (var i = 0; i < arguments.length; i++) if (arguments[i] && arguments[i].contains(a)) return true;
     return false;
   }
+  // The panel keeps its "open" class until its motion ends, so whatever
+  // reads that class (the phone's shade) is updated from the returned promise.
   function growClose(panel, opener, opts) {
     var had = panel.contains(document.activeElement);
     var finish = function () {
@@ -4306,8 +4308,7 @@
       if (!this.fvEl.classList.contains('open')) return;
       var btn = $('#cal5-freebtn', this.el);
       if (btn) btn.setAttribute('aria-expanded', 'false');
-      growClose(this.fvEl, btn);
-      this._updateScrim();
+      growClose(this.fvEl, btn).then(this._updateScrim.bind(this));
     },
 
     refreshFreeView: function () {
@@ -7246,8 +7247,7 @@
       if (!this.evpEl.classList.contains('open')) return;
       var id = this.evpEl.dataset.ev;
       var anchor = id ? this.wingEl.querySelector('.evd[data-ev="' + id + '"]') : this.wingEl;
-      growClose(this.evpEl, anchor);
-      this._updateScrim();
+      growClose(this.evpEl, anchor).then(this._updateScrim.bind(this));
     },
 
     // --------------------------------------------------------------
@@ -7779,8 +7779,7 @@
       var btn = this._popBtn && this._popBtn.isConnected ? this._popBtn : $('#cal5-hub', this.el);
       $('#cal5-hub', this.el).setAttribute('aria-expanded', 'false');
       this._popBtn = null;
-      growClose(this.popEl, btn);
-      this._updateScrim();
+      growClose(this.popEl, btn).then(this._updateScrim.bind(this));
     }
   });
 
