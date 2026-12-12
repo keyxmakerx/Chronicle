@@ -300,10 +300,15 @@ func (s *stashService) loadCharacter(ctx context.Context, campaignID, id string)
 	return ref, nil
 }
 
-// canAct reports whether the actor may move things out of the character.
+// canAct reports whether the actor may move things out of the character. A
+// Scribe acts for any hero they can see; a hero page hidden from them is
+// neither readable nor changeable through its belongings (ADR-070).
 func (s *stashService) canAct(ctx context.Context, campaignID string, a Actor, characterID string) (bool, error) {
-	if a.IsGM() {
+	if a.IsOwner() {
 		return true, nil
+	}
+	if a.IsGM() {
+		return s.viewable(ctx, campaignID, a, characterID)
 	}
 	if s.Actor == nil {
 		return false, nil

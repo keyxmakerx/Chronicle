@@ -38,6 +38,23 @@ type stubImportCampaignSvc struct {
 	defaultVis string
 	err        error
 	nilCamp    bool
+	role       campaigns.Role // the importer's role; zero means owner
+	granted    bool           // the importer holds the DM grant
+}
+
+func (s *stubImportCampaignSvc) GetMember(_ context.Context, campaignID, userID string) (*campaigns.CampaignMember, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	role := s.role
+	if role == 0 {
+		role = campaigns.RoleOwner
+	}
+	return &campaigns.CampaignMember{CampaignID: campaignID, UserID: userID, Role: role}, nil
+}
+
+func (s *stubImportCampaignSvc) IsUserDmGranted(context.Context, string, string) (bool, error) {
+	return s.granted, s.err
 }
 
 func (s *stubImportCampaignSvc) GetByID(_ context.Context, id string) (*campaigns.Campaign, error) {
@@ -136,6 +153,35 @@ func TestBestiaryImport_UnreadableCampaignFailsClosed(t *testing.T) {
 			}
 			if !esvc.created[0].IsPrivate {
 				t.Error("IsPrivate = false when the campaign default could not be read; an unknown default must fail closed, not publish")
+			}
+		})
+	}
+}
+
+// A Scribe's import is open to players, whatever the category or campaign
+// default says (ADR-070); a Co-DM's follows the defaults like the owner's.
+func TestBestiaryImport_ScribeImportIsOpen(t *testing.T) {
+	cases := []struct {
+		name        string
+		role        campaigns.Role
+		granted     bool
+		wantPrivate bool
+		wantChosen  bool
+	}{
+		{"scribe", campaigns.RoleScribe, false, false, true},
+		{"co-DM", campaigns.RoleScribe, true, true, false},
+		{"owner", campaigns.RoleOwner, false, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			esvc := &stubImportEntitySvc{}
+			a := &bestiaryEntityCreatorAdapter{svc: esvc, campaignSvc: &stubImportCampaignSvc{defaultVis: "dm_only", role: tc.role, granted: tc.granted}}
+			if _, err := a.CreateFromStatblock(context.Background(), "camp-1", "user-1", "Goblin Boss", "", json.RawMessage(`{"hp":21}`)); err != nil {
+				t.Fatalf("CreateFromStatblock: %v", err)
+			}
+			got := esvc.created[0]
+			if got.IsPrivate != tc.wantPrivate || got.PrivacyChosen != tc.wantChosen {
+				t.Errorf("IsPrivate=%v PrivacyChosen=%v, want %v %v", got.IsPrivate, got.PrivacyChosen, tc.wantPrivate, tc.wantChosen)
 			}
 		})
 	}

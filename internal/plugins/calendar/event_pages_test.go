@@ -55,6 +55,8 @@ func newEventPagesFixture() *eventPagesFixture {
 		},
 	}
 	f.svc = newTestCalendarService(calRepo, eventRepo, nil, nil)
+	// ent-1 is a page everyone sees; ent-hidden is hidden from players and Scribes.
+	f.svc.(*calendarService).SetEntityVisibilityGate(fakeEntityGate{allowed: map[string]bool{"ent-1": true}})
 	return f
 }
 
@@ -107,6 +109,8 @@ func TestLinkAndUnlinkEventPage(t *testing.T) {
 		{"scribe cannot touch a dm_only event", "secret", "ent-1", scribeViewer("u-s"), true},
 		{"owner ties a page to a dm_only event", "secret", "ent-1", ownerViewer("u-o"), false},
 		{"an event on another calendar is refused", "other", "ent-1", ownerViewer("u-o"), true},
+		{"scribe cannot tie or untie a page hidden from them", "open", "ent-hidden", scribeViewer("u-s"), true},
+		{"owner ties a hidden page", "open", "ent-hidden", ownerViewer("u-o"), false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
