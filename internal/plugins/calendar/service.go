@@ -1936,9 +1936,10 @@ func buildValidatedEvent(calendarID string, input CreateEventInput) (*Event, err
 	if announced != "" && !IsSupportedAnnounced(announced) {
 		return nil, apperror.NewValidation("announced must be \"" + AnnouncedAhead + "\" or \"" + AnnouncedOnDay + "\"")
 	}
-	// Who sees an event and when players learn of it are the Director's on
-	// create as on edit, so a Scribe's new event is open to every player.
-	if !input.CanAuthorDmOnly && (hasVisibilityRules(input.VisibilityRules) || derefString(input.Announced) != "") {
+	// Who sees an event and holding it back until its day are the Director's
+	// on create as on edit, so a Scribe's new event is open to every player.
+	// Announcing ahead hides nothing, so anyone may ask for it.
+	if !input.CanAuthorDmOnly && (hasVisibilityRules(input.VisibilityRules) || derefString(input.Announced) == AnnouncedOnDay) {
 		return nil, apperror.NewForbidden("only the campaign owner or a granted co-DM may choose who sees an event or when players learn of it")
 	}
 	if err := validEventPayload(input.Payload); err != nil {

@@ -536,6 +536,12 @@ func TestCreateEvent_DMOnlyAuthorization(t *testing.T) {
 		_, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Ambush", Announced: &onDay})
 		assertForbidden(t, err)
 	})
+	t.Run("non-author announcing ahead is fine", func(t *testing.T) {
+		ahead := AnnouncedAhead
+		if _, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Fair", Announced: &ahead}); err != nil {
+			t.Errorf("announcing ahead hides nothing: %v", err)
+		}
+	})
 	t.Run("an author may set visibility_rules and announced", func(t *testing.T) {
 		rules, onDay := `{"denied_users":["u-1"]}`, AnnouncedOnDay
 		if _, err := svc.CreateEvent(ctx, "cal-1", testCampaignA, CreateEventInput{Name: "Ambush", VisibilityRules: &rules, Announced: &onDay, CanAuthorDmOnly: true}); err != nil {
