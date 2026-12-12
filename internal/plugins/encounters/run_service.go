@@ -173,6 +173,7 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 		return nil, err
 	}
 	run := newRun(e)
+	s.layOut(ctx, campaignID, v, run)
 	raw, err := json.Marshal(run)
 	if err != nil {
 		return nil, apperrorInternal(err)
@@ -186,6 +187,39 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	}
 	s.tellStarted(ctx, campaignID, v, run)
 	return s.Current(ctx, campaignID, v)
+}
+
+// layOut applies the game system's fight rules to a new fight, best effort:
+// when the rules or the pages' fields can't be read the fight still starts,
+// the typed-initiative way or with numbers left for the DM to type.
+func (s *runService) layOut(ctx context.Context, campaignID string, v Viewer, run *Run) {
+	if run.Kind == KindScene {
+		return
+	}
+	pt, err := s.pages.PickerTypes(ctx, campaignID)
+	if err != nil {
+		slog.Warn("encounters: fight rules unavailable; starting with initiative", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return
+	}
+	if pt.Fight == nil {
+		return
+	}
+	heroKeys, creatureKeys := fightFieldKeys(pt.Fight)
+	var ids []string
+	keys := append(append([]string{}, heroKeys...), creatureKeys...)
+	for _, l := range run.Lines {
+		if l.EntityID != "" {
+			ids = append(ids, l.EntityID)
+		}
+	}
+	var fields map[string]map[string]string
+	if len(ids) > 0 && len(keys) > 0 {
+		if fields, err = s.pages.Fields(ctx, campaignID, ids, keys, v); err != nil {
+			slog.Warn("encounters: page fields unavailable for the fight", slog.String("campaign_id", campaignID), slog.Any("error", err))
+			fields = nil
+		}
+	}
+	applyRules(run, pt.Fight, fields)
 }
 
 // startedBudget bounds what the start listener may do after a fight is stored.
@@ -253,6 +287,7 @@ func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in R
 	}
 	run.EncounterID, run.Name = stored.EncounterID, stored.Name
 	run.Kind, run.Shows = stored.Kind, stored.Shows
+	keepRules(run, stored)
 	for i := range run.Lines {
 		run.Lines[i].EntityID = pages[run.Lines[i].ID]
 	}

@@ -20,6 +20,10 @@ type PageDirectory interface {
 	// a player has the page, it is marked playable, or it names a class or
 	// hero choice. NPCs on the same types are left out.
 	Heroes(ctx context.Context, campaignID string, typeIDs []int, v Viewer) ([]HeroPage, error)
+	// Fields reads the named fields of the pages among ids the viewer may
+	// see, as text, keyed by page id then field key. A field that is empty
+	// or unset is absent; so is a page the viewer may not see.
+	Fields(ctx context.Context, campaignID string, ids, keys []string, v Viewer) (map[string]map[string]string, error)
 }
 
 // HeroPage is one page the hero picker offers.
@@ -34,6 +38,43 @@ type PickerTypes struct {
 	Heroes     []int
 	Creatures  []int
 	StatBlocks []StatBlock
+	// Fight is the game system's rules for running a fight; nil for the
+	// typed-initiative list.
+	Fight *FightRules
+}
+
+// FightRules is how the game system runs a fight on the Fight tab, copied
+// from its package. Encounters keeps its own type so it never imports the
+// systems package.
+type FightRules struct {
+	// Sides makes the two sides take turns, each line marked when it acts.
+	Sides bool
+	// Director and Party are the two sides' pools; nil for none.
+	Director *FightPool
+	Party    *FightPool
+	// Stamina is the creature field holding a copy's full number.
+	Stamina string
+	// Organization is the creature field read for Squads and Villains.
+	Organization   string
+	Squads         []string
+	Villains       []string
+	VillainActions int
+	// Award labels the end-of-fight control that adds a win to each hero
+	// in it ("Award a victory"); empty for none.
+	Award string
+}
+
+// FightPool is one side's resource: its label, where it starts and whether
+// it grows each round.
+type FightPool struct {
+	Label string
+	// StartHeroes starts it at the number of heroes; AverageOf, when set,
+	// at the heroes' average of that field, rounded down. Neither is 0.
+	StartHeroes bool
+	AverageOf   string
+	// GrowHeroesPlusRound adds the heroes plus the round number at the
+	// start of every round, the first included.
+	GrowHeroesPlusRound bool
 }
 
 // StatBlock is a game-system widget that draws a creature's stat block, and

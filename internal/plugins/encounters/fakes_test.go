@@ -97,6 +97,10 @@ type fakePages struct {
 	heroErr error
 	// pickerErr makes PickerTypes fail.
 	pickerErr error
+	// fight is the system's fight rules PickerTypes returns; fields is what
+	// Fields reads, by page then key.
+	fight  *FightRules
+	fields map[string]map[string]string
 }
 
 func newFakePages() *fakePages {
@@ -137,7 +141,28 @@ func (f *fakePages) PickerTypes(_ context.Context, _ string) (PickerTypes, error
 	if f.pickerErr != nil {
 		return PickerTypes{}, f.pickerErr
 	}
-	return PickerTypes{Heroes: []int{1, 13}, Creatures: []int{5, 10}}, nil
+	return PickerTypes{Heroes: []int{1, 13}, Creatures: []int{5, 10}, Fight: f.fight}, nil
+}
+
+func (f *fakePages) Fields(_ context.Context, campaignID string, ids, keys []string, _ Viewer) (map[string]map[string]string, error) {
+	out := map[string]map[string]string{}
+	if campaignID != "c1" {
+		return out, nil
+	}
+	for _, id := range ids {
+		if f.hidden[id] {
+			continue
+		}
+		for _, k := range keys {
+			if v, ok := f.fields[id][k]; ok && v != "" {
+				if out[id] == nil {
+					out[id] = map[string]string{}
+				}
+				out[id][k] = v
+			}
+		}
+	}
+	return out, nil
 }
 
 // Heroes offers two heroes on the listed types, or fails with heroErr.

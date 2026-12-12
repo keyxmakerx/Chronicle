@@ -800,6 +800,187 @@
             }
           },
           "additionalProperties": false
+        },
+        "fight": {
+          "$ref": "#/$defs/FightDef"
+        },
+        "respite": {
+          "$ref": "#/$defs/RespiteDef"
+        },
+        "award": {
+          "type": "object",
+          "description": "The hero number one won fight adds one to, offered as a button when a fight ends.",
+          "required": [
+            "field",
+            "label"
+          ],
+          "properties": {
+            "field": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "FightDef": {
+      "type": "object",
+      "description": "How the Fight tab runs this game's rounds. Left out, a fight is a typed-initiative list.",
+      "properties": {
+        "turns": {
+          "enum": [
+            "sides"
+          ],
+          "description": "sides: the two sides take turns, each line marked when it has acted."
+        },
+        "director_pool": {
+          "$ref": "#/$defs/FightPool"
+        },
+        "party_pool": {
+          "$ref": "#/$defs/FightPool"
+        },
+        "creature_stamina": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "The creature field holding a copy's full Stamina."
+        },
+        "organization": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "The creature field squads and villains are read from."
+        },
+        "squads": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string"
+          },
+          "description": "Organizations whose copies share one Stamina box."
+        },
+        "villains": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string"
+          },
+          "description": "Organizations that get villain_actions to mark used. Goes with villain_actions."
+        },
+        "villain_actions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        }
+      },
+      "additionalProperties": false
+    },
+    "RespiteDef": {
+      "type": "object",
+      "description": "One rest for the whole party, from the DM Screen's party card. Needs a refill or a bank; no field is written twice.",
+      "properties": {
+        "refill": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "current",
+              "max"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "current": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+$",
+                "description": "The hero field set back to max."
+              },
+              "max": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "bank": {
+          "type": "object",
+          "description": "Adds from to into and sets from to 0 (Victories into XP).",
+          "required": [
+            "from",
+            "from_label",
+            "into",
+            "into_label"
+          ],
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+$"
+            },
+            "from_label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "into": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+$"
+            },
+            "into_label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "additionalProperties": false
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "How far the calendar moves with the respite; the DM can untick it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "FightPool": {
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "start": {
+          "enum": [
+            "heroes",
+            "average"
+          ],
+          "description": "heroes: the number of heroes. average: the heroes' average of start_field, rounded down. Left out: 0."
+        },
+        "start_field": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "The hero field that start \"average\" averages."
+        },
+        "grow": {
+          "enum": [
+            "heroes_plus_round"
+          ],
+          "description": "Adds the heroes plus the round number at the start of every round, the first included."
         }
       },
       "additionalProperties": false

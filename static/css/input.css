@@ -6341,6 +6341,19 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-lu-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
   .dms-lu-head .dms-lbl { color: var(--dms-acc); }
   .dms-lu-heroes { list-style: none; margin: 0; padding: 0; }
+  /* Respite: a quiet word opens a preview in the same accent-edged fold, one
+     row per hero (name, then what changes under it, since the column is
+     narrow), and the command at the end. */
+  .dms-rest-entry { margin: -.25rem 0 .5rem; }
+  .dms-rest-list { list-style: none; margin: 0; padding: 0; display: grid; }
+  .dms-rest-list li { display: grid; gap: .1rem; padding: .35rem 0; border-bottom: 1px dashed var(--dms-hinge); }
+  .dms-rest-list label { display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; }
+  .dms-rest-list input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--dms-acc); }
+  @media (pointer: coarse) { .dms-rest-list label { min-height: 44px; } }
+  .dms-rest-name { font-weight: 600; color: var(--dms-ink); }
+  .dms-rest-what { font-size: .8rem; color: var(--dms-ink-muted); font-variant-numeric: tabular-nums; }
+  .dms-rest-list li:has(input[data-rest-hero]:not(:checked)) .dms-rest-what { text-decoration: line-through; opacity: .6; }
+  .dms-rest-also .dms-rest-name { font-weight: 500; }
   .dms-lu-heroes li { display: grid; gap: .3rem; padding-bottom: .25rem; border-bottom: 1px dashed var(--dms-hinge); }
   .dms-lu-top { display: flex; align-items: center; gap: .5rem; min-height: 2rem; }
   .dms-lu-top .dms-lu-lv { margin-left: auto; }

@@ -213,6 +213,10 @@ templ sectionBody(v *View, id string, csrf string) {
 				@levelUpEntry(v.LevelUp)
 				@levelUpFold(v.CampaignID, v.LevelUp)
 			}
+			if v.Respite != nil {
+				@respiteEntry()
+				@respiteFold(v.CampaignID, v.Respite)
+			}
 			if len(v.Party) > 0 {
 				<div class="dms-partywrap">
 					<div class="dms-party" data-dms-party>
