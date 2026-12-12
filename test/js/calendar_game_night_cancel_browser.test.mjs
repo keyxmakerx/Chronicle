@@ -1,6 +1,7 @@
-// calendar_scrim_browser.test.mjs — on a phone, the shade behind the
-// calendar's sheets goes away once the last sheet has gone, including after
-// a game night is cancelled from its editor.
+// calendar_game_night_cancel_browser.test.mjs — cancelling a game night from
+// the calendar on a phone: the shade behind the calendar's sheets goes away
+// once the last sheet has gone, and a night still to come never asks for a
+// recap on the page the cancel starts from.
 //
 // Runs calendar_view.js and calendar_game_night.js in a real Chromium
 // against a stubbed server. Needs playwright-core and a Chromium (see
@@ -45,7 +46,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><link rel="styles
 <script src="/static/js/widgets/calendar_view.js"></script>
 </body></html>`;
 
-async function page(t, width) {
+async function page(t, width, nights = [NIGHT], nightPage = null) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const p = await browser.newPage({ viewport: { width, height: 800 } });
@@ -53,7 +54,7 @@ async function page(t, width) {
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
-  const state = { nights: [NIGHT], deleted: [] };
+  const state = { nights, deleted: [] };
   await p.route('**/*', async (route) => {
     const u = new URL(route.request().url()), m = route.request().method();
     if (u.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
@@ -68,7 +69,8 @@ async function page(t, width) {
       return route.fulfill({ status: 204, body: '' });
     }
     let body = [];
-    if (u.pathname === '/campaigns/c1/sessions/nights') {
+    if (u.pathname === '/campaigns/c1/sessions/s1/page') body = { recap: '', recapHtml: '', links: [], ...(nightPage || {}) };
+    else if (u.pathname === '/campaigns/c1/sessions/nights') {
       const from = u.searchParams.get('from'), to = u.searchParams.get('to');
       body = state.nights.filter((n) => n.date >= from && n.date <= to);
     } else if (u.pathname.endsWith('/events')) body = { data: [], total: 0 };
@@ -76,15 +78,15 @@ async function page(t, width) {
   });
   await p.clock.setFixedTime(new Date('2026-10-25T15:00:00Z'));
   await p.goto('http://chronicle.test/');
-  await p.waitForSelector('.day[data-key="2026_10_29"] .gndie', { state: 'attached' });
+  await p.waitForSelector('.day[data-key="' + nights[0].date.replace(/-/g, '_') + '"] .gndie', { state: 'attached' });
   return { p, state };
 }
 
 const shaded = (p) => p.$eval('#cal5-scrim', (s) => s.classList.contains('on') && getComputedStyle(s).pointerEvents !== 'none');
 
 // The night's own page, grown out of its day's card.
-async function openNight(p) {
-  await p.click('.day[data-key="2026_10_29"]');
+async function openNight(p, date = '2026-10-29') {
+  await p.click('.day[data-key="' + date.replace(/-/g, '_') + '"]');
   await p.waitForSelector('#cal5-wing .evd[data-ev^="gn:s1"]');
   await p.click('#cal5-wing .evd[data-ev^="gn:s1"] .qt0');
   await p.waitForSelector('#cal5-evp.open [data-gn-edit]');
@@ -124,4 +126,25 @@ test('on a phone, closing every sheet takes the shade away', { skip }, async (t)
   await p.waitForFunction(() => !document.querySelector('#cal5-evp.open') && !document.querySelector('#cal5-wing.open'));
   await p.waitForFunction(() => !document.querySelector('#cal5-scrim.on'), null, { timeout: 2000 }).catch(() => {});
   assert.equal(await shaded(p), false);
+});
+
+test('a night still to come asks for no recap; the day it is played does', { skip }, async (t) => {
+  const { p } = await page(t, 390);
+  await openNight(p);
+  await p.waitForSelector('#cal5-evp .gnlinks');
+  assert.equal(await p.$$eval('#cal5-evp .gnrecap', (s) => s.length), 0, 'no Recap section on an upcoming night');
+  assert.doesNotMatch(await p.textContent('#cal5-evp'), /Write the recap/);
+
+  const tonight = { ...NIGHT, date: '2026-10-25' };
+  const { p: q } = await page(t, 390, [tonight]);
+  await openNight(q, '2026-10-25');
+  await q.waitForSelector('#cal5-evp .gnrecap [data-gn-recap="edit"]');
+  assert.match(await q.textContent('#cal5-evp .gnrecap'), /Write the recap/);
+});
+
+test('a recap already written still shows on an upcoming night', { skip }, async (t) => {
+  const { p } = await page(t, 390, [NIGHT], { recapHtml: '<p>We met the ferryman.</p>' });
+  await openNight(p);
+  await p.waitForSelector('#cal5-evp .gnrecap .gnrtext');
+  assert.match(await p.textContent('#cal5-evp .gnrecap'), /ferryman/);
 });
