@@ -1,5 +1,5 @@
 /**
- * token_frames.js -- the thirty-six frames of the token maker, drawn in code on
+ * token_frames.js -- the forty-four frames of the token maker, drawn in code on
  * canvas (window.ChronicleTokenFrames).
  *
  * The token maker (token_maker.js) loads this file the first time it opens,
@@ -4960,6 +4960,300 @@
       var hi = 255 * specular(N, 120) * 1.2 * s.lit + 255 * specular(N, 18) * 0.12 * s.lit;
       return litPolish([g[0] * k + hi, g[1] * k + hi, g[2] * k + hi], s, 0.9);
     } };
+  /* ---------- Fine rings ----------
+     Slim bands, about a third the width of the built rings, for a token that should be mostly picture. At map size a
+     thin band is two or three pixels wide, so each has one strong rhythm (a twist, ticks, cells, leaves) or a fine grain
+     (milgrain) that keeps it from flattening into a plain line there; the moving ones are light rather than matter, so they cost a few strokes a frame. */
+  var SILVER = [196, 199, 206], GOLD = [222, 172, 78], BRASS = [200, 160, 84];
+  // One row of beads round the rim, centred at u = at; rad is the bead radius as a fraction of the band's width.
+  function beadRow(m, u, A, r, at, rad) {
+    var w = m.width, U = unitAt(m, A, r, Math.round(perOf(m) / (2.2 * rad * w)), false);
+    var d = Math.hypot(U.x, (u - at) * w) / (rad * w);
+    return d < 1 ? dome(d) : -1;
+  }
+  // Silver band: a slim half-round band with a row of milgrain beads pressed along each edge, polished bright, and
+  // tarnished dark only where a cloth can't reach, between the beads.
+  var SILVERBAND = { width: 0.04, depth: 0.55, selfShadow: true, ao: true, shadow: 0.6,
+    height: function (u, X, Y, A, r) {
+      var h = u > 0.2 && u < 0.8 ? 0.28 + 0.52 * Math.pow(dome((u - 0.5) / 0.3), 0.8) : 0.16;
+      var b = Math.max(beadRow(this, u, A, r, 0.1, 0.1), beadRow(this, u, A, r, 0.9, 0.1));
+      if (b >= 0) h = Math.max(h, 0.18 + 0.3 * Math.pow(b, 0.8));
+      return h + (fbm(X * 30 + 5, Y * 30, 2) - 0.5) * 0.02;
+    },
+    color: function (s) {
+      var c = litMetal(SILVER, s, 0.12), tarn = clamp(s.occ * 6, 0, 0.75);
+      return mix3(c, [34, 32, 38], tarn);
+    } };
+  // Twisted gold wire: two round wires twisted tight round each other, so the band reads as a run of leaning beads,
+  // each wire passing over the other in turn. The crease where they cross is where the dark collects.
+  var GILT = { width: 0.036, depth: 0.6, selfShadow: true, ao: true, shadow: 0.62,
+    height: function (u, X, Y, A, r) {
+      var v = (u - 0.5) * 2;                                            // -1 at the outer edge, 1 at the inner
+      if (Math.abs(v) > 0.97) return NaN;
+      var U = unitAt(this, A, r, Math.round(perOf(this) / (this.width * 1.05)), false);
+      var c = Math.abs(fract(U.a + v * 0.42 + 0.1 * v * v) - 0.5) * 2;  // 0 on a wire's crest, 1 in the crease; each turn leans
+      return 0.22 + 0.5 * Math.pow(dome(v), 0.6) * Math.pow(dome(clamp(c * 1.02, 0, 1)), 0.75) + 0.06 * dome(v);
+    },
+    color: function (s) { return mix3(litMetal(GOLD, s, 0.18), [64, 40, 14], clamp(s.occ * 5, 0, 0.6)); } };
+  // Compass ring: a slim engraved brass ring marked in degrees like a surveyor's circle, with four points standing
+  // just out over the map, north the longest. Each point is faceted, so one half of it catches the lamp.
+  var CP_IN = 0.5; // the band starts here; outside it there are only the points
+  var CP = { groove: 0 };
+  function compassPoint(m, u, A, r) { // north longest, then east, south and west, then the four between
+    var U = unitAt(m, A, r, 8, true), k = U.k, tip = k === 0 ? 0 : k % 2 ? 0.34 : 0.17, half = m.width * (k === 0 ? 0.3 : k % 2 ? 0.17 : 0.24);
+    if (u < tip) return -1;
+    var f = Math.min(1, (u - tip) / (CP_IN + 0.2 - tip)), hw = half * f, ax = Math.abs(U.x);
+    if (ax > hw) return -1;
+    return 0.48 + 0.42 * (hw - ax) / half + 0.06 * f;
+  }
+  function compassBand(m, u, A, r) {
+    var vv = (u - (CP_IN + 1) / 2) / ((1 - CP_IN) / 2);
+    if (Math.abs(vv) > 1) return -1;
+    var h = 0.3 + 0.32 * Math.pow(dome(vv), 0.3), g = 0;
+    if (Math.abs(Math.abs(vv) - 0.66) < 0.07) g = 1;                    // two cut lines bound the scale
+    if (vv > -0.5 && vv < 0.55) {
+      var T = unitAt(m, A, r, 72, true), long = T.k % 6 === 0;           // a tick every five degrees, a long one every thirty
+      if (Math.abs(T.x) < 0.0011 && (long || vv > -0.05)) g = 1;
+    }
+    CP.groove = g;
+    return h - 0.13 * g;
+  }
+  var COMPASS = { width: 0.084, depth: 0.55, selfShadow: true, ao: true, shadow: 0.6,
+    height: function (u, X, Y, A, r) {
+      var p = compassPoint(this, u, A, r), b = u >= CP_IN ? compassBand(this, u, A, r) : -1, h = Math.max(p, b);
+      if (h < 0) return NaN;
+      return h + (fbm(X * 24 + 3, Y * 24, 2) - 0.5) * 0.015;
+    },
+    color: function (s) {
+      var p = compassPoint(this, s.u, s.A, s.r), b = s.u >= CP_IN ? compassBand(this, s.u, s.A, s.r) : -1;
+      var c = litMetal(BRASS, s, 0.28);
+      c = mix3(c, [70, 50, 24], clamp(s.occ * 4, 0, 0.5) + smooth(0.6, 0.85, fbm(s.X * 8 + 7, s.Y * 8, 3)) * 0.25);   // old brass, browned out of reach
+      if (b >= p && CP.groove) c = mix3(c, [28, 20, 12], 0.8);                                                          // engraving filled with black wax
+      return c;
+    } };
+  // Enamel band: glassy colour fired into cells between two fine gold rims, the cells divided by a running wave of gold
+  // wire with a gold grain in each bay (cloisonné). The colour control turns the enamel only: the gold is a layer of its
+  // own drawn over it ungraded, since turning gold's hue with the enamel's makes it green or violet.
+  var EN = { part: 0, ed: 1 };
+  function enamelAt(m, u, A, r) { // part: 0 enamel, 1 gold; ed: how far into the cell, 0 at the wire, 1 well inside
+    var w = m.width;
+    if (u < 0.16 || u > 0.84) { EN.part = 1; EN.ed = 0; return EN; }
+    var U = unitAt(m, A, r, Math.round(perOf(m) / (w * 1.7)), false), v = (u - 0.5) / 0.34;
+    var slope = 0.62 * 0.34 * w * TAU * Math.cos(U.a * TAU) / U.step;
+    var dw = Math.abs((v - 0.62 * Math.sin(U.a * TAU)) * 0.34 * w) / Math.sqrt(1 + slope * slope);
+    var de = Math.min(dw, (u - 0.16) * w, (0.84 - u) * w);
+    var gy = U.a < 0.5 ? -0.4 : 0.4, gx = (U.a < 0.5 ? U.a - 0.25 : U.a - 0.75) * U.step, dg = Math.hypot(gx, (v - gy) * 0.34 * w) - 0.0024;
+    EN.part = dw < 0.0014 || dg < 0 ? 1 : 0; EN.ed = smooth(0, 0.006, Math.min(de, Math.max(dg, 0) + 0.0005)); return EN;
+  }
+  function enamelHeight(m, u, X, Y, A, r) {
+    var e = enamelAt(m, u, A, r);
+    if (u < 0.16 || u > 0.84) { var q = u < 0.5 ? u / 0.16 : (1 - u) / 0.16; return 0.3 + 0.32 * Math.pow(dome(1 - q), 0.6); }
+    if (e.part) return 0.5;
+    return 0.42 + 0.02 * e.ed;                                         // fired glass sits a hair below the wires and swells in each cell
+  }
+  var ENAMEL = { width: 0.048, depth: 0.5, selfShadow: true, ao: true, shadow: 0.6,
+    height: function (u, X, Y, A, r) { return enamelHeight(this, u, X, Y, A, r); },
+    color: function (s) {
+      var e = enamelAt(this, s.u, s.A, s.r);
+      if (e.part) return [0, 0, 0, 0];
+      // Light goes into the glass and comes back off the foil under it, so the middle of a cell glows and its edges darken.
+      var alb = mix3([12, 50, 92], [52, 142, 196], e.ed * (0.8 + 0.2 * fbm(s.X * 40, s.Y * 40, 2)));
+      var c = litMatte(alb, s, 0.8, 0.55, 0.0, 10), hi = 255 * specular(s.N, 140) * 1.3 * s.lit;
+      return litPolish([c[0] + hi, c[1] + hi, c[2] + hi], s, 1);
+    } };
+  var ENAMEL_GOLD = { width: 0.048, depth: 0.5, selfShadow: true, ao: true, shadow: 0,
+    height: function (u, X, Y, A, r) { return enamelHeight(this, u, X, Y, A, r); },
+    color: function (s) {
+      var e = enamelAt(this, s.u, s.A, s.r);
+      if (!e.part) return [0, 0, 0, 0];
+      return mix3(litMetal(GOLD, s, 0.2), [70, 46, 16], clamp(s.occ * 4, 0, 0.5));
+    } };
+  function enamelGold(ctx, G) { ctx.drawImage(rimLayer('enamel-gold', G.bw, G.bh, G.isRound, ENAMEL_GOLD), G.ox, G.oy); }
+  function enamelBack(ctx, G) { // the cast shadow of both layers: the enamel layer alone has holes where the gold is
+    if (S.clear) return;
+    ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px) brightness(0)'; ctx.globalAlpha = 0.55;
+    ctx.drawImage(rimLayer('enamel', G.bw, G.bh, G.isRound, ENAMEL), G.ox + G.bs * 0.012, G.oy + G.bs * 0.02);
+    ctx.drawImage(rimLayer('enamel-gold', G.bw, G.bh, G.isRound, ENAMEL_GOLD), G.ox + G.bs * 0.012, G.oy + G.bs * 0.02);
+    ctx.restore();
+  }
+  // Ivy: one slim stem wound round the token with small ivy leaves along it, turned this way and that, some lying out
+  // over the map and some over the picture's edge. A leaf is three lobes on a short stalk, glossy, with a sunk midrib.
+  var IV = { part: 0, k: 0, x: 0, y: 0, L: 1 };
+  function ivyStem(m, A) { var n = Math.round(perOf(m) / 0.21); return 0.66 + 0.08 * Math.sin(A / (perOf(m) / n) * TAU); }
+  var IVY_LOBES = [[0.6, 0, 0.42, 0.27, 0], [0.36, 0.2, 0.27, 0.17, 0.95], [0.36, -0.2, 0.27, 0.17, -0.95]];
+  function ivyLeaf(m, u, A, r, k, n, step) { // height of leaf k here, or -1; fills IV when it is the highest so far
+    if (lat(k, 21) < 0.12) return -1;                                    // the odd gap where a leaf fell
+    var per = perOf(m), w = m.width, side = k % 2 ? 1 : -1, L = w * (0.5 + 0.18 * lat(k, 22));
+    var ak = (k + 0.5 + 0.3 * (lat(k, 23) - 0.5)) * step, fwd = lat(k, 24) < 0.5 ? 1 : -1;
+    var da = wrapD(A - ak, per) * (m.isRound ? Math.max(0.2, 1 - 2 * r) : 1), dy = (u - ivyStem(m, ak)) * w;
+    var phi = 0.6 + 0.5 * lat(k, 25), ex = Math.cos(phi) * fwd, ey = Math.sin(phi) * side;
+    var lx = da * ex + dy * ey - 0.1 * L, ly = -da * ey + dy * ex;      // into the leaf's own frame; the stalk takes the first tenth
+    if (lx < -0.12 * L || lx > 1.08 * L || Math.abs(ly) > 0.55 * L) return -1;
+    if (lx < 0.1 * L) { var st = Math.abs(ly) / (0.035 * L); return st < 1 && lx > -0.1 * L ? 0.5 + 0.08 * dome(st) : -1; }
+    var best = 9;
+    for (var i = 0; i < 3; i++) {
+      var lb = IVY_LOBES[i], qx = lx / L - lb[0], qy = ly / L - lb[1], c = Math.cos(lb[4]), s = Math.sin(lb[4]);
+      var px = qx * c + qy * s, py = -qx * s + qy * c, e = Math.hypot(px / lb[2], py / lb[3]);
+      if (e < best) best = e;
+    }
+    if (best >= 1) return -1;
+    var rib = Math.exp(-Math.pow(ly / (0.03 * L), 2)) * smooth(0.1, 0.3, lx / L);
+    IV.k = k; IV.x = lx / L; IV.y = ly / L; IV.L = L;
+    return 0.56 + 0.2 * Math.pow(dome(best), 0.6) - 0.06 * rib;
+  }
+  function ivyAt(m, u, A, r) {
+    var per = perOf(m), n = 2 * Math.round(per / 0.11), step = per / n, k0 = Math.floor(A / step), h = -1;
+    IV.part = 0;
+    var dS = Math.abs(u - ivyStem(m, A)) * m.width / 0.0034;
+    if (dS < 1) { h = 0.42 + 0.14 * dome(dS); IV.part = 1; }
+    for (var j = k0 - 2; j <= k0 + 2; j++) {
+      var k = ((j % n) + n) % n, hl = ivyLeaf(m, u, A, r, k, n, step);
+      if (hl > h) { h = hl; IV.part = 2; IV.kk = k; IV.lx = IV.x; IV.ly = IV.y; }
+    }
+    return h;
+  }
+  var IVY = { width: 0.085, reach: 1.42, depth: 0.5, selfShadow: true, ao: true, shadow: 0.5,
+    height: function (u, X, Y, A, r) {
+      var h = ivyAt(this, u, A, r);
+      return h < 0 ? NaN : h + (vnoise(X * 90, Y * 90) - 0.5) * 0.02;
+    },
+    color: function (s) {
+      ivyAt(this, s.u, s.A, s.r);
+      if (IV.part === 1) return litMatte(mix3([88, 72, 44], [62, 70, 38], fbm(s.A * 40, 2, 2)), s, 0.95, 0.4, 0.05, 12);
+      var k = IV.kk, alb = mix3([34, 70, 30], [66, 108, 42], lat(k, 26));
+      var vein = Math.exp(-Math.pow(IV.ly / 0.025, 2)) * smooth(0.12, 0.3, IV.lx) * (1 - smooth(0.8, 1, IV.lx));
+      [0.95, -0.95].forEach(function (a) {                                // a vein out to each side lobe
+        var c = Math.cos(a), sn = Math.sin(a), px = (IV.lx - 0.12) * c + IV.ly * sn, py = -(IV.lx - 0.12) * sn + IV.ly * c;
+        if (px > 0 && px < 0.42) vein = Math.max(vein, Math.exp(-Math.pow(py / 0.02, 2)) * 0.7);
+      });
+      alb = mix3(alb, [138, 160, 96], vein * 0.6);
+      var c = litMatte(alb, s, 0.95, 0.38, 0.0, 10), hi = 255 * specular(s.N, 40) * 0.35 * s.lit;   // a waxy leaf
+      return [c[0] + hi, c[1] + hi * 1.05, c[2] + hi * 0.9];
+    } };
+
+  // Rune thread: a hairline of light round the picture with small runes strung along it, drifting slowly and
+  // brightening as a pulse runs round, and a soft glow on the map so it reads as light rather than paint.
+  function softShade(ctx, G, r0, r1, a) { // a faint shade under a light, so it still reads on a pale map
+    var cx = G.outW / 2, cy = G.outH / 2, g = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.3, 'rgba(0,0,0,' + a + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, G.outW, G.outH);
+  }
+  function runeThreadFront(ctx, G, t) {
+    var S0 = G.bs, cx = G.outW / 2, cy = G.outH / 2, R = S0 / 2 - S0 * 0.024, tint = tc([140, 190, 255]);
+    var hot = tint.map(function (v) { return Math.min(255, v * 0.55 + 125); }), n = 12, drift = t * 0.07, pulse = t * 0.9;
+    var cell = S0 * 0.024, gap = cell * 0.85 / R;
+    ctx.save();
+    softShade(ctx, G, R - S0 * 0.01, R + S0 * 0.045, 0.22);
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    [[0.034, 0.06], [0.014, 0.14]].forEach(function (p) { ctx.strokeStyle = rgba(tint, p[1]); ctx.lineWidth = S0 * p[0]; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke(); });
+    function bright(a) { return 0.3 + 0.7 * Math.pow(0.5 + 0.5 * Math.cos(a - pulse), 6); }
+    for (var i = 0; i < n; i++) {
+      var a = drift + i / n * TAU, a1 = drift + (i + 1) / n * TAU, b = bright(a), bm = bright((a + a1) / 2);
+      ctx.strokeStyle = rgba(hot, 0.55 + 0.4 * bm); ctx.lineWidth = Math.max(1, S0 * 0.0032);
+      ctx.beginPath(); ctx.arc(cx, cy, R, a + gap, a1 - gap); ctx.stroke();
+      ctx.save(); ctx.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.rotate(a + Math.PI / 2);
+      var rn = RUNES[(i * 7 + 3) % RUNES.length];
+      [[S0 * 0.014, rgba(tint, 0.2 * b)], [Math.max(1, S0 * 0.0045), rgba(hot, 0.5 + 0.5 * b)]].forEach(function (p) {
+        ctx.strokeStyle = p[1]; ctx.lineWidth = p[0]; ctx.beginPath();
+        rn.forEach(function (st) { ctx.moveTo(st[0][0] * cell * 0.55, st[0][1] * cell); ctx.lineTo(st[1][0] * cell * 0.55, st[1][1] * cell); });
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+    var tail = 0.6, cg = ctx.createConicGradient(pulse - tail, cx, cy);   // the pulse itself, a short comet running round the thread
+    cg.addColorStop(0, rgba(hot, 0)); cg.addColorStop(tail / TAU, rgba([255, 255, 255], 0.9)); cg.addColorStop(Math.min(1, tail / TAU + 0.001), rgba(hot, 0)); cg.addColorStop(1, rgba(hot, 0));
+    ctx.strokeStyle = cg; ctx.lineWidth = Math.max(1.5, S0 * 0.008); ctx.beginPath(); ctx.arc(cx, cy, R, pulse - tail, pulse); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(cx + Math.cos(pulse) * R, cy + Math.sin(pulse) * R, S0 * 0.006, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip();
+    var ig = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R); ig.addColorStop(0, rgba(tint, 0)); ig.addColorStop(1, rgba(tint, 0.16));
+    ctx.fillStyle = ig; ctx.fillRect(0, 0, G.outW, G.outH);
+    ctx.restore();
+  }
+  // Ember edge: the picture's edge smouldering like paper that has just stopped burning: a ragged charred lip, a thin
+  // line of embers creeping along it, and now and then a spark lifting off over the map.
+  var EMBER_N = 200, emberPts = new Float32Array(EMBER_N * 2);
+  function emberEdgeFront(ctx, G, t) {
+    var S0 = G.bs, cx = G.outW / 2, cy = G.outH / 2, R0 = S0 / 2 - S0 * 0.012, i, th;
+    for (i = 0; i < EMBER_N; i++) {
+      th = i / EMBER_N * TAU;
+      var c = Math.cos(th), s = Math.sin(th), rr = R0 - S0 * (0.006 + 0.022 * qfbm(c * 2.6 + 11, s * 2.6 + 5, 4) + 0.002 * qn(c * 7 + t * 0.25, s * 7));
+      emberPts[i * 2] = cx + c * rr; emberPts[i * 2 + 1] = cy + s * rr;
+    }
+    function edge(c2) { c2.moveTo(emberPts[0], emberPts[1]); for (var j = 1; j < EMBER_N; j++) c2.lineTo(emberPts[j * 2], emberPts[j * 2 + 1]); c2.closePath(); }
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';                   // burn the clean circle back to the ragged edge
+    ctx.beginPath(); ctx.rect(0, 0, G.outW, G.outH); edge(ctx); ctx.fill('evenodd');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.beginPath(); edge(ctx); ctx.clip();                  // char and soot creep inward from the edge
+    ctx.lineJoin = 'round';
+    [[0.08, 0.2], [0.04, 0.4], [0.016, 0.9]].forEach(function (p) { ctx.strokeStyle = rgba(tc([30, 18, 10]), p[1]); ctx.lineWidth = S0 * p[0]; ctx.beginPath(); edge(ctx); ctx.stroke(); });
+    ctx.restore();
+    // The embers are one stroke coloured by a conic gradient: the edge is near enough round that its angle is the
+    // gradient's, and one stroke has no joints for the added light to pile up in.
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+    var deep = tc([150, 30, 6]), mid = tc([255, 110, 24]), top = tc([255, 214, 120]), core = ctx.createConicGradient(0, cx, cy), glow = ctx.createConicGradient(0, cx, cy);
+    for (i = 0; i <= 72; i++) {
+      th = i / 72 * TAU;
+      var heat = smooth(0.32, 0.8, qn(Math.cos(th) * 5 + t * 0.35, Math.sin(th) * 5 - t * 0.2) * 0.7 + qn(Math.cos(th) * 13 - t * 0.9, Math.sin(th) * 13) * 0.3 + 0.08);
+      var col = heat < 0.5 ? mix3(deep, mid, heat * 2) : mix3(mid, top, heat * 2 - 1);
+      core.addColorStop(i / 72, rgba(col, 0.4 + 0.6 * heat)); glow.addColorStop(i / 72, rgba(mid, 0.03 + 0.12 * heat));
+    }
+    ctx.strokeStyle = glow; ctx.lineWidth = S0 * 0.024; ctx.beginPath(); edge(ctx); ctx.stroke();
+    ctx.strokeStyle = core; ctx.lineWidth = Math.max(1.3, S0 * 0.0065); ctx.beginPath(); edge(ctx); ctx.stroke();
+    for (var k = 0; k < 18; k++) {                                     // sparks: each lifts from a hot spot, drifts up and out, and dies
+      var rate = 0.32 + 0.3 * hash(k, 1), ph = t * rate + hash(k, 2), cyc = Math.floor(ph), life = ph - cyc;
+      if (hash(k, cyc + 3) > 0.55) continue;
+      var a0 = hash(k * 7 + cyc, 4) * TAU, ri = Math.floor(a0 / TAU * EMBER_N) % EMBER_N;
+      var bx = emberPts[ri * 2], by = emberPts[ri * 2 + 1], ox = Math.cos(a0), oy = Math.sin(a0), dist = S0 * (0.01 + life * (0.05 + 0.04 * hash(k, cyc + 5)));
+      var sx = bx + ox * dist + Math.sin(life * 9 + k) * S0 * 0.004, sy = by + oy * dist - life * S0 * 0.03, sz = S0 * 0.0045 * (1 - life * 0.7);
+      ctx.fillStyle = rgba(mix3(top, deep, life), (1 - life) * 0.95);
+      ctx.beginPath(); ctx.arc(sx, sy, sz, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // Backlight: no ring at all. The token is lit from behind, so its edge burns with a thin bright rim and the light
+  // spills softly onto the map round it, brightest on the side the light turns to, breathing slowly. A faint shade
+  // under the glow keeps it visible on a pale map, and the picture darkens a little toward its edge, as a figure
+  // against the light does.
+  var glowCv = null;
+  function backlightTone(t) { return 0.84 + 0.16 * Math.sin(t * TAU / 4); }
+  function backlightCone(ctx, cx, cy, t, a, b) { // light round the edge, strongest toward a slowly turning direction
+    var cg = ctx.createConicGradient(t * 0.18, cx, cy);
+    for (var i = 0; i <= 12; i++) cg.addColorStop(i / 12, 'rgba(0,0,0,' + (a + b * Math.pow(0.5 + 0.5 * Math.cos(i / 12 * TAU), 2)).toFixed(3) + ')');
+    return cg;
+  }
+  function backlightBack(ctx, G, t) {
+    var S0 = G.bs, cx = G.outW / 2, cy = G.outH / 2, R = S0 / 2 - S0 * 0.006, br = backlightTone(t), tint = tc([255, 224, 168]);
+    softShade(ctx, G, R * 0.98, R + S0 * 0.06, 0.2);
+    if (!glowCv || glowCv.width !== G.outW || glowCv.height !== G.outH) { glowCv = document.createElement('canvas'); glowCv.width = G.outW; glowCv.height = G.outH; }
+    var g = glowCv.getContext('2d'), rg = g.createRadialGradient(cx, cy, R * 0.97, cx, cy, R + S0 * 0.1);
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, G.outW, G.outH);
+    rg.addColorStop(0, rgba(tint, 1 * br)); rg.addColorStop(0.14, rgba(tint, 0.6 * br)); rg.addColorStop(0.45, rgba(tint, 0.2 * br)); rg.addColorStop(1, rgba(tint, 0));
+    g.fillStyle = rg; g.fillRect(0, 0, G.outW, G.outH);
+    g.globalCompositeOperation = 'destination-in'; g.fillStyle = backlightCone(g, cx, cy, t, 0.45, 0.55); g.fillRect(0, 0, G.outW, G.outH);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(glowCv, 0, 0); ctx.restore();
+  }
+  function backlightFront(ctx, G, t) {
+    var S0 = G.bs, cx = G.outW / 2, cy = G.outH / 2, R = S0 / 2 - S0 * 0.006, br = backlightTone(t), tint = tc([255, 224, 168]);
+    var hot = tint.map(function (v) { return Math.min(255, v * 0.4 + 160); });
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip();
+    var dk = ctx.createRadialGradient(cx, cy, R * 0.5, cx, cy, R); dk.addColorStop(0, 'rgba(0,0,0,0)'); dk.addColorStop(1, 'rgba(0,0,0,0.3)');
+    ctx.fillStyle = dk; ctx.fillRect(0, 0, G.outW, G.outH);
+    ctx.globalCompositeOperation = 'lighter';
+    var ig = ctx.createRadialGradient(cx, cy, R * 0.86, cx, cy, R); ig.addColorStop(0, rgba(tint, 0)); ig.addColorStop(1, rgba(tint, 0.3 * br));
+    ctx.fillStyle = ig; ctx.fillRect(0, 0, G.outW, G.outH);
+    ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.lineWidth = Math.max(1, S0 * 0.006); ctx.strokeStyle = rgba(hot, 0.95 * br); ctx.beginPath(); ctx.arc(cx, cy, R - ctx.lineWidth / 2, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  EXTRA.push({ id: 'runethread', name: 'Rune thread', blurb: 'A hairline of light round the picture, small runes strung along it and a pulse running round.',
+    key: [140, 190, 255], luma: 0, spread: 0.5, spec: { anim: true, roundOnly: true, scale: 0.96, rim: 0.03, inset: function (G) { return G.bs * 0.024; }, front: runeThreadFront } });
+  EXTRA.push({ id: 'emberedge', name: 'Ember edge', blurb: 'The picture\'s edge smouldering like burnt paper: a charred lip, creeping embers and the odd spark.',
+    key: [255, 110, 24], luma: 0, spread: 0.3, spec: { anim: true, roundOnly: true, scale: 0.92, rim: 0.03, inset: function (G) { return G.bs * 0.012; }, front: emberEdgeFront } });
+  EXTRA.push({ id: 'backlight', name: 'Backlight', blurb: 'No ring at all: the token lit from behind, a thin bright rim and light spilling softly onto the map.',
+    key: [255, 224, 168], luma: 0, spread: 0.6, spec: { anim: true, roundOnly: true, scale: 0.86, rim: 0.012, inset: function (G) { return G.bs * 0.006; }, back: backlightBack, front: backlightFront } });
+
   function plainBack(ctx, G) {
     if (S.clear) return; // the shadow is under the picture; with no background it would show as a grey disc
     ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px)'; ctx.fillStyle = 'rgba(0,0,0,.4)';
@@ -4986,7 +5280,7 @@
     return { anim: true, roundOnly: true, rim: 0.11, inset: function (G) { return G.bs * 0.11; }, back: paperBack,
       front: function (ctx, G, t) { paperFront(ctx, G, t, playing && !G.still, STORYBOOKS[kind]); } };
   }
-  // Seven groups, thirty-six designs. Every design is its own idea: colour is the colour control's job, so no two are
+  // Eight groups, forty-four designs. Every design is its own idea: colour is the colour control's job, so no two are
   // the same design in different colours. key is a design's own main colour and luma how far its lightness
   // follows a new one (see Recolouring).
   var GROUPS = [
@@ -4996,7 +5290,8 @@
     { id: 'ink', name: 'Ink, paint and paper', line: 'Drawn, painted and cut by hand.', ids: ['ink', 'inkring', 'watercolor', 'paper'] },
     { id: 'elements', name: 'Elements', line: 'Fire, storm, ice, molten rock, acid and water, all moving.', ids: ['fire', 'storm', 'blizzard', 'lava', 'acid', 'whirlpool'] },
     { id: 'magic', name: 'Magic', line: 'Arcane, prismatic, holy and starlit light.', ids: ['arcane', 'prismatic', 'divine', 'astral'] },
-    { id: 'spirits', name: 'Spirits', line: 'Smoke, mist and gas with no ring at all.', ids: ['shadow', 'ghost', 'poison'] }
+    { id: 'spirits', name: 'Spirits', line: 'Smoke, mist and gas with no ring at all.', ids: ['shadow', 'ghost', 'poison'] },
+    { id: 'slim', name: 'Fine rings', line: 'Slim bands that leave the picture room.', ids: ['silverband', 'giltwire', 'compass', 'enamel', 'ivy', 'runethread', 'emberedge', 'backlight'] }
   ];
   function design(id, name, blurb, key, luma, spec) { spec.id = id; spec.name = name; spec.blurb = blurb; spec.key = key; spec.luma = luma; return spec; }
   var DESIGNS = [
@@ -5018,7 +5313,12 @@
     design('briar', 'Briar', 'Two woody stems twisted round each other, hooked thorns out over the map and in over the picture, a few leaves still on.', [80, 70, 46], 0.4, { mat: BRIAR, back: builtBack }),
     design('gear', 'Clockwork', 'A brass gear wheel, teeth all round and six slots cut through, a collar of steel screws round the picture.', [200, 156, 80], 0.4, { mat: GEAR, back: builtBack }),
     design('geode', 'Amethyst geode', 'A split geode: rough grey rock outside, a rind of banded agate, and purple crystal points catching the light inside.', [120, 50, 160], 0.4, { mat: GEODE, back: builtBack }),
-    design('jewels', 'Jewelled gold', 'A domed gold band edged with milgrain and engraved with scrolls, set with ruby, sapphire, emerald and amethyst.', [224, 172, 74], 0.4, { mat: JEWELS, back: builtBack })
+    design('jewels', 'Jewelled gold', 'A domed gold band edged with milgrain and engraved with scrolls, set with ruby, sapphire, emerald and amethyst.', [224, 172, 74], 0.4, { mat: JEWELS, back: builtBack }),
+    design('silverband', 'Silver band', 'A slim polished silver band with a row of milgrain beads pressed along each edge.', SILVER, 0.4, { mat: SILVERBAND, back: builtBack }),
+    design('giltwire', 'Twisted gold wire', 'Two fine gold wires twisted tight round each other, the way a torc is made.', GOLD, 0.4, { mat: GILT, back: builtBack }),
+    design('compass', 'Compass ring', 'A slim brass ring engraved in degrees, with four points standing out over the map, north the longest.', BRASS, 0.4, { mat: COMPASS, back: builtBack }),
+    design('enamel', 'Enamel band', 'Glassy colour fired between two fine gold rims, divided by a running wave of gold wire.', [34, 104, 156], 0.5, { mat: ENAMEL, back: enamelBack, front: enamelGold }),
+    design('ivy', 'Ivy', 'A slim stem wound round the token, small ivy leaves along it, some out over the map and some over the picture\'s edge.', [52, 92, 38], 0.5, { mat: IVY, inset: function (G) { return G.rw * 0.62; }, back: builtBack })
   ];
   // Designs defined in their own files add themselves to EXTRA as { id, name, blurb, key, luma, spec }.
   EXTRA.forEach(function (e) { if (e.spread != null) e.spec.spread = e.spread; DESIGNS.push(design(e.id, e.name, e.blurb, e.key, e.luma, e.spec)); });
