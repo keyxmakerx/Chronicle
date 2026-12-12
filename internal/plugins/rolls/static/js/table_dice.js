@@ -2,7 +2,8 @@
  * table_dice.js — Chronicle.tableDice, the quick 2D dice of the Table tab.
  *
  *   Chronicle.tableDice.svg(sides, value)          one flat die as SVG markup
- *   Chronicle.tableDice.throwInto(tray, dice, opts) -> Promise, resolves when they land
+ *   Chronicle.tableDice.throwInto(tray, dice, opts) -> Promise, resolves when they land,
+ *     with where each die rests ([{ x, y }] in window pixels; none when nothing was drawn)
  *
  * dice: [{ sides, value }], the values already decided by the server. The dice
  * come in from one side, skid, turn over a few times and settle on their
@@ -79,8 +80,10 @@
     opts = opts || {};
     return new Promise(function (resolve) {
       var m = motion();
-      if (!tray || m === 'off' || !dice || !dice.length || typeof Element.prototype.animate !== 'function') { resolve(); return; }
-      var w = tray.clientWidth, h = tray.clientHeight;
+      if (!tray || m === 'off' || !dice || !dice.length || typeof Element.prototype.animate !== 'function') { resolve([]); return; }
+      var w = tray.clientWidth, h = tray.clientHeight, box = tray.getBoundingClientRect(), rest = [];
+      // opts.stay keeps the dice down longer, for something shown beside them.
+      var stay = Math.max(STAY, Number(opts.stay) || 0);
       var shown = dice.slice(0, 12);
       var gap = Math.min(64, (w - 40) / Math.max(1, shown.length));
       var cx = w * 0.5, cy = h * (opts.y || 0.42);
@@ -96,6 +99,7 @@
         var ex = cx + (i - (shown.length - 1) / 2) * gap, ey = cy + (i % 2 ? 12 : -8);
         el.style.left = (ex - 28) + 'px';
         el.style.top = (ey - 28) + 'px';
+        rest.push({ x: box.left + ex, y: box.top + ey });
         el.innerHTML = svg(d.sides, m === 'calm' ? d.value : '');
         tray.appendChild(el);
         var text = el.querySelector('text');
@@ -127,9 +131,9 @@
         setTimeout(function () {
           var a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: 'forwards' });
           a.onfinish = function () { el.remove(); };
-        }, longest + STAY);
+        }, longest + stay);
       });
-      setTimeout(resolve, longest + 40);
+      setTimeout(function () { resolve(rest); }, longest + 40);
     });
   }
 

@@ -154,3 +154,82 @@ test('a reroll starts on the lower die, the first of a tie', () => {
   assert.equal(P.lowerDie(dice(2, 9)), 0);
   assert.equal(P.lowerDie(dice(5, 5)), 0);
 });
+
+// ---- the sum, part by part, for the reveal and the details ----
+
+test('the characteristic and a single edge or bane are shown apart', () => {
+  // Might +2 with an edge: the server kept a bonus of +4.
+  const b = P.breakdown(made('Might, edge', 8, 4, 4), rules);
+  assert.deepEqual(plain(b.parts), [{ value: 2, word: 'Might' }, { value: 2, word: 'edge' }]);
+  assert.equal(P.sumWords(b), '8 + 4 + 2 Might + 2 edge');
+  assert.equal(P.sumWords(b, 0), '8 + 4');
+  assert.equal(P.sumWords(b, 1), '8 + 4 + 2 Might');
+  assert.deepEqual(plain(b.parts.map(P.partWord)), ['+2 Might', '+2 edge']);
+  assert.equal(b.total, 16);
+  assert.equal(b.tier, 2);
+  // A bane takes 2 off; Agility −1 with a bane kept a bonus of −3.
+  const lo = P.breakdown(made('Agility, bane', 6, 6, -3), rules);
+  assert.equal(P.sumWords(lo), '6 + 6 − 1 Agility − 2 bane');
+  assert.deepEqual(plain(lo.parts.map(P.partWord)), ['−1 Agility', '−2 bane']);
+});
+
+test('a characteristic of 0 is still named; a plain power roll is one bonus', () => {
+  assert.equal(P.sumWords(P.breakdown(made('Agility', 3, 4, 0), rules)), '3 + 4 + 0 Agility');
+  const p = P.breakdown(made('Power roll', 3, 4, 3), rules);
+  assert.deepEqual(plain(p.parts.map(P.partWord)), ['+3']);
+  assert.equal(P.sumWords(P.breakdown(made('Power roll', 3, 4, 0), rules)), '3 + 4', 'a bonus of 0 is left out');
+  assert.equal(P.sumWords(P.breakdown(made('Power roll, edge', 3, 4, 5), rules)), '3 + 4 + 3 + 2 edge');
+});
+
+test('a double edge or bane adds nothing and moves the tier', () => {
+  const up = P.breakdown(made('Might, double edge', 4, 5, 2), rules); // 11, tier 1, up to 2
+  assert.deepEqual(plain(up.parts), [{ value: 2, word: 'Might' }]);
+  assert.equal(up.base, 1);
+  assert.equal(up.tier, 2);
+  assert.equal(up.moved, 1);
+  const down = P.breakdown(made('Might, double bane', 7, 8, 1), rules); // 16, tier 2, down to 1
+  assert.equal(down.moved, -1);
+  assert.equal(P.breakdown(made('Might, double edge', 9, 8, 1), rules).moved, 0, 'already tier 3');
+});
+
+test('a natural 19 or 20 is the top tier and says so', () => {
+  const b = P.breakdown(made('Might, double bane', 10, 9, -1), rules);
+  assert.equal(b.top, true);
+  assert.equal(b.tier, 3);
+  assert.equal(b.moved, 0, 'the natural roll decides, not the bane');
+  assert.equal(P.breakdown(made('Might', 9, 9, 2), rules).top, false);
+});
+
+test('numbers that do not add up give no breakdown', () => {
+  assert.equal(P.breakdown({ ...made('Might', 4, 5, 2), total: 20 }, rules), null);
+  assert.equal(P.breakdown({ ...made('Might', 4, 5, 2), modifier: undefined }, rules), null);
+  assert.equal(P.breakdown(made('Lucky guess', 4, 5, 2), rules), null);
+  assert.equal(P.breakdown(made('Might', 4, 5, 2), null), null);
+});
+
+test('one or two short of the next tier is named, never more', () => {
+  const near = (label, a, b, mod) => plain(P.nearMiss(P.breakdown(made(label, a, b, mod), rules), rules));
+  assert.deepEqual(near('Might, edge', 8, 4, 4), { short: 1, tier: 3 }); // 16
+  assert.deepEqual(near('Might', 4, 4, 2), { short: 2, tier: 2 });       // 10
+  assert.equal(near('Might', 3, 4, 2), null, '9 is three short');
+  assert.equal(near('Might', 8, 8, 2), null, 'tier 3 has nothing above it');
+  assert.equal(near('Might', 6, 4, 2), null, '12 has just reached tier 2');
+  // A double edge lifts the higher total too: 11 is tier 2 now, 12 would be tier 3.
+  assert.deepEqual(near('Might, double edge', 4, 5, 2), { short: 1, tier: 3 });
+  // A double bane: 16 is tier 1 now, 17 would be tier 2.
+  assert.deepEqual(near('Might, double bane', 7, 8, 1), { short: 1, tier: 2 });
+  // Tier 3 by the natural roll: nothing to reach.
+  assert.equal(near('Might', 10, 9, -4), null);
+});
+
+test('the tier bar follows the system\'s breaks', () => {
+  const s = P.scale(P.breakdown(made('Might, edge', 8, 4, 4), rules), rules);
+  assert.deepEqual(plain(s.bands.map((x) => x.label)), ['Tier 1 · 11 or less', 'Tier 2 · 12–16', 'Tier 3 · 17+']);
+  assert.deepEqual(plain(s.bands.map((x) => Math.round(x.share * 19))), [10, 5, 4]);
+  assert.ok(Math.abs(s.at - 14.5 / 19) < 1e-9, '16 sits inside tier 2');
+  const other = { ...rules, tiers: [9, 14] };
+  assert.deepEqual(plain(P.scale(P.breakdown(made('Might', 3, 3, 0), other), other).bands.map((x) => x.label)),
+    ['Tier 1 · 9 or less', 'Tier 2 · 10–14', 'Tier 3 · 15+']);
+  assert.equal(P.scale(P.breakdown(made('Might', 10, 10, 9), rules), rules).at, 0.99, 'held inside the bar');
+  assert.equal(P.scale(P.breakdown(made('Might', 1, 1, -5), rules), rules).at, 0.01);
+});

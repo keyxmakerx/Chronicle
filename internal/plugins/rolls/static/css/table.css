@@ -166,6 +166,38 @@
 [data-cz-kit="ornate"] .tt-island { border: 3px double var(--color-border); }
 [data-cz-kit="ornate"] .tt-island::before, [data-cz-kit="ornate"] .tt-island::after { content: ""; width: 5px; height: 5px; transform: rotate(45deg); border: 1px solid var(--color-accent); flex-shrink: 0; }
 
+/* The sum beside landed power roll dice: decoration only, never in the way. Each
+   part moves by transform and opacity; Calm (input.css) leaves only the fades. */
+.tt-rv { position: fixed; z-index: var(--z-popup); box-sizing: border-box; width: min(400px, calc(100vw - 24px)); padding: 12px 16px 14px; pointer-events: none;
+  background: var(--color-bg-secondary); color: var(--color-text-body); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: var(--elev-dragged);
+  opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv.tt-in { opacity: 1; }
+.tt-rv.tt-leave { opacity: 0; transition: opacity var(--dur-standard) var(--ease-in); }
+.tt-rv-head { position: relative; display: flex; align-items: center; height: 60px; }
+.tt-rv-tot { font-size: 52px; font-weight: 700; line-height: 1; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.tt-rv-slot { position: absolute; left: 96px; top: 50%; }
+.tt-rv-chip { position: absolute; left: 0; top: -16px; padding: 5px 12px; border-radius: 999px; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 20px;
+  color: var(--color-text-primary); background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg-secondary)); border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+  opacity: 0; transform: translateX(28px); transition: opacity var(--dur-large) var(--ease-slide), transform var(--dur-large) var(--ease-slide); }
+.tt-rv-chip.tt-in { opacity: 1; transform: none; }
+.tt-rv-chip.tt-gone { opacity: 0; transform: translateX(-40px); transition: opacity var(--dur-micro) var(--ease-in), transform var(--dur-micro) var(--ease-in); }
+.tt-rv-sum { margin: 4px 0 0; font-size: 14px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.tt-rv-bar { position: relative; margin-top: 16px; opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv.tt-bar .tt-rv-bar { opacity: 1; }
+.tt-rv-bands { display: flex; min-height: 30px; border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); overflow: hidden; }
+.tt-rv-band { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 3px 4px; text-align: center;
+  font-size: 12px; line-height: 1.2; color: var(--color-text-muted); border-left: 1px solid var(--color-border); }
+.tt-rv-band:first-child { border-left: 0; }
+.tt-rv-band::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--color-accent) 22%, transparent); opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv-band > span { position: relative; }
+.tt-rv-band.tt-on { color: var(--color-text-primary); font-weight: 700; }
+.tt-rv-band.tt-on::before { opacity: 1; }
+.tt-rv-run { position: absolute; top: -6px; bottom: -6px; left: 0; width: 100%; transform: translateX(0); transition: transform calc(var(--dur-slide) * 1.3) var(--ease-slide); }
+.tt-rv-mk { position: absolute; top: 0; bottom: 0; left: -1px; width: 3px; border-radius: 2px; background: var(--color-text-primary); box-shadow: 0 0 0 1px var(--color-bg-secondary); }
+.tt-rv-note { margin: 12px 0 0; font-size: 13px; color: var(--color-text-body); opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv-note + .tt-rv-note { margin-top: 2px; }
+.tt-rv.tt-notes .tt-rv-note { opacity: 1; }
+
 /* The island's details drape down from its lower edge. */
 .tt-isl-detail { position: fixed; z-index: 45; top: 52px; width: min(380px, calc(100vw - 20px)); background: var(--color-bg-secondary); color: var(--color-text-body); border: 1px solid var(--color-border); border-radius: 0 0 12px 12px;
   box-shadow: var(--elev-dragged); padding: 12px 14px; display: grid; gap: 10px; clip-path: inset(0 -40px -40px -40px); font-size: 13px; }
