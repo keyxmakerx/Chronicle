@@ -1695,7 +1695,8 @@
     // While the sum shows, the quick dice it stands beside stay down with it.
     this.throwDice(r, null, sum ? sum.span : 0).then(function (rest) {
       if (!self.alive) return;
-      var wait = sum ? self.reveal(sum, rest) : 0;
+      // The switch may have gone off while the dice were in the air.
+      var wait = sum && self.sums ? self.reveal(sum, rest) : 0;
       if (self.drawn()) self.refreshLog();
       if (self.sheet) {
         // The sheet never lifts for a roll: the resting line changes.
@@ -1879,7 +1880,8 @@
     var self = this;
     clearTimeout(this.noticeWait);
     this.say(who + ', ' + what + ': ' + (r.hidden ? 'sent to the ' + this.gm : num));
-    if (wait > 0) { this.noticeWait = setTimeout(function () { if (self.alive) self.hang(r, who, what, num); }, wait); return; }
+    // A notice held behind the sum is dropped if the log opened meanwhile, as one landing then would be.
+    if (wait > 0) { this.noticeWait = setTimeout(function () { if (self.alive && !self.logVisible()) self.hang(r, who, what, num); }, wait); return; }
     this.hang(r, who, what, num);
   };
 
@@ -1905,6 +1907,8 @@
   // noticeShown is the island for something the director showed. It stays
   // out twice as long as a roll, since there is something to open.
   Table.prototype.noticeShown = function (it) {
+    // Something shown takes the turn from a roll notice still held behind its sum.
+    clearTimeout(this.noticeWait);
     var who = 'The ' + this.gm + ' shows' + (it.to ? ' you' : '');
     var what = this.shownWhat(it);
     this.say(who + ': ' + what);
