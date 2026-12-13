@@ -111,6 +111,16 @@ type syncHandView struct {
 	Table  []syncTableCards        `json:"table"`
 	Others []syncHandOther         `json:"others"`
 	Draws  []syncHandDraw          `json:"draws"`
+	// Asks are the Director's asks to draw waiting for this member, so the
+	// module can pop up the draw; empty for anyone else.
+	Asks []syncHandAsk `json:"asks"`
+}
+
+type syncHandAsk struct {
+	DeckID   string `json:"deckId"`
+	DeckName string `json:"deckName"`
+	HeroID   string `json:"heroId"`
+	Key      string `json:"key"`
 }
 
 func deckKinds(l decks.Look) []syncDeckKind {
@@ -146,14 +156,22 @@ func (a *syncDecksAdapter) Hand(ctx context.Context, campaignID string, v syncap
 	if err != nil {
 		return nil, err
 	}
-	return handJSON(hv), nil
+	asks, err := a.svc.AskedDraws(ctx, campaignID, deckViewer(v))
+	if err != nil {
+		return nil, err
+	}
+	out := handJSON(hv)
+	for _, k := range asks {
+		out.Asks = append(out.Asks, syncHandAsk{DeckID: k.DeckID, DeckName: k.DeckName, HeroID: k.HeroID, Key: k.Key})
+	}
+	return out, nil
 }
 
 // handJSON is the hand view as the module reads it. Every list is non-nil so
 // the module never has to tell null from empty.
 func handJSON(hv *decks.HandView) syncHandView {
 	out := syncHandView{Decks: map[string]syncDeckInfo{}, Mine: []syncHandSpot{}, Party: []syncHandParty{},
-		Table: []syncTableCards{}, Others: []syncHandOther{}, Draws: []syncHandDraw{}}
+		Table: []syncTableCards{}, Others: []syncHandOther{}, Draws: []syncHandDraw{}, Asks: []syncHandAsk{}}
 	if hv == nil {
 		return out
 	}
