@@ -40,8 +40,8 @@ func newRig(plain bool) *rig {
 	heroes := fakeHeroes{claimed: map[string][]Hero{"u-alice": {{ID: "h-saat", Name: "Saatraaol"}}, "u-bob": {{ID: "h-vel", Name: "Velka"}}}}
 	sheets := fakeSheets{stat: map[string]int{"h-saat": 3, "h-vel": 0}, skills: map[string][]string{"h-saat": {"Alchemy"}}}
 	g.service = NewService(repo, newFakePages(), fakeCal{ok: true}, heroes, sheets, fakeRules{plain: plain}).(*service)
-	g.service.now = func() time.Time { return time.Date(2026, 12, 13, 20, 0, 0, 0, time.UTC) }
-	g.service.roll = func(int) int {
+	g.now = func() time.Time { return time.Date(2026, 12, 13, 20, 0, 0, 0, time.UTC) }
+	g.roll = func(int) int {
 		n := g.dice[0]
 		g.dice = g.dice[1:]
 		return n
@@ -544,7 +544,7 @@ func TestRevealByHandAndReset(t *testing.T) {
 
 func TestCalendarFailureStillKeepsTheTry(t *testing.T) {
 	g := newRig(false)
-	g.service.cal = fakeCal{err: errCalendar}
+	g.cal = fakeCal{err: errCalendar}
 	q := g.question(t, setup())
 	res, err := g.try(t, dm, q, "h-saat", "a1", 7, 8)
 	if err != nil || res.Question.Tries[0].DateLabel != "" {
@@ -554,7 +554,7 @@ func TestCalendarFailureStillKeepsTheTry(t *testing.T) {
 
 func TestSheetWithoutTheCharacteristicRefuses(t *testing.T) {
 	g := newRig(false)
-	g.service.sheets = fakeSheets{stat: map[string]int{}}
+	g.sheets = fakeSheets{stat: map[string]int{}}
 	q := g.question(t, setup())
 	if _, err := g.try(t, dm, q, "h-saat", "a1", 7, 8); statusOf(err) != 422 && statusOf(err) != 400 {
 		t.Errorf("no Reason on the sheet: %v", err)

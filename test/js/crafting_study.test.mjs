@@ -113,7 +113,7 @@ test('with no difficulties the tabs are hidden, and with no skill bonus so are s
 
 test('the fields escape what they draw', () => {
   const h = CS.fold({ study: true, skills: ['<i>x</i>'], says: { fail: '"><script>' } }, test_, '');
-  assert.doesNotMatch(h, /<i>x|<script>/);
+  assert.doesNotMatch(h, /<i>x|<script>/i);
 });
 
 test('a click or a typed value changes the line', () => {

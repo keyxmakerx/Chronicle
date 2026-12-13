@@ -188,7 +188,7 @@ func (s *service) heroChoices(ctx context.Context, campaignID string, v Viewer) 
 	}
 	out := make([]HeroChoice, 0, len(list))
 	for _, h := range list {
-		out = append(out, HeroChoice{ID: h.ID, Name: h.Name})
+		out = append(out, HeroChoice(h))
 	}
 	return out, nil
 }
