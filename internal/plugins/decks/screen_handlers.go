@@ -186,7 +186,7 @@ func (h *Handler) FreshCards(c *echo.Context) error {
 		Asks []askJSON `json:"asks"`
 	}{Cards: []freshJSON{}, Asks: []askJSON{}}
 	for _, a := range asks {
-		out.Asks = append(out.Asks, askJSON{DeckID: a.DeckID, DeckName: a.DeckName, HeroID: a.HeroID, Key: a.Key})
+		out.Asks = append(out.Asks, askJSON(a))
 	}
 	for _, f := range cards {
 		back, err := markup(ctx, CardBack(f.Look, SizeHand))
