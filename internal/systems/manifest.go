@@ -912,7 +912,7 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 			Type:              f.Type,
 			OwnerOnly:         f.OwnerOnly,
 			FoundryPath:       f.FoundryPath,
-			FoundryWritable:   f.FoundryPath != "" && f.IsFoundryWritable(),
+			FoundryWritable:   exportWritable(f),
 			FoundryChoices:    f.FoundryChoices,
 			FoundryFormat:     f.FoundryFormat,
 			FoundryCollection: f.FoundryCollection,
@@ -937,6 +937,19 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 		FoundryPullFields: preset.FoundryPullFields,
 		Fields:            fields,
 	}
+}
+
+// exportWritable is the foundry_writable the module is sent. A path field
+// is writable unless the system says not. An item collection field (perks,
+// bought traits) is written as items only when the system asks for it in so
+// many words: the module would otherwise make items for lists Foundry leads,
+// such as features. Sent false, a written list never reaches Foundry, and
+// the module's next push sends Foundry's copy back over Chronicle's.
+func exportWritable(f FieldDef) bool {
+	if f.FoundryCollection != "" {
+		return f.FoundryWritable != nil && *f.FoundryWritable
+	}
+	return f.FoundryPath != "" && f.IsFoundryWritable()
 }
 
 // Restrict applies restrictions a campaign added to the preset's fields: a
