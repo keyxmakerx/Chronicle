@@ -53,7 +53,20 @@ type TableKind struct{ Svc RollTablesAPI }
 func (TableKind) Name() string  { return "table" }
 func (TableKind) Label() string { return "Rolling table" }
 func (TableKind) Doc() string {
-	return "A rolling table, matched by `name`. Its entries are a markdown list in the body (one entry per `-` line; `Name: short note` adds a note), or `entries:` in the front matter. An update replaces all entries; `rename_to` renames it.\n\n```\n---\nkind: table\nname: Tavern names\n---\n- The Rusty Anchor\n- The Drowned Rat: a smugglers' haunt\n```"
+	return "A rolling table, matched by `name`. Its entries are a markdown list in the body (one entry per `-` line; `Name: short note` adds a note), or `entries:` in the front matter. An update replaces all entries; `rename_to` renames it. `visibility: dm_only` makes it a table only the Director sees (the owner and co-DMs; players do not see it); `visibility: everyone` shows it to all again. Leave `visibility` out to keep it as it is; an update with only `visibility` needs no entries.\n\n```\n---\nkind: table\nname: Tavern names\n---\n- The Rusty Anchor\n- The Drowned Rat: a smugglers' haunt\n```\n\n```\n---\nkind: table\naction: update\nname: Secret patrons\nvisibility: dm_only\n---\n```"
+}
+
+// tableVisibility reads the `visibility` key: "" when absent, else the
+// service's own words. ok is false for a value the service would refuse.
+func tableVisibility(r Record) (v string, ok bool) {
+	if !r.Has("visibility") {
+		return "", true
+	}
+	switch r.Visibility() {
+	case "everyone", "dm_only":
+		return r.Visibility(), true
+	}
+	return "", false
 }
 
 var bulletRe = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+(.+)$`)
@@ -133,6 +146,10 @@ func (k TableKind) Plan(ctx context.Context, campaignID string, a Actor, r Recor
 	}
 	i := findTable(doc, r.Name)
 	n := len(tableEntries(r))
+	vis, visOK := tableVisibility(r)
+	if !visOK && r.Action != ActionDelete {
+		return Plan{Error: "visibility is everyone or dm_only"}
+	}
 	switch r.Action {
 	case ActionCreate:
 		if i >= 0 {
@@ -141,18 +158,21 @@ func (k TableKind) Plan(ctx context.Context, campaignID string, a Actor, r Recor
 		if n == 0 {
 			return Plan{Error: "the table has no entries (one `-` line per entry)"}
 		}
-		return Plan{Summary: fmt.Sprintf("%d entries", n)}
+		return Plan{Summary: fmt.Sprintf("%d entries%s", n, visibilityNote(vis))}
 	case ActionUpdate:
 		if i < 0 {
 			return Plan{Error: "no table called " + quote(r.Name) + " to change"}
 		}
-		if n == 0 && r.Str("rename_to") == "" {
-			return Plan{Error: "nothing to change: no entries and no rename_to"}
+		if n == 0 && r.Str("rename_to") == "" && vis == "" {
+			return Plan{Error: "nothing to change: no entries, no rename_to and no visibility"}
 		}
-		if n == 0 {
-			return Plan{Summary: "renames it to " + quote(r.Str("rename_to"))}
+		switch {
+		case n > 0:
+			return Plan{Summary: fmt.Sprintf("%d entries (was %d)%s", n, len(doc.Tables[i].Entries), visibilityNote(vis))}
+		case r.Str("rename_to") != "":
+			return Plan{Summary: "renames it to " + quote(r.Str("rename_to")) + visibilityNote(vis)}
 		}
-		return Plan{Summary: fmt.Sprintf("%d entries (was %d)", n, len(doc.Tables[i].Entries))}
+		return Plan{Summary: strings.TrimPrefix(visibilityNote(vis), "; ")}
 	default:
 		if i < 0 {
 			return Plan{Error: "no table called " + quote(r.Name) + " to remove"}
@@ -169,6 +189,7 @@ func (k TableKind) Apply(ctx context.Context, campaignID string, a Actor, r Reco
 	if err != nil {
 		return err
 	}
+	vis, _ := tableVisibility(r)
 	i := findTable(doc, r.Name)
 	if r.Action != ActionCreate && i < 0 {
 		return apperror.NewBadRequest("it changed while you were reviewing; check it again")
@@ -179,8 +200,11 @@ func (k TableKind) Apply(ctx context.Context, campaignID string, a Actor, r Reco
 		for _, t := range doc.Tables {
 			taken[t.ID] = true
 		}
-		doc.Tables = append(doc.Tables, Table{ID: tableID(r.Name, taken), Name: r.Name, Entries: tableEntries(r)})
+		doc.Tables = append(doc.Tables, Table{ID: tableID(r.Name, taken), Name: r.Name, Visibility: storedVisibility(vis), Entries: tableEntries(r)})
 	case ActionUpdate:
+		if vis != "" {
+			doc.Tables[i].Visibility = storedVisibility(vis)
+		}
 		if es := tableEntries(r); len(es) > 0 {
 			doc.Tables[i].Entries = es
 		}
@@ -191,6 +215,26 @@ func (k TableKind) Apply(ctx context.Context, campaignID string, a Actor, r Reco
 		doc.Tables = append(doc.Tables[:i], doc.Tables[i+1:]...)
 	}
 	return k.put(ctx, campaignID, a, doc)
+}
+
+// visibilityNote is the review line's tail for a visibility change.
+func visibilityNote(vis string) string {
+	switch vis {
+	case "dm_only":
+		return "; only the Director sees it"
+	case "everyone":
+		return "; everyone sees it"
+	}
+	return ""
+}
+
+// storedVisibility keeps the default as an empty value, as the tables page
+// stores it, so only a Director-only table carries a word.
+func storedVisibility(vis string) string {
+	if vis == "dm_only" {
+		return vis
+	}
+	return ""
 }
 
 // put writes the set back; the service's own validation is the gate.

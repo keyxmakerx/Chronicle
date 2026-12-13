@@ -38,6 +38,9 @@ func (s *calendarService) LinkEventPage(ctx context.Context, eventID, calendarID
 	if err := s.eventForTieEdit(ctx, eventID, calendarID, campaignID, v); err != nil {
 		return err
 	}
+	if err := s.pageForTieEdit(ctx, campaignID, entityID, v); err != nil {
+		return err
+	}
 	// The repository refuses a page from another campaign.
 	return s.eventRepo.LinkEntityEvent(ctx, entityID, eventID, string(RoleInvolved))
 }
@@ -45,6 +48,9 @@ func (s *calendarService) LinkEventPage(ctx context.Context, eventID, calendarID
 // UnlinkEventPage: see the CalendarService doc comment.
 func (s *calendarService) UnlinkEventPage(ctx context.Context, eventID, calendarID, campaignID, entityID string, v permissions.Viewer) error {
 	if err := s.eventForTieEdit(ctx, eventID, calendarID, campaignID, v); err != nil {
+		return err
+	}
+	if err := s.pageForTieEdit(ctx, campaignID, entityID, v); err != nil {
 		return err
 	}
 	if err := s.eventRepo.UnlinkEntityEvent(ctx, entityID, eventID); err != nil {
@@ -61,4 +67,24 @@ func (s *calendarService) eventForTieEdit(ctx context.Context, eventID, calendar
 	}
 	_, err := s.eventInCalendarForViewer(ctx, eventID, calendarID, v)
 	return err
+}
+
+// pageForTieEdit refuses a page v cannot see as not found, so a Scribe can't
+// tie or untie a page hidden from them by its id (ADR-070). The owner and
+// Co-DMs pass; with no gate wired nobody else does.
+func (s *calendarService) pageForTieEdit(ctx context.Context, campaignID, entityID string, v permissions.Viewer) error {
+	if v.IsSystem() || v.Role() >= permissions.RoleOwner {
+		return nil
+	}
+	if s.entityGate == nil {
+		return apperror.NewNotFound("page not found")
+	}
+	ok, err := s.entityGate.FilterViewableEntityIDs(ctx, campaignID, []string{entityID}, v.Role(), v.UserID())
+	if err != nil {
+		return fmt.Errorf("check event page: %w", err)
+	}
+	if !ok[entityID] {
+		return apperror.NewNotFound("page not found")
+	}
+	return nil
 }

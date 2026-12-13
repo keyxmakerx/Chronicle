@@ -300,7 +300,7 @@ func (a *armoryCharacterActorAdapter) CanUserActAsBuyer(ctx context.Context, cam
 	if e.CampaignID != campaignID {
 		return false, nil
 	}
-	if role >= permissions.RoleScribe {
+	if role >= permissions.RoleOwner {
 		return true, nil
 	}
 	if e.OwnerUserID != nil && userID != "" && *e.OwnerUserID == userID {
@@ -309,6 +309,10 @@ func (a *armoryCharacterActorAdapter) CanUserActAsBuyer(ctx context.Context, cam
 	perm, err := a.svc.CheckEntityAccess(ctx, entityID, role, userID)
 	if err != nil {
 		return false, err
+	}
+	// A Scribe acts for any hero they can see, not one hidden from them.
+	if role >= permissions.RoleScribe {
+		return perm != nil && perm.CanView, nil
 	}
 	return perm != nil && perm.CanEdit, nil
 }

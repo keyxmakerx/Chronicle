@@ -54,6 +54,7 @@ func (a *App) wireHistory(d historyDeps) *history.AI {
 		&historyMembers{campaigns: d.campaigns})
 	h.SetRecorder(historyRecorder{audit: d.audit})
 	ai := history.NewAI(svc, historyRecorder{audit: d.audit})
+	ai.SetMembers(&historyMembers{campaigns: d.campaigns})
 	ai.SetMember(func(ctx context.Context, campaignID, userID string) (bool, error) {
 		m, err := d.campaigns.GetMember(ctx, campaignID, userID)
 		if err != nil {
