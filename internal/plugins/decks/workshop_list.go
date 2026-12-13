@@ -99,6 +99,10 @@ func deckPeek(campaignID string, d DirectorDeck, forWho string, people map[strin
 		}
 	}
 	text := strings.Join(rules, " ")
+	// The Director's own line on what the deck is for comes before the rules.
+	if d.Description != "" {
+		text = strings.TrimSpace(sentence(d.Description) + " " + text)
+	}
 	var facts [][2]string
 	if strings.HasPrefix(forWho, "For ") {
 		facts = append(facts, [2]string{"For", strings.TrimPrefix(forWho, "For ")})
@@ -112,12 +116,21 @@ func deckPeek(campaignID string, d DirectorDeck, forWho string, people map[strin
 		"kind":  kindWords(d.Kind),
 		"title": d.Name,
 		"facts": facts,
-		"text": text,
-		"link": map[string]string{"href": "/campaigns/" + campaignID + "/decks/workshop/" + d.ID, "label": "Open the deck"},
+		"text":  text,
+		"link":  map[string]string{"href": "/campaigns/" + campaignID + "/decks/workshop/" + d.ID, "label": "Open the deck"},
 	}
 	b, err := json.Marshal(content)
 	if err != nil {
 		return ""
 	}
 	return string(b)
+}
+
+// sentence ends a line with a full stop when it has no closing mark.
+func sentence(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.ContainsAny(s[len(s)-1:], ".!?") {
+		return s
+	}
+	return s + "."
 }

@@ -18,11 +18,26 @@ type fakeSyncDecks struct {
 	viewer decks.Viewer
 	hand   *decks.HandView
 	act    decks.ActInput
+	// asked is the one member with an ask to draw.
+	asked string
+	ask   decks.AskDrawInput
 }
 
 func (f *fakeSyncDecks) Hand(_ context.Context, _ string, v decks.Viewer) (*decks.HandView, error) {
 	f.viewer = v
 	return f.hand, nil
+}
+
+func (f *fakeSyncDecks) AskedDraws(_ context.Context, _ string, v decks.Viewer) ([]decks.AskedDraw, error) {
+	if v.UserID != f.asked {
+		return []decks.AskedDraw{}, nil
+	}
+	return []decks.AskedDraw{{DeckID: "d1", DeckName: "Fate", HeroID: "h1", Key: "k1"}}, nil
+}
+
+func (f *fakeSyncDecks) AskToDraw(_ context.Context, _, _ string, v decks.Viewer, in decks.AskDrawInput) (decks.DeckView, error) {
+	f.viewer, f.ask = v, in
+	return decks.DirectorDeck{}, nil
 }
 
 func (f *fakeSyncDecks) Screen(_ context.Context, _ string, v decks.Viewer) (*decks.ScreenView, error) {
@@ -163,5 +178,48 @@ func TestSyncDecksAdapter_LookTravels(t *testing.T) {
 	b, _ = json.Marshal(sv)
 	if !strings.Contains(string(b), `"look":{"shape":"","border":""`) || !strings.Contains(string(b), `"kinds":[]}`) {
 		t.Errorf("screen: a deck with an empty look should still send one with kinds []: %s", b)
+	}
+}
+
+// A Director's ask to draw reaches the asked member's hand read, and only
+// theirs, so the module can pop up the draw; the draw itself is the usual one.
+func TestSyncDecksAdapter_AsksTravelToTheAskedMemberOnly(t *testing.T) {
+	f := &fakeSyncDecks{hand: &decks.HandView{}, asked: "jo"}
+	a := &syncDecksAdapter{}
+	a.attach(f, alwaysOn())
+	for _, tc := range []struct{ user, want string }{
+		{"jo", `"asks":[{"deckId":"d1","deckName":"Fate","heroId":"h1","key":"k1"}]`},
+		{"sam", `"asks":[]`},
+	} {
+		out, err := a.Hand(context.Background(), "c", syncapi.BoardViewer{UserID: tc.user})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(out)
+		if !strings.Contains(string(b), tc.want) {
+			t.Errorf("%s: want %s in %s", tc.user, tc.want, b)
+		}
+	}
+}
+
+// The GM's ask from Foundry reaches the decks service as the GM, with the
+// hero and the chosen card; the screen always carries the ask lists.
+func TestSyncDecksAdapter_AskAndScreenLists(t *testing.T) {
+	f := &fakeSyncDecks{}
+	a := &syncDecksAdapter{}
+	a.attach(f, alwaysOn())
+	if _, err := a.Ask(context.Background(), "c", "d1", syncapi.BoardViewer{UserID: "gm", Director: true}, "h1", "k1"); err != nil {
+		t.Fatal(err)
+	}
+	if f.viewer.UserID != "gm" || !f.viewer.Director || f.ask.HeroID != "h1" || f.ask.CardID != "k1" {
+		t.Errorf("the ask reached the service as %+v with %+v", f.viewer, f.ask)
+	}
+	sv, err := a.Screen(context.Background(), "c", syncapi.BoardViewer{UserID: "gm", Director: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(sv)
+	if !strings.Contains(string(b), `"askable":[],"asked":[]`) {
+		t.Errorf("screen decks lack the ask lists: %s", b)
 	}
 }

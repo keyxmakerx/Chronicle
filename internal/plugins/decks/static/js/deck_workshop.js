@@ -96,10 +96,17 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  // pending counts the page's own requests in flight, so a live refresh waits
+  // for a move's own answer and animation instead of cutting across them.
+  var pending = 0, lastDone = 0;
   function api(method, url, body) {
     var opts = { method: method };
     if (body !== undefined) opts.body = body;
-    return C.apiAction(url, opts);
+    pending++;
+    var done = function () { pending--; lastDone = Date.now(); };
+    var p = C.apiAction(url, opts);
+    p.then(done, done);
+    return p;
   }
 
   /** words: a refusal as a sentence, never a status code. */
@@ -1236,13 +1243,33 @@
         });
       }
 
+      // An ask to draw: the player draws on their own screen; the row reads again.
+      function askDraw(node, hero) {
+        node.disabled = true;
+        var pick = $('[data-dkw-askcard]', table());
+        var body = { heroId: hero };
+        if (pick && pick.value) body.cardId = pick.value;
+        return api('POST', deckURL + '/ask', body).then(function () {
+          clearErr();
+          return refreshTable();
+        }).then(function () { focusAfter('[data-act=take-back-ask]'); }, function (e) { return refused(e, node); });
+      }
+
+      function takeBackAsk(btn) {
+        btn.disabled = true;
+        return api('DELETE', deckURL + '/ask/' + encodeURIComponent(btn.getAttribute('data-user'))).then(function () {
+          clearErr();
+          return refreshTable();
+        }).then(function () { focusAfter('[data-act=ask-draw]'); }, function (e) { return refused(e, btn); });
+      }
+
       function nudge(node, id) {
         var which = node.getAttribute('data-which');
         var patch = {};
         patch[which === 'next' ? 'nextCardId' : 'lastCardId'] = id === '' ? null : id;
         return put(patch).then(function () { clearErr(); saved(); return refreshTable(); }).then(function () {
-          focusAfter('#dkw-nudge-' + which);
-        }, function (e) { failed(e, table(), '#dkw-nudge-' + which); });
+          focusAfter('#' + (node.id || 'dkw-nudge-' + which));
+        }, function (e) { failed(e, table(), '#' + (node.id || 'dkw-nudge-' + which)); });
       }
 
       // ---- the Cards tab ----
@@ -1931,6 +1958,17 @@
             break;
           }
           case 'draw': draw(btn); break;
+          case 'ask-draw': askDraw(btn, btn.getAttribute('data-hero')); break;
+          case 'take-back-ask': takeBackAsk(btn); break;
+          case 'preview-draw': {
+            if (!C.loadDeckDraw) break;
+            C.loadDeckDraw().then(function (d) {
+              // The card chosen beside the ask, if any, is the one the preview turns over.
+              var pick = $('[data-dkw-askcard]', table());
+              return d.open({ campaignId: el.getAttribute('data-campaign-id'), deckId: did, preview: true, previewCard: pick ? pick.value : '', from: btn });
+            }).catch(function (e) { failed(e, table(), '[data-act=preview-draw]'); });
+            break;
+          }
           case 'deal-table': verb(btn, 'deal', { to: 'table' }, 'deal', MOVE_AT.deal); break;
           case 'deal-party': verb(btn, 'deal', { to: 'hand' }, 'deal', MOVE_AT.deal); break;
           case 'put-back': verb(btn, 'put-back', {}, 'draw', MOVE_AT.back, null, '[data-act=draw]'); break;
@@ -2037,6 +2075,13 @@
           verb(t, 'deal', { to: 'hand', heroId: hero }, 'deal', MOVE_AT.deal);
           return;
         }
+        if (act === 'ask-draw') {
+          if (!t.value) return;
+          var asked = t.value;
+          t.value = '';
+          askDraw(t, asked);
+          return;
+        }
         if (act === 'keep') {
           if (!t.value) return;
           var target = t.value;
@@ -2050,6 +2095,11 @@
           var nm = t.value.trim();
           if (!nm) { t.value = t.defaultValue; say(el, 'A deck needs a name.'); return; }
           put({ name: nm }).then(function () { t.defaultValue = nm; clearErr(); saved(); document.title = nm; }, function (e) { t.value = t.defaultValue; failed(e, el, null); t.focus(); });
+          return;
+        }
+        if (t.hasAttribute('data-dkw-desc')) {
+          var line = t.value.trim();
+          put({ description: line }).then(function () { t.value = line; t.defaultValue = line; clearErr(); saved(); }, function (e) { t.value = t.defaultValue; failed(e, el, null); t.focus(); });
           return;
         }
         if (t.hasAttribute('data-chosen') || t.hasAttribute('data-left')) { savePlayers(t); return; }
@@ -2076,12 +2126,31 @@
         saveCard({ picture: id }, null).then(function () { var cur = editor() && editor().getAttribute('data-card-id'); if (cur) return openCard(cur, '[data-dkw-pick]'); });
       };
       document.addEventListener('media-picker:select', this._onPick);
+
+      // While a player is asked to draw, a live change reads the table row
+      // again, so the ask's line goes once they have drawn. It waits while the
+      // Director is choosing in one of the row's lists or a move of theirs is
+      // still going; focus stays on its control.
+      var liveTimer = null, self = this;
+      this._onLive = function () {
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(function () {
+          var t = table(), a = document.activeElement;
+          if (!el.isConnected || !t || !$('[data-act=take-back-ask]', t)) return;
+          if (pending > 0 || Date.now() - lastDone < 1500) { self._onLive(); return; }
+          if (a && t.contains(a) && a.tagName === 'SELECT') return;
+          var act = a && t.contains(a) && a.getAttribute('data-act');
+          refreshTable().then(function () { if (act) focusAfter('[data-act="' + act + '"]'); });
+        }, 400);
+      };
+      window.addEventListener('chronicle:decks-changed', this._onLive);
     },
 
     destroy: function (el) {
       if (el && el._dkwUnbind) { el._dkwUnbind(); el._dkwUnbind = null; return; }
       versionSink = null;
       if (this._onPick) document.removeEventListener('media-picker:select', this._onPick);
+      if (this._onLive) window.removeEventListener('chronicle:decks-changed', this._onLive);
     }
   });
 
