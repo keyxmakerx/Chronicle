@@ -223,7 +223,11 @@ func (h *Handler) WorkshopList(c *echo.Context) error {
 		return err
 	}
 	dl, _ := list.(DirectorList)
-	return middleware.Render(c, http.StatusOK, WorkshopListPage(cid, dl.Decks))
+	roster, err := h.svc.Roster(c.Request().Context(), cid, v)
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, WorkshopListPage(cid, deckRows(cid, dl.Decks, roster)))
 }
 
 // newPage is what the "making a deck" page draws.
