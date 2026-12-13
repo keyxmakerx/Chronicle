@@ -442,3 +442,29 @@ func TestBuildBookBlock_Links(t *testing.T) {
 		})
 	}
 }
+
+// TestLoadBook_ChapterEntry: a written chapter and a link can name the rules
+// entry they are about; a malformed name is reported, not ignored.
+func TestLoadBook_ChapterEntry(t *testing.T) {
+	files := map[string]string{
+		"book/book.yaml": "title: Rulebook\nparts:\n  - title: Heroes\n    chapters: [classes, class-censor, bad-entry]\n",
+		"book/chapters/classes.yaml": "title: Classes\npages:\n  - blocks:\n      - type: links\n        items:\n" +
+			"          - {title: Censor, chapter: class-censor, entry: classes/censor}\n",
+		"book/chapters/class-censor.yaml": "title: Censor\nentry: classes/censor\npages:\n  - blocks:\n      - text: Wrath.\n",
+		"book/chapters/bad-entry.yaml":    "title: Bad\nentry: censor\npages:\n  - blocks:\n      - text: x\n",
+	}
+	b, err := LoadBook(writeBook(t, files), &SystemManifest{Name: "Draw Steel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chs := b.Parts[0].Chapters
+	if got := chs[0].Pages[0].Blocks[0].Items[0].Entry; got != "classes/censor" {
+		t.Errorf("link entry = %q", got)
+	}
+	if chs[1].Entry != "classes/censor" {
+		t.Errorf("chapter entry = %q", chs[1].Entry)
+	}
+	if chs[2].Pages[0].Blocks[0].Type != "problem" || !strings.Contains(chs[2].Pages[0].Blocks[0].Text, "entry must be") {
+		t.Errorf("a bad entry must be a problem chapter: %+v", chs[2])
+	}
+}
