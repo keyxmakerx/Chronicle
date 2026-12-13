@@ -26,10 +26,9 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/sessions"
 )
 
-// handoutMarkerField is the fields_data key that marks an entity as a map's
-// handout. It is not a field of any entity type, so no form can show or type
-// it; its value is the map id.
-const handoutMarkerField = "chronicle_map_handout"
+// handoutMarkerField marks an entity as a map's handout; the entities plugin
+// owns the key because the handout's page draws its map from it.
+const handoutMarkerField = entities.MapHandoutField
 
 // handoutScanPages bounds the walk for an earlier handout (100 per page); a
 // campaign with more items than that simply makes a fresh handout.

@@ -478,8 +478,11 @@ type PlayerDeck struct {
 	DrawsLeft *int   `json:"drawsLeft"`
 	// DrawsOpen is true for a player the deck lets draw for themselves, even
 	// with no draws left, so the screen can say so.
-	DrawsOpen bool         `json:"drawsOpen"`
-	Hands     []PlayerHand `json:"hands"`
+	DrawsOpen bool `json:"drawsOpen"`
+	// Discard is whether the deck lets a player discard from their own hand,
+	// so a screen offers the control only where Chronicle will take it.
+	Discard bool         `json:"discard"`
+	Hands   []PlayerHand `json:"hands"`
 	// PartyHand is the party deck's own hand, held by no hero and seen by every
 	// member of the campaign. Face-down copies are face-down entries.
 	PartyHand []PlayerCopy `json:"partyHand,omitempty"`

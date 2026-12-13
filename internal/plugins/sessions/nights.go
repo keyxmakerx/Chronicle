@@ -73,6 +73,9 @@ type GameNight struct {
 	Past               bool          `json:"past"`
 	Tally              NightTally    `json:"tally"`
 	Roster             []NightAnswer `json:"roster"`
+	// Played is a night someone marked played. Only the calendar's read
+	// (ListCalendarNights) returns these; every other list is planned only.
+	Played bool `json:"played"`
 	// Viewer-specific: filled by ForViewer, never by the service.
 	Mine       *NightAnswer `json:"mine"`
 	CanExclude bool         `json:"canExclude"`
@@ -229,6 +232,31 @@ func (s *sessionService) ListGameNights(ctx context.Context, campaignID, from, t
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("listing game nights: %w", err))
 	}
+	return s.nightsFrom(ctx, sessions, from, to, today, members)
+}
+
+// ListCalendarNights is ListGameNights plus the one-off nights marked
+// played, so the calendar keeps a played night on its day instead of
+// dropping it. Cancelled nights stay off. Kept apart from ListGameNights
+// because reminders, the countdown and Coming up must see planned nights only.
+func (s *sessionService) ListCalendarNights(ctx context.Context, campaignID, from, to, today string, members []NightMember) ([]GameNight, error) {
+	if err := validateNightsRange(from, to); err != nil {
+		return nil, err
+	}
+	planned, err := s.repo.ListByDateRange(ctx, campaignID, from, to)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("listing game nights: %w", err))
+	}
+	played, err := s.repo.ListPlayedByDateRange(ctx, campaignID, from, to)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("listing played game nights: %w", err))
+	}
+	return s.nightsFrom(ctx, append(planned, played...), from, to, today, members)
+}
+
+// nightsFrom expands sessions into their nights in [from, to], each with the
+// full roster of the given members.
+func (s *sessionService) nightsFrom(ctx context.Context, sessions []Session, from, to, today string, members []NightMember) ([]GameNight, error) {
 	out := []GameNight{}
 	for _, sess := range sessions {
 		dates := occurrenceDates(sess, from, to)
@@ -274,7 +302,8 @@ func (s *sessionService) ListGameNights(ctx context.Context, campaignID, from, t
 				RecurrenceEndDate:  strPtrVal(sess.RecurrenceEndDate),
 				OrganizerID:        sess.CreatedBy,
 				OrganizerName:      sess.CreatorName,
-				Past:               d < today,
+				Past:               d < today || sess.Status == StatusCompleted,
+				Played:             sess.Status == StatusCompleted,
 				Tally:              tally,
 				Roster:             roster,
 			})

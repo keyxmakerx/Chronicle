@@ -5,9 +5,10 @@
  * The server draws every page and fragment; this file only sends writes to the
  * deck's JSON routes and then shows what the server now says. One widget:
  *
- *   deck-workshop  mounts on both pages: on the making-a-deck page (data-dkw-new-page)
- *                  a name, who it is for and a style; on a deck's page the table
- *                  row and four tabs
+ *   deck-workshop  mounts on three pages: on the Decks page (data-dkw-list-page)
+ *                  only the hover card on each deck's box; on the making-a-deck
+ *                  page (data-dkw-new-page) a name, who it is for and a style;
+ *                  on a deck's page the table row and four tabs
  *
  * Every move asks the server first. A refused move says why in plain words,
  * changes nothing on screen and puts focus back where it was; an accepted one
@@ -989,8 +990,21 @@
     return DC.move(el, name, { dx: at.dx, dy: at.dy, done: function (e) { e.style.visibility = 'hidden'; } });
   }
 
+  // The Decks page: each deck's box peeks its counts and rules in the one
+  // hover card. The server writes the content; a box without it, or a page
+  // without the hover card, is still a plain link.
+  function initList(el) {
+    var hc = C.hovercard;
+    if (!hc || typeof hc.bind !== 'function') return;
+    var unbind = hc.bind(el, '.dkw-deck[data-peek]', function (a) {
+      try { return JSON.parse(a.getAttribute('data-peek') || 'null'); } catch (err) { return null; }
+    });
+    el._dkwUnbind = unbind;
+  }
+
   C.register('deck-workshop', {
     init: function (el) {
+      if (el.hasAttribute('data-dkw-list-page')) return initList(el);
       if (el.hasAttribute('data-dkw-new-page')) return initNew(el);
       var cid = el.getAttribute('data-campaign-id');
       var did = el.getAttribute('data-deck-id');
@@ -2064,7 +2078,8 @@
       document.addEventListener('media-picker:select', this._onPick);
     },
 
-    destroy: function () {
+    destroy: function (el) {
+      if (el && el._dkwUnbind) { el._dkwUnbind(); el._dkwUnbind = null; return; }
       versionSink = null;
       if (this._onPick) document.removeEventListener('media-picker:select', this._onPick);
     }

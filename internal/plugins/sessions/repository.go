@@ -39,6 +39,9 @@ type SessionRepository interface {
 	// RestoreEvent undoes "Not this one". Idempotent, scoped to the campaign.
 	RestoreEvent(ctx context.Context, campaignID, eventID string) error
 	ListByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error)
+	// ListPlayedByDateRange returns the one-off sessions marked played
+	// (status completed) whose date lies in [startDate, endDate].
+	ListPlayedByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error)
 	// ListPlannedByWorldDateRange returns planned sessions whose in-world
 	// date (calendar_year/month/day) lies in [from, to] inclusive, soonest
 	// first, up to limit rows (limit<=0: no cap). Only ID, CampaignID, Name
@@ -684,6 +687,26 @@ func (r *sessionRepository) ListPlannedByWorldDateRange(ctx context.Context, cam
 // Used by the calendar to display sessions on the grid. Includes both exact
 // date matches and recurring sessions that would fall in the range.
 func (r *sessionRepository) ListByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error) {
+	return r.listDated(ctx, `s.status = 'planned'
+	            AND (
+	              (s.scheduled_date BETWEEN ? AND ?)
+	              OR (s.is_recurring = 1 AND s.scheduled_date <= ?
+	                  AND (s.recurrence_end_date IS NULL OR s.recurrence_end_date >= ?))
+	            )`, campaignID, startDate, endDate, endDate, startDate)
+}
+
+// ListPlayedByDateRange returns one-off sessions marked played in a date
+// range, so the calendar can keep a played night on its day. A repeating
+// series marked complete has ended as a whole and names no single night that
+// was played, so it is left out.
+func (r *sessionRepository) ListPlayedByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error) {
+	return r.listDated(ctx, `s.status = 'completed' AND s.is_recurring = 0
+	            AND s.scheduled_date BETWEEN ? AND ?`, campaignID, startDate, endDate)
+}
+
+// listDated runs the shared dated-session read with the given filter, whose
+// placeholders take args after the campaign id.
+func (r *sessionRepository) listDated(ctx context.Context, filter, campaignID string, args ...any) ([]Session, error) {
 	query := `SELECT s.id, s.campaign_id, s.name, s.summary,
 	                 s.scheduled_date, s.scheduled_time, s.scheduled_tz, s.calendar_id, s.calendar_year, s.calendar_month, s.calendar_day,
 	                 s.status, s.is_recurring, s.recurrence_type, s.recurrence_interval,
@@ -694,15 +717,10 @@ func (r *sessionRepository) ListByDateRange(ctx context.Context, campaignID, sta
 	          LEFT JOIN users u ON u.id = s.created_by
 	          WHERE s.campaign_id = ?
 	            AND s.deleted_at IS NULL
-	            AND s.status = 'planned'
-	            AND (
-	              (s.scheduled_date BETWEEN ? AND ?)
-	              OR (s.is_recurring = 1 AND s.scheduled_date <= ?
-	                  AND (s.recurrence_end_date IS NULL OR s.recurrence_end_date >= ?))
-	            )
+	            AND ` + filter + `
 	          ORDER BY s.scheduled_date ASC, s.sort_order ASC`
 
-	rows, err := r.db.QueryContext(ctx, query, campaignID, startDate, endDate, endDate, startDate)
+	rows, err := r.db.QueryContext(ctx, query, append([]any{campaignID}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing sessions by date range: %w", err)
 	}

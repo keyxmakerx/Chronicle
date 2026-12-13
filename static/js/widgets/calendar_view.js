@@ -3148,7 +3148,7 @@
 
     _gnBoxHTML: function (n, highlightId) {
       var id = this._gnId(n), hl = highlightId === id ? ' hl' : '', time = this._anchor ? '' : this._gnTime(n);
-      var h = '<div class="evd go gnb' + hl + '" data-ev="' + esc(id) + '">' +
+      var h = '<div class="evd go gnb' + (n.played ? ' played' : '') + hl + '" data-ev="' + esc(id) + '">' +
         '<div class="evh"><span class="ric"><span class="gnart" aria-hidden="true"></span></span><span class="qt0">' + esc(n.name) + '</span></div>' +
         this._gnRealLine(n) +
         '<div class="evm">' + (n.past ? '<span class="mi">Played</span>' : '') + (time ? '<span class="mi">' + esc(time) + '</span>' : '') +
@@ -3159,6 +3159,8 @@
       if (n.summary) h += '<p class="brief">' + esc(n.summary) + '</p>';
       if (!n.past) h += this._gnRsvpHTML(n, false);
       else h += '<div class="rsvp"><div class="rcount">' + esc((n.tally && n.tally.going) || 0) + ' said they’d come</div></div>';
+      // The box opens the night's page, which holds its recap and Journal.
+      if (n.played) h += '<button type="button" class="lnk gnnotes">Recap and journal notes</button>';
       return h + '</div>';
     },
 
@@ -4849,7 +4851,7 @@
       var today = this._todayIso(), rows = [];
       for (var d = 1; d <= CalDate.monthDays(this.cal, m - 1, y); d++) {
         this.nightsOnDay(y, m, d).forEach(function (n) {
-          if (n.date < today) return;
+          if (n.date < today || n.played) return;
           var data = self.freeByDate[n.date], hr = /^\d{2}:\d{2}$/.test(n.time || '') ? parseInt(n.time, 10) : -1;
           var count = data && data.total && hr >= 0 ? (data.hours[hr] || 0) + ' of ' + data.total + ' free at ' + ampm(hr * 60) : '';
           rows.push('<li><button type="button" class="fvn" data-best-open="' + esc(dayKey(y, m, d)) + '" data-best-night="' + esc(self._gnId(n)) + '"><b>' + esc(realDateWords(n.date)) + '</b><span>' + esc(n.name) + '</span><small>' + esc(count) + '</small></button></li>');
@@ -4983,7 +4985,7 @@
       // The month's game nights, with who is coming to each.
       var nights = [], today = this._todayIso();
       for (var d = 1; d <= CalDate.monthDays(this.cal, m - 1, y); d++) {
-        this.nightsOnDay(y, m, d).forEach(function (n) { if (n.date >= today) nights.push({ n: n, key: dayKey(y, m, d) }); });
+        this.nightsOnDay(y, m, d).forEach(function (n) { if (n.date >= today && !n.played) nights.push({ n: n, key: dayKey(y, m, d) }); });
       }
       h += '<section class="dsec"><h4>Game nights in ' + esc(monthName) + '</h4>';
       h += nights.length ? '<ul class="plnights">' + nights.map(function (x) {
@@ -5827,13 +5829,13 @@
       });
     },
 
-    // A day's game nights: the d20 in the middle of the grid's cell.
+    // A day's game nights: the d20 in the middle of the grid's cell (grey once played).
     _gnDiceHTML: function (y, m, d) {
       var self = this, nights = this.nightsOnDay(y, m, d);
       if (!nights.length) return '';
       // Only someone who can move a night loses the browser's touch scrolling on it.
       return '<div class="gndie' + (this._gnCanMove() ? ' gnmovable' : '') + '">' + nights.slice(0, 2).map(function (n) {
-        return '<span class="mk gnm" data-ev="' + esc(self._gnId(n)) + '" title="' + esc(n.name) + '"><span class="gnart" aria-hidden="true"></span></span>';
+        return '<span class="mk gnm' + (n.played ? ' played' : '') + '" data-ev="' + esc(self._gnId(n)) + '" title="' + esc(n.name + (n.played ? ' (played)' : '')) + '"><span class="gnart" aria-hidden="true"></span></span>';
       }).join('') + '</div>';
     },
 
@@ -5857,7 +5859,7 @@
       // Game nights come first, then the dates polls suggest: they are the
       // marks a player acts on.
       var gn = nights.map(function (n) {
-        return '<span class="mk gnm" data-ev="' + esc(self._gnId(n)) + '" title="' + esc(n.name) + '"><span class="gnart" aria-hidden="true"></span></span>';
+        return '<span class="mk gnm' + (n.played ? ' played' : '') + '" data-ev="' + esc(self._gnId(n)) + '" title="' + esc(n.name + (n.played ? ' (played)' : '')) + '"><span class="gnart" aria-hidden="true"></span></span>';
       }).concat(polls.map(function (x) {
         return '<span class="mk plm' + (x.o.mine ? ' mine' : '') + '" data-ev="' + esc(self._pollId(x.p, x.o)) + '" title="' + esc('Date poll: ' + x.p.title) + '"><i class="fa-solid fa-square-poll-vertical"></i></span>';
       }));

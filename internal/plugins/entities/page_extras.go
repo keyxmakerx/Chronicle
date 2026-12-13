@@ -163,6 +163,76 @@ type PageExtrasPlan struct {
 	CharacterItems bool // the items-and-money panel after the layout
 }
 
+// MapHandoutField is the fields_data key that marks a page as a map handed
+// to players through the Armory's Give; its value is the map's id. It is no
+// field of any entity type, so no form shows or types it.
+const MapHandoutField = "chronicle_map_handout"
+
+// blockMapEditor is the framed map preview block the maps plugin registers.
+const blockMapEditor = "map_editor"
+
+// BlockConfigOpenOnArrival is the config flag on the map block a handout's
+// page gets: the map unfolds over the page as it opens. It is set on the
+// block this plugin adds while drawing; a layout that set it by hand would
+// only open its own map early, which shows nothing the viewer can't see.
+const BlockConfigOpenOnArrival = "open_on_arrival"
+
+// handoutMapBlock is the map block a handout's page is drawn with.
+func handoutMapBlock() TemplateBlock {
+	return TemplateBlock{ID: "blk-handout-map", Type: blockMapEditor, Config: map[string]any{BlockConfigOpenOnArrival: true}}
+}
+
+// isMapHandout reports whether the page is a map handout: marked with the
+// map it hands out and still assigned that same map.
+func isMapHandout(e *Entity) bool {
+	if e == nil || e.MapID == nil || *e.MapID == "" {
+		return false
+	}
+	mid, _ := e.FieldsData[MapHandoutField].(string)
+	return mid == *e.MapID
+}
+
+// withHandoutMap is the type a map handout's page is drawn with: its layout
+// plus the map preview just above the page's text, so opening the handout
+// shows the map. The live map unfolds over the page as it opens, and again
+// from the preview after it is closed. The
+// stored layout is never changed; a layout that already places the map, a
+// type with no stored layout (its fallback draws the preview itself), and
+// every other page are returned as they are.
+func withHandoutMap(e *Entity, et *EntityType) *EntityType {
+	if et == nil || !isMapHandout(e) || len(et.Layout.Rows) == 0 || layoutPlacesBlock(et.Layout, blockMapEditor) {
+		return et
+	}
+	cp := *et
+	cp.Layout = insertBeforeEntry(layoutOrDefault(et.Layout), handoutMapBlock())
+	return &cp
+}
+
+// insertBeforeEntry puts b right before the first rich-text block, or in a
+// full-width row under the layout when there is none. The column's blocks are
+// rebuilt rather than appended to, so a shared slice is never written.
+func insertBeforeEntry(layout EntityTypeLayout, b TemplateBlock) EntityTypeLayout {
+	for r := range layout.Rows {
+		for c := range layout.Rows[r].Columns {
+			blocks := layout.Rows[r].Columns[c].Blocks
+			for i := range blocks {
+				if blocks[i].Type == "entry" {
+					out := make([]TemplateBlock, 0, len(blocks)+1)
+					out = append(out, blocks[:i]...)
+					out = append(out, b)
+					out = append(out, blocks[i:]...)
+					layout.Rows[r].Columns[c].Blocks = out
+					return layout
+				}
+			}
+		}
+	}
+	rows := make([]TemplateRow, 0, len(layout.Rows)+1)
+	rows = append(rows, layout.Rows...)
+	layout.Rows = append(rows, fullWidthRow("row-handout-map", b))
+	return layout
+}
+
 // placePageExtras adds the blocks drawn outside a layout and
 // reports whether anything changed. Each block is added only when the layout
 // does not already place it, so running it again changes nothing.
