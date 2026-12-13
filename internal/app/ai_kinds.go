@@ -476,7 +476,7 @@ func init() {
 			records.MapSketchKind{Svc: aiMapSketchAdapter{maps: d.Maps, drawings: d.Drawings}, Pins: aiMapsAdapter{d.Maps}},
 			records.HexMapKind{Svc: aiHexMapAdapter{maps: d.Maps, hexes: d.Hexes}, Maps: aiMapsAdapter{d.Maps}},
 			records.MapRoadKind{Svc: aiRoadAdapter{drawings: d.Drawings}, Maps: aiMapsAdapter{d.Maps}},
-			records.NoteKind{Svc: d.Notes, Entities: d.Entities, Access: d.NoteAccess},
+			records.NoteKind{Svc: d.Notes, Entities: d.Entities, Access: d.NoteAccess, Nights: noteNights(d.Notes)},
 		}
 		if d.PlayerNotes != nil {
 			kinds = append(kinds, records.PlayerNoteKind{Svc: d.PlayerNotes, Entities: d.Entities})
@@ -541,6 +541,15 @@ type aiAddonChecker interface {
 // written onto it, game nights (which need the calendar too), maps, Player
 // Notes, Crafting, card decks and cut scenes. A failed check counts the feature as on, so a lookup
 // error never blocks an import; the feature's own routes still gate it.
+// noteNights is the game night entry lookup for note blocks, none without
+// the notes widget.
+func noteNights(svc notes.NoteService) records.NoteNightsAPI {
+	if svc == nil {
+		return nil
+	}
+	return aiNoteNightsAdapter{notes: svc}
+}
+
 func aiFeatureGate(addons aiAddonChecker) func(ctx context.Context, campaignID string) records.OffFeatures {
 	return func(ctx context.Context, campaignID string) records.OffFeatures {
 		off := func(slug string) bool {
