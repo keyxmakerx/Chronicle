@@ -221,3 +221,79 @@ func TestAskToDrawRoutes(t *testing.T) {
 		t.Errorf("the DM Screen after asking lacks the ask line")
 	}
 }
+
+// The Director can choose the asked player's card as they ask: it becomes
+// "comes up next", the asked draw takes it, and the player is sent nothing
+// that says so. A card from another deck is refused and leaves no ask.
+func TestAskingWithTheirCard(t *testing.T) {
+	fx, deck := askWorld(t)
+	var three string
+	for _, c := range fx.repo.cards {
+		if c.DeckID == deck && c.Name == "Three" {
+			three = c.ID
+		}
+	}
+	other := fx.deck("Other", KindParty, nil)
+	stranger := fx.card(other, CreateCardInput{Name: "Elsewhere"})
+	if _, err := fx.svc.AskToDraw(bg, camp, deck, fx.dir, AskDrawInput{CardID: stranger}); code(err) != http.StatusUnprocessableEntity {
+		t.Errorf("a card of another deck: %v", err)
+	}
+	if got, _ := fx.svc.AskedDraws(bg, camp, fx.tam); len(got) != 0 {
+		t.Errorf("a refused ask was stored: %+v", got)
+	}
+	v, err := fx.svc.AskToDraw(bg, camp, deck, fx.dir, AskDrawInput{CardID: three})
+	fx.must(err)
+	if dd := v.(DirectorDeck); dd.NextCardID != three || len(dd.Asks) != 1 {
+		t.Fatalf("after asking with a card: next %q, asks %+v", dd.NextCardID, dd.Asks)
+	}
+	pv, err := fx.svc.Get(bg, camp, deck, fx.tam)
+	fx.must(err)
+	if b, _ := json.Marshal(pv); strings.Contains(string(b), three) || strings.Contains(string(b), "Three") {
+		t.Errorf("the player's deck names the chosen card: %s", b)
+	}
+	res, err := fx.svc.Draw(bg, camp, deck, fx.tam, DrawInput{HeroID: "h-tam"})
+	fx.must(err)
+	if c := fx.copy(res.CopyIDs[0]); c.CardID != three {
+		t.Errorf("the asked draw took %s, not the chosen card", c.CardID)
+	}
+}
+
+// A Director's preview shows the card a player's draw would take now, the
+// chosen next card first, and moves nothing; nobody else may preview.
+func TestPreviewingAPlayersDraw(t *testing.T) {
+	r := newWorkshopRig(t, true)
+	fx := r.fx
+	v, err := fx.svc.Create(bg, camp, fx.dir, CreateDeckInput{Name: "Tam Says", Kind: KindHero, HolderEntityID: "h-tam"})
+	fx.must(err)
+	deck := v.(DirectorDeck).ID
+	one := fx.card(deck, CreateCardInput{Name: "Plain one"})
+	two := fx.card(deck, CreateCardInput{Name: "CHOSEN-CARD"})
+	_, err = fx.svc.Update(bg, camp, deck, fx.dir, UpdateDeckInput{Version: patchOf(v.(DirectorDeck).Version), NextCardID: patchOf(two)})
+	fx.must(err)
+	before := pileOf(fx, deck)
+	base := "/campaigns/camp-1/decks/" + deck
+	face := r.get(base+"/preview-face", "u-dir")
+	if face.Code != http.StatusOK || !strings.Contains(face.Body.String(), "CHOSEN-CARD") {
+		t.Fatalf("the preview face: %d %.300s", face.Code, face.Body.String())
+	}
+	plain := r.get(base+"/preview-face?card="+one, "u-dir")
+	if plain.Code != http.StatusOK || !strings.Contains(plain.Body.String(), "Plain one") {
+		t.Errorf("the preview of the card about to be chosen: %d %.200s", plain.Code, plain.Body.String())
+	}
+	view := r.get(base+"/draw-view?preview=1", "u-dir").Body.String()
+	if !strings.Contains(view, `"asked":{"title":"Your GM asks you to draw","sub":"Tam Says · a preview: nothing is drawn"}`) || strings.Contains(view, "CHOSEN-CARD") {
+		t.Errorf("the preview view: %s", view)
+	}
+	if pileOf(fx, deck) != before {
+		t.Errorf("the preview moved a card: pile %d to %d", before, pileOf(fx, deck))
+	}
+	d, _, _ := fx.repo.GetDeck(bg, camp, deck)
+	if d.NextCardID != two {
+		t.Errorf("the preview used up the next card: %q", d.NextCardID)
+	}
+	for _, user := range []string{"u-tam", "u-scribe"} {
+		if rec := r.get(base+"/preview-face", user); rec.Code == http.StatusOK || strings.Contains(rec.Body.String(), "CHOSEN-CARD") {
+			t.Errorf("%s previewed: %d", user, rec.Code)
+		}
+	}
+}

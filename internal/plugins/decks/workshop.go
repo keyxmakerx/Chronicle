@@ -631,3 +631,21 @@ func memberName(m Member) string {
 	}
 	return "A player"
 }
+
+// inPileCards are the deck's cards with a copy in the pile, in card order:
+// the only ones a draw could take, so the only ones "Their card" offers.
+func (p deckPage) inPileCards() []DirectorCard {
+	in := map[string]bool{}
+	for _, c := range p.Deck.Copies {
+		if c.Zone == ZonePile {
+			in[c.CardID] = true
+		}
+	}
+	out := []DirectorCard{}
+	for _, c := range p.Deck.Cards {
+		if in[c.ID] {
+			out = append(out, c)
+		}
+	}
+	return out
+}

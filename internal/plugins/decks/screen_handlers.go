@@ -94,7 +94,13 @@ func (h *Handler) DrawView(c *echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
-	dv, err := h.svc.DrawView(ctx, cid, c.Param("did"), v)
+	preview := c.QueryParam("preview") == "1"
+	var dv *DrawView
+	if preview {
+		dv, err = h.svc.PreviewDrawView(ctx, cid, c.Param("did"), v)
+	} else {
+		dv, err = h.svc.DrawView(ctx, cid, c.Param("did"), v)
+	}
 	if err != nil {
 		return err
 	}
@@ -107,6 +113,9 @@ func (h *Handler) DrawView(c *echo.Context) error {
 	if dv.Asked {
 		out.Asked = &askedJSON{Title: askedTitle(layouts.GMTerm(ctx)), Sub: askedSub(dv.Name, dv.AskedFor)}
 	}
+	if preview {
+		out.Asked = &askedJSON{Title: askedTitle(layouts.GMTerm(ctx)), Sub: dv.Name + " · a preview: nothing is drawn"}
+	}
 	for _, s := range dv.Shown {
 		html, err := markup(ctx, drawnCard(dv.Look, s.Face))
 		if err != nil {
@@ -115,6 +124,21 @@ func (h *Handler) DrawView(c *echo.Context) error {
 		out.Shown = append(out.Shown, shownJSON{CopyID: s.CopyID, HTML: html})
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// PreviewFaceFragment handles GET /campaigns/:id/decks/:did/preview-face: the
+// card a player's draw would take now, or ?card= the one about to be chosen,
+// for a Director's preview. Nothing moves.
+func (h *Handler) PreviewFaceFragment(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	card, err := h.svc.PreviewCard(c.Request().Context(), cid, c.Param("did"), v, c.QueryParam("card"))
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, ShownFace(card))
 }
 
 // ShownFaceFragment handles GET /campaigns/:id/decks/:did/copies/:copy/face.

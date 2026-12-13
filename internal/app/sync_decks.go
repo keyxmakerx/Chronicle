@@ -239,6 +239,21 @@ type syncScreenDeck struct {
 	// Picked is whether the Director chose this deck for the Card decks
 	// section; the module lists picked decks first.
 	Picked bool `json:"picked"`
+	// Askable are the heroes whose player may be asked to draw from this
+	// deck; Asked are the open asks.
+	Askable []syncAskable `json:"askable"`
+	Asked   []syncAsked   `json:"asked"`
+}
+
+type syncAskable struct {
+	HeroID string `json:"heroId"`
+	Hero   string `json:"hero"`
+	Player string `json:"player"`
+}
+
+type syncAsked struct {
+	UserID string `json:"userId"`
+	Player string `json:"player"`
 }
 
 type syncScreenView struct {
@@ -272,8 +287,16 @@ func screenJSON(sv *decks.ScreenView) syncScreenView {
 			for _, s := range d.Drawn {
 				drawn = append(drawn, syncScreenShown{CopyID: s.CopyID, Face: s.Face})
 			}
+			askable := make([]syncAskable, 0, len(d.Ask))
+			for _, k := range d.AskChoices() {
+				askable = append(askable, syncAskable{HeroID: k.HeroID, Hero: k.Hero, Player: k.Who})
+			}
+			asked := make([]syncAsked, 0, len(d.Asked))
+			for _, k := range d.AskedPlayers() {
+				asked = append(asked, syncAsked{UserID: k.UserID, Player: k.Who})
+			}
 			out.Decks = append(out.Decks, syncScreenDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Kinds: deckKinds(d.Look),
-				Look: deckLook(d.Look), Pile: d.Pile, Drawn: drawn, Picked: picked})
+				Look: deckLook(d.Look), Pile: d.Pile, Drawn: drawn, Picked: picked, Askable: askable, Asked: asked})
 		}
 	}
 	add(sv.Shown, true)
@@ -318,4 +341,24 @@ func (a *syncDecksAdapter) Act(ctx context.Context, campaignID string, v syncapi
 		ids = []string{res.CopyID}
 	}
 	return syncDeckMoved{CopyIDs: ids}, nil
+}
+
+func (a *syncDecksAdapter) Ask(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, heroID, cardID string) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	if _, err := a.svc.AskToDraw(ctx, campaignID, deckID, deckViewer(v), decks.AskDrawInput{HeroID: heroID, CardID: cardID}); err != nil {
+		return nil, err
+	}
+	return syncDeckMoved{CopyIDs: []string{}}, nil
+}
+
+func (a *syncDecksAdapter) TakeBackAsk(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, userID string) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	if _, err := a.svc.TakeBackAsk(ctx, campaignID, deckID, deckViewer(v), userID); err != nil {
+		return nil, err
+	}
+	return syncDeckMoved{CopyIDs: []string{}}, nil
 }

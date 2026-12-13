@@ -568,3 +568,27 @@ func (s *service) freshRows(r *request, limit int) ([]FreshRow, error) {
 	}
 	return rows, nil
 }
+
+// AskChoice is a hero whose player may be asked to draw, by name.
+type AskChoice struct{ HeroID, Hero, Who string }
+
+// AskedPlayer is an open ask, by the asked player's name.
+type AskedPlayer struct{ UserID, Who string }
+
+// AskChoices lists the heroes whose player may be asked to draw from the deck.
+func (d ScreenDeck) AskChoices() []AskChoice {
+	out := make([]AskChoice, 0, len(d.Ask))
+	for _, c := range d.Ask {
+		out = append(out, AskChoice{HeroID: c.HeroID, Hero: c.Hero, Who: c.Who})
+	}
+	return out
+}
+
+// AskedPlayers lists the deck's open asks.
+func (d ScreenDeck) AskedPlayers() []AskedPlayer {
+	out := make([]AskedPlayer, 0, len(d.Asked))
+	for _, a := range d.Asked {
+		out = append(out, AskedPlayer{UserID: a.UserID, Who: a.Who})
+	}
+	return out
+}

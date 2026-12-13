@@ -13,6 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/keyxmakerx/chronicle/internal/patch"
+
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
@@ -20,6 +22,9 @@ import (
 // hero deck belongs to.
 type AskDrawInput struct {
 	HeroID string `json:"heroId"`
+	// CardID, when set, becomes the deck's "comes up next" card as the ask is
+	// made, so the player pulls it without knowing it was chosen.
+	CardID string `json:"cardId"`
 }
 
 // AskedDraw is an open ask as the asked player's screen needs it to pop up
@@ -79,6 +84,11 @@ func (s *service) AskToDraw(ctx context.Context, campaignID, deckID string, v Vi
 	if owner == "" || !people.player(owner) {
 		return nil, errConflictMsg("Nobody plays that hero yet, so there is no one to ask.")
 	}
+	if in.CardID != "" {
+		if _, err := s.Update(ctx, campaignID, d.ID, v, UpdateDeckInput{Version: patch.Of(d.Version), NextCardID: patch.Of(in.CardID)}); err != nil {
+			return nil, err
+		}
+	}
 	a := DrawAsk{ID: uuid.NewString(), CampaignID: campaignID, DeckID: d.ID, UserID: owner, HeroID: heroID, AskedBy: v.UserID}
 	if err := s.repo.PutAsk(ctx, a); err != nil {
 		return nil, apperrorInternal(err)
@@ -90,6 +100,10 @@ func (s *service) AskToDraw(ctx context.Context, campaignID, deckID string, v Vi
 		}
 	}
 	s.askChanged(campaignID, owner)
+	// Read again: choosing the card changed the deck's pick and version.
+	if fresh, err := r.directorDeck(d.ID); err == nil {
+		d = fresh
+	}
 	return r.directorFull(d)
 }
 

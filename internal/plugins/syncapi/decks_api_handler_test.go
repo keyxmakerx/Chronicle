@@ -35,6 +35,16 @@ func (f *fakeDecks) Act(_ context.Context, _ string, v BoardViewer, m DeckMove) 
 	return map[string]any{"copyIds": []string{m.CopyID}}, nil
 }
 
+func (f *fakeDecks) Ask(_ context.Context, _, _ string, v BoardViewer, _, _ string) (any, error) {
+	f.called, f.viewer = "ask", v
+	return map[string]any{"copyIds": []string{}}, nil
+}
+
+func (f *fakeDecks) TakeBackAsk(_ context.Context, _, _ string, v BoardViewer, _ string) (any, error) {
+	f.called, f.viewer = "take-back-ask", v
+	return map[string]any{"copyIds": []string{}}, nil
+}
+
 func TestDecksAPI(t *testing.T) {
 	members := func() *boardCampaigns {
 		return &boardCampaigns{
@@ -66,6 +76,11 @@ func TestDecksAPI(t *testing.T) {
 		{name: "the GM deals", keyUser: "user-1", call: "act", verb: "deal", body: `{"to":"hand","heroId":"h1"}`, want: 200, reach: "act", asUser: "user-1"},
 		{name: "an unknown verb", keyUser: "user-1", call: "act", verb: "burn", want: http.StatusNotFound},
 		{name: "a player draws one, whatever the count asked", keyUser: "user-1", call: "draw", query: "user=jo", body: `{"heroId":"h1","count":5}`, want: 200, reach: "draw", asUser: "jo", count: 0},
+		{name: "the GM asks a player to draw", keyUser: "user-1", call: "ask", body: `{"heroId":"h1","cardId":"k1"}`, want: 200, reach: "ask", asUser: "user-1"},
+		{name: "an ask is never made as a player", keyUser: "user-1", call: "ask", query: "user=jo", want: http.StatusBadRequest},
+		{name: "a player's key cannot ask", keyUser: "pk", call: "ask", want: http.StatusForbidden},
+		{name: "the GM takes an ask back", keyUser: "user-1", call: "take-back-ask", want: 200, reach: "take-back-ask", asUser: "user-1"},
+		{name: "a take-back is never made as a player", keyUser: "user-1", call: "take-back-ask", query: "user=jo", want: http.StatusBadRequest},
 		{name: "the GM draws three", keyUser: "user-1", call: "draw", body: `{"count":3}`, want: 200, reach: "draw", asUser: "user-1", count: 3},
 	}
 	for _, tt := range tests {
@@ -91,6 +106,10 @@ func TestDecksAPI(t *testing.T) {
 				err = h.Screen(c)
 			case "draw":
 				err = h.Draw(c)
+			case "ask":
+				err = h.Ask(c)
+			case "take-back-ask":
+				err = h.TakeBackAsk(c)
 			default:
 				err = h.Act(c)
 			}

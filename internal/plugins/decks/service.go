@@ -42,6 +42,11 @@ type Service interface {
 	AskToDraw(ctx context.Context, campaignID, deckID string, v Viewer, in AskDrawInput) (DeckView, error)
 	// TakeBackAsk withdraws an ask the player has not drawn for yet.
 	TakeBackAsk(ctx context.Context, campaignID, deckID string, v Viewer, userID string) (DeckView, error)
+	// PreviewDrawView and PreviewCard let a Director see a player's draw
+	// without drawing: the deck as the draw shows it, and the card it would
+	// take now. Nothing moves.
+	PreviewDrawView(ctx context.Context, campaignID, deckID string, v Viewer) (*DrawView, error)
+	PreviewCard(ctx context.Context, campaignID, deckID string, v Viewer, chosen string) (*OpenedCard, error)
 	// AskedDraws lists the asks waiting for the viewer.
 	AskedDraws(ctx context.Context, campaignID string, v Viewer) ([]AskedDraw, error)
 	// Act applies a verb to one copy.

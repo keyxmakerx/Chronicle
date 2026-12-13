@@ -79,7 +79,8 @@
 .dkw-held { grid-column: 1 / -1; padding-left: 12px; box-shadow: inset 3px 0 0 color-mix(in srgb, rgb(var(--color-warn-rgb)) 70%, transparent); }
 .dkw-ask { font-size: 0.875rem; font-weight: 600; color: var(--color-text-primary); }
 /* Ask a player to draw, under Draw: quiet words, as in the signed mockup. */
-.dkw-askdraw .dkw-ask { margin: 10px 0 0; }
+.dkw-askdraw { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 6px; }
+.dkw-askdraw .dkw-ask { margin: 4px 0 0; }
 .dkw-askdraw .dkw-ask.dkw-quiet { max-width: 15rem; }
 .dkw-shownlist { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .dkw-shownone { display: grid; gap: 4px; justify-items: start; max-width: 14rem; }

@@ -357,14 +357,17 @@
    * each move. Moves run one at a time.
    */
   function mountDraw(ctx, o, view) {
-    var phone = ctx.phone, isDir = o.viewer === 'director';
+    // A preview is a Director seeing a player's draw: the player's overlay,
+    // with a pull that moves nothing and a face the server picks as a draw would.
+    var preview = !!o.preview;
+    var phone = ctx.phone, isDir = o.viewer === 'director' && !preview;
     var base = baseOf(o.campaignId), did = o.deckId;
     var tall = view.shape === 'tall';
     var heroes = isDir ? heroesIn() : [];
     var items = [];            // cards held in this visit: { id, turned, up, leaf, label }
     var cur = null, cardEl = null;
     var busy = false, dead = false, again = false, idleP = Promise.resolve();
-    var drewOnce = false, closers = [], timer = 0;
+    var drewOnce = false, closers = [], timer = 0, previews = 0;
 
     // Fan geometry: backs overlap and swing about a pivot well below them.
     var NMAX = phone ? 5 : 7, STEP = phone ? 12.4 : 6.3, RAD = phone ? 300 : 520, BW = 92;
@@ -375,8 +378,9 @@
 
     // ---- the server ----
     var api = {
-      view: function () { return send('GET', base + '/' + enc(did) + '/draw-view').then(jsonOf); },
+      view: function () { return send('GET', base + '/' + enc(did) + '/draw-view' + (preview ? '?preview=1' : '')).then(jsonOf); },
       draw: function () {
+        if (preview) return Promise.resolve('preview-' + (++previews));
         var body = isDir ? { count: 1 } : { heroId: view.heroId || o.heroId, count: 1 };
         return send('POST', base + '/' + enc(did) + '/draw', body).then(jsonOf).then(function (j) {
           var id = (j && j.copyIds && j.copyIds[0]) || (j && j.copyId);
@@ -385,6 +389,7 @@
         });
       },
       face: function (id) {
+        if (preview) return send('GET', base + '/' + enc(did) + '/preview-face' + (o.previewCard ? '?card=' + enc(o.previewCard) : '')).then(textOf);
         if (isDir) return send('GET', base + '/' + enc(did) + '/copies/' + enc(id) + '/face').then(textOf);
         return send('POST', base + '/hand/' + enc(did) + '/copies/' + enc(id) + '/turn?size=open').then(textOf);
       },
@@ -676,7 +681,9 @@
       if (phase === 'down') {
         list.push(btn('Turn it over', 'dkd-word', function () { turnIt(); }, { 'data-dko-turn': '' }));
       } else if (phase === 'up') {
-        if (isDir) {
+        if (preview) {
+          list.push(btn('Done', 'btn-primary dkd-btn', function () { ctx.close(); }, { 'data-dko-primary': '' }));
+        } else if (isDir) {
           list.push(btn('Show the table', 'btn-primary dkd-btn', function () { leave('show'); }, { 'data-dko-primary': '' }));
           list.push(btn('Deal to…', 'dkd-btn dkd-btn-quiet', function (e) { openDeal(e.currentTarget); }, { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-dko-deal': '' }));
           list.push(btn('Put it back', 'dkd-btn dkd-btn-quiet', function () { putBack(); }, { 'data-dko-putback': '' }));
@@ -697,7 +704,7 @@
     function stateLine() {
       if (!cur) { setLine(''); return; }
       if (!cur.turned) { setLine('Face down. Turn it over to read it.'); return; }
-      setLine(isDir ? 'Drawn. Only ' + gmPlural() + ' can see it.' : 'In your hand.');
+      setLine(preview ? 'A preview. Nothing was drawn, and the card stays in the pile.' : isDir ? 'Drawn. Only ' + gmPlural() + ' can see it.' : 'In your hand.');
     }
 
     // ---- sequences: one at a time ----
@@ -1077,7 +1084,7 @@
     var from = o.from;
     current = {};
     if (from && C.working) C.working(from, true);
-    return send('GET', baseOf(o.campaignId) + '/' + enc(o.deckId) + '/draw-view').then(jsonOf).then(function (view) {
+    return send('GET', baseOf(o.campaignId) + '/' + enc(o.deckId) + '/draw-view' + (o.preview ? '?preview=1' : '')).then(jsonOf).then(function (view) {
       if (from && C.working) C.working(from, false);
       current = shell({
         title: view.asked ? view.asked.title : view.name, sub: view.asked ? view.asked.sub : view.sub, from: from, onClose: o.onClose,

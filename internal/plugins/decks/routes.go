@@ -60,6 +60,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// The viewer's own face-up fate cards, for the Table's line under a roll.
 	cg.GET("/decks/hand/bends", h.FateHand)
 	cg.GET("/decks/:did/draw-view", h.DrawView)
+	cg.GET("/decks/:did/preview-face", h.PreviewFaceFragment)
 	cg.GET("/decks/:did/copies/:copy/face", h.ShownFaceFragment)
 	cg.GET("/decks/hand/hero/:eid", h.HeroStripFragment)
 	cg.GET("/decks/hand/:did/copies/:copy", h.OpenCardFragment)

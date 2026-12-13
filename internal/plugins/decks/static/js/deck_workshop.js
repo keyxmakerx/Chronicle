@@ -1246,7 +1246,10 @@
       // An ask to draw: the player draws on their own screen; the row reads again.
       function askDraw(node, hero) {
         node.disabled = true;
-        return api('POST', deckURL + '/ask', { heroId: hero }).then(function () {
+        var pick = $('[data-dkw-askcard]', table());
+        var body = { heroId: hero };
+        if (pick && pick.value) body.cardId = pick.value;
+        return api('POST', deckURL + '/ask', body).then(function () {
           clearErr();
           return refreshTable();
         }).then(function () { focusAfter('[data-act=take-back-ask]'); }, function (e) { return refused(e, node); });
@@ -1265,8 +1268,8 @@
         var patch = {};
         patch[which === 'next' ? 'nextCardId' : 'lastCardId'] = id === '' ? null : id;
         return put(patch).then(function () { clearErr(); saved(); return refreshTable(); }).then(function () {
-          focusAfter('#dkw-nudge-' + which);
-        }, function (e) { failed(e, table(), '#dkw-nudge-' + which); });
+          focusAfter('#' + (node.id || 'dkw-nudge-' + which));
+        }, function (e) { failed(e, table(), '#' + (node.id || 'dkw-nudge-' + which)); });
       }
 
       // ---- the Cards tab ----
@@ -1957,6 +1960,15 @@
           case 'draw': draw(btn); break;
           case 'ask-draw': askDraw(btn, btn.getAttribute('data-hero')); break;
           case 'take-back-ask': takeBackAsk(btn); break;
+          case 'preview-draw': {
+            if (!C.loadDeckDraw) break;
+            C.loadDeckDraw().then(function (d) {
+              // The card chosen beside the ask, if any, is the one the preview turns over.
+              var pick = $('[data-dkw-askcard]', table());
+              return d.open({ campaignId: el.getAttribute('data-campaign-id'), deckId: did, preview: true, previewCard: pick ? pick.value : '', from: btn });
+            }).catch(function (e) { failed(e, table(), '[data-act=preview-draw]'); });
+            break;
+          }
           case 'deal-table': verb(btn, 'deal', { to: 'table' }, 'deal', MOVE_AT.deal); break;
           case 'deal-party': verb(btn, 'deal', { to: 'hand' }, 'deal', MOVE_AT.deal); break;
           case 'put-back': verb(btn, 'put-back', {}, 'draw', MOVE_AT.back, null, '[data-act=draw]'); break;
