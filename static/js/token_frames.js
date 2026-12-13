@@ -250,6 +250,21 @@
     cache.set(k, cv);
     return cv;
   }
+  // A cast shadow drawn once per token size and reused. A canvas blur filter
+  // runs on the CPU in Firefox and cost about ten milliseconds a draw, so
+  // blurring it on every redraw made dragging in the token maker stutter.
+  var shadowCache = new Map();
+  function castShadow(ctx, key, G, draw) {
+    var k = key + '|' + G.outW + 'x' + G.outH + '|' + G.bw + 'x' + G.bh + '|' + G.isRound, cv = shadowCache.get(k);
+    if (cv) shadowCache.delete(k);
+    else {
+      if (shadowCache.size >= 24) shadowCache.delete(shadowCache.keys().next().value);
+      cv = document.createElement('canvas'); cv.width = G.outW; cv.height = G.outH;
+      draw(cv.getContext('2d'));
+    }
+    shadowCache.set(k, cv);
+    ctx.drawImage(cv, 0, 0);
+  }
   function rimLayer(id, w, h, isRound, mat) {
     return masterLayer(id + '|' + isRound, w, h, function (W2, H2) { return shadeRim(W2, H2, isRound, mat); });
   }
@@ -1218,8 +1233,10 @@
   }
   function paperBack(ctx, G) { // the cut-out's shadow on the table, offset like paper lifted off a page
     var S0 = G.bs, cx = G.outW / 2, cy = G.outH / 2;
-    ctx.save(); ctx.filter = 'blur(' + Math.max(1, S0 * 0.012) + 'px)'; ctx.fillStyle = 'rgba(0,0,0,.4)';
-    ctx.beginPath(); ctx.arc(cx + S0 * 0.012, cy + S0 * 0.02, S0 * 0.47, 0, TAU); ctx.fill(); ctx.restore();
+    castShadow(ctx, 'paper', G, function (g) {
+      g.filter = 'blur(' + Math.max(1, S0 * 0.012) + 'px)'; g.fillStyle = 'rgba(0,0,0,.4)';
+      g.beginPath(); g.arc(cx + S0 * 0.012, cy + S0 * 0.02, S0 * 0.47, 0, TAU); g.fill();
+    });
   }
   var STORYBOOKS = {
     cream: { paper: 'washi', ink: '#2a221c', hatch: 'rgba(42,34,28,.55)', banner: '#8f2a2a', letters: '#f4ead2' },
@@ -2188,8 +2205,10 @@
     return cv;
   }
   function chainBack(ctx, G) {
-    ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.01) + 'px)'; ctx.fillStyle = 'rgba(0,0,0,.45)';
-    ctx.translate(G.ox + G.bs * 0.004, G.oy + G.bs * 0.008); shapePath(ctx, G.bw, G.bh, chainInset(G.bs), G.isRound); ctx.fill(); ctx.restore();
+    castShadow(ctx, 'chain', G, function (g) {
+      g.filter = 'blur(' + Math.max(1, G.bs * 0.01) + 'px)'; g.fillStyle = 'rgba(0,0,0,.45)';
+      g.translate(G.ox + G.bs * 0.004, G.oy + G.bs * 0.008); shapePath(g, G.bw, G.bh, chainInset(G.bs), G.isRound); g.fill();
+    });
   }
   function chainFront(ctx, G) {
     ctx.drawImage(masterLayer('chain-under|' + G.isRound, G.bw, G.bh, function (w, h) { return chainUnderDraw(w, h, G.isRound); }), G.ox, G.oy);
@@ -4495,9 +4514,11 @@
   // A cast shadow on the map under a built ring, so it stands on the table instead of being printed on it.
   function builtBack(ctx, G) {
     if (S.clear) return;
-    var D = G.D, rim = rimLayer(D.id, G.bw, G.bh, G.isRound, D.mat);
-    ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px) brightness(0)'; ctx.globalAlpha = 0.55;
-    ctx.drawImage(rim, G.ox + G.bs * 0.012, G.oy + G.bs * 0.02); ctx.restore();
+    var D = G.D;
+    castShadow(ctx, 'built|' + D.id, G, function (g) {
+      g.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px) brightness(0)'; g.globalAlpha = 0.55;
+      g.drawImage(rimLayer(D.id, G.bw, G.bh, G.isRound, D.mat), G.ox + G.bs * 0.012, G.oy + G.bs * 0.02);
+    });
   }
 
   // Carved stone: a worn limestone ring with a band of incised runes between two cut lines. The outer edge has
@@ -5071,10 +5092,11 @@
   function enamelGold(ctx, G) { ctx.drawImage(rimLayer('enamel-gold', G.bw, G.bh, G.isRound, ENAMEL_GOLD), G.ox, G.oy); }
   function enamelBack(ctx, G) { // the cast shadow of both layers: the enamel layer alone has holes where the gold is
     if (S.clear) return;
-    ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px) brightness(0)'; ctx.globalAlpha = 0.55;
-    ctx.drawImage(rimLayer('enamel', G.bw, G.bh, G.isRound, ENAMEL), G.ox + G.bs * 0.012, G.oy + G.bs * 0.02);
-    ctx.drawImage(rimLayer('enamel-gold', G.bw, G.bh, G.isRound, ENAMEL_GOLD), G.ox + G.bs * 0.012, G.oy + G.bs * 0.02);
-    ctx.restore();
+    castShadow(ctx, 'enamel', G, function (g) {
+      g.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px) brightness(0)'; g.globalAlpha = 0.55;
+      g.drawImage(rimLayer('enamel', G.bw, G.bh, G.isRound, ENAMEL), G.ox + G.bs * 0.012, G.oy + G.bs * 0.02);
+      g.drawImage(rimLayer('enamel-gold', G.bw, G.bh, G.isRound, ENAMEL_GOLD), G.ox + G.bs * 0.012, G.oy + G.bs * 0.02);
+    });
   }
   // Ivy: one slim stem wound round the token with small ivy leaves along it, turned this way and that, some lying out
   // over the map and some over the picture's edge. A leaf is three lobes on a short stalk, glossy, with a sunk midrib.
@@ -5256,8 +5278,10 @@
 
   function plainBack(ctx, G) {
     if (S.clear) return; // the shadow is under the picture; with no background it would show as a grey disc
-    ctx.save(); ctx.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px)'; ctx.fillStyle = 'rgba(0,0,0,.4)';
-    ctx.translate(G.ox + G.bs * 0.006, G.oy + G.bs * 0.012); shapePath(ctx, G.bw, G.bh, G.bs * 0.012, G.isRound); ctx.fill(); ctx.restore();
+    castShadow(ctx, 'plain', G, function (g) {
+      g.filter = 'blur(' + Math.max(1, G.bs * 0.012) + 'px)'; g.fillStyle = 'rgba(0,0,0,.4)';
+      g.translate(G.ox + G.bs * 0.006, G.oy + G.bs * 0.012); shapePath(g, G.bw, G.bh, G.bs * 0.012, G.isRound); g.fill();
+    });
   }
   function plainFront(ctx, G) { // a fine dark edge with a faint light line inside it, so the cut looks clean, not pasted
     ctx.save(); ctx.translate(G.ox, G.oy);

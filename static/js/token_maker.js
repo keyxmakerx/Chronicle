@@ -363,6 +363,19 @@
     if (!st.dirty) { st.dirty = true; if (C.markDirty) C.markDirty('token-maker'); }
     draw(st); play(st);
   }
+  // Pointer and wheel input can arrive more than once a frame (a fast mouse,
+  // a trackpad's wheel), so a drag redraws at most once a frame: full is the whole token and its map sizes, otherwise only the work
+  // surface (the brush ring following the pointer).
+  function redrawSoon(st, full) {
+    if (full && !st.dirty) { st.dirty = true; if (C.markDirty) C.markDirty('token-maker'); }
+    st.pend = Math.max(st.pend || 0, full ? 2 : 1);
+    if (st.pendRaf) return;
+    st.pendRaf = requestAnimationFrame(function () {
+      var k = st.pend; st.pend = 0; st.pendRaf = 0;
+      if (st.closing || !st.img) return;
+      if (k === 2) { draw(st); play(st); } else drawWork(st);
+    });
+  }
 
   // The frame under the pointer in the picker is drawn live with this picture,
   // over its still preview; every other preview stays a still.
@@ -422,8 +435,8 @@
       if (st.brush && !pinch) {
         if (drag) pts.set(e.pointerId, pt);
         st.brushAt = pt;
-        if (drag && drag.kind === 'paint') { paintStroke(st, drag.last, pt); drag.last = pt; changed(st); }
-        else { c.style.cursor = 'none'; drawWork(st); }
+        if (drag && drag.kind === 'paint') { paintStroke(st, drag.last, pt); drag.last = pt; redrawSoon(st, true); }
+        else { c.style.cursor = 'none'; redrawSoon(st, false); }
         return;
       }
       if (!drag) { c.style.cursor = CURSOR[grab(st, pt)]; return; }
@@ -431,14 +444,14 @@
       var p = st.place;
       if (pts.size === 2 && pinch) {
         var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
-        p.img.s = Math.max(0.02, pinch.s * d / pinch.d); changed(st); return;
+        p.img.s = Math.max(0.02, pinch.s * d / pinch.d); redrawSoon(st, true); return;
       }
       var dx = pt.x - drag.last.x, dy = pt.y - drag.last.y; drag.last = pt;
       if (drag.kind === 'frame-move') { p.fr.x += dx; p.fr.y += dy; keepFrameIn(st); }
       else if (drag.kind === 'pic-move') { p.img.x += dx; p.img.y += dy; }
       else if (drag.kind === 'frame-size') { p.fr.w = Math.max(60, 2 * Math.max(Math.abs(pt.x - p.fr.x), Math.abs(pt.y - p.fr.y))); keepFrameIn(st); }
       else if (drag.kind === 'pic-size') { p.img.s = Math.max(0.02, Math.hypot(pt.x - p.img.x, pt.y - p.img.y) / (Math.hypot(iw(st), ih(st)) / 2)); }
-      changed(st);
+      redrawSoon(st, true);
     });
     c.addEventListener('pointerdown', function (e) {
       if (!st.img) return;
@@ -460,7 +473,7 @@
     // Zoom is gentle: one wheel tick is a small step.
     c.addEventListener('wheel', function (e) {
       if (!st.img) return;
-      e.preventDefault(); var i = st.place.img; i.s = Math.max(0.02, i.s * (e.deltaY < 0 ? 1.05 : 1 / 1.05)); changed(st);
+      e.preventDefault(); var i = st.place.img; i.s = Math.max(0.02, i.s * (e.deltaY < 0 ? 1.05 : 1 / 1.05)); redrawSoon(st, true);
     }, { passive: false });
     c.addEventListener('keydown', function (e) {
       if (!st.img) return;
@@ -1299,6 +1312,7 @@
     cur = null;
     clearTimeout(st.hotTimer);
     if (st.raf) cancelAnimationFrame(st.raf);
+    if (st.pendRaf) cancelAnimationFrame(st.pendRaf);
     if (C.markClean) C.markClean('token-maker');
     window.removeEventListener('keydown', onEscape, true);
     document.removeEventListener('focusin', onFocusIn);
