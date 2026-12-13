@@ -251,3 +251,25 @@ test('a person who turned crit animations off gets no crit on any roll', async (
   const rolled = await dice.roll([{ dice: [{ sides: 20, crit: 'succ' }] }], { results: [[20]] });
   assert.deepEqual(plain(rolled[0].crits), [null]);
 });
+
+test('the engine and its libraries load only from same-origin paths, Chronicle\'s or a host\'s copy', () => {
+  for (const ok of ['/static/vendor/cannon-es.js', '/static/vendor/three-dice.min.js?v=abc123',
+    '/modules/chronicle-sync/vendor/chronicle/three-dice.min.js', '/game/modules/chronicle-sync/vendor/chronicle/cannon-es.js']) {
+    assert.equal(E.libAllowed(ok), true, ok);
+  }
+  for (const bad of ['https://evil.example/x.js', '//evil.example/x.js', '/static/../x.js', '/static//x.js',
+    'static/x.js', '/static/x.mjs', 'javascript:alert(1)', null]) {
+    assert.equal(E.libAllowed(bad), false, String(bad));
+  }
+  const withSrc = (attr) => {
+    const window = { crypto: webcrypto, Chronicle: {} };
+    const el = { getAttribute: (k) => (k === 'data-engine-src' ? attr : null) };
+    const document = { getElementById: () => el, currentScript: null, documentElement: { getAttribute: () => null } };
+    vm.runInNewContext(readFileSync(join(root, 'static/js/dice.js'), 'utf8'), { window, document, Uint32Array, Promise, setTimeout });
+    return window.Chronicle.dice._internal.engineSrc();
+  };
+  assert.equal(withSrc(null), '/static/js/dice/engine.js');
+  assert.equal(withSrc('/modules/chronicle-sync/vendor/chronicle/dice/engine.js'), '/modules/chronicle-sync/vendor/chronicle/dice/engine.js');
+  assert.equal(withSrc('https://evil.example/engine.js'), '/static/js/dice/engine.js');
+  assert.equal(withSrc('/modules/../engine.js'), '/static/js/dice/engine.js');
+});

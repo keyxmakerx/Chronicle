@@ -16,11 +16,13 @@
 
 // ---------- Libraries ----------
 // three.js (with its post-processing add-ons, bundled as one module) and cannon-es, from the
-// hashed URLs dice.js passes in. Only same-origin /static paths are ever imported.
-var LIB_URL = /^\/static\/[A-Za-z0-9_.\-\/]+\.js(\?v=[A-Za-z0-9._\-]+)?$/;
+// hashed URLs dice.js passes in. Only same-origin paths are ever imported: Chronicle serves them
+// under /static, and the Foundry module, which loads this engine from its own copy, under /modules.
+var LIB_URL = /^\/[A-Za-z0-9_\-][A-Za-z0-9_.\-\/]*\.js(\?v=[A-Za-z0-9._\-]+)?$/;
 var LIBS = { three: '/static/vendor/three-dice.min.js', cannon: '/static/vendor/cannon-es.js' };
+function libAllowed(u) { return typeof u === 'string' && LIB_URL.test(u) && u.indexOf('..') < 0 && u.indexOf('//') < 0; }
 function configure(o) {
-  ['three', 'cannon'].forEach(function (k) { if (o && typeof o[k] === 'string' && LIB_URL.test(o[k]) && o[k].indexOf('..') < 0) LIBS[k] = o[k]; });
+  ['three', 'cannon'].forEach(function (k) { if (o && libAllowed(o[k])) LIBS[k] = o[k]; });
 }
 var LIB = null;
 function libs() {
@@ -2967,4 +2969,4 @@ export {
 };
 // What the dice tray (rolls plugin, dice_tray_stage.js) builds its own scene from: it lays its
 // own flat drawn tray and throws the same dice, so it needs the die, light and teardown pieces.
-export { makeDie, coloursOf, environment, highlight, clearHighlight, disposeDie, libs, shadowTex, STEP };
+export { makeDie, coloursOf, environment, highlight, clearHighlight, disposeDie, libs, libAllowed, shadowTex, STEP };
