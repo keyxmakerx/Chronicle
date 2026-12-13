@@ -183,7 +183,8 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
   const p = await page(t, 'off');
   const c = await p.evaluate(() => Chronicle.dice.catalogue());
   assert.deepEqual(c.sets.map((s) => s.key), ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
-    'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork']);
+    'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
+    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile']);
   for (const s of c.sets) {
     assert.ok(s.name && s.show && s.showWhat, `${s.key} has a name and a show`);
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
@@ -206,13 +207,13 @@ test('every set throws and lights its number, on every shape of die', { skip, ti
         quality: { mode: 'basic' }, hold: 0
       }));
     }
-    return out;
+    return { out, n: E.SET_KEYS.length };
   });
-  assert.equal(res.length, 2);
-  for (const r of res) {
+  assert.equal(res.out.length, Math.ceil(res.n / 12));
+  res.out.forEach((r, i) => {
     assert.equal(r.drawn, true);
-    assert.equal(r.values.length, 12);
-  }
+    assert.equal(r.values.length, Math.min(12, res.n - i * 12));
+  });
 });
 
 for (const motion of ['calm', 'off']) {

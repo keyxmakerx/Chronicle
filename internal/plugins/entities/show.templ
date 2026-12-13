@@ -484,8 +484,9 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 }
 
 // standInPicture is a page with no picture of its own wearing its tag's
-// picture. Whoever may change the picture sees where it comes from, a warning
-// when later tags carry pictures too, and a word to add the page's own.
+// picture or a drawn figure. Whoever may change the picture sees where it
+// comes from, a warning when later tags carry pictures too, and a word to add
+// the page's own.
 templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bool, csrfToken string) {
 	if canChange {
 		<div
@@ -496,9 +497,9 @@ templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bo
 			data-csrf-token={ csrfToken }
 			data-standin
 		>
-			<img src={ layouts.MediaURL(ctx, entity.StandIn.ImagePath) } alt={ entity.Name } class="w-full h-56 object-cover"/>
+			<img src={ standInSrc(ctx, entity.StandIn) } alt={ entity.Name } class="w-full h-56 object-cover"/>
 			<span class="standin-mark">
-				From the tag { entity.StandIn.Tag }
+				{ standInLabel(entity.StandIn) }
 				if len(entity.StandIn.Others) > 0 {
 					<i
 						class="fa-solid fa-triangle-exclamation standin-warn"
@@ -512,7 +513,7 @@ templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bo
 			<button type="button" class="fx-chip is-corner" data-pick aria-label="Add a picture of its own"><i class="fa-solid fa-camera word-ic"></i> Add its own</button>
 		</div>
 	} else {
-		<img src={ layouts.MediaURL(ctx, entity.StandIn.ImagePath) } alt={ entity.Name } class="w-full h-56 object-cover"/>
+		<img src={ standInSrc(ctx, entity.StandIn) } alt={ entity.Name } class="w-full h-56 object-cover"/>
 	}
 }
 

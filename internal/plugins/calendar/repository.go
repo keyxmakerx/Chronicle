@@ -138,7 +138,7 @@ const calendarCols = `id, campaign_id, mode, name, description, epoch_name, curr
         tracks_real_time, real_time_zone,
         anchor_year, anchor_month, anchor_day, anchor_real_date,
         era_colors_on, era_feel, era_intensity, era_speed,
-        sun_kind, sun_color, ask_when_day_passes`
+        sun_kind, sun_color, sun_style, ask_when_day_passes`
 
 // scanCalendar reads a row into a Calendar struct. Returns (nil, nil) when
 // the row doesn't exist, so callers that treat "no default calendar yet" as
@@ -160,7 +160,7 @@ func scanCalendar(scanner interface{ Scan(...any) error }) (*Calendar, error) {
 		&cal.TracksRealTime, &cal.RealTimeZone,
 		&cal.AnchorYear, &cal.AnchorMonth, &cal.AnchorDay, &cal.AnchorRealDate,
 		&cal.EraLook.ColorsOn, &cal.EraLook.Feel, &cal.EraLook.Intensity, &cal.EraLook.Speed,
-		&cal.Sun.Kind, &cal.Sun.Color, &cal.AskWhenDayPasses)
+		&cal.Sun.Kind, &cal.Sun.Color, &cal.Sun.Style, &cal.AskWhenDayPasses)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1117,8 +1117,8 @@ func (r *calendarRepo) GetEras(ctx context.Context, calendarID string) ([]Era, e
 
 // SaveSunLook writes the calendar's sun.
 func (r *calendarRepo) SaveSunLook(ctx context.Context, calendarID string, look SunLook) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE calendars SET sun_kind = ?, sun_color = ? WHERE id = ?`,
-		look.Kind, look.Color, calendarID)
+	_, err := r.db.ExecContext(ctx, `UPDATE calendars SET sun_kind = ?, sun_color = ?, sun_style = COALESCE(NULLIF(?, ''), sun_style) WHERE id = ?`,
+		look.Kind, look.Color, look.Style, calendarID)
 	return err
 }
 
@@ -1385,8 +1385,8 @@ func (r *calendarRepo) ApplyImport(ctx context.Context, cal *Calendar, result *I
 	}
 	if l := result.Settings.Sun; l != nil {
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE calendars SET sun_kind = ?, sun_color = ? WHERE id = ?`,
-			l.Kind, l.Color, cal.ID); err != nil {
+			`UPDATE calendars SET sun_kind = ?, sun_color = ?, sun_style = COALESCE(NULLIF(?, ''), sun_style) WHERE id = ?`,
+			l.Kind, l.Color, l.Style, cal.ID); err != nil {
 			return fmt.Errorf("update sun: %w", err)
 		}
 	}

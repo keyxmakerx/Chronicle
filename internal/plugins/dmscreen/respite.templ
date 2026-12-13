@@ -1,0 +1,88 @@
+package dmscreen
+
+import "fmt"
+
+// The respite controls sit in a panel HTMX swaps on every refresh, so each
+// carries its own handler calling dm_respite.js, which keeps the fold's
+// ticks across a redraw. With the script missing a control does nothing.
+func restCall(fn string) string {
+	return `(function(b){if(window.Chronicle&&Chronicle.dmsRespite)Chronicle.dmsRespite.` + fn + `(b);})(this)`
+}
+
+var (
+	restOpenJS  = restCall("open")
+	restCloseJS = restCall("close")
+	restTakeJS  = restCall("take")
+	restTouchJS = restCall("touch")
+)
+
+func restOpenOnClick() templ.ComponentScript  { return inlineHandler("dms_rest_open", restOpenJS) }
+func restCloseOnClick() templ.ComponentScript { return inlineHandler("dms_rest_close", restCloseJS) }
+func restTakeOnClick() templ.ComponentScript  { return inlineHandler("dms_rest_take", restTakeJS) }
+func restTouchOnEvent() templ.ComponentScript { return inlineHandler("dms_rest_touch", restTouchJS) }
+
+// respiteEntry is the quiet word that opens the respite preview. It reveals
+// more, so it is a word, not a button; the command is inside the fold.
+templ respiteEntry() {
+	<div class="dms-rest-entry">
+		<button type="button" class="dms-quiet" data-dms-rest-open aria-expanded="false" onclick={ restOpenOnClick() }>Take a respite</button>
+	</div>
+}
+
+// respiteFold writes out what one respite changes for each hero, the
+// projects that roll and the calendar step, before anything changes. A
+// hero away from the party can be left out with a tick.
+templ respiteFold(campaignID string, r *RespiteView) {
+	<div
+		class="dms-lu dms-rest"
+		data-dms-rest
+		data-url={ fmt.Sprintf("/campaigns/%s/dm-screen/respite", campaignID) }
+		role="group"
+		aria-label="Respite"
+		hidden
+		onchange={ restTouchOnEvent() }
+	>
+		<div class="dms-lu-head">
+			<span class="dms-lbl">Respite</span>
+			<button type="button" class="dms-quiet" onclick={ restCloseOnClick() }>Close</button>
+		</div>
+		<ul class="dms-rest-list">
+			for _, h := range r.Heroes {
+				<li>
+					<label>
+						<input type="checkbox" data-rest-hero={ h.ID } checked/>
+						<span class="dms-rest-name">{ h.Name }</span>
+					</label>
+					<span class="dms-rest-what">{ h.Line() }</span>
+				</li>
+			}
+			if r.HasProjects {
+				<li class="dms-rest-also">
+					<span class="dms-rest-name">Projects</span>
+					<span class="dms-rest-what">
+						switch r.Projects {
+							case 0:
+								None in progress
+							case 1:
+								1 in progress gets its roll
+							default:
+								{ fmt.Sprint(r.Projects) } in progress get their roll
+						}
+					</span>
+				</li>
+			}
+			if r.Days > 0 {
+				<li class="dms-rest-also">
+					<label>
+						<input type="checkbox" data-rest-date checked/>
+						<span class="dms-rest-name">Calendar</span>
+					</label>
+					<span class="dms-rest-what">{ r.DaysText() }, from { r.DateLabel }</span>
+				</li>
+			}
+		</ul>
+		<p class="dms-lu-err dms-small" data-rest-err role="alert" hidden></p>
+		<button type="button" class="dms-lu-go" data-rest-take onclick={ restTakeOnClick() }>Take the respite</button>
+		<p class="dms-small">Undo puts the heroes’ numbers back. The projects’ rolls and the date stay.</p>
+	</div>
+}

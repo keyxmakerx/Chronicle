@@ -297,6 +297,49 @@
 .erun-condin { flex: 1 1 auto; min-width: 0; padding: 2px 8px; }
 .erun-line .cf-fold { margin: 2px 4px 6px; }
 
+/* Sides that take turns (a system's fight rules, Draw Steel): heroes and
+   enemies side by side when the leaf is wide enough, stacked when not. The
+   side whose pick it is takes the accent tint; a line that has acted greys
+   and its mark fills, like a flipped marker. Each side's pool sits on its
+   own header. */
+.erun-first { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.erun-first .erun-note { flex: 1 1 100%; }
+.erun-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 8px; }
+.erun-side { border: 1px solid var(--erun-edge); border-radius: 10px; padding: 6px 4px 4px; min-width: 0;
+  transition: background-color 160ms var(--ease-out, ease-out), border-color 160ms var(--ease-out, ease-out); }
+.erun-side.erun-up { background: color-mix(in srgb, var(--erun-acc) 8%, transparent); border-color: color-mix(in srgb, var(--erun-acc) 45%, var(--erun-edge)); }
+.erun-side-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 4px 4px; }
+.erun-side.erun-up .erun-side-hd .erun-lbl { color: var(--erun-acc); }
+.erun-pick-now { font-size: 12.5px; color: var(--erun-acc); }
+.erun-pool { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.erun-pool-k { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--erun-muted); margin-right: 4px; }
+.erun-pool-n { min-width: 1.6em; text-align: center; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.erun-step { min-height: 28px; min-width: 28px; padding: 0 6px; border-color: transparent; color: var(--erun-muted); }
+.erun-step:hover:not(:disabled) { color: var(--erun-ink); }
+.erun-acted-btn {
+  all: unset; box-sizing: border-box; justify-self: center; width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--erun-edge); color: transparent;
+  transition: background-color 120ms var(--ease-out, ease-out), color 120ms var(--ease-out, ease-out);
+}
+/* The tick is drawn, so it shows without the icon font. */
+.erun-acted-btn::after { content: ""; width: 5px; height: 10px; margin-top: -2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.erun-acted-btn:hover { border-color: var(--erun-acc); color: color-mix(in srgb, var(--erun-acc) 50%, transparent); }
+.erun-acted-btn[aria-pressed="true"] { background: var(--erun-muted); border-color: var(--erun-muted); color: #fff; }
+.erun-line.erun-acted .erun-who, .erun-line.erun-acted .erun-hp { opacity: .55; }
+.erun-va { display: inline-flex; align-items: center; gap: 3px; }
+.erun-va-k { font-size: 12px; color: var(--erun-muted); margin-right: 2px; }
+/* The dot is small; its padded box is the 24px target. */
+.erun-va-dot { all: unset; box-sizing: border-box; width: 24px; height: 24px; margin: 0 -6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.erun-va-dot::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--erun-muted); box-sizing: border-box; }
+.erun-va-dot.erun-used::before { background: var(--erun-muted); }
+.erun-pool-box { width: 4em; }
+@media (pointer: coarse) {
+  .erun-acted-btn, .erun-step { min-width: 44px; min-height: 44px; }
+  .erun-va-dot { width: 44px; height: 44px; margin: 0 -14px; }
+}
+@media (prefers-reduced-motion: reduce) { .erun-side, .erun-acted-btn { transition: none; } }
+
 .erun-endbox { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 4px; }
 .erun-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .erun-confirm p { flex-basis: 100%; margin: 0; font-size: 12.5px; }
@@ -307,6 +350,10 @@
 .erun-ended ul { margin: 0; padding-left: 1.1em; font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
 .erun-ended-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .erun-ended-foot .erun-note { flex: 1 1 12em; }
+/* The win to award once a fight is over: the command, what it adds, and Done. */
+.erun-award { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; padding: 10px 12px;
+  border: 1px solid var(--erun-edge); border-left: 3px solid var(--erun-acc); border-radius: var(--shape-r-ctl, 8px); }
+.erun-award .erun-note { flex: 1 1 12em; }
 a.erun-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .erun [hidden] { display: none !important; }
 @media (pointer: coarse) {

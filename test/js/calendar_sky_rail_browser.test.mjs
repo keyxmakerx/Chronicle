@@ -152,8 +152,14 @@ test('the sun saves its kind at once, and Escape or a press elsewhere puts the t
   await p.waitForSelector('#cal5-skytray.open [data-sr-kind="red"]');
   await p.click('[data-sr-kind="red"]');
   const put = await lastPut(p, puts, 1);
-  assert.deepEqual(put, { tail: '/sun', body: { kind: 'red', color: null } });
+  assert.deepEqual(put, { tail: '/sun', body: { kind: 'red', color: null, style: 'plain' } });
   assert.equal(await p.$eval('[data-sr-kind="red"]', (b) => b.getAttribute('aria-checked')), 'true');
+  // A style saves with the kind it has, and the kind keeps the style.
+  await p.click('[data-sr-style="black"]');
+  assert.deepEqual(await lastPut(p, puts, 2), { tail: '/sun', body: { kind: 'red', color: null, style: 'black' } });
+  assert.equal(await p.$eval('[data-sr-style="black"]', (b) => b.getAttribute('aria-checked')), 'true');
+  await p.click('[data-sr-kind="white"]');
+  assert.deepEqual(await lastPut(p, puts, 3), { tail: '/sun', body: { kind: 'white', color: null, style: 'black' } });
   await p.keyboard.press('Escape');
   await p.waitForSelector('#cal5-skytray:not(.open)', { state: 'attached' });
   await settle(p);

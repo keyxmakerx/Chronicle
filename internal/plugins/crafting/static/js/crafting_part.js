@@ -328,10 +328,24 @@
 
   // setWho changes the part's setting and every recipe it holds. Director
   // only is "learned" with nobody taught, so it forgets who learned them.
-  function setWho(st, v) {
-    var d = st.data(), rows = st.rows(), want = v === 'director' ? 'learned' : v;
+  function setWho(st, v, anchor) {
+    var rows = st.rows();
     var taught = rows.filter(function (r) { return (r.known || []).length; });
-    if (v === 'director' && taught.length && !window.confirm('Director only forgets who learned ' + plural(taught.length, 'recipe') + ' in this part. Go ahead?')) return;
+    if (v === 'director' && taught.length) {
+      Chronicle.askHere(anchor, {
+        ask: 'Make this part Director only?',
+        detail: 'It forgets who learned ' + plural(taught.length, 'recipe') + ' in this part.',
+        yes: 'Go ahead',
+        danger: false,
+        onYes: function () { applyWho(st, v); }
+      });
+      return;
+    }
+    applyWho(st, v);
+  }
+
+  function applyWho(st, v) {
+    var d = st.data(), rows = st.rows(), want = v === 'director' ? 'learned' : v;
     d.who = v; st.setData(d);
     var change = rows.filter(function (r) { return r.who !== want || (v === 'director' && (r.known || []).length); });
     if (!change.length) { st.emit(); return; }
@@ -377,7 +391,7 @@
       if (b.hasAttribute('data-view')) { st.setView(b.getAttribute('data-view')); return; }
       if (b.hasAttribute('data-seg') && st.view === 'table') {
         var k = b.getAttribute('data-seg'), v = b.getAttribute('data-v');
-        if (k === 'who') { setWho(st, v); return; }
+        if (k === 'who') { setWho(st, v, b); return; }
         if (k === 'start') { var d = st.data(); d.start = v; st.setData(d); st.emit(); return; }
       }
       if (st.view === 'table') { tableClick(st, b); return; }

@@ -38,6 +38,15 @@ type Service interface {
 	// StepTime moves the world's date forward by one of the TimeSteps.
 	StepTime(ctx context.Context, campaignID string, v Viewer, stepKey string) error
 
+	// TakeRespite rests the party as the game system's respite says, and
+	// UndoRespite puts back the numbers it wrote.
+	TakeRespite(ctx context.Context, campaignID string, v Viewer, in RespiteInput) (*RespiteResult, error)
+	UndoRespite(ctx context.Context, campaignID string, v Viewer, undo []RespiteUndo) (*UndoRespiteResult, error)
+	// AwardVictory adds a win to each named party hero, and UndoAward takes
+	// it back.
+	AwardVictory(ctx context.Context, campaignID string, v Viewer, heroIDs []string) (*RespiteResult, error)
+	UndoAward(ctx context.Context, campaignID string, v Viewer, undo []RespiteUndo) (*UndoRespiteResult, error)
+
 	// Note reads the screen's note; SaveNote replaces its text.
 	Note(ctx context.Context, campaignID string, v Viewer) (*NotesView, error)
 	SaveNote(ctx context.Context, campaignID string, v Viewer, text, version string) (*NotesView, error)
@@ -250,6 +259,9 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 		view.PartyFilled = def != nil && len(def.Party) > 0
 		view.Party = heroViews(def, heroes, presence, nil)
 		view.LevelUp = s.levelUpView(ctx, campaignID, v, view.Party, warn)
+		if def != nil {
+			view.Respite = s.respiteView(ctx, campaignID, v, def.Respite, heroes, view.World, warn)
+		}
 		s.markTook(ctx, campaignID, view.Party, warn)
 	}
 	view.LevelUpPicks = s.waitingLevelUps(ctx, campaignID, view.Party, warn)

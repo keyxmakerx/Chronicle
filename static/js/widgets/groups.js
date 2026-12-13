@@ -229,7 +229,7 @@ Chronicle.register('groups', {
           saveGroupEdit(parseInt(gid, 10));
           break;
         case 'delete':
-          deleteGroup(parseInt(gid, 10), btn.getAttribute('data-gname'));
+          deleteGroup(parseInt(gid, 10), btn.getAttribute('data-gname'), btn);
           break;
         case 'add-member':
           addMember(parseInt(gid, 10));
@@ -316,19 +316,23 @@ Chronicle.register('groups', {
         });
     }
 
-    function deleteGroup(gid, gname) {
-      if (!confirm('Delete group "' + (gname || 'this group') + '"? Any entity permission grants for this group will also be removed.')) {
-        return;
-      }
-      Chronicle.apiFetch(endpoint + '/' + gid, { method: 'DELETE' }).then(readJSON)
-        .then(function () {
-          if (state.expandedGroup === gid) state.expandedGroup = null;
-          loadGroups();
-        })
-        .catch(function (err) {
-          state.error = err.message;
-          render();
-        });
+    function deleteGroup(gid, gname, anchor) {
+      Chronicle.askHere(anchor, {
+        ask: 'Delete group “' + (gname || 'this group') + '”?',
+        detail: 'Any entity permission grants for this group will also be removed.',
+        yes: 'Delete the group',
+        onYes: function () {
+          Chronicle.apiFetch(endpoint + '/' + gid, { method: 'DELETE' }).then(readJSON)
+            .then(function () {
+              if (state.expandedGroup === gid) state.expandedGroup = null;
+              loadGroups();
+            })
+            .catch(function (err) {
+              state.error = err.message;
+              render();
+            });
+        }
+      });
     }
 
     function addMember(gid) {

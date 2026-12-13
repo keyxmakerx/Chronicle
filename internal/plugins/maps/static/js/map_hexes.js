@@ -2699,7 +2699,7 @@
         };
       });
       var reset = document.getElementById('mp-hx-reset');
-      if (reset) reset.onclick = resetFog;
+      if (reset) reset.onclick = function (e) { resetFog(e.currentTarget); };
       var off = document.getElementById('mp-hx-off');
       if (off) off.onclick = function () { flush(); cover.takeOff(); };
       var sz = document.getElementById('mp-hx-size');
@@ -2812,8 +2812,16 @@
     }
 
     // resetFog covers every hex again, after asking: it undoes all exploring.
-    function resetFog() {
-      if (!window.confirm('Cover every hex again? Players will see them all as unexplored.')) return;
+    function resetFog(anchor) {
+      Chronicle.askHere(anchor, {
+        ask: 'Cover every hex again?',
+        detail: 'Players will see them all as unexplored.',
+        yes: 'Cover every hex',
+        onYes: doResetFog
+      });
+    }
+
+    function doResetFog() {
       flush();
       saving = saving.then(function () {
         return Chronicle.apiFetch(base + '/fog', { method: 'POST', body: { reset: true } }).then(function (res) {

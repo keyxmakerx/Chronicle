@@ -1,6 +1,6 @@
 /**
  * token_maker.js -- the token maker (Chronicle.tokenMaker): a creature's map
- * token made from its picture, in one of thirty-six frames and any colour.
+ * token made from its picture, in one of forty-four frames and any colour.
  *
  * boot.js holds a stub that loads this file on the first open, and this file
  * loads the frames (token_frames.js) and its styles the same way, so a page

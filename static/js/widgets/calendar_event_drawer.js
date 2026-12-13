@@ -747,15 +747,21 @@
     if (cell) cell.focus({ preventScroll: true });
   };
 
-  Drawer.prototype._delete = function () {
+  Drawer.prototype._delete = function (anchor) {
     var self = this, view = this.view, ev = this.state.ev;
-    if (!window.confirm('Delete this event? This cannot be undone.')) return;
-    Chronicle.apiFetch(view.apiBase + '/events/' + ev.id, { method: 'DELETE' }).then(function (resp) {
-      if (!resp.ok) { self._fail('Could not delete the event.'); return; }
-      self.close(true);
-      view.eventsByMonth = {};
-      view.renderMonth();
-      view.say('Event deleted.');
+    Chronicle.askHere(anchor || this.el, {
+      ask: ev && ev.name ? 'Delete “' + ev.name + '”?' : 'Delete this event?',
+      detail: 'This can’t be undone.',
+      yes: 'Delete the event',
+      onYes: function () {
+        Chronicle.apiFetch(view.apiBase + '/events/' + ev.id, { method: 'DELETE' }).then(function (resp) {
+          if (!resp.ok) { self._fail('Could not delete the event.'); return; }
+          self.close(true);
+          view.eventsByMonth = {};
+          view.renderMonth();
+          view.say('Event deleted.');
+        });
+      }
     });
   };
 
@@ -793,7 +799,7 @@
       var press = function (sel) { $$(sel, el).forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)); }); };
       if (t.hasAttribute('data-close')) self.close();
       else if (t.hasAttribute('data-save')) self._save();
-      else if (t.hasAttribute('data-del')) self._delete();
+      else if (t.hasAttribute('data-del')) self._delete(t);
       else if (t.hasAttribute('data-kind')) { S.kindId = t.dataset.kind === '' ? null : +t.dataset.kind; press('[data-kind]'); }
       else if (t.hasAttribute('data-vis')) { S.vis = t.dataset.vis; press('[data-vis]'); }
       else if (t.hasAttribute('data-ann')) { S.announced = t.dataset.ann; press('[data-ann]'); }

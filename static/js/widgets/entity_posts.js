@@ -103,17 +103,34 @@
 
       // --- Delete Post ---
 
+      // The post leaves the list at once, so a redraw in the undo window
+      // can't bring it back; the request waits until the window closes.
       function deletePost(postId) {
-        Chronicle.apiFetch(endpoint + '/' + postId, { method: 'DELETE' }).then(readJSON)
-          .then(function () {
+        var post = findPost(postId);
+        if (!post) return;
+        var at = state.posts.indexOf(post);
+        var putBack = function () {
+          if (findPost(postId)) return;
+          state.posts.splice(Math.min(at, state.posts.length), 0, post);
+          render();
+        };
+        Chronicle.holdForUndo({
+          message: 'Post “' + post.name + '” deleted',
+          hide: function () {
             state.posts = state.posts.filter(function (p) { return p.id !== postId; });
             if (state.expandedPostId === postId) state.expandedPostId = null;
             render();
-          })
-          .catch(function (err) {
-            console.error('[EntityPosts] Delete error:', err);
-            Chronicle.notify('Failed to delete post', 'error');
-          });
+          },
+          restore: putBack,
+          commit: function (leaving) {
+            Chronicle.apiFetch(endpoint + '/' + postId, { method: 'DELETE', keepalive: !!leaving }).then(readJSON)
+              .catch(function (err) {
+                console.error('[EntityPosts] Delete error:', err);
+                putBack();
+                Chronicle.notify('Failed to delete post', 'error');
+              });
+          }
+        });
       }
 
       // --- Reorder Posts ---
@@ -262,10 +279,10 @@
         if (createBtn) {
           createBtn.addEventListener('click', function (e) {
             e.stopPropagation();
-            var name = prompt('Post name:');
-            if (name && name.trim()) {
-              createPost(name.trim());
-            }
+            Chronicle.askName(createBtn, {
+              ask: 'Name the new post', placeholder: 'Post name', yes: 'Create post',
+              onSave: function (name) { createPost(name); }
+            });
           });
         }
 
@@ -312,10 +329,14 @@
             var postId = this.getAttribute('data-post-id');
             var post = findPost(postId);
             if (!post) return;
-            var name = prompt('Rename post:', post.name);
-            if (name && name.trim() && name.trim() !== post.name) {
-              updatePost(postId, { name: name.trim() });
-            }
+            // The menu closes on this click, so the card is the anchor.
+            var anchor = el.querySelector('.card[data-post-id="' + postId + '"]') || this;
+            Chronicle.askName(anchor, {
+              ask: 'Rename this post', value: post.name, placeholder: 'Post name', yes: 'Rename',
+              onSave: function (name) {
+                if (name !== post.name) updatePost(postId, { name: name });
+              }
+            });
           });
         }
 
@@ -337,9 +358,7 @@
           deleteBtns[p].addEventListener('click', function (e) {
             e.stopPropagation();
             var postId = this.getAttribute('data-post-id');
-            if (confirm('Delete this post? This cannot be undone.')) {
-              deletePost(postId);
-            }
+            deletePost(postId);
           });
         }
 

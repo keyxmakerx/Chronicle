@@ -6,8 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -505,16 +507,26 @@ func TestDiceKeysMatchEngine(t *testing.T) {
 // A pick is stored by name, and the sets on offer as one comma-separated
 // list, so a longer list of sets has to still fit the columns.
 func TestDiceKeysFitTheirColumns(t *testing.T) {
-	src, err := os.ReadFile("migrations/002_roll_dice_looks.up.sql")
-	if err != nil {
-		t.Fatalf("read the migration: %v", err)
+	// A column's width is the one its newest migration declares.
+	files, err := filepath.Glob("migrations/*.up.sql")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("read the migrations: %v", err)
 	}
+	sort.Strings(files)
 	width := func(col string) int {
-		m := regexp.MustCompile(col + ` +VARCHAR\((\d+)\)`).FindStringSubmatch(string(src))
-		if m == nil {
-			t.Fatalf("no %s column in the migration", col)
+		n := 0
+		for _, f := range files {
+			src, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatalf("read %s: %v", f, err)
+			}
+			if m := regexp.MustCompile(col + ` +VARCHAR\((\d+)\)`).FindStringSubmatch(string(src)); m != nil {
+				n, _ = strconv.Atoi(m[1])
+			}
 		}
-		n, _ := strconv.Atoi(m[1])
+		if n == 0 {
+			t.Fatalf("no %s column in the migrations", col)
+		}
 		return n
 	}
 	for col, keys := range map[string][]string{"dice_set": DiceSetKeys, "crit_succ": CritSuccKeys, "crit_fail": CritFailKeys} {
