@@ -42,6 +42,9 @@ type CreatorStep struct {
 	// Levels says this step's entries may carry a level table; see
 	// CreatorDef.Levels.
 	Levels *CreatorLevels `json:"levels,omitempty"`
+	// Grants says which property of this step's entries lists the skills
+	// they give, and the list field those land in; see CreatorGrantsDef.
+	Grants *CreatorGrantsDef `json:"grants,omitempty"`
 }
 
 // CreatorLevels is the levels hint checked against the preset: how many
@@ -166,6 +169,7 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 			if c.Levels != nil {
 				step.Levels = &CreatorLevels{Max: c.Levels.Max, Stats: levelStats(preset, f.Key), Known: levelKnown(ctx, owner, c.Levels)}
 			}
+			step.Grants = creatorGrants(preset, c.Grants)
 		}
 		plan.Steps = append(plan.Steps, step)
 		if len(plan.Steps) == maxCreatorSteps {
@@ -266,4 +270,19 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 		return nil
 	}
 	return out
+}
+
+// creatorGrants keeps a grants hint only when its property is a plain key
+// and its field is one of the preset's text fields, so a stale or mistyped
+// hint never writes elsewhere on a hero.
+func creatorGrants(p *EntityPresetDef, g *CreatorGrantsDef) *CreatorGrantsDef {
+	if g == nil || !ValidChoiceFieldKey(g.Property) || !ValidChoiceFieldKey(g.Field) {
+		return nil
+	}
+	for _, f := range p.Fields {
+		if f.Key == g.Field && f.Type == "string" {
+			return &CreatorGrantsDef{Property: g.Property, Field: g.Field}
+		}
+	}
+	return nil
 }
