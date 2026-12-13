@@ -570,7 +570,7 @@ func (s *service) freshRows(r *request, limit int) ([]FreshRow, error) {
 }
 
 // AskChoice is a hero whose player may be asked to draw, by name.
-type AskChoice struct{ HeroID, Hero, Who string }
+type AskChoice struct{ HeroID, UserID, Hero, Who string }
 
 // AskedPlayer is an open ask, by the asked player's name.
 type AskedPlayer struct{ UserID, Who string }
@@ -579,7 +579,7 @@ type AskedPlayer struct{ UserID, Who string }
 func (d ScreenDeck) AskChoices() []AskChoice {
 	out := make([]AskChoice, 0, len(d.Ask))
 	for _, c := range d.Ask {
-		out = append(out, AskChoice{HeroID: c.HeroID, Hero: c.Hero, Who: c.Who})
+		out = append(out, AskChoice{HeroID: c.HeroID, UserID: c.UserID, Hero: c.Hero, Who: c.Who})
 	}
 	return out
 }

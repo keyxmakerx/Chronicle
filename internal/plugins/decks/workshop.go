@@ -568,9 +568,10 @@ func styleJSON(s DeckStyle) string {
 }
 
 // askChoice is a hero whose player the Director can ask to draw: Who is the
-// player's name, Hero the hero's.
+// player's name, Hero the hero's. UserID is the player's, so a caller can
+// match an open ask by person rather than by a name two players may share.
 type askChoice struct {
-	HeroID, Who, Hero string
+	HeroID, UserID, Who, Hero string
 }
 
 // askSent is an open ask on the deck, worded by the asked player's name.
@@ -605,7 +606,7 @@ func askOptions(kind, holder string, heroes []Hero, members []Member) []askChoic
 		if kind == KindHero && h.ID != holder {
 			continue
 		}
-		out = append(out, askChoice{HeroID: h.ID, Who: who, Hero: h.Name})
+		out = append(out, askChoice{HeroID: h.ID, UserID: h.OwnerUserID, Who: who, Hero: h.Name})
 	}
 	return out
 }
