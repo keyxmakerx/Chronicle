@@ -8,7 +8,7 @@ import (
 
 // WorkshopListPage is the Decks app page: the campaign's decks, each drawn as
 // its back with its name, who it is for and how many cards are where.
-templ WorkshopListPage(campaignID string, ds []DirectorDeck) {
+templ WorkshopListPage(campaignID string, ds []deckRow) {
 	@layouts.App("Card decks") {
 		@CardSheet()
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/decks_workshop.css") }/>
@@ -19,11 +19,11 @@ templ WorkshopListPage(campaignID string, ds []DirectorDeck) {
 				}
 			}
 			if len(ds) > 0 {
-				<ul class="dkw-decks" data-dkw-list>
-					for _, d := range ds {
+				<ul class="dkw-decks" data-dkw-list data-widget="deck-workshop" data-dkw-list-page>
+					for _, r := range ds {
 						<li>
-							<a class="dkw-deck" href={ templ.SafeURL("/campaigns/" + campaignID + "/decks/workshop/" + d.ID) }>
-								@deckFace(d)
+							<a class="dkw-deck" href={ templ.SafeURL("/campaigns/" + campaignID + "/decks/workshop/" + r.Deck.ID) } data-peek={ r.Peek }>
+								@deckFace(r.Deck, r.For)
 							</a>
 						</li>
 					}
@@ -64,15 +64,16 @@ func kindWords(kind string) string {
 }
 
 // deckFace is a deck as the Decks page draws it: its own back, its name, who it
-// is for and where its cards are. The New deck page's "Copy a deck" choices
-// draw the same thing, so a deck looks the same wherever it is picked.
-templ deckFace(d DirectorDeck) {
+// is for and how many cards it has. The rest (where the cards are, who draws)
+// is the box's hover card. The New deck page's "Copy a deck" choices draw the
+// same thing, so a deck looks the same wherever it is picked.
+templ deckFace(d DirectorDeck, forWho string) {
 	<span class="dkw-deck-back">
 		@CardBack(d.Look, SizeRow)
 	</span>
 	<span class="dkw-deck-text">
 		<b class="dkw-deck-name">{ d.Name }</b>
-		<span class="dkw-quiet">{ kindWords(d.Kind) }</span>
-		<span class="dkw-quiet">{ strconv.Itoa(d.Counts.Pile) } in the pile, { strconv.Itoa(d.Counts.Used) } used, { strconv.Itoa(d.Counts.Play) } in play</span>
+		<span class="dkw-quiet">{ forWho }</span>
+		<span class="dkw-quiet">{ cardsWords(zoneTotal(d.Counts)) } · { strconv.Itoa(d.Counts.Pile) } left</span>
 	</span>
 }
