@@ -1051,6 +1051,8 @@
     for (var i = 0; i < arguments.length; i++) if (arguments[i] && arguments[i].contains(a)) return true;
     return false;
   }
+  // The panel keeps its "open" class until its motion ends, so whatever
+  // reads that class (the phone's shade) is updated from the returned promise.
   function growClose(panel, opener, opts) {
     var had = panel.contains(document.activeElement);
     var finish = function () {
@@ -3215,7 +3217,25 @@
       var p = this._gnPages[sid + '|' + date], scribe = this.role >= 2, cid = encodeURIComponent(this.campaignId);
       if (!p) return '<section class="eps"><h4>Recap</h4><div class="none">Loading…</div></section>';
       if (p.failed) return '<section class="eps"><h4>Recap</h4><div class="none">The recap, linked pages and entries could not be loaded.</div></section>';
-      var h = this._gnCheckInHTML(sid, date, p) + '<section class="eps gnrecap"><h4>Recap</h4>';
+      var h = this._gnCheckInHTML(sid, date, p);
+      // As on the night's own page, a recap is asked for from the night's
+      // day on; a night still to come (one about to be cancelled, say) has none.
+      if (p.recapHtml || date <= (this._todayIso() || localIso(new Date()))) h += this._gnRecapHTML(sid, p, scribe, cid);
+      h += '<section class="eps gnlinks"><h4>Linked pages</h4>';
+      h += p.links.length ? '<div class="gnchips">' + p.links.map(function (l) {
+        return '<span class="gnchip"><a href="/campaigns/' + cid + '/entities/' + encodeURIComponent(l.slug) + '">' + esc(l.name) + '</a>' +
+          (scribe ? '<button type="button" data-gn-unlink="' + esc(l.entityId) + '" aria-label="Unlink ' + esc(l.name) + '"><i class="fa-solid fa-xmark"></i></button>' : '') + '</span>';
+      }).join('') + '</div>' : '<div class="none">No pages linked yet.</div>';
+      if (scribe) {
+        h += this._gnLinkFor === sid
+          ? '<div class="gnfind"><input type="search" data-gn-link-q placeholder="Search pages to link" aria-label="Search pages to link" autocomplete="off"><ul class="lp-res" data-gn-link-res role="listbox" aria-label="Pages" hidden></ul></div>'
+          : '<button type="button" class="lnk" data-gn-link-open><i class="fa-solid fa-plus"></i> Link a page</button>';
+      }
+      return h + '</section>' + this._gnEntriesHTML(p);
+    },
+
+    _gnRecapHTML: function (sid, p, scribe, cid) {
+      var h = '<section class="eps gnrecap"><h4>Recap</h4>';
       // Editing here is plain text, so a recap with formatting, or any recap
       // written in the page editor (stored as its JSON), is shown but never
       // edited here: saving it would drop the formatting.
@@ -3230,17 +3250,7 @@
         if (scribe && rich) h += '<a class="lnk" href="/campaigns/' + cid + '/sessions/' + encodeURIComponent(sid) + '"><i class="fa-solid fa-pen"></i> Edit on the page</a>';
         else if (scribe) h += '<button type="button" class="lnk" data-gn-recap="edit"><i class="fa-solid fa-pen"></i> ' + (p.recapHtml ? 'Edit the recap' : 'Write the recap') + '</button>';
       }
-      h += '</section><section class="eps gnlinks"><h4>Linked pages</h4>';
-      h += p.links.length ? '<div class="gnchips">' + p.links.map(function (l) {
-        return '<span class="gnchip"><a href="/campaigns/' + cid + '/entities/' + encodeURIComponent(l.slug) + '">' + esc(l.name) + '</a>' +
-          (scribe ? '<button type="button" data-gn-unlink="' + esc(l.entityId) + '" aria-label="Unlink ' + esc(l.name) + '"><i class="fa-solid fa-xmark"></i></button>' : '') + '</span>';
-      }).join('') + '</div>' : '<div class="none">No pages linked yet.</div>';
-      if (scribe) {
-        h += this._gnLinkFor === sid
-          ? '<div class="gnfind"><input type="search" data-gn-link-q placeholder="Search pages to link" aria-label="Search pages to link" autocomplete="off"><ul class="lp-res" data-gn-link-res role="listbox" aria-label="Pages" hidden></ul></div>'
-          : '<button type="button" class="lnk" data-gn-link-open><i class="fa-solid fa-plus"></i> Link a page</button>';
-      }
-      return h + '</section>' + this._gnEntriesHTML(p);
+      return h + '</section>';
     },
 
     // "Entries for this night": the night's Journal entries the viewer can
@@ -4306,8 +4316,7 @@
       if (!this.fvEl.classList.contains('open')) return;
       var btn = $('#cal5-freebtn', this.el);
       if (btn) btn.setAttribute('aria-expanded', 'false');
-      growClose(this.fvEl, btn);
-      this._updateScrim();
+      growClose(this.fvEl, btn).then(this._updateScrim.bind(this));
     },
 
     refreshFreeView: function () {
@@ -7246,8 +7255,7 @@
       if (!this.evpEl.classList.contains('open')) return;
       var id = this.evpEl.dataset.ev;
       var anchor = id ? this.wingEl.querySelector('.evd[data-ev="' + id + '"]') : this.wingEl;
-      growClose(this.evpEl, anchor);
-      this._updateScrim();
+      growClose(this.evpEl, anchor).then(this._updateScrim.bind(this));
     },
 
     // --------------------------------------------------------------
@@ -7779,8 +7787,7 @@
       var btn = this._popBtn && this._popBtn.isConnected ? this._popBtn : $('#cal5-hub', this.el);
       $('#cal5-hub', this.el).setAttribute('aria-expanded', 'false');
       this._popBtn = null;
-      growClose(this.popEl, btn);
-      this._updateScrim();
+      growClose(this.popEl, btn).then(this._updateScrim.bind(this));
     }
   });
 
