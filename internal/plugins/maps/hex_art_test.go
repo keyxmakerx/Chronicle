@@ -22,6 +22,7 @@ func TestPieceCount(t *testing.T) {
 		{TerrainForest, HexPiecesPerTerrain},
 		{TerrainTown, HexPiecesPerTerrain},
 		{TerrainWater, HexPiecesPerTerrain},
+		{TerrainDesert, HexPiecesPerTerrain + 5},
 		{TerrainRoad, 0},
 		{"lava", 0},
 		{"", 0},
@@ -29,6 +30,11 @@ func TestPieceCount(t *testing.T) {
 	for _, tc := range tests {
 		if got := PieceCount(tc.terrain); got != tc.want {
 			t.Errorf("PieceCount(%q) = %d, want %d", tc.terrain, got, tc.want)
+		}
+	}
+	for _, terrain := range []string{TerrainForest, TerrainDesert, TerrainTown} {
+		if PieceCount(terrain) > HexMaxPieces {
+			t.Errorf("PieceCount(%q) = %d is past the column bound %d", terrain, PieceCount(terrain), HexMaxPieces)
 		}
 	}
 }
