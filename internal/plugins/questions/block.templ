@@ -1,0 +1,18 @@
+package questions
+
+import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
+
+// BlockMount is the mount point of the Open question block. The widget
+// fetches the page's questions itself and the service decides what each
+// viewer is told, so this markup carries no question data. The caller
+// renders it only when the viewer has something to see or may add a
+// question, so a page with nothing to show a player leaves no empty box.
+templ BlockMount(campaignID, entityID, csrfToken string) {
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/css/page_questions.css") }/>
+	<div
+		data-widget="page_questions"
+		data-campaign-id={ campaignID }
+		data-entity-id={ entityID }
+		data-csrf-token={ csrfToken }
+	></div>
+}

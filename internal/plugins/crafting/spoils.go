@@ -12,6 +12,23 @@ import (
 const (
 	DropTake    = "take"
 	DropHarvest = "harvest"
+	// DropCarried is a tray line that is a study of an item a hero already
+	// carries: it never moves out of the pack.
+	DropCarried = "carried"
+)
+
+// How a hero who missed a study may try it again.
+const (
+	RetryRespite = "respite"
+	RetrySay     = "say"
+)
+
+// maxSaysLen caps what the Director writes for one result, in characters;
+// maxStudySkills caps the skills that add to a study.
+const (
+	maxSaysLen     = 500
+	maxStudySkills = 8
+	maxSkillLen    = 40
 )
 
 // Spoil line statuses. A lost line was a one chance find whose study
@@ -53,16 +70,23 @@ const (
 // adds Stat ("" for none) to the system's dice and pays Yields[tier].
 // Study says nobody may take or harvest it until a hero identifies it with
 // a test adding StudyStat ("" for none); Once says the first failed study
-// loses it.
+// loses it. A study may also set its Difficulty (a key of the system's
+// tests, "" for the plain tiers), the Skills that add to it, the line the
+// Director wrote for each result (Says, by outcome key) and Retry: how a
+// hero who missed may try again ("" is after a respite).
 type DropLine struct {
-	ItemID    string `json:"itemId"`
-	Mode      string `json:"mode"`
-	Qty       int    `json:"qty,omitempty"`
-	Stat      string `json:"stat,omitempty"`
-	Yields    []int  `json:"yields,omitempty"`
-	Study     bool   `json:"study,omitempty"`
-	StudyStat string `json:"studyStat,omitempty"`
-	Once      bool   `json:"once,omitempty"`
+	ItemID     string            `json:"itemId"`
+	Mode       string            `json:"mode"`
+	Qty        int               `json:"qty,omitempty"`
+	Stat       string            `json:"stat,omitempty"`
+	Yields     []int             `json:"yields,omitempty"`
+	Study      bool              `json:"study,omitempty"`
+	StudyStat  string            `json:"studyStat,omitempty"`
+	Once       bool              `json:"once,omitempty"`
+	Difficulty string            `json:"difficulty,omitempty"`
+	Skills     []string          `json:"skills,omitempty"`
+	Says       map[string]string `json:"says,omitempty"`
+	Retry      string            `json:"retry,omitempty"`
 }
 
 // DropList is what a page leaves when it is defeated, harvested or found.
@@ -117,17 +141,24 @@ type Spoil struct {
 // dropped, for the Director's history; what a player is shown comes from
 // what they may see now.
 type SpoilLine struct {
-	ID          int64
-	SpoilID     string
-	ItemID      string
-	ItemName    string
-	Mode        string
-	Qty         int
-	Stat        string
-	Yields      [3]int
-	Study       bool
-	StudyStat   string
-	Once        bool
+	ID        int64
+	SpoilID   string
+	ItemID    string
+	ItemName  string
+	Mode      string
+	Qty       int
+	Stat      string
+	Yields    [3]int
+	Study     bool
+	StudyStat string
+	Once      bool
+	// The rest of the study's setup: see DropLine.
+	StudyDifficulty string
+	StudySkills     []string
+	StudySays       map[string]string
+	StudyRetry      string
+	// CarriedBy is the hero whose pack holds the item of a DropCarried line.
+	CarriedBy   string
 	Status      string
 	CharacterID string
 	TakenBy     string
@@ -169,10 +200,22 @@ type SpoilLineView struct {
 }
 
 // StudyView is a locked line's study: the test, what each outcome does,
-// and who has tried since the last respite.
+// and who has tried since the last respite. Difficulty is the test's label
+// ("Medium"), "" when the system has none or the line sets none.
 type StudyView struct {
-	Roll  string   `json:"roll"`
-	Tiers []string `json:"tiers"`
+	Roll       string   `json:"roll"`
+	Difficulty string   `json:"difficulty,omitempty"`
+	Skills     []string `json:"skills,omitempty"`
+	// SkillBonus is what a listed skill on the hero's sheet adds.
+	SkillBonus int `json:"skillBonus,omitempty"`
+	// Retry is "say" when only the Director clears a miss's wait.
+	Retry string `json:"retry,omitempty"`
+	// Carried names the hero whose pack holds the item, for a study of
+	// something carried.
+	Carried string `json:"carried,omitempty"`
+	// Misses, for the Director, are the heroes waiting to try again.
+	Misses []Named  `json:"misses,omitempty"`
+	Tiers  []string `json:"tiers"`
 	// Says is what each outcome does, lowest first.
 	Says []string `json:"says"`
 	Once bool     `json:"once,omitempty"`
@@ -185,13 +228,28 @@ type StudyView struct {
 // StudyResult is a study as rolled. Item, Kinds and UsedIn are filled only
 // when it landed; Lost says a one chance find is gone.
 type StudyResult struct {
-	Hero   string   `json:"hero"`
-	Dice   []int    `json:"dice"`
-	Sides  int      `json:"sides"`
-	Terms  []Term   `json:"terms"`
-	Total  int      `json:"total"`
-	Tier   int      `json:"tier"`
-	Tiers  []string `json:"tiers"`
+	Hero  string `json:"hero"`
+	Dice  []int  `json:"dice"`
+	Sides int    `json:"sides"`
+	Terms []Term `json:"terms"`
+	Total int    `json:"total"`
+	// Tier is the Director's alone: with the difficulty it would tell a
+	// player a plain fail from one that had a consequence.
+	Tier  *int     `json:"tier,omitempty"`
+	Tiers []string `json:"tiers"`
+	// Player marks a result built for a player, whose misses read as the
+	// line the Director wrote.
+	Player bool `json:"player,omitempty"`
+	// Outcome is the judge's result key, Label that result in plain words
+	// and Says the Director's line for it, "" when they wrote none. A
+	// player is never told a failure had a consequence, so theirs reads
+	// as a plain fail.
+	Outcome string `json:"outcome"`
+	Label   string `json:"label"`
+	Says    string `json:"says,omitempty"`
+	// Retry is the line's rule for a hero who missed ("say", or "" for
+	// after a respite).
+	Retry  string   `json:"retry,omitempty"`
 	Known  bool     `json:"known"`
 	Lost   bool     `json:"lost,omitempty"`
 	Item   string   `json:"item,omitempty"`
@@ -217,8 +275,13 @@ type Study struct {
 	CharacterID string
 	Outcome     string
 	Rolled      *int
-	CreatedBy   string
-	At          time.Time
+	// Result is the judge's outcome key and Says the line shown for it.
+	Result    string
+	Says      string
+	CreatedBy string
+	At        time.Time
+	// Retry is how a hero may try again, as the line sets it.
+	Retry string
 }
 
 // SpoilView is a spoil in the tray. Source is the page's name, or
@@ -253,6 +316,8 @@ type SpoilsPage struct {
 	Stats  []systems.CraftingStat `json:"stats"`
 	Tiers  []string               `json:"tiers"`
 	Dice   string                 `json:"dice"`
+	// Test is what a study's editor picks from.
+	Test StudyTest `json:"test"`
 	// Truncated says a list of items or heroes was cut short.
 	Truncated bool `json:"truncated,omitempty"`
 }

@@ -26,6 +26,8 @@ const (
 const (
 	AskWaiting   = "waiting"
 	AskTakenBack = "taken_back"
+	AskBlocked   = "blocked" // a test the hero may not try again yet
+	AskTested    = "tested"  // a test was rolled; the player is not told how it came out
 )
 
 const (
@@ -90,6 +92,10 @@ type Answer struct {
 	// after the ask ("Copies: 2 (was 1)").
 	Changes []string    `json:"changes,omitempty"`
 	Roll    *RollResult `json:"roll,omitempty"`
+	// Test is what a judged test came to, and Told the words the hero is
+	// shown for it (each "Tell the hero" step that ran).
+	Test *TestRecord `json:"test,omitempty"`
+	Told []string    `json:"told,omitempty"`
 }
 
 // AnswerInput is a Director's answer as sent. Steps change the args or part
@@ -160,6 +166,10 @@ type AskView struct {
 	Roll *RollView `json:"roll,omitempty"`
 	// CanRoll is true while the roll waits on this viewer and they can make it.
 	CanRoll bool `json:"canRoll,omitempty"`
+	// Told is what a test's steps said to the hero, shown to the player who
+	// rolled; Blocked is why they could not roll this time.
+	Told    []string `json:"told,omitempty"`
+	Blocked string   `json:"blocked,omitempty"`
 }
 
 // AskPeople names people and says who the Directors are. It is filled by
@@ -468,7 +478,12 @@ func (s *service) Answer(ctx context.Context, campaignID, id string, v Viewer, i
 	if err != nil {
 		return nil, err
 	}
+	keep := r.Answer
 	r.Rule, r.Answer = rule, &Answer{Kind: AnswerYes, Reply: reply, Changes: changes}
+	if keep != nil {
+		// A test earlier in the run keeps its roll, result and words.
+		r.Answer.Roll, r.Answer.Test, r.Answer.Told = keep.Roll, keep.Test, keep.Told
+	}
 	// Claim it first, so a second answer finds it already taken.
 	if _, err := s.finish(ctx, r, RunHeld, RunRunning, r.Lines, v); err != nil {
 		return nil, err
@@ -487,12 +502,13 @@ func (s *service) Answer(ctx context.Context, campaignID, id string, v Viewer, i
 		}
 	}
 	ctx, _ = withBudget(ctx)
-	status, lines, at, undo := s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v)
+	var told []string
+	status, lines, at, undo := s.executeWith(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v, optsFor(&r, &told))
 	r.Undo = append(r.Undo, undo...)
+	r.Answer.Told = append(r.Answer.Told, told...)
 	lines = append(append(append([]string{}, r.Lines...), "Answered yes."), lines...)
 	if status == RunHeld {
-		r.Asked = at + 1
-		s.setWaiter(ctx, &r)
+		s.settle(ctx, &r, &status, &lines, at)
 	}
 	out, err := s.finish(ctx, r, RunRunning, status, lines, v)
 	r.Status = status
@@ -649,7 +665,7 @@ func (s *service) askView(ctx context.Context, r Run, v Viewer) AskView {
 		if o, err := s.offer(ctx, r, viewer); err != nil {
 			out.Roll.Problem = plainError(err)
 		} else {
-			out.Roll.Label, out.Roll.Formula, out.Roll.Target = o.Label, o.Formula, o.Target
+			out.Roll.Label, out.Roll.Formula, out.Roll.Target, out.Roll.Test = o.Label, o.Formula, o.Target, o.Test
 			out.CanRoll = v.UserID != "" && v.UserID == r.WaitFor
 		}
 	case r.Status == RunHeld:
@@ -666,6 +682,12 @@ func (s *service) askView(ctx context.Context, r Run, v Viewer) AskView {
 		if !got.Made {
 			out.State = AskMissed
 		}
+		if got.Result != "" {
+			out.Roll = &RollView{Label: got.Label, Formula: got.Formula, Total: &total, Test: true}
+			out.Told, out.State = r.Answer.Told, AskTested
+		}
+	case r.Answer != nil && r.Answer.Test != nil && r.Answer.Test.Blocked != "":
+		out.State, out.Blocked = AskBlocked, r.Answer.Test.Blocked
 	case r.Answer != nil && r.Answer.Kind != "":
 		out.State = r.Answer.Kind
 		out.Answered = ""

@@ -69,6 +69,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pagetests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/playerchanges"
+	"github.com/keyxmakerx/chronicle/internal/plugins/questions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/restore"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolls"
@@ -7646,10 +7647,10 @@ func (a *App) RegisterRoutes() {
 		Slug:     crafting.PluginSlug,
 		StaticFS: echo.MustSubFS(crafting.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
-			{Name: "crafting", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_recipes.js", "js/crafting_materials.js", "js/crafting_upgrades.js", "js/crafting_benches.js", "js/crafting_book.js", "js/crafting_projects.js", "js/crafting_tray.js", "js/crafting_spoils.js", "js/crafting.js"}},
+			{Name: "crafting", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_recipes.js", "js/crafting_materials.js", "js/crafting_upgrades.js", "js/crafting_benches.js", "js/crafting_book.js", "js/crafting_projects.js", "js/crafting_tray.js", "js/crafting_study.js", "js/crafting_spoils.js", "js/crafting.js"}},
 			{Name: "crafting-block", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js"}},
 			{Name: "hero-bench", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js", "js/hero_bench.js"}},
-			{Name: "crafting-drops", Scripts: []string{"js/crafting_drops.js"}},
+			{Name: "crafting-drops", Scripts: []string{"js/crafting_study.js", "js/crafting_drops.js"}},
 			{Name: "crafting-item", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_item.js"}},
 			{Name: "crafting-recipes-part", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_part_more.js", "js/crafting_part.js"}},
 		},
@@ -7739,6 +7740,26 @@ func (a *App) RegisterRoutes() {
 	// The hex layer's sandstorm follows a test's tally or a region's weather.
 	wireHexStorm(hexService, pageTests, calendarService, addonService, placeDirectoryAdapter{pages: entityService})
 
+	// Open questions: something the heroes don't understand, found out layer
+	// by layer through tries a player makes for a hero they claimed.
+	a.registerPlugin(PluginRegistration{
+		Slug:     questions.PluginSlug,
+		StaticFS: echo.MustSubFS(questions.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "page_questions", Scripts: []string{"js/page_questions.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(questions.PluginSlug) {
+		questionsSvc := questions.NewService(questions.NewRepository(a.DB), &questionsPageAdapter{pages: encounterPages},
+			questionsCalendar{cal: pageTestsCalendar{cal: &questCalendarAdapter{svc: calendarService, addons: addonService}}},
+			questionsHeroes{dir: &craftingDirectoryAdapter{dir: stashDirectory}},
+			&craftingSheetsAdapter{entities: entityService}, &craftingRulesAdapter{sys: systemHandler})
+		questions.RegisterRoutes(e, questions.NewHandler(questionsSvc), campaignService, authService)
+		registerQuestionsBlock(blockRegistry, questionsSvc)
+	} else {
+		slog.Warn("questions plugin degraded — the Open question block is not available")
+	}
+
 	// Transformations: layers on a hero (a vampire's bite, rising as a
 	// revenant) that change sheet fields without writing them.
 	a.registerPlugin(PluginRegistration{Slug: transformations.PluginSlug})
@@ -7809,6 +7830,10 @@ func (a *App) RegisterRoutes() {
 	// their parts from their own files (workshop_parts.go), so this block is
 	// not edited when one joins.
 	homebrewReg := homebrew.NewRegistry()
+	var respiteLog testRespites // nil while crafting is degraded
+	if craftingWorkshop != nil {
+		respiteLog = craftingRespiteLog{svc: craftingWorkshop}
+	}
 	registerWorkshopParts(homebrewReg, workshopDeps{
 		Entities:       entityService,
 		FieldRules:     frWorld,
@@ -7823,6 +7848,10 @@ func (a *App) RegisterRoutes() {
 		Decks:          decksStory,
 		Rolls:          homebrewRolls,
 		PowerRolls:     homebrewPower,
+		Rules:          &craftingRulesAdapter{sys: systemHandler},
+		Skills:         &craftingSheetsAdapter{entities: entityService},
+		Tries:          homebrew.NewTryStore(a.DB),
+		RespiteLog:     respiteLog,
 	})
 	a.registerPlugin(PluginRegistration{
 		Slug:     homebrew.PluginSlug,
@@ -7840,7 +7869,7 @@ func (a *App) RegisterRoutes() {
 		homebrewSvc := homebrew.NewService(homebrew.NewRepository(a.DB), homebrewReg, &recipePlacements{entities: entityService},
 			homebrew.NewRunStore(a.DB), homebrew.WithAskPeople(&homebrewAskPeople{svc: campaignService}),
 			homebrew.WithBell(&homebrewAskBell{notify: sessionsService}), homebrew.WithLive(&homebrewAskLive{bus: wsEventBus}),
-			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}))
+			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}), homebrew.WithTries(homebrew.NewTryStore(a.DB)))
 		homebrew.RegisterRoutes(e, homebrew.NewHandler(homebrewSvc), campaignService, authService)
 		homebrewAskAPI.attach(homebrewSvc)
 		aiWorkshop = homebrewSvc

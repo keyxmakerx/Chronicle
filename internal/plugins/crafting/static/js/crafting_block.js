@@ -395,7 +395,7 @@
         esc(hero()) + '’s sheet: the better the roll, the more ' + esc(hero()) + ' gets.' + (T.locked(D.spoils) ? ' Something unidentified has to be studied first, with a test of its own.' : '') +
         '</p><h4 class="crp-sub">Spoils to take</h4><div class="crs-tray">' +
         D.spoils.map(function (sp) {
-          return T.card(sp, {acts: spoilActs, fold: harvestFold, hit: function (l) { return got && (isOpen('harvest', String(l.id)) || isOpen('study', String(l.id))) ? got.tier || 0 : -1; }});
+          return T.card(sp, {acts: spoilActs, fold: harvestFold, hit: function (l) { return got && isOpen('harvest', String(l.id)) ? got.tier || 0 : (isOpen('study', String(l.id)) && typeof got.tier === 'number' ? got.tier : -1); }});
         }).join('') + '</div>';
     }
 

@@ -13,7 +13,7 @@
  */
 window.CraftingSpoils = (function () {
   'use strict';
-  var L = window.CraftingLib, T = window.CraftingTray, esc = L.esc;
+  var L = window.CraftingLib, T = window.CraftingTray, CS = window.CraftingStudy, esc = L.esc;
   var MORE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="13" cy="8" r="1.5" fill="currentColor"/></svg>';
   var X = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   // The server's cap on a drop line's amounts (validate.go maxQty).
@@ -44,7 +44,10 @@ window.CraftingSpoils = (function () {
   function lineAs(l, mode, stats) {
     var out = mode === 'harvest' ? {itemId: l.itemId, mode: mode, stat: l.stat || (stats[0] ? stats[0].key : ''), yields: l.yields && l.yields.length === 3 ? l.yields : [1, 2, 3]} :
       {itemId: l.itemId, mode: 'take', qty: l.qty || 1};
-    if (l.study) { out.study = true; out.studyStat = l.studyStat || ''; if (l.once) out.once = true; }
+    if (l.study) {
+      out.study = true; out.studyStat = l.studyStat || ''; if (l.once) out.once = true;
+      if (CS) CS.saveBits(l, out);
+    }
     return out;
   }
   /* What a study has to roll to land, in words: "rolls 12 or more" when the
@@ -62,7 +65,7 @@ window.CraftingSpoils = (function () {
 
   function mount(el, app) {
     var page = null, open = null, got = null, editing = null, busy = false, dead = false;
-    var picks = {}, lastHero = '', putSrc = '', putN = 1, q = '', seq = 0, searchT = 0, saveT = {}, saving = {}, dirty = {};
+    var carry = null, carrySeq = 0, picks = {}, lastHero = '', putSrc = '', putN = 1, q = '', seq = 0, searchT = 0, saveT = {}, saving = {}, dirty = {};
 
     function isOpen(kind, id) { return !!(open && open.kind === kind && open.id === String(id)); }
     function drop(pid) { for (var i = 0; i < page.drops.length; i++) if (page.drops[i].pageId === pid) return page.drops[i]; return null; }
@@ -84,6 +87,15 @@ window.CraftingSpoils = (function () {
       if (got && isOpen('harvest', l.id)) return '<span class="crp-pill is-ok">Harvested</span>';
       var id = esc(String(l.id)), h = '';
       var reveal = l.locked ? '<button type="button" class="btn btn-secondary btn-sm" data-act="reveal" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>Reveal to the party</button>' : '';
+      // A hero who missed waits for a respite, or for the Director to say
+      // something changed; either way the Director may let them try now.
+      reveal += ((l.study && l.study.misses) || []).map(function (m) {
+        return '<button type="button" class="btn btn-secondary btn-sm" data-act="allow" data-id="' + id + '" data-who="' + esc(m.id) + '"' + (busy ? ' disabled' : '') + '>Allow another try: ' + esc(m.name) + '</button>';
+      }).join('');
+      if (l.mode === 'carried') {
+        // The item stays in the hero's pack, so there is nothing to give.
+        return reveal + '<button type="button" class="crp-ib" data-act="clearline" data-id="' + id + '"' + (busy ? ' disabled' : '') + ' aria-label="Clear the study of ' + esc(l.name) + '">' + X + '</button>';
+      }
       if (page.heroes.length) {
         var who = hero(l.id);
         h = '<label class="sr-only" for="crs-who-' + id + '">Who gets ' + esc(l.name) + '</label><select class="cra-in cra-sm" id="crs-who-' + id + '" data-f="who" data-id="' + id + '">' +
@@ -126,6 +138,61 @@ window.CraftingSpoils = (function () {
         '<p class="cra-fine">For a fight run in Foundry, a place the party searches, or a ruined item. Each one drops its whole list once.</p></div>';
     }
 
+    /* ---------- Studying something a hero carries ---------- */
+
+    function newCarry() {
+      var l = {study: true, studyStat: studyStat(page.stats || [])};
+      if (CS && CS.startingDifficulty(page.test)) l.difficulty = CS.startingDifficulty(page.test);
+      return {hero: '', item: '', pack: null, line: l};
+    }
+    /* The hero's pack, read from the same place the hero's own block reads
+       it; the item picked is kept when the new pack still has it. */
+    function loadPack() {
+      var c = carry, mine = ++carrySeq;
+      if (!c || !c.hero) return;
+      c.pack = null;
+      app.api('GET', '/characters/' + encodeURIComponent(c.hero)).then(function (res) {
+        if (dead || mine !== carrySeq || carry !== c) return;
+        c.pack = ((res.pack && res.pack.items) || []).filter(function (it) { return it.qty > 0; });
+        if (!c.pack.some(function (it) { return it.itemId === c.item; })) c.item = c.pack[0] ? c.pack[0].itemId : '';
+        render();
+      }, function (err) {
+        if (dead || mine !== carrySeq || carry !== c) return;
+        c.pack = [];
+        app.toast('That pack couldn’t load: ' + err.message);
+        render();
+      });
+    }
+    function carryFold() {
+      if (!isOpen('carry', 'tray')) return '';
+      if (!page.heroes.length) return '<div class="crs-put"><p class="cra-fine">There are no characters to study something with.</p><button type="button" class="btn btn-secondary btn-sm" data-act="close">Not now</button></div>';
+      if (!carry) carry = newCarry();
+      if (!carry.hero || !page.heroes.some(function (h) { return h.id === carry.hero; })) { carry.hero = hero(''); carrySeq++; loadPack(); }
+      var stats = page.stats || [], c = carry, l = c.line;
+      var items = c.pack === null ? '<option value="">Reading the pack…</option>' : c.pack.length ? c.pack.map(function (it) {
+        return '<option value="' + esc(it.itemId) + '"' + (it.itemId === c.item ? ' selected' : '') + '>' + esc(it.name) + (it.qty > 1 ? ' × ' + it.qty : '') + '</option>';
+      }).join('') : '<option value="">Nothing in the pack</option>';
+      return '<div class="crs-put crs-carry"><label for="crs-carry-hero">Who</label><select class="cra-in cra-sm" id="crs-carry-hero" data-f="carryhero">' +
+        page.heroes.map(function (h) { return '<option value="' + esc(h.id) + '"' + (h.id === c.hero ? ' selected' : '') + '>' + esc(h.name) + '</option>'; }).join('') + '</select>' +
+        '<label for="crs-carry-item">Studies</label><select class="cra-in cra-sm" id="crs-carry-item" data-f="carryitem"' + (c.pack && c.pack.length ? '' : ' disabled') + '>' + items + '</select>' +
+        '<label>with ' + esc(page.dice || '2d10') + ' + <select class="cra-in cra-sm" data-f="carrystat" aria-label="Characteristic for the study"><option value="">nothing</option>' +
+        stats.map(function (st) { return '<option value="' + esc(st.key) + '"' + (st.key === l.studyStat ? ' selected' : '') + '>' + esc(st.label) + '</option>'; }).join('') + '</select></label>' +
+        (CS ? CS.fold(l, page.test, 'data-carry="1"') : '') +
+        '<button type="button" class="btn btn-primary btn-sm" data-act="carrygo"' + (busy || !c.item ? ' disabled' : '') + '>Put in the tray</button><button type="button" class="btn btn-secondary btn-sm" data-act="close">Not now</button>' +
+        '<p class="cra-fine">The item stays in the hero’s pack. If the study lands, the whole party learns what it is; nothing is taken, given or harvested.</p></div>';
+    }
+    function carryGo() {
+      var c = carry;
+      if (!c || !c.hero || !c.item) return;
+      var l = c.line, body = {characterId: c.hero, itemId: c.item, studyStat: l.studyStat || ''};
+      if (CS) CS.saveBits(l, body);
+      var who = '', what = '';
+      page.heroes.forEach(function (h) { if (h.id === c.hero) who = h.name; });
+      (c.pack || []).forEach(function (it) { if (it.itemId === c.item) what = it.name; });
+      carry = null;
+      then(app.api('POST', '/spoils/carried', body), what + ' is in the tray to study. It stays in ' + who + '’s pack.');
+    }
+
     /* ---------- Drop lists ---------- */
 
     function editor(d) {
@@ -153,7 +220,8 @@ window.CraftingSpoils = (function () {
             stats.map(function (st) { return '<option value="' + esc(st.key) + '"' + (st.key === l.studyStat ? ' selected' : '') + '>' + esc(st.label) + '</option>'; }).join('') + '</select></label>' +
             '<label class="cra-sw"><input type="checkbox" id="crs-once-' + key + '" data-f="once"' + at + (l.once ? ' checked' : '') + '><span>One chance</span></label>' +
             '<span class="cra-fine">' + (l.once ? 'The first failed study loses it: the party leaves it behind.' : 'Players see “Something unidentified” until a hero ' + esc(lands(page.tiers)) + '.') + '</span>' :
-            '<span class="cra-fine">Off: players see it by name, or as “An item you haven’t seen” if they never have.</span>') + '</div>';
+            '<span class="cra-fine">Off: players see it by name, or as “An item you haven’t seen” if they never have.</span>') +
+          (l.study && CS ? CS.fold(l, page.test, at) : '') + '</div>';
         return '<div class="crs-dl-row"><select class="cra-in cra-sm" id="crs-item-' + key + '" data-f="item"' + at + ' aria-label="Item">' + items + '</select>' +
           '<select class="cra-in cra-sm" id="crs-mode-' + key + '" data-f="mode"' + at + ' aria-label="How it is taken"><option value="take"' + (l.mode === 'take' ? ' selected' : '') + '>Take as it is</option>' +
           '<option value="harvest"' + (l.mode === 'harvest' ? ' selected' : '') + '>Harvest with a test</option></select>' + right +
@@ -180,9 +248,10 @@ window.CraftingSpoils = (function () {
     function render() {
       if (!page) return;
       el.innerHTML = '<div class="crp-tab"><div class="crp-resp"><div><b>In the tray</b><span class="cra-fine">' + esc(trayLine(page.tray)) + '</span></div>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-act="carry" aria-expanded="' + isOpen('carry', 'tray') + '">Study something a hero carries</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" data-act="put" aria-expanded="' + isOpen('put', 'tray') + '">Put spoils in the tray</button>' +
         '<button type="button" class="btn btn-secondary btn-sm" data-act="askclear"' + (page.tray.length ? '' : ' disabled') + '>Clear the tray</button></div>' +
-        putFold() + tray() +
+        carryFold() + putFold() + tray() +
         '<section class="crs-card"><div class="crp-head"><h3>Taken lately</h3></div><ul class="crp-done">' +
         (page.taken.length ? page.taken.map(function (t) { return '<li><span>' + esc(t.text) + '</span><span class="cra-fine">' + esc(T.ago(t.at)) + '</span></li>'; }).join('') : '<li class="cra-fine">Nothing taken yet.</li>') +
         '</ul></section><section class="crs-card" aria-labelledby="crs-dl-h"><div class="crp-head"><h3 id="crs-dl-h">Drop lists</h3></div>' +
@@ -315,13 +384,33 @@ window.CraftingSpoils = (function () {
       });
     }
 
+    /* The study fields of a drop line or of the carried study: the line
+       they belong to, and how to draw again after a change. */
+    function studyLine(box) {
+      if (!box) return null;
+      if (box.hasAttribute('data-carry')) return carry && {line: carry.line, again: function () { render(); }};
+      var pid = box.getAttribute('data-id'), d = pid && drop(pid), l = d && d.lines[Number(box.getAttribute('data-i'))];
+      return l ? {line: l, again: function () { render(); save(pid); }, saved: function () { save(pid); }} : null;
+    }
     el.addEventListener('click', function (e) {
+      var sb = e.target.closest('button[data-s]');
+      if (sb && el.contains(sb) && CS) {
+        var sl = studyLine(sb.closest('.cst'));
+        if (sl && CS.click(sl.line, sb, page.test)) sl.again();
+        return;
+      }
       var b = e.target.closest('[data-act]');
       if (!b || !el.contains(b) || b.disabled) return;
       var act = b.getAttribute('data-act'), id = b.getAttribute('data-id') || '', i = Number(b.getAttribute('data-i')), d = id ? drop(id) : null;
       if (act === 'retry') { load(); return; }
       if (busy) return;
       switch (act) {
+        case 'carry': open = isOpen('carry', 'tray') ? null : {kind: 'carry', id: 'tray'}; if (open && !carry) carry = newCarry(); render(); if (open) focus('#crs-carry-hero'); break;
+        case 'carrygo': carryGo(); break;
+        case 'allow':
+          var al = line(id), who = b.getAttribute('data-who');
+          then(app.api('POST', '/spoil-lines/' + encodeURIComponent(id) + '/retry', {characterId: who}), 'That hero can try ' + (al ? al.name : 'it') + ' again.');
+          break;
         case 'put': open = isOpen('put', 'tray') ? null : {kind: 'put', id: 'tray'}; render(); if (open) focus('#crs-put-src'); break;
         case 'askclear': open = {kind: 'clear', id: 'all'}; render(); focus('[data-act="cleartray"]'); break;
         case 'close': open = null; render(); break;
@@ -361,6 +450,14 @@ window.CraftingSpoils = (function () {
 
     el.addEventListener('change', function (e) {
       var t = e.target, f = t.getAttribute('data-f');
+      if (t.getAttribute('data-s') && CS) {
+        var cl = studyLine(t.closest('.cst'));
+        if (cl) { if (CS.change(cl.line, t)) { cl.again(); focus('[data-s="skill"]'); } else if (cl.saved) cl.saved(); }
+        return;
+      }
+      if (f === 'carryhero' && carry) { carry.hero = t.value; carry.item = ''; carrySeq++; loadPack(); render(); focus('#crs-carry-hero'); return; }
+      if (f === 'carryitem' && carry) { carry.item = t.value; return; }
+      if (f === 'carrystat' && carry) { carry.line.studyStat = t.value; return; }
       if (!f) return;
       if (f === 'who') { picks[t.getAttribute('data-id')] = t.value; lastHero = t.value; return; }
       if (f === 'putsrc') { putSrc = t.value; return; }
@@ -375,7 +472,10 @@ window.CraftingSpoils = (function () {
       else if (f === 'qty') { l.qty = amount(t.value, 1); t.value = l.qty; }
       else if (f === 'stat') l.stat = t.value;
       else if (f === 'study') {
-        if (t.checked) { l.study = true; l.studyStat = l.studyStat || studyStat(page.stats || []); } else { delete l.study; delete l.studyStat; delete l.once; }
+        if (t.checked) {
+          l.study = true; l.studyStat = l.studyStat || studyStat(page.stats || []);
+          if (CS && !l.difficulty && CS.startingDifficulty(page.test)) l.difficulty = CS.startingDifficulty(page.test);
+        } else { ['study', 'studyStat', 'once', 'difficulty', 'skills', 'says', 'retry'].forEach(function (k) { delete l[k]; }); }
         render(); focus('#' + t.id);
       }
       else if (f === 'studystat') l.studyStat = t.value;

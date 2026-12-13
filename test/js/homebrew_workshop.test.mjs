@@ -402,3 +402,56 @@ test('a step with a list of effects reads as words, and the single-value fields 
   assert.equal(H.listField(sheet, { effects: list }).name, 'effects');
   assert.equal(H.listField(sheet, { field: 'x', by: 1 }), null);
 });
+
+// ---------- The player makes a test ----------
+
+const kit = {
+  dice: '2d10', skillBonus: 2, characteristics: [{ key: 'reason', label: 'Reason' }],
+  results: [],
+  difficulties: [
+    { key: 'easy', label: 'Easy', results: [{ key: 'fail', words: 'fails', range: '11 or less', success: false }, { key: 'success', words: 'succeeds', range: '12 or more', success: true }] },
+    { key: 'medium', label: 'Medium', results: [
+      { key: 'fail_cost', words: 'fails, with a consequence', range: '11 or less', success: false },
+      { key: 'success_cost', words: 'succeeds, at a cost', range: '12 to 16', success: true },
+      { key: 'success', words: 'succeeds', range: '17 or more', success: true },
+      { key: 'success_reward', words: 'succeeds, with a reward', range: 'Natural 19 or 20', success: true }] }
+  ]
+};
+
+test('a test card reads like its roll, difficulty and result count', () => {
+  const { H } = load();
+  assert.equal(H.testSummary({ characteristic: 'Reason', difficulty: 'medium' }, kit), '2d10 + Reason · medium · 4 results');
+  assert.equal(H.testSummary({ characteristic: 'Reason', difficulty: 'easy' }, kit), '2d10 + Reason · easy · 2 results');
+  // Before the system's kit has loaded, the card counts the results written.
+  assert.equal(H.testSummary({ difficulty: 'hard', results: { fail: [{}] } }, null), '2d10 · hard · 1 result');
+});
+
+test('a system with no difficulties shows its plain results and no difficulty', () => {
+  const { H } = load();
+  const plainKit = { dice: '2d10', difficulties: [], results: [{ key: 'fail' }, { key: 'success' }, { key: 'success_reward' }] };
+  assert.equal(H.testSummary({ characteristic: 'Reason' }, plainKit), '2d10 + Reason · 3 results');
+  assert.equal(H.testResults(plainKit, '').length, 3);
+});
+
+test('results come from the difficulty, and a changed difficulty drops steps that no longer fit', () => {
+  const { H } = load();
+  assert.deepEqual(plain(H.testResults(kit, 'medium')).map((r) => r.key), ['fail_cost', 'success_cost', 'success', 'success_reward']);
+  assert.deepEqual(plain(H.testResults(kit, 'nope')), []);
+  const args = { difficulty: 'easy', results: { fail: [{ action: 'tell' }], fail_cost: [{ action: 'tell' }], success: [{ action: 'tell' }] } };
+  assert.equal(H.keepResults(args, kit), 1);
+  assert.deepEqual(Object.keys(args.results).sort(), ['fail', 'success']);
+});
+
+test('only a tell under a failing result reads as true', () => {
+  const { H } = load();
+  const fail = { key: 'fail', success: false }, win = { key: 'success', success: true };
+  assert.equal(H.readsAsTrue('tell', fail), true);
+  assert.equal(H.readsAsTrue('tell', win), false);
+  assert.equal(H.readsAsTrue('step', fail), false);
+  assert.equal(H.readsAsTrue('tell', null), false);
+});
+
+test('the retry rules are the three the Director can pick, and the first is the default word', () => {
+  const { H } = load();
+  assert.deepEqual(plain(H.TEST_RETRY), [['manual', 'When you allow it'], ['respite', 'After a respite'], ['any', 'Any time']]);
+});

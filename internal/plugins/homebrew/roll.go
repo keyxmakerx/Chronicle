@@ -38,6 +38,10 @@ type RollResult struct {
 	Total   int    `json:"total"`
 	Made    bool   `json:"made"`
 	RollID  string `json:"rollId,omitempty"`
+	// Natural and Result are set on a test, which has no single target:
+	// the dice alone, and what the roll came to in words.
+	Natural int    `json:"natural,omitempty"`
+	Result  string `json:"result,omitempty"`
 }
 
 // RollWait is a run waiting on a player's roll, as the drawer and the
@@ -61,6 +65,10 @@ type RollView struct {
 	Total   *int   `json:"total,omitempty"`
 	Made    bool   `json:"made,omitempty"`
 	Problem string `json:"problem,omitempty"`
+	// Test marks a roll that is a test. The player is never told how it came
+	// out: a failed lore test's words are a wrong answer that reads as true,
+	// so they see the total and what they were told, nothing that gives it away.
+	Test bool `json:"test,omitempty"`
 }
 
 // Players says who plays a page: the member who claimed it, or "". It is
@@ -108,6 +116,36 @@ func (s *service) setWaiter(ctx context.Context, r *Run) {
 	}
 }
 
+// settle records that a run stopped at step at, names who it waits on and
+// turns the player away when the step's owner says they may not roll it now
+// (a test they may not try again yet): the run then ends, with the reason
+// for them and the Director.
+func (s *service) settle(ctx context.Context, r *Run, status *string, lines *[]string, at int) {
+	r.Asked = at + 1
+	s.setWaiter(ctx, r)
+	a, d, ok := s.rollStep(*r)
+	if !ok || a.Rolls.Admit == nil || r.WaitFor == "" {
+		return
+	}
+	why, err := a.Rolls.Admit(ctx, r.CampaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Path: stepPath(d, r.Asked-1), Scope: r.Scope, By: Viewer{UserID: r.WaitFor}, Payload: r.Payload})
+	if err != nil {
+		slog.Warn("homebrew: could not tell whether a hero may try a test again", slog.String("run", r.ID), slog.Any("error", err))
+		return
+	}
+	if why == "" {
+		return
+	}
+	*status = RunDone
+	*lines = append(*lines, why)
+	if r.Answer == nil {
+		r.Answer = &Answer{}
+	}
+	if r.Answer.Test == nil {
+		r.Answer.Test = &TestRecord{}
+	}
+	r.Answer.Test.Blocked = why
+}
+
 // announce tells people a run has stopped: the Directors of an ask, the
 // player of a roll. ring false skips the player's bell, for a roll the
 // asker has just heard about in their answer's bell.
@@ -139,7 +177,7 @@ func (s *service) offer(ctx context.Context, r Run, player Viewer) (RollOffer, e
 	if !ok {
 		return RollOffer{}, errNotFound("roll")
 	}
-	return a.Rolls.Offer(ctx, r.CampaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Scope: r.Scope, By: player, Payload: r.Payload})
+	return a.Rolls.Offer(ctx, r.CampaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Path: stepPath(d, r.Asked-1), Scope: r.Scope, By: player, Payload: r.Payload})
 }
 
 // fillRoll names the player a waiting roll is for and what they would roll.
@@ -155,6 +193,10 @@ func (s *service) fillRoll(ctx context.Context, campaignID string, rv *RunView, 
 		return
 	}
 	rv.Roll.Label, rv.Roll.Formula, rv.Roll.Target = o.Label, o.Formula, o.Target
+	if o.Test {
+		rv.Waits = fmt.Sprintf("Waits for %s to make a test, rolling %s. Only they can roll it.", rv.Roll.Player, rollName(o))
+		return
+	}
 	rv.Waits = fmt.Sprintf("Waits for %s to roll %s, %d or more. Only they can roll it.", rv.Roll.Player, rollName(o), o.Target)
 }
 
@@ -168,6 +210,9 @@ func rollName(o RollOffer) string {
 
 // rollLine is the run's line for a roll made.
 func rollLine(who string, got RollResult) string {
+	if got.Result != "" {
+		return testLine(who, got)
+	}
 	what := rollName(RollOffer{Label: got.Label, Formula: got.Formula})
 	if got.Made {
 		return fmt.Sprintf("%s rolled %d on %s, needing %d: the rule goes on.", who, got.Total, what, got.Target)
@@ -205,8 +250,20 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 	if _, err := s.finish(ctx, r, RunHeld, RunRunning, held, v); err != nil {
 		return nil, errConflictMsg("this roll was already made or set aside")
 	}
+	// Two runs stopped at one test both held a roll: the second to roll
+	// finds the first's try and is turned away here, before any dice.
+	if a.Rolls.Admit != nil {
+		why, err := a.Rolls.Admit(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Path: stepPath(d, r.Asked-1), Scope: r.Scope, By: Viewer{UserID: v.UserID}, Payload: r.Payload})
+		if err != nil {
+			s.rollWaitsAgain(ctx, r)
+			return nil, err
+		}
+		if why != "" {
+			return s.turnAway(ctx, r, held, why, v)
+		}
+	}
 	player := Viewer{UserID: v.UserID, VisibilityRole: v.VisibilityRole, Name: s.nameOf(ctx, campaignID, v.UserID)}
-	got, err := a.Rolls.Roll(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Scope: r.Scope, By: player, Note: s.note(recipe, r.Rule, r.Payload), Payload: r.Payload})
+	got, err := a.Rolls.Roll(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Path: stepPath(d, r.Asked-1), Scope: r.Scope, By: player, Note: s.note(recipe, r.Rule, r.Payload), Payload: r.Payload})
 	if err != nil {
 		// Nothing was decided: the roll waits again for another press.
 		if _, perr := s.runs.FinishRun(ctx, r, RunRunning); perr != nil {
@@ -215,26 +272,46 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 		return nil, err
 	}
 	res := RollResult{Label: got.Label, Formula: got.Formula, Target: got.Target, Total: got.Total, Made: got.Total >= got.Target, RollID: got.RollID}
+	var verdict *Verdict
+	if a.Rolls.Judge != nil {
+		vd, err := a.Rolls.Judge(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Path: stepPath(d, r.Asked-1), Scope: r.Scope, By: player, Payload: r.Payload}, got)
+		if err != nil {
+			// The roll was made but could not be read: it waits again.
+			if _, perr := s.runs.FinishRun(ctx, r, RunRunning); perr != nil {
+				slog.Warn("homebrew: a test that failed could not wait again", slog.String("run", r.ID), slog.Any("error", perr))
+			}
+			return nil, err
+		}
+		verdict = &vd
+		res.Made, res.Target, res.Natural, res.Result = vd.Succeeded, 0, vd.Natural, vd.Words
+	}
 	if r.Answer == nil {
 		r.Answer = &Answer{}
 	}
 	r.Answer.Roll = &res
-	lines := append(append([]string{}, held...), rollLine(player.Name, res))
+	line := rollLine(player.Name, res)
+	if verdict != nil {
+		line = testLine(player.Name, res)
+		r.Answer.Test = &TestRecord{Result: verdict.Result, Words: verdict.Words, Succeeded: verdict.Succeeded, Natural: verdict.Natural, Try: verdict.Try}
+		r.Payload = withOutcome(r.Payload, got, *verdict)
+		r.Rule = spliceResult(r.Rule, r.Asked-1, verdict.Result, verdict.Steps)
+	}
+	lines := append(append([]string{}, held...), line)
 	status := RunMissed
-	if res.Made {
+	if res.Made || verdict != nil {
 		// The rest of the rule is the Director's, set off under their
 		// standing as every owner's firing is; the player only rolled.
 		rule := Viewer{UserID: v.UserID, Name: player.Name, Director: true, VisibilityRole: permissions.RoleOwner}
 		ctx, _ = withBudget(ctx)
-		var more []string
+		var more, told []string
 		var at int
 		var undo []UndoStep
-		status, more, at, undo = s.execute(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, rule)
+		status, more, at, undo = s.executeWith(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, rule, optsFor(&r, &told))
 		r.Undo = append(r.Undo, undo...)
+		r.Answer.Told = append(r.Answer.Told, told...)
 		lines = append(lines, more...)
 		if status == RunHeld {
-			r.Asked = at + 1
-			s.setWaiter(ctx, &r)
+			s.settle(ctx, &r, &status, &lines, at)
 		}
 	}
 	if _, err := s.finish(ctx, r, RunRunning, status, lines, v); err != nil {
@@ -245,9 +322,43 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 	if res.Made {
 		state = AskRolled
 	}
+	if verdict != nil {
+		state = AskTested
+	}
 	s.rolled(ctx, r, state, res, v.UserID, player.Name)
 	if status == RunHeld {
 		s.announce(ctx, r, r.WaitFor != v.UserID)
+	}
+	now := time.Now().UTC()
+	r.DoneAt = &now
+	out := s.askView(ctx, r, v)
+	return &out, nil
+}
+
+// rollWaitsAgain puts a claimed roll back to waiting when nothing was decided.
+func (s *service) rollWaitsAgain(ctx context.Context, r Run) {
+	if _, err := s.runs.FinishRun(ctx, r, RunRunning); err != nil {
+		slog.Warn("homebrew: a roll that was not made could not wait again", slog.String("run", r.ID), slog.Any("error", err))
+	}
+}
+
+// turnAway ends a claimed roll the player may not make now, as settle ends
+// a run that stops at such a test: the reason for them and the Director.
+func (s *service) turnAway(ctx context.Context, r Run, held []string, why string, v Viewer) (*AskView, error) {
+	if r.Answer == nil {
+		r.Answer = &Answer{}
+	}
+	if r.Answer.Test == nil {
+		r.Answer.Test = &TestRecord{}
+	}
+	r.Answer.Test.Blocked = why
+	lines := append(append([]string{}, held...), why)
+	if _, err := s.finish(ctx, r, RunRunning, RunDone, lines, v); err != nil {
+		return nil, err
+	}
+	r.Status, r.Lines = RunDone, lines
+	if s.live != nil {
+		s.live.AskChanged(r.CampaignID, AskEvent{ID: r.ID, State: AskTested, Asker: v.UserID})
 	}
 	now := time.Now().UTC()
 	r.DoneAt = &now

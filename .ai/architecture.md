@@ -53,6 +53,7 @@ supplies tooltip data for `@mentions` of game content.
 - `pageblocks/`
 - `pagetests/`
 - `playerchanges/`
+- `questions/`
 - `quests/`
 - `restore/`
 - `rolls/`

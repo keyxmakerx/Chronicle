@@ -23,6 +23,9 @@ func init() {
 	})
 	// The test step belongs to no owner: any When that says what it carries
 	// can be followed by it.
+	addWorkshopSource("tell the hero", func(reg *homebrew.Registry, _ workshopDeps) error {
+		return reg.RegisterAction(homebrew.Tell())
+	})
 	addWorkshopSource("only if", func(reg *homebrew.Registry, _ workshopDeps) error {
 		return reg.RegisterAction(homebrew.OnlyIf())
 	})

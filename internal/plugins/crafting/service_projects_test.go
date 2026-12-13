@@ -965,3 +965,22 @@ func TestRollProject_NamesFailingAfterTheSave(t *testing.T) {
 		t.Fatalf("finished %v, given %v, delivered %v", res.Finished, fx.arm.given, fx.store.projects[pv.ID].Delivered)
 	}
 }
+
+func TestRespiteSince(t *testing.T) {
+	fx := newProjectFx()
+	ctx := context.Background()
+	at := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	if ok, err := fx.s.RespiteSince(ctx, "c", at); err != nil || ok {
+		t.Fatalf("no respite logged: %v %v", ok, err)
+	}
+	fx.store.respites = []Respite{{At: at}}
+	for _, c := range []struct {
+		name  string
+		since time.Time
+		want  bool
+	}{{"a try before the respite", at.Add(-time.Hour), true}, {"a try after it", at.Add(time.Hour), false}} {
+		if ok, err := fx.s.RespiteSince(ctx, "c", c.since); err != nil || ok != c.want {
+			t.Errorf("%s: %v %v", c.name, ok, err)
+		}
+	}
+}
