@@ -25,6 +25,11 @@ type Service interface {
 	Record(ctx context.Context, campaignID, id string, v Viewer, in RecordInput) (*Test, error)
 	// Delete removes a test.
 	Delete(ctx context.Context, campaignID, id string, v Viewer) error
+	// Get returns one test as the DM sees it.
+	Get(ctx context.Context, campaignID, id string, v Viewer) (*Test, error)
+	// ListAll returns every test of the campaign on a page the DM may see,
+	// with its tally and rolls, for the Foundry module.
+	ListAll(ctx context.Context, campaignID string, v Viewer) ([]Test, error)
 	// Choices lists the campaign's tests for the encounter builder.
 	Choices(ctx context.Context, campaignID string, v Viewer) ([]Choice, error)
 	// Outcomes returns, for the tests among ids the DM may see, their name,
@@ -97,8 +102,15 @@ func present(r Row, d doc, pageName string) Test {
 	return Test{
 		ID: r.ID, Page: Page{ID: r.EntityID, Name: pageName}, Name: r.Name, Kind: d.Kind, Shown: r.Shown,
 		Needed: d.Needed, Limit: d.Limit, Successes: d.Successes, Failures: d.Failures,
-		Results: d.Results, Recorded: d.Recorded, Offer: offer(d), Version: r.Version, UpdatedAt: r.UpdatedAt,
+		Results: d.Results, Recorded: d.Recorded, Rolls: rollsOf(d), Offer: offer(d), Version: r.Version, UpdatedAt: r.UpdatedAt,
 	}
+}
+
+func rollsOf(d doc) []Roll {
+	if d.Rolls == nil {
+		return []Roll{}
+	}
+	return d.Rolls
 }
 
 // presentToPlayer is a shown test for anyone below the DM: its name, kind
@@ -266,9 +278,14 @@ func (s *service) Tally(ctx context.Context, campaignID, id string, v Viewer, in
 	if err := checkVersion(in.Version, r); err != nil {
 		return nil, err
 	}
+	roll, err := validateRoll(in.Roll, in.Side, in.Step, s.now().UTC())
+	if err != nil {
+		return nil, err
+	}
 	if err := step(&d, in.Side, in.Step); err != nil {
 		return nil, err
 	}
+	addRoll(&d, roll)
 	return s.save(ctx, r, r.Name, r.Shown, d, v)
 }
 
@@ -281,7 +298,7 @@ func (s *service) Record(ctx context.Context, campaignID, id string, v Viewer, i
 		return nil, err
 	}
 	if in.Reset {
-		d.Successes, d.Failures = 0, 0
+		d.Successes, d.Failures, d.Rolls = 0, 0, nil
 	}
 	if in.Result == "" {
 		d.Recorded = nil
@@ -345,6 +362,42 @@ func (s *service) visible(ctx context.Context, campaignID string, rows []Row, v 
 		}
 	}
 	return out, names, nil
+}
+
+func (s *service) Get(ctx context.Context, campaignID, id string, v Viewer) (*Test, error) {
+	r, d, err := s.load(ctx, campaignID, id, v)
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.pages.Names(ctx, campaignID, []string{r.EntityID}, v)
+	if err != nil {
+		return nil, apperrorInternal(err)
+	}
+	t := present(r, d, names[r.EntityID])
+	return &t, nil
+}
+
+func (s *service) ListAll(ctx context.Context, campaignID string, v Viewer) ([]Test, error) {
+	if err := requireDM(v); err != nil {
+		return nil, err
+	}
+	rows, err := s.repo.ListForCampaign(ctx, campaignID, MaxChoices)
+	if err != nil {
+		return nil, apperrorInternal(err)
+	}
+	rows, names, err := s.visible(ctx, campaignID, rows, v)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Test, 0, len(rows))
+	for _, r := range rows {
+		d, err := decode(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, present(r, d, names[r.EntityID]))
+	}
+	return out, nil
 }
 
 func (s *service) Choices(ctx context.Context, campaignID string, v Viewer) ([]Choice, error) {
