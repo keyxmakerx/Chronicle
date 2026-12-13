@@ -106,3 +106,30 @@ func TestAddHeroGrantsBoundsAnswers(t *testing.T) {
 		t.Fatal("too many answers were accepted")
 	}
 }
+
+func TestAddHeroGrantsKinds(t *testing.T) {
+	g := &HeroGrants{Property: "pick_grants", Field: "skills_json", Fields: map[string]string{"language": "languages_json", "ability": "abilities_json"}}
+	plan := &HeroPlan{Steps: []HeroStep{{FieldKey: "class", Grants: g, Choices: []HeroChoice{{Name: "Censor", Properties: map[string]any{"pick_grants": []any{
+		map[string]any{"label": "Censor", "kind": "language", "gives": []any{map[string]any{"name": "Caelian", "value": "Caelian"}}},
+		map[string]any{"label": "Censor", "kind": "ability", "count": float64(1), "options": []any{map[string]any{"name": "Halt Miscreant!"}, map[string]any{"name": "Back Blasphemer!"}}},
+		map[string]any{"label": "Censor", "kind": "perk", "count": float64(1), "options": []any{map[string]any{"name": "Lucky Dog"}}},
+	}}}}}}}
+	picks := map[string]HeroPick{"class": {Name: "Censor"}}
+	fields := map[string]any{"abilities_json": `[{"name":"Judgment","category":"signature"}]`}
+	if err := addHeroGrants(plan, picks, map[string][]string{"grant:class:0": {"Halt Miscreant!"}}, fields); err != nil {
+		t.Fatal(err)
+	}
+	if got := fields["languages_json"]; got != `["Caelian"]` {
+		t.Fatalf("languages = %v", got)
+	}
+	if got := fields["abilities_json"]; got != `[{"category":"signature","name":"Judgment"},{"name":"Halt Miscreant!"}]` {
+		t.Fatalf("abilities = %v", got)
+	}
+	if _, ok := fields["perks_json"]; ok {
+		t.Fatal("a kind the hint names no field for was written")
+	}
+	// The perk choice has no field, so it is not numbered: grant:class:1 names nothing.
+	if err := addHeroGrants(plan, picks, map[string][]string{"grant:class:1": {"Lucky Dog"}}, map[string]any{}); err == nil {
+		t.Fatal("an answer to a choice that is never asked was accepted")
+	}
+}

@@ -757,7 +757,7 @@
     var noun = ASK_NOUN[ask.kind] || ['choice', 'choices'];
     // A pick's own skills name their source ("Bureaucratic skill"), so the
     // three a culture asks read apart on the rail.
-    var src = ask.grant ? ask.short + ' ' + noun[ask.count === 1 ? 0 : 1] : '';
+    var src = ask.grant ? ask.short.charAt(0).toUpperCase() + ask.short.slice(1) + ' ' + noun[ask.count === 1 ? 0 : 1] : '';
     return {
       fieldKey: LEVEL_KEY + n, label: src || 'Level 1 ' + noun[0], railLabel: src || 'Level 1 choices', multi: ask.count > 1,
       levelAsk: ask, levelOf: parent.fieldKey, levelBy: by, levelNoun: noun,
@@ -828,49 +828,66 @@
     if (!st.grants) return [];
     return this.namesOf(st.fieldKey).map(function (n) { return self.choice(st.fieldKey, n); }).filter(Boolean);
   };
+  // A grant's kind (skill when it names none), or '' when the system names
+  // no field for that kind: the server then skips it, so it is not asked or
+  // numbered here either.
+  function grantKind(st, g) {
+    var k = typeof g.kind === 'string' && g.kind ? g.kind : 'skill';
+    if (k === 'skill') return k;
+    return st.grants.fields && st.grants.fields[k] && ASK_NOUN[k] ? k : '';
+  }
   Creator.prototype.grantAsks = function (st) {
     var out = [], i = 0;
     this.grantEntries(st).forEach(function (c) {
       grantList(c, st.grants).forEach(function (g) {
-        var opts = grantOpts(g.options), n = Math.floor(Number(g.count) || 0);
-        if (!opts.length) return;
+        var opts = grantOpts(g.options), n = Math.floor(Number(g.count) || 0), kind = grantKind(st, g);
+        if (!opts.length || !kind) return;
         var id = 'grant:' + st.fieldKey + ':' + (i++);
         if (n < 1 || opts.length < n) return;
         var label = String(g.label || c.name);
-        out.push({ id: id, kind: 'skill', count: n, grant: true, by: c.name, src: label, short: String(g.short || label),
-          options: opts.map(function (o) { return { name: o.name, description: typeof o.description === 'string' ? o.description : '', group: o.group }; }) });
+        out.push({ id: id, kind: kind, count: n, grant: true, by: c.name, src: label, short: String(g.short || label),
+          options: opts.map(function (o) { return { name: o.name, description: typeof o.description === 'string' ? o.description : '', group: o.group, ability: o.ability }; }) });
       });
     });
     return out;
   };
-  // Skills the hero has from its picks so far, by name in lower case, each
-  // with where it came from: the ones given outright, then each grant step's
-  // picks. except leaves one grant step's own picks out.
-  Creator.prototype.heldSkills = function (except) {
+  // What the hero has of one kind from its picks so far, by name in lower
+  // case, each with where it came from: the ones given outright, then each
+  // grant step's picks. except leaves one grant step's own picks out.
+  Creator.prototype.heldSkills = function (except, kind) {
     var self = this, out = {};
+    kind = kind || 'skill';
     this.plan.steps.forEach(function (st) {
       self.grantEntries(st).forEach(function (c) {
         grantList(c, st.grants).forEach(function (g) {
+          if (grantKind(st, g) !== kind) return;
           grantOpts(g.gives).forEach(function (o) { out[lower(o.name)] = out[lower(o.name)] || c.name + (g.label && g.label !== c.name ? ' (' + g.label + ')' : ''); });
         });
       });
-      if (st.levelAsk && st.levelAsk.grant && st.fieldKey !== except) {
+      if (st.levelAsk && st.levelAsk.grant && st.levelAsk.kind === kind && st.fieldKey !== except) {
         self.namesOf(st.fieldKey).forEach(function (n) { out[lower(n)] = out[lower(n)] || st.levelBy + (st.levelAsk.src !== st.levelBy ? ' (' + st.levelAsk.src + ')' : ''); });
       }
     });
     return out;
   };
-  // The source a skill on a grant step already comes from, or ''.
+  // The source a choice on a grant step already comes from, or ''.
   Creator.prototype.heldFrom = function (st, c) {
     if (!st || !st.levelAsk || !st.levelAsk.grant || this.isPicked(st, c)) return '';
-    return this.heldSkills(st.fieldKey)[lower(c.name)] || '';
+    return this.heldSkills(st.fieldKey, st.levelAsk.kind)[lower(c.name)] || '';
   };
-  // The skills given outright, for "Your hero so far".
+  // What the picks give outright, by kind in the order a hero reads them,
+  // for "Your hero so far".
+  var GIVEN_KINDS = ['skill', 'language', 'perk', 'ability'];
   Creator.prototype.givenSkills = function () {
-    var self = this, out = [];
+    var self = this, out = {};
     this.plan.steps.forEach(function (st) {
       self.grantEntries(st).forEach(function (c) {
-        grantList(c, st.grants).forEach(function (g) { grantOpts(g.gives).forEach(function (o) { if (out.indexOf(o.name) < 0) out.push(o.name); }); });
+        grantList(c, st.grants).forEach(function (g) {
+          var k = grantKind(st, g);
+          if (!k) return;
+          out[k] = out[k] || [];
+          grantOpts(g.gives).forEach(function (o) { if (out[k].indexOf(o.name) < 0) out[k].push(o.name); });
+        });
       });
     });
     return out;
@@ -929,8 +946,11 @@
   // The system's own expectations still show in practice: a step it needs
   // reads as not optional, though nothing refuses a hero without it.
   Creator.prototype.needed = function (st) {
-    // A level 1 choice may be left for later: the server takes a hero without it.
-    if (this.unused(st) || st.levelAsk) return false;
+    // A level 1 choice may be left for later: the server takes a hero without
+    // it. What a pick gives is the book's, so it reads as needed and the
+    // review names it when it is missed, though the hero is still made.
+    if (this.unused(st)) return false;
+    if (st.levelAsk) return !!st.levelAsk.grant;
     var a = this.allowance(st);
     return !!st.needed || (a.known && a.count >= 1);
   };
@@ -997,6 +1017,9 @@
     if (this.at[k] == null) {
       var j = -1, p = this.picks[k];
       l.forEach(function (c, n) { if (p && lower(c.name) === lower(p.name)) j = n; });
+      // With nothing picked yet, open on the first entry the hero can take,
+      // not on one they already hold whose Choose is off.
+      if (j < 0) for (var n = 0; n < l.length && j < 0; n++) if (!this.heldFrom(st, l[n])) j = n;
       this.at[k] = j >= 0 ? j : 0;
     }
     return Math.max(0, Math.min(this.at[k], l.length - 1));
@@ -1595,7 +1618,12 @@
   // The skills the picks give outright, which no step asks about.
   Creator.prototype.givenHTML = function () {
     var g = this.givenSkills();
-    return g.length ? '<p class="hc-ln hc-given"><b>Skills given:</b> ' + esc(g.join(', ')) + '</p>' : '';
+    return GIVEN_KINDS.map(function (k) {
+      var l = g[k] || [];
+      if (!l.length) return '';
+      var noun = ASK_NOUN[k][1];
+      return '<p class="hc-ln hc-given"><b>' + noun.charAt(0).toUpperCase() + noun.slice(1) + ' given:</b> ' + esc(l.join(', ')) + '</p>';
+    }).join('');
   };
   Creator.prototype.rightInner = function () {
     var c = this.curEntry(), st = this.cur();
@@ -1822,7 +1850,10 @@
     }
     h += '</ul><div class="hc-fin">';
     var mi = this.missing();
-    if (mi.length) h += '<p class="hc-hint hc-hint--l">Still to choose: ' + esc(mi.map(function (i) { return lower(self.plan.steps[i].label); }).join(', ')) + '.</p>';
+    if (mi.length) {
+      h += '<p class="hc-hint hc-hint--l">Still to choose: ' + esc(mi.map(function (i) { var m = self.plan.steps[i]; return m.levelAsk && m.levelAsk.grant ? m.label : lower(m.label); }).join(', ')) + '.</p>';
+      if (!this.practice && !this.tryout) h += '<p class="hc-note hc-plain">You can make the hero now without these and add them on the sheet later.</p>';
+    }
     h += '<p class="hc-note hc-plain">' + whose + (this.practice ? '' : ' You can change any of it on the sheet later.') + '</p>';
     h += '<p class="hc-error" role="alert" hidden data-error></p>';
     h += '<button type="button" class="hc-btn hc-wide" data-act="create">' + (this.tryout ? 'Keep it on this device' : this.practice ? (this.updateUrl ? 'Save changes' : 'Keep this practice hero') : 'Create hero') + '</button></div>';

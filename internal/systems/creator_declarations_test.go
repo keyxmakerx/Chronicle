@@ -351,3 +351,12 @@ func TestCreatorGrantsKeepsOnlyATextField(t *testing.T) {
 		})
 	}
 }
+
+func TestCreatorGrantsKeepsOnlyKnownKindFields(t *testing.T) {
+	p := &EntityPresetDef{Fields: []FieldDef{{Key: "skills_json", Type: "string"}, {Key: "languages_json", Type: "string"}, {Key: "level", Type: "number"}}}
+	got := creatorGrants(p, &CreatorGrantsDef{Property: "pick_grants", Field: "skills_json",
+		Fields: map[string]string{"language": "languages_json", "ability": "level", "spell": "skills_json", "perk": "missing"}})
+	if got == nil || len(got.Fields) != 1 || got.Fields["language"] != "languages_json" {
+		t.Fatalf("fields = %v", got)
+	}
+}

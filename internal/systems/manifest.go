@@ -502,13 +502,21 @@ type CreatorDef struct {
 }
 
 // CreatorGrantsDef is the grants hint on a creator step. Each entry's
-// Property is a list of grants: {label, short?, gives: [{name, value}]} for
-// what the entry gives outright, or {label, short?, count, options: [{name,
-// value, group?, description?}]} for a choice. value is what Field stores.
+// Property is a list of grants: {label, kind?, short?, gives: [{name,
+// value}]} for what the entry gives outright, or {label, kind?, short?,
+// count, options: [{name, value, group?, description?}]} for a choice. value
+// is what the kind's field stores.
 type CreatorGrantsDef struct {
 	Property string `json:"property"`
 	Field    string `json:"field"`
+	// Fields names, per grant kind other than skill (language, perk,
+	// ability), the list field that kind lands in. A grant names its kind;
+	// one with none is a skill and lands in Field.
+	Fields map[string]string `json:"fields,omitempty"`
 }
+
+// GrantKinds are the kinds a grant may name besides skill.
+var GrantKinds = map[string]bool{"language": true, "perk": true, "ability": true}
 
 // CreatorLevelsDef is the levels hint on a creator step.
 type CreatorLevelsDef struct {

@@ -273,16 +273,36 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 }
 
 // creatorGrants keeps a grants hint only when its property is a plain key
-// and its field is one of the preset's text fields, so a stale or mistyped
-// hint never writes elsewhere on a hero.
+// and its fields are the preset's text fields, so a stale or mistyped hint
+// never writes elsewhere on a hero.
 func creatorGrants(p *EntityPresetDef, g *CreatorGrantsDef) *CreatorGrantsDef {
-	if g == nil || !ValidChoiceFieldKey(g.Property) || !ValidChoiceFieldKey(g.Field) {
+	if g == nil || !ValidChoiceFieldKey(g.Property) {
 		return nil
 	}
-	for _, f := range p.Fields {
-		if f.Key == g.Field && f.Type == "string" {
-			return &CreatorGrantsDef{Property: g.Property, Field: g.Field}
+	isText := func(key string) bool {
+		if !ValidChoiceFieldKey(key) {
+			return false
+		}
+		for _, f := range p.Fields {
+			if f.Key == key && f.Type == "string" {
+				return true
+			}
+		}
+		return false
+	}
+	if !isText(g.Field) {
+		return nil
+	}
+	out := &CreatorGrantsDef{Property: g.Property, Field: g.Field}
+	// A kind whose field is unknown is dropped alone; its grants are then
+	// not asked, and the rest of the hint stands.
+	for kind, field := range g.Fields {
+		if GrantKinds[kind] && isText(field) {
+			if out.Fields == nil {
+				out.Fields = map[string]string{}
+			}
+			out.Fields[kind] = field
 		}
 	}
-	return nil
+	return out
 }

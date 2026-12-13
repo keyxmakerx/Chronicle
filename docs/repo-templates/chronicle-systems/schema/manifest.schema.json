@@ -477,7 +477,17 @@
               "required": ["property", "field"],
               "properties": {
                 "property": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "A property on this step's entries listing the skills each gives." },
-                "field": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "A string field of the same preset holding a JSON list, where the skills land." }
+                "field": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "A string field of the same preset holding a JSON list, where the skills land." },
+                "fields": {
+                  "type": "object",
+                  "description": "The list field each other kind lands in.",
+                  "properties": {
+                    "language": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+                    "perk": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+                    "ability": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" }
+                  },
+                  "additionalProperties": false
+                }
               },
               "additionalProperties": false
             }
