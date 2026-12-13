@@ -503,6 +503,10 @@
 .cal-v5 .gndie .mk.gnm{width:var(--gnS);height:var(--gnS);padding:3px;pointer-events:auto}
 .cal-v5 .gndie .mk.gnm+.mk.gnm{--gnS:26px}
 .cal-v5 .day.past .gndie .gnart{filter:saturate(.35);opacity:.75}
+/* A night marked played drops the rainbow for plain ink, so played and
+   not-yet-played nights read apart at a glance. */
+.cal-v5 .gnm.played .gnart, .cal-v5 .gnb.played .ric .gnart{background:var(--ink2);filter:none;opacity:.55}
+.cal-v5 .gnb .gnnotes{margin:6px 0 0 24px}
 /* Dragging a game night's die to another day: the die follows the pointer,
    the day it left goes faint, and the day under it shows whether it can land. */
 .cal-v5 .gndie.gnmovable .mk.gnm{touch-action:none;cursor:grab}
