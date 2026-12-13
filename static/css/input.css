@@ -6293,6 +6293,17 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
     .dms-sec-b { overflow: hidden; }
   }
 
+  /* In an outside app's frame (the Foundry window) the dock is the whole page:
+     it fills the frame edge to edge with the rail and the section column
+     stretched across it, and has no tuck mark, tab or heading close mark to
+     put it away, so it never reads as a window inside a window. */
+  html.dms-embedded .dms-dock {
+    inset: 0; width: auto; max-width: none; box-shadow: none; z-index: auto;
+  }
+  html.dms-embedded .dms-col { flex: 1; width: auto; }
+  html.dms-embedded :is([data-dms-tuck], .dms-phonehead, .dms-tab) { display: none; }
+  html.dms-embedded .dms-cards { gap: var(--dms-gap); }
+
   /* What fills the cards. */
   .dms-brew { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .dms-brew .hbd { padding: 0; }

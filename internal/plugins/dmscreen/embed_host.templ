@@ -1,0 +1,22 @@
+package dmscreen
+
+// ScreenEmbedHost is the element the Foundry frame mounts: the same dock the
+// site draws, told it fills a frame (data-dms-embed) so it has no tuck, tab or
+// top bar to sit under. screen is "dm" or "player"; the storage prefix matches
+// the site's so a frame keeps its own open cards apart from the page's.
+templ ScreenEmbedHost(campaignID, screen, url string) {
+	<div
+		data-widget="dm-screen"
+		data-dms-driven
+		data-dms-embed
+		data-screen={ screen }
+		data-url={ url }
+		data-campaign-id={ campaignID }
+		data-dms-store={ "chronicle.embed." + screen + "." }
+		if screen == "player" {
+			data-dms-name="players' screen"
+			data-dms-default-open="hero,party"
+			data-dms-default-lines="hero"
+		}
+	></div>
+}

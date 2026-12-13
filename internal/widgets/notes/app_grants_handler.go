@@ -197,20 +197,38 @@ func (h *AppGrantHandler) ShowEmbed(c *echo.Context) error {
 	if !idPattern.MatchString(id) || (mode != "journal" && mode != "jots" && !h.embedModes[mode]) {
 		return apperror.NewNotFound("page not found")
 	}
+	h.allowFraming(c)
+	return middleware.Render(c, http.StatusOK, NotesEmbedPage(id, mode))
+}
+
+// ShowEmbedScreen serves the shell of the docked screen for a frame
+// (GET /embed/campaigns/:id/screen): as empty and as unauthenticated as the
+// notes shells, framable by the same origins and no one else. Which screen
+// the frame shows is decided later, over the grant, from the holder's role.
+func (h *AppGrantHandler) ShowEmbedScreen(c *echo.Context) error {
+	id := c.Param("id")
+	if !idPattern.MatchString(id) {
+		return apperror.NewNotFound("page not found")
+	}
+	h.allowFraming(c)
+	return middleware.Render(c, http.StatusOK, NotesEmbedPage(id, "screen"))
+}
+
+// allowFraming lets the allowed origins frame the response. It loosens only
+// the site-wide frame-ancestors directive; if that directive ever changes
+// shape the page stays unframeable, which the header tests catch, rather than
+// being framable by anyone.
+func (h *AppGrantHandler) allowFraming(c *echo.Context) {
 	var origins []string
 	if h.origins != nil {
 		origins = h.origins.AllowedOrigins(c.Request().Context())
 	}
-	// Loosen framing only by swapping the site-wide directive. If that
-	// directive ever changes shape the page stays unframeable, which the
-	// header test catches, rather than being framable by anyone.
 	hdr := c.Response().Header()
 	csp := hdr.Get("Content-Security-Policy")
 	if loosened := strings.Replace(csp, "frame-ancestors 'none'", frameAncestors(origins), 1); loosened != csp {
 		hdr.Set("Content-Security-Policy", loosened)
 		hdr.Del("X-Frame-Options")
 	}
-	return middleware.Render(c, http.StatusOK, NotesEmbedPage(id, mode))
 }
 
 // frameAncestors is the CSP directive for the embed pages: the site itself

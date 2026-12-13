@@ -112,5 +112,6 @@ func RegisterAppGrantRoutes(e *echo.Echo, h *Handler, gh *AppGrantHandler, grant
 	// The frame shell: no sign-in, no campaign data; framable only by the
 	// allowed origins.
 	e.GET("/embed/campaigns/:id/notes/:mode", gh.ShowEmbed)
+	e.GET("/embed/campaigns/:id/screen", gh.ShowEmbedScreen)
 	return ag
 }
