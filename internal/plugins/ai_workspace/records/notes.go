@@ -307,7 +307,7 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 		if t.night != "" {
 			// A twin of the night's entry helps nobody: the text goes in
 			// the entry, which keeps its folder and its place on the night.
-			p := Plan{Summary: "goes into your game night entry for " + t.night + " (" + quote(hit.Title) + "), not a second note"}
+			p := Plan{Summary: "goes into your game night entry for " + t.night + " (" + quote(hit.Title) + "), not a second note" + entryChanges(r)}
 			if hasText(hit) && strings.TrimSpace(r.Body) != "" {
 				p.Warnings = append(p.Warnings, "That entry already has text; this replaces it")
 			}
@@ -349,6 +349,19 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 		}
 		return Plan{Summary: "removes it from " + where(r)}
 	}
+}
+
+// entryChanges names what a create landing in an entry changes besides its
+// text, so the review row says it.
+func entryChanges(r Record) string {
+	out := ""
+	if s := r.Str("rename_to"); s != "" {
+		out += "; renames it to " + quote(s)
+	}
+	if s := r.Str("share"); s != "" {
+		out += "; shares it as " + s
+	}
+	return out
 }
 
 // hasText reports whether a stored note has any words in it.

@@ -52,6 +52,8 @@ func TestNoteKind_GameNightEntries(t *testing.T) {
 			"", "goes into your game night entry for 2026-12-12", "", false, "entry", ""},
 		{"a create naming the night goes into its entry", entryOnly(""), rec("note", ActionCreate, "Tonight's prep", map[string]any{"night": "2026-12-12"}, "Prep."),
 			"", "goes into your game night entry for 2026-12-12", "", false, "entry", ""},
+		{"a create into the entry says what else it changes", entryOnly(""), rec("note", ActionCreate, nightTitle, map[string]any{"share": "party", "rename_to": "Session 2"}, "Prep."),
+			"", "renames it to \"Session 2\"; shares it as party", "", false, "entry", ""},
 		{"the night alone is enough", entryOnly(""), rec("note", ActionUpdate, "", map[string]any{"night": "2026-12-12"}, "Recap."),
 			"", "changes your game night entry for 2026-12-12", "", false, "entry", ""},
 		{"writing over an entry's text warns", entryOnly("<p>Already here.</p>"), rec("note", ActionCreate, nightTitle, nil, "Prep."),
