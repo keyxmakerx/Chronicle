@@ -5817,6 +5817,8 @@ func (a *App) RegisterRoutes() {
 			CSRFToken:  rc.CSRFToken,
 			Role:       role,
 			Resolution: res,
+			// Set by the entities plugin on the map block a handout's page gets.
+			OpenOnArrival: rc.Block.Config[entities.BlockConfigOpenOnArrival] == true,
 		})
 	}
 

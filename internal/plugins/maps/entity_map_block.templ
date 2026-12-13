@@ -66,6 +66,7 @@ templ BlockEntityMapEmbed(cc *campaigns.CampaignContext, entityID string, data M
 			data-viewer-url={ mapViewerURL(cc.Campaign.ID, data.Map.ID) }
 			data-page-url={ mapPageURL(cc.Campaign.ID, data.Map.ID) }
 			data-map-name={ data.Map.Name }
+			data-open-on-arrival?={ data.OpenOnArrival }
 			onclick={ unfoldOnClick() }
 			onkeydown={ unfoldOnClick() }
 			style="aspect-ratio: 16 / 10; max-height: 380px; flex: none;"
