@@ -114,6 +114,20 @@ type Outcome struct {
 	Recorded string
 }
 
+// Montage is what a map's sandstorm reads of one test: whether it exists and
+// has ended, its tally, and whether it is shown to the asking viewer. It holds
+// the tally a player is never sent, so it stays inside the server.
+type Montage struct {
+	Found    bool
+	Recorded bool
+	// ShownTo is true when the test is marked shown and its page is one the
+	// viewer may open.
+	ShownTo   bool
+	Needed    int
+	Successes int
+	Failures  int
+}
+
 // SaveInput is a create or update body: the test's setup. The tally and the
 // recorded result have their own calls, so an edit to the setup never
 // overwrites a count made at the table. Version is a pointer so a missing

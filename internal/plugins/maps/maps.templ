@@ -377,6 +377,10 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		.mp-hexpanel .mp-hx-stamps button { font-size: 10.5px; line-height: 1.2; text-align: center; padding: 3px 2px 5px; gap: 1px; }
 		.mp-hexpanel .mp-hx-pal button:active:not(:disabled) { box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.22); }
 		.mp-hexpanel .mp-hx-pal button:disabled { opacity: 0.45; cursor: default; }
+		.mp-hexpanel .mp-hx-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+		/* The note on a weather sandstorm, over the map in both themes, as the
+		   signed mockup draws it. */
+		.mp-storm-chip { background: rgb(20 16 12 / 0.78); color: #f3e6cc; font-size: 13px; padding: 5px 10px; border-radius: 999px; pointer-events: none; }
 		.mp-hexpanel .mp-hx-chk { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; cursor: pointer; }
 		.mp-hexpanel .mp-hx-chk input { accent-color: var(--mp-accent); margin: 0; }
 		.mp-hexpanel .mp-hx-chk input:disabled { opacity: 0.45; cursor: default; }

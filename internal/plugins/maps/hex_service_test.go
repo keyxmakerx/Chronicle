@@ -27,6 +27,7 @@ type fakeHexRepo struct {
 	anchorSets int // SetAnchor calls
 	travelSets int // SetTravel calls
 	bumps      int // BumpVersion calls
+	stormSets  int // SetStorm calls
 	getCalls   int // GetCells calls
 
 	// Fog and party writes.

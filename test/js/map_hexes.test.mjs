@@ -1032,3 +1032,95 @@ test('a size set in the settings sheet lands the slider on the nearest step', ()
   assert.equal(H.SIZE_STEPS[H.sizeStepFor(50)], 25);
   assert.equal(H.SIZE_STEPS[H.sizeStepFor(41)], 30);
 });
+
+// ---- The sandstorm ----
+
+test('a storm is read defensively: anything unexpected is calm, the ring is clamped', () => {
+  assert.deepEqual(H.stormOf(null), { on: false, source: '', ring: null, label: '', live: false });
+  assert.deepEqual(H.stormOf({ on: false, live: true }), { on: false, source: '', ring: null, label: '', live: true });
+  assert.equal(H.stormOf({ on: true, source: 'tornado' }).on, false, 'an unknown source is calm');
+  const m = H.stormOf({ on: true, source: 'montage', clear_hexes: 1.38, live: true });
+  assert.deepEqual(m, { on: true, source: 'montage', ring: 1.38, label: '', live: true });
+  assert.equal(H.stormOf({ on: true, source: 'montage' }).ring, null, 'no ring: sand over every hex');
+  assert.equal(H.stormOf({ on: true, source: 'montage', clear_hexes: 99 }).ring, 4.5);
+  assert.equal(H.stormOf({ on: true, source: 'montage', clear_hexes: -3 }).ring, 0.6);
+  assert.equal(H.stormOf({ on: true, source: 'montage', clear_hexes: '2' }).ring, null, 'only a number is a ring');
+  const w = H.stormOf({ on: true, source: 'weather', label: 'Sandstorm, from the calendar', clear_hexes: 2 });
+  assert.equal(w.ring, null, 'a weather storm has no ring');
+  assert.equal(w.label, 'Sandstorm, from the calendar');
+});
+
+test('the storm is read again only while it is live, the tab visible and the layer up', () => {
+  const base = { live: true, layerOn: true, visible: true, hidden: false };
+  assert.equal(H.stormPollWanted(base), true);
+  assert.equal(H.stormPollWanted({ ...base, live: false }), false);
+  assert.equal(H.stormPollWanted({ ...base, layerOn: false }), false);
+  assert.equal(H.stormPollWanted({ ...base, visible: false }), false);
+  assert.equal(H.stormPollWanted({ ...base, hidden: true }), false);
+  assert.ok(H.STORM_POLL_MS >= 15000, 'never more often than every 15 seconds');
+});
+
+test('the sand settles after 30 s without input, on a hidden tab and with reduced motion', () => {
+  const o = { reduced: false, hidden: false, now: 100000, lastInput: 100000 - 29000 };
+  assert.equal(H.stormIdle(o), false);
+  assert.equal(H.stormIdle({ ...o, lastInput: 100000 - 30001 }), true);
+  assert.equal(H.stormIdle({ ...o, hidden: true }), true);
+  assert.equal(H.stormIdle({ ...o, reduced: true }), true);
+  assert.equal(H.STORM_IDLE_MS, 30000);
+});
+
+test('easing moves toward the target by the frame time, and never past it', () => {
+  near(H.easeToward(0, 1, 250, 500), 0.5);
+  assert.equal(H.easeToward(0.6, 2, 5000, 500), 2);
+  assert.equal(H.easeToward(1, 0, -10, 500), 1, 'a negative frame time does not move');
+  // A fifth of the time moves a fifth of the way.
+  near(H.easeToward(1, 3, 100, 500), 1.4);
+});
+
+test('streaks are seeded once in brightness blocks and drift in place without allocating', () => {
+  let i = 0;
+  const seq = [0.1, 0.5, 0.25, 0.75, 0.9];
+  const rand = () => seq[i++ % seq.length];
+  const n = 40;
+  const a = H.seedStreaks(n, rand);
+  assert.ok(a instanceof Float32Array);
+  assert.equal(a.length, n * H.STORM_FIELDS);
+  for (let k = 0; k < n; k++) {
+    const b = a[k * H.STORM_FIELDS + 4];
+    assert.equal(b, Math.floor(k * H.STORM_BUCKETS / n), 'buckets run in blocks');
+  }
+  const before = Array.from(a);
+  H.stepStreaks(a, 16, 0, 800, 600, rand);
+  assert.deepEqual(Array.from(a), before, 'energy 0 is still');
+  H.stepStreaks(a, 16, 1, 800, 600, rand);
+  assert.ok(a[0] > before[0], 'the wind blows right');
+  assert.ok(a[1] >= before[1] || a[1] < 0.05, 'and a little down');
+  // A streak past the right edge comes back on the left.
+  a[0] = 1.2;
+  H.stepStreaks(a, 16, 1, 800, 600, rand);
+  assert.ok(a[0] < 0, 'wrapped to the left');
+  assert.ok(H.STORM_STREAKS <= 300, 'a few hundred streaks at most');
+});
+
+test('the ring never clears land the fog hides', () => {
+  assert.equal(H.ringReach(0.6), 2);
+  assert.equal(H.ringReach(4.5), 4);
+  const party = { col: 5, row: 5 };
+  assert.deepEqual(H.ringFogHexes(party, 2, 20, 20, null), [], 'nothing fogged for a viewer shown everything');
+  const explored = {};
+  H.around(5, 5, 1).forEach((h) => { explored[h.col + ',' + h.row] = true; });
+  const fog = H.ringFogHexes(party, 2, 20, 20, explored);
+  assert.ok(fog.length > 0);
+  fog.forEach((h) => {
+    assert.ok(!explored[h.col + ',' + h.row], 'only unexplored hexes');
+    assert.ok(H.distance(party, h) <= H.ringReach(2));
+  });
+  const edge = H.ringFogHexes({ col: 0, row: 0 }, 2, 20, 20, {});
+  edge.forEach((h) => assert.ok(h.col >= 0 && h.row >= 0, 'only hexes inside the field'));
+});
+
+test('the DM is told in plain words what the table sees', () => {
+  assert.match(H.stormNow(H.stormOf(null)), /No storm/);
+  assert.match(H.stormNow(H.stormOf({ on: true, source: 'montage', clear_hexes: 1 })), /clear ring/);
+  assert.match(H.stormNow(H.stormOf({ on: true, source: 'weather' })), /calendar/);
+});
