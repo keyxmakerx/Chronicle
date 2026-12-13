@@ -53,7 +53,7 @@ type NotesGrantAuthenticator interface {
 const BrowserSource = "browser"
 
 // NotesAppSource tags a socket opened with a notes grant. The hub sends such
-// a socket note events only, since the grant reaches nothing else.
+// a socket only the events the notes and the screens follow (isGrantMessage).
 const NotesAppSource = "notes-app"
 
 // NotesSubprotocol is the WebSocket subprotocol a notes frame asks for, and

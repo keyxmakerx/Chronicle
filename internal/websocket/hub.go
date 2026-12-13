@@ -255,9 +255,9 @@ func (h *Hub) Run() {
 
 // DeliversTo is the per-recipient gate of the broadcast loop.
 func (m *Message) DeliversTo(client *Client) bool {
-	// A notes grant reaches notes only, so its socket gets note
-	// events and nothing else the campaign broadcasts.
-	if client.Source == NotesAppSource && !isNoteMessage(m.Type) {
+	// A notes grant reaches the notes and the screens, so its socket gets
+	// only the events those follow.
+	if client.Source == NotesAppSource && !isGrantMessage(m.Type) {
 		return false
 	}
 

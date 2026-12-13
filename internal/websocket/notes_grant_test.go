@@ -165,6 +165,28 @@ func TestHub_NotesGrantSocketGetsNoteEventsOnly(t *testing.T) {
 	}
 }
 
+// The screens' Table follows rolls over the frame's socket, under the same
+// audience rules as the holder's browser: a public roll arrives, a Director's
+// secret roll does not.
+func TestHub_NotesGrantSocketGetsTheTablesEvents(t *testing.T) {
+	h := newVisibilityTestHub(t)
+	frame := registerTestClientAs(t, h, NotesAppSource, "camp", "player", 1, false)
+
+	h.Broadcast(publicMessage(MsgRollMade, "camp", "r1", map[string]string{"id": "r1"}))
+	settleBroadcast()
+	if drainOrNil(frame) == nil {
+		t.Fatal("frame missed a public roll")
+	}
+
+	secret := NewMessage(MsgRollMade, "camp", "r2", map[string]string{"id": "r2"})
+	secret.RequiresDM = true
+	h.Broadcast(secret)
+	settleBroadcast()
+	if got := drainOrNil(frame); got != nil {
+		t.Fatalf("a player's frame received a Director's roll: %s", got)
+	}
+}
+
 func TestRevokeNotesAppClients_ClosesOnlyThatPlayersFrames(t *testing.T) {
 	h := NewHub()
 	go h.Run()

@@ -28,10 +28,21 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 // RegisterRoutes; the run service refuses anyone below Owner visibility on
 // every route but the Table's shown list.
 func RegisterRunRoutes(e *echo.Echo, h *RunHandler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService) {
-	cg := e.Group("/campaigns/:id",
+	runRoutes(e.Group("/campaigns/:id",
 		auth.RequireAuth(authSvc),
 		campaigns.RequireCampaignAccess(campaignSvc),
-	)
+	), h)
+}
+
+// RegisterRunAppRoutes mounts the same routes on an outside app's grant group
+// (the Foundry frame's DM Screen), which already authenticates the grant and
+// checks live membership; the run service applies the same role rule.
+func RegisterRunAppRoutes(g *echo.Group, h *RunHandler) {
+	runRoutes(g, h)
+}
+
+// runRoutes is the one list both doors share, so they can't drift apart.
+func runRoutes(cg *echo.Group, h *RunHandler) {
 	cg.GET("/encounter-run", h.Current)
 	cg.POST("/encounter-run", h.Start)
 	cg.PUT("/encounter-run", h.Save)

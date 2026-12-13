@@ -2,6 +2,7 @@
 package decks
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -27,70 +28,88 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 		campaigns.RequireRole(campaigns.RolePlayer),
 		addons.RequireAddon(addonSvc, AddonSlug),
 	)
-	cg.GET("/decks", h.List)
-	cg.POST("/decks", h.Create)
+	decksRoutes(func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc) {
+		cg.Add(method, path, fn, m...)
+	}, h)
+}
+
+// RegisterAppRoutes mounts the same routes on an outside app's grant group
+// (the Foundry frame's screens), which already authenticates the grant and
+// checks live membership. Each route carries the role and add-on gates the
+// site's group has, and the service decides the rest as it does on the site.
+func RegisterAppRoutes(g *echo.Group, h *Handler, addonSvc addons.AddonService) {
+	gates := []echo.MiddlewareFunc{campaigns.RequireRole(campaigns.RolePlayer), addons.RequireAddon(addonSvc, AddonSlug)}
+	decksRoutes(func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc) {
+		g.Add(method, path, fn, append(append([]echo.MiddlewareFunc{}, gates...), m...)...)
+	}, h)
+}
+
+// decksRoutes is the one list both doors share, so they can't drift apart.
+func decksRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc), h *Handler) {
+	add(http.MethodGet, "/decks", h.List)
+	add(http.MethodPost, "/decks", h.Create)
 	// A deck made from another deck or a rolling table; Director only, 404
 	// for anyone else. Static, so it is never read as a deck id.
-	cg.POST("/decks/from", h.CreateFrom)
+	add(http.MethodPost, "/decks/from", h.CreateFrom)
 	// Registered before /decks/:did so "table" is never read as a deck id.
-	cg.GET("/decks/table", h.Table)
+	add(http.MethodGet, "/decks/table", h.Table)
 	// The Director's moments and the card editor's options; static paths win
 	// over :did, so neither is read as a deck id.
-	cg.GET("/decks/moments", h.Moments)
-	cg.GET("/decks/moments/panel", h.MomentsPanel)
-	cg.GET("/decks/when-options", h.WhenOptions)
+	add(http.MethodGet, "/decks/moments", h.Moments)
+	add(http.MethodGet, "/decks/moments/panel", h.MomentsPanel)
+	add(http.MethodGet, "/decks/when-options", h.WhenOptions)
 	// What the card editor may offer for a card's effects; Director only.
-	cg.GET("/decks/effect-fields", h.EffectFields)
+	add(http.MethodGet, "/decks/effect-fields", h.EffectFields)
 	// The workshop pages sit beside the JSON routes under /workshop, as the
 	// rolling tables page sits beside its JSON; static paths win over :did.
-	cg.GET("/decks/workshop", h.WorkshopList)
-	cg.GET("/decks/workshop/new", h.WorkshopNew)
-	cg.GET("/decks/workshop/:did", h.WorkshopDeck)
-	cg.GET("/decks/workshop/:did/table", h.WorkshopTable)
+	add(http.MethodGet, "/decks/workshop", h.WorkshopList)
+	add(http.MethodGet, "/decks/workshop/new", h.WorkshopNew)
+	add(http.MethodGet, "/decks/workshop/:did", h.WorkshopDeck)
+	add(http.MethodGet, "/decks/workshop/:did/table", h.WorkshopTable)
 	for _, t := range workshopTabs {
-		cg.GET("/decks/workshop/:did/"+t.Key, h.WorkshopTab(t.Key))
+		add(http.MethodGet, "/decks/workshop/:did/"+t.Key, h.WorkshopTab(t.Key))
 	}
 	// The player's fragments: the Hand leaf, a hero's Cards part, an opened card
 	// and the turn-over request that brings a face. Static paths win over :did.
-	cg.GET("/decks/hand", h.HandFragment)
+	add(http.MethodGet, "/decks/hand", h.HandFragment)
 	// The Card decks section and the draw overlay's reads. Static paths win
 	// over :did, so neither "screen" nor "fresh" is read as an id.
-	cg.GET("/decks/screen", h.ScreenFragment)
-	cg.GET("/decks/hand/fresh", h.FreshCards)
+	add(http.MethodGet, "/decks/screen", h.ScreenFragment)
+	add(http.MethodGet, "/decks/hand/fresh", h.FreshCards)
 	// The viewer's own face-up fate cards, for the Table's line under a roll.
-	cg.GET("/decks/hand/bends", h.FateHand)
-	cg.GET("/decks/:did/draw-view", h.DrawView)
-	cg.GET("/decks/:did/preview-face", h.PreviewFaceFragment)
-	cg.GET("/decks/:did/copies/:copy/face", h.ShownFaceFragment)
-	cg.GET("/decks/hand/hero/:eid", h.HeroStripFragment)
-	cg.GET("/decks/hand/:did/copies/:copy", h.OpenCardFragment)
-	cg.GET("/decks/:did", h.Get)
-	cg.PUT("/decks/:did", h.Update)
-	cg.DELETE("/decks/:did", h.Delete)
-	cg.PUT("/decks/:did/players", h.SetPlayers)
-	cg.POST("/decks/:did/cards", h.CreateCard)
-	cg.PUT("/decks/:did/cards/:cid", h.UpdateCard)
-	cg.DELETE("/decks/:did/cards/:cid", h.DeleteCard)
+	add(http.MethodGet, "/decks/hand/bends", h.FateHand)
+	add(http.MethodGet, "/decks/:did/draw-view", h.DrawView)
+	add(http.MethodGet, "/decks/:did/preview-face", h.PreviewFaceFragment)
+	add(http.MethodGet, "/decks/:did/copies/:copy/face", h.ShownFaceFragment)
+	add(http.MethodGet, "/decks/hand/hero/:eid", h.HeroStripFragment)
+	add(http.MethodGet, "/decks/hand/:did/copies/:copy", h.OpenCardFragment)
+	add(http.MethodGet, "/decks/:did", h.Get)
+	add(http.MethodPut, "/decks/:did", h.Update)
+	add(http.MethodDelete, "/decks/:did", h.Delete)
+	add(http.MethodPut, "/decks/:did/players", h.SetPlayers)
+	add(http.MethodPost, "/decks/:did/cards", h.CreateCard)
+	add(http.MethodPut, "/decks/:did/cards/:cid", h.UpdateCard)
+	add(http.MethodDelete, "/decks/:did/cards/:cid", h.DeleteCard)
 	// The moves share one per-user limit, far above honest play, so flipping
 	// or drawing in a loop cannot flood the log or the database.
 	moves := middleware.UserRateLimit(func(c *echo.Context) string { return auth.GetUserID(c) }, moveRateLimit, time.Minute)
-	cg.POST("/decks/hand/:did/copies/:copy/turn", h.TurnFaceFragment, moves)
-	cg.PUT("/decks/screen/picks", h.SetScreenPicks, moves)
-	cg.POST("/decks/hand/fresh/:copy/seen", h.FreshSeen, moves)
-	cg.POST("/decks/:did/draw", h.Draw, moves)
+	add(http.MethodPost, "/decks/hand/:did/copies/:copy/turn", h.TurnFaceFragment, moves)
+	add(http.MethodPut, "/decks/screen/picks", h.SetScreenPicks, moves)
+	add(http.MethodPost, "/decks/hand/fresh/:copy/seen", h.FreshSeen, moves)
+	add(http.MethodPost, "/decks/:did/draw", h.Draw, moves)
 	// A Director asking one player to draw on their own screen, and taking
 	// the ask back.
-	cg.POST("/decks/:did/ask", h.AskToDraw, moves)
-	cg.DELETE("/decks/:did/ask/:uid", h.TakeBackAsk, moves)
+	add(http.MethodPost, "/decks/:did/ask", h.AskToDraw, moves)
+	add(http.MethodDelete, "/decks/:did/ask/:uid", h.TakeBackAsk, moves)
 	// A fate card played on a roll; static "bend" wins over :verb.
-	cg.POST("/decks/:did/copies/:copy/bend", h.Bend, moves)
-	cg.POST("/decks/:did/copies/:copy/:verb", h.Act, moves)
-	cg.POST("/decks/:did/deal-card", h.DealCard, moves)
-	cg.POST("/decks/:did/shuffle", h.Shuffle, moves)
-	cg.POST("/decks/:did/gather", h.Gather, moves)
-	cg.POST("/decks/moments/:mid/deal", h.MomentDeal, moves)
-	cg.POST("/decks/moments/:mid/another", h.MomentAnother, moves)
-	cg.POST("/decks/moments/:mid/invite", h.MomentInvite, moves)
-	cg.POST("/decks/moments/:mid/dismiss", h.MomentDismiss, moves)
-	cg.POST("/decks/:did/cards/:cid/say", h.Say, moves)
+	add(http.MethodPost, "/decks/:did/copies/:copy/bend", h.Bend, moves)
+	add(http.MethodPost, "/decks/:did/copies/:copy/:verb", h.Act, moves)
+	add(http.MethodPost, "/decks/:did/deal-card", h.DealCard, moves)
+	add(http.MethodPost, "/decks/:did/shuffle", h.Shuffle, moves)
+	add(http.MethodPost, "/decks/:did/gather", h.Gather, moves)
+	add(http.MethodPost, "/decks/moments/:mid/deal", h.MomentDeal, moves)
+	add(http.MethodPost, "/decks/moments/:mid/another", h.MomentAnother, moves)
+	add(http.MethodPost, "/decks/moments/:mid/invite", h.MomentInvite, moves)
+	add(http.MethodPost, "/decks/moments/:mid/dismiss", h.MomentDismiss, moves)
+	add(http.MethodPost, "/decks/:did/cards/:cid/say", h.Say, moves)
 }

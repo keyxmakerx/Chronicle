@@ -117,6 +117,9 @@
       var campaignId = String(config.campaignId || '');
       var userId = String(config.userId || '');
       var engineSrc = el.getAttribute('data-engine-src') || '';
+      // In an outside app's frame the app plays live scenes itself, so the
+      // stage only plays one again from the Tonight list.
+      var watchOnly = el.hasAttribute('data-cs-watch-only');
       if (!campaignId || !userId) return;
       var base = '/campaigns/' + encodeURIComponent(campaignId) + '/cutscenes';
       var alive = true, ws = null, wsTimer = null, wsDelay = 0;
@@ -204,6 +207,7 @@
         }).then(function (body) {
           var rows = rowsOf(body);
           emit('chronicle:cutscene-list', { rows: rows });
+          if (watchOnly) return null;
           var r = pickRecent(rows, Date.now());
           if (!r || current || (!r.holding && seen(r.showingId))) return null;
           return watch(String(r.showingId));
@@ -268,7 +272,7 @@
       }
 
       C.cutscenes = { watch: watch };
-      connect();
+      if (!watchOnly) connect();
       catchUp();
 
       el._csStage = function () {

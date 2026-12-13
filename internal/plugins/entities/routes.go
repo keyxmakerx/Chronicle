@@ -308,3 +308,12 @@ func withActorMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 		return next(c)
 	}
 }
+
+// RegisterPlacementAppRoutes mounts the two routes "Put a block on a page"
+// calls on an outside app's grant group (the Foundry frame's DM Screen, whose
+// Homebrew card offers it). Owner only, as on the site.
+func RegisterPlacementAppRoutes(g *echo.Group, h *Handler) {
+	owner := campaigns.RequireRole(campaigns.RoleOwner)
+	g.GET("/entity-types/placement", h.BlockPlacementAPI, owner)
+	g.POST("/entity-types/:etid/layout/blocks", h.AppendLayoutBlock, owner)
+}

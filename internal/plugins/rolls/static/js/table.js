@@ -104,6 +104,10 @@
     this.campaignId = host.getAttribute('data-campaign-id');
     this.userId = host.getAttribute('data-user-id');
     this.director = host.getAttribute('data-director') === 'true';
+    // In an outside app's frame (the Foundry window's screens) the Table has
+    // no tab, drawer or sheet: it only draws into the screen's cards and
+    // feeds the Dice tray.
+    this.embed = host.hasAttribute('data-tt-embed');
     this.gm = host.getAttribute('data-gm-term') || 'Director';
     this.decks = host.getAttribute('data-decks') === 'true';
     this.sections = this.decks ? HAND_SECTIONS : BASE_SECTIONS;
@@ -171,12 +175,12 @@
     this.handlers = [];
     this.sheet = false;
     this.h = 'rest';
-    this.mql = W.matchMedia ? W.matchMedia(SHEET_QUERY) : { matches: false };
+    this.mql = W.matchMedia && !this.embed ? W.matchMedia(SHEET_QUERY) : { matches: false };
     // Rolls, Tonight and Dice drawn into the players' screen's cards, by
     // section id; and that screen's element, for those who get it.
     this.mounts = {};
     this.mountSeen = null;
-    this.plsHost = this.director ? null : document.querySelector('[data-pls-host]');
+    this.plsHost = this.director ? null : document.querySelector(this.embed ? '[data-dms-embed][data-screen="player"]' : '[data-pls-host]');
     this.wire();
     this.connect();
     if (this.momentsOn) {
@@ -397,8 +401,9 @@
     if (!this.alive || typeof W.WebSocket !== 'function') return;
     var self = this;
     var url = (W.location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + W.location.host + '/ws?campaign=' + encodeURIComponent(this.campaignId);
-    var sock;
-    try { sock = new W.WebSocket(url); } catch (e) { return; }
+    var sock, embed = C.embed;
+    // A frame has no sign-in cookie; its grant travels as a subprotocol.
+    try { sock = embed && embed.token ? new W.WebSocket(url, ['chronicle.notes', 'chronicle.grant.' + embed.token]) : new W.WebSocket(url); } catch (e) { return; }
     this.ws = sock;
     sock.addEventListener('open', function () {
       self.wsDelay = 0;
@@ -1479,6 +1484,7 @@
   Table.prototype.openTable = function (sec) {
     var api = this.screen();
     if (api) { this.openScreen(api, sec); return; }
+    if (this.embed) return;
     if (this.sheet) {
       if (sec) {
         var k = this.leaves.indexOf(sec);
@@ -1692,6 +1698,8 @@
 
   Table.prototype.play = function (r) {
     var self = this, sum = this.sumFor(r);
+    // Foundry already threw its own rolls; its window doesn't throw them again.
+    if (this.embed && r.origin === 'foundry') { if (this.drawn()) this.refreshLog(); return; }
     // While the sum shows, the quick dice it stands beside stay down with it.
     this.throwDice(r, null, sum ? sum.span : 0).then(function (rest) {
       if (!self.alive) return;
@@ -1711,7 +1719,8 @@
       if (self.logVisible()) {
         var li = $('#tt-log li[data-id="' + (W.CSS && CSS.escape ? CSS.escape(r.id) : r.id) + '"]');
         if (li) li.classList.add('tt-fresh');
-      } else {
+      } else if (!self.embed) {
+        // A frame has no top bar for the island; the Dice tray shows the roll.
         self.notice(r, wait);
       }
     });
@@ -2456,7 +2465,7 @@
       if (typing(ev.target) || ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented || document.documentElement.hasAttribute('data-full-surface')) return;
       var k = (ev.key || '').toLowerCase();
       var api = self.screen();
-      if (k === 't') { ev.preventDefault(); if (api) api.toggle(false); else if (self.open) self.closeTable(); else self.openTable(); }
+      if (k === 't') { if (self.embed) return; ev.preventDefault(); if (api) api.toggle(false); else if (self.open) self.closeTable(); else self.openTable(); }
       else if (k === 'r') { ev.preventDefault(); self.openRoller(false); }
     });
 

@@ -37,7 +37,30 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 		auth.RequireAuth(authSvc),
 		campaigns.RequireCampaignAccess(campaignSvc),
 	)
+	rollRoutes(cg, h, campaigns.RequireRole(campaigns.RolePlayer))
+}
+
+// RegisterAppRoutes mounts the same routes on an outside app's grant group
+// (the Foundry frame's screens: the Table's Rolls and Dice cards and the Dice
+// tray), at the site's gate. A grant's session carries only the user id, so
+// the roller's name is looked up for the log.
+func RegisterAppRoutes(g *echo.Group, h *Handler, authSvc auth.AuthService) {
+	named := func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			if s := auth.GetSession(c); s != nil && s.Name == "" {
+				if u, err := authSvc.GetUser(c.Request().Context(), s.UserID); err == nil && u != nil {
+					s.Name = u.DisplayName
+				}
+			}
+			return next(c)
+		}
+	}
 	player := campaigns.RequireRole(campaigns.RolePlayer)
+	rollRoutes(g, h, func(next echo.HandlerFunc) echo.HandlerFunc { return player(named(next)) })
+}
+
+// rollRoutes is the one list both doors share, so they can't drift apart.
+func rollRoutes(cg *echo.Group, h *Handler, player echo.MiddlewareFunc) {
 	cg.GET("/rolls", h.List, player)
 	cg.POST("/rolls", h.Roll, player)
 	cg.GET("/rolls/settings", h.Settings, player)

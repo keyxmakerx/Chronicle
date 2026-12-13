@@ -172,7 +172,7 @@ func TestSignOutEverywhere(t *testing.T) {
 func TestDisconnectAppAPI(t *testing.T) {
 	svc, _ := newTestAuthServiceWithRedis(t, &mockUserRepo{})
 	h := NewHandler(svc, time.Hour)
-	apps := &fakeApps{apps: []ConnectedApp{{ID: "g1", Name: "Foundry (notes and calendar)", Place: "Therin", Origin: "https://vtt.example", LastUsed: time.Now()}}}
+	apps := &fakeApps{apps: []ConnectedApp{{ID: "g1", Name: "Foundry (notes, calendar and screen)", Place: "Therin", Origin: "https://vtt.example", LastUsed: time.Now()}}}
 	h.SetConnectedApps(apps)
 	e := echo.New()
 	post := func(id string) string {

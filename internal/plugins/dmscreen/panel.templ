@@ -34,7 +34,7 @@ templ Panel(v *View, csrf string) {
 					data-dms-open={ sec.ID }
 					aria-pressed="false"
 					aria-label={ sec.Title }
-					title={ sec.Title + ": " + sec.Summary + ". Drag toward the page to open it on its own leaf." }
+					title={ railTitle(sec, v.Framed) }
 				>
 					<i class={ "fa-solid fa-" + sec.Icon } aria-hidden="true"></i>
 					if sec.Badge > 0 {
@@ -237,7 +237,7 @@ templ sectionBody(v *View, id string, csrf string) {
 				</p>
 			}
 		case "rules":
-			<input type="search" class="dms-search" placeholder="Find a condition" aria-label="Find a condition" data-dms-filter/>
+			<input type="search" class="dms-search" placeholder="Find a rule" aria-label="Find a rule" data-dms-filter/>
 			for _, cond := range v.Conditions {
 				<details class="dms-cond" data-dms-cond={ cond.Name }>
 					<summary>{ cond.Name }</summary>
