@@ -18,7 +18,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { siteAdmin, person, ADMIN, done, picture } from './_live.mjs';
+import { siteAdmin, person, ADMIN, done, picture, answerAsk } from './_live.mjs';
 
 after(done);
 
@@ -30,8 +30,8 @@ async function makeAdmin(admin, key, { sawBox } = {}) {
   await admin.go('/admin/users?q=' + encodeURIComponent(key));
   const row = page.locator('tbody tr', { hasText: key });
   await row.waitFor();
-  page.once('dialog', (d) => d.accept());
   await row.getByRole('button', { name: 'Make Admin' }).click();
+  await answerAsk(page);
   const box = page.locator('#reauth-modal');
   const shown = await box.getByText("Confirm it's you").waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
   if (sawBox) sawBox.shown = shown;
@@ -121,8 +121,8 @@ test('menu, pins, home, password box, tabs and people list', async () => {
     // Unmake the extra admin so the site's admins are as they were found.
     await admin.go('/admin/users?q=' + encodeURIComponent(first.email));
     const row = admin.page.locator('tbody tr', { hasText: first.email });
-    admin.page.once('dialog', (d) => d.accept());
     await row.getByRole('button', { name: 'Remove Admin' }).click();
+    await answerAsk(admin.page);
     const box = admin.page.locator('#reauth-modal');
     if (await box.getByText("Confirm it's you").isVisible().catch(() => false)) {
       await box.locator('input[name=password]').fill(ADMIN.password);

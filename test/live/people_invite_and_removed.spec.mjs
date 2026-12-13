@@ -9,7 +9,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, done, picture, BASE } from './_live.mjs';
+import { person, newCampaign, done, picture, BASE, answerAsk } from './_live.mjs';
 
 after(done);
 
@@ -53,8 +53,8 @@ test('adding sends an invite, and removing replaces the join link and turns them
   assert.ok(await list.getByText('Tobin Hale').count(), 'the person is not a member after accepting');
 
   // Removing replaces the join link and lists them under Removed.
-  page.once('dialog', (d) => d.accept());
   await list.locator('form[hx-delete] button').click();
+  await answerAsk(page);
   await list.getByRole('heading', { name: 'Removed' }).waitFor();
   // The figures beside the title follow the removal without a reload.
   await page.locator('[data-manage-figure]').filter({ hasText: /^\s*1 member\b/ }).waitFor();

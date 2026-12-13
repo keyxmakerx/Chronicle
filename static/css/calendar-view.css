@@ -100,7 +100,8 @@
 .cal-v5 .cal button{-webkit-tap-highlight-color:transparent}
 .cal-v5 .i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .cal-v5 [hidden]{display:none!important}
-.cal-v5 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* top/left pin it to the origin: with no positioned ancestor an auto offset leaves it at its flow position, which stretches the page. */
+.cal-v5 .sr{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* Mockup chrome: dashed, muted, clearly outside the product. */
 .cal-v5 .mock{max-width:1100px;margin:12px auto 0;padding:8px 12px 10px;border:1px dashed var(--edge);border-radius:14px;font-size:12px;color:var(--mut)}
 .cal-v5 .mock-top{display:flex;align-items:center;gap:10px}
