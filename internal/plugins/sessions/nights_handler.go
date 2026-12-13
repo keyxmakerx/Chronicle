@@ -36,7 +36,7 @@ func (h *Handler) ListGameNightsAPI(c *echo.Context) error {
 	// A night counts as played only once its date has ended everywhere, so
 	// nobody sees "Played" while still at the table.
 	today := gameNightsToday()
-	nights, err := h.svc.ListGameNights(ctx, cc.Campaign.ID, c.QueryParam("from"), c.QueryParam("to"), today, members)
+	nights, err := h.svc.ListCalendarNights(ctx, cc.Campaign.ID, c.QueryParam("from"), c.QueryParam("to"), today, members)
 	if err != nil {
 		return err
 	}

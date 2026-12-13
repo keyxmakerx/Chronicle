@@ -151,6 +151,9 @@ type SessionService interface {
 	// ListGameNights lists every planned night in [from, to] with each
 	// member's answer, for the calendar's day card.
 	ListGameNights(ctx context.Context, campaignID, from, to, today string, members []NightMember) ([]GameNight, error)
+	// ListCalendarNights is ListGameNights plus the nights marked played,
+	// for the calendar grid.
+	ListCalendarNights(ctx context.Context, campaignID, from, to, today string, members []NightMember) ([]GameNight, error)
 	// NextGameNight is the soonest planned night not yet started, without a
 	// roster, for the header's countdown; nil when none is scheduled.
 	NextGameNight(ctx context.Context, campaignID string, now time.Time) (*NextNight, error)

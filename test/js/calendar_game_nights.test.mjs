@@ -1072,3 +1072,20 @@ test('a night page is read for its own date', async () => {
   assert.equal(calls[0].url, '/campaigns/c1/sessions/s1/page?date=2026-10-15');
   assert.deepEqual(JSON.parse(JSON.stringify(v._gnPages['s1|2026-10-15'].checkIn)), []);
 });
+
+test('a night marked played keeps a grey die and points to its notes inside its own box', () => {
+  const { def } = load();
+  const played = night({ past: true, played: true });
+  const v = view(def, [played]);
+  assert.match(v._gnDiceHTML(2026, 10, 8), /class="mk gnm played"[^>]*title="The Ashen Road \(played\)"/);
+  const box = v._gnBoxHTML(played);
+  // The word is a button in the box, with no address of its own: it opens the
+  // night's page in the calendar, which every member who sees the night may read.
+  assert.match(box, /<button type="button" class="lnk gnnotes">Recap and journal notes<\/button><\/div>$/);
+  assert.doesNotMatch(box, /href=/);
+  assert.doesNotMatch(box, /data-rsvp|class="rbtn/);
+  for (const n of [night(), night({ past: true })]) {
+    assert.doesNotMatch(v._gnBoxHTML(n), /gnnotes/);
+    assert.doesNotMatch(view(def, [n])._gnDiceHTML(2026, 10, 8), /played/);
+  }
+});
