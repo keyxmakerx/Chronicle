@@ -98,6 +98,8 @@ test('a pick\'s skill choices follow it, named after their source, and go to the
   assert.match(await text(pg, '.hc-intro'), /Choose a Bureaucratic skill/);
   // A skill the hero already holds says where from and can't be chosen.
   assert.match(await gcard(pg, 'Alertness').innerText(), /Yours already, from Guild \(Urban environment\)\./);
+  // The step opens on the first skill that can be chosen, not the held one.
+  assert.equal(await pg.evaluate(() => document.querySelector('[data-widget="hero-creator"]')._heroCreator.curEntry().name), 'Lie');
   await pick(pg, 'Lie');
   await rail(pg, 'class').click();
   await pick(pg, 'Tactician');

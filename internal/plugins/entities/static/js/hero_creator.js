@@ -1017,6 +1017,9 @@
     if (this.at[k] == null) {
       var j = -1, p = this.picks[k];
       l.forEach(function (c, n) { if (p && lower(c.name) === lower(p.name)) j = n; });
+      // With nothing picked yet, open on the first entry the hero can take,
+      // not on one they already hold whose Choose is off.
+      if (j < 0) for (var n = 0; n < l.length && j < 0; n++) if (!this.heldFrom(st, l[n])) j = n;
       this.at[k] = j >= 0 ? j : 0;
     }
     return Math.max(0, Math.min(this.at[k], l.length - 1));
