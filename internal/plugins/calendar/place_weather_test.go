@@ -595,6 +595,31 @@ func TestPlaceWeatherNow(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a day of the owner's own kind carries the kind's extras, for players too", func(t *testing.T) {
+		day := wx(5, 2, 10, "Dust bowl")
+		id := "dust-bowl"
+		day.PresetID = &id
+		place := &fakePlaceRepo{days: map[string][]DayWeather{"salt": {day}}, marks: []PartyMark{{Year: 5, Month: 2, Day: 1, PlaceID: "salt"}}}
+		svc := placeFixture(world, place)
+		svc.(*calendarService).weatherRepo.(*fakeWeatherRepo).getSettingsFn = func(context.Context, string) (*WeatherSettings, error) {
+			return &WeatherSettings{Kinds: []WeatherKind{
+				{ID: "dust-bowl", Name: "Dust bowl", Icon: "storm", Color: "#c9a878", Like: "sandstorm", Look: &WeatherKindLook{Lightning: true}},
+				{ID: "calm-dust", Name: "Calm dust", Icon: "fog", Color: "#c9a878", Like: "sandstorm"},
+			}}, nil
+		}
+		got, err := svc.(PlaceNower).PlaceWeatherNow(context.Background(), "camp", "gull", pwPlayer)
+		if err != nil || got.Reading == nil {
+			t.Fatalf("PlaceWeatherNow: %v %+v", err, got)
+		}
+		if got.Reading.Extras == nil || !got.Reading.Extras.Lightning || got.Reading.Extras.Dark {
+			t.Fatalf("extras = %+v, want lightning only", got.Reading.Extras)
+		}
+		other := "calm-dust"
+		place.days["salt"][0].PresetID = &other
+		if got, _ := svc.(PlaceNower).PlaceWeatherNow(context.Background(), "camp", "gull", pwPlayer); got.Reading.Extras != nil {
+			t.Fatalf("a kind with no extras sent %+v", got.Reading.Extras)
+		}
+	})
 	t.Run("a page outside the campaign is not found", func(t *testing.T) {
 		_, err := placeFixture(world, &fakePlaceRepo{}).(PlaceNower).PlaceWeatherNow(context.Background(), "camp", "nowhere", pwDirector)
 		if apperror.SafeCode(err) != http.StatusNotFound {

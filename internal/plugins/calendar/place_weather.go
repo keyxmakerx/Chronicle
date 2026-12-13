@@ -821,7 +821,29 @@ func (s *calendarService) PlaceWeatherNow(ctx context.Context, campaignID, entit
 	if out.Reading != nil && !director {
 		out.Reading.Locked, out.Reading.ZoneID, out.Reading.ZoneName = nil, nil, nil
 	}
+	if out.Reading != nil && out.Reading.PresetID != nil {
+		out.Reading.Extras = s.kindExtras(ctx, cal.ID, *out.Reading.PresetID)
+	}
 	return out, nil
+}
+
+// kindExtras is what the owner's kind with this id adds on maps; nil for a
+// built-in weather, an unknown id, or settings that do not read. Extras are
+// a look, never a secret, so every viewer of the reading gets them.
+func (s *calendarService) kindExtras(ctx context.Context, calendarID, presetID string) *WeatherExtras {
+	if s.weatherRepo == nil {
+		return nil
+	}
+	got, err := s.weatherRepo.GetSettings(ctx, calendarID)
+	if err != nil || got == nil {
+		return nil
+	}
+	for _, k := range keepValidWeatherKinds(got.Kinds) {
+		if k.ID == presetID {
+			return k.Look.extras()
+		}
+	}
+	return nil
 }
 
 // dayIn is a copy of the reading for day in one month's readings, or nil.

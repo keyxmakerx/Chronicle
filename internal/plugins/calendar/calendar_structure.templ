@@ -284,6 +284,17 @@ templ weatherKindsEditor(w WeatherSettings) {
 									}
 								</select>
 							</label>
+							<fieldset class="calv5-wk-set">
+								<legend>On Foundry maps</legend>
+								<label class="calv5-toggle-row">
+									<input type="checkbox" x-model="k.lightning"/>
+									Lightning
+								</label>
+								<label class="calv5-toggle-row">
+									<input type="checkbox" x-model="k.dark"/>
+									Darker light
+								</label>
+							</fieldset>
 						</details>
 						<div class="calv5-wk-btns">
 							<button type="button" class="btn quiet" @click="remove(k); clearPreview()">Delete</button>
