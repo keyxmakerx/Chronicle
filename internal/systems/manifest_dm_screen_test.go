@@ -58,6 +58,8 @@ func TestValidateDMScreen(t *testing.T) {
 			Refill: []RespiteRefill{{Label: "HP", Current: "hp", Max: "xp"}},
 			Bank:   &RespiteBank{From: "victories", FromLabel: "Victories", Into: "xp", IntoLabel: "XP"},
 		}}, true},
+		{"conditions also", &DMScreenDef{Conditions: &DMScreenConditions{Category: "rules", Also: []string{"winded", "dying"}}}, false},
+		{"conditions also bad slug", &DMScreenDef{Conditions: &DMScreenConditions{Category: "rules", Also: []string{"Winded!"}}}, true},
 		{"award without label", &DMScreenDef{Award: &AwardDef{Field: "victories"}}, true},
 		{"award bad field", &DMScreenDef{Award: &AwardDef{Field: "Victories!", Label: "Award"}}, true},
 	}
