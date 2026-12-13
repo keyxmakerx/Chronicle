@@ -580,18 +580,22 @@ test('pieceOf keeps a chosen piece and gives Mix a stable piece in range', () =>
   assert.ok(seen.size >= 10, 'Mix spreads over the pieces');
 });
 
-test('every terrain with pieces has twelve, and its folders hold each exactly once', () => {
+test('every terrain with pieces has twelve Mix pieces plus its hand-picked ones, and its folders hold each exactly once', () => {
   const terrains = Object.keys(A.PIECES);
   assert.deepEqual(terrains.sort(), [
     'badlands', 'cavern', 'coast', 'deep', 'desert', 'farmland', 'forest', 'hills', 'ice', 'jungle',
     'mountain', 'plains', 'scrub', 'snow', 'swamp', 'town', 'volcanic', 'waste', 'water',
   ]);
+  const extra = { desert: 5 }; // the server's hexExtraPieces
   for (const t of terrains) {
-    assert.equal(A.PIECES[t].length, 12, t); // the server's HexPiecesPerTerrain
+    const n = 12 + (extra[t] || 0); // the server's HexPiecesPerTerrain plus extras
+    assert.equal(A.PIECES[t].length, n, t);
+    assert.ok(n <= 17, t); // the server's HexMaxPieces
     const all = A.PFOLD[t].flatMap((f) => f[1]).sort((a, b) => a - b);
-    assert.deepEqual(all, [...Array(12).keys()], t);
-    for (let v = 0; v < 12; v++) assert.ok(A.PFOLD[t][A.folderOf(t, v)][1].includes(v), t + v);
+    assert.deepEqual(all, [...Array(n).keys()], t);
+    for (let v = 0; v < n; v++) assert.ok(A.PFOLD[t][A.folderOf(t, v)][1].includes(v), t + v);
   }
+  for (let i = 0; i < 500; i++) assert.ok(A.pieceOf('desert', 'seed' + i, null) < 12, 'Mix stays in the first twelve');
   assert.equal(A.terrainHasPieces('road'), false);
   assert.equal(A.folderOf('forest', null), -1);
   assert.equal(A.folderOf('road', 1), -1);

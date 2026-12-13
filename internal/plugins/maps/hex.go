@@ -59,10 +59,18 @@ func IsValidTerrain(t string) bool {
 }
 
 // HexPiecesPerTerrain is how many pieces (looks) the Realistic art offers for
-// each terrain that has any; a hex's piece column picks one, and NULL ("Mix")
-// lets the viewer pick a stable one from the hex's position. It must match the
-// viewer's PIECES list in static/js/map_hex_art.js.
+// each terrain that has any, and the pool a hex's "Mix" (NULL piece) draws a
+// stable look from. Some terrains add pieces past it (hexExtraPieces) that are
+// picked by hand only, so Mix areas keep their look when a terrain grows. It
+// must match the viewer's PIECES lists in static/js/map_hex_art.js.
 const HexPiecesPerTerrain = 12
+
+// hexExtraPieces is how many hand-picked pieces a terrain has past the first
+// HexPiecesPerTerrain.
+var hexExtraPieces = map[string]int{TerrainDesert: 5}
+
+// HexMaxPieces bounds the piece column for every terrain.
+const HexMaxPieces = 17
 
 // PieceCount is how many pieces a terrain offers. A road is a line through its
 // hexes and an unknown kind has no art, so neither has pieces.
@@ -70,7 +78,7 @@ func PieceCount(terrain string) int {
 	if terrain == TerrainRoad || !IsValidTerrain(terrain) {
 		return 0
 	}
-	return HexPiecesPerTerrain
+	return HexPiecesPerTerrain + hexExtraPieces[terrain]
 }
 
 // Limits on what a hex may hold and what one request may change. The cell cap

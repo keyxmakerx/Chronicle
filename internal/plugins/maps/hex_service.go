@@ -575,7 +575,7 @@ func buildWrite(e UpdateHexCellInput) (HexCellWrite, error) {
 			p, _ := e.Piece.Get()
 			// The upper bound for the hex's own terrain is checked once the
 			// stored terrain is known (fitPieces); this bounds the column.
-			if p < 0 || p >= HexPiecesPerTerrain {
+			if p < 0 || p >= HexMaxPieces {
 				return HexCellWrite{}, apperror.NewBadRequest("piece is out of range")
 			}
 			w.Piece = &p

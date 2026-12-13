@@ -156,7 +156,7 @@
     hills:['Rolling hills','Rocky hills','Terraced farms','Wooded hills','Standing stones','Barrow','Heather moor','Lone knoll','Sheep pasture','Quarry','Watchtower','Cliffs'],
     plains:['Meadow','Wildflowers','Farmland','Wheat','Lone tree','Scattered trees','Boulders','Pond','Savanna','Crossroads','Farmstead','Camp'],
     swamp:['Fen','Mangroves','Reed bed','Dead marsh','Lily ponds','Peat bog','Cypress swamp','Stilt hut','Sunken ruins','Toadstool mire','Wisp marsh','Island'],
-    desert:['Dunes','Great dunes','Rocky desert','Oasis','Mesas','Salt flat','Cactus field','Canyon','Bones','Pyramid','Ruins','Nomad camp'],
+    desert:['Dunes','Great dunes','Rocky desert','Oasis','Mesas','Salt flat','Cactus field','Canyon','Bones','Pyramid','Ruins','Nomad camp','Dry flats','Dry riverbed','Road and cairn','Mud-brick hamlet','City gate'],
     snow:['Snowfield','Snowy pines','Ice spikes','Frozen lake','Crevasses','Snowy hills','Tundra','Frost rocks','Snowed ruins','Igloo camp','Ice cave','Hot spring'],
     water:['Open water','Calm lake','Rough sea','Shallows','Reef','Sea rocks','Islet','Kelp','Whirlpool','Ice floes','Shipwreck','Sea stacks'],
     town:['Hamlet','Village','Town','Walled city','Capital','Castle','Watchtower','Temple','Ruins','Port','Fort','Wizard’s tower'],
@@ -282,7 +282,26 @@
       else if(v===8){for(var b8=0;b8<7;b8++){var bx=-.4+b8*.12;stem([bx,-.13],.026,.16+Math.sin(b8/6*Math.PI)*.14,[226,218,196]);stem([bx,.13],.026,.16+Math.sin(b8/6*Math.PI)*.14,[226,218,196])}blk([.5,0],.2,.15,.09,0,[226,218,196])}
       else if(v===9){pyr([0,-.02],.82,.55,[214,186,132]);G.up=.9}
       else if(v===10){[[-.3,-.1],[.2,-.3],[.3,.2],[-.1,.35]].forEach(function(p){blk(p,.1,.1,.16+R()*.16,0,[204,176,126])});wall([-.5,.2],[.0,.08],.08,.12,[196,168,120]);wall([.1,-.45],[.5,-.1],.08,.09,[196,168,120])}
-      else{P(5,.3,.75).forEach(function(p){tent(p,.1,.17,pick([[180,90,60],[200,180,140],[120,80,60]]))});glow([0,0],.035,[255,170,60])}}
+      else if(v===11){P(5,.3,.75).forEach(function(p){tent(p,.1,.17,pick([[180,90,60],[200,180,140],[120,80,60]]))});glow([0,0],.035,[255,170,60])}
+      /* The pieces after the first twelve are picked by hand only: Mix keeps to the first twelve so painted areas keep their look. */
+      else if(v===12){G.gb='hardpan';P(6,.22,.9).forEach(function(p){rock(p,.55+R()*.4,[176,142,100])});P(3,.3,.8).forEach(function(p){bush(p,.9,[132,120,72])})}
+      else if(v===13){var DW=[[-1,.22],[-.4,-.04],[.15,.12],[.55,-.06],[1,.08]];G.dunes=0;road(DW,.3,[222,206,170]);
+        P(14,.07,.95,function(x,y){return lineD(x,y,DW)[0]<.13}).forEach(function(p){rock(p,.5+R()*.35,pick([[188,170,140],[160,140,112],[206,192,164]]))});
+        P(9,.14,.92,function(x,y){var d=lineD(x,y,DW)[0];return d>.2&&d<.42}).forEach(function(p){bush(p,1.1,pick([[118,116,64],[132,124,70],[100,104,58]]))});
+        P(2,.4,.85,function(x,y){var d=lineD(x,y,DW)[0];return d>.22&&d<.4}).forEach(function(p){oak(p,.6,[112,122,62],true)})}
+      else if(v===14){var RW=[[-1,.3],[-.35,.08],[.3,-.05],[1,-.28]];G.dunes=0;road(RW,.2,[150,118,80]);
+        var ck=[.08,.3];stem(ck,.12,.08,[150,140,126]);stem([ck[0]+.008,ck[1]-.006],.095,.16,[172,162,146]);stem([ck[0]-.006,ck[1]-.012],.07,.24,[140,132,120]);stem([ck[0],ck[1]-.016],.045,.31,[188,178,162]);
+        P(5,.2,.9,function(x,y){return lineD(x,y,RW)[0]>.2&&Math.hypot(x-ck[0],y-ck[1])>.15}).forEach(function(p){rock(p,.7,[176,140,100])})}
+      else if(v===15){var HW=[[-1,.32],[-.2,.1],[.3,.16],[1,.36]],MUD=[[196,160,116],[206,172,128],[184,146,104]];road(HW,.13,[178,150,108]);
+        G.dunes=0;[[-.42,-.2,.28,.22,.13],[-.04,-.36,.32,.22,.16],[.38,-.18,.26,.2,.12],[.48,.54,.24,.18,.11],[-.46,.54,.26,.2,.13]].forEach(function(b){blk([b[0],b[1]],b[2],b[3],b[4],0,pick(MUD))});
+        tower([.1,-.02],.07,.07,0,null,[150,140,126]);glow([.1,-.02],.03,[90,140,170]);wall([.22,-.58],[.6,-.42],.035,.05,[188,152,110]);wall([.6,-.42],[.62,-.06],.035,.05,[188,152,110]);
+        P(3,.25,.85,function(x,y){return lineD(x,y,HW)[0]>.2&&Math.hypot(x,y+.1)>.35&&y>-.1}).forEach(function(p){palm(p,.75)})}
+      else if(v===16){var GW=[[0,1],[0,.38],[0,-.05]],SAND=[206,176,128],STONE=[198,170,124];road(GW,.2,[176,146,104]);G.up=1;
+        wall([-.92,-.02],[-.2,-.06],.11,.36,SAND);wall([.2,-.06],[.92,-.02],.11,.36,SAND);
+        tower([-.19,-.04],.14,.52,0,null,STONE);tower([.19,-.04],.14,.52,0,null,STONE);blk([0,-.12],.26,.12,.44,0,STONE);
+        blk([0,.03],.16,.06,.22,0,[70,52,40],[70,52,40]);
+        [[-.5,-.4],[-.16,-.46],[.2,-.42],[.52,-.36],[-.3,-.66],[.08,-.7],[.36,-.62]].forEach(function(q){blk(q,.15+R()*.05,.12+R()*.04,.12+R()*.1,0,pick([[214,186,140],[200,170,124],[222,200,160]]))});
+        G.dunes=0;P(3,.25,.85,function(x,y){return y>.25&&Math.abs(x)>.22}).forEach(function(p){palm(p,.8)})}}
     else if(t==='snow'){
       if(v===0)P(7,.2,.8).forEach(function(p){con(p,1,[34,66,50])});
       else if(v===1)P(30,.12,.92).forEach(function(p){con(p,1,[34,66,50])});
@@ -471,8 +490,9 @@
       else if(gb==='forest'||gb==='autumn'||gb==='blight'||gb==='jungle'){n=fbm(Xs/8,Ys/8,3,83);hh=.02+n*.02;c=gb==='autumn'?lerpC([110,74,40],[150,100,50],n):gb==='blight'?lerpC(lerpC([58,54,44],[92,84,64],fbm(Xs/3,Ys/3,3,84)),[44,52,40],sstep(.55,.7,n)*.7):gb==='jungle'?lerpC([40,70,30],[66,96,40],n):lerpC([44,58,30],[72,84,40],n)}
       else if(gb==='hills'||gb==='heather'){hh=.02+fbm(Xs/14,Ys/14,3,21)*.04+(tf-.5)*.008;c=null;mt=10}
       else if(gb==='mountain'||gb==='redrock'){hh=.02+fbm(Xs/10,Ys/10,3,5)*.03;c=gb==='redrock'?lerpC([190,130,84],[168,108,70],n):[104,116,70]}
-      else if(gb==='desert'){var dh=RT.desert.h(Xs*.8,Ys*.8);hh=.015+dh*(G.dunes===2?.17:.07)+fbm(Xs/5,Ys/5,2,33)*.006;c=lerpC(RT.desert.c(dh,Xs,Ys),[196,150,96],sstep(.5,.8,fbm(Xs/10,Ys/10,3,34))*.35)}
+      else if(gb==='desert'){var dh=RT.desert.h(Xs*.8,Ys*.8);hh=.015+dh*(G.dunes===2?.17:G.dunes===0?.025:.07)+fbm(Xs/5,Ys/5,2,33)*.006;c=lerpC(RT.desert.c(dh,Xs,Ys),[196,150,96],sstep(.5,.8,fbm(Xs/10,Ys/10,3,34))*.35)}
       else if(gb==='rockdesert'){hh=.02+n*.02+tf*.006;c=lerpC([196,156,110],[170,128,90],fbm(Xs/4,Ys/4,3,35));if(tf>.9)c=[150,116,84]}
+      else if(gb==='hardpan'){var hp=wor2(Xs/4.5,Ys/4.5,37),hk=hp[1]-hp[0]<.035;hh=.02+n*.012-(hk?.005:0);c=lerpC([218,190,146],[198,166,122],fbm(Xs/6,Ys/6,3,38));c=hk?[150,118,84]:lerpC(c,[c[0]*.9,c[1]*.9,c[2]*.86],1-tf)}
       else if(gb==='salt'){var wy=wor2(Xs/6,Ys/6,36);hh=.02+(wy[1]-wy[0]<.025?-.005:0);c=wy[1]-wy[0]<.025?[204,196,184]:lerpC([238,234,226],[222,216,206],n)}
       else if(gb==='snow'){hh=.02+RT.snow.h(Xs,Ys,9)*.16;c=[222,230,240];mt=4;
         if(G.crev){var cw=wor2(Xs/5,Ys/9,37);if(cw[1]-cw[0]<.028){hh-=.05;c=[60,96,130];mt=9}}}
@@ -595,7 +615,7 @@
     function make(nb){nb=nb||{};
     /* Draw front to back per column, each sample filling up to the last one drawn; the tile's cut sides are earth strata. */
     var cv=document.createElement('canvas');cv.width=w;cv.height=h;var x=cv.getContext('2d'),img=x.createImageData(w,h),D=img.data,offx=Math.round((gx0-ox)*Q),offy=(gy0-oy)*Q,Tp=T*Q;
-    var SOIL={mountain:[108,100,90],redrock:[170,100,64],desert:[178,140,90],rockdesert:[170,130,92],salt:[200,190,176],snow:[186,198,212],tundra:[150,150,150],swamp:[78,66,44],peat:[70,56,40],swampwater:[78,66,44],scrub:[150,118,78],redearth:[150,92,60],badland:[166,98,64],waste:[82,76,72],basalt:[46,40,40],ash:[66,62,60],ice:[150,188,212],cave:[58,54,70],coast:[172,150,112]}[gb]||[104,80,52];
+    var SOIL={mountain:[108,100,90],redrock:[170,100,64],desert:[178,140,90],rockdesert:[170,130,92],salt:[200,190,176],hardpan:[176,142,100],snow:[186,198,212],tundra:[150,150,150],swamp:[78,66,44],peat:[70,56,40],swampwater:[78,66,44],scrub:[150,118,78],redearth:[150,92,60],badland:[166,98,64],waste:[82,76,72],basalt:[46,40,40],ash:[66,62,60],ice:[150,188,212],cave:[58,54,70],coast:[172,150,112]}[gb]||[104,80,52];
     function put(px,py,r0,g0,b0){var a=(py*w+px)*4;D[a]=r0;D[a+1]=g0;D[a+2]=b0;D[a+3]=255}
     for(i=0;i<gw;i++){var px=i+offx;if(px<0||px>=w)continue;var jf=-1;for(j=gh-1;j>=0;j--)if(IN[j*gw+i]){jf=j;break}if(jf<0)continue;
       var left=(gx0+i/Q)<cx,side=T&&!(left?nb.bl:nb.br),yb=Math.min(h,Math.floor(offy+jf+1+(side?Tp:0))),first=true;
@@ -633,7 +653,7 @@
     hills:[['Grassy',[0,7,3,6]],['Rocky',[1,9,11]],['Farms & herds',[2,8]],['Old places',[4,5,10]]],
     plains:[['Grass',[0,1,4,5,6]],['Farms',[2,3,10]],['Water & dry',[7,8]],['Roads & camps',[9,11]]],
     swamp:[['Wetlands',[0,2,4,5]],['Trees',[1,3,6]],['Strange',[9,10]],['Places',[7,8,11]]],
-    desert:[['Sand',[0,1,6]],['Rock',[2,4,5,7]],['Oasis',[3]],['Places',[8,9,10,11]]],
+    desert:[['Sand',[0,1,6]],['Rock & dry ground',[2,4,5,7,12,13]],['Oasis',[3]],['Places',[8,9,10,11]],['Roads & towns',[14,15,16]]],
     snow:[['Snow',[0,1,5,6]],['Ice',[2,3,4,10]],['Rocks & springs',[7,11]],['Places',[8,9]]],
     water:[['Open water',[0,1,2,8]],['Shallows',[3,4,7]],['Rocks & islands',[5,6,11]],['Ice & wrecks',[9,10]]],
     town:[['Villages',[0,1,2]],['Cities',[3,4,9]],['Strongholds',[5,6,10]],['Special',[7,8,11]]],
