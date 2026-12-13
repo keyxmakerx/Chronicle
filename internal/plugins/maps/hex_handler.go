@@ -35,11 +35,49 @@ func (h *HexHandler) GetHexes(c *echo.Context) error {
 		return apperror.NewMissingContext()
 	}
 	// VisibilityRole, not MemberRole: a co-DM grant must see unexplored hexes.
-	view, err := h.svc.GetLayer(c.Request().Context(), cc.Campaign.ID, c.Param("mid"), cc.VisibilityRole())
+	view, err := h.svc.GetLayerFor(c.Request().Context(), cc.Campaign.ID, c.Param("mid"), stormViewer(c, cc))
 	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, view)
+}
+
+// stormViewer is who is looking, for the sandstorm: the public has no user id
+// and the role a public visitor has.
+func stormViewer(c *echo.Context, cc *campaigns.CampaignContext) StormViewer {
+	return StormViewer{UserID: getUserID(c), Role: cc.VisibilityRole()}
+}
+
+// GetHexStorm returns only the sandstorm this viewer sees, for an open viewer
+// to read again while the storm follows a tally or the calendar.
+// GET /campaigns/:id/maps/:mid/hexes/storm
+func (h *HexHandler) GetHexStorm(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	storm, err := h.svc.Storm(c.Request().Context(), cc.Campaign.ID, c.Param("mid"), stormViewer(c, cc))
+	if err != nil {
+		return err
+	}
+	// Never cached: the storm changes with a tally nobody's hex write announces.
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, storm)
+}
+
+// GetHexStormChoices lists the tests and regions the DM may link the
+// sandstorm to.
+// GET /campaigns/:id/maps/:mid/hexes/storm/choices
+func (h *HexHandler) GetHexStormChoices(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	out, err := h.svc.StormChoices(c.Request().Context(), cc.Campaign.ID, c.Param("mid"), hexActor(c, cc), stormViewer(c, cc))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
 }
 
 // hexCellRequest is one wire entry. Col and Row are pointers so a missing one
@@ -91,7 +129,8 @@ func (h *HexHandler) PatchHexCells(c *echo.Context) error {
 // anchor_drawing_id keeps, null means the whole map, an id pins the hexes to
 // that picture; an absent fog_enabled keeps, null or false turns fog off; an
 // absent miles_per_hex or miles_per_day keeps, null restores the default; an
-// absent art keeps, null restores Detailed.
+// absent art keeps, null restores Detailed; an absent storm_test_id or
+// storm_region_id keeps, null unlinks, an id links the sandstorm to it.
 // PUT /campaigns/:id/maps/:mid/hexes/layer
 func (h *HexHandler) PutHexLayer(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -104,6 +143,8 @@ func (h *HexHandler) PutHexLayer(c *echo.Context) error {
 		MilesPerHex     patch.Field[int]    `json:"miles_per_hex"`
 		MilesPerDay     patch.Field[int]    `json:"miles_per_day"`
 		Art             patch.Field[string] `json:"art"`
+		StormTestID     patch.Field[string] `json:"storm_test_id"`
+		StormRegionID   patch.Field[string] `json:"storm_region_id"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request body")
@@ -115,6 +156,7 @@ func (h *HexHandler) PutHexLayer(c *echo.Context) error {
 	}, UpdateHexLayerInput{
 		AnchorDrawingID: req.AnchorDrawingID, FogEnabled: req.FogEnabled,
 		MilesPerHex: req.MilesPerHex, MilesPerDay: req.MilesPerDay, Art: req.Art,
+		StormTestID: req.StormTestID, StormRegionID: req.StormRegionID,
 	})
 	if err != nil {
 		return err

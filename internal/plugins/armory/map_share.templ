@@ -1,4 +1,4 @@
-// map_share.templ renders the map page's "Share with players" button and the
+// map_share.templ renders the map's "Share with players" button and the
 // list it opens (map_share.go). The maps plugin only leaves a slot that loads
 // the button from here, so maps knows nothing of items. The list is plain
 // htmx: each tick posts and the server sends the list back, so no script
@@ -7,11 +7,13 @@ package armory
 
 import "fmt"
 
-// MapShareButton is the button beside the map's name and its closed list.
-// The list loads the first time it opens.
+// MapShareButton is the button among the map's own floating controls, top
+// right beside its settings, and its closed list. It wears the map's pill
+// classes so it reads as part of the map, not the page around it. The list
+// loads the first time it opens.
 templ MapShareButton(campaignID, mapID string) {
 	<details class="ms-share" data-map-share>
-		<summary class="btn-secondary btn-sm ms-share-btn" aria-label="Share this map with players">
+		<summary class="mp-fl mp-pill ms-share-btn" title="Share this map with players" aria-label="Share this map with players">
 			<i class="fa-solid fa-user-plus" aria-hidden="true"></i>
 			<span>Share with players</span>
 		</summary>

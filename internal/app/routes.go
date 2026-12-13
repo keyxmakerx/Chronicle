@@ -5817,6 +5817,8 @@ func (a *App) RegisterRoutes() {
 			CSRFToken:  rc.CSRFToken,
 			Role:       role,
 			Resolution: res,
+			// Set by the entities plugin on the map block a handout's page gets.
+			OpenOnArrival: rc.Block.Config[entities.BlockConfigOpenOnArrival] == true,
 		})
 	}
 
@@ -7734,6 +7736,8 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("page tests plugin degraded — the Tests block is not available")
 	}
+	// The hex layer's sandstorm follows a test's tally or a region's weather.
+	wireHexStorm(hexService, pageTests, calendarService, addonService, placeDirectoryAdapter{pages: entityService})
 
 	// Transformations: layers on a hero (a vampire's bite, rising as a
 	// revenant) that change sheet fields without writing them.

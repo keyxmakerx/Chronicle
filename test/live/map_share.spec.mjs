@@ -1,9 +1,11 @@
 // map_share.spec.mjs — the map page's "Share with players" button.
 //
-// Covers: 1 (the owner sees the button beside the map's name and opens the
-// party list; a character with a player is listed with the player's name),
-// 2 (ticking the character gives the map: the list says "has it", the
-// character holds "Map: <name>" and the player can open the map), 3 (unticking
+// Covers: 1 (the owner sees the button among the map's own controls, inside
+// the map, and opens the party list; a character with a player is listed with
+// the player's name), 2 (ticking the character gives the map: the list says
+// "has it", the character holds "Map: <name>", the player can open the map,
+// and opening the handout unfolds the live map over its page, which keeps
+// the map's preview for opening it again), 3 (unticking
 // takes it back and the player is shut out again), 4 (the player gets no
 // button). Needs a person: the list's look in the dark theme.
 //
@@ -79,6 +81,8 @@ test('sharing a map from its page: tick to give, untick to take back', async () 
   // 1. The button, and the list.
   const btn = page.getByText('Share with players');
   await btn.waitFor();
+  assert.equal(await page.locator('#map-wrap .mp-topright [data-map-share]').count(), 1, 'the Share button is not inside the map');
+  assert.ok(await page.locator('#map-wrap .mp-topright #mp-settings-btn:has(.fa-gear)').isVisible(), 'the map settings gear went missing beside Share');
   await btn.click();
   const row = page.locator('.ms-row', { hasText: 'Aria' });
   await row.waitFor();
@@ -98,6 +102,22 @@ test('sharing a map from its page: tick to give, untick to take back', async () 
   await player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().waitFor();
   await player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().scrollIntoViewIfNeeded();
   await picture(player.page, 'map-share-hero-items', { locator: player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().locator('xpath=ancestor::section[1]'), check: 'map share', about: 'The given map in the hero’s Items and money panel, as the player sees it' });
+  // Opening the handout unfolds its map over the page; closing it leaves the
+  // map's preview at the top of the page, which unfolds it again.
+  await player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().click();
+  await player.page.locator('.hp-detail:not([hidden])').getByRole('link', { name: /Read Map: Grimvale/ }).click();
+  await player.page.waitForURL(/\/entities\/[^/?#]+$/);
+  await player.page.locator('.mf-focus #map-wrap').waitFor();
+  await picture(player.page, 'map-share-handout-unfolded', { check: 'map share', about: 'Opening Map: Grimvale unfolds the map over its page' });
+  await player.page.getByRole('button', { name: 'Close map' }).click();
+  await player.page.locator('.mf-focus').waitFor({ state: 'detached' });
+  const preview = player.page.locator('.mp-preview[aria-label="Open map: Grimvale"]');
+  await preview.waitFor();
+  assert.ok(await preview.isVisible(), 'the map preview is not on the handout page');
+  await picture(player.page, 'map-share-handout-page', { check: 'map share', about: 'The handout page after closing the map: the preview above its text' });
+  await preview.click();
+  await player.page.locator('.mf-focus #map-wrap').waitFor();
+  await player.page.keyboard.press('Escape');
 
   // 3. Untick: taken back.
   posted = page.waitForResponse((r) => r.url().endsWith('/share') && r.request().method() === 'POST');

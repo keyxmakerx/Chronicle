@@ -804,6 +804,9 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// category's named layouts rather than the main one.
 	entityType, layoutCtx := h.wornLayout(c.Request().Context(), cc, entity, entityType)
 	c.SetRequest(c.Request().WithContext(layoutCtx))
+	// A map handed to players opens as the map, whatever the item category's
+	// layout holds.
+	entityType = withHandoutMap(entity, entityType)
 
 	// Fetch ancestor chain for breadcrumbs and children for sub-page listing.
 	// Backlinks load asynchronously via HTMX to keep page load fast.

@@ -142,7 +142,7 @@ func TestSyncDecksAdapter_LookTravels(t *testing.T) {
 	look := decks.Look{Shape: "tall", Border: "brass", Lettering: "carved", Back: decks.Back{Pattern: "stars", Colour: "moss", Sign: "aether"},
 		Kinds: []decks.KindDef{{Key: "ember", Name: "Ember", Colour: "rose", Sign: "ember"}}}
 	f := &fakeSyncDecks{hand: &decks.HandView{Mine: []decks.HandSpot{{HeroID: "h1", Name: "Mira", Hand: []decks.HandCard{
-		{DeckID: "d1", DeckName: "Fate", Look: look, Copy: decks.PlayerCopy{ID: "c1", DeckID: "d1"}},
+		{DeckID: "d1", DeckName: "Fate", Look: look, Discard: true, Copy: decks.PlayerCopy{ID: "c1", DeckID: "d1"}},
 	}}}}}
 	a := &syncDecksAdapter{}
 	a.attach(f, alwaysOn())
@@ -151,7 +151,7 @@ func TestSyncDecksAdapter_LookTravels(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(out)
-	for _, want := range []string{`"look":{"shape":"tall","border":"brass"`, `"back":{"pattern":"stars","colour":"moss"`, `"sign":"ember"`} {
+	for _, want := range []string{`"look":{"shape":"tall","border":"brass"`, `"back":{"pattern":"stars","colour":"moss"`, `"sign":"ember"`, `"discard":true`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("hand: missing %s in %s", want, b)
 		}

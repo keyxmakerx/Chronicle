@@ -184,6 +184,9 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 							@blockTitle(cc, entity, csrfToken)
 							@blockTags(cc, entity, csrfToken)
 							@blockRelations(cc, entity, csrfToken)
+							if isMapHandout(entity) {
+								@entityBlock(handoutMapBlock(), cc, entity, entityType, showAttributes, csrfToken)
+							}
 							@blockEntry(cc, entity, csrfToken)
 						</div>
 						<div class="col-span-1 md:col-span-4 space-y-4" data-page-col>
