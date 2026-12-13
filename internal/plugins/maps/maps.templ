@@ -181,16 +181,6 @@ templ mapShowContent(cc *campaigns.CampaignContext, data MapViewData) {
 					}
 				</div>
 			</div>
-			// "Share with players", owned by the armory (a map is shared by
-			// giving its handout item) and lazy-loaded so this plugin knows
-			// nothing of items. It answers empty when the Armory is off.
-			if data.IsOwner {
-				<span
-					hx-get={ fmt.Sprintf("/campaigns/%s/armory/maps/%s/share-button", data.CampaignID, data.Map.ID) }
-					hx-trigger="load"
-					hx-swap="outerHTML"
-				></span>
-			}
 		</div>
 
 		<!-- The map sits in the campaign's frame (or this map's own pick): a mat
@@ -899,6 +889,17 @@ templ mapControls(data MapViewData) {
 	<!-- The Measure panel, filled by static/js/map_measure.js. -->
 	<div id="mp-measure" class="mp-fl mp-ms-panel" role="region" aria-label="Measure" hidden></div>
 	<div class="mp-topright">
+		// "Share with players", owned by the armory (a map is shared by
+		// giving its handout item) and lazy-loaded so this plugin knows
+		// nothing of items. It answers empty when the Armory is off. It sits
+		// with the map's own controls so it stays in reach in full screen.
+		if data.IsOwner {
+			<span
+				hx-get={ fmt.Sprintf("/campaigns/%s/armory/maps/%s/share-button", data.CampaignID, data.Map.ID) }
+				hx-trigger="load"
+				hx-swap="outerHTML"
+			></span>
+		}
 		if data.IsOwner {
 			<button type="button" id="mp-settings-btn" class="mp-fl mp-pill mp-pill-icon" aria-label="Map settings" title="Map settings" aria-expanded="false" aria-controls="mp-sheet">
 				<i class="fa-solid fa-gear" aria-hidden="true"></i>
