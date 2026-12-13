@@ -149,6 +149,7 @@ func TestCalendarService_Integration_CreateEventRejectsCrossCampaignEntity(t *te
 	_, err := svc.CreateEvent(ctx, calA.ID, fixtureA.CampaignID, CreateEventInput{
 		Name: "Cross-campaign link attempt", Year: 1, Month: 1, Day: 1,
 		EntityID: &foreignEntityID, CreatedBy: fixtureA.UserID,
+		CanAuthorDmOnly: true, Author: ownerViewer(fixtureA.UserID), // the owner, so the campaign check is what refuses
 	})
 	if err == nil {
 		t.Fatal("expected a validation error linking an entity from a different campaign")
@@ -304,6 +305,7 @@ func TestCalendarService_Integration_PrivateEntityNameRedacted(t *testing.T) {
 	}
 	evt, err := svc.CreateEvent(ctx, cal.ID, fixture.CampaignID, CreateEventInput{
 		Name: "Festival of Lights", Year: 5, Month: 2, Day: 3, EntityID: &entID, CreatedBy: fixture.UserID,
+		CanAuthorDmOnly: true, Author: ownerViewer(fixture.UserID),
 		Announced: strPtr(AnnouncedAhead), // keep the announcement filter out of a redaction test
 	})
 	if err != nil {
@@ -359,6 +361,7 @@ func TestCalendarService_Integration_EntityGateNotWired_FailsClosed(t *testing.T
 	}
 	evt, err := svc.CreateEvent(ctx, cal.ID, fixture.CampaignID, CreateEventInput{
 		Name: "Public Fair", Year: 5, Month: 2, Day: 3, EntityID: &entID, CreatedBy: fixture.UserID,
+		CanAuthorDmOnly: true, Author: ownerViewer(fixture.UserID),
 		Announced: strPtr(AnnouncedAhead), // keep the announcement filter out of a redaction test
 	})
 	if err != nil {
