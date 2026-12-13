@@ -133,11 +133,12 @@ var tools = []tool{
 		Desc:       "The campaign owner's Journal notes, page jots and Player Notes on pages, and the ones other members shared with them, game night entries among them: titles, folders, pages, nights, who wrote each and who it is shared with. Use read_note for one note's text.",
 		PlayerDesc: "Your own Journal notes, page jots and Player Notes on pages, and the ones other members shared with you: titles, folders, pages, who wrote each and who it is shared with. Use read_note for one note's text."},
 	{Name: "read_note", Title: "Read a note", Did: "Read a note", What: "note",
-		Desc: "One note's full text, by its title as my_notes lists it. Notes other members wrote can be read, never changed.",
+		Desc: "One note's full text, by its title as my_notes lists it, or my game night entry by its night's date. Notes other members wrote can be read, never changed.",
 		Args: []arg{
 			{Key: "name", Desc: "The note's title", Required: true},
 			{Key: "page", Desc: "For a jot or Player Note on a page: the page's name"},
 			{Key: "by", Desc: "Who wrote it, when two notes share a title"},
+			{Key: "night", Desc: "A game night's date (YYYY-MM-DD) to read my entry for that night, or none for the same-titled note that is not an entry"},
 		}},
 	{Name: "house_rules", Title: "House rules", Did: "Read the house rules", What: "house-rules",
 		Desc: "The campaign's house rules, chapter by chapter. A rulebook too long for one answer lists every chapter's title; give name for any one chapter.",
