@@ -34,7 +34,8 @@
   var pendingNote = '';
   var loading = 0;
 
-  // The frame sits in Foundry's dark windows.
+  // Dark until the parent says which theme it shows (chronicle:theme), so an
+  // app that never says keeps the dark windows it was made for.
   document.documentElement.classList.add('dark');
 
   // The screen's own htmx requests (a time step, a refetch after a level-up)
@@ -211,10 +212,33 @@
         say('');
         Chronicle.mountWidgets(body);
         openPending();
+        if (mode === 'screen') waitForDock(50);
       });
     }).catch(function () {
       if (seq === loading) say('Chronicle couldn\'t be reached. It will try again when you reopen this window.');
     });
+  }
+
+  // The parent asks for one of the screen's cards (Foundry's Find a rule and
+  // Encounters buttons). An ask that comes before the dock has mounted waits
+  // for it; the card's search takes focus when asked.
+  var pendingCard = null;
+  function openScreenCard(section, search) {
+    var host = body.querySelector('[data-dms-embed]');
+    var api = host && host._dmsApi;
+    if (!api) { pendingCard = { section: section, search: search }; waitForDock(50); return; }
+    pendingCard = null;
+    api.open(section).then(function (card) {
+      var input = card && search && card.querySelector('[data-dms-filter]');
+      if (input) { input.focus(); input.select(); }
+    });
+  }
+  // The dock's scripts load on sight, so its handle can take a moment.
+  function waitForDock(tries) {
+    if (!pendingCard) return;
+    var host = body.querySelector('[data-dms-embed]');
+    if (host && host._dmsApi) { openScreenCard(pendingCard.section, pendingCard.search); return; }
+    if (tries > 0) setTimeout(function () { waitForDock(tries - 1); }, 100);
   }
 
   window.addEventListener('message', function (e) {
@@ -240,6 +264,10 @@
       };
       Chronicle.jotTarget = t;
       window.dispatchEvent(new CustomEvent('chronicle:jot-target', { detail: t }));
+    } else if (d.type === 'chronicle:theme' && typeof d.dark === 'boolean') {
+      document.documentElement.classList.toggle('dark', d.dark);
+    } else if (d.type === 'chronicle:screen-open' && mode === 'screen' && typeof d.section === 'string' && /^[a-z-]{1,32}$/.test(d.section)) {
+      openScreenCard(d.section, d.focus === 'search');
     } else if (d.type === 'chronicle:open-note' && mode === 'journal' && typeof d.noteId === 'string' && d.noteId) {
       pendingNote = d.noteId;
       openPending();

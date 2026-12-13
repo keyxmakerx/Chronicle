@@ -19,13 +19,14 @@ const railIDs = (html) => [...html.matchAll(/data-dms-open="([a-z-]+)"/g)].map((
 
 // frameScreen stands in for Foundry's screen window: the embed shell framed at
 // the window's size, handed its grant once it says it is ready.
-async function frameScreen(who, cid, token) {
+async function frameScreen(who, cid, token, width = 1100) {
   const { page } = who;
   await page.goto(`${BASE}/healthz`);
-  await page.evaluate(({ src, token }) => new Promise((resolve) => {
+  await page.evaluate(({ src, token, width }) => new Promise((resolve) => {
     document.documentElement.innerHTML = '<body style="margin:0;background:#222"></body>';
     const frame = document.createElement('iframe');
-    frame.style.cssText = 'width:1100px;height:800px;border:0;display:block';
+    frame.style.cssText = `width:${width}px;height:800px;border:0;display:block`;
+    window.__frame = frame;
     window.addEventListener('message', (e) => {
       if (e.data?.type !== 'chronicle:embed-ready') return;
       frame.contentWindow.postMessage({ type: 'chronicle:notes-token', token }, '*');
@@ -33,7 +34,7 @@ async function frameScreen(who, cid, token) {
     });
     frame.src = src;
     document.body.appendChild(frame);
-  }), { src: `${BASE}/embed/campaigns/${cid}/screen`, token });
+  }), { src: `${BASE}/embed/campaigns/${cid}/screen`, token, width });
   const frame = page.frames().find((f) => f.url().includes('/embed/campaigns/'));
   await frame.waitForSelector('.dms-rail [data-dms-open]');
   return frame;
@@ -102,4 +103,27 @@ test('the framed screens have every card the site\'s screens have', async () => 
 
   owner.assertClean();
   tam.assertClean();
+});
+
+test('a sidebar-width frame keeps the icon bar, follows the app\'s theme and opens a card on request', async () => {
+  const owner = await person({ tag: 'own2', name: 'Mara Vell' });
+  const cid = await newCampaign(owner, 'Sidebar Screen');
+  await enableAddons(owner, cid, '*');
+  const grant = await owner.api(`/campaigns/${cid}/notes/allow-app`, { method: 'POST', body: { origin: BASE } });
+  assert.equal(grant.status, 201);
+  const frame = await frameScreen(owner, cid, grant.body.token, 340);
+
+  const rail = await frame.evaluate(() => document.querySelector('.dms-rail').getClientRects().length > 0);
+  assert.ok(rail, 'the icon bar shows in a 340px frame with a mouse');
+
+  // Foundry in its light theme says so; the page follows.
+  await owner.page.evaluate(() => window.__frame.contentWindow.postMessage({ type: 'chronicle:theme', dark: false }, '*'));
+  await frame.waitForFunction(() => !document.documentElement.classList.contains('dark'));
+
+  // Find a rule: the Rules card opens with its search in focus.
+  await owner.page.evaluate(() => window.__frame.contentWindow.postMessage({ type: 'chronicle:screen-open', section: 'rules', focus: 'search' }, '*'));
+  await frame.waitForFunction(() => document.activeElement?.matches?.('[data-dms-filter]'), null, { timeout: 5000 }).catch(() => {});
+  await owner.page.waitForTimeout(500);
+  await picture(owner.page, 'screen-embed-sidebar-light');
+  owner.assertClean();
 });

@@ -118,7 +118,7 @@ templ playerBody(v *PlayerView, id string) {
 		case "tray":
 			@trayCard(v.CampaignID)
 		case "rules":
-			<input type="search" class="dms-search" placeholder="Find a condition" aria-label="Find a condition" data-dms-filter/>
+			<input type="search" class="dms-search" placeholder="Find a rule" aria-label="Find a rule" data-dms-filter/>
 			for _, cond := range v.Conditions {
 				<details class="dms-cond" data-dms-cond={ cond.Name }>
 					<summary>{ cond.Name }</summary>

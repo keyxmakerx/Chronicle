@@ -73,8 +73,11 @@
 
   // Phones and touch screens show named lines instead of the icon bar; the
   // same query drives the CSS.
+  // Touch, or a narrow browser window. A narrow frame with a mouse (Foundry's
+  // sidebar) keeps the icon bar; input.css draws the same line.
   function phone() {
-    return window.matchMedia('(max-width: 700px), (hover: none) and (pointer: coarse)').matches;
+    if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) return true;
+    return !document.documentElement.classList.contains('dms-embedded') && window.matchMedia('(max-width: 700px)').matches;
   }
 
   // The lines a phone starts with unfolded.
@@ -1577,8 +1580,9 @@
         }
       };
 
-      build();
+      // Before build, which asks phone().
       if (EMBED) document.documentElement.classList.add('dms-embedded');
+      build();
       if (Chronicle.dmsArrange) {
         ar = Chronicle.dmsArrange({
           st: st, dock: st.dock, cid: cid, screen: el.getAttribute('data-screen') || 'dm',

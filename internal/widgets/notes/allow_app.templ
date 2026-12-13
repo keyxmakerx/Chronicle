@@ -41,9 +41,15 @@ templ AllowAppPage(cc *campaigns.CampaignContext, view AllowAppView) {
 					<p class="text-fg-secondary">
 						Foundry at <span class="font-mono text-fg">{ view.Origin }</span> will act as <span class="text-fg">{ view.DisplayName }</span> in this campaign. It will see and edit your notes and jots, show the calendar as you see it here, and show your screen: the DM Screen if you run this campaign, the players' screen if you play in it.
 					</p>
-					<p class="text-fg-secondary">
-						It can do whatever that screen does here, such as rolling dice and keeping your screen's layout. If you run this campaign, that includes running fights, revealing pages to players, moving game time on, answering requests and level-ups, homebrew, card decks, trackers and player groups. If you own the campaign, it can also add a block, such as trackers, to how a category's pages are laid out for everyone. Nothing beyond your screen.
-					</p>
+					<p class="text-fg-secondary">It can do whatever that screen does here, such as rolling dice and keeping your screen's layout. If you run this campaign, that includes:</p>
+					<ul class="list-disc pl-5 text-fg-secondary space-y-0.5">
+						<li>running fights and revealing pages to players</li>
+						<li>moving game time on</li>
+						<li>answering requests and level-ups</li>
+						<li>homebrew, card decks, trackers and player groups</li>
+						<li>{ "if" } you own it, adding a block (such as trackers) to how a category's pages look for everyone</li>
+					</ul>
+					<p class="text-fg-secondary">Nothing beyond your screen.</p>
 					<div class="flex gap-3 items-center" data-allow-actions>
 						<button type="button" class="btn-primary" data-allow>Allow</button>
 						<button type="button" class="btn-secondary" data-not-now>Not now</button>
