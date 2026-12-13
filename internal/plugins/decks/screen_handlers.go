@@ -10,6 +10,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // The routes behind the Card decks section and the draw overlay. Each reads
@@ -68,19 +69,22 @@ type shownJSON struct {
 }
 
 type drawViewJSON struct {
-	DeckID    string      `json:"deckId"`
-	Name      string      `json:"name"`
-	Sub       string      `json:"sub"`
-	Shape     string      `json:"shape"`
-	Turn      string      `json:"turn"`
-	Pile      *int        `json:"pile"`
-	Fan       int         `json:"fan"`
-	BackHTML  string      `json:"backHtml"`
-	CanDraw   bool        `json:"canDraw"`
-	Refusal   string      `json:"refusal"`
-	DrawsLeft *int        `json:"drawsLeft"`
-	HeroID    string      `json:"heroId"`
-	Shown     []shownJSON `json:"shown"`
+	DeckID    string `json:"deckId"`
+	Name      string `json:"name"`
+	Sub       string `json:"sub"`
+	Shape     string `json:"shape"`
+	Turn      string `json:"turn"`
+	Pile      *int   `json:"pile"`
+	Fan       int    `json:"fan"`
+	BackHTML  string `json:"backHtml"`
+	CanDraw   bool   `json:"canDraw"`
+	Refusal   string `json:"refusal"`
+	DrawsLeft *int   `json:"drawsLeft"`
+	HeroID    string `json:"heroId"`
+	// Asked, on a player's draw that answers an ask, is the overlay's
+	// heading for it.
+	Asked *askedJSON  `json:"asked,omitempty"`
+	Shown []shownJSON `json:"shown"`
 }
 
 // DrawView handles GET /campaigns/:id/decks/:did/draw-view.
@@ -90,7 +94,13 @@ func (h *Handler) DrawView(c *echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
-	dv, err := h.svc.DrawView(ctx, cid, c.Param("did"), v)
+	preview := c.QueryParam("preview") == "1"
+	var dv *DrawView
+	if preview {
+		dv, err = h.svc.PreviewDrawView(ctx, cid, c.Param("did"), v)
+	} else {
+		dv, err = h.svc.DrawView(ctx, cid, c.Param("did"), v)
+	}
 	if err != nil {
 		return err
 	}
@@ -100,6 +110,12 @@ func (h *Handler) DrawView(c *echo.Context) error {
 	}
 	out := drawViewJSON{DeckID: dv.DeckID, Name: dv.Name, Sub: dv.Sub, Shape: dv.Shape, Turn: dv.Turn, Pile: dv.Pile, Fan: dv.Fan,
 		BackHTML: back, CanDraw: dv.CanDraw, Refusal: dv.Refusal, DrawsLeft: dv.DrawsLeft, HeroID: dv.HeroID, Shown: []shownJSON{}}
+	if dv.Asked {
+		out.Asked = &askedJSON{Title: askedTitle(layouts.GMTerm(ctx)), Sub: askedSub(dv.Name, dv.AskedFor)}
+	}
+	if preview {
+		out.Asked = &askedJSON{Title: askedTitle(layouts.GMTerm(ctx)), Sub: dv.Name + " · a preview: nothing is drawn"}
+	}
 	for _, s := range dv.Shown {
 		html, err := markup(ctx, drawnCard(dv.Look, s.Face))
 		if err != nil {
@@ -108,6 +124,21 @@ func (h *Handler) DrawView(c *echo.Context) error {
 		out.Shown = append(out.Shown, shownJSON{CopyID: s.CopyID, HTML: html})
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// PreviewFaceFragment handles GET /campaigns/:id/decks/:did/preview-face: the
+// card a player's draw would take now, or ?card= the one about to be chosen,
+// for a Director's preview. Nothing moves.
+func (h *Handler) PreviewFaceFragment(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	card, err := h.svc.PreviewCard(c.Request().Context(), cid, c.Param("did"), v, c.QueryParam("card"))
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, ShownFace(card))
 }
 
 // ShownFaceFragment handles GET /campaigns/:id/decks/:did/copies/:copy/face.
@@ -144,9 +175,19 @@ func (h *Handler) FreshCards(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	asks, err := h.svc.AskedDraws(ctx, cid, v)
+	if err != nil {
+		return err
+	}
 	out := struct {
 		Cards []freshJSON `json:"cards"`
-	}{Cards: []freshJSON{}}
+		// Asks are the Director's asks to draw waiting for this player, so the
+		// screen can pop up the draw.
+		Asks []askJSON `json:"asks"`
+	}{Cards: []freshJSON{}, Asks: []askJSON{}}
+	for _, a := range asks {
+		out.Asks = append(out.Asks, askJSON(a))
+	}
 	for _, f := range cards {
 		back, err := markup(ctx, CardBack(f.Look, SizeHand))
 		if err != nil {
@@ -168,4 +209,19 @@ func (h *Handler) FreshSeen(c *echo.Context) error {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// askedJSON heads the draw overlay for an ask: "Your Director asks you to
+// draw", then "Tyne Says · one card, for Tyne".
+type askedJSON struct {
+	Title string `json:"title"`
+	Sub   string `json:"sub"`
+}
+
+// askJSON is one waiting ask to draw on the fresh list.
+type askJSON struct {
+	DeckID   string `json:"deckId"`
+	DeckName string `json:"deckName"`
+	HeroID   string `json:"heroId"`
+	Key      string `json:"key"`
 }

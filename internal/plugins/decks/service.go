@@ -37,6 +37,18 @@ type Service interface {
 	// Draw is a Director's draw to the shown spot, or a player's draw into the
 	// named hero's hand.
 	Draw(ctx context.Context, campaignID, deckID string, v Viewer, in DrawInput) (*ActionResult, error)
+	// AskToDraw asks one player to draw a card from the deck on their own
+	// screen; the draw it allows spends none of their draws.
+	AskToDraw(ctx context.Context, campaignID, deckID string, v Viewer, in AskDrawInput) (DeckView, error)
+	// TakeBackAsk withdraws an ask the player has not drawn for yet.
+	TakeBackAsk(ctx context.Context, campaignID, deckID string, v Viewer, userID string) (DeckView, error)
+	// PreviewDrawView and PreviewCard let a Director see a player's draw
+	// without drawing: the deck as the draw shows it, and the card it would
+	// take now. Nothing moves.
+	PreviewDrawView(ctx context.Context, campaignID, deckID string, v Viewer) (*DrawView, error)
+	PreviewCard(ctx context.Context, campaignID, deckID string, v Viewer, chosen string) (*OpenedCard, error)
+	// AskedDraws lists the asks waiting for the viewer.
+	AskedDraws(ctx context.Context, campaignID string, v Viewer) ([]AskedDraw, error)
 	// Act applies a verb to one copy.
 	Act(ctx context.Context, campaignID, deckID, copyID, verb string, v Viewer, in ActInput) (*ActionResult, error)
 	// AnswerAsk is a Director's answer to a waiting play arriving from Asks
@@ -289,6 +301,9 @@ type request struct {
 	heldF  bool
 	joined map[string]time.Time
 	joinF  bool
+	// mine are the viewer's open asks to draw by deck, read once.
+	mine  map[string]DrawAsk
+	mineF bool
 }
 
 func (s *service) newRequest(ctx context.Context, cid string, v Viewer) *request {
@@ -398,6 +413,10 @@ func (r *request) listed(d Deck) (bool, error) {
 	}
 	if own, err := r.owns(d.HolderEntityID); err != nil || own {
 		return own, err
+	}
+	// A player asked to draw sees the deck they are asked to draw from.
+	if r.askedHero(d) != "" {
+		return true, nil
 	}
 	held, err := r.heldCopies()
 	if err != nil {
@@ -520,7 +539,7 @@ func directorPlayers(ps []Player) []DirectorPlayer {
 }
 
 func directorSummary(d Deck, counts ZoneCounts) DirectorDeck {
-	return DirectorDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, HolderEntityID: d.HolderEntityID,
+	return DirectorDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, HolderEntityID: d.HolderEntityID, Description: d.Description,
 		NextCardID: d.NextCardID, LastCardID: d.LastCardID, Settings: d.Settings, Look: d.Look, Version: d.Version, Players: directorPlayers(d.Players), Counts: counts}
 }
 
@@ -562,6 +581,9 @@ func (r *request) directorFull(d Deck) (DirectorDeck, error) {
 			DealtAt: c.DealtAt, TurnedAt: c.TurnedAt, MovedAt: c.MovedAt})
 	}
 	out.Log = log
+	if out.Asks, err = r.s.directorAsks(r.ctx, r.cid, d.ID); err != nil {
+		return DirectorDeck{}, apperrorInternal(err)
+	}
 	return out, nil
 }
 
@@ -680,6 +702,11 @@ func (r *request) playerDeck(d Deck) (PlayerDeck, error) {
 	}
 	out := PlayerDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Discard: d.Settings.Discard, Hands: []PlayerHand{}}
 	out.InvitedHeroID = r.s.invitedHero(r.ctx, r.cid, d, r.v)
+	if out.InvitedHeroID == "" {
+		if h := r.askedHero(d); h != "" {
+			out.InvitedHeroID, out.Asked = h, true
+		}
+	}
 
 	if p, ok, err := r.chosen(d); err != nil {
 		return PlayerDeck{}, err
@@ -981,6 +1008,9 @@ func (s *service) Update(ctx context.Context, campaignID, deckID string, v Viewe
 	}
 	if next.Name == "" {
 		return nil, errInvalid("a deck needs a name")
+	}
+	if next.Description, err = plainText("the description", in.Description.Val(cur.Description), MaxDescriptionChars); err != nil {
+		return nil, err
 	}
 	next.Kind = in.Kind.Val(cur.Kind)
 	if err := validKind(next.Kind); err != nil {

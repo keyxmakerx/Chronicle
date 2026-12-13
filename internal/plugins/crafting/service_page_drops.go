@@ -21,6 +21,8 @@ type PageDropsView struct {
 	Stats  []systems.CraftingStat `json:"stats"`
 	Tiers  []string               `json:"tiers"`
 	Dice   string                 `json:"dice"`
+	// Test is what a study's editor picks from.
+	Test StudyTest `json:"test"`
 	// Truncated says the item list was cut short.
 	Truncated bool `json:"truncated,omitempty"`
 }
@@ -55,6 +57,7 @@ func (s *service) PageDrops(ctx context.Context, campaignID, pageID string, v Vi
 		return nil, err
 	}
 	out.Items, out.Truncated = cat.Items, cat.Truncated
+	out.Test = studyTest(rules, cat.Skills)
 	drops, err := s.projects.Spoils.ListDrops(ctx, campaignID, maxDropLists)
 	if err != nil {
 		return nil, errInternal(err)

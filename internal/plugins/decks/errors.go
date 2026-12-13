@@ -62,6 +62,9 @@ var (
 	// errMomentGone is an answer to a moment that is no longer open, or that
 	// another answer closed first.
 	errMomentGone = errors.New("the moment is no longer open")
+	// errAskGone is a draw that answered an ask the Director has taken back,
+	// or that another of the player's screens answered first.
+	errAskGone = errors.New("the ask to draw is no longer open")
 	// errLostClaim is a move whose copy was no longer where it was read.
 	errLostClaim = errors.New("copy moved first")
 )

@@ -32,6 +32,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/runs/:run/run", h.RunHeld)
 	cg.POST("/runs/:run/dismiss", h.Dismiss)
 	cg.POST("/runs/:run/answer", h.Answer)
+	cg.POST("/runs/:run/allow-retry", h.AllowRetry)
+	cg.GET("/actions/:name/kit", h.ActionKit)
 	// Undo and the hero's recent changes are for a Director and, within the
 	// service's own check, the person whose move set the run off.
 	cg.POST("/runs/:run/undo", h.Undo)

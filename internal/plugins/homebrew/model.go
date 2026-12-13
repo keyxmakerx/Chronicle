@@ -122,6 +122,11 @@ type Do struct {
 	// owner's ask, which gathers steps from several recipes. A saved
 	// recipe's steps never carry it: checkStep drops it.
 	Recipe string `json:"recipe,omitempty"`
+	// Path names where a step sits in the saved recipe, such as "0" or
+	// "0/success_reward.1". A run sets it when a test's result steps are
+	// spliced in, so a test keeps its identity however many steps came
+	// before it. A saved recipe's steps never carry it.
+	Path string `json:"path,omitempty"`
 }
 
 // RecipeInput is a create or update body. Version is required on update and

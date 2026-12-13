@@ -449,6 +449,8 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.GET("/decks/screen", dk.Screen, RequirePermission(PermRead))
 		cg.POST("/decks/:deckID/draw", dk.Draw, RequirePermission(PermWrite))
 		cg.POST("/decks/:deckID/copies/:copyID/:verb", dk.Act, RequirePermission(PermWrite))
+		cg.POST("/decks/:deckID/ask", dk.Ask, RequirePermission(PermWrite))
+		cg.DELETE("/decks/:deckID/ask/:userID", dk.TakeBackAsk, RequirePermission(PermWrite))
 	}
 
 	// Tests (montages) for the Foundry GM client: owner or co-DM keys only

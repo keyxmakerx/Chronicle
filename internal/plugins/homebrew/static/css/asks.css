@@ -61,3 +61,6 @@ html[data-motion="off"] .hba-rollbtn, html[data-motion="calm"] .hba-rollbtn:acti
 .hba-result:focus { outline: none; }
 .hba-result.hba-missed { color: var(--hba-bad); }
 @media (max-width: 480px) { .hba-rollbtn { min-height: 44px; } }
+
+.hba-told { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.hba-told li { padding: 8px 10px; border-left: 3px solid var(--color-accent, currentColor); background: var(--color-bg-tertiary, transparent); border-radius: 0 6px 6px 0; }

@@ -161,6 +161,9 @@ type RunView struct {
 	// offers Undo; Undone says it was.
 	CanUndo bool `json:"canUndo,omitempty"`
 	Undone  bool `json:"undone,omitempty"`
+	// AllowRetry is set on a finished test whose hero waits for the Director
+	// to let them try again, so the drawer offers "Allow another try".
+	AllowRetry *AllowRetry `json:"allowRetry,omitempty"`
 }
 
 // RunStep is one action of a held run.
@@ -294,9 +297,9 @@ func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired
 				var at int
 				run.Status, run.Lines, at, run.Undo = s.execute(ctx, campaignID, r, rule, 0, f.Scope, f.Payload, v)
 				if run.Status == RunHeld {
-					run.Asked = at + 1
-					s.setWaiter(ctx, &run)
-				} else {
+					s.settle(ctx, &run, &run.Status, &run.Lines, at)
+				}
+				if run.Status != RunHeld {
 					now := run.CreatedAt
 					run.DoneBy, run.DoneAt = v.UserID, &now
 				}
@@ -462,6 +465,11 @@ func (s *service) waitsOnPurpose(rule Rule) bool {
 // player's roll stops there, held, and the step's index comes back as at
 // (-1 otherwise).
 func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule Rule, from int, scope string, payload json.RawMessage, v Viewer) (status string, lines []string, at int, undo []UndoStep) {
+	return s.executeWith(ctx, campaignID, r, rule, from, scope, payload, v, execOpts{})
+}
+
+// executeWith is execute for a run that collects what the hero is told.
+func (s *service) executeWith(ctx context.Context, campaignID string, r Recipe, rule Rule, from int, scope string, payload json.RawMessage, v Viewer, opts execOpts) (status string, lines []string, at int, undo []UndoStep) {
 	lines = []string{}
 	docs := s.stepRecipes(ctx, campaignID, r)
 	for i := from; i < len(rule.Then); i++ {
@@ -515,6 +523,14 @@ func (s *service) execute(ctx context.Context, campaignID string, r Recipe, rule
 		if err != nil {
 			lines = append(lines, a.Label+" did not run: "+plainError(err))
 			return RunFailed, lines, -1, undo
+		}
+		if d.Action == TellAction {
+			if opts.told != nil {
+				*opts.told = append(*opts.told, tellText(d.Args))
+			}
+			if opts.wrong {
+				line = `Told the hero, and it reads as true: "` + clip(tellText(d.Args), 120) + `"`
+			}
 		}
 		lines = append(lines, splitLine(line)...)
 	}
@@ -720,6 +736,7 @@ func (s *service) Drawer(ctx context.Context, campaignID string, v Viewer) (*Dra
 			rv := s.view(r)
 			s.fillAsk(ctx, campaignID, r, &rv, recipes, v)
 			s.fillRoll(ctx, campaignID, &rv, r)
+			s.fillTry(ctx, campaignID, &rv, r)
 			if held {
 				out.Waiting = append(out.Waiting, rv)
 			} else {
@@ -841,8 +858,7 @@ func (s *service) RunHeld(ctx context.Context, campaignID, id string, v Viewer) 
 	status, lines, at, undo := s.execute(ctx, campaignID, recipe, r.Rule, 0, r.Scope, r.Payload, v)
 	r.Undo = append(r.Undo, undo...)
 	if status == RunHeld {
-		r.Asked = at + 1
-		s.setWaiter(ctx, &r)
+		s.settle(ctx, &r, &status, &lines, at)
 	}
 	out, err := s.finish(ctx, r, RunRunning, status, lines, v)
 	if err == nil && status == RunHeld {

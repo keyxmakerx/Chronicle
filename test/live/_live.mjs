@@ -160,6 +160,17 @@ export async function signIn(who, { register = true, fresh = false } = {}) {
   if (/\/(login|register)/.test(page.url())) throw new Error('could not register ' + who.email + ' (landed on ' + page.url() + ')');
 }
 
+/**
+ * Answer the question Chronicle asks at the button (an hx-confirm or a risky
+ * step), in place of the browser's own pop-up. Takes the go-ahead by default.
+ */
+export async function answerAsk(page, { keep = false } = {}) {
+  const card = page.locator('.ask-here.is-on').last();
+  await card.waitFor({ state: 'visible' });
+  await card.locator(keep ? '.btn-secondary' : '.ask-here-row button:not(.btn-secondary)').click();
+  await card.waitFor({ state: 'detached' });
+}
+
 /** Navigate to a path on the instance and wait for it to settle. */
 export async function go(page, path) {
   const res = await page.goto(BASE + path, { waitUntil: 'networkidle' });

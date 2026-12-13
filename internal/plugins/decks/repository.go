@@ -103,6 +103,9 @@ type DrawPlan struct {
 	// deal and the answer that caused it are one step and two Directors cannot
 	// both answer.
 	Moment *MomentClaim
+	// AskID, when set, is the ask to draw this draw answers: it is removed in
+	// the same transaction, and a draw whose ask is gone is errAskGone.
+	AskID string
 	// Pick returns a random index below n; the service supplies crypto
 	// randomness and tests supply a fixed one.
 	Pick func(n int) int
@@ -189,6 +192,18 @@ type Repository interface {
 
 	// Draw takes p.Count copies (one by default) or none at all.
 	Draw(ctx context.Context, p DrawPlan) ([]Copy, error)
+	// PutAsk stores a Director's ask to draw, replacing the deck's open ask
+	// to the same player.
+	PutAsk(ctx context.Context, a DrawAsk) error
+	// ListAsks lists the deck's open asks, oldest first.
+	ListAsks(ctx context.Context, campaignID, deckID string) ([]DrawAsk, error)
+	// AsksForUser lists one player's open asks in the campaign, oldest first.
+	AsksForUser(ctx context.Context, campaignID, userID string) ([]DrawAsk, error)
+	// CampaignAsks lists every open ask in the campaign, oldest first.
+	CampaignAsks(ctx context.Context, campaignID string) ([]DrawAsk, error)
+	// DeleteAsk takes back the deck's open ask to one player; false when none
+	// was open.
+	DeleteAsk(ctx context.Context, campaignID, deckID, userID string) (bool, error)
 	Move(ctx context.Context, m Move) error
 	// Keep returns errLostClaim when the copy moved first, errTargetFull,
 	// errTargetCopies or errCardCopies, changing nothing, when the target
@@ -259,7 +274,7 @@ func rollback(tx *sql.Tx) { _ = tx.Rollback() }
 
 // ---- decks ----------------------------------------------------------------
 
-const deckColumns = `id, campaign_id, name, kind, holder_entity_id, next_card_id, last_card_id, settings, look, version, sort_order, created_at, updated_at`
+const deckColumns = `id, campaign_id, name, kind, holder_entity_id, description, next_card_id, last_card_id, settings, look, version, sort_order, created_at, updated_at`
 
 type scanner interface{ Scan(...any) error }
 
@@ -267,7 +282,7 @@ func scanDeck(sc scanner) (Deck, error) {
 	var d Deck
 	var holder, next, last sql.NullString
 	var settings, look string
-	if err := sc.Scan(&d.ID, &d.CampaignID, &d.Name, &d.Kind, &holder, &next, &last, &settings, &look,
+	if err := sc.Scan(&d.ID, &d.CampaignID, &d.Name, &d.Kind, &holder, &d.Description, &next, &last, &settings, &look,
 		&d.Version, &d.SortOrder, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		return Deck{}, err
 	}
@@ -454,8 +469,8 @@ func (s *sqlRepository) UpdateDeck(ctx context.Context, d Deck, expected int, pi
 	if err != nil {
 		return false, fmt.Errorf("encode look: %w", err)
 	}
-	sets := `name = ?, kind = ?, holder_entity_id = ?, settings = ?, look = ?, version = version + 1`
-	args := []any{d.Name, d.Kind, nullString(d.HolderEntityID), string(settings), string(look)}
+	sets := `name = ?, kind = ?, holder_entity_id = ?, description = ?, settings = ?, look = ?, version = version + 1`
+	args := []any{d.Name, d.Kind, nullString(d.HolderEntityID), d.Description, string(settings), string(look)}
 	// The deck's next and last card carry no foreign key, so each pick is
 	// written through a subselect that yields the id only while the card still
 	// belongs to the deck. The deck lock is taken first so the subselect runs
@@ -1182,6 +1197,19 @@ func (s *sqlRepository) Draw(ctx context.Context, p DrawPlan) ([]Copy, error) {
 			return nil, err
 		}
 	}
+	if p.AskID != "" {
+		res, err := tx.ExecContext(ctx, `DELETE FROM deck_draw_asks WHERE id = ? AND deck_id = ? AND campaign_id = ?`,
+			p.AskID, p.DeckID, p.CampaignID)
+		if err != nil {
+			return nil, fmt.Errorf("answer ask: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			if err != nil {
+				return nil, fmt.Errorf("answer ask: %w", err)
+			}
+			return nil, errAskGone
+		}
+	}
 
 	if p.SpendUserID != "" {
 		var left sql.NullInt64
@@ -1568,4 +1596,65 @@ func (s *sqlRepository) ListLog(ctx context.Context, campaignID, deckID string, 
 		out = append(out, l)
 	}
 	return out, rows.Err()
+}
+
+// ---- asks to draw -----------------------------------------------------------
+
+const askColumns = `id, campaign_id, deck_id, user_id, hero_id, asked_by, created_at`
+
+func scanAsk(sc scanner) (DrawAsk, error) {
+	var a DrawAsk
+	err := sc.Scan(&a.ID, &a.CampaignID, &a.DeckID, &a.UserID, &a.HeroID, &a.AskedBy, &a.CreatedAt)
+	return a, err
+}
+
+func (s *sqlRepository) PutAsk(ctx context.Context, a DrawAsk) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO deck_draw_asks (id, campaign_id, deck_id, user_id, hero_id, asked_by)
+		 SELECT ?, campaign_id, id, ?, ?, ? FROM decks WHERE id = ? AND campaign_id = ?
+		 ON DUPLICATE KEY UPDATE id = VALUES(id), hero_id = VALUES(hero_id), asked_by = VALUES(asked_by), created_at = CURRENT_TIMESTAMP`,
+		a.ID, a.UserID, a.HeroID, a.AskedBy, a.DeckID, a.CampaignID)
+	if err != nil {
+		return fmt.Errorf("put ask: %w", err)
+	}
+	return nil
+}
+
+func (s *sqlRepository) queryAsks(ctx context.Context, where string, args ...any) ([]DrawAsk, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+askColumns+` FROM deck_draw_asks WHERE `+where+` ORDER BY created_at, id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list asks: %w", err)
+	}
+	defer rows.Close()
+	var out []DrawAsk
+	for rows.Next() {
+		a, err := scanAsk(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan ask: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (s *sqlRepository) ListAsks(ctx context.Context, campaignID, deckID string) ([]DrawAsk, error) {
+	return s.queryAsks(ctx, `campaign_id = ? AND deck_id = ?`, campaignID, deckID)
+}
+
+func (s *sqlRepository) AsksForUser(ctx context.Context, campaignID, userID string) ([]DrawAsk, error) {
+	return s.queryAsks(ctx, `campaign_id = ? AND user_id = ?`, campaignID, userID)
+}
+
+func (s *sqlRepository) CampaignAsks(ctx context.Context, campaignID string) ([]DrawAsk, error) {
+	return s.queryAsks(ctx, `campaign_id = ?`, campaignID)
+}
+
+func (s *sqlRepository) DeleteAsk(ctx context.Context, campaignID, deckID, userID string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM deck_draw_asks WHERE campaign_id = ? AND deck_id = ? AND user_id = ?`,
+		campaignID, deckID, userID)
+	if err != nil {
+		return false, fmt.Errorf("delete ask: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }

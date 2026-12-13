@@ -566,3 +566,86 @@ func styleJSON(s DeckStyle) string {
 	}
 	return string(b)
 }
+
+// askChoice is a hero whose player the Director can ask to draw: Who is the
+// player's name, Hero the hero's.
+type askChoice struct {
+	HeroID, Who, Hero string
+}
+
+// askSent is an open ask on the deck, worded by the asked player's name.
+type askSent struct {
+	UserID, Who string
+}
+
+// askChoices lists the heroes played by a current player, in the roster's
+// order. A hero deck offers only its own hero.
+func (p deckPage) askChoices() []askChoice {
+	return askOptions(p.Deck.Kind, p.Deck.HolderEntityID, p.Roster.Heroes, p.Roster.Members)
+}
+
+// asksSent words the deck's open asks for the table row.
+func (p deckPage) asksSent() []askSent {
+	return asksWorded(p.Deck.Asks, p.Roster.Members)
+}
+
+func askOptions(kind, holder string, heroes []Hero, members []Member) []askChoice {
+	names := map[string]string{}
+	for _, m := range members {
+		if !m.Director {
+			names[m.UserID] = memberName(m)
+		}
+	}
+	out := []askChoice{}
+	for _, h := range heroes {
+		who, ok := names[h.OwnerUserID]
+		if h.OwnerUserID == "" || !ok {
+			continue
+		}
+		if kind == KindHero && h.ID != holder {
+			continue
+		}
+		out = append(out, askChoice{HeroID: h.ID, Who: who, Hero: h.Name})
+	}
+	return out
+}
+
+func asksWorded(asks []DirectorAsk, members []Member) []askSent {
+	out := []askSent{}
+	for _, a := range asks {
+		who := "A player"
+		for _, m := range members {
+			if m.UserID == a.UserID {
+				who = memberName(m)
+			}
+		}
+		out = append(out, askSent{UserID: a.UserID, Who: who})
+	}
+	return out
+}
+
+// memberName is how a member is named on the table row.
+func memberName(m Member) string {
+	if m.Name != "" {
+		return m.Name
+	}
+	return "A player"
+}
+
+// inPileCards are the deck's cards with a copy in the pile, in card order:
+// the only ones a draw could take, so the only ones "Their card" offers.
+func (p deckPage) inPileCards() []DirectorCard {
+	in := map[string]bool{}
+	for _, c := range p.Deck.Copies {
+		if c.Zone == ZonePile {
+			in[c.CardID] = true
+		}
+	}
+	out := []DirectorCard{}
+	for _, c := range p.Deck.Cards {
+		if in[c.ID] {
+			out = append(out, c)
+		}
+	}
+	return out
+}

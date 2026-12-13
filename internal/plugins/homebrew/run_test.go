@@ -41,7 +41,7 @@ func (f *fakeRuns) FinishRun(_ context.Context, r Run, from string) (bool, error
 	}
 	got.Status, got.Lines, got.DoneBy, got.DoneAt = r.Status, r.Lines, r.DoneBy, r.DoneAt
 	got.Rule, got.Asked, got.Answer, got.WaitFor = r.Rule, r.Asked, r.Answer, r.WaitFor
-	got.Undo = r.Undo
+	got.Undo, got.Payload = r.Undo, r.Payload
 	f.runs[r.ID] = got
 	return true, nil
 }

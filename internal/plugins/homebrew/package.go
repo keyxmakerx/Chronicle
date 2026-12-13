@@ -82,18 +82,34 @@ func (s *service) needsOf(d packageDoc, system string) PackageNeeds {
 	}
 	for _, r := range d.Rules {
 		events[r.When.Event] = true
-		for _, st := range r.Then {
-			actions[st.Action] = true
-			if a, ok := s.reg.action(st.Action); ok && a.ClientRun {
-				clientRun = true
-			}
-		}
+		s.needsStep(r.Then, actions, &clientRun, 0)
 	}
 	n := PackageNeeds{PartKinds: sortedKeys(kinds), Events: sortedKeys(events), Actions: sortedKeys(actions)}
 	if clientRun && validToken(system) {
 		n.System = system
 	}
 	return n
+}
+
+// needsStep notes each action of steps, and of the steps they hold.
+func (s *service) needsStep(steps []Do, actions map[string]bool, clientRun *bool, depth int) {
+	for _, st := range steps {
+		actions[st.Action] = true
+		a, ok := s.reg.action(st.Action)
+		if !ok {
+			continue
+		}
+		if a.ClientRun {
+			*clientRun = true
+		}
+		if a.Inner != nil && depth < maxInnerDepth {
+			if lists, err := a.Inner.Read(st.Args); err == nil {
+				for _, l := range lists {
+					s.needsStep(l, actions, clientRun, depth+1)
+				}
+			}
+		}
+	}
 }
 
 func sortedKeys(m map[string]bool) []string {
@@ -167,6 +183,27 @@ func shareArgs(where string, share ShareArgsFunc, args json.RawMessage) (json.Ra
 	return shapeJSON(where, clean, MaxArgsBytes)
 }
 
+// shareStep is a step's args without Director-only text, and so are the
+// steps it holds.
+func (s *service) shareStep(where string, d Do, depth int) (json.RawMessage, error) {
+	act, ok := s.reg.action(d.Action)
+	if !ok {
+		return d.Args, nil
+	}
+	args := d.Args
+	var err error
+	if act.Share != nil {
+		if args, err = shareArgs(where, act.Share, args); err != nil {
+			return nil, err
+		}
+	}
+	return mapInner(act, args, depth, func(label string, in Do, dp int) (Do, error) {
+		a, err := s.shareStep(where+", "+label, in, dp)
+		in.Args = a
+		return in, err
+	})
+}
+
 func (s *service) strip(p packagedRecipe) (packagedRecipe, error) {
 	name, err := cleanName("name", p.Name)
 	if err != nil {
@@ -225,10 +262,8 @@ func (s *service) strip(p packagedRecipe) (packagedRecipe, error) {
 			}
 		}
 		for j, d := range r.Then {
-			if act, ok := s.reg.action(d.Action); ok && act.Share != nil {
-				if d.Args, err = shareArgs(fmt.Sprintf("%s, step %d", where, j+1), act.Share, d.Args); err != nil {
-					return p, err
-				}
+			if d.Args, err = s.shareStep(fmt.Sprintf("%s, step %d", where, j+1), d, 0); err != nil {
+				return p, err
 			}
 			nr.Then = append(nr.Then, d)
 		}

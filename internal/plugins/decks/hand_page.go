@@ -152,6 +152,8 @@ func (d HandDraw) knownLine() string {
 // its game master.
 func (d HandDraw) drawsLine(gm string) string {
 	switch {
+	case d.Asked:
+		return "Your " + gm + " asks you to draw one card."
 	case d.Invited:
 		return "Your " + gm + " invites you to draw."
 	case d.DrawsLeft == nil:

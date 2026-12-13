@@ -18,6 +18,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/packages"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pagetests"
+	"github.com/keyxmakerx/chronicle/internal/plugins/questions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolltables"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rumours"
@@ -108,6 +109,9 @@ func init() {
 	// page_tests: the Tests block's table; foreign keys point at core
 	// tables (entities, campaigns) only.
 	addPluginSchema(170, pagetests.PluginSlug, pagetests.MigrationsFS)
+	// questions: the Open question block's table; foreign keys point at core
+	// tables (entities, campaigns) only.
+	addPluginSchema(175, questions.PluginSlug, questions.MigrationsFS)
 	// dmscreen: the Adventures tab's pins and loose notes, and each
 	// person's screen layouts. Foreign keys point at core campaigns,
 	// entities and users only.
