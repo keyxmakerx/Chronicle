@@ -79,6 +79,7 @@ func decksRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.Mi
 	// The viewer's own face-up fate cards, for the Table's line under a roll.
 	add(http.MethodGet, "/decks/hand/bends", h.FateHand)
 	add(http.MethodGet, "/decks/:did/draw-view", h.DrawView)
+	add(http.MethodGet, "/decks/:did/preview-face", h.PreviewFaceFragment)
 	add(http.MethodGet, "/decks/:did/copies/:copy/face", h.ShownFaceFragment)
 	add(http.MethodGet, "/decks/hand/hero/:eid", h.HeroStripFragment)
 	add(http.MethodGet, "/decks/hand/:did/copies/:copy", h.OpenCardFragment)
@@ -96,6 +97,10 @@ func decksRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.Mi
 	add(http.MethodPut, "/decks/screen/picks", h.SetScreenPicks, moves)
 	add(http.MethodPost, "/decks/hand/fresh/:copy/seen", h.FreshSeen, moves)
 	add(http.MethodPost, "/decks/:did/draw", h.Draw, moves)
+	// A Director asking one player to draw on their own screen, and taking
+	// the ask back.
+	add(http.MethodPost, "/decks/:did/ask", h.AskToDraw, moves)
+	add(http.MethodDelete, "/decks/:did/ask/:uid", h.TakeBackAsk, moves)
 	// A fate card played on a roll; static "bend" wins over :verb.
 	add(http.MethodPost, "/decks/:did/copies/:copy/bend", h.Bend, moves)
 	add(http.MethodPost, "/decks/:did/copies/:copy/:verb", h.Act, moves)

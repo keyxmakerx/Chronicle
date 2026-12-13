@@ -55,12 +55,23 @@ window.CraftingTray = (function () {
     return chips(ts.map(function (t) { return t.label; }), ts.map(function (t) { return t.qty; }), hit);
   }
 
+  /* A study's summary: "Study: 2d10 + Reason · medium test · Magic or
+     Alchemy +2", the difficulty in bold. Each part is left out when the
+     study has none. */
+  function orWords(list) {
+    return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' or ' + list[list.length - 1];
+  }
+  function studySummary(st) {
+    var skills = st.skills && st.skills.length ? orWords(st.skills) + (st.skillBonus ? ' ' + signed(st.skillBonus) : '') : '';
+    return 'Study: ' + esc(st.roll) + (st.difficulty ? ' · <b>' + esc(String(st.difficulty).toLowerCase() + ' test') + '</b>' : '') + (skills ? ' · ' + esc(skills) : '');
+  }
+
   /* A line waiting for a study shows the study's test instead of how it is
      taken; the Director, who sees the item, is told the party doesn't. */
   function how(l, hit) {
     var st = l.study;
     if (l.locked && st) {
-      return '<div class="crs-how is-study"><span>Study: ' + esc(st.roll) + (st.once ? ' · one chance' : '') + (l.itemId ? ' · <span class="crp-pill is-warn">Not identified yet</span>' : '') + '</span>' +
+      return '<div class="crs-how is-study"><span>' + studySummary(st) + (st.once ? ' · one chance' : '') + (l.itemId ? ' · <span class="crp-pill is-warn">Not identified yet</span>' : '') + '</span>' +
         chips(st.tiers || [], st.says || [], hit, true) + (st.tried && st.tried.length ? '<span class="crs-tried">' + esc(st.tried.join(', ')) + ', so not yet</span>' : '') + '</div>';
     }
     if (l.mode !== 'harvest') return '<div class="crs-how">Take as it is</div>';
@@ -70,10 +81,11 @@ window.CraftingTray = (function () {
   function item(l) {
     var qty = l.mode === 'harvest' || !l.qty ? '' : ' × ' + l.qty;
     if (l.locked && !l.itemId) {
-      return '<div class="crs-it"><b class="is-unknown">' + esc(l.name) + qty + '</b><span class="cra-fine">' + (l.study && l.study.once ? 'One chance: a miss loses it' : 'Study it to learn what it is') + '</span></div>';
+      return '<div class="crs-it"><b class="is-unknown">' + esc(l.name) + qty + '</b><span class="cra-fine">' + (l.study && l.study.carried ? 'In ' + esc(l.study.carried) + '’s pack: it stays there' : l.study && l.study.once ? 'One chance: a miss loses it' : 'Study it to learn what it is') + '</span></div>';
     }
     if (l.unseen) return '<div class="crs-it"><b class="is-unseen">' + esc(l.name) + qty + '</b><span class="cra-fine">Whoever takes it gets to see it</span></div>';
     return '<div class="crs-it"><b>' + esc(l.name) + qty + '</b>' + (l.kinds ? '<span class="cra-fine">' + esc(l.kinds) + '</span>' : '') +
+      (l.study && l.study.carried ? '<span class="cra-fine">In ' + esc(l.study.carried) + '’s pack: it stays there</span>' : '') +
       (l.identified ? '<span class="cra-fine crs-knew">' + CHECK + esc(l.identified) + '</span>' : '') +
       (l.usedIn && l.usedIn.length ? '<span class="cra-fine">Used in ' + esc(l.usedIn.join(', ')) + '</span>' : '') + '</div>';
   }
@@ -114,21 +126,33 @@ window.CraftingTray = (function () {
   /* A study as the server rolled it, unfolded under its line until Done:
      the dice, the terms, and whether the party knows the item now. */
   function studied(R, lineId) {
-    var tier = (R.tiers || [])[R.tier || 0], out;
+    // A result from before the system's tests has no outcome: its tier says
+    // what it was.
+    var tier = (R.tiers || [])[R.tier || 0], out, top = R.outcome ? R.outcome === 'success_reward' : R.tier === 2;
+    // A player's miss with a line from the Director reads as that line,
+    // the answer the hero believes, with nothing that says it was wrong.
+    var told = !!(R.player && !R.known && !R.lost && R.says);
+    var said = R.says ? '<p class="crp-said">“' + esc(R.says) + '”</p>' : '';
+    var again = R.retry === 'say' ? 'when the Director says something has changed' : 'after the next respite';
+    var what = R.mode === 'harvest' ? 'harvested' : 'taken';
     if (R.known) {
       var uses = R.usedIn || [];
-      out = '<div class="crp-made">' + CHECK + '<span>' + esc(R.hero) + ' knows it: ' + esc(R.item) + (R.kinds ? ' (' + esc(R.kinds) + ')' : '') + '.<small>Every player sees it now, and it can be ' +
-        (R.mode === 'harvest' ? 'harvested' : 'taken') + '.' + (uses.length ? ' It’s used in ' + esc(uses.join(', ')) + (uses.length === 1 ? ', a recipe the party knows.' : ', recipes the party knows.') :
-          R.tier === 2 ? ' No recipe the party knows uses it.' : '') + '</small></span></div>';
+      out = '<div class="crp-made">' + CHECK + '<span>' + esc(R.hero) + ' knows it: ' + esc(R.item) + (R.kinds ? ' (' + esc(R.kinds) + ')' : '') + '.<small>Every player sees it now' +
+        (R.mode === 'carried' ? ', and it stays in ' + esc(R.hero) + '’s pack.' : ', and it can be ' + what + '.') + (uses.length ? ' It’s used in ' + esc(uses.join(', ')) + (uses.length === 1 ? ', a recipe the party knows.' : ', recipes the party knows.') :
+          top ? ' No recipe the party knows uses it.' : '') + '</small></span></div>' + said;
     } else if (R.lost) {
-      out = '<div class="crp-made is-warn">' + EYE + '<span>' + esc(R.hero) + ' can’t make it out, and that was its one chance. The party leaves it behind.<small>Nobody will learn what it was. It leaves the tray for everyone.</small></span></div>';
+      out = '<div class="crp-made is-warn">' + EYE + '<span>' + esc(R.hero) + ' can’t make it out, and that was its one chance. The party leaves it behind.<small>Nobody will learn what it was. It leaves the tray for everyone.</small></span></div>' + said;
+    } else if (told) {
+      out = '<p class="cra-fine">' + esc(R.hero) + ' learns:</p>' + said;
+    } else if (R.says) {
+      out = said + '<div class="crp-made is-warn">' + EYE + '<span>' + esc(R.hero) + ' can’t be sure. It stays unidentified in the tray.<small>Another hero can still try, and ' + esc(R.hero) + ' can try again ' + again + '.</small></span></div>';
     } else {
-      out = '<div class="crp-made is-warn">' + EYE + '<span>' + esc(R.hero) + ' can’t make it out. It stays unidentified.<small>Another hero can still try, and ' + esc(R.hero) + ' can try again after the next respite.</small></span></div>';
+      out = '<div class="crp-made is-warn">' + EYE + '<span>' + esc(R.hero) + ' can’t make it out. It stays unidentified.<small>Another hero can still try, and ' + esc(R.hero) + ' can try again ' + again + '.</small></span></div>';
     }
     return '<div class="crp-fold" aria-live="polite"><h4>Study</h4><div class="crp-result">' +
       '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' +
       '<ul class="crp-terms">' + terms(R).map(function (t) { return '<li><span>' + esc(t.text) + '</span><span>' + esc(t.n) + '</span></li>'; }).join('') +
-      '<li class="is-tot"><span>The test</span><span>' + R.total + '</span></li></ul><div class="crp-outcome"><p class="cra-fine">' + esc(tier || '') + '.</p>' + out + '</div></div>' +
+      '<li class="is-tot"><span>The test</span><span>' + R.total + '</span></li></ul><div class="crp-outcome">' + (told ? '' : '<p class="cra-fine">' + esc(R.label || tier || '') + '.</p>') + out + '</div></div>' +
       '<div class="crp-foot"><p class="cra-fine">' + esc((R.notes || []).concat(['Rolled on Chronicle’s server, and listed in the Director’s Taken lately.']).join(' ')) + '</p>' +
       '<button type="button" class="btn btn-secondary btn-sm" data-act="sdone" data-id="' + esc(String(lineId)) + '">Done</button></div></div>';
   }
@@ -207,5 +231,5 @@ window.CraftingTray = (function () {
     return (tray || []).reduce(function (n, s) { return n + s.lines.filter(function (l) { return l.locked; }).length; }, 0);
   }
 
-  return {ago: ago, from: from, count: count, locked: locked, tiers: tiers, card: card, terms: terms, result: result, studied: studied, throwDice: throwDice, throwCard: throwCard, cardsHere: cardsHere};
+  return {ago: ago, from: from, studySummary: studySummary, count: count, locked: locked, tiers: tiers, card: card, terms: terms, result: result, studied: studied, throwDice: throwDice, throwCard: throwCard, cardsHere: cardsHere};
 })();

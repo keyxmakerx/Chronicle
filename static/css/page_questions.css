@@ -1,0 +1,129 @@
+/*
+ * page_questions.css: the Open question block (internal/plugins/questions,
+ * behaviour in its static/js/page_questions.js).
+ *
+ * Layout only. The heading, sections and the Director's marks are the shared
+ * block parts (cb-head, cb-section, cb-dm, data-dm-only), so the page look
+ * and the style kit give them their corners, edges, faces and colours. What
+ * is drawn here takes the theme tokens: a found line carries the accent
+ * mark, a locked one is muted, and what only the Director sees carries the
+ * Director's amber, which stays the same in every kit.
+ */
+.pq {
+  --pq-line: var(--color-border-light, #e5e7eb);
+  --pq-tint: var(--color-bg-tertiary, #f3f4f6);
+  --pq-ink: var(--color-text-primary, #111827);
+  --pq-muted: var(--color-text-secondary, #6b7280);
+  --pq-acc: var(--color-accent, #6366f1);
+  --pq-dm: rgb(var(--color-warn-rgb, 217 119 6));
+  --pq-bad: rgb(var(--color-bad-rgb, 220 38 38));
+  --pq-r-ctl: var(--shape-r-ctl, 8px);
+  min-width: 0;
+  container: pq / inline-size;
+}
+.pq-h { display: flex; align-items: baseline; gap: 12px; }
+.pq-title { margin: 0; flex: 1 1 auto; min-width: 0; }
+.pq-empty, .pq-meta { color: var(--pq-muted); font-size: 0.85rem; }
+.pq-empty { margin: 6px 0 0; }
+.pq-meta { margin: 2px 0 0; }
+.pq-sec { padding: 12px 0 10px; border-top: var(--shape-rule, 1px) solid var(--pq-line); min-width: 0; }
+.pq-h + .pq-sec, .pq-h + .pq-empty + .pq-sec { border-top: 0; }
+.pq-sec[data-dm-only] { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pq-dm) 70%, transparent); padding-left: 12px; }
+.pq-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.pq-name { margin: 0; flex: 1 1 14rem; min-width: 0; font-size: 1rem; color: var(--pq-ink); overflow-wrap: anywhere; }
+.pq-kind { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pq-muted); }
+.pq-q { font-weight: 700; }
+.pq-side { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-left: auto; }
+.pq-dm { font-size: 0.75rem; color: var(--pq-dm); white-space: nowrap; }
+.pq-roll { margin: 0; }
+
+.pq-lines { list-style: none; margin: 8px 0 0; padding: 0; }
+.pq-line { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: var(--shape-rule, 1px) solid var(--pq-line); }
+.pq-line:first-child { border-top: 0; }
+.pq-line[data-dm-only] { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pq-dm) 70%, transparent); padding-left: 10px; }
+.pq-mark { flex: 0 0 1.1em; margin-top: 0.2em; color: var(--pq-acc); text-align: center; }
+.pq-locked .pq-mark, .pq-line[data-dm-only] .pq-mark { color: var(--pq-muted); }
+.pq-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; color: var(--pq-ink); }
+.pq-locked .pq-body { color: var(--pq-muted); }
+.pq-text { overflow-wrap: anywhere; }
+.pq-line > .pq-quiet { margin-left: auto; align-self: center; }
+
+.pq-wrong { margin-top: 10px; padding: 8px 12px; border: var(--shape-edge, 1px) dashed color-mix(in srgb, var(--pq-dm) 70%, transparent); border-radius: var(--pq-r-ctl); }
+.pq-wrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 4px 0; }
+.pq-tag { font-size: 0.75rem; padding: 0 8px; color: var(--pq-dm); border: var(--shape-edge, 1px) solid currentColor; border-radius: 999px; white-space: nowrap; }
+.pq-true { flex-basis: 100%; }
+
+.pq-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 28px; margin-top: 12px; }
+.pq-col { min-width: 0; }
+.pq-sub { margin: 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pq-muted); }
+.pq-angles-l { list-style: none; margin: 6px 0 0; padding: 0; }
+.pq-angle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 5px 0; }
+.pq-angle[data-dm-only] { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pq-dm) 70%, transparent); padding-left: 8px; }
+.pq-angle .pq-mark { color: var(--pq-muted); font-size: 0.8em; }
+.pq-angle.used .pq-atext { text-decoration: line-through; color: var(--pq-muted); }
+.pq-atext { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.pq-tryline { margin: 6px 0 0; color: var(--pq-ink); }
+.pq-foot { display: flex; margin-top: 8px; }
+
+.pq-angles { margin-top: 10px; }
+.pq-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pq-chip {
+  font: inherit; font-size: 0.9rem; padding: 3px 12px; color: var(--pq-ink); background: none; cursor: pointer;
+  border: var(--shape-edge, 1px) solid var(--pq-line); border-radius: 999px; text-align: left;
+  transition: background var(--dur-micro, 120ms) var(--ease-out, ease-out);
+}
+.pq-chip:hover { background: var(--pq-tint); }
+.pq-chip.on { background: var(--pq-tint); border-color: var(--pq-acc); }
+.pq-chip.dashed { border-style: dashed; color: var(--pq-muted); }
+.pq-try { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.pq-trying { color: var(--pq-ink); }
+.pq-said { margin: 6px 0 0; font-size: 0.9rem; color: var(--pq-ink); }
+.pq-err { margin: 6px 0 0; font-size: 0.85rem; color: var(--pq-bad); }
+
+/* Controls: a quiet word, a monochrome icon framed on hover, and a button
+   only for the one action that rolls or saves. */
+.pq-quiet {
+  font: inherit; font-size: 0.85rem; padding: 2px 4px; background: none; border: 0;
+  color: var(--pq-acc); cursor: pointer; white-space: nowrap;
+}
+.pq-quiet:hover:not(:disabled) { text-decoration: underline; }
+.pq-quiet:disabled, .pq-icon:disabled, .pq-btn:disabled { opacity: 0.5; cursor: default; }
+.pq-danger { color: var(--pq-bad); }
+.pq-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  padding: 0; background: none; border: var(--shape-edge, 1px) solid transparent; border-radius: var(--pq-r-ctl);
+  color: var(--pq-muted); cursor: pointer; font-size: 0.8rem; flex: 0 0 auto;
+}
+.pq-icon:hover:not(:disabled) { border-color: var(--pq-line); color: var(--pq-ink); }
+.pq :focus-visible { outline: 2px solid var(--pq-acc); outline-offset: 2px; }
+.pq-btn {
+  font: inherit; font-size: 0.9rem; font-weight: 600; padding: 6px 14px; cursor: pointer;
+  color: var(--color-accent-on-fill, #fff); background: var(--color-accent-fill, var(--pq-acc));
+  border: 0; border-radius: var(--pq-r-ctl);
+}
+
+/* The editor hangs under the question it changes. */
+.pq-editor { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: var(--shape-rule, 1px) solid var(--pq-line); }
+.pq-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pq-flab { font-size: 0.8rem; color: var(--pq-muted); margin: 0; }
+.pq-input {
+  font: inherit; font-size: 0.9rem; min-width: 0; padding: 5px 8px;
+  color: var(--pq-ink); background: var(--color-input-bg, #fff);
+  border: var(--shape-edge, 1px) solid var(--color-input-border, #d1d5db); border-radius: var(--pq-r-ctl);
+}
+.pq-ends { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.pq-erows { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.pq-erow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pq-erow .pq-input { flex: 1 1 0; }
+.pq-erow .pq-input + .pq-input { flex: 0 1 11rem; }
+.pq-erow.armed { background: var(--pq-tint); }
+.pq-check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.pq-eacts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pq-eacts .pq-danger { margin-left: auto; }
+@container pq (max-width: 520px) {
+  .pq-cols { grid-template-columns: minmax(0, 1fr); }
+  .pq-erow { flex-wrap: wrap; }
+  .pq-erow .pq-input, .pq-erow .pq-input + .pq-input { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .pq-chip { transition: none; } }
+:root[data-motion="off"] .pq-chip, :root[data-motion="calm"] .pq-chip { transition: none; }

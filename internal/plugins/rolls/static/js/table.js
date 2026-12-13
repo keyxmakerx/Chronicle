@@ -2610,7 +2610,8 @@
     C.apiFetch(base + '/hand/fresh').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
       var cards = ((data && data.cards) || []).filter(function (c) { return !self.freshSeen[c.copyId]; });
       var card = cards[0];
-      if (!card || !self.alive || self.freshShowing) return;
+      if (!card) return self.askDraw((data && data.asks) || []);
+      if (!self.alive || self.freshShowing) return;
       self.freshShowing = true;
       return C.loadDeckDraw().then(function (d) {
         return d.arrive({ campaignId: self.campaignId, card: card, onClose: function () { self.freshShowing = false; self.askFresh(); } });
@@ -2622,6 +2623,29 @@
       });
     }).catch(function () { self.freshShowing = false; });
   };
+
+  // A Director's ask to draw opens the draw on this player's screen once per
+  // ask; closing it without drawing leaves the ask in the Hand.
+  Table.prototype.askDraw = function (asks) {
+    var self = this;
+    var ask = asks.filter(function (a) { return !askShown(a.key); })[0];
+    // Another draw already open: its closing asks again.
+    if (!ask || !this.alive || this.freshShowing || document.querySelector('[data-dkd-ov]')) return;
+    this.freshShowing = true;
+    return C.loadDeckDraw().then(function (d) {
+      return d.open({ campaignId: self.campaignId, deckId: ask.deckId, heroId: ask.heroId,
+        onClose: function () { self.freshShowing = false; self.askFresh(); } });
+    }).then(function () { markAskShown(ask.key); }, function () { self.freshShowing = false; });
+  };
+
+  function askShown(key) {
+    try { return sessionStorage.getItem('dk-ask:' + key) === '1'; } catch (e) { return askSeen[key]; }
+  }
+  function markAskShown(key) {
+    askSeen[key] = true;
+    try { sessionStorage.setItem('dk-ask:' + key, '1'); } catch (e) { /* private mode: this page only */ }
+  }
+  var askSeen = {};
 
   C.register('table', {
     init: function (el) {

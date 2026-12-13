@@ -292,6 +292,33 @@ func (h *Handler) Roll(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// AllowRetry handles POST /campaigns/:id/homebrew/runs/:run/allow-retry.
+func (h *Handler) AllowRetry(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.AllowRetry(c.Request().Context(), cid, c.Param("run"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// ActionKit handles GET /campaigns/:id/homebrew/actions/:name/kit: what this
+// campaign's game system offers one step.
+func (h *Handler) ActionKit(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.ActionKit(c.Request().Context(), cid, c.Param("name"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
 // AsksPage handles GET /campaigns/:id/homebrew/asks: the viewer's own asks
 // to the Director, where the bell's answers lead.
 func (h *Handler) AsksPage(c *echo.Context) error {

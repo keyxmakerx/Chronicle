@@ -66,7 +66,10 @@
   function saveLine(l) {
     var out = {itemId: l.itemId, mode: l.mode};
     if (l.mode === 'harvest') { out.stat = l.stat || ''; out.yields = (l.yields || [1, 1, 1]).slice(0, 3); } else out.qty = l.qty || 1;
-    if (l.study) { out.study = true; out.studyStat = l.studyStat || ''; out.once = !!l.once; }
+    if (l.study) {
+      out.study = true; out.studyStat = l.studyStat || ''; out.once = !!l.once;
+      if (window.CraftingStudy) window.CraftingStudy.saveBits(l, out);
+    }
     return out;
   }
 
@@ -151,6 +154,7 @@
       if (l.study) {
         h += selectOf('studyStat', i, statOptions('Dice only'), l.studyStat || '', 'Study adds') +
           '<label class="cdp-check"><input type="checkbox" data-f="once" data-i="' + i + '"' + (l.once ? ' checked' : '') + '> One chance: a failed study loses it</label>';
+        if (window.CraftingStudy) h += window.CraftingStudy.fold(l, D.test, 'data-i="' + i + '"');
       }
       h += '<div class="cdp-fold-end">';
       if (open === 'rm:' + i) {
@@ -274,6 +278,12 @@
     }
 
     el.addEventListener('click', function (e) {
+      var sb = e.target.closest('button[data-s]'), CS = window.CraftingStudy;
+      if (sb && el.contains(sb) && CS && D && D.drop) {
+        var sl = D.drop.lines[Number(sb.closest('.cst').getAttribute('data-i'))];
+        if (sl && CS.click(sl, sb, D.test)) { render(); save(); }
+        return;
+      }
       var b = e.target.closest('[data-act]');
       if (!b || !el.contains(b) || !D) return;
       var act = b.getAttribute('data-act'), i = Number(b.getAttribute('data-i')), id = b.getAttribute('data-id') || '';
@@ -336,6 +346,14 @@
 
     el.addEventListener('change', function (e) {
       var t = e.target, f = t.getAttribute && t.getAttribute('data-f');
+      if (t.getAttribute && t.getAttribute('data-s') && window.CraftingStudy && D && D.drop) {
+        var cl = D.drop.lines[Number(t.closest('.cst').getAttribute('data-i'))];
+        if (cl) {
+          if (window.CraftingStudy.change(cl, t)) { render(); focus('[data-s="skill"]'); }
+          save();
+        }
+        return;
+      }
       if (!f || !D || !D.drop) return;
       var i = Number(t.getAttribute('data-i')), l = D.drop.lines[i];
       if (!l) return;
@@ -353,7 +371,12 @@
         l.yields = (l.yields || [1, 1, 1]).slice();
         l.yields[j] = clampQty(t.value, j === 0 ? 1 : 0);
         t.value = l.yields[j];
-      } else if (f === 'study') { l.study = t.checked; if (!l.study) l.once = false; redraw = true; }
+      } else if (f === 'study') {
+        l.study = t.checked;
+        if (!l.study) { l.once = false; ['difficulty', 'skills', 'says', 'retry'].forEach(function (k) { delete l[k]; }); }
+        else if (window.CraftingStudy && !l.difficulty && window.CraftingStudy.startingDifficulty(D.test)) l.difficulty = window.CraftingStudy.startingDifficulty(D.test);
+        redraw = true;
+      }
       else if (f === 'studyStat') l.studyStat = t.value;
       else if (f === 'once') l.once = t.checked;
       if (redraw) { render(); focus('[data-f="' + f + '"][data-i="' + i + '"]'); }

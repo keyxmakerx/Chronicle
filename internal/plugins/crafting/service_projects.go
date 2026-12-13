@@ -1253,6 +1253,19 @@ func (s *service) RespitePressed(ctx context.Context, campaignID string, v Viewe
 	return err
 }
 
+// RespiteSince says whether a respite was logged after a time; a test that
+// may be tried again after a respite asks it.
+func (s *service) RespiteSince(ctx context.Context, campaignID string, since time.Time) (bool, error) {
+	if s.projects.Store == nil {
+		return false, errInternal(fmt.Errorf("respite log is not available"))
+	}
+	last, err := s.projects.Store.LastRespite(ctx, campaignID)
+	if err != nil {
+		return false, errInternal(err)
+	}
+	return last != nil && last.At.After(since), nil
+}
+
 // logRespite logs the respite and turns what is due to go off. warn names
 // a go-off that failed; it never undoes the respite.
 func (s *service) logRespite(ctx context.Context, campaignID string, v Viewer) (n int, warn string, err error) {

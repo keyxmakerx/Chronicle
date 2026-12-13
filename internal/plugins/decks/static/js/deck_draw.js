@@ -11,6 +11,8 @@
  *       waits face down until they turn it.
  *   DeckDraw.arrive({campaignId, card})
  *       the pop-up for a card a Director dealt: one face-down card.
+ *   A Director's ask to draw opens DeckDraw.open with the asked hero; the
+ *   draw-view's "asked" heading stands in for the deck's name.
  *   [data-dkd-screen]  the DM Screen's Card decks section (self-mounting).
  *
  * The server draws every fragment; this file sends the person's moves to the
@@ -355,14 +357,17 @@
    * each move. Moves run one at a time.
    */
   function mountDraw(ctx, o, view) {
-    var phone = ctx.phone, isDir = o.viewer === 'director';
+    // A preview is a Director seeing a player's draw: the player's overlay,
+    // with a pull that moves nothing and a face the server picks as a draw would.
+    var preview = !!o.preview;
+    var phone = ctx.phone, isDir = o.viewer === 'director' && !preview;
     var base = baseOf(o.campaignId), did = o.deckId;
     var tall = view.shape === 'tall';
     var heroes = isDir ? heroesIn() : [];
     var items = [];            // cards held in this visit: { id, turned, up, leaf, label }
     var cur = null, cardEl = null;
     var busy = false, dead = false, again = false, idleP = Promise.resolve();
-    var drewOnce = false, closers = [], timer = 0;
+    var drewOnce = false, closers = [], timer = 0, previews = 0;
 
     // Fan geometry: backs overlap and swing about a pivot well below them.
     var NMAX = phone ? 5 : 7, STEP = phone ? 12.4 : 6.3, RAD = phone ? 300 : 520, BW = 92;
@@ -373,8 +378,9 @@
 
     // ---- the server ----
     var api = {
-      view: function () { return send('GET', base + '/' + enc(did) + '/draw-view').then(jsonOf); },
+      view: function () { return send('GET', base + '/' + enc(did) + '/draw-view' + (preview ? '?preview=1' : '')).then(jsonOf); },
       draw: function () {
+        if (preview) return Promise.resolve('preview-' + (++previews));
         var body = isDir ? { count: 1 } : { heroId: view.heroId || o.heroId, count: 1 };
         return send('POST', base + '/' + enc(did) + '/draw', body).then(jsonOf).then(function (j) {
           var id = (j && j.copyIds && j.copyIds[0]) || (j && j.copyId);
@@ -383,6 +389,7 @@
         });
       },
       face: function (id) {
+        if (preview) return send('GET', base + '/' + enc(did) + '/preview-face' + (o.previewCard ? '?card=' + enc(o.previewCard) : '')).then(textOf);
         if (isDir) return send('GET', base + '/' + enc(did) + '/copies/' + enc(id) + '/face').then(textOf);
         return send('POST', base + '/hand/' + enc(did) + '/copies/' + enc(id) + '/turn?size=open').then(textOf);
       },
@@ -525,6 +532,7 @@
     function hintBase() {
       var shown = targetN(), s = 'Shuffled: every back is the same draw. Pull one.';
       if (view.pile > shown) s += ' ' + shown + ' of ' + view.pile + ' shown.';
+      if (view.asked) s += ' Close this to draw later from your Hand.';
       // The count is said once: "Draw another · 2 left" carries it whenever that word shows.
       if (!isDir && view.drawsLeft != null && !$('[data-dko-another]', acts)) s += ' ' + (view.drawsLeft === 1 ? '1 draw left' : view.drawsLeft + ' draws left') + '.';
       return s;
@@ -673,7 +681,9 @@
       if (phase === 'down') {
         list.push(btn('Turn it over', 'dkd-word', function () { turnIt(); }, { 'data-dko-turn': '' }));
       } else if (phase === 'up') {
-        if (isDir) {
+        if (preview) {
+          list.push(btn('Done', 'btn-primary dkd-btn', function () { ctx.close(); }, { 'data-dko-primary': '' }));
+        } else if (isDir) {
           list.push(btn('Show the table', 'btn-primary dkd-btn', function () { leave('show'); }, { 'data-dko-primary': '' }));
           list.push(btn('Deal to…', 'dkd-btn dkd-btn-quiet', function (e) { openDeal(e.currentTarget); }, { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-dko-deal': '' }));
           list.push(btn('Put it back', 'dkd-btn dkd-btn-quiet', function () { putBack(); }, { 'data-dko-putback': '' }));
@@ -694,7 +704,7 @@
     function stateLine() {
       if (!cur) { setLine(''); return; }
       if (!cur.turned) { setLine('Face down. Turn it over to read it.'); return; }
-      setLine(isDir ? 'Drawn. Only ' + gmPlural() + ' can see it.' : 'In your hand.');
+      setLine(preview ? 'A preview. Nothing was drawn, and the card stays in the pile.' : isDir ? 'Drawn. Only ' + gmPlural() + ' can see it.' : 'In your hand.');
     }
 
     // ---- sequences: one at a time ----
@@ -862,7 +872,7 @@
       });
     }
 
-    function subLine() { return view.sub; }
+    function subLine() { return view.asked ? view.asked.sub : view.sub; }
 
     function dropCurrent(thenLine, actionP, how) {
       var it = cur, w = cardEl;
@@ -1074,10 +1084,10 @@
     var from = o.from;
     current = {};
     if (from && C.working) C.working(from, true);
-    return send('GET', baseOf(o.campaignId) + '/' + enc(o.deckId) + '/draw-view').then(jsonOf).then(function (view) {
+    return send('GET', baseOf(o.campaignId) + '/' + enc(o.deckId) + '/draw-view' + (o.preview ? '?preview=1' : '')).then(jsonOf).then(function (view) {
       if (from && C.working) C.working(from, false);
       current = shell({
-        title: view.name, sub: view.sub, from: from, onClose: o.onClose,
+        title: view.asked ? view.asked.title : view.name, sub: view.asked ? view.asked.sub : view.sub, from: from, onClose: o.onClose,
         mount: function (c) { return mountDraw(c, o, view); }
       });
       return current;
@@ -1348,6 +1358,37 @@
       });
     }
 
+    // ---- Asking a player to draw on their own screen ----
+    function askTo(node, hero, b) {
+      var id = deckId(node);
+      setErr(id, '');
+      b.disabled = true;
+      send('POST', base + '/' + enc(id) + '/ask', { heroId: hero }).then(function () {
+        return resync();
+      }, function (e) {
+        b.disabled = false;
+        setErr(id, e.offline ? OFFLINE : e.words);
+      });
+    }
+    function takeBack(node, user, b) {
+      var id = deckId(node);
+      setErr(id, '');
+      b.disabled = true;
+      send('DELETE', base + '/' + enc(id) + '/ask/' + enc(user)).then(function () {
+        return resync();
+      }, function (e) {
+        setErr(id, e.offline ? OFFLINE : e.words);
+        return resync();
+      });
+    }
+    root.addEventListener('change', function (e) {
+      var t = e.target, node = nodeOf(t);
+      if (!node || !t.hasAttribute || !t.hasAttribute('data-dkd-askpick') || !t.value) return;
+      var hero = t.value;
+      t.value = '';
+      askTo(node, hero, t);
+    });
+
     // ---- A drawn card's menu ----
     function closeMenu(now) {
       if (!menu) return;
@@ -1459,6 +1500,8 @@
       var b, node = nodeOf(t);
       if ((b = t.closest('[data-dkd-row]')) && node) { toggleRow(node); return; }
       if ((b = t.closest('[data-dkd-quick]')) && node) { quick(node, b); return; }
+      if ((b = t.closest('[data-dkd-ask]')) && node) { askTo(node, b.getAttribute('data-dkd-ask'), b); return; }
+      if ((b = t.closest('[data-dkd-takeback]')) && node) { takeBack(node, b.getAttribute('data-dkd-takeback'), b); return; }
       if ((b = t.closest('[data-dkd-draw]')) && node) {
         closeMenu(true);
         setErr(deckId(node), '');

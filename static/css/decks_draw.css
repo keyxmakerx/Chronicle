@@ -215,3 +215,8 @@ html[data-motion="off"] .dkd-word, html[data-motion="off"] .dkd-btn-quiet, html[
 .dko-arrive .dkd-btn, .dko-arrive .dkd-word { min-height: 44px; }
 .dkd-ov[data-arrive] .dkd-panel { width: min(420px, calc(100% - 32px)); height: auto; max-height: calc(100% - 32px); }
 .dkd-ov[data-arrive][data-phone] .dkd-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: calc(100% - var(--dkd-top, 56px)); }
+/* Ask a player to draw: a quiet pick in the row's actions, and a line per open ask. */
+.dkd-askpick { min-height: 36px; padding: 0 6px; border: 0; border-radius: var(--shape-r-ctl, 8px); background: none; color: var(--color-accent-link, var(--color-accent)); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; max-width: 100%; }
+.dkd-askpick:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.dkd-deck > .dkd-asked { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 0 8px 6px; }
+.dkd-asked .dkd-word { min-height: 28px; padding: 0 6px; }

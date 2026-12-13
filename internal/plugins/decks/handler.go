@@ -326,3 +326,34 @@ func (h *Handler) EffectFields(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, out)
 }
+
+// AskToDraw handles POST /campaigns/:id/decks/:did/ask: the Director asks one
+// player to draw a card on their own screen.
+func (h *Handler) AskToDraw(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	var in AskDrawInput
+	if err := bind(c, &in, true); err != nil {
+		return err
+	}
+	out, err := h.svc.AskToDraw(c.Request().Context(), cid, c.Param("did"), v, in)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// TakeBackAsk handles DELETE /campaigns/:id/decks/:did/ask/:uid.
+func (h *Handler) TakeBackAsk(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.TakeBackAsk(c.Request().Context(), cid, c.Param("did"), v, c.Param("uid"))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}

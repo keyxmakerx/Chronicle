@@ -76,6 +76,8 @@ type HandDraw struct {
 	// goes into the invited hero's hand and spends no draw, so the count of draws
 	// left is not shown.
 	Invited bool
+	// Asked says the invitation is the Director's ask to draw.
+	Asked bool
 }
 
 // HandView is everything the Hand leaf draws.
@@ -181,7 +183,7 @@ func (s *service) Hand(ctx context.Context, campaignID string, v Viewer) (*HandV
 		switch {
 		case len(invited) > 0:
 			out.Draws = append(out.Draws, HandDraw{DeckID: d.ID, DeckName: d.Name, Look: pd.Look, Pile: pd.Pile, Kinds: pd.Kinds,
-				CanDraw: true, Heroes: invited, Invited: true})
+				CanDraw: true, Heroes: invited, Invited: true, Asked: pd.Asked})
 		case pd.DrawsOpen:
 			out.Draws = append(out.Draws, HandDraw{DeckID: d.ID, DeckName: d.Name, Look: pd.Look, Pile: pd.Pile, Kinds: pd.Kinds,
 				DrawsLeft: pd.DrawsLeft, CanDraw: pd.CanDraw, Heroes: owned})

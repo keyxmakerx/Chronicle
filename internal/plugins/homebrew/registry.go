@@ -225,6 +225,17 @@ type ActionDef struct {
 	// Needs, for a Gate, checks the step's args against the values the
 	// rule's When carries, at save time and again on a "Yes, and…" change.
 	Needs func(args json.RawMessage, carries []Carried) error
+	// Inner, when set, says the step's args hold lists of further steps (a
+	// test's steps per result). The service checks, shares and runs them
+	// through this same registry, so every action works inside one.
+	Inner *Inner
+	// Gives names the values the step adds to what the rest of its rule
+	// carries once it has stopped and been answered (a test's outcome), so
+	// an "Only if…" after it, or inside its lists, may test them.
+	Gives []Carried
+	// Kit, when set, tells the Workshop's inspector what this campaign's
+	// game system offers the step (characteristics, difficulties, results).
+	Kit func(ctx context.Context, campaignID string) (any, error)
 }
 
 // PlayerRoll is how a "rolls first" step's owner makes its roll. Both run as
@@ -237,6 +248,13 @@ type PlayerRoll struct {
 	// rolls, and says what it came to. The homebrew service judges it
 	// against the target; nothing a client sends is a result.
 	Roll func(ctx context.Context, campaignID string, a Act) (Rolled, error)
+	// Judge, when set, replaces the target: the owner reads the roll against
+	// its own rules and says which steps run (a test's result). The roll is
+	// still made by Roll on the server, never by the client.
+	Judge func(ctx context.Context, campaignID string, a Act, got Rolled) (Verdict, error)
+	// Admit, when set, is asked before a run stops for the roll: a non-empty
+	// answer says why this player may not roll it now, in words they read.
+	Admit func(ctx context.Context, campaignID string, a Act) (string, error)
 }
 
 // RollOffer is a roll as a player is offered it: "Might", "2d10+2", 12.
@@ -244,6 +262,8 @@ type RollOffer struct {
 	Label   string `json:"label,omitempty"`
 	Formula string `json:"formula"`
 	Target  int    `json:"target"`
+	// Test marks a roll that is judged as a test, with no single target.
+	Test bool `json:"test,omitempty"`
 }
 
 // Rolled is a roll the owner made, with the target it was made against.
@@ -251,6 +271,9 @@ type Rolled struct {
 	RollOffer
 	Total  int    `json:"total"`
 	RollID string `json:"rollId,omitempty"`
+	// Natural is the dice alone, before any modifier; a Judge that reads it
+	// (a critical total) gets it here.
+	Natural int `json:"natural,omitempty"`
 }
 
 // Act is one action a rule is carrying out.
@@ -274,6 +297,9 @@ type Act struct {
 	RecipeName string
 	Event      string
 	Payload    json.RawMessage
+	// Path is the step's place in the recipe (Do.Path), for a step that
+	// has to tell itself apart from an identical one elsewhere.
+	Path string
 }
 
 // Preview says how the Workshop's live preview acts out an event or action
@@ -543,6 +569,9 @@ func (r *Registry) RegisterAction(a ActionDef) error {
 	if a.Gate != nil && (a.Needs == nil || a.Asks || a.Rolls != nil || a.ClientRun || a.Run != nil || a.Waits || a.Preview != nil || len(a.PartKinds) > 0) {
 		return fmt.Errorf("homebrew: action %q is a test, so it needs Needs and takes no part and can't ask, roll, run, wait or preview", a.Name)
 	}
+	if a.Inner != nil && (a.Inner.Read == nil || a.Inner.Write == nil) {
+		return fmt.Errorf("homebrew: action %q has inner steps without both Read and Write", a.Name)
+	}
 	if a.Rolls != nil && (a.Rolls.Offer == nil || a.Rolls.Roll == nil) {
 		return fmt.Errorf("homebrew: action %q has a player roll without both Offer and Roll", a.Name)
 	}
@@ -698,8 +727,14 @@ type CatalogEntry struct {
 	Asks bool `json:"asks,omitempty"`
 	// Rolls is set on an action a player rolls for, so the editor can say
 	// the rule stops there for the player's roll.
-	Rolls  bool    `json:"rolls,omitempty"`
-	Fields []Field `json:"fields,omitempty"`
+	Rolls bool `json:"rolls,omitempty"`
+	// Inner says the step holds lists of further steps; Gives is what it
+	// adds to what the steps after it, and inside it, carry; Kit says the
+	// editor may ask for the step's per-campaign options.
+	Inner  bool      `json:"inner,omitempty"`
+	Gives  []Carried `json:"gives,omitempty"`
+	Kit    bool      `json:"kit,omitempty"`
+	Fields []Field   `json:"fields,omitempty"`
 	// PressArg is an event's PressArg, so the Workshop can name the drawer
 	// button a When stands for.
 	PressArg string `json:"pressArg,omitempty"`
@@ -734,7 +769,7 @@ func (r *Registry) Catalog() Catalog {
 		c.Events = append(c.Events, ce)
 	}
 	for _, a := range r.actions {
-		ce := CatalogEntry{Name: a.Name, Label: a.Label, PartKinds: a.PartKinds, ClientRun: a.ClientRun, Waits: a.Waits, Asks: a.Asks, Rolls: a.Rolls != nil, Fields: a.Fields, Says: a.Says, Gate: a.Gate != nil}
+		ce := CatalogEntry{Name: a.Name, Label: a.Label, PartKinds: a.PartKinds, ClientRun: a.ClientRun, Waits: a.Waits, Asks: a.Asks, Rolls: a.Rolls != nil, Inner: a.Inner != nil, Gives: a.Gives, Kit: a.Kit != nil, Fields: a.Fields, Says: a.Says, Gate: a.Gate != nil}
 		if a.Preview != nil {
 			ce.Preview = a.Preview
 		}

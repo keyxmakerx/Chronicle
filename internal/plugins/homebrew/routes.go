@@ -50,6 +50,8 @@ func homebrewRoutes(add func(method, path string, fn echo.HandlerFunc), h *Handl
 	add(http.MethodPost, "/runs/:run/run", h.RunHeld)
 	add(http.MethodPost, "/runs/:run/dismiss", h.Dismiss)
 	add(http.MethodPost, "/runs/:run/answer", h.Answer)
+	add(http.MethodPost, "/runs/:run/allow-retry", h.AllowRetry)
+	add(http.MethodGet, "/actions/:name/kit", h.ActionKit)
 	// Undo and the hero's recent changes are for a Director and, within the
 	// service's own check, the person whose move set the run off.
 	add(http.MethodPost, "/runs/:run/undo", h.Undo)

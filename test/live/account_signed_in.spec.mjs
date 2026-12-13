@@ -12,7 +12,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, done, picture } from './_live.mjs';
+import { person, done, picture, answerAsk } from './_live.mjs';
 
 after(done);
 
@@ -55,11 +55,8 @@ test('a second browser is listed, can be signed out, and sign out everywhere end
   // Sign out everywhere: a third browser goes too, and this one lands on sign-in.
   const third = await person({ email: desk.email, password: desk.password, register: false });
   await desk.go('/account');
-  desk.page.once('dialog', (d) => d.accept());
-  await Promise.all([
-    desk.page.waitForURL(/\/login/),
-    desk.page.getByRole('button', { name: 'Sign out everywhere' }).click(),
-  ]);
+  await desk.page.getByRole('button', { name: 'Sign out everywhere' }).click();
+  await Promise.all([desk.page.waitForURL(/\/login/), answerAsk(desk.page).catch(() => {})]);
   await third.go('/account');
   assert.match(third.page.url(), /\/login/, 'every other browser is signed out too');
   desk.assertClean();

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/aiexport"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/importer"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/importer/htmlconv"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -36,12 +38,14 @@ type NoteKind struct {
 	// Access is the owner's switches for shared notes; nil keeps the AI to
 	// the operator's own.
 	Access NoteAccessAPI
+	// Nights tells game night entries apart; nil leaves `night` unusable.
+	Nights NoteNightsAPI
 }
 
 func (NoteKind) Name() string  { return "note" }
 func (NoteKind) Label() string { return "Note" }
 func (NoteKind) Doc() string {
-	return "One of my own notes, matched by `name` (its title). Without `page` it is a Journal note, my game night entries among them; with `page: <page name>` it is my jot on that page. Notes other members shared with me can be read with a lookup; one a co-DM or Scribe wrote can be updated (title and text only) when the `notes` lookup says so, naming its writer with `by`. Optional `share`: `private` (default), `gm` or `party`; `rename_to`. The body is the note; write `@[Page Name]` or `@[Page Name|words]` in it to link a page.\n\n```\n---\nkind: note\nname: Who poisoned the duke?\npage: Duke Varrin\n---\nThe cook had the means. Check the cellar key.\n```"
+	return "One of my own notes, matched by `name` (its title). Without `page` it is a Journal note, my game night entries among them; with `page: <page name>` it is my jot on that page. Notes other members shared with me can be read with a lookup; one a co-DM or Scribe wrote can be updated (title and text only) when the `notes` lookup says so, naming its writer with `by`. Chronicle makes my game night entry for each night itself, in my Game nights folder: to write in it, give `night: <date>` (YYYY-MM-DD) and the text goes into that entry, even on `action: create`; a create whose `name` matches an entry goes into it too, never beside it. When an entry and another note share a title, `night: <date>` picks the entry and `night: none` the other note. Optional `share`: `private` (default), `gm` or `party`; `rename_to`. The body is the note; write `@[Page Name]` or `@[Page Name|words]` in it to link a page.\n\n```\n---\nkind: note\nname: Who poisoned the duke?\npage: Duke Varrin\n---\nThe cook had the means. Check the cellar key.\n```"
 }
 
 // ownNotes is the operator's own, non-folder notes. Shared-with-me notes
@@ -72,28 +76,137 @@ func (k NoteKind) pageID(ctx context.Context, campaignID string, r Record) (*str
 	return &e.ID, nil
 }
 
-// find matches by title and place (a jot's page, or the Journal).
-func (k NoteKind) find(ctx context.Context, campaignID string, a Actor, r Record) (*notes.Note, *string, error) {
+// NoteNightsAPI says which of the operator's notes are game night entries.
+// Chronicle makes one entry per member per night, titled like "Game night,
+// Sat 12 Dec", so a note block that reuses that title has to land in the
+// entry instead of beside it.
+type NoteNightsAPI interface {
+	// NightEntries maps each of v's game night entry ids to its night's
+	// date (YYYY-MM-DD), first making the entries that are due, as opening
+	// the Journal does.
+	NightEntries(ctx context.Context, campaignID string, v permissions.Viewer) (map[string]string, error)
+}
+
+// nightNone in `night` picks a same-titled note that is not a game night
+// entry, the only way to address the loose twin of an entry.
+const nightNone = "none"
+
+// noteTarget is the note a block addresses: hit, the jot's page, and the
+// night's date when hit is a game night entry.
+type noteTarget struct {
+	hit   *notes.Note
+	page  *string
+	night string
+}
+
+func (k NoteKind) nightEntries(ctx context.Context, campaignID string, a Actor) (map[string]string, error) {
+	if k.Nights == nil {
+		return map[string]string{}, nil
+	}
+	m, err := k.Nights.NightEntries(ctx, campaignID, a.Viewer())
+	if err != nil {
+		return nil, apperror.NewBadRequest("could not read your game night entries")
+	}
+	return m, nil
+}
+
+// find matches by title and place (a jot's page, or the Journal), or by
+// `night`: a date picks that night's game night entry, `none` the
+// same-titled note that is not one.
+func (k NoteKind) find(ctx context.Context, campaignID string, a Actor, r Record) (noteTarget, error) {
+	var t noteTarget
 	page, err := k.pageID(ctx, campaignID, r)
 	if err != nil {
-		return nil, nil, err
+		return t, err
 	}
+	t.page = page
 	own, err := k.ownNotes(ctx, campaignID, a)
 	if err != nil {
-		return nil, page, err
+		return t, err
 	}
-	var hit *notes.Note
+	var entries map[string]string
+	if page == nil {
+		if entries, err = k.nightEntries(ctx, campaignID, a); err != nil {
+			return t, err
+		}
+	}
+	night := strings.ToLower(strings.TrimSpace(r.Str("night")))
+	switch {
+	case night == "":
+	case page != nil:
+		return t, badRequestf("`night` names a Journal entry; leave out `page`")
+	case k.Nights == nil:
+		return t, badRequestf("game night entries can't be named on this server")
+	case night == nightNone:
+		if r.Name == "" {
+			return t, badRequestf("`night: none` needs the note's `name`")
+		}
+		for i := range own {
+			n := &own[i]
+			if n.EntityID != nil || entries[n.ID] != "" || !sameName(n.Title, r.Name) {
+				continue
+			}
+			if t.hit != nil {
+				return t, badRequestf("you have more than one note called %s that is not a game night entry", quote(r.Name))
+			}
+			t.hit = n
+		}
+		return t, nil
+	default:
+		if !isDate(night) {
+			return t, badRequestf("night: %q is not a date like 2026-12-12, or none", r.Str("night"))
+		}
+		var cands []*notes.Note
+		for i := range own {
+			if entries[own[i].ID] == night && own[i].EntityID == nil {
+				cands = append(cands, &own[i])
+			}
+		}
+		if len(cands) > 1 && r.Name != "" {
+			var named []*notes.Note
+			for _, n := range cands {
+				if sameName(n.Title, r.Name) {
+					named = append(named, n)
+				}
+			}
+			cands = named
+		}
+		switch len(cands) {
+		case 0:
+			return t, badRequestf("you have no game night entry for %s; the game nights lookup lists the nights", night)
+		case 1:
+			t.hit, t.night = cands[0], night
+			return t, nil
+		}
+		return t, badRequestf("more than one game night entry is on %s; give the entry's title in `name`", night)
+	}
+	var same []*notes.Note
 	for i := range own {
 		n := &own[i]
 		samePlace := (page == nil && n.EntityID == nil) || (page != nil && n.EntityID != nil && *n.EntityID == *page)
 		if samePlace && sameName(n.Title, r.Name) {
-			if hit != nil {
-				return nil, page, badRequestf("you have more than one note called %s there", quote(r.Name))
-			}
-			hit = n
+			same = append(same, n)
 		}
 	}
-	return hit, page, nil
+	switch len(same) {
+	case 0:
+		return t, nil
+	case 1:
+		t.hit, t.night = same[0], entries[same[0].ID]
+		return t, nil
+	}
+	for _, n := range same {
+		if d := entries[n.ID]; d != "" {
+			return t, badRequestf("you have more than one note called %s there; add `night: %s` for your game night entry, or `night: none` for the other one", quote(r.Name), d)
+		}
+	}
+	return t, badRequestf("you have more than one note called %s there", quote(r.Name))
+}
+
+// isDate reports whether s is a YYYY-MM-DD day.
+func isDate(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
 }
 
 // sharedHit is a note another member wrote and shared with the operator,
@@ -171,25 +284,42 @@ func where(r Record) string {
 }
 
 func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record) Plan {
-	if r.Name == "" {
+	night := strings.ToLower(strings.TrimSpace(r.Str("night")))
+	if r.Name == "" && (night == "" || night == nightNone) {
 		return Plan{Error: "a note needs a name (its title)"}
 	}
 	if s := r.Str("share"); s != "" && s != "private" && s != "gm" && s != "party" {
 		return Plan{Error: "share must be private, gm or party"}
 	}
-	hit, page, err := k.find(ctx, campaignID, a, r)
+	if night != "" && r.Str("by") != "" {
+		return Plan{Error: "`night` names your own entry; leave out `by`"}
+	}
+	t, err := k.find(ctx, campaignID, a, r)
 	if err != nil {
 		return Plan{Error: planError(err)}
 	}
+	hit, page := t.hit, t.page
 	switch r.Action {
 	case ActionCreate:
+		if night == nightNone {
+			return Plan{Error: "`night: none` picks a note that already exists; leave it out to add a note"}
+		}
+		if t.night != "" {
+			// A twin of the night's entry helps nobody: the text goes in
+			// the entry, which keeps its folder and its place on the night.
+			p := Plan{Summary: "goes into your game night entry for " + t.night + " (" + quote(hit.Title) + "), not a second note" + entryChanges(r)}
+			if hasText(hit) && strings.TrimSpace(r.Body) != "" {
+				p.Warnings = append(p.Warnings, "That entry already has text; this replaces it")
+			}
+			return p
+		}
 		p := Plan{Summary: "in " + where(r)}
 		if hit != nil {
 			p.Warnings = append(p.Warnings, "You already have a note with this title there; this adds another")
 		}
 		return p
 	case ActionUpdate:
-		if hit == nil || r.Str("by") != "" {
+		if night == "" && (hit == nil || r.Str("by") != "") {
 			if sh, err := k.findShared(ctx, campaignID, a, r, page); err != nil {
 				return Plan{Error: planError(err)}
 			} else if sh != nil {
@@ -199,18 +329,48 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 		if hit == nil || r.Str("by") != "" {
 			return Plan{Error: "you have no note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ")}
 		}
+		if t.night != "" {
+			return Plan{Summary: "changes your game night entry for " + t.night + " (" + quote(hit.Title) + ")"}
+		}
 		return Plan{Summary: "changes it in " + where(r)}
 	default:
 		// `by` names someone else's note, so it never removes the operator's
 		// own note with the same title.
-		if hit == nil || r.Str("by") != "" {
+		if night == "" && (hit == nil || r.Str("by") != "") {
 			if sh, err := k.findShared(ctx, campaignID, a, r, page); err == nil && sh != nil {
 				return k.sharedPlan(ctx, campaignID, r, sh)
 			}
+		}
+		if hit == nil || r.Str("by") != "" {
 			return Plan{Error: "you have no note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ")}
+		}
+		if t.night != "" {
+			return Plan{Summary: "removes your game night entry for " + t.night + " (" + quote(hit.Title) + ")"}
 		}
 		return Plan{Summary: "removes it from " + where(r)}
 	}
+}
+
+// entryChanges names what a create landing in an entry changes besides its
+// text, so the review row says it.
+func entryChanges(r Record) string {
+	out := ""
+	if s := r.Str("rename_to"); s != "" {
+		out += "; renames it to " + quote(s)
+	}
+	if s := r.Str("share"); s != "" {
+		out += "; shares it as " + s
+	}
+	return out
+}
+
+// hasText reports whether a stored note has any words in it.
+func hasText(n *notes.Note) bool {
+	if n == nil || n.EntryHTML == nil {
+		return false
+	}
+	body, _ := aiexport.RenderNoteText(notes.Note{EntryHTML: n.EntryHTML})
+	return strings.TrimSpace(body) != ""
 }
 
 // entry converts the body to the editor's stored pair (ProseMirror JSON +
@@ -231,16 +391,17 @@ func (k NoteKind) Apply(ctx context.Context, campaignID string, a Actor, r Recor
 	if p := k.Plan(ctx, campaignID, a, r); p.Error != "" {
 		return apperror.NewBadRequest(p.Error)
 	}
-	hit, page, err := k.find(ctx, campaignID, a, r)
+	t, err := k.find(ctx, campaignID, a, r)
 	if err != nil {
 		return err
 	}
+	hit, page := t.hit, t.page
 	j, h, err := entry(r.Body, linksOf(r))
 	if err != nil {
 		return err
 	}
 	vis := notes.Visibility(r.Str("share"))
-	if r.Action == ActionCreate {
+	if r.Action == ActionCreate && t.night == "" {
 		n, err := k.Svc.Create(ctx, campaignID, a.Viewer(), notes.CreateNoteRequest{
 			EntityID: page, Title: r.Name, Content: []notes.Block{}, Visibility: vis,
 		})
@@ -253,7 +414,7 @@ func (k NoteKind) Apply(ctx context.Context, campaignID string, a Actor, r Recor
 		_, err = k.Svc.Update(ctx, n.ID, a.Viewer(), notes.UpdateNoteRequest{Entry: j, EntryHTML: h})
 		return err
 	}
-	if r.Action == ActionUpdate && (hit == nil || r.Str("by") != "") {
+	if r.Action == ActionUpdate && r.Str("night") == "" && (hit == nil || r.Str("by") != "") {
 		return k.applyShared(ctx, campaignID, a, r, page, j, h)
 	}
 	// Re-read the stored note: ownership is checked on what is saved, not

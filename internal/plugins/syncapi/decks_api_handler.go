@@ -32,6 +32,11 @@ type DecksSyncService interface {
 	Screen(ctx context.Context, campaignID string, v BoardViewer) (any, error)
 	Draw(ctx context.Context, campaignID, deckID string, v BoardViewer, heroID string, count int) (any, error)
 	Act(ctx context.Context, campaignID string, v BoardViewer, m DeckMove) (any, error)
+	// Ask asks the player of a hero to draw one card on their own screen,
+	// optionally choosing the card that comes up; TakeBackAsk withdraws it.
+	// Both are the Director's alone.
+	Ask(ctx context.Context, campaignID, deckID string, v BoardViewer, heroID, cardID string) (any, error)
+	TakeBackAsk(ctx context.Context, campaignID, deckID string, v BoardViewer, userID string) (any, error)
 }
 
 // playerVerbs are the moves the module may make as a player. The decks
@@ -165,6 +170,60 @@ func (h *DecksAPIHandler) Act(c *echo.Context) error {
 	out, err := h.svc.Act(c.Request().Context(), c.Param("id"), v, DeckMove{
 		DeckID: c.Param("deckID"), CopyID: c.Param("copyID"), Verb: verb, To: body.To, HeroID: body.HeroID,
 	})
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+type deckAskBody struct {
+	HeroID string `json:"heroId"`
+	CardID string `json:"cardId"`
+}
+
+// directorOnly resolves the key's own user for a Director's move. Like the
+// screen, it never takes ?user=: an ask is never made on a player's behalf.
+func (h *DecksAPIHandler) directorOnly(c *echo.Context) (BoardViewer, error) {
+	if c.QueryParam("user") != "" {
+		return BoardViewer{}, apperror.NewBadRequest("an ask to draw is made as the key's own user")
+	}
+	v, err := h.viewer(c)
+	if err != nil {
+		return BoardViewer{}, err
+	}
+	if !v.Director {
+		return BoardViewer{}, apperror.NewNotFound("page not found")
+	}
+	return v, nil
+}
+
+// Ask asks a hero's player to draw one card on their own screen; the player
+// answers with the usual draw.
+// POST /api/v1/campaigns/:id/decks/:deckID/ask {"heroId","cardId"}
+func (h *DecksAPIHandler) Ask(c *echo.Context) error {
+	v, err := h.directorOnly(c)
+	if err != nil {
+		return err
+	}
+	var body deckAskBody
+	if err := c.Bind(&body); err != nil {
+		return apperror.NewBadRequest("invalid request body")
+	}
+	out, err := h.svc.Ask(c.Request().Context(), c.Param("id"), c.Param("deckID"), v, body.HeroID, body.CardID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// TakeBackAsk withdraws the ask to one player.
+// DELETE /api/v1/campaigns/:id/decks/:deckID/ask/:userID
+func (h *DecksAPIHandler) TakeBackAsk(c *echo.Context) error {
+	v, err := h.directorOnly(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.TakeBackAsk(c.Request().Context(), c.Param("id"), c.Param("deckID"), v, c.Param("userID"))
 	if err != nil {
 		return err
 	}

@@ -169,10 +169,11 @@ func (s *sqlRunStore) FinishRun(ctx context.Context, r Run, from string) (bool, 
 	if err != nil {
 		return false, fmt.Errorf("encode run undo: %w", err)
 	}
+	// The payload too: a test adds its outcome to what the run carries.
 	res, err := s.db.ExecContext(ctx, `UPDATE homebrew_runs SET status = ?, outcome = ?, done_by = ?, done_at = ?,
-		rule_json = ?, ask_at = ?, answer = ?, wait_for = ?, undo_json = ?
+		rule_json = ?, ask_at = ?, answer = ?, wait_for = ?, undo_json = ?, payload = ?
 		WHERE campaign_id = ? AND id = ? AND status = ?`,
-		r.Status, lines, nullable(r.DoneBy), r.DoneAt, string(rule), askAt(r), answer, nullable(r.WaitFor), undo, r.CampaignID, r.ID, from)
+		r.Status, lines, nullable(r.DoneBy), r.DoneAt, string(rule), askAt(r), answer, nullable(r.WaitFor), undo, nullable(string(r.Payload)), r.CampaignID, r.ID, from)
 	if err != nil {
 		return false, fmt.Errorf("finish run: %w", err)
 	}

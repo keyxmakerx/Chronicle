@@ -252,6 +252,17 @@ func (s *service) Draw(ctx context.Context, campaignID, deckID string, v Viewer,
 			}
 			plan.Restrict, plan.Allowed = true, allowed
 			plan.Moment = &MomentClaim{ID: invite.ID, From: []string{MomentInvited}, To: MomentDrawn, By: v.UserID, InvitedUserID: v.UserID}
+		} else if ask, asked := r.openAsk(d, in.HeroID); asked {
+			if in.Count > 1 || in.Count < 0 {
+				return nil, errInvalid("you draw one card at a time")
+			}
+			// An asked draw needs no grant and spends no draw, whatever the deck's
+			// rule; it pulls what any player's draw may, so the Director's next
+			// card comes up and a card with a hidden test never does.
+			if allowed := s.eligibleForPlayer(ctx, campaignID, d, cards, v); allowed != nil {
+				plan.Restrict, plan.Allowed = true, allowed
+			}
+			plan.AskID = ask.ID
 		} else {
 			p, ok, err := r.chosen(d)
 			if err != nil {
@@ -287,6 +298,9 @@ func (s *service) Draw(ctx context.Context, campaignID, deckID string, v Viewer,
 	}
 	got, err := s.repo.Draw(ctx, plan)
 	if err != nil {
+		if errors.Is(err, errAskGone) {
+			return nil, errConflictMsg("That ask to draw was taken back, or you already drew for it.")
+		}
 		if !v.Director && (errors.Is(err, errNoneFit) || errors.Is(err, errMomentGone)) {
 			// Nothing a player may pull is the same answer as an empty pile that
 			// does not reshuffle, so the reply cannot say a hidden test is why. An

@@ -36,10 +36,13 @@ type JournalNote struct {
 	// custom, or for a Player Note dm_only, dm_scribe or everyone.
 	Audience string
 	// Night names the game night this is an entry for, "" when it is not one.
-	Night    string
-	Archived bool
-	Updated  time.Time
-	Body     *string // sanitized HTML
+	Night string
+	// NightDate is that night's date (YYYY-MM-DD), so a lookup can pick an
+	// entry from a note that shares its title.
+	NightDate string
+	Archived  bool
+	Updated   time.Time
+	Body      *string // sanitized HTML
 }
 
 var audienceWords = map[string]string{
@@ -187,16 +190,30 @@ func (run *lookupRun) notes() (LookupAnswer, error) {
 func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 	name := firstNonEmpty(r.Name, r.Str("title"))
 	ans := LookupAnswer{Chip: "Note · " + oneLine(name, 60)}
-	if name == "" {
-		return ans, badRequestf("give the note's `name` (its title)")
+	if name == "" && (r.Str("night") == "" || strings.EqualFold(strings.TrimSpace(r.Str("night")), nightNone)) {
+		return ans, badRequestf("give the note's `name` (its title), or `night` with a game night's date")
 	}
 	all, err := run.journal()
 	if err != nil {
 		return ans, err
 	}
 	page, by := r.Str("page"), r.Str("by")
+	night := strings.ToLower(strings.TrimSpace(r.Str("night")))
 	var hits []JournalNote
 	for _, n := range all {
+		switch {
+		case night == nightNone:
+			if n.NightDate != "" {
+				continue
+			}
+		case night != "":
+			// A date picks the night's entry whatever its title now is.
+			if n.NightDate != night || n.AuthorID != run.a.UserID {
+				continue
+			}
+			hits = append(hits, n)
+			continue
+		}
 		if !sameName(n.Title, name) {
 			continue
 		}
@@ -209,6 +226,8 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 		hits = append(hits, n)
 	}
 	switch {
+	case len(hits) == 0 && night != "" && night != nightNone:
+		return ans, badRequestf("you have no game night entry for %s", night)
 	case len(hits) == 0:
 		return ans, badRequestf("no note called %s that you can read", quote(name))
 	case len(hits) > 1:
@@ -241,7 +260,7 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 		b.WriteString("My Player Note: change it with a `player-note` block naming its page.\n\n")
 	}
 	if len(hits) > 1 {
-		fmt.Fprintf(&b, "(%d notes have this title; this is the first. Add `page` or `by` to pick another.)\n\n", len(hits))
+		fmt.Fprintf(&b, "(%d notes have this title; this is the first. Add `page`, `by` or `night` (a game night's date, or none) to pick another.)\n\n", len(hits))
 	}
 	if strings.TrimSpace(body) == "" {
 		body = "_(empty)_"

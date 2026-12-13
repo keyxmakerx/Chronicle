@@ -59,7 +59,23 @@ templ screenDeck(d ScreenDeck) {
 		<div class="dkd-acts" id={ "dkd-acts-" + d.ID } data-dkd-acts hidden>
 			<button type="button" class="btn-primary dkd-btn" data-dkd-draw>Draw</button>
 			<button type="button" class="dkd-btn dkd-btn-quiet" data-dkd-quick>Quick draw</button>
+			if len(d.Asked) == 0 && len(d.Ask) == 1 && d.Kind == KindHero {
+				<button type="button" class="dkd-word" data-dkd-ask={ d.Ask[0].HeroID }>Ask { d.Ask[0].Who } to draw</button>
+			} else if d.Kind != KindHero && len(d.Ask) > 0 {
+				<select class="dkd-askpick" data-dkd-askpick aria-label={ "Ask a player to draw from " + d.Name }>
+					<option value="">Ask a player to draw…</option>
+					for _, c := range d.Ask {
+						<option value={ c.HeroID }>{ c.Who } ({ c.Hero })</option>
+					}
+				</select>
+			}
 		</div>
+		for _, a := range d.Asked {
+			<p class="dkd-line dkd-asked">
+				{ a.Who } is asked to draw one card.
+				<button type="button" class="dkd-word" data-dkd-takeback={ a.UserID } aria-label={ "Take back the ask to " + a.Who }>Take it back</button>
+			</p>
+		}
 		<div class="dkd-shown" data-dkd-shown>
 			for _, c := range d.Drawn {
 				<button type="button" class="dkd-copy" data-dkd-copy={ c.CopyID } aria-label={ accessibleName(d.Look, c.Face) + ", drawn" }>
