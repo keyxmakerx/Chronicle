@@ -516,6 +516,12 @@ REST API for external tools (Foundry VTT); wire contract: `API-CONTRACT.md` in t
 |---|---|---|
 | `page_tests` | A long effort the party makes on a page (a montage, a chase) and its result | `name`, `shown` columns (listed by name; players get shown tests only); `data` LONGTEXT JSON validated in the service; `version` for edit conflicts; FK→`entities` and `campaigns` CASCADE |
 
+### questions (`internal/plugins/questions/migrations/`)
+
+| Table | Purpose | Notable columns |
+|---|---|---|
+| `page_questions` | An open question on a page: the test, true layers, wrong answers, angles, what was learned and the tries | `name`, `shown` columns (players get shown questions only); `data` LONGTEXT JSON validated in the service; `version` for edit conflicts; FK→`entities` and `campaigns` CASCADE |
+
 ### ai_connector (`internal/plugins/ai_workspace/connector/migrations/`)
 
 | Table | Purpose | Notable columns |

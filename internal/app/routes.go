@@ -69,6 +69,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pagetests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/playerchanges"
+	"github.com/keyxmakerx/chronicle/internal/plugins/questions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/restore"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolls"
@@ -7733,6 +7734,26 @@ func (a *App) RegisterRoutes() {
 		pageTests = testsSvc
 	} else {
 		slog.Warn("page tests plugin degraded — the Tests block is not available")
+	}
+
+	// Open questions: something the heroes don't understand, found out layer
+	// by layer through tries a player makes for a hero they claimed.
+	a.registerPlugin(PluginRegistration{
+		Slug:     questions.PluginSlug,
+		StaticFS: echo.MustSubFS(questions.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "page_questions", Scripts: []string{"js/page_questions.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(questions.PluginSlug) {
+		questionsSvc := questions.NewService(questions.NewRepository(a.DB), &questionsPageAdapter{pages: encounterPages},
+			questionsCalendar{cal: pageTestsCalendar{cal: &questCalendarAdapter{svc: calendarService, addons: addonService}}},
+			questionsHeroes{dir: &craftingDirectoryAdapter{dir: stashDirectory}},
+			&craftingSheetsAdapter{entities: entityService}, &craftingRulesAdapter{sys: systemHandler})
+		questions.RegisterRoutes(e, questions.NewHandler(questionsSvc), campaignService, authService)
+		registerQuestionsBlock(blockRegistry, questionsSvc)
+	} else {
+		slog.Warn("questions plugin degraded — the Open question block is not available")
 	}
 
 	// Transformations: layers on a hero (a vampire's bite, rising as a
