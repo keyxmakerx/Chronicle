@@ -257,6 +257,10 @@
     return this.masters[which];
   };
 
+  // The map's framed preview on a page draws a picture-less hex map with the
+  // same Picture (static/plugins/maps/js/entity_map.js).
+  api.Picture = Picture;
+
   // copyTo shows a master on a visible canvas.
   function copyTo(canvas, master) {
     canvas.width = master.width;
