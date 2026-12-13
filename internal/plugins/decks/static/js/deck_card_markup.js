@@ -147,7 +147,7 @@
   }
   function compact(l, s, size) {
     var f = s.face, k = kindOf(l, f.kindKey);
-    return '<div class="' + esc(cls(['dk-card dk-compact', lookClasses(l), paletteOf(k ? k.colour : ''), SIZE[size]]) + (f.rare ? ' dk-rare' : ''))
+    return '<div class="' + esc(cls(['dk-card dk-compact', lookClasses(l), paletteOf(k ? k.colour : ''), SIZE[size]]) + (f.rare ? ' dk-rare' : '') + (s.picture ? '' : ' dk-nopic'))
       + '" role="group" aria-label="' + esc(accessibleName(l, f)) + '">'
       + fittings(l.border) + (k ? marker(l, k) : '') + corner(l, f.corner) + art(l, s, k)
       + (k && l.marker !== 'line' ? '<span class="dk-kind">' + sign(k.sign) + ' ' + esc(k.name) + '</span>' : '')
