@@ -30,6 +30,7 @@ templ DeckTable(p deckPage) {
 				</span>
 				<button type="button" class="btn-primary text-sm" data-act="draw" data-working-label="Drawing…" disabled?={ t.Pile == 0 || t.MaxDraw == 0 }>Draw</button>
 			</div>
+			@askDrawRow(p)
 			if t.Pile == 0 {
 				<span class="dkw-quiet">Nothing left to draw.</span>
 			} else if t.MaxDraw == 0 {
@@ -176,4 +177,33 @@ func askWho(where string) string {
 		return "A player"
 	}
 	return where
+}
+
+// askDrawRow is the quiet "Ask Ginko to draw" under Draw: the player draws
+// one card on their own screen, and an open ask can be taken back until then.
+templ askDrawRow(p deckPage) {
+	{{ sent := p.asksSent() }}
+	{{ choices := p.askChoices() }}
+	<div class="dkw-askdraw" data-dkw-askdraw>
+		for _, a := range sent {
+			<p class="dkw-ask dkw-quiet">
+				{ a.Who } is asked to draw one card.
+				<button type="button" class="dkw-word" data-act="take-back-ask" data-user={ a.UserID } aria-label={ "Take back the ask to " + a.Who }>Take it back</button>
+			</p>
+		}
+		if p.Deck.Kind == KindHero && len(choices) == 1 && len(sent) == 0 {
+			<p class="dkw-ask">
+				<button type="button" class="dkw-word" data-act="ask-draw" data-hero={ choices[0].HeroID }>Ask { choices[0].Who } to draw</button>
+			</p>
+		} else if p.Deck.Kind != KindHero && len(choices) > 0 {
+			<p class="dkw-ask">
+				<select class="dkw-pick" data-act="ask-draw" aria-label="Ask a player to draw one card">
+					<option value="">Ask a player to draw…</option>
+					for _, c := range choices {
+						<option value={ c.HeroID }>{ c.Who } ({ c.Hero })</option>
+					}
+				</select>
+			</p>
+		}
+	</div>
 }

@@ -78,6 +78,9 @@
 .dkw-shown { padding-left: 12px; box-shadow: inset 3px 0 0 color-mix(in srgb, rgb(var(--color-warn-rgb)) 70%, transparent); }
 .dkw-held { grid-column: 1 / -1; padding-left: 12px; box-shadow: inset 3px 0 0 color-mix(in srgb, rgb(var(--color-warn-rgb)) 70%, transparent); }
 .dkw-ask { font-size: 0.875rem; font-weight: 600; color: var(--color-text-primary); }
+/* Ask a player to draw, under Draw: quiet words, as in the signed mockup. */
+.dkw-askdraw .dkw-ask { margin: 10px 0 0; }
+.dkw-askdraw .dkw-ask.dkw-quiet { max-width: 15rem; }
 .dkw-shownlist { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .dkw-shownone { display: grid; gap: 4px; justify-items: start; max-width: 14rem; }
 /* A holder's cards: one line naming the holder, then their cards in one row that scrolls inside itself, on every width, so a long hand never makes the page tall. Its trailing edge fades while more cards remain. */
@@ -384,6 +387,7 @@
   .dkw-switch .toggle::before { content: ""; position: absolute; inset: -10px 0; }
   .btn-primary, .dkw-sentence .dw-blank { min-height: 44px; }
   .dkw-crumb a { display: inline-flex; align-items: center; min-height: 44px; }
+  .dkw-desc { min-height: 44px; }
   .dkw-opt { min-height: 44px; }
   .dkw-tab { min-height: 44px; }
   .dkw-choice { min-height: 44px; }
@@ -399,3 +403,9 @@
 }
 html[data-motion="off"] .dkw-saved, html[data-motion="off"] .dkw-panel.is-loading,
 html[data-motion="calm"] .dkw-saved, html[data-motion="calm"] .dkw-panel.is-loading { transition: none; }
+/* The deck's one line on what it is for, under the name: quiet until edited. */
+.dkw-descrow { margin-top: 2px; }
+.dkw-desc { width: min(40rem, 100%); padding: 2px 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--color-text-secondary); font-size: 0.875rem; outline: none; }
+.dkw-desc::placeholder { color: var(--color-text-muted); }
+.dkw-desc:hover { border-bottom-color: var(--color-border); }
+.dkw-desc:focus { border-bottom-color: var(--color-accent); color: var(--color-text-primary); }

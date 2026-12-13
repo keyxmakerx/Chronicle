@@ -34,6 +34,9 @@ templ WorkshopDeckPage(p deckPage) {
 						</p>
 						<span class="dkw-saved" role="status" aria-live="polite" data-dkw-saved></span>
 					</div>
+					<div class="dkw-descrow">
+						<input class="dkw-desc" type="text" value={ p.Deck.Description } maxlength="200" placeholder="Add a line on what this deck is for" aria-label="What this deck is for" data-dkw-desc autocomplete="off"/>
+					</div>
 					<p class="dkw-err" role="alert" data-dkw-err hidden></p>
 				</header>
 				@DeckTable(p)

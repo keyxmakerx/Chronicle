@@ -21,6 +21,7 @@ type memRepo struct {
 	clock   int
 	// failMoves makes the next Move lose its claim, as a race would.
 	failMoves bool
+	asks      []DrawAsk
 }
 
 func newMemRepo() *memRepo {
@@ -155,8 +156,57 @@ func (m *memRepo) pickIfCard(deckID, id string) string {
 	return ""
 }
 
+func (m *memRepo) PutAsk(_ context.Context, a DrawAsk) error {
+	if _, ok := m.decks[a.DeckID]; !ok {
+		return nil
+	}
+	m.clock++
+	a.CreatedAt = longAgo.Add(time.Duration(m.clock) * time.Second)
+	for i, o := range m.asks {
+		if o.DeckID == a.DeckID && o.UserID == a.UserID {
+			m.asks[i] = a
+			return nil
+		}
+	}
+	m.asks = append(m.asks, a)
+	return nil
+}
+
+func (m *memRepo) askWhere(keep func(DrawAsk) bool) []DrawAsk {
+	var out []DrawAsk
+	for _, a := range m.asks {
+		if keep(a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (m *memRepo) ListAsks(_ context.Context, campaignID, deckID string) ([]DrawAsk, error) {
+	return m.askWhere(func(a DrawAsk) bool { return a.CampaignID == campaignID && a.DeckID == deckID }), nil
+}
+
+func (m *memRepo) AsksForUser(_ context.Context, campaignID, userID string) ([]DrawAsk, error) {
+	return m.askWhere(func(a DrawAsk) bool { return a.CampaignID == campaignID && a.UserID == userID }), nil
+}
+
+func (m *memRepo) CampaignAsks(_ context.Context, campaignID string) ([]DrawAsk, error) {
+	return m.askWhere(func(a DrawAsk) bool { return a.CampaignID == campaignID }), nil
+}
+
+func (m *memRepo) DeleteAsk(_ context.Context, campaignID, deckID, userID string) (bool, error) {
+	for i, a := range m.asks {
+		if a.CampaignID == campaignID && a.DeckID == deckID && a.UserID == userID {
+			m.asks = append(m.asks[:i:i], m.asks[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (m *memRepo) DeleteDeck(_ context.Context, _, id string) error {
 	delete(m.decks, id)
+	m.asks = m.askWhere(func(a DrawAsk) bool { return a.DeckID != id })
 	for cid, c := range m.cards {
 		if c.DeckID == id {
 			delete(m.cards, cid)
@@ -549,7 +599,9 @@ func (m *memRepo) Draw(_ context.Context, p DrawPlan) ([]Copy, error) {
 	savedDeck := m.decks[p.DeckID]
 	savedPlayers := append([]Player(nil), savedDeck.Players...)
 	savedLogs, savedNext := append([]LogLine(nil), m.logs...), m.nextLog
+	savedAsks := append([]DrawAsk(nil), m.asks...)
 	undo := func() {
+		m.asks = savedAsks
 		m.copies = saved
 		savedDeck.Players = savedPlayers
 		m.decks[p.DeckID] = savedDeck
@@ -558,6 +610,19 @@ func (m *memRepo) Draw(_ context.Context, p DrawPlan) ([]Copy, error) {
 	count := p.Count
 	if count < 1 {
 		count = 1
+	}
+	if p.AskID != "" {
+		found := false
+		for i, a := range m.asks {
+			if a.ID == p.AskID && a.DeckID == p.DeckID {
+				m.asks = append(m.asks[:i:i], m.asks[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, errAskGone
+		}
 	}
 	if p.SpendUserID != "" {
 		d := m.decks[p.DeckID]

@@ -77,6 +77,10 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.PUT("/decks/screen/picks", h.SetScreenPicks, moves)
 	cg.POST("/decks/hand/fresh/:copy/seen", h.FreshSeen, moves)
 	cg.POST("/decks/:did/draw", h.Draw, moves)
+	// A Director asking one player to draw on their own screen, and taking
+	// the ask back.
+	cg.POST("/decks/:did/ask", h.AskToDraw, moves)
+	cg.DELETE("/decks/:did/ask/:uid", h.TakeBackAsk, moves)
 	// A fate card played on a roll; static "bend" wins over :verb.
 	cg.POST("/decks/:did/copies/:copy/bend", h.Bend, moves)
 	cg.POST("/decks/:did/copies/:copy/:verb", h.Act, moves)

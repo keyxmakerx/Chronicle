@@ -11,6 +11,8 @@
  *       waits face down until they turn it.
  *   DeckDraw.arrive({campaignId, card})
  *       the pop-up for a card a Director dealt: one face-down card.
+ *   A Director's ask to draw opens DeckDraw.open with the asked hero; the
+ *   draw-view's "asked" heading stands in for the deck's name.
  *   [data-dkd-screen]  the DM Screen's Card decks section (self-mounting).
  *
  * The server draws every fragment; this file sends the person's moves to the
@@ -525,6 +527,7 @@
     function hintBase() {
       var shown = targetN(), s = 'Shuffled: every back is the same draw. Pull one.';
       if (view.pile > shown) s += ' ' + shown + ' of ' + view.pile + ' shown.';
+      if (view.asked) s += ' Close this to draw later from your Hand.';
       // The count is said once: "Draw another · 2 left" carries it whenever that word shows.
       if (!isDir && view.drawsLeft != null && !$('[data-dko-another]', acts)) s += ' ' + (view.drawsLeft === 1 ? '1 draw left' : view.drawsLeft + ' draws left') + '.';
       return s;
@@ -862,7 +865,7 @@
       });
     }
 
-    function subLine() { return view.sub; }
+    function subLine() { return view.asked ? view.asked.sub : view.sub; }
 
     function dropCurrent(thenLine, actionP, how) {
       var it = cur, w = cardEl;
@@ -1077,7 +1080,7 @@
     return send('GET', baseOf(o.campaignId) + '/' + enc(o.deckId) + '/draw-view').then(jsonOf).then(function (view) {
       if (from && C.working) C.working(from, false);
       current = shell({
-        title: view.name, sub: view.sub, from: from, onClose: o.onClose,
+        title: view.asked ? view.asked.title : view.name, sub: view.asked ? view.asked.sub : view.sub, from: from, onClose: o.onClose,
         mount: function (c) { return mountDraw(c, o, view); }
       });
       return current;
@@ -1348,6 +1351,37 @@
       });
     }
 
+    // ---- Asking a player to draw on their own screen ----
+    function askTo(node, hero, b) {
+      var id = deckId(node);
+      setErr(id, '');
+      b.disabled = true;
+      send('POST', base + '/' + enc(id) + '/ask', { heroId: hero }).then(function () {
+        return resync();
+      }, function (e) {
+        b.disabled = false;
+        setErr(id, e.offline ? OFFLINE : e.words);
+      });
+    }
+    function takeBack(node, user, b) {
+      var id = deckId(node);
+      setErr(id, '');
+      b.disabled = true;
+      send('DELETE', base + '/' + enc(id) + '/ask/' + enc(user)).then(function () {
+        return resync();
+      }, function (e) {
+        setErr(id, e.offline ? OFFLINE : e.words);
+        return resync();
+      });
+    }
+    root.addEventListener('change', function (e) {
+      var t = e.target, node = nodeOf(t);
+      if (!node || !t.hasAttribute || !t.hasAttribute('data-dkd-askpick') || !t.value) return;
+      var hero = t.value;
+      t.value = '';
+      askTo(node, hero, t);
+    });
+
     // ---- A drawn card's menu ----
     function closeMenu(now) {
       if (!menu) return;
@@ -1459,6 +1493,8 @@
       var b, node = nodeOf(t);
       if ((b = t.closest('[data-dkd-row]')) && node) { toggleRow(node); return; }
       if ((b = t.closest('[data-dkd-quick]')) && node) { quick(node, b); return; }
+      if ((b = t.closest('[data-dkd-ask]')) && node) { askTo(node, b.getAttribute('data-dkd-ask'), b); return; }
+      if ((b = t.closest('[data-dkd-takeback]')) && node) { takeBack(node, b.getAttribute('data-dkd-takeback'), b); return; }
       if ((b = t.closest('[data-dkd-draw]')) && node) {
         closeMenu(true);
         setErr(deckId(node), '');
