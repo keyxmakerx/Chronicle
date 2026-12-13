@@ -30,6 +30,9 @@ type CraftingRules struct {
 	// what is made. Chronicle's recipe generator uses only these; with none
 	// it says the goal is the Director's to set.
 	Goals []CraftingGoal `json:"goals,omitempty"`
+	// Tests is how the system judges a test to study or work something
+	// out; nil means plain tiers.
+	Tests *TestRules `json:"tests,omitempty"`
 }
 
 // CraftingGoal is one published project goal: what a project of this kind
@@ -74,6 +77,12 @@ func (m *SystemManifest) CraftingRules() CraftingRules {
 	r := *m.Crafting
 	r.Characteristics = append([]CraftingStat(nil), r.Characteristics...)
 	r.Goals = append([]CraftingGoal(nil), r.Goals...)
+	if r.Tests != nil {
+		t := *r.Tests
+		t.Difficulties = append([]TestDifficulty(nil), t.Difficulties...)
+		t.Critical = append([]int(nil), t.Critical...)
+		r.Tests = &t
+	}
 	if r.Dice == "" {
 		r.Dice = def.Dice
 	}
@@ -198,7 +207,7 @@ func validateCrafting(c *CraftingRules) error {
 			return fmt.Errorf("goal %d: for %q must contain only lowercase letters, numbers, hyphens, and underscores", i, g.For)
 		}
 	}
-	return nil
+	return validateTests(c.Tests)
 }
 
 func checkCraftingLabel(s string) error {
