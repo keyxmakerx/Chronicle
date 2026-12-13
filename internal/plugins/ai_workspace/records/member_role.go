@@ -24,6 +24,9 @@ type MemberAPI interface {
 // inviting them and transferring ownership stay on that page.
 type MemberRoleKind struct {
 	Svc MemberAPI
+	// Audit records the change the way the People page does, so a role an
+	// AI row changed shows in the campaign's audit log. Nil records nothing.
+	Audit func(ctx context.Context, campaignID, userID, action string, details map[string]any)
 }
 
 func (MemberRoleKind) Name() string  { return "member" }
@@ -167,7 +170,16 @@ func (k MemberRoleKind) Apply(ctx context.Context, campaignID string, a Actor, r
 	if err != nil {
 		return err
 	}
-	return k.Svc.SetMemberAccess(ctx, campaignID, t.member.UserID, t.access)
+	if err := k.Svc.SetMemberAccess(ctx, campaignID, t.member.UserID, t.access); err != nil {
+		return err
+	}
+	if k.Audit != nil {
+		k.Audit(ctx, campaignID, a.UserID, "member.role_changed", map[string]any{
+			"target_user_id": t.member.UserID,
+			"new_role":       t.access,
+		})
+	}
+	return nil
 }
 
 // Export lists each member and their role, for the owner only: who holds

@@ -7958,6 +7958,7 @@ func (a *App) RegisterRoutes() {
 		aiTimelines = timelineSvc
 	}
 	aiWiring := newAIDeps(aiDeps{
+		AuditLog:        (&aiWorkspaceAuditAdapter{svc: auditService}).LogCampaignEvent,
 		HistoryAI:       historyAI,
 		SheetHistory:    sheetHistorySvc,
 		SystemState:     systemStateSvc,

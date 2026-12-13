@@ -15,7 +15,7 @@ import (
 func init() {
 	addAIKinds(186, func(d *aiDeps) []records.Kind {
 		out := []records.Kind{
-			records.MemberRoleKind{Svc: d.Campaigns},
+			records.MemberRoleKind{Svc: d.Campaigns, Audit: d.AuditLog},
 			records.CampaignDefaultKind{Svc: d.Campaigns},
 		}
 		if d.Entities != nil {

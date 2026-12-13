@@ -43,6 +43,9 @@ import (
 // plugin service is nil while its plugin is degraded; the derived fields are
 // filled by newAIDeps.
 type aiDeps struct {
+	// AuditLog writes a campaign audit entry; nil while there is no audit
+	// service, and then the kinds that use it record nothing.
+	AuditLog        func(ctx context.Context, campaignID, userID, action string, details map[string]any)
 	Calendar        calendar.CalendarService
 	Campaigns       campaigns.CampaignService
 	CharacterChoice systems.CharacterChoiceService
