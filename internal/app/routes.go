@@ -7819,6 +7819,10 @@ func (a *App) RegisterRoutes() {
 		Decks:          decksStory,
 		Rolls:          homebrewRolls,
 		PowerRolls:     homebrewPower,
+		Rules:          &craftingRulesAdapter{sys: systemHandler},
+		Skills:         &craftingSheetsAdapter{entities: entityService},
+		Tries:          homebrew.NewTryStore(a.DB),
+		RespiteLog:     &sqlRespiteLog{db: a.DB},
 	})
 	a.registerPlugin(PluginRegistration{
 		Slug:     homebrew.PluginSlug,
@@ -7836,7 +7840,7 @@ func (a *App) RegisterRoutes() {
 		homebrewSvc := homebrew.NewService(homebrew.NewRepository(a.DB), homebrewReg, &recipePlacements{entities: entityService},
 			homebrew.NewRunStore(a.DB), homebrew.WithAskPeople(&homebrewAskPeople{svc: campaignService}),
 			homebrew.WithBell(&homebrewAskBell{notify: sessionsService}), homebrew.WithLive(&homebrewAskLive{bus: wsEventBus}),
-			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}))
+			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}), homebrew.WithTries(homebrew.NewTryStore(a.DB)))
 		homebrew.RegisterRoutes(e, homebrew.NewHandler(homebrewSvc), campaignService, authService)
 		homebrewAskAPI.attach(homebrewSvc)
 		aiWorkshop = homebrewSvc

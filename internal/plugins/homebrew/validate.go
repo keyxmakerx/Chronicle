@@ -283,6 +283,7 @@ func validateDocMode(ctx context.Context, reg *Registry, campaignID string, in D
 			return out, errInvalid(fmt.Sprintf("%s needs 1 to %d things to do", where, MaxThen))
 		}
 		rule := Rule{When: When{Event: ev.Name, Part: r.When.Part, Args: args, Test: test}, Timing: timing, Then: []Do{}}
+		carries := append([]Carried(nil), ev.Carries...)
 		for j, d := range r.Then {
 			dw := fmt.Sprintf("%s, step %d", where, j+1)
 			act, ok := reg.action(d.Action)
@@ -300,12 +301,15 @@ func validateDocMode(ctx context.Context, reg *Registry, campaignID string, in D
 			}
 			var a json.RawMessage
 			if mode == modeShape {
-				a, err = shapeJSON(dw, d.Args, MaxArgsBytes)
-				if err == nil && act.Share != nil {
-					err = argsSharedAsIs(dw, act.Share, a)
+				a, err = shapeJSON(dw, d.Args, argsLimit(act))
+				if err == nil {
+					a, err = checkShared(reg, dw, act, a, 0)
 				}
 			} else {
-				a, err = runCheck(ctx, campaignID, dw, d.Args, MaxArgsBytes, act.Check)
+				a, err = runCheck(ctx, campaignID, dw, d.Args, argsLimit(act), act.Check)
+				if err == nil {
+					a, err = checkInner(ctx, reg, campaignID, dw, act, a, kinds, carries, 0)
+				}
 			}
 			step := Do{Action: act.Name, Part: d.Part, Args: a}
 			if err != nil {
@@ -314,10 +318,11 @@ func validateDocMode(ctx context.Context, reg *Registry, campaignID string, in D
 			// A shared recipe naming an event this server lacks has no
 			// carried values to test against; PackageLacks names the event.
 			if !unknownEv && !unknownAct {
-				if err := needsCarried(dw, act, a, ev.Carries); err != nil {
+				if err := needsCarried(dw, act, a, carries); err != nil {
 					return out, err
 				}
 			}
+			carries = append(carries, act.Gives...)
 			rule.Then = append(rule.Then, step)
 		}
 		out.Rules = append(out.Rules, rule)
@@ -437,6 +442,11 @@ func checkNamedPart(where, key string, kinds map[string]string) error {
 // Director's "Yes, and…" answer goes through it, so an answer can change a
 // step only to something the recipe itself could have said.
 func checkStep(ctx context.Context, reg *Registry, campaignID, where string, d Do, kinds map[string]string, carries []Carried) (Do, error) {
+	return checkStepAt(ctx, reg, campaignID, where, d, kinds, carries, 0)
+}
+
+// checkStepAt is checkStep for a step held depth steps deep inside another.
+func checkStepAt(ctx context.Context, reg *Registry, campaignID, where string, d Do, kinds map[string]string, carries []Carried, depth int) (Do, error) {
 	act, ok := reg.action(d.Action)
 	if !ok {
 		return Do{}, errInvalid(fmt.Sprintf("%s does %q, which this campaign doesn't have", where, d.Action))
@@ -444,14 +454,48 @@ func checkStep(ctx context.Context, reg *Registry, campaignID, where string, d D
 	if err := checkTarget(where, d.Part, act.PartKinds, kinds); err != nil {
 		return Do{}, err
 	}
-	a, err := runCheck(ctx, campaignID, where, d.Args, MaxArgsBytes, act.Check)
+	a, err := runCheck(ctx, campaignID, where, d.Args, argsLimit(act), act.Check)
 	if err != nil {
+		return Do{}, err
+	}
+	if a, err = checkInner(ctx, reg, campaignID, where, act, a, kinds, carries, depth); err != nil {
 		return Do{}, err
 	}
 	if err := needsCarried(where, act, a, carries); err != nil {
 		return Do{}, err
 	}
 	return Do{Action: act.Name, Part: d.Part, Args: a}, nil
+}
+
+// checkInner checks the steps a step holds, each as a saved Then is checked,
+// against the same parts and what the rule carries plus what the holder
+// itself adds. The holder's own Check has already read its shape.
+func checkInner(ctx context.Context, reg *Registry, campaignID, where string, act ActionDef, args json.RawMessage, kinds map[string]string, carries []Carried, depth int) (json.RawMessage, error) {
+	inner := append(append([]Carried(nil), carries...), act.Gives...)
+	return mapInner(act, args, depth, func(label string, d Do, dp int) (Do, error) {
+		return checkStepAt(ctx, reg, campaignID, where+", "+label, d, kinds, inner, dp)
+	})
+}
+
+// checkShared is the shape check of a shared recipe's step: its args, and
+// every step it holds, carry nothing a share leaves out.
+func checkShared(reg *Registry, where string, act ActionDef, args json.RawMessage, depth int) (json.RawMessage, error) {
+	if act.Share != nil {
+		if err := argsSharedAsIs(where, act.Share, args); err != nil {
+			return nil, err
+		}
+	}
+	return mapInner(act, args, depth, func(label string, d Do, dp int) (Do, error) {
+		in, ok := reg.action(d.Action)
+		if !ok {
+			return Do{}, errInvalid(where + ", " + label + " does " + fmt.Sprintf("%q", d.Action) + ", which this campaign doesn't have")
+		}
+		a, err := shapeJSON(where+", "+label, d.Args, argsLimit(in))
+		if err == nil {
+			a, err = checkShared(reg, where+", "+label, in, a, dp)
+		}
+		return Do{Action: in.Name, Part: d.Part, Args: a}, err
+	})
 }
 
 // needsCarried holds a testing step to what its rule's When carries.

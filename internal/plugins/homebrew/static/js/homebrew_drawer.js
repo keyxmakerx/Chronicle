@@ -517,10 +517,24 @@
       // A quiet word, not a primary button: taking a change back is rare and
       // the line above it says exactly what would be undone.
       if (undoable(r)) li.appendChild(btn('Undo', 'quiet', function () { undo(S, r); }, null, S.busy));
+      // A test whose rule waits on the Director: the hero tries again only
+      // once this is pressed.
+      if (r.allowRetry) {
+        li.appendChild(btn('Allow another try' + (r.allowRetry.hero ? ' for ' + r.allowRetry.hero : ''), 'quiet', function () { allowRetry(S, r); }, null, S.busy));
+      }
       ul.appendChild(li);
     });
     s.appendChild(ul);
     return s;
+  }
+
+  function allowRetry(S, r) {
+    S.busy = true; setStatus(S, 'Allowing another try…');
+    api(S.cfg.endpoint + '/runs/' + encodeURIComponent(r.id) + '/allow-retry', 'POST', null, csrf(S)).then(function () {
+      S.status = (r.allowRetry && r.allowRetry.hero ? r.allowRetry.hero : 'The hero') + ' can try again.'; S.statusErr = false;
+    }).catch(function (e) {
+      S.status = e.message; S.statusErr = true;
+    }).then(function () { S.busy = false; return reload(S); });
   }
 
   // undoable says whether a recent run offers Undo: the server marks a done

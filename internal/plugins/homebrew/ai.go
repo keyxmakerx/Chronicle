@@ -157,6 +157,20 @@ func catalogTail(e CatalogEntry) string {
 		}
 		out += "; carries " + strings.Join(names, ", ") + " for an `only-if` step to test"
 	}
+	if e.Inner {
+		out += "; `skills` is a list of skill names (each adds the game system's skill bonus when the hero's sheet lists it), `difficulty` is a difficulty key the game system declares (omit it when the system has none), `retry` is `manual` (the Director allows another try), `respite` or `any`, and `results` maps a result key (`fail_cost`, `fail`, `success_cost`, `success`, `success_reward`; the ones that exist depend on the difficulty) to a list of `{action, part, args}` steps that run when the roll lands there, so every other action works inside one; a `tell` under a failing result is the wrong answer the hero reads as true. The step stops the rule until the hero rolls; the steps after it in the rule run after the result's steps"
+	}
+	if len(e.Gives) > 0 {
+		var names []string
+		for _, c := range e.Gives {
+			n := "`" + c.Name + "`"
+			if c.Number {
+				n += " (a number)"
+			}
+			names = append(names, n)
+		}
+		out += "; once rolled it adds " + strings.Join(names, ", ") + " to what the steps after it, and inside it, carry for an `only-if` step to test"
+	}
 	if e.Gate {
 		out += "; tests a value the rule's When carries: when it is not met the rest of the rule is skipped and the run ends quietly, so put it before the steps it guards"
 	}

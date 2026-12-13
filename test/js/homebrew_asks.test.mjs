@@ -74,3 +74,26 @@ test('a roll step reads as the condition of a yes, then as its result', () => {
     assert.equal(H.result(a), result, a.state);
   }
 });
+
+// ---------- A test the hero made ----------
+
+test('a test reads as a test and never says how it came out', () => {
+  const { H } = load();
+  const waiting = { state: 'roll', roll: { label: 'Reason', formula: '2d10+2', test: true }, canRoll: true };
+  assert.equal(H.title(waiting), 'Your test');
+  assert.equal(H.title({ ask: 'study the vial', roll: { test: true } }), 'Study the vial');
+  assert.equal(H.said(waiting), 'Make the test first.');
+  assert.equal(H.rollButton(waiting.roll), 'Roll Reason (2d10 + 2)');
+  const done = { state: 'tested', roll: { test: true, total: 14 }, told: ['Troll blood. It should close wounds.'] };
+  assert.equal(H.result(done), 'Rolled 14.');
+  assert.deepEqual(JSON.parse(JSON.stringify(H.pill(done, 'Director'))), ['Test made', 'ok']);
+  // Nothing in what a player sees of a test is a pass or fail word.
+  for (const text of [H.result(done), H.pill(done, 'Director')[0], H.said(done)]) assert.doesNotMatch(String(text), /fail|succe|fell short|missed/i);
+});
+
+test('a hero turned away is told why', () => {
+  const { H } = load();
+  const a = { state: 'blocked', blocked: 'This hero already tried this test. They can try it again after the next respite.' };
+  assert.equal(H.said(a), a.blocked);
+  assert.deepEqual(JSON.parse(JSON.stringify(H.pill(a, 'Director'))), ['Not yet', 'off']);
+});
