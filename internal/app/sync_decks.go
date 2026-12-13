@@ -257,6 +257,7 @@ type syncScreenDeck struct {
 
 type syncAskable struct {
 	HeroID string `json:"heroId"`
+	UserID string `json:"userId"`
 	Hero   string `json:"hero"`
 	Player string `json:"player"`
 }
@@ -299,7 +300,7 @@ func screenJSON(sv *decks.ScreenView) syncScreenView {
 			}
 			askable := make([]syncAskable, 0, len(d.Ask))
 			for _, k := range d.AskChoices() {
-				askable = append(askable, syncAskable{HeroID: k.HeroID, Hero: k.Hero, Player: k.Who})
+				askable = append(askable, syncAskable{HeroID: k.HeroID, UserID: k.UserID, Hero: k.Hero, Player: k.Who})
 			}
 			asked := make([]syncAsked, 0, len(d.Asked))
 			for _, k := range d.AskedPlayers() {
