@@ -449,7 +449,7 @@
     });
     shown.checked = d.shown;
     var shownBox = h('label', 'pt-check');
-    append(shownBox, [shown, h('span', '', 'Players see its name and result')]);
+    append(shownBox, [shown, h('span', '', 'Players see its name, result and any map sandstorm it drives')]);
 
     var ends = h('div', 'pt-ends');
     append(ends, [

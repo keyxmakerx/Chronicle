@@ -77,14 +77,23 @@ func (a stormWeatherAdapter) SandstormToday(ctx context.Context, campaignID, reg
 	return *t.Reading.PresetID == maps.SandstormPresetID, nil
 }
 
+func (a stormWeatherAdapter) Usable(ctx context.Context, campaignID string) bool {
+	_, ok := a.climate.places(ctx, campaignID)
+	return ok
+}
+
 func (a stormWeatherAdapter) RegionInCampaign(ctx context.Context, campaignID, regionID string) (bool, error) {
 	_, ok := a.places.PlaceName(ctx, campaignID, regionID)
 	return ok, nil
 }
 
 // RegionChoices are the places that keep their own weather. The list is the
-// DM's (the route is owner or DM only), so it is read unfiltered.
+// DM's (the route is owner or DM only), so it is read unfiltered. With the
+// calendar addon off none are offered, as no weather could ever be read.
 func (a stormWeatherAdapter) RegionChoices(ctx context.Context, campaignID string) ([]maps.StormChoice, error) {
+	if !a.Usable(ctx, campaignID) {
+		return []maps.StormChoice{}, nil
+	}
 	got, err := a.places.ClimatePlaces(ctx, campaignID)
 	if err != nil {
 		return nil, err

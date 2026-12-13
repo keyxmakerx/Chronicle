@@ -73,8 +73,9 @@ type UpdateHexLayerInput struct {
 // hidden layer.
 //
 // Storm is the sandstorm this viewer sees (hex_storm.go), and StormLinks the
-// test and region it follows, for DM-level viewers only. Both are set only by
-// GetLayerFor, and neither on a hidden layer.
+// test and region it follows, for DM-level viewers only, with StormPlayers,
+// the storm a plain player sees. All are set only by GetLayerFor, and none on
+// a hidden layer.
 type HexLayerView struct {
 	Layer      HexLayer       `json:"layer"`
 	Cells      []HexCell      `json:"cells"`
@@ -83,6 +84,9 @@ type HexLayerView struct {
 	Art        string         `json:"art,omitempty"`
 	Storm      *HexStorm      `json:"storm,omitempty"`
 	StormLinks *HexStormLinks `json:"storm_links,omitempty"`
+	// StormPlayers is for the DM's "what the table sees" line; the DM's own
+	// map draws Storm.
+	StormPlayers *HexStorm `json:"storm_players,omitempty"`
 }
 
 // HexPictures is the hex layer's view of the map's pictures. It is narrow on
@@ -184,7 +188,7 @@ type HexService interface {
 	GetLayerFor(ctx context.Context, campaignID, mapID string, v StormViewer) (*HexLayerView, error)
 	// Storm is just the sandstorm a viewer sees, for an open viewer to read
 	// again while the storm follows a tally or the calendar.
-	Storm(ctx context.Context, campaignID, mapID string, v StormViewer) (*HexStorm, error)
+	Storm(ctx context.Context, campaignID, mapID string, v StormViewer) (*HexStormRead, error)
 	// StormChoices lists the tests and regions the DM may link. Owner or DM
 	// access only.
 	StormChoices(ctx context.Context, campaignID, mapID string, actor HexActor, v StormViewer) (*StormChoices, error)

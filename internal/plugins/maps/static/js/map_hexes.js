@@ -829,9 +829,12 @@
   }
 
   // stormNow is the DM's line under the pickers: what the table sees now.
+  // Pass the storm a plain player sees (the server's storm_players), not the
+  // DM's own, which also shows a hidden montage's ring.
   function stormNow(st) {
     if (!st.on) return 'No storm on the map now.';
     if (st.source === 'weather') return 'Sand covers every hex: the calendar has a sandstorm there today.';
+    if (st.ring == null) return 'Sand covers every hex; the table sees no clear ring.';
     return 'Sand covers every hex but a clear ring around the party.';
   }
 
@@ -969,6 +972,7 @@
     var startedWithCopy = null, initialImage = null, copyVer = null;
     var svgTop = null, rootTop = null, overlayTop = null;   // the party, names and hover, above the sandstorm
     var storm = stormOf(null);  // the sandstorm as the server worked it out for this viewer
+    var stormPlayers = null;    // the storm a plain player sees, sent to DM-level viewers only
     var stormLinks = null;      // { test_id, region_id }: what it follows, sent to DM-level viewers only
     var stormChoices = null;    // the DM's picker lists, read when the Sandstorm mode first opens
     var stormChoicesBusy = false, stormSaving = false;
@@ -2074,8 +2078,9 @@
 
     var STORM_WAKE_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel'];
 
-    function setStorm(raw) {
+    function setStorm(raw, playersRaw) {
       var next = stormOf(raw);
+      stormPlayers = playersRaw ? stormOf(playersRaw) : null;
       var was = storm;
       storm = next;
       // A new storm starts its ring where it will be; a running one eases.
@@ -2338,7 +2343,7 @@
       if (destroyed) return;
       Chronicle.apiFetch(base + '/storm').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
         if (destroyed) return;
-        if (data) setStorm(data); else stormSchedule();
+        if (data) setStorm(data, data.storm_players); else stormSchedule();
       }).catch(function () { if (!destroyed) stormSchedule(); });
     }
 
@@ -2395,11 +2400,15 @@
       var dis = stormSaving ? ' disabled' : '';
       h += '<label class="mp-hx-field" for="mp-hx-stest">Sandstorm follows a montage' +
         '<select class="mp-input" id="mp-hx-stest"' + dis + '>' + stormOptions(stormChoices.tests, L2.test_id || '', 'No montage', 'A test no longer listed') + '</select></label>';
-      h += '<label class="mp-hx-field" for="mp-hx-sregion">Otherwise, weather in' +
-        '<select class="mp-input" id="mp-hx-sregion"' + dis + '>' + stormOptions(stormChoices.regions, L2.region_id || '', 'Nowhere', 'A place no longer listed') + '</select></label>';
+      // No places means the calendar's weather is not in use; offer no link.
+      var weatherOn = stormChoices.regions.length > 0;
+      if (weatherOn) {
+        h += '<label class="mp-hx-field" for="mp-hx-sregion">Otherwise, weather in' +
+          '<select class="mp-input" id="mp-hx-sregion"' + dis + '>' + stormOptions(stormChoices.regions, L2.region_id || '', 'Nowhere', 'A place no longer listed') + '</select></label>';
+      }
       if (!stormChoices.tests.length) h += '<p class="mp-hx-dim">No tests yet. Add a montage with the Tests block on a page.</p>';
-      h += '<p class="mp-hx-dim">The weather is used when no montage is running, and only on days the calendar has a sandstorm there.</p>';
-      h += '<p>' + esc(stormNow(storm)) + (storm.on && storm.source === 'montage' && !storm.ring ? ' Place the party to see the ring.' : '') + '</p>';
+      if (weatherOn) h += '<p class="mp-hx-dim">The weather is used when no montage is running, and only on days the calendar has a sandstorm there.</p>';
+      h += '<p>' + esc(stormNow(stormPlayers || storm)) + (storm.on && storm.source === 'montage' && !storm.ring ? ' Place the party to see the ring.' : '') + '</p>';
       return h;
     }
 
@@ -2643,7 +2652,7 @@
         anchorId = (data.layer && data.layer.anchor_drawing_id) || null;
         hidden = !!data.hidden;
         stormLinks = data.storm_links || null;
-        setStorm(data.storm);
+        setStorm(data.storm, data.storm_players);
         if (ctx.onHexAnchor) ctx.onHexAnchor(anchorId);
         loaded = true;
         fx = {};

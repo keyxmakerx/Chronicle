@@ -1123,4 +1123,5 @@ test('the DM is told in plain words what the table sees', () => {
   assert.match(H.stormNow(H.stormOf(null)), /No storm/);
   assert.match(H.stormNow(H.stormOf({ on: true, source: 'montage', clear_hexes: 1 })), /clear ring/);
   assert.match(H.stormNow(H.stormOf({ on: true, source: 'weather' })), /calendar/);
+  assert.match(H.stormNow(H.stormOf({ on: true, source: 'montage' })), /no clear ring/);
 });

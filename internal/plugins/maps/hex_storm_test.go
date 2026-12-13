@@ -58,7 +58,8 @@ func TestComputeStorm(t *testing.T) {
 		{"a hidden montage gives a player sand but no ring", StormState{TestLinked: true, Montage: running}, true, StormSourceMontage, nil, "", true},
 		{"a shown montage gives a player the ring", StormState{TestLinked: true, Montage: shown}, true, StormSourceMontage, &ring, "", true},
 		{"a montage beats the weather", StormState{TestLinked: true, Montage: running, RegionLinked: true, Sandstorm: true}, true, StormSourceMontage, nil, "", true},
-		{"a recorded result ends the montage", StormState{TestLinked: true, Montage: ended, SeesAll: true}, false, "", nil, "", true},
+		{"a recorded result ends the montage: nothing left to watch", StormState{TestLinked: true, Montage: ended, SeesAll: true}, false, "", nil, "", false},
+		{"a test that is gone is not watched", StormState{TestLinked: true}, false, "", nil, "", false},
 		{"after the montage the weather takes over", StormState{TestLinked: true, Montage: ended, RegionLinked: true, Sandstorm: true}, true, StormSourceWeather, nil, StormWeatherLabel, true},
 		{"a deleted test falls back to the weather", StormState{TestLinked: true, RegionLinked: true, Sandstorm: true}, true, StormSourceWeather, nil, StormWeatherLabel, true},
 		{"a sandstorm in the linked region", StormState{RegionLinked: true, Sandstorm: true}, true, StormSourceWeather, nil, StormWeatherLabel, true},
@@ -111,6 +112,8 @@ func (f *fakeMontages) MontageChoices(context.Context, string, StormViewer) ([]S
 // for a viewer the calendar tells (forPlayers: also below the DM).
 type fakeWeather struct {
 	sand, forPlayers bool
+	// off is the calendar addon being off: no weather source.
+	off bool
 }
 
 func (f *fakeWeather) SandstormToday(_ context.Context, campaignID, id string, v StormViewer) (bool, error) {
@@ -122,6 +125,8 @@ func (f *fakeWeather) SandstormToday(_ context.Context, campaignID, id string, v
 	}
 	return f.sand, nil
 }
+
+func (f *fakeWeather) Usable(context.Context, string) bool { return !f.off }
 
 func (f *fakeWeather) RegionInCampaign(_ context.Context, campaignID, id string) (bool, error) {
 	return campaignID == "camp-1" && id == "r1", nil
@@ -197,8 +202,79 @@ func TestGetLayerFor_Storm(t *testing.T) {
 					t.Errorf("the read carries %q: %s", leak, body)
 				}
 			}
+			if !tc.links && strings.Contains(body, "storm_players") {
+				t.Errorf("the table's storm reached a viewer below the DM: %s", body)
+			}
 			if !tc.links && (strings.Contains(body, `"t1"`) || strings.Contains(body, `"r1"`)) {
 				t.Errorf("a link id reached a viewer below the DM: %s", body)
+			}
+		})
+	}
+}
+
+// The DM's summary line is the table's storm, not the DM's: a hidden montage
+// shows players sand without a ring, and weather a player is not told leaves
+// them calm while the DM sees sand. Neither the layer read nor the storm read
+// sends it below the DM.
+func TestStorm_PlayersStormForTheDM(t *testing.T) {
+	tests := []struct {
+		name     string
+		test     *string
+		region   *string
+		shown    bool
+		sand     bool
+		off      bool
+		dmOn     bool
+		dmRing   bool
+		dmLive   bool
+		playerOn bool
+		playerRg bool
+	}{
+		{"hidden test: DM ring, players none", strp("t1"), nil, false, false, false, true, true, true, true, false},
+		{"shown test: both see the ring", strp("t1"), nil, true, false, false, true, true, true, true, true},
+		{"region the party is not in today: DM sand, players calm", nil, strp("r1"), false, true, false, true, false, true, false, false},
+		{"calendar addon off: nothing to watch", nil, strp("r1"), false, true, true, false, false, false, false, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeHexRepo()
+			l := DefaultHexLayer("map-1")
+			l.StormTestID, l.StormRegionID = tc.test, tc.region
+			repo.layer = &l
+			svc := stormSvc(repo, &fakeMontages{m: StormMontage{Needed: 5, Successes: 1}, shown: tc.shown}, &fakeWeather{sand: tc.sand, off: tc.off})
+			view, err := svc.GetLayerFor(context.Background(), "camp-1", "map-1", viewDM)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := svc.Storm(context.Background(), "camp-1", "map-1", viewDM)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, pair := range map[string][2]*HexStorm{"layer": {view.Storm, view.StormPlayers}, "storm": {&read.HexStorm, read.StormPlayers}} {
+				own, players := pair[0], pair[1]
+				if own == nil || players == nil {
+					t.Fatalf("%s read: storm %v, players %v", name, own, players)
+				}
+				if own.On != tc.dmOn || (own.ClearHexes != nil) != tc.dmRing || own.Live != tc.dmLive {
+					t.Errorf("%s read: the DM's own storm %+v", name, own)
+				}
+				if players.On != tc.playerOn || (players.ClearHexes != nil) != tc.playerRg {
+					t.Errorf("%s read: the table's storm %+v", name, players)
+				}
+			}
+			// A player's reads never carry it.
+			pv, err := svc.GetLayerFor(context.Background(), "camp-1", "map-1", viewPlayer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pr, err := svc.Storm(context.Background(), "camp-1", "map-1", viewPlayer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw1, _ := json.Marshal(pv)
+			raw2, _ := json.Marshal(pr)
+			if pv.StormPlayers != nil || pr.StormPlayers != nil || strings.Contains(string(raw1)+string(raw2), "storm_players") {
+				t.Errorf("a player's read carries the table's storm: %s %s", raw1, raw2)
 			}
 		})
 	}

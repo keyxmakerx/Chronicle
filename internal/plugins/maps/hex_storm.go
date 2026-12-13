@@ -54,6 +54,18 @@ type HexStorm struct {
 	Live       bool     `json:"live,omitempty"`
 }
 
+// HexStormRead is the storm read on its own. StormPlayers is set only for a
+// DM-level viewer, as in HexLayerView.
+type HexStormRead struct {
+	HexStorm
+	StormPlayers *HexStorm `json:"storm_players,omitempty"`
+}
+
+// stormPlayerViewer is a plain player with no account of their own: what the
+// DM's "what the table sees" line is worked out for. A test shown to players
+// is judged on pages a player may open, and weather as PlaceToday tells one.
+var stormPlayerViewer = StormViewer{Role: permissions.RolePlayer}
+
 // HexStormLinks are the stored links, sent only to DM-level viewers.
 type HexStormLinks struct {
 	TestID   *string `json:"test_id"`
@@ -113,7 +125,11 @@ type StormWeather interface {
 	SandstormToday(ctx context.Context, campaignID, regionID string, v StormViewer) (bool, error)
 	// RegionInCampaign reports whether the page is one of the campaign's.
 	RegionInCampaign(ctx context.Context, campaignID, regionID string) (bool, error)
-	// RegionChoices lists the campaign's places that keep their own weather.
+	// Usable reports whether the campaign has a weather source at all (the
+	// calendar addon is on). Without one no region can raise a storm.
+	Usable(ctx context.Context, campaignID string) bool
+	// RegionChoices lists the campaign's places that keep their own weather;
+	// none while Usable is false.
 	RegionChoices(ctx context.Context, campaignID string) ([]StormChoice, error)
 }
 
@@ -132,8 +148,9 @@ func StormRing(needed, successes, failures int) float64 {
 
 // StormState is everything the storm rule reads, gathered by the service.
 type StormState struct {
-	TestLinked   bool
-	Montage      StormMontage
+	TestLinked bool
+	Montage    StormMontage
+	// RegionLinked is a link to a region whose weather can be read.
 	RegionLinked bool
 	Sandstorm    bool
 	// SeesAll is a DM-level viewer, who always sees the ring.
@@ -145,9 +162,13 @@ type StormState struct {
 // viewer who may follow the montage (the DM, or anyone when the test is shown),
 // so a hidden montage's progress never reaches the table. Otherwise a linked
 // region with a sandstorm today covers the whole layer. Anything else is calm.
+//
+// Live is set only while something linked can still change: a montage that
+// runs, or readable weather. A recorded test could be reopened, but that is
+// picked up by the next read of the layer, not by polling.
 func ComputeStorm(st StormState) HexStorm {
-	live := st.TestLinked || st.RegionLinked
 	m := st.Montage
+	live := st.RegionLinked || (st.TestLinked && m.Found && !m.Recorded)
 	if st.TestLinked && m.Found && !m.Recorded {
 		out := HexStorm{On: true, Source: StormSourceMontage, Live: true}
 		if st.SeesAll || m.ShownTo {
@@ -178,7 +199,7 @@ func (s *hexService) stormFor(ctx context.Context, campaignID string, layer HexL
 		st.Montage = m
 	}
 	montageRuns := st.TestLinked && st.Montage.Found && !st.Montage.Recorded
-	if !montageRuns && layer.StormRegionID != nil && s.weather != nil {
+	if !montageRuns && layer.StormRegionID != nil && s.weather != nil && s.weather.Usable(ctx, campaignID) {
 		st.RegionLinked = true
 		sand, err := s.weather.SandstormToday(ctx, campaignID, *layer.StormRegionID, v)
 		if err != nil {
@@ -200,6 +221,8 @@ func (s *hexService) withStorm(ctx context.Context, campaignID string, view *Hex
 	view.Storm = &storm
 	if v.seesAll() {
 		view.StormLinks = &HexStormLinks{TestID: layer.StormTestID, RegionID: layer.StormRegionID}
+		players := s.stormFor(ctx, campaignID, layer, stormPlayerViewer)
+		view.StormPlayers = &players
 	}
 }
 
@@ -216,7 +239,7 @@ func (s *hexService) GetLayerFor(ctx context.Context, campaignID, mapID string, 
 	return view, nil
 }
 
-func (s *hexService) Storm(ctx context.Context, campaignID, mapID string, v StormViewer) (*HexStorm, error) {
+func (s *hexService) Storm(ctx context.Context, campaignID, mapID string, v StormViewer) (*HexStormRead, error) {
 	if err := s.requireMapInCampaign(ctx, campaignID, mapID); err != nil {
 		return nil, err
 	}
@@ -229,10 +252,14 @@ func (s *hexService) Storm(ctx context.Context, campaignID, mapID string, v Stor
 		return nil, err
 	}
 	if hidden {
-		return &HexStorm{}, nil
+		return &HexStormRead{}, nil
 	}
-	storm := s.stormFor(ctx, campaignID, layer, v)
-	return &storm, nil
+	out := &HexStormRead{HexStorm: s.stormFor(ctx, campaignID, layer, v)}
+	if v.seesAll() {
+		players := s.stormFor(ctx, campaignID, layer, stormPlayerViewer)
+		out.StormPlayers = &players
+	}
+	return out, nil
 }
 
 func (s *hexService) StormChoices(ctx context.Context, campaignID, mapID string, actor HexActor, v StormViewer) (*StormChoices, error) {
