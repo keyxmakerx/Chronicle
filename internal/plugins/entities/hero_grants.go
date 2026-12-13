@@ -196,7 +196,7 @@ func addToList(fields map[string]any, key string, values []string) error {
 		}
 	}
 	seen := map[string]bool{}
-	out := make([]string, 0, len(have)+len(values))
+	out := []string{}
 	for _, v := range append(have, values...) {
 		k := strings.ToLower(v)
 		if v == "" || seen[k] {
