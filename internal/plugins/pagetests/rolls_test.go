@@ -47,6 +47,19 @@ func TestRollsAreKeptWithTheTally(t *testing.T) {
 		})
 	}
 
+	// A roll on a side that is already full doesn't move the count, so it
+	// isn't logged either.
+	full := tt
+	for i := 0; i < 5; i++ {
+		if full, err = svc.Tally(ctx, "c1", tt.ID, dm, TallyInput{Side: SideSuccess, Step: 1, Roll: roll, Version: intp(full.Version)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if full.Successes != 5 || len(full.Rolls) != 5 {
+		t.Fatalf("a full side logged a roll: %d successes, %d rolls", full.Successes, len(full.Rolls))
+	}
+	tt = full
+
 	list, err := svc.ListForPage(ctx, "c1", "page1", player)
 	if err != nil {
 		t.Fatal(err)
@@ -95,14 +108,14 @@ func TestListAllIsTheDirectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	pages.hidden["page2"] = true
-	all, err := svc.ListAll(ctx, "c1", dm)
+	all, truncated, err := svc.ListAll(ctx, "c1", dm)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 1 || all[0].Page.ID != "page1" || all[0].Page.Name == "" || all[0].Rolls == nil {
+	if truncated || len(all) != 1 || all[0].Page.ID != "page1" || all[0].Page.Name == "" || all[0].Rolls == nil {
 		t.Fatalf("got %+v", all)
 	}
-	if _, err := svc.ListAll(ctx, "c1", player); statusOf(err) != http.StatusForbidden {
+	if _, _, err := svc.ListAll(ctx, "c1", player); statusOf(err) != http.StatusForbidden {
 		t.Fatalf("a player listed tests: %v", err)
 	}
 }

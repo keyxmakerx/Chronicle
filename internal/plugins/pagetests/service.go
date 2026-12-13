@@ -27,9 +27,10 @@ type Service interface {
 	Delete(ctx context.Context, campaignID, id string, v Viewer) error
 	// Get returns one test as the DM sees it.
 	Get(ctx context.Context, campaignID, id string, v Viewer) (*Test, error)
-	// ListAll returns every test of the campaign on a page the DM may see,
-	// with its tally and rolls, for the Foundry module.
-	ListAll(ctx context.Context, campaignID string, v Viewer) ([]Test, error)
+	// ListAll returns the campaign's tests on pages the DM may see, with
+	// their tally and rolls, for the Foundry module; truncated says more
+	// than MaxChoices exist and only the newest were returned.
+	ListAll(ctx context.Context, campaignID string, v Viewer) (tests []Test, truncated bool, err error)
 	// Choices lists the campaign's tests for the encounter builder.
 	Choices(ctx context.Context, campaignID string, v Viewer) ([]Choice, error)
 	// Outcomes returns, for the tests among ids the DM may see, their name,
@@ -282,10 +283,15 @@ func (s *service) Tally(ctx context.Context, campaignID, id string, v Viewer, in
 	if err != nil {
 		return nil, err
 	}
+	before := d.Successes + d.Failures
 	if err := step(&d, in.Side, in.Step); err != nil {
 		return nil, err
 	}
-	addRoll(&d, roll)
+	// A roll is logged only when it moved the count, so the log always adds
+	// up to the tally even when a side was already full.
+	if d.Successes+d.Failures != before {
+		addRoll(&d, roll)
+	}
 	return s.save(ctx, r, r.Name, r.Shown, d, v)
 }
 
@@ -377,27 +383,31 @@ func (s *service) Get(ctx context.Context, campaignID, id string, v Viewer) (*Te
 	return &t, nil
 }
 
-func (s *service) ListAll(ctx context.Context, campaignID string, v Viewer) ([]Test, error) {
+func (s *service) ListAll(ctx context.Context, campaignID string, v Viewer) ([]Test, bool, error) {
 	if err := requireDM(v); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	rows, err := s.repo.ListForCampaign(ctx, campaignID, MaxChoices)
+	rows, err := s.repo.ListForCampaign(ctx, campaignID, MaxChoices+1)
 	if err != nil {
-		return nil, apperrorInternal(err)
+		return nil, false, apperrorInternal(err)
+	}
+	truncated := len(rows) > MaxChoices
+	if truncated {
+		rows = rows[:MaxChoices]
 	}
 	rows, names, err := s.visible(ctx, campaignID, rows, v)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := make([]Test, 0, len(rows))
 	for _, r := range rows {
 		d, err := decode(r)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		out = append(out, present(r, d, names[r.EntityID]))
 	}
-	return out, nil
+	return out, truncated, nil
 }
 
 func (s *service) Choices(ctx context.Context, campaignID string, v Viewer) ([]Choice, error) {

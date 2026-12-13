@@ -40,7 +40,11 @@ func (a *syncTestsAdapter) List(ctx context.Context, campaignID string, v syncap
 	if err := a.ready(); err != nil {
 		return nil, err
 	}
-	return a.svc.ListAll(ctx, campaignID, syncTestViewer(v))
+	tests, truncated, err := a.svc.ListAll(ctx, campaignID, syncTestViewer(v))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"data": tests, "total": len(tests), "truncated": truncated}, nil
 }
 
 func (a *syncTestsAdapter) Get(ctx context.Context, campaignID, testID string, v syncapi.BoardViewer) (any, error) {
