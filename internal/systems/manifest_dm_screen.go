@@ -150,11 +150,17 @@ type DMScreenMeter struct {
 
 // DMScreenConditions selects conditions from one of the system's reference
 // categories, optionally narrowed to entries whose property equals a value.
+// Also names entries of the same category to list as well, by slug: states a
+// table looks up as often as a condition (Draw Steel's Winded and Dying) that
+// the system files under another property value.
 type DMScreenConditions struct {
-	Category string `json:"category"`
-	Property string `json:"property,omitempty"`
-	Value    string `json:"value,omitempty"`
+	Category string   `json:"category"`
+	Property string   `json:"property,omitempty"`
+	Value    string   `json:"value,omitempty"`
+	Also     []string `json:"also,omitempty"`
 }
+
+const maxDMScreenAlso = 12
 
 const maxDMScreenMeters = 6
 
@@ -199,6 +205,14 @@ func validateDMScreen(d *DMScreenDef) error {
 		}
 		if (c.Property == "") != (c.Value == "") {
 			return fmt.Errorf("conditions: property and value go together")
+		}
+		if len(c.Also) > maxDMScreenAlso {
+			return fmt.Errorf("conditions: too many also entries (%d, max %d)", len(c.Also), maxDMScreenAlso)
+		}
+		for _, slug := range c.Also {
+			if !slugPattern.MatchString(slug) {
+				return fmt.Errorf("conditions: also must list entry slugs")
+			}
 		}
 	}
 	if err := validateFight(d.Fight); err != nil {

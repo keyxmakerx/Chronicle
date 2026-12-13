@@ -619,12 +619,18 @@ func flattenMarkup(s string) string {
 	})
 }
 
-// pickConditions keeps the entries the system marks as conditions, sorted
-// by name, with the rule text from the entry's summary or description.
+// pickConditions keeps the entries the system marks as conditions, plus the
+// ones it names in Also, sorted by name, with the rule text from the entry's
+// description or summary.
 func pickConditions(items []systems.ReferenceItem, c *systems.DMScreenConditions) []ConditionView {
+	also := make(map[string]bool, len(c.Also))
+	for _, slug := range c.Also {
+		also[slug] = true
+	}
 	var out []ConditionView
 	for _, it := range items {
-		if c.Property != "" && fmt.Sprint(it.Properties[c.Property]) != c.Value {
+		named := also[it.ID] || (it.Slug != "" && also[it.Slug])
+		if !named && c.Property != "" && fmt.Sprint(it.Properties[c.Property]) != c.Value {
 			continue
 		}
 		text := it.Description
