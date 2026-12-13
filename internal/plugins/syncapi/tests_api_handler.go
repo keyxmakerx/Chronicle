@@ -14,10 +14,10 @@ import (
 // internal/app converts it so this plugin never imports pagetests. Roll is
 // the counted test behind a step up, or nil.
 type TestStep struct {
-	Side    string
-	Step    int
-	Version *int
-	Roll    *TestRoll
+	Side    string    `json:"side"`
+	Step    int       `json:"step"`
+	Version *int      `json:"version"`
+	Roll    *TestRoll `json:"roll"`
 }
 
 // TestRoll names the test a hero made: who, what they tried, the total and
@@ -31,9 +31,9 @@ type TestRoll struct {
 
 // TestRecord records a result, or clears it when Result is empty.
 type TestRecord struct {
-	Result  string
-	Reset   bool
-	Version *int
+	Result  string `json:"result"`
+	Reset   bool   `json:"reset"`
+	Version *int   `json:"version"`
 }
 
 // TestsSyncService is the Tests block (montages and other long tests) as the
@@ -102,13 +102,6 @@ func (h *TestsAPIHandler) Get(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-type testTallyBody struct {
-	Side    string    `json:"side"`
-	Step    int       `json:"step"`
-	Version *int      `json:"version"`
-	Roll    *TestRoll `json:"roll"`
-}
-
 // Tally moves one side of the tally by one, optionally naming the roll.
 // POST /api/v1/campaigns/:id/tests/:testID/tally {"side","step","version","roll"}
 func (h *TestsAPIHandler) Tally(c *echo.Context) error {
@@ -116,22 +109,16 @@ func (h *TestsAPIHandler) Tally(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var body testTallyBody
+	var body TestStep
 	if err := c.Bind(&body); err != nil {
 		return apperror.NewBadRequest("invalid request body")
 	}
 	out, err := h.svc.Tally(c.Request().Context(), c.Param("id"), c.Param("testID"), v,
-		TestStep{Side: body.Side, Step: body.Step, Version: body.Version, Roll: body.Roll})
+		body)
 	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, out)
-}
-
-type testRecordBody struct {
-	Result  string `json:"result"`
-	Reset   bool   `json:"reset"`
-	Version *int   `json:"version"`
 }
 
 // Record records the result the Director confirmed, or clears it.
@@ -141,12 +128,12 @@ func (h *TestsAPIHandler) Record(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var body testRecordBody
+	var body TestRecord
 	if err := c.Bind(&body); err != nil {
 		return apperror.NewBadRequest("invalid request body")
 	}
 	out, err := h.svc.Record(c.Request().Context(), c.Param("id"), c.Param("testID"), v,
-		TestRecord{Result: body.Result, Reset: body.Reset, Version: body.Version})
+		body)
 	if err != nil {
 		return err
 	}
