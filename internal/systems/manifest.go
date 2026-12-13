@@ -494,6 +494,20 @@ type CreatorDef struct {
 	// detail EntryLevelsKey) and how many levels the system has, so the
 	// creator knows to read it. Optional.
 	Levels *CreatorLevelsDef `json:"levels,omitempty"`
+
+	// Grants names the property on this step's entries that lists the skills
+	// an entry gives, and the list field they land in, so the creator asks
+	// the ones a player chooses right after the pick. Optional.
+	Grants *CreatorGrantsDef `json:"grants,omitempty"`
+}
+
+// CreatorGrantsDef is the grants hint on a creator step. Each entry's
+// Property is a list of grants: {label, short?, gives: [{name, value}]} for
+// what the entry gives outright, or {label, short?, count, options: [{name,
+// value, group?, description?}]} for a choice. value is what Field stores.
+type CreatorGrantsDef struct {
+	Property string `json:"property"`
+	Field    string `json:"field"`
 }
 
 // CreatorLevelsDef is the levels hint on a creator step.

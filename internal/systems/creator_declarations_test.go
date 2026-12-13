@@ -328,3 +328,26 @@ func TestCreatorPlanLevelWords(t *testing.T) {
 		t.Errorf("a path is not a list name, got %q", got)
 	}
 }
+
+func TestCreatorGrantsKeepsOnlyATextField(t *testing.T) {
+	p := &EntityPresetDef{Fields: []FieldDef{{Key: "skills_json", Type: "string"}, {Key: "level", Type: "number"}}}
+	tests := []struct {
+		name string
+		in   *CreatorGrantsDef
+		keep bool
+	}{
+		{"a text field", &CreatorGrantsDef{Property: "skill_grants", Field: "skills_json"}, true},
+		{"no hint", nil, false},
+		{"a number field", &CreatorGrantsDef{Property: "skill_grants", Field: "level"}, false},
+		{"a field the preset lacks", &CreatorGrantsDef{Property: "skill_grants", Field: "other"}, false},
+		{"a property that is not a plain key", &CreatorGrantsDef{Property: "../x", Field: "skills_json"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := creatorGrants(p, tt.in)
+			if (got != nil) != tt.keep {
+				t.Fatalf("creatorGrants = %v, keep %v", got, tt.keep)
+			}
+		})
+	}
+}

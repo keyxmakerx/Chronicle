@@ -291,6 +291,9 @@ func (h *Handler) CreateHero(c *echo.Context) error {
 		fields[k] = v
 	}
 
+	if err := addHeroGrants(plan, req.Picks, req.GrantPicks, fields); err != nil {
+		return err
+	}
 	userID := auth.GetUserID(c)
 	if err := addHeroStart(c.Request().Context(), h.heroStart, cc.Campaign.ID, userID, fields, 1, req.LevelPicks); err != nil {
 		return err

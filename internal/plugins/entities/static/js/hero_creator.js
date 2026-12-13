@@ -185,7 +185,7 @@
   function inline(s, terms) { return marked(s, terms).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>'); }
 
   // Properties that are bookkeeping, not rules text.
-  var HIDE = { type: 1, omissions: 1, custom_fields: 1, provenance_display: 1, details_display: 1 };
+  var HIDE = { type: 1, omissions: 1, custom_fields: 1, provenance_display: 1, details_display: 1, skill_group: 1 };
   function hidden(k) { return HIDE[k] === 1 || /_display$/.test(k) || /quick_build$/.test(k); }
 
   // The scalar facts of an entry, as [label, value]; the buy list's budget is
@@ -642,7 +642,8 @@
   // known is false when none does, and the step then reads as it always did.
   Creator.prototype.allowance = function (st) {
     var out = { known: false, count: 0, by: '', note: '' }, self = this;
-    if (st.levelAsk) return { known: true, count: st.levelAsk.count, by: st.levelBy, note: st.levelBy + ' gives this at level 1.' };
+    if (st.levelAsk) return { known: true, count: st.levelAsk.count, by: st.levelBy,
+      note: st.levelAsk.grant ? st.levelBy + (st.levelAsk.src !== st.levelBy ? ' (' + st.levelAsk.src + ')' : '') + ' gives this.' : st.levelBy + ' gives this at level 1.' };
     (st.countFrom || []).forEach(function (cf) {
       var e = self.pickedAt(cf.step), n = e && e.properties && e.properties[cf.property];
       if (typeof n !== 'number' || n < 0) return;
@@ -746,27 +747,41 @@
   // practice hero and a try-out are not asked.
   var LEVEL_KEY = 'level1:';
   var ASK_NOUN = { skill: ['skill', 'skills'], language: ['language', 'languages'], perk: ['perk', 'perks'], feature: ['feature', 'features'], ability: ['ability', 'abilities'] };
+  // What a step's heading asks for: "a Communal skill", "2 Tactician
+  // skills" on a pick's own skills, "a skill" on a class's level 1 choice.
+  function askNoun(st) {
+    var a = st.levelAsk, one = a.count === 1, w = a.grant ? a.short + ' ' + st.levelNoun[one ? 0 : 1] : st.levelNoun[one ? 0 : 1];
+    return one ? an(w) + ' ' + w : a.count + ' ' + w;
+  }
   Creator.prototype.levelStep = function (parent, by, ask, n) {
     var noun = ASK_NOUN[ask.kind] || ['choice', 'choices'];
+    // A pick's own skills name their source ("Bureaucratic skill"), so the
+    // three a culture asks read apart on the rail.
+    var src = ask.grant ? ask.short + ' ' + noun[ask.count === 1 ? 0 : 1] : '';
     return {
-      fieldKey: LEVEL_KEY + n, label: 'Level 1 ' + noun[0], railLabel: 'Level 1 choices', multi: ask.count > 1,
+      fieldKey: LEVEL_KEY + n, label: src || 'Level 1 ' + noun[0], railLabel: src || 'Level 1 choices', multi: ask.count > 1,
       levelAsk: ask, levelOf: parent.fieldKey, levelBy: by, levelNoun: noun,
       choices: (ask.options || []).map(function (o) {
         var text = typeof o.description === 'string' ? o.description : '';
-        return { slug: o.name, name: o.name, summary: text || (o.ability ? '' : 'No rules text is written for this one.'), description: text, source: 'package', properties: o.ability && typeof o.ability === 'object' ? { ability: o.ability } : {} };
+        var props = o.ability && typeof o.ability === 'object' ? { ability: o.ability } : {};
+        if (typeof o.group === 'string') props.skill_group = o.group;
+        return { slug: o.name, name: o.name, summary: text || (o.ability ? '' : 'No rules text is written for this one.'), description: text, source: 'package', properties: props };
       })
     };
   };
   Creator.prototype.syncLevelSteps = function () {
     var by = this.plan && this.plan.levelAsks, self = this;
-    if (!by || typeof by !== 'object' || this.practice || this.tryout) return;
+    if (this.practice || this.tryout) return;
+    if (!by || typeof by !== 'object') by = {};
     var old = this.plan.steps, base = old.filter(function (st) { return !st.levelAsk; }), sig = '', n = 0, out = [];
     base.forEach(function (st) {
       out.push(st);
       var p = self.picks[st.fieldKey], names = by[st.fieldKey], asks = names && p && p.name && names[lower(p.name)];
-      if (!Array.isArray(asks) || !asks.length) return;
-      sig += st.fieldKey + '=' + lower(p.name) + ';';
-      asks.forEach(function (a) { if (a && a.id && a.count >= 1 && Array.isArray(a.options)) out.push(self.levelStep(st, p.name, a, n++)); });
+      if (Array.isArray(asks) && asks.length) {
+        sig += st.fieldKey + '=' + lower(p.name) + ';';
+        asks.forEach(function (a) { if (a && a.id && a.count >= 1 && Array.isArray(a.options)) out.push(self.levelStep(st, p.name, a, n++)); });
+      }
+      self.grantAsks(st).forEach(function (a) { sig += a.id + '=' + lower(a.by) + ';'; out.push(self.levelStep(st, a.by, a, n++)); });
     });
     if (sig === (this.levelSig || '')) return;
     this.levelSig = sig;
@@ -793,6 +808,74 @@
     });
     return out;
   };
+  // --- A pick's own skills ---
+
+  // A step whose entries say what skills they give (the system names the
+  // property, st.grants) asks each choice those entries leave open as a step
+  // of its own after it, as a class's level 1 choices are. A skill given
+  // outright is asked nothing; it shows in "Your hero so far". Ask ids are
+  // "grant:<field>:<n>", counted over the step's picked entries in order,
+  // the way the server reads them back.
+  function grantList(c, g) {
+    var raw = c && c.properties && g && c.properties[g.property];
+    return Array.isArray(raw) ? raw.filter(function (x) { return x && typeof x === 'object'; }) : [];
+  }
+  function grantOpts(list) {
+    return (Array.isArray(list) ? list : []).filter(function (o) { return o && typeof o.name === 'string' && o.name; });
+  }
+  Creator.prototype.grantEntries = function (st) {
+    var self = this;
+    if (!st.grants) return [];
+    return this.namesOf(st.fieldKey).map(function (n) { return self.choice(st.fieldKey, n); }).filter(Boolean);
+  };
+  Creator.prototype.grantAsks = function (st) {
+    var out = [], i = 0;
+    this.grantEntries(st).forEach(function (c) {
+      grantList(c, st.grants).forEach(function (g) {
+        var opts = grantOpts(g.options), n = Math.floor(Number(g.count) || 0);
+        if (!opts.length) return;
+        var id = 'grant:' + st.fieldKey + ':' + (i++);
+        if (n < 1 || opts.length < n) return;
+        var label = String(g.label || c.name);
+        out.push({ id: id, kind: 'skill', count: n, grant: true, by: c.name, src: label, short: String(g.short || label),
+          options: opts.map(function (o) { return { name: o.name, description: typeof o.description === 'string' ? o.description : '', group: o.group }; }) });
+      });
+    });
+    return out;
+  };
+  // Skills the hero has from its picks so far, by name in lower case, each
+  // with where it came from: the ones given outright, then each grant step's
+  // picks. except leaves one grant step's own picks out.
+  Creator.prototype.heldSkills = function (except) {
+    var self = this, out = {};
+    this.plan.steps.forEach(function (st) {
+      self.grantEntries(st).forEach(function (c) {
+        grantList(c, st.grants).forEach(function (g) {
+          grantOpts(g.gives).forEach(function (o) { out[lower(o.name)] = out[lower(o.name)] || c.name + (g.label && g.label !== c.name ? ' (' + g.label + ')' : ''); });
+        });
+      });
+      if (st.levelAsk && st.levelAsk.grant && st.fieldKey !== except) {
+        self.namesOf(st.fieldKey).forEach(function (n) { out[lower(n)] = out[lower(n)] || st.levelBy + (st.levelAsk.src !== st.levelBy ? ' (' + st.levelAsk.src + ')' : ''); });
+      }
+    });
+    return out;
+  };
+  // The source a skill on a grant step already comes from, or ''.
+  Creator.prototype.heldFrom = function (st, c) {
+    if (!st || !st.levelAsk || !st.levelAsk.grant || this.isPicked(st, c)) return '';
+    return this.heldSkills(st.fieldKey)[lower(c.name)] || '';
+  };
+  // The skills given outright, for "Your hero so far".
+  Creator.prototype.givenSkills = function () {
+    var self = this, out = [];
+    this.plan.steps.forEach(function (st) {
+      self.grantEntries(st).forEach(function (c) {
+        grantList(c, st.grants).forEach(function (g) { grantOpts(g.gives).forEach(function (o) { if (out.indexOf(o.name) < 0) out.push(o.name); }); });
+      });
+    });
+    return out;
+  };
+
   // A required step the rules leave one entry on starts filled in.
   Creator.prototype.prefill = function () {
     var self = this;
@@ -1087,7 +1170,7 @@
     if (this.multiMax(st) > 1) alNote += ' Choose ' + this.multiMax(st) + '.';
     var hint = this.locked(st) ? 'Everyone starts with this. Open it to read the whole entry.' : desk ? 'Pick a card to read its rules on the right.' : 'Tap a card to read its rules.';
     return '<div class="hc-intro">' + (desk ? '<div class="hc-of">Step ' + (this.step + 1) + ' of ' + this.stepCount() + ' · ' + n + ' to choose from</div>' : '') +
-      '<h2 class="hc-disp" tabindex="-1">' + (st.levelAsk ? 'Choose ' + (st.levelAsk.count === 1 ? an(st.levelNoun[0]) + ' ' + st.levelNoun[0] : st.levelAsk.count + ' ' + st.levelNoun[1])
+      '<h2 class="hc-disp" tabindex="-1">' + (st.levelAsk ? 'Choose ' + esc(askNoun(st))
         : 'Choose your ' + esc(lower(st.label))) + '</h2><p>' + hint + alNote + '</p></div>' + this.notesHTML(st);
   };
 
@@ -1238,10 +1321,10 @@
     if (!l.length && !this.showNh(st) && !this.canOwn(st)) return '<div class="hc-list">' + this.emptyHTML() + '</div>';
     var h = '<div class="hc-list" data-list>' + (desk ? '' : this.sortLineHTML()), ci = this.curIdx(), br = pinBreak(l);
     l.forEach(function (c, i) {
-      var pk = self.isPicked(st, c);
-      h += '<button type="button" class="hc-lrow' + (pk ? ' is-picked' : '') + (desk && i === ci ? ' is-focus' : '') + (i === br ? ' is-pinlast' : '') + (self.canPin(c) ? ' has-pin' : '') +
+      var pk = self.isPicked(st, c), held = self.heldFrom(st, c);
+      h += '<button type="button" class="hc-lrow' + (pk ? ' is-picked' : '') + (held ? ' is-held' : '') + (desk && i === ci ? ' is-focus' : '') + (i === br ? ' is-pinlast' : '') + (self.canPin(c) ? ' has-pin' : '') +
         '" data-i="' + i + '" data-k="' + esc(pinKey(c)) + '"><span class="hc-h"><b>' + esc(c.name) + '</b>' +
-        self.marksHTML(st, c, false) + (pk ? '<span class="hc-mark is-own">Chosen</span>' : '') + '</span><span class="hc-s">' + esc(plain(c.summary)) + '</span>' + self.rowPinHTML(c) + '</button>';
+        self.marksHTML(st, c, false) + (pk ? '<span class="hc-mark is-own">Chosen</span>' : '') + '</span><span class="hc-s">' + esc(held ? 'Yours already, from ' + held + '.' : plain(c.summary)) + '</span>' + self.rowPinHTML(c) + '</button>';
     });
     h += this.ownCardHTML('row');
     if (this.showNh(st)) h += '<div class="hc-nhbox">' + this.nhHTML(st) + '</div>';
@@ -1253,10 +1336,10 @@
     if (!l.length && !this.showNh(st) && !this.canOwn(st)) return '<div class="hc-grid">' + this.emptyHTML() + '</div>';
     var h = '<div class="hc-grid" data-grid role="listbox" aria-label="' + esc(st.label) + '">', br = pinBreak(l);
     l.forEach(function (c, i) {
-      var pk = self.isPicked(st, c), ft = factsOf(c).slice(0, 2).map(function (x) { return '<b>' + esc(x[0]) + '</b> ' + esc(x[1]); }).join(' · ');
-      h += '<div class="hc-gcard' + (i === ci ? ' is-focus' : '') + (pk ? ' is-picked' : '') + (self.canPin(c) ? ' has-pin' : '') + '" role="option" tabindex="' + (i === ci ? 0 : -1) + '" aria-selected="' + (i === ci) + '" data-i="' + i + '" data-k="' + esc(pinKey(c)) + '"' + self.cardAttrs(c) + '>' +
-        '<span class="hc-top"><span' + (pk ? ' class="hc-pk"' : '') + '>' + (pk ? 'Your choice' : esc(st.label)) + '</span>' + self.marksHTML(st, c, false) + '</span>' +
-        '<h3 class="hc-disp">' + esc(c.name) + '</h3><p class="hc-sum">' + esc(plain(c.summary)) + '</p>' + (ft ? '<span class="hc-ft">' + ft + '</span>' : '') + self.rowPinHTML(c) + '</div>';
+      var pk = self.isPicked(st, c), held = self.heldFrom(st, c), ft = factsOf(c).slice(0, 2).map(function (x) { return '<b>' + esc(x[0]) + '</b> ' + esc(x[1]); }).join(' · ');
+      h += '<div class="hc-gcard' + (i === ci ? ' is-focus' : '') + (pk ? ' is-picked' : '') + (held ? ' is-held' : '') + (self.canPin(c) ? ' has-pin' : '') + '" role="option" tabindex="' + (i === ci ? 0 : -1) + '" aria-selected="' + (i === ci) + '" data-i="' + i + '" data-k="' + esc(pinKey(c)) + '"' + self.cardAttrs(c) + '>' +
+        '<span class="hc-top"><span' + (pk ? ' class="hc-pk"' : '') + '>' + (pk ? 'Your choice' : esc(self.cardKind(st, c))) + '</span>' + self.marksHTML(st, c, false) + '</span>' +
+        '<h3 class="hc-disp">' + esc(c.name) + '</h3><p class="hc-sum">' + esc(held ? 'Yours already, from ' + held + '.' : plain(c.summary)) + '</p>' + (ft ? '<span class="hc-ft">' + ft + '</span>' : '') + self.rowPinHTML(c) + '</div>';
       // The rest start on a row of their own, under the pinned cards.
       if (i === br) h += '<div class="hc-pinbreak" aria-hidden="true"></div>';
     });
@@ -1414,7 +1497,13 @@
     return (pk ? 'Keep ' : 'Choose ') + name + (sub ? ' <small>· ' + sub + '</small>' : '');
   };
 
-  Creator.prototype.chooseDisabled = function (c, st) { return this.isPicked(st, c) && this.locked(st); };
+  Creator.prototype.chooseDisabled = function (c, st) { return (this.isPicked(st, c) && this.locked(st)) || !!this.heldFrom(st, c); };
+  // A card's small top line: a skill's group on a pick's own skill step
+  // (the step's name would repeat on every card), else the step's name.
+  Creator.prototype.cardKind = function (st, c) {
+    if (st.levelAsk && st.levelAsk.grant) return (c.properties && c.properties.skill_group) || '';
+    return st.label;
+  };
 
   Creator.prototype.detHTML = function (c, st) {
     var T = this.terms, pk = this.isPicked(st, c);
@@ -1501,7 +1590,12 @@
   Creator.prototype.sofarHTML = function () {
     var nm = this.name.trim();
     return '<div class="hc-sofar" data-sofar><h4>Your hero so far</h4><p class="hc-nm2 hc-disp">' + esc(nm || 'Unnamed hero') + '</p><p class="hc-ln">' +
-      esc(this.line(2) || 'Choose something to begin') + '</p>' + this.statsHTML(true) + '</div>';
+      esc(this.line(2) || 'Choose something to begin') + '</p>' + this.givenHTML() + this.statsHTML(true) + '</div>';
+  };
+  // The skills the picks give outright, which no step asks about.
+  Creator.prototype.givenHTML = function () {
+    var g = this.givenSkills();
+    return g.length ? '<p class="hc-ln hc-given"><b>Skills given:</b> ' + esc(g.join(', ')) + '</p>' : '';
   };
   Creator.prototype.rightInner = function () {
     var c = this.curEntry(), st = this.cur();
@@ -2792,7 +2886,9 @@
     }
     Object.keys(this.picks).forEach(function (k) { if (self.picks[k].name && k.indexOf(LEVEL_KEY) !== 0) picks[k] = self.picks[k]; });
     if (this.tryout) { this.keepHere(name, picks, fail); return; }
-    var send = this.persist(name, picks, lv.picks);
+    var level = {}, grants = {};
+    Object.keys(lv.picks).forEach(function (id) { (id.indexOf('grant:') === 0 ? grants : level)[id] = lv.picks[id]; });
+    var send = this.persist(name, picks, level, grants);
     send.then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (body) { return { ok: r.ok, body: body }; });
     }).then(function (res) {
@@ -2841,7 +2937,7 @@
 
   // Sends the finished hero to the server: a new one, or in practice mode a
   // change to the practice hero being edited. The one place a hero is kept.
-  Creator.prototype.persist = function (name, picks, levelPicks) {
+  Creator.prototype.persist = function (name, picks, levelPicks, grantPicks) {
     var edit = this.practice && this.updateUrl, url = edit ? this.updateUrl : this.createUrl, method = edit ? 'PUT' : 'POST';
     var body = { name: name, picks: picks }, self = this, about = {};
     this.aboutFields().forEach(function (f) { var v = String(self.about[f.key] || '').trim(); if (v) about[f.key] = v; });
@@ -2849,6 +2945,7 @@
     var placed = this.numbersPlaced();
     if (placed) body.characteristics = placed;
     if (!this.practice && levelPicks && Object.keys(levelPicks).length) body.levelPicks = levelPicks;
+    if (!this.practice && grantPicks && Object.keys(grantPicks).length) body.grantPicks = grantPicks;
     // A copy of the player's own hero: the server reads that hero again.
     if (this.practice && !edit && this.preload && this.preload.copy) body.copy = true;
     return window.Chronicle && Chronicle.apiFetch

@@ -471,7 +471,16 @@
                 "additionalProperties": false
               }
             },
-            "multi": { "type": "boolean", "description": "The step takes as many picks as count_from gives (one when none does), stored joined with \", \"." }
+            "multi": { "type": "boolean", "description": "The step takes as many picks as count_from gives (one when none does), stored joined with \", \"." },
+            "grants": {
+              "type": "object",
+              "required": ["property", "field"],
+              "properties": {
+                "property": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "A property on this step's entries listing the skills each gives." },
+                "field": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "A string field of the same preset holding a JSON list, where the skills land." }
+              },
+              "additionalProperties": false
+            }
           },
           "additionalProperties": false
         }
