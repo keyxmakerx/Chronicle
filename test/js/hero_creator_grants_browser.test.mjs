@@ -131,7 +131,7 @@ test('the abilities a class gives are asked like its skills, a kind the system k
   assert.match(await text(pg, '.hc-right'), /Holy magic slows your foe\.[\s\S]*Melee 1[\s\S]*Tier 1\s*2 \+ M holy damage/);
   // Left unpicked: the review says so, and the hero is still made.
   await pg.locator('.hc-rail .hc-row').last().click();
-  assert.match(await text(pg, '.hc-fin'), /Still to choose: Signature ability\.[\s\S]*choose the rest later/);
+  assert.match(await text(pg, '.hc-fin'), /Still to choose: Signature ability\.[\s\S]*add them on the sheet later/);
   await finish(pg, 'Ada');
   assert.equal(seen.post.length, 1);
   assert.equal(seen.post[0].grantPicks, undefined);
