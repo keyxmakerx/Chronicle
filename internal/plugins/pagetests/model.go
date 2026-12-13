@@ -62,6 +62,18 @@ type Recorded struct {
 	At        time.Time `json:"at"`
 }
 
+// Roll is one test a hero made that moved the tally, kept so the page can say
+// who rolled what. The words come from whoever made the step (the Foundry
+// module writes them from the roll), so they are plain text, never markup.
+type Roll struct {
+	Hero   string    `json:"hero"`
+	What   string    `json:"what"`
+	Total  int       `json:"total"`
+	Result string    `json:"result"`
+	Side   string    `json:"side"`
+	At     time.Time `json:"at"`
+}
+
 // Page names the page a test is on.
 type Page struct {
 	ID   string `json:"id"`
@@ -84,6 +96,8 @@ type Test struct {
 	Failures  int       `json:"failures"`
 	Results   []Result  `json:"results"`
 	Recorded  *Recorded `json:"recorded"`
+	// Rolls are the counted tests made at the table, oldest first.
+	Rolls []Roll `json:"rolls"`
 	// Offer is the result whose total has filled, for the DM to confirm;
 	// empty once a result is recorded or while no total is full.
 	Offer     string    `json:"offer"`
@@ -144,9 +158,20 @@ type SaveInput struct {
 
 // TallyInput moves one side of the tally by one step, up or down.
 type TallyInput struct {
-	Side    string `json:"side"`
-	Step    int    `json:"step"`
-	Version *int   `json:"version"`
+	Side string `json:"side"`
+	Step int    `json:"step"`
+	// Roll, when given on a step up, is the test that earned the step.
+	Roll    *RollInput `json:"roll"`
+	Version *int       `json:"version"`
+}
+
+// RollInput names a counted test: who made it, what they tried, the total
+// and the result's own words ("Success with a consequence").
+type RollInput struct {
+	Hero   string `json:"hero"`
+	What   string `json:"what"`
+	Total  int    `json:"total"`
+	Result string `json:"result"`
 }
 
 // RecordInput records a result, or clears the record when Result is empty.
@@ -166,4 +191,5 @@ type doc struct {
 	Failures  int       `json:"failures"`
 	Results   []Result  `json:"results"`
 	Recorded  *Recorded `json:"recorded"`
+	Rolls     []Roll    `json:"rolls,omitempty"`
 }

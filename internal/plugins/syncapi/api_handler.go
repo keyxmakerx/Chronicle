@@ -77,6 +77,7 @@ type APIHandler struct {
 	trackersBoard        *TrackersBoardAPIHandler
 	rollTables           *RollTablesAPIHandler
 	decks                *DecksAPIHandler
+	tests                *TestsAPIHandler
 	signer               *media.URLSigner
 	heroPlanner          entities.HeroPlanner
 	heroChanges          *entities.HeroChangeService
