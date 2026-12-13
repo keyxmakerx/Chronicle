@@ -678,7 +678,7 @@ func (r *request) playerDeck(d Deck) (PlayerDeck, error) {
 	for _, c := range cards {
 		byID[c.ID] = c
 	}
-	out := PlayerDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Hands: []PlayerHand{}}
+	out := PlayerDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Discard: d.Settings.Discard, Hands: []PlayerHand{}}
 	out.InvitedHeroID = r.s.invitedHero(r.ctx, r.cid, d, r.v)
 
 	if p, ok, err := r.chosen(d); err != nil {

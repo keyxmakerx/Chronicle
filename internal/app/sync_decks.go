@@ -102,6 +102,8 @@ type syncDeckInfo struct {
 	Kinds []syncDeckKind `json:"kinds"`
 	// Look is the deck's look, so the module can draw Chronicle's own card.
 	Look decks.Look `json:"look"`
+	// Discard is whether the deck lets a player discard from their own hand.
+	Discard bool `json:"discard"`
 }
 
 type syncHandView struct {
@@ -162,10 +164,18 @@ func handJSON(hv *decks.HandView) syncHandView {
 			out.Decks[id] = syncDeckInfo{Name: n, Kind: kind, Kinds: deckKinds(l), Look: deckLook(l)}
 		}
 	}
+	// Only a held card says whether its deck allows a discard.
+	discards := func(id string, on bool) {
+		if d, ok := out.Decks[id]; ok && on && !d.Discard {
+			d.Discard = true
+			out.Decks[id] = d
+		}
+	}
 	cards := func(list []decks.HandCard) []syncDeckCard {
 		r := make([]syncDeckCard, 0, len(list))
 		for _, c := range list {
 			name(c.DeckID, c.DeckName, "", c.Look)
+			discards(c.DeckID, c.Discard)
 			r = append(r, syncDeckCard{DeckID: c.DeckID, Copy: c.Copy})
 		}
 		return r
