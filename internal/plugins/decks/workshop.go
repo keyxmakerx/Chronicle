@@ -2,6 +2,7 @@ package decks
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
@@ -223,9 +224,12 @@ func (h *Handler) WorkshopList(c *echo.Context) error {
 		return err
 	}
 	dl, _ := list.(DirectorList)
+	// The roster only names heroes and players in the boxes and hover cards;
+	// without it the page still lists every deck, unnamed.
 	roster, err := h.svc.Roster(c.Request().Context(), cid, v)
 	if err != nil {
-		return err
+		slog.Warn("decks: the roster could not be read for the Decks page", slog.String("campaign_id", cid), slog.Any("error", err))
+		roster = Roster{}
 	}
 	return middleware.Render(c, http.StatusOK, WorkshopListPage(cid, deckRows(cid, dl.Decks, roster)))
 }
