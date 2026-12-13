@@ -1,4 +1,5 @@
-// hero_creator_grants_browser.test.mjs — the skills a pick gives. A step
+// hero_creator_grants_browser.test.mjs — what a pick gives (skills,
+// languages, perks, abilities). A step
 // whose entries list skills (the plan's grants hint) asks each skill choice
 // right after the pick, named after its source; skills given outright show
 // in "Your hero so far"; a skill the hero already holds can't be picked
@@ -21,7 +22,7 @@ const js = (n) => readFileSync(join(root, 'internal/plugins/entities/static/js',
 const css = () => readFileSync(join(root, 'internal/plugins/entities/static/css/hero_creator.css'));
 
 const ch = (key, name, extra = {}) => ({ key, slug: key, name, summary: name + ' summary.', source: 'package', properties: {}, ...extra });
-const G = { property: 'skill_grants', field: 'skills_json' };
+const G = { property: 'skill_grants', field: 'skills_json', fields: { ability: 'abilities_json' } };
 const opt = (name, group) => ({ name, value: name.toLowerCase(), group, description: name + ' rules.' });
 const PLAN = () => ({ systemName: 'Test System', steps: [
   { fieldKey: 'culture', label: 'Culture', grants: G, choices: [
@@ -31,7 +32,13 @@ const PLAN = () => ({ systemName: 'Test System', steps: [
     ch('own', 'Build your own')] },
   { fieldKey: 'class', label: 'Class', grants: G, choices: [ch('tactician', 'Tactician', { properties: { skill_grants: [
     { label: 'Tactician', gives: [opt('Lead')] },
-    { label: 'Tactician', count: 2, options: [opt('Alertness', 'Intrigue'), opt('Sneak', 'Intrigue'), opt('Swim', 'Exploration')] }] } })] },
+    { label: 'Tactician', count: 2, options: [opt('Alertness', 'Intrigue'), opt('Sneak', 'Intrigue'), opt('Swim', 'Exploration')] }] } }),
+    ch('censor', 'Censor', { properties: { skill_grants: [
+      { label: 'Censor', kind: 'perk', count: 1, options: [opt('Lucky Dog')] },
+      { label: 'Censor', kind: 'language', gives: [opt('Caelian')] },
+      { label: 'Censor', kind: 'ability', short: 'signature', count: 1, options: [
+        { name: 'Halt Miscreant!', value: 'Halt Miscreant!', description: 'Holy magic slows your foe.', ability: { distance: 'Melee 1', tier1: '2 + M holy damage' } },
+        { name: 'Back Blasphemer!', value: 'Back Blasphemer!' }] }] } })] },
 ] });
 
 const html = `<!doctype html><html data-gm-term="Director"><head><meta charset="utf-8"><style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden}</style><link rel="stylesheet" href="/hero_creator.css"></head><body>
@@ -109,4 +116,23 @@ test('a pick that gives no choice adds no step', { skip }, async (t) => {
   await rail(pg, 'culture').click();
   await pick(pg, 'Build your own');
   assert.doesNotMatch((await rows(pg)).join(), /skill/);
+});
+
+test('the abilities a class gives are asked like its skills, a kind the system keeps no field for is not, and the review names what is missed', { skip }, async (t) => {
+  const { pg, seen } = await open(t);
+  await rail(pg, 'class').click();
+  await pick(pg, 'Censor');
+  const r = (await rows(pg)).join('\n');
+  assert.match(r, /Signature ability \| 1 ability to choose/);
+  assert.doesNotMatch(r, /perk/i, 'no field for perks, so none is asked');
+  assert.doesNotMatch(await text(pg, '.hc-sofar'), /Languages given/, 'nor shown as given');
+  await pg.waitForFunction(() => /Choose a signature ability/.test(document.querySelector('.hc-intro').textContent));
+  await gcard(pg, 'Halt Miscreant!').click();
+  assert.match(await text(pg, '.hc-right'), /Holy magic slows your foe\.[\s\S]*Melee 1[\s\S]*Tier 1\s*2 \+ M holy damage/);
+  // Left unpicked: the review says so, and the hero is still made.
+  await pg.locator('.hc-rail .hc-row').last().click();
+  assert.match(await text(pg, '.hc-fin'), /Still to choose: Signature ability\.[\s\S]*choose the rest later/);
+  await finish(pg, 'Ada');
+  assert.equal(seen.post.length, 1);
+  assert.equal(seen.post[0].grantPicks, undefined);
 });

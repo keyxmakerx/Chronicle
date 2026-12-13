@@ -98,8 +98,9 @@ type HeroStep struct {
 	// Levels: the step's entries may carry a level table; the entry editor
 	// shows its Levels section only then. Nil when the system gives none.
 	Levels *HeroLevels `json:"levels,omitempty"`
-	// Grants: this step's entries list the skills they give, in Property,
-	// and those land in the list field Field. Nil when the system says none.
+	// Grants: this step's entries list what they give (skills, languages,
+	// perks, abilities), in Property; each kind lands in its own list field.
+	// Nil when the system says none.
 	Grants *HeroGrants `json:"grants,omitempty"`
 }
 
@@ -107,6 +108,8 @@ type HeroStep struct {
 type HeroGrants struct {
 	Property string `json:"property"`
 	Field    string `json:"field"`
+	// Fields is the list field for each kind other than skill.
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 // HeroLevels is what the level table's editor needs from the system: how
@@ -262,7 +265,7 @@ type HeroRequest struct {
 	Characteristics map[string]int `json:"characteristics,omitempty"`
 	// LevelPicks answers the choices the class asks at level 1, by ask id.
 	LevelPicks map[string][]string `json:"levelPicks,omitempty"`
-	// GrantPicks answers the skill choices the picked entries leave open,
+	// GrantPicks answers the choices the picked entries leave open,
 	// by "grant:<field>:<n>" (see addHeroGrants).
 	GrantPicks map[string][]string `json:"grantPicks,omitempty"`
 }

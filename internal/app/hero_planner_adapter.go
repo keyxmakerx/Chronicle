@@ -36,7 +36,7 @@ func (a heroPlannerAdapter) HeroPlan(ctx context.Context, campaignID, userID str
 			Levels: heroLevels(s.Levels),
 		}
 		if s.Grants != nil {
-			step.Grants = &entities.HeroGrants{Property: s.Grants.Property, Field: s.Grants.Field}
+			step.Grants = &entities.HeroGrants{Property: s.Grants.Property, Field: s.Grants.Field, Fields: s.Grants.Fields}
 		}
 		out.Steps = append(out.Steps, step)
 	}
