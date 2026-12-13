@@ -66,7 +66,10 @@
   var CANNON_SRC = (SELF && SELF.getAttribute('data-cannon-src')) || '/static/vendor/cannon-es.js';
   // Bare, with no version query: the set and crit files import the engine by this same URL
   // (see the note at the top of engine.js). Unversioned static files are always revalidated.
+  // A host that is not Chronicle (the Foundry module) names its own copy; only a same-origin path is taken.
   var ENGINE_SRC = '/static/js/dice/engine.js';
+  var ENGINE_ATTR = SELF && SELF.getAttribute('data-engine-src');
+  if (ENGINE_ATTR && /^\/[A-Za-z0-9_\-][A-Za-z0-9_.\-\/]*\.js$/.test(ENGINE_ATTR) && ENGINE_ATTR.indexOf('..') < 0 && ENGINE_ATTR.indexOf('//') < 0) ENGINE_SRC = ENGINE_ATTR;
 
   var SIDES = [4, 6, 8, 10, 12, 20];
   // What a campaign starts with until its owner or a player picks otherwise.
@@ -347,6 +350,6 @@
     portrait: portrait,
     defaults: Object.assign({}, DEFAULTS),
     // Exposed for test/js/dice.test.mjs.
-    _internal: { decide: decide, critsOf: critsOf, forceCrit: forceCrit, engineDice: engineDice, withTable: withTable }
+    _internal: { engineSrc: function () { return ENGINE_SRC; }, decide: decide, critsOf: critsOf, forceCrit: forceCrit, engineDice: engineDice, withTable: withTable }
   };
 })();
