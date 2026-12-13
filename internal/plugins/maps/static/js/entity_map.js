@@ -62,7 +62,11 @@
         var data = hexPictureData(view);
         var HP = window.ChronicleHexPreview;
         if (!data || !HP || !HP.Picture) return null;
-        return new HP.Picture(data, cv.parentElement.clientWidth || 600).render('after');
+        // Sized by width, so a tall, narrow painted strip is drawn narrower to
+        // keep its height (about 2000 CSS px at most) inside canvas limits.
+        var w = cv.parentElement.clientWidth || 600;
+        w = Math.max(40, Math.min(w, 2000 * (data.cols + 0.5) * Math.sqrt(3) / (1.5 * data.rows + 0.5)));
+        return new HP.Picture(data, w).render('after');
       })
       .then(function (master) {
         if (!master || !cv.isConnected) return;
