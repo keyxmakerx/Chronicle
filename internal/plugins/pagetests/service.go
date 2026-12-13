@@ -36,6 +36,9 @@ type Service interface {
 	// Outcomes returns, for the tests among ids the DM may see, their name,
 	// results and recorded result, keyed by id.
 	Outcomes(ctx context.Context, campaignID string, ids []string, v Viewer) (map[string]Outcome, error)
+	// Montage reads one test for a map's sandstorm, which works out in the
+	// server what each viewer is told; it is never sent as it is.
+	Montage(ctx context.Context, campaignID, id string, v Viewer) (Montage, error)
 }
 
 type service struct {
@@ -467,4 +470,32 @@ func (s *service) Outcomes(ctx context.Context, campaignID string, ids []string,
 		out[r.ID] = o
 	}
 	return out, nil
+}
+
+func (s *service) Montage(ctx context.Context, campaignID, id string, v Viewer) (Montage, error) {
+	if !validToken(id) {
+		return Montage{}, nil
+	}
+	r, found, err := s.repo.Get(ctx, campaignID, id)
+	if err != nil {
+		return Montage{}, apperrorInternal(err)
+	}
+	if !found {
+		return Montage{}, nil
+	}
+	d, err := decode(r)
+	if err != nil {
+		return Montage{}, err
+	}
+	m := Montage{Found: true, Recorded: d.Recorded != nil, Needed: d.Needed, Successes: d.Successes, Failures: d.Failures}
+	// Shown is the DM's word that players may follow this test, and only on a
+	// page they may open, the same rule ListForPage applies.
+	if r.Shown {
+		a, err := s.pages.Access(ctx, campaignID, r.EntityID, v)
+		if err != nil {
+			return Montage{}, apperrorInternal(err)
+		}
+		m.ShownTo = a.Exists && a.CanView
+	}
+	return m, nil
 }

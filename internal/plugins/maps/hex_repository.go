@@ -69,6 +69,10 @@ type HexRepository interface {
 	// on first use, bumps the version and returns it. A nil figure keeps its
 	// column, so changing one never writes the other.
 	SetTravel(ctx context.Context, mapID string, perHex, perDay *int) (uint64, error)
+	// SetStorm changes what the sandstorm follows, creating the layer row on
+	// first use, bumps the version and returns it. Only a link whose set flag
+	// is true is written (nil clears it), so changing one keeps the other.
+	SetStorm(ctx context.Context, mapID string, setTest bool, testID *string, setRegion bool, regionID *string) (uint64, error)
 	// BumpVersion raises the layer's version (creating the row on first use)
 	// and returns it, for a change stored elsewhere that viewers must hear
 	// about, such as the map's terrain art.
@@ -100,10 +104,10 @@ func (r *hexRepo) GetLayer(ctx context.Context, mapID string) (*HexLayer, error)
 	var l HexLayer
 	err := r.db.QueryRowContext(ctx, `
 		SELECT map_id, anchor_drawing_id, fog_enabled, party_col, party_row,
-			miles_per_hex, miles_per_day, version, updated_at
+			miles_per_hex, miles_per_day, storm_test_id, storm_region_id, version, updated_at
 		FROM map_hex_layers WHERE map_id = ?`, mapID).Scan(
 		&l.MapID, &l.AnchorDrawingID, &l.FogEnabled, &l.PartyCol, &l.PartyRow,
-		&l.MilesPerHex, &l.MilesPerDay, &l.Version, &l.UpdatedAt)
+		&l.MilesPerHex, &l.MilesPerDay, &l.StormTestID, &l.StormRegionID, &l.Version, &l.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -359,6 +363,34 @@ func (r *hexRepo) BumpVersion(ctx context.Context, mapID string) (uint64, error)
 	defer func() { _ = tx.Rollback() }()
 	if err := bumpLayer(ctx, tx, mapID); err != nil {
 		return 0, err
+	}
+	v, err := layerVersion(ctx, tx, mapID)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, apperror.NewInternal(err)
+	}
+	return v, nil
+}
+
+func (r *hexRepo) SetStorm(ctx context.Context, mapID string, setTest bool, testID *string, setRegion bool, regionID *string) (uint64, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, apperror.NewInternal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The IF keeps a column the caller did not name, so one PUT that sets
+	// only the region never clears the test, even on the row's first write.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO map_hex_layers (map_id, storm_test_id, storm_region_id, version)
+		VALUES (?, ?, ?, 1)
+		ON DUPLICATE KEY UPDATE
+			storm_test_id = IF(?, VALUES(storm_test_id), storm_test_id),
+			storm_region_id = IF(?, VALUES(storm_region_id), storm_region_id),
+			version = version + 1`,
+		mapID, testID, regionID, setTest, setRegion); err != nil {
+		return 0, apperror.NewInternal(err)
 	}
 	v, err := layerVersion(ctx, tx, mapID)
 	if err != nil {

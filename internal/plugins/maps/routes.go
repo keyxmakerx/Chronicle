@@ -161,4 +161,9 @@ func RegisterHexRoutes(e *echo.Echo, hh *HexHandler, campaignSvc campaigns.Campa
 		requireMapVisible(func() MapService { return hh.mapSvc }),
 	)
 	pub.GET("/maps/:mid/hexes", hh.GetHexes, campaigns.RequireViewAccess())
+	// The sandstorm alone, read again by an open viewer while it follows a
+	// tally or the calendar; the service decides what each viewer is told.
+	pub.GET("/maps/:mid/hexes/storm", hh.GetHexStorm, campaigns.RequireViewAccess())
+	// The DM's pickers; the service refuses anyone without owner or DM access.
+	cg.GET("/maps/:mid/hexes/storm/choices", hh.GetHexStormChoices, campaigns.RequireRole(campaigns.RolePlayer))
 }
