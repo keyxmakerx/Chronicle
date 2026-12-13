@@ -43,12 +43,17 @@ func TestWithHandoutMap(t *testing.T) {
 				return
 			}
 			blocks := got.Layout.Rows[0].Columns[0].Blocks
+			for _, b := range blocks {
+				if b.Type == blockMapEditor && b.Config[BlockConfigOpenOnArrival] != true {
+					t.Fatal("the handout's map does not open on arrival")
+				}
+			}
 			var types []string
 			for _, b := range blocks {
 				types = append(types, b.Type)
 			}
-			if len(types) != 3 || types[1] != "entry" || types[2] != blockMapEditor {
-				t.Fatalf("blocks = %v, want the map right after the entry", types)
+			if len(types) != 3 || types[1] != blockMapEditor || types[2] != "entry" {
+				t.Fatalf("blocks = %v, want the map right before the entry", types)
 			}
 		})
 	}
@@ -58,9 +63,9 @@ func TestWithHandoutMap(t *testing.T) {
 }
 
 // With no rich-text block the map goes in its own row under the layout.
-func TestInsertAfterEntryNoEntry(t *testing.T) {
+func TestInsertBeforeEntryNoEntry(t *testing.T) {
 	l := EntityTypeLayout{Rows: []TemplateRow{fullWidthRow("r", TemplateBlock{ID: "t", Type: "title"})}}
-	got := insertAfterEntry(l, TemplateBlock{ID: "m", Type: blockMapEditor})
+	got := insertBeforeEntry(l, TemplateBlock{ID: "m", Type: blockMapEditor})
 	if len(got.Rows) != 2 || got.Rows[1].Columns[0].Blocks[0].Type != blockMapEditor || len(l.Rows) != 1 {
 		t.Fatalf("rows = %+v", got.Rows)
 	}

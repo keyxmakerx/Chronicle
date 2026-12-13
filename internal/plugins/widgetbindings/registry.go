@@ -50,6 +50,9 @@ type BlockRenderContext struct {
 	CSRFToken  string
 	Role       int // the viewer's effective role (campaigns.Role as int)
 	Resolution Resolution
+	// OpenOnArrival asks the block to open its instance as soon as the page
+	// loads, for a page that exists only to show it (a map handout).
+	OpenOnArrival bool
 }
 
 // WidgetType declares one widget type's behavior to the framework. Owning

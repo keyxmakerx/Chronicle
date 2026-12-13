@@ -162,6 +162,7 @@ func (w *mapWidgetType) renderInner(ctx context.Context, rc widgetbindings.Block
 			viewData := MapViewData{
 				CampaignID: rc.CC.Campaign.ID, Map: m, IsScribe: isScribe,
 				IsOwner: rc.Role >= int(campaigns.RoleOwner), UserID: rc.UserID, Display: display,
+				OpenOnArrival: rc.OpenOnArrival,
 			}
 			return BlockEntityMapEmbed(rc.CC, rc.HostID, viewData, isScribe, rc.Resolution.Source)
 		}

@@ -275,6 +275,9 @@ type MapViewData struct {
 	// players a pin's rules allow. Filled only for viewers who can see
 	// DM-only content, the only ones shown those names.
 	MemberNames map[string]string
+	// OpenOnArrival unfolds the preview's live map over the page as soon as
+	// it loads: the page is a map handout, whose whole point is the map.
+	OpenOnArrival bool
 }
 
 // DisplayOrDefault returns Display, or the all-defaults resolution when the
