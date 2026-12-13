@@ -449,7 +449,9 @@
     });
     shown.checked = d.shown;
     var shownBox = h('label', 'pt-check');
-    append(shownBox, [shown, h('span', '', 'Players see its name, result and any map sandstorm it drives')]);
+    append(shownBox, [shown, h('span', '', 'Players see its name, result and how far the storm has cleared')]);
+    // The sand is weather the heroes stand in, so a linked map shows it either way; hiding the test hides only its progress.
+    var shownHint = h('span', 'pt-meta', 'A map linked to this test shows its sandstorm to players either way.');
 
     var ends = h('div', 'pt-ends');
     append(ends, [
@@ -495,7 +497,7 @@
       d.results.length < LIM.results ? quiet('Add a result', function () {
         S.draft.results.push({ id: rid(), label: '', on: '' }); draw(S, 'ed-l-' + S.draft.results[S.draft.results.length - 1].id);
       }, { 'data-k': 'ed-add' }) : null,
-      shownBox, acts
+      shownBox, shownHint, acts
     ]);
     box.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape') { ev.stopPropagation(); closeEditor(S, id); }
