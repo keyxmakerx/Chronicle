@@ -747,7 +747,27 @@ func TestRepoIntegration_StudyTests(t *testing.T) {
 	if n, _ := store.AllowRetry(ctx, f.campaign, l, mira); n != 0 {
 		t.Fatalf("allowed twice: %d", n)
 	}
-	if _, ok, _ := store.StartStudy(ctx, f.campaign, Study{ItemID: water, LineID: l.ID, CharacterID: mira, Retry: RetrySay}); !ok {
+	id, ok, err = store.StartStudy(ctx, f.campaign, Study{ItemID: water, LineID: l.ID, CharacterID: mira, Retry: RetrySay})
+	if err != nil || !ok {
 		t.Fatal("Mira wasn't freed")
+	}
+
+	// A study that died before its outcome is removed, and a leftover one
+	// older than a minute is cleared by allowing a retry.
+	if err := store.DeleteUnfinishedStudy(ctx, f.campaign, id); err != nil {
+		t.Fatal(err)
+	}
+	id, ok, err = store.StartStudy(ctx, f.campaign, Study{ItemID: water, LineID: l.ID, CharacterID: mira, Retry: RetrySay})
+	if err != nil || !ok {
+		t.Fatalf("a removed unfinished row still blocks: %v %v", ok, err)
+	}
+	if n, _ := store.AllowRetry(ctx, f.campaign, l, mira); n != 0 {
+		t.Fatalf("a study still being rolled was cleared: %d", n)
+	}
+	if _, err := f.db.Exec(`UPDATE crafting_studies SET created_at = NOW() - INTERVAL 5 MINUTE WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := store.AllowRetry(ctx, f.campaign, l, mira); err != nil || n != 1 {
+		t.Fatalf("an old unfinished row was not cleared: %d %v", n, err)
 	}
 }

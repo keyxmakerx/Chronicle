@@ -1,6 +1,6 @@
 package app
 
-// homebrew_make_test.go puts "The player makes a test" in the Homebrew
+// homebrew_test_step.go puts "The player makes a test" in the Homebrew
 // Workshop: a hero studies, researches or works something out outside any
 // project. The player rolls on their own screen like "The player rolls
 // first"; the server makes the roll, reads it with the game system's shared
@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha1"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -57,16 +56,6 @@ type testSkills interface {
 // testRespites says whether a respite was logged after a time.
 type testRespites interface {
 	RespiteSince(ctx context.Context, campaignID string, since time.Time) (bool, error)
-}
-
-// sqlRespiteLog reads the crafting plugin's respite log.
-type sqlRespiteLog struct{ db *sql.DB }
-
-func (l *sqlRespiteLog) RespiteSince(ctx context.Context, campaignID string, since time.Time) (bool, error) {
-	var n int
-	err := l.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM crafting_respites WHERE campaign_id = ? AND created_at > ?`, campaignID, since.UTC()).Scan(&n)
-	return n > 0, err
 }
 
 // makeTestArgs is what a recipe stores. Results holds the steps for each
@@ -331,15 +320,16 @@ func (mt *makeTest) roll(ctx context.Context, campaignID string, act homebrew.Ac
 	return homebrew.Rolled{RollOffer: p.offer, Total: *v.Total, RollID: v.ID, Natural: nat}, nil
 }
 
-// stepKey names a test by what it asks, not by its steps, so editing a
-// result's steps does not give every hero a fresh try.
-func stepKey(a makeTestArgs) string {
+// stepKey names a test by what it asks and where it sits in the recipe, not
+// by its steps, so editing a result's steps does not give every hero a fresh
+// try while two tests with the same settings stay two tries.
+func stepKey(a makeTestArgs, path string) string {
 	sk := append([]string(nil), a.Skills...)
 	for i := range sk {
 		sk[i] = strings.ToLower(sk[i])
 	}
 	sort.Strings(sk)
-	h := sha1.Sum([]byte(strings.ToLower(a.Characteristic) + "|" + a.Difficulty + "|" + strings.Join(sk, ",")))
+	h := sha1.Sum([]byte(strings.ToLower(a.Characteristic) + "|" + a.Difficulty + "|" + strings.Join(sk, ",") + "|" + path))
 	return hex.EncodeToString(h[:])[:16]
 }
 
@@ -348,7 +338,7 @@ func (mt *makeTest) tryKey(campaignID string, act homebrew.Act, p testPlan) home
 	if hero == "" {
 		hero = "u:" + act.By.UserID
 	}
-	return homebrew.TryKey{CampaignID: campaignID, RecipeID: act.RecipeID, Step: stepKey(p.args), Hero: hero}
+	return homebrew.TryKey{CampaignID: campaignID, RecipeID: act.RecipeID, Step: stepKey(p.args, act.Path), Hero: hero}
 }
 
 func (mt *makeTest) judge(ctx context.Context, campaignID string, act homebrew.Act, got homebrew.Rolled) (homebrew.Verdict, error) {

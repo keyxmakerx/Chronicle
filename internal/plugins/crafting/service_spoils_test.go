@@ -26,6 +26,12 @@ type fakeSpoils struct {
 	respite int
 	// cleared are the studies the Director allowed another try after.
 	cleared map[int64]bool
+	// finishErr makes FinishStudy fail, after calling failHook; deleted are
+	// the unfinished studies removed, with the context error the removal saw.
+	finishErr error
+	failHook  func()
+	deleted   map[int64]bool
+	deleteCtx error
 }
 
 func newFakeSpoils() *fakeSpoils {
@@ -181,16 +187,23 @@ func (f *fakeSpoils) MarkKnown(_ context.Context, _ string, k KnownItem) error {
 	f.known[k.ItemID] = k
 	return nil
 }
+func (f *fakeSpoils) DeleteUnfinishedStudy(ctx context.Context, _ string, id int64) error {
+	if f.deleted == nil {
+		f.deleted = map[int64]bool{}
+	}
+	f.deleted[id], f.deleteCtx = true, ctx.Err()
+	return nil
+}
 func (f *fakeSpoils) StartStudy(_ context.Context, _ string, st Study) (int64, bool, error) {
 	if st.Retry == RetrySay {
 		for _, t := range f.studies {
-			if t.LineID == st.LineID && t.CharacterID == st.CharacterID && !f.cleared[t.ID] {
+			if t.LineID == st.LineID && t.CharacterID == st.CharacterID && !f.cleared[t.ID] && !f.deleted[t.ID] {
 				return 0, false, nil
 			}
 		}
 	} else {
 		for _, t := range f.studies[f.respite:] {
-			if t.ItemID == st.ItemID && t.CharacterID == st.CharacterID && !f.cleared[t.ID] {
+			if t.ItemID == st.ItemID && t.CharacterID == st.CharacterID && !f.cleared[t.ID] && !f.deleted[t.ID] {
 				return 0, false, nil
 			}
 		}
@@ -204,6 +217,12 @@ func (f *fakeSpoils) addStudy(st Study) int64 {
 	return st.ID
 }
 func (f *fakeSpoils) FinishStudy(_ context.Context, _ string, id int64, outcome string, rolled int, result, says string) error {
+	if f.finishErr != nil {
+		if f.failHook != nil {
+			f.failHook()
+		}
+		return f.finishErr
+	}
 	f.studies[id-1].Outcome, f.studies[id-1].Rolled = outcome, &rolled
 	f.studies[id-1].Result, f.studies[id-1].Says = result, says
 	return nil

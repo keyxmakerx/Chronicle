@@ -56,6 +56,8 @@ type SpoilStore interface {
 	// StartStudy writes a study's row before its roll, unless the hero
 	// already studied that item since the last respite; ok is false then.
 	StartStudy(ctx context.Context, campaignID string, st Study) (id int64, ok bool, err error)
+	// DeleteUnfinishedStudy removes a study row that never got its outcome.
+	DeleteUnfinishedStudy(ctx context.Context, campaignID string, id int64) error
 	// FinishStudy records a study's outcome and roll.
 	// result is the judge's outcome key and says the line the player read.
 	FinishStudy(ctx context.Context, campaignID string, id int64, outcome string, rolled int, result, says string) error
@@ -512,13 +514,21 @@ func (r *sqlRepository) FinishStudy(ctx context.Context, campaignID string, id i
 	return nil
 }
 
+func (r *sqlRepository) DeleteUnfinishedStudy(ctx context.Context, campaignID string, id int64) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE FROM crafting_studies WHERE campaign_id = ? AND id = ? AND outcome = ''`, campaignID, id); err != nil {
+		return fmt.Errorf("delete unfinished crafting study: %w", err)
+	}
+	return nil
+}
+
 func (r *sqlRepository) AllowRetry(ctx context.Context, campaignID string, l SpoilLine, characterID string) (int, error) {
 	which, key := `item_id = ?`, any(l.ItemID)
 	if l.StudyRetry == RetrySay {
 		which, key = `line_id = ?`, l.ID
 	}
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE crafting_studies SET cleared = 1 WHERE campaign_id = ? AND `+which+` AND character_id = ? AND outcome <> '' AND cleared = 0`,
+		`UPDATE crafting_studies SET cleared = 1 WHERE campaign_id = ? AND `+which+` AND character_id = ? AND (outcome <> '' OR created_at < NOW() - INTERVAL 1 MINUTE) AND cleared = 0`,
 		campaignID, key, characterID)
 	if err != nil {
 		return 0, fmt.Errorf("allow crafting study retry: %w", err)

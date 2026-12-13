@@ -228,13 +228,18 @@ type StudyView struct {
 // StudyResult is a study as rolled. Item, Kinds and UsedIn are filled only
 // when it landed; Lost says a one chance find is gone.
 type StudyResult struct {
-	Hero  string   `json:"hero"`
-	Dice  []int    `json:"dice"`
-	Sides int      `json:"sides"`
-	Terms []Term   `json:"terms"`
-	Total int      `json:"total"`
-	Tier  int      `json:"tier"`
+	Hero  string `json:"hero"`
+	Dice  []int  `json:"dice"`
+	Sides int    `json:"sides"`
+	Terms []Term `json:"terms"`
+	Total int    `json:"total"`
+	// Tier is the Director's alone: with the difficulty it would tell a
+	// player a plain fail from one that had a consequence.
+	Tier  *int     `json:"tier,omitempty"`
 	Tiers []string `json:"tiers"`
+	// Player marks a result built for a player, whose misses read as the
+	// line the Director wrote.
+	Player bool `json:"player,omitempty"`
 	// Outcome is the judge's result key, Label that result in plain words
 	// and Says the Director's line for it, "" when they wrote none. A
 	// player is never told a failure had a consequence, so theirs reads

@@ -8,6 +8,8 @@
 // wrong answers a failed try can hand out, and the angles a hero can try.
 // A try uses one angle once and is judged by the game system's own test
 // rules; nothing here knows any game's numbers. Players are sent only what
-// their party has learned, and a handed-out wrong answer is, to them,
-// indistinguishable from a revealed layer.
+// their party has learned, and a handed-out wrong answer has the same shape
+// as a revealed layer, so nothing in the data tells them apart. How many
+// lines a try added can still hint at how it went (a success adds two), and
+// that is accepted.
 package questions

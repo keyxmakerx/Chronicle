@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -84,6 +85,8 @@ type Service interface {
 	Projects(ctx context.Context, campaignID string, v Viewer) (*ProjectsPage, error)
 	LogRespite(ctx context.Context, campaignID string, v Viewer) (*RespiteResult, error)
 	RespitePressed(ctx context.Context, campaignID string, v Viewer) error
+	// RespiteSince says whether a respite was logged after a time.
+	RespiteSince(ctx context.Context, campaignID string, since time.Time) (bool, error)
 	GiveRoll(ctx context.Context, campaignID, id string, v Viewer) (*ProjectView, error)
 	SetPoints(ctx context.Context, campaignID, id string, v Viewer, in SetPointsInput) (*ProjectView, error)
 

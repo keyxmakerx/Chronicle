@@ -7826,6 +7826,10 @@ func (a *App) RegisterRoutes() {
 	// their parts from their own files (workshop_parts.go), so this block is
 	// not edited when one joins.
 	homebrewReg := homebrew.NewRegistry()
+	var respiteLog testRespites // nil while crafting is degraded
+	if craftingWorkshop != nil {
+		respiteLog = craftingRespiteLog{svc: craftingWorkshop}
+	}
 	registerWorkshopParts(homebrewReg, workshopDeps{
 		Entities:       entityService,
 		FieldRules:     frWorld,
@@ -7843,7 +7847,7 @@ func (a *App) RegisterRoutes() {
 		Rules:          &craftingRulesAdapter{sys: systemHandler},
 		Skills:         &craftingSheetsAdapter{entities: entityService},
 		Tries:          homebrew.NewTryStore(a.DB),
-		RespiteLog:     &sqlRespiteLog{db: a.DB},
+		RespiteLog:     respiteLog,
 	})
 	a.registerPlugin(PluginRegistration{
 		Slug:     homebrew.PluginSlug,

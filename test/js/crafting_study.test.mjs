@@ -178,3 +178,16 @@ test('a miss with a line reads the line as the finding, and says when they may t
   // The line is escaped.
   assert.doesNotMatch(T.studied({ ...miss, says: '<b>x</b>' }, 5), /<b>x/);
 });
+
+test('a player’s miss with a line reads as that line, and a Director’s still reads as a miss', () => {
+  const miss = { ...base, tier: undefined, total: 8, outcome: 'fail', label: 'fails', says: 'Troll blood: it should close wounds.', known: false };
+  const player = T.studied({ ...miss, player: true }, 5);
+  assert.match(player, /Saatraaol learns:/);
+  assert.match(player, /<p class="crp-said">“Troll blood: it should close wounds\.”<\/p>/);
+  assert.doesNotMatch(player, /fails|can’t be sure|unidentified|crp-made/);
+  const director = T.studied({ ...miss, tier: 0 }, 5);
+  assert.match(director, /<p class="cra-fine">fails\.<\/p>/);
+  assert.match(director, /can’t be sure/);
+  // With no line the player's card is as it was.
+  assert.match(T.studied({ ...miss, says: '', player: true }, 5), /can’t make it out/);
+});

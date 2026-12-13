@@ -412,6 +412,11 @@ func (s *service) Delete(ctx context.Context, campaignID, id string, v Viewer) e
 	if !ok {
 		return errNotFound("recipe")
 	}
+	if s.tries != nil {
+		if err := s.tries.DeleteRecipe(ctx, campaignID, id); err != nil {
+			return errInternal(err)
+		}
+	}
 	// Owners let go of the deleted recipe's records; one still on a page
 	// stays as a hand-made record rather than vanishing.
 	return s.syncApply(ctx, campaignID, id, Doc{})

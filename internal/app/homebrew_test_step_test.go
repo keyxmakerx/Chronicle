@@ -33,6 +33,15 @@ type memTries struct {
 	rows map[homebrew.TryKey]homebrew.Try
 }
 
+func (m *memTries) DeleteRecipe(_ context.Context, c, r string) error {
+	for k := range m.rows {
+		if k.CampaignID == c && k.RecipeID == r {
+			delete(m.rows, k)
+		}
+	}
+	return nil
+}
+
 func (m *memTries) Get(_ context.Context, k homebrew.TryKey) (homebrew.Try, bool, error) {
 	t, ok := m.rows[k]
 	return t, ok, nil
@@ -247,5 +256,17 @@ func TestMakeTestKitListsEveryResultWithItsRange(t *testing.T) {
 		if pk := g.(testKit); len(pk.Difficulties) != 0 || len(pk.Results) != 3 {
 			t.Errorf("plain kit = %+v", pk)
 		}
+	}
+}
+
+func TestStepKeyTellsTestsApartByPlaceNotByResults(t *testing.T) {
+	a := makeTestArgs{Characteristic: "Reason", Difficulty: "medium", Skills: []string{"Lore"}}
+	b := a
+	b.Results = map[string][]homebrew.Do{"fail": {{Action: "tell"}}}
+	if stepKey(a, "0") != stepKey(b, "0") {
+		t.Error("editing a result's steps changed the try")
+	}
+	if stepKey(a, "0") == stepKey(a, "0/success.1") || stepKey(a, "0") == stepKey(a, "2") {
+		t.Error("a nested or sibling test with the same settings shares a try")
 	}
 }

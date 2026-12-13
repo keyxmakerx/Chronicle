@@ -47,3 +47,10 @@ func (s *sqlTryStore) Allow(ctx context.Context, k TryKey) (bool, error) {
 	n, err := res.RowsAffected()
 	return n > 0, err
 }
+
+func (s *sqlTryStore) DeleteRecipe(ctx context.Context, campaignID, recipeID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM homebrew_test_tries WHERE campaign_id = ? AND recipe_id = ?`, campaignID, recipeID); err != nil {
+		return fmt.Errorf("delete test tries: %w", err)
+	}
+	return nil
+}

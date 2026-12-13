@@ -2,6 +2,8 @@ package crafting
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -122,7 +124,7 @@ func TestStudy_TheTrayShowsTheSetupAndNoLines(t *testing.T) {
 	fx := newJudgedFx(t, mediumLine)
 	l := trayLine(t, fx.miraTray(t), 0, 0)
 	s := l.Study
-	if s.Difficulty != "Medium" || !reflect.DeepEqual(s.Skills, []string{"magic", "Alchemy"}) || s.SkillBonus != 2 || s.Roll != "2d10 + Reason" {
+	if s.Difficulty != "" || !reflect.DeepEqual(s.Skills, []string{"magic", "Alchemy"}) || s.SkillBonus != 2 || s.Roll != "2d10 + Reason" {
 		t.Errorf("study %+v", s)
 	}
 	// A player's chips never tell them a low roll reads wrong.
@@ -266,7 +268,7 @@ func TestStudy_AnOldLineBehavesAsBefore(t *testing.T) {
 		t.Errorf("an old line's study %+v", moss)
 	}
 	got, err := fx.study(fx.lineFor(t, "Troll", "moss"), player, "mira", 8, 9)
-	if err != nil || got.Outcome != systems.TestSuccessReward || got.Tier != 2 || len(got.Terms) != 2 || got.Says != "" || len(got.UsedIn) == 0 {
+	if err != nil || got.Outcome != systems.TestSuccessReward || got.Tier != nil || len(got.Terms) != 2 || got.Says != "" || len(got.UsedIn) == 0 {
 		t.Errorf("old line rolled %+v, %v", got, err)
 	}
 }
@@ -301,7 +303,7 @@ func TestStudyCarried(t *testing.T) {
 
 	// A locked line for Mira; a player reads nothing of the item.
 	l := trayLine(t, fx.miraTray(t), 0, 0)
-	if !l.Locked || l.Name != unidentified || l.ItemID != "" || l.Mode != DropCarried || l.Study.Carried != "Mira" || l.Study.Difficulty != "Medium" {
+	if !l.Locked || l.Name != unidentified || l.ItemID != "" || l.Mode != DropCarried || l.Study.Carried != "Mira" || l.Study.Difficulty != "" {
 		t.Errorf("tray line %+v", l)
 	}
 	id := l.ID
@@ -337,5 +339,75 @@ func TestStudyCarried(t *testing.T) {
 	}
 	if _, err := fx.s.StudyCarried(ctx, "c", director, in); code(err) != 422 {
 		t.Errorf("studying what the party knows: %v", err)
+	}
+}
+
+func TestStudy_ADeadStudyLeavesNoLockedRow(t *testing.T) {
+	fx := newJudgedFx(t, mediumLine)
+	ctx, cancel := context.WithCancel(context.Background())
+	fx.sp.finishErr, fx.sp.failHook = errors.New("db gone"), cancel
+	fx.dice = []int{1, 1}
+	if _, err := fx.s.StudySpoil(ctx, "c", fx.lineFor(t, "Troll", "moss"), director, TakeInput{CharacterID: "mira"}); err == nil {
+		t.Fatal("the study should have failed")
+	}
+	if !fx.sp.deleted[1] {
+		t.Fatalf("the unfinished row was kept: %v", fx.sp.deleted)
+	}
+	if fx.sp.deleteCtx != nil {
+		t.Errorf("the cleanup ran on the cancelled context: %v", fx.sp.deleteCtx)
+	}
+	fx.sp.finishErr = nil
+	if _, err := fx.study(fx.lineFor(t, "Troll", "moss"), director, "mira", 1, 1); err != nil {
+		t.Errorf("the hero is still locked out: %v", err)
+	}
+}
+
+// studyTier is a study result's tier, -1 when the result leaves it out.
+func studyTier(r *StudyResult) int {
+	if r.Tier == nil {
+		return -1
+	}
+	return *r.Tier
+}
+
+func TestStudy_APlayerIsNeverToldTheTierOrTheDifficulty(t *testing.T) {
+	fx := newJudgedFx(t, DropLine{Difficulty: "hard", Says: map[string]string{systems.TestFailCost: "Harmless."}})
+	got, err := fx.study(fx.lineFor(t, "Troll", "moss"), player, "mira", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(got)
+	if got.Tier != nil || strings.Contains(string(b), `"tier"`) || got.Outcome != systems.TestFail || got.Says != "Harmless." || !got.Player {
+		t.Errorf("a player's result gives the tier away or lost the line: %s", b)
+	}
+	var seen *StudyView
+	for _, sp := range fx.miraTray(t) {
+		for _, l := range sp.Lines {
+			if l.Study != nil {
+				seen = l.Study
+			}
+		}
+	}
+	if seen == nil || seen.Difficulty != "" {
+		t.Errorf("a player reads the difficulty: %+v", seen)
+	}
+}
+
+func TestStudy_TheDirectorStillSeesTheTier(t *testing.T) {
+	fx := newJudgedFx(t, mediumLine)
+	got, err := fx.study(fx.lineFor(t, "Troll", "moss"), director, "mira", 8, 8)
+	if err != nil || got.Tier == nil || *got.Tier != 2 || got.Player {
+		t.Fatalf("got %+v %v", got, err)
+	}
+}
+
+func TestStudy_TheDirectorStillReadsTheDifficulty(t *testing.T) {
+	fx := newJudgedFx(t, mediumLine)
+	cc, err := fx.s.Character(context.Background(), "c", "mira", director)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := trayLine(t, cc.Spoils, 0, 0); l.Study == nil || l.Study.Difficulty != "Medium" {
+		t.Errorf("the Director's line %+v", l.Study)
 	}
 }

@@ -3,7 +3,9 @@ package crafting
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/systems"
 )
@@ -168,6 +170,24 @@ func (s *service) StudySpoil(ctx context.Context, campaignID string, lineID int6
 	if !ok {
 		return nil, errConflictMsg(e.Name + " tries again " + retryWords(l.StudyRetry))
 	}
+	res, err := s.rollStudy(ctx, campaignID, id, l, item, e, v)
+	if err != nil {
+		// An unfinished row would keep this hero from trying again and
+		// nobody could see it to clear it. The caller's context may be the
+		// reason this failed, so the cleanup gets its own.
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if derr := s.projects.Spoils.DeleteUnfinishedStudy(cctx, campaignID, id); derr != nil {
+			slog.Warn("crafting: an unfinished study could not be removed", slog.String("campaign_id", campaignID), slog.Int64("study", id), slog.Any("error", derr))
+		}
+		return nil, err
+	}
+	return res, nil
+}
+
+// rollStudy is the part of a study after its row is written: the dice, the
+// judge, what the party learns and the row's outcome.
+func (s *service) rollStudy(ctx context.Context, campaignID string, id int64, l SpoilLine, item *EntityInfo, e *EntityInfo, v Viewer) (*StudyResult, error) {
 	rules, _ := s.systemRules(ctx, campaignID)
 	t := s.rollTest(ctx, campaignID, e, l.StudyStat, rules)
 	natural := t.Terms[0].N
@@ -182,8 +202,11 @@ func (s *service) StudySpoil(ctx context.Context, campaignID string, lineID int6
 		// A player is never told a failure had a consequence.
 		shown, shownLabel = systems.TestFail, systems.TestOutcomeLabel(systems.TestFail)
 	}
-	res := &StudyResult{Hero: e.Name, Dice: t.Dice, Sides: t.Sides, Terms: t.Terms, Total: t.Total, Tier: tier,
+	res := &StudyResult{Hero: e.Name, Dice: t.Dice, Sides: t.Sides, Terms: t.Terms, Total: t.Total, Player: !v.Director,
 		Tiers: TierLabels(rules.Tiers), Outcome: shown, Label: shownLabel, Says: says, Mode: l.Mode, Retry: l.StudyRetry, Notes: t.Notes}
+	if v.Director {
+		res.Tier = &tier
+	}
 	legacy := StudyMiss
 	if systems.TestSucceeds(outcome) {
 		legacy = StudyKnown

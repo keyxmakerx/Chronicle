@@ -119,7 +119,7 @@ func TestStudySpoil_AMissWaitsForARespite(t *testing.T) {
 	fx := newStudyFx(t)
 	id := fx.lineFor(t, "Troll", "moss")
 	got, err := fx.study(id, player, "mira", 3, 3)
-	if err != nil || got.Known || got.Lost || got.Total != 8 || got.Tier != 0 || got.Item != "" || got.Mode != DropTake {
+	if err != nil || got.Known || got.Lost || got.Total != 8 || got.Tier != nil || got.Item != "" || got.Mode != DropTake {
 		t.Fatalf("miss: %+v, %v", got, err)
 	}
 	if got.Terms[1].Text != "Reason, from Mira’s sheet" {
@@ -166,8 +166,8 @@ func TestStudySpoil_ALandedStudyTellsTheParty(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			fx := newStudyFx(t)
 			id := fx.lineFor(t, "Troll", "moss")
-			got, err := fx.study(id, player, "mira", c.dice...)
-			if err != nil || !got.Known || got.Tier != c.tier || got.Item != "Bloodmoss" || got.Kinds != "herb" || !reflect.DeepEqual(got.UsedIn, c.usedIn) {
+			got, err := fx.study(id, director, "mira", c.dice...)
+			if err != nil || !got.Known || studyTier(got) != c.tier || got.Item != "Bloodmoss" || got.Kinds != "herb" || !reflect.DeepEqual(got.UsedIn, c.usedIn) {
 				t.Fatalf("study: %+v, %v", got, err)
 			}
 			// Every copy reads by name now, and anyone may take it.

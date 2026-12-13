@@ -502,6 +502,8 @@ func (s *service) Try(ctx context.Context, campaignID, id string, v Viewer, in T
 		q := present(saved, nd)
 		res.Question, res.Result, res.Label = &q, t.Result, t.Label
 	} else {
+		// The sum would hint at the result, so a player is told the dice.
+		res.Rolled = Rolled{Dice: rolled.Dice}
 		p := presentToPlayer(saved, nd, c, v)
 		res.Player = &p
 	}

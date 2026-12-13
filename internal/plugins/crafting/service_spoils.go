@@ -403,7 +403,9 @@ func (s *service) trayViews(ctx context.Context, campaignID string, v Viewer, he
 func (s *service) studyView(ctx context.Context, campaignID string, l SpoilLine, rules systems.CraftingRules, labels []string, st *trayStudy, v Viewer, heroID string) *StudyView {
 	sv := &StudyView{Roll: rollWords(l.StudyStat, rules), Tiers: labels, Says: studySays(rules, l, v.Director), Once: l.Once && l.Mode != DropCarried,
 		Skills: l.StudySkills, Retry: l.StudyRetry, Tried: st.tried[l.ID], Wait: st.wait[l.ID]}
-	if d, ok := rules.TestDifficulty(l.StudyDifficulty); ok {
+	// The difficulty with a roll would tell a player a plain fail from one
+	// that had a consequence.
+	if d, ok := rules.TestDifficulty(l.StudyDifficulty); ok && v.Director {
 		sv.Difficulty = d.Label
 	}
 	if len(l.StudySkills) > 0 {

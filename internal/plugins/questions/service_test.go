@@ -223,12 +223,17 @@ func TestPlayerRollsOnlyForAClaimedHero(t *testing.T) {
 	if err != nil || res.Player == nil || res.Question != nil || res.Result != "" || res.Label != "" {
 		t.Fatalf("own hero: %+v %v", res, err)
 	}
-	if res.Rolled.Total != 5+5+3+2 {
-		t.Errorf("total = %d, want dice plus Reason plus the skill", res.Rolled.Total)
+	if res.Rolled.Total != 0 || res.Rolled.Stat != 0 || res.Rolled.Skill != 0 || len(res.Rolled.Dice) != 2 {
+		t.Errorf("a player's answer holds more than the dice: %+v", res.Rolled)
+	}
+	if b, _ := json.Marshal(res); strings.Contains(string(b), `"total"`) {
+		t.Errorf("a player's try answer carries the total: %s", b)
 	}
 	g.dice = nil
-	if _, err := g.try(t, dm, q, "h-vel", "a2", 5, 5); err != nil {
+	if dres, err := g.try(t, dm, q, "h-vel", "a2", 5, 5); err != nil {
 		t.Errorf("the DM tries for any hero: %v", err)
+	} else if dres.Rolled.Total < 10 {
+		t.Errorf("the DM's answer lost the total: %+v", dres.Rolled)
 	}
 	// A question the Director hasn't shown can't be tried by a player.
 	hid := setup()

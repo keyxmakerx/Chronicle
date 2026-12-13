@@ -317,7 +317,10 @@
             var r = res.rolled || {};
             var parts = (r.dice || []).join(' + ') + (r.stat ? ' + ' + r.stat : '') + (r.skill ? ' + ' + r.skill : '');
             var who = S.heroes.filter(function (x) { return x.id === pick.hero; })[0];
-            S.msg[q.id] = (who ? who.name : 'The hero') + ' rolled ' + r.total + ' (' + parts + ').' + (res.label ? ' The try ' + res.label + '.' : '');
+            var name = who ? who.name : 'The hero';
+            S.msg[q.id] = typeof r.total === 'number' ?
+              name + ' rolled ' + r.total + ' (' + parts + ').' + (res.label ? ' The try ' + res.label + '.' : '') :
+              name + ' rolled ' + (r.dice || []).join(' and ') + '.';
             S.said[q.id] = true;
             replace(S, res.question || res.player);
           });

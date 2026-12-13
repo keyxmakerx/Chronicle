@@ -258,13 +258,14 @@ type ResetInput struct {
 	Version *int `json:"version"`
 }
 
-// Rolled is what a try tells the roller: the dice and the sum, never the
-// result or what it did.
+// Rolled is what a try tells the roller. A Director gets the dice, the
+// characteristic, the skill and the sum; a player gets the dice alone, since
+// the sum hints at the result. Neither is told the result of a try here.
 type Rolled struct {
 	Dice  []int `json:"dice"`
-	Stat  int   `json:"stat"`
-	Skill int   `json:"skill"`
-	Total int   `json:"total"`
+	Stat  int   `json:"stat,omitempty"`
+	Skill int   `json:"skill,omitempty"`
+	Total int   `json:"total,omitempty"`
 }
 
 // TryResult is the answer to a try, in the shape for the viewer who made it.

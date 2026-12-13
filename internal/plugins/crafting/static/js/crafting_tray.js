@@ -129,6 +129,9 @@ window.CraftingTray = (function () {
     // A result from before the system's tests has no outcome: its tier says
     // what it was.
     var tier = (R.tiers || [])[R.tier || 0], out, top = R.outcome ? R.outcome === 'success_reward' : R.tier === 2;
+    // A player's miss with a line from the Director reads as that line,
+    // the answer the hero believes, with nothing that says it was wrong.
+    var told = !!(R.player && !R.known && !R.lost && R.says);
     var said = R.says ? '<p class="crp-said">“' + esc(R.says) + '”</p>' : '';
     var again = R.retry === 'say' ? 'when the Director says something has changed' : 'after the next respite';
     var what = R.mode === 'harvest' ? 'harvested' : 'taken';
@@ -139,6 +142,8 @@ window.CraftingTray = (function () {
           top ? ' No recipe the party knows uses it.' : '') + '</small></span></div>' + said;
     } else if (R.lost) {
       out = '<div class="crp-made is-warn">' + EYE + '<span>' + esc(R.hero) + ' can’t make it out, and that was its one chance. The party leaves it behind.<small>Nobody will learn what it was. It leaves the tray for everyone.</small></span></div>' + said;
+    } else if (told) {
+      out = '<p class="cra-fine">' + esc(R.hero) + ' learns:</p>' + said;
     } else if (R.says) {
       out = said + '<div class="crp-made is-warn">' + EYE + '<span>' + esc(R.hero) + ' can’t be sure. It stays unidentified in the tray.<small>Another hero can still try, and ' + esc(R.hero) + ' can try again ' + again + '.</small></span></div>';
     } else {
@@ -147,7 +152,7 @@ window.CraftingTray = (function () {
     return '<div class="crp-fold" aria-live="polite"><h4>Study</h4><div class="crp-result">' +
       '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' +
       '<ul class="crp-terms">' + terms(R).map(function (t) { return '<li><span>' + esc(t.text) + '</span><span>' + esc(t.n) + '</span></li>'; }).join('') +
-      '<li class="is-tot"><span>The test</span><span>' + R.total + '</span></li></ul><div class="crp-outcome"><p class="cra-fine">' + esc(R.label || tier || '') + '.</p>' + out + '</div></div>' +
+      '<li class="is-tot"><span>The test</span><span>' + R.total + '</span></li></ul><div class="crp-outcome">' + (told ? '' : '<p class="cra-fine">' + esc(R.label || tier || '') + '.</p>') + out + '</div></div>' +
       '<div class="crp-foot"><p class="cra-fine">' + esc((R.notes || []).concat(['Rolled on Chronicle’s server, and listed in the Director’s Taken lately.']).join(' ')) + '</p>' +
       '<button type="button" class="btn btn-secondary btn-sm" data-act="sdone" data-id="' + esc(String(lineId)) + '">Done</button></div></div>';
   }

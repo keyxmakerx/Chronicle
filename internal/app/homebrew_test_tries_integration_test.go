@@ -63,6 +63,19 @@ func TestHomebrewTestTriesAndRunOutcomeStored(t *testing.T) {
 		t.Error("another hero shares the state")
 	}
 
+	if err := tries.Record(ctx, other, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := tries.DeleteRecipe(ctx, camp, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := tries.Get(ctx, k); ok {
+		t.Error("a deleted recipe's try is still kept")
+	}
+	if _, ok, _ := tries.Get(ctx, other); ok {
+		t.Error("a deleted recipe's other hero's try is still kept")
+	}
+
 	runs := homebrew.NewRunStore(db)
 	run := homebrew.Run{ID: galleryTestUUID(t), CampaignID: camp, RecipeID: "r1", RecipeName: "R", What: "w", Status: homebrew.RunHeld,
 		Rule: homebrew.Rule{When: homebrew.When{Event: "e"}, Then: []homebrew.Do{{Action: "make-test"}}}, CreatedAt: time.Now().UTC(), Asked: 1}

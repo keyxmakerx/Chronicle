@@ -29,6 +29,15 @@ func (f *fakeTries) Allow(_ context.Context, k TryKey) (bool, error) {
 	return ok, nil
 }
 
+func (f *fakeTries) DeleteRecipe(_ context.Context, c, r string) error {
+	for k := range f.rows {
+		if k.CampaignID == c && k.RecipeID == r {
+			delete(f.rows, k)
+		}
+	}
+	return nil
+}
+
 type testRig struct {
 	*rollRig
 	tries   *fakeTries
@@ -358,5 +367,58 @@ func TestWaitingTestSaysItIsATest(t *testing.T) {
 	}
 	if w := d.Waiting[0].Waits; !strings.Contains(w, "to make a test, rolling Reason (2d10+2)") {
 		t.Errorf("waits = %q", w)
+	}
+}
+
+func TestRollAdmitsAgainBeforeRolling(t *testing.T) {
+	ctx := context.Background()
+	tr := newTestRig(t)
+	r := tr.fireTest(t)
+	// Another run of the same test used the hero's try after this one stopped.
+	tr.blocked = "This hero already tried this test."
+	tr.total = 14
+	if _, err := tr.svc.Roll(ctx, camp, r.ID, mira); err != nil {
+		t.Fatal(err)
+	}
+	stored := tr.runs.runs[r.ID]
+	if stored.Status != RunDone || stored.Answer == nil || stored.Answer.Test == nil || stored.Answer.Test.Blocked != tr.blocked {
+		t.Fatalf("run = %+v", stored)
+	}
+	if stored.Answer.Roll != nil || tr.values["b"] != 0 || tr.values["c"] != 0 {
+		t.Errorf("the hero rolled anyway: %+v %v", stored.Answer.Roll, tr.values)
+	}
+}
+
+func TestSpliceResultGivesEveryStepAStablePath(t *testing.T) {
+	rule := Rule{Then: []Do{{Action: "test"}, {Action: "test"}}}
+	got := spliceResult(rule, 0, "success", []Do{{Action: "tell"}, {Action: "test"}})
+	var paths []string
+	for _, d := range got.Then {
+		paths = append(paths, d.Path)
+	}
+	want := []string{"0", "0/success.0", "0/success.1", "1"}
+	if strings.Join(paths, ",") != strings.Join(want, ",") {
+		t.Errorf("paths = %v, want %v", paths, want)
+	}
+}
+
+func TestDeletingARecipeForgetsItsTries(t *testing.T) {
+	ctx := context.Background()
+	tr := newTestRig(t)
+	r := tr.fireTest(t)
+	tr.total = 14
+	if _, err := tr.svc.Roll(ctx, camp, r.ID, mira); err != nil {
+		t.Fatal(err)
+	}
+	other := TryKey{CampaignID: camp, RecipeID: "someone-else", Step: "s", Hero: "hero-1"}
+	tr.tries.rows[other] = Try{}
+	if len(tr.tries.rows) != 2 {
+		t.Fatalf("rows = %v", tr.tries.rows)
+	}
+	if err := tr.svc.Delete(ctx, camp, r.RecipeID, dm); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := tr.tries.rows[other]; len(tr.tries.rows) != 1 || !kept {
+		t.Errorf("rows after delete = %v", tr.tries.rows)
 	}
 }

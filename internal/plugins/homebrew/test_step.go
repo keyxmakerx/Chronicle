@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -139,6 +140,8 @@ type TryStore interface {
 	Record(ctx context.Context, k TryKey, at time.Time) error
 	// Allow lets the hero go again; false when they have not tried.
 	Allow(ctx context.Context, k TryKey) (bool, error)
+	// DeleteRecipe forgets every try a deleted recipe's tests kept.
+	DeleteRecipe(ctx context.Context, campaignID, recipeID string) error
 }
 
 // WithTries sets where tries are kept. Without it a retry rule is never
@@ -249,13 +252,34 @@ func optsFor(r *Run, told *[]string) execOpts {
 // spliceResult puts a result's steps into the run's rule right after the
 // test step, so the run goes on through them and then through what the rule
 // had after the test. The step itself stays, so the rule reads as it ran.
-func spliceResult(rule Rule, at int, steps []Do) Rule {
-	then := make([]Do, 0, len(rule.Then)+len(steps))
-	then = append(then, rule.Then[:at+1]...)
-	then = append(then, steps...)
-	then = append(then, rule.Then[at+1:]...)
+func spliceResult(rule Rule, at int, result string, steps []Do) Rule {
+	// Every step gets its place before the list shifts, so a test after
+	// the splice is still the same test.
+	base := make([]Do, len(rule.Then))
+	for i, d := range rule.Then {
+		d.Path = stepPath(d, i)
+		base[i] = d
+	}
+	held := make([]Do, len(steps))
+	for i, d := range steps {
+		d.Path = fmt.Sprintf("%s/%s.%d", base[at].Path, result, i)
+		held[i] = d
+	}
+	then := make([]Do, 0, len(base)+len(held))
+	then = append(then, base[:at+1]...)
+	then = append(then, held...)
+	then = append(then, base[at+1:]...)
 	rule.Then = then
 	return rule
+}
+
+// stepPath is where a step sits: its own path once a run has given it one,
+// else its place in the rule.
+func stepPath(d Do, i int) string {
+	if d.Path != "" {
+		return d.Path
+	}
+	return strconv.Itoa(i)
 }
 
 // testLine is the run's line for a test the hero made.

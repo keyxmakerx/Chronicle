@@ -297,6 +297,9 @@ type Act struct {
 	RecipeName string
 	Event      string
 	Payload    json.RawMessage
+	// Path is the step's place in the recipe (Do.Path), for a step that
+	// has to tell itself apart from an identical one elsewhere.
+	Path string
 }
 
 // Preview says how the Workshop's live preview acts out an event or action
