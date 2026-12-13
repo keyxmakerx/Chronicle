@@ -18,7 +18,7 @@ window.CraftingStudy = (function () {
   var FAILS = {fail: true, fail_cost: true};
   var seq = 0;
 
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  function esc(s) { return Chronicle.escapeHtml(s == null ? '' : String(s)); }
 
   /* The stylesheet, once per page: entity pages don't link the crafting
      styles. */

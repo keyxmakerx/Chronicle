@@ -12,7 +12,7 @@ import vm from 'node:vm';
 
 const js = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'internal', 'plugins', 'crafting', 'static', 'js');
 const window = {};
-const ctx = vm.createContext({ window, Chronicle: { register() {}, escapeHtml: (s) => String(s) } });
+const ctx = vm.createContext({ window, Chronicle: { register() {}, escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])) } });
 for (const f of ['crafting_lib.js', 'crafting_tray.js', 'crafting_study.js', 'crafting_spoils.js', 'crafting_drops.js']) vm.runInContext(readFileSync(join(js, f), 'utf8'), ctx);
 const CS = window.CraftingStudy, T = window.CraftingTray, S = window.CraftingSpoils, D = window.CraftingDrops;
 const plain = (v) => JSON.parse(JSON.stringify(v));

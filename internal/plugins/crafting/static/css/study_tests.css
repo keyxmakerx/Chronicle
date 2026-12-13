@@ -10,11 +10,11 @@
 .cst-tab { min-height: 32px; padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 12.5px; font-weight: 500;
   letter-spacing: .06em; text-transform: uppercase; color: var(--cra-muted, var(--color-text-secondary, #5b6270)); cursor: pointer; }
 .cst-tab:hover { color: var(--cra-ink, var(--color-text-primary, #1f2937)); }
-.cst-tab.is-on { color: var(--cra-ink, var(--color-text-primary, #1f2937)); font-weight: 700; border-bottom-color: var(--cra-accent, var(--color-accent, #4f46e5)); }
+.cst-tab.is-on { color: var(--cra-ink, var(--color-text-primary, #1f2937)); font-weight: 700; border-bottom-color: var(--color-accent-link, var(--color-accent)); }
 .cst-tab:focus-visible, .cst-chip button:focus-visible { outline: 2px solid var(--cra-accent, var(--color-accent, #4f46e5)); outline-offset: 2px; }
 .cst-skills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cst-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px 0 12px; border-radius: 999px; font-size: 13px;
-  border: 1px solid var(--cra-accent, var(--color-accent, #4f46e5)); color: var(--cra-accent, var(--color-accent, #4f46e5)); }
+  border: 1px solid var(--cra-accent, var(--color-accent, #4f46e5)); color: var(--color-accent-link, var(--color-accent)); }
 .cst-chip button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .cst-add { width: 96px; min-height: 28px; padding: 0 10px; border: 1px dashed var(--cra-field-line, var(--color-border, #c8ccd4)); border-radius: 999px; background: none;
   font: inherit; font-size: 13px; color: var(--cra-ink, var(--color-text-primary, #1f2937)); }
