@@ -100,6 +100,8 @@ type syncDeckInfo struct {
 	Name  string         `json:"name"`
 	Kind  string         `json:"kind,omitempty"`
 	Kinds []syncDeckKind `json:"kinds"`
+	// Look is the deck's look, so the module can draw Chronicle's own card.
+	Look decks.Look `json:"look"`
 }
 
 type syncHandView struct {
@@ -117,6 +119,15 @@ func deckKinds(l decks.Look) []syncDeckKind {
 		out = append(out, syncDeckKind{Key: k.Key, Name: k.Name, Colour: k.Colour})
 	}
 	return out
+}
+
+// deckLook is the look as sent: the same one Chronicle draws every player's
+// card backs and faces from, with kinds never null.
+func deckLook(l decks.Look) decks.Look {
+	if l.Kinds == nil {
+		l.Kinds = []decks.KindDef{}
+	}
+	return l
 }
 
 func deckHeroes(list []decks.Hero) []syncDeckHero {
@@ -148,7 +159,7 @@ func handJSON(hv *decks.HandView) syncHandView {
 	}
 	name := func(id, n, kind string, l decks.Look) {
 		if _, ok := out.Decks[id]; !ok {
-			out.Decks[id] = syncDeckInfo{Name: n, Kind: kind, Kinds: deckKinds(l)}
+			out.Decks[id] = syncDeckInfo{Name: n, Kind: kind, Kinds: deckKinds(l), Look: deckLook(l)}
 		}
 	}
 	cards := func(list []decks.HandCard) []syncDeckCard {
@@ -204,6 +215,7 @@ type syncScreenDeck struct {
 	Name  string            `json:"name"`
 	Kind  string            `json:"kind"`
 	Kinds []syncDeckKind    `json:"kinds"`
+	Look  decks.Look        `json:"look"`
 	Pile  int               `json:"pile"`
 	Drawn []syncScreenShown `json:"drawn"`
 	// Picked is whether the Director chose this deck for the Card decks
@@ -243,7 +255,7 @@ func screenJSON(sv *decks.ScreenView) syncScreenView {
 				drawn = append(drawn, syncScreenShown{CopyID: s.CopyID, Face: s.Face})
 			}
 			out.Decks = append(out.Decks, syncScreenDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Kinds: deckKinds(d.Look),
-				Pile: d.Pile, Drawn: drawn, Picked: picked})
+				Look: deckLook(d.Look), Pile: d.Pile, Drawn: drawn, Picked: picked})
 		}
 	}
 	add(sv.Shown, true)
