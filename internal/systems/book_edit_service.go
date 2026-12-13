@@ -214,7 +214,7 @@ func buildEdition(pkg *BookPackage, edits *BookEdits) *edition {
 func mergePackageChapter(pkg *BookPackage, ch BookChapter, copies map[int]*StoredBookPage, owns []*StoredBookPage) *editionChapter {
 	ec := &editionChapter{
 		entry: BookChapterEntry{ID: ch.ID, Title: ch.Title, Intro: ch.Intro, Director: ch.Director, Pages: []BookPageEntry{}},
-		built: BookChapter{ID: ch.ID, Title: ch.Title, Intro: ch.Intro, Director: ch.Director},
+		built: BookChapter{ID: ch.ID, Title: ch.Title, Intro: ch.Intro, Director: ch.Director, Entry: ch.Entry},
 	}
 	authored := pkg.Source.chapters[ch.ID]
 	if ch.Generated {

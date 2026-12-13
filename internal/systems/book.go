@@ -126,8 +126,13 @@ type BookChapter struct {
 	Director bool   `json:"director"`
 	// Generated chapters are made from the system's reference data (a rules
 	// index); they are not edited in the campaign's book editor.
-	Generated bool       `json:"generated,omitempty"`
-	Pages     []BookPage `json:"pages"`
+	Generated bool `json:"generated,omitempty"`
+	// Entry ties a written chapter to the rules entry it is about
+	// ("classes/censor"), so a reader whose campaign left that entry out
+	// never gets it and one who reads it rewritten gets the campaign's text
+	// (book_reading.go).
+	Entry string     `json:"entry,omitempty"`
+	Pages []BookPage `json:"pages"`
 }
 
 // BookPage is one page of a chapter; Wide spans the whole spread and
@@ -193,7 +198,7 @@ type BookItem struct {
 	Summary string `json:"summary,omitempty"`
 	Text    string `json:"text,omitempty"`
 	Chapter string `json:"chapter,omitempty"`
-	// Entry ties a card to the rules entry it describes ("ancestries/human"),
+	// Entry ties a card or link to the rules entry it describes ("ancestries/human"),
 	// so each reader's book shows that entry as the campaign has it for them
 	// (book_reading.go). Never matched by name.
 	Entry string `json:"entry,omitempty"`
@@ -245,6 +250,7 @@ type bookChapterYAML struct {
 	Title    string             `yaml:"title"`
 	Intro    string             `yaml:"intro"`
 	Director bool               `yaml:"director"`
+	Entry    string             `yaml:"entry,omitempty"`
 	Index    *bookIndexSpecYAML `yaml:"index,omitempty"`
 	Pages    []bookPageYAML     `yaml:"pages"`
 }
@@ -490,6 +496,12 @@ func loadBookChapter(sysDir string, manifest *SystemManifest, id string, widgets
 	if ch.Title == "" {
 		return problemChapter(id, file+": the chapter has no title"), nil
 	}
+	if e := strings.TrimSpace(cy.Entry); e != "" {
+		if cy.Index != nil || !bookEntryRef.MatchString(e) {
+			return problemChapter(id, file+": entry must be <category>/<slug> on a chapter with pages"), nil
+		}
+		ch.Entry = e
+	}
 	if cy.Index != nil {
 		if len(cy.Pages) > 0 {
 			return problemChapter(id, file+": a chapter has either index or pages, not both"), nil
@@ -669,7 +681,11 @@ func buildBookBlock(y bookBlockYAML, widgets map[string]bool) (BookBlock, error)
 			if !bookChapterID.MatchString(ch) {
 				return b, fmt.Errorf("item %d needs chapter, the name of the chapter it turns to", i+1)
 			}
-			b.Items = append(b.Items, BookItem{Title: it.Title, Summary: it.Summary, Chapter: ch})
+			entry := strings.TrimSpace(it.Entry)
+			if entry != "" && !bookEntryRef.MatchString(entry) {
+				return b, fmt.Errorf("item %d: entry must be <category>/<slug>", i+1)
+			}
+			b.Items = append(b.Items, BookItem{Title: it.Title, Summary: it.Summary, Chapter: ch, Entry: entry})
 		}
 		return b, nil
 	case "contents":

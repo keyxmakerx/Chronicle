@@ -149,7 +149,13 @@ pages:
 ```
 
 Chapters, pages and blocks can all carry `director: true` to show them to
-Directors only. A page with `wide: true` spans both pages of the spread, and
+Directors only.
+
+A chapter about one rules entry (a class's own chapter) names it with
+`entry: <category>/<slug>`, like a card does. A reader whose campaign left
+that entry out never gets the chapter, and links to it are left out too; one
+who reads it rewritten gets a single page with the campaign's text in its
+place. A page with `wide: true` spans both pages of the spread, and
 `columns: true` flows its blocks into two columns (useful for a reference
 screen).
 
@@ -229,7 +235,7 @@ Every block is one item under `blocks:`. Plain text needs no `type`.
 | example | A worked example, stepped through line by line | `title:`, `steps:` (a list of text) |
 | creature | A creature as heroes see it; Directors also see its numbers | `name:`, `tagline:`, `look:`, `notice:` (list), `stats:` (list of `label:`/`value:`), `note:` |
 | note | A Director's note | `text:` (always Director-only) |
-| links | Buttons that turn to other chapters | `title:`, `items:` each with `title:`, `summary:`, `chapter:` (a chapter name) |
+| links | Buttons that turn to other chapters | `title:`, `items:` each with `title:`, `summary:`, `chapter:` (a chapter name), and optionally `entry:` as on cards: a rewritten entry's button shows the campaign's name and summary, a left-out one's goes, and the campaign's own entries follow the links as cards |
 | contents | Every chapter the reader can see except the one it is on, numbered, with the page each starts on; a pick turns to it. On a `wide` page it runs in two columns | `title:` (optional) |
 | widget | One of the package's own widgets, for things no block covers | `widget:` (a slug from `manifest.json`'s `widgets`) |
 

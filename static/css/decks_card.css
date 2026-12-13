@@ -208,6 +208,17 @@
 .dk-sz-open.dk-compact .dk-art { flex: none; height: calc(var(--dk-w) * .6); }
 .dk-b-line.dk-compact { border-top-width: 2px; }
 .dk-b-none.dk-compact { border-top-width: 0; border-color: transparent; }
+/* A compact card with no picture keeps a band of its material and sign, and
+   its words take the face, so a deck of one kind reads card by card. At hand
+   size the words stay hidden; a shorter window gives the name a third line. */
+.dk-compact.dk-nopic > .dk-art { flex: none; height: calc(var(--dk-w) * .24); min-height: 0; }
+.dk-nopic .dk-ph .dk-sg { width: auto; height: 58%; max-height: none; }
+.dk-nopic .dk-ph-deck { width: auto; height: 58%; }
+.dk-nopic .dk-ph-deck .dk-em { width: auto; height: 100%; }
+.dk-sz-hand.dk-nopic { --dk-nl: 3; }
+.dk-sz-hand.dk-compact.dk-nopic > .dk-art { height: calc(var(--dk-w) * .6); }
+.dk-compact.dk-nopic:not(.dk-sz-hand) > .dk-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; flex: none; }
+.dk-sz-open.dk-compact.dk-nopic > .dk-words { display: block; -webkit-line-clamp: none; line-clamp: none; }
 
 /* the plate: all picture, the name on a plate */
 .dk-plate { padding: 6px; }

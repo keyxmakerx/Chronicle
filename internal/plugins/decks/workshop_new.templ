@@ -81,10 +81,10 @@ templ WorkshopNewPage(p newPage) {
 					<div id="dkw-startbody-copy" class="dkw-panel" role="tabpanel" aria-labelledby="dkw-start-copy" data-start="copy" hidden>
 						if len(p.Decks) > 0 {
 							<ul class="dkw-decks" role="radiogroup" aria-label="A deck to copy" data-dkw-decks>
-								for _, d := range p.Decks {
+								for _, r := range deckRows(p.CampaignID, p.Decks, Roster{Heroes: p.Heroes}) {
 									<li role="none">
-										<button type="button" class="dkw-deck dkw-choice" role="radio" aria-checked="false" data-deck={ d.ID }>
-											@deckFace(d)
+										<button type="button" class="dkw-deck dkw-choice" role="radio" aria-checked="false" data-deck={ r.Deck.ID }>
+											@deckFace(r.Deck, r.For)
 										</button>
 									</li>
 								}

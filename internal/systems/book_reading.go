@@ -12,10 +12,12 @@ import (
 // kind it must list what this reader has: the catalog's entries, a rewritten
 // entry once as the campaign's with the word "Rewritten", left-out entries
 // gone and the left-out entries that have a sentence closing the chapter as
-// their one line. Two places in a book list entries. A rules-index chapter
+// their one line. Three places in a book list entries. A rules-index chapter
 // is generated from a category, so for a kind it is generated again from the
-// reader's catalog. A cards block is written by hand, so only a card that
-// names its entry (entry: ancestries/human) is the catalog's to change;
+// reader's catalog. A cards or links block is written by hand, so only an
+// item that names its entry (entry: ancestries/human) is the catalog's to
+// change, and likewise a written chapter about one entry (a class's own
+// chapter) goes or gives way to the campaign's text only when it names it;
 // matching a card to an entry by its title would be matching by name, which
 // the campaign's reading never does. Directors-only entries reach only the
 // Director's book because the catalog never gives them to anyone else.
@@ -140,15 +142,21 @@ func readerBook(b *Book, m *SystemManifest, kinds BookKindList, campaignName str
 		chapters := b.Parts[pi].Chapters[:0:0]
 		for _, ch := range b.Parts[pi].Chapters {
 			var err error
+			keep := true
 			if ch.Generated {
 				ch, err = readerIndexChapter(ch, m, kinds, campaignName)
 			} else {
-				ch, err = readerCards(ch, kinds, campaignName)
+				ch, keep, err = readerEntryChapter(ch, kinds, campaignName)
+				if err == nil && keep {
+					ch, err = readerCards(ch, kinds, campaignName)
+				}
 			}
 			if err != nil {
 				return nil, err
 			}
-			chapters = append(chapters, ch)
+			if keep {
+				chapters = append(chapters, ch)
+			}
 		}
 		b.Parts[pi].Chapters = chapters
 	}
@@ -183,6 +191,45 @@ func readerIndexChapter(ch BookChapter, m *SystemManifest, kinds BookKindList, c
 	return ch, nil
 }
 
+// readerEntryChapter applies the reader's catalog to a chapter about one
+// entry: gone when they do not have the entry, the campaign's text on one
+// page when they read it rewritten, the package's pages otherwise. Links to
+// a chapter that is gone are left out by the reader, so its button goes too.
+func readerEntryChapter(ch BookChapter, kinds BookKindList, campaignName string) (BookChapter, bool, error) {
+	cat, slug, tied := strings.Cut(ch.Entry, "/")
+	if !tied {
+		return ch, true, nil
+	}
+	l, err := kinds(cat)
+	if err != nil || l == nil {
+		return ch, err == nil, err
+	}
+	e := cardEntry(l, slug)
+	switch {
+	case e == nil:
+		return ch, false, nil
+	case e.Origin == OriginStandard:
+		return ch, true, nil
+	}
+	it := listedItem(*e)
+	whose := campaignName
+	if strings.TrimSpace(whose) == "" {
+		whose = "this campaign"
+	}
+	blocks := []BookBlock{{Type: "callout", Title: "Rewritten for " + whose,
+		Text: "This is " + whose + "'s own version. It replaces the book's chapter."}}
+	if s := cleanSummary(e.Summary); s != "" {
+		blocks = append(blocks, BookBlock{Type: "text", Text: s})
+	}
+	if it.Description != "" {
+		blocks = append(blocks, BookBlock{Type: "text", Text: it.Description})
+	}
+	ch.Title = it.Name
+	ch.Intro = ""
+	ch.Pages = []BookPage{{Title: it.Name, Director: ch.Director, Blocks: blocks}}
+	return ch, true, nil
+}
+
 // readerCards changes the cards that name their entry: a card whose entry
 // this reader reads rewritten shows the campaign's, a card whose entry they
 // do not have goes, and after the last such card of a kind come the
@@ -195,7 +242,7 @@ func readerCards(ch BookChapter, kinds BookKindList, campaignName string) (BookC
 	var order []string
 	for gi := range ch.Pages {
 		for bi, blk := range ch.Pages[gi].Blocks {
-			if blk.Type != "cards" || !hasEntryCard(blk) {
+			if (blk.Type != "cards" && blk.Type != "links") || !hasEntryCard(blk) {
 				continue
 			}
 			items := make([]BookItem, 0, len(blk.Items))
@@ -224,6 +271,13 @@ func readerCards(ch BookChapter, kinds BookKindList, campaignName string) (BookC
 					// Left out, or not this reader's to read.
 				case e.Origin == OriginStandard:
 					items = append(items, it)
+				case blk.Type == "links":
+					// The button still turns to the chapter, which
+					// readerEntryChapter gives the campaign's text.
+					placed[cat][e.Slug] = true
+					rw := entryCard(*e, it.Entry)
+					rw.Text, rw.Chapter = "", it.Chapter
+					items = append(items, rw)
 				default:
 					placed[cat][e.Slug] = true
 					items = append(items, entryCard(*e, it.Entry))
@@ -235,11 +289,21 @@ func readerCards(ch BookChapter, kinds BookKindList, campaignName string) (BookC
 	for _, cat := range order {
 		l, _ := kinds(cat)
 		at := last[cat]
-		blk := &ch.Pages[at.page].Blocks[at.block]
+		var own []BookItem
 		for _, e := range l.Entries {
 			if e.Origin != OriginStandard && !placed[cat][e.Slug] {
-				blk.Items = append(blk.Items, entryCard(e, cat+"/"+e.Slug))
+				own = append(own, entryCard(e, cat+"/"+e.Slug))
 			}
+		}
+		page := &ch.Pages[at.page]
+		if blk := &page.Blocks[at.block]; blk.Type == "cards" {
+			blk.Items = append(blk.Items, own...)
+		} else if len(own) > 0 {
+			// The campaign's own entries have no chapter to turn to, so
+			// they follow the links as cards.
+			blocks := append([]BookBlock{}, page.Blocks[:at.block+1]...)
+			blocks = append(blocks, BookBlock{Type: "cards", Items: own})
+			page.Blocks = append(blocks, page.Blocks[at.block+1:]...)
 		}
 		if len(l.LeftOutNoted) > 0 {
 			var lines []string
@@ -254,7 +318,7 @@ func readerCards(ch BookChapter, kinds BookKindList, campaignName string) (BookC
 	for gi := range ch.Pages {
 		blocks := ch.Pages[gi].Blocks[:0:0]
 		for _, blk := range ch.Pages[gi].Blocks {
-			if blk.Type == "cards" && len(blk.Items) == 0 {
+			if (blk.Type == "cards" || blk.Type == "links") && len(blk.Items) == 0 {
 				continue
 			}
 			blocks = append(blocks, blk)

@@ -202,3 +202,79 @@ func TestReaderIndexChapter_EntryOutsideTheGroups(t *testing.T) {
 		t.Fatalf("the last page = %+v lists %+v", last, got)
 	}
 }
+
+// TestReaderBook_EntryChapters: a chapter about one entry (a class's own
+// chapter) and the links that turn to it follow the reader's catalog, as the
+// cards do: gone when left out, the campaign's text when rewritten.
+func TestReaderBook_EntryChapters(t *testing.T) {
+	p, svc, _, sys := newRulesPages(t)
+	ctx := context.Background()
+	elf, err := svc.Rewrite(ctx, "c1", dirActor, RewriteInput{FieldKey: "ancestry", Slug: "elf", Name: "Sea Elf"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, "c1", dirActor, elf.ID, UpdateSystemEntryInput{Visibility: patch.Of(EntryVisibilityEveryone)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.LeaveOut(ctx, "c1", dirActor, LeftOutInput{FieldKey: "ancestry", Slug: "polder"}); err != nil {
+		t.Fatal(err)
+	}
+	page := func(text string) []BookPage {
+		return []BookPage{{Title: "Basics", Blocks: []BookBlock{{Type: "text", Text: text}}}}
+	}
+	book := &Book{Parts: []BookPart{{Title: "Heroes", Chapters: []BookChapter{
+		{ID: "peoples", Title: "Peoples", Pages: []BookPage{{Title: "All", Blocks: []BookBlock{{Type: "links", Items: []BookItem{
+			{Title: "Dwarf", Summary: "Stout.", Chapter: "people-dwarf", Entry: "ancestries/dwarf"},
+			{Title: "Elf", Summary: "Printed elf words.", Chapter: "people-elf", Entry: "ancestries/elf"},
+			{Title: "Polder", Summary: "Small.", Chapter: "people-polder", Entry: "ancestries/polder"},
+		}}}}}},
+		{ID: "people-dwarf", Title: "Dwarf", Entry: "ancestries/dwarf", Pages: page("Package dwarf pages.")},
+		{ID: "people-elf", Title: "Elf", Entry: "ancestries/elf", Pages: page("Package elf pages.")},
+		{ID: "people-polder", Title: "Polder", Entry: "ancestries/polder", Pages: page("Package polder pages.")},
+	}}}}
+	r := reader(playerActor)
+	kinds := func(cat string) (*CatalogList, error) { return p.BookKind(ctx, sys, cat, r) }
+	b, err := readerBook(FilterBook(book, false), sys.Info(), kinds, "Therin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, ch := range b.Parts[0].Chapters {
+		ids = append(ids, ch.ID)
+	}
+	if got := strings.Join(ids, ","); got != "peoples,people-dwarf,people-elf" {
+		t.Fatalf("chapters = %s; the left-out Polder's chapter must go", got)
+	}
+	if got := b.Parts[0].Chapters[1].Pages[0].Blocks[0].Text; got != "Package dwarf pages." {
+		t.Fatalf("an entry the campaign keeps reads as the package: %q", got)
+	}
+	elfCh := b.Parts[0].Chapters[2]
+	var text strings.Builder
+	for _, pg := range elfCh.Pages {
+		for _, blk := range pg.Blocks {
+			text.WriteString(blk.Title + "|" + blk.Text + "|")
+		}
+	}
+	if elfCh.Title != "Sea Elf" || strings.Contains(text.String(), "Package elf") || !strings.Contains(text.String(), "Rewritten for Therin") {
+		t.Fatalf("a rewritten entry's chapter must be the campaign's: %q %q", elfCh.Title, text.String())
+	}
+	blocks := b.Parts[0].Chapters[0].Pages[0].Blocks
+	var links []string
+	for _, it := range blocks[0].Items {
+		links = append(links, it.Title+">"+it.Chapter)
+		if strings.Contains(it.Summary, "Printed elf") {
+			t.Fatal("the printed Elf's words reached a reader who reads it rewritten")
+		}
+	}
+	if got := strings.Join(links, ","); got != "Dwarf>people-dwarf,Sea Elf>people-elf" {
+		t.Fatalf("links = %s", got)
+	}
+	// The campaign's own entries have no chapter, so they follow as cards.
+	if len(blocks) != 2 || blocks[1].Type != "cards" || len(blocks[1].Items) == 0 {
+		t.Fatalf("the campaign's own entries must follow the links as cards: %+v", blocks)
+	}
+	// The package's book is never changed by a reader's copy.
+	if book.Parts[0].Chapters[2].Title != "Elf" || len(book.Parts[0].Chapters[0].Pages[0].Blocks) != 1 {
+		t.Fatal("the package's book changed")
+	}
+}
