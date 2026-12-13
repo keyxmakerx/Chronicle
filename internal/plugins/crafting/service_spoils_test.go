@@ -24,6 +24,8 @@ type fakeSpoils struct {
 	// respite.
 	studies []Study
 	respite int
+	// cleared are the studies the Director allowed another try after.
+	cleared map[int64]bool
 }
 
 func newFakeSpoils() *fakeSpoils {
@@ -180,9 +182,17 @@ func (f *fakeSpoils) MarkKnown(_ context.Context, _ string, k KnownItem) error {
 	return nil
 }
 func (f *fakeSpoils) StartStudy(_ context.Context, _ string, st Study) (int64, bool, error) {
-	for _, t := range f.studies[f.respite:] {
-		if t.ItemID == st.ItemID && t.CharacterID == st.CharacterID {
-			return 0, false, nil
+	if st.Retry == RetrySay {
+		for _, t := range f.studies {
+			if t.LineID == st.LineID && t.CharacterID == st.CharacterID && !f.cleared[t.ID] {
+				return 0, false, nil
+			}
+		}
+	} else {
+		for _, t := range f.studies[f.respite:] {
+			if t.ItemID == st.ItemID && t.CharacterID == st.CharacterID && !f.cleared[t.ID] {
+				return 0, false, nil
+			}
 		}
 	}
 	return f.addStudy(st), true, nil
@@ -193,9 +203,38 @@ func (f *fakeSpoils) addStudy(st Study) int64 {
 	f.studies = append(f.studies, st)
 	return st.ID
 }
-func (f *fakeSpoils) FinishStudy(_ context.Context, _ string, id int64, outcome string, rolled int) error {
+func (f *fakeSpoils) FinishStudy(_ context.Context, _ string, id int64, outcome string, rolled int, result, says string) error {
 	f.studies[id-1].Outcome, f.studies[id-1].Rolled = outcome, &rolled
+	f.studies[id-1].Result, f.studies[id-1].Says = result, says
 	return nil
+}
+func (f *fakeSpoils) AllowRetry(_ context.Context, _ string, l SpoilLine, characterID string) (int, error) {
+	n := 0
+	for _, t := range f.studies {
+		same := t.ItemID == l.ItemID
+		if l.StudyRetry == RetrySay {
+			same = t.LineID == l.ID
+		}
+		if same && t.CharacterID == characterID && t.Outcome != "" && !f.cleared[t.ID] {
+			if f.cleared == nil {
+				f.cleared = map[int64]bool{}
+			}
+			f.cleared[t.ID] = true
+			n++
+		}
+	}
+	return n, nil
+}
+func (f *fakeSpoils) OpenTries(_ context.Context, _ string, lineIDs []int64) ([]Study, error) {
+	out := []Study{}
+	for _, t := range f.studies {
+		for _, id := range lineIDs {
+			if t.LineID == id && t.CharacterID != "" && !f.cleared[t.ID] {
+				out = append(out, t)
+			}
+		}
+	}
+	return out, nil
 }
 func (f *fakeSpoils) LogStudy(_ context.Context, _ string, st Study) error {
 	f.addStudy(st)
@@ -205,7 +244,7 @@ func (f *fakeSpoils) TriesSinceRespite(_ context.Context, _ string, ids []string
 	out := []Study{}
 	for _, t := range f.studies[f.respite:] {
 		for _, id := range ids {
-			if t.ItemID == id && t.CharacterID != "" {
+			if t.ItemID == id && t.CharacterID != "" && !f.cleared[t.ID] {
 				out = append(out, t)
 				break
 			}

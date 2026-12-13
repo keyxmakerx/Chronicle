@@ -192,3 +192,42 @@ func (h *Handler) RevealSpoil(c *echo.Context) error {
 	}
 	return c.NoContent(http.StatusNoContent)
 }
+
+// StudyCarried handles POST /campaigns/:id/crafting/spoils/carried: a
+// study of an item a hero carries, put in the tray.
+func (h *Handler) StudyCarried(c *echo.Context) error {
+	cc, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	var in CarriedInput
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	out, err := h.svc.StudyCarried(c.Request().Context(), cc.Campaign.ID, v, in)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusCreated, out)
+}
+
+// AllowRetry handles POST /campaigns/:id/crafting/spoil-lines/:lid/retry:
+// the Director letting a hero who missed a study try it again.
+func (h *Handler) AllowRetry(c *echo.Context) error {
+	cc, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	id, err := lineID(c)
+	if err != nil {
+		return err
+	}
+	var in TakeInput
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	if err := h.svc.AllowRetry(c.Request().Context(), cc.Campaign.ID, id, v, in); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
+}

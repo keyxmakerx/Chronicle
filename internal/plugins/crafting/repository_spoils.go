@@ -57,7 +57,17 @@ type SpoilStore interface {
 	// already studied that item since the last respite; ok is false then.
 	StartStudy(ctx context.Context, campaignID string, st Study) (id int64, ok bool, err error)
 	// FinishStudy records a study's outcome and roll.
-	FinishStudy(ctx context.Context, campaignID string, id int64, outcome string, rolled int) error
+	// result is the judge's outcome key and says the line the player read.
+	FinishStudy(ctx context.Context, campaignID string, id int64, outcome string, rolled int, result, says string) error
+	// AllowRetry clears a hero's finished misses on a line, so they may
+	// study it again whatever the line's retry rule; it says how many.
+	// A line that waits only for the Director clears by its own tries;
+	// any other by the item's.
+	AllowRetry(ctx context.Context, campaignID string, l SpoilLine, characterID string) (int, error)
+	// OpenTries lists the heroes' uncleared studies of the given lines,
+	// whenever they were made, oldest first: the wait of a line that lets a
+	// hero try again only when the Director says so.
+	OpenTries(ctx context.Context, campaignID string, lineIDs []int64) ([]Study, error)
 	// LogStudy writes a finished row, such as a reveal.
 	LogStudy(ctx context.Context, campaignID string, st Study) error
 	// TriesSinceRespite lists the heroes' studies of the given items since
@@ -202,10 +212,12 @@ func (r *sqlRepository) AddSpoils(ctx context.Context, campaignID string, spoils
 		}
 		for _, l := range s.Lines {
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO crafting_spoil_lines (spoil_id, campaign_id, item_id, item_name, mode, qty, stat, yield_low, yield_mid, yield_high, study, study_stat, study_once)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO crafting_spoil_lines (spoil_id, campaign_id, item_id, item_name, mode, qty, stat, yield_low, yield_mid, yield_high, study, study_stat, study_once,
+				   study_difficulty, study_skills, study_says, study_retry, carried_by)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				s.ID, campaignID, l.ItemID, clipText(l.ItemName, maxPageName), l.Mode, l.Qty, l.Stat, l.Yields[0], l.Yields[1], l.Yields[2],
-				l.Study, l.StudyStat, l.Once); err != nil {
+				l.Study, l.StudyStat, l.Once, l.StudyDifficulty, jsonOrNil(l.StudySkills, len(l.StudySkills) > 0),
+				jsonOrNil(l.StudySays, len(l.StudySays) > 0), l.StudyRetry, nullString(l.CarriedBy)); err != nil {
 				return fmt.Errorf("add crafting spoil line: %w", err)
 			}
 		}
@@ -250,18 +262,29 @@ func (r *sqlRepository) CountWaiting(ctx context.Context, campaignID string) (in
 }
 
 const lineColumns = `l.id, l.spoil_id, l.item_id, l.item_name, l.mode, l.qty, l.stat, l.yield_low, l.yield_mid, l.yield_high,
-	l.study, l.study_stat, l.study_once, l.status, COALESCE(l.character_id, ''), COALESCE(l.taken_by, ''), l.taken_qty, l.rolled, l.taken_at`
+	l.study, l.study_stat, l.study_once, l.status, COALESCE(l.character_id, ''), COALESCE(l.taken_by, ''), l.taken_qty, l.rolled, l.taken_at,
+	l.study_difficulty, COALESCE(l.study_skills, ''), COALESCE(l.study_says, ''), l.study_retry, COALESCE(l.carried_by, '')`
 
 func scanLine(s rowScanner, extra ...any) (SpoilLine, error) {
 	var (
 		l      SpoilLine
 		rolled sql.NullInt64
 		at     sql.NullTime
+		skills string
+		says   string
 	)
-	dest := append([]any{&l.ID, &l.SpoilID, &l.ItemID, &l.ItemName, &l.Mode, &l.Qty, &l.Stat, &l.Yields[0], &l.Yields[1], &l.Yields[2],
-		&l.Study, &l.StudyStat, &l.Once, &l.Status, &l.CharacterID, &l.TakenBy, &l.TakenQty, &rolled, &at}, extra...)
+	dest := []any{&l.ID, &l.SpoilID, &l.ItemID, &l.ItemName, &l.Mode, &l.Qty, &l.Stat, &l.Yields[0], &l.Yields[1], &l.Yields[2],
+		&l.Study, &l.StudyStat, &l.Once, &l.Status, &l.CharacterID, &l.TakenBy, &l.TakenQty, &rolled, &at,
+		&l.StudyDifficulty, &skills, &says, &l.StudyRetry, &l.CarriedBy}
+	dest = append(dest, extra...)
 	if err := s.Scan(dest...); err != nil {
 		return l, err
+	}
+	if skills != "" {
+		_ = json.Unmarshal([]byte(skills), &l.StudySkills)
+	}
+	if says != "" {
+		_ = json.Unmarshal([]byte(says), &l.StudySays)
 	}
 	if rolled.Valid {
 		n := int(rolled.Int64)
@@ -449,11 +472,20 @@ func (r *sqlRepository) StartStudy(ctx context.Context, campaignID string, st St
 	if st.LineID > 0 {
 		line = st.LineID
 	}
+	// A line that lets a hero try again only when the Director says so
+	// blocks on that line's uncleared tries, whenever they were made; any
+	// other blocks on the item's tries since the last respite.
+	guard, guardArgs := `t.item_id = ? AND `+sinceRespite, []any{st.ItemID, campaignID}
+	if st.Retry == RetrySay && st.LineID > 0 {
+		guard, guardArgs = `t.line_id = ?`, []any{st.LineID}
+	}
+	args := []any{campaignID, st.ItemID, line, st.CharacterID, nullString(st.CreatedBy), campaignID, campaignID}
+	args = append(args, guardArgs...)
+	args = append(args, st.CharacterID)
 	res, err := r.db.ExecContext(ctx,
 		`INSERT INTO crafting_studies (campaign_id, item_id, line_id, character_id, created_by, respite_id)
 		 SELECT ?, ?, ?, ?, ?, `+lastRespite+` FROM DUAL WHERE NOT EXISTS (
-		   SELECT 1 FROM crafting_studies t WHERE t.campaign_id = ? AND t.item_id = ? AND t.character_id = ? AND `+sinceRespite+`)`,
-		campaignID, st.ItemID, line, st.CharacterID, nullString(st.CreatedBy), campaignID, campaignID, st.ItemID, st.CharacterID, campaignID)
+		   SELECT 1 FROM crafting_studies t WHERE t.campaign_id = ? AND `+guard+` AND t.character_id = ? AND t.cleared = 0)`, args...)
 	if err != nil {
 		return 0, false, fmt.Errorf("start crafting study: %w", err)
 	}
@@ -471,12 +503,45 @@ func (r *sqlRepository) StartStudy(ctx context.Context, campaignID string, st St
 	return id, true, nil
 }
 
-func (r *sqlRepository) FinishStudy(ctx context.Context, campaignID string, id int64, outcome string, rolled int) error {
+func (r *sqlRepository) FinishStudy(ctx context.Context, campaignID string, id int64, outcome string, rolled int, result, says string) error {
 	if _, err := r.db.ExecContext(ctx,
-		`UPDATE crafting_studies SET outcome = ?, rolled = ? WHERE campaign_id = ? AND id = ?`, outcome, rolled, campaignID, id); err != nil {
+		`UPDATE crafting_studies SET outcome = ?, rolled = ?, result_key = ?, result_line = ? WHERE campaign_id = ? AND id = ?`,
+		outcome, rolled, result, clipText(says, maxSaysLen), campaignID, id); err != nil {
 		return fmt.Errorf("finish crafting study: %w", err)
 	}
 	return nil
+}
+
+func (r *sqlRepository) AllowRetry(ctx context.Context, campaignID string, l SpoilLine, characterID string) (int, error) {
+	which, key := `item_id = ?`, any(l.ItemID)
+	if l.StudyRetry == RetrySay {
+		which, key = `line_id = ?`, l.ID
+	}
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE crafting_studies SET cleared = 1 WHERE campaign_id = ? AND `+which+` AND character_id = ? AND outcome <> '' AND cleared = 0`,
+		campaignID, key, characterID)
+	if err != nil {
+		return 0, fmt.Errorf("allow crafting study retry: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("allow crafting study retry: %w", err)
+	}
+	return int(n), nil
+}
+
+func (r *sqlRepository) OpenTries(ctx context.Context, campaignID string, lineIDs []int64) ([]Study, error) {
+	if len(lineIDs) == 0 {
+		return []Study{}, nil
+	}
+	args := []any{campaignID}
+	for _, id := range lineIDs {
+		args = append(args, id)
+	}
+	return r.studies(ctx,
+		`SELECT `+studyColumns+` FROM crafting_studies t
+		 WHERE t.campaign_id = ? AND t.line_id IN `+inList(len(lineIDs))+` AND t.character_id IS NOT NULL AND t.cleared = 0
+		 ORDER BY t.id`, args...)
 }
 
 func (r *sqlRepository) LogStudy(ctx context.Context, campaignID string, st Study) error {
@@ -496,7 +561,7 @@ func (r *sqlRepository) LogStudy(ctx context.Context, campaignID string, st Stud
 	return nil
 }
 
-const studyColumns = `t.id, t.item_id, COALESCE(t.line_id, 0), COALESCE(t.character_id, ''), t.outcome, t.rolled, COALESCE(t.created_by, ''), t.created_at`
+const studyColumns = `t.id, t.item_id, COALESCE(t.line_id, 0), COALESCE(t.character_id, ''), t.outcome, t.rolled, COALESCE(t.created_by, ''), t.created_at, t.result_key, t.result_line`
 
 func (r *sqlRepository) studies(ctx context.Context, q string, args ...any) ([]Study, error) {
 	rows, err := r.db.QueryContext(ctx, q, args...)
@@ -510,7 +575,7 @@ func (r *sqlRepository) studies(ctx context.Context, q string, args ...any) ([]S
 			st     Study
 			rolled sql.NullInt64
 		)
-		if err := rows.Scan(&st.ID, &st.ItemID, &st.LineID, &st.CharacterID, &st.Outcome, &rolled, &st.CreatedBy, &st.At); err != nil {
+		if err := rows.Scan(&st.ID, &st.ItemID, &st.LineID, &st.CharacterID, &st.Outcome, &rolled, &st.CreatedBy, &st.At, &st.Result, &st.Says); err != nil {
 			return nil, fmt.Errorf("scan crafting study: %w", err)
 		}
 		if rolled.Valid {
@@ -536,7 +601,7 @@ func (r *sqlRepository) TriesSinceRespite(ctx context.Context, campaignID string
 	args = append(args, campaignID)
 	return r.studies(ctx,
 		`SELECT `+studyColumns+` FROM crafting_studies t
-		 WHERE t.campaign_id = ? AND t.item_id IN `+inList(len(itemIDs))+` AND t.character_id IS NOT NULL AND `+sinceRespite+`
+		 WHERE t.campaign_id = ? AND t.item_id IN `+inList(len(itemIDs))+` AND t.character_id IS NOT NULL AND t.cleared = 0 AND `+sinceRespite+`
 		 ORDER BY t.id`, args...)
 }
 
@@ -559,4 +624,12 @@ func (r *sqlRepository) LoseLine(ctx context.Context, campaignID string, id int6
 		return false, fmt.Errorf("lose crafting spoil line: %w", err)
 	}
 	return n == 1, nil
+}
+
+// jsonOrNil is v as JSON, or NULL when there is nothing to keep.
+func jsonOrNil(v any, keep bool) any {
+	if !keep {
+		return nil
+	}
+	return mustJSON(v)
 }

@@ -608,7 +608,7 @@ func TestRepoIntegration_Studies(t *testing.T) {
 	if _, ok, _ := store.StartStudy(ctx, f.other, Study{ItemID: ichor, CharacterID: tobin}); !ok {
 		t.Fatal("another campaign's study was refused")
 	}
-	if err := store.FinishStudy(ctx, f.campaign, id, StudyMiss, 8); err != nil {
+	if err := store.FinishStudy(ctx, f.campaign, id, StudyMiss, 8, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if recent, err := store.RecentStudies(ctx, f.campaign, 5); err != nil || len(recent) != 1 || recent[0].Outcome != StudyMiss || *recent[0].Rolled != 8 || recent[0].LineID != l.ID {
@@ -651,7 +651,7 @@ func TestRepoIntegration_Studies(t *testing.T) {
 	if n, _ := store.CountWaiting(ctx, f.campaign); n != 0 {
 		t.Fatalf("a lost line still waits: %d", n)
 	}
-	if err := store.FinishStudy(ctx, f.campaign, tobinID, StudyLost, 4); err != nil {
+	if err := store.FinishStudy(ctx, f.campaign, tobinID, StudyLost, 4, "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -691,5 +691,63 @@ func TestRepoIntegration_Studies(t *testing.T) {
 	}
 	if recent, _ := store.RecentStudies(ctx, f.campaign, 10); len(recent) != 0 {
 		t.Fatalf("a deleted item's studies stayed: %+v", recent)
+	}
+}
+
+func TestRepoIntegration_StudyTests(t *testing.T) {
+	f := newRepoFixture(t)
+	ctx := context.Background()
+	store := f.repo.(SpoilStore)
+	mira, tobin, water := f.entity(t, "Mira"), f.entity(t, "Tobin"), f.entity(t, "Black blood")
+
+	// A carried line keeps its setup through the tray.
+	s := Spoil{ID: newUUID(t), PageID: mira, PageName: "Carried by Mira", Copy: 1, Copies: 1, CreatedBy: f.user, CreatedAt: time.Now().UTC(),
+		Lines: []SpoilLine{{ItemID: water, ItemName: "Black blood", Mode: DropCarried, Study: true, StudyStat: "reason", StudyDifficulty: "medium",
+			StudySkills: []string{"Magic", "Alchemy"}, StudySays: map[string]string{"fail": "Troll blood."}, StudyRetry: RetrySay, CarriedBy: mira}}}
+	if err := store.AddSpoils(ctx, f.campaign, []Spoil{s}); err != nil {
+		t.Fatal(err)
+	}
+	tray, err := store.ListTray(ctx, f.campaign)
+	if err != nil || len(tray) != 1 {
+		t.Fatalf("tray %+v %v", tray, err)
+	}
+	l := tray[0].Lines[0]
+	if l.Mode != DropCarried || l.CarriedBy != mira || l.StudyDifficulty != "medium" || !reflect.DeepEqual(l.StudySkills, []string{"Magic", "Alchemy"}) ||
+		l.StudySays["fail"] != "Troll blood." || l.StudyRetry != RetrySay {
+		t.Fatalf("line %+v", l)
+	}
+
+	// Waiting for the Director: a respite doesn't free the hero, allowing does.
+	id, ok, err := store.StartStudy(ctx, f.campaign, Study{ItemID: water, LineID: l.ID, CharacterID: mira, Retry: RetrySay})
+	if err != nil || !ok {
+		t.Fatalf("start: %v %v", ok, err)
+	}
+	if err := store.FinishStudy(ctx, f.campaign, id, StudyMiss, 9, "fail_cost", "Troll blood."); err != nil {
+		t.Fatal(err)
+	}
+	recent, err := store.RecentStudies(ctx, f.campaign, 5)
+	if err != nil || len(recent) != 1 || recent[0].Result != "fail_cost" || recent[0].Says != "Troll blood." {
+		t.Fatalf("recent %+v %v", recent, err)
+	}
+	if _, err := f.repo.(ProjectStore).LogRespite(ctx, f.campaign, f.user, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := store.StartStudy(ctx, f.campaign, Study{ItemID: water, LineID: l.ID, CharacterID: mira, Retry: RetrySay}); ok {
+		t.Fatal("a respite freed a hero who waits for the Director")
+	}
+	if _, ok, _ := store.StartStudy(ctx, f.campaign, Study{ItemID: water, LineID: l.ID, CharacterID: tobin, Retry: RetrySay}); !ok {
+		t.Fatal("another hero was refused")
+	}
+	if open, err := store.OpenTries(ctx, f.campaign, []int64{l.ID}); err != nil || len(open) != 2 {
+		t.Fatalf("open tries %+v %v", open, err)
+	}
+	if n, err := store.AllowRetry(ctx, f.campaign, l, mira); err != nil || n != 1 {
+		t.Fatalf("allow: %d %v", n, err)
+	}
+	if n, _ := store.AllowRetry(ctx, f.campaign, l, mira); n != 0 {
+		t.Fatalf("allowed twice: %d", n)
+	}
+	if _, ok, _ := store.StartStudy(ctx, f.campaign, Study{ItemID: water, LineID: l.ID, CharacterID: mira, Retry: RetrySay}); !ok {
+		t.Fatal("Mira wasn't freed")
 	}
 }
