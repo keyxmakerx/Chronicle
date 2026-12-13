@@ -28,10 +28,11 @@
  *   eventKinds  (events) the owner's own kinds of event: [{id, name, category, icon, examples, when, often, per,
  *               visibility, sky, look}], each with a switch makes['kind:<id>'] and the same guarantee.
  *   categories  (events, tables) the campaign's own categories [{id, name, icon, color}], beside the calendar's.
- *   look        (on a weather kind or a kind of event) {effect, accents, strength, tint}: the sky renderer's
+ *   look        (on a weather kind or a kind of event) {effect, accents, strength, tint, lightning, dark}: the sky renderer's
  *               hand-tuned effects to lay over it. effect is the main one, one of the ids in
  *               ChronicleGen.weather.effects().list (left out, the kind's `like` preset's effect is used);
  *               accents layers up to 2 more from the same list. strength and tint are unchanged.
+ *               lightning and dark (true or false, weather kinds) are extras the Foundry module draws on maps.
  *
  * Results always include {generator, seed, recipe (normalised), scope:{label, days}, summary, stats,
  * warnings}. Generated items are Chronicle-shaped (the field names of the Go model and export) plus a `gen`
@@ -3652,7 +3653,9 @@ function checkLook(look, label, path, errors, warnings) {
   }
   if (look.strength != null && !(typeof look.strength === 'number' && look.strength >= 0 && look.strength <= 1)) errors.push({ path: path + '.strength', message: label + '’s strength is a number from 0 (faint) to 1 (strong); ' + friendlyValue(look.strength) + ' isn’t.' });
   if (look.tint != null && !(typeof look.tint === 'string' && HEX_RE.test(look.tint))) errors.push({ path: path + '.tint', message: label + '’s tint should be a colour written like "#8a6df0".' });
-  ownKeys(look).forEach(function (k) { if (k !== 'effect' && k !== 'accents' && k !== 'strength' && k !== 'tint') warnings.push({ path: path + '.' + k, message: '“' + k + '” isn’t part of a look, so it will be ignored.' }); });
+  /* Extras drawn on Foundry maps; the sky here leaves them alone. */
+  ['lightning', 'dark'].forEach(function (k) { if (look[k] != null && typeof look[k] !== 'boolean') errors.push({ path: path + '.' + k, message: label + '’s ' + k + ' is on or off: true or false.' }); });
+  ownKeys(look).forEach(function (k) { if (k !== 'effect' && k !== 'accents' && k !== 'strength' && k !== 'tint' && k !== 'lightning' && k !== 'dark') warnings.push({ path: path + '.' + k, message: '“' + k + '” isn’t part of a look, so it will be ignored.' }); });
 }
 
 /* Plain-language checks for one weather kind; others: the rest of the owner's kinds, for clashing ids. */

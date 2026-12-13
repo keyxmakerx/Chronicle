@@ -1925,8 +1925,17 @@ type DayWeather struct {
 	// Place names the place whose weather this is, when it is the party's
 	// weather from a place with its own climate and the viewer may open
 	// that page.
-	Place     *string   `json:"place,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Place *string `json:"place,omitempty"`
+	// Extras is what the day's kind of weather adds on maps (lightning, a
+	// darker frame); set only on the place-weather read the module uses.
+	Extras    *WeatherExtras `json:"extras,omitempty"`
+	UpdatedAt time.Time      `json:"updated_at"`
+}
+
+// WeatherExtras is what an owner's kind of weather adds on Foundry maps.
+type WeatherExtras struct {
+	Lightning bool `json:"lightning,omitempty"`
+	Dark      bool `json:"dark,omitempty"`
 }
 
 // DayWeatherInput sets one day's reading: the date, the same flat fields

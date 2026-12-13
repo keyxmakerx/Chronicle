@@ -554,3 +554,76 @@ func TestCurrentWeatherFollowsTheParty(t *testing.T) {
 		})
 	}
 }
+
+// TestPlaceWeatherNow: a page's weather is its region's, or the world's when
+// no climate covers it; a player gets a reading only where the party's
+// weather is today, and never the region or the lock.
+func TestPlaceWeatherNow(t *testing.T) {
+	world := []DayWeather{wx(5, 2, 10, "world10")}
+	tests := []struct {
+		name, page, mark string
+		v                permissions.Viewer
+		want, region     string // reading label ("" none) and region id shown
+		here             bool
+	}{
+		{"player, a town in the party's region", "gull", "salt", pwPlayer, "salt10", "", true},
+		{"player, a region the party is not in", "hollow", "salt", pwPlayer, "", "", false},
+		{"player, the world while the party is in a region", "plain", "salt", pwPlayer, "", "", false},
+		{"player, the world with the party in it", "plain", "", pwPlayer, "world10", "", true},
+		{"director, a region the party is not in", "hollow", "salt", pwDirector, "hollow10", "hollow", false},
+		{"director, the world while the party is away", "plain", "hollow", pwDirector, "world10", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			place := &fakePlaceRepo{
+				days:  map[string][]DayWeather{"salt": {wx(5, 2, 10, "salt10")}, "hollow": {wx(5, 2, 10, "hollow10")}},
+				marks: []PartyMark{{Year: 5, Month: 2, Day: 1, PlaceID: tt.mark}},
+			}
+			got, err := placeFixture(world, place).(PlaceNower).PlaceWeatherNow(context.Background(), "camp", tt.page, tt.v)
+			if err != nil {
+				t.Fatalf("PlaceWeatherNow: %v", err)
+			}
+			lbl := ""
+			if got.Reading != nil {
+				lbl = *got.Reading.PresetLabel
+				if !tt.v.SkipsPerUserRules() && (got.Reading.Locked != nil || got.Reading.ZoneID != nil) {
+					t.Errorf("player reading carries the Director's detail: %+v", got.Reading)
+				}
+			}
+			if lbl != tt.want || got.RegionID != tt.region || got.PartyHere != tt.here || got.Date != "Two 10" {
+				t.Fatalf("got reading %q region %q here %v date %q, want %q %q %v", lbl, got.RegionID, got.PartyHere, got.Date, tt.want, tt.region, tt.here)
+			}
+		})
+	}
+	t.Run("a day of the owner's own kind carries the kind's extras, for players too", func(t *testing.T) {
+		day := wx(5, 2, 10, "Dust bowl")
+		id := "dust-bowl"
+		day.PresetID = &id
+		place := &fakePlaceRepo{days: map[string][]DayWeather{"salt": {day}}, marks: []PartyMark{{Year: 5, Month: 2, Day: 1, PlaceID: "salt"}}}
+		svc := placeFixture(world, place)
+		svc.(*calendarService).weatherRepo.(*fakeWeatherRepo).getSettingsFn = func(context.Context, string) (*WeatherSettings, error) {
+			return &WeatherSettings{Kinds: []WeatherKind{
+				{ID: "dust-bowl", Name: "Dust bowl", Icon: "storm", Color: "#c9a878", Like: "sandstorm", Look: &WeatherKindLook{Lightning: true}},
+				{ID: "calm-dust", Name: "Calm dust", Icon: "fog", Color: "#c9a878", Like: "sandstorm"},
+			}}, nil
+		}
+		got, err := svc.(PlaceNower).PlaceWeatherNow(context.Background(), "camp", "gull", pwPlayer)
+		if err != nil || got.Reading == nil {
+			t.Fatalf("PlaceWeatherNow: %v %+v", err, got)
+		}
+		if got.Reading.Extras == nil || !got.Reading.Extras.Lightning || got.Reading.Extras.Dark {
+			t.Fatalf("extras = %+v, want lightning only", got.Reading.Extras)
+		}
+		other := "calm-dust"
+		place.days["salt"][0].PresetID = &other
+		if got, _ := svc.(PlaceNower).PlaceWeatherNow(context.Background(), "camp", "gull", pwPlayer); got.Reading.Extras != nil {
+			t.Fatalf("a kind with no extras sent %+v", got.Reading.Extras)
+		}
+	})
+	t.Run("a page outside the campaign is not found", func(t *testing.T) {
+		_, err := placeFixture(world, &fakePlaceRepo{}).(PlaceNower).PlaceWeatherNow(context.Background(), "camp", "nowhere", pwDirector)
+		if apperror.SafeCode(err) != http.StatusNotFound {
+			t.Fatalf("err = %v, want not found", err)
+		}
+	})
+}
