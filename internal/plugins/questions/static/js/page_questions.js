@@ -266,19 +266,22 @@
     var keep = document.activeElement && el.contains(document.activeElement) && document.activeElement.getAttribute('data-k');
     el.textContent = '';
     if (!S.list.length && !S.canEdit) return;
-    if (S.canEdit) {
-      var head = h('div', 'pq-h');
+    // A question carries its own "Open question" label, so the block adds a
+    // heading only while it is empty, and "Add a question" follows the last one.
+    var add = S.canEdit && quiet('+ Add a question', function () { create(S); }, { 'data-k': 'add', disabled: S.list.length >= LIM.perPage || S.creating });
+    if (S.canEdit && !S.list.length) {
       var title = h('h3', 'cb-head pq-title');
       append(title, [glyph('fa-circle-question'), document.createTextNode(' Open questions')]);
-      append(head, [title, quiet('Add a question', function () { create(S); }, { 'data-k': 'add', disabled: S.list.length >= LIM.perPage || S.creating })]);
-      el.appendChild(head);
-      if (!S.list.length) {
-        el.appendChild(h('p', 'pq-empty', S.msg._new || 'Something the heroes want to work out, like what a vial of black blood is. They find it layer by layer.'));
-      } else if (S.msg._new) {
-        el.appendChild(h('p', 'pq-err', S.msg._new, { role: 'status' }));
-      }
+      el.appendChild(title);
+      el.appendChild(h('p', 'pq-empty', S.msg._new || 'Something the heroes want to work out, like what a vial of black blood is. They find it layer by layer.'));
     }
     S.list.forEach(function (q) { el.appendChild(S.canEdit ? dmQuestion(S, q) : playerQuestion(S, q)); });
+    if (add) {
+      var foot = h('div', 'pq-addrow');
+      foot.appendChild(add);
+      if (S.list.length && S.msg._new) foot.appendChild(h('p', 'pq-err', S.msg._new, { role: 'status' }));
+      el.appendChild(foot);
+    }
     if (keep) {
       var f = el.querySelector('[data-k="' + keep + '"]');
       if (f) f.focus();
@@ -378,7 +381,7 @@
     return sec;
   }
 
-  // playerAngles are the unused angles as quiet chips, and a dashed one to
+  // playerAngles are the unused angles as quiet words, and one more to
   // suggest their own. Picking one asks which hero before anything rolls.
   function playerAngles(S, q) {
     var box = h('div', 'pq-angles');
@@ -391,7 +394,7 @@
       });
       chips.appendChild(b);
     });
-    chips.appendChild(h('button', 'pq-chip dashed', 'Suggest your own...', { type: 'button', 'data-k': 'suggest-' + q.id, 'aria-expanded': S.suggesting === q.id ? 'true' : 'false' }, {
+    chips.appendChild(h('button', 'pq-chip pq-suggest', 'Suggest your own...', { type: 'button', 'data-k': 'suggest-' + q.id, 'aria-expanded': S.suggesting === q.id ? 'true' : 'false' }, {
       click: function () { S.suggesting = S.suggesting === q.id ? null : q.id; draw(S); }
     }));
     box.appendChild(chips);
