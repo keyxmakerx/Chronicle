@@ -588,7 +588,7 @@ func (d ScreenDeck) AskChoices() []AskChoice {
 func (d ScreenDeck) AskedPlayers() []AskedPlayer {
 	out := make([]AskedPlayer, 0, len(d.Asked))
 	for _, a := range d.Asked {
-		out = append(out, AskedPlayer{UserID: a.UserID, Who: a.Who})
+		out = append(out, AskedPlayer(a))
 	}
 	return out
 }

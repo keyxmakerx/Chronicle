@@ -162,7 +162,7 @@ func (a *syncDecksAdapter) Hand(ctx context.Context, campaignID string, v syncap
 	}
 	out := handJSON(hv)
 	for _, k := range asks {
-		out.Asks = append(out.Asks, syncHandAsk{DeckID: k.DeckID, DeckName: k.DeckName, HeroID: k.HeroID, Key: k.Key})
+		out.Asks = append(out.Asks, syncHandAsk(k))
 	}
 	return out, nil
 }
