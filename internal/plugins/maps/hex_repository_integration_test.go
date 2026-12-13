@@ -25,7 +25,7 @@ func TestHexMigration_Reapply_Integration(t *testing.T) {
 	}
 	// Re-running the DDL must be harmless (CREATE TABLE IF NOT EXISTS, ADD
 	// COLUMN IF NOT EXISTS).
-	for _, file := range []string{"migrations/009_hex_layers.up.sql", "migrations/012_hex_lines.up.sql"} {
+	for _, file := range []string{"migrations/009_hex_layers.up.sql", "migrations/012_hex_lines.up.sql", "migrations/013_hex_storm.up.sql"} {
 		sqlBytes, err := MigrationsFS.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read migration: %v", err)
@@ -38,6 +38,13 @@ func TestHexMigration_Reapply_Integration(t *testing.T) {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.columns
 			WHERE table_schema = DATABASE() AND table_name = 'map_hex_cells' AND column_name = ?`, col).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("column %s missing (n=%d, err=%v)", col, n, err)
+		}
+	}
+	for _, col := range []string{"storm_test_id", "storm_region_id"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.columns
+			WHERE table_schema = DATABASE() AND table_name = 'map_hex_layers' AND column_name = ?`, col).Scan(&n); err != nil || n != 1 {
 			t.Fatalf("column %s missing (n=%d, err=%v)", col, n, err)
 		}
 	}
@@ -627,5 +634,46 @@ func TestOldRoadReconcile_Integration(t *testing.T) {
 	// A map without old roads is never touched.
 	if plainAfter, _ := repo.GetLayer(ctx, plainMap); plainAfter.Version != plainBefore.Version {
 		t.Errorf("plain map version %d -> %d; want unchanged", plainBefore.Version, plainAfter.Version)
+	}
+}
+
+// SetStorm writes only the link it is told to, on the row's first write and
+// after, and bumps the version each time.
+func TestHexRepository_SetStorm_Integration(t *testing.T) {
+	db := newMapsScratchDB(t)
+	ctx := context.Background()
+	repo := NewHexRepository(db)
+	userID, campaignID, mapID := newMapsDBID(t), newMapsDBID(t), newMapsDBID(t)
+	mustExecMaps(t, db, `INSERT INTO users (id, email, display_name, password_hash) VALUES (?, ?, ?, ?)`,
+		userID, userID+"@example.test", "Storm Int Test", "x")
+	mustExecMaps(t, db, `INSERT INTO campaigns (id, name, slug, created_by) VALUES (?, ?, ?, ?)`,
+		campaignID, "Storm Int Test", campaignID, userID)
+	mustExecMaps(t, db, `INSERT INTO maps (id, campaign_id, name) VALUES (?, ?, ?)`, mapID, campaignID, "Storm Map")
+
+	test, region := "test-1", "region-1"
+	v1, err := repo.SetStorm(ctx, mapID, false, nil, true, &region)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := repo.SetStorm(ctx, mapID, true, &test, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v2 <= v1 {
+		t.Errorf("versions %d then %d", v1, v2)
+	}
+	l, err := repo.GetLayer(ctx, mapID)
+	if err != nil || l == nil {
+		t.Fatalf("layer: %v %v", l, err)
+	}
+	if deref(l.StormTestID) != test || deref(l.StormRegionID) != region {
+		t.Errorf("links %s %s", deref(l.StormTestID), deref(l.StormRegionID))
+	}
+	if _, err := repo.SetStorm(ctx, mapID, true, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	l, _ = repo.GetLayer(ctx, mapID)
+	if l.StormTestID != nil || deref(l.StormRegionID) != region {
+		t.Errorf("unlinking the test keeps the region: %s %s", deref(l.StormTestID), deref(l.StormRegionID))
 	}
 }

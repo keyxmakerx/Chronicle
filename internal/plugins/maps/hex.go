@@ -111,15 +111,21 @@ const (
 // first write. Fields past the cells are carried now so later slices (fog,
 // party, travel, pinning to a picture) need no schema change.
 type HexLayer struct {
-	MapID           string    `json:"map_id"`
-	AnchorDrawingID *string   `json:"anchor_drawing_id"`
-	FogEnabled      bool      `json:"fog_enabled"`
-	PartyCol        *int      `json:"party_col"`
-	PartyRow        *int      `json:"party_row"`
-	MilesPerHex     int       `json:"miles_per_hex"`
-	MilesPerDay     int       `json:"miles_per_day"`
-	Version         uint64    `json:"version"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	MapID           string  `json:"map_id"`
+	AnchorDrawingID *string `json:"anchor_drawing_id"`
+	FogEnabled      bool    `json:"fog_enabled"`
+	PartyCol        *int    `json:"party_col"`
+	PartyRow        *int    `json:"party_row"`
+	MilesPerHex     int     `json:"miles_per_hex"`
+	MilesPerDay     int     `json:"miles_per_day"`
+	// StormTestID and StormRegionID are what the sandstorm follows (see
+	// hex_storm.go). They are never marshalled with the layer: a viewer below
+	// the DM must not learn which test or region drives it, so only
+	// HexLayerView.StormLinks carries them, and only to DM-level viewers.
+	StormTestID   *string   `json:"-"`
+	StormRegionID *string   `json:"-"`
+	Version       uint64    `json:"version"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // DefaultHexLayer is the layer of a map nobody has painted yet.
