@@ -2,6 +2,7 @@ package dmscreen
 
 import (
 	"context"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -191,30 +192,38 @@ func TestAppRoutes_EmbedFragmentNamesTheRightScreen(t *testing.T) {
 	}
 }
 
-// The trimmed views keep out what the frame cannot run: the Table's boxes and
-// the widgets that post to routes the grant does not carry.
-func TestFramedViewsLeaveOutWhatNeedsThePage(t *testing.T) {
-	dm := &View{CampaignID: "c1", Fight: noopComponent{}, Homebrew: noopComponent{}, Decks: noopComponent{}, DecksSummary: "x",
+// The framed screens offer every card the site's screens offer: the frame
+// shows the same features, and only a card's own leaf stays on the site.
+func TestFramedViewsKeepEveryCard(t *testing.T) {
+	site := &View{CampaignID: "c1", Fight: noopComponent{}, Homebrew: noopComponent{}, Decks: noopComponent{}, DecksSummary: "x",
 		Downtime: &DowntimeView{Pending: 3}, Requests: &RequestsView{More: 2}}
-	dm.ForFrame()
-	if dm.Waiting() != 0 {
-		t.Errorf("armory requests still counted: %d", dm.Waiting())
+	framed := *site
+	framed.ForFrame()
+	if framed.Waiting() != site.Waiting() {
+		t.Errorf("waiting count differs in a frame: %d, site %d", framed.Waiting(), site.Waiting())
 	}
-	for _, s := range dm.Sections() {
-		switch s.ID {
-		case "fight", "homebrew", "decks", trayID:
-			t.Errorf("DM Screen still offers %q in a frame", s.ID)
+	if got, want := sectionIDs(framed.Sections()), sectionIDs(site.Sections()); got != want {
+		t.Errorf("DM Screen cards in a frame = %s, site %s", got, want)
+	}
+	for _, id := range []string{"fight", "homebrew", "decks", trayID} {
+		if !strings.Contains(sectionIDs(framed.Sections()), id) {
+			t.Errorf("DM Screen in a frame is missing %q", id)
 		}
 	}
-	pv := &PlayerView{HasParty: true, PowerRoll: "2d10"}
-	pv.ForFrame()
-	if pv.PowerRoll != "" {
-		t.Error("the Power roll button opens the Table's roller")
+
+	ctx := layouts.SetEnabledAddons(context.Background(), map[string]bool{"decks": true})
+	pSite := &PlayerView{HasParty: true, PowerRoll: "2d10"}
+	pFramed := *pSite
+	pFramed.ForFrame()
+	if pFramed.PowerRoll != pSite.PowerRoll {
+		t.Error("the Power roll button must stay in a frame")
 	}
-	for _, s := range pv.SectionsIn(context.Background()) {
-		switch s.ID {
-		case "tonight", "rolls", "hand", "dice", trayID:
-			t.Errorf("players' screen still offers %q in a frame", s.ID)
+	if got, want := sectionIDs(pFramed.SectionsIn(ctx)), sectionIDs(pSite.SectionsIn(ctx)); got != want {
+		t.Errorf("players' screen cards in a frame = %s, site %s", got, want)
+	}
+	for _, id := range []string{"tonight", "rolls", "hand", "dice", trayID} {
+		if !strings.Contains(sectionIDs(pFramed.SectionsIn(ctx)), id) {
+			t.Errorf("players' screen in a frame is missing %q", id)
 		}
 	}
 }

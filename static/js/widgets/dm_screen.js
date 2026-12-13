@@ -766,8 +766,9 @@
       // the pointer travels.
 
       function dragDown(e) {
-        if (EMBED || e.button !== 0 || phone() || st.drag) return;
-        var ic = e.target.closest('.dms-rail [data-dms-open]');
+        if (e.button !== 0 || phone() || st.drag) return;
+        // A frame has no page beside it for a leaf, so only cards move there.
+        var ic = !EMBED && e.target.closest('.dms-rail [data-dms-open]');
         if (ic) {
           st.drag = { kind: 'sec', id: ic.getAttribute('data-dms-open'), x: e.clientX, y: e.clientY, live: false, p: 0 };
           return;
@@ -1578,7 +1579,7 @@
 
       build();
       if (EMBED) document.documentElement.classList.add('dms-embedded');
-      if (Chronicle.dmsArrange && !EMBED) {
+      if (Chronicle.dmsArrange) {
         ar = Chronicle.dmsArrange({
           st: st, dock: st.dock, cid: cid, screen: el.getAttribute('data-screen') || 'dm',
           // The account copy's local cache sits beside the dock's other keys.

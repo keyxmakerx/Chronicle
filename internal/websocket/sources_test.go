@@ -37,7 +37,7 @@ func TestDeliversTo_Sources(t *testing.T) {
 		{"relay skips a module socket on a player's key", relay(), &Client{UserID: "ana", Role: player, Source: foundry_vtt.ModuleSource}, false},
 		{"relay skips a plain sync-key socket", relay(), &Client{UserID: "owner", Role: owner, Source: "foundry"}, false},
 		{"no Sources keeps every kind", &Message{Type: MsgRollMade, Public: true}, &Client{UserID: "ana", Role: player, Source: foundry_vtt.ModuleSource}, true},
-		{"Sources never widens a notes grant", &Message{Type: MsgRollMade, Public: true, Sources: []string{NotesAppSource}}, &Client{UserID: "ana", Role: player, Source: NotesAppSource}, false},
+		{"Sources never widens a notes grant", &Message{Type: MsgEntityUpdated, Public: true, Sources: []string{NotesAppSource}}, &Client{UserID: "ana", Role: player, Source: NotesAppSource}, false},
 		{"Sources never widens a DM-only message", &Message{Type: MsgRollMade, RequiresDM: true, Sources: []string{BrowserSource}}, &Client{UserID: "ana", Role: player, Source: BrowserSource}, false},
 	}
 	for _, tt := range tests {

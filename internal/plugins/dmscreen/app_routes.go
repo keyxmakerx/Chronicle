@@ -17,11 +17,9 @@ import (
 // repeats the gate the same route has on the site, and the service checks the
 // role again, so a grant is never worth more than its holder's own session.
 //
-// Only what the framed dock calls is mounted. Left out, because each needs a
-// page or a socket the frame does not have: the armory's downtime and request
-// buttons, the Fight, Homebrew and Card decks cards, the Table's sections and
-// the dice tray, Arrange mode and the Style drawer (screen-prefs, my-look), and
-// the Adventures page sheet (those pages open on the site instead).
+// The cards' own plugins mount their routes on the same group (the armory's
+// downtime and requests, the Fight, Homebrew, Card decks, Trackers, the Table's
+// rolls, the screen prefs), each at its site gate; see internal/app/routes.go.
 
 const dmOnlyMsg = "the DM Screen is for the people running this campaign"
 
@@ -34,6 +32,10 @@ func RegisterAppRoutes(g *echo.Group, h *Handler) {
 
 	g.GET("/dm-screen", h.ShowApp, dm)
 	g.POST("/dm-screen/time", h.StepTime, dm)
+	g.POST("/dm-screen/respite", h.TakeRespite, dm)
+	g.POST("/dm-screen/respite/undo", h.UndoRespite, dm)
+	g.POST("/dm-screen/award", h.AwardVictory, dm)
+	g.POST("/dm-screen/award/undo", h.UndoAward, dm)
 	g.GET("/dm-screen/notes", h.ShowNote, dm)
 	g.PUT("/dm-screen/notes", h.SaveNote, dm)
 	g.POST("/dm-screen/reveal/:eid", h.Reveal, dm)
@@ -49,29 +51,29 @@ func RegisterAppRoutes(g *echo.Group, h *Handler) {
 	g.POST("/dm-screen/level-ups/:lid/allow", h.AllowLevelUp, dm)
 	g.POST("/dm-screen/level-ups/:lid/change", h.ChangeLevelUp, dm)
 
+	// The player's level-up story and its card: the service answers 404 to
+	// everyone but the hero's own player, as on the site.
+	g.GET("/level-ups/card", h.LevelUpCard)
+	g.GET("/level-ups/mine", h.MyLevelUps)
+	g.GET("/level-ups/:lid", h.ShowLevelUp)
+	g.POST("/level-ups/:lid/open", h.OpenLevelUp)
+	g.POST("/level-ups/:lid/picks", h.PickLevelUp)
+	g.POST("/level-ups/:lid/later", h.LaterLevelUp)
+
 	g.GET("/player-screen", h.ShowPlayerApp, requirePlayers)
 	g.GET("/player-screen/notes", h.ShowPlayerNote, requirePlayers)
 	g.PUT("/player-screen/notes", h.SavePlayerNote, requirePlayers)
 }
 
-// ForFrame trims the view to what works in a frame. The armory's cards and the
-// encounter, homebrew and deck widgets post to routes the grant does not
-// carry, so they are left out rather than drawn dead.
+// ForFrame marks the view as shown in an outside app's frame, which has no page
+// beside it for a leaf. Every card the site's screen has is drawn there too.
 func (v *View) ForFrame() {
 	v.Framed = true
-	v.Downtime = nil
-	v.Requests = nil
-	v.Fight = nil
-	v.Homebrew = nil
-	v.Decks = nil
-	v.DecksSummary = ""
 }
 
-// ForFrame trims the players' view the same way: no Power roll button, since
-// it opens the Table's roller.
+// ForFrame marks the players' view the same way.
 func (v *PlayerView) ForFrame() {
 	v.Framed = true
-	v.PowerRoll = ""
 }
 
 // ShowApp handles GET /api/notes-app/campaigns/:id/dm-screen: the DM Screen

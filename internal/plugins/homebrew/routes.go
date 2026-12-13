@@ -2,6 +2,8 @@
 package homebrew
 
 import (
+	"net/http"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
@@ -19,25 +21,41 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 		campaigns.RequireCampaignAccess(campaignSvc),
 		campaigns.RequireRole(campaigns.RolePlayer),
 	)
-	cg.GET("", h.Page)
-	cg.GET("/catalog", h.Catalog)
-	cg.GET("/recipes", h.List)
-	cg.POST("/recipes", h.Create)
-	cg.GET("/recipes/:rid", h.Get)
-	cg.PUT("/recipes/:rid", h.Update)
-	cg.DELETE("/recipes/:rid", h.Delete)
-	cg.GET("/recipes/:rid/placements", h.Placements)
-	cg.GET("/drawer", h.Drawer)
-	cg.POST("/press/:event", h.Press)
-	cg.POST("/runs/:run/run", h.RunHeld)
-	cg.POST("/runs/:run/dismiss", h.Dismiss)
-	cg.POST("/runs/:run/answer", h.Answer)
+	homebrewRoutes(func(method, path string, fn echo.HandlerFunc) { cg.Add(method, path, fn) }, h)
+}
+
+// RegisterAppRoutes mounts the same routes on an outside app's grant group
+// (the Foundry frame's DM Screen and its Homebrew drawer), which already
+// authenticates the grant and checks live membership. Each route carries the
+// Player role the site's group has; the service decides the rest as it does
+// on the site.
+func RegisterAppRoutes(g *echo.Group, h *Handler) {
+	player := campaigns.RequireRole(campaigns.RolePlayer)
+	homebrewRoutes(func(method, path string, fn echo.HandlerFunc) { g.Add(method, "/homebrew"+path, fn, player) }, h)
+}
+
+// homebrewRoutes is the one list both doors share, so they can't drift apart.
+// Paths are under /homebrew.
+func homebrewRoutes(add func(method, path string, fn echo.HandlerFunc), h *Handler) {
+	add(http.MethodGet, "", h.Page)
+	add(http.MethodGet, "/catalog", h.Catalog)
+	add(http.MethodGet, "/recipes", h.List)
+	add(http.MethodPost, "/recipes", h.Create)
+	add(http.MethodGet, "/recipes/:rid", h.Get)
+	add(http.MethodPut, "/recipes/:rid", h.Update)
+	add(http.MethodDelete, "/recipes/:rid", h.Delete)
+	add(http.MethodGet, "/recipes/:rid/placements", h.Placements)
+	add(http.MethodGet, "/drawer", h.Drawer)
+	add(http.MethodPost, "/press/:event", h.Press)
+	add(http.MethodPost, "/runs/:run/run", h.RunHeld)
+	add(http.MethodPost, "/runs/:run/dismiss", h.Dismiss)
+	add(http.MethodPost, "/runs/:run/answer", h.Answer)
 	// Undo and the hero's recent changes are for a Director and, within the
 	// service's own check, the person whose move set the run off.
-	cg.POST("/runs/:run/undo", h.Undo)
-	cg.GET("/sheet-changes", h.SheetChanges)
-	cg.GET("/asks", h.AsksPage)
-	cg.GET("/asks/mine", h.MyAsks)
-	cg.POST("/asks/:run/take-back", h.TakeBack)
-	cg.POST("/asks/:run/roll", h.Roll)
+	add(http.MethodPost, "/runs/:run/undo", h.Undo)
+	add(http.MethodGet, "/sheet-changes", h.SheetChanges)
+	add(http.MethodGet, "/asks", h.AsksPage)
+	add(http.MethodGet, "/asks/mine", h.MyAsks)
+	add(http.MethodPost, "/asks/:run/take-back", h.TakeBack)
+	add(http.MethodPost, "/asks/:run/roll", h.Roll)
 }

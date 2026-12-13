@@ -7264,6 +7264,10 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 		dmscreen.RegisterAppRoutes(notesApp, dmScreenHandler)
 		campaigns.RegisterPlayerGroupRoutes(notesApp, campaignHandler)
+		// The screen's downtime switch and waiting requests.
+		armory.RegisterScreenAppRoutes(notesApp, stashHandler, shopBuyHandler, addonService)
+		// The Homebrew card's "Put a Trackers block on a page".
+		entities.RegisterPlacementAppRoutes(notesApp, entityHandler)
 	}
 	// Each person's screen layouts and style follow them between devices.
 	// With the plugin degraded they stay in the browser alone.
@@ -7271,7 +7275,14 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 		screenPrefs = dmscreen.NewPrefsRepository(a.DB)
 	}
-	dmscreen.RegisterPrefsRoutes(e, dmscreen.NewPrefsHandler(dmscreen.NewPrefsService(screenPrefs, &screenKitAdapter{members: campaignService})), campaignService, authService)
+	prefsHandler := dmscreen.NewPrefsHandler(dmscreen.NewPrefsService(screenPrefs, &screenKitAdapter{members: campaignService}))
+	dmscreen.RegisterPrefsRoutes(e, prefsHandler, campaignService, authService)
+	// Arrange and the Style drawer in the Foundry frame: the same layouts and
+	// look, and the Style drawer's own-look picks.
+	if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+		dmscreen.RegisterPrefsAppRoutes(notesApp, prefsHandler)
+		campaigns.RegisterLookAppRoutes(notesApp, campaignHandler)
+	}
 	// The sync API routes are already registered; they answer 404 until this
 	// is set, and it is set before the server starts serving.
 	syncAPIHandler.SetDMScreen(&dmScreenSyncAPIAdapter{svc: dmScreenSvc})
@@ -7562,6 +7573,10 @@ func (a *App) RegisterRoutes() {
 		trackersHandler := trackers.NewHandler(trackersSvc)
 		trackersHandler.SetPlacementChecker(blockPlacement)
 		trackers.RegisterRoutes(e, trackersHandler, campaignService, authService)
+		// The Trackers card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			trackers.RegisterAppRoutes(notesApp, trackersHandler)
+		}
 		registerTrackersBlock(blockRegistry, trackersSvc)
 		registerRecipeBlock(blockRegistry)
 		// A worked-out field may follow a tracker on its page.
@@ -7622,6 +7637,10 @@ func (a *App) RegisterRoutes() {
 		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
+		// The Table's cards and the Dice tray in the Foundry frame's screens.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			rolls.RegisterAppRoutes(notesApp, rollsHandler, authService)
+		}
 		// The campaign's dice are a "Dice" tab on the Customize page; the
 		// campaigns plugin only hosts it, rolls owns what is in it.
 		campaignHandler.RegisterCustomizeTab(rolls.CustomizeTabFactory(rollsSvc))
@@ -7784,7 +7803,12 @@ func (a *App) RegisterRoutes() {
 	var aiDecks decks.Service
 	if a.PluginHealth.IsHealthy(decks.PluginSlug) {
 		aiDecks = decksSvc
-		decks.RegisterRoutes(e, decks.NewHandler(decksSvc), campaignService, authService, addonService)
+		decksHandler := decks.NewHandler(decksSvc)
+		decks.RegisterRoutes(e, decksHandler, campaignService, authService, addonService)
+		// The Card decks card of the Foundry frame's screens.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			decks.RegisterAppRoutes(notesApp, decksHandler, addonService)
+		}
 		// Only a healthy plugin is rechecked: without its tables the watcher's
 		// pokes do nothing.
 		decksWatch.bind(decksSvc)
@@ -7807,7 +7831,12 @@ func (a *App) RegisterRoutes() {
 	var aiCutscenes cutscenes.Service
 	if a.PluginHealth.IsHealthy(cutscenes.PluginSlug) {
 		aiCutscenes = cutscenesSvc
-		cutscenes.RegisterRoutes(e, cutscenes.NewHandler(cutscenesSvc), campaignService, authService, addonService)
+		cutscenesHandler := cutscenes.NewHandler(cutscenesSvc)
+		cutscenes.RegisterRoutes(e, cutscenesHandler, campaignService, authService, addonService)
+		// Tonight's "watch again" in the Foundry frame's screens.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			cutscenes.RegisterMemberAppRoutes(notesApp, cutscenesHandler, addonService)
+		}
 	} else {
 		slog.Warn("cutscenes plugin degraded — cut scenes are not available")
 	}
@@ -7849,7 +7878,12 @@ func (a *App) RegisterRoutes() {
 			homebrew.NewRunStore(a.DB), homebrew.WithAskPeople(&homebrewAskPeople{svc: campaignService}),
 			homebrew.WithBell(&homebrewAskBell{notify: sessionsService}), homebrew.WithLive(&homebrewAskLive{bus: wsEventBus}),
 			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}))
-		homebrew.RegisterRoutes(e, homebrew.NewHandler(homebrewSvc), campaignService, authService)
+		homebrewHandler := homebrew.NewHandler(homebrewSvc)
+		homebrew.RegisterRoutes(e, homebrewHandler, campaignService, authService)
+		// The Homebrew card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			homebrew.RegisterAppRoutes(notesApp, homebrewHandler)
+		}
 		homebrewAskAPI.attach(homebrewSvc)
 		aiWorkshop = homebrewSvc
 		// Recipes join the Store only while the Workshop is up; without it
@@ -7917,7 +7951,12 @@ func (a *App) RegisterRoutes() {
 		}); ok && a.PluginHealth.IsHealthy(decks.PluginSlug) {
 			l.SetStartListener(&decksFightDeal{svc: decksSvc, on: decksOn})
 		}
-		encounters.RegisterRunRoutes(e, encounters.NewRunHandler(runSvc), campaignService, authService)
+		runHandler := encounters.NewRunHandler(runSvc)
+		encounters.RegisterRunRoutes(e, runHandler, campaignService, authService)
+		// The Fight tab of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			encounters.RegisterRunAppRoutes(notesApp, runHandler)
+		}
 	} else {
 		slog.Warn("encounters plugin degraded — routes not registered")
 	}

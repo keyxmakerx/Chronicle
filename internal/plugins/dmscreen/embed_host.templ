@@ -1,5 +1,11 @@
 package dmscreen
 
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
 // ScreenEmbedHost is the element the Foundry frame mounts: the same dock the
 // site draws, told it fills a frame (data-dms-embed) so it has no tuck, tab or
 // top bar to sit under. screen is "dm" or "player"; the storage prefix matches
@@ -19,4 +25,44 @@ templ ScreenEmbedHost(campaignID, screen, url string) {
 			data-dms-default-lines="hero"
 		}
 	></div>
+	@embedTable()
+	if layouts.IsAddonEnabled(ctx, "cutscenes") && layouts.IsCampaignMember(ctx) {
+		<div
+			hidden
+			data-widget="cutscene-stage"
+			data-cs-watch-only
+			data-campaign-id={ layouts.GetCampaignID(ctx) }
+			data-user-id={ layouts.GetUserID(ctx) }
+			data-engine-src={ layouts.AssetURL("/static/js/cutscene_engine.js") }
+		></div>
+	}
+}
+
+// embedTable is the Table for the frame: no tab, drawer or sheet
+// (data-tt-embed), only what draws into the screen's Tonight, Rolls, Hand and
+// Dice cards and the live rolls the Dice tray shows. The same attributes as
+// the top bar's Table, read from the same request.
+templ embedTable() {
+	<div
+		hidden
+		class="tt-host"
+		data-widget="table"
+		data-tt-embed
+		data-campaign-id={ layouts.GetCampaignID(ctx) }
+		data-user-id={ layouts.GetUserID(ctx) }
+		data-director={ fmt.Sprint(layouts.GetCampaignRole(ctx) >= 3 || layouts.IsDmGranted(ctx)) }
+		data-gm-term={ layouts.GMTerm(ctx) }
+		data-decks={ fmt.Sprint(layouts.IsAddonEnabled(ctx, "decks")) }
+		data-cutscenes={ fmt.Sprint(layouts.IsAddonEnabled(ctx, "cutscenes")) }
+		if layouts.IsAddonEnabled(ctx, "decks") {
+			data-dkd-src={ layouts.AssetURL("/static/plugins/decks/js/deck_draw.js") }
+			data-dkd-cards-src={ layouts.AssetURL("/static/plugins/decks/js/deck_cards.js") }
+			data-dkd-css={ layouts.AssetURL("/static/css/decks_draw.css") }
+			data-dkd-card-css={ layouts.AssetURL("/static/css/decks_card.css") }
+		}
+		data-css={ layouts.AssetURL("/static/plugins/rolls/css/table.css") }
+	>
+		<button type="button" data-tt-tab hidden aria-hidden="true" tabindex="-1"></button>
+		<span data-tt-count hidden></span>
+	</div>
 }

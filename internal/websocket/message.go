@@ -118,6 +118,18 @@ func isNoteMessage(t MessageType) bool {
 	return t == MsgNoteCreated || t == MsgNoteUpdated || t == MsgNoteDeleted
 }
 
+// isGrantMessage reports whether a notes-grant socket (an outside app's
+// frame) may be sent t: the notes, and what the screens' Table follows (rolls,
+// what was shown, card decks, homebrew asks). Every other gate in DeliversTo
+// still applies, so the frame gets no more than its holder's browser would.
+func isGrantMessage(t MessageType) bool {
+	switch t {
+	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered:
+		return true
+	}
+	return isNoteMessage(t)
+}
+
 // Entity notes sync messages (player-notes addon). Distinct from note.*
 // because the data model + audience semantics are different — these
 // fire from internal/widgets/entity_notes, those from internal/widgets/notes.

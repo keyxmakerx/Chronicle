@@ -270,3 +270,10 @@ func RegisterPlayerGroupRoutes(g *echo.Group, h *Handler) {
 	g.PUT("/player-groups/:gid", h.UpdatePlayerGroupAPI, directorOnly)
 	g.DELETE("/player-groups/:gid", h.DeletePlayerGroupAPI, directorOnly)
 }
+
+// RegisterLookAppRoutes mounts the own-look pick the screens' Style drawer
+// saves on an outside app's grant group (the Foundry frame's screens), at the
+// site's gate.
+func RegisterLookAppRoutes(g *echo.Group, h *Handler) {
+	g.PUT("/my-look/:part", h.PutLookPick, RequireRole(RolePlayer))
+}

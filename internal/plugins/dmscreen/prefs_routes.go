@@ -30,3 +30,15 @@ func screenGate(screen string) echo.MiddlewareFunc {
 		return ScreenAllowed(cc, screen) == nil
 	}, "this screen's layouts are not yours to change")
 }
+
+// RegisterPrefsAppRoutes mounts the same routes on an outside app's grant
+// group (the Foundry frame's screens), each behind the same screen gate.
+func RegisterPrefsAppRoutes(g *echo.Group, h *PrefsHandler) {
+	for _, screen := range Screens {
+		gate := screenGate(screen)
+		base := "/screen-prefs/" + screen
+		g.GET(base, h.Get(screen), gate)
+		g.PUT(base, h.Put(screen), gate)
+		g.GET(base+"/kits.css", h.KitsCSS(screen), gate)
+	}
+}

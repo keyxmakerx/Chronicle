@@ -53,8 +53,8 @@ type PlayerView struct {
 	// Notes is the viewer's own private note, nil when notes are unavailable.
 	Notes *NotesView
 
-	// Framed is set for the screen shown in an outside app's frame, where the
-	// Table that draws Tonight, Rolls, Hand, Dice and the tray is not on the page.
+	// Framed is set for the screen shown in an outside app's frame, which has
+	// no page beside it for a card's own leaf.
 	Framed bool
 }
 
@@ -89,14 +89,12 @@ func (v *PlayerView) PlayerSections() []SectionView {
 		}
 		out = append(out, world)
 	}
-	if !v.Framed {
-		out = append(out,
-			SectionView{ID: "tonight", Title: "Tonight", Icon: "scroll", Summary: "What you were shown tonight"},
-			SectionView{ID: "rolls", Title: "Rolls", Icon: "dice", Summary: "The roll log and the roller"},
-			SectionView{ID: "dice", Title: "Dice", Icon: "dice-d6", Summary: "How your dice look"},
-			traySection,
-		)
-	}
+	out = append(out,
+		SectionView{ID: "tonight", Title: "Tonight", Icon: "scroll", Summary: "What you were shown tonight"},
+		SectionView{ID: "rolls", Title: "Rolls", Icon: "dice", Summary: "The roll log and the roller"},
+		SectionView{ID: "dice", Title: "Dice", Icon: "dice-d6", Summary: "How your dice look"},
+		traySection,
+	)
 	if n := len(v.Conditions); n > 0 {
 		out = append(out, SectionView{ID: "rules", Title: "Rules", Icon: "book", Summary: plural(n, "condition", "conditions")})
 	}
@@ -112,7 +110,7 @@ func (v *PlayerView) PlayerSections() []SectionView {
 // invites live there. The Table draws it, like Rolls.
 func (v *PlayerView) SectionsIn(ctx context.Context) []SectionView {
 	out := v.PlayerSections()
-	if v.Framed || !layouts.IsAddonEnabled(ctx, "decks") {
+	if !layouts.IsAddonEnabled(ctx, "decks") {
 		return out
 	}
 	hand := SectionView{ID: "hand", Title: "Hand", Icon: "layer-group", Summary: "Your cards"}

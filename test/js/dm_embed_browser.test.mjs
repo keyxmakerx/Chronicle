@@ -67,7 +67,7 @@ var widgets = {};
 window.Chronicle = {
   embed: { token: 't', go: function () {} },
   register: function (n, d) { widgets[n] = d; }, mountWidgets: function () {}, destroyWidget: function () {},
-  dmsArrange: function () { window.__arranged = true; return { changed: function () {}, mounted: function () {}, escape: function () { return false; }, destroy: function () {} }; },
+  dmsArrange: function (api) { window.__arranged = true; window.__leafRoom = api.leafRoom(); return { changed: function () {}, mounted: function () {}, paint: function () {}, arranging: function () { return false; }, escape: function () { return false; }, destroy: function () {} }; },
   apiFetch: function (u) { return fetch(u); }, notify: function () {}, motionMs: function (n, d) { return d; }, reducedMotion: function () { return true; }, gmTerm: function () { return 'DM'; }
 };
 </script><script src="/js/dm_screen.js"></script>
@@ -102,9 +102,10 @@ window.Chronicle = {
   await page.keyboard.press('Escape');
   assert.ok(await shown('.dms-dock'), 'Escape leaves it standing');
 
-  // No account layouts or style in a frame.
-  assert.ok(!(await page.evaluate(() => window.__arranged)), 'Arrange mode is not mounted');
-  assert.ok(!calls.some((p) => p.includes('screen-prefs')), 'no layouts fetched');
+  // The same layouts and style as on the site, without leaves: a frame has no
+  // page beside it.
+  assert.ok(await page.evaluate(() => window.__arranged), 'Arrange mode is mounted');
+  assert.equal(await page.evaluate(() => window.__leafRoom), 0, 'no room for a leaf in a frame');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
