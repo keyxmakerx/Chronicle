@@ -874,3 +874,20 @@ func TestValidateManifest_RendererCapEnforced(t *testing.T) {
 		t.Fatalf("expected error for %d renderers (cap %d)", len(m.Renderers), maxRenderers)
 	}
 }
+
+func TestPresetFieldsForAPIWritableCollections(t *testing.T) {
+	yes, no := true, false
+	m := &SystemManifest{ID: "x"}
+	got := m.presetFieldsForAPI(&EntityPresetDef{Slug: "x-character", Fields: []FieldDef{
+		{Key: "hp", Type: "number", FoundryPath: "system.hp"},
+		{Key: "ac", Type: "number", FoundryPath: "system.ac", FoundryWritable: &no},
+		{Key: "perks_json", Type: "string", FoundryCollection: "items", FoundryItemType: []string{"perk"}, FoundryWritable: &yes},
+		{Key: "features_json", Type: "string", FoundryCollection: "items", FoundryItemType: []string{"feature"}},
+	}})
+	want := map[string]bool{"hp": true, "ac": false, "perks_json": true, "features_json": false}
+	for _, f := range got.Fields {
+		if f.FoundryWritable != want[f.Key] {
+			t.Errorf("%s: foundry_writable = %v, want %v", f.Key, f.FoundryWritable, want[f.Key])
+		}
+	}
+}
