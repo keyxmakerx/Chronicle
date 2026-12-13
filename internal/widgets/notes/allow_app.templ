@@ -28,7 +28,7 @@ templ AllowAppPage(cc *campaigns.CampaignContext, view AllowAppView) {
 			<div class="w-full max-w-md card p-6 space-y-4">
 				<p class="text-xs uppercase tracking-wider text-fg-secondary">{ cc.Campaign.Name }</p>
 				if !view.OriginAllowed {
-					<h1 class="text-xl font-bold text-fg">This address can't use your notes or calendar</h1>
+					<h1 class="text-xl font-bold text-fg">This address can't use your notes, calendar or screen</h1>
 					if view.Origin == "" {
 						<p class="text-fg-secondary">Open this window from the notebook button in Foundry.</p>
 					} else {
@@ -37,9 +37,12 @@ templ AllowAppPage(cc *campaigns.CampaignContext, view AllowAppView) {
 						</p>
 					}
 				} else {
-					<h1 class="text-xl font-bold text-fg">Let Foundry use your notes and calendar?</h1>
+					<h1 class="text-xl font-bold text-fg">Let Foundry use your notes, calendar and screen?</h1>
 					<p class="text-fg-secondary">
-						Foundry at <span class="font-mono text-fg">{ view.Origin }</span> will see and edit your notes and jots in this campaign, and show its calendar as you see it here, as <span class="text-fg">{ view.DisplayName }</span>. Nothing else.
+						Foundry at <span class="font-mono text-fg">{ view.Origin }</span> will act as <span class="text-fg">{ view.DisplayName }</span> in this campaign. It will see and edit your notes and jots, show the calendar as you see it here, and show your screen: the DM Screen if you run this campaign, the players' screen if you play in it.
+					</p>
+					<p class="text-fg-secondary">
+						If you run this campaign, it can also do what your DM Screen does: reveal pages to players, move game time on, handle level-ups, and manage player groups. Nothing else.
 					</p>
 					<div class="flex gap-3 items-center" data-allow-actions>
 						<button type="button" class="btn-primary" data-allow>Allow</button>
@@ -50,7 +53,7 @@ templ AllowAppPage(cc *campaigns.CampaignContext, view AllowAppView) {
 				<section class="pt-2 border-t border-edge space-y-2" data-connections hidden>
 					<h2 class="text-sm font-semibold text-fg">Already connected</h2>
 					<ul class="space-y-1 text-sm" data-connection-list></ul>
-					<p class="text-xs text-fg-secondary">Disconnect stops that Foundry from using your notes and calendar at once.</p>
+					<p class="text-xs text-fg-secondary">Disconnect stops that Foundry from using your notes, calendar and screen at once.</p>
 				</section>
 			</div>
 		</main>

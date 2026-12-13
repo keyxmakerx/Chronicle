@@ -1242,7 +1242,7 @@ func (a *connectedNoteApps) ListForUser(ctx context.Context, userID string) ([]a
 		if g.LastUsedAt != nil && g.LastUsedAt.After(last) {
 			last = *g.LastUsedAt
 		}
-		out = append(out, auth.ConnectedApp{ID: g.ID, Name: "Foundry (notes and calendar)", Place: name, Origin: g.Origin, LastUsed: last})
+		out = append(out, auth.ConnectedApp{ID: g.ID, Name: "Foundry (notes, calendar and screen)", Place: name, Origin: g.Origin, LastUsed: last})
 	}
 	return out, nil
 }
