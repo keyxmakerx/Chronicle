@@ -135,3 +135,33 @@ func TestSyncDecksAdapter_MovesAnswerCopyIDs(t *testing.T) {
 		t.Errorf("draw answer = %s", b)
 	}
 }
+
+// The module draws Chronicle's own card, so each deck's look travels with its
+// name on both reads, with kinds as a list even when the deck has none.
+func TestSyncDecksAdapter_LookTravels(t *testing.T) {
+	look := decks.Look{Shape: "tall", Border: "brass", Lettering: "carved", Back: decks.Back{Pattern: "stars", Colour: "moss", Sign: "aether"},
+		Kinds: []decks.KindDef{{Key: "ember", Name: "Ember", Colour: "rose", Sign: "ember"}}}
+	f := &fakeSyncDecks{hand: &decks.HandView{Mine: []decks.HandSpot{{HeroID: "h1", Name: "Mira", Hand: []decks.HandCard{
+		{DeckID: "d1", DeckName: "Fate", Look: look, Copy: decks.PlayerCopy{ID: "c1", DeckID: "d1"}},
+	}}}}}
+	a := &syncDecksAdapter{}
+	a.attach(f, alwaysOn())
+	out, err := a.Hand(context.Background(), "c", syncapi.BoardViewer{UserID: "jo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(out)
+	for _, want := range []string{`"look":{"shape":"tall","border":"brass"`, `"back":{"pattern":"stars","colour":"moss"`, `"sign":"ember"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("hand: missing %s in %s", want, b)
+		}
+	}
+	sv, err := a.Screen(context.Background(), "c", syncapi.BoardViewer{UserID: "gm", Director: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = json.Marshal(sv)
+	if !strings.Contains(string(b), `"look":{"shape":"","border":""`) || !strings.Contains(string(b), `"kinds":[]}`) {
+		t.Errorf("screen: a deck with an empty look should still send one with kinds []: %s", b)
+	}
+}
