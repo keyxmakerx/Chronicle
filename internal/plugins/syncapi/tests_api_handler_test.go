@@ -64,6 +64,7 @@ func TestTestsAPI(t *testing.T) {
 		{name: "?user= never changes who a call runs as", keyUser: "user-1", call: "list", query: "user=pk", want: 200, reach: "list", asUser: "user-1"},
 		{name: "a roll is passed through", keyUser: "user-1", call: "tally", want: 200, reach: "tally", asUser: "user-1",
 			body: `{"side":"success","step":1,"version":3,"roll":{"hero":"Orrin","what":"Medium Reason","total":15,"result":"Success with a consequence"}}`},
+		{name: "a tally without a version is refused", keyUser: "user-1", call: "tally", body: `{"side":"success","step":1}`, want: http.StatusBadRequest},
 		{name: "a record is passed through", keyUser: "user-1", call: "record", body: `{"result":"total","version":4}`, want: 200, reach: "record", asUser: "user-1"},
 	}
 	for _, tt := range tests {

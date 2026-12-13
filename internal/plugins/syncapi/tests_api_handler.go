@@ -113,6 +113,10 @@ func (h *TestsAPIHandler) Tally(c *echo.Context) error {
 	if err := c.Bind(&body); err != nil {
 		return apperror.NewBadRequest("invalid request body")
 	}
+	// A retried call must not count twice, so every tally names the version it saw.
+	if body.Version == nil {
+		return apperror.NewBadRequest("version is required")
+	}
 	out, err := h.svc.Tally(c.Request().Context(), c.Param("id"), c.Param("testID"), v,
 		body)
 	if err != nil {
