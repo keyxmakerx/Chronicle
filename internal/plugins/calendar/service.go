@@ -1753,6 +1753,11 @@ func (s *calendarService) CreateEvent(ctx context.Context, calendarID, campaignI
 	if err := s.checkNewEvent(ctx, cal, campaignID, evt, input.Author); err != nil {
 		return nil, err
 	}
+	if evt.EntityID != nil && *evt.EntityID != "" && !input.CanAuthorDmOnly {
+		if err := s.pageForTieEdit(ctx, campaignID, *evt.EntityID, input.Author); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.eventRepo.CreateEvent(ctx, evt); err != nil {
 		return nil, fmt.Errorf("create event: %w", err)
 	}
@@ -2554,6 +2559,11 @@ func (s *calendarService) mergeEventUpdate(ctx context.Context, cal *Calendar, e
 	evt.Name = name
 	evt.Description = publicDescription(description)
 	evt.DescriptionHTML = descHTML
+	if input.EntityID.Present() {
+		if err := s.eventPageChange(ctx, campaignID, evt.EntityID, input.EntityID, v); err != nil {
+			return err
+		}
+	}
 	evt.EntityID = input.EntityID.Ptr(evt.EntityID)
 	evt.Year = input.Year.Val(evt.Year)
 	evt.Month = input.Month.Val(evt.Month)

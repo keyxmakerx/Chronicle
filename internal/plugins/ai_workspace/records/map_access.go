@@ -52,8 +52,8 @@ func drawersFor(r Record) (string, string) {
 // plan checks the row and finds its map and who draws there now.
 func (k MapAccessKind) plan(ctx context.Context, campaignID string, a Actor, r Record) (MapRef, string, string, string) {
 	// The map settings route asks for the campaign's owner, not a co-DM. The
-	// role comes first: the owner's players-view key carries the owner's id
-	// with a player's role and must not pass.
+	// role comes first, so an actor at a player's role never passes on the
+	// owner's id alone.
 	if !a.CanAuthorDmOnly() || a.UserID == "" {
 		return MapRef{}, "", "", "only the campaign's owner can change a map's settings"
 	}

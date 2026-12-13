@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
@@ -85,6 +86,28 @@ func (s *calendarService) pageForTieEdit(ctx context.Context, campaignID, entity
 	}
 	if !ok[entityID] {
 		return apperror.NewNotFound("page not found")
+	}
+	return nil
+}
+
+// eventPageChange gates a change to an event's own page (entity_id) the way
+// pageForTieEdit gates a linked page: a Scribe can't tie the event to a page
+// hidden from them, nor untie or replace a tie they can't see, since the event
+// they are served shows that tie blanked (ADR-070). Directors pass.
+func (s *calendarService) eventPageChange(ctx context.Context, campaignID string, stored *string, next patch.Field[string], v permissions.Viewer) error {
+	if v.SkipsPerUserRules() {
+		return nil
+	}
+	if stored != nil && *stored != "" {
+		if to, ok := next.Get(); ok && to == *stored {
+			return nil
+		}
+		if err := s.pageForTieEdit(ctx, campaignID, *stored, v); err != nil {
+			return err
+		}
+	}
+	if to, ok := next.Get(); ok && strings.TrimSpace(to) != "" {
+		return s.pageForTieEdit(ctx, campaignID, to, v)
 	}
 	return nil
 }

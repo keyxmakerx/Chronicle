@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -94,7 +95,10 @@ func TestMemberRoleKind(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPeople()
-			k := MemberRoleKind{Svc: f}
+			var audited []string
+			k := MemberRoleKind{Svc: f, Audit: func(_ context.Context, campaignID, userID, action string, d map[string]any) {
+				audited = append(audited, fmt.Sprintf("%s %s %s %v %v", campaignID, userID, action, d["target_user_id"], d["new_role"]))
+			}}
 			action := tc.action
 			if action == "" {
 				action = ActionUpdate
@@ -106,8 +110,8 @@ func TestMemberRoleKind(t *testing.T) {
 				if !strings.Contains(p.Error, tc.wantErr) {
 					t.Fatalf("Plan error = %q, want %q", p.Error, tc.wantErr)
 				}
-				if err == nil || f.setUser != "" {
-					t.Errorf("Apply must refuse and write nothing: err=%v user=%q", err, f.setUser)
+				if err == nil || f.setUser != "" || len(audited) != 0 {
+					t.Errorf("Apply must refuse and write nothing: err=%v user=%q audit=%v", err, f.setUser, audited)
 				}
 				return
 			}
@@ -116,6 +120,11 @@ func TestMemberRoleKind(t *testing.T) {
 			}
 			if err != nil || f.setUser != tc.wantUser || f.setAccess != tc.wantRight {
 				t.Errorf("Apply wrote %q/%q (err %v), want %q/%q", f.setUser, f.setAccess, err, tc.wantUser, tc.wantRight)
+			}
+			// The People page's audit entry, written as the owner who applied it.
+			want := fmt.Sprintf("c1 %s member.role_changed %s %s", tc.actor.UserID, tc.wantUser, tc.wantRight)
+			if len(audited) != 1 || audited[0] != want {
+				t.Errorf("audit = %v, want [%s]", audited, want)
 			}
 		})
 	}
