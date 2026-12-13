@@ -399,6 +399,33 @@ test('Keep it is asked once, and a painted scene is not offered at all', { skip 
   assert.equal(await p.$eval('[data-tkm-wand]', (b) => b.classList.contains('is-on')), false);
 });
 
+test('dragging the picture blurs nothing and redraws at most once a frame', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openOn(p, '/media/pic.svg');
+  for (const id of ['stone', 'none']) {
+    await p.click('.tkm-fr[data-v="' + id + '"]');
+    const r = await p.$eval('.tkm-surface', (c) => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
+    // A shadow is blurred once per token size; a drag that keeps the size reuses it.
+    await p.evaluate(() => {
+      const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'filter');
+      window.__blurs = 0; window.__frames = 0; window.__draws = 0;
+      Object.defineProperty(CanvasRenderingContext2D.prototype, 'filter', { configurable: true, get: d.get, set(v) { if (v !== 'none') window.__blurs++; d.set.call(this, v); } });
+      (function count() { window.__frames++; requestAnimationFrame(count); })();
+      const surface = document.querySelector('.tkm-surface'), clear = CanvasRenderingContext2D.prototype.clearRect;
+      CanvasRenderingContext2D.prototype.clearRect = function () { if (this.canvas === surface) window.__draws++; return clear.apply(this, arguments); };
+    });
+    await p.mouse.move(r.x + 10, r.y + 10);
+    await p.mouse.down();
+    // Moves sent straight after each other, faster than the display, as a fast mouse sends them.
+    for (let i = 1; i <= 40; i++) await p.mouse.move(r.x + 10 + i * 3, r.y + 10 + i * 2);
+    await p.mouse.up();
+    await p.waitForTimeout(100);
+    const n = await p.evaluate(() => ({ blurs: window.__blurs, frames: window.__frames, draws: window.__draws }));
+    assert.equal(n.blurs, 0, id + ': no blur filter runs during the drag');
+    assert.ok(n.draws > 0 && n.draws <= n.frames + 1, `${id}: ${n.draws} redraws in ${n.frames} frames`);
+  }
+});
+
 test('Erase paints the picture away, and Escape closes only the drawer', { skip }, async (t) => {
   const p = await page(t, 'off');
   await openOn(p, '/media/pic.svg');
