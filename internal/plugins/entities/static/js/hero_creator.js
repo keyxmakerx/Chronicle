@@ -1849,7 +1849,7 @@
     var mi = this.missing();
     if (mi.length) {
       h += '<p class="hc-hint hc-hint--l">Still to choose: ' + esc(mi.map(function (i) { var m = self.plan.steps[i]; return m.levelAsk && m.levelAsk.grant ? m.label : lower(m.label); }).join(', ')) + '.</p>';
-      if (!this.practice && !this.tryout) h += '<p class="hc-note hc-plain">You can make the hero now and choose the rest later: the sheet marks it Unfinished until they are chosen.</p>';
+      if (!this.practice && !this.tryout) h += '<p class="hc-note hc-plain">You can make the hero now without these and add them on the sheet later.</p>';
     }
     h += '<p class="hc-note hc-plain">' + whose + (this.practice ? '' : ' You can change any of it on the sheet later.') + '</p>';
     h += '<p class="hc-error" role="alert" hidden data-error></p>';
