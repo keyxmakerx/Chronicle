@@ -21,7 +21,9 @@ type HandCard struct {
 	DeckID   string
 	DeckName string
 	Look     Look
-	Copy     PlayerCopy
+	// Discard is the deck's setting letting a player discard from their own hand.
+	Discard bool
+	Copy    PlayerCopy
 }
 
 // HandSpot is one hand: a hero's, or a party deck's own. Hand and Play are
@@ -99,7 +101,7 @@ func (h *HandView) Empty() bool {
 func handCards(d PlayerDeck, list []PlayerCopy) []HandCard {
 	out := make([]HandCard, 0, len(list))
 	for _, c := range list {
-		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Copy: c})
+		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Discard, Copy: c})
 	}
 	return out
 }
@@ -339,7 +341,7 @@ func (s *service) holderSpot(ctx context.Context, campaignID string, hero Hero, 
 				cards[c.DeckID][k.ID] = k
 			}
 		}
-		hc := HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Copy: playerCopy(c, cards[c.DeckID])}
+		hc := HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Settings.Discard, Copy: playerCopy(c, cards[c.DeckID])}
 		if c.Zone == ZonePlay {
 			sp.Play = append(sp.Play, hc)
 		} else {
