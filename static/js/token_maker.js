@@ -76,7 +76,7 @@
 
   function assets() {
     var t = document.getElementById('chronicle-token-maker-src'), a = {};
-    ['engine', 'css', 'stage', 'stage-css', 'previews', 'cutout', 'smart-worker', 'smart-ort', 'smart-mjs', 'smart-wasm', 'smart-model'].forEach(function (k) {
+    ['engine', 'css', 'stage', 'stage-css', 'effects', 'previews', 'cutout', 'smart-worker', 'smart-ort', 'smart-mjs', 'smart-wasm', 'smart-model'].forEach(function (k) {
       var v = t && t.getAttribute('data-' + k);
       a[k] = v && STATIC_URL.test(v) && v.indexOf('..') === -1 ? v : '';
     });

@@ -59,6 +59,7 @@ var tokenFieldKeys = map[string]bool{
 	FramedImageFieldKey:  true,
 	TokenSourceFieldKey:  true,
 	TokenLooksFieldKey:   true,
+	TokenEffectsFieldKey: true,
 }
 
 // TokenMediaKind is what a media id names, from the page's campaign's point of
@@ -104,7 +105,7 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 		if !carried || (v == nil && oldData[key] == nil) {
 			continue
 		}
-		if key != TokenFramingFieldKey && key != TokenLooksFieldKey && fieldText(v) == fieldText(oldData[key]) {
+		if key != TokenFramingFieldKey && key != TokenLooksFieldKey && key != TokenEffectsFieldKey && fieldText(v) == fieldText(oldData[key]) {
 			continue
 		}
 		switch key {
@@ -112,6 +113,12 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 			if err := checkTokenMotion(v); err != nil {
 				return err
 			}
+		case TokenEffectsFieldKey:
+			norm, err := normaliseTokenEffects(v)
+			if err != nil {
+				return err
+			}
+			incoming[key] = norm
 		case TokenLooksFieldKey:
 			if v != nil && sameJSON(v, oldData[key]) {
 				continue
@@ -257,6 +264,9 @@ func checkOwnerTokenField(key string, v any) error {
 		return err
 	case TokenLooksFieldKey:
 		_, _, err := normaliseTokenLooks(v)
+		return err
+	case TokenEffectsFieldKey:
+		_, err := normaliseTokenEffects(v)
 		return err
 	default:
 		_, err := checkTokenMediaID(key, v)

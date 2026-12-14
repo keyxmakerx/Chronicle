@@ -1122,6 +1122,7 @@ POST	/campaigns/:id/dm-screen/respite/undo	session	plugins/dmscreen.(*Handler).U
 POST	/campaigns/:id/dm-screen/reveal/:eid	session	plugins/dmscreen.(*Handler).Reveal	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 POST	/campaigns/:id/dm-screen/time	session	plugins/dmscreen.(*Handler).StepTime	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/edit	session	plugins/campaigns.(*Handler).EditForm	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/effect-looks	session	plugins/campaigns.(*Handler).EffectLooksJSON	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/encounter-run	session	plugins/encounters.(*RunHandler).End	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/encounter-run	session	plugins/encounters.(*RunHandler).Current	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/encounter-run	session	plugins/encounters.(*RunHandler).Start	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess

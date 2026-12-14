@@ -23,9 +23,9 @@ after(done);
 
 let w;
 const maker = (page) => page.locator('.tkm-p');
-// Make token opens the Hero stage; its Fine-tune opens the token maker.
+// The Editor plate opens the Hero stage; its Fine-tune opens the token maker.
 async function openMaker(page) {
-  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   await page.locator('.hs-token').click();
   await page.locator('[data-hs-finetune]').click();
@@ -50,25 +50,25 @@ async function givePicture(owner, cid, eid) {
   }, { cid, eid });
 }
 
-test('a page with a picture offers Make token beside Change, and the panel opens', async () => {
+test('a page with a picture offers the Editor plate beside Change, and the panel opens', async () => {
   // Full motion needs a device that has not asked for less.
   const owner = await person({ tag: 'own', name: 'Mara Vell', context: { reducedMotion: 'no-preference' } });
   const cid = await newCampaign(owner, 'Token Check');
   const eid = await newPage(owner, cid, 'Location', 'Grimgar Ironhide');
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   // Without a picture there is no token button.
-  assert.equal(await owner.page.locator('[data-hero-stage]').count(), 0, 'Make token shows with no picture');
+  assert.equal(await owner.page.locator('[data-hero-stage]').count(), 0, 'the Editor plate shows with no picture');
   assert.deepEqual(await givePicture(owner, cid, eid), [201, 200, 200]);
   w = { owner, cid, eid };
 
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   const chips = owner.page.locator('.fx-chips');
   await chips.waitFor();
-  assert.deepEqual((await chips.locator('button').allInnerTexts()).map((t) => t.trim()), ['Make token', 'Change']);
-  await picture(owner.page, 'token-page-picture-buttons', { check: '#1637', about: 'Page picture with Make token and Change', locator: owner.page.locator('.fx-chips').locator('..'), mask: [] });
+  assert.deepEqual((await chips.locator('button').allInnerTexts()).map((t) => t.trim()), ['Editor', 'Change']);
+  await picture(owner.page, 'token-page-picture-buttons', { check: '#1637', about: 'Page picture with the Editor plate and Change', locator: owner.page.locator('.fx-chips').locator('..'), mask: [] });
 
-  // Make token opens the Hero stage; Fine-tune hands the picture to the maker.
-  await chips.getByRole('button', { name: 'Make token' }).click();
+  // The Editor plate opens the Hero stage; Fine-tune hands the picture to the maker.
+  await chips.getByRole('button', { name: /^Open the editor for/ }).click();
   await owner.page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   assert.equal(await owner.page.getByText(/could not be loaded/i).count(), 0, 'the stage showed a load error');
   assert.equal(await owner.page.locator('.hs-who b').innerText(), 'Grimgar Ironhide');
@@ -241,7 +241,7 @@ test('the token can use another picture: Done saves it with the token, the page 
   assert.ok(!pageImage, 'the token already had its own picture');
   // Another picture: a part of the screen, saved as a PNG.
   const png = await page.screenshot({ clip: { x: 0, y: 0, width: 160, height: 160 } });
-  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   await page.locator('[data-hs-tab="token"]').click();
   await page.setInputFiles('[data-hs-tfile]', { name: 'wolf.png', mimeType: 'image/png', buffer: png });
@@ -258,7 +258,7 @@ test('the token can use another picture: Done saves it with the token, the page 
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   assert.equal(await src(), before, 'the page picture changed');
   // Reopening shows the token's own picture and the way back to the page picture.
-  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   await page.locator('[data-hs-tab="token"]').click();
   await page.locator('[data-hs-tpage]').waitFor();

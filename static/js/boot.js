@@ -201,7 +201,7 @@
     e.preventDefault();
     var o = { campaignId: d.campaignId, entityId: d.entityId, name: d.name, art: d.art, from: b, save: 'field' };
     if (b.hasAttribute('data-hero-stage')) {
-      o.press = d.press || ''; o.subtitle = d.subtitle || '';
+      o.press = d.press || ''; o.subtitle = d.subtitle || ''; o.hero = d.hero === '1';
       // The stage's files may take a moment; the button says so until it opens.
       b.setAttribute('aria-busy', 'true');
       setTimeout(function () { b.removeAttribute('aria-busy'); }, 15000);

@@ -221,6 +221,8 @@ type CampaignService interface {
 	// UpdateHeroChanges stores when players may change their own hero's
 	// picks; nil means any time.
 	UpdateHeroChanges(ctx context.Context, campaignID string, rule *HeroChangeRule) error
+	// UpdateEffectLooks stores how conditions look on tokens; nil clears it.
+	UpdateEffectLooks(ctx context.Context, campaignID string, looks *EffectLooks) error
 	// UpdateLevelUpSelfServe stores whether players may level their own
 	// hero up without a night the Director started.
 	UpdateLevelUpSelfServe(ctx context.Context, campaignID string, on bool) error
@@ -482,6 +484,30 @@ func (s *campaignService) UpdateCharacterLists(ctx context.Context, campaignID s
 	settings := campaign.ParseSettings()
 	settings.CharacterTypeIDs = &characterTypeIDs
 	settings.NPCTypeIDs = &npcTypeIDs
+	settingsJSON, err := json.Marshal(settings)
+	if err != nil {
+		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))
+	}
+	return s.saveSettingsChanges(ctx, campaign, campaignID, settingsJSON)
+}
+
+// UpdateEffectLooks stores how conditions look on tokens, checked and in its
+// stored form; nil (or nothing chosen) clears it. Every other setting is left
+// as it was.
+func (s *campaignService) UpdateEffectLooks(ctx context.Context, campaignID string, looks *EffectLooks) error {
+	norm, err := looks.Normalise()
+	if err != nil {
+		return err
+	}
+	campaign, err := s.repo.FindByID(ctx, campaignID)
+	if err != nil {
+		return err
+	}
+	if campaign == nil {
+		return apperror.NewNotFound("campaign not found")
+	}
+	settings := campaign.ParseSettings()
+	settings.EffectLooks = norm
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))

@@ -46,9 +46,9 @@
     // stage (boot.js opens it from [data-hero-stage]) and saved to the page's
     // token field, so Foundry gets a token and a portrait.
     var token = (p && p.endpoint && p.token && d.image)
-      ? '<button type="button" class="fx-chip" data-hero-stage data-campaign-id="' + esc(d.campaignId || '') +
+      ? '<button type="button" class="fx-chip fx-plate" data-hero-stage data-hero="1" data-campaign-id="' + esc(d.campaignId || '') +
         '" data-entity-id="' + esc(d.entityId || '') + '" data-name="' + esc(d.name || '') + '" data-art="' + esc(d.image) + '" data-subtitle="' + sub +
-        '" aria-label="' + esc('Make token for ' + (d.name || '')) + '"><i class="fa-solid fa-chess-pawn" aria-hidden="true"></i> Make token</button>'
+        '" aria-label="' + esc('Open the editor for ' + (d.name || '') + ': token, picture and effects') + '">Editor</button>'
       : '';
     var inner = portrait +
       '<div class="cs-ch__id">' + (sub ? '<div class="cs-ch__sub">' + sub + '</div>' : '') + token + '</div>';
