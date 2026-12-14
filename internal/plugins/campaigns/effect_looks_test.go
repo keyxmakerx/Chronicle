@@ -86,19 +86,31 @@ func TestEffectLooksNormalise(t *testing.T) {
 }
 
 func TestEffectLooksJSON(t *testing.T) {
-	for _, tc := range []struct{ settings, want string }{
-		{`{"effect_looks":{"defaults":{"dazed":"halo"}}}`, `{"defaults":{"dazed":"halo"}}`},
-		{`{}`, `{}`},
+	const boss = `{"effect_looks":{"defaults":{"dazed":"halo"},"abilities":{"holy word":{"dazed":"stars"},"grasp of the deep":{"restrained":"net"}}}}`
+	for _, tc := range []struct {
+		name, settings, query, want string
+		role                        Role
+		dm                          bool
+	}{
+		{"owner sees every ability", boss, "", `{"defaults":{"dazed":"halo"},"abilities":{"grasp of the deep":{"restrained":"net"},"holy word":{"dazed":"stars"}}}`, RoleOwner, false},
+		{"co-DM sees every ability", boss, "", `{"defaults":{"dazed":"halo"},"abilities":{"grasp of the deep":{"restrained":"net"},"holy word":{"dazed":"stars"}}}`, RolePlayer, true},
+		{"a player sees no ability unasked", boss, "", `{"defaults":{"dazed":"halo"}}`, RolePlayer, false},
+		{"a player sees only the abilities they name", boss, "?ability=Holy%20Word&ability=Slam", `{"defaults":{"dazed":"halo"},"abilities":{"holy word":{"dazed":"stars"}}}`, RolePlayer, false},
+		{"a scribe is not a Director", boss, "", `{"defaults":{"dazed":"halo"}}`, RoleScribe, false},
+		{"nothing chosen", `{}`, "", `{}`, RolePlayer, false},
 	} {
 		e := echo.New()
 		rec := httptest.NewRecorder()
-		c := e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
-		c.Set(contextKeyCampaign, &CampaignContext{Campaign: &Campaign{ID: "c1", Settings: tc.settings}, MemberRole: RolePlayer, IsMember: true})
+		c := e.NewContext(httptest.NewRequest(http.MethodGet, "/"+tc.query, nil), rec)
+		c.Set(contextKeyCampaign, &CampaignContext{Campaign: &Campaign{ID: "c1", Settings: tc.settings}, MemberRole: tc.role, IsDmGranted: tc.dm, IsMember: true})
 		if err := (&Handler{}).EffectLooksJSON(c); err != nil {
 			t.Fatal(err)
 		}
 		if got := strings.TrimSpace(rec.Body.String()); got != tc.want {
-			t.Errorf("settings %s: got %s, want %s", tc.settings, got, tc.want)
+			t.Errorf("%s: got %s, want %s", tc.name, got, tc.want)
+		}
+		if strings.Contains(rec.Body.String(), "grasp") && !(tc.role >= RoleOwner || tc.dm) {
+			t.Errorf("%s: a creature's ability name reached a player", tc.name)
 		}
 	}
 }

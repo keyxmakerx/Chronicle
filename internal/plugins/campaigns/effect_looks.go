@@ -200,17 +200,45 @@ func (l *EffectLooks) Normalise() (*EffectLooks, error) {
 
 // EffectLooksJSON answers the campaign's effect looks to any member: the Hero
 // stage shows a player only the looks offered to players, and the looks are
-// what everyone at the table sees on the map, so nothing in them is secret.
-// An empty object when the owner chose nothing.
+// what everyone at the table sees on the map. The owner and co-DMs get every
+// ability's look. Anyone else gets only the abilities they name with
+// ?ability= (the ones on the page they have open), so the list never tells a
+// player the names of a creature's abilities they haven't met. An empty
+// object when the owner chose nothing.
 func (h *Handler) EffectLooksJSON(c *echo.Context) error {
 	cc := GetCampaignContext(c)
 	if cc == nil {
 		return apperror.NewMissingContext()
 	}
-	looks := cc.Campaign.ParseSettings().EffectLooks
-	if looks == nil {
-		looks = &EffectLooks{}
+	out := EffectLooks{}
+	if looks := cc.Campaign.ParseSettings().EffectLooks; looks != nil {
+		out = *looks
+	}
+	if !cc.CanAuthorDmOnly() {
+		out.Abilities = namedAbilityLooks(out.Abilities, c.QueryParams()["ability"])
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.JSON(http.StatusOK, looks)
+	return c.JSON(http.StatusOK, out)
+}
+
+// namedAbilityLooks keeps only the looks of the abilities named, at most
+// maxLookAbilities names; nil when none of them has a look.
+func namedAbilityLooks(all map[string]map[string]string, names []string) map[string]map[string]string {
+	if len(all) == 0 || len(names) == 0 {
+		return nil
+	}
+	if len(names) > maxLookAbilities {
+		names = names[:maxLookAbilities]
+	}
+	var out map[string]map[string]string
+	for _, n := range names {
+		k := AbilityLookKey(n)
+		if picks, ok := all[k]; ok && k != "" {
+			if out == nil {
+				out = map[string]map[string]string{}
+			}
+			out[k] = picks
+		}
+	}
+	return out
 }

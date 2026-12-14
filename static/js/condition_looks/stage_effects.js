@@ -94,7 +94,7 @@ export function mount(host, ctx) {
       return '<section class="hs-fx-ab" aria-label="' + esc(ab.name) + '"><h3 class="hs-fx-name">' + esc(ab.name) + '</h3>' + ab.conds.map((k) => {
         const own = mine(ab, k), camp = theirs(ab, k), looks = allowed(k).filter((v) => v !== camp || own === v);
         const id = 'hs-fx-' + ab.key.replace(/[^a-z0-9]/g, '-') + '-' + k;
-        return '<div class="hs-fx-cond"><span class="hs-fx-k" id="' + id + '">' + CONDITION_NAMES[k] +
+        return '<div class="hs-fx-cond"><span class="hs-fx-k" id="' + id + '">' + esc(CONDITION_NAMES[k] || k) +
           '<small>' + (own ? 'Its own look' : 'The campaign’s look') + '</small></span>' +
           '<div class="hs-fx-looks" role="radiogroup" aria-labelledby="' + id + '">' +
           tile(ab, k, '', 'Campaign’s: ' + (LOOK_NAMES[camp] || camp), !own) +
@@ -148,7 +148,9 @@ export function mount(host, ctx) {
   });
 
   host.innerHTML = '<p class="hs-fx-wait">Loading the campaign’s looks…</p>';
-  window.Chronicle.apiFetch('/campaigns/' + encodeURIComponent(ctx.campaignId) + '/effect-looks')
+  // A player is told only the looks of the abilities named here, this page's own.
+  const named = abilities.map((a) => 'ability=' + encodeURIComponent(a.name)).join('&');
+  window.Chronicle.apiFetch('/campaigns/' + encodeURIComponent(ctx.campaignId) + '/effect-looks' + (named ? '?' + named : ''))
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}))
     .then((j) => { campaign = j && typeof j === 'object' ? j : {}; render(); });

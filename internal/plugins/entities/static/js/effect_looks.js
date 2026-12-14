@@ -66,6 +66,7 @@
     }
 
     function lookName(v) { return P.LOOK_NAMES[v] || v; }
+    function condName(k) { return P.CONDITION_NAMES[k] || k; }
     function defaultOf(k) { var v = cur.defaults && cur.defaults[k]; return v && P.looksFor(k).indexOf(v) >= 0 ? v : P.looksFor(k)[0]; }
     function offeredOf(k) { var l = cur.offered && cur.offered[k]; return Array.isArray(l) ? l : P.looksFor(k); }
 
@@ -77,10 +78,10 @@
     function conditionsHtml() {
       return P.CONDITIONS.map(function (k) {
         var looks = P.looksFor(k), on = defaultOf(k), off = offeredOf(k), id = 'efl-k-' + k;
-        return '<div class="efl-cond"><p class="efl-k" id="' + id + '">' + P.CONDITION_NAMES[k] + '</p>' +
+        return '<div class="efl-cond"><p class="efl-k" id="' + id + '">' + condName(k) + '</p>' +
           '<div class="efl-tiles" role="radiogroup" aria-labelledby="' + id + '">' +
           looks.map(function (v) { return tile(k, v, v === on, 'data-efl-default'); }).join('') + '</div>' +
-          (looks.length > 1 ? '<div class="efl-offer" role="group" aria-label="' + esc(P.CONDITION_NAMES[k] + ': looks heroes may pick') + '"><span class="efl-cap">Heroes may pick</span>' +
+          (looks.length > 1 ? '<div class="efl-offer" role="group" aria-label="' + esc(condName(k) + ': looks heroes may pick') + '"><span class="efl-cap">Heroes may pick</span>' +
             looks.map(function (v) {
               return '<button type="button" class="efl-chip" data-efl-offer="' + esc(v) + '" data-efl-k="' + k + '" aria-pressed="' + (off.indexOf(v) >= 0) + '">' + esc(lookName(v)) + '</button>';
             }).join('') + '</div>' : '') +
@@ -89,7 +90,7 @@
     }
 
     function lookSelect(ab, k, v) {
-      return '<select class="efl-sel" data-efl-ablook="' + esc(ab) + '" data-efl-k="' + k + '" aria-label="' + esc(P.CONDITION_NAMES[k] + ' look for ' + ab) + '">' +
+      return '<select class="efl-sel" data-efl-ablook="' + esc(ab) + '" data-efl-k="' + k + '" aria-label="' + esc(condName(k) + ' look for ' + ab) + '">' +
         P.looksFor(k).map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(lookName(x)) + '</option>'; }).join('') + '</select>';
     }
     function abilitiesHtml() {
@@ -100,12 +101,12 @@
           '<div class="efl-ab-top"><input class="efl-ab-name" type="text" maxlength="80" value="' + esc(ab) + '" data-efl-rename="' + esc(ab) + '" aria-label="Ability name">' +
           '<button type="button" class="efl-word is-danger" data-efl-drop="' + esc(ab) + '">Remove</button></div>' +
           '<ul class="efl-pairs">' + ks.map(function (k) {
-            return '<li class="efl-pair"><span class="efl-pair-k">' + P.CONDITION_NAMES[k] + '</span>' + lookSelect(ab, k, m[k]) +
+            return '<li class="efl-pair"><span class="efl-pair-k">' + esc(condName(k)) + '</span>' + lookSelect(ab, k, m[k]) +
               '<canvas class="efl-mini" aria-hidden="true" data-efl-mini="' + k + '" data-efl-look="' + esc(m[k]) + '"></canvas>' +
-              '<button type="button" class="efl-x" data-efl-unpair="' + esc(ab) + '" data-efl-k="' + k + '" aria-label="' + esc('Remove ' + P.CONDITION_NAMES[k] + ' from ' + ab) + '"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></li>';
+              '<button type="button" class="efl-x" data-efl-unpair="' + esc(ab) + '" data-efl-k="' + k + '" aria-label="' + esc('Remove ' + condName(k) + ' from ' + ab) + '"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></li>';
           }).join('') + '</ul>' +
           (free.length ? '<label class="efl-addk"><span class="efl-cap">Add a condition</span><select class="efl-sel" data-efl-addk="' + esc(ab) + '"><option value="">Choose…</option>' +
-            free.map(function (k) { return '<option value="' + k + '">' + P.CONDITION_NAMES[k] + '</option>'; }).join('') + '</select></label>' : '') +
+            free.map(function (k) { return '<option value="' + k + '">' + condName(k) + '</option>'; }).join('') + '</select></label>' : '') +
           '</li>';
       }).join('');
       return (rows ? '<ul class="efl-abs">' + rows + '</ul>' : '<p class="efl-hint">No ability has its own look yet.</p>') +
