@@ -64,7 +64,8 @@ test('a page with a picture offers the Editor plate beside Change, and the panel
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   const chips = owner.page.locator('.fx-chips');
   await chips.waitFor();
-  assert.deepEqual((await chips.locator('button').allInnerTexts()).map((t) => t.trim()), ['Editor', 'Change']);
+  // textContent, not innerText: the plate shows its word in small capitals.
+  assert.deepEqual((await chips.locator('button').allTextContents()).map((t) => t.trim()), ['Editor', 'Change']);
   await picture(owner.page, 'token-page-picture-buttons', { check: '#1637', about: 'Page picture with the Editor plate and Change', locator: owner.page.locator('.fx-chips').locator('..'), mask: [] });
 
   // The Editor plate opens the Hero stage; Fine-tune hands the picture to the maker.
