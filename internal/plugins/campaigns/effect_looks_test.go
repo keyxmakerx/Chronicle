@@ -109,7 +109,7 @@ func TestEffectLooksJSON(t *testing.T) {
 		if got := strings.TrimSpace(rec.Body.String()); got != tc.want {
 			t.Errorf("%s: got %s, want %s", tc.name, got, tc.want)
 		}
-		if strings.Contains(rec.Body.String(), "grasp") && !(tc.role >= RoleOwner || tc.dm) {
+		if strings.Contains(rec.Body.String(), "grasp") && tc.role < RoleOwner && !tc.dm {
 			t.Errorf("%s: a creature's ability name reached a player", tc.name)
 		}
 	}
