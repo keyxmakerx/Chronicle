@@ -23,6 +23,9 @@ func (a heroPlannerAdapter) HeroPlan(ctx context.Context, campaignID, userID str
 	if entities.PlanUnlimited(ctx) {
 		cctx = systems.WithChoiceUnlimited(cctx)
 	}
+	if director || entities.PlanUnlimited(ctx) {
+		cctx = systems.WithChoiceStaffMarks(cctx)
+	}
 	p, err := a.choices.CreatorPlan(cctx, campaignID)
 	if err != nil {
 		return nil, err
@@ -97,6 +100,7 @@ func heroChoices(ctx context.Context, in []systems.Choice) []entities.HeroChoice
 			Key: c.Key, Slug: c.Slug, Name: c.Name, Summary: c.Summary, Source: c.Source,
 			Description: c.Description, Properties: props, Look: look,
 			Status: c.Status, Mine: c.Mine, EntryID: c.EntryID, State: c.State, Parent: c.Parent, Pinned: c.Pinned,
+			PlayersOff: c.PlayersOff, PlayersOffReason: c.PlayersOffReason,
 		})
 	}
 	return out

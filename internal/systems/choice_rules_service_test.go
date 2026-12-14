@@ -946,3 +946,41 @@ func TestAddPick(t *testing.T) {
 		}
 	}
 }
+
+func TestChoiceRuleService_MarksWhatPlayersDontGet(t *testing.T) {
+	env := newRuleEnv(t)
+	env.mark(t, "package", "fury", "", RuleNotOffered)
+	env.mark(t, "package", "devil", "", RuleAskFirst)
+	env.mark(t, "package", "human", "pat", RuleNotOffered)
+
+	// A Director's list asked for marks: all entries, only Fury marked
+	// (Ask first stays pickable, and a row about one player is not "players").
+	dm, err := env.choices.CharacterChoiceList(WithChoiceStaffMarks(WithChoiceViewer(context.Background(), true)), camp, "ancestry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dm.Choices) != 3 || dm.Rules != nil {
+		t.Fatalf("Director list = %d entries, rules %+v; want all 3, unlimited", len(dm.Choices), dm.Rules)
+	}
+	for _, c := range dm.Choices {
+		if c.PlayersOff != (c.Name == "Fury") {
+			t.Errorf("%s playersOff = %v", c.Name, c.PlayersOff)
+		}
+	}
+
+	// Without the ask (internal full-list reads) nothing is marked.
+	plain, _ := env.choices.CharacterChoiceList(WithChoiceViewer(context.Background(), true), camp, "ancestry")
+	for _, c := range plain.Choices {
+		if c.PlayersOff {
+			t.Errorf("%s marked on a read that did not ask", c.Name)
+		}
+	}
+
+	// A player never gets the mark, even with the ask in their context.
+	lee, _ := env.choices.CharacterChoiceList(WithChoiceStaffMarks(env.ctxFor("lee")), camp, "ancestry")
+	for _, c := range lee.Choices {
+		if c.PlayersOff {
+			t.Errorf("player saw a mark on %s", c.Name)
+		}
+	}
+}

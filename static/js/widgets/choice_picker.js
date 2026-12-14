@@ -36,7 +36,9 @@
  * when picked and saved, goes to the Director as a request (the field is not
  * set, and the answer says "waiting for your Director"); entries marked Not
  * here are gone, with a quiet "n not here" line folding open their names. The
- * server's own refusal is shown as it was given.
+ * server's own refusal is shown as it was given. The Director team reads the
+ * whole list; an entry players don't get wears the amber "Hidden from
+ * players" mark.
  *
  * Calling pickChoice again on an anchor whose fold is open closes it. With a
  * pick not yet saved, that and Escape ask first in the shared slip
@@ -267,6 +269,13 @@
       fold(wrap, true);
     }
 
+    // The Director team's amber mark: players don't get this entry. Only
+    // staff lists carry playersOff, so a player never sees it.
+    function offMark(x) {
+      var t = 'Players don’t see this' + (x.playersOffReason ? ': ' + x.playersOffReason : '');
+      return '<small class="ag-off" data-dm-only title="' + esc(t) + '"><i class="cb-dm fa-solid fa-eye-slash" aria-hidden="true"></i>Hidden from players</small>';
+    }
+
     function rows(q) {
       var all = list.choices;
       var m = all.filter(function (x) {
@@ -279,6 +288,7 @@
           '<span class="ag-name"><b>' + esc(x.name) + '</b>' +
           (x.mine && x.status ? ' <small class="ag-src">yours · ' + (x.status === 'sent' ? 'handed in' : 'draft') + '</small>' : '') +
           (x.state === 'ask_first' ? ' <small class="ag-ask">Ask first</small>' : '') +
+          (x.playersOff ? ' ' + offMark(x) : '') +
           (x.summary ? '<small>' + esc(x.summary) + '</small>' : '') + '</span></label>';
       }).join('') + '<div class="ag-more">' + m.length + ' of ' + all.length + '</div>';
     }
