@@ -862,6 +862,10 @@ type CampaignSettings struct {
 	// means any time, as before the Director chose.
 	HeroChanges *HeroChangeRule `json:"hero_changes,omitempty"`
 
+	// EffectLooks is how conditions look on tokens (see EffectLooks); nil
+	// means every condition shows its own look.
+	EffectLooks *EffectLooks `json:"effect_looks,omitempty"`
+
 	// LevelUpSelfServe lets players level their own hero up without a
 	// level-up night the Director started. Off by default: the Director
 	// opts in, from the DM Screen's level-up fold.

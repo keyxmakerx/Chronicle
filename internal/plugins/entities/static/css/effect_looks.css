@@ -1,0 +1,67 @@
+/* Customize's Tokens and effects tab. Colours, corners and depth come from
+   the style kit's tokens, so light, dark and every kit follow. Each look is a
+   tile with its own living preview; the token under the look is a dark disc
+   in both themes, as tokens sit on a map. */
+.efl { --efl-r: var(--shape-r-ctl, 8px); display: flex; flex-direction: column; gap: 28px; max-width: 980px; min-width: 0; }
+.efl p { margin: 0; }
+.efl-wait, .efl-hint { font-size: 12.5px; color: var(--color-text-secondary); max-width: 68ch; }
+.efl-lede { font-size: 14px; color: var(--color-text-secondary); max-width: 68ch; }
+.efl-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.efl-h { margin: 0; font-size: 16px; font-weight: 700; color: var(--color-text-primary); }
+.efl-strong { color: var(--color-text-primary); font-weight: 600; }
+.efl-what { display: block; font-size: 12.5px; color: var(--color-text-secondary); font-weight: 400; }
+/* A group label: small tracked capitals in the accent. */
+.efl-cap { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent-link, var(--color-accent)); }
+
+/* One condition: its name, its looks as tiles, and which looks heroes may pick. */
+.efl-cond { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); column-gap: 16px; row-gap: 6px; align-items: center; padding: 10px 0; border-top: var(--shape-hairline, 1px solid var(--color-border)); }
+.efl-k { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.efl-tiles { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.efl-offer { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.efl-offer .efl-cap { margin-right: 4px; }
+@media (max-width: 640px) {
+  .efl-cond { grid-template-columns: minmax(0, 1fr); }
+  .efl-offer { grid-column: 1; }
+}
+
+.efl-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100px; min-height: 44px; padding: 8px 6px 7px; border: 1px solid var(--color-border); border-radius: var(--efl-r); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; cursor: pointer; box-shadow: var(--elev-resting); transition: background-color var(--dur-micro), box-shadow var(--dur-standard) var(--ease-out), scale var(--dur-micro) var(--ease-out); }
+.efl-tile:hover { background: var(--color-bg-tertiary); box-shadow: var(--elev-hover); }
+.efl-tile:active { scale: 0.97; }
+.efl-tile.is-on { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent), var(--elev-resting); }
+.efl-pic { display: block; width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle, #2a2e36 0 46%, transparent 47%); }
+.efl-tile-nm { font-size: 12.5px; font-weight: 500; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+
+/* Heroes may pick: a pressed chip is offered. */
+.efl-chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 999px; background: none; color: var(--color-text-secondary); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color var(--dur-micro), color var(--dur-micro), background-color var(--dur-micro); }
+.efl-chip:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+.efl-chip[aria-pressed="true"] { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: var(--color-text-primary); }
+.efl-chip[aria-pressed="false"] { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--color-text-secondary) 60%, transparent); }
+
+.efl-switch { display: flex; align-items: flex-start; gap: 10px; padding-top: 10px; border-top: var(--shape-hairline, 1px solid var(--color-border)); font-size: 14px; cursor: pointer; }
+.efl-switch input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--color-accent); }
+
+/* Abilities: each a name and the conditions it gives a look to. */
+.efl-abs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.efl-ab { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: var(--shape-hairline, 1px solid var(--color-border)); }
+.efl-ab-top { display: flex; align-items: center; gap: 12px; }
+.efl-ab-name { flex: 1 1 auto; min-width: 0; max-width: 28em; padding: 4px 0; border: 0; border-bottom: var(--shape-hairline, 1px solid var(--color-border)); background: transparent; color: var(--color-text-primary); font: inherit; font-size: 14px; font-weight: 600; }
+.efl-ab-name::placeholder { font-weight: 400; color: var(--color-text-muted); }
+.efl-pairs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.efl-pair { display: inline-flex; align-items: center; gap: 8px; }
+.efl-pair-k { font-size: 13px; color: var(--color-text-secondary); }
+.efl-sel { min-height: 32px; padding: 2px 8px; border: 1px solid var(--color-border); border-radius: var(--efl-r); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; font-size: 13px; }
+.efl-mini { display: block; width: 44px; height: 44px; border-radius: 50%; }
+.efl-addk { display: inline-flex; align-items: center; gap: 8px; }
+.efl-add { display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: var(--shape-hairline, 1px solid var(--color-border)); }
+.efl-ab-top .efl-ab-name { text-transform: capitalize; }
+.efl-add .efl-ab-name { font-weight: 400; }
+
+/* Quiet words and the close mark. */
+.efl-word { border: 0; background: none; padding: 4px 2px; font: inherit; font-size: 12.5px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
+.efl-word.is-danger { color: rgb(var(--color-bad-rgb)); }
+.efl-word:hover { text-decoration: underline; }
+.efl-x { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--efl-r); background: none; color: var(--color-text-muted); cursor: pointer; }
+.efl-x:hover { border-color: var(--color-border); color: var(--color-text-primary); }
+.efl button:focus-visible, .efl-sel:focus-visible, .efl-ab-name:focus-visible, .efl-switch:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (pointer: coarse) { .efl-x { width: 44px; height: 44px; } .efl-chip { min-height: 36px; } }
+@media (prefers-reduced-motion: reduce) { .efl-tile, .efl-chip { transition: none; } }

@@ -74,6 +74,17 @@ func heroStageSubtitle(entityType *EntityType) string {
 	return entityType.Name
 }
 
+// isHeroCategory reports whether a category's pages are player heroes: one a
+// player may claim, or a system's character preset. The Hero stage then shows
+// only the effect looks the campaign offers players, as Foundry draws a
+// hero's own pick only when it is offered.
+func isHeroCategory(et *EntityType) bool {
+	if et == nil {
+		return false
+	}
+	return isClaimableType(et) || (et.PresetCategory != nil && *et.PresetCategory == "character")
+}
+
 // declaresField reports whether a field list has the key.
 func declaresField(defs []FieldDefinition, key string) bool {
 	for _, d := range defs {

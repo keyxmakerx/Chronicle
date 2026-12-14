@@ -7790,6 +7790,48 @@ html[data-motion="off"] .dlg-scrim, html[data-motion="off"] .dlg { transition: n
 .fx-chips .fx-chip:active { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .2); }
 @media (pointer: coarse) { .fx-chips .fx-chip::before { inset: -6px -3px; } }
 @media (pointer: coarse) { .fx-chip { height: 32px; padding: 0 14px; font-size: 12.5px; } }
+/* The Editor plate: the way into the Hero stage, a small brushed-metal plate
+   riveted to the page picture so it reads as part of the frame rather than a
+   floating chip. A light runs across it on hover and it presses in when used;
+   once, a moment after the page opens, it taps itself so its owner sees it is
+   a control. Calm and Off keep it still. */
+.fx-chip.fx-plate {
+  --pl-hi: #eef1f4; --pl-lo: #9aa3ae; --pl-ink: #262b33; --pl-rivet: #5e6670;
+  height: 26px; padding: 0 17px; gap: 0; border-radius: 5px; border: 1px solid rgba(20, 24, 30, .55); overflow: hidden;
+  background:
+    radial-gradient(circle at 7px 50%, var(--pl-rivet) 0 1.6px, rgba(255, 255, 255, .7) 2.1px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 7px) 50%, var(--pl-rivet) 0 1.6px, rgba(255, 255, 255, .7) 2.1px, transparent 2.8px),
+    linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .06) 55%, rgba(0, 0, 0, .16)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .08) 0 1px, rgba(0, 0, 0, .045) 1px 2px, transparent 2px 4px),
+    linear-gradient(180deg, var(--pl-hi), var(--pl-lo));
+  color: var(--pl-ink); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 5px 12px -6px rgba(0, 0, 0, .6);
+  transition: translate var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+}
+.dark .fx-chip.fx-plate { --pl-hi: #c9cfd7; --pl-lo: #7d8692; --pl-ink: #1b1f25; --pl-rivet: #444b55; }
+.fx-chip.fx-plate::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .8) 48%, rgba(255, 255, 255, .15) 56%, transparent 70%);
+  transform: translateX(-110%);
+}
+.fx-chip.fx-plate:hover { color: var(--pl-ink); border-color: rgba(20, 24, 30, .7); translate: 0 -1px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 8px 16px -7px rgba(0, 0, 0, .65); }
+.fx-chip.fx-plate:hover::after { transform: translateX(110%); transition: transform 480ms var(--ease-out); }
+.fx-chips .fx-chip.fx-plate:active, .fx-chip.fx-plate:active { translate: 0 1px; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .38), inset 0 -1px 0 rgba(255, 255, 255, .3); }
+@keyframes fx-plate-tap {
+  0%, 30% { translate: 0 0; scale: 1; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 5px 12px -6px rgba(0, 0, 0, .6); }
+  42% { translate: 0 1px; scale: .96; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .38), inset 0 -1px 0 rgba(255, 255, 255, .3); }
+  62%, 100% { translate: 0 0; scale: 1; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 5px 12px -6px rgba(0, 0, 0, .6); }
+}
+@keyframes fx-plate-shine { 0%, 45% { transform: translateX(-110%); } 100% { transform: translateX(110%); } }
+.fx-chip.fx-plate { animation: fx-plate-tap 1100ms var(--ease-out) 900ms 1 backwards; }
+.fx-chip.fx-plate::after { animation: fx-plate-shine 1100ms var(--ease-out) 900ms 1 backwards; }
+.fx-chip.fx-plate:hover, .fx-chip.fx-plate:hover::after { animation: none; }
+html[data-motion="calm"] .fx-chip.fx-plate, html[data-motion="calm"] .fx-chip.fx-plate::after,
+html[data-motion="off"] .fx-chip.fx-plate, html[data-motion="off"] .fx-chip.fx-plate::after { animation: none; transition: none; }
+html[data-motion="calm"] .fx-chip.fx-plate:hover, html[data-motion="off"] .fx-chip.fx-plate:hover { translate: none; }
+html[data-motion="calm"] .fx-chip.fx-plate::after, html[data-motion="off"] .fx-chip.fx-plate::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .fx-chip.fx-plate, .fx-chip.fx-plate::after { animation: none !important; transition: none !important; } .fx-chip.fx-plate::after { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .fx-spin, .fx-ask { animation: none !important; }
   .fx-chip { transition: none !important; }

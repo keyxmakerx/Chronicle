@@ -50,7 +50,7 @@ func TestBlockImage_ChangeChip(t *testing.T) {
 	}
 }
 
-// "Make token" is offered only where the token has somewhere to go: a page
+// The Editor plate (the Hero stage) is offered only where the token has somewhere to go: a page
 // with a picture whose type, or the page itself, declares the token field,
 // and only to people who can edit it.
 func TestBlockImage_MakeTokenChip(t *testing.T) {
@@ -83,10 +83,14 @@ func TestBlockImage_MakeTokenChip(t *testing.T) {
 			}
 			out := buf.String()
 			if got := strings.Contains(out, "data-hero-stage"); got != tt.wantMk {
-				t.Errorf("Make token present = %v, want %v\n%s", got, tt.wantMk, out)
+				t.Errorf("Editor plate present = %v, want %v\n%s", got, tt.wantMk, out)
+			}
+			// None of these types is a hero's, so the stage shows every look.
+			if strings.Contains(out, "data-hero=") {
+				t.Errorf("a creature page is marked a hero\n%s", out)
 			}
 			if tt.wantMk {
-				for _, want := range []string{`data-campaign-id="camp-1"`, `data-entity-id="e1"`, `data-name="Tyne"`, "data-art=", "data-pick"} {
+				for _, want := range []string{`data-campaign-id="camp-1"`, `data-entity-id="e1"`, `data-name="Tyne"`, "data-art=", "data-pick", `class="fx-chip fx-plate"`, ">Editor</button>"} {
 					if !strings.Contains(out, want) {
 						t.Errorf("missing %s\n%s", want, out)
 					}

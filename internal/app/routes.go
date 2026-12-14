@@ -3400,6 +3400,10 @@ func (a *App) RegisterRoutes() {
 	// After the look, which NewHandler registers first: a category's menu
 	// setting is applied on top of the saved sidebar.
 	campaignHandler.RegisterCustomizeSection(newCategoriesSection(entityService, campaignService))
+	// How conditions look on tokens: a "Tokens and effects" tab whose choices
+	// are the campaign's own setting (customize_effectlooks.go).
+	campaignHandler.RegisterCustomizeSection(newEffectLooksSection(campaignService))
+	campaignHandler.RegisterCustomizeTab(entities.EffectLooksTabFactory())
 	groupRepo := campaigns.NewGroupRepository(a.DB)
 	if n, err := groupRepo.PruneNonMemberGroupRows(context.Background()); err != nil {
 		slog.Error("pruning group rows of removed members failed", slog.Any("error", err))
@@ -3515,6 +3519,7 @@ func (a *App) RegisterRoutes() {
 			{Name: "hero-creator", Scripts: []string{"js/hero_rules_lines.js", "js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/hero_stage.js", "js/hero_creator.js"}},
 			{Name: "hero-tryout", Scripts: []string{"js/hero_tryout.js"}},
 			{Name: "hero-looks", Scripts: []string{"js/hero_borders.js", "js/hero_border_picker.js", "js/hero_workshop.js", "js/hero_looks.js"}},
+			{Name: "effect-looks", Scripts: []string{"js/effect_looks.js"}},
 			{Name: "own-entries", Scripts: []string{"js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/own_entries.js"}},
 			{Name: "page-layout-chip", Scripts: []string{"js/page_layout_chip.js"}},
 			{Name: "search-page", Scripts: []string{"js/search_page.js"}},

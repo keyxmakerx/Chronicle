@@ -279,6 +279,9 @@ type apiCampaignResponse struct {
 	IsPublic    bool      `json:"is_public"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// EffectLooks is how conditions look on tokens; absent when the campaign
+	// chose nothing. It holds only look names, nothing a player may not see.
+	EffectLooks *campaigns.EffectLooks `json:"effect_looks,omitempty"`
 }
 
 // GetCampaign returns campaign details for the API key's campaign.
@@ -297,6 +300,7 @@ func (h *APIHandler) GetCampaign(c *echo.Context) error {
 		IsPublic:    campaign.IsPublic,
 		CreatedAt:   campaign.CreatedAt,
 		UpdatedAt:   campaign.UpdatedAt,
+		EffectLooks: campaign.ParseSettings().EffectLooks,
 	})
 }
 

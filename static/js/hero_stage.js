@@ -42,8 +42,8 @@
     ['blizzard', 200], ['storm', 222], ['astral', 248], ['arcane', 276], ['prismatic', -1], ['stainedglass', -1],
     ['scales', -2], ['chain', -2], ['rope', -2], ['leather', -2], ['shadow', -3], ['ghost', -3], ['inkring', -2], ['snowflake', 205]
   ];
-  var TRAYS = ['looks', 'token', 'portrait'];
-  var TRAY_NAMES = { looks: 'Looks', token: 'Token', portrait: 'Picture' };
+  var TRAYS = ['looks', 'token', 'portrait', 'effects'];
+  var TRAY_NAMES = { looks: 'Looks', token: 'Token', portrait: 'Picture', effects: 'Effects' };
   var PORTRAIT = 3 / 4;
   var TILE = 88;
   var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -217,11 +217,13 @@
               '<button type="button" class="hs-tab" role="tab" data-hs-tab="looks" aria-selected="true">Looks</button>' +
               '<button type="button" class="hs-tab" role="tab" data-hs-tab="token" aria-selected="false" tabindex="-1">Token</button>' +
               '<button type="button" class="hs-tab" role="tab" data-hs-tab="portrait" aria-selected="false" tabindex="-1">Picture</button>' +
+              '<button type="button" class="hs-tab" role="tab" data-hs-tab="effects" aria-selected="false" tabindex="-1">Effects</button>' +
             '</div>' +
             '<span class="hs-tray-tools" data-hs-tools></span>' +
           '</div>' +
           '<div class="hs-states" data-hs-statelist hidden></div>' +
           '<div class="hs-tiles" data-hs-tiles role="listbox" aria-label="Looks"></div>' +
+          '<div class="hs-fx" data-hs-fx hidden></div>' +
           '<div class="hs-dots" data-hs-dots hidden></div>' +
         '</div>' +
       '</div>';
@@ -554,12 +556,21 @@
     var keep = focusKey(st);
     st.tray = tray;
     st.hot = null;
-    var tiles = q(st, '[data-hs-tiles]'), tools = q(st, '[data-hs-tools]'), dots = q(st, '[data-hs-dots]');
+    var tiles = q(st, '[data-hs-tiles]'), tools = q(st, '[data-hs-tools]'), dots = q(st, '[data-hs-dots]'), fx = q(st, '[data-hs-fx]');
     Array.prototype.forEach.call(st.el.querySelectorAll('[data-hs-tab]'), function (b) {
       var on = b.getAttribute('data-hs-tab') === tray;
       b.setAttribute('aria-selected', String(on));
       b.tabIndex = on ? 0 : -1;
     });
+    st.el.classList.toggle('is-effects', tray === 'effects');
+    tiles.hidden = tray === 'effects';
+    fx.hidden = tray !== 'effects';
+    if (tray === 'effects') {
+      tools.innerHTML = ''; dots.hidden = true; st.tiles = []; st.queue = [];
+      showEffects(st, fx);
+      if (keep) { var fk = q(st, '[data-hs-tray] ' + keep); if (fk) fk.focus({ preventScroll: true }); }
+      return;
+    }
     tiles.setAttribute('aria-label', TRAY_NAMES[tray]);
     tiles.classList.toggle('is-wall', st.wall);
     tiles.classList.toggle('is-picture', tray === 'portrait');
@@ -1336,7 +1347,39 @@
 
   function showTab(st, t) {
     if (t === st.tray) return;
+    if (t === 'effects') {
+      if (!st.ready || st.revealed) return;
+      if (st.pressed) press(st, '');
+      showTray(st, 'effects');
+      return;
+    }
     press(st, t === 'looks' ? '' : t);
+  }
+
+  /* ---------- Effects ----------
+   * How the conditions this page's abilities cause look on their targets.
+   * The tab is its own module (condition_looks/stage_effects.js, with the
+   * Foundry module's drawing beside it), fetched the first time it opens. Its
+   * picks save to the page's token_effects as they are made, apart from Done,
+   * as they change nothing about the token. */
+  var fxLoad = null;
+  function showEffects(st, host) {
+    if (st.fxMounted) return;
+    st.fxMounted = true;
+    host.innerHTML = '<p class="hs-fx-wait">Loading the effects\u2026</p>';
+    var url = K.assets().effects;
+    fxLoad = fxLoad || (url ? import(url) : Promise.reject(new Error('no effects source')));
+    fxLoad.then(function (E) {
+      if (cur !== st) return;
+      E.mount(host, {
+        campaignId: st.o.campaignId, entityId: st.o.entityId, hero: !!st.o.hero, fields: st.fields, picture: timg(st),
+        save: function (patch) { return K.putFields(st.o, patch).then(function () { Object.assign(st.fields, patch); }); },
+        say: function (text, kind) { msg(st, text, kind); }
+      });
+    }).catch(function () {
+      fxLoad = null; st.fxMounted = false;
+      if (cur === st) host.innerHTML = '<p class="hs-fx-wait">The effects could not be loaded. Close this and try again.</p>';
+    });
   }
   // Arrow keys move along the tabs and along the tiles, so each is one tab stop.
   function onArrows(st, e) {
@@ -1348,7 +1391,7 @@
     else if (b.hasAttribute('data-hs-tile')) sel = '.hs-tile';
     else return;
     list = Array.prototype.slice.call(st.el.querySelectorAll(sel));
-    if (st.lk && sel === '[data-hs-tab]') list = list.filter(function (x) { return x.getAttribute('data-hs-tab') !== 'portrait'; });
+    if (st.lk && sel === '[data-hs-tab]') list = list.filter(function (x) { var t = x.getAttribute('data-hs-tab'); return t !== 'portrait' && t !== 'effects'; });
     var i = list.indexOf(b), n = home ? 0 : end ? list.length - 1 : (i + dir + list.length) % list.length;
     e.preventDefault();
     if (sel === '[data-hs-tab]') { showTab(st, list[n].getAttribute('data-hs-tab')); var tb = q(st, '[data-hs-tab="' + st.tray + '"]'); if (tb) tb.focus({ preventScroll: true }); return; }
