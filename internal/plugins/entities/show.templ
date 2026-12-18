@@ -347,7 +347,6 @@ templ blockTitle(cc *campaigns.CampaignContext, entity *Entity, csrfToken string
 					@entityFavoriteButton(cc, entity)
 					@pagePinMount(cc, entity)
 					@dmOnlyTitleLabel(cc, entity)
-					@companionWord(cc, entity)
 					// "Show in Foundry" for NPC pages. foundry_vtt owns it and
 					// answers empty for anything else, so this stays VTT-agnostic.
 					if cc.CanAuthorDmOnly() {
