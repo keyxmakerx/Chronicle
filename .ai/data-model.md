@@ -547,7 +547,7 @@ REST API for external tools (Foundry VTT); wire contract: `API-CONTRACT.md` in t
 
 | Table | Purpose | Notable columns |
 |---|---|---|
-| `hero_layers` | A layer on a hero's page (a vampire's bite, rising as a revenant) that changes sheet fields without writing them | `name`, `source` (the preset, such as `drawsteel:revenant`); `data` LONGTEXT JSON (`note`, `changes` of `{field, op, value, label}`) validated in the service; applied oldest first by `created_at`; at most 20 per page; FK→`entities` and `campaigns` CASCADE |
+| `hero_layers` | A layer on a hero's page (a vampire's bite, rising as a revenant) that changes sheet fields without writing them | `name`, `source` (the preset, such as `drawsteel:revenant`); `data` LONGTEXT JSON (`note`, `changes` of `{field, op, value, label}`) validated in the service; applied oldest first by `created_at`, ties by `seq` (auto-increment); at most 20 per page; FK→`entities` and `campaigns` CASCADE |
 
 ### decks (`internal/plugins/decks/migrations/`)
 

@@ -112,7 +112,8 @@ func TestRepositoryIntegration_LayersScopeAndLimit(t *testing.T) {
 	row := func(id, campaign, page string) Row {
 		return Row{ID: id, CampaignID: campaign, EntityID: page, Name: "Revenant", Source: "drawsteel:revenant", Data: []byte(`{"note":"","changes":[]}`)}
 	}
-	a := row("10000000-0000-0000-0000-000000000001", fx.campaign, fx.page)
+	// a sorts after b by id, so only the save order can put it first.
+	a := row("10000000-0000-0000-0000-000000000009", fx.campaign, fx.page)
 	b := row("10000000-0000-0000-0000-000000000002", fx.campaign, fx.page)
 	if ok, err := repo.Create(ctx, a, fx.user, 2); err != nil || !ok {
 		t.Fatalf("create a: ok=%v err=%v", ok, err)
@@ -120,6 +121,7 @@ func TestRepositoryIntegration_LayersScopeAndLimit(t *testing.T) {
 	if ok, err := repo.Create(ctx, b, fx.user, 2); err != nil || !ok {
 		t.Fatalf("create b: ok=%v err=%v", ok, err)
 	}
+	fx.exec(t, `UPDATE hero_layers SET created_at = '2026-01-01 00:00:00.000' WHERE entity_id = ?`, fx.page)
 	if ok, err := repo.Create(ctx, row("10000000-0000-0000-0000-000000000003", fx.campaign, fx.page), fx.user, 2); err != nil || ok {
 		t.Fatalf("a full page must refuse a third: ok=%v err=%v", ok, err)
 	}
