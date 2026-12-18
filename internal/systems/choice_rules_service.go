@@ -229,7 +229,13 @@ func (s *choiceRuleService) Limit(ctx context.Context, campaignID string, l *Cho
 	// A visitor is never exempt and has no account, whatever else the context
 	// says (choice_visitor.go).
 	visitor := choiceVisitor(ctx)
-	if l == nil || l.SystemID == "" || (!visitor && (ChoiceViewerIsDirector(ctx) || choiceUnlimited(ctx))) {
+	if l == nil || l.SystemID == "" {
+		return nil
+	}
+	if !visitor && (ChoiceViewerIsDirector(ctx) || choiceUnlimited(ctx)) {
+		if choiceStaffMarks(ctx) {
+			return s.markPlayersOff(ctx, campaignID, l)
+		}
 		return nil
 	}
 	viewer := ChoiceFor(ctx)
@@ -267,6 +273,37 @@ func (s *choiceRuleService) Limit(ctx context.Context, campaignID string, l *Cho
 			l.Rules = &FieldRules{}
 		}
 		l.Rules.Waiting, l.Rules.Suggested = waiting, suggested
+	}
+	return nil
+}
+
+// markPlayersOff leaves a staff reader's list whole and marks each entry the
+// rules for everyone take off a player's list (a "Not here" entry, or one off
+// a required short list). Rows about one player are not read: the mark says
+// what players get by default, which is what the owner set when they turned
+// an entry off.
+func (s *choiceRuleService) markPlayersOff(ctx context.Context, campaignID string, l *ChoiceList) error {
+	rows, err := s.repo.ListForViewer(ctx, campaignID, l.SystemID, l.FieldKey, "")
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	res := applyChoiceRules(l.Choices, rows, "")
+	reasons := make(map[string]string, len(res.NotHere))
+	for _, n := range res.NotHere {
+		reasons[n.Name] = n.Reason
+	}
+	off := make(map[string]bool, len(res.Excluded))
+	for _, c := range res.Excluded {
+		off[c.Source+"\x00"+c.Name] = true
+	}
+	for i := range l.Choices {
+		c := &l.Choices[i]
+		if off[c.Source+"\x00"+c.Name] {
+			c.PlayersOff, c.PlayersOffReason = true, reasons[c.Name]
+		}
 	}
 	return nil
 }

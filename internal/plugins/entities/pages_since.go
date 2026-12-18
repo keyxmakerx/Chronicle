@@ -70,3 +70,38 @@ func (r *PagesSinceReader) Since(ctx context.Context, campaignID string, since t
 	}
 	return out, rows.Err()
 }
+
+// Revealed counts the live, non-template pages the viewer may open now that
+// were shown to players after since but written before it, so a page the
+// Director kept hidden and has just revealed reads as news without being
+// counted again as new. It names the most recently revealed nameLimit, with
+// CreatedAt holding the reveal time. Like Since, the count is taken under the
+// visibility filter, so a page revealed only to others is never counted.
+func (r *PagesSinceReader) Revealed(ctx context.Context, campaignID string, since time.Time, role int, userID string, nameLimit int) (PagesSince, error) {
+	visFilter, visArgs := visibilityFilter(role, userID)
+	where := ` FROM entities e WHERE e.campaign_id = ? AND e.revealed_at > ? AND e.created_at <= ? AND e.is_template = 0 AND e.shop_good = 0` + visFilter
+	args := append([]any{campaignID, since, since}, visArgs...)
+
+	var out PagesSince
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*)`+where, args...).Scan(&out.Count); err != nil {
+		return PagesSince{}, fmt.Errorf("counting pages revealed since: %w", err)
+	}
+	if out.Count == 0 || nameLimit <= 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT e.id, e.name, e.revealed_at`+where+` ORDER BY e.revealed_at DESC, e.id LIMIT ?`,
+		append(args, nameLimit)...)
+	if err != nil {
+		return PagesSince{}, fmt.Errorf("naming pages revealed since: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p PageSinceRef
+		if err := rows.Scan(&p.ID, &p.Name, &p.CreatedAt); err != nil {
+			return PagesSince{}, fmt.Errorf("scanning page revealed since: %w", err)
+		}
+		out.Newest = append(out.Newest, p)
+	}
+	return out, rows.Err()
+}

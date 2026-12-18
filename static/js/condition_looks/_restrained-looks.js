@@ -1,8 +1,9 @@
 // Copied unchanged from the Chronicle Sync Foundry module (scripts/_restrained-looks.mjs), only the
 // import paths ending in .js; change it there and copy it again.
 /**
- * The four looks for restrained, signed on the restrained card as variants:
- * iron manacles, stone shackles, a soft rope net, and plain drawn lines.
+ * The five looks for restrained, signed on the restrained card as variants:
+ * iron manacles, stone shackles, a soft rope net, plain drawn lines, and
+ * ghostly cuffs bound by the caster.
  * Which one shows follows whatever restrained the token (restrainedVariant
  * in _condition-looks.mjs). Drawn round (0, 0) in a token of radius r, like
  * the other looks; time comes only from the frame.
@@ -21,23 +22,23 @@ function rng(seed) {
   };
 }
 
-/** One curved iron cuff hugging the token's rim at angle a; open 0..1 swings its halves apart. */
-function ironCuff(c, r, a, open, tint) {
+/** One curved cuff hugging the token's rim at angle a; open 0..1 swings its halves apart. A ghost cuff is thinner, with no shadow and no hinge block. */
+function ironCuff(c, r, a, open, tint, ghost) {
   const w = 0.27, rr = r + 2;
   for (const side of [-1, 1]) {
     c.save(); c.translate(Math.cos(a) * rr, Math.sin(a) * rr); c.rotate(side * open * 0.9);
     const a0 = side < 0 ? a - w : a, a1 = side < 0 ? a : a + w;
     c.translate(-Math.cos(a) * rr, -Math.sin(a) * rr);
     c.lineCap = 'butt';
-    c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 9; c.beginPath(); c.arc(1, 2, rr, a0, a1); c.stroke();
-    c.strokeStyle = tint || '#3a3a3e'; c.lineWidth = 7.5; c.beginPath(); c.arc(0, 0, rr, a0, a1); c.stroke();
+    if (!ghost) { c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 9; c.beginPath(); c.arc(1, 2, rr, a0, a1); c.stroke(); }
+    c.strokeStyle = tint || '#3a3a3e'; c.lineWidth = ghost ? 5 : 7.5; c.beginPath(); c.arc(0, 0, rr, a0, a1); c.stroke();
     c.strokeStyle = 'rgba(190,190,198,.55)'; c.lineWidth = 1.4; c.beginPath(); c.arc(0, 0, rr - 2.4, a0 + 0.03, a1 - 0.03); c.stroke();
     c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, rr + 3.4, a0, a1); c.stroke();
     const ra = side < 0 ? a0 + 0.08 : a1 - 0.08;
     c.fillStyle = '#9a9aa2'; c.beginPath(); c.arc(Math.cos(ra) * rr, Math.sin(ra) * rr, 1.5, 0, 7); c.fill();
     c.restore();
   }
-  if (open < 0.05) {
+  if (open < 0.05 && !ghost) {
     c.save(); c.translate(Math.cos(a) * (rr + 1), Math.sin(a) * (rr + 1)); c.rotate(a);
     c.fillStyle = '#26262a'; c.fillRect(-3.5, -4, 7, 8); c.fillStyle = 'rgba(200,200,210,.5)'; c.fillRect(-2.5, -3, 1.2, 6); c.restore();
   }
@@ -157,12 +158,59 @@ function lines(c, p, r, col) {
   c.restore();
 }
 
-export const RESTRAINED_VARIANTS = ['manacles', 'stone', 'net', 'lines'];
+/**
+ * Pale-blue cuffs at the two wrists with a glow, a slow shimmer and drifting
+ * motes, and a faint dashed thread to the caster (p.src, in look units; none
+ * when the caster is hidden or off the scene). A save shatters them into
+ * sparks, time fades them.
+ */
+function spectral(c, p, r) {
+  const brk = p.end === 'save' ? eo(p.l) : 0, fade = p.end === 'time' ? p.l : 0, form = eo(p.a);
+  const shimmer = p.still ? 0.8 : 0.7 + 0.15 * Math.sin(p.lt * 2.2);
+  const A1 = Math.PI * 0.73, A2 = Math.PI * 0.27;
+  for (const a of [A1, A2]) {
+    c.save(); c.globalAlpha *= form * (1 - fade) * (1 - brk) * shimmer;
+    c.shadowColor = 'rgba(120,190,255,.9)'; c.shadowBlur = 9;
+    ironCuff(c, r, a, brk * 0.6, 'rgba(180,222,255,.7)', true);
+    c.restore();
+  }
+  if (p.src && p.a > 0.3) {
+    const k = clamp((p.a - 0.3) / 0.7), sx = p.src.x, sy = p.src.y;
+    const ex = Math.cos(A2) * (r + 3), ey = Math.sin(A2) * (r + 3);
+    const tx = sx + (ex - sx) * k, ty = sy + (ey - sy) * k, sag = 14 + (p.still ? 0 : Math.sin(p.lt * 1.1) * 4);
+    c.save(); c.globalAlpha *= 0.55 * (1 - fade) * (1 - brk); c.lineWidth = 1.1;
+    // The picture ends about three token radii out, so the thread fades before it would be cut off there.
+    const d = Math.hypot(sx - ex, sy - ey) || 1, reach = Math.min(d, r * 2.7);
+    const g = c.createLinearGradient(ex, ey, ex + (sx - ex) / d * reach, ey + (sy - ey) / d * reach);
+    g.addColorStop(0, 'rgba(159,212,255,1)'); g.addColorStop(1, 'rgba(159,212,255,0)'); c.strokeStyle = g;
+    c.shadowColor = 'rgba(120,190,255,.8)'; c.shadowBlur = 5;
+    c.setLineDash([5, 4]); c.lineDashOffset = p.still ? 0 : -p.lt * 12;
+    c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo((sx + tx) / 2, (sy + ty) / 2 + sag, tx, ty); c.stroke(); c.setLineDash([]);
+    c.restore();
+  }
+  if (!p.still && form > 0.5) {
+    const R0 = rng(9); c.fillStyle = `rgba(180,220,255,${0.5 * (1 - fade) * (1 - brk)})`;
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI * (i < 3 ? 0.73 : 0.27) + (R0() - 0.5) * 0.5, ph = (p.lt * 0.5 + R0()) % 1;
+      c.beginPath(); c.arc(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4) - ph * 16, 1.3 * (1 - ph), 0, 7); c.fill();
+    }
+  }
+  if (brk && !p.still) {
+    const R1 = rng(4); c.fillStyle = `rgba(190,225,255,${1 - brk})`;
+    for (let q = 0; q < 14; q++) {
+      const qa = Math.PI * (0.2 + R1() * 0.6);
+      c.fillRect(Math.cos(qa) * (r + 4 + brk * 26 * R1()), Math.sin(qa) * (r + 4) + brk * brk * 18 * R1(), 1.5, 1.5);
+    }
+  }
+}
+
+export const RESTRAINED_VARIANTS = ['manacles', 'stone', 'net', 'lines', 'spectral'];
 
 /** Draw restrained in the frame's variant (`p.variant`), iron manacles when none is set. */
 export function drawRestrained(c, p, r, col) {
   if (p.variant === 'stone') stone(c, p, r);
   else if (p.variant === 'net') net(c, p, r);
   else if (p.variant === 'lines') lines(c, p, r, col);
+  else if (p.variant === 'spectral') spectral(c, p, r);
   else manacles(c, p, r);
 }

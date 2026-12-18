@@ -225,7 +225,9 @@
       case 'folder': return key ? JL.folderPath(key, ctx.folders) : 'No folder';
       case 'owner': return ctx.memberName ? ctx.memberName(key) : key;
       case 'month': return monthLabel(key);
-      case 'visibility': return JL.visLabel(key);
+      // The viewer's own wording when given: a player's "gm" note is
+      // "Shared with GM", not "GM only".
+      case 'visibility': return ctx.visLabel ? ctx.visLabel(key) : JL.visLabel(key);
       case 'link':
         if (!key) return 'Not linked';
         var l = JL.firstLink(sample, ctx);

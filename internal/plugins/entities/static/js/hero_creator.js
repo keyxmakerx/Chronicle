@@ -337,6 +337,7 @@
     return {
       ask: { name: 'Ask first', category: 'Your ' + gm() + ' decides', html: 'Your ' + gm() + ' looks at this choice before your hero plays. You can keep building meanwhile; they get a note when you finish.' },
       nh: { name: 'Not offered here', category: 'Set by your ' + gm(), html: 'Your ' + gm() + ' has kept these out of this campaign. The reason is written under each one.' },
+      off: { name: 'Hidden from players', category: 'Only the ' + gm() + ' team sees this', html: 'Your hero-choice rules keep this out of players’ lists. Players don’t see it or this mark.' },
       lock: { name: 'Everyone starts with this', category: 'Set by your ' + gm(), html: 'This step is filled in for every hero in this campaign, so there is nothing to choose.' },
       mine: { name: 'Your own entry', category: 'Written by you', html: 'You wrote this entry. Your ' + gm() + ' reads it before it counts at the table.' },
       allow: { name: 'Your ' + gm() + ' allows one', category: 'Set by your ' + gm(), html: 'Your ' + gm() + ' lets you write one of your own here. Save it as a draft, or hand it in: they accept it or ask for changes, and you can pick it for your hero meanwhile.' },
@@ -1173,6 +1174,7 @@
     else if (c.source === 'campaign') mk('is-own', 'Campaign', 'campaign');
     if (c.state === 'ask_first') mk('is-warn', 'Ask first', 'ask');
     if (c.state === 'not_offered') mk('is-quiet', 'Not offered here', 'nh');
+    if (c.playersOff) mk('is-warn is-dm', 'Hidden from players', 'off');
     if (this.isPicked(st, c) && this.locked(st)) mk('is-quiet', 'Everyone starts with this', 'lock');
     return out.join('');
   };

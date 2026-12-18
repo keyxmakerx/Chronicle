@@ -560,9 +560,9 @@ fail here; it starts with a warning (§7, Downgrade behavior).
 
 ### `<K> critical column(s) missing`
 
-Migrations have not run, or a column was dropped by hand. Run `make migrate-up`
-from a host shell; if the migration itself fails, read `docker compose logs
-chronicle` and roll back per §7.
+Migrations have not run, or a column was dropped by hand. Chronicle applies
+migrations when it starts (from source, `make migrate-up`); if the migration
+itself fails, read `docker compose logs chronicle` and roll back per §7.
 
 ### `pre-migration backup skipped: mysqldump not on PATH`
 
@@ -610,7 +610,7 @@ Before exposing Chronicle:
 - [ ] `SECRET_KEY` is 32+ bytes from `openssl rand -base64 32` and not committed.
 - [ ] `DB_PASSWORD` is not `chronicle`, `password`, `secret`, `changeme`, `root` or `admin` (rejected by the production audit).
 - [ ] `MYSQL_ROOT_PASSWORD` is not `rootsecret`.
-- [ ] `BASE_URL` starts with `https://` (the audit warns on `http://` because CSRF cookies are then ineffective).
+- [ ] `BASE_URL` is the `https://` address players use (the audit warns on `http://` or localhost: email links, sign-in providers, the AI connector and Foundry all use it).
 - [ ] `ENV=production`, or the audit warnings stay warnings.
 - [ ] `DB_TLS_MODE=required` if the DB is on another host.
 - [ ] Daily backup (admin page or `make backup` cron) plus an offsite copy of `$BACKUP_DIR`, tested.

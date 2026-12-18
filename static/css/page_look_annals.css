@@ -200,6 +200,12 @@
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--annals-dm) 70%, transparent);
 }
 
+/* Sub-page cards have no edge at rest, so they hang into the margin by their
+   padding: every card's picture lines up under the heading, and the amber
+   edge on a hidden one sits in the margin instead of pushing it in. */
+[data-cz-page="annals"] #main-content .cb-subpages { margin-inline: -16px; }
+[data-cz-page="annals"] #main-content .cb-subpage.cb-link[data-dm-only] { padding-left: 16px; }
+
 /* ---------- The campaign home ----------
    The same blocks read as a front page: the name over its rule, the
    description as an epigraph, the owner's shortcuts as quiet words, and the

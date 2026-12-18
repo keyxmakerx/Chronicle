@@ -68,6 +68,14 @@ type Repository interface {
 	// that were not undone, and how many different people made them. One
 	// aggregate query, so the owner's desk is not capped by liveScan.
 	CountSince(ctx context.Context, campaignID string, since time.Time) (changes, people int, err error)
+	// CountUnseen counts the live, not undone changes made after since by
+	// anyone but the person asking, and how many of them removed a page.
+	CountUnseen(ctx context.Context, campaignID, userID string, since time.Time) (changes, removed int, err error)
+	// SeenAt is when the person last opened the changes page, or nil.
+	SeenAt(ctx context.Context, campaignID, userID string) (*time.Time, error)
+	// MarkSeen records that the person opened the changes page at at; it
+	// never moves the mark back.
+	MarkSeen(ctx context.Context, campaignID, userID string, at time.Time) error
 }
 
 // PackKey names one packed month.
@@ -451,6 +459,38 @@ func (r *repository) CountSince(ctx context.Context, campaignID string, since ti
 		return 0, 0, fmt.Errorf("counting player changes: %w", err)
 	}
 	return changes, people, nil
+}
+
+func (r *repository) CountUnseen(ctx context.Context, campaignID, userID string, since time.Time) (int, int, error) {
+	var changes, removed int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(kind = ?), 0) FROM player_changes
+		WHERE campaign_id = ? AND created_at > ? AND undone_at IS NULL AND user_id <> ?`,
+		string(KindRemoved), campaignID, since.UTC(), userID).Scan(&changes, &removed)
+	if err != nil {
+		return 0, 0, fmt.Errorf("counting unseen player changes: %w", err)
+	}
+	return changes, removed, nil
+}
+
+func (r *repository) SeenAt(ctx context.Context, campaignID, userID string) (*time.Time, error) {
+	var at time.Time
+	err := r.db.QueryRowContext(ctx, `SELECT seen_at FROM player_change_seen WHERE campaign_id = ? AND user_id = ?`,
+		campaignID, userID).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading when the changes were last seen: %w", err)
+	}
+	return &at, nil
+}
+
+func (r *repository) MarkSeen(ctx context.Context, campaignID, userID string, at time.Time) error {
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO player_change_seen (campaign_id, user_id, seen_at) VALUES (?, ?, ?)
+		ON DUPLICATE KEY UPDATE seen_at = GREATEST(seen_at, VALUES(seen_at))`, campaignID, userID, at.UTC()); err != nil {
+		return fmt.Errorf("marking the changes seen: %w", err)
+	}
+	return nil
 }
 
 // packRatio is roughly how much gzip shrinks a month of changes, used only

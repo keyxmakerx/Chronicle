@@ -149,6 +149,21 @@ func choiceUnlimited(ctx context.Context) bool {
 	return v
 }
 
+// staffMarksKey asks an exempt (staff) read to mark the entries players
+// don't get. Only the routes a person on the Director team reads set it;
+// internal full-list reads skip the extra rules query.
+type staffMarksKey struct{}
+
+// WithChoiceStaffMarks asks for PlayersOff marks on an unlimited read.
+func WithChoiceStaffMarks(ctx context.Context) context.Context {
+	return context.WithValue(ctx, staffMarksKey{}, true)
+}
+
+func choiceStaffMarks(ctx context.Context) bool {
+	v, _ := ctx.Value(staffMarksKey{}).(bool)
+	return v
+}
+
 // choiceForKey carries the account a hero is for when that is not the person
 // reading, such as a Director previewing the lists as one player.
 type choiceForKey struct{}

@@ -4168,7 +4168,11 @@ func (a *App) RegisterRoutes() {
 	// Database page Health + Backups tabs: run the same checks boot runs, and
 	// surface the existing backup/restore artifacts — adapters so admin imports
 	// neither the boot config nor the backup/restore plugins.
-	adminHandler.SetHealthChecker(&adminHealthChecker{db: a.DB, cfg: a.Config})
+	healthChecker := &adminHealthChecker{db: a.DB, cfg: a.Config, plugins: a.PluginHealth}
+	if a.Redis != nil {
+		healthChecker.redisPing = func(ctx context.Context) error { return a.Redis.Ping(ctx).Err() }
+	}
+	adminHandler.SetHealthChecker(healthChecker)
 	adminBackups := &adminBackupLister{backups: backupSvc, restores: restoreSvc, settings: settingsRepo, backupDir: a.Config.BackupDir}
 	adminHandler.SetBackupLister(adminBackups)
 
@@ -5107,6 +5111,7 @@ func (a *App) RegisterRoutes() {
 	sheetChangeSvc.SetMoneyKeys(armory.SheetMoneyKeys())
 	if a.PluginHealth.IsHealthy(sheetchangeschema.SchemaSlug) {
 		entityHandler.SetSheetChanges(sheetChangeSvc)
+		campaignHandler.RegisterDeskProvider(entities.NewSheetChangesDeskProvider(sheetChangeSvc))
 	} else {
 		slog.Warn("sheet changes schema degraded — players' Foundry changes to Director-held numbers are held until it recovers")
 	}
@@ -5123,6 +5128,7 @@ func (a *App) RegisterRoutes() {
 	// Homebrew asks for the Foundry module's GM card; the Workshop attaches
 	// below, once it is built.
 	homebrewAskAPI := &syncHomebrewAskAdapter{}
+	campaignHandler.RegisterDeskProvider(homebrewAskDesk{asks: homebrewAskAPI})
 	// Page trackers for the same card; the trackers service attaches below.
 	trackersBoardAPI := &syncTrackersBoardAdapter{}
 	// Crafting for the Foundry module; the service attaches below, once the
@@ -5359,6 +5365,11 @@ func (a *App) RegisterRoutes() {
 		shopBuyOpts = append(shopBuyOpts, armory.WithHaggles(shopRollRepo))
 	}
 	shopBuySvc := armory.NewShopBuyService(stashSvc, txSvc, &armoryShopCheckerAdapter{svc: entityService}, armory.NewPurchaseRequestRepository(a.DB), shopTodaySvc, shopBuyOpts...)
+	// The owner's Needs you counts waiting buy and stash requests while the
+	// Armory is on for the campaign; a degraded Armory adds no line.
+	if a.PluginHealth.IsHealthy(armory.AddonSlug) {
+		campaignHandler.RegisterDeskProvider(armory.NewDeskProvider(a.DB, armoryOnFor(addonService)))
+	}
 	shopBuyHandler := armory.NewShopBuyHandler(shopBuySvc)
 	// The Foundry module buys through the sync API as the player at the table,
 	// with the same service and acting-as rule as the stash calls. Its routes
@@ -6205,6 +6216,9 @@ func (a *App) RegisterRoutes() {
 	// The connector's request queue, for the AI's `waiting` lookup; nil
 	// without the connector.
 	var aiAsks aiAskLister
+	// Pictures a token block may name by id, with where an AI brought them
+	// from; nil without the connector, so tokens use the page's picture.
+	var aiTokenPics records.TokenPictureAPI
 	if a.PluginHealth == nil || a.PluginHealth.IsHealthy(connector.SchemaSlug) {
 		aiConnectorSvc := connector.NewService(connector.NewRepository(a.DB), aiConnectorOwners{campaigns: campaignService})
 		aiWorkspaceHandler.SetConnector(aiConnectorSvc, a.Config.BaseURL)
@@ -6259,6 +6273,13 @@ func (a *App) RegisterRoutes() {
 		aiConnectorEndpoint = connector.NewEndpoint(aiConnectorSvc, a.Config.BaseURL)
 		aiConnectorEndpoint.SetInstructions(aiWorkspaceHandler.ConnectorInstructions)
 		aiConnectorEndpoint.SetPictures(aiPicturesAdapter{svc: mediaService})
+		// Pictures an AI brings by link or drop link, kept as the campaign's
+		// own and put in the Trash when no token ends up using them.
+		broughtStore := connector.NewBroughtStore(a.DB)
+		bringer := connector.NewBringer(aiBroughtKeeper{svc: mediaService}, broughtStore)
+		aiConnectorEndpoint.SetBringer(bringer, aiPictureLibrary{svc: mediaService})
+		aiTokenPics = aiTokenPictures{svc: mediaService, brought: broughtStore}
+		go bringer.StartSweeper(a.ShutdownCtx)
 		connector.RegisterRoutes(e, aiConnectorEndpoint)
 	}
 
@@ -7478,16 +7499,29 @@ func (a *App) RegisterRoutes() {
 		questAPI.attach(questSvc, boardSvc, questPicker)
 		questsHandler := quests.NewHandler(questSvc, boardSvc, questPicker)
 		questsHandler.SetPlacementChecker(blockPlacement)
+		entityHandler.SetPageBoardsCheck(func(ctx context.Context, campaignID, entityID string) bool {
+			has, err := boardSvc.PageHasBoards(ctx, campaignID, entityID)
+			if err != nil {
+				slog.Warn("page boards check failed", slog.String("entity_id", entityID), slog.Any("error", err))
+			}
+			return has
+		})
 		quests.RegisterRoutes(e, questsHandler, campaignService, authService)
 	} else {
 		slog.Warn("quests plugin degraded — routes not registered")
 	}
 
 	// The home's "Since you were last here", wired here because its news comes
-	// from the entities, quests and sessions plugins. Quests are left out while
+	// from the entities, quests, sessions and armory plugins. Quests are left out while
 	// that plugin is degraded; game nights need both addons and both plugins.
+	sincePagesReader := entities.NewPagesSinceReader(a.DB)
 	sinceSrc := sinceSources{
-		Pages:  entities.NewPagesSinceReader(a.DB),
+		Pages:   sincePagesReader,
+		Reveals: sincePagesReader,
+		Answers: armory.NewAnsweredReader(a.DB),
+		ArmoryOn: func(ctx context.Context, campaignID string) bool {
+			return (a.PluginHealth == nil || a.PluginHealth.IsHealthy(armory.AddonSlug)) && armoryOnFor(addonService)(ctx, campaignID)
+		},
 		Nights: sessions.NewSinceReader(a.DB),
 		NightsOn: sinceNightsOn(addonService, func(slug string) bool {
 			return a.PluginHealth == nil || a.PluginHealth.IsHealthy(slug)
@@ -8060,6 +8094,7 @@ func (a *App) RegisterRoutes() {
 		Hexes:           hexService,
 		Encounters:      encounterAPI.svc,
 		Entities:        aiPageNames{entityService},
+		TokenPictures:   aiTokenPics,
 		FieldRules:      fieldRulesSvc,
 		Folders:         folderService,
 		Health:          a.PluginHealth,
@@ -8240,6 +8275,9 @@ var coreWidgets = []PluginWidget{
 	{Name: "diag-picker", Scripts: []string{"/static/js/widgets/diag_picker.js"}},
 	{Name: "import-sheet-check", Scripts: []string{"/static/js/widgets/import_sheet_check.js"}},
 	{Name: "ai-import-review", Scripts: []string{"/static/js/widgets/ai_import_review.js"}},
+	// A token row on the review is drawn with the token maker's own frames,
+	// which the widget loads through Chronicle.tokenMaker on first sight.
+	{Name: "ai-token-preview", Scripts: []string{"/static/js/widgets/ai_token_preview.js"}},
 	// The picture of a hex map on the review is drawn with the map page's own
 	// art and line code, so its widget loads them first.
 	{Name: "hex-map-preview", Scripts: []string{

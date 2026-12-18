@@ -22,7 +22,7 @@ var notSaved = map[string]bool{
 	"sync_events": true, "sync_attention": true, "sync_calendar_date_beacons": true,
 	"sheet_field_changes": true, "sheet_history_access": true, "entity_versions": true,
 	"note_versions": true, "api_request_log": true, "api_security_events": true,
-	"ai_connection_calls": true, "ai_connection_alerts": true, "notifications": true,
+	"ai_connection_calls": true, "ai_connection_alerts": true, "ai_brought_pictures": true, "notifications": true,
 	"player_changes": true, "player_change_kept_pages": true, "player_change_packs": true,
 	"campaign_rolls":       true,
 	"campaign_save_points": true, "campaign_save_point_parts": true,
@@ -58,7 +58,7 @@ var notSaved = map[string]bool{
 	"dm_screen_prefs": true, "entity_favorites": true, "saved_filters": true,
 	"campaign_member_look_picks": true, "customize_drafts": true,
 	"deck_fresh_seen": true, "campaign_roll_member_dice": true,
-	"hero_levelup_lease": true,
+	"hero_levelup_lease": true, "player_change_seen": true,
 
 	// Which features the campaign has turned on. Turning one off by going back
 	// would hide its pages without anyone choosing that.
