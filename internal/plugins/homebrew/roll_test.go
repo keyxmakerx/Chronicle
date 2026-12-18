@@ -90,6 +90,10 @@ func TestRollFirstHoldsForThePlayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A roll waits on the player, so the Director's count leaves it out.
+	if n, err := rr.svc.CountAsks(ctx, camp, dm); err != nil || n != 0 {
+		t.Errorf("CountAsks = %d, %v; a roll is no Director's ask", n, err)
+	}
 	w := d.Waiting[0]
 	if w.Kind != KindRoll || w.Ask != nil || w.Roll == nil || w.Roll.Player != "Mira" || w.Roll.Formula != "2d10+2" || w.Roll.Target != 12 {
 		t.Fatalf("drawer = %+v (roll %+v)", w, w.Roll)

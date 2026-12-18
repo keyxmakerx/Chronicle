@@ -266,3 +266,51 @@ func containsAll(list []string, want ...string) bool {
 	}
 	return true
 }
+
+// "Since you looked" counts other people's live changes after the mark, with
+// removals apart, and the mark only ever moves forward.
+func TestSeenIntegration(t *testing.T) {
+	db := newScratchDB(t)
+	ctx := context.Background()
+	owner, campaign := uuid.New().String(), uuid.New().String()
+	if _, err := db.Exec(`INSERT INTO users (id, email, display_name, password_hash) VALUES (?,?,?,?)`, owner, owner+"@example.test", "KM", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO campaigns (id, name, slug, created_by) VALUES (?,?,?,?)`, campaign, "Therin", campaign, owner); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(db)
+	now := time.Date(2026, 10, 20, 21, 0, 0, 0, time.UTC)
+	add := func(user, kind string, at time.Time) {
+		t.Helper()
+		if err := repo.Insert(ctx, Change{CampaignID: campaign, EntityID: uuid.New().String(), PageName: "Page", UserID: user,
+			UserName: "Bea", Kind: kind, Source: SourceWeb, CreatedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("u1", KindField, now.Add(-3*time.Hour))
+	add("u1", KindField, now.Add(-time.Hour))
+	add("u2", KindRemoved, now.Add(-30*time.Minute))
+	add(owner, KindField, now.Add(-10*time.Minute))
+
+	if at, err := repo.SeenAt(ctx, campaign, owner); err != nil || at != nil {
+		t.Fatalf("never seen: %v, %v", at, err)
+	}
+	if err := repo.MarkSeen(ctx, campaign, owner, now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.MarkSeen(ctx, campaign, owner, now.Add(-5*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	at, err := repo.SeenAt(ctx, campaign, owner)
+	if err != nil || at == nil || !at.Equal(now.Add(-2*time.Hour)) {
+		t.Fatalf("the mark moved back or was lost: %v, %v", at, err)
+	}
+	changes, removed, err := repo.CountUnseen(ctx, campaign, owner, *at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changes != 2 || removed != 1 {
+		t.Errorf("unseen = %d (%d removed), want 2 (1 removed)", changes, removed)
+	}
+}
