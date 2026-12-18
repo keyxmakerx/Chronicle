@@ -562,6 +562,15 @@
   /* Loose stones: one rounded pebble in some cells of a cell grid, each with its own size and colour. Returns the bump height and leaves the colour in o[1]. */
   var PEB=[[150,124,96],[172,142,106],[122,98,78],[184,158,124],[140,100,72],[158,130,102]],PB=[0,null];
   function pebbles(Xs,Ys,sz,seed,dens,o){var w=worley(Xs/sz,Ys/sz,seed),id=w[1];o[0]=0;if(id<dens){var rad=.2+.27*((id*37.7)%1),e=w[0]/rad;if(e<1){o[0]=Math.sqrt(1-e*e)*rad*sz/30*.4;o[1]=PEB[Math.floor(((id*91.3)%1)*PEB.length)]}}return o[0]}
+  /* Which water a tile's water gets, from what the scene flagged. Rough: the scene is rough, stormy or a whirlpool. Deep: open sea (water and deep terrain) and any lake of radius .45 or more, such as the lakeside village's or the underground lake. Clear, with a sandy bed showing through: everything shallower, the shallows and reefs, coasts and lagoons, rivers, small ponds and paddies. Swamp water is murky and keeps its still look (-1). 0 deep, 1 rough, 2 clear. */
+  var WATER_DEEP=0,WATER_ROUGH=1,WATER_CLEAR=2,LAKE_R=.45;
+  function waterLook(t,G){
+    if(G.gb==='swamp'||G.gb==='swampwater'||G.gb==='peat')return -1;
+    if(G.rough||G.storm||G.whirl)return WATER_ROUGH;
+    if(t==='water'||t==='deep')return G.shallow||G.reef?WATER_CLEAR:WATER_DEEP;
+    for(var i=0;i<G.water.length;i++)if(!G.water[i].line&&G.water[i].r>=LAKE_R)return WATER_DEEP;
+    return WATER_CLEAR}
+  function waterLookOf(t,v){return waterLook(t,scene(t,v,rng(t+'|'+v)))}
   function iso3ModelJob(t,v,RQ){var cx=0,cy=0,r=TILE_R;
     var R=rng(t+'|'+v),G=scene(t,v,R);
     /* Rendered at 1.4x the display resolution and scaled down, which smooths every silhouette. */
@@ -733,6 +742,8 @@
     function buildSat(){for(j=0;j<gh;j++)for(i=0;i<gw;i++){var a=(j+1)*(gw+1)+i+1,ii2=j*gw+i;SA[a]=(IN[ii2]?HP[ii2]:0)+SA[a-1]+SA[a-gw-1]-SA[a-gw-2];SC[a]=IN[ii2]+SC[a-1]+SC[a-gw-1]-SC[a-gw-2]}j=0}
     function boxAvg(i,j,rr){var x0=Math.max(0,i-rr),x1=Math.min(gw,i+rr+1),y0=Math.max(0,j-rr),y1=Math.min(gh,j+rr+1),A=function(T,x,y){return T[y*(gw+1)+x]},s=A(SA,x1,y1)-A(SA,x0,y1)-A(SA,x1,y0)+A(SA,x0,y0),n=A(SC,x1,y1)-A(SC,x0,y1)-A(SC,x1,y0)+A(SC,x0,y0);return n?s/n:0}
     var COL=new Uint8ClampedArray(N*3),LA=new Float32Array(N),AA=new Float32Array(N),WX=new Float32Array(N),sl=Math.hypot(SUN[0],SUN[1]),sdx=SUN[0]/sl,sdy=SUN[1]/sl,sdz=SUN[2]/sl,ar1=Math.round(Q*1.5),ar2=Math.round(Q*5);
+    /* Water the viewer may animate: which cells are water, how lit each is (WSHD) and how shallow (WSLB), and the one look the tile's water gets. Swamp water is murky and stays still. */
+    var WOK=gb==='swamp'||gb==='swampwater'||gb==='peat'?null:new Uint8Array(N),WSHD=WOK&&new Uint8Array(N),WSHL=WOK&&new Float32Array(N),WSLB=null,WANY=0,wlook=waterLook(t,G);
     var wamp=G.calm?.3:G.rough?2.2:1,ROCK={grey:[[108,98,86],[164,152,136]],dark:[[56,50,48],[100,90,82]],red:[[160,86,52],[214,150,100]]}[G.rock];
     function light(until){for(var n=0;j<gh;j++){if(n++&&performance.now()>until)return false;for(i=0;i<gw;i++){var id=j*gw+i;if(!IN[id])continue;var hc=HP[id],hl=hAt(i-1,j),hr=hAt(i+1,j),hu=hAt(i,j-1),hd=hAt(i,j+1);if(hl<0)hl=hc;if(hr<0)hr=hc;if(hu<0)hu=hc;if(hd<0)hd=hc;
       var gx=(hr-hl)/2,gy=(hd-hu)/2,mt2=MT[id],X2=gx0+i/Q,Y2=gy0+j/Q,Xs2=X2*sc,Ys2=Y2*sc,c0=BC[id*3],c1=BC[id*3+1],c2=BC[id*3+2];
@@ -787,8 +798,17 @@
         var L0=cr*(sky*.46+key*1.28+bnc*1.2+penFb*1.3)*crv*hg+spec,L1=cg*(sky*.76+key*1.06+bnc*.92+penFb*.7)*crv*hg+spec,L2=cb*(sky*1.12+key*.68+bnc*.6+penFb*.3)*crv*hg+spec;
         var lu=(L0*.3+L1*.59+L2*.11),sat=1.12;L0=lu+(L0-lu)*sat;L1=lu+(L1-lu)*sat;L2=lu+(L2-lu)*sat;
         function tone(v){v=Math.max(0,v)/255;return 255*(v*(1+v/2.2))/(1+v)*1.24}
-        COL[id*3]=tone(L0)+gn;COL[id*3+1]=tone(L1)+gn;COL[id*3+2]=tone(L2)+gn}
+        COL[id*3]=tone(L0)+gn;COL[id*3+1]=tone(L1)+gn;COL[id*3+2]=tone(L2)+gn;
+        /* The overlay repaints the water itself, so it needs only how much light a flat surface gets here (tree and building shadows still darken it) and how close the bank is. */
+        if(WOK&&mt2===3){WOK[id]=1;WANY=1;WSHL[id]=Math.min(1,Math.max(sstep(0,Q*1.4,boxAvg(i,j,ar2)-hc),.85*sstep(0,Q*.9,boxAvg(i,j,ar2*2)-hc))+(G.shallow?.45:0));
+          WSHD[id]=Math.max(0,Math.min(255,tone(220*pr*(.5*ao*.46+1.34*SUN[2]*lit*1.28+bnc*1.2+penFb*1.3)*crv*hg)/236*255))}}
       }}return true}
+    /* Shallowness is 1 at the bank and 0 in the deep: the engine's own sense of nearby higher ground, or how close the nearest land is, whichever says shallower. The distance is a two-pass chamfer over the grid. */
+    function buildWater(){if(!WANY)return;var INF=1e6,Dd=new Float32Array(N),a,b,d,ii,jj,band=6*Q*3;
+      for(a=0;a<N;a++)Dd[a]=IN[a]&&MT[a]!==3?0:INF;
+      for(jj=0;jj<gh;jj++)for(ii=0;ii<gw;ii++){a=jj*gw+ii;d=Dd[a];if(!d)continue;if(ii>0)d=Math.min(d,Dd[a-1]+3);if(jj>0){d=Math.min(d,Dd[a-gw]+3);if(ii>0)d=Math.min(d,Dd[a-gw-1]+4);if(ii<gw-1)d=Math.min(d,Dd[a-gw+1]+4)}Dd[a]=d}
+      for(jj=gh-1;jj>=0;jj--)for(ii=gw-1;ii>=0;ii--){a=jj*gw+ii;d=Dd[a];if(!d)continue;if(ii<gw-1)d=Math.min(d,Dd[a+1]+3);if(jj<gh-1){d=Math.min(d,Dd[a+gw]+3);if(ii<gw-1)d=Math.min(d,Dd[a+gw+1]+4);if(ii>0)d=Math.min(d,Dd[a+gw-1]+4)}Dd[a]=d}
+      WSLB=new Uint8Array(N);for(a=0;a<N;a++)if(WOK[a])WSLB[a]=Math.round(255*Math.max(0,Math.min(1,Math.max(Math.min(1,WSHL[a]*1.1)*.9,1-Dd[a]/band))))}
     /* The model above is the costly part and does not depend on the neighbours; only the cut sides below do, so one model serves all four edge variants. */
     function make(nb){nb=nb||{};
     /* Draw front to back per column, each sample filling up to the last one drawn; the tile's cut sides are earth strata. */
@@ -796,7 +816,10 @@
     var SOIL={mountain:[108,100,90],redrock:[170,100,64],desert:[178,140,90],rockdesert:[170,130,92],salt:[200,190,176],hardpan:[176,142,100],snow:[186,198,212],tundra:[150,150,150],swamp:[78,66,44],peat:[70,56,40],swampwater:[78,66,44],scrub:[150,118,78],redearth:[150,92,60],badland:[166,98,64],waste:[82,76,72],basalt:[46,40,40],ash:[66,62,60],ice:[150,188,212],cave:[58,54,70],coast:[172,150,112]}[gb]||[104,80,52];
     /* A canopy or cloth that hangs clear of the ground marks its pixels as taken, so what is drawn behind it afterwards fills in around it, not over it. */
     var hang=null;
-    function put(px,py,r0,g0,b0){var a=(py*w+px)*4;if(hang&&hang[a>>2])return;D[a]=r0;D[a+1]=g0;D[a+2]=b0;D[a+3]=255}
+    function put(px,py,r0,g0,b0){var a=(py*w+px)*4;if(hang&&hang[a>>2])return;D[a]=r0;D[a+1]=g0;D[a+2]=b0;D[a+3]=255;if(WI)WI[a+3]=0}
+    /* The water info rides with the picture: red is the light, green the shallowness, blue the look (a cut side adds 3), alpha says water is here. */
+    var WI=WANY?new Uint8ClampedArray(w*h*4):null;
+    function putW(px,py,r0,g0,k){var a=(py*w+px)*4;if(hang&&hang[a>>2])return;WI[a]=r0;WI[a+1]=g0;WI[a+2]=k*51;WI[a+3]=255}
     for(i=0;i<gw;i++){var px=i+offx;if(px<0||px>=w)continue;var jf=-1;for(j=gh-1;j>=0;j--)if(IN[j*gw+i]){jf=j;break}if(jf<0)continue;
       var left=(gx0+i/Q)<cx,side=T&&!(left?nb.bl:nb.br),yb=Math.min(h,Math.floor(offy+jf+1+(side?Tp:0))),first=true,under=-1;
       for(j=jf;j>=0;j--){var id3=j*gw+i;if(!IN[id3])break;var top=Math.floor(offy+j-HP[id3]);if(top<0)top=0;if(top>=yb)continue;
@@ -809,7 +832,7 @@
               else if(gnd3&&yy-tq<tfc&&!wat&&MT[id3]===0){sr=COL[id3*3]*.5;sg2Fb=COL[id3*3+1]*.56;sb3=COL[id3*3+2]*.46}
               else{var top0=dl<.2?.6:dl<.27?.76:1,bedd=Math.floor(dl*5.2+vnoise(px/(Q*3),0,85)*.9),bdv=.9+.2*hsh(bedd,11,86),deepFb=1-Math.min(.3,dd2*.1);sr=SOIL[0]*top0*bdv*deepFb*snFb;sg2Fb=SOIL[1]*top0*bdv*deepFb*snFb;sb3=SOIL[2]*top0*bdv*deepFb*snFb*(top0<1?.9:1);
                 var stw2=worley(px/(Q*.5),yy/(Q*.36),87);if(dl>.3&&stw2[0]<.2&&hsh(Math.floor(px/(Q*.5)),Math.floor(yy/(Q*.36)),88)>.72){var sl2=1.25-stw2[0]*1.6;sr=(SOIL[0]*.5+70)*sl2;sg2Fb=(SOIL[1]*.5+68)*sl2;sb3=(SOIL[2]*.5+66)*sl2}}
-              put(px,yy,sr*f_r,sg2Fb*f_g,sb3*f_b)}
+              put(px,yy,sr*f_r,sg2Fb*f_g,sb3*f_b);if(WI&&wat&&dl<.32&&WOK[id3])putW(px,yy,0,Math.max(0,Math.min(255,dl/.32*255)),wlook+3)}
             if(gnd3)yb=tq}}
         first=false;
         var mt3=MT[id3],f0=FT[id3*4],f1=FT[id3*4+1],f2=FT[id3*4+2],f3=FT[id3*4+3];
@@ -822,6 +845,7 @@
             for(y5=gy2;y5<yb;y5++){var un=.93+.1*hsh(px,y5,23);if(dim)put(px,y5,BC[us*3]*.42*un,BC[us*3+1]*.45*un,BC[us*3+2]*.54*un);else put(px,y5,BC[us*3]*.98*un,BC[us*3+1]*.97*un,BC[us*3+2]*.94*un)}yb=gy2}continue}
         if(mt3!==8&&mt3!==13&&mt3!==1)under=id3;
         put(px,top,COL[id3*3],COL[id3*3+1],COL[id3*3+2]);
+        if(WI&&mt3===3&&WOK[id3])putW(px,top,WSHD[id3],WSLB[id3],wlook);
         if(mt3===6){for(var y4=top+1;y4<yb;y4++)put(px,y4,COL[id3*3]*.8,COL[id3*3+1]*.8,COL[id3*3+2]*.8)}
         else if(yb-top>Q*.9){/* A wall facing the viewer: the sun is behind, so it gets sky light plus whatever side light its left or right lean catches. Buildings get lit windows' worth of variation from their plaster colour. */
           var b0=WC[id3*3],b1=WC[id3*3+1],b2=WC[id3*3+2],wd=Math.max(0,WX[id3]*SUN[0]*1.1+.08)*LA[id3],span=yb-top,base=offy+j,mudw=mt3===13,bld=mt3===8||mudw;
@@ -842,12 +866,18 @@
     x.putImageData(img,0,0);
     (G.steams||(G.steam?[[0,.05,.5]]:[])).forEach(function(sv){var sx2=(cx+sv[0]*r-ox)*Q,sy2=(cy+sv[1]*r-oy)*Q,sg=x.createRadialGradient(sx2,sy2,0,sx2,sy2,r*sv[2]*Q);sg.addColorStop(0,'rgba(255,255,255,.45)');sg.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=sg;x.fillRect(0,0,w,h)});
     var out=document.createElement('canvas');out.width=Math.ceil(W*RQ);out.height=Math.ceil(H*RQ);var ox2=out.getContext('2d');ox2.imageSmoothingQuality='high';ox2.drawImage(cv,0,0,out.width,out.height);
-    return {canvas:out,x:ox/r,y:oy/r,w:W/r,h:H/r}}
+    /* The info canvas is scaled the way the picture is, so its edges are as soft; steam thins it the way it veils the picture. */
+    var water=null;
+    if(WI){var wc=document.createElement('canvas');wc.width=w;wc.height=h;var wx=wc.getContext('2d');var wimg=wx.createImageData(w,h);wimg.data.set(WI);wx.putImageData(wimg,0,0);
+      wx.globalCompositeOperation='destination-out';
+      (G.steams||(G.steam?[[0,.05,.5]]:[])).forEach(function(sv){var sx2=(cx+sv[0]*r-ox)*Q,sy2=(cy+sv[1]*r-oy)*Q,sg=wx.createRadialGradient(sx2,sy2,0,sx2,sy2,r*sv[2]*Q);sg.addColorStop(0,'rgba(0,0,0,.45)');sg.addColorStop(1,'rgba(0,0,0,0)');wx.fillStyle=sg;wx.fillRect(0,0,w,h)});
+      water=document.createElement('canvas');water.width=out.width;water.height=out.height;var wo=water.getContext('2d');wo.imageSmoothingQuality='high';wo.drawImage(wc,0,0,out.width,out.height)}
+    return {canvas:out,water:water,x:ox/r,y:oy/r,w:W/r,h:H/r}}
     /* The model is built in row-sized steps so a caller can stop at a time limit and carry on in the next slice; step(until) always does at least one row and is true once the model is whole. */
     var stage=0;
     return {make:make,step:function(until){
       if(stage===0){if(!sample(until))return false;stage=1;buildSat()}
-      if(stage===1){if(!light(until))return false;stage=2}
+      if(stage===1){if(!light(until))return false;stage=2;buildWater()}
       return true}}}
   function iso3Model(t,v,RQ){var job=iso3ModelJob(t,v,RQ);job.step(Infinity);return job.make}
   function iso3(t,v,nb,RQ){return iso3Model(t,v,RQ)(nb)}
@@ -926,11 +956,140 @@
       if(now()>=until)break}
     return this.list.length};
 
+  // ---- Moving water ----
+
+  // WATER_DESIGN_R is the hex radius, in the pixels the water patterns were
+  // designed at (a tile drawn at five pixels to the unit), so a pattern is the
+  // same size on the map at every zoom.
+  var WATER_DESIGN_R = TILE_R * 5, WATER_TEX = 128, waterTex = null;
+
+  function wh(a,b,s){var x=Math.sin(a*127.1+b*311.7+s*74.7)*43758.5453;return x-Math.floor(x)}
+  function wvn(x,y,p,s){var i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+    var a=wh(i%p,j%p,s),b=wh((i+1)%p,j%p,s),c=wh(i%p,(j+1)%p,s),d=wh((i+1)%p,(j+1)%p,s);return (a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy}
+
+  // waterTextures builds the two tileable noise images the water shader reads:
+  // soft fractal noise, and a net of thin bright lines on cell borders for
+  // caustics and foam. They are made once per page.
+  function waterTextures(){
+    if(waterTex)return waterTex;
+    var N=WATER_TEX,NZ=new Uint8Array(N*N*4),TX=new Uint8Array(N*N*4),G=6,P=[],x,y,k,v,amp,p,o;
+    for(var gy=0;gy<G;gy++)for(var gx=0;gx<G;gx++)P.push([(gx+wh(gx,gy,1))*N/G,(gy+wh(gx,gy,2))*N/G]);
+    for(y=0;y<N;y++)for(x=0;x<N;x++){
+      v=0;amp=.5;p=8;for(o=0;o<4;o++){v+=amp*wvn(x*p/N,y*p/N,p,o+3);amp*=.5;p*=2}
+      v=Math.round(Math.max(0,Math.min(1,v/.9375))*255);k=(y*N+x)*4;NZ[k]=NZ[k+1]=NZ[k+2]=v;NZ[k+3]=255;
+      var f1=1e9,f2=1e9;
+      for(var q=0;q<P.length;q++)for(var oy=-1;oy<=1;oy++)for(var ox=-1;ox<=1;ox++){var dx=P[q][0]+ox*N-x,dy=P[q][1]+oy*N-y,d=dx*dx+dy*dy;if(d<f1){f2=f1;f1=d}else if(d<f2)f2=d}
+      var e=(Math.sqrt(f2)-Math.sqrt(f1))/(N/G);v=Math.round(Math.max(0,1-e/.13)*255);TX[k]=TX[k+1]=TX[k+2]=v;TX[k+3]=255}
+    waterTex={nz:NZ,tx:TX};return waterTex}
+
+  // The water shader. It reads the water info (red the light, green how
+  // shallow, blue the look, alpha where water is), writes only water pixels,
+  // premultiplied, and lets the land underneath show elsewhere. Patterns run
+  // in ground coordinates, anchored to the map by uO and uK, so they hold
+  // still when the map is dragged. The three looks are deep (open sea),
+  // rough (a choppy sea with foam) and clear (shallows over a sandy bed).
+  var WATER_FS = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH','precision highp float;','#else','precision mediump float;','#endif',
+    'uniform sampler2D uI,uN,uT;uniform vec2 uS,uO;uniform float uK,uTm;',
+    'float N(vec2 q){return texture2D(uN,q/128.).r;}float X(vec2 q){return texture2D(uT,q/128.).r;}',
+    'float HD(vec2 q,float t){return N(q*.07+vec2(-t*.05,t*.02))*.6+N(q*.16+vec2(t*.09,-t*.06)+9.)*.28+N(q*.4+vec2(-t*.2,t*.15)+4.)*.12+sin(q.x*.035+q.y*.06-t*.6+N(q*.04)*5.)*.3;}',
+    'vec3 deep(float u,float v,float sl,float t){',
+    ' vec2 q=vec2(u,v);float H=HD(q,t),hx=HD(q+vec2(2.,0.),t)-HD(q-vec2(2.,0.),t),hy=HD(q+vec2(0.,2.),t)-HD(q-vec2(0.,2.),t),dH=(-hx*.7+hy*.7)*6.;float fr=N(q*1.3+vec2(t*.6,-t*.4))-N(q*1.3+vec2(t*.6+.8,-t*.4-.8));dH+=fr*.35;',
+    ' float gu=smoothstep(.5,.75,N(q*.13+vec2(t*.2,t*.08))),sk=smoothstep(.62,.72,N(vec2(u*.07-t*.03,v*.2)+31.)),pt=N(q*.06+vec2(-t*.03,0.)+60.);',
+    ' dH=(dH-fr*.35)+fr*.35*(1.+gu*2.2)*(1.-sk*.8);',
+    ' float dv=pow(1.-sl,1.4);vec3 c=mix(vec3(14.,44.,70.),vec3(18.,60.,70.),pt)+vec3(30.,72.,58.)*(1.-dv);c*=(.82+(pt-.5)*.3)*(1.-gu*.14)+dH*2.4+H*.3;c+=vec3(26.,34.,38.)*sk;',
+    ' c=mix(c,vec3(220.,228.,226.),smoothstep(.95,1.05,H/1.2)*smoothstep(.6,.8,N(q*.3+vec2(t*.4,0.)))*.35);',
+    ' float fac=clamp(dH*2.6+.15,0.,1.);c+=vec3(60.,78.,88.)*smoothstep(.55,1.,fac)*.5;',
+    ' float g=N(vec2(u*1.6-t*4.,v*1.6+t*3.))*N(vec2(u*1.1+t*2.+50.,v*1.1-t*2.5));float path=smoothstep(.5,0.,abs((u-v*.35)/220.-.45));c+=vec3(230.,232.,220.)*smoothstep(.4,.5,g)*smoothstep(.3,.9,fac)*(.35+path);c+=vec3(18.,22.,20.)*path*smoothstep(.4,.9,fac);',
+    ' float cs=(X(vec2(u*.55+t*2.2,v*.55+t*1.3))*.6+X(vec2(u*.8-t*1.8+30.,v*.8+t*2.))*.4)*smoothstep(.45,.95,sl)*.8;c+=vec3(55.,70.,60.)*cs;',
+    ' float fl=sl+(N(vec2(u*.5,v*.5+t*.3))-.5)*.12,lap=.9+.045*sin(t*.9+u*.02),fm=smoothstep(.035,0.,abs(fl-lap))*smoothstep(.3,.55,N(vec2(u*.9-t*.4,v*.9)));',
+    ' fm=max(fm,smoothstep(.96,1.,sl)*.8);return mix(c,vec3(236.,240.,236.),fm);}',
+    'float RH(vec2 q,float t){q+=vec2(N(q*.13+3.)-.5,N(q*.13+40.)-.5)*55.;float a=q.x*.04+q.y*.075-t*.9,b=-q.x*.05+q.y*.035-t*.6;float s1=1.-abs(sin(a*.5)),s2=(sin(b)+1.)*.5;float seg=.4+.8*N(vec2(q.x*.12-q.y*.06,q.y*.08)+vec2(t*.15,0.));return pow(s1,1.7)*.62*seg+s2*.14+N(q*.2+vec2(-t*.3,t*.2))*.2;}',
+    'vec3 rough(float u,float v,float sl,float t){',
+    ' vec2 q=vec2(u,v);float H=RH(q,t),hx=RH(q+vec2(2.,0.),t)-RH(q-vec2(2.,0.),t),hy=RH(q+vec2(0.,2.),t)-RH(q-vec2(0.,2.),t);',
+    ' float ch=N(q*.9+vec2(t*.8,-t*.5))-N(q*.9+vec2(t*.8+.7,-t*.5-.7)),dH=(-hx*.6+hy*.8)*4.+ch*.25;',
+    ' float dv=pow(1.-sl,1.2);vec3 c=mix(vec3(20.,36.,44.),vec3(30.,58.,64.),1.-dv);c*=.7+dH*1.8+H*.7;c+=vec3(40.,52.,54.)*smoothstep(.2,.7,dH)*.6;',
+    ' float set=smoothstep(.42,.62,N(q*.11+vec2(-t*.12,t*.06))),crest=smoothstep(.44,.6,H)*smoothstep(-.02,.06,-hy*.8+hx*.3);',
+    ' float lace=X(q*.9+vec2(t*.6,-t*.4)),lace2=X(q*1.6+vec2(-t*.3,t*.5)+20.);',
+    ' float cap=crest*(.3+.7*set)*smoothstep(.2,.7,lace+lace2*.6+N(q*.6)*.5);',
+    ' float trail=smoothstep(.45,.75,H)*(1.-crest)*set*smoothstep(.35,.8,lace)*.35;',
+    ' float surf=smoothstep(.7,.98,sin(sl*11.-t*1.2))*smoothstep(.45,.85,sl)*smoothstep(.2,.7,lace+lace2*.5)*.75;',
+    ' float fm=clamp(max(max(cap*.9,trail),max(surf,smoothstep(.95,1.,sl)*.7)),0.,1.);return mix(c,vec3(214.,222.,220.),fm);}',
+    'vec3 clr(float u,float v,float sl,float t){',
+    ' float dp=1.-sl,ra=sin(u*.05+v*.09+t*1.3+N(vec2(u*.3,v*.3))*5.),rb=sin(-u*.08+v*.06+t*1.1),bu=u+(ra*.6+rb*.4)*(1.5+dp*3.),bv=v+(rb*.6-ra*.3)*(1.5+dp*3.);',
+    ' float rip=sin(bv*.32+bu*.08+N(vec2(bu*.25,bv*.25))*6.),sand=.92+.08*rip+(N(vec2(bu*1.5,bv*1.5))-.5)*.14;vec3 bd=vec3(196.,176.,124.)*sand;',
+    ' float wd=smoothstep(.5,.72,N(vec2(bu*.45+9.,bv*.45+4.)))*smoothstep(.2,.6,dp);bd=mix(bd,vec3(58.,84.,52.),wd*.8);',
+    ' float pb=smoothstep(.62,.7,N(vec2(bu*5.,bv*5.))*N(vec2(bu*.7+3.,bv*.7)))*.6;bd*=vec3(1.-pb*.35,1.-pb*.35,1.-pb*.3);',
+    ' float cs=X(vec2(bu*.6+t*1.7,bv*.6+t*.9))*.6+X(vec2(bu*.85-t*1.3+40.,bv*.85+t*1.6))*.5;',
+    ' vec3 c=mix(bd*vec3(.86,.97,.98),vec3(26.,124.,138.),.2+.62*dp);c+=vec3(110.,125.,105.)*cs*cs*(1.-dp*.55);',
+    ' float s2=ra*.6+rb*.4;c+=vec3(90.,110.,120.)*smoothstep(.75,1.,s2)*(.12+.25*dp);',
+    ' c+=vec3(220.,225.,215.)*smoothstep(.55,.6,N(vec2(u*9.-t*3.,v*9.+t*2.))*N(vec2(u*6.4+t*2.4+70.,v*6.4)))*smoothstep(.6,1.,s2);',
+    ' float lap=.93+.03*sin(t*1.1+v*.03),fm=smoothstep(.02,0.,abs(sl-lap))*smoothstep(.35,.6,N(vec2(u*1.2,v*1.2-t*.3)))*.8;return mix(c,vec3(238.,242.,236.),fm);}',
+    'void main(){vec2 fc=vec2(gl_FragCoord.x,uS.y-gl_FragCoord.y);vec4 inf=texture2D(uI,fc/uS);',
+    ' if(inf.a<.004){gl_FragColor=vec4(0.);return;}',
+    ' vec2 gp=(fc-uO)/uK;float u=gp.x,v=gp.y/.58,code=floor(inf.b*5.+.5),side=code>2.5?1.:0.,lk=code-3.*side,sh=inf.r;vec3 c;',
+    ' if(side>.5){c=lk<.5?vec3(16.,44.,66.):lk<1.5?vec3(14.,28.,38.):vec3(24.,104.,116.);c*=.9-.12*inf.g;sh=.9;}',
+    ' else if(lk<.5)c=deep(u,v,inf.g,uTm);else if(lk<1.5)c=rough(u,v,inf.g,uTm);else c=clr(u,v,inf.g,uTm);',
+    ' vec3 o=clamp(c/255.,0.,1.)*(.35+.65*sh);gl_FragColor=vec4(o*inf.a,inf.a);}'].join('\n');
+
+  // waterOverlay makes the WebGL canvas that lays moving water over the art
+  // canvas, or null where WebGL is missing or fails, in which case the tile's
+  // own still water simply shows. setInfo takes the map-sized water info
+  // canvas (upload it only when the art changes), setView anchors the
+  // patterns to the map, draw paints one frame at time t (seconds).
+  function waterOverlay(){
+    var cv=document.createElement('canvas'),gl=null,ok=true,ready=false;
+    try{gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:true})}catch(e){gl=null}
+    if(!gl)return null;
+    function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+    var pr=gl.createProgram(),U={},tI,tN,tT;
+    try{
+      gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
+      gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,WATER_FS));
+      gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error('link');
+      gl.useProgram(pr);
+      var vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+      var pl=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(pl);gl.vertexAttribPointer(pl,2,gl.FLOAT,false,0,0);
+      var T=waterTextures();
+      var mk=function(data,rep,lin){var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+        if(data)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,WATER_TEX,WATER_TEX,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        var wr=rep?gl.REPEAT:gl.CLAMP_TO_EDGE,f=lin?gl.LINEAR:gl.NEAREST;
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wr);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wr);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,f);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,f);return t};
+      gl.activeTexture(gl.TEXTURE0);tI=mk(null,false,false);
+      gl.activeTexture(gl.TEXTURE1);tN=mk(T.nz,true,true);
+      gl.activeTexture(gl.TEXTURE2);tT=mk(T.tx,true,true);
+      ['uI','uN','uT','uS','uO','uK','uTm'].forEach(function(k){U[k]=gl.getUniformLocation(pr,k)});
+      gl.uniform1i(U.uI,0);gl.uniform1i(U.uN,1);gl.uniform1i(U.uT,2);
+    }catch(e){return null}
+    cv.addEventListener('webglcontextlost',function(e){e.preventDefault();ok=false;ready=false});
+    var view={ox:0,oy:0,k:1};
+    return {
+      canvas:cv,
+      alive:function(){return ok},
+      // setInfo returns false when the picture is too large for this GPU or the context is gone.
+      setInfo:function(src,W,H){
+        if(!ok||!(W>0&&H>0)||W>gl.getParameter(gl.MAX_TEXTURE_SIZE)||H>gl.getParameter(gl.MAX_TEXTURE_SIZE)){ready=false;return false}
+        if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+        gl.viewport(0,0,W,H);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tI);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+        ready=gl.getError()===gl.NO_ERROR;return ready},
+      // setView says where the map's origin falls on the canvas (ox, oy, in canvas pixels) and how many canvas pixels one design pixel is.
+      setView:function(ox,oy,k){view.ox=ox;view.oy=oy;view.k=k},
+      draw:function(t){
+        if(!ok||!ready)return false;
+        gl.uniform2f(U.uS,cv.width,cv.height);gl.uniform2f(U.uO,view.ox,view.oy);gl.uniform1f(U.uK,view.k);gl.uniform1f(U.uTm,t);
+        gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);return true},
+      destroy:function(){ok=false;ready=false;try{gl.deleteTexture(tI);gl.deleteTexture(tN);gl.deleteTexture(tT);gl.deleteProgram(pr);var x=gl.getExtension('WEBGL_lose_context');if(x)x.loseContext()}catch(e){}cv.width=cv.height=1}
+    }}
+
   var api = {
     TER_COLOR: TER_COLOR, PIECES: PIECES, PFOLD: PFOLD, DETAILED_VARIANTS: DETAILED_VARIANTS, TILE_R: TILE_R, DESIGN_RQ: DESIGN_RQ,
     pieceOf: pieceOf, folderOf: folderOf, terrainHasPieces: terrainHasPieces, detailedVariant: detailedVariant, detailedSeed: detailedSeed,
     zoomBucket: zoomBucket, TileCache: TileCache, JobQueue: JobQueue, hexPath: hexPath,
-    detailedDefs: detailedDefs, detailedArt: detailedArt, iso3: iso3, iso3Model: iso3Model, iso3ModelJob: iso3ModelJob
+    detailedDefs: detailedDefs, detailedArt: detailedArt, iso3: iso3, iso3Model: iso3Model, iso3ModelJob: iso3ModelJob,
+    waterLookOf: waterLookOf, waterOverlay: waterOverlay, WATER_DESIGN_R: WATER_DESIGN_R
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ChronicleHexArt = api;

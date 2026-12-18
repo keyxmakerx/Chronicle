@@ -601,6 +601,59 @@ test('every terrain with pieces has twelve Mix pieces plus its hand-picked ones,
   assert.equal(A.folderOf('road', 1), -1);
 });
 
+test('the water rests after eight quiet seconds, off the map, on a hidden tab, or where it holds still', () => {
+  const o = { still: false, hidden: false, left: false, now: 1000, lastInput: 1000 };
+  assert.equal(H.waterIdle(o), false);
+  assert.equal(H.waterIdle({ ...o, now: 1000 + H.WATER_IDLE_MS }), false);
+  assert.equal(H.waterIdle({ ...o, now: 1001 + H.WATER_IDLE_MS }), true, 'quiet for too long');
+  assert.equal(H.waterIdle({ ...o, left: true }), true, 'the pointer left the map');
+  assert.equal(H.waterIdle({ ...o, hidden: true }), true, 'a hidden tab');
+  assert.equal(H.waterIdle({ ...o, still: true }), true, 'reduced motion or a touch screen');
+  assert.equal(H.WATER_IDLE_MS, 8000);
+  assert.ok(H.WATER_EASE_MS * 3 <= 2200, 'it is still in about two seconds');
+  assert.ok(1000 / H.WATER_FRAME_MS <= 31, 'no more than about thirty frames a second');
+});
+
+test('each tile gets the water that fits it: deep sea and big lakes, rough where flagged, clear where shallow', () => {
+  const look = (t, v) => A.waterLookOf(t, v);
+  const DEEP = 0, ROUGH = 1, CLEAR = 2;
+  assert.equal(look('water', 0), DEEP, 'open water');
+  assert.equal(look('water', 1), DEEP, 'a calm lake');
+  assert.equal(look('water', 2), ROUGH, 'a rough sea');
+  assert.equal(look('water', 3), CLEAR, 'shallows show their bed');
+  assert.equal(look('water', 4), CLEAR, 'a reef');
+  assert.equal(look('water', 8), ROUGH, 'a whirlpool');
+  assert.equal(look('deep', 0), DEEP);
+  assert.equal(look('deep', 1), ROUGH, 'swells');
+  assert.equal(look('deep', 9), ROUGH, 'a stormy sea');
+  assert.equal(look('deep', 10), ROUGH);
+  assert.equal(look('plains', 14), DEEP, 'the lakeside village pond is a big lake');
+  assert.equal(look('cavern', 3), DEEP, 'the underground lake');
+  assert.equal(look('plains', 7), CLEAR, 'a small pond');
+  assert.equal(look('plains', 12), CLEAR, 'a river');
+  assert.equal(look('coast', 0), CLEAR, 'a beach');
+  assert.equal(look('coast', 7), CLEAR, 'a lagoon');
+  assert.equal(look('jungle', 4), CLEAR, 'a jungle river');
+  assert.equal(look('swamp', 0), -1, 'swamp water stays murky and still');
+  for (const t of Object.keys(A.PIECES)) for (let v = 0; v < A.PIECES[t].length; v++) {
+    const l = look(t, v);
+    assert.ok(l === -1 || l === DEEP || l === ROUGH || l === CLEAR, t + v + ': ' + l);
+  }
+});
+
+test('the overlay takes the picture once per redraw and draws only frames after', () => {
+  const src = readFileSync(path.join(jsDir, 'map_hexes.js'), 'utf8');
+  assert.equal(src.split('waterOv.setInfo(').length - 1, 1, 'one place uploads the info');
+  assert.match(src, /function waterUpload\(\)/);
+  const swap = src.match(/function waterSwap\([^)]*\) \{([\s\S]*?)\n    \}/);
+  assert.ok(swap && /waterUpload\(\)/.test(swap[1]), 'a redraw that became the art uploads its info');
+  const frame = src.match(/function waterFrame\(now\) \{([\s\S]*?)\n    \}/);
+  assert.ok(frame && !/setInfo|waterUpload/.test(frame[1]), 'a frame never uploads');
+  assert.match(src, /document\.addEventListener\('visibilitychange', waterVisibility\)/);
+  assert.match(src, /document\.removeEventListener\('visibilitychange', waterVisibility\)/, 'torn down with the map');
+  assert.match(src, /waterDrop\(\);\s*infoCv = infoBack = null;/);
+});
+
 test('zoomBucket steps by half powers of two inside its bounds', () => {
   const cases = [[0, 12], [-3, 12], [NaN, 12], [5, 12], [16, 16], [17, 22.63], [23, 32], [33, 45.25], [64, 64], [500, 64]];
   for (const [px, want] of cases) assert.equal(A.zoomBucket(px, 12, 64), want, String(px));
@@ -1008,7 +1061,8 @@ test('removing the art canvas cancels a redraw and the swap tolerates a missing 
   const drop = src.match(/function dropArtCanvas\(\) \{([\s\S]*?)\n    \}/);
   assert.ok(drop, 'dropArtCanvas not found');
   assert.match(drop[1], /cancelPass\(\)/);
-  assert.match(src, /artPass\.done = function \(\) \{\s*if \(direct \|\| !artCv \|\| !artBack\) return;/);
+  assert.match(src, /ps\.done = function \(\) \{\s*if \(direct\) \{[^}]*\}\s*if \(!artCv \|\| !artBack\) return;/);
+  assert.match(drop[1], /waterHide\(\)/, 'the water overlay goes with the art canvas');
 });
 
 test('the Size steps run from big hexes to small, each a valid grid size that reads back as its count', () => {
