@@ -273,7 +273,6 @@
   color: var(--kit-acc) !important;
   border-bottom: 1px solid var(--k-hair);
 }
-[data-cz-page="annals"][data-cz-kit="ornate"] .cb-head > i { color: var(--k-gilt); }
 [data-cz-page="annals"][data-cz-kit="ornate"] :is(.cb-section-h, .cb-group) {
   font-family: var(--kit-hf, inherit);
   font-style: italic; font-weight: 500; font-size: 1rem;

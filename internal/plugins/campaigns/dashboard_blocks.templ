@@ -1126,7 +1126,7 @@ templ dashActivityFeed(cc *CampaignContext, config map[string]any) {
 	<div data-dm-only>
 		<div class="flex items-center justify-between mb-3">
 			<h2 class="cb-head text-sm font-semibold text-fg-secondary uppercase tracking-wider">
-				<i class="fa-solid fa-clock-rotate-left mr-1.5"></i>Recent Activity
+				<i class="fa-solid fa-clock-rotate-left mr-1.5"></i>Recent activity
 			</h2>
 			<a
 				href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/activity", cc.Campaign.ID)) }

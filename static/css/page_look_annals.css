@@ -82,7 +82,7 @@
   padding-bottom: 6px;
   border-bottom: var(--shape-rule, 1px) solid var(--annals-line);
 }
-[data-cz-page="annals"] .cb-head > i { color: var(--annals-acc); font-size: 0.8em; }
+[data-cz-page="annals"] .cb-head > i { color: inherit; font-size: 0.8em; }
 
 /* Counts become a quiet pill beside their heading. */
 [data-cz-page="annals"] .cb-count {
