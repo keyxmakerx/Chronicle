@@ -271,6 +271,7 @@ func (s *stashService) markMaps(ctx context.Context, campaignID string, held []H
 			continue
 		}
 		held[i].IsMap = true
+		held[i].MapID = ref.HandoutMapID
 		maps[ref.HandoutMapID] = true
 	}
 	return maps
