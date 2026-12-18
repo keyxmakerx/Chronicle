@@ -55,7 +55,7 @@ func TestMarkCrits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			markCrits(tt.rules, tt.dice, tt.groups)
+			markCrits(tt.rules, tt.dice, tt.groups, nil)
 			if got := crits(tt.dice); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("crits = %q, want %q", got, tt.want)
 			}
@@ -65,7 +65,7 @@ func TestMarkCrits(t *testing.T) {
 
 func TestMarkCritsOverwritesClientClaims(t *testing.T) {
 	dice := []Die{{Sides: 20, Value: 7, Crit: CritSucc}}
-	markCrits(systems.DefaultCritRules(), dice, runGroups(dice))
+	markCrits(systems.DefaultCritRules(), dice, runGroups(dice), nil)
 	if dice[0].Crit != "" {
 		t.Fatalf("a client's crit survived: %q", dice[0].Crit)
 	}
@@ -152,12 +152,84 @@ const powerRollWire = `[{"sides":10,"value":9,"crit":"succ"},{"sides":10,"value"
 
 func TestPowerRollCritWire(t *testing.T) {
 	dice := d([2]int{10, 9}, [2]int{10, 10})
-	markCrits(drawSteelCrits, dice, [][2]int{{0, 2}})
+	markCrits(drawSteelCrits, dice, [][2]int{{0, 2}}, nil)
 	got, err := json.Marshal(dice)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got) != powerRollWire {
 		t.Fatalf("wire = %s, want %s", got, powerRollWire)
+	}
+}
+
+func TestMarkCritsWhen(t *testing.T) {
+	gated := []systems.CritRule{{Dice: "2d10", Judge: systems.JudgeTotal, Succ: []int{19, 20}, When: "main-action"}}
+	ungated := []systems.CritRule{{Dice: "2d10", Judge: systems.JudgeTotal, Succ: []int{19, 20}}}
+	fallThrough := []systems.CritRule{
+		{Dice: "2d10", Judge: systems.JudgeTotal, Succ: []int{19, 20}, When: "main-action"},
+		{Dice: "2d10", Judge: systems.JudgeTotal, Fail: []int{2}},
+	}
+	tests := []struct {
+		name  string
+		rules []systems.CritRule
+		pair  [2]int
+		tags  []string
+		want  []string
+	}{
+		{"gated crits with its tag", gated, [2]int{10, 9}, []string{"main-action"}, []string{"succ", "succ"}},
+		{"gated crits with its tag among others", gated, [2]int{10, 10}, []string{"x", "main-action"}, []string{"succ", "succ"}},
+		{"gated does not crit untagged", gated, [2]int{10, 10}, nil, []string{"", ""}},
+		{"gated does not crit another tag", gated, [2]int{10, 10}, []string{"maneuver"}, []string{"", ""}},
+		{"ungated ignores tags", ungated, [2]int{10, 9}, nil, []string{"succ", "succ"}},
+		{"ungated with tags is the same", ungated, [2]int{10, 9}, []string{"main-action"}, []string{"succ", "succ"}},
+		{"untagged falls through to the next rule", fallThrough, [2]int{1, 1}, nil, []string{"fail", "fail"}},
+		{"tagged non-crit total is not a crit", gated, [2]int{10, 8}, []string{"main-action"}, []string{"", ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dice := d([2]int{10, tt.pair[0]}, [2]int{10, tt.pair[1]})
+			markCrits(tt.rules, dice, [][2]int{{0, 2}}, tt.tags)
+			if got := crits(dice); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("crits = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCleanCritTags(t *testing.T) {
+	tests := []struct {
+		name    string
+		tags    []string
+		wantErr bool
+	}{
+		{"none", nil, false},
+		{"one", []string{"main-action"}, false},
+		{"four", []string{"a", "b", "c", "d"}, false},
+		{"five", []string{"a", "b", "c", "d", "e"}, true},
+		{"upper case", []string{"Main"}, true},
+		{"empty", []string{""}, true},
+		{"space", []string{"main action"}, true},
+		{"leading digit", []string{"1a"}, true},
+		{"too long", []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := cleanCritTags(tt.tags)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestBentRollTags(t *testing.T) {
+	gated := []systems.CritRule{{Dice: "2d10", Judge: systems.JudgeTotal, Succ: []int{19, 20}, When: "main-action"}}
+	crit := []Die{{Sides: 10, Value: 10, Crit: CritSucc}, {Sides: 10, Value: 10, Crit: CritSucc}}
+	plain := []Die{{Sides: 10, Value: 3}, {Sides: 10, Value: 4}}
+	if got := bentRollTags(gated, crit); !reflect.DeepEqual(got, []string{"main-action"}) {
+		t.Fatalf("crit roll tags = %v", got)
+	}
+	if got := bentRollTags(gated, plain); len(got) != 0 {
+		t.Fatalf("plain roll tags = %v", got)
 	}
 }

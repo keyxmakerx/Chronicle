@@ -64,7 +64,10 @@ func runGroups(dice []Die) [][2]int {
 // dice carried, because a crit that came from a client is a claim, not a fact.
 // The first rule that applies to a die decides it, even when its faces don't
 // include the value, so an earlier rule can switch off a later, broader one.
-func markCrits(rules []systems.CritRule, dice []Die, groups [][2]int) {
+//
+// tags are the crit tags the roller declared for this roll; a rule with a When
+// only applies when its When is among them.
+func markCrits(rules []systems.CritRule, dice []Die, groups [][2]int, tags []string) {
 	for i := range dice {
 		dice[i].Crit = ""
 	}
@@ -75,7 +78,7 @@ func markCrits(rules []systems.CritRule, dice []Die, groups [][2]int) {
 		group := dice[g[0]:g[1]]
 		for i := range group {
 			for _, r := range rules {
-				verdict, applies := judge(r, group, i)
+				verdict, applies := judge(r, group, i, tags)
 				if applies {
 					group[i].Crit = verdict
 					break
@@ -86,7 +89,10 @@ func markCrits(rules []systems.CritRule, dice []Die, groups [][2]int) {
 }
 
 // judge reports whether rule r covers die i of group and, if so, its crit.
-func judge(r systems.CritRule, group []Die, i int) (verdict string, applies bool) {
+func judge(r systems.CritRule, group []Die, i int, tags []string) (verdict string, applies bool) {
+	if r.When != "" && !containsStr(tags, r.When) {
+		return "", false
+	}
 	count, sides, _, ok := systems.ParseCritDice(r.Dice)
 	if !ok || group[i].Sides != sides {
 		return "", false
@@ -120,4 +126,50 @@ func containsInt(list []int, v int) bool {
 		}
 	}
 	return false
+}
+
+func containsStr(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// MaxCritTags bounds the crit tags one roll request may carry.
+const MaxCritTags = 4
+
+// cleanCritTags checks the tags a client sent with a roll.
+func cleanCritTags(tags []string) ([]string, error) {
+	if len(tags) > MaxCritTags {
+		return nil, errInvalid("critTags takes at most 4 tags")
+	}
+	for _, t := range tags {
+		if !systems.ValidCritTag(t) {
+			return nil, errInvalid("each critTag must be lowercase letters, digits and dashes, starting with a letter")
+		}
+	}
+	return tags, nil
+}
+
+// bentRollTags are the tags a bent roll was judged with. Tags are not stored,
+// but a rule gated by When can only have marked a die if its tag was sent, so
+// a roll whose dice carry a crit was judged with every gate and one without
+// was judged as untagged. A tagged roll with no crit that a reroll turns into
+// one is therefore not marked.
+func bentRollTags(rules []systems.CritRule, dice []Die) []string {
+	var tags []string
+	for _, d := range dice {
+		if d.Crit == "" {
+			continue
+		}
+		for _, r := range rules {
+			if r.When != "" && !containsStr(tags, r.When) {
+				tags = append(tags, r.When)
+			}
+		}
+		break
+	}
+	return tags
 }

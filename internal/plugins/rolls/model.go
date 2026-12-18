@@ -192,6 +192,9 @@ type TableInput struct {
 	Label       string `json:"label"`
 	Mode        string `json:"mode"`
 	CharacterID string `json:"characterId"`
+	// CritTags says what kind of roll this is, for a system whose crits only
+	// count for some (a rule with a When). At most four short lowercase tags.
+	CritTags []string `json:"critTags,omitempty"`
 }
 
 // CharacterIDMax bounds a character id from a client; entity ids are UUIDs.
