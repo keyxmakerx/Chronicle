@@ -1313,6 +1313,8 @@
       var c = inPlace ? (infoCv = infoCv || document.createElement('canvas')) : (infoBack = infoBack || document.createElement('canvas'));
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
       var x = c.getContext('2d');
+      // Blending would mix two tiles' look codes at their seam.
+      x.imageSmoothingEnabled = false;
       x.setTransform(1, 0, 0, 1, 0, 0);
       x.globalCompositeOperation = 'source-over';
       x.clearRect(0, 0, W, H);
@@ -1344,6 +1346,15 @@
       return true;
     }
 
+    // waterLost drops a lost WebGL context and tries a fresh one a little
+    // later, so one lost context (a driver reset, a busy GPU) does not end the
+    // water for the session. Meanwhile the tile's still water shows.
+    function waterLost() {
+      waterOff = true;
+      waterDrop();
+      setTimeout(function () { if (destroyed) return; waterOff = false; waterUpload(); }, 5000);
+    }
+
     // waterPlace lays the overlay over the art canvas with the art's own box.
     function waterPlace(f) {
       var c = waterOv.canvas;
@@ -1360,10 +1371,10 @@
     function waterUpload() {
       if (!waterWet || !infoCv || !artView || !waterEnsure()) return;
       if (!waterShown) waterPlace(artView);
-      if (!waterOv.alive()) { waterOff = true; waterDrop(); return; }
+      if (!waterOv.alive()) { waterLost(); return; }
       if (!waterOv.setInfo(infoCv, infoCv.width, infoCv.height)) {
         // Too large for this GPU: the still water shows.
-        if (!waterOv.alive()) { waterOff = true; waterDrop(); } else waterHide();
+        if (!waterOv.alive()) { waterLost(); } else waterHide();
         return;
       }
       waterOv.setView(artView.ox, artView.oy, artView.s * geo.r / HA.WATER_DESIGN_R);
@@ -1387,7 +1398,7 @@
     // waterPaint draws a frame now, and keeps drawing while there is motion.
     function waterPaint() {
       if (!waterOv || !waterShown) return;
-      if (!waterOv.draw(waterT)) { if (!waterOv.alive()) { waterOff = true; waterDrop(); } return; }
+      if (!waterOv.draw(waterT)) { if (!waterOv.alive()) { waterLost(); } return; }
       waterKick();
     }
 
@@ -1578,6 +1589,7 @@
       var wx2 = null;
       if (mode === 'real' && infoCv && infoCv.width === artCv.width && infoCv.height === artCv.height) {
         wx2 = infoCv.getContext('2d');
+        wx2.imageSmoothingEnabled = false;
         wx2.save();
         wx2.beginPath();
         wx2.rect(x0, y0, x1 - x0, y1 - y0);
