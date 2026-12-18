@@ -54,6 +54,8 @@ registerSet({
     g.fillStyle = g.strokeStyle = '#6a6a6a'; paintNumeral(g, lay, lay.style, w * 1.2); g.restore();
   },
   relief: 0.9,
+  // Basic draws the stone as blended glass, which would leave it a dim, smoky film: thicker there.
+  physical: function (c, q) { return q.detail === 'basic' ? { opacity: 2.4, envMapIntensity: 1.4 } : {}; },
   rim: function (c) { return { col: hexA(mix(c.tint, '#000000', 0.35), 0.26), rough: 0.02, metal: 0 }; },
   cover: function () { return 0.5; }
 });

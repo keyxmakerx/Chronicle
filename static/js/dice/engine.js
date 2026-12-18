@@ -896,7 +896,14 @@ var ENV = null;
 function environment(T, renderer) {
   if (ENV && ENV.renderer === renderer) return ENV;
   var sc = studioScene(T), pm = new T.PMREMGenerator(renderer), pmrem = pm.fromScene(sc, 0.03).texture;
-  var rt = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }), cc = new T.CubeCamera(0.1, 100, rt);
+  // What stones see inside themselves: the same room plus thin strip lights round the walls, sharp and
+  // bright against the dark, which a cut stone breaks into its mosaic of light and dark facets. Kept out
+  // of the blurred lighting, where they would only brighten every die.
+  [[0, 6, -30, 0.9, 26, 4], [26, 4, 14, 0.9, 22, 3.6], [-24, 14, 18, 0.7, 18, 3.2], [12, 26, -14, 0.6, 14, 2.6], [-28, -2, -8, 0.6, 20, 2.2]].forEach(function (b) {
+    var m = new T.Mesh(new T.PlaneGeometry(b[3], b[4]), new T.MeshBasicMaterial({ color: new T.Color(b[5], b[5], b[5] * 0.98), side: T.DoubleSide }));
+    m.position.set(b[0], b[1], b[2]); m.lookAt(0, 0, 0); m.rotateZ(b[0] * 0.05); sc.add(m);
+  });
+  var rt = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), cc = new T.CubeCamera(0.1, 100, rt);
   cc.update(renderer, sc);
   pm.dispose(); sc.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
   ENV = { renderer: renderer, pmrem: pmrem, cube: rt.texture, rt: rt };
@@ -1233,12 +1240,21 @@ function pageFloor() {
 var CRY_VS = 'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;\n';
 var CRY_FS = [
   'uniform sampler2D uCr; uniform int uCrP; uniform int uCrF; uniform samplerCube uCrEnv;',
-  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform mat4 modelMatrix;',
+  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform vec3 uCrTint; uniform float uCrR; uniform mat4 modelMatrix;',
   'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;',
   'vec3 crW( vec3 d ) { return normalize( mat3( modelMatrix ) * d ); }',
-  'vec3 crEnv( vec3 w ) {',
+  // A ray leaving downward meets the table under the die: the page's colour, darkened in the die's own
+  // shadow, with the bright caustic a clear stone focuses into the middle of that shadow.
+  'vec3 crEnv( vec3 P, vec3 w ) {',
   '  vec3 e = textureCube( uCrEnv, w ).rgb;',
-  '  return mix( e, uCrFloor, smoothstep( 0.0, -0.45, w.y ) );',
+  '  float down = smoothstep( 0.0, -0.45, w.y );',
+  '  if ( down <= 0.0 ) return e;',
+  '  vec3 ctr = modelMatrix[ 3 ].xyz, Pw = ( modelMatrix * vec4( P, 1.0 ) ).xyz;',
+  '  vec3 hit = Pw + w * ( ( ctr.y - uCrR * 0.85 - Pw.y ) / min( w.y, -0.05 ) );',
+  '  float d = length( hit.xz - ( ctr.xz - uCrKey.xz * uCrR * 0.7 ) );',
+  '  float sh = 1.0 - smoothstep( 0.5 * uCrR, 1.3 * uCrR, d ), caus = exp( -pow( d / ( 0.38 * uCrR ), 2.0 ) );',
+  '  vec3 fl = uCrFloor * ( 1.0 - 0.72 * sh ) + uCrTint * caus * 1.8;',
+  '  return mix( e, fl, down );',
   '}',
   'float crInkAt( int j, vec3 P ) {',
   '  if ( j >= uCrF ) return 0.0;',
@@ -1267,13 +1283,13 @@ var CRY_FS = [
   '    if ( dot( o, o ) > 0.5 ) {',
   '      float F = f0 + ( 1.0 - f0 ) * pow( 1.0 - clamp( dot( o, n ), 0.0, 1.0 ), 5.0 );',
   '      vec3 ow = crW( o );',
-  '      col += w * att * ( 1.0 - F ) * ( crEnv( ow ) + pow( max( dot( ow, uCrKey ), 0.0 ), 400.0 ) * 18.0 );',
+  '      col += w * att * ( 1.0 - F ) * ( crEnv( P, ow ) + pow( max( dot( ow, uCrKey ), 0.0 ), 400.0 ) * 18.0 );',
   '      w *= F;',
   '    }',
   '    dir = reflect( dir, n ); P -= n * 1e-4;',
   '  }',
   // Whatever is still bouncing when the count runs out takes the room's average light.
-  '  col += w * att * crEnv( crW( dir ) ) * 0.6;',
+  '  col += w * att * crEnv( P, crW( dir ) ) * 0.6;',
   '  return col;',
   '}'
 ].join('\n');
@@ -1282,6 +1298,7 @@ function crystalHook(s) {
   s.uniforms.uCr = { value: cr.data.tex }; s.uniforms.uCrP = { value: cr.data.count }; s.uniforms.uCrF = { value: cr.data.faces };
   s.uniforms.uCrEnv = { value: cr.env }; s.uniforms.uCrAbs = { value: cr.abs }; s.uniforms.uCrIor = { value: cr.ior };
   s.uniforms.uCrKey = GEMKEY; s.uniforms.uCrFloor = { value: cr.floor }; s.uniforms.uCrInk = { value: cr.ink };
+  s.uniforms.uCrTint = { value: cr.tint }; s.uniforms.uCrR = { value: cr.size };
   s.defines = Object.assign(s.defines || {}, { CR_BOUNCES: cr.bounces });
   if (cr.fire) s.defines.CR_FIRE = '';
   s.vertexShader = CRY_VS + s.vertexShader.replace('#include <begin_vertex>',
@@ -1433,7 +1450,7 @@ function makeDie(T, C, sides, size, kind, c, style, cv, q) {
     var tc = new T.Color(c.tint || c.base.grad[1]), across = size * 2.4;
     mat.userData.cr = { data: crystalData(T, sd, atl, size), env: q.env ? q.env.cube : null, ior: K.ior || 1.6, bounces: 4, fire: q.gems !== false,
       abs: new T.Vector3(-Math.log(Math.max(tc.r, 0.02)) / across, -Math.log(Math.max(tc.g, 0.02)) / across, -Math.log(Math.max(tc.b, 0.02)) / across),
-      floor: new T.Color(mix(pageFloor(), '#ffffff', 0.4)), ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
+      floor: new T.Color(mix(pageFloor(), '#ffffff', 0.4)), tint: tc, size: size, ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
   }
   // Solid dice take shadows on themselves too: the gems and a raised number shade the faces under them.
   var main = new T.Mesh(body.geo, mat); main.castShadow = true; main.receiveShadow = K.key !== 'confetti'; main.layers.enable(1); parts.push(main);
