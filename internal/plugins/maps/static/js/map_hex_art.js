@@ -753,6 +753,8 @@
       if(mt2===3){/* Water up close: small crossing wavelets on top of the swell, so the surface is crisp rather than a soft blur, and the sun breaks on it as glints. */
         var wf=function(u,v){var wp2=warp(u*4,v*4,405,6);return ridged(wp2[0]/3.2,wp2[1]/1.3,3,406)*.7+fbm(u*1.3,v*3.1,2,407)*.3},we=.12,w0=wf(Xs2,Ys2),wdx=(wf(Xs2+we,Ys2)-w0)/we,wdy=(wf(Xs2,Ys2+we)-w0)/we,wam=.09*wamp*(G.calm?.45:1)*(gb==='swamp'||gb==='swampwater'||gb==='peat'?.3:1);
         gx=gx*.6+wdx*wam;gy=gy*.6+wdy*wam;c0*=.9+.18*w0;c1*=.92+.16*w0;c2*=.94+.12*w0;}
+      /* Wind ripples are too fine for the height map, so sand gets them as a tilt of the surface: patchy, wandering, and gone on the steep slip faces. */
+      if(mt2===12){var rn=vnoise(Xs2/7,Ys2/7,37),ra=sstep(.42,.12,Math.abs(gx)+Math.abs(gy))*(.12+.88*sstep(.3,.62,rn))*.17,rp=Math.cos((Xs2*.9+Ys2*.44)*3.9+rn*9);gx+=rp*ra*.9;gy+=rp*ra*.44}
       var nl=1/Math.sqrt(gx*gx+gy*gy+1),nx=-gx*nl,ny=-gy*nl,nz=nl,dif=Math.max(0,nx*SUN[0]+ny*SUN[1]+nz*SUN[2]);
       /* Soft cast shadow: march toward the sun and keep the closest miss. */
       var lit=1,z=hc+.3,sx=i,sy=j;for(var st=1;st<90&&lit>0;st++){sx+=sdx*1.5;sy+=sdy*1.5;z+=sdz*1.5;if(z>maxH)break;var si=Math.round(sx),sj=Math.round(sy);if(si<0||sj<0||si>=gw||sj>=gh)break;var hs=HP[sj*gw+si];if(!IN[sj*gw+si])continue;if(hs>z&&FT[(sj*gw+si)*4+3]===9&&z<FT[(sj*gw+si)*4+1]*k-1)continue;lit=Math.min(lit,Math.max(0,1-(hs-z)/(Q*.6+st*.12)))}
