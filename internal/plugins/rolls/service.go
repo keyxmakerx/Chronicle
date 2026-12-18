@@ -201,6 +201,10 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	if len(in.Dice) > MaxDice {
 		return "", false, errInvalid("too many dice")
 	}
+	tags, err := cleanCritTags(in.CritTags)
+	if err != nil {
+		return "", false, err
+	}
 	sum := 0
 	for _, d := range in.Dice {
 		if d.Sides < 2 || d.Sides > MaxSides || d.Value < 1 || d.Value > d.Sides {
@@ -213,7 +217,7 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	}
 	// Copied so judging never writes into the caller's slice.
 	dice := append([]Die(nil), in.Dice...)
-	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice), nil)
+	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice), tags)
 	name := clip(in.RollerName, NameMax)
 	if name == "" {
 		name = "Someone in Foundry"

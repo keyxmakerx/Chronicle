@@ -57,7 +57,7 @@ func (a *rollsSyncAdapter) Report(ctx context.Context, campaignID, memberID stri
 	}
 	return a.svc.Report(ctx, campaignID, rolls.ReportInput{
 		Origin: rolls.OriginFoundry, OriginID: in.OriginID, RollerID: memberID, RollerName: in.RollerName,
-		Label: in.Label, Formula: in.Formula, Dice: dice, Total: in.Total, Mode: in.Mode,
+		Label: in.Label, Formula: in.Formula, Dice: dice, Total: in.Total, Mode: in.Mode, CritTags: in.CritTags,
 	})
 }
 

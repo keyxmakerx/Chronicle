@@ -126,6 +126,22 @@ func TestServiceJudgesEveryPath(t *testing.T) {
 			}
 			return s.repo.(*fakeRepo).rolls[0].Dice
 		}, []string{"succ", "succ"}},
+		{"foundry report, main-action gated rule with the tag", fakeCrits{[]systems.CritRule{{Dice: "2d10", Judge: systems.JudgeTotal, Succ: []int{19, 20}, When: "main-action"}}}, func(s *service) []Die {
+			in := ReportInput{Origin: OriginFoundry, OriginID: "m1", RollerName: "Jun", Formula: "2d10", Total: 19, Mode: ModePublic,
+				Dice: d([2]int{10, 9}, [2]int{10, 10}), CritTags: []string{"main-action"}}
+			if _, _, err := s.Report(ctx, "c1", in); err != nil {
+				t.Fatal(err)
+			}
+			return s.repo.(*fakeRepo).rolls[0].Dice
+		}, []string{"succ", "succ"}},
+		{"foundry report, main-action gated rule without the tag", fakeCrits{[]systems.CritRule{{Dice: "2d10", Judge: systems.JudgeTotal, Succ: []int{19, 20}, When: "main-action"}}}, func(s *service) []Die {
+			in := ReportInput{Origin: OriginFoundry, OriginID: "m1", RollerName: "Jun", Formula: "2d10", Total: 19, Mode: ModePublic,
+				Dice: d([2]int{10, 9}, [2]int{10, 10})}
+			if _, _, err := s.Report(ctx, "c1", in); err != nil {
+				t.Fatal(err)
+			}
+			return s.repo.(*fakeRepo).rolls[0].Dice
+		}, []string{"", ""}},
 		{"record from crafting, draw steel pair", fakeCrits{drawSteelCrits}, func(s *service) []Die {
 			_, err := s.Record(ctx, "c1", LogInput{Source: SourceCrafting, Formula: "2d10", Total: 20, Dice: []Die{{Sides: 10, Value: 10, Crit: CritFail}, {Sides: 10, Value: 10}}})
 			if err != nil {

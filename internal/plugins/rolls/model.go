@@ -222,6 +222,8 @@ type ReportInput struct {
 	Dice       []Die
 	Total      int
 	Mode       string
+	// CritTags are the reporter's tags for the system's when-gated crit rules.
+	CritTags []string
 }
 
 // LogInput is a roll another plugin made on the server and adds to the log.
