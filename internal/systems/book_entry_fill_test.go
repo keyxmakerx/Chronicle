@@ -34,9 +34,9 @@ func TestFillBookEntries(t *testing.T) {
 		want     *BookItem // nil: dropped
 	}{
 		{"flaps glossary entry fills title and text", "flaps", BookItem{Entry: "rules-glossary/edge"}, false,
-			&BookItem{Title: "Edge", Text: "Gain +2 on a [[power roll|roll]].\n\nSee [[taunted]].", Entry: "rules-glossary/edge"}},
+			&BookItem{Title: "Edge", Text: "Gain +2 on a [[power roll|roll]].\n\nSee [[taunted|taunted]].", Entry: "rules-glossary/edge"}},
 		{"cards also take the summary", "cards", BookItem{Entry: "rules-glossary/edge"}, false,
-			&BookItem{Title: "Edge", Summary: "A boost.", Text: "Gain +2 on a [[power roll|roll]].\n\nSee [[taunted]].", Entry: "rules-glossary/edge"}},
+			&BookItem{Title: "Edge", Summary: "A boost.", Text: "Gain +2 on a [[power roll|roll]].\n\nSee [[taunted|taunted]].", Entry: "rules-glossary/edge"}},
 		{"own title and summary stay", "cards", BookItem{Title: "Mine", Summary: "Mine too.", Entry: "rules-glossary/bare"}, false,
 			&BookItem{Title: "Mine", Summary: "Mine too.", Text: "Only a summary.", Entry: "rules-glossary/bare"}},
 		{"written text is left alone", "flaps", BookItem{Title: "T", Text: "Typed.", Entry: "rules-glossary/edge"}, false,
