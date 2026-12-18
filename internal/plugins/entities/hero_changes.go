@@ -55,6 +55,8 @@ type HeroChangeState struct {
 	Level         int
 	LevelAt       *time.Time
 	ReopenedUntil *time.Time
+	// ReopenedAt is when a Director last reopened the hero.
+	ReopenedAt *time.Time
 	// AskedAt is when the hero's player asked for more time; nil when no ask
 	// waits. A Director's reopening or "not now" clears it.
 	AskedAt *time.Time
@@ -131,8 +133,11 @@ func (c HeroPickChange) locked() bool { return c.Kind == HeroChangePick }
 // Directors' list show it. Until is set when the window closes at a known
 // time; Next says what opens it again when it is shut.
 type HeroLock struct {
-	Open     bool       `json:"open"`
-	Until    *time.Time `json:"until,omitempty"`
+	Open  bool       `json:"open"`
+	Until *time.Time `json:"until,omitempty"`
+	// From is when the window that ends at Until began, so a page can show
+	// how much of it is left; nil when that is not known.
+	From     *time.Time `json:"from,omitempty"`
 	Reopened bool       `json:"reopened,omitempty"`
 	Next     string     `json:"next,omitempty"`
 	// NextLevel is the level that opens a shut window again; 0 when no
@@ -162,24 +167,28 @@ func heroChangeWindow(rule *campaigns.HeroChangeRule, st HeroChangeState, made t
 		return HeroLock{Open: true}
 	}
 	lock := HeroLock{Ruled: true}
-	consider := func(t time.Time) {
+	consider := func(t time.Time, began *time.Time) {
 		if t.After(now) {
 			lock.Open = true
 			if lock.Until == nil || t.After(*lock.Until) {
 				tt := t
-				lock.Until = &tt
+				lock.Until, lock.From = &tt, nil
+				if began != nil && began.Before(t) {
+					b := *began
+					lock.From = &b
+				}
 			}
 		}
 	}
 	if rule.AfterMakingDays > 0 && !made.IsZero() {
-		consider(made.Add(days(rule.AfterMakingDays)))
+		consider(made.Add(days(rule.AfterMakingDays)), &made)
 	}
 	from := max(rule.FromLevel, 2)
 	if rule.AfterLevel && level >= from && st.Level == level && st.LevelAt != nil {
-		consider(st.LevelAt.Add(days(rule.AfterLevelDays)))
+		consider(st.LevelAt.Add(days(rule.AfterLevelDays)), st.LevelAt)
 	}
 	if st.ReopenedUntil != nil && st.ReopenedUntil.After(now) {
-		consider(*st.ReopenedUntil)
+		consider(*st.ReopenedUntil, st.ReopenedAt)
 		lock.Reopened = lock.Until != nil && lock.Until.Equal(*st.ReopenedUntil)
 	}
 	if lock.Open {
@@ -752,23 +761,23 @@ func NewHeroChangeRepository(db *sql.DB) HeroChangeStore {
 
 func (r *heroChangeRepository) Get(ctx context.Context, entityID string) (HeroChangeState, error) {
 	st := HeroChangeState{EntityID: entityID}
-	var levelAt, until, asked sql.NullTime
+	var levelAt, until, reopenedAt, asked sql.NullTime
 	err := r.db.QueryRowContext(ctx,
-		`SELECT level, level_at, reopened_until, asked_at FROM hero_change_state WHERE entity_id = ?`, entityID).
-		Scan(&st.Level, &levelAt, &until, &asked)
+		`SELECT level, level_at, reopened_until, reopened_at, asked_at FROM hero_change_state WHERE entity_id = ?`, entityID).
+		Scan(&st.Level, &levelAt, &until, &reopenedAt, &asked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, nil
 	}
 	if err != nil {
 		return st, fmt.Errorf("reading hero change state: %w", err)
 	}
-	st.LevelAt, st.ReopenedUntil, st.AskedAt = nullTime(levelAt), nullTime(until), nullTime(asked)
+	st.LevelAt, st.ReopenedUntil, st.ReopenedAt, st.AskedAt = nullTime(levelAt), nullTime(until), nullTime(reopenedAt), nullTime(asked)
 	return st, nil
 }
 
 func (r *heroChangeRepository) List(ctx context.Context, campaignID string) (map[string]HeroChangeState, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT entity_id, level, level_at, reopened_until, asked_at FROM hero_change_state WHERE campaign_id = ?`, campaignID)
+		`SELECT entity_id, level, level_at, reopened_until, reopened_at, asked_at FROM hero_change_state WHERE campaign_id = ?`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("listing hero change state: %w", err)
 	}
@@ -776,11 +785,11 @@ func (r *heroChangeRepository) List(ctx context.Context, campaignID string) (map
 	out := map[string]HeroChangeState{}
 	for rows.Next() {
 		var st HeroChangeState
-		var levelAt, until, asked sql.NullTime
-		if err := rows.Scan(&st.EntityID, &st.Level, &levelAt, &until, &asked); err != nil {
+		var levelAt, until, reopenedAt, asked sql.NullTime
+		if err := rows.Scan(&st.EntityID, &st.Level, &levelAt, &until, &reopenedAt, &asked); err != nil {
 			return nil, fmt.Errorf("scanning hero change state: %w", err)
 		}
-		st.LevelAt, st.ReopenedUntil, st.AskedAt = nullTime(levelAt), nullTime(until), nullTime(asked)
+		st.LevelAt, st.ReopenedUntil, st.ReopenedAt, st.AskedAt = nullTime(levelAt), nullTime(until), nullTime(reopenedAt), nullTime(asked)
 		out[st.EntityID] = st
 	}
 	return out, rows.Err()
@@ -803,8 +812,8 @@ func (r *heroChangeRepository) Reopen(ctx context.Context, campaignID, entityID 
 		byArg = by
 	}
 	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO hero_change_state (entity_id, campaign_id, reopened_until, reopened_by) VALUES (?, ?, ?, ?)
-		 ON DUPLICATE KEY UPDATE reopened_until = VALUES(reopened_until), reopened_by = VALUES(reopened_by),
+		`INSERT INTO hero_change_state (entity_id, campaign_id, reopened_until, reopened_at, reopened_by) VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?)
+		 ON DUPLICATE KEY UPDATE reopened_until = VALUES(reopened_until), reopened_at = VALUES(reopened_at), reopened_by = VALUES(reopened_by),
 		   asked_at = NULL, asked_by = NULL`,
 		entityID, campaignID, until.UTC(), byArg)
 	if err != nil {

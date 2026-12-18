@@ -555,3 +555,78 @@ func TestHeroChangeAsk_Routes(t *testing.T) {
 		})
 	}
 }
+
+// The hero's page reads its window from Chronicle: only its player may, and
+// the builder's address comes only while the picks are open.
+func TestHeroChangesAPI_OnlyTheHerosPlayer(t *testing.T) {
+	owner := "user-owner"
+	cases := []struct {
+		name    string
+		user    string
+		made    time.Time
+		status  int
+		builder bool
+	}{
+		{"open picks give the builder", owner, heroNow.Add(-24 * time.Hour), 200, true},
+		{"shut picks give no builder", owner, heroNow.Add(-30 * 24 * time.Hour), 200, false},
+		{"another player gets nothing", "user-other", heroNow.Add(-24 * time.Hour), 404, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &identityStubSvc{entity: &Entity{ID: "e1", CampaignID: "c1", Name: "Hero", OwnerUserID: &owner, CreatedAt: tc.made}}
+			hc, _, _ := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+			h := &Handler{service: svc, heroChanges: hc}
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/x", nil), rec)
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}})
+			c.Set("auth_user_id", tc.user)
+			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RolePlayer})
+			err := h.HeroChangesAPI(c)
+			if tc.status != 200 {
+				assertAppError(t, err, tc.status)
+				return
+			}
+			if err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("got %d %v", rec.Code, err)
+			}
+			if got := strings.Contains(rec.Body.String(), `"builder":"/campaigns/c1/characters/new?hero=e1"`); got != tc.builder {
+				t.Fatalf("builder in %s: got %v, want %v", rec.Body.String(), got, tc.builder)
+			}
+		})
+	}
+}
+
+// The bar runs from when the window that ends last began.
+func TestHeroChangeWindow_From(t *testing.T) {
+	made := heroNow.Add(-24 * time.Hour)
+	lock := heroChangeWindow(&campaigns.HeroChangeRule{AfterMakingDays: 3}, HeroChangeState{}, made, 1, "Hero", heroNow)
+	if !lock.Open || lock.From == nil || !lock.From.Equal(made) {
+		t.Fatalf("want open from %v, got %+v", made, lock)
+	}
+	at := heroNow.Add(-time.Hour)
+	until := heroNow.Add(10 * 24 * time.Hour)
+	lock = heroChangeWindow(&campaigns.HeroChangeRule{AfterMakingDays: 3}, HeroChangeState{ReopenedUntil: &until, ReopenedAt: &at}, made, 1, "Hero", heroNow)
+	if lock.From == nil || !lock.From.Equal(at) || !lock.Until.Equal(until) {
+		t.Fatalf("a later reopening should set the window, got %+v", lock)
+	}
+}
+
+// The creator sends only what changed, and never a field the player may
+// not see.
+func TestHeroBuildPatch(t *testing.T) {
+	had := map[string]any{"ancestry": "Dwarf", "might": float64(2), "career": "Sailor"}
+	built := map[string]any{"ancestry": "Dwarf", "might": 2, "career": "Soldier", "gm_secret": "x"}
+	got := heroBuildPatch(had, built, map[string]bool{"gm_secret": true})
+	if len(got) != 1 || got["career"] != "Soldier" {
+		t.Fatalf("got %v", got)
+	}
+	// Skills picked on the sheet stay; the build only adds.
+	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak","Climb"]`}, map[string]any{"skills_json": `["sneak","Psionics"]`}, nil)
+	if got["skills_json"] != `["Sneak","Climb","Psionics"]` {
+		t.Fatalf("got %v", got)
+	}
+	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak"]`}, map[string]any{"skills_json": `["sneak"]`}, nil)
+	if len(got) != 0 {
+		t.Fatalf("an unchanged list was sent: %v", got)
+	}
+}

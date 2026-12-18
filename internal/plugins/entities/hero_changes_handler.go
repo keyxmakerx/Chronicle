@@ -231,6 +231,38 @@ func (h *Handler) AskHeroChanges(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{"lock": lock})
 }
 
+// HeroChangesAPI is a hero's change window as its player's page shows it:
+// the lock, and where the creator opens on the hero while its picks are
+// open. Only the player who holds the hero reads it.
+//
+// Route: GET /campaigns/:id/entities/:eid/hero-changes
+func (h *Handler) HeroChangesAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	ctx := c.Request().Context()
+	e, err := h.service.GetByID(ctx, c.Param("eid"))
+	if err != nil {
+		return err
+	}
+	user := auth.GetUserID(c)
+	if e.CampaignID != cc.Campaign.ID || e.OwnerUserID == nil || *e.OwnerUserID != user || user == "" {
+		return apperror.NewNotFound("character not found")
+	}
+	lock := HeroLock{Open: true}
+	if h.heroChanges != nil {
+		if lock, err = h.heroChanges.Lock(ctx, e); err != nil {
+			return err
+		}
+	}
+	out := map[string]any{"lock": lock}
+	if lock.Open {
+		out["builder"] = "/campaigns/" + cc.Campaign.ID + "/characters/new?hero=" + e.ID
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
 // NotNowHeroChanges drops one hero's waiting ask for more time; its picks
 // stay shut. Directors only.
 //

@@ -137,6 +137,10 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// A hero's player asks for more time once its picks have shut; the
 	// handler admits only the player who holds the hero.
 	cg.POST("/entities/:eid/hero-changes/ask", h.AskHeroChanges, campaigns.RequireRole(campaigns.RolePlayer))
+	// A hero's player reads its change window and asks the creator what its
+	// picks would change; both answer 404 to anyone else.
+	cg.GET("/entities/:eid/hero-changes", h.HeroChangesAPI, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.POST("/entities/:eid/hero-build", h.HeroBuildAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	// Sheet history: the routes admit Players; the handlers answer 404 to anyone
 	// the Director has not given access (sheet_history_handler.go).
 	cg.GET("/entities/:eid/sheet-history", h.SheetHistory, campaigns.RequireRole(campaigns.RolePlayer))
