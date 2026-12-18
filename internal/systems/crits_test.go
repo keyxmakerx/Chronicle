@@ -28,6 +28,11 @@ func TestValidateCrits(t *testing.T) {
 		{"total below the pair's minimum", ptr(CritRule{Dice: "2d10", Judge: "total", Fail: []int{1}}), "can't come up"},
 		{"total above the pair's maximum", ptr(CritRule{Dice: "2d10", Judge: "total", Succ: []int{21}}), "can't come up"},
 		{"too many values", ptr(CritRule{Dice: "d20", Succ: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 20}}), "too many succ"},
+		{"when tag", ptr(CritRule{Dice: "2d10", Judge: "total", Succ: []int{19}, When: "main-action"}), ""},
+		{"when upper case", ptr(CritRule{Dice: "d20", Succ: []int{20}, When: "Main"}), "when"},
+		{"when starts with digit", ptr(CritRule{Dice: "d20", Succ: []int{20}, When: "1a"}), "when"},
+		{"when with space", ptr(CritRule{Dice: "d20", Succ: []int{20}, When: "main action"}), "when"},
+		{"when too long", ptr(CritRule{Dice: "d20", Succ: []int{20}, When: strings.Repeat("a", 33)}), "when"},
 		{"too many rules", ptr(make([]CritRule, 9)...), "too many rules"},
 	}
 	for _, tt := range tests {
