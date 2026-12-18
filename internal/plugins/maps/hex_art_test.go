@@ -19,10 +19,12 @@ func TestPieceCount(t *testing.T) {
 		terrain string
 		want    int
 	}{
-		{TerrainForest, HexPiecesPerTerrain},
-		{TerrainTown, HexPiecesPerTerrain},
-		{TerrainWater, HexPiecesPerTerrain},
+		{TerrainForest, HexPiecesPerTerrain + 2},
+		{TerrainTown, HexPiecesPerTerrain + 2},
+		{TerrainWater, HexPiecesPerTerrain + 2},
+		{TerrainPlains, HexPiecesPerTerrain + 3},
 		{TerrainDesert, HexPiecesPerTerrain + 5},
+		{TerrainCavern, HexPiecesPerTerrain + 2},
 		{TerrainRoad, 0},
 		{"lava", 0},
 		{"", 0},
@@ -32,9 +34,22 @@ func TestPieceCount(t *testing.T) {
 			t.Errorf("PieceCount(%q) = %d, want %d", tc.terrain, got, tc.want)
 		}
 	}
-	for _, terrain := range []string{TerrainForest, TerrainDesert, TerrainTown} {
+	for terrain := range hexExtraPieces {
 		if PieceCount(terrain) > HexMaxPieces {
 			t.Errorf("PieceCount(%q) = %d is past the column bound %d", terrain, PieceCount(terrain), HexMaxPieces)
+		}
+		if !IsValidTerrain(terrain) {
+			t.Errorf("hexExtraPieces names %q, which is not a terrain", terrain)
+		}
+	}
+	// Every terrain with art has hand-picked pieces past the Mix pool.
+	for _, terrain := range []string{
+		TerrainPlains, TerrainForest, TerrainHills, TerrainMountain, TerrainWater, TerrainSwamp, TerrainDesert, TerrainSnow,
+		TerrainTown, TerrainJungle, TerrainFarmland, TerrainScrub, TerrainBadlands, TerrainWaste, TerrainVolcanic,
+		TerrainCoast, TerrainDeep, TerrainIce, TerrainCavern,
+	} {
+		if PieceCount(terrain) <= HexPiecesPerTerrain {
+			t.Errorf("PieceCount(%q) = %d, want hand-picked pieces past %d", terrain, PieceCount(terrain), HexPiecesPerTerrain)
 		}
 	}
 }
@@ -53,8 +68,12 @@ func TestPatchCells_Pieces(t *testing.T) {
 		wantPiece *int
 	}{
 		{"a piece with its terrain", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("forest"), Piece: pieceOf(0)}, true, true, intp(0)},
-		{"the last piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("swamp"), Piece: pieceOf(HexPiecesPerTerrain - 1)}, true, true, intp(HexPiecesPerTerrain - 1)},
-		{"one past the last piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("swamp"), Piece: pieceOf(HexPiecesPerTerrain)}, false, false, nil},
+		{"the last Mix piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("swamp"), Piece: pieceOf(HexPiecesPerTerrain - 1)}, true, true, intp(HexPiecesPerTerrain - 1)},
+		{"a hand-picked piece past the Mix pool", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("swamp"), Piece: pieceOf(HexPiecesPerTerrain)}, true, true, intp(HexPiecesPerTerrain)},
+		{"the last piece of a terrain with two extras", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("swamp"), Piece: pieceOf(HexPiecesPerTerrain + 1)}, true, true, intp(HexPiecesPerTerrain + 1)},
+		{"one past the last piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("swamp"), Piece: pieceOf(HexPiecesPerTerrain + 2)}, false, false, nil},
+		{"the third extra piece of plains", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("plains"), Piece: pieceOf(HexPiecesPerTerrain + 2)}, true, true, intp(HexPiecesPerTerrain + 2)},
+		{"one past the last plains piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("plains"), Piece: pieceOf(HexPiecesPerTerrain + 3)}, false, false, nil},
 		{"a negative piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("forest"), Piece: pieceOf(-1)}, false, false, nil},
 		{"a road has no pieces", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("road"), Piece: pieceOf(0)}, false, false, nil},
 		{"Mix with its terrain", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("forest"), Piece: patch.Null[int]()}, true, true, nil},

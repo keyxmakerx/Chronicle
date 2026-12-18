@@ -67,7 +67,27 @@ const HexPiecesPerTerrain = 12
 
 // hexExtraPieces is how many hand-picked pieces a terrain has past the first
 // HexPiecesPerTerrain.
-var hexExtraPieces = map[string]int{TerrainDesert: 5}
+var hexExtraPieces = map[string]int{
+	TerrainDesert:   5,
+	TerrainPlains:   3,
+	TerrainForest:   2,
+	TerrainMountain: 2,
+	TerrainHills:    2,
+	TerrainSwamp:    2,
+	TerrainSnow:     2,
+	TerrainWater:    2,
+	TerrainTown:     2,
+	TerrainJungle:   2,
+	TerrainFarmland: 2,
+	TerrainScrub:    2,
+	TerrainBadlands: 2,
+	TerrainWaste:    2,
+	TerrainVolcanic: 2,
+	TerrainCoast:    2,
+	TerrainDeep:     2,
+	TerrainIce:      2,
+	TerrainCavern:   2,
+}
 
 // HexMaxPieces bounds the piece column for every terrain.
 const HexMaxPieces = 17
