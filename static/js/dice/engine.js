@@ -852,7 +852,12 @@ var SETS = {};
 //   height(g, lay, c)            optional: white is high
 //   relief                       optional: how strongly the height map bends the light (1 is the default)
 //   rim(c)                       { col, rough, metal } for the rounded edges
-//   see                          null, 'glass' (blended, far side drawn) or 'cutout' (holes, alpha below 0.5)
+//   see                          null, 'glass' (blended, far side drawn), 'cutout' (holes, alpha below 0.5) or
+//                                'crystal' (solid clear stone traced by the crystal shader; Basic draws it as 'glass';
+//                                face alpha under 0.3 is clear stone, above it the number's ink)
+//   cut                          optional { edge, corner } in die radii: sharp gem facets (cutBevel) in place of the rounded rim
+//   style                        optional numerals for every die of the set ('classic' or 'rune')
+//   ior                          optional, crystal only: how strongly the stone bends light (1.6 by default)
 //   dense                        a glass set dark enough to cast a solid die's shadow, not a tinted glow
 //   physical(c, q, back)         optional extra MeshPhysicalMaterial settings
 //   shader(s, c)                 optional extra onBeforeCompile work on the body (this is the material)

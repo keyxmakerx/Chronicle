@@ -32,6 +32,18 @@ weight that `TestEveryPageScriptBudget` counts.
   was at the end. `numeral` draws the landed number flat on the page, and
   `tarot` deals cards.
 
+**Cut gems and crystal.** A set may ask for a `cut`: sharp facets ground off every
+edge and corner round a flat table per face (`cutBevel`), in place of the rounded
+rim. The physics keeps the plain solid. `see: 'crystal'` draws solid clear stone: a
+shader follows each ray through the convex die (in through the surface, out through
+the first facet it meets or reflected on past the critical angle), deepens the colour
+with distance, shows the far tables' ink mirrored, splits the colours slightly in HD,
+and sees the table under the die (the page's colour, the die's shadow and a caustic).
+The planes and each table's place in the face atlas reach it in a small float texture
+(`crystalData`). It needs HD; Basic draws the same set as blended glass. Stones see a
+sharper copy of the studio with strip lights (`environment().cube`), which the
+jewelled set's corner gems also see. The Cut gems set (`sets/gem.js`) uses both.
+
 **Beside the throw.** The engine also exports the die, light and teardown pieces the
 Dice tray builds its own flat-drawn scene from (`makeDie`, `coloursOf`, `environment`,
 `highlight`, `clearHighlight`, `disposeDie`, `libs`, `shadowTex`, `STEP`); see the rolls
@@ -46,8 +58,8 @@ Unversioned static files are always revalidated. Only keys in `SET_KEYS` and
 paths. Adding a set or crit means adding its key to that list in `engine.js`
 and to the matching list in the rolls plugin's `model.go`, which is what the
 server accepts as a saved pick (`TestDiceKeysMatchEngine` holds the two
-together). The Foundry module lists the same keys for Dice So Nice
-(`RUNE_SET_IDS` and `CRITS` in its `scripts/_rune-dice.mjs`).
+together). The Foundry module vendors every set and crit file and lists
+them in its `scripts/_dice-engine.mjs` (`DICE_SET_FILES`, `DICE_CRIT_FILES`).
 
 **API** (full detail in the header of `dice.js`)
 - `roll(groups, opts)` resolves `[{ label, values, crits }]`.

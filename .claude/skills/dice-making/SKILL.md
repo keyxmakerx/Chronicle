@@ -22,7 +22,7 @@ first: it says how the engine loads, what quality levels exist and what
 - A new key must be added in three places: `SET_KEYS` or `CRIT_KEYS` in
   `engine.js`, `DiceSetKeys` or the crit lists in `internal/plugins/rolls/model.go`
   (`TestDiceKeysMatchEngine` fails if they differ), and the Foundry module's
-  `scripts/_rune-dice.mjs` (`RUNE_SET_IDS`, `CRITS`).
+  `scripts/_dice-engine.mjs` (`DICE_SET_FILES`, `DICE_CRIT_FILES`), then refresh its vendored copy.
 
 ## Building a set
 
@@ -47,7 +47,12 @@ first: it says how the engine loads, what quality levels exist and what
    `registerSet` in `engine.js`.
 6. Set `cover(c)` for a light face (use `isLight(c)`), so the show's light does
    not burn the number out.
-7. To carry a pattern across edges, do not paint it per face. Kintsugi's
+7. For a cut stone, give the set `cut: { edge, corner }` and `see: 'crystal'`:
+   paint the face body with alpha under 0.3 (clear stone) and the number opaque
+   (ink), and give each colour a `tint` (the colour seen through the middle) and,
+   for a pale ink, an `inkBack` (the ink seen from inside). `sets/gem.js` is the
+   example.
+8. To carry a pattern across edges, do not paint it per face. Kintsugi's
    `shader` reads the vertex `position` in the die's own space (`vKtP`), so a
    seam that leaves one face carries on across the edge onto the next. A face
    image marks where a seam may show with its alpha, so a seam never runs over
