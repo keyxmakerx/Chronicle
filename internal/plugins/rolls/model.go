@@ -259,11 +259,32 @@ var (
 	DiceSetKeys = []string{
 		"jewelled", "confetti", "acrylic", "cage", "heartlight", "gothic", "obsidian", "moonstone", "oak", "nebula", "bone", "scale",
 		"damascus", "cloisonne", "kintsugi", "leather", "runestone", "arcana", "relic", "agate", "neon", "amber", "botanical", "clockwork",
-		"dichroic", "machined", "opal", "liquidcore", "rutile",
+		"dichroic", "machined", "opal", "liquidcore", "rutile", "gem",
 	}
-	CritSuccKeys = []string{"storm", "phoenix", "dawn", "starfall", "bloom", "hoard", "koi", "prism", "festival", "encore", "fortune", "flutter"}
-	CritFailKeys = []string{"grasp", "frost", "shatter", "hex", "crows", "abyss", "mimic", "engulf", "omen", "shackle", "melt", "dust"}
+	CritSuccKeys = []string{"godlight", "dragoneye", "seal"}
+	CritFailKeys = []string{"rot", "pit", "rift"}
 )
+
+// retiredCrits names the crits the engine no longer draws and the one that
+// took each one's place, so a pick saved before the swap still plays its
+// nearest look instead of falling back to the default. The engine keeps the
+// same list (CRIT_MOVED) for rolls saved with the old names.
+var retiredCrits = map[string]string{
+	"storm": "godlight", "phoenix": "seal", "dawn": "godlight", "starfall": "godlight",
+	"bloom": "godlight", "hoard": "dragoneye", "koi": "dragoneye", "prism": "godlight",
+	"festival": "seal", "encore": "seal", "fortune": "dragoneye", "flutter": "godlight",
+	"grasp": "pit", "frost": "rift", "shatter": "rift", "hex": "rot",
+	"crows": "rot", "abyss": "pit", "mimic": "pit", "engulf": "pit",
+	"omen": "rot", "shackle": "pit", "melt": "rot", "dust": "rot",
+}
+
+// currentCrit is the crit a stored name plays today.
+func currentCrit(key string) string {
+	if to, ok := retiredCrits[key]; ok {
+		return to
+	}
+	return key
+}
 
 // Settings is the campaign's dice: the table's look (what a player who hasn't
 // picked starts on) and the 3D dice every roll is drawn with. An empty string

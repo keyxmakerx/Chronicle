@@ -505,6 +505,9 @@ func (s *service) SetMyDice(ctx context.Context, campaignID string, v Viewer, p 
 	if p.Set == "" {
 		p.Colour = ""
 	}
+	// A pick kept in a browser from before a crit was retired arrives under
+	// its old name; it saves as the crit that took its place.
+	p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
 	if !p.IsZero() {
 		if !st.PlayersPick {
 			return nil, apperror.NewForbidden("Your Director has set everyone’s dice.")

@@ -31,9 +31,9 @@ const rollDiceJS = read('internal/plugins/rolls/static/js/roll_dice.js');
 
 const CATALOGUE = {
   sets: ['jewelled', 'oak', 'bone'].map((k) => ({ key: k, name: k.toUpperCase(), colours: [{ key: k + '-a', name: 'A' }, { key: k + '-b', name: 'B' }] })),
-  crits: { succ: [{ key: 'storm', name: 'Storm' }, { key: 'dawn', name: 'Dawn' }], fail: [{ key: 'grasp', name: 'Grasp' }, { key: 'frost', name: 'Frost' }] },
+  crits: { succ: [{ key: 'godlight', name: 'Storm' }, { key: 'dragoneye', name: 'Dawn' }], fail: [{ key: 'pit', name: 'Grasp' }, { key: 'rift', name: 'Frost' }] },
 };
-const CAMPAIGN = { look: 'rune', diceSet: 'oak', diceColour: 'oak-b', critSucc: 'storm', critFail: 'grasp', quality: 'hd', playersPick: true, diceOffered: [] };
+const CAMPAIGN = { look: 'rune', diceSet: 'oak', diceColour: 'oak-b', critSucc: 'godlight', critFail: 'pit', quality: 'hd', playersPick: true, diceOffered: [] };
 const NO_PICK = { set: '', colour: '', critSucc: '', critFail: '' };
 
 const page = (settings, pick) => `<!doctype html><html><head><meta charset="utf-8"><style>:root{--dur-slide:360ms}[hidden]{display:none!important}${tableCSS}</style></head><body>
@@ -103,7 +103,7 @@ test('Throw a test set with Rune 3D throws real rune dice in the campaign dice, 
   await close();
   assert.equal(got.quick, 0, 'the 2D tray was not used');
   assert.deepEqual(got.call.groups[0].dice.map((d) => d.sides), [4, 6, 8, 10, 12, 20]);
-  assert.deepEqual(plain(got.call.opts.table), { set: 'oak', colour: 'oak-b', succ: 'storm', fail: 'grasp', quality: 'hd' });
+  assert.deepEqual(plain(got.call.opts.table), { set: 'oak', colour: 'oak-b', succ: 'godlight', fail: 'pit', quality: 'hd' });
   assert.deepEqual(plain(got.table), plain(got.call.opts.table));
 });
 
@@ -120,27 +120,27 @@ test('your picks are saved with your account, not in this browser', async () => 
   const { p, close } = await open();
   await p.selectOption('[data-tt-dpick="set"]', 'bone');
   await p.selectOption('[data-tt-dpick="colour"]', 'bone-b');
-  await p.selectOption('[data-tt-dpick="succ"]', 'dawn');
-  await p.selectOption('[data-tt-dpick="fail"]', 'frost');
+  await p.selectOption('[data-tt-dpick="succ"]', 'dragoneye');
+  await p.selectOption('[data-tt-dpick="fail"]', 'rift');
   await p.waitForFunction(() => window.__puts.length === 4);
   await p.click('[data-tt-try]');
   const got = await p.evaluate(() => ({ mine: window.__rolls[0].opts.table, last: window.__puts[3], kept: localStorage.getItem('chronicle.table.dice.c1.u1') }));
   await close();
-  assert.deepEqual(plain(got.mine), { set: 'bone', colour: 'bone-b', succ: 'dawn', fail: 'frost', quality: 'hd' });
-  assert.deepEqual(plain(got.last), { set: 'bone', colour: 'bone-b', critSucc: 'dawn', critFail: 'frost' });
+  assert.deepEqual(plain(got.mine), { set: 'bone', colour: 'bone-b', succ: 'dragoneye', fail: 'rift', quality: 'hd' });
+  assert.deepEqual(plain(got.last), { set: 'bone', colour: 'bone-b', critSucc: 'dragoneye', critFail: 'rift' });
   assert.equal(got.kept, null, 'nothing is kept in the browser');
 });
 
 test('someone else\'s roll wears the dice it carries; one that carries none wears the campaign\'s', async () => {
   const { p, close } = await open();
-  await socketRoll(p, fromMara({ rollerDice: { set: 'jewelled', colour: 'jewelled-b', critSucc: 'dawn', critFail: 'frost', own: true } }));
+  await socketRoll(p, fromMara({ rollerDice: { set: 'jewelled', colour: 'jewelled-b', critSucc: 'dragoneye', critFail: 'rift', own: true } }));
   await p.waitForFunction(() => window.__rolls.length === 1);
   await socketRoll(p, fromMara({}));
   await p.waitForFunction(() => window.__rolls.length === 2);
   const got = await p.evaluate(() => window.__rolls.map((r) => r.opts.table));
   await close();
-  assert.deepEqual(plain(got[0]), { set: 'jewelled', colour: 'jewelled-b', succ: 'dawn', fail: 'frost', quality: 'hd' }, 'Mara\'s own dice');
-  assert.deepEqual(plain(got[1]), { set: 'oak', colour: 'oak-b', succ: 'storm', fail: 'grasp', quality: 'hd' }, 'an older roll in the campaign\'s');
+  assert.deepEqual(plain(got[0]), { set: 'jewelled', colour: 'jewelled-b', succ: 'dragoneye', fail: 'rift', quality: 'hd' }, 'Mara\'s own dice');
+  assert.deepEqual(plain(got[1]), { set: 'oak', colour: 'oak-b', succ: 'godlight', fail: 'pit', quality: 'hd' }, 'an older roll in the campaign\'s');
 });
 
 test('a roll\'s details name whose dice it was thrown in', async () => {
@@ -174,24 +174,24 @@ test('only the sets on offer are listed', async () => {
 test('a pick this browser kept moves to the account once', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
   const p = await load(ctx, CAMPAIGN);
-  await p.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chronicle.table.dice.c1.u1', JSON.stringify({ set: 'bone', colour: 'bone-a', succ: 'dawn', fail: '' })); } });
+  await p.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chronicle.table.dice.c1.u1', JSON.stringify({ set: 'bone', colour: 'bone-a', succ: 'dragoneye', fail: '' })); } });
   await p.goto('http://chronicle.test/');
   await p.waitForFunction(() => window.__puts.length === 1 && window.Chronicle.diceTable && window.Chronicle.diceTable.set === 'bone');
   const got = await p.evaluate(() => ({ put: window.__puts[0], kept: localStorage.getItem('chronicle.table.dice.c1.u1') }));
   await ctx.close();
-  assert.deepEqual(plain(got.put), { set: 'bone', colour: 'bone-a', critSucc: 'dawn', critFail: '' });
+  assert.deepEqual(plain(got.put), { set: 'bone', colour: 'bone-a', critSucc: 'dragoneye', critFail: '' });
   assert.equal(got.kept, '');
 });
 
 test('a kept pick the server refuses is dropped and the campaign\'s dice stand', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
   const p = await load(ctx, { ...CAMPAIGN, diceOffered: ['oak', 'jewelled'] });
-  await p.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chronicle.table.dice.c1.u1', JSON.stringify({ set: 'bone', colour: 'bone-a', succ: 'dawn', fail: '' })); } });
+  await p.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chronicle.table.dice.c1.u1', JSON.stringify({ set: 'bone', colour: 'bone-a', succ: 'dragoneye', fail: '' })); } });
   await p.goto('http://chronicle.test/');
   await p.waitForFunction(() => window.__puts.length === 1 && localStorage.getItem('chronicle.table.dice.c1.u1') === '');
   const table = await p.evaluate(() => window.Chronicle.diceTable);
   await ctx.close();
-  assert.deepEqual(plain(table), { set: 'oak', colour: 'oak-b', succ: 'storm', fail: 'grasp', quality: 'hd' });
+  assert.deepEqual(plain(table), { set: 'oak', colour: 'oak-b', succ: 'godlight', fail: 'pit', quality: 'hd' });
 });
 
 test('when the Director has set everyone\'s dice there are no pickers, and your own rolls wear the campaign\'s', async () => {
