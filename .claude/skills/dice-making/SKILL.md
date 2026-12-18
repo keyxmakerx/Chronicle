@@ -136,8 +136,8 @@ registerSet({
 ## Registering a crit effect
 
 ```js
-registerCrit('dust', { name, kind: 'fail', what, fx: fxDust,
-  beat: 1.9, peak: 3.5, echo: fxDustEcho, echoWhat });
+registerCrit('rot', { name, kind: 'fail', what, fx: fxRot,
+  beat: 1.8, peak: 3.0, echo: fxRotEcho, echoWhat });
 ```
 
 - `kind` is `'succ'` or `'fail'`. It decides which list (`CRIT_KEYS.succ` or
@@ -153,7 +153,12 @@ registerCrit('dust', { name, kind: 'fail', what, fx: fxDust,
 - `peak` is when the crit is past its height. Echoes of the other kind start
   then. Default `beat + 0.8`.
 - `echo(st, die, fi, th, e)` is the subdued twin played on other dice.
-- Phoenix (`crits/phoenix.js`) uses `beat: 2.14, peak: 3.7`.
+- Rot (`crits/rot.js`) uses `beat: 1.8, peak: 3.0`.
+- The crits are painted pictures laid on the table (`pictures` and `paint` in
+  `kit.js`; the pictures are in `dice/tex/grim/`). The dice canvas is
+  see-through over the page, so anything drawn as light must add colour and
+  never write the canvas's cover (alpha): light written as solid shows its
+  picture's square as a black box. `paint(..., 'add')` already does this.
 
 ## Checking a set or a crit
 

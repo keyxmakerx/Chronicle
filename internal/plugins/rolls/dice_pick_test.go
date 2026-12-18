@@ -15,7 +15,7 @@ import (
 )
 
 // The campaign's own dice in these tests: Neon, crit animations of its own.
-var neon = Settings{Look: LookRune, DiceSet: "neon", DiceColour: "blue", CritSucc: "storm", CritFail: "grasp", PlayersPick: true, DiceOffered: []string{}}
+var neon = Settings{Look: LookRune, DiceSet: "neon", DiceColour: "blue", CritSucc: "godlight", CritFail: "pit", PlayersPick: true, DiceOffered: []string{}}
 
 func withSettings(st Settings, mut func(*Settings)) Settings {
 	st.DiceOffered = append([]string{}, st.DiceOffered...)
@@ -56,7 +56,7 @@ func TestRollerDiceFitsItsColumn(t *testing.T) {
 // roller's own pick laid over them only while the campaign lets players pick
 // and only for sets still on offer.
 func TestEffectiveDice(t *testing.T) {
-	camp := DiceLook{Set: "neon", Colour: "blue", CritSucc: "storm", CritFail: "grasp"}
+	camp := DiceLook{Set: "neon", Colour: "blue", CritSucc: "godlight", CritFail: "pit"}
 	clockwork := DicePick{Set: "clockwork", Colour: "brass"}
 	tests := []struct {
 		name string
@@ -67,16 +67,16 @@ func TestEffectiveDice(t *testing.T) {
 		{"no pick: the campaign's dice", neon, DicePick{}, camp},
 		{"default only: picking is off, the pick is skipped", withSettings(neon, func(s *Settings) { s.PlayersPick = false }), clockwork, camp},
 		{"players may choose: every set on offer", neon, clockwork,
-			DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "storm", CritFail: "grasp", Own: true}},
+			DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "godlight", CritFail: "pit", Own: true}},
 		{"players may choose: the set is on a short offer", withSettings(neon, func(s *Settings) { s.DiceOffered = []string{"neon", "clockwork"} }), clockwork,
-			DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "storm", CritFail: "grasp", Own: true}},
+			DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "godlight", CritFail: "pit", Own: true}},
 		{"pick off the offer: the campaign's set and colour", withSettings(neon, func(s *Settings) { s.DiceOffered = []string{"neon", "oak"} }), clockwork, camp},
 		{"pick off the offer keeps the crits picked", withSettings(neon, func(s *Settings) { s.DiceOffered = []string{"neon"} }),
-			DicePick{Set: "clockwork", Colour: "brass", CritSucc: "phoenix"},
-			DiceLook{Set: "neon", Colour: "blue", CritSucc: "phoenix", CritFail: "grasp", Own: true}},
-		{"crits only", neon, DicePick{CritFail: "abyss"}, DiceLook{Set: "neon", Colour: "blue", CritSucc: "storm", CritFail: "abyss", Own: true}},
+			DicePick{Set: "clockwork", Colour: "brass", CritSucc: "seal"},
+			DiceLook{Set: "neon", Colour: "blue", CritSucc: "seal", CritFail: "pit", Own: true}},
+		{"crits only", neon, DicePick{CritFail: "rot"}, DiceLook{Set: "neon", Colour: "blue", CritSucc: "godlight", CritFail: "rot", Own: true}},
 		{"a set the engine no longer draws", neon, DicePick{Set: "plastic"}, camp},
-		{"a crit from the wrong list", neon, DicePick{CritSucc: "grasp"}, camp},
+		{"a crit from the wrong list", neon, DicePick{CritSucc: "pit"}, camp},
 		{"a colour that isn't a colour key", neon, DicePick{Set: "oak", Colour: "Dark Red"}, camp},
 		{"the campaign on the defaults", Settings{PlayersPick: true}, DicePick{}, DiceLook{}},
 	}
@@ -152,10 +152,10 @@ func TestSetMyDice(t *testing.T) {
 		{"a set off the offer", short, player, DicePick{Set: "clockwork"}, http.StatusBadRequest, DicePick{}},
 		{"an unknown set", neon, player, DicePick{Set: "plastic"}, http.StatusBadRequest, DicePick{}},
 		{"a bad colour", neon, player, DicePick{Set: "oak", Colour: "../x"}, http.StatusBadRequest, DicePick{}},
-		{"a fail crit as a success", neon, player, DicePick{CritSucc: "grasp"}, http.StatusBadRequest, DicePick{}},
-		{"a success crit as a fail", neon, player, DicePick{CritFail: "storm"}, http.StatusBadRequest, DicePick{}},
-		{"crits only", neon, player, DicePick{CritSucc: "phoenix", CritFail: "abyss"}, 0, DicePick{CritSucc: "phoenix", CritFail: "abyss"}},
-		{"a colour with no set follows the campaign's", neon, player, DicePick{Colour: "brass", CritSucc: "dawn"}, 0, DicePick{CritSucc: "dawn"}},
+		{"a fail crit as a success", neon, player, DicePick{CritSucc: "pit"}, http.StatusBadRequest, DicePick{}},
+		{"a success crit as a fail", neon, player, DicePick{CritFail: "godlight"}, http.StatusBadRequest, DicePick{}},
+		{"crits only", neon, player, DicePick{CritSucc: "seal", CritFail: "rot"}, 0, DicePick{CritSucc: "seal", CritFail: "rot"}},
+		{"a colour with no set follows the campaign's", neon, player, DicePick{Colour: "brass", CritSucc: "dragoneye"}, 0, DicePick{CritSucc: "dragoneye"}},
 		{"picking is off", off, player, DicePick{Set: "neon"}, http.StatusForbidden, DicePick{}},
 		{"picking is off, a Director too", off, director, DicePick{Set: "oak"}, http.StatusForbidden, DicePick{}},
 		{"picking is off, going back to the campaign's", off, player, DicePick{}, 0, DicePick{}},
@@ -189,7 +189,7 @@ func TestOnlyDirectorsSetTheCampaignDice(t *testing.T) {
 		{"the sets on offer", UpdateSettingsInput{DiceOffered: patch.Of([]string{"neon", "clockwork"})}},
 		{"every set on offer", UpdateSettingsInput{DiceOffered: patch.Of([]string{})}},
 		{"whether players may pick", UpdateSettingsInput{PlayersPick: patch.Of(true)}},
-		{"the crits", UpdateSettingsInput{CritSucc: patch.Of("phoenix"), CritFail: patch.Of("abyss")}},
+		{"the crits", UpdateSettingsInput{CritSucc: patch.Of("seal"), CritFail: patch.Of("rot")}},
 	}
 	for _, tt := range tests {
 		for _, who := range []Viewer{player, {UserID: "u-scribe", Name: "Sam"}, {}} {
@@ -220,8 +220,8 @@ func TestOnlyDirectorsSetTheCampaignDice(t *testing.T) {
 // blind roll's stub carries none.
 func TestEveryRollCarriesTheRollersDice(t *testing.T) {
 	ctx := context.Background()
-	mine := DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "storm", CritFail: "grasp", Own: true}
-	camp := DiceLook{Set: "neon", Colour: "blue", CritSucc: "storm", CritFail: "grasp"}
+	mine := DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "godlight", CritFail: "pit", Own: true}
+	camp := DiceLook{Set: "neon", Colour: "blue", CritSucc: "godlight", CritFail: "pit"}
 	tests := []struct {
 		name string
 		make func(*service) error

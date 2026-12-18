@@ -3146,14 +3146,14 @@ function playCrits(st, dice, kinds, crits, first, o, done) {
   function at(i) { var p = dice[i].group.position; return { x: p.x, z: p.z }; }
   function mid(i) { var p = at(i); return Math.hypot(p.x / st.hw, p.z / st.hh); }
   var g = first.slice().sort(function (a, b) { return mid(a) - mid(b); })[0], gd = dice[g], kind = kinds[g], gfi = faceOf(gd, o.dice[g].value);
-  var own = o.dice[g] || {}, key = (kind === 'succ' ? own.succFx || o.succFx : own.failFx || o.failFx);
+  var own = o.dice[g] || {}, key = critKey(kind === 'succ' ? own.succFx || o.succFx : own.failFx || o.failFx);
   var pick = CRITS[key] || critList(kind)[0];
   if (!pick) return;
   var gp = at(g), others = crits.filter(function (i) { return i !== g; });
   function dist(i) { var p = at(i); return Math.hypot(p.x - gp.x, p.z - gp.z); }
   var same = others.filter(function (i) { return kinds[i] === kind; }).sort(function (a, b) { return dist(a) - dist(b); });
   var other = others.filter(function (i) { return kinds[i] !== kind; }).sort(function (a, b) { return dist(a) - dist(b); });
-  var okey = kind === 'succ' ? o.failFx : o.succFx, opick = CRITS[okey] || critList(kind === 'succ' ? 'fail' : 'succ')[0];
+  var okey = critKey(kind === 'succ' ? o.failFx : o.succFx), opick = CRITS[okey] || critList(kind === 'succ' ? 'fail' : 'succ')[0];
   var clear = others.map(function (i) { var p = at(i); return { x: p.x, z: p.z, r: dice[i].size * 1.9 }; });
   var beat = pick.beat == null ? 1.2 : pick.beat, peak = pick.peak == null ? beat + 0.8 : pick.peak, t = -0.5, list = [];
   same.forEach(function (i, n) { list.push({ i: i, at: beat + 0.1 * n, c: pick, e: { from: gd, fromFi: gfi, order: n, grand: pick.key } }); });
@@ -3236,8 +3236,16 @@ function portrait(o) {
 var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
   'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
   'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem'];
-var CRIT_KEYS = { succ: ['storm', 'phoenix', 'dawn', 'starfall', 'bloom', 'hoard', 'koi', 'prism', 'festival', 'encore', 'fortune', 'flutter'],
-  fail: ['grasp', 'frost', 'shatter', 'hex', 'crows', 'abyss', 'mimic', 'engulf', 'omen', 'shackle', 'melt', 'dust'] };
+var CRIT_KEYS = { succ: ['godlight', 'dragoneye', 'seal'], fail: ['rot', 'pit', 'rift'] };
+// Crits that were retired, and the one that took each one's place: a roll or a pick saved with an old
+// name plays its nearest look. The server keeps the same list (retiredCrits in the rolls plugin).
+var CRIT_MOVED = {
+  storm: 'godlight', phoenix: 'seal', dawn: 'godlight', starfall: 'godlight', bloom: 'godlight', hoard: 'dragoneye',
+  koi: 'dragoneye', prism: 'godlight', festival: 'seal', encore: 'seal', fortune: 'dragoneye', flutter: 'godlight',
+  grasp: 'pit', frost: 'rift', shatter: 'rift', hex: 'rot', crows: 'rot', abyss: 'pit',
+  mimic: 'pit', engulf: 'pit', omen: 'rot', shackle: 'pit', melt: 'rot', dust: 'rot'
+};
+function critKey(k) { return Object.prototype.hasOwnProperty.call(CRIT_MOVED, k) ? CRIT_MOVED[k] : k; }
 var LOADING = {};
 // Only names on the lists above are ever imported, so a key read from a saved preference can't
 // point the import anywhere else.
@@ -3254,7 +3262,7 @@ function loadSets(keys) {
 }
 function loadCrits(keys) {
   var all = CRIT_KEYS.succ.concat(CRIT_KEYS.fail);
-  return Promise.all((keys || []).filter(function (k) { return all.indexOf(k) >= 0 && !CRITS[k]; }).map(function (k) { return load('crits', k); }));
+  return Promise.all((keys || []).map(critKey).filter(function (k, i, a) { return all.indexOf(k) >= 0 && !CRITS[k] && a.indexOf(k) === i; }).map(function (k) { return load('crits', k); }));
 }
 // Everything a picker shows: every set with its colours and its show, and every crit by kind. It
 // loads all of them, so it is for the pages where people choose dice, not for a roll.
@@ -3276,7 +3284,7 @@ function catalogue() {
 }
 // Whether a key names a set, or a crit of that kind.
 function hasSet(key) { return SET_KEYS.indexOf(key) >= 0; }
-function hasCrit(key, kind) { return (CRIT_KEYS[kind] || []).indexOf(key) >= 0; }
+function hasCrit(key, kind) { return (CRIT_KEYS[kind] || []).indexOf(critKey(key)) >= 0; }
 
 // What the set and crit files use, and the API dice.js and the tests call.
 export {

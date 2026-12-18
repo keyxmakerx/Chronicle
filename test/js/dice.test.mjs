@@ -119,11 +119,11 @@ test('which dice crit', async () => {
 });
 
 test('each die wears its own look, else the table\'s, else the default', () => {
-  const groups = [{ dice: [{ sides: 20, set: 'cage', colour: 'iron', succ: 'storm', fail: 'nonsense' }, { sides: 10, tens: true }, { sides: 6, set: '../x', colour: 'red' }] }];
+  const groups = [{ dice: [{ sides: 20, set: 'cage', colour: 'iron', succ: 'godlight', fail: 'nonsense' }, { sides: 10, tens: true }, { sides: 6, set: '../x', colour: 'red' }] }];
   const out = [{ values: [20, 0, 4], crits: ['succ', null, null] }];
   const table = I.engineDice(E, groups, out, { set: 'oak', colour: 'walnut' });
   assert.deepEqual(plain(table.map((d) => [d.sides, d.kind, d.colour, d.succFx, d.failFx, d.value, d.crit])), [
-    [20, 'cage', 'iron', 'storm', null, 20, 'succ'],
+    [20, 'cage', 'iron', 'godlight', null, 20, 'succ'],
     [100, 'oak', 'walnut', null, null, 0, null],
     [6, 'oak', 'red', null, null, 4, null],
   ]);
@@ -135,10 +135,10 @@ test('a roll\'s look: its own opts, else Chronicle.diceTable, else the defaults'
   const win = loadWindow();
   const wt = win.Chronicle.dice._internal.withTable;
   assert.deepEqual(plain(wt({})), {}, 'no table: nothing is invented, the defaults apply later');
-  win.Chronicle.diceTable = { set: 'oak', colour: 'walnut', succ: 'dawn', fail: 'frost', quality: 'hd' };
-  assert.deepEqual(plain(wt({})), { set: 'oak', colour: 'walnut', succ: 'dawn', fail: 'frost', quality: { mode: 'hd' } });
-  assert.deepEqual(plain(wt({ set: 'bone', colour: 'pale', succ: 'storm', fail: 'abyss', quality: { mode: 'basic' } })),
-    { set: 'bone', colour: 'pale', succ: 'storm', fail: 'abyss', quality: { mode: 'basic' } }, 'explicit opts win');
+  win.Chronicle.diceTable = { set: 'oak', colour: 'walnut', succ: 'dragoneye', fail: 'rift', quality: 'hd' };
+  assert.deepEqual(plain(wt({})), { set: 'oak', colour: 'walnut', succ: 'dragoneye', fail: 'rift', quality: { mode: 'hd' } });
+  assert.deepEqual(plain(wt({ set: 'bone', colour: 'pale', succ: 'godlight', fail: 'rot', quality: { mode: 'basic' } })),
+    { set: 'bone', colour: 'pale', succ: 'godlight', fail: 'rot', quality: { mode: 'basic' } }, 'explicit opts win');
   assert.equal(wt({ set: 'bone' }).colour, undefined, 'a colour of the page\'s set is not worn by another set');
   assert.equal(wt({ set: 'oak' }).colour, 'walnut');
   win.Chronicle.diceTable = { set: '', colour: '', succ: '', fail: '', quality: '' };

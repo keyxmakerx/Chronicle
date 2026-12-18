@@ -27,6 +27,13 @@ weight that `TestEveryPageScriptBudget` counts.
   `registerSet`.
 - `dice/crits/<key>.js`: one file per crit. Each calls `registerCrit`.
 - `dice/crits/kit.js`: what several crits share, so no crit copies it.
+  `pictures(folder, names)` loads a crit's painted pictures from
+  `dice/tex/<folder>/<name>.webp` (awaited at the top of the crit's file) and
+  `paint()` lays one on the table, blended so it never shows its square.
+- Six crits: God-light, Dragon's eye and Burning seal for a success; Rot,
+  Grasping pit and Rift for a fail. Retired crit names still saved in picks or
+  rolls play their nearest one (`CRIT_MOVED` in the engine, `retiredCrits` in
+  the rolls plugin; keep the two equal).
   `critScene` holds a crit's own objects, clips the die against planes
   (`clip`, for a die that sinks or blows away) and puts the die back as it
   was at the end. `numeral` draws the landed number flat on the page, and
@@ -96,8 +103,8 @@ them in its `scripts/_dice-engine.mjs` (`DICE_SET_FILES`, `DICE_CRIT_FILES`).
 - `roll()` rejects only when a roll is refused (an unknown die, an impossible
   value) or `dice.js` itself can't load (the stub gives up after 10 s).
 
-**Defaults:** Jewelled set, onyx colour, Phoenix crit success, Eldritch grasp
-crit fail, quality Auto.
+**Defaults:** Jewelled set, onyx colour, God-light crit success, Rift crit fail,
+quality Auto.
 
 **The campaign's picks.** The rolls plugin stores them (`campaign_roll_settings`,
 `GET/PUT /campaigns/:id/rolls/settings`) and the Director sets them on Customize's

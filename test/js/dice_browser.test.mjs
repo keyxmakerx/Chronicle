@@ -55,11 +55,13 @@ test('a throw draws, lands on the decided values, then clears away', { skip }, a
 
 test('a set or crit file is fetched only when a roll needs it', { skip }, async (t) => {
   const p = await page(t, null);
-  const res = await p.evaluate(() => Chronicle.dice.roll([{ label: 'Attack', dice: [{ sides: 20, set: 'cage', colour: 'iron' }] }], { results: [[20]], succ: 'storm' }));
+  const res = await p.evaluate(() => Chronicle.dice.roll([{ label: 'Attack', dice: [{ sides: 20, set: 'cage', colour: 'iron' }] }], { results: [[20]], succ: 'godlight' }));
   assert.deepEqual(res, [{ label: 'Attack', values: [20], crits: ['succ'] }]);
   const dice = p.fetched.filter((f) => f.startsWith('/static/js/dice/')).sort();
-  // The table's crit fail comes too: an other-kind echo plays it.
-  assert.deepEqual(dice, ['/static/js/dice/crits/grasp.js', '/static/js/dice/crits/storm.js', '/static/js/dice/engine.js', '/static/js/dice/sets/cage.js']);
+  // The table's crit fail comes too, since an other-kind echo plays it, and with the two crits only
+  // their own painted pictures.
+  assert.deepEqual(dice, ['/static/js/dice/crits/godlight.js', '/static/js/dice/crits/kit.js', '/static/js/dice/crits/rift.js', '/static/js/dice/engine.js', '/static/js/dice/sets/cage.js',
+    '/static/js/dice/tex/grim/cracks.webp', '/static/js/dice/tex/grim/rays.webp', '/static/js/dice/tex/grim/smoke.webp']);
   await p.waitForFunction(() => !document.querySelector('canvas.chronicle-dice'), null, { timeout: 120000 });
 });
 
@@ -190,10 +192,10 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
     for (const col of s.colours) assert.ok(col.key && col.name && /^#[0-9a-f]{6}$/i.test(col.swatch[0]) && /^#[0-9a-f]{6}$/i.test(col.glow), `${s.key}/${col.key}`);
   }
-  assert.deepEqual(c.crits.succ.map((x) => x.key), ['storm', 'phoenix', 'dawn', 'starfall', 'bloom', 'hoard', 'koi', 'prism', 'festival', 'encore', 'fortune', 'flutter']);
-  assert.deepEqual(c.crits.fail.map((x) => x.key), ['grasp', 'frost', 'shatter', 'hex', 'crows', 'abyss', 'mimic', 'engulf', 'omen', 'shackle', 'melt', 'dust']);
+  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal']);
+  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift']);
   for (const x of c.crits.succ.concat(c.crits.fail)) assert.ok(x.name && x.what && x.echoWhat, x.key);
-  assert.deepEqual(c.defaults, { set: 'jewelled', colour: 'onyx', succ: 'phoenix', fail: 'grasp', quality: 'auto' });
+  assert.deepEqual(c.defaults, { set: 'jewelled', colour: 'onyx', succ: 'godlight', fail: 'rift', quality: 'auto' });
 });
 
 test('a cut gem draws in HD with light bending through it, and in Basic as glass', { skip, timeout: 300000 }, async (t) => {
