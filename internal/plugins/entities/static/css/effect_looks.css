@@ -94,7 +94,8 @@
 .efl-bench-say { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.5; min-width: 0; }
 .efl-bench-say b { color: var(--efl-bench-fg); }
 .efl-bench-do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.efl-bench .efl-word { color: color-mix(in srgb, var(--color-accent) 55%, #fff); }
+.efl-bench .efl-word { color: var(--efl-bench-fg); text-decoration: underline; text-decoration-color: var(--efl-bench-line); text-underline-offset: 3px; }
+.efl-bench .efl-word:hover { text-decoration-color: currentColor; }
 .efl-apart { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .efl-bench .efl-ab-name { color: var(--efl-bench-fg); border-bottom-color: var(--efl-bench-line); font-weight: 400; }
 .efl-bench .efl-ab-name::placeholder { color: var(--efl-bench-mute); }
