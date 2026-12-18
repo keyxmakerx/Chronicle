@@ -344,8 +344,8 @@ templ RecentEntityCard(cc *CampaignContext, re *RecentEntity) {
 			</div>
 		}
 		<div class="cb-row-body px-3 py-2">
-			<div class="cb-row-main flex items-center justify-between gap-1.5 mb-0.5">
-				<h3 class="cb-row-name text-sm font-semibold text-fg truncate group-hover:text-accent transition-colors">
+			<div class="cb-row-main flex items-center gap-1.5 mb-0.5">
+				<h3 class="cb-row-name min-w-0 text-sm font-semibold text-fg truncate group-hover:text-accent transition-colors">
 					{ re.Name }
 				</h3>
 				if re.IsPrivate && cc.MemberRole >= RoleScribe {
