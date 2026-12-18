@@ -175,6 +175,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.PUT("/entities/:eid/companion-of", h.SetCompanionOf, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.GET("/entities/:eid/companion", h.CompanionPanel, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.GET("/entities/:eid/companion/search", h.CompanionSearch, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
+	cg.GET("/entities/:eid/companion/ask", h.CompanionAsk, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	// Map assignment for the per-entity Map Editor block: Scribe+ only.
 	// Pass map_id=null (or empty string) to unassign.
 	cg.PUT("/entities/:eid/map", h.AssignMap, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)

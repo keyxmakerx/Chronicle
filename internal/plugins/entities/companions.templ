@@ -12,6 +12,7 @@ import (
 	"fmt"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // companionWord is the Director's quiet word on the page's title line: "Give
@@ -45,90 +46,152 @@ templ companionSlot(cc *campaigns.CampaignContext) {
 	}
 }
 
-// companionPanel is the finder a Director ties a companion with: who it is tied
-// to now (with Untie), a search over hero pages, and the answer to the last try.
-// notice is a refusal worded for the Director, shown in place.
-templ companionPanel(campaignID, csrf string, entity *Entity, heroName, notice string) {
+// companionPanel is the pet panel: a sheet laid over the page under the
+// title line, with who the page is tied to now (with Untie), the party's
+// heroes (a search narrows them), and the answer to the last try. hidden marks
+// a page players cannot see: picking a hero then asks first (companionAskRow)
+// instead of tying. notice is a refusal worded for the Director.
+templ companionPanel(campaignID, csrf string, entity *Entity, heroName, notice string, hits []rosterHit, hidden bool) {
 	<div
-		class="ag-box ph-companion-panel"
+		class="ph-companion-panel"
+		role="dialog"
+		aria-labelledby="companion-panel-title"
 		data-companion-panel
 		hx-target="#companion-slot"
 		hx-swap="innerHTML"
 		hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, csrf) }
+		onkeydown={ escapeCompanionPanel }
 	>
-		<div class="ag-head">
-			<h4>Companion of…</h4>
-			<button type="button" class="ag-x" aria-label="Close" onclick={ closeCompanionPanel }>
+		<div class="ph-pet-head">
+			<h4 id="companion-panel-title">Give to a hero as a pet</h4>
+			<button type="button" class="ph-pet-x" aria-label="Close" onclick={ closeCompanionPanel }>
 				<i class="fa-solid fa-xmark" aria-hidden="true"></i>
 			</button>
 		</div>
-		<div class="ag-body">
-			if notice != "" {
-				<div class="ag-warn is-on" role="alert">
-					<i class="fa-solid fa-triangle-exclamation"></i>
-					<span>{ notice }</span>
-				</div>
-			}
-			if heroName != "" {
-				<p class="text-sm text-fg">
-					{ entity.Name } is { possessive(heroName) } companion. It follows whoever plays { heroName }.
-					<button
-						type="button"
-						class="quiet-word"
-						hx-put={ fmt.Sprintf("/campaigns/%s/entities/%s/companion-of", campaignID, entity.ID) }
-						hx-vals={ htmxVals(map[string]string{"hero_id": ""}) }
-					>Untie</button>
-				</p>
-			} else {
-				<p class="text-sm text-fg-secondary">Tie { entity.Name } to a hero. It then follows whoever plays that hero, and shows under the hero in the party.</p>
-			}
-			<div class="ag-search">
-				<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-				<input
-					type="search"
-					name="q"
-					class="input w-full text-sm"
-					placeholder="Type a hero’s name"
-					aria-label="Find a hero"
-					autocomplete="off"
-					hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion/search", campaignID, entity.ID) }
-					hx-trigger="input changed delay:200ms, search"
-					hx-target="#companion-results"
-					hx-swap="innerHTML"
-					hx-sync="this:replace"
-				/>
+		if notice != "" {
+			<div class="ph-pet-note" role="alert">
+				<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+				<span>{ notice }</span>
 			</div>
-			<div class="ag-list pw-results" id="companion-results">
-				@companionFinderResults(campaignID, entity.ID, nil, false)
-			</div>
+		}
+		if heroName != "" {
+			<p class="ph-pet-lead">
+				{ entity.Name } is { possessive(heroName) } pet. It follows whoever plays { heroName }.
+				<button
+					type="button"
+					class="quiet-word"
+					hx-put={ fmt.Sprintf("/campaigns/%s/entities/%s/companion-of", campaignID, entity.ID) }
+					hx-vals={ htmxVals(map[string]string{"hero_id": ""}) }
+				>Untie</button>
+			</p>
+		} else {
+			<p class="ph-pet-lead">Pick the hero who plays it. It then shows under that hero in the party.</p>
+		}
+		<div class="ag-search">
+			<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+			<input
+				type="search"
+				name="q"
+				class="input w-full text-sm"
+				placeholder="Type a hero’s name"
+				aria-label="Find a hero"
+				autocomplete="off"
+				autofocus
+				hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion/search", campaignID, entity.ID) }
+				hx-trigger="input changed delay:200ms, search"
+				hx-target="#companion-results"
+				hx-swap="innerHTML"
+				hx-sync="this:replace"
+			/>
+		</div>
+		<div class="ph-pet-list" id="companion-results">
+			@companionFinderResults(campaignID, entity.ID, hits, false, hidden)
 		</div>
 	</div>
 }
 
 // companionFinderResults is the finder's answer: up to eight heroes, each with
-// where it stands now and the one button that ties the companion to it.
-templ companionFinderResults(campaignID, companionID string, hits []rosterHit, searched bool) {
+// where it stands now and its Tie. On a page players cannot see, Tie opens the
+// row to ask first rather than tying.
+templ companionFinderResults(campaignID, companionID string, hits []rosterHit, searched, hidden bool) {
 	for _, h := range hits {
-		<div class="ag-row pw-res">
-			<span class="ag-ico"><i class={ "fa-solid", castIcon(h.Entity) } aria-hidden="true"></i></span>
-			<span class="ag-name"><b>{ h.Entity.Name }</b></span>
-			<span class="ag-tag">{ h.Tag }</span>
-			<button
-				type="button"
-				class="btn-secondary btn-sm"
-				aria-label={ "Tie to " + h.Entity.Name }
-				hx-put={ fmt.Sprintf("/campaigns/%s/entities/%s/companion-of", campaignID, companionID) }
-				hx-vals={ htmxVals(map[string]string{"hero_id": h.Entity.ID}) }
-				hx-target="#companion-slot"
-				hx-swap="innerHTML"
-			>Tie</button>
+		<div class="ph-pet-row">
+			@companionHeroFace(h)
+			if hidden {
+				<button
+					type="button"
+					class="btn-secondary btn-sm"
+					aria-label={ "Tie to " + h.Entity.Name }
+					hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion/ask?hero_id=%s", campaignID, companionID, h.Entity.ID) }
+					hx-target="closest .ph-pet-row"
+					hx-swap="outerHTML"
+				>Tie</button>
+			} else {
+				<button
+					type="button"
+					class="btn-secondary btn-sm"
+					aria-label={ "Tie to " + h.Entity.Name }
+					hx-put={ fmt.Sprintf("/campaigns/%s/entities/%s/companion-of", campaignID, companionID) }
+					hx-vals={ htmxVals(map[string]string{"hero_id": h.Entity.ID}) }
+					hx-target="#companion-slot"
+					hx-swap="innerHTML"
+				>Tie</button>
+			}
 		</div>
 	}
 	if len(hits) == 0 {
 		if searched {
-			<div class="ag-more">No hero matches.</div>
+			<p class="ph-pet-none">No hero matches.</p>
 		} else {
-			<div class="ag-more">Type a hero’s name.</div>
+			<p class="ph-pet-none">No heroes to pick yet.</p>
 		}
 	}
+}
+
+// companionHeroFace is a hero row's initials, name and where it stands.
+templ companionHeroFace(h rosterHit) {
+	<span class="ph-pet-av" aria-hidden="true">{ heroInitials(h.Entity.Name) }</span>
+	<span class="ph-pet-nm">
+		{ h.Entity.Name }
+		if h.Tag != "" {
+			<small>{ h.Tag }</small>
+		}
+	</span>
+}
+
+// companionAskRow is a hero's row opened to ask before a page players cannot
+// see is given to them: one button shows it to everyone and ties it, Cancel
+// puts the panel back as it was. A scribe cannot change who sees a page, so
+// the row tells them who can.
+templ companionAskRow(campaignID string, companion *Entity, h rosterHit, canShow bool) {
+	<div class="ph-pet-row is-open">
+		@companionHeroFace(h)
+		<div class="ph-pet-ask" role="group" aria-label={ "Give to " + h.Entity.Name }>
+			if canShow {
+				<p>Players can’t see { companion.Name } yet. Giving it to { firstName(h.Entity.Name) } shows the page to everyone in the campaign.</p>
+			} else {
+				<p>Players can’t see { companion.Name } yet, and only the { layouts.GMTerm(ctx) }’s team can show it to everyone. Ask them first.</p>
+			}
+			<div class="ph-pet-acts">
+				if canShow {
+					<button
+						type="button"
+						class="btn-primary btn-sm"
+						data-working-label="Giving…"
+						hx-put={ fmt.Sprintf("/campaigns/%s/entities/%s/companion-of", campaignID, companion.ID) }
+						hx-vals={ htmxVals(map[string]string{"hero_id": h.Entity.ID, "show": "1"}) }
+						hx-target="#companion-slot"
+						hx-swap="innerHTML"
+					>Show to everyone and give</button>
+				}
+				<button
+					type="button"
+					class="quiet-word"
+					hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion", campaignID, companion.ID) }
+					hx-target="#companion-slot"
+					hx-swap="innerHTML"
+				>Cancel</button>
+			</div>
+		</div>
+	</div>
 }
