@@ -7854,6 +7854,9 @@ html[data-motion="calm"] .fx-chip.fx-plate::after, html[data-motion="off"] .fx-c
 /* Stance row (attributes widget): the GM's truth beside what players see.
    The amber mark is the Director's; the words stay in the normal ink. */
 .ag-truth { color: var(--color-text-secondary); white-space: nowrap; }
+/* An entry players don't get, on the Director team's list: the amber DM mark. */
+.ag-off { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; color: rgb(var(--color-warn-rgb)); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.ag-off .cb-dm { font-size: 10px; }
 .ag-truth .cb-dm, .ag-truth-mark { color: rgb(var(--color-warn-rgb)); font-size: 11px; margin-right: 5px; }
 .ag-reveal { margin-left: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
 .ag-reveal:hover { text-decoration: underline; }

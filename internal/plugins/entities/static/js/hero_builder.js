@@ -17,7 +17,8 @@
  * A Director's rules shape the lists: entries marked Not here are gone (a
  * quiet foot line names them), Ask first entries carry a mark, are skipped
  * by the dice, and when picked wait for the Director beside the blank while
- * the rest of the hero is filled in.
+ * the rest of the hero is filled in. On the Director team's lists an entry
+ * players don't get wears the amber "hidden from players" mark.
  *
  * A player a Director let write one entry of their own sees "Make your own"
  * at the end of that list, and the panel turns into the shared own-entry
@@ -426,7 +427,8 @@
       return '<button type="button" class="hb-opt" role="option" data-focus="' + i + '" aria-selected="' + (c === fo) + '">' +
         '<span class="hb-rg">' + (ask ? '' : fmtRange(nr, rangeOf(nr, at))) + '</span><b>' + esc(c.name) +
         (c.mine && c.status ? ' <span class="hb-tag">' + (c.status === 'sent' ? 'waiting for your ' + gm() : c.reviewNote ? 'changes asked' : 'draft') + '</span>'
-          : c.source === 'campaign' ? ' <span class="hb-tag">this campaign</span>' : '') + '</b>' +
+          : c.source === 'campaign' ? ' <span class="hb-tag">this campaign</span>' : '') +
+        (c.playersOff ? ' <span class="hb-off" data-dm-only title="' + esc('Players don’t see this' + (c.playersOffReason ? ': ' + c.playersOffReason : '')) + '"><i class="cb-dm fa-solid fa-eye-slash" aria-hidden="true"></i>hidden from players</span>' : '') + '</b>' +
         (ask ? '<span class="hb-ask">Ask first</span>' : self.holds(h, st, c.name) ? '<span class="hb-cur">chosen</span>' : '<span></span>') + '</button>';
     }).join('') + (this.canOwn(st) ? '<button type="button" class="hb-opt hb-opt--own" data-own-new><span class="hb-rg"></span><b>Make your own ' + esc(lower(st.label)) + '</b><span class="hb-ask">Your ' + gm() + ' allows one</span></button>' : '') +
       '<p class="hb-none" data-hb-none hidden>Nothing on this list matches.</p></div>' + this.notHereHtml(rules);
