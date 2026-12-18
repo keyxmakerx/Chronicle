@@ -42,7 +42,7 @@ and sees the table under the die (the page's colour, the die's shadow and a caus
 The planes and each table's place in the face atlas reach it in a small float texture
 (`crystalData`). It needs HD; Basic draws the same set as blended glass. Stones see a
 sharper copy of the studio with strip lights (`environment().cube`), which the
-jewelled set's corner gems also see. The far ink is read blurred and faint, so the near number reads first. A crystal set may also add `crystalInner`, GLSL for light inside the stone (met along each stretch a ray crosses, on its own clock), and a colour may set the `floor` its stone sees. The Cut gems set (`sets/gem.js`) uses cut and crystal.
+jewelled set's corner gems also see. The far ink is read blurred and faint, so the near number reads first. A crystal set may also add `crystalInner`, GLSL for light inside the stone (met along each stretch a ray crosses, on its own clock), and a colour may set the `floor` its stone sees. `crystalEdge` gives the edges a look of their own so a busy inside still has an outline: the cut's facets as their own material (gilt, frosted, or a seam that glows with the light inside), or a metal setting built over the edges (`crystalFrame`: a bezel wire with beads, stained-glass came, or corner prongs), which Basic keeps too. The Cut gems set (`sets/gem.js`) uses cut and crystal.
 
 **Beside the throw.** The engine also exports the die, light and teardown pieces the
 Dice tray builds its own flat-drawn scene from (`makeDie`, `coloursOf`, `environment`,

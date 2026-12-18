@@ -209,6 +209,24 @@ test('a cut gem draws in HD with light bending through it, and in Basic as glass
   out.thrown.forEach((r) => { assert.equal(r.drawn, true); assert.deepEqual(r.values, [7, 2]); });
 });
 
+test('a crystal edge draws as a setting or a glowing seam, in HD and in Basic', { skip, timeout: 300000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    await E.loadSets(['gem']);
+    const base = E.kindOf('gem'), edges = [
+      { frame: 'bezel', beads: true, color: '#d9a441', metal: 1 },
+      { frame: 'came', width: 0.06, color: '#26231f', metal: 1 },
+      { frame: 'prong', color: '#cfd6de', metal: 1, hide: 0 },
+      { color: 'burn', hide: 0.15, glow: 0.9 }];
+    edges.forEach((e, i) => E.registerSet(Object.assign({}, base, { key: 'gemedge' + i, crystalEdge: e })));
+    const dice = edges.map((e, i) => ({ sides: [20, 6, 8, 10][i], kind: 'gemedge' + i, colour: 'amethyst', value: 3 }));
+    const thrown = [];
+    for (const mode of ['hd', 'basic']) thrown.push(await E.roll({ dice, quality: { mode }, hold: 0 }));
+    return thrown;
+  });
+  out.forEach((r) => { assert.equal(r.drawn, true); assert.deepEqual(r.values, [3, 3, 3, 3]); });
+});
+
 test('every set throws and lights its number, on every shape of die', { skip, timeout: 300000 }, async (t) => {
   const p = await enginePage(t);
   // Twelve sets to a throw, so the dice have room to land; the shapes shift between throws.
