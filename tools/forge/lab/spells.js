@@ -98,7 +98,7 @@
 
     // Sigil: written at the caster's feet first, then flares as the spell leaves it.
     ' if(uSigil.x>=0.){vec2 q=p-A;float r=length(q),a=atan(q.y,q.x),k=uSigil.x,rel=uSigil.y,RS=R*1.85;',
-    '  float an=fract((a-PI*.5)/TAU+1.);float drawn=step(1.-an,k*1.15),drawn2=step(an,max(k*1.15-.25,0.));',
+    '  float an=fract((a-PI*.5)/TAU+1.);float drawn=step(1.-an,k*1.15),drawn2=step(an,max(k*1.3-.3,0.));',
     '  float s=line(r-RS,.0016)*drawn+line(r-RS*.86,.0011)*drawn2;',
     '  float nside=e==0?3.:e==1?6.:e==2?4.:5.;float sa=TAU/nside,ang=a+t*.2*(e==3?-1.:1.);',
     '  float pd=cos(floor(.5+ang/sa)*sa-ang)*r-RS*.86*cos(PI/nside);s+=line(pd,.0012)*step(.55,k)*smoothstep(.55,.8,k)*step(R*1.02,r);',
@@ -174,11 +174,13 @@
   ].join('\n');
 
   // The scores. g is when the spell leaves the caster: after the gather, or
-  // after the sigil is written. Each note is one thing that happens.
+  // after the sigil is written. Each note is one thing that happens. A sigil
+  // is finished and held whole until the spell leaves it, so nothing is
+  // thrown from a half-written circle and it never burns away early.
   function score(shape, sigil) {
-    var g = sigil ? 0.78 : 0.34, n = [];
+    var g = sigil ? 0.95 : 0.34, n = [];
     if (shape === 'bolt' && !sigil) g = 0.52;
-    if (sigil) n.push({ at: 0, for: 0.62, do: 'sigil' }, { at: 0.62, for: 1.2, do: 'release' });
+    if (sigil) n.push({ at: 0, for: 0.62, do: 'sigil' }, { at: 0.62, for: g - 0.62, do: 'sigilheld' }, { at: g, for: 1.2, do: 'release' });
     else n.push({ at: 0, for: g, do: 'gather' });
     if (shape === 'bolt') n.push({ at: g - 0.36, for: 0.36, do: 'charge' });
     if (shape === 'bolt') n.push({ at: g, for: 0.4, do: 'bolt' }, { at: g + 0.4, for: 2, do: 'burst', on: 'B' }, { at: g + 0.4, do: 'hold', for: 0.05 },
@@ -202,7 +204,7 @@
     // their own style would see it.
     this.mix = o.look === 'mix'; this.look = Math.max(0, LOOKS.indexOf(o.look));
     var one = SHAPES.indexOf(o.shape) >= 0 ? [[o.shape, ELEMENTS.indexOf(o.el) >= 0 ? o.el : 'fire']] : null;
-    this.reel = one || REEL; this.slot = o.slot || (this.look === 2 || this.mix ? 2.7 : 2.3);
+    this.reel = one || REEL; this.slot = o.slot || (this.look === 2 || this.mix ? 3 : 2.3);
     this.player = new FXPlayer(); this.n = 0; this.nextAt = 0.25; this.el = 0;
     this.shake = 0; this.flash = 0; this.hurt = 0; this.kick = null; var self = this;
     this.player.fire = function (note) {
@@ -239,6 +241,7 @@
       var d = x.note.do, k = x.k, a = x.age;
       if (d === 'gather') { u.uGather = [k, 1]; lift = Math.max(lift, k * 0.5); }
       else if (d === 'sigil') { u.uSigil = [k, u.uSigil[1]]; lift = Math.max(lift, k * 0.4); }
+      else if (d === 'sigilheld') { if (u.uSigil[1] < 0) u.uSigil = [1, -1]; }
       else if (d === 'release') u.uSigil = [1, a];
       else if (d === 'charge') u.uCharge = k;
       else if (d === 'bolt') u.uBolt = [k, k < 1 ? 1 : 0];
