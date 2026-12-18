@@ -58,6 +58,10 @@ type HeroChoice struct {
 	// pinned entries come first, in pin order, and the creator sets them
 	// apart from the rest.
 	Pinned bool `json:"pinned,omitempty"`
+	// PlayersOff marks, on a Director team plan only, an entry the rules
+	// keep off players' lists, with the rule's reason.
+	PlayersOff       bool   `json:"playersOff,omitempty"`
+	PlayersOffReason string `json:"playersOffReason,omitempty"`
 	// Held marks an entry the rules took off the player's list, carried only
 	// so a hero that already holds it stays editable. Never served, and never
 	// a valid new pick.

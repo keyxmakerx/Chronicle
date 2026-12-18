@@ -2,13 +2,14 @@ package app
 
 // The campaign home's "Since you were last here" block: what changed in the
 // campaign since this member last pressed "Mark as seen". It lives in
-// internal/app because the news comes from the entities, quests and sessions
-// plugins, which the campaign home may not import.
+// internal/app because the news comes from the entities, quests, sessions and
+// armory plugins, which the campaign home may not import.
 //
 // Rules the block keeps:
 //   - Members only. A guest, or anyone not signed in, is answered empty.
 //   - Every count and name comes from a read that already filters for this
-//     viewer (pages by the entity visibility predicate, quests by the page
+//     viewer (pages, new or revealed, by the entity visibility predicate;
+//     answered requests by the requester being this member; quests by the page
 //     gate and the DM's hidden notices, recaps with the DM-only parts taken
 //     out, nights and polls which any member may see). Nothing is counted
 //     first and trimmed later, so a hidden thing adds to no number.
@@ -33,6 +34,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -49,11 +51,24 @@ const (
 	sinceRowsShown = 5
 	// sinceNamesShown is how many things a row names before "and N more".
 	sinceNamesShown = 3
+	// sinceAnswersRead bounds how many answered requests are read to count;
+	// a player rarely has more than a handful waiting.
+	sinceAnswersRead = 50
 )
 
 // sincePages reads new pages for one viewer.
 type sincePages interface {
 	Since(ctx context.Context, campaignID string, since time.Time, role int, userID string, nameLimit int) (entities.PagesSince, error)
+}
+
+// sinceReveals reads the pages shown to one viewer since a time.
+type sinceReveals interface {
+	Revealed(ctx context.Context, campaignID string, since time.Time, role int, userID string, nameLimit int) (entities.PagesSince, error)
+}
+
+// sinceAnswers reads the viewer's own requests the GM has answered.
+type sinceAnswers interface {
+	AnsweredSince(ctx context.Context, campaignID, userID string, since time.Time, limit int) ([]armory.AnsweredRequest, error)
 }
 
 // sinceNights reads game-night news.
@@ -73,6 +88,13 @@ type sinceSources struct {
 	Pages  sincePages
 	Nights sinceNights
 	Quests sinceQuests
+	// Reveals are pages the Director showed players after writing them;
+	// read only for a viewer outside the DM team, who made the reveal.
+	Reveals sinceReveals
+	// Answers are the viewer's buy and stash requests the GM answered, read
+	// while the Armory is on (ArmoryOn).
+	Answers  sinceAnswers
+	ArmoryOn func(ctx context.Context, campaignID string) bool
 	// NightsOn says game nights are switched on and healthy for the
 	// campaign: recaps, nights and polls all need it.
 	NightsOn func(ctx context.Context, campaignID string) bool
@@ -225,6 +247,38 @@ func sinceBuild(ctx context.Context, src sinceSources, req sinceRequest) (rows [
 				href = base + "/entities/" + url.PathEscape(p.Newest[0].ID)
 			}
 			add(sinceRow{Bold: sinceCount(p.Count, "1 new page", "%d new pages"), Sub: sinceNames(names, p.Count), Href: href, at: p.Newest[0].CreatedAt})
+		}
+	}
+
+	if src.Reveals != nil && !req.DMTeam {
+		if p, err := src.Reveals.Revealed(ctx, req.CampaignID, req.From, req.Role, req.UserID, sinceNamesShown); err != nil {
+			fail("reveals", err)
+		} else if p.Count > 0 && len(p.Newest) > 0 {
+			names := make([]string, len(p.Newest))
+			for i, n := range p.Newest {
+				names[i] = n.Name
+			}
+			href := base + "/entities"
+			if p.Count == 1 {
+				href = base + "/entities/" + url.PathEscape(p.Newest[0].ID)
+			}
+			add(sinceRow{Bold: sinceCount(p.Count, "Shown to you", "%d pages shown to you"), Sub: sinceNames(names, p.Count), Href: href, at: p.Newest[0].CreatedAt})
+		}
+	}
+
+	if src.Answers != nil && src.ArmoryOn != nil && src.ArmoryOn(ctx, req.CampaignID) {
+		if list, err := src.Answers.AnsweredSince(ctx, req.CampaignID, req.UserID, req.From, sinceAnswersRead); err != nil {
+			fail("answered requests", err)
+		} else if len(list) > 0 {
+			names := make([]string, 0, len(list))
+			for _, a := range list {
+				what := strings.TrimSpace(a.What)
+				if what == "" {
+					what = "Request"
+				}
+				names = append(names, what+": "+armory.AnsweredWord(a.Status))
+			}
+			add(sinceRow{Bold: sinceCount(len(list), "Your request", "%d requests answered"), Sub: sinceNames(names, len(list)), Href: base + "/armory/stashes", at: list[0].DecidedAt})
 		}
 	}
 
@@ -445,5 +499,16 @@ func sinceNightsOn(addons comingUpAddons, healthy func(slug string) bool) func(c
 			}
 		}
 		return true
+	}
+}
+
+// armoryOnFor says whether the Armory add-on is on for a campaign; an add-on
+// list that cannot be read reads as off, so nothing is shown on a guess.
+func armoryOnFor(addons interface {
+	IsEnabledForCampaign(ctx context.Context, campaignID, slug string) (bool, error)
+}) func(ctx context.Context, campaignID string) bool {
+	return func(ctx context.Context, campaignID string) bool {
+		on, err := addons.IsEnabledForCampaign(ctx, campaignID, armory.AddonSlug)
+		return err == nil && on
 	}
 }

@@ -293,6 +293,8 @@ type HeldItem struct {
 	Quantity int
 	// IsMap marks a map handout, which the panel shows with a map icon.
 	IsMap bool
+	// MapID is the map a handout stands for, so the panel can open it in place.
+	MapID string
 	// CanShare gives the line a "Share..." link: the viewer is the holder's
 	// player and not everyone can see the item.
 	CanShare bool

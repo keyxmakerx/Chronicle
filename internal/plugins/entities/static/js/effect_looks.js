@@ -123,7 +123,7 @@
         '<section class="efl-sec" aria-labelledby="efl-h-conds"><h2 class="efl-h" id="efl-h-conds">Each condition</h2>' +
         '<p class="efl-hint">The look a condition shows when nothing closer picks one.</p>' + conditionsHtml() +
         '<label class="efl-switch"><input type="checkbox" data-efl-guess' + (cur.no_guess ? '' : ' checked') + '><span><span class="efl-strong">Guess restrained from the ability’s name</span>' +
-        '<span class="efl-what">A net, rope or web throws the net; earth or stone raises the rocks; iron or chains bring the manacles.</span></span></label></section>' +
+        '<span class="efl-what">A net, rope or web throws the net; earth or stone raises the rocks; iron or chains bring the manacles; spirits, ghosts or telekinesis bind with ghostly cuffs.</span></span></label></section>' +
         '<section class="efl-sec" aria-labelledby="efl-h-abs"><h2 class="efl-h" id="efl-h-abs">Abilities</h2>' +
         '<p class="efl-hint">A look set on an ability is used whoever uses it, unless their own page picks another. Name it as it is written on the stat block or sheet.</p>' + abilitiesHtml() + '</section>' +
         '<section class="efl-sec" aria-labelledby="efl-h-one"><h2 class="efl-h" id="efl-h-one">One creature or hero</h2>' +

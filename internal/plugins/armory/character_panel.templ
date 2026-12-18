@@ -238,7 +238,21 @@ templ heldDetail(v *CharacterPanelView, self Endpoint, it HeldItem) {
 				}
 			</h4>
 			<span class="flex items-center gap-3">
-				if it.CanRead {
+				if it.CanRead && it.IsMap && it.MapID != "" {
+					// A map opens over the sheet, not on its handout page. The
+					// entity-map widget only loads the viewer scripts; the click
+					// goes to the map focus view, which reads the data-* below.
+					<link rel="stylesheet" href={ layouts.AssetURL("/static/css/map_frames.css") }/>
+					<button
+						type="button"
+						class="text-xs text-accent hover:underline shrink-0"
+						data-widget="entity-map"
+						data-viewer-url={ "/campaigns/" + v.CampaignID + "/maps/" + it.MapID + "/viewer" }
+						data-page-url={ "/campaigns/" + v.CampaignID + "/maps/" + it.MapID }
+						data-map-name={ strings.TrimPrefix(it.Name, HandoutPrefix) }
+						onclick={ openMapOnClick() }
+					>Open map</button>
+				} else if it.CanRead {
 					<a class="text-xs text-accent hover:underline shrink-0" href={ templ.SafeURL("/campaigns/" + v.CampaignID + "/entities/" + it.ItemID) } aria-label={ "Read " + it.Name }>Read it</a>
 				}
 				if it.CanShare {

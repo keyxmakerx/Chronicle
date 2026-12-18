@@ -113,6 +113,9 @@ func TestOwnerAskHoldsAndGathersEveryRulesSteps(t *testing.T) {
 	if err != nil || len(asks) != 1 {
 		t.Fatalf("asks = %+v, %v", asks, err)
 	}
+	if n, err := or.svc.CountAsks(context.Background(), camp, dm); err != nil || n != 1 {
+		t.Errorf("CountAsks = %d, %v; want the one ask", n, err)
+	}
 	a := asks[0].Ask
 	if a.Asker != "Tam" || a.Ask != "play Pact" || len(a.Later) != 3 || len(a.Later[1].Parts) != 1 || a.Later[1].Parts[0].Key != "debt" || len(a.Later[2].Parts) != 1 || a.Later[2].Parts[0].Key != "doom" {
 		t.Errorf("the drawer's card = %+v", a)

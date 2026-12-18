@@ -183,8 +183,8 @@ func probeSidebarSubcatLeak(ctx context.Context, db *sql.DB) (int, string, error
 	}
 	const detail = "sidebar_config item(s) reference sub-category entity_types. Sub-cats are " +
 		"template variants and should never appear as SidebarItems. The render-time filter " +
-		"drops them silently; persistence indicates past auto-add drift. Cleanup: " +
-		"the admin hygiene UI is the right home for one-click pruning."
+		"drops them, so nobody sees them; they are leftovers from an old automatic add. " +
+		"There is no cleanup button for them yet."
 	return count, detail, nil
 }
 
@@ -215,6 +215,6 @@ func probeSidebarOrphanTypeID(ctx context.Context, db *sql.DB) (int, string, err
 		return 0, "", nil
 	}
 	const detail = "sidebar_config item(s) reference deleted entity_types. " +
-		"Render-time filter drops them silently; admin hygiene UI is the right home for cleanup."
+		"The sidebar skips them, so nobody sees them. There is no cleanup button for them yet."
 	return count, detail, nil
 }

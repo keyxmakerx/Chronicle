@@ -66,6 +66,9 @@ type LevelGive struct {
 	Stat        string
 	Amount      int
 	Ability     map[string]any
+	// Level, when set, is written on a feature so the sheet shows when it
+	// was gained.
+	Level int
 }
 
 // LevelOption is one choice of a feature or ability ask.
@@ -750,7 +753,11 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 			}
 			patch[g.Stat] = base + float64(g.Amount)
 		case "feature":
-			adds["feature"] = append(adds["feature"], namedItem(g.Name, g.Description))
+			it := namedItem(g.Name, g.Description)
+			if g.Level > 0 {
+				it["level"] = g.Level
+			}
+			adds["feature"] = append(adds["feature"], it)
 		case "ability":
 			adds["ability"] = append(adds["ability"], g.Ability)
 		}

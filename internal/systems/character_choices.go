@@ -93,6 +93,11 @@ type Choice struct {
 	// Pinned marks an entry the Director team put first in the list. Every
 	// reader gets it: the pinned entries lead, and a screen sets them apart.
 	Pinned bool `json:"pinned,omitempty"`
+	// PlayersOff marks, for the Director team only, an entry the rules for
+	// everyone keep off players' lists, with the rule's reason, so staff
+	// reading the whole list can tell what players never see.
+	PlayersOff       bool   `json:"playersOff,omitempty"`
+	PlayersOffReason string `json:"playersOffReason,omitempty"`
 }
 
 // ChoiceList is the full answer for one field: the choices plus the system

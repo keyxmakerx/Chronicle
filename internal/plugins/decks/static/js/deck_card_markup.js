@@ -62,7 +62,7 @@
 
   function sign(s) {
     if (!Object.prototype.hasOwnProperty.call(T.sign, s)) return '';
-    return '<svg class="dk-sg" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="' + esc(T.sign[s]) + '"></path></svg>';
+    return '<svg class="dk-sg" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="' + esc(T.sign[s]) + '"></path></svg>';
   }
   function emblem(s) {
     if (!Object.prototype.hasOwnProperty.call(T.emblem, s)) return '';

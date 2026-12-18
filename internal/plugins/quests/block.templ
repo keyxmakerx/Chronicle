@@ -31,12 +31,15 @@ templ QuestBoardMount(campaignID, entityID, csrfToken string, canEdit bool) {
 	></div>
 }
 
-// NoticeBoardsMount is the mount point of the Notice boards block.
+// NoticeBoardsMount is the mount point of the Notice boards block. Its id is
+// the anchor other apps link to (page#notice-boards, with ?board= to open one
+// board); the block is one per page, so the id is unique.
 // memberRole is 0 for a guest up to 3 for the owner; it only decides which
 // controls to draw, since the routes enforce the real rules.
 templ NoticeBoardsMount(campaignID, entityID, csrfToken string, canManage bool, memberRole int) {
 	@questAssets()
 	<div
+		id="notice-boards"
 		data-widget="notice_boards"
 		data-endpoint={ "/campaigns/" + campaignID + "/notice-boards/" + entityID }
 		data-campaign-id={ campaignID }
