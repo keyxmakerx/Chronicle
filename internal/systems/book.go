@@ -795,19 +795,6 @@ func loadBookGlossary(sysDir, file string, terms map[string]BookTerm) error {
 	return nil
 }
 
-// bookRefMarkup rewrites the data files' {@category term|shown} markup into
-// the book reader's [[term|shown]], so text copied from data keeps its
-// hover terms in the book.
-func bookRefMarkup(s string) string {
-	return glossaryRefPattern.ReplaceAllStringFunc(s, func(m string) string {
-		sub := glossaryRefPattern.FindStringSubmatch(m)
-		if sub[2] != "" {
-			return "[[" + sub[1] + "|" + sub[2] + "]]"
-		}
-		return "[[" + sub[1] + "]]"
-	})
-}
-
 func flattenRefMarkup(s string) string {
 	return glossaryRefPattern.ReplaceAllStringFunc(s, func(m string) string {
 		sub := glossaryRefPattern.FindStringSubmatch(m)

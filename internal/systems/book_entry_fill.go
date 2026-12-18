@@ -17,6 +17,9 @@ import (
 // its own, but an item list is shared with the loaded book, so it is
 // replaced, never changed in place.
 func fillBookEntries(b *Book, sysDir string, m *SystemManifest, director bool) {
+	if b == nil || m == nil {
+		return
+	}
 	loaded := map[string]*indexEntries{}
 	loadErr := map[string]error{}
 	lookup := func(cat, slug string) (ReferenceItem, string) {
@@ -99,7 +102,7 @@ func fillItems(blockType string, items []BookItem, director bool, lookup func(ca
 		if strings.TrimSpace(it.Title) == "" {
 			it.Title = ref.Name
 		}
-		it.Text = bookRefMarkup(strings.TrimSpace(text))
+		it.Text = refMarkupToTerms(strings.TrimSpace(text))
 		if it.Summary == "" && blockType == "cards" {
 			it.Summary = flattenRefMarkup(ref.Summary)
 		}
