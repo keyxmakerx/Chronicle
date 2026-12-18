@@ -3267,7 +3267,10 @@ function loadCrits(keys) {
 // Everything a picker shows: every set with its colours and its show, and every crit by kind. It
 // loads all of them, so it is for the pages where people choose dice, not for a roll.
 function catalogue() {
-  return Promise.all([loadSets(SET_KEYS), loadCrits(CRIT_KEYS.succ.concat(CRIT_KEYS.fail))]).then(function () {
+  // A crit whose file or pictures fail to load is left off the list rather than closing the picker.
+  var crits = CRIT_KEYS.succ.concat(CRIT_KEYS.fail).map(function (k) { return loadCrits([k]).catch(function () {}); });
+  return Promise.all([loadSets(SET_KEYS)].concat(crits)).then(function () {
+    function has(k) { return !!CRITS[k]; }
     function crit(k) { var c = CRITS[k]; return { key: k, name: c.name, what: c.what || '', echoWhat: c.echoWhat || '' }; }
     return {
       sets: SET_KEYS.map(function (k) {
@@ -3278,7 +3281,7 @@ function catalogue() {
             return { key: c.key, name: c.name, note: c.note || '', swatch: cc.base.grad.slice(), glow: cc.burn };
           }) };
       }),
-      crits: { succ: CRIT_KEYS.succ.map(crit), fail: CRIT_KEYS.fail.map(crit) }
+      crits: { succ: CRIT_KEYS.succ.filter(has).map(crit), fail: CRIT_KEYS.fail.filter(has).map(crit) }
     };
   });
 }

@@ -36,8 +36,7 @@ weight that `TestEveryPageScriptBudget` counts.
   the rolls plugin; keep the two equal).
   `critScene` holds a crit's own objects, clips the die against planes
   (`clip`, for a die that sinks or blows away) and puts the die back as it
-  was at the end. `numeral` draws the landed number flat on the page, and
-  `tarot` deals cards.
+  was at the end. `numeral` draws the landed number flat on the page.
 
 **Cut gems and crystal.** A set may ask for a `cut`: sharp facets ground off every
 edge and corner round a flat table per face (`cutBevel`), in place of the rounded

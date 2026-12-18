@@ -155,6 +155,8 @@ func TestSetMyDice(t *testing.T) {
 		{"a fail crit as a success", neon, player, DicePick{CritSucc: "pit"}, http.StatusBadRequest, DicePick{}},
 		{"a success crit as a fail", neon, player, DicePick{CritFail: "godlight"}, http.StatusBadRequest, DicePick{}},
 		{"crits only", neon, player, DicePick{CritSucc: "seal", CritFail: "rot"}, 0, DicePick{CritSucc: "seal", CritFail: "rot"}},
+		{"a retired crit saves as the one that took its place", neon, player, DicePick{CritSucc: "phoenix", CritFail: "grasp"}, 0, DicePick{CritSucc: "seal", CritFail: "pit"}},
+		{"a retired fail crit as a success", neon, player, DicePick{CritSucc: "grasp"}, http.StatusBadRequest, DicePick{}},
 		{"a colour with no set follows the campaign's", neon, player, DicePick{Colour: "brass", CritSucc: "dragoneye"}, 0, DicePick{CritSucc: "dragoneye"}},
 		{"picking is off", off, player, DicePick{Set: "neon"}, http.StatusForbidden, DicePick{}},
 		{"picking is off, a Director too", off, director, DicePick{Set: "oak"}, http.StatusForbidden, DicePick{}},
