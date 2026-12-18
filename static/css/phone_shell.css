@@ -190,6 +190,11 @@
   #app-topbar #nav-toggle { display: none; }
 }
 
+/* A column with nothing in it for this viewer (block_rows.js marks it) takes
+   no room, and a row left with one column gives it the whole width. */
+.block-row > .col-void { display: none; }
+.block-row.row-solo > :not(.col-void) { grid-column: 1 / -1; }
+
 /* Blocks fold into one column instead of squeezing. A row of blocks is laid
    out in twelfths from 768 wide, which leaves a third-width block 240 wide
    or less on an upright tablet or beside a docked sidebar. The rows stay one
