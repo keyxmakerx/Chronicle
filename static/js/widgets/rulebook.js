@@ -2308,7 +2308,8 @@
         };
       }).filter(function (k) { return k.slug && k.entries.length; });
       lib.status = 'ready';
-      self.libFixSel();
+      // A newer load may have replaced this one; its selection is its own.
+      if (self.lib === lib) self.libFixSel();
     }).catch(function () {
       lib.status = 'error';
     }).then(function () {
@@ -2505,7 +2506,9 @@
     }
     if ((x = t.closest('[data-lib-entry]'))) {
       var slug = x.getAttribute('data-lib-entry'), box = this.el.querySelector('[data-lib-right]');
-      if (slug !== this.libSel.slug) {
+      // The same rule again retries it when it failed to load.
+      var failed = box && box.querySelector('.rb-ix-wait[role="alert"]');
+      if (slug !== this.libSel.slug || failed) {
         this.libSel.slug = slug;
         this.libUsed = '';
         this.libAll = false;
