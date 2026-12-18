@@ -18,13 +18,20 @@ import (
 
 // adminHealthChecker runs the SAME health checks boot runs, on demand, for the
 // Database > Health tab (via the shared StartupHealthCheckConfig).
+// It adds what boot can't check yet: Redis and the per-feature schemas,
+// which come up after the boot checks run.
 type adminHealthChecker struct {
-	db  *sql.DB
-	cfg *config.Config
+	db        *sql.DB
+	cfg       *config.Config
+	redisPing func(context.Context) error
+	plugins   *database.PluginHealthRegistry
 }
 
 func (h *adminHealthChecker) RunChecks() *database.HealthCheckResult {
-	return database.RunHealthChecks(h.db, StartupHealthCheckConfig(h.cfg))
+	hc := StartupHealthCheckConfig(h.cfg)
+	hc.RedisPing = h.redisPing
+	hc.PluginHealth = h.plugins
+	return database.RunHealthChecks(h.db, hc)
 }
 
 // adminBackupLister adapts the backup + restore plugin services to the admin
