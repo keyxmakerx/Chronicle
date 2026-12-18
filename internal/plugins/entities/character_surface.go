@@ -50,6 +50,9 @@ type characterSurfacePicture struct {
 	// Token is set when the page keeps a token picture apart from the
 	// portrait, so the same viewer can make it in the token maker.
 	Token bool `json:"token,omitempty"`
+	// NoToken is set when the page could keep a token but has none yet, so
+	// the portrait says Foundry uses the generic token meanwhile.
+	NoToken bool `json:"noToken,omitempty"`
 }
 
 // characterSurfaceSeed is the entity payload the client box renderers read.
@@ -104,7 +107,7 @@ func CharacterSurfaceSchemaJSON(entity *Entity, entityType *EntityType, campaign
 	}
 	if pictureEndpoint != "" {
 		seed.Picture = &characterSurfacePicture{Endpoint: pictureEndpoint, UploadURL: "/media/upload", CSRF: csrfToken,
-			Token: showsTokenMaker(entityType, entity)}
+			Token: showsTokenMaker(entityType, entity), NoToken: showsTokenMaker(entityType, entity) && !hasToken(entity)}
 		seed.CampaignID, seed.EntityID = campaignID, entity.ID
 	}
 	if entity.TypeLabel != nil {

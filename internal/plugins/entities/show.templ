@@ -469,6 +469,9 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 								>Editor</button>
 								<button type="button" class="fx-chip" data-pick aria-label="Change image"><i class="fa-solid fa-camera word-ic"></i> Change</button>
 							</div>
+							if !hasToken(entity) {
+								@noTokenSlot()
+							}
 						} else {
 							<button type="button" class="fx-chip is-corner" data-pick aria-label="Change image"><i class="fa-solid fa-camera word-ic"></i> Change</button>
 						}
@@ -500,7 +503,17 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 				}
 			}
 		</div>
+		if canChange && showsTokenMaker(entityType, entity) && !hasToken(entity) {
+			<p class="cb-notoken-line">Foundry shows the generic token until one is made. Open <b>Editor</b> and press Done to keep one.</p>
+		}
 	}
+}
+
+// noTokenSlot marks a page that has a picture but no map token yet with a
+// dashed empty token on the picture; blockImage adds the line under the card
+// saying what Foundry uses meanwhile. Both go once a token is saved.
+templ noTokenSlot() {
+	<span class="cb-notoken" aria-hidden="true">No token<br/>yet</span>
 }
 
 // standInPicture is a page with no picture of its own wearing its tag's

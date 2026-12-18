@@ -95,6 +95,17 @@ func declaresField(defs []FieldDefinition, key string) bool {
 	return false
 }
 
+// hasToken reports whether a page has a map token of its own. Without one
+// Foundry draws the page's picture or the generic token, so the page says so
+// where the Editor opens.
+func hasToken(entity *Entity) bool {
+	if entity == nil || entity.FieldsData == nil {
+		return false
+	}
+	v, _ := entity.FieldsData[TokenFieldKey].(string)
+	return strings.TrimSpace(v) != ""
+}
+
 // TakesToken is takesToken for callers outside this package, such as the AI
 // kind that makes a token, so every reader agrees on which pages have one.
 func TakesToken(entityType *EntityType, entity *Entity) bool {
