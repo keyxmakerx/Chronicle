@@ -198,9 +198,11 @@ type BookItem struct {
 	Summary string `json:"summary,omitempty"`
 	Text    string `json:"text,omitempty"`
 	Chapter string `json:"chapter,omitempty"`
-	// Entry ties a card or link to the rules entry it describes ("ancestries/human"),
-	// so each reader's book shows that entry as the campaign has it for them
-	// (book_reading.go). Never matched by name.
+	// Entry ties a card, flap or link to the rules entry it describes
+	// ("ancestries/human"), so each reader's book shows that entry as the
+	// campaign has it for them (book_reading.go) and, on a card or flap with
+	// no text, takes its text from the package's data (book_entry_fill.go).
+	// Never matched by name.
 	Entry string `json:"entry,omitempty"`
 }
 
@@ -266,6 +268,15 @@ type bookPageYAML struct {
 	Blocks   []bookBlockYAML `yaml:"blocks"`
 }
 
+// bookItemYAML is one item of a cards, flaps or links block.
+type bookItemYAML struct {
+	Title   string `yaml:"title"`
+	Summary string `yaml:"summary"`
+	Text    string `yaml:"text"`
+	Chapter string `yaml:"chapter"`
+	Entry   string `yaml:"entry"`
+}
+
 type bookBlockYAML struct {
 	Type     string `yaml:"type"`
 	Director bool   `yaml:"director"`
@@ -279,18 +290,12 @@ type bookBlockYAML struct {
 		Label string `yaml:"label"`
 		Text  string `yaml:"text"`
 	} `yaml:"bands"`
-	Items []struct {
-		Title   string `yaml:"title"`
-		Summary string `yaml:"summary"`
-		Text    string `yaml:"text"`
-		Chapter string `yaml:"chapter"`
-		Entry   string `yaml:"entry"`
-	} `yaml:"items"`
-	Steps   []string `yaml:"steps"`
-	Name    string   `yaml:"name"`
-	Tagline string   `yaml:"tagline"`
-	Look    string   `yaml:"look"`
-	Notice  []string `yaml:"notice"`
+	Items   []bookItemYAML `yaml:"items"`
+	Steps   []string       `yaml:"steps"`
+	Name    string         `yaml:"name"`
+	Tagline string         `yaml:"tagline"`
+	Look    string         `yaml:"look"`
+	Notice  []string       `yaml:"notice"`
 	Stats   []struct {
 		Label string `yaml:"label"`
 		Value string `yaml:"value"`
@@ -655,12 +660,15 @@ func buildBookBlock(y bookBlockYAML, widgets map[string]bool) (BookBlock, error)
 			return b, fmt.Errorf("more than %d items", maxBookListItems)
 		}
 		for i, it := range y.Items {
-			if strings.TrimSpace(it.Title) == "" {
-				return b, fmt.Errorf("item %d needs a title", i+1)
-			}
 			entry := strings.TrimSpace(it.Entry)
-			if entry != "" && (t != "cards" || !bookEntryRef.MatchString(entry)) {
-				return b, fmt.Errorf("item %d: entry must be <category>/<slug> on a cards item", i+1)
+			if entry != "" && !bookEntryRef.MatchString(entry) {
+				return b, fmt.Errorf("item %d: entry must be <category>/<slug>", i+1)
+			}
+			// An item with an entry takes its title and text from the
+			// package's data when served, so only an item with neither
+			// has nothing to show.
+			if strings.TrimSpace(it.Title) == "" && entry == "" {
+				return b, fmt.Errorf("item %d needs a title or an entry", i+1)
 			}
 			b.Items = append(b.Items, BookItem{Title: it.Title, Summary: it.Summary, Text: it.Text, Entry: entry})
 		}
@@ -785,6 +793,19 @@ func loadBookGlossary(sysDir, file string, terms map[string]BookTerm) error {
 		terms[strings.ToLower(name)] = BookTerm{Name: name, Text: flattenRefMarkup(text)}
 	}
 	return nil
+}
+
+// bookRefMarkup rewrites the data files' {@category term|shown} markup into
+// the book reader's [[term|shown]], so text copied from data keeps its
+// hover terms in the book.
+func bookRefMarkup(s string) string {
+	return glossaryRefPattern.ReplaceAllStringFunc(s, func(m string) string {
+		sub := glossaryRefPattern.FindStringSubmatch(m)
+		if sub[2] != "" {
+			return "[[" + sub[1] + "|" + sub[2] + "]]"
+		}
+		return "[[" + sub[1] + "]]"
+	})
 }
 
 func flattenRefMarkup(s string) string {

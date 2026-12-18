@@ -159,6 +159,19 @@ place. A page with `wide: true` spans both pages of the spread, and
 `columns: true` flows its blocks into two columns (useful for a reference
 screen).
 
+A `cards` or `flaps` item that names `entry: <category>/<slug>` and has no
+`text:` takes its text from the package's data, so a rule is written once in
+`data/*.json` and the book shows it. Any category in `manifest.json`
+`categories` works, the rules glossary included. The item's `title:` is the
+entry's name when the item has none, its text is the entry's `description`
+(or its `summary` when there is no description), and a card with no `summary:`
+takes the entry's summary. Paragraph breaks stay, and the data's
+`{@category term|shown}` markup becomes the reader's `[[term|shown]]`. A
+campaign's rewritten version of the entry, where the category is a character
+choice, still replaces it. If the category or entry is not found, the Director
+sees the item with a short problem line and players do not get the item. Only
+the entry's name, summary and description are used, never its properties.
+
 ### A rules-index chapter
 
 Instead of pages, a chapter can name one of the system's reference data
@@ -230,8 +243,8 @@ Every block is one item under `blocks:`. Plain text needs no `type`.
 | text | Paragraphs | `text:` |
 | callout | A highlighted box | `title:`, `text:` |
 | roll | Dice they can roll, with the result's band highlighted | `dice:` (`NdM`, 1-10 dice of 2-100 sides, like `2d10`), `label:`, `modifier: true` to offer a bonus picker, `bands:` |
-| cards | A row of cards that unfold for detail | `items:` each with `title:`, `summary:`, `text:`, and optionally `entry: <category>/<slug>` naming the rules entry the card describes, so each campaign's readers see its version (rewritten, left out or added) |
-| flaps | Headings that open to explain | `items:` each with `title:`, `text:` |
+| cards | A row of cards that unfold for detail | `items:` each with `title:`, `summary:`, `text:`, and optionally `entry: <category>/<slug>` naming the rules entry the card describes, so each campaign's readers see its version (rewritten, left out or added). An item with an `entry:` may leave out `title:` and `text:`, and then takes them from the package's data (see below) |
+| flaps | Headings that open to explain | `items:` each with `title:`, `text:`, or `entry: <category>/<slug>` alone to take the title and text from the package's data (see below) |
 | example | A worked example, stepped through line by line | `title:`, `steps:` (a list of text) |
 | creature | A creature as heroes see it; Directors also see its numbers | `name:`, `tagline:`, `look:`, `notice:` (list), `stats:` (list of `label:`/`value:`), `note:` |
 | note | A Director's note | `text:` (always Director-only) |
