@@ -166,6 +166,17 @@ templ cardEditor(p deckPage, c DirectorCard) {
 						<input id="dkw-f-corner" class="dkw-line" type="text" value={ c.Corner } maxlength="12" data-field="corner" autocomplete="off"/>
 					</div>
 				</div>
+				<div class="dkw-field">
+					<span class="dkw-flabel" id="dkw-rune-l">Rune</span>
+					<div class={ "dkw-runes", runePalette(p.Deck.Look, c.KindKey) } role="radiogroup" aria-labelledby="dkw-rune-l">
+						<button type="button" class="dkw-chip" role="radio" aria-checked={ boolWord(c.Sign == "") } data-card-sign="">Kind’s sign</button>
+						for _, r := range runeValues {
+							<button type="button" class="dkw-rune" role="radio" aria-checked={ boolWord(c.Sign == r) } data-card-sign={ r } aria-label={ runeNames[r] } title={ runeNames[r] }>
+								@KindSign(r)
+							</button>
+						}
+					</div>
+				</div>
 				<div class="dkw-row2">
 					<div class="dkw-switch">
 						<button type="button" class="toggle shrink-0" role="switch" aria-checked={ boolWord(c.Rare) } aria-labelledby="dkw-l-rare" data-field="rare"><span class="toggle-knob"></span></button>
