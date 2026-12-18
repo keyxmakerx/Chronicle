@@ -151,7 +151,19 @@ func (a levelTableAdapter) packageFeatures(ctx context.Context, campaignID strin
 	if err != nil {
 		return nil
 	}
-	return systems.MatchCreatorFeatures(items, decl, classWords, sheetWords(hero.Fields[decl.SubclassField]), level, true)
+	return systems.MatchCreatorFeatures(items, decl, classWords, pickWords(hero.Fields[decl.SubclassField]), level, true)
+}
+
+// pickWords is a sheet field's picks: a multi-pick field (a conduit's two
+// domains) joins them with MultiPickSeparator, and each counts on its own.
+func pickWords(v any) []string {
+	var out []string
+	for _, w := range strings.Split(strings.Join(sheetWords(v), ""), systems.MultiPickSeparator) {
+		if w = strings.TrimSpace(w); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // sheetWords is a sheet field's text as a one-word list, empty for anything
