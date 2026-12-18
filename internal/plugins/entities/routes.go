@@ -128,10 +128,19 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/characters/lists", h.UpdateCharacterLists, campaigns.RequireRole(campaigns.RoleOwner))
 	// Staff keep the Players list: who plays which character, and
 	// which characters are on it.
-	// When players may change their hero's picks, and reopening one hero:
-	// the handlers admit the Director team only.
+	// When players may change their hero's picks, reopening one hero, and
+	// answering a player's ask with not now: the handlers admit the Director
+	// team only.
 	cg.POST("/characters/hero-changes", h.SaveHeroChanges, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/characters/hero-changes/:eid/reopen", h.ReopenHeroChanges, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.POST("/characters/hero-changes/:eid/not-now", h.NotNowHeroChanges, campaigns.RequireRole(campaigns.RoleScribe))
+	// A hero's player asks for more time once its picks have shut; the
+	// handler admits only the player who holds the hero.
+	cg.POST("/entities/:eid/hero-changes/ask", h.AskHeroChanges, campaigns.RequireRole(campaigns.RolePlayer))
+	// A hero's player reads its change window and asks the creator what its
+	// picks would change; both answer 404 to anyone else.
+	cg.GET("/entities/:eid/hero-changes", h.HeroChangesAPI, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.POST("/entities/:eid/hero-build", h.HeroBuildAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	// Sheet history: the routes admit Players; the handlers answer 404 to anyone
 	// the Director has not given access (sheet_history_handler.go).
 	cg.GET("/entities/:eid/sheet-history", h.SheetHistory, campaigns.RequireRole(campaigns.RolePlayer))

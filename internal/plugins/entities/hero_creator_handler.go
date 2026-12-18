@@ -161,10 +161,14 @@ func heroLookFrom(v string) string {
 }
 
 // NewHero renders the hero creator (GET /campaigns/:id/characters/new).
+// ?hero=<id> opens it on the viewer's own hero instead.
 func (h *Handler) NewHero(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
 		return apperror.NewMissingContext()
+	}
+	if id := c.QueryParam("hero"); id != "" {
+		return h.rebuildHeroPage(c, cc, id)
 	}
 	target, access, err := h.heroTarget(c, cc)
 	if err != nil {

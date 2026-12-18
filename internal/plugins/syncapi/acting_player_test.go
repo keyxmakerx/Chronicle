@@ -161,6 +161,8 @@ func (b *levelBell) HeroChanged(context.Context, *entities.Entity, string, []ent
 	return nil
 }
 
+func (b *levelBell) HeroAsked(context.Context, *entities.Entity, string) error { return nil }
+
 func (b *levelBell) LevelRaised(_ context.Context, e *entities.Entity, userID string, level int) error {
 	b.rang = append(b.rang, fmt.Sprintf("%s:%s:%d", userID, e.ID, level))
 	return nil

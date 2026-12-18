@@ -360,6 +360,11 @@
     this.tryoutKey = 'chronicle:hero-tryout:' + this.campaignId + ':' + (root.getAttribute('data-user-id') || '');
     this.handoff = this.takeHandoff();
     this.updateUrl = root.getAttribute('data-update-url') || '';
+    // Opened on the player's own hero: saving changes that hero.
+    this.buildUrl = root.getAttribute('data-build-url') || '';
+    this.fieldsUrl = root.getAttribute('data-fields-url') || '';
+    this.heroUrl = root.getAttribute('data-hero-url') || '';
+    this.rebuild = !!(this.buildUrl && this.fieldsUrl && !this.practice);
     this.preload = null;
     try { var pre = root.getAttribute('data-preload'); if (pre) this.preload = JSON.parse(pre); } catch (e) { /* start blank */ }
     this.draftKey = (this.practice ? 'chronicle:hero-practice:' : 'chronicle:hero-draft:') + this.campaignId;
@@ -1073,6 +1078,7 @@
   };
 
   Creator.prototype.title = function () {
+    if (this.rebuild) return 'Change your hero';
     return this.tryout ? 'Try the hero builder' : this.practice ? (this.updateUrl ? 'Change practice hero' : 'New practice hero') : 'New hero';
   };
 
@@ -1813,17 +1819,19 @@
   // --- Name and review ---
 
   Creator.prototype.heroCard = function () {
-    return '<div class="hc-hero"><div class="hc-who">' + (this.practice ? 'Practice hero' : 'New hero') + '</div><h2 class="hc-disp" data-hname>' + esc(this.name.trim() || 'Unnamed hero') + '</h2>' +
+    return '<div class="hc-hero"><div class="hc-who">' + (this.rebuild ? 'Your hero' : this.practice ? 'Practice hero' : 'New hero') + '</div><h2 class="hc-disp" data-hname>' + esc(this.name.trim() || 'Unnamed hero') + '</h2>' +
       '<p class="hc-line">' + esc(this.line(3) || 'Nothing chosen yet') + '</p>' + this.statsHTML(false) + '</div>';
   };
   Creator.prototype.reviewHTML = function () {
     var self = this, desk = this.view === 'desk';
-    var whose = this.tryout ? 'This stays in this browser: only you can see it, and nothing is sent to the campaign.' : this.practice ? 'This stays a practice hero: only you and the Directors see it, and it never joins the party.' : this.forSelf ? 'The hero will be yours, on a new ' + esc(this.typeName) + ' page.'
+    var whose = this.rebuild ? 'Saving changes this hero, on its page and wherever it is linked.' : this.tryout ? 'This stays in this browser: only you can see it, and nothing is sent to the campaign.' : this.practice ? 'This stays a practice hero: only you and the Directors see it, and it never joins the party.' : this.forSelf ? 'The hero will be yours, on a new ' + esc(this.typeName) + ' page.'
       : 'The hero goes on a new ' + esc(this.typeName) + ' page, not yet claimed by a player.';
     var none = this.plan.steps.length ? '' : '<p class="hc-empty">' + (this.plan.systemName ? esc(this.plan.systemName) + ' doesn’t list' : 'This campaign’s game system doesn’t list') +
       ' choices for heroes yet, so the creator only asks for a name' + (this.hasAbout() ? ' and a little about them' : '') + '. ' + gm() + 's can add their own entries.</p>';
-    var h = '<div class="hc-rev" data-rev><h2 class="hc-disp hc-rev__t" tabindex="-1">Name your ' + (this.practice ? 'practice ' : '') + 'hero</h2>' + none + (desk ? '<div class="hc-revgrid"><div>' : '');
-    h += '<div class="hc-field"><label for="hc-nm">Your hero’s name</label><input id="hc-nm" type="text" maxlength="200" autocomplete="off" placeholder="Type a name" data-name value="' + esc(this.name) + '" required></div>';
+    var h = '<div class="hc-rev" data-rev><h2 class="hc-disp hc-rev__t" tabindex="-1">' + (this.rebuild ? 'Check your changes' : 'Name your ' + (this.practice ? 'practice ' : '') + 'hero') + '</h2>' + none + (desk ? '<div class="hc-revgrid"><div>' : '');
+    // A hero's name changes with Edit name on its page, so it is shown, not asked.
+    h += this.rebuild ? '<div class="hc-field"><label for="hc-nm">Your hero’s name</label><input id="hc-nm" type="text" readonly data-name value="' + esc(this.name) + '"></div>'
+      : '<div class="hc-field"><label for="hc-nm">Your hero’s name</label><input id="hc-nm" type="text" maxlength="200" autocomplete="off" placeholder="Type a name" data-name value="' + esc(this.name) + '" required></div>';
     h += this.heroCard();
     var asks = [];
     this.plan.steps.forEach(function (st) { var w = self.waitName(st); if (w) asks.push(w); });
@@ -1854,11 +1862,11 @@
     var mi = this.missing();
     if (mi.length) {
       h += '<p class="hc-hint hc-hint--l">Still to choose: ' + esc(mi.map(function (i) { var m = self.plan.steps[i]; return m.levelAsk && m.levelAsk.grant ? m.label : lower(m.label); }).join(', ')) + '.</p>';
-      if (!this.practice && !this.tryout) h += '<p class="hc-note hc-plain">You can make the hero now without these and add them on the sheet later.</p>';
+      if (!this.practice && !this.tryout) h += '<p class="hc-note hc-plain">' + (this.rebuild ? 'You can save now and add these on the sheet later.' : 'You can make the hero now without these and add them on the sheet later.') + '</p>';
     }
-    h += '<p class="hc-note hc-plain">' + whose + (this.practice ? '' : ' You can change any of it on the sheet later.') + '</p>';
+    h += '<p class="hc-note hc-plain">' + whose + (this.practice || this.rebuild ? '' : ' You can change any of it on the sheet later.') + '</p>';
     h += '<p class="hc-error" role="alert" hidden data-error></p>';
-    h += '<button type="button" class="hc-btn hc-wide" data-act="create">' + (this.tryout ? 'Keep it on this device' : this.practice ? (this.updateUrl ? 'Save changes' : 'Keep this practice hero') : 'Create hero') + '</button></div>';
+    h += '<button type="button" class="hc-btn hc-wide" data-act="create">' + (this.rebuild ? 'Save changes' : this.tryout ? 'Keep it on this device' : this.practice ? (this.updateUrl ? 'Save changes' : 'Keep this practice hero') : 'Create hero') + '</button></div>';
     return h + (desk ? '</div></div>' : '') + '</div>';
   };
 
@@ -2921,6 +2929,7 @@
     if (this.tryout) { this.keepHere(name, picks, fail); return; }
     var level = {}, grants = {};
     Object.keys(lv.picks).forEach(function (id) { (id.indexOf('grant:') === 0 ? grants : level)[id] = lv.picks[id]; });
+    if (this.rebuild) { this.saveRebuild(picks, grants, fail); return; }
     var send = this.persist(name, picks, level, grants);
     send.then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (body) { return { ok: r.ok, body: body }; });
@@ -2984,6 +2993,40 @@
     return window.Chronicle && Chronicle.apiFetch
       ? Chronicle.apiFetch(url, { method: method, body: body, csrfToken: this.csrf })
       : fetch(url, { method: method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf }, body: JSON.stringify(body) });
+  };
+
+  // Saves the picks onto the player's own hero: the server says what they
+  // change, and that goes through the hero's fields like any other change of
+  // theirs, so the Director's times and ask-first entries hold. A field the
+  // server says can't be changed here is named, and the rest is still saved.
+  Creator.prototype.saveRebuild = function (picks, grants, fail) {
+    var self = this, body = { name: this.name, picks: picks }, about = {};
+    this.aboutFields().forEach(function (f) { var v = String(self.about[f.key] || '').trim(); if (v) about[f.key] = v; });
+    if (Object.keys(about).length) body.about = about;
+    var placed = this.numbersPlaced();
+    if (placed) body.characteristics = placed;
+    if (Object.keys(grants).length) body.grantPicks = grants;
+    function call(url, method, b) {
+      return Chronicle.apiFetch(url, { method: method, body: b, csrfToken: self.csrf }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error(j.message || j.error || 'Your changes could not be saved. Try again.');
+          return j;
+        });
+      });
+    }
+    function home() { if (Chronicle.go) Chronicle.go(self.heroUrl); else window.location.href = self.heroUrl; }
+    call(this.buildUrl, 'POST', body).then(function (res) {
+      var patch = res.patch || {}, left = (res.left || []).map(function (k) { var st = self.stepByKey(k); return st ? lower(st.label) : k; });
+      var saved = Object.keys(patch).length ? call(self.fieldsUrl, 'PUT', { fields_patch: patch }) : Promise.resolve({});
+      return saved.then(function () {
+        if (!left.length) { home(); return; }
+        var err = self.root.querySelector('[data-error]'), btn = self.root.querySelector('[data-act="create"]');
+        err.innerHTML = esc('Saved. Your ' + left.join(', ') + ' can’t be changed here, so ' + (left.length > 1 ? 'they stay' : 'it stays') + ' as before.') +
+          ' <a class="hc-link" href="' + esc(self.heroUrl) + '">Back to your hero</a>';
+        err.hidden = false;
+        btn.disabled = false;
+      });
+    }).catch(function (e) { fail(e && e.message ? e.message : 'Your changes could not be saved. Check your connection and try again.'); });
   };
 
   // The player's own draft entries they picked are kept to the hero just
