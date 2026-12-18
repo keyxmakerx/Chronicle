@@ -182,6 +182,7 @@ PUT	/admin/users/:id/storage/bypass	site-admin	plugins/settings.(*Handler).SetUs
 DELETE	/api/ai/campaigns/:id/mcp	none	plugins/ai_workspace/connector.(*Endpoint).NoStream	-
 GET	/api/ai/campaigns/:id/mcp	none	plugins/ai_workspace/connector.(*Endpoint).NoStream	-
 POST	/api/ai/campaigns/:id/mcp	none	plugins/ai_workspace/connector.(*Endpoint).Serve	-
+POST	/api/ai/drop/:token	none	plugins/ai_workspace/connector.(*Endpoint).Drop	-
 POST	/api/notes-app/campaigns/:id/armory/downtime	none	plugins/armory.(*StashHandler).SetDowntime	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/api/notes-app/campaigns/:id/armory/moves/:mid/approve	none	plugins/armory.(*StashHandler).Approve	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 POST	/api/notes-app/campaigns/:id/armory/moves/:mid/decline	none	plugins/armory.(*StashHandler).Decline	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole

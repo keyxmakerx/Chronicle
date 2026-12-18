@@ -219,14 +219,18 @@
   document.addEventListener('htmx:confirm', function (evt) {
     var form = evt.detail && evt.detail.elt;
     if (!form || form.id !== 'ai-import-review') return;
-    var rows = Array.prototype.filter.call(form.querySelectorAll('[data-ai-gen]'), function (row) {
-      var inc = row.querySelector('input[name$="_include"]');
-      var out = row.querySelector('input[name$="_generated"]');
-      return inc && inc.checked && out && !out.value;
-    });
-    if (!rows.length) return;
+    function waiting(sel) {
+      return Array.prototype.filter.call(form.querySelectorAll(sel), function (row) {
+        var inc = row.querySelector('input[name$="_include"]');
+        var out = row.querySelector('input[name$="_generated"]');
+        return inc && inc.checked && out && !out.value;
+      });
+    }
+    var rows = waiting('[data-ai-gen]'), tk = window.Chronicle && Chronicle.aiTokens;
+    var toks = tk ? waiting('[data-ai-token]') : [];
+    if (!rows.length && !toks.length) return;
     evt.preventDefault();
-    engine(form.getAttribute('data-engine-src')).then(function (G) {
+    Promise.all([rows.length && engine(form.getAttribute('data-engine-src')).then(function (G) {
       rows.forEach(function (row) {
         var out = row.querySelector('input[name$="_generated"]');
         try {
@@ -235,7 +239,7 @@
           out.value = ''; // the server reports the row as not run
         }
       });
-    }, function () { /* rows go without output; the server reports them */ })
+    }, function () { /* rows go without output; the server reports them */ })].concat(toks.map(function (row) { return tk.make(row); })))
       .then(function () { evt.detail.issueRequest(true); });
   });
 })();
