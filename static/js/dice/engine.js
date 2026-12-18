@@ -858,6 +858,9 @@ var SETS = {};
 //   cut                          optional { edge, corner } in die radii: sharp gem facets (cutBevel) in place of the rounded rim
 //   style                        optional numerals for every die of the set ('classic' or 'rune')
 //   ior                          optional, crystal only: how strongly the stone bends light (1.6 by default)
+//   crystalInner                 optional, crystal only: GLSL defining vec4 crInner(vec3 p, vec3 dir, float len), the light
+//                                (rgb) and cover (a) met along a straight stretch inside the stone, in the die's space; it
+//                                may read uCrTime (seconds), uCrR (the die's size) and modelMatrix
 //   dense                        a glass set dark enough to cast a solid die's shadow, not a tinted glow
 //   physical(c, q, back)         optional extra MeshPhysicalMaterial settings
 //   shader(s, c)                 optional extra onBeforeCompile work on the body (this is the material)
@@ -1245,7 +1248,7 @@ function pageFloor() {
 var CRY_VS = 'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;\n';
 var CRY_FS = [
   'uniform sampler2D uCr; uniform int uCrP; uniform int uCrF; uniform samplerCube uCrEnv;',
-  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform vec3 uCrTint; uniform float uCrR; uniform mat4 modelMatrix;',
+  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform vec3 uCrTint; uniform float uCrR; uniform float uCrTime; uniform mat4 modelMatrix;',
   'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;',
   'vec3 crW( vec3 d ) { return normalize( mat3( modelMatrix ) * d ); }',
   // A ray leaving downward meets the table under the die: the page's colour, darkened in the die's own
@@ -1264,7 +1267,8 @@ var CRY_FS = [
   'float crInkAt( int j, vec3 P ) {',
   '  if ( j >= uCrF ) return 0.0;',
   '  vec4 ru = texelFetch( uCr, ivec2( j, 1 ), 0 ), rv = texelFetch( uCr, ivec2( j, 2 ), 0 );',
-  '  return clamp( ( texture2D( map, vec2( ru.w + dot( ru.xyz, P ), rv.w + dot( rv.xyz, P ) ) ).a - 0.3 ) / 0.7, 0.0, 1.0 );',
+  // Read a few mip levels down: seen through the stone the far ink is soft, never as crisp as the near number.
+  '  return clamp( ( texture2D( map, vec2( ru.w + dot( ru.xyz, P ), rv.w + dot( rv.xyz, P ) ), 2.5 ).a - 0.3 ) / 0.7, 0.0, 1.0 ) * 0.6;',
   '}',
   'vec3 crTrace( vec3 P, vec3 V, vec3 N, float ior ) {',
   '  vec3 dir = refract( V, N, 1.0 / ior ), att = vec3( 1.0 ), col = vec3( 0.0 );',
@@ -1278,7 +1282,12 @@ var CRY_FS = [
   '      if ( dn > 1e-4 ) { float t = ( pl.w - dot( pl.xyz, P ) ) / dn; if ( t < tMin ) { tMin = t; hit = i; } }',
   '    }',
   '    if ( hit < 0 ) break;',
-  '    tMin = max( tMin, 0.0 ); P += dir * tMin; att *= exp( -uCrAbs * tMin );',
+  '    tMin = max( tMin, 0.0 );',
+  // Whatever a set keeps inside the stone (a galaxy, a light, a vision) is met along this stretch.
+  '    #ifdef CR_INNER',
+  '    vec4 inner = crInner( P, dir, tMin ); col += w * att * inner.rgb; w *= 1.0 - inner.a;',
+  '    #endif',
+  '    P += dir * tMin; att *= exp( -uCrAbs * tMin );',
   '    vec3 n = texelFetch( uCr, ivec2( hit, 0 ), 0 ).xyz;',
   // The ink on a far table, seen from behind through the stone: dark, and it blocks what lies past it.
   '    float ink = crInkAt( hit, P );',
@@ -1303,13 +1312,14 @@ function crystalHook(s) {
   s.uniforms.uCr = { value: cr.data.tex }; s.uniforms.uCrP = { value: cr.data.count }; s.uniforms.uCrF = { value: cr.data.faces };
   s.uniforms.uCrEnv = { value: cr.env }; s.uniforms.uCrAbs = { value: cr.abs }; s.uniforms.uCrIor = { value: cr.ior };
   s.uniforms.uCrKey = GEMKEY; s.uniforms.uCrFloor = { value: cr.floor }; s.uniforms.uCrInk = { value: cr.ink };
-  s.uniforms.uCrTint = { value: cr.tint }; s.uniforms.uCrR = { value: cr.size };
+  s.uniforms.uCrTint = { value: cr.tint }; s.uniforms.uCrR = { value: cr.size }; s.uniforms.uCrTime = cr.time;
   s.defines = Object.assign(s.defines || {}, { CR_BOUNCES: cr.bounces });
   if (cr.fire) s.defines.CR_FIRE = '';
+  if (cr.inner) s.defines.CR_INNER = '';
   s.vertexShader = CRY_VS + s.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n  vCrP = position; vCrN = objectNormal; vCrE = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;');
   s.fragmentShader = s.fragmentShader
-    .replace('void main() {', CRY_FS + '\nvoid main() {')
+    .replace('void main() {', CRY_FS.replace('vec3 crTrace(', (cr.inner || '') + '\nvec3 crTrace(') + '\nvoid main() {')
     .replace('#include <map_fragment>', [
       '#include <map_fragment>',
       // The stone itself has no paint: only the inked number and the facets' reflections are on the surface.
@@ -1455,7 +1465,7 @@ function makeDie(T, C, sides, size, kind, c, style, cv, q) {
     var tc = new T.Color(c.tint || c.base.grad[1]), across = size * 2.4;
     mat.userData.cr = { data: crystalData(T, sd, atl, size), env: q.env ? q.env.cube : null, ior: K.ior || 1.6, bounces: 4, fire: q.gems !== false,
       abs: new T.Vector3(-Math.log(Math.max(tc.r, 0.02)) / across, -Math.log(Math.max(tc.g, 0.02)) / across, -Math.log(Math.max(tc.b, 0.02)) / across),
-      floor: new T.Color(mix(pageFloor(), '#ffffff', 0.4)), tint: tc, size: size, ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
+      floor: new T.Color(c.floor || mix(pageFloor(), '#ffffff', 0.4)), tint: tc, size: size, inner: K.crystalInner || null, time: { value: Math.random() * 100 }, ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
   }
   // Solid dice take shadows on themselves too: the gems and a raised number shade the faces under them.
   var main = new T.Mesh(body.geo, mat); main.castShadow = true; main.receiveShadow = K.key !== 'confetti'; main.layers.enable(1); parts.push(main);
@@ -1497,6 +1507,8 @@ function makeDie(T, C, sides, size, kind, c, style, cv, q) {
     die.inner = b.parts || []; die.inner.forEach(function (p) { group.add(p); });
     die.tick = b.tick || null; die.innerDispose = b.dispose || null;
   }
+  // What a crystal keeps inside moves on its own clock.
+  if (mat.userData.cr && mat.userData.cr.inner && !die.tick) die.tick = function (dt) { mat.userData.cr.time.value += dt; };
   return die;
 }
 // Swap the gems between plain and fiery, when the quality changes mid-session.
