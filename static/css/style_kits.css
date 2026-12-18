@@ -104,6 +104,29 @@
   --kit-acc: var(--kit-user-acc, #9cc0ff);
 }
 
+/* ---------- Every kit: the chrome that sits outside the page area ---------- */
+/* The call-to-action strip, the Jot notes tab and the avatar are drawn outside
+   #main-content, so the page's palette never reaches them. They take the
+   kit's colours through the same shared tokens the page uses; the accent fill
+   is the kit's accent (the campaign's colour when one is picked) and its words
+   are the kit's page colour. Sidebars are left as they are. */
+[data-cz-page="annals"][data-cz-kit] :is(.cta-bar, .jot-tab, [data-pk-av]) {
+  --color-accent: var(--kit-acc);
+  --color-accent-link: var(--kit-acc);
+  --color-accent-fill: var(--kit-acc);
+  --color-accent-fill-hover: color-mix(in srgb, var(--kit-acc) 85%, #000);
+  --color-accent-on-fill: var(--k-page);
+}
+[data-cz-page="annals"][data-cz-kit] .cta-bar {
+  --color-bg-secondary: var(--k-page);
+  --color-border: var(--k-hair);
+  --color-text-primary: var(--k-ink);
+  --color-text-body: var(--k-ink);
+  --color-text-secondary: var(--k-mut);
+  --color-text-muted: var(--k-mut);
+}
+[data-cz-page="annals"][data-cz-kit] .jot-tab { box-shadow: 0 8px 22px color-mix(in srgb, var(--kit-acc) 45%, transparent); }
+
 /* ---------- Every kit: the page takes the kit's palette and faces ---------- */
 [data-cz-page="annals"][data-cz-kit] #main-content:has(.cb-title):not(:has([data-workshop])) {
   --color-bg-primary: var(--k-page);
