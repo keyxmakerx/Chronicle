@@ -21,6 +21,7 @@ func (b *changeBell) HeroChanged(_ context.Context, _ *entities.Entity, _ string
 }
 
 func (b *changeBell) LevelRaised(context.Context, *entities.Entity, string, int) error { return nil }
+func (b *changeBell) HeroAsked(context.Context, *entities.Entity, string) error        { return nil }
 
 // storingEntitySvc is a claimed hero whose stored fields change as writes
 // land, so a second push meets what the first one stored.
