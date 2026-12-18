@@ -178,7 +178,11 @@ function spectral(c, p, r) {
     const k = clamp((p.a - 0.3) / 0.7), sx = p.src.x, sy = p.src.y;
     const ex = Math.cos(A2) * (r + 3), ey = Math.sin(A2) * (r + 3);
     const tx = sx + (ex - sx) * k, ty = sy + (ey - sy) * k, sag = 14 + (p.still ? 0 : Math.sin(p.lt * 1.1) * 4);
-    c.save(); c.globalAlpha *= 0.55 * (1 - fade) * (1 - brk); c.strokeStyle = '#9fd4ff'; c.lineWidth = 1.1;
+    c.save(); c.globalAlpha *= 0.55 * (1 - fade) * (1 - brk); c.lineWidth = 1.1;
+    // The picture ends about three token radii out, so the thread fades before it would be cut off there.
+    const d = Math.hypot(sx - ex, sy - ey) || 1, reach = Math.min(d, r * 2.7);
+    const g = c.createLinearGradient(ex, ey, ex + (sx - ex) / d * reach, ey + (sy - ey) / d * reach);
+    g.addColorStop(0, 'rgba(159,212,255,1)'); g.addColorStop(1, 'rgba(159,212,255,0)'); c.strokeStyle = g;
     c.shadowColor = 'rgba(120,190,255,.8)'; c.shadowBlur = 5;
     c.setLineDash([5, 4]); c.lineDashOffset = p.still ? 0 : -p.lt * 12;
     c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo((sx + tx) / 2, (sy + ty) / 2 + sag, tx, ty); c.stroke(); c.setLineDash([]);
