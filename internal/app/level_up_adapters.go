@@ -92,7 +92,78 @@ func (a levelTableAdapter) classKey(ctx context.Context, campaignID string) stri
 	return (*systems.EntityPresetDef)(nil).HeroPickKeys()[0]
 }
 
+// Row is the class table's row plus the package's own class features for the
+// level. Both feed one list, so a name the table already gives is not given
+// twice.
 func (a levelTableAdapter) Row(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int) (*dmscreen.LevelRow, error) {
+	row, err := a.tableRow(ctx, campaignID, hero, userID, level)
+	if err != nil {
+		return nil, err
+	}
+	extra := a.packageFeatures(ctx, campaignID, hero, userID, level)
+	if len(extra) == 0 {
+		return row, nil
+	}
+	if row == nil {
+		row = &dmscreen.LevelRow{Level: level}
+	}
+	have := map[string]bool{}
+	for _, g := range row.Gives {
+		have[strings.ToLower(strings.TrimSpace(g.Name))] = true
+	}
+	for _, f := range extra {
+		k := strings.ToLower(strings.TrimSpace(f.Name))
+		if have[k] {
+			continue
+		}
+		have[k] = true
+		row.Gives = append(row.Gives, dmscreen.LevelGive{Kind: "feature", Name: f.Name, Description: f.Description, Level: f.Level})
+	}
+	return row, nil
+}
+
+// packageFeatures reads the features the system's package lists for the
+// hero's class and subclass at one level. The class is matched by every
+// spelling the entry goes by, since a sheet may hold the name or the slug.
+// A system with no declaration, or a file only Directors may read, gives none.
+func (a levelTableAdapter) packageFeatures(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int) []systems.CreatorFeature {
+	if a.sys == nil {
+		return nil
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil || s.Info() == nil || s.DataProvider() == nil {
+		return nil
+	}
+	decl := s.Info().CreatorFeatures
+	if !decl.Valid() || s.Info().DirectorOnly(decl.Category()) {
+		return nil
+	}
+	classWords := sheetWords(hero.Fields[decl.ClassField])
+	if a.entries != nil {
+		for _, w := range classWords {
+			if e, err := a.entries.FindByName(ctx, campaignID, decl.ClassField, w, systems.EntryActor{UserID: userID}); err == nil && e != nil && e.Status == systems.EntryStatusAccepted {
+				classWords = append(classWords, e.Name, e.Slug)
+				break
+			}
+		}
+	}
+	items, err := s.DataProvider().List(decl.Category())
+	if err != nil {
+		return nil
+	}
+	return systems.MatchCreatorFeatures(items, decl, classWords, sheetWords(hero.Fields[decl.SubclassField]), level, true)
+}
+
+// sheetWords is a sheet field's text as a one-word list, empty for anything
+// that is not text.
+func sheetWords(v any) []string {
+	if s, _ := v.(string); strings.TrimSpace(s) != "" {
+		return []string{s}
+	}
+	return nil
+}
+
+func (a levelTableAdapter) tableRow(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int) (*dmscreen.LevelRow, error) {
 	key := a.classKey(ctx, campaignID)
 	class, _ := hero.Fields[key].(string)
 	if class == "" || a.entries == nil {

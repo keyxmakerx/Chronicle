@@ -118,6 +118,10 @@ type SystemManifest struct {
 	// campaign reads in its game's language.
 	Terms *ManifestTerms `json:"terms,omitempty"`
 
+	// CreatorFeatures names the package file that lists class and subclass
+	// features by level (creator_features.go). Nil means the system has none.
+	CreatorFeatures *CreatorFeatures `json:"creator_features,omitempty"`
+
 	// Crafting is how the system rolls and counts a crafting project
 	// (crafting.go). Nil means DefaultCraftingRules.
 	Crafting *CraftingRules `json:"crafting,omitempty"`
