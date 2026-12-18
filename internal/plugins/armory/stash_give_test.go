@@ -917,7 +917,9 @@ func TestCharacterPanel_MapLinesAndLandingIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := sb.String()
-	for _, want := range []string{`data-item-id="hm1"`, `data-item-id="i1"`, "fa-map", "data-give-fold", "fa-gift", `aria-expanded="false"`} {
+	for _, want := range []string{`data-item-id="hm1"`, `data-item-id="i1"`, "fa-map", "data-give-fold", "fa-gift", `aria-expanded="false"`,
+		// The map opens over the sheet from the held line, not via its handout page.
+		`data-viewer-url="/campaigns/camp/maps/m1/viewer"`, `data-map-name="Dungeon"`, ">Open map<"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("panel missing %q", want)
 		}
