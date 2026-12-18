@@ -41,22 +41,18 @@ templ CalendarsListFragment(data CalendarsListData) {
 						@calendarImportButton(data)
 					}
 				}
-				if len(data.Calendars) == 0 {
-					if data.IsOwner {
-						<p class="-mt-3 mb-6">
-							@calendarImportButton(data)
-						</p>
-					}
-				} else {
+				if len(data.Calendars) > 0 {
 					<div class="calv5-cards" id="calv5-cards">
 						for _, cal := range data.Calendars {
 							@calendarCard(data, cal)
 						}
 					</div>
 				}
-				<p class="caption" style="margin-top:20px;font-size:12px;color:var(--mut);text-align:center">
-					Each card is a calendar in this campaign. Hover over or tap one to peek at its month, open it to see the whole calendar, or manage it from its menu.
-				</p>
+				if len(data.Calendars) > 0 {
+					<p class="caption" style="margin-top:20px;font-size:12px;color:var(--mut);text-align:center">
+						Each card is a calendar in this campaign. Hover over or tap one to peek at its month, open it to see the whole calendar, or manage it from its menu.
+					</p>
+				}
 			</div>
 			if data.OpenWizard != "" {
 				<div id="calv5-wizard-root" hx-get={ data.OpenWizard } hx-trigger="load" hx-swap="outerHTML"></div>

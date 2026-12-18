@@ -104,6 +104,29 @@
   --kit-acc: var(--kit-user-acc, #9cc0ff);
 }
 
+/* ---------- Every kit: the chrome that sits outside the page area ---------- */
+/* The call-to-action strip, the Jot notes tab and the avatar are drawn outside
+   #main-content, so the page's palette never reaches them. They take the
+   kit's colours through the same shared tokens the page uses; the accent fill
+   is the kit's accent (the campaign's colour when one is picked) and its words
+   are the kit's page colour. Sidebars are left as they are. */
+[data-cz-page="annals"][data-cz-kit] :is(.cta-bar, .jot-tab, [data-pk-av]) {
+  --color-accent: var(--kit-acc);
+  --color-accent-link: var(--kit-acc);
+  --color-accent-fill: var(--kit-acc);
+  --color-accent-fill-hover: color-mix(in srgb, var(--kit-acc) 85%, #000);
+  --color-accent-on-fill: var(--k-page);
+}
+[data-cz-page="annals"][data-cz-kit] .cta-bar {
+  --color-bg-secondary: var(--k-page);
+  --color-border: var(--k-hair);
+  --color-text-primary: var(--k-ink);
+  --color-text-body: var(--k-ink);
+  --color-text-secondary: var(--k-mut);
+  --color-text-muted: var(--k-mut);
+}
+[data-cz-page="annals"][data-cz-kit] .jot-tab { box-shadow: 0 8px 22px color-mix(in srgb, var(--kit-acc) 45%, transparent); }
+
 /* ---------- Every kit: the page takes the kit's palette and faces ---------- */
 [data-cz-page="annals"][data-cz-kit] #main-content:has(.cb-title):not(:has([data-workshop])) {
   --color-bg-primary: var(--k-page);
@@ -250,7 +273,6 @@
   color: var(--kit-acc) !important;
   border-bottom: 1px solid var(--k-hair);
 }
-[data-cz-page="annals"][data-cz-kit="ornate"] .cb-head > i { color: var(--k-gilt); }
 [data-cz-page="annals"][data-cz-kit="ornate"] :is(.cb-section-h, .cb-group) {
   font-family: var(--kit-hf, inherit);
   font-style: italic; font-weight: 500; font-size: 1rem;
@@ -463,6 +485,48 @@
 }
 @keyframes kit-wiggle { 25% { transform: rotate(-0.6deg); } 75% { transform: rotate(0.5deg); } }
 [data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-count { background: none; border: 1.3px solid var(--k-hair); border-radius: 50% 46% 52% 44%; }
+
+/* ---------- Section names carry the kit's own title mark ---------- */
+/* The mark the page title wears begins each section-name line (Sub-pages,
+   Posts, the Entry block) and the plain hairline carries on from it. Material,
+   Sharp and Lumen keep their lines as they are. Heads that are not a
+   full-width line (a map's or a fact card's) take none. */
+[data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"])
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header) {
+  position: relative;
+}
+[data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"])
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  content: ""; position: absolute; left: 0; pointer-events: none;
+}
+/* Ornate: the gilt flourish, centred on the hairline. */
+[data-cz-page="annals"][data-cz-kit="ornate"]
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  bottom: -7px; width: min(100%, 250px); height: 14px;
+  background: var(--k-gilt);
+  -webkit-mask: var(--k-flourish) left center / auto 14px no-repeat;
+  mask: var(--k-flourish) left center / auto 14px no-repeat;
+}
+/* Flowing: the drawn wave, with a faint hairline for it to lead into. */
+[data-cz-page="annals"][data-cz-kit="flowing"] .cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head) {
+  border-bottom: 1px solid var(--k-hair); padding-bottom: 8px;
+}
+[data-cz-page="annals"][data-cz-kit="flowing"]
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  bottom: -4px; width: 92px; height: 8px;
+  background: var(--color-accent-surface-1, var(--kit-acc)); opacity: 0.7;
+  -webkit-mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
+  mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
+}
+/* Sketchbook: the pen stroke, laid under the words of a section name and at
+   the start of the Entry line. */
+[data-cz-page="annals"][data-cz-kit="sketchbook"]
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  bottom: -4px; width: min(100%, 160px); height: 7px;
+  background: var(--color-accent-surface-1, var(--kit-acc));
+  -webkit-mask: var(--k-scrib) 0 0 / 100% 100% no-repeat;
+  mask: var(--k-scrib) 0 0 / 100% 100% no-repeat;
+}
 
 /* ---------- Time lines ----------
    The lean line under a page's title (page_timeline.css) and both of its

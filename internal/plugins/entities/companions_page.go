@@ -127,10 +127,10 @@ func firstName(name string) string {
 
 // escapeCompanionPanel closes the pet panel on Escape, like its close button.
 var escapeCompanionPanel = inlineHandler("companion_escape",
-	`(function(e){if(e.key!=='Escape')return;e.stopPropagation();var s=document.getElementById('companion-slot'),o=document.querySelector('[data-companion-open]');if(s)s.innerHTML='';if(o)o.focus();})(event)`)
+	`(function(e){if(e.key!=='Escape')return;e.stopPropagation();var s=document.getElementById('companion-slot'),o=document.querySelector('[data-companion-open]');if(o&&!o.offsetParent){var m=o.closest('[role=menu]');o=(m&&m.parentNode.querySelector('[aria-haspopup=menu]'))||o;}if(s)s.innerHTML='';if(o)o.focus();})(event)`)
 
-// closeCompanionPanel empties the panel's slot and returns focus to the word
-// that opened it. It lives on the button rather than in page_header.js so the
+// closeCompanionPanel empties the panel's slot and returns focus to the entry
+// that opened it, or to its menu's button when the menu has closed over it. It lives on the button rather than in page_header.js so the
 // Director-only panel adds nothing to the script every page loads.
 var closeCompanionPanel = inlineHandler("companion_close",
-	`(function(){var s=document.getElementById('companion-slot'),o=document.querySelector('[data-companion-open]');if(s)s.innerHTML='';if(o)o.focus();})()`)
+	`(function(){var s=document.getElementById('companion-slot'),o=document.querySelector('[data-companion-open]');if(o&&!o.offsetParent){var m=o.closest('[role=menu]');o=(m&&m.parentNode.querySelector('[aria-haspopup=menu]'))||o;}if(s)s.innerHTML='';if(o)o.focus();})()`)

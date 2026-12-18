@@ -1,7 +1,6 @@
-// companions.templ draws the Director's pet control on a page's title line and
-// the panel it opens. It is a quiet word, the lightest control weight, because
-// tying a companion is rare; it sits on the title line, where the eye already
-// is, with a paw and words that say what it does. The panel loads into
+// companions.templ draws the Director's pet entry in a page's "…" menu and the
+// panel it opens. Tying a companion is rare, so it lives in the menu, not on
+// the title line. The panel loads into
 // #companion-slot under the title line; every control is an
 // htmx attribute or an inline handler into Chronicle.PageHeader, so nothing
 // relies on a script inside a swapped fragment.
@@ -15,25 +14,31 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
-// companionWord is the Director's quiet word on the page's title line: "Give
-// to a hero as a pet…", or "Change or untie pet…" on a page that already is
-// one. Players, and pages that cannot be tied, get nothing.
-templ companionWord(cc *campaigns.CampaignContext, entity *Entity) {
+// companionItem is the Director's pet entry in a page's "…" menu: "Give to a
+// hero as a pet…", or "Change or untie pet…" on a page that already is one.
+// It is drawn only for a creature page (or an existing pet) and only for
+// Scribes and up; class is the menu's own row class, and roving says the
+// menu moves focus with the arrow keys, so the entry stays out of the Tab order. The panel opens in
+// #companion-slot under the title line.
+templ companionItem(cc *campaigns.CampaignContext, entity *Entity, class string, roving bool) {
 	if info := pageCompanionOf(ctx); info.CanTie && cc.MemberRole >= campaigns.RoleScribe {
 		<button
 			type="button"
-			class="quiet-word ph-companion-word"
+			role="menuitem"
+			class={ class }
+			if roving {
+				tabindex="-1"
+			}
 			data-companion-tools
 			data-companion-open
 			hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion", cc.Campaign.ID, entity.ID) }
 			hx-target="#companion-slot"
 			hx-swap="innerHTML"
 		>
-			<i class="fa-solid fa-paw" aria-hidden="true"></i>
 			if info.Tied {
-				Change or untie pet…
+				<span>Change or untie pet…</span>
 			} else {
-				Give to a hero as a pet…
+				<span>Give to a hero as a pet…</span>
 			}
 		</button>
 	}

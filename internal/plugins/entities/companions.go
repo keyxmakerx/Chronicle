@@ -323,6 +323,8 @@ func checkCompanionTie(companion, hero *Entity, companionType, heroType *EntityT
 	case companion.Playable:
 		// A page marked playable is a hero (or waiting to be one).
 		return &companionRefusal{"this page is a playable hero, so it cannot be a companion"}
+	case !isCreatureType(*companionType):
+		return &companionRefusal{"only a creature page can be a pet"}
 	}
 	return nil
 }

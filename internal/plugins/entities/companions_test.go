@@ -133,7 +133,9 @@ func TestCheckCompanionTie(t *testing.T) {
 		{"the hero is itself a companion", ash, hero, creatureKind, heroKind, true, false, "cannot have companions"},
 		{"the page has companions of its own", ash, hero, creatureKind, heroKind, false, true, "companions of its own"},
 		{"a playable page is a hero", &Entity{ID: "a", CampaignID: "c1", Playable: true}, hero, heroKind, heroKind, false, false, "playable hero"},
-		{"a character-type page that is not playable may be one", &Entity{ID: "a", CampaignID: "c1"}, hero, heroKind, heroKind, false, false, ""},
+		{"a place page is no pet", &Entity{ID: "a", CampaignID: "c1"}, hero, &EntityType{ID: 3, Slug: "location"}, heroKind, false, false, "only a creature page"},
+		{"a character-type page is no pet", &Entity{ID: "a", CampaignID: "c1"}, hero, heroKind, heroKind, false, false, "only a creature page"},
+		{"a game system's monster type is a pet", ash, hero, &EntityType{ID: 5, Slug: "drawsteel-monster"}, heroKind, false, false, ""},
 		{"missing page", nil, hero, creatureKind, heroKind, false, false, "not found"},
 		{"a page hidden from players", &Entity{ID: "a", CampaignID: "c1", IsPrivate: true}, hero, creatureKind, heroKind, false, false, "show this page to players"},
 		{"a page shown only to chosen people", &Entity{ID: "a", CampaignID: "c1", Visibility: VisibilityCustom}, hero, creatureKind, heroKind, false, false, "show this page to players"},
@@ -510,9 +512,9 @@ func TestCompanionHeader(t *testing.T) {
 			t.Errorf("owner line wrong:\n%s", out)
 		}
 	})
-	t.Run("a Director gets the quiet word and the slot", func(t *testing.T) {
+	t.Run("a Director gets the menu entry and the slot", func(t *testing.T) {
 		out := render(campaigns.RoleScribe, "u-gm", info)
-		for _, want := range []string{"Change or untie pet…", "fa-paw", `class="quiet-word ph-companion-word"`, "/campaigns/c1/entities/ash/companion", `id="companion-slot"`} {
+		for _, want := range []string{"Change or untie pet…", `role="menuitem"`, `class="ph-item"`, "/campaigns/c1/entities/ash/companion", `id="companion-slot"`} {
 			if !strings.Contains(out, want) {
 				t.Errorf("missing %q in:\n%s", want, out)
 			}
@@ -888,6 +890,39 @@ func TestPanelsClaimed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := panelsClaimed(tc.entity, tc.companion); got != tc.want {
 				t.Fatalf("panelsClaimed = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Which pages offer the pet word: creature pages nothing else claims, and any
+// page that already is a pet.
+func TestCanOfferPet(t *testing.T) {
+	owner := "u1"
+	place := &EntityType{ID: 3, Slug: "location"}
+	tests := []struct {
+		name   string
+		entity *Entity
+		et     *EntityType
+		tied   bool
+		want   bool
+	}{
+		{"a creature page", &Entity{ID: "a"}, creatureKind, false, true},
+		{"a game system's monster page", &Entity{ID: "a"}, &EntityType{Slug: "drawsteel-monster"}, false, true},
+		{"a place page", &Entity{ID: "a"}, place, false, false},
+		{"an item page", &Entity{ID: "a"}, &EntityType{Slug: "item"}, false, false},
+		{"a character page", &Entity{ID: "a"}, heroKind, false, false},
+		{"a Director-only page", &Entity{ID: "a"}, dmOnlyKind, false, false},
+		{"a playable creature page", &Entity{ID: "a", Playable: true}, creatureKind, false, false},
+		{"a claimed creature page", &Entity{ID: "a", OwnerUserID: &owner}, creatureKind, false, false},
+		{"already a pet on any type", &Entity{ID: "a"}, place, true, true},
+		{"no type", &Entity{ID: "a"}, nil, false, false},
+		{"no page", nil, creatureKind, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := canOfferPet(tt.entity, tt.et, tt.tied); got != tt.want {
+				t.Fatalf("canOfferPet = %v, want %v", got, tt.want)
 			}
 		})
 	}

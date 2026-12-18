@@ -46,7 +46,7 @@ templ MemberListComponent(cc *CampaignContext, v MemberListView) {
 							<th class="px-3 sm:px-6 py-3 text-left text-xs font-medium text-fg-secondary uppercase">Role</th>
 							<th class="hidden sm:table-cell px-6 py-3 text-left text-xs font-medium text-fg-secondary uppercase">Joined</th>
 							if showFoundryColumn(ctx, cc) {
-								<th class="hidden sm:table-cell px-6 py-3 text-left text-xs font-medium text-fg-secondary uppercase">In Foundry</th>
+								<th class="hidden sm:table-cell px-6 py-3 text-left text-xs font-medium text-fg-secondary uppercase whitespace-nowrap">In Foundry</th>
 							}
 							if cc.MemberRole >= RoleOwner {
 								<th class="px-3 sm:px-6 py-3 text-right text-xs font-medium text-fg-secondary uppercase">Actions</th>
@@ -70,7 +70,9 @@ templ MemberListComponent(cc *CampaignContext, v MemberListView) {
 			</div>
 			if showFoundryColumn(ctx, cc) {
 				// One request fills every "In Foundry" cell (out-of-band swaps by
-				// cell id); the sync plugin owns what Foundry reported.
+				// cell id); the sync plugin owns what Foundry reported. A cell starts as
+				// the dash for "nothing here" and keeps it for anyone Foundry never
+				// mentioned, so no row is left waiting.
 				<div hx-get={ fmt.Sprintf("/campaigns/%s/foundry/member-status", cc.Campaign.ID) } hx-trigger="load" hx-swap="none"></div>
 				<p class="text-xs text-fg-muted mt-2">
 					"In Foundry" shows whether each person is linked to a Foundry user. The
@@ -230,7 +232,7 @@ templ MemberRow(cc *CampaignContext, member *CampaignMember, csrfToken string) {
 		</td>
 		if showFoundryColumn(ctx, cc) {
 			<td class="hidden sm:table-cell px-6 py-4 text-sm">
-				<span id={ "foundry-status-" + member.UserID } class="text-xs text-fg-muted">&hellip;</span>
+				<span id={ "foundry-status-" + member.UserID } class="text-xs text-fg-muted">&mdash;</span>
 			</td>
 		}
 		if cc.MemberRole >= RoleOwner {

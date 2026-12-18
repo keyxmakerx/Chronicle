@@ -7919,13 +7919,6 @@ html[data-motion="calm"] .fx-chip.fx-plate::after, html[data-motion="off"] .fx-c
 .ph-claim .btn-primary { display: inline-flex; align-items: center; gap: 7px; }
 .ph-claim .btn-primary.is-loading i { animation: ph-spin .7s linear infinite; }
 .ph-acts { display: flex; align-items: center; gap: 4px; position: relative; }
-/* The Director's pet word sits on the title line in body text with a dotted
-   underline, so it reads as a control there without becoming a button; its
-   finder opens in the slot under the title line. */
-.ph-companion-word { gap: 0.35rem; min-height: 0; color: var(--color-text-body); text-decoration: underline dotted; text-decoration-color: var(--color-text-muted); white-space: nowrap; }
-.ph-companion-word:hover,
-.ph-companion-word:focus-visible { color: var(--color-accent-link, var(--color-accent)); text-decoration-style: solid; text-decoration-color: currentColor; }
-.ph-companion-word i { font-size: 0.8em; }
 /* The pet panel is a sheet laid over the page under the title line: it hangs
    from the zero-height slot and covers what is below rather than pushing it
    down. Its corners and edge are the visibility panel's tokens, so a style kit

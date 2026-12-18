@@ -32,7 +32,6 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 			@pagePinMount(cc, entity)
 			@dmOnlyTitleLabel(cc, entity)
 			@claimMarker(cc, entity, claim, ownerName)
-			@companionWord(cc, entity)
 		</div>
 		if hasMenu {
 			<div class="ph-acts">
@@ -62,6 +61,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 						</button>
 					}
 					@sheetHistoryButton(cc, entity, "ph-item ph-only-phone", false)
+					@companionItem(cc, entity, "ph-item", false)
 					if isScribe {
 						@entityHistoryButton(cc, entity, "ph-item ph-only-phone")
 						<form
