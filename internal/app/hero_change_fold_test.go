@@ -239,6 +239,8 @@ func (r *recordedBell) HeroChanged(_ context.Context, _ *entities.Entity, _ stri
 
 func (r *recordedBell) LevelRaised(context.Context, *entities.Entity, string, int) error { return nil }
 
+func (r *recordedBell) HeroAsked(context.Context, *entities.Entity, string) error { return nil }
+
 // A player's AI rings for a list change and a story change, stores a list
 // while the picks are shut, refuses a locked pick as before, and never names
 // a GM-only key.

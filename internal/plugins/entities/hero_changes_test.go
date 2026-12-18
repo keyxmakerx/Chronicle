@@ -233,10 +233,30 @@ func (f *fakeHeroStore) Reopen(_ context.Context, _, _ string, until time.Time, 
 	return nil
 }
 
+func (f *fakeHeroStore) Ask(_ context.Context, _, id string, at time.Time, _ string) error {
+	st := f.states[id]
+	st.AskedAt = &at
+	f.states[id] = st
+	return nil
+}
+
+func (f *fakeHeroStore) ClearAsk(_ context.Context, id string) error {
+	st := f.states[id]
+	st.AskedAt = nil
+	f.states[id] = st
+	return nil
+}
+
 // fakeHeroBell counts what rang.
 type fakeHeroBell struct {
 	rang   [][]HeroPickChange
 	levels []int
+	asks   int
+}
+
+func (f *fakeHeroBell) HeroAsked(context.Context, *Entity, string) error {
+	f.asks++
+	return nil
 }
 
 func (f *fakeHeroBell) LevelRaised(_ context.Context, _ *Entity, _ string, level int) error {
@@ -450,6 +470,87 @@ func TestHeroChangeRoutes_DirectorsOnly(t *testing.T) {
 			assertAppError(t, err, tc.status)
 			if rules.saves != 0 || st.reopen != nil {
 				t.Fatal("a refused call stored something")
+			}
+		})
+	}
+}
+
+// A player may ask for more time only while a rule shuts the picks, once per
+// shut window; the bell rings once, and "not now" lets them ask again.
+func TestHeroChangeService_Ask(t *testing.T) {
+	ctx := context.Background()
+	old := heroNow.Add(-30 * 24 * time.Hour)
+	e := &Entity{ID: "e1", CampaignID: "c1", Name: "Tarak", CreatedAt: old}
+
+	open, _, _ := newTestHeroChanges(nil)
+	if _, err := open.Ask(ctx, e, "u1"); err == nil {
+		t.Fatal("asking with no rule must be refused")
+	}
+	fresh, _, _ := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+	if _, err := fresh.Ask(ctx, &Entity{ID: "e2", CampaignID: "c1", CreatedAt: heroNow}, "u1"); err == nil {
+		t.Fatal("asking while the picks are open must be refused")
+	}
+
+	s, st, bell := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+	lock, err := s.Ask(ctx, e, "u1")
+	if err != nil || lock.Asked == nil || !lock.Asked.Equal(heroNow) {
+		t.Fatalf("ask = %+v, %v; want asked now", lock, err)
+	}
+	if _, err := s.Ask(ctx, e, "u1"); err != nil || bell.asks != 1 {
+		t.Fatalf("a second ask must ring nothing: asks=%d err=%v", bell.asks, err)
+	}
+	if l, _ := s.Lock(ctx, e); l.Open || l.Asked == nil {
+		t.Fatalf("lock = %+v; want shut with the ask", l)
+	}
+	if err := s.NotNow(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if st.states["e1"].AskedAt != nil {
+		t.Fatal("not now must clear the ask")
+	}
+	if _, err := s.Ask(ctx, e, "u1"); err != nil || bell.asks != 2 {
+		t.Fatalf("asking again after not now: asks=%d err=%v", bell.asks, err)
+	}
+}
+
+// Only the player who holds the hero may ask for more time, and only a
+// Director may answer not now.
+func TestHeroChangeAsk_Routes(t *testing.T) {
+	owner := "user-owner"
+	old := heroNow.Add(-30 * 24 * time.Hour)
+	cases := []struct {
+		name    string
+		handler func(*Handler, *echo.Context) error
+		user    string
+		role    campaigns.Role
+		status  int
+	}{
+		{"the hero's player asks", (*Handler).AskHeroChanges, owner, campaigns.RolePlayer, 200},
+		{"another player may not ask", (*Handler).AskHeroChanges, "user-other", campaigns.RolePlayer, 404},
+		{"a Director may not ask for the player", (*Handler).AskHeroChanges, "user-dm", campaigns.RoleOwner, 404},
+		{"a player may not say not now", (*Handler).NotNowHeroChanges, owner, campaigns.RolePlayer, 404},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &identityStubSvc{entity: &Entity{ID: "e1", CampaignID: "c1", Name: "Hero", OwnerUserID: &owner, CreatedAt: old}}
+			hc, st, _ := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+			h := &Handler{service: svc, heroChanges: hc}
+			e := echo.New()
+			rec := httptest.NewRecorder()
+			c := e.NewContext(httptest.NewRequest(http.MethodPost, "/x", nil), rec)
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}})
+			c.Set("auth_user_id", tc.user)
+			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: tc.role})
+			err := tc.handler(h, c)
+			if tc.status == 200 {
+				if err != nil || rec.Code != http.StatusOK || st.states["e1"].AskedAt == nil {
+					t.Fatalf("want the ask stored, got %d %v", rec.Code, err)
+				}
+				return
+			}
+			assertAppError(t, err, tc.status)
+			if st.states["e1"].AskedAt != nil {
+				t.Fatal("a refused call stored an ask")
 			}
 		})
 	}

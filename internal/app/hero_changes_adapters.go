@@ -23,6 +23,10 @@ const notifHeroChanged = "hero_changed"
 // hero through the sync. Like notifHeroChanged it is always delivered.
 const notifHeroLevelRaised = "hero_level_raised"
 
+// notifHeroAsked is the bell type of a player asking for more time to change
+// their hero's picks. Like the others it is always delivered.
+const notifHeroAsked = "hero_change_asked"
+
 // heroChangeShown is how many changed fields the bell names before "and N more".
 const heroChangeShown = 3
 
@@ -108,9 +112,22 @@ func (b heroChangeBell) LevelRaised(ctx context.Context, e *entities.Entity, use
 	})
 }
 
+// HeroAsked points the Directors at the Characters page, where each hero's
+// row reopens its picks or says not now.
+func (b heroChangeBell) HeroAsked(ctx context.Context, e *entities.Entity, userID string) error {
+	return b.ringTo(ctx, e, userID, notifHeroAsked, "/campaigns/"+e.CampaignID+"/characters#hero-changes", func(player string) (string, string) {
+		return player + " asks for more time to change " + e.Name, ""
+	})
+}
+
 // ring sends one bell to the campaign's Directors, leaving out the player
 // who made the change.
 func (b heroChangeBell) ring(ctx context.Context, e *entities.Entity, userID, ntype string, say func(player string) (message, detail string)) error {
+	return b.ringTo(ctx, e, userID, ntype, heroLink(e), say)
+}
+
+// ringTo is ring with the page the bell opens.
+func (b heroChangeBell) ringTo(ctx context.Context, e *entities.Entity, userID, ntype, link string, say func(player string) (message, detail string)) error {
 	c, err := b.camps.GetByID(ctx, e.CampaignID)
 	if err != nil || c == nil {
 		return err
@@ -124,7 +141,6 @@ func (b heroChangeBell) ring(ctx context.Context, e *entities.Entity, userID, nt
 		return nil
 	}
 	message, detail := say(player)
-	link := heroLink(e)
 	return b.bell.NotifyUsersWithDetail(ctx, directors, e.CampaignID, ntype, message, detail, link)
 }
 

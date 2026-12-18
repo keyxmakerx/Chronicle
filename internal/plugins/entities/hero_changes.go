@@ -55,6 +55,9 @@ type HeroChangeState struct {
 	Level         int
 	LevelAt       *time.Time
 	ReopenedUntil *time.Time
+	// AskedAt is when the hero's player asked for more time; nil when no ask
+	// waits. A Director's reopening or "not now" clears it.
+	AskedAt *time.Time
 }
 
 // HeroChangeStore owns the hero_change_state table.
@@ -67,6 +70,10 @@ type HeroChangeStore interface {
 	RecordLevel(ctx context.Context, campaignID, entityID string, level int, at time.Time) error
 	// Reopen opens the hero's picks until until, whatever the rule says.
 	Reopen(ctx context.Context, campaignID, entityID string, until time.Time, by string) error
+	// Ask records the player's ask for more time.
+	Ask(ctx context.Context, campaignID, entityID string, at time.Time, by string) error
+	// ClearAsk drops a waiting ask without opening anything.
+	ClearAsk(ctx context.Context, entityID string) error
 }
 
 // HeroChangeRules reads and stores the campaign's rule.
@@ -81,6 +88,7 @@ type HeroChangeRules interface {
 type HeroChangeNotifier interface {
 	HeroChanged(ctx context.Context, e *Entity, userID string, changes []HeroPickChange) error
 	LevelRaised(ctx context.Context, e *Entity, userID string, level int) error
+	HeroAsked(ctx context.Context, e *Entity, userID string) error
 }
 
 // HeroChangeKind says how a changed field is judged and worded.
@@ -133,6 +141,9 @@ type HeroLock struct {
 	// Ruled is false when the campaign has no rule, so the builder needs no
 	// line at all.
 	Ruled bool `json:"ruled"`
+	// Asked is when the player asked for more time, set only while the picks
+	// are shut and the ask waits.
+	Asked *time.Time `json:"asked,omitempty"`
 }
 
 // DaysLeft is the whole days until the window closes, counting a part day;
@@ -174,6 +185,7 @@ func heroChangeWindow(rule *campaigns.HeroChangeRule, st HeroChangeState, made t
 	if lock.Open {
 		return lock
 	}
+	lock.Asked = st.AskedAt
 	if name == "" {
 		name = "your hero"
 	}
@@ -675,6 +687,45 @@ func (s *HeroChangeService) Reopen(ctx context.Context, e *Entity, n int, by str
 	return s.store.Reopen(ctx, e.CampaignID, e.ID, s.now().Add(days(n)), by)
 }
 
+// Ask records a hero's player asking for more time and rings the Directors'
+// bell. Only while a rule shuts the picks, and once: a second ask while one
+// waits changes nothing and rings nothing.
+func (s *HeroChangeService) Ask(ctx context.Context, e *Entity, userID string) (HeroLock, error) {
+	if s == nil || s.store == nil {
+		return HeroLock{}, apperror.NewInternal(errors.New("hero change store not wired"))
+	}
+	lock, err := s.Lock(ctx, e)
+	if err != nil {
+		return lock, err
+	}
+	if !lock.Ruled || lock.Open {
+		return lock, apperror.NewBadRequest("Your hero's picks are open, so there is nothing to ask for.")
+	}
+	if lock.Asked != nil {
+		return lock, nil
+	}
+	now := s.now()
+	if err := s.store.Ask(ctx, e.CampaignID, e.ID, now, userID); err != nil {
+		return lock, err
+	}
+	lock.Asked = &now
+	if s.notify != nil {
+		if err := s.notify.HeroAsked(ctx, e, userID); err != nil {
+			slog.Warn("hero ask bell failed", slog.String("entity_id", e.ID), slog.Any("error", err))
+		}
+	}
+	return lock, nil
+}
+
+// NotNow drops a hero's waiting ask: the picks stay shut, and the player can
+// ask again.
+func (s *HeroChangeService) NotNow(ctx context.Context, e *Entity) error {
+	if s == nil || s.store == nil {
+		return apperror.NewInternal(errors.New("hero change store not wired"))
+	}
+	return s.store.ClearAsk(ctx, e.ID)
+}
+
 // FieldsChanged notes a claimed hero's new level, so a level window opens
 // from the moment it was reached. It is a field observer and never blocks
 // the write.
@@ -701,23 +752,23 @@ func NewHeroChangeRepository(db *sql.DB) HeroChangeStore {
 
 func (r *heroChangeRepository) Get(ctx context.Context, entityID string) (HeroChangeState, error) {
 	st := HeroChangeState{EntityID: entityID}
-	var levelAt, until sql.NullTime
+	var levelAt, until, asked sql.NullTime
 	err := r.db.QueryRowContext(ctx,
-		`SELECT level, level_at, reopened_until FROM hero_change_state WHERE entity_id = ?`, entityID).
-		Scan(&st.Level, &levelAt, &until)
+		`SELECT level, level_at, reopened_until, asked_at FROM hero_change_state WHERE entity_id = ?`, entityID).
+		Scan(&st.Level, &levelAt, &until, &asked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, nil
 	}
 	if err != nil {
 		return st, fmt.Errorf("reading hero change state: %w", err)
 	}
-	st.LevelAt, st.ReopenedUntil = nullTime(levelAt), nullTime(until)
+	st.LevelAt, st.ReopenedUntil, st.AskedAt = nullTime(levelAt), nullTime(until), nullTime(asked)
 	return st, nil
 }
 
 func (r *heroChangeRepository) List(ctx context.Context, campaignID string) (map[string]HeroChangeState, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT entity_id, level, level_at, reopened_until FROM hero_change_state WHERE campaign_id = ?`, campaignID)
+		`SELECT entity_id, level, level_at, reopened_until, asked_at FROM hero_change_state WHERE campaign_id = ?`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("listing hero change state: %w", err)
 	}
@@ -725,11 +776,11 @@ func (r *heroChangeRepository) List(ctx context.Context, campaignID string) (map
 	out := map[string]HeroChangeState{}
 	for rows.Next() {
 		var st HeroChangeState
-		var levelAt, until sql.NullTime
-		if err := rows.Scan(&st.EntityID, &st.Level, &levelAt, &until); err != nil {
+		var levelAt, until, asked sql.NullTime
+		if err := rows.Scan(&st.EntityID, &st.Level, &levelAt, &until, &asked); err != nil {
 			return nil, fmt.Errorf("scanning hero change state: %w", err)
 		}
-		st.LevelAt, st.ReopenedUntil = nullTime(levelAt), nullTime(until)
+		st.LevelAt, st.ReopenedUntil, st.AskedAt = nullTime(levelAt), nullTime(until), nullTime(asked)
 		out[st.EntityID] = st
 	}
 	return out, rows.Err()
@@ -753,10 +804,30 @@ func (r *heroChangeRepository) Reopen(ctx context.Context, campaignID, entityID 
 	}
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO hero_change_state (entity_id, campaign_id, reopened_until, reopened_by) VALUES (?, ?, ?, ?)
-		 ON DUPLICATE KEY UPDATE reopened_until = VALUES(reopened_until), reopened_by = VALUES(reopened_by)`,
+		 ON DUPLICATE KEY UPDATE reopened_until = VALUES(reopened_until), reopened_by = VALUES(reopened_by),
+		   asked_at = NULL, asked_by = NULL`,
 		entityID, campaignID, until.UTC(), byArg)
 	if err != nil {
 		return fmt.Errorf("reopening hero picks: %w", err)
+	}
+	return nil
+}
+
+func (r *heroChangeRepository) Ask(ctx context.Context, campaignID, entityID string, at time.Time, by string) error {
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO hero_change_state (entity_id, campaign_id, asked_at, asked_by) VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE asked_at = VALUES(asked_at), asked_by = VALUES(asked_by)`,
+		entityID, campaignID, at.UTC(), by)
+	if err != nil {
+		return fmt.Errorf("recording hero ask: %w", err)
+	}
+	return nil
+}
+
+func (r *heroChangeRepository) ClearAsk(ctx context.Context, entityID string) error {
+	if _, err := r.db.ExecContext(ctx,
+		`UPDATE hero_change_state SET asked_at = NULL, asked_by = NULL WHERE entity_id = ?`, entityID); err != nil {
+		return fmt.Errorf("clearing hero ask: %w", err)
 	}
 	return nil
 }
