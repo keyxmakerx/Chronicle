@@ -121,7 +121,7 @@ func toAuthored(p bookPageYAML) authoredPage {
 			ab.Bands = append(ab.Bands, authoredBand{Max: x.Max, Label: x.Label, Text: x.Text})
 		}
 		for _, x := range b.Items {
-			ab.Items = append(ab.Items, authoredItem{Title: x.Title, Summary: x.Summary, Text: x.Text, Chapter: x.Chapter, Entry: x.Entry})
+			ab.Items = append(ab.Items, authoredItem(x))
 		}
 		for _, x := range b.Stats {
 			ab.Stats = append(ab.Stats, authoredStat{Label: x.Label, Value: x.Value})
