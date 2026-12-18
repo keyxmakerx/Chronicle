@@ -22,7 +22,7 @@ export const CONDITION_NAMES = {
 };
 export const LOOK_NAMES = {
   cut: 'A cut', stars: 'Stars', halo: 'Halo', sand: 'Sand', shadow: 'A shadow', clock: 'A clock', heavy: 'Weights',
-  manacles: 'Iron manacles', stone: 'Stone shackles', net: 'A soft net', lines: 'Plain lines', drain: 'Drained',
+  manacles: 'Iron manacles', stone: 'Stone shackles', net: 'A soft net', lines: 'Plain lines', spectral: 'Bound by the caster', drain: 'Drained',
 };
 
 /** Every look condition k can show; the first is its own. */
