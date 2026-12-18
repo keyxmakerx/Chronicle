@@ -1,4 +1,4 @@
-// block_rows.test.mjs - a dashboard row marks a column with nothing in it and
+// dashboard_rows.test.mjs - a dashboard row marks a column with nothing in it and
 // gives a lone remaining column the whole row.
 
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, '..', '..', 'static/js/block_rows.js'), 'utf8');
+const src = readFileSync(join(here, '..', '..', 'static/js/page_sides.js'), 'utf8');
 
 function el(kids = []) {
   const cls = new Set();
@@ -20,11 +20,14 @@ function run(rows) {
   const listeners = {};
   const doc = {
     readyState: 'complete',
-    querySelectorAll: () => rows,
+    getElementById: () => null,
+    querySelectorAll: (sel) => (sel === '.block-row' ? rows : []),
     addEventListener: (n, f) => { listeners[n] = f; },
   };
+  const win = { addEventListener() {}, requestAnimationFrame: (f) => f(), Chronicle: {} };
   const ctx = {
     document: doc,
+    window: win,
     requestAnimationFrame: (f) => f(),
     MutationObserver: class { observe() {} },
     WeakSet,
