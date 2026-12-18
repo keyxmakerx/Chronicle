@@ -858,14 +858,12 @@ var SETS = {};
 //   cut                          optional { edge, corner } in die radii: sharp gem facets (cutBevel) in place of the rounded rim
 //   style                        optional numerals for every die of the set ('classic' or 'rune')
 //   ior                          optional, crystal only: how strongly the stone bends light (1.6 by default)
-//   crystalEdge                  optional, crystal only: { color, metal, rough, hide, glow }: the cut's facets drawn as a
-//                                material of their own ('burn' takes the colour's burn; glow carries the light inside
-//                                out along the cut), plus frame ('bezel' with beads, 'came', 'prong'), width and
-//                                frameMat { color, metal, rough, env } for a metal setting over the edges (crystalFrame).
-//                                A colour may carry its own edge.
 //   crystalInner                 optional, crystal only: GLSL defining vec4 crInner(vec3 p, vec3 dir, float len), the light
 //                                (rgb) and cover (a) met along a straight stretch inside the stone, in the die's space; it
 //                                may read uCrTime (seconds), uCrR (the die's size) and modelMatrix
+//   setting                      optional: a registered setting that holds the stone (registerSetting), by key or as
+//                                { kind, ...options }; a colour may carry its own. Colours may also set fluor
+//                                (crystal only: how much the stone glows in daylight, 0 to about 0.5)
 //   dense                        a glass set dark enough to cast a solid die's shadow, not a tinted glow
 //   physical(c, q, back)         optional extra MeshPhysicalMaterial settings
 //   shader(s, c)                 optional extra onBeforeCompile work on the body (this is the material)
@@ -921,6 +919,39 @@ function environment(T, renderer) {
   pm.dispose(); sc.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
   ENV = { renderer: renderer, pmrem: pmrem, cube: rt.texture, rt: rt };
   return ENV;
+}
+// How jewellery is photographed, which is what makes metal and stones look real rather than drawn.
+// Metal is shot in a near-black tent with a few softboxes many times brighter than the room, one warm
+// and one cool: a polished surface shows those few bright shapes on dark, and that contrast is what
+// reads as gold or silver instead of yellow or grey paint. Stones are shot in a white tent with black
+// cards set round it, so every facet is either bright or dark. Settings and crystal stones see these;
+// every other set keeps the studio above. Built once per environment, the first time a die needs it.
+function tentScene(T, bg, boxes) {
+  var sc = new T.Scene(); sc.background = new T.Color(bg[0], bg[1], bg[2]);
+  boxes.forEach(function (b) {
+    var m = new T.Mesh(new T.PlaneGeometry(b[3], b[4]), new T.MeshBasicMaterial({ color: new T.Color(b[5], b[6], b[7]), side: T.DoubleSide }));
+    m.position.set(b[0], b[1], b[2]); m.lookAt(0, 0, 0); sc.add(m);
+  });
+  return sc;
+}
+function jewelEnv(T, env) {
+  if (!env || !env.renderer) return null;
+  if (env.jewel) return env.jewel;
+  var r = env.renderer, pm = new T.PMREMGenerator(r);
+  // Softboxes at about twelve to fifteen times the room: brighter, and a long rail that lines up with
+  // one flashes white across the die for a frame.
+  var dark = tentScene(T, [0.012, 0.011, 0.014], [[12, 30, -10, 7, 7, 7, 7, 7], [-26, 14, -10, 4, 22, 14, 13, 11.5], [24, 10, 12, 3, 18, 10, 11, 14],
+    [8, 6, -28, 16, 2.5, 15, 13.5, 11], [-12, 4, 26, 10, 1.6, 14, 16, 22], [0, -20, 0, 40, 40, 0.05, 0.045, 0.05],
+    [0, 10, 30, 34, 16, 1.3, 1.25, 1.2], [0, 22, -26, 30, 12, 0.9, 0.9, 0.95]]);
+  var white = tentScene(T, [0.55, 0.54, 0.56], [[0, 30, 0, 16, 16, 3, 3, 3], [-26, 10, -10, 5, 22, 5, 4.7, 4.2], [24, 8, 12, 4, 18, 3.6, 4, 5],
+    [20, 14, -20, 6, 26, 0.02, 0.02, 0.02], [-20, 6, 22, 5, 20, 0.02, 0.02, 0.02], [0, 4, -30, 30, 3, 0.03, 0.03, 0.03], [0, -20, 0, 40, 40, 0.06, 0.055, 0.06]]);
+  var metal = pm.fromScene(dark, 0.02).texture;
+  var rt = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), cc = new T.CubeCamera(0.1, 100, rt);
+  cc.update(r, white);
+  pm.dispose();
+  [dark, white].forEach(function (sc) { sc.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); });
+  env.jewel = { metal: metal, gem: rt.texture, rt: rt };
+  return env.jewel;
 }
 
 // ---------- Face drawings ----------
@@ -1253,8 +1284,7 @@ function pageFloor() {
 var CRY_VS = 'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;\n';
 var CRY_FS = [
   'uniform sampler2D uCr; uniform int uCrP; uniform int uCrF; uniform samplerCube uCrEnv;',
-  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform vec3 uCrTint; uniform float uCrR; uniform float uCrTime; uniform mat4 modelMatrix;',
-  'uniform vec3 uCrEdgeCol; uniform vec4 uCrEdge;',
+  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform vec3 uCrTint; uniform float uCrFluor; uniform float uCrR; uniform float uCrTime; uniform mat4 modelMatrix;',
   'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;',
   'vec3 crW( vec3 d ) { return normalize( mat3( modelMatrix ) * d ); }',
   // A ray leaving downward meets the table under the die: the page's colour, darkened in the die's own
@@ -1318,14 +1348,10 @@ function crystalHook(s) {
   s.uniforms.uCr = { value: cr.data.tex }; s.uniforms.uCrP = { value: cr.data.count }; s.uniforms.uCrF = { value: cr.data.faces };
   s.uniforms.uCrEnv = { value: cr.env }; s.uniforms.uCrAbs = { value: cr.abs }; s.uniforms.uCrIor = { value: cr.ior };
   s.uniforms.uCrKey = GEMKEY; s.uniforms.uCrFloor = { value: cr.floor }; s.uniforms.uCrInk = { value: cr.ink };
-  s.uniforms.uCrTint = { value: cr.tint }; s.uniforms.uCrR = { value: cr.size }; s.uniforms.uCrTime = cr.time;
+  s.uniforms.uCrTint = { value: cr.tint }; s.uniforms.uCrFluor = { value: cr.fluor }; s.uniforms.uCrR = { value: cr.size }; s.uniforms.uCrTime = cr.time;
   s.defines = Object.assign(s.defines || {}, { CR_BOUNCES: cr.bounces });
   if (cr.fire) s.defines.CR_FIRE = '';
   if (cr.inner) s.defines.CR_INNER = '';
-  // edge: { color, metal, rough, hide (how much the facet covers the stone), glow }
-  s.uniforms.uCrEdgeCol = { value: cr.edgeCol };
-  s.uniforms.uCrEdge = { value: cr.edgeV };
-  if (cr.edge) s.defines.CR_EDGE = '';
   s.vertexShader = CRY_VS + s.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n  vCrP = position; vCrN = objectNormal; vCrE = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;');
   s.fragmentShader = s.fragmentShader
@@ -1335,21 +1361,6 @@ function crystalHook(s) {
       // The stone itself has no paint: only the inked number and the facets' reflections are on the surface.
       'float crInk = clamp( ( diffuseColor.a - 0.3 ) / 0.7, 0.0, 1.0 );',
       'diffuseColor.rgb *= crInk;'].join('\n'))
-    .replace('#include <metalnessmap_fragment>', [
-      '#include <metalnessmap_fragment>',
-      // An edged stone: the cut's facets are a material of their own (gilt, frosted, iron, a glowing
-      // seam), so the die's outline reads even when what is inside is busy. The plane the fragment
-      // lies on says whether it is a table or a facet.
-      'float crEdge = 0.0;',
-      '#ifdef CR_EDGE',
-      '{ float best = 1e9; int on = 0;',
-      '  for ( int i = 0; i < 96; i++ ) { if ( i >= uCrP ) break; vec4 pl = texelFetch( uCr, ivec2( i, 0 ), 0 ); float d = abs( pl.w - dot( pl.xyz, vCrP ) ); if ( d < best ) { best = d; on = i; } }',
-      '  crEdge = on >= uCrF ? 1.0 : 0.0; }',
-      'diffuseColor.rgb = mix( diffuseColor.rgb, uCrEdgeCol, crEdge );',
-      'metalnessFactor = mix( metalnessFactor, uCrEdge.x, crEdge );',
-      'roughnessFactor = mix( roughnessFactor, uCrEdge.y, crEdge );',
-      'crInk = max( crInk, crEdge * uCrEdge.z );',
-      '#endif'].join('\n'))
     .replace('#include <opaque_fragment>', [
       'vec3 crV = normalize( vCrP - vCrE ), crN = normalize( vCrN );',
       'if ( dot( crN, crV ) > 0.0 ) crN = -crN;',
@@ -1360,10 +1371,8 @@ function crystalHook(s) {
       'vec3 crIn = crTrace( vCrP, crV, crN, uCrIor );',
       '#endif',
       'outgoingLight += crIn * ( 1.0 - crF ) * ( 1.0 - crInk ) * diffuse;',
-      '#ifdef CR_EDGE',
-      // A glowing seam carries the light inside the stone out along the cut, so it pulses with it.
-      'outgoingLight += mix( uCrEdgeCol, uCrEdgeCol * 0.35 + crIn * 1.6, 0.6 ) * crEdge * uCrEdge.w * ( 0.8 + 0.2 * sin( uCrTime * 1.7 ) );',
-      '#endif',
+      // Some stones glow in daylight (a ruby's red fluorescence), which is why they look lit from inside.
+      'outgoingLight += uCrTint * uCrTint * uCrFluor * ( 1.0 - crF ) * ( 1.0 - crInk );',
       'diffuseColor.a = 1.0;',
       '#include <opaque_fragment>'].join('\n'));
 }
@@ -1492,12 +1501,10 @@ function makeDie(T, C, sides, size, kind, c, style, cv, q) {
     // Colour deepens with depth: a ray straight through the middle comes out the tint's colour, a long
     // path bouncing between facets comes out darker and richer.
     var tc = new T.Color(c.tint || c.base.grad[1]), across = size * 2.4;
-    mat.userData.cr = { data: crystalData(T, sd, atl, size), env: q.env ? q.env.cube : null, ior: K.ior || 1.6, bounces: 4, fire: q.gems !== false,
+    var jw = jewelEnv(T, q.env);
+    mat.userData.cr = { data: crystalData(T, sd, atl, size), env: jw ? jw.gem : q.env ? q.env.cube : null, fluor: c.fluor || 0, ior: K.ior || 1.6, bounces: 4, fire: q.gems !== false,
       abs: new T.Vector3(-Math.log(Math.max(tc.r, 0.02)) / across, -Math.log(Math.max(tc.g, 0.02)) / across, -Math.log(Math.max(tc.b, 0.02)) / across),
-      floor: new T.Color(c.floor || mix(pageFloor(), '#ffffff', 0.4)), tint: tc, size: size, inner: K.crystalInner || null, edge: c.edge || K.crystalEdge || null, time: { value: Math.random() * 100 }, ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
-    var ed = mat.userData.cr.edge || {};
-    mat.userData.cr.edgeCol = new T.Color(ed.color === 'burn' ? c.burn : ed.color || '#ffffff');
-    mat.userData.cr.edgeV = new T.Vector4(ed.metal || 0, ed.rough == null ? 0.3 : ed.rough, ed.hide == null ? 1 : ed.hide, ed.glow || 0);
+      floor: new T.Color(c.floor || mix(pageFloor(), '#ffffff', 0.4)), tint: tc, size: size, inner: K.crystalInner || null, time: { value: Math.random() * 100 }, ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
   }
   // Solid dice take shadows on themselves too: the gems and a raised number shade the faces under them.
   var main = new T.Mesh(body.geo, mat); main.castShadow = true; main.receiveShadow = K.key !== 'confetti'; main.layers.enable(1); parts.push(main);
@@ -1539,71 +1546,56 @@ function makeDie(T, C, sides, size, kind, c, style, cv, q) {
     die.inner = b.parts || []; die.inner.forEach(function (p) { group.add(p); });
     die.tick = b.tick || null; die.innerDispose = b.dispose || null;
   }
-  var cre = K.see === 'crystal' && (c.edge || K.crystalEdge);
-  if (cre && cre.frame) {
-    var fr = crystalFrame(T, die, cre), was = die.innerDispose;
-    die.inner = (die.inner || []).concat(fr.parts); fr.parts.forEach(function (p) { group.add(p); });
-    die.innerDispose = function () { fr.dispose(); if (was) was(); };
+  var sg = c.setting || K.setting, sgDef = sg && SETTINGS[sg.kind || sg];
+  if (sgDef) {
+    var made = sgDef(T, die, settingKit(T, q), typeof sg === 'string' ? {} : sg) || {}, was = die.innerDispose;
+    (made.parts || []).forEach(function (p) { p.castShadow = true; p.receiveShadow = true; group.add(p); });
+    die.inner = (die.inner || []).concat(made.parts || []);
+    die.innerDispose = function () { (made.parts || []).forEach(function (p) { p.geometry.dispose(); p.material.dispose(); }); if (was) was(); };
   }
   // What a crystal keeps inside moves on its own clock.
   if (mat.userData.cr && mat.userData.cr.inner && !die.tick) die.tick = function (dt) { mat.userData.cr.time.value += dt; };
   return die;
 }
-// A crystal's metal setting (crystalEdge.frame), in the die's space over the plain die's edges:
-// 'bezel' a round wire along every edge with a bead at each corner (beads: milgrain along the wire),
-// 'came' a flat strip like stained glass's lead with a soldered blob at each corner, 'prong' only
-// claws that grip each corner, so most of each edge stays bare stone.
-function crystalFrame(T, die, ed) {
-  var sd = die.sd, s = die.size, r = (ed.width || 0.03) * s, parts = [], seen = {}, edges = [];
-  var V = sd.v.map(function (p) { return new T.Vector3(p.x, p.y, p.z).multiplyScalar(s); });
-  sd.faces.forEach(function (f) {
-    for (var i = 0; i < f.idx.length; i++) {
-      var a = f.idx[i], b = f.idx[(i + 1) % f.idx.length], k = Math.min(a, b) + '_' + Math.max(a, b);
-      if (!seen[k]) { seen[k] = 1; edges.push([a, b]); }
+// Settings: metal (and small stones) built onto a die to hold it, the way jewellery holds a gem.
+// registerSetting(key, fn): fn(T, die, kit, options) returns { parts: [meshes in the die's space] }.
+// kit.metal(o) and kit.stone(o) are materials lit by the jeweller's tents (jewelEnv); metal carries
+// wear, so its polish varies across it instead of being one even finish.
+var SETTINGS = {};
+function registerSetting(key, fn) { SETTINGS[key] = fn; }
+var WEAR_GLSL = [
+  'varying vec3 vWp;',
+  'float wH( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }',
+  'float wN( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );',
+  '  return mix( mix( mix( wH( i ), wH( i + vec3( 1, 0, 0 ) ), f.x ), mix( wH( i + vec3( 0, 1, 0 ) ), wH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),',
+  '    mix( mix( wH( i + vec3( 0, 0, 1 ) ), wH( i + vec3( 1, 0, 1 ) ), f.x ), mix( wH( i + vec3( 0, 1, 1 ) ), wH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }'
+].join('\n');
+// Soft patches of polish at two scales and fine swirls, in the die's own space so they stay on the
+// metal as it turns; the patches also shift the colour a little, as handled metal does.
+function wear(m) {
+  m.onBeforeCompile = function (s) {
+    s.vertexShader = 'varying vec3 vWp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWp = position;');
+    s.fragmentShader = WEAR_GLSL + '\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', [
+      '#include <roughnessmap_fragment>',
+      'float wP = wN( vWp * 9.0 ) * 0.6 + wN( vWp * 23.0 ) * 0.4, wS = wN( vec3( vWp.x * 90.0, vWp.y * 6.0, vWp.z * 90.0 ) );',
+      'roughnessFactor = clamp( roughnessFactor * ( 0.45 + 1.1 * wP ) + 0.08 * wS, 0.03, 1.0 );',
+      'diffuseColor.rgb *= 0.82 + 0.3 * wP;'].join('\n'));
+  };
+  m.customProgramCacheKey = function () { return 'chronicle-wear'; };
+  return m;
+}
+function settingKit(T, q) {
+  var jw = jewelEnv(T, q.env);
+  return {
+    metal: function (o) {
+      return wear(new T.MeshPhysicalMaterial(Object.assign({ color: '#e8c070', metalness: 1, roughness: 0.2,
+        envMap: jw ? jw.metal : q.env ? q.env.pmrem : null, envMapIntensity: 1.2 }, o || {})));
+    },
+    stone: function (o) {
+      return new T.MeshPhysicalMaterial(Object.assign({ color: '#ffffff', metalness: 0, roughness: 0.02, ior: 2.4, specularIntensity: 1,
+        envMap: jw ? jw.gem : q.env ? q.env.cube : null, envMapIntensity: 0.9 }, o || {}));
     }
-  });
-  function put(g, X, Y, Z, at) {
-    g = g.index ? g.toNonIndexed() : g;
-    g.applyMatrix4(new T.Matrix4().makeBasis(X, Y, Z).setPosition(at)); parts.push(g);
-  }
-  function rod(A, B, rA, rB, flat) {
-    var Y = B.clone().sub(A), L = Y.length(); Y.normalize();
-    var X = A.clone().add(B).normalize(), Z = new T.Vector3().crossVectors(X, Y).normalize(); X.crossVectors(Y, Z);
-    var g = new T.CylinderGeometry(rB, rA, L, flat ? 10 : 14, 1, true);
-    if (flat) g.scale(flat, 1, 1);
-    put(g, X, Y, Z, A.clone().add(B).multiplyScalar(0.5));
-  }
-  function bead(p, rr, flat) {
-    var X = p.clone().normalize(), Y = Math.abs(X.y) < 0.9 ? new T.Vector3(0, 1, 0) : new T.Vector3(1, 0, 0), Z = new T.Vector3().crossVectors(X, Y).normalize();
-    Y.crossVectors(Z, X);
-    var g = new T.SphereGeometry(rr, 14, 10); if (flat) g.scale(flat, 1, 1);
-    put(g, X, Y, Z, p);
-  }
-  var kind = ed.frame;
-  edges.forEach(function (e) {
-    var A = V[e[0]], B = V[e[1]], L = A.distanceTo(B);
-    if (kind === 'prong') {
-      var t = Math.min(0.3, (ed.reach || 0.26));
-      rod(A, A.clone().lerp(B, t), r, r * 0.35); rod(B.clone().lerp(A, t), B, r * 0.35, r);
-    } else if (kind === 'came') rod(A, B, r, r, 0.42);
-    else {
-      rod(A, B, r, r);
-      if (ed.beads) {
-        var n = Math.max(2, Math.round(L / (r * 2.1))), out = A.clone().add(B).normalize().multiplyScalar(r * 0.78);
-        for (var i = 1; i < n; i++) bead(A.clone().lerp(B, i / n).add(out), r * 0.42);
-      }
-    }
-  });
-  V.forEach(function (p) { bead(p, r * (kind === 'prong' ? 1.7 : kind === 'came' ? 1.25 : 1.35), kind === 'came' ? 0.5 : 0); });
-  var n = 0; parts.forEach(function (g) { n += g.attributes.position.count; });
-  var pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), o = 0;
-  parts.forEach(function (g) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); });
-  var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3));
-  var fm = ed.frameMat || {}, q = die.q;
-  var mat = new T.MeshPhysicalMaterial({ color: fm.color || '#e9c46a', metalness: fm.metal == null ? 1 : fm.metal, roughness: fm.rough == null ? 0.22 : fm.rough,
-    envMap: q.env ? q.env.cube : null, envMapIntensity: fm.env || 1.4, clearcoat: fm.coat || 0, clearcoatRoughness: 0.08 });
-  var mesh = new T.Mesh(geo, mat); mesh.castShadow = true;
-  return { parts: [mesh], dispose: function () { geo.dispose(); mat.dispose(); } };
+  };
 }
 // Swap the gems between plain and fiery, when the quality changes mid-session.
 function setGemFire(die, on) {
@@ -1905,7 +1897,7 @@ function disposeStage(st) {
   // reflect it go too.
   var env = st.env3;
   Object.keys(GEMMAT).forEach(function (k) { if (GEMMAT[k].userData.env === env.cube) { SHARED.delete(GEMMAT[k]); GEMMAT[k].dispose(); delete GEMMAT[k]; } });
-  env.pmrem.dispose(); env.rt.dispose(); if (ENV === env) ENV = null;
+  env.pmrem.dispose(); env.rt.dispose(); if (env.jewel) { env.jewel.metal.dispose(); env.jewel.rt.dispose(); env.jewel = null; } if (ENV === env) ENV = null;
   st.renderer.dispose(); try { st.renderer.forceContextLoss(); } catch (e) {}
   st.canvas.remove();
   // With no table left, the shared objects are let go of every renderer that drew them; the next
@@ -3294,7 +3286,7 @@ export {
   gemMat, glow, glowFace, glowLayer, glowNumeral, glowStrokes, hasCrit, hasSet, heightToNormal,
   hexA, in3, inout, isLight, kindOf, landedFace, len, loadCrits, loadSets, mix, mul, mulberry,
   norm, numberOnto, out3, paintNumeral, polyLen, polyPath, portrait, qualityFor, ready, registerCrit,
-  registerSet, roll, setDown, shadeDie, share, simulate, smooth, solid, splitDie, spray, spriteTex,
+  registerSet, registerSetting, roll, setDown, shadeDie, share, simulate, smooth, solid, splitDie, spray, spriteTex,
   starTex, stop, strokePaths, strokeW, strokesFor, sub, symmetry, tintDie, wave, wholeDie, worldOf, writhe
 };
 // What the dice tray (rolls plugin, dice_tray_stage.js) builds its own scene from: it lays its

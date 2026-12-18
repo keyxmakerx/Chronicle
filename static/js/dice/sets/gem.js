@@ -8,14 +8,17 @@
 import {
   hexA, mix, paintNumeral, registerSet, strokeW
 } from '../engine.js';
+// The settings that can hold these stones (claws, caps, pavé and the rest) register themselves.
+import '../settings.js';
 
 // tint: the stone's colour seen straight through the middle (longer paths go deeper);
-// ink: the number's fill; inkBack: the ink seen from inside the stone; burn: the landed number's light.
+// ink: the number's fill; inkBack: the ink seen from inside the stone; burn: the landed number's light;
+// fluor: the stone's own glow in daylight (a ruby fluoresces red, which is why a good one looks lit).
 var GEMS = [
   { key: 'peridot', name: 'Peridot', note: 'Bright olive green, black ink', tint: '#b4e04a', ink: '#141a08', burn: '#d8ff6a' },
   { key: 'amethyst', name: 'Amethyst', note: 'Deep violet, silver ink', tint: '#b07ae8', ink: '#f2ecff', inkBack: '#3a2a52', burn: '#d6b0ff' },
   { key: 'sapphire', name: 'Sapphire', note: 'Royal blue, white ink', tint: '#5f8ff0', ink: '#f4f8ff', inkBack: '#26324e', burn: '#8fc0ff' },
-  { key: 'ruby', name: 'Ruby', note: 'Blood red, gold ink', tint: '#f0506a', ink: '#ffd76a', inkBack: '#4a2410', burn: '#ff8a7a' },
+  { key: 'ruby', name: 'Ruby', note: 'Glowing pigeon-blood red, gold ink', tint: '#ff3a5c', fluor: 0.22, ink: '#ffd76a', inkBack: '#4a2410', burn: '#ff8a7a' },
   { key: 'citrine', name: 'Citrine', note: 'Warm honey gold, dark brown ink', tint: '#ffc94a', ink: '#2a1606', burn: '#ffe28a' },
   { key: 'emerald', name: 'Emerald', note: 'Rich green, gold ink', tint: '#3fcf86', ink: '#ffdd78', inkBack: '#3a2c0c', burn: '#7affbe' },
   { key: 'diamond', name: 'Diamond', note: 'Water-clear, black ink', tint: '#f4f7ff', ink: '#12141c', burn: '#cfe6ff' },

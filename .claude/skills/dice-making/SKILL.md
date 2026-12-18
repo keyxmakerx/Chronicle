@@ -58,6 +58,38 @@ first: it says how the engine loads, what quality levels exist and what
    image marks where a seam may show with its alpha, so a seam never runs over
    the number.
 
+9. To hold a stone in metal (claws, caps, pavé, chain and the rest), give the
+   set or a colour `setting: { kind, ...options }`. The kinds live in
+   `settings.js` (`registerSetting`). Each one builds over the plain die's
+   corners and edges from the kit the engine passes in. `kit.metal(o)` and
+   `kit.stone(o)` see the jeweller's tents and carry wear. Never make a
+   setting's materials yourself, or it falls back to the flat studio look.
+10. A colour can glow in daylight the way a ruby does, with `fluor` (0 to
+   about 0.3). Too much turns the stone pink candy.
+
+## Making it look real
+
+Dice that look drawn rather than photographed nearly always have one of these
+faults. They are why the early gem settings looked flat.
+
+- **What the metal reflects.** Polished metal shows the room around it, so a
+  soft grey room makes gold read as yellow paint. Jewellery is shot in a
+  near-black tent with a few softboxes many times brighter than the room, one
+  warm and one cool. `jewelEnv` is that tent (metal) plus a white tent with
+  black cards (stones). Don't brighten it past about 15 times the room: a long
+  rail that lines up with a softbox flashes white across the die for a frame.
+- **One even finish.** Real metal is never uniform. `kit.metal` adds soft
+  patches of polish at two scales and fine swirls (`wear`). A surface with one
+  roughness reads as plastic.
+- **Light in the stone.** Stones need a bright, contrasty surround, or their
+  facets go dark. A colour's `tint` sets how deep it goes: a dark tint, like the
+  old ruby's `#f0506a`, turns murky over a long path.
+- **Camera, table and glow.** The throw already has these: perspective, a soft
+  shadow on the table and bloom in HD. A lab page or a clip that leaves them out
+  (an orthographic camera looking straight down, no shadow, no bloom) will look
+  flat even when the materials are right. Judge looks in a real throw or with
+  the same camera.
+
 Trimmed from `sets/kintsugi.js` (the number, brushed on under the glaze):
 
 ```js
@@ -94,6 +126,12 @@ registerSet({
 - [ ] A still picture exists for the picker: `Chronicle.dice.portrait` draws it
       from the set's own code, so the picker needs no image file.
 - [ ] Every colour of the set draws with no console error.
+- [ ] Nothing flashes. Record a turn of the die (`forge.cjs frames`) and run
+      `python3 tools/forge/check.py <dir> --fps 24`: `flash_ok` must be true and
+      `blown` (the share of burnt-out white) should stay under about 0.01 on
+      every frame. A metal setting that catches a softbox head-on fails this.
+- [ ] Metal, if any, comes from `kit.metal` and reads as metal in a real throw,
+      not as a flat colour (see "Making it look real").
 
 ## Registering a crit effect
 
