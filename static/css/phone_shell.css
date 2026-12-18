@@ -190,7 +190,7 @@
   #app-topbar #nav-toggle { display: none; }
 }
 
-/* A column with nothing in it for this viewer (block_rows.js marks it) takes
+/* A column with nothing in it for this viewer (page_sides.js marks it) takes
    no room, and a row left with one column gives it the whole width. */
 .block-row > .col-void { display: none; }
 .block-row.row-solo > :not(.col-void) { grid-column: 1 / -1; }

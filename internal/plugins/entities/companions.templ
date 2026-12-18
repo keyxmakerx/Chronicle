@@ -17,15 +17,18 @@ import (
 // companionItem is the Director's pet entry in a page's "…" menu: "Give to a
 // hero as a pet…", or "Change or untie pet…" on a page that already is one.
 // It is drawn only for a creature page (or an existing pet) and only for
-// Scribes and up; class is the menu's own row class. The panel opens in
+// Scribes and up; class is the menu's own row class, and roving says the
+// menu moves focus with the arrow keys, so the entry stays out of the Tab order. The panel opens in
 // #companion-slot under the title line.
-templ companionItem(cc *campaigns.CampaignContext, entity *Entity, class string) {
+templ companionItem(cc *campaigns.CampaignContext, entity *Entity, class string, roving bool) {
 	if info := pageCompanionOf(ctx); info.CanTie && cc.MemberRole >= campaigns.RoleScribe {
 		<button
 			type="button"
 			role="menuitem"
 			class={ class }
-			tabindex="-1"
+			if roving {
+				tabindex="-1"
+			}
 			data-companion-tools
 			data-companion-open
 			hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/companion", cc.Campaign.ID, entity.ID) }

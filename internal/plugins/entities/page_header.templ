@@ -61,7 +61,7 @@ templ systemPageHeader(cc *campaigns.CampaignContext, entity *Entity, entityType
 						</button>
 					}
 					@sheetHistoryButton(cc, entity, "ph-item ph-only-phone", false)
-					@companionItem(cc, entity, "ph-item")
+					@companionItem(cc, entity, "ph-item", false)
 					if isScribe {
 						@entityHistoryButton(cc, entity, "ph-item ph-only-phone")
 						<form
