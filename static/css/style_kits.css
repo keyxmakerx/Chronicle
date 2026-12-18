@@ -486,6 +486,48 @@
 @keyframes kit-wiggle { 25% { transform: rotate(-0.6deg); } 75% { transform: rotate(0.5deg); } }
 [data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-count { background: none; border: 1.3px solid var(--k-hair); border-radius: 50% 46% 52% 44%; }
 
+/* ---------- Section names carry the kit's own title mark ---------- */
+/* The mark the page title wears begins each section-name line (Sub-pages,
+   Posts, the Entry block) and the plain hairline carries on from it. Material,
+   Sharp and Lumen keep their lines as they are. Heads that are not a
+   full-width line (a map's or a fact card's) take none. */
+[data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"])
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header) {
+  position: relative;
+}
+[data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"])
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  content: ""; position: absolute; left: 0; pointer-events: none;
+}
+/* Ornate: the gilt flourish, centred on the hairline. */
+[data-cz-page="annals"][data-cz-kit="ornate"]
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  bottom: -7px; width: min(100%, 250px); height: 14px;
+  background: var(--k-gilt);
+  -webkit-mask: var(--k-flourish) left center / auto 14px no-repeat;
+  mask: var(--k-flourish) left center / auto 14px no-repeat;
+}
+/* Flowing: the drawn wave, with a faint hairline for it to lead into. */
+[data-cz-page="annals"][data-cz-kit="flowing"] .cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head) {
+  border-bottom: 1px solid var(--k-hair); padding-bottom: 8px;
+}
+[data-cz-page="annals"][data-cz-kit="flowing"]
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  bottom: -4px; width: 92px; height: 8px;
+  background: var(--color-accent-surface-1, var(--kit-acc)); opacity: 0.7;
+  -webkit-mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
+  mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
+}
+/* Sketchbook: the pen stroke, laid under the words of a section name and at
+   the start of the Entry line. */
+[data-cz-page="annals"][data-cz-kit="sketchbook"]
+  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
+  bottom: -4px; width: min(100%, 160px); height: 7px;
+  background: var(--color-accent-surface-1, var(--kit-acc));
+  -webkit-mask: var(--k-scrib) 0 0 / 100% 100% no-repeat;
+  mask: var(--k-scrib) 0 0 / 100% 100% no-repeat;
+}
+
 /* ---------- Time lines ----------
    The lean line under a page's title (page_timeline.css) and both of its
    popups (the fading corner and the classic card, paper.css) are drawn from
