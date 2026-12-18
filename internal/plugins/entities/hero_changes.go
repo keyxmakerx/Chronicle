@@ -194,7 +194,11 @@ func heroChangeWindow(rule *campaigns.HeroChangeRule, st HeroChangeState, made t
 	if lock.Open {
 		return lock
 	}
-	lock.Asked = st.AskedAt
+	// An ask from before the latest new level was answered by that level's
+	// window, so it no longer waits.
+	if st.AskedAt != nil && (st.LevelAt == nil || !st.LevelAt.After(*st.AskedAt)) {
+		lock.Asked = st.AskedAt
+	}
 	if name == "" {
 		name = "your hero"
 	}

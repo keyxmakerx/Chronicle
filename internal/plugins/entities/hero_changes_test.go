@@ -630,3 +630,20 @@ func TestHeroBuildPatch(t *testing.T) {
 		t.Fatalf("an unchanged list was sent: %v", got)
 	}
 }
+
+// A new level's window answers an older ask: once it shuts, the player may
+// ask again.
+func TestHeroChangeWindow_OldAskLapses(t *testing.T) {
+	asked := heroNow.Add(-20 * 24 * time.Hour)
+	levelAt := heroNow.Add(-10 * 24 * time.Hour)
+	rule := &campaigns.HeroChangeRule{AfterLevel: true, AfterLevelDays: 3, FromLevel: 2}
+	lock := heroChangeWindow(rule, HeroChangeState{Level: 2, LevelAt: &levelAt, AskedAt: &asked}, heroNow.Add(-60*24*time.Hour), 2, "Hero", heroNow)
+	if lock.Open || lock.Asked != nil {
+		t.Fatalf("want shut with no waiting ask, got %+v", lock)
+	}
+	later := heroNow.Add(-time.Hour)
+	lock = heroChangeWindow(rule, HeroChangeState{Level: 2, LevelAt: &levelAt, AskedAt: &later}, heroNow.Add(-60*24*time.Hour), 2, "Hero", heroNow)
+	if lock.Asked == nil {
+		t.Fatalf("a newer ask should still wait, got %+v", lock)
+	}
+}
