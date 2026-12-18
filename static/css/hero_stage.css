@@ -237,8 +237,26 @@ html.hs-lock { overflow: hidden; }
 .hs-fx { max-height: 38vh; overflow-y: auto; padding: 4px 2px 6px; scrollbar-width: thin; }
 .hs-fx[hidden], .hs-tiles[hidden] { display: none; }
 .hs-fx-intro, .hs-fx-wait, .hs-fx-empty { margin: 2px 0 8px; font-size: 12.5px; line-height: 1.4; color: var(--color-text-muted, #6b7280); max-width: 62ch; }
-.hs-fx-ab { padding: 8px 0; border-top: var(--shape-hairline, 1px solid color-mix(in srgb, var(--color-border, #e5e7eb) 70%, transparent)); }
-.hs-fx-name { margin: 0 0 4px; font-size: 13.5px; font-weight: 600; color: var(--color-text-primary, #111827); }
+.hs-fx-ab { padding: 4px 0 2px; }
+.hs-fx-note { margin: 6px 0 0; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+/* The abilities: quiet words, the chosen one underlined like a tab. */
+.hs-fx-abs { display: flex; align-items: baseline; gap: 16px; padding: 2px 0 8px; }
+.hs-fx-words { display: flex; gap: 18px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.hs-fx-word { flex: none; padding: 0 0 3px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--color-text-secondary, #4b5563); cursor: pointer; white-space: nowrap; }
+.hs-fx-word:hover { color: var(--color-text-primary, #111827); }
+.hs-fx-word[aria-selected="true"] { color: var(--color-text-primary, #111827); font-weight: 600; box-shadow: inset 0 -2px 0 var(--color-accent, #6366f1); }
+.hs-fx-word:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; border-radius: 2px; }
+.hs-fx-again { margin-left: auto; flex: none; }
+/* The look plays on the foe in the scene; the foe's own drawing steps aside
+   because the look draws the foe under it. */
+.hs-foe.is-fx canvas { visibility: hidden; }
+.hs-foe-fx { position: absolute; z-index: 3; pointer-events: none; }
+.hs-fx-cap {
+  position: absolute; left: 50%; top: 16px; z-index: 5; transform: translateX(-50%); margin: 0; max-width: calc(100% - 32px);
+  padding: 7px 14px; border-radius: var(--shape-r-ctl, 8px); background: rgb(10 12 16 / 0.82); color: #e8e6e1;
+  border: 1px solid rgb(255 255 255 / 0.14); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hs-fx-cap b { color: #fff; }
 .hs-fx-cond { display: flex; align-items: center; gap: 12px; padding: 2px 0; }
 .hs-fx-k { flex: 0 0 7.5em; display: flex; flex-direction: column; font-size: 12.5px; font-weight: 600; color: var(--color-text-secondary, #4b5563); }
 .hs-fx-k small { font-weight: 400; font-size: 11px; color: var(--color-text-muted, #6b7280); }
@@ -263,6 +281,29 @@ html.hs-lock { overflow: hidden; }
 .hs-seg[hidden] { display: none; }
 .hs-seg button { border: 0; background: none; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 500; color: var(--color-text-secondary, #4b5563); cursor: pointer; border-radius: var(--shape-r-ctl, 8px); }
 .hs-seg button[aria-pressed="true"] { background: var(--color-bg-tertiary, #f1f5f9); color: var(--color-text-primary, #111827); }
+.hs-seg button:disabled { opacity: 0.45; cursor: default; }
+
+/* Fine-tune: a drawer up from the bottom of the scene, the token above it. */
+.hs-tune {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, auto) minmax(0, 1fr); gap: 28px; align-items: start;
+  padding: 14px 52px 16px 22px; background: var(--color-bg-primary, #fff); color: var(--color-text-primary, #111827); font-size: 13px;
+  border-top: var(--shape-hairline, 1px solid var(--color-border, #e5e7eb)); box-shadow: 0 -10px 28px rgb(0 0 0 / 0.28);
+  transform: translateY(100%); visibility: hidden;
+  transition: transform var(--dur-standard, 200ms) var(--ease-out, ease-out), visibility 0s linear var(--dur-standard, 200ms);
+}
+.hs.is-tune .hs-tune { transform: none; visibility: visible; transition: transform var(--dur-standard, 200ms) var(--ease-out, ease-out), visibility 0s; }
+.hs-tune h4 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-secondary, #4b5563); }
+.hs-tune input[type="range"] { width: 150px; accent-color: var(--color-accent, #6366f1); }
+.hs-tune-w { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 8px; }
+.hs-tune-n { margin: 6px 0 0; font-size: 12px; color: var(--color-text-muted, #6b7280); max-width: 24ch; }
+.hs-tune-line { margin: 0; max-width: 30ch; line-height: 1.45; color: var(--color-text-secondary, #4b5563); }
+.hs-tune-x { position: absolute; right: 12px; top: 10px; }
+.hs.is-tune .hs-token { top: calc((100% - var(--hs-tune-h, 150px)) / 2); cursor: grab; touch-action: none; }
+.hs.is-tune .hs-token .hs-pen { display: none; }
+@media (max-width: 900px) {
+  .hs-tune { grid-template-columns: repeat(2, minmax(0, auto)); gap: 14px 24px; max-height: 60%; overflow-y: auto; }
+  .hs-tune-line { grid-column: 1 / -1; max-width: none; }
+}
 
 .hs-msg { flex: 0 1 auto; max-width: 46%; margin: 0; font-size: 12.5px; line-height: 1.35; text-align: right; color: var(--color-text-secondary, #4b5563); }
 .hs-msg:empty { display: none; }
@@ -309,7 +350,9 @@ html.hs-lock { overflow: hidden; }
 /* Calm and Off: nothing grows, lifts or glows; colour changes only. */
 .hs:is(.is-calm, .is-still) :is(.hs-token:not(.is-fading), .hs-card, .hs-foe, .hs-scene) { transition: none; }
 .hs:is(.is-calm, .is-still) .is-glow, .hs.is-still.is-revealed .hs-reveal { animation: none; }
+.hs.is-still .hs-tune, .hs.is-still.is-tune .hs-tune { transition: none; }
 @media (prefers-reduced-motion: reduce) {
+  .hs-tune, .hs.is-tune .hs-tune { transition: none; }
   .hs-bg, .hs-p, .hs-token, .hs-card, .hs-foe { transition: none; clip-path: none; }
   .hs .is-glow, .hs.is-revealed .hs-reveal { animation: none; }
 }

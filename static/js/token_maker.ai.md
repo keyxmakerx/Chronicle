@@ -3,11 +3,15 @@
 The token maker (`window.Chronicle.tokenMaker`): a creature's map token made
 from its picture, in one of forty-four frames drawn in code, in any colour.
 
-**Where it opens.** The page picture's "Make token" chip (`blockImage` in
-`internal/plugins/entities/show.templ`) shows for Scribes and up when the page
-has a picture and its type, or the page itself, declares the `token_image`
-field (`showsTokenMaker`). Draw Steel's creature editor opens it from its token
-slot with its own `save` callback. Any caller can:
+**Where it opens.** Chronicle's own screens no longer open it: the page
+picture's Editor plate, the hero sheet's portrait menu and Draw Steel's
+creature editor all open the Hero stage (`hero_stage.js`), whose Fine-tune
+drawer carries the maker's finer tools
+(shape, picture size, Flip, clearing the background at a strength, the smart
+cutout, Erase and Restore). The stage draws and saves through this file's
+`kit`, so the maker stays loaded behind it. A `[data-token-maker]` control
+(none is rendered now) and a Draw Steel package on an older Chronicle still
+open it directly:
 
 ```js
 Chronicle.tokenMaker.open({
@@ -20,7 +24,8 @@ Chronicle.tokenMaker.open({
 ```
 
 **Loading (ADR-063).** `boot.js` puts a stub `Chronicle.tokenMaker` on every
-page and opens it for any `[data-token-maker]` control. The first open fetches
+page and opens it for any `[data-token-maker]` control; the Hero stage's stub
+loads it before the stage. The first open fetches
 `token_maker.js` from the layout's `#chronicle-token-maker-src`, and that file
 fetches the frames (`token_frames.js`, about 400 KB), its styles
 (`static/css/token_maker.css`), the picker's previews

@@ -1564,7 +1564,7 @@
       assets: assets, loadEngine: function () { return loadEngine().then(function () { return F; }); }, loadCutout: loadCutout, loadPicture: loadPicture,
       toBlob: toBlob, upload: upload, putFields: putFields, loopCapable: loopCapable, recordLoop: recordLoopWith,
       readFraming: readFraming, readPlace: readPlace, packPlace: packPlace, loadSaved: loadSaved,
-      bgAnswer: bgAnswer, bgSet: bgSet, pictureKey: pictureKey, sameOrigin: sameOrigin, motionLevel: motionLevel, setOrigin: setOrigin, CUT_PX: CUT_PX, remember: function (st) { remember(st); }, remembered: remembered
+      bgAnswer: bgAnswer, bgSet: bgSet, smartAvailable: smartAvailable, smartWorker: function (tick) { smartTick = tick || null; return smartWorker(); }, maskToWork: maskToWork, pictureKey: pictureKey, sameOrigin: sameOrigin, motionLevel: motionLevel, setOrigin: setOrigin, CUT_PX: CUT_PX, remember: function (st) { remember(st); }, remembered: remembered
     }
   };
 })();

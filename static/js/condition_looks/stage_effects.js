@@ -1,9 +1,12 @@
-// stage_effects.js: the Hero stage's Effects tab. For each of the page's
-// abilities that causes a condition with a look, a row of living tiles: the
-// campaign's look first, then every look this page may wear for it. Picking
-// one is this page's own choice for that ability and condition, which Foundry
-// draws on whoever the ability hits; picking the campaign's tile gives it back
-// to the campaign. A hero sees only the looks the campaign offers players.
+// stage_effects.js: the Hero stage's Effects tab. The page's abilities that
+// cause a condition with a look sit in a row of words under the tabs; picking
+// one plays it in the scene on the foe, since Foundry draws the look on
+// whoever the ability hits, never on the one using it. Under the row, a row of
+// living tiles per condition the ability causes, also drawn on the foe: the
+// campaign's look first, then every look this page may wear for it. Picking a
+// tile is this page's own choice for that ability and condition; picking the
+// campaign's tile gives it back to the campaign. A hero sees only the looks
+// the campaign offers players.
 //
 // The picks save to the page's token_effects field as they are made (the
 // Foundry module reads it as the actor's effectLooks flag): they change
@@ -54,16 +57,21 @@ function ownPicks(fields) {
 }
 
 /**
- * Draw the tab into host.
+ * Draw the tab into host, and play the chosen ability on the scene's foe.
  * @param {HTMLElement} host
- * @param {{campaignId: string, hero: boolean, fields: object, picture?: HTMLImageElement,
+ * @param {{campaignId: string, hero: boolean, fields: object,
+ *          scene?: HTMLElement, foe?: HTMLElement,
  *          save(patch: object): Promise<void>, say(text: string, kind?: string): void}} ctx
+ * @returns {{enter(): void, leave(): void}} the stage calls these as the tab
+ *   is shown and left, so the foe plays only while the tab is open
  */
 export function mount(host, ctx) {
   const abilities = abilitiesOf(ctx.fields);
   const picks = ownPicks(ctx.fields);
   const views = [];
-  let campaign = {}, timer = 0, saving = Promise.resolve();
+  let campaign = {}, timer = 0, saving = Promise.resolve(), loaded = false, shown = true;
+  let cur = abilities[0] ? abilities[0].key : '', curK = '';
+  let foeImg = null, stagePlay = null, stageCanvas = null, caption = null;
 
   function allowed(k) {
     const all = looksFor(k), list = campaign.offered && campaign.offered[k];
@@ -73,6 +81,48 @@ export function mount(host, ctx) {
   function mine(ab, k) {
     const v = picks[ab.key] && picks[ab.key][k];
     return v && allowed(k).includes(v) ? v : '';
+  }
+  function current() { return abilities.find((a) => a.key === cur) || abilities[0]; }
+
+  // The foe as the scene draws it, frame and all, so a tile and the scene
+  // show the look on the same creature.
+  function foePicture() {
+    if (foeImg) return foeImg;
+    const c = ctx.foe && ctx.foe.querySelector('canvas');
+    if (!c || !c.width) return null;
+    try { foeImg = new Image(); foeImg.src = c.toDataURL(); } catch { foeImg = null; }
+    return foeImg;
+  }
+
+  // The scene plays one condition at a time: the one last chosen, else the
+  // ability's first. The foe's own drawing hides under the look's, which
+  // draws the foe itself.
+  function playOnFoe() {
+    const ab = current();
+    if (!shown || !loaded || !ab || !ctx.scene || !ctx.foe) { stopFoe(); return; }
+    const k = ab.conds.includes(curK) ? curK : ab.conds[0], look = mine(ab, k) || theirs(ab, k);
+    const img = foePicture();
+    if (!stageCanvas) {
+      stageCanvas = document.createElement('canvas');
+      stageCanvas.className = 'hs-foe-fx';
+      stageCanvas.setAttribute('aria-hidden', 'true');
+      caption = document.createElement('p');
+      caption.className = 'hs-fx-cap';
+      caption.setAttribute('aria-live', 'polite');
+      ctx.scene.appendChild(stageCanvas);
+      ctx.scene.appendChild(caption);
+    }
+    const r = ctx.foe.getBoundingClientRect(), sc = ctx.scene.getBoundingClientRect(), s = r.width * 1.75;
+    Object.assign(stageCanvas.style, { left: (r.left - sc.left + r.width / 2 - s / 2) + 'px', top: (r.top - sc.top + r.height / 2 - s / 2) + 'px', width: s + 'px', height: s + 'px' });
+    ctx.foe.classList.add('is-fx');
+    if (stagePlay) stagePlay.stop();
+    stagePlay = preview(stageCanvas, k, look, { img });
+    caption.innerHTML = '<b>' + esc(ab.name) + '</b> hits: the foe is ' + esc((CONDITION_NAMES[k] || k).toLowerCase()) + ', in ' + esc(LOOK_NAMES[look] || look);
+  }
+  function stopFoe() {
+    if (stagePlay) { stagePlay.stop(); stagePlay = null; }
+    if (stageCanvas) { stageCanvas.remove(); caption.remove(); stageCanvas = null; caption = null; }
+    if (ctx.foe) ctx.foe.classList.remove('is-fx');
   }
 
   function tile(ab, k, look, label, on) {
@@ -84,14 +134,16 @@ export function mount(host, ctx) {
   function render() {
     views.forEach((v) => v.stop()); views.length = 0;
     if (!abilities.length) {
+      stopFoe();
       host.innerHTML = '<p class="hs-fx-empty">None of this page’s abilities causes bleeding, dazed, frightened, restrained, slowed or weakened, so there is no look to choose here. The campaign’s looks are used.</p>';
       return;
     }
-    const intro = ctx.hero
-      ? 'How the conditions your abilities cause look on whoever they hit, in Foundry. Your Director chooses which looks heroes may use.'
-      : 'How the conditions this page’s abilities cause look on whoever they hit, in Foundry. A look picked here wins over the campaign’s.';
-    host.innerHTML = '<p class="hs-fx-intro">' + intro + '</p>' + abilities.map((ab) => {
-      return '<section class="hs-fx-ab" aria-label="' + esc(ab.name) + '"><h3 class="hs-fx-name">' + esc(ab.name) + '</h3>' + ab.conds.map((k) => {
+    const ab = current();
+    const words = abilities.map((a) => '<button type="button" class="hs-fx-word" role="tab" data-fx-pick="' + esc(a.key) + '" aria-selected="' + (a.key === ab.key) + '" tabindex="' + (a.key === ab.key ? 0 : -1) + '">' + esc(a.name) + '</button>').join('');
+    const note = ctx.hero ? 'Your Director chooses which looks heroes may use.' : 'A look picked here wins over the campaign’s.';
+    host.innerHTML = '<div class="hs-fx-abs"><div class="hs-fx-words" role="tablist" aria-label="Abilities">' + words + '</div>' +
+      '<button type="button" class="hs-word hs-fx-again" data-fx-again>Play it again</button></div>' +
+      '<section class="hs-fx-ab" role="tabpanel" aria-label="' + esc(ab.name) + '">' + ab.conds.map((k) => {
         const own = mine(ab, k), camp = theirs(ab, k), looks = allowed(k).filter((v) => v !== camp || own === v);
         const id = 'hs-fx-' + ab.key.replace(/[^a-z0-9]/g, '-') + '-' + k;
         return '<div class="hs-fx-cond"><span class="hs-fx-k" id="' + id + '">' + esc(CONDITION_NAMES[k] || k) +
@@ -100,12 +152,13 @@ export function mount(host, ctx) {
           tile(ab, k, '', 'Campaign’s: ' + (LOOK_NAMES[camp] || camp), !own) +
           looks.map((v) => tile(ab, k, v, LOOK_NAMES[v] || v, own === v)).join('') +
           '</div></div>';
-      }).join('') + '</section>';
-    }).join('');
+      }).join('') + '<p class="hs-fx-note">Foundry draws these on whoever the ability hits. ' + note + '</p></section>';
+    const img = foePicture();
     host.querySelectorAll('.hs-fx-tile').forEach((b) => {
-      const ab = abilities.find((a) => a.key === b.dataset.fxAb), k = b.dataset.fxK;
-      views.push(preview(b.querySelector('canvas'), k, b.dataset.fxLook || theirs(ab, k), { img: ctx.picture }));
+      const k = b.dataset.fxK;
+      views.push(preview(b.querySelector('canvas'), k, b.dataset.fxLook || theirs(ab, k), { img }));
     });
+    playOnFoe();
   }
 
   function save() {
@@ -126,22 +179,40 @@ export function mount(host, ctx) {
     const ab = b.dataset.fxAb, k = b.dataset.fxK, v = b.dataset.fxLook;
     picks[ab] = picks[ab] || {};
     if (v) picks[ab][k] = v; else delete picks[ab][k];
+    curK = k;
     render();
     const again = host.querySelector('.hs-fx-tile[data-fx-ab="' + CSS.escape(ab) + '"][data-fx-k="' + k + '"][aria-checked="true"]');
     if (again) again.focus({ preventScroll: true });
     save();
   }
+  function pickAbility(key, focus) {
+    if (key !== cur) { cur = key; curK = ''; render(); } else playOnFoe();
+    if (focus) { const w = host.querySelector('[data-fx-pick="' + CSS.escape(key) + '"]'); if (w) w.focus({ preventScroll: true }); }
+  }
 
   host.addEventListener('click', (e) => {
+    const w = e.target.closest('[data-fx-pick]');
+    if (w && host.contains(w)) { pickAbility(w.dataset.fxPick); return; }
+    if (e.target.closest('[data-fx-again]')) { playOnFoe(); return; }
     const b = e.target.closest('.hs-fx-tile');
-    if (b && host.contains(b) && b.getAttribute('aria-checked') !== 'true') choose(b);
+    if (!b || !host.contains(b)) return;
+    if (b.getAttribute('aria-checked') !== 'true') choose(b);
+    else { curK = b.dataset.fxK; playOnFoe(); }
   });
-  // Arrow keys move along one condition's looks, so each row is one tab stop.
+  // Arrow keys move along the abilities and along one condition's looks, so
+  // each row is one tab stop.
   host.addEventListener('keydown', (e) => {
-    const b = e.target.closest && e.target.closest('.hs-fx-tile');
-    if (!b) return;
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
+    const w = e.target.closest && e.target.closest('[data-fx-pick]');
+    if (w) {
+      e.preventDefault(); e.stopPropagation();
+      const i = abilities.findIndex((a) => a.key === w.dataset.fxPick), n = (i + d + abilities.length) % abilities.length;
+      pickAbility(abilities[n].key, true);
+      return;
+    }
+    const b = e.target.closest && e.target.closest('.hs-fx-tile');
+    if (!b) return;
     e.preventDefault(); e.stopPropagation();
     const row = Array.from(b.parentElement.querySelectorAll('.hs-fx-tile')), n = (row.indexOf(b) + d + row.length) % row.length;
     choose(row[n]);
@@ -153,5 +224,10 @@ export function mount(host, ctx) {
   window.Chronicle.apiFetch('/campaigns/' + encodeURIComponent(ctx.campaignId) + '/effect-looks' + (named ? '?' + named : ''))
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}))
-    .then((j) => { campaign = j && typeof j === 'object' ? j : {}; render(); });
+    .then((j) => { campaign = j && typeof j === 'object' ? j : {}; loaded = true; render(); });
+
+  return {
+    enter() { shown = true; playOnFoe(); },
+    leave() { shown = false; stopFoe(); },
+  };
 }
