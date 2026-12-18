@@ -468,6 +468,7 @@ Registered in `internal/plugins/syncapi/routes.go` under `/api/v1/campaigns/:id`
 | GET | `/systems/:systemId/item-fields` | Item field definitions |
 | GET | `/systems/:systemId/creature-fields` | Creature field definitions, with the fields Foundry may send back |
 | GET | `/systems/:systemId/rules-glossary` | The system's rules glossary as shipped, for rule help on Foundry sheets |
+| GET | `/systems/:systemId/data/:file` | A system's raw data file for Foundry; Director-only files answer 404 unless the key's user is the owner or a Co-DM |
 
 ### Package Management (Admin)
 | Method | Path | Description |
