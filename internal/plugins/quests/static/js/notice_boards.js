@@ -116,6 +116,7 @@
   // ---------- Rendering ----------
   function first(S) {
     var el = S.el;
+    linkedBoard(S);
     el.innerHTML = tabsHTML(S) + '<div class="bw wide">' + frameHTML(S) + (isDm(S) ? K.ribbon('Board ledger') + ledgerHTML(S) : '') + '</div>';
     K.setLooks(el, S.data.looks);
     var b = el.querySelector('.board');
@@ -126,6 +127,17 @@
     var onResize = function () { requestAnimationFrame(function () { strings(S); }); };
     window.addEventListener('resize', onResize);
     S.stops.push(function () { window.removeEventListener('resize', onResize); });
+    // A link to #notice-boards lands on the block once it has its height;
+    // the browser's own jump happened while the block was still loading.
+    if (el.id && window.location.hash === '#' + el.id) el.scrollIntoView({ block: 'start' });
+  }
+  // A link from another app (the Foundry module) names one board with
+  // ?board=<id>; open that board instead of the first.
+  function linkedBoard(S) {
+    var want = '';
+    try { want = new URLSearchParams(window.location.search).get('board') || ''; } catch (e) { return; }
+    if (!want || S.homes) return;
+    for (var i = 0; i < S.data.boards.length; i++) if (S.data.boards[i].id === want) { S.cur = i; return; }
   }
   function frameHTML(S) {
     var plate = '<div class="bplate turn"><button type="button" class="arr" data-turn="-1" aria-label="Previous board">‹</button><span class="bnm"></span>' +
