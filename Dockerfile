@@ -18,7 +18,7 @@ COPY tools/fetch_cutout.py /fetch_cutout.py
 RUN python3 /fetch_cutout.py /cutout
 
 # --- Stage 1: Tailwind CSS ---
-FROM alpine:3.24 AS tailwind
+FROM alpine:3.25 AS tailwind
 
 # The standalone Tailwind CLI is a glibc binary; install compat layer for Alpine.
 # Keep the version in step with VERSION in tools/tailwind.sh.
@@ -69,7 +69,7 @@ RUN templ generate
 RUN CGO_ENABLED=0 GOOS=linux go build -o /chronicle ./cmd/server
 
 # --- Stage 3: Runtime ---
-FROM alpine:3.24
+FROM alpine:3.25
 
 # Install CA certificates for HTTPS calls, timezone data, su-exec for
 # dropping privileges in the entrypoint, and the backup-toolchain
