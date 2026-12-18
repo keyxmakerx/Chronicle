@@ -239,6 +239,12 @@ const (
 // and not a change-feed type: a reconnecting module reads the board on connect.
 const MsgTrackersChanged MessageType = "trackers.changed"
 
+// MsgEffectLooksChanged tells the GM client that the campaign's effect looks
+// (Customize, "Tokens and effects") were saved. Payload {"campaignId"} only:
+// the module reads the campaign again for the looks. RequiresDM, and not a
+// change-feed type: a connecting module reads the looks on connect.
+const MsgEffectLooksChanged MessageType = "effect_looks.changed"
+
 // MsgLevelUpReady tells one player that a level-up is ready for their hero.
 // Payload {levelUpId, heroId, to, url} and nothing else; AllowedUsers is that
 // one player with StrictAudience, so a Director's tab is never told someone

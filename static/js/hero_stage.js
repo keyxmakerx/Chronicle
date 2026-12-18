@@ -629,7 +629,13 @@
     }
     return '<button type="button" class="hs-word" data-hs-finetune>Fine-tune</button>';
   }
+  // A row that scrolls sideways (the phone tray) is marked while more of it
+  // lies past its right edge; the stylesheet fades that edge.
+  function markMore(el) {
+    if (el) el.classList.toggle('is-more', el.scrollWidth - el.scrollLeft - el.clientWidth > 2);
+  }
   function syncTools(st) {
+    markMore(q(st, '[data-hs-tools]')); markMore(q(st, '[data-hs-dots]'));
     var d = design(st.token.frame), seg = q(st, '.hs-seg');
     var nm = q(st, '[data-hs-nomove]'); if (nm) nm.hidden = !d.anim;
     if (seg) {
@@ -1461,8 +1467,12 @@
       }
     });
     bindCuts(st);
+    ['[data-hs-tools]', '[data-hs-dots]'].forEach(function (s) {
+      var row = q(st, s);
+      row.addEventListener('scroll', function () { markMore(row); }, { passive: true });
+    });
     var t = 0;
-    st.onResize = function () { clearTimeout(t); t = setTimeout(function () { if (cur === st) drawStatic(st); }, 120); };
+    st.onResize = function () { clearTimeout(t); t = setTimeout(function () { if (cur === st) { drawStatic(st); if (st.ready) syncTools(st); } }, 120); };
     window.addEventListener('resize', st.onResize);
   }
 

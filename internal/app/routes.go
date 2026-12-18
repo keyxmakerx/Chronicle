@@ -3402,7 +3402,8 @@ func (a *App) RegisterRoutes() {
 	campaignHandler.RegisterCustomizeSection(newCategoriesSection(entityService, campaignService))
 	// How conditions look on tokens: a "Tokens and effects" tab whose choices
 	// are the campaign's own setting (customize_effectlooks.go).
-	campaignHandler.RegisterCustomizeSection(newEffectLooksSection(campaignService))
+	effectLooksNotifier := &effectLooksLive{}
+	campaignHandler.RegisterCustomizeSection(newEffectLooksSection(campaignService, effectLooksNotifier))
 	campaignHandler.RegisterCustomizeTab(entities.EffectLooksTabFactory())
 	groupRepo := campaigns.NewGroupRepository(a.DB)
 	if n, err := groupRepo.PruneNonMemberGroupRows(context.Background()); err != nil {
@@ -8121,6 +8122,7 @@ func (a *App) RegisterRoutes() {
 	// The service was constructed earlier with a holder.Notify reference;
 	// setting holder.bus here makes future mutations broadcast over WS.
 	entityNotesNotifier.bus = wsEventBus
+	effectLooksNotifier.bus = wsEventBus
 	decksLive.bus = wsEventBus
 	cutsceneLive.bus = wsEventBus
 	levelUpLive.bus = wsEventBus

@@ -152,10 +152,12 @@
     }
 
     function change(fn) { fn(); write(); render(); }
+    // A pick is kept even when it is the first look: with none kept, Foundry
+    // falls back to its own world setting, which may name another look.
     function setDefault(k, v) {
       change(function () {
         cur.defaults = cur.defaults || {};
-        if (v === P.looksFor(k)[0]) delete cur.defaults[k]; else cur.defaults[k] = v;
+        cur.defaults[k] = v;
       });
     }
     function toggleOffer(k, v) {

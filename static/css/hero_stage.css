@@ -287,6 +287,8 @@ html.hs-lock { overflow: hidden; }
   .hs-tray-top { flex-wrap: wrap; row-gap: 2px; }
   .hs-tray-tools { order: 3; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; gap: 12px; white-space: nowrap; }
   .hs-dots { flex-wrap: nowrap; overflow-x: auto; }
+  /* A row that runs past the edge fades there, so it reads as one to scroll. */
+  .hs-tray-tools.is-more, .hs-dots.is-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
   .hs-dot { flex: none; }
   .hs-tiles.is-looks .hs-tile { width: 96px; }
   .hs-msg { order: 9; flex: 1 0 100%; max-width: none; text-align: left; }
