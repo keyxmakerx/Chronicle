@@ -86,14 +86,17 @@ type Book struct {
 	// book opens on, and First the one it opens on for a first-time reader.
 	// Screen is the chapter the reader drops over any page as a quick
 	// reference instead of showing it as pages of the book.
-	Tabs       []string            `json:"tabs,omitempty"`
-	Start      string              `json:"start,omitempty"`
-	First      string              `json:"first,omitempty"`
-	Screen     string              `json:"screen,omitempty"`
-	IsDirector bool                `json:"isDirector"`
-	CanEdit    bool                `json:"canEdit"`
-	Terms      map[string]BookTerm `json:"terms"`
-	Parts      []BookPart          `json:"parts"`
+	Tabs       []string `json:"tabs,omitempty"`
+	Start      string   `json:"start,omitempty"`
+	First      string   `json:"first,omitempty"`
+	Screen     string   `json:"screen,omitempty"`
+	IsDirector bool     `json:"isDirector"`
+	CanEdit    bool     `json:"canEdit"`
+	// Library is true when the package names a rules glossary, which the
+	// Handbook then offers as its Library (book_library.go).
+	Library bool                `json:"library,omitempty"`
+	Terms   map[string]BookTerm `json:"terms"`
+	Parts   []BookPart          `json:"parts"`
 }
 
 // BookFont is one font face the package ships. URL is a package-relative
@@ -386,6 +389,7 @@ func loadBookWithSource(sysDir string, manifest *SystemManifest) (*Book, *BookSo
 		if err := loadBookGlossary(sysDir, idx.Glossary, b.Terms); err != nil {
 			return nil, nil, fmt.Errorf("%s: glossary: %w", bookIndexFile, err)
 		}
+		b.Library = true
 	}
 	for name, text := range idx.Terms {
 		name = strings.TrimSpace(name)

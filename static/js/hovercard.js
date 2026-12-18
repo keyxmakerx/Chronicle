@@ -13,6 +13,10 @@
  *     on a short stem over the trigger, in place of the campaign's look.
  *     opts.kit: while the page wears a style kit, draw the card in the kit
  *     (look "kit") in place of the campaign's look (time lines).
+ *     opts.glance: an "at a glance" card on a list item that a click still
+ *     opens. It opens after 150ms of pointer or keyboard focus (focus only
+ *     from the keyboard, so a script moving focus never opens one), and has
+ *     no long press or touch card: a tap just follows the item.
  *   Chronicle.hovercard.open(trigger, content, {pin}) / .close() / .update(content)
  *   Chronicle.hovercard.html(content) -> markup, for previews (Customize).
  *   Chronicle.hovercard.look() -> the campaign's look.
@@ -40,6 +44,7 @@
   if (C.hovercard) return;
 
   var OPEN_DELAY = 250;
+  var GLANCE_DELAY = 150;
   var CLOSE_DELAY = 180;
   var LONG_PRESS = 500;
   var LOOKS = { paper: 1, plain: 1, night: 1, compact: 1 };
@@ -298,6 +303,10 @@
     }
   }
 
+  function keyboardFocus(el) {
+    try { return el.matches(':focus-visible'); } catch (e) { return true; }
+  }
+
   function bind(root, selector, contentFn, opts) {
     root = root || document;
     opts = opts || {};
@@ -311,7 +320,7 @@
       if (!within(t) || (pinned && current)) return;
       if (t === current) { clearTimeout(closeTimer); return; }
       clearTimeout(openTimer);
-      openTimer = setTimeout(function () { show(t, contentFn, false, opts); }, OPEN_DELAY);
+      openTimer = setTimeout(function () { show(t, contentFn, false, opts); }, opts.glance ? GLANCE_DELAY : OPEN_DELAY);
     }
     function onOut(e) {
       if (e.pointerType === 'touch') return;
@@ -324,10 +333,18 @@
     function onFocusIn(e) {
       if (restoringFocus) return;
       var t = find(e);
-      if (within(t) && !(pinned && current) && t !== current) show(t, contentFn, false, opts);
+      if (!within(t) || (pinned && current) || t === current) return;
+      if (opts.glance) {
+        if (!keyboardFocus(t)) return;
+        clearTimeout(openTimer);
+        openTimer = setTimeout(function () { show(t, contentFn, false, opts); }, GLANCE_DELAY);
+        return;
+      }
+      show(t, contentFn, false, opts);
     }
     function onFocusOut(e) {
       var t = find(e);
+      if (opts.glance && within(t)) clearTimeout(openTimer);
       if (!within(t) || t !== current) return;
       if (card && card.contains(e.relatedTarget)) return;
       soonClose();
@@ -352,7 +369,7 @@
     // On touch, links open pinned on a long press so a tap still follows them.
     function onTouchStart(e) {
       var t = find(e);
-      if (!within(t) || opts.pinOnClick) return;
+      if (!within(t) || opts.pinOnClick || opts.glance) return;
       lastTouch = Date.now();
       clearTimeout(pressTimer);
       pressed = false;

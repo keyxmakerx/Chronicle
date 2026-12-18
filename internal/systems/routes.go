@@ -67,6 +67,9 @@ func registerBookEditorRoutes(mg *echo.Group, h *SystemHandler) {
 	mg.GET("/book/index/:cat", h.BookIndexAPI)
 	mg.GET("/book/find", h.BookFindAPI)
 	mg.GET("/book/entry/:cat/:entry", h.BookEntryAPI)
+	// The rules library: every rule once, and where the data uses it.
+	mg.GET("/book/library", h.BookLibraryAPI)
+	mg.GET("/book/library/:cat/:slug", h.BookLibraryEntryAPI)
 	mg.GET("/book/source", h.BookSourceAPI)
 	// Only the cover and fonts book.yaml declares; book/ is never served whole.
 	mg.GET("/book/files/:name", h.BookFileAPI)

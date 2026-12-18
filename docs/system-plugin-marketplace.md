@@ -444,6 +444,7 @@ owner or co-Director). Format: `docs/system-rulebook-book.md`.
 |--------|------|-------------|
 | GET | `/book` | The book, filtered for this viewer |
 | GET | `/book/index/:cat`, `/book/find` | Rules-index pages and book search |
+| GET | `/book/library`, `/book/library/:cat/:slug` | The rules library: each glossary rule and where the data uses it |
 | GET | `/book/edit` | The book editor page (editors only) |
 | GET | `/book/source` | The editor's starting state: the campaign's edition with each page's state (editors only) |
 | GET | `/book/export` | Download the campaign's edition in the package's own book format (editors only) |
