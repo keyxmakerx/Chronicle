@@ -184,7 +184,7 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
   const c = await p.evaluate(() => Chronicle.dice.catalogue());
   assert.deepEqual(c.sets.map((s) => s.key), ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
     'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
-    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile']);
+    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem']);
   for (const s of c.sets) {
     assert.ok(s.name && s.show && s.showWhat, `${s.key} has a name and a show`);
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
@@ -194,6 +194,19 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
   assert.deepEqual(c.crits.fail.map((x) => x.key), ['grasp', 'frost', 'shatter', 'hex', 'crows', 'abyss', 'mimic', 'engulf', 'omen', 'shackle', 'melt', 'dust']);
   for (const x of c.crits.succ.concat(c.crits.fail)) assert.ok(x.name && x.what && x.echoWhat, x.key);
   assert.deepEqual(c.defaults, { set: 'jewelled', colour: 'onyx', succ: 'phoenix', fail: 'grasp', quality: 'auto' });
+});
+
+test('a cut gem draws in HD with light bending through it, and in Basic as glass', { skip, timeout: 300000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const hd = await E.portrait({ kind: 'gem', colour: 'peridot', value: 20, px: 96 });
+    const dice = [{ sides: 20, kind: 'gem', colour: 'sapphire', value: 7 }, { sides: 6, kind: 'gem', colour: 'ruby', value: 2 }];
+    const thrown = [];
+    for (const mode of ['hd', 'basic']) thrown.push(await E.roll({ dice, quality: { mode }, hold: 0 }));
+    return { hd: hd.slice(0, 22), thrown };
+  });
+  assert.equal(out.hd, 'data:image/png;base64,');
+  out.thrown.forEach((r) => { assert.equal(r.drawn, true); assert.deepEqual(r.values, [7, 2]); });
 });
 
 test('every set throws and lights its number, on every shape of die', { skip, timeout: 300000 }, async (t) => {

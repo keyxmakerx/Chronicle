@@ -191,6 +191,28 @@ test('the tens die reads 00 to 90 and means 0 to 90', () => {
   for (const f of sd.faces) assert.equal(f.label, f.value ? String(f.value) : '00');
 });
 
+test('a gem cut keeps every table flat on its face and every facet inside the plain die', () => {
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  for (const sides of SIDES) {
+    const sd = E.solid(sides);
+    for (const cut of [{ edge: 0.035, corner: 0.085 }, { edge: 0.07, corner: 0 }, { edge: 0, corner: 0.16 }]) {
+      const bv = E.cutBevel(sd, cut), tag = `d${sides} ${JSON.stringify(cut)}`;
+      assert.equal(bv.ins.length, sd.faces.length, `${tag}: a table for every face`);
+      sd.faces.forEach((f, fi) => {
+        const d = dot(f.n, f.c), t = bv.ins[fi];
+        assert.ok(t.length >= f.idx.length, `${tag}: table ${fi} has a corner for each of the face's`);
+        t.forEach((p) => assert.ok(Math.abs(dot(f.n, p) - d) < 1e-6, `${tag}: table ${fi} lies on its face`));
+      });
+      // Every point of the cut die sits inside or on every face plane: it is the plain die, ground down.
+      const all = bv.ins.flat().concat(bv.rim.flatMap((r) => r.p));
+      assert.ok(bv.rim.some((r) => r.p.length), `${tag}: facets are cut`);
+      for (const p of all) for (const f of sd.faces) assert.ok(dot(f.n, p) <= dot(f.n, f.c) + 1e-6, `${tag}: inside the plain die`);
+      // The crystal shader reads the tables first, in face order.
+      sd.faces.forEach((f, fi) => assert.equal(bv.planes[fi].n, f.n, `${tag}: plane ${fi} is face ${fi}'s table`));
+    }
+  }
+});
+
 test('every face can be turned onto every other by the die\'s own symmetry', () => {
   for (const sides of SIDES) {
     const sd = E.solid(sides);
