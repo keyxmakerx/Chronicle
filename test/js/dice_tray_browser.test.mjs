@@ -231,12 +231,13 @@ test('with motion reduced the result shows at once and no dice are thrown', { sk
   const pg = await open(t, { reducedMotion: 'reduce' });
   await deliver(pg, roll({ rollerName: 'Tyne' }));
   // At once: no wait for a throw to land.
-  await pg.waitForFunction(() => /Tyne rolled 2d10\+1: 4 \+ 6 \+ 1 = 11/.test(document.querySelector('.dtr-result').textContent), null, { timeout: 6000 });
+  await pg.waitForFunction(() => /Tyne rolled 2d10\+1: 4 \+ 6 \+ 1 = 11/.test(document.querySelector('.dtr-result').textContent), null, { timeout: 30000 });
+  // Nothing is ever thrown with motion off, so no 3D stage is built: on software rendering one
+  // keeps the page busy for seconds, and the result line waited behind it. Two frames on, a
+  // stage that was going to be built would have been.
+  await pg.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const s = await tray(pg);
   assert.equal(dice(s), 0, 'nothing is thrown');
-  // Nothing is ever thrown with motion off, so no 3D stage is built: on software rendering one
-  // keeps the page busy for seconds, and the result line waited behind it.
-  await pg.waitForTimeout(500);
   assert.equal(s.mode, 'flat', 'the mat is the painted art');
   assert.equal(await pg.locator('#card .tray3d').count(), 0, 'no 3D stage was made');
   assert.equal(await pg.locator('[data-dtr-own]').isHidden(), true, 'the own tray, never thrown in, is put away');

@@ -107,6 +107,8 @@ test('a good comes to the cloth and goes on the pile only when you say so', { sk
 test('turning round shows the shop floor, where a good is held until you add it', { skip }, async (t) => {
   const p = await shop(t);
   await p.keyboard.press('ArrowLeft'); await p.waitForFunction(() => /shop floor/.test(document.querySelector('.src-svg').getAttribute('aria-label')));
+  // The turn can leave the old and new views in the DOM for a moment on a busy machine; read once each good shows once.
+  await p.waitForFunction(() => { const k = Array.from(document.querySelectorAll('.src-svg #srcf-wares [data-k], .src-svg #srcf-barrels [data-k^="ware:"]'), (e) => e.getAttribute('data-k')); return k.length === 2 && new Set(k).size === 2; });
   const floor = await p.evaluate(() => Array.from(document.querySelectorAll('.src-svg #srcf-wares [data-k], .src-svg #srcf-barrels [data-k^="ware:"]'), (e) => e.getAttribute('data-k')));
   assert.deepEqual(floor.sort(), ['ware:13', 'ware:15'], 'the tea in a barrel, the toolbox in the cabinet');
   await press(p, 'ware:15');
