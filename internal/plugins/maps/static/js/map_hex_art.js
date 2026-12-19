@@ -180,7 +180,9 @@
   /* Mix: a stable piece per hex, so repainting the same hex keeps its look. */
   function pieceOf(t,seed,v){if(v!=null&&v>=0)return v;var h=2166136261;for(var i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619)}return ((h>>>0)%997)%12}
   /* Scene for one piece: ground kind, landforms, water and roads, then objects. Everything is in hex units (centre 0,0, corner distance 1). */
-  function scene(t,v,R){
+  /* The centre line of a canyon piece's gorge. */
+  var CANYON=[[-1,-.3],[-.3,.05],[.3,-.1],[1,.25]];
+  function scene(t,v,R,ln){
     var G={gb:t==='town'?'plains':t,peaks:[],mounds:[],obs:[],water:[],roads:[],fields:[],wl:.012,wcol:[40,86,120],snowline:.52,rock:'grey',snowy:t==='snow',bank:t==='water'||t==='deep',up:.7,dirt:0,tint:null},O=G.obs;
     function P(n,gap,inset,ok){var o=[],tries=0;while(o.length<n&&tries<n*80){tries++;var a=R()*Math.PI*2,d=Math.sqrt(R())*inset,px=Math.cos(a)*d*.86,py=Math.sin(a)*d;if((!ok||ok(px,py))&&o.every(function(q){return Math.hypot(q[0]-px,q[1]-py)>gap}))o.push([px,py])}return o}
     function pick(a){return a[Math.floor(R()*a.length)]}
@@ -1033,6 +1035,37 @@
       else if(v===9){G.wcol=[34,84,110];river(CR,.17);P(11,.15,.92,function(x,y){return lineD(x,y,CR)[0]>.18}).forEach(function(p){spire(p,.035+R()*.02,.1+R()*.2,pick(CV))})}
       else if(v===10){G.pit={x:0,y:0,r:.5,d:.12,c:[34,30,40]};ribs(-.22,0,5,.1,.1,.16,[226,218,196]);P(9,.1,.4).forEach(function(p){stem(p,.012,.02+R()*.03,[226,218,196])});P(7,.18,.93,function(x,y){return Math.hypot(x,y)>.66}).forEach(function(p){spire(p,.035,.1+R()*.12,pick(CV))})}
       else{var DC=[84,72,112];[[-.3,-.22,.07,.5],[.22,-.3,.06,.38],[.3,.2,.075,.6],[-.12,.3,.055,.3],[0,-.02,.09,.74],[-.45,.15,.05,.26]].forEach(function(b){tower([b[0],b[1]],b[2],b[3],.14,[84,60,120],DC);O.push({k:'g',x:b[0],y:b[1]+b[2]+.03,r:.03,t:0,c:[214,170,255]})});wall([-.6,.42],[.0,.55],.05,.09,DC);wall([.0,.55],[.6,.4],.05,.09,DC);G.up=1.1}}
+    /* The roads, trails and rivers the map draws through this hex, painted into the ground as a piece's own are. Each is the number the map keeps, bit i set where the line leaves by side i (east first, then clockwise), or null. A line meets every side it leaves by at that side's middle and square to it, so it runs on into the next hex: one exit runs to the middle, two curve through it, more meet there. A drawn road or trail takes the place of the piece's own (a town keeps its streets), whatever stood on a line is cleared away, and a road over water crosses on a plank bridge. */
+    if(ln)drawLines(ln);
+    function drawLines(ln){var LR=rng('lines|'+t+'|'+ln.road+'|'+ln.trail+'|'+ln.river),wet=t==='water'||t==='deep',dry=t==='desert'||t==='badlands'||t==='scrub',L=[];
+      function at(i,d){var a=i*Math.PI/3;return [Math.cos(a)*d,Math.sin(a)*d]}
+      function paths(b,wob){var ex=[],out=[],c=[(LR()-.5)*wob,(LR()-.5)*wob];for(var i=0;i<6;i++)if(b&(1<<i))ex.push(i);
+        if(!ex.length)return [[[c[0]-.06,c[1]],[c[0]+.06,c[1]]]];
+        if(ex.length===2){var a0=at(ex[0],.866),a1=at(ex[0],.4),b1=at(ex[1],.4),b0=at(ex[1],.866),pl=[at(ex[0],1.02)];a1=[a1[0]+c[0],a1[1]+c[1]];b1=[b1[0]+c[0],b1[1]+c[1]];
+          for(var s=0;s<=16;s++){var u=s/16,m=1-u;pl.push([m*m*m*a0[0]+3*m*m*u*a1[0]+3*m*u*u*b1[0]+u*u*u*b0[0],m*m*m*a0[1]+3*m*m*u*a1[1]+3*m*u*u*b1[1]+u*u*u*b0[1]])}pl.push(at(ex[1],1.02));return [pl]}
+        ex.forEach(function(i){var h=at(i,.45);out.push([at(i,1.02),at(i,.866),[h[0]+c[0]*.5,h[1]+c[1]*.5],c])});return out}
+      if(ln.river!=null&&!wet)paths(ln.river,.22).forEach(function(pl){river(pl,.2);G.water[G.water.length-1].dyn=1;L.push([pl,.1])});
+      if(ln.road!=null||ln.trail!=null){if(t!=='town')G.roads.length=0;G.droads=[]}
+      var RC={snow:[160,164,172],ice:[160,164,172],town:[148,138,124],cavern:[112,104,98],waste:[124,114,104],volcanic:[132,120,108],swamp:[124,100,70],desert:[160,122,86],badlands:[150,100,70],scrub:[170,132,92]}[t]||[168,138,98],
+        TC=t==='snow'||t==='ice'?[176,180,190]:dry?[190,154,112]:[170,146,110];
+      if(ln.road!=null&&!wet)paths(ln.road,0).forEach(function(pl){G.droads.push({line:pl,w:.2,c:RC,tr:1});L.push([pl,.1,1])});
+      if(ln.trail!=null&&!wet)paths(ln.trail,.26).forEach(function(pl){G.droads.push({line:pl,w:.11,c:TC,tr:1});L.push([pl,.055,1])});
+      /* Peaks step aside for a line, so a road or river finds a pass between them rather than cutting through rock. */
+      G.peaks.forEach(function(e){for(var it=0;it<14;it++){var d=9,gx=0,gy=0,ee=.02;L.forEach(function(l){var d0=lineD(e.x,e.y,l[0])[0];if(d0<d){d=d0;gx=lineD(e.x+ee,e.y,l[0])[0]-lineD(e.x-ee,e.y,l[0])[0];gy=lineD(e.x,e.y+ee,l[0])[0]-lineD(e.x,e.y-ee,l[0])[0]}});
+        var need=e.r*.55+.12,gl=Math.hypot(gx,gy);if(!L.length||d>=need)break;if(gl<1e-6){gx=LR()-.5;gy=LR()-.5;gl=Math.hypot(gx,gy)}e.x+=gx/gl*(need-d)*.9;e.y+=gy/gl*(need-d)*.9;e.r*=.96;e.a*=.97}});
+      /* Clear the lines: nothing stands on a road or in a river, except magic, which the piece is about. */
+      for(var i=O.length-1;i>=0;i--){var ob=O[i];if(ob.mg)continue;for(var j=0;j<L.length;j++)if(lineD(ob.x,ob.y,L[j][0])[0]<L[j][1]+(ob.r||0)*.9+.02){O.splice(i,1);break}}
+      O.forEach(function(o,k){if(o.mg)o.ix=k});
+      /* A bridge wherever a road or trail crosses water, a canyon or a chasm: a plank deck as long as the crossing and a little more, a rail along each side with a post at each corner. Over water the deck sits on the banks; over a canyon or chasm it spans level from rim to rim. gapAt says what lies under a point: 0 nothing, 1 water, 2 a canyon, 3 a chasm. */
+      function gapAt(x,y){if(G.canyon&&lineD(x,y,CANYON)[0]<.2)return 2;if(G.chasm&&lineD(x,y,G.chasm)[0]<(G.chw||.1)+.05)return 3;
+        for(var k=0;k<G.water.length;k++){var wb=G.water[k];if(wb.line?lineD(x,y,wb.line)[0]<wb.w/2+.04:Math.hypot(x-wb.x,y-wb.y)<wb.r+.04)return 1}return 0}
+      L.forEach(function(e){if(!e[2])return;var pl=e[0],pts=[];for(var k=1;k<pl.length;k++){var n=Math.max(1,Math.ceil(Math.hypot(pl[k][0]-pl[k-1][0],pl[k][1]-pl[k-1][1])/.02));for(var s=0;s<n;s++){var u=s/n;pts.push([pl[k-1][0]+(pl[k][0]-pl[k-1][0])*u,pl[k-1][1]+(pl[k][1]-pl[k-1][1])*u])}}
+        var run=null;pts.push(null);pts.forEach(function(p){var g=p&&Math.abs(p[1])+Math.abs(p[0])*.57735<.98?gapAt(p[0],p[1]):0;if(g){if(!run)run=[p,p,g];else{run[1]=p;run[2]=Math.max(run[2],g)}return}
+          if(!run)return;var a=run[0],b=run[1],kind=run[2],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);run=null;if(len<.03)return;
+          var ang=Math.atan2(dy,dx),nx=-dy/len,ny=dx/len,mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],hw=e[1]*1.1,ab=kind>1?1:0,top=kind===2?.215:kind===3?.07:.05,stone=G.lavaRiver,
+            dc=stone?[120,112,104]:[150,116,78],dc2=stone?[108,100,92]:[128,98,66],rc=stone?[98,92,86]:[104,78,52],ext=kind>1?.1:.07;
+          slab(mid,len+ext*2,hw*2,top,.022,ang,dc,dc2,stone?0:30,ab);
+          [-1,1].forEach(function(sd){slab([mid[0]+nx*hw*sd,mid[1]+ny*hw*sd],len+ext*2,.012,top+.035,.012,ang,rc,null,0,ab);[-1,1].forEach(function(en){var q=[mid[0]+nx*hw*sd+dx/len*(len/2+ext-.01)*en,mid[1]+ny*hw*sd+dy/len*(len/2+ext-.01)*en];if(ab)slab(q,.014,.014,top+.045,.05,0,rc,null,0,1);else stem(q,.012,top+.04,rc)})})})})}
     return G}
   /* Cell noise with the two nearest distances, for crack and plate edges. */
   function wor2(x,y,s){var xi=Math.floor(x),yi=Math.floor(y),b1=9,b2=9,id=0;for(var j=-1;j<=1;j++)for(var i=-1;i<=1;i++){var cx=xi+i,cy=yi+j,px=cx+hsh(cx,cy,s),py=cy+hsh(cx,cy,s+1),d=(px-x)*(px-x)+(py-y)*(py-y);if(d<b1){b2=b1;b1=d;id=hsh(cx,cy,s+2)}else if(d<b2)b2=d}return [Math.sqrt(b1),Math.sqrt(b2),id]}
@@ -1054,8 +1087,8 @@
     for(var i=0;i<G.water.length;i++)if(!G.water[i].line&&G.water[i].r>=LAKE_R)return WATER_DEEP;
     return WATER_CLEAR}
   function waterLookOf(t,v){return waterLook(t,scene(t,v,rng(t+'|'+v)))}
-  function iso3ModelJob(t,v,RQ){var cx=0,cy=0,r=TILE_R;
-    var R=rng(t+'|'+v),G=scene(t,v,R);
+  function iso3ModelJob(t,v,RQ,ln){var cx=0,cy=0,r=TILE_R;
+    var R=rng(t+'|'+v),G=scene(t,v,R,ln);
     /* Rendered at 1.4x the display resolution and scaled down, which smooths every silhouette. */
     var Q=RQ*1.4,up=r*G.up,T=G.bank?0:r*.2,m=r*.04,W=Math.sqrt(3)*r+2*m,ox=cx-W/2,oy=cy-r-up,H=2*r+up+T+m,
       w=Math.ceil(W*Q),h=Math.ceil(H*Q),hw=Math.sqrt(3)/2*r,gx0=cx-hw,gy0=cy-r,gw=Math.ceil(2*hw*Q)+1,gh=Math.ceil(2*r*Q)+1,N=gw*gh,
@@ -1146,7 +1179,7 @@
         else if(rd0<rjw+.07){var rsc=sstep(rjw+.07,rjw,rd0);hh-=.004*rsc;c=lerpC(c,[44,30,52],rsc*.7)}}
       if(G.terrace&&hh>.06){var st=.055;hh=Math.floor(hh/st)*st+.01;var band=Math.floor(hh/st);c=band%2?[150,160,70]:[118,140,60]}
       if(G.quarry){d=Math.hypot(p-G.quarry.x,q-G.quarry.y);if(d<G.quarry.r){hh=Math.min(hh,-.02+d*.1);c=[160,156,146];mt=2;wc=[150,146,136]}}
-      if(G.canyon){var cl=lineD(p,q,[[-1,-.3],[-.3,.05],[.3,-.1],[1,.25]])[0]+(vnoise(Xs/4,Ys/4,44)-.5)*.05;if(cl>.2){hh=.2+fbm(Xs/8,Ys/8,3,45)*.02;wc=[176,100,64]}else if(cl>.07){hh=.02+(cl-.07)/.13*.18;wc=[176,100,64];c=[190,120,76]}else{hh=.012;mt=3;c=[70,110,120]}}
+      if(G.canyon){var cl=lineD(p,q,CANYON)[0]+(vnoise(Xs/4,Ys/4,44)-.5)*.05;if(cl>.2){hh=.2+fbm(Xs/8,Ys/8,3,45)*.02;wc=[176,100,64]}else if(cl>.07){hh=.02+(cl-.07)/.13*.18;wc=[176,100,64];c=[190,120,76]}else{hh=.012;mt=3;c=[70,110,120]}}
       /* A dry wash: a channel cut into the sand between low scarps (wadiF runs it the other way across the tile). The bed is pale silt streaked along the flow, with stony bars, and a darker, cracked line where the last water ran; dry grass grows along the banks. */
       if(G.wadi){var wpp=G.wadiF?-p:p,wsl=.435*Math.cos(wpp*3.628+.5)+.29*Math.cos(wpp*7.255+2),wsd=(q-wadiY(wpp))/Math.sqrt(1+wsl*wsl)+(fbm(Xs/5,Ys/5,2,121)-.5)*.05,wd=Math.abs(wsd),ww=.2+.04*Math.sin(wpp*7.255+1);
         if(wd<ww+.13){var bank=sstep(ww+.03,ww,wd),ph=hsh(Math.floor(X*Q),Math.floor(Y*Q),127);
@@ -1161,6 +1194,8 @@
         if(G.crater){d=Math.hypot(p-G.crater.x,q-G.crater.y);if(d<G.crater.r){var fl=G.peaks[0].a*.78;if(hh>fl)hh=fl+(d/G.crater.r)*.03;if(d<G.crater.r*.72){c=LAVA;mt=6}}}
         var gwd=.2+q*.06+(vnoise(Ys/3,0,62)-.5)*.06;if(G.glacier&&Math.abs(p)<gwd&&q>-.7){var ge=Math.abs(p)/gwd,gl=.2-q*.13-ge*ge*.05+fbm(Xs/5,Ys/5,3,48)*.015;if(gl>hh){hh=gl;mt=9;c=lerpC([210,228,240],[170,200,222],sstep(.06,.18,Math.abs(p)*.2+fbm(Xs/2,Ys/8,2,49)*.15))}}}
       for(i=0;i<G.water.length;i++){var wb=G.water[i],inW=false;if(wb.line){inW=lineD(p,q,wb.line)[0]<wb.w/2*(1+.4*(vnoise(Xs/3,Ys/3,50)-.5))}else inW=Math.hypot(p-wb.x,q-wb.y)<wb.r*(1+wb.wob*(vnoise(Xs/4,Ys/4,51)-.5)*2);
+        /* A drawn river that still meets rock runs in a gorge with steep, not sheer, sides. */
+        if(wb.dyn&&mt===7)hh=Math.min(hh,G.wl+.03+2.5*Math.max(0,lineD(p,q,wb.line)[0]-wb.w*.5));
         if(inW){if(G.lavaRiver){c=LAVA;mt=6;hh+=.004}else if(G.ice){hh=Math.min(hh,G.wl);mt=9;var iw=wor2(Xs/3,Ys/3,52);c=iw[1]-iw[0]<.04?[240,248,252]:lerpC([176,210,228],[200,224,238],iw[0])}else{hh=Math.min(hh,G.wl);mt=3;c=G.wcol.slice();
           {/* Water is shallow and sandy at the bank and deep in the middle, with a wet dark rim where it meets the land. */var wr0=wb.line?lineD(p,q,wb.line)[0]/(wb.w/2):Math.hypot(p-wb.x,q-wb.y)/wb.r,dpw=sstep(1.05,.35,wr0);c=G.murk?lerpC(G.wcol,[G.wcol[0]*.55,G.wcol[1]*.6,G.wcol[2]*.62],sstep(0,.8,dpw)):lerpC([118,126,96],lerpC([52,104,120],[22,58,86],sstep(.3,1,dpw)),sstep(0,.25,dpw));if(wr0>.92)c=lerpC(c,[70,64,46],.5)}}}
         else if(!G.lavaRiver&&!G.ice&&mt!==3&&mt!==7&&c){/* Water has a bank. The ground dips to it through a band of bare mudFb and gravel, with reeds and darker, wetter grass behind. */
@@ -1168,12 +1203,20 @@
           if(bt<2.2){var mudFb=sstep(1,.45,bt),wetg=sstep(2.2,1,bt)*(1-mudFb),bh=hsh(Math.floor(X*Q),Math.floor(Y*Q),311);c=lerpC(c,[c[0]*.72,c[1]*.84,c[2]*.72],wetg*.8);c=lerpC(c,lerpC([124,104,72],[164,148,112],bh*.6+fbm(Xs/2,Ys/2,2,312)*.4),mudFb*.9);hh-=(hh-G.wl)*.75*sstep(1.1,0,bt);
             if(bt>.5&&bt<1.7&&bh>.9&&fbm(Xs/4,Ys/4,2,313)>.5){hh+=.012+bh*.01;c=bh>.97?[150,140,84]:[74,98,48]}
             else if(mudFb>.5&&pebbles(Xs,Ys,1.3,314,.16,PB)){hh+=PB[0];c=PB[1]}}}}
-      for(i=0;i<G.roads.length;i++){var rl=lineD(p,q,G.roads[i].line);
+      /* The piece's own roads, then its fields, then the roads drawn on the map, which run over the fields. */
+      for(var rp=0;rp<2;rp++){var RS=rp?G.droads||[]:G.roads;
+      for(i=0;i<RS.length;i++){var rl=lineD(p,q,RS[i].line);
+        /* A road drawn through mountains runs in a pass: the rock is cut down to it in steep sides, and the peaks stand on either hand. */
+        if(rp&&mt===7){if(hh>.07){var cw=Math.max(RS[i].w,.17);hh=Math.min(hh,.07+2.5*Math.max(0,rl[0]-cw*.55))}if(rl[0]<RS[i].w*.6)mt=0}
+        /* and over broken ground it is graded: the gullies flatten out under it. */
+        if(rp&&mt===11){var gr=sstep(RS[i].w*1.1,RS[i].w*.4,rl[0]);hh-=(hh-.02)*.8*gr}
         /* A desert track: packed earth that fades into the sand at its edges, with two wheel ruts and a paler crown between them. */
-        if(G.roads[i].tr){var rt=rl[0]/(G.roads[i].w/2*(1+.25*(vnoise(Xs/3,Ys/3,53)-.5)));if(rt<1.35&&mt!==3){var rb=sstep(1.35,.9,rt),rut=sstep(.17,.06,Math.abs(rt-.55)),rc2=G.roads[i].c,rd=1-rut*.2-hsh(Math.floor(X*Q),Math.floor(Y*Q),4)*.12+sstep(.3,0,rt)*.06;
-            c=lerpC(c||rc2,[rc2[0]*rd,rc2[1]*rd*.985,rc2[2]*rd*.96],rb);hh-=(.004+.004*rut)*rb;if(rb>.5)mt=0;if(rt>.95&&pebbles(Xs,Ys,1.4,132,.3,PB)){hh+=PB[0];c=PB[1];mt=0}}continue}
-        if(rl[0]<G.roads[i].w/2*(1+.3*(vnoise(Xs/2,Ys/2,53)-.5))&&mt!==3&&mt!==6){var rc=G.roads[i].c;c=lerpC(rc,[rc[0]*.82,rc[1]*.82,rc[2]*.82],hsh(Math.floor(X*Q),Math.floor(Y*Q),4));hh-=.004;if(mt>=10)mt=0}}
-      for(i=0;i<G.fields.length;i++){var fd=G.fields[i],dx0=p-fd.x,dy0=q-fd.y,fu=dx0*fd.ca+dy0*fd.sa,fv=-dx0*fd.sa+dy0*fd.ca;if(Math.abs(fu)<fd.w/2&&Math.abs(fv)<fd.d/2&&mt!==3&&mt!==7){var sb=Math.floor((fv+5)*28)%2;c=lerpC(fd.cols[sb],[fd.cols[sb][0]*.85,fd.cols[sb][1]*.85,fd.cols[sb][2]*.8],hsh(Math.floor(X*Q),Math.floor(Y*Q),9));hh+=sb*.004;if(fd.wet){mt=3;hh=G.wl}if(mt===10||mt===11)mt=0}}
+        if(RS[i].tr){var rt=rl[0]/(RS[i].w/2*(1+.25*(vnoise(Xs/3,Ys/3,53)-.5)));if(rt<1.35&&mt!==3){var rb=sstep(1.35,.9,rt),rut=sstep(.17,.06,Math.abs(rt-.55)),rc2=RS[i].c,rd=1-rut*.2-hsh(Math.floor(X*Q),Math.floor(Y*Q),4)*.12+sstep(.3,0,rt)*.06;
+            c=lerpC(c||rc2,[rc2[0]*rd,rc2[1]*rd*.985,rc2[2]*rd*.96],rb);hh-=(.004+.004*rut)*rb;if(rb>.5)mt=0;if(rp&&c&&rt>1&&mt!==3){var vg=.2*sstep(1.75,1.15,rt);c=[c[0]*(1-vg),c[1]*(1-vg*.9),c[2]*(1-vg*.8)]}if(rt>.95&&pebbles(Xs,Ys,1.4,132,.3,PB)){hh+=PB[0];c=PB[1];mt=0}}continue}
+        /* Over a lava field a drawn road is a causeway of packed cinder, so it paints over the cracks; a chasm still breaks it. */
+        if(rp&&mt===6&&hh>-.1&&rl[0]<RS[i].w/2)mt=0;
+        if(rl[0]<RS[i].w/2*(1+.3*(vnoise(Xs/2,Ys/2,53)-.5))&&mt!==3&&mt!==6){var rc=RS[i].c;c=lerpC(rc,[rc[0]*.82,rc[1]*.82,rc[2]*.82],hsh(Math.floor(X*Q),Math.floor(Y*Q),4));hh-=.004;if(mt>=10)mt=0}}
+        if(!rp)for(i=0;i<G.fields.length;i++){var fd=G.fields[i],dx0=p-fd.x,dy0=q-fd.y,fu=dx0*fd.ca+dy0*fd.sa,fv=-dx0*fd.sa+dy0*fd.ca;if(Math.abs(fu)<fd.w/2&&Math.abs(fv)<fd.d/2&&mt!==3&&mt!==7){var sb=Math.floor((fv+5)*28)%2;c=lerpC(fd.cols[sb],[fd.cols[sb][0]*.85,fd.cols[sb][1]*.85,fd.cols[sb][2]*.8],hsh(Math.floor(X*Q),Math.floor(Y*Q),9));hh+=sb*.004;if(fd.wet){mt=3;hh=G.wl}if(mt===10||mt===11)mt=0}}}
       if(mt===10){c=lerpC(RT.hills.c(Math.min(1,hh/.42),Xs,Ys),[70,92,42],sstep(.45,.75,fbm(Xs/7,Ys/7,3,24))*.45);if(gb==='heather')c=lerpC(c,[124,86,112],sstep(.35,.6,fbm(Xs/5,Ys/5,3,25))*.7);mt=0}
       if(mt===11){var bb=Math.floor(hh*46+fbm(Xs/9,Ys/9,2,94)*2.2)%3,tb=.9+.1*hsh(Math.floor(X*Q),Math.floor(Y*Q),3);c=[[196,124,80],[218,166,114],[166,96,66]][bb];c=[c[0]*tb,c[1]*tb,c[2]*tb];mt=0}
       var gnd0=hh-.02,cell=OG[ogc(q)*OGN+ogc(p)];for(i=0;i<cell.length;i++){var ob=cell[i],dx=p-ob.x,dy=q-ob.y,d2=dx*dx+dy*dy;if(d2>=ob.r*ob.r*(ob.k==='w'?4:1))continue;var u=Math.sqrt(d2)/ob.r,th=-9,oc=ob.c,om=1,g0=gnd0+(ob.z||0),f0=0,f1=0,f2=0,f3=0;
@@ -1387,8 +1430,8 @@
       if(stage===0){if(!sample(until))return false;stage=1;buildSat()}
       if(stage===1){if(!light(until))return false;stage=2;buildWater()}
       return true}}}
-  function iso3Model(t,v,RQ){var job=iso3ModelJob(t,v,RQ);job.step(Infinity);return job.make}
-  function iso3(t,v,nb,RQ){return iso3Model(t,v,RQ)(nb)}
+  function iso3Model(t,v,RQ,ln){var job=iso3ModelJob(t,v,RQ,ln);job.step(Infinity);return job.make}
+  function iso3(t,v,nb,RQ,ln){return iso3Model(t,v,RQ,ln)(nb)}
   /* Folders keep a long piece list scannable; each shows its first piece as the cover. */
   var PFOLD={forest:[['Woods',[0,1,2,3,4,11]],['Clearings & water',[5,8]],['Old & strange',[6,9,10,12,15,16]],['Camps & lodges',[7,13]],['Villages',[14]]],
     mountain:[['Peaks',[0,1,2,7,11,14]],['Snow & ice',[4,10]],['Fire & stone',[3,5]],['Passes & places',[6,8,9,12,13,15]]],
