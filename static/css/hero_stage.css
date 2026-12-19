@@ -238,9 +238,13 @@ html.hs-lock { overflow: hidden; }
 }
 .hs-tcap .hs-die { width: 28px; height: 28px; font-size: 14px; }
 .hs-tgrid { display: flex; gap: 10px; }
-/* All frames: the row becomes a wall, each caption a full-width row. */
-.hs-tiles.is-wall { flex-direction: column; overflow-x: visible; max-height: 38vh; overflow-y: auto; }
-.hs-tiles.is-wall .hs-tgroup + .hs-tgroup { margin: 6px 0 0; padding: 0; border-left: 0; }
+/* All frames: the row becomes a wall. The suggested looks keep a row of their
+   own; each family is a short run under its name, and runs share a row where
+   they fit. */
+.hs-tiles.is-wall { position: relative; flex-wrap: wrap; align-content: flex-start; gap: 6px 24px; overflow-x: visible; max-height: 46vh; overflow-y: auto; }
+.hs-tiles.is-wall .hs-tgroup { flex: 0 1 auto; max-width: 100%; }
+.hs-tiles.is-wall .hs-tgroup:first-child { flex-basis: 100%; }
+.hs-tiles.is-wall .hs-tgroup + .hs-tgroup { margin: 0; padding: 0; border-left: 0; }
 .hs-tiles.is-wall .hs-tcap { justify-content: flex-start; }
 .hs-tiles.is-wall .hs-tgrid { flex-wrap: wrap; }
 .hs-tile {

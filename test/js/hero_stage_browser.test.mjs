@@ -637,7 +637,7 @@ test('the brush size sets the ring that follows the pointer and how much a dab e
   assert.equal(await ring(), 0);
 });
 
-test('All frames turns the strip into a wall with both captions as rows', { skip }, async (t) => {
+test('All frames turns the strip into a wall: the suggested looks, then every frame once under its family', { skip }, async (t) => {
   const p = await page(t, 'off');
   await openStage(p);
   await p.click('[data-hs-wall]');
@@ -645,11 +645,19 @@ test('All frames turns the strip into a wall with both captions as rows', { skip
   const w = await p.evaluate(() => {
     const tiles = document.querySelector('[data-hs-tiles]'), caps = [...tiles.querySelectorAll('.hs-tcap')];
     return { wall: tiles.classList.contains('is-wall'), caps: caps.map((c) => c.firstChild.textContent),
-      full: caps.every((c) => c.getBoundingClientRect().width >= tiles.clientWidth - 8),
+      full: caps[0].getBoundingClientRect().width >= tiles.clientWidth - 8,
       below: caps[1].getBoundingClientRect().top > tiles.querySelector('.hs-tile').getBoundingClientRect().bottom,
-      die: !!caps[0].querySelector('[data-hs-roll]') };
+      die: !!caps[0].querySelector('[data-hs-roll]'),
+      frames: [...tiles.querySelectorAll('.hs-tgroup')].slice(1).reduce((n, g) => n + g.querySelectorAll('.hs-tile').length, 0),
+      all: window.ChronicleTokenFrames.designs.length,
+      names: new Set([...tiles.querySelectorAll('.hs-tgroup')].slice(1).flatMap((g) => [...g.querySelectorAll('.hs-tile-name')].map((x) => x.textContent))).size };
   });
-  assert.deepEqual(w, { wall: true, caps: ['Suggested for this picture', 'All frames'], full: true, below: true, die: true });
+  assert.equal(w.caps[0], 'Suggested for this picture');
+  assert.ok(!w.caps.includes('All frames'), 'the wall is one long group');
+  for (const fam of ['Plain', 'Stone and glass', 'Elements', 'Fine rings']) assert.ok(w.caps.includes(fam), 'no ' + fam + ' family');
+  assert.deepEqual([w.wall, w.full, w.below, w.die], [true, true, true, true]);
+  assert.equal(w.frames, w.all, 'a frame is missing from the wall or shown twice');
+  assert.equal(w.names, w.all);
   await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => document.querySelector('[data-hs-tiles]').classList.contains('is-wall')), false);
 });

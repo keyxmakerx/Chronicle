@@ -649,7 +649,8 @@
     if (tray === 'token') {
       tiles.innerHTML = group(st.looks.map(function (l, i) { return { kind: 'look', i: i, frame: l.frame, colour: l.colour, name: l.name }; }), 'Suggested for this picture',
         '<button type="button" class="hs-ic hs-die" data-hs-roll aria-label="Six more looks" title="Six more"><i class="fa-solid fa-dice" aria-hidden="true"></i></button>') +
-        group(F.designs.map(function (d) { return { kind: 'frame', frame: d.id, name: d.name }; }), 'All frames');
+        (st.wall ? families().map(function (g) { return group(g.list, g.name); }).join('') :
+          group(F.designs.map(function (d) { return { kind: 'frame', frame: d.id, name: d.name }; }), 'All frames'));
     } else tiles.innerHTML = group(pictureFrames().map(function (id) { return { kind: 'pframe', frame: id, name: id === 'none' ? 'Plain' : design(id).name }; }), '');
     st.tiles.forEach(function (it) {
       it.el = tiles.querySelector('[data-hs-tile="' + it.n + '"]'); it.canvas = it.el.querySelector('canvas');
@@ -881,10 +882,27 @@
     st.wantStill = m === 'still';
     changed(st, 'token');
   }
+  // The wall shows every frame under its family's name, so forty-odd frames
+  // read as a few short rows; a frame in no family leads under a plain name.
+  function families() {
+    var known = {}, seen = {};
+    F.designs.forEach(function (d) { known[d.id] = true; });
+    var out = (F.groups || []).map(function (g) {
+      return { name: g.name, list: g.ids.filter(function (id) { return known[id] && !seen[id]; }).map(function (id) { seen[id] = true; return { kind: 'frame', frame: id, name: design(id).name }; }) };
+    });
+    var rest = F.designs.filter(function (d) { return !seen[d.id]; }).map(function (d) { return { kind: 'frame', frame: d.id, name: d.name }; });
+    if (rest.length) out.unshift({ name: 'Plain', list: rest });
+    return out.filter(function (g) { return g.list.length; });
+  }
   function setWall(st, on) {
     st.wall = !!on;
     showTray(st, 'token');
     syncHint(st);
+    // The wall opens on the family of the frame the token wears.
+    var box = q(st, '[data-hs-tiles]'), mine = on && st.tiles.filter(function (it) { return it.kind === 'frame' && it.frame === st.token.frame; })[0];
+    var fam = mine && mine.el.closest('.hs-tgroup');
+    if (fam && fam.offsetTop + fam.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = fam.offsetTop - 4;
+    sizeToken(st); drawSoon(st);
     var first = q(st, '.hs-tile'); if (first && on) first.focus({ preventScroll: true });
   }
   function roll(st) {
