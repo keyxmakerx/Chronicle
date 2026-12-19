@@ -302,7 +302,7 @@ func answerBy(a Answer) string {
 }
 
 // rollRow says a roll in the panel: "Tyne · 14 · tier 2", with "· natural
-// crit" when the dice alone made it tier 3.
+// crit" on a natural 19 or 20.
 func rollRow(a Answer) string {
 	total, tier, crit, ok := ParseRollText(a.Text)
 	if !ok {

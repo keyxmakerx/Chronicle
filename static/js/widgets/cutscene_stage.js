@@ -284,10 +284,12 @@
         ring.style.width = r.width + 'px';
         ring.style.height = r.height + 'px';
         document.body.appendChild(ring);
-        var a = ring.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 600, easing: 'ease-out', fill: 'forwards' });
+        // The owner's Motion speed retimes the ring like every other move.
+        var ringMs = C.motionMs ? C.motionMs('--dur-arrive', 600) : 600;
+        var a = ring.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: ringMs, easing: 'ease-out', fill: 'forwards' });
         var gone = function () { if (ring.parentNode) ring.parentNode.removeChild(ring); };
         a.onfinish = gone;
-        setTimeout(gone, 800);
+        setTimeout(gone, ringMs + 200);
       }
 
       // answer sends this player's answer at moment i of showing id; a

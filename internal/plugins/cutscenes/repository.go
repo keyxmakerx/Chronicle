@@ -435,6 +435,11 @@ func (r *sqlRepository) SaveAnswer(ctx context.Context, campaignID string, a Ans
 		res, err := tx.ExecContext(ctx, "INSERT INTO cutscene_moment_answers (id, showing_id, moment, user_id, way, `text`, status, created_at) "+
 			"SELECT ?, s.id, ?, ?, ?, ?, ?, ? FROM cutscene_showings s WHERE s.campaign_id = ? AND s.id = ?",
 			a.ID, a.Moment, a.UserID, a.Way, a.Text, AnswerWaiting, a.CreatedAt.UTC(), campaignID, a.ShowingID)
+		// Two presses racing past the lock on different servers meet here;
+		// a roll then reads as already made, not as an answer already read.
+		if isDuplicate(err) && a.Way == WayRoll {
+			return rollMade()
+		}
 		if isDuplicate(err) {
 			return answerDecided()
 		}

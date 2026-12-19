@@ -35,7 +35,7 @@ func TierOf(total int, crit bool) int {
 }
 
 // RollText is a roll as cutscene_moment_answers keeps it in `text`: the total,
-// the tier as t1 to t3, and "crit" when the dice alone made it tier 3, e.g.
+// the tier as t1 to t3, and "crit" on a natural 19 or 20, e.g.
 // "14 t2" or "19 t3 crit". No migration: the way column says it is a roll.
 func RollText(total, tier int, crit bool) string {
 	s := strconv.Itoa(total) + " t" + strconv.Itoa(tier)
