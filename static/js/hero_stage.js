@@ -214,6 +214,7 @@
             '<div class="hs-pic-frame is-tsrc" data-hs-tframe hidden><img alt="" draggable="false"><span class="hs-pic-lab">Token picture</span></div>' +
           '</div>' +
           '<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-hs-tfile hidden>' +
+          '<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-hs-pfile hidden>' +
           '<div class="hs-tune" data-hs-tune role="group" aria-label="Fine-tune" aria-hidden="true" inert></div>' +
           '<div class="hs-reveal" data-hs-reveal hidden></div>' +
           '<p class="hs-wait" data-hs-wait>Loading the frames…</p>' +
@@ -564,7 +565,7 @@
     if (!a || !st.el.contains(a) || !a.closest('[data-hs-tray]')) return '';
     var attrs = ['data-hs-tab', 'data-hs-colour', 'data-hs-motion', 'data-hs-tile'];
     for (var i = 0; i < attrs.length; i++) if (a.hasAttribute(attrs[i])) return '[' + attrs[i] + '="' + a.getAttribute(attrs[i]) + '"]';
-    var flags = ['data-hs-roll', 'data-hs-real', 'data-hs-wall', 'data-hs-backdrop', 'data-hs-finetune', 'data-hs-tpick', 'data-hs-tpage', 'data-hs-states', 'data-hs-lookname', 'data-hs-every', 'data-hs-unlook'];
+    var flags = ['data-hs-roll', 'data-hs-real', 'data-hs-wall', 'data-hs-backdrop', 'data-hs-finetune', 'data-hs-tpick', 'data-hs-tpage', 'data-hs-ppick', 'data-hs-states', 'data-hs-lookname', 'data-hs-every', 'data-hs-unlook'];
     for (var j = 0; j < flags.length; j++) if (a.hasAttribute(flags[j])) return '[' + flags[j] + ']';
     return '';
   }
@@ -645,6 +646,7 @@
       if (!st.lk) h += '<button type="button" class="hs-word" data-hs-finetune aria-expanded="' + String(!!st.tune) + '">Fine-tune</button>';
       return h;
     }
+    if (tray === 'portrait' && canChangePage(st)) return '<button type="button" class="hs-word" data-hs-ppick>Change picture</button>';
     return '';
   }
   // A row that scrolls sideways (the phone tray) is marked while more of it
@@ -814,6 +816,38 @@
     if (st.timg) i.src = st.timg.src; else i.removeAttribute('src');
     syncPic(st);
   }
+  // The page picture is changed from here, since the page itself shows only
+  // the picture and the Editor tab. Not in caller-save mode, which edits a
+  // token for its caller and has no page picture.
+  function canChangePage(st) { return typeof st.o.save !== 'function' && !!st.o.campaignId && !!st.o.entityId; }
+  var PAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  function changePagePicture(st, file) {
+    if (PAGE_TYPES.indexOf(file.type) === -1) { msg(st, 'Please choose a JPEG, PNG, WebP or GIF picture.', 'error'); return; }
+    if (file.size > 10 * 1024 * 1024) { msg(st, 'That picture is over 10 MB. Choose a smaller one.', 'error'); return; }
+    var o = st.o, fd = new FormData();
+    fd.append('file', file);
+    fd.append('usage_type', 'entity_image');
+    fd.append('campaign_id', o.campaignId);
+    fd.append('entity_id', o.entityId);
+    st.saving = true;
+    msg(st, 'Uploading the new picture…');
+    Chronicle.apiFetch('/media/upload', { method: 'POST', body: fd }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (b) {
+        if (!r.ok || !b.id) throw new Error(b.message || 'The upload did not go through.');
+        return Chronicle.apiFetch('/campaigns/' + encodeURIComponent(o.campaignId) + '/entities/' + encodeURIComponent(o.entityId) + '/image', { method: 'PUT', body: { image_path: b.id } });
+      });
+    }).then(function (r) {
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (b) { throw new Error(b.message || 'The picture could not be saved.'); });
+      msg(st, 'Picture changed.');
+      // The page draws the new picture; reopening the Editor starts from it.
+      setTimeout(function () { window.location.reload(); }, 500);
+    }).catch(function (err) {
+      if (cur !== st) return;
+      st.saving = false;
+      msg(st, (err && err.message) || 'The upload did not go through.', 'error');
+    });
+  }
+
   function useTokenPicture(st, img, src) {
     snap(st);
     st.timg = img; st.tsrc = src;
@@ -1691,6 +1725,11 @@
 
   function bind(st) {
     var el = st.el;
+    q(st, '[data-hs-pfile]').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) changePagePicture(st, f);
+    });
     q(st, '[data-hs-tfile]').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
       e.target.value = '';
@@ -1707,6 +1746,12 @@
       else if (b.hasAttribute('data-hs-undo')) undo(st);
       else if (b.hasAttribute('data-hs-reset')) startOver(st);
       else if (b.hasAttribute('data-hs-tpick')) { if (st.ready && !st.saving && !st.revealed) q(st, '[data-hs-tfile]').click(); }
+      else if (b.hasAttribute('data-hs-ppick')) {
+        if (!st.ready || st.saving || st.revealed) return;
+        // A new page picture reloads the page, which would drop unsaved work.
+        if (st.dirtyToken || st.dirtyPicture) msg(st, 'Press Done or Start over first: a new picture opens the Editor afresh.', 'error');
+        else q(st, '[data-hs-pfile]').click();
+      }
       else if (b.hasAttribute('data-hs-tpage')) { if (st.ready && !st.saving && !st.revealed && st.timg) useTokenPicture(st, null, null); }
       else if (b.hasAttribute('data-hs-press')) press(st, b.getAttribute('data-hs-press'));
       else if (b.hasAttribute('data-hs-tab')) showTab(st, b.getAttribute('data-hs-tab'));

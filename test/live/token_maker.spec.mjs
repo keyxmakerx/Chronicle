@@ -1,5 +1,5 @@
 // token_maker.spec.mjs — a creature token made on the Hero stage from a
-// page's picture: the Editor plate beside Change, the stage opening, the
+// page's picture: the Editor tab that slides up from it, the stage opening, the
 // tray's frames and colours, the Fine-tune drawer (zoom, Square), Done saving
 // the token to the page's token field, the discard question, Calm motion, the
 // Picture tab, and the token's own picture. Stands in for the operator check
@@ -23,9 +23,10 @@ import { person, newCampaign, newPage, done, picture } from './_live.mjs';
 after(done);
 
 let w;
-// The Editor plate opens the Hero stage; the token tray holds the frames and
+// The Editor tab opens the Hero stage; the token tray holds the frames and
 // colours, and its Fine-tune opens the drawer inside the stage.
 async function openStage(page) {
+  await page.locator('.fx-pic').hover();
   await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
 }
@@ -55,24 +56,30 @@ async function givePicture(owner, cid, eid) {
   }, { cid, eid });
 }
 
-test('a page with a picture offers the Editor plate beside Change, and the stage opens with its Fine-tune drawer', async () => {
+test('a page with a picture offers the Editor tab that slides up, and the stage opens with its Fine-tune drawer', async () => {
   // Full motion needs a device that has not asked for less.
   const owner = await person({ tag: 'own', name: 'Mara Vell', context: { reducedMotion: 'no-preference' } });
   const cid = await newCampaign(owner, 'Token Check');
   const eid = await newPage(owner, cid, 'Location', 'Grimgar Ironhide');
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   // Without a picture there is no token button.
-  assert.equal(await owner.page.locator('[data-hero-stage]').count(), 0, 'the Editor plate shows with no picture');
+  assert.equal(await owner.page.locator('[data-hero-stage]').count(), 0, 'the Editor tab shows with no picture');
   assert.deepEqual(await givePicture(owner, cid, eid), [201, 200, 200]);
   w = { owner, cid, eid };
 
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
-  const chips = owner.page.locator('.fx-chips');
+  const chips = owner.page.locator('.fx-pic');
   await chips.waitFor();
-  // textContent, not innerText: the plate shows its word in small capitals.
-  assert.deepEqual((await chips.locator('button').allTextContents()).map((t) => t.trim()), ['Editor', 'Change']);
-  await picture(owner.page, 'token-page-picture-buttons', { check: '#1637', about: 'Page picture with the Editor plate and Change', locator: owner.page.locator('.fx-chips').locator('..'), mask: [] });
+  // textContent, not innerText: the tab shows its word in small capitals.
+  assert.equal((await chips.locator('.fx-edtab').textContent()).trim(), 'Editor');
+  // The page shows only the picture and the tab: the picture changes in the Editor.
+  assert.equal(await chips.locator('[data-pick]').count(), 0, 'a Change chip is still on the picture');
+  // Pointing at the picture slides the tab up onto it.
+  await chips.hover();
+  await owner.page.waitForFunction(() => { const t = document.querySelector('.fx-edtab'), p = document.querySelector('.fx-pic'); return t && p && t.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom + 1; });
+  await picture(owner.page, 'token-page-picture-buttons', { check: '#1637', about: 'Page picture with the Editor tab up', locator: chips, mask: [] });
 
+  await chips.hover();
   await chips.getByRole('button', { name: /^Open the editor for/ }).click();
   await owner.page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   assert.equal(await owner.page.getByText(/could not be loaded/i).count(), 0, 'the stage showed a load error');
@@ -167,7 +174,7 @@ test('frames, colour, shape and zoom change the token; Done saves it to the page
   // The token is on the page's preview, and the page picture is unchanged.
   const text = JSON.stringify((await owner.api(`/campaigns/${cid}/entities/${eid}/preview`)).body);
   assert.match(text, /token|badge/i, 'the preview carries no token');
-  const picOk = await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src');
+  const picOk = await page.locator('.fx-pic .pc-box img').getAttribute('src');
   assert.ok(picOk, 'the page picture is gone');
 
   // A link to the page shows the framed token on the corner of the hover card.
@@ -228,7 +235,7 @@ test('the Picture tab shows the page picture with its cuts, and Done keeps a mov
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   // Media links are signed per page load, so the picture is compared by its path.
-  const src = async () => (await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src')).split('?')[0];
+  const src = async () => (await page.locator('.fx-pic .pc-box img').getAttribute('src')).split('?')[0];
   const before = await src();
   await openStage(page);
   await page.locator('[data-hs-tab="portrait"]').click();
@@ -255,13 +262,14 @@ test('the token can use another picture: Done saves it with the token, the page 
   const { owner, cid, eid } = w;
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
-  const src = async () => (await page.locator('.fx-chips').locator('..').locator('img').getAttribute('src')).split('?')[0];
+  const src = async () => (await page.locator('.fx-pic .pc-box img').getAttribute('src')).split('?')[0];
   const before = await src();
   const fields = () => page.evaluate(async ({ cid, eid }) => (await (await Chronicle.apiFetch(`/campaigns/${cid}/entities/${eid}/fields`)).json()), { cid, eid });
   const pageImage = (await fields()).fields_data.token_source;
   assert.ok(!pageImage, 'the token already had its own picture');
   // Another picture: a part of the screen, saved as a PNG.
   const png = await page.screenshot({ clip: { x: 0, y: 0, width: 160, height: 160 } });
+  await page.locator('.fx-pic').hover();
   await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   await page.locator('[data-hs-tab="token"]').click();
@@ -279,6 +287,7 @@ test('the token can use another picture: Done saves it with the token, the page 
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   assert.equal(await src(), before, 'the page picture changed');
   // Reopening shows the token's own picture and the way back to the page picture.
+  await page.locator('.fx-pic').hover();
   await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   await page.locator('[data-hs-tab="token"]').click();
