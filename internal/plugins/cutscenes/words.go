@@ -158,13 +158,39 @@ func MomentWords(m Moment) string {
 	for _, w := range m.Ways {
 		ways = append(ways, strings.ToLower(kindName(WayKinds, w.Kind)))
 	}
-	if len(ways) > 0 {
+	if m.Roll != nil {
+		s += ", " + who + " rolls " + RollWords(*m.Roll)
+	} else if len(ways) > 0 {
 		s += ", " + who + ": " + strings.Join(ways, " or ")
 	}
 	if m.Note != "" {
 		s += fmt.Sprintf(" (your note: %q)", m.Note)
 	}
 	return s
+}
+
+// RollWords says a moment's roll: "a Might test, medium; each player reads
+// the line for their own tier (11 or less: "…", 12 to 16: "…", 17 or more:
+// "…")". The lines are the Director's own, so a summary meant for players
+// must not call this.
+func RollWords(r Roll) string {
+	s := fmt.Sprintf("a %s test, %s; ", kindName(RollTests, r.Test), r.Difficulty)
+	if r.Picks == PicksParty {
+		s += "the party's best roll picks the line everyone reads"
+	} else {
+		s += "each player reads the line for their own tier"
+	}
+	tiers := []string{"11 or less", "12 to 16", "17 or more"}
+	var lines []string
+	for i, t := range tiers {
+		if l := r.lineFor(i + 1); l != "" {
+			lines = append(lines, fmt.Sprintf("%s: %q", t, l))
+		}
+	}
+	if len(lines) == 0 {
+		return s + " (no lines written)"
+	}
+	return s + " (" + strings.Join(lines, ", ") + ")"
 }
 
 // EndingWords says how the scene closes.

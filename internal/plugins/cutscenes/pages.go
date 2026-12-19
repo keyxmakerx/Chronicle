@@ -204,7 +204,26 @@ func wayChoices() []Kind {
 		{Key: WayWrite, Name: "They write it"},
 		{Key: WayDirector, Name: "You answer it"},
 		{Key: WayWrite + " " + WayDirector, Name: "They write it, or leave it to you"},
+		{Key: WayRoll, Name: "Roll a test"},
 	}
+}
+
+// waysOnChange shows a moment's roll fields only for "Roll a test".
+func waysOnChange() templ.ComponentScript {
+	return inline("cswWays", `(function(s){var r=s.closest('[data-csw-row]');var g=r&&r.querySelector('[data-csw-roll]');if(g){g.hidden=s.value!==`+jsStr(WayRoll)+`;}})(this)`)
+}
+
+// rollOf is a moment's roll for the editor's fields: the one it has, or the
+// default a new roll starts from.
+func rollOf(m Moment) Roll {
+	if m.Roll != nil {
+		r := *m.Roll
+		for len(r.Lines) < RollTiers {
+			r.Lines = append(r.Lines, "")
+		}
+		return r
+	}
+	return Roll{Test: RollTests[0].Key, Difficulty: "medium", Picks: PicksOwn, Lines: make([]string, RollTiers)}
 }
 
 // waysValue is a moment's ways as the editor's select value.
@@ -273,10 +292,27 @@ func pageChoices(pages []PageRef) []pageChoice {
 
 // answerBy says who answered and how, in the panel.
 func answerBy(a Answer) string {
+	if a.Way == WayRoll {
+		return rollRow(a)
+	}
 	if a.Way == WayDirector {
 		return a.Name + " left it to you"
 	}
 	return a.Name + " wrote"
+}
+
+// rollRow says a roll in the panel: "Tyne · 14 · tier 2", with "· natural
+// crit" when the dice alone made it tier 3.
+func rollRow(a Answer) string {
+	total, tier, crit, ok := ParseRollText(a.Text)
+	if !ok {
+		return a.Name + " rolled"
+	}
+	s := a.Name + " · " + strconv.Itoa(total) + " · tier " + strconv.Itoa(tier)
+	if crit {
+		s += " · natural crit"
+	}
+	return s
 }
 
 // Clock is a time on the scene's clock as the panel says it: 0:12, 1:05.

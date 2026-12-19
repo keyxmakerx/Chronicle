@@ -5271,12 +5271,13 @@ func (a *App) RegisterRoutes() {
 	// while the plugin is degraded.
 	cutsceneLive := &cutsceneLivePublisher{}
 	cutscenePresence := &cutscenePresenceAdapter{foundry: foundryPlayerRepo}
+	cutsceneRoll := &cutsceneRoller{} // bound once the roll log exists
 	cutsceneFoundry := &cutsceneFoundryPreview{enabled: func(ctx context.Context, campaignID string) (bool, error) {
 		return addonService.IsEnabledForCampaign(ctx, campaignID, syncapi.SyncAPIAddonSlug)
 	}}
 	cutscenesSvc := cutscenes.NewService(cutscenes.NewRepository(a.DB), &cutsceneMembersAdapter{svc: campaignService},
 		cutscenes.WithPresence(cutscenePresence), cutscenes.WithPublisher(cutsceneLive), cutscenes.WithFoundryPreview(cutsceneFoundry),
-		cutscenes.WithStory(cutsceneStoryAdapter{svc: entityService}))
+		cutscenes.WithStory(cutsceneStoryAdapter{svc: entityService}), cutscenes.WithRoller(cutsceneRoll))
 	var cutsceneSyncHandler *syncapi.CutsceneAPIHandler
 	if a.PluginHealth.IsHealthy(cutscenes.PluginSlug) {
 		cutsceneSyncHandler = syncapi.NewCutsceneAPIHandler(cutsceneSyncAdapter{svc: cutscenesSvc}, campaignService, cutscenes.AddonSlug)
@@ -7687,6 +7688,7 @@ func (a *App) RegisterRoutes() {
 		}
 		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
+		cutsceneRoll.rolls, cutsceneRoll.power = rollsSvc, rollsPower
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
 		// The Table's cards and the Dice tray in the Foundry frame's screens.
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {

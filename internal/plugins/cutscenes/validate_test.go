@@ -50,7 +50,7 @@ func TestNormalize(t *testing.T) {
 		{name: "a question too long", edit: func(s *Scene) { s.Moments = []Moment{{Ask: strings.Repeat("a", MaxAskChars+1)}} }, wantErr: "the most is 200"},
 		{name: "a note too long", edit: func(s *Scene) { s.Moments = []Moment{{Ask: "Q", Note: strings.Repeat("a", MaxNoteChars+1)}} }, wantErr: "note is 501 characters"},
 		{name: "too many moments", edit: func(s *Scene) { s.Moments = make([]Moment, MaxMoments+1) }, wantErr: "at most 6 moments"},
-		{name: "an unknown way refused by name", edit: func(s *Scene) { s.Moments = []Moment{{Ask: "Q", Ways: []Way{{Kind: "roll"}}}} }, wantErr: `the way to answer "roll" is not one of write, director`},
+		{name: "an unknown way refused by name", edit: func(s *Scene) { s.Moments = []Moment{{Ask: "Q", Ways: []Way{{Kind: "shout"}}}} }, wantErr: `the way to answer "shout" is not one of write, director, roll`},
 		{name: "an unknown answerer refused by name", edit: func(s *Scene) { s.Moments = []Moment{{Ask: "Q", To: "ana"}} }, wantErr: `who answers "ana" is not one of each, one`},
 		{name: "unknown background refused", edit: func(s *Scene) { s.Background.Kind = "explode" }, wantErr: `the background "explode" is not one of fall-asleep`},
 		{name: "empty background defaults to falling asleep", edit: func(s *Scene) { s.Background = Background{} }, check: func(t *testing.T, s Scene) {

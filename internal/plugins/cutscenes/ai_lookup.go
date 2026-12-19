@@ -119,7 +119,16 @@ func SceneBlock(s Scene) string {
 			if m.Note != "" {
 				note = ", note: " + aiplug.Quote(m.Note)
 			}
-			fmt.Fprintf(&b, "  - {at: %s, ask: %s, ways: [%s]%s%s}\n", num(m.At), aiplug.Quote(m.Ask), strings.Join(ways, ", "), optField("to", m.To), note)
+			roll := ""
+			if m.Roll != nil {
+				lines := make([]string, RollTiers)
+				for i := range lines {
+					lines[i] = aiplug.Quote(m.Roll.lineFor(i + 1))
+				}
+				roll = fmt.Sprintf(", roll: {test: %s, difficulty: %s, picks: %s, lines: [%s]}", m.Roll.Test, m.Roll.Difficulty, m.Roll.Picks, strings.Join(lines, ", "))
+				ways = nil
+			}
+			fmt.Fprintf(&b, "  - {at: %s, ask: %s%s%s%s%s}\n", num(m.At), aiplug.Quote(m.Ask), waysField(ways), optField("to", m.To), roll, note)
 		}
 	}
 	if s.Ending.Kind == EndingAuto {
@@ -134,6 +143,15 @@ func SceneBlock(s Scene) string {
 		b.WriteString("ending: {kind: tap}\n")
 	}
 	return b.String()
+}
+
+// waysField is a moment's `, ways: [...]`, left out for a roll, whose only
+// way is the roll itself.
+func waysField(ways []string) string {
+	if ways == nil {
+		return ""
+	}
+	return ", ways: [" + strings.Join(ways, ", ") + "]"
 }
 
 // optField is a block's `key: value` for a choice left at its default when
@@ -203,7 +221,10 @@ func writeCatalog(b *strings.Builder) {
 	section("Where words sit (`text[].layout`); left out, the middle", TextLayouts)
 	section("How words arrive (`text[].in`); left out, the style's own", TextArrivals)
 	section("How words leave (`text[].out`); left out, a soft blur upwards", TextLeavings)
-	section("Ways to answer a moment (`moments[].ways`); left out, they write it", WayKinds)
+	section("Ways to answer a moment (`moments[].ways`); left out, they write it. A moment that asks for a roll is written with `roll` below, never `roll` in ways", WayKinds[:2])
+	section("Tests a moment can ask for (`moments[].roll.test`)", RollTests)
+	section("How hard the test is (`moments[].roll.difficulty`); left out, medium", RollDifficulties)
+	section("Who reads a line (`moments[].roll.picks`); left out, each player their own", RollPicks)
 	section("Who answers a moment (`moments[].to`); left out, each person watching", Answerers)
 	section("Endings (`ending.kind`)", EndingKinds)
 	fmt.Fprintf(b, "Players can always close a scene with Esc or a small close mark after 2 seconds. A good scene is short: the background reaches dark, one or two things appear, a line or two of words, all within about %s.\n", Secs(20))

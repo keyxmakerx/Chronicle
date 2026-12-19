@@ -20,7 +20,9 @@ type CutsceneAPIService interface {
 	MemberShowings(ctx context.Context, campaignID, userID string) (items any, total int, err error)
 	// Answer records a player's answer at a moment, sent on their behalf by
 	// the GM client; the service checks they are one of the showing's viewers.
-	Answer(ctx context.Context, campaignID, showingID string, moment int, userID, way, text string) (any, error)
+	// A roll the module made with Draw Steel's own test comes as total and
+	// crit; the service works out the tier. Both are ignored for any other way.
+	Answer(ctx context.Context, campaignID, showingID string, moment int, userID, way, text string, total *int, crit bool) (any, error)
 }
 
 // CutsceneAPIHandler serves the cut scene endpoint the Foundry module's GM
@@ -78,15 +80,21 @@ func (h *CutsceneAPIHandler) Showings(c *echo.Context) error {
 // AnswerBody is what the GM client relays when a player in Foundry answers a
 // moment.
 type AnswerBody struct {
-	User string `json:"user"`
-	Way  string `json:"way"`
-	Text string `json:"text"`
+	User  string `json:"user"`
+	Way   string `json:"way"`
+	Text  string `json:"text"`
+	Total *int   `json:"total"`
+	Crit  bool   `json:"crit"`
 }
 
 // Answer records a Foundry player's answer at a moment.
 // POST /api/v1/campaigns/:id/cutscenes/showings/:shid/moments/:m/answer
-// Body: {"user": "<chronicleUserId>", "way": "write", "text": "..."}
-// Response: {"moment": N, "way": "...", "text": "..."}
+// Body: {"user": "<chronicleUserId>", "way": "write", "text": "..."}, or for a
+// moment that asks for a roll {"user": "...", "way": "roll", "total": 14,
+// "crit": false}, the total the module rolled with Draw Steel's own test.
+// Response: {"moment": N, "way": "...", "text": "..."}; a roll answers
+// {"moment": N, "way": "roll", "total": 14, "tier": 2, "crit": false,
+// "line": "..."}, the line only when each player reads their own.
 func (h *CutsceneAPIHandler) Answer(c *echo.Context) error {
 	if _, err := h.dmUser(c); err != nil {
 		return err
@@ -102,7 +110,7 @@ func (h *CutsceneAPIHandler) Answer(c *echo.Context) error {
 	if body.User == "" {
 		return apperror.NewBadRequest("user is required")
 	}
-	out, err := h.svc.Answer(c.Request().Context(), c.Param("id"), c.Param("shid"), m, body.User, body.Way, body.Text)
+	out, err := h.svc.Answer(c.Request().Context(), c.Param("id"), c.Param("shid"), m, body.User, body.Way, body.Text, body.Total, body.Crit)
 	if err != nil {
 		return err
 	}

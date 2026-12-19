@@ -51,13 +51,15 @@
   }
 
   // whoText is the quiet line under a moment's question: who else is
-  // answering. A moment one person answers is theirs once they start.
-  function whoText(names, one) {
+  // answering. A moment one person answers is theirs once they start; one
+  // that asks for a roll says they are rolling.
+  function whoText(names, one, rolling) {
     if (!names.length) return '';
     if (one) return names[0] + ' is answering this one.';
-    if (names.length === 1) return names[0] + ' is adding to the story\u2026';
+    var doing = rolling ? 'rolling' : 'adding to the story';
+    if (names.length === 1) return names[0] + ' is ' + doing + '\u2026';
     var last = names[names.length - 1];
-    return names.slice(0, -1).join(', ') + ' and ' + last + ' are adding to the story\u2026';
+    return names.slice(0, -1).join(', ') + ' and ' + last + ' are ' + doing + '\u2026';
   }
 
   // List responses are a bare array or {data, total}.
@@ -379,7 +381,8 @@
         var names = Array.from(who.values());
         var m = current.scene && current.scene.moments && current.scene.moments[i];
         var one = !!(m && m.to === 'one');
-        current.run.status(i, whoText(names, one), one);
+        var rolling = !!(m && m.roll);
+        current.run.status(i, whoText(names, one, rolling), one);
       }
 
       function connect() {

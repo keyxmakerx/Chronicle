@@ -251,7 +251,7 @@ templ momentRow(m Moment) {
 		</label>
 		<label class="csw-field">
 			<span class="csw-flabel">How they answer</span>
-			<select class="csw-select" name="mo_ways">
+			<select class="csw-select" name="mo_ways" onchange={ waysOnChange() }>
 				for _, w := range wayChoices() {
 					<option value={ w.Key } selected?={ waysValue(m.Ways) == w.Key }>{ w.Name }</option>
 				}
@@ -265,6 +265,44 @@ templ momentRow(m Moment) {
 				}
 			</select>
 		</label>
+		<div class="csw-roll" data-csw-roll hidden?={ waysValue(m.Ways) != WayRoll }>
+			<label class="csw-field">
+				<span class="csw-flabel">Test</span>
+				<select class="csw-select" name="mo_rtest">
+					for _, k := range RollTests {
+						<option value={ k.Key } selected?={ rollOf(m).Test == k.Key }>{ k.Name }</option>
+					}
+				</select>
+			</label>
+			<label class="csw-field">
+				<span class="csw-flabel">Difficulty</span>
+				<select class="csw-select" name="mo_rdiff">
+					for _, k := range RollDifficulties {
+						<option value={ k.Key } selected?={ rollOf(m).Difficulty == k.Key }>{ k.Name }</option>
+					}
+				</select>
+			</label>
+			<label class="csw-field">
+				<span class="csw-flabel">Who reads a line</span>
+				<select class="csw-select" name="mo_rpicks">
+					for _, k := range RollPicks {
+						<option value={ k.Key } selected?={ rollOf(m).Picks == k.Key }>{ k.Name }</option>
+					}
+				</select>
+			</label>
+			<label class="csw-field csw-say">
+				<span class="csw-flabel">11 or less</span>
+				<input class="csw-line" name="mo_rl1" type="text" maxlength={ strconv.Itoa(MaxRollChars) } value={ rollOf(m).Lines[0] } placeholder="The herd scatters into the storm."/>
+			</label>
+			<label class="csw-field csw-say">
+				<span class="csw-flabel">12 to 16</span>
+				<input class="csw-line" name="mo_rl2" type="text" maxlength={ strconv.Itoa(MaxRollChars) } value={ rollOf(m).Lines[1] } placeholder="You hold, barely. One mount is lost."/>
+			</label>
+			<label class="csw-field csw-say">
+				<span class="csw-flabel">17 or more</span>
+				<input class="csw-line" name="mo_rl3" type="text" maxlength={ strconv.Itoa(MaxRollChars) } value={ rollOf(m).Lines[2] } placeholder="You ride the wall out together."/>
+			</label>
+		</div>
 		<label class="csw-field csw-say csw-note">
 			<span class="csw-flabel">Your note <span class="csw-only">Only you</span></span>
 			<input class="csw-line" name="mo_note" type="text" maxlength={ strconv.Itoa(MaxNoteChars) } value={ m.Note } placeholder="What you hope they say, or what happens next"/>

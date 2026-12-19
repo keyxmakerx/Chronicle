@@ -254,8 +254,13 @@ func (a cutsceneSyncAdapter) MemberShowings(ctx context.Context, campaignID, use
 	return list, len(list), nil
 }
 
-func (a cutsceneSyncAdapter) Answer(ctx context.Context, campaignID, showingID string, moment int, userID, way, text string) (any, error) {
-	return a.svc.Answer(ctx, campaignID, showingID, moment, cutscenes.Viewer{UserID: userID}, cutscenes.AnswerInput{Way: way, Text: text})
+func (a cutsceneSyncAdapter) Answer(ctx context.Context, campaignID, showingID string, moment int, userID, way, text string, total *int, crit bool) (any, error) {
+	in := cutscenes.AnswerInput{Way: way, Text: text}
+	// The GM key may relay a roll Foundry made; no other route can name one.
+	if way == cutscenes.WayRoll && total != nil {
+		in.Reported = &cutscenes.ReportedRoll{Total: *total, Crit: crit}
+	}
+	return a.svc.Answer(ctx, campaignID, showingID, moment, cutscenes.Viewer{UserID: userID}, in)
 }
 
 // cutsceneStoryAdapter implements cutscenes.Story over the entities

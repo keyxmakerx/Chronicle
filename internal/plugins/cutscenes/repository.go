@@ -414,16 +414,20 @@ func answerDecided() error {
 	return apperror.NewConflict("Your Director has already read this answer.")
 }
 
+func rollMade() error {
+	return apperror.NewConflict("You already rolled for this moment.")
+}
+
 func (r *sqlRepository) SaveAnswer(ctx context.Context, campaignID string, a Answer) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("starting answer: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	var id, status string
-	err = tx.QueryRowContext(ctx, `SELECT a.id, a.status FROM cutscene_moment_answers a JOIN cutscene_showings s ON s.id = a.showing_id
+	var id, status, way string
+	err = tx.QueryRowContext(ctx, `SELECT a.id, a.status, a.way FROM cutscene_moment_answers a JOIN cutscene_showings s ON s.id = a.showing_id
 		WHERE s.campaign_id = ? AND a.showing_id = ? AND a.moment = ? AND a.user_id = ? FOR UPDATE`,
-		campaignID, a.ShowingID, a.Moment, a.UserID).Scan(&id, &status)
+		campaignID, a.ShowingID, a.Moment, a.UserID).Scan(&id, &status, &way)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// The showing is read through its campaign, so an id from another
@@ -444,6 +448,10 @@ func (r *sqlRepository) SaveAnswer(ctx context.Context, campaignID string, a Ans
 		return fmt.Errorf("reading answer: %w", err)
 	case status != AnswerWaiting:
 		return answerDecided()
+	case way == WayRoll || a.Way == WayRoll:
+		// A roll is made once; nothing replaces it, so a bad roll can't be
+		// thrown away for a better one.
+		return rollMade()
 	default:
 		if _, err := tx.ExecContext(ctx, "UPDATE cutscene_moment_answers SET way = ?, `text` = ?, created_at = ? WHERE id = ?",
 			a.Way, a.Text, a.CreatedAt.UTC(), id); err != nil {

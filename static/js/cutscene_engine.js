@@ -42,6 +42,12 @@
  * scene shrinks into that point so a player sees where it went; with no
  * point, calm or off motion, or contained, it fades as any close does.
  *
+ * A moment with a roll (moment.roll: test, difficulty, picks) offers one
+ * way, 'roll'. onAnswer(i, {way: 'roll'}) must resolve with what the server
+ * made, {total, tier, crit, line}, which the engine draws in place of the
+ * ways; the engine never rolls anything and never holds the tiers' lines,
+ * only the one the server hands back.
+ *
  * Everything drawn per frame goes to one canvas; soft shapes are drawn small
  * on offscreen canvases and scaled up, so a phone holds the frame rate. The
  * words are DOM text set with textContent only: a scene's words are never
@@ -75,7 +81,10 @@
   var ARRIVAL_KIND = { cut: 'black', fade: 'fade-to-black', 'fall-asleep': 'fall-asleep' };
   // Ways to answer a moment, in the order they are drawn, and who answers.
   // A moment that names no known way is written.
-  var WAYS = ['write', 'director'];
+  var WAYS = ['write', 'director', 'roll'];
+  // The characteristics a roll can test, and how hard.
+  var TESTS = ['might', 'agility', 'reason', 'intuition', 'presence'];
+  var DIFFICULTIES = ['easy', 'medium', 'hard'];
   var TEXT = {
     layouts: ['middle', 'corner'],
     arrivals: ['fade', 'rise', 'settle', 'slide', 'ink', 'stars', 'burn'],
@@ -230,6 +239,16 @@
       if (!ways.length) ways = [{ kind: WAYS[0] }];
       var n = { at: num(m.at, 0, 120, 0), ask: ask, ways: ways };
       if (m.to === 'one') n.to = 'one';
+      // A roll is the moment's only way, and it keeps what to roll but never
+      // the Director's lines for the tiers.
+      var rl = m.roll && typeof m.roll === 'object' ? m.roll : null;
+      if (rl && inList(rl.test, TESTS)) {
+        n.ways = [{ kind: 'roll' }];
+        n.roll = { test: rl.test, difficulty: inList(rl.difficulty, DIFFICULTIES) ? rl.difficulty : 'medium', picks: rl.picks === 'party' ? 'party' : 'own' };
+      } else {
+        n.ways = n.ways.filter(function (w) { return w.kind !== 'roll'; });
+        if (!n.ways.length) n.ways = [{ kind: WAYS[0] }];
+      }
       moments.push(n);
     });
     if (moments.length) out.moments = moments;
@@ -516,6 +535,11 @@
     'button.cs-cut-way:active{transform:scale(.98)}',
     'button.cs-cut-way:focus-visible{outline:2px solid rgba(255,255,255,.85);outline-offset:2px}',
     'button.cs-cut-way:disabled{opacity:.5;cursor:default}',
+    '.cs-cut-way.cs-cut-rolled{flex-basis:13em}',
+    '.cs-cut-way .cs-cut-rbig{font:600 34px/1 var(--font-heading,Georgia),Georgia,"Times New Roman",serif;color:#fff;letter-spacing:.02em}',
+    '.cs-cut-way .cs-cut-rtier{margin-top:6px;font:500 11px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,255,255,.72)}',
+    '.cs-cut-rline{margin:1.1em 0 0;max-width:min(32ch,100%);font:italic 400 22px/1.4 var(--font-heading,Georgia),Georgia,"Times New Roman",serif;letter-spacing:.035em;color:#efe3cf;text-shadow:0 0 18px rgba(200,149,90,.35),0 0 2px rgba(0,0,0,.9);text-align:center;overflow-wrap:break-word;animation:cs-cut-fade .4s ease-out both}',
+    '.cs-cut-still .cs-cut-rline{animation:none}',
     '.cs-cut-body{display:flex;flex-direction:column;align-items:center;width:100%}',
     '.cs-cut-box{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:min(30em,100%);margin:1.4em 0 0}',
     '.cs-cut-box textarea{box-sizing:border-box;width:100%;min-height:88px;padding:10px 12px;border:1px solid rgba(255,255,255,.28);border-radius:10px;background:rgba(18,20,24,.86);color:#fff;font:400 16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;resize:vertical}',
@@ -2854,9 +2878,14 @@
       return at;
     }
 
+    function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
     var WAY_WORDS = {
       write: function () { return [say('write', 'Write it'), say('writeHint', 'in your words')]; },
-      director: function () { return [say('director', 'Leave it to your Director'), say('directorHint', 'they decide')]; }
+      director: function () { return [say('director', 'Leave it to your Director'), say('directorHint', 'they decide')]; },
+      roll: function (i) {
+        var r = moments[i].roll || { test: 'might', difficulty: 'medium' };
+        return [say('roll', 'Roll') + ' ' + cap(r.test), cap(r.difficulty) + ' ' + say('test', 'test')];
+      }
     };
 
     function btn(cls, text) {
@@ -2883,7 +2912,7 @@
       list.className = 'cs-cut-ways';
       moments[i].ways.forEach(function (w) {
         var li = doc.createElement('li');
-        var label = (WAY_WORDS[w.kind] || WAY_WORDS.write)();
+        var label = (WAY_WORDS[w.kind] || WAY_WORDS.write)(i);
         var item = li;
         if (onAnswer) {
           li.style.display = 'contents';
@@ -2952,16 +2981,57 @@
       if (button.className === 'cs-cut-go') button.textContent = say('sending', 'Sending…');
       var p;
       try { p = Promise.resolve(onAnswer(i, { way: ans.way, text: ans.text })); } catch (e) { p = Promise.reject(e); }
-      p.then(function () {
-        sent[i] = { way: ans.way, text: ans.text };
-        if (held === i && !done) { showSent(i); if (!boxed) focusFirst(); }
-      }, function (e) {
+      function fail(e) {
         if (done || held !== i) return;
         button.disabled = false;
         if (button.className === 'cs-cut-go') button.textContent = was;
         if (errEl) { errEl.textContent = failure(e); return; }
         statusEl.textContent = failure(e);
-      });
+      }
+      p.then(function (res) {
+        // A roll is only ever what the server made; an answer without it is
+        // no roll, and can be pressed again.
+        var made = ans.way === 'roll' ? rollOf(res) : null;
+        if (ans.way === 'roll' && !made) { fail(new Error('no roll came back')); return; }
+        sent[i] = made || { way: ans.way, text: ans.text };
+        if (held === i && !done) { showSent(i); if (!boxed) focusFirst(); }
+      }, fail);
+    }
+
+    // rollOf reads the server's roll, or null when it is not one.
+    function rollOf(r) {
+      if (!r || typeof r !== 'object' || typeof r.total !== 'number' || !isFinite(r.total) || !(r.tier >= 1 && r.tier <= 3)) return null;
+      return { way: 'roll', text: '', total: Math.round(r.total), tier: Math.round(r.tier), crit: !!r.crit, line: typeof r.line === 'string' ? r.line.slice(0, 200) : '' };
+    }
+
+    // showRolled is a roll as it fell: the total big, its tier, which test it
+    // was, and the line the tier reads when the server sent one. It cannot be
+    // rolled again.
+    function showRolled(i) {
+      var a = sent[i], r = moments[i].roll || { test: 'might', difficulty: 'medium' };
+      var list = doc.createElement('ul');
+      list.className = 'cs-cut-ways';
+      var li = doc.createElement('li');
+      li.className = 'cs-cut-way cs-cut-rolled';
+      var big = doc.createElement('span');
+      big.className = 'cs-cut-rbig';
+      big.textContent = String(a.total);
+      var tier = doc.createElement('span');
+      tier.className = 'cs-cut-rtier';
+      tier.textContent = say('tier', 'Tier') + ' ' + a.tier;
+      var what = doc.createElement('span');
+      what.textContent = cap(r.test) + ' ' + say('test', 'test') + ', ' + r.difficulty + (a.crit ? ', ' + say('crit', 'natural crit') : '');
+      li.appendChild(big);
+      li.appendChild(tier);
+      li.appendChild(what);
+      list.appendChild(li);
+      bodyEl.appendChild(list);
+      if (a.line) {
+        var line = doc.createElement('p');
+        line.className = 'cs-cut-rline';
+        line.textContent = a.line;
+        bodyEl.appendChild(line);
+      }
     }
 
     // showSent is the answer as it went, and that the Director reads it
@@ -2969,6 +3039,7 @@
     function showSent(i) {
       clear(bodyEl);
       var a = sent[i];
+      if (a.way === 'roll') { showRolled(i); return; }
       if (a.way === 'write' && a.text) {
         var said = doc.createElement('p');
         said.className = 'cs-cut-said';
@@ -3050,7 +3121,9 @@
       el.insertBefore(askEl, xBtn);
       if (goBtn && !boxed) goBtn.focus({ preventScroll: true });
       else if (!boxed) focusFirst();
-      try { onMoment(i, { at: m.at, ask: m.ask, ways: m.ways.slice(), to: m.to || 'each' }); } catch (e) { /* the caller's problem */ }
+      var asked = { at: m.at, ask: m.ask, ways: m.ways.slice(), to: m.to || 'each' };
+      if (m.roll) asked.roll = { test: m.roll.test, difficulty: m.roll.difficulty, picks: m.roll.picks };
+      try { onMoment(i, asked); } catch (e) { /* the caller's problem */ }
     }
 
     // goFrom lets moment i go: the question leaves and the clock runs on.
@@ -3240,6 +3313,11 @@
       },
       answered: function (i, ans) {
         if (done || i < 0 || i >= moments.length || !ans || typeof ans !== 'object') return;
+        if (ans.way === 'roll') {
+          var made = rollOf(ans);
+          if (made && moments[i].roll) { sent[i] = made; if (held === i && bodyEl && !leaveTimer) showSent(i); }
+          return;
+        }
         var way = ans.way === 'director' ? 'director' : 'write';
         sent[i] = { way: way, text: way === 'write' ? String(ans.text || '').slice(0, 280) : '' };
         if (held === i && bodyEl && !leaveTimer) showSent(i);

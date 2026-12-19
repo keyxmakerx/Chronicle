@@ -49,6 +49,12 @@ test('whoText says who else is answering', () => {
   assert.equal(whoText(['Ana'], true), 'Ana is answering this one.');
 });
 
+test('whoText says they are rolling at a moment that asks for a roll', () => {
+  assert.equal(whoText(['Tyne'], false, true), 'Tyne is rolling\u2026');
+  assert.equal(whoText(['Tyne', 'Orrin'], false, true), 'Tyne and Orrin are rolling\u2026');
+  assert.equal(whoText([], false, true), '');
+});
+
 test('centreOf is the middle of a box, and nothing for a hidden one', () => {
   assert.deepEqual(centreOf({ left: 100, top: 10, width: 40, height: 40 }), { x: 120, y: 30 });
   assert.equal(centreOf({ left: 0, top: 0, width: 0, height: 0 }), null);

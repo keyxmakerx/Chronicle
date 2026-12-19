@@ -2,6 +2,7 @@ package cutscenes
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -110,6 +111,9 @@ func (s *service) Answer(ctx context.Context, campaignID, showingID string, mome
 			return nil, err
 		}
 	}
+	if in.Way == WayRoll {
+		return s.answerRoll(ctx, campaignID, sh, name, moment, v, in)
+	}
 	if m.To == ToOne {
 		// One person answers this moment: whoever answers first.
 		answers, err := s.repo.ListAnswers(ctx, campaignID, sh.ID, "")
@@ -131,6 +135,71 @@ func (s *service) Answer(ctx context.Context, campaignID, showingID string, mome
 		s.pub.Answered(campaignID, playerShowing(*sh), a)
 	}
 	return &MyAnswer{Moment: moment, Way: a.Way, Text: a.Text}, nil
+}
+
+// answerRoll is a viewer's answer at a moment that asks for a roll. The
+// server makes the roll, from the viewer's own hero through Roller, or takes
+// the total the Foundry module rolled when the GM key relays it; a browser
+// can't name a number. A viewer rolls once per moment: pressing again gives
+// back the roll already made, so a bad roll can't be thrown away.
+func (s *service) answerRoll(ctx context.Context, campaignID string, sh *Showing, name string, moment int, v Viewer, in AnswerInput) (*MyAnswer, error) {
+	m := sh.Scene.Moments[moment]
+	if m.Roll == nil {
+		return nil, apperror.NewBadRequest("this moment can't be answered that way")
+	}
+	defer s.locks.lock(sh.ID, moment, v.UserID)()
+	prior, err := s.repo.ListAnswers(ctx, campaignID, sh.ID, v.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range prior {
+		if a.Moment == moment && a.Way == WayRoll {
+			if mine, ok := myRollAnswer(m, a); ok {
+				return &mine, nil
+			}
+		}
+	}
+	if m.To == ToOne {
+		// One person answers this moment: whoever answers first.
+		all, err := s.repo.ListAnswers(ctx, campaignID, sh.ID, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range all {
+			if a.Moment == moment && a.UserID != v.UserID {
+				return nil, apperror.NewConflict("Someone else is already answering this one.")
+			}
+		}
+	}
+	var total int
+	var crit bool
+	switch {
+	case in.Reported != nil:
+		if in.Reported.Total < -maxReportedTotal || in.Reported.Total > maxReportedTotal {
+			return nil, apperror.NewBadRequest("that isn't a total a test can make")
+		}
+		total, crit = in.Reported.Total, in.Reported.Crit
+	case s.roller == nil:
+		return nil, apperror.NewConflict("Rolling isn't available in this campaign right now.")
+	default:
+		v.Name = name
+		r, err := s.roller.RollTest(ctx, campaignID, v, m.Roll.Test, rollLabel(m, sh.Scene.Name))
+		if err != nil {
+			return nil, err
+		}
+		total, crit = r.Total, r.Natural >= CritFrom
+	}
+	tier := TierOf(total, crit)
+	a := Answer{ID: uuid.NewString(), ShowingID: sh.ID, Moment: moment, UserID: v.UserID, Name: name, Way: WayRoll, Text: RollText(total, tier, crit),
+		Status: AnswerWaiting, CreatedAt: s.now().UTC().Truncate(time.Second)}
+	if err := s.repo.SaveAnswer(ctx, campaignID, a); err != nil {
+		return nil, err
+	}
+	if s.pub != nil {
+		s.pub.Answered(campaignID, playerShowing(*sh), a)
+	}
+	mine, _ := myRollAnswer(m, a)
+	return &mine, nil
 }
 
 func (s *service) LiveMoments(ctx context.Context, campaignID, sceneID string, v Viewer) ([]LiveMoment, error) {
@@ -225,6 +294,9 @@ func (s *service) Resolve(ctx context.Context, campaignID, showingID, answerID s
 	if err != nil {
 		return nil, err
 	}
+	if a.Way == WayRoll {
+		return nil, apperror.NewBadRequest("a roll has nothing to add to the story; it picks a line when you go on")
+	}
 	if a.Status != AnswerWaiting {
 		return nil, apperror.NewConflict("This answer was already decided.")
 	}
@@ -316,6 +388,13 @@ func (s *service) Go(ctx context.Context, campaignID, showingID string, moment i
 			lines = append(lines, ShownLine{Line: a.Line, From: names[a.UserID]})
 		}
 	}
+	// When the party's best roll picks the line, going on shows that one
+	// line, from whoever rolled it; with no rolls yet there is none.
+	if r := sh.Scene.Moments[moment].Roll; r != nil && r.Picks == PicksParty {
+		if best, total, tier, ok := bestRoll(answers, moment); ok && r.lineFor(tier) != "" {
+			lines = append(lines, ShownLine{Line: r.lineFor(tier), From: fmt.Sprintf("%s rolled %d", names[best.UserID], total)})
+		}
+	}
 	if s.pub != nil {
 		s.pub.Go(campaignID, playerShowing(*sh), moment, lines)
 	}
@@ -335,6 +414,12 @@ func (s *service) myAnswers(ctx context.Context, campaignID string, sh *Showing,
 	}
 	var out []MyAnswer
 	for _, a := range list {
+		if a.Way == WayRoll && a.Moment >= 0 && a.Moment < len(sh.Scene.Moments) {
+			if mine, ok := myRollAnswer(sh.Scene.Moments[a.Moment], a); ok {
+				out = append(out, mine)
+				continue
+			}
+		}
 		out = append(out, MyAnswer{Moment: a.Moment, Way: a.Way, Text: a.Text})
 	}
 	return out
