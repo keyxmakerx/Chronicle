@@ -271,6 +271,10 @@ func TestBuildBookBlock(t *testing.T) {
 		{"last band with max", bookBlockYAML{Type: "roll", Dice: "2d10", Bands: []band{{Max: max(11), Label: "a"}}}, "last band"},
 		{"middle band without max", bookBlockYAML{Type: "roll", Dice: "2d10", Bands: []band{{Label: "a"}, {Label: "b"}}}, "needs max"},
 		{"cards without items", bookBlockYAML{Type: "cards"}, "needs items"},
+		{"flaps item with an entry and no title or text", bookBlockYAML{Type: "flaps", Items: []bookItemYAML{{Entry: "rules-glossary/edge"}}}, ""},
+		{"cards item with an entry and no title", bookBlockYAML{Type: "cards", Items: []bookItemYAML{{Entry: "rules-glossary/edge"}}}, ""},
+		{"flaps item with neither title nor entry", bookBlockYAML{Type: "flaps", Items: []bookItemYAML{{Text: "x"}}}, "needs a title or an entry"},
+		{"flaps entry must be category/slug", bookBlockYAML{Type: "flaps", Items: []bookItemYAML{{Title: "x", Entry: "edge"}}}, "entry must be"},
 		{"example without steps", bookBlockYAML{Type: "example"}, "needs steps"},
 		{"creature without name", bookBlockYAML{Type: "creature"}, "needs name"},
 		{"too long", bookBlockYAML{Text: strings.Repeat("x", maxBookString+1)}, "longer"},
@@ -417,11 +421,12 @@ func TestBuildBookBlock_Links(t *testing.T) {
 		{"no chapter", "type: links\nitems:\n  - {title: Combat}\n", "needs chapter"},
 		{"bad chapter", "type: links\nitems:\n  - {title: Combat, chapter: ../x}\n", "needs chapter"},
 		{"no title", "type: links\nitems:\n  - {chapter: combat}\n", "needs a title"},
-		// A card may name the rules entry it describes; nothing else may.
+		// A card or flap may name the rules entry it describes.
 		{"card tied to an entry", "type: cards\nitems:\n  - {title: Human, entry: ancestries/human}\n", ""},
 		{"entry without a slug", "type: cards\nitems:\n  - {title: Human, entry: ancestries}\n", "entry must be"},
 		{"entry climbing out", "type: cards\nitems:\n  - {title: Human, entry: ../human}\n", "entry must be"},
-		{"entry on a flap", "type: flaps\nitems:\n  - {title: Human, entry: ancestries/human}\n", "entry must be"},
+		{"entry on a flap", "type: flaps\nitems:\n  - {title: Human, entry: ancestries/human}\n", ""},
+		{"flap entry alone", "type: flaps\nitems:\n  - {entry: rules-glossary/edge}\n", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

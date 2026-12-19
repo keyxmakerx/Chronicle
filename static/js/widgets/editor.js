@@ -313,7 +313,7 @@
       // editor events to detect the @ trigger and manage the popup lifecycle.
       var mentionExt = null;
       if (canEdit && campaignId && Chronicle.MentionExtension) {
-        mentionExt = Chronicle.MentionExtension({ campaignId: campaignId, hostOpen: hostOpen });
+        mentionExt = Chronicle.MentionExtension({ campaignId: campaignId, systemId: config.systemId || '', hostOpen: hostOpen });
         mentionExt.onCreate(editor);
         // Set the ref so the editorProps.handleKeyDown closure can access it.
         mentionExtRef.current = mentionExt;

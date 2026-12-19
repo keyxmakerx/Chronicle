@@ -1665,6 +1665,10 @@ GET	/campaigns/:id/systems/:mod/book/export	session	systems.(*SystemHandler).Boo
 GET	/campaigns/:id/systems/:mod/book/files/:name	session	systems.(*SystemHandler).BookFileAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
 GET	/campaigns/:id/systems/:mod/book/find	session	systems.(*SystemHandler).BookFindAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
 GET	/campaigns/:id/systems/:mod/book/index/:cat	session	systems.(*SystemHandler).BookIndexAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
+GET	/campaigns/:id/systems/:mod/book/library	session	systems.(*SystemHandler).BookLibraryAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
+GET	/campaigns/:id/systems/:mod/book/library/:cat/:slug	session	systems.(*SystemHandler).BookLibraryEntryAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
+GET	/campaigns/:id/systems/:mod/book/library/:cat/:slug/preview	session	systems.(*SystemHandler).BookLibraryPreviewAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
+GET	/campaigns/:id/systems/:mod/book/library/find	session	systems.(*SystemHandler).BookLibraryFindAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
 GET	/campaigns/:id/systems/:mod/book/source	session	systems.(*SystemHandler).BookSourceAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
 GET	/campaigns/:id/systems/:mod/browse	session	systems.(*SystemHandler).Browse	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
 GET	/campaigns/:id/systems/:mod/data/:file	public-capable	systems.(*SystemHandler).SystemDataAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > systems.requireSystemAddon > plugins/campaigns.RequireViewAccess

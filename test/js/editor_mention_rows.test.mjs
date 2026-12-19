@@ -26,7 +26,7 @@ const TIPTAP_JS = readFileSync(join(root, 'static/vendor/tiptap-bundle.min.js'),
 
 const page = (id, name, kind, more = {}) => ({ id, name, url: '/campaigns/c1/entities/' + id, type_name: kind, type_icon: 'fa-user', type_color: '#336699', ...more });
 
-async function open(t, { results = [], scenes = [], hostOpen = false, viewport = { width: 1280, height: 720 }, style = '', icons = '', colour = '' } = {}) {
+async function open(t, { results = [], scenes = [], hostOpen = false, rules = null, viewport = { width: 1280, height: 720 }, style = '', icons = '', colour = '' } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const ctx = await browser.newContext({ viewport });
@@ -36,6 +36,7 @@ async function open(t, { results = [], scenes = [], hostOpen = false, viewport =
   t.after(() => assert.deepEqual(errors, []));
   await ctx.route('**/*', (r) => {
     const u = new URL(r.request().url());
+    if (u.pathname.endsWith('/book/library/find')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: rules }) });
     if (u.pathname.endsWith('/entities/search')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ results }) });
     // The site's own icon rules, and the attributes a campaign's choices put on <html>.
     const attrs = (icons ? ' data-cz-icons="' + icons + '"' : '') + (colour ? ' data-cz-icon-colour="' + colour + '"' : '');
@@ -52,8 +53,8 @@ async function open(t, { results = [], scenes = [], hostOpen = false, viewport =
   }, scenes);
   await p.addScriptTag({ content: THEME_JS });
   await p.addScriptTag({ content: MENTION_JS });
-  await p.evaluate((hostOpen) => {
-    const ext = window.Chronicle.MentionExtension({ campaignId: 'c1', hostOpen });
+  await p.evaluate(({ hostOpen, systemId }) => {
+    const ext = window.Chronicle.MentionExtension({ campaignId: 'c1', systemId, hostOpen });
     window.ed = new window.TipTap.Editor({
       element: document.getElementById('ed'),
       extensions: [window.TipTap.StarterKit.configure({ link: false }), window.Chronicle.MentionLink.configure({ openOnClick: false })],
@@ -63,7 +64,7 @@ async function open(t, { results = [], scenes = [], hostOpen = false, viewport =
     });
     ext.onCreate(window.ed);
     window.ed.on('update', () => ext.onUpdate(window.ed));
-  }, hostOpen);
+  }, { hostOpen, systemId: rules ? 'ds' : '' });
   await p.click('#ed .ProseMirror');
   await p.keyboard.type('See @Tho');
   await p.waitForSelector('.mention-popup__item');
@@ -250,4 +251,30 @@ test('in a window too short for a full list either way, the list takes the large
   const at = await placed(p);
   assert.ok(at.top >= 0 && at.bottom <= at.vh, 'no part of the list is outside the window: ' + JSON.stringify(at));
   assert.ok(at.bottom - at.top >= 96, 'and it keeps a usable height');
+});
+
+const rule = (slug, name, more = {}) => ({ cat: 'condition', slug, name, type_name: 'Condition', url: '/campaigns/c1/systems/ds#library__condition__' + slug, preview: '/campaigns/c1/systems/ds/book/library/condition/' + slug + '/preview', same: '/campaigns/c1/systems/ds/rules-glossary/' + slug, ...more });
+
+test('the game system\'s rules follow the pages, in the same row look with their kind where a page shows its type', { skip }, async (t) => {
+  const own = page('e9', 'Thorne', 'Character');
+  const dup = page('s1', 'Thorn Rule', 'Draw Steel · rules-glossary', { url: '/campaigns/c1/systems/ds/rules-glossary/thorn' });
+  const p = await open(t, { results: [own, dup], scenes: [{ kind: 'scene', name: 'Thorn Hall', folder: 'Maps' }], rules: [rule('thorn', 'Thorn Rule')] });
+  const r = await rows(p);
+  assert.deepEqual(r.map((x) => [x.name, x.kind]), [['Thorne', 'Character'], ['Thorn Rule', 'Condition'], ['Thorn Hall', 'Maps']],
+    'pages, then rules, then scenes; the glossary page the rule stands in for is dropped');
+  assert.equal(r[1].inset, 12);
+  assert.equal(r[1].kindRight, 12);
+  assert.ok(r[1].nameLeads && r[1].kindEnds, r[1].html);
+});
+
+test('picking a rule links the Rules page and its hover card, and carries no page id', { skip }, async (t) => {
+  const p = await open(t, { results: [], rules: [rule('thorn', 'Thorn Rule')] });
+  await p.click('.mention-popup__item');
+  const a = await p.$eval('#ed a', (el) => ({ href: el.getAttribute('href'), preview: el.getAttribute('data-entity-preview'), mention: el.getAttribute('data-mention-id'), text: el.textContent }));
+  assert.deepEqual(a, { href: '/campaigns/c1/systems/ds#library__condition__thorn', preview: '/campaigns/c1/systems/ds/book/library/condition/thorn/preview', mention: null, text: 'Thorn Rule' });
+});
+
+test('a failing rules search leaves the pages listed', { skip }, async (t) => {
+  const p = await open(t, { results: [page('e2', 'Thorne', 'Character')], rules: null });
+  assert.deepEqual((await rows(p)).map((x) => x.name), ['Thorne']);
 });

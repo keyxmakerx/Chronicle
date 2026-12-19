@@ -23,7 +23,10 @@ func (h *SystemHandler) bookKinds(c *echo.Context, director bool) (BookKindList,
 }
 
 // forReader rewrites a filtered book for the reader asking (book_reading.go).
-func (h *SystemHandler) forReader(c *echo.Context, b *Book, m *SystemManifest, director bool) (*Book, error) {
+func (h *SystemHandler) forReader(c *echo.Context, b *Book, sysDir string, m *SystemManifest, director bool) (*Book, error) {
+	// Filled first, so a campaign's rewritten entry still replaces the
+	// package's text below.
+	fillBookEntries(b, sysDir, m, director)
 	kinds, campaignName := h.bookKinds(c, director)
 	if kinds == nil {
 		return b, nil

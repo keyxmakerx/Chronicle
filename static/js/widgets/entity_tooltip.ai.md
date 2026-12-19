@@ -29,4 +29,4 @@ the page's token picture (the `token_image` field, a media id a game system
 declares on its creature type; only when the viewer may see that field). With
 both pictures the card shows the art with the token on its corner; with one,
 that one is the picture. The token field is never listed among the facts. Previews are LRU-cached
-(100). A failed fetch (a deleted or hidden page) closes the card quietly.
+(100). An optional `link_label` names the card's link (a rule's card says "Open in Rules"; the default is "Open page"). A failed fetch (a deleted or hidden page) closes the card quietly.

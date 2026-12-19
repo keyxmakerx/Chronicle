@@ -56,7 +56,7 @@
       badge: data.image_path && data.token_path ? data.token_path : '',
       facts: (data.attributes || []).map(function (a) { return [a.label, a.value]; }),
       text: data.entry_excerpt || '',
-      link: href && href !== '#' ? { href: href, label: 'Open page' } : null,
+      link: href && href !== '#' ? { href: href, label: data.link_label || 'Open page' } : null,
       peek: peek || ''
     };
   }

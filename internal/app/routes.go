@@ -4569,8 +4569,7 @@ func (a *App) RegisterRoutes() {
 	// calendar_editor.js self-gates on data-can-edit="true" and opens
 	// calendar_event_drawer.js and calendar_weather_sheet.js (both loaded
 	// first; the drawer's repeat logic is calendar_rule.js, loaded before it);
-	// calendar_open.js opens the Calendars page's cards. rulebook.js and
-	// rulebook_editor.js mount on their data-widget pages. Every script
+	// calendar_open.js opens the Calendars page's cards. Every script
 	// no-ops when its mount is absent.
 	pluginBodyScripts := []string{
 		"/static/plugins/" + entities.PluginSlug + "/js/characters.js",
@@ -4583,8 +4582,6 @@ func (a *App) RegisterRoutes() {
 		"/static/js/widgets/calendar_weather_sheet.js",
 		"/static/js/widgets/calendar_editor.js",
 		"/static/js/calendar_open.js",
-		"/static/js/widgets/rulebook.js",
-		"/static/js/widgets/rulebook_editor.js",
 		// Mounts on the availability page's data-availability-root; it needs
 		// Chronicle.apiFetch, so it has to run after boot.js.
 		"/static/js/availability.js",
@@ -8253,6 +8250,10 @@ func (a *App) RegisterRoutes() {
 // /static/js/widgets/ rather than in a plugin: each loads on the first page
 // that mounts it (ADR-063). Helpers come first, the registering script last.
 var coreWidgets = []PluginWidget{
+	// The page editor draws its preview with the book's own renderer
+	// (window.ChronicleRulebook), so the book's script comes first.
+	{Name: "rulebook", Scripts: []string{"/static/js/widgets/rulebook.js"}},
+	{Name: "rulebook-editor", Scripts: []string{"/static/js/widgets/rulebook.js", "/static/js/widgets/rulebook_editor.js"}},
 	{Name: "campaign-leave", Scripts: []string{"/static/js/widgets/campaign_leave.js"}},
 	{Name: "account-campaign", Scripts: []string{"/static/js/widgets/account_campaign.js"}},
 	{Name: "invitation-time", Scripts: []string{"/static/js/widgets/invitation_time.js"}},
