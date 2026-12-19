@@ -117,7 +117,7 @@ function withCanvasStub(fn) {
 }
 
 test('iso3ModelJob: building in small steps gives the same pixels as in one go', () => {
-  const cases = [['forest', 3], ['mountain', 1], ['water', 2], ['town', 4]];
+  const cases = [['forest', 3], ['mountain', 1], ['water', 2], ['town', 4], ['hills', 16]];
   for (const [t, v] of cases) {
     const whole = withCanvasStub((made) => {
       HA.iso3Model(t, v, 0.5)({ bl: false, br: true });
@@ -155,5 +155,36 @@ test('iso3: a tile with water carries a water-info canvas the size of its pictur
     assert.equal(HA.iso3('water', 0, {}, 0.5).water.width, HA.iso3('water', 0, {}, 0.5).canvas.width);
     assert.equal(HA.iso3('forest', 0, {}, 0.5).water, null, 'a forest has no water');
     assert.equal(HA.iso3('swamp', 0, {}, 0.5).water, null, 'swamp water stays still');
+    for (const [t, v] of [['forest', 16], ['hills', 16], ['waste', 15], ['cavern', 16]]) {
+      assert.ok(HA.iso3(t, v, {}, 0.5).water, t + v + ': magic rides the same info');
+    }
   });
+});
+
+// The codes in the info's blue, read the way the shader reads them.
+function infoCodes(t, v) {
+  return withCanvasStub((made) => {
+    HA.iso3(t, v, {}, 0.6);
+    const codes = new Set();
+    // The info is the second picture put: the first is the tile itself.
+    const imgs = made.filter((cv) => cv.img).map((cv) => cv.img.data);
+    const d = imgs[1];
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3]) codes.add(d[i + 2] / 23);
+    return codes;
+  });
+}
+
+test('iso3: the info carries water as codes 0-5 and magic from 6, 23 apart in its blue', () => {
+  const water = infoCodes('coast', 7);
+  assert.ok(water.size > 0);
+  for (const c of water) assert.ok(Number.isInteger(c) && c >= 0 && c <= 5, 'water code ' + c);
+  assert.ok(water.has(2), 'a lagoon is clear water');
+  const magic = { forest: [16, 6], hills: [16, 7], waste: [15, 9], cavern: [16, 10] };
+  for (const [t, [v, code]] of Object.entries(magic)) {
+    const codes = infoCodes(t, v);
+    assert.ok(codes.has(code), t + v + ' has magic code ' + code + ': ' + [...codes]);
+    for (const c of codes) assert.ok(Number.isInteger(c) && c >= 6 && c <= 10, t + v + ': ' + c);
+  }
+  const runes = infoCodes('hills', 16);
+  assert.ok(runes.has(8), 'the rune circle breathes in its middle');
 });

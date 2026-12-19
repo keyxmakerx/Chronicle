@@ -793,7 +793,9 @@
   // Water on a Realistic map is repainted every frame by one WebGL canvas laid
   // over the art (the shader and the water info it reads are in
   // map_hex_art.js). Like the sand it eases to still and stops drawing when
-  // nobody is looking.
+  // nobody is looking. The overlay also carries magic (glowing runes, motes,
+  // fireflies): a tile with magic brings water info too, so everything below
+  // that says water holds for it.
 
   var WATER_IDLE_MS = 8000;     // with no input this long the water eases to still
   var WATER_EASE_MS = 650;      // the water starts and settles over about this long, so it is still in about two seconds
@@ -1246,7 +1248,7 @@
     var artFull = true, artDirty = {}, artRaf = 0, artKick = 0;
     var artPass = null, artPassTimer = 0, artAgain = false, artBack = null;   // the whole-canvas redraw under way, and its spare canvas
     // The water info (see map_hex_art.js) is drawn beside the art, tile for tile, on canvases that swap when the art's do.
-    var infoCv = null, infoBack = null, waterWet = false;   // waterWet: some tile on the visible art has water
+    var infoCv = null, infoBack = null, waterWet = false;   // waterWet: some tile on the visible art has water or magic
     var waterOv = null, waterOff = false, waterShown = false;   // the WebGL overlay; waterOff once WebGL is missing or has failed
     var waterRaf = 0, waterLast = 0, waterT = 0, waterSpeed = 0, waterInput = 0, waterLeft = false;
     var passMs = 0;           // time the last whole-canvas redraw took to draw
