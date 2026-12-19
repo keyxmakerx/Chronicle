@@ -165,6 +165,10 @@ type NightEntryService interface {
 	// Tonight returns the night the Journal should offer to start an entry
 	// for, or nil when v has none to offer.
 	Tonight(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) (*NightTonight, error)
+	// TonightLog returns tonight's night and the lines v may read on it for
+	// the players' screen's Tonight card, or nil when v has no night tonight.
+	// Unlike Tonight it keeps answering after v has an entry.
+	TonightLog(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) (*TonightLog, error)
 	// FollowNight keeps entries with a night that moved: the entries of
 	// from become those of to, and their auto titles are rewritten.
 	FollowNight(ctx context.Context, campaignID string, from, to NightRef) error
@@ -315,6 +319,29 @@ func (s *nightEntryService) StartEntry(ctx context.Context, sess *Session, date 
 const tonightWindow = 12 * time.Hour
 
 func (s *nightEntryService) Tonight(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) (*NightTonight, error) {
+	return s.tonightNight(ctx, campaignID, v, now, true)
+}
+
+// tonightNight finds the night that counts as tonight for v. The Journal's
+// line skips a night v already has an entry for (there is nothing left to
+// offer); the Tonight card keeps showing the night after v has written, so it
+// asks with skipOwnEntry false and both read the same clock rule.
+func (s *nightEntryService) tonightNight(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time, skipOwnEntry bool) (*NightTonight, error) {
+	n, err := s.tonightSession(ctx, campaignID, v, now, skipOwnEntry)
+	if err != nil || n == nil {
+		return nil, err
+	}
+	return &NightTonight{SessionID: n.sess.ID, Date: n.date, Name: n.sess.Name, Time: strPtrVal(n.sess.ScheduledTime)}, nil
+}
+
+// tonightCandidate is one night that may count as tonight.
+type tonightCandidate struct {
+	sess  Session
+	date  string
+	start time.Time
+}
+
+func (s *nightEntryService) tonightSession(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time, skipOwnEntry bool) (*tonightCandidate, error) {
 	if !getsEntries(v) {
 		return nil, nil
 	}
@@ -329,12 +356,7 @@ func (s *nightEntryService) Tonight(ctx context.Context, campaignID string, v pe
 	if err != nil {
 		return nil, err
 	}
-	type night struct {
-		sess  Session
-		date  string
-		start time.Time
-	}
-	var started, ahead []night
+	var started, ahead []tonightCandidate
 	for _, sess := range append(planned, played...) {
 		for _, d := range occurrenceDates(sess, from, to) {
 			start, ok := nightStart(d, strPtrVal(sess.ScheduledTime), strPtrVal(sess.ScheduledTZ))
@@ -343,9 +365,9 @@ func (s *nightEntryService) Tonight(ctx context.Context, campaignID string, v pe
 			}
 			switch {
 			case !now.Before(start) && now.Sub(start) < tonightWindow:
-				started = append(started, night{sess, d, start})
+				started = append(started, tonightCandidate{sess, d, start})
 			case now.Before(start) && start.In(zoneOf(strPtrVal(sess.ScheduledTZ))).Format("2006-01-02") == now.In(zoneOf(strPtrVal(sess.ScheduledTZ))).Format("2006-01-02"):
-				ahead = append(ahead, night{sess, d, start})
+				ahead = append(ahead, tonightCandidate{sess, d, start})
 			}
 		}
 	}
@@ -353,18 +375,54 @@ func (s *nightEntryService) Tonight(ctx context.Context, campaignID string, v pe
 	sort.SliceStable(started, func(i, j int) bool { return started[i].start.After(started[j].start) })
 	sort.SliceStable(ahead, func(i, j int) bool { return ahead[i].start.Before(ahead[j].start) })
 	for _, n := range append(started, ahead...) {
-		rows, err := s.entries.ListNightEntries(ctx, n.sess.ID, n.date)
-		if err != nil {
-			return nil, err
+		if skipOwnEntry {
+			rows, err := s.entries.ListNightEntries(ctx, n.sess.ID, n.date)
+			if err != nil {
+				return nil, err
+			}
+			if id, err := s.ownEntry(ctx, n.sess.CampaignID, v, rows); err != nil {
+				return nil, err
+			} else if id != "" {
+				continue
+			}
 		}
-		if id, err := s.ownEntry(ctx, n.sess.CampaignID, v, rows); err != nil {
-			return nil, err
-		} else if id != "" {
-			continue
-		}
-		return &NightTonight{SessionID: n.sess.ID, Date: n.date, Name: n.sess.Name, Time: strPtrVal(n.sess.ScheduledTime)}, nil
+		n := n
+		return &n, nil
 	}
 	return nil, nil
+}
+
+// TonightLog is what the players' screen's Tonight card shows: tonight's
+// night and the lines v may read on it, oldest first.
+type TonightLog struct {
+	SessionID string `json:"sessionId"`
+	Date      string `json:"date"`
+	Name      string `json:"name"`
+	Time      string `json:"time,omitempty"`
+	// CanWrite is whether v may add lines now; a night that is off has none.
+	CanWrite bool        `json:"canWrite"`
+	Items    []NightItem `json:"items"`
+}
+
+func (s *nightEntryService) TonightLog(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) (*TonightLog, error) {
+	if s.lines == nil {
+		return nil, nil
+	}
+	n, err := s.tonightSession(ctx, campaignID, v, now, false)
+	if err != nil || n == nil || !nightIsOn(&n.sess) {
+		return nil, err
+	}
+	rows, err := s.lines.ListLines(ctx, n.sess.ID, n.date)
+	if err != nil {
+		return nil, err
+	}
+	// The same filter the night's page uses, so Just me lines of others and
+	// mentions of pages v cannot open are handled in one place.
+	items, err := s.nightItems(ctx, campaignID, v, nil, nil, rows)
+	if err != nil {
+		return nil, err
+	}
+	return &TonightLog{SessionID: n.sess.ID, Date: n.date, Name: n.sess.Name, Time: strPtrVal(n.sess.ScheduledTime), CanWrite: true, Items: items}, nil
 }
 
 // zoneOf is the zone a night was scheduled in, UTC when none was saved.

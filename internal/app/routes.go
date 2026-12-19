@@ -5565,6 +5565,12 @@ func (a *App) RegisterRoutes() {
 		calendar.RegisterAppRoutes(notesApp, calendarHandler, addonService)
 		noteGrantHandler.AllowEmbedMode(calendar.PluginSlug)
 	}
+	// The Tonight card's table log in the Foundry frame's player screen: the
+	// card reads tonight's lines and writes the member's own over the grant.
+	// Only with the screen and game nights both healthy.
+	if a.PluginHealth.IsHealthy(sessions.PluginSlug) && a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+		sessions.RegisterNightLogAppRoutes(notesApp, sessionsHandler, addonService)
+	}
 
 	// Relations widget routes already registered above (before REST API v1).
 
@@ -7672,9 +7678,9 @@ func (a *App) RegisterRoutes() {
 		Slug:     rolls.PluginSlug,
 		StaticFS: echo.MustSubFS(rolls.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
-			{Name: "table", Scripts: []string{"js/table_dice.js", "js/power_roll.js", "js/roll_dice.js", "js/table.js"}},
+			{Name: "table", Scripts: []string{"js/table_dice.js", "js/table_nightlog.js", "js/power_roll.js", "js/roll_dice.js", "js/table.js"}},
 			// The Table's Rolls, Tonight, Hand and Dice drawn into a players' screen card.
-			{Name: "table-leaf", Scripts: []string{"js/table_dice.js", "js/power_roll.js", "js/roll_dice.js", "js/table.js", "js/table_leaf.js"}},
+			{Name: "table-leaf", Scripts: []string{"js/table_dice.js", "js/table_nightlog.js", "js/power_roll.js", "js/roll_dice.js", "js/table.js", "js/table_leaf.js"}},
 			// The Dice tray card on both screens: the shared game mat and the member's own
 			// tray. The art, the 3D stage and the mountable tray are one reusable set (the
 			// Foundry module loads the same three); the last file is the card's widget.
