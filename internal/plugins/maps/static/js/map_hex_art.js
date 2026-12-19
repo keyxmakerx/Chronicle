@@ -163,7 +163,7 @@
     hills:['Rolling hills','Rocky hills','Terraced farms','Wooded hills','Standing stones','Barrow','Heather moor','Lone knoll','Sheep pasture','Quarry','Watchtower','Cliffs','Hill fort','Ruined keep','Hill village','Windmills'],
     plains:['Meadow','Wildflowers','Farmland','Wheat','Lone tree','Scattered trees','Boulders','Pond','Savanna','Crossroads','Farmstead','Camp','River bend','Stone bridge','Lakeside village','Caravan','Tournament field'],
     swamp:['Fen','Mangroves','Reed bed','Dead marsh','Lily ponds','Peat bog','Cypress swamp','Stilt hut','Sunken ruins','Toadstool mire','Wisp marsh','Island','Witch’s hut','Boardwalk','Bog village','Ferry crossing'],
-    desert:['Dunes','Great dunes','Rocky desert','Oasis','Mesas','Salt flat','Cactus field','Canyon','Bones','Pyramid','Ruins','Nomad camp','Dry flats','Dry riverbed','Road and cairn','Mud-brick hamlet','City gate'],
+    desert:['Dunes','Great dunes','Rocky desert','Oasis','Mesas','Salt flat','Cactus field','Canyon','Bones','Pyramid','Ruins','Nomad camp','Dry flats','Dry riverbed','Road and cairn','Mud-brick hamlet','City gate','Caravanserai','Oasis town','Fallen colossus','Rock-cut tomb','Salt mine','Stone arch','Date palm grove','Desert watchtower'],
     snow:['Snowfield','Snowy pines','Ice spikes','Frozen lake','Crevasses','Snowy hills','Tundra','Frost rocks','Snowed ruins','Igloo camp','Ice cave','Hot spring','Snowed village','Frozen river','Reindeer herd','Snow fort'],
     water:['Open water','Calm lake','Rough sea','Shallows','Reef','Sea rocks','Islet','Kelp','Whirlpool','Ice floes','Shipwreck','Sea stacks','Fishing boats','Island chapel','Merchant ship','Lighthouse islet'],
     town:['Hamlet','Village','Town','Walled city','Capital','Castle','Watchtower','Temple','Ruins','Port','Fort','Wizard’s tower','Market town','River town','Cathedral town','Mining town'],
@@ -242,6 +242,18 @@
       if(o.rider){var rp=at(-.004);stem(rp,.011*s,.1*s,o.rider);O.push({k:'dm',x:rp[0],y:rp[1],r:.012*s,t:.012*s,z:.1*s,c:o.hat||[96,74,52]})}}
     /* Raises the object just added, to stand on a deck, a terrace or a crag. */
     function lift(z){O[O.length-1].z=z}
+    /* A camel along angle a: a long body floating on four thin legs, one hump, a neck rising forward to a small head. o: kneel folds the legs under it; load hangs a bundle on each flank; rider sits on the hump. */
+    function camel(p,a,s,col,o){o=o||{};var ca=Math.cos(a),sa=Math.sin(a),at=function(u,f){f=f||0;return [p[0]+(ca*u-sa*f)*s,p[1]+(sa*u+ca*f)*s]},dk=[col[0]*.72,col[1]*.72,col[2]*.72],kn=o.kneel?.6:1,q;
+      if(!o.kneel)[[-.024,-.009],[-.024,.009],[.021,-.009],[.021,.009]].forEach(function(l){stem(at(l[0],l[1]),.0045*s,.05*s,dk)});
+      q=at(0);O.push({k:'fl',x:q[0],y:q[1],w:.064*s,d:.03*s,t:.052*s*kn,th:(o.kneel?.032:.022)*s,ca:ca,sa:sa,r:.034*s,c:col,c2:col,n:0,dh:.01*s});
+      cap(at(-.004),.015*s,.066*s*kn,.016*s,.016*s,0,col,dk);
+      for(var u=.03;u<.052;u+=.006){disc(at(u),.0075*s,(.05+(u-.03)*1.5)*s*kn+.006*s,.022*s,col)}
+      slab(at(.058),.024*s,.013*s,.088*s*kn,.016*s,a,[col[0]*.9,col[1]*.9,col[2]*.9]);
+      if(o.load)[-1,1].forEach(function(sd){slab(at(-.004,sd*.022),.034*s,.013*s,.06*s*kn,.032*s,a,o.load,[o.load[0]*.8,o.load[1]*.8,o.load[2]*.8],120)});
+      if(o.rider)cap(at(-.006),.009*s,.11*s*kn,.008*s,.04*s,0,o.rider,o.rider)}
+    /* Goods piled where a caravan unloads: bales and sacks of several sizes, some stacked on others, so a pile reads as one heap. */
+    var SACK=[[188,162,122],[154,122,86],[204,188,152],[124,98,72],[170,140,100]];
+    function bales(p,n,sp){for(var i=0;i<n;i++){var bp=[p[0]+(R()-.5)*sp,p[1]+(R()-.5)*sp*.7],bw=.035+R()*.02,bd=.03+R()*.015;blk(bp,bw,bd,.022+R()*.01,(R()-.5)*.6,pick(SACK));if(i>1&&R()<.45){blk([bp[0]+(R()-.5)*.01,bp[1]],bw*.8,bd*.8,.02,(R()-.5)*.6,pick(SACK));lift(.026)}}}
     /* Windmill sails: four blades, each a spar and a lattice of cloth, in a plane that leans back from the hub so no two blades share a column. */
     function sails(p,hub,len,rot,col,col2){for(var k=0;k<4;k++){var a=rot+k*Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);for(var s=.03;s<len;s+=.014){var z=hub+s*sa;slab([p[0]+s*ca,p[1]-(z-hub)*.6],.02,.02,z,.022,0,col2);if(s>len*.25){var z2=z+ca*.03;slab([p[0]+s*ca-sa*.03,p[1]-(z2-hub)*.6],.022,.022,z2,.02,0,col)}}}disc([p[0],p[1]+.012],.022,hub+.012,.03,[70,56,44])}
     /* A sailing ship along angle a: a hull that narrows to the bow, raised decks fore and aft, masts and square sails that face the way the ship looks. o: hull, deck, sail colours and masts [[along, height]]. */
@@ -487,7 +499,98 @@
         tower([.34,-.56],.034,.44,0,null,WH);dome([.34,-.56],.04,.44,[64,150,150],WH);
         awning([-.3,.3],.17,.1,.075,.1,CLOTH[0][0],CLOTH[0][1]);awning([-.34,.54],.15,.1,.07,-.1,CLOTH[2][0],CLOTH[2][1]);awning([.3,.34],.16,.1,.075,-.08,CLOTH[1][0],CLOTH[1][1]);awning([.36,.58],.14,.09,.07,.1,CLOTH[4][0],CLOTH[4][1]);
         [[-.3,.3],[-.34,.54],[.3,.34],[.36,.58]].forEach(function(p){blk([p[0]+.03,p[1]],.05,.04,.03,0,[150,110,70]);stem([p[0]-.04,p[1]+.01],.013,.022,[156,96,64])});
-        [[-.62,.22],[.62,.2],[-.58,.5],[.66,.44],[-.16,.78],[.2,.8]].forEach(function(p){palm2(p,.8+R()*.25)})}}
+        [[-.62,.22],[.62,.2],[-.58,.5],[.66,.44],[-.16,.78],[.2,.8]].forEach(function(p){palm2(p,.8+R()*.25)})}
+      else if(v===17){var KS=[212,178,130],K2=[198,162,116],KD=[186,150,106],CAM=[[178,140,96],[160,122,82],[196,160,112],[142,108,74]];G.dunes=0;G.peb=.08;G.up=.9;
+        /* A caravanserai: a square walled court with one gate, corner towers, rooms round the inside, a well in the middle and the caravan's camels and goods in the yard. */
+        track([[.7,.9],[.3,.6],[0,.36]],.17);
+        mud([0,-.5],1.0,.1,.17,0,KS,{cren:30});mud([-.52,-.1],.1,.8,.17,0,KS,{cren:30});mud([.52,-.1],.1,.8,.17,0,K2,{cren:30});
+        mud([-.32,.3],.36,.1,.17,0,KS,{cren:30,win:[-.09,.07]});mud([.32,.3],.36,.1,.17,0,K2,{cren:30,win:[-.07,.09]});
+        mud([0,.31],.28,.17,.29,0,K2,{cren:30,door:[0,.11,.2,1]});pole([.1,.3],.14,[.06,.12,2],.29);
+        [[-.53,-.5],[.53,-.5],[-.53,.3],[.53,.3]].forEach(function(c){mud(c,.16,.16,.22+R()*.04,0,KD,{cren:30})});
+        mud([0,-.405],.9,.09,.11,0,K2,{door:[0,.07,.09,1],win:[-.36,-.24,-.12,.12,.24,.36]});
+        awning([-.3,-.33],.3,.06,.085,0,[124,96,66],[146,114,78]);awning([.3,-.33],.3,.06,.085,0,[124,96,66],[146,114,78]);
+        mud([-.43,-.1],.08,.52,.1,0,KD);mud([.43,-.1],.08,.52,.1,0,KD);
+        tower([0,-.1],.05,.05,0,null,[150,138,122]);glow([0,-.1],.03,[60,104,128]);stem([-.05,-.1],.008,.12,[96,72,50]);stem([.05,-.1],.008,.12,[96,72,50]);slab([0,-.1],.12,.014,.13,.014,0,[96,72,50]);
+        camel([-.22,-.2],.35,2,CAM[0],{load:[150,60,46]});camel([.2,-.2],2.7,2,CAM[1],{kneel:1});camel([-.16,.12],-.5,2,CAM[2],{kneel:1,load:[60,84,120]});camel([.24,.08],3.6,2,CAM[3]);
+        bales([-.3,-.3],7,.14);bales([.32,-.29],6,.13);bales([-.36,.12],5,.1);
+        camel([.14,.5],-2.3,2,CAM[2],{load:[150,60,46],rider:[90,70,56]});camel([.3,.62],-2.5,2,CAM[0],{load:[200,180,140]});camel([.46,.72],-2.45,2,CAM[1],{load:[96,74,56]});
+        [[-.62,.56],[-.5,.7],[.66,.36]].forEach(function(p){palm2(p,.85+R()*.25)});
+        P(6,.16,.95,function(x,y){return (Math.abs(x)>.62||y<-.6||y>.4)&&lineD(x,y,[[.7,.9],[.3,.6],[0,.36]])[0]>.14}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))})}
+      else if(v===18){var OT=[[-.5,-.44,.13],[-.2,-.64,.11],[.22,-.62,.14],[.54,-.4,.11],[-.68,-.04,.1],[.68,-.02,.12],[-.52,.42,.12],[.54,.44,.1],[-.2,.66,.11],[.22,.68,.09]];G.dunes=0;G.peb=.06;G.up=.9;
+        /* An oasis town: the spring's pool in the middle under a ring of palms, garden plots by the water, and mud-brick houses round it facing in, with a domed shrine at the back. */
+        pond([0,.02],.27,.18);track([[-1,.2],[-.56,.2],[-.36,.12]],.13);track([[.36,.08],[.7,.22],[1,.2]],.13);
+        P(10,.15,.62,function(x,y){var d=Math.hypot(x,y-.02);return d>.34&&d<.56}).forEach(function(p){palm2(p,.9+R()*.3)});
+        P(10,.07,.5,function(x,y){var d=Math.hypot(x,y-.02);return d>.3&&d<.4}).forEach(function(p){bush(p,.8+R()*.5,pick([[96,140,66],[116,150,72],[84,126,70]]))});
+        field([-.36,-.28],.18,.14,.5,[[118,146,64],[96,126,54]]);field([.38,-.26],.18,.13,-.5,[[132,150,70],[104,132,58]]);field([.02,.42],.22,.12,0,[[110,140,60],[92,120,52]]);
+        wall([-.46,-.2],[-.28,-.4],.022,.04,[196,160,116]);wall([.3,-.38],[.48,-.18],.022,.04,[196,160,116]);
+        OT.forEach(function(h,i){var a=Math.atan2(-h[1],-h[0])+Math.PI/2,w=.2+R()*.06,d=.15+R()*.03;mud([h[0],h[1]],w,d,h[2],Math.abs(a)>1.2&&Math.abs(a)<1.9?0:(R()-.5)*.3,null,{door:[(R()-.5)*.06,.035,.06],win:[w*.3]});
+          if(i%4===0){mud([h[0]-w*.2,h[1]-d*.15],w*.45,d*.55,.09,0,null,{win:[0]});lift(h[2])}else if(i%4===1)dome([h[0]+w*.15,h[1]],.05,h[2],[226,206,170]);else if(i%4===2)awning([h[0],h[1]+d*.5],w*.6,.07,.065,0,pick(CLOTH)[0],[226,210,176])});
+        mud([0,-.86],.2,.14,.13,0,[220,198,160],{door:[0,.05,.08,1]});dome([0,-.86],.075,.13,[232,222,200]);tower([.12,-.84],.025,.3,0,null,[220,198,160]);
+        [[-.46,-.04],[.44,.14],[-.04,.58]].forEach(function(p){bales(p,3,.06)});camel([-.36,.3],.4,1.6,[170,132,90],{kneel:1});camel([.4,-.1],2.6,1.6,[150,116,80])}
+      else if(v===19){var CS=[204,176,132],CD=[170,140,102];G.peb=.06;G.up=1.1;
+        /* A fallen colossus: the statue's legs still stand on their plinth at the back, broken off at the thigh; its head lies face up and half buried in the sand before them, an open hand beside it, and broken blocks of the body further off. */
+        blk([-.32,-.42],.42,.3,.11,.08,CD,[150,124,92]);blk([-.32,-.42],.36,.24,.03,.08,CS);lift(.11);
+        [[-.42,-.41,.34],[-.22,-.43,.42]].forEach(function(l){blk([l[0],l[1]+.03],.1,.15,.05,.08,CS);lift(.14);stem([l[0],l[1]],.055,l[2],CS);lift(.14);boulder([l[0]+.01,l[1]+.01],.7,CD,l[2]+.12)});
+        var HX=-.16,HY=.28,hs=function(dx,dy){return .2*Math.sqrt(Math.max(0,1-(dx*dx+dy*dy)/.0625))},bump=function(dx,dy,rad,up,col){O.push({k:'dm',x:HX+dx,y:HY+dy,r:rad,t:rad*.8,z:hs(dx,dy)+up-rad*.8,c:col,wc:CD})};
+        dome([HX,HY],.25,0,CS,CD);
+        [-1,1].forEach(function(sd){bump(sd*.06,-.05,.034,.01,[66,52,40]);bump(sd*.092,-.046,.028,.008,[66,52,40])});
+        bump(0,-.01,.026,.02,[218,192,150]);bump(0,.03,.03,.026,[218,192,150]);
+        mound(HX,HY+.25,.09,.22,.09);mound(HX-.27,HY-.02,.07,.1,.2);mound(HX+.26,HY+.04,.05,.1,.14);
+        /* The hand lies open, palm up, fingers spread toward the back; each finger a rounded log of stone. */
+        var HD=[.42,.12];O.push({k:'dm',x:HD[0],y:HD[1],r:.13,t:.07,c:CS,wc:CD});
+        [[-.5,.24,.05],[-.17,.28,.052],[.15,.27,.05],[.46,.22,.045],[-1.45,.17,.055]].forEach(function(fg){var a=-Math.PI/2+fg[0],ca=Math.cos(a),sa=Math.sin(a),L=fg[1];O.push({k:'fl',x:HD[0]+ca*(.09+L/2),y:HD[1]+sa*(.09+L/2)*.9,w:L,d:fg[2],t:.05,th:.05,ca:ca,sa:sa,r:L/2+.02,c:CS,c2:CS,n:0,dh:.022})});
+        mound(.46,.32,.06,.14,.08);mound(.2,.1,.04,.06,.1);
+        boulder([.4,-.5],2.2,CS);boulder([.54,-.42],1.6,CD);boulder([.3,-.4],1.2,CS);boulder([-.62,.0],1.2,CD);
+        P(7,.12,.92,function(x,y){return Math.hypot(x+.16,y-.28)>.32&&Math.hypot(x+.32,y+.42)>.3&&Math.hypot(x-.42,y+.04)>.36}).forEach(function(p){boulder(p,.5+R()*.5,pick([CS,CD,[186,156,116]]))});
+        P(4,.25,.9,function(x,y){return y>.5||x<-.6}).forEach(function(p){bush(p,.7+R()*.4,pick(DRY))})}
+      else if(v===20){var TS=[222,192,146],TD=[196,160,114];G.mesa=1;G.mesac=[[196,150,104],[214,172,124],[176,130,90],[222,190,140]];G.up=1.2;G.dunes=0;G.peb=.1;
+        /* A rock-cut tomb: a temple front carved into the cliff, columns under a pediment, a dark doorway, a second storey above with an urn, and smaller graves cut along the rock face. */
+        peak(0,-.78,.8,.7);
+        mud([0,-.1],.44,.06,.5,0,TS,{door:[0,.11,.2]});
+        for(var c20=0;c20<6;c20++){stem([-.18+c20*.072,-.05],.016,.26,TS)}
+        slab([0,-.06],.48,.06,.32,.06,0,TS,[204,172,128],40,0);slab([0,-.07],.28,.05,.39,.07,0,TS);
+        [-.13,0,.13].forEach(function(x){stem([x,-.08],.016,.52,TS)});slab([0,-.08],.34,.04,.56,.04,0,TS);dome([0,-.08],.04,.56,TS,TD);
+        blk([0,.03],.34,.06,.025,0,[184,150,108]);blk([0,.08],.28,.05,.012,0,[176,142,100]);
+        [[-.46,-.2,.1],[-.38,-.16,.24],[.4,-.18,.18],[.5,-.24,.3]].forEach(function(g){blk([g[0],g[1]],.07,.03,.1,0,TD);lift(g[2]);blk([g[0],g[1]+.01],.04,.02,.075,0,[54,42,34]);lift(g[2])});
+        track([[0,.1],[.06,.6],[-.04,1]],.14);
+        P(6,.13,.9,function(x,y){return y>.15&&Math.abs(x-.02)>.12}).forEach(function(p){boulder(p,.6+R()*.5,pick([[196,160,114],[176,138,98]]))});P(5,.16,.9,function(x,y){return y>.25}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))})}
+      else if(v===21){var SW=[[236,232,224],[222,216,204],[244,240,232]],SG=[[216,210,198],[200,194,182]];G.gb='hardpan';G.peb=.04;G.up=.9;
+        /* A salt mine: a white pit cut in steps, rows of drying pans beside it, slabs of salt cut and stacked to dry, a shelter of canvas for the cutters and a camel to haul. */
+        G.pit={x:-.22,y:-.24,r:.34,d:.16,c:[226,220,210]};
+        [[-.44,-.26,.09],[-.12,-.42,.06],[.02,-.12,.04]].forEach(function(s){blk([s[0],s[1]],.14,.08,.03,.3,SG[0]);lift(-s[2])});
+        for(var r21=0;r21<3;r21++)for(var c21=0;c21<3;c21++)field([.3+c21*.17,.1+r21*.15-c21*.02],.15,.12,0,[[226,220,208],[208,200,186]]);
+        [[.42,-.38],[.62,-.28],[-.5,.38],[-.26,.5]].forEach(function(p,i){for(var k21=0;k21<6+i%2*3;k21++){var sp=[p[0]+(k21%3-1)*.075+(R()-.5)*.012,p[1]+Math.floor(k21/3)*.06];blk(sp,.068,.05,.04,(R()-.5)*.2,pick(SW),SG[1]);if(k21%3!==2){blk(sp,.064,.048,.036,(R()-.5)*.2,pick(SW),SG[1]);lift(.04);if(k21%3===0){blk(sp,.06,.045,.034,(R()-.5)*.2,pick(SW),SG[1]);lift(.076)}}}});
+        awning([.1,.44],.2,.12,.08,.1,[150,120,86],[176,146,104]);bales([.12,.47],3,.06);
+        mud([-.56,-.62],.2,.15,.09,0,null,{door:[0,.04,.06]});track([[-.2,.18],[-.1,.5],[0,1]],.14,[198,186,168]);
+        camel([-.06,.7],-1.6,1.7,[170,132,90],{load:[236,232,224]});camel([.2,.72],-2.4,1.7,[150,116,80],{kneel:1})}
+      else if(v===22){var AR=[[208,150,100],[196,134,88],[222,170,118]];G.peb=.08;G.up=1.2;
+        /* A wind-carved arch: a sandstone span springing from two weathered legs, thick at the feet and thin at the crown, with fallen blocks and smaller pinnacles round it. Rubble lines the foot of the span because a floating slab paints the ground under it flat, and the stones give that strip a rock colour. */
+        var AL=1.04,AH=.46,AY=-.08;
+        for(var s22=-AL/2;s22<=AL/2+.001;s22+=.026){var e22=2*s22/AL,ae=Math.abs(e22),und=AH*Math.sqrt(Math.max(0,1-e22*e22)),thk=.09+.32*Math.pow(ae,5),tp=und+thk,sh=.9+.1*Math.cos(e22*2.2);
+          slab([s22,AY],.026,.15+.09*e22*e22,tp,ae>.9?tp:thk,0,[AR[0][0]*sh,AR[0][1]*sh,AR[0][2]*sh])}
+        for(var b22=-.36;b22<=.36;b22+=.06)boulder([b22,AY+.09+R()*.02],.55+R()*.35,pick(AR));
+        [[-AL/2-.04,AY],[AL/2+.04,AY]].forEach(function(f){boulder([f[0],f[1]+.08],1.6,AR[1]);boulder([f[0]+(f[0]<0?-.07:.07),f[1]+.02],1.2,AR[2])});
+        [[-.6,.4,.3],[.56,.42,.22],[.36,-.6,.34]].forEach(function(s){spire([s[0],s[1]],.06,s[2],pick(AR));boulder([s[0]+.05,s[1]+.04],.7,pick(AR))});
+        P(8,.12,.9,function(x,y){return Math.abs(y+.08)>.2}).forEach(function(p){boulder(p,.6+R()*.6,pick(AR))});P(5,.16,.9,function(x,y){return y>.2}).forEach(function(p){bush(p,.7+R()*.4,pick(DRY))})}
+      else if(v===23){var CH=[-.5,-.18,.14,.46];G.dunes=0;G.peb=.04;
+        /* A date palm grove: palms planted in rows along irrigation ditches fed from a well at the head, crops between, a mud wall round it against the sand. */
+        river([[-.9,-.6],[.9,-.6]],.045);CH.forEach(function(x){river([[x,-.6],[x+.02,.82]],.035)});
+        CH.forEach(function(x,i){if(i<3)field([x+.16,.1],.22,1.2,0,i%2?[[112,138,58],[96,122,50]]:[[136,146,70],[118,132,60]])});
+        CH.forEach(function(x,i){for(var y=-.44+(i%2)*.11;y<.78;y+=.22+R()*.03){if(inHex(x+.07,y,.08))palm2([x+.07+(R()-.5)*.03,y],.95+R()*.3)}});
+        tower([-.62,-.68],.06,.06,0,null,[156,146,132]);glow([-.62,-.68],.035,[60,104,128]);pole([-.56,-.68],.16);slab([-.6,-.7],.18,.012,.16,.012,-.3,[96,72,50]);
+        wall([-.72,-.76],[.6,-.76],.03,.07,[196,160,116]);wall([.72,-.62],[.72,.38],.03,.07,[196,160,116]);wall([-.74,-.6],[-.74,.32],.03,.06,[186,150,106]);
+        mud([.6,.64],.18,.14,.09,.1,null,{door:[0,.035,.055]});bales([.42,.68],3,.06)}
+      else if(v===24){var WS=[200,168,122],WD=[168,136,98];G.peb=.1;G.up=1.25;
+        /* A ruined watchtower on a rise: a tall square mud-brick tower whose top has fallen, one corner still standing high, the rubble of its upper storeys round its foot, a broken ring wall and a path up. */
+        mound(.0,-.08,.24,.34,.3);
+        mud([0,-.12],.28,.28,.42,0,WS,{win:[-.06,.07],door:[.04,.06,.1,1]});mud([-.09,-.21],.1,.1,.22,0,WD);lift(.42);mud([.1,-.22],.08,.08,.1,0,WD);lift(.42);mud([-.11,-.05],.06,.06,.06,0,WD);lift(.42);
+        [[.1,.02],[.16,-.1],[-.14,.02],[.0,.06],[.12,.08]].forEach(function(b){boulder(b,.7+R()*.4,pick([WS,WD,[184,152,110]]))});
+        blk([.24,.0],.16,.05,.04,.7,WD);blk([-.22,-.02],.12,.05,.035,-.5,WS);
+        wall([-.3,-.32],[-.36,0],.04,.08,WD);wall([-.36,0],[-.2,.2],.04,.05,WD);wall([.2,-.36],[.34,-.18],.04,.07,WD);wall([.34,-.18],[.32,0],.04,.03,WD);
+        track([[-.12,.18],[-.3,.5],[-.2,1]],.12);
+        stem([.42,.32],.012,.16,[86,70,56]);stem([.44,.3],.007,.08,[86,70,56]);lift(.1);
+        P(6,.14,.9,function(x,y){return Math.hypot(x,y+.08)>.45}).forEach(function(p){boulder(p,.5+R()*.5)});P(6,.16,.9,function(x,y){return Math.hypot(x,y+.08)>.4}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))})}
+    }
     else if(t==='snow'){
       if(v===14){road([[-1,.36],[-.3,.12],[.4,-.04],[1,-.2]],.3,[206,212,220]);
         /* A herd moving across the snow, bunched close and all heading one way, antlers up; the herder's tent, sled and fire behind them, and a few pines. */
@@ -659,11 +762,12 @@
       else{G.burnt=1;P(14,.15,.9).forEach(function(p){stem(p,.016,.08+R()*.1,[40,36,34])});P(6,.2,.9).forEach(function(p){bush(p,1,pick(SB))})}}
     else if(t==='badlands'){G.gb='badland';var BR=[[196,124,80],[214,160,110],[176,104,70]];
       if(v===14){G.canyon=1;G.gully=.03;
-        /* A timber trestle bridge over the canyon: plank deck at the rim on stone piers, hand-rails, and the trail running to it from both sides. */
-        var BX=.02;slab([BX,-.03],.11,.74,.215,.03,Math.PI/2,[156,122,82],[134,104,70],0,1);
-        for(var bk=0;bk<10;bk++){var by=-.38+bk*.076;slab([BX,by],.11,.02,.218,.032,0,[134,104,70],null,0,1)}
-        slab([BX-.055,-.03],.01,.74,.26,.012,Math.PI/2,[110,84,56],null,0,1);slab([BX+.055,-.03],.01,.74,.26,.012,Math.PI/2,[110,84,56],null,0,1);
-        [[BX,-.02,.2],[BX,.1,.17],[BX,-.14,.17]].forEach(function(p){tower([p[0],p[1]],.035,p[2],0,null,[150,120,96])});
+        /* A timber trestle bridge across the canyon in line with the trail: a plank deck long along the trail and narrow across it, hand-rails on its long sides, stone abutments on both rims and trestle piers down in the gorge. slab's width runs along its angle, so a deck along the trail (y) lies at angle pi/2. */
+        var BX=.02;slab([BX,-.03],.78,.13,.215,.03,Math.PI/2,[156,122,82],[134,104,70],0,1);
+        for(var bk=0;bk<11;bk++){var by=-.4+bk*.075;slab([BX,by],.13,.02,.218,.032,0,[134,104,70],null,0,1)}
+        [-1,1].forEach(function(sd){var rx=BX+sd*.06;slab([rx,-.03],.78,.012,.27,.012,Math.PI/2,[110,84,56],null,0,1);for(var rp=0;rp<6;rp++)slab([rx,-.39+rp*.144],.014,.014,.27,.055,0,[96,72,48],null,0,1)});
+        [[-.36,.2],[.3,.2]].forEach(function(a){blk([BX,a[0]],.22,.1,.025,0,[150,128,104],[132,110,88]);boulder([BX-.13,a[0]],.55,[150,128,104]);boulder([BX+.13,a[0]],.5,[140,118,96])});
+        [[BX,-.02,.2],[BX,.1,.17],[BX,-.14,.17]].forEach(function(p){tower([p[0]-.045,p[1]],.022,p[2],0,null,[120,94,66]);tower([p[0]+.045,p[1]],.022,p[2],0,null,[120,94,66])});
         track([[BX,-.4],[-.1,-.6],[-.4,-.9]],.12,[206,170,124]);track([[BX,.34],[.15,.6],[.35,1]],.12,[206,170,124]);
         P(6,.15,.95,function(x,y){return Math.abs(y-(x*.3))>.35}).forEach(function(p){bush(p,.9,[140,130,80])});P(4,.2,.95,function(x,y){return Math.abs(y-(x*.3))>.35}).forEach(function(p){boulder(p,.8,pick(BR))})}
       else if(v===12){G.gully=.03;road([[-1,.05],[1,-.05]],.12,[206,160,116]);[[-.5,-.15],[-.25,-.16],[0,-.17],[.25,-.18],[.5,-.19],[-.38,.22],[-.1,.21],[.2,.2]].forEach(function(p,i){house(p,.16,.12,.08+R()*.04,i%3?.04:0,0,[110,86,64],[150,118,84])});stem([.45,.24],.014,.16,[90,70,50]);P(6,.15,.93,function(x,y){return Math.abs(y)>.4}).forEach(function(p){bush(p,.9,[140,130,80])})}
@@ -1181,7 +1285,7 @@
     hills:[['Grassy',[0,7,3,6]],['Rocky',[1,9,11]],['Farms & herds',[2,8,15]],['Old places',[4,5,10,12,13]],['Villages',[14]]],
     plains:[['Grass',[0,1,4,5,6]],['Farms',[2,3,10]],['Water & dry',[7,8,12]],['Roads & camps',[9,11,13,15,16]],['Settlements',[14]]],
     swamp:[['Wetlands',[0,2,4,5]],['Trees',[1,3,6]],['Strange',[9,10]],['Places',[7,8,11,12,13,14,15]]],
-    desert:[['Sand',[0,1,6]],['Rock & dry ground',[2,4,5,7,12,13]],['Oasis',[3]],['Places',[8,9,10,11]],['Roads & towns',[14,15,16]]],
+    desert:[['Sand',[0,1,6]],['Rock & dry ground',[2,4,5,7,12,13,22]],['Oasis',[3,23]],['Places',[8,11,21]],['Ruins & tombs',[9,10,19,20,24]],['Roads & towns',[14,15,16,17,18]]],
     snow:[['Snow',[0,1,5,6]],['Ice',[2,3,4,10,13]],['Rocks & springs',[7,11]],['Places',[8,9,12,14,15]]],
     water:[['Open water',[0,1,2,8]],['Shallows',[3,4,7]],['Rocks & islands',[5,6,11]],['Ice & wrecks',[9,10]],['Boats & places',[12,13,14,15]]],
     town:[['Villages',[0,1,2]],['Cities',[3,4,9,12,14]],['Strongholds',[5,6,10]],['Special',[7,8,11,13,15]]],

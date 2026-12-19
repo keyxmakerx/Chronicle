@@ -588,13 +588,13 @@ test('every terrain with pieces has twelve Mix pieces plus its hand-picked ones,
   ]);
   // The server's hexExtraPieces.
   const extra = {
-    desert: 5, plains: 5, forest: 4, mountain: 4, hills: 4, swamp: 4, snow: 4, water: 4, town: 4, jungle: 4,
+    desert: 13, plains: 5, forest: 4, mountain: 4, hills: 4, swamp: 4, snow: 4, water: 4, town: 4, jungle: 4,
     farmland: 3, scrub: 3, badlands: 3, waste: 3, volcanic: 4, coast: 4, deep: 3, ice: 3, cavern: 4,
   };
   for (const t of terrains) {
     const n = 12 + extra[t]; // the server's HexPiecesPerTerrain plus extras
     assert.equal(A.PIECES[t].length, n, t);
-    assert.ok(n <= 17, t); // the server's HexMaxPieces
+    assert.ok(n <= 25, t); // the server's HexMaxPieces
     const all = A.PFOLD[t].flatMap((f) => f[1]).sort((a, b) => a - b);
     assert.deepEqual(all, [...Array(n).keys()], t);
     for (let v = 0; v < n; v++) assert.ok(A.PFOLD[t][A.folderOf(t, v)][1].includes(v), t + v);

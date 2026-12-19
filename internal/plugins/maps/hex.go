@@ -68,7 +68,7 @@ const HexPiecesPerTerrain = 12
 // hexExtraPieces is how many hand-picked pieces a terrain has past the first
 // HexPiecesPerTerrain.
 var hexExtraPieces = map[string]int{
-	TerrainDesert:   5,
+	TerrainDesert:   13,
 	TerrainPlains:   5,
 	TerrainForest:   4,
 	TerrainMountain: 4,
@@ -90,7 +90,7 @@ var hexExtraPieces = map[string]int{
 }
 
 // HexMaxPieces bounds the piece column for every terrain.
-const HexMaxPieces = 17
+const HexMaxPieces = 25
 
 // PieceCount is how many pieces a terrain offers. A road is a line through its
 // hexes and an unknown kind has no art, so neither has pieces.
