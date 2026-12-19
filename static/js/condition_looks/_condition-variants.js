@@ -6,9 +6,12 @@
  * A condition's look follows whoever caused it. The order, closest first:
  * the causing creature's or hero's own pick for that ability (a hero's only
  * when the campaign offers that look to players), the campaign's look for
- * the ability, a guess from the ability's name (restrained only, unless the
- * campaign turned guessing off), the campaign's look for the condition, and
- * last the condition's own first look. Chronicle keeps the picks: a page's
+ * the ability, the campaign's look for that kind of ability (weapon, magic,
+ * psionic or other, from the ability's keywords), a guess from the ability's
+ * name (restrained only, unless the campaign turned guessing off), the
+ * campaign's look for the condition, and last the condition's own first look.
+ * A kind's look is the owner's choice for a whole group, so it wins over the
+ * name guess. Chronicle keeps the picks: a page's
  * `token_effects` field and the campaign's `effect_looks` setting.
  *
  * The extra looks are drawn in the same units as _condition-looks-draw.mjs
@@ -42,6 +45,23 @@ export function abilityLookKey(name) {
   return k.length > 80 ? '' : k;
 }
 
+/** The kinds of ability a campaign can set looks for, as Chronicle stores them. */
+export const ABILITY_KINDS = Object.freeze(['weapon', 'magic', 'psionic', 'other']);
+
+/**
+ * Which kind an ability is, from its keywords: psionic, then magic, then
+ * weapon, so an ability carrying two lands in one group; 'other' for any
+ * other ability, and '' when there is no ability at all.
+ * @param {Iterable<unknown>|null|undefined} keywords
+ * @returns {string}
+ */
+export function abilityKind(keywords) {
+  if (!keywords || typeof keywords[Symbol.iterator] !== 'function' || typeof keywords === 'string') return '';
+  const ks = new Set([...keywords].map((x) => String(x).toLowerCase()));
+  for (const k of ['psionic', 'magic', 'weapon']) if (ks.has(k)) return k;
+  return 'other';
+}
+
 /** Whether the campaign lets players pick look v for condition k (no list means every look). */
 function offered(campaign, k, v) {
   const list = campaign?.offered?.[k];
@@ -51,14 +71,15 @@ function offered(campaign, k, v) {
 /**
  * The look condition k shows.
  * @param {string} k the condition
- * @param {{abilityNames?: unknown[], caster?: {looks?: object|null, hero?: boolean}|null, campaign?: object|null, fallback?: string}} [from]
+ * @param {{abilityNames?: unknown[], kind?: string, caster?: {looks?: object|null, hero?: boolean}|null, campaign?: object|null, fallback?: string}} [from]
  *   abilityNames: the names of the ability (and effect) that caused it;
+ *   kind: that ability's kind (abilityKind), '' when unknown;
  *   caster: the causing actor's own picks (its page's token_effects) and
  *   whether it is a hero; campaign: the campaign's effect_looks; fallback:
  *   the look when nothing chose one (the world's restrained setting).
  * @returns {string}
  */
-export function pickLook(k, { abilityNames = [], caster = null, campaign = null, fallback } = {}) {
+export function pickLook(k, { abilityNames = [], kind = '', caster = null, campaign = null, fallback } = {}) {
   const list = LOOK_CATALOGUE[k];
   if (!list) return undefined;
   const known = (v) => (typeof v === 'string' && list.includes(v) ? v : null);
@@ -72,6 +93,10 @@ export function pickLook(k, { abilityNames = [], caster = null, campaign = null,
   }
   for (const key of keys) {
     const v = known(campaign?.abilities?.[key]?.[k]);
+    if (v) return v;
+  }
+  if (ABILITY_KINDS.includes(kind)) {
+    const v = known(campaign?.kinds?.[kind]?.[k]);
     if (v) return v;
   }
   if (k === 'restrained' && !campaign?.no_guess) {
