@@ -166,7 +166,7 @@
   function schedule() {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(sweep);
+    window.requestAnimationFrame(sweep);
   }
 
   document.addEventListener('DOMContentLoaded', schedule);
