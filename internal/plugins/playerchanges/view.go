@@ -69,6 +69,27 @@ func byLine(c Change) string {
 	return who
 }
 
+// readableValue reports whether a field value is short plain text worth
+// showing. Raw JSON, long blobs and picture ids are not; the line then just
+// says the field changed.
+func readableValue(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return true
+	}
+	if utf8.RuneCountInString(s) > 60 || strings.ContainsAny(s, "\n\r") {
+		return false
+	}
+	switch s[0] {
+	case '{', '[', '"':
+		return false
+	}
+	if len(s) >= 24 && !strings.Contains(s, " ") {
+		return false // an id or hash, not a word
+	}
+	return true
+}
+
 func blankAs(s string) string {
 	if s == "" {
 		return "(empty)"

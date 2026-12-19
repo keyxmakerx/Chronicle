@@ -106,7 +106,9 @@ templ changeLine(campaignID string, ch Change, zone *time.Location, words []stri
 						}
 					}
 				default:
-					if ch.OldText != "" {
+					if !readableValue(ch.OldText) || !readableValue(ch.NewText) {
+						{ " changed" }
+					} else if ch.OldText != "" {
 						: <del>@templ.Raw(mark(ch.OldText, words))</del> → <ins>@templ.Raw(mark(blankAs(ch.NewText), words))</ins>
 					} else {
 						: <ins>@templ.Raw(mark(blankAs(ch.NewText), words))</ins>
