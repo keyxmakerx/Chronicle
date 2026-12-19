@@ -923,7 +923,8 @@
     }).then(function (r) {
       if (!r.ok) return r.json().catch(function () { return {}; }).then(function (b) { throw new Error(b.message || 'The picture could not be saved.'); });
       msg(st, 'Picture changed.');
-      // The page draws the new picture; reopening the Editor starts from it.
+      // The page draws the new picture, and the Editor opens again on it.
+      try { sessionStorage.setItem('chronicle.heroStage.reopen', o.entityId); } catch (e) { /* the page still reloads */ }
       setTimeout(function () { window.location.reload(); }, 500);
     }).catch(function (err) {
       if (cur !== st) return;
@@ -1557,7 +1558,9 @@
     var box = q(st, '[data-hs-tune]'), W = work(st), info = cutInfo(st), d = design(st.token.frame);
     var h = '<h4>Shape</h4>' + tuneSeg('data-hs-shape', 'Shape', [['round', 'Round'], ['square', 'Square']], d.roundOnly ? 'round' : st.token.shape, function (v) { return v === 'square' && d.roundOnly; }) +
       (d.roundOnly ? '<p class="hs-tune-n">This frame is round only.</p>' : '');
-    h += '<h4>Picture</h4><input type="range" min="0" max="100" step="1" value="' + zoomOf(st) + '" data-hs-zoom aria-label="Picture size">' +
+    h += '<h4>Picture</h4><div class="hs-tune-z"><i class="fa-solid fa-image" aria-hidden="true"></i>' +
+      '<input type="range" min="0" max="100" step="1" value="' + zoomOf(st) + '" data-hs-zoom aria-label="Picture size, from the whole picture to close up">' +
+      '<i class="fa-solid fa-image" aria-hidden="true"></i></div>' +
       '<div class="hs-tune-w"><button type="button" class="hs-word" data-hs-fill>Fill the frame</button>' +
       '<button type="button" class="hs-word" data-hs-flip aria-pressed="' + String(!!st.token.flip) + '">Flip</button></div>';
     h += '<h4>Background</h4>';

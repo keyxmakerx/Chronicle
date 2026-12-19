@@ -83,7 +83,8 @@ test('a page with a picture offers the Editor tab that slides up, and the stage 
   await chips.getByRole('button', { name: /^Open the editor for/ }).click();
   await owner.page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   assert.equal(await owner.page.getByText(/could not be loaded/i).count(), 0, 'the stage showed a load error');
-  assert.equal(await owner.page.locator('.hs-who b').innerText(), 'Grimgar Ironhide');
+  // The stage opens on the token, so the name card is off the scene: read its text, not what shows.
+  assert.equal(await owner.page.locator('.hs-who b').textContent(), 'Grimgar Ironhide');
   await picture(owner.page, 'hero-stage-open', { check: '#3080', about: 'The Hero stage open on a page picture', mask: [] });
 
   // The token tray offers frames and colours; Fine-tune opens a drawer in the stage, not another window.
@@ -297,6 +298,29 @@ test('the token can use another picture: Done saves it with the token, the page 
   await page.locator('[data-hs-tab="portrait"]').click();
   await page.locator('[data-hs-tpage]').waitFor();
   assert.equal(await page.getByText(/could not be loaded|cut from the page picture/i).count(), 0, 'the token\'s picture did not load');
+  await page.locator('[data-hs-close]').first().click();
+  owner.assertClean();
+});
+
+test('Change picture swaps the page picture, and the Editor opens again on its Picture tab', async () => {
+  const { owner, cid, eid } = w;
+  const { page } = owner;
+  await owner.go(`/campaigns/${cid}/entities/${eid}`);
+  const src = async () => (await page.locator('.fx-pic .pc-box img').getAttribute('src')).split('?')[0];
+  const before = await src();
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 260 } });
+  await page.locator('.fx-pic').hover();
+  await page.getByRole('button', { name: /^Open the editor for/ }).click();
+  await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  await page.locator('[data-hs-tab="portrait"]').click();
+  await Promise.all([
+    page.waitForEvent('load', { timeout: 60000 }),
+    page.setInputFiles('[data-hs-pfile]', { name: 'hall.png', mimeType: 'image/png', buffer: png })
+  ]);
+  // The page was drawn again with the new picture, and the Editor is back where the person was.
+  await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  assert.equal(await page.locator('[data-hs-tab="portrait"]').getAttribute('aria-selected'), 'true', 'the Editor did not reopen on the Picture tab');
+  assert.notEqual(await src(), before, 'the page picture did not change');
   await page.locator('[data-hs-close]').first().click();
   owner.assertClean();
 });

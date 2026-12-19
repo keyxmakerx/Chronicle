@@ -392,6 +392,10 @@ html.hs-lock { overflow: hidden; }
 .hs-tune h4 { margin: 14px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-secondary, #4b5563); }
 .hs-tune h4:first-child { margin-top: 0; }
 .hs-tune input[type="range"] { width: 100%; min-width: 0; accent-color: var(--color-accent, #6366f1); }
+/* The size slider's ends say which way is the whole picture and which is close up. */
+.hs-tune-z { display: flex; align-items: center; gap: 8px; color: var(--color-text-muted, #6b7280); }
+.hs-tune-z i:first-child { font-size: 11px; }
+.hs-tune-z i:last-child { font-size: 17px; }
 .hs-tune-w { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
 .hs-tune-r { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .hs-tune-k { flex: none; font-size: 12px; color: var(--color-text-muted, #6b7280); }
@@ -427,6 +431,9 @@ html.hs-lock { overflow: hidden; }
   /* A row that runs past the edge fades there, so it reads as one to scroll. */
   .hs-tray-tools.is-more, .hs-dots.is-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
   .hs-dot { flex: none; }
+  /* The way in to looks for states stays at the row's end while the dots scroll under it. */
+  .hs-states-w { position: sticky; right: 0; padding-left: 10px; background: var(--color-card-bg, #fff); }
+  .hs-dots.is-more { -webkit-mask-image: none; mask-image: none; }
   /* Fine-tune is a sheet across the bottom of the scene, rising from its edge. */
   .hs-tune { left: 0; right: 0; bottom: 0; width: auto; max-height: 46%; border-radius: var(--shape-r-panel, 12px) var(--shape-r-panel, 12px) 0 0; border-bottom: 0; transform: translateY(100%); }
   .hs-tune-x { display: inline-flex; }

@@ -208,6 +208,20 @@
       Chronicle.heroStage.open(o);
     } else Chronicle.tokenMaker.open(o);
   });
+  // After the Editor changed the page's picture the page was drawn again, so
+  // the Editor opens once more on its Picture tab, where the person was.
+  function reopenStage() {
+    var id = '';
+    try { id = sessionStorage.getItem('chronicle.heroStage.reopen') || ''; sessionStorage.removeItem('chronicle.heroStage.reopen'); } catch (e) { return; }
+    if (!id) return;
+    var b = Array.prototype.filter.call(document.querySelectorAll('[data-hero-stage]'), function (x) { return x.dataset.entityId === id; })[0];
+    if (!b) return;
+    var was = b.dataset.press;
+    b.dataset.press = 'portrait';
+    b.click();
+    if (was === undefined) delete b.dataset.press; else b.dataset.press = was;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reopenStage); else reopenStage();
 
   /**
    * Report `data-widget` names that are mounted in the DOM but have no
