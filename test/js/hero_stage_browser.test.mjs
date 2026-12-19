@@ -52,10 +52,10 @@ const OWN = '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500"><r
 
 const TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 
-async function page(t, motion, viewport = { width: 1280, height: 860 }) {
+async function page(t, motion, viewport = { width: 1280, height: 860 }, deviceScaleFactor = 1) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
-  const p = await browser.newPage({ viewport });
+  const p = await browser.newPage({ viewport, deviceScaleFactor });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
@@ -483,4 +483,18 @@ test('the foe\'s sample art is painted once, however often the scene is redrawn'
   await openStage(p);
   const same = await p.evaluate(() => { const F = window.ChronicleTokenFrames; return F.sample() === F.sample(); });
   assert.equal(same, true, 'the sample art was painted again');
+});
+
+test('on a dense screen each frame stays inside its tile, on the Token and Picture tabs', { skip }, async (t) => {
+  const p = await page(t, 'off', { width: 1280, height: 860 }, 2);
+  await openStage(p);
+  for (const tab of ['token', 'portrait']) {
+    await p.click(`[data-hs-tab="${tab}"]`);
+    await p.waitForSelector('[data-hs-tiles] .hs-tile canvas');
+    const fit = await p.evaluate(() => [...document.querySelectorAll('[data-hs-tiles] .hs-tile')].every((b) => {
+      const c = b.querySelector('canvas').getBoundingClientRect(), r = b.getBoundingClientRect();
+      return c.left >= r.left && c.right <= r.right && c.width < c.height * 1.01;
+    }));
+    assert.equal(fit, true, `a frame spills over its tile on the ${tab} tab`);
+  }
 });
