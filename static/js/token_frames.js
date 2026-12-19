@@ -28,6 +28,7 @@
   /* ---------- Sample art: a backlit, painterly figure, drawn in code so the previews need no picture file.
      It is drawn as two layers, background and subject, the way token art is cut for pop-outs. ---------- */
   var ART_HEAD = [600, 470]; // where the sample's head is, in its own pixels
+  var sampleMade = null;
   function sampleArt() {
     var Wd = 1200, Hd = 1600;
     function layer() { var c = document.createElement('canvas'); c.width = Wd; c.height = Hd; return c; }
@@ -5460,6 +5461,8 @@
     },
     motion: function (on) { playing = !!on; },
     // The painted sample figure, for the previews tool.
-    sample: function () { return sampleArt().full; }
+    // Painted once: callers draw it again on every change, and painting it
+    // costs far more than drawing a token from it.
+    sample: function () { return (sampleMade = sampleMade || sampleArt()).full; }
   };
 })();

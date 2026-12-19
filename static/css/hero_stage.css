@@ -226,7 +226,10 @@ html.hs-lock { overflow: hidden; }
   transition: box-shadow var(--dur-micro, 120ms) var(--ease-out, ease-out), background-color var(--dur-micro, 120ms) var(--ease-out, ease-out);
 }
 .hs-tiles.is-picture .hs-tile { width: 82px; }
-.hs-tile canvas { display: block; }
+/* The drawing is sharper than the tile on a dense screen, so its size on the
+   page is set here; without it the frames spill over their neighbours. */
+.hs-tile canvas { display: block; width: 88px; height: 88px; }
+.hs-tiles.is-picture .hs-tile canvas { width: 66px; }
 .hs-tile:hover { background: #23262d; }
 .hs-tile.is-on { box-shadow: inset 0 0 0 2px var(--color-accent, #6366f1); color: #fff; }
 .hs-tile-name { max-width: 100%; min-height: 2.4em; font-size: 11px; line-height: 1.2; text-align: center; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }

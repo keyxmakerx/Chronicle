@@ -7781,8 +7781,6 @@ html[data-motion="off"] .dlg-scrim, html[data-motion="off"] .dlg { transition: n
 .fx-chip:disabled { opacity: .6; cursor: default; }
 /* On a wide header picture the chip sits in the corner, always in view. */
 .fx-chip.is-corner { left: auto; right: 12px; bottom: 12px; transform: none; }
-/* Two chips in the corner sit side by side ("Make token" and "Change"). */
-.fx-chips { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
 /* A page with a picture and no map token: a dashed empty token on the
    picture and a line under the card. */
 .cb-notoken {
@@ -7796,54 +7794,31 @@ html[data-motion="off"] .dlg-scrim, html[data-motion="off"] .dlg { transition: n
 .standin-mark { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 2px 9px; border-radius: 999px; background: rgba(15, 15, 18, .72); color: #f1efe9; font-size: 11.5px; font-weight: 600; }
 .standin-warn { color: rgb(var(--color-warn-rgb)); cursor: help; }
 .standin-warn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
-.fx-chips .fx-chip { position: relative; transform: none; }
-/* The chips look small but answer over 32 pixels (44 on touch). */
-.fx-chips .fx-chip::before { content: ""; position: absolute; inset: -4px -3px; }
-.fx-chips .fx-chip:active { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .2); }
-@media (pointer: coarse) { .fx-chips .fx-chip::before { inset: -6px -3px; } }
 @media (pointer: coarse) { .fx-chip { height: 32px; padding: 0 14px; font-size: 12.5px; } }
-/* The Editor plate: the way into the Hero stage, a small brushed-metal plate
-   riveted to the page picture so it reads as part of the frame rather than a
-   floating chip. A light runs across it on hover and it presses in when used;
-   once, a moment after the page opens, it taps itself so its owner sees it is
-   a control. Calm and Off keep it still. */
-.fx-chip.fx-plate {
-  --pl-hi: #eef1f4; --pl-lo: #9aa3ae; --pl-ink: #262b33; --pl-rivet: #5e6670;
-  height: 26px; padding: 0 17px; gap: 0; border-radius: 5px; border: 1px solid rgba(20, 24, 30, .55); overflow: hidden;
-  background:
-    radial-gradient(circle at 7px 50%, var(--pl-rivet) 0 1.6px, rgba(255, 255, 255, .7) 2.1px, transparent 2.8px),
-    radial-gradient(circle at calc(100% - 7px) 50%, var(--pl-rivet) 0 1.6px, rgba(255, 255, 255, .7) 2.1px, transparent 2.8px),
-    linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .06) 55%, rgba(0, 0, 0, .16)),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, .08) 0 1px, rgba(0, 0, 0, .045) 1px 2px, transparent 2px 4px),
-    linear-gradient(180deg, var(--pl-hi), var(--pl-lo));
-  color: var(--pl-ink); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, .65);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 5px 12px -6px rgba(0, 0, 0, .6);
-  transition: translate var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+/* The Editor tab: the way into the Hero stage from a page picture. The
+   picture stands alone; pointing at it slides a small tab up from below its
+   bottom edge, centred on the picture as drawn (picture_crop.js sets
+   --pic-l and --pic-r where the picture leaves the box's sides bare). It
+   stays up while focused, and always on touch, where nothing hovers. */
+.fx-edtab {
+  position: absolute; z-index: 3; bottom: 0; left: calc(var(--pic-l, 0px) + (100% - var(--pic-l, 0px) - var(--pic-r, 0px)) / 2);
+  translate: -50% 100%; padding: 7px 18px 9px; border: 1px solid rgb(255 255 255 / 0.16); border-bottom: 0; border-radius: 9px 9px 0 0;
+  background: var(--color-card-bg); color: var(--color-text-primary); font: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  cursor: pointer; box-shadow: 0 -6px 16px -8px rgb(0 0 0 / 0.6); transition: translate 260ms var(--ease-out), color var(--dur-micro);
 }
-.dark .fx-chip.fx-plate { --pl-hi: #c9cfd7; --pl-lo: #7d8692; --pl-ink: #1b1f25; --pl-rivet: #444b55; }
-.fx-chip.fx-plate::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .8) 48%, rgba(255, 255, 255, .15) 56%, transparent 70%);
-  transform: translateX(-110%);
-}
-.fx-chip.fx-plate:hover { color: var(--pl-ink); border-color: rgba(20, 24, 30, .7); translate: 0 -1px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 8px 16px -7px rgba(0, 0, 0, .65); }
-.fx-chip.fx-plate:hover::after { transform: translateX(110%); transition: transform 480ms var(--ease-out); }
-.fx-chips .fx-chip.fx-plate:active, .fx-chip.fx-plate:active { translate: 0 1px; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .38), inset 0 -1px 0 rgba(255, 255, 255, .3); }
-@keyframes fx-plate-tap {
-  0%, 30% { translate: 0 0; scale: 1; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 5px 12px -6px rgba(0, 0, 0, .6); }
-  42% { translate: 0 1px; scale: .96; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .38), inset 0 -1px 0 rgba(255, 255, 255, .3); }
-  62%, 100% { translate: 0 0; scale: 1; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(0, 0, 0, .28), 0 5px 12px -6px rgba(0, 0, 0, .6); }
-}
-@keyframes fx-plate-shine { 0%, 45% { transform: translateX(-110%); } 100% { transform: translateX(110%); } }
-.fx-chip.fx-plate { animation: fx-plate-tap 1100ms var(--ease-out) 900ms 1 backwards; }
-.fx-chip.fx-plate::after { animation: fx-plate-shine 1100ms var(--ease-out) 900ms 1 backwards; }
-.fx-chip.fx-plate:hover, .fx-chip.fx-plate:hover::after { animation: none; }
-html[data-motion="calm"] .fx-chip.fx-plate, html[data-motion="calm"] .fx-chip.fx-plate::after,
-html[data-motion="off"] .fx-chip.fx-plate, html[data-motion="off"] .fx-chip.fx-plate::after { animation: none; transition: none; }
-html[data-motion="calm"] .fx-chip.fx-plate:hover, html[data-motion="off"] .fx-chip.fx-plate:hover { translate: none; }
-html[data-motion="calm"] .fx-chip.fx-plate::after, html[data-motion="off"] .fx-chip.fx-plate::after { display: none; }
-@media (prefers-reduced-motion: reduce) { .fx-chip.fx-plate, .fx-chip.fx-plate::after { animation: none !important; transition: none !important; } .fx-chip.fx-plate::after { display: none; } }
+.fx-edtab::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: 5px; height: 2px; border-radius: 2px; background: var(--color-accent); scale: 0 1; transition: scale 260ms var(--ease-out) 60ms; }
+.fx-pic:hover .fx-edtab, .fx-edtab:focus-visible { translate: -50% 0; }
+.fx-pic:hover .fx-edtab::after, .fx-edtab:focus-visible::after { scale: 1 1; }
+.fx-edtab:hover { color: var(--color-accent-link, var(--color-accent)); }
+.fx-edtab:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -4px; }
+.fx-edtab:disabled { cursor: default; opacity: .6; }
+@media (hover: none), (pointer: coarse) { .fx-edtab { translate: -50% 0; padding: 10px 22px 12px; } .fx-edtab::after { scale: 1 1; } }
+/* Beside a small portrait (the hero head) the tab is a plain tab word. */
+.fx-edtab.is-inline { position: relative; left: auto; bottom: auto; translate: none; display: inline-block; margin-top: 6px; padding: 3px 2px 5px; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 11px; color: var(--color-text-secondary); }
+.fx-edtab.is-inline::after { left: 0; right: 0; bottom: 0; height: 1px; scale: 1 1; background: var(--color-border); transition: background-color var(--dur-micro); }
+.fx-edtab.is-inline:hover::after { background: var(--color-accent); }
+html[data-motion="off"] .fx-edtab, html[data-motion="off"] .fx-edtab::after { transition: none; }
+@media (prefers-reduced-motion: reduce) { .fx-edtab, .fx-edtab::after { transition: none !important; } }
 @media (prefers-reduced-motion: reduce) {
   .fx-spin, .fx-ask { animation: none !important; }
   .fx-chip { transition: none !important; }
