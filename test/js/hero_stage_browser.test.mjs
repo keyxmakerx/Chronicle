@@ -1,12 +1,14 @@
 // hero_stage_browser.test.mjs — the Hero stage (Chronicle.heroStage) in a real
 // Chromium, loaded the way the layout does it: boot.js's stub loads the token
 // maker's shared kit, then hero_stage.js from the template's data-stage URL.
-// A page's "Make token" opens the stage over the page; a look picked from the
-// strip changes the token; Done uploads the token and writes the page's
-// fields in one patch, then shows where the look appears; closing with
-// unsaved work asks first; Start over puts back the opening look and can be
-// undone; the picture view moves the token's cut; one-key shortcuts never
-// fire while typing; Calm and Off open it without growing.
+// A page's "Make token" opens the stage over the page on the Token tab; a
+// look picked from the strip changes the token; the big token is dragged and
+// sized directly; Fine-tune hangs beside it; Done uploads the token and
+// writes the page's fields in one patch, then shows where the look appears
+// the first time; closing with unsaved work asks first; Start over puts back
+// the opening look and can be undone; the Picture tab moves the card's cut;
+// one-key shortcuts never fire while typing; Calm and Off open it without
+// growing.
 //
 // Needs playwright-core and a Chromium (see _browser_env.mjs); skips locally,
 // and fails under CI, when either is missing.
@@ -103,13 +105,32 @@ test('nothing of the stage loads with the page; Make token opens it over the pag
     const el = document.querySelector('.hs');
     return {
       dialog: el.getAttribute('role'), modal: el.getAttribute('aria-modal'), title: document.getElementById('hs-title').textContent,
-      who: el.querySelector('.hs-who').textContent, looks: el.querySelectorAll('[data-hs-tiles] .hs-tile').length,
+      who: el.querySelector('.hs-who').textContent, tiles: el.querySelectorAll('[data-hs-tiles] .hs-tile').length,
+      frames: window.ChronicleTokenFrames.designs.length,
       inert: document.querySelector('.pic').inert, lock: document.documentElement.classList.contains('hs-lock'),
-      pressable: [...el.querySelectorAll('[data-hs-press]')].map((b) => b.getAttribute('data-hs-press'))
+      pressable: [...el.querySelectorAll('[data-hs-press]')].map((b) => b.getAttribute('data-hs-press')),
+      tabs: [...el.querySelectorAll('[data-hs-tab]')].map((b) => b.getAttribute('data-hs-tab') + (b.getAttribute('aria-selected') === 'true' ? '*' : '')),
+      captions: [...el.querySelectorAll('.hs-tcap > span')].map((c) => c.textContent),
+      big: el.classList.contains('is-token')
     };
   });
-  assert.deepEqual(s, { dialog: 'dialog', modal: 'true', title: 'Brother Ansel', who: 'Brother AnselHero', looks: 6, inert: true, lock: true, pressable: ['token', 'portrait'] });
+  // The six looks lead the strip, then every frame, with no cut.
+  assert.equal(s.tiles, 6 + s.frames);
+  delete s.tiles; delete s.frames;
+  assert.deepEqual(s, { dialog: 'dialog', modal: 'true', title: 'Brother Ansel', who: 'Brother AnselHero', inert: true, lock: true, pressable: ['token', 'portrait'],
+    tabs: ['token*', 'portrait', 'effects'], captions: ['Suggested for this picture', 'All frames'], big: true });
   assert.ok(p.fetched.includes('/static/js/hero_stage.js') && p.fetched.includes('/static/css/hero_stage.css'));
+  // Tiles are drawn as they come into view: the last frame waits until it is scrolled to.
+  const inked = (n) => p.evaluate((n) => {
+    const c = document.querySelectorAll('[data-hs-tiles] .hs-tile canvas')[n], d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
+    return false;
+  }, n);
+  await p.waitForFunction(() => { const c = document.querySelector('[data-hs-tiles] .hs-tile canvas'); return c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3] > 0; });
+  const last = await p.evaluate(() => document.querySelectorAll('[data-hs-tiles] .hs-tile').length - 1);
+  assert.equal(await inked(last), false, 'every tile was drawn up front');
+  await p.evaluate((n) => document.querySelectorAll('[data-hs-tiles] .hs-tile')[n].scrollIntoView(), last);
+  await p.waitForFunction((n) => { const c = document.querySelectorAll('[data-hs-tiles] .hs-tile canvas')[n]; return c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3] > 0; }, last);
 });
 
 test('a look from the strip changes the token, and Done saves it in one patch, then shows where it appears', { skip }, async (t) => {
@@ -138,6 +159,7 @@ test('a look from the strip changes the token, and Done saves it in one patch, t
     done: document.querySelector('[data-hs-done]').textContent, tray: document.querySelector('[data-hs-tray]').hidden
   }));
   assert.deepEqual(rv, { text: 'Brother Ansel’s look is saved. It shows here:', captions: ['The hover card', 'The Foundry map'], done: 'Back to the page', tray: true });
+  assert.equal(await p.evaluate(() => localStorage.getItem('chronicle.heroStage.revealed')), '1', 'the saved view is not remembered');
   await p.click('[data-hs-done]');
   await p.waitForFunction(() => !document.querySelector('.hs'));
   assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), 'chip', 'focus goes back to Make token');
@@ -167,19 +189,23 @@ test('closing with unsaved changes asks first; Start over puts the opening look 
   assert.equal(p.puts.length, 0);
 });
 
-test('the token opens big, the picture opens with its cuts, and an arrow key moves the token cut', { skip }, async (t) => {
+test('the token opens big on the Token tab and a press keeps it there; the Picture tab moves the card\'s cut only', { skip }, async (t) => {
   const p = await page(t, 'off');
   await openStage(p);
-  await p.click('.hs-token');
   assert.equal(await p.evaluate(() => document.querySelector('.hs').classList.contains('is-token')), true);
   assert.equal(await p.getAttribute('[data-hs-tab="token"]', 'aria-selected'), 'true');
   assert.ok(await p.evaluate(() => document.querySelector('.hs-token').getBoundingClientRect().width) >= 140);
+  // A press on the token is not a way out of the tab.
+  await p.click('.hs-token');
+  assert.equal(await p.evaluate(() => document.querySelector('.hs').classList.contains('is-token')), true, 'a press closed the token view');
+  assert.equal(await p.getAttribute('[data-hs-tab="token"]', 'aria-selected'), 'true', 'a press switched the tab');
   await p.click('[data-hs-tab="portrait"]');
   assert.equal(await p.getAttribute('[data-hs-tab="portrait"]', 'aria-selected'), 'true');
   assert.equal(await p.isVisible('[data-hs-pic]'), true);
-  const box = () => p.evaluate(() => { const s = document.querySelector('[data-hs-cut="token"]').style; return { left: parseFloat(s.left), width: parseFloat(s.width) }; });
+  assert.equal(await p.locator('[data-hs-cut="token"]').count(), 0, 'the token\'s circle shows on the Picture tab');
+  const box = () => p.evaluate(() => { const s = document.querySelector('[data-hs-cut="picture"]').style; return { left: parseFloat(s.left), width: parseFloat(s.width) }; });
   const was = await box();
-  await p.focus('[data-hs-cut="token"]');
+  await p.focus('[data-hs-cut="picture"]');
   for (let i = 0; i < 4; i++) await p.keyboard.press('+');
   const small = await box();
   assert.ok(small.width < was.width, 'plus did not make the cut smaller');
@@ -187,6 +213,7 @@ test('the token opens big, the picture opens with its cuts, and an arrow key mov
   assert.ok((await box()).left > small.left, 'the cut did not move right');
   await p.keyboard.press('Escape');
   assert.equal(await p.evaluate(() => document.querySelector('.hs').classList.contains('is-portrait')), false, 'Escape leaves the picture view first');
+  assert.equal(await p.getAttribute('[data-hs-tab="token"]', 'aria-selected'), 'true', 'Escape did not go back to the Token tab');
   assert.ok(await p.evaluate(() => !!document.querySelector('.hs')), 'Escape closed the whole stage');
 });
 
@@ -220,19 +247,22 @@ test('Calm fades the stage in place and Off shows it at once; neither grows from
   assert.ok(await p.evaluate(() => document.querySelector('.hs').classList.contains('is-calm')));
 });
 
-test('a painted backdrop is offered for clearing; the choice can be undone, and is remembered on Done', { skip }, async (t) => {
+test('a painted backdrop is cleared from Fine-tune only; the choice can be undone, and is remembered on Done', { skip }, async (t) => {
   const p = await page(t, 'off');
   p.checker = true;
   await openStage(p);
-  await p.waitForSelector('[data-hs-backdrop]', { timeout: 20000 });
-  assert.equal(await p.textContent('[data-hs-backdrop]'), 'Clear the backdrop', 'cleared before anyone asked');
+  assert.equal(await p.locator('[data-hs-backdrop]').count(), 0, 'the tools row still clears the backdrop');
+  await p.click('[data-hs-finetune]');
+  await p.waitForSelector('[data-hs-bgclear]', { timeout: 20000 });
+  assert.equal(await p.textContent('[data-hs-bgclear]'), 'Clear it', 'cleared before anyone asked');
   const before = await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL());
-  await p.click('[data-hs-backdrop]');
-  assert.equal(await p.textContent('[data-hs-backdrop]'), 'Put the backdrop back');
+  await p.click('[data-hs-bgclear]');
+  assert.equal(await p.textContent('[data-hs-bgclear]'), 'Put it back');
   assert.notEqual(await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL()), before);
   await p.click('[data-hs-undo]');
   assert.equal(await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL()), before, 'undo did not bring the backdrop back');
-  await p.click('[data-hs-backdrop]');
+  assert.equal(await p.getAttribute('[data-hs-finetune]', 'aria-expanded'), 'true', 'Undo closed the drawer');
+  await p.click('[data-hs-bgclear]');
   await p.click('[data-hs-done]');
   await p.waitForSelector('[data-hs-reveal]:not([hidden])');
   const answers = await p.evaluate(() => JSON.parse(localStorage.getItem('chronicle.tokenMaker.bg') || '[]'));
@@ -242,7 +272,7 @@ test('a painted backdrop is offered for clearing; the choice can be undone, and 
 test('a first visit saves a token on Done even when the opening look is kept, and the saved view hides the picture', { skip }, async (t) => {
   const p = await page(t, 'off');
   await openStage(p);
-  await p.click('.hs-portrait');
+  await p.click('[data-hs-tab="portrait"]');
   assert.equal(await p.isVisible('[data-hs-pic]'), true);
   await p.click('[data-hs-done]');
   await p.waitForSelector('[data-hs-reveal]:not([hidden])');
@@ -258,9 +288,12 @@ test('the strip is one tab stop; arrow keys move along the tabs and the tiles', 
   const p = await page(t, 'off');
   await openStage(p);
   assert.equal(await p.evaluate(() => [...document.querySelectorAll('.hs-tile')].filter((b) => b.tabIndex === 0).length), 1);
-  await p.focus('[data-hs-tab="looks"]');
+  await p.focus('[data-hs-tab="token"]');
   await p.keyboard.press('ArrowRight');
-  assert.equal(await p.getAttribute('[data-hs-tab="token"]', 'aria-selected'), 'true');
+  assert.equal(await p.getAttribute('[data-hs-tab="portrait"]', 'aria-selected'), 'true');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-hs-tab')), 'portrait');
+  // The greyed Effects tab (this page has no abilities) is passed over.
+  await p.keyboard.press('ArrowRight');
   assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-hs-tab')), 'token');
   await p.focus('.hs-tile[tabindex="0"]');
   const a = await p.evaluate(() => document.activeElement.getAttribute('data-hs-tile'));
@@ -302,21 +335,17 @@ test('the token can use another picture: the portrait keeps the page picture, an
   const png = await p.screenshot({ clip: { x: 0, y: 0, width: 120, height: 120 } });
   const before = await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL());
   const portrait = await p.evaluate(() => document.querySelector('.hs-portrait canvas').toDataURL());
-  await p.click('[data-hs-tab="token"]');
+  // The token's own picture is chosen on the Picture tab, beside Change picture.
+  assert.equal(await p.locator('[data-hs-tpick]').count(), 0, 'the Token tab still offers another picture');
+  await p.click('[data-hs-tab="portrait"]');
+  assert.deepEqual(await p.$$eval('[data-hs-tools] button', (b) => b.map((x) => x.textContent)), ['Change picture', 'Use another picture for the token']);
   assert.equal(await p.locator('[data-hs-tpage]').count(), 0, 'no way back before another picture is chosen');
   await p.setInputFiles('[data-hs-tfile]', { name: 'wolf.png', mimeType: 'image/png', buffer: png });
   await p.waitForSelector('[data-hs-tpage]');
   assert.notEqual(await p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL()), before, 'the token did not change');
   assert.equal(await p.evaluate(() => document.querySelector('.hs-portrait canvas').toDataURL()), portrait, 'the portrait changed');
-  // The picture view shows both pictures, each with its own cut.
-  await p.click('[data-hs-tab="portrait"]');
-  const view = await p.evaluate(() => ({
-    two: document.querySelector('[data-hs-pic]').classList.contains('is-two'),
-    tframe: !document.querySelector('[data-hs-tframe]').hidden,
-    tokenCutHome: document.querySelector('[data-hs-cut="token"]').parentElement.hasAttribute('data-hs-tframe'),
-    pictureCutHome: document.querySelector('[data-hs-cut="picture"]').parentElement.hasAttribute('data-hs-mframe')
-  }));
-  assert.deepEqual(view, { two: true, tframe: true, tokenCutHome: true, pictureCutHome: true });
+  // The picture view is the page picture and the card's cut alone.
+  assert.equal(await p.locator('[data-hs-pic] .hs-cut').count(), 1);
   await p.click('[data-hs-done]');
   await p.waitForSelector('[data-hs-reveal]:not([hidden])');
   assert.equal(p.puts.length, 1);
@@ -332,9 +361,9 @@ test('a token with its own picture reopens on it, and Back to the page picture c
   const p = await page(t, 'off');
   p.saved = { token_image: MEDIA_ID, token_source: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
   await openStage(p);
-  await p.click('[data-hs-tab="token"]');
+  await p.click('[data-hs-tab="portrait"]');
   await p.waitForSelector('[data-hs-tpage]');
-  assert.match(await p.evaluate(() => document.querySelector('[data-hs-tframe] img').src), /\/media\/own\.svg$/);
+  assert.doesNotMatch(await p.textContent('[data-hs-msg]'), /could not be opened/);
   await p.click('[data-hs-tpage]');
   assert.equal(await p.locator('[data-hs-tpage]').count(), 0);
   // One undo step brings the picture back.
@@ -351,9 +380,9 @@ test('after Change again, Start over keeps the token\'s own picture and never cl
   const p = await page(t, 'off');
   p.saved = { token_image: MEDIA_ID, token_source: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
   await openStage(p);
-  await p.click('[data-hs-tab="token"]');
+  await p.click('[data-hs-tab="portrait"]');
   await p.waitForSelector('[data-hs-tpage]');
-  await p.click('[data-hs-tab="looks"]');
+  await p.click('[data-hs-tab="token"]');
   await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
   await p.click('[data-hs-done]');
   await p.waitForSelector('[data-hs-reveal]:not([hidden])');
@@ -362,15 +391,16 @@ test('after Change again, Start over keeps the token\'s own picture and never cl
   await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
   await p.click('[data-hs-reset]');
   await p.click('[data-hs-tiles] .hs-tile:not([aria-selected="true"]) >> nth=0');
-  await p.click('[data-hs-tab="token"]');
+  await p.click('[data-hs-tab="portrait"]');
   assert.equal(await p.locator('[data-hs-tpage]').count(), 1, 'Start over dropped the token\'s picture');
+  // The saved view showed once, so Done now goes straight back to the page.
   await p.click('[data-hs-done]');
-  await p.waitForSelector('[data-hs-reveal]:not([hidden])');
+  await p.waitForFunction(() => !document.querySelector('.hs'));
   const last = p.puts[p.puts.length - 1].fields_patch;
   assert.ok(!('token_source' in last), 'the token\'s picture was cleared: ' + JSON.stringify(last));
 });
 
-test('a look for a state: made from the Looks tab, saved on its own, and the everyday token is untouched', { skip }, async (t) => {
+test('a look for a state: made from the Token tab, saved on its own, and the everyday token is untouched', { skip }, async (t) => {
   const p = await page(t, 'off');
   p.layers = [{ name: 'Lycanthrope', source: '' }, { name: 'Risen', source: 'drawsteel:revenant' }];
   p.saved = { token_image: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
@@ -447,9 +477,9 @@ test('a look just made reopens on its picture; with the saved looks unread, no l
   p.layers = [{ name: 'Lycanthrope', source: '' }];
   p.saved = { token_image: MEDIA_ID, token_source: MEDIA_ID, token_motion: 'still', token_framing: { v: 1, frame: 'fire', colour: '', shape: 'round', flip: false } };
   await openStage(p);
-  await p.click('[data-hs-tab="token"]');
+  await p.click('[data-hs-tab="portrait"]');
   await p.waitForSelector('[data-hs-tpage]');
-  await p.click('[data-hs-tab="looks"]');
+  await p.click('[data-hs-tab="token"]');
   await p.click('[data-hs-states]');
   await p.click('[data-hs-lookfor="0"]');
   await p.waitForSelector('.hs.is-lookmode');
@@ -463,7 +493,6 @@ test('a look just made reopens on its picture; with the saved looks unread, no l
   await p.click('[data-hs-tab="token"]');
   await p.waitForSelector('[data-hs-tpage]');
   // Escape with nothing unsaved goes back to the everyday token, not out.
-  await p.keyboard.press('Escape');
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.querySelector('.hs.is-lookmode'));
   assert.equal(await p.locator('.hs.is-open').count(), 1);
@@ -497,4 +526,161 @@ test('on a dense screen each frame stays inside its tile, on the Token and Pictu
     }));
     assert.equal(fit, true, `a frame spills over its tile on the ${tab} tab`);
   }
+});
+
+const tokenSig = (p) => p.evaluate(() => document.querySelector('.hs-token canvas').toDataURL());
+const nextFrame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+test('the big token is dragged, scrolled and nudged with Fine-tune closed; the hint shows until then', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openStage(p);
+  assert.equal(await p.getAttribute('[data-hs-finetune]', 'aria-expanded'), 'false');
+  assert.equal(await p.isVisible('[data-hs-hint]'), true, 'no hint under the token');
+  assert.match(await p.textContent('[data-hs-hint]'), /Drag to move\s*Scroll to size/);
+  let last = await tokenSig(p);
+  const b = await p.locator('.hs-token').boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  for (let i = 1; i <= 5; i++) await p.mouse.move(b.x + b.width / 2 + i * 8, b.y + b.height / 2 + i * 4);
+  await p.mouse.up();
+  await nextFrame(p);
+  assert.notEqual(await tokenSig(p), last, 'the drag did not move the picture');
+  last = await tokenSig(p);
+  assert.equal(await p.getAttribute('[data-hs-tab="token"]', 'aria-selected'), 'true', 'the drag changed the tab');
+  assert.equal(await p.isEnabled('[data-hs-undo]'), true);
+  assert.equal(await p.isVisible('[data-hs-hint]'), false, 'the hint stayed after a drag');
+  assert.equal(await p.evaluate(() => localStorage.getItem('chronicle.heroStage.handled')), '1');
+  await p.mouse.wheel(0, -200);
+  await p.waitForFunction((prev) => document.querySelector('.hs-token canvas').toDataURL() !== prev, last);
+  last = await tokenSig(p);
+  // The keys work on the focused token, never while typing in a field.
+  await p.focus('.hs-token');
+  await p.keyboard.press('Shift+ArrowLeft');
+  await nextFrame(p);
+  assert.notEqual(await tokenSig(p), last, 'an arrow key did not move the picture');
+  last = await tokenSig(p);
+  await p.keyboard.press('-');
+  await nextFrame(p);
+  assert.notEqual(await tokenSig(p), last, 'minus did not size the picture');
+  last = await tokenSig(p);
+  await p.evaluate(() => { const i = document.createElement('input'); i.id = 'inner'; document.querySelector('.hs-msg').after(i); i.focus(); });
+  await p.keyboard.press('ArrowLeft');
+  await p.keyboard.press('-');
+  await nextFrame(p);
+  assert.equal(await tokenSig(p), last, 'keys moved the token while typing');
+  // A second visit in this browser shows no hint.
+  await p.click('[data-hs-done]');
+  await p.waitForSelector('[data-hs-reveal]:not([hidden])');
+  await p.click('[data-hs-done]');
+  await p.waitForFunction(() => !document.querySelector('.hs'));
+  await openStage(p);
+  assert.equal(await p.isVisible('[data-hs-hint]'), false, 'the hint came back');
+});
+
+test('Fine-tune hangs beside the token without moving it, and a click off it closes it', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openStage(p);
+  const box = () => p.evaluate(() => { const r = document.querySelector('.hs-token').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
+  const was = await box();
+  await p.click('[data-hs-finetune]');
+  assert.equal(await p.getAttribute('[data-hs-finetune]', 'aria-expanded'), 'true');
+  await p.waitForSelector('[data-hs-tune] [data-hs-zoom]', { state: 'visible' });
+  assert.deepEqual(await box(), was, 'opening Fine-tune moved or sized the token');
+  const d = await p.evaluate(() => {
+    const t = document.querySelector('[data-hs-tune]').getBoundingClientRect(), s = document.querySelector('[data-hs-scene]').getBoundingClientRect(), k = document.querySelector('.hs-token').getBoundingClientRect();
+    return { width: Math.round(t.width), right: Math.round(s.right - t.right), bottom: Math.round(s.bottom - t.bottom), clear: t.left >= k.right,
+      order: [...document.querySelectorAll('[data-hs-tune] h4')].map((h) => h.textContent) };
+  });
+  assert.deepEqual(d, { width: 268, right: 16, bottom: 16, clear: true, order: ['Shape', 'Picture', 'Background'] });
+  // A drag on the token keeps it open; a click on the scene closes it.
+  const b = await p.locator('.hs-token').boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down(); await p.mouse.move(b.x + b.width / 2 + 30, b.y + b.height / 2); await p.mouse.up();
+  assert.equal(await p.getAttribute('[data-hs-finetune]', 'aria-expanded'), 'true', 'a drag on the token closed the drawer');
+  const s = await p.locator('[data-hs-scene]').boundingBox();
+  await p.mouse.click(s.x + 40, s.y + s.height - 40);
+  assert.equal(await p.getAttribute('[data-hs-finetune]', 'aria-expanded'), 'false', 'a click off the drawer left it open');
+  assert.equal(await p.isEnabled('[data-hs-undo]'), true, 'closing lost the change');
+});
+
+test('the brush size sets the ring that follows the pointer and how much a dab erases', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openStage(p);
+  await p.click('[data-hs-finetune]');
+  await p.waitForSelector('[data-hs-brush="erase"]', { timeout: 20000 });
+  assert.equal(await p.getAttribute('[data-hs-brushpx]', 'value'), '14');
+  await p.click('[data-hs-brush="erase"]');
+  assert.equal(await p.getAttribute('[data-hs-brush="erase"]', 'aria-pressed'), 'true');
+  const b = await p.locator('.hs-token').boundingBox();
+  const ring = () => p.evaluate(() => { const r = document.querySelector('[data-hs-ring]'); return r.hidden ? 0 : Math.round(r.getBoundingClientRect().width); });
+  // Clear pixels in the token's middle, so a dab's size can be counted.
+  const clear = () => p.evaluate(() => {
+    const c = document.querySelector('.hs-token canvas'), w = c.width, d = c.getContext('2d').getImageData(w * 0.3, w * 0.3, w * 0.4, w * 0.4).data;
+    let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++; return n;
+  });
+  const dab = async (x) => { await p.mouse.move(x, b.y + b.height / 2); await p.mouse.down(); await p.mouse.up(); await nextFrame(p); };
+  await p.mouse.move(b.x + b.width * 0.4, b.y + b.height / 2);
+  assert.equal(await ring(), 28, 'the ring is not the brush\'s size');
+  const none = await clear();
+  await dab(b.x + b.width * 0.4);
+  const small = await clear() - none;
+  assert.ok(small > 0, 'a dab erased nothing');
+  await p.locator('[data-hs-brushpx]').fill('40');
+  await p.mouse.move(b.x + b.width * 0.6, b.y + b.height / 2);
+  assert.equal(await ring(), 80, 'the ring did not follow the brush size');
+  const before = await clear();
+  await dab(b.x + b.width * 0.6);
+  assert.ok(await clear() - before > small * 4, 'a bigger brush did not erase more');
+  // Erase again puts the brush away, and the ring goes with it.
+  await p.click('[data-hs-brush="erase"]');
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  assert.equal(await ring(), 0);
+});
+
+test('All frames turns the strip into a wall with both captions as rows', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openStage(p);
+  await p.click('[data-hs-wall]');
+  assert.equal(await p.getAttribute('[data-hs-wall]', 'aria-pressed'), 'true');
+  const w = await p.evaluate(() => {
+    const tiles = document.querySelector('[data-hs-tiles]'), caps = [...tiles.querySelectorAll('.hs-tcap')];
+    return { wall: tiles.classList.contains('is-wall'), caps: caps.map((c) => c.firstChild.textContent),
+      full: caps.every((c) => c.getBoundingClientRect().width >= tiles.clientWidth - 8),
+      below: caps[1].getBoundingClientRect().top > tiles.querySelector('.hs-tile').getBoundingClientRect().bottom,
+      die: !!caps[0].querySelector('[data-hs-roll]') };
+  });
+  assert.deepEqual(w, { wall: true, caps: ['Suggested for this picture', 'All frames'], full: true, below: true, die: true });
+  await p.keyboard.press('Escape');
+  assert.equal(await p.evaluate(() => document.querySelector('[data-hs-tiles]').classList.contains('is-wall')), false);
+});
+
+test('once the saved view has been seen, Done saves, closes and says so on the page', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await p.evaluate(() => {
+    localStorage.setItem('chronicle.heroStage.revealed', '1');
+    window.said = []; window.Chronicle.notify = (m, k) => window.said.push([m, k]);
+  });
+  await openStage(p);
+  await p.click('[data-hs-done]');
+  await p.waitForFunction(() => !document.querySelector('.hs'));
+  assert.equal(p.puts.length, 1);
+  assert.equal(p.puts[0].fields_patch.token_image, MEDIA_ID);
+  assert.deepEqual(await p.evaluate(() => window.said), [['Brother Ansel’s token is saved.', 'success']]);
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), 'chip');
+});
+
+test('the Effects tab is greyed only when the page\'s fields show nothing to choose', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openStage(p);
+  assert.equal(await p.getAttribute('[data-hs-tab="effects"]', 'aria-disabled'), 'true');
+  assert.match(await p.getAttribute('[data-hs-tab="effects"]', 'title'), /no abilities/);
+  await p.click('[data-hs-tab="effects"]', { force: true });
+  assert.equal(await p.getAttribute('[data-hs-tab="token"]', 'aria-selected'), 'true', 'the greyed tab opened');
+  const q = await page(t, 'off');
+  q.saved = { abilities_json: JSON.stringify([{ name: 'Hammer Sweep', effect: 'Nothing that leaves a mark.' }]) };
+  await openStage(q);
+  assert.equal(await q.getAttribute('[data-hs-tab="effects"]', 'aria-disabled'), null);
+  await q.click('[data-hs-tab="effects"]');
+  await q.waitForSelector('.hs-fx-empty, .hs-fx-wait');
+  assert.equal(await q.getAttribute('[data-hs-tab="effects"]', 'aria-selected'), 'true');
 });
