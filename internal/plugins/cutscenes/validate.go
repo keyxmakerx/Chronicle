@@ -114,6 +114,13 @@ func Normalize(in Scene) (Scene, error) {
 	switch end.Kind {
 	case EndingTap:
 		out.Ending = Ending{Kind: EndingTap}
+		if end.Wait != nil {
+			// Stored only when it differs from the default, so an older
+			// scene is stored and played exactly as it was.
+			if w := clamp(*end.Wait, 0, MaxWait, DefaultWait); w != DefaultWait {
+				out.Ending.Wait = &w
+			}
+		}
 	case EndingAuto:
 		after := DefaultAfter
 		if end.After != nil {

@@ -145,7 +145,7 @@ var (
 		{ToOne, "One person", "one person answers: whoever answers first"},
 	}
 	EndingKinds = []Kind{
-		{EndingTap, "When they tap", "a quiet Close appears once the last layer has finished; a tap, click or Esc closes it"},
+		{EndingTap, "When they tap", "a quiet Close appears once the last layer has finished; a tap, click or Esc closes it, and if nobody does it closes by itself after a wait (20 seconds unless `wait` says)"},
 		{EndingAuto, "By itself", "it closes on its own a few seconds after the last layer has finished"},
 	}
 )
@@ -269,6 +269,11 @@ const (
 	MaxAt          = 120.0
 	MaxAfter       = 60.0
 	DefaultAfter   = 3.0
+	// A tap scene nobody taps ends by itself this long after its last layer;
+	// 0 waits for a tap for ever. The wait counts only while the scene is
+	// not holding on a moment.
+	DefaultWait    = 20.0
+	MaxWait        = 600.0
 	DefaultSeconds = 5.0
 	// MaxBodyBytes caps a scene sent as JSON or a form; a full scene is a few
 	// kilobytes.
@@ -385,10 +390,13 @@ type TextLine struct {
 }
 
 // Ending says how the scene closes. After (auto only) is seconds after the
-// last layer has finished.
+// last layer has finished. Wait (tap only) is how long a tap scene nobody
+// taps waits after its last layer before it ends by itself; nil is
+// DefaultWait, so only a wait that differs is stored, and 0 means never.
 type Ending struct {
 	Kind  string   `json:"kind"`
 	After *float64 `json:"after,omitempty"`
+	Wait  *float64 `json:"wait,omitempty"`
 }
 
 // Rewatch windows the Show sheet offers, by their form value.

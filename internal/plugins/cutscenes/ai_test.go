@@ -95,6 +95,13 @@ func TestAIPlan(t *testing.T) {
 		{name: "update with nothing", actor: aDirector, on: true, r: rec("update", "Existing", nil), wantErr: "nothing to change"},
 		{name: "update says only what changes", actor: aDirector, on: true, r: rec("update", "Existing", map[string]any{"ending": map[string]any{"kind": "auto", "after": 4}, "rename_to": "Renamed"}),
 			want: []string{`changes the cut scene "Existing"`, `renames it to "Renamed"`, "Ending: closes by itself 4 s after the last layer"}},
+		{name: "a tap ending's wait is read and said", actor: aDirector, on: true, r: rec("create", "Waits", map[string]any{"ending": map[any]any{"kind": "tap", "wait": 45}}),
+			want: []string{"Ending: closes when they tap, or by itself 45 s after the last layer if nobody does"}},
+		{name: "a tap wait of 0 says it waits for ever", actor: aDirector, on: true, r: rec("create", "Waits", map[string]any{"ending": map[any]any{"kind": "tap", "wait": 0}}),
+			want: []string{"waits for a tap for ever"}},
+		{name: "no wait says the default", actor: aDirector, on: true, r: rec("create", "Waits", map[string]any{"ending": "tap"}),
+			want: []string{"or by itself 20 s after the last layer if nobody does"}},
+		{name: "a wait on the wrong key is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"ending": map[any]any{"kind": "tap", "waits": 4}}), wantErr: `no key "waits"`},
 		{name: "moments are read and said, the note marked as the Director's", actor: aDirector, on: true, r: rec("create", "Asks", map[string]any{
 			"moment": []any{map[any]any{"at": 12, "ask": "What do they whisper?", "ways": []any{"director", "write"}, "to": "one", "note": "the bell"}}}),
 			want: []string{`Moment: holds at 12 s to ask "What do they whisper?", one person: write it or leave it to the director (your note: "the bell")`}},

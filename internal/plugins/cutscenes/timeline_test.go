@@ -110,6 +110,15 @@ func TestAITimelineLoadsIntoEditorUnchanged(t *testing.T) {
 			"overlays":   []any{map[any]any{"kind": "eye", "at": 7.5, "seconds": 3.5, "color": "#3dff7a", "look": "almond", "pupil": "round"}},
 			"text":       []any{map[any]any{"say": "Something has noticed you.", "at": 11, "seconds": 5, "style": "whisper"}},
 		}},
+		{name: "a tap wait", fields: map[string]any{
+			"background": map[any]any{"kind": "black"},
+			"text":       []any{map[any]any{"say": "Saltreach", "at": 0.5, "seconds": 0, "style": "title"}},
+			"ending":     map[any]any{"kind": "tap", "wait": 45},
+		}},
+		{name: "a tap that waits for a tap", fields: map[string]any{
+			"background": map[any]any{"kind": "black"},
+			"ending":     map[any]any{"kind": "tap", "wait": 0},
+		}},
 		{name: "moments", fields: map[string]any{
 			"background": map[any]any{"kind": "black", "in": "fade", "seconds": 2},
 			"text":       []any{map[any]any{"say": "Saltreach", "at": 0.5, "seconds": 0, "style": "title"}},

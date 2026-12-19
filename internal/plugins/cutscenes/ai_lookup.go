@@ -128,6 +128,8 @@ func SceneBlock(s Scene) string {
 			after = *s.Ending.After
 		}
 		fmt.Fprintf(&b, "ending: {kind: auto, after: %s}\n", num(after))
+	} else if s.Ending.Wait != nil {
+		fmt.Fprintf(&b, "ending: {kind: tap, wait: %s}\n", num(*s.Ending.Wait))
 	} else {
 		b.WriteString("ending: {kind: tap}\n")
 	}

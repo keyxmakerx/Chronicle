@@ -176,7 +176,14 @@ func EndingWords(e Ending) string {
 		}
 		return "closes by itself " + Secs(after) + " after the last layer"
 	}
-	return "closes when they tap"
+	if e.Wait != nil && *e.Wait == 0 {
+		return "closes when they tap, and waits for a tap for ever"
+	}
+	wait := DefaultWait
+	if e.Wait != nil {
+		wait = *e.Wait
+	}
+	return "closes when they tap, or by itself " + Secs(wait) + " after the last layer if nobody does"
 }
 
 // SceneWords is the one-line summary under a scene's name on the list page.

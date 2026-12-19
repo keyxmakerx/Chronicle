@@ -171,9 +171,10 @@ func foundryPreviewOnClick() templ.ComponentScript {
 	return inline("cswFoundryPreview", `(function(b){var w=window.ChronicleCutsceneWorkshop;if(w){w.previewInFoundry(b);}})(this)`)
 }
 
-// endingAutoOnChange shows the wait field only for "By itself".
+// endingOnChange shows the seconds-after field only for "By itself" and the
+// wait field only for "When they tap".
 func endingOnChange() templ.ComponentScript {
-	return inline("cswEnding", `(function(b){var f=b.closest('form');if(!f){return;}var a=f.querySelector('[data-csw-after]');var on=f.querySelector('input[name=end_kind][value=auto]');if(a&&on){a.hidden=!on.checked;}})(this)`)
+	return inline("cswEnding", `(function(b){var f=b.closest('form');if(!f){return;}var a=f.querySelector('[data-csw-after]');var w=f.querySelector('[data-csw-wait]');var on=f.querySelector('input[name=end_kind][value=auto]');if(a&&on){a.hidden=!on.checked;}if(w&&on){w.hidden=on.checked;}})(this)`)
 }
 
 // ovKindOnChange does the same for one layer on top: only an eye has looks
@@ -223,6 +224,14 @@ func afterValue(e Ending) string {
 		return num(*e.After)
 	}
 	return num(DefaultAfter)
+}
+
+// waitValue is the tap ending's wait as the field shows it.
+func waitValue(e Ending) string {
+	if e.Wait != nil {
+		return num(*e.Wait)
+	}
+	return num(DefaultWait)
 }
 
 func colorOr(c, def string) string {

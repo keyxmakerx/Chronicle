@@ -253,6 +253,46 @@ func TestNormalize(t *testing.T) {
 				t.Errorf("after kept on tap")
 			}
 		}},
+		{name: "tap with no wait stores none", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingTap} }, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait != nil {
+				t.Errorf("wait %v", *s.Ending.Wait)
+			}
+		}},
+		{name: "tap with the default wait stores none, so an older scene is unchanged", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingTap, Wait: f64(DefaultWait)} }, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait != nil {
+				t.Errorf("wait %v", *s.Ending.Wait)
+			}
+		}},
+		{name: "tap wait that differs is kept", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingTap, Wait: f64(45)} }, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait == nil || *s.Ending.Wait != 45 {
+				t.Errorf("wait %v", s.Ending.Wait)
+			}
+		}},
+		{name: "tap wait 0 (wait for a tap) is kept", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingTap, Wait: f64(0)} }, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait == nil || *s.Ending.Wait != 0 {
+				t.Errorf("wait %v", s.Ending.Wait)
+			}
+		}},
+		{name: "tap wait clamps and rounds to a tenth", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingTap, Wait: f64(9999.04)} }, check: func(t *testing.T, s Scene) {
+			if *s.Ending.Wait != MaxWait {
+				t.Errorf("wait %v", *s.Ending.Wait)
+			}
+		}},
+		{name: "tap wait below 0 clamps to 0", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingTap, Wait: f64(-3)} }, check: func(t *testing.T, s Scene) {
+			if *s.Ending.Wait != 0 {
+				t.Errorf("wait %v", *s.Ending.Wait)
+			}
+		}},
+		{name: "tap wait rounds", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingTap, Wait: f64(7.26)} }, check: func(t *testing.T, s Scene) {
+			if *s.Ending.Wait != 7.3 {
+				t.Errorf("wait %v", *s.Ending.Wait)
+			}
+		}},
+		{name: "auto drops wait", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingAuto, Wait: f64(45)} }, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait != nil {
+				t.Errorf("wait %v", *s.Ending.Wait)
+			}
+		}},
 		{name: "auto without after takes the default", edit: func(s *Scene) { s.Ending = Ending{Kind: EndingAuto} }, check: func(t *testing.T, s Scene) {
 			if s.Ending.After == nil || *s.Ending.After != DefaultAfter {
 				t.Errorf("after %v", s.Ending.After)
@@ -352,6 +392,27 @@ func TestSceneFromForm(t *testing.T) {
 		{name: "tap ignores after", form: url.Values{"name": {"N"}, "end_kind": {"tap"}, "end_after": {"abc"}}, check: func(t *testing.T, s Scene) {
 			if s.Ending.After != nil {
 				t.Errorf("after read on tap")
+			}
+		}},
+		{name: "the tap wait is read when written", form: url.Values{"name": {"N"}, "end_kind": {"tap"}, "end_wait": {"45,5"}}, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait == nil || *s.Ending.Wait != 45.5 {
+				t.Errorf("wait %v", s.Ending.Wait)
+			}
+		}},
+		{name: "a blank wait is the default", form: url.Values{"name": {"N"}, "end_kind": {"tap"}, "end_wait": {" "}}, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait != nil {
+				t.Errorf("wait %v", *s.Ending.Wait)
+			}
+		}},
+		{name: "a wait of 0 is read as 0", form: url.Values{"name": {"N"}, "end_kind": {"tap"}, "end_wait": {"0"}}, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait == nil || *s.Ending.Wait != 0 {
+				t.Errorf("wait %v", s.Ending.Wait)
+			}
+		}},
+		{name: "a word is not a wait", form: url.Values{"name": {"N"}, "end_kind": {"tap"}, "end_wait": {"soon"}}, wantErr: "the ending's wait must be a number"},
+		{name: "auto ignores a leftover wait", form: url.Values{"name": {"N"}, "end_kind": {"auto"}, "end_after": {"4"}, "end_wait": {"soon"}}, check: func(t *testing.T, s Scene) {
+			if s.Ending.Wait != nil {
+				t.Errorf("wait read on auto")
 			}
 		}},
 		{name: "moments line up by row, their ways split, and spare rows are skipped", form: url.Values{

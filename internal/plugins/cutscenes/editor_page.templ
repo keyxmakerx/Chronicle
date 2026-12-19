@@ -139,6 +139,11 @@ templ editorForm(p editorPage) {
 						<span>{ k.Name }</span>
 					</label>
 				}
+				<span class="csw-field csw-wait" data-csw-wait hidden?={ p.Scene.Ending.Kind == EndingAuto }>
+					<label for="csw-wait">Closes by itself after</label>
+					<input class="csw-line csw-num" id="csw-wait" name="end_wait" type="number" inputmode="decimal" min="0" max="600" step="0.1" value={ waitValue(p.Scene.Ending) }/>
+					<span>s if nobody taps. 0 waits for a tap.</span>
+				</span>
 				<span class="csw-field csw-after" data-csw-after hidden?={ p.Scene.Ending.Kind != EndingAuto }>
 					<label for="csw-after">seconds after the last layer</label>
 					<input class="csw-line csw-num" id="csw-after" name="end_after" type="number" inputmode="decimal" min="0" max="60" step="0.1" value={ afterValue(p.Scene.Ending) }/>

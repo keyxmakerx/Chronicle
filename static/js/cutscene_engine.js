@@ -31,10 +31,16 @@
  * {line, from}, for a few seconds before the scene goes on. opts.released
  * lists moments already let go, so the scene plays past them.
  *
- * onClose(why) gets 'tap', 'auto', 'escape' or 'stopped'. With contained:
- * true the scene fills `host` instead of the window and leaves focus and the
- * page alone: the Director's preview and the sign-off mockups use it.
- * An auto ending closes `after` seconds once the last layer has arrived.
+ * onClose(why) gets 'tap', 'auto', 'wait', 'escape' or 'stopped'. With
+ * contained: true the scene fills `host` instead of the window and leaves
+ * focus and the page alone: the Director's preview and the sign-off mockups
+ * use it. An auto ending closes `after` seconds once the last layer has
+ * arrived. A tap scene nobody taps closes itself `wait` seconds after its
+ * last layer (20 unless the scene says; 0 waits for a tap for ever, and a
+ * scene holding on a moment never counts) and says 'wait'. Then, with
+ * opts.foldTo a function returning a viewport point {x, y} (or null), the
+ * scene shrinks into that point so a player sees where it went; with no
+ * point, calm or off motion, or contained, it fades as any close does.
  *
  * Everything drawn per frame goes to one canvas; soft shapes are drawn small
  * on offscreen canvases and scaled up, so a phone holds the frame rate. The
@@ -54,6 +60,10 @@
     textStyles: ['whisper', 'title', 'plain', 'caption'],
     endings: ['tap', 'auto']
   };
+
+  // How long a tap scene waits after its last layer before it ends by
+  // itself, unless the scene says (0 waits for a tap for ever).
+  var WAIT_DEFAULT = 20, WAIT_MAX = 600;
 
   // How the background arrives, apart from what it is. Today's backdrop is
   // black, and its three arrivals keep their old kind names on the wire
@@ -225,6 +235,9 @@
     if (moments.length) out.moments = moments;
     var e = s.ending && typeof s.ending === 'object' ? s.ending : {};
     if (e.kind === 'auto') out.ending = { kind: 'auto', after: num(e.after, 0, 60, 3) };
+    // A tap scene keeps its wait only when it was given and differs from the
+    // default, so a scene written before it existed normalises unchanged.
+    else if (typeof e.wait === 'number' && isFinite(e.wait) && num(e.wait, 0, WAIT_MAX, WAIT_DEFAULT) !== WAIT_DEFAULT) out.ending.wait = num(e.wait, 0, WAIT_MAX, WAIT_DEFAULT);
     return out;
   }
 
@@ -233,7 +246,8 @@
   // timeline lists each layer's start, the moment it is fully built and the
   // moment it is gone (Infinity for one that stays). `last` is when the last
   // layer has finished arriving, which is when a tap scene offers Close; an
-  // auto scene closes `after` seconds later.
+  // auto scene closes `after` seconds later, and a tap scene nobody taps ends
+  // at foldAt (null when it waits for a tap for ever).
   function timeline(scene) {
     // normalise is idempotent, so a scene is never trusted as already clean.
     var s = normalise(scene);
@@ -261,8 +275,15 @@
       scene: s,
       layers: layers,
       last: last,
-      closeAt: s.ending.kind === 'auto' ? last + s.ending.after : null
+      closeAt: s.ending.kind === 'auto' ? last + s.ending.after : null,
+      foldAt: foldAfter(s, last)
     };
+  }
+
+  function foldAfter(s, last) {
+    if (s.ending.kind !== 'tap') return null;
+    var wait = s.ending.wait == null ? WAIT_DEFAULT : s.ending.wait;
+    return wait > 0 ? last + wait : null;
   }
 
   // activeAt says which layers are on screen at t seconds and how far along:
@@ -285,15 +306,19 @@
 
   // ending says what the player may do at t: close at all (after the escape
   // delay), see the quiet Close word (tap scenes, once everything arrived), or
-  // be closed by the scene itself (auto scenes).
+  // be closed by the scene itself (auto scenes, or a tap scene nobody tapped
+  // for its wait). waitClose is present only once it is true, so what an
+  // older scene's ending read as stays exactly what it was.
   function ending(tl, t) {
     var kind = tl.scene.ending.kind;
-    return {
+    var out = {
       canClose: t >= ESCAPE_AFTER,
       showClose: kind === 'tap' && t >= Math.max(tl.last, ESCAPE_AFTER),
       tapCloses: kind === 'tap' && t >= Math.max(tl.last, ESCAPE_AFTER),
       autoClose: kind === 'auto' && t >= Math.max(tl.closeAt, ESCAPE_AFTER)
     };
+    if (tl.foldAt != null && t >= Math.max(tl.foldAt, ESCAPE_AFTER)) out.waitClose = true;
+    return out;
   }
 
   // ---------- Small maths ----------
@@ -379,6 +404,7 @@
     '.cs-cut.cs-cut-boxed{position:absolute;z-index:5}',
     '.cs-cut.cs-cut-leave{opacity:0}',
     '.cs-cut.cs-cut-quick{transition-duration:.25s}',
+    '.cs-cut.cs-cut-fold{transition:none;pointer-events:none}',
     '.cs-cut-veil{position:absolute;inset:0;pointer-events:none}',
     '.cs-cut-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
     '.cs-cut-grain{position:absolute;inset:-64px;pointer-events:none;opacity:0;transition:opacity 3s ease-out;animation:cs-cut-grain .5s steps(4) infinite}',
@@ -2811,9 +2837,11 @@
         if (!boxed && doc.activeElement === el) endBtn.focus({ preventScroll: true });
       }
       if (en.autoClose && held < 0) { close('auto'); return; }
+      if (en.waitClose && held < 0) { close('wait'); return; }
       // Long after everything has arrived the last frame holds still, so an
-      // unattended screen stops drawing.
-      if (held < 0 && tc > tl.last + 60) resting = true;
+      // unattended screen stops drawing; a scene that ends by waiting keeps
+      // its clock running to that end.
+      if (held < 0 && tc > Math.max(tl.last, tl.foldAt || 0) + 60) resting = true;
     }
 
     // due is the first moment not yet let go that the scene clock has
@@ -3129,6 +3157,29 @@
       if (marked) doc.documentElement.removeAttribute('data-full-surface');
     }
 
+    // startFold shrinks the scene into the point the page names, so a player
+    // sees where it went; false (the plain fade) when there is no such point
+    // or motion is calm or off.
+    var FOLD_MS = 900;
+    function startFold() {
+      if (!opts.foldTo || rm || still || boxed || typeof el.animate !== 'function') return false;
+      var at = null;
+      try { at = typeof opts.foldTo === 'function' ? opts.foldTo() : null; } catch (e) { at = null; }
+      if (!at || typeof at.x !== 'number' || typeof at.y !== 'number' || !isFinite(at.x) || !isFinite(at.y)) return false;
+      el.classList.add('cs-cut-fold');
+      el.style.transformOrigin = at.x + 'px ' + at.y + 'px';
+      // The opacity holds until the last third, as the corners round while
+      // the whole scene draws in on its point.
+      try {
+        el.animate([
+          { transform: 'scale(1)', borderRadius: '0px', opacity: 1 },
+          { offset: 0.667, opacity: 1 },
+          { transform: 'scale(0.015)', borderRadius: '40px', opacity: 0 }
+        ], { duration: FOLD_MS, easing: 'ease-in-out', fill: 'forwards' });
+      } catch (e) { el.classList.remove('cs-cut-fold'); el.style.transformOrigin = ''; return false; }
+      return true;
+    }
+
     var ro = null;
     function close(why) {
       if (done) return;
@@ -3141,13 +3192,14 @@
       window.removeEventListener('orientationchange', onResize);
       if (ro) ro.disconnect();
       uncoverPage();
-      el.classList.add('cs-cut-leave');
+      var folding = why === 'wait' ? startFold() : false;
+      if (!folding) el.classList.add('cs-cut-leave');
       if (why === 'stopped') el.classList.add('cs-cut-quick');
       setTimeout(function () {
         // A browser allows only a few WebGL contexts, so the scene gives its own back.
         if (gpu) gpu.destroy();
         if (el.parentNode) el.parentNode.removeChild(el);
-      }, why === 'stopped' ? 300 : 560);
+      }, why === 'stopped' ? 300 : folding ? FOLD_MS + 60 : 560);
       if (prevFocus && prevFocus.focus && doc.contains(prevFocus)) {
         try { prevFocus.focus({ preventScroll: true }); } catch (e) { /* the page moved on */ }
       }

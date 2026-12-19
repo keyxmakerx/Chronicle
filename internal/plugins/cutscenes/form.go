@@ -41,6 +41,7 @@ const (
 	fMoNote    = "mo_note"
 	fEndKind   = "end_kind"
 	fEndAfter  = "end_after"
+	fEndWait   = "end_wait"
 )
 
 // SceneFromForm reads the editor's form into a scene. It only reads: every
@@ -110,6 +111,12 @@ func SceneFromForm(f url.Values) (Scene, error) {
 			return s, err
 		}
 		s.Ending.After = &after
+	} else if strings.TrimSpace(f.Get(fEndWait)) != "" {
+		wait, err := number(f.Get(fEndWait), "the ending's wait")
+		if err != nil {
+			return s, err
+		}
+		s.Ending.Wait = &wait
 	}
 	return s, nil
 }

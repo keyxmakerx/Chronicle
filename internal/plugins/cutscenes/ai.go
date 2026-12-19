@@ -197,7 +197,7 @@ const (
 	bgShape     = "{kind, in, seconds, look}"
 	ovShape     = "a list of {kind, at, seconds, color, look, pupil}"
 	textShape   = "a list of {say, at, seconds, style, layout, in, out}"
-	endingShape = "{kind: tap} or {kind: auto, after}"
+	endingShape = "{kind: tap, wait} or {kind: auto, after}"
 	momentShape = "a list of {at, ask, ways, to, note}"
 	wayShape    = "a list of ways, each one of the way names or {kind}"
 )
@@ -315,6 +315,7 @@ func aiWays(list []any, where string) ([]Way, error) {
 type aiEnding struct {
 	Kind  string   `json:"kind"`
 	After *float64 `json:"after"`
+	Wait  *float64 `json:"wait"`
 }
 
 func or(p *float64, def float64) float64 {
@@ -748,7 +749,7 @@ func (*sceneKind) Doc() string {
 		"`layout` is where it sits, one of %s (leave it out for the middle); lines with the same layout stack in order. `in` is how it arrives, one of %s (leave it out for the style's own), and `out` how it leaves, one of %s (leave it out for a soft blur upwards). "+
 		"Transitions combine freely with any style and background: a title card is a `letterbox` on top with a `caption` line and a `title` line that `in: settle`, and a place card is a `title` and a `whisper` line with `layout: corner, in: slide`. "+
 		"`moments` (at most %d) is a list of `{at, ask, ways, to, note}`, each a beat where the scene stops and asks one question, holding until the Director lets it go on: `at` 0 to %s, `ask` the question in plain text of 1 to %d characters, `ways` a list of how it can be answered, each one of %s (left out, they write it), `to` who answers, one of %s (left out, each person watching), `note` the Director's own text of up to %d characters, which no player ever sees. "+
-		"`ending` is `{kind: tap}` (a quiet Close appears once the last layer has finished) or `{kind: auto, after: 3}` (closes by itself that many seconds after the last layer, 0 to %s). "+
+		"`ending` is `{kind: tap}` (a quiet Close appears once the last layer has finished; if nobody taps it closes by itself 20 seconds later, or `wait` seconds later with `{kind: tap, wait: 45}`, 0 to %s, 0 meaning it waits for a tap for ever) or `{kind: auto, after: 3}` (closes by itself that many seconds after the last layer, 0 to %s). "+
 		"Leaving `look` out plays the first look named; leaving `pupil` out draws the look's own (round for rift, slit for almond and gather), and `pupil: slit` makes any eye a dragon's. Numbers outside their range are brought to the nearest allowed value and the review says so; an unknown kind, style, look or pupil, a look on a kind that has none, a pupil on anything but an eye, or a colour not written #rrggbb is refused. "+
 		"On update only the layers written change, and a list (`overlays`, `text`, `moments`) written replaces that whole list; `rename_to` renames. `action: delete` removes the scene named by `name` and takes no other key. "+
 		"The AI never shows a scene to anyone: who sees it and when is the Director's live choice on the Cut scenes page, so a block naming players, `show`, `to` or a rewatch time is refused. "+
@@ -758,7 +759,7 @@ func (*sceneKind) Doc() string {
 		MaxTextLines, MaxSayChars, num(MaxAt), num(MinSeconds), num(MaxSeconds), keys(TextStyles),
 		keys(TextLayouts), keys(TextArrivals), keys(TextLeavings),
 		MaxMoments, num(MaxAt), MaxAskChars, keys(WayKinds), keys(Answerers), MaxNoteChars,
-		num(MaxAfter))
+		num(MaxWait), num(MaxAfter))
 }
 
 // colorList names each coloured kind's own colour: "eye #3dff7a, embers
