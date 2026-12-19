@@ -724,3 +724,58 @@ func TestCalendarAPI_GetPlaceWeather(t *testing.T) {
 		})
 	}
 }
+
+// kindExtrasSvc is the calendar fixture with an owner's kind that adds
+// lightning on maps.
+type kindExtrasSvc struct {
+	*fakeCalendarSvcForAPI
+}
+
+func (k *kindExtrasSvc) KindExtras(_ context.Context, calendarID, presetID string) *calendar.WeatherExtras {
+	if calendarID == "cal-1" && presetID == "kind-storm" {
+		return &calendar.WeatherExtras{Lightning: true}
+	}
+	return nil
+}
+
+// TestCalendarAPI_WeatherExtrasAndEcho: the party's weather today carries
+// its kind's extras for the Foundry maps, and a players-audience read echoes
+// the audience, also when there is no weather, so the module can tell a
+// Chronicle that filtered from one that did not.
+func TestCalendarAPI_WeatherExtrasAndEcho(t *testing.T) {
+	str := func(s string) *string { return &s }
+	cases := []struct {
+		name, target string
+		days         []calendar.DayWeather
+		want, not    []string
+	}{
+		{"owner kind, players", "/?audience=players", []calendar.DayWeather{{Day: 7, PresetID: str("kind-storm")}}, []string{`"extras":{"lightning":true}`, `"audience":"players"`, `"preset_id":"kind-storm"`}, nil},
+		{"built-in, own view", "/", []calendar.DayWeather{{Day: 7, PresetID: str("rain")}}, []string{`"preset_id":"rain"`}, []string{`"extras"`, `"audience"`}},
+		{"no weather, players", "/?audience=players", nil, []string{`"audience":"players"`}, []string{`"preset_id"`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base := newCalendarFixture()
+			base.cal.CurrentDay = 7
+			base.cal.Weather = nil
+			base.dayWeather = tc.days
+			svc := &kindExtrasSvc{base}
+			h := NewCalendarAPIHandler(nil, svc, &stubCampaignSvcForCalendarAPI{role: campaigns.RoleOwner})
+			rec, err := callCalendarAPI(t, h, h.GetWeather, http.MethodGet, tc.target, "", bearerKey())
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := rec.Body.String()
+			for _, w := range tc.want {
+				if !strings.Contains(body, w) {
+					t.Errorf("body = %s, want %s", body, w)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(body, n) {
+					t.Errorf("body = %s, must not have %s", body, n)
+				}
+			}
+		})
+	}
+}
