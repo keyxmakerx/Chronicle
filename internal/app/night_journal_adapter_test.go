@@ -17,6 +17,19 @@ type entryNoteStore struct {
 	byID    map[string]*notes.Note
 	creates int
 	failing bool
+	// retitled and blanked record the narrow calls the adapter reaches.
+	retitled []string
+	blanked  []string
+}
+
+func (f *entryNoteStore) RetitleIfEquals(_ context.Context, id, _, _ string) error {
+	f.retitled = append(f.retitled, id)
+	return nil
+}
+
+func (f *entryNoteStore) DeleteIfBlank(_ context.Context, id, _ string) (bool, error) {
+	f.blanked = append(f.blanked, id)
+	return true, nil
 }
 
 func (f *entryNoteStore) GetByID(_ context.Context, id string) (*notes.Note, error) {
@@ -106,5 +119,34 @@ func TestNightJournalAdapter_ReadableEntries(t *testing.T) {
 	got, _ = a.ReadableEntries(context.Background(), "c1", dm, []string{"mine", "gm", "hidden"})
 	if len(got) != 1 || got[0].ID != "gm" {
 		t.Errorf("the DM reads %+v, want only the entry shared with the GM", got)
+	}
+}
+
+// TestNightJournalAdapter_OnlyTheWritersOwnEntryIsTouched pins that the two
+// narrow system actions, retitling and tidying, reach only a note of this
+// campaign that the recorded writer owns; a note id that was reused for
+// another member's note, another campaign's note or a folder is left alone.
+func TestNightJournalAdapter_OnlyTheWritersOwnEntryIsTouched(t *testing.T) {
+	store := &entryNoteStore{byID: map[string]*notes.Note{
+		"mine":   {ID: "mine", CampaignID: "c1", UserID: "ana"},
+		"theirs": {ID: "theirs", CampaignID: "c1", UserID: "bo"},
+		"other":  {ID: "other", CampaignID: "c2", UserID: "ana"},
+		"folder": {ID: "folder", CampaignID: "c1", UserID: "ana", IsFolder: true},
+	}}
+	a := &nightJournalAdapter{svc: store}
+	ctx := context.Background()
+	for _, id := range []string{"mine", "theirs", "other", "folder", "deleted"} {
+		if err := a.RetitleEntry(ctx, "c1", id, "ana", "old", "new"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.DeleteBlankEntry(ctx, "c1", id, "ana", "old"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.retitled) != 1 || store.retitled[0] != "mine" || len(store.blanked) != 1 || store.blanked[0] != "mine" {
+		t.Errorf("retitled %v, blanked %v; want only ana's own entry", store.retitled, store.blanked)
+	}
+	if gone, err := a.DeleteBlankEntry(ctx, "c1", "deleted", "ana", "old"); err != nil || !gone {
+		t.Errorf("a note already deleted reads as gone: %v, %v", gone, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -23,6 +24,11 @@ type NoteRepository interface {
 	// ListVisible returns the notes in campaignID that v can read (the SQL
 	// twin of Note.CanView), narrowed by scope. Pinned first, then newest.
 	ListVisible(ctx context.Context, campaignID string, v permissions.Viewer, scope ListScope) ([]Note, error)
+
+	// ListOwnJournalBetween returns userID's own Journal notes in campaignID
+	// (no folders, no jots, not archived) created or edited within [from, to],
+	// most recently edited first, at most limit, without their bodies.
+	ListOwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error)
 
 	// ListTree returns the id, parent, owner and folder flag of every note in
 	// the campaign, with no visibility filter. Internal structure only (cycle
@@ -93,6 +99,12 @@ type NoteRepository interface {
 
 	// PruneVersions deletes the oldest versions beyond the keep count.
 	PruneVersions(ctx context.Context, noteID string, keep int) error
+
+	// DeleteIfUnchanged deletes a note only if it was not saved since
+	// updatedAt and has no versions, attachments or lock, all in one
+	// statement, so a save that lands after the caller's checks keeps it.
+	// It reports whether the note was deleted.
+	DeleteIfUnchanged(ctx context.Context, id string, updatedAt time.Time) (bool, error)
 }
 
 // AttachmentRepository defines the data access contract for note attachments.
@@ -232,6 +244,21 @@ func (r *noteRepository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// DeleteIfUnchanged removes a note only while it is exactly as the caller
+// read it: same updated_at, unlocked, with no versions or attachments.
+func (r *noteRepository) DeleteIfUnchanged(ctx context.Context, id string, updatedAt time.Time) (bool, error) {
+	result, err := r.db.ExecContext(ctx, `DELETE FROM notes
+		WHERE id = ? AND updated_at = ? AND is_folder = FALSE AND locked_by IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM note_versions v WHERE v.note_id = ?)
+		  AND NOT EXISTS (SELECT 1 FROM note_attachments a WHERE a.note_id = ?)`,
+		id, updatedAt, id, id)
+	if err != nil {
+		return false, fmt.Errorf("deleting unchanged note: %w", err)
+	}
+	rows, _ := result.RowsAffected()
+	return rows > 0, nil
+}
+
 // visibleFilter is the SQL twin of Note.CanView: the owner, a party share, a
 // share naming the viewer, or a GM share when the viewer is a GM. The caller
 // has already refused an anonymous viewer, so an empty user_id never matches.
@@ -264,6 +291,28 @@ func (r *noteRepository) ListVisible(ctx context.Context, campaignID string, v p
 	query := `SELECT ` + noteColumns + ` FROM notes WHERE ` + where + `
 		ORDER BY pinned DESC, updated_at DESC`
 	return r.scanNotes(ctx, query, args...)
+}
+
+// noteColumnsNoBody is noteColumns with the text columns (content, entry,
+// entry_html) left unread, so scanNotes fills the rest and a list that needs
+// only titles and dates does not carry every body.
+const noteColumnsNoBody = `id, campaign_id, user_id, entity_id, linked_note_id, parent_id, is_folder,
+	title, NULL AS content, NULL AS entry, NULL AS entry_html, color, pinned, archived_at, is_shared, shared_with, shared_with_gm,
+	last_edited_by, locked_by, locked_at, created_at, updated_at`
+
+// ListOwnJournalBetween answers the game-night log's "notes you wrote that
+// evening" in one bounded query, instead of walking every visible note. The
+// owner always sees their own notes, so no visibility filter is needed.
+func (r *noteRepository) ListOwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error) {
+	if userID == "" || limit <= 0 {
+		return nil, nil
+	}
+	query := `SELECT ` + noteColumnsNoBody + ` FROM notes
+		WHERE campaign_id = ? AND user_id = ? AND is_folder = FALSE AND entity_id IS NULL AND archived_at IS NULL
+		  AND ((created_at >= ? AND created_at <= ?) OR (updated_at >= ? AND updated_at <= ?))
+		ORDER BY updated_at DESC LIMIT ?`
+	f, t := from.UTC(), to.UTC()
+	return r.scanNotes(ctx, query, campaignID, userID, f, t, f, t, limit)
 }
 
 // FindByIDs loads the given notes, unfiltered.

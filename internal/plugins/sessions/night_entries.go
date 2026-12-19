@@ -2,7 +2,6 @@ package sessions
 
 import (
 	"context"
-	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -14,11 +13,13 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
-// Each game night gives every member a Journal entry of their own, to write
-// in during play. The entries are ordinary Journal notes, kept private until
-// their writer shares them; session_night_entries says which night each
-// belongs to. After the night, the entries the DM can read are read for the
-// pages they name, and the night's page asks the DM about each one.
+// A member starts a Journal entry for a game night when they want to write
+// one; nothing is made ahead of time, so a night that is cancelled or moved
+// leaves no blank notes behind. The entries are ordinary Journal notes, kept
+// private until their writer shares them; session_night_entries says which
+// night each belongs to, and follows the night if its date moves. After the
+// night, the entries the DM can read are read for the pages they name, and
+// the night's page asks the DM about each one.
 
 // NightNote is one game-night entry as the night's page needs it. The notes
 // widget fills it through NightJournal; PageIDs and Lines come from the page
@@ -27,9 +28,12 @@ type NightNote struct {
 	ID        string
 	Title     string
 	AuthorID  string
+	CreatedAt time.Time
 	UpdatedAt time.Time
 	// Audience is the note's visibility: private, gm, party or custom.
 	Audience string
+	// Excerpt is the start of the note's text, for the night's log.
+	Excerpt string
 	// PageIDs are the pages the note links, in order.
 	PageIDs []string
 	// Lines holds, per linked page, the line of the note that names it.
@@ -43,6 +47,13 @@ type NightJournal interface {
 	// CreateEntry makes v's entry with this id and title, in their Game
 	// nights folder. An entry that already exists is not an error.
 	CreateEntry(ctx context.Context, campaignID string, v permissions.Viewer, id, title string) error
+	// RetitleEntry gives the entry a new title, but only while it still
+	// reads oldTitle, so a title its writer chose is kept.
+	RetitleEntry(ctx context.Context, campaignID, noteID, writerID, oldTitle, newTitle string) error
+	// DeleteBlankEntry deletes the entry only when nothing was ever written
+	// in it: no text, links or pictures, no saved edit, no attachment, and
+	// its title still reads title. It reports whether it deleted.
+	DeleteBlankEntry(ctx context.Context, campaignID, noteID, writerID, title string) (bool, error)
 	// ReadableEntries returns the notes among ids that v can read, in the
 	// order given; the rest are left out.
 	ReadableEntries(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) ([]NightNote, error)
@@ -58,30 +69,54 @@ type NightPageNamer interface {
 // sessions with a night in [from, to].
 type nightSessionLister interface {
 	ListByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error)
+	// ListPlayedByDateRange adds the one-off nights already marked played.
+	ListPlayedByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error)
 }
 
-// NightNotes is what a night's page shows from the entries: the ones the
-// viewer can read, and for the DM the after-night check-in.
+// NightNotes is what a night's page shows: the night's log, the notes it
+// offers to add, and for the DM the after-night check-in.
 type NightNotes struct {
-	Entries []NightEntryView `json:"entries"`
+	// Items is every line and note on the night the viewer may see, oldest
+	// first: the party's lines, the viewer's own Just me lines, the night's
+	// entries and the notes members added, each as far as the viewer can
+	// read it.
+	Items []NightItem `json:"items"`
+	// Offers are the viewer's own recent notes the night could take in.
+	Offers []NightOffer `json:"offers"`
 	// CheckIn is set only for a viewer who sees DM-only content, once the
-	// night has started.
+	// night has started. It reads only what the night shares with the party.
 	CheckIn []CheckInPerson `json:"checkIn,omitempty"`
+	// HasEntry is whether the viewer has an entry of their own for the night,
+	// and EntryID its note.
+	HasEntry bool   `json:"hasEntry"`
+	EntryID  string `json:"entryId,omitempty"`
+	// CanStart is whether the viewer may start one now: a member, on a night
+	// that is still on.
+	CanStart bool `json:"canStart"`
+	// CanWrite is whether the viewer may add lines and notes to the night.
+	CanWrite bool `json:"canWrite"`
 }
 
-// NightEntryView is one entry in "Entries for this night".
-type NightEntryView struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	AuthorID string `json:"authorId"`
-	// AuthorName is filled by the handler from the member list.
-	AuthorName string `json:"authorName,omitempty"`
-	Audience   string `json:"audience"`
+// NightTonight is the night the Journal offers to start an entry for: one
+// today, or begun in the last few hours, that the viewer has no entry for.
+type NightTonight struct {
+	SessionID string `json:"sessionId"`
+	Date      string `json:"date"`
+	Name      string `json:"name"`
+	Time      string `json:"time,omitempty"`
+}
+
+// NightRef names one night: a session row on one of its dates.
+type NightRef struct {
+	SessionID string
+	Date      string
+	Name      string
 }
 
 // CheckInPerson is one page the check-in asks about. NoteID is the first
-// entry naming it, with MoreNotes counting the others; a page only linked to
-// the night as mentioned has no entry. Answer is "" until the DM answers.
+// shared note naming it, with MoreNotes counting the others; a page named
+// only in a line has FromLine, and one only linked to the night as mentioned
+// has neither. Answer is "" until the DM answers.
 type CheckInPerson struct {
 	EntityID  string `json:"entityId"`
 	Name      string `json:"name"`
@@ -90,6 +125,8 @@ type CheckInPerson struct {
 	NoteTitle string `json:"noteTitle,omitempty"`
 	MoreNotes int    `json:"moreNotes,omitempty"`
 	Line      string `json:"line,omitempty"`
+	// FromLine is set when the page was named in a line, not an entry.
+	FromLine bool `json:"fromLine,omitempty"`
 }
 
 // NightTag is the night a Journal entry belongs to, for the Journal's tag.
@@ -106,11 +143,37 @@ type NightTag struct {
 type NightEntryService interface {
 	// ForNight returns the entries v can read for one night of sess (date is
 	// one of its occurrences) and, for the DM, the check-in. sess must carry
-	// its linked pages. The viewer's own entry is made first when it is due.
+	// its linked pages. It makes nothing: entries start on request.
 	ForNight(ctx context.Context, sess *Session, date string, v permissions.Viewer, now time.Time) (*NightNotes, error)
-	// EnsureEntries makes v's entries for every night that is due and has
-	// none yet. An entry its writer deleted is not made again.
-	EnsureEntries(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) error
+	// StartEntry returns the id of v's entry for one night of sess (date is
+	// one of its occurrences), making it when it is missing. Asking again
+	// returns the same entry. A cancelled night has no entries.
+	StartEntry(ctx context.Context, sess *Session, date string, v permissions.Viewer) (string, error)
+	// SetLines wires the night's lines and added notes; see night_lines.go.
+	// Without it a night has entries only.
+	SetLines(lines NightLineRepository, pages NightPageResolver, offers NightOfferSource)
+	// AddLine writes a line on one night of sess as v.
+	AddLine(ctx context.Context, sess *Session, date string, v permissions.Viewer, in NightLineInput) (*NightItem, error)
+	// EditLine changes v's own line.
+	EditLine(ctx context.Context, sess *Session, lineID string, v permissions.Viewer, in EditNightLineInput) (*NightItem, error)
+	// RemoveLine deletes v's own line.
+	RemoveLine(ctx context.Context, sess *Session, lineID string, v permissions.Viewer) error
+	// AddNote puts one of v's own Journal notes on a night of sess.
+	AddNote(ctx context.Context, sess *Session, date string, v permissions.Viewer, noteID string) (*NightItem, error)
+	// RemoveNote takes v's note off a night; the note itself stays.
+	RemoveNote(ctx context.Context, sess *Session, date string, v permissions.Viewer, noteID string) error
+	// Tonight returns the night the Journal should offer to start an entry
+	// for, or nil when v has none to offer.
+	Tonight(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) (*NightTonight, error)
+	// FollowNight keeps entries with a night that moved: the entries of
+	// from become those of to, and their auto titles are rewritten.
+	FollowNight(ctx context.Context, campaignID string, from, to NightRef) error
+	// HandOnSeries moves the entries of a series row's nights from fromDate
+	// on to the row that continues the series.
+	HandOnSeries(ctx context.Context, fromSessionID, toSessionID, fromDate string) error
+	// TidyBlankEntries deletes entries nobody wrote in that no longer have a
+	// night to belong to or were made ahead of one; it is safe to repeat.
+	TidyBlankEntries(ctx context.Context, now time.Time) (TidyResult, error)
 	// Tags returns, for those of noteIDs that are game-night entries in the
 	// campaign, the night each belongs to.
 	Tags(ctx context.Context, campaignID string, noteIDs []string, now time.Time) (map[string]NightTag, error)
@@ -133,6 +196,10 @@ type nightEntryService struct {
 	pages     NightPageNamer
 	sightings SightingRepository
 
+	lines    NightLineRepository
+	resolver NightPageResolver
+	offers   NightOfferSource
+
 	bellCampaigns NightBellCampaigns
 	bellSessions  NightBellSessions
 	notify        NightBellNotifier
@@ -143,17 +210,6 @@ type nightEntryService struct {
 func NewNightEntryService(sessions nightSessionLister, entries NightEntryRepository, journal NightJournal, pages NightPageNamer, sightings SightingRepository) NightEntryService {
 	return &nightEntryService{sessions: sessions, entries: entries, journal: journal, pages: pages, sightings: sightings}
 }
-
-// When an entry is due: a one-off night's as soon as it is planned (up to
-// entryLookAheadDays ahead), each night of a series the day before. Nights
-// up to entryLookBackDays past still get one, for whoever opens the Journal
-// only after playing.
-const (
-	entryLookBackDays  = 7
-	entryLookAheadDays = 60
-	// maxEntriesPerEnsure bounds the notes one Journal load can make.
-	maxEntriesPerEnsure = 20
-)
 
 // nightEntryNamespace seeds entry ids, so an entry is found again from its
 // night and writer and two loads at once collide on the key instead of
@@ -185,15 +241,6 @@ func nightEntryTitle(name, date string) string {
 	return name + ", " + d.Format("Mon 2 Jan")
 }
 
-// nightEntryDue reports whether date's entry should exist by today.
-func nightEntryDue(sess Session, date string, today time.Time) bool {
-	day := func(n int) string { return today.UTC().AddDate(0, 0, n).Format("2006-01-02") }
-	if date < day(-entryLookBackDays) || date > day(entryLookAheadDays) {
-		return false
-	}
-	return !sess.IsRecurring || date <= day(1)
-}
-
 // nightStart is when a night starts: its time on its date, in the zone it
 // was scheduled in (UTC when none was saved), or the start of its day when
 // it has no time.
@@ -216,60 +263,10 @@ func nightStart(date, hhmm, tz string) (time.Time, bool) {
 	return day, true
 }
 
-func (s *nightEntryService) EnsureEntries(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) error {
-	uid := v.UserID()
-	if !getsEntries(v) {
-		return nil
-	}
-	today := now.UTC()
-	from := today.AddDate(0, 0, -entryLookBackDays).Format("2006-01-02")
-	to := today.AddDate(0, 0, entryLookAheadDays).Format("2006-01-02")
-	list, err := s.sessions.ListByDateRange(ctx, campaignID, from, to)
-	if err != nil {
-		return err
-	}
-	type night struct {
-		sess Session
-		date string
-	}
-	var due []night
-	var ids []string
-	for _, sess := range list {
-		n := len(due)
-		for _, d := range occurrenceDates(sess, from, to) {
-			if nightEntryDue(sess, d, today) {
-				due = append(due, night{sess, d})
-			}
-		}
-		if len(due) > n {
-			ids = append(ids, sess.ID)
-		}
-	}
-	if len(due) == 0 {
-		return nil
-	}
-	rows, err := s.entries.ListUserNightEntries(ctx, uid, ids)
-	if err != nil {
-		return err
-	}
-	have := make(map[string]bool, len(rows))
-	for _, r := range rows {
-		have[r.SessionID+"|"+r.Date] = true
-	}
-	made := 0
-	for _, n := range due {
-		if have[n.sess.ID+"|"+n.date] {
-			continue
-		}
-		if made == maxEntriesPerEnsure {
-			break
-		}
-		if err := s.makeEntry(ctx, campaignID, v, n.sess, n.date); err != nil {
-			return err
-		}
-		made++
-	}
-	return nil
+// nightIsOn reports whether the night still stands: only a planned or played
+// night has entries, never a cancelled one.
+func nightIsOn(sess *Session) bool {
+	return sess.Status == StatusPlanned || sess.Status == StatusCompleted
 }
 
 // getsEntries reports whether v is a member, who has a Journal; a site admin
@@ -278,14 +275,144 @@ func getsEntries(v permissions.Viewer) bool {
 	return v.UserID() != "" && v.Role() >= permissions.RolePlayer
 }
 
-// makeEntry creates the note, then records it; a note made by a load that
-// lost the race to record it is the same note, since the id is fixed.
-func (s *nightEntryService) makeEntry(ctx context.Context, campaignID string, v permissions.Viewer, sess Session, date string) error {
-	id := nightEntryID(campaignID, sess.ID, date, v.UserID())
-	if err := s.journal.CreateEntry(ctx, campaignID, v, id, nightEntryTitle(sess.Name, date)); err != nil {
+func (s *nightEntryService) StartEntry(ctx context.Context, sess *Session, date string, v permissions.Viewer) (string, error) {
+	if !getsEntries(v) {
+		return "", apperror.NewForbidden("only a member of the campaign has a game-night entry")
+	}
+	if _, err := time.Parse("2006-01-02", date); err != nil {
+		return "", apperror.NewBadRequest("date must be YYYY-MM-DD")
+	}
+	if !nightIsOn(sess) {
+		return "", apperror.NewBadRequest("a cancelled game night has no entries")
+	}
+	if len(occurrenceDates(*sess, date, date)) == 0 {
+		return "", apperror.NewBadRequest("that date is not one of this game night's dates")
+	}
+	rows, err := s.entries.ListNightEntries(ctx, sess.ID, date)
+	if err != nil {
+		return "", err
+	}
+	// An entry that followed a moved night keeps its original id, so the
+	// recorded one wins over the id this night would have made.
+	id := nightEntryID(sess.CampaignID, sess.ID, date, v.UserID())
+	for _, r := range rows {
+		if r.UserID == v.UserID() {
+			id = r.NoteID
+		}
+	}
+	// CreateEntry leaves an existing note alone and makes a deleted one
+	// again, so asking twice, or after deleting the entry, both end at a note.
+	if err := s.journal.CreateEntry(ctx, sess.CampaignID, v, id, nightEntryTitle(sess.Name, date)); err != nil {
+		return "", err
+	}
+	if err := s.entries.InsertNightEntry(ctx, NightEntryRow{SessionID: sess.ID, Date: date, UserID: v.UserID(), NoteID: id}); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// tonightWindow is how long after its start a night still counts as tonight.
+const tonightWindow = 12 * time.Hour
+
+func (s *nightEntryService) Tonight(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) (*NightTonight, error) {
+	if !getsEntries(v) {
+		return nil, nil
+	}
+	// A day either side covers every zone a night can be scheduled in.
+	from := now.UTC().AddDate(0, 0, -1).Format("2006-01-02")
+	to := now.UTC().AddDate(0, 0, 1).Format("2006-01-02")
+	planned, err := s.sessions.ListByDateRange(ctx, campaignID, from, to)
+	if err != nil {
+		return nil, err
+	}
+	played, err := s.sessions.ListPlayedByDateRange(ctx, campaignID, from, to)
+	if err != nil {
+		return nil, err
+	}
+	type night struct {
+		sess  Session
+		date  string
+		start time.Time
+	}
+	var started, ahead []night
+	for _, sess := range append(planned, played...) {
+		for _, d := range occurrenceDates(sess, from, to) {
+			start, ok := nightStart(d, strPtrVal(sess.ScheduledTime), strPtrVal(sess.ScheduledTZ))
+			if !ok {
+				continue
+			}
+			switch {
+			case !now.Before(start) && now.Sub(start) < tonightWindow:
+				started = append(started, night{sess, d, start})
+			case now.Before(start) && start.In(zoneOf(strPtrVal(sess.ScheduledTZ))).Format("2006-01-02") == now.In(zoneOf(strPtrVal(sess.ScheduledTZ))).Format("2006-01-02"):
+				ahead = append(ahead, night{sess, d, start})
+			}
+		}
+	}
+	// The night under way first, newest first; then the next one today.
+	sort.SliceStable(started, func(i, j int) bool { return started[i].start.After(started[j].start) })
+	sort.SliceStable(ahead, func(i, j int) bool { return ahead[i].start.Before(ahead[j].start) })
+	for _, n := range append(started, ahead...) {
+		rows, err := s.entries.ListNightEntries(ctx, n.sess.ID, n.date)
+		if err != nil {
+			return nil, err
+		}
+		if id, err := s.ownEntry(ctx, n.sess.CampaignID, v, rows); err != nil {
+			return nil, err
+		} else if id != "" {
+			continue
+		}
+		return &NightTonight{SessionID: n.sess.ID, Date: n.date, Name: n.sess.Name, Time: strPtrVal(n.sess.ScheduledTime)}, nil
+	}
+	return nil, nil
+}
+
+// zoneOf is the zone a night was scheduled in, UTC when none was saved.
+func zoneOf(tz string) *time.Location {
+	if tz != "" {
+		if l, err := time.LoadLocation(tz); err == nil {
+			return l
+		}
+	}
+	return time.UTC
+}
+
+func (s *nightEntryService) FollowNight(ctx context.Context, campaignID string, from, to NightRef) error {
+	if from.SessionID == to.SessionID && from.Date == to.Date {
+		return nil
+	}
+	moved, err := s.entries.MoveNightEntries(ctx, from.SessionID, from.Date, to.SessionID, to.Date)
+	if err != nil {
 		return err
 	}
-	return s.entries.InsertNightEntry(ctx, NightEntryRow{SessionID: sess.ID, Date: date, UserID: v.UserID(), NoteID: id})
+	// The night's lines and added notes go with its entries.
+	if s.lines != nil {
+		if err := s.lines.MoveNightLog(ctx, from.SessionID, from.Date, to.SessionID, to.Date); err != nil {
+			return err
+		}
+	}
+	oldTitle, newTitle := nightEntryTitle(from.Name, from.Date), nightEntryTitle(to.Name, to.Date)
+	if oldTitle == newTitle {
+		return nil
+	}
+	var firstErr error
+	for _, r := range moved {
+		// A title the writer changed no longer reads oldTitle and stays.
+		if err := s.journal.RetitleEntry(ctx, campaignID, r.NoteID, r.UserID, oldTitle, newTitle); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func (s *nightEntryService) HandOnSeries(ctx context.Context, fromSessionID, toSessionID, fromDate string) error {
+	if err := s.entries.MoveNightEntriesFrom(ctx, fromSessionID, toSessionID, fromDate); err != nil {
+		return err
+	}
+	if s.lines == nil {
+		return nil
+	}
+	return s.lines.MoveNightLogFrom(ctx, fromSessionID, toSessionID, fromDate)
 }
 
 func (s *nightEntryService) Tags(ctx context.Context, campaignID string, noteIDs []string, now time.Time) (map[string]NightTag, error) {
@@ -315,63 +442,110 @@ func (s *nightEntryService) ForNight(ctx context.Context, sess *Session, date st
 	if err != nil {
 		return nil, err
 	}
-	// Only a planned night makes entries, as on the Journal's side.
-	if uid := v.UserID(); getsEntries(v) && sess.Status == StatusPlanned && nightEntryDue(*sess, date, now) {
-		mine := false
-		for _, r := range rows {
-			mine = mine || r.UserID == uid
-		}
-		if !mine {
-			// The page still shows without it; the next load tries again.
-			if err := s.makeEntry(ctx, sess.CampaignID, v, *sess, date); err != nil {
-				slog.Warn("making a game-night entry failed", slog.String("session_id", sess.ID), slog.Any("error", err))
-			} else {
-				rows = append(rows, NightEntryRow{SessionID: sess.ID, Date: date, UserID: uid, NoteID: nightEntryID(sess.CampaignID, sess.ID, date, uid)})
-			}
-		}
+	entries, err := s.readableNotes(ctx, sess.CampaignID, v, noteOwners(rows, func(r NightEntryRow) (string, string) { return r.NoteID, r.UserID }))
+	if err != nil {
+		return nil, err
 	}
-	ids := make([]string, 0, len(rows))
-	owner := make(map[string]string, len(rows))
-	for _, r := range rows {
-		ids = append(ids, r.NoteID)
-		owner[r.NoteID] = r.UserID
-	}
-	var list []NightNote
-	if len(ids) > 0 {
-		if list, err = s.journal.ReadableEntries(ctx, sess.CampaignID, v, ids); err != nil {
+	var added []NightNote
+	var lines []NightLineRow
+	if s.lines != nil {
+		nrows, err := s.lines.ListNightNotes(ctx, sess.ID, date)
+		if err != nil {
+			return nil, err
+		}
+		if added, err = s.readableNotes(ctx, sess.CampaignID, v, noteOwners(nrows, func(r NightNoteRow) (string, string) { return r.NoteID, r.UserID })); err != nil {
+			return nil, err
+		}
+		if lines, err = s.lines.ListLines(ctx, sess.ID, date); err != nil {
 			return nil, err
 		}
 	}
-	// A note is the night's entry only while its writer still owns it.
-	kept := list[:0]
-	for _, n := range list {
-		if n.AuthorID == owner[n.ID] {
-			kept = append(kept, n)
+	uid := v.UserID()
+	out := &NightNotes{Items: []NightItem{}, Offers: []NightOffer{}}
+	for _, n := range entries {
+		if uid != "" && n.AuthorID == uid {
+			out.HasEntry, out.EntryID = true, n.ID
 		}
 	}
-	list = kept
-	uid := v.UserID()
-	sort.SliceStable(list, func(i, j int) bool { return list[i].AuthorID == uid && list[j].AuthorID != uid })
-	out := &NightNotes{Entries: make([]NightEntryView, 0, len(list))}
-	for _, n := range list {
-		out.Entries = append(out.Entries, NightEntryView{ID: n.ID, Title: n.Title, AuthorID: n.AuthorID, Audience: n.Audience})
+	out.CanStart = !out.HasEntry && getsEntries(v) && nightIsOn(sess)
+	out.CanWrite = s.lines != nil && getsEntries(v) && nightIsOn(sess)
+	if out.Items, err = s.nightItems(ctx, sess.CampaignID, v, entries, added, lines); err != nil {
+		return nil, err
+	}
+	if out.CanWrite {
+		if out.Offers, err = s.offersFor(ctx, sess, date, v); err != nil {
+			return nil, err
+		}
 	}
 	start, _ := nightStart(date, strPtrVal(sess.ScheduledTime), strPtrVal(sess.ScheduledTZ))
 	if !seesDM(v) || now.Before(start) {
 		return out, nil
 	}
-	out.CheckIn, err = s.checkIn(ctx, sess, date, v, list)
+	// The check-in reads only what the night shares with the party: a note
+	// the DM can read because its writer kept it for the GM, or a line marked
+	// Just me, is not read.
+	var shared []NightNote
+	for _, n := range append(append([]NightNote{}, entries...), added...) {
+		if n.Audience == "party" {
+			shared = append(shared, n)
+		}
+	}
+	var partyLines []NightLineRow
+	for _, l := range lines {
+		if l.Audience == AudienceParty {
+			partyLines = append(partyLines, l)
+		}
+	}
+	out.CheckIn, err = s.checkIn(ctx, sess, date, v, shared, partyLines)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// checkIn lists the pages named in the night's entries or linked to the
-// night as mentioned, each with the DM's answer if there is one. Pages
+// noteOwners pairs each recorded note with the member it is recorded for.
+func noteOwners[R any](rows []R, f func(R) (noteID, userID string)) []noteOwner {
+	out := make([]noteOwner, 0, len(rows))
+	for _, r := range rows {
+		id, u := f(r)
+		out = append(out, noteOwner{id, u})
+	}
+	return out
+}
+
+type noteOwner struct{ noteID, userID string }
+
+// readableNotes returns the notes among the recorded ones that v can read,
+// in the order recorded. A note is on the night only while the member it was
+// recorded for still owns it.
+func (s *nightEntryService) readableNotes(ctx context.Context, campaignID string, v permissions.Viewer, recorded []noteOwner) ([]NightNote, error) {
+	if len(recorded) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(recorded))
+	owner := make(map[string]string, len(recorded))
+	for _, r := range recorded {
+		ids = append(ids, r.noteID)
+		owner[r.noteID] = r.userID
+	}
+	list, err := s.journal.ReadableEntries(ctx, campaignID, v, ids)
+	if err != nil {
+		return nil, err
+	}
+	kept := list[:0]
+	for _, n := range list {
+		if n.AuthorID == owner[n.ID] {
+			kept = append(kept, n)
+		}
+	}
+	return kept, nil
+}
+
+// checkIn lists the pages named in the night's shared entries and lines or
+// linked to the night as mentioned, each with the DM's answer if there is one. Pages
 // linked as encountered or key are already in Last seen, so they are not
 // asked about.
-func (s *nightEntryService) checkIn(ctx context.Context, sess *Session, date string, v permissions.Viewer, list []NightNote) ([]CheckInPerson, error) {
+func (s *nightEntryService) checkIn(ctx context.Context, sess *Session, date string, v permissions.Viewer, list []NightNote, lines []NightLineRow) ([]CheckInPerson, error) {
 	settled := map[string]bool{}
 	for _, e := range sess.Entities {
 		if e.Role == EntityRoleEncountered || e.Role == EntityRoleKey {
@@ -403,6 +577,15 @@ func (s *nightEntryService) checkIn(ctx context.Context, sess *Session, date str
 				continue
 			}
 			p.NoteID, p.NoteTitle, p.Line = n.ID, n.Title, n.Lines[id]
+		}
+	}
+	for _, l := range lines {
+		for _, id := range lineMentions(l.BodyHTML) {
+			p := add(id)
+			if p == nil || p.NoteID != "" || p.FromLine {
+				continue
+			}
+			p.FromLine, p.Line = true, excerpt(linePlainText(l.BodyHTML), 200)
 		}
 	}
 	for _, e := range sess.Entities {
