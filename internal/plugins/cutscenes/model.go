@@ -63,8 +63,16 @@ const (
 	// person watching; only "one" is stored.
 	WayWrite    = "write"
 	WayDirector = "director"
-	ToEach      = "each"
-	ToOne       = "one"
+	// WayRoll is a moment that asks for a Draw Steel test: the server rolls
+	// the viewer's own hero. It is a moment's only way.
+	WayRoll = "roll"
+	ToEach  = "each"
+	ToOne   = "one"
+
+	// Whose line a roll's result shows: each player's own tier, or the line
+	// of the party's best roll once the Director goes on.
+	PicksOwn   = "own"
+	PicksParty = "party"
 )
 
 // Kind is one choice a layer offers, with the plain words the editor and the
@@ -139,13 +147,32 @@ var (
 	WayKinds = []Kind{
 		{WayWrite, "Write it", "the player writes the answer in their own words"},
 		{WayDirector, "Leave it to the Director", "the Director answers it for them"},
+		{WayRoll, "Roll a test", "the player's own hero makes a Draw Steel test, rolled by the server; it is the moment's only way, and needs a `roll` saying which test"},
+	}
+	// RollTests are the characteristics a moment can ask for, the keys of the
+	// game system's power roll.
+	RollTests = []Kind{
+		{"might", "Might", "a test of strength and endurance"},
+		{"agility", "Agility", "a test of speed, balance and reflexes"},
+		{"reason", "Reason", "a test of knowledge and logic"},
+		{"intuition", "Intuition", "a test of instinct and perception"},
+		{"presence", "Presence", "a test of force of personality"},
+	}
+	RollDifficulties = []Kind{
+		{"easy", "Easy", "an easy test"},
+		{"medium", "Medium", "an ordinary test"},
+		{"hard", "Hard", "a hard test"},
+	}
+	RollPicks = []Kind{
+		{PicksOwn, "Each player sees their own line", "each player's own roll picks the line they read"},
+		{PicksParty, "The party's best roll picks the line", "no one sees a line until you go on; then everyone reads the line of the best roll among them"},
 	}
 	Answerers = []Kind{
 		{ToEach, "Each person watching", "everyone the scene is shown to answers"},
 		{ToOne, "One person", "one person answers: whoever answers first"},
 	}
 	EndingKinds = []Kind{
-		{EndingTap, "When they tap", "a quiet Close appears once the last layer has finished; a tap, click or Esc closes it"},
+		{EndingTap, "When they tap", "a quiet Close appears once the last layer has finished; a tap, click or Esc closes it, and if nobody does it closes by itself after a wait (20 seconds unless `wait` says)"},
 		{EndingAuto, "By itself", "it closes on its own a few seconds after the last layer has finished"},
 	}
 )
@@ -264,11 +291,18 @@ const (
 	MaxMoments     = 6
 	MaxAskChars    = 200
 	MaxNoteChars   = 500
+	MaxRollChars   = 200
+	RollTiers      = 3
 	MinSeconds     = 0.5
 	MaxSeconds     = 60.0
 	MaxAt          = 120.0
 	MaxAfter       = 60.0
 	DefaultAfter   = 3.0
+	// A tap scene nobody taps ends by itself this long after its last layer;
+	// 0 waits for a tap for ever. The wait counts only while the scene is
+	// not holding on a moment.
+	DefaultWait    = 20.0
+	MaxWait        = 600.0
 	DefaultSeconds = 5.0
 	// MaxBodyBytes caps a scene sent as JSON or a form; a full scene is a few
 	// kilobytes.
@@ -320,6 +354,17 @@ type Moment struct {
 	Ways []Way   `json:"ways"`
 	To   string  `json:"to,omitempty"`
 	Note string  `json:"note,omitempty"`
+	Roll *Roll   `json:"roll,omitempty"`
+}
+
+// Roll is the test a moment asks for. Lines holds what each tier reads (tier
+// 1, 2, 3): the Director's own text, so PlayerScene drops it and a player's
+// screen only learns which test is rolled.
+type Roll struct {
+	Test       string   `json:"test"`
+	Difficulty string   `json:"difficulty"`
+	Picks      string   `json:"picks"`
+	Lines      []string `json:"lines,omitempty"`
 }
 
 // Way is one way to answer a moment.
@@ -328,7 +373,7 @@ type Way struct {
 }
 
 // PlayerScene is the scene as it may leave the editor: every moment without
-// the Director's note. The moments list is copied, so the caller's scene
+// the Director's note and without the lines a roll's tiers read. The moments list is copied, so the caller's scene
 // keeps its notes.
 func PlayerScene(sc Scene) Scene {
 	if len(sc.Moments) == 0 {
@@ -337,6 +382,11 @@ func PlayerScene(sc Scene) Scene {
 	ms := make([]Moment, len(sc.Moments))
 	for i, m := range sc.Moments {
 		m.Note = ""
+		if m.Roll != nil {
+			r := *m.Roll
+			r.Lines = nil
+			m.Roll = &r
+		}
 		ms[i] = m
 	}
 	sc.Moments = ms
@@ -385,10 +435,13 @@ type TextLine struct {
 }
 
 // Ending says how the scene closes. After (auto only) is seconds after the
-// last layer has finished.
+// last layer has finished. Wait (tap only) is how long a tap scene nobody
+// taps waits after its last layer before it ends by itself; nil is
+// DefaultWait, so only a wait that differs is stored, and 0 means never.
 type Ending struct {
 	Kind  string   `json:"kind"`
 	After *float64 `json:"after,omitempty"`
+	Wait  *float64 `json:"wait,omitempty"`
 }
 
 // Rewatch windows the Show sheet offers, by their form value.
@@ -452,6 +505,9 @@ func (s Showing) Stoppable(now time.Time) bool {
 type Viewer struct {
 	UserID   string
 	Director bool
+	// Name is who the roll log shows for a roll made on their behalf; the
+	// service fills it from the member list, never from a request.
+	Name string
 }
 
 // Member is one person in the campaign, from the member list.

@@ -87,7 +87,10 @@
     '  float y=uv.y/(.07+.2*bed*(.5+.5*lick));',
     '  float f=(1.-y)+(n*1.3+n2*.5)*(.65+.55*min(y,1.5));float vein=.62+.38*smoothstep(-.25,.35,n2+n*.4);float heat=smoothstep(0.,1.25,f)*.78*vein;',
     '  float skin=smoothstep(0.,.08,f)*(1.-smoothstep(.08,.35,f));',
-    '  vec3 fl=(tintRamp(c,heat)*1.1+c*skin*.6)*d;',
+    // Tips cool as they rise instead of carrying a bright rim, so the edge
+    // reads as flame thinning into smoke, not a cut-out outline.
+    '  float tip=1.-smoothstep(.0,.55,(1.-clamp(f,0.,1.))*smoothstep(.02,.3,uv.y));heat*=mix(.35,1.,tip)*smoothstep(0.,.35,f);',
+    '  vec3 fl=(tintRamp(c,heat)*1.1+c*skin*.08)*d*(.8+.2*vein);',
     '  vec2 sm=vec2(p.x*1.3,uv.y*1.1-t*.18);sm+=.6*vec2(fbm3(sm*1.1+t*.05),fbm3(sm*1.1+4.+t*.04));',
     '  float smk=smoothstep(-.1,.55,fbm(sm*1.7))*smoothstep(.1,.3,uv.y)*(1.-smoothstep(.35,.85,uv.y));',
     '  float dd=length(vec2((p.x-lean)*.7,uv.y+.08));',
@@ -116,8 +119,10 @@
     '   float m=smoothstep(-.1,.6,fbm(q)+.15)*hgt*(.5+fi*.15);float sh=smoothstep(-.1,.6,fbm(q+vec2(.12,-.1))+.15)*hgt;',
     '   vec3 dc=c*(.18+.55*clamp(m-sh*.7+.3,0.,1.))*(.55+fi*.2);',
     '   col=mix(col,dc,m*d*.8);a=a+(1.-a)*m*d*.8;}',
-    '  vec2 g=vec2(p.x*7.-t*6.*gust,uv.y*60.);vec2 id=floor(g);vec2 f=fract(g);float on=step(.9,hash12(id))*d;',
-    '  float st=exp(-pow(f.y-.5,2.)*90.)*smoothstep(0.,.7,f.x)*(1.-f.x)*on;',
+    // Grains differ in length and brightness, tilt a little and come in
+    // gusts, so they read as blown sand rather than an even grid of dashes.
+    '  vec2 g=vec2(p.x*5.-t*6.*gust,uv.y*60.+p.x*1.5);vec2 id=floor(g);vec2 f=fract(g);float on=step(.93,hash12(id))*d*(.3+.7*hash12(id+5.))*smoothstep(-.2,.4,fbm3(vec2(p.x*1.5-t*.6,uv.y*3.)));f.x=fract(f.x*(1.+2.*hash12(id+9.)));',
+    '  float st=exp(-pow(f.y-.5,2.)*40.)*smoothstep(0.,.7,f.x)*(1.-f.x)*on;',
     '  col+=c*st*.5;a=max(a,clamp(st*.5,0.,1.));}',
     // Rain: an overcast dimming, three depths of streaks (fine and far,
     // heavier and nearer, a few large and soft right at the lens), rings
@@ -137,8 +142,9 @@
     '  float ring=exp(-pow(length(gc*vec2(1.,.28))-ph*.45,2.)*900.)*(1.-ph)*step(gh,d*.6)*(1.-smoothstep(0.,.1,uv.y));',
     '  float mist=(fbm3(vec2(p.x*3.+t*.2,uv.y*4.))*.5+.6)*(1.-smoothstep(0.,.3,uv.y))*.16;',
     '  vec3 add=st+c*(ring*.5+mist)*d;col+=add;a=max(a,clamp(lum(add)*1.4,0.,1.));}',
-    // The glow embers rise out of.
-    ' if(ember.a>0.){vec3 g=ember.rgb*.2*ember.a*(1.-smoothstep(0.,.45,uv.y))*(.85+.15*fbm3(vec2(p.x*2.,t*.7)));col+=g;a=max(a,clamp(lum(g)*1.5,0.,1.));}',
+    // The glow embers rise out of, caught in slow smoke so it reads as light
+    // on haze rather than a flat band.
+    ' if(ember.a>0.){vec2 eq=vec2(p.x*2.2,uv.y*3.-t*.12);eq+=.5*vec2(fbm3(eq*.9+t*.05),fbm3(eq*.9+3.-t*.04));float smk=smoothstep(-.25,.45,fbm(eq)*1.2+.1*fbm3(eq*3.1));smk*=smk;vec3 g=ember.rgb*.24*ember.a*(1.-smoothstep(0.,.5-.12*smk,uv.y))*(.15+1.1*smk)*(.85+.15*fbm3(vec2(p.x*2.,t*.7)));col+=g;a=max(a,clamp(lum(g)*1.5,0.,1.));}',
     // Film bars stay black whatever is drawn over them.
     ' if(uv.y<letter||uv.y>1.-letter){col=sl;a=s.a;}',
     ' o=vec4(col,a);}'

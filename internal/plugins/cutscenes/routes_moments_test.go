@@ -158,3 +158,42 @@ func TestAnswerRoute(t *testing.T) {
 		t.Errorf("answering is not rate-limited")
 	}
 }
+
+// The member route makes the roll itself: a total, a crit or a tier posted by
+// the browser is never read, and what comes back is the server's own roll.
+func TestAnswerRouteRollsOnTheServer(t *testing.T) {
+	r := newRouteRig(t, true)
+	in := NewScene()
+	in.Name = "Wall"
+	in.Moments = []Moment{rollMoment(PicksOwn)}
+	sc, err := r.svc.Create(ctx, "camp-1", vDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh, err := r.svc.Show(ctx, "camp-1", sc.ID, vDir, ShowInput{To: []string{"ana", "bo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.roller.next = []Rolled{{Total: 8, Natural: 8}}
+	path := "/campaigns/camp-1/cutscenes/showings/" + sh.ID + "/moments/0/answer"
+	rec := r.do("POST", path, "ana", url.Values{"way": {"roll"}, "total": {"20"}, "crit": {"true"}, "tier": {"3"}, "text": {"20 t3 crit"}, "line": {"mine"}})
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if got["way"] != "roll" || got["total"] != float64(8) || got["tier"] != float64(1) || got["line"] != "The herd scatters." || got["crit"] != nil {
+		t.Errorf("the browser's numbers were read: %s", rec.Body.String())
+	}
+	if len(r.roller.calls) != 1 {
+		t.Errorf("the server rolled %d times", len(r.roller.calls))
+	}
+	// Only the viewer's own roll, never the other tiers' lines.
+	if strings.Contains(rec.Body.String(), "hold, barely") || strings.Contains(rec.Body.String(), "ride it out") {
+		t.Errorf("the answer carries other tiers: %s", rec.Body.String())
+	}
+	// The showing a viewer reads carries the test, not the lines.
+	rec = r.do("GET", "/campaigns/camp-1/cutscenes/showings/"+sh.ID, "bo", nil)
+	if !strings.Contains(rec.Body.String(), `"test":"might"`) || strings.Contains(rec.Body.String(), "herd scatters") || strings.Contains(rec.Body.String(), `"lines"`) {
+		t.Errorf("the showing: %s", rec.Body.String())
+	}
+}

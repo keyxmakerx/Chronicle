@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { pickRecent, rowsOf, whoText, RECENT_MS } = createRequire(import.meta.url)('../../static/js/widgets/cutscene_stage.js');
+const { pickRecent, rowsOf, whoText, RECENT_MS, centreOf, hintLayout } = createRequire(import.meta.url)('../../static/js/widgets/cutscene_stage.js');
 
 const NOW = Date.parse('2026-11-23T20:00:00Z');
 const ago = (ms) => new Date(NOW - ms).toISOString();
@@ -47,4 +47,26 @@ test('whoText says who else is answering', () => {
   assert.equal(whoText(['Ana', 'Bo'], false), 'Ana and Bo are adding to the story\u2026');
   assert.equal(whoText(['Ana', 'Bo', 'Cy'], false), 'Ana, Bo and Cy are adding to the story\u2026');
   assert.equal(whoText(['Ana'], true), 'Ana is answering this one.');
+});
+
+test('whoText says they are rolling at a moment that asks for a roll', () => {
+  assert.equal(whoText(['Tyne'], false, true), 'Tyne is rolling\u2026');
+  assert.equal(whoText(['Tyne', 'Orrin'], false, true), 'Tyne and Orrin are rolling\u2026');
+  assert.equal(whoText([], false, true), '');
+});
+
+test('centreOf is the middle of a box, and nothing for a hidden one', () => {
+  assert.deepEqual(centreOf({ left: 100, top: 10, width: 40, height: 40 }), { x: 120, y: 30 });
+  assert.equal(centreOf({ left: 0, top: 0, width: 0, height: 0 }), null);
+  assert.equal(centreOf(null), null);
+});
+
+test('hintLayout keeps the note on screen with its arrow under the icon', () => {
+  const cases = [
+    { name: 'room on both sides', centre: { x: 800, y: 20 }, width: 260, vw: 1280, want: { left: 567, arrow: 229 } },
+    { name: 'an icon near the right edge pulls the note back', centre: { x: 1270, y: 20 }, width: 260, vw: 1280, want: { left: 1012, arrow: 241 } },
+    { name: 'a narrow window keeps the note inside it', centre: { x: 200, y: 20 }, width: 260, vw: 300, want: { left: 8, arrow: 188 } },
+    { name: 'the arrow never leaves the note', centre: { x: 5, y: 20 }, width: 260, vw: 300, want: { left: 8, arrow: 10 } }
+  ];
+  for (const c of cases) assert.deepEqual(hintLayout(c.centre, c.width, c.vw), c.want, c.name);
 });

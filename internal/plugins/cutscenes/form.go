@@ -39,8 +39,15 @@ const (
 	fMoWays    = "mo_ways"
 	fMoTo      = "mo_to"
 	fMoNote    = "mo_note"
+	fMoRTest   = "mo_rtest"
+	fMoRDiff   = "mo_rdiff"
+	fMoRPicks  = "mo_rpicks"
+	fMoRLine1  = "mo_rl1"
+	fMoRLine2  = "mo_rl2"
+	fMoRLine3  = "mo_rl3"
 	fEndKind   = "end_kind"
 	fEndAfter  = "end_after"
+	fEndWait   = "end_wait"
 )
 
 // SceneFromForm reads the editor's form into a scene. It only reads: every
@@ -101,6 +108,12 @@ func SceneFromForm(f url.Values) (Scene, error) {
 		for _, k := range strings.Fields(nth(ways, i)) {
 			m.Ways = append(m.Ways, Way{Kind: k})
 		}
+		// The roll's fields are always posted, hidden or not, so rows stay
+		// lined up; they count only for a row that rolls.
+		if strings.Contains(" "+nth(ways, i)+" ", " "+WayRoll+" ") {
+			m.Roll = &Roll{Test: nth(f[fMoRTest], i), Difficulty: nth(f[fMoRDiff], i), Picks: nth(f[fMoRPicks], i),
+				Lines: []string{nth(f[fMoRLine1], i), nth(f[fMoRLine2], i), nth(f[fMoRLine3], i)}}
+		}
 		s.Moments = append(s.Moments, m)
 	}
 	s.Ending.Kind = f.Get(fEndKind)
@@ -110,6 +123,12 @@ func SceneFromForm(f url.Values) (Scene, error) {
 			return s, err
 		}
 		s.Ending.After = &after
+	} else if strings.TrimSpace(f.Get(fEndWait)) != "" {
+		wait, err := number(f.Get(fEndWait), "the ending's wait")
+		if err != nil {
+			return s, err
+		}
+		s.Ending.Wait = &wait
 	}
 	return s, nil
 }

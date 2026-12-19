@@ -114,6 +114,13 @@ func Normalize(in Scene) (Scene, error) {
 	switch end.Kind {
 	case EndingTap:
 		out.Ending = Ending{Kind: EndingTap}
+		if end.Wait != nil {
+			// Stored only when it differs from the default, so an older
+			// scene is stored and played exactly as it was.
+			if w := clamp(*end.Wait, 0, MaxWait, DefaultWait); w != DefaultWait {
+				out.Ending.Wait = &w
+			}
+		}
 	case EndingAuto:
 		after := DefaultAfter
 		if end.After != nil {
@@ -167,6 +174,21 @@ func checkMoments(in []Moment) ([]Moment, error) {
 			}
 			seen[k] = true
 		}
+		// A roll is the moment's only way, and a roll way needs the test.
+		if m.Roll != nil || seen[WayRoll] {
+			if m.Roll == nil {
+				return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d offers a roll but not which test; give it a roll with a test", i+1))
+			}
+			if seen[WayWrite] || seen[WayDirector] {
+				return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d asks for a roll, so it can't also be written or left to the Director", i+1))
+			}
+			if mo.Roll, err = checkRoll(*m.Roll, i+1); err != nil {
+				return nil, err
+			}
+			mo.Ways = []Way{{Kind: WayRoll}}
+			out = append(out, mo)
+			continue
+		}
 		// Kept in WayKinds' order, the order the engine draws them, so the
 		// same choice is always stored the same way.
 		for _, k := range WayKinds {
@@ -180,6 +202,44 @@ func checkMoments(in []Moment) ([]Moment, error) {
 		out = append(out, mo)
 	}
 	return out, nil
+}
+
+// checkRoll checks a moment's roll: the test is one of the system's
+// characteristics, the difficulty and who picks the line have defaults, and
+// the three lines are plain text of up to MaxRollChars each.
+func checkRoll(r Roll, n int) (*Roll, error) {
+	out := Roll{Test: strings.ToLower(strings.TrimSpace(r.Test)), Difficulty: strings.ToLower(strings.TrimSpace(r.Difficulty)),
+		Picks: strings.ToLower(strings.TrimSpace(r.Picks))}
+	if !known(RollTests, out.Test) {
+		return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d: the test %q is not one of %s", n, r.Test, keys(RollTests)))
+	}
+	if out.Difficulty == "" {
+		out.Difficulty = "medium"
+	}
+	if !known(RollDifficulties, out.Difficulty) {
+		return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d: the difficulty %q is not one of %s", n, r.Difficulty, keys(RollDifficulties)))
+	}
+	if out.Picks == "" {
+		out.Picks = PicksOwn
+	}
+	if !known(RollPicks, out.Picks) {
+		return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d: who picks the line, %q, is not one of %s", n, r.Picks, keys(RollPicks)))
+	}
+	if len(r.Lines) > RollTiers {
+		return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d: a roll has %d lines, one for each tier", n, RollTiers))
+	}
+	out.Lines = make([]string, RollTiers)
+	for t, l := range r.Lines {
+		line, err := plainText(l)
+		if err != nil {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d's tier %d line: %s", n, t+1, err.Error()))
+		}
+		if c := utf8.RuneCountInString(line); c > MaxRollChars {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("moment %d's tier %d line is %d characters; the most is %d", n, t+1, c, MaxRollChars))
+		}
+		out.Lines[t] = line
+	}
+	return &out, nil
 }
 
 // NewScene is the scene a "New scene" page starts from: the first built-in

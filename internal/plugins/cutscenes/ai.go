@@ -197,8 +197,9 @@ const (
 	bgShape     = "{kind, in, seconds, look}"
 	ovShape     = "a list of {kind, at, seconds, color, look, pupil}"
 	textShape   = "a list of {say, at, seconds, style, layout, in, out}"
-	endingShape = "{kind: tap} or {kind: auto, after}"
-	momentShape = "a list of {at, ask, ways, to, note}"
+	endingShape = "{kind: tap, wait} or {kind: auto, after}"
+	momentShape = "a list of {at, ask, ways, to, note, roll}"
+	rollShape   = "{test, difficulty, picks, lines}"
 	wayShape    = "a list of ways, each one of the way names or {kind}"
 )
 
@@ -288,6 +289,14 @@ type aiMoment struct {
 	Ways []any    `json:"ways"`
 	To   string   `json:"to"`
 	Note string   `json:"note"`
+	Roll any      `json:"roll"`
+}
+
+type aiRoll struct {
+	Test       string   `json:"test"`
+	Difficulty string   `json:"difficulty"`
+	Picks      string   `json:"picks"`
+	Lines      []string `json:"lines"`
 }
 
 type aiWay struct {
@@ -315,6 +324,7 @@ func aiWays(list []any, where string) ([]Way, error) {
 type aiEnding struct {
 	Kind  string   `json:"kind"`
 	After *float64 `json:"after"`
+	Wait  *float64 `json:"wait"`
 }
 
 func or(p *float64, def float64) float64 {
@@ -441,7 +451,15 @@ func parse(r aiplug.Record) (sceneEdit, error) {
 			if err != nil {
 				return e, err
 			}
-			out = append(out, Moment{At: or(m.At, 0), Ask: m.Ask, Ways: ways, To: m.To, Note: m.Note})
+			mo := Moment{At: or(m.At, 0), Ask: m.Ask, Ways: ways, To: m.To, Note: m.Note}
+			if m.Roll != nil {
+				var r aiRoll
+				if err := strict(m.Roll, &r, fmt.Sprintf("moment %d's roll", i+1), rollShape); err != nil {
+					return e, err
+				}
+				mo.Roll = &Roll{Test: r.Test, Difficulty: r.Difficulty, Picks: r.Picks, Lines: r.Lines}
+			}
+			out = append(out, mo)
 		}
 		e.moments = &out
 	}
@@ -747,8 +765,9 @@ func (*sceneKind) Doc() string {
 		"`text` (the words, at most %d lines) is a list of `{say, at, seconds, style, layout, in, out}`: `say` plain text of 1 to %d characters (never HTML or markdown), `at` 0 to %s, `seconds` how long it stays on screen before it starts to leave (%s to %s, or 0 to stay to the end, with no leaving), style one of %s. "+
 		"`layout` is where it sits, one of %s (leave it out for the middle); lines with the same layout stack in order. `in` is how it arrives, one of %s (leave it out for the style's own), and `out` how it leaves, one of %s (leave it out for a soft blur upwards). "+
 		"Transitions combine freely with any style and background: a title card is a `letterbox` on top with a `caption` line and a `title` line that `in: settle`, and a place card is a `title` and a `whisper` line with `layout: corner, in: slide`. "+
-		"`moments` (at most %d) is a list of `{at, ask, ways, to, note}`, each a beat where the scene stops and asks one question, holding until the Director lets it go on: `at` 0 to %s, `ask` the question in plain text of 1 to %d characters, `ways` a list of how it can be answered, each one of %s (left out, they write it), `to` who answers, one of %s (left out, each person watching), `note` the Director's own text of up to %d characters, which no player ever sees. "+
-		"`ending` is `{kind: tap}` (a quiet Close appears once the last layer has finished) or `{kind: auto, after: 3}` (closes by itself that many seconds after the last layer, 0 to %s). "+
+		"`moments` (at most %d) is a list of `{at, ask, ways, to, note, roll}`, each a beat where the scene stops and asks one question, holding until the Director lets it go on: `at` 0 to %s, `ask` the question in plain text of 1 to %d characters, `ways` a list of how it can be answered, each one of %s (left out, they write it), `to` who answers, one of %s (left out, each person watching), `note` the Director's own text of up to %d characters, which no player ever sees. "+
+		"A moment that asks for a Draw Steel test has a `roll` instead of ways: `roll: {test, difficulty, picks, lines}` where `test` is one of %s, `difficulty` one of %s (left out, medium), `picks` one of %s (left out, own: each player reads the line for their own roll; party: when the Director goes on, everyone reads the line of the party's best roll) and `lines` is three plain texts of up to %d characters, what a roll of 11 or less, 12 to 16 and 17 or more reads; the server rolls the player's own hero, a roll is the moment's only way, and the lines stay with the Director until read. "+
+		"`ending` is `{kind: tap}` (a quiet Close appears once the last layer has finished; if nobody taps it closes by itself 20 seconds later, or `wait` seconds later with `{kind: tap, wait: 45}`, 0 to %s, 0 meaning it waits for a tap for ever) or `{kind: auto, after: 3}` (closes by itself that many seconds after the last layer, 0 to %s). "+
 		"Leaving `look` out plays the first look named; leaving `pupil` out draws the look's own (round for rift, slit for almond and gather), and `pupil: slit` makes any eye a dragon's. Numbers outside their range are brought to the nearest allowed value and the review says so; an unknown kind, style, look or pupil, a look on a kind that has none, a pupil on anything but an eye, or a colour not written #rrggbb is refused. "+
 		"On update only the layers written change, and a list (`overlays`, `text`, `moments`) written replaces that whole list; `rename_to` renames. `action: delete` removes the scene named by `name` and takes no other key. "+
 		"The AI never shows a scene to anyone: who sees it and when is the Director's live choice on the Cut scenes page, so a block naming players, `show`, `to` or a rewatch time is refused. "+
@@ -757,9 +776,14 @@ func (*sceneKind) Doc() string {
 		MaxOverlays, keys(OverlayKinds), num(MaxAt), num(MinSeconds), num(MaxSeconds), colorList(), lookList(OverlayEye), pupilList(),
 		MaxTextLines, MaxSayChars, num(MaxAt), num(MinSeconds), num(MaxSeconds), keys(TextStyles),
 		keys(TextLayouts), keys(TextArrivals), keys(TextLeavings),
-		MaxMoments, num(MaxAt), MaxAskChars, keys(WayKinds), keys(Answerers), MaxNoteChars,
-		num(MaxAfter))
+		MaxMoments, num(MaxAt), MaxAskChars, writeDirectorKeys(), keys(Answerers), MaxNoteChars,
+		keys(RollTests), keys(RollDifficulties), keys(RollPicks), MaxRollChars,
+		num(MaxWait), num(MaxAfter))
 }
+
+// writeDirectorKeys are the ways a moment lists in `ways`; a roll is written
+// as `roll` instead.
+func writeDirectorKeys() string { return WayWrite + ", " + WayDirector }
 
 // colorList names each coloured kind's own colour: "eye #3dff7a, embers
 // #ff9a3c, …", in kind order.

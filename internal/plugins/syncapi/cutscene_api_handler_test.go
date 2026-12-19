@@ -35,10 +35,13 @@ type fakeCutsceneAPI struct {
 	gotShowing           string
 	gotMoment            int
 	gotWay, gotText      string
+	gotTotal             *int
+	gotCrit              bool
 }
 
-func (f *fakeCutsceneAPI) Answer(_ context.Context, campaignID, showingID string, moment int, userID, way, text string) (any, error) {
+func (f *fakeCutsceneAPI) Answer(_ context.Context, campaignID, showingID string, moment int, userID, way, text string, total *int, crit bool) (any, error) {
 	f.gotCampaign, f.gotShowing, f.gotMoment, f.gotUser, f.gotWay, f.gotText = campaignID, showingID, moment, userID, way, text
+	f.gotTotal, f.gotCrit = total, crit
 	return map[string]any{"moment": moment, "way": way, "text": text}, nil
 }
 
@@ -102,6 +105,7 @@ func TestCutsceneAPIAnswer(t *testing.T) {
 	}{
 		{name: "the owner relays an answer", svc: &cutsceneCampaigns{role: campaigns.RoleOwner}, body: `{"user":"ana","way":"write","text":"The bell rang twice."}`, moment: "1", want: http.StatusOK},
 		{name: "a co-DM relays an answer", svc: &cutsceneCampaigns{role: campaigns.RolePlayer, granted: true}, body: `{"user":"ana","way":"director"}`, moment: "0", want: http.StatusOK},
+		{name: "the owner relays a roll Foundry made", svc: &cutsceneCampaigns{role: campaigns.RoleOwner}, body: `{"user":"ana","way":"roll","total":14,"crit":true}`, moment: "0", want: http.StatusOK},
 		{name: "a player's key", svc: &cutsceneCampaigns{role: campaigns.RolePlayer}, body: `{"user":"ana","way":"write","text":"x"}`, moment: "0", want: http.StatusForbidden},
 		{name: "no player named", svc: &cutsceneCampaigns{role: campaigns.RoleOwner}, body: `{"way":"write","text":"x"}`, moment: "0", want: http.StatusBadRequest},
 		{name: "moment not a number", svc: &cutsceneCampaigns{role: campaigns.RoleOwner}, body: `{"user":"ana","way":"write","text":"x"}`, moment: "one", want: http.StatusBadRequest},
@@ -127,6 +131,9 @@ func TestCutsceneAPIAnswer(t *testing.T) {
 			}
 			if api.gotCampaign != "camp-1" || api.gotShowing != "sh-1" || api.gotUser != "ana" || strconv.Itoa(api.gotMoment) != tt.moment {
 				t.Errorf("answered %+v", api)
+			}
+			if api.gotWay == "roll" && (api.gotTotal == nil || *api.gotTotal != 14 || !api.gotCrit) {
+				t.Errorf("the module's roll did not arrive: total %v crit %v", api.gotTotal, api.gotCrit)
 			}
 		})
 	}

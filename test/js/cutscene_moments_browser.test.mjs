@@ -303,3 +303,100 @@ test('without onAnswer the ways stay drawn but not answerable', { skip }, async 
   assert.equal(await pg.getAttribute('li.cs-cut-way', 'aria-disabled'), 'true');
   assert.deepEqual(errors, []);
 });
+
+// startRolling plays a scene whose onAnswer hands back what window.made is,
+// the server's roll, or rejects with a message when it is a string.
+function startRolling(pg, scene, opts = {}) {
+  return pg.evaluate(([scene, opts]) => {
+    window.sent = [];
+    window.shut = [];
+    window.asked = [];
+    window.made = { moment: 0, way: 'roll', total: 14, tier: 2, crit: false, line: 'Your mount bucks once, then holds.' };
+    window.run = ChronicleCutscene.play(document.body, scene, {
+      ...opts,
+      onClose: (why) => window.shut.push(why),
+      onMoment: (i, m) => window.asked.push(m),
+      onAnswer: (i, a) => {
+        window.sent.push([i, a.way, a.text]);
+        if (typeof window.made === 'string') { const e = new Error(window.made); e.plain = true; return Promise.reject(e); }
+        return Promise.resolve(window.made);
+      }
+    });
+  }, [scene, opts]);
+}
+
+const ROLL = { test: 'might', difficulty: 'medium', picks: 'own', lines: ['The herd scatters.', 'You hold, barely.', 'You ride it out.'] };
+
+test('a roll moment offers one button, the server makes the roll, and the result shows in place of the ways', { skip }, async (t) => {
+  const { pg, errors } = await open(t);
+  await startRolling(pg, SCENE([{ at: 0.3, ask: 'Keep your mount from bolting into the storm.', roll: ROLL }]));
+  await pg.waitForFunction(() => window.run.held() === 0);
+  assert.deepEqual(await pg.$$eval('.cs-cut-ways button.cs-cut-way', (bs) => bs.map((b) => [b.firstChild.textContent, b.querySelector('span').textContent])), [['Roll Might', 'Medium test']]);
+  assert.deepEqual(await pg.evaluate(() => window.asked.map((m) => [m.ways.map((w) => w.kind), m.roll])), [[['roll'], { test: 'might', difficulty: 'medium', picks: 'own' }]], 'the Foundry callback never gets the lines');
+  assert.equal(await pg.evaluate(() => document.body.textContent.includes('The herd scatters')), false, 'the tiers\' lines are not on a player\'s screen');
+  await pg.click('.cs-cut-ways button.cs-cut-way');
+  // The browser sends only the way; there is no number in the request.
+  assert.deepEqual(await pg.evaluate(() => window.sent), [[0, 'roll', '']]);
+  await pg.waitForSelector('.cs-cut-rbig');
+  const shown = await pg.evaluate(() => {
+    const big = document.querySelector('.cs-cut-rbig'), tier = document.querySelector('.cs-cut-rtier');
+    return {
+      total: big.textContent, tier: tier.textContent, tierUpper: getComputedStyle(tier).textTransform,
+      what: big.parentNode.lastChild.textContent, serif: getComputedStyle(big).fontFamily.includes('Georgia'), size: getComputedStyle(big).fontSize,
+      line: document.querySelector('.cs-cut-rline').textContent, italic: getComputedStyle(document.querySelector('.cs-cut-rline')).fontStyle,
+      buttons: document.querySelectorAll('.cs-cut-ways button, .cs-cut-quiet').length
+    };
+  });
+  assert.deepEqual(shown, { total: '14', tier: 'Tier 2', tierUpper: 'uppercase', what: 'Might test, medium', serif: true, size: '34px', line: 'Your mount bucks once, then holds.', italic: 'italic', buttons: 0 });
+  assert.deepEqual(errors, []);
+});
+
+test('a roll cannot be rolled again, a party roll shows no line, and a natural crit says so', { skip }, async (t) => {
+  const { pg, errors } = await open(t);
+  await startRolling(pg, SCENE([{ at: 0.3, ask: 'Ride?', roll: { ...ROLL, picks: 'party' } }]));
+  await pg.waitForFunction(() => window.run.held() === 0);
+  await pg.evaluate(() => { window.made = { moment: 0, way: 'roll', total: 12, tier: 3, crit: true, line: '' }; });
+  await pg.click('.cs-cut-ways button.cs-cut-way');
+  await pg.waitForSelector('.cs-cut-rbig');
+  assert.deepEqual(await pg.evaluate(() => [document.querySelector('.cs-cut-rtier').textContent, document.querySelector('.cs-cut-rbig').parentNode.lastChild.textContent, document.querySelectorAll('.cs-cut-rline').length]),
+    ['Tier 3', 'Might test, medium, natural crit', 0]);
+  assert.equal(await pg.evaluate(() => window.sent.length), 1);
+  assert.deepEqual(errors, []);
+});
+
+test('a roll that fails to send says so and can be pressed again; an answer with no roll in it is no roll', { skip }, async (t) => {
+  const { pg, errors } = await open(t);
+  await startRolling(pg, SCENE([{ at: 0.3, ask: 'Ride?', roll: ROLL }]));
+  await pg.waitForFunction(() => window.run.held() === 0);
+  await pg.evaluate(() => { window.made = 'You have no hero to roll for in this campaign.'; });
+  await pg.click('.cs-cut-ways button.cs-cut-way');
+  await pg.waitForFunction(() => document.querySelector('.cs-cut-status').textContent.includes('no hero to roll for'));
+  assert.equal(await pg.evaluate(() => document.querySelector('.cs-cut-ways button.cs-cut-way').disabled), false);
+  await pg.evaluate(() => { window.made = {}; });
+  await pg.click('.cs-cut-ways button.cs-cut-way');
+  await pg.waitForFunction(() => document.querySelector('.cs-cut-status').textContent.includes("didn't send"));
+  assert.equal(await pg.evaluate(() => document.querySelectorAll('.cs-cut-rbig').length), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('a screen that opens late lands on its own roll, and everyone sees who is rolling', { skip }, async (t) => {
+  const { pg, errors } = await open(t);
+  await startRolling(pg, SCENE([{ at: 0.3, ask: 'Ride?', roll: ROLL }]));
+  await pg.evaluate(() => window.run.answered(0, { way: 'roll', total: 17, tier: 3, crit: false, line: 'You ride it out.' }));
+  await pg.waitForFunction(() => window.run.held() === 0);
+  assert.deepEqual(await pg.evaluate(() => [document.querySelector('.cs-cut-rbig').textContent, document.querySelector('.cs-cut-rtier').textContent, document.querySelector('.cs-cut-rline').textContent]), ['17', 'Tier 3', 'You ride it out.']);
+  await pg.evaluate(() => window.run.status(0, 'Tyne is rolling\u2026', false));
+  assert.equal(await pg.evaluate(() => document.querySelector('.cs-cut-status').textContent), 'Tyne is rolling\u2026');
+  // A roll answer for a moment that asks none, or with no numbers, is ignored.
+  await pg.evaluate(() => window.run.answered(0, { way: 'roll', total: 'x' }));
+  assert.equal(await pg.evaluate(() => document.querySelector('.cs-cut-rbig').textContent), '17');
+  assert.deepEqual(errors, []);
+});
+
+test('without onAnswer a roll moment draws its button but cannot be pressed', { skip }, async (t) => {
+  const { pg, errors } = await open(t);
+  await start(pg, SCENE([{ at: 0.3, ask: 'Ride?', roll: ROLL }]), { canContinue: true });
+  await pg.waitForFunction(() => window.run.held() === 0);
+  assert.deepEqual(await pg.$$eval('.cs-cut-ways li.cs-cut-way', (ls) => ls.map((l) => [l.firstChild.textContent, l.getAttribute('aria-disabled')])), [['Roll Might', 'true']]);
+  assert.deepEqual(errors, []);
+});

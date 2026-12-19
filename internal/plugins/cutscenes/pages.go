@@ -171,9 +171,10 @@ func foundryPreviewOnClick() templ.ComponentScript {
 	return inline("cswFoundryPreview", `(function(b){var w=window.ChronicleCutsceneWorkshop;if(w){w.previewInFoundry(b);}})(this)`)
 }
 
-// endingAutoOnChange shows the wait field only for "By itself".
+// endingOnChange shows the seconds-after field only for "By itself" and the
+// wait field only for "When they tap".
 func endingOnChange() templ.ComponentScript {
-	return inline("cswEnding", `(function(b){var f=b.closest('form');if(!f){return;}var a=f.querySelector('[data-csw-after]');var on=f.querySelector('input[name=end_kind][value=auto]');if(a&&on){a.hidden=!on.checked;}})(this)`)
+	return inline("cswEnding", `(function(b){var f=b.closest('form');if(!f){return;}var a=f.querySelector('[data-csw-after]');var w=f.querySelector('[data-csw-wait]');var on=f.querySelector('input[name=end_kind][value=auto]');if(a&&on){a.hidden=!on.checked;}if(w&&on){w.hidden=on.checked;}})(this)`)
 }
 
 // ovKindOnChange does the same for one layer on top: only an eye has looks
@@ -203,7 +204,26 @@ func wayChoices() []Kind {
 		{Key: WayWrite, Name: "They write it"},
 		{Key: WayDirector, Name: "You answer it"},
 		{Key: WayWrite + " " + WayDirector, Name: "They write it, or leave it to you"},
+		{Key: WayRoll, Name: "Roll a test"},
 	}
+}
+
+// waysOnChange shows a moment's roll fields only for "Roll a test".
+func waysOnChange() templ.ComponentScript {
+	return inline("cswWays", `(function(s){var r=s.closest('[data-csw-row]');var g=r&&r.querySelector('[data-csw-roll]');if(g){g.hidden=s.value!==`+jsStr(WayRoll)+`;}})(this)`)
+}
+
+// rollOf is a moment's roll for the editor's fields: the one it has, or the
+// default a new roll starts from.
+func rollOf(m Moment) Roll {
+	if m.Roll != nil {
+		r := *m.Roll
+		for len(r.Lines) < RollTiers {
+			r.Lines = append(r.Lines, "")
+		}
+		return r
+	}
+	return Roll{Test: RollTests[0].Key, Difficulty: "medium", Picks: PicksOwn, Lines: make([]string, RollTiers)}
 }
 
 // waysValue is a moment's ways as the editor's select value.
@@ -223,6 +243,14 @@ func afterValue(e Ending) string {
 		return num(*e.After)
 	}
 	return num(DefaultAfter)
+}
+
+// waitValue is the tap ending's wait as the field shows it.
+func waitValue(e Ending) string {
+	if e.Wait != nil {
+		return num(*e.Wait)
+	}
+	return num(DefaultWait)
 }
 
 func colorOr(c, def string) string {
@@ -264,10 +292,27 @@ func pageChoices(pages []PageRef) []pageChoice {
 
 // answerBy says who answered and how, in the panel.
 func answerBy(a Answer) string {
+	if a.Way == WayRoll {
+		return rollRow(a)
+	}
 	if a.Way == WayDirector {
 		return a.Name + " left it to you"
 	}
 	return a.Name + " wrote"
+}
+
+// rollRow says a roll in the panel: "Tyne · 14 · tier 2", with "· natural
+// crit" on a natural 19 or 20.
+func rollRow(a Answer) string {
+	total, tier, crit, ok := ParseRollText(a.Text)
+	if !ok {
+		return a.Name + " rolled"
+	}
+	s := a.Name + " · " + strconv.Itoa(total) + " · tier " + strconv.Itoa(tier)
+	if crit {
+		s += " · natural crit"
+	}
+	return s
 }
 
 // Clock is a time on the scene's clock as the panel says it: 0:12, 1:05.
