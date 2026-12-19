@@ -329,10 +329,19 @@ func (h *Handler) pageCompanionFor(ctx context.Context, cc *campaigns.CampaignCo
 			}
 		}
 	}
-	// A page offers the Director's word when it is a companion already, or when
-	// nothing about it makes it a hero: not playable, nobody claims it, and it
-	// is not a Director-only page (an owner would see it).
-	info.CanTie = cc.MemberRole >= campaigns.RoleScribe &&
-		(info.Tied || (!entity.Playable && entity.OwnerUserID == nil && et != nil && !et.DMOnly()))
+	info.CanTie = cc.MemberRole >= campaigns.RoleScribe && canOfferPet(entity, et, info.Tied)
 	return info
+}
+
+// canOfferPet is the page's "give to a hero as a pet" rule. A page that is a
+// companion already keeps the word so it can be changed or untied. Otherwise
+// only a creature page qualifies, and only while nothing makes it a hero: not
+// playable, nobody claims it, and not a Director-only page (an owner would see
+// it). checkCompanionTie enforces the creature rule on the write too.
+func canOfferPet(entity *Entity, et *EntityType, tied bool) bool {
+	if tied {
+		return true
+	}
+	return entity != nil && et != nil && isCreatureType(*et) &&
+		!entity.Playable && entity.OwnerUserID == nil && !et.DMOnly()
 }

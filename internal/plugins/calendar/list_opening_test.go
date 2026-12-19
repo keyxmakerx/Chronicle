@@ -46,3 +46,36 @@ func TestCalendarsList_ActionIsNotDead(t *testing.T) {
 		t.Errorf("New calendar does not record its opener:\n%s", out)
 	}
 }
+
+// The "Each card is a calendar" hint explains cards, so it shows only when
+// there are cards; the empty page holds New calendar and Import as one pair.
+func TestCalendarsList_HintOnlyWithCards(t *testing.T) {
+	render := func(d CalendarsListData) string {
+		var buf bytes.Buffer
+		if err := CalendarsListFragment(d).Render(layouts.SetIsOwner(context.Background(), true), &buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	tests := []struct {
+		name     string
+		data     CalendarsListData
+		wantHint bool
+		wantPair bool
+	}{
+		{"no calendars", CalendarsListData{CampaignID: "c1", IsOwner: true}, false, true},
+		{"one calendar", CalendarsListData{CampaignID: "c1", IsOwner: true, Calendars: []Calendar{{ID: "k1", Name: "Harptos"}}}, true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := render(tt.data)
+			if got := strings.Contains(out, "Each card is a calendar"); got != tt.wantHint {
+				t.Errorf("hint shown = %v, want %v", got, tt.wantHint)
+			}
+			pair := strings.Contains(out, `class="btn-primary text-sm gap-2"`) && strings.Contains(out, `class="btn-secondary text-sm gap-2"`)
+			if pair != tt.wantPair {
+				t.Errorf("primary and secondary pair = %v, want %v", pair, tt.wantPair)
+			}
+		})
+	}
+}

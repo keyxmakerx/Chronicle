@@ -26,9 +26,19 @@ func calendarsOpening(ctx context.Context, data CalendarsListData) layouts.AppOp
 	if data.IsOwner {
 		d.Action = &layouts.AppAction{
 			Label: "New calendar",
-			Icon:  "fa-plus",
 			Attrs: templ.Attributes{
 				"hx-get":             fmt.Sprintf("/campaigns/%s/calendars/wizard", data.CampaignID),
+				"hx-target":          "#calv5-wizard-root",
+				"hx-swap":            "outerHTML",
+				"data-opener-global": "__calv5Opener",
+			},
+		}
+	}
+	if data.IsOwner && len(data.Calendars) == 0 {
+		d.Also = &layouts.AppAction{
+			Label: "Import",
+			Attrs: templ.Attributes{
+				"hx-get":             fmt.Sprintf("/campaigns/%s/calendars/wizard/import", data.CampaignID),
 				"hx-target":          "#calv5-wizard-root",
 				"hx-swap":            "outerHTML",
 				"data-opener-global": "__calv5Opener",

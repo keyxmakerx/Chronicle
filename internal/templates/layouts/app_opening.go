@@ -69,4 +69,8 @@ type AppOpeningData struct {
 	Intros AppIntros
 	// Action is the one thing this viewer can add here, or nil.
 	Action *AppAction
+	// Also is a second action of lighter weight (a secondary button) drawn
+	// beside Action in the empty opening, or nil. A page whose full opening
+	// carries it among its tools leaves it out of there itself.
+	Also *AppAction
 }

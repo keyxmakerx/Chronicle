@@ -104,7 +104,7 @@ html[data-theme="dark"] .calv5 {
 .calv5 [hidden] { display: none !important; }
 /* The bare-button reset outranks a lone class, so a button styled by its own
    class (tile, preset card, menu item) names .calv5 in front of it. */
-.calv5 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.calv5 button:where(:not(.btn-primary, .btn-secondary)) { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .calv5 button:disabled { cursor: default; }
 
 /* Buttons. */
