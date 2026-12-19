@@ -8,12 +8,17 @@
 // campaign's tile gives it back to the campaign. A hero sees only the looks
 // the campaign offers players.
 //
+// On a hero's page the hero's style comes first (stage_styles.js): one style
+// every ability follows, and a shape and style per ability.
+//
 // The picks save to the page's token_effects field as they are made (the
 // Foundry module reads it as the actor's effectLooks flag): they change
 // nothing about the token, so they don't wait for the stage's Done.
 
 import { CONDITION_NAMES, LOOK_NAMES, conditionsIn, looksFor, preview } from './preview.js';
 import { abilityLookKey, pickLook } from './_condition-variants.js';
+import { abilitiesOf as styledAbilitiesOf } from './hero_styles.js';
+import { mount as mountStyles } from './stage_styles.js';
 
 const SAVE_DELAY = 500;
 
@@ -59,7 +64,7 @@ function ownPicks(fields) {
 /**
  * Draw the tab into host, and play the chosen ability on the scene's foe.
  * @param {HTMLElement} host
- * @param {{campaignId: string, hero: boolean, fields: object,
+ * @param {{campaignId: string, hero: boolean, fields: object, name?: string,
  *          scene?: HTMLElement, foe?: HTMLElement,
  *          save(patch: object): Promise<void>, say(text: string, kind?: string): void}} ctx
  * @returns {{enter(): void, leave(): void}} the stage calls these as the tab
@@ -72,6 +77,17 @@ export function mount(host, ctx) {
   let campaign = {}, timer = 0, saving = Promise.resolve(), loaded = false, shown = true;
   let cur = abilities[0] ? abilities[0].key : '', curK = '';
   let foeImg = null, stagePlay = null, stageCanvas = null, caption = null;
+  // A hero chooses a style first; the condition looks follow under it. The
+  // stage shows whichever part was used last.
+  const styled = ctx.hero ? styledAbilitiesOf(ctx.fields) : [];
+  host.innerHTML = (ctx.hero ? '<div class="hs-sty"></div>' : '') + '<div class="hs-fx-conds"></div>';
+  const condHost = host.querySelector('.hs-fx-conds');
+  let active = ctx.hero ? 'sty' : 'cond';
+  const sty = ctx.hero ? mountStyles(host.querySelector('.hs-sty'), {
+    who: ctx.name || '', abilities: styled, picks, campaign: () => (loaded ? campaign : null),
+    changed: () => save(), scene: ctx.scene, foe: ctx.foe,
+    onStage: () => { active = 'sty'; stopFoe(); },
+  }) : null;
 
   function allowed(k) {
     const all = looksFor(k), list = campaign.offered && campaign.offered[k];
@@ -99,6 +115,8 @@ export function mount(host, ctx) {
   // draws the foe itself.
   function playOnFoe() {
     const ab = current();
+    if (active !== 'cond') return;
+    if (sty) sty.stop();
     if (!shown || !loaded || !ab || !ctx.scene || !ctx.foe) { stopFoe(); return; }
     const k = ab.conds.includes(curK) ? curK : ab.conds[0], look = mine(ab, k) || theirs(ab, k);
     const img = foePicture();
@@ -135,13 +153,15 @@ export function mount(host, ctx) {
     views.forEach((v) => v.stop()); views.length = 0;
     if (!abilities.length) {
       stopFoe();
-      host.innerHTML = '<p class="hs-fx-empty">None of this page’s abilities causes bleeding, dazed, frightened, restrained, slowed or weakened, so there is no look to choose here. The campaign’s looks are used.</p>';
+      // A hero with no such ability has the style above and needs no word here.
+      condHost.innerHTML = ctx.hero ? '' : '<p class="hs-fx-empty">None of this page’s abilities causes bleeding, dazed, frightened, restrained, slowed or weakened, so there is no look to choose here. The campaign’s looks are used.</p>';
       return;
     }
     const ab = current();
     const words = abilities.map((a) => '<button type="button" class="hs-fx-word" role="tab" data-fx-pick="' + esc(a.key) + '" aria-selected="' + (a.key === ab.key) + '" tabindex="' + (a.key === ab.key ? 0 : -1) + '">' + esc(a.name) + '</button>').join('');
     const note = ctx.hero ? 'Your Director chooses which looks heroes may use.' : 'A look picked here wins over the campaign’s.';
-    host.innerHTML = '<div class="hs-fx-abs"><div class="hs-fx-words" role="tablist" aria-label="Abilities">' + words + '</div>' +
+    condHost.innerHTML = (ctx.hero ? '<p class="hs-sty-cap hs-fx-head">Conditions your abilities cause</p>' : '') +
+      '<div class="hs-fx-abs"><div class="hs-fx-words" role="tablist" aria-label="Abilities">' + words + '</div>' +
       '<button type="button" class="hs-word hs-fx-again" data-fx-again>Play it again</button></div>' +
       '<section class="hs-fx-ab" role="tabpanel" aria-label="' + esc(ab.name) + '">' + ab.conds.map((k) => {
         const own = mine(ab, k), camp = theirs(ab, k), looks = allowed(k).filter((v) => v !== camp || own === v);
@@ -154,7 +174,7 @@ export function mount(host, ctx) {
           '</div></div>';
       }).join('') + '<p class="hs-fx-note">Foundry draws these on whoever the ability hits. ' + note + '</p></section>';
     const img = foePicture();
-    host.querySelectorAll('.hs-fx-tile').forEach((b) => {
+    condHost.querySelectorAll('.hs-fx-tile').forEach((b) => {
       const k = b.dataset.fxK;
       views.push(preview(b.querySelector('canvas'), k, b.dataset.fxLook || theirs(ab, k), { img }));
     });
@@ -190,7 +210,8 @@ export function mount(host, ctx) {
     if (focus) { const w = host.querySelector('[data-fx-pick="' + CSS.escape(key) + '"]'); if (w) w.focus({ preventScroll: true }); }
   }
 
-  host.addEventListener('click', (e) => {
+  condHost.addEventListener('click', (e) => {
+    active = 'cond';
     const w = e.target.closest('[data-fx-pick]');
     if (w && host.contains(w)) { pickAbility(w.dataset.fxPick); return; }
     if (e.target.closest('[data-fx-again]')) { playOnFoe(); return; }
@@ -201,12 +222,13 @@ export function mount(host, ctx) {
   });
   // Arrow keys move along the abilities and along one condition's looks, so
   // each row is one tab stop.
-  host.addEventListener('keydown', (e) => {
+  condHost.addEventListener('keydown', (e) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
     const w = e.target.closest && e.target.closest('[data-fx-pick]');
     if (w) {
       e.preventDefault(); e.stopPropagation();
+      active = 'cond';
       const i = abilities.findIndex((a) => a.key === w.dataset.fxPick), n = (i + d + abilities.length) % abilities.length;
       pickAbility(abilities[n].key, true);
       return;
@@ -214,20 +236,25 @@ export function mount(host, ctx) {
     const b = e.target.closest && e.target.closest('.hs-fx-tile');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
+    active = 'cond';
     const row = Array.from(b.parentElement.querySelectorAll('.hs-fx-tile')), n = (row.indexOf(b) + d + row.length) % row.length;
     choose(row[n]);
   });
 
-  host.innerHTML = '<p class="hs-fx-wait">Loading the campaign’s looks…</p>';
+  condHost.innerHTML = '<p class="hs-fx-wait">Loading the campaign’s looks…</p>';
   // A player is told only the looks of the abilities named here, this page's own.
-  const named = abilities.map((a) => 'ability=' + encodeURIComponent(a.name)).join('&');
+  const named = abilities.concat(styled).map((a) => 'ability=' + encodeURIComponent(a.name)).join('&');
   window.Chronicle.apiFetch('/campaigns/' + encodeURIComponent(ctx.campaignId) + '/effect-looks' + (named ? '?' + named : ''))
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}))
-    .then((j) => { campaign = j && typeof j === 'object' ? j : {}; loaded = true; render(); });
+    .then((j) => {
+      campaign = j && typeof j === 'object' ? j : {}; loaded = true;
+      if (sty) { sty.render(); if (shown && active === 'sty') sty.play(); }
+      render();
+    });
 
   return {
-    enter() { shown = true; playOnFoe(); },
-    leave() { shown = false; stopFoe(); },
+    enter() { shown = true; if (sty && active === 'sty') sty.play(); else playOnFoe(); },
+    leave() { shown = false; stopFoe(); if (sty) sty.leave(); },
   };
 }

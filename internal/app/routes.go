@@ -3404,7 +3404,9 @@ func (a *App) RegisterRoutes() {
 	// are the campaign's own setting (customize_effectlooks.go).
 	effectLooksNotifier := &effectLooksLive{}
 	campaignHandler.RegisterCustomizeSection(newEffectLooksSection(campaignService, effectLooksNotifier))
-	campaignHandler.RegisterCustomizeTab(entities.EffectLooksTabFactory())
+	campaignHandler.RegisterCustomizeTab(entities.EffectLooksTabFactory(func(ctx context.Context, campaignID string) ([]entities.Entity, error) {
+		return entityService.ListClaimed(ctx, campaignID, int(campaigns.RoleOwner), "")
+	}))
 	groupRepo := campaigns.NewGroupRepository(a.DB)
 	if n, err := groupRepo.PruneNonMemberGroupRows(context.Background()); err != nil {
 		slog.Error("pruning group rows of removed members failed", slog.Any("error", err))
@@ -6678,6 +6680,13 @@ func (a *App) RegisterRoutes() {
 	// A player's AI changes only that player's own character, through the
 	// same claimed-owner checks and hero builder plan as the sheet editor.
 	aiWorkspaceHandler.SetPlayerSheets(aiPlayerSheets{entities: entityService, planner: heroPlannerAdapter{choices: characterChoiceSvc}, heroChanges: heroChangeSvc,
+		effectLooks: func(ctx context.Context, campaignID string) (*campaigns.EffectLooks, error) {
+			c, err := campaignService.GetByID(ctx, campaignID)
+			if err != nil {
+				return nil, err
+			}
+			return c.ParseSettings().EffectLooks, nil
+		},
 		gmTerm: func(ctx context.Context, campaignID string) string {
 			if m := manifestFor(ctx, campaignID); m != nil {
 				return m.GMTerm()

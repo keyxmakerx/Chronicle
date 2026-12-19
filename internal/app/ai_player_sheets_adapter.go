@@ -36,6 +36,25 @@ type aiPlayerSheets struct {
 	// heroChanges locks picks outside the Director's times and rings their
 	// bell for a change; nil never locks.
 	heroChanges *entities.HeroChangeService
+	// effectLooks reads the campaign's effect looks, so a hero's style is
+	// set only to one the campaign offers; nil judges against none, which
+	// offers every style.
+	effectLooks func(ctx context.Context, campaignID string) (*campaigns.EffectLooks, error)
+}
+
+// heroStyles is entities.CheckOwnerHeroStyles against this campaign's looks.
+func (a aiPlayerSheets) heroStyles(ctx context.Context, campaignID string, e *entities.Entity, patch map[string]any) error {
+	if _, carried := patch[entities.TokenEffectsFieldKey]; !carried {
+		return nil
+	}
+	var looks *campaigns.EffectLooks
+	if a.effectLooks != nil {
+		var err error
+		if looks, err = a.effectLooks(ctx, campaignID); err != nil {
+			return err
+		}
+	}
+	return entities.CheckOwnerHeroStyles(looks, e.FieldsData, patch)
 }
 
 var _ ai_workspace.PlayerSheets = aiPlayerSheets{}
@@ -167,6 +186,11 @@ func (a aiPlayerSheets) HeldFields(ctx context.Context, campaignID, userID, enti
 	if err != nil {
 		return nil, err
 	}
+	if _, done := held[entities.TokenEffectsFieldKey]; !done {
+		if err := a.heroStyles(ctx, campaignID, e, patch); err != nil {
+			held[entities.TokenEffectsFieldKey] = apperror.SafeMessage(err)
+		}
+	}
 	locked, _, err := a.heroChanges.HeldPicks(ctx, e, unheld(patch, held), plan, typeFields)
 	if err != nil {
 		return nil, err
@@ -223,6 +247,9 @@ func (a aiPlayerSheets) PatchSheet(ctx context.Context, campaignID, userID, enti
 		return err
 	}
 	if err := entities.CheckClaimedOwnerPatch(e, userID, campaignID, patch, typeFields, plan); err != nil {
+		return err
+	}
+	if err := a.heroStyles(ctx, campaignID, e, patch); err != nil {
 		return err
 	}
 	locked, changes, err := a.heroChanges.HeldPicks(ctx, e, patch, plan, typeFields)

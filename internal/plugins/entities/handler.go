@@ -2670,6 +2670,13 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 	if err := h.requirePlayerCanView(c, cc, entity); err != nil {
 		return err
 	}
+	// A player picks their hero's styles and shapes only from those the
+	// campaign offers.
+	if cc.MemberRole < campaigns.RoleScribe {
+		if err := CheckOwnerHeroStyles(cc.Campaign.ParseSettings().EffectLooks, entity.FieldsData, fieldsPatch); err != nil {
+			return err
+		}
+	}
 	// Class and level stay with the side levelling the hero up: a write from
 	// here is refused while Foundry holds it.
 	if h.levelHold != nil {
