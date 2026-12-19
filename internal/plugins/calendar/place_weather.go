@@ -827,6 +827,12 @@ func (s *calendarService) PlaceWeatherNow(ctx context.Context, campaignID, entit
 	return out, nil
 }
 
+// KindExtras is what the owner's kind of weather with this id adds on
+// Foundry maps; nil for a built-in weather or an unknown id.
+func (s *calendarService) KindExtras(ctx context.Context, calendarID, presetID string) *WeatherExtras {
+	return s.kindExtras(ctx, calendarID, presetID)
+}
+
 // kindExtras is what the owner's kind with this id adds on maps; nil for a
 // built-in weather, an unknown id, or settings that do not read. Extras are
 // a look, never a secret, so every viewer of the reading gets them.
