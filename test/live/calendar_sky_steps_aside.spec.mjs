@@ -48,6 +48,12 @@ async function player(slow) {
   return who;
 }
 
+// Whether this browser can draw the painted (WebGL2) sky. A runner with no GPU
+// cannot, and the page then draws the basic sky, which holds still unless a
+// blood moon or a change of weather is moving it. That sky cannot struggle,
+// because it never runs a moving frame to be timed.
+const paintedSky = (page) => page.evaluate(() => !!(window.SkyGL && window.SkyGL.available()));
+
 function state(page) {
   return page.evaluate(() => {
     const chip = document.querySelector('#cal5-skybtn');
@@ -69,6 +75,18 @@ async function stay(page, ms) {
 test('a sky the browser cannot keep up with folds itself away and stays still', async () => {
   const pl = await player(true);
   const { page } = pl;
+  if (!(await paintedSky(page))) {
+    // No GPU: the basic sky is drawn once and rests; nothing runs slowly enough to be judged.
+    await stay(page, 4000);
+    const s = await state(page);
+    assert.equal(s.open, true, 'the basic sky folded itself with nothing moving');
+    assert.equal(s.still, null, 'the basic sky was judged to be struggling: ' + s.still);
+    assert.equal(s.folded, null, "the player's own fold choice was changed");
+    assert.ok(s.paints >= 1, 'the basic sky was never drawn');
+    assert.ok(s.paints <= 8, `the basic sky kept repainting: ${s.paints} paints`);
+    pl.assertClean();
+    return;
+  }
   await page.waitForFunction(() => sessionStorage.getItem('chronicle.calendar.sky.still'), null, { timeout: 20000 });
   // The calendar's announcer clears its line and writes the words a moment later.
   await page.waitForFunction(() => /struggling/.test((document.querySelector('#cal5-live') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
@@ -98,6 +116,13 @@ test('a sky the browser keeps up with stays open and moving', async () => {
   const s = await state(page);
   assert.equal(s.open, true, 'a healthy sky folded itself');
   assert.equal(s.still, null, 'a healthy sky was judged to be struggling: ' + s.still);
+  if (!(await paintedSky(page))) {
+    // No GPU: the basic sky was drawn and now rests, so it must not be repainting.
+    assert.ok(s.paints >= 1, 'the basic sky was never drawn');
+    assert.ok(s.paints - before.paints <= 4, `the basic sky kept repainting: ${s.paints - before.paints} paints in 5 s`);
+    pl.assertClean();
+    return;
+  }
   assert.ok(s.paints - before.paints >= 10, `the sky did not move: ${s.paints - before.paints} paints in 5 s`);
   pl.assertClean();
 });

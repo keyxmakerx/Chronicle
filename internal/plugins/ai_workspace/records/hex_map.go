@@ -84,8 +84,10 @@ type HexMapState struct {
 // empty Terrain, a nil line mask, and Place false. A place writes Name, and
 // Notes only when it has some, so stored notes survive a rename.
 type HexWrite struct {
-	Col, Row           int
-	Terrain            string
+	Col, Row int
+	Terrain  string
+	// Piece is the tile chosen by name with the land, nil to leave the stored one.
+	Piece              *int
 	Road, River, Trail *int
 	Place              bool
 	Name, Notes        string
@@ -115,9 +117,9 @@ func (HexMapKind) Doc() string {
 		"Hexes are written `col,row`, 0,0 at the top-left. They are pointy-top and odd rows sit half a hex to the right, so neighbours differ by row: 4,2 touches 3,2 5,2 3,1 4,1 3,3 4,3 but 4,3 touches 3,3 5,3 4,2 5,2 4,4 5,4; lean on `to`, `around` and `along` instead of counting. One thing per line, `#` lines are skipped, later lines paint over earlier ones:\n\n" +
 		"- `fill <land>`: every hex\n" +
 		"- `<land> [\"Name\"] c,r`: one hex; `<land> c,r to c,r`: a box between two corners; `<land> around c,r radius n` (n 0 to 30); `<land> along c,r c,r c,r …`: the hexes on the straight runs between the points, such as a mountain range\n" +
-		"- `road|river|trail [\"Name\"] c,r c,r …`: a line through the straight runs between the points; it lies on top of the land and does not change it\n" +
+		"- `road|river|trail [\"Name\"] c,r c,r …`: a line through the straight runs between the points. It does not change the land; on the Realistic look it is painted into the tiles it passes (a rutted track, or running water), with a bridge where a road or trail crosses water, a canyon or a chasm, and a road drawn on a tile that has its own painted road takes its place. `clear road …` takes it off again\n" +
 		"- `place \"Name\" c,r[: notes]`: names a hex\n\n" +
-		"`<land>` is plains, forest, hills, mountain, water, swamp, desert, snow, town, jungle, farmland, scrub, badlands, waste, volcanic, coast, deep, ice or cavern (also mountains, deep sea, caverns, sea, lake, city, village). `road` is a line, never land. A \"Name\" on land or a line is only a label at review and is not saved. A box or `around` is clipped to the size; a single hex, line point or place outside it leaves that line out. A line that cannot be read is shown at review and left out; the rest is still made.\n\n" +
+		"`<land>` is plains, forest, hills, mountain, water, swamp, desert, snow, town, jungle, farmland, scrub, badlands, waste, volcanic, coast, deep, ice or cavern (also mountains, deep sea, caverns, sea, lake, city, village). `road` is a line, never land. A \"Name\" on a line is only a label at review and is not saved. On land, a \"Name\" that is one of that land's tiles paints the hexes with that tile, like `forest \"Fey ring\" 6,4` or `desert \"Oasis town\" around 3,3 radius 1`; any other name is only a label, and land with no tile named gets the map's own mix. A lookup with `what: hex-tiles` lists each land's tiles. A box or `around` is clipped to the size; a single hex, line point or place outside it leaves that line out. A line that cannot be read is shown at review and left out; the rest is still made.\n\n" +
 		"```\n---\nkind: hex-map\nname: The Ashen Coast\nsize: 16 x 10\n---\nfill water\nplains 2,1 to 12,7\nforest around 6,4 radius 2\nmountain along 12,1 14,3 14,6\nriver \"Slow Run\" 6,4 4,7 3,9\nroad 2,3 6,4 11,5\ntown 2,3\nplace \"Harbor\" 2,3: The only deep-water port.\n```\n\n" +
 		"To paint onto a hex map that already exists:\n\n```\n---\nkind: hex-map\naction: update\nname: Imix\nsize: 30 x 20\n---\ntrail 4,4 9,6\nplace \"Old Shrine\" 9,6: Candles still burn.\n```\n\n" +
 		"Taking things off, the fog and the party (any of these lines, on a new map or an update):\n\n" +
@@ -587,7 +589,7 @@ func writesFor(cells []hexsketch.Cell, have map[hexsketch.Hex]HexCellState) []He
 			return stored
 		}
 		w := HexWrite{
-			Col: c.Col, Row: c.Row, Terrain: c.Terrain,
+			Col: c.Col, Row: c.Row, Terrain: c.Terrain, Piece: c.Piece,
 			Road: orMask(c.Road, keep(c.ClearRoad, old.Road)), River: orMask(c.River, keep(c.ClearRiver, old.River)),
 			Trail: orMask(c.Trail, keep(c.ClearTrail, old.Trail)),
 			Place: c.Name != "", Name: c.Name, Notes: c.Notes,
@@ -678,3 +680,31 @@ func (k HexMapKind) Apply(ctx context.Context, campaignID string, a Actor, r Rec
 // Export lists nothing: a hex map is read one at a time, through the `pins`
 // lookup, since every map's hexes together would swamp the prompt.
 func (HexMapKind) Export(context.Context, string, Actor) (string, error) { return "", nil }
+
+// hexTiles answers `what: hex-tiles`: each land's tiles by name, or one
+// land's, so a hex-map block can paint a chosen tile.
+func (run *lookupRun) hexTiles(land string) (LookupAnswer, error) {
+	ans := LookupAnswer{Chip: "Hex tiles"}
+	lands := hexsketch.Lands
+	if strings.TrimSpace(land) != "" {
+		l, ok := hexsketch.Land(land)
+		if !ok {
+			return ans, badRequestf("%q isn't a kind of land; land is one of %s", land, strings.Join(hexsketch.Lands, ", "))
+		}
+		lands = []string{l}
+	}
+	var b strings.Builder
+	b.WriteString("## Hex map tiles\n\nWrite a tile's name in quotes on a land line to paint it, like `forest \"Fey ring\" 6,4`. Land with no tile named gets the map's own mix.\n\n")
+	n := 0
+	for _, l := range lands {
+		names := hexsketch.Pieces[l]
+		if len(names) == 0 {
+			continue
+		}
+		n += len(names)
+		b.WriteString("- " + l + ": " + strings.Join(names, ", ") + "\n")
+	}
+	ans.Chip = fmt.Sprintf("Hex tiles · %d", n)
+	ans.Text = b.String()
+	return ans, nil
+}

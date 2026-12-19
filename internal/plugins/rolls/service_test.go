@@ -405,10 +405,10 @@ func TestSetSettingsValidation(t *testing.T) {
 		{"a colour slug", UpdateSettingsInput{DiceColour: patch.Of("walnut-2")}, 0},
 		{"a colour with spaces", UpdateSettingsInput{DiceColour: patch.Of("Dark Red")}, http.StatusBadRequest},
 		{"a colour too long", UpdateSettingsInput{DiceColour: patch.Of("abcdefghijklmnopqrstuvwxy")}, http.StatusBadRequest},
-		{"a crit success", UpdateSettingsInput{CritSucc: patch.Of("storm")}, 0},
-		{"a fail crit as a success", UpdateSettingsInput{CritSucc: patch.Of("grasp")}, http.StatusBadRequest},
-		{"a crit fail", UpdateSettingsInput{CritFail: patch.Of("abyss")}, 0},
-		{"a success crit as a fail", UpdateSettingsInput{CritFail: patch.Of("phoenix")}, http.StatusBadRequest},
+		{"a crit success", UpdateSettingsInput{CritSucc: patch.Of("godlight")}, 0},
+		{"a fail crit as a success", UpdateSettingsInput{CritSucc: patch.Of("pit")}, http.StatusBadRequest},
+		{"a crit fail", UpdateSettingsInput{CritFail: patch.Of("rot")}, 0},
+		{"a success crit as a fail", UpdateSettingsInput{CritFail: patch.Of("seal")}, http.StatusBadRequest},
 		{"quality hd", UpdateSettingsInput{Quality: patch.Of(QualityHD)}, 0},
 		{"quality unknown", UpdateSettingsInput{Quality: patch.Of("ultra")}, http.StatusBadRequest},
 		{"offered sets", UpdateSettingsInput{DiceOffered: patch.Of([]string{"jewelled", "oak"})}, 0},
@@ -432,8 +432,8 @@ func TestSetSettingsIsPartial(t *testing.T) {
 	s, repo, _ := newTestService()
 	ctx := context.Background()
 	if _, err := s.SetSettings(ctx, "c1", director, UpdateSettingsInput{
-		Look: patch.Of(LookRune), DiceSet: patch.Of("oak"), DiceColour: patch.Of("walnut"), CritSucc: patch.Of("dawn"),
-		CritFail: patch.Of("frost"), Quality: patch.Of(QualityBasic), PlayersPick: patch.Of(false),
+		Look: patch.Of(LookRune), DiceSet: patch.Of("oak"), DiceColour: patch.Of("walnut"), CritSucc: patch.Of("dragoneye"),
+		CritFail: patch.Of("rift"), Quality: patch.Of(QualityBasic), PlayersPick: patch.Of(false),
 		DiceOffered: patch.Of([]string{"oak", "bone"}),
 	}); err != nil {
 		t.Fatal(err)
@@ -443,7 +443,7 @@ func TestSetSettingsIsPartial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{Look: LookRune, DiceSet: "oak", DiceColour: "pale", CritSucc: "dawn", CritFail: "frost", Quality: QualityBasic, PlayersPick: false, DiceOffered: []string{"oak", "bone"}}
+	want := Settings{Look: LookRune, DiceSet: "oak", DiceColour: "pale", CritSucc: "dragoneye", CritFail: "rift", Quality: QualityBasic, PlayersPick: false, DiceOffered: []string{"oak", "bone"}}
 	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("got %+v want %+v", *got, want)
 	}
@@ -502,6 +502,19 @@ func TestDiceKeysMatchEngine(t *testing.T) {
 			}
 		})
 	}
+	t.Run("retired crits", func(t *testing.T) {
+		m := regexp.MustCompile(`(?s)var CRIT_MOVED = \{(.*?)\};`).FindStringSubmatch(string(src))
+		if m == nil {
+			t.Fatal("engine.js has no CRIT_MOVED")
+		}
+		got := map[string]string{}
+		for _, kv := range regexp.MustCompile(`([a-z]+): '([a-z]+)'`).FindAllStringSubmatch(m[1], -1) {
+			got[kv[1]] = kv[2]
+		}
+		if !reflect.DeepEqual(got, retiredCrits) {
+			t.Fatalf("engine moves %v, server moves %v", got, retiredCrits)
+		}
+	})
 }
 
 // A pick is stored by name, and the sets on offer as one comma-separated
@@ -603,5 +616,35 @@ func TestTableRollAsAHeroUnchecked(t *testing.T) {
 				t.Fatalf("view %+v, err %v; want a roll with no hero", v, err)
 			}
 		})
+	}
+}
+
+// A crit the engine retired must read as a crit it still draws, of the same
+// kind, so a pick saved before the swap keeps a look close to the one chosen.
+func TestRetiredCritsMoveToCurrentOnes(t *testing.T) {
+	succ := map[string]bool{"storm": true, "phoenix": true, "dawn": true, "starfall": true, "bloom": true, "hoard": true,
+		"koi": true, "prism": true, "festival": true, "encore": true, "fortune": true, "flutter": true}
+	if len(retiredCrits) != 24 {
+		t.Fatalf("retiredCrits has %d names, want the 24 retired crits", len(retiredCrits))
+	}
+	for old, to := range retiredCrits {
+		list := CritFailKeys
+		if succ[old] {
+			list = CritSuccKeys
+		}
+		if !oneOf(to, list) {
+			t.Errorf("%q moves to %q, which is not a current crit of its kind", old, to)
+		}
+		if oneOf(old, CritSuccKeys) || oneOf(old, CritFailKeys) {
+			t.Errorf("%q is both retired and current", old)
+		}
+	}
+	for _, k := range append(append([]string{}, CritSuccKeys...), CritFailKeys...) {
+		if currentCrit(k) != k {
+			t.Errorf("current crit %q reads as %q", k, currentCrit(k))
+		}
+	}
+	if currentCrit("") != "" {
+		t.Error("an empty pick must stay empty, meaning the default")
 	}
 }

@@ -50,7 +50,7 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
   // Their own pick is checked against the offer and kept with their account.
   res = await j(mira, base + '/my-dice', 'PUT', { set: 'bone', colour: '', critSucc: '', critFail: '' });
   assert.equal(res.status, 400, 'a set off the offer was taken');
-  res = await j(mira, base + '/my-dice', 'PUT', { set: 'clockwork', colour: '', critSucc: 'phoenix', critFail: '' });
+  res = await j(mira, base + '/my-dice', 'PUT', { set: 'clockwork', colour: '', critSucc: 'seal', critFail: '' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.effective.set, 'clockwork');
 
@@ -63,7 +63,7 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
 
   res = await j(mira, base, 'POST', { formula: '2d10+2', label: 'Power roll · Might', mode: 'public' });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  assert.deepEqual({ set: res.body.rollerDice.set, succ: res.body.rollerDice.critSucc, own: res.body.rollerDice.own }, { set: 'clockwork', succ: 'phoenix', own: true });
+  assert.deepEqual({ set: res.body.rollerDice.set, succ: res.body.rollerDice.critSucc, own: res.body.rollerDice.own }, { set: 'clockwork', succ: 'seal', own: true });
   const rollId = res.body.id;
   for (let i = 0; i < 50 && !frames.some((f) => f.id === rollId); i++) await owner.page.waitForTimeout(100);
   const live = frames.find((f) => f.id === rollId);
@@ -109,7 +109,7 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
   assert.equal(res.status, 200);
   res = await j(mira, base, 'POST', { formula: 'd20', mode: 'public' });
   assert.equal(res.body.rollerDice.set, 'neon', 'a set off the offer is thrown as the campaign\'s');
-  assert.equal(res.body.rollerDice.critSucc, 'phoenix', 'the crit Mira picked still counts');
+  assert.equal(res.body.rollerDice.critSucc, 'seal', 'the crit Mira picked still counts');
   res = await j(mira, base + '/my-dice', 'GET');
   assert.equal(res.body.pick.set, 'clockwork', 'the pick is kept for when the set comes back');
 

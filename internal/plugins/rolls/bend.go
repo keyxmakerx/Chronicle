@@ -275,7 +275,8 @@ func (s *service) Bend(ctx context.Context, campaignID string, v Viewer, in Bend
 		if fresh > old.Value {
 			a.Dice[in.Die].Value = fresh
 		}
-		markCrits(s.critRules(ctx, campaignID), a.Dice, runGroups(a.Dice))
+		critRules := s.critRules(ctx, campaignID)
+		markCrits(critRules, a.Dice, runGroups(a.Dice), bentRollTags(critRules, r.Dice))
 		a.Total = sumDice(a.Dice) + a.Modifier
 		if fresh > old.Value {
 			a.Note = fmt.Sprintf("%s: rerolled a %d, got %d", card, old.Value, fresh)

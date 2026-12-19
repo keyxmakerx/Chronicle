@@ -20,7 +20,17 @@ type CritRule struct {
 	// Succ and Fail are the faces (or, for "total", the sums) that count.
 	Succ []int `json:"succ,omitempty"`
 	Fail []int `json:"fail,omitempty"`
+	// When limits the rule to rolls the roller tagged with this crit tag, so a
+	// system can say its crit only exists for some kinds of roll (Draw Steel:
+	// a power roll made as a main action). A rule with no When covers every roll.
+	When string `json:"when,omitempty"`
 }
+
+// critTagRe is the shape of a crit tag and of a rule's When.
+var critTagRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// ValidCritTag reports whether s is an acceptable crit tag.
+func ValidCritTag(s string) bool { return critTagRe.MatchString(s) }
 
 // Judge values of a CritRule.
 const (
@@ -86,6 +96,9 @@ func validateCrits(rules *[]CritRule) error {
 		return fmt.Errorf("too many rules (%d, max %d)", len(*rules), maxCritRules)
 	}
 	for i, r := range *rules {
+		if r.When != "" && !ValidCritTag(r.When) {
+			return fmt.Errorf("rule %d: when %q must be lowercase letters, digits and dashes, starting with a letter, at most 32 characters", i, r.When)
+		}
 		count, sides, explicit, ok := ParseCritDice(r.Dice)
 		if !ok {
 			return fmt.Errorf("rule %d: dice %q must be d4, d6, d8, d10, d12 or d20, optionally with a count of one to four, like 2d10", i, r.Dice)

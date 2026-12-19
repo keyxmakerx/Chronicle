@@ -27,10 +27,28 @@ weight that `TestEveryPageScriptBudget` counts.
   `registerSet`.
 - `dice/crits/<key>.js`: one file per crit. Each calls `registerCrit`.
 - `dice/crits/kit.js`: what several crits share, so no crit copies it.
+  `pictures(folder, names)` loads a crit's painted pictures from
+  `dice/tex/<folder>/<name>.webp` (awaited at the top of the crit's file) and
+  `paint()` lays one on the table, blended so it never shows its square.
+- Six crits: God-light, Dragon's eye and Burning seal for a success; Rot,
+  Grasping pit and Rift for a fail. Retired crit names still saved in picks or
+  rolls play their nearest one (`CRIT_MOVED` in the engine, `retiredCrits` in
+  the rolls plugin; keep the two equal).
   `critScene` holds a crit's own objects, clips the die against planes
   (`clip`, for a die that sinks or blows away) and puts the die back as it
-  was at the end. `numeral` draws the landed number flat on the page, and
-  `tarot` deals cards.
+  was at the end. `numeral` draws the landed number flat on the page.
+
+**Cut gems and crystal.** A set may ask for a `cut`: sharp facets ground off every
+edge and corner round a flat table per face (`cutBevel`), in place of the rounded
+rim. The physics keeps the plain solid. `see: 'crystal'` draws solid clear stone: a
+shader follows each ray through the convex die (in through the surface, out through
+the first facet it meets or reflected on past the critical angle), deepens the colour
+with distance, shows the far tables' ink mirrored, splits the colours slightly in HD,
+and sees the table under the die (the page's colour, the die's shadow and a caustic).
+The planes and each table's place in the face atlas reach it in a small float texture
+(`crystalData`). It needs HD; Basic draws the same set as blended glass. Stones see a
+sharper copy of the studio with strip lights (`environment().cube`), which the
+jewelled set's corner gems also see. The far ink is read blurred and faint, so the near number reads first. A crystal set may also add `crystalInner`, GLSL for light inside the stone (met along each stretch a ray crosses, on its own clock), and a colour may set the `floor` its stone sees and a `fluor` glow (a ruby's daylight red). Crystal stones and settings are lit by the jeweller's tents (`jewelEnv`: a dark tent with bright softboxes for metal, a white tent with black cards for stones), built once per environment the first time a die needs them; other sets keep the studio. A set or colour may name a `setting` (`settings.js`, `registerSetting`): metal and small stones built over the die's corners and edges to hold it, from the kit's worn metal and tent-lit stones. The Cut gems set (`sets/gem.js`) uses cut and crystal.
 
 **Beside the throw.** The engine also exports the die, light and teardown pieces the
 Dice tray builds its own flat-drawn scene from (`makeDie`, `coloursOf`, `environment`,
@@ -46,8 +64,8 @@ Unversioned static files are always revalidated. Only keys in `SET_KEYS` and
 paths. Adding a set or crit means adding its key to that list in `engine.js`
 and to the matching list in the rolls plugin's `model.go`, which is what the
 server accepts as a saved pick (`TestDiceKeysMatchEngine` holds the two
-together). The Foundry module lists the same keys for Dice So Nice
-(`RUNE_SET_IDS` and `CRITS` in its `scripts/_rune-dice.mjs`).
+together). The Foundry module vendors every set and crit file and lists
+them in its `scripts/_dice-engine.mjs` (`DICE_SET_FILES`, `DICE_CRIT_FILES`).
 
 **API** (full detail in the header of `dice.js`)
 - `roll(groups, opts)` resolves `[{ label, values, crits }]`.
@@ -84,8 +102,8 @@ together). The Foundry module lists the same keys for Dice So Nice
 - `roll()` rejects only when a roll is refused (an unknown die, an impossible
   value) or `dice.js` itself can't load (the stub gives up after 10 s).
 
-**Defaults:** Jewelled set, onyx colour, Phoenix crit success, Eldritch grasp
-crit fail, quality Auto.
+**Defaults:** Jewelled set, onyx colour, God-light crit success, Rift crit fail,
+quality Auto.
 
 **The campaign's picks.** The rolls plugin stores them (`campaign_roll_settings`,
 `GET/PUT /campaigns/:id/rolls/settings`) and the Director sets them on Customize's

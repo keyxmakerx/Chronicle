@@ -25,6 +25,9 @@ type RollReport struct {
 	Dice          []RollDie `json:"dice"`
 	Total         int       `json:"total"`
 	Mode          string    `json:"mode"`
+	// CritTags name what kind of roll this was (e.g. "main-action"), for a
+	// game system whose crits count only on some rolls.
+	CritTags []string `json:"critTags,omitempty"`
 }
 
 // RollsProvider records rolls into the campaign's roll log, so this plugin

@@ -327,6 +327,7 @@ var lookupWhats = []struct{ what, keys, brief string }{
 	{"page", "`name`", "one page: its text, tags and links, whether it has a picture, cover, token (still or moving) and framed portrait, its item look, and for a Director its quest notice and notice boards"},
 	{"table", "optional `name`", "rolling tables, or one table's entries"},
 	{"pins", "optional `map`, and `rows` (like 0-19) for part of a big hex map", "maps, or one map's pins and, on a hex map, its hexes"},
+	{"hex-tiles", "optional `land` (one kind of land, like forest)", "the tiles each kind of land offers on a hex map, by name: a `hex-map` land line takes one in quotes to paint that tile"},
 	{"scenes", "optional `name` (part of a scene's name or folder)", "the scenes in the campaign's Foundry world, as Foundry last reported them, which says which maps already exist there (owner and co-DM only)"},
 	{"stock", "`shop`", "what a shop sells, with its room and storefront as blocks"},
 	{"inventory", "`character`", "what a character carries"},
@@ -509,6 +510,8 @@ func (run *lookupRun) one(what string, r Record) LookupAnswer {
 		ans, err = run.table(r.Name)
 	case "pins", "map", "maps":
 		ans, err = run.pins(firstNonEmpty(r.Str("map"), r.Name), r.Str("rows"))
+	case "hex-tiles", "tiles", "hex-pieces":
+		ans, err = run.hexTiles(firstNonEmpty(r.Str("land"), r.Name))
 	case "scenes", "scene", "foundry-scenes":
 		ans, err = run.scenes(firstNonEmpty(r.Name, r.Str("scene")))
 	case "stock", "shop":
