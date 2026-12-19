@@ -275,18 +275,20 @@
     }
     function toggleWho(focusBack) {
       var box = el.querySelector('#efl-who'), btn = el.querySelector('[data-efl-who]'), m = motion();
+      var ms = function (tok, fb) { return window.Chronicle && Chronicle.motionMs ? Chronicle.motionMs(tok, fb) : fb; };
+      var openMs = ms('--dur-everyday', 200), closeMs = ms('--dur-micro', 160);
       if (!box || !btn) return;
       whoOpen = !whoOpen;
       btn.setAttribute('aria-expanded', String(whoOpen));
       if (whoOpen) {
         box.hidden = false;
-        if (m === 'full' && box.animate) box.animate([{ height: '0px', opacity: 0 }, { height: box.scrollHeight + 'px', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
-        else if (m === 'calm' && box.animate) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+        if (m === 'full' && box.animate) box.animate([{ height: '0px', opacity: 0 }, { height: box.scrollHeight + 'px', opacity: 1 }], { duration: openMs, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+        else if (m === 'calm' && box.animate) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: openMs });
         return;
       }
       var done = function () { if (!whoOpen) box.hidden = true; };
       if (m === 'off' || !box.animate) done();
-      else box.animate(m === 'calm' ? [{ opacity: 1 }, { opacity: 0 }] : [{ height: box.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 160, easing: 'cubic-bezier(0.4, 0, 1, 1)' }).onfinish = done;
+      else box.animate(m === 'calm' ? [{ opacity: 1 }, { opacity: 0 }] : [{ height: box.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: closeMs, easing: 'cubic-bezier(0.4, 0, 1, 1)' }).onfinish = done;
       if (focusBack) btn.focus({ preventScroll: true });
     }
 
