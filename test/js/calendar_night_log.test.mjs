@@ -32,7 +32,7 @@ class FakeDOMParser {
     let m;
     while ((m = re.exec(body))) {
       if (m[3] !== undefined) nodes.push(textNode(decode(m[3])));
-      else nodes.push(Object.assign(textNode(decode(m[2].replace(/<[^>]+>/g, ''))), { mention: /data-mention-id/.test(m[1]) }));
+      else nodes.push(Object.assign(textNode(decode(m[2])), { mention: /data-mention-id/.test(m[1]) }));
     }
     return {
       querySelectorAll: () => nodes.filter((n) => n.mention),
