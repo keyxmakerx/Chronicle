@@ -968,10 +968,7 @@ test('whoever runs a night can remind a player to answer, and nobody else can', 
 function nightPage(over) {
   return Object.assign({
     recap: '', recapHtml: '', links: [],
-    entries: [
-      { id: 'n2', title: '', authorId: 'p1', authorName: '<b>Bryn</b>', audience: 'gm' },
-      { id: 'n1', title: 'Game night, Thu 8 Oct', authorId: 'dm', authorName: 'Kael', audience: 'private' },
-    ],
+    items: [], offers: [],
     checkIn: [
       { entityId: 'e1', name: 'Maudry', noteId: 'n1', noteTitle: 'At the mill', moreNotes: 2, line: 'Met <Maudry> at the mill.' },
       { entityId: 'e2', name: 'Brother Ansel', noteId: 'n1', noteTitle: 'At the mill' },
@@ -979,45 +976,8 @@ function nightPage(over) {
   }, over || {});
 }
 
-test('a night lists its Journal entries, escaped, in the Journal\'s words', () => {
-  const { def } = load();
-  const v = view(def, [night()]);
-  v.userId = 'dm'; v.canAuthorDmOnly = true;
-  v._gnPages = { 's1|2026-10-08': nightPage({ checkIn: null }) };
-  const html = v._gnExtraHTML('s1', '2026-10-08');
-  assert.match(html, /<h4>Entries for this night<\/h4>/);
-  assert.match(html, /<a href="\/campaigns\/c1\/journal\/n1">Your entry<\/a><span class="gnaud">Private<\/span><span class="who">You<\/span>/);
-  assert.match(html, />Untitled note<\/a><span class="gnaud dm">GM only<\/span><span class="who">&lt;b&gt;Bryn&lt;\/b&gt;<\/span>/);
-  assert.match(html, /Your entry is made when you start writing\. It stays with this night if the date moves, and a cancelled night leaves nothing behind\./);
-  assert.match(html, /a player’s private one is never read for the check-in/);
-  assert.doesNotMatch(html, /Everyone in the campaign gets an entry/, 'nothing is made for people ahead of time');
-  assert.doesNotMatch(html, /gnchk/, 'no check-in unless the server sent one');
-  v.canAuthorDmOnly = false; v.userId = 'p1';
-  const player = v._gnExtraHTML('s1', '2026-10-08');
-  assert.match(player, /Your entry is made when you start writing/);
-  assert.doesNotMatch(player, /never read for the check-in/, 'the check-in is the Director\'s');
-  v._gnPages['s1|2026-10-08'] = nightPage({ entries: [], checkIn: null });
-  assert.match(v._gnExtraHTML('s1', '2026-10-08'), /Nobody has written about this night yet\./);
-  assert.doesNotMatch(html, /Nobody has written/, 'the empty line is only for an empty list');
-});
-
-test('a member with no entry is offered "Write my entry", and only then', () => {
-  const { def } = load();
-  const v = view(def, [night()]);
-  v.userId = 'p1';
-  const key = 's1|2026-10-08';
-  v._gnPages = { [key]: nightPage({ entries: [], checkIn: null, canStart: true }) };
-  assert.match(v._gnExtraHTML('s1', '2026-10-08'),
-    /<button type="button" class="lnk" data-gn-entry><i class="fa-solid fa-pen"><\/i> Write my entry<\/button>/);
-  // Someone who has an entry, a cancelled night and a failed read have none.
-  v._gnPages = { [key]: nightPage({ checkIn: null, canStart: false }) };
-  assert.doesNotMatch(v._gnExtraHTML('s1', '2026-10-08'), /data-gn-entry/);
-  v._gnPages = { [key]: nightPage({ entries: [], checkIn: null }) };
-  assert.doesNotMatch(v._gnExtraHTML('s1', '2026-10-08'), /data-gn-entry/, 'no flag from the server, no link');
-});
-
 test('the page reads whether the viewer may start an entry', async () => {
-  const { def } = load({ nights: () => ({ recap: '', links: [], night: { entries: [], hasEntry: false, canStart: true } }) });
+  const { def } = load({ nights: () => ({ recap: '', links: [], night: { items: [], offers: [], hasEntry: false, canStart: true } }) });
   const v = view(def, [night()]);
   v._gnRedrawExtra = () => {};
   await v._gnLoadPage('s1', '2026-10-08');

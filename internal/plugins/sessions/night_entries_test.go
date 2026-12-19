@@ -225,7 +225,7 @@ func TestNightEntries_ForNight(t *testing.T) {
 	journal := &fakeJournal{
 		notes: map[string]NightNote{
 			dmEntry: {ID: dmEntry, Title: "Mine", AuthorID: "dm1", Audience: "private", PageIDs: []string{"maudry", "harrow", "secret"}, Lines: map[string]string{"maudry": "Met @Maudry at the mill."}},
-			pEntry:  {ID: pEntry, Title: "Rowan's", AuthorID: "p1", Audience: "gm", PageIDs: []string{"maudry", "ansel"}},
+			pEntry:  {ID: pEntry, Title: "Rowan's", AuthorID: "p1", Audience: "party", PageIDs: []string{"maudry", "ansel"}, Lines: map[string]string{"maudry": "Met @Maudry at the mill."}},
 			// Shared with nobody: never read for the check-in.
 			p2Entry: {ID: p2Entry, Title: "Private", AuthorID: "p2", Audience: "private", PageIDs: []string{"factor"}},
 			// A note someone else owns under a recorded id is not an entry.
@@ -248,22 +248,23 @@ func TestNightEntries_ForNight(t *testing.T) {
 	svc := NewNightEntryService(&fakeSessionLister{}, repo, journal, namer, sightings)
 	after := time.Date(2026, 10, 10, 23, 0, 0, 0, time.UTC)
 
-	t.Run("the dm gets the entries they can read and the check-in", func(t *testing.T) {
+	t.Run("the dm gets the items they can read and the check-in of what is shared with the party", func(t *testing.T) {
 		got, err := svc.ForNight(context.Background(), sess, date, dmViewer, after)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var titles []string
-		for _, e := range got.Entries {
+		for _, e := range got.Items {
 			titles = append(titles, e.Title+"|"+e.Audience)
 		}
-		if !equalStrings(titles, []string{"Mine|private", "Rowan's|gm"}) {
-			t.Errorf("entries = %v", titles)
+		if !equalStrings(titles, []string{"Mine|me", "Rowan's|party"}) {
+			t.Errorf("items = %v", titles)
 		}
-		// Harrow is linked as encountered, so already seen; "secret" is a
-		// page the namer won't name; the 3 Oct answer is another night; the
-		// private entry's Factor is never read.
-		want := []string{"maudry||" + dmEntry + "|1", "ansel|not_seen|" + pEntry + "|0", "miller|||0", "grey|seen||0"}
+		// The DM's own private entry names Maudry, Harrow and a page the
+		// namer won't name, but it is not shared with the party, so none is
+		// read from it. Rowan's is shared; the 3 Oct answer is another night;
+		// the other private entry's Factor is never read.
+		want := []string{"maudry||" + pEntry + "|0", "ansel|not_seen|" + pEntry + "|0", "miller|||0", "grey|seen||0"}
 		var g []string
 		for _, p := range got.CheckIn {
 			g = append(g, p.EntityID+"|"+p.Answer+"|"+p.NoteID+"|"+strconv.Itoa(p.MoreNotes))
@@ -276,12 +277,12 @@ func TestNightEntries_ForNight(t *testing.T) {
 		}
 	})
 
-	t.Run("a player sees their own entry first and no check-in", func(t *testing.T) {
+	t.Run("a player sees their own entry and no check-in", func(t *testing.T) {
 		got, err := svc.ForNight(context.Background(), sess, date, playerViewer, after)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.CheckIn != nil || len(got.Entries) != 1 || got.Entries[0].ID != pEntry {
+		if got.CheckIn != nil || len(got.Items) != 1 || got.Items[0].ID != pEntry || !got.Items[0].Mine {
 			t.Errorf("night = %+v", got)
 		}
 	})
@@ -293,7 +294,7 @@ func TestNightEntries_ForNight(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got.Entries) != 0 || len(journal.created) != 0 || got.HasEntry || !got.CanStart {
+		if len(got.Items) != 0 || len(journal.created) != 0 || got.HasEntry || !got.CanStart {
 			t.Errorf("night = %+v, made %v", got, journal.created)
 		}
 	})

@@ -25,6 +25,11 @@ type NoteRepository interface {
 	// twin of Note.CanView), narrowed by scope. Pinned first, then newest.
 	ListVisible(ctx context.Context, campaignID string, v permissions.Viewer, scope ListScope) ([]Note, error)
 
+	// ListOwnJournalBetween returns userID's own Journal notes in campaignID
+	// (no folders, no jots, not archived) created or edited within [from, to],
+	// most recently edited first, at most limit, without their bodies.
+	ListOwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error)
+
 	// ListTree returns the id, parent, owner and folder flag of every note in
 	// the campaign, with no visibility filter. Internal structure only (cycle
 	// and ownership checks when filing or deleting folders); never returned
@@ -286,6 +291,28 @@ func (r *noteRepository) ListVisible(ctx context.Context, campaignID string, v p
 	query := `SELECT ` + noteColumns + ` FROM notes WHERE ` + where + `
 		ORDER BY pinned DESC, updated_at DESC`
 	return r.scanNotes(ctx, query, args...)
+}
+
+// noteColumnsNoBody is noteColumns with the text columns (content, entry,
+// entry_html) left unread, so scanNotes fills the rest and a list that needs
+// only titles and dates does not carry every body.
+const noteColumnsNoBody = `id, campaign_id, user_id, entity_id, linked_note_id, parent_id, is_folder,
+	title, NULL AS content, NULL AS entry, NULL AS entry_html, color, pinned, archived_at, is_shared, shared_with, shared_with_gm,
+	last_edited_by, locked_by, locked_at, created_at, updated_at`
+
+// ListOwnJournalBetween answers the game-night log's "notes you wrote that
+// evening" in one bounded query, instead of walking every visible note. The
+// owner always sees their own notes, so no visibility filter is needed.
+func (r *noteRepository) ListOwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error) {
+	if userID == "" || limit <= 0 {
+		return nil, nil
+	}
+	query := `SELECT ` + noteColumnsNoBody + ` FROM notes
+		WHERE campaign_id = ? AND user_id = ? AND is_folder = FALSE AND entity_id IS NULL AND archived_at IS NULL
+		  AND ((created_at >= ? AND created_at <= ?) OR (updated_at >= ? AND updated_at <= ?))
+		ORDER BY updated_at DESC LIMIT ?`
+	f, t := from.UTC(), to.UTC()
+	return r.scanNotes(ctx, query, campaignID, userID, f, t, f, t, limit)
 }
 
 // FindByIDs loads the given notes, unfiltered.

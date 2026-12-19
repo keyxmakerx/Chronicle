@@ -31,6 +31,10 @@ type NoteService interface {
 	// ListVisible returns the notes v can read, narrowed by scope.
 	ListVisible(ctx context.Context, campaignID string, v permissions.Viewer, scope ListScope) ([]Note, error)
 
+	// OwnJournalBetween lists userID's own Journal notes made or edited within
+	// [from, to], newest edit first, at most limit, with no bodies.
+	OwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error)
+
 	// ListByUserAndCampaign lists what userID can read as a plain member:
 	// their own notes and the ones shared with them, never the ones shared
 	// only with the GM. Kept for callers that have a user but no role.
@@ -534,6 +538,11 @@ func (s *noteService) ToggleCheck(ctx context.Context, id string, req ToggleChec
 // ListVisible returns the notes v can read, narrowed by scope.
 func (s *noteService) ListVisible(ctx context.Context, campaignID string, v permissions.Viewer, scope ListScope) ([]Note, error) {
 	return s.repo.ListVisible(ctx, campaignID, v, scope)
+}
+
+// OwnJournalBetween lists userID's own Journal notes made or edited within [from, to].
+func (s *noteService) OwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error) {
+	return s.repo.ListOwnJournalBetween(ctx, campaignID, userID, from, to, limit)
 }
 
 // ListByUserAndCampaign lists what userID can read as a plain member.

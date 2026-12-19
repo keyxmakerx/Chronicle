@@ -75,7 +75,7 @@ type nightPageLink struct {
 // night's own page (ADR-055 rule 3): a page the viewer can't open is absent,
 // not named.
 // With ?date= (one of the session's nights) it adds the night's Journal
-// entries the viewer can read and, for the DM, the check-in.
+// log (its lines and notes the viewer can read) and, for the DM, the check-in.
 // GET /campaigns/:id/sessions/:sid/page[?date=YYYY-MM-DD]
 func (h *Handler) NightPageAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -97,7 +97,7 @@ func (h *Handler) NightPageAPI(c *echo.Context) error {
 		if err != nil {
 			return err
 		}
-		h.nameAuthors(c, night.Entries)
+		h.nameAuthors(c, night.Items)
 		out.Night = night
 	}
 	return c.JSON(http.StatusOK, out)
@@ -135,16 +135,16 @@ func (h *Handler) SetNightEntryService(s NightEntryService) {
 	h.nightEntries = s
 }
 
-// nameAuthors fills each entry's writer name from the member list. A name
+// nameAuthors fills each item's writer name from the member list. A name
 // that can't be read leaves the row unnamed rather than failing the page.
-func (h *Handler) nameAuthors(c *echo.Context, rows []NightEntryView) {
+func (h *Handler) nameAuthors(c *echo.Context, rows []NightItem) {
 	if len(rows) == 0 || h.memberLister == nil {
 		return
 	}
 	cc := campaigns.GetCampaignContext(c)
 	list, err := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
 	if err != nil {
-		slog.Warn("naming night entry writers", slog.Any("error", err))
+		slog.Warn("naming night log writers", slog.Any("error", err))
 		return
 	}
 	names := make(map[string]string, len(list))

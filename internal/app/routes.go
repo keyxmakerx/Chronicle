@@ -5441,6 +5441,8 @@ func (a *App) RegisterRoutes() {
 	// reads the ones the DM can read for the check-in.
 	nightEntries := sessions.NewNightEntryService(sessionsRepo, sessions.NewNightEntryRepository(a.DB),
 		&nightJournalAdapter{svc: noteSvc}, notePages, sessions.NewSightingRepository(a.DB))
+	nightJournal := &nightJournalAdapter{svc: noteSvc}
+	nightEntries.SetLines(sessions.NewNightLineRepository(a.DB), &nightPageResolver{svc: entityService}, nightJournal)
 	sessionsHandler.SetNightEntryService(nightEntries)
 	journalNights := &journalNightsAdapter{svc: nightEntries, sessions: sessionsService, addons: addonService}
 	noteSvc.SetNightEntries(journalNights)
@@ -8475,7 +8477,8 @@ func (a *nightJournalAdapter) ReadableEntries(ctx context.Context, campaignID st
 		if n.EntryHTML != nil {
 			body = *n.EntryHTML
 		}
-		nn := sessions.NightNote{ID: n.ID, Title: n.Title, AuthorID: n.UserID, UpdatedAt: n.UpdatedAt, Audience: string(n.Visibility)}
+		nn := sessions.NightNote{ID: n.ID, Title: n.Title, AuthorID: n.UserID, CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
+			Audience: string(n.Visibility), Excerpt: nightNoteExcerpt(body)}
 		for _, l := range notes.ParseLinks(body) {
 			if l.Kind == notes.LinkPage {
 				nn.PageIDs = append(nn.PageIDs, l.ID)
@@ -8485,6 +8488,106 @@ func (a *nightJournalAdapter) ReadableEntries(ctx context.Context, campaignID st
 			nn.Lines = notes.MentionLines(body)
 		}
 		out = append(out, nn)
+	}
+	return out, nil
+}
+
+// nightNoteExcerpt is the start of a note's text for a night's log. The
+// night shortens it further; this only keeps a long note from being carried
+// whole.
+func nightNoteExcerpt(body string) string {
+	text := notes.PlainText(body, func(string) string { return "" })
+	if r := []rune(text); len(r) > 400 {
+		text = string(r[:400])
+	}
+	return text
+}
+
+// nightOfferLimit bounds the notes a night offers to take in.
+const nightOfferLimit = 10
+
+// OwnNotesBetween lists v's own Journal notes made or edited in [from, to]:
+// the notes a night offers to take in. Folders, jots on a page and archived
+// notes are not offered. The notes service selects them in the database, so
+// opening a night never walks every note the viewer can see.
+func (a *nightJournalAdapter) OwnNotesBetween(ctx context.Context, campaignID string, v permissions.Viewer, from, to time.Time) ([]sessions.NightNote, error) {
+	list, err := a.svc.OwnJournalBetween(ctx, campaignID, v.UserID(), from, to, nightOfferLimit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sessions.NightNote, 0, len(list))
+	for _, n := range list {
+		out = append(out, sessions.NightNote{ID: n.ID, Title: n.Title, AuthorID: n.UserID, CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt, Audience: string(n.Visibility)})
+	}
+	return out, nil
+}
+
+// nightPageResolver adapts the entities service to sessions.NightPageResolver,
+// so an @Name typed into a night's line becomes a link only to a page the
+// writer can already see.
+type nightPageResolver struct {
+	svc entities.EntityService
+}
+
+func (a *nightPageResolver) ResolvePage(ctx context.Context, campaignID string, v permissions.Viewer, name string) (sessions.NightPageRef, bool, error) {
+	found, _, err := a.svc.Search(ctx, campaignID, name, 0, int(v.Role()), v.UserID(), entities.ListOptions{PerPage: 20})
+	if err != nil {
+		var ae *apperror.AppError
+		if errors.As(err, &ae) && ae.Code == http.StatusBadRequest {
+			return sessions.NightPageRef{}, false, nil // too short to search
+		}
+		return sessions.NightPageRef{}, false, err
+	}
+	var hit sessions.NightPageRef
+	n := 0
+	for _, e := range found {
+		if e.CampaignID != campaignID || !strings.EqualFold(e.Name, name) {
+			continue
+		}
+		perm, err := a.svc.CheckEntityAccess(ctx, e.ID, v.Role(), v.UserID())
+		if err != nil || perm == nil || !perm.CanView {
+			continue
+		}
+		hit, n = sessions.NightPageRef{ID: e.ID, Name: e.Name}, n+1
+	}
+	// Two pages of one name: no mention, rather than a guess.
+	if n != 1 {
+		return sessions.NightPageRef{}, false, nil
+	}
+	return hit, true, nil
+}
+
+// maxVisiblePageChecks bounds one batch visibility question.
+const maxVisiblePageChecks = 100
+
+// VisiblePages reports which of ids v may view in the campaign, using the
+// entity service's own access check. A page of another campaign, a missing
+// one or one the check refuses is false.
+func (a *nightPageResolver) VisiblePages(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if _, done := out[id]; done {
+			continue
+		}
+		if len(out) >= maxVisiblePageChecks {
+			break
+		}
+		out[id] = false
+		e, err := a.svc.GetByID(ctx, id)
+		if err != nil {
+			if isNotFound(err) {
+				continue
+			}
+			return nil, err
+		}
+		if e == nil || e.CampaignID != campaignID {
+			continue
+		}
+		perm, err := a.svc.CheckEntityAccess(ctx, id, v.Role(), v.UserID())
+		if err != nil || perm == nil {
+			continue
+		}
+		out[id] = perm.CanView
 	}
 	return out, nil
 }

@@ -2194,21 +2194,69 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .gnfind input{flex:1 1 100%;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--edge);background:var(--paper2);font:500 13px/1 var(--sans);color:var(--ink)}
 .cal-v5 .gnfind input:focus{outline:1.5px solid var(--ink);outline-offset:0}
 .cal-v5 .gnfind .lp-res[hidden]{display:none}
-.cal-v5 .gnrecap .lnk, .cal-v5 .gnlinks .lnk{display:inline-flex;align-items:center;gap:6px;padding:0;font:550 12px/1.3 var(--sans);color:var(--ink2)}
+.cal-v5 .gnrecap .lnk, .cal-v5 .gnlinks .lnk, .cal-v5 .gnl-offer .lnk{display:inline-flex;align-items:center;gap:6px;padding:0;font:550 12px/1.3 var(--sans);color:var(--ink2)}
 /* Entries for this night: one row per Journal entry. */
-.cal-v5 .gnwrote .lnk{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:0;border:0;background:none;font:550 12px/1.3 var(--sans);color:var(--color-accent-link,var(--color-accent));cursor:pointer}
-.cal-v5 .gnwrote .lnk:hover{text-decoration:underline;text-underline-offset:3px}
-.cal-v5 .gnwrote .lnk:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
-.cal-v5 .gnwrote .lnk:disabled{opacity:.6;cursor:default;text-decoration:none}
 .cal-v5 .gnnotes{display:grid}
-.cal-v5 .gnnrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--hair2)}
-.cal-v5 .gnnrow:last-child{border-bottom:0}
-.cal-v5 .gnnrow a{min-width:0;font:600 13px/1.3 var(--sans);color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
-.cal-v5 .gnnrow a:hover{text-decoration:underline}
-.cal-v5 .gnnrow .who{grid-column:1/-1;font:500 12px/1.3 var(--sans);color:var(--mut)}
-.cal-v5 .gnaud{padding:1px 6px;border-radius:5px;box-shadow:inset 0 0 0 1px var(--edge);font:500 11px/1.3 var(--sans);color:var(--mut);white-space:nowrap}
-.cal-v5 .gnaud.dm{color:rgb(var(--color-warn-rgb));box-shadow:inset 0 0 0 1px rgb(var(--color-warn-rgb) / .45)}
 .cal-v5 .gnrule{margin:8px 0 0;font:500 11.5px/1.5 var(--sans);color:var(--mut)}
+/* A night's log: Recap, Party and Mine under index tabs. */
+.cal-v5 .gnl-tabs{display:flex;gap:18px;margin:16px 0 0;border-bottom:1px solid var(--hair)}
+.cal-v5 .gnl-tab{position:relative;margin:0;padding:0 2px 7px;border:0;background:none;font:650 9.5px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mut);cursor:pointer}
+.cal-v5 .gnl-tab:hover{color:var(--ink2)}
+.cal-v5 .gnl-tab.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.cal-v5 .gnl-tab:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
+.cal-v5 .gnl-tab small{margin-left:3px;font:600 9.5px/1 var(--sans);letter-spacing:0;color:var(--mut)}
+.cal-v5 .gnl-panel{min-width:0}
+.cal-v5 .gnl-panel>.eps{margin-top:12px}
+.cal-v5 .gnl-items{display:grid;margin-top:6px}
+.cal-v5 .gnl-it{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--hair2);font:450 13px/1.45 var(--sans);color:var(--ink)}
+.cal-v5 .gnl-it time{font:500 11px/1.4 var(--sans);color:var(--mut)}
+.cal-v5 .gnl-tx{min-width:0;overflow-wrap:anywhere}
+.cal-v5 .gnl-tx a{color:var(--color-accent-link,var(--color-accent));text-decoration:none;font-weight:550}
+.cal-v5 .gnl-tx a:hover{text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .gnl-nt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cal-v5 .gnl-nt a{color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+.cal-v5 .gnl-nt a:hover{text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .gnl-nt b{font:600 13px/1.3 var(--sans)}
+.cal-v5 .gnl-nt b i{margin-right:5px;opacity:.6}
+.cal-v5 .gnl-nt>span{font:450 12px/1.4 var(--sans);color:var(--mut);overflow-wrap:anywhere}
+.cal-v5 .gnl-who{font:500 11px/1.3 var(--sans);color:var(--mut);text-align:right;overflow-wrap:anywhere}
+.cal-v5 .gnl-vis{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;font:550 11px/1.3 var(--sans);color:var(--mut);white-space:nowrap}
+.cal-v5 button.gnl-vis{cursor:pointer;border-radius:4px}
+.cal-v5 button.gnl-vis:hover{color:var(--ink)}
+.cal-v5 button.gnl-vis:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px}
+.cal-v5 button.gnl-vis:disabled{opacity:.6;cursor:default}
+.cal-v5 .gnl-vis.dm{color:rgb(var(--color-warn-rgb))}
+.cal-v5 .gnl-it.mine{grid-template-columns:42px minmax(0,1fr) auto auto}
+.cal-v5 .gnl-acts{display:inline-flex;align-items:center;gap:2px}
+.cal-v5 .gnl-acts.sure{grid-column:2/-1;flex-wrap:wrap;gap:2px 14px}
+/* Icon weight: no frame until hover, shown on row hover or focus, and always on touch. */
+.cal-v5 .gnl-ib{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;color:var(--mut);font-size:12px;cursor:pointer;opacity:0;transition:opacity .12s}
+.cal-v5 .gnl-it:hover .gnl-ib, .cal-v5 .gnl-it:focus-within .gnl-ib{opacity:1}
+.cal-v5 .gnl-ib:hover{background:var(--hair2);color:var(--ink)}
+.cal-v5 .gnl-ib:focus-visible{outline:2px solid var(--color-accent);outline-offset:1px;opacity:1}
+.cal-v5 .gnl-ib:disabled{opacity:.4;cursor:default}
+@media (hover:none){.cal-v5 .gnl-ib{opacity:1}}
+@media (prefers-reduced-motion:reduce){.cal-v5 .gnl-ib{transition:none}}
+.cal-v5 .gnl-edit{grid-column:2/-1;display:grid;gap:6px}
+.cal-v5 .gnl-qw{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;font:550 12px/1.3 var(--sans);color:var(--ink2);cursor:pointer;text-decoration:none}
+.cal-v5 .gnl-qw:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .gnl-qw:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
+.cal-v5 .gnl-qw:disabled{opacity:.6;cursor:default;text-decoration:none}
+.cal-v5 .gnl-qw.danger{color:rgb(var(--color-warn-rgb))}
+.cal-v5 .gnl-sure{font:500 12px/1.3 var(--sans);color:var(--ink2)}
+.cal-v5 .gnl-none{margin-top:10px}
+.cal-v5 .gnl-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:10px}
+.cal-v5 .gnl-in{min-width:0;padding:8px 10px;border:1px solid var(--hair);border-radius:8px;background:transparent;font:450 13px/1.3 var(--sans);color:var(--ink)}
+.cal-v5 .gnl-in:focus-visible{outline:2px solid var(--color-accent);outline-offset:1px}
+.cal-v5 .gnl-pick{position:relative;display:inline-flex;align-items:center;gap:6px;font:550 12px/1.3 var(--sans);color:var(--ink2)}
+.cal-v5 .gnl-pick select{appearance:none;-webkit-appearance:none;padding:6px 14px 6px 0;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer}
+.cal-v5 .gnl-pick select:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
+.cal-v5 .gnl-pick .gnl-chev{position:absolute;right:0;font-size:8px;pointer-events:none}
+.cal-v5 .gnl-more{margin-top:8px}
+.cal-v5 .gnl-offer{margin:12px 0 0;padding:9px 0 0;border-top:1px dashed var(--hair);font:500 12px/1.5 var(--sans);color:var(--mut)}
+.cal-v5 .gnl-offer .lnk{display:flex;margin-top:4px}
+.cal-v5 .gnl-offer b{color:var(--ink);font-weight:600}
+.cal-v5 .gnl-rule{margin-top:10px}
 /* The after-night check-in: Director only, so it carries the amber edge. */
 .cal-v5 .gnchk{border-left:3px solid rgb(var(--color-warn-rgb));padding-left:12px}
 .cal-v5 .gnchk-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
@@ -2220,20 +2268,20 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .gncrow .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--hair2);font:600 11px/1 var(--sans);color:var(--ink2)}
 .cal-v5 .gncrow .nm{min-width:0;font:600 13px/1.3 var(--sans);color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
 .cal-v5 .gncrow .nm:hover{text-decoration:underline}
-.cal-v5 .gncrow .gnpick{grid-column:3;grid-row:1/span 2;margin:0}
+.cal-v5 .gncrow .gnpick{grid-column:3;grid-row:1;margin:0}
 .cal-v5 .gncrow .gnpick button{flex:none;display:inline-flex;align-items:center;gap:5px;padding:0 10px;min-height:32px}
 .cal-v5 .gncrow .gnpick button[data-gn-seen="seen"][aria-pressed="true"]{background:rgb(var(--color-ok-rgb) / .14);color:rgb(var(--color-ok-rgb));border-color:rgb(var(--color-ok-rgb) / .4)}
 .cal-v5 .gncrow .gnpick button[data-gn-seen="not_seen"][aria-pressed="true"]{background:var(--hair2);color:var(--mut);border-color:var(--edge)}
-.cal-v5 .gncrow .src{grid-column:2;min-width:0;font:500 12px/1.45 var(--sans);color:var(--mut)}
-.cal-v5 .gncrow .src a{color:var(--ink2)}
-.cal-v5 .gncrow .src .lnk{padding:0;font:inherit;color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
+.cal-v5 .gncrow .gnsrc{grid-column:2/-1;min-width:0;font:500 12px/1.45 var(--sans);color:var(--mut);overflow-wrap:anywhere}
+.cal-v5 .gncrow .gnsrc a{color:var(--ink2)}
+.cal-v5 .gncrow .gnsrc .lnk{padding:0;font:inherit;color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
 .cal-v5 .gncrow .line{grid-column:2/-1;margin-top:4px;padding:2px 0 2px 10px;border-left:2px solid var(--edge);font:500 12.5px/1.45 var(--sans);color:var(--ink2);quotes:"\201C" "\201D"}
 .cal-v5 .gnchk-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:8px}
 .cal-v5 .gnchk-f .lnk{padding:0;font:550 12px/1.3 var(--sans);color:var(--ink2)}
 .cal-v5 .gnchk-f .gnrule{margin:0}
 .cal-v5 .gndone{margin:6px 0 0;font:500 13px/1.45 var(--sans);color:var(--ink)}
 .cal-v5 .gndone i{color:rgb(var(--color-ok-rgb))}
-@media (max-width:520px){.cal-v5 .gncrow{grid-template-columns:28px minmax(0,1fr)}.cal-v5 .gncrow .gnpick{grid-column:2;grid-row:auto;margin-top:6px}}
+@media (max-width:520px){.cal-v5 .gncrow{grid-template-columns:28px minmax(0,1fr)}.cal-v5 .gncrow .gnpick{grid-column:2;grid-row:auto;margin-top:6px}.cal-v5 .gncrow .gnsrc{grid-column:2}}
 /* "This day" in a day's card: the viewer's own hours, and the one-day change. */
 .cal-v5 .myday{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin:4px 0 6px;font:500 12px/1.4 var(--sans);color:var(--ink2)}
 .cal-v5 .myday b{color:var(--ink);font-weight:600}

@@ -644,11 +644,48 @@
   function gnInitials(name) {
     return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
   }
-  // Who can read a note, in the words the Journal uses. A note for the
-  // Director carries the Director's amber.
-  function gnAudience(a, isGM) {
-    if (a === 'gm') return '<span class="gnaud dm">' + (isGM ? Chronicle.gmTerm() + ' only' : 'Shared with ' + Chronicle.gmTerm()) + '</span>';
-    return '<span class="gnaud">' + ({ party: 'Shared with party', custom: 'Specific people' }[a] || 'Private') + '</span>';
+  // Who can read an item on a night's log: the two words a line can carry,
+  // and for a note the sharing it already has. A note for the Director
+  // carries the Director's amber.
+  function gnAudWords(a) {
+    if (a === 'party') return { icon: 'fa-users', text: 'Party' };
+    if (a === 'me') return { icon: 'fa-eye-slash', text: 'Just me' };
+    if (a === 'gm') return { icon: 'fa-user-shield', text: Chronicle.gmTerm() + ' only', dm: true };
+    return { icon: 'fa-user-group', text: 'Specific people' };
+  }
+  // "9:12pm": when an item was written, in the viewer's own zone. Something
+  // written on another day than the night (and not in its small hours) shows
+  // that day instead, "13 Dec", so a note from later doesn't read as played.
+  function gnClock(iso, nightIso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    if (nightIso) {
+      var day = localIso(d), after = localIso(new Date(d.getTime() - 6 * 3600 * 1000));
+      if (day !== nightIso && after !== nightIso) {
+        return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d);
+      }
+    }
+    return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(d).replace(/\s+/g, '').toLowerCase();
+  }
+  // Oldest first across kinds, compared as instants so a stray offset or
+  // fraction in a stamp cannot reorder them; the id breaks ties so the order
+  // is the same on every draw.
+  function gnByTime(list) {
+    var t = function (x) { var n = Date.parse(x.at); return isNaN(n) ? 0 : n; };
+    return list.slice().sort(function (a, b) {
+      return (t(a) - t(b)) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
+    });
+  }
+  // A stored line back to what was typed, so editing it starts from the
+  // words: each page mention reads as @Name again, and the server links it
+  // again on save. The HTML is parsed into an inert document (scripts do not
+  // run, nothing loads, it is never attached to the page), so every entity
+  // the server wrote, such as &#34;, decodes the way a browser would.
+  function gnLineText(h) {
+    var doc = new DOMParser().parseFromString('<body>' + String(h || '') + '</body>', 'text/html');
+    var links = doc.querySelectorAll('a[data-mention-id]');
+    for (var i = 0; i < links.length; i++) links[i].textContent = '@' + links[i].textContent;
+    return doc.body.textContent || '';
   }
   // "Oct 17", "Oct 17 and Oct 31", "Oct 3, Oct 17 and Oct 31".
   function listWords(a) {
@@ -1643,6 +1680,8 @@
       this.rollsByMonth = {}; // 'y_m' -> {events, byEvent}, filled by fetchRolls
       this._gnPages = {}; // session id + "|" + date -> its recap, linked pages and entries
       this._gnChk = {}; // session id + "|" + date -> the check-in's view state
+      this._gnTab = {}; // session id + "|" + date -> the log tab the viewer chose while the panel is open
+      this._gnLog = {}; // session id + "|" + date -> the log's draft line, audience pick and the line being edited
       this._evPages = {}; // event id -> the pages tied to it
       this._gnReminded = {}; // night id + "|" + user id -> reminded this visit
       this._gnRemindedAll = {}; // night id -> "remind everyone" sent
@@ -3199,12 +3238,15 @@
           var night = p.night || {};
           self._gnPages[key] = {
             recap: p.recap || '', recapHtml: p.recapHtml || '', links: Array.isArray(p.links) ? p.links : [],
-            entries: Array.isArray(night.entries) ? night.entries : [],
+            items: Array.isArray(night.items) ? gnByTime(night.items) : [],
+            offers: Array.isArray(night.offers) ? night.offers : [],
+            entryId: night.entryId || '',
             checkIn: Array.isArray(night.checkIn) ? night.checkIn : null,
-            canStart: night.canStart === true
+            canStart: night.canStart === true,
+            canWrite: night.canWrite === true
           };
         })
-        .catch(function () { self._gnPages[key] = { failed: true, recap: '', recapHtml: '', links: [], entries: [], checkIn: null }; })
+        .catch(function () { self._gnPages[key] = { failed: true, recap: '', recapHtml: '', links: [], items: [], offers: [], checkIn: null }; })
         .then(function () { self._gnRedrawExtra(sid); });
     },
 
@@ -3223,7 +3265,8 @@
       var h = this._gnCheckInHTML(sid, date, p);
       // As on the night's own page, a recap is asked for from the night's
       // day on; a night still to come (one about to be cancelled, say) has none.
-      if (p.recapHtml || date <= (this._todayIso() || localIso(new Date()))) h += this._gnRecapHTML(sid, p, scribe, cid);
+      var showRecap = !!p.recapHtml || date <= (this._todayIso() || localIso(new Date()));
+      h += this._gnLogHTML(sid, date, p, showRecap, scribe, cid);
       h += '<section class="eps gnlinks"><h4>Linked pages</h4>';
       h += p.links.length ? '<div class="gnchips">' + p.links.map(function (l) {
         return '<span class="gnchip"><a href="/campaigns/' + cid + '/entities/' + encodeURIComponent(l.slug) + '">' + esc(l.name) + '</a>' +
@@ -3234,7 +3277,7 @@
           ? '<div class="gnfind"><input type="search" data-gn-link-q placeholder="Search pages to link" aria-label="Search pages to link" autocomplete="off"><ul class="lp-res" data-gn-link-res role="listbox" aria-label="Pages" hidden></ul></div>'
           : '<button type="button" class="lnk" data-gn-link-open><i class="fa-solid fa-plus"></i> Link a page</button>';
       }
-      return h + '</section>' + this._gnEntriesHTML(p);
+      return h + '</section>';
     },
 
     _gnRecapHTML: function (sid, p, scribe, cid) {
@@ -3256,24 +3299,236 @@
       return h + '</section>';
     },
 
-    // "Entries for this night": the night's Journal entries the viewer can
-    // read, their own first. A member's entry is made when they start
-    // writing it, so a night nobody has written about says so and offers the
-    // viewer a way to begin.
-    _gnEntriesHTML: function (p) {
-      var self = this, cid = encodeURIComponent(this.campaignId), list = p.entries || [];
-      var h = '<section class="eps gnwrote"><h4>Entries for this night</h4>';
-      if (!list.length) h += '<div class="none">Nobody has written about this night yet.</div>';
-      else h += '<div class="gnnotes">' + list.map(function (x) {
-        var mine = x.authorId === self.userId;
-        return '<div class="gnnrow">' +
-          '<a href="/campaigns/' + cid + '/journal/' + encodeURIComponent(x.id) + '">' + esc(mine ? 'Your entry' : (x.title || 'Untitled note')) + '</a>' +
-          gnAudience(x.audience, self.canAuthorDmOnly) +
-          '<span class="who">' + esc(mine ? 'You' : (x.authorName || 'A member')) + '</span></div>';
+    // A night's log: the lines members jot down, the entries they write and
+    // the notes they add, under three tabs. Recap is the recap section; Party
+    // is everything shared with the party, from everyone, oldest first; Mine
+    // is the viewer's own, each with who may read it, and where they add
+    // more. The recap and the check-in read only what is shared with the
+    // party. The tab the viewer picked is kept while the panel is open.
+    _gnLogState: function (key) {
+      this._gnLog = this._gnLog || {};
+      return this._gnLog[key] = this._gnLog[key] || { draft: '', aud: 'party', edit: '', sure: '' };
+    },
+
+    _gnTabFor: function (key, p, showRecap, counts) {
+      var tabs = this._gnTab = this._gnTab || {}, t = tabs[key];
+      if (t === 'recap' && showRecap) return t;
+      if (t === 'party' || (t === 'mine' && counts.mineTab)) return t;
+      if (showRecap && p.recapHtml) return 'recap';
+      if (counts.party) return 'party';
+      return counts.mineTab ? 'mine' : (showRecap ? 'recap' : 'party');
+    },
+
+    _gnLogHTML: function (sid, date, p, showRecap, scribe, cid) {
+      var key = sid + '|' + date, items = p.items || [];
+      var counts = { party: 0, mine: 0 };
+      items.forEach(function (x) { if (x.audience === 'party') counts.party++; if (x.mine) counts.mine++; });
+      counts.mineTab = !!p.canWrite || counts.mine > 0;
+      var tab = this._gnTabFor(key, p, showRecap, counts);
+      var defs = [];
+      if (showRecap) defs.push(['recap', 'Recap', '']);
+      defs.push(['party', 'Party', counts.party]);
+      if (counts.mineTab) defs.push(['mine', 'Mine', counts.mine]);
+      var h = '<div class="gnl-tabs" role="tablist" aria-label="This night">' + defs.map(function (d) {
+        var on = d[0] === tab;
+        return '<button type="button" role="tab" id="gnl-t-' + d[0] + '-' + esc(sid) + '" class="gnl-tab' + (on ? ' on' : '') + '" data-gn-tab="' + d[0] + '" aria-selected="' + on + '" aria-controls="gnl-p-' + esc(sid) + '" tabindex="' + (on ? 0 : -1) + '">' +
+          d[1] + (d[2] === '' ? '' : '<small>' + esc(d[2]) + '</small>') + '</button>';
       }).join('') + '</div>';
-      if (p.canStart) h += '<button type="button" class="lnk" data-gn-entry><i class="fa-solid fa-pen"></i> Write my entry</button>';
-      return h + '<p class="gnrule">Your entry is made when you start writing. It stays with this night if the date moves, and a cancelled night leaves nothing behind.' +
-        (this.canAuthorDmOnly ? ' You see the entries you can read; a player’s private one is never read for the check-in.' : '') + '</p></section>';
+      h += '<div class="gnl-panel" role="tabpanel" id="gnl-p-' + esc(sid) + '" aria-labelledby="gnl-t-' + tab + '-' + esc(sid) + '">';
+      if (tab === 'recap') h += this._gnRecapHTML(sid, p, scribe, cid);
+      else if (tab === 'party') h += this._gnPartyHTML(sid, date, p);
+      else h += this._gnMineHTML(sid, date, p);
+      return h + '</div>';
+    },
+
+    _gnPartyHTML: function (sid, date, p) {
+      var self = this, st = this._gnLogState(sid + '|' + date);
+      var list = (p.items || []).filter(function (x) { return x.audience === 'party'; });
+      if (!list.length) return '<div class="none gnl-none">Nothing has been shared with the party for this night yet.</div>';
+      return '<div class="gnl-items">' + list.map(function (x) { return self._gnItemHTML(x, 'party', st, date); }).join('') + '</div>';
+    },
+
+    _gnMineHTML: function (sid, date, p) {
+      var self = this, key = sid + '|' + date, st = this._gnLogState(key), cid = encodeURIComponent(this.campaignId);
+      var list = (p.items || []).filter(function (x) { return x.mine; });
+      var h = '<p class="gperr" role="alert" hidden></p>';
+      h += list.length ? '<div class="gnl-items">' + list.map(function (x) { return self._gnItemHTML(x, 'mine', st, date); }).join('') + '</div>'
+        : '<div class="none gnl-none">Nothing of yours is on this night yet.</div>';
+      if (p.canWrite) {
+        var aw = gnAudWords(st.aud);
+        h += '<div class="gnl-add"><input type="text" class="gnl-in" data-gn-line-in maxlength="500" enterkeyhint="send" autocomplete="off" placeholder="Add a line…" aria-label="Add a line" value="' + esc(st.draft) + '">' +
+          '<label class="gnl-pick"><i class="fa-solid ' + aw.icon + '" aria-hidden="true"></i><select data-gn-line-aud aria-label="Who can read this line">' +
+          '<option value="party"' + (st.aud === 'party' ? ' selected' : '') + '>Party</option><option value="me"' + (st.aud === 'me' ? ' selected' : '') + '>Just me</option></select>' +
+          '<i class="fa-solid fa-chevron-down gnl-chev" aria-hidden="true"></i></label></div>';
+        // Their entry is an item above once it exists; until then a longer
+        // note is started here, and after that the button only opens it.
+        if (p.entryId) h += '<div class="gnl-more"><a class="gnl-qw" href="/campaigns/' + cid + '/journal/' + encodeURIComponent(p.entryId) + '"><i class="fa-regular fa-file-lines"></i> Open my longer note</a></div>';
+        else if (p.canStart) h += '<div class="gnl-more"><button type="button" class="gnl-qw" data-gn-entry><i class="fa-regular fa-file-lines"></i> Write a longer note</button></div>';
+        (p.offers || []).forEach(function (o) {
+          h += '<p class="gnl-offer">You also wrote <b>' + esc(o.title || 'Untitled note') + '</b> that evening. ' +
+            '<button type="button" class="lnk" data-gn-offer="' + esc(o.id) + '"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add it to this night</button></p>';
+        });
+      }
+      return h + '<p class="gnrule gnl-rule">Lines from the Tonight card land here too. The recap and the check-in read only what is shared with the party.</p>';
+    },
+
+    // One item. On the Party tab the third column names who wrote it; on
+    // Mine it says who may read it, and a line's own words can be changed,
+    // switched between Party and Just me, or removed.
+    _gnItemHTML: function (x, tab, st, date) {
+      var cid = encodeURIComponent(this.campaignId), id = esc(x.id), isLine = x.kind === 'line';
+      var h = '<div class="gnl-it' + (tab === 'mine' ? ' mine' : '') + '" data-gn-item="' + id + '"><time datetime="' + esc(x.at) + '">' + esc(gnClock(x.at, date)) + '</time>';
+      if (isLine && st.edit === x.id) {
+        return h + '<span class="gnl-edit"><input type="text" class="gnl-in" data-gn-line-edit-in maxlength="500" autocomplete="off" aria-label="Edit this line" value="' + esc(gnLineText(x.html)) + '">' +
+          '<span class="gnl-acts"><button type="button" class="btn sm primary" data-gn-line-save="' + id + '">Save</button><button type="button" class="btn sm quiet" data-gn-line-cancel>Cancel</button></span></span></div>';
+      }
+      if (isLine) h += '<span class="gnl-tx">' + x.html + '</span>';
+      else h += '<span class="gnl-nt"><a href="' + esc(x.noteUrl || ('/campaigns/' + cid + '/journal/' + encodeURIComponent(x.id))) + '"><b><i class="fa-regular fa-file-lines" aria-hidden="true"></i>' + esc(x.title || 'Untitled note') + '</b></a>' +
+        (x.excerpt ? '<span>' + esc(x.excerpt) + '</span>' : '') + '</span>';
+      var aw = gnAudWords(x.audience);
+      if (tab === 'party') return h + '<span class="gnl-who">' + esc(x.mine ? 'You' : (x.authorName || 'A member')) + '</span></div>';
+      var chip = '<i class="fa-solid ' + aw.icon + '" aria-hidden="true"></i> ' + esc(aw.text);
+      if (isLine) {
+        var to = x.audience === 'party' ? 'me' : 'party';
+        h += '<button type="button" class="gnl-vis" data-gn-aud="' + id + '" data-gn-to="' + to + '" title="' + esc('Switch to ' + gnAudWords(to).text) + '" aria-label="' + esc('Shared with: ' + aw.text + '. Switch to ' + gnAudWords(to).text) + '">' + chip + '</button>';
+      } else {
+        h += '<span class="gnl-vis' + (aw.dm ? ' dm' : '') + '">' + chip + '</span>';
+      }
+      var asking = isLine && st.sure === x.id;
+      h += '<span class="gnl-acts' + (asking ? ' sure' : '') + '">';
+      if (asking) {
+        h += '<span class="gnl-sure">Remove this line?</span><button type="button" class="gnl-qw danger" data-gn-line-del-yes="' + id + '">Remove</button><button type="button" class="gnl-qw" data-gn-line-del-no>Keep</button>';
+      } else if (isLine) {
+        h += '<button type="button" class="gnl-ib" data-gn-line-edit="' + id + '" aria-label="Edit line" title="Edit line"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>' +
+          '<button type="button" class="gnl-ib" data-gn-line-del="' + id + '" aria-label="Remove line" title="Remove line"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>';
+      } else if (x.added) {
+        h += '<button type="button" class="gnl-ib" data-gn-note-remove="' + id + '" aria-label="Remove from night" title="Remove from night"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>';
+      }
+      return h + '</span></div>';
+    },
+
+    // Presses inside the log. Returns true when it was one of its own.
+    _gnLogClick: function (t, box, sid, date) {
+      var self = this, key = sid + '|' + date, p = this._gnPages[key], st = this._gnLogState(key);
+      var base = '/campaigns/' + encodeURIComponent(this.campaignId) + '/sessions/' + encodeURIComponent(sid);
+      if (!p) return false;
+      var tab = t.dataset.gnTab;
+      if (tab) {
+        (this._gnTab = this._gnTab || {})[key] = tab;
+        this._gnRedrawExtra(sid, '[data-gn-tab][aria-selected="true"]');
+        return true;
+      }
+      var redraw = function (focus) { self._gnRedrawExtra(sid, focus); };
+      var busy = function (on) { $$('button, input, select', box).forEach(function (c) { c.disabled = on; }); };
+      var fail = function (msg) {
+        busy(false);
+        var err = box.querySelector('.gperr');
+        if (err) { err.textContent = msg; err.hidden = false; } else self.say(msg);
+      };
+      var ok = function (resp) { return resp.ok ? resp : Promise.reject(); };
+      var byId = function (id) { return (p.items || []).filter(function (x) { return x.id === id; })[0]; };
+      var swap = function (item) {
+        p.items = (p.items || []).map(function (x) { return x.id === item.id ? item : x; });
+      };
+      if (t.dataset.gnAud) {
+        busy(true);
+        Chronicle.apiFetch(base + '/lines/' + encodeURIComponent(t.dataset.gnAud), { method: 'PUT', body: { audience: t.dataset.gnTo } })
+          .then(ok).then(function (r) { return r.json(); })
+          .then(function (item) { swap(item); redraw('[data-gn-aud="' + t.dataset.gnAud + '"]'); })
+          .catch(function () { fail('Who can read that line didn’t change. Try again.'); });
+      } else if (t.dataset.gnLineEdit) {
+        st.edit = t.dataset.gnLineEdit; st.sure = '';
+        redraw('[data-gn-line-edit-in]');
+      } else if (t.hasAttribute('data-gn-line-cancel')) {
+        var was = st.edit; st.edit = '';
+        redraw('[data-gn-line-edit="' + was + '"]');
+      } else if (t.dataset.gnLineSave) {
+        var input = box.querySelector('[data-gn-line-edit-in]'), text = input ? input.value.trim() : '';
+        if (!text) { fail('A line needs some words.'); return true; }
+        busy(true);
+        Chronicle.apiFetch(base + '/lines/' + encodeURIComponent(t.dataset.gnLineSave), { method: 'PUT', body: { text: text } })
+          .then(ok).then(function (r) { return r.json(); })
+          .then(function (item) { swap(item); st.edit = ''; redraw('[data-gn-line-edit="' + item.id + '"]'); })
+          .catch(function () { fail('That line didn’t save. Try again.'); });
+      } else if (t.dataset.gnLineDel) {
+        st.sure = t.dataset.gnLineDel; st.edit = '';
+        redraw('[data-gn-line-del-yes]');
+      } else if (t.hasAttribute('data-gn-line-del-no')) {
+        var kept = st.sure; st.sure = '';
+        redraw('[data-gn-line-del="' + kept + '"]');
+      } else if (t.dataset.gnLineDelYes) {
+        busy(true);
+        Chronicle.apiFetch(base + '/lines/' + encodeURIComponent(t.dataset.gnLineDelYes), { method: 'DELETE' })
+          .then(ok)
+          .then(function () {
+            p.items = (p.items || []).filter(function (x) { return x.id !== t.dataset.gnLineDelYes; });
+            st.sure = '';
+            redraw('[data-gn-line-in]');
+            self._announce('Line removed.');
+          })
+          .catch(function () { fail('That line couldn’t be removed. Try again.'); });
+      } else if (t.dataset.gnOffer) {
+        busy(true);
+        Chronicle.apiFetch(base + '/night-notes', { method: 'POST', body: { date: date, noteId: t.dataset.gnOffer } })
+          .then(ok)
+          .then(function () { self.say('Added to this night.'); return self._gnLoadPage(sid, date); })
+          .catch(function () { fail('That note couldn’t be added. Try again.'); });
+      } else if (t.dataset.gnNoteRemove) {
+        busy(true);
+        Chronicle.apiFetch(base + '/night-notes/' + encodeURIComponent(t.dataset.gnNoteRemove) + '?date=' + encodeURIComponent(date), { method: 'DELETE' })
+          .then(ok)
+          .then(function () { self.say('Taken off this night. The note is still in your Journal.'); return self._gnLoadPage(sid, date); })
+          .catch(function () { fail('That note couldn’t be taken off. Try again.'); });
+      } else {
+        return false;
+      }
+      return true;
+    },
+
+    // Enter adds the line typed, or saves the one being edited; Escape puts
+    // an edit away. Arrow keys move between the tabs.
+    _gnLogKey: function (e) {
+      var t = e.target, box = t.closest && t.closest('[data-gn-extra]');
+      if (!box || !t.matches) return;
+      var sid = box.dataset.gnExtra, date = box.dataset.gnDate, key = sid + '|' + date;
+      if (t.matches('[data-gn-tab]')) {
+        var tabs = $$('[data-gn-tab]', box), i = tabs.indexOf(t), to = -1;
+        if (e.key === 'ArrowRight') to = (i + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') to = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') to = 0;
+        else if (e.key === 'End') to = tabs.length - 1;
+        if (to < 0) return;
+        e.preventDefault();
+        (this._gnTab = this._gnTab || {})[key] = tabs[to].dataset.gnTab;
+        this._gnRedrawExtra(sid, '[data-gn-tab][aria-selected="true"]');
+      } else if (t.matches('[data-gn-line-edit-in]')) {
+        if (e.key === 'Enter') { e.preventDefault(); var sv = box.querySelector('[data-gn-line-save]'); if (sv) sv.click(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); var cn = box.querySelector('[data-gn-line-cancel]'); if (cn) cn.click(); }
+      } else if (t.matches('[data-gn-line-in]') && e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        this._gnAddLine(box, sid, date);
+      }
+    },
+
+    _gnAddLine: function (box, sid, date) {
+      var self = this, key = sid + '|' + date, p = this._gnPages[key], st = this._gnLogState(key);
+      var input = box.querySelector('[data-gn-line-in]'), text = input ? input.value.trim() : '';
+      if (!p || !text) return;
+      var ctl = $$('button, input, select', box);
+      ctl.forEach(function (c) { c.disabled = true; });
+      Chronicle.apiFetch('/campaigns/' + encodeURIComponent(this.campaignId) + '/sessions/' + encodeURIComponent(sid) + '/lines',
+        { method: 'POST', body: { date: date, text: text, audience: st.aud } })
+        .then(function (resp) { return resp.ok ? resp.json() : Promise.reject(); })
+        .then(function (item) {
+          p.items = gnByTime((p.items || []).concat([item]));
+          st.draft = '';
+          self._gnRedrawExtra(sid, '[data-gn-line-in]');
+        })
+        .catch(function () {
+          ctl.forEach(function (c) { c.disabled = false; });
+          var err = box.querySelector('.gperr');
+          if (err) { err.textContent = 'That line didn’t save. Try again.'; err.hidden = false; } else self.say('That line didn’t save. Try again.');
+        });
     },
 
     // The after-night check-in, for the Director only: the pages named in
@@ -3285,11 +3540,11 @@
       var all = p.checkIn, pend = all.filter(function (x) { return !x.answer; });
       var names = all.map(function (x) { return x.name; });
       var fromEntries = all.every(function (x) { return x.noteId; });
-      var ask = all.length > 4
-        ? all.length + ' people came up ' + (fromEntries ? 'in this night’s entries.' : 'on this night.')
-        : listWords(names) + ' came up ' + (fromEntries ? 'in this night’s entries.' : 'on this night.');
+      var fromShared = all.every(function (x) { return x.noteId || x.fromLine; });
+      var where = fromEntries ? 'in this night’s entries.' : fromShared ? 'in what the party shared for this night.' : 'on this night.';
+      var ask = all.length > 4 ? all.length + ' people came up ' + where : listWords(names) + ' came up ' + where;
       var h = '<section class="eps gnchk" data-dm-only aria-label="After-night check-in"><div class="gnchk-h"><p>' +
-        (all.length ? esc(ask) + ' Did the players see them?' : 'Nobody was named in the entries you can read, so there is no one to ask about.') +
+        (all.length ? esc(ask) + ' Did the players see them?' : 'Nobody was named in what the party shared, so there is no one to ask about.') +
         '</p><span class="dirnote"><i class="fa-solid fa-eye-slash"></i>' + Chronicle.gmTerm() + ' only</span></div>';
       if (!all.length) return h + '</section>';
       if (!pend.length && !st.change) {
@@ -3308,6 +3563,9 @@
           src = 'In <a href="/campaigns/' + cid + '/journal/' + encodeURIComponent(x.noteId) + '">' + esc(x.noteTitle || 'Untitled note') + '</a>' +
             (x.moreNotes ? ', and ' + x.moreNotes + (x.moreNotes === 1 ? ' more entry' : ' more entries') : '') + '.';
           if (x.line) src += ' <button type="button" class="lnk" data-gn-chk="line" data-gn-ent="' + esc(x.entityId) + '" aria-expanded="' + !!open + '">' + (open ? 'Hide the line' : 'Show the line') + '</button>';
+        } else if (x.fromLine) {
+          src = 'In a line the party shared.';
+          if (x.line) src += ' <button type="button" class="lnk" data-gn-chk="line" data-gn-ent="' + esc(x.entityId) + '" aria-expanded="' + !!open + '">' + (open ? 'Hide the line' : 'Show the line') + '</button>';
         } else {
           src = x.answer ? 'Answered for this night.' : 'Linked to this game night as mentioned.';
         }
@@ -3316,7 +3574,7 @@
           '<span class="seg3 gnpick" role="group" aria-label="' + esc('Did the players see ' + x.name + '?') + '">' +
             '<button type="button" data-gn-seen="seen" data-gn-ent="' + esc(x.entityId) + '" aria-pressed="' + (x.answer === 'seen') + '"><i class="fa-solid fa-check"></i>Seen</button>' +
             '<button type="button" data-gn-seen="not_seen" data-gn-ent="' + esc(x.entityId) + '" aria-pressed="' + (x.answer === 'not_seen') + '">Not seen</button></span>' +
-          '<span class="src">' + src + '</span>' +
+          '<span class="gnsrc">' + src + '</span>' +
           (open && x.line ? '<q class="line">' + esc(x.line) + '</q>' : '') + '</div>';
       }).join('') + '</div><div class="gnchk-f">';
       if (rows.length < list.length) h += '<button type="button" class="lnk" data-gn-chk="all">Show all ' + list.length + '</button>';
@@ -3381,6 +3639,7 @@
       if (!t) return true;
       var reload = function (msg) { self.say(msg); return self._gnLoadPage(sid, date); };
       if (t.dataset.gnSeen || t.dataset.gnChk) return this._gnCheckInClick(t, sid, date), true;
+      if (this._gnLogClick(t, box, sid, date)) return true;
       var fail = function (msg) {
         var err = box.querySelector('.gperr');
         if (err) { err.textContent = msg; err.hidden = false; } else self.say(msg);
@@ -6563,6 +6822,9 @@
         self._gnHandleClick(e);
       });
       this.evpEl.addEventListener('input', function (e) {
+        var box = e.target.closest && e.target.closest('[data-gn-extra]');
+        // The line being typed is kept when the log redraws around it.
+        if (box && e.target.matches('[data-gn-line-in]')) self._gnLogState(box.dataset.gnExtra + '|' + box.dataset.gnDate).draft = e.target.value;
         if (e.target.matches('[data-gn-link-q]')) self._gnLinkSearch(e.target);
         else if (e.target.matches('[data-evp-link-q]')) self._evLinkSearch(e.target);
       });
@@ -6575,6 +6837,14 @@
           if (e.key === 'Enter') { e.preventDefault(); box.querySelector('[data-gn-note="save"]').click(); }
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); box.querySelector('[data-gn-note="cancel"]').click(); }
         });
+      });
+      this.evpEl.addEventListener('keydown', function (e) { self._gnLogKey(e); });
+      this.evpEl.addEventListener('change', function (e) {
+        var box = e.target.closest && e.target.closest('[data-gn-extra]');
+        if (!box || !e.target.matches('[data-gn-line-aud]')) return;
+        self._gnLogState(box.dataset.gnExtra + '|' + box.dataset.gnDate).aud = e.target.value;
+        var ic = e.target.parentNode.querySelector('i'), aw = gnAudWords(e.target.value);
+        if (ic) ic.className = 'fa-solid ' + aw.icon;
       });
       this.mvEl.addEventListener('click', function (e) {
         if (e.target.closest('[data-close]')) self.closeMoonView();

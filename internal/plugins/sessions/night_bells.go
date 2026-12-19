@@ -439,7 +439,7 @@ func (s *nightEntryService) bellsAfter(ctx context.Context, sess Session, date s
 		if shared {
 			continue
 		}
-		msg := nightName(sess.Name) + " is over. Share your entry with the GM if you want the people you met counted."
+		msg := nightName(sess.Name) + " is over. Share your entry with the party if you want the people you met counted."
 		if err := s.notify.NotifyUsersWithDetail(ctx, []string{m.UserID}, sess.CampaignID, NotifNightShareEntry, msg, "", journalLink(sess.CampaignID, id)); err != nil {
 			return err
 		}
@@ -447,15 +447,17 @@ func (s *nightEntryService) bellsAfter(ctx context.Context, sess Session, date s
 	return nil
 }
 
-// anyCanRead reports whether one of the viewers can read the note, which is
-// whether the check-in reads it.
+// anyCanRead reports whether one of the viewers can read the note and it is
+// shared with the party, which is whether the check-in reads it.
 func (s *nightEntryService) anyCanRead(ctx context.Context, campaignID string, viewers []permissions.Viewer, noteID string) (bool, error) {
 	for _, v := range viewers {
 		list, err := s.journal.ReadableEntries(ctx, campaignID, v, []string{noteID})
 		if err != nil {
 			return false, err
 		}
-		if len(list) > 0 {
+		// A note kept for the GM alone is readable here but not read by the
+		// check-in, which reads only what is shared with the party.
+		if len(list) > 0 && list[0].Audience == "party" {
 			return true, nil
 		}
 	}

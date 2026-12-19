@@ -71,6 +71,10 @@ func (m *mockNoteRepo) ListVisible(ctx context.Context, campaignID string, v per
 	return nil, nil
 }
 
+func (m *mockNoteRepo) ListOwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error) {
+	return nil, nil
+}
+
 func (m *mockNoteRepo) ListTree(ctx context.Context, campaignID string) ([]TreeRow, error) {
 	if m.listTreeFn != nil {
 		return m.listTreeFn(ctx, campaignID)

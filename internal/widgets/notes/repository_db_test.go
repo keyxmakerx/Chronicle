@@ -578,3 +578,61 @@ func TestDB_SyncPictureBindings(t *testing.T) {
 		t.Errorf("a new note bound mine=%v theirs=%v, want true false", bound(mine), bound(theirs))
 	}
 }
+
+// The night log's offer query: only the viewer's own Journal notes, inside
+// the window by creation or by edit, newest edit first, bounded, no bodies.
+func TestDB_ListOwnJournalBetween(t *testing.T) {
+	db := newNotesScratchDB(t)
+	ctx := context.Background()
+	repo := NewNoteRepository(db)
+	camp, u := seedNotesCampaign(t, db, "ana", "bo")
+	other := newUUID(t)
+	if _, err := db.Exec(`INSERT INTO campaigns (id, name, slug, created_by) VALUES (?,?,?,?)`, other, "Other", other, u["ana"]); err != nil {
+		t.Fatal(err)
+	}
+
+	at := func(h int) time.Time { return time.Date(2026, 10, 10, h, 0, 0, 0, time.UTC) }
+	old := at(1).AddDate(0, 0, -30)
+	body := "<p>secret body</p>"
+	page, archived := newUUID(t), at(20)
+	mk := func(id, owner, campaign string, mutate func(n *Note), created, updated time.Time) {
+		n := &Note{ID: id, CampaignID: campaign, UserID: u[owner], Title: id, Content: []Block{}, Color: "#374151", EntryHTML: &body}
+		mutate(n)
+		if err := repo.Create(ctx, n); err != nil {
+			t.Fatalf("create %s: %v", id, err)
+		}
+		if _, err := db.Exec(`UPDATE notes SET created_at = ?, updated_at = ? WHERE id = ?`, created, updated, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	none := func(*Note) {}
+	mk("made", "ana", camp, none, at(21), at(21))
+	mk("edited", "ana", camp, none, old, at(22))
+	mk("old", "ana", camp, none, old, old)
+	mk("folder", "ana", camp, func(n *Note) { n.IsFolder = true }, at(21), at(21))
+	mk("jot", "ana", camp, func(n *Note) { n.EntityID = &page }, at(21), at(21))
+	mk("archived", "ana", camp, func(n *Note) { n.ArchivedAt = &archived }, at(21), at(21))
+	mk("theirs", "bo", camp, func(n *Note) { n.IsShared = true }, at(21), at(21))
+	mk("elsewhere", "ana", other, none, at(21), at(21))
+
+	got, err := repo.ListOwnJournalBetween(ctx, camp, u["ana"], at(17), at(23), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, n := range got {
+		ids = append(ids, n.ID)
+		if n.EntryHTML != nil || n.Entry != nil {
+			t.Errorf("%s came with its body", n.ID)
+		}
+	}
+	if fmt.Sprint(ids) != "[edited made]" {
+		t.Errorf("listed %v, want [edited made] (newest edit first)", ids)
+	}
+	if got, _ := repo.ListOwnJournalBetween(ctx, camp, u["ana"], at(17), at(23), 1); len(got) != 1 || got[0].ID != "edited" {
+		t.Errorf("limit 1 = %+v, want just the newest edit", got)
+	}
+	if got, _ := repo.ListOwnJournalBetween(ctx, camp, "", at(17), at(23), 10); got != nil {
+		t.Errorf("anonymous got %v", got)
+	}
+}

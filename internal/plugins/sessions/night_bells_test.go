@@ -186,8 +186,8 @@ func TestSendBells_AfterTheNight(t *testing.T) {
 	}
 	r.journal.notes = map[string]NightNote{
 		r.dmEntry: {ID: r.dmEntry, AuthorID: "dm1", Audience: "private"},
-		// Shared with the GM, naming one person.
-		r.pEntry: {ID: r.pEntry, Title: "Rowan's", AuthorID: "p1", Audience: "gm", PageIDs: []string{"maudry"}},
+		// Shared with the party, naming one person.
+		r.pEntry: {ID: r.pEntry, Title: "Rowan's", AuthorID: "p1", Audience: "party", PageIDs: []string{"maudry"}},
 		// Private: never read, so its writer is told how to share it.
 		r.p2Entry: {ID: r.p2Entry, AuthorID: "p2", Audience: "private", PageIDs: []string{"secret"}},
 	}
@@ -199,7 +199,7 @@ func TestSendBells_AfterTheNight(t *testing.T) {
 	got := r.send(t, time.Date(2026, 10, 10, 23, 30, 0, 0, time.UTC))
 	want := []sentBell{
 		{"dm1", NotifNightCheckIn, "Game night 14 is over. 1 person named in the entries may have met the party.", r.nightURL},
-		{"p2", NotifNightShareEntry, "Game night 14 is over. Share your entry with the GM if you want the people you met counted.", journalLink("c1", r.p2Entry)},
+		{"p2", NotifNightShareEntry, "Game night 14 is over. Share your entry with the party if you want the people you met counted.", journalLink("c1", r.p2Entry)},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("sent %+v, want %+v", got, want)
@@ -222,6 +222,9 @@ func TestSendBells_AfterTheNight(t *testing.T) {
 			t.Fatalf("at the end: %+v, want only p2's share item", got)
 		}
 		r2.journal.readable = map[string][]string{r2.p2Entry: {"dm1"}}
+		n := r2.journal.notes[r2.p2Entry]
+		n.Audience = "party"
+		r2.journal.notes[r2.p2Entry] = n
 		got = r2.send(t, time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC))
 		if len(got) != 1 || got[0].user != "dm1" || got[0].ntype != NotifNightCheckIn {
 			t.Errorf("after sharing: %+v, want the DM's check-in", got)
