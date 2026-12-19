@@ -227,6 +227,9 @@
   // Every layer is shaded once, at a master size, and smaller copies are scaled down from it in halving steps,
   // so the map, the hover card and the frame list cost almost nothing and fine detail averages instead of shimmering.
   var MASTER = 720;
+  // A caller filling a strip of small previews asks for quick layers: each comes
+  // from a master this many times smaller, a fraction of the shading work.
+  var SMALL = 2, quick = false;
   function scaleDown(src, w, h) {
     var cur = src;
     while (cur.width >= w * 2 && cur.height >= h * 2) {
@@ -243,11 +246,24 @@
   }
   // A cached layer of any kind: draw(w, h) makes it at the master size, smaller sizes are scaled from that.
   function masterLayer(key, w, h, draw) {
-    var k = key + '|' + w + '|' + h, m = masterDims(w, h), isMaster = w === m[0] && h === m[1];
+    var m = masterDims(w, h), isMaster = w === m[0] && h === m[1];
+    var s0 = Math.round(m[0] / SMALL), s1 = Math.round(m[1] / SMALL), small = quick && !isMaster && w <= s0 && h <= s1 && !masterCache.has(key + '|' + m[0] + '|' + m[1]);
+    var k = key + '|' + w + '|' + h + (small ? '|quick' : '');
     var cache = isMaster ? masterCache : layerCache;
     if (cache.has(k)) return cache.get(k);
     if (layerCache.size > 160) layerCache.clear();
-    var cv = isMaster || w > m[0] ? draw(w, h) : scaleDown(masterLayer(key, m[0], m[1], draw), w, h);
+    var cv;
+    if (isMaster || w > m[0]) cv = draw(w, h);
+    else {
+      // A quick layer skips the full master unless it is already made, so a
+      // strip fills without shading each frame at the size only the stage needs.
+      if (!small) cv = scaleDown(masterLayer(key, m[0], m[1], draw), w, h);
+      else {
+        var sk = key + '|' + s0 + '|' + s1 + '|small', sm = masterCache.get(sk);
+        if (!sm) { sm = draw(s0, s1); masterCache.set(sk, sm); }
+        cv = w === s0 && h === s1 ? sm : scaleDown(sm, w, h);
+      }
+    }
     cache.set(k, cv);
     return cv;
   }
@@ -5449,14 +5465,16 @@
     // banner), t (seconds), still (draw a moving design as its still picture)
     // and clear (the picture's background was removed, so nothing is put behind it).
     // mode 'picture' (with aspect, width over height) frames the whole page
-    // picture as a rectangle instead of a token.
+    // picture as a rectangle instead of a token. quick draws a small preview
+    // from lighter layers, for a strip of many frames.
     render: function (ctx, w, h, o) {
       if (!o || !o.img || !o.place) return;
       var m = o.mode === 'picture' ? 'picture' : 'token';
       S.img = o.img; S.flip = !!o.flip; S.clear = !!o.clear; S.shape = o.shape === 'square' ? 'square' : 'round'; S[m] = o.place; S.mode = m; S.name = o.name || '';
       if (m === 'picture') S.aspect = o.aspect > 0 ? o.aspect : 1;
       var id = BY[o.frame] && fitsShape(BY[o.frame], m) ? o.frame : 'none';
-      render(ctx, w, h, m, id, o.t || 0, !!o.still, o.colour || '');
+      quick = !!o.quick;
+      try { render(ctx, w, h, m, id, o.t || 0, !!o.still, o.colour || ''); } finally { quick = false; }
       S.mode = 'token';
     },
     motion: function (on) { playing = !!on; },

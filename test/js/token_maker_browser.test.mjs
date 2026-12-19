@@ -700,3 +700,28 @@ test('switching tabs keeps each tab\'s own frame; a function saver gets the extr
   assert.deepEqual([got[0][1].loopId, got[0][1].motion, got[0][1].framedId, got[0][1].framing.frame], ['', 'still', '', 'fire']);
   assert.equal(got[0][1].id, MEDIA_ID, 'the upload reply is still in there');
 });
+
+test('a quick preview of a frame looks like the frame drawn in full', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await p.addScriptTag({ url: '/static/js/token_frames.js' });
+  const worst = await p.evaluate(() => {
+    const F = window.ChronicleTokenFrames, art = F.sample(), place = F.place(art), S = 176;
+    const draw = (id, quick, size) => {
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      F.render(c.getContext('2d'), size, size, { img: art, place, frame: id, colour: '', shape: 'round', t: 0, still: true, quick });
+      return c;
+    };
+    const data = (c) => { const o = document.createElement('canvas'); o.width = o.height = 44; const g = o.getContext('2d'); g.drawImage(c, 0, 0, 44, 44); return g.getImageData(0, 0, 44, 44).data; };
+    let worst = { id: '', d: 0 };
+    for (const d of F.designs) {
+      // The quick one first: once a frame is made in full, quick previews are cut from that.
+      const q = data(draw(d.id, true, S)), full = data(draw(d.id, false, S));
+      let sum = 0; for (let k = 0; k < q.length; k++) sum += Math.abs(q[k] - full[k]);
+      const mean = sum / q.length;
+      if (mean > worst.d) worst = { id: d.id, d: mean };
+    }
+    return worst;
+  });
+  // Out of 255 a channel: the two differ by resampling grain only.
+  assert.ok(worst.d < 6, `${worst.id} differs by ${worst.d.toFixed(1)}`);
+});
