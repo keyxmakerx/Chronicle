@@ -2693,8 +2693,8 @@ paths:
         events: [{round, turn, kind, who, target, label (120), amount, left,
         tier (1 to 3), total}] (at most 3000)}. kind is turn, ability, damage,
         heal, condition, condition_end, down, up, malice or note; turn, who
-        and target are combatant keys or empty, and a key no combatant has is
-        cleared. Text is plain: markup is stripped. A combatant marked hidden
+        and target are combatant keys or empty, and an event naming a key no
+        combatant has is dropped. Text is plain: markup is stripped. A combatant marked hidden
         is left out, with every event naming it, of what a player's AI reads.
         Owner or co-DM keys only.
       operationId: putFight

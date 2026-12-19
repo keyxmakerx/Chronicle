@@ -58,11 +58,12 @@ func TestValidateFight(t *testing.T) {
 				t.Errorf("label %q name %q", in.Events[0].Label, in.Name)
 			}
 		}},
-		{name: "an unknown who, target and turn are cleared", change: func(in *FightInput) {
-			in.Events[0].Who, in.Events[0].Target, in.Events[0].Turn = "ghost", "wraith", "spectre"
+		{name: "an event naming an unknown combatant is dropped", change: func(in *FightInput) {
+			in.Events = append(in.Events, in.Events[0], in.Events[0], in.Events[0])
+			in.Events[1].Who, in.Events[2].Target, in.Events[3].Turn = "ghost", "wraith", "spectre"
 		}, check: func(t *testing.T, in FightInput) {
-			if ev := in.Events[0]; ev.Who != "" || ev.Target != "" || ev.Turn != "" {
-				t.Errorf("event %+v", ev)
+			if len(in.Events) != 1 {
+				t.Errorf("kept %d events, want only the one naming known combatants: %+v", len(in.Events), in.Events)
 			}
 		}},
 		{name: "a malformed event key is refused", change: func(in *FightInput) { in.Events[0].Who = "a b" }, wantErr: true},

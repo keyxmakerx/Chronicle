@@ -214,9 +214,8 @@ func DecodeFightInput(body []byte) (FightInput, error) {
 }
 
 // validateFight checks a report and returns it cleaned: text plain, numbers in
-// range, and a key an event names that no combatant has is cleared, since the
-// event cannot then be tied to anyone (and so cannot be hidden with them; the
-// sender decides what is hidden by listing it).
+// range, and an event naming a key no combatant has is dropped: it cannot be
+// tied to anyone, so it could not be hidden with them from the table.
 func validateFight(in FightInput) (FightInput, error) {
 	var err error
 	out := in
@@ -280,14 +279,14 @@ func validateFight(in FightInput) (FightInput, error) {
 		}
 		out.Combatants = append(out.Combatants, c)
 	}
-	known := func(k string) (string, error) {
+	known := func(k string) (bool, error) {
 		if k == "" || keys[k] {
-			return k, nil
+			return true, nil
 		}
 		if !fightKeyPattern.MatchString(k) {
-			return "", errFightInput("an event names a combatant by a key that is not valid")
+			return false, errFightInput("an event names a combatant by a key that is not valid")
 		}
-		return "", nil
+		return false, nil
 	}
 	out.Events = make([]FightEvent, 0, len(in.Events))
 	for _, ev := range in.Events {
@@ -308,16 +307,17 @@ func validateFight(in FightInput) (FightInput, error) {
 		if ev.Label, err = plainFightText("an event's label", ev.Label, MaxFightLabel); err != nil {
 			return out, err
 		}
-		if ev.Who, err = known(ev.Who); err != nil {
-			return out, err
+		keep := true
+		for _, k := range []string{ev.Who, ev.Target, ev.Turn} {
+			ok, err := known(k)
+			if err != nil {
+				return out, err
+			}
+			keep = keep && ok
 		}
-		if ev.Target, err = known(ev.Target); err != nil {
-			return out, err
+		if keep {
+			out.Events = append(out.Events, ev)
 		}
-		if ev.Turn, err = known(ev.Turn); err != nil {
-			return out, err
-		}
-		out.Events = append(out.Events, ev)
 	}
 	return out, nil
 }
