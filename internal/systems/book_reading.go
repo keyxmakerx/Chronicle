@@ -242,7 +242,7 @@ func readerCards(ch BookChapter, kinds BookKindList, campaignName string) (BookC
 	var order []string
 	for gi := range ch.Pages {
 		for bi, blk := range ch.Pages[gi].Blocks {
-			if (blk.Type != "cards" && blk.Type != "links") || !hasEntryCard(blk) {
+			if (blk.Type != "cards" && blk.Type != "flaps" && blk.Type != "links") || !hasEntryCard(blk) {
 				continue
 			}
 			items := make([]BookItem, 0, len(blk.Items))
@@ -296,7 +296,7 @@ func readerCards(ch BookChapter, kinds BookKindList, campaignName string) (BookC
 			}
 		}
 		page := &ch.Pages[at.page]
-		if blk := &page.Blocks[at.block]; blk.Type == "cards" {
+		if blk := &page.Blocks[at.block]; blk.Type != "links" {
 			blk.Items = append(blk.Items, own...)
 		} else if len(own) > 0 {
 			// The campaign's own entries have no chapter to turn to, so
@@ -318,7 +318,7 @@ func readerCards(ch BookChapter, kinds BookKindList, campaignName string) (BookC
 	for gi := range ch.Pages {
 		blocks := ch.Pages[gi].Blocks[:0:0]
 		for _, blk := range ch.Pages[gi].Blocks {
-			if (blk.Type == "cards" || blk.Type == "links") && len(blk.Items) == 0 {
+			if (blk.Type == "cards" || blk.Type == "flaps" || blk.Type == "links") && len(blk.Items) == 0 {
 				continue
 			}
 			blocks = append(blocks, blk)

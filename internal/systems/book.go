@@ -86,14 +86,17 @@ type Book struct {
 	// book opens on, and First the one it opens on for a first-time reader.
 	// Screen is the chapter the reader drops over any page as a quick
 	// reference instead of showing it as pages of the book.
-	Tabs       []string            `json:"tabs,omitempty"`
-	Start      string              `json:"start,omitempty"`
-	First      string              `json:"first,omitempty"`
-	Screen     string              `json:"screen,omitempty"`
-	IsDirector bool                `json:"isDirector"`
-	CanEdit    bool                `json:"canEdit"`
-	Terms      map[string]BookTerm `json:"terms"`
-	Parts      []BookPart          `json:"parts"`
+	Tabs       []string `json:"tabs,omitempty"`
+	Start      string   `json:"start,omitempty"`
+	First      string   `json:"first,omitempty"`
+	Screen     string   `json:"screen,omitempty"`
+	IsDirector bool     `json:"isDirector"`
+	CanEdit    bool     `json:"canEdit"`
+	// Library is true when the package names a rules glossary, which the
+	// Handbook then offers as its Library (book_library.go).
+	Library bool                `json:"library,omitempty"`
+	Terms   map[string]BookTerm `json:"terms"`
+	Parts   []BookPart          `json:"parts"`
 }
 
 // BookFont is one font face the package ships. URL is a package-relative
@@ -198,9 +201,11 @@ type BookItem struct {
 	Summary string `json:"summary,omitempty"`
 	Text    string `json:"text,omitempty"`
 	Chapter string `json:"chapter,omitempty"`
-	// Entry ties a card or link to the rules entry it describes ("ancestries/human"),
-	// so each reader's book shows that entry as the campaign has it for them
-	// (book_reading.go). Never matched by name.
+	// Entry ties a card, flap or link to the rules entry it describes
+	// ("ancestries/human"), so each reader's book shows that entry as the
+	// campaign has it for them (book_reading.go) and, on a card or flap with
+	// no text, takes its text from the package's data (book_entry_fill.go).
+	// Never matched by name.
 	Entry string `json:"entry,omitempty"`
 }
 
@@ -266,6 +271,15 @@ type bookPageYAML struct {
 	Blocks   []bookBlockYAML `yaml:"blocks"`
 }
 
+// bookItemYAML is one item of a cards, flaps or links block.
+type bookItemYAML struct {
+	Title   string `yaml:"title"`
+	Summary string `yaml:"summary"`
+	Text    string `yaml:"text"`
+	Chapter string `yaml:"chapter"`
+	Entry   string `yaml:"entry"`
+}
+
 type bookBlockYAML struct {
 	Type     string `yaml:"type"`
 	Director bool   `yaml:"director"`
@@ -279,18 +293,12 @@ type bookBlockYAML struct {
 		Label string `yaml:"label"`
 		Text  string `yaml:"text"`
 	} `yaml:"bands"`
-	Items []struct {
-		Title   string `yaml:"title"`
-		Summary string `yaml:"summary"`
-		Text    string `yaml:"text"`
-		Chapter string `yaml:"chapter"`
-		Entry   string `yaml:"entry"`
-	} `yaml:"items"`
-	Steps   []string `yaml:"steps"`
-	Name    string   `yaml:"name"`
-	Tagline string   `yaml:"tagline"`
-	Look    string   `yaml:"look"`
-	Notice  []string `yaml:"notice"`
+	Items   []bookItemYAML `yaml:"items"`
+	Steps   []string       `yaml:"steps"`
+	Name    string         `yaml:"name"`
+	Tagline string         `yaml:"tagline"`
+	Look    string         `yaml:"look"`
+	Notice  []string       `yaml:"notice"`
 	Stats   []struct {
 		Label string `yaml:"label"`
 		Value string `yaml:"value"`
@@ -381,6 +389,7 @@ func loadBookWithSource(sysDir string, manifest *SystemManifest) (*Book, *BookSo
 		if err := loadBookGlossary(sysDir, idx.Glossary, b.Terms); err != nil {
 			return nil, nil, fmt.Errorf("%s: glossary: %w", bookIndexFile, err)
 		}
+		b.Library = true
 	}
 	for name, text := range idx.Terms {
 		name = strings.TrimSpace(name)
@@ -655,12 +664,15 @@ func buildBookBlock(y bookBlockYAML, widgets map[string]bool) (BookBlock, error)
 			return b, fmt.Errorf("more than %d items", maxBookListItems)
 		}
 		for i, it := range y.Items {
-			if strings.TrimSpace(it.Title) == "" {
-				return b, fmt.Errorf("item %d needs a title", i+1)
-			}
 			entry := strings.TrimSpace(it.Entry)
-			if entry != "" && (t != "cards" || !bookEntryRef.MatchString(entry)) {
-				return b, fmt.Errorf("item %d: entry must be <category>/<slug> on a cards item", i+1)
+			if entry != "" && !bookEntryRef.MatchString(entry) {
+				return b, fmt.Errorf("item %d: entry must be <category>/<slug>", i+1)
+			}
+			// An item with an entry takes its title and text from the
+			// package's data when served, so only an item with neither
+			// has nothing to show.
+			if strings.TrimSpace(it.Title) == "" && entry == "" {
+				return b, fmt.Errorf("item %d needs a title or an entry", i+1)
 			}
 			b.Items = append(b.Items, BookItem{Title: it.Title, Summary: it.Summary, Text: it.Text, Entry: entry})
 		}
