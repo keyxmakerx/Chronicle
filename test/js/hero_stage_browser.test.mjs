@@ -477,3 +477,10 @@ test('a look just made reopens on its picture; with the saved looks unread, no l
   assert.equal(await q.locator('.hs.is-lookmode').count(), 0);
   assert.match(await q.textContent('[data-hs-msg]'), /saved looks could not be read/);
 });
+
+test('the foe\'s sample art is painted once, however often the scene is redrawn', { skip }, async (t) => {
+  const p = await page(t);
+  await openStage(p);
+  const same = await p.evaluate(() => { const F = window.ChronicleTokenFrames; return F.sample() === F.sample(); });
+  assert.equal(same, true, 'the sample art was painted again');
+});
