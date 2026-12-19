@@ -7671,6 +7671,8 @@ func (a *App) RegisterRoutes() {
 	// nil while it is degraded, and the step is then not offered.
 	var homebrewRolls rollTable
 	var homebrewPower rollFirstStats
+	// The AI's rolls lookup reads the log; nil while the plugin is degraded.
+	var aiRollLog rolls.Service
 	if a.PluginHealth.IsHealthy(rolls.PluginSlug) {
 		rollsSvc := rolls.NewService(rolls.NewRepository(a.DB), &rollsPublisher{bus: wsEventBus}, &rollsCritAdapter{sys: systemHandler},
 			&rollsCharacterAdapter{entities: entityService})
@@ -7687,6 +7689,7 @@ func (a *App) RegisterRoutes() {
 		}
 		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
+		aiRollLog = rollsSvc
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
 		// The Table's cards and the Dice tray in the Foundry frame's screens.
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
@@ -7997,9 +8000,13 @@ func (a *App) RegisterRoutes() {
 			{Name: "encounter-run", Scripts: []string{"js/creature_fold.js", "js/encounter_run.js"}},
 		},
 	})
+	// The log of played fights; nil while the plugin is degraded.
+	var fightLog encounters.FightRecordService
 	if a.PluginHealth.IsHealthy(encounters.PluginSlug) {
 		encounterSvc := encounters.NewService(encounters.NewRepository(a.DB), encounterPages, encounterResults)
 		encounterAPI.attach(encounterSvc)
+		fightLog = encounters.NewFightRecordService(encounters.NewFightRecordRepository(a.DB))
+		encounterAPI.attachFights(fightLog)
 		dmFight.svc = encounterSvc
 		encounters.RegisterRoutes(e, encounters.NewHandler(encounterSvc), campaignService, authService)
 		runSvc := encounters.NewRunService(encounters.NewRunRepository(a.DB), encounterSvc, encounterPages)
@@ -8018,6 +8025,12 @@ func (a *App) RegisterRoutes() {
 			SetShowing(encounters.SceneDirectory, encounters.ShownRepository, encounters.ShowPublisher)
 		}); ok {
 			r.SetShowing(scenes, encounters.NewShownRepository(a.DB), &encountersShowPublisher{bus: wsEventBus})
+		}
+		// A fight that ends is kept in the fight log.
+		if r, ok := runSvc.(interface {
+			SetFightRecords(encounters.FightRecordService)
+		}); ok {
+			r.SetFightRecords(fightLog)
 		}
 		// A fight that ends drops its defeated creatures' spoils.
 		if l, ok := runSvc.(interface {
@@ -8092,6 +8105,8 @@ func (a *App) RegisterRoutes() {
 		AuditLog:        (&aiWorkspaceAuditAdapter{svc: auditService}).LogCampaignEvent,
 		HistoryAI:       historyAI,
 		SheetHistory:    sheetHistorySvc,
+		FightLog:        fightLog,
+		RollLog:         aiRollLog,
 		SystemState:     systemStateSvc,
 		Calendar:        calendarService,
 		Campaigns:       campaignService,

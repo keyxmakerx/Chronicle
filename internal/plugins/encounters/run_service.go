@@ -53,6 +53,8 @@ type runService struct {
 	scenes SceneDirectory
 	shown  ShownRepository
 	pub    ShowPublisher
+	// fights keeps the log of played fights; nil keeps none.
+	fights FightRecordService
 	now    func() time.Time
 	newID  func() string
 }
@@ -63,6 +65,10 @@ type runService struct {
 func (s *runService) SetShowing(d SceneDirectory, shown ShownRepository, pub ShowPublisher) {
 	s.scenes, s.shown, s.pub = d, shown, pub
 }
+
+// SetFightRecords sets the log an ended fight is saved to; nil keeps none. It
+// is set once while the app is wired, before any request.
+func (s *runService) SetFightRecords(f FightRecordService) { s.fights = f }
 
 // SetStartListener sets who hears that a fight has started; nil for nobody. It
 // is set once while the app is wired, before any request.
@@ -173,6 +179,10 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 		return nil, err
 	}
 	run := newRun(e)
+	if run.Kind != KindScene {
+		started := s.now().UTC()
+		run.StartedAt = &started
+	}
 	s.layOut(ctx, campaignID, v, run)
 	raw, err := json.Marshal(run)
 	if err != nil {
@@ -286,7 +296,7 @@ func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in R
 		pages[l.ID] = l.EntityID
 	}
 	run.EncounterID, run.Name = stored.EncounterID, stored.Name
-	run.Kind, run.Shows = stored.Kind, stored.Shows
+	run.Kind, run.Shows, run.StartedAt = stored.Kind, stored.Shows, stored.StartedAt
 	keepRules(run, stored)
 	for i := range run.Lines {
 		run.Lines[i].EntityID = pages[run.Lines[i].ID]
@@ -326,6 +336,7 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 		return out, nil
 	}
 	out.Name = run.Name
+	s.keepRecord(ctx, campaignID, run)
 	if s.listen == nil || run.Kind == KindScene {
 		return out, nil
 	}
@@ -342,6 +353,18 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 		}
 	}
 	return out, nil
+}
+
+// keepRecord saves the ended fight to the log, best effort: the fight is
+// over whatever happens here, so a failure is logged and never reaches End's
+// reply. A scene is not a fight and keeps nothing.
+func (s *runService) keepRecord(ctx context.Context, campaignID string, run *Run) {
+	if s.fights == nil || run.Kind == KindScene {
+		return
+	}
+	if err := s.fights.SaveRun(context.WithoutCancel(ctx), campaignID, run, s.now().UTC()); err != nil {
+		slog.Warn("encounters: an ended fight was not kept in the fight log", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
 }
 
 // leaves asks the listener what each creature's page will leave, best
