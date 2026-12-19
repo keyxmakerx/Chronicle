@@ -768,6 +768,8 @@
     st.token.frame = id;
     st.motion = motionFor(st, id);
     changed(st, 'token');
+    // An open drawer shows the new frame's shapes (some are round only).
+    syncTune(st);
   }
   function pickColour(st, hex) {
     if (hex === st.token.colour) return;
