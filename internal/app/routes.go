@@ -5569,7 +5569,8 @@ func (a *App) RegisterRoutes() {
 	// card reads tonight's lines and writes the member's own over the grant.
 	// Only with the screen and game nights both healthy.
 	if a.PluginHealth.IsHealthy(sessions.PluginSlug) && a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
-		sessions.RegisterNightLogAppRoutes(notesApp, sessionsHandler, addonService)
+		sessions.RegisterNightLogAppRoutes(notesApp, sessionsHandler,
+			addons.RequireAddon(addonService, "calendar"), addons.RequireAddon(addonService, sessions.SessionsAddonSlug))
 	}
 
 	// Relations widget routes already registered above (before REST API v1).

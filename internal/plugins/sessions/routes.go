@@ -32,11 +32,11 @@ func ownerOrCoDirector() echo.MiddlewareFunc {
 // RegisterNightLogAppRoutes mounts the routes the players' screen's Tonight card
 // uses on an outside app's grant group (the Foundry frame's screens), which
 // already authenticates the grant and checks live membership. The site's group
-// carries the Calendar and Game nights add-on guards, so each route repeats
-// them here; the service decides the rest as it does on the site.
-func RegisterNightLogAppRoutes(g *echo.Group, h *Handler, addonSvc addons.AddonService) {
-	nightLineRoutes(g, h, campaigns.RequireRole(campaigns.RolePlayer),
-		addons.RequireAddon(addonSvc, "calendar"), addons.RequireAddon(addonSvc, SessionsAddonSlug))
+// carries the Calendar and Game nights add-on guards, so the caller passes the
+// same guards in addonGates; the service decides the rest as it does on the
+// site.
+func RegisterNightLogAppRoutes(g *echo.Group, h *Handler, addonGates ...echo.MiddlewareFunc) {
+	nightLineRoutes(g, h, append([]echo.MiddlewareFunc{campaigns.RequireRole(campaigns.RolePlayer)}, addonGates...)...)
 }
 
 // nightLineRoutes is the one list both doors share, so they can't drift apart:
