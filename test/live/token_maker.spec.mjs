@@ -1,9 +1,9 @@
 // token_maker.spec.mjs — a creature token made on the Hero stage from a
-// page's picture: the Editor tab that slides up from it, the stage opening, the
-// tray's frames and colours, the Fine-tune drawer (zoom, Square), Done saving
-// the token to the page's token field, the discard question, Calm motion, the
-// Picture tab, and the token's own picture. Stands in for the operator check
-// in #1637.
+// page's picture: the Editor tab that slides up from it, the stage opening on
+// the Token tab, the strip's frames and colours, the Fine-tune drawer (zoom,
+// Square), Done saving the token to the page's token field, the discard
+// question, Calm motion, the Picture tab, and the token's own picture. Stands
+// in for the operator check in #1637.
 //
 // The page is a Location with the token field added to it, since a Draw Steel
 // creature page needs the package. The hover card's corner token is checked
@@ -83,7 +83,8 @@ test('a page with a picture offers the Editor tab that slides up, and the stage 
   await chips.getByRole('button', { name: /^Open the editor for/ }).click();
   await owner.page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   assert.equal(await owner.page.getByText(/could not be loaded/i).count(), 0, 'the stage showed a load error');
-  assert.equal(await owner.page.locator('.hs-who b').innerText(), 'Grimgar Ironhide');
+  // The stage opens on the token, so the name card is off the scene: read its text, not what shows.
+  assert.equal(await owner.page.locator('.hs-who b').textContent(), 'Grimgar Ironhide');
   await picture(owner.page, 'hero-stage-open', { check: '#3080', about: 'The Hero stage open on a page picture', mask: [] });
 
   // The token tray offers frames and colours; Fine-tune opens a drawer in the stage, not another window.
@@ -131,23 +132,26 @@ test('frames, colour, shape and zoom change the token; Done saves it to the page
   await page.waitForFunction((v) => document.querySelector('[data-hs-zoom]').value !== v, before);
   await changed('scrolling to zoom');
 
-  // "All" lists every frame. Many are round-only, which turns Square off, so
-  // walk the frames until one allows it; the open drawer follows each pick.
+  // The wall lists every frame. Many are round-only, which turns Square off,
+  // so walk the frames until one allows it. A pick closes the drawer (a click
+  // off it), so it is opened again for each.
   await page.locator('[data-hs-wall]').click();
   const square = page.locator('[data-hs-shape="square"]');
-  const frames = page.locator('.hs-tile');
+  const fine = page.locator('[data-hs-finetune]');
+  const frames = page.locator('[data-hs-tiles] .hs-tgroup:not(:first-child) .hs-tile');
   let roomy = false;
   for (let i = 0; i < await frames.count() && !roomy; i++) {
     await frames.nth(i).scrollIntoViewIfNeeded();
     await frames.nth(i).click();
-    await square.waitFor({ state: 'attached' });
+    if (await fine.getAttribute('aria-expanded') !== 'true') await fine.click();
+    await square.waitFor({ state: 'visible' });
     roomy = await square.isEnabled();
   }
   assert.ok(roomy, 'no frame allows a square token');
   await square.click();
   assert.equal(await square.getAttribute('aria-pressed'), 'true');
   await changed('picking Square');
-  const fire = page.locator('.hs-tile[title="Ring of fire"]');
+  const fire = page.locator('[data-hs-tiles] .hs-tgroup:not(:first-child) .hs-tile[title="Ring of fire"]');
   await fire.scrollIntoViewIfNeeded();
   await fire.click();
   assert.equal(await fire.getAttribute('aria-selected'), 'true');
@@ -230,7 +234,7 @@ test('Calm motion fades the stage in place', async () => {
   owner.assertClean();
 });
 
-test('the Picture tab shows the page picture with its cuts, and Done keeps a moved cut without changing the page picture', async () => {
+test('the Picture tab shows the page picture with the card\'s cut, and Done keeps a moved cut without changing the page picture', async () => {
   const { owner, cid, eid } = w;
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
@@ -240,19 +244,20 @@ test('the Picture tab shows the page picture with its cuts, and Done keeps a mov
   await openStage(page);
   await page.locator('[data-hs-tab="portrait"]').click();
   await page.locator('[data-hs-pic]').waitFor({ state: 'visible' });
-  const cut = page.locator('[data-hs-cut="token"]');
+  assert.equal(await page.locator('[data-hs-cut="token"]').count(), 0, 'the token\'s circle shows on the Picture tab');
+  const cut = page.locator('[data-hs-cut="picture"]');
   const left = () => cut.evaluate((el) => parseFloat(el.style.left));
   await cut.focus();
   // Shrink it first so there is room to move.
   for (let i = 0; i < 4; i++) await page.keyboard.press('+');
   const small = await left();
   await page.keyboard.press('Shift+ArrowRight');
-  assert.ok(await left() > small, 'the token cut did not move');
-  await picture(page, 'token-maker-picture-tab', { check: '#1634', about: 'The Picture tab with the token cut moved', mask: [] });
+  assert.ok(await left() > small, 'the card\'s cut did not move');
+  await picture(page, 'token-maker-picture-tab', { check: '#1634', about: 'The Picture tab with the card\'s cut moved', mask: [] });
+  // The saved view was seen on the first Done, so Done now closes and says so.
   await page.locator('[data-hs-done]').click();
-  await page.locator('[data-hs-reveal]:not([hidden])').waitFor({ timeout: 60000 });
-  await page.locator('[data-hs-done]').click();
-  await page.locator('.hs').waitFor({ state: 'detached' });
+  await page.locator('.hs').waitFor({ state: 'detached', timeout: 60000 });
+  await page.getByText('Grimgar Ironhide’s picture is saved.').waitFor();
   await owner.go(`/campaigns/${cid}/entities/${eid}`);
   assert.equal(await src(), before, 'the page picture changed');
   owner.assertClean();
@@ -272,14 +277,14 @@ test('the token can use another picture: Done saves it with the token, the page 
   await page.locator('.fx-pic').hover();
   await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
-  await page.locator('[data-hs-tab="token"]').click();
+  // The token's own picture is chosen on the Picture tab, beside Change picture.
+  await page.locator('[data-hs-tab="portrait"]').click();
   await page.setInputFiles('[data-hs-tfile]', { name: 'wolf.png', mimeType: 'image/png', buffer: png });
   await page.locator('[data-hs-tpage]').waitFor();
-  await page.locator('[data-hs-tab="portrait"]').click();
-  await page.locator('[data-hs-tframe]:not([hidden]) img').waitFor();
-  await picture(page, 'hero-stage-token-own-picture', { check: 'token picture', about: 'The picture view with the page picture and the token\'s own picture', mask: [] });
+  await page.locator('[data-hs-tab="token"]').click();
+  await picture(page, 'hero-stage-token-own-picture', { check: 'token picture', about: 'The token cut from its own picture', mask: [] });
   await page.locator('[data-hs-done]').click();
-  await page.locator('[data-hs-reveal]:not([hidden])').waitFor({ timeout: 60000 });
+  await page.locator('.hs').waitFor({ state: 'detached', timeout: 60000 });
   const after = await fields();
   assert.ok(after.fields_data.token_source, 'the token\'s picture was not saved');
   assert.ok(after.fields_data.token_image, 'no token was saved');
@@ -290,9 +295,32 @@ test('the token can use another picture: Done saves it with the token, the page 
   await page.locator('.fx-pic').hover();
   await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
-  await page.locator('[data-hs-tab="token"]').click();
+  await page.locator('[data-hs-tab="portrait"]').click();
   await page.locator('[data-hs-tpage]').waitFor();
   assert.equal(await page.getByText(/could not be loaded|cut from the page picture/i).count(), 0, 'the token\'s picture did not load');
+  await page.locator('[data-hs-close]').first().click();
+  owner.assertClean();
+});
+
+test('Change picture swaps the page picture, and the Editor opens again on its Picture tab', async () => {
+  const { owner, cid, eid } = w;
+  const { page } = owner;
+  await owner.go(`/campaigns/${cid}/entities/${eid}`);
+  const src = async () => (await page.locator('.fx-pic .pc-box img').getAttribute('src')).split('?')[0];
+  const before = await src();
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 260 } });
+  await page.locator('.fx-pic').hover();
+  await page.getByRole('button', { name: /^Open the editor for/ }).click();
+  await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  await page.locator('[data-hs-tab="portrait"]').click();
+  await Promise.all([
+    page.waitForEvent('load', { timeout: 60000 }),
+    page.setInputFiles('[data-hs-pfile]', { name: 'hall.png', mimeType: 'image/png', buffer: png })
+  ]);
+  // The page was drawn again with the new picture, and the Editor is back where the person was.
+  await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
+  assert.equal(await page.locator('[data-hs-tab="portrait"]').getAttribute('aria-selected'), 'true', 'the Editor did not reopen on the Picture tab');
+  assert.notEqual(await src(), before, 'the page picture did not change');
   await page.locator('[data-hs-close]').first().click();
   owner.assertClean();
 });
