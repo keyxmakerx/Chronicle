@@ -396,10 +396,13 @@
     '.cs-cut-line.cs-cut-gone{animation:cs-cut-gone 1.1s ease-in forwards}',
     '@keyframes cs-cut-gone{from{opacity:1}to{opacity:0;filter:blur(7px);transform:translateY(-5px)}}',
     // Small, widely spaced capitals: a chapter number, or the line under a place.
-    '.cs-cut-caption{font-size:clamp(11px,2.3vw,15px);font-size:clamp(11px,2.3cqw,15px);letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;line-height:1.3;text-shadow:0 0 2px rgba(0,0,0,.9);animation:cs-cut-plain 1.3s ease-out forwards}',
+    '.cs-cut-caption{font-size:clamp(12px,2.6vw,18px);font-size:clamp(12px,2.6cqw,18px);letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;line-height:1.3;text-shadow:0 0 2px rgba(0,0,0,.9);animation:cs-cut-plain 1.3s ease-out forwards}',
     // The corner card: small words at the bottom left, clear of film bars.
     '.cs-cut-words.cs-cut-corner{top:auto;right:auto;bottom:max(16%,calc(env(safe-area-inset-bottom) + 24px));max-width:72%;align-items:flex-start;gap:.3em;text-align:left;padding-left:max(6%,22px,env(safe-area-inset-left))}',
     '.cs-cut-corner .cs-cut-line{max-width:min(30ch,100%);line-height:1.25;text-indent:0}',
+    // A caption's wide letter spacing outgrows 30ch, so it takes the card's
+    // whole width and stays on one line.
+    '.cs-cut-corner .cs-cut-caption{max-width:100%}',
     '.cs-cut-corner .cs-cut-title{font-size:clamp(15px,3.2vw,26px);font-size:clamp(15px,3.2cqw,26px);letter-spacing:.08em}',
     '.cs-cut-corner .cs-cut-whisper,.cs-cut-corner .cs-cut-plain{font-size:clamp(13px,2.4vw,19px);font-size:clamp(13px,2.4cqw,19px)}',
     // Arrivals and leavings chosen apart from the style replace its own.
