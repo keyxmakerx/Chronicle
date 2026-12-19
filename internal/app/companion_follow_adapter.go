@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
+	"github.com/keyxmakerx/chronicle/internal/systems"
 )
 
 // companionFollowSource answers the entities plugin's CompanionFollowSource
@@ -14,9 +15,15 @@ import (
 // companion follows.
 type companionFollowSource struct {
 	sys atomic.Pointer[enabledManifestSource]
-	// parsed caches each manifest's rules: every page read asks, and the
-	// manifest does not change while loaded.
-	parsed sync.Map // *systems.SystemManifest -> []entities.CompanionFollowRule
+	// parsed caches each system's rules, one entry per system id, because
+	// every page read asks. An entry remembers the manifest it was parsed
+	// from, so a reloaded manifest replaces it instead of adding another.
+	parsed sync.Map // system id -> parsedFollowRules
+}
+
+type parsedFollowRules struct {
+	manifest *systems.SystemManifest
+	rules    []entities.CompanionFollowRule
 }
 
 // setSystems wires the enabled-system lookup.
@@ -35,8 +42,10 @@ func (s *companionFollowSource) CompanionFollowRules(ctx context.Context, campai
 		return nil
 	}
 	m := active.Info()
-	if cached, ok := s.parsed.Load(m); ok {
-		return cached.([]entities.CompanionFollowRule)
+	if cached, ok := s.parsed.Load(m.ID); ok {
+		if c := cached.(parsedFollowRules); c.manifest == m {
+			return c.rules
+		}
 	}
 	var out []entities.CompanionFollowRule
 	for _, r := range m.CompanionFollowRules() {
@@ -48,6 +57,6 @@ func (s *companionFollowSource) CompanionFollowRules(ctx context.Context, campai
 		}
 		out = append(out, rule)
 	}
-	s.parsed.Store(m, out)
+	s.parsed.Store(m.ID, parsedFollowRules{manifest: m, rules: out})
 	return out
 }

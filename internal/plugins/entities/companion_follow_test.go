@@ -2,6 +2,7 @@ package entities
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -286,5 +287,90 @@ func TestTieAndUntieAnnounceCompanion(t *testing.T) {
 	svc.announceFollowed(context.Background(), "hawk")
 	if len(pub.events) != 2 || pub.events[1].entity.FieldsData["stamina"] != float64(10) {
 		t.Fatalf("untied: %+v, want a second event serving the stored 10", pub.events)
+	}
+}
+
+// countingHeroStore counts HeroFieldsOf calls, the query behind every served
+// read, and the ids each one carried.
+type countingHeroStore struct {
+	*followStore
+	calls [][]string
+}
+
+func (c *countingHeroStore) HeroFieldsOf(ctx context.Context, ids []string) (map[string]map[string]any, error) {
+	c.calls = append(c.calls, ids)
+	return c.followStore.HeroFieldsOf(ctx, ids)
+}
+
+// A list of N pages costs one hero query whatever N is, and none at all when
+// the campaign's system declares no rule.
+func TestListReadIssuesOneHeroQuery(t *testing.T) {
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name      string
+		n         int
+		rules     map[string][]CompanionFollowRule
+		wantCalls int
+	}{
+		{"one companion", 1, map[string][]CompanionFollowRule{"c1": beastheartRules}, 1},
+		{"many companions", 40, map[string][]CompanionFollowRule{"c1": beastheartRules}, 1},
+		{"no rule applies", 40, nil, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var page []Entity
+			links := map[string]string{}
+			for i := 0; i < tt.n; i++ {
+				id := fmt.Sprintf("comp-%d", i)
+				page = append(page, Entity{ID: id, CampaignID: "c1", FieldsData: map[string]any{"stamina": float64(10)}})
+				links[id] = "hero"
+			}
+			repo := &mockEntityRepo{listByCampaignFn: func(context.Context, string, []int, int, string, ListOptions) ([]Entity, int, error) {
+				return page, len(page), nil
+			}}
+			svc := NewEntityService(repo, &mockEntityTypeRepo{}, &mockPermissionRepo{})
+			store := &countingHeroStore{followStore: &followStore{
+				fakeCompanionStore: newFakeCompanions(links),
+				heroes:             map[string]map[string]any{"hero": {"class": "Beastheart", "stamina_max": float64(41)}},
+			}}
+			svc.SetCompanionStore(store)
+			r := NewCompanionFollowReader(svc, staticFollowRules(tt.rules))
+
+			list, _, err := r.List(ctx, "c1", 0, 3, "u", ListOptions{})
+			if err != nil || len(list) != tt.n {
+				t.Fatalf("got %d pages, err %v", len(list), err)
+			}
+			if len(store.calls) != tt.wantCalls {
+				t.Fatalf("HeroFieldsOf called %d times, want %d", len(store.calls), tt.wantCalls)
+			}
+			if tt.wantCalls == 1 {
+				if len(store.calls[0]) != tt.n {
+					t.Errorf("the one query carried %d ids, want %d", len(store.calls[0]), tt.n)
+				}
+				if list[tt.n-1].FieldsData["stamina"] != float64(41) {
+					t.Errorf("last page served %v, want 41", list[tt.n-1].FieldsData["stamina"])
+				}
+			}
+		})
+	}
+}
+
+// DropFollowedFields never changes the patch it is given and leaves a write
+// through when the hero cannot be read as a match.
+func TestDropFollowedFields(t *testing.T) {
+	ctx := context.Background()
+	stub := newFollowStub()
+	r := NewCompanionFollowReader(stub, staticFollowRules{"c1": beastheartRules}).(FollowedFieldDropper)
+	patch := map[string]any{"stamina": float64(99), "winded": float64(3), "speed": float64(6)}
+	got, err := r.DropFollowedFields(ctx, "hawk", patch)
+	if err != nil || !reflect.DeepEqual(got, map[string]any{"speed": float64(6)}) {
+		t.Errorf("tied Beastheart: got %v, %v", got, err)
+	}
+	if len(patch) != 3 {
+		t.Error("the caller's patch was modified")
+	}
+	for _, id := range []string{"wolf", "tavern"} {
+		if got, _ := r.DropFollowedFields(ctx, id, patch); len(got) != 3 {
+			t.Errorf("%s: got %v, want the patch untouched", id, got)
+		}
 	}
 }

@@ -49,12 +49,12 @@ type CompanionHeroFields interface {
 	CompanionHeroFields(ctx context.Context, companionIDs []string) (map[string]map[string]any, error)
 }
 
-// followedFields returns the fields a companion is served: a copy of its own
-// with every matching rule's copies applied, and whether anything changed. A
-// hero value that is not a number is skipped, so a half-typed sheet never
-// serves garbage.
-func followedFields(own, hero map[string]any, rules []CompanionFollowRule) (map[string]any, bool) {
-	var out map[string]any
+// eachFollowed calls fn for every copy of a matching rule whose hero value is a
+// number, with the number a companion is served. followedFields and
+// followedKeys share it so what is served and what is protected from a write
+// can never disagree. A hero value that is not a number is skipped, so a
+// half-typed sheet never serves garbage.
+func eachFollowed(hero map[string]any, rules []CompanionFollowRule, fn func(c CompanionFollowCopy, n float64)) {
 	for _, r := range rules {
 		class, _ := hero[r.HeroClassField].(string)
 		if !strings.EqualFold(strings.TrimSpace(class), strings.TrimSpace(r.HeroClassValue)) {
@@ -68,16 +68,32 @@ func followedFields(own, hero map[string]any, rules []CompanionFollowRule) (map[
 			if c.Half {
 				n = math.Floor(n / 2)
 			}
-			if out == nil {
-				out = cloneFields(own)
-			}
-			out[c.CompanionField] = n
+			fn(c, n)
 		}
 	}
+}
+
+// followedFields returns the fields a companion is served: a copy of its own
+// with every matching rule's copies applied, and whether anything changed.
+func followedFields(own, hero map[string]any, rules []CompanionFollowRule) (map[string]any, bool) {
+	var out map[string]any
+	eachFollowed(hero, rules, func(c CompanionFollowCopy, n float64) {
+		if out == nil {
+			out = cloneFields(own)
+		}
+		out[c.CompanionField] = n
+	})
 	if out == nil {
 		return own, false
 	}
 	return out, true
+}
+
+// followedKeys is the set of companion fields the rules currently serve.
+func followedKeys(hero map[string]any, rules []CompanionFollowRule) map[string]bool {
+	keys := map[string]bool{}
+	eachFollowed(hero, rules, func(c CompanionFollowCopy, _ float64) { keys[c.CompanionField] = true })
+	return keys
 }
 
 // followsHeroFields reports whether a write that took a hero's fields from
@@ -106,6 +122,7 @@ func (s *entityService) CompanionHeroFields(ctx context.Context, companionIDs []
 		HeroFieldsOf(ctx context.Context, companionIDs []string) (map[string]map[string]any, error)
 	})
 	if !ok {
+		slog.Debug("companion follow: the companion store cannot read heroes' fields; serving stored values")
 		return map[string]map[string]any{}, nil
 	}
 	return reader.HeroFieldsOf(ctx, companionIDs)
@@ -178,9 +195,58 @@ type companionFollowReader struct {
 func NewCompanionFollowReader(inner EntityService, rules CompanionFollowSource) EntityService {
 	h, ok := inner.(CompanionHeroFields)
 	if !ok || rules == nil {
+		if rules != nil {
+			slog.Debug("companion follow: the inner service lacks CompanionHeroFields; companions are served stored values")
+		}
 		return inner
 	}
 	return &companionFollowReader{EntityService: inner, rules: rules, heros: h}
+}
+
+// FollowedFieldDropper is implemented by the reader so a sync write can leave
+// out the keys a tied companion is being served from its hero.
+type FollowedFieldDropper interface {
+	// DropFollowedFields returns patch without the keys the page is served
+	// from its hero right now, and never changes patch itself. While tied to a
+	// matching hero the rule wins, so the stored number is left as it was and
+	// comes back when the page is untied.
+	DropFollowedFields(ctx context.Context, entityID string, patch map[string]any) (map[string]any, error)
+}
+
+// DropFollowedFields implements FollowedFieldDropper. It fails rather than
+// guess when the hero cannot be read: letting the patch through could store a
+// served number as the companion's own.
+func (r *companionFollowReader) DropFollowedFields(ctx context.Context, entityID string, patch map[string]any) (map[string]any, error) {
+	if len(patch) == 0 {
+		return patch, nil
+	}
+	e, err := r.EntityService.GetByID(ctx, entityID)
+	if err != nil || e == nil {
+		return patch, err
+	}
+	rules := r.rules.CompanionFollowRules(ctx, e.CampaignID)
+	if len(rules) == 0 {
+		return patch, nil
+	}
+	heroes, err := r.heros.CompanionHeroFields(ctx, []string{entityID})
+	if err != nil {
+		return nil, err
+	}
+	hero, tied := heroes[entityID]
+	if !tied {
+		return patch, nil
+	}
+	keys := followedKeys(hero, rules)
+	if len(keys) == 0 {
+		return patch, nil
+	}
+	out := make(map[string]any, len(patch))
+	for k, v := range patch {
+		if !keys[k] {
+			out[k] = v
+		}
+	}
+	return out, nil
 }
 
 // follow overlays a list of pages in place of the originals' maps: one hero
