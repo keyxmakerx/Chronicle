@@ -537,6 +537,7 @@
     } else if (this.screenAtStart) {
       this.openScreen();
     }
+    if (this.libHash) this.libGo(this.libHash.kind, this.libHash.slug);
   };
 
   // --- The book's own fonts and cover -------------------------------------
@@ -648,7 +649,10 @@
     var d = this.data, hash = '';
     try { hash = decodeURIComponent(String(window.location.hash || '').slice(1)); } catch (e) { hash = ''; }
     var key = SLUG_RE.test(hash) ? this.chapterKey(hash) : '';
-    this.deepLink = !!key;
+    // A library address (see libraryHash) opens the Library on that rule; it is a link the
+    // reader followed, so the book does not start shut on its cover.
+    this.libHash = d.library ? libraryHash(hash) : null;
+    this.deepLink = !!key || !!this.libHash;
     // A reload or a return to the book keeps the exact page the address was
     // last written for, when it is still in the chapter the address names.
     var st = window.history.state;
@@ -662,6 +666,15 @@
     else if (!key && d.start) key = this.chapterKey(d.start);
     return key || saved;
   };
+
+  // libraryHash is the rule a #library__<kind>__<rule> address names (the form
+  // the editor's rule links use; it is a valid CSS id, which htmx needs for a
+  // boosted visit), or #library/<kind>/<rule>, or null.
+  function libraryHash(hash) {
+    var m = /^library__(.+?)__(.+)$/.exec(hash || '') || /^library\/([^/]+)\/([^/]+)$/.exec(hash || '');
+    var kind = m ? slugKey(m[1]) : '', slug = m && m[2].length <= 128 ? m[2] : '';
+    return kind && slug ? { kind: kind, slug: slug } : null;
+  }
 
   // chapterKey is the item key prefix ("part.chapter") of a chapter id, which
   // rebuild resolves to the chapter's opener or its first shown page.
@@ -790,6 +803,8 @@
     if (!key) {
       var hash = '';
       try { hash = decodeURIComponent(String(window.location.hash || '').slice(1)); } catch (err) { hash = ''; }
+      var rule = this.data.library ? libraryHash(hash) : null;
+      if (rule) { e.stopImmediatePropagation(); this.libGo(rule.kind, rule.slug); return; }
       key = SLUG_RE.test(hash) ? this.chapterKey(hash) : '';
     }
     var idx = this.itemIndexOf(key), sp = idx < 0 ? -1 : this.spreadOf(idx);
@@ -2321,7 +2336,9 @@
   // The selection stays where the reader left it while it still exists, and
   // otherwise falls to the first kind's first rule.
   Rulebook.prototype.libFixSel = function () {
-    var kinds = this.lib ? this.lib.kinds : [], sel = this.libSel;
+    // Before the list arrives the choice is only a request; keep it.
+    if (!this.lib || this.lib.status !== 'ready') return;
+    var kinds = this.lib.kinds, sel = this.libSel;
     var k = kinds.filter(function (x) { return x.slug === sel.kind; })[0] || kinds[0];
     if (!k) { this.libSel = { kind: '', slug: '' }; return; }
     var e = k.entries.filter(function (x) { return x.slug === sel.slug; })[0] || k.entries[0];

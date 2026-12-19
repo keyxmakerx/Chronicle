@@ -540,6 +540,9 @@ templ blockEntryEditor(cc *campaigns.CampaignContext, entity *Entity, csrfToken 
 		data-endpoint={ widgetEndpoint(ctx, cc.Campaign.ID, entity.ID, "entry") }
 		class={ templ.KV("era-settle", eraViewOf(ctx).Open()) }
 		data-campaign-id={ cc.Campaign.ID }
+		if sys, ok := layouts.GetEnabledSystem(ctx); ok {
+			data-system-id={ sys.Slug }
+		}
 		if canWriteDescription(ctx, cc, entity) {
 			data-editable="true"
 		}

@@ -2,6 +2,7 @@ package systems
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -533,4 +534,137 @@ func blockNamesTerm(b BookBlock, keys map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// LibraryHit is one rule the editor's @ picker offers: the same fields a page
+// row carries (name, and its kind where a page shows its type) plus the two
+// addresses the inserted link needs.
+type LibraryHit struct {
+	Cat      string `json:"cat"`
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	TypeName string `json:"type_name"`
+	URL      string `json:"url"`
+	Preview  string `json:"preview"`
+	// Same is the address of the rule's own entry among the system's pages,
+	// which the page search lists too; the picker drops that row so the rule
+	// is offered once.
+	Same string `json:"same"`
+}
+
+// maxLibraryHits keeps the picker's rule rows to a handful below the pages.
+const maxLibraryHits = 6
+
+// libraryKindWord is the kind as one rule is described by it ("Condition"),
+// where the library's list labels the whole group ("Conditions").
+func libraryKindWord(slug string) string {
+	w := strings.TrimSpace(strings.ReplaceAll(slug, "_", " "))
+	if w == "" {
+		return "Rule"
+	}
+	return strings.ToUpper(w[:1]) + w[1:]
+}
+
+// search finds rules whose name contains q, names that start with it first.
+// The library is already sliced to the reader, so a Director-only rule can
+// never come back for a player. root is the Rules page address the links are
+// built on.
+func (l *library) search(q, root string) []LibraryHit {
+	q = strings.ToLower(strings.TrimSpace(q))
+	if len([]rune(q)) < 2 {
+		return []LibraryHit{}
+	}
+	type scored struct {
+		i      int
+		prefix bool
+	}
+	var found []scored
+	for i, r := range l.rules {
+		n := strings.ToLower(strings.TrimSpace(r.e.Name))
+		if strings.HasPrefix(n, q) {
+			found = append(found, scored{i, true})
+		} else if strings.Contains(n, q) {
+			found = append(found, scored{i, false})
+		}
+	}
+	sort.SliceStable(found, func(a, b int) bool {
+		if found[a].prefix != found[b].prefix {
+			return found[a].prefix
+		}
+		return lessFold(l.rules[found[a].i].e.Name, l.rules[found[b].i].e.Name)
+	})
+	if len(found) > maxLibraryHits {
+		found = found[:maxLibraryHits]
+	}
+	out := make([]LibraryHit, 0, len(found))
+	for _, f := range found {
+		r := l.rules[f.i]
+		// The segments are slugs the package author chose, so they are escaped
+		// before they land in an address. The hash uses __ rather than / so it
+		// stays a valid CSS id: htmx looks the hash up with querySelector on a
+		// boosted visit and throws on a slash.
+		seg := url.PathEscape(r.cat) + "/" + url.PathEscape(r.slug)
+		out = append(out, LibraryHit{
+			Cat: r.cat, Slug: r.slug, Name: strings.TrimSpace(r.e.Name), TypeName: libraryKindWord(r.cat),
+			URL:     root + "#library__" + url.PathEscape(r.cat) + "__" + url.PathEscape(r.slug),
+			Preview: root + "/book/library/" + seg + "/preview",
+			Same:    root + "/" + url.PathEscape(l.glossCat) + "/" + url.PathEscape(r.slug),
+		})
+	}
+	return out
+}
+
+// LibraryPreview is the hover card of one rule, in the shape the shared card
+// (entity_tooltip.js) reads for a page, so a rule word shows the same card.
+type LibraryPreview struct {
+	Name      string `json:"name"`
+	TypeName  string `json:"type_name"`
+	TypeIcon  string `json:"type_icon"`
+	TypeLabel string `json:"type_label"`
+	// LinkLabel names the card's link, which opens the Rules page rather than a page.
+	LinkLabel    string            `json:"link_label"`
+	ImagePath    string            `json:"image_path"`
+	TokenPath    string            `json:"token_path"`
+	IsPrivate    bool              `json:"is_private"`
+	Attributes   []previewAttrJSON `json:"attributes"`
+	EntryExcerpt string            `json:"entry_excerpt"`
+}
+
+type previewAttrJSON struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// maxPreviewExcerpt keeps the card to a few lines.
+const maxPreviewExcerpt = 400
+
+// preview is the card for the rule at index i. The text is the plain form of
+// the rule's own words, cut at a word, and the book's place is one row when
+// the reader's book treats the rule.
+func (l *library) preview(i int, place *LibraryPlace) LibraryPreview {
+	r := l.rules[i]
+	text := strings.TrimSpace(r.e.Description)
+	if text == "" {
+		text = strings.TrimSpace(r.e.Summary)
+	}
+	text = PlainTermText(text)
+	if rs := []rune(text); len(rs) > maxPreviewExcerpt {
+		cut := string(rs[:maxPreviewExcerpt])
+		if sp := strings.LastIndex(cut, " "); sp > maxPreviewExcerpt/2 {
+			cut = cut[:sp]
+		}
+		text = strings.TrimRight(cut, " ,;:.") + "\u2026"
+	}
+	p := LibraryPreview{
+		Name: strings.TrimSpace(r.e.Name), TypeName: libraryKindWord(r.cat),
+		Attributes: []previewAttrJSON{}, EntryExcerpt: text, LinkLabel: "Open in Rules",
+	}
+	if place != nil {
+		where := place.ChapterTitle
+		if place.PageTitle != "" {
+			where += " \u00B7 " + place.PageTitle
+		}
+		p.Attributes = append(p.Attributes, previewAttrJSON{Label: "In the book", Value: where})
+	}
+	return p
 }

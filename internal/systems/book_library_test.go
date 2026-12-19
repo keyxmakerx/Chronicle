@@ -290,7 +290,9 @@ func libHarness(t *testing.T) *echo.Echo {
 		}
 	})
 	mg.GET("/book/library", h.BookLibraryAPI)
+	mg.GET("/book/library/find", h.BookLibraryFindAPI)
 	mg.GET("/book/library/:cat/:slug", h.BookLibraryEntryAPI)
+	mg.GET("/book/library/:cat/:slug/preview", h.BookLibraryPreviewAPI)
 	return e
 }
 
@@ -341,5 +343,70 @@ func TestBookLibraryAPI_Access(t *testing.T) {
 	}
 	if err := json.Unmarshal(libGet(e, "player", "").Body.Bytes(), &list); err != nil || len(list.Kinds) != 2 {
 		t.Errorf("player kinds = %+v, err %v", list.Kinds, err)
+	}
+}
+
+func TestBookLibraryFindAndPreview(t *testing.T) {
+	e := libHarness(t)
+	root := "/campaigns/" + testCampaign + "/systems/customds"
+	tests := []struct {
+		name, role, path string
+		status           int
+		has, hasNot      []string
+	}{
+		{"name match carries kind and both addresses", "player", "/find?q=bleed", 200,
+			[]string{`"name":"Bleeding"`, `"type_name":"Condition"`, `"url":"` + root + `#library__condition__bleeding"`, `"preview":"` + root + `/book/library/condition/bleeding/preview"`, `"same":"` + root + `/rules-glossary/bleeding"`}, nil},
+		{"match is case blind", "player", "/find?q=SLOW", 200, []string{`"Slowed"`}, nil},
+		{"one letter finds nothing", "player", "/find?q=b", 200, []string{`"results":[]`}, []string{"Bleeding"}},
+		{"nothing matching", "player", "/find?q=zzzz", 200, []string{`"results":[]`}, nil},
+		{"player is never offered a Director-only rule", "player", "/find?q=trap", 200, []string{`"results":[]`}, []string{"Trap Lore"}},
+		{"director is", "owner", "/find?q=trap", 200, []string{`"Trap Lore"`, `"type_name":"Secret"`}, nil},
+		{"someone with no role is sliced like a player", "", "/find?q=trap", 200, []string{`"results":[]`}, []string{"Trap Lore"}},
+		{"preview has the card's fields", "player", "/condition/bleeding/preview", 200,
+			[]string{`"name":"Bleeding"`, `"type_name":"Condition"`, `"entry_excerpt":"Lose Stamina each turn. See slowed."`, `"label":"In the book"`, `"value":"Combat`, `"attributes":[`, `"is_private":false`, `"link_label":"Open in Rules"`}, []string{"{@"}},
+		{"preview of a rule the book never treats has no attributes", "player", "/condition/slowed/preview", 200, []string{`"attributes":[]`}, nil},
+		{"player cannot preview a Director-only rule", "player", "/secret/trap-lore/preview", 404, nil, []string{"Only Directors"}},
+		{"director can", "owner", "/secret/trap-lore/preview", 200, []string{"Only Directors"}, nil},
+		{"unknown rule", "owner", "/condition/nope/preview", 404, nil, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := libGet(e, tc.role, tc.path)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			body := rec.Body.String()
+			for _, s := range tc.has {
+				if !strings.Contains(body, s) {
+					t.Errorf("body lacks %q: %s", s, body)
+				}
+			}
+			for _, s := range tc.hasNot {
+				if strings.Contains(body, s) {
+					t.Errorf("body has %q: %s", s, body)
+				}
+			}
+		})
+	}
+}
+
+func TestLibrarySearch_RanksPrefixFirstAndCaps(t *testing.T) {
+	l := &library{}
+	for _, n := range []string{"Slowed", "Unslowed", "Slow Hex", "A", "B", "C", "D", "E", "Slowpoke"} {
+		l.rules = append(l.rules, libraryRule{e: glossaryEntry{Name: n}, slug: strings.ToLower(n), cat: "condition"})
+	}
+	got := l.search("slow", "/r")
+	var names []string
+	for _, h := range got {
+		names = append(names, h.Name)
+	}
+	if want := "Slow Hex,Slowed,Slowpoke,Unslowed"; strings.Join(names, ",") != want {
+		t.Errorf("order = %v, want %s", names, want)
+	}
+	for i := 0; i < 10; i++ {
+		l.rules = append(l.rules, libraryRule{e: glossaryEntry{Name: "Slow" + string(rune('a'+i))}, slug: "s" + string(rune('a'+i)), cat: "condition"})
+	}
+	if n := len(l.search("slow", "/r")); n != maxLibraryHits {
+		t.Errorf("hits = %d, want the cap %d", n, maxLibraryHits)
 	}
 }

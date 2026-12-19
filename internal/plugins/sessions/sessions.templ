@@ -180,6 +180,9 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 							data-widget="editor"
 							data-endpoint={ fmt.Sprintf("/campaigns/%s/sessions/%s/recap", cc.Campaign.ID, session.ID) }
 							data-campaign-id={ cc.Campaign.ID }
+							if sys, ok := layouts.GetEnabledSystem(ctx); ok {
+								data-system-id={ sys.Slug }
+							}
 							data-editable="true"
 							data-autosave="5"
 							data-label="Recap"

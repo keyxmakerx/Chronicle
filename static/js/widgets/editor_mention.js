@@ -118,6 +118,8 @@
 
   function MentionPopup(options) {
     this.campaignId = options.campaignId;
+    // The campaign's game system, when it has one: its rules follow the pages.
+    this.systemId = options.systemId || '';
     this.onSelect = options.onSelect;
     this.onClose = options.onClose;
     this.el = null;
@@ -334,16 +336,40 @@
       '/entities/search?q=' +
       encodeURIComponent(query);
 
-    Chronicle.apiFetch(url, { signal: this.abortController.signal })
-      .then(function (res) {
+    var signal = this.abortController.signal;
+    // The rules search is an extra: when it fails or the system has no rules
+    // library, the pages still list.
+    var rulesReq = !this.systemId ? Promise.resolve([]) :
+      Chronicle.apiFetch('/campaigns/' + encodeURIComponent(this.campaignId) + '/systems/' +
+        encodeURIComponent(this.systemId) + '/book/library/find?q=' + encodeURIComponent(query), { signal: signal })
+        .then(function (res) { return res.ok ? res.json() : { results: [] }; })
+        .then(function (d) {
+          return (d.results || []).map(function (r) { r.kind = 'rule'; return r; });
+        })
+        .catch(function (err) {
+          if (err && err.name === 'AbortError') throw err;
+          return [];
+        });
+
+    Promise.all([
+      Chronicle.apiFetch(url, { signal: signal }).then(function (res) {
         if (!res.ok) throw new Error('Search failed: ' + res.status);
         return res.json();
-      })
-      .then(function (data) {
+      }),
+      rulesReq
+    ])
+      .then(function (both) {
+        var data = both[0], rules = both[1];
         self.abortController = null;
-        // Foundry scenes follow the pages, for those who may see them.
+        // The game system's rules follow the pages, then come Foundry scenes
+        // for those who may see them.
         var scenes = Chronicle.FoundryScenes ? Chronicle.FoundryScenes.pickerItems(self.campaignId, query) : [];
-        var results = (data.results || []).concat(scenes);
+        // The page search also lists a rule's own entry among the system's
+        // pages; the rule row stands in for it.
+        var same = {};
+        rules.forEach(function (r) { if (r.same) same[r.same] = true; });
+        var pages = (data.results || []).filter(function (r) { return !same[r.url]; });
+        var results = pages.concat(rules, scenes);
         self.items = results;
         self.selectedIndex = 0;
         self._renderItems(results);
@@ -389,6 +415,10 @@
             'letter-spacing:.08em;text-transform:uppercase;opacity:.7">Foundry scenes</div>';
         }
         html += this._sceneItemHTML(item, i, isDark);
+        continue;
+      }
+      if (item.kind === 'rule') {
+        html += this._rowHTML(i, isDark, Chronicle.escapeHtml(item.name), Chronicle.escapeHtml(item.type_name || ''), '', '');
         continue;
       }
       // A page not everyone can read says so under its name, and so does the
@@ -561,6 +591,10 @@
         insertScene(entity);
         return;
       }
+      if (entity.kind === 'rule') {
+        insertRule(entity);
+        return;
+      }
       if (entity.restricted && options.hostOpen && !entity._warned) {
         entity._warned = true;
         popup._renderItems(popup.items);
@@ -588,6 +622,22 @@
         .insertContent(mentionHTML + '&nbsp;')
         .run();
 
+      spaceAfterPick = editor.state.selection.from;
+      closeMention();
+    }
+
+    /**
+     * Insert a rule as a link to the Rules page, with the rule's own hover
+     * card. It carries no data-mention-id: that attribute names a page, and
+     * every reader's text is checked against the pages they may open, which
+     * would turn a rule into "a hidden page".
+     */
+    function insertRule(rule) {
+      var editor = editorInstance;
+      var html = '<a href="' + Chronicle.escapeAttr(rule.url) + '" data-entity-preview="' + Chronicle.escapeAttr(rule.preview) + '">' +
+        Chronicle.escapeHtml(rule.name) + '</a>';
+      editor.chain().focus().deleteRange({ from: mentionStartPos, to: editor.state.selection.from })
+        .insertContent(html + '&nbsp;').run();
       spaceAfterPick = editor.state.selection.from;
       closeMention();
     }
@@ -649,6 +699,7 @@
         editorInstance = editor;
         popup = new MentionPopup({
           campaignId: options.campaignId,
+          systemId: options.systemId,
           onSelect: insertMention,
           onClose: closeMention,
         });
@@ -867,7 +918,7 @@
         merged.rel = 'noopener noreferrer nofollow';
       }
       // Entity mention links get distinctive styling + non-editable behavior.
-      if (merged['data-mention-id']) {
+      if (merged['data-mention-id'] || merged['data-entity-preview']) {
         merged['class'] = 'entity-link';
         merged['contenteditable'] = 'false';
       }
@@ -888,6 +939,8 @@
    *
    * @param {Object} options
    * @param {string} options.campaignId - Campaign ID for entity search.
+   * @param {string} [options.systemId] - the campaign's game system, whose
+   *   rules the list offers after the pages.
    * @param {boolean} [options.hostOpen] - the text is read by players, so
    *   linking a restricted page asks first.
    * @returns {Object} Extension config with lifecycle hooks.

@@ -2,6 +2,7 @@ package systems
 
 import (
 	"net/http"
+	"net/url"
 
 	"github.com/labstack/echo/v5"
 
@@ -62,4 +63,54 @@ func (h *SystemHandler) BookLibraryEntryAPI(c *echo.Context) error {
 	})
 	c.Response().Header().Set("Cache-Control", "private, no-store")
 	return c.JSON(http.StatusOK, out)
+}
+
+// rulesRoot is the Rules page of the system being read, the address a rule
+// link opens and the base of its preview address.
+func rulesRoot(c *echo.Context) string {
+	return "/campaigns/" + url.PathEscape(c.Param("id")) + "/systems/" + url.PathEscape(c.Param("mod"))
+}
+
+// BookLibraryFindAPI searches the rules by name for the editor's @ picker.
+// It reads the reader's own library, so a player is never offered a rule
+// only Directors can see.
+// GET /campaigns/:id/systems/:mod/book/library/find?q=
+func (h *SystemHandler) BookLibraryFindAPI(c *echo.Context) error {
+	sysDir, manifest, director, err := h.viewerBookTarget(c)
+	if err != nil {
+		return err
+	}
+	l, err := h.libraryFor(c, sysDir, manifest, director)
+	if err != nil {
+		return err
+	}
+	q := c.QueryParam("q")
+	if len(q) > 100 {
+		q = q[:100]
+	}
+	c.Response().Header().Set("Cache-Control", "private, no-store")
+	return c.JSON(http.StatusOK, map[string]any{"results": l.search(q, rulesRoot(c))})
+}
+
+// BookLibraryPreviewAPI is the hover card of one rule, in the page preview's
+// shape.
+// GET /campaigns/:id/systems/:mod/book/library/:cat/:slug/preview
+func (h *SystemHandler) BookLibraryPreviewAPI(c *echo.Context) error {
+	b, sysDir, manifest, director, err := h.viewerBook(c)
+	if err != nil {
+		return err
+	}
+	l, err := h.libraryFor(c, sysDir, manifest, director)
+	if err != nil {
+		return err
+	}
+	i, ok := l.find(c.Param("cat"), c.Param("slug"))
+	if !ok {
+		return apperror.NewNotFound("the library has no such rule")
+	}
+	place := bookPlace(b, l.glossCat, l.rules[i], func() (*indexEntries, error) {
+		return h.readerIndex(c, sysDir, manifest, l.glossCat, director)
+	})
+	c.Response().Header().Set("Cache-Control", "private, no-store")
+	return c.JSON(http.StatusOK, l.preview(i, place))
 }
