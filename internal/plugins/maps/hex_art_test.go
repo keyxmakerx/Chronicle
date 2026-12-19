@@ -19,12 +19,14 @@ func TestPieceCount(t *testing.T) {
 		terrain string
 		want    int
 	}{
-		{TerrainForest, HexPiecesPerTerrain + 4},
+		{TerrainForest, HexPiecesPerTerrain + 5},
 		{TerrainTown, HexPiecesPerTerrain + 4},
 		{TerrainWater, HexPiecesPerTerrain + 4},
 		{TerrainPlains, HexPiecesPerTerrain + 5},
 		{TerrainDesert, HexPiecesPerTerrain + 19},
-		{TerrainCavern, HexPiecesPerTerrain + 4},
+		{TerrainCavern, HexPiecesPerTerrain + 5},
+		{TerrainHills, HexPiecesPerTerrain + 5},
+		{TerrainWaste, HexPiecesPerTerrain + 4},
 		{TerrainDeep, HexPiecesPerTerrain + 3},
 		{TerrainRoad, 0},
 		{"lava", 0},
@@ -77,6 +79,8 @@ func TestPatchCells_Pieces(t *testing.T) {
 		{"one past the last deep piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("deep"), Piece: pieceOf(HexPiecesPerTerrain + 3)}, false, false, nil},
 		{"the fifth extra piece of plains", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("plains"), Piece: pieceOf(HexPiecesPerTerrain + 4)}, true, true, intp(HexPiecesPerTerrain + 4)},
 		{"one past the last plains piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("plains"), Piece: pieceOf(HexPiecesPerTerrain + 5)}, false, false, nil},
+		{"the last desert piece, at the column bound", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("desert"), Piece: pieceOf(HexMaxPieces - 1)}, true, true, intp(HexMaxPieces - 1)},
+		{"one past the column bound", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("desert"), Piece: pieceOf(HexMaxPieces)}, false, false, nil},
 		{"a negative piece", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("forest"), Piece: pieceOf(-1)}, false, false, nil},
 		{"a road has no pieces", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("road"), Piece: pieceOf(0)}, false, false, nil},
 		{"Mix with its terrain", nil, UpdateHexCellInput{Col: 1, Row: 1, Terrain: patchOf("forest"), Piece: patch.Null[int]()}, true, true, nil},

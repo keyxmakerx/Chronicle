@@ -588,8 +588,8 @@ test('every terrain with pieces has twelve Mix pieces plus its hand-picked ones,
   ]);
   // The server's hexExtraPieces.
   const extra = {
-    desert: 19, plains: 5, forest: 4, mountain: 4, hills: 4, swamp: 4, snow: 4, water: 4, town: 4, jungle: 4,
-    farmland: 3, scrub: 3, badlands: 3, waste: 3, volcanic: 4, coast: 4, deep: 3, ice: 3, cavern: 4,
+    desert: 19, plains: 5, forest: 5, mountain: 4, hills: 5, swamp: 4, snow: 4, water: 4, town: 4, jungle: 4,
+    farmland: 3, scrub: 3, badlands: 3, waste: 4, volcanic: 4, coast: 4, deep: 3, ice: 3, cavern: 5,
   };
   for (const t of terrains) {
     const n = 12 + extra[t]; // the server's HexPiecesPerTerrain plus extras

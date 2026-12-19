@@ -158,9 +158,9 @@
   var SUN=(function(){var l=[-.62,-.5,.6],n=Math.hypot(l[0],l[1],l[2]);return [l[0]/n,l[1]/n,l[2]/n]})();
   function sstep(a,b,x){var t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
   var PIECES={
-    forest:['Mixed woods','Pine forest','Oak grove','Birch wood','Autumn wood','Clearing','Old growth','Woodcutter’s camp','Forest stream','Fey wood','Blighted wood','Jungle','Forest shrine','Hunting lodge','Elf village','Forest ruins'],
+    forest:['Mixed woods','Pine forest','Oak grove','Birch wood','Autumn wood','Clearing','Old growth','Woodcutter’s camp','Forest stream','Fey wood','Blighted wood','Jungle','Forest shrine','Hunting lodge','Elf village','Forest ruins','Fey ring'],
     mountain:['Peaks','Great peak','Ridge','Volcano','Snowy massif','Red mesa','Mountain pass','Crags','Mountain lake','Mine','Glacier','Foothills','Mountain monastery','Dwarf gate','Eagle’s eyrie','Mountain fortress'],
-    hills:['Rolling hills','Rocky hills','Terraced farms','Wooded hills','Standing stones','Barrow','Heather moor','Lone knoll','Sheep pasture','Quarry','Watchtower','Cliffs','Hill fort','Ruined keep','Hill village','Windmills'],
+    hills:['Rolling hills','Rocky hills','Terraced farms','Wooded hills','Standing stones','Barrow','Heather moor','Lone knoll','Sheep pasture','Quarry','Watchtower','Cliffs','Hill fort','Ruined keep','Hill village','Windmills','Rune circle'],
     plains:['Meadow','Wildflowers','Farmland','Wheat','Lone tree','Scattered trees','Boulders','Pond','Savanna','Crossroads','Farmstead','Camp','River bend','Stone bridge','Lakeside village','Caravan','Tournament field'],
     swamp:['Fen','Mangroves','Reed bed','Dead marsh','Lily ponds','Peat bog','Cypress swamp','Stilt hut','Sunken ruins','Toadstool mire','Wisp marsh','Island','Witch’s hut','Boardwalk','Bog village','Ferry crossing'],
     desert:['Dunes','Great dunes','Rocky desert','Oasis','Mesas','Salt flat','Cactus field','Canyon','Bones','Pyramid','Ruins','Nomad camp','Dry flats','Dry riverbed','Road and cairn','Mud-brick hamlet','City gate','Caravanserai','Oasis town','Fallen colossus','Rock-cut tomb','Salt mine','Stone arch','Date palm grove','Desert watchtower','Small village','Beacon tower','Wadi','Rock outcrop','Old well','Palm stand'],
@@ -171,12 +171,12 @@
     farmland:['Patchwork fields','Wheat fields','Orchard','Vineyard','Pasture','Rice paddies','Ploughed fields','Mill','Farm village','Barns','Hedgerows','Harvest','Manor house','Lavender fields','Walled garden'],
     scrub:['Dry grass','Thornbrush','Savanna trees','Rocky scrub','Dry riverbed','Waterhole','Termite mounds','Tall grass','Red earth','Herders’ camp','Lone baobab','Burnt scrub','Trading post','Kopjes','Cattle drive'],
     badlands:['Broken ground','Hoodoos','Mesa','Deep canyon','Buttes','Striped hills','Dry gulch','Boulder field','Petrified forest','Cliff dwellings','Bone yard','Bandit hideout','Ghost town','Mine entrance','Canyon bridge'],
-    waste:['Ash plain','Cracked earth','Dead trees','Rubble field','Tar pits','Battlefield','Bone field','Poison pools','Fallen city','Crater','Cursed ground','Scavenger camp','Ruined tower','Burned village','Necropolis'],
+    waste:['Ash plain','Cracked earth','Dead trees','Rubble field','Tar pits','Battlefield','Bone field','Poison pools','Fallen city','Crater','Cursed ground','Scavenger camp','Ruined tower','Burned village','Necropolis','Arcane rift'],
     volcanic:['Lava field','Cinder cones','Lava river','Lava lake','Obsidian spires','Ash dunes','Steam vents','Caldera','Basalt columns','Sulphur springs','Burnt forest','Fire temple','Forge town','Dragon’s lair','Obsidian quarry','Fire giant fort'],
     coast:['Sandy beach','Rocky shore','Dunes','Sea cliffs','Tidal flats','Cove','Palm beach','Lagoon','Fishing village','Lighthouse','Wreck on the sand','River mouth','Smugglers’ cove','Sea fort','Harbour','Shipyard'],
     deep:['Deep water','Swells','Abyss','Maelstrom','Sea serpent','Icebergs','Kraken','Weed sea','Drowned spires','Ghost ship','Storm','Lonely rock','Pirate ship','Sea-beast bones','Sea battle'],
     ice:['Ice sheet','Pack ice','Ice ridges','Blue ice','Ice spires','Crevasses','Meltwater lakes','Ice cliffs','Frozen ship','Ice tower','Hunters’ camp','Giant’s bones','Ice-fishing camp','Mammoth herd','Ice palace'],
-    cavern:['Cave floor','Stalagmites','Mushroom grove','Underground lake','Crystal cave','Chasm','Lava vein','Glowworm cave','Dwarven hall','Underground river','Bone pit','Dark city','Mine tracks','Spider lair','Fungus village','Treasure hoard']};
+    cavern:['Cave floor','Stalagmites','Mushroom grove','Underground lake','Crystal cave','Chasm','Lava vein','Glowworm cave','Dwarven hall','Underground river','Bone pit','Dark city','Mine tracks','Spider lair','Fungus village','Treasure hoard','Crystal heart']};
   /* Mix: a stable piece per hex, so repainting the same hex keeps its look. */
   function pieceOf(t,seed,v){if(v!=null&&v>=0)return v;var h=2166136261;for(var i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619)}return ((h>>>0)%997)%12}
   /* Scene for one piece: ground kind, landforms, water and roads, then objects. Everything is in hex units (centre 0,0, corner distance 1). */
@@ -244,6 +244,9 @@
     function lift(z){O[O.length-1].z=z}
     /* Light that does not depend on the sun (a fire, a glowing crystal): the last object is painted in its own colour. */
     function emit(){O[O.length-1].em=1}
+    /* Magic the overlay animates. mg marks the last object: kind (MAGIC_*), how bright it glows (0-255), when in the cycle it peaks (0-1) and where it shows (0 its top, 1 its whole face, 2 runes cut in its face). aura marks the ground round a point or along a line where motes may drift, fading to its edge, with a glow of str at its heart. */
+    function mg(kind,s,ph,face){var ob=O[O.length-1];ob.mg=[kind,s,ph,face||0];ob.ix=O.length-1;G.magic=1}
+    function aura(p,rad,kind,str,line){(G.aura=G.aura||[]).push({x:p&&p[0],y:p&&p[1],r:rad,k:kind,s:str||0,line:line});G.magic=1}
     /* A camel along angle a: a long body floating on four thin legs, one hump, a neck rising forward to a small head. o: kneel folds the legs under it; load hangs a bundle on each flank; rider sits on the hump. */
     function camel(p,a,s,col,o){o=o||{};var ca=Math.cos(a),sa=Math.sin(a),at=function(u,f){f=f||0;return [p[0]+(ca*u-sa*f)*s,p[1]+(sa*u+ca*f)*s]},dk=[col[0]*.72,col[1]*.72,col[2]*.72],kn=o.kneel?.6:1,q;
       if(!o.kneel)[[-.024,-.009],[-.024,.009],[.021,-.009],[.021,.009]].forEach(function(l){stem(at(l[0],l[1]),.0045*s,.05*s,dk)});
@@ -287,6 +290,14 @@
         [[.42,-.42],[-.12,.4],[.02,-.52]].forEach(function(p){for(var k=0;k<4;k++)boulder([p[0]+(R()-.5)*.14,p[1]+(R()-.5)*.1],.8+R()*.5,pick([[150,144,132],[128,124,116]]))});
         oak([.12,-.36],1.3);oak([-.42,-.36],1.1);
         P(18,.14,.95,function(x,y){return Math.hypot(x,y-.05)>.64}).forEach(function(p){R()<.5?con(p,1):oak(p,1)});P(7,.1,.6,function(x,y){return y>.12}).forEach(function(p){bush(p,1.2,pick(MOSS))})}
+      else if(v===16){G.gb='forest';var FR=[[228,224,206],[238,234,218],[216,214,198]];
+        /* A fey ring: pale toadstools grown in a ring in a dim clearing, moss inside it, old dark trees crowding round, and fireflies drifting over it. The toadstools glow faintly, each on its own slow beat. */
+        P(30,.12,.95,function(x,y){return Math.hypot(x,(y-.04)*1.1)>.56}).forEach(function(p){R()<.55?con(p,1.05,pick([[38,70,50],[46,80,56],[34,62,48]])):oak(p,1.05,pick([[46,84,48],[56,92,50],[40,74,46]]))});
+        P(16,.08,.5,function(x,y){return Math.hypot(x,y-.04)<.46}).forEach(function(p){bush(p,1.3+R()*.5,pick([[62,104,52],[74,116,56],[56,94,50]]))});
+        for(var f16=0;f16<17;f16++){var a16=f16/17*6.283+(R()-.5)*.2,rr16=.3+(R()-.5)*.03,fp=[Math.cos(a16)*rr16,.04+Math.sin(a16)*rr16*.86];var r0=.032+R()*.018;glow(fp,.05,[76,104,78]);cap(fp,r0,r0*1.7+R()*.03,r0*.55,r0*.5,r0*.3,pick(FR),[214,210,192]);mg(MAGIC_FEY,120+R()*70,R())}
+        blk([-.18,.5],.3,.045,.04,.3,[86,70,54]);blk([.44,-.12],.22,.04,.035,-.6,[78,64,50]);
+        P(16,.07,.62).forEach(function(p){glow(p,.01,[214,250,150]);mg(MAGIC_FEY,255,R())});
+        aura([0,.04],.66,MAGIC_FEY,0)}
       else if(v===13){G.gb='meadow';pond([.28,.3],.2,.3);P(24,.13,.93,function(x,y){return Math.hypot(x+.05,y+.02)>.42&&Math.hypot(x-.28,y-.3)>.28}).forEach(function(p){R()<.6?con(p,1.05):oak(p,1)});house([-.12,-.06],.3,.18,.1,.09,.15,[92,72,52],[122,90,58]);blk([.12,-.2],.14,.08,.05,.15,[120,92,62]);glow([.06,.08],.022,[255,170,60]);road([[-.9,.5],[-.4,.25],[-.14,.06]],.06,[140,118,84]);P(4,.07,.25,function(x,y){return y>.05}).forEach(function(p){O.push({k:'o',x:p[0]+.05,y:p[1]+.1,r:.022,b:.03,t:.05,c:[150,108,70]})})}else if(v===0)P(30,.13,.9).forEach(function(p){R()<.58?con(p,1):oak(p,1)});
       else if(v===1)P(40,.11,.92).forEach(function(p){con(p,.9+R()*.3)});
       else if(v===2){P(9,.27,.85).forEach(function(p){oak(p,1.5+R()*.3)});P(5,.1,.9).forEach(function(p){rock(p,.8)})}
@@ -356,6 +367,13 @@
         house([-.08,.24],.2,.13,.08,.06,.3,[120,70,50],[214,200,170]);blk([.1,.22],.1,.08,.05,.3,[140,106,70]);
         field([.38,.45],.42,.3,.35,[[214,180,90],[196,162,76]]);field([-.5,.42],.36,.3,.35,[[176,150,80],[160,134,70]]);field([.05,.68],.4,.26,.35,[[150,160,70],[130,146,60]]);
         P(5,.1,.9,function(x,y){return y>.15&&Math.hypot(x+.08,y-.24)>.15}).forEach(function(p){oak(p,.6)})}
+      else if(v===16){mound(0,.02,.12,.5,.44);var RS16=[[150,148,140],[140,138,132],[160,156,146]];
+        /* A rune circle: a ring of tall standing stones on a low rise, a rune cut in the face of each that kindles in turn round the ring, a flat altar stone in the middle where a soft light rises and falls, and the turf worn bare inside. */
+        road([[0,1],[.04,.6],[0,.36]],.07,[128,118,92]);road([[-.01,.02],[.01,.02]],.56,[134,124,96]);glow([0,.02],.11,[104,130,140]);
+        for(var r16=0;r16<9;r16++){var ra=Math.PI/2+r16/9*6.283,rp=[Math.cos(ra)*.4,.02+Math.sin(ra)*.34],rc16=pick(RS16);house(rp,.1+R()*.02,.055,.2+R()*.07,0,0,rc16,rc16);O[O.length-1].rc=[176,222,255];mg(MAGIC_RUNE,255,r16/9,2)}
+        blk([0,.02],.2,.12,.045,0,[136,134,128]);mg(MAGIC_BREATH,90,0,0);
+        aura([0,.02],.34,MAGIC_BREATH,120);
+        P(10,.14,.95,function(x,y){return Math.hypot(x,(y-.02)*1.15)>.55}).forEach(function(p,i){i%3?rock(p,.9):bush(p,1.2,[86,110,50])})}
       else if(v<=1||v===6){P(4,.38,.62).forEach(function(p){mound(p[0],p[1],.22+R()*.16,.2+R()*.08)});if(v===6)G.gb='heather';P(v===1?10:5,.15,.85).forEach(function(p,i){v===1||i<2?rock(p,v===1?1.3:1):oak(p,.5)})}
       else if(v===2){G.gb='hills';mound(-.25,-.2,.3,.32);mound(.3,.15,.26,.3);G.terrace=1}
       else if(v===3){P(4,.38,.62).forEach(function(p){mound(p[0],p[1],.22+R()*.16,.2+R()*.08)});P(18,.13,.9).forEach(function(p){R()<.5?con(p,.8):oak(p,.8)})}
@@ -848,6 +866,12 @@
         blk([0,0],.26,.26,.16,0,[146,140,132]);O.push({k:'dm',x:0,y:0,r:.11,t:.1,z:.16,c:[96,112,104],wc:[96,112,104]});[[-.12,-.12],[.12,-.12],[-.12,.12],[.12,.12]].forEach(function(q){spire(q,.024,.3,[150,144,136])});blk([0,.13],.06,.02,.1,0,[34,30,32]);
         [[-.4,-.2],[.32,.32],[.2,-.5],[-.3,.5]].forEach(function(p){for(var k=0;k<3;k++)glow([p[0]+(R()-.5)*.08,p[1]+(R()-.5)*.06],.014,[170,255,200])});
         P(4,.2,.95,function(x,y){return !inHex(x,y,.12)}).forEach(function(p){stem(p,.016,.16+R()*.08,[58,52,50])})}
+      else if(v===15){var RF=[[-.9,.3],[-.52,.14],[-.3,.2],[-.04,-.02],[.2,.04],[.46,-.16],[.9,-.32]],GL=[[52,40,70],[64,48,84],[44,34,58]];G.tint=[92,70,112];G.cracked=1;G.rift=RF;G.riftw=.075;
+        /* An arcane rift: a jagged crack torn across dead ground, violet light welling from deep inside it and running along it in slow pulses, motes of it rising into the air; the earth round it is scorched and split, shards of dark glass stand from its lips, and dead trees lean away from it. */
+        aura(null,.26,MAGIC_RIFT,0,RF);
+        P(16,.06,.95,function(x,y){var d=lineD(x,y,RF)[0];return d>.07&&d<.17}).forEach(function(p,i){shard(p,.022+R()*.018,.08+R()*.12,pick(GL));if(i%3===0){shard([p[0]+.02,p[1]+.01],.014,.06+R()*.05,[170,120,236]);emit();mg(MAGIC_RIFT,170,lineD(p[0],p[1],RF)[1]/(RF.length-1),1)}});
+        P(6,.2,.95,function(x,y){return lineD(x,y,RF)[0]>.3}).forEach(function(p){stem(p,.018,.16+R()*.1,pick(WG))});
+        P(10,.1,.95,function(x,y){return lineD(x,y,RF)[0]>.22}).forEach(function(p){blk(p,.05+R()*.05,.04+R()*.04,.02+R()*.04,R()*3,pick([[110,104,100],[96,90,88]]))})}
       else if(v===12){var RT2=[132,126,120];tower([0,-.08],.13,.5,0,null,RT2);blk([.12,-.02],.08,.1,.26,.3,RT2);wall([-.5,.2],[-.1,.12],.05,.12,RT2);wall([.12,.12],[.45,.3],.05,.07,RT2);P(14,.08,.6).forEach(function(p){rock(p,.8,pick([[140,134,126],[124,118,112]]))});P(5,.2,.9).forEach(function(p){stem(p,.02,.16+R()*.1,pick(WG))})}
       else if(v===13){road([[-1,.15],[1,-.1]],.08,[110,100,90]);[[-.45,-.2],[-.12,-.3],[.25,-.28],[-.3,.25],[.1,.3],[.45,.15]].forEach(function(p){var an=R()*.5-.25,hw2=.08,hd2=.06,ca=Math.cos(an),sa=Math.sin(an),cs=[[-hw2,-hd2],[hw2,-hd2],[hw2,hd2],[-hw2,hd2]].map(function(q){return [p[0]+q[0]*ca-q[1]*sa,p[1]+q[0]*sa+q[1]*ca]});for(var e=0;e<4;e++)if(R()<.8)wall(cs[e],cs[(e+1)%4],.018,.04+R()*.05,pick([[44,38,36],[60,52,48],[96,88,82]]));glow(p,.02,[255,120,40]);stem([p[0]+.03,p[1]],.012,.1,[40,34,32])});P(6,.2,.9).forEach(function(p){stem(p,.02,.16+R()*.14,pick(WG))})}else if(v===0){P(5,.3,.6).forEach(function(p){mound(p[0],p[1],.03+R()*.03,.2+R()*.1)});P(4,.3,.85).forEach(function(p){rock(p,.9,[104,98,92])});P(3,.3,.85).forEach(function(p){stem(p,.02,.05+R()*.04,[70,62,56])})}
       else if(v===1)G.cracked=1;
@@ -988,6 +1012,14 @@
         ribs(-.62,.52,5,.06,.05,.09,[226,218,196]);O.push({k:'dm',x:-.3,y:.56,r:.03,t:.035,c:[230,224,206]});blk([-.66,.18],.14,.015,.01,.5,[226,218,196]);blk([.6,.42],.12,.015,.01,-.3,[226,218,196]);
         P(46,.03,GR).forEach(function(p){glow(p,.008,[255,250,214])});
         P(9,.15,.95,function(x,y){return Math.hypot(x,y)>.64}).forEach(function(p){spire(p,.035,.1+R()*.14,pick(CV))})}
+      else if(v===16){G.tint=[60,108,116];var CC=[[110,214,204],[130,226,214],[96,196,196],[150,232,222]];
+        /* A crystal heart: a cluster of great crystals grown from the cave floor, the biggest at its heart, glowing a cold sea-green from within and pulsing slowly, each on its own beat; small crystals and broken shards round them, the floor lit pale by them, and faint motes drifting up. */
+        [[0,0,.3],[.24,.1,.16],[-.24,.08,.16],[.02,.26,.14]].forEach(function(g){glow([g[0],g[1]],g[2],[60,124,122])});
+        shard([0,-.02],.16,.72,CC[1]);mg(MAGIC_CRYSTAL,200,0,1);
+        [[-.18,-.1,.1,.46],[.17,-.12,.095,.42],[.22,.08,.085,.34],[-.22,.1,.08,.3],[.02,.18,.085,.36],[-.07,-.22,.07,.32],[.11,-.26,.06,.26],[-.3,-.04,.05,.2],[.32,-.02,.05,.18]].forEach(function(c,i){shard([c[0],c[1]],c[2],c[3],pick(CC));mg(MAGIC_CRYSTAL,170,i/9,1)});
+        P(16,.06,.6,function(x,y){return Math.hypot(x,y)>.3}).forEach(function(p,i){shard(p,.02+R()*.02,.05+R()*.1,pick(CC));mg(MAGIC_CRYSTAL,130,R(),1)});
+        aura([0,0],.6,MAGIC_CRYSTAL,50);
+        P(12,.15,.95,function(x,y){return Math.hypot(x,y)>.64}).forEach(function(p){spire(p,.035+R()*.02,.1+R()*.16,pick(CV))})}
       else if(v===12){var MT=[[-1,.2],[-.3,.05],[.3,-.05],[1,-.2]];road(MT,.08,[90,80,70]);[[-.4,.1],[.35,-.06]].forEach(function(p){blk(p,.12,.08,.06,-.15,[100,84,64])});for(var k=0;k<5;k++){var x5=-.6+k*.3;stem([x5,-.1],.02,.16,[110,84,56]);stem([x5,.22],.02,.16,[110,84,56]);glow([x5,.05],.012,[255,190,100])}P(8,.15,.9,function(x,y){return Math.abs(y-.05)>.3}).forEach(function(p){spire(p,.035,.1+R()*.12,pick(CV))})}
       else if(v===13){P(14,.14,.88).forEach(function(p){spire(p,.035+R()*.02,.12+R()*.2,pick(CV))});P(18,.08,.75).forEach(function(p){O.push({k:'o',x:p[0],y:p[1],r:.05+R()*.04,b:.01,t:.04+R()*.04,c:[224,222,228]})});O.push({k:'o',x:0,y:0,r:.07,b:.03,t:.08,c:[40,30,40]});P(6,.04,.12).forEach(function(p){glow(p,.008,[255,60,60])})}else if(v===0){P(7,.22,.88).forEach(function(p){spire(p,.04+R()*.02,.08+R()*.1,pick(CV))});P(6,.18,.9).forEach(function(p){rock(p,1,pick(CV))})}
       else if(v===1)P(28,.115,.9).forEach(function(p){spire(p,.03+R()*.03,.12+R()*.32,pick(CV))});
@@ -1013,6 +1045,8 @@
   function pebbles(Xs,Ys,sz,seed,dens,o){var w=worley(Xs/sz,Ys/sz,seed),id=w[1];o[0]=0;if(id<dens){var rad=.2+.27*((id*37.7)%1),e=w[0]/rad;if(e<1){o[0]=Math.sqrt(1-e*e)*rad*sz/30*.4;o[1]=PEB[Math.floor(((id*91.3)%1)*PEB.length)]}}return o[0]}
   /* Which water a tile's water gets, from what the scene flagged. Rough: the scene is rough, stormy or a whirlpool. Deep: open sea (water and deep terrain) and any lake of radius .45 or more, such as the lakeside village's or the underground lake. Clear, with a sandy bed showing through: everything shallower, the shallows and reefs, coasts and lagoons, rivers, small ponds and paddies. Swamp water is murky and keeps its still look (-1). 0 deep, 1 rough, 2 clear. */
   var WATER_DEEP=0,WATER_ROUGH=1,WATER_CLEAR=2,LAKE_R=.45;
+  /* The overlay also carries magic: info codes 0-5 are water (a look, plus 3 on a cut side), 6 and up a kind of magic. Fey light with fireflies, runes lit in turn round a ring, a slow breathing glow, a rift's pulse and rising motes, a crystal's slow pulse. Codes are INFO_STEP apart in the info's blue. */
+  var MAGIC_FEY=0,MAGIC_RUNE=1,MAGIC_BREATH=2,MAGIC_RIFT=3,MAGIC_CRYSTAL=4,MAGIC_CODE=6,INFO_STEP=23;
   function waterLook(t,G){
     if(G.gb==='swamp'||G.gb==='swampwater'||G.gb==='peat')return -1;
     if(G.rough||G.storm||G.whirl)return WATER_ROUGH;
@@ -1098,7 +1132,7 @@
       o[0]=hh;o[1]=c;o[2]=mt;o[3]=gw}
     var gnd=[0,null,0,null];
     /* Height, top colour, wall colour and material of the whole surface at a point. */
-    function surf(p,q,X,Y,o){var Xs=X*sc,Ys=Y*sc,i,d;o[4]=o[7]=0;ground(p,q,X,Y,gnd);var hh=gnd[0],c=gnd[1],mt=gnd[2],wc=gnd[3];
+    function surf(p,q,X,Y,o){var Xs=X*sc,Ys=Y*sc,i,d;o[4]=o[7]=o[8]=0;ground(p,q,X,Y,gnd);var hh=gnd[0],c=gnd[1],mt=gnd[2],wc=gnd[3];
       if(G.island||G.port){var land=G.island?Math.hypot(p-G.island.x,q-G.island.y)<G.island.r*(1+.25*(vnoise(Xs/3,Ys/3,41)-.5)):q<.12+(vnoise(Xs/4,0,42)-.5)*.08;
         if(land){var n2=fbm(Xs/12,Ys/12,4,61),tf2=hsh(Math.floor(X*Q),Math.floor(Y*Q),3);hh=.03+n2*.02;c=G.port?lerpC(grassC(Xs,Ys,tf2,n2),[150,132,100],.6):grassC(Xs,Ys,tf2,n2);mt=0}
         else{hh=G.port?.0:G.wl;mt=3;c=G.wcol.slice()}}
@@ -1106,6 +1140,10 @@
       if(G.cliff&&q>-.1){var cf=sstep(.12,-.06,q+(vnoise(Xs/3,0,43)-.5)*.1);hh=.03+(hh-.03)*cf;if(cf<.98&&cf>.02)wc=G.cliffc||[132,124,112]}
       if(G.pit){d=Math.hypot(p-G.pit.x,q-G.pit.y)/G.pit.r+(vnoise(Xs/3,Ys/3,118)-.5)*.12;if(d<1){hh-=G.pit.d*(1-d*d);c=lerpC(G.pit.c,c||G.pit.c,d*d*.5);if(mt===11||mt===10)mt=0}else if(d<1.3)hh+=G.pit.d*.22*(1-(d-1)/.3)}
       if(G.chasm){var chw=G.chw||.1;d=lineD(p,q,G.chasm)[0]+(vnoise(Xs/3,Ys/3,117)-.5)*.07;if(d<chw){hh=-.34;c=[12,10,18];mt=6}else if(d<chw+.04)wc=[40,36,48]}
+      /* A rift: a jagged crack that glows from inside, hottest at its heart, with the ground round it stained and scorched. Its light runs along it, so each point carries how far along the crack it lies. */
+      if(G.rift){var rl0=lineD(p,q,G.rift),ral=rl0[1]/(G.rift.length-1),rjw=G.riftw*(.35+.9*vnoise(ral*7,0,152))*sstep(0,.12,Math.min(ral,1-ral)+.02),rd0=rl0[0]+(vnoise(Xs/1.4,Ys/1.4,151)-.5)*.045;
+        if(rd0<rjw){var rcf=sstep(rjw,rjw*.2,rd0);hh=.006;mt=6;c=lerpC([120,52,196],[240,206,255],rcf*rcf);o[8]=MAGIC_RIFT+1;o[9]=140+115*rcf;o[10]=ral;o[11]=0;o[12]=255}
+        else if(rd0<rjw+.07){var rsc=sstep(rjw+.07,rjw,rd0);hh-=.004*rsc;c=lerpC(c,[44,30,52],rsc*.7)}}
       if(G.terrace&&hh>.06){var st=.055;hh=Math.floor(hh/st)*st+.01;var band=Math.floor(hh/st);c=band%2?[150,160,70]:[118,140,60]}
       if(G.quarry){d=Math.hypot(p-G.quarry.x,q-G.quarry.y);if(d<G.quarry.r){hh=Math.min(hh,-.02+d*.1);c=[160,156,146];mt=2;wc=[150,146,136]}}
       if(G.canyon){var cl=lineD(p,q,[[-1,-.3],[-.3,.05],[.3,-.1],[1,.25]])[0]+(vnoise(Xs/4,Ys/4,44)-.5)*.05;if(cl>.2){hh=.2+fbm(Xs/8,Ys/8,3,45)*.02;wc=[176,100,64]}else if(cl>.07){hh=.02+(cl-.07)/.13*.18;wc=[176,100,64];c=[190,120,76]}else{hh=.012;mt=3;c=[70,110,120]}}
@@ -1180,13 +1218,19 @@
         else if(ob.k==='tn'){th=ob.t*(1-u);om=8}
         else if(ob.k==='py'){var mx=Math.max(Math.abs(dx),Math.abs(dy))/(ob.w/2);if(mx<1){th=ob.t*(1-mx);om=8}}
         else if(ob.k==='m'){th=ob.t*(.72+.28*Math.sqrt(1-u*u));om=8;if(worley(dx/ob.r*3,dy/ob.r*3,54)[0]<.18)oc=[240,236,226]}
-        else if(ob.k==='g'){c=ob.c;mt=6;if(ob.lava)c=LAVA;continue}
+        else if(ob.k==='g'){c=ob.c;mt=6;if(ob.lava)c=LAVA;if(G.magic){if(ob.mg){o[8]=ob.mg[0]+1;o[9]=ob.mg[1];o[10]=ob.mg[2];o[11]=ob.ix+1;o[12]=255}else o[8]=0}continue}
         if(ob.k==='py')th=Math.floor(th/.035)*.035;th+=g0;
-        if(th>hh){o[4]=f0;o[5]=f1;o[6]=f3===9?hh:f2;o[7]=f3;hh=th;mt=om;var vv=vnoise(X*Q*.35+ob.x*30,Y*Q*.35,7)*.6+vnoise(X*Q*1.2,Y*Q*1.2,17)*.4;c=om===8||om===13?[oc[0]*(.94+vv*.12),oc[1]*(.94+vv*.12),oc[2]*(.94+vv*.12)]:[oc[0]*(.88+vv*.24),oc[1]*(.88+vv*.24),oc[2]*(.88+vv*.24)];wc=ob.wc||null;if(G.snowy&&(om===1||(om===8&&ob.rf)))mt=5;if(ob.em)mt=6}}
+        if(th>hh){o[4]=f0;o[5]=f1;o[6]=f3===9?hh:f2;o[7]=f3;hh=th;mt=om;var vv=vnoise(X*Q*.35+ob.x*30,Y*Q*.35,7)*.6+vnoise(X*Q*1.2,Y*Q*1.2,17)*.4;c=om===8||om===13?[oc[0]*(.94+vv*.12),oc[1]*(.94+vv*.12),oc[2]*(.94+vv*.12)]:[oc[0]*(.88+vv*.24),oc[1]*(.88+vv*.24),oc[2]*(.88+vv*.24)];wc=ob.wc||null;if(G.snowy&&(om===1||(om===8&&ob.rf)))mt=5;if(ob.em)mt=6;
+          if(G.magic){if(ob.mg){o[8]=ob.mg[0]+1;o[9]=ob.mg[1];o[10]=ob.mg[2];o[11]=ob.ix+1;o[12]=255}else o[8]=0}}}
+      /* Where nothing magic is on top, an aura still lets motes drift over the ground, fading to its edge. */
+      if(G.aura&&!o[8])for(i=0;i<G.aura.length;i++){var au=G.aura[i],ad=(au.line?lineD(p,q,au.line)[0]:Math.hypot(p-au.x,q-au.y))/au.r;if(ad<1){var af=sstep(1,.3,ad);o[8]=au.k+1;o[9]=au.s*af;o[10]=0;o[11]=0;o[12]=255*af;break}}
       o[0]=hh;o[1]=c;o[2]=mt;o[3]=wc}
-    var o=[0,null,0,null,0,0,0,0],maxH=0,j=0,i=0;
+    var o=[0,null,0,null,0,0,0,0,0,0,0,0,0],maxH=0,j=0,i=0;
+    /* Magic the overlay may animate, per cell: its kind plus one, glow, phase, the object it belongs to plus one, and how strongly it shows. */
+    var MGK=G.magic?new Uint8Array(N):null,MGS=MGK&&new Uint8ClampedArray(N),MGP=MGK&&new Uint8ClampedArray(N),MGA=MGK&&new Uint8ClampedArray(N),MGO=MGK&&new Uint16Array(N),MANY=0;
     function sample(until){for(var n=0;j<gh;j++){if(n++&&performance.now()>until)return false;for(i=0;i<gw;i++){var X=gx0+i/Q,Y=gy0+j/Q,p=(X-cx)/r,q=(Y-cy)/r,ii=j*gw+i,ap=Math.abs(p);if(ap>.8661||Math.abs(q)+ap*.57735>1.001)continue;
-      IN[ii]=1;surf(p,q,X,Y,o);HP[ii]=o[0]*k;BC[ii*3]=o[1][0];BC[ii*3+1]=o[1][1];BC[ii*3+2]=o[1][2];MT[ii]=o[2];if(o[4]||o[7]){FT[ii*4]=o[4];FT[ii*4+1]=o[5];FT[ii*4+2]=o[6];FT[ii*4+3]=o[7]}if(o[3]){WC[ii*3]=o[3][0];WC[ii*3+1]=o[3][1];WC[ii*3+2]=o[3][2]}else WC[ii*3]=-1;if(HP[ii]>maxH)maxH=HP[ii]}}return true}
+      IN[ii]=1;surf(p,q,X,Y,o);HP[ii]=o[0]*k;BC[ii*3]=o[1][0];BC[ii*3+1]=o[1][1];BC[ii*3+2]=o[1][2];MT[ii]=o[2];if(o[4]||o[7]){FT[ii*4]=o[4];FT[ii*4+1]=o[5];FT[ii*4+2]=o[6];FT[ii*4+3]=o[7]}if(o[3]){WC[ii*3]=o[3][0];WC[ii*3+1]=o[3][1];WC[ii*3+2]=o[3][2]}else WC[ii*3]=-1;if(HP[ii]>maxH)maxH=HP[ii];
+      if(MGK&&o[8]){MGK[ii]=o[8];MGS[ii]=o[9];MGP[ii]=o[10]*255;MGA[ii]=o[12];MGO[ii]=o[11];MANY=1}}}return true}
     function hAt(i,j){i=Math.max(0,Math.min(gw-1,i));j=Math.max(0,Math.min(gh-1,j));var ii=j*gw+i;return IN[ii]?HP[ii]:-1}
     /* Ambient occlusion from a summed-area table: a point lower than its surroundings gets less sky. */
     var SA=new Float64Array((gw+1)*(gh+1)),SC=new Float64Array((gw+1)*(gh+1));
@@ -1270,9 +1314,14 @@
     /* A canopy or cloth that hangs clear of the ground marks its pixels as taken, so what is drawn behind it afterwards fills in around it, not over it. */
     var hang=null;
     function put(px,py,r0,g0,b0){var a=(py*w+px)*4;if(hang&&hang[a>>2])return;D[a]=r0;D[a+1]=g0;D[a+2]=b0;D[a+3]=255;if(WI)WI[a+3]=0}
-    /* The water info rides with the picture: red is the light, green the shallowness, blue the look (a cut side adds 3), alpha says water is here. */
-    var WI=WANY?new Uint8ClampedArray(w*h*4):null;
-    function putW(px,py,r0,g0,k){var a=(py*w+px)*4;if(hang&&hang[a>>2])return;WI[a]=r0;WI[a+1]=g0;WI[a+2]=k*51;WI[a+3]=255}
+    /* The water info rides with the picture: red is the light, green the shallowness, blue the look (a cut side adds 3), alpha says water is here. Magic rides in the same info: red its glow, green its phase, blue its kind, alpha how strongly it shows. */
+    var WI=WANY||MANY?new Uint8ClampedArray(w*h*4):null;
+    function putW(px,py,r0,g0,k){var a=(py*w+px)*4;if(hang&&hang[a>>2])return;WI[a]=r0;WI[a+1]=g0;WI[a+2]=k*INFO_STEP;WI[a+3]=255}
+    function putM(px,py,id,s0){var a=(py*w+px)*4;if(hang&&hang[a>>2])return;WI[a]=s0;WI[a+1]=MGP[id];WI[a+2]=(MAGIC_CODE+MGK[id]-1)*INFO_STEP;WI[a+3]=MGA[id]}
+    /* A rune cut in a stone's face: a stave and two strokes from a small set, chosen by the stone. Returns how far a point is from the nearest stroke, in pixels, so the cut is about a pixel wide at any size. du is pixels from the face's middle, fu the face's half width, dz pixels up from the stone's foot, hz its height in pixels. */
+    var RUNE=[[1,0,1,2],[1,2,2,1],[1,2,0,1],[1,1,2,0],[1,1,0,0],[1,0,2,1],[1,1,2,2],[0,2,2,0]];
+    function rune(du,fu,dz,hz,sd){var gw2=fu*.5,gh2=hz*.26,z0=hz*.3,a=Math.floor(sd*7)%7+1,b=(a+1+Math.floor(sd*29)%6)%7+1,best=9;if(Math.abs(du)>gw2*2.2||dz<z0-gh2||dz>z0+gh2*3)return 9;
+      [RUNE[0],RUNE[a],RUNE[b]].forEach(function(g){var e=segD(du,dz,(g[0]-1)*gw2,z0+g[1]*gh2,(g[2]-1)*gw2,z0+g[3]*gh2)[0];if(e<best)best=e});return best}
     for(i=0;i<gw;i++){var px=i+offx;if(px<0||px>=w)continue;var jf=-1;for(j=gh-1;j>=0;j--)if(IN[j*gw+i]){jf=j;break}if(jf<0)continue;
       var left=(gx0+i/Q)<cx,side=T&&!(left?nb.bl:nb.br),yb=Math.min(h,Math.floor(offy+jf+1+(side?Tp:0))),first=true,under=-1;
       for(j=jf;j>=0;j--){var id3=j*gw+i;if(!IN[id3])break;var top=Math.floor(offy+j-HP[id3]);if(top<0)top=0;if(top>=yb)continue;
@@ -1285,23 +1334,27 @@
               else if(gnd3&&yy-tq<tfc&&!wat&&MT[id3]===0){sr=COL[id3*3]*.5;sg2Fb=COL[id3*3+1]*.56;sb3=COL[id3*3+2]*.46}
               else{var top0=dl<.2?.6:dl<.27?.76:1,bedd=Math.floor(dl*5.2+vnoise(px/(Q*3),0,85)*.9),bdv=.9+.2*hsh(bedd,11,86),deepFb=1-Math.min(.3,dd2*.1);sr=SOIL[0]*top0*bdv*deepFb*snFb;sg2Fb=SOIL[1]*top0*bdv*deepFb*snFb;sb3=SOIL[2]*top0*bdv*deepFb*snFb*(top0<1?.9:1);
                 var stw2=worley(px/(Q*.5),yy/(Q*.36),87);if(dl>.3&&stw2[0]<.2&&hsh(Math.floor(px/(Q*.5)),Math.floor(yy/(Q*.36)),88)>.72){var sl2=1.25-stw2[0]*1.6;sr=(SOIL[0]*.5+70)*sl2;sg2Fb=(SOIL[1]*.5+68)*sl2;sb3=(SOIL[2]*.5+66)*sl2}}
-              put(px,yy,sr*f_r,sg2Fb*f_g,sb3*f_b);if(WI&&wat&&dl<.32&&WOK[id3])putW(px,yy,0,Math.max(0,Math.min(255,dl/.32*255)),wlook+3)}
+              put(px,yy,sr*f_r,sg2Fb*f_g,sb3*f_b);if(WI&&wat&&dl<.32&&WOK&&WOK[id3])putW(px,yy,0,Math.max(0,Math.min(255,dl/.32*255)),wlook+3)}
             if(gnd3)yb=tq}}
         first=false;
         var mt3=MT[id3],f0=FT[id3*4],f1=FT[id3*4+1],f2=FT[id3*4+2],f3=FT[id3*4+3];
         /* A palm crown or a shade cloth: only its own thickness is painted, then the ground beneath it, in the colour of the ground last drawn in this column, sunlit or dimmed where the crown itself stands between it and the sun, so what stands behind shows underneath. */
         if(f3===9){var ub=Math.min(yb,Math.max(top+1,Math.floor(offy+j-f1*k))),gy2=Math.max(ub,Math.floor(offy+j-f2*k)),us=under<0?id3:under;if(!hang)hang=new Uint8Array(w*h);
-          for(var y5=top;y5<ub;y5++){var sh=y5===top?1:f0===3?.92-.22*(y5-top)/Math.max(1,ub-top):.6;put(px,y5,COL[id3*3]*sh,COL[id3*3+1]*sh,COL[id3*3+2]*sh);hang[y5*w+px]=1}
+          for(var y5=top;y5<ub;y5++){var sh=y5===top?1:f0===3?.92-.22*(y5-top)/Math.max(1,ub-top):.6;put(px,y5,COL[id3*3]*sh,COL[id3*3+1]*sh,COL[id3*3+2]*sh);if(MGK&&MGK[id3])putM(px,y5,id3,MGS[id3]);hang[y5*w+px]=1}
           if(f0===1){for(y5=ub;y5<yb;y5++){var tk=.55+.25*hsh(px,y5>>1,31);put(px,y5,86*tk,62*tk,42*tk)}yb=ub;continue}
           if(f0===2){var us2=under<0?id3:under;for(y5=gy2;y5<yb;y5++){var un2=.93+.1*hsh(px,y5,23);put(px,y5,BC[us2*3]*.34*un2,BC[us2*3+1]*.38*un2,BC[us2*3+2]*.5*un2)}yb=Math.min(yb,gy2);continue}
           if(gy2<yb){var hu=(f1-f2)*k/sdz,ui=Math.round(i+sdx*hu),uj=Math.round(j+sdy*hu),dim=ui>=0&&uj>=0&&ui<gw&&uj<gh&&FT[(uj*gw+ui)*4+3]===9;
             for(y5=gy2;y5<yb;y5++){var un=.93+.1*hsh(px,y5,23);if(dim)put(px,y5,BC[us*3]*.42*un,BC[us*3+1]*.45*un,BC[us*3+2]*.54*un);else put(px,y5,BC[us*3]*.98*un,BC[us*3+1]*.97*un,BC[us*3+2]*.94*un)}yb=gy2}continue}
         if(mt3!==8&&mt3!==13&&mt3!==1)under=id3;
         put(px,top,COL[id3*3],COL[id3*3+1],COL[id3*3+2]);
-        if(WI&&mt3===3&&WOK[id3])putW(px,top,WSHD[id3],WSLB[id3],wlook);
-        if(mt3===6){for(var y4=top+1;y4<yb;y4++)put(px,y4,COL[id3*3]*.8,COL[id3*3+1]*.8,COL[id3*3+2]*.8)}
+        if(WI&&mt3===3&&WOK&&WOK[id3])putW(px,top,WSHD[id3],WSLB[id3],wlook);
+        /* A magic object's top glows, and its face too where it asks (mf 1); a stone with runes (mf 2) glows only in them. */
+        var mo=MGK&&MGO[id3]?G.obs[MGO[id3]-1]:null,mf=mo?mo.mg[3]:0;
+        if(MGK&&MGK[id3]&&mf!==2&&!(WI&&mt3===3&&WOK&&WOK[id3]))putM(px,top,id3,MGS[id3]);
+        if(mt3===6){for(var y4=top+1;y4<yb;y4++){put(px,y4,COL[id3*3]*.8,COL[id3*3+1]*.8,COL[id3*3+2]*.8);if(mf===1)putM(px,y4,id3,MGS[id3])}}
         else if(yb-top>Q*.9){/* A wall facing the viewer: the sun is behind, so it gets sky light plus whatever side light its left or right lean catches. Buildings get lit windows' worth of variation from their plaster colour. */
           var b0=WC[id3*3],b1=WC[id3*3+1],b2=WC[id3*3+2],wd=Math.max(0,WX[id3]*SUN[0]*1.1+.08)*LA[id3],span=yb-top,base=offy+j,mudw=mt3===13,bld=mt3===8||mudw;
+          if(mf===2){var mfu=(mo.w?Math.abs(mo.ca)*mo.w+Math.abs(mo.sa)*mo.d:mo.r*2)/2*k,mdu=px-(cx+mo.x*r-ox)*Q,mz0=HP[id3]/k-mo.t}
           for(var y2=top+1;y2<yb;y2++){var fr=(y2-top)/span,zz=(base-y2)/k,lw=bld?(.62*AA[id3]*(1-.3*fr)+wd*.8):(.44*AA[id3]*(1-.5*fr*fr)+wd*(1-.4*fr)),r1=b0,g1=b1,bl1=b2;
             if(mt3===5&&((zz*28)%1)<.35){r1=232;g1=238;bl1=246}
             if(bld&&y2===top+1){r1*=.6;g1*=.6;bl1*=.6}
@@ -1310,11 +1363,13 @@
             if(mudw){var cs=(((zz*84)%1)<.24?.9:1)*(.93+.1*hsh(px,y2,21))*(fr>.85?.9:1);lw=lw*1.1+.07;r1*=cs*1.05;g1*=cs;bl1*=cs*.88}
             if(f0&&zz<f0){var dsh=.5+.5*(1-zz/f0);r1=58*dsh;g1=40*dsh;bl1=28*dsh;lw=1}
             else if(f3&&zz>f1&&zz<f2){if(f3===1){r1*=.34;g1*=.32;bl1*=.3}else{var bc=BAN[f3];r1=bc[0];g1=bc[1];bl1=bc[2];lw=Math.max(lw,.78)*(.9+.1*hsh(px>>1,y2,22))}}
+            /* A rune is lit in the picture, and the overlay may kindle it and the stone just round it. */
+            if(mf===2){var rd=rune(mdu,mfu,(zz-mz0)*k,mo.t*k,mo.mg[2]*7.31%1),rg=sstep(1.05,.3,rd),rh=sstep(Q*1.6,0,rd)*.4;if(rg>0){var rc=mo.rc||[150,200,255];put(px,y2,r1*lw*(1-rg)+rc[0]*rg,g1*lw*(1-rg)+rc[1]*rg,bl1*lw*1.12*(1-rg)+rc[2]*rg);putM(px,y2,id3,255*Math.max(rg,rh));continue}}
             if(mt3===8&&lw<1&&!(f3&&zz>f1&&zz<f2)){/* A house wall sits in the shadow of its eave, stands on a darker stone foot, is stained by rain, and is warm where the sun rakes it and blue where only the sky reaches. */
               var wk=wd>.3?.5:wd>.1?.24:0,ws=.56*(1-.3*fr),pl=(.92+.12*hsh(px>>1,y2>>1,81))*(1-.14*sstep(.5,.8,vnoise(px/(Q*.5),y2/(Q*2.2),82))),ev=y2-top<Math.max(2,Q*.35)?.62:1,ft=fr>.8?.66:1;r1*=pl*ev*ft;g1*=pl*ev*ft;bl1*=pl*ev*(ft<1?.72:1);
-              put(px,y2,r1*(ws*.78+wk*1.36),g1*(ws*.92+wk*1.06),bl1*(ws*1.2+wk*.7));continue}
-            put(px,y2,r1*lw*.95,g1*lw,bl1*lw*1.12)}}
-        else for(var y3=top+1;y3<yb;y3++)put(px,y3,COL[id3*3]*.92,COL[id3*3+1]*.92,COL[id3*3+2]*.92);
+              put(px,y2,r1*(ws*.78+wk*1.36),g1*(ws*.92+wk*1.06),bl1*(ws*1.2+wk*.7));if(mf===1)putM(px,y2,id3,MGS[id3]);else if(mf===2&&rh>0)putM(px,y2,id3,255*rh);continue}
+            put(px,y2,r1*lw*.95,g1*lw,bl1*lw*1.12);if(mf===1)putM(px,y2,id3,MGS[id3]);else if(mf===2&&rh>0)putM(px,y2,id3,255*rh)}}
+        else for(var y3=top+1;y3<yb;y3++){put(px,y3,COL[id3*3]*.92,COL[id3*3+1]*.92,COL[id3*3+2]*.92);if(mf===1)putM(px,y3,id3,MGS[id3])}
         yb=top}}
     x.putImageData(img,0,0);
     (G.steams||(G.steam?[[0,.05,.5]]:[])).forEach(function(sv){var sx2=(cx+sv[0]*r-ox)*Q,sy2=(cy+sv[1]*r-oy)*Q,sg=x.createRadialGradient(sx2,sy2,0,sx2,sy2,r*sv[2]*Q);sg.addColorStop(0,'rgba(255,255,255,.45)');sg.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=sg;x.fillRect(0,0,w,h)});
@@ -1335,9 +1390,9 @@
   function iso3Model(t,v,RQ){var job=iso3ModelJob(t,v,RQ);job.step(Infinity);return job.make}
   function iso3(t,v,nb,RQ){return iso3Model(t,v,RQ)(nb)}
   /* Folders keep a long piece list scannable; each shows its first piece as the cover. */
-  var PFOLD={forest:[['Woods',[0,1,2,3,4,11]],['Clearings & water',[5,8]],['Old & strange',[6,9,10,12,15]],['Camps & lodges',[7,13]],['Villages',[14]]],
+  var PFOLD={forest:[['Woods',[0,1,2,3,4,11]],['Clearings & water',[5,8]],['Old & strange',[6,9,10,12,15,16]],['Camps & lodges',[7,13]],['Villages',[14]]],
     mountain:[['Peaks',[0,1,2,7,11,14]],['Snow & ice',[4,10]],['Fire & stone',[3,5]],['Passes & places',[6,8,9,12,13,15]]],
-    hills:[['Grassy',[0,7,3,6]],['Rocky',[1,9,11]],['Farms & herds',[2,8,15]],['Old places',[4,5,10,12,13]],['Villages',[14]]],
+    hills:[['Grassy',[0,7,3,6]],['Rocky',[1,9,11]],['Farms & herds',[2,8,15]],['Old places',[4,5,10,12,13,16]],['Villages',[14]]],
     plains:[['Grass',[0,1,4,5,6]],['Farms',[2,3,10]],['Water & dry',[7,8,12]],['Roads & camps',[9,11,13,15,16]],['Settlements',[14]]],
     swamp:[['Wetlands',[0,2,4,5]],['Trees',[1,3,6]],['Strange',[9,10]],['Places',[7,8,11,12,13,14,15]]],
     desert:[['Sand',[0,1,6]],['Rock & dry ground',[2,4,5,7,12,13,22,27,28]],['Oasis',[3,23,30]],['Places',[8,11,21,26,29]],['Ruins & tombs',[9,10,19,20,24]],['Roads & towns',[14,15,16,17,18,25]]],
@@ -1348,12 +1403,12 @@
     farmland:[['Fields',[0,1,6,11,13]],['Orchards & hedges',[2,3,10,14]],['Herds & water',[4,5]],['Farms',[7,8,9,12]]],
     scrub:[['Grass',[0,7,8]],['Bush & trees',[1,2,10]],['Rock & dust',[3,4,6,11,13]],['Water & camps',[5,9,12,14]]],
     badlands:[['Rock',[0,1,7]],['Mesas & canyons',[2,3,4,5,14]],['Dry & dead',[6,8,10]],['Places',[9,11,12,13]]],
-    waste:[['Barren',[0,1,2]],['Ruin',[3,5,8,12,13,14]],['Pits & pools',[4,7,9]],['Strange',[6,10,11]]],
+    waste:[['Barren',[0,1,2]],['Ruin',[3,5,8,12,13,14]],['Pits & pools',[4,7,9]],['Strange',[6,10,11,15]]],
     volcanic:[['Lava',[0,2,3,7]],['Cones & stone',[1,4,8]],['Ash & steam',[5,6,9,10]],['Places',[11,12,14]],['Ruins & lairs',[13,15]]],
     coast:[['Beaches',[0,2,6]],['Rock & cliffs',[1,3]],['Bays & flats',[4,5,7,11,12]],['Places',[8,9,10,13,14,15]]],
     deep:[['Open sea',[0,1,2,10]],['Hazards',[3,5,7]],['Creatures',[4,6,13]],['Wrecks & ruins',[8,9,11,12,14]]],
     ice:[['Ice',[0,1,3]],['Broken ice',[2,4,5,7]],['Meltwater',[6]],['Places',[8,9,10,11,12,13,14]]],
-    cavern:[['Stone',[0,1,5]],['Glow',[2,4,7]],['Water & fire',[3,6,9]],['Places',[8,10,11,12,14]],['Ruins & lairs',[13,15]]]};
+    cavern:[['Stone',[0,1,5]],['Glow',[2,4,7,16]],['Water & fire',[3,6,9]],['Places',[8,10,11,12,14]],['Ruins & lairs',[13,15]]]};
 
   // ---- What the viewer needs around the drawing ----
 
@@ -1435,9 +1490,10 @@
       var e=(Math.sqrt(f2)-Math.sqrt(f1))/(N/G);v=Math.round(Math.max(0,1-e/.13)*255);TX[k]=TX[k+1]=TX[k+2]=v;TX[k+3]=255}
     waterTex={nz:NZ,tx:TX};return waterTex}
 
-  // The water shader. It reads the water info (red the light, green how
-  // shallow, blue the look, alpha where water is), writes only water pixels,
-  // premultiplied, and lets the land underneath show elsewhere. Patterns run
+  // The water shader, which also draws magic. It reads the water info (red
+  // the light, green how shallow, blue the look, alpha where water is),
+  // writes only water and magic pixels, premultiplied, and lets the land
+  // underneath show elsewhere. Magic is light laid over the art. Patterns run
   // in ground coordinates, anchored to the map by uO and uK, so they hold
   // still when the map is dragged. The three looks are deep (open sea),
   // rough (a choppy sea with foam) and clear (shallows over a sandy bed).
@@ -1478,14 +1534,34 @@
     ' float s2=ra*.6+rb*.4;c+=vec3(90.,110.,120.)*smoothstep(.75,1.,s2)*(.12+.25*dp);',
     ' c+=vec3(220.,225.,215.)*smoothstep(.55,.6,N(vec2(u*9.-t*3.,v*9.+t*2.))*N(vec2(u*6.4+t*2.4+70.,v*6.4)))*smoothstep(.6,1.,s2);',
     ' float lap=.93+.03*sin(t*1.1+v*.03),fm=smoothstep(.02,0.,abs(sl-lap))*smoothstep(.35,.6,N(vec2(u*1.2,v*1.2-t*.3)))*.8;return mix(c,vec3(238.,242.,236.),fm);}',
+    // Magic. HM is a cheap per-cell random number from the noise texture.
+    'float HM(vec2 c,float s){return fract(texture2D(uN,(mod(c*vec2(37.,17.)+vec2(s*11.,s*5.),128.)+.5)/128.).r*97.31);}',
+    // Fireflies: one in some cells of a coarse grid, wandering slowly round its home and blinking on its own beat.
+    'float fly(vec2 q,float t){float o=0.;vec2 c0=floor(q/30.);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=c0+vec2(float(i),float(j));float h=HM(c,1.);if(h>.55)continue;',
+    ' float h2=HM(c,2.),h3=HM(c,3.),h4=HM(c,4.);vec2 p=(c+.5+vec2(sin(t*(.35+h2*.3)+h3*6.28),cos(t*(.28+h4*.3)+h2*6.28))*.42)*30.;',
+    ' float bl=smoothstep(.35,1.,sin(t*(.8+h3*.9)+h4*6.28));float d=length(q-p);o+=bl*(exp(-d*d/9.)+.3*exp(-d*d/90.));}return o;}',
+    // Motes: a field that rises steadily, each mote swaying a little and fading in and out over its life.
+    'float rise(vec2 q,float t,float sp,float dn){float o=0.;vec2 r=q+vec2(0.,t*sp);vec2 c0=floor(r/22.);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=c0+vec2(float(i),float(j));float h=HM(c,5.);if(h>dn)continue;',
+    ' float h2=HM(c,6.),h3=HM(c,7.);vec2 p=(c+vec2(.2+.6*h2,.2+.6*h3))*22.+vec2(sin(t*1.1+h2*6.28)*3.,0.);float lf=sin(fract(t*.18+h3)*3.1416);float d=length(r-p);o+=lf*(exp(-d*d/5.)+.22*exp(-d*d/45.));}return o;}',
+    // The light each kind gives: a colour, the glow of the marked surface as it pulses, and motes round it. a fades the aura to its edge.
+    'vec4 magic(float k,float s,float ph,float a,vec2 q,float t){vec3 col;float g=0.,m=0.,gk=.55;',
+    ' if(k<.5){col=vec3(.82,1.,.52);g=s*(.3+.7*(.5+.5*sin(t*.9+ph*6.283)));m=fly(q,t)*1.3;}',
+    ' else if(k<1.5){col=vec3(.62,.84,1.);float f=fract(t*.16-ph);g=s*(.1+.9*(exp(-f*6.)+exp(-(1.-f)*30.)));gk=1.1;}',
+    ' else if(k<2.5){col=vec3(.62,.84,1.);g=s*(.25+.75*(.5+.5*sin(t*.75)))*.9;m=rise(q,t,6.,.22)*.5;}',
+    ' else if(k<3.5){col=vec3(.78,.46,1.);float w=.5+.5*sin((ph*2.5-t*.45)*6.283);g=s*(.3+.7*w*w*w);m=rise(q,t,9.,.34);}',
+    ' else{col=vec3(.5,.95,.92);g=s*(.15+.55*pow(.5+.5*sin(t*.55+ph*6.283),2.));m=rise(q,t,3.,.18)*.55;}',
+    ' vec3 L=col*(g*gk+m)*a;float mx=clamp(max(L.r,max(L.g,L.b)),0.,1.);return vec4(clamp(L,0.,1.),mx);}',
     'void main(){vec2 fc=vec2(gl_FragCoord.x,uS.y-gl_FragCoord.y);vec4 inf=texture2D(uI,fc/uS);',
     ' if(inf.a<.004){gl_FragColor=vec4(0.);return;}',
-    ' vec2 gp=(fc-uO)/uK;float u=gp.x,v=gp.y/.58,code=floor(inf.b*5.+.5),side=code>2.5?1.:0.,lk=code-3.*side,sh=inf.r;vec3 c;',
+    ' vec2 gp=(fc-uO)/uK;float code=floor(inf.b*255./'+INFO_STEP+'.+.5);',
+    // Below a few percent the canvas cannot keep the blue exact, so a faint water edge could read as magic; magic that faint shows nothing anyway.
+    ' if(code>5.5){gl_FragColor=inf.a<.06?vec4(0.):magic(code-6.,inf.r,inf.g,inf.a,gp,uTm);return;}',
+    ' float u=gp.x,v=gp.y/.58,side=code>2.5?1.:0.,lk=code-3.*side,sh=inf.r;vec3 c;',
     ' if(side>.5){c=lk<.5?vec3(16.,44.,66.):lk<1.5?vec3(14.,28.,38.):vec3(24.,104.,116.);c*=.9-.12*inf.g;sh=.9;}',
     ' else if(lk<.5)c=deep(u,v,inf.g,uTm);else if(lk<1.5)c=rough(u,v,inf.g,uTm);else c=clr(u,v,inf.g,uTm);',
     ' vec3 o=clamp(c/255.,0.,1.)*(.35+.65*sh);gl_FragColor=vec4(o*inf.a,inf.a);}'].join('\n');
 
-  // waterOverlay makes the WebGL canvas that lays moving water over the art
+  // waterOverlay makes the WebGL canvas that lays moving water and magic over the art
   // canvas, or null where WebGL is missing or fails, in which case the tile's
   // own still water simply shows. setInfo takes the map-sized water info
   // canvas (upload it only when the art changes), setView anchors the
