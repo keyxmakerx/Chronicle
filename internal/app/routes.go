@@ -9037,6 +9037,9 @@ func (m aiHexMapAdapter) PaintCells(ctx context.Context, campaignID, mapID strin
 		if c.Terrain != "" {
 			e.Terrain = patch.Of(c.Terrain)
 		}
+		if c.Piece != nil {
+			e.Piece = patch.Of(*c.Piece)
+		}
 		for _, l := range []struct {
 			to   *patch.Field[int]
 			mask *int
