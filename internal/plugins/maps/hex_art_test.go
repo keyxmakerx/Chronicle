@@ -23,7 +23,7 @@ func TestPieceCount(t *testing.T) {
 		{TerrainTown, HexPiecesPerTerrain + 4},
 		{TerrainWater, HexPiecesPerTerrain + 4},
 		{TerrainPlains, HexPiecesPerTerrain + 5},
-		{TerrainDesert, HexPiecesPerTerrain + 13},
+		{TerrainDesert, HexPiecesPerTerrain + 19},
 		{TerrainCavern, HexPiecesPerTerrain + 4},
 		{TerrainDeep, HexPiecesPerTerrain + 3},
 		{TerrainRoad, 0},

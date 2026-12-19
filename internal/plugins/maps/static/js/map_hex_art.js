@@ -163,7 +163,7 @@
     hills:['Rolling hills','Rocky hills','Terraced farms','Wooded hills','Standing stones','Barrow','Heather moor','Lone knoll','Sheep pasture','Quarry','Watchtower','Cliffs','Hill fort','Ruined keep','Hill village','Windmills'],
     plains:['Meadow','Wildflowers','Farmland','Wheat','Lone tree','Scattered trees','Boulders','Pond','Savanna','Crossroads','Farmstead','Camp','River bend','Stone bridge','Lakeside village','Caravan','Tournament field'],
     swamp:['Fen','Mangroves','Reed bed','Dead marsh','Lily ponds','Peat bog','Cypress swamp','Stilt hut','Sunken ruins','Toadstool mire','Wisp marsh','Island','Witch’s hut','Boardwalk','Bog village','Ferry crossing'],
-    desert:['Dunes','Great dunes','Rocky desert','Oasis','Mesas','Salt flat','Cactus field','Canyon','Bones','Pyramid','Ruins','Nomad camp','Dry flats','Dry riverbed','Road and cairn','Mud-brick hamlet','City gate','Caravanserai','Oasis town','Fallen colossus','Rock-cut tomb','Salt mine','Stone arch','Date palm grove','Desert watchtower'],
+    desert:['Dunes','Great dunes','Rocky desert','Oasis','Mesas','Salt flat','Cactus field','Canyon','Bones','Pyramid','Ruins','Nomad camp','Dry flats','Dry riverbed','Road and cairn','Mud-brick hamlet','City gate','Caravanserai','Oasis town','Fallen colossus','Rock-cut tomb','Salt mine','Stone arch','Date palm grove','Desert watchtower','Small village','Beacon tower','Wadi','Rock outcrop','Old well','Palm stand'],
     snow:['Snowfield','Snowy pines','Ice spikes','Frozen lake','Crevasses','Snowy hills','Tundra','Frost rocks','Snowed ruins','Igloo camp','Ice cave','Hot spring','Snowed village','Frozen river','Reindeer herd','Snow fort'],
     water:['Open water','Calm lake','Rough sea','Shallows','Reef','Sea rocks','Islet','Kelp','Whirlpool','Ice floes','Shipwreck','Sea stacks','Fishing boats','Island chapel','Merchant ship','Lighthouse islet'],
     town:['Hamlet','Village','Town','Walled city','Capital','Castle','Watchtower','Temple','Ruins','Port','Fort','Wizard’s tower','Market town','River town','Cathedral town','Mining town'],
@@ -213,8 +213,8 @@
     function boulder(p,s,col,z){var n=5+Math.floor(R()*3),f=[],a0=R()*6.28,rad=(.05+R()*.03)*s;for(var i=0;i<n;i++){var a=a0+(i+R()*.6)/n*6.28;f.push([Math.cos(a),Math.sin(a),.72+R()*.28])}
       O.push({k:'bd',x:p[0],y:p[1],r:rad,t:rad*(.75+R()*.5),f:f,tx:(R()-.5)*.5,ty:(R()-.5)*.5,z:z||0,c:col||pick(STONE)})}
     var STONE=[[160,136,108],[176,150,116],[138,114,92],[186,162,128],[150,112,84]];
-    /* A flat-roofed mud-brick house: a parapet round the roof, and a door, windows and hangings on the wall that faces the viewer. o: z, cren, door [along, width, height, arched], win [along...], ban [along, half width, low, high, colour]. */
-    function mud(p,w,d,hg,ang,col,o){o=o||{};var wc=col||pick(MUDC);O.push({k:'mb',x:p[0],y:p[1],w:w,d:d,t:hg,a:ang,ca:Math.cos(ang),sa:Math.sin(ang),r:Math.hypot(w,d)/2,c:[wc[0]*1.07,wc[1]*1.07,wc[2]*1.06],wc:wc,z:o.z||0,cren:o.cren||0,door:o.door,win:o.win,ban:o.ban})}
+    /* A flat-roofed mud-brick house: a parapet round the roof, and a door, windows and hangings on the wall that faces the viewer. o: z, cren, door [along, width, height, arched], win [along...], ban [along, half width, low, high, colour], rock (bare stone with no courses or parapet, for a cave mouth). */
+    function mud(p,w,d,hg,ang,col,o){o=o||{};var wc=col||pick(MUDC);O.push({k:'mb',x:p[0],y:p[1],w:w,d:d,t:hg,a:ang,ca:Math.cos(ang),sa:Math.sin(ang),r:Math.hypot(w,d)/2,c:[wc[0]*1.07,wc[1]*1.07,wc[2]*1.06],wc:wc,z:o.z||0,cren:o.cren||0,door:o.door,win:o.win,ban:o.ban,rk:o.rock})}
     var MUDC=[[204,166,118],[214,180,134],[190,150,104],[222,194,150],[198,158,122]];
     function dome(p,rad,z,col,under){O.push({k:'dm',x:p[0],y:p[1],r:rad,t:rad*.8,z:z,c:col,wc:under||col})}
     /* A cloth shade on poles, striped across; the dark underside reads as the shade it throws. */
@@ -242,6 +242,8 @@
       if(o.rider){var rp=at(-.004);stem(rp,.011*s,.1*s,o.rider);O.push({k:'dm',x:rp[0],y:rp[1],r:.012*s,t:.012*s,z:.1*s,c:o.hat||[96,74,52]})}}
     /* Raises the object just added, to stand on a deck, a terrace or a crag. */
     function lift(z){O[O.length-1].z=z}
+    /* Light that does not depend on the sun (a fire, a glowing crystal): the last object is painted in its own colour. */
+    function emit(){O[O.length-1].em=1}
     /* A camel along angle a: a long body floating on four thin legs, one hump, a neck rising forward to a small head. o: kneel folds the legs under it; load hangs a bundle on each flank; rider sits on the hump. */
     function camel(p,a,s,col,o){o=o||{};var ca=Math.cos(a),sa=Math.sin(a),at=function(u,f){f=f||0;return [p[0]+(ca*u-sa*f)*s,p[1]+(sa*u+ca*f)*s]},dk=[col[0]*.72,col[1]*.72,col[2]*.72],kn=o.kneel?.6:1,q;
       if(!o.kneel)[[-.024,-.009],[-.024,.009],[.021,-.009],[.021,.009]].forEach(function(l){stem(at(l[0],l[1]),.0045*s,.05*s,dk)});
@@ -590,6 +592,59 @@
         track([[-.12,.18],[-.3,.5],[-.2,1]],.12);
         stem([.42,.32],.012,.16,[86,70,56]);stem([.44,.3],.007,.08,[86,70,56]);lift(.1);
         P(6,.14,.9,function(x,y){return Math.hypot(x,y+.08)>.45}).forEach(function(p){boulder(p,.5+R()*.5)});P(6,.16,.9,function(x,y){return Math.hypot(x,y+.08)>.4}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))})}
+      else if(v===25){var VW=[228,210,176],VC=[[214,180,134],[204,168,122],[220,190,146]];G.dunes=0;G.peb=.06;G.up=.9;
+        /* A small village: a few mud-brick houses, each roofed with a dome or two, round a well in an open square; yard walls, palms, and the tracks that bring people in. */
+        track([[-1,.42],[-.5,.22],[-.1,.06]],.13);track([[.1,-.04],[.5,-.3],[1,-.36]],.12);track([[.02,.1],[.1,.55],[.02,1]],.12);
+        tower([0,0],.055,.05,0,null,[156,146,132]);glow([0,0],.032,[60,104,128]);stem([-.06,0],.009,.13,[96,72,50]);stem([.06,0],.009,.13,[96,72,50]);slab([0,0],.14,.014,.14,.014,0,[96,72,50]);
+        blk([.13,.08],.12,.04,.022,.2,[150,140,124]);blk([.13,.08],.1,.024,.024,.2,[70,104,116],[150,140,124]);
+        var VH=[[-.44,-.3,.22,.17,.1],[.08,-.5,.24,.18,-.08],[.5,-.08,.2,.16,.2],[-.52,.16,.19,.15,-.15],[.36,.42,.2,.15,.1],[-.24,.52,.18,.14,0]];
+        VH.forEach(function(h,i){var hg=.09+R()*.025;mud([h[0],h[1]],h[2],h[3],hg,h[4],pick(VC),{door:[(R()-.5)*.05,.035,.06],win:[h[2]*.3]});dome([h[0],h[1]],Math.min(h[2],h[3])*.44,hg,VW);
+          if(i%2===0){var ax=h[0]+h[2]*.6*(h[0]<0?-1:1);mud([ax,h[1]-.03],.11,.11,hg*.78,h[4],pick(VC));dome([ax,h[1]-.03],.045,hg*.78,VW)}});
+        wall([-.3,-.18],[-.22,-.36],.022,.045,[196,160,116]);wall([.3,.3],[.5,.24],.022,.04,[196,160,116]);wall([-.36,.32],[-.12,.4],.022,.04,[196,160,116]);
+        [[-.2,-.14],[.28,-.24],[-.7,-.08],[.7,.24],[-.02,.76],[.62,-.5],[-.16,.26]].forEach(function(p){palm2(p,.85+R()*.3)});
+        bales([.24,.14],3,.06);bales([-.3,.04],2,.05);camel([.34,.18],2.6,1.6,[170,132,90],{kneel:1});
+        P(5,.16,.95,function(x,y){return Math.hypot(x,y)>.72}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))})}
+      else if(v===26){var BS=[[190,140,96],[208,162,114],[172,124,86],[218,180,130]],BT=[194,166,126],BTD=[164,138,104],BX=-.02,BY=-.2;G.mesa=1;G.mesac=BS;G.dunes=0;G.peb=.08;G.up=1.3;
+        /* A beacon: a slim round signal tower of dressed stone, whole and kept, on a sandstone outcrop; an iron fire basket burns on its top. Steps climb the rock to its door, and the keeper's hut and woodpile stand below. */
+        peak(BX,BY+.04,.4,.24);peak(.26,.02,.2,.12);peak(-.34,.06,.16,.08);
+        tower([BX,BY],.08,.38,0,null,BT);tower([BX,BY],.09,.06,0,null,BTD);mud([BX,BY+.07],.05,.03,.1,0,BT,{door:[0,.034,.075,1],rock:1});
+        [-.5,.5,1.57,-1.57].forEach(function(a){blk([BX+Math.cos(a)*.072,BY+Math.sin(a)*.068],.014,.014,.026,0,[60,50,44]);lift(.39)});
+        disc([BX,BY],.064,.405,.022,[60,50,44]);tent([BX,BY],.062,.14,[250,126,40]);lift(.405);emit();tent([BX+.01,BY+.008],.04,.21,[255,196,96]);lift(.405);emit();tent([BX-.02,BY+.004],.024,.14,[255,232,164]);lift(.405);emit();
+        for(var s26=0;s26<6;s26++)blk([.12+s26*.045,.08+s26*.035],.06,.03,.012,.6,[168,124,88]);
+        mud([.42,.36],.2,.15,.085,.15,null,{door:[0,.035,.06],win:[.06]});dome([.42,.36],.06,.085,[226,206,170]);for(var w26=0;w26<5;w26++)blk([.22+(R()-.5)*.03,.44+w26*.012],.13,.018,.016+w26%2*.012,.1+(R()-.5)*.1,pick([[112,84,58],[124,92,62],[98,74,52]]));
+        track([[.4,.46],[.34,.7],[.2,1]],.12);
+        P(9,.12,.95,function(x,y){return Math.hypot(x-BX,y-BY)>.42}).forEach(function(p){boulder(p,.6+R()*.6,pick([[196,150,104],[176,130,90]]))});P(5,.16,.95,function(x,y){return Math.hypot(x-BX,y-BY)>.46}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))})}
+      else if(v===27){G.dunes=0;G.wadi=1;G.wadiF=1;var WY=function(x){return wadiY(-x)};G.peb=.08;
+        /* A wadi in the dry season: the wash between its banks, the last of its water standing in two shrinking pools ringed with cracked mud, and acacias and green scrub along the banks where water lies close under the sand. */
+        pond([-.34,WY(-.34)+.01],.14,.3);pond([.32,WY(.32)],.1,.35);
+        P(7,.24,.95,function(x,y){var d=Math.abs(y-WY(x));return d>.3&&d<.52}).forEach(function(p){acacia(p,.95+R()*.35)});
+        P(18,.07,.95,function(x,y){var d=Math.abs(y-WY(x));return d>.26&&d<.46}).forEach(function(p){bush(p,.8+R()*.6,pick([[96,124,60],[112,134,66],[84,112,58],[130,136,74]]))});
+        P(5,.13,.9,function(x,y){return Math.abs(y-WY(x))<.13&&Math.hypot(x+.34,y-WY(-.34))>.2&&Math.hypot(x-.32,y-WY(.32))>.16}).forEach(function(p){boulder(p,.5+R()*.5)});
+        blk([0,WY(0)+.05],.16,.022,.016,.3,[112,90,68])}
+      else if(v===28){var RS=[[202,146,98],[220,168,118],[180,124,84],[228,188,138]],RSD=[170,118,80];G.rock='red';G.snowline=9;G.dunes=0;G.peb=.12;G.up=1.1;
+        /* A sandstone outcrop: a heap of rounded, wind-worn rock, a low cave mouth at its foot with a fallen slab beside it, and broken blocks scattered round. */
+        peak(-.08,-.2,.52,.42);peak(.3,-.06,.3,.24);peak(-.44,.06,.24,.16);
+        mud([-.04,.14],.22,.09,.14,.05,RS[2],{door:[0,.09,.09,1],rock:1});
+        boulder([-.2,.18],1.8,RS[0]);boulder([.12,.2],1.5,RS[1]);boulder([-.04,.07],1.6,RS[0],.12);boulder([.2,.26],.9,RSD);
+        blk([.26,.32],.14,.06,.03,.5,RS[1]);
+        P(12,.1,.95,function(x,y){return y>.2||Math.hypot(x+.08,y+.2)>.62}).forEach(function(p){boulder(p,.5+R()*.8,pick(RS))});P(5,.16,.95,function(x,y){return y>.3}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))})}
+      else if(v===29){var WST=[164,152,134],WD=[96,72,50];G.peb=.12;
+        /* An old well alone in the sand: a stone curb with a frame and a pulley over it, a bucket on the curb, a stone trough beside it, and the tracks of travellers and herds all leading to it. */
+        [[[-1,.3],[-.42,.12],[-.08,.03]],[[1,.08],[.42,0],[.1,-.01]],[[.24,1],[.1,.42],[.02,.1]],[[-.36,-1],[-.14,-.42],[-.02,-.1]]].forEach(function(L){track(L,.13)});
+        slab([0,.02],.5,.4,.012,.012,.2,[178,160,132],[164,146,120],30);
+        tower([0,0],.1,.085,0,null,WST);glow([0,0],.062,[36,70,90]);
+        stem([-.12,-.005],.016,.27,WD);stem([.12,-.005],.016,.27,WD);slab([0,-.005],.3,.024,.28,.024,0,WD);disc([0,-.005],.026,.27,.03,[70,54,40]);stem([0,-.005],.004,.27,[170,150,120]);
+        tower([.11,.08],.028,.045,0,null,[118,88,60]);lift(.085);
+        blk([.32,.16],.28,.09,.055,.25,[150,140,124]);blk([.32,.16],.24,.06,.057,.25,[64,98,108],[150,140,124]);
+        blk([-.24,.16],.07,.05,.04,.4,[176,110,74]);blk([-.2,.22],.04,.04,.024,-.3,[176,110,74]);stem([-.36,-.1],.018,.09,WD);stem([.18,-.24],.018,.08,WD);
+        P(6,.18,.92,function(x,y){return Math.hypot(x,y)>.4}).forEach(function(p){boulder(p,.5+R()*.5)});P(7,.16,.92,function(x,y){return Math.hypot(x,y)>.4}).forEach(function(p){bush(p,.7+R()*.5,pick(DRY))});acacia([-.46,-.36],1.1)}
+      else if(v===30){G.peb=.04;
+        /* A stand of wild palms in a hollow between dunes, where water lies close under the sand: tall and young palms crowded together, dead fronds and a fallen trunk under them, scrub round the edge. */
+        mound(0,.04,-.05,.32,.26);
+        P(10,.11,.42).forEach(function(p){palm2([p[0],p[1]+.04],.7+R()*.55)});
+        blk([.26,.24],.28,.03,.03,.5,[122,96,68]);boulder([.38,.3],.6,[120,94,66]);
+        P(8,.05,.5).forEach(function(p){blk([p[0],p[1]+.04],.1,.025,.008,R()*3,pick([[150,122,76],[138,110,70],[164,134,84]]))});
+        P(14,.07,.72,function(x,y){var d=Math.hypot(x,y-.04);return d>.36&&d<.64}).forEach(function(p){bush(p,.8+R()*.6,pick([[106,132,64],[124,140,70],[96,120,60],[146,146,80]]))})}
     }
     else if(t==='snow'){
       if(v===14){road([[-1,.36],[-.3,.12],[.4,-.04],[1,-.2]],.3,[206,212,220]);
@@ -1054,12 +1109,12 @@
       if(G.terrace&&hh>.06){var st=.055;hh=Math.floor(hh/st)*st+.01;var band=Math.floor(hh/st);c=band%2?[150,160,70]:[118,140,60]}
       if(G.quarry){d=Math.hypot(p-G.quarry.x,q-G.quarry.y);if(d<G.quarry.r){hh=Math.min(hh,-.02+d*.1);c=[160,156,146];mt=2;wc=[150,146,136]}}
       if(G.canyon){var cl=lineD(p,q,[[-1,-.3],[-.3,.05],[.3,-.1],[1,.25]])[0]+(vnoise(Xs/4,Ys/4,44)-.5)*.05;if(cl>.2){hh=.2+fbm(Xs/8,Ys/8,3,45)*.02;wc=[176,100,64]}else if(cl>.07){hh=.02+(cl-.07)/.13*.18;wc=[176,100,64];c=[190,120,76]}else{hh=.012;mt=3;c=[70,110,120]}}
-      /* A dry wash: a channel cut into the sand between low scarps. The bed is pale silt streaked along the flow, with stony bars, and a darker, cracked line where the last water ran; dry grass grows along the banks. */
-      if(G.wadi){var wsl=.435*Math.cos(p*3.628+.5)+.29*Math.cos(p*7.255+2),wsd=(q-wadiY(p))/Math.sqrt(1+wsl*wsl)+(fbm(Xs/5,Ys/5,2,121)-.5)*.05,wd=Math.abs(wsd),ww=.2+.04*Math.sin(p*7.255+1);
+      /* A dry wash: a channel cut into the sand between low scarps (wadiF runs it the other way across the tile). The bed is pale silt streaked along the flow, with stony bars, and a darker, cracked line where the last water ran; dry grass grows along the banks. */
+      if(G.wadi){var wpp=G.wadiF?-p:p,wsl=.435*Math.cos(wpp*3.628+.5)+.29*Math.cos(wpp*7.255+2),wsd=(q-wadiY(wpp))/Math.sqrt(1+wsl*wsl)+(fbm(Xs/5,Ys/5,2,121)-.5)*.05,wd=Math.abs(wsd),ww=.2+.04*Math.sin(wpp*7.255+1);
         if(wd<ww+.13){var bank=sstep(ww+.03,ww,wd),ph=hsh(Math.floor(X*Q),Math.floor(Y*Q),127);
           if(bank>0){var wst=fbm(Xs/9,Ys/2,2,122);hh=hh*(1-bank)+(-.016+wst*.006)*bank;
             if(bank<.96){c=lerpC(c,[150,112,76],.8);mt=0}
-            else{var wdt=Math.abs(wsd-ww*.5*Math.sin(p*10.88+1.7));c=lerpC([226,202,160],[198,168,126],wst);c=[c[0]*(.95+.05*ph),c[1]*(.95+.05*ph),c[2]*(.95+.05*ph)];mt=0;
+            else{var wdt=Math.abs(wsd-ww*.5*Math.sin(wpp*10.88+1.7));c=lerpC([226,202,160],[198,168,126],wst);c=[c[0]*(.95+.05*ph),c[1]*(.95+.05*ph),c[2]*(.95+.05*ph)];mt=0;
               if(pebbles(Xs,Ys,1.25,123,.06+.8*sstep(.05,.11,wdt)*sstep(.42,.58,fbm(Xs/6,Ys/3.5,2,124)),PB)){hh+=PB[0];c=PB[1]}
               else if(wdt<.045){var wt=sstep(.045,.015,wdt),mz=wor2(Xs/1.5,Ys/1.5,126);c=lerpC(c,[166,130,94],wt*.85);hh-=.006*wt;if(mz[1]-mz[0]<.07){c=lerpC(c,[104,78,56],wt);hh-=.003}}}}
           else{var fr=sstep(ww+.13,ww+.03,wd);c=lerpC(c,[186,146,96],fr*.5);if(ph>1-.2*fr){hh+=.006+ph*.012;c=ph>.96?[190,164,92]:[128,124,68];mt=0}}}}
@@ -1099,8 +1154,8 @@
         else if(ob.k==='r'){th=ob.flat?ob.t:ob.t*Math.sqrt(Math.max(0,1-u*u))*(.8+.4*vnoise(dx/ob.r*2+ob.x*9,dy/ob.r*2,4));om=ob.flat?9:2}
         else if(ob.k==='s'){th=ob.t*(1-u*u*.3);if(ob.bn){f1=g0+ob.bn[0];f2=g0+ob.bn[1];f3=ob.bn[2]}}
         else if(ob.k==='bd'){var bm=0;for(var bi=0;bi<ob.f.length;bi++){var bf=ob.f[bi],bv=(dx*bf[0]+dy*bf[1])/(ob.r*bf[2]);if(bv>bm)bm=bv}if(bm<1){th=Math.min(ob.t*1.8*(1-bm),ob.t*(.8+(dx*ob.tx+dy*ob.ty)/ob.r));om=2}}
-        else if(ob.k==='mb'){var mu=dx*ob.ca+dy*ob.sa,mv=-dx*ob.sa+dy*ob.ca,em=Math.min(ob.w/2-Math.abs(mu),ob.d/2-Math.abs(mv));if(em>0){om=13;
-            if(em<(ob.cren?.022:.015)){th=ob.t+.013+(ob.cren&&Math.floor((mu+mv)*ob.cren+60)%2?.028:0);oc=ob.wc}else{th=ob.t;if(em<.034)oc=[oc[0]*.9,oc[1]*.89,oc[2]*.87]}
+        else if(ob.k==='mb'){var mu=dx*ob.ca+dy*ob.sa,mv=-dx*ob.sa+dy*ob.ca,em=Math.min(ob.w/2-Math.abs(mu),ob.d/2-Math.abs(mv));if(em>0){om=ob.rk?2:13;
+            if(!ob.rk&&em<(ob.cren?.022:.015)){th=ob.t+.013+(ob.cren&&Math.floor((mu+mv)*ob.cren+60)%2?.028:0);oc=ob.wc}else{th=ob.t;if(em<.034)oc=[oc[0]*.9,oc[1]*.89,oc[2]*.87]}
             if(ob.door&&Math.abs(mu-ob.door[0])<ob.door[1]/2){var du=(mu-ob.door[0])/(ob.door[1]/2);f0=g0+ob.door[2]*(ob.door[3]?.55+.45*Math.sqrt(1-du*du):1)}
             if(ob.win)for(var wi=0;wi<ob.win.length;wi++)if(Math.abs(mu-ob.win[wi])<.013){f1=g0+ob.t*.5;f2=f1+.028;f3=1}
             if(ob.ban&&Math.abs(mu-ob.ban[0])<ob.ban[1]){f1=g0+ob.ban[2]+(1-Math.abs(mu-ob.ban[0])/ob.ban[1])*-.03+.03;f2=g0+ob.ban[3];f3=ob.ban[4]}}}
@@ -1127,7 +1182,7 @@
         else if(ob.k==='m'){th=ob.t*(.72+.28*Math.sqrt(1-u*u));om=8;if(worley(dx/ob.r*3,dy/ob.r*3,54)[0]<.18)oc=[240,236,226]}
         else if(ob.k==='g'){c=ob.c;mt=6;if(ob.lava)c=LAVA;continue}
         if(ob.k==='py')th=Math.floor(th/.035)*.035;th+=g0;
-        if(th>hh){o[4]=f0;o[5]=f1;o[6]=f3===9?hh:f2;o[7]=f3;hh=th;mt=om;var vv=vnoise(X*Q*.35+ob.x*30,Y*Q*.35,7)*.6+vnoise(X*Q*1.2,Y*Q*1.2,17)*.4;c=om===8||om===13?[oc[0]*(.94+vv*.12),oc[1]*(.94+vv*.12),oc[2]*(.94+vv*.12)]:[oc[0]*(.88+vv*.24),oc[1]*(.88+vv*.24),oc[2]*(.88+vv*.24)];wc=ob.wc||null;if(G.snowy&&(om===1||(om===8&&ob.rf)))mt=5}}
+        if(th>hh){o[4]=f0;o[5]=f1;o[6]=f3===9?hh:f2;o[7]=f3;hh=th;mt=om;var vv=vnoise(X*Q*.35+ob.x*30,Y*Q*.35,7)*.6+vnoise(X*Q*1.2,Y*Q*1.2,17)*.4;c=om===8||om===13?[oc[0]*(.94+vv*.12),oc[1]*(.94+vv*.12),oc[2]*(.94+vv*.12)]:[oc[0]*(.88+vv*.24),oc[1]*(.88+vv*.24),oc[2]*(.88+vv*.24)];wc=ob.wc||null;if(G.snowy&&(om===1||(om===8&&ob.rf)))mt=5;if(ob.em)mt=6}}
       o[0]=hh;o[1]=c;o[2]=mt;o[3]=wc}
     var o=[0,null,0,null,0,0,0,0],maxH=0,j=0,i=0;
     function sample(until){for(var n=0;j<gh;j++){if(n++&&performance.now()>until)return false;for(i=0;i<gw;i++){var X=gx0+i/Q,Y=gy0+j/Q,p=(X-cx)/r,q=(Y-cy)/r,ii=j*gw+i,ap=Math.abs(p);if(ap>.8661||Math.abs(q)+ap*.57735>1.001)continue;
@@ -1285,7 +1340,7 @@
     hills:[['Grassy',[0,7,3,6]],['Rocky',[1,9,11]],['Farms & herds',[2,8,15]],['Old places',[4,5,10,12,13]],['Villages',[14]]],
     plains:[['Grass',[0,1,4,5,6]],['Farms',[2,3,10]],['Water & dry',[7,8,12]],['Roads & camps',[9,11,13,15,16]],['Settlements',[14]]],
     swamp:[['Wetlands',[0,2,4,5]],['Trees',[1,3,6]],['Strange',[9,10]],['Places',[7,8,11,12,13,14,15]]],
-    desert:[['Sand',[0,1,6]],['Rock & dry ground',[2,4,5,7,12,13,22]],['Oasis',[3,23]],['Places',[8,11,21]],['Ruins & tombs',[9,10,19,20,24]],['Roads & towns',[14,15,16,17,18]]],
+    desert:[['Sand',[0,1,6]],['Rock & dry ground',[2,4,5,7,12,13,22,27,28]],['Oasis',[3,23,30]],['Places',[8,11,21,26,29]],['Ruins & tombs',[9,10,19,20,24]],['Roads & towns',[14,15,16,17,18,25]]],
     snow:[['Snow',[0,1,5,6]],['Ice',[2,3,4,10,13]],['Rocks & springs',[7,11]],['Places',[8,9,12,14,15]]],
     water:[['Open water',[0,1,2,8]],['Shallows',[3,4,7]],['Rocks & islands',[5,6,11]],['Ice & wrecks',[9,10]],['Boats & places',[12,13,14,15]]],
     town:[['Villages',[0,1,2]],['Cities',[3,4,9,12,14]],['Strongholds',[5,6,10]],['Special',[7,8,11,13,15]]],
