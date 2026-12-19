@@ -33,7 +33,7 @@ const readPanel = (page) => page.evaluate(() => {
   const on = mv.querySelector('.msi[aria-pressed="true"]');
   const frame = mv.querySelector('.gframe');
   return {
-    nameLeft: left('.mvname'), litLeft: left('.mvlit'), loreLeft: left('.mv-lore'), stripLeft: left('.msi .msw'),
+    nameLeft: left('.mvname'), litLeft: left('.mvlit'), loreLeft: left('.mv-lore'), stripLeft: left('.msi'),
     // A name is cut if it is clipped, or broken over a second line.
     cut: names.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.offsetHeight > 1.5 * parseFloat(getComputedStyle(b).lineHeight)).map((b) => b.textContent),
     names: names.map((b) => b.textContent),
@@ -82,7 +82,10 @@ test('the Moons panel lines up, shows every name and the whole month, light, dar
   assert.deepEqual(p.names, ['Lacrimosa', 'Sanguin’mor', 'Umbra']);
   assert.deepEqual(p.cut, [], `names cut short: ${p.cut.join(', ')}`);
   assert.equal(p.nameLeft, p.litLeft, 'the line under the name does not start where the name does');
-  assert.ok(Math.abs(p.nameLeft - p.stripLeft) <= 24, `the picker starts ${p.stripLeft - p.nameLeft}px away from the name`);
+  // The picker's first plate hangs out by its own 6px of padding, so its label sits under the name. The disc is
+  // centred over its label, so measuring the disc would track the label's text width and the font, not the layout.
+  const hang = p.nameLeft - p.stripLeft;
+  assert.ok(hang >= 0 && hang <= 8, `the picker's first moon starts ${p.stripLeft - p.nameLeft}px from the name's edge, not the 6px overhang its padding gives`);
   assert.equal(p.onBox, 'none', 'the chosen moon wears a box as well as its ring');
   assert.equal(p.stripScrolls, false, 'the month strip scrolls sideways');
   assert.ok(p.ticks >= 28, `the strip shows ${p.ticks} days`);
