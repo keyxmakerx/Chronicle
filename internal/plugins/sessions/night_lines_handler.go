@@ -3,6 +3,7 @@ package sessions
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -54,6 +55,27 @@ func (h *Handler) answerItem(c *echo.Context, status int, it *NightItem) error {
 	rows := []NightItem{*it}
 	h.nameAuthors(c, rows)
 	return c.JSON(status, rows[0])
+}
+
+// TonightLinesAPI answers the players' screen's Tonight card: the night that
+// counts as tonight for the requester and the lines they may read on it. With
+// no night tonight it answers 200 with an empty sessionId, so the card stays as
+// it was without logging a failed request.
+// GET /campaigns/:id/sessions/tonight/lines
+func (h *Handler) TonightLinesAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if h.nightEntries == nil {
+		return apperror.NewNotFound("game-night lines are not available")
+	}
+	out, err := h.nightEntries.TonightLog(c.Request().Context(), cc.Campaign.ID, sightingViewer(c), time.Now())
+	if err != nil {
+		return err
+	}
+	if out == nil {
+		return c.JSON(http.StatusOK, TonightLog{Items: []NightItem{}})
+	}
+	h.nameAuthors(c, out.Items)
+	return c.JSON(http.StatusOK, out)
 }
 
 // AddNightLineAPI writes a line on one night.

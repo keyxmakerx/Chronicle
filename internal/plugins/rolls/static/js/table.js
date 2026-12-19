@@ -146,6 +146,10 @@
     this.shown = [];
     this.shownById = {};
     this.shownLoaded = false;
+    // The table log under Tonight: tonight's game night and its lines, for
+    // members (the Director's screen has its own). Absent when the script is.
+    this.nl = !this.director && C.tableNightLog ? new C.tableNightLog.Log({ campaignId: this.campaignId, onChange: function () { me.nlRedraw(); } }) : null;
+    this.nlShowing = false;
     // The Cut scenes shown to this person that can still be watched again.
     this.cuts = host.getAttribute('data-cutscenes') === 'true';
     this.cutRows = [];
@@ -224,6 +228,8 @@
 
   Table.prototype.destroy = function () {
     this.alive = false;
+    // A log read still in flight is dropped rather than drawn on a torn-down screen.
+    if (this.nl) this.nl.seq++;
     this.handlers.forEach(function (h) { h[0].removeEventListener(h[1], h[2], h[3]); });
     this.handlers = [];
     clearTimeout(this.wsRetry);
@@ -642,17 +648,52 @@
     var all = this.shown.map(function (it) { return { at: it.shownAt, it: it }; })
       .concat(cuts.map(function (r) { return { at: r.shownAt, cut: r }; }))
       .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+    var log = this.nl ? this.nl.html() : '';
     if (this.shownError && !cuts.length) rows = '<li class="tt-empty">' + esc(this.shownError) + '</li>';
     else if (!this.shownLoaded && !cuts.length) rows = '<li class="tt-empty">Reading…</li>';
-    else if (!all.length) rows = '<li class="tt-empty">Nothing shown yet. When the ' + esc(this.gm) + ' shows you a page, a note or a cut scene, it lands here.</li>';
-    else rows = all.map(function (x) {
+    else if (!all.length) {
+      // Under a table log the empty line only repeats itself.
+      if (log) return log;
+      rows = '<li class="tt-empty">Nothing shown yet. When the ' + esc(this.gm) + ' shows you a page, a note or a cut scene, it lands here.</li>';
+    } else rows = all.map(function (x) {
       if (x.cut) return self.cutHTML(x.cut);
       var it = x.it;
       return '<li class="tt-shown" data-id="' + esc(it.id) + '"><div class="tt-shead"><b>' + esc(self.shownWhat(it)) + '</b>' +
         (it.to ? '<span class="tt-chip">Only you</span>' : '') + '<span class="tt-time">' + esc(timeOf(it.shownAt)) + '</span></div>' +
         self.shownBody(it) + '</li>';
     }).join('');
-    return '<ul class="tt-log tt-tonight" id="tt-tonight" aria-label="Shown tonight">' + rows + '</ul>';
+    return log + (log ? '<span class="tt-nl-k tt-nl-k2">Shown tonight</span>' : '') +
+      '<ul class="tt-log tt-tonight" id="tt-tonight" aria-label="Shown tonight">' + rows + '</ul>';
+  };
+
+  // ---------- Tonight: the table log ----------
+
+  // nlRedraw draws the card again after the log changed, and keeps the
+  // Tonight card's summary naming the night.
+  Table.prototype.nlRedraw = function () {
+    if (this.drawn()) this.renderSection('tonight');
+    if (this.nl) this.nl.afterPaint();
+    this.nlSummary();
+  };
+
+  // nlSummary names tonight's night on the players' screen card, which says
+  // what the Director showed until there is a log beside it.
+  Table.prototype.nlSummary = function () {
+    var el = this.mounts.tonight, card = el && el.closest && el.closest('[data-dms-sec]');
+    var sum = card && card.querySelector('.dms-sec-sum');
+    if (!sum) return;
+    if (sum.getAttribute('data-nl-was') === null) sum.setAttribute('data-nl-was', sum.textContent);
+    var on = this.nl && this.nl.active() && this.nl.night.name;
+    sum.textContent = on ? this.nl.night.name : sum.getAttribute('data-nl-was');
+  };
+
+  // nlCheck reads the log again each time the Tonight card comes into view:
+  // opened, unfolded, or its leaf picked. It is not polled.
+  Table.prototype.nlCheck = function () {
+    if (!this.nl) return;
+    var showing = this.leafShowing('tonight');
+    if (showing && !this.nlShowing) this.nl.load();
+    this.nlShowing = showing;
   };
 
   // ---------- Hand: the Card decks leaf ----------
@@ -1292,6 +1333,7 @@
       this.scrollLog();
     }
     this.seen();
+    this.nlCheck();
     this.refreshGrab(false);
   };
 
@@ -1430,6 +1472,7 @@
     if (!this.loaded) this.load();
     if (!this.shownLoaded) this.loadShown();
     this.loadCuts();
+    this.nlCheck();
     var self = this;
     // A card unfolding or the screen coming out shows the log: that is when
     // its rolls count as seen.
@@ -1437,6 +1480,7 @@
       if (!this.mountSeen) {
         this.mountSeen = new W.ResizeObserver(function () {
           if (self.mountShowing('rolls')) { self.scrollLog(); self.seen(); }
+          self.nlCheck();
         });
       }
       this.mountSeen.observe(el);
@@ -1527,6 +1571,7 @@
     this.loadCuts();
     this.scrollLog();
     this.seen();
+    this.nlCheck();
   };
 
   // closeTable keeps a half-typed roll for next time, since a click off the
@@ -1569,6 +1614,7 @@
     $$('.tt-lbody', d).forEach(function (b) { if (motion() === 'full') b.classList.add('tt-settle'); });
     this.scrollLog();
     this.seen();
+    this.nlCheck();
   };
 
   Table.prototype.renderSection = function (sec) {
@@ -1595,6 +1641,9 @@
     if (fx) fx.value = k.fx || '';
     if (mode && k.mode && mode.querySelector('option[value="' + k.mode + '"]')) mode.value = k.mode;
     if (k.focus === 'tt-fx' && fx) fx.focus();
+    else if (this.nl && k.focus === 'tt-nl-in') this.nl.refocus('[data-nl-in]');
+    else if (this.nl && k.focus === 'tt-nl-edit') this.nl.refocus('[data-nl-edit-in]');
+    else if (this.nl && k.focus === 'tt-nl-aud') this.nl.refocus('[data-nl-aud]');
   };
 
   // Only the log is redrawn when a roll lands, so the roller keeps its text.
@@ -2295,6 +2344,7 @@
       var b = t.closest('button');
       if (!b || !(b.closest('#tt-drawer') || b.closest('#tt-isl-detail') || b.closest('[data-tt-mount]'))) return;
       var d = b.dataset;
+      if (self.nl && b.hasAttribute('data-nl-act') && self.nl.click(b)) return;
       if (b.hasAttribute('data-tt-close')) { self.closeTable(); return; }
       if (d.ttCut) { self.watchCut(d.ttCut, b); return; }
       // A press on the line is handled by its pointer events; a click with no
@@ -2321,6 +2371,7 @@
         if (self.sheet && self.h === 'lift') self.setHeight('full');
         self.scrollLog();
         self.seen();
+        self.nlCheck();
         if (!ev.detail) {
           var again = document.querySelector('[data-tt-phone="' + d.ttPhone + '"]');
           if (again) again.focus({ preventScroll: true });
@@ -2441,7 +2492,11 @@
       self.roll(f, '');
     });
 
+    // What is typed in the table log stays in its state across redraws.
+    this.on(document, 'input', function (ev) { if (self.nl) self.nl.input(ev.target); });
+
     this.on(document, 'keydown', function (ev) {
+      if (self.nl && self.nl.key(ev)) return;
       var open = $('.tt-lmenu:not([hidden])');
       if (open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End')) {
         var items = $$('button', open), at = items.indexOf(document.activeElement);
