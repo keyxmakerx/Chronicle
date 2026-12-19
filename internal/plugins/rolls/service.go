@@ -52,6 +52,9 @@ type Service interface {
 	Record(ctx context.Context, campaignID string, in LogInput) (string, error)
 	// List is a page of the log as the viewer may see it, oldest first.
 	List(ctx context.Context, campaignID string, v Viewer, before string, limit int) (*Page, error)
+	// Search is the log as the viewer may see it, newest first, kept to a day
+	// and a roller's name; More says older rolls matched too.
+	Search(ctx context.Context, campaignID string, v Viewer, f Filter, limit int) (*Page, error)
 	// Settings is the campaign's dice: the table's look and the 3D dice picks.
 	Settings(ctx context.Context, campaignID string) (*Settings, error)
 	// SetSettings changes the campaign's dice, partially: only the fields sent
@@ -286,6 +289,29 @@ func (s *service) List(ctx context.Context, campaignID string, v Viewer, before 
 	for i := len(rows) - 1; i >= 0; i-- {
 		if visible(rows[i], v) {
 			page.Rolls = append(page.Rolls, viewOf(rows[i], v))
+		}
+	}
+	return page, nil
+}
+
+func (s *service) Search(ctx context.Context, campaignID string, v Viewer, f Filter, limit int) (*Page, error) {
+	if limit < 1 {
+		limit = DefaultPage
+	}
+	if limit > MaxSearch {
+		limit = MaxSearch
+	}
+	rows, err := s.repo.Search(ctx, campaignID, v, f, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &Page{Rolls: []View{}}
+	if len(rows) > limit {
+		page.More, rows = true, rows[:limit]
+	}
+	for _, r := range rows {
+		if visible(r, v) {
+			page.Rolls = append(page.Rolls, viewOf(r, v))
 		}
 	}
 	return page, nil

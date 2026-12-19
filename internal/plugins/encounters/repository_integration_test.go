@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 
@@ -238,5 +239,80 @@ func TestRunRepositoryIntegration(t *testing.T) {
 	}
 	if _, ended, err := repo.EndRun(ctx, fx.campaign); err != nil || ended {
 		t.Fatalf("ending no fight: ended=%v err=%v", ended, err)
+	}
+}
+
+func TestFightRecordRepositoryIntegration(t *testing.T) {
+	fx := newEncFixture(t)
+	ctx := context.Background()
+	repo := NewFightRecordRepository(fx.db)
+	base := time.Date(2026, 3, 1, 19, 0, 0, 0, time.UTC)
+	row := func(key, name, status string, started time.Time) FightRow {
+		r := FightRow{Origin: FightOriginFoundry, OriginKey: key, Name: name, Status: status, Rounds: 2, StartedAt: started, Data: []byte(`{"combatants":[],"events":[]}`)}
+		if status == FightEnded {
+			end := started.Add(time.Hour)
+			r.EndedAt = &end
+		}
+		return r
+	}
+
+	id, status, err := repo.Upsert(ctx, fx.campaign, row("k1", "Ramparts 100%", FightRunning, base), 3)
+	if err != nil || id == "" || status != FightRunning {
+		t.Fatalf("insert: %q %q %v", id, status, err)
+	}
+	// A replay updates the row in place.
+	r2 := row("k1", "Ramparts 100%", FightRunning, base)
+	r2.Rounds = 5
+	if again, _, err := repo.Upsert(ctx, fx.campaign, r2, 3); err != nil || again != id {
+		t.Fatalf("replay: %q %v", again, err)
+	}
+	// Ending, then a late running report: it stays ended.
+	if _, status, err := repo.Upsert(ctx, fx.campaign, row("k1", "Ramparts 100%", FightEnded, base), 3); err != nil || status != FightEnded {
+		t.Fatalf("end: %q %v", status, err)
+	}
+	if _, status, err := repo.Upsert(ctx, fx.campaign, row("k1", "late", FightRunning, base), 3); err != nil || status != FightEnded {
+		t.Fatalf("a late running report: %q %v", status, err)
+	}
+	got, err := repo.Find(ctx, fx.campaign, FightFilter{}, 10)
+	if err != nil || len(got) != 1 || got[0].Name != "Ramparts 100%" || got[0].Status != FightEnded || got[0].EndedAt == nil || got[0].Rounds != 2 {
+		t.Fatalf("find: %+v %v", got, err)
+	}
+	// The same key in another campaign is another fight.
+	if oid, _, err := repo.Upsert(ctx, fx.other, row("k1", "Elsewhere", FightRunning, base), 3); err != nil || oid == id {
+		t.Fatalf("other campaign: %q %v", oid, err)
+	}
+	if got, _ := repo.Find(ctx, fx.campaign, FightFilter{}, 10); len(got) != 1 {
+		t.Fatalf("another campaign's fight leaked: %+v", got)
+	}
+
+	// Name and day filters; a % in a name is not a wildcard.
+	for i, n := range []string{"Second", "Third"} {
+		if _, _, err := repo.Upsert(ctx, fx.campaign, row("k"+n, n, FightRunning, base.AddDate(0, 0, i+1)), 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := repo.Find(ctx, fx.campaign, FightFilter{Name: "100%"}, 10); len(got) != 1 || got[0].Name != "Ramparts 100%" {
+		t.Errorf("name: %+v", got)
+	}
+	if got, _ := repo.Find(ctx, fx.campaign, FightFilter{Name: "%"}, 10); len(got) != 1 {
+		t.Errorf("a literal %% matches only names holding one: %+v", got)
+	}
+	if got, _ := repo.Find(ctx, fx.campaign, FightFilter{Day: base.AddDate(0, 0, 1)}, 10); len(got) != 1 || got[0].Name != "Second" {
+		t.Errorf("day: %+v", got)
+	}
+	if got, _ := repo.Find(ctx, fx.campaign, FightFilter{}, 10); len(got) != 3 || got[0].Name != "Third" {
+		t.Errorf("newest first: %+v", got)
+	}
+
+	// A fourth fight prunes the oldest by start time.
+	if _, _, err := repo.Upsert(ctx, fx.campaign, row("kFourth", "Fourth", FightRunning, base.AddDate(0, 0, 5)), 3); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = repo.Find(ctx, fx.campaign, FightFilter{}, 10)
+	if len(got) != 3 || got[2].Name != "Second" {
+		t.Errorf("after pruning to 3: %+v", got)
+	}
+	if got, _ := repo.Find(ctx, fx.other, FightFilter{}, 10); len(got) != 1 {
+		t.Errorf("pruning reached another campaign: %+v", got)
 	}
 }

@@ -33,6 +33,7 @@ type mockNoteRepo struct {
 	listVersionsFn         func(ctx context.Context, noteID string, limit int) ([]NoteVersion, error)
 	findVersionByIDFn      func(ctx context.Context, id string) (*NoteVersion, error)
 	pruneVersionsFn        func(ctx context.Context, noteID string, keep int) error
+	deleteIfUnchangedFn    func(ctx context.Context, id string, updatedAt time.Time) (bool, error)
 }
 
 func (m *mockNoteRepo) Create(ctx context.Context, note *Note) error {
@@ -67,6 +68,10 @@ func (m *mockNoteRepo) ListVisible(ctx context.Context, campaignID string, v per
 	if m.listVisibleFn != nil {
 		return m.listVisibleFn(ctx, campaignID, v, scope)
 	}
+	return nil, nil
+}
+
+func (m *mockNoteRepo) ListOwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error) {
 	return nil, nil
 }
 
@@ -174,6 +179,13 @@ func (m *mockNoteRepo) PruneVersions(ctx context.Context, noteID string, keep in
 		return m.pruneVersionsFn(ctx, noteID, keep)
 	}
 	return nil
+}
+
+func (m *mockNoteRepo) DeleteIfUnchanged(ctx context.Context, id string, updatedAt time.Time) (bool, error) {
+	if m.deleteIfUnchangedFn != nil {
+		return m.deleteIfUnchangedFn(ctx, id, updatedAt)
+	}
+	return false, nil
 }
 
 // --- Test Helpers ---

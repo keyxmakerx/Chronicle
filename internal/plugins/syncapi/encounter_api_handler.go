@@ -2,6 +2,7 @@ package syncapi
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -20,7 +21,15 @@ type EncounterAPIService interface {
 	Search(ctx context.Context, campaignID, userID, q string, limit int) (items any, total int, err error)
 	// Get returns one encounter with its creature rows.
 	Get(ctx context.Context, campaignID, userID, id string) (any, error)
+	// PutFight stores Foundry's report of a fight in the fight log, under
+	// the module's own key for it, and answers {id, status}. body is the
+	// report as sent; the encounters plugin checks it.
+	PutFight(ctx context.Context, campaignID, userID, fightKey string, body []byte) (any, error)
 }
+
+// fightBodyLimit bounds a fight report; it matches what the encounters
+// plugin accepts, so a larger body is refused before it is read.
+const fightBodyLimit = 1 << 20
 
 // EncounterAPIHandler serves the encounter endpoints the Foundry module
 // loads fights from. Every route is for the campaign owner or a co-DM:
@@ -81,6 +90,27 @@ func (h *EncounterAPIHandler) Get(c *echo.Context) error {
 		return err
 	}
 	out, err := h.svc.Get(c.Request().Context(), c.Param("id"), uid, c.Param("encounterID"))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// PutFight stores a fight Foundry reports, replacing the record kept under
+// the same key. A report is safe to send again, and one of a fight already
+// ended never reopens it.
+// PUT /api/v1/campaigns/:id/fights/:fightKey
+// Response: {"id": "...", "status": "running|ended"}
+func (h *EncounterAPIHandler) PutFight(c *echo.Context) error {
+	uid, err := h.dmUser(c)
+	if err != nil {
+		return err
+	}
+	raw, rerr := io.ReadAll(io.LimitReader(c.Request().Body, fightBodyLimit+1))
+	if rerr != nil || len(raw) == 0 || len(raw) > fightBodyLimit {
+		return apperror.NewBadRequest("request body is missing or too large")
+	}
+	out, err := h.svc.PutFight(c.Request().Context(), c.Param("id"), uid, c.Param("fightKey"), raw)
 	if err != nil {
 		return err
 	}

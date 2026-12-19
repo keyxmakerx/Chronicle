@@ -31,6 +31,10 @@ type NoteService interface {
 	// ListVisible returns the notes v can read, narrowed by scope.
 	ListVisible(ctx context.Context, campaignID string, v permissions.Viewer, scope ListScope) ([]Note, error)
 
+	// OwnJournalBetween lists userID's own Journal notes made or edited within
+	// [from, to], newest edit first, at most limit, with no bodies.
+	OwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error)
+
 	// ListByUserAndCampaign lists what userID can read as a plain member:
 	// their own notes and the ones shared with them, never the ones shared
 	// only with the GM. Kept for callers that have a user but no role.
@@ -59,6 +63,18 @@ type NoteService interface {
 	// only caller. Notes are campaign content, and an export that omits them
 	// is a backup that quietly lies.
 	ListSharedByCampaign(ctx context.Context, campaignID string) ([]Note, error)
+
+	// RetitleIfEquals renames a note from oldTitle to newTitle, and does
+	// nothing when its title is no longer oldTitle. It is not an edit by a
+	// person, so it leaves no version and does not touch the editor. Used to
+	// keep a game-night entry's date current when its night moves.
+	RetitleIfEquals(ctx context.Context, id, oldTitle, newTitle string) error
+
+	// DeleteIfBlank deletes a note only when nobody ever wrote in it: no text,
+	// links or pictures, no saved version, no attachment, no lock, and its
+	// title still reads title. It reports whether the note is gone, which is
+	// also true when it was already deleted.
+	DeleteIfBlank(ctx context.Context, id, title string) (bool, error)
 
 	// Locking
 	AcquireLock(ctx context.Context, noteID, userID string) (*Note, error)
@@ -522,6 +538,11 @@ func (s *noteService) ToggleCheck(ctx context.Context, id string, req ToggleChec
 // ListVisible returns the notes v can read, narrowed by scope.
 func (s *noteService) ListVisible(ctx context.Context, campaignID string, v permissions.Viewer, scope ListScope) ([]Note, error) {
 	return s.repo.ListVisible(ctx, campaignID, v, scope)
+}
+
+// OwnJournalBetween lists userID's own Journal notes made or edited within [from, to].
+func (s *noteService) OwnJournalBetween(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Note, error) {
+	return s.repo.ListOwnJournalBetween(ctx, campaignID, userID, from, to, limit)
 }
 
 // ListByUserAndCampaign lists what userID can read as a plain member.

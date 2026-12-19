@@ -142,6 +142,26 @@ func TestRepoIntegration(t *testing.T) {
 			t.Fatalf("got %v", got)
 		}
 	})
+	t.Run("search keeps the audience rule and filters by day and name", func(t *testing.T) {
+		other := uuid.New().String()
+		rows, err := repo.Search(ctx, campaign, Viewer{UserID: other}, Filter{}, 50)
+		if err != nil || len(rows) != 1 || rows[0].Mode != ModePublic {
+			t.Fatalf("another player: %+v %v", rows, err)
+		}
+		rows, err = repo.Search(ctx, campaign, Viewer{UserID: other, Director: true}, Filter{Day: at, Who: "an"}, 50)
+		if err != nil || len(rows) != 4 || rows[0].OriginID != "msg-1" {
+			t.Fatalf("a director, that day, newest first: %+v %v", rows, err)
+		}
+		if rows, _ := repo.Search(ctx, campaign, Viewer{UserID: user}, Filter{Day: at.AddDate(0, 0, 1)}, 50); len(rows) != 0 {
+			t.Fatalf("the next day: %+v", rows)
+		}
+		if rows, _ := repo.Search(ctx, campaign, Viewer{UserID: user}, Filter{Who: "%"}, 50); len(rows) != 0 {
+			t.Fatalf("a literal %% is not a wildcard: %+v", rows)
+		}
+		if rows, _ := repo.Search(ctx, campaign, Viewer{UserID: user}, Filter{Who: "zzz"}, 50); len(rows) != 0 {
+			t.Fatalf("no such roller: %+v", rows)
+		}
+	})
 	t.Run("paging walks back", func(t *testing.T) {
 		v := Viewer{UserID: user, Director: true}
 		first, err := repo.List(ctx, campaign, v, "", 2)

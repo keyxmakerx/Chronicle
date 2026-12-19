@@ -336,7 +336,10 @@ leaving the list for another page.
 - **Panels open on click and close only on purpose**: their visible close
   button, Escape, or a click on what opened them. A stray click elsewhere never
   closes a panel you are working in. A small menu or picker (a dropdown, a
-  blank's list) closes on a click off it, losing nothing. A browse-only sheet
+  blank's list) closes on a click off it, losing nothing. A paper pulled out
+  beside a character sheet that is only read also closes on a click on a bare
+  part of the sheet or the page around it; one showing a field to fill, or
+  holding an unsaved choice, closes on purpose alone. A browse-only sheet
   with nothing to lose, the Store and the brochure, also closes on a click on the dimmed page
   around it, unless something is being typed in it.
 - **Hover is for a peek**: a preview of who or what, appearing where the

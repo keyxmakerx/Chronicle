@@ -44,19 +44,21 @@ const (
 // Bounds on one roll, so the log stays small and a hostile client can at worst
 // fill its own campaign's log with short rows.
 const (
-	MaxDice       = 100
-	MaxSides      = 1000
-	MaxModifier   = 9999
-	MaxTotal      = 1000000
-	FormulaMax    = 120
-	LabelMax      = 160
-	NameMax       = 100
-	OutcomeMax    = 160
-	WhyMax        = 300
-	FromMax       = 160
-	OriginIDMax   = 80
-	DefaultPage   = 50
-	MaxPage       = 200
+	MaxDice     = 100
+	MaxSides    = 1000
+	MaxModifier = 9999
+	MaxTotal    = 1000000
+	FormulaMax  = 120
+	LabelMax    = 160
+	NameMax     = 100
+	OutcomeMax  = 160
+	WhyMax      = 300
+	FromMax     = 160
+	OriginIDMax = 80
+	DefaultPage = 50
+	MaxPage     = 200
+	// MaxSearch bounds one search of the log, which the AI reads a day at a time.
+	MaxSearch     = 300
 	tableDiceMax  = 50
 	tableTermsMax = 20
 )
@@ -246,6 +248,13 @@ type LogInput struct {
 type Page struct {
 	Rolls []View `json:"rolls"`
 	More  bool   `json:"more"`
+}
+
+// Filter narrows a search of the log. Day is a UTC day and Who is part of the
+// roller's name; empty fields match everything.
+type Filter struct {
+	Day time.Time
+	Who string
 }
 
 // Quality is how much detail the 3D dice draw. Empty means Auto, which the

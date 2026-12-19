@@ -44,7 +44,7 @@ function load(o = {}) {
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
-  return { def: defs.calendar_view, calls, Chronicle: sandbox.Chronicle, exp: sandbox.module.exports };
+  return { def: defs.calendar_view, calls, win: sandbox.window, Chronicle: sandbox.Chronicle, exp: sandbox.module.exports };
 }
 
 // A view with just enough state for the game-night methods; the DOM bits
@@ -968,10 +968,7 @@ test('whoever runs a night can remind a player to answer, and nobody else can', 
 function nightPage(over) {
   return Object.assign({
     recap: '', recapHtml: '', links: [],
-    entries: [
-      { id: 'n2', title: '', authorId: 'p1', authorName: '<b>Bryn</b>', audience: 'gm' },
-      { id: 'n1', title: 'Game night, Thu 8 Oct', authorId: 'dm', authorName: 'Kael', audience: 'private' },
-    ],
+    items: [], offers: [],
     checkIn: [
       { entityId: 'e1', name: 'Maudry', noteId: 'n1', noteTitle: 'At the mill', moreNotes: 2, line: 'Met <Maudry> at the mill.' },
       { entityId: 'e2', name: 'Brother Ansel', noteId: 'n1', noteTitle: 'At the mill' },
@@ -979,21 +976,46 @@ function nightPage(over) {
   }, over || {});
 }
 
-test('a night lists its Journal entries, escaped, in the Journal\'s words', () => {
-  const { def } = load();
+test('the page reads whether the viewer may start an entry', async () => {
+  const { def } = load({ nights: () => ({ recap: '', links: [], night: { items: [], offers: [], hasEntry: false, canStart: true } }) });
   const v = view(def, [night()]);
-  v.userId = 'dm'; v.canAuthorDmOnly = true;
-  v._gnPages = { 's1|2026-10-08': nightPage({ checkIn: null }) };
-  const html = v._gnExtraHTML('s1', '2026-10-08');
-  assert.match(html, /<h4>Entries for this night<\/h4>/);
-  assert.match(html, /<a href="\/campaigns\/c1\/journal\/n1">Your entry<\/a><span class="gnaud">Private<\/span><span class="who">You<\/span>/);
-  assert.match(html, />Untitled note<\/a><span class="gnaud dm">GM only<\/span><span class="who">&lt;b&gt;Bryn&lt;\/b&gt;<\/span>/);
-  assert.match(html, /a player’s private entry stays private and is never read/);
-  assert.doesNotMatch(html, /gnchk/, 'no check-in unless the server sent one');
-  v.canAuthorDmOnly = false; v.userId = 'p1';
-  assert.match(v._gnExtraHTML('s1', '2026-10-08'), /Share yours with the GM if you want the people you met counted/);
-  v._gnPages['s1|2026-10-08'] = nightPage({ entries: [], checkIn: null });
-  assert.match(v._gnExtraHTML('s1', '2026-10-08'), /No Journal entries for this night yet/);
+  v._gnRedrawExtra = () => {};
+  await v._gnLoadPage('s1', '2026-10-08');
+  assert.equal(v._gnPages['s1|2026-10-08'].canStart, true);
+});
+
+// A press on "Write my entry": the entry is asked for, then opened.
+function pressWrite(v, date) {
+  const t = { dataset: {}, disabled: false, hasAttribute: (a) => a === 'data-gn-entry' };
+  const box = { dataset: { gnExtra: 's1', gnDate: date }, querySelector: () => null };
+  const e = { target: { closest: (sel) => (sel === '[data-gn-extra]' ? box : sel === 'button' ? t : null) } };
+  v._gnExtraClick(e);
+  return t;
+}
+
+test('"Write my entry" asks for the night\'s entry and opens it in the Journal', async () => {
+  const { def, calls, win } = load({ nights: () => ({ noteId: 'note/1' }) });
+  const v = view(def, [night()]);
+  const t = pressWrite(v, '2026-10-08');
+  assert.equal(t.disabled, true, 'a second press while it works does nothing');
+  await new Promise((r) => setTimeout(r, 0));
+  const post = calls[0];
+  assert.equal(post.url, '/campaigns/c1/sessions/s1/entry');
+  assert.equal(post.opts.method, 'POST');
+  assert.deepEqual(JSON.parse(JSON.stringify(post.opts.body)), { date: '2026-10-08' });
+  assert.equal(win.location.href, '/campaigns/c1/journal/note%2F1');
+});
+
+test('a failed "Write my entry" says so and can be pressed again', async () => {
+  const { def, win } = load({ nights: () => ({}) });
+  const v = view(def, [night()]);
+  let said = '';
+  v.say = (m) => { said = m; };
+  const t = pressWrite(v, '2026-10-08');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(t.disabled, false);
+  assert.match(said, /couldn’t be started/);
+  assert.equal(win.location.href, undefined);
 });
 
 test('the Director is asked who the players saw, with the line on request', () => {

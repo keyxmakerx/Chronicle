@@ -308,6 +308,37 @@ type sessionService struct {
 	recipients RecipientFilter
 	// clock tells the time for "is this night over"; nil is the real clock.
 	clock func() time.Time
+	// follower keeps members' game-night entries with a night that moves;
+	// nil leaves them where they were, as in tests.
+	follower NightEntryFollower
+}
+
+// NightEntryFollower is the part of NightEntryService a moving night needs.
+// It is a separate interface because the entries are built after the session
+// service and wired back in (ConfigureNightEntryFollower).
+type NightEntryFollower interface {
+	FollowNight(ctx context.Context, campaignID string, from, to NightRef) error
+	HandOnSeries(ctx context.Context, fromSessionID, toSessionID, fromDate string) error
+}
+
+// ConfigureNightEntryFollower wires the entries into the session service so
+// a night that moves takes its entries along.
+func ConfigureNightEntryFollower(svc SessionService, f NightEntryFollower) {
+	if s, ok := svc.(*sessionService); ok {
+		s.follower = f
+	}
+}
+
+// followNight moves a night's entries and never fails the move itself: a
+// missed re-point leaves the entry on the old date, where the next move or
+// the tidy still finds it.
+func (s *sessionService) followNight(ctx context.Context, campaignID string, from, to NightRef) {
+	if s.follower == nil {
+		return
+	}
+	if err := s.follower.FollowNight(ctx, campaignID, from, to); err != nil {
+		slog.Warn("moving game-night entries with their night", slog.String("session_id", to.SessionID), slog.Any("error", err))
+	}
 }
 
 // RecipientFilter narrows recipients to those whose notification choices
@@ -586,6 +617,7 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 	wasPlanned := session.Status == StatusPlanned
 	wasRecurring := session.IsRecurring
 	beforeDate, beforeType := derefStr(session.ScheduledDate), derefStr(session.RecurrenceType)
+	beforeName := session.Name
 
 	// Load-merge-write. `session` is the row as stored, so every merge below
 	// defaults to the stored value and only a key the caller actually sent
@@ -619,6 +651,16 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 
 	if err := s.repo.Update(ctx, session); err != nil {
 		return nil, err
+	}
+
+	// A one-off night that changes day takes its entries along. A series
+	// moving its start shifts every night at once, which no entry follows;
+	// moving a single night of one goes through MoveOccurrence.
+	if afterDate := derefStr(session.ScheduledDate); !wasRecurring && !session.IsRecurring &&
+		beforeDate != "" && afterDate != "" && afterDate != beforeDate {
+		s.followNight(ctx, session.CampaignID,
+			NightRef{SessionID: id, Date: beforeDate, Name: beforeName},
+			NightRef{SessionID: id, Date: afterDate, Name: session.Name})
 	}
 
 	// Auto-generate next occurrence when a recurring session is completed.
@@ -1039,6 +1081,14 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 	// without them the moved night comes back beside its one-off.
 	if err := s.repo.CarrySkips(ctx, completed.ID, next.ID, nextDate); err != nil {
 		slog.Warn("carrying skipped game nights", slog.String("session_id", completed.ID), slog.Any("error", err))
+	}
+
+	// Entries already started for the nights the new row now carries go with
+	// them, so a night shown under the new row finds its entry.
+	if s.follower != nil {
+		if err := s.follower.HandOnSeries(ctx, completed.ID, next.ID, nextDate); err != nil {
+			slog.Warn("handing game-night entries to the next row", slog.String("session_id", completed.ID), slog.Any("error", err))
+		}
 	}
 
 	// Copy attendees from the completed session (all reset to "invited").

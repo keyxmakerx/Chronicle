@@ -67,6 +67,24 @@ func (f *fakeRepo) List(_ context.Context, campaignID string, v Viewer, _ string
 	return out, nil
 }
 
+func (f *fakeRepo) Search(_ context.Context, campaignID string, _ Viewer, fl Filter, limit int) ([]Roll, error) {
+	var out []Roll
+	for i := len(f.rolls) - 1; i >= 0 && len(out) < limit; i-- {
+		r := f.rolls[i]
+		if r.CampaignID != campaignID {
+			continue
+		}
+		if !fl.Day.IsZero() && r.CreatedAt.UTC().Format("2006-01-02") != fl.Day.Format("2006-01-02") {
+			continue
+		}
+		if fl.Who != "" && !strings.Contains(strings.ToLower(r.RollerName), strings.ToLower(fl.Who)) {
+			continue
+		}
+		out = append(out, r) // deliberately unfiltered by audience: the service must filter
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) Settings(context.Context, string) (Settings, error) {
 	if !f.has {
 		return Settings{PlayersPick: true}, nil

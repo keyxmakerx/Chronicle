@@ -48,6 +48,10 @@ type Run struct {
 	// turn, while the DM types initiative.
 	Turn  string    `json:"turn"`
 	Lines []RunLine `json:"lines"`
+	// StartedAt is when the fight was started, for the fight log. It is kept
+	// from the stored run on every save and is nil on a fight begun before
+	// it was kept.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
 	// Kind is "scene" for a scene, empty for a fight. A scene has no lines;
 	// its Shows are copied from the encounter when it starts.
 	Kind  string    `json:"kind,omitempty"`
@@ -222,22 +226,36 @@ func endedFight(run *Run) EndedFight {
 		if l.Kind != LineCreature {
 			continue
 		}
-		c := EndedCreature{EntityID: l.EntityID, Name: l.Name, Copies: len(l.HP)}
-		if l.Squad && !l.Waiting {
-			c.Down = squadDown(l)
-		} else if !l.Waiting {
-			for _, hp := range l.HP {
-				if hp == nil {
-					hp = l.Max
-				}
-				if hp != nil && *hp <= 0 {
-					c.Down++
-				}
-			}
-		}
-		f.Creatures = append(f.Creatures, c)
+		f.Creatures = append(f.Creatures, EndedCreature{EntityID: l.EntityID, Name: l.Name, Copies: len(l.HP), Down: downCopies(l)})
 	}
 	return f
+}
+
+// downCopies is how many of a line's copies were at 0 hit points or less when
+// the fight ended, read as the Fight tab draws a box down: an untouched copy
+// is at its full hit points, and a line still waiting to come in was never down.
+func downCopies(l RunLine) int {
+	if l.Waiting {
+		return 0
+	}
+	if l.Squad {
+		return squadDown(l)
+	}
+	down := 0
+	for _, hp := range l.HP {
+		if hp == nil {
+			hp = l.Max
+		}
+		if hp != nil && *hp <= 0 {
+			down++
+		}
+	}
+	return down
+}
+
+// lineDown is whether every copy of a line was down, for the fight log.
+func lineDown(l RunLine) bool {
+	return len(l.HP) > 0 && downCopies(l) == len(l.HP)
 }
 
 // squadDown is how many of a squad's copies its shared box has taken down:

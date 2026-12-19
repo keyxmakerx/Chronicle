@@ -446,6 +446,10 @@ html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [d
 }
 .dark [data-sheet]:is([data-sheet-style="modern"],:not([data-sheet-style])){--s-colorscheme:dark}
 [data-sheet]:is([data-sheet-style="modern"],:not([data-sheet-style])) .paper{border:1px solid var(--color-border);box-shadow:0 1px 2px rgb(var(--s-sh) / calc(.08 * var(--shk))),0 14px 34px -18px rgb(var(--s-sh) / calc(.4 * var(--shk)))}
+/* A paper pulled out beside the Modern sheet has the sheet's own colour, so it is told apart by depth: a finer edge and
+   a shadow that shows, and in the dark a lighter surface too. The shadow fits inside the well's padding, which clips it. */
+[data-sheet]:is([data-sheet-style="modern"],:not([data-sheet-style])) .paper-drawer{background:var(--color-card-bg);border-color:color-mix(in srgb,var(--color-border) 86%,rgb(var(--s-sh)));box-shadow:0 2px 5px rgb(var(--s-sh) / .07),0 8px 20px rgb(var(--s-sh) / .18)}
+.dark [data-sheet]:is([data-sheet-style="modern"],:not([data-sheet-style])) .paper-drawer{--paper:color-mix(in srgb,var(--color-card-bg) 93%,#fff);background:var(--paper);border-color:rgb(255 255 255 / .12);box-shadow:0 2px 5px rgb(0 0 0 / .3),0 8px 20px rgb(0 0 0 / .55)}
 [data-sheet]:is([data-sheet-style="modern"],:not([data-sheet-style])) .paper-stack::before,
 [data-sheet]:is([data-sheet-style="modern"],:not([data-sheet-style])) .paper-pull::after,
 [data-sheet]:is([data-sheet-style="modern"],:not([data-sheet-style])) .paper-peek{display:none}

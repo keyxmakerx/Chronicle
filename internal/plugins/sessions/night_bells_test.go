@@ -121,19 +121,31 @@ func TestSendBells_TheDayBefore(t *testing.T) {
 		t.Fatalf("sent %d, want one per member: %+v", len(got), got)
 	}
 	for _, b := range got {
-		if b.ntype != NotifNightEntryReady || b.msg != "Game night 14 is tomorrow at 7:00 PM. Your Journal has an entry ready for it." {
+		// Nothing is made ahead, so the bell opens the night's page.
+		if b.ntype != NotifNightEntryReady || b.msg != "Game night 14 is tomorrow at 7:00 PM." || b.link != r.nightURL {
 			t.Errorf("bell %+v", b)
 		}
-		if b.link != journalLink("c1", nightEntryID("c1", "s1", "2026-10-10", b.user)) {
-			t.Errorf("%s's bell opens %s, want their entry", b.user, b.link)
-		}
 	}
-	if len(r.journal.created) != 3 || len(r.repo.rows) != 3 {
+	if len(r.journal.created) != 0 || len(r.repo.rows) != 0 {
 		t.Errorf("entries made: %v, rows %d", r.journal.created, len(r.repo.rows))
 	}
 	if got := r.send(t, time.Date(2026, 10, 9, 9, 15, 0, 0, time.UTC)); len(got) != 0 {
 		t.Errorf("sent twice: %+v", got)
 	}
+
+	t.Run("an entry already started is the one the bell opens", func(t *testing.T) {
+		r := newBellRig(t)
+		r.journal.notes = map[string]NightNote{r.pEntry: {ID: r.pEntry, Title: "x", AuthorID: "p1"}}
+		r.repo.rows = []NightEntryRow{{SessionID: "s1", Date: "2026-10-10", UserID: "p1", NoteID: r.pEntry}}
+		for _, b := range r.send(t, time.Date(2026, 10, 9, 9, 5, 0, 0, time.UTC)) {
+			if b.user == "p1" && (b.msg != "Game night 14 is tomorrow at 7:00 PM. Your Journal has an entry ready for it." || b.link != journalLink("c1", r.pEntry)) {
+				t.Errorf("p1's bell %+v", b)
+			}
+			if b.user == "p2" && b.link != r.nightURL {
+				t.Errorf("p2's bell %+v", b)
+			}
+		}
+	})
 
 	t.Run("a deleted entry points at the night instead", func(t *testing.T) {
 		r := newBellRig(t)
@@ -174,8 +186,8 @@ func TestSendBells_AfterTheNight(t *testing.T) {
 	}
 	r.journal.notes = map[string]NightNote{
 		r.dmEntry: {ID: r.dmEntry, AuthorID: "dm1", Audience: "private"},
-		// Shared with the GM, naming one person.
-		r.pEntry: {ID: r.pEntry, Title: "Rowan's", AuthorID: "p1", Audience: "gm", PageIDs: []string{"maudry"}},
+		// Shared with the party, naming one person.
+		r.pEntry: {ID: r.pEntry, Title: "Rowan's", AuthorID: "p1", Audience: "party", PageIDs: []string{"maudry"}},
 		// Private: never read, so its writer is told how to share it.
 		r.p2Entry: {ID: r.p2Entry, AuthorID: "p2", Audience: "private", PageIDs: []string{"secret"}},
 	}
@@ -187,7 +199,7 @@ func TestSendBells_AfterTheNight(t *testing.T) {
 	got := r.send(t, time.Date(2026, 10, 10, 23, 30, 0, 0, time.UTC))
 	want := []sentBell{
 		{"dm1", NotifNightCheckIn, "Game night 14 is over. 1 person named in the entries may have met the party.", r.nightURL},
-		{"p2", NotifNightShareEntry, "Game night 14 is over. Share your entry with the GM if you want the people you met counted.", journalLink("c1", r.p2Entry)},
+		{"p2", NotifNightShareEntry, "Game night 14 is over. Share your entry with the party if you want the people you met counted.", journalLink("c1", r.p2Entry)},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("sent %+v, want %+v", got, want)
@@ -210,6 +222,9 @@ func TestSendBells_AfterTheNight(t *testing.T) {
 			t.Fatalf("at the end: %+v, want only p2's share item", got)
 		}
 		r2.journal.readable = map[string][]string{r2.p2Entry: {"dm1"}}
+		n := r2.journal.notes[r2.p2Entry]
+		n.Audience = "party"
+		r2.journal.notes[r2.p2Entry] = n
 		got = r2.send(t, time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC))
 		if len(got) != 1 || got[0].user != "dm1" || got[0].ntype != NotifNightCheckIn {
 			t.Errorf("after sharing: %+v, want the DM's check-in", got)

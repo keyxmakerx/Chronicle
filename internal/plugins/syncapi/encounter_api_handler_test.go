@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -17,6 +18,13 @@ import (
 type fakeEncounterAPI struct {
 	called, q, id string
 	limit         int
+	fightKey      string
+	fightBody     []byte
+}
+
+func (f *fakeEncounterAPI) PutFight(_ context.Context, _, _, key string, body []byte) (any, error) {
+	f.called, f.fightKey, f.fightBody = "putfight", key, body
+	return map[string]string{"id": "rec-1", "status": "running"}, nil
 }
 
 func (f *fakeEncounterAPI) Search(_ context.Context, _, _, q string, limit int) (any, int, error) {
@@ -93,6 +101,52 @@ func TestEncounterAPIHandler(t *testing.T) {
 			}
 			if tt.check != nil {
 				tt.check(t, f, rec)
+			}
+		})
+	}
+}
+
+func TestEncounterAPIHandler_PutFight(t *testing.T) {
+	tests := []struct {
+		name       string
+		role       campaigns.Role
+		granted    bool
+		noKey      bool
+		body       string
+		wantStatus int
+	}{
+		{name: "owner stores a report", role: campaigns.RoleOwner, body: `{"name":"x"}`, wantStatus: 200},
+		{name: "co-DM stores a report", role: campaigns.RolePlayer, granted: true, body: `{"name":"x"}`, wantStatus: 200},
+		{name: "player key refused", role: campaigns.RolePlayer, body: `{"name":"x"}`, wantStatus: 403},
+		{name: "scribe key refused", role: campaigns.RoleScribe, body: `{"name":"x"}`, wantStatus: 403},
+		{name: "no key", noKey: true, body: `{"name":"x"}`, wantStatus: 401},
+		{name: "empty body", role: campaigns.RoleOwner, body: ``, wantStatus: 400},
+		{name: "body over the cap", role: campaigns.RoleOwner, body: strings.Repeat("a", fightBodyLimit+1), wantStatus: 400},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeEncounterAPI{}
+			h := NewEncounterAPIHandler(f, &changesCampaignSvc{role: tt.role, granted: tt.granted})
+			e := echo.New()
+			req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			c := e.NewContext(req, rec)
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "fightKey", Value: "abc123"}})
+			if !tt.noKey {
+				c.Set(apiKeyContextKey, &APIKey{ID: 1, CampaignID: "camp-1", UserID: "u1"})
+			}
+			status := rec.Code
+			if err := h.PutFight(c); err != nil {
+				status = apperror.SafeCode(err)
+			}
+			if status != tt.wantStatus {
+				t.Fatalf("status %d, want %d", status, tt.wantStatus)
+			}
+			if tt.wantStatus >= 400 && f.called != "" {
+				t.Errorf("service called on a refused request: %q", f.called)
+			}
+			if tt.wantStatus == 200 && (f.fightKey != "abc123" || string(f.fightBody) != tt.body) {
+				t.Errorf("passed on key %q body %q", f.fightKey, f.fightBody)
 			}
 		})
 	}

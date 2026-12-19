@@ -46,17 +46,6 @@ func TestDB_NightEntries(t *testing.T) {
 		t.Errorf("night = %+v, want only n-10", night)
 	}
 
-	mine, err := repo.ListUserNightEntries(ctx, userID, []string{weekly})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(mine) != 2 {
-		t.Errorf("mine = %+v, want both weekly nights", mine)
-	}
-	if none, err := repo.ListUserNightEntries(ctx, userID, nil); err != nil || len(none) != 0 {
-		t.Errorf("no sessions: %v, %v", none, err)
-	}
-
 	tagged, err := repo.ListNightEntriesByNote(ctx, campID, []string{"n-10", "n-gone", "n-else", "n-missing"})
 	if err != nil {
 		t.Fatal(err)
@@ -119,5 +108,82 @@ func TestDB_NightBells(t *testing.T) {
 	}
 	if ok, err := repo.ClaimNightBell(ctx, planned, "2026-10-10", userID, "checkin"); err != nil || !ok {
 		t.Errorf("another kind: %v, %v", ok, err)
+	}
+}
+
+// TestDB_NightEntriesMove proves the re-pointing SQL: a night's entries move
+// to another date or session, one the member already has there stays, a
+// repeat moves nothing, and the tidy's read joins each entry to its session,
+// deleted ones included.
+func TestDB_NightEntriesMove(t *testing.T) {
+	db := newScratchDB(t)
+	repo := NewNightEntryRepository(db)
+	ctx := context.Background()
+
+	campID, userID := seedCampaign(t, db)
+	oneOff := seedSession(t, db, campID, userID, "One-off")
+	other := seedSession(t, db, campID, userID, "Moved to")
+	gone := seedSession(t, db, campID, userID, "Deleted")
+	if _, err := db.Exec(`UPDATE sessions SET scheduled_date = '2026-10-31', deleted_at = NOW() WHERE id = ?`, gone); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(r NightEntryRow) {
+		t.Helper()
+		if err := repo.InsertNightEntry(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(NightEntryRow{SessionID: oneOff, Date: "2026-10-10", UserID: userID, NoteID: "n-a"})
+	insert(NightEntryRow{SessionID: oneOff, Date: "2026-10-17", UserID: userID, NoteID: "n-b"})
+	insert(NightEntryRow{SessionID: gone, Date: "2026-10-31", UserID: userID, NoteID: "n-gone"})
+
+	moved, err := repo.MoveNightEntries(ctx, oneOff, "2026-10-10", oneOff, "2026-10-12")
+	if err != nil || len(moved) != 1 || moved[0].NoteID != "n-a" || moved[0].Date != "2026-10-12" {
+		t.Fatalf("moved = %+v, %v", moved, err)
+	}
+	if again, err := repo.MoveNightEntries(ctx, oneOff, "2026-10-10", oneOff, "2026-10-12"); err != nil || len(again) != 0 {
+		t.Errorf("a repeat moved %+v, %v", again, err)
+	}
+
+	// The member already has an entry on the target night: it stays put.
+	if blocked, err := repo.MoveNightEntries(ctx, oneOff, "2026-10-12", oneOff, "2026-10-17"); err != nil || len(blocked) != 0 {
+		t.Errorf("blocked move = %+v, %v", blocked, err)
+	}
+	if rows, _ := repo.ListNightEntries(ctx, oneOff, "2026-10-12"); len(rows) != 1 || rows[0].NoteID != "n-a" {
+		t.Errorf("rows on the 12th = %+v", rows)
+	}
+
+	if err := repo.MoveNightEntriesFrom(ctx, oneOff, other, "2026-10-15"); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ := repo.ListNightEntries(ctx, other, "2026-10-17"); len(rows) != 1 || rows[0].NoteID != "n-b" {
+		t.Errorf("handed-on rows = %+v", rows)
+	}
+	if rows, _ := repo.ListNightEntries(ctx, oneOff, "2026-10-12"); len(rows) != 1 {
+		t.Errorf("an earlier night moved too: %+v", rows)
+	}
+
+	all, err := repo.ListEntryNights(ctx)
+	if err != nil || len(all) != 3 {
+		t.Fatalf("entry nights = %+v, %v", all, err)
+	}
+	deleted := 0
+	for _, e := range all {
+		if e.Deleted {
+			deleted++
+			if e.NoteID != "n-gone" || e.Session.CampaignID != campID || e.Session.Name != "Deleted" {
+				t.Errorf("deleted entry = %+v", e)
+			}
+		}
+	}
+	if deleted != 1 {
+		t.Errorf("deleted entries = %d, want 1", deleted)
+	}
+
+	if err := repo.DeleteNightEntry(ctx, gone, "2026-10-31", userID); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ := repo.ListNightEntries(ctx, gone, "2026-10-31"); len(rows) != 0 {
+		t.Errorf("rows after delete = %+v", rows)
 	}
 }
