@@ -725,6 +725,21 @@
     return { bl: raised(even ? col - 1 : col, row + 1), br: raised(even ? col : col + 1, row + 1) };
   }
 
+  // linesOf is the road, trail and river a hex carries, for its Realistic
+  // tile to paint into the ground, or null when it carries none.
+  function linesOf(c) {
+    if (!c || (c.road == null && c.trail == null && c.river == null)) return null;
+    return { road: c.road == null ? null : c.road, trail: c.trail == null ? null : c.trail, river: c.river == null ? null : c.river };
+  }
+
+  // linesKey tells tiles with different lines apart in the caches; a hex
+  // with none keeps the key it always had.
+  function linesKey(ln) {
+    if (!ln) return '';
+    function v(n) { return n == null ? '-' : String(n); }
+    return '|L' + v(ln.road) + ',' + v(ln.trail) + ',' + v(ln.river);
+  }
+
   // How far a hex's art reaches past the hex, in hex radii: a Realistic tile
   // stands up to 2.8 above its centre (a great peak) and 1.24 below (its cut
   // side); Detailed sprites stay near the hex.
@@ -866,7 +881,7 @@
       TERRAINS: TERRAINS, SIMPLE: SIMPLE, BATCH_MAX: BATCH_MAX, MAX_HEX_AXIS: MAX_HEX_AXIS, geometry: geometry, center: center,
       anchoredGeometry: anchoredGeometry, boxFromPoints: boxFromPoints, layoutFor: layoutFor, hexAtMap: hexAtMap, xfAttr: xfAttr,
       hexAt: hexAt, cubeOf: cubeOf, distance: distance, hexLine: hexLine, hexD: hexD,
-      cellsPath: cellsPath, linesPath: linesPath, roadPath: roadPath, batches: batches,
+      cellsPath: cellsPath, linesPath: linesPath, roadPath: roadPath, batches: batches, linesOf: linesOf, linesKey: linesKey,
       mergeEntry: mergeEntry,
       STEP_MS: STEP_MS, neighbors: neighbors, unexploredKeys: unexploredKeys, fogPolygons: fogPolygons,
       walkPoint: walkPoint, revealSchedule: revealSchedule, fogBatches: fogBatches,
@@ -1684,9 +1699,9 @@
       // this redraw, not once per hex.
       function tileFor(c, k) {
         if (mode === 'real') {
-          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row);
-          var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0);
-          if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true) || null;
+          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row), ln = linesOf(c);
+          var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + linesKey(ln);
+          if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true, ln) || null;
           return pass.memo[mk];
         }
         var vr = HA.detailedVariant(k), dk = c.terrain + '|' + vr;
@@ -1741,7 +1756,7 @@
       return pass;
     }
 
-    function realKey(t, v, nb, bucket) { return 'r|' + t + '|' + v + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + '|' + bucket; }
+    function realKey(t, v, nb, bucket, ln) { return 'r|' + t + '|' + v + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + '|' + bucket + linesKey(ln); }
     function detKey(t, v, bucket) { return 'd|' + t + '|' + v + '|' + bucket; }
 
     // nearTile is the same tile at a neighbouring size, shown scaled while the
@@ -1757,11 +1772,14 @@
       return null;
     }
 
-    function realTile(t, v, nb, bucket, want) {
-      var k = realKey(t, v, nb, bucket), tile = tiles.get(k);
+    function realTile(t, v, nb, bucket, want, ln) {
+      var k = realKey(t, v, nb, bucket, ln), tile = tiles.get(k);
       if (tile) return tile;
-      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket });
-      return nearTile(function (b) { return realKey(t, v, nb, b); }, bucket, REAL_MIN, REAL_MAX);
+      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket, ln: ln });
+      // While a hex's new lines are painted it shows its tile without them,
+      // not an empty hex.
+      return nearTile(function (b) { return realKey(t, v, nb, b, ln); }, bucket, REAL_MIN, REAL_MAX) ||
+        (ln ? realTile(t, v, nb, bucket, false, null) : null);
     }
 
     function detTile(t, v, bucket, want) {
@@ -1803,9 +1821,9 @@
         paintDetailed(j);
         return true;
       }
-      var mk = j.t + '|' + j.v + '|' + j.bucket, model = models.get(mk);
+      var mk = j.t + '|' + j.v + '|' + j.bucket + linesKey(j.ln), model = models.get(mk);
       if (!model) {
-        var mb = building[mk] || (building[mk] = HA.iso3ModelJob(j.t, j.v, j.bucket / HA.TILE_R));
+        var mb = building[mk] || (building[mk] = HA.iso3ModelJob(j.t, j.v, j.bucket / HA.TILE_R, j.ln));
         if (!mb.step(until)) return false;
         delete building[mk];
         model = mb.make;
@@ -2002,7 +2020,7 @@
             terrains[c.terrain] = true;
           }
         }
-        if (c.road != null || c.river != null || c.trail != null) lineKey += k + ':' + c.road + ',' + c.river + ',' + c.trail + ';';
+        if (c.road != null || c.river != null || c.trail != null) lineKey += k + ':' + c.road + ',' + c.river + ',' + c.trail + (mode === 'real' && linesInTile(c, k) ? '*' : '') + ';';
         if (c.name) nameCells.push(c);
       }
       var d = '', kk0 = geo.r / 26;
@@ -2965,7 +2983,7 @@
           if (was[f] !== b[f]) { c[f] = b[f]; change[f] = b[f]; }
         });
         if (!Object.keys(change).length) return;
-        if (change.terrain !== undefined || change.piece !== undefined) markArt(c.col, c.row);
+        markArt(c.col, c.row);
         queueChange(c.col, c.row, change);
       });
       pushStep(to, back);
@@ -2990,6 +3008,7 @@
         c[ch.kind] = ch.value;
         one[ch.kind] = ch.value;
         queueChange(ch.col, ch.row, one);
+        markArt(ch.col, ch.row);
       });
     }
 
@@ -3009,7 +3028,17 @@
 
     function rubOutLinesAt(h) { applyLines(lineRubOut(cellGet, h.col, h.row, mayChange)); }
 
-    function linesMarkup(amode, kk0) { return Look.linesMarkup(geo, cells, amode, kk0); }
+    // In Realistic a hex with art carries its lines in its tile, painted into
+    // the ground; only the rest (a hex with no terrain, or one cross-fading)
+    // keep the drawn line. A drawn line ends at the middle of the side it
+    // shares with such a hex, which is where the tile's own line meets it.
+    function linesMarkup(amode, kk0) {
+      if (amode !== 'real') return Look.linesMarkup(geo, cells, amode, kk0);
+      var rest = {};
+      for (var k in cells) if (!linesInTile(cells[k], k)) rest[k] = cells[k];
+      return Look.linesMarkup(geo, rest, amode, kk0);
+    }
+    function linesInTile(c, k) { return !!(c.terrain && c.terrain !== 'road' && !fx[k]); }
     var roadMarkup = Look.roadMarkup;
 
     // ---- Stamps ----

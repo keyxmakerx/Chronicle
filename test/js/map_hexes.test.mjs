@@ -554,6 +554,17 @@ test('lowerRaised sees only raised land below, and treats unsent hexes as flat',
   for (const c of cases) assert.deepEqual(H.lowerRaised(cells, c.col, c.row), c.want, JSON.stringify(c));
 });
 
+test('linesOf and linesKey: a hex without lines keeps its old tile key, and any line change makes a new one', () => {
+  assert.equal(H.linesOf({ terrain: 'plains' }), null);
+  assert.equal(H.linesOf(undefined), null);
+  assert.equal(H.linesKey(null), '');
+  assert.deepEqual(H.linesOf({ terrain: 'plains', road: 9 }), { road: 9, trail: null, river: null });
+  // 0 is a line with no exit, not "no line".
+  assert.deepEqual(H.linesOf({ river: 0 }), { road: null, trail: null, river: 0 });
+  const keys = [{ road: 9 }, { road: 9, trail: 0 }, { trail: 9 }, { river: 9 }, { road: 0 }, { road: 18 }].map((c) => H.linesKey(H.linesOf(c)));
+  assert.equal(new Set(keys).size, keys.length, keys.join(' '));
+});
+
 test('artRange covers only hexes whose art can reach the view, clamped to the field', () => {
   const g = H.geometry(60, 1000, 700);
   const all = H.artRange(g, -1e6, -1e6, 1e6, 1e6, H.ART_REACH.real);

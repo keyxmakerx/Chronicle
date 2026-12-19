@@ -500,3 +500,38 @@ func TestHexMapKind_ClearThenRoadReplacesStoredRoad(t *testing.T) {
 		}
 	}
 }
+
+func TestHexMapWritesTheTileNamedOnALandLine(t *testing.T) {
+	res := hexsketch.Parse("forest \"Fey ring\" 1,1\nforest 2,2", 6, 6)
+	var tile, mix *HexWrite
+	ws := writesFor(res.Cells, nil)
+	for i := range ws {
+		switch {
+		case ws[i].Col == 1 && ws[i].Row == 1:
+			tile = &ws[i]
+		case ws[i].Col == 2 && ws[i].Row == 2:
+			mix = &ws[i]
+		}
+	}
+	if tile == nil || tile.Piece == nil || *tile.Piece != 16 || tile.Terrain != "forest" {
+		t.Fatalf("named tile write = %+v", tile)
+	}
+	if mix == nil || mix.Piece != nil {
+		t.Fatalf("land with no tile named must leave the piece alone: %+v", mix)
+	}
+}
+
+func TestHexTilesLookupListsEachLandsTiles(t *testing.T) {
+	run := &lookupRun{}
+	all, err := run.hexTiles("")
+	if err != nil || !strings.Contains(all.Text, "- forest: Mixed woods,") || !strings.Contains(all.Text, "Fey ring") || !strings.Contains(all.Text, "- desert:") {
+		t.Fatalf("all tiles = %v %q", err, all.Text)
+	}
+	one, err := run.hexTiles("caverns")
+	if err != nil || !strings.Contains(one.Text, "- cavern:") || strings.Contains(one.Text, "- forest:") {
+		t.Fatalf("one land = %v %q", err, one.Text)
+	}
+	if _, err := run.hexTiles("moon"); err == nil {
+		t.Fatal("an unknown land must be refused")
+	}
+}
