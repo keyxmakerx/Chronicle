@@ -44,7 +44,7 @@ function load(o = {}) {
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
-  return { def: defs.calendar_view, calls, Chronicle: sandbox.Chronicle, exp: sandbox.module.exports };
+  return { def: defs.calendar_view, calls, win: sandbox.window, Chronicle: sandbox.Chronicle, exp: sandbox.module.exports };
 }
 
 // A view with just enough state for the game-night methods; the DOM bits
@@ -988,12 +988,74 @@ test('a night lists its Journal entries, escaped, in the Journal\'s words', () =
   assert.match(html, /<h4>Entries for this night<\/h4>/);
   assert.match(html, /<a href="\/campaigns\/c1\/journal\/n1">Your entry<\/a><span class="gnaud">Private<\/span><span class="who">You<\/span>/);
   assert.match(html, />Untitled note<\/a><span class="gnaud dm">GM only<\/span><span class="who">&lt;b&gt;Bryn&lt;\/b&gt;<\/span>/);
-  assert.match(html, /a player’s private entry stays private and is never read/);
+  assert.match(html, /Your entry is made when you start writing\. It stays with this night if the date moves, and a cancelled night leaves nothing behind\./);
+  assert.match(html, /a player’s private one is never read for the check-in/);
+  assert.doesNotMatch(html, /Everyone in the campaign gets an entry/, 'nothing is made for people ahead of time');
   assert.doesNotMatch(html, /gnchk/, 'no check-in unless the server sent one');
   v.canAuthorDmOnly = false; v.userId = 'p1';
-  assert.match(v._gnExtraHTML('s1', '2026-10-08'), /Share yours with the GM if you want the people you met counted/);
+  const player = v._gnExtraHTML('s1', '2026-10-08');
+  assert.match(player, /Your entry is made when you start writing/);
+  assert.doesNotMatch(player, /never read for the check-in/, 'the check-in is the Director\'s');
   v._gnPages['s1|2026-10-08'] = nightPage({ entries: [], checkIn: null });
-  assert.match(v._gnExtraHTML('s1', '2026-10-08'), /No Journal entries for this night yet/);
+  assert.match(v._gnExtraHTML('s1', '2026-10-08'), /Nobody has written about this night yet\./);
+  assert.doesNotMatch(html, /Nobody has written/, 'the empty line is only for an empty list');
+});
+
+test('a member with no entry is offered "Write my entry", and only then', () => {
+  const { def } = load();
+  const v = view(def, [night()]);
+  v.userId = 'p1';
+  const key = 's1|2026-10-08';
+  v._gnPages = { [key]: nightPage({ entries: [], checkIn: null, canStart: true }) };
+  assert.match(v._gnExtraHTML('s1', '2026-10-08'),
+    /<button type="button" class="lnk" data-gn-entry><i class="fa-solid fa-pen"><\/i> Write my entry<\/button>/);
+  // Someone who has an entry, a cancelled night and a failed read have none.
+  v._gnPages = { [key]: nightPage({ checkIn: null, canStart: false }) };
+  assert.doesNotMatch(v._gnExtraHTML('s1', '2026-10-08'), /data-gn-entry/);
+  v._gnPages = { [key]: nightPage({ entries: [], checkIn: null }) };
+  assert.doesNotMatch(v._gnExtraHTML('s1', '2026-10-08'), /data-gn-entry/, 'no flag from the server, no link');
+});
+
+test('the page reads whether the viewer may start an entry', async () => {
+  const { def } = load({ nights: () => ({ recap: '', links: [], night: { entries: [], hasEntry: false, canStart: true } }) });
+  const v = view(def, [night()]);
+  v._gnRedrawExtra = () => {};
+  await v._gnLoadPage('s1', '2026-10-08');
+  assert.equal(v._gnPages['s1|2026-10-08'].canStart, true);
+});
+
+// A press on "Write my entry": the entry is asked for, then opened.
+function pressWrite(v, date) {
+  const t = { dataset: {}, disabled: false, hasAttribute: (a) => a === 'data-gn-entry' };
+  const box = { dataset: { gnExtra: 's1', gnDate: date }, querySelector: () => null };
+  const e = { target: { closest: (sel) => (sel === '[data-gn-extra]' ? box : sel === 'button' ? t : null) } };
+  v._gnExtraClick(e);
+  return t;
+}
+
+test('"Write my entry" asks for the night\'s entry and opens it in the Journal', async () => {
+  const { def, calls, win } = load({ nights: () => ({ noteId: 'note/1' }) });
+  const v = view(def, [night()]);
+  const t = pressWrite(v, '2026-10-08');
+  assert.equal(t.disabled, true, 'a second press while it works does nothing');
+  await new Promise((r) => setTimeout(r, 0));
+  const post = calls[0];
+  assert.equal(post.url, '/campaigns/c1/sessions/s1/entry');
+  assert.equal(post.opts.method, 'POST');
+  assert.deepEqual(JSON.parse(JSON.stringify(post.opts.body)), { date: '2026-10-08' });
+  assert.equal(win.location.href, '/campaigns/c1/journal/note%2F1');
+});
+
+test('a failed "Write my entry" says so and can be pressed again', async () => {
+  const { def, win } = load({ nights: () => ({}) });
+  const v = view(def, [night()]);
+  let said = '';
+  v.say = (m) => { said = m; };
+  const t = pressWrite(v, '2026-10-08');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(t.disabled, false);
+  assert.match(said, /couldn’t be started/);
+  assert.equal(win.location.href, undefined);
 });
 
 test('the Director is asked who the players saw, with the line on request', () => {

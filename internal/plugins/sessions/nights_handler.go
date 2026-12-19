@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -100,6 +101,32 @@ func (h *Handler) NightPageAPI(c *echo.Context) error {
 		out.Night = night
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// StartNightEntryAPI makes the viewer's Journal entry for one night of a game
+// night, or finds the one they already have, and answers its note id so the
+// page can open it. Asking again answers the same note.
+// POST /campaigns/:id/sessions/:sid/entry  {"date": "YYYY-MM-DD"}
+func (h *Handler) StartNightEntryAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	session, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
+	if err != nil {
+		return err
+	}
+	if h.nightEntries == nil {
+		return apperror.NewNotFound("game-night entries are not available")
+	}
+	var req struct {
+		Date string `json:"date"`
+	}
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
+		return apperror.NewBadRequest("invalid request")
+	}
+	id, err := h.nightEntries.StartEntry(c.Request().Context(), session, req.Date, sightingViewer(c))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]string{"noteId": id})
 }
 
 // SetNightEntryService wires the night's Journal entries and the check-in.

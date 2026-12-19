@@ -166,6 +166,10 @@ func (s *sessionService) MoveOccurrence(ctx context.Context, campaignID, session
 		_ = s.repo.Delete(ctx, night.ID)
 		return nil, err
 	}
+	// Entries already started for the old night follow it to the new day.
+	s.followNight(ctx, campaignID,
+		NightRef{SessionID: series.ID, Date: in.OccurrenceDate, Name: series.Name},
+		NightRef{SessionID: night.ID, Date: in.NewDate, Name: night.Name})
 	return night, nil
 }
 

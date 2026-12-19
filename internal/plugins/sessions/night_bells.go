@@ -12,7 +12,7 @@ import (
 )
 
 // Game-night entries put three items in the bell. The day before a night,
-// each member hears that their entry is ready, and anyone who hasn't said
+// each member hears it is coming, and anyone who hasn't said
 // whether they are coming is asked to. Once the night is over, the
 // DM is asked to check in when the entries named anyone, and a player whose
 // entry the DM can't read is told that sharing it gets the people they met
@@ -256,16 +256,13 @@ func (s *nightEntryService) ownEntry(ctx context.Context, campaignID string, v p
 	return "", nil
 }
 
-// bellsBefore tells each member the night is coming, making their entry
-// first if it isn't there yet so the bell can open it.
+// bellsBefore tells each member the night is coming. It makes no entry: one
+// is started on request, so the bell opens the member's entry only when they
+// already have one, and the night's page otherwise.
 func (s *nightEntryService) bellsBefore(ctx context.Context, sess Session, date string, start, now time.Time, members []NightBellMember) error {
 	rows, err := s.entries.ListNightEntries(ctx, sess.ID, date)
 	if err != nil {
 		return err
-	}
-	has := map[string]bool{}
-	for _, r := range rows {
-		has[r.UserID] = true
 	}
 	for _, m := range members {
 		// The member's real role and id, read from the membership: the
@@ -280,13 +277,6 @@ func (s *nightEntryService) bellsBefore(ctx context.Context, sess Session, date 
 		}
 		if !claimed {
 			continue
-		}
-		if !has[m.UserID] {
-			if err := s.makeEntry(ctx, sess.CampaignID, v, sess, date); err != nil {
-				slog.Warn("making a game-night entry for the reminder failed", slog.String("session_id", sess.ID), slog.Any("error", err))
-			} else {
-				rows = append(rows, NightEntryRow{SessionID: sess.ID, Date: date, UserID: m.UserID, NoteID: nightEntryID(sess.CampaignID, sess.ID, date, m.UserID)})
-			}
 		}
 		id, err := s.ownEntry(ctx, sess.CampaignID, v, rows)
 		if err != nil {

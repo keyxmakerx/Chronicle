@@ -60,6 +60,18 @@ type NoteService interface {
 	// is a backup that quietly lies.
 	ListSharedByCampaign(ctx context.Context, campaignID string) ([]Note, error)
 
+	// RetitleIfEquals renames a note from oldTitle to newTitle, and does
+	// nothing when its title is no longer oldTitle. It is not an edit by a
+	// person, so it leaves no version and does not touch the editor. Used to
+	// keep a game-night entry's date current when its night moves.
+	RetitleIfEquals(ctx context.Context, id, oldTitle, newTitle string) error
+
+	// DeleteIfBlank deletes a note only when nobody ever wrote in it: no text,
+	// links or pictures, no saved version, no attachment, no lock, and its
+	// title still reads title. It reports whether the note is gone, which is
+	// also true when it was already deleted.
+	DeleteIfBlank(ctx context.Context, id, title string) (bool, error)
+
 	// Locking
 	AcquireLock(ctx context.Context, noteID, userID string) (*Note, error)
 	ReleaseLock(ctx context.Context, noteID, userID string) error

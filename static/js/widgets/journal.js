@@ -159,6 +159,7 @@
       newCaret: this.q('.nl-newcaret'),
       newMenu: this.q('.nl-newmenu'),
       tabs: this.q('.nl-tabs'),
+      tonight: this.q('.nl-tonight'),
       scroll: this.q('.nl-scroll'),
       inner: this.q('.nl-inner'),
       pill: this.q('.nl-bulkpill'),
@@ -266,9 +267,56 @@
     var self = this;
     return Chronicle.apiFetch(this.api('/index')).then(json).then(function (data) {
       self.setIndex((data && data.notes) || []);
+      // The server names a night only while the viewer has no entry for it.
+      self.tonight = data && data.tonight && data.tonight.sessionId ? data.tonight : null;
+      self.renderTonight();
       self.loadFailed = false;
     }).catch(function () {
       self.loadFailed = true;
+    });
+  };
+
+  /** "7pm", "7:30pm": a night's start as the table says it. */
+  function clockWords(hhmm) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(hhmm || '');
+    if (!m) return '';
+    var h = parseInt(m[1], 10), min = m[2];
+    return (h % 12 || 12) + (min === '00' ? '' : ':' + min) + (h < 12 ? 'am' : 'pm');
+  }
+
+  /**
+   * One line above the list while a game night is on and the viewer has no
+   * entry for it: "Tonight  Shattered Heroes, 7pm  Write my entry". The word
+   * makes the entry, then opens it; nothing is made before it is pressed.
+   */
+  Journal.prototype.renderTonight = function () {
+    var box = this.dom.tonight, t = this.tonight;
+    if (!box) return;
+    if (!t) { box.hidden = true; box.innerHTML = ''; return; }
+    var when = clockWords(t.time);
+    var label = (t.name || 'Game night') + (when ? ', ' + when : '');
+    box.innerHTML = '<span class="nl-tonight-k">Tonight</span>' +
+      '<span class="nl-tonight-n" title="' + attr(label) + '">' + esc(label) + '</span>' +
+      '<button type="button" class="nl-tonight-go" data-tonight-go>Write my entry</button>';
+    box.hidden = false;
+  };
+
+  Journal.prototype.startTonightEntry = function (btn) {
+    var self = this, t = this.tonight;
+    if (!t || btn.disabled) return;
+    btn.disabled = true;
+    Chronicle.apiFetch(this.api('/night-entry'), { method: 'POST', body: { sessionId: t.sessionId, date: t.date } }).then(json).then(function (r) {
+      if (self.dead) return false;
+      if (!r || !r.noteId) throw new Error('no entry');
+      // The list is read again so the new entry is in it, and the line goes.
+      return self.loadIndex().then(function () {
+        if (self.dead) return false;
+        self.renderList();
+        return self.open(r.noteId);
+      });
+    }).catch(function () {
+      btn.disabled = false;
+      self.toast('Your entry couldn’t be started. Try again.');
     });
   };
 
@@ -953,6 +1001,11 @@
   Journal.prototype.bindList = function () {
     var self = this;
     var d = this.dom;
+
+    d.tonight.addEventListener('click', function (e) {
+      var go = e.target.closest('[data-tonight-go]');
+      if (go) self.startTonightEntry(go);
+    });
 
     d.inner.addEventListener('click', function (e) {
       if (e.target.closest('[data-retry]')) { self.loadIndex().then(function () { self.renderList(); }); return; }

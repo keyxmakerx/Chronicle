@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -93,6 +94,12 @@ type NoteRepository interface {
 
 	// PruneVersions deletes the oldest versions beyond the keep count.
 	PruneVersions(ctx context.Context, noteID string, keep int) error
+
+	// DeleteIfUnchanged deletes a note only if it was not saved since
+	// updatedAt and has no versions, attachments or lock, all in one
+	// statement, so a save that lands after the caller's checks keeps it.
+	// It reports whether the note was deleted.
+	DeleteIfUnchanged(ctx context.Context, id string, updatedAt time.Time) (bool, error)
 }
 
 // AttachmentRepository defines the data access contract for note attachments.
@@ -230,6 +237,21 @@ func (r *noteRepository) Delete(ctx context.Context, id string) error {
 		return apperror.NewNotFound("note not found")
 	}
 	return nil
+}
+
+// DeleteIfUnchanged removes a note only while it is exactly as the caller
+// read it: same updated_at, unlocked, with no versions or attachments.
+func (r *noteRepository) DeleteIfUnchanged(ctx context.Context, id string, updatedAt time.Time) (bool, error) {
+	result, err := r.db.ExecContext(ctx, `DELETE FROM notes
+		WHERE id = ? AND updated_at = ? AND is_folder = FALSE AND locked_by IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM note_versions v WHERE v.note_id = ?)
+		  AND NOT EXISTS (SELECT 1 FROM note_attachments a WHERE a.note_id = ?)`,
+		id, updatedAt, id, id)
+	if err != nil {
+		return false, fmt.Errorf("deleting unchanged note: %w", err)
+	}
+	rows, _ := result.RowsAffected()
+	return rows > 0, nil
 }
 
 // visibleFilter is the SQL twin of Note.CanView: the owner, a party share, a

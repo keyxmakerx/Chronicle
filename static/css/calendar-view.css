@@ -2196,6 +2196,10 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .gnfind .lp-res[hidden]{display:none}
 .cal-v5 .gnrecap .lnk, .cal-v5 .gnlinks .lnk{display:inline-flex;align-items:center;gap:6px;padding:0;font:550 12px/1.3 var(--sans);color:var(--ink2)}
 /* Entries for this night: one row per Journal entry. */
+.cal-v5 .gnwrote .lnk{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:0;border:0;background:none;font:550 12px/1.3 var(--sans);color:var(--color-accent-link,var(--color-accent));cursor:pointer}
+.cal-v5 .gnwrote .lnk:hover{text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .gnwrote .lnk:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
+.cal-v5 .gnwrote .lnk:disabled{opacity:.6;cursor:default;text-decoration:none}
 .cal-v5 .gnnotes{display:grid}
 .cal-v5 .gnnrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--hair2)}
 .cal-v5 .gnnrow:last-child{border-bottom:0}

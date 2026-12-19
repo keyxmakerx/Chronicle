@@ -89,6 +89,9 @@ func RegisterRoutes(e *echo.Echo, h *Handler,
 	cg.DELETE("/sessions/event-dismissals/:eid", h.RestoreEventAPI, campaigns.RequireRole(campaigns.RoleScribe))
 	// A night's recap and visible linked pages, for its page in the calendar.
 	cg.GET("/sessions/:sid/page", h.NightPageAPI, campaigns.RequireRole(campaigns.RolePlayer))
+	// A member starts their own Journal entry for a night when they want to
+	// write one; nothing is made for them ahead of time.
+	cg.POST("/sessions/:sid/entry", h.StartNightEntryAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	// Who the party saw on which night. Any member may read a page's
 	// sightings (the service hides suggestions and dismissals from players);
 	// only the owner or a co-Director records or clears an answer.

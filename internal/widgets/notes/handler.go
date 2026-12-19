@@ -65,6 +65,40 @@ type Handler struct {
 	pageNamer       PageNamer
 	pageLinker      PageLinker
 	jotsGate        AppGate
+	nights          NightEntries
+}
+
+// SetNightEntries wires the game-night side for the route that starts a
+// member's entry from the Journal. Without it that route answers not found.
+func (h *Handler) SetNightEntries(n NightEntries) {
+	h.nights = n
+}
+
+// StartNightEntry makes the viewer's Journal entry for one game night, or
+// finds the one they have, and answers its id so the Journal can open it. It
+// sits with the notes routes so the Journal's "Tonight" line works in the
+// frame an outside app shows, which reaches only these.
+// (POST /campaigns/:id/notes/night-entry  {"sessionId": "...", "date": "YYYY-MM-DD"})
+func (h *Handler) StartNightEntry(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	if h.nights == nil {
+		return apperror.NewNotFound("game-night entries are not available")
+	}
+	var req struct {
+		SessionID string `json:"sessionId"`
+		Date      string `json:"date"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return apperror.NewBadRequest("invalid request")
+	}
+	id, err := h.nights.StartEntry(c.Request().Context(), cc.Campaign.ID, viewerFor(c, cc), req.SessionID, req.Date)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]string{"noteId": id})
 }
 
 // NewHandler creates a new note handler backed by the given service.

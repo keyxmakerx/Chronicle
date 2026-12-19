@@ -121,19 +121,31 @@ func TestSendBells_TheDayBefore(t *testing.T) {
 		t.Fatalf("sent %d, want one per member: %+v", len(got), got)
 	}
 	for _, b := range got {
-		if b.ntype != NotifNightEntryReady || b.msg != "Game night 14 is tomorrow at 7:00 PM. Your Journal has an entry ready for it." {
+		// Nothing is made ahead, so the bell opens the night's page.
+		if b.ntype != NotifNightEntryReady || b.msg != "Game night 14 is tomorrow at 7:00 PM." || b.link != r.nightURL {
 			t.Errorf("bell %+v", b)
 		}
-		if b.link != journalLink("c1", nightEntryID("c1", "s1", "2026-10-10", b.user)) {
-			t.Errorf("%s's bell opens %s, want their entry", b.user, b.link)
-		}
 	}
-	if len(r.journal.created) != 3 || len(r.repo.rows) != 3 {
+	if len(r.journal.created) != 0 || len(r.repo.rows) != 0 {
 		t.Errorf("entries made: %v, rows %d", r.journal.created, len(r.repo.rows))
 	}
 	if got := r.send(t, time.Date(2026, 10, 9, 9, 15, 0, 0, time.UTC)); len(got) != 0 {
 		t.Errorf("sent twice: %+v", got)
 	}
+
+	t.Run("an entry already started is the one the bell opens", func(t *testing.T) {
+		r := newBellRig(t)
+		r.journal.notes = map[string]NightNote{r.pEntry: {ID: r.pEntry, Title: "x", AuthorID: "p1"}}
+		r.repo.rows = []NightEntryRow{{SessionID: "s1", Date: "2026-10-10", UserID: "p1", NoteID: r.pEntry}}
+		for _, b := range r.send(t, time.Date(2026, 10, 9, 9, 5, 0, 0, time.UTC)) {
+			if b.user == "p1" && (b.msg != "Game night 14 is tomorrow at 7:00 PM. Your Journal has an entry ready for it." || b.link != journalLink("c1", r.pEntry)) {
+				t.Errorf("p1's bell %+v", b)
+			}
+			if b.user == "p2" && b.link != r.nightURL {
+				t.Errorf("p2's bell %+v", b)
+			}
+		}
+	})
 
 	t.Run("a deleted entry points at the night instead", func(t *testing.T) {
 		r := newBellRig(t)

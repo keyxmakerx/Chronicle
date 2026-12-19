@@ -5442,7 +5442,24 @@ func (a *App) RegisterRoutes() {
 	nightEntries := sessions.NewNightEntryService(sessionsRepo, sessions.NewNightEntryRepository(a.DB),
 		&nightJournalAdapter{svc: noteSvc}, notePages, sessions.NewSightingRepository(a.DB))
 	sessionsHandler.SetNightEntryService(nightEntries)
-	noteSvc.SetNightEntries(&journalNightsAdapter{svc: nightEntries, addons: addonService})
+	journalNights := &journalNightsAdapter{svc: nightEntries, sessions: sessionsService, addons: addonService}
+	noteSvc.SetNightEntries(journalNights)
+	noteHandler.SetNightEntries(journalNights)
+	// A night that moves takes the entries started for it along.
+	sessions.ConfigureNightEntryFollower(sessionsService, nightEntries)
+	// One pass, once per site, removes the blank entries made before entries
+	// started on request. Best effort, in the background: it never delays
+	// startup, and a failed pass is retried on the next boot.
+	go func() {
+		res, _, err := tidyNightEntriesOnce(a.ShutdownCtx, settingsRepo, nightEntries, time.Now())
+		if err != nil {
+			slog.Error("tidying blank game-night entries failed", slog.Any("error", err))
+			return
+		}
+		if res.Removed > 0 {
+			slog.Info("blank game-night entries tidied", slog.Int("removed", res.Removed), slog.Int("checked", res.Checked))
+		}
+	}()
 	// The day before each night, and after it, the entries put items in the
 	// bell; a loop sends them.
 	nightEntries.SetBells(&nightBellCampaignsAdapter{campaigns: campaignService, addons: addonService}, sessionsService, sessionsService)
@@ -8410,6 +8427,36 @@ func (a *nightJournalAdapter) exists(ctx context.Context, id string) (bool, erro
 	return n != nil, nil
 }
 
+func (a *nightJournalAdapter) RetitleEntry(ctx context.Context, campaignID, noteID, writerID, oldTitle, newTitle string) error {
+	n, err := a.svc.GetByID(ctx, noteID)
+	if err != nil {
+		if isNotFound(err) {
+			return nil // deleted by its writer
+		}
+		return err
+	}
+	// Only the writer's own entry of this campaign; the notes service
+	// re-checks that the title is still the one this night gave it.
+	if n == nil || n.IsFolder || n.CampaignID != campaignID || n.UserID != writerID {
+		return nil
+	}
+	return a.svc.RetitleIfEquals(ctx, noteID, oldTitle, newTitle)
+}
+
+func (a *nightJournalAdapter) DeleteBlankEntry(ctx context.Context, campaignID, noteID, writerID, title string) (bool, error) {
+	n, err := a.svc.GetByID(ctx, noteID)
+	if err != nil {
+		if isNotFound(err) {
+			return true, nil // already gone
+		}
+		return false, err
+	}
+	if n == nil || n.IsFolder || n.CampaignID != campaignID || n.UserID != writerID {
+		return false, nil
+	}
+	return a.svc.DeleteIfBlank(ctx, noteID, title)
+}
+
 func (a *nightJournalAdapter) ReadableEntries(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) ([]sessions.NightNote, error) {
 	out := make([]sessions.NightNote, 0, len(ids))
 	for _, id := range ids {
@@ -8443,18 +8490,42 @@ func (a *nightJournalAdapter) ReadableEntries(ctx context.Context, campaignID st
 }
 
 // journalNightsAdapter adapts the sessions plugin to notes.NightEntries.
-// Entries are made only in campaigns with Game nights turned on.
+// Entries are offered and started only in campaigns with Game nights on.
 type journalNightsAdapter struct {
-	svc    sessions.NightEntryService
-	addons addons.AddonService
+	svc      sessions.NightEntryService
+	sessions sessions.SessionService
+	addons   addons.AddonService
 }
 
-func (a *journalNightsAdapter) EnsureEntries(ctx context.Context, campaignID string, v permissions.Viewer) error {
+func (a *journalNightsAdapter) Tonight(ctx context.Context, campaignID string, v permissions.Viewer) (*notes.NightTonight, error) {
 	on, err := a.addons.IsEnabledForCampaign(ctx, campaignID, sessions.SessionsAddonSlug)
 	if err != nil || !on {
-		return err
+		return nil, err
 	}
-	return a.svc.EnsureEntries(ctx, campaignID, v, time.Now())
+	t, err := a.svc.Tonight(ctx, campaignID, v, time.Now())
+	if err != nil || t == nil {
+		return nil, err
+	}
+	return &notes.NightTonight{SessionID: t.SessionID, Date: t.Date, Name: t.Name, Time: t.Time}, nil
+}
+
+func (a *journalNightsAdapter) StartEntry(ctx context.Context, campaignID string, v permissions.Viewer, sessionID, date string) (string, error) {
+	on, err := a.addons.IsEnabledForCampaign(ctx, campaignID, sessions.SessionsAddonSlug)
+	if err != nil {
+		return "", err
+	}
+	if !on {
+		return "", apperror.NewNotFound("game nights are not turned on")
+	}
+	sess, err := a.sessions.GetSession(ctx, sessionID)
+	if err != nil {
+		return "", err
+	}
+	// A night of another campaign answers as if it were not there.
+	if sess.CampaignID != campaignID {
+		return "", apperror.NewNotFound("session not found")
+	}
+	return a.svc.StartEntry(ctx, sess, date, v)
 }
 
 func (a *journalNightsAdapter) Nights(ctx context.Context, campaignID string, noteIDs []string) (map[string]notes.NightTag, error) {

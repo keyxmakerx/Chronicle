@@ -3200,7 +3200,8 @@
           self._gnPages[key] = {
             recap: p.recap || '', recapHtml: p.recapHtml || '', links: Array.isArray(p.links) ? p.links : [],
             entries: Array.isArray(night.entries) ? night.entries : [],
-            checkIn: Array.isArray(night.checkIn) ? night.checkIn : null
+            checkIn: Array.isArray(night.checkIn) ? night.checkIn : null,
+            canStart: night.canStart === true
           };
         })
         .catch(function () { self._gnPages[key] = { failed: true, recap: '', recapHtml: '', links: [], entries: [], checkIn: null }; })
@@ -3256,12 +3257,13 @@
     },
 
     // "Entries for this night": the night's Journal entries the viewer can
-    // read, their own first. Each member's entry is made for them when the
-    // night is due.
+    // read, their own first. A member's entry is made when they start
+    // writing it, so a night nobody has written about says so and offers the
+    // viewer a way to begin.
     _gnEntriesHTML: function (p) {
       var self = this, cid = encodeURIComponent(this.campaignId), list = p.entries || [];
       var h = '<section class="eps gnwrote"><h4>Entries for this night</h4>';
-      if (!list.length) h += '<div class="none">No Journal entries for this night yet.</div>';
+      if (!list.length) h += '<div class="none">Nobody has written about this night yet.</div>';
       else h += '<div class="gnnotes">' + list.map(function (x) {
         var mine = x.authorId === self.userId;
         return '<div class="gnnrow">' +
@@ -3269,9 +3271,9 @@
           gnAudience(x.audience, self.canAuthorDmOnly) +
           '<span class="who">' + esc(mine ? 'You' : (x.authorName || 'A member')) + '</span></div>';
       }).join('') + '</div>';
-      return h + '<p class="gnrule">' + (this.canAuthorDmOnly
-        ? 'Everyone in the campaign gets an entry in their Journal for each game night. You see the ones you can read; a player’s private entry stays private and is never read for the check-in.'
-        : 'Everyone in the campaign gets an entry in their Journal for each game night. Share yours with the ' + Chronicle.gmTerm() + ' if you want the people you met counted.') + '</p></section>';
+      if (p.canStart) h += '<button type="button" class="lnk" data-gn-entry><i class="fa-solid fa-pen"></i> Write my entry</button>';
+      return h + '<p class="gnrule">Your entry is made when you start writing. It stays with this night if the date moves, and a cancelled night leaves nothing behind.' +
+        (this.canAuthorDmOnly ? ' You see the entries you can read; a player’s private one is never read for the check-in.' : '') + '</p></section>';
     },
 
     // The after-night check-in, for the Director only: the pages named in
@@ -3400,6 +3402,16 @@
             return reload('Recap saved.');
           })
           .catch(function () { fail('The recap didn’t save. Try again.'); });
+      } else if (t.hasAttribute('data-gn-entry')) {
+        // The entry is made here, then opened where it is written.
+        t.disabled = true;
+        Chronicle.apiFetch(base + '/entry', { method: 'POST', body: { date: date } })
+          .then(function (resp) { return resp.ok ? resp.json() : Promise.reject(); })
+          .then(function (r) {
+            if (!r || !r.noteId) return Promise.reject();
+            window.location.href = '/campaigns/' + encodeURIComponent(self.campaignId) + '/journal/' + encodeURIComponent(r.noteId);
+          })
+          .catch(function () { t.disabled = false; self.say('Your entry couldn’t be started. Try again.'); });
       } else if (t.hasAttribute('data-gn-link-open')) {
         this._gnLinkFor = sid; this._gnRedrawExtra(sid, '[data-gn-link-q]');
       } else if (t.dataset.gnLinkId) {

@@ -42,6 +42,7 @@ func registerNoteJSONRoutes(cg *echo.Group, h *Handler, player echo.MiddlewareFu
 	cg.GET("/notes/page-refs", h.PageRefs, player)
 	cg.GET("/notes/page-names", h.PageNames, player)
 	cg.POST("/notes/bulk", h.Bulk, player)
+	cg.POST("/notes/night-entry", h.StartNightEntry, player)
 
 	// CRUD — own notes + shared note access.
 	cg.GET("/notes", h.List, player)
