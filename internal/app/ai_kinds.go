@@ -25,6 +25,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pagetests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
+	"github.com/keyxmakerx/chronicle/internal/plugins/rolls"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolltables"
 	"github.com/keyxmakerx/chronicle/internal/plugins/sessions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
@@ -113,10 +114,15 @@ type aiDeps struct {
 	// SheetHistory is each page's kept sheet changes; nil while its schema
 	// is unhealthy.
 	SheetHistory *entities.SheetHistoryService
-	CalLookups   *calendarai.Lookups // the calendar's own lookups
-	PageMaps     records.PageMapsAPI // nil while page blocks are degraded
-	Tests        records.TestsAPI    // nil without the Tests block
-	Monsters     records.FoundryMonstersAPI
+	// FightLog is the fights that have been played; nil while the
+	// encounters plugin is degraded. RollLog is the roll log; nil while the
+	// rolls plugin is degraded.
+	FightLog   encounters.FightRecordService
+	RollLog    rolls.Service
+	CalLookups *calendarai.Lookups // the calendar's own lookups
+	PageMaps   records.PageMapsAPI // nil while page blocks are degraded
+	Tests      records.TestsAPI    // nil without the Tests block
+	Monsters   records.FoundryMonstersAPI
 }
 
 // newAIDeps fills the derived fields from the services.
@@ -321,6 +327,12 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 			}
 			return m.Role, nil
 		}))
+	}
+	if d.FightLog != nil {
+		out = append(out, encounters.NewAIFights(d.FightLog))
+	}
+	if d.RollLog != nil {
+		out = append(out, rolls.NewAIRolls(d.RollLog))
 	}
 	if d.SystemState != nil {
 		out = append(out, systemstate.NewAIPageState(d.SystemState, aiEnabledSystem{systems: d.Systems}))

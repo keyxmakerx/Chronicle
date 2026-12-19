@@ -298,12 +298,25 @@ func unionIDs(lists ...[]int) []int {
 // encounters plugin is built, so the service is attached afterwards; until
 // then (or when the plugin is degraded) every call reads as not found.
 type syncEncounterAPIAdapter struct {
-	svc encounters.Service
+	svc    encounters.Service
+	fights encounters.FightRecordService
 }
 
 var _ syncapi.EncounterAPIService = (*syncEncounterAPIAdapter)(nil)
 
 func (a *syncEncounterAPIAdapter) attach(svc encounters.Service) { a.svc = svc }
+
+// attachFights gives the adapter the fight log, once the encounters plugin is built.
+func (a *syncEncounterAPIAdapter) attachFights(f encounters.FightRecordService) { a.fights = f }
+
+// PutFight stores a fight Foundry reports. The route has already checked that
+// the caller is the owner or a co-DM, and the log is not shaped per person.
+func (a *syncEncounterAPIAdapter) PutFight(ctx context.Context, campaignID, _, fightKey string, body []byte) (any, error) {
+	if a.fights == nil {
+		return nil, apperror.NewNotFound("the fight log is not available")
+	}
+	return a.fights.Put(ctx, campaignID, fightKey, body)
+}
 
 func encounterAPIViewer(userID string) encounters.Viewer {
 	return encounters.Viewer{UserID: userID, VisibilityRole: permissions.RoleOwner}

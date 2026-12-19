@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/database"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
@@ -14,6 +15,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
+	"github.com/keyxmakerx/chronicle/internal/plugins/rolls"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolltables"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	"github.com/keyxmakerx/chronicle/internal/widgets/entity_notes"
@@ -135,4 +137,29 @@ func TestAIPluggedLookupsIncludeTheLook(t *testing.T) {
 		}
 	}
 	t.Error("the campaign's look is not a plugged lookup")
+}
+
+// The fight log and the roll log are lookups a player's key may call, plugged
+// only while their plugins are up.
+func TestAIPluggedLookupsIncludeFightsAndRolls(t *testing.T) {
+	has := func(d aiDeps, what string) (aiplug.LookupInfo, bool) {
+		for _, l := range newAIDeps(d).plugged() {
+			if in := l.LookupInfo(); in.What == what {
+				return in, true
+			}
+		}
+		return aiplug.LookupInfo{}, false
+	}
+	for _, what := range []string{"fights", "rolls"} {
+		if _, ok := has(aiDeps{}, what); ok {
+			t.Errorf("%s is plugged without its plugin", what)
+		}
+	}
+	d := aiDeps{FightLog: encounters.NewFightRecordService(nil), RollLog: rolls.NewService(nil, nil, nil, nil)}
+	for what, tool := range map[string]string{"fights": "fights", "rolls": "rolls"} {
+		in, ok := has(d, what)
+		if !ok || in.Tool.Name != tool || in.Tool.Owner {
+			t.Errorf("%s: plugged %v, tool %+v; want a tool a player may call", what, ok, in.Tool)
+		}
+	}
 }

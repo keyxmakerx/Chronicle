@@ -24,7 +24,7 @@ var notSaved = map[string]bool{
 	"note_versions": true, "api_request_log": true, "api_security_events": true,
 	"ai_connection_calls": true, "ai_connection_alerts": true, "ai_brought_pictures": true, "notifications": true,
 	"player_changes": true, "player_change_kept_pages": true, "player_change_packs": true,
-	"campaign_rolls":       true,
+	"campaign_rolls": true, "fight_records": true,
 	"campaign_save_points": true, "campaign_save_point_parts": true,
 	"campaign_rewinds": true, "campaign_history_access": true, "campaign_save_point_occasions": true,
 
