@@ -1644,7 +1644,8 @@
   }
 
   /* ---------- Effects ----------
-   * How the conditions this page's abilities cause look on their targets.
+   * The hero's style for its abilities (on a hero) and how the conditions
+   * this page's abilities cause look on their targets.
    * The tab is its own module (condition_looks/stage_effects.js, with the
    * Foundry module's drawing beside it), fetched the first time it opens. Its
    * picks save to the page's token_effects as they are made, apart from Done,
@@ -1659,7 +1660,7 @@
     fxLoad.then(function (E) {
       if (cur !== st) return;
       st.fx = E.mount(host, {
-        campaignId: st.o.campaignId, entityId: st.o.entityId, hero: !!st.o.hero, fields: st.fields,
+        campaignId: st.o.campaignId, entityId: st.o.entityId, hero: !!st.o.hero, fields: st.fields, name: st.o.name || '',
         scene: q(st, '[data-hs-scene]'), foe: q(st, '.hs-foe'),
         save: function (patch) { return K.putFields(st.o, patch).then(function () { Object.assign(st.fields, patch); }); },
         say: function (text, kind) { msg(st, text, kind); }

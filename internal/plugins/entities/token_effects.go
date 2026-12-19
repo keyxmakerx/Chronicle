@@ -57,3 +57,48 @@ func normaliseTokenEffects(v any) (any, error) {
 	}
 	return out, nil
 }
+
+// tokenEffectsOf reads a token_effects value as stored (or as sent, once
+// normalised): ability key to look key to value; strings only, nil for
+// anything else.
+func tokenEffectsOf(v any) map[string]map[string]string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := make(map[string]map[string]string, len(m))
+	for ab, raw := range m {
+		picks, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		for k, look := range picks {
+			if s, ok := look.(string); ok {
+				if out[ab] == nil {
+					out[ab] = map[string]string{}
+				}
+				out[ab][k] = s
+			}
+		}
+	}
+	return out
+}
+
+// CheckOwnerHeroStyles judges a claimed owner's write of token_effects:
+// a style or shape they set must be one the campaign offers heroes
+// (campaigns.CheckHeroStylePicks). Whose page it is was already checked by
+// the owner door; a Director's or Scribe's write is not judged here, as
+// their picks for a hero simply don't count while not offered. A patch that
+// does not carry the key, or a value the format check will refuse anyway,
+// passes here.
+func CheckOwnerHeroStyles(looks *campaigns.EffectLooks, oldData, patch map[string]any) error {
+	v, carried := patch[TokenEffectsFieldKey]
+	if !carried || v == nil {
+		return nil
+	}
+	norm, err := normaliseTokenEffects(v)
+	if err != nil || norm == nil {
+		return nil
+	}
+	return campaigns.CheckHeroStylePicks(looks, tokenEffectsOf(oldData[TokenEffectsFieldKey]), tokenEffectsOf(norm))
+}

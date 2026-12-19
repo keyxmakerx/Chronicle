@@ -7,6 +7,10 @@
  * try-it bench: one look for a whole kind of ability at once (weapons,
  * spells, mind powers, everything else), tried on a token first, so dozens of
  * abilities never become dozens of rows; one ability can be set apart.
+ * Above it all sit the hero styles: the campaign style, and which styles
+ * and shapes heroes may pick (hero_styles.js holds them), with who uses
+ * what. They ride in the same setting, as defaults.style, offered.style and
+ * offered.shape.
  *
  * The choices are one draft section, "effectlooks", holding the whole setting
  * as the owner leaves it: { defaults, offered, kinds, abilities, no_guess,
@@ -90,7 +94,8 @@
     var tabUrl = '/campaigns/' + encodeURIComponent(campaignId) + '/customize/x/tokens-effects';
     var base = tidy(parse(el.getAttribute('data-current')));
     var cur = fromDraft();
-    var P = null, views = [], alive = true, adding = '';
+    var P = null, H = null, views = [], alive = true, adding = '', whoOpen = false;
+    var heroes = (function () { try { var v = JSON.parse(el.getAttribute('data-heroes') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }());
     // The bench: its condition, kind and the look being tried (not yet kept).
     var bench = { k: 'restrained', kind: 'weapon', look: '', apart: false, name: '', view: null }, book = null;
 
@@ -198,12 +203,101 @@
         '</div></div></div></section>';
     }
 
+    /* ---------- Hero styles ---------- */
+    function styleName(v) { return H.styleOf(v).name; }
+    function campStyle() { return H.campaignStyle(cur); }
+    function styleOffered(v) { return H.offered(cur, H.STYLE_KEY, v); }
+    function shapeOffered(v) { return H.offered(cur, H.SHAPE_KEY, v); }
+    var sw = function (v) { return '<span class="hsw" style="--i:' + H.styleOf(v).i + '" aria-hidden="true"></span>'; };
+    // The style a hero plays in now, and whether a kept pick is set aside.
+    function heroNow(h) {
+      var camp = campStyle(), s = h.style && H.isStyle(h.style) ? h.style : '';
+      if (!s) return { style: camp, line: 'The campaign style, ' + styleName(camp) };
+      if (s === camp || styleOffered(s)) return { style: s, line: styleName(s) };
+      return { style: camp, off: true, line: styleName(s) + ' is not offered, so ' + styleName(camp) };
+    }
+    function whoHtml() {
+      if (!heroes.length) return '<p class="efl-hint">No player has claimed a hero yet.</p>';
+      return '<ul class="efl-who-list">' + heroes.map(function (h) {
+        var now = heroNow(h);
+        return '<li><b>' + esc(h.name) + '</b>' + (h.class ? '<span>' + esc(h.class) + '</span>' : '') + '<em' + (now.off ? ' class="is-warn"' : '') + '>' + esc(now.line) + '</em></li>';
+      }).join('') + '</ul>';
+    }
+    function warnText() {
+      var off = heroes.filter(function (h) { return heroNow(h).off; });
+      if (!off.length) return '';
+      return off.map(function (h) { return h.name + ' uses ' + styleName(h.style) + '. '; }).join('') +
+        'Their effects play in ' + styleName(campStyle()) + ' until you offer it again; ' + (off.length === 1 ? 'their pick is' : 'their picks are') + ' kept.';
+    }
+    function stylesHtml() {
+      if (!H) return '';
+      var camp = campStyle(), warn = warnText();
+      return '<section class="efl-sec" aria-labelledby="efl-h-sty"><h2 class="efl-h" id="efl-h-sty">Hero styles</h2>' +
+        '<div class="efl-sty-block"><p class="efl-k" id="efl-sty-camp">Campaign style</p>' +
+        '<div class="efl-tiles" role="radiogroup" aria-labelledby="efl-sty-camp">' + H.STYLES.map(function (s) {
+          var on = s.slug === camp;
+          return '<button type="button" class="efl-tile efl-sty-tile' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-efl-camp="' + s.slug + '" title="' + esc(s.note) + '">' + sw(s.slug) + '<span class="efl-tile-nm">' + esc(s.name) + '</span></button>';
+        }).join('') + '</div>' +
+        '<p class="efl-hint">Every effect plays in it until a hero picks their own. Creatures always use it.</p></div>' +
+        '<div class="efl-sty-block"><div class="efl-offer" role="group" aria-label="Styles heroes may pick"><span class="efl-cap">Heroes may pick</span>' + H.STYLES.map(function (s) {
+          return '<button type="button" class="efl-chip" data-efl-styoffer="' + s.slug + '" aria-pressed="' + styleOffered(s.slug) + '">' + esc(s.name) + '</button>';
+        }).join('') + '</div>' + (warn ? '<p class="efl-warn" role="status">' + esc(warn) + '</p>' : '') + '</div>' +
+        '<div class="efl-sty-block"><p class="efl-cap">Shapes heroes may pick</p><div class="efl-shapes">' + Object.keys(H.LOOKS).filter(function (k) { return H.shapesOf(k).length; }).map(function (k) {
+          return '<div class="efl-shape-row" role="group" aria-label="' + esc(H.LOOKS[k].name + ': shapes heroes may pick') + '"><span class="efl-shape-k">' + esc(H.LOOKS[k].name) + '</span><div class="efl-chips">' +
+            H.shapesOf(k).map(function (sh) {
+              return '<button type="button" class="efl-chip" data-efl-shapeoffer="' + sh.slug + '" aria-pressed="' + shapeOffered(sh.slug) + '" title="' + esc(sh.note) + '">' + esc(sh.name) + '</button>';
+            }).join('') + '</div></div>';
+        }).join('') + '</div>' +
+        '<p class="efl-hint">A hero’s pick counts only while you offer it. Take one away and their effects play in the campaign style; offer it again and their pick is back.</p>' +
+        '<button type="button" class="efl-word efl-who-btn" data-efl-who aria-expanded="' + whoOpen + '" aria-controls="efl-who">Who uses what</button>' +
+        '<div class="efl-who" id="efl-who" role="region" aria-label="Who uses what"' + (whoOpen ? '' : ' hidden') + '><div class="efl-who-in">' +
+        '<button type="button" class="efl-x efl-who-x" data-efl-whox aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
+        '<p class="efl-who-h">Heroes in this campaign</p>' + whoHtml() + '</div></div></div></section>';
+    }
+    function setCampStyle(v) { change(function () { cur.defaults = cur.defaults || {}; cur.defaults[H.STYLE_KEY] = v; }); }
+    // Every one offered is the same as no list; the order is the list's own.
+    function toggleList(key, all, v) {
+      change(function () {
+        var l = all.filter(function (x) { return H.offered(cur, key, x); }), i = l.indexOf(v);
+        if (i >= 0) l.splice(i, 1); else l.push(v);
+        cur.offered = cur.offered || {};
+        if (all.every(function (x) { return l.indexOf(x) >= 0; })) delete cur.offered[key];
+        else cur.offered[key] = all.filter(function (x) { return l.indexOf(x) >= 0; });
+      });
+    }
+    function allShapes() { var out = []; Object.keys(H.LOOKS).forEach(function (k) { H.shapesOf(k).forEach(function (s) { out.push(s.slug); }); }); return out; }
+    // Who uses what folds open under its word (the Fold: to its height,
+    // ease-out in, quicker ease-in out); Calm fades it, Off just shows it.
+    function motion() {
+      var m = document.documentElement.getAttribute('data-motion');
+      if (m === 'off' || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return 'off';
+      return m === 'calm' ? 'calm' : 'full';
+    }
+    function toggleWho(focusBack) {
+      var box = el.querySelector('#efl-who'), btn = el.querySelector('[data-efl-who]'), m = motion();
+      var ms = function (tok, fb) { return window.Chronicle && Chronicle.motionMs ? Chronicle.motionMs(tok, fb) : fb; };
+      var openMs = ms('--dur-everyday', 200), closeMs = ms('--dur-micro', 160);
+      if (!box || !btn) return;
+      whoOpen = !whoOpen;
+      btn.setAttribute('aria-expanded', String(whoOpen));
+      if (whoOpen) {
+        box.hidden = false;
+        if (m === 'full' && box.animate) box.animate([{ height: '0px', opacity: 0 }, { height: box.scrollHeight + 'px', opacity: 1 }], { duration: openMs, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+        else if (m === 'calm' && box.animate) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: openMs });
+        return;
+      }
+      var done = function () { if (!whoOpen) box.hidden = true; };
+      if (m === 'off' || !box.animate) done();
+      else box.animate(m === 'calm' ? [{ opacity: 1 }, { opacity: 0 }] : [{ height: box.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: closeMs, easing: 'cubic-bezier(0.4, 0, 1, 1)' }).onfinish = done;
+      if (focusBack) btn.focus({ preventScroll: true });
+    }
+
     function render() {
       if (!alive || !P) return;
       var keep = document.activeElement && el.contains(document.activeElement) ? keyOf(document.activeElement) : '';
       views.forEach(function (v) { v.stop(); }); views = [];
       el.innerHTML =
-        '<p class="efl-lede">How conditions look on tokens in Foundry. A creature’s or hero’s own pick wins, then an ability’s look set here, then the look for its kind of ability, then the condition’s look. Save with the bar below.</p>' + benchHtml() +
+        '<p class="efl-lede">How effects look on tokens in Foundry. A creature’s or hero’s own pick wins, then a look set on an ability here, then the look for its kind of ability, then the campaign’s. Save with the bar below.</p>' + stylesHtml() + benchHtml() +
         '<section class="efl-sec" aria-labelledby="efl-h-conds"><h2 class="efl-h" id="efl-h-conds">Each condition</h2>' +
         '<p class="efl-hint">The look a condition shows when nothing closer picks one.</p>' + conditionsHtml() +
         '<label class="efl-switch"><input type="checkbox" data-efl-guess' + (cur.no_guess ? '' : ' checked') + '><span><span class="efl-strong">Guess restrained from the ability’s name</span>' +
@@ -215,7 +309,7 @@
       var bp = el.querySelector('[data-efl-benchpic]');
       bench.view = bp ? P.preview(bp, bench.k, bench.look) : null;
       if (bench.view) views.push(bench.view);
-      Array.prototype.forEach.call(el.querySelectorAll('.efl-tile'), function (b) {
+      Array.prototype.forEach.call(el.querySelectorAll('.efl-tile[data-efl-default]'), function (b) {
         views.push(P.preview(b.querySelector('canvas'), b.getAttribute('data-efl-k'), b.getAttribute('data-efl-look')));
       });
       Array.prototype.forEach.call(el.querySelectorAll('[data-efl-mini]'), function (c) {
@@ -273,6 +367,10 @@
     // Redrawing keeps focus on the same control.
     function keyOf(a) {
       var attrs = ['data-efl-offer', 'data-efl-ablook', 'data-efl-addk', 'data-efl-rename', 'data-efl-drop'];
+      if (a.hasAttribute('data-efl-camp')) return '[data-efl-camp][aria-checked="true"]';
+      if (a.hasAttribute('data-efl-styoffer')) return '[data-efl-styoffer="' + a.getAttribute('data-efl-styoffer') + '"]';
+      if (a.hasAttribute('data-efl-shapeoffer')) return '[data-efl-shapeoffer="' + a.getAttribute('data-efl-shapeoffer') + '"]';
+      if (a.hasAttribute('data-efl-who') || a.hasAttribute('data-efl-whox')) return '[data-efl-who]';
       if (a.hasAttribute('data-efl-default')) return '[data-efl-default][data-efl-k="' + a.getAttribute('data-efl-k') + '"][aria-checked="true"]';
       if (a.hasAttribute('data-efl-newname')) return '[data-efl-newname]';
       if (a.hasAttribute('data-efl-guess')) return '[data-efl-guess]';
@@ -337,6 +435,11 @@
       if (opt && el.contains(opt)) { pickKind(opt.getAttribute('data-efl-benchkind')); var lb = el.querySelector('.efl-bench-kinds'); if (lb) lb.focus({ preventScroll: true }); return; }
       var b = e.target.closest && e.target.closest('button');
       if (!b || !el.contains(b)) return;
+      if (b.hasAttribute('data-efl-camp')) { if (b.getAttribute('aria-checked') !== 'true') setCampStyle(b.getAttribute('data-efl-camp')); return; }
+      if (b.hasAttribute('data-efl-styoffer')) { toggleList(H.STYLE_KEY, H.STYLES.map(function (x) { return x.slug; }), b.getAttribute('data-efl-styoffer')); return; }
+      if (b.hasAttribute('data-efl-shapeoffer')) { toggleList(H.SHAPE_KEY, allShapes(), b.getAttribute('data-efl-shapeoffer')); return; }
+      if (b.hasAttribute('data-efl-who')) { toggleWho(false); return; }
+      if (b.hasAttribute('data-efl-whox')) { toggleWho(true); return; }
       if (b.hasAttribute('data-efl-default')) { if (b.getAttribute('aria-checked') !== 'true') setDefault(b.getAttribute('data-efl-k'), b.getAttribute('data-efl-look')); }
       else if (b.hasAttribute('data-efl-offer')) toggleOffer(b.getAttribute('data-efl-k'), b.getAttribute('data-efl-offer'));
       else if (b.hasAttribute('data-efl-drop')) drop(b.getAttribute('data-efl-drop'), b);
@@ -373,6 +476,8 @@
     el.addEventListener('keydown', function (e) {
       var d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
       var t = e.target;
+      if (e.key === 'Escape' && whoOpen && t.closest && t.closest('#efl-who')) { e.preventDefault(); toggleWho(true); return; }
+      if (t.hasAttribute && t.hasAttribute('data-efl-camp') && d) { e.preventDefault(); var sl = H.STYLES.map(function (x) { return x.slug; }); setCampStyle(step(sl, t.getAttribute('data-efl-camp'), d)); return; }
       if (t.hasAttribute && t.hasAttribute('data-efl-benchlook') && d) { e.preventDefault(); tryLook(step(P.looksFor(bench.k), bench.look, d)); return; }
       if (t.hasAttribute && t.hasAttribute('data-efl-benchk') && d) { e.preventDefault(); pickCond(step(benchConds(), bench.k, d)); return; }
       if (t.classList && t.classList.contains('efl-bench-kinds') && d) { e.preventDefault(); pickKind(step(KINDS, bench.kind, d)); return; }
@@ -386,9 +491,11 @@
     function onDraft() { cur = fromDraft(); render(); }
     document.addEventListener('chronicle:customize-draft', onDraft);
 
-    var src = el.getAttribute('data-preview-src') || '';
-    (/^\/static\/js\/condition_looks\/preview\.js(\?v=[A-Za-z0-9._-]+)?$/.test(src) ? import(src) : Promise.reject(new Error('no preview source'))).then(function (m) {
-      P = m; render();
+    var src = el.getAttribute('data-preview-src') || '', ssrc = el.getAttribute('data-styles-src') || '';
+    // The hero styles are a module of their own; without it the rest still works.
+    var styles = /^\/static\/js\/condition_looks\/hero_styles\.js(\?v=[A-Za-z0-9._-]+)?$/.test(ssrc) ? import(ssrc).catch(function () { return null; }) : Promise.resolve(null);
+    (/^\/static\/js\/condition_looks\/preview\.js(\?v=[A-Za-z0-9._-]+)?$/.test(src) ? Promise.all([import(src), styles]) : Promise.reject(new Error('no preview source'))).then(function (ms) {
+      P = ms[0]; H = ms[1]; render();
       bookAbilities(campaignId, P).then(function (b) { book = b; if (alive && b) renderBench(); });
     }, function () {
       if (alive) el.innerHTML = '<p class="efl-hint" role="alert">The looks could not be loaded. Reload the page to try again.</p>';

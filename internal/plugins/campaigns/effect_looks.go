@@ -18,8 +18,10 @@ import (
 // EffectLooks is how the campaign's conditions look on tokens: the look each
 // condition shows unless something closer says otherwise, the looks players
 // may pick for their own heroes, looks for a whole kind of ability (weapon,
-// magic, psionic, other), and looks set on an ability wherever it is used. A page's own picks (the entities plugin's token_effects) sit above an
-// ability's; a creature's own pick wins over everything. The looks themselves
+// magic, psionic, other), and looks set on an ability wherever it is used. A
+// page's own picks (the entities plugin's token_effects) sit above an
+// ability's; a creature's own pick wins over everything. The hero styles
+// share these maps under reserved keys (hero_styles.go). The looks themselves
 // are drawn by the Foundry module and the Hero stage, so a condition and a
 // look are short slugs here, never checked against a list: a game system
 // names its own conditions, and a look Chronicle does not know is shown as
@@ -102,6 +104,9 @@ func NormaliseLookPicks(what string, m map[string]string) (map[string]string, er
 		if !IsLookSlug(v) {
 			return nil, apperror.NewBadRequest(fmt.Sprintf("%s: %q is not a look", what, v))
 		}
+		if err := checkReservedLook(what, k, v); err != nil {
+			return nil, err
+		}
 		out[k] = v
 	}
 	if len(out) == 0 {
@@ -136,6 +141,14 @@ func NormaliseAbilityLooks(what string, m map[string]map[string]string, limit in
 		picks, err := NormaliseLookPicks(what, m[name])
 		if err != nil {
 			return nil, err
+		}
+		// The hero's style for every ability is a style and nothing else.
+		if key == EveryAbilityKey {
+			for k := range picks {
+				if k != StyleLookKey {
+					return nil, apperror.NewBadRequest(fmt.Sprintf("%s: %q holds only a style", what, EveryAbilityKey))
+				}
+			}
 		}
 		if picks == nil {
 			continue
@@ -180,6 +193,9 @@ func (l *EffectLooks) Normalise() (*EffectLooks, error) {
 		for _, v := range list {
 			if !IsLookSlug(v) {
 				return nil, apperror.NewBadRequest(fmt.Sprintf("the offered looks: %q is not a look", v))
+			}
+			if err := checkReservedLook("the offered looks", k, v); err != nil {
+				return nil, err
 			}
 			if !seen[v] {
 				seen[v] = true

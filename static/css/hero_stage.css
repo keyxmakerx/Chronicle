@@ -268,6 +268,71 @@ html.hs-lock { overflow: hidden; }
   .hs-fx-k { flex: none; flex-direction: row; gap: 8px; align-items: baseline; }
 }
 
+/* The hero's style: a row of style tiles, then each ability with Change,
+   which folds its shape and own style open under its row. A style is shown
+   as its swatch, one frame of hero_styles.webp (--i is the style's place). */
+.hsw {
+  display: block; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: url(/static/img/hero_styles.webp) no-repeat; background-size: 500% 100%; background-position: calc(var(--i, 0) * 25%) 0;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.hsw.is-sm { width: 18px; height: 18px; margin-left: -5px; }
+.hsw.is-stage { width: 100%; height: 100%; opacity: 0.92; box-shadow: 0 0 32px 4px rgb(0 0 0 / 0.5); transition: background-position 0s, opacity var(--dur-standard, 200ms) var(--ease-out, ease-out); }
+.hs-sty { padding-bottom: 6px; }
+.hs-sty-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 0 6px; }
+.hs-sty-cap { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.hs-sty-hint { font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-sty-tiles { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+.hs-sty-tile { width: 84px; transition: box-shadow var(--dur-micro, 120ms) var(--ease-out, ease-out), background-color var(--dur-micro, 120ms) var(--ease-out, ease-out), scale var(--dur-micro, 120ms) var(--ease-out, ease-out); }
+.hs-sty-tile:active { scale: 0.97; }
+.hs-sty-tile .hs-tile-name { min-height: 0; }
+.hs-sty-tile:focus-visible, .hs-chip:focus-visible, .hs-sty-name:focus-visible, .hs-sty-chg:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.hs-sty-kept { margin: 4px 0 0; font-size: 12.5px; color: var(--color-warn, #d97706); max-width: 68ch; }
+.hs-sty-abs { list-style: none; margin: 10px 0 0; padding: 0; }
+.hs-sty-row { border-top: var(--shape-hairline, 1px solid var(--color-border, #e5e7eb)); }
+.hs-sty-line { position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; padding-left: 10px; }
+.hs-sty-row.is-cur .hs-sty-line::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--color-accent, #6366f1); }
+.hs-sty-name { border: 0; background: none; padding: 8px 0; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-text-primary, #111827); cursor: pointer; white-space: nowrap; text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color var(--dur-micro, 120ms) var(--ease-out, ease-out); }
+.hs-sty-name:hover { text-decoration-color: currentColor; }
+.hs-sty-look { flex: 1; min-width: 0; font-size: 12.5px; color: var(--color-text-muted, #6b7280); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-sty-chg { color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.hs-sty-chg:hover:not(:disabled) { color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.hs-sty-fold { overflow: hidden; }
+.hs-sty-fold[hidden] { display: none; }
+.hs-sty-sheet {
+  position: relative; margin: 2px 0 10px; padding: 10px 12px 12px; border-radius: var(--shape-r-panel, 10px);
+  background: var(--color-bg-secondary, #f9fafb); border: var(--shape-edge, 1px) solid var(--color-border, #e5e7eb);
+}
+.hs-sty-x { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; font-size: 13px; }
+.hs-sty-k { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--color-text-secondary, #4b5563); }
+.hs-sty-k + .hs-chips + .hs-sty-k, .hs-sty-one + .hs-sty-k { margin-top: 10px; }
+.hs-sty-one { margin: 0 36px 2px 0; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 30px; }
+.hs-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid var(--color-border, #e5e7eb); border-radius: 999px;
+  background: none; color: var(--color-text-secondary, #4b5563); font: inherit; font-size: 12.5px; cursor: pointer;
+  transition: border-color var(--dur-micro, 120ms) var(--ease-out, ease-out), color var(--dur-micro, 120ms) var(--ease-out, ease-out), background-color var(--dur-micro, 120ms) var(--ease-out, ease-out);
+}
+.hs-chip:hover { border-color: var(--color-accent, #6366f1); color: var(--color-text-primary, #111827); }
+.hs-chip[aria-checked="true"] { border-color: var(--color-accent, #6366f1); background: color-mix(in srgb, var(--color-accent, #6366f1) 12%, transparent); color: var(--color-text-primary, #111827); }
+.hs-fx-head { display: block; margin: 14px 0 4px; }
+/* On the stage: the style's swatch where the effect lands, and a line that
+   says the effect itself plays in Foundry. */
+.hs-sty-fx { position: absolute; z-index: 3; pointer-events: none; }
+.hs-fx-cap.is-sty { top: 40px; }
+.hs-sty-note { position: absolute; right: 12px; bottom: 12px; z-index: 4; margin: 0; max-width: 46%; font-size: 11.5px; line-height: 1.3; text-align: right; color: rgb(255 255 255 / 0.6); }
+@media (max-width: 640px) {
+  .hs-sty-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .hs-sty-tiles .hs-sty-tile { width: auto; min-width: 0; }
+  .hs-sty-tile .hsw { width: 34px; height: 34px; }
+  .hs-sty-note { left: 12px; right: auto; bottom: auto; top: 86px; max-width: 55%; text-align: left; }
+}
+@media (pointer: coarse) {
+  .hs-chip { min-height: 36px; }
+  .hs-sty-x { width: 44px; height: 44px; top: 0; right: 0; }
+  .hs-sty-name, .hs-sty-chg { min-height: 44px; }
+}
+
 .hs-dots { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 2px 0; }
 .hs-dots[hidden] { display: none; }
 .hs-dot {

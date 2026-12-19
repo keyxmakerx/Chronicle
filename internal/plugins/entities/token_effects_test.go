@@ -66,7 +66,7 @@ func TestIsHeroCategory(t *testing.T) {
 
 func TestEffectLooksTab(t *testing.T) {
 	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1", Settings: `{"effect_looks":{"defaults":{"dazed":"halo"}}}`}}
-	tab := EffectLooksTabFactory()(cc)
+	tab := EffectLooksTabFactory(nil)(cc)
 	if tab.ID != EffectLooksTabID || tab.Section != "effectlooks" || tab.Label != "Tokens and effects" {
 		t.Fatalf("tab = %+v", tab)
 	}
@@ -80,7 +80,7 @@ func TestEffectLooksTab(t *testing.T) {
 			t.Errorf("missing %s\n%s", want, out)
 		}
 	}
-	empty := EffectLooksTabFactory()(&campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c2"}})
+	empty := EffectLooksTabFactory(nil)(&campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c2"}})
 	buf.Reset()
 	if err := empty.Content.Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
