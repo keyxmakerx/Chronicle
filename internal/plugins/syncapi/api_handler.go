@@ -1066,7 +1066,8 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 	if req.FieldsData, err = h.withoutFollowedFields(ctx, entityID, req.FieldsData); err != nil {
 		return err
 	}
-	if (len(req.FieldsData) > 0 || len(held) == 0) && !(sent > 0 && len(req.FieldsData) == 0) {
+	allFollowed := sent > 0 && len(req.FieldsData) == 0
+	if (len(req.FieldsData) > 0 || len(held) == 0) && !allFollowed {
 		if err := h.entitySvc.MergeFields(ctx, entityID, req.FieldsData); err != nil {
 			return err
 		}
