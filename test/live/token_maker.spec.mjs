@@ -125,8 +125,7 @@ test('frames, colour, shape and zoom change the token; Done saves it to the page
   await changed('scrolling to zoom');
 
   // "All" lists every frame. Many are round-only, which turns Square off, so
-  // walk the frames until one allows it. The drawer reads the frame as it
-  // opens, so it is closed and opened again after each pick.
+  // walk the frames until one allows it; the open drawer follows each pick.
   await page.locator('[data-hs-wall]').click();
   const square = page.locator('[data-hs-shape="square"]');
   const frames = page.locator('.hs-tile');
@@ -134,8 +133,6 @@ test('frames, colour, shape and zoom change the token; Done saves it to the page
   for (let i = 0; i < await frames.count() && !roomy; i++) {
     await frames.nth(i).scrollIntoViewIfNeeded();
     await frames.nth(i).click();
-    await page.locator('[data-hs-finetune]').click();
-    await page.locator('[data-hs-finetune]').click();
     await square.waitFor({ state: 'attached' });
     roomy = await square.isEnabled();
   }
