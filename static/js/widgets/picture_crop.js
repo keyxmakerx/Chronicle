@@ -5,7 +5,9 @@
  * director or player picked). The header box is wide, so a plain centre crop
  * of a tall portrait cuts the head off. This fits the whole saved crop into
  * the box, centred, and lets the rest of the picture fill the sides where
- * there is any; past the picture's edge the card shows through.
+ * there is any; past the picture's edge the card shows through. Where it
+ * does, the box's parent gets --pic-l and --pic-r, the bare widths on each
+ * side, so the Editor tab centres on the picture, not the box.
  *
  * Config (from data-* attributes):
  *   data-place - the saved crop, {img:{x,y,s}, fr:{x,y,w,h}} in the token
@@ -62,9 +64,14 @@
         var iw = img.naturalWidth, ih = img.naturalHeight, W = el.clientWidth, H = el.clientHeight;
         if (W === lastW && H === lastH) return;
         lastW = W; lastH = H;
-        var c = place && cropOf(place, iw, ih);
+        var c = place && cropOf(place, iw, ih), host = el.parentElement;
+        if (host) { host.style.removeProperty('--pic-l'); host.style.removeProperty('--pic-r'); }
         if (!c || !W || !H) { img.removeAttribute('style'); el.removeAttribute('style'); return; }
         var p = layout(c, iw, ih, W, H);
+        if (host) {
+          host.style.setProperty('--pic-l', Math.max(0, Math.round(p.x)) + 'px');
+          host.style.setProperty('--pic-r', Math.max(0, Math.round(W - p.x - p.w)) + 'px');
+        }
         el.style.position = 'relative';
         el.style.overflow = 'hidden';
         img.style.cssText = 'position:absolute;max-width:none;object-fit:fill;width:' + p.w + 'px;height:' + p.h + 'px;left:' + p.x + 'px;top:' + p.y + 'px';
