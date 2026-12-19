@@ -2688,14 +2688,17 @@ paths:
         report is ignored and the answer says "ended"). The campaign keeps its
         newest 100 fights. The body is {name (120), encounterId?, scene? (120),
         status "running"|"ended", startedAt (RFC 3339), endedAt?, round,
-        outcome? (200), combatants: [{key, name (100), side
-        "heroes"|"enemies"|"others", hidden, pageId?, down}] (at most 200),
+        outcome? (200), combatants: [{key, name (130), side
+        "heroes"|"enemies"|"others", hidden (required: a combatant without it
+        is a 400), pageId?, down}] (at most 200),
         events: [{round, turn, kind, who, target, label (120), amount, left,
         tier (1 to 3), total}] (at most 3000)}. kind is turn, ability, damage,
         heal, condition, condition_end, down, up, malice or note; turn, who
         and target are combatant keys or empty, and an event naming a key no
         combatant has is dropped. Text is plain: markup is stripped. A combatant marked hidden
         is left out, with every event naming it, of what a player's AI reads.
+        So are note events, and the fight's name: a player's AI is shown the
+        scene's name, or "A fight".
         Owner or co-DM keys only.
       operationId: putFight
       parameters:

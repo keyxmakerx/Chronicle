@@ -61,9 +61,14 @@ func NewFightRecordRepository(db *sql.DB) FightRecordRepository {
 func (s *sqlFightRecordRepository) Upsert(ctx context.Context, campaignID string, row FightRow, keep int) (string, string, error) {
 	// Two reports of one new fight at once both find no row; the unique key
 	// stops the second insert, and a second pass then finds the first's row.
+	// A deadlock between two such reports is the same kind of collision: one
+	// is rolled back by the server and a second pass is safe.
 	for attempt := 0; attempt < 2; attempt++ {
 		id, status, again, err := s.upsertOnce(ctx, campaignID, row, keep)
 		if err != nil {
+			if isDeadlock(err) && attempt == 0 {
+				continue
+			}
 			return "", "", err
 		}
 		if !again {
@@ -71,6 +76,13 @@ func (s *sqlFightRecordRepository) Upsert(ctx context.Context, campaignID string
 		}
 	}
 	return "", "", fmt.Errorf("upsert fight record: lost the race twice")
+}
+
+// isDeadlock reports whether err is MySQL's deadlock error (1213), which can
+// surface from any statement of the transaction.
+func isDeadlock(err error) bool {
+	var me *mysql.MySQLError
+	return errors.As(err, &me) && me.Number == 1213
 }
 
 func (s *sqlFightRecordRepository) upsertOnce(ctx context.Context, campaignID string, row FightRow, keep int) (id, status string, again bool, err error) {

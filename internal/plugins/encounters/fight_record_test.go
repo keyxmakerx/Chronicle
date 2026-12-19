@@ -3,10 +3,12 @@ package encounters
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
@@ -96,6 +98,18 @@ func TestDecodeFightInput(t *testing.T) {
 	if _, err := DecodeFightInput([]byte(`{"name":"x","events":[{"amount":9.5}]}`)); statusOf(err) != 400 {
 		t.Errorf("a fractional amount: %v", err)
 	}
+	for name, body := range map[string]string{
+		"a combatant without hidden": `{"name":"x","combatants":[{"key":"a","name":"A","side":"heroes"}]}`,
+		"a null hidden":              `{"name":"x","combatants":[{"key":"a","name":"A","side":"heroes","hidden":null}]}`,
+		"one of two without hidden":  `{"name":"x","combatants":[{"key":"a","hidden":true},{"key":"b"}]}`,
+	} {
+		if _, err := DecodeFightInput([]byte(body)); statusOf(err) != 400 || !strings.Contains(err.Error(), "whether it is hidden") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if in, err := DecodeFightInput([]byte(`{"name":"x","combatants":[{"key":"a","hidden":false},{"key":"b","hidden":true}]}`)); err != nil || in.Combatants[0].Hidden || !in.Combatants[1].Hidden {
+		t.Errorf("an explicit hidden: %+v %v", in, err)
+	}
 	in, err := DecodeFightInput([]byte(`{"name":"x","startedAt":"2026-03-01T19:00:00Z","futureField":1,"events":[{"kind":"damage","amount":9,"left":null}]}`))
 	if err != nil || in.Events[0].Amount == nil || *in.Events[0].Amount != 9 || in.Events[0].Left != nil {
 		t.Errorf("decode: %+v %v", in, err)
@@ -165,7 +179,7 @@ func newFightSvc() (*fightRecordService, *memFightRepo) {
 func TestFightRecordPut(t *testing.T) {
 	ctx := context.Background()
 	body := func(status string) []byte {
-		return []byte(`{"name":"Ramparts","status":"` + status + `","startedAt":"2026-03-01T19:00:00Z","round":3,"combatants":[{"key":"a","name":"A","side":"heroes"}],"events":[]}`)
+		return []byte(`{"name":"Ramparts","status":"` + status + `","startedAt":"2026-03-01T19:00:00Z","round":3,"combatants":[{"key":"a","name":"A","side":"heroes","hidden":false}],"events":[]}`)
 	}
 	s, repo := newFightSvc()
 
@@ -248,6 +262,37 @@ func TestFightFromRun(t *testing.T) {
 	run.StartedAt = nil
 	if got := fightFromRun(run, ended); !got.StartedAt.Equal(ended) {
 		t.Errorf("started %v, want the end time", got.StartedAt)
+	}
+}
+
+func TestFightFromRunFitsItsText(t *testing.T) {
+	long := strings.Repeat("é", MaxNameChars) // the longest a line's name may be
+	tests := []struct {
+		name     string
+		line     RunLine
+		wantName string
+		wantEv   int
+	}{
+		{"a longest name with copies", lineWith(LineCreature, long, []*int{nil, nil, nil}, nil), long + " ×3", 0},
+		{"a name past the limit is cut on a rune", lineWith(LineCreature, strings.Repeat("é", 200), []*int{nil, nil}, nil), strings.Repeat("é", MaxFightCombName-3) + " ×2", 0},
+		{"a name that is only markup", lineWith(LineHero, "<b></b>", []*int{nil}, nil), "Unnamed", 0},
+		{"markup is stripped, copies kept", lineWith(LineCreature, "<i>Ogre</i>", []*int{nil, nil}, nil), "Ogre ×2", 0},
+		{"a condition too long is skipped", lineWith(LineHero, "Tyne", []*int{nil}, nil, strings.Repeat("x", MaxFightLabel+1), "dazed", "<br>"), "Tyne", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			run := &Run{Name: "Ramparts", Lines: []RunLine{tt.line}}
+			in := fightFromRun(run, time.Date(2026, 3, 1, 21, 0, 0, 0, time.UTC))
+			if in.Combatants[0].Name != tt.wantName || len(in.Events) != tt.wantEv {
+				t.Errorf("name %q events %d, want %q %d", in.Combatants[0].Name, len(in.Events), tt.wantName, tt.wantEv)
+			}
+			if _, err := validateFight(in); err != nil {
+				t.Errorf("the record must pass validation: %v", err)
+			}
+		})
+	}
+	if got := fightFromRun(&Run{Name: "<>"}, time.Now()).Name; got != "Unnamed fight" {
+		t.Errorf("an empty run name: %q", got)
 	}
 }
 
@@ -353,7 +398,28 @@ func privacyRecord() FightRecord {
 			{Round: 2, Turn: "lich", Kind: EventDamage, Who: "lich", Target: "tyne", Amount: ip(4), Left: ip(21)},
 			{Round: 2, Turn: "tyne", Kind: EventDamage, Who: "tyne", Target: "bell", Amount: ip(1), Left: ip(0)},
 			{Round: 2, Turn: "tyne", Kind: EventDown, Who: "shade"},
+			{Round: 2, Kind: EventNote, Label: "The DM says the lich is the king"},
 		},
+	}
+}
+
+func TestForTableName(t *testing.T) {
+	tests := []struct {
+		scene, want string
+	}{{"", "A fight"}, {"The Crypt Door", "The Crypt Door"}}
+	for _, tt := range tests {
+		rec := privacyRecord()
+		rec.Scene = tt.scene
+		rec.Outcome = "The heroes won"
+		got := forTable(rec)
+		if got.Name != tt.want || got.Outcome != "The heroes won" || rec.Name != "The Lich's Crypt" {
+			t.Errorf("scene %q: name %q outcome %q (original %q)", tt.scene, got.Name, got.Outcome, rec.Name)
+		}
+		for _, ev := range got.Events {
+			if ev.Kind == EventNote {
+				t.Errorf("a note reached the table: %+v", ev)
+			}
+		}
 	}
 }
 
@@ -391,8 +457,8 @@ func TestForTable(t *testing.T) {
 	if !heroLeft {
 		t.Error("a hero's own Stamina left was dropped")
 	}
-	// 9 events: malice, the shade's ability, the Lich raising the shade and the
-	// shade going down are dropped.
+	// 10 events: malice, the shade's ability, the Lich raising the shade, the
+	// shade going down and the note are dropped.
 	if len(got.Events) != 5 {
 		t.Errorf("%d events kept: %+v", len(got.Events), got.Events)
 	}
@@ -445,7 +511,7 @@ func TestAIFightsPrivacy(t *testing.T) {
 	}
 
 	for name, a := range map[string]aiplug.Actor{"a player's key": playerActor, "the owner's players-view key": safeOwner} {
-		got := answerAs(t, l, a, ask)
+		got := answerAs(t, l, a, map[string]any{"name": "fight"})
 		for _, leak := range []string{"Shade", "Shadow Grasp", "Malice", "51 left", "Raise"} {
 			if strings.Contains(got, leak) {
 				t.Errorf("%s reads %q:\n%s", name, leak, got)
@@ -469,7 +535,7 @@ func TestAIFightsPrivacy(t *testing.T) {
 func TestAIFightsListAndLookup(t *testing.T) {
 	l := fightsWith(t)
 	list := answerAs(t, l, playerActor, nil)
-	for _, want := range []string{"The Lich's Crypt", "1 Mar 2026", "Foundry", "ended", "2 rounds", "down: The Lich"} {
+	for _, want := range []string{"A fight", "1 Mar 2026", "Foundry", "ended", "2 rounds", "down: The Lich"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("list lacks %q:\n%s", want, list)
 		}
@@ -480,7 +546,7 @@ func TestAIFightsListAndLookup(t *testing.T) {
 	if dmList := answerAs(t, l, directorActor, nil); !strings.Contains(dmList, "Hidden Shade") {
 		t.Errorf("the Director's list lacks the hidden creature:\n%s", dmList)
 	}
-	if got := answerAs(t, l, playerActor, map[string]any{"date": "2026-03-01"}); !strings.Contains(got, "## Fight · The Lich's Crypt") {
+	if got := answerAs(t, l, playerActor, map[string]any{"date": "2026-03-01"}); !strings.Contains(got, "## Fight · A fight") {
 		t.Errorf("by date:\n%s", got)
 	}
 	for name, fields := range map[string]map[string]any{
@@ -502,7 +568,7 @@ func TestAIFightsRunningFight(t *testing.T) {
 	if _, err := svc.store(context.Background(), "c1", FightOriginChronicle, "k", in); err != nil {
 		t.Fatal(err)
 	}
-	got := answerAs(t, NewAIFights(svc), playerActor, map[string]any{"name": "ramparts"})
+	got := answerAs(t, NewAIFights(svc), playerActor, map[string]any{"name": "fight"})
 	if !strings.Contains(got, "In progress, as of") || !strings.Contains(got, "the Fight tab") {
 		t.Errorf("a running fight must say so:\n%s", got)
 	}
@@ -512,5 +578,64 @@ func TestAIFightsToolIsNotOwnerOnly(t *testing.T) {
 	info := (&AIFights{}).LookupInfo()
 	if info.Tool.Name != "fights" || info.Tool.Title != "Fights" || info.Tool.Did != "Looked at past fights" || info.Tool.Owner {
 		t.Errorf("tool: %+v", info.Tool)
+	}
+}
+
+// The fight's name is the Director's: a player's key is shown the scene or "A
+// fight", and cannot find a fight by the Director's name.
+func TestAIFightsHidesTheDirectorsFightName(t *testing.T) {
+	l := fightsWith(t)
+	ctx := context.Background()
+	for who, a := range map[string]aiplug.Actor{"a player": playerActor, "the owner's players-view key": safeOwner} {
+		for _, fields := range []map[string]any{nil, {"date": "2026-03-01"}, {"name": "fight"}} {
+			got := answerAs(t, l, a, fields)
+			if strings.Contains(got, "Lich's Crypt") {
+				t.Errorf("%s %v reads the Director's fight name:\n%s", who, fields, got)
+			}
+			if !strings.Contains(got, "A fight") || !strings.Contains(got, "1 Mar 2026") {
+				t.Errorf("%s %v: want \"A fight\" and the day:\n%s", who, fields, got)
+			}
+		}
+		for _, probe := range []string{"crypt", "Lich's Crypt", "lich"} {
+			_, text, err := l.Answer(ctx, "c1", a, aiplug.Record{Fields: map[string]any{"name": probe}})
+			if err == nil {
+				t.Errorf("%s: name %q found a fight by the Director's name:\n%s", who, probe, text)
+			}
+		}
+	}
+	if got := answerAs(t, l, directorActor, map[string]any{"name": "crypt"}); !strings.Contains(got, "## Fight · The Lich's Crypt") {
+		t.Errorf("the Director still finds it by its name:\n%s", got)
+	}
+}
+
+func TestAIFightsPlayerFindsBySceneName(t *testing.T) {
+	svc, _ := newFightSvc()
+	in := goodFight()
+	in.Name, in.Scene = "The Lich's Crypt", "Bridge of Sighs"
+	if _, err := svc.store(context.Background(), "c1", FightOriginFoundry, "k", in); err != nil {
+		t.Fatal(err)
+	}
+	l := NewAIFights(svc)
+	got := answerAs(t, l, playerActor, map[string]any{"name": "bridge"})
+	if !strings.Contains(got, "## Fight · Bridge of Sighs") || strings.Contains(got, "Crypt") {
+		t.Errorf("by scene name:\n%s", got)
+	}
+}
+
+func TestIsDeadlock(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"a deadlock", &mysql.MySQLError{Number: 1213}, true},
+		{"a wrapped deadlock", fmt.Errorf("insert fight record: %w", &mysql.MySQLError{Number: 1213}), true},
+		{"a duplicate key", &mysql.MySQLError{Number: 1062}, false},
+		{"another error", errors.New("db down"), false},
+	}
+	for _, tt := range tests {
+		if got := isDeadlock(tt.err); got != tt.want {
+			t.Errorf("%s: %v", tt.name, got)
+		}
 	}
 }

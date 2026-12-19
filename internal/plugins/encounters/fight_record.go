@@ -53,9 +53,11 @@ const (
 	MaxFightName       = 120
 	MaxFightScene      = 120
 	MaxFightOutcome    = 200
-	MaxFightCombName   = 100
-	MaxFightLabel      = 120
-	MaxFightKey        = 40
+	// MaxFightCombName leaves room over a line's name (MaxNameChars) for the
+	// " ×N" the Fight tab appends to a creature with several copies.
+	MaxFightCombName = 130
+	MaxFightLabel    = 120
+	MaxFightKey      = 40
 	// MaxFightBodyBytes bounds a Foundry report, which is the largest legal
 	// record with room to spare.
 	MaxFightBodyBytes = 1 << 20
@@ -209,6 +211,21 @@ func DecodeFightInput(body []byte) (FightInput, error) {
 	}
 	if err := json.Unmarshal(body, &in); err != nil {
 		return in, errFightInput("the fight report is not valid: " + err.Error())
+	}
+	// Whether a combatant is hidden decides what a player's AI may read, so a
+	// report that leaves it out is refused rather than read as "not hidden".
+	var wire struct {
+		Combatants []struct {
+			Hidden *bool `json:"hidden"`
+		} `json:"combatants"`
+	}
+	if err := json.Unmarshal(body, &wire); err != nil {
+		return in, errFightInput("the fight report is not valid: " + err.Error())
+	}
+	for _, c := range wire.Combatants {
+		if c.Hidden == nil {
+			return in, errFightInput("each combatant must say whether it is hidden")
+		}
 	}
 	return in, nil
 }

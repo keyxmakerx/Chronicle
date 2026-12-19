@@ -73,7 +73,7 @@ func (l *AIFights) Answer(ctx context.Context, campaignID string, a aiplug.Actor
 		}
 		return "Fights", writeFightList(recs, director), nil
 	}
-	recs, err := l.svc.Find(ctx, campaignID, FightFilter{Name: name, Day: day}, aiFightsMatches)
+	recs, err := l.match(ctx, campaignID, name, day, director)
 	if err != nil {
 		return "Fights", "", err
 	}
@@ -86,16 +86,19 @@ func (l *AIFights) Answer(ctx context.Context, campaignID string, a aiplug.Actor
 		return chip, "", aiplug.BadRequestf("no fight matches %s", what)
 	}
 	rec := recs[0]
-	chip += " · " + rec.Name
 	if !director {
 		rec = forTable(rec)
 	}
+	chip += " · " + rec.Name
 	var b strings.Builder
 	writeFight(&b, rec, director)
 	if len(recs) > 1 {
 		b.WriteString("\n### Other fights that match\n\n")
 		var lines []string
 		for _, o := range recs[1:] {
+			if !director {
+				o = forTable(o)
+			}
 			lines = append(lines, fmt.Sprintf("- %s, %s", o.Name, fightDay(o.StartedAt)))
 		}
 		aiplug.WriteLines(&b, lines)
@@ -104,15 +107,54 @@ func (l *AIFights) Answer(ctx context.Context, campaignID string, a aiplug.Actor
 	return chip, b.String(), nil
 }
 
+// match finds the fights a name or day asks for. The Director's name is
+// matched against the stored one. Anyone else is matched only against the name
+// they are shown (forTable), in code, so the search cannot be used to probe
+// the Director's fight names.
+func (l *AIFights) match(ctx context.Context, campaignID, name string, day time.Time, director bool) ([]FightRecord, error) {
+	if director {
+		return l.svc.Find(ctx, campaignID, FightFilter{Name: name, Day: day}, aiFightsMatches)
+	}
+	recs, err := l.svc.Find(ctx, campaignID, FightFilter{Day: day}, MaxFightRecords)
+	if err != nil {
+		return nil, err
+	}
+	if name == "" {
+		if len(recs) > aiFightsMatches {
+			recs = recs[:aiFightsMatches]
+		}
+		return recs, nil
+	}
+	want := strings.ToLower(name)
+	var out []FightRecord
+	for _, rec := range recs {
+		if strings.Contains(strings.ToLower(forTable(rec).Name), want) {
+			out = append(out, rec)
+			if len(out) == aiFightsMatches {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 // forTable is a record as the table saw it, for anyone but the Director team:
 // a hidden combatant is dropped with every event that names it (as who, target
 // or turn), Malice is the Director's and goes, and Stamina left is shown only
-// for heroes, since a monster's is the Director's to say. The record passed in
-// is not changed.
+// for heroes, since a monster's is the Director's to say. The fight's own name
+// is the Director's too (it is the encounter's name and may give the plot
+// away), so the table is shown the scene it was played in, or "A fight";
+// note events are free text from the sender and go as well. The outcome stays:
+// the Foundry module writes only "The heroes won" or nothing, and the Fight
+// tab writes none. The record passed in is not changed.
 func forTable(rec FightRecord) FightRecord {
 	hidden := map[string]bool{}
 	side := map[string]string{}
 	out := rec
+	out.Name = rec.Scene
+	if out.Name == "" {
+		out.Name = "A fight"
+	}
 	out.Combatants = make([]FightCombatant, 0, len(rec.Combatants))
 	for _, c := range rec.Combatants {
 		if c.Hidden {
@@ -124,7 +166,7 @@ func forTable(rec FightRecord) FightRecord {
 	}
 	out.Events = make([]FightEvent, 0, len(rec.Events))
 	for _, ev := range rec.Events {
-		if ev.Kind == EventMalice || hidden[ev.Who] || hidden[ev.Target] || hidden[ev.Turn] {
+		if ev.Kind == EventMalice || ev.Kind == EventNote || hidden[ev.Who] || hidden[ev.Target] || hidden[ev.Turn] {
 			continue
 		}
 		// Left is the Stamina of whoever took the event: the target, or the

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // FightRecordService keeps the log of played fights. It takes no viewer: who
@@ -107,6 +109,8 @@ func (s *fightRecordService) Find(ctx context.Context, campaignID string, f Figh
 // creatures as combatants, a creature never brought in as hidden (the table
 // never saw it), and each line's conditions as events in the last round. The
 // Fight tab does not log turns or damage, so there is nothing else to say.
+// Text a line carries is made to fit the record's limits here, so one odd
+// name or condition cannot make validation refuse the whole fight.
 func fightFromRun(run *Run, endedAt time.Time) FightInput {
 	started := endedAt
 	if run.StartedAt != nil {
@@ -114,7 +118,7 @@ func fightFromRun(run *Run, endedAt time.Time) FightInput {
 	}
 	ended := endedAt
 	in := FightInput{
-		Name: run.Name, EncounterID: run.EncounterID, Status: FightEnded,
+		Name: fitFightText(run.Name, "", MaxFightName, "Unnamed fight"), EncounterID: run.EncounterID, Status: FightEnded,
 		StartedAt: started, EndedAt: &ended, Round: run.Round,
 		Combatants: []FightCombatant{}, Events: []FightEvent{},
 	}
@@ -124,17 +128,44 @@ func fightFromRun(run *Run, endedAt time.Time) FightInput {
 		if l.Kind == LineCreature {
 			side = SideEnemies
 		}
-		name := l.Name
+		suffix := ""
 		if n := len(l.HP); l.Kind == LineCreature && n > 1 {
-			name += " ×" + strconv.Itoa(n)
+			suffix = " ×" + strconv.Itoa(n)
 		}
 		in.Combatants = append(in.Combatants, FightCombatant{
-			Key: key, Name: name, Side: side, Hidden: l.Kind == LineCreature && l.Waiting,
+			Key: key, Name: fitFightText(l.Name, suffix, MaxFightCombName, "Unnamed"), Side: side,
+			Hidden: l.Kind == LineCreature && l.Waiting,
 			PageID: l.EntityID, Down: lineDown(l),
 		})
 		for _, c := range l.Conds {
-			in.Events = append(in.Events, FightEvent{Round: run.Round, Kind: EventCondition, Who: key, Label: c})
+			// A label validation would refuse is left out; the rest of the
+			// fight is still worth keeping.
+			label, err := plainFightText("a condition", c, MaxFightLabel)
+			if err != nil || label == "" {
+				continue
+			}
+			in.Events = append(in.Events, FightEvent{Round: run.Round, Kind: EventCondition, Who: key, Label: label})
 		}
 	}
 	return in
+}
+
+// fitFightText returns name as plain text, cut on a rune boundary so that
+// name plus suffix is at most max runes, or fallback when nothing is left once
+// markup is stripped. The suffix is never cut.
+func fitFightText(name, suffix string, max int, fallback string) string {
+	name = strings.ToValidUTF8(name, "")
+	// Strip first, with room for any length: cutting first could leave half a
+	// tag behind that validation then reads differently.
+	clean, err := plainFightText("name", name, utf8.RuneCountInString(name)+1)
+	if err != nil || clean == "" {
+		clean = fallback
+	}
+	if room := max - utf8.RuneCountInString(suffix); utf8.RuneCountInString(clean) > room {
+		clean = strings.TrimSpace(string([]rune(clean)[:room]))
+		if clean == "" {
+			clean = fallback
+		}
+	}
+	return clean + suffix
 }
