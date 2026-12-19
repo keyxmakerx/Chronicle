@@ -145,3 +145,15 @@ test('iso3ModelJob: one model serves every edge variant', () => {
     assert.ok(a.canvas && b.canvas && a.canvas !== b.canvas);
   });
 });
+
+test('iso3: a tile with water carries a water-info canvas the size of its picture; one without has none', () => {
+  withCanvasStub(() => {
+    const wet = HA.iso3('coast', 7, {}, 0.5);
+    assert.ok(wet.water, 'a lagoon has water info');
+    assert.equal(wet.water.width, wet.canvas.width);
+    assert.equal(wet.water.height, wet.canvas.height);
+    assert.equal(HA.iso3('water', 0, {}, 0.5).water.width, HA.iso3('water', 0, {}, 0.5).canvas.width);
+    assert.equal(HA.iso3('forest', 0, {}, 0.5).water, null, 'a forest has no water');
+    assert.equal(HA.iso3('swamp', 0, {}, 0.5).water, null, 'swamp water stays still');
+  });
+});
