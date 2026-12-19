@@ -187,6 +187,11 @@ func TestBuildLibrary_UsedByGroups(t *testing.T) {
 }
 
 func TestBuildLibrary_CacheIsReusedAndFollowsTheFile(t *testing.T) {
+	// Start from an empty file cache: files other tests left there count
+	// toward its bound, and an eviction would look like a missed hit.
+	bookIndexCache.Lock()
+	bookIndexCache.m = map[string]bookIndexCacheEntry{}
+	bookIndexCache.Unlock()
 	dir := libDir(t)
 	in := libraryInput{sysDir: dir, manifest: libManifest(), director: true}
 	if _, err := buildLibrary(in); err != nil {
