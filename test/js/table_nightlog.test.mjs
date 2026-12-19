@@ -118,7 +118,7 @@ test('what the member typed is escaped in the field, even after a redraw', async
   await log.load();
   log.input({ matches: (s) => s === '[data-nl-in]', closest: () => ({}), value: '"><script>alert(1)</script>' });
   const h = log.html();
-  assert.doesNotMatch(h, /<script>/);
+  assert.doesNotMatch(h, /<script\b/i);
   assert.match(h, /value="&quot;&gt;&lt;script&gt;/);
 });
 
