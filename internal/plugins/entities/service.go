@@ -358,6 +358,9 @@ type EntityService interface {
 	// Companions are pages tied to a hero; see companions.go. The store is
 	// wired only while its schema is healthy.
 	SetCompanionStore(store CompanionStore)
+	// SetCompanionFollow wires the game system's companion-follows-hero
+	// rules; see companion_follow.go.
+	SetCompanionFollow(src CompanionFollowSource)
 	CompanionService
 	SetHookDispatcher(d EntityHookDispatcher)
 }
@@ -477,6 +480,7 @@ type entityService struct {
 	hooks         EntityHookDispatcher  // nil: extension plugins are not told
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused
 	companions    CompanionStore        // nil: no page is a companion
+	follow        CompanionFollowSource // nil: no companion follows its hero
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -1068,6 +1072,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	s.publishEntity(ctx, "updated", entity.CampaignID, entity.ID, entity)
 	if fieldsWritten {
 		s.notifyFieldsChanged(ctx, entity, oldFields, entity.FieldsData)
+		s.announceFollowers(ctx, entity, oldFields, entity.FieldsData)
 	}
 	return entity, nil
 }
@@ -1450,6 +1455,7 @@ func (s *entityService) afterFieldsWrite(ctx context.Context, entity *Entity, ol
 	entity.FieldsData = fieldsData
 	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
 	s.notifyFieldsChanged(ctx, entity, oldFields, fieldsData)
+	s.announceFollowers(ctx, entity, oldFields, fieldsData)
 }
 
 // UpdateFieldOverrides persists per-entity field customizations (added, hidden,

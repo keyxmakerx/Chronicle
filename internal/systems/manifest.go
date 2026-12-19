@@ -108,6 +108,12 @@ type SystemManifest struct {
 	// the screen shows hero names only and hides the rules tab.
 	DMScreen *DMScreenDef `json:"dm_screen,omitempty"`
 
+	// CompanionFollowsHero is the raw companion_follows_hero value: rules that
+	// make a companion page's served numbers follow its hero's (a Beastheart's
+	// companion shares its Stamina). Kept raw and read through
+	// CompanionFollowRules so a malformed block can never fail the manifest.
+	CompanionFollowsHero json.RawMessage `json:"companion_follows_hero,omitempty"`
+
 	// EntityPanels declares widgets the host mounts under the title of
 	// matching entity pages, on top of whatever page renderer or layout the
 	// page already uses. Unlike Renderers it adds to a page instead of
@@ -1722,4 +1728,13 @@ func (p *EntityPresetDef) HeroPickKeys() []string {
 		classKey = "class"
 	}
 	return append([]string{classKey}, picks...)
+}
+
+// CompanionFollowRules is the manifest's validated companion_follows_hero
+// rules; entries that do not parse are left out.
+func (m *SystemManifest) CompanionFollowRules() []CompanionFollowRule {
+	if m == nil {
+		return nil
+	}
+	return ParseCompanionFollowRules(m.CompanionFollowsHero)
 }

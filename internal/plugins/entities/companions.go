@@ -3,6 +3,7 @@ package entities
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -178,6 +179,44 @@ func (r *companionRepository) CompanionIDsOfHeroes(ctx context.Context, heroIDs 
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// HeroFieldsOf reads the stored fields_data of each companion's hero in one
+// query, so a list of pages needs one read however many companions it holds.
+func (r *companionRepository) HeroFieldsOf(ctx context.Context, companionIDs []string) (map[string]map[string]any, error) {
+	out := map[string]map[string]any{}
+	if len(companionIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(companionIDs))
+	for i, id := range companionIDs {
+		args[i] = id
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT l.companion_id, h.fields_data
+		 FROM entity_companions l
+		 JOIN entities h ON h.id = l.hero_id AND h.deleted_at IS NULL
+		 WHERE l.companion_id IN (`+sqlPlaceholders(len(companionIDs))+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("reading companions' heroes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, fmt.Errorf("scanning hero fields: %w", err)
+		}
+		fields := map[string]any{}
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				// A hero whose fields do not parse is served as having none.
+				fields = map[string]any{}
+			}
+		}
+		out[id] = fields
+	}
+	return out, rows.Err()
 }
 
 func (r *companionRepository) Links(ctx context.Context, campaignID string) (map[string]string, error) {
@@ -359,6 +398,10 @@ func (s *entityService) TieCompanion(ctx context.Context, campaignID, companionI
 	}); err != nil {
 		return nil, apperror.NewInternal(err)
 	}
+	// A tie changes what the page is served even when its owner did not move.
+	if len(s.followRules(ctx, campaignID)) > 0 {
+		s.announceFollowed(ctx, companion.ID)
+	}
 	return &CompanionTie{CompanionID: companion.ID, HeroID: hero.ID, CampaignID: campaignID}, nil
 }
 
@@ -455,6 +498,11 @@ func (s *entityService) untieCompanion(ctx context.Context, campaignID string, c
 	if !was {
 		return nil, nil
 	}
+	defer func() {
+		if len(s.followRules(ctx, campaignID)) > 0 {
+			s.announceFollowed(ctx, companion.ID)
+		}
+	}()
 	if companion.OwnerUserID != nil {
 		// A dedicated statement that leaves playable alone: the page was
 		// never on the roster and must not join it now.
