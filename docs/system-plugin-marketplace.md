@@ -55,6 +55,7 @@ See `docs/repo-templates/chronicle-systems/schema/manifest.schema.json` for the 
 | `text_renderers` | array | JS text renderers the package ships |
 | `renderers` | array | Binds one of this manifest's widgets to one of its entity presets (see `docs/system-package-rendering.md`) |
 | `dm_screen` | object | Which character fields the DM Screen shows for each hero |
+| `companion_follows_hero` | array | Rules that make a tied companion page's served numbers follow its hero's: `{hero_class_field, hero_class_value, copies: [{hero_field, companion_field, half?}]}`. A companion whose hero's class field equals the value (case-insensitive) is served each `companion_field` from the hero's `hero_field` (`half` serves it halved, rounded down). Only served values change; the stored page is untouched. Bad entries are ignored, not rejected |
 | `entity_panels` | array | Extra panels one of this manifest's widgets adds to NPC pages |
 | `director_data` | array | Data file names with no category (for example `"role-templates.json"`) that the raw data route keeps to the campaign's Directors |
 

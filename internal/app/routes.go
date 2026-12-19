@@ -3323,6 +3323,12 @@ func (a *App) RegisterRoutes() {
 	// Items). The offers come from the enabled system, which is resolved once
 	// the system handler exists further down.
 	fieldSwitchOffers := &fieldSwitchOfferSource{types: entityService}
+	// A companion's served numbers can follow its hero's, as the enabled game
+	// system declares. servedEntities carries that overlay and is handed only
+	// to paths that serve pages, never to one that writes a whole map back.
+	companionFollow := &companionFollowSource{}
+	entityService.SetCompanionFollow(companionFollow)
+	servedEntities := entities.NewCompanionFollowReader(entityService, companionFollow)
 	fieldSwitchService := entities.NewFieldSwitchService(entities.NewFieldSwitchRepository(a.DB), entityTypeRepo, fieldSwitchOffers.offer)
 	fieldSwitchService.SetSearchReindex(func(ctx context.Context, typeID int) (int, error) {
 		return entities.ReindexSearchText(ctx, entityRepo, entityTypeRepo, typeID)
@@ -5137,7 +5143,7 @@ func (a *App) RegisterRoutes() {
 
 	// REST API v1: versioned endpoints for external clients (Foundry VTT, etc.).
 	// Authenticates via API keys, not browser sessions.
-	syncAPIHandler := syncapi.NewAPIHandler(syncService, entityService, campaignService, relService)
+	syncAPIHandler := syncapi.NewAPIHandler(syncService, servedEntities, campaignService, relService)
 	syncAPIHandler.SetHeroChanges(heroChangeSvc)
 	syncAPIHandler.SetSheetReviewer(sheetChangeSvc)
 	syncAPIHandler.SetItemFieldsGate(switchedCategoryGate(entityService, fieldSwitchService))
@@ -6571,6 +6577,7 @@ func (a *App) RegisterRoutes() {
 	campaignSystemMgr := systems.NewCampaignSystemManager(filepath.Join(a.Config.Upload.MediaPath, "systems"))
 	systemHandler := systems.NewSystemHandler()
 	fieldSwitchOffers.setSystems(systemHandler)
+	companionFollow.setSystems(systemHandler)
 	systemHandler.SetCampaignSystems(campaignSystemMgr)
 	systemHandler.SetAddonService(addonService)
 	systemHandler.SetAddonLister(&addonListerAdapter{svc: addonService})
@@ -7818,7 +7825,7 @@ func (a *App) RegisterRoutes() {
 
 	// Tests: montages and other long tests on a page, and how they ended.
 	// Built before encounters, whose versions are picked by a test's result.
-	encounterPages := &encountersPageAdapter{svc: entityService, cards: entities.NewPageCards(a.DB), lists: characterListService, sys: systemHandler}
+	encounterPages := &encountersPageAdapter{svc: servedEntities, cards: entities.NewPageCards(a.DB), lists: characterListService, sys: systemHandler}
 	var encounterResults encounters.ResultDirectory
 	var pageTests pagetests.Service // nil while the Tests block is degraded
 	a.registerPlugin(PluginRegistration{
