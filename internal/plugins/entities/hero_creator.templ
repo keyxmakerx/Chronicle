@@ -27,6 +27,13 @@ type HeroCreatorView struct {
 	// it asks for the classic look; any other value leaves the attribute and
 	// stylesheet off.
 	Look string
+	// BuildURL is set when the creator opens on the player's own hero: it
+	// says what the picks change, FieldsURL saves that, HeroURL is the way
+	// back, and Preload is the hero's picks as the creator starts from them.
+	BuildURL  string
+	FieldsURL string
+	HeroURL   string
+	Preload   string
 }
 
 // HeroLookStage is the hero-on-stage look, the creator's default; ?look=stage
@@ -71,9 +78,17 @@ templ heroLookLinks(look string) {
 	}
 }
 
+// heroCreatorTitle names the page for what the creator is doing.
+func heroCreatorTitle(view HeroCreatorView) string {
+	if view.BuildURL != "" {
+		return "Change your hero"
+	}
+	return "Create hero"
+}
+
 // HeroCreatorPage renders the creator inside the App shell.
 templ HeroCreatorPage(cc *campaigns.CampaignContext, view HeroCreatorView) {
-	@layouts.App("Create hero - " + cc.Campaign.Name) {
+	@layouts.App(heroCreatorTitle(view) + " - " + cc.Campaign.Name) {
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/entities/css/hero_creator.css") }/>
 		@heroLookLinks(view.Look)
 		<div class="max-w-7xl mx-auto sm:px-4">
@@ -90,6 +105,12 @@ templ HeroCreatorPage(cc *campaigns.CampaignContext, view HeroCreatorView) {
 				data-skin={ layouts.BuilderSkin(ctx) }
 				if view.TermsURL != "" {
 					data-terms-url={ view.TermsURL }
+				}
+				if view.BuildURL != "" {
+					data-build-url={ view.BuildURL }
+					data-fields-url={ view.FieldsURL }
+					data-hero-url={ view.HeroURL }
+					data-preload={ view.Preload }
 				}
 				{ heroLookAttrs(view.Look)... }
 			>

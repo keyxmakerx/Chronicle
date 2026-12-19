@@ -316,7 +316,7 @@
 
     // The review's card is the hero.
     P.heroCard = function () {
-      return '<div class="hc-hero">' + this.portrait(true) + '<div class="hc-who">' + (this.practice ? 'Practice hero' : 'New hero') + '</div><h2 class="hc-disp" data-hname>' + esc(this.heroName()) + '</h2>' +
+      return '<div class="hc-hero">' + this.portrait(true) + '<div class="hc-who">' + (this.rebuild ? 'Your hero' : this.practice ? 'Practice hero' : 'New hero') + '</div><h2 class="hc-disp" data-hname>' + esc(this.heroName()) + '</h2>' +
         '<p class="hc-line">' + esc(this.heroLine(true)) + '</p>' + this.statsHTML(false) + '</div>';
     };
 
