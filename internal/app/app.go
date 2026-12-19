@@ -28,6 +28,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/maintenance"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/observability"
+	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/connector"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/packages"
@@ -217,11 +218,17 @@ func (a *App) setupMiddleware() {
 		LimitBytes: 2 << 20,
 		Skipper: func(c *echo.Context) bool {
 			path := c.Request().URL.Path
-			if strings.HasPrefix(path, "/media/upload") || path == "/ws" || path == siteLookPath {
+			if strings.HasPrefix(path, "/media/upload") || path == "/ws" || path == siteLookPath || strings.HasPrefix(path, connector.DropURLPrefix) {
 				return true
 			}
 			return isCalendarImportPath(path) || isVaultImportUploadPath(path) || isSystemZipPath(path)
 		},
+	}))
+	// A picture an AI app sends to a drop link may be up to the brought
+	// picture cap, so the drop route gets that cap instead of the global one.
+	a.Echo.Use(echomw.BodyLimitWithConfig(echomw.BodyLimitConfig{
+		LimitBytes: connector.DropBodyMax,
+		Skipper:    func(c *echo.Context) bool { return !strings.HasPrefix(c.Request().URL.Path, connector.DropURLPrefix) },
 	}))
 	// The Site look form carries a logo and a sign-in picture, so it gets a
 	// larger cap of its own. It is a global middleware, ahead of CSRF, because

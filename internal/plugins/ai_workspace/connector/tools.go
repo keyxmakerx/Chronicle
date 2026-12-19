@@ -82,6 +82,10 @@ const (
 	toolPicture = "view_picture"
 	// toolWithdraw takes back one of the AI's own waiting requests.
 	toolWithdraw = "withdraw_request"
+	// toolBring brings a picture in, by web link or a one-time drop link.
+	toolBring = "bring_picture"
+	// toolPictures lists the campaign's own pictures, with their ids.
+	toolPictures = "list_pictures"
 )
 
 // tools is every tool, in the order an AI is shown them. Each maps onto one
@@ -103,8 +107,10 @@ var tools = []tool{
 		Desc: "One page: its text, tags, links and sheet, whether it has a picture, cover, token (still or moving) and framed portrait, and its map when it has one.",
 		Args: []arg{{Key: "name", Desc: "The page's name", Required: true}}},
 	{Name: toolPicture, Title: "Look at a picture", Did: "Looked at a picture", What: "picture",
-		Desc: "See one page's picture, cover, token or framed portrait, as a small image. Use read_page or list_pages with missing first to learn which a page has. A moving token is shown as its still.",
-		Args: []arg{{Key: "name", Desc: "The page's name", Required: true}, {Key: "which", Desc: "picture, cover, token or portrait; leave out for the portrait, else the picture, else the token"}}},
+		Desc: "See one page's picture, cover, token or framed portrait, as a small image. Use read_page or list_pages with missing first to learn which a page has. A moving token is shown as its still. " +
+			"A key that reads as the owner can also give id, a picture id from list_pictures or bring_picture.",
+		Args: []arg{{Key: "name", Desc: "The page's name"}, {Key: "which", Desc: "picture, cover, token or portrait; leave out for the portrait, else the picture, else the token"},
+			{Key: "id", Desc: "Instead of name: a picture id from list_pictures or bring_picture"}}},
 	{Name: "list_tags", Title: "Tags", Did: "Listed the tags", What: "tags",
 		Desc: "Every tag, with how many pages carry it."},
 	{Name: "rolling_tables", Owner: true, Title: "Rolling tables", Did: "Read rolling tables", What: "table",
@@ -113,6 +119,9 @@ var tools = []tool{
 	{Name: "map_pins", Title: "Maps and pins", Did: "Looked at maps", What: "pins",
 		Desc: "The maps, or one map's pins when given its name. A hex map also comes with its hexes (land, roads, rivers, trails, named hexes), written as a block you can send back changed.",
 		Args: []arg{{Key: "map", Desc: "A map's name, to list its pins and hexes"}, {Key: "rows", Desc: "Rows of a big hex map to read, like 0-19"}}},
+	{Name: "hex_tiles", Title: "Hex map tiles", Did: "Looked at the hex tiles", What: "hex-tiles",
+		Desc: "The tiles each kind of land offers on a hex map, by name. A hex-map block paints one when its land line carries the name in quotes, like forest \"Fey ring\" 6,4; land with no tile named gets the map's own mix.",
+		Args: []arg{{Key: "land", Desc: "One kind of land, like forest, to list only its tiles"}}},
 	{Name: "foundry_scenes", Owner: true, Title: "Foundry scenes", Did: "Looked at the Foundry scenes", What: "scenes",
 		Desc: "The scenes in the campaign's Foundry world, which says which maps already exist there. Give a name to check for one.",
 		Args: []arg{{Key: "name", Desc: "Part of a scene's name or folder, to check whether a map exists"}}},
@@ -185,6 +194,15 @@ var tools = []tool{
 			{Key: "summary", Required: true, Desc: "One line saying what this does, for example \"Five characters for Coral Court\""},
 			{Key: "changes", Required: true, Max: changesMax, Keep: true, Desc: "The blocks, written as how_to_write_changes says, one after another"},
 		}},
+	{Name: toolPictures, Title: "The campaign's pictures", Did: "Listed the campaign's pictures", Asks: true, Owner: true,
+		Desc: "The pictures already uploaded to the campaign, newest first, each with its id, its file name and how many pages use it. " +
+			"Look at one with view_picture and id; give a token block that id as picture to make a page's picture and token from it. A long list comes in pieces: give piece for the next.",
+		Args: []arg{pieceArg}},
+	{Name: toolBring, Title: "Bring a picture", Did: "Brought a picture", Asks: true, Owner: true,
+		Desc: "Bring in a picture to make a creature's or NPC's picture and token from. Give link, an https link straight to a JPEG, PNG, WebP or GIF of at most 10 MB, and Chronicle fetches it once and shows it back to you; " +
+			"or leave link out to get a one-time drop link your app can upload a picture file to (for a picture you made or were given). Either way you get a picture id: name it as picture on a token block in ask_for_changes. " +
+			"Nothing on any page changes until the owner says yes to that token; a picture whose token the owner turns down is put in the campaign's Trash, and one never named stays in the library.",
+		Args: []arg{{Key: "link", Desc: "An https link to the picture itself; leave out for a drop link"}}},
 	{Name: toolWithdraw, Title: "Withdraw a request", Did: "Withdrew a request", Asks: true,
 		Desc: "Take back one of your own requests for changes while it is still waiting, when it is wrong or no longer wanted. Give its number, as ask_for_changes and waiting_for_review show it, and a reason: the owner sees the reason in Chronicle. " +
 			"Nothing in the campaign changes. A request the owner already answered, or is applying, can't be withdrawn, and neither can anyone else's.",
@@ -285,8 +303,11 @@ func (t *tool) definition(forPlayer bool) map[string]any {
 	}
 }
 
-// writes reports a tool that leaves or settles a request for the owner.
-func (t *tool) writes() bool { return t.Name == toolAsk || t.Name == toolWithdraw }
+// writes marks the tools that change something: a request, its withdrawal,
+// or a brought picture added to the library.
+func (t *tool) writes() bool {
+	return t.Name == toolAsk || t.Name == toolWithdraw || t.Name == toolBring
+}
 
 // describe is the tool's description for the key's maker.
 func (t *tool) describe(forPlayer bool) string {

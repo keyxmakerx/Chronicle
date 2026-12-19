@@ -29,10 +29,10 @@ const SETS = ['jewelled', 'oak', 'bone'].map((k) => ({ ...key(k), note: 'A note 
 const CATALOGUE = {
   sets: SETS,
   crits: {
-    succ: ['phoenix', 'storm'].map((k) => ({ ...key(k), what: 'What ' + k + ' does' })),
-    fail: ['grasp', 'frost'].map((k) => ({ ...key(k), what: 'What ' + k + ' does' })),
+    succ: ['godlight', 'seal'].map((k) => ({ ...key(k), what: 'What ' + k + ' does' })),
+    fail: ['rift', 'pit'].map((k) => ({ ...key(k), what: 'What ' + k + ' does' })),
   },
-  defaults: { set: 'jewelled', colour: 'onyx', succ: 'phoenix', fail: 'grasp', quality: 'auto' },
+  defaults: { set: 'jewelled', colour: 'onyx', succ: 'godlight', fail: 'rift', quality: 'auto' },
 };
 const START = { look: 'quick', diceSet: '', diceColour: '', critSucc: '', critFail: '', quality: '', playersPick: true, diceOffered: [] };
 
@@ -84,7 +84,7 @@ test('it starts on the defaults', async () => {
     note: document.querySelector('.dcz').textContent.includes('Each player can pick their own die, colours and animations from the sets on offer, and everyone sees their rolls in them. The campaign’s die above stays the starting point.'),
   }));
   await close();
-  assert.deepEqual(got, { set: 'jewelled', colour: 'onyx', succ: 'phoenix', fail: 'grasp', quality: 'auto', look: 'quick', picks: true, note: true });
+  assert.deepEqual(got, { set: 'jewelled', colour: 'onyx', succ: 'godlight', fail: 'rift', quality: 'auto', look: 'quick', picks: true, note: true });
 });
 
 test('each pick saves at once, as a partial body, and shows Saved', async () => {
@@ -92,8 +92,8 @@ test('each pick saves at once, as a partial body, and shows Saved', async () => 
   await p.click('[data-dcz-set="oak"]');
   await p.click('[data-dcz-colour="oak-b"]');
   await p.click('[data-dcz-quality="hd"]');
-  await p.click('[data-dcz-succ="storm"]');
-  await p.click('[data-dcz-fail="frost"]');
+  await p.click('[data-dcz-succ="seal"]');
+  await p.click('[data-dcz-fail="pit"]');
   await p.click('[data-dcz-look="rune"]');
   await p.click('[data-dcz-picks]');
   const saved = await p.textContent('.dcz-status');
@@ -101,7 +101,7 @@ test('each pick saves at once, as a partial body, and shows Saved', async () => 
   await close();
   assert.deepEqual(sent, [
     { diceSet: 'oak', diceColour: '' }, { diceColour: 'oak-b' }, { quality: 'hd' },
-    { critSucc: 'storm' }, { critFail: 'frost' }, { look: 'rune' }, { playersPick: false },
+    { critSucc: 'seal' }, { critFail: 'pit' }, { look: 'rune' }, { playersPick: false },
   ]);
   assert.match(saved, /Saved/);
 });
@@ -196,7 +196,7 @@ test('the tray throws the campaign\'s die inside itself on each pick and each wo
     [{ sides: 20 }], [{ sides: 20 }], [{ sides: 20 }], [{ sides: 20, value: 20, crit: 'succ' }], [{ sides: 20, value: 1, crit: 'fail' }],
   ]);
   assert.ok(rolls.every((r) => r.opts.inTray && r.opts.keep), 'every throw lands in the tray and stays there');
-  assert.deepEqual(rolls[4].opts.table, { set: 'oak', colour: 'oak-c', succ: 'phoenix', fail: 'grasp', quality: 'auto' });
+  assert.deepEqual(rolls[4].opts.table, { set: 'oak', colour: 'oak-c', succ: 'godlight', fail: 'rift', quality: 'auto' });
   assert.equal(same, true);
   assert.equal(label, 'Oak · Colour c');
 });

@@ -6,16 +6,19 @@ import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
 // effect_looks.js (the "effect-looks" widget), which draws the choices with
 // the Foundry module's own drawing so each look is seen as it will play. The
 // saved choices are the server's JSON; the draft, when there is one, wins.
+// It is a form, not a full-page workshop, so it takes the page's inset.
 templ effectLooksSection(campaignID, current string) {
 	<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/entities/css/effect_looks.css") }/>
-	<div
-		class="efl"
-		data-widget="effect-looks"
-		data-campaign-id={ campaignID }
-		data-current={ current }
-		data-preview-src={ layouts.AssetURL("/static/js/condition_looks/preview.js") }
-	>
-		<p class="efl-wait" data-efl-wait>Loading the looks…</p>
-		<noscript><p class="efl-wait">The looks need JavaScript.</p></noscript>
+	<div class="czs-pad">
+		<div
+			class="efl"
+			data-widget="effect-looks"
+			data-campaign-id={ campaignID }
+			data-current={ current }
+			data-preview-src={ layouts.AssetURL("/static/js/condition_looks/preview.js") }
+		>
+			<p class="efl-wait" data-efl-wait>Loading the looks…</p>
+			<noscript><p class="efl-wait">The looks need JavaScript.</p></noscript>
+		</div>
 	</div>
 }

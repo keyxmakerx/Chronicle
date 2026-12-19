@@ -233,8 +233,32 @@ func (s *Service) Authenticate(ctx context.Context, campaignID, raw string) (*Co
 	if c == nil || subtle.ConstantTimeCompare([]byte(c.KeyHash), []byte(hash)) != 1 || c.CampaignID != campaignID {
 		return nil, "", ErrBadKey
 	}
+	name, err := s.admit(ctx, c)
+	if err != nil {
+		return nil, "", err
+	}
+	return c, name, nil
+}
+
+// StillLive is the connection as it is now, if it would still be let in:
+// not disconnected, run out, paused or stopped, and its maker still in the
+// campaign. A drop link checks it when its picture arrives, since the link
+// carries no key.
+func (s *Service) StillLive(ctx context.Context, c Connection) (*Connection, bool) {
+	fresh, err := s.repo.FindByHash(ctx, c.KeyHash)
+	if err != nil || fresh == nil || fresh.ID != c.ID || fresh.CampaignID != c.CampaignID {
+		return nil, false
+	}
+	if _, err := s.admit(ctx, fresh); err != nil {
+		return nil, false
+	}
+	return fresh, true
+}
+
+// admit runs the checks a found key must pass, returning the campaign's name.
+func (s *Service) admit(ctx context.Context, c *Connection) (string, error) {
 	if !c.Live(s.now()) {
-		return nil, "", ErrKeyEnded
+		return "", ErrKeyEnded
 	}
 	check, gone := s.owners.Check, ErrOwnerGone
 	if c.ForPlayer {
@@ -243,25 +267,25 @@ func (s *Service) Authenticate(ctx context.Context, campaignID, raw string) (*Co
 	name, err := check(ctx, c.CampaignID, c.UserID)
 	if err != nil {
 		if errors.Is(err, ErrGuest) {
-			return nil, "", ErrGuest
+			return "", ErrGuest
 		}
 		if !errors.Is(err, ErrNotOwner) && !errors.Is(err, ErrNotMember) {
 			slog.Warn("ai connector: maker check failed", slog.Int64("connection", c.ID), slog.Any("error", err))
 		}
-		return nil, "", gone
+		return "", gone
 	}
 	if c.PausedAt != nil {
-		return nil, "", ErrKeyPaused
+		return "", ErrKeyPaused
 	}
 	if err := s.checkSwitches(ctx, c.CampaignID); err != nil {
-		return nil, "", err
+		return "", err
 	}
 	if c.ForPlayer {
 		if err := s.checkPlayerSwitches(ctx, c.CampaignID); err != nil {
-			return nil, "", err
+			return "", err
 		}
 	}
-	return c, name, nil
+	return name, nil
 }
 
 // Pause stops the campaign's connection id at once, keeping its key and what

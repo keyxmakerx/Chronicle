@@ -3,7 +3,6 @@ package connector
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,6 +87,12 @@ type Server struct {
 	// Pictures reads the small copy view_picture shows; nil says pictures
 	// can't be shown on this site.
 	Pictures PictureReader
+	// Bringer keeps pictures an AI brings; nil says bringing is off.
+	Bringer *Bringer
+	// Library lists the campaign's own pictures; nil says list_pictures is off.
+	Library PictureLibrary
+	// DropBase is this site's origin, for drop links.
+	DropBase string
 }
 
 // PictureReader reads a small copy of a campaign's picture, by media id. It
@@ -211,6 +216,9 @@ func instructions(sess Session) string {
 		changes = "They only read, except " + toolAsk + ", which sends changes for the owner to review: nothing in the campaign changes until the owner says yes to each one in Chronicle. " +
 			toolWithdraw + " takes back one of your own waiting requests, with a reason the owner sees. " +
 			"Read " + toolHowTo + " before asking. "
+		if readsAsOwner(sess.Conn) {
+			changes += toolBring + " adds a picture to the campaign's library for a token to use; it changes no page. "
+		}
 	}
 	return "These tools look things up in \"" + oneLine(sess.CampaignName, 120) + "\", a tabletop roleplaying campaign kept in Chronicle. " +
 		changes + "They answer with " + sees + ". " +
@@ -251,6 +259,10 @@ func (s *Server) call(ctx context.Context, m rpcMessage, sess Session) Outcome {
 		return s.withdraw(ctx, m.ID, sess, args)
 	case toolPicture:
 		return s.picture(ctx, m.ID, sess, args)
+	case toolBring:
+		return s.bring(ctx, m.ID, sess, args)
+	case toolPictures:
+		return s.listPictures(ctx, m.ID, sess, args)
 	}
 	text, note, ok := t.answer(ctx, s.Lookups, sess, args)
 	out := toolResult(m.ID, text, !ok)
@@ -370,6 +382,12 @@ func (s *Server) picture(ctx context.Context, id json.RawMessage, sess Session, 
 	if s.Pictures == nil || s.Lookups == nil || sess.Conn == nil {
 		return fail("pictures can't be shown on this Chronicle site")
 	}
+	if pid := strings.TrimSpace(args["id"]); pid != "" {
+		return s.pictureByID(ctx, id, pid, sess, line, fail)
+	}
+	if strings.TrimSpace(args["name"]) == "" {
+		return fail("name: give the page's name")
+	}
 	ref, err := s.Lookups.PictureOf(ctx, sess.Conn.CampaignID, sess.Actor, args["name"], args["which"])
 	if err != nil {
 		// A refusal the AI can act on is said as written; anything else is
@@ -382,15 +400,7 @@ func (s *Server) picture(ctx context.Context, id json.RawMessage, sess Session, 
 	}
 	line.Summary = fmt.Sprintf("Looked at the %s of %s", ref.Which, oneLine(ref.Page, 80))
 	line.OK = true
-	out := reply(id, map[string]any{
-		"content": []map[string]any{
-			{"type": "image", "data": base64.StdEncoding.EncodeToString(data), "mimeType": mime},
-			{"type": "text", "text": fmt.Sprintf("The %s of %s, shown small.", ref.Which, ref.Page)},
-		},
-		"isError": false,
-	})
-	out.Called = line
-	return out
+	return imageResult(id, line, mime, data, fmt.Sprintf("The %s of %s, shown small.", ref.Which, ref.Page))
 }
 
 // requestNumber reads a request's number as an AI may write it: "12", "#12"

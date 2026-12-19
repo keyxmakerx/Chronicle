@@ -60,6 +60,12 @@ func (e *Endpoint) SetLookups(l *records.Lookups) { e.server.Lookups = l }
 // SetPictures wires view_picture's reader.
 func (e *Endpoint) SetPictures(p PictureReader) { e.server.Pictures = p }
 
+// SetBringer wires bring_picture, list_pictures and the drop route. The
+// drop links point at this site's own origin.
+func (e *Endpoint) SetBringer(b *Bringer, lib PictureLibrary) {
+	e.server.Bringer, e.server.Library, e.server.DropBase = b, lib, e.origin
+}
+
 // SetInstructions wires how_to_write_changes' answer.
 func (e *Endpoint) SetInstructions(f InstructionsFunc) { e.server.Instructions = f }
 
@@ -71,6 +77,7 @@ func RegisterRoutes(ech *echo.Echo, ep *Endpoint) {
 	ech.POST(EndpointPath, ep.Serve)
 	ech.GET(EndpointPath, ep.NoStream)
 	ech.DELETE(EndpointPath, ep.NoStream)
+	ech.POST(DropPath, ep.Drop)
 }
 
 // actorFor is who a connection's answers are read as: its maker, as a player
@@ -218,6 +225,17 @@ type failWindow struct {
 }
 
 func newFailures() *failures { return &failures{byIP: map[string]*failWindow{}} }
+
+// count is ip's refusals in its current window, without adding one.
+func (f *failures) count(ip string, now time.Time) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	w := f.byIP[ip]
+	if w == nil || now.Sub(w.start) >= time.Minute {
+		return 0
+	}
+	return w.n
+}
 
 // add counts one refusal from ip and returns the count in its window.
 func (f *failures) add(ip string, now time.Time) int {

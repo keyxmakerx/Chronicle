@@ -725,6 +725,21 @@
     return { bl: raised(even ? col - 1 : col, row + 1), br: raised(even ? col : col + 1, row + 1) };
   }
 
+  // linesOf is the road, trail and river a hex carries, for its Realistic
+  // tile to paint into the ground, or null when it carries none.
+  function linesOf(c) {
+    if (!c || (c.road == null && c.trail == null && c.river == null)) return null;
+    return { road: c.road == null ? null : c.road, trail: c.trail == null ? null : c.trail, river: c.river == null ? null : c.river };
+  }
+
+  // linesKey tells tiles with different lines apart in the caches; a hex
+  // with none keeps the key it always had.
+  function linesKey(ln) {
+    if (!ln) return '';
+    function v(n) { return n == null ? '-' : String(n); }
+    return '|L' + v(ln.road) + ',' + v(ln.trail) + ',' + v(ln.river);
+  }
+
   // How far a hex's art reaches past the hex, in hex radii: a Realistic tile
   // stands up to 2.8 above its centre (a great peak) and 1.24 below (its cut
   // side); Detailed sprites stay near the hex.
@@ -788,6 +803,24 @@
   // hidden tab, or a viewer who asked for less motion.
   function stormIdle(o) { return !!(o.reduced || o.hidden || o.now - o.lastInput > STORM_IDLE_MS); }
 
+  // ---- The moving water ----
+  //
+  // Water on a Realistic map is repainted every frame by one WebGL canvas laid
+  // over the art (the shader and the water info it reads are in
+  // map_hex_art.js). Like the sand it eases to still and stops drawing when
+  // nobody is looking. The overlay also carries magic (glowing runes, motes,
+  // fireflies): a tile with magic brings water info too, so everything below
+  // that says water holds for it.
+
+  var WATER_IDLE_MS = 8000;     // with no input this long the water eases to still
+  var WATER_EASE_MS = 650;      // the water starts and settles over about this long, so it is still in about two seconds
+  var WATER_FRAME_MS = 33;      // no more than about thirty frames a second
+
+  // waterIdle is whether the water should settle: no input for a while, a
+  // pointer that left the map, a hidden tab, or a viewer for whom it holds
+  // still (reduced motion, or a phone).
+  function waterIdle(o) { return !!(o.still || o.hidden || o.left || o.now - o.lastInput > WATER_IDLE_MS); }
+
   // seedStreaks fills the streak table once; frames then only move it. rand
   // is Math.random in the page and a fixed sequence in tests. Buckets run in
   // blocks so each brightness is one path.
@@ -848,7 +881,7 @@
       TERRAINS: TERRAINS, SIMPLE: SIMPLE, BATCH_MAX: BATCH_MAX, MAX_HEX_AXIS: MAX_HEX_AXIS, geometry: geometry, center: center,
       anchoredGeometry: anchoredGeometry, boxFromPoints: boxFromPoints, layoutFor: layoutFor, hexAtMap: hexAtMap, xfAttr: xfAttr,
       hexAt: hexAt, cubeOf: cubeOf, distance: distance, hexLine: hexLine, hexD: hexD,
-      cellsPath: cellsPath, linesPath: linesPath, roadPath: roadPath, batches: batches,
+      cellsPath: cellsPath, linesPath: linesPath, roadPath: roadPath, batches: batches, linesOf: linesOf, linesKey: linesKey,
       mergeEntry: mergeEntry,
       STEP_MS: STEP_MS, neighbors: neighbors, unexploredKeys: unexploredKeys, fogPolygons: fogPolygons,
       walkPoint: walkPoint, revealSchedule: revealSchedule, fogBatches: fogBatches,
@@ -867,7 +900,8 @@
       STORM_POLL_MS: STORM_POLL_MS, STORM_IDLE_MS: STORM_IDLE_MS, STORM_STREAKS: STORM_STREAKS, STORM_FIELDS: STORM_FIELDS,
       STORM_BUCKETS: STORM_BUCKETS, stormOf: stormOf, stormPollWanted: stormPollWanted, easeToward: easeToward,
       stormIdle: stormIdle, seedStreaks: seedStreaks, stepStreaks: stepStreaks, ringReach: ringReach,
-      ringFogHexes: ringFogHexes, stormNow: stormNow
+      ringFogHexes: ringFogHexes, stormNow: stormNow,
+      WATER_IDLE_MS: WATER_IDLE_MS, WATER_EASE_MS: WATER_EASE_MS, WATER_FRAME_MS: WATER_FRAME_MS, waterIdle: waterIdle
     };
   }
   if (typeof window === 'undefined') return;
@@ -877,6 +911,10 @@
   var uidCounter = 0;
   var reduceQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function reduced() { return !!(reduceQuery && reduceQuery.matches); }
+  var coarseQuery = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+  // waterStill is whether the water holds still for this viewer: reduced
+  // motion, or a touch screen, where a looping canvas is a battery cost.
+  function waterStill() { return reduced() || !!(coarseQuery && coarseQuery.matches); }
 
   function svgEl(name, attrs) {
     var el = document.createElementNS(NS, name);
@@ -1224,6 +1262,10 @@
     var artCv = null, artCx = null, artView = null, artSig = '';
     var artFull = true, artDirty = {}, artRaf = 0, artKick = 0;
     var artPass = null, artPassTimer = 0, artAgain = false, artBack = null;   // the whole-canvas redraw under way, and its spare canvas
+    // The water info (see map_hex_art.js) is drawn beside the art, tile for tile, on canvases that swap when the art's do.
+    var infoCv = null, infoBack = null, waterWet = false;   // waterWet: some tile on the visible art has water or magic
+    var waterOv = null, waterOff = false, waterShown = false;   // the WebGL overlay; waterOff once WebGL is missing or has failed
+    var waterRaf = 0, waterLast = 0, waterT = 0, waterSpeed = 0, waterInput = 0, waterLeft = false;
     var passMs = 0;           // time the last whole-canvas redraw took to draw
     var tiles = HA ? new HA.TileCache(900, 16e6) : null;   // painted tiles, bounded by count and pixels
     var models = HA ? new HA.TileCache(12, 12) : null;     // Realistic models, the costly half of a tile
@@ -1265,7 +1307,154 @@
       artCv = artCx = artView = null;
       artBack = null;
       artSig = '';
+      infoCv = infoBack = null;
+      waterWet = false;
+      waterHide();
     }
+
+    // ---- Moving water on the art ----
+    //
+    // The visible art has a twin canvas of water info, drawn tile for tile
+    // beside it. When a redraw becomes the visible art its info is uploaded
+    // once to the overlay (a WebGL canvas laid just above the art canvas), and
+    // frames then only change the time. The pattern is laid out in field
+    // units, so it stays put under the map when it is dragged or zoomed. With
+    // no WebGL the overlay is never made and the tiles' own still water shows.
+
+    var WATER_WAKE_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
+
+    // infoTarget returns the cleared context the info of a redraw is drawn on:
+    // the visible info canvas for a redraw in place, the spare for a redraw
+    // that replaces the visible art whole.
+    function infoTarget(inPlace, W, H) {
+      var c = inPlace ? (infoCv = infoCv || document.createElement('canvas')) : (infoBack = infoBack || document.createElement('canvas'));
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      var x = c.getContext('2d');
+      // Blending would mix two tiles' look codes at their seam.
+      x.imageSmoothingEnabled = false;
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.globalCompositeOperation = 'source-over';
+      x.clearRect(0, 0, W, H);
+      return x;
+    }
+
+    // waterSwap runs when a whole redraw has become the visible art: its info
+    // becomes the visible info and the water is laid over it.
+    function waterSwap(f, wx, ps, swapped) {
+      if (swapped && wx) { var oi = infoCv; infoCv = infoBack; infoBack = oi; }
+      waterWet = !!(wx && ps.wet);
+      if (!waterWet) { waterHide(); return; }
+      if (!waterEnsure()) return;
+      waterPlace(f);
+      waterUpload();
+    }
+
+    function waterEnsure() {
+      if (waterOv) return true;
+      if (waterOff || destroyed || !HA || !HA.waterOverlay) return false;
+      waterOv = HA.waterOverlay();
+      if (!waterOv) { waterOff = true; return false; }
+      var c = waterOv.canvas;
+      c.className = 'mp-hexwater leaflet-zoom-animated';
+      c.style.position = 'absolute';
+      c.style.pointerEvents = 'none';
+      c.setAttribute('aria-hidden', 'true');
+      waterInput = performance.now();
+      return true;
+    }
+
+    // waterLost drops a lost WebGL context and tries a fresh one a little
+    // later, so one lost context (a driver reset, a busy GPU) does not end the
+    // water for the session. Meanwhile the tile's still water shows.
+    function waterLost() {
+      waterOff = true;
+      waterDrop();
+      setTimeout(function () { if (destroyed) return; waterOff = false; waterUpload(); }, 5000);
+    }
+
+    // waterPlace lays the overlay over the art canvas with the art's own box.
+    function waterPlace(f) {
+      var c = waterOv.canvas;
+      c.style.display = '';
+      c.style.width = f.cssW + 'px';
+      c.style.height = f.cssH + 'px';
+      L.DomUtil.setPosition(c, f.tl);
+      if (artCv && c.previousSibling !== artCv) pane.insertBefore(c, artCv.nextSibling);
+      waterShown = true;
+    }
+
+    // waterUpload sends the visible info to the overlay and draws a frame: the
+    // only time the picture is uploaded.
+    function waterUpload() {
+      if (!waterWet || !infoCv || !artView || !waterEnsure()) return;
+      if (!waterShown) waterPlace(artView);
+      if (!waterOv.alive()) { waterLost(); return; }
+      if (!waterOv.setInfo(infoCv, infoCv.width, infoCv.height)) {
+        // Too large for this GPU: the still water shows.
+        if (!waterOv.alive()) { waterLost(); } else waterHide();
+        return;
+      }
+      waterOv.setView(artView.ox, artView.oy, artView.s * geo.r / HA.WATER_DESIGN_R);
+      waterPaint();
+    }
+
+    function waterHide() {
+      waterShown = false;
+      if (waterRaf) { cancelAnimationFrame(waterRaf); waterRaf = 0; }
+      if (waterOv) waterOv.canvas.style.display = 'none';
+    }
+
+    function waterDrop() {
+      waterHide();
+      if (!waterOv) return;
+      if (waterOv.canvas.parentNode) waterOv.canvas.parentNode.removeChild(waterOv.canvas);
+      waterOv.destroy();
+      waterOv = null;
+    }
+
+    // waterPaint draws a frame now, and keeps drawing while there is motion.
+    function waterPaint() {
+      if (!waterOv || !waterShown) return;
+      if (!waterOv.draw(waterT)) { if (!waterOv.alive()) { waterLost(); } return; }
+      waterKick();
+    }
+
+    // waterKick starts the loop if it is not running. A viewer for whom the
+    // water holds still gets the one frame and no loop.
+    function waterKick() {
+      if (waterRaf || !waterOv || !waterShown || destroyed || waterStill()) return;
+      waterLast = performance.now();
+      waterRaf = requestAnimationFrame(waterFrame);
+    }
+
+    function waterFrame(now) {
+      waterRaf = 0;
+      if (!waterOv || !waterShown || destroyed) return;
+      var dt = now - waterLast;
+      if (dt < WATER_FRAME_MS - 2) { waterRaf = requestAnimationFrame(waterFrame); return; }
+      dt = Math.min(100, dt);
+      waterLast = now;
+      var idle = waterIdle({ still: waterStill(), hidden: document.hidden, left: waterLeft, now: now, lastInput: waterInput });
+      waterSpeed = easeToward(waterSpeed, idle ? 0 : 1, dt, WATER_EASE_MS);
+      if (idle && waterSpeed < 0.01) waterSpeed = 0;
+      waterT += dt / 1000 * waterSpeed;
+      waterOv.draw(waterT);
+      // Once still the loop stops; input wakes it.
+      if (waterSpeed > 0) waterRaf = requestAnimationFrame(waterFrame);
+    }
+
+    function waterWake() {
+      waterInput = performance.now();
+      waterLeft = false;
+      waterKick();
+    }
+    function waterLeave() { waterLeft = true; }
+    function waterVisibility() { if (!document.hidden) waterWake(); }
+
+    WATER_WAKE_EVENTS.forEach(function (n) { container.addEventListener(n, waterWake, { passive: true }); });
+    container.addEventListener('pointerleave', waterLeave);
+    document.addEventListener('visibilitychange', waterVisibility);
+    window.addEventListener('scroll', waterWake, { passive: true, capture: true });
 
     // artFrame maps the field to the canvas for the current view: device pixels
     // per field unit (s) and where the field's origin lands (ox, oy).
@@ -1359,7 +1548,7 @@
         // shows art it goes to a spare canvas that replaces the visible one when
         // it is whole, so the page never shows half a redraw; over an empty
         // canvas it is painted in place and the art appears as it is drawn.
-        var direct = !artView, W = Math.round(f.cssW * f.dpr), H = Math.round(f.cssH * f.dpr), cx;
+        var direct = !artView, W = Math.round(f.cssW * f.dpr), H = Math.round(f.cssH * f.dpr), cx, wx = null;
         if (direct) {
           sizeArtCanvas(f);
           artCx.clearRect(0, 0, W, H);
@@ -1372,9 +1561,11 @@
           cx.setTransform(1, 0, 0, 1, 0, 0);
           cx.clearRect(0, 0, W, H);
         }
-        artPass = startPaint(f, 0, 0, W, H, mode, cx);
-        artPass.done = function () {
-          if (direct || !artCv || !artBack) return;
+        if (mode === 'real') wx = infoTarget(direct, W, H); else infoCv = infoBack = null;
+        var ps = artPass = startPaint(f, 0, 0, W, H, mode, cx, wx);
+        ps.done = function () {
+          if (direct) { waterSwap(f, wx, ps, false); return; }
+          if (!artCv || !artBack) return;
           // The spare takes the visible canvas's place and the old one becomes
           // the spare, so showing the redraw copies no pixels.
           var old = artCv, now = artBack;
@@ -1389,6 +1580,7 @@
           artCx = now.getContext('2d');
           artBack = old;
           artView = f;
+          waterSwap(f, wx, ps, true);
         };
         passLater();
         return;
@@ -1411,8 +1603,24 @@
       artCx.rect(x0, y0, x1 - x0, y1 - y0);
       artCx.clip();
       artCx.clearRect(x0, y0, x1 - x0, y1 - y0);
-      startPaint(v, x0, y0, x1, y1, mode, artCx).step(Infinity);
+      var wx2 = null;
+      if (mode === 'real' && infoCv && infoCv.width === artCv.width && infoCv.height === artCv.height) {
+        wx2 = infoCv.getContext('2d');
+        wx2.imageSmoothingEnabled = false;
+        wx2.save();
+        wx2.beginPath();
+        wx2.rect(x0, y0, x1 - x0, y1 - y0);
+        wx2.clip();
+        wx2.clearRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      var bp = startPaint(v, x0, y0, x1, y1, mode, artCx, wx2);
+      bp.step(Infinity);
       artCx.restore();
+      if (wx2) {
+        wx2.restore();
+        if (bp.wet) waterWet = true;
+        waterUpload();
+      }
       startJobs();
     }
 
@@ -1458,8 +1666,8 @@
     // rectangle, row by row from the top, so a peak can rise over the hex
     // behind it. step(until) draws until the clock reaches `until` and says
     // whether the redraw is whole.
-    function startPaint(f, x0, y0, x1, y1, mode, cx) {
-      var pass = { rg: null, sparse: null, row: 0, line: null, at: 0, memo: {}, standIn: null, step: null, done: null };
+    function startPaint(f, x0, y0, x1, y1, mode, cx, wx) {
+      var pass = { rg: null, sparse: null, row: 0, line: null, at: 0, memo: {}, standIn: null, step: null, done: null, wet: false };
       var R = geo.r * f.s, bucket = artBucket(mode, f);
       // begin finds the block of hexes to draw. A field with few painted hexes
       // is walked through its painted cells (sorted into drawing order); a
@@ -1491,9 +1699,9 @@
       // this redraw, not once per hex.
       function tileFor(c, k) {
         if (mode === 'real') {
-          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row);
-          var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0);
-          if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true) || null;
+          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row), ln = linesOf(c);
+          var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + linesKey(ln);
+          if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true, ln) || null;
           return pass.memo[mk];
         }
         var vr = HA.detailedVariant(k), dk = c.terrain + '|' + vr;
@@ -1518,7 +1726,19 @@
             var ct = center(geo, c.col, c.row), dx = f.ox + ct[0] * f.s, dy = f.oy + ct[1] * f.s;
             var tile = tileFor(c, k);
             if (tile) {
-              cx.drawImage(tile.canvas, dx + tile.x * R, dy + tile.y * R, tile.w * R, tile.h * R);
+              var tx = dx + tile.x * R, ty = dy + tile.y * R, tw = tile.w * R, th = tile.h * R;
+              cx.drawImage(tile.canvas, tx, ty, tw, th);
+              if (wx) {
+                // The water info goes where the picture goes: a tile drawn
+                // over earlier water first clears it where the tile has
+                // picture, then lays down its own.
+                if (pass.wet) {
+                  wx.globalCompositeOperation = 'destination-out';
+                  wx.drawImage(tile.canvas, tx, ty, tw, th);
+                  wx.globalCompositeOperation = 'source-over';
+                }
+                if (tile.water) { wx.drawImage(tile.water, tx, ty, tw, th); pass.wet = true; }
+              }
             } else {
               // Until its tile is painted a hex shows its flat colour.
               cx.save();
@@ -1536,7 +1756,7 @@
       return pass;
     }
 
-    function realKey(t, v, nb, bucket) { return 'r|' + t + '|' + v + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + '|' + bucket; }
+    function realKey(t, v, nb, bucket, ln) { return 'r|' + t + '|' + v + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + '|' + bucket + linesKey(ln); }
     function detKey(t, v, bucket) { return 'd|' + t + '|' + v + '|' + bucket; }
 
     // nearTile is the same tile at a neighbouring size, shown scaled while the
@@ -1552,11 +1772,14 @@
       return null;
     }
 
-    function realTile(t, v, nb, bucket, want) {
-      var k = realKey(t, v, nb, bucket), tile = tiles.get(k);
+    function realTile(t, v, nb, bucket, want, ln) {
+      var k = realKey(t, v, nb, bucket, ln), tile = tiles.get(k);
       if (tile) return tile;
-      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket });
-      return nearTile(function (b) { return realKey(t, v, nb, b); }, bucket, REAL_MIN, REAL_MAX);
+      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket, ln: ln });
+      // While a hex's new lines are painted it shows its tile without them,
+      // not an empty hex.
+      return nearTile(function (b) { return realKey(t, v, nb, b, ln); }, bucket, REAL_MIN, REAL_MAX) ||
+        (ln ? realTile(t, v, nb, bucket, false, null) : null);
     }
 
     function detTile(t, v, bucket, want) {
@@ -1598,9 +1821,9 @@
         paintDetailed(j);
         return true;
       }
-      var mk = j.t + '|' + j.v + '|' + j.bucket, model = models.get(mk);
+      var mk = j.t + '|' + j.v + '|' + j.bucket + linesKey(j.ln), model = models.get(mk);
       if (!model) {
-        var mb = building[mk] || (building[mk] = HA.iso3ModelJob(j.t, j.v, j.bucket / HA.TILE_R));
+        var mb = building[mk] || (building[mk] = HA.iso3ModelJob(j.t, j.v, j.bucket / HA.TILE_R, j.ln));
         if (!mb.step(until)) return false;
         delete building[mk];
         model = mb.make;
@@ -1610,7 +1833,7 @@
         if (performance.now() >= until) return false;
       }
       var out = model(j.nb);
-      tiles.set(j.key, out, out.canvas.width * out.canvas.height);
+      tiles.set(j.key, out, out.canvas.width * out.canvas.height * (out.water ? 2 : 1));
       tileReady(j.key);
       return true;
     }
@@ -1703,7 +1926,9 @@
     // image overlay is, and redrawn sharp once the zoom ends.
     function onZoomAnim(e) {
       if (!artCv || !artView || !map._latLngBoundsToNewLayerBounds) return;
-      L.DomUtil.setTransform(artCv, map._latLngBoundsToNewLayerBounds(artView.bounds, e.zoom, e.center).min, map.getZoomScale(e.zoom));
+      var at = map._latLngBoundsToNewLayerBounds(artView.bounds, e.zoom, e.center).min, scale = map.getZoomScale(e.zoom);
+      L.DomUtil.setTransform(artCv, at, scale);
+      if (waterShown) L.DomUtil.setTransform(waterOv.canvas, at, scale);
     }
 
     map.on('moveend resize viewreset', onArtView);
@@ -1795,7 +2020,7 @@
             terrains[c.terrain] = true;
           }
         }
-        if (c.road != null || c.river != null || c.trail != null) lineKey += k + ':' + c.road + ',' + c.river + ',' + c.trail + ';';
+        if (c.road != null || c.river != null || c.trail != null) lineKey += k + ':' + c.road + ',' + c.river + ',' + c.trail + (mode === 'real' && linesInTile(c, k) ? '*' : '') + ';';
         if (c.name) nameCells.push(c);
       }
       var d = '', kk0 = geo.r / 26;
@@ -2758,7 +2983,7 @@
           if (was[f] !== b[f]) { c[f] = b[f]; change[f] = b[f]; }
         });
         if (!Object.keys(change).length) return;
-        if (change.terrain !== undefined || change.piece !== undefined) markArt(c.col, c.row);
+        markArt(c.col, c.row);
         queueChange(c.col, c.row, change);
       });
       pushStep(to, back);
@@ -2783,6 +3008,7 @@
         c[ch.kind] = ch.value;
         one[ch.kind] = ch.value;
         queueChange(ch.col, ch.row, one);
+        markArt(ch.col, ch.row);
       });
     }
 
@@ -2802,7 +3028,17 @@
 
     function rubOutLinesAt(h) { applyLines(lineRubOut(cellGet, h.col, h.row, mayChange)); }
 
-    function linesMarkup(amode, kk0) { return Look.linesMarkup(geo, cells, amode, kk0); }
+    // In Realistic a hex with art carries its lines in its tile, painted into
+    // the ground; only the rest (a hex with no terrain, or one cross-fading)
+    // keep the drawn line. A drawn line ends at the middle of the side it
+    // shares with such a hex, which is where the tile's own line meets it.
+    function linesMarkup(amode, kk0) {
+      if (amode !== 'real') return Look.linesMarkup(geo, cells, amode, kk0);
+      var rest = {};
+      for (var k in cells) if (!linesInTile(cells[k], k)) rest[k] = cells[k];
+      return Look.linesMarkup(geo, rest, amode, kk0);
+    }
+    function linesInTile(c, k) { return !!(c.terrain && c.terrain !== 'road' && !fx[k]); }
     var roadMarkup = Look.roadMarkup;
 
     // ---- Stamps ----
@@ -3645,6 +3881,12 @@
         map.off('zoomanim', stormZoomAnim);
         STORM_WAKE_EVENTS.forEach(function (n) { container.removeEventListener(n, stormWake); });
         document.removeEventListener('visibilitychange', stormVisibility);
+        WATER_WAKE_EVENTS.forEach(function (n) { container.removeEventListener(n, waterWake); });
+        container.removeEventListener('pointerleave', waterLeave);
+        document.removeEventListener('visibilitychange', waterVisibility);
+        window.removeEventListener('scroll', waterWake, true);
+        waterDrop();
+        infoCv = infoBack = null;
         clearTimeout(stormPollT);
         if (stormChip) { map.removeControl(stormChip); stormChip = null; }
         clearTimeout(fxTimer);

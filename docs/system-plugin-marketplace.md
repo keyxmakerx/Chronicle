@@ -219,7 +219,7 @@ An optional top-level list saying which dice results the game counts as a critic
 
 ```json
 "crits": [
-  {"dice": "2d10", "judge": "total", "succ": [19, 20]}
+  {"dice": "2d10", "judge": "total", "succ": [19, 20], "when": "main-action"}
 ]
 ```
 
@@ -228,10 +228,11 @@ An optional top-level list saying which dice results the game counts as a critic
 | `dice` | The dice the rule covers: `d4`, `d6`, `d8`, `d10`, `d12` or `d20` (every such die), or with a count of one to four, like `2d10` |
 | `judge` | `each` (default): every die by its own face. `total`: a group of exactly `dice`'s count is judged by its sum, and every die of the group is a crit of that kind. A `total` rule needs the count written |
 | `succ`, `fail` | The faces (for `each`) or sums (for `total`) that count, at most 20 values each, each one the dice can show; a rule lists at least one of them |
+| `when` | Optional crit tag (lowercase letters, digits and dashes, starting with a letter, at most 32 characters). The rule only covers a roll whose request carried this tag in `critTags` (at most four tags); on any other roll the rule is skipped, so a later rule or no crit decides. Without `when` the rule covers every roll |
 
 Up to 8 rules; the first rule that covers a die decides it, so a die no rule covers is never a crit. A roll made at the Table groups dice by the terms of its formula (the `2d10` in `2d10+1d20` is one group). A roll another app reports has no terms, so consecutive dice of one size are taken as a group.
 
-With no `crits` block, or no system, a natural 20 on a d20 is a success and a natural 1 a failure. `"crits": []` means the game has no crits at all. Draw Steel's power roll is the example above: a total of 19 or 20 on 2d10, no failure. A block that breaks these rules fails manifest validation, so the system does not load.
+With no `crits` block, or no system, a natural 20 on a d20 is a success and a natural 1 a failure. `"crits": []` means the game has no crits at all. Draw Steel's power roll is the example above: a total of 19 or 20 on 2d10, no failure, and only on a roll tagged `main-action`. A block that breaks these rules fails manifest validation, so the system does not load.
 
 Each person can turn crit animations off for themselves in the Table's My dice leaf; the dice stay marked, only the effects stop.
 
@@ -468,6 +469,7 @@ Registered in `internal/plugins/syncapi/routes.go` under `/api/v1/campaigns/:id`
 | GET | `/systems/:systemId/item-fields` | Item field definitions |
 | GET | `/systems/:systemId/creature-fields` | Creature field definitions, with the fields Foundry may send back |
 | GET | `/systems/:systemId/rules-glossary` | The system's rules glossary as shipped, for rule help on Foundry sheets |
+| GET | `/systems/:systemId/data/:file` | A system's raw data file for Foundry; Director-only files answer 404 unless the key's user is the owner or a Co-DM |
 
 ### Package Management (Admin)
 | Method | Path | Description |

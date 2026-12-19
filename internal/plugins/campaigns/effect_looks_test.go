@@ -28,7 +28,7 @@ func TestAbilityLookKey(t *testing.T) {
 
 func TestEffectLooksNormalise(t *testing.T) {
 	t.Run("nil and empty clear", func(t *testing.T) {
-		for _, l := range []*EffectLooks{nil, {}, {Defaults: map[string]string{"dazed": ""}}} {
+		for _, l := range []*EffectLooks{nil, {}, {Defaults: map[string]string{"dazed": ""}}, {Kinds: map[string]map[string]string{"weapon": {}}}} {
 			got, err := l.Normalise()
 			if err != nil || got != nil {
 				t.Fatalf("Normalise(%+v) = %+v, %v; want nil, nil", l, got, err)
@@ -40,6 +40,7 @@ func TestEffectLooksNormalise(t *testing.T) {
 			Defaults:   map[string]string{"dazed": "stars", "restrained": "manacles"},
 			Offered:    map[string][]string{"dazed": {"stars", "halo", "stars"}, "slowed": {}},
 			Abilities:  map[string]map[string]string{"Blue  Tears": {"dazed": "sand"}, "blue tears": {"slowed": "clock"}},
+			Kinds:      map[string]map[string]string{"weapon": {"restrained": "stone"}, "magic": {"dazed": ""}},
 			NoGuess:    true,
 			TokenFrame: "fire",
 		}).Normalise()
@@ -56,6 +57,9 @@ func TestEffectLooksNormalise(t *testing.T) {
 		if len(got.Abilities) != 1 || bt["dazed"] != "sand" || bt["slowed"] != "clock" {
 			t.Fatalf("the same ability under two spellings must be one: %+v", got.Abilities)
 		}
+		if len(got.Kinds) != 1 || got.Kinds["weapon"]["restrained"] != "stone" {
+			t.Fatalf("a kind's look must be kept and an empty kind dropped: %+v", got.Kinds)
+		}
 		if !got.NoGuess || got.TokenFrame != "fire" {
 			t.Fatalf("switches lost: %+v", got)
 		}
@@ -67,6 +71,8 @@ func TestEffectLooksNormalise(t *testing.T) {
 		"ability name empty":   {Abilities: map[string]map[string]string{"  ": {"dazed": "stars"}}},
 		"ability look bad":     {Abilities: map[string]map[string]string{"web": {"restrained": "x y"}}},
 		"frame bad":            {TokenFrame: "../fire"},
+		"kind unknown":         {Kinds: map[string]map[string]string{"melee": {"dazed": "stars"}}},
+		"kind look bad":        {Kinds: map[string]map[string]string{"weapon": {"dazed": "<b>"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := l.Normalise(); err == nil {

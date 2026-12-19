@@ -104,12 +104,21 @@ test('sharing a map from its page: tick to give, untick to take back', async () 
   await picture(player.page, 'map-share-hero-items', { locator: player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().locator('xpath=ancestor::section[1]'), check: 'map share', about: 'The given map in the hero’s Items and money panel, as the player sees it' });
   // Opening the handout unfolds its map over the page; closing it leaves the
   // map's preview at the top of the page, which unfolds it again.
-  await player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first().click();
-  await player.page.locator('.hp-detail:not([hidden])').getByRole('link', { name: /Read Map: Grimvale/ }).click();
-  await player.page.waitForURL(/\/entities\/[^/?#]+$/);
+  const tile = player.page.locator('.hp-tile', { hasText: 'Map: Grimvale' }).first();
+  const handoutId = await tile.getAttribute('data-item-id');
+  await tile.click();
+  // On the sheet the map opens over the sheet itself, without leaving it.
+  const sheetURL = player.page.url();
+  await player.page.locator('.hp-detail:not([hidden])').getByRole('button', { name: 'Open map' }).click();
+  await player.page.locator('.mf-focus #map-wrap').waitFor();
+  assert.equal(player.page.url(), sheetURL, 'opening the map left the character sheet');
+  await picture(player.page, 'map-share-sheet-unfolded', { check: 'map share', about: 'Open map on the character sheet unfolds the map over the sheet' });
+  await player.page.getByRole('button', { name: 'Close map', exact: true }).click();
+  await player.page.locator('.mf-focus').waitFor({ state: 'detached' });
+  await player.go(`/campaigns/${cid}/entities/${handoutId}`);
   await player.page.locator('.mf-focus #map-wrap').waitFor();
   await picture(player.page, 'map-share-handout-unfolded', { check: 'map share', about: 'Opening Map: Grimvale unfolds the map over its page' });
-  await player.page.getByRole('button', { name: 'Close map' }).click();
+  await player.page.getByRole('button', { name: 'Close map', exact: true }).click();
   await player.page.locator('.mf-focus').waitFor({ state: 'detached' });
   const preview = player.page.locator('.mp-preview[aria-label="Open map: Grimvale"]');
   await preview.waitFor();

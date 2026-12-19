@@ -7783,6 +7783,14 @@ html[data-motion="off"] .dlg-scrim, html[data-motion="off"] .dlg { transition: n
 .fx-chip.is-corner { left: auto; right: 12px; bottom: 12px; transform: none; }
 /* Two chips in the corner sit side by side ("Make token" and "Change"). */
 .fx-chips { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+/* A page with a picture and no map token: a dashed empty token on the
+   picture and a line under the card. */
+.cb-notoken {
+  position: absolute; right: 10px; top: 10px; z-index: 3; width: 74px; height: 74px; border-radius: 50%; pointer-events: none;
+  display: grid; place-items: center; text-align: center; font-size: 10.5px; line-height: 1.2; color: #fff;
+  border: 2px dashed rgb(255 255 255 / 0.7); background: rgb(15 17 21 / 0.55);
+}
+.cb-notoken-line { margin: 10px 2px 0; font-size: 12.5px; line-height: 1.45; color: var(--color-text-secondary); }
 /* A page wearing its tag's picture says so to whoever may change it; the
    warning appears when later tags carry pictures too. */
 .standin-mark { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 2px 9px; border-radius: 999px; background: rgba(15, 15, 18, .72); color: #f1efe9; font-size: 11.5px; font-weight: 600; }

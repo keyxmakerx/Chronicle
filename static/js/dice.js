@@ -73,7 +73,7 @@
 
   var SIDES = [4, 6, 8, 10, 12, 20];
   // What a campaign starts with until its owner or a player picks otherwise.
-  var DEFAULTS = { set: 'jewelled', colour: 'onyx', succ: 'phoenix', fail: 'grasp', quality: 'auto' };
+  var DEFAULTS = { set: 'jewelled', colour: 'onyx', succ: 'godlight', fail: 'rift', quality: 'auto' };
   // How long a throw waits for its files before the roll goes on without the dice, in ms.
   var LOAD_WAIT = 4000;
 

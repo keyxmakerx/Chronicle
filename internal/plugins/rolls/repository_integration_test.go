@@ -158,7 +158,7 @@ func TestRepoIntegration(t *testing.T) {
 		if err != nil || got.Look != "" || !got.PlayersPick || got.DiceSet != "" || len(got.DiceOffered) != 0 {
 			t.Fatalf("unset settings = %+v %v", got, err)
 		}
-		all := Settings{Look: LookRune, DiceSet: "oak", DiceColour: "walnut", CritSucc: "dawn", CritFail: "frost", Quality: QualityHD, PlayersPick: false, DiceOffered: []string{"bone", "oak"}}
+		all := Settings{Look: LookRune, DiceSet: "oak", DiceColour: "walnut", CritSucc: "dragoneye", CritFail: "rift", Quality: QualityHD, PlayersPick: false, DiceOffered: []string{"bone", "oak"}}
 		if err := repo.SaveSettings(ctx, campaign, all, []string{"look", "diceSet", "diceColour", "critSucc", "critFail", "quality", "playersPick", "diceOffered"}); err != nil {
 			t.Fatal(err)
 		}
@@ -183,11 +183,11 @@ func TestRepoIntegration(t *testing.T) {
 		if got, err := repo.DicePick(ctx, campaign, user); err != nil || !got.IsZero() {
 			t.Fatalf("no pick yet = %+v %v", got, err)
 		}
-		pick := DicePick{Set: "clockwork", Colour: "brass", CritSucc: "phoenix"}
+		pick := DicePick{Set: "clockwork", Colour: "brass", CritSucc: "seal"}
 		if err := repo.SaveDicePick(ctx, campaign, user, pick); err != nil {
 			t.Fatal(err)
 		}
-		pick.CritFail = "abyss"
+		pick.CritFail = "rot"
 		if err := repo.SaveDicePick(ctx, campaign, user, pick); err != nil {
 			t.Fatal(err)
 		}
@@ -202,7 +202,7 @@ func TestRepoIntegration(t *testing.T) {
 		}
 	})
 	t.Run("a roll keeps the dice it was thrown in", func(t *testing.T) {
-		look := &DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "storm", CritFail: "grasp", Own: true}
+		look := &DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "godlight", CritFail: "pit", Own: true}
 		r := Roll{ID: uuid.New().String(), CampaignID: campaign, Origin: OriginChronicle, Source: SourceTable, RollerID: user,
 			RollerName: "Ana", Formula: "1d20", Dice: []Die{{Sides: 20, Value: 3}}, Total: 3, Mode: ModePublic, RollerDice: look, CreatedAt: at.Add(time.Minute)}
 		if _, _, err := repo.Insert(ctx, r); err != nil {

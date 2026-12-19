@@ -80,6 +80,9 @@ type Part struct {
 	Notes string `json:"notes,omitempty"`
 	Line  int    `json:"line"`
 	Hexes []Hex  `json:"hexes"`
+	// Piece is the tile a land line asks for by name, nil for the map's own
+	// mix of that land's tiles.
+	Piece *int `json:"piece,omitempty"`
 	// All marks a fog part written with `all`: every hex of the map, which
 	// for hiding is the whole map's fog reset rather than a list of hexes.
 	All bool `json:"all,omitempty"`
@@ -97,6 +100,8 @@ type Cell struct {
 	Trail   *int   `json:"trail,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Notes   string `json:"notes,omitempty"`
+	// Piece is the tile land was painted with by name, nil for the mix.
+	Piece *int `json:"piece,omitempty"`
 	// The Clear flags say a clear line took that thing off the hex. A value
 	// painted after it in the block is then written as it stands (a line is
 	// not added to the stored one); without one, the stored value is removed.
@@ -303,7 +308,7 @@ func parseLine(n int, l string, cols, rows int) (Part, string) {
 		if len(left) > 0 {
 			return Part{}, "fill takes just a kind of land, like fill water."
 		}
-		return Part{Kind: PartLand, Word: land, Name: name, Line: n, Hexes: in.all()}, ""
+		return Part{Kind: PartLand, Word: land, Name: name, Line: n, Hexes: in.all(), Piece: pieceFor(land, name)}, ""
 	case isLineWord(verb):
 		return parseLinePart(n, verb, name, toks, in)
 	}
@@ -317,7 +322,36 @@ func parseLine(n int, l string, cols, rows int) (Part, string) {
 	if msg != "" {
 		return Part{}, msg
 	}
-	return Part{Kind: PartLand, Word: land, Name: name, Line: n, Hexes: hexes}, ""
+	return Part{Kind: PartLand, Word: land, Name: name, Line: n, Hexes: hexes, Piece: pieceFor(land, name)}, ""
+}
+
+// PieceNamed is the index of land's tile called name, read loosely (case,
+// spacing and either apostrophe), or false when land has no such tile.
+func PieceNamed(land, name string) (int, bool) {
+	k := looseName(name)
+	if k == "" {
+		return 0, false
+	}
+	for i, n := range Pieces[land] {
+		if looseName(n) == k {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func looseName(s string) string {
+	s = strings.NewReplacer("’", "'", "‘", "'").Replace(strings.ToLower(s))
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// pieceFor is the tile a land line's "Name" picks; a name that is no tile of
+// that land stays a label for review only.
+func pieceFor(land, name string) *int {
+	if i, ok := PieceNamed(land, name); ok {
+		return &i
+	}
+	return nil
 }
 
 // takeLand reads a land kind from the front of toks, trying two words first so
@@ -629,7 +663,8 @@ func Fold(parts []Part) []Cell {
 			}
 		case PartLand:
 			for _, h := range p.Hexes {
-				get(h).Terrain = p.Word
+				c := get(h)
+				c.Terrain, c.Piece = p.Word, p.Piece
 			}
 		case PartPlace:
 			for _, h := range p.Hexes {
@@ -667,7 +702,7 @@ func Fold(parts []Part) []Cell {
 func clearCell(c *Cell, what string) {
 	all := what == "all"
 	if all || what == "land" {
-		c.Terrain, c.ClearLand = "", true
+		c.Terrain, c.Piece, c.ClearLand = "", nil, true
 	}
 	if all || what == "road" {
 		c.Road, c.ClearRoad = nil, true

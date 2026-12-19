@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -16,8 +17,8 @@ import (
 
 // EffectLooks is how the campaign's conditions look on tokens: the look each
 // condition shows unless something closer says otherwise, the looks players
-// may pick for their own heroes, and looks set on an ability wherever it is
-// used. A page's own picks (the entities plugin's token_effects) sit above an
+// may pick for their own heroes, looks for a whole kind of ability (weapon,
+// magic, psionic, other), and looks set on an ability wherever it is used. A page's own picks (the entities plugin's token_effects) sit above an
 // ability's; a creature's own pick wins over everything. The looks themselves
 // are drawn by the Foundry module and the Hero stage, so a condition and a
 // look are short slugs here, never checked against a list: a game system
@@ -32,6 +33,9 @@ type EffectLooks struct {
 	// Abilities maps an ability's key (AbilityLookKey) to its looks per
 	// condition, on every hero and creature that has it.
 	Abilities map[string]map[string]string `json:"abilities,omitempty"`
+	// Kinds maps a kind of ability (LookKinds) to its looks per condition,
+	// for every ability of that kind; an ability's own look wins over it.
+	Kinds map[string]map[string]string `json:"kinds,omitempty"`
 	// NoGuess turns off choosing a look from an ability's name (a net,
 	// stone or chains) when nothing closer chose one.
 	NoGuess bool `json:"no_guess,omitempty"`
@@ -50,6 +54,11 @@ const (
 	maxLookPicksPerSkill = 12
 	maxAbilityKeyRunes   = 80
 )
+
+// LookKinds are the kinds of ability a look can be set for at once, from an
+// ability's keywords: the Foundry module sorts psionic, then magic, then
+// weapon, and everything else is other.
+var LookKinds = []string{"weapon", "magic", "psionic", "other"}
 
 var lookSlug = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 
@@ -186,13 +195,29 @@ func (l *EffectLooks) Normalise() (*EffectLooks, error) {
 	if out.Abilities, err = NormaliseAbilityLooks("the ability looks", l.Abilities, maxLookAbilities); err != nil {
 		return nil, err
 	}
+	for kind, picks := range l.Kinds {
+		if !slices.Contains(LookKinds, kind) {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("the looks by kind: %q is not a kind of ability", kind))
+		}
+		kept, err := NormaliseLookPicks("the looks by kind", picks)
+		if err != nil {
+			return nil, err
+		}
+		if kept == nil {
+			continue
+		}
+		if out.Kinds == nil {
+			out.Kinds = map[string]map[string]string{}
+		}
+		out.Kinds[kind] = kept
+	}
 	if l.TokenFrame != "" {
 		if !IsLookSlug(l.TokenFrame) {
 			return nil, apperror.NewBadRequest(fmt.Sprintf("%q is not a token frame", l.TokenFrame))
 		}
 		out.TokenFrame = l.TokenFrame
 	}
-	if out.Defaults == nil && out.Offered == nil && out.Abilities == nil && !out.NoGuess && out.TokenFrame == "" {
+	if out.Defaults == nil && out.Offered == nil && out.Abilities == nil && out.Kinds == nil && !out.NoGuess && out.TokenFrame == "" {
 		return nil, nil
 	}
 	return out, nil
