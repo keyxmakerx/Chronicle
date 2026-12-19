@@ -213,6 +213,11 @@ jobs:
           ./tools/test-foundry-vendored.sh
           ./tools/check-foundry-vendored.sh
 
+      - name: Sky shaders are built from their GLSL
+        # sky_shaders.js is generated from static/js/widgets/sky_shaders/*.glsl
+        # and stays committed (no JS build step; the Foundry module vendors it).
+        run: node tools/build-sky-shaders.mjs --check
+
       - name: Test
         # Includes the cross-plugin import guard (TestPluginImportGuard in
         # internal/wire/plugin_import_guard_test.go): fails on any NEW
