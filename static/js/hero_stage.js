@@ -773,11 +773,13 @@
   function drawTile(st, it, t, still) {
     var g = it.canvas.getContext('2d'), w = it.canvas.width, h = it.canvas.height;
     if (it.kind === 'pframe') {
-      F.render(g, w, h, { img: st.img, place: st.picture.place, frame: it.frame, colour: st.picture.colour, t: 0, still: true, mode: 'picture', aspect: PORTRAIT });
+      F.render(g, w, h, { img: st.img, place: st.picture.place, frame: it.frame, colour: st.picture.colour, t: 0, still: true, mode: 'picture', aspect: PORTRAIT, quick: true });
       return;
     }
     var o = tokenOpts(st, t, still);
     o.frame = it.frame;
+    // A tile is a small preview, so it need not make the frame at stage size.
+    o.quick = true;
     if (it.kind === 'look') o.colour = it.colour;
     F.render(g, w, h, o);
   }
