@@ -580,7 +580,7 @@ Chronicle.register('attributes', {
           value.textContent = sh.text;
           if (sh.usual) value.title = 'Usually called ' + sh.usual;
         } else {
-          value.textContent = String(val);
+          value.textContent = plainRefText(field, val);
         }
         addMark(value, field);
         if (sh && sh.byHand && sh.ruleGives) {
@@ -825,6 +825,20 @@ Chronicle.register('attributes', {
 
     function shownOf(key) {
       return state.shown && Object.prototype.hasOwnProperty.call(state.shown, key) ? state.shown[key] : null;
+    }
+
+    // plainRefText is how a stored value reads on the page. A game system's
+    // text can carry {@category term} or {@category term|shown} cross-reference
+    // markers that only that system's own renderer resolves; here they would
+    // print as raw braces, so a text or textarea value shows the words the
+    // marker stands for. The stored value and the edit form keep the markers,
+    // so editing never loses them. The pattern matches the server's
+    // reference-marker rule in internal/systems.
+    function plainRefText(field, val) {
+      if (typeof val !== 'string' || (field.type !== 'text' && field.type !== 'textarea')) return String(val);
+      return val.replace(/\{@[a-zA-Z]+\s+([^}|]*)(?:\|([^}]*))?\}/g, function (m, term, shown) {
+        return shown ? shown : term;
+      });
     }
 
     // isMarked reports whether a field is one the shown era version changes
