@@ -117,7 +117,7 @@ func (f *fakeEntryRepo) ListEntryNights(context.Context) ([]EntryNightState, err
 func (f *fakeEntryRepo) DeleteNightEntry(_ context.Context, sessionID, date, userID string) error {
 	kept := f.rows[:0]
 	for _, r := range f.rows {
-		if !(r.SessionID == sessionID && r.Date == date && r.UserID == userID) {
+		if r.SessionID != sessionID || r.Date != date || r.UserID != userID {
 			kept = append(kept, r)
 		}
 	}

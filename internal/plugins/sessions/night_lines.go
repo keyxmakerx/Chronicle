@@ -307,7 +307,7 @@ func (s *nightEntryService) nightItems(ctx context.Context, campaignID string, v
 	var ids []string
 	seen := map[string]bool{}
 	for _, l := range lines {
-		if l.Audience != AudienceParty && !(v.UserID() != "" && l.UserID == v.UserID()) {
+		if l.Audience != AudienceParty && (v.UserID() == "" || l.UserID != v.UserID()) {
 			continue
 		}
 		shown = append(shown, l)

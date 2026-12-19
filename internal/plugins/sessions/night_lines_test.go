@@ -86,7 +86,7 @@ func (f *fakeLineRepo) ListNightNotes(_ context.Context, sid, date string) ([]Ni
 func (f *fakeLineRepo) DeleteNightNote(_ context.Context, sid, date, noteID, userID string) error {
 	kept := f.notes[:0]
 	for _, n := range f.notes {
-		if !(n.SessionID == sid && n.Date == date && n.NoteID == noteID && n.UserID == userID) {
+		if n.SessionID != sid || n.Date != date || n.NoteID != noteID || n.UserID != userID {
 			kept = append(kept, n)
 		}
 	}

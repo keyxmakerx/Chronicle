@@ -275,16 +275,6 @@ func getsEntries(v permissions.Viewer) bool {
 	return v.UserID() != "" && v.Role() >= permissions.RolePlayer
 }
 
-// makeEntry creates the note, then records it; a note made by a load that
-// lost the race to record it is the same note, since the id is fixed.
-func (s *nightEntryService) makeEntry(ctx context.Context, campaignID string, v permissions.Viewer, sess Session, date string) error {
-	id := nightEntryID(campaignID, sess.ID, date, v.UserID())
-	if err := s.journal.CreateEntry(ctx, campaignID, v, id, nightEntryTitle(sess.Name, date)); err != nil {
-		return err
-	}
-	return s.entries.InsertNightEntry(ctx, NightEntryRow{SessionID: sess.ID, Date: date, UserID: v.UserID(), NoteID: id})
-}
-
 func (s *nightEntryService) StartEntry(ctx context.Context, sess *Session, date string, v permissions.Viewer) (string, error) {
 	if !getsEntries(v) {
 		return "", apperror.NewForbidden("only a member of the campaign has a game-night entry")
