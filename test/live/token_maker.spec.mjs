@@ -138,7 +138,7 @@ test('frames, colour, shape and zoom change the token; Done saves it to the page
   await page.locator('[data-hs-wall]').click();
   const square = page.locator('[data-hs-shape="square"]');
   const fine = page.locator('[data-hs-finetune]');
-  const frames = page.locator('[data-hs-tiles] .hs-tgroup:last-child .hs-tile');
+  const frames = page.locator('[data-hs-tiles] .hs-tgroup:not(:first-child) .hs-tile');
   let roomy = false;
   for (let i = 0; i < await frames.count() && !roomy; i++) {
     await frames.nth(i).scrollIntoViewIfNeeded();
@@ -151,7 +151,7 @@ test('frames, colour, shape and zoom change the token; Done saves it to the page
   await square.click();
   assert.equal(await square.getAttribute('aria-pressed'), 'true');
   await changed('picking Square');
-  const fire = page.locator('[data-hs-tiles] .hs-tgroup:last-child .hs-tile[title="Ring of fire"]');
+  const fire = page.locator('[data-hs-tiles] .hs-tgroup:not(:first-child) .hs-tile[title="Ring of fire"]');
   await fire.scrollIntoViewIfNeeded();
   await fire.click();
   assert.equal(await fire.getAttribute('aria-selected'), 'true');
