@@ -183,7 +183,7 @@ func (s *service) answerRoll(ctx context.Context, campaignID string, sh *Showing
 		return nil, apperror.NewConflict("Rolling isn't available in this campaign right now.")
 	default:
 		v.Name = name
-		r, err := s.roller.RollTest(ctx, campaignID, v, m.Roll.Test, rollLabel(m, sh.Scene.Name))
+		r, err := s.roller.RollTest(ctx, campaignID, v, m.Roll.Test, rollLabel(m))
 		if err != nil {
 			return nil, err
 		}

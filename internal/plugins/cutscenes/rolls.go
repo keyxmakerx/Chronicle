@@ -100,9 +100,11 @@ type ReportedRoll struct {
 // characteristic can make, so a typo can't store nonsense.
 const maxReportedTotal = 100
 
-// rollLabel names the roll in the log.
-func rollLabel(m Moment, scene string) string {
-	return fmt.Sprintf("%s test (%s): %s", kindName(RollTests, m.Roll.Test), m.Roll.Difficulty, scene)
+// rollLabel names the roll in the log. The log is the whole table's, and a
+// scene shown to some players can be a secret from the rest, so the label
+// never names the scene.
+func rollLabel(m Moment) string {
+	return fmt.Sprintf("%s test (%s), cut scene", kindName(RollTests, m.Roll.Test), m.Roll.Difficulty)
 }
 
 // lineFor is the line a tier reads on a moment, or "" when it has none.

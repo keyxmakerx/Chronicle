@@ -189,7 +189,7 @@ func TestAnswerRollMakesTheRollOnTheServer(t *testing.T) {
 		t.Fatalf("rolled %d times", len(r.roller.calls))
 	}
 	c := r.roller.calls[0]
-	if c.Viewer.UserID != "ana" || c.Viewer.Name == "" || c.Test != "might" || c.Label != "Might test (medium): Brown Wall" {
+	if c.Viewer.UserID != "ana" || c.Viewer.Name == "" || c.Test != "might" || c.Label != "Might test (medium), cut scene" {
 		t.Errorf("the roll asked for: %+v", c)
 	}
 	stored, _ := r.repo.ListAnswers(ctx, "camp-1", sh.ID, "ana")

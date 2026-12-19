@@ -54,14 +54,14 @@ func TestCutsceneRollerRollsTheViewersOwnHero(t *testing.T) {
 	table := &fakeCutsceneTable{dice: []rolls.Die{{Sides: 10, Value: 9}, {Sides: 10, Value: 10}}, tot: 21}
 	power := &fakeCutscenePower{line: drawSteelLine()}
 	r := &cutsceneRoller{rolls: table, power: power}
-	got, err := r.RollTest(context.Background(), "camp-1", cutscenes.Viewer{UserID: "ana", Name: "Ana"}, "might", "Might test (medium): Brown Wall")
+	got, err := r.RollTest(context.Background(), "camp-1", cutscenes.Viewer{UserID: "ana", Name: "Ana"}, "might", "Might test (medium), cut scene")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Total != 21 || got.Natural != 19 {
 		t.Errorf("rolled %+v", got)
 	}
-	if table.got.Formula != "2d10+2" || table.got.Label != "Might test (medium): Brown Wall" || table.got.Mode != rolls.ModePublic || table.got.CharacterID != "hero-1" {
+	if table.got.Formula != "2d10+2" || table.got.Label != "Might test (medium), cut scene" || table.got.Mode != rolls.ModePublic || table.got.CharacterID != "hero-1" {
 		t.Errorf("the roll asked for: %+v", table.got)
 	}
 	if table.who.UserID != "ana" || table.who.Name != "Ana" || table.who.Director {
