@@ -174,7 +174,13 @@ func MomentWords(m Moment) string {
 // "…")". The lines are the Director's own, so a summary meant for players
 // must not call this.
 func RollWords(r Roll) string {
-	s := fmt.Sprintf("a %s test, %s; ", kindName(RollTests, r.Test), r.Difficulty)
+	name := kindName(RollTests, r.Test)
+	// Agility and Intuition start with a vowel sound.
+	article := "a"
+	if name != "" && strings.ContainsRune("AEIOU", rune(name[0])) {
+		article = "an"
+	}
+	s := fmt.Sprintf("%s %s test, %s; ", article, name, r.Difficulty)
 	if r.Picks == PicksParty {
 		s += "the party's best roll picks the line everyone reads"
 	} else {

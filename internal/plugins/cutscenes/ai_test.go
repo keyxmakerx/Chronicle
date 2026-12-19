@@ -105,6 +105,17 @@ func TestAIPlan(t *testing.T) {
 		{name: "moments are read and said, the note marked as the Director's", actor: aDirector, on: true, r: rec("create", "Asks", map[string]any{
 			"moment": []any{map[any]any{"at": 12, "ask": "What do they whisper?", "ways": []any{"director", "write"}, "to": "one", "note": "the bell"}}}),
 			want: []string{`Moment: holds at 12 s to ask "What do they whisper?", one person: write it or leave it to the director (your note: "the bell")`}},
+		{name: "a roll moment is read and said with its lines", actor: aDirector, on: true, r: rec("create", "Rolls", map[string]any{
+			"moments": []any{map[any]any{"at": 20, "ask": "Keep your mount steady.", "roll": map[any]any{"test": "might", "difficulty": "hard", "picks": "party",
+				"lines": []any{"The herd scatters.", "You hold, barely.", "You ride it out."}}}}}),
+			want: []string{"rolls a Might test, hard", "The herd scatters.", "You ride it out."}},
+		{name: "a roll moment's defaults are medium and own", actor: aDirector, on: true, r: rec("create", "Rolls", map[string]any{
+			"moments": []any{map[any]any{"ask": "Hold on.", "roll": map[any]any{"test": "agility"}}}}),
+			want: []string{"rolls an Agility test, medium"}},
+		{name: "an unknown test is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"moments": []any{map[string]any{"ask": "Q", "roll": map[string]any{"test": "luck"}}}}),
+			wantErr: `"luck"`},
+		{name: "an unknown key in a roll is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"moments": []any{map[string]any{"ask": "Q", "roll": map[string]any{"test": "might", "dice": "3d6"}}}}),
+			wantErr: `no key "dice"`},
 		{name: "an unknown way to answer is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"moments": []any{map[string]any{"ask": "Q", "ways": []any{"dance"}}}}),
 			wantErr: `the way to answer "dance" is not one of write, director`},
 		{name: "a moment with no question is refused", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"moments": []any{map[string]any{"at": 3}}}),
