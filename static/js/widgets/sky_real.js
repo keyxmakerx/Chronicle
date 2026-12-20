@@ -69,11 +69,15 @@
     T.pending[file] = true;
     var img = new Image(), g = gl;
     img.onload = function () {
-      T.pending[file] = false;
       if (T.gl !== g || g.isContextLost()) return;
+      T.pending[file] = false;
       try { T.tex[file] = upload(g, img, FILES[name]); touch(); } catch (e) { if (window.console) console.warn('[sky] picture not uploaded', file, e); }
     };
-    img.onerror = function () { if (window.console) console.warn('[sky] picture missing, the procedural sky stands in:', file); };
+    /* A failed picture is asked for again a minute later; meanwhile the procedural sky stands in. */
+    img.onerror = function () {
+      if (window.console) console.warn('[sky] picture missing, the procedural sky stands in:', file);
+      setTimeout(function () { if (T.gl === g) T.pending[file] = false; }, 60000);
+    };
     img.src = BASE + file;
     return null;
   }
@@ -81,7 +85,8 @@
     if (T.json[file] || T.jsonPending[file]) return T.json[file] || null;
     T.jsonPending[file] = true;
     fetch(BASE + file).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { T.json[file] = j; touch(); } })
-      .catch(function () { /* no profile: the procedural ridges stand in */ });
+      .catch(function () { /* no profile: the procedural ridges stand in */ })
+      .then(function () { if (!T.json[file]) setTimeout(function () { T.jsonPending[file] = false; }, 60000); });
     return null;
   }
   function dummy(gl) {
@@ -431,16 +436,16 @@
     var SA = [], SB = [], cov = wx.cloud, ns = 0, hor = U.uView[0], top = U.uView[1], seedL = ((st.landSeed || 1) % 997) / 997;
     function yOf(e) { return hor - Math.pow(Math.max(e, 0) / (Math.PI / 2), GAM_REAL) * (hor - top); }
     function elevAt(h, d) { return Math.atan((h - d * d / (2 * 6371)) / d); }
-    for (var k = 0; k < 9; k++) {
+    for (var r = 0; r < 9; r++) {
       /* Under a broken deck only the far rows show, as lower cloud against the horizon's light; a full deck hides them. */
-      if (cov > .62 && (k > 1 || cov > .85)) break;
+      if (cov > .62 && (r > 1 || cov > .85)) break;
       /* Light cover keeps the sky open: every other row, so far rows read as a band and overhead stays clear. */
-      if (cov < .5 && (k % 2 === 1 || k > 6)) continue;
-      var near = k / 8, d = 40 / Math.pow(1.7, k), pic = cov > .62 ? 0 : k % 2;
-      if (storm && k < 2) pic = 3;
-      var hb = (cov > .62 ? .7 : 1.5) * (1 + .12 * Math.sin(k * 2.3 + seedL * 6)), hc = pic > 2.5 ? 7 : pic > 1.5 ? 1.4 : 1.9 + .7 * near;
+      if (cov < .5 && (r % 2 === 1 || r > 6)) continue;
+      var near = r / 8, d = 40 / Math.pow(1.7, r), pic = cov > .62 ? 0 : r % 2;
+      if (storm && r < 2) pic = 3;
+      var hb = (cov > .62 ? .7 : 1.5) * (1 + .12 * Math.sin(r * 2.3 + seedL * 6)), hc = pic > 2.5 ? 7 : pic > 1.5 ? 1.4 : 1.9 + .7 * near;
       var yb = yOf(elevAt(hb, d)), yt = yOf(elevAt(hb + hc, d)), hp = (yb - yt) / .8;
-      SA.push(yb - .8 * hp, hp, d, pic); SB.push(cov * (.88 - .4 * near) * (.78 + .22 * smooth01(.3, .62, cov)) * (1 - .35 * near * (1 - smooth01(.4, .62, cov))), 1 + .45 * near * near, near * near, k * .37 + seedL * .13); ns++;
+      SA.push(yb - .8 * hp, hp, d, pic); SB.push(cov * (.88 - .4 * near) * (.78 + .22 * smooth01(.3, .62, cov)) * (1 - .35 * near * (1 - smooth01(.4, .62, cov))), 1 + .45 * near * near, near * near, r * .37 + seedL * .13); ns++;
     }
     while (SA.length < 36) { SA.push(0, 0, 1, 0); SB.push(0, 0, 0, 0); }
     U.uStripA = SA; U.uStripB = SB; U.uStripN = ns;

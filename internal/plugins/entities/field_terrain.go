@@ -10,9 +10,10 @@ import (
 
 // FieldTypeTerrain is the look of the land at a place, one of a fixed set by
 // id. The sky pane paints the party's land from it, overriding the land its
-// climate would give (a town page set to City, say). Unlike a climate it is
-// never inherited: it describes this page, so a page with none shows nothing,
-// and the calendar falls back to the climate's land.
+// climate would give (a town page set to City, say). A page's own value is
+// never copied to pages inside it, so a page with none shows nothing; the
+// calendar alone looks at the party's place, then its region, then the
+// climate's land.
 const FieldTypeTerrain = "terrain"
 
 // TerrainChoice is one terrain a place can take.

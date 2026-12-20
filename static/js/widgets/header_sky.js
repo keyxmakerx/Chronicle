@@ -109,6 +109,7 @@
     this.S.paint(this.ctx, this, st, this.dpr, 0, !!this.looping);
     this.pace = this.rm ? 0 : this.S.pace(st);
     if (window.SkyReal && window.SkyReal.active() && (!this.shadeAt || t - this.shadeAt > 10)) { this.shadeAt = t; this.shadeWords(); }
+    else if (this.shadeAt && !(window.SkyReal && window.SkyReal.active())) { this.shadeAt = 0; this.unshade(); }
   };
 
   // shadeWords: the realistic sky puts busier land under the header's words. Behind each word that the sky under it
@@ -118,6 +119,10 @@
     '.sky-shade::before{content:"";position:absolute;inset:-6px -12px;z-index:-1;pointer-events:none;border-radius:999px;' +
     'background:radial-gradient(closest-side,rgba(8,10,16,.62),rgba(8,10,16,.34) 60%,rgba(8,10,16,0));}' +
     '.sky-shade-l::before{background:radial-gradient(closest-side,rgba(240,242,246,.55),rgba(240,242,246,.3) 60%,rgba(240,242,246,0));}';
+  // unshade: the basic sky took over, so the shades come off.
+  Sky.prototype.unshade = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.sky-shade'), function (w) { w.classList.remove('sky-shade', 'sky-shade-l'); });
+  };
   Sky.prototype.shadeWords = function () {
     var bar = document.getElementById('app-topbar'); if (!bar || !this.ctx) return;
     if (!document.getElementById('sky-shade-css')) { var st = document.createElement('style'); st.id = 'sky-shade-css'; st.textContent = SHADE_CSS; document.head.appendChild(st); }
