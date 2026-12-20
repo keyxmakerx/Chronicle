@@ -2372,8 +2372,12 @@
           book: book ? { chapter: str(book.chapter), title: str(book.chapterTitle), page: intOr(book.page, 0, 100000, 0) } : null,
           groups: arr(j.usedBy).filter(isObj).map(function (g) {
             return {
-              cat: slugKey(g.category), label: str(g.label) || str(g.category), count: intOr(g.count, 0, 1000000, 0),
-              items: arr(g.items).filter(isObj).map(function (i) { return { name: str(i.name), meta: str(i.meta) }; })
+              cat: slugKey(g.category), label: str(g.label) || str(g.category), count: intOr(g.count, 0, 1000000, 0), more: g.more === true,
+              items: arr(g.items).filter(isObj).map(function (i) {
+                // Only an address inside the campaign is a link.
+                var u = str(i.url);
+                return { name: str(i.name), meta: str(i.meta), url: /^\/campaigns\/[^\s"'<>]*$/.test(u) ? u : '' };
+              })
             };
           }).filter(function (g) { return g.cat && g.items.length; })
         };
@@ -2441,10 +2445,12 @@
         '<div class="rb-lib-utabs" role="group" aria-label="Used by, by kind">' + d.groups.map(function (x) {
           return '<button type="button" data-lib-used="' + esc(x.cat) + '" aria-pressed="' + (x === g) + '">' + esc(x.label) + '<b>' + x.count + '</b></button>';
         }).join('') + '</div><ul class="rb-lib-uses">' + shown.map(function (i) {
-          return '<li><span>' + esc(i.name) + '</span>' + (i.meta ? '<small>' + esc(i.meta) + '</small>' : '') + '</li>';
+          return '<li>' + (i.url ? '<a href="' + esc(i.url) + '">' + esc(i.name) + '</a>' : '<span>' + esc(i.name) + '</span>') +
+            (i.meta ? '<small>' + esc(i.meta) + '</small>' : '') + '</li>';
         }).join('') + '</ul>' +
         (g.items.length > LIB_SHORT ? '<button type="button" class="rb-lib-more" data-lib-all aria-expanded="' + this.libAll + '">' +
-          (this.libAll ? 'Show fewer' : 'Show all ' + g.count) + '</button>' : '') + '</section>';
+          (this.libAll ? 'Show fewer' : 'Show all ' + g.count) + '</button>' : '') +
+        (g.more && (this.libAll || g.items.length <= LIB_SHORT) ? '<p class="rb-lib-moreland">and more</p>' : '') + '</section>';
     }
     return h;
   };

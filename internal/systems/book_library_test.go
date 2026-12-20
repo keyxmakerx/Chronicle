@@ -1,7 +1,9 @@
 package systems
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -256,7 +258,11 @@ func TestBookPlace(t *testing.T) {
 
 // libHarness serves the library routes over a fixture package installed as
 // the campaign's own system.
-func libHarness(t *testing.T) *echo.Echo {
+func libHarness(t *testing.T) *echo.Echo { return libHarnessWith(t, nil) }
+
+// libHarnessWith is libHarness with the lookup of campaign pages that link a
+// rule wired in.
+func libHarnessWith(t *testing.T, pages RulePageLinks) *echo.Echo {
 	t.Helper()
 	base := writeBook(t, nil)
 	sysDir := filepath.Join(base, testCampaign)
@@ -277,6 +283,9 @@ func libHarness(t *testing.T) *echo.Echo {
 	}
 	h := NewSystemHandler()
 	h.SetCampaignSystems(mgr)
+	if pages != nil {
+		h.SetRulePageLinks(pages)
+	}
 	e := echo.New()
 	e.HTTPErrorHandler = func(c *echo.Context, err error) {
 		_ = c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
@@ -414,4 +423,120 @@ func TestLibrarySearch_RanksPrefixFirstAndCaps(t *testing.T) {
 	if n := len(l.search("slow", "/r")); n != maxLibraryHits {
 		t.Errorf("hits = %d, want the cap %d", n, maxLibraryHits)
 	}
+}
+
+// stubRulePages answers as the entities plugin would: a page marked
+// directorOnly is returned only to a reader whose role reaches the owner's.
+type stubRulePages struct {
+	pages []stubRulePage
+	more  bool
+	err   error
+	got   struct {
+		campaign string
+		hrefs    []string
+		role     int
+		secrets  bool
+		limit    int
+		calls    int
+	}
+}
+
+type stubRulePage struct {
+	RulePage
+	directorOnly bool
+}
+
+func (s *stubRulePages) PagesLinkingRule(_ context.Context, campaignID string, hrefs []string, r RulesReader, seesSecrets bool, limit int) ([]RulePage, bool, error) {
+	s.got.calls++
+	s.got.campaign, s.got.hrefs, s.got.role, s.got.secrets, s.got.limit = campaignID, hrefs, r.Role, seesSecrets, limit
+	var out []RulePage
+	for _, p := range s.pages {
+		if p.directorOnly && r.Role < int(campaigns.RoleOwner) {
+			continue
+		}
+		out = append(out, p.RulePage)
+	}
+	return out, s.more, s.err
+}
+
+func TestBookLibraryEntryAPI_YourPages(t *testing.T) {
+	root := "/campaigns/" + testCampaign + "/systems/customds"
+	open := stubRulePage{RulePage: RulePage{ID: "p-open", Name: "Ambush at Gull Rock", TypeName: "Location"}}
+	secret := stubRulePage{RulePage: RulePage{ID: "p-dm", Name: "Director Notes", TypeName: "Note"}, directorOnly: true}
+	tests := []struct {
+		name, role, path string
+		pages            []stubRulePage
+		more             bool
+		err              error
+		wantTab          bool
+		has, hasNot      []string
+		wantRole         int
+		wantSecrets      bool
+	}{
+		{"owner sees both pages, first in the list", "owner", "/condition/bleeding", []stubRulePage{open, secret}, false, nil, true,
+			[]string{`"category":"your_pages"`, `"label":"Your pages"`, `"count":2`, `"url":"/campaigns/camp-1/entities/p-open"`, "Director Notes", `"meta":"Location"`}, nil, int(campaigns.RoleOwner), true},
+		{"player never gets the Director-only page", "player", "/condition/bleeding", []stubRulePage{open, secret}, false, nil, true,
+			[]string{"Ambush at Gull Rock", `"count":1`}, []string{"Director Notes", "p-dm"}, int(campaigns.RolePlayer), false},
+		{"a Director previewing as a player gets the player's list", "owner", "/condition/bleeding?view=player", []stubRulePage{open, secret}, false, nil, true,
+			[]string{"Ambush at Gull Rock"}, []string{"Director Notes", "p-dm"}, int(campaigns.RolePlayer), false},
+		{"no page, no tab", "player", "/condition/bleeding", []stubRulePage{secret}, false, nil, false,
+			nil, []string{"your_pages", "Your pages"}, int(campaigns.RolePlayer), false},
+		{"a cut-short list says so", "owner", "/condition/bleeding", []stubRulePage{open}, true, nil, true,
+			[]string{`"more":true`}, nil, int(campaigns.RoleOwner), true},
+		{"a failed lookup leaves the package data", "owner", "/condition/bleeding", []stubRulePage{open}, false, errors.New("db down"), false,
+			[]string{"Hemorrhage"}, []string{"your_pages"}, int(campaigns.RoleOwner), true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &stubRulePages{pages: tc.pages, more: tc.more, err: tc.err}
+			e := libHarnessWith(t, stub)
+			rec := libGet(e, tc.role, tc.path)
+			if rec.Code != 200 {
+				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+			}
+			body := rec.Body.String()
+			for _, s := range tc.has {
+				if !strings.Contains(body, s) {
+					t.Errorf("body lacks %q: %s", s, body)
+				}
+			}
+			for _, s := range tc.hasNot {
+				if strings.Contains(body, s) {
+					t.Errorf("body has %q: %s", s, body)
+				}
+			}
+			if stub.got.role != tc.wantRole || stub.got.secrets != tc.wantSecrets {
+				t.Errorf("reader = role %d secrets %v, want %d %v", stub.got.role, stub.got.secrets, tc.wantRole, tc.wantSecrets)
+			}
+			if stub.got.campaign != testCampaign || stub.got.limit != yourPagesLimit {
+				t.Errorf("asked %q limit %d", stub.got.campaign, stub.got.limit)
+			}
+			want := []string{root + "#library__condition__bleeding", root + "#library/condition/bleeding"}
+			if !reflect.DeepEqual(stub.got.hrefs, want) {
+				t.Errorf("hrefs = %v, want %v", stub.got.hrefs, want)
+			}
+			var out LibraryDetail
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantTab && (len(out.UsedBy) == 0 || out.UsedBy[0].Category != YourPagesCategory) {
+				t.Errorf("Your pages is not the first group: %+v", out.UsedBy)
+			}
+		})
+	}
+
+	t.Run("only the per-rule request asks", func(t *testing.T) {
+		stub := &stubRulePages{pages: []stubRulePage{open}}
+		e := libHarnessWith(t, stub)
+		libGet(e, "owner", "")
+		libGet(e, "owner", "/find?q=bleed")
+		libGet(e, "owner", "/condition/bleeding/preview")
+		if stub.got.calls != 0 {
+			t.Errorf("the list, find and preview made %d page lookups", stub.got.calls)
+		}
+		libGet(e, "owner", "/condition/bleeding")
+		if stub.got.calls != 1 {
+			t.Errorf("the rule request made %d page lookups, want 1", stub.got.calls)
+		}
+	})
 }

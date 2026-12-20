@@ -221,6 +221,14 @@ type EntityService interface {
 	// to the note sits inside one.
 	PagesLinkingNote(ctx context.Context, campaignID, noteID string, role int, userID string, seesSecrets bool) ([]Entity, error)
 
+	// PagesLinkingHref returns the pages of a campaign whose entry links one
+	// of hrefs (an anchor's exact href) and that the viewer may see, by name,
+	// at most limit; more reports that further pages matched. A viewer who
+	// does not see inline secrets (seesSecrets false) does not get a page
+	// whose only link sits inside one. The pages carry their body, so a
+	// caller passes on names only.
+	PagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, seesSecrets bool, limit int) (pages []Entity, more bool, err error)
+
 	// GetMentionGraph returns the @mention links across a campaign that the
 	// viewer may know of, with the pages at their ends, for the relations
 	// graph. A viewer who does not see inline secrets (seesSecrets false) gets
@@ -3702,6 +3710,38 @@ func (s *entityService) PagesLinkingNote(ctx context.Context, campaignID, noteID
 		}
 	}
 	return out, nil
+}
+
+// PagesLinkingHref lists the visible pages that link one of hrefs; see the
+// interface. It asks for one page more than limit so a full list can say
+// there is more, and reads the stored HTML as the entry route strips it for
+// the same viewer.
+func (s *entityService) PagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, seesSecrets bool, limit int) ([]Entity, bool, error) {
+	pages, err := s.entities.FindPagesLinkingHref(ctx, campaignID, hrefs, role, userID, limit+1)
+	if err != nil {
+		return nil, false, apperror.NewInternal(fmt.Errorf("finding pages linking a target: %w", err))
+	}
+	more := len(pages) > limit
+	if more {
+		pages = pages[:limit]
+	}
+	if seesSecrets {
+		return pages, more, nil
+	}
+	out := pages[:0]
+	for _, p := range pages {
+		if p.EntryHTML == nil {
+			continue
+		}
+		open := sanitize.StripSecretsHTML(*p.EntryHTML)
+		for _, h := range hrefs {
+			if strings.Contains(open, `href="`+h+`"`) {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out, more, nil
 }
 
 // mentionIDPattern matches data-mention-id="<uuid>" attributes in entry_html.

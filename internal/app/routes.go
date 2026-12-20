@@ -6679,6 +6679,7 @@ func (a *App) RegisterRoutes() {
 	// What a reader sees of the rules (lists, pages, peeks, hover cards, search) draws on the same catalog.
 	rulesPages := systems.NewRulesPages(systemEntrySvc, systems.EntryManifestResolver(manifestFor), entryPeopleAdapter{entities: entityService, lists: characterListService})
 	systemHandler.SetRulesPages(rulesPages)
+	systemHandler.SetRulePageLinks(rulePagesAdapter{entities: entityService})
 	systemSearch.SetRulesPages(rulesPages)
 	systems.RegisterSystemEntryRoutes(e, systems.NewSystemEntryHandler(systemEntrySvc), authService, campaignService)
 	// Foundry fills the items it makes for these entries from the player view.

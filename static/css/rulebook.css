@@ -988,6 +988,9 @@ html[data-motion="off"] .rb-torn .rb-page.rb-in:where(:not(.rb-wslot *)) { anima
 .rb-lib-utabs button:where(:not(.rb-wslot *)) { flex: none; }
 .rb-lib-uses:where(:not(.rb-wslot *)) { list-style: none; padding: 0; }
 .rb-lib-uses li:where(:not(.rb-wslot *)) { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rb-edge); color: var(--rb-ink); font: 600 14px/1.25 var(--rb-ui); }
+.rb-lib-uses a:where(:not(.rb-wslot *)) { color: inherit; text-decoration: none; }
+.rb-lib-uses a:hover:where(:not(.rb-wslot *)) { color: var(--rb-hot, var(--rb-acc)); text-decoration: underline; }
+.rb-lib-moreland:where(:not(.rb-wslot *)) { margin: 8px 0 0; color: var(--rb-mut); font: 500 12px/1.25 var(--rb-ui); }
 .rb-lib-uses small:where(:not(.rb-wslot *)) { margin-left: auto; color: var(--rb-mut); font: 500 12px/1.25 var(--rb-ui); text-align: right; }
 .rb-lib-more:where(:not(.rb-wslot *)) { display: inline-block; margin-top: 8px; color: var(--rb-hot, var(--rb-acc)); font: 600 13px/1.3 var(--rb-ui); letter-spacing: 0.04em; }
 .rb-lib-more:hover:where(:not(.rb-wslot *)) { text-decoration: underline; }
