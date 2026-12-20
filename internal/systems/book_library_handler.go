@@ -58,6 +58,11 @@ func (h *SystemHandler) BookLibraryEntryAPI(c *echo.Context) error {
 		return apperror.NewNotFound("the library has no such rule")
 	}
 	out := l.detail(i)
+	if g := h.yourPages(c, director, l.rules[i].cat, l.rules[i].slug); g != nil {
+		// First, because the tab row scrolls sideways and a campaign's own
+		// pages are what its reader most wants to find.
+		out.UsedBy = append([]LibraryUseGroup{*g}, out.UsedBy...)
+	}
 	out.Book = bookPlace(b, l.glossCat, l.rules[i], func() (*indexEntries, error) {
 		return h.readerIndex(c, sysDir, manifest, l.glossCat, director)
 	})

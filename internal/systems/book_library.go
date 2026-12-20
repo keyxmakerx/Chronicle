@@ -46,6 +46,9 @@ type LibraryUse struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
 	Meta string `json:"meta,omitempty"`
+	// URL is where the row opens, set for a campaign page and absent for
+	// package data, which has no page of its own.
+	URL string `json:"url,omitempty"`
 }
 
 // LibraryUseGroup is the uses from one source kind (abilities, monsters).
@@ -54,6 +57,8 @@ type LibraryUseGroup struct {
 	Label    string       `json:"label"`
 	Count    int          `json:"count"`
 	Items    []LibraryUse `json:"items"`
+	// More says the list was cut short, so the count is "at least".
+	More bool `json:"more,omitempty"`
 }
 
 // LibraryPlace is where the book itself treats a rule.

@@ -71,10 +71,13 @@ func DefaultCraftingRules() CraftingRules {
 // DefaultCraftingRules, so callers never check for nil.
 func (m *SystemManifest) CraftingRules() CraftingRules {
 	def := DefaultCraftingRules()
-	if m == nil || m.Crafting == nil {
+	if m == nil || (m.Crafting == nil && m.Rules == nil) {
 		return def
 	}
-	r := *m.Crafting
+	var r CraftingRules
+	if m.Crafting != nil {
+		r = *m.Crafting
+	}
 	r.Characteristics = append([]CraftingStat(nil), r.Characteristics...)
 	r.Goals = append([]CraftingGoal(nil), r.Goals...)
 	if r.Tests != nil {
@@ -83,6 +86,7 @@ func (m *SystemManifest) CraftingRules() CraftingRules {
 		t.Critical = append([]int(nil), t.Critical...)
 		r.Tests = &t
 	}
+	m.fillCrafting(&r)
 	if r.Dice == "" {
 		r.Dice = def.Dice
 	}
@@ -117,7 +121,9 @@ type PowerRollRules struct {
 // only a crafting block that names characteristics and rolls 2d10 counts; the
 // defaults every other system gets are not a declaration.
 func (m *SystemManifest) PowerRoll() (PowerRollRules, bool) {
-	if m == nil || m.Crafting == nil || len(m.Crafting.Characteristics) == 0 {
+	declared := m != nil && ((m.Crafting != nil && len(m.Crafting.Characteristics) > 0) ||
+		(m.Rules != nil && len(m.Rules.Characteristics) > 0))
+	if !declared {
 		return PowerRollRules{}, false
 	}
 	r := m.CraftingRules()

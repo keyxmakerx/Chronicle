@@ -35,6 +35,7 @@ type SystemHandler struct {
 	addonLister     campaigns.AddonLister
 	bookEdits       BookEditService
 	rules           *RulesPages
+	rulePages       RulePageLinks
 }
 
 // NewSystemHandler creates a new system handler.

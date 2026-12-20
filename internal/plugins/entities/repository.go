@@ -905,6 +905,11 @@ type EntityRepository interface {
 	// the viewer may see. At most 50, by name.
 	FindPagesLinkingNote(ctx context.Context, campaignID, noteID string, role int, userID string) ([]Entity, error)
 
+	// FindPagesLinkingHref returns entities of campaignID whose entry_html
+	// holds a link whose href is exactly one of hrefs, that the viewer may
+	// see, by name, at most limit.
+	FindPagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, limit int) ([]Entity, error)
+
 	// UpdatePopupConfig persists the entity's hover preview configuration.
 	UpdatePopupConfig(ctx context.Context, entityID string, config *PopupConfig) error
 
@@ -2457,6 +2462,57 @@ func (r *entityRepository) FindPagesLinkingNote(ctx context.Context, campaignID,
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("finding pages linking a note: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Entity
+	for rows.Next() {
+		e, err := r.scanEntityRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *e)
+	}
+	return out, rows.Err()
+}
+
+// pagesLinkingHrefWhere builds the WHERE clause + args for
+// FindPagesLinkingHref. The campaign term and the viewer's visibility filter
+// are what keep a rule link, which is the same text in every campaign, from
+// listing another campaign's pages or a page the viewer may not open.
+func pagesLinkingHrefWhere(campaignID string, hrefs []string, role int, userID string) (string, []any) {
+	esc := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+	likes := make([]string, 0, len(hrefs))
+	args := []any{campaignID}
+	for _, h := range hrefs {
+		likes = append(likes, `e.entry_html LIKE ?`)
+		args = append(args, `%href="`+esc.Replace(h)+`"%`)
+	}
+	where := `WHERE e.campaign_id = ? AND (` + strings.Join(likes, ` OR `) + `)`
+	visFilter, visArgs := visibilityFilter(role, userID)
+	where += visFilter
+	args = append(args, visArgs...)
+	return where, args
+}
+
+// FindPagesLinkingHref returns the pages of a campaign that link any of the
+// given targets, as far as the viewer may see them. With no target it finds
+// nothing, never every page.
+func (r *entityRepository) FindPagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, limit int) ([]Entity, error) {
+	if len(hrefs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	where, args := pagesLinkingHrefWhere(campaignID, hrefs, role, userID)
+	query := fmt.Sprintf(`SELECT `+entitySelectColumns+`
+	          FROM entities e
+	          INNER JOIN entity_types et ON et.id = e.entity_type_id
+	          %s
+	          ORDER BY e.name, e.id
+	          LIMIT %d`, where, limit)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("finding pages linking a target: %w", err)
 	}
 	defer rows.Close()
 

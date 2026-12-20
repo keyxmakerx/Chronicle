@@ -187,6 +187,35 @@ On the character preset, `creator_numbers` lets the hero creator fill in a new h
 | `characteristics` | Adds a creator step after the pick steps. The entry picked at `step` fixes the fields its `fixed_property` names (by field key or label, any case) at `fixed_value`, and its `arrays_property` lists arrays as text (`"2, 1, 0, −1"`; a minus sign, en dash or hyphen for negatives) for the rest. Only arrays as long as the rest are offered. The player chooses an array, which is placed in field order, swaps any two numbers, or deals one at random. The server takes every characteristic or none, and refuses a fixed one off its value or numbers that are not one of the entry's arrays. Practice heroes and the try-out are not asked. |
 | `sums` | Sets each of `fields` to the total of `parts`, each a number property of the entry picked at a step (a JSON number or numeric text). A part with no pick, or no number, adds nothing; a sum with no part found sets nothing. `half` sets half the total, rounded down. An Ask first pick isn't the hero's yet, so it adds nothing. |
 
+### Rules (`rules`)
+
+An optional top-level block that is the single home of a game's core roll numbers, so no copy of them lives in Chronicle or in a widget. It is generic: Chronicle reads dice, bands, a natural-total crit, edge and bane and a list of characteristics, and knows no game's numbers itself.
+
+```json
+"rules": {
+  "roll": {
+    "dice": "2d10",
+    "tiers": [{"tier": 1, "max": 11}, {"tier": 2, "min": 12, "max": 16}, {"tier": 3, "min": 17}],
+    "crit": {"natural_min": 19, "tier": 3},
+    "edge": 2,
+    "bane": -2,
+    "double_shifts_tier": true
+  },
+  "characteristics": [{"key": "might", "label": "Might"}, {"key": "agility", "label": "Agility"}]
+}
+```
+
+| Key | Meaning |
+|-----|---------|
+| `roll.dice` | The core roll, written like `2d10` |
+| `roll.tiers` | 2 to 6 bands of the total, numbered from 1, lowest first. The lowest has no `min`, the highest no `max`, and each `min` is the one below's `max` plus 1 |
+| `roll.crit` | `natural_min`: the dice's own total, before modifiers, at or above which the roll is a critical hit (within the dice's range). Optional `tier`: the band such a total always lands on |
+| `roll.edge`, `roll.bane` | What one edge (0 to 10) and one bane (0 to -10) add to the total |
+| `roll.double_shifts_tier` | Two edges (or two banes) add nothing but move the outcome one band |
+| `characteristics` | Up to 12 sheet fields a roll may add, each a field `key` and the `label` shown |
+
+Where the `crafting` block is silent, Chronicle's crafting, the Table's power roll line and shop tests take their dice, characteristics, edge and bane from here, and their two tier breaks from a three-band `tiers` (the highest total of bands 1 and 2). What a `crafting` block says wins, so a package written before this block keeps its numbers. A widget reads the block, with `{}` for a system that has none, from `GET /campaigns/:id/systems/:mod/rules-block`. A block that breaks these rules fails manifest validation, so the system does not load; a Chronicle older than this block ignores the key.
+
 ### Crafting (`crafting`)
 
 An optional top-level block saying how the game rolls and counts a crafting project in the Crafting app. Recipes, benches and steps are each campaign's own and work under any system; this is only the arithmetic and the words.
