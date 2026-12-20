@@ -53,8 +53,9 @@
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       }
       build();
-      /* Canvases come in premultiplied; raw arrays are uploaded as they are, which Firefox requires of them. */
-      function raw(up){ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); up(); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); }
+      /* Canvases come in premultiplied; raw arrays are uploaded as they are, which Firefox requires of them. The setting is
+         restored even if an upload throws: the context is shared with the craft stage. */
+      function raw(up){ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); try { up(); } finally { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); } }
       C.onLost(function(){ S.lost = true; });
       C.onRestore(function(){ S.lost = false; build(); S.onRestore && S.onRestore(); });
 

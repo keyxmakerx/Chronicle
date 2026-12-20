@@ -566,10 +566,10 @@
     // calendar card, that becomes the nearest match instead — either way
     // `cqw` below resolves against a real size container, never falling
     // back to 0.
-    '.skypane{display:block;border-radius:12px;overflow:hidden;background:var(--color-card-bg);box-shadow:var(--elev-resting);container-type:inline-size;container-name:cal;}',
+    '.skypane{display:block;border-radius:var(--shape-r-panel,12px);overflow:hidden;background:var(--color-card-bg);box-shadow:var(--elev-resting);container-type:inline-size;container-name:cal;}',
     '.skypane-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;}',
-    '.skypane-title{font:600 12px/1 var(--font-serif,inherit);color:var(--color-text-primary);}',
-    '.skychip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px 0 7px;border-radius:999px;font:600 12px/1 inherit;color:var(--color-text-body);background:none;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px var(--color-border);}',
+    '.skypane-title{font-weight:600;font-size:12px;line-height:1;font-family:var(--font-serif,inherit);color:var(--color-text-primary);}',
+    '.skychip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px 0 7px;border-radius:999px;font-weight:600;font-size:12px;line-height:1;font-family:inherit;color:var(--color-text-body);background:none;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px var(--color-border);}',
     '.skychip:hover{background:var(--color-bg-tertiary);color:var(--color-text-primary);}',
     '.skychip:focus-visible{outline:2px solid var(--color-text-primary);outline-offset:2px;}',
     '.skychip[aria-expanded="true"]{background:var(--color-bg-secondary);color:var(--color-text-primary);box-shadow:inset 0 0 0 1px var(--color-border);}',
