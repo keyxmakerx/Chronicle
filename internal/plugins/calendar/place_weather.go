@@ -41,8 +41,9 @@ type PlaceDirectory interface {
 	// PlaceName is a page's name when it is a live page of the campaign.
 	PlaceName(ctx context.Context, campaignID, entityID string) (string, bool)
 	// TerrainOf is the terrain the page holds itself, "" for none; it is
-	// never taken from a parent.
-	TerrainOf(ctx context.Context, campaignID, entityID string) string
+	// never taken from a parent. A terrain field kept from players counts
+	// only when director is set.
+	TerrainOf(ctx context.Context, campaignID, entityID string, director bool) string
 }
 
 // ClimatePlace is a page with a climate of its own.
@@ -720,6 +721,9 @@ func (s *calendarService) skyLand(ctx context.Context, cal *Calendar, v permissi
 		return landForClimate(climate)
 	}
 	ids := []string{cur.PlaceID}
+	// The region's climate picks the land even for a viewer who cannot open
+	// the region's page: the party's weather already comes from that climate
+	// for every viewer, so the land tells them nothing the sky does not.
 	if region != nil && validClimate(region.Climate) {
 		climate = region.Climate
 		ids = append(ids, region.ID)
@@ -736,7 +740,7 @@ func (s *calendarService) skyLand(ctx context.Context, cal *Calendar, v permissi
 		if !seeable[id] {
 			continue
 		}
-		if t := s.places.TerrainOf(ctx, cal.CampaignID, id); validSkyLand(t) {
+		if t := s.places.TerrainOf(ctx, cal.CampaignID, id, v.SkipsPerUserRules()); validSkyLand(t) {
 			return t
 		}
 	}

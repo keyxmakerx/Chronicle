@@ -57,6 +57,8 @@ func TestSkyLand(t *testing.T) {
 		{"the place's terrain beats the region's", "temperate", mark("gull"), map[string]string{"gull": "city", "salt": "swamp"}, true, 0, "city"},
 		{"terrain on a page the player may not open is ignored", "temperate", mark("hollow"), map[string]string{"hollow": "city"}, true, 0, "desert"},
 		{"the Director may use any page's terrain", "temperate", mark("hollow"), map[string]string{"hollow": "city"}, true, 1, "city"},
+		{"a Director-only terrain field leaves players on the climate", "temperate", mark("secret"), map[string]string{"secret": "city"}, true, 0, "coast"},
+		{"a Director-only terrain field counts for the Director", "temperate", mark("secret"), map[string]string{"secret": "city"}, true, 1, "city"},
 		{"an unknown terrain is ignored", "temperate", mark("gull"), map[string]string{"gull": "lava"}, true, 0, "coast"},
 		{"a place with no region keeps the world climate", "tundra", mark("plain"), nil, true, 0, "mountains"},
 		{"places off: the world climate, terrain unused", "desert", mark("gull"), map[string]string{"gull": "city"}, false, 0, "desert"},
@@ -71,11 +73,12 @@ func TestSkyLand(t *testing.T) {
 			}).(*calendarService)
 			if tt.places {
 				svc.SetPlaceWeather(&fakePlaceRepo{marks: tt.marks}, fakeDirectory{
-					places:   []ClimatePlace{tundra, desert, salt},
-					regionOf: map[string]ClimatePlace{"salt": salt, "gull": salt, "hollow": desert, "peaks": tundra},
-					names:    map[string]string{"salt": "Saltreach", "gull": "Gull Rock", "hollow": "The Hidden Hollow", "plain": "Open Plain"},
-					open:     map[string]bool{"salt": true, "gull": true, "plain": true},
-					terrain:  tt.terrain,
+					places:         []ClimatePlace{tundra, desert, salt},
+					regionOf:       map[string]ClimatePlace{"salt": salt, "gull": salt, "secret": salt, "hollow": desert, "peaks": tundra},
+					names:          map[string]string{"salt": "Saltreach", "gull": "Gull Rock", "hollow": "The Hidden Hollow", "plain": "Open Plain"},
+					open:           map[string]bool{"salt": true, "gull": true, "plain": true, "secret": true},
+					terrain:        tt.terrain,
+					privateTerrain: map[string]bool{"secret": true},
 				})
 			}
 			v := pwPlayer

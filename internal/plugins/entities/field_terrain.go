@@ -37,13 +37,13 @@ var Terrains = []TerrainChoice{
 
 // terrainKey is the key of a definition list's terrain field, "" for none.
 // Only the first counts, so a page has one terrain.
-func terrainKey(defs []FieldDefinition) string {
+func terrainKey(defs []FieldDefinition) (key string, private bool) {
 	for _, d := range defs {
 		if d.Type == FieldTypeTerrain {
-			return d.Key
+			return d.Key, d.GMOnly || d.OwnerOnly
 		}
 	}
-	return ""
+	return "", false
 }
 
 // terrainChoice finds id among the choices.
@@ -75,17 +75,19 @@ func checkTerrainValue(d FieldDefinition, v any) error {
 
 // OwnTerrain is the terrain a page holds itself, "" for none or for an id
 // that is no longer a choice. It reads the page's own value only: the
-// calendar asks for the place and its region separately.
-func (s *entityService) OwnTerrain(ctx context.Context, e *Entity) string {
+// calendar asks for the place and its region separately. A terrain field
+// kept from players (Director-only or owner-only) counts only when director
+// is set, so the sky players see never shows a value their page hides.
+func (s *entityService) OwnTerrain(ctx context.Context, e *Entity, director bool) string {
 	et, _ := s.types.FindByID(ctx, e.EntityTypeID)
 	if et == nil {
 		return ""
 	}
-	key := terrainKey(et.Fields)
+	key, private := terrainKey(et.Fields)
 	if key == "" && e.FieldOverrides != nil {
-		key = terrainKey(e.FieldOverrides.Added)
+		key, private = terrainKey(e.FieldOverrides.Added)
 	}
-	if key == "" {
+	if key == "" || (private && !director) {
 		return ""
 	}
 	id := strings.TrimSpace(fieldText(e.FieldsData[key]))

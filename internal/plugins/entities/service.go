@@ -82,7 +82,7 @@ type EntityService interface {
 	ClimateRegion(ctx context.Context, e *Entity) (*Entity, string, error)
 	ClimatePlaces(ctx context.Context, campaignID string) ([]PlaceClimate, error)
 	// OwnTerrain is the terrain a page holds itself (field_terrain.go).
-	OwnTerrain(ctx context.Context, e *Entity) string
+	OwnTerrain(ctx context.Context, e *Entity, director bool) string
 	GetAncestors(ctx context.Context, entityID string, role int, userID string) ([]Entity, error)
 	ReorderEntity(ctx context.Context, campaignID, entityID string, parentID *string, parentNodeID *string, sortOrder int) error
 	// ReorderEntityType densely re-sequences a sub-category type's position

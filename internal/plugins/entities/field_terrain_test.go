@@ -52,29 +52,42 @@ func TestCheckFieldKinds_TerrainClearsStraySettings(t *testing.T) {
 func TestOwnTerrain(t *testing.T) {
 	et := &EntityType{ID: 1, Fields: []FieldDefinition{{Key: "land", Label: "Terrain", Type: FieldTypeTerrain}}}
 	plain := &EntityType{ID: 2, Fields: []FieldDefinition{{Key: "land", Label: "Land", Type: "text"}}}
+	secret := &EntityType{ID: 3, Fields: []FieldDefinition{{Key: "land", Label: "Terrain", Type: FieldTypeTerrain, GMOnly: true}}}
+	mine := &EntityType{ID: 4, Fields: []FieldDefinition{{Key: "land", Label: "Terrain", Type: FieldTypeTerrain, OwnerOnly: true}}}
 	types := &mockEntityTypeRepo{findByIDFn: func(_ context.Context, id int) (*EntityType, error) {
-		if id == 1 {
+		switch id {
+		case 1:
 			return et, nil
+		case 3:
+			return secret, nil
+		case 4:
+			return mine, nil
 		}
 		return plain, nil
 	}}
 	s := &entityService{types: types}
 	tests := []struct {
-		name string
-		e    *Entity
-		want string
+		name     string
+		e        *Entity
+		director bool
+		want     string
 	}{
-		{"its own terrain", &Entity{EntityTypeID: 1, FieldsData: map[string]any{"land": "city"}}, "city"},
-		{"spaces are trimmed", &Entity{EntityTypeID: 1, FieldsData: map[string]any{"land": " swamp "}}, "swamp"},
-		{"none set", &Entity{EntityTypeID: 1}, ""},
-		{"an id that is no longer a choice", &Entity{EntityTypeID: 1, FieldsData: map[string]any{"land": "lava"}}, ""},
-		{"a category with no terrain field", &Entity{EntityTypeID: 2, FieldsData: map[string]any{"land": "city"}}, ""},
+		{"its own terrain", &Entity{EntityTypeID: 1, FieldsData: map[string]any{"land": "city"}}, false, "city"},
+		{"spaces are trimmed", &Entity{EntityTypeID: 1, FieldsData: map[string]any{"land": " swamp "}}, false, "swamp"},
+		{"none set", &Entity{EntityTypeID: 1}, false, ""},
+		{"an id that is no longer a choice", &Entity{EntityTypeID: 1, FieldsData: map[string]any{"land": "lava"}}, false, ""},
+		{"a category with no terrain field", &Entity{EntityTypeID: 2, FieldsData: map[string]any{"land": "city"}}, false, ""},
 		{"a field added on the page itself", &Entity{EntityTypeID: 2, FieldsData: map[string]any{"t": "coast"},
-			FieldOverrides: &FieldOverrides{Added: []FieldDefinition{{Key: "t", Type: FieldTypeTerrain}}}}, "coast"},
+			FieldOverrides: &FieldOverrides{Added: []FieldDefinition{{Key: "t", Type: FieldTypeTerrain}}}}, false, "coast"},
+		{"a Director-only field is not for players", &Entity{EntityTypeID: 3, FieldsData: map[string]any{"land": "city"}}, false, ""},
+		{"a Director-only field counts for the Director", &Entity{EntityTypeID: 3, FieldsData: map[string]any{"land": "city"}}, true, "city"},
+		{"an owner-only field is not for players", &Entity{EntityTypeID: 4, FieldsData: map[string]any{"land": "desert"}}, false, ""},
+		{"a hidden field added on the page is not for players", &Entity{EntityTypeID: 2, FieldsData: map[string]any{"t": "coast"},
+			FieldOverrides: &FieldOverrides{Added: []FieldDefinition{{Key: "t", Type: FieldTypeTerrain, GMOnly: true}}}}, false, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := s.OwnTerrain(context.Background(), tt.e); got != tt.want {
+			if got := s.OwnTerrain(context.Background(), tt.e, tt.director); got != tt.want {
 				t.Fatalf("OwnTerrain = %q, want %q", got, tt.want)
 			}
 		})
