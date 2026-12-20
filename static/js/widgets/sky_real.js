@@ -16,7 +16,8 @@
   var clamp = SW.clamp, smooth01 = SW.smooth01, D2R = SW.D2R;
   var BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
-    return s && /\/widgets\/[^\/]*$/.test(s) ? s.replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
+    /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
+    return s ? s.replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
   })();
   var LANDK = { mountains: 0, coast: 1, desert: 2, forest: 3, city: 4, swamp: 5 };
   function landOf(st) { var l = st && st.land; return Object.prototype.hasOwnProperty.call(LANDK, l) ? l : 'mountains'; }
