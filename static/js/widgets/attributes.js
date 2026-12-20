@@ -91,6 +91,7 @@ Chronicle.register('attributes', {
       state.shown = data.shown || {};
       state.calendar = data.dateBook || null;
       state.climates = data.climateBook || null;
+      state.terrains = data.terrainBook || [];
       state.ownerFields = data.owner_fields || null;
       // Whether gm_only values were sent to this viewer; absent on an era
       // version's answer, which is read as "unknown".
@@ -958,6 +959,10 @@ Chronicle.register('attributes', {
               input = buildClimatePicker(String(currentVal));
               break;
 
+            case 'terrain':
+              input = buildTerrainPicker(String(currentVal));
+              break;
+
             case 'rule':
               // Empty follows the rule; anything typed wins over it.
               var sh = shownOf(field.key);
@@ -1056,6 +1061,35 @@ Chronicle.register('attributes', {
         wrap.appendChild(cell);
       });
       return wrap;
+    }
+
+    // buildTerrainPicker lists the six lands. Empty is "no terrain of its
+    // own": the sky takes the land its climate gives.
+    function buildTerrainPicker(cur) {
+      var sel = document.createElement('select');
+      sel.className = 'input';
+      var none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'None (the climate decides)';
+      sel.appendChild(none);
+      var known = false;
+      (state.terrains || []).forEach(function (t) {
+        var o = document.createElement('option');
+        o.value = t.id;
+        o.textContent = t.name;
+        if (t.id === cur) { o.selected = true; known = true; }
+        sel.appendChild(o);
+      });
+      // A stored id the list no longer has stays selectable, so a save of
+      // other fields never drops it silently.
+      if (cur && !known) {
+        var keep = document.createElement('option');
+        keep.value = cur;
+        keep.textContent = cur;
+        keep.selected = true;
+        sel.appendChild(keep);
+      }
+      return sel;
     }
 
     // buildClimatePicker lists the calendar's climates. Empty is "the same
@@ -1733,7 +1767,7 @@ Chronicle.register('attributes', {
           // Links, rules and local words are worked out by the server, so
           // they are read back too.
           if (config.era || Object.keys(state.shown || {}).length ||
-            state.fields.some(function (f) { return f.type === 'link' || f.type === 'rule' || f.type === 'calendar_date' || f.type === 'climate'; })) reload();
+            state.fields.some(function (f) { return f.type === 'link' || f.type === 'rule' || f.type === 'calendar_date' || f.type === 'climate' || f.type === 'terrain'; })) reload();
           });
         })
         .catch(function (err) {

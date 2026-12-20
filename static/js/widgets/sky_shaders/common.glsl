@@ -61,6 +61,55 @@ uniform vec3 uInk;      /* the page's ink and paper, for the few drawn lines */
 uniform vec3 uPaper;
 uniform vec4 uGrade;    /* grain; dither off (only for the banding check's control); almanac; reserved */
 
+/* ── The realistic sky (sky_real.js). uLook.x is 1 when sky_real.js is loaded and 0 otherwise, which leaves the procedural
+   sky below untouched. Each picture has a ready flag: a part whose picture hasn't arrived draws procedurally. ── */
+uniform vec4 uLook;
+uniform vec4 uReady;    /* land, clouds, moon, Milky Way */
+uniform vec4 uReady2;   /* rift, plume, fire and smoke */
+uniform sampler2D uSkyLut, uLandTex, uLandM, uCloudTex, uMoonTex, uMilky, uFxTex;
+/* The fx atlas: the rift and the plume each stand in a quarter of its blue channel, clamped there; flames and smoke
+   fill red and green and repeat across. */
+float fxRift(vec2 uv, vec2 gx, vec2 gy){ return textureGrad(uFxTex, vec2(clamp(uv.x, .004, .996) * .25, clamp(uv.y, 0.0, 1.0)), gx * .25, gy).b; }
+float fxPlume(vec2 uv, vec2 gx, vec2 gy){ return textureGrad(uFxTex, vec2(.5 + clamp(uv.x, .004, .996) * .25, clamp(uv.y, 0.0, 1.0)), gx * .25, gy).b; }
+uniform vec3 uSunL;     /* sunlight reaching the ground, exposed, per unit albedo */
+uniform vec3 uSkyAmb;   /* the sky's light on a level surface, exposed */
+uniform vec3 uMoonL;    /* moonlight, the brightest moon's colour */
+uniform vec4 uSunDir;   /* sun azimuth from the view's centre (rad), altitude (rad), exposure, night (0..1) */
+uniform vec4 uMoonD;    /* brightest moon: azimuth from the view's centre, altitude (rad), strength */
+uniform vec3 uTintZ, uTintM, uTintH; /* the weather's colour as a ratio over a clear sky's, overhead, middle, horizon */
+uniform vec4 uMoonP[4]; /* phase (0..1), the face's turn, blood (drawn procedurally), reserved */
+uniform vec4 uLandA[4], uLandB[4]; /* each layer's two picture copies: u = x * .x + .y, v = y * .z + .w */
+uniform vec4 uLandK[4]; /* channel, distance (km), town, wood */
+uniform vec3 uLandAlb[4]; /* each layer's albedo by day */
+uniform vec4 uLandO[4];   /* a layer placed once: copy A's and copy B's picture span in u (all 0: repeated) */
+uniform vec4 uLandWl;     /* each layer's waterline (px), where still water mirrors it */
+uniform vec4 uLand2;          /* x: land kind (0 mountains, 1 coast, 2 desert, 3 forest, 4 city, 5 swamp); y: seed; z: heat; w: lit windows */
+vec3 gEmis = vec3(0);       /* fire's own light, added after the grade so the grade cannot turn it pink */
+uniform vec4 uMagic;    /* rift, holy light, witchfire, firestorm strengths */
+uniform vec4 uMagic2;   /* eruption, night, reserved, reserved */
+uniform vec3 uMagicC0, uMagicC1, uMagicC2; /* rift, witchfire, fire colours, lit */
+uniform vec4 uGradeR;   /* saturation, exposure, steel in the shade, reserved */
+uniform vec4 uWxHue;    /* the weather's own colour (rgb, luminance 1) and how much of the picture's colour it takes */
+
+bool lookOn(){ return uLook.x > .5; }
+float pickC(vec4 t, float c){ return c < .5 ? t.r : c < 1.5 ? t.g : t.b; }
+/* The panorama's projection, inverted: elevation (rad) from the sky height v, azimuth (rad) from the view's centre. */
+/* The realistic sky stretches the low sky (a projection gamma of .55, not .8), so a far range stands a few degrees high,
+   as real ranges do, and the bands of colour near the horizon show above it. uLook.y is 1/gamma; the procedural sky
+   keeps 1.25. */
+float projInv(){ return uLook.y > 0.0 ? uLook.y : 1.25; }
+float elevOf(float v){ return 1.5707963 * pow(max(v, 0.0), projInv()); }
+float azOf(float x){ return (x / uSize.x - .5) * 4.71238898; }
+/* The sky-view table: radiance toward (az, e), exposed. */
+vec3 skyLut(float az, float e){
+  float d = abs(mod(az - uSunDir.x + PI, TAU) - PI);
+  return texture(uSkyLut, vec2(d / PI, sqrt(clamp(e / 1.5707963, 0.0, 1.0)))).rgb * uSunDir.z;
+}
+float hg(float c, float g){ float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
+vec3 dirOf(float az, float e){ return vec3(cos(e) * sin(az), sin(e), cos(e) * cos(az)); }
+/* A filmic curve: highlights roll off the way film's do, so a bright sky never flattens into one white. */
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0.0, 1.0); }
+
 /* ── Hashes and noise. Integer hashes, so a pattern is the same on every GPU and at every size. ── */
 uint pcg(uint v){ uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
 float hu(uint v){ return float(pcg(v)) * (1.0 / 4294967295.0); }
@@ -177,6 +226,41 @@ vec4 moonTex(int i, vec2 p){
   vec4 A = uMoonA[i], t = texture(uAtlas, A.xy + uv * A.zw);
   return t.a > 0.0 ? vec4(toLin(t.rgb / t.a) * t.a, t.a) : vec4(0);
 }
+/* A moon from a picture of a face, lit as a ball: the phase gives the sun's direction (the sprite's frame has the lit
+   side to +x while waxing), the lunar law keeps a full moon flat-bright to its rim as the real one is, the terminator
+   is soft, the dark side keeps a trace of earthshine. Each moon turns its face by its own angle, so two moons never
+   wear one face; its colour tints the grey. */
+vec4 moonReal(int i, vec2 p){
+  vec4 m = uMoon[i];
+  vec2 d = (p - m.xy) / m.z;
+  float r2 = dot(d, d);
+  if (r2 > 1.1) return vec4(0);
+  float c = cos(m.w), s = sin(m.w);
+  d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+  float a = 1.0 - smoothstep(1.0 - 1.1 / m.z, 1.0 + .35 / m.z, sqrt(r2));
+  float z = sqrt(max(1.0 - r2, 0.0));
+  vec3 n = vec3(d, z);
+  float tr = uMoonP[i].y;
+  vec2 fd = vec2(cos(tr) * d.x - sin(tr) * d.y, sin(tr) * d.x + cos(tr) * d.y);
+  float g = .49 / (m.z * uDpr);
+  vec4 tx = textureGrad(uMoonTex, fd * .49 + .5, vec2(g, 0.0), vec2(0.0, g));
+  float alb = pow(tx.r, 2.2) * 1.6;
+  float ph = uMoonP[i].x * TAU;
+  vec3 L = vec3(sin(ph), 0.0, -cos(ph));
+  float mu0 = dot(n, L), mu = max(z, .05);
+  float ls = mu0 > 0.0 ? 2.0 * mu0 / (mu0 + mu) : 0.0;
+  float term = smoothstep(-.03, .08, mu0);
+  float I = alb * mix(ls, max(mu0, 0.0), .25) * term + alb * .01 * (1.0 - term);
+  vec3 tint = mix(vec3(1.0), uMoonC[i] / max(luma(uMoonC[i]), 1e-3), .5);
+  /* By day the sky's own light lies in front of the moon: it is pale and the blue shows through its dark seas. */
+  float day = 1.0 - uSunDir.w, da = a * mix(1.0, .6, day);
+  /* Near the horizon the moon is seen through a long path of air: Kasten-Young air mass over Rayleigh and haze. */
+  float eD = max(degrees(elevOf(clamp((uView.x - m.y) / (uView.x - uView.y), 0.0, 1.0))), 0.0);
+  float am = 1.0 / (sin(radians(eD)) + .50572 * pow(eD + 6.07995, -1.6364));
+  vec3 Tm = exp(-(vec3(.046, .108, .265) + .06) * am);
+  tint *= Tm / max(luma(exp(-(vec3(.046, .108, .265) + .06))), 1e-4);
+  return vec4(tint * I * mix(.62, .5, day), da);
+}
 /* skyOnly: the air alone (no stars, sun or far lights); col: everything drawn so far. darkK: how much darker the unlit
    side reads than the air (1 by day, when it cannot be seen). */
 vec3 moonsOver(vec3 col, vec3 skyOnly, vec2 p, float darkK, float bright, float haloK){
@@ -194,7 +278,8 @@ vec3 moonsOver(vec3 col, vec3 skyOnly, vec2 p, float darkK, float bright, float 
       float near = dist > m.z * .96 ? .07 * exp(-o * 2.4) * K.x : 0.0;
       col += tint * haloK * (near + (.08 + .05 * spread) * exp(-o * .85 / (1.0 + spread * .3)) * (dist > m.z ? 1.0 : 1.0 - K.x * .9)) * (.15 + .85 * K.y) * min(K.w, 1.6);
     }
-    vec4 t = moonTex(i, p);
+    bool real = lookOn() && uReady.z > .5 && uMoonP[i].z < .5;
+    vec4 t = real ? moonReal(i, p) : moonTex(i, p);
     if (t.a <= 0.0) continue;
     /* The world's shadow on the moon in an eclipse: a soft penumbra, then the umbra, which is never black but the deep
        copper of sunlight bent through the world's air. */
@@ -206,8 +291,10 @@ vec3 moonsOver(vec3 col, vec3 skyOnly, vec2 p, float darkK, float bright, float 
     /* A ball, not a coin: softer seas, a lit face that dims and cools toward its edge, and a dark side that catches
        a faint glow of light thrown back from the world. */
     float rr = clamp(dist / m.z, 0.0, 1.0), mu = sqrt(1.0 - rr * rr);
-    t.rgb = pow(t.rgb / t.a, vec3(.72)) * t.a * .78 * (.3 + .7 * pow(mu, .5)) * mix(vec3(.9, .95, 1.06), vec3(1.04, 1.0, .95), mu);
-    t.rgb += uMoonC[i] * t.a * mu * (1.0 - K.y) * .006 * (1.0 - K.z);
+    if (!real){
+      t.rgb = pow(t.rgb / t.a, vec3(.72)) * t.a * .78 * (.3 + .7 * pow(mu, .5)) * mix(vec3(.9, .95, 1.06), vec3(1.04, 1.0, .95), mu);
+      t.rgb += uMoonC[i] * t.a * mu * (1.0 - K.y) * .006 * (1.0 - K.z);
+    }
     if (K.z > 0.0){
       /* A blood moon is a ball of blood, not a red moon. Its face is wet and slowly churning, dark where it
          pools and crimson where it is thin, with one glossy highlight and an edge that trembles like a held drop. */
@@ -311,8 +398,11 @@ float rainLayer(vec2 p, float cell, float speed, float len, float wid, float sla
   if (hc > dens) return 0.0;
   float x0 = (col + .2 + .6 * h1(col + seed * 3.1)) * cell;
   float dx = abs(q.x - x0);
-  float w = 1.0 - smoothstep(wid * .5, wid * .5 + aa() * 1.2, dx);
-  if (w <= 0.0) return 0.0;
+  /* Realistic sky: a drop blurred by its own motion, a soft streak, longer and fainter. */
+  bool lk = lookOn();
+  float w = lk ? exp(-dx * dx / (wid * wid * .5 + .3)) * .45 : 1.0 - smoothstep(wid * .5, wid * .5 + aa() * 1.2, dx);
+  if (w <= .01) return 0.0;
+  if (lk) len *= 1.7;
   float per = len * (3.0 + 4.0 * h1(col * 2.1 + seed));
   float y = q.y - uT * speed - hc * 977.0;
   float ph = mod(y, per) / len;
@@ -341,6 +431,9 @@ float snowLayer(vec2 p, float cell, float speed, float size, float seed, float d
   if (h > dens) return 0.0;
   vec2 c = .25 + .5 * h22(id + seed * 1.7);
   float r = size * (.55 + .45 * h2(id + seed + 3.0));
+  /* Realistic sky: a flake drawn out a little by its fall and soft at its edge, the nearest the softest; far flakes
+     are faint, so a snowfall reads as depth rather than as static. */
+  if (lookOn()){ float d2 = length((f - c) * cell * vec2(1.0, .62)); return (1.0 - smoothstep(r * .1, r * (.8 + .45 * size) + aa(), d2)) * (.1 + .26 * size * size); }
   float d = length((f - c) * cell);
   return 1.0 - smoothstep(r * .45, r + aa() * .8, d);
 }
@@ -449,7 +542,8 @@ vec4 aurora(int i, vec2 p, vec2 sky, out vec3 pale){
     float ht = .16 + .13 * (.5 + .5 * gn(vec2(xs * 8.0 - uT * .04, sd * 4.0 + 1.0)));
     float up = exp(-max(above, 0.0) / (ht * .45));
     float r1 = gn(vec2(xs * 150.0 + uT * .3 * (1.0 + fk * .3), sd * 2.0 + .5)), r2 = gn(vec2(xs * 46.0 - uT * .1, sd * 5.0 + 2.0));
-    float rays = clamp(.55 + 1.0 * r1 + .55 * r2, 0.0, 1.7);
+    /* The realistic sky blurs the fine rays, as a camera's exposure does, so the curtain reads as light, not a barcode. */
+    float rays = uLook.x > .5 ? clamp(.6 + .6 * r1 + .55 * r2, 0.0, 1.6) : clamp(.55 + 1.0 * r1 + .55 * r2, 0.0, 1.7);
     float pch = smoothstep(-.35, .45, gn(vec2(xs * 3.1 + uT * .012, sd * 7.0 + 3.0)) + .12);
     float I = (edge * up * rays + under * (.5 + .3 * rays)) * pch * ends * (1.0 - fk * .28);
     vec3 c = mix(uAurC0[i], uAurC1[i], smoothstep(.06, .3, above));
@@ -499,6 +593,13 @@ vec4 airLayer(int i, vec2 p, float v){
     vec2 d = p - src;
     float ang = atan(d.x, d.y), dist = length(d);
     float r = pow(.5 + .5 * sin(ang * 24.0 + 2.2 * fbm(vec2(ang * 2.5, t * .04), 2)), 3.0);
+    /* The realistic sky's shafts are uneven, as light through dust and broken cloud is: a few broad, a few faint,
+       none ruled; the noise runs round a circle so there is no seam above the source. */
+    if (uLook.x > .5){
+      vec2 dir = d / max(dist, 1e-3);
+      float sh = fbm(dir * 2.6 + vec2(t * .012, 7.0), 3), fine = fbm(dir * 7.0 + vec2(3.0, t * .02), 2);
+      r = smoothstep(-.14, .24, sh) * (.65 + .7 * fine);
+    }
     a = r * exp(-dist / (H * 1.7)) * smoothstep(0.0, H * .12, dist) * .7;
   } else if (ty < 6.5){
     /* The void: the sky pulled toward the black sun in slow dark wisps. */

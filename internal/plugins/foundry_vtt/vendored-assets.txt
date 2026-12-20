@@ -9,7 +9,7 @@
 # tools/check-foundry-vendored.sh and TestVendoredManifestMatchesFiles fail
 # when a listed file no longer matches its hash.
 6c64168c1d07  static/js/cutscene_engine.js  cutscenes
-58a97f609643  static/js/widgets/gl_shared.js  sky
+4508e01e4f31  static/js/widgets/gl_shared.js  sky
 7daf8fe6d37d  static/js/widgets/shop_room.js  shop
 52b370c18113  static/js/widgets/shop_room_counter.js  shop
 c20c1dbc2311  static/js/widgets/shop_room_icons.js  shop
@@ -21,11 +21,12 @@ b6f7f2e14c95  static/js/widgets/shop_room_parts_places.js  shop
 118bc019657c  static/js/widgets/shop_room_parts_trades.js  shop
 070b648dc9c1  static/js/widgets/sky_2d.js  sky
 c5abd6cb9b37  static/js/widgets/sky_events.js  sky
-b55e6ed3d57e  static/js/widgets/sky_gl.js  sky
-f82fb0b6a42b  static/js/widgets/sky_looks.js  sky
+256fb9a7a4b1  static/js/widgets/sky_gl.js  sky
+d9002000ba60  static/js/widgets/sky_looks.js  sky
 2a530ca4278a  static/js/widgets/sky_moon.js  sky
-3205bfc041b7  static/js/widgets/sky_pane.js  sky
-57b3c575f03b  static/js/widgets/sky_shaders.js  sky
+8a0e060da01b  static/js/widgets/sky_pane.js  sky
+fbfc1aa5fb6f  static/js/widgets/sky_real.js  sky
+d351f481e729  static/js/widgets/sky_shaders.js  sky
 e906b18ebcb2  static/js/widgets/sky_world.js  sky
 a676d711de88  internal/plugins/crafting/static/js/crafting_lib.js  crafting
 46ebdacdcb22  internal/plugins/crafting/static/js/crafting_tray.js  crafting

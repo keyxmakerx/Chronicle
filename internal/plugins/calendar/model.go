@@ -196,6 +196,9 @@ type Calendar struct {
 	AnchorRealDate *time.Time `json:"anchor_real_date,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	// SkyLand is the painted land behind the sky pane for the viewer who
+	// asked: one of SkyLands. Worked out per request, never stored.
+	SkyLand string `json:"sky_land,omitempty"`
 
 	// EraLook is how the eras look behind the month (migration 024).
 	EraLook EraLook `json:"era_look"`

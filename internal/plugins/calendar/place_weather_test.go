@@ -72,6 +72,9 @@ type fakeDirectory struct {
 	regionOf map[string]ClimatePlace // page id -> its region
 	names    map[string]string       // every page, by id
 	open     map[string]bool         // pages a player may open
+	terrain  map[string]string       // each page's own terrain
+	// pages whose terrain field is kept from players
+	privateTerrain map[string]bool
 }
 
 func (d fakeDirectory) ClimatePlaces(context.Context, string) ([]ClimatePlace, error) {
@@ -90,6 +93,12 @@ func (d fakeDirectory) Viewable(_ context.Context, _ string, ids []string, v per
 		out[id] = v.SkipsPerUserRules() || d.open[id]
 	}
 	return out
+}
+func (d fakeDirectory) TerrainOf(_ context.Context, _ string, id string, director bool) string {
+	if d.privateTerrain[id] && !director {
+		return ""
+	}
+	return d.terrain[id]
 }
 func (d fakeDirectory) PlaceName(_ context.Context, _ string, id string) (string, bool) {
 	n, ok := d.names[id]

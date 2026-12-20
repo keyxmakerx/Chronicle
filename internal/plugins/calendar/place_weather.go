@@ -40,6 +40,10 @@ type PlaceDirectory interface {
 	Viewable(ctx context.Context, campaignID string, ids []string, v permissions.Viewer) map[string]bool
 	// PlaceName is a page's name when it is a live page of the campaign.
 	PlaceName(ctx context.Context, campaignID, entityID string) (string, bool)
+	// TerrainOf is the terrain the page holds itself, "" for none; it is
+	// never taken from a parent. A terrain field kept from players counts
+	// only when director is set.
+	TerrainOf(ctx context.Context, campaignID, entityID string, director bool) string
 }
 
 // ClimatePlace is a page with a climate of its own.
@@ -643,13 +647,7 @@ func (s *calendarService) PartyNow(ctx context.Context, calendarID, campaignID s
 	if err != nil {
 		return nil, fmt.Errorf("list party marks: %w", err)
 	}
-	var cur *PartyMark
-	for i := range marks {
-		m := marks[i]
-		if dayOnOrBefore(m.Year, m.Month, m.Day, cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay) {
-			cur = &m
-		}
-	}
+	cur := markInForce(marks, cal)
 	if cur == nil {
 		return out, nil
 	}
@@ -682,6 +680,71 @@ func (s *calendarService) PartyNow(ctx context.Context, calendarID, campaignID s
 		out.RegionName = region.Name
 	}
 	return out, nil
+}
+
+// markInForce is the latest party mark on or before cal's today, nil before
+// the first. A mark after today is the Director's plan, never in force.
+func markInForce(marks []PartyMark, cal *Calendar) *PartyMark {
+	var cur *PartyMark
+	for i := range marks {
+		m := marks[i]
+		if dayOnOrBefore(m.Year, m.Month, m.Day, cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay) {
+			cur = &m
+		}
+	}
+	return cur
+}
+
+// skyLand is the painted land behind the sky pane for v: the terrain of the
+// party's place, else of its region, else the land the climate in force gives,
+// else the mountains the pane has always shown. It never fails and never
+// carries a name: a terrain on a page v may not open is not used for v, so
+// the land cannot hint at a page they cannot see. Only marks up to today
+// count, as in PartyNow.
+func (s *calendarService) skyLand(ctx context.Context, cal *Calendar, v permissions.Viewer) string {
+	climate := s.worldClimate(ctx, cal.ID).ID
+	if !s.placesOn() {
+		return landForClimate(climate)
+	}
+	marks, err := s.placeRepo.ListPartyMarks(ctx, cal.ID)
+	if err != nil {
+		slog.Warn("calendar: sky land falls back to the world climate", slog.String("calendar_id", cal.ID), slog.Any("error", err))
+		return landForClimate(climate)
+	}
+	cur := markInForce(marks, cal)
+	if cur == nil || cur.PlaceID == "" {
+		return landForClimate(climate)
+	}
+	region, err := s.places.RegionOf(ctx, cal.CampaignID, cur.PlaceID)
+	if err != nil {
+		slog.Warn("calendar: sky land falls back to the world climate", slog.String("calendar_id", cal.ID), slog.Any("error", err))
+		return landForClimate(climate)
+	}
+	ids := []string{cur.PlaceID}
+	// The region's climate picks the land even for a viewer who cannot open
+	// the region's page: the party's weather already comes from that climate
+	// for every viewer, so the land tells them nothing the sky does not.
+	if region != nil && validClimate(region.Climate) {
+		climate = region.Climate
+		ids = append(ids, region.ID)
+	}
+	seeable := map[string]bool{}
+	if v.SkipsPerUserRules() {
+		for _, id := range ids {
+			seeable[id] = true
+		}
+	} else {
+		seeable = s.places.Viewable(ctx, cal.CampaignID, ids, v)
+	}
+	for _, id := range ids {
+		if !seeable[id] {
+			continue
+		}
+		if t := s.places.TerrainOf(ctx, cal.CampaignID, id, v.SkipsPerUserRules()); validSkyLand(t) {
+			return t
+		}
+	}
+	return landForClimate(climate)
 }
 
 // forecastRegion is the region the party is in today, "" for the world.

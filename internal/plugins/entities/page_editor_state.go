@@ -88,6 +88,8 @@ func exampleFieldValue(f FieldDefinition) string {
 		return "14 Frost, 1492"
 	case FieldTypeClimate:
 		return "Cold coast"
+	case FieldTypeTerrain:
+		return "Forest"
 	}
 	return "Example"
 }

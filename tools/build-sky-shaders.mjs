@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // build-sky-shaders.mjs regenerates static/js/widgets/sky_shaders.js from the
-// readable GLSL in static/js/widgets/sky_shaders/. The page loads the .js
+// readable GLSL in static/js/widgets/sky_shaders/ (common.glsl, painted.glsl
+// and real.glsl, which painted.glsl includes). The page loads the .js
 // (Chronicle has no JS build step, and the Foundry module vendors it
 // unchanged), so the generated file stays committed.
 //
@@ -21,7 +22,8 @@ const HEADER = `/*
  * moons, firmer colour), with the storms, sun and blood moon signed on
  * #929 (a photographic sun, real-looking lightning, moonlit storm cloud, a
  * blood moon made of blood). "common" holds the uniforms and shared helpers,
- * "painted" the sky itself; sky_gl.js joins them into one fragment shader.
+ * "painted" the sky itself, with real.glsl (the realistic sky) joined in;
+ * sky_gl.js joins common and painted into one fragment shader.
  */
 `;
 
@@ -29,10 +31,13 @@ const HEADER = `/*
 const lit = (s) => JSON.stringify(s).replace(/[^\x00-\x7f]/g, (c) =>
   '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const glsl = (n) => readFileSync(path.join(dir, 'sky_shaders', n + '.glsl'), 'utf8');
+// painted.glsl names where real.glsl (the realistic sky's own drawing) goes with
+// one //@include line, since it needs the helpers above that line and is read by main().
+const painted = glsl('painted').replace('//@include real', () => glsl('real'));
 
 const built = HEADER + 'window.SkyShaders = {\n' +
   '  common: ' + lit(glsl('common')) + ',\n' +
-  '  painted: ' + lit(glsl('painted')) + '\n};\n';
+  '  painted: ' + lit(painted) + '\n};\n';
 
 if (process.argv.includes('--check')) {
   if (readFileSync(out, 'utf8') !== built) {

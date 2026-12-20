@@ -115,3 +115,43 @@ func continuityWords(v float64) string {
 }
 
 const continuityWordsJS = "c < 0.25 ? 'Changes daily' : c < 0.5 ? 'Changeable' : c < 0.75 ? 'Some spells' : 'Long spells'"
+
+// SkyLands are the six painted lands behind the sky pane, which is also the
+// set of terrains a place page can take. The ids are the sky pane's own and
+// the entities plugin's terrain choices; a test in internal/app pins them.
+var SkyLands = []string{"mountains", "coast", "desert", "forest", "city", "swamp"}
+
+// defaultSkyLand is today's look, kept for an unknown or missing climate.
+const defaultSkyLand = "mountains"
+
+// skyLandOfClimate is the one place a climate becomes a land. A climate has
+// weather, not scenery, so each is the closest of the six: duskmarch (a
+// shadowed borderland of drifting lights) reads as forest and blightlands
+// (poisoned ground under a yellow sky) as swamp, because the sky pane has no
+// land for either and those two are the nearest in mood.
+var skyLandOfClimate = map[string]string{
+	"cold-coast": "coast", "mediterranean": "coast", "storm-isles": "coast",
+	"desert": "desert", "savanna": "desert", "steppe": "desert", "ashlands": "desert",
+	"bayou": "swamp", "gloomfen": "swamp", "rainforest": "swamp", "blightlands": "swamp",
+	"highland": "mountains", "tundra": "mountains", "frostfell": "mountains",
+	"temperate": "forest", "taiga": "forest", "fey-wilds": "forest", "leylands": "forest",
+	"tropical": "forest", "duskmarch": "forest",
+}
+
+// landForClimate is the land a climate id gives, mountains when unknown.
+func landForClimate(id string) string {
+	if l, ok := skyLandOfClimate[id]; ok {
+		return l
+	}
+	return defaultSkyLand
+}
+
+// validSkyLand reports whether id is one of SkyLands.
+func validSkyLand(id string) bool {
+	for _, l := range SkyLands {
+		if l == id {
+			return true
+		}
+	}
+	return false
+}

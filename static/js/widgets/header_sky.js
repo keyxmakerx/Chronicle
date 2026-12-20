@@ -108,6 +108,41 @@
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.S.paint(this.ctx, this, st, this.dpr, 0, !!this.looping);
     this.pace = this.rm ? 0 : this.S.pace(st);
+    if (window.SkyReal && window.SkyReal.active() && (!this.shadeAt || t - this.shadeAt > 10)) { this.shadeAt = t; this.shadeWords(); }
+    else if (this.shadeAt && !(window.SkyReal && window.SkyReal.active())) { this.shadeAt = 0; this.unshade(); }
+  };
+
+  // shadeWords: the realistic sky puts busier land under the header's words. Behind each word that the sky under it
+  // would make hard to read (too close to the words' own lightness, or too busy), a soft shade is laid; elsewhere
+  // nothing. Read from the canvas every few seconds, never every frame.
+  var SHADE_CSS = '.sky-shade{position:relative;isolation:isolate}' +
+    '.sky-shade::before{content:"";position:absolute;inset:-6px -12px;z-index:-1;pointer-events:none;border-radius:999px;' +
+    'background:radial-gradient(closest-side,rgba(8,10,16,.62),rgba(8,10,16,.34) 60%,rgba(8,10,16,0));}' +
+    '.sky-shade-l::before{background:radial-gradient(closest-side,rgba(240,242,246,.55),rgba(240,242,246,.3) 60%,rgba(240,242,246,0));}';
+  // unshade: the basic sky took over, so the shades come off.
+  Sky.prototype.unshade = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.sky-shade'), function (w) { w.classList.remove('sky-shade', 'sky-shade-l'); });
+  };
+  Sky.prototype.shadeWords = function () {
+    var bar = document.getElementById('app-topbar'); if (!bar || !this.ctx) return;
+    if (!document.getElementById('sky-shade-css')) { var st = document.createElement('style'); st.id = 'sky-shade-css'; st.textContent = SHADE_CSS; document.head.appendChild(st); }
+    var cr = this.canvas.getBoundingClientRect(), sx = this.canvas.width / Math.max(1, cr.width), sy = this.canvas.height / Math.max(1, cr.height), self = this;
+    var words = bar.querySelectorAll('.tb-left a, .tb-left button, .tb-left span, nav a, header > div > a, header > div > button, header button, header a');
+    Array.prototype.forEach.call(words, function (w) {
+      if ((!w.textContent || !w.textContent.trim()) && !w.querySelector('i, svg, img')) return;
+      if (w.parentElement && w.parentElement.closest('.sky-shade')) return;
+      var r = w.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return;
+      var x = Math.max(0, Math.floor((r.left - cr.left) * sx)), y = Math.max(0, Math.floor((r.top - cr.top) * sy));
+      var ww = Math.min(self.canvas.width - x, Math.ceil(r.width * sx)), hh = Math.min(self.canvas.height - y, Math.ceil(r.height * sy));
+      if (ww < 2 || hh < 2) return;
+      var d; try { d = self.ctx.getImageData(x, y, ww, hh).data; } catch (e) { return; }
+      var n = 0, sum = 0, sum2 = 0;
+      for (var i = 0; i < d.length; i += 16) { var L = (.2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]) / 255; sum += L; sum2 += L * L; n++; }
+      var mean = sum / n, sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
+      var c = getComputedStyle(w).color.match(/\d+(\.\d+)?/g) || [255, 255, 255], wl = (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255;
+      var need = Math.abs(wl - mean) < .45 || sd > .12;
+      w.classList.toggle('sky-shade', need); w.classList.toggle('sky-shade-l', need && wl < .5);
+    });
   };
 
   Sky.prototype.tick = function () {

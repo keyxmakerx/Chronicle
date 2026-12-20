@@ -57,7 +57,7 @@
          restored even if an upload throws: the context is shared with the craft stage. */
       function raw(up){ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); try { up(); } finally { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); } }
       C.onLost(function(){ S.lost = true; });
-      C.onRestore(function(){ S.lost = false; build(); S.onRestore && S.onRestore(); });
+      C.onRestore(function(){ S.lost = false; if (window.SkyReal) window.SkyReal.reset(); build(); S.onRestore && S.onRestore(); });
 
       /* Moon sprites share one texture, a slot each. Sizes are rounded up to steps of 8 device pixels, so a sky that is
          growing reuses a few prepared sizes instead of preparing one per frame. */
@@ -89,7 +89,7 @@
       S.landUpload = function(key, data, w){
         if (S.landKey === key) return;
         gl.bindTexture(gl.TEXTURE_2D, S.land);
-        raw(function(){ gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, 2, 0, gl.RGBA, gl.FLOAT, data); });
+        raw(function(){ gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, data.length / (w * 4), 0, gl.RGBA, gl.FLOAT, data); });
         S.landKey = key;
       };
 
@@ -117,6 +117,7 @@
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, S.fx); setU(gl, S.P, 'uFx', 1);
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, S.land); setU(gl, S.P, 'uLand', 2);
         gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, S.near); setU(gl, S.P, 'uNear', 3);
+        if (window.SkyReal) window.SkyReal.bind(gl, S.P, setU);
         for (var k in uni) setU(gl, S.P, k, uni[k]);
         gl.disable(gl.BLEND);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -172,10 +173,14 @@
 
   /* Where the land's ridges stand, for effects that sit on them: ridge i's top at x (the wood's tree crowns included
      unless ground is asked for). */
-  window.SkyFX.ridgeAt = function(i, x, W, H, ground){ return LAND.base(i, x, W, H) - (i === 2 && !ground ? LAND.trees(x, W, H) : 0); };
+  window.SkyFX.ridgeAt = function(i, x, W, H, ground){
+    var r = window.SkyReal && window.SkyReal.ridgeAt(i, x, W, H, ground); if (r != null) return r;
+    return LAND.base(i, x, W, H) - (i === 2 && !ground ? LAND.trees(x, W, H) : 0);
+  };
   /* The tips of the near wood's tree crowns that stand clear of the foreground, left to right, worked out once per size. */
   var CROWNS = [];
   window.SkyFX.crowns = function(W, H){
+    var rc = window.SkyReal && window.SkyReal.crowns(W, H); if (rc) return rc;
     var key = W.toFixed(1) + 'x' + H.toFixed(1);
     for (var c = 0; c < CROWNS.length; c++) if (CROWNS[c].key === key) return CROWNS[c].pts;
     var pts = [], top = function(x){ return LAND.base(2, x, W, H) - LAND.trees(x, W, H); };
@@ -561,6 +566,8 @@
     U.uRim = PAL.mixLin(P.rim, [.36, .44, .66], ml * .6);
     U.uHill0 = P.h0; U.uHill1 = P.h1; U.uHill2 = P.h2; U.uHill3 = P.h3;
     U.uPal = [.55 * (1 - wx.cloud * .7), smooth01(-8, -1, alt) * (1 - smooth01(4, 10, alt)) * (1 - wx.cloud), st.dark, ml];
+    /* sky_real.js, when loaded, adds the realistic sky's uniforms and the land from pictures. */
+    U._land = window.SkyReal ? window.SkyReal.uniforms(st, U, dpr, S.gl) : null;
     return U;
   }
 
@@ -571,7 +578,8 @@
     function touch(){ P.listeners.forEach(function(fn){ try { fn(); } catch (e) { /* a gone sky */ } }); }
     /* The page has one slow-device verdict (gl_shared.js): a bench that found the device slow turns the skies basic too. */
     GS.onSlow(function(){ P.slow = true; touch(); });
-    P.get = function(){
+    if (window.SkyReal) window.SkyReal.onChange(touch);
+    function pick(){
       if (P.err || P.slow) return null;
       if (!P.S){
         if (!window.WebGL2RenderingContext || !window.SkyShaders){ P.err = 'no-webgl2'; return null; }
@@ -583,6 +591,12 @@
         return null;
       }
       return P.S.lost || !P.S.warm ? null : P.S;
+    }
+    /* The basic 2D sky keeps its own projection once the painted sky can't run. */
+    P.get = function(){
+      var S = pick();
+      if (window.SkyReal && (P.err || P.slow)) window.SkyReal.painted(false);
+      return S;
     };
     /* Until the painter is ready the sky is drawn in 2D, so the first frame never waits on a compile. */
     P.wait = function(){
@@ -626,6 +640,7 @@
      available, so the caller draws the basic sky instead. */
   function paint(ctx, hold, st, dpr, oy, moving){
     var S = PAINTER.get(); if (!S) return false;
+    if (window.SkyReal) window.SkyReal.adapt(st);
     var U = uniforms(st, S, dpr);
     var drew = FX.draw(hold, st, dpr);
     if (drew) S.fxUpload(hold.fx);
@@ -633,7 +648,7 @@
     var near = window.SkyFX.near(hold, st, dpr);
     if (near) S.nearUpload(hold.nearCv);
     U.uNearOn = near ? 1 : 0;
-    var land = LAND.get(st.W, st.H, dpr);
+    var land = U._land || LAND.get(st.W, st.H, dpr);
     S.landUpload(land.key, land.data, land.w);
     /* Only the painting is timed: preparing a moon's sprite is the same work the basic sky does. */
     var t0 = performance.now();
