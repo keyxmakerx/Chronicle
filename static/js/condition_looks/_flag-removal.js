@@ -1,5 +1,5 @@
 // Copied unchanged from the Chronicle Sync Foundry module (scripts/_flag-removal.mjs), only the
-// import paths ending in .js; change it there and copy it again.
+// import paths ending in .js; change it there and copy it again (tools/copy-foundry-looks.sh).
 /**
  * The update keys that remove flags. Foundry 14 replaced the `-=key: null`
  * form with a ForcedDeletion operator, warns on every use of the old one,

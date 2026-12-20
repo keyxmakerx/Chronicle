@@ -5,12 +5,15 @@
 // campaign offers is shown, and a pick the Director stopped offering is
 // kept and said so.
 //
-// The stage shows the chosen ability with a caption and the style's swatch
-// on the target: the effects themselves are drawn by the Foundry module,
-// not here. stage_effects.js mounts this above the condition looks and
-// shares the page's token_effects picks, so both save as one field.
+// The stage plays the chosen ability's look from the hero to the other
+// token, drawn by the Foundry module's own code (stage_play.js), with a
+// caption and a replay icon. Where it can't be drawn (motion turned down, no
+// WebGL2) the style's swatch stands on the target instead. stage_effects.js
+// mounts this above the condition looks and shares the page's token_effects
+// picks, so both save as one field.
 
 import { STYLES, LOOKS, EVERY, STYLE_KEY, SHAPE_KEY, styleOf, shapeName, stylesFor, shapesFor, shapesOf, styleFor, shapeFor, campaignStyle, offered, doesOf } from './hero_styles.js';
+import { player as stagePlayer, can as canPlay, playable } from './stage_play.js';
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -55,7 +58,7 @@ const sw = (slug, cls) => '<span class="hsw' + (cls ? ' ' + cls : '') + '" style
 export function mount(host, ctx) {
   const abs = ctx.abilities;
   const picks = ctx.picks;
-  let cur = abs[0] ? abs[0].key : '', open = '', onOutside = null, fx = null, cap = null, note = null;
+  let cur = abs[0] ? abs[0].key : '', open = '', onOutside = null, fx = null, cap = null, note = null, again = null, pl = null;
 
   const camp = () => ctx.campaign() || {};
   const own = (key, k) => (picks[key] && picks[key][k]) || '';
@@ -129,8 +132,23 @@ export function mount(host, ctx) {
     caption();
   }
 
-  // The stage: the chosen ability's line, and its style's swatch on the
-  // target where Foundry would draw the effect.
+  const STILL_NOTE = 'Foundry plays the effect at the table; here you see its style.';
+  const LIVE_NOTE = 'As Foundry plays it at the table.';
+
+  // The swatch stands where the foe is, as a condition's look draws over it.
+  function still(ab) {
+    const r = ctx.foe.getBoundingClientRect(), sc = ctx.scene.getBoundingClientRect(), s = r.width * 1.1;
+    ctx.foe.classList.add('is-fx');
+    Object.assign(fx.style, { left: (r.left - sc.left + r.width / 2 - s / 2) + 'px', top: (r.top - sc.top + r.height / 2 - s / 2) + 'px', width: s + 'px', height: s + 'px' });
+    fx.innerHTML = sw(styleFor(camp(), picks, ab.key, true), 'is-stage');
+    fx.hidden = false;
+    note.textContent = STILL_NOTE;
+    note.classList.remove('is-live');
+    again.hidden = true;
+  }
+
+  // The stage: the chosen ability's line, and its look played from the hero
+  // to the foe, or its style's swatch where it can't be played.
   function play() {
     const ab = abilityOf(cur);
     if (!ab || !ctx.scene || !ctx.foe) { stop(); return; }
@@ -144,16 +162,30 @@ export function mount(host, ctx) {
       cap.setAttribute('aria-live', 'polite');
       note = document.createElement('p');
       note.className = 'hs-sty-note';
-      note.textContent = 'Foundry plays the effect at the table; here you see its style.';
-      ctx.scene.appendChild(fx); ctx.scene.appendChild(cap); ctx.scene.appendChild(note);
+      note.textContent = STILL_NOTE;
+      again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'hs-ic hs-sty-again';
+      again.setAttribute('aria-label', 'Play it again');
+      again.title = 'Play it again';
+      again.innerHTML = '<i class="fa-solid fa-rotate-right" aria-hidden="true"></i>';
+      again.hidden = true;
+      again.addEventListener('click', () => play());
+      ctx.scene.appendChild(fx); ctx.scene.appendChild(cap); ctx.scene.appendChild(note); ctx.scene.appendChild(again);
     }
-    // The swatch stands where the foe is, as a condition's look draws over it.
-    const r = ctx.foe.getBoundingClientRect(), sc = ctx.scene.getBoundingClientRect(), s = r.width * 1.1;
-    ctx.foe.classList.add('is-fx');
-    Object.assign(fx.style, { left: (r.left - sc.left + r.width / 2 - s / 2) + 'px', top: (r.top - sc.top + r.height / 2 - s / 2) + 'px', width: s + 'px', height: s + 'px' });
-    const style = styleFor(camp(), picks, ab.key, true);
-    fx.innerHTML = sw(style, 'is-stage');
     caption();
+    const hero = ctx.scene.querySelector('.hs-token');
+    if (!hero || !canPlay() || !playable(ab.look)) { if (pl) pl.stop(); still(ab); return; }
+    ctx.foe.classList.remove('is-fx');
+    fx.hidden = true;
+    note.textContent = LIVE_NOTE;
+    note.classList.add('is-live');
+    again.hidden = false;
+    pl = pl || stagePlayer(ctx.scene);
+    const shown = fx;
+    pl.play({ look: ab.look, style: styleFor(camp(), picks, ab.key, true), shape: shapeFor(camp(), picks, ab.key, ab.look, true), from: hero, to: ctx.foe }).then((ok) => {
+      if (!ok && fx === shown && abilityOf(cur) === ab) still(ab);
+    });
   }
   function caption() {
     const ab = abilityOf(cur);
@@ -163,7 +195,8 @@ export function mount(host, ctx) {
     if (s) s.style.setProperty('--i', styleOf(styleFor(camp(), picks, ab.key, true)).i);
   }
   function stop() {
-    if (fx) { fx.remove(); cap.remove(); note.remove(); fx = cap = note = null; if (ctx.foe) ctx.foe.classList.remove('is-fx'); }
+    if (pl) { pl.free(); pl = null; }
+    if (fx) { fx.remove(); cap.remove(); note.remove(); again.remove(); fx = cap = note = again = null; if (ctx.foe) ctx.foe.classList.remove('is-fx'); }
   }
 
   function closeFold(focus) {

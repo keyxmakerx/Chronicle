@@ -3,8 +3,9 @@
 One engine for everything in Chronicle that glows, burns, falls or strikes:
 cut scene layers, spell and ability effects on tokens, crit effects, item
 looks, the shop shelf, and a finish over pictures other code already draws.
-Cut scenes are the first feature on it (`cutscene_fx.js`); the rest of the
-app does not load it yet. The build order, and
+Cut scenes are the first feature on it (`cutscene_fx.js`); the Hero stage's
+Effects tab also loads it, to play the Foundry module's ability looks
+(`static/js/condition_looks/stage_play.js`). The build order, and
 which thread is doing what, is in the engine's tracking issue (#3064).
 
 ## Purpose
