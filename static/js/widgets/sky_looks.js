@@ -423,7 +423,7 @@
       if (E.rainTint) R.rainTint = [hx(E.rainTint[0], tint), E.rainTint[1] * Math.min(1, k)];
       if (E.slant) R.slant = Math.max(R.slant, E.slant * w); if (E.heavy) R.heavy = Math.max(R.heavy, E.heavy * w);
       if (E.aurora){ var A = E.aurora; R.aurora.push({c0:hx(A.c0, tint), c1:hx(A.c1, tint), k:A.k * k, alt:A.alt, span:A.span, az:0}); }
-      (E.air || []).forEach(function(a){ R.air.push(Object.assign({}, a, {c:hx(a.c, tint), k:a.k * k})); });
+      (E.air || []).forEach(function(a){ R.air.push(Object.assign({}, a, {c:hx(a.c, tint), k:a.k * k, fx:id})); });
       /* pi: the set's place in its own effect, which seeds its particles, so they keep their places while a change of
          weather lays another weather's sets before them. */
       (E.parts || []).forEach(function(p, j){ R.parts.push(Object.assign({}, p, {c:hx(p.c, tint), c2:hx(p.c2, tint), n:p.n * Math.min(1.25, .35 + .65 * k), a:p.a * Math.min(1, .55 + .45 * k), rb:tint ? 0 : p.rb, fx:id, pi:j})); });

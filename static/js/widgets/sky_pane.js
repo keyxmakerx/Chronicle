@@ -274,7 +274,7 @@
       sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue, sunStyle: sunStyle, blackSun: blackK,
       cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon,
       moons: moons, cam: cam, sidereal: SW.mod((sun.H + sun.lon) / SW.D2R, 360),
-      landSeed: model.landSeed, overlay: overlay, fxItems: [],
+      landSeed: model.landSeed, land: cal.sky_land, overlay: overlay, fxItems: [], eve: eve,
       weatherLabel: weatherSpec.label || 'Clear skies',
       // How fast the sky is moving: below 1 while it comes to rest, when lightning fades rather than freezing mid-flash.
       motion: window.MotionRest ? window.MotionRest.speed() : 1

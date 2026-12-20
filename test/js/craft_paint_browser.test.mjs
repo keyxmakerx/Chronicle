@@ -19,8 +19,8 @@ import { dirname, join } from 'node:path';
 import { pw, chromePath, skip } from './_browser_env.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SCRIPTS = ['sky_world', 'sky_looks', 'sky_moon', 'sky_events', 'sky_2d', 'sky_shaders', 'gl_shared', 'sky_gl', 'sky_pane', 'craft_paint', 'craft_paint_forge', 'craft_paint_stage'];
-const TYPES = { '.css': 'text/css', '.js': 'application/javascript' };
+const SCRIPTS = ['sky_world', 'sky_looks', 'sky_moon', 'sky_events', 'sky_2d', 'sky_shaders', 'gl_shared', 'sky_real', 'sky_gl', 'sky_pane', 'craft_paint', 'craft_paint_forge', 'craft_paint_stage'];
+const TYPES = { '.css': 'text/css', '.js': 'application/javascript', '.webp': 'image/webp', '.json': 'application/json' };
 
 function html(mounts, htmlAttrs) {
   return `<!doctype html><html ${htmlAttrs}><head><meta charset="utf-8"><link rel="stylesheet" href="/static/css/app.css">
