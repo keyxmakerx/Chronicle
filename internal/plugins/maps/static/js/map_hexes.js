@@ -1627,8 +1627,11 @@
     // soon runs fn in a later task. A message, unlike repeated setTimeout(0),
     // is not held back by the browser's 4 ms floor, so a chain of short slices
     // keeps its pace while still letting input and drawing in between.
+    // The channel is closed on destroy: an open port with a handler is never
+    // collected, and it would keep this whole layer and its map alive.
     var soonQ = [], soonCh = null;
     function soon(fn) {
+      if (destroyed) return;
       if (!soonCh) {
         soonCh = new MessageChannel();
         soonCh.port1.onmessage = function () { var f = soonQ.shift(); if (f) f(); };
@@ -3895,6 +3898,8 @@
         if (artRaf) cancelAnimationFrame(artRaf);
         jobs.clear(); building = {}; thumbs = {};
         cancelPass();
+        soonQ.length = 0;
+        if (soonCh) { soonCh.port1.onmessage = null; soonCh.port1.close(); soonCh.port2.close(); soonCh = null; }
         tiles.clear(); models.clear();
         revealTimers.forEach(clearTimeout);
         stopWalk();
