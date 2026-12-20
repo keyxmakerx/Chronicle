@@ -83,11 +83,14 @@ vec4 deckUnder(vec2 p, float v, float cov){
   if (e <= .003) return vec4(0);
   float az = azOf(p.x) + uCam.x;
   float d = distTo(e, 1.1);
-  vec2 w = vec2(sin(az), cos(az)) * d + vec2(1.0, .3) * uT * (.004 + .02 * uWx.w);
-  /* The footprint of one pixel on the layer, across (azimuth) and down (distance), given as gradients: toward the
-     horizon a pixel covers kilometres of deck in depth, and a lookup sized by distance alone left a fine popcorn. */
+  /* The deck is laid across by azimuth and down by distance, not as a flat sheet round the viewer: across the pane's
+     wide view a flat sheet bends every lump into bowl-shaped arcs. */
+  const float AZK = 5.0;
+  vec2 w = vec2(az * AZK, d) + vec2(1.0, .3) * uT * (.004 + .02 * uWx.w);
+  /* The footprint of one pixel on the layer, across and down, given as gradients: toward the horizon a pixel covers
+     kilometres of deck in depth, and a lookup sized by distance alone left a fine popcorn. */
   float e2 = elevOf(v + 1.0 / ((uView.x - uView.y) * uDpr)), dd = abs(distTo(e2, 1.1) - d) + .002;
-  vec2 gx = vec2(cos(az), -sin(az)) * d * 4.71238898 / (uSize.x * uDpr), gy = vec2(sin(az), cos(az)) * dd;
+  vec2 gx = vec2(AZK * 4.71238898 / (uSize.x * uDpr), 0.0), gy = vec2(0.0, dd);
   mat2 RT = mat2(.8, -.6, .6, .8);
   vec4 A = textureGrad(uDeckTex, w / 3.4, gx / 1.7, gy / 1.7), B = textureGrad(uDeckTex, RT * w / 2.1 + .37, RT * gx / .75, RT * gy / .75);
   float m = mix(A.r, B.g, .45);

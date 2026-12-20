@@ -779,7 +779,12 @@ void main(){
   col = max(mix(vec3(luma(col)), col, 1.0 + mix(.18, -.12, dark)), 0.0);
   /* Under a bleeding sky the land takes its red light too. */
   if (uEv.x > 0.0) col *= mix(vec3(1.0), vec3(1.3, .6, .6), clamp(uEv.x, 0.0, 1.0) * .7 * smoothstep(uView.x - .06 * H, uView.x + .04 * H, p.y));
-  if (LK){ fragColor = finishS(toSrgb(gradeLook(col) + (1.0 - exp(-gEmis * 1.6))), 1.0, uGrade.x * 1.2); return; }
+  if (LK){
+    /* A coloured weather (dust, spores, an acid sky) keeps its colour through the grade, which would grey it. */
+    vec3 g = gradeLook(col);
+    g = mix(g, vec3(luma(g)) * uWxHue.rgb, uWxHue.a);
+    fragColor = finishS(toSrgb(g + (1.0 - exp(-gEmis * 1.6))), 1.0, uGrade.x * 1.2); return;
+  }
   col = pow(col, vec3(1.08)) * 1.06;
   fragColor = finish(col, 1.0, uGrade.x);
 }

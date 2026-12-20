@@ -333,13 +333,14 @@
     st.magic = k;
     if (!lk) return;
     lk.shapes.forEach(function (q) { if (q.s === 'rift') k.rift = Math.max(k.rift, q.k / .95); if (q.s === 'eruption') k.volcano = Math.max(k.volcano, q.k); });
-    lk.air.forEach(function (a) { if (a.fx === 'divine' && a.t === 'rays') k.divine = Math.max(k.divine, a.k / .7); });
+
     lk.parts.forEach(function (p) { if (p.fx === 'witchfire') k.witchfire = Math.max(k.witchfire, p.a); if (p.fx === 'firestorm') k.firestorm = Math.max(k.firestorm, p.a); });
-    /* Holy light needs broken cloud for its rays to fall through. */
-    if (k.divine > 0) st.wx = Object.assign({}, st.wx, { cloud: Math.max(st.wx.cloud, .62 * Math.min(k.divine, 1)) });
+    /* The picture clouds are solid where the drawn ones were thin: a black sun and a rainbow need open sky to be seen. */
+    var open = (lk.sun && lk.sun['void'] > 0) || lk.shapes.some(function (q) { return q.s === 'rainbow'; });
+    if (open) st.wx = Object.assign({}, st.wx, { cloud: Math.min(st.wx.cloud, .15) });
     var o = Object.assign({}, lk);
     o.parts = lk.parts.filter(function (p) { return !(OWN[p.fx] && p.fx !== 'volcano'); });
-    o.air = lk.air.filter(function (a) { return !(a.fx === 'rift' || a.fx === 'divine' || (a.fx === 'firestorm' && a.t === 'plume')); });
+    o.air = lk.air.filter(function (a) { return !(a.fx === 'firestorm' && a.t === 'plume'); });
     o.shapes = lk.shapes.filter(function (q) { return q.s !== 'rift' && q.s !== 'eruption'; });
     st.look = o;
     st.fxItems = (st.fxItems || []).filter(function (f) { return !(f.shape === 'doorway' || f.shape === 'eruption' || (f.shape === 'glow' && f.seed === 9)); });
@@ -431,15 +432,15 @@
     function yOf(e) { return hor - Math.pow(Math.max(e, 0) / (Math.PI / 2), GAM_REAL) * (hor - top); }
     function elevAt(h, d) { return Math.atan((h - d * d / (2 * 6371)) / d); }
     for (var k = 0; k < 9; k++) {
-      /* Under a deck only the far rows show, as lower cloud against the horizon's light. */
-      if (cov > .62 && k > 1) break;
+      /* Under a broken deck only the far rows show, as lower cloud against the horizon's light; a full deck hides them. */
+      if (cov > .62 && (k > 1 || cov > .85)) break;
       /* Light cover keeps the sky open: every other row, so far rows read as a band and overhead stays clear. */
       if (cov < .5 && (k % 2 === 1 || k > 6)) continue;
       var near = k / 8, d = 40 / Math.pow(1.7, k), pic = cov > .62 ? 0 : k % 2;
       if (storm && k < 2) pic = 3;
       var hb = (cov > .62 ? .7 : 1.5) * (1 + .12 * Math.sin(k * 2.3 + seedL * 6)), hc = pic > 2.5 ? 7 : pic > 1.5 ? 1.4 : 1.9 + .7 * near;
       var yb = yOf(elevAt(hb, d)), yt = yOf(elevAt(hb + hc, d)), hp = (yb - yt) / .8;
-      SA.push(yb - .8 * hp, hp, d, pic); SB.push(cov * (.88 - .4 * near) * (.55 + .45 * smooth01(.3, .62, cov)) * (1 - .45 * near * (1 - smooth01(.4, .62, cov))), 1 + .45 * near * near, near * near, k * .37 + seedL * .13); ns++;
+      SA.push(yb - .8 * hp, hp, d, pic); SB.push(cov * (.88 - .4 * near) * (.78 + .22 * smooth01(.3, .62, cov)) * (1 - .35 * near * (1 - smooth01(.4, .62, cov))), 1 + .45 * near * near, near * near, k * .37 + seedL * .13); ns++;
     }
     while (SA.length < 36) { SA.push(0, 0, 1, 0); SB.push(0, 0, 0, 0); }
     U.uStripA = SA; U.uStripB = SB; U.uStripN = ns;
@@ -450,6 +451,16 @@
        the afterglow read warm even in the grim grade. */
     var gold = smooth01(-10, -1, altSky) * (1 - smooth01(6, 16, altSky)) * (1 - wx.cloud * .7);
     U.uGradeR = [.6 + .3 * gold, .92, .55 * (1 - .6 * gold), 0];
+    /* A weather with a colour of its own lends it to the whole picture; a grey one (the grey of cloud) lends nothing. */
+    var wk = st.look && st.look.sky, wh = [1, 1, 1], wa = 0;
+    if (wk) {
+      /* How coloured the weather is, judged as the eye sees it (sRGB), not in linear light, which exaggerates it. */
+      var n = parseInt(wk[0].slice(1), 16), sr = [(n >> 16) & 255, (n >> 8) & 255, n & 255], mx = Math.max.apply(null, sr), mn = Math.min.apply(null, sr);
+      var c = SW.PAL.hexLin(wk[0]), cl = lum(c) || 1e-3;
+      wh = c.map(function (v) { return 1 + (clamp(v / cl, 0, 3) - 1) * .6; });
+      wa = clamp(wk[1] * 1.1, 0, .5) * smooth01(.12, .4, mx > 0 ? (mx - mn) / mx : 0) * (st.magic && st.magic.divine ? 1 - Math.min(st.magic.divine, 1) : 1);
+    }
+    U.uWxHue = [wh[0], wh[1], wh[2], wa];
     return lr && U.uReady[0] ? lr : null;
   }
   /* Binds the pictures to their units (an empty one where a picture hasn't arrived). */

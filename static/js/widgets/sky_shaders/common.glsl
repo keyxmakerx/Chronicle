@@ -89,6 +89,7 @@ uniform vec4 uMagic;    /* rift, holy light, witchfire, firestorm strengths */
 uniform vec4 uMagic2;   /* eruption, night, reserved, reserved */
 uniform vec3 uMagicC0, uMagicC1, uMagicC2; /* rift, witchfire, fire colours, lit */
 uniform vec4 uGradeR;   /* saturation, exposure, steel in the shade, reserved */
+uniform vec4 uWxHue;    /* the weather's own colour (rgb, luminance 1) and how much of the picture's colour it takes */
 
 bool lookOn(){ return uLook.x > .5; }
 float pickC(vec4 t, float c){ return c < .5 ? t.r : c < 1.5 ? t.g : t.b; }
@@ -430,8 +431,9 @@ float snowLayer(vec2 p, float cell, float speed, float size, float seed, float d
   if (h > dens) return 0.0;
   vec2 c = .25 + .5 * h22(id + seed * 1.7);
   float r = size * (.55 + .45 * h2(id + seed + 3.0));
-  /* Realistic sky: a flake drawn out a little by its fall and soft at its edge, the nearest the softest. */
-  if (lookOn()){ float d2 = length((f - c) * cell * vec2(1.0, .62)); return (1.0 - smoothstep(r * .1, r * (.8 + .45 * size) + aa(), d2)) * (.22 + .32 * size); }
+  /* Realistic sky: a flake drawn out a little by its fall and soft at its edge, the nearest the softest; far flakes
+     are faint, so a snowfall reads as depth rather than as static. */
+  if (lookOn()){ float d2 = length((f - c) * cell * vec2(1.0, .62)); return (1.0 - smoothstep(r * .1, r * (.8 + .45 * size) + aa(), d2)) * (.1 + .26 * size * size); }
   float d = length((f - c) * cell);
   return 1.0 - smoothstep(r * .45, r + aa() * .8, d);
 }
