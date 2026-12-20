@@ -863,6 +863,7 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 	if err := s.redactMoonLore(ctx, cal.CampaignID, cal.Moons, v); err != nil {
 		return nil, err
 	}
+	cal.SkyLand = s.skyLand(ctx, cal, v)
 	return cal, nil
 }
 

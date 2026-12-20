@@ -197,6 +197,13 @@ func fieldValue(def entities.FieldDefinition, v any) (any, string) {
 			return nil, "needs a climate id, such as desert or cold-coast."
 		}
 		return strings.Join(strings.Fields(strings.ToLower(s)), "-"), ""
+	case entities.FieldTypeTerrain:
+		// The page save refuses an id that is not one of the six lands.
+		s, ok := scalarText(v)
+		if !ok {
+			return nil, "needs a terrain, such as forest or city."
+		}
+		return strings.ToLower(strings.TrimSpace(s)), ""
 	case "url":
 		s, ok := scalarText(v)
 		if !ok {

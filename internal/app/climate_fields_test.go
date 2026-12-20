@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
 // fakeClimateEnsurer adds "climate" to every category that lacks it, as
@@ -82,5 +84,18 @@ func TestAddClimateFieldsOnceKeepsADeletedField(t *testing.T) {
 	}
 	if ents.has[1] {
 		t.Error("the deleted Climate field came back")
+	}
+}
+
+// The sky pane's lands are listed twice because the calendar and entities
+// plugins never import each other; this keeps the two lists one list.
+func TestTerrainChoicesAreTheCalendarsSkyLands(t *testing.T) {
+	if len(entities.Terrains) != len(calendar.SkyLands) {
+		t.Fatalf("%d terrains, %d sky lands", len(entities.Terrains), len(calendar.SkyLands))
+	}
+	for i, c := range entities.Terrains {
+		if c.ID != calendar.SkyLands[i] {
+			t.Errorf("terrain %d is %q, sky land is %q", i, c.ID, calendar.SkyLands[i])
+		}
 	}
 }
