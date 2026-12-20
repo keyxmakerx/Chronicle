@@ -569,11 +569,13 @@
     '.skypane{display:block;border-radius:var(--shape-r-panel,12px);overflow:hidden;background:var(--color-card-bg);box-shadow:var(--elev-resting);container-type:inline-size;container-name:cal;}',
     '.skypane-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;}',
     '.skypane-title{font-weight:600;font-size:12px;line-height:1;font-family:var(--font-serif,inherit);color:var(--color-text-primary);}',
-    '.skychip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px 0 7px;border-radius:999px;font-weight:600;font-size:12px;line-height:1;font-family:inherit;color:var(--color-text-body);background:none;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px var(--color-border);}',
-    '.skychip:hover{background:var(--color-bg-tertiary);color:var(--color-text-primary);}',
+    // The opener is a tab, the standard's weight for a drawer: small capitals with a hairline under them and up the
+    // side the sky hangs from, no fill, box or lift.
+    '.skychip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 3px 8px;font-weight:600;font-size:11px;line-height:1.2;letter-spacing:.08em;text-transform:uppercase;font-family:inherit;color:var(--color-text-secondary,var(--color-text-body));background:none;border:0;border-left:1px solid var(--color-border);border-bottom:1px solid var(--color-border);border-radius:0;cursor:pointer;}',
+    '.skychip:hover{color:var(--color-text-primary);}',
     '.skychip:focus-visible{outline:2px solid var(--color-text-primary);outline-offset:2px;}',
-    '.skychip[aria-expanded="true"]{background:var(--color-bg-secondary);color:var(--color-text-primary);box-shadow:inset 0 0 0 1px var(--color-border);}',
-    '.skychip .sw{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);background:linear-gradient(#35507f,#9fb2d4);}',
+    '.skychip[aria-expanded="true"]{color:var(--color-text-primary);border-color:var(--color-text-primary);}',
+    '.skychip .sw{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);background:linear-gradient(#35507f,#9fb2d4);}',
     '.skychip-text{font-variant-numeric:tabular-nums;white-space:nowrap;}',
     '.skywrap{position:relative;height:0;overflow:hidden;--skyH:clamp(100px,32cqw,180px);}',
     '.skywrap.sky-open{height:var(--skyH);}',

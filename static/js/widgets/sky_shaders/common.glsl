@@ -593,6 +593,13 @@ vec4 airLayer(int i, vec2 p, float v){
     vec2 d = p - src;
     float ang = atan(d.x, d.y), dist = length(d);
     float r = pow(.5 + .5 * sin(ang * 24.0 + 2.2 * fbm(vec2(ang * 2.5, t * .04), 2)), 3.0);
+    /* The realistic sky's shafts are uneven, as light through dust and broken cloud is: a few broad, a few faint,
+       none ruled; the noise runs round a circle so there is no seam above the source. */
+    if (uLook.x > .5){
+      vec2 dir = d / max(dist, 1e-3);
+      float sh = fbm(dir * 2.6 + vec2(t * .012, 7.0), 3), fine = fbm(dir * 7.0 + vec2(3.0, t * .02), 2);
+      r = smoothstep(-.14, .24, sh) * (.65 + .7 * fine);
+    }
     a = r * exp(-dist / (H * 1.7)) * smoothstep(0.0, H * .12, dist) * .7;
   } else if (ty < 6.5){
     /* The void: the sky pulled toward the black sun in slow dark wisps. */

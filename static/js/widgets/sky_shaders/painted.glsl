@@ -365,7 +365,13 @@ vec4 landReal(int i, vec2 p, float top, float ground){
     float cut = smoothstep(.35, .55, clr) * above;
     ma *= 1.0 - cut; mb *= 1.0 - cut;
   }
-  if (i == 0 && uMagic2.x > 0.0) ma = max(ma, smoothstep(-.8, .8, p.y - top) * (1.0 - smoothstep(uSize.y * .45, uSize.y * .7, abs(p.x - uSize.x * .7))));
+  /* An eruption's cone stands out of the far range: dark rock, nearer than the range, so less air hazes it. */
+  float cw = 0.0;
+  if (i == 0 && uMagic2.x > 0.0){
+    cw = 1.0 - smoothstep(uSize.y * .45, uSize.y * .7, abs(p.x - uSize.x * .7));
+    ma = max(ma, smoothstep(-.8, .8, p.y - top) * cw);
+    cw *= uMagic2.x;
+  }
   float cov = ma + mb * (1.0 - ma);
   if (cov <= .002) return vec4(0);
   float wa = ma / cov;
@@ -375,7 +381,8 @@ vec4 landReal(int i, vec2 p, float top, float ground){
   float sh = K.w > .5 ? .5 + .7 * smoothstep(.0, .45, det) : clamp(pow(det, 1.9) * 4.0, .08, 2.8);
   /* A marsh picture's bright patches are its own water: the open water is drawn as water, so they stay dull. */
   if (uLand2.x > 4.5) sh = min(sh, .9);
-  vec3 alb = uLandAlb[i];
+  vec3 alb = mix(uLandAlb[i], vec3(.2, .18, .17), cw * .85);
+  km *= 1.0 - .85 * cw;
   float salt = uSunDir.y, lit = smoothstep(-.03, .05, salt) * (.3 + .7 * sin(clamp(salt + .2, 0.0, 1.57)));
   /* A low sun reaches only the ridge tops; the slopes below lie in the shadow of the ranges in front. */
   lit *= mix(.12 + .8 * exp(-max(p.y - top, 0.0) / (uSize.y * .035)), 1.0, smoothstep(.04, .22, salt));
@@ -417,9 +424,18 @@ vec4 landReal(int i, vec2 p, float top, float ground){
   /* Open water in a marsh or on a shore: the bright parts of the picture are pools that mirror the sky. */
   if ((uLand2.x > 4.5 && i == 1) || (uLand2.x > .5 && uLand2.x < 1.5 && i == 2)){
     float wt = smoothstep(.62, .85, det);
-    c = mix(c, hazeAt(p.x) * mix(.8, .6, uSunDir.w) + uSunL * .02, wt);
+    c = mix(c, hazeAt(p.x) * mix(mix(.8, .55, smoothstep(.2, .6, uSunDir.y)), .6, uSunDir.w) + uSunL * .02, wt);
   }
   c = c * Tr + hz * (1.0 - Tr);
+  /* Lava down the cone's flanks, in runnels that spread from the crater; they show by night and smoulder by day. */
+  if (cw > 0.0){
+    float cy = hillAt(0, uSize.x * .7), dy = p.y - cy;
+    float wob = (n1(dy * .12 + 4.0) - .5) * uSize.y * .025 * smoothstep(0.0, uSize.y * .05, dy);
+    float r = (p.x - uSize.x * .7 + wob) / (dy + uSize.y * .02);
+    float run = pow(max(sin(r * 7.0 + 1.3 + 2.0 * n1(r * 3.0)), 0.0), 8.0) * exp(-max(dy, 0.0) / (uSize.y * (.02 + .035 * n1(r * 5.0 + 2.0))));
+    run *= .75 + .25 * sin(uT * .8 + r * 4.0);
+    c += uMagicC2 * run * cw * (.15 + .85 * uMagic2.y) * .9;
+  }
   /* A town's windows at night: a few warm lights in the dark of its walls, never on its skyline. */
   if (K.z > .5 && uSunDir.w > 0.0){
     vec2 cell = floor(ua * vec2(2048.0 / 5.0, 320.0 / 6.0)), f = fract(ua * vec2(2048.0 / 5.0, 320.0 / 6.0));
@@ -741,10 +757,10 @@ void main(){
       c *= 1.0 + .05 * gn(p / H * vec2(6.0, 3.0) + float(i) * 5.0);
       col = mix(col, c, a);
     }
-    /* Valley fog: pooled low in front of each layer, drifting slowly. */
+    /* Valley fog: pooled low in front of each layer, drifting slowly; a marsh's morning mist thins by midday. */
     float fy = clamp((p.y - (ground - H * .06)) / (H * .22), 0.0, 1.0);
     float drift = .65 + .35 * fbm(vec2(p.x / H * .8 + uT * .01 * (1.0 + float(i)) * uPrecip.w, p.y / H * 2.0 + float(i)), 3);
-    float fk = ((LL ? (uLand2.x > 4.5 ? .2 : .03) : .10) + fog * 1.05) * fy * drift * (1.0 - depth * .3) * (.35 + .65 * (1.0 - dark * .4));
+    float fk = ((LL ? (uLand2.x > 4.5 ? .2 * (1.0 - .65 * smoothstep(.2, .6, uSunDir.y)) : .03) : .10) + fog * 1.05) * fy * drift * (1.0 - depth * .3) * (.35 + .65 * (1.0 - dark * .4));
     col = mix(col, fogc, clamp(fk * (i < 3 ? 1.0 : .6), 0.0, .95));
     /* A funnel and low air stand between the far hills and the near ones; rain, snow and hail fall between the
        layers too, so the far drops sit behind the near hills. */
