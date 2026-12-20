@@ -1,5 +1,5 @@
 // Copied unchanged from the Chronicle Sync Foundry module (scripts/_condition-looks.mjs), only the
-// import paths ending in .js; change it there and copy it again.
+// import paths ending in .js; change it there and copy it again (tools/copy-foundry-looks.sh).
 /**
  * Pure rules for condition looks on tokens: which of an actor's statuses
  * have a look, what changed, each condition's frame at a moment (arrive,

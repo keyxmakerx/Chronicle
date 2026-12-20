@@ -21,7 +21,7 @@ import { pw, chromePath, skip } from './_browser_env.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOTS = process.env.HSTY_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png' };
 
 const ABILITIES = JSON.stringify([{ name: 'Healing Grace' }, { name: 'Blessed Light' }, { name: 'Lightfall' }, { name: 'Ordinary Talk' }]);
 
@@ -44,7 +44,7 @@ function stagePage(o) {
 <div class="hs is-open is-still"><div class="hs-p">
 <header class="hs-top"><h2 class="hs-title">Sister Vell</h2><p class="hs-msg" role="status"></p><button type="button" class="btn-primary hs-done" disabled>Done</button></header>
 <div class="hs-scene" data-hs-scene><span class="hs-tag">How it looks in play</span><div class="hs-floor"></div>
-<div class="hs-foe"><canvas width="96" height="96"></canvas></div><div class="hs-card"><div class="hs-who"><b>Sister Vell</b><span>Conduit · Level 1</span></div></div></div>
+<div class="hs-foe"><canvas width="96" height="96"></canvas></div>${o.token ? '<button type="button" class="hs-token"><canvas width="120" height="120"></canvas></button>' : ''}<div class="hs-card"><div class="hs-who"><b>Sister Vell</b><span>Conduit · Level 1</span></div></div></div>
 <div class="hs-tray"><div class="hs-tray-top"><div class="hs-tabs" role="tablist"><button class="hs-tab" role="tab" aria-selected="true">Effects</button></div></div>
 <div class="hs-fx" id="fx"></div></div></div></div>
 <script type="module">
@@ -65,9 +65,10 @@ function customizePage(o) {
 }
 
 async function open(t, html, o = {}) {
-  const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
+  const gl = o.gl ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : [];
+  const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox', ...gl] });
   t.after(() => browser.close());
-  const pg = await browser.newPage({ viewport: { width: o.width || 680, height: o.height || 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+  const pg = await browser.newPage({ viewport: { width: o.width || 680, height: o.height || 900 }, deviceScaleFactor: SHOTS ? 2 : 1, reducedMotion: o.reduced ? 'reduce' : 'no-preference' });
   const errors = [];
   pg.on('pageerror', (e) => errors.push(String(e)));
   t.after(() => assert.deepEqual(errors, []));
@@ -140,6 +141,57 @@ test('the stage: one style for every ability, then change one from its fold', { 
   await pg.waitForFunction(() => !JSON.stringify(puts[puts.length - 1]).includes('void'));
   assert.deepEqual(await lastPut(pg), { token_effects: { '*': { style: 'hallowed' }, 'healing grace': { shape: 'hands' }, 'blessed light': { style: 'wild' } } });
   assert.equal(await pg.evaluate(() => said[said.length - 1]), 'Saved. Foundry shows it after the page syncs.');
+});
+
+// A picture of the foe's square and round it, and how far apart two such
+// pictures are (the mean change per channel, 0 to 255).
+async function foeShot(pg) {
+  const box = await pg.locator('.hs-foe').boundingBox();
+  return (await pg.screenshot({ clip: { x: box.x - box.width / 2, y: box.y - box.height / 2, width: box.width * 2, height: box.height * 2 } })).toString('base64');
+}
+function apart(pg, a, b) {
+  return pg.evaluate(async ([a, b]) => {
+    const px = async (s) => { const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+    const x = await px(a), y = await px(b); let d = 0;
+    for (let i = 0; i < x.length; i += 4) d += Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]);
+    return d / (x.length / 4 * 3);
+  }, [a, b]);
+}
+
+test('the stage plays the ability’s look from the hero to the foe, as Foundry draws it, and plays it again', { skip }, async (t) => {
+  const pg = await open(t, stagePage({ token: true, fields: { abilities_json: JSON.stringify([{ name: 'Defend' }, { name: 'Melee Free Strike', keywords: 'Melee, Strike, Weapon' }]) } }), { campaign: {}, gl: true });
+  await pg.waitForSelector('.hs-sty-tile');
+  await pg.click('.hs-sty-row[data-sty-ab="defend"] .hs-sty-name');
+  await pg.waitForSelector('.hs-play');
+  assert.equal(await pg.textContent('.hs-sty-note'), 'As Foundry plays it at the table.');
+  assert.equal(await pg.$eval('.hs-sty-fx', (e) => e.hidden), true, 'the still swatch is put away');
+  assert.equal(await pg.$eval('.hs-foe', (e) => e.classList.contains('is-fx')), false, 'the foe stays in sight under the look');
+  // The ward rings the foe about a second in; then it ends and the stage is clear again.
+  await pg.waitForTimeout(1100);
+  const during = await foeShot(pg);
+  if (SHOTS) await pg.screenshot({ path: join(SHOTS, 'stage-plays.png') });
+  await pg.waitForTimeout(2600);
+  const after = await foeShot(pg);
+  const drawn = await apart(pg, during, after);
+  assert.ok(drawn > 4, `the look draws round the foe, then ends (${drawn.toFixed(1)})`);
+  await pg.click('.hs-sty-again');
+  await pg.waitForTimeout(1100);
+  assert.ok(await apart(pg, await foeShot(pg), after) > 4, 'Play it again plays it again');
+  // A blade plays too, and the Effects tab left takes the stage's drawing away.
+  await pg.click('.hs-sty-row[data-sty-ab="melee free strike"] .hs-sty-name');
+  assert.equal(await pg.$$eval('.hs-play', (c) => c.length), 1, 'one drawing at a time');
+  await pg.evaluate(() => stage.leave());
+  assert.equal(await pg.$$eval('.hs-play', (c) => c.length), 0);
+});
+
+test('with motion turned down the stage keeps the still swatch and says Foundry plays it', { skip }, async (t) => {
+  const pg = await open(t, stagePage({ token: true, fields: { abilities_json: JSON.stringify([{ name: 'Defend' }]) } }), { campaign: {}, gl: true, reduced: true });
+  await pg.waitForSelector('.hs-sty-tile');
+  await pg.click('.hs-sty-row[data-sty-ab="defend"] .hs-sty-name');
+  await pg.waitForSelector('.hs-sty-fx:not([hidden]) .hsw');
+  assert.match(await pg.textContent('.hs-sty-note'), /Foundry plays the effect at the table/);
+  assert.equal(await pg.$$eval('.hs-play', (c) => c.length), 0);
+  assert.equal(await pg.$eval('.hs-sty-again', (e) => e.hidden), true);
 });
 
 test('the stage shows only what is offered, and says a kept pick is set aside', { skip }, async (t) => {

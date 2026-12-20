@@ -1,5 +1,5 @@
 // Copied unchanged from the Chronicle Sync Foundry module (scripts/_condition-variants.mjs), only the
-// import paths ending in .js; change it there and copy it again.
+// import paths ending in .js; change it there and copy it again (tools/copy-foundry-looks.sh).
 /**
  * Which look a condition shows, and the looks beyond each condition's first.
  *
@@ -63,7 +63,7 @@ export function abilityKind(keywords) {
 }
 
 /** Whether the campaign lets players pick look v for condition k (no list means every look). */
-function offered(campaign, k, v) {
+export function offered(campaign, k, v) {
   const list = campaign?.offered?.[k];
   return !Array.isArray(list) || list.includes(v);
 }

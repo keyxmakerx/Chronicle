@@ -1,5 +1,5 @@
 // Copied unchanged from the Chronicle Sync Foundry module (scripts/_condition-looks-draw.mjs), only the
-// import paths ending in .js; change it there and copy it again.
+// import paths ending in .js; change it there and copy it again (tools/copy-foundry-looks.sh).
 /**
  * How a Draw Steel condition looks on a token, drawn with the 2D canvas so
  * it runs on every client and needs no Foundry: a real cut and blood for
