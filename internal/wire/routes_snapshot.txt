@@ -1692,6 +1692,7 @@ GET	/campaigns/:id/systems/:mod/browse	session	systems.(*SystemHandler).Browse	p
 GET	/campaigns/:id/systems/:mod/data/:file	public-capable	systems.(*SystemHandler).SystemDataAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > systems.requireSystemAddon > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/systems/:mod/named/:kind	session	systems.(*SystemHandler).NamedEntry	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
 GET	/campaigns/:id/systems/:mod/named/:kind/peek	session	systems.(*SystemHandler).NamedEntryPeek	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
+GET	/campaigns/:id/systems/:mod/rules-block	public-capable	systems.(*SystemHandler).RulesBlockAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > systems.requireSystemAddon > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/systems/:mod/rules-glossary	public-capable	systems.(*SystemHandler).RulesGlossaryAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > systems.requireSystemAddon > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/systems/:mod/search	session	systems.(*SystemHandler).SearchAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon
 GET	/campaigns/:id/systems/:mod/told	session	systems.(*SystemHandler).ToldAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > systems.requireSystemAddon

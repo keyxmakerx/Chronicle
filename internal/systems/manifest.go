@@ -128,6 +128,11 @@ type SystemManifest struct {
 	// features by level (creator_features.go). Nil means the system has none.
 	CreatorFeatures *CreatorFeatures `json:"creator_features,omitempty"`
 
+	// Rules is the single home of the system's core roll numbers (dice,
+	// tiers, crit, edge and bane, characteristics; rules_block.go). Crafting
+	// and the power roll line read from it where the crafting block is silent.
+	Rules *RulesBlock `json:"rules,omitempty"`
+
 	// Crafting is how the system rolls and counts a crafting project
 	// (crafting.go). Nil means DefaultCraftingRules.
 	Crafting *CraftingRules `json:"crafting,omitempty"`
@@ -1447,6 +1452,10 @@ func ValidateManifest(m *SystemManifest) error {
 
 	if err := validateTerms(m.Terms); err != nil {
 		return fmt.Errorf("terms: %w", err)
+	}
+
+	if err := validateRules(m.Rules); err != nil {
+		return fmt.Errorf("rules: %w", err)
 	}
 
 	if err := validateCrafting(m.Crafting); err != nil {
