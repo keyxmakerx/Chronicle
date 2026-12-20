@@ -696,7 +696,10 @@
     container.addEventListener('pointermove', onPointerMove);
     container.addEventListener('pointerup', onPointerUp);
     container.addEventListener('pointercancel', onPointerUp);
-    if (coarseQuery && coarseQuery.addEventListener) coarseQuery.addEventListener('change', function () { if (active) { renderPanel(); hint(); } });
+    // Removed on destroy: a media query lives as long as the page, so a
+    // listener left on it would keep this map alive after it closes.
+    function onPointerKind() { if (active) { renderPanel(); hint(); } }
+    if (coarseQuery && coarseQuery.addEventListener) coarseQuery.addEventListener('change', onPointerKind);
 
     // setActive turns the tool on or off. A finished path stays on the map
     // after the tool is put down; an unfinished one and the scale line go.
@@ -751,6 +754,7 @@
         container.removeEventListener('pointermove', onPointerMove);
         container.removeEventListener('pointerup', onPointerUp);
         container.removeEventListener('pointercancel', onPointerUp);
+        if (coarseQuery && coarseQuery.removeEventListener) coarseQuery.removeEventListener('change', onPointerKind);
         closePop();
         try { group.remove(); } catch (e) { /* map already gone */ }
         if (panel) panel.hidden = true;
