@@ -41,7 +41,7 @@ func (m *mockPostRepo) ListByEntity(ctx context.Context, campaignID, entityID st
 	return nil, nil
 }
 
-func (m *mockPostRepo) Update(ctx context.Context, post *Post) error {
+func (m *mockPostRepo) Update(ctx context.Context, post *Post, _ PostChanges) error {
 	if m.updateFn != nil {
 		return m.updateFn(ctx, post)
 	}
