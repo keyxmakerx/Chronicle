@@ -55,8 +55,9 @@ void main(){
   /* The air between: blue-white by day, thicker in fog, pooling low. */
   float fog = uWx.z, haze = 1.0 - exp(-uLy.z * (.017 + .3 * fog * fog)), low = smoothstep(.15, 1.0, h);
   haze = max(haze, uLw.y * low * (.55 + .9 * (n2(vec2(x / H * .22 + uT * .004, y / H * .6)))));
-  /* After dark the glow along the horizon lies behind the hills: their air is no brighter than the sky just over them. */
-  vec3 air = hazeAt(x); air = mix(air, min(air, skyAt(vec2(x, uLy.x + (uP.z - uLy.x) * .15))), sat(uSunDir.w * 2.0));
+  /* After dark the glow along the horizon lies behind the hills: their air is no brighter than the sky just over them. Fog keeps
+     its own glow, or its hills would sink into it. */
+  vec3 air = hazeAt(x); air = mix(air, min(air, skyAt(vec2(x, uLy.x + (uP.z - uLy.x) * .15))), sat(uSunDir.w * 2.0) * (1.0 - smoothstep(.15, .6, uWx.z)));
   c = mix(c, air, sat(haze) * (1.0 - wat * .5));
   o = vec4(c * a, a);
 }
