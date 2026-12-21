@@ -219,8 +219,25 @@ func (s *calendarService) ApplyEventBatch(ctx context.Context, calendarID, campa
 		if err != nil {
 			return nil, fmt.Errorf("get events: %w", err)
 		}
+		visible := make([]Event, 0, len(found))
 		for i := range found {
 			if eventVisibleToViewer(found[i], actor.Viewer) {
+				visible = append(visible, found[i])
+			}
+		}
+		// Reads also hide what a player cannot know yet (an unannounced
+		// future event, a secret era), so a write by id must too. Its result
+		// is trimmed for reading, so it only decides which stored events count.
+		known, err := s.hideFromPlayer(ctx, cal, campaignID, visible, actor.Viewer)
+		if err != nil {
+			return nil, err
+		}
+		may := make(map[string]bool, len(known))
+		for i := range known {
+			may[known[i].ID] = true
+		}
+		for i := range found {
+			if may[found[i].ID] {
 				stored[found[i].ID] = &found[i]
 			}
 		}

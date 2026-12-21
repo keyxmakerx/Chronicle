@@ -1801,6 +1801,8 @@ func (m *mockCampaignRepo) DeleteTransfersInvolving(_ context.Context, userID st
 	return nil
 }
 
+func (m *mockCampaignRepo) DeletePendingInvites(context.Context, string, string) error { return nil }
+
 func (m *mockCampaignRepo) DeleteTransfersInvolvingInCampaign(_ context.Context, campaignID, userID string) error {
 	m.campaignTransfersCancelled = append(m.campaignTransfersCancelled, campaignID+"/"+userID)
 	return nil

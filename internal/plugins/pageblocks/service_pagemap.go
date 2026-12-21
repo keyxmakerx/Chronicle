@@ -169,7 +169,7 @@ func (s *service) PageMapText(ctx context.Context, campaignID, entityID, blockID
 	if !validToken(blockID) {
 		return "", 0, errNotFound("block")
 	}
-	if _, err := s.access(ctx, campaignID, entityID, v); err != nil {
+	if _, err := s.access(ctx, campaignID, entityID, blockID, v); err != nil {
 		return "", 0, err
 	}
 	doc, st, _, err := s.loadPageMap(ctx, campaignID, entityID, blockID)
@@ -187,7 +187,7 @@ func (s *service) EditorSketchText(ctx context.Context, campaignID, entityID, bl
 	if !validToken(blockID) {
 		return "", 0, errNotFound("block")
 	}
-	a, err := s.access(ctx, campaignID, entityID, v)
+	a, err := s.access(ctx, campaignID, entityID, blockID, v)
 	if err != nil {
 		return "", 0, err
 	}
@@ -289,7 +289,7 @@ func (s *service) PreviewSketch(ctx context.Context, campaignID, entityID, block
 	if !validToken(blockID) {
 		return nil, errNotFound("block")
 	}
-	a, err := s.access(ctx, campaignID, entityID, v)
+	a, err := s.access(ctx, campaignID, entityID, blockID, v)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +324,7 @@ func (s *service) SavePageMapText(ctx context.Context, campaignID, entityID, blo
 	if !validToken(blockID) {
 		return mapsketch.Result{}, errNotFound("block")
 	}
-	a, err := s.access(ctx, campaignID, entityID, v)
+	a, err := s.access(ctx, campaignID, entityID, blockID, v)
 	if err != nil {
 		return mapsketch.Result{}, err
 	}

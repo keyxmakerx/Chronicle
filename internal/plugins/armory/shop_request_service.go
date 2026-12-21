@@ -360,7 +360,7 @@ func (s *shopBuyService) pendingLines(ctx context.Context, campaignID string, a 
 }
 
 // buyerHistory shows a character's purchase requests among its history.
-// Another player's waiting request is hidden from a non-GM, as with moves.
+// Another player's waiting request is hidden from anyone who may not answer it, as with moves.
 func (s *shopBuyService) buyerHistory(ctx context.Context, campaignID string, a Actor, buyerID string, limit int) ([]MoveLine, error) {
 	if s.requests == nil {
 		return nil, nil
@@ -373,7 +373,7 @@ func (s *shopBuyService) buyerHistory(ctx context.Context, campaignID string, a 
 	shops := map[string]string{}
 	out := make([]MoveLine, 0, len(reqs))
 	for _, r := range reqs {
-		if r.Status == PurchasePending && r.RequestedBy != a.UserID && !a.IsGM() {
+		if r.Status == PurchasePending && r.RequestedBy != a.UserID && !a.IsOwner() {
 			continue
 		}
 		shop, ok := shops[r.ShopEntityID]

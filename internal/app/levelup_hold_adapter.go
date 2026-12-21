@@ -20,6 +20,7 @@ type levelUpHoldAdapter struct {
 	actors *armory.StashAPI
 	hero   interface {
 		GetByID(ctx context.Context, id string) (*entities.Entity, error)
+		CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*entities.EffectivePermission, error)
 	}
 	holds *entities.LevelUpHoldService
 	// offers says whether a player may start levelling this hero. Nil allows
@@ -67,6 +68,12 @@ func (a *levelUpHoldAdapter) load(ctx context.Context, campaignID, keyUserID, ac
 		return nil, armory.Actor{}, err
 	}
 	if e == nil || e.CampaignID != campaignID {
+		return nil, armory.Actor{}, apperror.NewNotFound("page")
+	}
+	// A page this person can't open answers as a missing one.
+	if access, err := a.hero.CheckEntityAccess(ctx, entityID, actor.Role, actor.UserID); err != nil {
+		return nil, armory.Actor{}, err
+	} else if !access.CanView {
 		return nil, armory.Actor{}, apperror.NewNotFound("page")
 	}
 	return e, actor, nil

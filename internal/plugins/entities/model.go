@@ -508,6 +508,13 @@ func DefaultPopupConfig() *PopupConfig {
 	}
 }
 
+// HiddenFromPlayers reports whether the page's own visibility hides it from
+// every player. is_private alone does not say: a page shared with chosen
+// people is read by its grants and may still carry the flag.
+func (e *Entity) HiddenFromPlayers() bool {
+	return e.IsPrivate && e.Visibility != VisibilityCustom
+}
+
 // EffectivePopupConfig returns the entity's popup config, falling back to
 // defaults if not configured.
 func (e *Entity) EffectivePopupConfig() *PopupConfig {
@@ -642,10 +649,14 @@ type CreateEntityInput struct {
 // Pictures are not set here: UpdateImage and UpdateCoverImage are their
 // only writers, and they check the file belongs to the page's campaign.
 type UpdateEntityInput struct {
-	Name              patch.Field[string]
-	TypeLabel         patch.Field[string] // absent = preserve; "" or null = clear.
-	ParentID          patch.Field[string] // absent = preserve; "" or null = clear.
-	IsPrivate         *bool               // nil = preserve current; non-nil = set to *IsPrivate.
+	Name      patch.Field[string]
+	TypeLabel patch.Field[string] // absent = preserve; "" or null = clear.
+	ParentID  patch.Field[string] // absent = preserve; "" or null = clear.
+	IsPrivate *bool               // nil = preserve current; non-nil = set to *IsPrivate.
+	// HideShared makes IsPrivate=true hide a page shared with chosen people
+	// from them as well. Without it such a page keeps its people: a sync
+	// client sends is_private along with a page whose sharing it did not touch.
+	HideShared        bool
 	Entry             patch.Field[string] // absent or "" = preserve; null = clear (see service.Update).
 	PlayerNotes       *string             // Player-facing content (nil = don't change).
 	FieldsData        map[string]any
@@ -661,7 +672,7 @@ type ListOptions struct {
 	Sort     string   // "name" (default), "updated", "created"
 	TagSlugs []string // Filter by tag slugs (AND logic — entity must have all listed tags).
 
-	// PrivateOnly keeps only entities flagged is_private, so a caller that
+	// PrivateOnly keeps only entities hidden from every player, so a caller that
 	// wants the hidden ones (the DM Screen's reveal list) is not limited to
 	// whatever happens to sit in the newest page of a mixed listing.
 	PrivateOnly bool

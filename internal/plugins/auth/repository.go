@@ -23,6 +23,7 @@ type UserRepository interface {
 	UpdateLastLogin(ctx context.Context, id string) error
 
 	// Password reset.
+	// UpdatePassword also cancels a waiting email change and unused reset links.
 	UpdatePassword(ctx context.Context, userID, passwordHash string) error
 	CreateResetToken(ctx context.Context, userID, email, tokenHash string, expiresAt time.Time) error
 	FindResetToken(ctx context.Context, tokenHash string) (userID, email string, expiresAt time.Time, usedAt *time.Time, err error)
@@ -659,9 +660,17 @@ func (r *userRepository) ListLegacyAvatarPaths(ctx context.Context, prefix strin
 
 // --- Password Reset ---
 
-// UpdatePassword sets a new password hash for a user.
+// UpdatePassword sets a new password hash for a user. Every link sent before
+// it stops working too, a waiting email change and any unused reset link:
+// whoever knew the old password may have asked for them.
 func (r *userRepository) UpdatePassword(ctx context.Context, userID, passwordHash string) error {
-	query := `UPDATE users SET password_hash = ? WHERE id = ?`
+	// Links first: a failure here leaves the old password, never a new
+	// password with the old links still open.
+	if err := r.deleteUnusedResetTokens(ctx, userID); err != nil {
+		return err
+	}
+	query := `UPDATE users SET password_hash = ?, pending_email = NULL, email_verify_token = NULL,
+	                 email_verify_expires = NULL WHERE id = ?`
 	result, err := r.db.ExecContext(ctx, query, passwordHash, userID)
 	if err != nil {
 		return fmt.Errorf("updating password: %w", err)
@@ -669,6 +678,15 @@ func (r *userRepository) UpdatePassword(ctx context.Context, userID, passwordHas
 	n, _ := result.RowsAffected()
 	if n == 0 {
 		return apperror.NewNotFound("user not found")
+	}
+	return nil
+}
+
+// deleteUnusedResetTokens drops the user's reset links nobody has used yet.
+func (r *userRepository) deleteUnusedResetTokens(ctx context.Context, userID string) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE FROM password_reset_tokens WHERE user_id = ? AND used_at IS NULL`, userID); err != nil {
+		return fmt.Errorf("deleting unused reset tokens: %w", err)
 	}
 	return nil
 }
@@ -752,8 +770,12 @@ func (r *userRepository) FindByEmailVerifyToken(ctx context.Context, tokenHash s
 }
 
 // ConfirmEmailChange atomically updates the user's email and clears the pending
-// email verification fields.
+// email verification fields. Unused reset links were sent to the old address,
+// so they stop working.
 func (r *userRepository) ConfirmEmailChange(ctx context.Context, userID, newEmail string) error {
+	if err := r.deleteUnusedResetTokens(ctx, userID); err != nil {
+		return err
+	}
 	query := `UPDATE users SET email = ?, pending_email = NULL, email_verify_token = NULL, email_verify_expires = NULL,
 	                 email_proven_at = NOW() WHERE id = ?`
 	result, err := r.db.ExecContext(ctx, query, newEmail, userID)

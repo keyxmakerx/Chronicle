@@ -119,6 +119,21 @@ type ExportFieldSwitch struct {
 
 // --- Entities ---
 
+// UnmarshalJSON reads a page that does not say whether it is hidden as hidden,
+// so a file from an older or another tool never opens one by leaving it out.
+func (e *ExportEntity) UnmarshalJSON(b []byte) error {
+	type plain ExportEntity
+	in := struct {
+		*plain
+		IsPrivate *bool `json:"is_private"`
+	}{plain: (*plain)(e)}
+	if err := json.Unmarshal(b, &in); err != nil {
+		return err
+	}
+	e.IsPrivate = in.IsPrivate == nil || *in.IsPrivate
+	return nil
+}
+
 // ExportEntity captures a single entity with all its data.
 type ExportEntity struct {
 	OriginalID     string  `json:"original_id"`
@@ -625,12 +640,14 @@ type ExportCalendarEventOverride struct {
 
 // ExportTimeline captures a timeline with its events, entity groups, and connections.
 type ExportTimeline struct {
-	Name            string                  `json:"name"`
-	Description     *string                 `json:"description,omitempty"`
-	DescriptionHTML *string                 `json:"description_html,omitempty"`
-	Color           string                  `json:"color"`
-	Icon            string                  `json:"icon"`
-	Visibility      string                  `json:"visibility"`
+	Name            string  `json:"name"`
+	Description     *string `json:"description,omitempty"`
+	DescriptionHTML *string `json:"description_html,omitempty"`
+	Color           string  `json:"color"`
+	Icon            string  `json:"icon"`
+	Visibility      string  `json:"visibility"`
+	// VisibilityRules is the per-player allow/deny list, as stored (additive).
+	VisibilityRules *string                 `json:"visibility_rules,omitempty"`
 	SortOrder       int                     `json:"sort_order"`
 	ZoomDefault     string                  `json:"zoom_default"`
 	Events          []ExportTimelineEvent   `json:"events,omitempty"`
@@ -677,6 +694,8 @@ type ExportTimelineEvent struct {
 	RecurrenceType  *string `json:"recurrence_type,omitempty"`
 	Category        *string `json:"category,omitempty"`
 	Visibility      string  `json:"visibility"`
+	// VisibilityRules is the per-player allow/deny list, as stored (additive).
+	VisibilityRules *string `json:"visibility_rules,omitempty"`
 	DisplayOrder    int     `json:"display_order"`
 	Label           *string `json:"label,omitempty"`
 	Color           *string `json:"color,omitempty"`

@@ -298,3 +298,34 @@ func TestRepeatEndedTheDayBeforeTodayKeepsThePastAndDropsTheFuture(t *testing.T)
 		t.Error("clearing the end (an Undo) did not bring the later days back")
 	}
 }
+
+// An event nobody has announced yet is hidden from a Scribe's reads, so naming
+// its id in a batch must change nothing, exactly as an unknown id does.
+func TestApplyEventBatchSkipsEventsNotYetKnown(t *testing.T) {
+	onDay := AnnouncedOnDay
+	future := Event{ID: "coup", CalendarID: "cal", Name: "The coup", Year: 5, Month: 2, Day: 19, Visibility: "everyone", Announced: &onDay}
+	for _, tt := range []struct {
+		name   string
+		viewer permissions.Viewer
+		want   int
+	}{
+		{"scribe", permissions.RequestViewer(int(permissions.RoleScribe), "u-scribe"), 0},
+		{"owner", owner, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, repo, _ := batchFixture(t)
+			svc.eventRepo.(*fakeEventRepo).getEventsByIDsFn = func(context.Context, string, []string) ([]Event, error) {
+				return []Event{future}, nil
+			}
+			_, err := svc.ApplyEventBatch(context.Background(), "cal", "camp",
+				EventBatchInput{Update: []EventBatchUpdate{{ID: "coup", Input: UpdateEventInput{Name: patch.Of("Changed")}}}},
+				BatchActor{Viewer: tt.viewer, UserID: "u"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(repo.got.Update) != tt.want {
+				t.Errorf("wrote %d events, want %d", len(repo.got.Update), tt.want)
+			}
+		})
+	}
+}

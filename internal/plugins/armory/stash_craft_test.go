@@ -175,6 +175,26 @@ func TestCraftSpend_Refusals(t *testing.T) {
 	}
 }
 
+// A recipe can need an item whose page the player can't see. The refusal says
+// how many are held but not what it is; the Director reads the name.
+func TestCraftSpend_RefusalNamesOnlyWhatIsSeen(t *testing.T) {
+	for _, tt := range []struct {
+		who   Actor
+		named bool
+	}{{mirasPlayer, false}, {gm, true}} {
+		g, _ := newCraftFx()
+		g.vis.hidden["i3"] = true
+		name := g.dir.ents["i3"].Name
+		_, err := g.svc.CraftSpend(context.Background(), "camp", tt.who, CraftSpendInput{CharacterID: "c2", Items: []CraftItem{{ItemID: "i3", Quantity: 50}}})
+		if code(err) != http.StatusBadRequest {
+			t.Fatalf("role %d: %v", tt.who.Role, err)
+		}
+		if got := strings.Contains(err.Error(), name); got != tt.named {
+			t.Errorf("role %d reads %q; item named = %v, want %v", tt.who.Role, err, got, tt.named)
+		}
+	}
+}
+
 // failingFields refuses every sheet write, standing in for a coin write that
 // fails after the materials were taken.
 type failingFields struct{ *fakeFields }

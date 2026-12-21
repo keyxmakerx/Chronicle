@@ -1429,7 +1429,8 @@ func (a *entityEventPublisherAdapter) PublishEntityTypeEvent(eventType, campaign
 	default:
 		return
 	}
-	msg := ws.NewMessage(msgType, campaignID, fmt.Sprintf("%d", entityType.ID), entityType)
+	// One message goes to every socket, so it carries what players may have.
+	msg := ws.NewMessage(msgType, campaignID, fmt.Sprintf("%d", entityType.ID), entityType.ForPlayers())
 	// A DM-only category's existence is itself hidden from players, so its
 	// events never reach a socket below the DM team.
 	msg.RequiresDM = entityType.DMOnly()
@@ -2059,7 +2060,13 @@ func (a *mapEventPublisherAdapter) PublishDrawingEvent(eventType string, campaig
 	} else {
 		a.publishItemsChanged(campaignID, drawing.MapID, kind, dmOnly, rules)
 	}
-	a.publishWithAudience(msgType, campaignID, drawing.ID, drawing, dmOnly, rules, drawing.MapID)
+	payload := drawing
+	if !dmOnly {
+		stripped := *drawing
+		stripped.VisibilityRules = maps.RulesOnTheWire(drawing.VisibilityRules)
+		payload = &stripped
+	}
+	a.publishWithAudience(msgType, campaignID, drawing.ID, payload, dmOnly, rules, drawing.MapID)
 }
 
 // PublishTokenEvent translates map token domain events into WebSocket messages.
@@ -2206,6 +2213,7 @@ func (a *mapEventPublisherAdapter) PublishMarkerEvent(eventType string, campaign
 	if !dmOnly {
 		stripped := *marker
 		stripped.EntityID, stripped.EntityName, stripped.EntityIcon = nil, "", ""
+		stripped.VisibilityRules = maps.RulesOnTheWire(marker.VisibilityRules)
 		payload = &stripped
 	}
 	a.publishWithAudience(msgType, campaignID, marker.ID, payload, dmOnly, rules, marker.MapID, linked)
@@ -3716,6 +3724,15 @@ func (a *App) RegisterRoutes() {
 	// Reuses the same entityVisibilityFilterAdapter sessions, npcs and
 	// armory wire above/below — never a second copy of the predicate.
 	mediaHandler.SetEntityVisibilityFilter(&entityVisibilityFilterAdapter{svc: entityService})
+	mediaHandler.AddHiddenPictureUses(media.NewDirectorPictureUses(a.DB))
+	// A degraded plugin has no tables to ask, and its failure must not take
+	// the whole picture list down.
+	if a.PluginHealth.IsHealthy(maps.PluginSlug) {
+		mediaHandler.AddHiddenPictureUses(maps.HiddenTokenPictures{DB: a.DB})
+	}
+	if a.PluginHealth.IsHealthy(calendar.PluginSlug) {
+		mediaHandler.AddHiddenPictureUses(calendar.EraVersionPictures{DB: a.DB})
+	}
 
 	// Same two seams, wired onto the service too, so mediaService.Upload
 	// can decide whether a content-hash dedup match is safe to merge — a
@@ -5678,7 +5695,7 @@ func (a *App) RegisterRoutes() {
 	entityHandler.SetTimelineSearcher(timelineSvc)
 	entityHandler.SetMapSearcher(mapsService)
 	entityHandler.SetCalendarSearcher(calendarService)
-	entityHandler.SetSessionSearcher(sessionsService)
+	entityHandler.SetSessionSearcher(&sessionSearchAdapter{addons: addonService, svc: sessionsService})
 	systemSearch := systems.NewSystemSearchAdapter(addonService)
 	entityHandler.SetSystemSearcher(systemSearch)
 	entityHandler.SetMemberLister(campaignService)
@@ -6366,8 +6383,8 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetMediaExporter(&mediaExportAdapter{svc: mediaService})
 	exportSvc.SetMediaBundler(&mediaBundleAdapter{svc: mediaService})
 	exportSvc.SetEntityImporter(&entityImportAdapter{entitySvc: entityService, tagSvc: tagService, relationSvc: relService, placeSvc: placeService, layouts: pageLayoutService, fieldSwitch: fieldSwitchService})
-	exportSvc.SetCalendarImporter(&calendarImportAdapter{svc: calendarService, versions: eraVersionService})
-	exportSvc.SetTimelineImporter(&timelineImportAdapter{svc: timelineSvc})
+	exportSvc.SetCalendarImporter(&calendarImportAdapter{svc: calendarService, versions: eraVersionService, users: authService})
+	exportSvc.SetTimelineImporter(&timelineImportAdapter{svc: timelineSvc, users: authService})
 	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService})
 	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService, users: authService})
 	exportSvc.SetNoteImporter(&noteImportAdapter{svc: noteSvc})
@@ -7632,7 +7649,7 @@ func (a *App) RegisterRoutes() {
 	var pageBlocksSvc pageblocks.Service
 	if a.PluginHealth.IsHealthy(pageblocks.PluginSlug) {
 		pageBlocksSvc = pageblocks.NewService(pageblocks.NewRepository(a.DB),
-			&pageBlocksEntityAdapter{svc: entityService, cards: entities.NewPageCards(a.DB)})
+			&pageBlocksEntityAdapter{svc: entityService, cards: entities.NewPageCards(a.DB), layouts: pageLayoutService})
 		pageblocks.RegisterRoutes(e, pageblocks.NewHandler(pageBlocksSvc), campaignService, authService)
 	} else {
 		slog.Warn("pageblocks plugin degraded — routes not registered")

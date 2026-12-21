@@ -50,15 +50,24 @@ func NewService(repo Repository, entities EntityDirectory) Service {
 }
 
 // access is the one place that decides a page exists in the campaign and the
-// viewer may see it. A hidden page is reported exactly like a missing one so
-// its existence is not confirmed.
-func (s *service) access(ctx context.Context, campaignID, entityID string, v Viewer) (PageAccess, error) {
+// viewer may see it and the block on it. A hidden page or block is reported
+// exactly like a missing one so its existence is not confirmed.
+func (s *service) access(ctx context.Context, campaignID, entityID, blockID string, v Viewer) (PageAccess, error) {
 	a, err := s.entities.Access(ctx, campaignID, entityID, v)
 	if err != nil {
 		return PageAccess{}, apperrorInternal(err)
 	}
 	if !a.Exists || !a.CanView {
 		return PageAccess{}, errNotFound("page")
+	}
+	if !seesDMOnly(v) {
+		hidden, err := s.entities.BlockHidden(ctx, campaignID, entityID, blockID)
+		if err != nil {
+			return PageAccess{}, apperrorInternal(err)
+		}
+		if hidden {
+			return PageAccess{}, errNotFound("block")
+		}
 	}
 	return a, nil
 }
@@ -132,7 +141,7 @@ func (s *service) Get(ctx context.Context, campaignID, entityID, blockID, kindHi
 	if !validToken(blockID) {
 		return nil, errNotFound("block")
 	}
-	a, err := s.access(ctx, campaignID, entityID, v)
+	a, err := s.access(ctx, campaignID, entityID, blockID, v)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +161,7 @@ func (s *service) Put(ctx context.Context, campaignID, entityID, blockID string,
 		return nil, errNotFound("block")
 	}
 	// Hidden pages are 404 before anything else, so a 403 never confirms one.
-	a, err := s.access(ctx, campaignID, entityID, v)
+	a, err := s.access(ctx, campaignID, entityID, blockID, v)
 	if err != nil {
 		return nil, err
 	}

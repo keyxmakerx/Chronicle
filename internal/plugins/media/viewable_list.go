@@ -95,10 +95,18 @@ func (h *Handler) ListViewableMedia(ctx context.Context, campaignID, userID stri
 	member := h.memberChecker.IsCampaignMember(campaignID, userID)
 	// Same rule as checkEntityScopedAccess: an unused picture is open to
 	// members; a used one needs at least one page the viewer may see.
-	mayOpen := func(id string) bool {
-		ids := idx[id]
+	// A picture used only where players are not told about it is not unused, so
+	// it is left out too, except for the person who uploaded it. Opening one by
+	// its id is still the media server's rule alone: such a picture may also be
+	// shown somewhere that isn't a page.
+	secret, err := h.hiddenUseIDs(ctx, campaignID)
+	if err != nil {
+		return nil, 0, err
+	}
+	mayOpen := func(f MediaFile) bool {
+		ids := idx[f.ID]
 		if len(ids) == 0 {
-			return member
+			return member && (!secret[f.ID] || f.UploadedBy == userID)
 		}
 		for _, eid := range ids {
 			if viewable[eid] {
@@ -114,7 +122,7 @@ func (h *Handler) ListViewableMedia(ctx context.Context, campaignID, userID stri
 			return nil, 0, err
 		}
 		for i := range files {
-			if mayOpen(files[i].ID) {
+			if mayOpen(files[i]) {
 				visible = append(visible, files[i])
 			}
 		}

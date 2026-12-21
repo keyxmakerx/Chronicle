@@ -10,10 +10,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
@@ -84,6 +87,20 @@ func TestTimelineCalendarLinks_DBRoundTrip(t *testing.T) {
 		t.Fatalf("create calendar-free timeline: %v", err)
 	}
 
+	// One person is kept from a timeline, and another from an event on it.
+	rules := `{"denied_users":["` + srcOwnerID + `"]}`
+	if err := tlSvc.UpdateTimeline(ctx, linked.ID, timeline.UpdateTimelineInput{Name: "Sky Watch", VisibilityRules: patch.Of(rules)}); err != nil {
+		t.Fatalf("timeline rules: %v", err)
+	}
+	omen, err := tlSvc.CreateStandaloneEvent(ctx, linked.ID, timeline.CreateTimelineEventInput{Name: "Omen", Year: 1, Month: 1, Day: 2, Visibility: "everyone", CreatedBy: srcOwnerID})
+	if err != nil {
+		t.Fatalf("create omen: %v", err)
+	}
+	strangerRules := `{"denied_users":["someone-from-another-site"]}`
+	if err := tlSvc.UpdateStandaloneEvent(ctx, linked.ID, omen.ID, timeline.UpdateTimelineEventInput{VisibilityRules: patch.Of(strangerRules)}, viewer); err != nil {
+		t.Fatalf("omen rules: %v", err)
+	}
+
 	// Export both sections and send them through JSON, as a file would.
 	calData, err := (&calendarExportAdapter{svc: calSvc}).ExportCalendar(ctx, srcCampaignID, func(string) string { return "" })
 	if err != nil {
@@ -107,11 +124,11 @@ func TestTimelineCalendarLinks_DBRoundTrip(t *testing.T) {
 	if err := (&calendarImportAdapter{svc: calSvc}).ImportCalendar(ctx, dstCampaignID, file.Calendar, idMap, report); err != nil {
 		t.Fatalf("import calendar: %v", err)
 	}
-	if err := (&timelineImportAdapter{svc: tlSvc}).ImportTimelines(ctx, dstCampaignID, dstOwnerID, file.Timelines, idMap, report); err != nil {
+	if err := (&timelineImportAdapter{svc: tlSvc, users: knownUser(srcOwnerID)}).ImportTimelines(ctx, dstCampaignID, dstOwnerID, file.Timelines, idMap, report); err != nil {
 		t.Fatalf("import timelines: %v", err)
 	}
-	if report.HasFailures() {
-		t.Fatalf("import reported losses: %s", report.Summary())
+	if !strings.Contains(report.Summary(), "timeline event") {
+		t.Errorf("the report doesn't say the omen came back hidden: %s", report.Summary())
 	}
 
 	got, err := tlSvc.ListTimelines(ctx, dstCampaignID, viewer)
@@ -125,6 +142,9 @@ func TestTimelineCalendarLinks_DBRoundTrip(t *testing.T) {
 	sky, ok := byName["Sky Watch"]
 	if !ok || !sky.HasCalendar() {
 		t.Fatalf("Sky Watch came back without a calendar: %+v", sky)
+	}
+	if sky.Visibility != "everyone" || sky.VisibilityRules == nil || !strings.Contains(*sky.VisibilityRules, srcOwnerID) {
+		t.Errorf("Sky Watch came back %s with rules %v", sky.Visibility, sky.VisibilityRules)
 	}
 	cal, err := calSvc.GetCalendarForViewer(ctx, *sky.CalendarID, dstCampaignID, viewer)
 	if err != nil || cal.Name != "Moon Calendar" {
@@ -140,6 +160,11 @@ func TestTimelineCalendarLinks_DBRoundTrip(t *testing.T) {
 	}
 	var found bool
 	for _, l := range links {
+		// Its rule names nobody here, so opening it could show it to the very
+		// person it was kept from.
+		if l.EventName == "Omen" && l.EffectiveVisibility() != "dm_only" {
+			t.Errorf("Omen came back %s", l.EffectiveVisibility())
+		}
 		if l.Source == "standalone" || l.EventName != "Eclipse" {
 			continue
 		}
@@ -154,4 +179,14 @@ func TestTimelineCalendarLinks_DBRoundTrip(t *testing.T) {
 	if !found {
 		t.Errorf("Sky Watch lost its Eclipse link: %+v", links)
 	}
+}
+
+// knownUser is an importUserLookup for a site with one account.
+type knownUser string
+
+func (k knownUser) GetUser(_ context.Context, id string) (*auth.User, error) {
+	if id != string(k) {
+		return nil, errors.New("no such user")
+	}
+	return &auth.User{ID: id}, nil
 }

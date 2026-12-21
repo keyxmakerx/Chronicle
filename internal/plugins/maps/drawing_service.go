@@ -667,6 +667,11 @@ func (s *drawingService) ListDrawings(ctx context.Context, mapID string, role in
 			return nil, err
 		}
 	}
+	if !permissions.ReadsAudience(role, userID) {
+		for i := range drawings {
+			drawings[i].VisibilityRules = nil
+		}
+	}
 	if err != nil || !shadowHidingApplies(role) {
 		return drawings, err
 	}

@@ -659,6 +659,9 @@ templ blockTags(cc *campaigns.CampaignContext, entity *Entity, csrfToken string)
 		if cc.MemberRole >= campaigns.RoleScribe {
 			data-editable="true"
 		}
+		if cc.CanAuthorDmOnly() || cc.IsSiteAdmin {
+			data-can-hide="true"
+		}
 		data-csrf-token={ csrfToken }
 		data-first-paint?={ firstPaintOf(ctx, fpTags) != "" }
 	>
@@ -679,7 +682,7 @@ templ blockRelations(cc *campaigns.CampaignContext, entity *Entity, csrfToken st
 		if cc.MemberRole >= campaigns.RoleScribe {
 			data-editable="true"
 		}
-		if cc.MemberRole == campaigns.RoleOwner || cc.IsSiteAdmin {
+		if cc.CanAuthorDmOnly() || cc.IsSiteAdmin {
 			data-is-dm="true"
 		}
 		data-csrf-token={ csrfToken }

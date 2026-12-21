@@ -202,8 +202,9 @@ func (a *entityExportAdapter) ExportEntities(ctx context.Context, campaignID str
 				exportEntity.SetAside, _ = json.Marshal(kept)
 			}
 
-			// Export per-entity permissions when visibility is custom.
-			if e.Visibility == entities.VisibilityCustom {
+			// A hidden page may still hold the people it was shared with, for
+			// when it is shown again; they travel with it.
+			if e.Visibility == entities.VisibilityCustom || e.IsPrivate {
 				perms, err := a.entitySvc.GetEntityPermissions(ctx, e.ID)
 				if err != nil && !isNotFound(err) {
 					return nil, fmt.Errorf("export page permissions: %w", err)
@@ -744,6 +745,7 @@ func (a *timelineExportAdapter) ExportTimelines(ctx context.Context, campaignID 
 			Color:           tl.Color,
 			Icon:            tl.Icon,
 			Visibility:      tl.Visibility,
+			VisibilityRules: tl.VisibilityRules,
 			SortOrder:       tl.SortOrder,
 			ZoomDefault:     tl.ZoomDefault,
 			CalendarRef:     tl.CalendarID,
@@ -783,7 +785,8 @@ func (a *timelineExportAdapter) ExportTimelines(ctx context.Context, campaignID 
 					Year: evt.EventYear, Month: evt.EventMonth, Day: evt.EventDay,
 					EndYear: evt.EventEndYear, EndMonth: evt.EventEndMonth, EndDay: evt.EventEndDay,
 					Category: evt.EventCategory, Visibility: evt.EventVisibility,
-					DisplayOrder: evt.DisplayOrder, Label: evt.Label, Color: evt.ColorOverride,
+					VisibilityRules: evt.VisibilityRules,
+					DisplayOrder:    evt.DisplayOrder, Label: evt.Label, Color: evt.ColorOverride,
 				}
 				// The timeline's event list carries no text, times of day or
 				// repeat; the event itself does.
@@ -1479,7 +1482,9 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 			Name:         e.Name,
 			EntityTypeID: typeID,
 			TypeLabel:    ptrString(e.TypeLabel),
-			IsPrivate:    e.IsPrivate,
+			// A page with its own list of people starts hidden and opens to
+			// them below, so a grant that can't be restored leaves it closed.
+			IsPrivate: e.IsPrivate || e.Visibility == string(entities.VisibilityCustom),
 			// An import restores each page as the file carried it.
 			PrivacyChosen: true,
 			ShopGood:      e.ShopGood,
@@ -1528,8 +1533,12 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 			}
 		}
 
-		// Apply entity permissions and visibility mode.
-		if e.Visibility == string(entities.VisibilityCustom) && len(e.Permissions) > 0 {
+		// Apply entity permissions and visibility mode. A custom page with
+		// nobody chosen is the owner's alone, and stays that.
+		// A hidden page that lists people is restored as shared and then
+		// hidden, so showing it later reaches them and nobody else.
+		held := e.IsPrivate && e.Visibility != string(entities.VisibilityCustom) && len(e.Permissions) > 0
+		if held || e.Visibility == string(entities.VisibilityCustom) {
 			grants := make([]entities.PermissionGrant, 0, len(e.Permissions))
 			for _, p := range e.Permissions {
 				grants = append(grants, entities.PermissionGrant{
@@ -1542,6 +1551,14 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 				Visibility:  entities.VisibilityCustom,
 				Permissions: grants,
 			})
+			if err != nil {
+				// Shared with nobody, so a later reveal can't open it to all.
+				err = errors.Join(err, a.entitySvc.SetEntityPermissions(ctx, newEntity.ID, entities.SetPermissionsInput{Visibility: entities.VisibilityCustom}))
+			}
+			if held {
+				// Hidden again even when the grants failed part way.
+				err = errors.Join(err, a.entitySvc.SetPrivateInCampaign(ctx, newEntity.ID, campaignID, true))
+			}
 			if err != nil {
 				slog.Warn("import: set entity permissions failed", slog.String("entity", e.Name), slog.Any("error", err))
 				report.Fail("entities", "entity permission set", e.Name, apperror.SafeMessage(err))
@@ -1965,6 +1982,9 @@ type calendarImportAdapter struct {
 	svc calendar.CalendarService
 	// versions restores pages' era versions; nil leaves them out.
 	versions calendar.EraVersionService
+	// users tells whether an account a rule names is on this site; nil
+	// restores anything carrying such a rule hidden from players.
+	users importUserLookup
 }
 
 // importPageVersions restores the pages' versions for one restored era. A
@@ -2047,6 +2067,10 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 		weekdays[i] = calendar.WeekdayInput{Name: w.Name, SortOrder: w.SortOrder}
 	}
 
+	calVis, calRules, demoted := importPlayerRules(ctx, a.users, importCalendarVisibility(data.Visibility), data.VisibilityRules)
+	if demoted {
+		report.Fail(campaigns.SectionCalendar, campaigns.KindCalendar, data.Name, importedHiddenReason)
+	}
 	cal, err := a.svc.CreateCalendar(ctx, campaignID, calendar.CreateCalendarInput{
 		Name:             data.Name,
 		Description:      data.Description,
@@ -2058,8 +2082,8 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 		SecondsPerMinute: data.SecondsPerMinute,
 		LeapYearEvery:    data.LeapYearEvery,
 		LeapYearOffset:   data.LeapYearOffset,
-		Visibility:       importCalendarVisibility(data.Visibility),
-		VisibilityRules:  data.VisibilityRules,
+		Visibility:       calVis,
+		VisibilityRules:  calRules,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create calendar: %w", err)
@@ -2822,6 +2846,10 @@ func (a *calendarImportAdapter) importEvent(ctx context.Context, calendarID, cam
 	if skyNote != "" {
 		report.Fail(campaigns.SectionCalendar, "event sky setting", evt.Name, skyNote)
 	}
+	evtVis, evtRules, demoted := importPlayerRules(ctx, a.users, evt.Visibility, evt.VisibilityRules)
+	if demoted {
+		report.Fail(campaigns.SectionCalendar, "calendar event", evt.Name, importedHiddenReason)
+	}
 	created, err := a.svc.CreateEvent(ctx, calendarID, campaignID, calendar.CreateEventInput{
 		Name:                     evt.Name,
 		Description:              evt.Description,
@@ -2845,8 +2873,8 @@ func (a *calendarImportAdapter) importEvent(ctx context.Context, calendarID, cam
 		RecurrenceEndDay:         evt.RecurrenceEndDay,
 		RecurrenceMaxOccurrences: evt.RecurrenceMaxOccurrences,
 		RecurrenceRule:           rule,
-		Visibility:               evt.Visibility,
-		VisibilityRules:          evt.VisibilityRules,
+		Visibility:               evtVis,
+		VisibilityRules:          evtRules,
 		KindID:                   kindID,
 		Announced:                evt.Announced,
 		Tier:                     evt.Tier,
@@ -3021,7 +3049,8 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 
 // timelineImportAdapter implements campaigns.TimelineImporter.
 type timelineImportAdapter struct {
-	svc timeline.TimelineService
+	svc   timeline.TimelineService
+	users importUserLookup
 }
 
 // ImportTimelines creates timelines from import data.
@@ -3029,6 +3058,13 @@ func (a *timelineImportAdapter) ImportTimelines(ctx context.Context, campaignID,
 	for _, tl := range data {
 		calendarID := importTimelineCalendar(tl, idMap)
 
+		// Per-player rules are written after the row exists, so the row starts
+		// Director-only and opens only once its rules are on it.
+		vis, rules, demoted := importPlayerRules(ctx, a.users, tl.Visibility, tl.VisibilityRules)
+		firstVis := vis
+		if rules != nil {
+			firstVis = "dm_only"
+		}
 		newTimeline, err := a.svc.CreateTimeline(ctx, campaignID, timeline.CreateTimelineInput{
 			CampaignID:  campaignID,
 			CalendarID:  calendarID,
@@ -3036,7 +3072,7 @@ func (a *timelineImportAdapter) ImportTimelines(ctx context.Context, campaignID,
 			Description: tl.Description,
 			Color:       tl.Color,
 			Icon:        tl.Icon,
-			Visibility:  tl.Visibility,
+			Visibility:  firstVis,
 			ZoomDefault: tl.ZoomDefault,
 			CreatedBy:   userID,
 		})
@@ -3044,6 +3080,17 @@ func (a *timelineImportAdapter) ImportTimelines(ctx context.Context, campaignID,
 			slog.Warn("import: create timeline failed", slog.String("name", tl.Name), slog.Any("error", err))
 			report.Fail(campaigns.SectionTimelines, campaigns.KindTimeline, tl.Name, apperror.SafeMessage(err))
 			continue
+		}
+		if rules != nil {
+			if err := a.svc.UpdateTimeline(ctx, newTimeline.ID, timeline.UpdateTimelineInput{
+				Name: tl.Name, Visibility: patch.Of(vis), VisibilityRules: patch.Of(*rules),
+			}); err != nil {
+				slog.Warn("import: timeline visibility failed", slog.String("name", tl.Name), slog.Any("error", err))
+				report.Fail(campaigns.SectionTimelines, campaigns.KindTimeline, tl.Name, apperror.SafeMessage(err))
+			}
+		}
+		if demoted {
+			report.Fail(campaigns.SectionTimelines, campaigns.KindTimeline, tl.Name, importedHiddenReason)
 		}
 
 		// Create standalone events and track index → new event ID for connections.
@@ -3054,6 +3101,11 @@ func (a *timelineImportAdapter) ImportTimelines(ctx context.Context, campaignID,
 				if id, ok := idMap.EntitySlugToID[*evt.EntitySlug]; ok {
 					entityID = &id
 				}
+			}
+			evtVis, evtRules, evtDemoted := importPlayerRules(ctx, a.users, evt.Visibility, evt.VisibilityRules)
+			firstVis := evtVis
+			if evtRules != nil {
+				firstVis = "dm_only"
 			}
 			newEvt, err := a.svc.CreateStandaloneEvent(ctx, newTimeline.ID, timeline.CreateTimelineEventInput{
 				Name:            evt.Name,
@@ -3073,7 +3125,7 @@ func (a *timelineImportAdapter) ImportTimelines(ctx context.Context, campaignID,
 				IsRecurring:     evt.IsRecurring,
 				RecurrenceType:  evt.RecurrenceType,
 				Category:        evt.Category,
-				Visibility:      evt.Visibility,
+				Visibility:      firstVis,
 				Label:           evt.Label,
 				Color:           evt.Color,
 				CreatedBy:       userID,
@@ -3082,6 +3134,18 @@ func (a *timelineImportAdapter) ImportTimelines(ctx context.Context, campaignID,
 				slog.Warn("import: create timeline event failed", slog.String("name", evt.Name), slog.Any("error", err))
 				report.Fail("timelines", "timeline event", evt.Name, apperror.SafeMessage(err))
 				continue
+			}
+			if evtRules != nil {
+				// A restore is a declared SYSTEM caller (ADR-049), like the export.
+				if err := a.svc.UpdateStandaloneEvent(ctx, newTimeline.ID, newEvt.ID, timeline.UpdateTimelineEventInput{
+					Visibility: patch.Of(evtVis), VisibilityRules: patch.Of(*evtRules),
+				}, permissions.SystemViewer(permissions.RoleOwner)); err != nil {
+					slog.Warn("import: timeline event visibility failed", slog.String("name", evt.Name), slog.Any("error", err))
+					report.Fail("timelines", "timeline event", evt.Name, apperror.SafeMessage(err))
+				}
+			}
+			if evtDemoted {
+				report.Fail("timelines", "timeline event", evt.Name, importedHiddenReason)
 			}
 			eventIndexToID[i] = newEvt.ID
 		}
@@ -3129,10 +3193,17 @@ func (a *timelineImportAdapter) ImportTimelines(ctx context.Context, campaignID,
 					report.Fail("timelines", "timeline event link", tl.Name, apperror.SafeMessage(err))
 					continue
 				}
-				if l.VisibilityOverride != nil || l.VisibilityRules != nil {
+				override, rules := l.VisibilityOverride, l.VisibilityRules
+				if hidden, kept, demoted := importPlayerRules(ctx, a.users, "", rules); demoted {
+					override, rules = &hidden, nil
+					report.Fail("timelines", "timeline event link", tl.Name, importedHiddenReason)
+				} else {
+					rules = kept
+				}
+				if override != nil || rules != nil {
 					if err := a.svc.UpdateEventLinkVisibility(ctx, newTimeline.ID, eventID, timeline.UpdateEventVisibilityInput{
 						// A restore states the whole link, so a nil pointer means "none", not "absent".
-						VisibilityOverride: patch.FromPtr(l.VisibilityOverride), VisibilityRules: patch.FromPtr(l.VisibilityRules),
+						VisibilityOverride: patch.FromPtr(override), VisibilityRules: patch.FromPtr(rules),
 					}); err != nil {
 						slog.Warn("import: timeline link visibility failed", slog.String("name", tl.Name), slog.Any("error", err))
 						report.Fail("timelines", "timeline event link", tl.Name, apperror.SafeMessage(err))
@@ -3262,6 +3333,17 @@ type importUserLookup interface {
 // very player it was hidden from, so the pin becomes Director-only instead.
 // demoted reports that fallback.
 func (a *mapImportAdapter) importPinVisibility(ctx context.Context, visibility string, rules *string) (vis string, kept *string, demoted bool) {
+	return importPlayerRules(ctx, a.users, visibility, rules)
+}
+
+// importedHiddenReason is what the import report says of something restored
+// Director-only because its per-player rules could not be.
+const importedHiddenReason = "hidden from players: its rules name someone who is not on this site"
+
+// importPlayerRules is importPinVisibility's rule for anything with a
+// per-player allow/deny list; pins, timelines and their events store the same
+// shape.
+func importPlayerRules(ctx context.Context, users importUserLookup, visibility string, rules *string) (vis string, kept *string, demoted bool) {
 	if rules == nil || strings.TrimSpace(*rules) == "" {
 		return visibility, nil, false
 	}
@@ -3272,11 +3354,11 @@ func (a *mapImportAdapter) importPinVisibility(ctx context.Context, visibility s
 	if len(parsed.AllowedUsers) == 0 && len(parsed.DeniedUsers) == 0 {
 		return visibility, nil, false
 	}
-	if a.users == nil {
+	if users == nil {
 		return "dm_only", nil, true
 	}
 	for _, id := range append(append([]string{}, parsed.AllowedUsers...), parsed.DeniedUsers...) {
-		if u, err := a.users.GetUser(ctx, id); err != nil || u == nil {
+		if u, err := users.GetUser(ctx, id); err != nil || u == nil {
 			return "dm_only", nil, true
 		}
 	}

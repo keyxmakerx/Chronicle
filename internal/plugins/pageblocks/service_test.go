@@ -366,3 +366,28 @@ func TestSameBlockIDOnTwoPagesIsSeparate(t *testing.T) {
 		t.Fatalf("second page leaked the first's block: %+v %v", v, err)
 	}
 }
+
+// A block the layout shows only to the DM team answers everyone else as a
+// block that isn't there, for reading and for saving.
+func TestDMOnlyBlockIs404BelowTheDMTeam(t *testing.T) {
+	ents := &fakeEntities{pages: map[string]fakePage{page: {campaign: camp, editable: true, dmBlock: blk}}}
+	svc := NewService(newFakeRepo(), ents)
+	ctx := context.Background()
+	if _, err := put(t, svc, page, dm, KindSteps, `{"steps":[]}`, 0); err != nil {
+		t.Fatalf("owner save: %v", err)
+	}
+	if _, err := svc.Get(ctx, camp, page, blk, KindSteps, dm); err != nil {
+		t.Errorf("owner read: %v", err)
+	}
+	for name, v := range map[string]Viewer{"player": player, "scribe": scribe} {
+		if _, err := svc.Get(ctx, camp, page, blk, KindSteps, v); code(err) != 404 {
+			t.Errorf("%s read: code %d, want 404", name, code(err))
+		}
+		if _, err := put(t, svc, page, v, KindSteps, `{"steps":[]}`, 1); code(err) != 404 {
+			t.Errorf("%s save: code %d, want 404", name, code(err))
+		}
+		if _, err := svc.Get(ctx, camp, page, "other", KindSteps, v); err != nil {
+			t.Errorf("%s on an open block: %v", name, err)
+		}
+	}
+}

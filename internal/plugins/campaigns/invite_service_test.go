@@ -71,6 +71,8 @@ func (m *mockInviteRepo) DeleteExpired(_ context.Context, _ string) (int64, erro
 	return 0, nil
 }
 
+func (m *mockInviteRepo) SentTo(context.Context, string, string) (bool, error) { return true, nil }
+
 func (m *mockInviteRepo) GetByEmailAndCampaign(_ context.Context, email, campaignID string) (*Invite, error) {
 	for _, inv := range m.invites {
 		if inv.Email == email && inv.CampaignID == campaignID && inv.AcceptedAt == nil && !inv.IsExpired() {
@@ -525,6 +527,9 @@ func TestCreateInvite_DefaultsToPlayer(t *testing.T) {
 }
 
 func (m *mockCampaignRepoForInvites) DeleteTransfersInvolving(context.Context, string) error {
+	return nil
+}
+func (m *mockCampaignRepoForInvites) DeletePendingInvites(context.Context, string, string) error {
 	return nil
 }
 func (m *mockCampaignRepoForInvites) DeleteTransfersInvolvingInCampaign(context.Context, string, string) error {

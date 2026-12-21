@@ -759,6 +759,9 @@ func (c *Committer) commitUpdate(
 		Name:      patch.Of(name),
 		TypeLabel: typeLabel,
 		IsPrivate: isPrivateField,
+		// The review shows the page as hidden, so it is hidden from the people
+		// it was shared with as well.
+		HideShared: true,
 		// Absent keeps the page where it is; the service validates a
 		// present parent (same campaign, no cycle).
 		ParentID: parent,

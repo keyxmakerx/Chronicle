@@ -34,25 +34,12 @@ func indexMediaRefs(srcs []mediaRefSource) map[string][]string {
 		seen[mediaID] = true
 		idx[mediaID] = append(idx[mediaID], entityID)
 	}
-	fromPath := func(p string) []string {
-		if p == "" {
-			return nil
-		}
-		out := []string{p}
-		if i := strings.LastIndex(p, "/"); i >= 0 {
-			base := path.Base(p)
-			if j := strings.Index(base, "."); j > 0 {
-				out = append(out, base[:j])
-			}
-		}
-		return out
-	}
 	for _, s := range srcs {
 		seen := map[string]bool{}
-		for _, id := range fromPath(s.ImagePath) {
+		for _, id := range mediaIDsInPath(s.ImagePath) {
 			add(id, s.EntityID, seen)
 		}
-		for _, id := range fromPath(s.CoverImagePath) {
+		for _, id := range mediaIDsInPath(s.CoverImagePath) {
 			add(id, s.EntityID, seen)
 		}
 		for _, id := range []string{s.TokenLoop, s.TokenImage, s.FramedImage, s.TokenSource} {
@@ -66,6 +53,22 @@ func indexMediaRefs(srcs []mediaRefSource) map[string][]string {
 		}
 	}
 	return idx
+}
+
+// mediaIDsInPath is what a stored image path may name: the value itself, and
+// the id in ".../<id>.<ext>".
+func mediaIDsInPath(p string) []string {
+	if p == "" {
+		return nil
+	}
+	out := []string{p}
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		base := path.Base(p)
+		if j := strings.Index(base, "."); j > 0 {
+			out = append(out, base[:j])
+		}
+	}
+	return out
 }
 
 // lookPictureIDs reads the picture ids of a stored token_looks list; anything

@@ -129,6 +129,7 @@ type EntityService interface {
 	// Per-entity permissions
 	GetEntityPermissions(ctx context.Context, entityID string) ([]EntityPermission, error)
 	SetEntityPermissions(ctx context.Context, entityID string, input SetPermissionsInput) error
+	DropUserGrants(ctx context.Context, entityID string, userIDs []string) error
 	CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*EffectivePermission, error)
 	// FilterViewableEntityIDs returns the subset of entityIDs (scoped to
 	// campaignID) that a viewer with the given role + userID may view. Batched
@@ -837,11 +838,13 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 	// A copy of a page shared with chosen people is shared with the same
 	// people. It is made private above, so a failed copy of the grants leaves
 	// it hidden rather than open to every player.
-	if source.Visibility == VisibilityCustom {
-		if err := s.copyCustomVisibility(ctx, sourceEntityID, clone.ID); err != nil {
+	// A hidden page that was shared keeps its people for when it is shown, and
+	// so does its copy.
+	if held := s.heldShared(ctx, source); held || source.Visibility == VisibilityCustom {
+		if err := s.copyCustomVisibility(ctx, sourceEntityID, clone.ID, held); err != nil {
 			slog.Warn("clone of a custom-visibility page left private; its grants could not be copied",
 				slog.String("source", sourceEntityID), slog.String("clone", clone.ID), slog.Any("error", err))
-		} else {
+		} else if !held {
 			clone.Visibility = VisibilityCustom
 		}
 	}
@@ -861,9 +864,19 @@ func (s *entityService) Clone(ctx context.Context, campaignID, userID, sourceEnt
 	return clone, nil
 }
 
-// copyCustomVisibility gives the clone the source page's grants and custom
-// visibility.
-func (s *entityService) copyCustomVisibility(ctx context.Context, sourceID, cloneID string) error {
+// heldShared reports whether a hidden page still holds the people it was
+// shared with. A failed read counts as yes: the copy then stays private.
+func (s *entityService) heldShared(ctx context.Context, e *Entity) bool {
+	if s.permissions == nil || !e.HiddenFromPlayers() {
+		return false
+	}
+	perms, err := s.permissions.ListByEntity(ctx, e.ID)
+	return err != nil || len(perms) > 0
+}
+
+// copyCustomVisibility gives the clone the source page's grants, and custom
+// visibility unless the source is hidden and only holds them.
+func (s *entityService) copyCustomVisibility(ctx context.Context, sourceID, cloneID string, held bool) error {
 	if s.permissions == nil {
 		return fmt.Errorf("permission store not configured")
 	}
@@ -877,6 +890,9 @@ func (s *entityService) copyCustomVisibility(ctx context.Context, sourceID, clon
 	}
 	if err := s.permissions.SetPermissions(ctx, cloneID, grants); err != nil {
 		return err
+	}
+	if held {
+		return s.permissions.HideShared(ctx, cloneID)
 	}
 	return s.permissions.UpdateVisibility(ctx, cloneID, VisibilityCustom)
 }
@@ -956,8 +972,16 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	}
 
 	entity.Name = name
+	// A page shared with chosen people is hidden or shown again after the
+	// save: writing the flag alone would leave the first readable and open
+	// the second to every player.
+	hideShared, showShared := false, false
 	if input.IsPrivate != nil {
-		entity.IsPrivate = *input.IsPrivate
+		hideShared = *input.IsPrivate && input.HideShared && entity.Visibility == VisibilityCustom
+		showShared = !*input.IsPrivate && entity.HiddenFromPlayers()
+		if !showShared {
+			entity.IsPrivate = *input.IsPrivate
+		}
 	}
 
 	// TypeLabel: absent preserves; "" or an explicit null clears; a value sets.
@@ -1056,6 +1080,11 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	entity.changedFrom = &before
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("updating entity: %w", err))
+	}
+	if hideShared || showShared {
+		if err := s.switchPrivate(ctx, entity, hideShared); err != nil {
+			return nil, err
+		}
 	}
 	if input.ParentID.Present() && entity.ParentID != nil {
 		s.dropListingUnderRealParent(ctx, entityID, *entity.ParentID)
@@ -1644,19 +1673,14 @@ func (s *entityService) togglePrivate(ctx context.Context, entityID, campaignID 
 		return false, apperror.NewNotFound("entity not found")
 	}
 
-	newPrivate := !entity.IsPrivate
-	if err := s.entities.UpdatePrivate(ctx, entityID, newPrivate); err != nil {
+	newPrivate := !entity.HiddenFromPlayers()
+	if err := s.switchPrivate(ctx, entity, newPrivate); err != nil {
 		return false, err
 	}
-
-	// Publish event so WebSocket clients see the visibility change.
-	entity.IsPrivate = newPrivate
-	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
-
 	return newPrivate, nil
 }
 
-// SetPrivateInCampaign sets is_private to private when the entity belongs to
+// SetPrivateInCampaign hides or shows the entity when it belongs to
 // campaignID. An entity already in that state is left untouched and no event
 // is published.
 func (s *entityService) SetPrivateInCampaign(ctx context.Context, entityID, campaignID string, private bool) error {
@@ -1667,14 +1691,39 @@ func (s *entityService) SetPrivateInCampaign(ctx context.Context, entityID, camp
 	if entity.CampaignID != campaignID {
 		return apperror.NewNotFound("entity not found")
 	}
-	if entity.IsPrivate == private {
+	return s.switchPrivate(ctx, entity, private)
+}
+
+// switchPrivate hides entity from every player or shows it again, and tells
+// live clients. Hiding a page shared with chosen people takes it from them
+// too; showing it again gives it back to them and no one else. A page already
+// in the wanted state is left alone.
+func (s *entityService) switchPrivate(ctx context.Context, entity *Entity, private bool) error {
+	shared := entity.Visibility == VisibilityCustom
+	switch {
+	case private && shared:
+		if err := s.permissions.HideShared(ctx, entity.ID); err != nil {
+			return apperror.NewInternal(err)
+		}
+		entity.Visibility = VisibilityDefault
+	case entity.IsPrivate == private:
 		return nil
-	}
-	if err := s.entities.UpdatePrivate(ctx, entityID, private); err != nil {
-		return err
+	default:
+		back := false
+		if !private && !shared && s.permissions != nil {
+			var err error
+			if back, err = s.permissions.ShowShared(ctx, entity.ID); err != nil {
+				return apperror.NewInternal(err)
+			}
+		}
+		if back {
+			entity.Visibility = VisibilityCustom
+		} else if err := s.entities.UpdatePrivate(ctx, entity.ID, private); err != nil {
+			return err
+		}
 	}
 	entity.IsPrivate = private
-	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
+	s.publishEntity(ctx, "updated", entity.CampaignID, entity.ID, entity)
 	return nil
 }
 
@@ -3378,8 +3427,21 @@ func (s *entityService) GetEntityPermissions(ctx context.Context, entityID strin
 	return s.permissions.ListByEntity(ctx, entityID)
 }
 
+// DropUserGrants takes the named people's view grants off a page whatever its
+// visibility, so a hidden page doesn't return to someone who lost it meanwhile.
+func (s *entityService) DropUserGrants(ctx context.Context, entityID string, userIDs []string) error {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	if err := s.permissions.DropUserGrants(ctx, entityID, userIDs); err != nil {
+		return apperror.NewInternal(err)
+	}
+	return nil
+}
+
 // SetEntityPermissions replaces all permission grants and updates visibility mode.
-// When visibility is "default", existing custom permissions are cleared.
+// When visibility is "default" and not private, existing custom permissions are
+// cleared; when private they are kept, unread, for the page to be shown again.
 // When visibility is "custom", the provided grants are validated and stored.
 //
 // Stage failures preserve typed AppError causes (e.g. NotFound when
@@ -3396,6 +3458,16 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 
 	switch input.Visibility {
 	case VisibilityDefault:
+		// Hiding a page that is or was shared with chosen people keeps them for
+		// when it is shown again. Dropping them would let the next reveal open
+		// it to every player. Choosing "everyone" is what clears the list.
+		if input.IsPrivate && (entity.Visibility == VisibilityCustom || s.heldShared(ctx, entity)) {
+			if err := s.permissions.HideShared(ctx, entityID); err != nil {
+				return wrapPermissionError(ctx, "hiding a shared page", err)
+			}
+			entity.IsPrivate = true
+			break
+		}
 		// Switch to legacy mode: update is_private, clear custom permissions.
 		before := *entity
 		entity.changedFrom = &before
@@ -4322,6 +4394,11 @@ func (s *entityService) ReconcileShopGoodVisibility(ctx context.Context, campaig
 	wantPrivate := publicListings == 0
 	if e.IsPrivate == wantPrivate {
 		return nil
+	}
+	if !wantPrivate && s.permissions != nil {
+		if back, err := s.permissions.ShowShared(ctx, entityID); err != nil || back {
+			return err
+		}
 	}
 	if err := s.entities.UpdatePrivate(ctx, entityID, wantPrivate); err != nil {
 		return apperror.NewInternal(err)

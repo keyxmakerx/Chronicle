@@ -17,6 +17,8 @@ type InviteRepository interface {
 	Delete(ctx context.Context, campaignID, id string) (bool, error)
 	DeleteExpired(ctx context.Context, campaignID string) (int64, error)
 	GetByEmailAndCampaign(ctx context.Context, email, campaignID string) (*Invite, error)
+	// SentTo reports whether the invite was sent to the user's own address.
+	SentTo(ctx context.Context, inviteID, userID string) (bool, error)
 }
 
 // inviteRepository implements InviteRepository using MariaDB.
@@ -145,4 +147,15 @@ func (r *inviteRepository) GetByEmailAndCampaign(ctx context.Context, email, cam
 		return nil, fmt.Errorf("fetching invite by email: %w", err)
 	}
 	return &invite, nil
+}
+
+// SentTo implements InviteRepository.
+func (r *inviteRepository) SentTo(ctx context.Context, inviteID, userID string) (bool, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM campaign_invites i JOIN users u ON u.email = i.email
+		  WHERE i.id = ? AND u.id = ?`, inviteID, userID).Scan(&n); err != nil {
+		return false, fmt.Errorf("checking who an invite was sent to: %w", err)
+	}
+	return n > 0, nil
 }

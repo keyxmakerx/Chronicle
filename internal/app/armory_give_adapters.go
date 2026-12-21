@@ -250,15 +250,15 @@ func withoutViewers(existing []entities.EntityPermission, userIDs []string) ([]e
 	return grants, changed
 }
 
-// RevokeViewers only ever narrows a custom allow list; an entity that is not
-// custom has no user grants to take back.
+// RevokeViewers only ever narrows an allow list. A hidden entity may hold one
+// for when it is shown again, so that list is narrowed too.
 func (a *armoryHandoutAdapter) RevokeViewers(ctx context.Context, campaignID, entityID string, userIDs []string) error {
 	e, existing, err := a.permissionsOf(ctx, campaignID, entityID)
 	if err != nil {
 		return err
 	}
 	if e.Visibility != entities.VisibilityCustom {
-		return nil
+		return a.svc.DropUserGrants(ctx, entityID, userIDs)
 	}
 	grants, changed := withoutViewers(existing, userIDs)
 	if !changed {

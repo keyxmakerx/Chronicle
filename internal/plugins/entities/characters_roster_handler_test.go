@@ -32,7 +32,8 @@ type rosterSvc struct {
 	searched bool
 	claimed  string
 	// hidden makes the page unseeable to the caller.
-	hidden bool
+	hidden   bool
+	readOnly bool // the caller may open the page but not edit it
 }
 
 func (s *rosterSvc) GetByID(_ context.Context, id string) (*Entity, error) {
@@ -121,6 +122,12 @@ func TestRosterWritesRefuseUnseenPages(t *testing.T) {
 			}
 			if strings.Contains(rec.Body.String(), "Secret Villain") {
 				t.Error("the answer named a page the caller cannot see")
+			}
+			readOnly := &rosterSvc{ent: Entity{ID: "e1", CampaignID: "camp-1", Name: "Hob"}, readOnly: true}
+			_, err = rosterCall(t, readOnly, true, http.MethodPost, "/campaigns/camp-1/characters/"+name, r.form, r.call)
+			assertAppError(t, err, 403)
+			if readOnly.ownerSet || readOnly.playable != nil {
+				t.Error("a page the caller may only read must not be changed")
 			}
 		})
 	}
@@ -369,7 +376,7 @@ func (s *rosterSvc) CountByType(context.Context, string, int, string) (map[int]i
 }
 
 func (s *rosterSvc) CheckEntityAccess(context.Context, string, int, string) (*EffectivePermission, error) {
-	return &EffectivePermission{CanView: !s.hidden}, nil
+	return &EffectivePermission{CanView: !s.hidden, CanEdit: !s.hidden && !s.readOnly}, nil
 }
 func (s *rosterSvc) GetEntityTypeByID(_ context.Context, id int) (*EntityType, error) {
 	return &EntityType{ID: id, CampaignID: "camp-1"}, nil

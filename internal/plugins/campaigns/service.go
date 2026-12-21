@@ -1191,6 +1191,14 @@ func (s *campaignService) removeMember(ctx context.Context, campaignID, userID s
 		return apperror.NewBadRequest("cannot remove the campaign owner; transfer ownership first")
 	}
 
+	// An invite they never used must not bring them back. Before the removal,
+	// so a failure leaves a member the owner can remove again.
+	if removed {
+		if err := s.repo.DeletePendingInvites(ctx, campaignID, userID); err != nil {
+			return apperror.NewInternal(fmt.Errorf("cancelling pending invites: %w", err))
+		}
+	}
+
 	if err := s.repo.RemoveMember(ctx, campaignID, userID); err != nil {
 		return apperror.NewInternal(fmt.Errorf("removing member: %w", err))
 	}

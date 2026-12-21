@@ -11,6 +11,10 @@ type EntityDirectory interface {
 	// campaign comes back with Exists false.
 	Access(ctx context.Context, campaignID, entityID string, v Viewer) (PageAccess, error)
 
+	// BlockHidden reports whether the page's layout keeps the block from
+	// players. It is asked only for a viewer below Owner visibility.
+	BlockHidden(ctx context.Context, campaignID, entityID, blockID string) (bool, error)
+
 	// FilterViewable returns the pages among ids that belong to campaignID and
 	// that v may see, keyed by id. A missing, foreign or hidden id is simply
 	// absent, so the two cases cannot be told apart.

@@ -603,6 +603,9 @@ func filterCalendarsByUser(cals []Calendar, v permissions.Viewer) []Calendar {
 	filtered := cals[:0]
 	for _, c := range cals {
 		if calendarVisibleToViewer(c, v) {
+			if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+				c.VisibilityRules = nil
+			}
 			filtered = append(filtered, c)
 		}
 	}
@@ -858,6 +861,9 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 		cal.Eras = erasForPlayer(cal)
 		s.partyCurrentWeather(ctx, cal)
 	}
+	if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+		cal.VisibilityRules = nil
+	}
 	if err := s.redactEraLore(ctx, cal.CampaignID, cal.Eras, v); err != nil {
 		return nil, err
 	}
@@ -1050,6 +1056,11 @@ func (s *calendarService) hideFromPlayer(ctx context.Context, cal *Calendar, cam
 	events, err = s.dropSecretEraEvents(ctx, cal, events)
 	if err != nil {
 		return nil, err
+	}
+	if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+		for i := range events {
+			events[i].VisibilityRules = nil
+		}
 	}
 	return s.dropHiddenMoonIDs(ctx, cal, events)
 }

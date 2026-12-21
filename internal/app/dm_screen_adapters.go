@@ -504,7 +504,7 @@ func (a *dmHiddenAdapter) Reveal(ctx context.Context, entityID, campaignID strin
 	if !slices.Contains(npcTypes, e.EntityTypeID) {
 		return "", apperror.NewNotFound("entity not found")
 	}
-	if !e.IsPrivate {
+	if !e.HiddenFromPlayers() {
 		return e.Name, nil
 	}
 	if err := a.entities.SetPrivateInCampaign(ctx, entityID, campaignID, false); err != nil {
@@ -530,7 +530,7 @@ func (a *dmHiddenAdapter) Hide(ctx context.Context, entityID, campaignID string)
 	if !slices.Contains(types, e.EntityTypeID) {
 		return "", apperror.NewNotFound("entity not found")
 	}
-	if e.IsPrivate {
+	if e.HiddenFromPlayers() {
 		return e.Name, nil
 	}
 	if err := a.entities.SetPrivateInCampaign(ctx, entityID, campaignID, true); err != nil {

@@ -70,3 +70,15 @@ func (v Viewer) SkipsPerUserRules() bool {
 func DeniesAnonymous(deniedUsers []string, userID string) bool {
 	return userID == "" && len(deniedUsers) > 0
 }
+
+// ReadsAudience reports whether a viewer may be sent an item's
+// visibility_rules, which name the other people it is shown to or kept from.
+// Someone below Scribe who is signed in may not: they learn they can see the
+// item and nothing about who can't. A read with no user keeps them. That is
+// Chronicle's own reads and the ones that ask what players in general see
+// (?audience=players), whose caller must be able to tell a restricted item
+// from one everyone sees; a visitor is never served an item with rules that
+// name anyone.
+func ReadsAudience(role int, userID string) bool {
+	return userID == "" || role >= RoleScribe
+}

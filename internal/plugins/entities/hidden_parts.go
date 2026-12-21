@@ -275,6 +275,19 @@ func (h *Handler) editablePageIDs(c *echo.Context, cc *campaigns.CampaignContext
 	return out
 }
 
+// parentInView refuses moving pages under a page this caller cannot see, with
+// the answer a missing page gives, so the move can't be used to look for one.
+func (h *Handler) parentInView(c *echo.Context, cc *campaigns.CampaignContext, parentID *string) error {
+	if parentID == nil || *parentID == "" || cc.CanAuthorDmOnly() {
+		return nil
+	}
+	access, err := h.service.CheckEntityAccess(c.Request().Context(), *parentID, cc.VisibilityRole(), auth.GetUserID(c))
+	if err != nil || !access.CanView {
+		return apperror.NewBadRequest("parent entity not found")
+	}
+	return nil
+}
+
 // requireCreatableType refuses a Scribe a new page in the DM-only category:
 // the page would vanish from their own view as soon as it was made.
 func (h *Handler) requireCreatableType(c *echo.Context, cc *campaigns.CampaignContext, typeID int) error {

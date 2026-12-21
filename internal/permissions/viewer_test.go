@@ -26,3 +26,18 @@ func TestDeniesAnonymous(t *testing.T) {
 		})
 	}
 }
+
+func TestReadsAudience(t *testing.T) {
+	for _, tt := range []struct {
+		role int
+		user string
+		want bool
+	}{
+		{RolePlayer, "u", false}, {RoleNone, "u", false}, {RoleScribe, "u", true}, {RoleOwner, "u", true},
+		{RolePlayer, "", true},
+	} {
+		if got := ReadsAudience(tt.role, tt.user); got != tt.want {
+			t.Errorf("ReadsAudience(%d, %q) = %v, want %v", tt.role, tt.user, got, tt.want)
+		}
+	}
+}

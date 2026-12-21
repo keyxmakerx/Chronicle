@@ -18,8 +18,9 @@ import (
 
 // pageBlocksEntityAdapter implements pageblocks.EntityDirectory.
 type pageBlocksEntityAdapter struct {
-	svc   entities.EntityService
-	cards entities.PageCards
+	svc     entities.EntityService
+	cards   entities.PageCards
+	layouts entities.PageLayoutService // nil while its tables are degraded
 }
 
 // Access applies the rules the page itself uses: CheckEntityAccess for what
@@ -43,6 +44,26 @@ func (a *pageBlocksEntityAdapter) Access(ctx context.Context, campaignID, entity
 		CanView: ep.CanView,
 		CanEdit: ep.CanView && ep.CanEdit && v.MemberRole >= int(campaigns.RoleScribe),
 	}, nil
+}
+
+// BlockHidden asks the layout the page wears, the one its body is drawn from.
+func (a *pageBlocksEntityAdapter) BlockHidden(ctx context.Context, campaignID, entityID, blockID string) (bool, error) {
+	e, err := a.svc.GetByID(ctx, entityID)
+	if err != nil {
+		return false, err
+	}
+	if e == nil || e.CampaignID != campaignID {
+		return true, nil
+	}
+	et, err := a.svc.GetEntityTypeByID(ctx, e.EntityTypeID)
+	if err != nil {
+		return false, err
+	}
+	pl, key := entities.PageLayouts{}, entities.MainLayoutKey
+	if a.layouts != nil {
+		pl, key = a.layouts.Worn(ctx, e, et)
+	}
+	return pl.BlockHiddenFromPlayers(et, key, blockID), nil
 }
 
 // FilterViewable keeps the pages among ids that the viewer may open, over the

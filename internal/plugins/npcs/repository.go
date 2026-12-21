@@ -48,7 +48,7 @@ func NewNPCRepository(db *sql.DB) NPCRepository {
 
 // npcSelectColumns is the column list for NPC gallery queries.
 const npcSelectColumns = `e.id, e.name, e.slug, e.image_path, e.type_label,
-	e.is_private, e.fields_data,
+	(e.is_private AND e.visibility = 'default') AS is_private, e.fields_data,
 	et.name, et.icon, et.color`
 
 // ListRevealedIDs fetches every character entity ID matching the campaign +
