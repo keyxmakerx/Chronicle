@@ -60,7 +60,7 @@ Read §11 before exposing it.
 | Operator backups | `/app/data/backups/chronicle_db_*` etc. | n/a | n/a |
 | Redis AOF (sessions) | volume `chronicle-redisdata` | Optional | Everyone logged out. |
 | Migration version | `schema_migrations` in MariaDB | In the DB dump | n/a |
-| **Secrets** (`SECRET_KEY`, DB passwords) | `.env` on host | **Yes, out of band** | Sessions invalidated; stored two-factor and sign-in provider secrets unreadable; DB auth breaks. |
+| **Secrets** (`SECRET_KEY`, DB passwords) | `.env` on host | **Yes, out of band** | Stored two-factor, sign-in provider and SMTP secrets unreadable; DB auth breaks. |
 
 State lives in three named volumes (`chronicle-data`, `chronicle-dbdata`,
 `chronicle-redisdata`) and `.env`. Relational state, including player-character
@@ -117,7 +117,7 @@ shipped `docker-compose.yml`, put a setting in `.env` and run
 | `DB_MAX_IDLE_CONNS` | `5` | |
 | `DB_CONN_MAX_LIFETIME` | `5m` | |
 | `REDIS_URL` | `redis://localhost:6379` | |
-| **`SECRET_KEY`** | required | 32+ bytes base64 (`openssl rand -base64 32`). PASETO session signing key; rotating it logs everyone out. It also derives the keys for stored two-factor secrets and the sign-in provider's client secret: after a rotation users sign in with a recovery code (or an admin switches their two-factor off), and the provider secret is re-entered under Site admin > Sign-ins & sessions > Sign-in provider. |
+| **`SECRET_KEY`** | required | 32+ bytes base64 (`openssl rand -base64 32`). Encrypts stored secrets and keys the players' weather forecast; it does not sign sessions. See "What `SECRET_KEY` protects" below. |
 | `SESSION_TTL` | `720h` | |
 | `EXTENSIONS_PATH` | `./extensions` | User-installable content extensions. |
 | `MAX_UPLOAD_SIZE` | `10485760` | Plain integer bytes; `10MB` does not parse and silently falls back to the default. |
@@ -136,6 +136,34 @@ shipped `docker-compose.yml`, put a setting in `.env` and run
 | `GITHUB_TOKEN` | (empty) | Optional; raises the GitHub API rate limit for update checks. |
 | `MYSQL_ROOT_PASSWORD` | compose, **required** | Sets the bundled MariaDB root password on first initialisation only; compose refuses to start without it. An older install may still have `rootsecret`; see below. |
 | `MYSQL_PASSWORD` | derived | Compose passes `DB_PASSWORD` to the bundled MariaDB; do not set separately. |
+
+### What `SECRET_KEY` protects
+
+| What | If the key changes |
+|---|---|
+| Authenticator (two-factor) secrets | Users sign in with a recovery code, or an admin switches their two-factor off. |
+| Sign-in provider client secret | Re-enter it under Site admin > Sign-ins & sessions > Sign-in provider. |
+| Outgoing mail (SMTP) password | Re-enter it in the SMTP settings and save. |
+| The blur on players' weather forecasts | The forecast shown to players is blurred differently. |
+
+Changing the key does **not** sign anyone out: a session is a random token kept
+in Redis. Signed media links use their own secret (`MEDIA_SIGNING_SECRET`).
+
+### Signing everyone out
+
+One person: Site admin > People, then "Force logout" on their row.
+There is no button for everyone. With the bundled Redis, run:
+
+```sh
+docker compose exec -T chronicle-redis sh -c \
+  "for p in 'session:*' 'user_sessions:*' 'trusted_device:*' 'user_trusted_devices:*'; do
+     redis-cli --scan --pattern \"\$p\" | xargs -r redis-cli del
+   done"
+```
+
+Everyone signs in again, with their two-factor code if they use one. Guests
+have no password, so they need a new guest code. API keys are not sessions and
+keep working; revoke those separately.
 
 ### Rotating the root password
 

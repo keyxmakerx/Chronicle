@@ -160,7 +160,8 @@ type RedisConfig struct {
 
 // AuthConfig holds authentication settings.
 type AuthConfig struct {
-	// SecretKey is the PASETO signing key (must be 32+ bytes, base64-encoded).
+	// SecretKey is the site secret (32+ characters) that encryption keys for
+	// stored secrets are derived from. It does not sign sessions.
 	SecretKey string
 
 	// SessionTTL is how long sessions last before expiring.
