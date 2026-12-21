@@ -72,7 +72,7 @@ func TestPackageRootRefusesOddSlugs(t *testing.T) {
 // leaves the real module's files alone.
 func TestRemoveRejectedFoundryModuleKeepsSharedFolder(t *testing.T) {
 	media := t.TempDir()
-	live := filepath.Join(media, "packages", "foundry-module", "1.0.0")
+	live := filepath.Join(media, "packages", string(PackageTypeFoundryModule), "1.0.0")
 	if err := os.MkdirAll(live, 0o755); err != nil {
 		t.Fatal(err)
 	}
