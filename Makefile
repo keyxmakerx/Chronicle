@@ -187,6 +187,7 @@ verify: ## Run the full local CI sequence (templ → build → vet → guards �
 	@echo "==> guard: css-emissions";          ./tools/check-css-emissions.sh
 	@echo "==> guard: foundry-vendored (self-test)"; ./tools/test-foundry-vendored.sh
 	@echo "==> guard: foundry-vendored";       ./tools/check-foundry-vendored.sh
+	@echo "==> guard: sky-shaders";             node tools/build-sky-shaders.mjs --check
 	@echo "==> go test ./... -short";          go test ./... -short
 	@echo "==> make test-js";                  $(MAKE) test-js
 	@echo "==> verify: OK"

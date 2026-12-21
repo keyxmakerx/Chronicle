@@ -118,6 +118,18 @@ func isNoteMessage(t MessageType) bool {
 	return t == MsgNoteCreated || t == MsgNoteUpdated || t == MsgNoteDeleted
 }
 
+// isGrantMessage reports whether a notes-grant socket (an outside app's
+// frame) may be sent t: the notes, and what the screens' Table follows (rolls,
+// what was shown, card decks, homebrew asks). Every other gate in DeliversTo
+// still applies, so the frame gets no more than its holder's browser would.
+func isGrantMessage(t MessageType) bool {
+	switch t {
+	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered:
+		return true
+	}
+	return isNoteMessage(t)
+}
+
 // Entity notes sync messages (player-notes addon). Distinct from note.*
 // because the data model + audience semantics are different — these
 // fire from internal/widgets/entity_notes, those from internal/widgets/notes.
@@ -226,6 +238,12 @@ const (
 // reads the board again with its own visibility. Always published RequiresDM,
 // and not a change-feed type: a reconnecting module reads the board on connect.
 const MsgTrackersChanged MessageType = "trackers.changed"
+
+// MsgEffectLooksChanged tells the GM client that the campaign's effect looks
+// (Customize, "Tokens and effects") were saved. Payload {"campaignId"} only:
+// the module reads the campaign again for the looks. RequiresDM, and not a
+// change-feed type: a connecting module reads the looks on connect.
+const MsgEffectLooksChanged MessageType = "effect_looks.changed"
 
 // MsgLevelUpReady tells one player that a level-up is ready for their hero.
 // Payload {levelUpId, heroId, to, url} and nothing else; AllowedUsers is that

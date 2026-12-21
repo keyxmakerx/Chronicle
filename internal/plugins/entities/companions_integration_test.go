@@ -114,3 +114,53 @@ func TestCompanionReconcile_Integration(t *testing.T) {
 		t.Errorf("links after deleting the companion: %v, %v", links, err)
 	}
 }
+
+// HeroFieldsOf reads every given companion's hero fields in one statement,
+// and skips a companion with no tie or whose hero is in the Trash.
+func TestCompanionHeroFieldsOf_Integration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test requires a database; skipped under -short")
+	}
+	sub, err := fs.Sub(companionschema.MigrationsFS, database.PluginMigrationsSubdir)
+	if err != nil {
+		t.Fatalf("sub-FS: %v", err)
+	}
+	db := dbtest.Open(t, dbtest.Options{
+		Prefix:           "chronicle_comp_",
+		StrictMigrations: true,
+		Plugins:          []dbtest.PluginMigrations{{Slug: companionschema.SchemaSlug, FS: sub}},
+	})
+	defer db.Close()
+	ctx := context.Background()
+
+	dana, campaignID := testUUID(t), testUUID(t)
+	mustExec(t, db, `INSERT INTO users (id, email, display_name, password_hash) VALUES (?, ?, ?, ?)`, dana, "hf-"+dana+"@example.test", "Dana", "x")
+	mustExec(t, db, `INSERT INTO campaigns (id, name, slug, created_by) VALUES (?, ?, ?, ?)`, campaignID, "HF", "hf-"+campaignID[:8], dana)
+	types := NewEntityTypeRepository(db)
+	et := &EntityType{CampaignID: campaignID, Slug: "hf-pc", Name: "PC", NamePlural: "PCs", Icon: "fa-user", Color: "#111111", Fields: []FieldDefinition{}, Layout: DefaultLayout(), Enabled: true}
+	mustCreate(t, types, ctx, et)
+	page := func(name, fields string) string {
+		id := testUUID(t)
+		mustExec(t, db, `INSERT INTO entities (id, campaign_id, entity_type_id, name, slug, created_by, fields_data, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`, id, campaignID, et.ID, name, name, dana, fields)
+		return id
+	}
+	heroA := page("Tyne", `{"class":"Beastheart","stamina_max":40}`)
+	heroB := page("Rue", `{"class":"Fury","stamina_max":60}`)
+	ash, bram, loose, orphan := page("Ash", `{}`), page("Bram", `{}`), page("Loose", `{}`), page("Orphan", `{}`)
+	repo := NewCompanionRepository(db)
+	for c, h := range map[string]string{ash: heroA, bram: heroB, orphan: heroB} {
+		if err := repo.Link(ctx, campaignID, c, h, dana); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(t, db, `UPDATE entities SET deleted_at = NOW() WHERE id = ?`, heroB)
+
+	got, err := repo.(*companionRepository).HeroFieldsOf(ctx, []string{ash, bram, loose, orphan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[ash]["class"] != "Beastheart" || got[ash]["stamina_max"] != float64(40) {
+		t.Errorf("got %v, want only Ash's hero (Bram's hero is trashed, Loose has no tie)", got)
+	}
+}

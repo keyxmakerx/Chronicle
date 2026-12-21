@@ -100,7 +100,8 @@
 .cal-v5 .cal button{-webkit-tap-highlight-color:transparent}
 .cal-v5 .i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .cal-v5 [hidden]{display:none!important}
-.cal-v5 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* top/left pin it to the origin: with no positioned ancestor an auto offset leaves it at its flow position, which stretches the page. */
+.cal-v5 .sr{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* Mockup chrome: dashed, muted, clearly outside the product. */
 .cal-v5 .mock{max-width:1100px;margin:12px auto 0;padding:8px 12px 10px;border:1px dashed var(--edge);border-radius:14px;font-size:12px;color:var(--mut)}
 .cal-v5 .mock-top{display:flex;align-items:center;gap:10px}
@@ -503,6 +504,10 @@
 .cal-v5 .gndie .mk.gnm{width:var(--gnS);height:var(--gnS);padding:3px;pointer-events:auto}
 .cal-v5 .gndie .mk.gnm+.mk.gnm{--gnS:26px}
 .cal-v5 .day.past .gndie .gnart{filter:saturate(.35);opacity:.75}
+/* A night marked played drops the rainbow for plain ink, so played and
+   not-yet-played nights read apart at a glance. */
+.cal-v5 .gnm.played .gnart, .cal-v5 .gnb.played .ric .gnart{background:var(--ink2);filter:none;opacity:.55}
+.cal-v5 .gnb .gnnotes{margin:6px 0 0 24px}
 /* Dragging a game night's die to another day: the die follows the pointer,
    the day it left goes faint, and the day under it shows whether it can land. */
 .cal-v5 .gndie.gnmovable .mk.gnm{touch-action:none;cursor:grab}
@@ -1031,9 +1036,10 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .mvcrease{position:relative;flex:none;border-bottom:1px dashed var(--edge);background:var(--paper);border-radius:16px 16px 0 0}
 .cal-v5 .mvcrease .mvt{color:var(--ink2)}
 .cal-v5 .mvsub{font-weight:600;letter-spacing:.1em;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.cal-v5 .mvbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:268px minmax(0,1fr)}
-.cal-v5 .mvl{padding:14px 18px 18px;border-right:1px solid var(--hair);min-width:0}
-.cal-v5 .mvr{padding:12px 18px 18px;min-width:0}
+.cal-v5 .mvbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:288px minmax(0,1fr)}
+/* Both columns start on the same line, so the moon's name and "This month" share a top edge. */
+.cal-v5 .mvl{padding:16px 20px 20px;border-right:1px solid var(--hair);min-width:0}
+.cal-v5 .mvr{padding:16px 20px 20px;min-width:0}
 .cal-v5 .mvclean{margin-top:16px;padding-top:12px;border-top:1px solid var(--hair)}
 .cal-v5 .mvcnote{margin:4px 0 8px;font:500 12px/1.45 var(--sans);color:var(--mut)}
 .cal-v5 .mvclist{list-style:none;margin:0;padding:0}
@@ -1043,7 +1049,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .mvcx{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--mut);cursor:pointer}
 .cal-v5 .mvcx:hover, .cal-v5 .mvcx:focus-visible{background:var(--hair);color:var(--ink)}
 .cal-v5 .mvcx:disabled{opacity:.4;cursor:default}
-.cal-v5 .mvbig{position:relative;display:grid;place-items:center;padding:0 0 10px}
+/* Everything in the left column hangs from one left edge: the name, the picker and the lore link. */
+.cal-v5 .mvbig{position:relative;padding:0}
 /* A magic night's aura and sigils sit round the big moon; the words stay above them. */
 .cal-v5 .bigaura{position:absolute;left:50%;top:calc(50% - 5px);transform:translate(-50%,-50%);pointer-events:none}
 .cal-v5 .bigaura[hidden]{display:none}
@@ -1052,7 +1059,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .bigmoon{display:block;border-radius:50%;box-shadow:0 0 0 1px var(--mring),0 14px 40px -18px oklch(.15 .03 265 / .6)}
 .cal-v5 .bigmoon.wait{visibility:hidden}
 .cal-v5 .mvname{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0;font:500 26px/1.12 var(--serif);color:var(--ink)}
-.cal-v5 .mvlit{margin-top:5px;font:500 12.5px/1.35 var(--sans);color:var(--ink2)}
+.cal-v5 .mvlit{margin-top:4px;font:500 12.5px/1.35 var(--sans);color:var(--ink2)}
+.cal-v5 .mvnone{color:var(--mut)}
 .cal-v5 .mvlit b{font:650 17px/1 var(--sans);color:var(--ink);margin-right:1px}
 .cal-v5 .mvname .mtag{font-family:var(--sans)}
 .cal-v5 .mvhead{text-align:left}
@@ -1066,10 +1074,11 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .mve small{display:block;font-size:11.5px;color:var(--mut)}
 .cal-v5 .mve .eg{margin-top:4px}
 .cal-v5 .mve .gchip{margin-left:auto}
-.cal-v5 .mvstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:10px -6px 0}
-.cal-v5 .msi{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:7px 2px 6px;border-radius:10px;color:var(--ink2);text-align:center}
+/* The picker packs moons left at their names' width, wrapping to a new row rather than cutting a name short. */
+.cal-v5 .mvstrip{display:flex;flex-wrap:wrap;gap:4px;margin:12px -6px 0}
+.cal-v5 .msi{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px;max-width:100%;padding:8px 6px 6px;border-radius:var(--shape-r-ctl,8px);color:var(--ink2);text-align:center}
 .cal-v5 .msi:hover{background:var(--paper2)}
-.cal-v5 .msi[aria-pressed="true"]{background:var(--paper2);box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* The chosen moon is marked once, by the ring round its disc and a firmer name; a box as well would stack two edges. */
 .cal-v5 .msi:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
 .cal-v5 .msw{position:relative;flex:none;display:grid;place-items:center}
 .cal-v5 .smoon{display:block;border-radius:50%;box-shadow:0 0 0 1px var(--mring)}
@@ -1077,7 +1086,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .msw::after{content:"";position:absolute;inset:-3.5px;border-radius:50%;box-shadow:0 0 0 1.5px var(--ink);opacity:0;transition:opacity .2s var(--ease)}
 .cal-v5 .msi.on .msw::after{opacity:1}
 .cal-v5 .mst{display:flex;flex-direction:column;gap:1px;min-width:0;max-width:100%}
-.cal-v5 .mst b{font:600 12.5px/1.2 var(--sans);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-v5 .mst b{font:500 12.5px/1.2 var(--sans);color:var(--ink2);overflow-wrap:anywhere}
+.cal-v5 .msi[aria-pressed="true"] .mst b{font-weight:650;color:var(--ink)}
 .cal-v5 .mst small{font:500 11px/1.2 var(--sans);color:var(--mut)}
 .cal-v5 .msi .dirnote{position:absolute;top:5px;right:6px}
 .cal-v5 .msi .dirnote .i{width:11px;height:11px}
@@ -1144,8 +1154,9 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
    future canvas and has no flow height of its own — every child of
    .gframe being position:absolute collapses .gframe to zero height. .gtick is a normal
    flow item instead, so .gframe sizes itself from its content. */
-.cal-v5 .gframe{display:flex;align-items:flex-end;gap:2px;min-height:78px;padding:10px 8px}
-.cal-v5 .gtick{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;flex:none;width:22px;color:var(--gtx2);font:500 10px/1 var(--sans);font-variant-numeric:tabular-nums}
+/* The month wraps into rows that fill the column, so a whole month is seen at once with no sideways scroll. */
+.cal-v5 .gframe{display:grid;grid-template-columns:repeat(auto-fill,minmax(24px,1fr));align-items:end;gap:8px 0;min-height:78px;padding:12px 8px;overflow:visible}
+.cal-v5 .gtick{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;color:var(--gtx2);font:500 10px/1 var(--sans);font-variant-numeric:tabular-nums}
 .cal-v5 .gtick .sil{width:18px;height:18px}
 .cal-v5 .gtick.today{color:var(--gtx)}
 .cal-v5 .gtick.today span{font-weight:650}
@@ -1241,7 +1252,7 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .dmoon:hover{background:var(--hair2)}
 .cal-v5 .dmoon:focus-visible{outline:1.5px solid var(--ink);outline-offset:1px}
 .cal-v5 .wb .wdate, .cal-v5 .wb .wsub{padding-right:44px}
-@media (max-width:900px){.cal-v5 .mvbody{grid-template-columns:236px minmax(0,1fr)}
+@media (max-width:900px){.cal-v5 .mvbody{grid-template-columns:252px minmax(0,1fr)}
 .cal-v5 .gkey{grid-template-columns:1fr}
 }
 @media (max-width:600px){/* The moon sits under the date on phones, where a corner would crowd the number. */
@@ -1260,7 +1271,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .dc .marks{margin-top:13px}
 .cal-v5 .band .msil{top:auto;left:auto;margin-left:6px}
 .cal-v5 .band .dc .marks{margin-top:0}
-.cal-v5 .mv{position:fixed;left:0!important;right:0;top:10px!important;bottom:0;width:auto!important;max-height:none!important;border-radius:18px 18px 0 0;border-left:0;border-right:0;border-bottom:0}
+/* A bottom sheet sized to its content, like the day's sheet: pinned to the top it ran under the site header, hiding its close. */
+.cal-v5 .mv{position:fixed;left:0!important;right:0;top:auto!important;bottom:var(--bottom-bar,0px);width:auto!important;max-height:calc(88vh - var(--bottom-bar,0px))!important;max-height:calc(88dvh - var(--bottom-bar,0px))!important;border-radius:18px 18px 0 0;border-left:0;border-right:0;border-bottom:0}
 .cal-v5 .mvcrease{border-radius:18px 18px 0 0}
 .cal-v5 .mvbody{display:block}
 .cal-v5 .mvl{border-right:0;padding:12px 14px 8px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"big head" "strip strip" "facts facts";column-gap:14px;align-items:center}
@@ -2182,17 +2194,69 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .gnfind input{flex:1 1 100%;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--edge);background:var(--paper2);font:500 13px/1 var(--sans);color:var(--ink)}
 .cal-v5 .gnfind input:focus{outline:1.5px solid var(--ink);outline-offset:0}
 .cal-v5 .gnfind .lp-res[hidden]{display:none}
-.cal-v5 .gnrecap .lnk, .cal-v5 .gnlinks .lnk{display:inline-flex;align-items:center;gap:6px;padding:0;font:550 12px/1.3 var(--sans);color:var(--ink2)}
+.cal-v5 .gnrecap .lnk, .cal-v5 .gnlinks .lnk, .cal-v5 .gnl-offer .lnk{display:inline-flex;align-items:center;gap:6px;padding:0;font:550 12px/1.3 var(--sans);color:var(--ink2)}
 /* Entries for this night: one row per Journal entry. */
 .cal-v5 .gnnotes{display:grid}
-.cal-v5 .gnnrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--hair2)}
-.cal-v5 .gnnrow:last-child{border-bottom:0}
-.cal-v5 .gnnrow a{min-width:0;font:600 13px/1.3 var(--sans);color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
-.cal-v5 .gnnrow a:hover{text-decoration:underline}
-.cal-v5 .gnnrow .who{grid-column:1/-1;font:500 12px/1.3 var(--sans);color:var(--mut)}
-.cal-v5 .gnaud{padding:1px 6px;border-radius:5px;box-shadow:inset 0 0 0 1px var(--edge);font:500 11px/1.3 var(--sans);color:var(--mut);white-space:nowrap}
-.cal-v5 .gnaud.dm{color:rgb(var(--color-warn-rgb));box-shadow:inset 0 0 0 1px rgb(var(--color-warn-rgb) / .45)}
 .cal-v5 .gnrule{margin:8px 0 0;font:500 11.5px/1.5 var(--sans);color:var(--mut)}
+/* A night's log: Recap, Party and Mine under index tabs. */
+.cal-v5 .gnl-tabs{display:flex;gap:18px;margin:16px 0 0;border-bottom:1px solid var(--hair)}
+.cal-v5 .gnl-tab{position:relative;margin:0;padding:0 2px 7px;border:0;background:none;font:650 9.5px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mut);cursor:pointer}
+.cal-v5 .gnl-tab:hover{color:var(--ink2)}
+.cal-v5 .gnl-tab.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.cal-v5 .gnl-tab:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
+.cal-v5 .gnl-tab small{margin-left:3px;font:600 9.5px/1 var(--sans);letter-spacing:0;color:var(--mut)}
+.cal-v5 .gnl-panel{min-width:0}
+.cal-v5 .gnl-panel>.eps{margin-top:12px}
+.cal-v5 .gnl-items{display:grid;margin-top:6px}
+.cal-v5 .gnl-it{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--hair2);font:450 13px/1.45 var(--sans);color:var(--ink)}
+.cal-v5 .gnl-it time{font:500 11px/1.4 var(--sans);color:var(--mut)}
+.cal-v5 .gnl-tx{min-width:0;overflow-wrap:anywhere}
+.cal-v5 .gnl-tx a{color:var(--color-accent-link,var(--color-accent));text-decoration:none;font-weight:550}
+.cal-v5 .gnl-tx a:hover{text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .gnl-nt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cal-v5 .gnl-nt a{color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+.cal-v5 .gnl-nt a:hover{text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .gnl-nt b{font:600 13px/1.3 var(--sans)}
+.cal-v5 .gnl-nt b i{margin-right:5px;opacity:.6}
+.cal-v5 .gnl-nt>span{font:450 12px/1.4 var(--sans);color:var(--mut);overflow-wrap:anywhere}
+.cal-v5 .gnl-who{font:500 11px/1.3 var(--sans);color:var(--mut);text-align:right;overflow-wrap:anywhere}
+.cal-v5 .gnl-vis{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;font:550 11px/1.3 var(--sans);color:var(--mut);white-space:nowrap}
+.cal-v5 button.gnl-vis{cursor:pointer;border-radius:4px}
+.cal-v5 button.gnl-vis:hover{color:var(--ink)}
+.cal-v5 button.gnl-vis:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px}
+.cal-v5 button.gnl-vis:disabled{opacity:.6;cursor:default}
+.cal-v5 .gnl-vis.dm{color:rgb(var(--color-warn-rgb))}
+.cal-v5 .gnl-it.mine{grid-template-columns:42px minmax(0,1fr) auto auto}
+.cal-v5 .gnl-acts{display:inline-flex;align-items:center;gap:2px}
+.cal-v5 .gnl-acts.sure{grid-column:2/-1;flex-wrap:wrap;gap:2px 14px}
+/* Icon weight: no frame until hover, shown on row hover or focus, and always on touch. */
+.cal-v5 .gnl-ib{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;color:var(--mut);font-size:12px;cursor:pointer;opacity:0;transition:opacity .12s}
+.cal-v5 .gnl-it:hover .gnl-ib, .cal-v5 .gnl-it:focus-within .gnl-ib{opacity:1}
+.cal-v5 .gnl-ib:hover{background:var(--hair2);color:var(--ink)}
+.cal-v5 .gnl-ib:focus-visible{outline:2px solid var(--color-accent);outline-offset:1px;opacity:1}
+.cal-v5 .gnl-ib:disabled{opacity:.4;cursor:default}
+@media (hover:none){.cal-v5 .gnl-ib{opacity:1}}
+@media (prefers-reduced-motion:reduce){.cal-v5 .gnl-ib{transition:none}}
+.cal-v5 .gnl-edit{grid-column:2/-1;display:grid;gap:6px}
+.cal-v5 .gnl-qw{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;font:550 12px/1.3 var(--sans);color:var(--ink2);cursor:pointer;text-decoration:none}
+.cal-v5 .gnl-qw:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .gnl-qw:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
+.cal-v5 .gnl-qw:disabled{opacity:.6;cursor:default;text-decoration:none}
+.cal-v5 .gnl-qw.danger{color:rgb(var(--color-warn-rgb))}
+.cal-v5 .gnl-sure{font:500 12px/1.3 var(--sans);color:var(--ink2)}
+.cal-v5 .gnl-none{margin-top:10px}
+.cal-v5 .gnl-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:10px}
+.cal-v5 .gnl-in{min-width:0;padding:8px 10px;border:1px solid var(--hair);border-radius:8px;background:transparent;font:450 13px/1.3 var(--sans);color:var(--ink)}
+.cal-v5 .gnl-in:focus-visible{outline:2px solid var(--color-accent);outline-offset:1px}
+.cal-v5 .gnl-pick{position:relative;display:inline-flex;align-items:center;gap:6px;font:550 12px/1.3 var(--sans);color:var(--ink2)}
+.cal-v5 .gnl-pick select{appearance:none;-webkit-appearance:none;padding:6px 14px 6px 0;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer}
+.cal-v5 .gnl-pick select:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:2px}
+.cal-v5 .gnl-pick .gnl-chev{position:absolute;right:0;font-size:8px;pointer-events:none}
+.cal-v5 .gnl-more{margin-top:8px}
+.cal-v5 .gnl-offer{margin:12px 0 0;padding:9px 0 0;border-top:1px dashed var(--hair);font:500 12px/1.5 var(--sans);color:var(--mut)}
+.cal-v5 .gnl-offer .lnk{display:flex;margin-top:4px}
+.cal-v5 .gnl-offer b{color:var(--ink);font-weight:600}
+.cal-v5 .gnl-rule{margin-top:10px}
 /* The after-night check-in: Director only, so it carries the amber edge. */
 .cal-v5 .gnchk{border-left:3px solid rgb(var(--color-warn-rgb));padding-left:12px}
 .cal-v5 .gnchk-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
@@ -2204,20 +2268,20 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .gncrow .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--hair2);font:600 11px/1 var(--sans);color:var(--ink2)}
 .cal-v5 .gncrow .nm{min-width:0;font:600 13px/1.3 var(--sans);color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
 .cal-v5 .gncrow .nm:hover{text-decoration:underline}
-.cal-v5 .gncrow .gnpick{grid-column:3;grid-row:1/span 2;margin:0}
+.cal-v5 .gncrow .gnpick{grid-column:3;grid-row:1;margin:0}
 .cal-v5 .gncrow .gnpick button{flex:none;display:inline-flex;align-items:center;gap:5px;padding:0 10px;min-height:32px}
 .cal-v5 .gncrow .gnpick button[data-gn-seen="seen"][aria-pressed="true"]{background:rgb(var(--color-ok-rgb) / .14);color:rgb(var(--color-ok-rgb));border-color:rgb(var(--color-ok-rgb) / .4)}
 .cal-v5 .gncrow .gnpick button[data-gn-seen="not_seen"][aria-pressed="true"]{background:var(--hair2);color:var(--mut);border-color:var(--edge)}
-.cal-v5 .gncrow .src{grid-column:2;min-width:0;font:500 12px/1.45 var(--sans);color:var(--mut)}
-.cal-v5 .gncrow .src a{color:var(--ink2)}
-.cal-v5 .gncrow .src .lnk{padding:0;font:inherit;color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
+.cal-v5 .gncrow .gnsrc{grid-column:2/-1;min-width:0;font:500 12px/1.45 var(--sans);color:var(--mut);overflow-wrap:anywhere}
+.cal-v5 .gncrow .gnsrc a{color:var(--ink2)}
+.cal-v5 .gncrow .gnsrc .lnk{padding:0;font:inherit;color:var(--ink2);text-decoration:underline;text-underline-offset:2px}
 .cal-v5 .gncrow .line{grid-column:2/-1;margin-top:4px;padding:2px 0 2px 10px;border-left:2px solid var(--edge);font:500 12.5px/1.45 var(--sans);color:var(--ink2);quotes:"\201C" "\201D"}
 .cal-v5 .gnchk-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:8px}
 .cal-v5 .gnchk-f .lnk{padding:0;font:550 12px/1.3 var(--sans);color:var(--ink2)}
 .cal-v5 .gnchk-f .gnrule{margin:0}
 .cal-v5 .gndone{margin:6px 0 0;font:500 13px/1.45 var(--sans);color:var(--ink)}
 .cal-v5 .gndone i{color:rgb(var(--color-ok-rgb))}
-@media (max-width:520px){.cal-v5 .gncrow{grid-template-columns:28px minmax(0,1fr)}.cal-v5 .gncrow .gnpick{grid-column:2;grid-row:auto;margin-top:6px}}
+@media (max-width:520px){.cal-v5 .gncrow{grid-template-columns:28px minmax(0,1fr)}.cal-v5 .gncrow .gnpick{grid-column:2;grid-row:auto;margin-top:6px}.cal-v5 .gncrow .gnsrc{grid-column:2}}
 /* "This day" in a day's card: the viewer's own hours, and the one-day change. */
 .cal-v5 .myday{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin:4px 0 6px;font:500 12px/1.4 var(--sans);color:var(--ink2)}
 .cal-v5 .myday b{color:var(--ink);font-weight:600}
@@ -2523,6 +2587,7 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .std{width:17px;height:17px;border-radius:50%;flex:none;background:radial-gradient(circle at 40% 38%,#fff 0 16%,var(--c) 66%);box-shadow:0 0 6px 1px var(--c),inset 0 0 0 1px oklch(0 0 0 / .1)}
 .cal-v5 .std.black{background:radial-gradient(circle,#05060a 0 58%,#ffcf8a 64%,transparent 74%);box-shadow:none}
 .cal-v5 .std.rim{background:radial-gradient(circle,var(--c) 0 54%,#fff 60% 70%,transparent 74%);box-shadow:0 0 5px 1px #fff}
+.cal-v5 .std.ring{background:radial-gradient(circle,var(--c) 0 30%,transparent 36% 62%,rgba(255,255,255,.9) 66% 72%,transparent 78%);box-shadow:none}
 .cal-v5 .stline{display:flex;align-items:center;gap:10px;min-width:0}
 .cal-v5 .stline input[type=color]{width:44px;height:32px;padding:2px;border-radius:8px;border:1px solid var(--edge);background:var(--paper);cursor:pointer;flex:none}
 .cal-v5 .stline input[type=range]{flex:1;min-width:0;height:32px;accent-color:var(--ink)}
@@ -2802,3 +2867,9 @@ html[data-motion="off"] .cal-v5 .yt-tk.kept::before, html[data-motion="off"] .ca
   .cal-v5 .dpchip{flex:1;justify-content:center}
   .cal-v5 .qword{min-height:44px;display:inline-flex;align-items:center}
 }
+
+/* In an outside app's window (the Foundry calendar window) the window is the
+   frame, so the calendar fills it edge to edge: no card corners, edge or
+   shadow of its own. */
+.cal-embed .cal-v5 .cal{border-radius:0;border:0;box-shadow:none}
+.cal-embed .cal-v5 .skywrap .sky{border-radius:0}

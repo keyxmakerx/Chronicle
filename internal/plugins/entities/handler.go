@@ -109,6 +109,7 @@ type WidgetBlockLister interface {
 // bind request, call service, render response. No business logic lives here.
 type Handler struct {
 	characterPanel     *PagePanel          // Optional panel under character pages; see page_panel.go.
+	pageBoards         func(ctx context.Context, campaignID, entityID string) bool // see page_boards.go
 	systemPanels       SystemPanelResolver // Optional game-system panels under the title; see system_panels.go.
 	pageLayouts        PageLayoutService   // Optional: a category's named layouts; see page_layouts_handler.go.
 	service            EntityService
@@ -804,6 +805,9 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// category's named layouts rather than the main one.
 	entityType, layoutCtx := h.wornLayout(c.Request().Context(), cc, entity, entityType)
 	c.SetRequest(c.Request().WithContext(layoutCtx))
+	// A map handed to players opens as the map, whatever the item category's
+	// layout holds.
+	entityType = withHandoutMap(entity, entityType)
 
 	// Fetch ancestor chain for breadcrumbs and children for sub-page listing.
 	// Backlinks load asynchronously via HTMX to keep page load fast.
@@ -873,7 +877,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// when it has one; the DM can pick another era in the Eras panel.
 	reqCtx := withNPCPage(c.Request().Context(), npcPage)
 	entity, eraV := h.applyEraView(reqCtx, cc, entity, entityType, userID, c.QueryParam("era"), c.QueryParam("hl"))
-	h.fillStandIn(reqCtx, cc, entity)
+	h.fillStandIn(reqCtx, cc, entity, entityType)
 
 	categoryPath := fmt.Sprintf("/campaigns/%s/%s", cc.Campaign.ID, entityType.Slug)
 	ctx := layouts.SetActivePath(reqCtx, categoryPath)
@@ -926,6 +930,12 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 				ctx = withAutoPagePanel(ctx)
 			}
 		}
+	}
+
+	// A page renderer has no layout to add the block to, so only layout
+	// pages draw it on their own.
+	if !hasEntityShowRenderer(ctx, entityType) && h.autoNoticeBoards(c.Request().Context(), cc.Campaign.ID, entity, entityType) {
+		ctx = withAutoBoards(ctx)
 	}
 
 	// Widget panels the enabled game system mounts under the title. The
@@ -2555,6 +2565,9 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 	if book := h.climateBook(c.Request().Context(), cc.Campaign.ID, entity, effectiveFields, int(cc.VisibilityRole()), userID); book != nil {
 		response["climateBook"] = book
 	}
+	if k, _ := terrainKey(effectiveFields); k != "" {
+		response["terrainBook"] = Terrains
+	}
 	if keys := h.ownerFieldsFor(c.Request().Context(), cc, entity, et, userID); len(keys) > 0 {
 		response["owner_fields"] = keys
 	}
@@ -2659,6 +2672,13 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 	}
 	if err := h.requirePlayerCanView(c, cc, entity); err != nil {
 		return err
+	}
+	// A player picks their hero's styles and shapes only from those the
+	// campaign offers.
+	if cc.MemberRole < campaigns.RoleScribe {
+		if err := CheckOwnerHeroStyles(cc.Campaign.ParseSettings().EffectLooks, entity.FieldsData, fieldsPatch); err != nil {
+			return err
+		}
 	}
 	// Class and level stay with the side levelling the hero up: a write from
 	// here is refused while Foundry holds it.
@@ -2973,9 +2993,9 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	}
 	// A page with no picture shows its tag's picture, as its page does.
 	if cfg.ShowImage && imagePath == "" && tokenPath == "" {
-		h.fillStandIn(c.Request().Context(), cc, entity)
+		h.fillStandIn(c.Request().Context(), cc, entity, entityType)
 		if entity.StandIn != nil {
-			imagePath = layouts.MediaURL(c.Request().Context(), entity.StandIn.ImagePath)
+			imagePath = standInSrc(c.Request().Context(), entity.StandIn)
 		}
 	}
 

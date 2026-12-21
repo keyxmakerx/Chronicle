@@ -18,6 +18,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
@@ -156,5 +157,61 @@ func TestFilterEntitiesForViewer_NilFilterStillUnchangedForOwner(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Errorf("FilterEntitiesForViewer for a Scribe with a nil filter returned %d entities, want 0 (fail closed)", len(got))
+	}
+}
+
+// A Scribe ties and unties only pages they can see; a hidden page answers 404
+// and the tie table is not touched (ADR-070). The owner is not limited.
+func TestLinkEntityAPI_HiddenPage(t *testing.T) {
+	cases := []struct {
+		name   string
+		role   campaigns.Role
+		entity string
+		want   int
+	}{
+		{"scribe links a visible page", campaigns.RoleScribe, "ent-public", http.StatusOK},
+		{"scribe links a hidden page", campaigns.RoleScribe, "ent-secret", http.StatusNotFound},
+		{"scribe unlinks a hidden page", campaigns.RoleScribe, "ent-secret", http.StatusNotFound},
+		{"owner links a hidden page", campaigns.RoleOwner, "ent-secret", http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			touched := 0
+			repo := &mockSessionRepo{
+				findByIDFn: func(_ context.Context, id string) (*Session, error) {
+					return &Session{ID: id, CampaignID: "camp-1"}, nil
+				},
+				linkEntityFn:   func(context.Context, string, string, string) error { touched++; return nil },
+				unlinkEntityFn: func(context.Context, string, string) error { touched++; return nil },
+			}
+			h := NewHandler(NewSessionService(repo, nil, &stubEntityVisibility{hidden: map[string]bool{"ent-secret": true}}))
+			unlink := strings.HasPrefix(tc.name, "scribe unlinks")
+			var req *http.Request
+			if unlink {
+				req = httptest.NewRequest(http.MethodDelete, "/campaigns/camp-1/sessions/s1/entities/"+tc.entity, nil)
+			} else {
+				req = httptest.NewRequest(http.MethodPost, "/campaigns/camp-1/sessions/s1/entities", strings.NewReader(`{"entity_id":"`+tc.entity+`"}`))
+			}
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(req, rec)
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "sid", Value: "s1"}, {Name: "eid", Value: tc.entity}})
+			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: tc.role})
+			var err error
+			if unlink {
+				err = h.UnlinkEntityAPI(c)
+			} else {
+				err = h.LinkEntityAPI(c)
+			}
+			got := rec.Code
+			if err != nil {
+				got = apperror.SafeCode(err)
+			}
+			if got != tc.want {
+				t.Fatalf("status = %d (err %v), want %d", got, err, tc.want)
+			}
+			if tc.want != http.StatusOK && touched != 0 {
+				t.Fatal("a refused request changed the night's pages")
+			}
+		})
 	}
 }

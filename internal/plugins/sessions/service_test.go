@@ -29,6 +29,7 @@ type mockSessionRepo struct {
 	dismissEventFn             func(ctx context.Context, campaignID, eventID, userID string) error
 	restoreEventFn             func(ctx context.Context, campaignID, eventID string) error
 	listPlannedByWorldDateFn   func(ctx context.Context, campaignID, calendarID string, from, to WorldDate, limit int) ([]Session, error)
+	listPlayedByDateRangeFn    func(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error)
 	listByDateRangeFn          func(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error)
 	listUnstampedCampaignsFn   func(ctx context.Context) ([]string, error)
 	stampWorldDateCalendarFn   func(ctx context.Context, campaignID, calendarID string) (int64, error)
@@ -355,6 +356,13 @@ func (m *mockSessionRepo) RemapMonthPositions(ctx context.Context, campaignID, c
 		return m.remapMonthPositionsFn(ctx, campaignID, calendarID, remap)
 	}
 	return 0, nil
+}
+
+func (m *mockSessionRepo) ListPlayedByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error) {
+	if m.listPlayedByDateRangeFn != nil {
+		return m.listPlayedByDateRangeFn(ctx, campaignID, startDate, endDate)
+	}
+	return nil, nil
 }
 
 func (m *mockSessionRepo) ListByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error) {

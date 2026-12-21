@@ -166,6 +166,38 @@
 [data-cz-kit="ornate"] .tt-island { border: 3px double var(--color-border); }
 [data-cz-kit="ornate"] .tt-island::before, [data-cz-kit="ornate"] .tt-island::after { content: ""; width: 5px; height: 5px; transform: rotate(45deg); border: 1px solid var(--color-accent); flex-shrink: 0; }
 
+/* The sum beside landed power roll dice: decoration only, never in the way. Each
+   part moves by transform and opacity; Calm (input.css) leaves only the fades. */
+.tt-rv { position: fixed; z-index: var(--z-popup); box-sizing: border-box; width: min(400px, calc(100vw - 24px)); padding: 12px 16px 14px; pointer-events: none;
+  background: var(--color-bg-secondary); color: var(--color-text-body); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: var(--elev-dragged);
+  opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv.tt-in { opacity: 1; }
+.tt-rv.tt-leave { opacity: 0; transition: opacity var(--dur-standard) var(--ease-in); }
+.tt-rv-head { position: relative; display: flex; align-items: center; height: 60px; }
+.tt-rv-tot { font-size: 52px; font-weight: 700; line-height: 1; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.tt-rv-slot { position: absolute; left: 96px; top: 50%; }
+.tt-rv-chip { position: absolute; left: 0; top: -16px; padding: 5px 12px; border-radius: 999px; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 20px;
+  color: var(--color-text-primary); background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg-secondary)); border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+  opacity: 0; transform: translateX(28px); transition: opacity var(--dur-large) var(--ease-slide), transform var(--dur-large) var(--ease-slide); }
+.tt-rv-chip.tt-in { opacity: 1; transform: none; }
+.tt-rv-chip.tt-gone { opacity: 0; transform: translateX(-40px); transition: opacity var(--dur-micro) var(--ease-in), transform var(--dur-micro) var(--ease-in); }
+.tt-rv-sum { margin: 4px 0 0; font-size: 14px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.tt-rv-bar { position: relative; margin-top: 16px; opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv.tt-bar .tt-rv-bar { opacity: 1; }
+.tt-rv-bands { display: flex; min-height: 30px; border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); overflow: hidden; }
+.tt-rv-band { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 3px 4px; text-align: center;
+  font-size: 12px; line-height: 1.2; color: var(--color-text-muted); border-left: 1px solid var(--color-border); }
+.tt-rv-band:first-child { border-left: 0; }
+.tt-rv-band::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--color-accent) 22%, transparent); opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv-band > span { position: relative; }
+.tt-rv-band.tt-on { color: var(--color-text-primary); font-weight: 700; }
+.tt-rv-band.tt-on::before { opacity: 1; }
+.tt-rv-run { position: absolute; top: -6px; bottom: -6px; left: 0; width: 100%; transform: translateX(0); transition: transform calc(var(--dur-slide) * 1.3) var(--ease-slide); }
+.tt-rv-mk { position: absolute; top: 0; bottom: 0; left: -1px; width: 3px; border-radius: 2px; background: var(--color-text-primary); box-shadow: 0 0 0 1px var(--color-bg-secondary); }
+.tt-rv-note { margin: 12px 0 0; font-size: 13px; color: var(--color-text-body); opacity: 0; transition: opacity var(--dur-standard) var(--ease-out); }
+.tt-rv-note + .tt-rv-note { margin-top: 2px; }
+.tt-rv.tt-notes .tt-rv-note { opacity: 1; }
+
 /* The island's details drape down from its lower edge. */
 .tt-isl-detail { position: fixed; z-index: 45; top: 52px; width: min(380px, calc(100vw - 20px)); background: var(--color-bg-secondary); color: var(--color-text-body); border: 1px solid var(--color-border); border-radius: 0 0 12px 12px;
   box-shadow: var(--elev-dragged); padding: 12px 14px; display: grid; gap: 10px; clip-path: inset(0 -40px -40px -40px); font-size: 13px; }
@@ -332,3 +364,45 @@ html[data-tt-sheet] .tt-pn { display: inline; }
 .tt-mount > .tt-tonight { max-height: 22rem; }
 .tt-mount .tt-roller { border-radius: 0 0 var(--dms-r, 12px) var(--dms-r, 12px); }
 .tt-mount > .tt-empty { padding: 0 12px 12px; }
+
+/* Tonight's table log: the short lines members jot down during play. Time,
+   words and who may read it on one row, the writer under the words, and a
+   line's own edit and remove at the row's end. */
+.tt-nl { padding: 2px 12px 10px; }
+.tt-nl-k { display: block; margin: 4px 0 6px; font-size: 10px; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-text-muted); }
+.tt-nl-k2 { padding: 8px 12px 4px; margin: 0; border-top: 1px solid var(--color-border); }
+.tt-nl-list { list-style: none; margin: 0; padding: 0; max-height: 15rem; overflow: auto; }
+.tt-nl-it { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) auto; gap: 1px 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--color-border); font-size: 13px; line-height: 1.4; color: var(--color-text-primary); }
+.tt-nl-it:last-child { border-bottom: 0; }
+.tt-nl-t { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.tt-nl-x { min-width: 0; overflow-wrap: anywhere; }
+.tt-nl-x a { color: var(--color-accent-link, var(--color-accent)); font-weight: 550; text-decoration: none; }
+.tt-nl-x a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tt-nl-vis { grid-column: 3; grid-row: 1; justify-self: end; font-size: 11px; white-space: nowrap; color: var(--color-text-muted); }
+.tt-nl-by { grid-column: 2; font-size: 11.5px; color: var(--color-text-muted); }
+.tt-nl-acts { grid-column: 3; grid-row: 2; justify-self: end; display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.tt-nl-ib { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--tt-r-ctl); background: none; color: var(--color-text-muted); cursor: pointer; font-size: 11px; }
+.tt-nl-ib:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.tt-nl-ib:disabled { cursor: default; opacity: 0.5; }
+.tt-nl-sure { grid-column: 2 / -1; grid-row: 3; justify-self: start; justify-content: flex-start; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--color-text-secondary); }
+.tt-nl-sure .tt-quiet, .tt-nl-edit .tt-quiet { min-height: 28px; font-size: 12px; }
+.tt-nl-danger { color: var(--color-danger-strong); }
+.tt-nl-edit { grid-column: 2 / -1; grid-row: 1; display: grid; gap: 4px; }
+.tt-nl-edit .tt-nl-acts { justify-content: flex-start; gap: 10px; }
+.tt-nl-none { margin: 0 0 6px; font-size: 12.5px; color: var(--color-text-muted); }
+.tt-nl-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 8px; }
+.tt-nl-add .tt-field { flex: none; width: 100%; }
+.tt-nl-pick { position: relative; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--color-text-secondary); }
+.tt-nl-pick select { appearance: none; background: none; border: 0; padding: 4px 14px 4px 0; font: inherit; color: inherit; cursor: pointer; border-radius: var(--tt-r-ctl); }
+.tt-nl-pick select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.tt-nl-pick select:disabled { cursor: default; opacity: 0.6; }
+.tt-nl-chev { position: absolute; right: 0; font-size: 8px; pointer-events: none; }
+.tt-nl-err { margin: 6px 0 0; font-size: 12px; color: var(--color-danger-strong); }
+.tt-nl-err[hidden] { display: none; }
+.tt-nl-hint { margin: 7px 0 0; font-size: 11px; line-height: 1.4; color: var(--color-text-muted); }
+@media (pointer: coarse) {
+  :is(.tt-nl-ib, .tt-nl-pick select) { min-height: 44px; }
+  .tt-nl-ib { width: 44px; height: 44px; }
+  .tt-nl-sure .tt-quiet, .tt-nl-edit .tt-quiet { min-height: 44px; }
+}
+.dark :is(.tt-nl-danger, .tt-nl-err) { color: #f87171; }

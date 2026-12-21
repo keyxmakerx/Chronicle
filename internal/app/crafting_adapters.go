@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -526,6 +527,14 @@ func (l *craftingRespiteListener) RespitePressed(ctx context.Context, campaignID
 		return nil
 	}
 	return l.svc.RespitePressed(ctx, campaignID, crafting.Viewer{UserID: by.UserID, Director: by.Director, VisibilityRole: by.VisibilityRole})
+}
+
+// craftingRespiteLog answers a Homebrew test's "after the next respite" from
+// the crafting service's own log.
+type craftingRespiteLog struct{ svc crafting.Service }
+
+func (l craftingRespiteLog) RespiteSince(ctx context.Context, campaignID string, since time.Time) (bool, error) {
+	return l.svc.RespiteSince(ctx, campaignID, since)
 }
 
 // armoryCraftGate tells the Armory's hero panel whether to carry the crafting

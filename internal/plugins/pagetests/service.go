@@ -25,11 +25,20 @@ type Service interface {
 	Record(ctx context.Context, campaignID, id string, v Viewer, in RecordInput) (*Test, error)
 	// Delete removes a test.
 	Delete(ctx context.Context, campaignID, id string, v Viewer) error
+	// Get returns one test as the DM sees it.
+	Get(ctx context.Context, campaignID, id string, v Viewer) (*Test, error)
+	// ListAll returns the campaign's tests on pages the DM may see, with
+	// their tally and rolls, for the Foundry module; truncated says more
+	// than MaxChoices exist and only the newest were returned.
+	ListAll(ctx context.Context, campaignID string, v Viewer) (tests []Test, truncated bool, err error)
 	// Choices lists the campaign's tests for the encounter builder.
 	Choices(ctx context.Context, campaignID string, v Viewer) ([]Choice, error)
 	// Outcomes returns, for the tests among ids the DM may see, their name,
 	// results and recorded result, keyed by id.
 	Outcomes(ctx context.Context, campaignID string, ids []string, v Viewer) (map[string]Outcome, error)
+	// Montage reads one test for a map's sandstorm, which works out in the
+	// server what each viewer is told; it is never sent as it is.
+	Montage(ctx context.Context, campaignID, id string, v Viewer) (Montage, error)
 }
 
 type service struct {
@@ -97,8 +106,15 @@ func present(r Row, d doc, pageName string) Test {
 	return Test{
 		ID: r.ID, Page: Page{ID: r.EntityID, Name: pageName}, Name: r.Name, Kind: d.Kind, Shown: r.Shown,
 		Needed: d.Needed, Limit: d.Limit, Successes: d.Successes, Failures: d.Failures,
-		Results: d.Results, Recorded: d.Recorded, Offer: offer(d), Version: r.Version, UpdatedAt: r.UpdatedAt,
+		Results: d.Results, Recorded: d.Recorded, Rolls: rollsOf(d), Offer: offer(d), Version: r.Version, UpdatedAt: r.UpdatedAt,
 	}
+}
+
+func rollsOf(d doc) []Roll {
+	if d.Rolls == nil {
+		return []Roll{}
+	}
+	return d.Rolls
 }
 
 // presentToPlayer is a shown test for anyone below the DM: its name, kind
@@ -266,8 +282,18 @@ func (s *service) Tally(ctx context.Context, campaignID, id string, v Viewer, in
 	if err := checkVersion(in.Version, r); err != nil {
 		return nil, err
 	}
+	roll, err := validateRoll(in.Roll, in.Side, in.Step, s.now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	before := d.Successes + d.Failures
 	if err := step(&d, in.Side, in.Step); err != nil {
 		return nil, err
+	}
+	// A roll is logged only when it moved the count, so the log always adds
+	// up to the tally even when a side was already full.
+	if d.Successes+d.Failures != before {
+		addRoll(&d, roll)
 	}
 	return s.save(ctx, r, r.Name, r.Shown, d, v)
 }
@@ -281,7 +307,7 @@ func (s *service) Record(ctx context.Context, campaignID, id string, v Viewer, i
 		return nil, err
 	}
 	if in.Reset {
-		d.Successes, d.Failures = 0, 0
+		d.Successes, d.Failures, d.Rolls = 0, 0, nil
 	}
 	if in.Result == "" {
 		d.Recorded = nil
@@ -347,6 +373,46 @@ func (s *service) visible(ctx context.Context, campaignID string, rows []Row, v 
 	return out, names, nil
 }
 
+func (s *service) Get(ctx context.Context, campaignID, id string, v Viewer) (*Test, error) {
+	r, d, err := s.load(ctx, campaignID, id, v)
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.pages.Names(ctx, campaignID, []string{r.EntityID}, v)
+	if err != nil {
+		return nil, apperrorInternal(err)
+	}
+	t := present(r, d, names[r.EntityID])
+	return &t, nil
+}
+
+func (s *service) ListAll(ctx context.Context, campaignID string, v Viewer) ([]Test, bool, error) {
+	if err := requireDM(v); err != nil {
+		return nil, false, err
+	}
+	rows, err := s.repo.ListForCampaign(ctx, campaignID, MaxChoices+1)
+	if err != nil {
+		return nil, false, apperrorInternal(err)
+	}
+	truncated := len(rows) > MaxChoices
+	if truncated {
+		rows = rows[:MaxChoices]
+	}
+	rows, names, err := s.visible(ctx, campaignID, rows, v)
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]Test, 0, len(rows))
+	for _, r := range rows {
+		d, err := decode(r)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, present(r, d, names[r.EntityID]))
+	}
+	return out, truncated, nil
+}
+
 func (s *service) Choices(ctx context.Context, campaignID string, v Viewer) ([]Choice, error) {
 	if err := requireDM(v); err != nil {
 		return nil, err
@@ -404,4 +470,32 @@ func (s *service) Outcomes(ctx context.Context, campaignID string, ids []string,
 		out[r.ID] = o
 	}
 	return out, nil
+}
+
+func (s *service) Montage(ctx context.Context, campaignID, id string, v Viewer) (Montage, error) {
+	if !validToken(id) {
+		return Montage{}, nil
+	}
+	r, found, err := s.repo.Get(ctx, campaignID, id)
+	if err != nil {
+		return Montage{}, apperrorInternal(err)
+	}
+	if !found {
+		return Montage{}, nil
+	}
+	d, err := decode(r)
+	if err != nil {
+		return Montage{}, err
+	}
+	m := Montage{Found: true, Recorded: d.Recorded != nil, Needed: d.Needed, Successes: d.Successes, Failures: d.Failures}
+	// Shown is the DM's word that players may follow this test, and only on a
+	// page they may open, the same rule ListForPage applies.
+	if r.Shown {
+		a, err := s.pages.Access(ctx, campaignID, r.EntityID, v)
+		if err != nil {
+			return Montage{}, apperrorInternal(err)
+		}
+		m.ShownTo = a.Exists && a.CanView
+	}
+	return m, nil
 }

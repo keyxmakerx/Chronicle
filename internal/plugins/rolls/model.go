@@ -44,19 +44,21 @@ const (
 // Bounds on one roll, so the log stays small and a hostile client can at worst
 // fill its own campaign's log with short rows.
 const (
-	MaxDice       = 100
-	MaxSides      = 1000
-	MaxModifier   = 9999
-	MaxTotal      = 1000000
-	FormulaMax    = 120
-	LabelMax      = 160
-	NameMax       = 100
-	OutcomeMax    = 160
-	WhyMax        = 300
-	FromMax       = 160
-	OriginIDMax   = 80
-	DefaultPage   = 50
-	MaxPage       = 200
+	MaxDice     = 100
+	MaxSides    = 1000
+	MaxModifier = 9999
+	MaxTotal    = 1000000
+	FormulaMax  = 120
+	LabelMax    = 160
+	NameMax     = 100
+	OutcomeMax  = 160
+	WhyMax      = 300
+	FromMax     = 160
+	OriginIDMax = 80
+	DefaultPage = 50
+	MaxPage     = 200
+	// MaxSearch bounds one search of the log, which the AI reads a day at a time.
+	MaxSearch     = 300
 	tableDiceMax  = 50
 	tableTermsMax = 20
 )
@@ -192,6 +194,9 @@ type TableInput struct {
 	Label       string `json:"label"`
 	Mode        string `json:"mode"`
 	CharacterID string `json:"characterId"`
+	// CritTags says what kind of roll this is, for a system whose crits only
+	// count for some (a rule with a When). At most four short lowercase tags.
+	CritTags []string `json:"critTags,omitempty"`
 }
 
 // CharacterIDMax bounds a character id from a client; entity ids are UUIDs.
@@ -219,6 +224,8 @@ type ReportInput struct {
 	Dice       []Die
 	Total      int
 	Mode       string
+	// CritTags are the reporter's tags for the system's when-gated crit rules.
+	CritTags []string
 }
 
 // LogInput is a roll another plugin made on the server and adds to the log.
@@ -243,6 +250,13 @@ type Page struct {
 	More  bool   `json:"more"`
 }
 
+// Filter narrows a search of the log. Day is a UTC day and Who is part of the
+// roller's name; empty fields match everything.
+type Filter struct {
+	Day time.Time
+	Who string
+}
+
 // Quality is how much detail the 3D dice draw. Empty means Auto, which the
 // browser measures per device.
 const (
@@ -259,10 +273,32 @@ var (
 	DiceSetKeys = []string{
 		"jewelled", "confetti", "acrylic", "cage", "heartlight", "gothic", "obsidian", "moonstone", "oak", "nebula", "bone", "scale",
 		"damascus", "cloisonne", "kintsugi", "leather", "runestone", "arcana", "relic", "agate", "neon", "amber", "botanical", "clockwork",
+		"dichroic", "machined", "opal", "liquidcore", "rutile", "gem",
 	}
-	CritSuccKeys = []string{"storm", "phoenix", "dawn", "starfall", "bloom", "hoard", "koi", "prism", "festival", "encore", "fortune", "flutter"}
-	CritFailKeys = []string{"grasp", "frost", "shatter", "hex", "crows", "abyss", "mimic", "engulf", "omen", "shackle", "melt", "dust"}
+	CritSuccKeys = []string{"godlight", "dragoneye", "seal"}
+	CritFailKeys = []string{"rot", "pit", "rift"}
 )
+
+// retiredCrits names the crits the engine no longer draws and the one that
+// took each one's place, so a pick saved before the swap still plays its
+// nearest look instead of falling back to the default. The engine keeps the
+// same list (CRIT_MOVED) for rolls saved with the old names.
+var retiredCrits = map[string]string{
+	"storm": "godlight", "phoenix": "seal", "dawn": "godlight", "starfall": "godlight",
+	"bloom": "godlight", "hoard": "dragoneye", "koi": "dragoneye", "prism": "godlight",
+	"festival": "seal", "encore": "seal", "fortune": "dragoneye", "flutter": "godlight",
+	"grasp": "pit", "frost": "rift", "shatter": "rift", "hex": "rot",
+	"crows": "rot", "abyss": "pit", "mimic": "pit", "engulf": "pit",
+	"omen": "rot", "shackle": "pit", "melt": "rot", "dust": "rot",
+}
+
+// currentCrit is the crit a stored name plays today.
+func currentCrit(key string) string {
+	if to, ok := retiredCrits[key]; ok {
+		return to
+	}
+	return key
+}
 
 // Settings is the campaign's dice: the table's look (what a player who hasn't
 // picked starts on) and the 3D dice every roll is drawn with. An empty string

@@ -39,9 +39,11 @@
  * Data comes from, and is saved to, the REST API:
  *   GET   /campaigns/:id/maps/:mid/hexes          layer + the cells this viewer may see
  *   PATCH /campaigns/:id/maps/:mid/hexes/cells    { cells: [{col,row,terrain?,piece?,road?,river?,trail?,name?,notes?}] }
- *   PUT   /campaigns/:id/maps/:mid/hexes/layer    { anchor_drawing_id?, fog_enabled?, miles_per_hex?, miles_per_day?, art? } (owner or DM)
+ *   PUT   /campaigns/:id/maps/:mid/hexes/layer    { anchor_drawing_id?, fog_enabled?, miles_per_hex?, miles_per_day?, art?, storm_test_id?, storm_region_id? } (owner or DM)
  *   POST  /campaigns/:id/maps/:mid/hexes/fog      { cells: [{col,row}], explored } or { reset: true } (DM)
  *   PUT   /campaigns/:id/maps/:mid/hexes/party    { col, row } -> { version, path }
+ *   GET   /campaigns/:id/maps/:mid/hexes/storm    the sandstorm this viewer sees (also in the GET above)
+ *   GET   /campaigns/:id/maps/:mid/hexes/storm/choices   tests and places the DM may link (owner or DM)
  * PATCH is partial: a stroke sends only terrain, an edit of a name sends only
  * the name. A line (road, river, trail) is a number 0..63 whose bit i is the
  * exit through side i (east first, clockwise), or null to take it off the hex.
@@ -723,6 +725,21 @@
     return { bl: raised(even ? col - 1 : col, row + 1), br: raised(even ? col : col + 1, row + 1) };
   }
 
+  // linesOf is the road, trail and river a hex carries, for its Realistic
+  // tile to paint into the ground, or null when it carries none.
+  function linesOf(c) {
+    if (!c || (c.road == null && c.trail == null && c.river == null)) return null;
+    return { road: c.road == null ? null : c.road, trail: c.trail == null ? null : c.trail, river: c.river == null ? null : c.river };
+  }
+
+  // linesKey tells tiles with different lines apart in the caches; a hex
+  // with none keeps the key it always had.
+  function linesKey(ln) {
+    if (!ln) return '';
+    function v(n) { return n == null ? '-' : String(n); }
+    return '|L' + v(ln.road) + ',' + v(ln.trail) + ',' + v(ln.river);
+  }
+
   // How far a hex's art reaches past the hex, in hex radii: a Realistic tile
   // stands up to 2.8 above its centre (a great peak) and 1.24 below (its cut
   // side); Detailed sprites stay near the hex.
@@ -743,6 +760,117 @@
 
   function esc(s) { return Chronicle.escapeHtml(s); }
 
+  // ---- The sandstorm ----
+  //
+  // The server works the storm out for each viewer (hex_storm.go) and sends
+  // only what that viewer may know: on or off, where it comes from, and, when
+  // they may follow the montage, the clear ring's size. These are the pure
+  // parts of drawing it, tested without a DOM.
+
+  var STORM_POLL_MS = 15000;    // an open viewer re-reads a storm that follows a tally or the calendar
+  var STORM_IDLE_MS = 30000;    // with no input this long the sand eases to still
+  var STORM_RING_MS = 500;      // the ring eases to a new size over about this long
+  var STORM_ENERGY_MS = 900;    // the sand starts and settles over about this long
+  var STORM_RING_MIN = 0.6, STORM_RING_MAX = 4.5;
+  var STORM_STREAKS = 300;      // light streaks drifting through the haze; enough to read as wind
+  var STORM_BUCKETS = 4;        // streak brightnesses, so a frame strokes four paths, not one per streak
+  var STORM_FIELDS = 5;         // per streak: x and y (0..1 of the canvas), length (px), speed, brightness bucket
+  var STORM_HAZE = { montage: 'rgba(196,150,92,.55)', weather: 'rgba(196,150,92,.42)' };
+  var STORM_STREAK_RGBA = ['rgba(244,222,180,.18)', 'rgba(244,222,180,.27)', 'rgba(244,222,180,.36)', 'rgba(244,222,180,.45)'];
+  var STORM_RING_RGBA = 'rgba(255,240,210,.7)';
+
+  // stormOf reads the server's storm; anything it does not recognise is calm.
+  // ring is the clear ring in hex radii, or null for sand over everything.
+  function stormOf(s) {
+    var live = !!(s && s.live);
+    var src = s && s.on && (s.source === 'montage' || s.source === 'weather') ? s.source : '';
+    if (!src) return { on: false, source: '', ring: null, label: '', live: live };
+    var r = s.clear_hexes;
+    var ring = src === 'montage' && typeof r === 'number' && isFinite(r) ? Math.max(STORM_RING_MIN, Math.min(STORM_RING_MAX, r)) : null;
+    return { on: true, source: src, ring: ring, label: src === 'weather' && s.label ? String(s.label) : '', live: live };
+  }
+
+  // stormPollWanted is whether an open viewer should read the storm again:
+  // only while it follows something no hex event announces, the tab is
+  // visible and the layer is up for this viewer.
+  function stormPollWanted(o) { return !!(o.live && o.layerOn && o.visible && !o.hidden); }
+
+  // easeToward moves cur a step toward target, the step growing with the
+  // frame's time, so the ease looks the same at any frame rate.
+  function easeToward(cur, target, dt, ms) { return cur + (target - cur) * Math.min(1, Math.max(0, dt) / ms); }
+
+  // stormIdle is whether the sand should settle: no input for a while, a
+  // hidden tab, or a viewer who asked for less motion.
+  function stormIdle(o) { return !!(o.reduced || o.hidden || o.now - o.lastInput > STORM_IDLE_MS); }
+
+  // ---- The moving water ----
+  //
+  // Water on a Realistic map is repainted every frame by one WebGL canvas laid
+  // over the art (the shader and the water info it reads are in
+  // map_hex_art.js). Like the sand it eases to still and stops drawing when
+  // nobody is looking. The overlay also carries magic (glowing runes, motes,
+  // fireflies): a tile with magic brings water info too, so everything below
+  // that says water holds for it.
+
+  var WATER_IDLE_MS = 8000;     // with no input this long the water eases to still
+  var WATER_EASE_MS = 650;      // the water starts and settles over about this long, so it is still in about two seconds
+  var WATER_FRAME_MS = 33;      // no more than about thirty frames a second
+
+  // waterIdle is whether the water should settle: no input for a while, a
+  // pointer that left the map, a hidden tab, or a viewer for whom it holds
+  // still (reduced motion, or a phone).
+  function waterIdle(o) { return !!(o.still || o.hidden || o.left || o.now - o.lastInput > WATER_IDLE_MS); }
+
+  // seedStreaks fills the streak table once; frames then only move it. rand
+  // is Math.random in the page and a fixed sequence in tests. Buckets run in
+  // blocks so each brightness is one path.
+  function seedStreaks(n, rand) {
+    var a = new Float32Array(n * STORM_FIELDS);
+    for (var i = 0; i < n; i++) {
+      var o = i * STORM_FIELDS;
+      a[o] = rand(); a[o + 1] = rand(); a[o + 2] = 8 + rand() * 26; a[o + 3] = 0.6 + rand() * 1.2;
+      a[o + 4] = Math.floor(i * STORM_BUCKETS / n);
+    }
+    return a;
+  }
+
+  // stepStreaks drifts the streaks with the wind, in place: a streak blown off
+  // the right edge comes back on the left at a new height. energy 0 is still.
+  function stepStreaks(a, dt, energy, w, h, rand) {
+    if (!(energy > 0) || !(w > 0) || !(h > 0)) return;
+    var dx = dt * 0.25 * energy / w, dy = dt * 0.03 * energy / h, pad = 30 / w;
+    for (var o = 0; o < a.length; o += STORM_FIELDS) {
+      a[o] += a[o + 3] * dx;
+      a[o + 1] += a[o + 3] * dy;
+      if (a[o] > 1 + pad) { a[o] = -pad; a[o + 1] = rand(); }
+      if (a[o + 1] > 1) a[o + 1] -= 1;
+    }
+  }
+
+  // ringReach is how many hex steps from the party the ring can touch.
+  function ringReach(ring) { return Math.ceil(ring / SQRT3) + 1; }
+
+  // ringFogHexes are the hexes the ring reaches that the viewer has not been
+  // shown (explored is a set of "col,row"; null means every hex is shown).
+  // The sand stays on them and the ring's line skips them, so a clear ring
+  // never draws attention to land the fog hides.
+  function ringFogHexes(party, ring, cols, rows, explored) {
+    if (!party || !explored) return [];
+    return around(party.col, party.row, ringReach(ring)).filter(function (h) {
+      return h.col >= 0 && h.row >= 0 && h.col < cols && h.row < rows && !explored[key(h.col, h.row)];
+    });
+  }
+
+  // stormNow is the DM's line under the pickers: what the table sees now.
+  // Pass the storm a plain player sees (the server's storm_players), not the
+  // DM's own, which also shows a hidden montage's ring.
+  function stormNow(st) {
+    if (!st.on) return 'No storm on the map now.';
+    if (st.source === 'weather') return 'Sand covers every hex: the calendar has a sandstorm there today.';
+    if (st.ring == null) return 'Sand covers every hex; the table sees no clear ring.';
+    return 'Sand covers every hex but a clear ring around the party.';
+  }
+
   // DRAWERS are the three tabs of Paint, and BRUSH_SIZES the hexes a brush
   // reaches from the pointer: one, seven or nineteen.
   var DRAWERS = [['land', 'Land'], ['lines', 'Lines'], ['stamps', 'Stamps']];
@@ -753,7 +881,7 @@
       TERRAINS: TERRAINS, SIMPLE: SIMPLE, BATCH_MAX: BATCH_MAX, MAX_HEX_AXIS: MAX_HEX_AXIS, geometry: geometry, center: center,
       anchoredGeometry: anchoredGeometry, boxFromPoints: boxFromPoints, layoutFor: layoutFor, hexAtMap: hexAtMap, xfAttr: xfAttr,
       hexAt: hexAt, cubeOf: cubeOf, distance: distance, hexLine: hexLine, hexD: hexD,
-      cellsPath: cellsPath, linesPath: linesPath, roadPath: roadPath, batches: batches,
+      cellsPath: cellsPath, linesPath: linesPath, roadPath: roadPath, batches: batches, linesOf: linesOf, linesKey: linesKey,
       mergeEntry: mergeEntry,
       STEP_MS: STEP_MS, neighbors: neighbors, unexploredKeys: unexploredKeys, fogPolygons: fogPolygons,
       walkPoint: walkPoint, revealSchedule: revealSchedule, fogBatches: fogBatches,
@@ -768,7 +896,12 @@
       sideNeighbor: sideNeighbor, sideToward: sideToward, oppositeSide: oppositeSide, lineValue: lineValue,
       lineDraw: lineDraw, lineRubOut: lineRubOut, hexChangeable: hexChangeable, linePath: linePath, roadLine: roadLine, floodSame: floodSame, FILL_MAX: FILL_MAX,
       UNDO_MAX: UNDO_MAX, pushStep: pushStep,
-      SIZE_STEPS: SIZE_STEPS, gridSizeFor: gridSizeFor, acrossFor: acrossFor, sizeStepFor: sizeStepFor
+      SIZE_STEPS: SIZE_STEPS, gridSizeFor: gridSizeFor, acrossFor: acrossFor, sizeStepFor: sizeStepFor,
+      STORM_POLL_MS: STORM_POLL_MS, STORM_IDLE_MS: STORM_IDLE_MS, STORM_STREAKS: STORM_STREAKS, STORM_FIELDS: STORM_FIELDS,
+      STORM_BUCKETS: STORM_BUCKETS, stormOf: stormOf, stormPollWanted: stormPollWanted, easeToward: easeToward,
+      stormIdle: stormIdle, seedStreaks: seedStreaks, stepStreaks: stepStreaks, ringReach: ringReach,
+      ringFogHexes: ringFogHexes, stormNow: stormNow,
+      WATER_IDLE_MS: WATER_IDLE_MS, WATER_EASE_MS: WATER_EASE_MS, WATER_FRAME_MS: WATER_FRAME_MS, waterIdle: waterIdle
     };
   }
   if (typeof window === 'undefined') return;
@@ -778,6 +911,10 @@
   var uidCounter = 0;
   var reduceQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function reduced() { return !!(reduceQuery && reduceQuery.matches); }
+  var coarseQuery = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+  // waterStill is whether the water holds still for this viewer: reduced
+  // motion, or a touch screen, where a looping canvas is a battery cost.
+  function waterStill() { return reduced() || !!(coarseQuery && coarseQuery.matches); }
 
   function svgEl(name, attrs) {
     var el = document.createElementNS(NS, name);
@@ -871,6 +1008,17 @@
     var destroyed = false;
     var shadow = null, smokeSet = false;
     var startedWithCopy = null, initialImage = null, copyVer = null;
+    var svgTop = null, rootTop = null, overlayTop = null;   // the party, names and hover, above the sandstorm
+    var storm = stormOf(null);  // the sandstorm as the server worked it out for this viewer
+    var stormPlayers = null;    // the storm a plain player sees, sent to DM-level viewers only
+    var stormLinks = null;      // { test_id, region_id }: what it follows, sent to DM-level viewers only
+    var stormChoices = null;    // the DM's picker lists, read when the Sandstorm mode first opens
+    var stormChoicesBusy = false, stormSaving = false;
+    var stormCv = null, stormCx = null, stormMk = null, stormMx = null, stormRc = null, stormRx = null;
+    var stormView = null;       // { tl, w, h }: where the storm canvas sits, in layer pixels
+    var stormRing = null;       // the ring as drawn, easing toward storm.ring
+    var stormEnergy = 0, stormRaf = 0, stormLast = 0, stormInput = 0;
+    var stormStreaks = null, stormSig = '', stormMaskDirty = true, stormPollT = 0, stormPolledAt = 0, stormChip = null;
 
     var pane = map.getPane('mpHexes') || map.createPane('mpHexes');
     pane.style.zIndex = 390;
@@ -983,13 +1131,17 @@
 
     function removeOverlay() {
       if (overlay) { map.removeLayer(overlay); overlay = null; }
-      root = null;
+      if (overlayTop) { map.removeLayer(overlayTop); overlayTop = null; }
+      root = rootTop = svgTop = null;
+      stormDrop();
       placedSig = '';
       dropArtCanvas();
     }
 
     function applyTransform() {
       if (root && layout) root.setAttribute('transform', xfAttr(layout.xf));
+      if (rootTop && layout) rootTop.setAttribute('transform', xfAttr(layout.xf));
+      stormMaskDirty = true;
       scheduleArt(true);
     }
 
@@ -1031,9 +1183,16 @@
       root.appendChild(gFills);
       root.appendChild(gHatch);
       root.appendChild(gLines);
-      root.appendChild(gTop);
-      root.appendChild(gParty);
-      root.appendChild(gHover);
+      // Names, the trip, the party and the hover live in a second SVG laid
+      // over the first, so the sandstorm's canvas can sit between the land and
+      // them in the same pane: sand over terrain and the DM's hatch, never
+      // over the party token or a hex's name.
+      svgTop = svgEl('svg', { xmlns: NS, viewBox: '0 0 ' + mapW + ' ' + mapH, preserveAspectRatio: 'none' });
+      rootTop = svgEl('g');
+      rootTop.appendChild(gTop);
+      rootTop.appendChild(gParty);
+      rootTop.appendChild(gHover);
+      svgTop.appendChild(rootTop);
       svg.appendChild(defs);
       svg.appendChild(root);
       applyTransform();
@@ -1048,6 +1207,8 @@
         'stroke-width': '1', 'vector-effect': 'non-scaling-stroke'
       }));
       overlay = L.svgOverlay(svg, [[0, 0], [mapH, mapW]], { pane: 'mpHexes', interactive: false, className: 'mp-hexes' }).addTo(map);
+      overlayTop = L.svgOverlay(svgTop, [[0, 0], [mapH, mapW]], { pane: 'mpHexes', interactive: false, className: 'mp-hexes' }).addTo(map);
+      stormOrder();
       scheduleArt(true);
     }
 
@@ -1101,6 +1262,10 @@
     var artCv = null, artCx = null, artView = null, artSig = '';
     var artFull = true, artDirty = {}, artRaf = 0, artKick = 0;
     var artPass = null, artPassTimer = 0, artAgain = false, artBack = null;   // the whole-canvas redraw under way, and its spare canvas
+    // The water info (see map_hex_art.js) is drawn beside the art, tile for tile, on canvases that swap when the art's do.
+    var infoCv = null, infoBack = null, waterWet = false;   // waterWet: some tile on the visible art has water or magic
+    var waterOv = null, waterOff = false, waterShown = false;   // the WebGL overlay; waterOff once WebGL is missing or has failed
+    var waterRaf = 0, waterLast = 0, waterT = 0, waterSpeed = 0, waterInput = 0, waterLeft = false;
     var passMs = 0;           // time the last whole-canvas redraw took to draw
     var tiles = HA ? new HA.TileCache(900, 16e6) : null;   // painted tiles, bounded by count and pixels
     var models = HA ? new HA.TileCache(12, 12) : null;     // Realistic models, the costly half of a tile
@@ -1142,7 +1307,154 @@
       artCv = artCx = artView = null;
       artBack = null;
       artSig = '';
+      infoCv = infoBack = null;
+      waterWet = false;
+      waterHide();
     }
+
+    // ---- Moving water on the art ----
+    //
+    // The visible art has a twin canvas of water info, drawn tile for tile
+    // beside it. When a redraw becomes the visible art its info is uploaded
+    // once to the overlay (a WebGL canvas laid just above the art canvas), and
+    // frames then only change the time. The pattern is laid out in field
+    // units, so it stays put under the map when it is dragged or zoomed. With
+    // no WebGL the overlay is never made and the tiles' own still water shows.
+
+    var WATER_WAKE_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
+
+    // infoTarget returns the cleared context the info of a redraw is drawn on:
+    // the visible info canvas for a redraw in place, the spare for a redraw
+    // that replaces the visible art whole.
+    function infoTarget(inPlace, W, H) {
+      var c = inPlace ? (infoCv = infoCv || document.createElement('canvas')) : (infoBack = infoBack || document.createElement('canvas'));
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      var x = c.getContext('2d');
+      // Blending would mix two tiles' look codes at their seam.
+      x.imageSmoothingEnabled = false;
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.globalCompositeOperation = 'source-over';
+      x.clearRect(0, 0, W, H);
+      return x;
+    }
+
+    // waterSwap runs when a whole redraw has become the visible art: its info
+    // becomes the visible info and the water is laid over it.
+    function waterSwap(f, wx, ps, swapped) {
+      if (swapped && wx) { var oi = infoCv; infoCv = infoBack; infoBack = oi; }
+      waterWet = !!(wx && ps.wet);
+      if (!waterWet) { waterHide(); return; }
+      if (!waterEnsure()) return;
+      waterPlace(f);
+      waterUpload();
+    }
+
+    function waterEnsure() {
+      if (waterOv) return true;
+      if (waterOff || destroyed || !HA || !HA.waterOverlay) return false;
+      waterOv = HA.waterOverlay();
+      if (!waterOv) { waterOff = true; return false; }
+      var c = waterOv.canvas;
+      c.className = 'mp-hexwater leaflet-zoom-animated';
+      c.style.position = 'absolute';
+      c.style.pointerEvents = 'none';
+      c.setAttribute('aria-hidden', 'true');
+      waterInput = performance.now();
+      return true;
+    }
+
+    // waterLost drops a lost WebGL context and tries a fresh one a little
+    // later, so one lost context (a driver reset, a busy GPU) does not end the
+    // water for the session. Meanwhile the tile's still water shows.
+    function waterLost() {
+      waterOff = true;
+      waterDrop();
+      setTimeout(function () { if (destroyed) return; waterOff = false; waterUpload(); }, 5000);
+    }
+
+    // waterPlace lays the overlay over the art canvas with the art's own box.
+    function waterPlace(f) {
+      var c = waterOv.canvas;
+      c.style.display = '';
+      c.style.width = f.cssW + 'px';
+      c.style.height = f.cssH + 'px';
+      L.DomUtil.setPosition(c, f.tl);
+      if (artCv && c.previousSibling !== artCv) pane.insertBefore(c, artCv.nextSibling);
+      waterShown = true;
+    }
+
+    // waterUpload sends the visible info to the overlay and draws a frame: the
+    // only time the picture is uploaded.
+    function waterUpload() {
+      if (!waterWet || !infoCv || !artView || !waterEnsure()) return;
+      if (!waterShown) waterPlace(artView);
+      if (!waterOv.alive()) { waterLost(); return; }
+      if (!waterOv.setInfo(infoCv, infoCv.width, infoCv.height)) {
+        // Too large for this GPU: the still water shows.
+        if (!waterOv.alive()) { waterLost(); } else waterHide();
+        return;
+      }
+      waterOv.setView(artView.ox, artView.oy, artView.s * geo.r / HA.WATER_DESIGN_R);
+      waterPaint();
+    }
+
+    function waterHide() {
+      waterShown = false;
+      if (waterRaf) { cancelAnimationFrame(waterRaf); waterRaf = 0; }
+      if (waterOv) waterOv.canvas.style.display = 'none';
+    }
+
+    function waterDrop() {
+      waterHide();
+      if (!waterOv) return;
+      if (waterOv.canvas.parentNode) waterOv.canvas.parentNode.removeChild(waterOv.canvas);
+      waterOv.destroy();
+      waterOv = null;
+    }
+
+    // waterPaint draws a frame now, and keeps drawing while there is motion.
+    function waterPaint() {
+      if (!waterOv || !waterShown) return;
+      if (!waterOv.draw(waterT)) { if (!waterOv.alive()) { waterLost(); } return; }
+      waterKick();
+    }
+
+    // waterKick starts the loop if it is not running. A viewer for whom the
+    // water holds still gets the one frame and no loop.
+    function waterKick() {
+      if (waterRaf || !waterOv || !waterShown || destroyed || waterStill()) return;
+      waterLast = performance.now();
+      waterRaf = requestAnimationFrame(waterFrame);
+    }
+
+    function waterFrame(now) {
+      waterRaf = 0;
+      if (!waterOv || !waterShown || destroyed) return;
+      var dt = now - waterLast;
+      if (dt < WATER_FRAME_MS - 2) { waterRaf = requestAnimationFrame(waterFrame); return; }
+      dt = Math.min(100, dt);
+      waterLast = now;
+      var idle = waterIdle({ still: waterStill(), hidden: document.hidden, left: waterLeft, now: now, lastInput: waterInput });
+      waterSpeed = easeToward(waterSpeed, idle ? 0 : 1, dt, WATER_EASE_MS);
+      if (idle && waterSpeed < 0.01) waterSpeed = 0;
+      waterT += dt / 1000 * waterSpeed;
+      waterOv.draw(waterT);
+      // Once still the loop stops; input wakes it.
+      if (waterSpeed > 0) waterRaf = requestAnimationFrame(waterFrame);
+    }
+
+    function waterWake() {
+      waterInput = performance.now();
+      waterLeft = false;
+      waterKick();
+    }
+    function waterLeave() { waterLeft = true; }
+    function waterVisibility() { if (!document.hidden) waterWake(); }
+
+    WATER_WAKE_EVENTS.forEach(function (n) { container.addEventListener(n, waterWake, { passive: true }); });
+    container.addEventListener('pointerleave', waterLeave);
+    document.addEventListener('visibilitychange', waterVisibility);
+    window.addEventListener('scroll', waterWake, { passive: true, capture: true });
 
     // artFrame maps the field to the canvas for the current view: device pixels
     // per field unit (s) and where the field's origin lands (ox, oy).
@@ -1236,7 +1548,7 @@
         // shows art it goes to a spare canvas that replaces the visible one when
         // it is whole, so the page never shows half a redraw; over an empty
         // canvas it is painted in place and the art appears as it is drawn.
-        var direct = !artView, W = Math.round(f.cssW * f.dpr), H = Math.round(f.cssH * f.dpr), cx;
+        var direct = !artView, W = Math.round(f.cssW * f.dpr), H = Math.round(f.cssH * f.dpr), cx, wx = null;
         if (direct) {
           sizeArtCanvas(f);
           artCx.clearRect(0, 0, W, H);
@@ -1249,9 +1561,11 @@
           cx.setTransform(1, 0, 0, 1, 0, 0);
           cx.clearRect(0, 0, W, H);
         }
-        artPass = startPaint(f, 0, 0, W, H, mode, cx);
-        artPass.done = function () {
-          if (direct || !artCv || !artBack) return;
+        if (mode === 'real') wx = infoTarget(direct, W, H); else infoCv = infoBack = null;
+        var ps = artPass = startPaint(f, 0, 0, W, H, mode, cx, wx);
+        ps.done = function () {
+          if (direct) { waterSwap(f, wx, ps, false); return; }
+          if (!artCv || !artBack) return;
           // The spare takes the visible canvas's place and the old one becomes
           // the spare, so showing the redraw copies no pixels.
           var old = artCv, now = artBack;
@@ -1266,6 +1580,7 @@
           artCx = now.getContext('2d');
           artBack = old;
           artView = f;
+          waterSwap(f, wx, ps, true);
         };
         passLater();
         return;
@@ -1288,16 +1603,35 @@
       artCx.rect(x0, y0, x1 - x0, y1 - y0);
       artCx.clip();
       artCx.clearRect(x0, y0, x1 - x0, y1 - y0);
-      startPaint(v, x0, y0, x1, y1, mode, artCx).step(Infinity);
+      var wx2 = null;
+      if (mode === 'real' && infoCv && infoCv.width === artCv.width && infoCv.height === artCv.height) {
+        wx2 = infoCv.getContext('2d');
+        wx2.imageSmoothingEnabled = false;
+        wx2.save();
+        wx2.beginPath();
+        wx2.rect(x0, y0, x1 - x0, y1 - y0);
+        wx2.clip();
+        wx2.clearRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      var bp = startPaint(v, x0, y0, x1, y1, mode, artCx, wx2);
+      bp.step(Infinity);
       artCx.restore();
+      if (wx2) {
+        wx2.restore();
+        if (bp.wet) waterWet = true;
+        waterUpload();
+      }
       startJobs();
     }
 
     // soon runs fn in a later task. A message, unlike repeated setTimeout(0),
     // is not held back by the browser's 4 ms floor, so a chain of short slices
     // keeps its pace while still letting input and drawing in between.
+    // The channel is closed on destroy: an open port with a handler is never
+    // collected, and it would keep this whole layer and its map alive.
     var soonQ = [], soonCh = null;
     function soon(fn) {
+      if (destroyed) return;
       if (!soonCh) {
         soonCh = new MessageChannel();
         soonCh.port1.onmessage = function () { var f = soonQ.shift(); if (f) f(); };
@@ -1335,8 +1669,8 @@
     // rectangle, row by row from the top, so a peak can rise over the hex
     // behind it. step(until) draws until the clock reaches `until` and says
     // whether the redraw is whole.
-    function startPaint(f, x0, y0, x1, y1, mode, cx) {
-      var pass = { rg: null, sparse: null, row: 0, line: null, at: 0, memo: {}, standIn: null, step: null, done: null };
+    function startPaint(f, x0, y0, x1, y1, mode, cx, wx) {
+      var pass = { rg: null, sparse: null, row: 0, line: null, at: 0, memo: {}, standIn: null, step: null, done: null, wet: false };
       var R = geo.r * f.s, bucket = artBucket(mode, f);
       // begin finds the block of hexes to draw. A field with few painted hexes
       // is walked through its painted cells (sorted into drawing order); a
@@ -1368,9 +1702,9 @@
       // this redraw, not once per hex.
       function tileFor(c, k) {
         if (mode === 'real') {
-          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row);
-          var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0);
-          if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true) || null;
+          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row), ln = linesOf(c);
+          var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + linesKey(ln);
+          if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true, ln) || null;
           return pass.memo[mk];
         }
         var vr = HA.detailedVariant(k), dk = c.terrain + '|' + vr;
@@ -1395,7 +1729,19 @@
             var ct = center(geo, c.col, c.row), dx = f.ox + ct[0] * f.s, dy = f.oy + ct[1] * f.s;
             var tile = tileFor(c, k);
             if (tile) {
-              cx.drawImage(tile.canvas, dx + tile.x * R, dy + tile.y * R, tile.w * R, tile.h * R);
+              var tx = dx + tile.x * R, ty = dy + tile.y * R, tw = tile.w * R, th = tile.h * R;
+              cx.drawImage(tile.canvas, tx, ty, tw, th);
+              if (wx) {
+                // The water info goes where the picture goes: a tile drawn
+                // over earlier water first clears it where the tile has
+                // picture, then lays down its own.
+                if (pass.wet) {
+                  wx.globalCompositeOperation = 'destination-out';
+                  wx.drawImage(tile.canvas, tx, ty, tw, th);
+                  wx.globalCompositeOperation = 'source-over';
+                }
+                if (tile.water) { wx.drawImage(tile.water, tx, ty, tw, th); pass.wet = true; }
+              }
             } else {
               // Until its tile is painted a hex shows its flat colour.
               cx.save();
@@ -1413,7 +1759,7 @@
       return pass;
     }
 
-    function realKey(t, v, nb, bucket) { return 'r|' + t + '|' + v + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + '|' + bucket; }
+    function realKey(t, v, nb, bucket, ln) { return 'r|' + t + '|' + v + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + '|' + bucket + linesKey(ln); }
     function detKey(t, v, bucket) { return 'd|' + t + '|' + v + '|' + bucket; }
 
     // nearTile is the same tile at a neighbouring size, shown scaled while the
@@ -1429,11 +1775,14 @@
       return null;
     }
 
-    function realTile(t, v, nb, bucket, want) {
-      var k = realKey(t, v, nb, bucket), tile = tiles.get(k);
+    function realTile(t, v, nb, bucket, want, ln) {
+      var k = realKey(t, v, nb, bucket, ln), tile = tiles.get(k);
       if (tile) return tile;
-      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket });
-      return nearTile(function (b) { return realKey(t, v, nb, b); }, bucket, REAL_MIN, REAL_MAX);
+      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket, ln: ln });
+      // While a hex's new lines are painted it shows its tile without them,
+      // not an empty hex.
+      return nearTile(function (b) { return realKey(t, v, nb, b, ln); }, bucket, REAL_MIN, REAL_MAX) ||
+        (ln ? realTile(t, v, nb, bucket, false, null) : null);
     }
 
     function detTile(t, v, bucket, want) {
@@ -1475,9 +1824,9 @@
         paintDetailed(j);
         return true;
       }
-      var mk = j.t + '|' + j.v + '|' + j.bucket, model = models.get(mk);
+      var mk = j.t + '|' + j.v + '|' + j.bucket + linesKey(j.ln), model = models.get(mk);
       if (!model) {
-        var mb = building[mk] || (building[mk] = HA.iso3ModelJob(j.t, j.v, j.bucket / HA.TILE_R));
+        var mb = building[mk] || (building[mk] = HA.iso3ModelJob(j.t, j.v, j.bucket / HA.TILE_R, j.ln));
         if (!mb.step(until)) return false;
         delete building[mk];
         model = mb.make;
@@ -1487,7 +1836,7 @@
         if (performance.now() >= until) return false;
       }
       var out = model(j.nb);
-      tiles.set(j.key, out, out.canvas.width * out.canvas.height);
+      tiles.set(j.key, out, out.canvas.width * out.canvas.height * (out.water ? 2 : 1));
       tileReady(j.key);
       return true;
     }
@@ -1580,7 +1929,9 @@
     // image overlay is, and redrawn sharp once the zoom ends.
     function onZoomAnim(e) {
       if (!artCv || !artView || !map._latLngBoundsToNewLayerBounds) return;
-      L.DomUtil.setTransform(artCv, map._latLngBoundsToNewLayerBounds(artView.bounds, e.zoom, e.center).min, map.getZoomScale(e.zoom));
+      var at = map._latLngBoundsToNewLayerBounds(artView.bounds, e.zoom, e.center).min, scale = map.getZoomScale(e.zoom);
+      L.DomUtil.setTransform(artCv, at, scale);
+      if (waterShown) L.DomUtil.setTransform(waterOv.canvas, at, scale);
     }
 
     map.on('moveend resize viewreset', onArtView);
@@ -1672,7 +2023,7 @@
             terrains[c.terrain] = true;
           }
         }
-        if (c.road != null || c.river != null || c.trail != null) lineKey += k + ':' + c.road + ',' + c.river + ',' + c.trail + ';';
+        if (c.road != null || c.river != null || c.trail != null) lineKey += k + ':' + c.road + ',' + c.river + ',' + c.trail + (mode === 'real' && linesInTile(c, k) ? '*' : '') + ';';
         if (c.name) nameCells.push(c);
       }
       var d = '', kk0 = geo.r / 26;
@@ -1704,6 +2055,7 @@
       if (topKey !== topShown) { topShown = topKey; renderTop(nameCells); }
       if (hatchDirty) renderHatch();
       renderParty();
+      stormSync();
     }
 
     function renderTop(nameCells) {
@@ -1889,7 +2241,7 @@
         if (!partyAnim) return;
         var w = walkPoint(partyAnim.pts, performance.now() - partyAnim.t0, STEP_MS, geo.r * LIFT);
         placeToken(w.x, w.y);
-        if (w.done) { partyAnim = null; partyRaf = 0; renderParty(); return; }
+        if (w.done) { partyAnim = null; partyRaf = 0; renderParty(); stormSync(); return; }
         partyRaf = requestAnimationFrame(frame);
       })();
     }
@@ -1938,6 +2290,388 @@
         Chronicle.notify('Could not move the party', 'error');
         return load();
       }).then(function () { partyBusy = false; });
+    }
+
+    // ---- The sandstorm ----
+    //
+    // One canvas in the hexes pane, between the land SVG and the SVG with the
+    // names and the party, a little larger than the view and re-laid when a pan
+    // or zoom ends, like the art canvas. Each frame fills the amber haze, strokes
+    // the drifting streaks (one path per brightness) and keeps only what the
+    // mask allows. The mask (sand over the field, the ring cut out, fogged land
+    // put back, all blurred) and the ring's dashed line are drawn on their own
+    // canvases only when the party, the ring, the view or the fog change, so a
+    // frame allocates nothing. After STORM_IDLE_MS without input, on a hidden
+    // tab or with reduced motion the sand eases to still and the loop stops.
+
+    var STORM_WAKE_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel'];
+
+    function setStorm(raw, playersRaw) {
+      var next = stormOf(raw);
+      stormPlayers = playersRaw ? stormOf(playersRaw) : null;
+      var was = storm;
+      storm = next;
+      // A new storm starts its ring where it will be; a running one eases.
+      if (!next.ring) stormRing = null;
+      else if (stormRing == null || !was.on) stormRing = next.ring;
+      stormMaskDirty = true;
+      stormChipSync();
+      stormSync();
+      stormSchedule();
+      if (active && mode === 'storm') renderPanel();
+    }
+
+    // stormWanted is whether sand is drawn now for this viewer.
+    function stormWanted() { return storm.on && layerOn && loaded && !hidden && !!overlay && !!geo && !!layout; }
+
+    function stormCanvas(w, h) {
+      var cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      return cv;
+    }
+
+    // stormOrder keeps the storm canvas just under the top SVG; rebuilding
+    // the overlays puts them back at the end of the pane.
+    // Leaflet's stylesheet lifts every svg in the map above every canvas, so
+    // the canvas takes the svgs' own level, read from the page rather than
+    // copied, and the order in the pane decides.
+    function stormOrder() {
+      if (!stormCv || !overlayTop) return;
+      var top = overlayTop.getElement();
+      if (!top || top.parentNode !== pane) return;
+      if (stormCv.nextSibling !== top) pane.insertBefore(stormCv, top);
+      var lift = window.getComputedStyle(top).zIndex;
+      if (stormCv.style.zIndex !== lift) stormCv.style.zIndex = lift;
+    }
+
+    function stormDrop() {
+      if (stormRaf) { cancelAnimationFrame(stormRaf); stormRaf = 0; }
+      if (stormCv && stormCv.parentNode) stormCv.parentNode.removeChild(stormCv);
+      stormCv = stormCx = stormMk = stormMx = stormRc = stormRx = stormView = null;
+      stormSig = '';
+    }
+
+    // stormPlace lays the canvas over the view with a margin, so a short pan
+    // still shows sand, and re-draws the mask for the new view.
+    function stormPlace() {
+      if (!stormCv) return;
+      var size = map.getSize(), pad = 0.1;
+      var tl = map.containerPointToLayerPoint([-Math.round(size.x * pad), -Math.round(size.y * pad)]).round();
+      var w = Math.max(1, Math.round(size.x * (1 + 2 * pad))), h = Math.max(1, Math.round(size.y * (1 + 2 * pad)));
+      if (stormCv.width !== w || stormCv.height !== h) {
+        stormCv.width = stormMk.width = stormRc.width = w;
+        stormCv.height = stormMk.height = stormRc.height = h;
+      }
+      stormCv.style.width = w + 'px';
+      stormCv.style.height = h + 'px';
+      L.DomUtil.setTransform(stormCv, tl, 1);
+      stormView = { tl: tl, w: w, h: h, bounds: L.latLngBounds(map.layerPointToLatLng(tl), map.layerPointToLatLng(tl.add([w, h]))) };
+      stormMaskDirty = true;
+      stormKick();
+    }
+
+    function stormPlaceSoon() { if (stormCv) stormPlace(); }
+
+    // During Leaflet's zoom the canvas scales with the map, as the art does.
+    function stormZoomAnim(e) {
+      if (!stormCv || !stormView || !map._latLngBoundsToNewLayerBounds) return;
+      L.DomUtil.setTransform(stormCv, map._latLngBoundsToNewLayerBounds(stormView.bounds, e.zoom, e.center).min, map.getZoomScale(e.zoom));
+    }
+
+    map.on('moveend resize viewreset', stormPlaceSoon);
+    map.on('zoomanim', stormZoomAnim);
+
+    // stormPt is a point in field units as storm-canvas pixels.
+    function stormPt(fx, fy) {
+      var X = layout.xf.x + fx * layout.xf.s, Y = layout.xf.y + fy * layout.xf.s;
+      var lp = map.latLngToLayerPoint(L.latLng(mapH - Y, X));
+      return { x: lp.x - stormView.tl.x, y: lp.y - stormView.tl.y };
+    }
+
+    // stormScale is storm-canvas pixels per field unit.
+    function stormScale() { return stormPt(geo.w, 0).x - stormPt(0, 0).x; }
+
+    // stormParty is the hex the ring is drawn around: only a party token this
+    // viewer is shown. While the token walks the ring already waits where it
+    // is going, so the mask is not redrawn every frame of the walk.
+    function stormParty() { return storm.ring && partyShown() ? party : null; }
+
+    // stormFog is the set of hexes this viewer was shown, or null when the
+    // fog hides nothing from them.
+    function stormFog() { return fogOn() && !seesAll ? exploredSet() : null; }
+
+    function hexPathOn(c2, list, s) {
+      c2.beginPath();
+      list.forEach(function (hh) {
+        var ct = center(geo, hh.col, hh.row), p = stormPt(ct[0], ct[1]), r = geo.r * s * 1.04;
+        for (var i = 0; i < 6; i++) {
+          var a = Math.PI / 3 * i - Math.PI / 2;
+          if (i) c2.lineTo(p.x + r * Math.cos(a), p.y + r * Math.sin(a)); else c2.moveTo(p.x + r * Math.cos(a), p.y + r * Math.sin(a));
+        }
+        c2.closePath();
+      });
+    }
+
+    // stormMask draws where the sand may lie, and the ring's dashed line.
+    function stormMask() {
+      stormMaskDirty = false;
+      var w = stormView.w, h = stormView.h, m = stormMx, s = stormScale() / geo.w;
+      m.setTransform(1, 0, 0, 1, 0, 0);
+      m.clearRect(0, 0, w, h);
+      stormRx.clearRect(0, 0, w, h);
+      var blur = Math.max(3, Math.min(28, geo.r * s * 0.25));
+      m.filter = 'blur(' + blur.toFixed(1) + 'px)';
+      m.fillStyle = '#000';
+      // The field's box: sand covers the hex layer, not the map around it.
+      var p0 = stormPt(geo.ox - geo.w / 2, geo.oy - geo.r);
+      var p1 = stormPt(geo.ox - geo.w / 2 + geo.cols * geo.w + geo.w, geo.oy - geo.r + (geo.rows - 1) * 1.5 * geo.r + 2 * geo.r);
+      m.fillRect(p0.x, p0.y, p1.x - p0.x, p1.y - p0.y);
+      var pt = stormParty();
+      if (pt && stormRing) {
+        var ct = center(geo, pt.col, pt.row), c = stormPt(ct[0], ct[1]), rr = stormRing * geo.r * s;
+        m.globalCompositeOperation = 'destination-out';
+        m.beginPath();
+        m.arc(c.x, c.y, rr, 0, Math.PI * 2);
+        m.fill();
+        m.globalCompositeOperation = 'source-over';
+        var fogged = ringFogHexes(pt, stormRing, geo.cols, geo.rows, stormFog());
+        if (fogged.length) { hexPathOn(m, fogged, s); m.fill(); }
+        var rx = stormRx;
+        rx.strokeStyle = STORM_RING_RGBA;
+        rx.lineWidth = 2;
+        rx.setLineDash([6, 8]);
+        rx.beginPath();
+        rx.arc(c.x, c.y, rr, 0, Math.PI * 2);
+        rx.stroke();
+        rx.setLineDash([]);
+        if (fogged.length) {
+          rx.globalCompositeOperation = 'destination-out';
+          hexPathOn(rx, fogged, s);
+          rx.fill();
+          rx.globalCompositeOperation = 'source-over';
+        }
+      }
+      m.filter = 'none';
+    }
+
+    function stormFrame(now) {
+      stormRaf = 0;
+      if (!stormCv || !stormView || !stormWanted()) return;
+      var dt = Math.min(50, Math.max(0, now - stormLast));
+      stormLast = now;
+      var calm = reduced();
+      var idle = stormIdle({ reduced: calm, hidden: document.hidden, now: now, lastInput: stormInput });
+      stormEnergy = calm ? 0 : easeToward(stormEnergy, idle ? 0 : 1, dt, STORM_ENERGY_MS);
+      var easing = false;
+      if (storm.ring && stormRing != null && stormRing !== storm.ring) {
+        var next = calm ? storm.ring : easeToward(stormRing, storm.ring, dt, STORM_RING_MS);
+        if (Math.abs(next - storm.ring) < 0.005) next = storm.ring;
+        stormRing = next;
+        stormMaskDirty = true;
+        easing = stormRing !== storm.ring;
+      }
+      if (stormMaskDirty) stormMask();
+      var w = stormView.w, h = stormView.h, x = stormCx, a = stormStreaks;
+      stepStreaks(a, dt, stormEnergy, w, h, Math.random);
+      x.globalCompositeOperation = 'source-over';
+      x.clearRect(0, 0, w, h);
+      x.fillStyle = STORM_HAZE[storm.source] || STORM_HAZE.montage;
+      x.fillRect(0, 0, w, h);
+      x.lineCap = 'round';
+      x.lineWidth = 1.4;
+      for (var b = 0; b < STORM_BUCKETS; b++) {
+        x.strokeStyle = STORM_STREAK_RGBA[b];
+        x.beginPath();
+        for (var o = 0; o < a.length; o += STORM_FIELDS) {
+          if (a[o + 4] !== b) continue;
+          var sx = a[o] * w, sy = a[o + 1] * h, l = a[o + 2];
+          x.moveTo(sx, sy);
+          x.lineTo(sx - l, sy - l * 0.12);
+        }
+        x.stroke();
+      }
+      x.globalCompositeOperation = 'destination-in';
+      x.drawImage(stormMk, 0, 0);
+      x.globalCompositeOperation = 'source-over';
+      if (stormParty()) x.drawImage(stormRc, 0, 0);
+      if (stormEnergy > 0.01 || easing) stormRaf = requestAnimationFrame(stormFrame);
+    }
+
+    // stormKick draws a frame soon, and keeps drawing while there is motion.
+    function stormKick() {
+      if (stormRaf || !stormCv) return;
+      stormLast = performance.now();
+      stormRaf = requestAnimationFrame(stormFrame);
+    }
+
+    function stormWake() {
+      stormInput = performance.now();
+      if (storm.on) stormKick();
+    }
+
+    // stormSync brings the canvas in line with the storm and the layer. It is
+    // called on every render, so it compares a signature before it redraws.
+    function stormSync() {
+      if (!stormWanted()) { if (stormCv) stormDrop(); return; }
+      if (!stormCv) {
+        stormCv = stormCanvas(1, 1);
+        stormCv.className = 'mp-hexstorm leaflet-zoom-animated';
+        stormCv.style.position = 'absolute';
+        stormCv.style.pointerEvents = 'none';
+        stormCv.setAttribute('aria-hidden', 'true');
+        pane.appendChild(stormCv);
+        stormCx = stormCv.getContext('2d');
+        stormMk = stormCanvas(1, 1); stormMx = stormMk.getContext('2d');
+        stormRc = stormCanvas(1, 1); stormRx = stormRc.getContext('2d');
+        if (!stormStreaks) stormStreaks = seedStreaks(STORM_STREAKS, Math.random);
+        stormInput = performance.now();
+        stormOrder();
+        stormPlace();
+      }
+      stormOrder();
+      var pt = stormParty(), fog = pt ? ringFogHexes(pt, stormRing || 0, geo.cols, geo.rows, stormFog()) : [];
+      var sig = storm.source + '|' + (pt ? pt.col + ',' + pt.row : '') + '|' + xfAttr(layout.xf) + '|' + geo.r + '|' +
+        fog.map(function (hh) { return hh.col + ',' + hh.row; }).join(';');
+      if (sig !== stormSig) { stormSig = sig; stormMaskDirty = true; }
+      if (stormMaskDirty) stormKick();
+    }
+
+    // The chip says where a weather storm comes from, so the table does not
+    // take it for the DM's hand. It is a Leaflet control, above the map panes.
+    var StormChip = window.L && L.Control ? L.Control.extend({
+      options: { position: 'bottomleft' },
+      onAdd: function () {
+        var d = L.DomUtil.create('div', 'mp-storm-chip');
+        d.setAttribute('role', 'status');
+        return d;
+      }
+    }) : null;
+
+    function stormChipSync() {
+      var want = storm.on && storm.source === 'weather' && storm.label && layerOn && !hidden;
+      if (!want) { if (stormChip) { map.removeControl(stormChip); stormChip = null; } return; }
+      if (!stormChip && StormChip) stormChip = new StormChip().addTo(map);
+      if (stormChip) stormChip.getContainer().textContent = storm.label;
+    }
+
+    // stormSchedule re-reads the storm while it follows a tally or the
+    // calendar, at most every STORM_POLL_MS: neither raises a hex event.
+    function stormSchedule() {
+      clearTimeout(stormPollT);
+      stormPollT = 0;
+      if (!stormPollWanted({ live: storm.live, layerOn: layerOn, visible: !document.hidden, hidden: hidden })) return;
+      // Never sooner than STORM_POLL_MS after the last read, whatever asked.
+      var since = performance.now() - stormPolledAt;
+      stormPollT = setTimeout(stormPoll, since < STORM_POLL_MS ? STORM_POLL_MS - since : STORM_POLL_MS);
+    }
+
+    function stormPoll() {
+      stormPollT = 0;
+      stormPolledAt = performance.now();
+      if (destroyed) return;
+      Chronicle.apiFetch(base + '/storm').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
+        if (destroyed) return;
+        if (data) setStorm(data, data.storm_players); else stormSchedule();
+      }).catch(function () { if (!destroyed) stormSchedule(); });
+    }
+
+    // A tab coming back reads the storm at once (it may have changed while
+    // hidden) and wakes the sand; a hidden tab stops reading.
+    function stormVisibility() {
+      if (document.hidden) { clearTimeout(stormPollT); stormPollT = 0; stormKick(); return; }
+      stormWake();
+      // Read at once only if the last read is old enough; otherwise when it is.
+      if (performance.now() - stormPolledAt >= STORM_POLL_MS && stormPollWanted({ live: storm.live, layerOn: layerOn, visible: true, hidden: hidden })) {
+        clearTimeout(stormPollT);
+        stormPoll();
+      } else stormSchedule();
+    }
+
+    STORM_WAKE_EVENTS.forEach(function (n) { container.addEventListener(n, stormWake, { passive: true }); });
+    document.addEventListener('visibilitychange', stormVisibility);
+
+    // ---- The DM's sandstorm settings ----
+
+    function loadStormChoices() {
+      if (stormChoices || stormChoicesBusy) return;
+      stormChoicesBusy = true;
+      Chronicle.apiFetch(base + '/storm/choices').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
+        stormChoices = data ? { tests: data.tests || [], regions: data.regions || [] } : { tests: [], regions: [], failed: true };
+      }).catch(function () {
+        stormChoices = { tests: [], regions: [], failed: true };
+      }).then(function () {
+        stormChoicesBusy = false;
+        if (active && mode === 'storm') renderPanel();
+      });
+    }
+
+    // stormOptions is a select's options: none, every choice, and a stored
+    // link that is no longer offered (deleted, or on a page now hidden), so
+    // the select never claims a link is unset when one is stored.
+    function stormOptions(list, current, none, gone) {
+      var found = false;
+      var h = '<option value="">' + esc(none) + '</option>' + list.map(function (c) {
+        if (c.id === current) found = true;
+        return '<option value="' + esc(c.id) + '"' + (c.id === current ? ' selected' : '') + '>' +
+          esc(c.name) + (c.note ? ' (' + esc(c.note) + ')' : '') + '</option>';
+      }).join('');
+      if (current && !found) h += '<option value="' + esc(current) + '" selected>' + esc(gone) + '</option>';
+      return h;
+    }
+
+    function stormPanel() {
+      loadStormChoices();
+      var h = '<p>Sand covers the hexes while a montage runs. Each success clears more land around the party; each failure closes it in.</p>';
+      if (!stormChoices) return h + '<p class="mp-hx-dim">Loading the tests and places…</p>';
+      if (stormChoices.failed) return h + '<p class="mp-hx-dim">The tests and places could not be loaded. Choose Sandstorm again to try once more.</p>';
+      var L2 = stormLinks || {};
+      var dis = stormSaving ? ' disabled' : '';
+      h += '<label class="mp-hx-field" for="mp-hx-stest">Sandstorm follows a montage' +
+        '<select class="mp-input" id="mp-hx-stest"' + dis + '>' + stormOptions(stormChoices.tests, L2.test_id || '', 'No montage', 'A test no longer listed') + '</select></label>';
+      // No places means the calendar's weather is not in use; offer no link.
+      var weatherOn = stormChoices.regions.length > 0;
+      if (weatherOn) {
+        h += '<label class="mp-hx-field" for="mp-hx-sregion">Otherwise, weather in' +
+          '<select class="mp-input" id="mp-hx-sregion"' + dis + '>' + stormOptions(stormChoices.regions, L2.region_id || '', 'Nowhere', 'A place no longer listed') + '</select></label>';
+      }
+      if (!stormChoices.tests.length) h += '<p class="mp-hx-dim">No tests yet. Add a montage with the Tests block on a page.</p>';
+      if (weatherOn) h += '<p class="mp-hx-dim">The weather is used when no montage is running, and only on days the calendar has a sandstorm there.</p>';
+      h += '<p>' + esc(stormNow(stormPlayers || storm)) + (storm.on && storm.source === 'montage' && !storm.ring ? ' Place the party to see the ring.' : '') + '</p>';
+      return h;
+    }
+
+    function bindStorm() {
+      [['mp-hx-stest', 'storm_test_id'], ['mp-hx-sregion', 'storm_region_id']].forEach(function (f) {
+        var el = document.getElementById(f[0]);
+        if (!el) return;
+        el.onchange = function () { saveStormLink(f[1], el.value || null); };
+      });
+    }
+
+    // saveStormLink saves one link (the layer write is partial) and reads the
+    // layer again, so the storm on screen is the server's for the new link.
+    function saveStormLink(field, value) {
+      if (stormSaving) return;
+      stormSaving = true;
+      var body = {};
+      body[field] = value;
+      renderPanel();
+      Chronicle.apiFetch(base + '/layer', { method: 'PUT', body: body }).then(function (res) {
+        if (res.ok) {
+          return res.json().then(function (r) {
+            if (r && r.version) { own[r.version] = true; version = Math.max(version, r.version); }
+            stormLinks = { test_id: r ? r.storm_test_id : null, region_id: r ? r.storm_region_id : null };
+          });
+        }
+        return res.json().catch(function () { return {}; }).then(function (err) {
+          Chronicle.notify(err.message || 'Could not save the sandstorm', 'error');
+        });
+      }).catch(function () {
+        Chronicle.notify('Could not save the sandstorm', 'error');
+      }).then(function () {
+        stormSaving = false;
+        return load();
+      });
     }
 
     // Redraws coalesce to one per frame, so a drag over many hexes paints once
@@ -2145,6 +2879,8 @@
         hatchDirty = true;
         anchorId = (data.layer && data.layer.anchor_drawing_id) || null;
         hidden = !!data.hidden;
+        stormLinks = data.storm_links || null;
+        setStorm(data.storm, data.storm_players);
         if (ctx.onHexAnchor) ctx.onHexAnchor(anchorId);
         loaded = true;
         fx = {};
@@ -2250,7 +2986,7 @@
           if (was[f] !== b[f]) { c[f] = b[f]; change[f] = b[f]; }
         });
         if (!Object.keys(change).length) return;
-        if (change.terrain !== undefined || change.piece !== undefined) markArt(c.col, c.row);
+        markArt(c.col, c.row);
         queueChange(c.col, c.row, change);
       });
       pushStep(to, back);
@@ -2275,6 +3011,7 @@
         c[ch.kind] = ch.value;
         one[ch.kind] = ch.value;
         queueChange(ch.col, ch.row, one);
+        markArt(ch.col, ch.row);
       });
     }
 
@@ -2294,7 +3031,17 @@
 
     function rubOutLinesAt(h) { applyLines(lineRubOut(cellGet, h.col, h.row, mayChange)); }
 
-    function linesMarkup(amode, kk0) { return Look.linesMarkup(geo, cells, amode, kk0); }
+    // In Realistic a hex with art carries its lines in its tile, painted into
+    // the ground; only the rest (a hex with no terrain, or one cross-fading)
+    // keep the drawn line. A drawn line ends at the middle of the side it
+    // shares with such a hex, which is where the tile's own line meets it.
+    function linesMarkup(amode, kk0) {
+      if (amode !== 'real') return Look.linesMarkup(geo, cells, amode, kk0);
+      var rest = {};
+      for (var k in cells) if (!linesInTile(cells[k], k)) rest[k] = cells[k];
+      return Look.linesMarkup(geo, rest, amode, kk0);
+    }
+    function linesInTile(c, k) { return !!(c.terrain && c.terrain !== 'road' && !fx[k]); }
     var roadMarkup = Look.roadMarkup;
 
     // ---- Stamps ----
@@ -2498,6 +3245,7 @@
       var m = [['look', 'Look']];
       if (canWrite) m.push(['paint', 'Paint']);
       if (canFog) m.push(['fog', 'Fog']);
+      if (canFog) m.push(['storm', 'Sandstorm']);
       if (canParty) m.push(['party', 'Party']);
       m.push(['trip', 'Plan a trip']);
       return m;
@@ -2606,6 +3354,7 @@
         h += '<button type="button" class="mp-chip" id="mp-hx-reset">Cover everything again</button>';
       }
       if (mode === 'party') h += '<p>Click a hex to move the party. The hexes around them are revealed for everyone.</p>';
+      if (mode === 'storm') h += stormPanel();
       if (mode === 'trip') {
         h += '<div id="mp-hx-tripout"></div>';
         if (canFog) {
@@ -2637,6 +3386,8 @@
           flush();
           mode = b.dataset.hm;
           if (mode !== 'look') selected = null;
+          // The lists are read afresh each time, so a test added since shows.
+          if (mode === 'storm' && !stormChoicesBusy) stormChoices = null;
           applyMode();
           renderSoon();
           renderPanel();
@@ -2699,7 +3450,7 @@
         };
       });
       var reset = document.getElementById('mp-hx-reset');
-      if (reset) reset.onclick = resetFog;
+      if (reset) reset.onclick = function (e) { resetFog(e.currentTarget); };
       var off = document.getElementById('mp-hx-off');
       if (off) off.onclick = function () { flush(); cover.takeOff(); };
       var sz = document.getElementById('mp-hx-size');
@@ -2742,6 +3493,7 @@
       if (again) { var back = panel.querySelector(again); if (back && !back.disabled) back.focus(); }
       if (mode === 'look' && selected) fillCard();
       if (mode === 'trip') { fillTrip(); bindTravel('mp-hx-mi', 'miles_per_hex'); bindTravel('mp-hx-sp', 'miles_per_day'); }
+      if (mode === 'storm') bindStorm();
     }
 
     // fillTrip writes the readout. It is its own element so typing a travel
@@ -2812,8 +3564,16 @@
     }
 
     // resetFog covers every hex again, after asking: it undoes all exploring.
-    function resetFog() {
-      if (!window.confirm('Cover every hex again? Players will see them all as unexplored.')) return;
+    function resetFog(anchor) {
+      Chronicle.askHere(anchor, {
+        ask: 'Cover every hex again?',
+        detail: 'Players will see them all as unexplored.',
+        yes: 'Cover every hex',
+        onYes: doResetFog
+      });
+    }
+
+    function doResetFog() {
       flush();
       saving = saving.then(function () {
         return Chronicle.apiFetch(base + '/fog', { method: 'POST', body: { reset: true } }).then(function (res) {
@@ -2919,7 +3679,8 @@
       if (!ctx.setHint || !active) return;
       ctx.setHint(mode === 'paint' ? paintHint() : {
         fog: 'Click or drag to reveal or cover hexes',
-        party: 'Click a hex to move the party', trip: 'Click where the party wants to go'
+        party: 'Click a hex to move the party', trip: 'Click where the party wants to go',
+        storm: 'Choose what raises the sandstorm'
       }[mode] || 'Click a hex to see it');
     }
 
@@ -2966,6 +3727,8 @@
       if (wasActive && ctx.setTool) ctx.setTool('move');
       removeOverlay();
       showTool(false);
+      stormChipSync();
+      stormSchedule();
       fogView();
       if (ctx.onHexLines) ctx.onHexLines(!!keepLines);
       renderPanel();
@@ -3011,6 +3774,8 @@
       placedSig = sig;
       layerOn = true;
       buildOverlay();
+      stormChipSync();
+      stormSchedule();
       showTool(true);
       fogView();
       if (ctx.onHexLines) ctx.onHexLines(true);
@@ -3115,12 +3880,26 @@
         destroyed = true;
         map.off('moveend resize viewreset', onArtView);
         map.off('zoomanim', onZoomAnim);
+        map.off('moveend resize viewreset', stormPlaceSoon);
+        map.off('zoomanim', stormZoomAnim);
+        STORM_WAKE_EVENTS.forEach(function (n) { container.removeEventListener(n, stormWake); });
+        document.removeEventListener('visibilitychange', stormVisibility);
+        WATER_WAKE_EVENTS.forEach(function (n) { container.removeEventListener(n, waterWake); });
+        container.removeEventListener('pointerleave', waterLeave);
+        document.removeEventListener('visibilitychange', waterVisibility);
+        window.removeEventListener('scroll', waterWake, true);
+        waterDrop();
+        infoCv = infoBack = null;
+        clearTimeout(stormPollT);
+        if (stormChip) { map.removeControl(stormChip); stormChip = null; }
         clearTimeout(fxTimer);
         jobTimer = 0;
         clearTimeout(artKick);
         if (artRaf) cancelAnimationFrame(artRaf);
         jobs.clear(); building = {}; thumbs = {};
         cancelPass();
+        soonQ.length = 0;
+        if (soonCh) { soonCh.port1.onmessage = null; soonCh.port1.close(); soonCh.port2.close(); soonCh = null; }
         tiles.clear(); models.clear();
         revealTimers.forEach(clearTimeout);
         stopWalk();

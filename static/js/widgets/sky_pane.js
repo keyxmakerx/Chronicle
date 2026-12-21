@@ -190,6 +190,10 @@
     if (EV.pre) EV.pre(when, dayEvents);
     var eSky = when.eclSky || when.ecl || 0;
     var altDeg = eSky > 0 ? sunDeg + (Math.min(sunDeg, -7) - sunDeg) * Math.pow(eSky, 5) : sunDeg;
+    // A black sun gives no daylight: while it is up the sky stays in deep
+    // dusk, the stars out, as if the sun had just set.
+    var sunStyle = SW.sunStyle(cal.sun), blackK = sunStyle === 'black' ? SW.smooth01(-9, 1, sunDeg) : 0;
+    if (blackK > 0) altDeg += (Math.min(altDeg, -8) - altDeg) * blackK;
     var dark = SW.smooth01(4, -14, altDeg);
     // A folding pane draws at every height it passes through, but shades its
     // moons once, at the height it rests at (restH), and scales them.
@@ -262,14 +266,15 @@
       SW.tintPalette(P, sunHue.hex, sunHue.k * (1 - dark), ['hor', 'anti', 'clit', 'glow']);
       SW.tintPalette(P, sunHue.hex, sunHue.k * .3 * (1 - dark), ['zen', 'mid']);
     }
+    if (blackK > 0) SW.tintPalette(P, '#3a2560', .4 * blackK, ['zen', 'mid', 'hor', 'anti', 'clit', 'glow']);
     if (overlay.magic) SW.tintPalette(P, '#8a5fe0', .3 * opened('magic'), ['zen', 'mid', 'hor', 'anti', 'clit', 'cshade', 'h0', 'h1', 'h2', 'h3']);
 
     var st = {
       P: P, L: L, W: model.width, H: model.height, wx: wx, t: tSeconds, look: look, rm: !!model.reduced, almanac: false,
-      sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue,
+      sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue, sunStyle: sunStyle, blackSun: blackK,
       cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon,
       moons: moons, cam: cam, sidereal: SW.mod((sun.H + sun.lon) / SW.D2R, 360),
-      landSeed: model.landSeed, overlay: overlay, fxItems: [],
+      landSeed: model.landSeed, land: cal.sky_land, overlay: overlay, fxItems: [], eve: eve,
       weatherLabel: weatherSpec.label || 'Clear skies',
       // How fast the sky is moving: below 1 while it comes to rest, when lightning fades rather than freezing mid-flash.
       motion: window.MotionRest ? window.MotionRest.speed() : 1
@@ -561,14 +566,16 @@
     // calendar card, that becomes the nearest match instead — either way
     // `cqw` below resolves against a real size container, never falling
     // back to 0.
-    '.skypane{display:block;border-radius:12px;overflow:hidden;background:var(--color-card-bg);box-shadow:var(--elev-resting);container-type:inline-size;container-name:cal;}',
+    '.skypane{display:block;border-radius:var(--shape-r-panel,12px);overflow:hidden;background:var(--color-card-bg);box-shadow:var(--elev-resting);container-type:inline-size;container-name:cal;}',
     '.skypane-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;}',
-    '.skypane-title{font:600 12px/1 var(--font-serif,inherit);color:var(--color-text-primary);}',
-    '.skychip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px 0 7px;border-radius:999px;font:600 12px/1 inherit;color:var(--color-text-body);background:none;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px var(--color-border);}',
-    '.skychip:hover{background:var(--color-bg-tertiary);color:var(--color-text-primary);}',
+    '.skypane-title{font-weight:600;font-size:12px;line-height:1;font-family:var(--font-serif,inherit);color:var(--color-text-primary);}',
+    // The opener is a tab, the standard's weight for a drawer: small capitals with a hairline under them and up the
+    // side the sky hangs from, no fill, box or lift.
+    '.skychip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 3px 8px;font-weight:600;font-size:11px;line-height:1.2;letter-spacing:.08em;text-transform:uppercase;font-family:inherit;color:var(--color-text-secondary,var(--color-text-body));background:none;border:0;border-left:1px solid var(--color-border);border-bottom:1px solid var(--color-border);border-radius:0;cursor:pointer;}',
+    '.skychip:hover{color:var(--color-text-primary);}',
     '.skychip:focus-visible{outline:2px solid var(--color-text-primary);outline-offset:2px;}',
-    '.skychip[aria-expanded="true"]{background:var(--color-bg-secondary);color:var(--color-text-primary);box-shadow:inset 0 0 0 1px var(--color-border);}',
-    '.skychip .sw{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);background:linear-gradient(#35507f,#9fb2d4);}',
+    '.skychip[aria-expanded="true"]{color:var(--color-text-primary);border-color:var(--color-text-primary);}',
+    '.skychip .sw{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);background:linear-gradient(#35507f,#9fb2d4);}',
     '.skychip-text{font-variant-numeric:tabular-nums;white-space:nowrap;}',
     '.skywrap{position:relative;height:0;overflow:hidden;--skyH:clamp(100px,32cqw,180px);}',
     '.skywrap.sky-open{height:var(--skyH);}',

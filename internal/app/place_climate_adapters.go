@@ -75,6 +75,14 @@ func (a placeDirectoryAdapter) PlaceName(ctx context.Context, campaignID, entity
 	return e.Name, true
 }
 
+func (a placeDirectoryAdapter) TerrainOf(ctx context.Context, campaignID, entityID string, director bool) string {
+	e, err := a.pages.GetByID(ctx, entityID)
+	if err != nil || e == nil || e.CampaignID != campaignID {
+		return ""
+	}
+	return a.pages.OwnTerrain(ctx, e, director)
+}
+
 // fieldClimateAdapter gives pages' climate fields the calendar's climates and
 // weather (entities.FieldClimate). With the calendar switched off a field
 // still lists the climates, but there is no world climate and no weather.

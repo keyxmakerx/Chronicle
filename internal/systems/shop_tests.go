@@ -81,7 +81,7 @@ func DefaultShopTestRules() ShopTestRulesView {
 }
 
 // ShopTestRules decides how a shop test is thrown, in this order: the
-// shop_tests block; else the crafting block's dice, characteristics, edge,
+// shop_tests block; else the rules or crafting block's dice, characteristics, edge,
 // bane and tiers (a power-roll style); else DefaultShopTestRules. Crafting is
 // the fallback because a system that already says how its heroes roll should
 // not need to say it twice.
@@ -92,7 +92,7 @@ func (m *SystemManifest) ShopTestRules() ShopTestRulesView {
 	if b := m.ShopTests; b != nil {
 		return resolveShopTests(b)
 	}
-	if m.Crafting != nil {
+	if m.Crafting != nil || m.Rules != nil {
 		c := m.CraftingRules()
 		v := ShopTestRulesView{
 			Dice: c.Dice, Style: ShopTestTiers, Tiers: append([]int(nil), c.Tiers...),

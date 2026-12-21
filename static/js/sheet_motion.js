@@ -785,8 +785,24 @@
         var part = e.target.closest('[data-sheet-section]');
         var b = part && $('[data-sheet-open]', part);
         if (b && !part.closest('.paper-drawer')) b.click();
+        else clickedOff(e);
       }
     });
+    // A click off the open paper puts it away: on a bare part of the sheet, or on the page around it. Only a paper
+    // that is read, not worked in: one showing a field to fill, or holding an unsaved choice, closes on purpose alone,
+    // and a click that ends a text selection is not a click off. Menus and tips that float on the body are neither
+    // the sheet nor the page around it.
+    function clickedOff(e) {
+      var o = S.panel, t = e.target, sel = window.getSelection && window.getSelection();
+      if (!o || o.page || o.dirty || !t || !t.isConnected || o.well.contains(t)) return;
+      if (sel && !sel.isCollapsed) return;
+      if ($$('input,textarea,select,[contenteditable="true"]', o.card).some(function (x) { return !x.disabled && x.type !== 'hidden' && x.getClientRects().length > 0; })) return;
+      closePanel(false);
+    }
+    function pageClick(e) {
+      if (e.target && e.target.contains && e.target !== root && e.target.contains(root)) clickedOff(e);
+    }
+    document.addEventListener('click', pageClick);
     root.addEventListener('keydown', function (e) {
       if (e.key === 'Tab' && S.panel && S.panel.page) {
         var fs = $$('a[href],[contenteditable="true"],button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])', S.panel.card).filter(function (x) { return !x.disabled && x.offsetParent !== null; });
@@ -817,6 +833,7 @@
     // it is taken off; release() does that once the sheet has left the page.
     mounted.push({ root: root, stop: function () {
       window.removeEventListener('resize', schedulePeeks);
+      document.removeEventListener('click', pageClick);
       if (ro) ro.disconnect();
       if (peekRaf) cancelAnimationFrame(peekRaf);
     } });

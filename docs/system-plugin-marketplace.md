@@ -55,6 +55,7 @@ See `docs/repo-templates/chronicle-systems/schema/manifest.schema.json` for the 
 | `text_renderers` | array | JS text renderers the package ships |
 | `renderers` | array | Binds one of this manifest's widgets to one of its entity presets (see `docs/system-package-rendering.md`) |
 | `dm_screen` | object | Which character fields the DM Screen shows for each hero |
+| `companion_follows_hero` | array | Rules that make a tied companion page's served numbers follow its hero's: `{hero_class_field, hero_class_value, copies: [{hero_field, companion_field, half?}]}`. A companion whose hero's class field equals the value (case-insensitive) is served each `companion_field` from the hero's `hero_field` (`half` serves it halved, rounded down). Only served values change; the stored page is untouched. Bad entries are ignored, not rejected |
 | `entity_panels` | array | Extra panels one of this manifest's widgets adds to NPC pages |
 | `director_data` | array | Data file names with no category (for example `"role-templates.json"`) that the raw data route keeps to the campaign's Directors |
 
@@ -158,6 +159,7 @@ On a preset field, `creator` may carry:
 | `count_from` `[{step, property, note}]` | How many of this step the chosen entry allows, read from a number in `property`. A later list item whose chosen entry defines the number overrides an earlier one. `note` names a text property on the same entry, shown in the step. `0` means the step is not asked (the creator says so with the note, the builder leaves the blank out, and the server refuses a new hero that sends a pick there); `1` or more makes it needed. Only one pick is stored unless `multi` is set. No chosen entry defining the number leaves the step as it was. |
 | `multi` `true` | The step takes as many picks as `count_from` gives (one when nothing gives a number): a pick toggles, the creator and builder keep the step open until it is full, and the field stores the names joined with `", "` ("Life, War"). The server refuses more than the count, a name twice, or an Ask first entry beside others. Pair it with the field's `foundry_item_join` so a Foundry push carries every matching item. |
 | `levels` `{max, stats, lists}` | The step's entries may carry a level table (the entry detail `levels`), with levels 1 to `max`. `stats` names the number fields a level may raise, in the order the level editor offers them; leave it out to offer every number field but `level`. A name that is not one of the preset's number fields is dropped. Saving a table whose increase names any other stat is refused, because levelling up would skip it. `lists` names, per kind of word a level asks the hero to choose (`skill`, `language`, `perk`), the data file that holds the system's own, by base name (`{"skill": "skills", "perk": "perks"}`): the level editor then names any typed word the file lacks, and a picked skill is saved as the file's id and a picked perk under the file's name with its description. A word the file lacks is still allowed and is saved as typed. Without `lists`, skills are read from a file called `skills` and perks are saved by name only. |
+| `grants` `{property, field, fields}` | The step's entries say what they give, in `property`: a list of `{label, kind, short, gives: [{name, value}]}` for what is given outright, or `{label, kind, short, count, options: [{name, value, group, description, ability}]}` for a choice. `kind` is `skill` (the default), `language`, `perk` or `ability`. A skill lands in `field`; each other kind lands in the field `fields` names for it (`{"language": "languages_json", "ability": "abilities_json"}`), and a kind with no field there is neither asked nor stored. Each choice is asked as a step of its own right after the pick, named "Choose a <short> <kind>" (`short` falls back to `label`); an option's `group` shows on its card's top line and an `ability` object shows as the ability's parts. What is given outright shows in "Your hero so far". Something the hero already holds from another pick can't be chosen again. These steps read as needed: the review names any left open and says the hero can be made now and finished later. On create, the server adds every `value` given and chosen to its field, a string field holding a JSON list, once each by name (an ability as `{"name": value}`). An answer must hold exactly `count` names from its own list, or the hero is refused; a choice left unanswered stays for the sheet. An entry waiting on a Director gives nothing yet. A hint whose `field` is not one of the preset's string fields is dropped. |
 
 A part is dropped at load, with a log line and the field kept, when `from` or `count_from` names a step that is not another string field of the same preset, a property or note is not a plain identifier, or `from` steps depend on each other in a loop.
 
@@ -184,6 +186,35 @@ On the character preset, `creator_numbers` lets the hero creator fill in a new h
 |---|---|
 | `characteristics` | Adds a creator step after the pick steps. The entry picked at `step` fixes the fields its `fixed_property` names (by field key or label, any case) at `fixed_value`, and its `arrays_property` lists arrays as text (`"2, 1, 0, −1"`; a minus sign, en dash or hyphen for negatives) for the rest. Only arrays as long as the rest are offered. The player chooses an array, which is placed in field order, swaps any two numbers, or deals one at random. The server takes every characteristic or none, and refuses a fixed one off its value or numbers that are not one of the entry's arrays. Practice heroes and the try-out are not asked. |
 | `sums` | Sets each of `fields` to the total of `parts`, each a number property of the entry picked at a step (a JSON number or numeric text). A part with no pick, or no number, adds nothing; a sum with no part found sets nothing. `half` sets half the total, rounded down. An Ask first pick isn't the hero's yet, so it adds nothing. |
+
+### Rules (`rules`)
+
+An optional top-level block that is the single home of a game's core roll numbers, so no copy of them lives in Chronicle or in a widget. It is generic: Chronicle reads dice, bands, a natural-total crit, edge and bane and a list of characteristics, and knows no game's numbers itself.
+
+```json
+"rules": {
+  "roll": {
+    "dice": "2d10",
+    "tiers": [{"tier": 1, "max": 11}, {"tier": 2, "min": 12, "max": 16}, {"tier": 3, "min": 17}],
+    "crit": {"natural_min": 19, "tier": 3},
+    "edge": 2,
+    "bane": -2,
+    "double_shifts_tier": true
+  },
+  "characteristics": [{"key": "might", "label": "Might"}, {"key": "agility", "label": "Agility"}]
+}
+```
+
+| Key | Meaning |
+|-----|---------|
+| `roll.dice` | The core roll, written like `2d10` |
+| `roll.tiers` | 2 to 6 bands of the total, numbered from 1, lowest first. The lowest has no `min`, the highest no `max`, and each `min` is the one below's `max` plus 1 |
+| `roll.crit` | `natural_min`: the dice's own total, before modifiers, at or above which the roll is a critical hit (within the dice's range). Optional `tier`: the band such a total always lands on |
+| `roll.edge`, `roll.bane` | What one edge (0 to 10) and one bane (0 to -10) add to the total |
+| `roll.double_shifts_tier` | Two edges (or two banes) add nothing but move the outcome one band |
+| `characteristics` | Up to 12 sheet fields a roll may add, each a field `key` and the `label` shown |
+
+Where the `crafting` block is silent, Chronicle's crafting, the Table's power roll line and shop tests take their dice, characteristics, edge and bane from here, and their two tier breaks from a three-band `tiers` (the highest total of bands 1 and 2). What a `crafting` block says wins, so a package written before this block keeps its numbers. A widget reads the block, with `{}` for a system that has none, from `GET /campaigns/:id/systems/:mod/rules-block`. A block that breaks these rules fails manifest validation, so the system does not load; a Chronicle older than this block ignores the key.
 
 ### Crafting (`crafting`)
 
@@ -218,7 +249,7 @@ An optional top-level list saying which dice results the game counts as a critic
 
 ```json
 "crits": [
-  {"dice": "2d10", "judge": "total", "succ": [19, 20]}
+  {"dice": "2d10", "judge": "total", "succ": [19, 20], "when": "main-action"}
 ]
 ```
 
@@ -227,10 +258,11 @@ An optional top-level list saying which dice results the game counts as a critic
 | `dice` | The dice the rule covers: `d4`, `d6`, `d8`, `d10`, `d12` or `d20` (every such die), or with a count of one to four, like `2d10` |
 | `judge` | `each` (default): every die by its own face. `total`: a group of exactly `dice`'s count is judged by its sum, and every die of the group is a crit of that kind. A `total` rule needs the count written |
 | `succ`, `fail` | The faces (for `each`) or sums (for `total`) that count, at most 20 values each, each one the dice can show; a rule lists at least one of them |
+| `when` | Optional crit tag (lowercase letters, digits and dashes, starting with a letter, at most 32 characters). The rule only covers a roll whose request carried this tag in `critTags` (at most four tags); on any other roll the rule is skipped, so a later rule or no crit decides. Without `when` the rule covers every roll |
 
 Up to 8 rules; the first rule that covers a die decides it, so a die no rule covers is never a crit. A roll made at the Table groups dice by the terms of its formula (the `2d10` in `2d10+1d20` is one group). A roll another app reports has no terms, so consecutive dice of one size are taken as a group.
 
-With no `crits` block, or no system, a natural 20 on a d20 is a success and a natural 1 a failure. `"crits": []` means the game has no crits at all. Draw Steel's power roll is the example above: a total of 19 or 20 on 2d10, no failure. A block that breaks these rules fails manifest validation, so the system does not load.
+With no `crits` block, or no system, a natural 20 on a d20 is a success and a natural 1 a failure. `"crits": []` means the game has no crits at all. Draw Steel's power roll is the example above: a total of 19 or 20 on 2d10, no failure, and only on a roll tagged `main-action`. A block that breaks these rules fails manifest validation, so the system does not load.
 
 Each person can turn crit animations off for themselves in the Table's My dice leaf; the dice stay marked, only the effects stop.
 
@@ -443,6 +475,7 @@ owner or co-Director). Format: `docs/system-rulebook-book.md`.
 |--------|------|-------------|
 | GET | `/book` | The book, filtered for this viewer |
 | GET | `/book/index/:cat`, `/book/find` | Rules-index pages and book search |
+| GET | `/book/library`, `/book/library/:cat/:slug` | The rules library: each glossary rule and where the data uses it |
 | GET | `/book/edit` | The book editor page (editors only) |
 | GET | `/book/source` | The editor's starting state: the campaign's edition with each page's state (editors only) |
 | GET | `/book/export` | Download the campaign's edition in the package's own book format (editors only) |
@@ -467,6 +500,7 @@ Registered in `internal/plugins/syncapi/routes.go` under `/api/v1/campaigns/:id`
 | GET | `/systems/:systemId/item-fields` | Item field definitions |
 | GET | `/systems/:systemId/creature-fields` | Creature field definitions, with the fields Foundry may send back |
 | GET | `/systems/:systemId/rules-glossary` | The system's rules glossary as shipped, for rule help on Foundry sheets |
+| GET | `/systems/:systemId/data/:file` | A system's raw data file for Foundry; Director-only files answer 404 unless the key's user is the owner or a Co-DM |
 
 ### Package Management (Admin)
 | Method | Path | Description |

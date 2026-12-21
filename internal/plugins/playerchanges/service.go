@@ -62,6 +62,11 @@ type Service interface {
 	// CountSince counts the campaign's live changes since a time and how many
 	// different people made them, for the owner's desk.
 	CountSince(ctx context.Context, campaignID string, since time.Time) (changes, people int, err error)
+	// Unseen counts what players changed since the person last opened the
+	// changes page (the last week if never), and how many removed a page.
+	Unseen(ctx context.Context, campaignID, userID string) (changes, removed int, err error)
+	// MarkSeen records that the person opened the changes page now.
+	MarkSeen(ctx context.Context, campaignID, userID string) error
 }
 
 type service struct {
@@ -335,6 +340,26 @@ func (s *service) KeptPages(ctx context.Context) ([]string, error) {
 
 func (s *service) CountSince(ctx context.Context, campaignID string, since time.Time) (int, int, error) {
 	return s.repo.CountSince(ctx, campaignID, since)
+}
+
+// unseenFallback is how far back "since you looked" reaches for someone who
+// never opened the changes page, so a first look is not the whole history.
+const unseenFallback = 7 * 24 * time.Hour
+
+func (s *service) Unseen(ctx context.Context, campaignID, userID string) (int, int, error) {
+	since := s.now().Add(-unseenFallback)
+	seen, err := s.repo.SeenAt(ctx, campaignID, userID)
+	if err != nil {
+		return 0, 0, err
+	}
+	if seen != nil {
+		since = *seen
+	}
+	return s.repo.CountUnseen(ctx, campaignID, userID, since)
+}
+
+func (s *service) MarkSeen(ctx context.Context, campaignID, userID string) error {
+	return s.repo.MarkSeen(ctx, campaignID, userID, s.now())
 }
 
 func (s *service) MonthlyBytes(ctx context.Context) (int64, bool, error) {

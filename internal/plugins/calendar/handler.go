@@ -416,8 +416,8 @@ func (r createEventRequest) toInput(v permissions.Viewer, userID string) CreateE
 }
 
 // CreateEventAPI creates an event. Scribe+; the service refuses (403) a
-// visibility=dm_only or a visibility_rules from a caller who may not author
-// dm_only content (CalendarService.CreateEvent's doc comment).
+// visibility=dm_only, visibility_rules or announced from a caller who may not
+// author dm_only content (CalendarService.CreateEvent's doc comment).
 // POST /campaigns/:id/calendars/:calid/events
 func (h *Handler) CreateEventAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)

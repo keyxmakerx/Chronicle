@@ -103,17 +103,34 @@
 
       // --- Delete Post ---
 
+      // The post leaves the list at once, so a redraw in the undo window
+      // can't bring it back; the request waits until the window closes.
       function deletePost(postId) {
-        Chronicle.apiFetch(endpoint + '/' + postId, { method: 'DELETE' }).then(readJSON)
-          .then(function () {
+        var post = findPost(postId);
+        if (!post) return;
+        var at = state.posts.indexOf(post);
+        var putBack = function () {
+          if (findPost(postId)) return;
+          state.posts.splice(Math.min(at, state.posts.length), 0, post);
+          render();
+        };
+        Chronicle.holdForUndo({
+          message: 'Post “' + post.name + '” deleted',
+          hide: function () {
             state.posts = state.posts.filter(function (p) { return p.id !== postId; });
             if (state.expandedPostId === postId) state.expandedPostId = null;
             render();
-          })
-          .catch(function (err) {
-            console.error('[EntityPosts] Delete error:', err);
-            Chronicle.notify('Failed to delete post', 'error');
-          });
+          },
+          restore: putBack,
+          commit: function (leaving) {
+            Chronicle.apiFetch(endpoint + '/' + postId, { method: 'DELETE', keepalive: !!leaving }).then(readJSON)
+              .catch(function (err) {
+                console.error('[EntityPosts] Delete error:', err);
+                putBack();
+                Chronicle.notify('Failed to delete post', 'error');
+              });
+          }
+        });
       }
 
       // --- Reorder Posts ---
@@ -139,15 +156,15 @@
         var html = '';
 
         // Header with create button.
-        html += '<div class="flex items-center justify-between mb-3">';
-        html += '<h3 class="cb-head text-sm font-semibold text-fg-secondary uppercase tracking-wider">';
-        html += '<i class="fa-solid fa-layer-group mr-1.5"></i>Posts';
+        // Same heading as Sub-pages above it, so the two line up.
+        html += '<div class="ep-head mt-8 flex items-center justify-between mb-4">';
+        html += '<h2 class="cb-head text-lg font-semibold text-fg">Posts';
         if (state.posts.length > 0) {
           html += ' <span class="cb-count cb-count-paren text-xs font-normal text-fg-muted">' + state.posts.length + '</span>';
         }
-        html += '</h3>';
+        html += '</h2>';
         if (editable) {
-          html += '<button class="btn-secondary text-xs" data-action="create-post">';
+          html += '<button class="btn-secondary text-sm" data-action="create-post">';
           html += '<i class="fa-solid fa-plus word-ic"></i>Add post';
           html += '</button>';
         }
@@ -156,7 +173,6 @@
         // Post list.
         if (state.posts.length === 0) {
           html += '<div class="card p-6 text-center">';
-          html += '<i class="fa-solid fa-layer-group text-2xl text-fg-muted mb-2"></i>';
           html += '<p class="text-sm text-fg-muted">No posts yet.';
           if (editable) {
             html += ' Add a post for anything that needs its own section on this page.';
@@ -262,10 +278,10 @@
         if (createBtn) {
           createBtn.addEventListener('click', function (e) {
             e.stopPropagation();
-            var name = prompt('Post name:');
-            if (name && name.trim()) {
-              createPost(name.trim());
-            }
+            Chronicle.askName(createBtn, {
+              ask: 'Name the new post', placeholder: 'Post name', yes: 'Create post',
+              onSave: function (name) { createPost(name); }
+            });
           });
         }
 
@@ -312,10 +328,14 @@
             var postId = this.getAttribute('data-post-id');
             var post = findPost(postId);
             if (!post) return;
-            var name = prompt('Rename post:', post.name);
-            if (name && name.trim() && name.trim() !== post.name) {
-              updatePost(postId, { name: name.trim() });
-            }
+            // The menu closes on this click, so the card is the anchor.
+            var anchor = el.querySelector('.card[data-post-id="' + postId + '"]') || this;
+            Chronicle.askName(anchor, {
+              ask: 'Rename this post', value: post.name, placeholder: 'Post name', yes: 'Rename',
+              onSave: function (name) {
+                if (name !== post.name) updatePost(postId, { name: name });
+              }
+            });
           });
         }
 
@@ -337,9 +357,7 @@
           deleteBtns[p].addEventListener('click', function (e) {
             e.stopPropagation();
             var postId = this.getAttribute('data-post-id');
-            if (confirm('Delete this post? This cannot be undone.')) {
-              deletePost(postId);
-            }
+            deletePost(postId);
           });
         }
 

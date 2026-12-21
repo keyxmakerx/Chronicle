@@ -62,6 +62,14 @@ func pathWords(path []string) string {
 	return "the folder " + strings.Join(path, " / ")
 }
 
+// journalPlace names a place in the operator's Journal for a review row.
+func journalPlace(path []string) string {
+	if len(path) == 0 {
+		return "your Journal"
+	}
+	return "your Journal folder " + strings.Join(path, " / ")
+}
+
 // ownJournal is the operator's own Journal: notes and folders. Shared-with-me
 // rows are dropped, so nothing built on it can address them.
 type ownJournal struct {

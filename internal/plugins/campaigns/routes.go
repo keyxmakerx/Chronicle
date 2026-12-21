@@ -60,6 +60,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, svc CampaignService, authSvc auth.
 	// All members.
 	cg.GET("/members", h.Members, RequireRole(RolePlayer))
 	cg.GET("/run-by", h.RunByBlock, RequireRole(RolePlayer))
+	// The conditions' looks on tokens, for the Hero stage's Effects tab.
+	cg.GET("/effect-looks", h.EffectLooksJSON, RequireRole(RolePlayer))
 	cg.GET("/plugins", h.PluginHub, RequireRole(RolePlayer))
 	cg.GET("/plugins/fragment", h.PluginHubFragment, RequireRole(RolePlayer))
 	// /foundry-presence is registered by foundry_vtt.RegisterOwnerRoutes.
@@ -157,13 +159,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, svc CampaignService, authSvc auth.
 
 	// Player groups: named lists of players a Director offers things to. The
 	// Director team (owner and co-DMs) only; a player or scribe is refused.
-	directorOnly := RequireCapability(func(cc *CampaignContext) bool {
-		return cc.CanAuthorDmOnly()
-	}, "only the campaign owner or a member with DM access may manage player groups")
-	cg.GET("/player-groups", h.ListPlayerGroupsAPI, directorOnly)
-	cg.POST("/player-groups", h.CreatePlayerGroupAPI, directorOnly)
-	cg.PUT("/player-groups/:gid", h.UpdatePlayerGroupAPI, directorOnly)
-	cg.DELETE("/player-groups/:gid", h.DeletePlayerGroupAPI, directorOnly)
+	RegisterPlayerGroupRoutes(cg, h)
 
 	// DM grants (Owner only).
 	cg.GET("/dm-grants", h.GetDmGrantsAPI, RequireRole(RoleOwner))
@@ -261,4 +257,25 @@ func RegisterExportRoutes(e *echo.Echo, eh *ExportHandler, svc CampaignService, 
 		RequireCampaignAccess(svc),
 	)
 	cg.GET("/export", eh.ExportCampaign, RequireRole(RoleOwner), middleware.RateLimit(10, 1*time.Hour))
+}
+
+// RegisterPlayerGroupRoutes mounts the player-group routes on g at their one
+// gate: the Director team only. The site's campaign group and the Foundry
+// frame's grant group both call it, so the two can never differ on who may
+// manage groups.
+func RegisterPlayerGroupRoutes(g *echo.Group, h *Handler) {
+	directorOnly := RequireCapability(func(cc *CampaignContext) bool {
+		return cc.CanAuthorDmOnly()
+	}, "only the campaign owner or a member with DM access may manage player groups")
+	g.GET("/player-groups", h.ListPlayerGroupsAPI, directorOnly)
+	g.POST("/player-groups", h.CreatePlayerGroupAPI, directorOnly)
+	g.PUT("/player-groups/:gid", h.UpdatePlayerGroupAPI, directorOnly)
+	g.DELETE("/player-groups/:gid", h.DeletePlayerGroupAPI, directorOnly)
+}
+
+// RegisterLookAppRoutes mounts the own-look pick the screens' Style drawer
+// saves on an outside app's grant group (the Foundry frame's screens), at the
+// site's gate.
+func RegisterLookAppRoutes(g *echo.Group, h *Handler) {
+	g.PUT("/my-look/:part", h.PutLookPick, RequireRole(RolePlayer))
 }

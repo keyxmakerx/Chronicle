@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -36,7 +37,7 @@ func (h *Handler) ListGameNightsAPI(c *echo.Context) error {
 	// A night counts as played only once its date has ended everywhere, so
 	// nobody sees "Played" while still at the table.
 	today := gameNightsToday()
-	nights, err := h.svc.ListGameNights(ctx, cc.Campaign.ID, c.QueryParam("from"), c.QueryParam("to"), today, members)
+	nights, err := h.svc.ListCalendarNights(ctx, cc.Campaign.ID, c.QueryParam("from"), c.QueryParam("to"), today, members)
 	if err != nil {
 		return err
 	}
@@ -74,7 +75,7 @@ type nightPageLink struct {
 // night's own page (ADR-055 rule 3): a page the viewer can't open is absent,
 // not named.
 // With ?date= (one of the session's nights) it adds the night's Journal
-// entries the viewer can read and, for the DM, the check-in.
+// log (its lines and notes the viewer can read) and, for the DM, the check-in.
 // GET /campaigns/:id/sessions/:sid/page[?date=YYYY-MM-DD]
 func (h *Handler) NightPageAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -96,10 +97,36 @@ func (h *Handler) NightPageAPI(c *echo.Context) error {
 		if err != nil {
 			return err
 		}
-		h.nameAuthors(c, night.Entries)
+		h.nameAuthors(c, night.Items)
 		out.Night = night
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// StartNightEntryAPI makes the viewer's Journal entry for one night of a game
+// night, or finds the one they already have, and answers its note id so the
+// page can open it. Asking again answers the same note.
+// POST /campaigns/:id/sessions/:sid/entry  {"date": "YYYY-MM-DD"}
+func (h *Handler) StartNightEntryAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	session, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
+	if err != nil {
+		return err
+	}
+	if h.nightEntries == nil {
+		return apperror.NewNotFound("game-night entries are not available")
+	}
+	var req struct {
+		Date string `json:"date"`
+	}
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
+		return apperror.NewBadRequest("invalid request")
+	}
+	id, err := h.nightEntries.StartEntry(c.Request().Context(), session, req.Date, sightingViewer(c))
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]string{"noteId": id})
 }
 
 // SetNightEntryService wires the night's Journal entries and the check-in.
@@ -108,16 +135,16 @@ func (h *Handler) SetNightEntryService(s NightEntryService) {
 	h.nightEntries = s
 }
 
-// nameAuthors fills each entry's writer name from the member list. A name
+// nameAuthors fills each item's writer name from the member list. A name
 // that can't be read leaves the row unnamed rather than failing the page.
-func (h *Handler) nameAuthors(c *echo.Context, rows []NightEntryView) {
+func (h *Handler) nameAuthors(c *echo.Context, rows []NightItem) {
 	if len(rows) == 0 || h.memberLister == nil {
 		return
 	}
 	cc := campaigns.GetCampaignContext(c)
 	list, err := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
 	if err != nil {
-		slog.Warn("naming night entry writers", slog.Any("error", err))
+		slog.Warn("naming night log writers", slog.Any("error", err))
 		return
 	}
 	names := make(map[string]string, len(list))

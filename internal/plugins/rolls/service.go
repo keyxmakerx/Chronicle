@@ -52,6 +52,9 @@ type Service interface {
 	Record(ctx context.Context, campaignID string, in LogInput) (string, error)
 	// List is a page of the log as the viewer may see it, oldest first.
 	List(ctx context.Context, campaignID string, v Viewer, before string, limit int) (*Page, error)
+	// Search is the log as the viewer may see it, newest first, kept to a day
+	// and a roller's name; More says older rolls matched too.
+	Search(ctx context.Context, campaignID string, v Viewer, f Filter, limit int) (*Page, error)
 	// Settings is the campaign's dice: the table's look and the 3D dice picks.
 	Settings(ctx context.Context, campaignID string) (*Settings, error)
 	// SetSettings changes the campaign's dice, partially: only the fields sent
@@ -139,9 +142,13 @@ func (s *service) Table(ctx context.Context, campaignID string, v Viewer, in Tab
 	if !s.limit.allow(campaignID+"/"+v.UserID, s.now()) {
 		return nil, apperror.NewTooManyRequests("That's a lot of rolls at once. Wait a moment and roll again.")
 	}
+	tags, err := cleanCritTags(in.CritTags)
+	if err != nil {
+		return nil, err
+	}
 	charID := s.rollAs(ctx, campaignID, v, in.CharacterID, mode)
 	dice, mod, total := throw(terms, s.roll)
-	markCrits(s.critRules(ctx, campaignID), dice, termGroups(terms))
+	markCrits(s.critRules(ctx, campaignID), dice, termGroups(terms), tags)
 	label := clip(in.Label, LabelMax)
 	if label == "" {
 		label = shown
@@ -197,6 +204,10 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	if len(in.Dice) > MaxDice {
 		return "", false, errInvalid("too many dice")
 	}
+	tags, err := cleanCritTags(in.CritTags)
+	if err != nil {
+		return "", false, err
+	}
 	sum := 0
 	for _, d := range in.Dice {
 		if d.Sides < 2 || d.Sides > MaxSides || d.Value < 1 || d.Value > d.Sides {
@@ -209,7 +220,7 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	}
 	// Copied so judging never writes into the caller's slice.
 	dice := append([]Die(nil), in.Dice...)
-	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice))
+	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice), tags)
 	name := clip(in.RollerName, NameMax)
 	if name == "" {
 		name = "Someone in Foundry"
@@ -245,7 +256,7 @@ func (s *service) Record(ctx context.Context, campaignID string, in LogInput) (s
 		return "", errInvalid("unknown roll mode")
 	}
 	dice := append([]Die(nil), in.Dice...)
-	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice))
+	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice), nil)
 	r := Roll{
 		ID: uuid.New().String(), CampaignID: campaignID, Origin: OriginChronicle, Source: in.Source,
 		RollerID: in.RollerID, RollerName: clip(in.RollerName, NameMax), Label: clip(in.Label, LabelMax),
@@ -278,6 +289,29 @@ func (s *service) List(ctx context.Context, campaignID string, v Viewer, before 
 	for i := len(rows) - 1; i >= 0; i-- {
 		if visible(rows[i], v) {
 			page.Rolls = append(page.Rolls, viewOf(rows[i], v))
+		}
+	}
+	return page, nil
+}
+
+func (s *service) Search(ctx context.Context, campaignID string, v Viewer, f Filter, limit int) (*Page, error) {
+	if limit < 1 {
+		limit = DefaultPage
+	}
+	if limit > MaxSearch {
+		limit = MaxSearch
+	}
+	rows, err := s.repo.Search(ctx, campaignID, v, f, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	page := &Page{Rolls: []View{}}
+	if len(rows) > limit {
+		page.More, rows = true, rows[:limit]
+	}
+	for _, r := range rows {
+		if visible(r, v) {
+			page.Rolls = append(page.Rolls, viewOf(r, v))
 		}
 	}
 	return page, nil
@@ -505,6 +539,9 @@ func (s *service) SetMyDice(ctx context.Context, campaignID string, v Viewer, p 
 	if p.Set == "" {
 		p.Colour = ""
 	}
+	// A pick kept in a browser from before a crit was retired arrives under
+	// its old name; it saves as the crit that took its place.
+	p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
 	if !p.IsZero() {
 		if !st.PlayersPick {
 			return nil, apperror.NewForbidden("Your Director has set everyone’s dice.")

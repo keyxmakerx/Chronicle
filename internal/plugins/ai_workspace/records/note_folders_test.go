@@ -253,3 +253,29 @@ func TestNoteKind_AddRefusesOldForms(t *testing.T) {
 		t.Fatalf("err = %v, updated %v", err, f.updated)
 	}
 }
+
+// Logging mid-session into a night's entry keeps what is already written.
+func TestNoteKind_AddToNightEntry(t *testing.T) {
+	f := journalWorld()
+	k := NoteKind{Svc: f, Entities: fakeEntities{}, Nights: fakeNights{"entry": "2026-12-05"}}
+	r := rec("note", ActionUpdate, "", map[string]any{"night": "2026-12-05", "add": "end"}, "Orsen backed down.")
+	if p := k.Plan(context.Background(), camp, owner, r); p.Error != "" || !strings.Contains(p.Summary, "adds to the end of it in your game night entry for 2026-12-05") {
+		t.Fatalf("plan = %+v", p)
+	}
+	if err := k.Apply(context.Background(), camp, owner, r); err != nil {
+		t.Fatal(err)
+	}
+	if h := f.lastUpdate.EntryHTML; strings.Join(f.updated, ",") != "entry" || h == nil || !strings.HasPrefix(*h, "<h2>Before</h2>") || !strings.Contains(*h, "Orsen backed down.") {
+		t.Fatalf("updated %v html %v", f.updated, h)
+	}
+	// A create with the entry's title adds to it too, rather than replacing.
+	f = journalWorld()
+	k.Svc = f
+	r = rec("note", ActionCreate, "Game night, Sat 5 Dec", map[string]any{"folder": "Game nights", "add": "end"}, "More.")
+	if p := k.Plan(context.Background(), camp, owner, r); p.Error != "" || !strings.Contains(p.Summary, "adds to the end") || len(p.Warnings) != 0 {
+		t.Fatalf("plan = %+v", p)
+	}
+	if err := k.Apply(context.Background(), camp, owner, r); err != nil || len(f.created) != 0 || !strings.HasPrefix(*f.lastUpdate.EntryHTML, "<h2>Before</h2>") {
+		t.Fatalf("err %v created %d", err, len(f.created))
+	}
+}

@@ -21,7 +21,9 @@ type HandCard struct {
 	DeckID   string
 	DeckName string
 	Look     Look
-	Copy     PlayerCopy
+	// Discard is the deck's setting letting a player discard from their own hand.
+	Discard bool
+	Copy    PlayerCopy
 }
 
 // HandSpot is one hand: a hero's, or a party deck's own. Hand and Play are
@@ -74,6 +76,8 @@ type HandDraw struct {
 	// goes into the invited hero's hand and spends no draw, so the count of draws
 	// left is not shown.
 	Invited bool
+	// Asked says the invitation is the Director's ask to draw.
+	Asked bool
 }
 
 // HandView is everything the Hand leaf draws.
@@ -99,7 +103,7 @@ func (h *HandView) Empty() bool {
 func handCards(d PlayerDeck, list []PlayerCopy) []HandCard {
 	out := make([]HandCard, 0, len(list))
 	for _, c := range list {
-		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Copy: c})
+		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Discard, Copy: c})
 	}
 	return out
 }
@@ -179,7 +183,7 @@ func (s *service) Hand(ctx context.Context, campaignID string, v Viewer) (*HandV
 		switch {
 		case len(invited) > 0:
 			out.Draws = append(out.Draws, HandDraw{DeckID: d.ID, DeckName: d.Name, Look: pd.Look, Pile: pd.Pile, Kinds: pd.Kinds,
-				CanDraw: true, Heroes: invited, Invited: true})
+				CanDraw: true, Heroes: invited, Invited: true, Asked: pd.Asked})
 		case pd.DrawsOpen:
 			out.Draws = append(out.Draws, HandDraw{DeckID: d.ID, DeckName: d.Name, Look: pd.Look, Pile: pd.Pile, Kinds: pd.Kinds,
 				DrawsLeft: pd.DrawsLeft, CanDraw: pd.CanDraw, Heroes: owned})
@@ -339,7 +343,7 @@ func (s *service) holderSpot(ctx context.Context, campaignID string, hero Hero, 
 				cards[c.DeckID][k.ID] = k
 			}
 		}
-		hc := HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Copy: playerCopy(c, cards[c.DeckID])}
+		hc := HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Settings.Discard, Copy: playerCopy(c, cards[c.DeckID])}
 		if c.Zone == ZonePlay {
 			sp.Play = append(sp.Play, hc)
 		} else {

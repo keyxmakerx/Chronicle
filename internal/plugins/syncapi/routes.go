@@ -143,6 +143,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	cg.GET("/systems/:systemId/item-fields", api.GetItemFields, RequirePermission(PermRead))
 	cg.GET("/systems/:systemId/creature-fields", api.GetCreatureFields, RequirePermission(PermRead))
 	cg.GET("/systems/:systemId/rules-glossary", api.GetRulesGlossary, RequirePermission(PermRead))
+	cg.GET("/systems/:systemId/data/:file", api.GetSystemData, RequirePermission(PermRead))
 	cg.GET("/system-entries", api.ListSystemEntries, RequirePermission(PermRead))
 	cg.GET("/entity-types", api.ListEntityTypes, RequirePermission(PermRead))
 	cg.GET("/entity-types/:typeID", api.GetEntityType, RequirePermission(PermRead))
@@ -226,6 +227,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	calGroup.GET("/calendar/structure", calAPI.GetStructure, RequirePermission(PermRead))
 	calGroup.GET("/calendar/weather", calAPI.GetWeather, RequirePermission(PermRead))
 	calGroup.GET("/calendar/weather/days", calAPI.ListDayWeather, RequirePermission(PermRead))
+	calGroup.GET("/calendar/weather/place/:entityId", calAPI.GetPlaceWeather, RequirePermission(PermRead))
 	calGroup.GET("/calendar/world-state", retiredCalendarRoute("GET /calendar/date carries the current season, moon phases and weather."))
 	calGroup.GET("/calendar/cycles", calAPI.GetCycles, RequirePermission(PermRead))
 	calGroup.GET("/calendar/festivals", calAPI.GetFestivals, RequirePermission(PermRead))
@@ -389,6 +391,9 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	if enc := api.encounters; enc != nil {
 		cg.GET("/encounters", enc.List, RequirePermission(PermRead))
 		cg.GET("/encounters/:encounterID", enc.Get, RequirePermission(PermRead))
+		// The log of fights played: Foundry reports each combat under its
+		// own key, again as it goes and once more when it ends.
+		cg.PUT("/fights/:fightKey", enc.PutFight, RequirePermission(PermWrite))
 	}
 
 	// Crafting: a hero's crafting, the spoils tray and the end of a fight,
@@ -448,6 +453,17 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.GET("/decks/screen", dk.Screen, RequirePermission(PermRead))
 		cg.POST("/decks/:deckID/draw", dk.Draw, RequirePermission(PermWrite))
 		cg.POST("/decks/:deckID/copies/:copyID/:verb", dk.Act, RequirePermission(PermWrite))
+		cg.POST("/decks/:deckID/ask", dk.Ask, RequirePermission(PermWrite))
+		cg.DELETE("/decks/:deckID/ask/:userID", dk.TakeBackAsk, RequirePermission(PermWrite))
+	}
+
+	// Tests (montages) for the Foundry GM client: owner or co-DM keys only
+	// (in the handler), so a montage rolled in Foundry counts on the page.
+	if ts := api.tests; ts != nil {
+		cg.GET("/tests", ts.List, RequirePermission(PermRead))
+		cg.GET("/tests/:testID", ts.Get, RequirePermission(PermRead))
+		cg.POST("/tests/:testID/tally", ts.Tally, RequirePermission(PermWrite))
+		cg.POST("/tests/:testID/record", ts.Record, RequirePermission(PermWrite))
 	}
 
 	// Stashes: move items and money as a named campaign member. The group is

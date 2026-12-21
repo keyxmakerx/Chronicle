@@ -2,6 +2,7 @@ package decks
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
@@ -60,7 +61,7 @@ func pictureURL(id string, size CardSize) string {
 
 // dirFace is a card's face as a Director's page draws it.
 func dirFace(c DirectorCard) Face {
-	return Face{CardID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words, Picture: c.Picture, Corner: c.Corner, Rare: c.Rare,
+	return Face{CardID: c.ID, Name: c.Name, KindKey: c.KindKey, Words: c.Words, Picture: c.Picture, Corner: c.Corner, Sign: c.Sign, Rare: c.Rare,
 		When: printedFrom(c.When), Effects: c.Effects}
 }
 
@@ -223,7 +224,14 @@ func (h *Handler) WorkshopList(c *echo.Context) error {
 		return err
 	}
 	dl, _ := list.(DirectorList)
-	return middleware.Render(c, http.StatusOK, WorkshopListPage(cid, dl.Decks))
+	// The roster only names heroes and players in the boxes and hover cards;
+	// without it the page still lists every deck, unnamed.
+	roster, err := h.svc.Roster(c.Request().Context(), cid, v)
+	if err != nil {
+		slog.Warn("decks: the roster could not be read for the Decks page", slog.String("campaign_id", cid), slog.Any("error", err))
+		roster = Roster{}
+	}
+	return middleware.Render(c, http.StatusOK, WorkshopListPage(cid, deckRows(cid, dl.Decks, roster)))
 }
 
 // newPage is what the "making a deck" page draws.
@@ -557,4 +565,98 @@ func styleJSON(s DeckStyle) string {
 		return "{}"
 	}
 	return string(b)
+}
+
+// askChoice is a hero whose player the Director can ask to draw: Who is the
+// player's name, Hero the hero's. UserID is the player's, so a caller can
+// match an open ask by person rather than by a name two players may share.
+type askChoice struct {
+	HeroID, UserID, Who, Hero string
+}
+
+// askSent is an open ask on the deck, worded by the asked player's name.
+type askSent struct {
+	UserID, Who string
+}
+
+// askChoices lists the heroes played by a current player, in the roster's
+// order. A hero deck offers only its own hero.
+func (p deckPage) askChoices() []askChoice {
+	return askOptions(p.Deck.Kind, p.Deck.HolderEntityID, p.Roster.Heroes, p.Roster.Members)
+}
+
+// asksSent words the deck's open asks for the table row.
+func (p deckPage) asksSent() []askSent {
+	return asksWorded(p.Deck.Asks, p.Roster.Members)
+}
+
+func askOptions(kind, holder string, heroes []Hero, members []Member) []askChoice {
+	names := map[string]string{}
+	for _, m := range members {
+		if !m.Director {
+			names[m.UserID] = memberName(m)
+		}
+	}
+	out := []askChoice{}
+	for _, h := range heroes {
+		who, ok := names[h.OwnerUserID]
+		if h.OwnerUserID == "" || !ok {
+			continue
+		}
+		if kind == KindHero && h.ID != holder {
+			continue
+		}
+		out = append(out, askChoice{HeroID: h.ID, UserID: h.OwnerUserID, Who: who, Hero: h.Name})
+	}
+	return out
+}
+
+func asksWorded(asks []DirectorAsk, members []Member) []askSent {
+	out := []askSent{}
+	for _, a := range asks {
+		who := "A player"
+		for _, m := range members {
+			if m.UserID == a.UserID {
+				who = memberName(m)
+			}
+		}
+		out = append(out, askSent{UserID: a.UserID, Who: who})
+	}
+	return out
+}
+
+// memberName is how a member is named on the table row.
+func memberName(m Member) string {
+	if m.Name != "" {
+		return m.Name
+	}
+	return "A player"
+}
+
+// inPileCards are the deck's cards with a copy in the pile, in card order:
+// the only ones a draw could take, so the only ones "Their card" offers.
+func (p deckPage) inPileCards() []DirectorCard {
+	in := map[string]bool{}
+	for _, c := range p.Deck.Copies {
+		if c.Zone == ZonePile {
+			in[c.CardID] = true
+		}
+	}
+	out := []DirectorCard{}
+	for _, c := range p.Deck.Cards {
+		if in[c.ID] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// runePalette is the colour class the rune picker draws in: the card's kind's
+// colour, so each rune shows as it will on the card. A card with no kind
+// draws in the campaign's colour.
+func runePalette(l Look, kindKey string) string {
+	if k, ok := kindOf(l, kindKey); ok {
+		return paletteOf(k.Colour)
+	}
+	return ""
 }

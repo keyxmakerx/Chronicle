@@ -38,6 +38,9 @@ type Repository interface {
 	// List returns up to limit rolls the viewer may see, newest first, made
 	// before the roll before (all when empty).
 	List(ctx context.Context, campaignID string, v Viewer, before string, limit int) ([]Roll, error)
+	// Search is List for a reader looking for something: rolls the viewer
+	// may see, newest first, kept to the filter's day and roller name.
+	Search(ctx context.Context, campaignID string, v Viewer, f Filter, limit int) ([]Roll, error)
 	// Settings returns the campaign's dice settings: the stored row, or the
 	// defaults (empty names, players may pick) when none was saved. Look is ""
 	// until a Director sets it.
@@ -105,15 +108,43 @@ const visibleTo = `(mode = 'public' OR roller_id = ? OR (? AND mode IN ('gm', 'b
 
 func (r *repository) List(ctx context.Context, campaignID string, v Viewer, before string, limit int) ([]Roll, error) {
 	args := []any{campaignID, v.UserID, v.Director}
-	q := `SELECT id, origin, COALESCE(origin_id, ''), source, COALESCE(roller_id, ''), roller_name, label, formula, dice,
-		modifier, total, outcome, why, from_where, mode, roller_dice, bent_note, created_at
-		FROM campaign_rolls WHERE campaign_id = ? AND ` + visibleTo
+	q := rollSelect + visibleTo
 	if before != "" {
 		q += ` AND (created_at, id) < (SELECT created_at, id FROM campaign_rolls WHERE campaign_id = ? AND id = ?)`
 		args = append(args, campaignID, before)
 	}
 	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
 	args = append(args, limit)
+	return r.queryRolls(ctx, campaignID, q, args)
+}
+
+// likeEscaper keeps a name search from reading % and _ as wildcards; ! is the
+// escape character because a backslash is itself escaped inside a SQL string.
+var likeEscaper = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+
+func (r *repository) Search(ctx context.Context, campaignID string, v Viewer, f Filter, limit int) ([]Roll, error) {
+	args := []any{campaignID, v.UserID, v.Director}
+	q := rollSelect + visibleTo
+	if !f.Day.IsZero() {
+		day := time.Date(f.Day.Year(), f.Day.Month(), f.Day.Day(), 0, 0, 0, 0, time.UTC)
+		q += ` AND created_at >= ? AND created_at < ?`
+		args = append(args, day, day.AddDate(0, 0, 1))
+	}
+	if f.Who != "" {
+		q += ` AND roller_name LIKE ? ESCAPE '!'`
+		args = append(args, "%"+likeEscaper.Replace(f.Who)+"%")
+	}
+	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
+	args = append(args, limit)
+	return r.queryRolls(ctx, campaignID, q, args)
+}
+
+// rollSelect is the columns a log read takes, up to the audience rule.
+const rollSelect = `SELECT id, origin, COALESCE(origin_id, ''), source, COALESCE(roller_id, ''), roller_name, label, formula, dice,
+		modifier, total, outcome, why, from_where, mode, roller_dice, bent_note, created_at
+		FROM campaign_rolls WHERE campaign_id = ? AND `
+
+func (r *repository) queryRolls(ctx context.Context, campaignID, q string, args []any) ([]Roll, error) {
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("list rolls: %w", err))
@@ -230,6 +261,7 @@ func (r *repository) Settings(ctx context.Context, campaignID string) (Settings,
 	if offered != "" {
 		s.DiceOffered = strings.Split(offered, ",")
 	}
+	s.CritSucc, s.CritFail = currentCrit(s.CritSucc), currentCrit(s.CritFail)
 	return s, nil
 }
 
@@ -270,6 +302,7 @@ func (r *repository) DicePick(ctx context.Context, campaignID, userID string) (D
 	if err != nil {
 		return DicePick{}, apperror.NewInternal(fmt.Errorf("read dice pick: %w", err))
 	}
+	p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
 	return p, nil
 }
 

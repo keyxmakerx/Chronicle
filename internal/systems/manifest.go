@@ -108,6 +108,12 @@ type SystemManifest struct {
 	// the screen shows hero names only and hides the rules tab.
 	DMScreen *DMScreenDef `json:"dm_screen,omitempty"`
 
+	// CompanionFollowsHero is the raw companion_follows_hero value: rules that
+	// make a companion page's served numbers follow its hero's (a Beastheart's
+	// companion shares its Stamina). Kept raw and read through
+	// CompanionFollowRules so a malformed block can never fail the manifest.
+	CompanionFollowsHero json.RawMessage `json:"companion_follows_hero,omitempty"`
+
 	// EntityPanels declares widgets the host mounts under the title of
 	// matching entity pages, on top of whatever page renderer or layout the
 	// page already uses. Unlike Renderers it adds to a page instead of
@@ -117,6 +123,15 @@ type SystemManifest struct {
 	// Terms are the words the system uses for Chronicle's own roles, so a
 	// campaign reads in its game's language.
 	Terms *ManifestTerms `json:"terms,omitempty"`
+
+	// CreatorFeatures names the package file that lists class and subclass
+	// features by level (creator_features.go). Nil means the system has none.
+	CreatorFeatures *CreatorFeatures `json:"creator_features,omitempty"`
+
+	// Rules is the single home of the system's core roll numbers (dice,
+	// tiers, crit, edge and bane, characteristics; rules_block.go). Crafting
+	// and the power roll line read from it where the crafting block is silent.
+	Rules *RulesBlock `json:"rules,omitempty"`
 
 	// Crafting is how the system rolls and counts a crafting project
 	// (crafting.go). Nil means DefaultCraftingRules.
@@ -494,7 +509,29 @@ type CreatorDef struct {
 	// detail EntryLevelsKey) and how many levels the system has, so the
 	// creator knows to read it. Optional.
 	Levels *CreatorLevelsDef `json:"levels,omitempty"`
+
+	// Grants names the property on this step's entries that lists the skills
+	// an entry gives, and the list field they land in, so the creator asks
+	// the ones a player chooses right after the pick. Optional.
+	Grants *CreatorGrantsDef `json:"grants,omitempty"`
 }
+
+// CreatorGrantsDef is the grants hint on a creator step. Each entry's
+// Property is a list of grants: {label, kind?, short?, gives: [{name,
+// value}]} for what the entry gives outright, or {label, kind?, short?,
+// count, options: [{name, value, group?, description?}]} for a choice. value
+// is what the kind's field stores.
+type CreatorGrantsDef struct {
+	Property string `json:"property"`
+	Field    string `json:"field"`
+	// Fields names, per grant kind other than skill (language, perk,
+	// ability), the list field that kind lands in. A grant names its kind;
+	// one with none is a skill and lands in Field.
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+// GrantKinds are the kinds a grant may name besides skill.
+var GrantKinds = map[string]bool{"language": true, "perk": true, "ability": true}
 
 // CreatorLevelsDef is the levels hint on a creator step.
 type CreatorLevelsDef struct {
@@ -912,7 +949,7 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 			Type:              f.Type,
 			OwnerOnly:         f.OwnerOnly,
 			FoundryPath:       f.FoundryPath,
-			FoundryWritable:   f.FoundryPath != "" && f.IsFoundryWritable(),
+			FoundryWritable:   exportWritable(f),
 			FoundryChoices:    f.FoundryChoices,
 			FoundryFormat:     f.FoundryFormat,
 			FoundryCollection: f.FoundryCollection,
@@ -937,6 +974,19 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 		FoundryPullFields: preset.FoundryPullFields,
 		Fields:            fields,
 	}
+}
+
+// exportWritable is the foundry_writable the module is sent. A path field
+// is writable unless the system says not. An item collection field (perks,
+// bought traits) is written as items only when the system asks for it in so
+// many words: the module would otherwise make items for lists Foundry leads,
+// such as features. Sent false, a written list never reaches Foundry, and
+// the module's next push sends Foundry's copy back over Chronicle's.
+func exportWritable(f FieldDef) bool {
+	if f.FoundryCollection != "" {
+		return f.FoundryWritable != nil && *f.FoundryWritable
+	}
+	return f.FoundryPath != "" && f.IsFoundryWritable()
 }
 
 // Restrict applies restrictions a campaign added to the preset's fields: a
@@ -1404,6 +1454,10 @@ func ValidateManifest(m *SystemManifest) error {
 		return fmt.Errorf("terms: %w", err)
 	}
 
+	if err := validateRules(m.Rules); err != nil {
+		return fmt.Errorf("rules: %w", err)
+	}
+
 	if err := validateCrafting(m.Crafting); err != nil {
 		return fmt.Errorf("crafting: %w", err)
 	}
@@ -1683,4 +1737,13 @@ func (p *EntityPresetDef) HeroPickKeys() []string {
 		classKey = "class"
 	}
 	return append([]string{classKey}, picks...)
+}
+
+// CompanionFollowRules is the manifest's validated companion_follows_hero
+// rules; entries that do not parse are left out.
+func (m *SystemManifest) CompanionFollowRules() []CompanionFollowRule {
+	if m == nil {
+		return nil
+	}
+	return ParseCompanionFollowRules(m.CompanionFollowsHero)
 }

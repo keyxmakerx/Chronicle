@@ -39,6 +39,7 @@ html.hs-lock { overflow: hidden; }
 }
 .hs-ic:hover:not(:disabled) { background: var(--color-bg-tertiary, #f1f5f9); color: var(--color-text-primary, #111827); }
 .hs-ic:disabled { opacity: 0.4; cursor: default; }
+.hs-ic[aria-pressed="true"] { background: var(--color-bg-tertiary, #f1f5f9); color: var(--color-text-primary, #111827); }
 .hs-ic[hidden], .hs-word[hidden] { display: none; }
 .hs-word {
   border: 0; background: none; padding: 6px 4px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
@@ -78,6 +79,25 @@ html.hs-lock { overflow: hidden; }
 }
 .hs-token canvas, .hs-portrait canvas, .hs-foe canvas { display: block; width: 100%; height: 100%; }
 .hs.is-token .hs-token { left: 50%; top: 50%; }
+/* The big token is handled directly: a drag moves its picture, the wheel or a pinch sizes it. */
+.hs.is-token:not(.is-real) .hs-token { cursor: grab; touch-action: none; }
+.hs.is-token:not(.is-real) .hs-token:active { cursor: grabbing; }
+.hs.is-brush:not(.is-real) .hs-token { cursor: none; }
+.hs.is-brush:not(.is-real) .hs-token:active { cursor: none; }
+/* A hint under the token until it has been handled once. */
+.hs-hint {
+  position: absolute; left: 50%; top: min(calc(50% + var(--hs-tk, 140px) / 2 + 14px), calc(100% - 44px)); z-index: 4; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 14px; padding: 6px 12px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  background: rgb(255 255 255 / 0.08); color: rgb(255 255 255 / 0.72); font-size: 12px;
+}
+.hs-hint[hidden] { display: none; }
+.hs-hint i { margin-right: 6px; opacity: 0.7; }
+/* The brush: a ring at its size that follows the pointer over the token. */
+.hs-ring {
+  position: absolute; left: 0; top: 0; z-index: 5; box-sizing: border-box; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid rgb(255 255 255 / 0.9); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(0 0 0 / 0.5);
+}
+.hs-ring[hidden] { display: none; }
 .hs.is-token .hs-foe, .hs.is-token .hs-card, .hs.is-portrait .hs-token, .hs.is-portrait .hs-foe, .hs.is-portrait .hs-card { opacity: 0; pointer-events: none; visibility: hidden; }
 /* Real size: the token and the foe at table scale, one square each. */
 .hs.is-real .hs-foe { opacity: 0.85; visibility: visible; width: 56px; height: 56px; right: calc(50% - 140px); top: 50%; }
@@ -128,8 +148,7 @@ html.hs-lock { overflow: hidden; }
 .hs-token.is-fading { opacity: 0; }
 .hs-token.is-fading.is-set { opacity: 1; transition: opacity var(--dur-standard, 200ms) var(--ease-out, ease-out); }
 
-/* The picture view: the whole picture with its two cuts, the portrait's
-   rectangle and the token's circle, each dragged on its own. */
+/* The picture view: the whole page picture with the card's cut on it. */
 .hs-pic { position: absolute; inset: 44px 16px 16px; z-index: 5; display: flex; align-items: center; justify-content: center; container-type: size; }
 .hs-pic[hidden] { display: none; }
 .hs-pic-frame { position: relative; overflow: hidden; border-radius: var(--shape-r-small, 6px); width: min(100cqw, calc(100cqh * var(--hs-ar, 1))); aspect-ratio: var(--hs-ar, 1); }
@@ -139,19 +158,8 @@ html.hs-lock { overflow: hidden; }
   box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.42), 0 0 0 1px rgb(0 0 0 / 0.5);
 }
 .hs-cut.is-portrait { border-radius: var(--shape-r-small, 6px); }
-/* The token's circle sits over the portrait's dim, so it draws no second one. */
-.hs-cut.is-token { border-radius: 50%; border-color: var(--hs-trim); border-style: dashed; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); }
 .hs-cut-h { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.5); cursor: nwse-resize; }
-.hs-cut.is-token .hs-cut-h { right: 12%; bottom: 12%; background: var(--hs-trim); }
 .hs-cut:focus-visible { outline: 3px solid var(--color-accent, #6366f1); outline-offset: 2px; }
-/* A token with a picture of its own: two frames side by side, each named,
-   the token's circle on its own picture with a dim of its own. */
-.hs-pic.is-two { gap: 16px; }
-.hs-pic.is-two .hs-pic-frame { width: min(calc(50cqw - 8px), calc(100cqh * var(--hs-ar, 1))); }
-.hs-pic-frame[hidden] { display: none; }
-.hs-pic-lab { display: none; position: absolute; left: 8px; top: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; pointer-events: none; }
-.hs-pic.is-two .hs-pic-lab { display: block; }
-.hs-pic-frame.is-tsrc .hs-cut.is-token { box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.42), 0 0 0 1px rgb(0 0 0 / 0.5); }
 
 .hs-wait {
   position: absolute; inset: 0; z-index: 6; margin: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center;
@@ -196,8 +204,10 @@ html.hs-lock { overflow: hidden; }
   color: var(--color-text-muted, #6b7280); transition: color var(--dur-micro, 120ms) var(--ease-out, ease-out);
 }
 .hs-tab:hover { color: var(--color-text-primary, #111827); }
-.hs-tab[aria-selected="true"] { color: var(--color-text-primary, #111827); }
-.hs-tab[aria-selected="true"]::after {
+.hs-tab[aria-selected="true"], .hs-tab[aria-expanded="true"] { color: var(--color-text-primary, #111827); }
+.hs-tab[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.hs-tab[aria-disabled="true"]:hover { color: var(--color-text-muted, #6b7280); }
+.hs-tab[aria-selected="true"]::after, .hs-tab[aria-expanded="true"]::after {
   content: ""; position: absolute; left: 4px; right: 4px; bottom: 0; height: 8px;
   border-bottom: 1px solid var(--color-accent, #6366f1); border-left: 1px solid var(--color-accent, #6366f1);
 }
@@ -216,9 +226,27 @@ html.hs-lock { overflow: hidden; }
 .hs-lookname { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-muted, #6b7280); }
 .hs-lookname input { width: 12em; font: inherit; font-size: 13px; color: var(--color-text-primary, #111827); background: transparent; border: 0; border-bottom: var(--shape-hairline, 1px solid var(--color-border, #e5e7eb)); padding: 2px 0; }
 .hs-lookname input:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
-.hs.is-lookmode [data-hs-tab="portrait"], .hs.is-lookmode .hs-card { display: none; }
-.hs-tiles { display: flex; gap: 10px; overflow-x: auto; padding: 6px 2px 4px; scroll-snap-type: x proximity; scrollbar-width: thin; }
-.hs-tiles.is-wall { flex-wrap: wrap; overflow-x: visible; max-height: 38vh; overflow-y: auto; }
+.hs.is-lookmode [data-hs-tab="portrait"], .hs.is-lookmode [data-hs-tab="effects"], .hs.is-lookmode .hs-card { display: none; }
+/* The strip: on the Token tab the suggested looks, a hairline, then every
+   frame, each under a small caption, in one row that scrolls sideways. */
+.hs-tiles { display: flex; overflow-x: auto; padding: 4px 2px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.hs-tgroup { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.hs-tgroup + .hs-tgroup { margin-left: 12px; padding-left: 12px; border-left: var(--shape-hairline, 1px solid var(--color-border, #e5e7eb)); }
+.hs-tcap {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 0 2px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-secondary, #4b5563);
+}
+.hs-tcap .hs-die { width: 28px; height: 28px; font-size: 14px; }
+.hs-tgrid { display: flex; gap: 10px; }
+/* All frames: the row becomes a wall. The suggested looks keep a row of their
+   own; each family is a short run under its name, and runs share a row where
+   they fit. */
+.hs-tiles.is-wall { position: relative; flex-wrap: wrap; align-content: flex-start; gap: 6px 24px; overflow-x: visible; max-height: 46vh; overflow-y: auto; }
+.hs-tiles.is-wall .hs-tgroup { flex: 0 1 auto; max-width: 100%; }
+.hs-tiles.is-wall .hs-tgroup:first-child { flex-basis: 100%; }
+.hs-tiles.is-wall .hs-tgroup + .hs-tgroup { margin: 0; padding: 0; border-left: 0; }
+.hs-tiles.is-wall .hs-tcap { justify-content: flex-start; }
+.hs-tiles.is-wall .hs-tgrid { flex-wrap: wrap; }
 .hs-tile {
   flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100px; padding: 6px 6px 5px; scroll-snap-align: start;
   border: 0; border-radius: var(--shape-r-ctl, 8px); background: #1b1d22; color: rgb(255 255 255 / 0.78); cursor: pointer;
@@ -226,17 +254,124 @@ html.hs-lock { overflow: hidden; }
   transition: box-shadow var(--dur-micro, 120ms) var(--ease-out, ease-out), background-color var(--dur-micro, 120ms) var(--ease-out, ease-out);
 }
 .hs-tiles.is-picture .hs-tile { width: 82px; }
-.hs-tile canvas { display: block; }
+/* The drawing is sharper than the tile on a dense screen, so its size on the
+   page is set here; without it the frames spill over their neighbours. */
+.hs-tile canvas { display: block; width: 88px; height: 88px; }
+.hs-tiles.is-picture .hs-tile canvas { width: 66px; }
 .hs-tile:hover { background: #23262d; }
 .hs-tile.is-on { box-shadow: inset 0 0 0 2px var(--color-accent, #6366f1); color: #fff; }
 .hs-tile-name { max-width: 100%; min-height: 2.4em; font-size: 11px; line-height: 1.2; text-align: center; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.hs-tiles.is-looks { justify-content: safe center; }
-.hs-tiles.is-looks .hs-tile { width: 120px; }
 
-.hs-dots { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 2px 0; }
+/* Effects: each ability that causes a looked condition, a row of living looks per condition. */
+.hs-fx { max-height: 38vh; overflow-y: auto; padding: 4px 2px 6px; scrollbar-width: thin; }
+.hs-fx[hidden], .hs-tiles[hidden] { display: none; }
+.hs-fx-intro, .hs-fx-wait, .hs-fx-empty { margin: 2px 0 8px; font-size: 12.5px; line-height: 1.4; color: var(--color-text-muted, #6b7280); max-width: 62ch; }
+.hs-fx-ab { padding: 4px 0 2px; }
+.hs-fx-note { margin: 6px 0 0; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+/* The abilities: quiet words, the chosen one underlined like a tab. */
+.hs-fx-abs { display: flex; align-items: baseline; gap: 16px; padding: 2px 0 8px; }
+.hs-fx-words { display: flex; gap: 18px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.hs-fx-word { flex: none; padding: 0 0 3px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--color-text-secondary, #4b5563); cursor: pointer; white-space: nowrap; }
+.hs-fx-word:hover { color: var(--color-text-primary, #111827); }
+.hs-fx-word[aria-selected="true"] { color: var(--color-text-primary, #111827); font-weight: 600; box-shadow: inset 0 -2px 0 var(--color-accent, #6366f1); }
+.hs-fx-word:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; border-radius: 2px; }
+.hs-fx-again { margin-left: auto; flex: none; }
+/* The look plays on the foe in the scene; the foe's own drawing steps aside
+   because the look draws the foe under it. */
+.hs-foe.is-fx canvas { visibility: hidden; }
+.hs-foe-fx { position: absolute; z-index: 3; pointer-events: none; }
+.hs-fx-cap {
+  position: absolute; left: 50%; top: 16px; z-index: 5; transform: translateX(-50%); margin: 0; max-width: calc(100% - 32px);
+  padding: 7px 14px; border-radius: var(--shape-r-ctl, 8px); background: rgb(10 12 16 / 0.82); color: #e8e6e1;
+  border: 1px solid rgb(255 255 255 / 0.14); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hs-fx-cap b { color: #fff; }
+.hs-fx-cond { display: flex; align-items: center; gap: 12px; padding: 2px 0; }
+.hs-fx-k { flex: 0 0 7.5em; display: flex; flex-direction: column; font-size: 12.5px; font-weight: 600; color: var(--color-text-secondary, #4b5563); }
+.hs-fx-k small { font-weight: 400; font-size: 11px; color: var(--color-text-muted, #6b7280); }
+.hs-fx-looks { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px; scrollbar-width: thin; }
+.hs-fx-tile { width: 96px; }
+.hs-fx-tile canvas { width: 72px; height: 72px; }
+@media (max-width: 640px) {
+  .hs-fx-cond { flex-direction: column; align-items: stretch; gap: 2px; }
+  .hs-fx-k { flex: none; flex-direction: row; gap: 8px; align-items: baseline; }
+}
+
+/* The hero's style: a row of style tiles, then each ability with Change,
+   which folds its shape and own style open under its row. A style is shown
+   as its swatch, one frame of hero_styles.webp (--i is the style's place). */
+.hsw {
+  display: block; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: url(/static/img/hero_styles.webp) no-repeat; background-size: 500% 100%; background-position: calc(var(--i, 0) * 25%) 0;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.hsw.is-sm { width: 18px; height: 18px; margin-left: -5px; }
+.hsw.is-stage { width: 100%; height: 100%; opacity: 0.92; box-shadow: 0 0 32px 4px rgb(0 0 0 / 0.5); transition: background-position 0s, opacity var(--dur-standard, 200ms) var(--ease-out, ease-out); }
+.hs-sty { padding-bottom: 6px; }
+.hs-sty-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 0 6px; }
+.hs-sty-cap { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.hs-sty-hint { font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-sty-tiles { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+.hs-sty-tile { width: 84px; transition: box-shadow var(--dur-micro, 120ms) var(--ease-out, ease-out), background-color var(--dur-micro, 120ms) var(--ease-out, ease-out), scale var(--dur-micro, 120ms) var(--ease-out, ease-out); }
+.hs-sty-tile:active { scale: 0.97; }
+.hs-sty-tile .hs-tile-name { min-height: 0; }
+.hs-sty-tile:focus-visible, .hs-chip:focus-visible, .hs-sty-name:focus-visible, .hs-sty-chg:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.hs-sty-kept { margin: 4px 0 0; font-size: 12.5px; color: var(--color-warn, #d97706); max-width: 68ch; }
+.hs-sty-abs { list-style: none; margin: 10px 0 0; padding: 0; }
+.hs-sty-row { border-top: var(--shape-hairline, 1px solid var(--color-border, #e5e7eb)); }
+.hs-sty-line { position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; padding-left: 10px; }
+.hs-sty-row.is-cur .hs-sty-line::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--color-accent, #6366f1); }
+.hs-sty-name { border: 0; background: none; padding: 8px 0; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-text-primary, #111827); cursor: pointer; white-space: nowrap; text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color var(--dur-micro, 120ms) var(--ease-out, ease-out); }
+.hs-sty-name:hover { text-decoration-color: currentColor; }
+.hs-sty-look { flex: 1; min-width: 0; font-size: 12.5px; color: var(--color-text-muted, #6b7280); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-sty-chg { color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.hs-sty-chg:hover:not(:disabled) { color: var(--color-accent-link, var(--color-accent, #6366f1)); }
+.hs-sty-fold { overflow: hidden; }
+.hs-sty-fold[hidden] { display: none; }
+.hs-sty-sheet {
+  position: relative; margin: 2px 0 10px; padding: 10px 12px 12px; border-radius: var(--shape-r-panel, 10px);
+  background: var(--color-bg-secondary, #f9fafb); border: var(--shape-edge, 1px) solid var(--color-border, #e5e7eb);
+}
+.hs-sty-x { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; font-size: 13px; }
+.hs-sty-k { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--color-text-secondary, #4b5563); }
+.hs-sty-k + .hs-chips + .hs-sty-k, .hs-sty-one + .hs-sty-k { margin-top: 10px; }
+.hs-sty-one { margin: 0 36px 2px 0; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 30px; }
+.hs-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid var(--color-border, #e5e7eb); border-radius: 999px;
+  background: none; color: var(--color-text-secondary, #4b5563); font: inherit; font-size: 12.5px; cursor: pointer;
+  transition: border-color var(--dur-micro, 120ms) var(--ease-out, ease-out), color var(--dur-micro, 120ms) var(--ease-out, ease-out), background-color var(--dur-micro, 120ms) var(--ease-out, ease-out);
+}
+.hs-chip:hover { border-color: var(--color-accent, #6366f1); color: var(--color-text-primary, #111827); }
+.hs-chip[aria-checked="true"] { border-color: var(--color-accent, #6366f1); background: color-mix(in srgb, var(--color-accent, #6366f1) 12%, transparent); color: var(--color-text-primary, #111827); }
+.hs-fx-head { display: block; margin: 14px 0 4px; }
+/* On the stage: the style's swatch where the effect lands, and a line that
+   says the effect itself plays in Foundry. */
+.hs-sty-fx { position: absolute; z-index: 3; pointer-events: none; }
+/* The look played on the stage covers the whole scene, under the caption. */
+.hs-play { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+.hs-sty-again { position: absolute; right: 8px; bottom: 6px; z-index: 5; color: rgb(255 255 255 / 0.62); }
+.hs-sty-again:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); color: #fff; }
+.hs-sty-note.is-live { right: 50px; }
+.hs-fx-cap.is-sty { top: 40px; }
+.hs-sty-note { position: absolute; right: 12px; bottom: 12px; z-index: 4; margin: 0; max-width: 46%; font-size: 11.5px; line-height: 1.3; text-align: right; color: rgb(255 255 255 / 0.6); }
+@media (max-width: 640px) {
+  .hs-sty-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .hs-sty-tiles .hs-sty-tile { width: auto; min-width: 0; }
+  .hs-sty-tile .hsw { width: 34px; height: 34px; }
+  .hs-sty-note, .hs-sty-note.is-live { left: 12px; right: auto; bottom: auto; top: 86px; max-width: 55%; text-align: left; }
+}
+@media (pointer: coarse) {
+  .hs-chip { min-height: 36px; }
+  .hs-sty-x { width: 44px; height: 44px; top: 0; right: 0; }
+  .hs-sty-name, .hs-sty-chg { min-height: 44px; }
+}
+
+.hs-dots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 2px 0; }
+.hs-states-w { margin-left: auto; flex: none; }
 .hs-dots[hidden] { display: none; }
 .hs-dot {
-  width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer; background: var(--c, transparent);
+  flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer; background: var(--c, transparent);
   border: 1px solid rgb(0 0 0 / 0.2); box-shadow: 0 0 0 2px transparent; transition: box-shadow var(--dur-micro, 120ms) var(--ease-out, ease-out);
 }
 .hs-dot.is-orig { background: linear-gradient(135deg, transparent 45%, var(--color-text-muted, #6b7280) 45% 55%, transparent 55%), var(--color-card-bg, #fff); }
@@ -246,6 +381,38 @@ html.hs-lock { overflow: hidden; }
 .hs-seg[hidden] { display: none; }
 .hs-seg button { border: 0; background: none; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 500; color: var(--color-text-secondary, #4b5563); cursor: pointer; border-radius: var(--shape-r-ctl, 8px); }
 .hs-seg button[aria-pressed="true"] { background: var(--color-bg-tertiary, #f1f5f9); color: var(--color-text-primary, #111827); }
+.hs-seg button:disabled { opacity: 0.45; cursor: default; }
+
+/* Fine-tune: a drawer that hangs over the scene's right side from its tab,
+   beside the token, so the token keeps its place. It rises a little as it
+   fades in and drops back as it goes. */
+.hs-tune {
+  position: absolute; right: 16px; bottom: 16px; z-index: 6; box-sizing: border-box; width: 268px; max-height: calc(100% - 32px); overflow-y: auto;
+  padding: 14px 16px; background: var(--color-card-bg, #fff); color: var(--color-text-primary, #111827); font-size: 13px;
+  border: var(--shape-edge, 1px solid var(--color-border, #e5e7eb)); border-radius: var(--shape-r-panel, 12px);
+  box-shadow: var(--elev-dragged, 0 16px 36px -8px rgb(0 0 0 / 0.22));
+  opacity: 0; transform: translateY(8px); visibility: hidden;
+  transition: opacity var(--dur-micro, 120ms) var(--ease-in, ease-in), transform var(--dur-micro, 120ms) var(--ease-in, ease-in), visibility 0s linear var(--dur-micro, 120ms);
+}
+.hs.is-tune .hs-tune {
+  opacity: 1; transform: none; visibility: visible;
+  transition: opacity var(--dur-standard, 200ms) var(--ease-out, ease-out), transform var(--dur-standard, 200ms) var(--ease-out, ease-out), visibility 0s;
+}
+.hs-tune h4 { margin: 14px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-secondary, #4b5563); }
+.hs-tune h4:first-child { margin-top: 0; }
+.hs-tune input[type="range"] { width: 100%; min-width: 0; accent-color: var(--color-accent, #6366f1); }
+/* The size slider's ends say which way is the whole picture and which is close up. */
+.hs-tune-z { display: flex; align-items: center; gap: 8px; color: var(--color-text-muted, #6b7280); }
+.hs-tune-z i:first-child { font-size: 11px; }
+.hs-tune-z i:last-child { font-size: 17px; }
+.hs-tune-w { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+.hs-tune-r { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.hs-tune-k { flex: none; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-tune-n { margin: 6px 0 0; font-size: 12px; color: var(--color-text-muted, #6b7280); }
+.hs-tune-line { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--color-text-secondary, #4b5563); }
+.hs-tune-line:empty { display: none; }
+/* The drawer's way out is its tab and a click off it; the phone's sheet adds a close mark. */
+.hs-tune-x { display: none; position: absolute; right: 6px; top: 6px; }
 
 .hs-msg { flex: 0 1 auto; max-width: 46%; margin: 0; font-size: 12.5px; line-height: 1.35; text-align: right; color: var(--color-text-secondary, #4b5563); }
 .hs-msg:empty { display: none; }
@@ -270,8 +437,18 @@ html.hs-lock { overflow: hidden; }
   .hs-tray-top { flex-wrap: wrap; row-gap: 2px; }
   .hs-tray-tools { order: 3; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; gap: 12px; white-space: nowrap; }
   .hs-dots { flex-wrap: nowrap; overflow-x: auto; }
+  /* A row that runs past the edge fades there, so it reads as one to scroll. */
+  .hs-tray-tools.is-more, .hs-dots.is-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
   .hs-dot { flex: none; }
-  .hs-tiles.is-looks .hs-tile { width: 96px; }
+  /* The way in to looks for states stays at the row's end while the dots scroll under it. */
+  .hs-states-w { position: sticky; right: 0; padding-left: 10px; background: var(--color-card-bg, #fff); }
+  .hs-dots.is-more { -webkit-mask-image: none; mask-image: none; }
+  /* Fine-tune is a sheet across the bottom of the scene, rising from its edge. */
+  .hs-tune { left: 0; right: 0; bottom: 0; width: auto; max-height: 46%; border-radius: var(--shape-r-panel, 12px) var(--shape-r-panel, 12px) 0 0; border-bottom: 0; transform: translateY(100%); }
+  .hs-tune-x { display: inline-flex; }
+  /* A phone's scene is too short to keep both, so the token rises above the sheet to stay workable. */
+  .hs.is-tune.is-token .hs-token { top: 27%; }
+  .hs-tune h4:first-child { margin-right: 44px; }
   .hs-msg { order: 9; flex: 1 0 100%; max-width: none; text-align: left; }
   .hs-top { flex-wrap: wrap; }
 }
@@ -290,7 +467,10 @@ html.hs-lock { overflow: hidden; }
 /* Calm and Off: nothing grows, lifts or glows; colour changes only. */
 .hs:is(.is-calm, .is-still) :is(.hs-token:not(.is-fading), .hs-card, .hs-foe, .hs-scene) { transition: none; }
 .hs:is(.is-calm, .is-still) .is-glow, .hs.is-still.is-revealed .hs-reveal { animation: none; }
+.hs.is-calm .hs-tune { transform: none; }
+.hs.is-still .hs-tune, .hs.is-still.is-tune .hs-tune { transition: none; transform: none; }
 @media (prefers-reduced-motion: reduce) {
+  .hs-tune, .hs.is-tune .hs-tune { transition: none; transform: none; }
   .hs-bg, .hs-p, .hs-token, .hs-card, .hs-foe { transition: none; clip-path: none; }
   .hs .is-glow, .hs.is-revealed .hs-reveal { animation: none; }
 }

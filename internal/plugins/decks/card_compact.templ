@@ -1,13 +1,15 @@
 package decks
 
 // CardCompact is the standard and small card: the picture above, then the
-// kind, the name and the words on the card itself. It draws a face only from a
+// kind, the name and the words on the card itself. A card with no picture
+// (dk-nopic) keeps only a band of its material, so its words fill the face and
+// cards of one kind do not all look alike. It draws a face only from a
 // face-up state.
 templ CardCompact(l Look, s CardState, size CardSize) {
 	if s.up {
 		{{ k, hasKind := kindOf(l, s.face.KindKey) }}
 		<div
-			class={ "dk-card dk-compact", lookClasses(l), paletteOf(k.Colour), sizeClassOf(size), templ.KV("dk-rare", s.face.Rare) }
+			class={ "dk-card dk-compact", lookClasses(l), paletteOf(k.Colour), sizeClassOf(size), templ.KV("dk-rare", s.face.Rare), templ.KV("dk-nopic", s.picture == "") }
 			role="group"
 			aria-label={ accessibleName(l, s.face) }
 		>

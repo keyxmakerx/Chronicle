@@ -75,12 +75,12 @@ templ mapListContent(cc *campaigns.CampaignContext, data MapListData) {
 templ createMapModal(data MapListData) {
 	<div
 		id="create-map-modal"
-		class="hidden fixed inset-0 z-[9999] flex items-center justify-center bg-black/50"
+		class="dlg-scrim hidden"
 		onclick="if(event.target===this)this.classList.add('hidden')"
 	>
-		<div class="card p-6 w-full max-w-md space-y-4">
+		<div class="dlg w-full max-w-md space-y-4">
 			<div class="flex items-center justify-between">
-				<h2 class="text-lg font-semibold text-fg">New Map</h2>
+				<h2 class="text-lg font-semibold text-fg">New map</h2>
 				<button class="text-fg-muted hover:text-fg" onclick="document.getElementById('create-map-modal').classList.add('hidden')">
 					<i class="fa-solid fa-xmark"></i>
 				</button>
@@ -181,16 +181,6 @@ templ mapShowContent(cc *campaigns.CampaignContext, data MapViewData) {
 					}
 				</div>
 			</div>
-			// "Share with players", owned by the armory (a map is shared by
-			// giving its handout item) and lazy-loaded so this plugin knows
-			// nothing of items. It answers empty when the Armory is off.
-			if data.IsOwner {
-				<span
-					hx-get={ fmt.Sprintf("/campaigns/%s/armory/maps/%s/share-button", data.CampaignID, data.Map.ID) }
-					hx-trigger="load"
-					hx-swap="outerHTML"
-				></span>
-			}
 		</div>
 
 		<!-- The map sits in the campaign's frame (or this map's own pick): a mat
@@ -377,6 +367,10 @@ templ MapEditorBody(cc *campaigns.CampaignContext, data MapViewData, mapContaine
 		.mp-hexpanel .mp-hx-stamps button { font-size: 10.5px; line-height: 1.2; text-align: center; padding: 3px 2px 5px; gap: 1px; }
 		.mp-hexpanel .mp-hx-pal button:active:not(:disabled) { box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.22); }
 		.mp-hexpanel .mp-hx-pal button:disabled { opacity: 0.45; cursor: default; }
+		.mp-hexpanel .mp-hx-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+		/* The note on a weather sandstorm, over the map in both themes, as the
+		   signed mockup draws it. */
+		.mp-storm-chip { background: rgb(20 16 12 / 0.78); color: #f3e6cc; font-size: 13px; padding: 5px 10px; border-radius: 999px; pointer-events: none; }
 		.mp-hexpanel .mp-hx-chk { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; cursor: pointer; }
 		.mp-hexpanel .mp-hx-chk input { accent-color: var(--mp-accent); margin: 0; }
 		.mp-hexpanel .mp-hx-chk input:disabled { opacity: 0.45; cursor: default; }
@@ -899,6 +893,17 @@ templ mapControls(data MapViewData) {
 	<!-- The Measure panel, filled by static/js/map_measure.js. -->
 	<div id="mp-measure" class="mp-fl mp-ms-panel" role="region" aria-label="Measure" hidden></div>
 	<div class="mp-topright">
+		// "Share with players", owned by the armory (a map is shared by
+		// giving its handout item) and lazy-loaded so this plugin knows
+		// nothing of items. It answers empty when the Armory is off. It sits
+		// with the map's own controls so it stays in reach in full screen.
+		if data.IsOwner {
+			<span
+				hx-get={ fmt.Sprintf("/campaigns/%s/armory/maps/%s/share-button", data.CampaignID, data.Map.ID) }
+				hx-trigger="load"
+				hx-swap="outerHTML"
+			></span>
+		}
 		if data.IsOwner {
 			<button type="button" id="mp-settings-btn" class="mp-fl mp-pill mp-pill-icon" aria-label="Map settings" title="Map settings" aria-expanded="false" aria-controls="mp-sheet">
 				<i class="fa-solid fa-gear" aria-hidden="true"></i>
@@ -944,10 +949,10 @@ templ mapControls(data MapViewData) {
 templ markerModal(data MapViewData) {
 	<div
 		id="marker-modal"
-		class="hidden fixed inset-0 z-[9999] flex items-center justify-center bg-black/50"
+		class="dlg-scrim hidden"
 		onclick="if(event.target===this)closeMarkerModal()"
 	>
-		<div class="card p-6 w-full max-w-md space-y-4">
+		<div class="dlg w-full max-w-md space-y-4">
 			<div class="flex items-center justify-between">
 				<h2 id="mk-modal-title" class="text-lg font-semibold text-fg">New pin</h2>
 				<button class="text-fg-muted hover:text-fg" onclick="closeMarkerModal()">

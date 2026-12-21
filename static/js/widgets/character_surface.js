@@ -46,12 +46,17 @@
     // stage (boot.js opens it from [data-hero-stage]) and saved to the page's
     // token field, so Foundry gets a token and a portrait.
     var token = (p && p.endpoint && p.token && d.image)
-      ? '<button type="button" class="fx-chip" data-hero-stage data-campaign-id="' + esc(d.campaignId || '') +
+      ? '<button type="button" class="fx-edtab is-inline" data-hero-stage data-hero="1" data-campaign-id="' + esc(d.campaignId || '') +
         '" data-entity-id="' + esc(d.entityId || '') + '" data-name="' + esc(d.name || '') + '" data-art="' + esc(d.image) + '" data-subtitle="' + sub +
-        '" aria-label="' + esc('Make token for ' + (d.name || '')) + '"><i class="fa-solid fa-chess-pawn" aria-hidden="true"></i> Make token</button>'
+        '" aria-label="' + esc('Open the editor for ' + (d.name || '') + ': token, picture and effects') + '">Editor</button>'
       : '';
+    // Without a token of its own the portrait wears a dashed empty token, and
+    // a line says what Foundry uses meanwhile.
+    var none = token && p.noToken;
+    if (none) portrait = portrait.replace('</button>', '<span class="cb-notoken" aria-hidden="true">No token<br>yet</span></button>');
     var inner = portrait +
-      '<div class="cs-ch__id">' + (sub ? '<div class="cs-ch__sub">' + sub + '</div>' : '') + token + '</div>';
+      '<div class="cs-ch__id">' + (sub ? '<div class="cs-ch__sub">' + sub + '</div>' : '') + token +
+      (none ? '<p class="cb-notoken-line">Foundry shows the generic token until one is made.</p>' : '') + '</div>';
     if (!(p && p.endpoint)) return '<div class="cs-ch__head">' + inner + '</div>';
     var head = document.createElement('div');
     head.className = 'cs-ch__head cs-ch__head--pick';
@@ -110,6 +115,8 @@
       // The chip only labels the picker; the whole portrait is the touch target.
       '.cs-ch__pick .fx-chip{bottom:6px;height:22px;padding:0 8px;font-size:11px;pointer-events:none;}',
       '.cs-ch__pick:focus-visible{outline:2px solid var(--color-accent,#6366f1);outline-offset:2px;}',
+      '.cs-ch__pick .cb-notoken{width:46px;height:46px;right:4px;top:4px;font-size:8.5px;}',
+      '.cs-ch__id .cb-notoken-line{margin:6px 0 0;font-size:12px;}',
       '.cs-ch__portrait--add{flex-direction:column;gap:4px;font-size:20px;border:1px dashed var(--surface-border,#d1d5db);' +
         'transition:border-color var(--dur-micro,120ms),color var(--dur-micro,120ms);}',
       '.cs-ch__portrait--add span{font-size:11px;font-weight:600;}',

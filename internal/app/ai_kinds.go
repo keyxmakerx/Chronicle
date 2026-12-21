@@ -25,6 +25,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pagetests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
+	"github.com/keyxmakerx/chronicle/internal/plugins/rolls"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolltables"
 	"github.com/keyxmakerx/chronicle/internal/plugins/sessions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
@@ -43,6 +44,9 @@ import (
 // plugin service is nil while its plugin is degraded; the derived fields are
 // filled by newAIDeps.
 type aiDeps struct {
+	// AuditLog writes a campaign audit entry; nil while there is no audit
+	// service, and then the kinds that use it record nothing.
+	AuditLog        func(ctx context.Context, campaignID, userID, action string, details map[string]any)
 	Calendar        calendar.CalendarService
 	Campaigns       campaigns.CampaignService
 	CharacterChoice systems.CharacterChoiceService
@@ -93,6 +97,7 @@ type aiDeps struct {
 	LookDrafts      campaigns.CustomizeDraftService  // the owner's unpublished Customize draft; nil in tests
 	SystemState     systemstate.Service              // nil while the system state plugin is degraded
 	FieldSwitch     records.CategorySwitchAPI        // a game system's one-time field switch; nil without one
+	TokenPictures   records.TokenPictureAPI          // pictures a token may name by id; nil without the AI connector
 
 	// Derived once and shared by several kinds and the lookups.
 	Rolls      calendarai.EventRollAPI      // the calendar's roll half; nil without one
@@ -109,10 +114,15 @@ type aiDeps struct {
 	// SheetHistory is each page's kept sheet changes; nil while its schema
 	// is unhealthy.
 	SheetHistory *entities.SheetHistoryService
-	CalLookups   *calendarai.Lookups // the calendar's own lookups
-	PageMaps     records.PageMapsAPI // nil while page blocks are degraded
-	Tests        records.TestsAPI    // nil without the Tests block
-	Monsters     records.FoundryMonstersAPI
+	// FightLog is the fights that have been played; nil while the
+	// encounters plugin is degraded. RollLog is the roll log; nil while the
+	// rolls plugin is degraded.
+	FightLog   encounters.FightRecordService
+	RollLog    rolls.Service
+	CalLookups *calendarai.Lookups // the calendar's own lookups
+	PageMaps   records.PageMapsAPI // nil while page blocks are degraded
+	Tests      records.TestsAPI    // nil without the Tests block
+	Monsters   records.FoundryMonstersAPI
 }
 
 // newAIDeps fills the derived fields from the services.
@@ -318,6 +328,12 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 			return m.Role, nil
 		}))
 	}
+	if d.FightLog != nil {
+		out = append(out, encounters.NewAIFights(d.FightLog))
+	}
+	if d.RollLog != nil {
+		out = append(out, rolls.NewAIRolls(d.RollLog))
+	}
 	if d.SystemState != nil {
 		out = append(out, systemstate.NewAIPageState(d.SystemState, aiEnabledSystem{systems: d.Systems}))
 	}
@@ -473,7 +489,7 @@ func init() {
 			records.MapSketchKind{Svc: aiMapSketchAdapter{maps: d.Maps, drawings: d.Drawings}, Pins: aiMapsAdapter{d.Maps}},
 			records.HexMapKind{Svc: aiHexMapAdapter{maps: d.Maps, hexes: d.Hexes}, Maps: aiMapsAdapter{d.Maps}},
 			records.MapRoadKind{Svc: aiRoadAdapter{drawings: d.Drawings}, Maps: aiMapsAdapter{d.Maps}},
-			records.NoteKind{Svc: d.Notes, Entities: d.Entities, Access: d.NoteAccess},
+			records.NoteKind{Svc: d.Notes, Entities: d.Entities, Access: d.NoteAccess, Nights: noteNights(d.Notes)},
 		}
 		if d.PlayerNotes != nil {
 			kinds = append(kinds, records.PlayerNoteKind{Svc: d.PlayerNotes, Entities: d.Entities})
@@ -517,6 +533,11 @@ func init() {
 		}
 		return []records.Kind{records.ItemLookKind{Svc: d.ItemLooks, Entities: d.Entities, Owners: aiMenuAdapter{campaigns: d.Campaigns, types: d.Entities}}}
 	})
+	// A token is drawn by the reviewer's browser and written through the
+	// entity service's own token checks.
+	addAIKinds(205, func(d *aiDeps) []records.Kind {
+		return []records.Kind{records.TokenKind{Pages: d.Entities, Pictures: d.TokenPictures}}
+	})
 	addAIKinds(210, func(d *aiDeps) []records.Kind {
 		if d.PageMaps == nil {
 			return nil
@@ -538,6 +559,15 @@ type aiAddonChecker interface {
 // written onto it, game nights (which need the calendar too), maps, Player
 // Notes, Crafting, card decks and cut scenes. A failed check counts the feature as on, so a lookup
 // error never blocks an import; the feature's own routes still gate it.
+// noteNights is the game night entry lookup for note blocks, none without
+// the notes widget.
+func noteNights(svc notes.NoteService) records.NoteNightsAPI {
+	if svc == nil {
+		return nil
+	}
+	return aiNoteNightsAdapter{notes: svc}
+}
+
 func aiFeatureGate(addons aiAddonChecker) func(ctx context.Context, campaignID string) records.OffFeatures {
 	return func(ctx context.Context, campaignID string) records.OffFeatures {
 		off := func(slug string) bool {

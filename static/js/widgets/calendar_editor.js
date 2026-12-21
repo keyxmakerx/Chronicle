@@ -1292,14 +1292,21 @@
       }
       if (del) {
         e.stopPropagation();
-        if (!window.confirm('Delete this event? This cannot be undone.')) return;
-        Chronicle.apiFetch(view.apiBase + '/events/' + del.dataset.deleteEvent, { method: 'DELETE' }).then(function (resp) {
-          if (!resp.ok) { view.say('Could not delete the event.'); return; }
-          view.eventsByMonth = {};
-          view.closeEventDetail();
-          view.renderMonth();
-          view.refreshWing();
-          view.say('Event deleted.');
+        var delEv = view._findEvent(del.dataset.deleteEvent);
+        Chronicle.askHere(del, {
+          ask: delEv && delEv.name ? 'Delete “' + delEv.name + '”?' : 'Delete this event?',
+          detail: 'This can’t be undone.',
+          yes: 'Delete the event',
+          onYes: function () {
+            Chronicle.apiFetch(view.apiBase + '/events/' + del.dataset.deleteEvent, { method: 'DELETE' }).then(function (resp) {
+              if (!resp.ok) { view.say('Could not delete the event.'); return; }
+              view.eventsByMonth = {};
+              view.closeEventDetail();
+              view.renderMonth();
+              view.refreshWing();
+              view.say('Event deleted.');
+            });
+          }
         });
       }
     }, true);
@@ -1854,14 +1861,21 @@
       else if (cancel) { self._eraFormFor = undefined; self._refreshFlap(); }
       else if (del) {
         e.stopPropagation();
-        if (!window.confirm('Delete this era? This cannot be undone.')) return;
-        Chronicle.apiFetch(view.apiBase + '/eras/' + del.dataset.delEra, { method: 'DELETE' }).then(function (resp) {
-          if (!resp.ok) { view.say('Could not delete the era.'); return; }
-          view.cal.eras = (view.cal.eras || []).filter(function (er) { return String(er.id) !== String(del.dataset.delEra); });
-          self._eraFormFor = undefined;
-          self._refreshFlap();
-          view.renderMonth();
-          view.say('Era deleted.');
+        var delEra = (view.cal.eras || []).filter(function (er) { return String(er.id) === String(del.dataset.delEra); })[0];
+        Chronicle.askHere(del, {
+          ask: delEra && delEra.name ? 'Delete “' + delEra.name + '”?' : 'Delete this era?',
+          detail: 'This can’t be undone.',
+          yes: 'Delete the era',
+          onYes: function () {
+            Chronicle.apiFetch(view.apiBase + '/eras/' + del.dataset.delEra, { method: 'DELETE' }).then(function (resp) {
+              if (!resp.ok) { view.say('Could not delete the era.'); return; }
+              view.cal.eras = (view.cal.eras || []).filter(function (er) { return String(er.id) !== String(del.dataset.delEra); });
+              self._eraFormFor = undefined;
+              self._refreshFlap();
+              view.renderMonth();
+              view.say('Era deleted.');
+            });
+          }
         });
       }
     });

@@ -25,7 +25,10 @@ func TestReadSun(t *testing.T) {
 		{name: "a kind keeps the colour", in: "white", base: calendar.SunLook{Kind: calendar.SunKindRed, Color: &red}, want: calendar.SunLook{Kind: calendar.SunKindWhite, Color: &red}},
 		{name: "an unknown kind", in: "green", wantErr: "not a kind of sun"},
 		{name: "an empty map", in: map[string]any{}, wantErr: "needs a kind"},
-		{name: "a list", in: []any{"red"}, wantErr: "map of kind and color"},
+		{name: "a list", in: []any{"red"}, wantErr: "map of kind, color and style"},
+		{name: "a style alone keeps the kind", in: map[string]any{"style": "Black Sun"}, base: calendar.SunLook{Kind: calendar.SunKindRed}, want: calendar.SunLook{Kind: calendar.SunKindRed, Style: calendar.SunStyleBlack}},
+		{name: "a style with a kind", in: map[string]any{"kind": "white", "style": "halo"}, want: calendar.SunLook{Kind: calendar.SunKindWhite, Style: calendar.SunStyleRinged}},
+		{name: "an unknown style", in: map[string]any{"style": "square"}, wantErr: "not a sun style"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

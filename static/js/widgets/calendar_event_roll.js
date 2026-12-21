@@ -350,8 +350,13 @@
     if (row) { var k = row.dataset.d.split('_'); date = { year: +k[0], month: +k[1], day: +k[2] }; }
     if (r === 'year') this._act(this._url('/nights'), { year: this.year }, 'Rolled every night of ' + this.year + ' that isn’t locked.');
     else if (r === 'clear') {
-      if (!window.confirm('Clear the results of every unlocked night from today on in ' + this.year + '?')) return;
-      this._act(this._url('/nights/clear'), { year: this.year, keep_locked: true }, 'Cleared the unlocked nights.', true);
+      var roll = this;
+      Chronicle.askHere(t, {
+        ask: 'Clear the unlocked nights?',
+        detail: 'Every unlocked night from today on in ' + this.year + ' loses its result.',
+        yes: 'Clear the nights',
+        onYes: function () { roll._act(roll._url('/nights/clear'), { year: roll.year, keep_locked: true }, 'Cleared the unlocked nights.', true); }
+      });
     } else if (r === 'reroll' && date) this._act(this._url('/nights'), { dates: [date] }, 'Rolled ' + this._dateText(date) + '.');
     else if (r === 'lock' && date) this._act(this._url('/nights/lock'), { days: [date], locked: t.getAttribute('aria-pressed') !== 'true' }, '', true);
   };

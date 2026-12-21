@@ -224,6 +224,7 @@ type mockEntityRepo struct {
 	findAncestorsFn    func(ctx context.Context, entityID string, role int, userID string) ([]Entity, error)
 	updateParentFn     func(ctx context.Context, entityID string, parentID *string) error
 	findBacklinksFn    func(ctx context.Context, campaignID, entityID string, role int, userID string) ([]Entity, error)
+	pagesLinkingHrefFn func(ctx context.Context, campaignID string, hrefs []string, role int, userID string, limit int) ([]Entity, error)
 	pagesLinkingNoteFn func(ctx context.Context, campaignID, noteID string, role int, userID string) ([]Entity, error)
 	setAliasesFn       func(ctx context.Context, entityID string, aliases []string) error
 	updatePrivateFn    func(ctx context.Context, entityID string, isPrivate bool) error
@@ -417,6 +418,13 @@ func (m *mockEntityRepo) ResequenceSiblings(ctx context.Context, campaignID stri
 func (m *mockEntityRepo) FindPagesLinkingNote(ctx context.Context, campaignID, noteID string, role int, userID string) ([]Entity, error) {
 	if m.pagesLinkingNoteFn != nil {
 		return m.pagesLinkingNoteFn(ctx, campaignID, noteID, role, userID)
+	}
+	return nil, nil
+}
+
+func (m *mockEntityRepo) FindPagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, limit int) ([]Entity, error) {
+	if m.pagesLinkingHrefFn != nil {
+		return m.pagesLinkingHrefFn(ctx, campaignID, hrefs, role, userID, limit)
 	}
 	return nil, nil
 }

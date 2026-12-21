@@ -313,7 +313,7 @@
       // editor events to detect the @ trigger and manage the popup lifecycle.
       var mentionExt = null;
       if (canEdit && campaignId && Chronicle.MentionExtension) {
-        mentionExt = Chronicle.MentionExtension({ campaignId: campaignId, hostOpen: hostOpen });
+        mentionExt = Chronicle.MentionExtension({ campaignId: campaignId, systemId: config.systemId || '', hostOpen: hostOpen });
         mentionExt.onCreate(editor);
         // Set the ref so the editorProps.handleKeyDown closure can access it.
         mentionExtRef.current = mentionExt;
@@ -825,7 +825,7 @@
       var state = editors.get(el);
       if (!state || !state.editor) return;
 
-      executeInsert(state, action);
+      executeInsert(state, action, trigger);
 
       // Close dropdown.
       dropdown.style.display = 'none';
@@ -850,7 +850,7 @@
    * Execute an insert menu action. For mention, inserts @ at cursor to trigger
    * the mention popup. For others, delegates to standard TipTap commands.
    */
-  function executeInsert(state, action) {
+  function executeInsert(state, action, anchor) {
     var editor = state.editor;
 
     switch (action) {
@@ -871,19 +871,19 @@
 
       case 'link':
         // Prompt for URL and insert/update link on current selection.
-        var url = prompt('Enter URL:');
-        if (url) {
-          // If there's a text selection, wrap it as a link. Otherwise insert the URL as text.
-          if (editor.state.selection.empty) {
-            editor.chain().focus().insertContent(
-              '<a href="' + url + '">' + url + '</a>'
-            ).run();
-          } else {
-            editor.chain().focus().setLink({ href: url }).run();
+        Chronicle.askName(anchor, {
+          ask: 'Add a link', placeholder: 'https://', yes: 'Add link', type: 'url',
+          onSave: function (url) {
+            // A selection becomes the link text; otherwise the URL is inserted as text.
+            if (editor.state.selection.empty) {
+              editor.chain().focus().insertContent(
+                '<a href="' + url + '">' + url + '</a>'
+              ).run();
+            } else {
+              editor.chain().focus().setLink({ href: url }).run();
+            }
           }
-        } else {
-          editor.chain().focus().run();
-        }
+        });
         break;
 
       case 'horizontalRule':

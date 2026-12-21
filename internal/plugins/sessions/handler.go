@@ -551,6 +551,9 @@ func (h *Handler) LinkEntityAPI(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
 
+	if err := h.requireVisiblePage(c, cc, req.EntityID); err != nil {
+		return err
+	}
 	if err := h.svc.LinkEntity(c.Request().Context(), sessionID, req.EntityID, req.Role, cc.Campaign.ID); err != nil {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
@@ -569,11 +572,32 @@ func (h *Handler) UnlinkEntityAPI(c *echo.Context) error {
 		return err
 	}
 
+	if err := h.requireVisiblePage(c, cc, entityID); err != nil {
+		return err
+	}
 	if err := h.svc.UnlinkEntity(c.Request().Context(), sessionID, entityID); err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "unlink failed"})
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// requireVisiblePage refuses a page the viewer can't see as not found, so a
+// Scribe can't tie or untie a hidden page by its id (ADR-070). It is the same
+// check that leaves hidden pages off a game night's list.
+func (h *Handler) requireVisiblePage(c *echo.Context, cc *campaigns.CampaignContext, entityID string) error {
+	if entityID == "" {
+		return apperror.NewBadRequest("entity_id is required")
+	}
+	seen, err := h.svc.FilterEntitiesForViewer(c.Request().Context(), cc.Campaign.ID,
+		[]SessionEntity{{EntityID: entityID}}, cc.VisibilityRole(), auth.GetUserID(c))
+	if err != nil {
+		return err
+	}
+	if len(seen) != 1 {
+		return apperror.NewNotFound("page not found")
+	}
+	return nil
 }
 
 // --- RSVP Email Notifications ---

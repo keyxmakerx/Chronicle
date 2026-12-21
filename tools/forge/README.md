@@ -15,7 +15,9 @@ nothing about speed on a real device.
 `lab/index.html?demo=<name>` shows one recipe on a 960 by 540 stage:
 `live`, `fluid`, `plates` (fire three ways), `heal`, `cues` (hit, heal, crit
 and miss), `shelf` (items lit by a lamp), `weight` (falling coins), `change`
-(scene changes). Add `&play=1` to watch it against the clock. Each recipe is
+(scene changes), `spells` (six shapes in four elements; `&look=matter|light|sigil|mix`,
+or one spell with `&shape=bolt|beam|cone|ring|burst|aura&el=fire|frost|lightning|shadow`).
+Add `&play=1` to watch it against the clock. Each recipe is
 one file beside it. `lab/bake.html` runs the fluid far finer than a device
 could, for baking.
 

@@ -2,6 +2,7 @@
 package cutscenes
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -57,9 +58,29 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/cutscenes/:sid/show", h.ShowSheet)
 	cg.POST("/cutscenes/:sid/show", h.Show, shows)
 
-	// Any member: their own showings, and one showing they were shown.
-	cg.GET("/cutscenes/mine", h.Mine)
-	cg.GET("/cutscenes/showings/:shid", h.ReadShowing)
-	cg.POST("/cutscenes/showings/:shid/watched", h.Watched, watched)
-	cg.POST("/cutscenes/showings/:shid/moments/:m/answer", h.Answer, answers)
+	memberRoutes(func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc) {
+		cg.Add(method, path, fn, m...)
+	}, h, watched, answers)
+}
+
+// RegisterMemberAppRoutes mounts the member routes on an outside app's grant
+// group (the Foundry frame's screens: Tonight's "watch again"), with the
+// site's role and add-on gates on each route.
+func RegisterMemberAppRoutes(g *echo.Group, h *Handler, addonSvc addons.AddonService) {
+	user := func(c *echo.Context) string { return auth.GetUserID(c) }
+	watched := middleware.UserRateLimit(user, watchedRateLimit, time.Minute)
+	answers := middleware.UserRateLimit(user, answerRateLimit, time.Minute)
+	gates := []echo.MiddlewareFunc{campaigns.RequireRole(campaigns.RolePlayer), addons.RequireAddon(addonSvc, AddonSlug)}
+	memberRoutes(func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc) {
+		g.Add(method, path, fn, append(append([]echo.MiddlewareFunc{}, gates...), m...)...)
+	}, h, watched, answers)
+}
+
+// memberRoutes are any member's: their own showings, and one showing they
+// were shown. One list for both doors, so they can't drift apart.
+func memberRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc), h *Handler, watched, answers echo.MiddlewareFunc) {
+	add(http.MethodGet, "/cutscenes/mine", h.Mine)
+	add(http.MethodGet, "/cutscenes/showings/:shid", h.ReadShowing)
+	add(http.MethodPost, "/cutscenes/showings/:shid/watched", h.Watched, watched)
+	add(http.MethodPost, "/cutscenes/showings/:shid/moments/:m/answer", h.Answer, answers)
 }

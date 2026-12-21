@@ -11,7 +11,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, done, picture } from './_live.mjs';
+import { person, newCampaign, done, picture, answerAsk } from './_live.mjs';
 
 after(done);
 
@@ -85,8 +85,8 @@ test('parts out of order wait in the tray, the last part opens one review, a rep
   await review(owner, part(2, 'Tray check B', 'Tray check B two', true));
   const row = page.locator('#ai-import-tray .air-tray-row');
   await row.first().waitFor();
-  page.once('dialog', (d) => d.accept());
   await row.getByRole('button', { name: /Empty the tray of Tray check B/ }).click();
+  await answerAsk(page);
   await page.waitForFunction(() => !document.querySelector('#ai-import-tray .air-tray-row'));
   const pages = await owner.api(`/campaigns/${cid}/entities?q=Tray%20check%20B`);
   assert.doesNotMatch(JSON.stringify(pages.body), /Tray check B two/, 'emptying the tray changed the campaign');

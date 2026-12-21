@@ -81,6 +81,15 @@ templ heroChangesSection(v *HeroChangesView) {
 							<input type="number" name="days" min="1" max="365" value="7" class="input hc-num" aria-label={ "Days to open " + r.Name + "'s picks" }/>
 							<span class="pr-k">days</span>
 							<button type="submit" class="pr-word" data-working-label="Opening…">Open picks</button>
+							if r.Asked {
+								<button
+									type="submit"
+									class="pr-word"
+									formaction={ templ.SafeURL(heroChangesURL(v.CampaignID) + "/" + r.ID + "/not-now") }
+									hx-post={ heroChangesURL(v.CampaignID) + "/" + r.ID + "/not-now" }
+									data-working-label="Saving…"
+								>Not now</button>
+							}
 						</form>
 					</li>
 				}

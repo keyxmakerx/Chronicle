@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/database"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
@@ -14,6 +15,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
+	"github.com/keyxmakerx/chronicle/internal/plugins/rolls"
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolltables"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	"github.com/keyxmakerx/chronicle/internal/widgets/entity_notes"
@@ -74,12 +76,12 @@ func TestAIKindsPromptOrder(t *testing.T) {
 			name: "everything wired",
 			deps: aiDeps{Calendar: fullCalendar{}, Health: healthy, FieldRules: stubFieldRules{},
 				PageBlocks: stubPageBlocks{}, Encounters: stubEncounters{}, Quests: stubQuestSvc{}, Boards: stubBoardSvc{}, PlayerNotes: stubPlayerNotes{}, Crafting: stubCrafting{}, ShopLooks: stubShopLooks{}, SavedLayouts: stubSavedLayouts{}, PageTemplates: stubPageTemplates{}, Decks: stubDecks{}, ChoiceRules: stubChoiceRules{}, HistoryAI: history.NewAI(nil, nil)},
-			want: "calendar event weather roll_night moon table shop-stock carried-item relation pin map hex-map road note player-note house-rule system-entry hero-choice-rule quest notice-board field-rule local-word category-field encounter folder game-night tag menu-order category home look layout category-home saved-layout page-template material recipe drops bench deck card shop-room storefront page-map save-point generator",
+			want: "calendar event weather roll_night moon table shop-stock carried-item relation pin map hex-map road note player-note house-rule system-entry hero-choice-rule quest notice-board field-rule local-word category-field encounter folder game-night tag menu-order category home look member campaign-default layout category-home saved-layout page-template material recipe drops bench deck card token shop-room storefront page-map save-point history-access generator",
 		},
 		{
 			name: "optional plugins degraded",
 			deps: aiDeps{Health: degraded},
-			want: "calendar event weather shop-stock carried-item relation pin map hex-map road note house-rule system-entry category-field folder game-night tag menu-order category home look layout category-home generator",
+			want: "calendar event weather shop-stock carried-item relation pin map hex-map road note house-rule system-entry category-field folder game-night tag menu-order category home look member campaign-default layout category-home token generator",
 		},
 	}
 	for _, tt := range tests {
@@ -135,4 +137,29 @@ func TestAIPluggedLookupsIncludeTheLook(t *testing.T) {
 		}
 	}
 	t.Error("the campaign's look is not a plugged lookup")
+}
+
+// The fight log and the roll log are lookups a player's key may call, plugged
+// only while their plugins are up.
+func TestAIPluggedLookupsIncludeFightsAndRolls(t *testing.T) {
+	has := func(d aiDeps, what string) (aiplug.LookupInfo, bool) {
+		for _, l := range newAIDeps(d).plugged() {
+			if in := l.LookupInfo(); in.What == what {
+				return in, true
+			}
+		}
+		return aiplug.LookupInfo{}, false
+	}
+	for _, what := range []string{"fights", "rolls"} {
+		if _, ok := has(aiDeps{}, what); ok {
+			t.Errorf("%s is plugged without its plugin", what)
+		}
+	}
+	d := aiDeps{FightLog: encounters.NewFightRecordService(nil), RollLog: rolls.NewService(nil, nil, nil, nil)}
+	for what, tool := range map[string]string{"fights": "fights", "rolls": "rolls"} {
+		in, ok := has(d, what)
+		if !ok || in.Tool.Name != tool || in.Tool.Owner {
+			t.Errorf("%s: plugged %v, tool %+v; want a tool a player may call", what, ok, in.Tool)
+		}
+	}
 }

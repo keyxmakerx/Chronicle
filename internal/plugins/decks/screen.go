@@ -72,6 +72,10 @@ type ScreenDeck struct {
 	Look  Look
 	Pile  int
 	Drawn []ScreenShown
+	// Ask are the heroes whose player the Director can ask to draw from this
+	// deck; Asked are the open asks.
+	Ask   []askChoice
+	Asked []askSent
 }
 
 // Sub is the row's second line: "Events · 9 left · 2 drawn", with no drawn
@@ -169,8 +173,26 @@ func (s *service) Screen(ctx context.Context, campaignID string, v Viewer) (*Scr
 		return nil, apperrorInternal(err)
 	}
 	out := &ScreenView{CampaignID: campaignID, Total: len(all)}
+	heroes, err := s.heroes.Party(ctx, campaignID, v)
+	if err != nil {
+		return nil, apperrorInternal(err)
+	}
+	members, err := s.people.Members(ctx, campaignID)
+	if err != nil {
+		return nil, apperrorInternal(err)
+	}
+	campAsks, err := s.repo.CampaignAsks(ctx, campaignID)
+	if err != nil {
+		return nil, apperrorInternal(err)
+	}
+	asksBy := map[string][]DirectorAsk{}
+	for _, a := range campAsks {
+		asksBy[a.DeckID] = append(asksBy[a.DeckID], DirectorAsk{UserID: a.UserID, HeroID: a.HeroID, At: a.CreatedAt})
+	}
 	row := func(d Deck) (ScreenDeck, error) {
-		sd := ScreenDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Pile: counts[d.ID].Pile}
+		sd := ScreenDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Pile: counts[d.ID].Pile,
+			Ask: askOptions(d.Kind, d.HolderEntityID, heroes, members)}
+		sd.Asked = asksWorded(asksBy[d.ID], members)
 		if counts[d.ID].Shown > 0 {
 			drawn, err := s.shownOf(ctx, campaignID, d)
 			if err != nil {
@@ -197,10 +219,6 @@ func (s *service) Screen(ctx context.Context, campaignID string, v Viewer) (*Scr
 			return nil, err
 		}
 		out.Rest = append(out.Rest, sd)
-	}
-	heroes, err := s.heroes.Party(ctx, campaignID, v)
-	if err != nil {
-		return nil, apperrorInternal(err)
 	}
 	out.Heroes = heroes
 	return out, nil
@@ -309,7 +327,11 @@ type DrawView struct {
 	DrawsLeft *int
 	// HeroID is the hero a player's draw goes to; "" for a Director.
 	HeroID string
-	Shown  []DrawShown
+	// Asked is a player's draw that answers their Director's ask; AskedFor
+	// is the hero's name it goes to.
+	Asked    bool
+	AskedFor string
+	Shown    []DrawShown
 }
 
 func fanOf(pile *int) int {
@@ -376,12 +398,12 @@ func (r *request) playerDrawView(d Deck) (*DrawView, error) {
 	if err != nil {
 		return nil, err
 	}
-	hero := ""
+	hero, heroName := "", ""
 	invited := false
 	if pd.InvitedHeroID != "" {
 		for _, h := range owned {
 			if h.ID == pd.InvitedHeroID {
-				hero, invited = h.ID, true
+				hero, heroName, invited = h.ID, h.Name, true
 			}
 		}
 	}
@@ -397,6 +419,9 @@ func (r *request) playerDrawView(d Deck) (*DrawView, error) {
 		Look: pd.Look, Pile: pd.Pile, Fan: fanOf(pd.Pile), HeroID: hero, Shown: []DrawShown{}}
 	if !invited {
 		out.DrawsLeft = pd.DrawsLeft
+	}
+	if invited && pd.Asked {
+		out.Asked, out.AskedFor = true, heroName
 	}
 	switch {
 	case hero == "":
@@ -542,4 +567,28 @@ func (s *service) freshRows(r *request, limit int) ([]FreshRow, error) {
 		return nil, apperrorInternal(err)
 	}
 	return rows, nil
+}
+
+// AskChoice is a hero whose player may be asked to draw, by name.
+type AskChoice struct{ HeroID, UserID, Hero, Who string }
+
+// AskedPlayer is an open ask, by the asked player's name.
+type AskedPlayer struct{ UserID, Who string }
+
+// AskChoices lists the heroes whose player may be asked to draw from the deck.
+func (d ScreenDeck) AskChoices() []AskChoice {
+	out := make([]AskChoice, 0, len(d.Ask))
+	for _, c := range d.Ask {
+		out = append(out, AskChoice{HeroID: c.HeroID, UserID: c.UserID, Hero: c.Hero, Who: c.Who})
+	}
+	return out
+}
+
+// AskedPlayers lists the deck's open asks.
+func (d ScreenDeck) AskedPlayers() []AskedPlayer {
+	out := make([]AskedPlayer, 0, len(d.Asked))
+	for _, a := range d.Asked {
+		out = append(out, AskedPlayer(a))
+	}
+	return out
 }

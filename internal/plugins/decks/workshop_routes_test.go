@@ -525,3 +525,47 @@ func TestNewDeckPageHasFourStartsAndQuietLinesWhenEmpty(t *testing.T) {
 		t.Error("a quiet line shows beside something to choose")
 	}
 }
+
+// rosterFails is the service with a roster that cannot be read.
+type rosterFails struct{ Service }
+
+func (rosterFails) Roster(context.Context, string, Viewer) (Roster, error) {
+	return Roster{}, fmt.Errorf("the people service is down")
+}
+
+// The Decks page still lists every deck when the roster cannot be read: the
+// boxes and hover cards only lose the hero's name.
+func TestDecksPageListsDecksWithoutTheRoster(t *testing.T) {
+	r := newWorkshopRig(t, true)
+	e := echo.New()
+	RegisterRoutes(e, NewHandler(rosterFails{r.fx.svc}), guardCampaigns{}, guardAuth{}, guardAddons{on: true})
+	r.e = e
+	rec := r.get("/campaigns/camp-1/decks/workshop", "u-dir")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200: %.200s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Iron omens") || !strings.Contains(body, "data-peek=") {
+		t.Errorf("the deck or its hover card is missing: %.400s", body)
+	}
+}
+
+// Each deck's box says who it is for and carries its hover card; the hover
+// card names the hero and never a card's words or the Director's note.
+func TestDecksPageBoxSaysWhoAndPeeks(t *testing.T) {
+	r := newWorkshopRig(t, true)
+	if _, err := r.fx.svc.Create(nil2ctx(), camp, r.fx.dir, CreateDeckInput{Name: "Tam's luck", Kind: KindHero, HolderEntityID: "h-tam"}); err != nil {
+		t.Fatal(err)
+	}
+	body := r.get("/campaigns/camp-1/decks/workshop", "u-dir").Body.String()
+	for _, want := range []string{"For Tam", "3 cards", "&#34;title&#34;:&#34;Iron omens&#34;", "Who draws", "Only Directors"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Decks page lacks %q", want)
+		}
+	}
+	for _, never := range []string{"SECRET-WORDS-OF-A-CARD", "SECRET-NOTE"} {
+		if strings.Contains(body, never) {
+			t.Errorf("the Decks page carries %q", never)
+		}
+	}
+}

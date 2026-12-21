@@ -1,0 +1,145 @@
+/* Customize's Tokens and effects tab. Colours, corners and depth come from
+   the style kit's tokens, so light, dark and every kit follow. Each look is a
+   tile with its own living preview; the token under the look is a dark disc
+   in both themes, as tokens sit on a map. */
+.efl { --efl-r: var(--shape-r-ctl, 8px); display: flex; flex-direction: column; gap: 28px; max-width: 980px; min-width: 0; }
+.efl p { margin: 0; }
+.efl-wait, .efl-hint { font-size: 12.5px; color: var(--color-text-secondary); max-width: 68ch; }
+.efl-lede { font-size: 14px; color: var(--color-text-secondary); max-width: 68ch; }
+.efl-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.efl-h { margin: 0; font-size: 16px; font-weight: 700; color: var(--color-text-primary); }
+.efl-strong { color: var(--color-text-primary); font-weight: 600; }
+.efl-what { display: block; font-size: 12.5px; color: var(--color-text-secondary); font-weight: 400; }
+/* A group label: small tracked capitals in the accent. */
+.efl-cap { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent-link, var(--color-accent)); }
+
+/* One condition: its name, its looks as tiles, and which looks heroes may pick. */
+.efl-cond { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); column-gap: 16px; row-gap: 6px; align-items: center; padding: 10px 0; border-top: var(--shape-hairline, 1px solid var(--color-border)); }
+.efl-k { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.efl-tiles { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.efl-offer { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.efl-offer .efl-cap { margin-right: 4px; }
+@media (max-width: 640px) {
+  .efl-cond { grid-template-columns: minmax(0, 1fr); }
+  .efl-offer { grid-column: 1; }
+}
+
+.efl-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100px; min-height: 44px; padding: 8px 6px 7px; border: 1px solid var(--color-border); border-radius: var(--efl-r); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; cursor: pointer; box-shadow: var(--elev-resting); transition: background-color var(--dur-micro), box-shadow var(--dur-standard) var(--ease-out), scale var(--dur-micro) var(--ease-out); }
+.efl-tile:hover { background: var(--color-bg-tertiary); box-shadow: var(--elev-hover); }
+.efl-tile:active { scale: 0.97; }
+.efl-tile.is-on { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent), var(--elev-resting); }
+.efl-pic { display: block; width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle, #2a2e36 0 46%, transparent 47%); }
+.efl-tile-nm { font-size: 12.5px; font-weight: 500; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+
+/* Heroes may pick: a pressed chip is offered. */
+.efl-chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 999px; background: none; color: var(--color-text-secondary); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color var(--dur-micro), color var(--dur-micro), background-color var(--dur-micro); }
+.efl-chip:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+.efl-chip[aria-pressed="true"] { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: var(--color-text-primary); }
+.efl-chip[aria-pressed="false"] { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--color-text-secondary) 60%, transparent); }
+
+.efl-switch { display: flex; align-items: flex-start; gap: 10px; padding-top: 10px; border-top: var(--shape-hairline, 1px solid var(--color-border)); font-size: 14px; cursor: pointer; }
+.efl-switch input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--color-accent); }
+
+/* Abilities: each a name and the conditions it gives a look to. */
+.efl-abs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.efl-ab { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: var(--shape-hairline, 1px solid var(--color-border)); }
+.efl-ab-top { display: flex; align-items: center; gap: 12px; }
+.efl-ab-name { flex: 1 1 auto; min-width: 0; max-width: 28em; padding: 4px 0; border: 0; border-bottom: var(--shape-hairline, 1px solid var(--color-border)); background: transparent; color: var(--color-text-primary); font: inherit; font-size: 14px; font-weight: 600; }
+.efl-ab-name::placeholder { font-weight: 400; color: var(--color-text-muted); }
+.efl-pairs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.efl-pair { display: inline-flex; align-items: center; gap: 8px; }
+.efl-pair-k { font-size: 13px; color: var(--color-text-secondary); }
+.efl-sel { min-height: 32px; padding: 2px 8px; border: 1px solid var(--color-border); border-radius: var(--efl-r); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; font-size: 13px; }
+.efl-mini { display: block; width: 44px; height: 44px; border-radius: 50%; }
+.efl-addk { display: inline-flex; align-items: center; gap: 8px; }
+.efl-add { display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: var(--shape-hairline, 1px solid var(--color-border)); }
+.efl-ab-top .efl-ab-name { text-transform: capitalize; }
+.efl-add .efl-ab-name { font-weight: 400; }
+
+/* Quiet words and the close mark. */
+.efl-word { border: 0; background: none; padding: 4px 2px; font: inherit; font-size: 12.5px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
+.efl-word.is-danger { color: rgb(var(--color-bad-rgb)); }
+.efl-word:hover { text-decoration: underline; }
+.efl-x { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--efl-r); background: none; color: var(--color-text-muted); cursor: pointer; }
+.efl-x:hover { border-color: var(--color-border); color: var(--color-text-primary); }
+.efl button:focus-visible, .efl-sel:focus-visible, .efl-ab-name:focus-visible, .efl-switch:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (pointer: coarse) { .efl-x { width: 44px; height: 44px; } .efl-chip { min-height: 36px; } }
+@media (prefers-reduced-motion: reduce) { .efl-tile, .efl-chip { transition: none; } }
+
+/* The try-it bench: a dark stage in both themes, as tokens sit on a map, with
+   the token on the left and the kinds of ability beside what they show. */
+.efl-bench { --efl-bench-bg: #17181c; --efl-bench-fg: #eceef2; --efl-bench-mute: #a3a8b3; --efl-bench-line: rgb(255 255 255 / 0.12);
+  display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; padding: 20px 22px; border-radius: calc(var(--efl-r) * 1.5); background: var(--efl-bench-bg); color: var(--efl-bench-fg); box-shadow: var(--elev-resting); }
+.efl-bench .efl-h { color: var(--efl-bench-fg); }
+.efl-bench .efl-hint { color: var(--efl-bench-mute); }
+.efl-bench .efl-cap { color: var(--efl-bench-mute); margin-top: 4px; }
+.efl-bench-tok { display: grid; place-items: center; align-self: start; }
+.efl-bench-pic { display: block; width: 130px; height: 130px; border-radius: 50%; }
+.efl-bench-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.efl-bench-ks { display: flex; gap: 14px; border-bottom: 1px solid var(--efl-bench-line); }
+.efl-bench-k { padding: 4px 0 6px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--efl-bench-mute); font: inherit; font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+.efl-bench-k:hover { color: var(--efl-bench-fg); }
+.efl-bench-k.is-on { color: var(--efl-bench-fg); border-bottom-color: var(--color-accent); }
+.efl-bench-looks { display: flex; flex-wrap: wrap; gap: 6px; }
+.efl-bench .efl-chip { color: var(--efl-bench-mute); border-color: var(--efl-bench-line); text-decoration: none; }
+.efl-bench .efl-chip:hover { color: var(--efl-bench-fg); border-color: var(--color-accent); }
+.efl-bench .efl-chip[aria-checked="true"] { color: var(--efl-bench-fg); border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+.efl-bench-grid { display: grid; grid-template-columns: minmax(10em, 15em) minmax(0, 1fr); gap: 16px; margin-top: 6px; }
+.efl-bench-kinds { display: flex; flex-direction: column; border-right: 1px solid var(--efl-bench-line); padding-right: 10px; border-radius: 2px; }
+.efl-bench-kind { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 4px 8px; border-left: 2px solid transparent; color: var(--efl-bench-mute); font-size: 13.5px; cursor: pointer; transition: color var(--dur-micro), background-color var(--dur-micro); }
+.efl-bench-kind:hover { color: var(--efl-bench-fg); }
+.efl-bench-kind.is-on { color: var(--efl-bench-fg); font-weight: 600; border-left-color: var(--color-accent); background: rgb(255 255 255 / 0.04); }
+.efl-bench-set { display: block; font-size: 11.5px; font-weight: 400; color: var(--efl-bench-mute); }
+.efl-bn { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--efl-bench-mute); }
+.efl-bench-say { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.5; min-width: 0; }
+.efl-bench-say b { color: var(--efl-bench-fg); }
+.efl-bench-do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.efl-bench .efl-word { color: var(--efl-bench-fg); text-decoration: underline; text-decoration-color: var(--efl-bench-line); text-underline-offset: 3px; }
+.efl-bench .efl-word:hover { text-decoration-color: currentColor; }
+.efl-apart { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.efl-bench .efl-ab-name { color: var(--efl-bench-fg); border-bottom-color: var(--efl-bench-line); font-weight: 400; }
+.efl-bench .efl-ab-name::placeholder { color: var(--efl-bench-mute); }
+.efl-bench button:focus-visible, .efl-bench-kinds:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .efl-bench { grid-template-columns: minmax(0, 1fr); }
+  .efl-bench-pic { width: 110px; height: 110px; }
+  .efl-bench-grid { grid-template-columns: minmax(0, 1fr); }
+  .efl-bench-kinds { border-right: 0; padding-right: 0; border-bottom: 1px solid var(--efl-bench-line); padding-bottom: 6px; }
+}
+@media (pointer: coarse) { .efl-bench-kind { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .efl-bench-kind { transition: none; } }
+
+/* Hero styles: the campaign style as tiles, then on/off chips for the
+   styles and each look's shapes, and who uses what folding open under its
+   word. A style is shown as its swatch, one frame of hero_styles.webp
+   (--i is the style's place), as the Hero stage shows it. */
+.hsw {
+  display: block; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: url(/static/img/hero_styles.webp) no-repeat; background-size: 500% 100%; background-position: calc(var(--i, 0) * 25%) 0;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.efl-sty-block { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: var(--shape-hairline, 1px solid var(--color-border)); }
+.efl-sty-tile { width: 84px; }
+.efl-warn { font-size: 12.5px; color: var(--color-warn, #d97706); max-width: 68ch; }
+.efl-shapes { display: flex; flex-direction: column; gap: 6px; }
+.efl-shape-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.efl-shape-k { flex: 0 0 6.5em; font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+.efl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.efl-who-btn { align-self: flex-start; }
+.efl-who { overflow: hidden; }
+.efl-who[hidden] { display: none; }
+.efl-who-in { position: relative; margin: 2px 0 4px; padding: 10px 12px 8px; border-radius: var(--shape-r-panel, 10px); background: var(--color-bg-secondary); border: var(--shape-edge, 1px) solid var(--color-border); }
+.efl-who-x { position: absolute; top: 4px; right: 4px; }
+.efl-who-h { margin: 0 0 6px; padding-right: 32px; font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+.efl-who-list { list-style: none; margin: 0; padding: 0; }
+.efl-who-list li { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-top: var(--shape-hairline, 1px solid var(--color-border)); font-size: 13px; }
+.efl-who-list li:first-child { border-top: 0; }
+.efl-who-list b { color: var(--color-text-primary); font-weight: 600; }
+.efl-who-list span { color: var(--color-text-muted); font-size: 12px; }
+.efl-who-list em { margin-left: auto; font-style: normal; color: var(--color-text-secondary); text-align: right; }
+.efl-who-list em.is-warn { color: var(--color-warn, #d97706); }
+@media (max-width: 640px) {
+  .efl-shape-k { flex-basis: 100%; }
+  .efl-sty-tile { width: calc(33.3% - 6px); }
+  .efl-who-list li { flex-wrap: wrap; }
+}

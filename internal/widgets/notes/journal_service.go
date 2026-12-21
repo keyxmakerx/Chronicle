@@ -39,15 +39,27 @@ type IndexRow struct {
 }
 
 // NightEntries is the game-night side of the Journal, supplied by the
-// sessions plugin. Each member's entry for a game night is an ordinary note
-// it makes for them; the Journal asks for those to be made when it opens and
-// tags each one with its night.
+// sessions plugin. A member's entry for a game night is an ordinary note the
+// member starts when they want to write one; the Journal tags each with its
+// night and offers to start tonight's.
 type NightEntries interface {
-	// EnsureEntries makes v's entries for the game nights that are due.
-	EnsureEntries(ctx context.Context, campaignID string, v permissions.Viewer) error
 	// Nights returns, for those of noteIDs that are game-night entries, the
 	// night each belongs to.
 	Nights(ctx context.Context, campaignID string, noteIDs []string) (map[string]NightTag, error)
+	// Tonight returns the night v is offered an entry for (one today, or
+	// begun a few hours ago, that v has no entry for), or nil.
+	Tonight(ctx context.Context, campaignID string, v permissions.Viewer) (*NightTonight, error)
+	// StartEntry returns the note id of v's entry for one night, making it
+	// when it is missing.
+	StartEntry(ctx context.Context, campaignID string, v permissions.Viewer, sessionID, date string) (string, error)
+}
+
+// NightTonight is the night the Journal's "Tonight" line offers an entry for.
+type NightTonight struct {
+	SessionID string `json:"sessionId"`
+	Date      string `json:"date"`
+	Name      string `json:"name"`
+	Time      string `json:"time,omitempty"`
 }
 
 // NightTag is the game night an entry belongs to.
@@ -70,6 +82,8 @@ func (s *noteService) SetNightEntries(n NightEntries) {
 // JournalIndex is the Journal's list: every visible Journal note and folder.
 type JournalIndex struct {
 	Notes []IndexRow `json:"notes"`
+	// Tonight is set when the viewer has a game night now and no entry for it.
+	Tonight *NightTonight `json:"tonight,omitempty"`
 }
 
 // SearchHit is a note whose text matched, with the matching line.
@@ -124,12 +138,6 @@ const snippetLen = 180
 // folders, each with a snippet, its outgoing links and how many notes the
 // viewer can see link to it.
 func (s *noteService) JournalIndex(ctx context.Context, campaignID string, v permissions.Viewer) (*JournalIndex, error) {
-	if s.nights != nil {
-		// The Journal still opens without them; the next load tries again.
-		if err := s.nights.EnsureEntries(ctx, campaignID, v); err != nil {
-			slog.Warn("making game-night entries failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
-		}
-	}
 	all, err := s.repo.ListVisible(ctx, campaignID, v, ListScope{})
 	if err != nil {
 		return nil, err
@@ -188,6 +196,14 @@ func (s *noteService) JournalIndex(ctx context.Context, campaignID string, v per
 		idx.Notes = append(idx.Notes, row)
 	}
 	s.tagNights(ctx, campaignID, idx.Notes)
+	if s.nights != nil {
+		// The line is a convenience: a failed read leaves it out.
+		if t, err := s.nights.Tonight(ctx, campaignID, v); err != nil {
+			slog.Warn("reading tonight's game night failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		} else {
+			idx.Tonight = t
+		}
+	}
 	return idx, nil
 }
 

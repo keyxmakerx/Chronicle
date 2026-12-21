@@ -194,3 +194,15 @@ func TestAskFirstGoesThroughOneAsk(t *testing.T) {
 		})
 	}
 }
+
+// Each ask choice names its player by id as well as by name, so two players
+// who share a display name stay apart on the GM's Foundry screen.
+func TestAskChoicesCarryThePlayersID(t *testing.T) {
+	heroes := []Hero{{ID: "h1", Name: "Orrin", OwnerUserID: "u1"}, {ID: "h2", Name: "Tyne", OwnerUserID: "u2"}}
+	members := []Member{{UserID: "u1", Name: "Sam"}, {UserID: "u2", Name: "Sam"}}
+	d := ScreenDeck{Ask: askOptions(KindEvent, "", heroes, members)}
+	got := d.AskChoices()
+	if len(got) != 2 || got[0].UserID != "u1" || got[1].UserID != "u2" {
+		t.Errorf("ask choices: %+v", got)
+	}
+}

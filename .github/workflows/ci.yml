@@ -49,7 +49,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
 
       - name: Install templ
         # Pin to the runtime version in go.mod. The generator and the
@@ -213,6 +213,11 @@ jobs:
           ./tools/test-foundry-vendored.sh
           ./tools/check-foundry-vendored.sh
 
+      - name: Sky shaders are built from their GLSL
+        # sky_shaders.js is generated from static/js/widgets/sky_shaders/*.glsl
+        # and stays committed (no JS build step; the Foundry module vendors it).
+        run: node tools/build-sky-shaders.mjs --check
+
       - name: Test
         # Includes the cross-plugin import guard (TestPluginImportGuard in
         # internal/wire/plugin_import_guard_test.go): fails on any NEW
@@ -253,7 +258,7 @@ jobs:
       - uses: actions/setup-go@v7
         if: matrix.group == 'general'
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
 
       - name: Install templ
         if: matrix.group == 'general'
@@ -322,7 +327,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
 
       - name: Install templ
         run: go install github.com/a-h/templ/cmd/templ@v0.3.1100
@@ -389,7 +394,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
 
       - name: Install templ
         run: go install github.com/a-h/templ/cmd/templ@v0.3.1100
@@ -565,7 +570,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
 
       - name: Install templ
         # govulncheck compiles every package, and Templ components exist only
@@ -636,7 +641,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
 
       - uses: actions/setup-node@v7
         with:

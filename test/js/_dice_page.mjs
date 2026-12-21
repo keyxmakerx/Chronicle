@@ -86,7 +86,7 @@ export async function playCrits(t, want) {
         { sides: 20, kind: sets[(i + 6) % sets.length], value: v(kind), crit: kind }
       ];
       if (n === (kind === 'succ' ? 0 : 1)) dice.push({ sides: 20, kind: sets[(i + 3) % sets.length], value: v(other), crit: other });
-      const res = await E.roll({ dice, succFx: kind === 'succ' ? key : 'phoenix', failFx: kind === 'fail' ? key : 'grasp', quality: { mode: 'basic' }, hold: 0 });
+      const res = await E.roll({ dice, succFx: kind === 'succ' ? key : 'seal', failFx: kind === 'fail' ? key : 'pit', quality: { mode: 'basic' }, hold: 0 });
       ran.push({ key, grand: res.grand, echoes: res.echoes.length, want: dice.length - 1 });
     }
     return ran;

@@ -103,6 +103,9 @@ type DrawPlan struct {
 	// deal and the answer that caused it are one step and two Directors cannot
 	// both answer.
 	Moment *MomentClaim
+	// AskID, when set, is the ask to draw this draw answers: it is removed in
+	// the same transaction, and a draw whose ask is gone is errAskGone.
+	AskID string
 	// Pick returns a random index below n; the service supplies crypto
 	// randomness and tests supply a fixed one.
 	Pick func(n int) int
@@ -189,6 +192,18 @@ type Repository interface {
 
 	// Draw takes p.Count copies (one by default) or none at all.
 	Draw(ctx context.Context, p DrawPlan) ([]Copy, error)
+	// PutAsk stores a Director's ask to draw, replacing the deck's open ask
+	// to the same player.
+	PutAsk(ctx context.Context, a DrawAsk) error
+	// ListAsks lists the deck's open asks, oldest first.
+	ListAsks(ctx context.Context, campaignID, deckID string) ([]DrawAsk, error)
+	// AsksForUser lists one player's open asks in the campaign, oldest first.
+	AsksForUser(ctx context.Context, campaignID, userID string) ([]DrawAsk, error)
+	// CampaignAsks lists every open ask in the campaign, oldest first.
+	CampaignAsks(ctx context.Context, campaignID string) ([]DrawAsk, error)
+	// DeleteAsk takes back the deck's open ask to one player; false when none
+	// was open.
+	DeleteAsk(ctx context.Context, campaignID, deckID, userID string) (bool, error)
 	Move(ctx context.Context, m Move) error
 	// Keep returns errLostClaim when the copy moved first, errTargetFull,
 	// errTargetCopies or errCardCopies, changing nothing, when the target
@@ -259,7 +274,7 @@ func rollback(tx *sql.Tx) { _ = tx.Rollback() }
 
 // ---- decks ----------------------------------------------------------------
 
-const deckColumns = `id, campaign_id, name, kind, holder_entity_id, next_card_id, last_card_id, settings, look, version, sort_order, created_at, updated_at`
+const deckColumns = `id, campaign_id, name, kind, holder_entity_id, description, next_card_id, last_card_id, settings, look, version, sort_order, created_at, updated_at`
 
 type scanner interface{ Scan(...any) error }
 
@@ -267,7 +282,7 @@ func scanDeck(sc scanner) (Deck, error) {
 	var d Deck
 	var holder, next, last sql.NullString
 	var settings, look string
-	if err := sc.Scan(&d.ID, &d.CampaignID, &d.Name, &d.Kind, &holder, &next, &last, &settings, &look,
+	if err := sc.Scan(&d.ID, &d.CampaignID, &d.Name, &d.Kind, &holder, &d.Description, &next, &last, &settings, &look,
 		&d.Version, &d.SortOrder, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		return Deck{}, err
 	}
@@ -425,9 +440,9 @@ func (s *sqlRepository) CreateDeckWithCards(ctx context.Context, d Deck, cards [
 	for i, c := range cards {
 		c.SortOrder = i
 		_, err = tx.ExecContext(ctx,
-			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, has_when, ask_first, effects_json, sort_order)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, c.DeckID, c.CampaignID, c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Rare,
+			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, sign, rare, copies, fate, when_json, when_open, has_when, ask_first, effects_json, sort_order)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			c.ID, c.DeckID, c.CampaignID, c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Sign, c.Rare,
 			c.Copies, c.Fate, nullString(encodeWhen(c.When)), derivedOpen(c.When), len(c.When) > 0, c.AskFirst, nullString(encodeEffects(c.Effects)), c.SortOrder)
 		if isDuplicate(err) {
 			return errCardDuplicate
@@ -454,8 +469,8 @@ func (s *sqlRepository) UpdateDeck(ctx context.Context, d Deck, expected int, pi
 	if err != nil {
 		return false, fmt.Errorf("encode look: %w", err)
 	}
-	sets := `name = ?, kind = ?, holder_entity_id = ?, settings = ?, look = ?, version = version + 1`
-	args := []any{d.Name, d.Kind, nullString(d.HolderEntityID), string(settings), string(look)}
+	sets := `name = ?, kind = ?, holder_entity_id = ?, description = ?, settings = ?, look = ?, version = version + 1`
+	args := []any{d.Name, d.Kind, nullString(d.HolderEntityID), d.Description, string(settings), string(look)}
 	// The deck's next and last card carry no foreign key, so each pick is
 	// written through a subselect that yields the id only while the card still
 	// belongs to the deck. The deck lock is taken first so the subselect runs
@@ -541,14 +556,14 @@ func (s *sqlRepository) SetPlayers(ctx context.Context, campaignID, deckID strin
 
 // ---- cards ----------------------------------------------------------------
 
-const cardColumns = `id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, ask_first, effects_json, sort_order, said_at, fits_since, created_at, updated_at`
+const cardColumns = `id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, sign, rare, copies, fate, when_json, when_open, ask_first, effects_json, sort_order, said_at, fits_since, created_at, updated_at`
 
 func scanCard(sc scanner) (Card, error) {
 	var c Card
 	var when, effects sql.NullString
 	var said, fits sql.NullTime
 	if err := sc.Scan(&c.ID, &c.DeckID, &c.CampaignID, &c.Name, &c.KindKey, &c.Words, &c.DirectorNote,
-		&c.Picture, &c.Corner, &c.Rare, &c.Copies, &c.Fate, &when, &c.WhenOpen, &c.AskFirst, &effects, &c.SortOrder,
+		&c.Picture, &c.Corner, &c.Sign, &c.Rare, &c.Copies, &c.Fate, &when, &c.WhenOpen, &c.AskFirst, &effects, &c.SortOrder,
 		&said, &fits, &c.CreatedAt, &c.UpdatedAt); err != nil {
 		return Card{}, err
 	}
@@ -614,9 +629,9 @@ func (s *sqlRepository) CreateCard(ctx context.Context, c Card) error {
 	}
 	c.SortOrder = cards
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, when_json, when_open, has_when, ask_first, effects_json, sort_order)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.DeckID, c.CampaignID, c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Rare,
+		`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, sign, rare, copies, fate, when_json, when_open, has_when, ask_first, effects_json, sort_order)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.DeckID, c.CampaignID, c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Sign, c.Rare,
 		c.Copies, c.Fate, nullString(encodeWhen(c.When)), derivedOpen(c.When), len(c.When) > 0, c.AskFirst, nullString(encodeEffects(c.Effects)), c.SortOrder)
 	if isDuplicate(err) {
 		return errDuplicate
@@ -662,9 +677,9 @@ func (s *sqlRepository) UpdateCard(ctx context.Context, c Card, resize bool) (Re
 	// columns assigned before it: an edit that changes the tests starts the card
 	// over, so a moment is raised on the next rising edge and not on a stale one.
 	when := nullString(encodeWhen(c.When))
-	sets := `name = ?, kind_key = ?, words = ?, director_note = ?, picture = ?, corner = ?, rare = ?,
+	sets := `name = ?, kind_key = ?, words = ?, director_note = ?, picture = ?, corner = ?, sign = ?, rare = ?,
 		   fate = ?, fits_since = IF(when_json <=> ?, fits_since, NULL), when_json = ?, when_open = ?, has_when = ?, ask_first = ?, effects_json = ?`
-	args := []any{c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Rare, c.Fate,
+	args := []any{c.Name, c.KindKey, c.Words, c.DirectorNote, c.Picture, c.Corner, c.Sign, c.Rare, c.Fate,
 		when, when, derivedOpen(c.When), len(c.When) > 0, c.AskFirst, nullString(encodeEffects(c.Effects))}
 	if resize {
 		var others int
@@ -897,7 +912,7 @@ func (z *ZoneCounts) add(zone string, n int) {
 
 func (s *sqlRepository) ListTable(ctx context.Context, campaignID string) ([]TableRow, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.id, d.id, d.name, d.kind, d.look, k.id, k.name, k.kind_key, k.words, k.picture, k.corner, k.rare, k.when_json, k.effects_json
+		`SELECT c.id, d.id, d.name, d.kind, d.look, k.id, k.name, k.kind_key, k.words, k.picture, k.corner, k.sign, k.rare, k.when_json, k.effects_json
 		 FROM deck_copies c
 		 JOIN decks d ON d.id = c.deck_id
 		 JOIN deck_cards k ON k.id = c.card_id
@@ -913,7 +928,7 @@ func (s *sqlRepository) ListTable(ctx context.Context, campaignID string) ([]Tab
 		var look string
 		var when, effects sql.NullString
 		if err := rows.Scan(&r.CopyID, &r.DeckID, &r.DeckName, &r.DeckKind, &look,
-			&r.Face.CardID, &r.Face.Name, &r.Face.KindKey, &r.Face.Words, &r.Face.Picture, &r.Face.Corner, &r.Face.Rare, &when, &effects); err != nil {
+			&r.Face.CardID, &r.Face.Name, &r.Face.KindKey, &r.Face.Words, &r.Face.Picture, &r.Face.Corner, &r.Face.Sign, &r.Face.Rare, &when, &effects); err != nil {
 			return nil, fmt.Errorf("scan table row: %w", err)
 		}
 		r.Face.Effects = decodeEffects(fromNull(effects))
@@ -1182,6 +1197,19 @@ func (s *sqlRepository) Draw(ctx context.Context, p DrawPlan) ([]Copy, error) {
 			return nil, err
 		}
 	}
+	if p.AskID != "" {
+		res, err := tx.ExecContext(ctx, `DELETE FROM deck_draw_asks WHERE id = ? AND deck_id = ? AND campaign_id = ?`,
+			p.AskID, p.DeckID, p.CampaignID)
+		if err != nil {
+			return nil, fmt.Errorf("answer ask: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			if err != nil {
+				return nil, fmt.Errorf("answer ask: %w", err)
+			}
+			return nil, errAskGone
+		}
+	}
 
 	if p.SpendUserID != "" {
 		var left sql.NullInt64
@@ -1420,11 +1448,11 @@ func (s *sqlRepository) Keep(ctx context.Context, k KeepPlan) error {
 	var src Card
 	var srcEffects sql.NullString
 	err = tx.QueryRowContext(ctx,
-		`SELECT k.id, k.name, k.kind_key, k.words, k.director_note, k.picture, k.corner, k.rare, k.fate, k.ask_first, k.effects_json
+		`SELECT k.id, k.name, k.kind_key, k.words, k.director_note, k.picture, k.corner, k.sign, k.rare, k.fate, k.ask_first, k.effects_json
 		 FROM deck_copies c JOIN deck_cards k ON k.id = c.card_id
 		 WHERE c.id = ? AND c.deck_id = ? AND c.campaign_id = ? FOR UPDATE`,
 		k.CopyID, k.DeckID, k.CampaignID).Scan(&src.ID, &src.Name, &src.KindKey, &src.Words, &src.DirectorNote,
-		&src.Picture, &src.Corner, &src.Rare, &src.Fate, &src.AskFirst, &srcEffects)
+		&src.Picture, &src.Corner, &src.Sign, &src.Rare, &src.Fate, &src.AskFirst, &srcEffects)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errLostClaim
 	}
@@ -1484,9 +1512,9 @@ func (s *sqlRepository) Keep(ctx context.Context, k KeepPlan) error {
 		// A bend (effects_json) carries over as stored; a sheet effect is a
 		// Homebrew rule, which the service copies once the keep has committed.
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, rare, copies, fate, ask_first, effects_json, sort_order)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-			targetID, k.TargetDeckID, k.CampaignID, src.Name, kind, src.Words, src.DirectorNote, src.Picture, src.Corner,
+			`INSERT INTO deck_cards (id, deck_id, campaign_id, name, kind_key, words, director_note, picture, corner, sign, rare, copies, fate, ask_first, effects_json, sort_order)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+			targetID, k.TargetDeckID, k.CampaignID, src.Name, kind, src.Words, src.DirectorNote, src.Picture, src.Corner, src.Sign,
 			src.Rare, src.Fate, src.AskFirst, srcEffects, cards); err != nil {
 			if isDuplicate(err) {
 				// Every writer of a deck's cards holds its lock, so this means
@@ -1568,4 +1596,65 @@ func (s *sqlRepository) ListLog(ctx context.Context, campaignID, deckID string, 
 		out = append(out, l)
 	}
 	return out, rows.Err()
+}
+
+// ---- asks to draw -----------------------------------------------------------
+
+const askColumns = `id, campaign_id, deck_id, user_id, hero_id, asked_by, created_at`
+
+func scanAsk(sc scanner) (DrawAsk, error) {
+	var a DrawAsk
+	err := sc.Scan(&a.ID, &a.CampaignID, &a.DeckID, &a.UserID, &a.HeroID, &a.AskedBy, &a.CreatedAt)
+	return a, err
+}
+
+func (s *sqlRepository) PutAsk(ctx context.Context, a DrawAsk) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO deck_draw_asks (id, campaign_id, deck_id, user_id, hero_id, asked_by)
+		 SELECT ?, campaign_id, id, ?, ?, ? FROM decks WHERE id = ? AND campaign_id = ?
+		 ON DUPLICATE KEY UPDATE id = VALUES(id), hero_id = VALUES(hero_id), asked_by = VALUES(asked_by), created_at = CURRENT_TIMESTAMP`,
+		a.ID, a.UserID, a.HeroID, a.AskedBy, a.DeckID, a.CampaignID)
+	if err != nil {
+		return fmt.Errorf("put ask: %w", err)
+	}
+	return nil
+}
+
+func (s *sqlRepository) queryAsks(ctx context.Context, where string, args ...any) ([]DrawAsk, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+askColumns+` FROM deck_draw_asks WHERE `+where+` ORDER BY created_at, id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list asks: %w", err)
+	}
+	defer rows.Close()
+	var out []DrawAsk
+	for rows.Next() {
+		a, err := scanAsk(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan ask: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (s *sqlRepository) ListAsks(ctx context.Context, campaignID, deckID string) ([]DrawAsk, error) {
+	return s.queryAsks(ctx, `campaign_id = ? AND deck_id = ?`, campaignID, deckID)
+}
+
+func (s *sqlRepository) AsksForUser(ctx context.Context, campaignID, userID string) ([]DrawAsk, error) {
+	return s.queryAsks(ctx, `campaign_id = ? AND user_id = ?`, campaignID, userID)
+}
+
+func (s *sqlRepository) CampaignAsks(ctx context.Context, campaignID string) ([]DrawAsk, error) {
+	return s.queryAsks(ctx, `campaign_id = ?`, campaignID)
+}
+
+func (s *sqlRepository) DeleteAsk(ctx context.Context, campaignID, deckID, userID string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM deck_draw_asks WHERE campaign_id = ? AND deck_id = ? AND user_id = ?`,
+		campaignID, deckID, userID)
+	if err != nil {
+		return false, fmt.Errorf("delete ask: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }

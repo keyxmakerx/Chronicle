@@ -425,3 +425,23 @@ func TestLazyHeroStart(t *testing.T) {
 		t.Errorf("asks = %+v", got)
 	}
 }
+
+func TestPickWords(t *testing.T) {
+	tests := []struct {
+		name string
+		in   any
+		want []string
+	}{
+		{"one pick", "Exorcist", []string{"Exorcist"}},
+		{"two domains", "Life, War", []string{"Life", "War"}},
+		{"empty", "  ", nil},
+		{"not text", 3, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := pickWords(tt.in); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("pickWords(%v) = %v, want %v", tt.in, got, tt.want)
+			}
+		})
+	}
+}

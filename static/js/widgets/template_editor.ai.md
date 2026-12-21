@@ -194,4 +194,4 @@ preset replaces the canvas after a confirm and still needs a save.
 ## Known limitations
 
 Container nesting is limited to one level (no containers inside containers).
-Tab labels and preset names use `prompt()` dialogs rather than a modal.
+Tab labels and preset names ask at the button with `Chronicle.askName`.

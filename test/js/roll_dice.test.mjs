@@ -18,15 +18,15 @@ vm.runInContext(readFileSync(file, 'utf8'), sandbox);
 const R = sandbox.Chronicle.rollDice;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-const camp = { set: 'neon', colour: 'blue', succ: 'storm', fail: 'grasp', quality: 'hd' };
-const mine = { set: 'oak', colour: 'walnut', succ: 'dawn', fail: 'frost', quality: 'hd' };
-const clockwork = { set: 'clockwork', colour: 'brass', critSucc: 'phoenix', critFail: 'abyss', own: true };
+const camp = { set: 'neon', colour: 'blue', succ: 'godlight', fail: 'pit', quality: 'hd' };
+const mine = { set: 'oak', colour: 'walnut', succ: 'dragoneye', fail: 'rift', quality: 'hd' };
+const clockwork = { set: 'clockwork', colour: 'brass', critSucc: 'seal', critFail: 'rot', own: true };
 
 test('an incoming roll wears the dice it carries', () => {
   const cases = [
-    { name: 'someone else\'s pick', roll: { rollerId: 'u2', rollerDice: clockwork }, want: { set: 'clockwork', colour: 'brass', succ: 'phoenix', fail: 'abyss', quality: 'hd' } },
-    { name: 'someone on the campaign\'s dice', roll: { rollerId: 'u2', rollerDice: { set: 'neon', colour: 'blue', critSucc: 'storm', critFail: 'grasp' } }, want: camp },
-    { name: 'my own roll, as the server settled it', roll: { mine: true, rollerDice: clockwork }, want: { set: 'clockwork', colour: 'brass', succ: 'phoenix', fail: 'abyss', quality: 'hd' } },
+    { name: 'someone else\'s pick', roll: { rollerId: 'u2', rollerDice: clockwork }, want: { set: 'clockwork', colour: 'brass', succ: 'seal', fail: 'rot', quality: 'hd' } },
+    { name: 'someone on the campaign\'s dice', roll: { rollerId: 'u2', rollerDice: { set: 'neon', colour: 'blue', critSucc: 'godlight', critFail: 'pit' } }, want: camp },
+    { name: 'my own roll, as the server settled it', roll: { mine: true, rollerDice: clockwork }, want: { set: 'clockwork', colour: 'brass', succ: 'seal', fail: 'rot', quality: 'hd' } },
     { name: 'a campaign on the engine defaults', roll: { rollerDice: { set: '', colour: '', critSucc: '', critFail: '' } }, want: { set: '', colour: '', succ: '', fail: '', quality: 'hd' } },
     { name: 'an older roll that carries none', roll: { rollerId: 'u2' }, want: camp },
     { name: 'my older roll, or a test throw', roll: { mine: true }, want: mine },

@@ -107,6 +107,7 @@ func TestAIHexMapAdapter_PaintCellsKeepsPartialUpdateSemantics(t *testing.T) {
 		{Col: 3, Row: 4, Road: &five, River: &zero},
 		{Col: 5, Row: 6, Place: true, Name: "Inn", Notes: "warm"},
 		{Col: 7, Row: 8, Place: true, Name: "Hut"},
+		{Col: 9, Row: 9, Terrain: "forest", Piece: &five},
 	}
 	a := records.Actor{UserID: "u1", Role: 3}
 	if err := (aiHexMapAdapter{hexes: hs}).PaintCells(context.Background(), "camp", "m", a, cells); err != nil {
@@ -116,7 +117,7 @@ func TestAIHexMapAdapter_PaintCellsKeepsPartialUpdateSemantics(t *testing.T) {
 		t.Errorf("actor = %+v", hs.actor)
 	}
 	e := hs.entries
-	if len(e) != 4 {
+	if len(e) != 5 {
 		t.Fatalf("entries = %d", len(e))
 	}
 	// Absent fields must stay absent: an echo of untouched fields would clear them.
@@ -137,6 +138,9 @@ func TestAIHexMapAdapter_PaintCellsKeepsPartialUpdateSemantics(t *testing.T) {
 	}
 	if e[3].Notes.Present() {
 		t.Errorf("a place without notes must leave the stored notes alone: %+v", e[3].Notes)
+	}
+	if v, _ := e[4].Piece.Get(); !e[4].Piece.Present() || e[4].Piece.IsNull() || v != 5 {
+		t.Errorf("a tile named with the land must be written: %+v", e[4].Piece)
 	}
 }
 

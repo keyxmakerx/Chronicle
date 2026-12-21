@@ -194,3 +194,30 @@ func TestSetMoonPhase(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeSunLookStyle(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{in: "", want: ""},
+		{in: " Black ", want: SunStyleBlack},
+		{in: "rimmed", want: SunStyleRimmed},
+		{in: "ringed", want: SunStyleRinged},
+		{in: "plain", want: SunStylePlain},
+		{in: "square", wantErr: true},
+	}
+	for _, c := range cases {
+		got, err := normalizeSunLook(SunLook{Kind: SunKindYellow, Style: c.in})
+		if c.wantErr {
+			if err == nil {
+				t.Errorf("style %q: want an error", c.in)
+			}
+			continue
+		}
+		if err != nil || got.Style != c.want {
+			t.Errorf("style %q: got %q, %v; want %q", c.in, got.Style, err, c.want)
+		}
+	}
+}

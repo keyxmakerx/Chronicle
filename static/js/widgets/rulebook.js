@@ -208,6 +208,7 @@
       screen: SLUG_RE.test(str(json.screen)) ? str(json.screen) : '',
       isDirector: json.isDirector === true,
       canEdit: json.canEdit === true,
+      library: json.library === true,
       terms: terms,
       parts: json.parts.filter(isObj).map(function (part) {
         return {
@@ -319,6 +320,14 @@
     this.finishNow = null;
     this.refocus = false;
     this.ixCache = {};
+    // 'book', or 'library' where the rules library replaces the two pages.
+    this.mode = 'book';
+    this.lib = null;
+    this.libSel = { kind: '', slug: '' };
+    this.libUsed = '';
+    this.libAll = false;
+    this.libSeq = 0;
+    this.libDetails = {};
     this.pendingEntry = '';
     this.searchSeq = 0;
     this.searchTimer = 0;
@@ -373,6 +382,10 @@
     if (window.Chronicle && Chronicle.hovercard) {
       this.unbindCard = Chronicle.hovercard.bind(this.el, '.rb-term', function (t) { return self.termCard(t); }, { pinOnClick: true });
     }
+    // Lists of sections show what a section holds before the reader turns to it.
+    if (window.Chronicle && Chronicle.hovercard) {
+      this.unbindGlance = Chronicle.hovercard.bind(this.el, '[data-glance]', function (t) { return self.glanceCard(t); }, { glance: true });
+    }
     // The peek card lives outside the book; its own controls answer here.
     this.on(document, 'click', function (e) { self.onCardClick(e); }, true);
     this.on(document, 'keydown', function (e) {
@@ -401,6 +414,7 @@
     });
     this.handlers = [];
     if (this.unbindCard) { this.unbindCard(); this.unbindCard = null; }
+    if (this.unbindGlance) { this.unbindGlance(); this.unbindGlance = null; }
     if (this.unbindPreview) { this.unbindPreview(); this.unbindPreview = null; }
     if (this.ro) { this.ro.disconnect(); this.ro = null; }
     this.timers.forEach(function (t) { clearInterval(t); clearTimeout(t); });
@@ -412,7 +426,7 @@
     this.unloadFonts();
     this.destroyNested(this.el);
     this.el.innerHTML = '';
-    this.el.classList.remove('rb', 'rb-inline', 'rb-closed', 'rb-torn');
+    this.el.classList.remove('rb', 'rb-inline', 'rb-closed', 'rb-torn', 'rb-lib');
     this.el.removeAttribute('aria-busy');
   };
 
@@ -481,7 +495,8 @@
     this.unloadFonts();
     this.loadFonts();
     this.frontShut = false;
-    this.el.classList.remove('rb-closed', 'rb-unveil');
+    this.mode = 'book';
+    this.el.classList.remove('rb-closed', 'rb-unveil', 'rb-lib');
     clearTimeout(this.frontTimer);
     this.el.innerHTML = this.frameHTML();
     this.el.setAttribute('aria-busy', 'false');
@@ -522,6 +537,7 @@
     } else if (this.screenAtStart) {
       this.openScreen();
     }
+    if (this.libHash) this.libGo(this.libHash.kind, this.libHash.slug);
   };
 
   // --- The book's own fonts and cover -------------------------------------
@@ -633,7 +649,10 @@
     var d = this.data, hash = '';
     try { hash = decodeURIComponent(String(window.location.hash || '').slice(1)); } catch (e) { hash = ''; }
     var key = SLUG_RE.test(hash) ? this.chapterKey(hash) : '';
-    this.deepLink = !!key;
+    // A library address (see libraryHash) opens the Library on that rule; it is a link the
+    // reader followed, so the book does not start shut on its cover.
+    this.libHash = d.library ? libraryHash(hash) : null;
+    this.deepLink = !!key || !!this.libHash;
     // A reload or a return to the book keeps the exact page the address was
     // last written for, when it is still in the chapter the address names.
     var st = window.history.state;
@@ -647,6 +666,15 @@
     else if (!key && d.start) key = this.chapterKey(d.start);
     return key || saved;
   };
+
+  // libraryHash is the rule a #library__<kind>__<rule> address names (the form
+  // the editor's rule links use; it is a valid CSS id, which htmx needs for a
+  // boosted visit), or #library/<kind>/<rule>, or null.
+  function libraryHash(hash) {
+    var m = /^library__(.+?)__(.+)$/.exec(hash || '') || /^library\/([^/]+)\/([^/]+)$/.exec(hash || '');
+    var kind = m ? slugKey(m[1]) : '', slug = m && m[2].length <= 128 ? m[2] : '';
+    return kind && slug ? { kind: kind, slug: slug } : null;
+  }
 
   // chapterKey is the item key prefix ("part.chapter") of a chapter id, which
   // rebuild resolves to the chapter's opener or its first shown page.
@@ -775,6 +803,8 @@
     if (!key) {
       var hash = '';
       try { hash = decodeURIComponent(String(window.location.hash || '').slice(1)); } catch (err) { hash = ''; }
+      var rule = this.data.library ? libraryHash(hash) : null;
+      if (rule) { e.stopImmediatePropagation(); this.libGo(rule.kind, rule.slug); return; }
       key = SLUG_RE.test(hash) ? this.chapterKey(hash) : '';
     }
     var idx = this.itemIndexOf(key), sp = idx < 0 ? -1 : this.spreadOf(idx);
@@ -869,6 +899,12 @@
     var edit = d.canEdit && this.url
       ? '<button type="button" class="rb-btn" data-act="edit" data-href="' + esc(this.url.replace(/[?#].*$/, '').replace(/\/+$/, '') + '/edit') + '">Edit</button>'
       : '';
+    // The rules library is the same rules read by kind instead of by page.
+    var mode = d.library && !this.inline && this.url
+      ? '<div class="rb-seg rb-mode" role="group" aria-label="Book or rules library">' +
+        '<button type="button" data-act="mode" data-mode="book" aria-pressed="true">Book</button>' +
+        '<button type="button" data-act="mode" data-mode="library" aria-pressed="false">Library</button></div>'
+      : '';
     // What the campaign wrote, rewrote and left out of its rules is read
     // from the rulebook, by players and Directors alike.
     var own = this.beforeUrl && this.campaignName && !this.inline
@@ -888,7 +924,7 @@
       // A bold book has the ribbon and turnbar; contents, tabs and "where" would repeat them.
       (turnbar ? '' : '<button type="button" class="rb-btn" data-act="toc" aria-expanded="false" aria-label="Open the contents"><span aria-hidden="true">☰</span> Contents</button>') +
       '<span class="rb-where"' + (turnbar ? ' hidden' : '') + '></span><span class="rb-sp"></span>' +
-      (this.inline ? '' : '<div class="rb-search" role="search"><span class="rb-search-ic" aria-hidden="true">⌕</span>' +
+      mode + (this.inline ? '' : '<div class="rb-search" role="search"><span class="rb-search-ic" aria-hidden="true">⌕</span>' +
       '<input type="search" class="rb-search-in" data-search placeholder="Search the book" aria-label="Search the book" autocomplete="off" spellcheck="false"' +
       ' aria-controls="' + this.domId('results') + '" aria-expanded="false"><kbd aria-hidden="true">/</kbd>' +
       '<div class="rb-results" id="' + this.domId('results') + '" role="region" aria-label="Search results" hidden></div></div>') +
@@ -950,17 +986,20 @@
   };
 
   Rulebook.prototype.syncTurnbar = function () {
+    this.syncMode();
     if (!this.turnEl) return;
     var q = this.turnEl.querySelector.bind(this.turnEl), shut = this.frontShut;
     var sp = this.spreads[this.at], last = this.spreads.length - 1, where = '';
     if (shut) where = 'The cover';
+    else if (this.mode === 'library') where = this.libWhere();
     else if (sp) {
       where = sp.items.map(function (it) { return it.kind === 'page' && it.p.title ? it.p.title : it.ch.title; })
         .filter(function (t, i, all) { return all.indexOf(t) === i; }).join(' \u00B7 ');
     }
     q('.rb-turn-where').textContent = where;
-    q('[data-act="prev"]').disabled = shut || this.at <= 0;
-    q('[data-act="next"]').disabled = !shut && this.at >= last;
+    var lib = this.mode === 'library';
+    q('[data-act="prev"]').disabled = shut || lib || this.at <= 0;
+    q('[data-act="next"]').disabled = lib || (!shut && this.at >= last);
     var close = q('[data-act="shut"]');
     if (close) close.disabled = shut;
   };
@@ -1223,6 +1262,7 @@
   };
 
   Rulebook.prototype.paint = function (mount) {
+    if (this.mode === 'library') { this.paintLibrary(); return; }
     var sp = this.spreads[this.at], two = !this.narrow;
     this.bookEl.classList.toggle('is-wide', !!(sp && sp.wide));
     this.bookEl.classList.toggle('is-narrow', !two);
@@ -1280,7 +1320,7 @@
         (ch.intro ? '<p class="rb-lede">' + esc(ch.intro) + '</p>' : '');
       if (item.pages.length) {
         h += '<ul class="rb-toc">' + item.pages.map(function (p) {
-          return '<li><button type="button" data-go="' + p.n + '"><span>' + esc(p.p.title) +
+          return '<li><button type="button" data-go="' + p.n + '" data-glance="go:' + p.n + '"><span>' + esc(p.p.title) +
             (p.p.director ? ' ' + '<span class="rb-dir">' + gmTerm() + '</span>' : '') + '</span><span class="rb-pn">' + (p.n + 1) + '</span></button></li>';
         }).join('') + '</ul>';
       }
@@ -1417,7 +1457,7 @@
         var n = self.firstItemOf(ch.id), screen = ch.id === self.data.screen && self.screenPages.length > 0;
         if (laidOut ? n < 0 && !screen : self.view !== 'director' && (ch.director || part.director)) return;
         seen[ch.id] = true;
-        rows.push('<li><button type="button" data-chapter="' + esc(ch.id) + '"' + hueStyle(n >= 0 ? self.items[n].hue : '') + '><span class="rb-pn">' + (rows.length + 1) + '</span><span>' + esc(ch.title) +
+        rows.push('<li><button type="button" data-chapter="' + esc(ch.id) + '" data-glance="ch:' + esc(ch.id) + '"' + hueStyle(n >= 0 ? self.items[n].hue : '') + '><span class="rb-pn">' + (rows.length + 1) + '</span><span>' + esc(ch.title) +
           (ch.director ? ' ' + self.dirTag() : '') + '</span><span class="rb-cpg">' + (screen ? 'Screen' : laidOut ? 'p. ' + (n + 1) : '') + '</span></button></li>');
       });
     });
@@ -2093,6 +2133,7 @@
   Rulebook.prototype.runSearch = function (raw) {
     var self = this, q = str(raw).trim().toLowerCase(), seq = ++this.searchSeq;
     if (q.length < 2) { this.closeResults(); return; }
+    if (this.mode === 'library') { this.libSearch(q, seq); return; }
     var pages = this.findPages(q);
     this.showResults(q, pages, null);
     if (!this.items.some(function (it) { return it.ch.generated; })) { this.showResults(q, pages, []); return; }
@@ -2170,6 +2211,12 @@
   };
 
   Rulebook.prototype.pickResult = function (btn) {
+    var rule = btn.getAttribute('data-lib-pick');
+    if (rule) {
+      this.closeResults();
+      this.libGo(rule.slice(0, rule.indexOf('/')), rule.slice(rule.indexOf('/') + 1), true);
+      return;
+    }
     if (btn.getAttribute('data-hit') === 'screen') { this.closeResults(); this.openScreen(); return; }
     this.closeResults();
     this.openAt(+btn.getAttribute('data-hit'), btn.getAttribute('data-entry') || '');
@@ -2193,6 +2240,423 @@
     } else {
       this.goItem(n);
     }
+  };
+
+  // --- The rules library -----------------------------------------------------
+  // The same rules the book prints, listed by kind. Every entry is one rule;
+  // the book's pages, cards and hover words all show that same text, and the
+  // library says which data entries use it. The server answers per reader, so
+  // what a player may not read never arrives here.
+
+  var LIB_SHORT = 5;
+  var GLANCE_CHARS = 200;
+
+  function slugKey(v) { return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(v)) ? str(v) : ''; }
+  function placesWord(n) { return n === 1 ? 'in 1 place' : 'in ' + n + ' places'; }
+  // "condition" reads "Condition"; the server's own kind label is the plural.
+  function kindWord(slug) {
+    var w = str(slug).replace(/_/g, ' ');
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
+
+  Rulebook.prototype.libURL = function (tail) {
+    var base = this.url.replace(/[?#].*$/, '').replace(/\/+$/, '');
+    return base + '/library' + (tail || '') + this.viewParam('?');
+  };
+
+  // Pages of the book show the library's switch only while it can be read.
+  Rulebook.prototype.syncMode = function () {
+    var self = this;
+    [].forEach.call(this.el.querySelectorAll('[data-act="mode"]'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-mode') === self.mode ? 'true' : 'false');
+      b.disabled = self.frontShut;
+    });
+  };
+
+  Rulebook.prototype.setMode = function (mode) {
+    if (!this.data || !this.data.library || (mode !== 'book' && mode !== 'library') || mode === this.mode || this.frontShut) return;
+    if (this.finishNow) this.finishNow();
+    this.closeResults();
+    this.hideCard();
+    this.closeDrawer(false);
+    this.closeScreen(false);
+    this.bmSet(false, false);
+    this.mode = mode;
+    this.el.classList.toggle('rb-lib', mode === 'library');
+    if (this.searchEl) {
+      var find = mode === 'library';
+      this.searchEl.value = '';
+      this.searchEl.placeholder = find ? 'Find a rule' : 'Search the book';
+      this.searchEl.setAttribute('aria-label', find ? 'Find a rule' : 'Search the book');
+    }
+    this.syncMode();
+    this.paint(true);
+    if (mode === 'book') this.syncChrome();
+    else {
+      this.syncTurnbar();
+      this.curlPrev.hidden = true;
+      this.curlNext.hidden = true;
+      this.whereEl.innerHTML = '<b>Library</b>';
+    }
+  };
+
+  Rulebook.prototype.libWhere = function () {
+    var k = this.libKindNow(), e = this.libEntryNow();
+    return ['Library', k ? k.label : '', e ? e.name : ''].filter(Boolean).join(' \u00B7 ');
+  };
+
+  // The kinds for the reader's current view, fetched once per view.
+  Rulebook.prototype.libLoad = function () {
+    var self = this, url = this.libURL('');
+    if (this.lib && this.lib.url === url) return this.lib.ready;
+    var lib = this.lib = { url: url, status: 'loading', kinds: [] };
+    lib.ready = Chronicle.apiFetch(url).then(function (res) {
+      if (!res.ok) throw new Error('http');
+      return res.json();
+    }).then(function (json) {
+      lib.kinds = arr(json && json.kinds).filter(isObj).map(function (k) {
+        return {
+          slug: slugKey(k.slug), label: str(k.label),
+          entries: arr(k.entries).filter(isObj).map(function (e) {
+            return { slug: str(e.slug), name: str(e.name), summary: str(e.summary), count: intOr(e.count, 0, 1000000, 0) };
+          }).filter(function (e) { return e.slug && e.name; })
+        };
+      }).filter(function (k) { return k.slug && k.entries.length; });
+      lib.status = 'ready';
+      // A newer load may have replaced this one; its selection is its own.
+      if (self.lib === lib) self.libFixSel();
+    }).catch(function () {
+      lib.status = 'error';
+    }).then(function () {
+      if (!self.dead && self.mode === 'library' && self.lib === lib) self.paintLibrary();
+    });
+    return lib.ready;
+  };
+
+  // The selection stays where the reader left it while it still exists, and
+  // otherwise falls to the first kind's first rule.
+  Rulebook.prototype.libFixSel = function () {
+    // Before the list arrives the choice is only a request; keep it.
+    if (!this.lib || this.lib.status !== 'ready') return;
+    var kinds = this.lib.kinds, sel = this.libSel;
+    var k = kinds.filter(function (x) { return x.slug === sel.kind; })[0] || kinds[0];
+    if (!k) { this.libSel = { kind: '', slug: '' }; return; }
+    var e = k.entries.filter(function (x) { return x.slug === sel.slug; })[0] || k.entries[0];
+    this.libSel = { kind: k.slug, slug: e.slug };
+  };
+
+  Rulebook.prototype.libKindNow = function () {
+    var sel = this.libSel;
+    return this.lib ? this.lib.kinds.filter(function (k) { return k.slug === sel.kind; })[0] || null : null;
+  };
+
+  Rulebook.prototype.libEntryNow = function () {
+    var k = this.libKindNow(), sel = this.libSel;
+    return k ? k.entries.filter(function (e) { return e.slug === sel.slug; })[0] || null : null;
+  };
+
+  // One rule in full, with what uses it; one fetch per rule and view.
+  Rulebook.prototype.libDetail = function (cat, slug) {
+    var url = this.libURL('/' + encodeURIComponent(cat) + '/' + encodeURIComponent(slug));
+    var cache = this.libDetails;
+    if (!cache[url]) {
+      cache[url] = Chronicle.apiFetch(url).then(function (res) {
+        if (!res.ok) throw new Error('http');
+        return res.json();
+      }).then(function (j) {
+        var e = isObj(j) && isObj(j.entry) ? j.entry : null;
+        if (!e) throw new Error('shape');
+        var book = isObj(j.book) && SLUG_RE.test(str(j.book.chapter)) ? j.book : null;
+        return {
+          name: str(e.name), kind: str(e.kind), summary: str(e.summary), text: str(e.text),
+          book: book ? { chapter: str(book.chapter), title: str(book.chapterTitle), page: intOr(book.page, 0, 100000, 0) } : null,
+          groups: arr(j.usedBy).filter(isObj).map(function (g) {
+            return {
+              cat: slugKey(g.category), label: str(g.label) || str(g.category), count: intOr(g.count, 0, 1000000, 0), more: g.more === true,
+              items: arr(g.items).filter(isObj).map(function (i) {
+                // Only an address inside the campaign is a link.
+                var u = str(i.url);
+                return { name: str(i.name), meta: str(i.meta), url: /^\/campaigns\/[^\s"'<>]*$/.test(u) ? u : '' };
+              })
+            };
+          }).filter(function (g) { return g.cat && g.items.length; })
+        };
+      });
+      cache[url].catch(function () { delete cache[url]; });
+    }
+    return cache[url];
+  };
+
+  Rulebook.prototype.libPageHTML = function (side, head, inner, label) {
+    return '<div class="rb-fhd" aria-hidden="true"><span>Library</span><span' + (side === 'r' ? ' data-lib-hd' : '') + '>' + esc(head) + '</span></div>' +
+      '<div class="rb-scroll" tabindex="0" role="region" aria-label="' + esc(label) + '">' + inner + '</div><div class="rb-foot"></div>';
+  };
+
+  Rulebook.prototype.libLeftHTML = function () {
+    var lib = this.lib;
+    if (!lib || lib.status === 'loading') {
+      return '<p class="rb-kicker">The rules library</p><h1>Library</h1><p class="rb-ix-wait" role="status">Opening the library\u2026</p>';
+    }
+    if (lib.status === 'error') {
+      return '<p class="rb-kicker">The rules library</p><h1>Library</h1><p class="rb-ix-wait" role="alert">The library could not be opened.</p>' +
+        '<button type="button" class="rb-btn rb-btn-primary" data-act="lib-retry">Retry</button>';
+    }
+    var k = this.libKindNow();
+    if (!k) {
+      return '<p class="rb-kicker">The rules library</p><h1>Library</h1><p class="rb-lede">This book has no rules to list yet.</p>';
+    }
+    var sel = this.libSel;
+    return '<p class="rb-kicker">The rules library</p><h1>' + esc(k.label) + '</h1>' +
+      '<p class="rb-lede">Every rule in the game, one entry each. The book and every page that names a rule show this same text.</p>' +
+      '<div class="rb-lib-kinds" role="group" aria-label="Kinds of rule">' + lib.kinds.map(function (x) {
+        return '<button type="button" data-lib-kind="' + esc(x.slug) + '" aria-pressed="' + (x.slug === k.slug) + '">' + esc(x.label) +
+          '<b>' + x.entries.length + '</b></button>';
+      }).join('') + '</div>' +
+      '<ul class="rb-lib-list" aria-label="' + esc(k.label) + '">' + k.entries.map(function (e) {
+        return '<li><button type="button" class="rb-lib-row" data-lib-entry="' + esc(e.slug) + '" data-glance="lib:' + esc(k.slug + '/' + e.slug) + '"' +
+          (e.slug === sel.slug ? ' aria-current="true"' : '') + '><span>' + esc(e.name) + '</span>' +
+          (e.count ? '<small>' + placesWord(e.count) + '</small>' : '') + '</button></li>';
+      }).join('') + '</ul>';
+  };
+
+  // The right page for the chosen rule: waiting, failed or complete.
+  Rulebook.prototype.libRightHTML = function (d, state) {
+    var k = this.libKindNow(), e = this.libEntryNow();
+    if (!k || !e) return '';
+    var h = '<button type="button" class="rb-lib-up" data-lib-up>\u2039 ' + esc(k.label) + '</button>' +
+      '<p class="rb-kicker">' + esc(kindWord(k.slug)) + '</p><h2>' + esc(e.name) + '</h2>';
+    if (state === 'loading') return h + '<p class="rb-ix-wait" role="status">Opening the rule\u2026</p>';
+    if (state === 'error' || !d) {
+      return h + (e.summary ? '<div class="rb-prose"><p>' + esc(e.summary) + '</p></div>' : '') +
+        '<p class="rb-ix-wait" role="alert">The rest of this rule could not be loaded. Choose it again to try again.</p>';
+    }
+    var self = this, meta = '';
+    var place = d.book ? this.itemFor(d.book.chapter, d.book.page) : null;
+    if (place) {
+      meta += '<button type="button" data-lib-book="' + place.n + '">In the book: ' + esc(d.book.title || place.ch.title) + ', p. ' + (place.n + 1) + '</button>';
+    }
+    if (this.data.systemName) meta += '<span>' + esc(this.data.systemName) + ' rules</span>';
+    h += (meta ? '<div class="rb-lib-meta">' + meta + '</div>' : '');
+    h += d.text ? '<div class="rb-prose">' + rich(d.text, this.data.terms) + '</div>' : (d.summary ? '<div class="rb-prose"><p>' + esc(d.summary) + '</p></div>' : '');
+    if (d.groups.length) {
+      var g = d.groups.filter(function (x) { return x.cat === self.libUsed; })[0] || d.groups[0];
+      var shown = this.libAll ? g.items : g.items.slice(0, LIB_SHORT);
+      h += '<section class="rb-lib-used" aria-label="Used by"><h3>Used by</h3>' +
+        '<div class="rb-lib-utabs" role="group" aria-label="Used by, by kind">' + d.groups.map(function (x) {
+          return '<button type="button" data-lib-used="' + esc(x.cat) + '" aria-pressed="' + (x === g) + '">' + esc(x.label) + '<b>' + x.count + '</b></button>';
+        }).join('') + '</div><ul class="rb-lib-uses">' + shown.map(function (i) {
+          return '<li>' + (i.url ? '<a href="' + esc(i.url) + '">' + esc(i.name) + '</a>' : '<span>' + esc(i.name) + '</span>') +
+            (i.meta ? '<small>' + esc(i.meta) + '</small>' : '') + '</li>';
+        }).join('') + '</ul>' +
+        (g.items.length > LIB_SHORT ? '<button type="button" class="rb-lib-more" data-lib-all aria-expanded="' + this.libAll + '">' +
+          (this.libAll ? 'Show fewer' : 'Show all ' + g.count) + '</button>' : '') +
+        (g.more && (this.libAll || g.items.length <= LIB_SHORT) ? '<p class="rb-lib-moreland">and more</p>' : '') + '</section>';
+    }
+    return h;
+  };
+
+  // Both pages, drawn from the current state. On one page the two stack.
+  Rulebook.prototype.paintLibrary = function () {
+    var url = this.libURL('');
+    this.destroyNested(this.pl);
+    this.destroyNested(this.pr);
+    this.bookEl.classList.remove('is-wide');
+    this.bookEl.classList.toggle('is-narrow', this.narrow);
+    this.pl.classList.remove('wide', 'blank');
+    this.pr.classList.remove('gone', 'blank');
+    if (!this.lib || this.lib.url !== url) this.libLoad();
+    if (this.lib && this.lib.status === 'ready') this.libFixSel();
+    var left = this.libLeftHTML(), k = this.libKindNow(), e = this.libEntryNow();
+    var head = e ? e.name : (k ? k.label : '');
+    var right = '<div class="rb-lib-right" data-lib-right>' + (e ? this.libRightHTML(null, 'loading') : '') + '</div>';
+    if (this.narrow) {
+      this.pl.innerHTML = '';
+      this.pr.innerHTML = this.libPageHTML('r', head, '<div class="rb-lib-left">' + left + '</div>' + right, 'The rules library');
+    } else {
+      this.pl.innerHTML = this.libPageHTML('l', k ? k.label : '', '<div class="rb-lib-left">' + left + '</div>', 'The rules library: ' + (k ? k.label : ''));
+      this.pr.innerHTML = this.libPageHTML('r', head, right, e ? 'Rule: ' + e.name : 'Rule');
+    }
+    this.curlPrev.hidden = true;
+    this.curlNext.hidden = true;
+    this.syncTurnbar();
+    this.libPaintRight();
+  };
+
+  // Fills the right page for the chosen rule once it has arrived.
+  Rulebook.prototype.libPaintRight = function () {
+    var self = this, k = this.libKindNow(), e = this.libEntryNow(), seq = ++this.libSeq;
+    var box = this.el.querySelector('[data-lib-right]');
+    if (!box || !k || !e || !this.lib || this.lib.status !== 'ready') return;
+    var hd = this.el.querySelector('[data-lib-hd]');
+    if (hd) hd.textContent = e.name;
+    this.syncTurnbar();
+    var paint = function (d, state) {
+      if (self.dead || seq !== self.libSeq || self.mode !== 'library') return;
+      box.innerHTML = self.libRightHTML(d, state);
+    };
+    this.libDetail(k.slug, e.slug).then(function (d) { paint(d, 'ready'); }, function () { paint(null, 'error'); });
+  };
+
+  // Chooses a rule (and its kind), scrolling it into view in the list.
+  Rulebook.prototype.libGo = function (kind, slug, focus) {
+    if (this.mode !== 'library') this.setMode('library');
+    this.libSel = { kind: kind, slug: slug };
+    this.libUsed = '';
+    this.libAll = false;
+    this.libFixSel();
+    this.paintLibrary();
+    var row = this.el.querySelector('.rb-lib-row[aria-current="true"]');
+    if (row) {
+      row.scrollIntoView({ block: 'nearest' });
+      if (focus) row.focus({ preventScroll: true });
+    }
+  };
+
+  Rulebook.prototype.onLibraryClick = function (t) {
+    var x, self = this;
+    if (t.closest('[data-act="lib-retry"]')) { this.lib = null; this.paintLibrary(); return true; }
+    if ((x = t.closest('[data-lib-kind]'))) {
+      var kind = x.getAttribute('data-lib-kind');
+      if (kind !== this.libSel.kind) {
+        this.libSel = { kind: kind, slug: '' };
+        this.libUsed = '';
+        this.libAll = false;
+        this.paintLibrary();
+      }
+      var again = this.el.querySelector('[data-lib-kind="' + kind + '"]');
+      if (again) again.focus({ preventScroll: true });
+      return true;
+    }
+    if ((x = t.closest('[data-lib-entry]'))) {
+      var slug = x.getAttribute('data-lib-entry'), box = this.el.querySelector('[data-lib-right]');
+      // The same rule again retries it when it failed to load.
+      var failed = box && box.querySelector('.rb-ix-wait[role="alert"]');
+      if (slug !== this.libSel.slug || failed) {
+        this.libSel.slug = slug;
+        this.libUsed = '';
+        this.libAll = false;
+        [].forEach.call(this.el.querySelectorAll('.rb-lib-row'), function (r) {
+          if (r === x) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current');
+        });
+        if (box) box.innerHTML = this.libRightHTML(null, 'loading');
+        this.libPaintRight();
+      }
+      // On one page the rule follows the list; bring it into view.
+      if (this.narrow && box) box.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+      return true;
+    }
+    if (t.closest('[data-lib-up]')) {
+      var top = this.el.querySelector('.rb-lib-left');
+      if (top) top.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+      return true;
+    }
+    if ((x = t.closest('[data-lib-used]'))) {
+      this.libUsed = x.getAttribute('data-lib-used');
+      this.libAll = false;
+      this.libRepaintUsed(function (el) { return el.querySelector('[data-lib-used="' + self.libUsed + '"]'); });
+      return true;
+    }
+    if (t.closest('[data-lib-all]')) {
+      this.libAll = !this.libAll;
+      this.libRepaintUsed(function (el) { return el.querySelector('[data-lib-all]'); });
+      return true;
+    }
+    if ((x = t.closest('[data-lib-book]'))) {
+      this.goItem(+x.getAttribute('data-lib-book'));
+      return true;
+    }
+    return false;
+  };
+
+  // Redraws the right page from the rule already fetched and keeps focus on
+  // the control just used.
+  Rulebook.prototype.libRepaintUsed = function (find) {
+    var self = this, k = this.libKindNow(), e = this.libEntryNow(), box = this.el.querySelector('[data-lib-right]');
+    if (!k || !e || !box) return;
+    this.libDetail(k.slug, e.slug).then(function (d) {
+      if (self.dead || self.mode !== 'library') return;
+      box.innerHTML = self.libRightHTML(d, 'ready');
+      var again = find(box);
+      if (again) again.focus({ preventScroll: true });
+    });
+  };
+
+  // Up and down move through the rules in the list.
+  Rulebook.prototype.libKey = function (e, t) {
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || !t || !t.closest || !t.closest('.rb-lib-row')) return false;
+    var rows = [].slice.call(this.el.querySelectorAll('.rb-lib-row')), i = rows.indexOf(t);
+    var next = rows[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, rows.length - 1)];
+    if (next) { e.preventDefault(); next.focus(); }
+    return true;
+  };
+
+  // The search box finds a rule by name, in any kind.
+  Rulebook.prototype.libSearch = function (q, seq) {
+    var self = this;
+    this.libLoad().then(function () {
+      if (self.dead || seq !== self.searchSeq || self.mode !== 'library' || !self.lib || self.lib.status !== 'ready') return;
+      var hits = [];
+      self.lib.kinds.forEach(function (k) {
+        k.entries.forEach(function (e) {
+          var at = e.name.toLowerCase().indexOf(q);
+          if (at >= 0) hits.push({ k: k, e: e, rank: at === 0 ? 0 : 1 });
+        });
+      });
+      hits.sort(function (a, b) { return a.rank - b.rank; });
+      hits = hits.slice(0, 12);
+      self.resultsEl.innerHTML = hits.length
+        ? '<h3>Rules</h3><ul>' + hits.map(function (h) {
+          return '<li><button type="button" data-hit="lib" data-lib-pick="' + esc(h.k.slug + '/' + h.e.slug) + '"><b>' + esc(h.e.name) + '</b><small>' +
+            esc(h.k.label) + '</small>' + (h.e.summary ? '<span>' + esc(h.e.summary) + '</span>' : '') + '</button></li>';
+        }).join('') + '</ul>'
+        : '<p class="rb-results-note">No rule is called \u201C' + esc(q) + '\u201D.</p>';
+      self.resultsEl.hidden = false;
+      self.searchEl.setAttribute('aria-expanded', 'true');
+    });
+  };
+
+  // --- At a glance -----------------------------------------------------------
+  // Hovering or focusing an item in a list of sections shows what it holds in
+  // the shared hover card, so the reader can choose before turning. An item
+  // with nothing to say shows no card. Touch has no hover; a tap goes there.
+
+  function firstSentence(raw) {
+    var t = plain(str(raw)).replace(/\s+/g, ' ').trim();
+    var m = /^(.+?[.!?])(?=\s|$)/.exec(t), s = m ? m[1] : t;
+    return s.length > GLANCE_CHARS ? s.slice(0, GLANCE_CHARS).replace(/\s+\S*$/, '') + '\u2026' : s;
+  }
+
+  Rulebook.prototype.pageGlance = function (p) {
+    var dir = this.showDirector(), text = '';
+    arr(p.blocks).some(function (b) {
+      if (!isObj(b) || str(b.type) !== 'text' || (b.director === true && !dir)) return false;
+      text = firstSentence(b.text);
+      return !!text;
+    });
+    return text;
+  };
+
+  Rulebook.prototype.glanceCard = function (t) {
+    var spec = str(t.getAttribute('data-glance')), cut = spec.indexOf(':'), what = spec.slice(0, cut), ref = spec.slice(cut + 1);
+    var it, intro = function (ch) { return firstSentence(ch.intro); };
+    if (what === 'lib') {
+      var at = ref.indexOf('/'), cat = ref.slice(0, at), slug = ref.slice(at + 1), card = null;
+      if (this.lib) this.lib.kinds.forEach(function (k) {
+        if (k.slug !== cat) return;
+        k.entries.forEach(function (e) { if (e.slug === slug && e.summary) card = { kind: kindWord(k.slug), title: e.name, text: e.summary }; });
+      });
+      return card;
+    }
+    if (what === 'ch') {
+      var n = this.firstItemOf(ref);
+      it = n >= 0 ? this.items[n] : null;
+      return it && it.ch.intro ? { kind: 'Chapter', title: it.ch.title, text: intro(it.ch) } : null;
+    }
+    it = this.items[+ref];
+    if (!it) return null;
+    if (it.kind === 'open') return it.ch.intro ? { kind: 'Chapter', title: it.ch.title, text: intro(it.ch) } : null;
+    var text = this.pageGlance(it.p) || (it.solo ? intro(it.ch) : '');
+    return text ? { kind: it.solo ? 'Chapter' : 'Page', title: it.p.title || it.ch.title, text: text } : null;
   };
 
   // --- Turning pages ---------------------------------------------------------
@@ -2241,7 +2705,7 @@
   Rulebook.prototype.turnTo = function (ns) {
     var last = this.spreads.length - 1, self = this;
     ns = clamp(ns, 0, last);
-    if (this.busy || last < 0 || ns === this.at) return;
+    if (this.mode === 'library' || this.busy || last < 0 || ns === this.at) return;
     this.backTo = this.pendingBack;
     this.pendingBack = null;
     this.addrOn = true;
@@ -2333,6 +2797,8 @@
   // goItem is a jump: a turn to a page chosen from a list, link or search.
   // One that moves more than a spread leaves a way back to the page it left.
   Rulebook.prototype.goItem = function (n) {
+    // A jump to a page of the book leaves the library for it.
+    if (this.mode === 'library') this.setMode('book');
     var sheetWas = this.sheetLive(), ns = this.spreadOf(n);
     var here = this.spreads[this.at], there = this.spreads[ns];
     var far = !!here && !!there && !this.busy && Math.abs(ns - this.at) > 1;
@@ -2381,12 +2847,12 @@
           h += '<li class="rb-bm-part">' + esc(it.part.title) + '</li>';
         }
         num++;
-        h += '<li><button type="button" data-bm="' + it.n + '"' + (it.ch === curCh ? ' aria-current="true"' : '') + (it.solo && playable(it.p) ? ' class="rb-bm-live"' : '') + '><i>' + (bold ? roman(num) : num) + '</i><span>' +
+        h += '<li><button type="button" data-bm="' + it.n + '" data-glance="bm:' + it.n + '"' + (it.ch === curCh ? ' aria-current="true"' : '') + (it.solo && playable(it.p) ? ' class="rb-bm-live"' : '') + '><i>' + (bold ? roman(num) : num) + '</i><span>' +
           esc(it.ch.title) + '</span>' + (it.ch.director && !it.part.director ? '<em>' + gmTerm() + '</em>' : '') + '</button>';
         open = true;
         if (it.kind === 'open' && it.pages.length > 1) {
           h += '<ul class="rb-bm-sub">' + it.pages.map(function (p) {
-            return '<li><button type="button" data-bm="' + p.n + '"' + (cur[p.n] ? ' aria-current="true"' : '') + (playable(p.p) ? ' class="rb-bm-live"' : '') + '><span>' +
+            return '<li><button type="button" data-bm="' + p.n + '" data-glance="bm:' + p.n + '"' + (cur[p.n] ? ' aria-current="true"' : '') + (playable(p.p) ? ' class="rb-bm-live"' : '') + '><span>' +
               esc(p.p.title || 'Untitled page') + '</span>' + (p.p.director && !it.ch.director ? '<em>' + gmTerm() + '</em>' : '') + '</button></li>';
           }).join('') + '</ul>';
         }
@@ -2623,6 +3089,7 @@
     this.view = v;
     this.closeResults();
     this.rebuild(key);
+    if (this.mode === 'library') return;
     // Still on the same spread: keep the reader where they were on it.
     if (this.currentKey() === key) this.scrollTops(tops);
     // Held entries are asked for again as this view would see them.
@@ -2650,6 +3117,9 @@
       return;
     }
     if ((x = t.closest('.rb-results [data-hit]'))) { this.pickResult(x); return; }
+    // A click goes to the item, so a card not yet open must not open after it.
+    if (t.closest('[data-glance]') && window.Chronicle && Chronicle.hovercard) Chronicle.hovercard.close();
+    if (this.mode === 'library' && this.onLibraryClick(t)) return;
     if (this.onIndexClick(t)) return;
     if (this.onSlipClick(t)) return;
     if (!t.closest('.rb-search')) this.closeResults();
@@ -2672,6 +3142,7 @@
         case 'return': if (window.history.length > 1) { e.preventDefault(); window.history.back(); } break;
         case 'more': this.setMore(x.getAttribute('aria-expanded') !== 'true'); break;
         case 'view': this.setView(x.getAttribute('data-view')); break;
+        case 'mode': this.setMode(x.getAttribute('data-mode')); break;
         case 'roll': this.doRoll(x.closest('[data-roll]')); break;
         case 'prev-step': this.stepExample(x, -1); break;
         case 'next-step': this.stepExample(x, 1); break;
@@ -2708,6 +3179,7 @@
     if (this.screenOpen()) return;
     if (e.key === '/' && !e.altKey && !e.ctrlKey && !e.metaKey && this.searchEl) { e.preventDefault(); this.searchEl.focus(); this.searchEl.select(); return; }
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (this.mode === 'library' && this.libKey(e, t)) return;
     if (e.key === 'ArrowRight') { this.turnTo(this.at + 1); e.preventDefault(); }
     else if (e.key === 'ArrowLeft') { this.turnTo(this.at - 1); e.preventDefault(); }
   };

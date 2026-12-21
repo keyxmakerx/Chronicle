@@ -299,6 +299,13 @@ func shareOpenOnClick(url string) templ.ComponentScript {
 		`(function(btn){if(window.Chronicle&&Chronicle.GiveBox)Chronicle.GiveBox.open(btn,`+jsStr(url)+`);})(this)`)
 }
 
+// openMapOnClick unfolds a held map over the sheet through the map focus
+// view; if its script has not loaded yet the map's own page opens instead.
+func openMapOnClick() templ.ComponentScript {
+	return inlineOnClick("armory_openMap",
+		`(function(btn){if(window.ChronicleMapFocus){window.ChronicleMapFocus.open(btn);}else if(btn.dataset.pageUrl){window.location.href=btn.dataset.pageUrl;}})(this)`)
+}
+
 // shareHint says what sharing lets the others do. A map shows only to the
 // players of a character the GM gave it to, so sharing its handout opens the
 // page but not the map.

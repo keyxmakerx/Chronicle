@@ -37,6 +37,9 @@ type JournalNote struct {
 	Audience string
 	// Night names the game night this is an entry for, "" when it is not one.
 	Night string
+	// NightDate is that night's date (YYYY-MM-DD), so a lookup can pick an
+	// entry from a note that shares its title.
+	NightDate string
 	// IsFolder marks a folder in the viewer's own Journal, listed so the AI
 	// sees empty folders too. Title is its name and Folder its parent path.
 	IsFolder bool
@@ -205,8 +208,8 @@ func (run *lookupRun) notes() (LookupAnswer, error) {
 func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 	name := firstNonEmpty(r.Name, r.Str("title"))
 	ans := LookupAnswer{Chip: "Note · " + oneLine(name, 60)}
-	if name == "" {
-		return ans, badRequestf("give the note's `name` (its title)")
+	if name == "" && (r.Str("night") == "" || strings.EqualFold(strings.TrimSpace(r.Str("night")), nightNone)) {
+		return ans, badRequestf("give the note's `name` (its title), or `night` with a game night's date")
 	}
 	all, err := run.journal()
 	if err != nil {
@@ -214,9 +217,26 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 	}
 	page, by := r.Str("page"), r.Str("by")
 	folder, inOne := folderArg(r, "folder")
+	night := strings.ToLower(strings.TrimSpace(r.Str("night")))
 	var hits []JournalNote
 	for _, n := range all {
-		if n.IsFolder || !sameName(n.Title, name) {
+		if n.IsFolder {
+			continue
+		}
+		switch {
+		case night == nightNone:
+			if n.NightDate != "" {
+				continue
+			}
+		case night != "":
+			// A date picks the night's entry whatever its title now is.
+			if n.NightDate != night || n.AuthorID != run.a.UserID {
+				continue
+			}
+			hits = append(hits, n)
+			continue
+		}
+		if !sameName(n.Title, name) {
 			continue
 		}
 		if inOne && (n.PageID != "" || !samePath(splitPath(n.Folder), folder)) {
@@ -231,6 +251,8 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 		hits = append(hits, n)
 	}
 	switch {
+	case len(hits) == 0 && night != "" && night != nightNone:
+		return ans, badRequestf("you have no game night entry for %s", night)
 	case len(hits) == 0:
 		return ans, badRequestf("no note called %s that you can read", quote(name))
 	case len(hits) > 1:
@@ -271,7 +293,7 @@ func (run *lookupRun) note(r Record) (LookupAnswer, error) {
 		for _, h := range hits {
 			where = append(where, firstNonEmpty(h.Folder, "no folder"))
 		}
-		fmt.Fprintf(&b, "(%d notes have this title, in: %s. Shown: yours first, then the %s. Add `folder`, `page` or `by` to pick another, or `pick: oldest` or `newest` between copies in one place.)\n\n", len(hits), strings.Join(where, "; "), map[bool]string{true: "oldest", false: "newest"}[strings.EqualFold(r.Str("pick"), "oldest")])
+		fmt.Fprintf(&b, "(%d notes have this title, in: %s. Shown: yours first, then the %s. Add `folder`, `page`, `by` or `night` (a game night's date, or none) to pick another, or `pick: oldest` or `newest` between copies in one place.)\n\n", len(hits), strings.Join(where, "; "), map[bool]string{true: "oldest", false: "newest"}[strings.EqualFold(r.Str("pick"), "oldest")])
 	}
 	if strings.TrimSpace(body) == "" {
 		body = "_(empty)_"

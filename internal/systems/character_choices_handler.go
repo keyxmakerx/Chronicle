@@ -98,6 +98,10 @@ func choiceContext(c *echo.Context, cc *campaigns.CampaignContext) context.Conte
 	if !director && cc.MemberRole >= campaigns.RoleScribe {
 		ctx = WithChoiceUnlimited(ctx)
 	}
+	// Staff read the whole list, so it marks what players don't get.
+	if director || cc.MemberRole >= campaigns.RoleScribe {
+		ctx = WithChoiceStaffMarks(ctx)
+	}
 	return ctx
 }
 

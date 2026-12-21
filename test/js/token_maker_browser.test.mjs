@@ -399,6 +399,33 @@ test('Keep it is asked once, and a painted scene is not offered at all', { skip 
   assert.equal(await p.$eval('[data-tkm-wand]', (b) => b.classList.contains('is-on')), false);
 });
 
+test('dragging the picture blurs nothing and redraws at most once a frame', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await openOn(p, '/media/pic.svg');
+  for (const id of ['stone', 'none']) {
+    await p.click('.tkm-fr[data-v="' + id + '"]');
+    const r = await p.$eval('.tkm-surface', (c) => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; });
+    // A shadow is blurred once per token size; a drag that keeps the size reuses it.
+    await p.evaluate(() => {
+      const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'filter');
+      window.__blurs = 0; window.__frames = 0; window.__draws = 0;
+      Object.defineProperty(CanvasRenderingContext2D.prototype, 'filter', { configurable: true, get: d.get, set(v) { if (v !== 'none') window.__blurs++; d.set.call(this, v); } });
+      (function count() { window.__frames++; requestAnimationFrame(count); })();
+      const surface = document.querySelector('.tkm-surface'), clear = CanvasRenderingContext2D.prototype.clearRect;
+      CanvasRenderingContext2D.prototype.clearRect = function () { if (this.canvas === surface) window.__draws++; return clear.apply(this, arguments); };
+    });
+    await p.mouse.move(r.x + 10, r.y + 10);
+    await p.mouse.down();
+    // Moves sent straight after each other, faster than the display, as a fast mouse sends them.
+    for (let i = 1; i <= 40; i++) await p.mouse.move(r.x + 10 + i * 3, r.y + 10 + i * 2);
+    await p.mouse.up();
+    await p.waitForTimeout(100);
+    const n = await p.evaluate(() => ({ blurs: window.__blurs, frames: window.__frames, draws: window.__draws }));
+    assert.equal(n.blurs, 0, id + ': no blur filter runs during the drag');
+    assert.ok(n.draws > 0 && n.draws <= n.frames + 1, `${id}: ${n.draws} redraws in ${n.frames} frames`);
+  }
+});
+
 test('Erase paints the picture away, and Escape closes only the drawer', { skip }, async (t) => {
   const p = await page(t, 'off');
   await openOn(p, '/media/pic.svg');
@@ -672,4 +699,29 @@ test('switching tabs keeps each tab\'s own frame; a function saver gets the extr
   assert.equal(got[0][0], MEDIA_ID);
   assert.deepEqual([got[0][1].loopId, got[0][1].motion, got[0][1].framedId, got[0][1].framing.frame], ['', 'still', '', 'fire']);
   assert.equal(got[0][1].id, MEDIA_ID, 'the upload reply is still in there');
+});
+
+test('a quick preview of a frame looks like the frame drawn in full', { skip }, async (t) => {
+  const p = await page(t, 'off');
+  await p.addScriptTag({ url: '/static/js/token_frames.js' });
+  const worst = await p.evaluate(() => {
+    const F = window.ChronicleTokenFrames, art = F.sample(), place = F.place(art), S = 176;
+    const draw = (id, quick, size) => {
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      F.render(c.getContext('2d'), size, size, { img: art, place, frame: id, colour: '', shape: 'round', t: 0, still: true, quick });
+      return c;
+    };
+    const data = (c) => { const o = document.createElement('canvas'); o.width = o.height = 44; const g = o.getContext('2d'); g.drawImage(c, 0, 0, 44, 44); return g.getImageData(0, 0, 44, 44).data; };
+    let worst = { id: '', d: 0 };
+    for (const d of F.designs) {
+      // The quick one first: once a frame is made in full, quick previews are cut from that.
+      const q = data(draw(d.id, true, S)), full = data(draw(d.id, false, S));
+      let sum = 0; for (let k = 0; k < q.length; k++) sum += Math.abs(q[k] - full[k]);
+      const mean = sum / q.length;
+      if (mean > worst.d) worst = { id: d.id, d: mean };
+    }
+    return worst;
+  });
+  // Out of 255 a channel: the two differ by resampling grain only.
+  assert.ok(worst.d < 6, `${worst.id} differs by ${worst.d.toFixed(1)}`);
 });

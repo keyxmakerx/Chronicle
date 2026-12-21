@@ -701,7 +701,18 @@
 
     // The kits' faces load once, the first time the drawer can offer them.
     function loadKits() {
-      if (!kit || !kit.canPick || document.querySelector('link[data-dms-kits]')) return;
+      if (!kit || !kit.canPick || document.querySelector('[data-dms-kits]')) return;
+      // In an outside app's frame there is no session cookie for a <link> to
+      // carry, so the sheet comes over the grant and goes in as a <style>.
+      if (Chronicle.embed) {
+        var style = document.createElement('style');
+        style.setAttribute('data-dms-kits', '');
+        document.head.appendChild(style);
+        Chronicle.apiFetch(url + '/kits.css', { headers: { Accept: 'text/css' } }).then(function (res) {
+          return res.ok ? res.text() : '';
+        }).then(function (css) { style.textContent = css; }, function () { style.remove(); });
+        return;
+      }
       var link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = url + '/kits.css';

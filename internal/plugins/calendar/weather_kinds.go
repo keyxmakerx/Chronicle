@@ -264,9 +264,21 @@ type WeatherKindSeasons struct {
 }
 
 // WeatherKindLook is the sky effect drawn for a kind; without one the sky
-// uses the effect of the built-in weather the kind is like.
+// uses the effect of the built-in weather the kind is like. Lightning and
+// Dark are extras the Foundry module draws on maps for every day of the
+// kind (flashes, and a darker frame), set once here rather than per day.
 type WeatherKindLook struct {
-	Effect string `json:"effect"`
+	Effect    string `json:"effect,omitempty"`
+	Lightning bool   `json:"lightning,omitempty"`
+	Dark      bool   `json:"dark,omitempty"`
+}
+
+// extras is what a kind adds on maps, or nil when it adds nothing.
+func (l *WeatherKindLook) extras() *WeatherExtras {
+	if l == nil || (!l.Lightning && !l.Dark) {
+		return nil
+	}
+	return &WeatherExtras{Lightning: l.Lightning, Dark: l.Dark}
 }
 
 // levels returns pointers to the four season levels so a caller can fill a
@@ -398,9 +410,9 @@ func validateWeatherKind(k WeatherKind, taken map[string]bool) (WeatherKind, err
 	}
 	k.Words = words
 	if k.Look != nil {
-		if k.Look.Effect == "" {
+		if k.Look.Effect == "" && !k.Look.Lightning && !k.Look.Dark {
 			k.Look = nil
-		} else if !weatherEffectKnown(k.Look.Effect) {
+		} else if k.Look.Effect != "" && !weatherEffectKnown(k.Look.Effect) {
 			return bad("%s's sky effect isn't one the sky can draw; choose one from the list.", label)
 		}
 	}

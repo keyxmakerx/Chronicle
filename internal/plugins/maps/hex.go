@@ -59,10 +59,38 @@ func IsValidTerrain(t string) bool {
 }
 
 // HexPiecesPerTerrain is how many pieces (looks) the Realistic art offers for
-// each terrain that has any; a hex's piece column picks one, and NULL ("Mix")
-// lets the viewer pick a stable one from the hex's position. It must match the
-// viewer's PIECES list in static/js/map_hex_art.js.
+// each terrain that has any, and the pool a hex's "Mix" (NULL piece) draws a
+// stable look from. Some terrains add pieces past it (hexExtraPieces) that are
+// picked by hand only, so Mix areas keep their look when a terrain grows. It
+// must match the viewer's PIECES lists in static/js/map_hex_art.js.
 const HexPiecesPerTerrain = 12
+
+// hexExtraPieces is how many hand-picked pieces a terrain has past the first
+// HexPiecesPerTerrain.
+var hexExtraPieces = map[string]int{
+	TerrainDesert:   19,
+	TerrainPlains:   5,
+	TerrainForest:   5,
+	TerrainMountain: 4,
+	TerrainHills:    5,
+	TerrainSwamp:    4,
+	TerrainSnow:     4,
+	TerrainWater:    4,
+	TerrainTown:     4,
+	TerrainJungle:   4,
+	TerrainFarmland: 3,
+	TerrainScrub:    3,
+	TerrainBadlands: 3,
+	TerrainWaste:    4,
+	TerrainVolcanic: 4,
+	TerrainCoast:    4,
+	TerrainDeep:     3,
+	TerrainIce:      3,
+	TerrainCavern:   5,
+}
+
+// HexMaxPieces bounds the piece column for every terrain.
+const HexMaxPieces = 31
 
 // PieceCount is how many pieces a terrain offers. A road is a line through its
 // hexes and an unknown kind has no art, so neither has pieces.
@@ -70,7 +98,7 @@ func PieceCount(terrain string) int {
 	if terrain == TerrainRoad || !IsValidTerrain(terrain) {
 		return 0
 	}
-	return HexPiecesPerTerrain
+	return HexPiecesPerTerrain + hexExtraPieces[terrain]
 }
 
 // Limits on what a hex may hold and what one request may change. The cell cap
@@ -103,15 +131,21 @@ const (
 // first write. Fields past the cells are carried now so later slices (fog,
 // party, travel, pinning to a picture) need no schema change.
 type HexLayer struct {
-	MapID           string    `json:"map_id"`
-	AnchorDrawingID *string   `json:"anchor_drawing_id"`
-	FogEnabled      bool      `json:"fog_enabled"`
-	PartyCol        *int      `json:"party_col"`
-	PartyRow        *int      `json:"party_row"`
-	MilesPerHex     int       `json:"miles_per_hex"`
-	MilesPerDay     int       `json:"miles_per_day"`
-	Version         uint64    `json:"version"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	MapID           string  `json:"map_id"`
+	AnchorDrawingID *string `json:"anchor_drawing_id"`
+	FogEnabled      bool    `json:"fog_enabled"`
+	PartyCol        *int    `json:"party_col"`
+	PartyRow        *int    `json:"party_row"`
+	MilesPerHex     int     `json:"miles_per_hex"`
+	MilesPerDay     int     `json:"miles_per_day"`
+	// StormTestID and StormRegionID are what the sandstorm follows (see
+	// hex_storm.go). They are never marshalled with the layer: a viewer below
+	// the DM must not learn which test or region drives it, so only
+	// HexLayerView.StormLinks carries them, and only to DM-level viewers.
+	StormTestID   *string   `json:"-"`
+	StormRegionID *string   `json:"-"`
+	Version       uint64    `json:"version"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // DefaultHexLayer is the layer of a map nobody has painted yet.

@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"sort"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -39,6 +40,10 @@ type PlaceDirectory interface {
 	Viewable(ctx context.Context, campaignID string, ids []string, v permissions.Viewer) map[string]bool
 	// PlaceName is a page's name when it is a live page of the campaign.
 	PlaceName(ctx context.Context, campaignID, entityID string) (string, bool)
+	// TerrainOf is the terrain the page holds itself, "" for none; it is
+	// never taken from a parent. A terrain field kept from players counts
+	// only when director is set.
+	TerrainOf(ctx context.Context, campaignID, entityID string, director bool) string
 }
 
 // ClimatePlace is a page with a climate of its own.
@@ -642,13 +647,7 @@ func (s *calendarService) PartyNow(ctx context.Context, calendarID, campaignID s
 	if err != nil {
 		return nil, fmt.Errorf("list party marks: %w", err)
 	}
-	var cur *PartyMark
-	for i := range marks {
-		m := marks[i]
-		if dayOnOrBefore(m.Year, m.Month, m.Day, cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay) {
-			cur = &m
-		}
-	}
+	cur := markInForce(marks, cal)
 	if cur == nil {
 		return out, nil
 	}
@@ -681,6 +680,71 @@ func (s *calendarService) PartyNow(ctx context.Context, calendarID, campaignID s
 		out.RegionName = region.Name
 	}
 	return out, nil
+}
+
+// markInForce is the latest party mark on or before cal's today, nil before
+// the first. A mark after today is the Director's plan, never in force.
+func markInForce(marks []PartyMark, cal *Calendar) *PartyMark {
+	var cur *PartyMark
+	for i := range marks {
+		m := marks[i]
+		if dayOnOrBefore(m.Year, m.Month, m.Day, cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay) {
+			cur = &m
+		}
+	}
+	return cur
+}
+
+// skyLand is the painted land behind the sky pane for v: the terrain of the
+// party's place, else of its region, else the land the climate in force gives,
+// else the mountains the pane has always shown. It never fails and never
+// carries a name: a terrain on a page v may not open is not used for v, so
+// the land cannot hint at a page they cannot see. Only marks up to today
+// count, as in PartyNow.
+func (s *calendarService) skyLand(ctx context.Context, cal *Calendar, v permissions.Viewer) string {
+	climate := s.worldClimate(ctx, cal.ID).ID
+	if !s.placesOn() {
+		return landForClimate(climate)
+	}
+	marks, err := s.placeRepo.ListPartyMarks(ctx, cal.ID)
+	if err != nil {
+		slog.Warn("calendar: sky land falls back to the world climate", slog.String("calendar_id", cal.ID), slog.Any("error", err))
+		return landForClimate(climate)
+	}
+	cur := markInForce(marks, cal)
+	if cur == nil || cur.PlaceID == "" {
+		return landForClimate(climate)
+	}
+	region, err := s.places.RegionOf(ctx, cal.CampaignID, cur.PlaceID)
+	if err != nil {
+		slog.Warn("calendar: sky land falls back to the world climate", slog.String("calendar_id", cal.ID), slog.Any("error", err))
+		return landForClimate(climate)
+	}
+	ids := []string{cur.PlaceID}
+	// The region's climate picks the land even for a viewer who cannot open
+	// the region's page: the party's weather already comes from that climate
+	// for every viewer, so the land tells them nothing the sky does not.
+	if region != nil && validClimate(region.Climate) {
+		climate = region.Climate
+		ids = append(ids, region.ID)
+	}
+	seeable := map[string]bool{}
+	if v.SkipsPerUserRules() {
+		for _, id := range ids {
+			seeable[id] = true
+		}
+	} else {
+		seeable = s.places.Viewable(ctx, cal.CampaignID, ids, v)
+	}
+	for _, id := range ids {
+		if !seeable[id] {
+			continue
+		}
+		if t := s.places.TerrainOf(ctx, cal.CampaignID, id, v.SkipsPerUserRules()); validSkyLand(t) {
+			return t
+		}
+	}
+	return landForClimate(climate)
 }
 
 // forecastRegion is the region the party is in today, "" for the world.
@@ -729,4 +793,135 @@ func PartyDays(ctx context.Context, svc DayWeatherLister, calendarID, campaignID
 		return pw.ListPartyDayWeather(ctx, calendarID, campaignID, year, month, v)
 	}
 	return svc.ListDayWeather(ctx, calendarID, campaignID, year, month, v)
+}
+
+// PlaceNow is today's weather where one page is: the region whose climate
+// covers it, or the world's weather when none does.
+type PlaceNow struct {
+	Date string `json:"date"`
+	// RegionID is the page whose climate covers the place; empty for the
+	// world's weather, and always empty for a player.
+	RegionID string `json:"region_id,omitempty"`
+	// PartyHere is set when the party's weather today is this place's.
+	PartyHere bool        `json:"party_here"`
+	Reading   *DayWeather `json:"reading,omitempty"`
+}
+
+// PlaceNower reads today's weather at any page of the campaign. It is apart
+// from PlaceWeatherService so the services and fakes that predate it need
+// not grow; callers reach it by type assertion.
+type PlaceNower interface {
+	PlaceWeatherNow(ctx context.Context, campaignID, entityID string, v permissions.Viewer) (*PlaceNow, error)
+}
+
+var _ PlaceNower = (*calendarService)(nil)
+
+// PlaceWeatherNow reads today's weather at entityID on the main calendar. A
+// player gets a reading only when the party's weather today is that place's
+// (the world counting as one place), so a Foundry map linked to a page never
+// shows them weather their own calendar would not. Nil when the viewer can
+// see no calendar.
+func (s *calendarService) PlaceWeatherNow(ctx context.Context, campaignID, entityID string, v permissions.Viewer) (*PlaceNow, error) {
+	if entityID == "" {
+		return nil, apperror.NewBadRequest("a page is required")
+	}
+	cal, err := s.GetDefaultCalendarForViewer(ctx, campaignID, v)
+	if err != nil && apperror.SafeCode(err) != http.StatusNotFound {
+		return nil, err
+	}
+	if err != nil || cal == nil {
+		return nil, nil //nolint:nilerr // no calendar this viewer can see: no weather
+	}
+	today := DayDate{cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay}
+	region, party := "", ""
+	if s.placesOn() {
+		if _, ok := s.places.PlaceName(ctx, campaignID, entityID); !ok {
+			return nil, apperror.NewNotFound("page not found")
+		}
+		if p, err := s.places.RegionOf(ctx, campaignID, entityID); err == nil && p != nil && validClimate(p.Climate) {
+			region = p.ID
+		}
+		marks, _, err := s.partyRegions(ctx, cal, &today)
+		if err != nil {
+			return nil, err
+		}
+		party = regionAt(marks, today.Year, today.Month, today.Day)
+	}
+	director := v.SkipsPerUserRules()
+	out := &PlaceNow{Date: dateWords(cal, today), PartyHere: region == party}
+	if !director {
+		if !out.PartyHere {
+			return out, nil
+		}
+	} else {
+		out.RegionID = region
+	}
+	if region != "" {
+		days, err := s.placeRepo.ListPlaceDays(ctx, cal.ID, []string{region}, today.Year, today.Month)
+		if err != nil {
+			return nil, fmt.Errorf("list place weather: %w", err)
+		}
+		out.Reading = dayIn(days[region], today.Day)
+	} else {
+		days, err := s.listWorldDays(ctx, cal, today.Year, today.Month, v)
+		if err != nil {
+			return nil, err
+		}
+		out.Reading = dayIn(days, today.Day)
+		// With no reading for the day, the calendar's own weather stands, but
+		// only while it is the world's: with the party in a region, the
+		// calendar has already put that region's weather in its place.
+		if out.Reading == nil && cal.Weather != nil && party == "" {
+			w := cal.Weather
+			out.Reading = &DayWeather{
+				Year: today.Year, Month: today.Month, Day: today.Day,
+				PresetID: w.PresetID, PresetLabel: w.PresetLabel, Icon: w.Icon, Color: w.Color,
+				TemperatureCelsius: w.TemperatureCelsius, Wind: w.Wind, Precipitation: w.Precipitation,
+				Description: w.Description, UpdatedAt: w.UpdatedAt,
+			}
+		}
+	}
+	if out.Reading != nil && !director {
+		out.Reading.Locked, out.Reading.ZoneID, out.Reading.ZoneName = nil, nil, nil
+	}
+	if out.Reading != nil && out.Reading.PresetID != nil {
+		out.Reading.Extras = s.kindExtras(ctx, cal.ID, *out.Reading.PresetID)
+	}
+	return out, nil
+}
+
+// KindExtras is what the owner's kind of weather with this id adds on
+// Foundry maps; nil for a built-in weather or an unknown id.
+func (s *calendarService) KindExtras(ctx context.Context, calendarID, presetID string) *WeatherExtras {
+	return s.kindExtras(ctx, calendarID, presetID)
+}
+
+// kindExtras is what the owner's kind with this id adds on maps; nil for a
+// built-in weather, an unknown id, or settings that do not read. Extras are
+// a look, never a secret, so every viewer of the reading gets them.
+func (s *calendarService) kindExtras(ctx context.Context, calendarID, presetID string) *WeatherExtras {
+	if s.weatherRepo == nil {
+		return nil
+	}
+	got, err := s.weatherRepo.GetSettings(ctx, calendarID)
+	if err != nil || got == nil {
+		return nil
+	}
+	for _, k := range keepValidWeatherKinds(got.Kinds) {
+		if k.ID == presetID {
+			return k.Look.extras()
+		}
+	}
+	return nil
+}
+
+// dayIn is a copy of the reading for day in one month's readings, or nil.
+func dayIn(days []DayWeather, day int) *DayWeather {
+	for _, d := range days {
+		if d.Day == day {
+			r := d
+			return &r
+		}
+	}
+	return nil
 }

@@ -100,14 +100,23 @@ func (s *stubSvc) OnInstanceDeleted(context.Context, string, string, string) (in
 }
 func (s *stubSvc) Sweep(context.Context, string) (int, error) { return 0, nil }
 
+// fakePages answers the page check with fixed values.
+type fakePages struct{ view, edit bool }
+
+func (f fakePages) PageAccess(context.Context, string, string, int, string) (bool, bool, error) {
+	return f.view, f.edit, nil
+}
+
 // testHandler wires a handler over the stub service + a registry holding fakeWT
-// under "calendar".
+// under "calendar", with a page check that lets the Scribe edit every page.
 func testHandler(svc Service, wt *fakeWT) *Handler {
 	reg := NewRegistry()
 	if wt != nil {
 		reg.Register(wt)
 	}
-	return NewHandler(svc, reg)
+	h := NewHandler(svc, reg)
+	h.SetPageAccess(fakePages{view: true, edit: true})
+	return h
 }
 
 // hctx builds an Echo context with a Scribe campaign context (camp-1) + a CSRF
@@ -217,7 +226,7 @@ func TestPickerAPI_RejectsUnknownTypes(t *testing.T) {
 // body) and returns the re-rendered block fragment for an in-place swap (P4b).
 func TestBindAPI_UsesRouteCampaignAndSwaps(t *testing.T) {
 	svc := &stubSvc{resolution: Resolution{InstanceID: "cal-B", Source: SourceOwn}}
-	h := testHandler(svc, &fakeWT{slug: "calendar"})
+	h := testHandler(svc, &fakeWT{slug: "calendar", instances: []InstanceRef{{ID: "cal-B"}}})
 	e := echo.New()
 	form := url.Values{
 		"host_type":      {"entity"},
@@ -323,7 +332,7 @@ func TestUnbindAPI_RemovesBindingAndSwaps(t *testing.T) {
 // falls back to a full reload (HX-Refresh) defensively.
 func TestMutation_FallsBackToReloadWhenRenderNil(t *testing.T) {
 	svc := &stubSvc{}
-	h := testHandler(svc, &fakeWT{slug: "calendar", renderNil: true})
+	h := testHandler(svc, &fakeWT{slug: "calendar", renderNil: true, instances: []InstanceRef{{ID: "cal-B"}}})
 	e := echo.New()
 	form := url.Values{
 		"host_type": {"entity"}, "host_id": {"ent-1"},
@@ -416,7 +425,7 @@ func TestMutations_ScribeLimits(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := &stubSvc{resolution: Resolution{InstanceID: "inst-A", Source: SourceOwn}}
-			wt := &fakeWT{slug: "fake", newID: "new-1"}
+			wt := &fakeWT{slug: "fake", newID: "new-1", instances: []InstanceRef{{ID: "inst-A"}}}
 			h := testHandler(svc, wt)
 			e := echo.New()
 			form := url.Values{
@@ -475,5 +484,68 @@ func TestPickerAPI_ListsForTheMemberWhoOpenedIt(t *testing.T) {
 	}
 	if wt.listedFor != "u-scribe" {
 		t.Errorf("listed for %q, want u-scribe", wt.listedFor)
+	}
+}
+
+// A Scribe changes a page's bindings only on a page they can see and edit, and
+// binds only what their picker lists (ADR-070). The owner is not held to either.
+func TestMutations_ScribePageAndInstanceRule(t *testing.T) {
+	cases := []struct {
+		name     string
+		do       string
+		pages    PageAccess
+		instance string
+		owner    bool
+		want     int
+	}{
+		{"bind on a page the scribe can't see", "bind", fakePages{}, "inst-A", false, http.StatusNotFound},
+		{"unbind on a page the scribe can't see", "unbind", fakePages{}, "inst-A", false, http.StatusNotFound},
+		{"bind on a page the scribe can't edit", "bind", fakePages{view: true}, "inst-A", false, http.StatusForbidden},
+		{"unbind on a page the scribe can't edit", "unbind", fakePages{view: true}, "inst-A", false, http.StatusForbidden},
+		{"bind with no page check wired", "bind", nil, "inst-A", false, http.StatusForbidden},
+		{"bind an instance the picker hides", "bind", fakePages{view: true, edit: true}, "inst-HIDDEN", false, http.StatusNotFound},
+		{"owner binds a hidden instance on a hidden page", "bind", fakePages{}, "inst-HIDDEN", true, http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &stubSvc{resolution: Resolution{InstanceID: "inst-A", Source: SourceOwn}}
+			wt := &fakeWT{slug: "fake", instances: []InstanceRef{{ID: "inst-A"}}}
+			reg := NewRegistry()
+			reg.Register(wt)
+			h := NewHandler(svc, reg)
+			if tc.pages != nil {
+				h.SetPageAccess(tc.pages)
+			}
+			form := url.Values{"host_type": {HostTypeEntity}, "host_id": {"page-1"}, "widget_type": {"fake"}, "instance_id": {tc.instance}}
+			var c *echo.Context
+			if tc.do == "bind" {
+				c, _ = hctx(echo.New(), http.MethodPost, "/campaigns/camp-1/bindings", form.Encode())
+			} else {
+				c, _ = hctx(echo.New(), http.MethodDelete, "/campaigns/camp-1/bindings?"+form.Encode(), "")
+			}
+			if tc.owner {
+				asOwner(c)
+			}
+			var err error
+			if tc.do == "bind" {
+				err = h.BindAPI(c)
+			} else {
+				err = h.UnbindAPI(c)
+			}
+			got := http.StatusOK
+			if err != nil {
+				ae, ok := err.(*apperror.AppError)
+				if !ok {
+					t.Fatalf("unexpected error %v", err)
+				}
+				got = ae.Code
+			}
+			if got != tc.want {
+				t.Fatalf("status = %d (err %v), want %d", got, err, tc.want)
+			}
+			if tc.want != http.StatusOK && len(svc.bound)+len(svc.unbound) > 0 {
+				t.Fatalf("refused request still changed things: bound=%v unbound=%v", svc.bound, svc.unbound)
+			}
+		})
 	}
 }

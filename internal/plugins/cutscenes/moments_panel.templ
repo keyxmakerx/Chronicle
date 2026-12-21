@@ -38,6 +38,9 @@ templ momentCard(campaignID, sceneID string, lm LiveMoment) {
 			<span class="csw-quiet">the scene holds at { Clock(lm.Moment.At) } · showing to { viewersOf(lm.Showing) }</span>
 		</p>
 		<p class="csw-mo-ask">{ lm.Moment.Ask }</p>
+		if lm.Moment.Roll != nil {
+			<p class="csw-mo-note"><span class="csw-only">Only you</span> Asks for { RollWords(*lm.Moment.Roll) }</p>
+		}
 		if lm.Moment.Note != "" {
 			<p class="csw-mo-note"><span class="csw-only">Only you</span> { lm.Moment.Note }</p>
 		}
@@ -73,39 +76,41 @@ templ momentCard(campaignID, sceneID string, lm LiveMoment) {
 templ answerRow(campaignID, sceneID string, lm LiveMoment, a Answer) {
 	<div class="csw-mo-ans">
 		<p class="csw-mo-by">{ answerBy(a) }</p>
-		if a.Text != "" {
+		if a.Text != "" && a.Way != WayRoll {
 			<p class="csw-mo-said">“{ a.Text }”</p>
 		}
 		switch a.Status {
 			case AnswerWaiting:
-				<form
-					class="csw-mo-form"
-					id={ "csw-mo-form-" + a.ID }
-					hx-post={ "/campaigns/" + campaignID + "/cutscenes/showings/" + lm.Showing.ID + "/answers/" + a.ID }
-					hx-target={ "#" + momentsID(sceneID) }
-					hx-swap="outerHTML"
-					hx-disabled-elt={ "#csw-mo-form-" + a.ID + " button" }
-				>
-					<div class="csw-field csw-mo-page">
-						<label class="csw-flabel" for={ "csw-mo-page-" + a.ID }>Page</label>
-						<input class="csw-line" id={ "csw-mo-page-" + a.ID } name="page" type="text" list={ pagesListID(lm.Showing.ID) } autocomplete="off" placeholder="The page the line goes on"/>
-					</div>
-					<div class="csw-mo-acts">
-						if a.Text != "" {
-							<button type="submit" name="action" value={ ResolveAdd } class="btn-primary">Add to the story</button>
-						}
-						<details class="csw-mo-change">
-							<summary class="btn-secondary">Change it</summary>
-							<div class="csw-field">
-								<label class="csw-flabel" for={ "csw-mo-line-" + a.ID }>The line as it joins the story</label>
-								<textarea class="csw-line" id={ "csw-mo-line-" + a.ID } name="line" rows="2" maxlength={ strconv.Itoa(MaxAnswer) }>{ a.Text }</textarea>
-							</div>
-							<button type="submit" name="action" value={ ResolveChange } class="btn-primary">Add the changed line</button>
-						</details>
-						<button type="submit" name="action" value={ ResolveDecline } class="btn-secondary">Turn down</button>
-					</div>
-					<p class="csw-quiet">Added lines go on the page you pick, marked “from { a.Name }”.</p>
-				</form>
+				if a.Way != WayRoll {
+					<form
+						class="csw-mo-form"
+						id={ "csw-mo-form-" + a.ID }
+						hx-post={ "/campaigns/" + campaignID + "/cutscenes/showings/" + lm.Showing.ID + "/answers/" + a.ID }
+						hx-target={ "#" + momentsID(sceneID) }
+						hx-swap="outerHTML"
+						hx-disabled-elt={ "#csw-mo-form-" + a.ID + " button" }
+					>
+						<div class="csw-field csw-mo-page">
+							<label class="csw-flabel" for={ "csw-mo-page-" + a.ID }>Page</label>
+							<input class="csw-line" id={ "csw-mo-page-" + a.ID } name="page" type="text" list={ pagesListID(lm.Showing.ID) } autocomplete="off" placeholder="The page the line goes on"/>
+						</div>
+						<div class="csw-mo-acts">
+							if a.Text != "" {
+								<button type="submit" name="action" value={ ResolveAdd } class="btn-primary">Add to the story</button>
+							}
+							<details class="csw-mo-change">
+								<summary class="btn-secondary">Change it</summary>
+								<div class="csw-field">
+									<label class="csw-flabel" for={ "csw-mo-line-" + a.ID }>The line as it joins the story</label>
+									<textarea class="csw-line" id={ "csw-mo-line-" + a.ID } name="line" rows="2" maxlength={ strconv.Itoa(MaxAnswer) }>{ a.Text }</textarea>
+								</div>
+								<button type="submit" name="action" value={ ResolveChange } class="btn-primary">Add the changed line</button>
+							</details>
+							<button type="submit" name="action" value={ ResolveDecline } class="btn-secondary">Turn down</button>
+						</div>
+						<p class="csw-quiet">Added lines go on the page you pick, marked “from { a.Name }”.</p>
+					</form>
+				}
 			case AnswerDeclined:
 				<p class="csw-quiet">Turned down. It stays out of the story.</p>
 			case AnswerChanged:

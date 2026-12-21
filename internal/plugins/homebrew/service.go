@@ -66,6 +66,9 @@ type Service interface {
 	// Asks lists the runs waiting at an "Ask the Director" step (ask.go);
 	// Answer answers one. Both are the Director's.
 	Asks(ctx context.Context, campaignID string, v Viewer) ([]RunView, error)
+	// CountAsks counts the asks waiting for a Director's answer, leaving out
+	// rolls waiting on a player, without building the list.
+	CountAsks(ctx context.Context, campaignID string, v Viewer) (int, error)
 	Answer(ctx context.Context, campaignID, id string, v Viewer, in AnswerInput) (*RunView, error)
 	// MyAsks lists the viewer's own asks and TakeBack withdraws one; these
 	// are for whoever set the ask off, player or Director.
@@ -85,6 +88,12 @@ type Service interface {
 	// Roll makes the roll a "rolls first" step waits on (roll.go), only as
 	// the player it waits on; the server rolls and judges it.
 	Roll(ctx context.Context, campaignID, id string, v Viewer) (*AskView, error)
+	// AllowRetry lets the hero of a finished test whose rule waits on the
+	// Director try it again (test_step.go).
+	AllowRetry(ctx context.Context, campaignID, id string, v Viewer) (*RunView, error)
+	// ActionKit is what the campaign's game system offers a step's inspector
+	// (a test's characteristics and difficulties); Directors only.
+	ActionKit(ctx context.Context, campaignID, name string, v Viewer) (any, error)
 
 	// Undo takes a done run's steps back, once (undo.go): for a Director, or
 	// the person whose move set it off when every step's owner allows it.
@@ -108,6 +117,9 @@ type service struct {
 	// players finds the player of a run's page, for a roll; nil means the
 	// roll waits on whoever set the rule off.
 	players Players
+	// tries keeps a test's retry state per hero; nil means a test can always
+	// be tried again and no "Allow another try" is offered.
+	tries TryStore
 }
 
 // NewService builds the service over a repository and the registry the app
@@ -402,6 +414,11 @@ func (s *service) Delete(ctx context.Context, campaignID, id string, v Viewer) e
 	}
 	if !ok {
 		return errNotFound("recipe")
+	}
+	if s.tries != nil {
+		if err := s.tries.DeleteRecipe(ctx, campaignID, id); err != nil {
+			return errInternal(err)
+		}
 	}
 	// Owners let go of the deleted recipe's records; one still on a page
 	// stays as a hand-made record rather than vanishing.

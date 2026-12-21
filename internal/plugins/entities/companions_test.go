@@ -133,7 +133,9 @@ func TestCheckCompanionTie(t *testing.T) {
 		{"the hero is itself a companion", ash, hero, creatureKind, heroKind, true, false, "cannot have companions"},
 		{"the page has companions of its own", ash, hero, creatureKind, heroKind, false, true, "companions of its own"},
 		{"a playable page is a hero", &Entity{ID: "a", CampaignID: "c1", Playable: true}, hero, heroKind, heroKind, false, false, "playable hero"},
-		{"a character-type page that is not playable may be one", &Entity{ID: "a", CampaignID: "c1"}, hero, heroKind, heroKind, false, false, ""},
+		{"a place page is no pet", &Entity{ID: "a", CampaignID: "c1"}, hero, &EntityType{ID: 3, Slug: "location"}, heroKind, false, false, "only a creature page"},
+		{"a character-type page is no pet", &Entity{ID: "a", CampaignID: "c1"}, hero, heroKind, heroKind, false, false, "only a creature page"},
+		{"a game system's monster type is a pet", ash, hero, &EntityType{ID: 5, Slug: "drawsteel-monster"}, heroKind, false, false, ""},
 		{"missing page", nil, hero, creatureKind, heroKind, false, false, "not found"},
 		{"a page hidden from players", &Entity{ID: "a", CampaignID: "c1", IsPrivate: true}, hero, creatureKind, heroKind, false, false, "show this page to players"},
 		{"a page shown only to chosen people", &Entity{ID: "a", CampaignID: "c1", Visibility: VisibilityCustom}, hero, creatureKind, heroKind, false, false, "show this page to players"},
@@ -158,14 +160,29 @@ func TestCheckCompanionTie(t *testing.T) {
 func TestTieCompanion(t *testing.T) {
 	owner := "u-dana"
 	pages := map[string]*Entity{
-		"h":     {ID: "h", CampaignID: "c1", EntityTypeID: 7, OwnerUserID: &owner, Playable: true},
-		"h2":    {ID: "h2", CampaignID: "c1", EntityTypeID: 7, Playable: true},
-		"ash":   {ID: "ash", CampaignID: "c1", EntityTypeID: 8},
-		"other": {ID: "other", CampaignID: "c2", EntityTypeID: 7},
+		"h":      {ID: "h", CampaignID: "c1", EntityTypeID: 7, OwnerUserID: &owner, Playable: true},
+		"h2":     {ID: "h2", CampaignID: "c1", EntityTypeID: 7, Playable: true},
+		"ash":    {ID: "ash", CampaignID: "c1", EntityTypeID: 8},
+		"other":  {ID: "other", CampaignID: "c2", EntityTypeID: 7},
+		"egg":    {ID: "egg", CampaignID: "c1", EntityTypeID: 8, IsPrivate: true},
+		"heroic": {ID: "heroic", CampaignID: "c1", EntityTypeID: 8, IsPrivate: true, Playable: true},
 	}
 	kinds := map[int]*EntityType{7: heroKind, 8: creatureKind}
+	// updated records each saved page; a saved page is read back as saved.
+	var updated []*Entity
 	build := func(store *fakeCompanionStore, addonOn bool) EntityService {
-		repo := &mockEntityRepo{findByIDFn: func(_ context.Context, id string) (*Entity, error) {
+		updated = nil
+		saved := map[string]*Entity{}
+		repo := &mockEntityRepo{updateFn: func(_ context.Context, e *Entity) error {
+			cp := *e
+			updated = append(updated, &cp)
+			saved[e.ID] = &cp
+			return nil
+		}, findByIDFn: func(_ context.Context, id string) (*Entity, error) {
+			if e, ok := saved[id]; ok {
+				cp := *e
+				return &cp, nil
+			}
 			if e, ok := pages[id]; ok {
 				cp := *e
 				return &cp, nil
@@ -183,6 +200,31 @@ func TestTieCompanion(t *testing.T) {
 	ctx := context.Background()
 	hero := func(id string) *string { return &id }
 
+	t.Run("a hidden page is refused without show", func(t *testing.T) {
+		_, err := build(newFakeCompanions(nil), true).TieCompanion(ctx, "c1", "egg", hero("h"), "gm")
+		if err == nil || !strings.Contains(err.Error(), "show this page to players") {
+			t.Fatalf("want the hidden-page refusal, got %v", err)
+		}
+	})
+	t.Run("show and tie shows the page, then ties it", func(t *testing.T) {
+		store := newFakeCompanions(nil)
+		tie, err := build(store, true).ShowAndTieCompanion(ctx, "c1", "egg", "h", "gm")
+		if err != nil || tie == nil || tie.HeroID != "h" {
+			t.Fatalf("tie %+v, %v", tie, err)
+		}
+		if len(updated) != 1 || updated[0].ID != "egg" || updated[0].IsPrivate {
+			t.Fatalf("the page should be shown once before the tie, got %+v", updated)
+		}
+	})
+	t.Run("show and tie changes nothing when another rule refuses", func(t *testing.T) {
+		_, err := build(newFakeCompanions(nil), true).ShowAndTieCompanion(ctx, "c1", "heroic", "h", "gm")
+		if err == nil || !strings.Contains(err.Error(), "playable hero") {
+			t.Fatalf("want the playable refusal, got %v", err)
+		}
+		if len(updated) != 0 {
+			t.Fatalf("a refused tie must not change who sees the page, got %+v", updated)
+		}
+	})
 	t.Run("ties and reconciles the one companion", func(t *testing.T) {
 		store := newFakeCompanions(nil)
 		tie, err := build(store, true).TieCompanion(ctx, "c1", "ash", hero("h"), "gm")
@@ -470,9 +512,9 @@ func TestCompanionHeader(t *testing.T) {
 			t.Errorf("owner line wrong:\n%s", out)
 		}
 	})
-	t.Run("a Director gets the quiet word and the slot", func(t *testing.T) {
+	t.Run("a Director gets the menu entry and the slot", func(t *testing.T) {
 		out := render(campaigns.RoleScribe, "u-gm", info)
-		for _, want := range []string{"Change or untie pet…", "fa-paw", `class="quiet-word ph-companion-word"`, "/campaigns/c1/entities/ash/companion", `id="companion-slot"`} {
+		for _, want := range []string{"Change or untie pet…", `role="menuitem"`, `class="ph-item"`, "/campaigns/c1/entities/ash/companion", `id="companion-slot"`} {
 			if !strings.Contains(out, want) {
 				t.Errorf("missing %q in:\n%s", want, out)
 			}
@@ -497,21 +539,144 @@ func TestCompanionHeader(t *testing.T) {
 func TestCompanionPanel(t *testing.T) {
 	ash := &Entity{ID: "ash", Name: "Ash"}
 	var buf bytes.Buffer
-	if err := companionPanel("c1", "tok", ash, "Tyne", "a playable page cannot be a companion").Render(context.Background(), &buf); err != nil {
+	if err := companionPanel("c1", "tok", ash, "Tyne", "a playable page cannot be a companion", nil, false).Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	for _, want := range []string{"Ash is Tyne’s companion", "Untie", "a playable page cannot be a companion", `hx-put="/campaigns/c1/entities/ash/companion-of"`, "X-CSRF-Token"} {
+	for _, want := range []string{"Give to a hero as a pet", "Ash is Tyne’s pet", "Untie", "a playable page cannot be a companion", `hx-put="/campaigns/c1/entities/ash/companion-of"`, "X-CSRF-Token"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
 	buf.Reset()
-	if err := companionPanel("c1", "tok", ash, "", "").Render(context.Background(), &buf); err != nil {
+	if err := companionPanel("c1", "tok", ash, "", "", nil, false).Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "Untie") {
 		t.Error("an untied page offers no Untie")
+	}
+}
+
+// The panel's warning on a page players cannot see says how to fix it: the
+// Director's team is pointed at the visibility control by its icon, a scribe
+// is told to ask the Director.
+func TestCompanionHiddenNotice(t *testing.T) {
+	ctx := layouts.SetGMTerm(context.Background(), "Director")
+	tests := []struct {
+		name    string
+		state   string
+		canShow bool
+		want    []string
+		not     string
+	}{
+		{"director, hidden page", VisStateDMOnly, true, []string{"Players can’t see this page yet", "(the lock beside Edit page), choose Everyone"}, "Ask"},
+		{"director, hand-picked page", VisStateCustom, true, []string{"(the shield beside Edit page)"}, "Ask"},
+		{"scribe", VisStateDMOnly, false, []string{"Ask the Director to show it to everyone first."}, "Open"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := companionHiddenNotice(ctx, tt.state, tt.canShow)
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q in %q", w, got)
+				}
+			}
+			if strings.Contains(got, tt.not) {
+				t.Errorf("unexpected %q in %q", tt.not, got)
+			}
+		})
+	}
+}
+
+func TestSentenceCase(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"a companion cannot have companions", "A companion cannot have companions."},
+		{"Already a sentence.", "Already a sentence."},
+		{"  ends with a question?", "Ends with a question?"},
+		{"", ""},
+		{"élan", "Élan."},
+	}
+	for _, tt := range tests {
+		if got := sentenceCase(tt.in); got != tt.want {
+			t.Errorf("sentenceCase(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+// With no heroes to list, and after a search with no hit, the finder says so.
+func TestCompanionFinderResultsEmpty(t *testing.T) {
+	var buf bytes.Buffer
+	if err := companionFinderResults("c1", "ash", nil, false, false).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "No heroes to pick yet.") {
+		t.Errorf("with no heroes the list should say so, got %q", buf.String())
+	}
+	buf.Reset()
+	if err := companionFinderResults("c1", "ash", nil, true, false).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "No hero matches.") {
+		t.Errorf("a search with no hit should say so, got %q", buf.String())
+	}
+}
+
+// On a page players can see, Tie ties at once; on one they cannot, Tie opens
+// the hero's row to ask first and never ties.
+func TestCompanionFinderResultsHidden(t *testing.T) {
+	hits := []rosterHit{{Entity: Entity{ID: "h", Name: "Tyne Ashford"}, Tag: "Played by Dana"}}
+	render := func(hidden bool) string {
+		var buf bytes.Buffer
+		if err := companionFinderResults("c1", "ash", hits, false, hidden).Render(context.Background(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	open := render(false)
+	for _, want := range []string{"TA", "Tyne Ashford", "Played by Dana", `hx-put="/campaigns/c1/entities/ash/companion-of"`} {
+		if !strings.Contains(open, want) {
+			t.Errorf("shown page: missing %q in:\n%s", want, open)
+		}
+	}
+	hidden := render(true)
+	if !strings.Contains(hidden, `hx-get="/campaigns/c1/entities/ash/companion/ask?hero_id=h"`) {
+		t.Errorf("hidden page: Tie should ask first:\n%s", hidden)
+	}
+	if strings.Contains(hidden, "hx-put") {
+		t.Errorf("hidden page: Tie must not tie straight away:\n%s", hidden)
+	}
+}
+
+// The ask row offers the Director's team one button that shows the page and
+// ties it; a scribe is told who can, and gets no such button.
+func TestCompanionAskRow(t *testing.T) {
+	ctx := layouts.SetGMTerm(context.Background(), "Director")
+	pet := &Entity{ID: "ash", Name: "Orrin’s Hatchling"}
+	hit := rosterHit{Entity: Entity{ID: "h", Name: "Tyne Ashford"}, Tag: "Played by Dana"}
+	render := func(canShow bool) string {
+		var buf bytes.Buffer
+		if err := companionAskRow("c1", pet, hit, canShow).Render(ctx, &buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	gm := render(true)
+	for _, want := range []string{"Giving it to Tyne shows the page to everyone", "Show to everyone and give", `&#34;show&#34;:&#34;1&#34;`, `hx-get="/campaigns/c1/entities/ash/companion"`, "Cancel"} {
+		if !strings.Contains(gm, want) {
+			t.Errorf("director: missing %q in:\n%s", want, gm)
+		}
+	}
+	scribe := render(false)
+	if !strings.Contains(scribe, "only the Director’s team can show it to everyone") || strings.Contains(scribe, "Show to everyone and give") {
+		t.Errorf("scribe: wrong ask:\n%s", scribe)
+	}
+}
+
+func TestHeroInitials(t *testing.T) {
+	for in, want := range map[string]string{"Tyne Ashford": "TA", "Silas": "S", "the old grey mule": "TO", "  ": "", "Élise d’Arc": "ÉD"} {
+		if got := heroInitials(in); got != want {
+			t.Errorf("heroInitials(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -725,6 +890,39 @@ func TestPanelsClaimed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := panelsClaimed(tc.entity, tc.companion); got != tc.want {
 				t.Fatalf("panelsClaimed = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Which pages offer the pet word: creature pages nothing else claims, and any
+// page that already is a pet.
+func TestCanOfferPet(t *testing.T) {
+	owner := "u1"
+	place := &EntityType{ID: 3, Slug: "location"}
+	tests := []struct {
+		name   string
+		entity *Entity
+		et     *EntityType
+		tied   bool
+		want   bool
+	}{
+		{"a creature page", &Entity{ID: "a"}, creatureKind, false, true},
+		{"a game system's monster page", &Entity{ID: "a"}, &EntityType{Slug: "drawsteel-monster"}, false, true},
+		{"a place page", &Entity{ID: "a"}, place, false, false},
+		{"an item page", &Entity{ID: "a"}, &EntityType{Slug: "item"}, false, false},
+		{"a character page", &Entity{ID: "a"}, heroKind, false, false},
+		{"a Director-only page", &Entity{ID: "a"}, dmOnlyKind, false, false},
+		{"a playable creature page", &Entity{ID: "a", Playable: true}, creatureKind, false, false},
+		{"a claimed creature page", &Entity{ID: "a", OwnerUserID: &owner}, creatureKind, false, false},
+		{"already a pet on any type", &Entity{ID: "a"}, place, true, true},
+		{"no type", &Entity{ID: "a"}, nil, false, false},
+		{"no page", nil, creatureKind, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := canOfferPet(tt.entity, tt.et, tt.tied); got != tt.want {
+				t.Fatalf("canOfferPet = %v, want %v", got, tt.want)
 			}
 		})
 	}

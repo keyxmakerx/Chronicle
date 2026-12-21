@@ -30,6 +30,9 @@ type CraftingRules struct {
 	// what is made. Chronicle's recipe generator uses only these; with none
 	// it says the goal is the Director's to set.
 	Goals []CraftingGoal `json:"goals,omitempty"`
+	// Tests is how the system judges a test to study or work something
+	// out; nil means plain tiers.
+	Tests *TestRules `json:"tests,omitempty"`
 }
 
 // CraftingGoal is one published project goal: what a project of this kind
@@ -68,12 +71,22 @@ func DefaultCraftingRules() CraftingRules {
 // DefaultCraftingRules, so callers never check for nil.
 func (m *SystemManifest) CraftingRules() CraftingRules {
 	def := DefaultCraftingRules()
-	if m == nil || m.Crafting == nil {
+	if m == nil || (m.Crafting == nil && m.Rules == nil) {
 		return def
 	}
-	r := *m.Crafting
+	var r CraftingRules
+	if m.Crafting != nil {
+		r = *m.Crafting
+	}
 	r.Characteristics = append([]CraftingStat(nil), r.Characteristics...)
 	r.Goals = append([]CraftingGoal(nil), r.Goals...)
+	if r.Tests != nil {
+		t := *r.Tests
+		t.Difficulties = append([]TestDifficulty(nil), t.Difficulties...)
+		t.Critical = append([]int(nil), t.Critical...)
+		r.Tests = &t
+	}
+	m.fillCrafting(&r)
 	if r.Dice == "" {
 		r.Dice = def.Dice
 	}
@@ -108,7 +121,9 @@ type PowerRollRules struct {
 // only a crafting block that names characteristics and rolls 2d10 counts; the
 // defaults every other system gets are not a declaration.
 func (m *SystemManifest) PowerRoll() (PowerRollRules, bool) {
-	if m == nil || m.Crafting == nil || len(m.Crafting.Characteristics) == 0 {
+	declared := m != nil && ((m.Crafting != nil && len(m.Crafting.Characteristics) > 0) ||
+		(m.Rules != nil && len(m.Rules.Characteristics) > 0))
+	if !declared {
 		return PowerRollRules{}, false
 	}
 	r := m.CraftingRules()
@@ -198,7 +213,7 @@ func validateCrafting(c *CraftingRules) error {
 			return fmt.Errorf("goal %d: for %q must contain only lowercase letters, numbers, hyphens, and underscores", i, g.For)
 		}
 	}
-	return nil
+	return validateTests(c.Tests)
 }
 
 func checkCraftingLabel(s string) error {

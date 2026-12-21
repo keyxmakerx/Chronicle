@@ -269,14 +269,10 @@ func TestUpdate_OnlyContentEditsAddVersions(t *testing.T) {
 
 // fakeNights records what the Journal asked of the sessions side.
 type fakeNights struct {
-	ensuredFor string
 	askedIDs   []string
-	ensureErr  error
-}
-
-func (f *fakeNights) EnsureEntries(_ context.Context, _ string, v permissions.Viewer) error {
-	f.ensuredFor = v.UserID()
-	return f.ensureErr
+	tonight    *NightTonight
+	tonightErr error
+	tonightFor string
 }
 
 func (f *fakeNights) Nights(_ context.Context, _ string, ids []string) (map[string]NightTag, error) {
@@ -284,17 +280,24 @@ func (f *fakeNights) Nights(_ context.Context, _ string, ids []string) (map[stri
 	return map[string]NightTag{idB: {SessionID: "s1", Date: "2026-10-10", Name: "Game night", Started: true}}, nil
 }
 
+func (f *fakeNights) Tonight(_ context.Context, _ string, v permissions.Viewer) (*NightTonight, error) {
+	f.tonightFor = v.UserID()
+	return f.tonight, f.tonightErr
+}
+
+func (f *fakeNights) StartEntry(context.Context, string, permissions.Viewer, string, string) (string, error) {
+	return "", nil
+}
+
 func TestJournalIndex_GameNightEntries(t *testing.T) {
 	repo, _ := journalRepo(ashkeep()...)
 	svc := NewNoteServiceWithAttachments(repo, nil)
-	nights := &fakeNights{ensureErr: context.DeadlineExceeded}
+	tonight := &NightTonight{SessionID: "s1", Date: "2026-10-10", Name: "Shattered Heroes", Time: "19:00"}
+	nights := &fakeNights{tonight: tonight}
 	svc.SetNightEntries(nights)
 	idx, err := svc.JournalIndex(context.Background(), "c1", player("u-ana"))
 	if err != nil {
-		t.Fatalf("a failed ensure must not fail the Journal: %v", err)
-	}
-	if nights.ensuredFor != "u-ana" {
-		t.Errorf("entries were made for %q, want the viewer", nights.ensuredFor)
+		t.Fatal(err)
 	}
 	for _, id := range nights.askedIDs {
 		if r := rowByID(idx, id); r == nil || r.IsFolder {
@@ -307,4 +310,16 @@ func TestJournalIndex_GameNightEntries(t *testing.T) {
 	if r := rowByID(idx, idP); r == nil || r.Night != nil {
 		t.Errorf("an ordinary note has no night: %+v", r)
 	}
+	if idx.Tonight != tonight || nights.tonightFor != "u-ana" {
+		t.Errorf("tonight = %+v for %q, want the viewer's night", idx.Tonight, nights.tonightFor)
+	}
+
+	t.Run("a failed read of tonight leaves the Journal whole", func(t *testing.T) {
+		svc := NewNoteServiceWithAttachments(repo, nil)
+		svc.SetNightEntries(&fakeNights{tonightErr: context.DeadlineExceeded})
+		idx, err := svc.JournalIndex(context.Background(), "c1", player("u-ana"))
+		if err != nil || idx.Tonight != nil || len(idx.Notes) == 0 {
+			t.Errorf("index = %+v, %v", idx, err)
+		}
+	})
 }

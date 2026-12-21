@@ -130,6 +130,11 @@ func (s *service) cleanDrops(ctx context.Context, campaignID, pageID string, in 
 				return d, errInvalid(fmt.Sprintf("line %d: %s", n, err.Error()))
 			}
 			out.Study, out.StudyStat, out.Once = true, stat, l.Once
+			x, err := cleanStudyExtras(l, rules)
+			if err != nil {
+				return d, errInvalid(fmt.Sprintf("line %d: %s", n, err.Error()))
+			}
+			out.Difficulty, out.Skills, out.Says, out.Retry = x.Difficulty, x.Skills, x.Says, x.Retry
 		}
 		d.Lines = append(d.Lines, out)
 	}
@@ -220,6 +225,7 @@ func (s *service) Spoils(ctx context.Context, campaignID string, v Viewer) (*Spo
 	for _, it := range cat.Items {
 		names[it.ID], tags[it.ID] = it.Name, it.Tags
 	}
+	out.Test = studyTest(rules, cat.Skills)
 	if out.Tray, err = s.trayViews(ctx, campaignID, v, "", names, tags, rules); err != nil {
 		return nil, err
 	}
@@ -339,6 +345,10 @@ func (s *service) trayViews(ctx context.Context, campaignID string, v Viewer, he
 		}
 		for _, l := range sp.Lines {
 			k, known := st.known[l.ItemID]
+			if l.Mode == DropCarried && known {
+				// Identified some other way: nothing left to study.
+				continue
+			}
 			locked := l.Study && !known
 			lv := SpoilLineView{ID: l.ID, Mode: l.Mode, Tags: []string{}, Locked: locked}
 			n, visible := names[l.ItemID]
@@ -367,8 +377,7 @@ func (s *service) trayViews(ctx context.Context, campaignID string, v Viewer, he
 				lv.Qty = l.Qty
 			}
 			if locked {
-				lv.Study = &StudyView{Roll: rollWords(l.StudyStat, rules), Tiers: labels, Says: studySays(l.Once), Once: l.Once,
-					Tried: st.tried[l.ItemID], Wait: st.wait[l.ItemID]}
+				lv.Study = s.studyView(ctx, campaignID, l, rules, labels, st, v, heroID)
 				if l.Mode == DropHarvest && !v.Director {
 					lv.Qty = 0
 				}
@@ -381,17 +390,48 @@ func (s *service) trayViews(ctx context.Context, campaignID string, v Viewer, he
 			}
 			sv.Lines = append(sv.Lines, lv)
 		}
-		out = append(out, sv)
+		if len(sv.Lines) > 0 {
+			out = append(out, sv)
+		}
 	}
 	return out, nil
+}
+
+// studyView is a locked line's study as the viewer reads it. Only the
+// Director reads who is waiting to try again; the line the Director wrote
+// for each result is never in it.
+func (s *service) studyView(ctx context.Context, campaignID string, l SpoilLine, rules systems.CraftingRules, labels []string, st *trayStudy, v Viewer, heroID string) *StudyView {
+	sv := &StudyView{Roll: rollWords(l.StudyStat, rules), Tiers: labels, Says: studySays(rules, l, v.Director), Once: l.Once && l.Mode != DropCarried,
+		Skills: l.StudySkills, Retry: l.StudyRetry, Tried: st.tried[l.ID], Wait: st.wait[l.ID]}
+	// The difficulty with a roll would tell a player a plain fail from one
+	// that had a consequence.
+	if d, ok := rules.TestDifficulty(l.StudyDifficulty); ok && v.Director {
+		sv.Difficulty = d.Label
+	}
+	if len(l.StudySkills) > 0 {
+		sv.SkillBonus = rules.SkillBonus()
+	}
+	if l.Mode == DropCarried {
+		sv.Carried = st.hero(ctx, s, campaignID, v, l.CarriedBy)
+		if heroID != "" && heroID != l.CarriedBy && sv.Wait == "" {
+			sv.Wait = "Only " + sv.Carried + " can study it: it is in their pack"
+		}
+	}
+	if v.Director {
+		sv.Misses = st.misses[l.ID]
+	}
+	return sv
 }
 
 // trayStudy is what the tray's finds that need study show: what the party
 // knows, who tried since the last respite, and the names that go with it.
 type trayStudy struct {
-	known  map[string]KnownItem
-	tried  map[string][]string
-	wait   map[string]string
+	known map[string]KnownItem
+	// tried, wait and misses are per line: a line that lets a hero try
+	// again after a respite shares its tries with the item's other copies.
+	tried  map[int64][]string
+	wait   map[int64]string
+	misses map[int64][]Named
 	uses   map[string][]string
 	heroes map[string]string
 	names  map[string]string
@@ -400,7 +440,7 @@ type trayStudy struct {
 // studyState reads, once for the whole tray, what its finds that need
 // study show. A player reads only the names of heroes they may see.
 func (s *service) studyState(ctx context.Context, campaignID string, v Viewer, heroID string, tray []Spoil, tags map[string][]string) (*trayStudy, error) {
-	st := &trayStudy{known: map[string]KnownItem{}, tried: map[string][]string{}, wait: map[string]string{}, uses: map[string][]string{},
+	st := &trayStudy{known: map[string]KnownItem{}, tried: map[int64][]string{}, wait: map[int64]string{}, misses: map[int64][]Named{}, uses: map[string][]string{},
 		heroes: map[string]string{}, names: map[string]string{}}
 	var items []string
 	have := map[string]bool{}
@@ -421,12 +461,17 @@ func (s *service) studyState(ctx context.Context, campaignID string, v Viewer, h
 	}
 	st.known = known
 	var locked []string
+	var sayLines []int64
 	want := map[string][]string{}
 	for _, sp := range tray {
 		for _, l := range sp.Lines {
 			k, ok := known[l.ItemID]
 			if l.Study && !ok {
-				locked = append(locked, l.ItemID)
+				if l.StudyRetry == RetrySay {
+					sayLines = append(sayLines, l.ID)
+				} else {
+					locked = append(locked, l.ItemID)
+				}
 			}
 			if l.Study && ok && k.Recipes {
 				want[l.ItemID] = tags[l.ItemID]
@@ -436,33 +481,56 @@ func (s *service) studyState(ctx context.Context, campaignID string, v Viewer, h
 	if st.uses, err = s.usedIn(ctx, campaignID, v, heroID, want); err != nil {
 		return nil, err
 	}
-	if len(locked) == 0 {
+	if len(locked) == 0 && len(sayLines) == 0 {
 		return st, nil
 	}
 	tries, err := s.projects.Spoils.TriesSinceRespite(ctx, campaignID, locked)
 	if err != nil {
 		return nil, errInternal(err)
 	}
-	for _, t := range tries {
-		if t.Outcome != StudyMiss {
-			continue
-		}
-		who := st.hero(ctx, s, campaignID, v, t.CharacterID)
-		if t.Rolled != nil {
-			st.tried[t.ItemID] = append(st.tried[t.ItemID], fmt.Sprintf("%s rolled %d", who, *t.Rolled))
-		}
-	}
-	if heroID == "" {
-		return st, nil
+	open, err := s.projects.Spoils.OpenTries(ctx, campaignID, sayLines)
+	if err != nil {
+		return nil, errInternal(err)
 	}
 	// The hero in view is the viewer's own, so always named.
 	name := "This hero"
-	if e, err := s.dir.Entity(ctx, campaignID, heroID); err == nil && e != nil {
-		name = e.Name
+	if heroID != "" {
+		if e, err := s.dir.Entity(ctx, campaignID, heroID); err == nil && e != nil {
+			name = e.Name
+		}
 	}
-	for _, t := range tries {
-		if t.CharacterID == heroID {
-			st.wait[t.ItemID] = name + " tries again after the next respite"
+	for _, sp := range tray {
+		for _, l := range sp.Lines {
+			if _, ok := known[l.ItemID]; !l.Study || ok {
+				continue
+			}
+			mine := tries
+			match := func(t Study) bool { return t.ItemID == l.ItemID }
+			if l.StudyRetry == RetrySay {
+				mine, match = open, func(t Study) bool { return t.LineID == l.ID }
+			}
+			listed := map[string]bool{}
+			for _, t := range mine {
+				if !match(t) || t.Outcome != StudyMiss {
+					continue
+				}
+				who := st.hero(ctx, s, campaignID, v, t.CharacterID)
+				if t.Rolled != nil {
+					st.tried[l.ID] = append(st.tried[l.ID], fmt.Sprintf("%s rolled %d", who, *t.Rolled))
+				}
+				if v.Director && !listed[t.CharacterID] {
+					listed[t.CharacterID] = true
+					st.misses[l.ID] = append(st.misses[l.ID], Named{ID: t.CharacterID, Name: who})
+				}
+			}
+			if heroID == "" {
+				continue
+			}
+			for _, t := range mine {
+				if match(t) && t.CharacterID == heroID {
+					st.wait[l.ID] = name + " tries again " + retryWords(l.StudyRetry)
+				}
+			}
 		}
 	}
 	return st, nil
@@ -567,6 +635,9 @@ func (s *service) spoilLines(ctx context.Context, campaignID string, lines []Dro
 			continue
 		}
 		sl := SpoilLine{ItemID: it.ID, ItemName: it.Name, Mode: l.Mode, Qty: l.Qty, Stat: l.Stat, Study: l.Study, StudyStat: l.StudyStat, Once: l.Study && l.Once}
+		if l.Study {
+			sl.StudyDifficulty, sl.StudySkills, sl.StudySays, sl.StudyRetry = l.Difficulty, l.Skills, l.Says, l.Retry
+		}
 		if l.Mode == DropHarvest && len(l.Yields) == 3 {
 			sl.Qty = 0
 			sl.Yields = [3]int{l.Yields[0], l.Yields[1], l.Yields[2]}
@@ -883,6 +954,9 @@ func (s *service) TakeSpoil(ctx context.Context, campaignID string, lineID int64
 	if l.Status != SpoilWaiting {
 		return nil, errConflictMsg("someone took that first")
 	}
+	if l.Mode == DropCarried {
+		return nil, errInvalid("that stays in the hero’s pack: it can only be studied")
+	}
 	// A find that needs study waits for one; only the Director may hand
 	// it out before.
 	if l.Study && !v.Director {
@@ -948,4 +1022,98 @@ func (s *service) harvest(ctx context.Context, campaignID string, e *EntityInfo,
 	res.Tier = tierOf(res.Total, rules.Tiers)
 	res.Tiers = tiersOf(l.Yields, TierLabels(rules.Tiers))
 	res.Qty = l.Yields[res.Tier]
+}
+
+// ---------- Studying something a hero carries ----------
+
+// CarriedInput puts a study of an item in a hero's pack in the tray: the
+// same study fields as a drop line.
+type CarriedInput struct {
+	CharacterID string            `json:"characterId"`
+	ItemID      string            `json:"itemId"`
+	StudyStat   string            `json:"studyStat"`
+	Difficulty  string            `json:"difficulty"`
+	Skills      []string          `json:"skills"`
+	Says        map[string]string `json:"says"`
+	Retry       string            `json:"retry"`
+}
+
+// StudyCarried puts a locked study line for a hero in the tray. The item
+// stays in their pack: a success only tells the party what it is, and
+// Give, Harvest and Take refuse the line.
+func (s *service) StudyCarried(ctx context.Context, campaignID string, v Viewer, in CarriedInput) (*PutResult, error) {
+	if err := directorOnly(v); err != nil {
+		return nil, err
+	}
+	if err := s.spoilsReady(); err != nil {
+		return nil, err
+	}
+	hero, err := s.dir.Entity(ctx, campaignID, strings.TrimSpace(in.CharacterID))
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if hero == nil || !hero.IsCharacter {
+		return nil, errNotFound("that character was not found")
+	}
+	item, err := s.dir.Entity(ctx, campaignID, strings.TrimSpace(in.ItemID))
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if item == nil || !item.IsItem {
+		return nil, errInvalid("pick an item from the Armory")
+	}
+	pack, err := s.projects.Armory.Pack(ctx, campaignID, v, hero.ID)
+	if err != nil {
+		return nil, err
+	}
+	carries := false
+	if pack != nil {
+		for _, it := range pack.Items {
+			carries = carries || (it.ItemID == item.ID && it.Qty > 0)
+		}
+	}
+	if !carries {
+		return nil, errInvalid(hero.Name + " doesn’t carry " + item.Name)
+	}
+	known, err := s.projects.Spoils.KnownItems(ctx, campaignID, []string{item.ID})
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if _, ok := known[item.ID]; ok {
+		return nil, errInvalid("the party already knows what " + item.Name + " is")
+	}
+	tray, err := s.projects.Spoils.ListTray(ctx, campaignID)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	for _, sp := range tray {
+		for _, l := range sp.Lines {
+			if l.Mode == DropCarried && l.CarriedBy == hero.ID && l.ItemID == item.ID {
+				return nil, errConflictMsg(item.Name + " is already in the tray to study")
+			}
+		}
+	}
+	rules, _ := s.systemRules(ctx, campaignID)
+	stat, err := cleanStat(in.StudyStat, rules)
+	if err != nil {
+		return nil, errInvalid(err.Error())
+	}
+	x, err := cleanStudyExtras(DropLine{Difficulty: in.Difficulty, Skills: in.Skills, Says: in.Says, Retry: in.Retry}, rules)
+	if err != nil {
+		return nil, errInvalid(err.Error())
+	}
+	room, err := s.room(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	if room < 1 {
+		return nil, errInvalid(trayFull)
+	}
+	line := SpoilLine{ItemID: item.ID, ItemName: item.Name, Mode: DropCarried, Study: true, StudyStat: stat,
+		StudyDifficulty: x.Difficulty, StudySkills: x.Skills, StudySays: x.Says, StudyRetry: x.Retry, CarriedBy: hero.ID}
+	sp := Spoil{ID: s.newID(), PageID: hero.ID, PageName: "Carried by " + hero.Name, Copy: 1, Copies: 1, CreatedBy: v.UserID, CreatedAt: s.now(), Lines: []SpoilLine{line}}
+	if err := s.projects.Spoils.AddSpoils(ctx, campaignID, []Spoil{sp}); err != nil {
+		return nil, errInternal(err)
+	}
+	return &PutResult{Spoils: 1}, nil
 }

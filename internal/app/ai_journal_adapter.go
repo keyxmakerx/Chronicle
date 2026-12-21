@@ -75,6 +75,7 @@ func (j aiJournalAdapter) JournalNotes(ctx context.Context, campaignID string, v
 		}
 		if t := nights[n.ID]; t != nil {
 			jn.Night = strings.TrimSpace(t.Name + ", " + t.Date)
+			jn.NightDate = t.Date
 		}
 		out = append(out, jn)
 	}
@@ -126,4 +127,24 @@ func folderPath(n *notes.Note, folders map[string]*notes.Note) string {
 		p = f.ParentID
 	}
 	return strings.Join(path, " / ")
+}
+
+// aiNoteNightsAdapter tells a note block which of the operator's notes are
+// game night entries, from the same Journal index the AI's lookups read.
+type aiNoteNightsAdapter struct {
+	notes notes.NoteService
+}
+
+func (j aiNoteNightsAdapter) NightEntries(ctx context.Context, campaignID string, v permissions.Viewer) (map[string]string, error) {
+	idx, err := j.notes.JournalIndex(ctx, campaignID, v)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, row := range idx.Notes {
+		if row.Night != nil && row.UserID == v.UserID() {
+			out[row.ID] = row.Night.Date
+		}
+	}
+	return out, nil
 }

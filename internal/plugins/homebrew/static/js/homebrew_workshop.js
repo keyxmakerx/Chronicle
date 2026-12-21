@@ -304,6 +304,11 @@
       }
       // A player's roll is made on their own screen and judged by the
       // server; the preview can't roll it for them either.
+      if (act && act.rolls && act.inner) {
+        asked = true;
+        st.log.push('The player makes a test (' + testSummary(d.args, null) + '). The steps under the result it lands on run next.');
+        return;
+      }
       if (act && act.rolls) {
         asked = true;
         var a = d.args || {}, what = String(a.dice || 'the dice') + (a.characteristic ? ' + ' + a.characteristic : '');
@@ -410,7 +415,46 @@
     return out;
   }
 
+  // testResults lists the results a test can land on at its difficulty, as
+  // the game system's table gives them, worst first.
+  function testResults(kit, difficulty) {
+    if (!kit) return [];
+    if (!(kit.difficulties || []).length) return kit.results || [];
+    var d = kit.difficulties.filter(function (k) { return k.key === difficulty; })[0];
+    return d ? d.results : [];
+  }
+
+  // testSummary is a test step's card line: "2d10 + Reason · medium · 4 results".
+  function testSummary(args, kit) {
+    var a = args || {}, dice = (kit && kit.dice) || '2d10';
+    var parts = [dice + (a.characteristic ? ' + ' + a.characteristic : '')];
+    var d = kit && (kit.difficulties || []).filter(function (k) { return k.key === a.difficulty; })[0];
+    if (a.difficulty) parts.push(String(d ? d.label : a.difficulty).toLowerCase());
+    var n = kit ? testResults(kit, a.difficulty).length : Object.keys(a.results || {}).length;
+    parts.push(n + (n === 1 ? ' result' : ' results'));
+    return parts.join(' \u00b7 ');
+  }
+
+  // testRetryWords names a retry rule as the inspector offers it.
+  var TEST_RETRY = [['manual', 'When you allow it'], ['respite', 'After a respite'], ['any', 'Any time']];
+
+  // readsAsTrue says whether a tell sits under a failing result, where the
+  // words are the wrong answer the hero takes for true.
+  function readsAsTrue(action, result) { return action === 'tell' && !!result && result.success === false; }
+
+  // keepResults drops the steps of results a new difficulty doesn't have and
+  // returns how many results lost steps.
+  function keepResults(args, kit) {
+    var have = {}, lost = 0;
+    testResults(kit, args.difficulty).forEach(function (r) { have[r.key] = true; });
+    Object.keys(args.results || {}).forEach(function (k) {
+      if (!have[k]) { delete args.results[k]; lost++; }
+    });
+    return lost;
+  }
+
   var H = {
+    testResults: testResults, testSummary: testSummary, readsAsTrue: readsAsTrue, keepResults: keepResults, TEST_RETRY: TEST_RETRY,
     partKey: partKey, startArgs: startArgs, freeSpot: freeSpot, cardsOf: cardsOf, edgesOf: edgesOf, shapeText: shapeText, argsText: argsText, listText: listText, listField: listField,
     compatible: compatible, removePart: removePart, defaultData: defaultData,
     bounds: bounds, clampV: clampV, nowText: nowText, simStart: simStart, simSync: simSync, simFire: simFire,
@@ -500,8 +544,10 @@
       Promise.all([api(S, '/catalog'), api(S, '/recipes')]).then(function (r) {
         S.catalog = r[0];
         S.list = (r[1] && r[1].data) || [];
+        S.kits = {};
         frame(S);
         if (S.list.length) open(S, S.list[0].id); else fresh(S);
+        loadKits(S);
       }).catch(function (e) {
         el.textContent = '';
         el.appendChild(h('p', 'hbw-err', e.message || 'The workshop could not open.'));
@@ -512,6 +558,17 @@
       el._hbw = null;
     }
   });
+
+  // loadKits asks for what the game system offers each step that has options
+  // (a test's characteristics, difficulties and results), then redraws.
+  function loadKits(S) {
+    (S.catalog.actions || []).filter(function (a) { return a.kit; }).forEach(function (a) {
+      api(S, '/actions/' + encodeURIComponent(a.name) + '/kit').then(function (k) {
+        S.kits[a.name] = k;
+        if (S.cur) redraw(S);
+      }).catch(function () { S.kits[a.name] = null; });
+    });
+  }
 
   function def(S, list, name) {
     return (S.catalog[list] || []).filter(function (d) { return d.name === name; })[0] || null;
@@ -536,9 +593,16 @@
     setStatus(S, 'Not saved yet');
   }
 
-  // leaveOk asks before throwing away unsaved changes.
-  function leaveOk(S) {
-    return !S.dirty || window.confirm('This recipe has changes that are not saved. Leave it anyway?');
+  // leaveOk runs go at once when nothing is unsaved, otherwise asks at the
+  // pressed button first.
+  function leaveOk(S, anchor, go) {
+    if (!S.dirty) { go(); return; }
+    Chronicle.askHere(anchor, {
+      ask: 'Leave this recipe?',
+      detail: 'It has changes that are not saved.',
+      yes: 'Discard and leave',
+      onYes: go
+    });
   }
 
   function fresh(S) {
@@ -582,16 +646,22 @@
     });
   }
 
-  function remove(S) {
+  function remove(S, anchor) {
     var c = S.cur;
     if (!c.id) { fresh(S); return; }
-    if (!window.confirm('Delete "' + c.name + '"? This cannot be undone.')) return;
-    api(S, '/recipes/' + encodeURIComponent(c.id), 'DELETE').then(function () {
-      S.list = S.list.filter(function (r) { return r.id !== c.id; });
-      S.dirty = false;
-      if (S.list.length) open(S, S.list[0].id); else fresh(S);
-      setStatus(S, 'Deleted');
-    }).catch(function (e) { setStatus(S, e.message, true); });
+    Chronicle.askHere(anchor, {
+      ask: 'Delete “' + c.name + '”?',
+      detail: 'This can’t be undone.',
+      yes: 'Delete the recipe',
+      onYes: function () {
+        api(S, '/recipes/' + encodeURIComponent(c.id), 'DELETE').then(function () {
+          S.list = S.list.filter(function (r) { return r.id !== c.id; });
+          S.dirty = false;
+          if (S.list.length) open(S, S.list[0].id); else fresh(S);
+          setStatus(S, 'Deleted');
+        }).catch(function (e) { setStatus(S, e.message, true); });
+      }
+    });
   }
 
   // frame builds the three panes once; redraw fills them.
@@ -630,7 +700,7 @@
       append(h('div', 'hbw-work'), [
         append(h('section', 'hbw-pane hbw-lib', '', { 'aria-label': 'Your homebrew' }), [
           append(h('div', 'hbw-pane-h'), [h('h2', 'hbw-h', 'Your homebrew'),
-            iconBtn('fa-plus', 'New recipe', function () { if (leaveOk(S)) fresh(S); })]),
+            iconBtn('fa-plus', 'New recipe', function (e) { leaveOk(S, e.currentTarget, function () { fresh(S); }); })]),
           S.libEl
         ]),
         S.cvPane = append(h('section', 'hbw-pane hbw-cvpane', '', { 'aria-label': 'Recipe' }), [
@@ -675,7 +745,7 @@
     S.list.forEach(function (r) {
       var cur = S.cur.id === r.id;
       list.appendChild(append(h('li'), [append(h('button', 'hbw-item', '', { type: 'button', 'aria-current': cur ? 'true' : 'false' }, {
-        click: function () { if (!cur && leaveOk(S)) open(S, r.id); }
+        click: function (e) { if (!cur) leaveOk(S, e.currentTarget, function () { open(S, r.id); }); }
       }), [fa('fa-flask-vial'), append(h('span'), [document.createTextNode(cur ? S.cur.name : r.name),
         h('small', '', plural(r.parts, 'part') + ', ' + plural(r.rules, 'rule'))])])]));
     });
@@ -796,6 +866,9 @@
     var d = rule.then[c.step], act = def(S, 'actions', d.action), tp = partOf(doc, d.part);
     // A test step reads as what it is, so a rule's "if" stands apart from what it does.
     var gate = !!(act && act.gate);
+    if (act && act.inner) {
+      return { kind: 'Then', icon: 'fa-flask', title: act.label, body: testSummary(d.args, S.kits && S.kits[d.action]) };
+    }
     return { kind: gate ? 'Only if' : 'Then', icon: gate ? 'fa-check' : 'fa-arrow-right', title: act ? act.label : d.action,
       body: [tp ? tp.label : '', argsText(act && act.fields, d.args)].filter(Boolean).join('\n') };
   }
@@ -1091,7 +1164,7 @@
       labelled('Recipe name', input('text', c.name, function (v) { c.name = v.trim() || 'Untitled recipe'; changed(S); drawLibrary(S); }, { maxlength: '80' })),
       h('p', 'hbw-muted', 'A recipe is parts, such as a tracker or a clock, and rules that change them. Add a part from the left, then a When to start a rule and a Then for what it does. Click any card to edit it.'),
       h('p', 'hbw-muted', 'Placing a recipe on pages and running its rules at the table come in later updates.'),
-      append(h('div', 'hbw-row'), [quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function () { remove(S); }, 'hbw-danger')])
+      append(h('div', 'hbw-row'), [quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function (e) { remove(S, e.currentTarget); }, 'hbw-danger')])
     ]);
   }
 
@@ -1133,10 +1206,18 @@
     var uses = usesOf(S.cur.doc, p.key);
     append(box, [
       uses ? h('p', 'hbw-muted', 'Used by ' + uses + '.') : null,
-      append(h('div', 'hbw-row'), [quiet('Remove this part', function () {
-        if (uses && !window.confirm('Removing "' + p.label + '" also removes ' + uses + ' that use it. Remove it?')) return;
-        keepPlaces(S.cur.doc, function () { return removePart(S.cur.doc, p.key); });
-        S.sel = null; touch(S); redraw(S);
+      append(h('div', 'hbw-row'), [quiet('Remove this part', function (e) {
+        var go = function () {
+          keepPlaces(S.cur.doc, function () { return removePart(S.cur.doc, p.key); });
+          S.sel = null; touch(S); redraw(S);
+        };
+        if (!uses) { go(); return; }
+        Chronicle.askHere(e.currentTarget, {
+          ask: 'Remove “' + p.label + '”?',
+          detail: 'It also removes ' + uses + ' that use it.',
+          yes: 'Remove the part',
+          onYes: go
+        });
       }, 'hbw-danger')])
     ]);
   }
@@ -1316,6 +1397,97 @@
     ]);
   }
 
+  // ---------- The player makes a test ----------
+
+  // testForm is the inspector of a test step: who rolls, the roll, the
+  // skills that add to it, how hard, a box of steps per result, and when the
+  // hero may try again. What the game system offers comes from its kit.
+  function testForm(S, box, act, d) {
+    var kit = S.kits && S.kits[act.name], a = d.args;
+    if (kit === undefined) { box.appendChild(h('p', 'hbw-muted', 'Reading what the game system offers a test…')); return; }
+    if (kit === null) { box.appendChild(h('p', 'hbw-warn', 'The game system could not be read, so this test can\u2019t be edited now.')); return; }
+    if (!a.retry) a.retry = 'manual';
+    if (!a.difficulty && (kit.difficulties || []).length) a.difficulty = kit.difficulties[Math.floor(kit.difficulties.length / 2)].key;
+    var stat = [['', 'No characteristic']].concat((kit.characteristics || []).map(function (c) { return [c.label, c.label]; }));
+    append(box, [
+      h('span', 'hbw-lab', 'Who rolls'),
+      h('p', 'hbw-muted', 'The hero the rule happened on, when they have a player; otherwise whoever set the rule off. They roll on their own screen.'),
+      h('span', 'hbw-lab', 'The roll'),
+      append(h('div', 'hbw-row'), [
+        labelled('Dice', h('input', 'hbw-in', '', { type: 'text', value: kit.dice, readonly: true })),
+        labelled('Adds their', select(stat, a.characteristic || '', function (v) { if (v) a.characteristic = v; else delete a.characteristic; changed(S); drawInspector(S); }))
+      ])
+    ]);
+    if (kit.skillBonus > 0) skillTags(S, box, a, kit);
+    if ((kit.difficulties || []).length) {
+      box.appendChild(seg('How hard', kit.difficulties.map(function (x) { return [x.key, x.label]; }), a.difficulty, function (v) {
+        a.difficulty = v;
+        var lost = keepResults(a, kit);
+        if (lost) setStatus(S, 'Steps under ' + (lost === 1 ? 'a result' : lost + ' results') + ' this difficulty doesn\u2019t have were removed.', false);
+        changed(S); drawInspector(S);
+      }));
+    }
+    box.appendChild(h('span', 'hbw-lab', 'Then, by result'));
+    box.appendChild(h('p', 'hbw-muted', 'Each result runs its own steps. Add any step from the left, or pick one here.'));
+    testResults(kit, a.difficulty).forEach(function (r) { resultBox(S, box, act, a, r); });
+    box.appendChild(seg('Trying again', TEST_RETRY, a.retry, function (v) { a.retry = v; changed(S); drawInspector(S); }));
+    box.appendChild(h('p', 'hbw-muted', a.retry === 'manual' ? 'The hero can\u2019t try this again until you press Allow another try in the Homebrew drawer.'
+      : a.retry === 'respite' ? 'The hero can try this again once a respite has been logged.' : 'The hero can try this as often as they like.'));
+  }
+
+  function skillTags(S, box, a, kit) {
+    var wrap = h('div', 'hbw-tags');
+    (a.skills || []).forEach(function (sk, n) {
+      wrap.appendChild(append(h('span', 'hbw-tag'), [document.createTextNode(sk + ' '),
+        h('button', 'hbw-tagx', '\u00d7', { type: 'button', 'aria-label': 'Remove ' + sk }, { click: function () { a.skills.splice(n, 1); if (!a.skills.length) delete a.skills; changed(S); drawInspector(S); } })]));
+    });
+    var add = h('input', 'hbw-in hbw-tagin', '', { type: 'text', placeholder: '+ Skill', maxlength: '40', 'aria-label': 'Add a skill' },
+      { keydown: function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var v = add.value.trim();
+        if (v && (a.skills || []).map(function (x) { return x.toLowerCase(); }).indexOf(v.toLowerCase()) < 0) { a.skills = (a.skills || []).concat([v]); changed(S); drawInspector(S); }
+      } });
+    wrap.appendChild(add);
+    append(box, [h('span', 'hbw-lab', 'Skills that add +' + kit.skillBonus), wrap]);
+  }
+
+  // resultBox is one result's steps, with "+ Then" to add one.
+  function resultBox(S, box, act, a, r) {
+    if (!a.results) a.results = {};
+    var steps = a.results[r.key] || [];
+    var card = h('div', 'hbw-res');
+    card.appendChild(append(h('div', 'hbw-res-h'), [h('b', '', r.range || r.words), h('span', 'hbw-muted', r.words)]));
+    steps.forEach(function (st, n) {
+      var sd = def(S, 'actions', st.action), row = h('div', 'hbw-res-step');
+      row.appendChild(h('span', 'hbw-muted', sd ? sd.label : st.action));
+      if (readsAsTrue(st.action, r)) row.appendChild(h('span', 'hbw-true', 'reads as true', { title: 'A failed test\u2019s words are the wrong answer the hero takes as fact.' }));
+      if (sd) {
+        partChoice(S, row, sd, st.part, function (v) { st.part = v; changed(S); });
+        if (sd.inner) row.appendChild(h('p', 'hbw-muted', testSummary(st.args, S.kits && S.kits[sd.name]) + '. Edit its results on a card of its own after saving, or remove it.'));
+        else argFields(S, row, sd, st.args);
+      }
+      row.appendChild(quiet('Remove', function () {
+        steps.splice(n, 1);
+        if (!steps.length) delete a.results[r.key]; else a.results[r.key] = steps;
+        changed(S); drawInspector(S);
+      }, 'hbw-danger'));
+      card.appendChild(row);
+    });
+    var acts = (S.catalog.actions || []).filter(function (x) { return !x.inner; });
+    var pick = select([['', '+ Then']].concat(acts.map(function (x) { return [x.name, x.label]; })), '', function (v) {
+      if (!v) return;
+      var nd = def(S, 'actions', v), fits = compatible(S.cur.doc, nd);
+      if ((nd.partKinds || []).length && !fits.length) { setStatus(S, 'Add a part this step can act on first.', true); drawInspector(S); return; }
+      a.results[r.key] = steps.concat([{ action: v, part: (nd.partKinds || []).length ? fits[0].key : '', args: startArgs(nd) }]);
+      changed(S); drawInspector(S);
+    });
+    pick.setAttribute('aria-label', 'Add a step for ' + r.words);
+    pick.className += ' hbw-res-add';
+    card.appendChild(pick);
+    box.appendChild(card);
+  }
+
   function thenForm(S, box, i, j, rule) {
     var d = rule.then[j], acts = S.catalog.actions || [], act = def(S, 'actions', d.action);
     box.appendChild(labelled('Does', select(acts.map(function (a) { return [a.name, a.label]; }), d.action, function (v) {
@@ -1324,7 +1496,8 @@
       changed(S); drawInspector(S);
     })));
     partChoice(S, box, act, d.part, function (v) { d.part = v; changed(S); });
-    argFields(S, box, act, d.args);
+    if (act && act.inner) testForm(S, box, act, d);
+    else argFields(S, box, act, d.args);
     if (act && act.clientRun) box.appendChild(h('p', 'hbw-muted', 'This runs in your browser when you press Run in the Homebrew drawer.'));
     if (act && act.waits) box.appendChild(h('p', 'hbw-muted', 'This is your call: a rule that ends in it waits in the Homebrew drawer until you press Run.'));
     if (act && act.asks) box.appendChild(h('p', 'hbw-muted', 'The rule stops here and asks the Director in the Homebrew drawer. The steps before it have happened; the steps after it run only on Yes, and the Director can change their settings while answering. The player sees the answer.'));

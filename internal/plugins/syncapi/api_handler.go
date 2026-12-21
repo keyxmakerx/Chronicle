@@ -77,6 +77,7 @@ type APIHandler struct {
 	trackersBoard        *TrackersBoardAPIHandler
 	rollTables           *RollTablesAPIHandler
 	decks                *DecksAPIHandler
+	tests                *TestsAPIHandler
 	signer               *media.URLSigner
 	heroPlanner          entities.HeroPlanner
 	heroChanges          *entities.HeroChangeService
@@ -278,6 +279,9 @@ type apiCampaignResponse struct {
 	IsPublic    bool      `json:"is_public"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// EffectLooks is how conditions look on tokens; absent when the campaign
+	// chose nothing. It holds only look names, nothing a player may not see.
+	EffectLooks *campaigns.EffectLooks `json:"effect_looks,omitempty"`
 }
 
 // GetCampaign returns campaign details for the API key's campaign.
@@ -296,6 +300,7 @@ func (h *APIHandler) GetCampaign(c *echo.Context) error {
 		IsPublic:    campaign.IsPublic,
 		CreatedAt:   campaign.CreatedAt,
 		UpdatedAt:   campaign.UpdatedAt,
+		EffectLooks: campaign.ParseSettings().EffectLooks,
 	})
 }
 
@@ -769,6 +774,22 @@ func (h *APIHandler) withoutRestrictedFields(ctx context.Context, entity *entiti
 	return entities.DropRestrictedFields(patch, entities.RestrictedFieldKeys(entity, et, false, entity.IsOwnedBy(userID))), nil
 }
 
+// withoutFollowedFields takes from a sync field patch the keys the page is
+// served from its hero, so a client that read the served number and writes it
+// back cannot store it as the companion's own. It is the one place the sync
+// write path does this; the service behind a plain entitySvc has no such rule.
+func (h *APIHandler) withoutFollowedFields(ctx context.Context, entityID string, patch map[string]any) (map[string]any, error) {
+	d, ok := h.entitySvc.(entities.FollowedFieldDropper)
+	if !ok || len(patch) == 0 {
+		return patch, nil
+	}
+	out, err := d.DropFollowedFields(ctx, entityID, patch)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("failed to check followed fields: %w", err))
+	}
+	return out, nil
+}
+
 // applyEntityUpdate writes a sync update whose fields_data is a patch. The
 // non-field columns go through Update (which rewrites the whole row, so any
 // ExpectedUpdatedAt check must run before the fields change updated_at), and
@@ -776,8 +797,24 @@ func (h *APIHandler) withoutRestrictedFields(ctx context.Context, entity *entiti
 // Merging in the handler from an earlier read would let two overlapping saves
 // to different keys undo each other.
 func (h *APIHandler) applyEntityUpdate(ctx context.Context, entityID string, in entities.UpdateEntityInput, fieldsPatch map[string]any) (*entities.Entity, error) {
+	sent := len(fieldsPatch)
+	fieldsPatch, err := h.withoutFollowedFields(ctx, entityID, fieldsPatch)
+	if err != nil {
+		return nil, err
+	}
 	onlyFields := !in.Name.Present() && !in.TypeLabel.Present() && !in.ParentID.Present() &&
 		in.IsPrivate == nil && !in.Entry.Present() && in.PlayerNotes == nil && in.ExpectedUpdatedAt == nil
+	// Every key was the rule's: nothing is left to merge, and an empty merge
+	// would still touch the row.
+	if sent > 0 && len(fieldsPatch) == 0 {
+		if !onlyFields {
+			if _, err := h.entitySvc.Update(ctx, entityID, in); err != nil {
+				return nil, err
+			}
+		}
+		// Re-read so the response carries the served numbers, as a GET does.
+		return h.entitySvc.GetByID(ctx, entityID)
+	}
 	if fieldsPatch == nil || !onlyFields {
 		updated, err := h.entitySvc.Update(ctx, entityID, in)
 		if err != nil || fieldsPatch == nil {
@@ -1025,7 +1062,12 @@ func (h *APIHandler) UpdateEntityFields(c *echo.Context) error {
 	// Partial update, like every other sync API write: fields the client
 	// doesn't send are kept, null clears one. A write whose every key was
 	// held has nothing left to merge.
-	if len(req.FieldsData) > 0 || len(held) == 0 {
+	sent := len(req.FieldsData)
+	if req.FieldsData, err = h.withoutFollowedFields(ctx, entityID, req.FieldsData); err != nil {
+		return err
+	}
+	allFollowed := sent > 0 && len(req.FieldsData) == 0
+	if (len(req.FieldsData) > 0 || len(held) == 0) && !allFollowed {
 		if err := h.entitySvc.MergeFields(ctx, entityID, req.FieldsData); err != nil {
 			return err
 		}

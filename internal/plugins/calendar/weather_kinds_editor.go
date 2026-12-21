@@ -27,7 +27,8 @@ wrap(k,pending){
   var se=k.seasons||{};
   return {key:++this.n,pending:pending,missing:false,id:k.id||'',name:k.name||'',icon:k.icon||'cloud',color:k.color||'#7a5cff',like:k.like||'clear',
     s:{winter:se.winter||'normal',spring:se.spring||'normal',summer:se.summer||'normal',autumn:se.autumn||'normal'},
-    lasts:k.lasts||'normal',words:w,magic:!!k.magic,effect:(k.look&&k.look.effect)||''};
+    lasts:k.lasts||'normal',words:w,magic:!!k.magic,effect:(k.look&&k.look.effect)||'',
+    lightning:!!(k.look&&k.look.lightning),dark:!!(k.look&&k.look.dark)};
 },
 slug(n){ return String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,36).replace(/-+$/,''); },
 freeId(k){
@@ -44,7 +45,7 @@ dump(){
     var w=k.words.map(function(x){ return x.trim(); }).filter(function(x){ return x; });
     if(w.length) o.words=w;
     if(k.magic) o.magic=true;
-    if(k.effect) o.look={effect:k.effect};
+    if(k.effect||k.lightning||k.dark){ o.look={}; if(k.effect) o.look.effect=k.effect; if(k.lightning) o.look.lightning=true; if(k.dark) o.look.dark=true; }
     return o;
   }));
 },

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -903,6 +905,11 @@ type EntityRepository interface {
 	// the viewer may see. At most 50, by name.
 	FindPagesLinkingNote(ctx context.Context, campaignID, noteID string, role int, userID string) ([]Entity, error)
 
+	// FindPagesLinkingHref returns entities of campaignID whose entry_html
+	// holds a link whose href is exactly one of hrefs, that the viewer may
+	// see, by name, at most limit.
+	FindPagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, limit int) ([]Entity, error)
+
 	// UpdatePopupConfig persists the entity's hover preview configuration.
 	UpdatePopupConfig(ctx context.Context, entityID string, config *PopupConfig) error
 
@@ -1105,19 +1112,23 @@ func (r *entityRepository) Update(ctx context.Context, entity *Entity) error {
 	}
 	searchText := buildSearchText(entryHTML, entity.searchFields)
 
-	// entry_rev is assigned before entry_html so it compares against the
-	// stored text: MariaDB applies SET assignments left to right.
+	// entry_rev is assigned before entry_html, and revealed_at before
+	// is_private, so each compares against the stored value: MariaDB applies
+	// SET assignments left to right.
 	query := `UPDATE entities SET entry_rev = entry_rev + IF(entry_html <=> ?, 0, 1),
 	          name = ?, slug = ?, entry = ?, entry_html = ?, search_text = ?,
 	          player_notes = ?, player_notes_html = ?,
-	          type_label = ?, parent_id = ?, sort_order = ?, is_private = ?, fields_data = ?, updated_at = ?
+	          type_label = ?, parent_id = ?, sort_order = ?,
+	          revealed_at = ` + revealIf + `, is_private = ?, fields_data = ?, updated_at = ?
 	          WHERE id = ?`
 
 	result, err := r.db.ExecContext(ctx, query,
 		entity.EntryHTML,
 		entity.Name, entity.Slug, entity.Entry, entity.EntryHTML, searchText,
 		entity.PlayerNotes, entity.PlayerNotesHTML,
-		entity.TypeLabel, entity.ParentID, entity.SortOrder, entity.IsPrivate, fieldsJSON, entity.UpdatedAt,
+		entity.TypeLabel, entity.ParentID, entity.SortOrder,
+		entity.IsPrivate, revealTime(entity.UpdatedAt),
+		entity.IsPrivate, fieldsJSON, entity.UpdatedAt,
 		entity.ID,
 	)
 	if err != nil {
@@ -2323,10 +2334,24 @@ func (r *entityRepository) FindShopGoodByName(ctx context.Context, campaignID, n
 	return e, nil
 }
 
+// revealIf is the value revealed_at takes in an UPDATE that sets is_private,
+// placed before that assignment: the new time when a page players could not
+// see under the default rules stops being private, else what it was. Its two
+// arguments are the new is_private and the time.
+const revealIf = `IF(is_private AND NOT ? AND visibility = 'default', ?, revealed_at)`
+
+// revealTime is the time a reveal records: the write's own time, in UTC.
+func revealTime(at time.Time) time.Time {
+	if at.IsZero() {
+		at = time.Now()
+	}
+	return at.UTC()
+}
+
 // UpdatePrivate sets an entity's is_private flag. Used by the NPC reveal toggle.
 func (r *entityRepository) UpdatePrivate(ctx context.Context, entityID string, isPrivate bool) error {
-	query := `UPDATE entities SET is_private = ?, updated_at = NOW() WHERE id = ?`
-	result, err := database.Q(ctx, r.db).ExecContext(ctx, query, isPrivate, entityID)
+	query := `UPDATE entities SET revealed_at = ` + revealIf + `, is_private = ?, updated_at = NOW() WHERE id = ?`
+	result, err := database.Q(ctx, r.db).ExecContext(ctx, query, isPrivate, revealTime(time.Time{}), isPrivate, entityID)
 	if err != nil {
 		return fmt.Errorf("updating entity privacy: %w", err)
 	}
@@ -2437,6 +2462,57 @@ func (r *entityRepository) FindPagesLinkingNote(ctx context.Context, campaignID,
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("finding pages linking a note: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Entity
+	for rows.Next() {
+		e, err := r.scanEntityRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *e)
+	}
+	return out, rows.Err()
+}
+
+// pagesLinkingHrefWhere builds the WHERE clause + args for
+// FindPagesLinkingHref. The campaign term and the viewer's visibility filter
+// are what keep a rule link, which is the same text in every campaign, from
+// listing another campaign's pages or a page the viewer may not open.
+func pagesLinkingHrefWhere(campaignID string, hrefs []string, role int, userID string) (string, []any) {
+	esc := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+	likes := make([]string, 0, len(hrefs))
+	args := []any{campaignID}
+	for _, h := range hrefs {
+		likes = append(likes, `e.entry_html LIKE ?`)
+		args = append(args, `%href="`+esc.Replace(h)+`"%`)
+	}
+	where := `WHERE e.campaign_id = ? AND (` + strings.Join(likes, ` OR `) + `)`
+	visFilter, visArgs := visibilityFilter(role, userID)
+	where += visFilter
+	args = append(args, visArgs...)
+	return where, args
+}
+
+// FindPagesLinkingHref returns the pages of a campaign that link any of the
+// given targets, as far as the viewer may see them. With no target it finds
+// nothing, never every page.
+func (r *entityRepository) FindPagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, limit int) ([]Entity, error) {
+	if len(hrefs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	where, args := pagesLinkingHrefWhere(campaignID, hrefs, role, userID)
+	query := fmt.Sprintf(`SELECT `+entitySelectColumns+`
+	          FROM entities e
+	          INNER JOIN entity_types et ON et.id = e.entity_type_id
+	          %s
+	          ORDER BY e.name, e.id
+	          LIMIT %d`, where, limit)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("finding pages linking a target: %w", err)
 	}
 	defer rows.Close()
 
@@ -2611,7 +2687,33 @@ func (r *entityPermissionRepository) SetPermissions(ctx context.Context, entityI
 		}
 	}
 
+	// Granting a page no player could see to someone outside the DM team
+	// shows it to them: record the reveal. Only a page hidden from every
+	// player counts (default rules, private), so no one who already had it
+	// is told it is new; adding people to a page already shared to some is
+	// left unrecorded rather than reported to those who had it.
+	if reachesPlayers(grants) {
+		if _, err := tx.ExecContext(ctx, `UPDATE entities SET revealed_at = ?
+			WHERE id = ? AND visibility = 'default' AND is_private = 1`, revealTime(time.Time{}), entityID); err != nil {
+			return fmt.Errorf("recording the reveal: %w", err)
+		}
+	}
+
 	return tx.Commit()
+}
+
+// reachesPlayers reports whether any grant lets in someone outside the DM
+// team: a person, a group, the public, or a role below Owner.
+func reachesPlayers(grants []PermissionGrant) bool {
+	for _, g := range grants {
+		if g.SubjectType != SubjectRole {
+			return true
+		}
+		if n, err := strconv.Atoi(g.SubjectID); err == nil && n < permissions.RoleOwner {
+			return true
+		}
+	}
+	return false
 }
 
 // DeleteByEntity removes all permission grants for an entity.
@@ -2663,8 +2765,16 @@ func (r *entityPermissionRepository) GetEffectivePermission(ctx context.Context,
 
 // UpdateVisibility sets the visibility mode for an entity.
 func (r *entityPermissionRepository) UpdateVisibility(ctx context.Context, entityID string, visibility VisibilityMode) error {
-	query := `UPDATE entities SET visibility = ?, updated_at = NOW() WHERE id = ?`
-	result, err := r.db.ExecContext(ctx, query, visibility, entityID)
+	// Leaving custom for the default rules on a page that is not private
+	// opens it to every player: a reveal, unless a grant already let every
+	// player in. Callers switch visibility before clearing the old grants,
+	// so they are still there to ask. revealed_at is assigned before
+	// visibility so it reads the stored mode.
+	query := `UPDATE entities SET revealed_at = IF(visibility = 'custom' AND ? = 'default' AND is_private = 0
+	              AND NOT EXISTS (SELECT 1 FROM entity_permissions ep WHERE ep.entity_id = entities.id
+	                  AND (ep.subject_type = 'public' OR (ep.subject_type = 'role' AND CAST(ep.subject_id AS UNSIGNED) <= ?))), ?, revealed_at),
+	          visibility = ?, updated_at = NOW() WHERE id = ?`
+	result, err := r.db.ExecContext(ctx, query, visibility, permissions.RolePlayer, revealTime(time.Time{}), visibility, entityID)
 	if err != nil {
 		return fmt.Errorf("updating entity visibility: %w", err)
 	}

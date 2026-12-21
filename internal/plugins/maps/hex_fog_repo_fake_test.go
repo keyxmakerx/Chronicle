@@ -95,3 +95,16 @@ func (r *fakeHexRepo) ApplyParty(_ context.Context, mapID, _ string, from *HexKe
 	r.layer.PartyCol, r.layer.PartyRow = &to.Col, &to.Row
 	return r.layer.Version, nil
 }
+
+func (r *fakeHexRepo) SetStorm(_ context.Context, mapID string, setTest bool, testID *string, setRegion bool, regionID *string) (uint64, error) {
+	r.ensureLayer(mapID)
+	if setTest {
+		r.layer.StormTestID = testID
+	}
+	if setRegion {
+		r.layer.StormRegionID = regionID
+	}
+	r.layer.Version++
+	r.stormSets++
+	return r.layer.Version, nil
+}

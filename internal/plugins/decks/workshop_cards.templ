@@ -32,7 +32,7 @@ templ DeckCardsTab(p deckPage) {
 							aria-current={ currentWord(editing && cur.ID == c.ID) }
 							aria-label={ c.Name + ", " + copiesWords(c.Copies) + fitSuffix(c) }
 						>
-							@CardView(p.Deck.Look, upState(c, SizeHand), CardOpts{Size: SizeHand})
+							@CardView(p.Deck.Look, upState(c, SizeRow), CardOpts{Size: SizeRow})
 							<span class="dkw-copies" aria-hidden="true">{ strconv.Itoa(c.Copies) }</span>
 							if len(c.When) > 0 {
 								<span class={ "dkw-fitmark", templ.KV("is-fits", c.FitsNow) } data-fit={ fitWord(c) } aria-hidden="true">{ fitLabel(c) }</span>
@@ -164,6 +164,17 @@ templ cardEditor(p deckPage, c DirectorCard) {
 					<div class="dkw-field dkw-narrow">
 						<label for="dkw-f-corner">Corner value</label>
 						<input id="dkw-f-corner" class="dkw-line" type="text" value={ c.Corner } maxlength="12" data-field="corner" autocomplete="off"/>
+					</div>
+				</div>
+				<div class="dkw-field">
+					<span class="dkw-flabel" id="dkw-rune-l">Rune</span>
+					<div class={ "dkw-runes", runePalette(p.Deck.Look, c.KindKey) } role="radiogroup" aria-labelledby="dkw-rune-l">
+						<button type="button" class="dkw-chip" role="radio" aria-checked={ boolWord(c.Sign == "") } data-card-sign="">Kind’s sign</button>
+						for _, r := range runeValues {
+							<button type="button" class="dkw-rune" role="radio" aria-checked={ boolWord(c.Sign == r) } data-card-sign={ r } aria-label={ runeNames[r] } title={ runeNames[r] }>
+								@KindSign(r)
+							</button>
+						}
 					</div>
 				</div>
 				<div class="dkw-row2">

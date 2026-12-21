@@ -50,6 +50,9 @@ func (r *memRepo) SaveAnswer(_ context.Context, campaignID string, a Answer) err
 			if x.Status != AnswerWaiting {
 				return answerDecided()
 			}
+			if x.Way == WayRoll || a.Way == WayRoll {
+				return rollMade()
+			}
 			x.Way, x.Text, x.CreatedAt = a.Way, a.Text, a.CreatedAt
 			r.answers[i] = x
 			return nil
@@ -393,6 +396,7 @@ type rig struct {
 	pub     *spyPublisher
 	foundry *spyFoundry
 	story   *spyStory
+	roller  *spyRoller
 	clock   *clock
 	svc     Service
 }
@@ -406,10 +410,10 @@ var (
 )
 
 func newRig() *rig {
-	r := &rig{repo: newMemRepo(), pub: &spyPublisher{}, foundry: &spyFoundry{offered: true, connected: true}, story: &spyStory{}, clock: &clock{t: time.Date(2026, 11, 20, 20, 0, 0, 0, time.UTC)}}
+	r := &rig{repo: newMemRepo(), pub: &spyPublisher{}, foundry: &spyFoundry{offered: true, connected: true}, story: &spyStory{}, roller: &spyRoller{}, clock: &clock{t: time.Date(2026, 11, 20, 20, 0, 0, 0, time.UTC)}}
 	r.svc = NewService(r.repo, fakeMembers{},
 		WithPresence(fakePresence{"ana": {Chronicle: true}, "bo": {Foundry: true}, "dir": {Chronicle: true, Foundry: true}}),
-		WithPublisher(r.pub), WithFoundryPreview(r.foundry), WithStory(r.story), WithClock(r.clock.now))
+		WithPublisher(r.pub), WithFoundryPreview(r.foundry), WithStory(r.story), WithRoller(r.roller), WithClock(r.clock.now))
 	return r
 }
 
@@ -426,4 +430,37 @@ func (r *rig) scene(t interface {
 		t.Fatalf("create %s: %v", name, err)
 	}
 	return sc
+}
+
+// spyRoller stands in for the roll log: it hands out the rolls it is given in
+// order (the last one again when they run out) and remembers what it was
+// asked, so a test can see who rolled what, how often, and under what label.
+type spyRoller struct {
+	mu    sync.Mutex
+	next  []Rolled
+	err   error
+	calls []rollCall
+}
+
+type rollCall struct {
+	Viewer Viewer
+	Test   string
+	Label  string
+}
+
+func (r *spyRoller) RollTest(_ context.Context, _ string, v Viewer, test, label string) (Rolled, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, rollCall{v, test, label})
+	if r.err != nil {
+		return Rolled{}, r.err
+	}
+	if len(r.next) == 0 {
+		return Rolled{Total: 10, Natural: 8}, nil
+	}
+	out := r.next[0]
+	if len(r.next) > 1 {
+		r.next = r.next[1:]
+	}
+	return out, nil
 }

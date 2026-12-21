@@ -4,7 +4,7 @@ html,body{margin:0;background:#000}#stage{position:relative;width:960px;height:5
 </style></head><body><div id="stage"><canvas id="c" width="960" height="540"></canvas></div>
 <script src="/static/js/fx/core.js"></script><script src="/static/js/fx/score.js"></script><script src="/static/js/fx/bodies.js"></script><script src="/static/js/fx/sound.js"></script><script src="/static/js/fx/stage.js"></script><script src="/static/js/fx/ladder.js"></script>
 <script src="fire_live.js"></script><script src="fluid.js"></script><script src="plates.js"></script><script src="heal.js"></script>
-<script src="shelf.js"></script><script src="weight.js"></script><script src="cues.js"></script><script src="change.js"></script>
+<script src="shelf.js"></script><script src="weight.js"></script><script src="cues.js"></script><script src="change.js"></script><script src="/static/js/token_frames.js"></script><script src="spells.js"></script>
 <script>
 // One recipe at a time, by name: ?demo=live. window.FORGE.frame(i, fps) draws
 // frame i, which is how the recorder steps a recipe at its own pace; ?play=1
@@ -19,7 +19,8 @@ var MAKE = {
   shelf: function () { return new LitShelf(fx, W, H, 'lit/shelf'); },
   weight: function () { return new Weight(fx, W, H, null); },
   cues: function () { return new CueStage(fx, W, H, { stage: stage }); },
-  change: function () { return new SceneChange(fx, W, H); }
+  change: function () { return new SceneChange(fx, W, H); },
+  spells: function () { return new SpellStage(fx, W, H, { look: qs.get('look'), shape: qs.get('shape'), el: qs.get('el') }); }
 };
 // Only a name on the list runs: ?demo= comes from the address bar.
 var NAMES = Object.keys(MAKE), demo = MAKE[NAMES[Math.max(0, NAMES.indexOf(which))]]();

@@ -40,7 +40,9 @@
     { value: 'url', label: 'URL' },
     { value: 'calendar_date', label: 'Calendar date' },
     // A place's climate: the calendar's list, followed by the pages inside it.
-    { value: 'climate', label: 'Climate' }
+    { value: 'climate', label: 'Climate' },
+    // The look of the land at a place; the sky pane paints it.
+    { value: 'terrain', label: 'Terrain' }
   ];
   var KEPT_TYPES = { link: 'Link to a page', rule: 'Worked out' };
 

@@ -31,10 +31,22 @@
  * {line, from}, for a few seconds before the scene goes on. opts.released
  * lists moments already let go, so the scene plays past them.
  *
- * onClose(why) gets 'tap', 'auto', 'escape' or 'stopped'. With contained:
- * true the scene fills `host` instead of the window and leaves focus and the
- * page alone: the Director's preview and the sign-off mockups use it.
- * An auto ending closes `after` seconds once the last layer has arrived.
+ * onClose(why) gets 'tap', 'auto', 'wait', 'escape' or 'stopped'. With
+ * contained: true the scene fills `host` instead of the window and leaves
+ * focus and the page alone: the Director's preview and the sign-off mockups
+ * use it. An auto ending closes `after` seconds once the last layer has
+ * arrived. A tap scene nobody taps closes itself `wait` seconds after its
+ * last layer (20 unless the scene says; 0 waits for a tap for ever, and a
+ * scene holding on a moment never counts) and says 'wait'. Then, with
+ * opts.foldTo a function returning a viewport point {x, y} (or null), the
+ * scene shrinks into that point so a player sees where it went; with no
+ * point, calm or off motion, or contained, it fades as any close does.
+ *
+ * A moment with a roll (moment.roll: test, difficulty, picks) offers one
+ * way, 'roll'. onAnswer(i, {way: 'roll'}) must resolve with what the server
+ * made, {total, tier, crit, line}, which the engine draws in place of the
+ * ways; the engine never rolls anything and never holds the tiers' lines,
+ * only the one the server hands back.
  *
  * Everything drawn per frame goes to one canvas; soft shapes are drawn small
  * on offscreen canvases and scaled up, so a phone holds the frame rate. The
@@ -55,6 +67,10 @@
     endings: ['tap', 'auto']
   };
 
+  // How long a tap scene waits after its last layer before it ends by
+  // itself, unless the scene says (0 waits for a tap for ever).
+  var WAIT_DEFAULT = 20, WAIT_MAX = 600;
+
   // How the background arrives, apart from what it is. Today's backdrop is
   // black, and its three arrivals keep their old kind names on the wire
   // (ARRIVAL_KIND), so a player that predates the split plays a new scene
@@ -65,7 +81,10 @@
   var ARRIVAL_KIND = { cut: 'black', fade: 'fade-to-black', 'fall-asleep': 'fall-asleep' };
   // Ways to answer a moment, in the order they are drawn, and who answers.
   // A moment that names no known way is written.
-  var WAYS = ['write', 'director'];
+  var WAYS = ['write', 'director', 'roll'];
+  // The characteristics a roll can test, and how hard.
+  var TESTS = ['might', 'agility', 'reason', 'intuition', 'presence'];
+  var DIFFICULTIES = ['easy', 'medium', 'hard'];
   var TEXT = {
     layouts: ['middle', 'corner'],
     arrivals: ['fade', 'rise', 'settle', 'slide', 'ink', 'stars', 'burn'],
@@ -220,11 +239,24 @@
       if (!ways.length) ways = [{ kind: WAYS[0] }];
       var n = { at: num(m.at, 0, 120, 0), ask: ask, ways: ways };
       if (m.to === 'one') n.to = 'one';
+      // A roll is the moment's only way, and it keeps what to roll but never
+      // the Director's lines for the tiers.
+      var rl = m.roll && typeof m.roll === 'object' ? m.roll : null;
+      if (rl && inList(rl.test, TESTS)) {
+        n.ways = [{ kind: 'roll' }];
+        n.roll = { test: rl.test, difficulty: inList(rl.difficulty, DIFFICULTIES) ? rl.difficulty : 'medium', picks: rl.picks === 'party' ? 'party' : 'own' };
+      } else {
+        n.ways = n.ways.filter(function (w) { return w.kind !== 'roll'; });
+        if (!n.ways.length) n.ways = [{ kind: WAYS[0] }];
+      }
       moments.push(n);
     });
     if (moments.length) out.moments = moments;
     var e = s.ending && typeof s.ending === 'object' ? s.ending : {};
     if (e.kind === 'auto') out.ending = { kind: 'auto', after: num(e.after, 0, 60, 3) };
+    // A tap scene keeps its wait only when it was given and differs from the
+    // default, so a scene written before it existed normalises unchanged.
+    else if (typeof e.wait === 'number' && isFinite(e.wait) && num(e.wait, 0, WAIT_MAX, WAIT_DEFAULT) !== WAIT_DEFAULT) out.ending.wait = num(e.wait, 0, WAIT_MAX, WAIT_DEFAULT);
     return out;
   }
 
@@ -233,7 +265,8 @@
   // timeline lists each layer's start, the moment it is fully built and the
   // moment it is gone (Infinity for one that stays). `last` is when the last
   // layer has finished arriving, which is when a tap scene offers Close; an
-  // auto scene closes `after` seconds later.
+  // auto scene closes `after` seconds later, and a tap scene nobody taps ends
+  // at foldAt (null when it waits for a tap for ever).
   function timeline(scene) {
     // normalise is idempotent, so a scene is never trusted as already clean.
     var s = normalise(scene);
@@ -261,8 +294,15 @@
       scene: s,
       layers: layers,
       last: last,
-      closeAt: s.ending.kind === 'auto' ? last + s.ending.after : null
+      closeAt: s.ending.kind === 'auto' ? last + s.ending.after : null,
+      foldAt: foldAfter(s, last)
     };
+  }
+
+  function foldAfter(s, last) {
+    if (s.ending.kind !== 'tap') return null;
+    var wait = s.ending.wait == null ? WAIT_DEFAULT : s.ending.wait;
+    return wait > 0 ? last + wait : null;
   }
 
   // activeAt says which layers are on screen at t seconds and how far along:
@@ -285,15 +325,19 @@
 
   // ending says what the player may do at t: close at all (after the escape
   // delay), see the quiet Close word (tap scenes, once everything arrived), or
-  // be closed by the scene itself (auto scenes).
+  // be closed by the scene itself (auto scenes, or a tap scene nobody tapped
+  // for its wait). waitClose is present only once it is true, so what an
+  // older scene's ending read as stays exactly what it was.
   function ending(tl, t) {
     var kind = tl.scene.ending.kind;
-    return {
+    var out = {
       canClose: t >= ESCAPE_AFTER,
       showClose: kind === 'tap' && t >= Math.max(tl.last, ESCAPE_AFTER),
       tapCloses: kind === 'tap' && t >= Math.max(tl.last, ESCAPE_AFTER),
       autoClose: kind === 'auto' && t >= Math.max(tl.closeAt, ESCAPE_AFTER)
     };
+    if (tl.foldAt != null && t >= Math.max(tl.foldAt, ESCAPE_AFTER)) out.waitClose = true;
+    return out;
   }
 
   // ---------- Small maths ----------
@@ -379,6 +423,7 @@
     '.cs-cut.cs-cut-boxed{position:absolute;z-index:5}',
     '.cs-cut.cs-cut-leave{opacity:0}',
     '.cs-cut.cs-cut-quick{transition-duration:.25s}',
+    '.cs-cut.cs-cut-fold{transition:none;pointer-events:none}',
     '.cs-cut-veil{position:absolute;inset:0;pointer-events:none}',
     '.cs-cut-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
     '.cs-cut-grain{position:absolute;inset:-64px;pointer-events:none;opacity:0;transition:opacity 3s ease-out;animation:cs-cut-grain .5s steps(4) infinite}',
@@ -396,10 +441,13 @@
     '.cs-cut-line.cs-cut-gone{animation:cs-cut-gone 1.1s ease-in forwards}',
     '@keyframes cs-cut-gone{from{opacity:1}to{opacity:0;filter:blur(7px);transform:translateY(-5px)}}',
     // Small, widely spaced capitals: a chapter number, or the line under a place.
-    '.cs-cut-caption{font-size:clamp(11px,2.3vw,15px);font-size:clamp(11px,2.3cqw,15px);letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;line-height:1.3;text-shadow:0 0 2px rgba(0,0,0,.9);animation:cs-cut-plain 1.3s ease-out forwards}',
+    '.cs-cut-caption{font-size:clamp(12px,2.6vw,18px);font-size:clamp(12px,2.6cqw,18px);letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;line-height:1.3;text-shadow:0 0 2px rgba(0,0,0,.9);animation:cs-cut-plain 1.3s ease-out forwards}',
     // The corner card: small words at the bottom left, clear of film bars.
     '.cs-cut-words.cs-cut-corner{top:auto;right:auto;bottom:max(16%,calc(env(safe-area-inset-bottom) + 24px));max-width:72%;align-items:flex-start;gap:.3em;text-align:left;padding-left:max(6%,22px,env(safe-area-inset-left))}',
     '.cs-cut-corner .cs-cut-line{max-width:min(30ch,100%);line-height:1.25;text-indent:0}',
+    // A caption's wide letter spacing outgrows 30ch, so it takes the card's
+    // whole width and stays on one line.
+    '.cs-cut-corner .cs-cut-caption{max-width:100%}',
     '.cs-cut-corner .cs-cut-title{font-size:clamp(15px,3.2vw,26px);font-size:clamp(15px,3.2cqw,26px);letter-spacing:.08em}',
     '.cs-cut-corner .cs-cut-whisper,.cs-cut-corner .cs-cut-plain{font-size:clamp(13px,2.4vw,19px);font-size:clamp(13px,2.4cqw,19px)}',
     // Arrivals and leavings chosen apart from the style replace its own.
@@ -487,6 +535,11 @@
     'button.cs-cut-way:active{transform:scale(.98)}',
     'button.cs-cut-way:focus-visible{outline:2px solid rgba(255,255,255,.85);outline-offset:2px}',
     'button.cs-cut-way:disabled{opacity:.5;cursor:default}',
+    '.cs-cut-way.cs-cut-rolled{flex-basis:13em}',
+    '.cs-cut-way .cs-cut-rbig{font:600 34px/1 var(--font-heading,Georgia),Georgia,"Times New Roman",serif;color:#fff;letter-spacing:.02em}',
+    '.cs-cut-way .cs-cut-rtier{margin-top:6px;font:500 11px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,255,255,.72)}',
+    '.cs-cut-rline{margin:1.1em 0 0;max-width:min(32ch,100%);font:italic 400 22px/1.4 var(--font-heading,Georgia),Georgia,"Times New Roman",serif;letter-spacing:.035em;color:#efe3cf;text-shadow:0 0 18px rgba(200,149,90,.35),0 0 2px rgba(0,0,0,.9);text-align:center;overflow-wrap:break-word;animation:cs-cut-fade .4s ease-out both}',
+    '.cs-cut-still .cs-cut-rline{animation:none}',
     '.cs-cut-body{display:flex;flex-direction:column;align-items:center;width:100%}',
     '.cs-cut-box{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:min(30em,100%);margin:1.4em 0 0}',
     '.cs-cut-box textarea{box-sizing:border-box;width:100%;min-height:88px;padding:10px 12px;border:1px solid rgba(255,255,255,.28);border-radius:10px;background:rgba(18,20,24,.86);color:#fff;font:400 16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;resize:vertical}',
@@ -2808,9 +2861,11 @@
         if (!boxed && doc.activeElement === el) endBtn.focus({ preventScroll: true });
       }
       if (en.autoClose && held < 0) { close('auto'); return; }
+      if (en.waitClose && held < 0) { close('wait'); return; }
       // Long after everything has arrived the last frame holds still, so an
-      // unattended screen stops drawing.
-      if (held < 0 && tc > tl.last + 60) resting = true;
+      // unattended screen stops drawing; a scene that ends by waiting keeps
+      // its clock running to that end.
+      if (held < 0 && tc > Math.max(tl.last, tl.foldAt || 0) + 60) resting = true;
     }
 
     // due is the first moment not yet let go that the scene clock has
@@ -2823,9 +2878,14 @@
       return at;
     }
 
+    function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
     var WAY_WORDS = {
       write: function () { return [say('write', 'Write it'), say('writeHint', 'in your words')]; },
-      director: function () { return [say('director', 'Leave it to your Director'), say('directorHint', 'they decide')]; }
+      director: function () { return [say('director', 'Leave it to your Director'), say('directorHint', 'they decide')]; },
+      roll: function (i) {
+        var r = moments[i].roll || { test: 'might', difficulty: 'medium' };
+        return [say('roll', 'Roll') + ' ' + cap(r.test), cap(r.difficulty) + ' ' + say('test', 'test')];
+      }
     };
 
     function btn(cls, text) {
@@ -2852,7 +2912,7 @@
       list.className = 'cs-cut-ways';
       moments[i].ways.forEach(function (w) {
         var li = doc.createElement('li');
-        var label = (WAY_WORDS[w.kind] || WAY_WORDS.write)();
+        var label = (WAY_WORDS[w.kind] || WAY_WORDS.write)(i);
         var item = li;
         if (onAnswer) {
           li.style.display = 'contents';
@@ -2921,16 +2981,57 @@
       if (button.className === 'cs-cut-go') button.textContent = say('sending', 'Sending…');
       var p;
       try { p = Promise.resolve(onAnswer(i, { way: ans.way, text: ans.text })); } catch (e) { p = Promise.reject(e); }
-      p.then(function () {
-        sent[i] = { way: ans.way, text: ans.text };
-        if (held === i && !done) { showSent(i); if (!boxed) focusFirst(); }
-      }, function (e) {
+      function fail(e) {
         if (done || held !== i) return;
         button.disabled = false;
         if (button.className === 'cs-cut-go') button.textContent = was;
         if (errEl) { errEl.textContent = failure(e); return; }
         statusEl.textContent = failure(e);
-      });
+      }
+      p.then(function (res) {
+        // A roll is only ever what the server made; an answer without it is
+        // no roll, and can be pressed again.
+        var made = ans.way === 'roll' ? rollOf(res) : null;
+        if (ans.way === 'roll' && !made) { fail(new Error('no roll came back')); return; }
+        sent[i] = made || { way: ans.way, text: ans.text };
+        if (held === i && !done) { showSent(i); if (!boxed) focusFirst(); }
+      }, fail);
+    }
+
+    // rollOf reads the server's roll, or null when it is not one.
+    function rollOf(r) {
+      if (!r || typeof r !== 'object' || typeof r.total !== 'number' || !isFinite(r.total) || !(r.tier >= 1 && r.tier <= 3)) return null;
+      return { way: 'roll', text: '', total: Math.round(r.total), tier: Math.round(r.tier), crit: !!r.crit, line: typeof r.line === 'string' ? r.line.slice(0, 200) : '' };
+    }
+
+    // showRolled is a roll as it fell: the total big, its tier, which test it
+    // was, and the line the tier reads when the server sent one. It cannot be
+    // rolled again.
+    function showRolled(i) {
+      var a = sent[i], r = moments[i].roll || { test: 'might', difficulty: 'medium' };
+      var list = doc.createElement('ul');
+      list.className = 'cs-cut-ways';
+      var li = doc.createElement('li');
+      li.className = 'cs-cut-way cs-cut-rolled';
+      var big = doc.createElement('span');
+      big.className = 'cs-cut-rbig';
+      big.textContent = String(a.total);
+      var tier = doc.createElement('span');
+      tier.className = 'cs-cut-rtier';
+      tier.textContent = say('tier', 'Tier') + ' ' + a.tier;
+      var what = doc.createElement('span');
+      what.textContent = cap(r.test) + ' ' + say('test', 'test') + ', ' + r.difficulty + (a.crit ? ', ' + say('crit', 'natural crit') : '');
+      li.appendChild(big);
+      li.appendChild(tier);
+      li.appendChild(what);
+      list.appendChild(li);
+      bodyEl.appendChild(list);
+      if (a.line) {
+        var line = doc.createElement('p');
+        line.className = 'cs-cut-rline';
+        line.textContent = a.line;
+        bodyEl.appendChild(line);
+      }
     }
 
     // showSent is the answer as it went, and that the Director reads it
@@ -2938,6 +3039,7 @@
     function showSent(i) {
       clear(bodyEl);
       var a = sent[i];
+      if (a.way === 'roll') { showRolled(i); return; }
       if (a.way === 'write' && a.text) {
         var said = doc.createElement('p');
         said.className = 'cs-cut-said';
@@ -3019,7 +3121,9 @@
       el.insertBefore(askEl, xBtn);
       if (goBtn && !boxed) goBtn.focus({ preventScroll: true });
       else if (!boxed) focusFirst();
-      try { onMoment(i, { at: m.at, ask: m.ask, ways: m.ways.slice(), to: m.to || 'each' }); } catch (e) { /* the caller's problem */ }
+      var asked = { at: m.at, ask: m.ask, ways: m.ways.slice(), to: m.to || 'each' };
+      if (m.roll) asked.roll = { test: m.roll.test, difficulty: m.roll.difficulty, picks: m.roll.picks };
+      try { onMoment(i, asked); } catch (e) { /* the caller's problem */ }
     }
 
     // goFrom lets moment i go: the question leaves and the clock runs on.
@@ -3126,6 +3230,29 @@
       if (marked) doc.documentElement.removeAttribute('data-full-surface');
     }
 
+    // startFold shrinks the scene into the point the page names, so a player
+    // sees where it went; false (the plain fade) when there is no such point
+    // or motion is calm or off.
+    var FOLD_MS = 900;
+    function startFold() {
+      if (!opts.foldTo || rm || still || boxed || typeof el.animate !== 'function') return false;
+      var at = null;
+      try { at = typeof opts.foldTo === 'function' ? opts.foldTo() : null; } catch (e) { at = null; }
+      if (!at || typeof at.x !== 'number' || typeof at.y !== 'number' || !isFinite(at.x) || !isFinite(at.y)) return false;
+      el.classList.add('cs-cut-fold');
+      el.style.transformOrigin = at.x + 'px ' + at.y + 'px';
+      // The opacity holds until the last third, as the corners round while
+      // the whole scene draws in on its point.
+      try {
+        el.animate([
+          { transform: 'scale(1)', borderRadius: '0px', opacity: 1 },
+          { offset: 0.667, opacity: 1 },
+          { transform: 'scale(0.015)', borderRadius: '40px', opacity: 0 }
+        ], { duration: FOLD_MS, easing: 'ease-in-out', fill: 'forwards' });
+      } catch (e) { el.classList.remove('cs-cut-fold'); el.style.transformOrigin = ''; return false; }
+      return true;
+    }
+
     var ro = null;
     function close(why) {
       if (done) return;
@@ -3138,13 +3265,14 @@
       window.removeEventListener('orientationchange', onResize);
       if (ro) ro.disconnect();
       uncoverPage();
-      el.classList.add('cs-cut-leave');
+      var folding = why === 'wait' ? startFold() : false;
+      if (!folding) el.classList.add('cs-cut-leave');
       if (why === 'stopped') el.classList.add('cs-cut-quick');
       setTimeout(function () {
         // A browser allows only a few WebGL contexts, so the scene gives its own back.
         if (gpu) gpu.destroy();
         if (el.parentNode) el.parentNode.removeChild(el);
-      }, why === 'stopped' ? 300 : 560);
+      }, why === 'stopped' ? 300 : folding ? FOLD_MS + 60 : 560);
       if (prevFocus && prevFocus.focus && doc.contains(prevFocus)) {
         try { prevFocus.focus({ preventScroll: true }); } catch (e) { /* the page moved on */ }
       }
@@ -3185,6 +3313,11 @@
       },
       answered: function (i, ans) {
         if (done || i < 0 || i >= moments.length || !ans || typeof ans !== 'object') return;
+        if (ans.way === 'roll') {
+          var made = rollOf(ans);
+          if (made && moments[i].roll) { sent[i] = made; if (held === i && bodyEl && !leaveTimer) showSent(i); }
+          return;
+        }
         var way = ans.way === 'director' ? 'director' : 'write';
         sent[i] = { way: way, text: way === 'write' ? String(ans.text || '').slice(0, 280) : '' };
         if (held === i && bodyEl && !leaveTimer) showSent(i);

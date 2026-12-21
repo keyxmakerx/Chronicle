@@ -42,6 +42,9 @@ type CreatorStep struct {
 	// Levels says this step's entries may carry a level table; see
 	// CreatorDef.Levels.
 	Levels *CreatorLevels `json:"levels,omitempty"`
+	// Grants says which property of this step's entries lists the skills
+	// they give, and the list field those land in; see CreatorGrantsDef.
+	Grants *CreatorGrantsDef `json:"grants,omitempty"`
 }
 
 // CreatorLevels is the levels hint checked against the preset: how many
@@ -166,6 +169,7 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 			if c.Levels != nil {
 				step.Levels = &CreatorLevels{Max: c.Levels.Max, Stats: levelStats(preset, f.Key), Known: levelKnown(ctx, owner, c.Levels)}
 			}
+			step.Grants = creatorGrants(preset, c.Grants)
 		}
 		plan.Steps = append(plan.Steps, step)
 		if len(plan.Steps) == maxCreatorSteps {
@@ -264,6 +268,41 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 	}
 	if out.Characteristics == nil && len(out.Sums) == 0 {
 		return nil
+	}
+	return out
+}
+
+// creatorGrants keeps a grants hint only when its property is a plain key
+// and its fields are the preset's text fields, so a stale or mistyped hint
+// never writes elsewhere on a hero.
+func creatorGrants(p *EntityPresetDef, g *CreatorGrantsDef) *CreatorGrantsDef {
+	if g == nil || !ValidChoiceFieldKey(g.Property) {
+		return nil
+	}
+	isText := func(key string) bool {
+		if !ValidChoiceFieldKey(key) {
+			return false
+		}
+		for _, f := range p.Fields {
+			if f.Key == key && f.Type == "string" {
+				return true
+			}
+		}
+		return false
+	}
+	if !isText(g.Field) {
+		return nil
+	}
+	out := &CreatorGrantsDef{Property: g.Property, Field: g.Field}
+	// A kind whose field is unknown is dropped alone; its grants are then
+	// not asked, and the rest of the hint stands.
+	for kind, field := range g.Fields {
+		if GrantKinds[kind] && isText(field) {
+			if out.Fields == nil {
+				out.Fields = map[string]string{}
+			}
+			out.Fields[kind] = field
+		}
 	}
 	return out
 }

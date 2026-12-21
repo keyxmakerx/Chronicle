@@ -119,11 +119,11 @@ test('which dice crit', async () => {
 });
 
 test('each die wears its own look, else the table\'s, else the default', () => {
-  const groups = [{ dice: [{ sides: 20, set: 'cage', colour: 'iron', succ: 'storm', fail: 'nonsense' }, { sides: 10, tens: true }, { sides: 6, set: '../x', colour: 'red' }] }];
+  const groups = [{ dice: [{ sides: 20, set: 'cage', colour: 'iron', succ: 'godlight', fail: 'nonsense' }, { sides: 10, tens: true }, { sides: 6, set: '../x', colour: 'red' }] }];
   const out = [{ values: [20, 0, 4], crits: ['succ', null, null] }];
   const table = I.engineDice(E, groups, out, { set: 'oak', colour: 'walnut' });
   assert.deepEqual(plain(table.map((d) => [d.sides, d.kind, d.colour, d.succFx, d.failFx, d.value, d.crit])), [
-    [20, 'cage', 'iron', 'storm', null, 20, 'succ'],
+    [20, 'cage', 'iron', 'godlight', null, 20, 'succ'],
     [100, 'oak', 'walnut', null, null, 0, null],
     [6, 'oak', 'red', null, null, 4, null],
   ]);
@@ -135,10 +135,10 @@ test('a roll\'s look: its own opts, else Chronicle.diceTable, else the defaults'
   const win = loadWindow();
   const wt = win.Chronicle.dice._internal.withTable;
   assert.deepEqual(plain(wt({})), {}, 'no table: nothing is invented, the defaults apply later');
-  win.Chronicle.diceTable = { set: 'oak', colour: 'walnut', succ: 'dawn', fail: 'frost', quality: 'hd' };
-  assert.deepEqual(plain(wt({})), { set: 'oak', colour: 'walnut', succ: 'dawn', fail: 'frost', quality: { mode: 'hd' } });
-  assert.deepEqual(plain(wt({ set: 'bone', colour: 'pale', succ: 'storm', fail: 'abyss', quality: { mode: 'basic' } })),
-    { set: 'bone', colour: 'pale', succ: 'storm', fail: 'abyss', quality: { mode: 'basic' } }, 'explicit opts win');
+  win.Chronicle.diceTable = { set: 'oak', colour: 'walnut', succ: 'dragoneye', fail: 'rift', quality: 'hd' };
+  assert.deepEqual(plain(wt({})), { set: 'oak', colour: 'walnut', succ: 'dragoneye', fail: 'rift', quality: { mode: 'hd' } });
+  assert.deepEqual(plain(wt({ set: 'bone', colour: 'pale', succ: 'godlight', fail: 'rot', quality: { mode: 'basic' } })),
+    { set: 'bone', colour: 'pale', succ: 'godlight', fail: 'rot', quality: { mode: 'basic' } }, 'explicit opts win');
   assert.equal(wt({ set: 'bone' }).colour, undefined, 'a colour of the page\'s set is not worn by another set');
   assert.equal(wt({ set: 'oak' }).colour, 'walnut');
   win.Chronicle.diceTable = { set: '', colour: '', succ: '', fail: '', quality: '' };
@@ -189,6 +189,28 @@ test('the tens die reads 00 to 90 and means 0 to 90', () => {
   const sd = E.solid(100);
   assert.deepEqual([...sd.faces.map((f) => f.label)].sort(), ['00', '10', '20', '30', '40', '50', '60', '70', '80', '90']);
   for (const f of sd.faces) assert.equal(f.label, f.value ? String(f.value) : '00');
+});
+
+test('a gem cut keeps every table flat on its face and every facet inside the plain die', () => {
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  for (const sides of SIDES) {
+    const sd = E.solid(sides);
+    for (const cut of [{ edge: 0.035, corner: 0.085 }, { edge: 0.07, corner: 0 }, { edge: 0, corner: 0.16 }]) {
+      const bv = E.cutBevel(sd, cut), tag = `d${sides} ${JSON.stringify(cut)}`;
+      assert.equal(bv.ins.length, sd.faces.length, `${tag}: a table for every face`);
+      sd.faces.forEach((f, fi) => {
+        const d = dot(f.n, f.c), t = bv.ins[fi];
+        assert.ok(t.length >= f.idx.length, `${tag}: table ${fi} has a corner for each of the face's`);
+        t.forEach((p) => assert.ok(Math.abs(dot(f.n, p) - d) < 1e-6, `${tag}: table ${fi} lies on its face`));
+      });
+      // Every point of the cut die sits inside or on every face plane: it is the plain die, ground down.
+      const all = bv.ins.flat().concat(bv.rim.flatMap((r) => r.p));
+      assert.ok(bv.rim.some((r) => r.p.length), `${tag}: facets are cut`);
+      for (const p of all) for (const f of sd.faces) assert.ok(dot(f.n, p) <= dot(f.n, f.c) + 1e-6, `${tag}: inside the plain die`);
+      // The crystal shader reads the tables first, in face order.
+      sd.faces.forEach((f, fi) => assert.equal(bv.planes[fi].n, f.n, `${tag}: plane ${fi} is face ${fi}'s table`));
+    }
+  }
 });
 
 test('every face can be turned onto every other by the die\'s own symmetry', () => {
@@ -250,4 +272,26 @@ test('a person who turned crit animations off gets no crit on any roll', async (
   assert.deepEqual(plain(dice._internal.critsOf(groups, out, {})), [['succ', 'succ', 'succ']], 'with them on, the marks and the d20 rule stand');
   const rolled = await dice.roll([{ dice: [{ sides: 20, crit: 'succ' }] }], { results: [[20]] });
   assert.deepEqual(plain(rolled[0].crits), [null]);
+});
+
+test('the engine and its libraries load only from same-origin paths, Chronicle\'s or a host\'s copy', () => {
+  for (const ok of ['/static/vendor/cannon-es.js', '/static/vendor/three-dice.min.js?v=abc123',
+    '/modules/chronicle-sync/vendor/chronicle/three-dice.min.js', '/game/modules/chronicle-sync/vendor/chronicle/cannon-es.js']) {
+    assert.equal(E.libAllowed(ok), true, ok);
+  }
+  for (const bad of ['https://evil.example/x.js', '//evil.example/x.js', '/static/../x.js', '/static//x.js',
+    'static/x.js', '/static/x.mjs', 'javascript:alert(1)', null]) {
+    assert.equal(E.libAllowed(bad), false, String(bad));
+  }
+  const withSrc = (attr) => {
+    const window = { crypto: webcrypto, Chronicle: {} };
+    const el = { getAttribute: (k) => (k === 'data-engine-src' ? attr : null) };
+    const document = { getElementById: () => el, currentScript: null, documentElement: { getAttribute: () => null } };
+    vm.runInNewContext(readFileSync(join(root, 'static/js/dice.js'), 'utf8'), { window, document, Uint32Array, Promise, setTimeout });
+    return window.Chronicle.dice._internal.engineSrc();
+  };
+  assert.equal(withSrc(null), '/static/js/dice/engine.js');
+  assert.equal(withSrc('/modules/chronicle-sync/vendor/chronicle/dice/engine.js'), '/modules/chronicle-sync/vendor/chronicle/dice/engine.js');
+  assert.equal(withSrc('https://evil.example/engine.js'), '/static/js/dice/engine.js');
+  assert.equal(withSrc('/modules/../engine.js'), '/static/js/dice/engine.js');
 });

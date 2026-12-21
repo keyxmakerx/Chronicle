@@ -11,6 +11,7 @@
 package widgetbindings
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -25,7 +26,19 @@ import (
 type Handler struct {
 	svc      Service
 	registry *Registry
+	pages    PageAccess
 }
+
+// PageAccess answers whether a member may see and edit one page of the
+// campaign. visibilityRole is CampaignContext.VisibilityRole. A page outside
+// the campaign is not seen.
+type PageAccess interface {
+	PageAccess(ctx context.Context, campaignID, pageID string, visibilityRole int, userID string) (canView, canEdit bool, err error)
+}
+
+// SetPageAccess wires the page check a Scribe's binding change passes. Unwired,
+// only the owner and Co-DMs can change a page's bindings.
+func (h *Handler) SetPageAccess(p PageAccess) { h.pages = p }
 
 // NewHandler builds the binding handler over the service + widget-type registry.
 func NewHandler(svc Service, registry *Registry) *Handler {
@@ -114,7 +127,10 @@ func (h *Handler) BindAPI(c *echo.Context) error {
 	if !ok {
 		return apperror.NewBadRequest("unknown host or widget type")
 	}
-	if err := requireHostAccess(cc, hostType); err != nil {
+	if err := h.requireHostWrite(c, cc, hostType, hostID); err != nil {
+		return err
+	}
+	if err := h.requirePickable(c, cc, wt, instanceID); err != nil {
 		return err
 	}
 	host := hostFrom(cc, hostType, hostID, c.FormValue("entity_type_id"))
@@ -172,7 +188,7 @@ func (h *Handler) UnbindAPI(c *echo.Context) error {
 	}
 	// Keep entity_type_id so the post-unbind re-Resolve can still surface an
 	// inherited entity-type template binding (the precedence rung below "own").
-	if err := requireHostAccess(cc, hostType); err != nil {
+	if err := h.requireHostWrite(c, cc, hostType, hostID); err != nil {
 		return err
 	}
 	host := hostFrom(cc, hostType, hostID, entityTypeID)
@@ -190,6 +206,47 @@ func requireHostAccess(cc *campaigns.CampaignContext, hostType string) error {
 		return apperror.NewForbidden("only the owner or a Co-DM can change this")
 	}
 	return nil
+}
+
+// requireHostWrite is requireHostAccess plus, for a Scribe, the page rule every
+// other Scribe page write keeps (ADR-070): a page they can't see answers 404
+// and one they can't edit 403.
+func (h *Handler) requireHostWrite(c *echo.Context, cc *campaigns.CampaignContext, hostType, hostID string) error {
+	if err := requireHostAccess(cc, hostType); err != nil {
+		return err
+	}
+	if cc.CanAuthorDmOnly() {
+		return nil
+	}
+	if h.pages == nil {
+		return apperror.NewForbidden("only the owner or a Co-DM can change this")
+	}
+	view, edit, err := h.pages.PageAccess(c.Request().Context(), cc.Campaign.ID, hostID, cc.VisibilityRole(), auth.GetUserID(c))
+	if err != nil || !view {
+		return apperror.NewNotFound("page not found")
+	}
+	if !edit {
+		return apperror.NewForbidden("you can't edit this page")
+	}
+	return nil
+}
+
+// requirePickable holds a Scribe to the instances their picker lists, so a
+// map, timeline or calendar hidden from them can't be put on a page by id.
+func (h *Handler) requirePickable(c *echo.Context, cc *campaigns.CampaignContext, wt WidgetType, instanceID string) error {
+	if cc.CanAuthorDmOnly() {
+		return nil
+	}
+	list, err := wt.ListInstances(WithViewer(c.Request().Context(), auth.GetUserID(c)), cc.Campaign.ID, cc.VisibilityRole())
+	if err != nil {
+		return apperror.NewNotFound("that one couldn't be found")
+	}
+	for _, in := range list {
+		if in.ID == instanceID {
+			return nil
+		}
+	}
+	return apperror.NewNotFound("that one couldn't be found")
 }
 
 // validate checks the host_type + widget_type against the app-code namespaces

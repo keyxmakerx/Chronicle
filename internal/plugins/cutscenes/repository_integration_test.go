@@ -317,6 +317,27 @@ func TestDBMomentAnswers(t *testing.T) {
 	if err := repo.SaveAnswer(ctx, c1, answer(ana, "third")); code(err) != 409 {
 		t.Errorf("replaced a decided answer: %v", err)
 	}
+	// A roll is made once: nothing replaces it, and it replaces nothing.
+	roll := func(text string) Answer {
+		a := answer(bo, text)
+		a.Moment, a.Way = 1, WayRoll
+		return a
+	}
+	if err := repo.SaveAnswer(ctx, c1, roll("6 t1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveAnswer(ctx, c1, roll("20 t3 crit")); code(err) != 409 {
+		t.Errorf("a second roll replaced the first: %v", err)
+	}
+	if rolled, _ := repo.ListAnswers(ctx, c1, sh.ID, bo); len(rolled) != 2 {
+		t.Errorf("Bo's answers %+v", rolled)
+	} else {
+		for _, a := range rolled {
+			if a.Way == WayRoll && a.Text != "6 t1" {
+				t.Errorf("the roll became %q", a.Text)
+			}
+		}
+	}
 	// A page that refused the line puts the answer back to waiting; another
 	// campaign cannot.
 	if err := repo.ReopenAnswer(ctx, c2, mine[0].ID); err != nil {

@@ -143,7 +143,7 @@ func shapeFields(defs []FieldDefinition, data map[string]any, links map[string]l
 				continue
 			}
 			out[d.Key] = local(sh)
-		case "number", "checkbox", "url", "textarea", FieldTypeCalendarDate, FieldTypeClimate:
+		case "number", "checkbox", "url", "textarea", FieldTypeCalendarDate, FieldTypeClimate, FieldTypeTerrain:
 			// Numbers, ticks, links, prose, dates and climates are never renamed.
 		default:
 			if text == "" {
@@ -218,7 +218,7 @@ func (h *Handler) shownFields(ctx context.Context, campaignID string, entity *En
 			}
 		case FieldTypeRule:
 			ruleIDs = append(ruleIDs, d.RuleID)
-		case "number", "checkbox", "url", "textarea", FieldTypeCalendarDate, FieldTypeClimate:
+		case "number", "checkbox", "url", "textarea", FieldTypeCalendarDate, FieldTypeClimate, FieldTypeTerrain:
 		default:
 			hasText = true
 		}
@@ -249,6 +249,7 @@ func (h *Handler) shownFields(ctx context.Context, campaignID string, entity *En
 			out[d.Key] = sh
 		}
 	}
+	terrainShown(defs, data, out)
 	// A climate field reads its page's climate, or the nearest parent's.
 	if key := climateKey(defs); key != "" {
 		if sh, ok := h.climateShown(ctx, campaignID, entity, role, userID); ok {
@@ -329,6 +330,9 @@ func (s *entityService) checkFieldKinds(ctx context.Context, campaignID string, 
 		case FieldTypeClimate:
 			// The climates are the calendar's; a list of its own would drift.
 			f.LinkTo, f.RuleID, f.DateAgo, f.Countdowns, f.Options = 0, 0, false, nil, nil
+		case FieldTypeTerrain:
+			// The terrains are the sky pane's six lands; a list of its own would drift.
+			f.LinkTo, f.RuleID, f.DateAgo, f.Countdowns, f.Options = 0, 0, false, nil, nil
 		default:
 			f.LinkTo, f.RuleID, f.DateAgo, f.Countdowns = 0, 0, false, nil
 		}
@@ -360,6 +364,15 @@ func (s *entityService) checkLinkValues(ctx context.Context, e *Entity, oldData,
 				continue
 			}
 			if err := checkClimateValue(d, newData[d.Key], s.fieldClimate.Climates()); err != nil {
+				return err
+			}
+			continue
+		}
+		if d.Type == FieldTypeTerrain {
+			if fieldText(newData[d.Key]) == fieldText(oldData[d.Key]) {
+				continue
+			}
+			if err := checkTerrainValue(d, newData[d.Key]); err != nil {
 				return err
 			}
 			continue

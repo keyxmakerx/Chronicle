@@ -507,6 +507,51 @@ func TestShowEmbed_FramableOnlyByAllowedOrigins(t *testing.T) {
 	}
 }
 
+func TestShowEmbedScreen_FramableOnlyByAllowedOrigins(t *testing.T) {
+	tests := []struct {
+		name, path string
+		origins    staticOrigins
+		wantCode   int
+		wantFrame  string
+	}{
+		{"allowed origin", "/embed/campaigns/0b9f2c1e-1111-2222-3333-444455556666/screen", staticOrigins{"https://foundry.example": true}, http.StatusOK, "frame-ancestors 'self' https://foundry.example;"},
+		{"no allowed origin: only the site itself", "/embed/campaigns/0b9f2c1e-1111-2222-3333-444455556666/screen", staticOrigins{}, http.StatusOK, "frame-ancestors 'self';"},
+		{"bad id", "/embed/campaigns/not-an-id!/screen", staticOrigins{"https://foundry.example": true}, http.StatusNotFound, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewAppGrantHandler(nil, tt.origins)
+			e := echo.New()
+			e.HTTPErrorHandler = func(c *echo.Context, err error) {
+				if ae, ok := err.(*apperror.AppError); ok {
+					_ = c.NoContent(ae.Code)
+				}
+			}
+			e.Use(middleware.SecurityHeaders())
+			e.GET("/embed/campaigns/:id/screen", h.ShowEmbedScreen)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			if rec.Code != tt.wantCode {
+				t.Fatalf("want %d, got %d", tt.wantCode, rec.Code)
+			}
+			if rec.Code != http.StatusOK {
+				return
+			}
+			csp := rec.Header().Get("Content-Security-Policy")
+			if !strings.Contains(csp, tt.wantFrame) {
+				t.Fatalf("frame-ancestors wrong: %q", csp)
+			}
+			if strings.Contains(csp, "'none'") || rec.Header().Get("X-Frame-Options") != "" {
+				t.Fatalf("still unframeable: %q / %q", csp, rec.Header().Get("X-Frame-Options"))
+			}
+			body := rec.Body.String()
+			if !strings.Contains(body, `data-mode="screen"`) || strings.Contains(body, "dm-screen") {
+				t.Fatalf("the shell must be empty and name its mode only: %s", body)
+			}
+		})
+	}
+}
+
 func TestAllow_ClosedGateMakesNoGrant(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	for _, open := range []bool{true, false} {

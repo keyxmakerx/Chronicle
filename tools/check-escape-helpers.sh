@@ -7,9 +7,9 @@
 # spells out an escape table ('&amp;' as a replacement string) except the files
 # listed below.
 #
-# Allowed: boot.js defines the helper. The shop room and crafting library files
-# are also copied unchanged into the Foundry module, which has no boot.js, and
-# the other four load without Chronicle (pure logic run in Node, or helpers a
+# Allowed: boot.js defines the helper. The shop room, crafting library and card
+# markup files are also copied unchanged into the Foundry module, which has no
+# boot.js, and the other four load without Chronicle (pure logic run in Node, or helpers a
 # page reads before boot.js), so they keep their own.
 #
 # Exit: 0 clean / 1 a script carries its own escape table.
@@ -22,6 +22,7 @@ allowed=(
   static/js/widgets/shop_room_counter.js
   static/js/widgets/shop_room_paper.js
   internal/plugins/crafting/static/js/crafting_lib.js
+  internal/plugins/decks/static/js/deck_card_markup.js
   internal/plugins/pageblocks/static/js/page_map.js
   static/js/hovercard.js
   static/js/widgets/craft_rules_logic.js

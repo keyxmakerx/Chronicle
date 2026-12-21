@@ -233,10 +233,30 @@ func (f *fakeHeroStore) Reopen(_ context.Context, _, _ string, until time.Time, 
 	return nil
 }
 
+func (f *fakeHeroStore) Ask(_ context.Context, _, id string, at time.Time, _ string) error {
+	st := f.states[id]
+	st.AskedAt = &at
+	f.states[id] = st
+	return nil
+}
+
+func (f *fakeHeroStore) ClearAsk(_ context.Context, id string) error {
+	st := f.states[id]
+	st.AskedAt = nil
+	f.states[id] = st
+	return nil
+}
+
 // fakeHeroBell counts what rang.
 type fakeHeroBell struct {
 	rang   [][]HeroPickChange
 	levels []int
+	asks   int
+}
+
+func (f *fakeHeroBell) HeroAsked(context.Context, *Entity, string) error {
+	f.asks++
+	return nil
 }
 
 func (f *fakeHeroBell) LevelRaised(_ context.Context, _ *Entity, _ string, level int) error {
@@ -452,5 +472,178 @@ func TestHeroChangeRoutes_DirectorsOnly(t *testing.T) {
 				t.Fatal("a refused call stored something")
 			}
 		})
+	}
+}
+
+// A player may ask for more time only while a rule shuts the picks, once per
+// shut window; the bell rings once, and "not now" lets them ask again.
+func TestHeroChangeService_Ask(t *testing.T) {
+	ctx := context.Background()
+	old := heroNow.Add(-30 * 24 * time.Hour)
+	e := &Entity{ID: "e1", CampaignID: "c1", Name: "Tarak", CreatedAt: old}
+
+	open, _, _ := newTestHeroChanges(nil)
+	if _, err := open.Ask(ctx, e, "u1"); err == nil {
+		t.Fatal("asking with no rule must be refused")
+	}
+	fresh, _, _ := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+	if _, err := fresh.Ask(ctx, &Entity{ID: "e2", CampaignID: "c1", CreatedAt: heroNow}, "u1"); err == nil {
+		t.Fatal("asking while the picks are open must be refused")
+	}
+
+	s, st, bell := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+	lock, err := s.Ask(ctx, e, "u1")
+	if err != nil || lock.Asked == nil || !lock.Asked.Equal(heroNow) {
+		t.Fatalf("ask = %+v, %v; want asked now", lock, err)
+	}
+	if _, err := s.Ask(ctx, e, "u1"); err != nil || bell.asks != 1 {
+		t.Fatalf("a second ask must ring nothing: asks=%d err=%v", bell.asks, err)
+	}
+	if l, _ := s.Lock(ctx, e); l.Open || l.Asked == nil {
+		t.Fatalf("lock = %+v; want shut with the ask", l)
+	}
+	if err := s.NotNow(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if st.states["e1"].AskedAt != nil {
+		t.Fatal("not now must clear the ask")
+	}
+	if _, err := s.Ask(ctx, e, "u1"); err != nil || bell.asks != 2 {
+		t.Fatalf("asking again after not now: asks=%d err=%v", bell.asks, err)
+	}
+}
+
+// Only the player who holds the hero may ask for more time, and only a
+// Director may answer not now.
+func TestHeroChangeAsk_Routes(t *testing.T) {
+	owner := "user-owner"
+	old := heroNow.Add(-30 * 24 * time.Hour)
+	cases := []struct {
+		name    string
+		handler func(*Handler, *echo.Context) error
+		user    string
+		role    campaigns.Role
+		status  int
+	}{
+		{"the hero's player asks", (*Handler).AskHeroChanges, owner, campaigns.RolePlayer, 200},
+		{"another player may not ask", (*Handler).AskHeroChanges, "user-other", campaigns.RolePlayer, 404},
+		{"a Director may not ask for the player", (*Handler).AskHeroChanges, "user-dm", campaigns.RoleOwner, 404},
+		{"a player may not say not now", (*Handler).NotNowHeroChanges, owner, campaigns.RolePlayer, 404},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &identityStubSvc{entity: &Entity{ID: "e1", CampaignID: "c1", Name: "Hero", OwnerUserID: &owner, CreatedAt: old}}
+			hc, st, _ := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+			h := &Handler{service: svc, heroChanges: hc}
+			e := echo.New()
+			rec := httptest.NewRecorder()
+			c := e.NewContext(httptest.NewRequest(http.MethodPost, "/x", nil), rec)
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}})
+			c.Set("auth_user_id", tc.user)
+			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: tc.role})
+			err := tc.handler(h, c)
+			if tc.status == 200 {
+				if err != nil || rec.Code != http.StatusOK || st.states["e1"].AskedAt == nil {
+					t.Fatalf("want the ask stored, got %d %v", rec.Code, err)
+				}
+				return
+			}
+			assertAppError(t, err, tc.status)
+			if st.states["e1"].AskedAt != nil {
+				t.Fatal("a refused call stored an ask")
+			}
+		})
+	}
+}
+
+// The hero's page reads its window from Chronicle: only its player may, and
+// the builder's address comes only while the picks are open.
+func TestHeroChangesAPI_OnlyTheHerosPlayer(t *testing.T) {
+	owner := "user-owner"
+	cases := []struct {
+		name    string
+		user    string
+		made    time.Time
+		status  int
+		builder bool
+	}{
+		{"open picks give the builder", owner, heroNow.Add(-24 * time.Hour), 200, true},
+		{"shut picks give no builder", owner, heroNow.Add(-30 * 24 * time.Hour), 200, false},
+		{"another player gets nothing", "user-other", heroNow.Add(-24 * time.Hour), 404, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &identityStubSvc{entity: &Entity{ID: "e1", CampaignID: "c1", Name: "Hero", OwnerUserID: &owner, CreatedAt: tc.made}}
+			hc, _, _ := newTestHeroChanges(&campaigns.HeroChangeRule{AfterMakingDays: 3})
+			h := &Handler{service: svc, heroChanges: hc}
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/x", nil), rec)
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}})
+			c.Set("auth_user_id", tc.user)
+			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RolePlayer})
+			err := h.HeroChangesAPI(c)
+			if tc.status != 200 {
+				assertAppError(t, err, tc.status)
+				return
+			}
+			if err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("got %d %v", rec.Code, err)
+			}
+			if got := strings.Contains(rec.Body.String(), `"builder":"/campaigns/c1/characters/new?hero=e1"`); got != tc.builder {
+				t.Fatalf("builder in %s: got %v, want %v", rec.Body.String(), got, tc.builder)
+			}
+		})
+	}
+}
+
+// The bar runs from when the window that ends last began.
+func TestHeroChangeWindow_From(t *testing.T) {
+	made := heroNow.Add(-24 * time.Hour)
+	lock := heroChangeWindow(&campaigns.HeroChangeRule{AfterMakingDays: 3}, HeroChangeState{}, made, 1, "Hero", heroNow)
+	if !lock.Open || lock.From == nil || !lock.From.Equal(made) {
+		t.Fatalf("want open from %v, got %+v", made, lock)
+	}
+	at := heroNow.Add(-time.Hour)
+	until := heroNow.Add(10 * 24 * time.Hour)
+	lock = heroChangeWindow(&campaigns.HeroChangeRule{AfterMakingDays: 3}, HeroChangeState{ReopenedUntil: &until, ReopenedAt: &at}, made, 1, "Hero", heroNow)
+	if lock.From == nil || !lock.From.Equal(at) || !lock.Until.Equal(until) {
+		t.Fatalf("a later reopening should set the window, got %+v", lock)
+	}
+}
+
+// The creator sends only what changed, and never a field the player may
+// not see.
+func TestHeroBuildPatch(t *testing.T) {
+	had := map[string]any{"ancestry": "Dwarf", "might": float64(2), "career": "Sailor"}
+	built := map[string]any{"ancestry": "Dwarf", "might": 2, "career": "Soldier", "gm_secret": "x"}
+	got := heroBuildPatch(had, built, map[string]bool{"gm_secret": true})
+	if len(got) != 1 || got["career"] != "Soldier" {
+		t.Fatalf("got %v", got)
+	}
+	// Skills picked on the sheet stay; the build only adds.
+	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak","Climb"]`}, map[string]any{"skills_json": `["sneak","Psionics"]`}, nil)
+	if got["skills_json"] != `["Sneak","Climb","Psionics"]` {
+		t.Fatalf("got %v", got)
+	}
+	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak"]`}, map[string]any{"skills_json": `["sneak"]`}, nil)
+	if len(got) != 0 {
+		t.Fatalf("an unchanged list was sent: %v", got)
+	}
+}
+
+// A new level's window answers an older ask: once it shuts, the player may
+// ask again.
+func TestHeroChangeWindow_OldAskLapses(t *testing.T) {
+	asked := heroNow.Add(-20 * 24 * time.Hour)
+	levelAt := heroNow.Add(-10 * 24 * time.Hour)
+	rule := &campaigns.HeroChangeRule{AfterLevel: true, AfterLevelDays: 3, FromLevel: 2}
+	lock := heroChangeWindow(rule, HeroChangeState{Level: 2, LevelAt: &levelAt, AskedAt: &asked}, heroNow.Add(-60*24*time.Hour), 2, "Hero", heroNow)
+	if lock.Open || lock.Asked != nil {
+		t.Fatalf("want shut with no waiting ask, got %+v", lock)
+	}
+	later := heroNow.Add(-time.Hour)
+	lock = heroChangeWindow(rule, HeroChangeState{Level: 2, LevelAt: &levelAt, AskedAt: &later}, heroNow.Add(-60*24*time.Hour), 2, "Hero", heroNow)
+	if lock.Asked == nil {
+		t.Fatalf("a newer ask should still wait, got %+v", lock)
 	}
 }

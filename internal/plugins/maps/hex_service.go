@@ -57,6 +57,10 @@ type UpdateHexLayerInput struct {
 	MilesPerHex     patch.Field[int]
 	MilesPerDay     patch.Field[int]
 	Art             patch.Field[string]
+	// StormTestID and StormRegionID link the sandstorm to a test and to a
+	// region's weather; null or "" unlinks. Each must be of the map's campaign.
+	StormTestID   patch.Field[string]
+	StormRegionID patch.Field[string]
 }
 
 // HexLayerView is what a viewer receives: the layer and only the cells their
@@ -67,12 +71,22 @@ type UpdateHexLayerInput struct {
 // Art is the map's terrain style, sent here as well as with the page so a
 // change reaches every open viewer with the next read. It is empty for a
 // hidden layer.
+//
+// Storm is the sandstorm this viewer sees (hex_storm.go), and StormLinks the
+// test and region it follows, for DM-level viewers only, with StormPlayers,
+// the storm a plain player sees. All are set only by GetLayerFor, and none on
+// a hidden layer.
 type HexLayerView struct {
-	Layer   HexLayer  `json:"layer"`
-	Cells   []HexCell `json:"cells"`
-	Version uint64    `json:"version"`
-	Hidden  bool      `json:"hidden"`
-	Art     string    `json:"art,omitempty"`
+	Layer      HexLayer       `json:"layer"`
+	Cells      []HexCell      `json:"cells"`
+	Version    uint64         `json:"version"`
+	Hidden     bool           `json:"hidden"`
+	Art        string         `json:"art,omitempty"`
+	Storm      *HexStorm      `json:"storm,omitempty"`
+	StormLinks *HexStormLinks `json:"storm_links,omitempty"`
+	// StormPlayers is for the DM's "what the table sees" line; the DM's own
+	// map draws Storm.
+	StormPlayers *HexStorm `json:"storm_players,omitempty"`
 }
 
 // HexPictures is the hex layer's view of the map's pictures. It is narrow on
@@ -132,6 +146,9 @@ type HexLayerWriteResult struct {
 	MilesPerHex     int     `json:"miles_per_hex"`
 	MilesPerDay     int     `json:"miles_per_day"`
 	Art             string  `json:"art,omitempty"`
+	// Only an owner or DM writes the layer, so the links may come back.
+	StormTestID   *string `json:"storm_test_id"`
+	StormRegionID *string `json:"storm_region_id"`
 }
 
 // HexFogCell names one hex in a reveal or hide request.
@@ -166,6 +183,18 @@ type HexService interface {
 	// GetLayer returns the layer with the cells the role may see. role is the
 	// viewer's VisibilityRole.
 	GetLayer(ctx context.Context, campaignID, mapID string, role int) (*HexLayerView, error)
+	// GetLayerFor is GetLayer for a viewer the map page serves: it adds the
+	// sandstorm they see and, for a DM-level viewer, what it follows.
+	GetLayerFor(ctx context.Context, campaignID, mapID string, v StormViewer) (*HexLayerView, error)
+	// Storm is just the sandstorm a viewer sees, for an open viewer to read
+	// again while the storm follows a tally or the calendar.
+	Storm(ctx context.Context, campaignID, mapID string, v StormViewer) (*HexStormRead, error)
+	// StormChoices lists the tests and regions the DM may link. Owner or DM
+	// access only.
+	StormChoices(ctx context.Context, campaignID, mapID string, actor HexActor, v StormViewer) (*StormChoices, error)
+	// SetStormSources wires the Tests block and the calendar's weather.
+	// Unwired, links cannot be set and a stored link raises no storm.
+	SetStormSources(m StormMontages, w StormWeather)
 	// PatchCells applies a batch of partial cell changes.
 	PatchCells(ctx context.Context, campaignID, mapID string, actor HexActor, entries []UpdateHexCellInput) (*HexWriteResult, error)
 	// UpdateLayer changes the layer row (today: which picture it covers) and
@@ -211,6 +240,8 @@ type hexService struct {
 	mapLoader  func(ctx context.Context, mapID string) (*Map, error)
 	invalidate func(campaignID string)
 	artWriter  func(ctx context.Context, mapID, art string) error
+	montages   StormMontages
+	weather    StormWeather
 }
 
 // NewHexService creates a new hex service.
@@ -269,23 +300,31 @@ func (s *hexService) layerOrDefault(ctx context.Context, mapID string) (HexLayer
 }
 
 func (s *hexService) GetLayer(ctx context.Context, campaignID, mapID string, role int) (*HexLayerView, error) {
+	view, _, err := s.readLayer(ctx, campaignID, mapID, role)
+	return view, err
+}
+
+// readLayer is the filtered read, and the stored row it came from for the
+// parts worked out per viewer afterwards.
+func (s *hexService) readLayer(ctx context.Context, campaignID, mapID string, role int) (*HexLayerView, HexLayer, error) {
 	if err := s.requireMapInCampaign(ctx, campaignID, mapID); err != nil {
-		return nil, err
+		return nil, HexLayer{}, err
 	}
 	layer, err := s.layerOrDefault(ctx, mapID)
 	if err != nil {
-		return nil, err
+		return nil, HexLayer{}, err
 	}
+	stored := layer
 	hidden, stale, err := s.anchorState(ctx, mapID, layer, role)
 	if err != nil {
-		return nil, err
+		return nil, HexLayer{}, err
 	}
 	if hidden {
 		// Only the version leaves: no anchor, fog, party or miles, so nothing
 		// about the withheld picture or its layer can be read from the reply.
 		l := DefaultHexLayer(mapID)
 		l.Version = layer.Version
-		return &HexLayerView{Layer: l, Cells: []HexCell{}, Version: layer.Version, Hidden: true}, nil
+		return &HexLayerView{Layer: l, Cells: []HexCell{}, Version: layer.Version, Hidden: true}, stored, nil
 	}
 	if stale {
 		// An owner or DM keeps the whole-map fallback so they can see and fix
@@ -294,10 +333,10 @@ func (s *hexService) GetLayer(ctx context.Context, campaignID, mapID string, rol
 	}
 	cells, err := s.repo.ListCells(ctx, mapID)
 	if err != nil {
-		return nil, err
+		return nil, HexLayer{}, err
 	}
 	layer = VisiblePartyLayer(layer, cells, role)
-	return &HexLayerView{Layer: layer, Cells: VisibleCells(layer, cells, role), Version: layer.Version, Art: s.artOf(ctx, mapID)}, nil
+	return &HexLayerView{Layer: layer, Cells: VisibleCells(layer, cells, role), Version: layer.Version, Art: s.artOf(ctx, mapID)}, stored, nil
 }
 
 // artOf is the map's terrain art for the read. The art is not secret and the
@@ -368,7 +407,8 @@ func (s *hexService) UpdateLayer(ctx context.Context, campaignID, mapID string, 
 	if !actor.IsDM {
 		return nil, apperror.NewForbidden("only the owner or a DM can change the hex layer")
 	}
-	if !in.AnchorDrawingID.Present() && !in.FogEnabled.Present() && !in.MilesPerHex.Present() && !in.MilesPerDay.Present() && !in.Art.Present() {
+	if !in.AnchorDrawingID.Present() && !in.FogEnabled.Present() && !in.MilesPerHex.Present() && !in.MilesPerDay.Present() && !in.Art.Present() &&
+		!in.StormTestID.Present() && !in.StormRegionID.Present() {
 		return nil, apperror.NewBadRequest("nothing to change")
 	}
 	art := ""
@@ -391,6 +431,10 @@ func (s *hexService) UpdateLayer(ctx context.Context, campaignID, mapID string, 
 		return nil, err
 	}
 	perDay, err := travelFigure(in.MilesPerDay, DefaultMilesPerDay, "miles per day")
+	if err != nil {
+		return nil, err
+	}
+	setTest, testID, setRegion, regionID, err := s.stormLinks(ctx, campaignID, actor, in)
 	if err != nil {
 		return nil, err
 	}
@@ -431,6 +475,13 @@ func (s *hexService) UpdateLayer(ctx context.Context, campaignID, mapID string, 
 		}
 		res.Version = version
 	}
+	if setTest || setRegion {
+		version, err := s.repo.SetStorm(ctx, mapID, setTest, testID, setRegion, regionID)
+		if err != nil {
+			return nil, err
+		}
+		res.Version = version
+	}
 	if art != "" {
 		if err := s.artWriter(ctx, mapID, art); err != nil {
 			return nil, err
@@ -449,6 +500,7 @@ func (s *hexService) UpdateLayer(ctx context.Context, campaignID, mapID string, 
 	}
 	res.AnchorDrawingID, res.FogEnabled = layer.AnchorDrawingID, layer.FogEnabled
 	res.MilesPerHex, res.MilesPerDay = layer.MilesPerHex, layer.MilesPerDay
+	res.StormTestID, res.StormRegionID = layer.StormTestID, layer.StormRegionID
 	s.afterWrite(campaignID, mapID, res.Version, nil, true)
 	return res, nil
 }
@@ -575,7 +627,7 @@ func buildWrite(e UpdateHexCellInput) (HexCellWrite, error) {
 			p, _ := e.Piece.Get()
 			// The upper bound for the hex's own terrain is checked once the
 			// stored terrain is known (fitPieces); this bounds the column.
-			if p < 0 || p >= HexPiecesPerTerrain {
+			if p < 0 || p >= HexMaxPieces {
 				return HexCellWrite{}, apperror.NewBadRequest("piece is out of range")
 			}
 			w.Piece = &p

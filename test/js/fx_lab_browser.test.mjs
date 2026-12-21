@@ -17,7 +17,7 @@ import { pw, chromePath, skip } from './_browser_env.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.webp': 'image/webp' };
-const RECIPES = ['live', 'fluid', 'plates', 'heal', 'shelf', 'weight', 'cues', 'change'];
+const RECIPES = ['live', 'fluid', 'plates', 'heal', 'shelf', 'weight', 'cues', 'change', 'spells'];
 let server, browser, base;
 
 before(async () => {
@@ -62,6 +62,17 @@ for (const name of RECIPES) {
     assert.ok(seen.lit > 0.01, 'something is lit, share ' + seen.lit);
     assert.ok(seen.light > 0.004 && seen.light < 0.6, 'the picture is neither empty nor washed out, average light ' + seen.light);
     assert.ok(seen.white < 0.05, 'little of it is burnt out to white, share ' + seen.white);
+  });
+}
+
+// The spell stage draws every look with one program; each must still light
+// the floor without burning it out, sigil and mixed reels included.
+for (const look of ['light', 'sigil', 'mix']) {
+  test('the spells recipe draws its ' + look + ' look', { skip }, async () => {
+    const { page, errors, seen } = await play('spells&look=' + look, 45);
+    await page.close();
+    assert.deepEqual(errors, [], 'no shader or script errors');
+    assert.ok(seen.lit > 0.01 && seen.white < 0.05, 'lit and not burnt out: lit ' + seen.lit + ', white ' + seen.white);
   });
 }
 

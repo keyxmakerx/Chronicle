@@ -124,7 +124,15 @@
         .catch(function(err) { console.warn('[timeline] Failed to create group:', err); });
       },
       deleteGroup(groupID) {
-        if (!confirm('Delete this group?')) return;
+        var self = this;
+        var g = self.groups.find(function(x) { return x.id === groupID; });
+        Chronicle.askHere(null, {
+          ask: 'Delete the group' + (g && g.name ? ' “' + g.name + '”' : '') + '?',
+          yes: 'Delete the group',
+          onYes: function() { self.removeGroup(groupID); }
+        });
+      },
+      removeGroup(groupID) {
         var self = this;
         Chronicle.apiFetch(self.apiBase + '/groups/' + groupID, {
           method: 'DELETE'

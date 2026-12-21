@@ -318,6 +318,12 @@ func TestPickConditions(t *testing.T) {
 		{Name: "Shift", Properties: map[string]any{"category": "movement"}, Description: "Move without provoking."},
 	}
 	got := pickConditions(items, drawSteel.DMScreen.Conditions)
+	// Also adds named entries filed under another category value.
+	winded := append(items, systems.ReferenceItem{ID: "winded", Name: "Winded", Properties: map[string]any{"category": "combat"}, Summary: "At half Stamina or less."})
+	withAlso := pickConditions(winded, &systems.DMScreenConditions{Category: "x", Property: "category", Value: "condition", Also: []string{"winded"}})
+	if len(withAlso) != 3 || withAlso[2].Name != "Winded" {
+		t.Fatalf("also entry missing: %+v", withAlso)
+	}
 	if len(got) != 2 || got[0].Name != "Bleeding" || got[1].Name != "Slowed" {
 		t.Fatalf("got %+v", got)
 	}

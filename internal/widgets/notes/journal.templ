@@ -65,6 +65,7 @@ templ journalContent(cc *campaigns.CampaignContext, view JournalView) {
 					</div>
 				</div>
 				<div class="nl-tabs" role="tablist" aria-label="Saved views"></div>
+				<div class="nl-tonight" hidden></div>
 				if view.Character != nil {
 					@journalClaimCard(cc, view.Character)
 				}

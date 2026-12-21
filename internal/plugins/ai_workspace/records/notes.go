@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/aiexport"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/importer"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/importer/htmlconv"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -36,18 +38,19 @@ type NoteKind struct {
 	// Access is the owner's switches for shared notes; nil keeps the AI to
 	// the operator's own.
 	Access NoteAccessAPI
+	// Nights tells game night entries apart; nil leaves `night` unusable.
+	Nights NoteNightsAPI
 }
 
 func (NoteKind) Name() string  { return "note" }
 func (NoteKind) Label() string { return "Note" }
 func (NoteKind) Doc() string {
-	return "One of my own notes, matched by `name` (its title). Without `page` it is a Journal note, my game night entries among them; with `page: <page name>` it is my jot on that page. " +
-		"`folder` is where a Journal note is, written as the `notes` lookup writes it (`Game nights`, `Game nights / Old`, or `none` for no folder): a new note goes there (missing folders are made), and when two notes share a title it picks one. " +
-		"To add to a note, such as tonight's game night entry, use `action: update` with `add: end`: the body goes after its text and nothing already written changes. Without `add`, an update replaces the whole text. " +
-		"A second note with the same title in the same place is refused; update the first instead. When two copies already sit in one place, `pick: newest` or `pick: oldest` chooses. " +
-		"Optional on an update: `move_to: <folder>` (or `none`) refiles it, `archive: yes` or `no` puts it in or out of the Journal's Archive. " +
-		"Notes other members shared with me can be read with a lookup; one a co-DM or Scribe wrote can be updated (title and text only) when the `notes` lookup says so, naming its writer with `by`. Optional `share`: `private` (default), `gm` or `party`; `rename_to`. The body is the note; write `@[Page Name]` or `@[Page Name|words]` in it to link a page.\n\n" +
-		"```\n---\nkind: note\naction: update\nname: Game night, Sat 5 Dec\nfolder: Game nights\nadd: end\n---\n**Orsen's deal:** the parcel was a bomb.\n```"
+	return "One of my own notes, matched by `name` (its title). Without `page` it is a Journal note, my game night entries among them; with `page: <page name>` it is my jot on that page. Notes other members shared with me can be read with a lookup; one a co-DM or Scribe wrote can be updated (title and text only) when the `notes` lookup says so, naming its writer with `by`. Chronicle makes my game night entry for each night itself, in my Game nights folder: to write in it, give `night: <date>` (YYYY-MM-DD) and the text goes into that entry, even on `action: create`; a create whose `name` matches an entry goes into it too, never beside it. When an entry and another note share a title, `night: <date>` picks the entry and `night: none` the other note. " +
+		"`folder` is where a Journal note is, written as the `notes` lookup writes it (`Game nights`, `Game nights / Old`, or `none` for no folder): a new note goes there (missing folders are made), and when notes in different folders share a title it picks one; `pick: newest` or `pick: oldest` chooses between copies in one place. A second note with the same title in the same place is refused: change the first instead. " +
+		"To add to a note, such as tonight's entry, use `add: end`: the body goes after its text and nothing already written changes. Without it, the body replaces the whole text. Optional on an update: `move_to: <folder>` (or `none`) refiles it, `archive: yes` or `no` puts it in or out of the Journal's Archive. " +
+		"Optional `share`: `private` (default), `gm` or `party`; `rename_to`. The body is the note; write `@[Page Name]` or `@[Page Name|words]` in it to link a page.\n\n" +
+		"```\n---\nkind: note\nname: Who poisoned the duke?\npage: Duke Varrin\n---\nThe cook had the means. Check the cellar key.\n```\n\n" +
+		"```\n---\nkind: note\nname: Game night, Sat 5 Dec\nnight: 2026-12-05\nadd: end\n---\n**Orsen's deal:** the parcel was a bomb.\n```"
 }
 
 func (k NoteKind) pageID(ctx context.Context, campaignID string, r Record) (*string, error) {
@@ -62,19 +65,47 @@ func (k NoteKind) pageID(ctx context.Context, campaignID string, r Record) (*str
 	return &e.ID, nil
 }
 
-// noteTarget is what a note block addresses: the matched note (nil when
-// none), its page for a jot, and the operator's Journal it was found in.
+// NoteNightsAPI says which of the operator's notes are game night entries.
+// Chronicle makes one entry per member per night, titled like "Game night,
+// Sat 12 Dec", so a note block that reuses that title has to land in the
+// entry instead of beside it.
+type NoteNightsAPI interface {
+	// NightEntries maps each of v's game night entry ids to its night's
+	// date (YYYY-MM-DD), first making the entries that are due, as opening
+	// the Journal does.
+	NightEntries(ctx context.Context, campaignID string, v permissions.Viewer) (map[string]string, error)
+}
+
+// nightNone in `night` picks a same-titled note that is not a game night
+// entry, the only way to address the loose twin of an entry.
+const nightNone = "none"
+
+// noteTarget is the note a block addresses: hit, the jot's page, and the
+// night's date when hit is a game night entry.
 type noteTarget struct {
-	hit     *notes.Note
-	page    *string
+	hit   *notes.Note
+	page  *string
+	night string
+	// journal is the operator's own Journal the note was found in.
 	journal *ownJournal
-	// folder is where a new note goes; nil path is the top.
+	// folder is where a new note goes; nil is the top.
 	folder []string
 }
 
-// find matches by title and place: a jot's page, or a Journal folder. A new
-// note is checked against its own folder only; a change looks everywhere
-// unless `folder` narrows it, and refuses to guess between two matches.
+func (k NoteKind) nightEntries(ctx context.Context, campaignID string, a Actor) (map[string]string, error) {
+	if k.Nights == nil {
+		return map[string]string{}, nil
+	}
+	m, err := k.Nights.NightEntries(ctx, campaignID, a.Viewer())
+	if err != nil {
+		return nil, apperror.NewBadRequest("could not read your game night entries")
+	}
+	return m, nil
+}
+
+// find matches by title and place (a jot's page, or the Journal), or by
+// `night`: a date picks that night's game night entry, `none` the
+// same-titled note that is not one.
 func (k NoteKind) find(ctx context.Context, campaignID string, a Actor, r Record) (noteTarget, error) {
 	var t noteTarget
 	page, err := k.pageID(ctx, campaignID, r)
@@ -82,66 +113,163 @@ func (k NoteKind) find(ctx context.Context, campaignID string, a Actor, r Record
 		return t, err
 	}
 	t.page = page
-	path, given := folderArg(r, "folder")
-	if page != nil && given && len(path) > 0 {
-		return t, badRequestf("a jot sits on its page, never in a folder; leave `folder` out")
-	}
-	if r.Action == ActionCreate {
-		given = true
-		t.folder = path
-	}
 	j, err := k.journal(ctx, campaignID, a)
 	if err != nil {
 		return t, err
 	}
 	t.journal = j
-	var hits []*notes.Note
-	for i := range j.notes {
-		n := &j.notes[i]
+	own := j.notes
+	path, inFolder := folderArg(r, "folder")
+	if page != nil && inFolder && len(path) > 0 {
+		return t, badRequestf("a jot sits on its page, never in a folder; leave `folder` out")
+	}
+	if r.Action == ActionCreate {
+		t.folder = path
+	}
+	var entries map[string]string
+	if page == nil {
+		if entries, err = k.nightEntries(ctx, campaignID, a); err != nil {
+			return t, err
+		}
+	}
+	night := strings.ToLower(strings.TrimSpace(r.Str("night")))
+	switch {
+	case night == "":
+	case page != nil:
+		return t, badRequestf("`night` names a Journal entry; leave out `page`")
+	case k.Nights == nil:
+		return t, badRequestf("game night entries can't be named on this server")
+	case night == nightNone:
+		if r.Name == "" {
+			return t, badRequestf("`night: none` needs the note's `name`")
+		}
+		for i := range own {
+			n := &own[i]
+			if n.EntityID != nil || entries[n.ID] != "" || !sameName(n.Title, r.Name) {
+				continue
+			}
+			if t.hit != nil {
+				return t, badRequestf("you have more than one note called %s that is not a game night entry", quote(r.Name))
+			}
+			t.hit = n
+		}
+		return t, nil
+	default:
+		if !isDate(night) {
+			return t, badRequestf("night: %q is not a date like 2026-12-12, or none", r.Str("night"))
+		}
+		var cands []*notes.Note
+		for i := range own {
+			if entries[own[i].ID] == night && own[i].EntityID == nil {
+				cands = append(cands, &own[i])
+			}
+		}
+		if len(cands) > 1 && r.Name != "" {
+			var named []*notes.Note
+			for _, n := range cands {
+				if sameName(n.Title, r.Name) {
+					named = append(named, n)
+				}
+			}
+			cands = named
+		}
+		switch len(cands) {
+		case 0:
+			return t, badRequestf("you have no game night entry for %s; the game nights lookup lists the nights", night)
+		case 1:
+			t.hit, t.night = cands[0], night
+			return t, nil
+		}
+		return t, badRequestf("more than one game night entry is on %s; give the entry's title in `name`", night)
+	}
+	var same []*notes.Note
+	for i := range own {
+		n := &own[i]
 		samePlace := (page == nil && n.EntityID == nil) || (page != nil && n.EntityID != nil && *n.EntityID == *page)
 		if !samePlace || !sameName(n.Title, r.Name) {
 			continue
 		}
-		if page == nil && given && !samePath(j.path(n.ParentID), path) {
+		if page == nil && inFolder && !samePath(j.path(n.ParentID), path) {
 			continue
 		}
-		hits = append(hits, n)
+		same = append(same, n)
+	}
+	if r.Action == ActionCreate {
+		return k.createTarget(t, same, entries, r)
 	}
 	// `by` names someone else's note, so the operator's own matches don't count.
-	if r.Str("by") != "" && r.Action != ActionCreate {
+	if r.Str("by") != "" {
 		return t, nil
 	}
-	if len(hits) <= 1 || r.Action == ActionCreate {
-		if len(hits) > 0 {
-			t.hit = hits[0]
-		}
+	switch len(same) {
+	case 0:
+		return t, nil
+	case 1:
+		t.hit, t.night = same[0], entries[same[0].ID]
 		return t, nil
 	}
 	places := map[string]bool{}
 	var list []string
-	for _, h := range hits {
-		w := pathWords(j.path(h.ParentID))
+	for _, n := range same {
+		w := pathWords(j.path(n.ParentID))
 		if !places[w] {
 			places[w] = true
 			list = append(list, w)
 		}
 	}
 	if len(list) > 1 {
-		return t, badRequestf("you have %d notes called %s, in %s; add `folder` to pick one", len(hits), quote(r.Name), strings.Join(list, " and "))
+		return t, badRequestf("you have %d notes called %s, in %s; add `folder` to pick one", len(same), quote(r.Name), strings.Join(list, " and "))
 	}
-	switch strings.ToLower(r.Str("pick")) {
-	case "newest", "oldest":
-		oldest := strings.EqualFold(r.Str("pick"), "oldest")
-		best := hits[0]
-		for _, h := range hits[1:] {
-			if (oldest && h.UpdatedAt.Before(best.UpdatedAt)) || (!oldest && h.UpdatedAt.After(best.UpdatedAt)) {
-				best = h
+	if p := strings.ToLower(r.Str("pick")); p == "newest" || p == "oldest" {
+		best := same[0]
+		for _, n := range same[1:] {
+			if (p == "oldest" && n.UpdatedAt.Before(best.UpdatedAt)) || (p == "newest" && n.UpdatedAt.After(best.UpdatedAt)) {
+				best = n
 			}
 		}
-		t.hit = best
+		t.hit, t.night = best, entries[best.ID]
 		return t, nil
 	}
-	return t, badRequestf("you have %d notes called %s in %s; add `pick: newest` or `pick: oldest`", len(hits), quote(r.Name), list[0])
+	for _, n := range same {
+		if d := entries[n.ID]; d != "" {
+			return t, badRequestf("you have more than one note called %s there; add `night: %s` for your game night entry, or `night: none` for the other one", quote(r.Name), d)
+		}
+	}
+	return t, badRequestf("you have %d notes called %s in %s; add `pick: newest` or `pick: oldest`", len(same), quote(r.Name), list[0])
+}
+
+// createTarget is where a create lands: a game night entry with its title
+// takes the text, else a note with that title in the new note's own place
+// is the hit the review refuses.
+func (k NoteKind) createTarget(t noteTarget, same []*notes.Note, entries map[string]string, r Record) (noteTarget, error) {
+	var nights []*notes.Note
+	for _, n := range same {
+		if entries[n.ID] != "" {
+			nights = append(nights, n)
+		}
+	}
+	switch {
+	case len(nights) == 1 && len(same) == 1:
+		t.hit, t.night = nights[0], entries[nights[0].ID]
+		return t, nil
+	case len(nights) > 0:
+		// The entry has a twin or another entry shares its title: say how to
+		// name the one meant rather than guess.
+		return t, badRequestf("you have more than one note called %s there; add `night: %s` for your game night entry, or `night: none` for the other one", quote(r.Name), entries[nights[0].ID])
+	}
+	for _, n := range same {
+		if t.page != nil || samePath(t.journal.path(n.ParentID), t.folder) {
+			t.hit = n
+			return t, nil
+		}
+	}
+	return t, nil
+}
+
+// isDate reports whether s is a YYYY-MM-DD day.
+func isDate(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
 }
 
 // sharedHit is a note another member wrote and shared with the operator,
@@ -213,7 +341,7 @@ func (k NoteKind) sharedPlan(ctx context.Context, campaignID string, r Record, h
 			p.Warnings = append(p.Warnings, "`"+key+"` is left out: only "+who+" can file or archive it")
 		}
 	}
-	if strings.EqualFold(r.Str("add"), "end") {
+	if adds(r) {
 		p.Summary = "adds to the end of a note " + who + " (" + h.writer.Kind + ") shared with you; its text so far stays as it is"
 	}
 	return p
@@ -229,11 +357,12 @@ func where(r Record) string {
 	return "your Journal"
 }
 
-// ownOnly reports a block that names one of the operator's own folders
-// without `by`: a miss there is a miss, never someone else's note.
+// ownOnly reports a block that names its place in the operator's own
+// Journal (a folder or a night) without `by`: a miss there is a miss, never
+// someone else's note.
 func ownOnly(r Record) bool {
-	_, given := folderArg(r, "folder")
-	return given && r.Str("by") == ""
+	_, inFolder := folderArg(r, "folder")
+	return (inFolder || r.Str("night") != "") && r.Str("by") == ""
 }
 
 // noteOptions checks the options a note block takes beyond its text.
@@ -268,6 +397,9 @@ func archiveArg(r Record) (*bool, bool) {
 	return nil, false
 }
 
+// adds reports a block that adds its body after the note's text.
+func adds(r Record) bool { return strings.EqualFold(r.Str("add"), "end") }
+
 // makes is the review line for folders a write would make.
 func makes(j *ownJournal, path []string) string {
 	if _, missing := j.resolve(path); len(missing) > 0 {
@@ -277,66 +409,104 @@ func makes(j *ownJournal, path []string) string {
 }
 
 func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record) Plan {
-	if r.Name == "" {
+	night := strings.ToLower(strings.TrimSpace(r.Str("night")))
+	if r.Name == "" && (night == "" || night == nightNone) {
 		return Plan{Error: "a note needs a name (its title)"}
 	}
 	if msg := noteOptions(r); msg != "" {
 		return Plan{Error: msg}
 	}
+	if night != "" && r.Str("by") != "" {
+		return Plan{Error: "`night` names your own entry; leave out `by`"}
+	}
 	t, err := k.find(ctx, campaignID, a, r)
 	if err != nil {
 		return Plan{Error: planError(err)}
 	}
+	hit, page := t.hit, t.page
 	switch r.Action {
 	case ActionCreate:
-		if t.hit != nil {
-			return Plan{Error: "you already have a note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ") + "; change that one with `action: update` (with `add: end` to add to its text) instead of making a second"}
+		if night == nightNone {
+			return Plan{Error: "`night: none` picks a note that already exists; leave it out to add a note"}
 		}
-		p := Plan{Summary: "in " + where(r)}
-		if t.page == nil {
-			if m := makes(t.journal, t.folder); m != "" {
-				p.Summary += "; " + m
+		var p Plan
+		switch {
+		case t.night != "":
+			// A twin of the night's entry helps nobody: the text goes in
+			// the entry, which keeps its folder and its place on the night.
+			p.Summary = "goes into your game night entry for " + t.night + " (" + quote(hit.Title) + "), not a second note" + entryChanges(r)
+			switch {
+			case adds(r):
+				p.Summary += "; adds to the end, its text so far stays as it is"
+			case hasText(hit) && strings.TrimSpace(r.Body) != "":
+				p.Warnings = append(p.Warnings, "That entry already has text; this replaces it. Add `add: end` to keep it and add after it")
+			}
+		case hit != nil:
+			return Plan{Error: "you already have a note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ") + "; change that one with `action: update` (with `add: end` to add to its text) instead of making a second"}
+		default:
+			p.Summary = "in " + where(r)
+			if page == nil {
+				if m := makes(t.journal, t.folder); m != "" {
+					p.Summary += "; " + m
+				}
 			}
 		}
-		for _, key := range []string{"add", "move_to", "archive"} {
+		for _, key := range []string{"move_to", "archive"} {
 			if r.Str(key) != "" {
 				p.Warnings = append(p.Warnings, "`"+key+"` is left out: it changes a note that already exists")
 			}
 		}
+		if adds(r) && t.night == "" {
+			p.Warnings = append(p.Warnings, "`add` is left out: this is a new note")
+		}
 		return p
 	case ActionUpdate:
-		if (t.hit == nil && !ownOnly(r)) || r.Str("by") != "" {
-			if sh, err := k.findShared(ctx, campaignID, a, r, t.page); err != nil {
+		if (hit == nil && !ownOnly(r)) || r.Str("by") != "" {
+			if sh, err := k.findShared(ctx, campaignID, a, r, page); err != nil {
 				return Plan{Error: planError(err)}
 			} else if sh != nil {
 				return k.sharedPlan(ctx, campaignID, r, sh)
 			}
 		}
-		if t.hit == nil || r.Str("by") != "" {
+		if hit == nil || r.Str("by") != "" {
 			return Plan{Error: "you have no note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ")}
 		}
 		return k.ownUpdatePlan(r, t)
 	default:
 		// `by` names someone else's note, so it never removes the operator's
 		// own note with the same title.
-		if t.hit == nil || r.Str("by") != "" {
-			if sh, err := k.findShared(ctx, campaignID, a, r, t.page); !ownOnly(r) && err == nil && sh != nil {
+		if (hit == nil && !ownOnly(r)) || r.Str("by") != "" {
+			if sh, err := k.findShared(ctx, campaignID, a, r, page); err == nil && sh != nil {
 				return k.sharedPlan(ctx, campaignID, r, sh)
 			}
+		}
+		if hit == nil || r.Str("by") != "" {
 			return Plan{Error: "you have no note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ")}
 		}
-		return Plan{Summary: "removes it from " + pathWords(t.journal.path(t.hit.ParentID)) + " in your Journal"}
+		if t.night != "" {
+			return Plan{Summary: "removes your game night entry for " + t.night + " (" + quote(hit.Title) + ")"}
+		}
+		if page != nil {
+			return Plan{Summary: "removes it from " + where(r)}
+		}
+		return Plan{Summary: "removes it from " + journalPlace(t.journal.path(hit.ParentID))}
 	}
 }
 
 // ownUpdatePlan is the review row for changing one of the operator's notes.
 func (k NoteKind) ownUpdatePlan(r Record, t noteTarget) Plan {
 	from := where(r)
-	if t.page == nil {
-		from = "your Journal, " + pathWords(t.journal.path(t.hit.ParentID))
+	switch {
+	case t.night != "":
+		from = "your game night entry for " + t.night + " (" + quote(t.hit.Title) + ")"
+	case t.page == nil:
+		from = journalPlace(t.journal.path(t.hit.ParentID))
 	}
 	parts := []string{"changes it in " + from}
-	if strings.EqualFold(r.Str("add"), "end") {
+	if t.night != "" {
+		parts = []string{"changes " + from}
+	}
+	if adds(r) {
 		parts = []string{"adds to the end of it in " + from + "; its text so far stays as it is"}
 	}
 	var warnings []string
@@ -358,6 +528,28 @@ func (k NoteKind) ownUpdatePlan(r Record, t noteTarget) Plan {
 		}
 	}
 	return Plan{Summary: strings.Join(parts, "; "), Warnings: warnings}
+}
+
+// entryChanges names what a create landing in an entry changes besides its
+// text, so the review row says it.
+func entryChanges(r Record) string {
+	out := ""
+	if s := r.Str("rename_to"); s != "" {
+		out += "; renames it to " + quote(s)
+	}
+	if s := r.Str("share"); s != "" {
+		out += "; shares it as " + s
+	}
+	return out
+}
+
+// hasText reports whether a stored note has any words in it.
+func hasText(n *notes.Note) bool {
+	if n == nil || n.EntryHTML == nil {
+		return false
+	}
+	body, _ := aiexport.RenderNoteText(notes.Note{EntryHTML: n.EntryHTML})
+	return strings.TrimSpace(body) != ""
 }
 
 // entry converts the body to the editor's stored pair (ProseMirror JSON +
@@ -382,14 +574,15 @@ func (k NoteKind) Apply(ctx context.Context, campaignID string, a Actor, r Recor
 	if err != nil {
 		return err
 	}
+	hit, page := t.hit, t.page
 	j, h, err := entry(r.Body, linksOf(r))
 	if err != nil {
 		return err
 	}
 	vis := notes.Visibility(r.Str("share"))
-	if r.Action == ActionCreate {
-		req := notes.CreateNoteRequest{EntityID: t.page, Title: r.Name, Content: []notes.Block{}, Visibility: vis}
-		if t.page == nil && len(t.folder) > 0 {
+	if r.Action == ActionCreate && t.night == "" {
+		req := notes.CreateNoteRequest{EntityID: page, Title: r.Name, Content: []notes.Block{}, Visibility: vis}
+		if page == nil && len(t.folder) > 0 {
 			id, err := k.folderID(ctx, campaignID, a, t.journal, t.folder)
 			if err != nil {
 				return err
@@ -406,22 +599,22 @@ func (k NoteKind) Apply(ctx context.Context, campaignID string, a Actor, r Recor
 		_, err = k.Svc.Update(ctx, n.ID, a.Viewer(), notes.UpdateNoteRequest{Entry: j, EntryHTML: h})
 		return err
 	}
-	if r.Action == ActionUpdate && ((t.hit == nil && !ownOnly(r)) || r.Str("by") != "") {
-		return k.applyShared(ctx, campaignID, a, r, t.page, j, h)
+	if r.Action == ActionUpdate && ((hit == nil && !ownOnly(r)) || r.Str("by") != "") {
+		return k.applyShared(ctx, campaignID, a, r, page, j, h)
 	}
 	// Re-read the stored note: ownership is checked on what is saved, not
 	// on the list it came from.
-	if t.hit == nil {
+	if hit == nil {
 		return apperror.NewBadRequest("it changed while you were reviewing; check it again")
 	}
-	stored, err := k.Svc.GetByID(ctx, t.hit.ID)
+	stored, err := k.Svc.GetByID(ctx, hit.ID)
 	if err != nil || !stored.IsOwnedBy(a.UserID, campaignID) {
 		return apperror.NewBadRequest("that note is not yours")
 	}
 	if r.Action == ActionDelete {
 		return k.Svc.Delete(ctx, stored.ID)
 	}
-	if strings.EqualFold(r.Str("add"), "end") {
+	if adds(r) {
 		if j, h, err = appended(stored, j, h); err != nil {
 			return err
 		}
@@ -433,14 +626,18 @@ func (k NoteKind) Apply(ctx context.Context, campaignID string, a Actor, r Recor
 	if vis != "" {
 		req.Visibility = &vis
 	}
-	if dest, ok := folderArg(r, "move_to"); ok && t.page == nil {
-		id, err := k.folderID(ctx, campaignID, a, t.journal, dest)
-		if err != nil {
-			return err
+	// Filing and archiving change a note that already exists, never a create
+	// that landed in a night's entry.
+	if r.Action == ActionUpdate {
+		if dest, ok := folderArg(r, "move_to"); ok && page == nil {
+			id, err := k.folderID(ctx, campaignID, a, t.journal, dest)
+			if err != nil {
+				return err
+			}
+			req.ParentID = &id
 		}
-		req.ParentID = &id
+		req.Archived, _ = archiveArg(r)
 	}
-	req.Archived, _ = archiveArg(r)
 	_, err = k.Svc.Update(ctx, stored.ID, a.Viewer(), req)
 	return err
 }
@@ -475,7 +672,7 @@ func (k NoteKind) applyShared(ctx context.Context, campaignID string, a Actor, r
 	if stored.IsLocked() && !stored.IsLockedByUser(a.UserID) {
 		return apperror.NewBadRequest(firstNonEmpty(w.Name, "Its writer") + " is editing " + quote(r.Name) + " right now; paste it again later")
 	}
-	if strings.EqualFold(r.Str("add"), "end") {
+	if adds(r) {
 		if j, h, err = appended(stored, j, h); err != nil {
 			return err
 		}

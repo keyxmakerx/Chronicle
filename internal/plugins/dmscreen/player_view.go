@@ -52,6 +52,10 @@ type PlayerView struct {
 
 	// Notes is the viewer's own private note, nil when notes are unavailable.
 	Notes *NotesView
+
+	// Framed is set for the screen shown in an outside app's frame, which has
+	// no page beside it for a card's own leaf.
+	Framed bool
 }
 
 // PlayerSections lists the players' screen's sections in rail order. Tonight,

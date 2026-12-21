@@ -196,6 +196,9 @@ type Calendar struct {
 	AnchorRealDate *time.Time `json:"anchor_real_date,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	// SkyLand is the painted land behind the sky pane for the viewer who
+	// asked: one of SkyLands. Worked out per request, never stored.
+	SkyLand string `json:"sky_land,omitempty"`
 
 	// EraLook is how the eras look behind the month (migration 024).
 	EraLook EraLook `json:"era_look"`
@@ -1925,8 +1928,17 @@ type DayWeather struct {
 	// Place names the place whose weather this is, when it is the party's
 	// weather from a place with its own climate and the viewer may open
 	// that page.
-	Place     *string   `json:"place,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Place *string `json:"place,omitempty"`
+	// Extras is what the day's kind of weather adds on maps (lightning, a
+	// darker frame); set only on the place-weather read the module uses.
+	Extras    *WeatherExtras `json:"extras,omitempty"`
+	UpdatedAt time.Time      `json:"updated_at"`
+}
+
+// WeatherExtras is what an owner's kind of weather adds on Foundry maps.
+type WeatherExtras struct {
+	Lightning bool `json:"lightning,omitempty"`
+	Dark      bool `json:"dark,omitempty"`
 }
 
 // DayWeatherInput sets one day's reading: the date, the same flat fields

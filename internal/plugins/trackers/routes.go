@@ -2,6 +2,8 @@
 package trackers
 
 import (
+	"net/http"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
@@ -27,15 +29,33 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 		auth.RequireAuth(authSvc),
 		campaigns.RequireCampaignAccess(campaignSvc),
 	)
-	cg.GET("/trackers/pages", h.Pages, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/trackers/page/:eid", h.Place, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/trackers/page/:eid/log", h.Log, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/trackers/entries/:entry/strike", h.Strike, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.PATCH("/trackers/:tid", h.Patch, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.DELETE("/trackers/:tid", h.Remove, campaigns.RequireRole(campaigns.RolePlayer))
+	trackerRoutes(func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc) {
+		cg.Add(method, path, fn, m...)
+	}, h)
+}
 
-	cg.GET("/tracker-kinds", h.ListKinds, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/tracker-kinds", h.CreateKind, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.PUT("/tracker-kinds/:kid", h.UpdateKind, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.DELETE("/tracker-kinds/:kid", h.DeleteKind, campaigns.RequireRole(campaigns.RolePlayer))
+// RegisterAppRoutes mounts the signed-in routes, and a page's trackers read,
+// on an outside app's grant group (the Foundry frame's Homebrew drawer), which
+// already authenticates the grant and checks live membership. Each keeps the
+// gate it has on the site; the service checks the Director rule itself.
+func RegisterAppRoutes(g *echo.Group, h *Handler) {
+	g.GET("/trackers/page/:eid", h.Page, campaigns.RequireViewAccess())
+	trackerRoutes(func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc) {
+		g.Add(method, path, fn, m...)
+	}, h)
+}
+
+// trackerRoutes is the signed-in list both doors share, so they can't drift apart.
+func trackerRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.MiddlewareFunc), h *Handler) {
+	add(http.MethodGet, "/trackers/pages", h.Pages, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodPost, "/trackers/page/:eid", h.Place, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodPost, "/trackers/page/:eid/log", h.Log, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodPost, "/trackers/entries/:entry/strike", h.Strike, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodPatch, "/trackers/:tid", h.Patch, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodDelete, "/trackers/:tid", h.Remove, campaigns.RequireRole(campaigns.RolePlayer))
+
+	add(http.MethodGet, "/tracker-kinds", h.ListKinds, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodPost, "/tracker-kinds", h.CreateKind, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodPut, "/tracker-kinds/:kid", h.UpdateKind, campaigns.RequireRole(campaigns.RolePlayer))
+	add(http.MethodDelete, "/tracker-kinds/:kid", h.DeleteKind, campaigns.RequireRole(campaigns.RolePlayer))
 }

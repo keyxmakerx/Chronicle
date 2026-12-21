@@ -57,4 +57,28 @@ var Changed = []Feature{
 		Routes: []string{"GET /campaigns/:id/dm-screen", "GET /campaigns/:id/encounter-run", "GET /campaigns/:id/dm-screen/adventures/pages"},
 		Try:    "/campaigns",
 	},
+	{
+		ID:     "sun-styles-2026-12",
+		Name:   "Sun styles in the calendar's sky",
+		Routes: []string{"PUT /campaigns/:id/calendars/:calid/sun"},
+		Try:    "/campaigns",
+	},
+	{
+		ID:     "drawn-stand-ins-2026-12",
+		Name:   "Drawn stand-in pictures for NPCs and creatures",
+		Routes: []string{"GET /campaigns/:id/entities/:eid"},
+		Try:    "/campaigns",
+	},
+	{
+		ID:     "timelines-maps-dialog-2026-12",
+		Name:   "New timeline and new map dialogs",
+		Routes: []string{"POST /campaigns/:id/timelines", "POST /campaigns/:id/maps"},
+		Try:    "/campaigns",
+	},
+	{
+		ID:     "category-pages-unboxed-2026-12",
+		Name:   "Category pages in the Annals look",
+		Routes: []string{"GET /campaigns/:id/:typeSlug"},
+		Try:    "/campaigns",
+	},
 }

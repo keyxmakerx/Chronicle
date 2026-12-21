@@ -53,7 +53,7 @@ templ catHeader(cc *campaigns.CampaignContext, et *EntityType, total int) {
 		<div class="flex items-center justify-between mb-2">
 			<div class="flex items-center gap-3">
 				<span
-					class="w-10 h-10 rounded-lg flex items-center justify-center"
+					class="cat-chip-stand w-10 h-10 rounded-lg flex items-center justify-center"
 					style={ fmt.Sprintf("background-color: %s20; color: %s", et.Color, et.Color) }
 				>
 					if et.Icon != "" {
@@ -96,11 +96,11 @@ templ catHeader(cc *campaigns.CampaignContext, et *EntityType, total int) {
 templ catPinnedPages(cc *campaigns.CampaignContext, et *EntityType, entities []Entity) {
 	if len(et.PinnedEntityIDs) > 0 {
 		<div class="mb-5">
-			<div class="flex items-center gap-2 mb-2">
+			<div class="cat-label flex items-center gap-2 mb-2">
 				<i class="fa-solid fa-thumbtack text-xs text-fg-muted"></i>
 				<span class="text-xs font-semibold uppercase tracking-wider text-fg-secondary">Pinned</span>
 			</div>
-			<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+			<div class="cat-chips grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
 				for _, entity := range entities {
 					if isPinned(entity.ID, et.PinnedEntityIDs) {
 						@PinnedCard(&entity, cc)
@@ -158,16 +158,16 @@ templ catTextBlock(config map[string]any) {
 // catRecentPages renders the most recently updated entities in this category.
 templ catRecentPages(cc *campaigns.CampaignContext, entities []Entity, config map[string]any) {
 	<div>
-		<div class="flex items-center gap-2 mb-3">
+		<div class="cat-label flex items-center gap-2 mb-3">
 			<i class="fa-solid fa-clock text-xs text-fg-muted"></i>
 			<span class="text-xs font-semibold uppercase tracking-wider text-fg-secondary">Recent Pages</span>
 		</div>
 		if len(entities) > 0 {
-			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+			<div class="cat-chips grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
 				for _, entity := range limitCatRecent(entities, config) {
 					<a
 						href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, entity.ID)) }
-						class="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-alt hover:bg-surface border border-edge-light hover:border-edge transition-colors group"
+						class="cat-chip flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-alt hover:bg-surface border border-edge-light hover:border-edge transition-colors group"
 					>
 						if entity.ImagePath != nil && *entity.ImagePath != "" {
 							<img
@@ -177,7 +177,7 @@ templ catRecentPages(cc *campaigns.CampaignContext, entities []Entity, config ma
 							/>
 						} else {
 							<span
-								class="w-8 h-8 rounded flex items-center justify-center shrink-0"
+								class="cat-chip-stand w-8 h-8 rounded flex items-center justify-center shrink-0"
 								style={ fmt.Sprintf("background-color: %s15; color: %s", entity.TypeColor, entity.TypeColor) }
 							>
 								if entity.TypeIcon != "" {
@@ -277,7 +277,7 @@ func catCalendarUnavailable(ctx context.Context) bool {
 // the hx-get shell when catCalendarUnavailable is true — no spinner, no
 // error, just an honest "not here" message.
 templ catCalendarUnavailableState() {
-	<div class="card text-center px-4 py-6 min-h-[60px]">
+	<div class="cat-plain card text-center px-4 py-6 min-h-[60px]">
 		<i class="fa-solid fa-calendar-days text-xl text-fg-muted mb-2"></i>
 		<p class="text-sm text-fg-secondary">Calendar isn't enabled for this campaign.</p>
 	</div>
@@ -310,7 +310,7 @@ templ catCalendarPreview(cc *campaigns.CampaignContext, config map[string]any) {
 				hx-get={ fmt.Sprintf("/campaigns/%s/calendars/upcoming?limit=%d", cc.Campaign.ID, catCalendarLimit(config)) }
 				hx-trigger="intersect once"
 				hx-swap="innerHTML"
-				class="card divide-y divide-edge min-h-[60px]"
+				class="cat-plain card divide-y divide-edge min-h-[60px]"
 			>
 				<div class="px-4 py-3 text-sm text-fg-muted">Loading...</div>
 			</div>
@@ -341,7 +341,7 @@ templ catTimelinePreview(cc *campaigns.CampaignContext, config map[string]any) {
 			hx-get={ fmt.Sprintf("/campaigns/%s/timelines/preview?limit=%d", cc.Campaign.ID, catCalendarLimit(config)) }
 			hx-trigger="intersect once"
 			hx-swap="innerHTML"
-			class="card divide-y divide-edge min-h-[60px]"
+			class="cat-plain card divide-y divide-edge min-h-[60px]"
 		>
 			<div class="px-4 py-3 text-sm text-fg-muted">Loading...</div>
 		</div>

@@ -201,13 +201,27 @@
     e.preventDefault();
     var o = { campaignId: d.campaignId, entityId: d.entityId, name: d.name, art: d.art, from: b, save: 'field' };
     if (b.hasAttribute('data-hero-stage')) {
-      o.press = d.press || ''; o.subtitle = d.subtitle || '';
+      o.press = d.press || ''; o.subtitle = d.subtitle || ''; o.hero = d.hero === '1';
       // The stage's files may take a moment; the button says so until it opens.
       b.setAttribute('aria-busy', 'true');
       setTimeout(function () { b.removeAttribute('aria-busy'); }, 15000);
       Chronicle.heroStage.open(o);
     } else Chronicle.tokenMaker.open(o);
   });
+  // After the Editor changed the page's picture the page was drawn again, so
+  // the Editor opens once more on its Picture tab, where the person was.
+  function reopenStage() {
+    var id = '';
+    try { id = sessionStorage.getItem('chronicle.heroStage.reopen') || ''; sessionStorage.removeItem('chronicle.heroStage.reopen'); } catch (e) { return; }
+    if (!id) return;
+    var b = Array.prototype.filter.call(document.querySelectorAll('[data-hero-stage]'), function (x) { return x.dataset.entityId === id; })[0];
+    if (!b) return;
+    var was = b.dataset.press;
+    b.dataset.press = 'portrait';
+    b.click();
+    if (was === undefined) delete b.dataset.press; else b.dataset.press = was;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reopenStage); else reopenStage();
 
   /**
    * Report `data-widget` names that are mounted in the DOM but have no
@@ -1168,6 +1182,42 @@
     evt.preventDefault();
     leaveSheets(function () { d.issueRequest(true); });
   });
+
+  // An hx-confirm question asks at the button (Chronicle.askHere), never in
+  // the browser's own pop-up. Registered last, so a request another guard
+  // has already taken over is left alone.
+  Chronicle.confirmParts = confirmParts;
+  document.addEventListener('htmx:confirm', function (evt) {
+    var d = evt.detail || {};
+    if (evt.defaultPrevented || !d.question || !Chronicle.askHere) return;
+    evt.preventDefault();
+    var elt = d.elt;
+    var trig = d.triggeringEvent || (d.requestConfig && d.requestConfig.triggeringEvent);
+    var anchor = (trig && trig.submitter) ||
+      (elt.tagName === 'FORM' && elt.querySelector('[type="submit"],button:not([type])')) || elt;
+    var parts = confirmParts(d.question, elt.getAttribute('hx-confirm-yes') || anchor.getAttribute('aria-label') || anchor.textContent);
+    Chronicle.askHere(anchor, {
+      ask: parts.ask, detail: parts.detail, yes: parts.yes, danger: parts.danger,
+      onYes: function () { d.issueRequest(true); }
+    });
+  });
+
+  // confirmParts splits "Delete X? This cannot be undone." into the question
+  // and what goes, and names the button from the pressed control's own words
+  // when they are short ("Delete", "Revoke"), else a plain "Go ahead". A
+  // question about losing something gets the red button.
+  function confirmParts(question, label) {
+    var q = String(question || '').trim();
+    var m = q.match(/^([\s\S]*?\?)\s+([\s\S]+)$/);
+    var name = String(label || '').replace(/\s+/g, ' ').trim();
+    var danger = /\b(delete|remove|revoke|uninstall|empty|terminate|sign out|decline|retire|unblock|replace|reset|clear|discard|forget|deprecate|cover)\b/i.test(q);
+    return {
+      ask: m ? m[1] : q,
+      detail: m ? m[2] : '',
+      yes: name && name.length <= 28 ? name : (danger ? 'Yes, go ahead' : 'Go ahead'),
+      danger: danger
+    };
+  }
 
   // Warn user before leaving the page with unsaved changes.
   window.addEventListener('beforeunload', function (e) {

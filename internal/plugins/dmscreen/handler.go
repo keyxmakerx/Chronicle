@@ -202,3 +202,83 @@ func (h *Handler) PickPages(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, res)
 }
+
+// maxRespiteBody bounds a respite or undo request, well past a full party.
+const maxRespiteBody = 64 << 10
+
+// TakeRespite handles POST /campaigns/:id/dm-screen/respite. The body is the
+// heroes left out and whether the date moves; the answer carries the Undo.
+func (h *Handler) TakeRespite(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	var in RespiteInput
+	if err := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, maxRespiteBody)).Decode(&in); err != nil {
+		return apperror.NewBadRequest("invalid JSON body")
+	}
+	out, err := h.svc.TakeRespite(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc), in)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// UndoRespite handles POST /campaigns/:id/dm-screen/respite/undo with the
+// undo list TakeRespite answered.
+func (h *Handler) UndoRespite(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	var body struct {
+		Undo []RespiteUndo `json:"undo"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, maxRespiteBody)).Decode(&body); err != nil {
+		return apperror.NewBadRequest("invalid JSON body")
+	}
+	out, err := h.svc.UndoRespite(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc), body.Undo)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// AwardVictory handles POST /campaigns/:id/dm-screen/award with the hero
+// pages of a fight just ended; the answer carries the Undo.
+func (h *Handler) AwardVictory(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	var body struct {
+		Heroes []string `json:"heroes"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, maxRespiteBody)).Decode(&body); err != nil {
+		return apperror.NewBadRequest("invalid JSON body")
+	}
+	out, err := h.svc.AwardVictory(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc), body.Heroes)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// UndoAward handles POST /campaigns/:id/dm-screen/award/undo.
+func (h *Handler) UndoAward(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	var body struct {
+		Undo []RespiteUndo `json:"undo"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, maxRespiteBody)).Decode(&body); err != nil {
+		return apperror.NewBadRequest("invalid JSON body")
+	}
+	out, err := h.svc.UndoAward(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc), body.Undo)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}

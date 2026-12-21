@@ -3,6 +3,7 @@ package pagetests
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -22,6 +23,12 @@ const (
 	MaxPerPage = 20
 	// MaxChoices bounds the campaign-wide list the encounter builder reads.
 	MaxChoices = 200
+	// MaxRolls is how many counted rolls a test keeps; the oldest go first.
+	MaxRolls      = 60
+	MaxHeroChars  = 80
+	MaxWhatChars  = 160
+	MaxRollTotal  = 99
+	MaxRollResult = 60
 	// MaxBodyBytes is well above the largest legal test and low enough that
 	// a junk body is refused.
 	MaxBodyBytes = 16 << 10
@@ -180,6 +187,7 @@ func step(d *doc, side string, by int) error {
 // would name a result the test no longer has.
 func keepTally(next *doc, prev doc) {
 	next.Successes, next.Failures = prev.Successes, prev.Failures
+	next.Rolls = prev.Rolls
 	if next.Needed > 0 {
 		next.Successes = min(next.Successes, next.Needed)
 	}
@@ -197,5 +205,46 @@ func keepTally(next *doc, prev doc) {
 			next.Recorded = &rec
 			return
 		}
+	}
+}
+
+// validateRoll checks a counted roll. Only a step up carries one: a step down
+// is the Director correcting the count, not a test.
+func validateRoll(in *RollInput, side string, by int, at time.Time) (*Roll, error) {
+	if in == nil {
+		return nil, nil
+	}
+	if by != 1 {
+		return nil, errInvalid("only a step up can carry a roll")
+	}
+	hero, err := cleanLine("hero", in.Hero, MaxHeroChars)
+	if err != nil {
+		return nil, err
+	}
+	if hero == "" {
+		return nil, errInvalid("say who made the roll")
+	}
+	what, err := cleanLine("what", in.What, MaxWhatChars)
+	if err != nil {
+		return nil, err
+	}
+	result, err := cleanLine("result", in.Result, MaxRollResult)
+	if err != nil {
+		return nil, err
+	}
+	if in.Total < -MaxRollTotal || in.Total > MaxRollTotal {
+		return nil, errInvalid(fmt.Sprintf("a roll's total is %d to %d", -MaxRollTotal, MaxRollTotal))
+	}
+	return &Roll{Hero: hero, What: what, Total: in.Total, Result: result, Side: side, At: at}, nil
+}
+
+// addRoll keeps the newest MaxRolls.
+func addRoll(d *doc, r *Roll) {
+	if r == nil {
+		return
+	}
+	d.Rolls = append(d.Rolls, *r)
+	if n := len(d.Rolls); n > MaxRolls {
+		d.Rolls = append([]Roll(nil), d.Rolls[n-MaxRolls:]...)
 	}
 }

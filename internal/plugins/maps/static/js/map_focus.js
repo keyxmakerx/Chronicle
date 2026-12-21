@@ -250,5 +250,17 @@
     a.oncancel = done;
   }
 
+  // A preview marked data-open-on-arrival (a map handout's page) unfolds by
+  // itself once, whether the page loaded whole or was swapped in by htmx.
+  function openOnArrival() {
+    var p = document.querySelector('.mp-preview[data-open-on-arrival]:not([data-arrived])');
+    if (!p) return;
+    p.setAttribute('data-arrived', '');
+    open(p);
+  }
+
   window.ChronicleMapFocus = { open: open, close: close, flipKeyframes: flipKeyframes, escapeShouldClose: escapeShouldClose };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openOnArrival);
+  else openOnArrival();
+  document.addEventListener('htmx:afterSettle', openOnArrival);
 })();

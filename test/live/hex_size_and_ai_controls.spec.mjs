@@ -14,7 +14,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person as signedIn, newCampaign, enableAddons, done, picture, api } from './_live.mjs';
+import { person as signedIn, newCampaign, enableAddons, done, picture, api, answerAsk } from './_live.mjs';
 
 after(done);
 
@@ -80,8 +80,8 @@ test('the Hexes tool resizes the hexes, and the AI sets every hex setting', asyn
   const putDone = page.waitForResponse((r) => r.url().endsWith(mapURL) && r.request().method() === 'PUT');
   await slider.focus();
   // A step to smaller hexes; the painted map asks before re-laying.
-  page.once('dialog', (d) => d.accept());
   await page.keyboard.press('ArrowRight');
+  await answerAsk(page);
   await putDone;
   const now = (await page.locator('#mp-hx-sizeout').innerText()).trim();
   assert.notEqual(now, was, 'the words did not follow the slider');

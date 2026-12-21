@@ -200,6 +200,10 @@ html.dark .hc[data-skin="ornate"] {
 .hc-card.is-flash, .hc-lrow.is-flash, .hc-gcard.is-flash, .hc-tcard.is-flash { animation: hc-cflash 0.9s var(--ease-out); }
 @keyframes hc-cflash { 0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--hc-accent) 50%, transparent), var(--hc-shadow); } 100% { box-shadow: var(--hc-shadow); } }
 .hc-card--nh, .hc-gcard--nh { cursor: default; border-style: dashed; background: transparent; box-shadow: none; }
+/* A skill the hero already has from another pick: quiet, and not a choice. */
+.hc-gcard.is-held, .hc-lrow.is-held { opacity: 0.55; cursor: default; box-shadow: none; }
+.hc-gcard.is-held .hc-sum, .hc-lrow.is-held .hc-s { font-style: italic; }
+.hc-given b { font-weight: 600; }
 .hc-card--nh:hover { border-color: var(--hc-line); }
 .hc-card--nh:active { transform: none; }
 .hc-card.is-reading { border-color: var(--hc-accent); }

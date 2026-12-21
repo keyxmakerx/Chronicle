@@ -204,6 +204,8 @@ test('6. Generate rolls about six rows with a seed; a reroll changes one row; Ke
   const want = +label.match(/\d+/)[0];
   await keep.click();
   await page.getByText(/Kept \d+ recipes? as drafts/).waitFor();
+  // The status can show before the table has redrawn every kept row.
+  await part(page).locator('tbody tr[data-row]').nth(want - 1).waitFor();
   const drafts = await part(page).locator('tbody tr[data-row]').count();
   assert.ok(drafts >= want, `the table should hold the ${want} kept rows, has ${drafts}`);
   owner.assertClean();

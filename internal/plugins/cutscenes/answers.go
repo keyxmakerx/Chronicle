@@ -45,10 +45,13 @@ type Answer struct {
 // InStory reports whether the answer joined the story.
 func (a Answer) InStory() bool { return a.Status == AnswerAdded || a.Status == AnswerChanged }
 
-// AnswerInput is what a viewer sends at a moment.
+// AnswerInput is what a viewer sends at a moment. Reported is set only by
+// the sync API, from the GM key, for a roll Foundry made; a browser's route
+// never reads a number, so a viewer can't name their own total.
 type AnswerInput struct {
-	Way  string
-	Text string
+	Way      string
+	Text     string
+	Reported *ReportedRoll
 }
 
 // ResolveInput is what the Director decides about one answer. Line is the
@@ -64,10 +67,17 @@ type ResolveInput struct {
 // that opens mid-hold shows what they already sent. What the Director did
 // with it is not theirs to read here: a line that joined the story reaches
 // them when the scene goes on.
+//
+// A roll carries its total, tier and crit instead of words, and Line, the
+// line its tier reads, only when each player reads their own (picks "own").
 type MyAnswer struct {
 	Moment int    `json:"moment"`
 	Way    string `json:"way"`
 	Text   string `json:"text"`
+	Total  *int   `json:"total,omitempty"`
+	Tier   int    `json:"tier,omitempty"`
+	Crit   bool   `json:"crit,omitempty"`
+	Line   string `json:"line,omitempty"`
 }
 
 // ShownLine is a line that joined the story at a moment, as every viewer's
@@ -141,7 +151,8 @@ type LiveMoment struct {
 func (l LiveMoment) Waiting() int {
 	n := 0
 	for _, a := range l.Answers {
-		if a.Status == AnswerWaiting {
+		// A roll has nothing to decide.
+		if a.Status == AnswerWaiting && a.Way != WayRoll {
 			n++
 		}
 	}

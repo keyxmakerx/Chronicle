@@ -715,14 +715,9 @@ func (s *calendarService) redactHiddenEntityLinks(ctx context.Context, campaignI
 // rewritten or refused. Anything else — a genuine attempted change by a
 // non-author — is a 403, never a silent rewrite.
 //
-// visibility_rules (the per-user allow/deny list) is NOT gated the same
-// way: it can only ever narrow who among the players sees an "everyone"
-// event, never hide anything from an Owner/co-DM (eventVisibleToViewer
-// short-circuits to visible for any v.SkipsPerUserRules() caller before
-// visibility_rules is even consulted), so a Scribe setting it is a content
-// decision within their existing Create/edit authority, not a dm_only-shaped
-// privilege — the field is scoped by the ordinary Scribe route gate, not by
-// CanAuthorDmOnly.
+// visibility_rules (the per-user allow/deny list) and announced are the
+// Director's too: buildValidatedEvent refuses them on create and
+// UpdateEvent on edit, so a Scribe's event reaches every player.
 func canChangeVisibility(v permissions.Viewer, newVisibility, storedVisibility string) error {
 	if v.SkipsPerUserRules() || newVisibility == storedVisibility {
 		return nil
@@ -868,6 +863,7 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 	if err := s.redactMoonLore(ctx, cal.CampaignID, cal.Moons, v); err != nil {
 		return nil, err
 	}
+	cal.SkyLand = s.skyLand(ctx, cal, v)
 	return cal, nil
 }
 
@@ -1741,9 +1737,8 @@ func (s *calendarService) applyImportedEvent(ctx context.Context, calendarID str
 // whether the request may set visibility=dm_only (there is no stored value
 // to compare against on create, so any attempt by a non-author is refused
 // outright rather than silently downgraded — see canChangeVisibility's doc
-// comment for why a downgrade is the wrong fix). visibility_rules carries no
-// such gate — see canChangeVisibility's doc comment on why that field is
-// scoped by the ordinary Scribe route gate instead.
+// comment for why a downgrade is the wrong fix). visibility_rules and
+// announced are refused the same way.
 func (s *calendarService) CreateEvent(ctx context.Context, calendarID, campaignID string, input CreateEventInput) (*Event, error) {
 	cal, err := s.calendarInCampaign(ctx, calendarID, campaignID)
 	if err != nil {
@@ -1758,6 +1753,11 @@ func (s *calendarService) CreateEvent(ctx context.Context, calendarID, campaignI
 	}
 	if err := s.checkNewEvent(ctx, cal, campaignID, evt, input.Author); err != nil {
 		return nil, err
+	}
+	if evt.EntityID != nil && *evt.EntityID != "" && !input.CanAuthorDmOnly {
+		if err := s.pageForTieEdit(ctx, campaignID, *evt.EntityID, input.Author); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.eventRepo.CreateEvent(ctx, evt); err != nil {
 		return nil, fmt.Errorf("create event: %w", err)
@@ -1941,6 +1941,12 @@ func buildValidatedEvent(calendarID string, input CreateEventInput) (*Event, err
 	announced := derefString(input.Announced)
 	if announced != "" && !IsSupportedAnnounced(announced) {
 		return nil, apperror.NewValidation("announced must be \"" + AnnouncedAhead + "\" or \"" + AnnouncedOnDay + "\"")
+	}
+	// Who sees an event and holding it back until its day are the Director's
+	// on create as on edit, so a Scribe's new event is open to every player.
+	// Announcing ahead hides nothing, so anyone may ask for it.
+	if !input.CanAuthorDmOnly && (hasVisibilityRules(input.VisibilityRules) || derefString(input.Announced) == AnnouncedOnDay) {
+		return nil, apperror.NewForbidden("only the campaign owner or a granted co-DM may choose who sees an event or when players learn of it")
 	}
 	if err := validEventPayload(input.Payload); err != nil {
 		return nil, err
@@ -2554,6 +2560,11 @@ func (s *calendarService) mergeEventUpdate(ctx context.Context, cal *Calendar, e
 	evt.Name = name
 	evt.Description = publicDescription(description)
 	evt.DescriptionHTML = descHTML
+	if input.EntityID.Present() {
+		if err := s.eventPageChange(ctx, campaignID, evt.EntityID, input.EntityID, v); err != nil {
+			return err
+		}
+	}
 	evt.EntityID = input.EntityID.Ptr(evt.EntityID)
 	evt.Year = input.Year.Val(evt.Year)
 	evt.Month = input.Month.Val(evt.Month)
@@ -3999,6 +4010,12 @@ func validateVisibilityRulesJSON(rulesJSON *string) error {
 		return apperror.NewValidation("visibility_rules must be valid JSON: " + err.Error())
 	}
 	return nil
+}
+
+// hasVisibilityRules reports whether rulesJSON names any player to allow or deny.
+func hasVisibilityRules(rulesJSON *string) bool {
+	r := ParseVisibilityRules(rulesJSON)
+	return r != nil && (len(r.AllowedUsers) > 0 || len(r.DeniedUsers) > 0)
 }
 
 // derefString returns "" for a nil pointer, the pointee otherwise — used for

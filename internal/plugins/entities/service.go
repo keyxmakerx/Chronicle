@@ -81,6 +81,8 @@ type EntityService interface {
 	// climate of its own. Both read unfiltered, for the calendar's weather.
 	ClimateRegion(ctx context.Context, e *Entity) (*Entity, string, error)
 	ClimatePlaces(ctx context.Context, campaignID string) ([]PlaceClimate, error)
+	// OwnTerrain is the terrain a page holds itself (field_terrain.go).
+	OwnTerrain(ctx context.Context, e *Entity, director bool) string
 	GetAncestors(ctx context.Context, entityID string, role int, userID string) ([]Entity, error)
 	ReorderEntity(ctx context.Context, campaignID, entityID string, parentID *string, parentNodeID *string, sortOrder int) error
 	// ReorderEntityType densely re-sequences a sub-category type's position
@@ -221,6 +223,14 @@ type EntityService interface {
 	// to the note sits inside one.
 	PagesLinkingNote(ctx context.Context, campaignID, noteID string, role int, userID string, seesSecrets bool) ([]Entity, error)
 
+	// PagesLinkingHref returns the pages of a campaign whose entry links one
+	// of hrefs (an anchor's exact href) and that the viewer may see, by name,
+	// at most limit; more reports that further pages matched. A viewer who
+	// does not see inline secrets (seesSecrets false) does not get a page
+	// whose only link sits inside one. The pages carry their body, so a
+	// caller passes on names only.
+	PagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, seesSecrets bool, limit int) (pages []Entity, more bool, err error)
+
 	// GetMentionGraph returns the @mention links across a campaign that the
 	// viewer may know of, with the pages at their ends, for the relations
 	// graph. A viewer who does not see inline secrets (seesSecrets false) gets
@@ -358,6 +368,9 @@ type EntityService interface {
 	// Companions are pages tied to a hero; see companions.go. The store is
 	// wired only while its schema is healthy.
 	SetCompanionStore(store CompanionStore)
+	// SetCompanionFollow wires the game system's companion-follows-hero
+	// rules; see companion_follow.go.
+	SetCompanionFollow(src CompanionFollowSource)
 	CompanionService
 	SetHookDispatcher(d EntityHookDispatcher)
 }
@@ -477,6 +490,7 @@ type entityService struct {
 	hooks         EntityHookDispatcher  // nil: extension plugins are not told
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused
 	companions    CompanionStore        // nil: no page is a companion
+	follow        CompanionFollowSource // nil: no companion follows its hero
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -1068,6 +1082,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	s.publishEntity(ctx, "updated", entity.CampaignID, entity.ID, entity)
 	if fieldsWritten {
 		s.notifyFieldsChanged(ctx, entity, oldFields, entity.FieldsData)
+		s.announceFollowers(ctx, entity, oldFields, entity.FieldsData)
 	}
 	return entity, nil
 }
@@ -1450,6 +1465,7 @@ func (s *entityService) afterFieldsWrite(ctx context.Context, entity *Entity, ol
 	entity.FieldsData = fieldsData
 	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)
 	s.notifyFieldsChanged(ctx, entity, oldFields, fieldsData)
+	s.announceFollowers(ctx, entity, oldFields, fieldsData)
 }
 
 // UpdateFieldOverrides persists per-entity field customizations (added, hidden,
@@ -3402,11 +3418,13 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 		if err := s.entities.Update(ctx, entity); err != nil {
 			return wrapPermissionError(ctx, "updating entity privacy", err)
 		}
-		if err := s.permissions.DeleteByEntity(ctx, entityID); err != nil {
-			return wrapPermissionError(ctx, "clearing existing grants", err)
-		}
+		// Visibility switches before the grants are cleared, so the switch
+		// can tell whether every player could already see the page.
 		if err := s.permissions.UpdateVisibility(ctx, entityID, VisibilityDefault); err != nil {
 			return wrapPermissionError(ctx, "switching visibility to default", err)
+		}
+		if err := s.permissions.DeleteByEntity(ctx, entityID); err != nil {
+			return wrapPermissionError(ctx, "clearing existing grants", err)
 		}
 
 	case VisibilityCustom:
@@ -3694,6 +3712,38 @@ func (s *entityService) PagesLinkingNote(ctx context.Context, campaignID, noteID
 		}
 	}
 	return out, nil
+}
+
+// PagesLinkingHref lists the visible pages that link one of hrefs; see the
+// interface. It asks for one page more than limit so a full list can say
+// there is more, and reads the stored HTML as the entry route strips it for
+// the same viewer.
+func (s *entityService) PagesLinkingHref(ctx context.Context, campaignID string, hrefs []string, role int, userID string, seesSecrets bool, limit int) ([]Entity, bool, error) {
+	pages, err := s.entities.FindPagesLinkingHref(ctx, campaignID, hrefs, role, userID, limit+1)
+	if err != nil {
+		return nil, false, apperror.NewInternal(fmt.Errorf("finding pages linking a target: %w", err))
+	}
+	more := len(pages) > limit
+	if more {
+		pages = pages[:limit]
+	}
+	if seesSecrets {
+		return pages, more, nil
+	}
+	out := pages[:0]
+	for _, p := range pages {
+		if p.EntryHTML == nil {
+			continue
+		}
+		open := sanitize.StripSecretsHTML(*p.EntryHTML)
+		for _, h := range hrefs {
+			if strings.Contains(open, `href="`+h+`"`) {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out, more, nil
 }
 
 // mentionIDPattern matches data-mention-id="<uuid>" attributes in entry_html.

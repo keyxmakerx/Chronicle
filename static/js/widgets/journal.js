@@ -159,6 +159,7 @@
       newCaret: this.q('.nl-newcaret'),
       newMenu: this.q('.nl-newmenu'),
       tabs: this.q('.nl-tabs'),
+      tonight: this.q('.nl-tonight'),
       scroll: this.q('.nl-scroll'),
       inner: this.q('.nl-inner'),
       pill: this.q('.nl-bulkpill'),
@@ -266,9 +267,56 @@
     var self = this;
     return Chronicle.apiFetch(this.api('/index')).then(json).then(function (data) {
       self.setIndex((data && data.notes) || []);
+      // The server names a night only while the viewer has no entry for it.
+      self.tonight = data && data.tonight && data.tonight.sessionId ? data.tonight : null;
+      self.renderTonight();
       self.loadFailed = false;
     }).catch(function () {
       self.loadFailed = true;
+    });
+  };
+
+  /** "7pm", "7:30pm": a night's start as the table says it. */
+  function clockWords(hhmm) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(hhmm || '');
+    if (!m) return '';
+    var h = parseInt(m[1], 10), min = m[2];
+    return (h % 12 || 12) + (min === '00' ? '' : ':' + min) + (h < 12 ? 'am' : 'pm');
+  }
+
+  /**
+   * One line above the list while a game night is on and the viewer has no
+   * entry for it: "Tonight  Shattered Heroes, 7pm  Write my entry". The word
+   * makes the entry, then opens it; nothing is made before it is pressed.
+   */
+  Journal.prototype.renderTonight = function () {
+    var box = this.dom.tonight, t = this.tonight;
+    if (!box) return;
+    if (!t) { box.hidden = true; box.innerHTML = ''; return; }
+    var when = clockWords(t.time);
+    var label = (t.name || 'Game night') + (when ? ', ' + when : '');
+    box.innerHTML = '<span class="nl-tonight-k">Tonight</span>' +
+      '<span class="nl-tonight-n" title="' + attr(label) + '">' + esc(label) + '</span>' +
+      '<button type="button" class="nl-tonight-go" data-tonight-go>Write my entry</button>';
+    box.hidden = false;
+  };
+
+  Journal.prototype.startTonightEntry = function (btn) {
+    var self = this, t = this.tonight;
+    if (!t || btn.disabled) return;
+    btn.disabled = true;
+    Chronicle.apiFetch(this.api('/night-entry'), { method: 'POST', body: { sessionId: t.sessionId, date: t.date } }).then(json).then(function (r) {
+      if (self.dead) return false;
+      if (!r || !r.noteId) throw new Error('no entry');
+      // The list is read again so the new entry is in it, and the line goes.
+      return self.loadIndex().then(function () {
+        if (self.dead) return false;
+        self.renderList();
+        return self.open(r.noteId);
+      });
+    }).catch(function () {
+      btn.disabled = false;
+      self.toast('Your entry couldn’t be started. Try again.');
     });
   };
 
@@ -366,6 +414,7 @@
     return {
       folders: this.folders,
       memberName: function (id) { return self.memberName(id); },
+      visLabel: function (v) { return self.visLabel(v); },
       noteTitle: function (id) {
         var n = self.byId[id];
         return n && !n.isFolder ? n.title : '';
@@ -459,18 +508,23 @@
     var hint = link ? link.label : JL.folderPath(n.parentId, this.folders);
     if (it.snippet && !comfy) hint = it.snippet;
     var snip = comfy ? (it.snippet || n.snippet || '') : '';
-    // Visibility shows only when it is not the everyday "shared with the
-    // party": a muted glyph, never a coloured dot.
+    // Every title starts the row; who can see it and who wrote it sit at the
+    // row's end. The everyday party mark shows only on someone else's note,
+    // beside their name, so the viewer's own notes stay plain.
+    var mine = !n.userId || n.userId === this.uid;
     var vis = '';
     if (n.visibility === 'private') vis = '<i class="fa-solid fa-eye-slash nl-vis" title="Private" aria-label="Private"></i>';
     else if (n.visibility === 'gm') vis = '<i class="fa-solid fa-shield-halved nl-vis" title="' + attr(this.gmLabel()) + '" aria-label="' + attr(this.gmLabel()) + '"></i>';
     else if (n.visibility === 'custom') vis = '<i class="fa-solid fa-user-group nl-vis" title="Specific people" aria-label="Specific people"></i>';
+    else if (!mine) vis = '<i class="fa-solid fa-users nl-vis" title="' + attr(JL.visLabel('party')) + '" aria-label="' + attr(JL.visLabel('party')) + '"></i>';
+    var who = mine ? vis : '<span class="nl-who" title="Written by ' + attr(this.memberName(n.userId)) + '">' + vis +
+      '<span class="nl-author">' + esc(this.memberName(n.userId)) + '</span></span>';
     var title = n.title || 'Untitled';
     var line1 =
-      '<span class="nl-gutter"><span class="nl-circle" data-select></span></span>' + vis +
-      (n.pinned ? '<i class="fa-solid fa-thumbtack nl-pin" title="Pinned" aria-label="Pinned"></i>' : '') +
+      '<span class="nl-gutter"><span class="nl-circle" data-select></span></span>' +
       '<span class="nl-title" title="' + attr(title) + '">' + mark(title, q) + '</span>' +
-      (hint ? '<span class="nl-hint">' + esc(hint) + '</span>' : '') +
+      (hint ? '<span class="nl-hint">' + esc(hint) + '</span>' : '<span class="nl-hint"></span>') +
+      (n.pinned ? '<i class="fa-solid fa-thumbtack nl-pin" title="Pinned" aria-label="Pinned"></i>' : '') + who +
       '<span class="nl-date" title="' + attr(JL.longDate(n.updatedAt)) + '">' + esc(JL.relDate(n.updatedAt, Date.now())) + '</span>';
     return '<div class="nl-row' + (active ? ' active' : '') + (sel ? ' selected' : '') + (comfy ? ' comfy' : '') +
       '" data-note="' + attr(n.id) + '" role="option" aria-selected="' + sel + '"' + (active ? ' aria-current="true"' : '') + ' tabindex="-1">' +
@@ -947,6 +1001,11 @@
   Journal.prototype.bindList = function () {
     var self = this;
     var d = this.dom;
+
+    d.tonight.addEventListener('click', function (e) {
+      var go = e.target.closest('[data-tonight-go]');
+      if (go) self.startTonightEntry(go);
+    });
 
     d.inner.addEventListener('click', function (e) {
       if (e.target.closest('[data-retry]')) { self.loadIndex().then(function () { self.renderList(); }); return; }

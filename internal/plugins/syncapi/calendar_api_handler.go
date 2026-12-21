@@ -355,7 +355,9 @@ func (h *CalendarAPIHandler) GetStructure(c *echo.Context) error {
 	})
 }
 
-// GetWeather returns today's weather, or {} when none is set.
+// GetWeather returns today's weather for the party, or {} when none is set.
+// With `?audience=players` it answers as a player sees it and echoes
+// `"audience":"players"`.
 // GET /api/v1/campaigns/:id/calendar/weather
 func (h *CalendarAPIHandler) GetWeather(c *echo.Context) error {
 	v := h.readViewer(c)
@@ -364,10 +366,80 @@ func (h *CalendarAPIHandler) GetWeather(c *echo.Context) error {
 		return err
 	}
 	w := h.todayWeather(c, cal, v)
-	if w == nil {
-		return c.JSON(http.StatusOK, map[string]any{})
+	var day calendar.Weather
+	switch t := w.(type) {
+	case calendar.Weather:
+		day = t
+	case *calendar.Weather:
+		day = *t
+	default:
+		body := map[string]any{}
+		if playersAudience(c) {
+			body["audience"] = audiencePlayers
+		}
+		return c.JSON(http.StatusOK, body)
 	}
-	return c.JSON(http.StatusOK, w)
+	body := todayWeatherBody{Weather: day}
+	if ke, ok := h.calendarSvc.(kindExtrasReader); ok && day.PresetID != nil {
+		body.Extras = ke.KindExtras(c.Request().Context(), cal.ID, *day.PresetID)
+	}
+	if playersAudience(c) {
+		body.Audience = audiencePlayers
+	}
+	return c.JSON(http.StatusOK, body)
+}
+
+// todayWeatherBody is today's weather with what an owner's kind of it adds
+// on Foundry maps, and the players' echo, so the module can show the party's
+// weather on any scene without a place linked.
+type todayWeatherBody struct {
+	calendar.Weather
+	Extras   *calendar.WeatherExtras `json:"extras,omitempty"`
+	Audience string                  `json:"audience,omitempty"`
+}
+
+// kindExtrasReader is the calendar service's lookup of a kind's extras; a
+// fake without it sends none.
+type kindExtrasReader interface {
+	KindExtras(ctx context.Context, calendarID, presetID string) *calendar.WeatherExtras
+}
+
+// GetPlaceWeather returns today's weather at one page: the region whose
+// climate covers it, or the world's. With `?audience=players` it answers as
+// a player sees it, a reading only when the party is there today, so the
+// Foundry module can show players a linked map's weather without telling
+// them about anywhere the party is not. 404 when this build keeps one
+// weather for the whole calendar's places, as an older Chronicle would.
+// GET /api/v1/campaigns/:id/calendar/weather/place/:entityId
+func (h *CalendarAPIHandler) GetPlaceWeather(c *echo.Context) error {
+	pn, ok := h.calendarSvc.(calendar.PlaceNower)
+	if !ok {
+		return apperror.NewNotFound("weather by place is not available here")
+	}
+	v := h.readViewer(c)
+	cal, err := h.defaultCalendar(c, v)
+	if err != nil {
+		return err
+	}
+	now, err := pn.PlaceWeatherNow(c.Request().Context(), cal.CampaignID, c.Param("entityId"), v)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{"party_here": false}
+	if now != nil {
+		body["date"] = now.Date
+		body["party_here"] = now.PartyHere
+		if now.RegionID != "" {
+			body["region_id"] = now.RegionID
+		}
+		if now.Reading != nil {
+			body["reading"] = now.Reading
+		}
+	}
+	if playersAudience(c) {
+		body["audience"] = audiencePlayers
+	}
+	return c.JSON(http.StatusOK, body)
 }
 
 // ListDayWeather returns one month's day readings. A viewer below the

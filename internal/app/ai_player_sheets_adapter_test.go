@@ -7,6 +7,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
@@ -224,5 +225,41 @@ func TestPlayerSheetOfUnderRules(t *testing.T) {
 	}
 	if len(s.Free) != 0 {
 		t.Errorf("free = %v, want no free-text steps once limited", s.Free)
+	}
+}
+
+// tokenSheetEntities is a character category that declares a token, so its
+// owner may set the token's effect looks.
+type tokenSheetEntities struct{ *sheetEntities }
+
+func (s tokenSheetEntities) GetEntityTypeByID(context.Context, int) (*entities.EntityType, error) {
+	return &entities.EntityType{ID: 1, Name: "Character", Fields: []entities.FieldDefinition{{Key: entities.TokenFieldKey}}}, nil
+}
+
+// A player's AI sets a hero's style only to one the campaign offers, as the
+// player could by hand.
+func TestAIPlayerSheets_HeroStyles(t *testing.T) {
+	looks := &campaigns.EffectLooks{Offered: map[string][]string{"style": {"ember", "wild"}}}
+	style := func(s string) map[string]any {
+		return map[string]any{entities.TokenEffectsFieldKey: map[string]any{"*": map[string]any{"style": s}}}
+	}
+	for _, tc := range []struct {
+		style string
+		ok    bool
+	}{{"wild", true}, {"void", false}} {
+		ents := newSheetEntities()
+		door := aiPlayerSheets{entities: tokenSheetEntities{ents}, planner: sheetPlanner{},
+			effectLooks: func(context.Context, string) (*campaigns.EffectLooks, error) { return looks, nil }}
+		err := door.PatchSheet(context.Background(), "camp-1", "player-1", "tyne", style(tc.style), "Claude", true)
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, want ok=%v", tc.style, err, tc.ok)
+		}
+		held, err := door.HeldFields(context.Background(), "camp-1", "player-1", "tyne", style(tc.style))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, isHeld := held[entities.TokenEffectsFieldKey]; isHeld == tc.ok {
+			t.Errorf("%s: held = %v", tc.style, held)
+		}
 	}
 }

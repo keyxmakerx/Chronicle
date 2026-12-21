@@ -40,6 +40,13 @@ type workshopDeps struct {
 	// degraded. PowerRolls reads the game system's characteristics.
 	Rolls      rollTable
 	PowerRolls rollFirstStats
+	// Rules, Skills, Tries and RespiteLog are what "The player makes a test"
+	// judges and limits with: the game system's test rules, a hero's sheet
+	// skills, each hero's retry state and when a respite last happened.
+	Rules      testRules
+	Skills     testSkills
+	Tries      homebrew.TryStore
+	RespiteLog testRespites
 }
 
 // respiteListener is told of a respite the Director pressed.

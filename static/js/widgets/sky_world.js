@@ -324,6 +324,11 @@
   // The calendar's sun: a kind's colour and how far daylight leans to it (k);
   // yellow is the old sun. mul is the colour at brightness 1.
   var SUN_KINDS = { red: ['#ff7442', .34], orange: ['#ffb066', .2], white: ['#f1f4ff', .12], blue: ['#a9c3ff', .26] };
+  // sunStyle: how the calendar's sun is drawn; anything unknown is plain.
+  function sunStyle(sun) {
+    var v = sun && sun.style;
+    return v === 'black' || v === 'rimmed' || v === 'ringed' ? v : 'plain';
+  }
   function sunHue(sun) {
     var kd = sun && SUN_KINDS[sun.kind], hex = sun && /^#[0-9a-fA-F]{6}$/.test(sun.color || '') ? sun.color : kd && kd[0];
     if (!hex) return null;
@@ -351,6 +356,6 @@
     absoluteDay: absoluteDay, dayIndex: dayIndex, yearLength: yearLength, isLeapYear: isLeapYear, monthDays: monthDays, hour24: hour24,
     phaseAt: phaseAt, handState: handState, revealedOn: revealedOn, inclinationFor: inclinationFor, hash01: hash01,
     makeSkym: makeSkym, PROJ: PROJ, moonTurn: moonTurn,
-    PAL: PAL, paletteFor: paletteFor, tintPalette: tintPalette, sunHue: sunHue, SUN_KINDS: SUN_KINDS
+    PAL: PAL, paletteFor: paletteFor, tintPalette: tintPalette, sunHue: sunHue, sunStyle: sunStyle, SUN_KINDS: SUN_KINDS
   };
 })();

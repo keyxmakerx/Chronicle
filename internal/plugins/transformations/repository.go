@@ -24,7 +24,8 @@ type Row struct {
 
 // Repository is the persistence boundary for layers.
 type Repository interface {
-	// ListForPage returns a page's layers, oldest first.
+	// ListForPage returns a page's layers, oldest first; layers saved in the
+	// same millisecond keep the order they were saved in.
 	ListForPage(ctx context.Context, campaignID, entityID string) ([]Row, error)
 	// Get returns one layer; found is false when there is none.
 	Get(ctx context.Context, campaignID, id string) (r Row, found bool, err error)
@@ -56,7 +57,7 @@ func (s *sqlRepository) ListForPage(ctx context.Context, campaignID, entityID st
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+rowColumns+` FROM hero_layers
 		 WHERE entity_id = ? AND campaign_id = ?
-		 ORDER BY created_at, id`,
+		 ORDER BY created_at, seq`,
 		entityID, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("list layers: %w", err)

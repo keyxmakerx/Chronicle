@@ -217,6 +217,8 @@ type Sources struct {
 	Homebrew HomebrewSource
 	Fight    FightSource
 	Decks    DecksSource
+	// Respite carries out the party card's respite; nil leaves it out.
+	Respite RespiteSource
 
 	// PlayerParty and PlayerNotes feed the players' screen only.
 	PlayerParty PlayerPartySource

@@ -102,6 +102,9 @@ test('grouping by owner, month and visibility', () => {
   assert.deepEqual(owners, ['Pinned', 'Ana', 'Gina (GM)']);
   const vis = JL.compute(notes, { ...base, groupBy: 'visibility', collapsed: { __pinned__: true } }, ctx).items.filter((i) => i.kind === 'header').map((i) => i.label);
   assert.deepEqual(vis, ['Pinned', 'Private', 'GM only']);
+  const asPlayer = { ...ctx, visLabel: (v) => (v === 'gm' ? 'Shared with GM' : JL.visLabel(v)) };
+  const playerVis = JL.compute(notes, { ...base, groupBy: 'visibility', collapsed: { __pinned__: true } }, asPlayer).items.filter((i) => i.kind === 'header').map((i) => i.label);
+  assert.deepEqual(playerVis, ['Pinned', 'Private', 'Shared with GM'], 'a player sees their own wording on the group header');
   const months = JL.compute(notes, { ...base, groupBy: 'month', archiveView: true }, ctx).items.filter((i) => i.kind === 'header').map((i) => i.label);
   assert.equal(months.length, 1);
   assert.match(months[0], /^(November|December) 2025$/);

@@ -50,6 +50,8 @@ func TestValidateWeatherKinds(t *testing.T) {
 			k.Look = &WeatherKindLook{Effect: "embers"}
 		})}},
 		{name: "an empty effect is none", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Look = &WeatherKindLook{} })}, want: []WeatherKind{fireRainClean}},
+		{name: "extras alone keep the look", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Look = &WeatherKindLook{Lightning: true, Dark: true} })},
+			want: []WeatherKind{kindWith(func(k *WeatherKind) { k.Look = &WeatherKindLook{Lightning: true, Dark: true} })}},
 		{name: "name at the limit", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Name = strings.Repeat("a", 40) })}, want: []WeatherKind{kindWith(func(k *WeatherKind) { k.Name = strings.Repeat("a", 40) })}},
 		{name: "name too long", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Name = strings.Repeat("a", 41) })}, wantErr: "41 characters"},
 		{name: "blank name", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Name = "   " })}, wantErr: "Give your weather a name"},

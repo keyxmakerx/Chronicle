@@ -59,6 +59,8 @@ const (
 	MaxCopiesPerDeck    = 600
 	MaxCopiesPerCard    = 20
 	MaxNameChars        = 120
+	// MaxDescriptionChars is a deck's one-line description.
+	MaxDescriptionChars = 200
 	MaxWordsChars       = 2000
 	MaxNoteChars        = 2000
 	MaxKindKeyChars     = 32
@@ -99,6 +101,9 @@ type Deck struct {
 	Name           string
 	Kind           string
 	HolderEntityID string
+	// Description is the Director's one line on what the deck is for. It is
+	// never sent to a player.
+	Description string
 	// NextCardID and LastCardID are the Director's two nudges to the draw: the
 	// card the next draw takes, and the card left out while anything else is in
 	// the pile. "" is unset. Players never receive either.
@@ -113,6 +118,19 @@ type Deck struct {
 	// Players is who a Director chose for the deck. The repository fills it
 	// on every deck read, so no caller can decide who sees a deck without it.
 	Players []Player
+}
+
+// DrawAsk is a Director asking one player to draw one card from a deck into
+// one of their heroes' hands. A deck holds at most one per player; the draw
+// that answers it removes it in the same transaction.
+type DrawAsk struct {
+	ID         string
+	CampaignID string
+	DeckID     string
+	UserID     string
+	HeroID     string
+	AskedBy    string
+	CreatedAt  time.Time
 }
 
 // Player is one player a Director chose for a deck.
@@ -136,6 +154,9 @@ type Card struct {
 	DirectorNote string
 	Picture      string
 	Corner       string
+	// Sign is the rune the card wears in its window, one of runeValues, or ""
+	// for its kind's sign. It is part of the face.
+	Sign string
 	// Rare is part of the card's face: it is sent only with a face.
 	Rare   bool
 	Copies int
@@ -222,6 +243,7 @@ type CreateDeckInput struct {
 type UpdateDeckInput struct {
 	Version        patch.Field[int]           `json:"version"`
 	Name           patch.Field[string]        `json:"name"`
+	Description    patch.Field[string]        `json:"description"`
 	Kind           patch.Field[string]        `json:"kind"`
 	HolderEntityID patch.Field[string]        `json:"holderEntityId"`
 	Settings       patch.Field[SettingsInput] `json:"settings"`
@@ -253,6 +275,7 @@ type CreateCardInput struct {
 	DirectorNote string `json:"directorNote"`
 	Picture      string `json:"picture"`
 	Corner       string `json:"corner"`
+	Sign         string `json:"sign"`
 	Rare         bool   `json:"rare"`
 	Copies       *int   `json:"copies"`
 	Fate         string `json:"fate"`
@@ -272,6 +295,7 @@ type UpdateCardInput struct {
 	DirectorNote patch.Field[string] `json:"directorNote"`
 	Picture      patch.Field[string] `json:"picture"`
 	Corner       patch.Field[string] `json:"corner"`
+	Sign         patch.Field[string] `json:"sign"`
 	Rare         patch.Field[bool]   `json:"rare"`
 	Copies       patch.Field[int]    `json:"copies"`
 	Fate         patch.Field[string] `json:"fate"`
@@ -327,6 +351,13 @@ type ZoneCounts struct {
 	Gone  int `json:"gone"`
 }
 
+// DirectorAsk is an open ask to draw as a Director sees it.
+type DirectorAsk struct {
+	UserID string    `json:"userId"`
+	HeroID string    `json:"heroId"`
+	At     time.Time `json:"at"`
+}
+
 // DirectorPlayer is a chosen player as a Director sees them.
 type DirectorPlayer struct {
 	UserID    string `json:"userId"`
@@ -342,6 +373,7 @@ type DirectorCard struct {
 	DirectorNote string `json:"directorNote"`
 	Picture      string `json:"picture"`
 	Corner       string `json:"corner"`
+	Sign         string `json:"sign"`
 	Rare         bool   `json:"rare"`
 	Copies       int    `json:"copies"`
 	Fate         string `json:"fate"`
@@ -382,6 +414,7 @@ type DirectorDeck struct {
 	Name           string           `json:"name"`
 	Kind           string           `json:"kind"`
 	HolderEntityID string           `json:"holderEntityId,omitempty"`
+	Description    string           `json:"description"`
 	NextCardID     string           `json:"nextCardId"`
 	LastCardID     string           `json:"lastCardId"`
 	Settings       Settings         `json:"settings"`
@@ -389,9 +422,11 @@ type DirectorDeck struct {
 	Version        int              `json:"version"`
 	Players        []DirectorPlayer `json:"players"`
 	Counts         ZoneCounts       `json:"counts"`
-	Cards          []DirectorCard   `json:"cards,omitempty"`
-	Copies         []DirectorCopy   `json:"copies,omitempty"`
-	Log            []LogLine        `json:"log,omitempty"`
+	// Asks are the players asked to draw and not drawn yet.
+	Asks   []DirectorAsk  `json:"asks,omitempty"`
+	Cards  []DirectorCard `json:"cards,omitempty"`
+	Copies []DirectorCopy `json:"copies,omitempty"`
+	Log    []LogLine      `json:"log,omitempty"`
 }
 
 func (DirectorDeck) deckView() {}
@@ -418,6 +453,7 @@ type Face struct {
 	Words   string `json:"words"`
 	Picture string `json:"picture"`
 	Corner  string `json:"corner"`
+	Sign    string `json:"sign,omitempty"`
 	Rare    bool   `json:"rare"`
 	// When is the card's printed line ("When ... and ..."), empty when no test is
 	// printed. Only tests the Director chose to print are in it.
@@ -478,8 +514,11 @@ type PlayerDeck struct {
 	DrawsLeft *int   `json:"drawsLeft"`
 	// DrawsOpen is true for a player the deck lets draw for themselves, even
 	// with no draws left, so the screen can say so.
-	DrawsOpen bool         `json:"drawsOpen"`
-	Hands     []PlayerHand `json:"hands"`
+	DrawsOpen bool `json:"drawsOpen"`
+	// Discard is whether the deck lets a player discard from their own hand,
+	// so a screen offers the control only where Chronicle will take it.
+	Discard bool         `json:"discard"`
+	Hands   []PlayerHand `json:"hands"`
 	// PartyHand is the party deck's own hand, held by no hero and seen by every
 	// member of the campaign. Face-down copies are face-down entries.
 	PartyHand []PlayerCopy `json:"partyHand,omitempty"`
@@ -496,6 +535,9 @@ type PlayerDeck struct {
 	// InvitedHeroID is set only for the player a Director invited to draw, and
 	// names the hero the card will go to. Everyone else's deck omits it.
 	InvitedHeroID string `json:"invitedHeroId,omitempty"`
+	// Asked says the invitation is a Director's ask to draw rather than a
+	// card's moment; it is set only alongside InvitedHeroID.
+	Asked bool `json:"asked,omitempty"`
 }
 
 func (PlayerDeck) deckView() {}

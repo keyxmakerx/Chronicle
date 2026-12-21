@@ -43,6 +43,8 @@
   var PAGE = 50;
   // How long the island stays out, in ms.
   var ISLAND_STAY = 3400;
+  // How long the sum beside the dice stays once it has finished building, in ms.
+  var REVEAL_STAY = 2600;
   // On a phone the drawer is a sheet resting on the bottom edge instead of
   // hanging from the header. Same drawer, same leaves, same data.
   var SHEET_QUERY = '(max-width: 639px), (pointer: coarse) and (max-width: 899px)';
@@ -102,6 +104,10 @@
     this.campaignId = host.getAttribute('data-campaign-id');
     this.userId = host.getAttribute('data-user-id');
     this.director = host.getAttribute('data-director') === 'true';
+    // In an outside app's frame (the Foundry window's screens) the Table has
+    // no tab, drawer or sheet: it only draws into the screen's cards and
+    // feeds the Dice tray.
+    this.embed = host.hasAttribute('data-tt-embed');
     this.gm = host.getAttribute('data-gm-term') || 'Director';
     this.decks = host.getAttribute('data-decks') === 'true';
     this.sections = this.decks ? HAND_SECTIONS : BASE_SECTIONS;
@@ -116,6 +122,8 @@
     this.look = store('look.' + key) || '';
     // Crit animations are on unless this person turned them off in this browser.
     this.crits = store('crits.' + key) !== 'off';
+    // The sum beside landed power roll dice is on unless this person turned it off.
+    this.sums = store('sum.' + key) !== 'off';
     this.tableLook = 'quick';
     // The campaign's dice settings, once read; rolls use the defaults until then.
     this.camp = null;
@@ -138,6 +146,10 @@
     this.shown = [];
     this.shownById = {};
     this.shownLoaded = false;
+    // The table log under Tonight: tonight's game night and its lines, for
+    // members (the Director's screen has its own). Absent when the script is.
+    this.nl = !this.director && C.tableNightLog ? new C.tableNightLog.Log({ campaignId: this.campaignId, onChange: function () { me.nlRedraw(); } }) : null;
+    this.nlShowing = false;
     // The Cut scenes shown to this person that can still be watched again.
     this.cuts = host.getAttribute('data-cutscenes') === 'true';
     this.cutRows = [];
@@ -167,12 +179,12 @@
     this.handlers = [];
     this.sheet = false;
     this.h = 'rest';
-    this.mql = W.matchMedia ? W.matchMedia(SHEET_QUERY) : { matches: false };
+    this.mql = W.matchMedia && !this.embed ? W.matchMedia(SHEET_QUERY) : { matches: false };
     // Rolls, Tonight and Dice drawn into the players' screen's cards, by
     // section id; and that screen's element, for those who get it.
     this.mounts = {};
     this.mountSeen = null;
-    this.plsHost = this.director ? null : document.querySelector('[data-pls-host]');
+    this.plsHost = this.director ? null : document.querySelector(this.embed ? '[data-dms-embed][data-screen="player"]' : '[data-pls-host]');
     this.wire();
     this.connect();
     if (this.momentsOn) {
@@ -216,6 +228,8 @@
 
   Table.prototype.destroy = function () {
     this.alive = false;
+    // A log read still in flight is dropped rather than drawn on a torn-down screen.
+    if (this.nl) this.nl.seq++;
     this.handlers.forEach(function (h) { h[0].removeEventListener(h[1], h[2], h[3]); });
     this.handlers = [];
     clearTimeout(this.wsRetry);
@@ -226,6 +240,8 @@
     var t = $('#tt-tray'); if (t) t.remove();
     var det = $('#tt-isl-detail'); if (det) det.remove();
     var mo = $('#tt-moment'); if (mo) mo.remove();
+    this.unreveal();
+    clearTimeout(this.noticeWait);
     clearTimeout(this.momTimer);
     clearTimeout(this.cutTimer);
     clearTimeout(this.fateTimer);
@@ -282,7 +298,7 @@
         var keep = self.keepForm();
         d.innerHTML = self.drawerHTML();
         self.restoreForm(keep);
-      } else if (self.drawn()) self.renderSection('rolls');
+      } else if (self.drawn()) { self.renderSection('rolls'); self.renderSection('dice'); }
     }).catch(function () { /* no power roll line */ });
   };
 
@@ -391,8 +407,9 @@
     if (!this.alive || typeof W.WebSocket !== 'function') return;
     var self = this;
     var url = (W.location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + W.location.host + '/ws?campaign=' + encodeURIComponent(this.campaignId);
-    var sock;
-    try { sock = new W.WebSocket(url); } catch (e) { return; }
+    var sock, embed = C.embed;
+    // A frame has no sign-in cookie; its grant travels as a subprotocol.
+    try { sock = embed && embed.token ? new W.WebSocket(url, ['chronicle.notes', 'chronicle.grant.' + embed.token]) : new W.WebSocket(url); } catch (e) { return; }
     this.ws = sock;
     sock.addEventListener('open', function () {
       self.wsDelay = 0;
@@ -631,17 +648,52 @@
     var all = this.shown.map(function (it) { return { at: it.shownAt, it: it }; })
       .concat(cuts.map(function (r) { return { at: r.shownAt, cut: r }; }))
       .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+    var log = this.nl ? this.nl.html() : '';
     if (this.shownError && !cuts.length) rows = '<li class="tt-empty">' + esc(this.shownError) + '</li>';
     else if (!this.shownLoaded && !cuts.length) rows = '<li class="tt-empty">Reading…</li>';
-    else if (!all.length) rows = '<li class="tt-empty">Nothing shown yet. When the ' + esc(this.gm) + ' shows you a page, a note or a cut scene, it lands here.</li>';
-    else rows = all.map(function (x) {
+    else if (!all.length) {
+      // Under a table log the empty line only repeats itself.
+      if (log) return log;
+      rows = '<li class="tt-empty">Nothing shown yet. When the ' + esc(this.gm) + ' shows you a page, a note or a cut scene, it lands here.</li>';
+    } else rows = all.map(function (x) {
       if (x.cut) return self.cutHTML(x.cut);
       var it = x.it;
       return '<li class="tt-shown" data-id="' + esc(it.id) + '"><div class="tt-shead"><b>' + esc(self.shownWhat(it)) + '</b>' +
         (it.to ? '<span class="tt-chip">Only you</span>' : '') + '<span class="tt-time">' + esc(timeOf(it.shownAt)) + '</span></div>' +
         self.shownBody(it) + '</li>';
     }).join('');
-    return '<ul class="tt-log tt-tonight" id="tt-tonight" aria-label="Shown tonight">' + rows + '</ul>';
+    return log + (log ? '<span class="tt-nl-k tt-nl-k2">Shown tonight</span>' : '') +
+      '<ul class="tt-log tt-tonight" id="tt-tonight" aria-label="Shown tonight">' + rows + '</ul>';
+  };
+
+  // ---------- Tonight: the table log ----------
+
+  // nlRedraw draws the card again after the log changed, and keeps the
+  // Tonight card's summary naming the night.
+  Table.prototype.nlRedraw = function () {
+    if (this.drawn()) this.renderSection('tonight');
+    if (this.nl) this.nl.afterPaint();
+    this.nlSummary();
+  };
+
+  // nlSummary names tonight's night on the players' screen card, which says
+  // what the Director showed until there is a log beside it.
+  Table.prototype.nlSummary = function () {
+    var el = this.mounts.tonight, card = el && el.closest && el.closest('[data-dms-sec]');
+    var sum = card && card.querySelector('.dms-sec-sum');
+    if (!sum) return;
+    if (sum.getAttribute('data-nl-was') === null) sum.setAttribute('data-nl-was', sum.textContent);
+    var on = this.nl && this.nl.active() && this.nl.night.name;
+    sum.textContent = on ? this.nl.night.name : sum.getAttribute('data-nl-was');
+  };
+
+  // nlCheck reads the log again each time the Tonight card comes into view:
+  // opened, unfolded, or its leaf picked. It is not polled.
+  Table.prototype.nlCheck = function () {
+    if (!this.nl) return;
+    var showing = this.leafShowing('tonight');
+    if (showing && !this.nlShowing) this.nl.load();
+    this.nlShowing = showing;
   };
 
   // ---------- Hand: the Card decks leaf ----------
@@ -732,8 +784,13 @@
       var faces = (r.dice || []).map(function (d) {
         return '<span class="tt-face" title="d' + num(d.sides) + '">' + num(d.value) + '</span>';
       }).join('<span>+</span>');
-      var mod = num(r.modifier);
-      if (mod) faces += '<span>' + (mod > 0 ? '+' : '−') + '</span><span>' + Math.abs(mod) + '</span>';
+      // A power roll names its parts: the characteristic, then the edge or bane.
+      var bd = this.power && C.powerRoll ? C.powerRoll.breakdown(r, this.power) : null, mod = num(r.modifier);
+      if (bd) {
+        bd.parts.forEach(function (p) {
+          faces += '<span>' + (p.value < 0 ? '−' : '+') + '</span><span>' + Math.abs(num(p.value)) + (p.word ? ' ' + esc(p.word) : '') + '</span>';
+        });
+      } else if (mod) faces += '<span>' + (mod > 0 ? '+' : '−') + '</span><span>' + Math.abs(mod) + '</span>';
       rows += '<dt>Math</dt><dd class="tt-math">' + (faces || esc(r.formula)) + '<span>=</span><span class="tt-eq">' + esc(r.total) + '</span></dd>';
       if (r.outcome) rows += '<dt>Result</dt><dd>' + esc(r.outcome) + '</dd>';
       var pr = this.pread(r);
@@ -1064,6 +1121,13 @@
     }).join('');
     out += '<div><p class="tt-k">Crit animations</p></div><div class="tt-seg" role="group" aria-label="Crit animations">' + cseg + '</div>' +
       '<p class="tt-from">Off keeps a crit’s coloured edge on the dice, without the effects. Only for you.</p>';
+    if (this.power) {
+      var sseg = [['on', 'On'], ['off', 'Off']].map(function (c) {
+        return '<button type="button" data-tt-sums="' + c[0] + '" aria-pressed="' + ((c[0] === 'on') === self.sums) + '">' + c[1] + '</button>';
+      }).join('');
+      out += '<div><p class="tt-k">Show the sum when dice land</p></div><div class="tt-seg" role="group" aria-label="Show the sum when dice land">' + sseg + '</div>' +
+        '<p class="tt-from">Beside a power roll’s dice, the bonuses add up and the tier bar fills. Off leaves the dice and the notice. Only for you.</p>';
+    }
     if (this.director) {
       out += '<div><p class="tt-k">The table’s dice</p><p class="tt-from">What a player who hasn’t picked starts on.</p></div>' +
         '<div class="tt-seg" role="group" aria-label="The table’s dice">' + seg('data-tt-tablelook', self.tableLook) + '</div>';
@@ -1269,6 +1333,7 @@
       this.scrollLog();
     }
     this.seen();
+    this.nlCheck();
     this.refreshGrab(false);
   };
 
@@ -1407,6 +1472,7 @@
     if (!this.loaded) this.load();
     if (!this.shownLoaded) this.loadShown();
     this.loadCuts();
+    this.nlCheck();
     var self = this;
     // A card unfolding or the screen coming out shows the log: that is when
     // its rolls count as seen.
@@ -1414,6 +1480,7 @@
       if (!this.mountSeen) {
         this.mountSeen = new W.ResizeObserver(function () {
           if (self.mountShowing('rolls')) { self.scrollLog(); self.seen(); }
+          self.nlCheck();
         });
       }
       this.mountSeen.observe(el);
@@ -1461,6 +1528,7 @@
   Table.prototype.openTable = function (sec) {
     var api = this.screen();
     if (api) { this.openScreen(api, sec); return; }
+    if (this.embed) return;
     if (this.sheet) {
       if (sec) {
         var k = this.leaves.indexOf(sec);
@@ -1503,6 +1571,7 @@
     this.loadCuts();
     this.scrollLog();
     this.seen();
+    this.nlCheck();
   };
 
   // closeTable keeps a half-typed roll for next time, since a click off the
@@ -1545,6 +1614,7 @@
     $$('.tt-lbody', d).forEach(function (b) { if (motion() === 'full') b.classList.add('tt-settle'); });
     this.scrollLog();
     this.seen();
+    this.nlCheck();
   };
 
   Table.prototype.renderSection = function (sec) {
@@ -1571,6 +1641,9 @@
     if (fx) fx.value = k.fx || '';
     if (mode && k.mode && mode.querySelector('option[value="' + k.mode + '"]')) mode.value = k.mode;
     if (k.focus === 'tt-fx' && fx) fx.focus();
+    else if (this.nl && k.focus === 'tt-nl-in') this.nl.refocus('[data-nl-in]');
+    else if (this.nl && k.focus === 'tt-nl-edit') this.nl.refocus('[data-nl-edit-in]');
+    else if (this.nl && k.focus === 'tt-nl-aud') this.nl.refocus('[data-nl-aud]');
   };
 
   // Only the log is redrawn when a roll lands, so the roller keeps its text.
@@ -1646,8 +1719,9 @@
   };
 
   // throwDice draws the roll's dice the way this person picked, and resolves
-  // once they land. A hidden roll throws nothing.
-  Table.prototype.throwDice = function (r, tray) {
+  // once they land, with where they rest ([{ x, y }] in window pixels, or none
+  // when that isn't known). A hidden roll throws nothing.
+  Table.prototype.throwDice = function (r, tray, stay) {
     var look = this.myLook(), dice = r.dice || [];
     if (r.hidden || look === 'none' || !dice.length) return Promise.resolve();
     // A roll made from the Dice tray card is thrown in that card's tray, not across the page as well.
@@ -1659,21 +1733,27 @@
     if (rune) {
       // The server decides which dice crit under the campaign's game system. With animations off
       // every die says 'none', which dice.js treats as a die's own word, so nothing plays.
-      var crits = this.crits;
+      var crits = this.crits, rest = [];
       return C.dice.roll([{ label: r.label || r.formula, dice: dice.map(function (d) {
         return { sides: d.sides, value: d.value, crit: crits && (d.crit === 'succ' || d.crit === 'fail') ? d.crit : 'none' };
       }) }], {
         table: this.diceFor(r),
-        describe: function () { return ''; }
-      }).then(function () {}, function () {});
+        describe: function () { return ''; },
+        onSettle: function (points) { rest = points || []; }
+      }).then(function () { return rest; }, function () { return rest; });
     }
-    return C.tableDice.throwInto(tray || this.tray(), dice, { fromLeft: !!r.mine, flash: this.crits });
+    return C.tableDice.throwInto(tray || this.tray(), dice, { fromLeft: !!r.mine, flash: this.crits, stay: stay });
   };
 
   Table.prototype.play = function (r) {
-    var self = this;
-    this.throwDice(r).then(function () {
+    var self = this, sum = this.sumFor(r);
+    // Foundry already threw its own rolls; its window doesn't throw them again.
+    if (this.embed && r.origin === 'foundry') { if (this.drawn()) this.refreshLog(); return; }
+    // While the sum shows, the quick dice it stands beside stay down with it.
+    this.throwDice(r, null, sum ? sum.span : 0).then(function (rest) {
       if (!self.alive) return;
+      // The switch may have gone off while the dice were in the air.
+      var wait = sum && self.sums ? self.reveal(sum, rest) : 0;
       if (self.drawn()) self.refreshLog();
       if (self.sheet) {
         // The sheet never lifts for a roll: the resting line changes.
@@ -1688,8 +1768,9 @@
       if (self.logVisible()) {
         var li = $('#tt-log li[data-id="' + (W.CSS && CSS.escape ? CSS.escape(r.id) : r.id) + '"]');
         if (li) li.classList.add('tt-fresh');
-      } else {
-        self.notice(r);
+      } else if (!self.embed) {
+        // A frame has no top bar for the island; the Dice tray shows the roll.
+        self.notice(r, wait);
       }
     });
   };
@@ -1718,14 +1799,151 @@
     live.textContent = text;
   };
 
+  // ---------- The sum beside the dice ----------
+  // When a power roll's dice land, the bonuses slide in beside them one at a
+  // time, the total counts up and a tier bar fills to the tier hit. It is
+  // decoration: aria-hidden, never focused, no pointer events, and it leaves
+  // by itself; the live region and the island say the result.
+
+  // sumFor: the roll's breakdown when its sum shows for this person, else null.
+  // Not for dice thrown in the Dice tray card, which draws its own rolls.
+  Table.prototype.sumFor = function (r) {
+    if (!this.sums || !this.power || !C.powerRoll || r.hidden || this.myLook() === 'none' || motion() === 'off') return null;
+    if (C.diceTray && C.diceTray.owns && C.diceTray.owns(r)) return null;
+    var b = C.powerRoll.breakdown(r, this.power);
+    if (b) b.span = this.sumSteps(b).leave;
+    return b;
+  };
+
+  // sumSteps: when each part of the sum shows, in ms after the dice land,
+  // scaled by the owner's Motion speed. Calm shows the end at once.
+  Table.prototype.sumSteps = function (b) {
+    var k = (C.motionMs ? C.motionMs('--dur-standard', 200) : 200) / 200 || 1;
+    var calm = motion() === 'calm', first = 350 * k, each = 620 * k;
+    var bar = calm ? 0 : first + b.parts.length * each;
+    var done = calm ? 0 : bar + 900 * k;
+    return { k: k, calm: calm, first: first, each: each, bar: bar, done: done, leave: done + REVEAL_STAY };
+  };
+
+  // reveal builds the sum beside the dice that rest at `rest` and returns how
+  // long the island waits for it.
+  Table.prototype.reveal = function (b, rest) {
+    this.unreveal();
+    var P = C.powerRoll, self = this, st = this.sumSteps(b), calm = st.calm;
+    var sc = P.scale(b, this.power), near = P.nearMiss(b, this.power), notes = [];
+    if (b.top) notes.push('Natural ' + b.natural + ': always tier 3');
+    else if (b.moved) notes.push((b.net > 0 ? 'Double edge' : 'Double bane') + ': ' + (b.moved > 0 ? 'up' : 'down') + ' a tier');
+    if (near) notes.push(near.short + ' short of tier ' + near.tier);
+    var el = document.createElement('div');
+    el.className = 'tt-rv' + (calm ? ' tt-bar tt-notes' : '');
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<div class="tt-rv-head"><span class="tt-rv-tot">' + num(calm ? b.total : b.natural) + '</span><span class="tt-rv-slot"></span></div>' +
+      '<p class="tt-rv-sum">' + esc(P.sumWords(b, calm ? null : 0)) + '</p>' +
+      '<div class="tt-rv-bar"><div class="tt-rv-bands">' + sc.bands.map(function (x) {
+        return '<span class="tt-rv-band' + (calm && x.tier === b.tier ? ' tt-on' : '') + '" data-tier="' + x.tier + '" style="flex:' + x.share.toFixed(4) + ' 1 0"><span>' + esc(x.label) + '</span></span>';
+      }).join('') + '</div><div class="tt-rv-run"><i class="tt-rv-mk"></i></div></div>' +
+      notes.map(function (n) { return '<p class="tt-rv-note">' + esc(n) + '</p>'; }).join('');
+    document.body.appendChild(el);
+    this.placeSum(el, rest);
+    var me = { el: el, timers: [] };
+    this.sum = me;
+    var at = function (ms, fn) { me.timers.push(setTimeout(function () { if (self.sum === me) fn(); }, ms)); };
+    var tot = $('.tt-rv-tot', el), slot = $('.tt-rv-slot', el), line = $('.tt-rv-sum', el), run = $('.tt-rv-run', el);
+    var mark = function () { run.style.transform = 'translateX(' + (sc.at * 100).toFixed(2) + '%)'; };
+    if (calm) mark();
+    requestAnimationFrame(function () { el.classList.add('tt-in'); });
+    if (!calm) {
+      var running = b.natural;
+      b.parts.forEach(function (p, i) {
+        var from = running, to = running + p.value, t = st.first + i * st.each;
+        running = to;
+        var chip;
+        at(t, function () {
+          chip = document.createElement('span');
+          chip.className = 'tt-rv-chip';
+          chip.textContent = P.partWord(p);
+          slot.appendChild(chip);
+          requestAnimationFrame(function () { chip.classList.add('tt-in'); });
+        });
+        at(t + 380 * st.k, function () {
+          chip.classList.add('tt-gone');
+          countUp(tot, from, to, 240 * st.k);
+          line.textContent = P.sumWords(b, i + 1);
+        });
+      });
+      at(st.bar, function () { el.classList.add('tt-bar'); });
+      at(st.bar + 100 * st.k, mark);
+      at(st.bar + 600 * st.k, function () {
+        var lit = $('.tt-rv-band[data-tier="' + b.tier + '"]', el);
+        if (lit) lit.classList.add('tt-on');
+      });
+      at(st.bar + 800 * st.k, function () { el.classList.add('tt-notes'); });
+    }
+    at(st.leave, function () { el.classList.add('tt-leave'); });
+    at(st.leave + 240, function () { self.unreveal(); });
+    return st.done;
+  };
+
+  // countUp steps a number from one whole value to the next, a frame at a time.
+  function countUp(el, from, to, ms) {
+    if (from === to) { el.textContent = String(to); return; }
+    var t0 = 0;
+    (function step(ts) {
+      if (!t0) t0 = ts || 1;
+      var p = Math.min(1, ((ts || t0) - t0) / Math.max(1, ms));
+      el.textContent = String(Math.round(from + (to - from) * p));
+      if (p < 1) requestAnimationFrame(step);
+    })();
+  }
+
+  // placeSum puts the sum beside the dice, with its total level with them; with
+  // no room to the right it goes under them. Where the dice rest isn't known
+  // (no 3D on this device), it stands where the quick dice land.
+  Table.prototype.placeSum = function (el, rest) {
+    var pts = (rest || []).filter(function (p) { return p && isFinite(p.x) && isFinite(p.y); });
+    var x0, x1, y = 0;
+    if (pts.length) {
+      x0 = Infinity; x1 = -Infinity;
+      pts.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y += p.y; });
+      y /= pts.length;
+    } else {
+      var t = this.tray().getBoundingClientRect();
+      x0 = x1 = t.left + t.width / 2;
+      y = t.top + t.height * 0.42;
+    }
+    var vw = W.innerWidth, vh = W.innerHeight, w = el.offsetWidth, h = el.offsetHeight;
+    var left = x1 + 60, top = y - 42;
+    if (left + w > vw - 12) { left = (x0 + x1) / 2 - w / 2; top = y + 60; }
+    el.style.left = Math.round(Math.max(12, Math.min(left, vw - w - 12))) + 'px';
+    el.style.top = Math.round(Math.max(64, Math.min(top, vh - h - 12))) + 'px';
+  };
+
+  Table.prototype.unreveal = function () {
+    var me = this.sum;
+    if (!me) return;
+    this.sum = null;
+    me.timers.forEach(clearTimeout);
+    me.el.remove();
+  };
+
   // notice slides the island out from behind the Table tab, waits, and slides
   // it back in. While a roll's details are open, new rolls wait their turn.
-  Table.prototype.notice = function (r) {
+  // wait holds the island back while the sum beside the dice builds; the live
+  // region says the result at once, and a later notice takes the turn.
+  Table.prototype.notice = function (r, wait) {
     if (r.shown) { this.noticeShown(r); return; }
     var who = r.hidden ? 'You rolled blind' : this.who(r) + (r.origin === 'foundry' ? ' in Foundry' : '');
     var num = this.figure(r);
     var what = (r.label || r.formula) + (!r.hidden && r.outcome ? ' · ' + r.outcome : '');
+    var self = this;
+    clearTimeout(this.noticeWait);
     this.say(who + ', ' + what + ': ' + (r.hidden ? 'sent to the ' + this.gm : num));
+    // A notice held behind the sum is dropped if the log opened meanwhile, as one landing then would be.
+    if (wait > 0) { this.noticeWait = setTimeout(function () { if (self.alive && !self.logVisible()) self.hang(r, who, what, num); }, wait); return; }
+    this.hang(r, who, what, num);
+  };
+
+  Table.prototype.hang = function (r, who, what, num) {
     if (this.isl && this.isl.expanded) { this.queue.push(r); return; }
     this.retire(this.isl, true);
     var self = this, c = this.clip(), b = document.createElement('button');
@@ -1747,6 +1965,8 @@
   // noticeShown is the island for something the director showed. It stays
   // out twice as long as a roll, since there is something to open.
   Table.prototype.noticeShown = function (it) {
+    // Something shown takes the turn from a roll notice still held behind its sum.
+    clearTimeout(this.noticeWait);
     var who = 'The ' + this.gm + ' shows' + (it.to ? ' you' : '');
     var what = this.shownWhat(it);
     this.say(who + ': ' + what);
@@ -2124,6 +2344,7 @@
       var b = t.closest('button');
       if (!b || !(b.closest('#tt-drawer') || b.closest('#tt-isl-detail') || b.closest('[data-tt-mount]'))) return;
       var d = b.dataset;
+      if (self.nl && b.hasAttribute('data-nl-act') && self.nl.click(b)) return;
       if (b.hasAttribute('data-tt-close')) { self.closeTable(); return; }
       if (d.ttCut) { self.watchCut(d.ttCut, b); return; }
       // A press on the line is handled by its pointer events; a click with no
@@ -2150,6 +2371,7 @@
         if (self.sheet && self.h === 'lift') self.setHeight('full');
         self.scrollLog();
         self.seen();
+        self.nlCheck();
         if (!ev.detail) {
           var again = document.querySelector('[data-tt-phone="' + d.ttPhone + '"]');
           if (again) again.focus({ preventScroll: true });
@@ -2166,6 +2388,13 @@
       }
       if (d.ttRow) { self.toggleRow(b, d.ttRow); return; }
       if (d.ttQuick) { self.roll('1' + d.ttQuick, ''); return; }
+      if (d.ttSums) {
+        self.sums = d.ttSums !== 'off';
+        store('sum.' + self.key, self.sums ? 'on' : 'off');
+        if (!self.sums) self.unreveal();
+        self.renderSection('dice');
+        return;
+      }
       if (d.ttCrits) {
         self.crits = d.ttCrits !== 'off';
         store('crits.' + self.key, self.crits ? 'on' : 'off');
@@ -2263,7 +2492,11 @@
       self.roll(f, '');
     });
 
+    // What is typed in the table log stays in its state across redraws.
+    this.on(document, 'input', function (ev) { if (self.nl) self.nl.input(ev.target); });
+
     this.on(document, 'keydown', function (ev) {
+      if (self.nl && self.nl.key(ev)) return;
       var open = $('.tt-lmenu:not([hidden])');
       if (open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End')) {
         var items = $$('button', open), at = items.indexOf(document.activeElement);
@@ -2287,7 +2520,7 @@
       if (typing(ev.target) || ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented || document.documentElement.hasAttribute('data-full-surface')) return;
       var k = (ev.key || '').toLowerCase();
       var api = self.screen();
-      if (k === 't') { ev.preventDefault(); if (api) api.toggle(false); else if (self.open) self.closeTable(); else self.openTable(); }
+      if (k === 't') { if (self.embed) return; ev.preventDefault(); if (api) api.toggle(false); else if (self.open) self.closeTable(); else self.openTable(); }
       else if (k === 'r') { ev.preventDefault(); self.openRoller(false); }
     });
 
@@ -2432,7 +2665,8 @@
     C.apiFetch(base + '/hand/fresh').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
       var cards = ((data && data.cards) || []).filter(function (c) { return !self.freshSeen[c.copyId]; });
       var card = cards[0];
-      if (!card || !self.alive || self.freshShowing) return;
+      if (!card) return self.askDraw((data && data.asks) || []);
+      if (!self.alive || self.freshShowing) return;
       self.freshShowing = true;
       return C.loadDeckDraw().then(function (d) {
         return d.arrive({ campaignId: self.campaignId, card: card, onClose: function () { self.freshShowing = false; self.askFresh(); } });
@@ -2444,6 +2678,29 @@
       });
     }).catch(function () { self.freshShowing = false; });
   };
+
+  // A Director's ask to draw opens the draw on this player's screen once per
+  // ask; closing it without drawing leaves the ask in the Hand.
+  Table.prototype.askDraw = function (asks) {
+    var self = this;
+    var ask = asks.filter(function (a) { return !askShown(a.key); })[0];
+    // Another draw already open: its closing asks again.
+    if (!ask || !this.alive || this.freshShowing || document.querySelector('[data-dkd-ov]')) return;
+    this.freshShowing = true;
+    return C.loadDeckDraw().then(function (d) {
+      return d.open({ campaignId: self.campaignId, deckId: ask.deckId, heroId: ask.heroId,
+        onClose: function () { self.freshShowing = false; self.askFresh(); } });
+    }).then(function () { markAskShown(ask.key); }, function () { self.freshShowing = false; });
+  };
+
+  function askShown(key) {
+    try { return sessionStorage.getItem('dk-ask:' + key) === '1'; } catch (e) { return askSeen[key]; }
+  }
+  function markAskShown(key) {
+    askSeen[key] = true;
+    try { sessionStorage.setItem('dk-ask:' + key, '1'); } catch (e) { /* private mode: this page only */ }
+  }
+  var askSeen = {};
 
   C.register('table', {
     init: function (el) {

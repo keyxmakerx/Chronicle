@@ -1,6 +1,7 @@
 package playerchanges
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,6 +62,23 @@ func TestByLine(t *testing.T) {
 	for _, tt := range tests {
 		if got := byLine(tt.c); got != tt.want {
 			t.Errorf("byLine(%+v) = %q, want %q", tt.c, got, tt.want)
+		}
+	}
+}
+
+func TestReadableValue(t *testing.T) {
+	tests := []struct {
+		s    string
+		want bool
+	}{
+		{"", true}, {"Dwarf", true}, {"Beastkin", true}, {"12", true},
+		{`{"x":1,"y":2}`, false}, {`[1,2]`, false},
+		{"3f2a9c1e-77b4-4d1c-9a55-0c1e2b3d4f5a", false},
+		{strings.Repeat("word ", 20), false}, {"two\nlines", false},
+	}
+	for _, tt := range tests {
+		if got := readableValue(tt.s); got != tt.want {
+			t.Errorf("readableValue(%q) = %v, want %v", tt.s, got, tt.want)
 		}
 	}
 }

@@ -49,7 +49,8 @@ test('a look for a state follows the state on the hover card, and the everyday t
   // The player makes the everyday token, then a look for the state.
   const page = player.page;
   await player.go(`/campaigns/${cid}/entities/${eid}`);
-  await page.getByRole('button', { name: 'Make token' }).click();
+  await page.locator('.fx-pic').hover();
+  await page.getByRole('button', { name: /^Open the editor for/ }).click();
   await page.locator('.hs.is-open [data-hs-done]:not([disabled])').waitFor({ timeout: 60000 });
   await page.locator('[data-hs-done]').click();
   await page.locator('[data-hs-reveal]:not([hidden])').waitFor({ timeout: 60000 });

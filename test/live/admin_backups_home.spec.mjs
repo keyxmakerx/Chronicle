@@ -19,7 +19,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { siteAdmin, person, newCampaign, ADMIN, done, picture } from './_live.mjs';
+import { siteAdmin, person, newCampaign, ADMIN, done, picture, answerAsk } from './_live.mjs';
 
 after(done);
 
@@ -59,9 +59,8 @@ test('Run backup finishes with "Last run succeeded"', async (t) => {
   const admin = await siteAdmin();
   const { page } = admin;
   await admin.go('/admin/backup');
-  const dialog = (d) => d.accept();
-  page.on('dialog', dialog);
   await page.getByRole('button', { name: 'Run backup' }).click();
+  await answerAsk(page);
   await confirmReauth(page);
   const outcome = page.getByText(/^\s*Last run (succeeded|failed|timed out)/);
   await outcome.first().waitFor({ timeout: 90000 });
@@ -90,7 +89,6 @@ test('Run backup finishes with "Last run succeeded"', async (t) => {
 test('daily setting, Home, restore list and dead buttons', async () => {
   const admin = await siteAdmin();
   const { page } = admin;
-  page.on('dialog', (d) => d.accept());
   await admin.go('/admin/backup');
   const original = await readSchedule(page);
   try {
@@ -130,6 +128,7 @@ test('daily setting, Home, restore list and dead buttons', async () => {
     // Put it back: leave again, once the refreshed list has settled.
     await page.waitForLoadState('networkidle');
     await page.locator('tbody tr', { hasText: cname }).getByRole('button', { name: /^Leave/ }).click();
+    await answerAsk(page);
     await page.locator('tbody tr', { hasText: cname }).getByRole('button', { name: /^Leave/ }).waitFor({ state: 'detached' });
     await admin.go('/admin/users?q=' + encodeURIComponent(ADMIN.email));
     const me = page.locator('tbody tr', { hasText: ADMIN.email });

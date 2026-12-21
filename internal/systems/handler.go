@@ -35,6 +35,7 @@ type SystemHandler struct {
 	addonLister     campaigns.AddonLister
 	bookEdits       BookEditService
 	rules           *RulesPages
+	rulePages       RulePageLinks
 }
 
 // NewSystemHandler creates a new system handler.
@@ -623,7 +624,7 @@ func (h *SystemHandler) BookAPI(c *echo.Context) error {
 	// leaves when the Director is viewing as a player); it can only narrow.
 	director := bookViewerIsDirector(cc) && c.QueryParam("view") != "player"
 	// A chapter listing a kind lists what this reader has (book_reading.go).
-	filtered, err := h.forReader(c, FilterBook(book, director), manifest, director)
+	filtered, err := h.forReader(c, FilterBook(book, director), sysDir, manifest, director)
 	if err != nil {
 		return err
 	}
@@ -667,7 +668,7 @@ func (h *SystemHandler) viewerBook(c *echo.Context) (*Book, string, *SystemManif
 	if err != nil {
 		return nil, "", nil, false, apperror.NewNotFound("the rulebook could not be opened")
 	}
-	rb, err := h.forReader(c, FilterBook(b, director), manifest, director)
+	rb, err := h.forReader(c, FilterBook(b, director), sysDir, manifest, director)
 	if err != nil {
 		return nil, "", nil, false, err
 	}

@@ -58,6 +58,16 @@ window.SharedGL = window.SharedGL || (function () {
   C.onLost = function (fn) { C.lostFns.push(fn); };
   C.onRestore = function (fn) { C.restoreFns.push(fn); };
   function each(list) { list.forEach(function (fn) { try { fn(); } catch (e) { if (window.console) console.error(e); } }); }
+  /* The renderer's name. Chrome names only "WebKit WebGL" without the debug extension; Firefox names the real one and
+     warns when that extension is asked for, so it is asked for only when needed. */
+  function rendererOf(gl) {
+    try {
+      var r = String(gl.getParameter(gl.RENDERER) || '');
+      if (!/^webkit webgl$/i.test(r)) return r;
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : r;
+    } catch (e) { return ''; }
+  }
   function context() {
     if (C.gl) return C;
     if (C.err) return null;
@@ -69,6 +79,12 @@ window.SharedGL = window.SharedGL || (function () {
         powerPreference: 'low-power', failIfMajorPerformanceCaveat: !window.SkyGLAllowSoftware });
     } catch (e) { gl = null; }
     if (!gl) { C.err = new Error('This needs WebGL2, which this browser did not provide.'); return null; }
+    /* Some headless and GPU-less browsers paint in software without calling it a performance caveat; there a shader
+       build holds the page for many seconds, so they get the plainer version too. */
+    if (!window.SkyGLAllowSoftware && /swiftshader|llvmpipe|softpipe|software/i.test(rendererOf(gl))) {
+      var lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext();
+      C.err = new Error('This browser paints WebGL in software.'); return null;
+    }
     C.gl = gl; C.canvas = cv;
     cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); C.lost = true; each(C.lostFns); });
     cv.addEventListener('webglcontextrestored', function () { C.lost = false; C.gen++; each(C.restoreFns); });

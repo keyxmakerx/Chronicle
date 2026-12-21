@@ -28,7 +28,7 @@ test('the kinds the engine lists are the ones it is built to draw', () => {
   assert.deepEqual(engine.kinds.layouts, ['middle', 'corner']);
   assert.deepEqual(engine.kinds.textArrivals, ['fade', 'rise', 'settle', 'slide', 'ink', 'stars', 'burn']);
   assert.deepEqual(engine.kinds.textLeavings, ['fade', 'sink', 'slide', 'ash', 'water']);
-  assert.deepEqual(engine.kinds.ways, ['write', 'director']);
+  assert.deepEqual(engine.kinds.ways, ['write', 'director', 'roll']);
   // Every look has a plain name for the editor and the AI, and the default is one of them.
   for (const [kind, looks] of Object.entries(engine.looks)) {
     assert.ok(looks.length >= 3, kind);
@@ -246,4 +246,61 @@ test('the lids fight sleep twice, then close; each eye ends fully open', () => {
 
 test('play is browser-only and says so in node', () => {
   assert.throws(() => engine.play(null, EYE_SCENE), /browser/);
+});
+
+test('a tap scene keeps its wait only when it differs from the 20-second default', () => {
+  const cases = [
+    { name: 'none given', ending: { kind: 'tap' }, want: { kind: 'tap', after: 0 } },
+    { name: 'the default is not stored', ending: { kind: 'tap', wait: 20 }, want: { kind: 'tap', after: 0 } },
+    { name: 'a longer wait', ending: { kind: 'tap', wait: 45 }, want: { kind: 'tap', after: 0, wait: 45 } },
+    { name: '0 waits for a tap for ever and is kept', ending: { kind: 'tap', wait: 0 }, want: { kind: 'tap', after: 0, wait: 0 } },
+    { name: 'tenths of a second', ending: { kind: 'tap', wait: 7.26 }, want: { kind: 'tap', after: 0, wait: 7.3 } },
+    { name: 'clamped to ten minutes', ending: { kind: 'tap', wait: 99999 }, want: { kind: 'tap', after: 0, wait: 600 } },
+    { name: 'clamped from below', ending: { kind: 'tap', wait: -4 }, want: { kind: 'tap', after: 0, wait: 0 } },
+    { name: 'a word is not a number', ending: { kind: 'tap', wait: 'soon' }, want: { kind: 'tap', after: 0 } },
+    { name: 'an auto scene has no wait', ending: { kind: 'auto', after: 2, wait: 45 }, want: { kind: 'auto', after: 2 } }
+  ];
+  for (const c of cases) assert.deepEqual(normalise({ ending: c.ending }).ending, c.want, c.name);
+});
+
+test('timeline says when a tap scene nobody taps ends by itself', () => {
+  const black = { background: { kind: 'black' } };
+  const cases = [
+    { name: 'twenty seconds after the last layer by default', scene: EYE_SCENE, foldAt: 36 },
+    { name: 'a chosen wait', scene: { ...EYE_SCENE, ending: { kind: 'tap', wait: 5 } }, foldAt: 21 },
+    { name: '0 never ends by itself', scene: { ...EYE_SCENE, ending: { kind: 'tap', wait: 0 } }, foldAt: null },
+    { name: 'the wait counts from after the last moment', scene: { ...EYE_SCENE, moments: [{ at: 30, ask: 'Who?' }] }, foldAt: 50 },
+    { name: 'an auto scene closes on its own clock', scene: { ...black, ending: { kind: 'auto', after: 3 } }, foldAt: null },
+    { name: 'an empty scene', scene: black, foldAt: 20 }
+  ];
+  for (const c of cases) assert.equal(timeline(c.scene).foldAt, c.foldAt, c.name);
+});
+
+test('ending says waitClose once the wait has run out, never before the escape delay', () => {
+  const tl = timeline({ ...EYE_SCENE, ending: { kind: 'tap', wait: 5 } });
+  assert.equal(ending(tl, 20.9).waitClose, undefined);
+  assert.equal(ending(tl, 21).waitClose, true);
+  assert.equal(ending(tl, 21).tapCloses, true, 'a tap still closes at once');
+  assert.equal(ending(timeline({ ...EYE_SCENE, ending: { kind: 'tap', wait: 0 } }), 9999).waitClose, undefined);
+  assert.equal(ending(timeline({ background: { kind: 'black' }, ending: { kind: 'auto', after: 1 } }), 9999).waitClose, undefined);
+  // A wait shorter than the escape delay still leaves the player two seconds.
+  assert.equal(ending(timeline({ background: { kind: 'black' }, ending: { kind: 'tap', wait: 0.5 } }), 1.9).waitClose, undefined);
+  assert.equal(ending(timeline({ background: { kind: 'black' }, ending: { kind: 'tap', wait: 0.5 } }), 2).waitClose, true);
+});
+
+test('a moment that asks for a roll offers that one way and never keeps the tiers\' lines', () => {
+  const cases = [
+    { name: 'a roll with its test, difficulty and picks', in: { ask: 'Q', roll: { test: 'might', difficulty: 'hard', picks: 'party', lines: ['a', 'b', 'c'] } },
+      want: { at: 0, ask: 'Q', ways: [{ kind: 'roll' }], roll: { test: 'might', difficulty: 'hard', picks: 'party' } } },
+    { name: 'difficulty and picks have defaults', in: { ask: 'Q', roll: { test: 'presence' } },
+      want: { at: 0, ask: 'Q', ways: [{ kind: 'roll' }], roll: { test: 'presence', difficulty: 'medium', picks: 'own' } } },
+    { name: 'a roll replaces the other ways', in: { ask: 'Q', ways: ['write', 'director'], roll: { test: 'reason' } },
+      want: { at: 0, ask: 'Q', ways: [{ kind: 'roll' }], roll: { test: 'reason', difficulty: 'medium', picks: 'own' } } },
+    { name: 'an unknown test is no roll, and the way falls back to writing', in: { ask: 'Q', ways: ['roll'], roll: { test: 'luck' } },
+      want: { at: 0, ask: 'Q', ways: [{ kind: 'write' }] } },
+    { name: 'a roll way with no roll is writing', in: { ask: 'Q', ways: ['roll'] }, want: { at: 0, ask: 'Q', ways: [{ kind: 'write' }] } },
+    { name: 'an unknown difficulty and picks take the defaults', in: { ask: 'Q', roll: { test: 'agility', difficulty: 'brutal', picks: 'dm' } },
+      want: { at: 0, ask: 'Q', ways: [{ kind: 'roll' }], roll: { test: 'agility', difficulty: 'medium', picks: 'own' } } }
+  ];
+  for (const c of cases) assert.deepEqual(normalise({ moments: [c.in] }).moments[0], c.want, c.name);
 });

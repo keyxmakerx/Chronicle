@@ -727,8 +727,7 @@
 			row.appendChild(rm);
 			rm.addEventListener('click', function() {
 				if (isNew) { map.closePopup(); return; }
-				if (!confirm('Remove this pin?')) return;
-				deletePin(mk);
+				Chronicle.askHere(rm, { ask: 'Remove this pin?', yes: 'Remove the pin', onYes: function() { deletePin(mk); } });
 			});
 		}
 		card.appendChild(row);
@@ -1372,7 +1371,7 @@
 	// About twenty hexes across a picture, whatever its size; the Hexes tool's
 	// Size steps go larger and smaller from there.
 	var PICTURE_GRID_SIZE = 58;
-	var RELAY_CONFIRM = 'Painted hexes stay where they are in the grid, so they may land on different spots. Continue?';
+	var RELAY_CONFIRM = { ask: 'Lay the painted hexes out again?', detail: 'Painted hexes stay where they are in the grid, so they may land on different spots.', yes: 'Go ahead', danger: false };
 	function hexCoverNotify() { hexCoverSubs.slice().forEach(function(fn) { fn(); }); }
 	function hexPictureList() { return viewerCtx && viewerCtx.pictures ? viewerCtx.pictures.list() : []; }
 	// Pictures have no name of their own, so people meet them as Picture 1, 2,
@@ -1391,8 +1390,11 @@
 			return !data || !data.cells || data.cells.length > 0;
 		} catch (err) { return true; }
 	}
-	var HIDDEN_PICTURE_CONFIRM = 'Hexes painted on this hidden picture will become visible to players. Continue?';
-	var TAKE_OFF_CONFIRM = 'Take the hexes off this map? Painted hexes are kept, so making it a hex map again brings them back.';
+	var HIDDEN_PICTURE_CONFIRM = { ask: 'Show these hexes to players?', detail: 'Hexes painted on this hidden picture will become visible to players.', yes: 'Show them' };
+	var TAKE_OFF_CONFIRM = { ask: 'Take the hexes off this map?', detail: 'Painted hexes are kept, so making it a hex map again brings them back.', yes: 'Take them off' };
+	// ask asks at the control just pressed (Chronicle.askFirst), never in the
+	// browser's own pop-up; resolves true on the go-ahead.
+	function ask(q) { return Chronicle.askFirst(null, q); }
 	// Moving the hexes off a dm_only picture onto something players can see
 	// would publish whatever was painted while it was hidden.
 	function hexCoverReveals(newId) {
@@ -1450,8 +1452,8 @@
 		if (!wasHex && !isOwner) { Chronicle.notify('Only the campaign owner can turn the hex grid on', 'error'); return false; }
 		var coverChanges = id !== hexAnchor;
 		var sizeChanges = newSize !== savedD.grid_size;
-		if ((coverChanges || sizeChanges) && await hexHasCells() && !confirm(RELAY_CONFIRM)) return false;
-		if (hexCoverReveals(id) && !confirm(HIDDEN_PICTURE_CONFIRM)) return false;
+		if ((coverChanges || sizeChanges) && await hexHasCells() && !(await ask(RELAY_CONFIRM))) return false;
+		if (hexCoverReveals(id) && !(await ask(HIDDEN_PICTURE_CONFIRM))) return false;
 		// The picture first: if it is refused nothing else has changed.
 		if (coverChanges && !await apiPut(hexBase + '/layer', { anchor_drawing_id: id })) return false;
 		if ((!wasHex || sizeChanges) && !await putGrid('hex', newSize)) return false;
@@ -1470,7 +1472,7 @@
 	// The painted hexes stay stored, so turning hexes back on finds them.
 	async function takeHexesOff() {
 		if (!isOwner) return false;
-		if (!confirm(hexCoverReveals(null) ? HIDDEN_PICTURE_CONFIRM : TAKE_OFF_CONFIRM)) return false;
+		if (!(await ask(hexCoverReveals(null) ? HIDDEN_PICTURE_CONFIRM : TAKE_OFF_CONFIRM))) return false;
 		if (hexAnchor !== null && !await apiPut(hexBase + '/layer', { anchor_drawing_id: null })) return false;
 		if (!await putGrid('none', savedD.grid_size)) return false;
 		hexAnchor = null;
@@ -1502,7 +1504,7 @@
 	// re-lay confirm; a refusal puts the saved size back on screen.
 	async function saveHexSize(size) {
 		if (size === savedD.grid_size) return true;
-		var ok = !(await hexHasCells()) || confirm(RELAY_CONFIRM);
+		var ok = !(await hexHasCells()) || await ask(RELAY_CONFIRM);
 		if (ok) ok = await putGrid('hex', size);
 		if (ok) savedD.grid_size = size;
 		// A step taken while this one saved stays on screen; its own save follows.
@@ -1846,8 +1848,8 @@
 			// spots, so ask before saving that over a map that has some.
 			var stagedAnchor = Object.prototype.hasOwnProperty.call(D, 'hex_anchor');
 			var anchorChanges = D.grid_type === 'hex' && stagedAnchor && D.hex_anchor !== hexAnchor;
-			if (D.grid_type === 'hex' && (anchorChanges || D.grid_size !== savedD.grid_size) && await hexHasCells() && !confirm(RELAY_CONFIRM)) return;
-			if (anchorChanges && hexCoverReveals(D.hex_anchor) && !confirm(HIDDEN_PICTURE_CONFIRM)) return;
+			if (D.grid_type === 'hex' && (anchorChanges || D.grid_size !== savedD.grid_size) && await hexHasCells() && !(await ask(RELAY_CONFIRM))) return;
+			if (anchorChanges && hexCoverReveals(D.hex_anchor) && !(await ask(HIDDEN_PICTURE_CONFIRM))) return;
 			var btn = $id('ms-save');
 			btn.disabled = true;
 			try {

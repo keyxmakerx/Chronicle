@@ -108,3 +108,42 @@ test('long press: the browser taking the touch or its own menu ends the press', 
     assert.equal(timers.size, 0, `${ev}: the press timer is cleared`);
   }
 });
+
+/** Binds one trigger and records the delay of every timer the card starts. */
+function bindTrigger(opts, focusVisible) {
+  const noop = () => {};
+  const delays = [];
+  const document = { addEventListener: noop, documentElement: { getAttribute: () => null } };
+  const window = { addEventListener: noop };
+  const sandbox = { window, document, setTimeout: (_fn, ms) => { delays.push(ms); return delays.length; }, clearTimeout: noop };
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  const heard = {};
+  const root = { addEventListener: (type, fn) => { heard[type] = fn; }, removeEventListener: noop, contains: () => true };
+  const trigger = {
+    isConnected: true, setAttribute: noop, contains: () => false, matches: () => focusVisible,
+    closest: (sel) => (sel === '[data-glance]' ? trigger : null),
+  };
+  window.Chronicle.hovercard.bind(root, '[data-glance]', () => null, opts);
+  return { heard, trigger, delays };
+}
+
+test('glance: opens after 150ms of pointer rest, 250ms for an ordinary card', () => {
+  const g = bindTrigger({ glance: true }, true);
+  g.heard.pointerover({ pointerType: 'mouse', target: g.trigger });
+  assert.deepEqual(g.delays, [150]);
+  const plain = bindTrigger({}, true);
+  plain.heard.pointerover({ pointerType: 'mouse', target: plain.trigger });
+  assert.deepEqual(plain.delays, [250]);
+});
+
+test('glance: no card for touch, no long press, focus only from the keyboard', () => {
+  const g = bindTrigger({ glance: true }, false);
+  g.heard.pointerover({ pointerType: 'touch', target: g.trigger });
+  g.heard.touchstart({ target: g.trigger });
+  g.heard.focusin({ target: g.trigger });
+  assert.deepEqual(g.delays, [], 'a tap, a press or a script moving focus opens nothing');
+  const k = bindTrigger({ glance: true }, true);
+  k.heard.focusin({ target: k.trigger });
+  assert.deepEqual(k.delays, [150]);
+});

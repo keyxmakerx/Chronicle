@@ -3,8 +3,9 @@
 One engine for everything in Chronicle that glows, burns, falls or strikes:
 cut scene layers, spell and ability effects on tokens, crit effects, item
 looks, the shop shelf, and a finish over pictures other code already draws.
-Cut scenes are the first feature on it (`cutscene_fx.js`); the rest of the
-app does not load it yet. The build order, and
+Cut scenes are the first feature on it (`cutscene_fx.js`); the Hero stage's
+Effects tab also loads it, to play the Foundry module's ability looks
+(`static/js/condition_looks/stage_play.js`). The build order, and
 which thread is doing what, is in the engine's tracking issue (#3064).
 
 ## Purpose
@@ -28,7 +29,7 @@ inside Foundry.
 | `ladder.js` | `FXLadder`, `FXMeter` | The stand-ins: which step an effect plays on (full, plain, still), Calm and Off, and the meter that steps a slow device down | `test/js/fx_ladder.test.mjs` |
 
 The recipes that draw with these (fire three ways, a healing spell, the cue
-stage, the lit shelf, the falling coins, scene changes) live in
+stage, the lit shelf, the falling coins, scene changes, the spell shapes in every element) live in
 `tools/forge/lab/` beside the asset maker that records and checks them. A
 recipe moves into this folder when a feature starts to use it.
 

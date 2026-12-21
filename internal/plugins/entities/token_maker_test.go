@@ -41,3 +41,24 @@ func TestTakesToken(t *testing.T) {
 		t.Error("a page without a picture offers Make token")
 	}
 }
+
+func TestHasToken(t *testing.T) {
+	tests := []struct {
+		name string
+		e    *Entity
+		want bool
+	}{
+		{"no page", nil, false},
+		{"no fields", &Entity{}, false},
+		{"blank token", &Entity{FieldsData: map[string]any{TokenFieldKey: "  "}}, false},
+		{"not a string", &Entity{FieldsData: map[string]any{TokenFieldKey: 12}}, false},
+		{"a token", &Entity{FieldsData: map[string]any{TokenFieldKey: "media-1"}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := hasToken(tt.e); got != tt.want {
+				t.Errorf("hasToken() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

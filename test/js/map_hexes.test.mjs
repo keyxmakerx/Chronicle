@@ -554,6 +554,17 @@ test('lowerRaised sees only raised land below, and treats unsent hexes as flat',
   for (const c of cases) assert.deepEqual(H.lowerRaised(cells, c.col, c.row), c.want, JSON.stringify(c));
 });
 
+test('linesOf and linesKey: a hex without lines keeps its old tile key, and any line change makes a new one', () => {
+  assert.equal(H.linesOf({ terrain: 'plains' }), null);
+  assert.equal(H.linesOf(undefined), null);
+  assert.equal(H.linesKey(null), '');
+  assert.deepEqual(H.linesOf({ terrain: 'plains', road: 9 }), { road: 9, trail: null, river: null });
+  // 0 is a line with no exit, not "no line".
+  assert.deepEqual(H.linesOf({ river: 0 }), { road: null, trail: null, river: 0 });
+  const keys = [{ road: 9 }, { road: 9, trail: 0 }, { trail: 9 }, { river: 9 }, { road: 0 }, { road: 18 }].map((c) => H.linesKey(H.linesOf(c)));
+  assert.equal(new Set(keys).size, keys.length, keys.join(' '));
+});
+
 test('artRange covers only hexes whose art can reach the view, clamped to the field', () => {
   const g = H.geometry(60, 1000, 700);
   const all = H.artRange(g, -1e6, -1e6, 1e6, 1e6, H.ART_REACH.real);
@@ -580,21 +591,82 @@ test('pieceOf keeps a chosen piece and gives Mix a stable piece in range', () =>
   assert.ok(seen.size >= 10, 'Mix spreads over the pieces');
 });
 
-test('every terrain with pieces has twelve, and its folders hold each exactly once', () => {
+test('every terrain with pieces has twelve Mix pieces plus its hand-picked ones, and its folders hold each exactly once', () => {
   const terrains = Object.keys(A.PIECES);
   assert.deepEqual(terrains.sort(), [
     'badlands', 'cavern', 'coast', 'deep', 'desert', 'farmland', 'forest', 'hills', 'ice', 'jungle',
     'mountain', 'plains', 'scrub', 'snow', 'swamp', 'town', 'volcanic', 'waste', 'water',
   ]);
+  // The server's hexExtraPieces.
+  const extra = {
+    desert: 19, plains: 5, forest: 5, mountain: 4, hills: 5, swamp: 4, snow: 4, water: 4, town: 4, jungle: 4,
+    farmland: 3, scrub: 3, badlands: 3, waste: 4, volcanic: 4, coast: 4, deep: 3, ice: 3, cavern: 5,
+  };
   for (const t of terrains) {
-    assert.equal(A.PIECES[t].length, 12, t); // the server's HexPiecesPerTerrain
+    const n = 12 + extra[t]; // the server's HexPiecesPerTerrain plus extras
+    assert.equal(A.PIECES[t].length, n, t);
+    assert.ok(n <= 31, t); // the server's HexMaxPieces
     const all = A.PFOLD[t].flatMap((f) => f[1]).sort((a, b) => a - b);
-    assert.deepEqual(all, [...Array(12).keys()], t);
-    for (let v = 0; v < 12; v++) assert.ok(A.PFOLD[t][A.folderOf(t, v)][1].includes(v), t + v);
+    assert.deepEqual(all, [...Array(n).keys()], t);
+    for (let v = 0; v < n; v++) assert.ok(A.PFOLD[t][A.folderOf(t, v)][1].includes(v), t + v);
   }
+  for (const t of terrains) for (let i = 0; i < 200; i++) assert.ok(A.pieceOf(t, 'seed' + i, null) < 12, t + ': Mix stays in the first twelve');
   assert.equal(A.terrainHasPieces('road'), false);
   assert.equal(A.folderOf('forest', null), -1);
   assert.equal(A.folderOf('road', 1), -1);
+});
+
+test('the water rests after eight quiet seconds, off the map, on a hidden tab, or where it holds still', () => {
+  const o = { still: false, hidden: false, left: false, now: 1000, lastInput: 1000 };
+  assert.equal(H.waterIdle(o), false);
+  assert.equal(H.waterIdle({ ...o, now: 1000 + H.WATER_IDLE_MS }), false);
+  assert.equal(H.waterIdle({ ...o, now: 1001 + H.WATER_IDLE_MS }), true, 'quiet for too long');
+  assert.equal(H.waterIdle({ ...o, left: true }), true, 'the pointer left the map');
+  assert.equal(H.waterIdle({ ...o, hidden: true }), true, 'a hidden tab');
+  assert.equal(H.waterIdle({ ...o, still: true }), true, 'reduced motion or a touch screen');
+  assert.equal(H.WATER_IDLE_MS, 8000);
+  assert.ok(H.WATER_EASE_MS * 3 <= 2200, 'it is still in about two seconds');
+  assert.ok(1000 / H.WATER_FRAME_MS <= 31, 'no more than about thirty frames a second');
+});
+
+test('each tile gets the water that fits it: deep sea and big lakes, rough where flagged, clear where shallow', () => {
+  const look = (t, v) => A.waterLookOf(t, v);
+  const DEEP = 0, ROUGH = 1, CLEAR = 2;
+  assert.equal(look('water', 0), DEEP, 'open water');
+  assert.equal(look('water', 1), DEEP, 'a calm lake');
+  assert.equal(look('water', 2), ROUGH, 'a rough sea');
+  assert.equal(look('water', 3), CLEAR, 'shallows show their bed');
+  assert.equal(look('water', 4), CLEAR, 'a reef');
+  assert.equal(look('water', 8), ROUGH, 'a whirlpool');
+  assert.equal(look('deep', 0), DEEP);
+  assert.equal(look('deep', 1), ROUGH, 'swells');
+  assert.equal(look('deep', 9), ROUGH, 'a stormy sea');
+  assert.equal(look('deep', 10), ROUGH);
+  assert.equal(look('plains', 14), DEEP, 'the lakeside village pond is a big lake');
+  assert.equal(look('cavern', 3), DEEP, 'the underground lake');
+  assert.equal(look('plains', 7), CLEAR, 'a small pond');
+  assert.equal(look('plains', 12), CLEAR, 'a river');
+  assert.equal(look('coast', 0), CLEAR, 'a beach');
+  assert.equal(look('coast', 7), CLEAR, 'a lagoon');
+  assert.equal(look('jungle', 4), CLEAR, 'a jungle river');
+  assert.equal(look('swamp', 0), -1, 'swamp water stays murky and still');
+  for (const t of Object.keys(A.PIECES)) for (let v = 0; v < A.PIECES[t].length; v++) {
+    const l = look(t, v);
+    assert.ok(l === -1 || l === DEEP || l === ROUGH || l === CLEAR, t + v + ': ' + l);
+  }
+});
+
+test('the overlay takes the picture once per redraw and draws only frames after', () => {
+  const src = readFileSync(path.join(jsDir, 'map_hexes.js'), 'utf8');
+  assert.equal(src.split('waterOv.setInfo(').length - 1, 1, 'one place uploads the info');
+  assert.match(src, /function waterUpload\(\)/);
+  const swap = src.match(/function waterSwap\([^)]*\) \{([\s\S]*?)\n    \}/);
+  assert.ok(swap && /waterUpload\(\)/.test(swap[1]), 'a redraw that became the art uploads its info');
+  const frame = src.match(/function waterFrame\(now\) \{([\s\S]*?)\n    \}/);
+  assert.ok(frame && !/setInfo|waterUpload/.test(frame[1]), 'a frame never uploads');
+  assert.match(src, /document\.addEventListener\('visibilitychange', waterVisibility\)/);
+  assert.match(src, /document\.removeEventListener\('visibilitychange', waterVisibility\)/, 'torn down with the map');
+  assert.match(src, /waterDrop\(\);\s*infoCv = infoBack = null;/);
 });
 
 test('zoomBucket steps by half powers of two inside its bounds', () => {
@@ -1004,7 +1076,8 @@ test('removing the art canvas cancels a redraw and the swap tolerates a missing 
   const drop = src.match(/function dropArtCanvas\(\) \{([\s\S]*?)\n    \}/);
   assert.ok(drop, 'dropArtCanvas not found');
   assert.match(drop[1], /cancelPass\(\)/);
-  assert.match(src, /artPass\.done = function \(\) \{\s*if \(direct \|\| !artCv \|\| !artBack\) return;/);
+  assert.match(src, /ps\.done = function \(\) \{\s*if \(direct\) \{[^}]*\}\s*if \(!artCv \|\| !artBack\) return;/);
+  assert.match(drop[1], /waterHide\(\)/, 'the water overlay goes with the art canvas');
 });
 
 test('the Size steps run from big hexes to small, each a valid grid size that reads back as its count', () => {
@@ -1027,4 +1100,97 @@ test('a size set in the settings sheet lands the slider on the nearest step', ()
   assert.equal(H.sizeStepFor(10), H.SIZE_STEPS.length - 1);
   assert.equal(H.SIZE_STEPS[H.sizeStepFor(50)], 25);
   assert.equal(H.SIZE_STEPS[H.sizeStepFor(41)], 30);
+});
+
+// ---- The sandstorm ----
+
+test('a storm is read defensively: anything unexpected is calm, the ring is clamped', () => {
+  assert.deepEqual(H.stormOf(null), { on: false, source: '', ring: null, label: '', live: false });
+  assert.deepEqual(H.stormOf({ on: false, live: true }), { on: false, source: '', ring: null, label: '', live: true });
+  assert.equal(H.stormOf({ on: true, source: 'tornado' }).on, false, 'an unknown source is calm');
+  const m = H.stormOf({ on: true, source: 'montage', clear_hexes: 1.38, live: true });
+  assert.deepEqual(m, { on: true, source: 'montage', ring: 1.38, label: '', live: true });
+  assert.equal(H.stormOf({ on: true, source: 'montage' }).ring, null, 'no ring: sand over every hex');
+  assert.equal(H.stormOf({ on: true, source: 'montage', clear_hexes: 99 }).ring, 4.5);
+  assert.equal(H.stormOf({ on: true, source: 'montage', clear_hexes: -3 }).ring, 0.6);
+  assert.equal(H.stormOf({ on: true, source: 'montage', clear_hexes: '2' }).ring, null, 'only a number is a ring');
+  const w = H.stormOf({ on: true, source: 'weather', label: 'Sandstorm, from the calendar', clear_hexes: 2 });
+  assert.equal(w.ring, null, 'a weather storm has no ring');
+  assert.equal(w.label, 'Sandstorm, from the calendar');
+});
+
+test('the storm is read again only while it is live, the tab visible and the layer up', () => {
+  const base = { live: true, layerOn: true, visible: true, hidden: false };
+  assert.equal(H.stormPollWanted(base), true);
+  assert.equal(H.stormPollWanted({ ...base, live: false }), false);
+  assert.equal(H.stormPollWanted({ ...base, layerOn: false }), false);
+  assert.equal(H.stormPollWanted({ ...base, visible: false }), false);
+  assert.equal(H.stormPollWanted({ ...base, hidden: true }), false);
+  assert.ok(H.STORM_POLL_MS >= 15000, 'never more often than every 15 seconds');
+});
+
+test('the sand settles after 30 s without input, on a hidden tab and with reduced motion', () => {
+  const o = { reduced: false, hidden: false, now: 100000, lastInput: 100000 - 29000 };
+  assert.equal(H.stormIdle(o), false);
+  assert.equal(H.stormIdle({ ...o, lastInput: 100000 - 30001 }), true);
+  assert.equal(H.stormIdle({ ...o, hidden: true }), true);
+  assert.equal(H.stormIdle({ ...o, reduced: true }), true);
+  assert.equal(H.STORM_IDLE_MS, 30000);
+});
+
+test('easing moves toward the target by the frame time, and never past it', () => {
+  near(H.easeToward(0, 1, 250, 500), 0.5);
+  assert.equal(H.easeToward(0.6, 2, 5000, 500), 2);
+  assert.equal(H.easeToward(1, 0, -10, 500), 1, 'a negative frame time does not move');
+  // A fifth of the time moves a fifth of the way.
+  near(H.easeToward(1, 3, 100, 500), 1.4);
+});
+
+test('streaks are seeded once in brightness blocks and drift in place without allocating', () => {
+  let i = 0;
+  const seq = [0.1, 0.5, 0.25, 0.75, 0.9];
+  const rand = () => seq[i++ % seq.length];
+  const n = 40;
+  const a = H.seedStreaks(n, rand);
+  assert.ok(a instanceof Float32Array);
+  assert.equal(a.length, n * H.STORM_FIELDS);
+  for (let k = 0; k < n; k++) {
+    const b = a[k * H.STORM_FIELDS + 4];
+    assert.equal(b, Math.floor(k * H.STORM_BUCKETS / n), 'buckets run in blocks');
+  }
+  const before = Array.from(a);
+  H.stepStreaks(a, 16, 0, 800, 600, rand);
+  assert.deepEqual(Array.from(a), before, 'energy 0 is still');
+  H.stepStreaks(a, 16, 1, 800, 600, rand);
+  assert.ok(a[0] > before[0], 'the wind blows right');
+  assert.ok(a[1] >= before[1] || a[1] < 0.05, 'and a little down');
+  // A streak past the right edge comes back on the left.
+  a[0] = 1.2;
+  H.stepStreaks(a, 16, 1, 800, 600, rand);
+  assert.ok(a[0] < 0, 'wrapped to the left');
+  assert.ok(H.STORM_STREAKS <= 300, 'a few hundred streaks at most');
+});
+
+test('the ring never clears land the fog hides', () => {
+  assert.equal(H.ringReach(0.6), 2);
+  assert.equal(H.ringReach(4.5), 4);
+  const party = { col: 5, row: 5 };
+  assert.deepEqual(H.ringFogHexes(party, 2, 20, 20, null), [], 'nothing fogged for a viewer shown everything');
+  const explored = {};
+  H.around(5, 5, 1).forEach((h) => { explored[h.col + ',' + h.row] = true; });
+  const fog = H.ringFogHexes(party, 2, 20, 20, explored);
+  assert.ok(fog.length > 0);
+  fog.forEach((h) => {
+    assert.ok(!explored[h.col + ',' + h.row], 'only unexplored hexes');
+    assert.ok(H.distance(party, h) <= H.ringReach(2));
+  });
+  const edge = H.ringFogHexes({ col: 0, row: 0 }, 2, 20, 20, {});
+  edge.forEach((h) => assert.ok(h.col >= 0 && h.row >= 0, 'only hexes inside the field'));
+});
+
+test('the DM is told in plain words what the table sees', () => {
+  assert.match(H.stormNow(H.stormOf(null)), /No storm/);
+  assert.match(H.stormNow(H.stormOf({ on: true, source: 'montage', clear_hexes: 1 })), /clear ring/);
+  assert.match(H.stormNow(H.stormOf({ on: true, source: 'weather' })), /calendar/);
+  assert.match(H.stormNow(H.stormOf({ on: true, source: 'montage' })), /no clear ring/);
 });

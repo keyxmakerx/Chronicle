@@ -20,7 +20,7 @@ func TestReadyDecksPassTheirOwnChecks(t *testing.T) {
 		if _, err := applyLook(defaultLook(), ptr2(r.look.LookInput())); err != nil {
 			t.Errorf("%s: look refused: %v", r.Key, err)
 		}
-		seen := map[string]bool{}
+		seen, signs := map[string]bool{}, map[string]string{}
 		for _, c := range cards {
 			if seen[nameKey(c.Name)] {
 				t.Errorf("%s: two cards named %q", r.Key, c.Name)
@@ -29,6 +29,18 @@ func TestReadyDecksPassTheirOwnChecks(t *testing.T) {
 			if _, ok := kindOf(d.Look, c.KindKey); !ok {
 				t.Errorf("%s: %q has kind %q the look does not list", r.Key, c.Name, c.KindKey)
 			}
+			if c.Sign != "" && signs[c.Sign] != "" {
+				t.Errorf("%s: %q and %q wear the same rune", r.Key, c.Name, signs[c.Sign])
+			}
+			signs[c.Sign] = c.Name
+		}
+	}
+	// The Common Arcana is the Engraved set: every card wears its own rune.
+	d := Deck{ID: "d", CampaignID: "c", Kind: KindParty}
+	cards, _, _ := fromReady("c", "common-arcana", &d)
+	for _, c := range cards {
+		if c.Sign == "" {
+			t.Errorf("common-arcana: %q has no rune", c.Name)
 		}
 	}
 	if _, _, err := fromReady("c", "no-such-deck", &Deck{}); err == nil {

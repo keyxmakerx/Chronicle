@@ -124,6 +124,8 @@ type service struct {
 	pub      Publisher
 	foundry  FoundryPreviewer
 	story    Story
+	roller   Roller
+	locks    rollLocks
 	now      func() time.Time
 }
 

@@ -22,6 +22,7 @@
   // plain fallback when the rule gave none.
   function title(a) {
     var w = (a && a.ask) || '';
+    if (!w && a && a.roll && a.roll.test) return 'Your test';
     return w ? w.charAt(0).toUpperCase() + w.slice(1) : 'Your ask';
   }
 
@@ -39,12 +40,14 @@
   // condition is the roll as a condition: "roll Might 12 or more".
   function condition(r) {
     if (!r) return 'roll first';
+    if (r.test) return 'make the test';
     return r.label ? 'roll ' + r.label + ' ' + r.target + ' or more' : 'roll ' + r.target + ' or more on ' + spaced(r.formula);
   }
 
   // result is the line after the roll, from the server's total.
   function result(a) {
     var r = a.roll || {};
+    if (a.state === 'tested') return 'Rolled ' + r.total + '.';
     if (a.state === 'rolled') return 'Rolled ' + r.total + '. The rule carries on.';
     if (a.state === 'missed') return 'Rolled ' + r.total + ', under ' + r.target + '. The rule stops here.';
     return '';
@@ -54,6 +57,8 @@
   function pill(a, gm) {
     switch (a.state) {
       case 'roll': return a.answered === 'yes' ? ['Yes, with a step first', 'ok'] : ['Your roll first', 'wait'];
+      case 'tested': return ['Test made', 'ok'];
+      case 'blocked': return ['Not yet', 'off'];
       case 'rolled': return ['Made the roll', 'ok'];
       case 'missed': return ['Roll fell short', 'bad'];
       case 'set_aside': return ['Set aside', 'off'];
@@ -69,7 +74,8 @@
   // said is the first line of what came back, or "" while it waits.
   function said(a) {
     switch (a.state) {
-      case 'roll': case 'rolled': case 'missed':
+      case 'blocked': return a.blocked || 'You can\u2019t try this again yet.';
+      case 'roll': case 'rolled': case 'missed': case 'tested':
         var c = condition(a.roll);
         return a.answered === 'yes' ? 'Yes, if you ' + c + ' first.' : upper(c) + ' first.';
       case 'set_aside': return 'Set aside before the roll. The rule stops here.';
@@ -190,7 +196,11 @@
       return li;
     }
     if (a.state === 'taken_back') return li;
-    if (a.state === 'roll' || a.state === 'rolled' || a.state === 'missed') return rollCard(S, a, li);
+    if (a.state === 'blocked') {
+      li.appendChild(h('p', 'hba-said-t', said(a)));
+      return li;
+    }
+    if (a.state === 'roll' || a.state === 'rolled' || a.state === 'missed' || a.state === 'tested') return rollCard(S, a, li);
     var box = h('div', 'hba-said');
     box.appendChild(h('p', 'hba-said-h', 'Your ' + S.gm + ' said'));
     box.appendChild(h('p', 'hba-said-t', said(a)));
@@ -223,7 +233,8 @@
       if (a.canRoll) {
         li.appendChild(h('button', 'hba-rollbtn', S.busy === a.id ? 'Rolling…' : rollButton(r),
           { type: 'button', disabled: !!S.busy, 'data-hba-roll': a.id }, { click: function () { roll(S, a); } }));
-        li.appendChild(h('p', 'hba-muted', 'Chronicle rolls the dice and checks the total. Under ' + r.target + ', the rule stops and says so.'));
+        li.appendChild(h('p', 'hba-muted', r.test ? 'Chronicle rolls the dice. What you learn from the test shows here afterwards.'
+          : 'Chronicle rolls the dice and checks the total. Under ' + r.target + ', the rule stops and says so.'));
       } else if (r.problem) {
         li.appendChild(h('p', 'hba-err', r.problem));
       } else {
@@ -233,6 +244,11 @@
       return li;
     }
     li.appendChild(h('p', 'hba-result hba-' + a.state, result(a), { tabindex: '-1', 'data-hba-result': a.id }));
+    if (a.told && a.told.length) {
+      var told = h('ul', 'hba-told', '', { 'aria-label': 'What you learn' });
+      a.told.forEach(function (t) { told.appendChild(h('li', '', t)); });
+      li.appendChild(told);
+    }
     return li;
   }
 

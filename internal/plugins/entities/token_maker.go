@@ -74,6 +74,17 @@ func heroStageSubtitle(entityType *EntityType) string {
 	return entityType.Name
 }
 
+// isHeroCategory reports whether a category's pages are player heroes: one a
+// player may claim, or a system's character preset. The Hero stage then shows
+// only the effect looks the campaign offers players, as Foundry draws a
+// hero's own pick only when it is offered.
+func isHeroCategory(et *EntityType) bool {
+	if et == nil {
+		return false
+	}
+	return isClaimableType(et) || (et.PresetCategory != nil && *et.PresetCategory == "character")
+}
+
 // declaresField reports whether a field list has the key.
 func declaresField(defs []FieldDefinition, key string) bool {
 	for _, d := range defs {
@@ -82,4 +93,21 @@ func declaresField(defs []FieldDefinition, key string) bool {
 		}
 	}
 	return false
+}
+
+// hasToken reports whether a page has a map token of its own. Without one
+// Foundry draws the page's picture or the generic token, so the page says so
+// where the Editor opens.
+func hasToken(entity *Entity) bool {
+	if entity == nil || entity.FieldsData == nil {
+		return false
+	}
+	v, _ := entity.FieldsData[TokenFieldKey].(string)
+	return strings.TrimSpace(v) != ""
+}
+
+// TakesToken is takesToken for callers outside this package, such as the AI
+// kind that makes a token, so every reader agrees on which pages have one.
+func TakesToken(entityType *EntityType, entity *Entity) bool {
+	return takesToken(entityType, entity)
 }
