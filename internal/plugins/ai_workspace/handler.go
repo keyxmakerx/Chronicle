@@ -333,7 +333,7 @@ func (h *Handler) planRecords(c *echo.Context, cc *campaigns.CampaignContext, re
 		all[i].Made = pasteSlugs
 		rows[i] = RecordRow{
 			Index: i, Label: all[i].Kind, Action: all[i].Action, Name: all[i].Name,
-			Block: p.SourceIndex + 1, Reason: all[i].Str("reason"),
+			Block: p.SourceIndex + 1, Reason: all[i].Str("reason"), Body: p.Body,
 		}
 	}
 	if h.records == nil {

@@ -408,7 +408,8 @@ func (k LocalWordKind) Plan(ctx context.Context, campaignID string, a Actor, r R
 		if r.Action != ActionCreate {
 			return Plan{Error: "no local word for " + quote(r.Name) + " there"}
 		}
-		return Plan{Summary: summary + " in a place this paste makes"}
+		director, _ := r.Bool("director")
+		return Plan{Summary: summary + " in a place this paste makes" + playersSee(director)}
 	}
 	cur, err := k.find(ctx, campaignID, a, r, placeID, eraID)
 	if err != nil {
@@ -427,8 +428,12 @@ func (k LocalWordKind) Plan(ctx context.Context, campaignID string, a Actor, r R
 	if r.Action == ActionDelete {
 		return Plan{Summary: "goes back to the usual word " + quote(r.Name)}
 	}
-	if err := k.Svc.CheckWord(ctx, campaignID, k.input(cur, r, placeID, eraID), a); err != nil {
+	in := k.input(cur, r, placeID, eraID)
+	if err := k.Svc.CheckWord(ctx, campaignID, in, a); err != nil {
 		return Plan{Error: planError(err)}
+	}
+	if cur == nil || cur.DMOnly != in.DMOnly {
+		summary += playersSee(in.DMOnly)
 	}
 	return Plan{Summary: summary}
 }
