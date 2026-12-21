@@ -1270,6 +1270,7 @@
     var waterOv = null, waterOff = false, waterShown = false, waterAt = null;   // the WebGL overlay and the view it is laid for; waterOff once WebGL is missing or has failed
     var waterRaf = 0, waterLast = 0, waterT = 0, waterSpeed = 0, waterInput = 0, waterLeft = false;
     var waterRes = 1, waterSlow = 0, waterHeavy = false;   // how sharp the water is drawn, slow frames in a row, and whether this device cannot keep up at all
+    var arrived = {}, crowded = false, bigOff = null;   // tiles painted for this view, whether the cache cannot hold them all, and the scale big tiles are off for
     var passMs = 0;           // time the last whole-canvas redraw took to draw
     var pool = null, poolTried = false;   // paints Realistic tiles in workers, started by the first one wanted; null: they are painted here, in slices
     var TILE_PX = 16e6, TILE_PX_POOL = 28e6;
@@ -1357,10 +1358,15 @@
       // each upload of the info is a whole picture sent to the GPU: the tiles'
       // own still water shows until they are all in. After a pan the water
       // already laid is still in its right place, so it stays meanwhile.
-      if (pool && !pool.idle()) { if (!waterAt || waterAt.s !== f.s) waterHide(); return; }
+      if (pool && !pool.idle()) { if (!waterAt || !samePlace(waterAt, f)) waterHide(); return; }
       if (!waterEnsure()) return;
       waterPlace(f);
       waterUpload();
+    }
+
+    // samePlace says whether two views lay the field at the same spot and size.
+    function samePlace(a, b) {
+      return a.s === b.s && a.dpr === b.dpr && Math.abs(a.tl.x - b.tl.x + (a.ox - b.ox) / a.dpr) < 0.5 && Math.abs(a.tl.y - b.tl.y + (a.oy - b.oy) / a.dpr) < 0.5;
     }
 
     function waterEnsure() {
@@ -1529,7 +1535,7 @@
     // view could need more of them than the tile cache holds: tiles that push
     // each other out would be painted again on every redraw.
     function bigTiles(R, f) {
-      if (!pool || !f) return 0;
+      if (!pool || !f || bigOff === f.s) return 0;
       var b = HA.zoomBucket(R, REAL_MAX, REAL_BIG);
       var hexes = Math.min(Object.keys(cells).length, f.cssW * f.cssH * f.dpr * f.dpr / (2.6 * R * R));
       return hexes * b * b * BIG_AREA <= TILE_PX_POOL ? b : 0;
@@ -1597,7 +1603,7 @@
         // A new view or style drops the tiles queued for the old one; what this
         // view needs is queued again as it is drawn.
         var sig = [mode, f.tl.x, f.tl.y, f.cssW, f.cssH, f.s].join('|');
-        if (sig !== artSig) { artSig = sig; kicks = 0; clearJobs(); requeueThumbs(); }
+        if (sig !== artSig) { artSig = sig; kicks = 0; arrived = {}; crowded = false; if (bigOff !== f.s) bigOff = null; clearJobs(); requeueThumbs(); }
         // A whole-canvas redraw is painted in slices. Over a canvas that already
         // shows art it goes to a spare canvas that replaces the visible one when
         // it is whole, so the page never shows half a redraw; over an empty
@@ -1835,7 +1841,7 @@
     function realTile(t, v, nb, bucket, want, ln, d) {
       var k = realKey(t, v, nb, bucket, ln), tile = tiles.get(k);
       if (tile) return tile;
-      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket, ln: ln }, false, d);
+      if (want && !(crowded && arrived[k])) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket, ln: ln }, false, d);
       // While a hex's new lines are painted it shows its tile without them,
       // not an empty hex.
       return nearTile(function (b) { return realKey(t, v, nb, b, ln); }, bucket, REAL_MIN, REAL_BIG) ||
@@ -1877,7 +1883,14 @@
 
     function clearJobs() { jobs.clear(); if (pool) pool.clear(); }
 
+    // A tile that arrives twice in one view was pushed out of the cache by the
+    // others the view needs. Asking again would repaint without end, so the
+    // view falls back to smaller tiles, and past that keeps what it has.
     function keepTile(k, tile) {
+      if (arrived[k]) {
+        if (bigOff === null && artView && artBucket('real', artView) > REAL_MAX) { bigOff = artView.s; arrived = {}; clearJobs(); requeueThumbs(); } else crowded = true;
+      }
+      arrived[k] = true;
       tiles.set(k, tile, tile.canvas.width * tile.canvas.height * (tile.water ? 2 : 1));
       tileReady(k);
     }
@@ -2031,9 +2044,10 @@
     // image overlay is, and redrawn sharp once the zoom ends.
     function onZoomAnim(e) {
       if (!artCv || !artView || !map._latLngBoundsToNewLayerBounds) return;
-      var at = map._latLngBoundsToNewLayerBounds(artView.bounds, e.zoom, e.center).min, scale = map.getZoomScale(e.zoom);
-      L.DomUtil.setTransform(artCv, at, scale);
-      if (waterShown) L.DomUtil.setTransform(waterOv.canvas, at, scale);
+      var scale = map.getZoomScale(e.zoom);
+      function follow(cv, view) { L.DomUtil.setTransform(cv, map._latLngBoundsToNewLayerBounds(view.bounds, e.zoom, e.center).min, scale); }
+      follow(artCv, artView);
+      if (waterShown) follow(waterOv.canvas, waterAt);
     }
 
     map.on('moveend resize viewreset', onArtView);
