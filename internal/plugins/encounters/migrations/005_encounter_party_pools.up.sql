@@ -1,5 +1,5 @@
 -- 005_encounter_party_pools: what the heroes' pool (hero tokens) stood at when
--- the campaign's last fight ended, and when that fight was last played.
+-- the campaign's last fight was last played, and when that was.
 --
 -- Ending a fight deletes its run, so the count has to live outside it for the
 -- next fight of the same session to carry on from. One row per campaign; label

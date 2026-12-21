@@ -195,6 +195,7 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	if !ok {
 		return nil, apperror.NewConflict("a fight is already on; end it before starting another")
 	}
+	s.keepParty(ctx, campaignID, run)
 	s.tellStarted(ctx, campaignID, v, run)
 	return s.Current(ctx, campaignID, v)
 }
@@ -328,6 +329,7 @@ func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in R
 	if !ok {
 		return nil, errRunChanged()
 	}
+	s.keepParty(ctx, campaignID, run)
 	return s.Current(ctx, campaignID, v)
 }
 
@@ -372,8 +374,10 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 	return out, nil
 }
 
-// keepParty stores what the heroes' pool stood at for the next fight, best
-// effort like keepRecord: without it the next fight fills the pool.
+// keepParty stores what the heroes' pool stands at for the next fight, best
+// effort like keepRecord: without it the next fight fills the pool. It runs on
+// every change, not only at the end, because going back to a save point can
+// take a running fight away without ending it.
 func (s *runService) keepParty(ctx context.Context, campaignID string, run *Run) {
 	if run.Kind == KindScene || run.Party == nil {
 		return

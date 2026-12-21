@@ -115,6 +115,14 @@ func TestHeroTokensAFightLeftOpenOvernightIsLastNights(t *testing.T) {
 	n.want(n.start(), 2, intp(0))
 }
 
+// Going back to a save point can remove a running fight without ending it.
+func TestHeroTokensOutliveAFightThatVanishes(t *testing.T) {
+	n := newPartyNight(t)
+	n.save(n.start(), func(r *Run) { r.Party = intp(1) })
+	delete(n.repo.rows, "c1")
+	n.want(n.start(), 1, nil)
+}
+
 func TestHeroTokensLeftOverCantBeInventedByASave(t *testing.T) {
 	n := newPartyNight(t)
 	v := n.save(n.start(), func(r *Run) { r.PartyLeft = intp(50) })

@@ -19,7 +19,7 @@ type RunRow struct {
 }
 
 // PartyLeft is what the heroes' pool stood at when the campaign's last fight
-// ended, and when that fight was last played.
+// was last played, and when that was.
 type PartyLeft struct {
 	Label    string
 	Amount   int

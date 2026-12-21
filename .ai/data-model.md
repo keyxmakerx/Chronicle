@@ -471,7 +471,7 @@ REST API for external tools (Foundry VTT); wire contract: `API-CONTRACT.md` in t
 |-------|---------|
 | `encounters` | Fights a DM plans on a page: `entity_id` is the page, `name` and `ready` are columns for Foundry's sorted, searchable list, `data` is the JSON of hero page ids and creature rows (`entityId`, `name`, `count`, `group` A to H, `start` seen/hidden/later), `version` for edit conflicts; FKs to `entities`, `campaigns` cascade |
 | `encounter_runs` | The fight running on the DM Screen's Fight section, one per campaign (`campaign_id` is the key): `data` is the JSON copy of the encounter's lines with initiative, hit point boxes and conditions, `version` for edit conflicts; no key to `encounters` (a fight in progress outlives its encounter); FK to `campaigns` cascades |
-| `encounter_party_pools` | What the heroes' pool (hero tokens) stood at when the last fight ended, one row per campaign: `label`, `amount`, `played_at`; the next fight within 12 hours opens with it; FK to `campaigns` cascades |
+| `encounter_party_pools` | What the heroes' pool (hero tokens) stood at when the last fight was last played, one row per campaign: `label`, `amount`, `played_at`; the next fight within 12 hours opens with it; FK to `campaigns` cascades |
 
 ### armory (`internal/plugins/armory/migrations/`)
 
