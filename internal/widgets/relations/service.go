@@ -10,6 +10,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/database"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 )
 
 // RelationService defines the business logic contract for entity relation
@@ -207,6 +208,11 @@ func (s *relationService) Create(ctx context.Context, campaignID, sourceEntityID
 		isDmOnly = dmOnly[0]
 	}
 
+	metadata, err := objectMetadata(metadata)
+	if err != nil {
+		return nil, err
+	}
+
 	// Create forward relation: source → target.
 	forward := &Relation{
 		CampaignID:          campaignID,
@@ -312,8 +318,22 @@ func (s *relationService) GetCommonTypes() []RelationTypePair {
 	return CommonRelationTypes
 }
 
+// objectMetadata unwraps an object a client encoded twice and refuses any
+// other string, which no reader of the column understands.
+func objectMetadata(raw json.RawMessage) (json.RawMessage, error) {
+	out := json.RawMessage(relmeta.Unwrap(raw))
+	if relmeta.IsText(out) {
+		return nil, apperror.NewBadRequest("metadata must be an object, not text")
+	}
+	return out, nil
+}
+
 // UpdateMetadata updates the metadata JSON for a relation.
 func (s *relationService) UpdateMetadata(ctx context.Context, id int, metadata json.RawMessage) error {
+	metadata, err := objectMetadata(metadata)
+	if err != nil {
+		return err
+	}
 	if err := s.repo.UpdateMetadata(ctx, id, metadata); err != nil {
 		return err
 	}
@@ -335,7 +355,7 @@ func (s *relationService) MergeMetadata(ctx context.Context, id int, changes map
 		}
 		fields := map[string]json.RawMessage{}
 		if len(rel.Metadata) > 0 {
-			if err := json.Unmarshal(rel.Metadata, &fields); err != nil {
+			if err := json.Unmarshal(relmeta.Unwrap(rel.Metadata), &fields); err != nil {
 				return apperror.NewBadRequest("this item's stored details are not readable")
 			}
 			if fields == nil { // a stored "null"

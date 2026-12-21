@@ -240,6 +240,25 @@ func (r *relationRepository) UpdateMetadataIf(ctx context.Context, id int, expec
 	return n == 1, nil
 }
 
+// ListTextMetadata implements TextMetadataStore.
+func (r *relationRepository) ListTextMetadata(ctx context.Context) (map[int]json.RawMessage, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, metadata FROM entity_relations WHERE metadata LIKE '"%'`)
+	if err != nil {
+		return nil, fmt.Errorf("listing text metadata: %w", err)
+	}
+	defer rows.Close()
+	out := map[int]json.RawMessage{}
+	for rows.Next() {
+		var id int
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, fmt.Errorf("scanning text metadata: %w", err)
+		}
+		out[id] = raw
+	}
+	return out, rows.Err()
+}
+
 // nullableJSON returns nil for empty/null JSON, or the raw bytes otherwise.
 func nullableJSON(data json.RawMessage) any {
 	if len(data) == 0 || string(data) == "null" {

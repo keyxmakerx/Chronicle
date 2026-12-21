@@ -4943,6 +4943,15 @@ func (a *App) RegisterRoutes() {
 	// so it can be injected into the API handler for shop inventory support.
 	relRepo := relations.NewRelationRepository(a.DB)
 	relService := relations.NewRelationService(relRepo)
+	// One-time, idempotent: metadata a client stored as text becomes the object
+	// it holds. Best-effort, never blocks startup.
+	if store, ok := relRepo.(relations.TextMetadataStore); ok {
+		if n, err := relations.ReconcileTextMetadata(context.Background(), store); err != nil {
+			slog.Error("relations: text metadata reconcile failed", slog.Any("error", err))
+		} else if n > 0 {
+			slog.Info("relations: text metadata reconcile repaired rows", slog.Int("rows", n))
+		}
+	}
 	relService.SetMentionLinkProvider(&mentionLinkAdapter{svc: entityService})
 	// Players see a map only once it is given to a character of theirs.
 	// The give record comes from armory's service once it is built below;
