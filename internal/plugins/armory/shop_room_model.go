@@ -204,6 +204,9 @@ type ShopRoomBay struct {
 	ID    int      `json:"id"`
 	Kind  string   `json:"kind"`
 	Props []string `json:"props,omitempty"`
+	// Moves is where the owner moved this bay's props: [right, down, size]
+	// from where the bay puts them.
+	Moves map[string][]float64 `json:"moves,omitempty"`
 	// Life is the creatures in the bay.
 	Life []string `json:"life,omitempty"`
 	// View is a place of this bay's own to look out on; empty is the room's.

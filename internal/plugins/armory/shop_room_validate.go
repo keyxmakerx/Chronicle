@@ -468,38 +468,41 @@ func (c *ShopRoomCounter) validate() error {
 // CM_MOVE in static/js/widgets/shop_room_counter.js.
 var shopRoomCounterMove = struct{ x, y, min, max float64 }{600, 350, 0.5, 2}
 
-// normalizeMoves keeps moves for the shelves and the theme's own props,
-// clamped and rounded as the widget does, and drops ones that move nothing.
+// normalizeMoves keeps moves for the shelves and the theme's own props.
 func (c *ShopRoomCounter) normalizeMoves(props map[string]bool) error {
-	if len(c.Moves) > maxShopRoomCounterProps+1 {
-		return fmt.Errorf("too many counter moves")
+	m, err := normalizeShopRoomMoves(c.Moves, maxShopRoomCounterProps+1, func(k string) bool { return k == "display" || props[k] })
+	c.Moves = m
+	return err
+}
+
+// normalizeShopRoomMoves clamps and rounds moves as the widget does, and drops
+// those of things not in the room and those that move nothing.
+func normalizeShopRoomMoves(moves map[string][]float64, limit int, known func(string) bool) (map[string][]float64, error) {
+	if len(moves) > limit {
+		return nil, fmt.Errorf("too many counter moves")
 	}
 	clamp := func(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
 	// Rounds halves up, as JavaScript's Math.round does, so both sides agree
 	// on -2.5. Adding zero turns a rounded -0 into 0, as JSON.stringify writes it.
 	round := func(v float64) float64 { return math.Floor(v+0.5) + 0 }
 	m := shopRoomCounterMove
-	for k, v := range c.Moves {
+	for k, v := range moves {
 		if len(v) != 3 {
-			return fmt.Errorf("counter move %q is not [x, y, size]", k)
-		}
-		if k != "display" && !props[k] {
-			delete(c.Moves, k)
-			continue
+			return nil, fmt.Errorf("counter move %q is not [x, y, size]", k)
 		}
 		dx := round(clamp(v[0], -m.x, m.x))
 		dy := round(clamp(v[1], -m.y, m.y))
 		z := round(clamp(v[2], m.min, m.max)*100) / 100
-		if dx == 0 && dy == 0 && z == 1 {
-			delete(c.Moves, k)
+		if !known(k) || (dx == 0 && dy == 0 && z == 1) {
+			delete(moves, k)
 			continue
 		}
-		c.Moves[k] = []float64{dx, dy, z}
+		moves[k] = []float64{dx, dy, z}
 	}
-	if len(c.Moves) == 0 {
-		c.Moves = nil
+	if len(moves) == 0 {
+		return nil, nil
 	}
-	return nil
+	return moves, nil
 }
 
 // shopRollStatRe is a sheet field key, the same slug a game system names its stats with.

@@ -2712,7 +2712,7 @@
   var BAYW = { shelves: 520, keeper: 720, window: 380, door: 270, cabinet: 290, barrels: 270, bench: 380, wall: 260 };
   function bayWidth(k, th) { return k === 'shelves' && DISPLAYS[th.skeleton.display](cmCtx(th)).counterTop ? 1140 : BAYW[k]; }
   function drawBay(b, icons, image) {
-    var k = b.kind, th = b.theme, dw = bayWidth(k, b.theme), x0, wasLight = bayLight, was = curScene, live = cmLiveNow, pic = skyPic, s = '', d = '', spots = [];
+    var k = b.kind, th = b.theme, dw = bayWidth(k, b.theme), x0, wasLight = bayLight, was = curScene, live = cmLiveNow, pic = skyPic, s = '', d = '', spots = [], held = [];
     var op = th.skeleton.opening;
     x0 = { shelves: 0, keeper: 330, window: 722, door: 24, cabinet: 300, barrels: 588, bench: 800, wall: 860 }[k];
     if (k === 'window' && /centre/.test(op)) x0 = 451;
@@ -2760,7 +2760,7 @@
         s += painting(safeUrl(image), t) + '<rect x="' + x0 + '" y="600" width="' + dw + '" height="100" fill="#000" opacity=".4"/><g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + (v.LG.front || '') +
           (its.length ? '<g transform="translate(' + (500 - (t.mir ? 870 : 330)) + ',4)">' + v.caseShut() + '</g>' : '') + v.cloth() + '<g transform="translate(-140,0)">' + v.bell() + '</g><g transform="translate(-110,0)">' + v.scales() + '</g>';
       }
-      s += b.props && b.props.length ? solid(props(b.props, k, x0, dw, t, v)) : '';
+      s += b.props && b.props.length ? solid(props(b.props, k, x0, dw, t, v, b.moves || {}, held)) : '';
       s += '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-sh)"/><rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-dn)"/>';
       if (k === 'keeper' && /lamp|candle/.test(th.theme.light)) s += '<circle cx="' + t.lp.x + '" cy="' + (t.lp.y + 40) + '" r="150" fill="url(#src-bloom)" opacity=".8"/>';
       var ink = mix(t.amb, '#000', .62);
@@ -2772,7 +2772,7 @@
         (k === 'keeper' ? litF('px-frame', [505, 100, 280, 300], '.02 .3', 2, 27, [{ x: t.lp.x, y: t.lp.y, z: 220, col: t.lc }], t.amb, .5, .6) : '') +
         '<linearGradient id="px-sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="' + ink + '" stop-opacity=".5"/><stop offset=".22" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".78" stop-color="' + ink + '" stop-opacity=".08"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".5"/></linearGradient>';
     } finally { skyFill = null; bayLight = wasLight; curScene = was; cmLiveNow = live; skyPic = pic; }
-    return { svg: '<defs>' + d + '</defs>' + s, x: x0, w: dw, spots: spots, light: [t.lp.x - x0, t.lp.y, t.lc], lit: k === 'keeper', air: t.air, sky: skyDrawn };
+    return { svg: '<defs>' + d + '</defs>' + s, x: x0, w: dw, spots: spots, props: held, light: [t.lp.x - x0, t.lp.y, t.lc], lit: k === 'keeper', air: t.air, sky: skyDrawn };
   }
   /* The floor in front of a bay. Boards and flags are placed by how far along
      the room they lie, so they carry on from one bay to the next. */
@@ -2858,11 +2858,11 @@
     return s + box(0, 'url(#px-varnish)') + '<path d="M' + (x - a) + ',' + (y + b) + ' V' + (y - b) + ' H' + (x + a) + '" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="7" filter="url(#px-tight)"/>';
   }
   /* Any prop in any bay: each is drawn where the room draws it, then carried to its place here. */
-  function props(list, k, x0, w, t, v) {
+  function props(list, k, x0, w, t, v, moves, held) {
     var s = '', n = { floor: 0, top: 0, wall: 0 };
     list.forEach(function (p) {
       var m = PROP_AT[p]; if (!m || !PROPS[p]) return;
-      var a = m.at, bench = k === 'bench', q, X, Y, z = 1, art = '';
+      var a = m.at, bench = k === 'bench', q, X, Y, z = 1, art = '', before = s;
       try {
         if (a === 'cL' || a === 'tallR') {
           q = a === 'cL' ? { x: 200, y: 492 } : { x: 1090, y: 470 };
@@ -2875,8 +2875,12 @@
         else if (a === 'ladder') { q = { x: 0, y: 0 }; X = x0 + w / 2 - 300; Y = 30; art = PROPS[p](t, q); }
         else if (a === 'lane') return;
         else { q = p === 'sparks' ? { x: x0 + w / 2, y: 440 } : { x: 0, y: 0 }; X = q.x; Y = q.y; art = PROPS[p](t, q); }
+        // The owner's own move and size come last, about the prop's own middle; held says where each ended up.
+        var mv = moves[p] || [0, 0, 1], sl = CM_SLOTS[a] || [q.x - 60, q.y - 150, 120, 150], hx = X + (sl[0] + sl[2] / 2 - q.x) * z, hy = Y + (sl[1] + sl[3] / 2 - q.y) * z;
+        held.push({ prop: p, x: hx + mv[0] - x0, y: hy + mv[1], w: Math.min(w, sl[2] * z * mv[2]), h: sl[3] * z * mv[2] });
         if (z !== 1 || X !== q.x || Y !== q.y) art = '<g transform="translate(' + X + ' ' + Y + ') scale(' + z + ') translate(' + -q.x + ' ' + -q.y + ')">' + art + '</g>';
         s += (z > 1.2 ? '<ellipse cx="' + X + '" cy="' + (Y + 3) + '" rx="95" ry="11" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' : '') + art;
+        if (moves[p]) s = before + '<g transform="translate(' + f1(hx + mv[0]) + ' ' + f1(hy + mv[1]) + ') scale(' + mv[2] + ') translate(' + f1(-hx) + ' ' + f1(-hy) + ')">' + s.slice(before.length) + '</g>';
       } catch (e) { /* a prop that needs the whole room is left out here */ }
     });
     return s;

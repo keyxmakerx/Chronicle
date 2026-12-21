@@ -1429,6 +1429,7 @@
     '.shr-grain{position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;opacity:.32;z-index:1}',
     '.shr-grain svg{display:block}',
     '.shr.fxlight .shr-grain{display:none}',
+    '.shr.arr.long .shr-scene{min-height:0;background-image:none}',
     '.shr.arr .piece{cursor:grab}',
     // Finger-sized on touch screens; the room's own controls are smaller for a mouse.
     '@media (pointer:coarse){.shr-out,.shr-cart,.shr-x,.shr-ib{width:44px;height:44px}}',
@@ -1738,15 +1739,16 @@
       function paperReady() { return !!window.ShopRoomPaper && !window.ShopRoomPaper.building; }
       function paperOn() { return S.look === 'paper' && paperReady(); }
       function counterOn() { return (S.look === 'counter' || (S.look === 'paper' && !paperReady())) && !!window.ShopRoomCounter; }
-      // The counter look is one long room (shop_room_long.js) where that file is loaded; Arrange still dresses the counter itself.
-      function longOn() { return counterOn() && !!window.ShopRoomLong && S.mode !== 'arr'; }
+      // The counter look is one long room (shop_room_long.js) where that file is loaded. Arranging it needs its own builder; without that, Arrange dresses the counter itself.
+      function longOn() { return counterOn() && !!window.ShopRoomLong && (S.mode !== 'arr' || !!window.ShopRoomBays); }
+      function baysOn() { return canArrange && longOn() && S.mode === 'arr'; }
       function counterRoom() { return longOn() ? window.ShopRoomLong : window.ShopRoomCounter; }
       // The builder is for the owner, in Arrange, and only while the counter is the look.
       function cbOn() { return canArrange && counterOn() && !!window.ShopRoomBuilder; }
       function counterModel() {
         return { its: S.its, basket: basket, icons: ICONS, image: ds.shopImage, name: S.name, roomType: S.roomType, time: (S.efx || moodEfx(S.mood)).time, lines: S.lines.length > 0,
           today: today && today.today && today.today.length ? { line: dawnLine(today), said: TODAY_SAID } : null,
-          counter: S.counter, bays: S.bays, edit: S.mode === 'arr' && cbPlace, dress: S.mode === 'arr' && cbOn(), campaignId: campaignId };
+          counter: S.counter, bays: S.bays, arr: baysOn(), cur: baysOn() ? window.ShopRoomBays.picked() : 0, edit: S.mode === 'arr' && cbPlace, dress: S.mode === 'arr' && cbOn(), campaignId: campaignId };
       }
       // The counter scene puts goods on the pile through the same rules as the wares list's Add.
       function addable(id) {
@@ -1777,6 +1779,9 @@
         roll: function (action, id, b) { openRoll(action, id, b); },
         openList: function () { setOpen(true); },
         talk: function (el, said) { talk(el, said); },
+        // Arranging the long room: a bay was pressed, or one of its things dragged or nudged.
+        pickBay: function (id) { if (baysOn()) { window.ShopRoomBays.pick(id); draw(); } },
+        moveProp: function (id, p, v) { if (baysOn()) window.ShopRoomBays.move(id, p, v); },
         // Place by hand: which props found a spot, and a press on the opening.
         placed: function (m) { if (window.ShopRoomBuilder) window.ShopRoomBuilder.placed(m); },
         // Moving the shelves and props by hand: a piece was picked, or moved to [dx, dy, size].
@@ -1793,15 +1798,48 @@
          redraw after a short pause, because each redraw relights the room. */
       var cbPlace = false, cbT = 0;
       var cbApi = {
-        theme: function () { var C = window.ShopRoomCounter; return C.normalise(S.counter || C.starterFor(S.roomType)); },
+        theme: function () {
+          var C = window.ShopRoomCounter, t = C.normalise(S.counter || C.starterFor(S.roomType));
+          // Once the owner has bays, what stands in them is what the room holds.
+          if (baysOn() && S.bays) t.props = baysProps(S.bays);
+          return t;
+        },
         custom: function () { return !!S.counter; },
-        set: function (t, soft) { S.counter = t; save(); clearTimeout(cbT); if (soft) cbT = setTimeout(draw, 140); else draw(); },
-        reset: function () { S.counter = null; save(); draw(); },
+        set: function (t, soft) { if (baysOn() && S.bays) moveProps(t); S.counter = t; save(); if (baysOn() && !soft) window.ShopRoomBays.refresh(); clearTimeout(cbT); if (soft) cbT = setTimeout(draw, 140); else draw(); },
+        reset: function () { if (baysOn() && S.bays) moveProps(window.ShopRoomCounter.starterFor(S.roomType)); S.counter = null; save(); draw(); if (baysOn()) window.ShopRoomBays.refresh(); },
+        // The long room has its own builder for what stands where, so this one keeps to the look they share.
+        shared: function () { return baysOn(); },
         place: function (v) { if (v === undefined) return cbPlace; cbPlace = !!v; draw(); return cbPlace; },
         campaign: function () { return { url: campaignUrl, csrf: ds.csrfToken }; },
         // A small picture of the room dressed as t (cropped to [x, y, w, h]), and the room pulled into its layers.
-        thumb: function (t, crop, cb, alive) { var C = window.ShopRoomCounter; if (C.thumb && counterOn() && dlg.open) C.thumb(cel, t, crop, cb, alive); else cb(''); },
+        thumb: function (t, crop, cb, alive, part) {
+          var C = window.ShopRoomCounter;
+          if (baysOn()) { window.ShopRoomLong.thumb({ kind: { wall: 'wall', window: 'window', shelves: 'shelves' }[part] || 'keeper', theme: Object.assign({}, t, { props: [] }), goods: [], seed: 5 }, ICONS, ds.shopImage || '', null, cb, alive); return; }
+          if (C.thumb && counterOn() && dlg.open) C.thumb(cel, t, crop, cb, alive); else cb(''); },
         layers: function (on) { var C = window.ShopRoomCounter; return !!(C.layers && counterOn() && dlg.open && C.layers(cel, on)); }
+      };
+      function baysProps(b) { var a = []; b.list.forEach(function (x) { (x.props || []).forEach(function (p) { if (a.indexOf(p) < 0 && a.length < 24) a.push(p); }); }); return a; }
+      // A new look for the whole room brings its own props: ones the bays lack find a bay, ones it left behind go.
+      function moveProps(t) {
+        var had = baysProps(S.bays), want = t.props || [], gone = had.filter(function (p) { return want.indexOf(p) < 0; });
+        S.bays.list.forEach(function (b) { if (b.props) b.props = b.props.filter(function (p) { return gone.indexOf(p) < 0; }); });
+        window.ShopRoomLong.placeProps(S.bays.list, want.filter(function (p) { return had.indexOf(p) < 0; }));
+        S.bays = longBays(S.bays);
+      }
+      /* The long room's builder (shop_room_bays.js, owner only) reads and
+         writes the bays through this, and like the look above a change waits
+         for Save room. A saved counter theme keeps the same props as the
+         bays, for a page that still shows the single counter. */
+      var bayApi = {
+        bays: function () { var L = window.ShopRoomLong; return L.normalise(S.bays || L.usual(cbApi.theme(), S.its)); },
+        custom: function () { return !!S.bays; },
+        set: function (b, soft) {
+          S.bays = b; if (b && S.counter) S.counter.props = baysProps(b);
+          save(); clearTimeout(cbT); if (soft) cbT = setTimeout(draw, 140); else draw();
+        },
+        theme: function () { return cbApi.theme(); },
+        its: function () { return S.its; }, icons: function () { return ICONS; }, image: function () { return ds.shopImage || ''; },
+        show: function (id) { draw(); window.ShopRoomLong.toBay(cel, id); }
       };
       // The scene keeps the drawing's shape and grows to the biggest size the
       // window leaves it, so the portrait and paper stay on their spots.
@@ -2140,7 +2178,7 @@
       }
 
       // ---- Arrange: drag furniture, drag the portrait, unpin, change an item's look ----
-      var drag = null, kd = null, picking = null, adding = null, addTab = 'm', bin = null, secOpen = { mood: true, add: true, cr: true };
+      var drag = null, kd = null, picking = null, adding = null, addTab = 'm', bin = null, secOpen = { mood: true, add: true, bays: true, cr: !window.ShopRoomBays };
       function svgPt(e) { var m = svg.getScreenCTM().inverse(), q = svg.createSVGPoint(); q.x = e.clientX; q.y = e.clientY; q = q.matrixTransform(m); return [q.x, q.y]; }
       function toFloor(q) { var a = q[0] / 32, b = q[1] / 16; return [(a + b) / 2, (b - a) / 2]; }
       function byId(id) { for (var i = 0; i < S.pieces.length; i++) if (S.pieces[i].id === id) return S.pieces[i]; return null; }
@@ -2523,7 +2561,7 @@
         var looks = (window.ShopRoomCounter ? [['counter', 'Counter']] : []).concat(window.ShopRoomPaper ? [paperReady() ? ['paper', 'Paper'] : ['paper', 'Paper', 'Under construction']] : []);
         var room1 = (looks.length > 1 ? '<div class="shr-field"><span>Look</span>' + seg('look', looks) + '</div>' : '') +
           (window.ShopRoomPaper && !paperReady() ? '<p class="shr-note">Paper is under construction while it is redesigned, so it can’t be picked for now.' + (S.look === 'paper' && counterOn() ? ' This shop was set to Paper, so it opens at the counter until Paper is back. Pick Counter to change that for good.' : '') + '</p>' : '') +
-          (counterOn() ? '<p class="shr-note">At the counter, the shop lays itself out from its goods. The Counter room section builds the room, and the shop type picks the shop floor’s working piece.</p>' : '') +
+          (counterOn() ? '<p class="shr-note">At the counter, the shop lays itself out from its goods. ' + (baysOn() ? 'Bays decides what stands where, and Look of the whole room its walls, colours and light.' : 'The Counter room section builds the room, and the shop type picks the shop floor’s working piece.') + '</p>' : '') +
           '<label class="shr-field"><span>Shop type</span><select data-sel="roomType">' + ROOM_TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === S.roomType ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
           (paperOn() ? '<label class="shr-field"><span>Setting</span><select data-sel="setting">' + room.SETTINGS.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === S.setting ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
           '<div class="shr-field"><span>Room size</span>' + seg('size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]) + '</div>' +
@@ -2550,7 +2588,8 @@
         var fineSum = S.efx ? 'Changed by you' : 'As the mood sets it';
         panel.innerHTML = '<div class="shr-ph"><h3>Arrange this room</h3><button type="button" class="shr-x" data-leave="1" aria-label="Close">✕</button></div><div class="shr-pb">' +
           sec('room', 'fa-house', 'Room', typeName + ' · ' + (S.look === 'paper' ? (paperOn() ? 'Paper' : 'Paper, under construction') : 'Counter'), room1) +
-          (cbOn() ? sec('cr', 'fa-store', 'Counter room', cbApi.theme().name, '<div data-cb></div>') : '') +
+          (baysOn() ? sec('bays', 'fa-table-columns', 'Bays', '', '<div data-bays></div>') : '') +
+          (cbOn() ? sec('cr', 'fa-store', baysOn() ? 'Look of the whole room' : 'Counter room', cbApi.theme().name, '<div data-cb></div>') : '') +
           // Moods, furniture, atmosphere and the generator shape the room the
           // paper look stands up; the counter is dressed in Counter room.
           (paperOn() ? sec('mood', 'fa-masks-theater', 'Mood', M.name, mood1) +
@@ -2565,6 +2604,8 @@
         panel.querySelector('[data-lines]').value = S.lines.join('\n');
         var ml = panel.querySelector('[data-moment-lines]'); if (ml) ml.value = (S.moments[momTab] || []).join('\n');
         var cb = cbOn() && panel.querySelector('[data-cb]'); if (cb) window.ShopRoomBuilder.mount(cb, cbApi);
+        // On a phone the panel takes the lower half, so the room above it can be seen and pressed.
+        var bb = baysOn() && panel.querySelector('[data-bays]'); panel.classList.toggle('cbp', !!bb); if (bb) window.ShopRoomBays.mount(bb, bayApi);
         if (noteEdit && secrets) { var sct = secrets[noteEdit] || {}, nn = panel.querySelector('[data-rnote-note]'), nx = panel.querySelector('[data-rnote-extra]'); if (nn) nn.value = sct.note || ''; if (nx) nx.value = sct.extra || ''; }
         var nm = panel.querySelector('[data-rnmsg]'); if (nm) nm.textContent = noteMsg;
       }
@@ -2647,7 +2688,7 @@
         else if (t.dataset.lines) { S.lines = t.value.split('\n').map(function (s) { return s.trim().slice(0, 200); }).filter(Boolean).slice(0, 10); save(); }
       }
       function setMode() {
-        root.classList.toggle('arr', S.mode === 'arr'); if (S.mode === 'arr') tilt(0, 0); else { cbPlace = false; if (window.ShopRoomCounter && window.ShopRoomCounter.layers) window.ShopRoomCounter.layers(cel, false); }
+        root.classList.toggle('arr', S.mode === 'arr'); if (window.ShopRoomBays) window.ShopRoomBays.forget(); if (S.mode === 'arr') tilt(0, 0); else { cbPlace = false; if (window.ShopRoomCounter && window.ShopRoomCounter.layers) window.ShopRoomCounter.layers(cel, false); }
         root.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.mode === S.mode); });
         if (canArrange && !panel) { panel = document.createElement('aside'); panel.className = 'shr-panel'; panel.setAttribute('aria-label', 'Arrange this room'); scene.appendChild(panel); panel.addEventListener('animationend', function () { panel.classList.remove('nag'); }); panel.addEventListener('pointerdown', onPanelDown); }
         if (panel) {

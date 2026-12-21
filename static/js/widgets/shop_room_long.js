@@ -56,6 +56,7 @@
       var o = { id: id, kind: b.kind }, once = function (list, ok, max) { return (Array.isArray(list) ? list : []).filter(function (v, i, a) { return ok(v) && a.indexOf(v) === i; }).slice(0, max); };
       var props = once(b.props, function (p) { return O.props.indexOf(p) >= 0; }, MAX_PROPS), life = once(b.life, function (l) { return has(LIFE, l); }, 7), own = {};
       if (props.length) o.props = props;
+      var mv = movesOf(b.moves, props); if (mv) o.moves = mv;
       if (life.length) o.life = life;
       if (b.view && has(PLACES, b.view)) o.view = b.view;
       Object.keys(b.own || {}).forEach(function (k) {
@@ -70,6 +71,16 @@
     if (!keeper) out.list.splice(Math.min(1, out.list.length), 0, { id: ++n, kind: 'keeper' });
     if (!out.list.some(function (b) { return b.kind === 'door'; })) out.list.unshift({ id: ++n, kind: 'door' });
     return out;
+  }
+  // Where the owner moved a bay's props, [right, down, size], clamped as the server does.
+  function movesOf(m, props) {
+    var L = counter().options.move, out = {}, n = 0;
+    Object.keys(m && typeof m === 'object' ? m : {}).forEach(function (k) {
+      var v = m[k]; if (props.indexOf(k) < 0 || !Array.isArray(v) || v.length !== 3 || !v.every(function (q) { return isFinite(q); })) return;
+      v = [Math.round(Math.max(-L.x, Math.min(L.x, v[0]))) + 0, Math.round(Math.max(-L.y, Math.min(L.y, v[1]))) + 0, Math.round(Math.max(L.min, Math.min(L.max, v[2])) * 100) / 100];
+      if (v[0] || v[1] || v[2] !== 1) { out[k] = v; n++; }
+    });
+    return n ? out : null;
   }
   // The bay a prop of the counter room moves to: benches take what stands on a counter, the keeper what hangs over it.
   var PROP_BAY = { cL: 'bench', tallR: 'bench', piece: 'bench', ladder: 'shelves', wallR: 'window', ceil: 'keeper', air: 'keeper', lane: 'window' };
@@ -171,6 +182,19 @@
       });
     });
   }
+  /* A small picture of one bay, for the builder's choices: spec as drawBay
+     takes it, crop the name of the prop to frame, or null for the bay's usual framing. */
+  var SMALL = {}, FRAME = { keeper: [60, 620], door: [40, 470], cabinet: [40, 470], barrels: [250, 310], bench: [220, 420] };
+  function thumb(spec, icons, image, crop, cb, alive) {
+    var key = JSON.stringify([spec, crop, image]); if (SMALL[key]) { cb(SMALL[key]); return; }
+    queue({ near: function () { return 1e6; }, alive: alive || function () { return true; }, run: function (done) {
+      var v = counter().drawBay(spec, icons, image), f = FRAME[spec.kind] || [40, 430], h = f[1], w = h * 12 / 7, urls = [image, ((spec.theme.theme.picture || {}).url)].filter(Boolean);
+      if (w > v.w) { w = v.w; h = w * 7 / 12; f = [f[0] + (f[1] - h) / 2, h]; }
+      var pr = crop && v.props.filter(function (p) { return p.prop === crop; })[0], ph = pr && Math.max(pr.h, pr.w * 7 / 12) * 1.15;
+      var box = pr ? [v.x + pr.x - ph * 6 / 7, pr.y - ph / 2, ph * 12 / 7, ph] : [v.x + (v.w - w) / 2, f[0], w, h];
+      withPictures(v.svg, urls, function (s) { raster(s, box, 288, 168, function (cv) { var u = ''; try { u = cv ? cv.toDataURL('image/webp', .82) : ''; } catch (e) { u = ''; } if (u) SMALL[key] = u; cb(u); done(); }); });
+    } });
+  }
   // One picture at a time, the nearest first, giving the page a breath between.
   var jobs = [], busy = false;
   function queue(j) { jobs.push(j); if (!busy) next(); }
@@ -194,6 +218,10 @@
     '.srl-glow{position:absolute;border-radius:50%;pointer-events:none;mix-blend-mode:screen;transform:translate(-50%,-50%)}',
     '.srl-hot{position:absolute;padding:0;border:0;background:none;border-radius:10px;transform:translate(-50%,-100%);cursor:pointer;min-width:44px;min-height:44px}',
     '.srl-hot:hover,.srl-hot.sel{background:radial-gradient(closest-side,rgb(255 220 140/.42),transparent)}.srl-hot:focus-visible{outline:2px solid #ffd28a;outline-offset:-2px}.srl-hot:disabled{cursor:default;background:none}',
+    '.srl-pick{position:absolute;inset:0;border:3px solid transparent;background:none;cursor:pointer;padding:0}.srl-pick:hover{border-color:rgb(255 255 255/.4)}.srl-pick.cur{border-color:#ffd28a}.srl-pick:focus-visible{outline:2px solid #fff;outline-offset:-6px}',
+    '.srl-prop{position:absolute;transform:translate(-50%,-50%);min-width:44px;min-height:44px;border:1.5px dashed rgb(255 220 150/.75);border-radius:8px;background:none;cursor:move;touch-action:none;padding:0}.srl-prop:hover,.srl-prop:focus-visible{background:rgb(255 220 150/.12);outline:none;border-style:solid}',
+    // The panel covers the right of the window while arranging, or its lower half on a phone, so the room keeps to the rest.
+    '.shr.arr .srl{right:min(340px,100%)}@media (max-width:640px){.shr.arr .srl{right:0;bottom:56%}}',
     '.srl-out{position:absolute;z-index:4;transform:translate(-50%,-100%);padding:0;border:0;background:none;cursor:grab;touch-action:none}.srl-out svg,.srl-pile svg,.srl-good svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}.srl-out.drag{cursor:grabbing;transition:none}',
     '.srl-out.down{animation:srl-down var(--dur-move,320ms) var(--ease-out,ease-out)}@keyframes srl-down{from{transform:translate(-50%,-140%);opacity:0}}',
     '.srl-pile{position:absolute;pointer-events:none;transform:translate(-50%,-100%)}',
@@ -233,7 +261,7 @@
     function bay(id) { return B.list.filter(function (b) { return b.id === id; })[0]; }
     function keeperBay() { return B.list.filter(function (b) { return b.kind === 'keeper'; })[0]; }
     function setModel(m) {
-      M = { its: m.its || [], basket: m.basket || {}, icons: m.icons || window.ShopRoomIcons || {}, image: m.image || '', name: m.name || 'Shop', roomType: m.roomType || 'general', today: m.today && m.today.line ? m.today : null, lines: !!m.lines, campaignId: m.campaignId ? String(m.campaignId) : '' };
+      M = { its: m.its || [], basket: m.basket || {}, icons: m.icons || window.ShopRoomIcons || {}, image: m.image || '', name: m.name || 'Shop', roomType: m.roomType || 'general', today: m.today && m.today.line ? m.today : null, lines: !!m.lines, campaignId: m.campaignId ? String(m.campaignId) : '', arr: !!m.arr, cur: m.cur || 0 };
       T = C.normalise(m.counter || C.starterFor(M.roomType));
       B = normalise(m.bays) || usual(T, M.its); ST = stock(B.list, M.its);
       if (held && !good(held)) held = null;
@@ -246,12 +274,12 @@
     function view() { var r = host.getBoundingClientRect(), s = phone() ? room.getBoundingClientRect() : walkEl.firstChild.getBoundingClientRect(); return { at: Math.max(0, (Math.max(r.left, 0) - s.left)), w: Math.min(r.width, window.innerWidth) }; }
     function draw() {
       if (dead) return;
-      k = host.clientHeight / H; if (!k) return;
+      k = walkEl.clientHeight / H; if (!k) return;
       var keep = {}, at = 0, dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), base = seedOf(M.name);
       order = B.list.map(function (b, i) {
         var th = themeOf(b, T), w = C.bayWidth(b.kind, th), el = made[b.id];
         var goods = ST[b.id].map(function (it) { var n = left(it); return { id: it.id, n: it.n, price: it.price, ic: it.ic, c: it.c, qty: it.qty, out: !!it.out, today: !!it.today, left: n === null || n > 1 ? null : n }; });
-        var spec = { kind: b.kind, theme: th, goods: goods, props: b.props || [], floor: B.floor, at: at, seed: base + b.id * 7 };
+        var spec = { kind: b.kind, theme: th, goods: goods, props: b.props || [], moves: b.moves || {}, floor: B.floor, at: at, seed: base + b.id * 7 };
         if (!el) { el = document.createElement('div'); el.className = 'srl-bay'; el.setAttribute('data-bay', b.id); el.innerHTML = '<canvas class="srl-pic"></canvas><div class="srl-spots"></div>'; }
         if (room.children[i] !== el) room.insertBefore(el, room.children[i] || null);
         el.style.width = Math.round(w * k) + 'px'; el._at = at; el._w = w; el._b = b;
@@ -262,7 +290,7 @@
       Object.keys(made).forEach(function (id) { if (!keep[id]) made[id].remove(); });
       made = keep; if (total !== at) { total = at; if (hooks.sized) hooks.sized(); } posts();
       if (!placed && walkEl.clientWidth) { placed = true; if (!phone()) toBay(keeperBay().id, true, .62); }
-      if (live) live.room(B, M);
+      if (live) live.room(B);
       ask(); spotsAll(); walkable();
     }
     // Asks for the pictures of the bays in reach; ones far behind give theirs back, so a very long room stays light.
@@ -309,7 +337,14 @@
     // ---- What can be pressed ----
     function spotsAll() { order.forEach(function (el) { if (el._v) { spots(el); if (live) live.dress(el, k); } }); }
     function spots(el) {
-      var b = el._b, v = el._v, box = el.querySelector('.srl-spots'), had = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : '', h = '';
+      var b = el._b, v = el._v, box = el.querySelector('.srl-spots'), had = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') || document.activeElement.getAttribute('data-prop') : '', h = '';
+      // While the owner arranges, a press picks a bay, and the picked one's things can be dragged about.
+      if (M.arr) {
+        h = '<button type="button" class="srl-pick' + (M.cur === b.id ? ' cur' : '') + '" data-pick="' + b.id + '" aria-pressed="' + (M.cur === b.id) + '" aria-label="Change this bay: ' + KINDS[b.kind].toLowerCase() + '"></button>';
+        if (M.cur === b.id) v.props.forEach(function (p) { h += '<button type="button" class="srl-prop" data-prop="' + esc(p.prop) + '" aria-label="Move the ' + esc(p.prop.replace(/-/g, ' ')) + '. Drag it, or use the arrow keys" style="left:' + p.x * k + 'px;top:' + p.y * k + 'px;width:' + p.w * k + 'px;height:' + p.h * k + 'px"></button>'; });
+        box.innerHTML = h; if (had) { var hf = box.querySelector('[data-prop="' + had + '"]'); if (hf) hf.focus({ preventScroll: true }); }
+        return;
+      }
       function hot(key, x, y, w, hh, label, off) { h += '<button type="button" class="srl-hot' + (looking && key === 'ware:' + looking ? ' sel' : '') + '" data-k="' + esc(key) + '" style="left:' + x * k + 'px;top:' + y * k + 'px;width:' + w * k + 'px;height:' + hh * k + 'px" aria-label="' + esc(label) + '"' + (off ? ' disabled' : '') + '></button>'; }
       if (b.kind === 'keeper' || b.kind === 'window') { var r = (b.kind === 'keeper' ? 420 : 240) * k; h += '<span class="srl-glow" style="left:' + v.light[0] * k + 'px;top:' + v.light[1] * k + 'px;width:' + r + 'px;height:' + r + 'px;background:radial-gradient(closest-side,' + v.light[2] + '55,transparent)"></span>'; }
       if (b.kind === 'door') hot('door', 136, 476, 200, 370, 'The door. Leave the shop');
@@ -330,8 +365,10 @@
       return [it.k || '', it.out ? 'Sold out' : n === null ? 'Plenty in stock' : n + ' left', inb ? inb + ' on your pile' : '', it.today ? 'Only today' : ''].filter(Boolean).join(' · ');
     }
     function btn(act, label, main) { return '<button type="button" class="src-btn' + (main ? ' primary' : '') + '" data-act="' + act + '">' + label + '</button>'; }
+    function movedOf(p) { var b = bay(M.cur); return ((b && b.moves && b.moves[p]) || [0, 0, 1]).slice(); }
     // The bar at the bottom (a phone's card): the good on the counter, else the one last named, else what to do.
     function say() {
+      if (M.arr) { hintEl.hidden = true; return; }
       var it = good(held || looking), P = phone(), acts = '', why = '';
       if (it) {
         why = hooks.canAdd(it.id) ? '' : (hooks.why && hooks.why(it.id)) || '';
@@ -392,6 +429,8 @@
     function onClick(e) {
       if (dragged) { dragged = false; e.preventDefault(); return; }
       var t = e.target, q = function (s) { var f = t.closest && t.closest(s); return f && stage.contains(f) ? f : null; }, b;
+      if ((b = q('[data-pick]'))) { if (hooks.pickBay) hooks.pickBay(+b.getAttribute('data-pick')); return; }
+      if (q('[data-prop]')) return;
       if ((b = q('[data-act]'))) act(b);
       else if ((b = q('[data-walk]'))) step(+b.getAttribute('data-walk'));
       else if ((b = q('.srl-x'))) closeCase(true);
@@ -417,6 +456,9 @@
     function onKey(e) {
       if (paused || !host.isConnected || !host.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
       var t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.closest && t.closest('.shr-menu')))) return;
+      var pr = t && t.getAttribute && t.getAttribute('data-prop'), dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (pr && dir) { e.preventDefault(); var m = movedOf(pr), by = e.shiftKey ? 40 : 10; if (hooks.moveProp) hooks.moveProp(M.cur, pr, [m[0] + dir[0] * by, m[1] + dir[1] * by, m[2]]); return; }
+      if (M.arr && t && t.closest && t.closest('.shr-panel')) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); }
     }
     // A mouse drags the room along; dragging the good on the counter carries it to the basket. Fingers scroll natively.
@@ -425,7 +467,9 @@
       if (e.button > 0) return;
       dragged = false;
       var h = e.target.closest && e.target.closest('.srl-out');
-      if (h) { drag = { good: h, x: e.clientX, y: e.clientY, to: hooks.basketEl && hooks.basketEl() }; e.preventDefault(); }
+      var pr = e.target.closest && e.target.closest('[data-prop]');
+      if (pr) { drag = { prop: pr, x: e.clientX, y: e.clientY }; e.preventDefault(); pr.focus({ preventScroll: true }); }
+      else if (h) { drag = { good: h, x: e.clientX, y: e.clientY, to: hooks.basketEl && hooks.basketEl() }; e.preventDefault(); }
       else if (e.pointerType === 'mouse' && !phone() && walkEl.contains(e.target)) drag = { x: e.clientX, at: walkEl.scrollLeft };
       if (drag) { document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp); document.addEventListener('pointercancel', onUp); }
     }
@@ -433,9 +477,10 @@
     function onMove(e) {
       if (!drag) return;
       var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!dragged && Math.abs(dx) + (drag.good ? Math.abs(dy) : 0) < 6) return;
+      if (!dragged && Math.abs(dx) + (drag.good || drag.prop ? Math.abs(dy) : 0) < 6) return;
       dragged = true;
-      if (drag.good) { drag.good.classList.add('drag'); drag.good.style.transform = 'translate(calc(-50% + ' + dx + 'px),calc(-100% + ' + dy + 'px))'; if (drag.to) drag.to.classList.toggle('src-hot', over(e)); }
+      if (drag.prop) drag.prop.style.transform = 'translate(calc(-50% + ' + dx + 'px),calc(-50% + ' + dy + 'px))';
+      else if (drag.good) { drag.good.classList.add('drag'); drag.good.style.transform = 'translate(calc(-50% + ' + dx + 'px),calc(-100% + ' + dy + 'px))'; if (drag.to) drag.to.classList.toggle('src-hot', over(e)); }
       else { walkEl.classList.add('drag'); walkEl.scrollLeft = drag.at - dx; }
     }
     function onUp(e) {
@@ -443,6 +488,8 @@
       document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
       walkEl.classList.remove('drag'); if (!d) return;
       if (d.to) d.to.classList.remove('src-hot');
+      if (d.prop && dragged && e.type === 'pointerup' && hooks.moveProp) { var pn = d.prop.getAttribute('data-prop'), mv = movedOf(pn); hooks.moveProp(M.cur, pn, [mv[0] + (e.clientX - d.x) / k, mv[1] + (e.clientY - d.y) / k, mv[2]]); }
+      else if (d.prop) d.prop.style.transform = '';
       if (hit && take(held)) return;
       if (d.good) { d.good.classList.remove('drag'); d.good.style.transform = ''; }
       // The click a drag ends with is swallowed; a browser that sends none must not swallow the next.
@@ -451,7 +498,7 @@
     stage.addEventListener('click', onClick); stage.addEventListener('pointerdown', onDown); walkEl.addEventListener('scroll', onScroll, { passive: true }); stage.addEventListener('wheel', onWheel, { passive: false });
     document.addEventListener('keydown', onKey);
     var outer = host.closest && host.closest('.shr-stage'); if (outer) outer.addEventListener('scroll', onScroll, { passive: true });
-    var sizeT = 0, ro = window.ResizeObserver ? new ResizeObserver(function () { clearTimeout(sizeT); sizeT = setTimeout(function () { if (Math.abs(host.clientHeight / H - k) > .001) resized(); else onScroll(); }, 120); }) : null;
+    var sizeT = 0, ro = window.ResizeObserver ? new ResizeObserver(function () { clearTimeout(sizeT); sizeT = setTimeout(function () { if (Math.abs(walkEl.clientHeight / H - k) > .001) resized(); else onScroll(); }, 120); }) : null;
     // A new size keeps the same part of the room in the middle.
     function resized() { if (dead) return; var mid = k ? (walkEl.scrollLeft + walkEl.clientWidth / 2) / k : 0, on = !phone() && placed; draw(); if (on) walkEl.scrollLeft = mid * k - walkEl.clientWidth / 2; }
 
@@ -490,13 +537,14 @@
   }
   function call(host, fn, a) { var c = host && host._long; return c ? c[fn](a) : false; }
   window.ShopRoomLong = {
-    render: render, normalise: normalise, usual: usual, stock: stock, themeOf: themeOf, placeProps: placeProps, drawPicture: drawPicture, queue: queue,
+    render: render, normalise: normalise, usual: usual, stock: stock, themeOf: themeOf, placeProps: placeProps, thumb: thumb, wants: wants,
     options: { kinds: KINDS, floors: FLOORS, airs: AIRS, life: LIFE, places: PLACES, weathers: WEATHERS, hours: HOURS, own: OWN, maxBays: MAX_BAYS, maxProps: MAX_PROPS, cap: CAP },
     sync: function (host, model) { call(host, 'update', model); },
     escape: function (host) { return !!call(host, 'escape'); },
     pause: function (host, on) { call(host, 'pause', on); },
     bought: function (host, n) { call(host, 'bought', n); },
     refit: function (host) { call(host, 'refit'); }, act: function (host, b) { call(host, 'act', b); }, turn: function (host) { call(host, 'turn'); },
+    toBay: function (host, id) { call(host, 'toBay', id); },
     shape: function (host) { return call(host, 'shape') || null; },
     destroy: function (host) { if (host && host._long) { host._long.destroy(); delete host._long; } }
   };

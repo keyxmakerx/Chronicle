@@ -2,6 +2,7 @@ package armory
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -87,6 +88,9 @@ func (b *ShopRoomBay) validate() error {
 	}
 	var err error
 	if b.Props, err = onceEach(b.Props, shopRoomCounterProps, maxShopRoomBayProps, "bay prop"); err != nil {
+		return err
+	}
+	if b.Moves, err = normalizeShopRoomMoves(b.Moves, maxShopRoomBayProps, func(k string) bool { return slices.Contains(b.Props, k) }); err != nil {
 		return err
 	}
 	if b.Life, err = onceEach(b.Life, shopRoomLife, len(shopRoomLife), "creature"); err != nil {

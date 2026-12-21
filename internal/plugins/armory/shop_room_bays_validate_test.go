@@ -18,7 +18,7 @@ func bays(list string) string {
 const doorAndKeeper = `{"id":1,"kind":"door"},{"id":2,"kind":"keeper"}`
 
 func TestNormalizeShopRoomLayout_Bays(t *testing.T) {
-	out, err := NormalizeShopRoomLayout(bayRoom(bays(doorAndKeeper + `,{"id":3,"kind":"window","view":"far","life":["tent","tent"],"props":["herbs","jars","herbs"],"own":{"wall":"stone","wood":"#AABBCC"},"html":"<b>"}`)))
+	out, err := NormalizeShopRoomLayout(bayRoom(bays(doorAndKeeper + `,{"id":3,"kind":"window","view":"far","life":["tent","tent"],"props":["herbs","jars","herbs"],"moves":{"herbs":[9999,-2.5,9],"jars":[0,0,1],"anvil":[5,5,1]},"own":{"wall":"stone","wood":"#AABBCC"},"html":"<b>"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,6 +29,9 @@ func TestNormalizeShopRoomLayout_Bays(t *testing.T) {
 	b := l.Bays.List[2]
 	if len(b.Life) != 1 || len(b.Props) != 2 || b.Own["wood"] != "#aabbcc" || b.View != "far" {
 		t.Errorf("bay not canonical: %+v", b)
+	}
+	if m := b.Moves; len(m) != 1 || m["herbs"][0] != 600 || m["herbs"][1] != -2 || m["herbs"][2] != 2 {
+		t.Errorf("moves not canonical: %v", m)
 	}
 	if strings.Contains(string(out), "html") {
 		t.Error("an unknown field was stored")
@@ -70,6 +73,7 @@ func TestNormalizeShopRoomLayout_BaysRejects(t *testing.T) {
 		"kind":              bays(doorAndKeeper + `,{"id":3,"kind":"pit"}`),
 		"view":              bays(doorAndKeeper + `,{"id":3,"kind":"wall","view":"<x>"}`),
 		"prop":              bays(doorAndKeeper + `,{"id":3,"kind":"wall","props":["bomb"]}`),
+		"move":              bays(doorAndKeeper + `,{"id":3,"kind":"wall","props":["herbs"],"moves":{"herbs":[1]}}`),
 		"life":              bays(doorAndKeeper + `,{"id":3,"kind":"wall","life":["cat"]}`),
 		"own key":           bays(doorAndKeeper + `,{"id":3,"kind":"wall","own":{"name":"x"}}`),
 		"own value":         bays(doorAndKeeper + `,{"id":3,"kind":"wall","own":{"wall":"jelly"}}`),
