@@ -22,9 +22,10 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 )
 
-// MaxImportSize is the maximum allowed import file size for JSON-only
-// uploads (10 MB).
-const MaxImportSize = 10 * 1024 * 1024
+// MaxImportSize is the largest campaign JSON an import reads, uploaded on its
+// own or as campaign.json inside a zip (which bounds a zip bomb). Export
+// refuses to write a larger one.
+const MaxImportSize = 100 * 1024 * 1024
 
 // MaxImportZipSize is the maximum allowed size for zip uploads. Zip
 // imports include media bytes, so the cap is larger than the JSON-only
@@ -74,6 +75,10 @@ func (h *ExportHandler) ExportCampaign(c *echo.Context) error {
 		return apperror.NewInternal(fmt.Errorf("marshal export: %w", err))
 	}
 
+	if err := checkImportable(int64(len(jsonData)), len(export.Media)); err != nil {
+		return err
+	}
+
 	includeMedia := c.QueryParam("include_media") == "1"
 	bundler := h.exportSvc.MediaBundlerImpl()
 	safeName := sanitizeFilename(cc.Campaign.Name)
@@ -101,6 +106,10 @@ func (h *ExportHandler) ExportCampaign(c *echo.Context) error {
 			"campaign media is %d MB which exceeds the %d MB bundle cap; export without ?include_media=1 and back up media separately",
 			totalBytes/(1024*1024), maxExportMediaBytes/(1024*1024),
 		))
+	}
+
+	if err := checkImportableZip(int64(len(jsonData)), files); err != nil {
+		return err
 	}
 
 	zipName := fmt.Sprintf("chronicle-%s-%s.zip", safeName, dateStamp)
@@ -173,6 +182,40 @@ func (h *ExportHandler) ExportCampaign(c *echo.Context) error {
 			)
 			continue
 		}
+	}
+	return nil
+}
+
+// checkImportable refuses an export whose JSON import would turn away.
+func checkImportable(jsonBytes int64, mediaRows int) error {
+	switch {
+	case jsonBytes > MaxImportSize:
+		return apperror.NewBadRequest(fmt.Sprintf(
+			"this campaign's export is %d MB of text and records, more than the %d MB an import can read, so it was not made; ask your server admin for a server backup",
+			jsonBytes/(1024*1024), MaxImportSize/(1024*1024)))
+	case mediaRows > maxImportMediaFiles:
+		return apperror.NewBadRequest(fmt.Sprintf(
+			"this campaign has %d media files, more than the %d an import can take, so the export was not made; ask your server admin for a server backup",
+			mediaRows, maxImportMediaFiles))
+	}
+	return nil
+}
+
+// checkImportableZip is checkImportable for the zip: its file count and its
+// upload size. Media barely compresses, so the sum of the parts stands for
+// the zip.
+func checkImportableZip(jsonBytes int64, files []BundledMediaFile) error {
+	total := jsonBytes
+	for _, f := range files {
+		total += f.SizeBytes
+	}
+	if err := checkImportable(jsonBytes, len(files)); err != nil {
+		return err
+	}
+	if total > MaxImportZipSize {
+		return apperror.NewBadRequest(fmt.Sprintf(
+			"this campaign with its media is %d MB, more than the %d MB an import can take; export without ?include_media=1 and back up media separately",
+			total/(1024*1024), MaxImportZipSize/(1024*1024)))
 	}
 	return nil
 }
