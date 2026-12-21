@@ -143,17 +143,8 @@ func (k NoteKind) find(ctx context.Context, campaignID string, a Actor, r Record
 		if r.Name == "" {
 			return t, badRequestf("`night: none` needs the note's `name`")
 		}
-		for i := range own {
-			n := &own[i]
-			if n.EntityID != nil || entries[n.ID] != "" || !sameName(n.Title, r.Name) {
-				continue
-			}
-			if t.hit != nil {
-				return t, badRequestf("you have more than one note called %s that is not a game night entry", quote(r.Name))
-			}
-			t.hit = n
-		}
-		return t, nil
+		// Falls through to matching by title, folder and pick, with the
+		// game night entries left out.
 	default:
 		if !isDate(night) {
 			return t, badRequestf("night: %q is not a date like 2026-12-12, or none", r.Str("night"))
@@ -186,10 +177,12 @@ func (k NoteKind) find(ctx context.Context, campaignID string, a Actor, r Record
 	for i := range own {
 		n := &own[i]
 		samePlace := (page == nil && n.EntityID == nil) || (page != nil && n.EntityID != nil && *n.EntityID == *page)
-		if !samePlace || !sameName(n.Title, r.Name) {
+		if !samePlace || !sameName(n.Title, r.Name) || (night == nightNone && entries[n.ID] != "") {
 			continue
 		}
-		if page == nil && inFolder && !samePath(j.path(n.ParentID), path) {
+		// A create looks past its folder so a game night entry with the title
+		// still takes the text; createTarget checks the folder itself.
+		if page == nil && inFolder && r.Action != ActionCreate && !j.inPath(n, path) {
 			continue
 		}
 		same = append(same, n)
@@ -248,6 +241,11 @@ func (k NoteKind) createTarget(t noteTarget, same []*notes.Note, entries map[str
 			nights = append(nights, n)
 		}
 	}
+	// Naming the entry's own folder tells it from a twin elsewhere.
+	if _, inFolder := folderArg(r, "folder"); inFolder && len(nights) == 1 && t.journal.inPath(nights[0], t.folder) {
+		t.hit, t.night = nights[0], entries[nights[0].ID]
+		return t, nil
+	}
 	switch {
 	case len(nights) == 1 && len(same) == 1:
 		t.hit, t.night = nights[0], entries[nights[0].ID]
@@ -258,7 +256,7 @@ func (k NoteKind) createTarget(t noteTarget, same []*notes.Note, entries map[str
 		return t, badRequestf("you have more than one note called %s there; add `night: %s` for your game night entry, or `night: none` for the other one", quote(r.Name), entries[nights[0].ID])
 	}
 	for _, n := range same {
-		if t.page != nil || samePath(t.journal.path(n.ParentID), t.folder) {
+		if t.page != nil || t.journal.inPath(n, t.folder) {
 			t.hit = n
 			return t, nil
 		}
@@ -342,6 +340,9 @@ func (k NoteKind) sharedPlan(ctx context.Context, campaignID string, r Record, h
 		}
 	}
 	if adds(r) {
+		if err := canAppend(h.note); err != nil {
+			return Plan{Error: planError(err)}
+		}
 		p.Summary = "adds to the end of a note " + who + " (" + h.writer.Kind + ") shared with you; its text so far stays as it is"
 	}
 	return p
@@ -435,8 +436,14 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 			// A twin of the night's entry helps nobody: the text goes in
 			// the entry, which keeps its folder and its place on the night.
 			p.Summary = "goes into your game night entry for " + t.night + " (" + quote(hit.Title) + "), not a second note" + entryChanges(r)
+			if path, ok := folderArg(r, "folder"); ok && !t.journal.inPath(hit, path) {
+				p.Warnings = append(p.Warnings, "`folder` is left out: the entry stays where it is")
+			}
 			switch {
 			case adds(r):
+				if err := canAppend(hit); err != nil {
+					return Plan{Error: planError(err)}
+				}
 				p.Summary += "; adds to the end, its text so far stays as it is"
 			case hasText(hit) && strings.TrimSpace(r.Body) != "":
 				p.Warnings = append(p.Warnings, "That entry already has text; this replaces it. Add `add: end` to keep it and add after it")
@@ -507,6 +514,9 @@ func (k NoteKind) ownUpdatePlan(r Record, t noteTarget) Plan {
 		parts = []string{"changes " + from}
 	}
 	if adds(r) {
+		if err := canAppend(t.hit); err != nil {
+			return Plan{Error: planError(err)}
+		}
 		parts = []string{"adds to the end of it in " + from + "; its text so far stays as it is"}
 	}
 	var warnings []string

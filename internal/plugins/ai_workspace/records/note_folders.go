@@ -75,6 +75,10 @@ func journalPlace(path []string) string {
 type ownJournal struct {
 	notes   []notes.Note
 	folders map[string]*notes.Note
+	// seen is every folder the operator can open, theirs or shared with
+	// them, so a note's path reads as the Journal shows it. Only folders
+	// files into.
+	seen map[string]*notes.Note
 }
 
 func (k NoteKind) journal(ctx context.Context, campaignID string, a Actor) (*ownJournal, error) {
@@ -82,9 +86,12 @@ func (k NoteKind) journal(ctx context.Context, campaignID string, a Actor) (*own
 	if err != nil {
 		return nil, badRequestf("could not read your notes")
 	}
-	j := &ownJournal{folders: map[string]*notes.Note{}}
+	j := &ownJournal{folders: map[string]*notes.Note{}, seen: map[string]*notes.Note{}}
 	for i := range all {
 		n := all[i]
+		if n.IsFolder && n.CampaignID == campaignID {
+			j.seen[n.ID] = &n
+		}
 		if !n.IsOwnedBy(a.UserID, campaignID) {
 			continue
 		}
@@ -104,7 +111,7 @@ func (j *ownJournal) path(parent *string) []string {
 	seen := map[string]bool{}
 	for p := parent; p != nil && !seen[*p]; {
 		seen[*p] = true
-		f, ok := j.folders[*p]
+		f, ok := j.seen[*p]
 		if !ok {
 			break
 		}
@@ -112,6 +119,12 @@ func (j *ownJournal) path(parent *string) []string {
 		p = f.ParentID
 	}
 	return out
+}
+
+// inPath reports whether note n sits in the folder at path, comparing
+// name parts so a folder whose own name holds a "/" matches as it is written.
+func (j *ownJournal) inPath(n *notes.Note, path []string) bool {
+	return samePath(splitPath(strings.Join(j.path(n.ParentID), "/")), path)
 }
 
 // resolve walks path from the top: the id of each folder that exists, and
@@ -153,12 +166,23 @@ func (k NoteKind) folderID(ctx context.Context, campaignID string, a Actor, j *o
 		}
 		id := f.ID
 		j.folders[id] = &notes.Note{ID: id, CampaignID: campaignID, UserID: a.UserID, Title: name, IsFolder: true, ParentID: parent}
+		j.seen[id] = j.folders[id]
 		parent = &id
 	}
 	if parent == nil {
 		return "", nil
 	}
 	return *parent, nil
+}
+
+// canAppend refuses a note whose text is kept only in one of the two stored
+// forms, or in the old block list: adding to it would lose some of it.
+func canAppend(stored *notes.Note) error {
+	hasDoc := stored.Entry != nil && strings.TrimSpace(*stored.Entry) != ""
+	if (hasDoc && stored.EntryHTML == nil) || (!hasDoc && len(stored.Content) > 0) {
+		return badRequestf("this note's text is stored in an older form; open it in the Journal and save it once, then add to it")
+	}
+	return nil
 }
 
 // appended is a note's stored text with body added at the end. The stored
@@ -168,12 +192,10 @@ func appended(stored *notes.Note, doc, html *string) (*string, *string, error) {
 	if doc == nil || html == nil {
 		return nil, nil, nil
 	}
-	hasDoc := stored.Entry != nil && strings.TrimSpace(*stored.Entry) != ""
-	// Text kept only in one of the two stored forms, or in the old block
-	// list, can't be added to without losing some of it.
-	if (hasDoc && stored.EntryHTML == nil) || (!hasDoc && len(stored.Content) > 0) {
-		return nil, nil, badRequestf("this note's text is stored in an older form; open it in the Journal and save it once, then add to it")
+	if err := canAppend(stored); err != nil {
+		return nil, nil, err
 	}
+	hasDoc := stored.Entry != nil && strings.TrimSpace(*stored.Entry) != ""
 	oldHTML := ""
 	if stored.EntryHTML != nil {
 		oldHTML = *stored.EntryHTML

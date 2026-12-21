@@ -279,3 +279,80 @@ func TestNoteKind_AddToNightEntry(t *testing.T) {
 		t.Fatalf("err %v created %d", err, len(f.created))
 	}
 }
+
+// Where folders and game night entries meet: a create never makes a twin
+// of an entry whatever folder it names, and `night: none` honours folder
+// and pick like any other match.
+func TestNoteKind_FoldersAndNights(t *testing.T) {
+	entryOnly := func() *folderNotes {
+		f := journalWorld()
+		var keep []notes.Note
+		for _, n := range f.notes {
+			if n.ID != "loose" {
+				keep = append(keep, n)
+			}
+		}
+		f.notes = keep
+		return f
+	}
+	nights := fakeNights{"entry": "2026-12-05"}
+	for _, folder := range []string{"none", "Recaps"} {
+		f := entryOnly()
+		k := NoteKind{Svc: f, Entities: fakeEntities{}, Nights: nights}
+		r := rec("note", ActionCreate, "Game night, Sat 5 Dec", map[string]any{"folder": folder}, "x")
+		p := k.Plan(context.Background(), camp, owner, r)
+		if !strings.Contains(p.Summary, "goes into your game night entry") || !strings.Contains(strings.Join(p.Warnings, "|"), "`folder` is left out") {
+			t.Fatalf("folder %s: plan = %+v", folder, p)
+		}
+		if err := k.Apply(context.Background(), camp, owner, r); err != nil || len(f.created) != 0 || strings.Join(f.updated, ",") != "entry" {
+			t.Fatalf("folder %s: err %v created %+v updated %v", folder, err, f.created, f.updated)
+		}
+	}
+	// night: none with a folder picks only a non-entry note there.
+	f := journalWorld()
+	k := NoteKind{Svc: f, Entities: fakeEntities{}, Nights: nights}
+	if p := k.Plan(context.Background(), camp, owner, rec("note", ActionDelete, "Game night, Sat 5 Dec", map[string]any{"night": "none", "folder": "Game nights"}, "")); !strings.Contains(p.Error, "no note called") {
+		t.Fatalf("plan = %+v", p)
+	}
+	if err := k.Apply(context.Background(), camp, owner, rec("note", ActionDelete, "Game night, Sat 5 Dec", map[string]any{"night": "none"}, "")); err != nil || strings.Join(f.deleted, ",") != "loose" {
+		t.Fatalf("err %v deleted %v", err, f.deleted)
+	}
+	// night: none takes pick between copies.
+	f = journalWorld()
+	k.Svc = f
+	if err := k.Apply(context.Background(), camp, owner, rec("note", ActionUpdate, "Brenn", map[string]any{"night": "none", "pick": "newest"}, "x")); err != nil || strings.Join(f.updated, ",") != "copy2" {
+		t.Fatalf("err %v updated %v", err, f.updated)
+	}
+}
+
+// A note sitting in a folder whose name holds "/", or in a folder another
+// member shared, is matched by that folder as the Journal shows it.
+func TestNoteKind_FolderPathsAsShown(t *testing.T) {
+	sp := func(s string) *string { return &s }
+	f := journalWorld()
+	f.notes = append(f.notes,
+		notes.Note{ID: "q", CampaignID: camp, UserID: "owner", Title: "Q1/Q2", IsFolder: true},
+		notes.Note{ID: "plan", CampaignID: camp, UserID: "owner", Title: "Plan", ParentID: sp("q")},
+		notes.Note{ID: "loot", CampaignID: camp, UserID: "owner", Title: "Loot", ParentID: sp("theirs")},
+	)
+	k := NoteKind{Svc: f, Entities: fakeEntities{}}
+	if p := k.Plan(context.Background(), camp, owner, rec("note", ActionCreate, "Plan", map[string]any{"folder": "Q1/Q2"}, "")); !strings.Contains(p.Error, "already have a note called") {
+		t.Fatalf("slash create = %+v", p)
+	}
+	if p := k.Plan(context.Background(), camp, owner, rec("note", ActionUpdate, "Plan", map[string]any{"folder": "Q1 / Q2"}, "x")); p.Error != "" {
+		t.Fatalf("slash update = %+v", p)
+	}
+	if p := k.Plan(context.Background(), camp, owner, rec("note", ActionUpdate, "Loot", map[string]any{"folder": "Mira's"}, "x")); p.Error != "" || !strings.Contains(p.Summary, "folder Mira's") {
+		t.Fatalf("shared folder update = %+v", p)
+	}
+}
+
+// Plan refuses add: end on text kept in an older form, as Apply does.
+func TestNoteKind_PlanRefusesOldFormAppend(t *testing.T) {
+	f := journalWorld()
+	f.notes = append(f.notes, notes.Note{ID: "legacy", CampaignID: camp, UserID: "owner", Title: "Legacy", Content: []notes.Block{{Type: "text"}}})
+	k := NoteKind{Svc: f, Entities: fakeEntities{}}
+	if p := k.Plan(context.Background(), camp, owner, rec("note", ActionUpdate, "Legacy", map[string]any{"add": "end"}, "x")); !strings.Contains(p.Error, "older form") {
+		t.Fatalf("plan = %+v", p)
+	}
+}
