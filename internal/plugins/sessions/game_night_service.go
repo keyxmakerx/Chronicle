@@ -193,6 +193,11 @@ func (s *sessionService) MoveSession(ctx context.Context, id string, input Updat
 	if !scheduleMoved(&was, after) {
 		return next, nil, nil
 	}
+	// Correcting the date of a night already played asks nobody anything.
+	_, wasAhead := upcomingNight(&was, s.today())
+	if _, isAhead := upcomingNight(after, s.today()); !wasAhead && !isAhead {
+		return next, nil, nil
+	}
 
 	responded, err := s.respondedUserIDs(ctx, after)
 	if err != nil {
@@ -320,6 +325,32 @@ func nextUpcomingOccurrenceDate(session *Session, today string) string {
 	return ""
 }
 
+// nextNightToAnswer is the night an answer that names none is for: the next
+// one still ahead or being played. today() holds a night's day open until it
+// has ended everywhere, so the morning after a game it is still last night's,
+// and an answer given then means the next one.
+func (s *sessionService) nextNightToAnswer(session *Session) string {
+	date := nextUpcomingOccurrenceDate(session, s.today())
+	hhmm := strPtrVal(session.ScheduledTime)
+	at, ok := nightInstant(date, hhmm, strPtrVal(session.ScheduledTZ))
+	if !ok {
+		return date
+	}
+	// An untimed night's instant is already the end of its day.
+	over := 12 * time.Hour
+	if hhmm == "" {
+		over = untimedNight - 24*time.Hour
+	}
+	if s.now().Before(at.Add(over)) {
+		return date
+	}
+	day, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	return nextUpcomingOccurrenceDate(session, day.AddDate(0, 0, 1).Format("2006-01-02"))
+}
+
 // nightAnswered is the night of a series an answer is for: the one named,
 // which must be one of its nights, or the next one when none is named.
 func (s *sessionService) nightAnswered(session *Session, occurrenceDate *string) (string, error) {
@@ -329,7 +360,7 @@ func (s *sessionService) nightAnswered(session *Session, occurrenceDate *string)
 		}
 		return named, nil
 	}
-	date := nextUpcomingOccurrenceDate(session, s.today())
+	date := s.nextNightToAnswer(session)
 	if date == "" {
 		return "", apperror.NewBadRequest("this game night has no night left to answer for")
 	}

@@ -67,6 +67,13 @@ func TestRevealsReachTodayForAnOldEvent(t *testing.T) {
 	if used := expandBudgetDays - x.budget; used > revealScans*x.capDays {
 		t.Errorf("%d day tests, more than %d scans", used, revealScans)
 	}
+	// A counted rule is walked once from its start, so its old days stay.
+	one, two := RecurrenceByRule, 10
+	old := Event{ID: "o", Year: 350, Month: 1, Day: 1, IsRecurring: true, RecurrenceType: &one,
+		RecurrenceRule: &RecurrenceRule{Every: 2, Match: []RuleCondition{{Kind: RuleDayOfMonth, Day: two}}}}
+	if spans, cut := eventRevealSpans(newExpander(cal, nil, nil), &old, today); cut || on(spans, DayDate{350, 1, 10}) != 1 || on(spans, DayDate{400, 5, 10}) != 1 {
+		t.Errorf("counted rule: %d spans, truncated %v; want its first and latest days", len(spans), cut)
+	}
 	e.Year = 398
 	if spans, truncated = eventRevealSpans(newExpander(cal, nil, nil), &e, today); truncated || len(spans) != 30 || on(spans, DayDate{398, 1, 10}) != 1 {
 		t.Errorf("a young event: %d spans, truncated %v; want all 30", len(spans), truncated)

@@ -378,11 +378,14 @@ func NewSessionService(repo SessionRepository, ec EntityCampaignChecker, ev Enti
 }
 
 // today is the calendar day a night must reach to count as still to come.
-func (s *sessionService) today() string {
+func (s *sessionService) today() string { return nightsToday(s.now()) }
+
+// now is the service's clock, which a test may set.
+func (s *sessionService) now() time.Time {
 	if s.clock != nil {
-		return nightsToday(s.clock())
+		return s.clock()
 	}
-	return nightsToday(time.Now())
+	return time.Now()
 }
 
 // CreateSession validates input and creates a new session.
@@ -820,7 +823,7 @@ func (s *sessionService) answerNextNight(ctx context.Context, session *Session, 
 	if !session.IsRecurring {
 		return nil
 	}
-	date := nextUpcomingOccurrenceDate(session, s.today())
+	date := s.nextNightToAnswer(session)
 	if date == "" {
 		return nil
 	}

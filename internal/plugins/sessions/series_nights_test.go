@@ -206,9 +206,47 @@ func TestMoveSessionZoneChangeAsksAgain(t *testing.T) {
 		listRespondedUserIDsFn:   func(context.Context, string) ([]string, error) { return []string{"p1"}, nil },
 		markSeriesNeedsRecheckFn: func(context.Context, string) error { flagged = true; return nil },
 	}
-	_, told, err := newTestSessionService(repo).MoveSession(context.Background(), "s1", UpdateSessionInput{ScheduledTZ: patch.Of("Europe/Berlin")})
+	svc := newTestSessionService(repo).(*sessionService)
+	svc.clock = func() time.Time { return time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC) }
+	_, told, err := svc.MoveSession(context.Background(), "s1", UpdateSessionInput{ScheduledTZ: patch.Of("Europe/Berlin")})
 	if err != nil || !flagged || len(told) != 1 {
 		t.Errorf("flagged = %v, told = %v, err = %v", flagged, told, err)
+	}
+
+	// Correcting a night long over asks nobody.
+	flagged = false
+	svc.clock = func() time.Time { return time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC) }
+	_, told, err = svc.MoveSession(context.Background(), "s1", UpdateSessionInput{ScheduledTime: patch.Of("20:00")})
+	if err != nil || flagged || len(told) != 0 {
+		t.Errorf("past night: flagged = %v, told = %v, err = %v", flagged, told, err)
+	}
+}
+
+// The morning after a game, "Going" means the next one, though last night's
+// date is still under way somewhere.
+func TestAnswerTheMorningAfterIsForTheNextNight(t *testing.T) {
+	at := func(day, h int) time.Time { return time.Date(2026, 12, day, h, 0, 0, 0, time.UTC) }
+	for _, tt := range []struct {
+		name, hhmm, tz string
+		now            time.Time
+		want           string
+	}{
+		{"before the game", "19:00", "Europe/Berlin", at(3, 9), "2026-12-03"},
+		{"during it", "19:00", "Europe/Berlin", at(3, 21), "2026-12-03"},
+		{"the morning after", "19:00", "Europe/Berlin", at(4, 9), "2026-12-10"},
+		{"the same moment, an evening game in Chicago", "19:00", "America/Chicago", at(4, 9), "2026-12-03"},
+		{"no start time, late that evening", "", "UTC", at(4, 1), "2026-12-03"},
+		{"no start time, the morning after", "", "UTC", at(4, 9), "2026-12-10"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := weeklySeries("2026-12-03")
+			s.ScheduledTime, s.ScheduledTZ = &tt.hhmm, &tt.tz
+			svc := newTestSessionService(&mockSessionRepo{}).(*sessionService)
+			svc.clock = func() time.Time { return tt.now }
+			if got := svc.nextNightToAnswer(&s); got != tt.want {
+				t.Errorf("night = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 

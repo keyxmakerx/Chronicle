@@ -212,6 +212,11 @@ const revealScans = 4
 // today, and the days that matter most are the latest. truncated says the
 // scans did not reach from.
 func (x *expander) latestOccurrences(e *Event, from, to DayDate) ([]Occurrence, bool) {
+	// A counted rule counts from its start in one long walk of its own, so
+	// reading it back in parts would only repeat that walk.
+	if e.usesRule() && (e.RecurrenceRule.every() > 1 || e.RecurrenceMaxOccurrences != nil) {
+		return x.occurrences(e, from, to, 0)
+	}
 	var out []Occurrence
 	truncated := false
 	for range revealScans {
