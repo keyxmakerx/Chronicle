@@ -485,7 +485,7 @@ func (h *Handler) serveFile(c *echo.Context, wantLoop bool) error {
 	}
 
 	filePath := h.service.FilePath(file)
-	h.setSecurityHeaders(c, file, guarded)
+	h.setSecurityHeaders(c, file, guarded || !h.openToEveryone(c.Request().Context(), file))
 	if file.IsTokenLoop() {
 		// Exactly video/webm whatever the row holds, so a clip is never
 		// served as anything a browser would sniff differently.
@@ -533,7 +533,7 @@ func (h *Handler) serveThumbnail(c *echo.Context) error {
 	}
 
 	thumbPath := h.service.ThumbnailPath(file, size)
-	h.setSecurityHeaders(c, file, guarded)
+	h.setSecurityHeaders(c, file, guarded || !h.openToEveryone(c.Request().Context(), file))
 
 	return middleware.ServeFile(c, thumbPath)
 }
@@ -1176,9 +1176,42 @@ func (h *Handler) allowUnsignedAccess(c *echo.Context, file *MediaFile) bool {
 	return false
 }
 
+// openToEveryone reports whether any visitor to a public campaign may see the
+// file, which is what allows a shared cache to keep it: a campaign backdrop, a
+// map picture no one is left out of, or a picture on a page anyone can open.
+// Anything it cannot show is open, a failed lookup included, is not. Files
+// outside a public campaign get their headers from other rules.
+func (h *Handler) openToEveryone(ctx context.Context, file *MediaFile) bool {
+	if file.CampaignID == nil || file.CampaignIsPublic == nil || !*file.CampaignIsPublic {
+		return true
+	}
+	campaignID := *file.CampaignID
+	if h.mapImages != nil {
+		hidden, err := h.mapImages.HiddenMapPicture(ctx, campaignID, file.ID, int(campaigns.RoleNone), "")
+		if err != nil || hidden {
+			return false
+		}
+		isMap, err := h.mapImages.IsMapPicture(ctx, campaignID, file.ID)
+		if err != nil {
+			return false
+		}
+		if isMap {
+			return true
+		}
+	}
+	if file.UsageType == UsageBackdrop {
+		return true
+	}
+	// The page rule as an anonymous visitor meets it; a file on no page
+	// answers false there.
+	open, err := h.checkEntityScopedAccess(ctx, file, "")
+	return err == nil && open
+}
+
 // setSecurityHeaders applies defense-in-depth headers to media responses.
-// guarded is checkMediaAccess's answer for this file.
-func (h *Handler) setSecurityHeaders(c *echo.Context, file *MediaFile, guarded bool) {
+// restricted says not every visitor may see this file, so no shared cache may
+// keep it.
+func (h *Handler) setSecurityHeaders(c *echo.Context, file *MediaFile, restricted bool) {
 	resp := c.Response()
 
 	// Force browser to respect declared Content-Type (prevents MIME sniffing).
@@ -1210,7 +1243,7 @@ func (h *Handler) setSecurityHeaders(c *echo.Context, file *MediaFile, guarded b
 
 	// Cache control based on campaign privacy.
 	switch {
-	case guarded:
+	case restricted:
 		// Who may open this file is decided on each request, in a public
 		// campaign too. A shared cache that kept one answer would serve it to
 		// the next request without the guard ever running.

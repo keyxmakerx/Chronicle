@@ -72,7 +72,10 @@ func TestGuardedFilesAreNeverSharedCacheable(t *testing.T) {
 		{name: "a card's picture, to a player it is face up to", cards: &fakeCardPictureGuard{isPic: true, seen: map[string]bool{"player": true}}, maps: &fakeMapImageGuard{}, user: "player", want: cachePrivate},
 		{name: "a shadowed map picture, to the owner", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{hidden: true}, user: "owner", want: cachePrivate},
 		{name: "a map picture with no shadow, to a visitor", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{isPic: true}, user: "", onPage: true, want: cachePublic},
-		{name: "an ordinary picture, to the owner", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{}, user: "owner", want: cachePublic},
+		{name: "an ordinary picture on a public page, to the owner", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{}, user: "owner", onPage: true, want: cachePublic},
+		{name: "a picture on no page", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{}, user: "owner", want: cachePrivate},
+		{name: "a map picture not every visitor is given", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{isPic: true, notGiven: true}, user: "owner", want: cachePrivate},
+		{name: "a map picture every visitor is given", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{isPic: true}, user: "owner", want: cachePublic},
 		{name: "an ordinary picture, to a visitor", cards: &fakeCardPictureGuard{}, maps: &fakeMapImageGuard{}, user: "", onPage: true, want: cachePublic},
 		{name: "a card's picture a public page also shows, to a visitor", cards: &fakeCardPictureGuard{isPic: true}, maps: &fakeMapImageGuard{}, user: "", onPage: true, want: cachePrivate},
 	}

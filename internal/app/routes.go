@@ -6594,6 +6594,14 @@ func (a *App) RegisterRoutes() {
 	// System reference pages and tooltip API, gated by per-campaign addon checks.
 	// Custom system manager stores per-campaign uploads under media/systems/.
 	campaignSystemMgr := systems.NewCampaignSystemManager(filepath.Join(a.Config.Upload.MediaPath, "systems"))
+	// A purged campaign's custom system would otherwise stay on disk and be
+	// loaded at every boot.
+	campaigns.OnCampaignDeleted(campaignService, func(_ context.Context, campaignID string) {
+		if err := campaignSystemMgr.Uninstall(campaignID); err != nil {
+			slog.Warn("failed to remove a purged campaign's custom system",
+				slog.String("campaign_id", campaignID), slog.Any("error", err))
+		}
+	})
 	systemHandler := systems.NewSystemHandler()
 	fieldSwitchOffers.setSystems(systemHandler)
 	companionFollow.setSystems(systemHandler)
