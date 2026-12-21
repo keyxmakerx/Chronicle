@@ -9,7 +9,7 @@ uniform vec4 uPg;    /* its own light, adds rather than covers, how much haze, h
 uniform vec4 uPw;    /* window: centre and half width (CSS px, 0 for none), soft top, soft bottom (shares of the band) */
 uniform vec3 uNl, uNs;  /* a cloud's lit and shaded colours by night */
 float pic(vec2 q){ return texture(uTex, q).r; }
-/* A mirrored lap would show one shape twice: broad stretches of it are taken from elsewhere in the lap instead. */
+/* So a wide sky passes its lap without showing one shape twice, broad stretches come from elsewhere in it. */
 float dens(vec2 q){
   float g = pic(q);
   if (uPm.w > .5 && uPm.w < 1.5){
@@ -22,14 +22,14 @@ void main(){
   float h = (vP.y - uPl.w) / uPl.z;
   vec2 q = vec2(vP.x * uPl.x + uPl.y, h);
   if (h < 0.0 || h > 1.0) discard;
-  /* The shapes themselves change slowly, not only slide. */
+  /* The shapes themselves change slowly, not only slide; never past the picture's top or foot, whose last row would smear. */
   vec2 wq = vP / uP.y * .35;
-  q += (vec2(n2(wq + uT * .0011), n2(wq + vec2(.4, .7) - uT * .0013)) - .5) * vec2(.006, .05) * (1.0 - smoothstep(.8, 1.0, h));
+  q += (vec2(n2(wq + uT * .0011), n2(wq + vec2(.4, .7) - uT * .0013)) - .5) * vec2(.006, .05) * smoothstep(0.0, .18, h) * (1.0 - smoothstep(.8, 1.0, h));
   float g = dens(q), a = uPm.y > 0.0 ? sat((g - uPm.x) / (uPm.y - uPm.x)) : 1.0;
   if (uPm.w > 1.5) g = a = a * (.25 + 1.5 * pic(vec2(q.x * 1.61 + uT * .0021 + .4, h * .9 + .06)));
   a = min(a, 1.0);
   a = mix(1.0 - (1.0 - a) * (1.0 - a), a * a * (3.0 - 2.0 * a), uPt.a);
-  float edge = 4.0 * a * (1.0 - a);
+  float edge = 4.0 * a * (1.0 - a), thin = uPm.y > 0.0 ? 1.0 - smoothstep(.5, 2.2, (g - uPm.x) / (uPm.y - uPm.x)) : 0.0;
   a *= uPm.z * smoothstep(0.0, max(uPw.z, 1e-3), h) * (1.0 - smoothstep(1.0 - max(uPw.w, 1e-3), 1.0, h));
   if (uPw.y > 0.0) a *= exp(-pow((vP.x - uPw.x) / uPw.y, 2.0) * 1.6);
   if (a < .002) discard;
@@ -50,7 +50,7 @@ void main(){
   /* The layer's own colour: lit like the cloud, keeping its hue. */
   c = mix(c, mix(uPt.rgb, uPt2, sat(1.15 - h * 1.15)) * (.3 + 1.0 * g), uPt.a);
   /* A cloud's thin edge lets the sky behind it through, so it is never darker than the glow round the sun. */
-  c = mix(c, max(c, skyAt(vP)), edge * .85 * (1.0 - uPt.a));
+  c = mix(c, max(c, skyAt(vP)), thin * (1.0 - smoothstep(.62, .75, uPt.a)));
   c = mix(c, hazeAt(vP.x), uPg.z * exp(-max(skyV(vP.y), 0.0) * 6.0));
   c += mix(uPt.rgb, uPt2, sat(1.15 - h * 1.15)) * uPg.x * g * g;
   if (uFlash.z > 0.0){

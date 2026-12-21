@@ -201,7 +201,7 @@
   /* ── Pictures. Each is asked for the first time a sky needs it; the painter says how large it must be. grey: one channel
      is enough. wrap: r repeats across, m repeats mirrored, c is one picture. V names this set of pictures, so a browser may
      keep them for good (test/js/sky_land.test.mjs says when it is out of date). ── */
-  var V = '3146264852', BASE = (function () {
+  var V = '59d9eb8d81', BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
     return s ? s.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
@@ -495,7 +495,7 @@
     var hid = Math.max(.8 * smooth01(.45, 1, wx.fog), lk.air.reduce(function (v, a) { return a.t === 'sand' ? Math.max(v, .85 * clamp(a.k, 0, 1) * smooth01(.5, .9, wx.wind)) : v; }, 0), .55 * lk.sun['void']);
     function cloud(name, k, o) { k *= 1 - hid; plate(out, name, Object.assign({ k: k }, bc, o)); }
     var tones = smooth01(0, 1, cov);
-    cloud('sky_nlc', m('nlc') * .45 * dark * (1 - wx.cloud * .7) * (1 - wx.fog * .5), { band: [yOf(.92), yOf(.02)], c: [.2, .5, .95], c2: [.5, .8, 1], tint: 1, own: .3, add: .9, haze: 0, sun: 0, mode: 1, soft: [.4, .1], speed: .0002 });
+    cloud('sky_nlc', m('nlc') * .45 * dark * (1 - wx.cloud * .7) * (1 - wx.fog * .5), { key: [.12, 1], band: [yOf(.92), yOf(.02)], c: [.2, .5, .95], c2: [.5, .8, 1], tint: 1, own: .3, add: .9, haze: 0, sun: 0, mode: 1, soft: [.4, .1], speed: .0002 });
     cloud('sky_cirrus', Math.max(smooth01(.02, .12, cov) * (1 - smooth01(.5, .7, cov)) * .7, m('cirrus')), { key: [.02, .5], sd: .31, speed: .00015 + .0004 * wind });
     cloud('sky_altocu', m('altocu'), { key: [.03, .4], sd: .1 });
     var deck = 1 - m('mammatus');
@@ -515,7 +515,7 @@
       if (a.rb) { var hu = t * .02; c = window.SkyLooks.okLin(.74, .12, hu * TAU); c2 = window.SkyLooks.okLin(.74, .12, (hu + .35) * TAU); }
       if (a.t === 'haze') hazes.push({ c: c, k: a.k * .5, v: a.v, e: e });
       else if (a.t === 'rays') { if (!ray || a.k > ray.k) ray = { c: c, k: a.k, rift: a.fx === 'rift' }; }
-      else if (a.t === 'veil') plate(list, 'sky_aurora', { k: a.k, key: [.02, .7], band: [yOf(v1), yOf(v0)], c: c, c2: c2, tint: 1, own: .25, add: .55, haze: .1, sun: .3, win: a.cx != null ? [a.cx * W, a.hw * W] : null, soft: [.3, .25], mode: 2, speed: .0011, sd: sd });
+      else if (a.t === 'veil') plate(list, 'sky_nlc', { k: a.k, key: [.02, .7], band: [yOf(v1), yOf(v0)], c: c, c2: c2, tint: 1, own: .25, add: .55, haze: .1, sun: .3, win: a.cx != null ? [a.cx * W, a.hw * W] : null, soft: [.3, .25], mode: 1, speed: .0011, sd: sd });
       else if (a.t === 'gust') plate(list, 'sky_cirrus', { k: a.k * .55, key: [.03, .6], band: [yOf(v1), yOf(v0)], c: c, tint: .4, speed: sp * 1.6, soft: [.2, .2], sd: sd });
       else if (a.t === 'sand') {
         /* A light wind only lifts a little of it, low down. */
@@ -525,7 +525,8 @@
       } else if (a.t === 'void') { U.bake.uVoid = [c[0] * .7, c[1] * .7, c[2] * .7, clamp(a.k * 1.15, 0, .9)]; plate(list, 'sky_ink', { k: a.k * .9, key: [.03, .5], c: mul(c, .5), tint: .85, haze: .2, sun: .15, mode: 1, speed: .0007, sd: sd }); }
       else if (a.t === 'plume') plate(list, 'sky_storm', { k: a.k * .8, key: [.75, .12], c: c, tint: .75, haze: .3, sun: .7, band: [0, hor], soft: [.001, .15], speed: sp * .8, sd: sd });
       else if (a.t === 'pouch') return;
-      else if (e >= .4) plate(list, a.fx === 'firestorm' ? 'sky_fog' : 'sky_aether', { k: a.k * 1.1, key: [.04, .6], band: [yOf(v1), Math.min(H, yOf(v0))], c: c, c2: c2, tint: 1, own: .8 * e, add: .7, haze: 0, sun: .2, soft: [.35, .2], mode: 1, speed: sp, sd: sd });
+      else if (a.fx === 'firestorm') plate(list, 'sky_dust', { k: a.k * 1.1, key: [.04, .6], band: [yOf(v1 + .22), Math.min(H, yOf(v0))], c: c, c2: c2, tint: 1, own: .8 * e, add: .7, haze: 0, sun: .2, soft: [.1, .2], mode: 1, speed: sp, sd: sd });
+      else if (e >= .4) plate(list, 'sky_aether', { k: a.k * 1.1, key: [.04, .6], band: [yOf(v1), Math.min(H, yOf(v0))], c: c, c2: c2, tint: 1, own: .8 * e, add: .7, haze: 0, sun: .2, soft: [.35, .2], mode: 1, speed: sp, sd: sd });
       else plate(list, 'sky_fog', { k: a.k, key: [.03, .6], band: [yOf(v1 + .06), a.d ? H * 1.03 : yOf(v0)], c: c, tint: .7, haze: .3, sun: .5, soft: [.45, .02], mode: 1, speed: .0002 + sp, sd: sd });
     });
     /* A bank between the ranges also spills, thinner, before the near one, so its foot is never a line. */

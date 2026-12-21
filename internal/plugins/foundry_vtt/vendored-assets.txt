@@ -25,8 +25,8 @@ f1ede54803cc  static/js/widgets/sky_events.js  sky
 dc00260c64ce  static/js/widgets/sky_looks.js  sky
 2a530ca4278a  static/js/widgets/sky_moon.js  sky
 2fcd055560a6  static/js/widgets/sky_pane.js  sky
-894c9ed08162  static/js/widgets/sky_real.js  sky
-5157f9f25678  static/js/widgets/sky_shaders.js  sky
+a7053799d876  static/js/widgets/sky_real.js  sky
+7f19c0bb5d3a  static/js/widgets/sky_shaders.js  sky
 e906b18ebcb2  static/js/widgets/sky_world.js  sky
 a676d711de88  internal/plugins/crafting/static/js/crafting_lib.js  crafting
 46ebdacdcb22  internal/plugins/crafting/static/js/crafting_tray.js  crafting
