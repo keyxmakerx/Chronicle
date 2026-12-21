@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/widgets/relations"
 )
@@ -55,5 +56,55 @@ func TestCampaignExportImport_RelationDetails_DBRoundTrip(t *testing.T) {
 		if got == nil {
 			t.Errorf("%q lost its details in the round trip", kind)
 		}
+	}
+}
+
+// The two sides of a relation can differ in who sees them. The mirror takes
+// the setting of whichever side is imported first, so a GM-only side's
+// details must not be filled into a mirror that players can see.
+func TestImportRelations_GMOnlyDetailsStayOffVisibleRow_DB(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test requires a database; skipped under -short")
+	}
+	for _, tt := range []struct {
+		name        string
+		firstGMOnly bool
+		wantDetails bool
+	}{
+		{"visible mirror refuses GM-only details", false, false},
+		{"GM-only mirror takes them", true, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newRoundTripHarness(t)
+			ctx := context.Background()
+			owner := h.newUser("owner")
+			src, _ := h.sourceWithPlayerCharacter(owner)
+			ids := map[string]string{}
+			for _, name := range []string{"Shop", "Rope"} {
+				e, err := h.entities.Create(ctx, src.ID, owner, entities.CreateEntityInput{Name: name, EntityTypeID: h.typeID(src.ID, "item")})
+				if err != nil {
+					t.Fatalf("create %s: %v", name, err)
+				}
+				ids[name] = e.ID
+			}
+			relSvc := relations.NewRelationService(relations.NewRelationRepository(h.db))
+			if _, err := relSvc.Create(ctx, src.ID, ids["Rope"], ids["Shop"], "sold by", "sells", owner, nil, tt.firstGMOnly); err != nil {
+				t.Fatalf("create first side: %v", err)
+			}
+			a := &entityImportAdapter{relationSvc: relSvc}
+			err := a.fillMirroredRelation(ctx, src.ID, ids["Shop"], ids["Rope"], campaigns.ExportRelation{
+				RelationType: "sells", ReverseRelationType: "sold by", DmOnly: true, Metadata: json.RawMessage(`{"price":5}`),
+			})
+			if (err == nil) != tt.wantDetails {
+				t.Errorf("fillMirroredRelation error = %v, want filled = %v", err, tt.wantDetails)
+			}
+			var got *string
+			if err := h.db.QueryRow(`SELECT JSON_VALUE(metadata, '$.price') FROM entity_relations WHERE campaign_id = ? AND relation_type = 'sells'`, src.ID).Scan(&got); err != nil {
+				t.Fatalf("read the standing row: %v", err)
+			}
+			if (got != nil) != tt.wantDetails {
+				t.Errorf("details on the standing row = %v, want filled = %v", got, tt.wantDetails)
+			}
+		})
 	}
 }

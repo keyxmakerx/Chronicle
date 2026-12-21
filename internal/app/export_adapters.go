@@ -1692,7 +1692,8 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 // fillMirroredRelation finishes a relation that already stands. An export
 // lists both directions of a pair, and creating the first writes the second
 // too, without the details only its own row carries, such as a shop's price
-// and stock.
+// and stock. A GM-only row's details never go onto a row that isn't GM-only:
+// the import reports them as not restored instead.
 func (a *entityImportAdapter) fillMirroredRelation(ctx context.Context, campaignID, sourceID, targetID string, r campaigns.ExportRelation) error {
 	if len(r.Metadata) == 0 || string(r.Metadata) == "null" {
 		return nil
@@ -1705,6 +1706,9 @@ func (a *entityImportAdapter) fillMirroredRelation(ctx context.Context, campaign
 	for _, rel := range existing {
 		// The table's unique key ignores case.
 		if rel.TargetEntityID == targetID && strings.EqualFold(rel.RelationType, relationType) {
+			if r.DmOnly && !rel.DmOnly {
+				break
+			}
 			return a.relationSvc.UpdateMetadata(ctx, rel.ID, r.Metadata)
 		}
 	}
