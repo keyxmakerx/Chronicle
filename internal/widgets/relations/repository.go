@@ -227,8 +227,9 @@ func (r *relationRepository) UpdateMetadata(ctx context.Context, id int, metadat
 // can't overwrite a change made since its read. JSON is utf8mb4_bin in
 // MariaDB, so the comparison is byte-exact. Reports whether it wrote.
 func (r *relationRepository) UpdateMetadataIf(ctx context.Context, id int, expected, metadata json.RawMessage) (bool, error) {
-	query := `UPDATE entity_relations SET metadata = ? WHERE id = ? AND metadata = ?`
-	result, err := r.db.ExecContext(ctx, query, nullableJSON(metadata), id, []byte(expected))
+	// <=> so a listing with no metadata yet (NULL) can be guarded too.
+	query := `UPDATE entity_relations SET metadata = ? WHERE id = ? AND metadata <=> ?`
+	result, err := r.db.ExecContext(ctx, query, nullableJSON(metadata), id, nullableJSON(expected))
 	if err != nil {
 		return false, fmt.Errorf("updating relation metadata: %w", err)
 	}
