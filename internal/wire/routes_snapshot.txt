@@ -1564,6 +1564,8 @@ POST	/campaigns/:id/questions/:qid/suggestion	session	plugins/questions.(*Handle
 POST	/campaigns/:id/questions/:qid/try	session	plugins/questions.(*Handler).Try	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/quests/:eid	public-capable	plugins/quests.(*Handler).GetQuest	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 PUT	/campaigns/:id/quests/:eid	session	plugins/quests.(*Handler).PutQuest	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+DELETE	/campaigns/:id/quests/:eid/handout	session	plugins/quests.(*Handler).ReleaseStep	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/quests/:eid/handout	session	plugins/quests.(*Handler).ClaimStep	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/quests/picker	public-capable	plugins/quests.(*Handler).Picker	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/relation-types	public-capable	widgets/relations.(*Handler).GetCommonTypes	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/relations-graph	public-capable	widgets/relations.(*Handler).GraphAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
