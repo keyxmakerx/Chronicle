@@ -94,7 +94,7 @@ func SceneBlock(s Scene) string {
 			if o.Params.Color != "" {
 				color = ", color: " + strconv.Quote(o.Params.Color)
 			}
-			fmt.Fprintf(&b, "  - {kind: %s, at: %s, seconds: %s%s%s}\n", o.Kind, num(o.At), num(o.Seconds), color, lookField(o.Params.Look)+pupilField(o.Params.Pupil))
+			fmt.Fprintf(&b, "  - {kind: %s, at: %s, seconds: %s%s%s}\n", o.Kind, num(o.At), num(o.Seconds), color, lookField(o.Params.Look)+pupilField(o.Params.Pupil)+eyeBlockKeys(o.Params))
 		}
 	}
 	if len(s.Text) == 0 {
@@ -218,6 +218,7 @@ func writeCatalog(b *strings.Builder) {
 		fmt.Fprintf(b, "- `%s` (%s, the own pupil of %s): %s\n", p.Key, p.Name, strings.Join(own, " and "), p.Looks)
 	}
 	b.WriteString("\n")
+	writeEyes(b)
 	section("Text styles (`text[].style`)", TextStyles)
 	section("Where words sit (`text[].layout`); left out, the middle", TextLayouts)
 	section("How words arrive (`text[].in`); left out, the style's own", TextArrivals)

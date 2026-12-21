@@ -141,17 +141,27 @@ for (const kind of Object.keys(WANT)) {
   });
 }
 
-for (const look of ['rift', 'almond', 'gather']) {
-  for (const pupil of ['round', 'slit']) {
-    test(`a ${pupil} eye opens with the ${look} look`, { skip }, async (t) => {
-      const { pg, errors, asked } = await open(t);
-      if (!(await can(pg))) { t.skip('this Chromium has no WebGL2'); return; }
-      await pg.evaluate((s) => { window.run = ChronicleCutscene.play(document.body, s, {}); }, ONE('eye', { look, pupil }));
-      assert.ok(await lit(pg, [[0.44, 0.5], [0.56, 0.5], [0.46, 0.46], [0.54, 0.46], [0.45, 0.42], [0.55, 0.42]]), 'the iris is lit');
-      assert.deepEqual(asked.sort(), [`eye_${pupil}_m.png`, `eye_${pupil}_open.webp`, `eye_${pupil}_s.webp`]);
-      assert.deepEqual(errors, []);
-    });
-  }
+// Every eye, opening and pupil is drawn at least once, and an eye asks only
+// for the pictures it is made of: one of an iris, or its pupil's film.
+const IRIS = [[0.43, 0.5], [0.57, 0.5], [0.45, 0.46], [0.55, 0.46], [0.44, 0.42], [0.56, 0.42], [0.46, 0.52], [0.54, 0.52]];
+const film = (p) => [`eye_${p}_m.png`, `eye_${p}_open.webp`, `eye_${p}_s.webp`];
+const EYES = [
+  [{ look: 'rift', pupil: 'round' }, ['iris.webp']], [{ look: 'almond', pupil: 'slit' }, ['iris.webp']], [{ look: 'gather', pupil: 'slit' }, ['iris.webp']],
+  [{ eye: 'sky', look: 'rift', pupil: 'slit', size: 'large', power: 'overwhelming', sparks: 'many' }, ['iris.webp']],
+  [{ eye: 'god', look: 'rift', pupil: 'slit' }, film('slit')], [{ eye: 'god', look: 'gather', pupil: 'round', lids: 'narrowed' }, film('round')],
+  [{ eye: 'remnant', look: 'almond', pupil: 'slit', life: 'restless' }, film('slit')],
+  [{ eye: 'plain', look: 'rift', pupil: 'round', power: 'overwhelming', life: 'calm' }, film('round')]
+];
+for (const [params, want] of EYES) {
+  test(`an eye opens and loads only its own pictures: ${Object.values(params).join(', ')}`, { skip }, async (t) => {
+    const { pg, errors, asked } = await open(t);
+    if (!(await can(pg))) { t.skip('this Chromium has no WebGL2'); return; }
+    await pg.evaluate((s) => { window.run = ChronicleCutscene.play(document.body, s, {}); }, ONE('eye', params));
+    assert.ok(await lit(pg, IRIS), 'the iris is lit');
+    assert.ok(await pg.evaluate(() => !!document.querySelector('.cs-cut-gl')), 'the effects engine draws it');
+    assert.deepEqual(asked.sort(), want);
+    assert.deepEqual(errors, []);
+  });
 }
 
 test('a fire out of sight still lights the screen and loads no picture of a fire', { skip }, async (t) => {

@@ -315,7 +315,7 @@ func TestDirectorAnswers(t *testing.T) {
 
 	editor := r.do("GET", s, "dir", nil).Body.String()
 	for _, want := range []string{"Background", "On top", "Words", "Ending", "Preview", "Show to…", "data-engine-src", "cutscene_engine.js",
-		`name="bg_look"`, `name="ov_look"`, `name="ov_pupil"`, ">The look's own<", ">Round<", ">Dragon slit<", "data-csw-ov-pupil", "The page drifts off", "Heavy eyelids", "Ink in water", "Sparks gather", "Lids part", "Burning seam",
+		`name="bg_look"`, `name="ov_look"`, `name="ov_pupil"`, ">The look's own<", ">Round<", ">Dragon slit<", "data-csw-ov-eye", `name="ov_eye"`, `name="ov_size"`, `name="ov_power"`, `name="ov_glow"`, `name="ov_life"`, `name="ov_lids"`, `name="ov_sparks"`, ">Dragon god<", ">Night sky<", "The page drifts off", "Heavy eyelids", "Ink in water", "Sparks gather", "Lids part", "Burning seam",
 		`data-csw-ov-look="firelight"`, ">Only its light<"} {
 		if !strings.Contains(editor, want) {
 			t.Errorf("editor lacks %q", want)

@@ -27,6 +27,8 @@ const (
 	fOvColor   = "ov_color"
 	fOvLook    = "ov_look"
 	fOvPupil   = "ov_pupil"
+	fOvGlow    = "ov_glow"
+	fOvEye     = "ov_" // and an EyeSetting's key
 	fTxSay     = "tx_say"
 	fTxAt      = "tx_at"
 	fTxSeconds = "tx_seconds"
@@ -70,7 +72,10 @@ func SceneFromForm(f url.Values) (Scene, error) {
 		if k == "" {
 			continue
 		}
-		o := Overlay{Kind: k, Params: Params{Color: nth(colors, i), Look: nth(looks, i), Pupil: nth(pupils, i)}}
+		o := Overlay{Kind: k, Params: Params{Color: nth(colors, i), Look: nth(looks, i), Pupil: nth(pupils, i), Glow: nth(f[fOvGlow], i)}}
+		for _, es := range EyeSettings {
+			*o.Params.eyeParam(es.Key) = nth(f[fOvEye+es.Key], i)
+		}
 		if o.At, err = number(nth(ats, i), fmt.Sprintf("layer on top %d's start", len(s.Overlays)+1)); err != nil {
 			return s, err
 		}

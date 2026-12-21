@@ -398,12 +398,22 @@ func PlayerScene(sc Scene) Scene {
 }
 
 // Params are a layer's settings beyond kind and timing: an overlay's colour,
-// and the look of a kind that has several (falling asleep, the eye). An
+// the look of a kind that has several (falling asleep, the eye), and what an
+// eye is. An
 // unknown param is dropped when the layer is read.
 type Params struct {
 	Color string `json:"color,omitempty"`
 	Look  string `json:"look,omitempty"`
 	Pupil string `json:"pupil,omitempty"` // eye only; empty draws its look's own
+
+	// Eye only, see EyeSettings; empty plays what the eye does without it.
+	Eye    string `json:"eye,omitempty"`
+	Size   string `json:"size,omitempty"`
+	Power  string `json:"power,omitempty"`
+	Glow   string `json:"glow,omitempty"` // the power's colour
+	Life   string `json:"life,omitempty"`
+	Lids   string `json:"lids,omitempty"`
+	Sparks string `json:"sparks,omitempty"`
 }
 
 // Background is the bottom layer: how the screen goes dark.

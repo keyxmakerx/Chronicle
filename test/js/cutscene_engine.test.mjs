@@ -38,6 +38,8 @@ test('the kinds the engine lists are the ones it is built to draw', () => {
   // Any eye takes either pupil, and each eye look names its own.
   assert.deepEqual(engine.pupils.map((p) => p.id), ['round', 'slit']);
   for (const p of engine.pupils) assert.ok(p.name && p.about, p.id);
+  for (const [key, list] of Object.entries(engine.eyes)) for (const c of list) assert.ok(c.id && c.name && c.about, key + ' ' + c.id);
+  for (const e of engine.eyes.eye) for (const k of ['power', 'sparks']) assert.ok(engine.eyes[k].some((c) => c.id === e[k]), e.id + ' ' + k);
   for (const l of engine.looks.eye) assert.ok(engine.pupils.some((p) => p.id === l.pupil), l.id + ' pupil');
 });
 
@@ -108,6 +110,21 @@ test('normalise clamps, checks and fills in what a scene leaves out', () => {
         { kind: 'eye', params: { look: 'almond', pupil: 'round' } }, { kind: 'eye', params: { look: 'almond', pupil: 'cat' } }, { kind: 'embers', params: { pupil: 'slit' } }] },
       check: (s) => {
         assert.deepEqual(s.overlays.map((o) => o.params.pupil), ['round', 'slit', 'slit', 'slit', 'round', 'slit', undefined]);
+      }
+    },
+    {
+      name: 'an eye keeps only the settings that differ from what it plays without them; nothing else has any',
+      in: { overlays: [{ kind: 'eye', params: { look: 'almond', color: '#112233' } }, { kind: 'eye', params: { eye: 'original', size: 'normal', power: 'steady', life: 'awake', lids: 'wide', sparks: 'none', glow: '#d8ff6a' } },
+        { kind: 'eye', params: { eye: 'god', size: 'large', sparks: 'none', power: 'cat' } }, { kind: 'eye', params: { eye: 'cat' } }, { kind: 'embers', params: { eye: 'god', size: 'large', glow: '#ffffff' } }] },
+      check: (s) => {
+        assert.deepEqual(s.overlays.map((o) => o.params), [
+          { color: '#112233', look: 'almond', pupil: 'slit' },
+          { color: '#3dff7a', look: 'rift', pupil: 'round' },
+          { color: '#ff3a12', look: 'rift', pupil: 'round', eye: 'god', size: 'large', sparks: 'none' },
+          { color: '#3dff7a', look: 'rift', pupil: 'round' },
+          { color: '#ff9a3c' }
+        ]);
+        assert.deepEqual(engine._pure.normalise(s).overlays, s.overlays, 'a second reading changes nothing');
       }
     },
     {

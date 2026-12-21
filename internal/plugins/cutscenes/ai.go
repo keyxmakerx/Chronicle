@@ -195,7 +195,7 @@ func strict(v any, dst any, what, shape string) error {
 
 const (
 	bgShape     = "{kind, in, seconds, look}"
-	ovShape     = "a list of {kind, at, seconds, color, look, pupil}"
+	ovShape     = "a list of {kind, at, seconds, color, look, pupil, eye, size, power, glow, life, lids, sparks}"
 	textShape   = "a list of {say, at, seconds, style, layout, in, out}"
 	endingShape = "{kind: tap, wait} or {kind: auto, after}"
 	momentShape = "a list of {at, ask, ways, to, note, roll}"
@@ -219,6 +219,13 @@ type aiOverlay struct {
 	Colour  string   `json:"colour"`
 	Look    string   `json:"look"`
 	Pupil   string   `json:"pupil"`
+	Eye     string   `json:"eye"`
+	Size    string   `json:"size"`
+	Power   string   `json:"power"`
+	Glow    string   `json:"glow"`
+	Life    string   `json:"life"`
+	Lids    string   `json:"lids"`
+	Sparks  string   `json:"sparks"`
 	Params  *Params  `json:"params"`
 }
 
@@ -381,8 +388,13 @@ func parse(r aiplug.Record) (sceneEdit, error) {
 		if err != nil {
 			return e, err
 		}
-		if b.Params != nil && b.Params.Pupil != "" {
-			return e, aiplug.BadRequestf("background: only an eye on top has a pupil")
+		if b.Params != nil {
+			if b.Params.Pupil != "" {
+				return e, aiplug.BadRequestf("background: only an eye on top has a pupil")
+			}
+			if err := aiEye(kind, *b.Params, "background"); err != nil {
+				return e, err
+			}
 		}
 		bg := Background{Kind: b.Kind, In: b.In, Seconds: or(b.Seconds, DefaultSeconds), Params: Params{Look: lk}}
 		e.background = &bg
@@ -404,6 +416,17 @@ func parse(r aiplug.Record) (sceneEdit, error) {
 			if pu == "" && o.Params != nil {
 				pu = o.Params.Pupil
 			}
+			set := Params{Eye: o.Eye, Size: o.Size, Power: o.Power, Glow: o.Glow, Life: o.Life, Lids: o.Lids, Sparks: o.Sparks}
+			if o.Params != nil {
+				for _, s := range EyeSettings {
+					if v := set.eyeParam(s.Key); *v == "" {
+						*v = *o.Params.eyeParam(s.Key)
+					}
+				}
+				if set.Glow == "" {
+					set.Glow = o.Params.Glow
+				}
+			}
 			if known(OverlayKinds, o.Kind) {
 				var err error
 				where := fmt.Sprintf("layer on top %d", i+1)
@@ -411,6 +434,9 @@ func parse(r aiplug.Record) (sceneEdit, error) {
 					return e, err
 				}
 				if pu, err = aiPupil(o.Kind, pu, where); err != nil {
+					return e, err
+				}
+				if err = aiEye(o.Kind, set, where); err != nil {
 					return e, err
 				}
 			}
@@ -421,7 +447,8 @@ func parse(r aiplug.Record) (sceneEdit, error) {
 			if c == "" && o.Params != nil {
 				c = o.Params.Color
 			}
-			out = append(out, Overlay{Kind: o.Kind, At: or(o.At, 0), Seconds: or(o.Seconds, DefaultSeconds), Params: Params{Color: c, Look: lk, Pupil: pu}})
+			set.Color, set.Look, set.Pupil = c, lk, pu
+			out = append(out, Overlay{Kind: o.Kind, At: or(o.At, 0), Seconds: or(o.Seconds, DefaultSeconds), Params: set})
 		}
 		e.overlays = &out
 	}
@@ -761,19 +788,20 @@ func (*sceneKind) Doc() string {
 	return fmt.Sprintf("A cut scene: a short full-screen moment the Director shows chosen players, matched by `name`. It has three separate layers and an ending; times are seconds from the start. "+
 		"The editor draws a scene as a timeline, one bar per layer, and the block is that timeline written out: a bar starts at `at`, lasts `seconds`, arrives with `in` and leaves with `out`, so the numbers written are the bars the Director sees and can drag. "+
 		"`background` is `{kind, in, seconds, look}`, the first bar, always from the start and to the end: kind %s; `in` how it arrives, one of %s (left out, black is there at once); seconds %s to %s (how long the arrival takes; cut ignores it); `look` only when it falls asleep: %s; or when it fades: %s. The older single kinds %s are still read (`fade-to-black` is black with `in: fade`, `fall-asleep` black with `in: fall-asleep`). "+
-		"`overlays` (the layers drawn on top, in order, at most %d) is a list of `{kind, at, seconds, color, look, pupil}`, each a bar from `at` to the end: kind one of %s, `at` 0 to %s (when it starts), `seconds` %s to %s (how long it builds up, its bar's faded start), `color` written #rrggbb (left out, each kind's own: %s; letterbox is always black and takes none), `look` for eye: %s, and for firelight: %s, `pupil` only for eye: %s. "+
+		"`overlays` (the layers drawn on top, in order, at most %d) is a list of `{kind, at, seconds, color, look, pupil, eye, size, power, glow, life, lids, sparks}`, each a bar from `at` to the end: kind one of %s, `at` 0 to %s (when it starts), `seconds` %s to %s (how long it builds up, its bar's faded start), `color` written #rrggbb (left out, each kind's own: %s; letterbox is always black and takes none), `look` for eye: %s, and for firelight: %s, `pupil` only for eye: %s. "+
+		"Only an eye takes the rest, and any of them works on every eye: %s; `glow` is its power colour, #rrggbb. An eye that leaves `color` or `glow` out gets that eye's own. For a moment that matters give it `size: large`. "+
 		"`text` (the words, at most %d lines) is a list of `{say, at, seconds, style, layout, in, out}`: `say` plain text of 1 to %d characters (never HTML or markdown), `at` 0 to %s, `seconds` how long it stays on screen before it starts to leave (%s to %s, or 0 to stay to the end, with no leaving), style one of %s. "+
 		"`layout` is where it sits, one of %s (leave it out for the middle); lines with the same layout stack in order. `in` is how it arrives, one of %s (leave it out for the style's own), and `out` how it leaves, one of %s (leave it out for a soft blur upwards). "+
 		"Transitions combine freely with any style and background: a title card is a `letterbox` on top with a `caption` line and a `title` line that `in: settle`, and a place card is a `title` and a `whisper` line with `layout: corner, in: slide`. "+
 		"`moments` (at most %d) is a list of `{at, ask, ways, to, note, roll}`, each a beat where the scene stops and asks one question, holding until the Director lets it go on: `at` 0 to %s, `ask` the question in plain text of 1 to %d characters, `ways` a list of how it can be answered, each one of %s (left out, they write it), `to` who answers, one of %s (left out, each person watching), `note` the Director's own text of up to %d characters, which no player ever sees. "+
 		"A moment that asks for a Draw Steel test has a `roll` instead of ways: `roll: {test, difficulty, picks, lines}` where `test` is one of %s, `difficulty` one of %s (left out, medium), `picks` one of %s (left out, own: each player reads the line for their own roll; party: when the Director goes on, everyone reads the line of the party's best roll) and `lines` is three plain texts of up to %d characters, what a roll of 11 or less, 12 to 16 and 17 or more reads; the server rolls the player's own hero, a roll is the moment's only way, and the lines stay with the Director until read. "+
 		"`ending` is `{kind: tap}` (a quiet Close appears once the last layer has finished; if nobody taps it closes by itself 20 seconds later, or `wait` seconds later with `{kind: tap, wait: 45}`, 0 to %s, 0 meaning it waits for a tap for ever) or `{kind: auto, after: 3}` (closes by itself that many seconds after the last layer, 0 to %s). "+
-		"Leaving `look` out plays the first look named; leaving `pupil` out draws the look's own (round for rift, slit for almond and gather), and `pupil: slit` makes any eye a dragon's. Numbers outside their range are brought to the nearest allowed value and the review says so; an unknown kind, style, look or pupil, a look on a kind that has none, a pupil on anything but an eye, or a colour not written #rrggbb is refused. "+
+		"Leaving `look` out plays the first look named; leaving `pupil` out draws the look's own (round for rift, slit for almond and gather), and `pupil: slit` makes any eye a dragon's. Numbers outside their range are brought to the nearest allowed value and the review says so; an unknown kind, style, look or pupil, a look on a kind that has none, a pupil or eye setting on anything but an eye, or a colour not written #rrggbb is refused. "+
 		"On update only the layers written change, and a list (`overlays`, `text`, `moments`) written replaces that whole list; `rename_to` renames. `action: delete` removes the scene named by `name` and takes no other key. "+
 		"The AI never shows a scene to anyone: who sees it and when is the Director's live choice on the Cut scenes page, so a block naming players, `show`, `to` or a rewatch time is refused. "+
-		"Read the scenes and what each kind looks like with `what: cut-scenes`.\n\n```\n---\nkind: cut-scene\nname: The Eye Opens\nbackground: {kind: black, in: fall-asleep, seconds: 7, look: ink}\noverlays:\n  - {kind: eye, at: 7.5, seconds: 3.5, color: \"#3dff7a\", look: rift, pupil: slit}\ntext:\n  - {say: \"Something has noticed you.\", at: 11, seconds: 5, style: whisper}\nending: {kind: tap}\n---\n```",
+		"Read the scenes and what each kind looks like with `what: cut-scenes`.\n\n```\n---\nkind: cut-scene\nname: The Eye Opens\nbackground: {kind: black, in: fall-asleep, seconds: 7, look: ink}\noverlays:\n  - {kind: eye, at: 7.5, seconds: 3.5, color: \"#3dff7a\", look: rift, pupil: slit, eye: original, size: large}\ntext:\n  - {say: \"Something has noticed you.\", at: 11, seconds: 5, style: whisper}\nending: {kind: tap}\n---\n```",
 		backdropList(), keys(Arrivals), num(MinSeconds), num(MaxSeconds), lookList(BackgroundFallAsleep), lookList(BackgroundFadeToBlack), keys(BackgroundKinds),
-		MaxOverlays, keys(OverlayKinds), num(MaxAt), num(MinSeconds), num(MaxSeconds), colorList(), lookList(OverlayEye), lookList(OverlayFirelight), pupilList(),
+		MaxOverlays, keys(OverlayKinds), num(MaxAt), num(MinSeconds), num(MaxSeconds), colorList(), lookList(OverlayEye), lookList(OverlayFirelight), pupilList(), eyeDoc(),
 		MaxTextLines, MaxSayChars, num(MaxAt), num(MinSeconds), num(MaxSeconds), keys(TextStyles),
 		keys(TextLayouts), keys(TextArrivals), keys(TextLeavings),
 		MaxMoments, num(MaxAt), MaxAskChars, writeDirectorKeys(), keys(Answerers), MaxNoteChars,

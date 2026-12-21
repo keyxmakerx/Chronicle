@@ -1,9 +1,10 @@
 // cutscene_fx.js: the cut scene engine's layers drawn on the effects engine
 // (window.ChronicleCutsceneFX). It draws the dark, every layer and the scene
 // changes on one WebGL canvas and puts the frame through the engine's finish;
-// the scene engine keeps only the words. Fire, the eye, clouds, dust and the
-// night sky start from pictures in cut_tex/ (filmed or painted, grey, and
-// coloured here), so a phone looks pictures up instead of working them out.
+// the scene engine keeps only the words. Fire, three of the eyes, clouds, dust
+// and the night sky start from pictures in cut_tex/ (filmed or painted, grey,
+// and coloured here), so a phone looks pictures up instead of working them out;
+// the other two eyes are worked out from one picture of an iris.
 // Where the effects engine cannot run, or motion is reduced, attach answers
 // null and the scene engine draws everything itself.
 (function (root) {
@@ -33,9 +34,18 @@
     stars: { on: 'STARS', tex: { milkyT: 'milky.webp' } },
     lightning: { on: 'STORM', tex: { stormT: 'storm.webp' } },
     sigil: { on: 'SIGIL', tex: {} },
-    eye: { on: 'EYE', tex: {} },
+    eye: { on: '', tex: {} },
     letterbox: { on: '', tex: {} }
   };
+  // The eyes: a number for the shader, and whether each is worked out in it
+  // (DARK, from one picture of an iris) or starts from a film (FILM).
+  var EYES = { original: [0, 'DARK'], sky: [1, 'DARK'], god: [2, 'FILM'], remnant: [3, 'FILM'], plain: [4, 'FILM'] };
+  function eyeOf(o) { return EYES[o && o.eye] || EYES.original; }
+  var POWER = { none: 0, steady: 1, overwhelming: 2.1 };
+  var SPARKS = { none: 0, few: 14, many: 60 };
+  // How lively an eye is: how long it holds a look, how far it glances, the
+  // seconds between blinks, and how much its pupil moves.
+  var LIFE = { calm: [2.2, 0.5, 7, 0.6], awake: [1, 1, 4.4, 1], restless: [0.5, 1.2, 2.9, 1.5] };
   var CHANGES = ['burn', 'spill', 'sweep', 'dust'];
 
   // The noise the scene shader reads: a seamless tile worked out once, so
@@ -51,10 +61,10 @@
   // The scene shader. Only the parts a scene uses are compiled (the #ifdefs),
   // so a scene with one fire on black does not pay for the rest.
   var SRC = FX.NOISE + [
-    'uniform sampler2D nz,bedT,fireT,fireM,smokeT,milkyT,stormT,eyeT,eyeM,eyeO,sigT,boltT;',
+    'uniform sampler2D nz,bedT,fireT,fireM,smokeT,milkyT,stormT,eyeT,eyeM,eyeO,irisT,sigT,boltT;',
     'uniform float t,asp,letter,bgLook,bgP,dim,seed;',
     'uniform vec4 fire,ember,fog,rain,dust,snow,stars,storm,sigil,eye;uniform vec4 has,has2;',
-    'uniform float fogRise,flash,boltOn,own,unseen;uniform vec4 fireBox;uniform vec4 eyeBox;uniform vec4 eyeSt;uniform vec4 eyeC;uniform vec4 sigBox;uniform vec4 sigP;uniform float sigTurn;uniform vec4 fall;',
+    'uniform float fogRise,flash,boltOn,own,unseen;uniform vec4 fireBox;uniform vec4 eyeBox;uniform vec4 eyeSt;uniform vec4 eyeC;uniform vec4 eye2;uniform vec4 eyeK;uniform vec4 eyeP;uniform vec4 eyeG;uniform vec4 eyeH;uniform vec4 sigBox;uniform vec4 sigP;uniform float sigTurn;uniform vec4 fall;',
     'float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}',
     'float N(vec2 p){return texture(nz,p*.125).r;}float N3(vec2 p){return texture(nz,p*.125).g;}',
     // The colour of a heat in a chosen hue, as filmed fire has it: deep and
@@ -109,10 +119,13 @@
     ' vec3 l=vec3(1.,.78,.48)*(exp(-e*e/.0006)*1.8+exp(-e*e/.006)*.35)*s;',
     ' l*=.55+.9*N3(vec2((uv.x*.25-uv.y*.72)*28.,t*.4));l+=vec3(1.,.9,.75)*exp(-e*e/.0003)*exp(-(uv.y-.5)*(uv.y-.5)*9.)*.8*s;',
     ' return vec4(l*(1.-black*.6),clamp(max(black,lum(l)*.8),0.,1.));}',
-    '#ifdef EYE',
-    // The line where the closed lids meet in each film, traced from its first
-    // picture, so a seam of light lies in the real gap (0 to 1, y up).
-    'float lidLine(float x){x=x*2.-1.;vec4 k=eyeC.w>.5?vec4(.4406,-.0588,.2377,-.2685):vec4(.3779,-.0649,.254,-.0754);return k.x+x*(k.y+x*(k.z+x*(k.w-x*(eyeC.w>.5?.4112:.4311))));}',
+    '#ifdef EYEFILM',
+    // Where the lids meet the eye in the film, as (upper edge, lower edge) in
+    // the picture, for how open it is: one curve shut, parting into two.
+    'float P4(float x,vec4 k,float e){return k.x+x*(k.y+x*(k.z+x*(k.w+x*e)));}',
+    'vec2 lids(float x,float o){x=x*2.-1.;float C,U,L,u,l;if(eyeC.w>.5){C=P4(x,vec4(.4406,-.0588,.2377,-.2685),-.4112);U=P4(x,vec4(.8027,-.1218,-.5655,-.0359),-1.4);L=P4(x,vec4(.2655,.0967,.4072,-1.2142),1.2516);u=1.-pow(1.-o,1.9);l=min(1.,o*1.7);}',
+    ' else{C=P4(x,vec4(.3779,-.0649,.254,-.0754),-.4311);U=P4(x,vec4(.6806,.0047,-.5133,-.0149),-.1964);L=P4(x,vec4(.1883,.0054,.5881,-.3647),.262);u=min(1.,o*2.05);l=min(1.,o*1.9);}U=mix(C,max(U,C),u);L=mix(C,min(L,C),l);float k=smoothstep(.34,.548,x)*step(0.,x)+smoothstep(-.44,-.536,x),m=mix(U,L,.45);return vec2(mix(U,m,min(k*k,1.)),mix(L,m,min(k*k,1.)));}',
+    'float slitD(vec2 e){float y=abs(e.y)/.108;return y<1.?(abs(e.x)-.021*(1.-y*y))*.95:length(vec2(e.x,(y-1.)*.108));}',
     '#endif',
     'void main(){vec2 p=vec2((uv.x-.5)*asp,uv.y);vec3 col=vec3(0),bolt=vec3(0);float a=dim;',
     ' vec4 ch=change(p);col=ch.rgb;a=max(a,ch.a);float flick=.8+.3*N3(vec2(t*2.3,1.7))+.12*N3(vec2(t*7.,9.));',
@@ -153,31 +166,118 @@
     '   col+=c*l*.95+mix(c,vec3(1),.7)*pow(l,3.)*1.5;',
     '   float sm=N(q*1.6+vec2(0.,-t*.12)+.5*N3(q*1.3+t*.04))*.5+.5;float ed=smoothstep(1.35,.95,r);col+=c*(sm*sm*exp(-abs(r-.86)*4.5)*.07*sigP.x+exp(-r*2.2)*.03*sigP.z)*ed*sigil.a;}}',
     '#endif',
-    // The eye: a filmed eye opening. The film holds how the lids part; once
-    // open, a sharper still takes over and lives: the pupil tightens and
-    // eases, light gutters inside the iris, and it blinks. eyeSt is (film
-    // frame, still, seam, sparks); eyeC is (pupil centre, iris radius, slit).
-    '#ifdef EYE',
-    ' {vec2 q=(p-eyeBox.xy)/eyeBox.z+vec2(.5);q.y=(p.y-eyeBox.y)/eyeBox.w+.5;float d=eye.a;vec3 c=eye.rgb/max(max(eye.r,eye.g),max(eye.b,.001));',
-    '  if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){vec2 e=(q-eyeC.xy)*vec2(1.,eyeBox.w/eyeBox.z);float r=length(e)/eyeC.z;',
+    '#ifdef EYEDARK',
+    // The eye in the dark: two lids, a wet ball between them and an iris set
+    // back in it, all worked out here so that every part can move. eyeG is
+    // (where it looks, how wide the pupil is, how open the lids are); eyeH is
+    // (the seam's reach, its light, how sharp the iris picture reads, flash).
+    ' if(eyeK.x<1.5){vec2 e=(p-eyeBox.xy)/eyeBox.z;float d=eye.a;vec3 c=eye.rgb/max(max(eye.r,eye.g),max(eye.b,.001));vec3 c2=eye2.rgb/max(max(eye2.r,eye2.g),max(eye2.b,.001));',
+    '  float A=.315,xn=e.x/A,ax=min(abs(xn),1.),op=eyeG.w;e.y-=.026*xn;float wn=.0016*N(vec2(e.x*26.,3.))+.0007*N(vec2(e.x*70.,8.));float pu=pow(1.-ax*ax,.80)*(1.-.20*xn),pl=pow(1.-ax*ax,1.05)*(1.+.22*xn),pf=1.-ax*ax;float Y0=-.046*pl;',
+    '  float up=mix(Y0,(.128+wn*2.)*pu+eyeG.y*.34*pf,op),lo=mix(Y0,-(.112+wn)*pl+eyeG.y*.14*pf,smoothstep(0.,.75,op));',
+    '  float sl=.30*ax*2.*(.75+.25*op);float gd=max(e.y-up,lo-e.y);float gs=mix(sqrt(1.+sl*sl*3.),1.,smoothstep(.0,.05,abs(gd)));gd/=gs;if(abs(xn)>1.)gd=length(vec2(abs(e.x)-A,e.y));float w=.0016;float ins=smoothstep(w,-w,gd);',
+    // The ball. The iris sits a little behind the clear front, so it slides
+    // less than the front does when the eye turns.
+    '  vec2 g=eyeG.xy,v=e-g;float gl=length(g)+1e-4;vec2 gn=g/gl;float al=dot(v,gn);v+=gn*al*(1./(1.-gl*gl*9.)-1.)*.9;float RI=.137;v.y+=.004;vec2 q=v/RI;float r=length(q),th=atan(q.y,q.x),cs=cos(th),sn=sin(th);',
+    '  float pw=mix(.075,.40,eyeG.z),ph=mix(.80,.66,eyeG.z);float k=pw*sn*sn/(ph*ph),ac=abs(cs)+1e-3;float b=eyeC.w>.5?2.*pw/(ac+sqrt(ac*ac+4.*k*pw)):mix(.20,.50,eyeG.z);',
+    '  float ti=clamp((r-b)/(1.-b),0.,1.);float u=th/6.28318;',
+    '  float te=textureLod(irisT,vec2(u,1.-ti*.96-.02),eyeH.z).r*has2.x,tb=textureLod(irisT,vec2(u+.004,1.-ti*.96+.03),eyeH.z+.6).r*has2.x;float fib=N(vec2(u*192.,ti*1.6+2.))*.5+N(vec2(u*448.,ti*2.5))*.5;',
+    '  float relief=clamp(1.+(te-tb)*2.2,.3,2.);float I=pow(te,2.3)*relief*(1.+.45*fib);',
+    // Light entering from above gathers on the far side of the iris.
+    '  vec2 hl=vec2(-.050,.062)+g*.45;float ca=.55+.75*smoothstep(-.7,.9,dot(q,normalize(-hl)))*smoothstep(.1,.8,r);float wel=.5+.5*N(vec2(u*16.,ti*1.1-t*.22)+.4*N3(vec2(u*16.,t*.15)));',
+    '  float rin=1.-smoothstep(.0,.30,ti),limb=smoothstep(1.02,.80,r);vec3 col0=mix(c,c2,rin*.75);vec3 ir;',
+    '  if(eyeK.x<.5){float f=I*(.45+.75*wel)*ca*(1.+.9*eyeH.w)*.80+.012+.035*rin;ir=hot(col0,clamp(f*.95,0.,1.))*(f*.95+f*f*1.1);}',
+    // The night-sky eye: a galaxy wound round the pupil. The fibres of the
+    // iris comb it, so the sky is what this iris is made of.
+    '  else{float wd=th*2.-log(r+.12)*3.4-t*.10;float arm=pow(.5+.5*cos(wd),1.6);vec2 sp=vec2(cos(th+.9*log(r+.12)-t*.05),sin(th+.9*log(r+.12)-t*.05))*r;float du=N(sp*3.2+3.)*.5+.5,df=N(sp*9.)*.5+.5;float dens=(arm*.85+.15)*mix(.35,1.25,du)*mix(.7,1.2,df);',
+    '   float f=dens*(.20+1.05*I)*ca*.72;vec3 cc=mix(mix(c2,vec3(1.,.93,.82),.35),c,smoothstep(.12,.75,ti));cc=mix(cc,mix(c,vec3(.75,.25,.85),.45),smoothstep(.55,.9,du)*.5*smoothstep(.2,.6,ti));ir=cc*(f*.95+f*f*1.0)+cc*pow(rin,2.)*.35;',
+    '   for(int i=0;i<3;i++){float fi=float(i),sc=i==0?7.:i==1?13.:23.;vec2 z=(sp-g*(.6+.5*fi))*sc+fi*4.7;vec2 id=floor(z),fr=fract(z)-.5;vec2 h=hash22(id+3.+fi);fr-=(h-.5)*.7;float bb=pow(hash12(id+7.),2.5);float tw=.75+.25*sin(t*(1.+2.*h.x)+h.y*30.);ir+=mix(vec3(1.),c,.25)*exp(-dot(fr,fr)/(.0022*(1.+fi*1.4)*(.6+bb)))*(.25+2.6*bb)*tw*step(.35,h.y)*smoothstep(1.,.86,r)*smoothstep(.0,.10,ti);}}',
+    '  ir*=limb*limb;ir+=c*.05*smoothstep(1.12,.95,r)*(1.-limb);',
+    // The pupil is a hole: black, soft at its rim, with a breath of colour.
+    '  float hole=smoothstep(-.012,.030,r-b);ir*=hole;ir+=col0*exp(-abs(r-b)*38.)*.10*(1.+2.*eyeH.w)*hole;',
+    // The white of the eye, dark and glassy: round, veined, lit by the iris.
+    '  float sh=clamp(1.-dot(e/vec2(.36,.22),e/vec2(.36,.22)),0.,1.);vec2 vq=e*vec2(9.,14.)+.7*vec2(N3(e*12.),N3(e*12.+5.));float ve=(smoothstep(.07,.0,abs(N(vq)))+.6*smoothstep(.06,.0,abs(N(vq*2.3+4.))))*smoothstep(.12,.25,abs(e.x-g.x));vec3 scl=(mix(vec3(.5,.55,.55),c,.55)*(.008+.060*sh*sh)+c*exp(-max(r-1.,0.)*4.6)*.055)*(1.-.45*ve)+c*ve*(.020+.075*sh);',
+    '  vec3 l=mix(scl,ir,smoothstep(1.06,.985,r));',
+    // Shade under the upper lid, then what the wet front mirrors.
+    '  float du_=(up-e.y),dl=(e.y-lo);l*=mix(.06,1.,smoothstep(-.004,.052,du_))*mix(.55,1.,smoothstep(-.002,.022,dl));',
+    '  vec2 hv=(e-hl)*mat2(.94,-.34,.34,.94);hv+=.0030*vec2(N(e*30.+t*.15),N(e*30.+9.-t*.15));float hd=length(hv/vec2(.0165,.0098))-1.;float win=smoothstep(.10,-.16,hd)*(.70+.30*smoothstep(1.,-1.,hd))+.10*exp(-max(hd,0.)*1.6);',
+    '  float s2=exp(-dot(e-(-hl*.9+g*.8),e-(-hl*.9+g*.8))/.00006)*.55;float arc=exp(-pow((length((e-g*.4)/vec2(1.,.92))-.118)/.006,2.))*smoothstep(-.02,-.10,e.y)*(.5+.5*N(vec2(e.x*30.,t*.3)))*.10;',
+    '  vec3 wet=mix(vec3(1.),c,.12)*(win*1.15+s2)*smoothstep(.0,.012,du_)+c*arc;float tear=exp(-pow((dl-.0042)/.0022,2.))*(.35+.65*smoothstep(-.2,.6,N(vec2(e.x*38.+t*.12,1.))))*smoothstep(1.,.8,ax);wet+=mix(vec3(.8),c,.5)*tear*.30;l+=wet*op;',
+    // The lids: a rim of light that thins and swells, a little of the skin
+    // it falls on, and a breath of light lifting off it into the dark.
+    '  float o_=max(gd,0.),top=step((up+lo)*.5,e.y);float th_=.0010+.0007*N(vec2(e.x*24.,t*.2));float rim=exp(-pow((gd-.0012)/th_,2.))*(.42+.55*smoothstep(-.35,.5,N(vec2(e.x*9.-t*.25,top*3.+t*.2))))*mix(.55,1.,smoothstep(1.,.55,ax));',
+    // The lid has a thickness: a wet inner edge, then skin creased along it.
+    '  float edge_=smoothstep(.0,.004,gd)*smoothstep(.0135,.0095,gd);vec2 cu=vec2(e.x*9.,gd*62.);float cr0=N(cu)*.6+N(cu*vec2(2.6,1.9)+3.)*.4,cr1=N(cu+vec2(.0,.45))*.6+N((cu+vec2(0.,.45))*vec2(2.6,1.9)+3.)*.4;float skin=clamp(.62+(cr0-cr1)*2.1+.25*N(e*110.),.08,1.8);',
+    '  float fold=exp(-pow((gd-.036-.012*op*pf)/.0042,2.))*top*smoothstep(1.02,.7,ax),bul=exp(-pow((gd-.021-.006*op)/.012,2.))*top;float fall_=exp(-o_*31.)*mix(.75,1.,top);',
+    '  vec3 lid=c*skin*fall_*(.105+.13*bul)*mix(.5,1.,min(eyeK.y,1.))*(1.-.85*fold)*(.85+.25*flick)*smoothstep(1.25,.85,abs(xn))+mix(c,vec3(.8),.25)*edge_*(.07+.05*N(vec2(e.x*50.,gd*200.)))*smoothstep(1.,.8,ax)+c*exp(-o_*9.)*.026;lid+=hot(c,.72)*rim*1.35;',
+    '  vec2 bw=vec2(e.x*7.+.5*N3(vec2(e.x*5.,e.y*5.-t*.5)),o_*6.-t*.42);float br=smoothstep(-.05,.75,N(bw)*.6+N(bw*2.+3.)*.4+.10)*exp(-o_*15.)*mix(.35,1.,top)*smoothstep(1.25,.6,abs(xn));lid+=hot(c,.4)*br*.30*min(eyeK.y,1.4);',
+    '  float show=eyeH.y*mix(1.,smoothstep(.0,.25,eyeSt.w*1.4-length(q)*.42),step(0.,eyeSt.w));float reach=1.-smoothstep(eyeH.x-.45,eyeH.x,length(vec2(e.x/A,o_/A*1.6))*.9+.05*N(vec2(e.x*24.,t*.4)));lid*=show*reach;l*=show;',
+    // More power than the lids can hold: rays through the dark, and a ring of
+    // light each time it surges.
+    '  float ov=max(eyeK.y-1.,0.);if(ov>0.){float ga=atan(e.y,e.x)*2.5465;float ray=pow(smoothstep(-.2,.8,N(vec2(ga*2.5+t*.05,t*.09))*.6+N(vec2(ga*6.-t*.07,t*.12+5.))*.4),2.4);lid+=(hot(mix(c2,c,smoothstep(0.,.10,o_)),.45*exp(-o_*14.))*(ray*(exp(-o_*5.5)*.50+exp(-o_*22.)*.8)+exp(-o_*20.)*.10)*(1.+1.8*eyeP.y)*(.25+.75*min(op,1.))+hot(c2,.5)*eyeP.y*exp(-pow((o_-eyeP.x*.34)/.045,2.))*(.02+.09*ray))*ov*show*min(eyeH.x,1.);}',
+    '  vec3 o2=mix(lid,l,ins);col=col*(1.-ins*d)+o2*d;a=max(a,ins*d*.95);}',
+    '#endif',
+    // The filmed eyes: a god, a remnant and a plain eye. The film holds how the
+    // lids part; once open, a sharper still takes over and lives. eyeSt is
+    // (film frame, still, how lit, sparks); eyeC is (pupil centre, iris
+    // radius, slit); eyeK is (which eye, power, a narrow screen, the lesser
+    // eyes' build-up); eyeP is (a surge's age, its strength, built, how much
+    // the pupil moves): half-closed lids are built but never the still. Here
+    // eyeH is (the seam's reach, how far the lids have come).
+    '#ifdef EYEFILM',
+    ' if(eyeK.x>1.5){vec2 q=(p-eyeBox.xy)/eyeBox.z+vec2(.5);q.y=(p.y-eyeBox.y)/eyeBox.w+.5;float d=eye.a;vec3 c=eye.rgb/max(max(eye.r,eye.g),max(eye.b,.001));',
+    '  float hz=1.;if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){vec2 e=(q-eyeC.xy)*vec2(1.,eyeBox.w/eyeBox.z);vec2 gz=eyeG.xy*vec2(.42,.2)*exp(-dot(e,e)/.07)*eyeP.z;e-=gz;float r=length(e)/eyeC.z;',
     // The pupil: the iris is pulled in or let out round it.
-    '   float br=.5*sin(t*.9)+.35*N3(vec2(t*.8,5.));vec2 pull=eyeC.w>.5?vec2(e.x*.34,e.y*.04):e*.16;vec2 qo=q-pull*br*exp(-r*r*5.)*vec2(1.,eyeBox.z/eyeBox.w)*eyeSt.y;',
-    '   float v=flip(eyeT,eyeM,q,eyeSt.x,vec2(8.,5.),-40.,vec2(.002,.0032));v=mix(v,texture(eyeO,qo).r,eyeSt.y);v*=v*has2.x;',
+    '   float br=(.5*sin(t*.9)+.35*N3(vec2(t*.8,5.)))*eyeP.w;vec2 qf=q-gz*vec2(1.,eyeBox.z/eyeBox.w);vec2 pull=eyeC.w>.5?vec2(e.x*.34,e.y*.04):e*.16;vec2 qo=qf-pull*br*exp(-r*r*5.)*vec2(1.,eyeBox.z/eyeBox.w)*eyeP.z;',
+    '   float v=flip(eyeT,eyeM,qf,eyeSt.x,vec2(8.,5.),-40.,vec2(.002,.0032));v=mix(v,texture(eyeO,qo).r,eyeSt.y);v*=v*has2.x;',
     '   float iris=1.-smoothstep(.72,1.12,r);float lig=N(vec2(atan(e.y,e.x)*1.2732,r*1.5-t*.16)+3.)*.5+.5;',
     // A rift and gathered sparks show the eye only as they reveal it.
     '   float vis=mix(1.,smoothstep(.0,.25,eyeSt.w*1.4-r*.42),step(0.,eyeSt.w));',
     '   float edge=smoothstep(0.,.22,q.x)*smoothstep(1.,.78,q.x)*smoothstep(0.,.2,q.y)*smoothstep(1.,.8,q.y);edge*=1.-smoothstep(.35,.62,length((q-.5)*vec2(1.,.8)));',
-    '   vec3 skin=mix(vec3(lum(c)),c,.45)*v*.85*(.55+.9*exp(-r*1.1)*flick*eyeSt.z);',
-    '   vec3 ci=mix(vec3(lum(c)),c,.82);vec3 in_=hot(ci,clamp(v*2.4,0.,1.))*(v*2.6+v*v*3.)*(.5+.9*lig)*(.8+.25*flick);',
-    '   vec3 l=mix(skin,in_,iris*eyeSt.z);a=max(a,edge*vis*d*.9);col+=l*edge*vis*d;}',
-    '  col+=c*exp(-length((p-eyeBox.xy)/eyeBox.z)*7.)*.035*flick*eyeSt.z*d;',
-    // The seam a rift burns across the closed lids before they part.
-    '  if(sigP.y>0.&&q.x>.18&&q.x<.82){float x=abs(q.x-.5)/.275,y=(q.y-lidLine(q.x))*eyeBox.w/eyeBox.z+.002*N(vec2(q.x*34.,2.));float on=1.-smoothstep(sigP.y-.35,sigP.y,x*.88+.06*N(vec2(q.x*24.,t*.4)));',
-    // It goes out as they part, so no line is left hanging in the gap.
-    '   float s=on*sigP.w*(1.-smoothstep(.5,4.5,eyeSt.x))*d;',
-    '   float th=.0021*(1.15-x*.8)*(1.+.5*N3(vec2(q.x*17.,t*.5)));float li=exp(-y*y/(th*th*2.))*2.4+exp(-abs(y)*60.)*.3;col+=hot(c,clamp(li*.5,0.,1.))*li*s*(.8+.35*N(vec2(q.x*9.-t*.5,t*.5)));',
-    // Its light falls on the lids either side.
-    '   float hv=flip(eyeT,eyeM,q,eyeSt.x,vec2(8.,5.),-40.,vec2(.002,.0032));col+=c*hv*sqrt(hv)*has2.x*exp(-abs(y)*13.)*smoothstep(1.25,.5,x)*s*1.1;}}',
+    '   vec3 ci=mix(vec3(lum(c)),c,.82),l=vec3(0);',
+    '   float K=eyeK.x;vec3 c2=eye2.rgb/max(max(eye2.r,eye2.g),max(eye2.b,.001));float hide=smoothstep(1.02,1.3,r)*eyeP.z;float ang=atan(e.y,e.x);float lit=eyeSt.z;float sd=(eyeC.w>.5?slitD(e):length(e)-.075)+(1.-eyeP.z)*.3;',
+    '   float wide=textureLod(eyeO,qo,4.5).r;float crev=smoothstep(.0,.085,wide-textureLod(eyeO,qo,1.2).r);crev=pow(crev,1.6)*smoothstep(-.12,.42,N(e*6.+4.));vec2 rx=vec2(.0035,.0055);float rel=clamp(1.+(textureLod(eyeO,qo-rx,1.).r-textureLod(eyeO,qo+rx,1.).r)*-9.,.25,2.6);float hv=pow(max(v,0.),.6)*mix(1.,rel,eyeSt.y);',
+    // Fire inside the iris: it wells up at the pupil and runs outward.
+    '   vec2 fw=vec2(ang*2.5465,r*1.2-t*.42);fw+=.35*vec2(N3(fw*1.5+t*.1),N3(fw*1.5+7.));float fi=N(fw*vec2(1.,.8))*.6+N(fw*vec2(2.,1.6)+3.)*.4;fi=smoothstep(-.35,.75,fi);',
+    // How far this is from the gap between the lids (below 0 inside it), and
+    // the light that leaves it: a halo on the hide and rays through the dark.
+    '   vec2 ld=lids(q.x,eyeSt.x/39.);float cy=max(q.y-ld.x,ld.y-q.y)*.625,cx=max(.232-q.x,q.x-.772);float gd=max(cy,cx);gd=gd>0.?length(max(vec2(cx,cy),0.)):gd;float opn=smoothstep(0.,.25,eyeSt.x/39.);float pw=eyeK.y;',
+    '   float ga=atan((q.y-.5)*.625,q.x-.5);vec2 rn=vec2(ga*2.5465,0.);float ray=pow(smoothstep(-.25,.75,N(vec2(rn.x*1.5+t*.05,t*.09))*.6+N(vec2(rn.x*4.5-t*.07,t*.12+5.))*.4),2.2);',
+    '   vec2 cw=vec2(rn.x,gd*5.-t*.6);cw+=.55*vec2(N3(cw+t*.12),N3(cw+9.));float cz=N(cw)*.6+N(cw*2.5+4.)*.4;float out_=smoothstep(-.006,.004,gd);float reach=.075+.05*pw+.10*eyeP.y;',
+    '   float cor=smoothstep(-.12,.62,cz+.36-gd/reach*.62)*out_*exp(-gd/reach*.8);float halo=exp(-max(gd,0.)*(15.-4.*pw));float wave=eyeP.y*exp(-pow((gd-eyeP.x*.34)/.035,2.))*out_;',
+    // A god: molten to the core, and the hide itself cracked with light.
+    '   if(K<2.5){float f=(v*2.6+.10*eyeP.z)*(.25+1.7*fi*fi);vec3 cm=mix(c2,c,smoothstep(.35,1.,r));vec3 mol=hot(cm,clamp(f*.95,0.,1.))*(f*2.5+f*f*2.6);',
+    '    mol+=hot(c2,.8)*(exp(-max(sd,0.)*150.)*1.3+exp(-max(sd,0.)*30.)*.12*(.3+fi))*smoothstep(.0,.004,sd);mol*=smoothstep(-.002,.004,sd);',
+    '    float rim=exp(-pow((r-1.02)/.06,2.));mol+=c*rim*.35*(.4+fi);',
+    '    float beat=.45+.75*smoothstep(-.3,.7,N(vec2(ang*2.5465,r*.9-t*.22)));float cr=crev*hide*(beat*exp(-r*.42)*1.4+wave*5.);',
+    '    vec3 sk=hv*(vec3(.5,.4,.36)*.20+mix(c,c2,.55)*(halo*(2.1+2.2*eyeP.y)*flick+exp(-max(gd,0.)*5.)*.45+wave*1.6)*mix(.35,1.,opn));',
+    '    l=mix(sk,mol,iris*lit*mix(smoothstep(.006,-.006,gd),1.,eyeSt.y))+hot(mix(c2,c,smoothstep(1.,2.4,r)),clamp(cr*.9,0.,1.))*cr*2.4*lit;}',
+    // A remnant: one hide the whole way across. Toward one side it turns to
+    // ash, then char split by embers, then breaks up and is gone.
+    '   if(K>2.5&&K<3.5){float n=N(e*4.5+2.)*.5+N(e*13.)*.32+N(e*36.)*.18;float bn=e.x*2.1-e.y*.5+n*.75;float burn=smoothstep(-.30,.38,bn),lost=smoothstep(.62,.80,bn+N(e*20.+5.)*.3);float smo=.45+.75*smoothstep(-.35,.6,N(e*8.+vec2(-t*.05,-t*.16)));',
+    '    vec3 cold=vec3(.46,.53,.60)*.30+c*(halo*(1.7+1.8*eyeP.y)*flick+exp(-max(gd,0.)*5.)*.4+wave*1.4);vec3 sk=hv*mix(cold,vec3(.30,.27,.25)*.42+c2*.30*smo,burn)*(1.-.45*burn);',
+    '    float veins=pow(smoothstep(.0,.075,wide-textureLod(eyeO,qo,1.).r),1.4)*(1.-smoothstep(.95,1.15,1.15-gd*20.)*step(gd,0.));float eg=exp(-pow((lost-.5)/.30,2.))*step(.02,lost);sk*=1.-lost;float em=smoothstep(.40,.24,e.x+.13*N(e*7.+3.))*(veins*smoothstep(.25,.9,burn)*1.5+eg*.8)*smo*(1.+2.*wave)*eyeP.z*step(0.,gd);sk+=hot(c2,clamp(em*.75,0.,1.))*em*1.5;',
+    '    float dead=smoothstep(.02,.34,bn);float g=v*2.6*(.3+1.0*fi)*(1.-.88*dead)+exp(-max(sd,0.)*120.)*.55*(.5+fi)*smoothstep(-.002,.001,sd)*(1.-.5*dead);g*=smoothstep(-.002,.006,sd);float ge=dead*pow(max(v,0.)*3.2,1.5)*smo*.9;',
+    '    vec3 gh=hot(c,clamp(g*1.1,0.,1.))*(g*1.4+g*g)+hot(c2,clamp(ge,0.,1.))*ge;l=mix(sk,gh,(1.-smoothstep(.98,1.1,r))*smoothstep(.006,-.006,gd)*lit);}',
+    // Just an eye: no hide, only smooth lids that the dark takes over.
+    '   if(K>3.5){float up=step((ld.x+ld.y)*.5,q.y);float fold=exp(-pow((q.y-ld.x-.085-.03*eyeSt.y)/.012,2.))*up*smoothstep(.24,.36,q.x)*smoothstep(.76,.62,q.x);float dome=exp(-pow((gd-.035)/.035,2.));float pore=1.+.10*N(e*42.)+.05*N(e*90.);',
+    '    vec3 sn=vec3(.30,.24,.215)*1.9*(.012+.075*dome*mix(.6,1.,up)*exp(-pow((q.x-.42)/.17,2.))-.025*fold+.05*exp(-max(gd,0.)*70.))*pore*exp(-max(gd,0.)*9.);sn+=c*halo*.012*lit;float wet=exp(-pow((gd-.004)/.0028,2.))*(1.-up)*(.5+.5*N(vec2(q.x*30.,1.)));sn+=vec3(.7,.75,.8)*wet*.10*opn;',
+    '    float ins=smoothstep(.003,-.003,gd);hz=1.-.9*ins;float sh=smoothstep(0.,.05,(ld.x-q.y)*.625+.004);v=min(v,mix(.16,1.,eyeP.z));float f=v*4.2*(.62+.5*lig);vec3 ir=hot(ci,clamp(f*.85,0.,1.))*(f*1.05+f*f*.7);vec3 wh=vec3(.62,.60,.58)*(v*1.5+(.05*smoothstep(1.02,1.35,r)+.004)*exp(-pow((q.x-.42)/.3,2.)));vec3 lk=mix(wh,ir,iris)*mix(.18,1.,sh);l=mix(sn,lk,ins);}',
+    // The power itself: light escaping round the lids, on top of the hide.
+    '   {bool rem=K>2.5&&K<3.5;vec3 pc=mix(c2,c,smoothstep(.0,.14,gd));if(rem)pc=mix(vec3(1.),c,smoothstep(-.02,.06,gd));float jag=max(gd,-gd*opn*.55)+.0035*N(vec2(q.x*34.,q.y*20.))*(1.-opn);float ins=smoothstep(.002,-.004,gd);float crack=exp(-max(jag,0.)*mix(230.,55.,opn))*(.55+.6*N3(vec2(q.x*17.,t*.5))+.35)*mix(1.,min(v*9.+.015,1.2),ins*opn)*smoothstep(0.,.35,eyeH.x)*(1.-smoothstep(.25,.95,eyeH.y));crack*=smoothstep(-.1,.35,eyeH.x*1.4-abs(q.x-.49)*2.4+.25*N(vec2(q.x*24.,t*.4)));',
+    '    float side=rem?1.-.9*smoothstep(-.1,.3,e.x):1.;float ex=cor*(.26+.30*eyeP.y)*pw*opn*side;vec3 add=hot(pc,clamp(ex*1.1,0.,1.))*(ex*.9+ex*ex*.8);add+=pc*ray*exp(-max(gd,0.)*3.6)*out_*.34*pw*(opn+.8*crack)*(1.+2.6*eyeP.y)*side;add+=hot(rem?c:c2,clamp(crack*.95,0.,1.))*crack*1.7*(.75+.4*N(vec2(q.x*14.-t*.5,t*.6)));add+=hot(rem?c:c2,.35)*wave*.05*side;',
+    '    l+=add;l*=1.+(.9*eyeP.y)*iris*ins;hz=1.-.85*ins;}',
+    ' a=max(a,edge*vis*d*.9);col+=l*edge*vis*d;}',
+    // A god has more than one: lesser eyes, each a whole eye with its lids,
+    // open one after another in the hide round the great one.
+    '  if(eyeK.x<2.5){vec2 e=(p-eyeBox.xy)/eyeBox.z;vec3 c2=eye2.rgb/max(max(eye2.r,eye2.g),max(eye2.b,.001));for(int i=0;i<4;i++){float fi=float(i);vec4 o=eyeK.z>.5?(i==0?vec4(.16,.355,.34,.16):i==1?vec4(-.15,-.345,.33,.14):i==2?vec4(-.17,.375,.25,-.18):vec4(.17,-.375,.24,-.14)):i==0?vec4(.50,.13,.46,.30):i==1?vec4(-.51,.10,.40,-.34):i==2?vec4(-.44,-.225,.27,.22):vec4(.44,-.235,.33,-.26);',
+    '    vec2 w=e-o.xy;w=mat2(cos(o.w),sin(o.w),-sin(o.w),cos(o.w))*w/o.z;if(i==1||i==2)w.x=-w.x;vec2 q=w*vec2(1.,1.6)+vec2(.496,.518);if(q.x<0.||q.x>1.||q.y<0.||q.y>1.)continue;',
+    '    float op=smoothstep(.1+fi*.16,.38+fi*.16,eyeK.w);float bl=fract(t*.09+fi*.29+.2);op*=1.-.9*smoothstep(.95,.97,bl)*smoothstep(1.,.98,bl);',
+    '    float full=smoothstep(.95,1.,op);float v=mix(flip(eyeT,eyeM,q,op*39.,vec2(8.,5.),-40.,vec2(.002,.0032)),texture(eyeO,q).r,full);v*=v*has2.x;float r=length(w)/.2,sl=eyeC.w>.5?slitD(w):length(w)-.06;float ring=1.-smoothstep(.75,1.08,r);',
+    '    float fl=N(vec2(atan(w.y,w.x)*2.5465,r*1.2-t*.4+fi))*.5+.5;float g=v*2.6*(.5+1.2*fl)+exp(-max(sl,0.)*70.)*.35*full*smoothstep(-.002,.004,sl);vec3 ey=hot(mix(c2,c,smoothstep(.2,1.,r)),clamp(g,0.,1.))*(g*1.3+g*g);',
+    '    vec3 sk=pow(v,.6)*(vec3(.5,.4,.36)*.10+mix(c,c2,.45)*exp(-(max(r,1.)-1.)*1.2)*.75*smoothstep(0.,.5,op))*flick;float ed=1.-smoothstep(.26,.47,length(w*vec2(1.,1.35)));',
+    '    float on=smoothstep(0.,.3,eyeK.w);col=mix(col,max(col*.35,mix(sk,ey,ring*smoothstep(.1,.5,op))),ed*on*d);}}',
+    '  col+=c*exp(-length((p-eyeBox.xy)/eyeBox.z)*7.)*.035*flick*eyeSt.z*d*hz;',
+    ' }',
     '#endif',
     // Firelight. fireBox is the picture's box (centre x, foot y, width,
     // height); its light falls on the ground in front and the air above.
@@ -447,6 +547,7 @@
       this.small = Math.min(el.clientWidth || 1280, el.clientHeight || 720) < 700 || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096;
       var defs = '';
       kinds.forEach(function (k) { var on = LAYERS[k] && LAYERS[k].on; if (on && defs.indexOf('#define ' + on + '\n') < 0) defs += '#define ' + on + '\n'; });
+      (scene.overlays || []).forEach(function (o) { var on = o.kind === 'eye' && '#define EYE' + eyeOf(o.params)[1] + '\n'; if (on && defs.indexOf(on) < 0) defs += on; });
       this.kinds = kinds;
       this.pr = fx.prog(defs + SRC);
       if (/embers|firelight|snow|rain|dust|eye/.test(kinds.join())) this.bp = fx.prog(BITS_FS, BITS_VS);
@@ -467,10 +568,10 @@
       // A fire out of sight needs no picture of it.
       if (o.kind !== 'firelight' || o.params.look !== 'glow') for (var k in L.tex) self.fetch(k, L.tex[k]);
       if (o.kind === 'eye') {
-        var pup = o.params.pupil === 'slit' ? 'slit' : 'round';
-        // One scene holds one eye's pictures: the first eye's.
+        if (eyeOf(o.params)[1] === 'DARK') { self.fetch('irisT', 'iris.webp'); return; }
+        // One scene holds one film: the first filmed eye's.
         if (self.pupil) return;
-        self.pupil = pup;
+        var pup = self.pupil = o.params.pupil === 'slit' ? 'slit' : 'round';
         self.fetch('eyeT', 'eye_' + pup + '*.webp'); self.fetch('eyeM', 'eye_' + pup + '_m.png'); self.fetch('eyeO', 'eye_' + pup + '_open.webp');
       }
     });
@@ -515,7 +616,7 @@
     // fire still glows and smokes, the storm still flashes.
     load(name.replace('*', this.small ? '_s' : '')).then(function (im) {
       if (self.dead) return;
-      self.T[key] = self.put(im, { colour: key === 'milkyT' || key === 'bedT' || /M$/.test(key), repeat: key === 'smokeT' || key === 'milkyT', mips: key === 'eyeO' || key === 'milkyT' });
+      self.T[key] = self.put(im, { colour: key === 'milkyT' || key === 'bedT' || /M$/.test(key), repeat: key === 'smokeT' || key === 'milkyT' || key === 'irisT', mips: key === 'eyeO' || key === 'irisT' || key === 'milkyT' });
     }).catch(function () { self.T[key] = false; });
   };
   // has eases from 0 to 1 once a layer's pictures are in, so a slow line
@@ -597,23 +698,85 @@
 
   // Where the eye's three looks differ is how it comes: the lids part, a
   // burning seam runs along them first, or sparks gather and the open eye
-  // shows through. Built, it blinks now and then.
+  // shows through. Built, it blinks and glances, and its power surges.
   Renderer.prototype.eyeState = function (U, W, H) {
     var a = this.at.eye;
     if (!a) return;
-    var u = a.u, look = a.i.look, since = a.i.since, slit = this.pupil === 'slit', S = a.i.size * 1.86 / H;
-    U.eyeBox = [(a.i.x - W / 2) / H, 1 - a.i.y / H, S, S * 0.625];
+    var u = a.u, o = a.i, look = o.look, since = o.since, E = eyeOf(o), dark = E[1] === 'DARK', S = o.size * 1.86 / H;
+    var slit = (dark ? o.pupil : this.pupil) === 'slit', pw = POWER[o.power] === undefined ? 1 : POWER[o.power], life = LIFE[o.life] || LIFE.awake;
+    U.eyeBox = [(o.x - W / 2) / H, 1 - o.y / H, S, S * 0.625];
     U.eyeC = slit ? [0.496, 0.518, 0.2, 1] : [0.5, 0.5, 0.222, 0];
-    var open = look === 'gather' ? 1 : look === 'rift' ? sm(0.45, 1, u) : sm(0.08, 1, u);
-    if (since > 2.5) {
-      var gap = 8.5, n = Math.floor((since - 2.5) / gap), at = (since - 2.5) - n * gap - 1 - 5 * seeded(a.i.seed + n)();
-      if (at > 0 && at < 0.62) open = 1 - 0.86 * Math.sin(Math.PI * Math.min(1, at < 0.2 ? at / 0.4 : 0.5 + (at - 0.2) / 0.84));
-    }
-    var still = sm(0.955, 1, open), lit = sm(0.1, 0.6, open);
-    U.eyeSt = [open * 39, still, lit, look === 'gather' ? sm(0.35, 1, u) * 2.2 : -1];
-    U.sigP = [0, look === 'rift' ? sm(0.02, 0.4, u) : 0, 0, look === 'rift' ? 1 - sm(0.5, 0.68, u) : 0];
     U.eye = this.u.eye;
+    U.eye2 = lin(o.glow || o.color).concat(1);
+    // On a narrow screen a god's lesser eyes open above and below it.
+    U.eyeK = [E[0], pw, W / H < S * 1.1 ? 1 : 0, sm(-0.5, 3.2, since)];
+    var pa = since - 0.6, age = pa - Math.floor(pa / 6.5) * 6.5;
+    U.eyeP = pa > 0 ? [age, Math.min(1, pw) * Math.exp(-age * 1.15) * Math.min(1, age / 0.12), 0, life[3]] : [0, 0, 0, life[3]];
+    var gather = look === 'gather' ? sm(0.35, 1, u) * 2.2 : -1, reach = look === 'rift' ? sm(0.02, 0.42, u) : 0;
     if (look === 'gather') this.gather = { amt: sm(0, 0.3, u) * (1 - sm(0.75, 1, u)) };
+    this.alive(U, a, life, H);
+    if (dark) { U.eyeSt = [0, 0, 0, gather]; return; }
+    // `way` is how far the lids have come of the way they will go; half
+    // closed is the picture in each film where the pupil still reads.
+    var way = look === 'gather' ? 1 : look === 'rift' ? sm(0.45, 1, u) : sm(0.08, 1, u), wide = o.lids === 'narrowed' ? (slit ? 0.52 : 0.34) : 1, open = way;
+    if (since > 2.5) {
+      var gap = life[2] * 1.9, n = Math.floor((since - 2.5) / gap), at = (since - 2.5) - n * gap - 0.5 - (gap - 1.5) * seeded(o.seed + n)();
+      if (at > 0 && at < 0.62) open *= 1 - 0.86 * Math.sin(Math.PI * Math.min(1, at < 0.2 ? at / 0.4 : 0.5 + (at - 0.2) / 0.84));
+    }
+    U.eyeSt = [open * wide * 39, sm(0.955, 1, open * wide), sm(0.1, 0.6, open), gather];
+    U.eyeH = [reach, way, 0, 0];
+    U.eyeP[2] = sm(0.955, 1, open);
+    U.eyeK[3] *= sm(0.955, 1, way);
+  };
+
+  // What makes an eye alive: it wakes, finds the viewer, and then its
+  // glances, its blinks and its pupil go on without a pattern. eyeG is where
+  // it looks, how wide its pupil is and how open its lids are; eyeH is how far
+  // its lids are lit, how much of it shows, how sharp the iris picture reads
+  // and a flash as it wakes.
+  Renderer.prototype.alive = function (U, a, life, H) {
+    var u = a.u, o = a.i, s = o.since, seed = o.seed, open = 1, i, n, T = u < 1 ? u * 4 - 4 : s;   // seconds, 0 when it has built
+    // Waking: a crack of light, a first squint, then wide, then at rest.
+    var wake = [[-2.5, 0], [-2, 0.16], [-1.55, 0.13], [-1, 0.62], [-0.72, 0.5], [-0.25, 1.1], [0.5, 1]];
+    if (T < 0.5 && o.look !== 'gather') {
+      open = 0;
+      for (i = 1; i < wake.length; i++) if (T >= wake[i - 1][0] && T < wake[i][0]) open = wake[i - 1][1] + (wake[i][1] - wake[i - 1][1]) * sm(wake[i - 1][0], wake[i][0], T);
+    }
+    // Glances. Each holds for a while; the jump itself takes a blink of time.
+    var gx = 0, gy = 0, t0 = -1.2, px = -0.055, py = -0.012, jump = 0;
+    // Its looks repeat after a quarter of an hour, so a scene left open never
+    // has more than that to count through.
+    var G = T % 900;
+    for (n = 0; n < 1500; n++) {
+      var r = seeded(seed * 13 + n * 7 + 1), home = n % 2 === 0;
+      var tx = home ? (r() - 0.5) * 0.006 : (((n >> 1) + seed) % 3 === 1 ? 1 : -1) * (0.036 + 0.05 * r()) * life[1], ty = home ? 0.003 : (r() - 0.55) * 0.035 * life[1];
+      var hold = (home ? 1.2 + 1.7 * r() : 0.55 + 0.8 * r()) * life[0], dur = 0.05 + 0.6 * Math.abs(tx - px);
+      if (G < t0) { gx = px; gy = py; break; }
+      if (G < t0 + hold) { var j = sm(0, dur, G - t0); gx = px + (tx - px) * j; gy = py + (ty - py) * j; jump = G - t0; break; }
+      t0 += hold; px = tx; py = ty;
+    }
+    // It never holds quite still.
+    gx += 0.0011 * Math.sin(T * 1.9 + seed) + 0.0007 * Math.sin(T * 5.3); gy += 0.0009 * Math.sin(T * 2.3 + 1);
+    // Blinks: down fast, up slower, now and then twice.
+    if (T > 1.6) {
+      var gap = life[2], bn = Math.floor((T - 1.6) / gap), br = seeded(seed + bn * 3), at = (T - 1.6) - bn * gap - 0.4 - (gap - 1.8) * br(), twice = br() < 0.35;
+      var bl = function (x) { return x < 0 || x > 0.36 ? 0 : x < 0.09 ? sm(0, 0.09, x) : 1 - sm(0.12, 0.36, x); };
+      open *= 1 - 0.985 * Math.max(bl(at), twice ? bl(at - 0.44) : 0);
+    }
+    open *= 1 + 0.012 * Math.sin(T * 0.9);
+    // Now and then it narrows, as if to see you better.
+    if (T > 3) open *= 1 - 0.3 * sm(0.55, 0.9, Math.sin(T * 0.62 - 0.9 + seed % 5));
+    if (o.lids === 'narrowed') open *= 0.55;
+    // The pupil: wide as it wakes, snaps tight on the viewer, then breathes,
+    // and flinches at every jump of the eye.
+    var tight = sm(-0.35, 0.05, T), pup = (0.95 - 0.75 * tight) + 0.16 * tight * Math.exp(-Math.max(0, T) * 2.2) * Math.sin(Math.max(0, T) * 9);
+    pup += tight * (0.1 + life[3] * (0.15 * Math.sin(T * 0.83) + 0.05 * Math.sin(T * 2.1 + 1))) + 0.24 * life[3] * Math.exp(-jump * 2.4) * (1 - Math.exp(-jump * 18)) * tight;
+    U.eyeG = [gx, gy, Math.max(0, Math.min(1, pup)), Math.max(0, open)];
+    var ring = 2 * Math.PI * 0.6 * 0.128 * U.eyeBox[2] * (this.hdr ? this.hdr.h : H);
+    // A burning seam runs along the shut lids; otherwise they are unseen
+    // until they part.
+    var rift = o.look === 'rift';
+    U.eyeH = [rift ? 1.35 * sm(0.03, 0.42, u) : 1.35, rift ? sm(0.02, 0.2, u) : o.look === 'gather' ? 1 : sm(-2.5, -1.7, T), Math.max(0, Math.log(2048 / ring) / Math.LN2 - 0.6), Math.exp(-Math.pow((T + 0.1) / 0.45, 2)) + 0.6 * Math.max(0, U.eyeK[1] - 1) * U.eyeP[1]];
   };
 
   Renderer.prototype.bits = function (kind, n, amt, col, src, warm, t, W, H) {
@@ -650,7 +813,7 @@
     var fm = Math.max(u.fire[0], u.fire[1], u.fire[2], 1e-4);
     U.own = 1 - sm(0.15, 0.5, Math.abs(u.fire[0] / fm - 1) + Math.abs(u.fire[1] / fm - 0.35) + Math.abs(u.fire[2] / fm - 0.07));
     U.has = [this.has(['fireT', 'fireM', 'bedT'], dt), this.has(['smokeT'], dt), this.has(['milkyT'], dt), this.has(['stormT'], dt)];
-    U.has2 = [this.has(['eyeT', 'eyeM', 'eyeO'], dt), 0, 0, 0];
+    U.has2 = [this.has(this.at.eye && eyeOf(this.at.eye.i)[1] === 'DARK' ? ['irisT'] : ['eyeT', 'eyeM', 'eyeO'], dt), 0, 0, 0];
     this.storm(U);
     if (this.at.stars && this.at.stars.i.since > 1) {
       var fs = this.at.stars.i.since - 1, q = Math.floor(fs / 8), age = fs - q * 8, r = seeded(this.at.stars.i.seed + q);
@@ -666,12 +829,14 @@
       U.sigTurn = s > 0 ? s * 0.035 : 0;
       U.sigil = [u.sigil[0], u.sigil[1], u.sigil[2], u.sigil[3] * (s > 0 ? 0.88 + 0.12 * Math.sin(s * 1.6 + 1.57) : 1)];
     }
-    for (k in { bedT: 1, fireT: 1, fireM: 1, smokeT: 1, milkyT: 1, stormT: 1, eyeT: 1, eyeM: 1, eyeO: 1, sigT: 1, boltT: 1 }) U[k] = this.T[k] || this.blank;
+    for (k in { bedT: 1, fireT: 1, fireM: 1, smokeT: 1, milkyT: 1, stormT: 1, eyeT: 1, eyeM: 1, eyeO: 1, irisT: 1, sigT: 1, boltT: 1 }) U[k] = this.T[k] || this.blank;
     fx.draw(this.pr, this.hdr, U);
     var area = Math.min(1, w * h / 9e5), warm = [u.fire[0], u.fire[1], u.fire[2], u.fire[3]];
     if (u.ember[3] > 0) this.bits(0, 170 + 250 * area, u.ember[3], u.ember.slice(0, 3), null, null, t, w, h);
     if (u.fire[3] > 0) this.bits(0, 34, u.fire[3] * U.has[0], u.fire.slice(0, 3), [box[0], box[1] + box[3] * 0.25, box[2] * 0.42, 0], null, t * 1.5, w, h);
     if (this.gather && this.gather.amt > 0) this.bits(0, 150, this.gather.amt, u.eye.slice(0, 3), [U.eyeBox[0], U.eyeBox[1] - U.eyeBox[3] * 0.55, U.eyeBox[2] * 0.5, 0], null, t, w, h);
+    var sparks = this.at.eye ? SPARKS[this.at.eye.i.sparks] || 0 : 0;
+    if (sparks) this.bits(0, sparks, sm(0.6, 1, this.at.eye.u) * u.eye[3], U.eye2.slice(0, 3), [U.eyeBox[0], U.eyeBox[1] + U.eyeBox[3] * 0.1, U.eyeBox[2] * 0.4, 0], null, t, w, h);
     if (u.snow[3] > 0) this.bits(1, 500 + 1100 * area, u.snow[3], u.snow.slice(0, 3), null, warm, t, w, h);
     if (u.rain[3] > 0) this.bits(2, 380 + 720 * area, u.rain[3], u.rain.slice(0, 3), null, warm, t, w, h);
     if (u.dust[3] > 0) this.bits(3, 160 + 420 * area, u.dust[3] * 0.9, u.dust.slice(0, 3), null, warm, t, w, h);

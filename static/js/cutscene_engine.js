@@ -131,6 +131,56 @@
     { id: 'round', name: 'Round', about: 'A round black pupil that widens and narrows.' },
     { id: 'slit', name: 'Dragon slit', about: 'A tall reptilian slit that narrows and flares with the fire, in a scaled, veined iris.' }
   ];
+  // What else an eye can be. The first of each list is what an eye plays when
+  // it names none, except its power and its sparks, which are then the eye's
+  // own (named in its entry, as its colours are). `big` is how much larger it
+  // is when it fills the screen. A scene drawn without the effects engine
+  // keeps the colour, pupil, opening and size, and draws the drawn eye.
+  var EYE = {
+    eye: [
+      { id: 'original', name: 'The original', about: 'A living eye in the dark: a wet, veined ball, an iris of lit fibres set back in it, and lids of light. It wakes, finds you, glances away and back, and blinks.', color: '#3dff7a', glow: '#d8ff6a', power: 'steady', sparks: 'none', big: 1.6 },
+      { id: 'sky', name: 'Night sky', about: 'The same living eye with a galaxy for an iris, turning slowly round the pupil, its stars drifting as the eye moves.', color: '#6a6cff', glow: '#ffd9a0', power: 'steady', sparks: 'none', big: 1.6 },
+      { id: 'god', name: 'Dragon god', about: 'A vast scaled eye, molten to the core, its hide cracked with light; four lesser eyes open round it.', color: '#ff3a12', glow: '#ffb52e', power: 'steady', sparks: 'few', big: 1.3 },
+      { id: 'remnant', name: 'Dragon remnant', about: 'What is left of a dragon: one side cold scales and a ghostly iris, the other turning to char and embers and breaking away.', color: '#5fe0ff', glow: '#ff6a1f', power: 'steady', sparks: 'few', big: 1.35 },
+      { id: 'plain', name: 'Just an eye', about: 'A lifelike eye with smooth lids and no scales, opening in the dark.', color: '#d8a13a', glow: '#ffb52e', power: 'none', sparks: 'none', big: 1.35 }
+    ],
+    size: [
+      { id: 'normal', name: 'Normal', about: 'The eye sits in the middle of the screen.' },
+      { id: 'large', name: 'Fills the screen', about: 'The eye reaches from side to side.' },
+      { id: 'small', name: 'Far off', about: 'A small eye, a long way away in the dark.' }
+    ],
+    power: [
+      { id: 'none', name: 'None', about: 'An eye and nothing more.' },
+      { id: 'steady', name: 'Steady', about: 'Light leaves the lids and moves over them.' },
+      { id: 'overwhelming', name: 'Overwhelming', about: 'More light than the lids can hold: rays through the dark, surging every few seconds.' }
+    ],
+    life: [
+      { id: 'awake', name: 'Awake', about: 'It watches you, glances away now and then, and blinks.' },
+      { id: 'calm', name: 'Calm', about: 'It holds your gaze a long time and seldom blinks.' },
+      { id: 'restless', name: 'Restless', about: 'It darts about, blinks often, and its pupil will not settle.' }
+    ],
+    lids: [
+      { id: 'wide', name: 'Wide open', about: 'The lids open all the way.' },
+      { id: 'narrowed', name: 'Narrowed', about: 'The lids stay half closed, as if it is judging you.' }
+    ],
+    sparks: [
+      { id: 'none', name: 'None', about: 'Nothing drifts round it.' },
+      { id: 'few', name: 'A few', about: 'A few sparks in its power colour drift up past it.' },
+      { id: 'many', name: 'Many', about: 'Sparks in its power colour pour up past it.' }
+    ]
+  };
+  function eyePick(key, v) {
+    for (var i = 0; i < EYE[key].length; i++) if (EYE[key][i].id === v) return EYE[key][i];
+    return null;
+  }
+  // eyeParams reads an eye's settings, every one filled in.
+  function eyeParams(p) {
+    var e = eyePick('eye', p.eye) || EYE.eye[0], out = { eye: e.id, color: colour(p.color, e.color), glow: colour(p.glow, e.glow) };
+    ['size', 'life', 'lids'].forEach(function (k) { out[k] = (eyePick(k, p[k]) || EYE[k][0]).id; });
+    ['power', 'sparks'].forEach(function (k) { out[k] = (eyePick(k, p[k]) || { id: e[k] }).id; });
+    out.scale = out.size === 'large' ? e.big : out.size === 'small' ? 0.55 : 1;
+    return out;
+  }
   var DEFAULT_EYE = '#3dff7a';
   var DEFAULT_EMBER = '#ff9a3c';
   // Each kind that takes a colour starts from its own; the server keeps the
@@ -214,6 +264,12 @@
       if (o.kind === 'eye') {
         n.params.look = look('eye', p.look);
         n.params.pupil = pupil(p.pupil, n.params.look);
+        // Only a setting that differs from what the eye plays without it is
+        // kept, as for the fade's look.
+        var all = eyeParams(p), own = eyeParams({ eye: all.eye });
+        n.params.color = all.color;
+        if (all.eye !== EYE.eye[0].id) n.params.eye = all.eye;
+        ['glow', 'size', 'power', 'life', 'lids', 'sparks'].forEach(function (k) { if (all[k] !== own[k]) n.params[k] = all[k]; });
       }
       // Named only when it is not the default, as for the fade.
       if (o.kind === 'firelight' && look(o.kind, p.look) !== DEFAULT_LOOK[o.kind]) n.params.look = p.look;
@@ -415,7 +471,7 @@
   }
 
   var pure = {
-    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT, TEXT_IN_OF: TEXT_IN_OF, TEXT_OUT_OF: TEXT_OUT_OF,
+    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, EYE: EYE, eyeParams: eyeParams, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT, TEXT_IN_OF: TEXT_IN_OF, TEXT_OUT_OF: TEXT_OUT_OF,
     normalise: normalise, timeline: timeline, activeAt: activeAt, ending: ending,
     lidOpen: lidOpen, eyeOpen: eyeOpen, noise: noise, rng: rng
   };
@@ -1719,7 +1775,8 @@
     var r = rng(seed);
     this.lk = ov.params.look || DEFAULT_LOOK.eye;
     this.pupil = pupil(ov.params.pupil, this.lk);
-    this.hex = ov.params.color;
+    this.set = eyeParams(ov.params);
+    this.hex = this.set.color;
     this.col = rgb(this.hex);
     this.hot = mix(this.col, WHITE, 0.7);
     this.deep = mix(this.col, BLACK, 0.55);
@@ -1735,6 +1792,7 @@
     this.g = this.box.getContext('2d');
   }
   Eye.prototype.layout = function (cx, cy, W, dpr, vw, vh) {
+    W *= this.set.scale;
     this.cx = cx; this.cy = cy; this.W = W; this.dpr = dpr;
     this.bw = W * 1.75; this.bh = W * 1.45;
     this.box.width = Math.round(this.bw * dpr);
@@ -2874,7 +2932,9 @@
         // Under reduced motion a layer simply fades in over its build-up.
         if (fx && fx.claims(ov.kind)) {
           var lay = layers[act[i].index], eye = lay instanceof Eye;
-          fx.layer(ov.kind, act[i].progress, { color: ov.params.color, look: ov.params.look, seed: seed + act[i].index + 1, since: since, bar: BAR, x: lay.cx, y: lay.cy, size: eye ? lay.W : lay.R });
+          var info = { color: ov.params.color, look: ov.params.look, seed: seed + act[i].index + 1, since: since, bar: BAR, x: lay.cx, y: lay.cy, size: eye ? lay.W : lay.R };
+          if (eye) { info.pupil = lay.pupil; for (var es in lay.set) if (es !== 'size') info[es] = lay.set[es]; }
+          fx.layer(ov.kind, act[i].progress, info);
           continue;
         }
         layers[act[i].index].draw(ctx, t, act[i].progress, since, dt, rm ? smooth(0, 1, act[i].progress) : 1);
@@ -3387,6 +3447,7 @@
     },
     looks: LOOKS,
     pupils: PUPILS,
+    eyes: EYE,
     colors: DEFAULT_COLOR,
     _pure: pure
   };
