@@ -71,4 +71,5 @@ docker compose run --rm chronicle sh /app/scripts/restore.sh \
 docker compose start chronicle
 ```
 
-Flags and post-restore checks are in `docs/deployment.md` §9. Drill the same manifest first.
+The script refuses if the server still answers, at `chronicle:8080` or at
+`CHRONICLE_SERVICE_ADDR`. Flags and post-restore checks are in `docs/deployment.md` §9. Drill the same manifest first.

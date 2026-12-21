@@ -383,7 +383,8 @@ docker compose exec -T chronicle ls -lt /app/data/backups/chronicle_pre_migrate_
 
 docker compose stop chronicle   # leave DB + Redis up
 
-# restore.sh verifies each artifact's sha256 before touching the live DB
+# restore.sh refuses while the server still answers (at chronicle:8080, or
+# CHRONICLE_SERVICE_ADDR) and verifies each artifact's sha256 first
 docker compose run --rm chronicle sh /app/scripts/restore.sh \
   --manifest /app/data/backups/chronicle_pre_migrate_manifest_<TS>.txt \
   --yes --force
@@ -510,7 +511,9 @@ closed, so container health checks do not report a restore as an outage.
 ```sh
 make backup-list   # 1. pick the newest chronicle_manifest_<TS>.txt you trust
 
-# 2. The script refuses if /healthz answers.
+# 2. The script refuses if /healthz answers on localhost or at chronicle:8080,
+#    the compose service. Behind a different name or port, add
+#    -e CHRONICLE_SERVICE_ADDR=<host:port> to the run command below.
 docker compose stop chronicle
 
 # 3. --manifest is required; type "RESTORE" at the prompt. --force restores
@@ -550,7 +553,7 @@ End to end: log in as a player whose character predates the backup, open
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `RESTORE=failed reason=server_running` | Chronicle still answers `/healthz`. | `docker compose stop chronicle`, retry. Or use the admin page. |
+| `RESTORE=failed reason=server_running` | Chronicle still answers `/healthz`, at the address the message names. | `docker compose stop chronicle`, retry. Or use the admin page. |
 | `RESTORE=failed reason=maintenance_not_confirmed` | `--from-inside` was given but Chronicle is not in maintenance for this manifest. | Run it from the admin page, or stop Chronicle and run without the flag. |
 | `RESTORE=failed reason=safety_backup_failed` | The current database could not be saved first; nothing was changed. | Fix the disk or `mysqldump` problem, or pass `--no-safety-backup`. |
 | `RESTORE=failed reason=sha_mismatch` | Manifest paired with a different artifact than on disk. | Use another manifest, or re-run `backup.sh`. |

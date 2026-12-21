@@ -302,9 +302,8 @@ backup-list: ## List backup artifacts in the chronicle-data volume
 
 .PHONY: restore
 # A one-off container, not `exec`, because Chronicle has to be stopped first.
-# restore.sh's own /healthz check can't see the server from a fresh container
-# (nothing listens on its localhost), so the target refuses here while the
-# chronicle container is running.
+# The target refuses here while the chronicle container is running; restore.sh
+# checks again over the compose network.
 restore: ## Restore from a manifest, Chronicle stopped (usage: docker compose stop chronicle; make restore RESTORE_ARGS="--manifest /app/data/backups/chronicle_manifest_TS.txt --force")
 	@if [ -n "$$(docker compose -f $(DOCKER_COMP) ps --status running -q chronicle)" ]; then \
 		echo "RESTORE=failed reason=server_running: run 'docker compose stop chronicle' first" >&2; exit 2; \
