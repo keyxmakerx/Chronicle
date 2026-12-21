@@ -99,7 +99,7 @@ func TestExtractCampaignJSONFromZip_InvalidZip(t *testing.T) {
 // adversary could ship a multi-GB JSON inside a small zip and force
 // the import service to allocate it.
 func TestExtractCampaignJSONFromZip_OversizedJSON(t *testing.T) {
-	huge := strings.Repeat("a", maxImportSize+10)
+	huge := strings.Repeat("a", MaxImportSize+10)
 	bundle := buildZip(t, map[string]string{
 		"campaign.json": huge,
 	})

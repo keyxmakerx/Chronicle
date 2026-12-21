@@ -972,7 +972,7 @@ templ visibilityOption(idx int, value, label, fmValue string) {
 // (via the markdown_importer.js widget) + Parse button. POST →
 // review fragment swap. Per-textarea Alpine state computes a live
 // character counter (5 MB cap mirrored client-side; the server
-// enforces it too, in handler.go's importBodyCap).
+// enforces it too, in handler.go's ImportBodyCap).
 templ importBody(cc *campaigns.CampaignContext) {
 	<div>
 		<form
@@ -982,7 +982,7 @@ templ importBody(cc *campaigns.CampaignContext) {
 			hx-indicator="#ai-import-parsing"
 			hx-encoding="multipart/form-data"
 			class="space-y-3"
-			x-data="{ pasted: '', maxChars: 5242880 /* 5 MB in bytes; matches handler.go importBodyCap */ }"
+			x-data="{ pasted: '', maxChars: 5242880 /* 5 MB in bytes; matches handler.go ImportBodyCap */ }"
 		>
 			// Lookups in the paste are answered as the page's one privacy
 			// choice allows (Safe when the page has none).
@@ -1005,7 +1005,7 @@ templ importBody(cc *campaigns.CampaignContext) {
 					aria-describedby="ai-import-char-counter"
 				></textarea>
 
-				// The 5 MB cap mirrors handler.go's importBodyCap. Only a paste
+				// The 5 MB cap mirrors handler.go's ImportBodyCap. Only a paste
 				// close to it says so; a shorter one needs no counter.
 				<p
 					id="ai-import-char-counter"

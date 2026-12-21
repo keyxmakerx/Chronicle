@@ -213,12 +213,17 @@ func (a *App) setupMiddleware() {
 	// calendar handler — this global 2MB limit would otherwise be the real
 	// (and silent, since it fails before the handler's own check ever runs)
 	// ceiling for every one of them. The custom game system zip routes are
-	// skipped for the same reason; registerUploadCaps gives them their cap.
+	// skipped for the same reason, as is every path in uploadRoutes;
+	// registerUploadCaps gives them their caps.
+	listed := uploadRoutes(nil)
 	a.Echo.Use(echomw.BodyLimitWithConfig(echomw.BodyLimitConfig{
-		LimitBytes: 2 << 20,
+		LimitBytes: globalBodyLimit,
 		Skipper: func(c *echo.Context) bool {
 			path := c.Request().URL.Path
 			if strings.HasPrefix(path, "/media/upload") || path == "/ws" || path == siteLookPath || strings.HasPrefix(path, connector.DropURLPrefix) {
+				return true
+			}
+			if _, ok := uploadRouteFor(listed, path); ok {
 				return true
 			}
 			return isCalendarImportPath(path) || isVaultImportUploadPath(path) || isSystemZipPath(path)

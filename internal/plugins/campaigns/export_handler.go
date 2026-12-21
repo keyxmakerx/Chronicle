@@ -22,14 +22,14 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 )
 
-// maxImportSize is the maximum allowed import file size for JSON-only
+// MaxImportSize is the maximum allowed import file size for JSON-only
 // uploads (10 MB).
-const maxImportSize = 10 * 1024 * 1024
+const MaxImportSize = 10 * 1024 * 1024
 
-// maxImportZipSize is the maximum allowed size for zip uploads. Zip
+// MaxImportZipSize is the maximum allowed size for zip uploads. Zip
 // imports include media bytes, so the cap is larger than the JSON-only
 // path. Mirrors the export-side cap to keep round-trips symmetric.
-const maxImportZipSize = 500 * 1024 * 1024
+const MaxImportZipSize = 500 * 1024 * 1024
 
 // maxExportMediaBytes caps the total uncompressed media size we are
 // willing to embed in one export bundle. Refuse before opening any
@@ -200,10 +200,10 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 	}
 
 	// Uses the larger zip ceiling since the format isn't sniffed yet; a
-	// zip's embedded campaign.json is re-capped at maxImportSize inside
+	// zip's embedded campaign.json is re-capped at MaxImportSize inside
 	// extractCampaignJSONFromZip, and non-zip uploads below.
-	if file.Size > maxImportZipSize {
-		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", maxImportZipSize/(1024*1024)))
+	if file.Size > MaxImportZipSize {
+		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", MaxImportZipSize/(1024*1024)))
 	}
 
 	src, err := file.Open()
@@ -212,12 +212,12 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 	}
 	defer func() { _ = src.Close() }()
 
-	data, err := io.ReadAll(io.LimitReader(src, maxImportZipSize+1))
+	data, err := io.ReadAll(io.LimitReader(src, MaxImportZipSize+1))
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("read uploaded file: %w", err))
 	}
-	if int64(len(data)) > maxImportZipSize {
-		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", maxImportZipSize/(1024*1024)))
+	if int64(len(data)) > MaxImportZipSize {
+		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", MaxImportZipSize/(1024*1024)))
 	}
 
 	jsonData := data
@@ -231,8 +231,8 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 		media = bundle
 	} else {
 		// JSON-only upload — enforce the tighter cap.
-		if int64(len(data)) > maxImportSize {
-			return apperror.NewBadRequest(fmt.Sprintf("JSON file too large, maximum %d MB; export with media as a zip if larger", maxImportSize/(1024*1024)))
+		if int64(len(data)) > MaxImportSize {
+			return apperror.NewBadRequest(fmt.Sprintf("JSON file too large, maximum %d MB; export with media as a zip if larger", MaxImportSize/(1024*1024)))
 		}
 	}
 
@@ -289,13 +289,13 @@ func extractCampaignJSONFromZip(data []byte) ([]byte, *ImportMediaBundle, error)
 		if err != nil {
 			return nil, nil, fmt.Errorf("open campaign.json in zip: %w", err)
 		}
-		b, err := io.ReadAll(io.LimitReader(rc, maxImportSize+1))
+		b, err := io.ReadAll(io.LimitReader(rc, MaxImportSize+1))
 		_ = rc.Close()
 		if err != nil {
 			return nil, nil, fmt.Errorf("read campaign.json in zip: %w", err)
 		}
-		if int64(len(b)) > maxImportSize {
-			return nil, nil, fmt.Errorf("campaign.json inside zip exceeds %d MB", maxImportSize/(1024*1024))
+		if int64(len(b)) > MaxImportSize {
+			return nil, nil, fmt.Errorf("campaign.json inside zip exceeds %d MB", MaxImportSize/(1024*1024))
 		}
 		jsonBytes = b
 	}

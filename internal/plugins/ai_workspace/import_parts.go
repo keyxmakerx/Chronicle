@@ -184,7 +184,7 @@ func (h *Handler) trayStep(ctx context.Context, campaignID, userID, body string,
 		return body, all, nil, nil
 	}
 	combined := strings.Join(append(waiting, body), "\n\n")
-	if len(combined) > importBodyCap {
+	if len(combined) > ImportBodyCap {
 		return "", nil, nil, apperror.NewBadRequest("The parts of this answer add up to more than the 5 MB import limit. Empty the tray and ask your AI for fewer, smaller parts.")
 	}
 	parsed := importer.Parse(combined)

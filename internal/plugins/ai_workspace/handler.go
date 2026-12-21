@@ -1083,7 +1083,7 @@ func recordError(err error) string {
 // readImportBody concatenates the textarea + every uploaded .md
 // file's content. Caps total input at 5 MB to prevent a single
 // import from chewing memory.
-const importBodyCap = 5 * 1024 * 1024
+const ImportBodyCap = 5 * 1024 * 1024
 
 func readImportBody(c *echo.Context) (string, error) {
 	var b strings.Builder
@@ -1101,7 +1101,7 @@ func readImportBody(c *echo.Context) (string, error) {
 	if form != nil {
 		files := form.File["markdown_files"]
 		for _, fh := range files {
-			if b.Len()+int(fh.Size) > importBodyCap {
+			if b.Len()+int(fh.Size) > ImportBodyCap {
 				return "", apperror.NewBadRequest(
 					"Your paste + uploaded files exceed the 5 MB import limit. Try fewer pages per import.").Internal
 			}
