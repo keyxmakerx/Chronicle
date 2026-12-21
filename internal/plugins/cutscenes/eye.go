@@ -72,7 +72,8 @@ var EyeSettings = []EyeSetting{
 	}},
 	{Key: "size", Label: "Size", Choices: []Kind{
 		{"normal", "Normal", "in the middle of the screen"},
-		{"large", "Fills the screen", "reaches from side to side"},
+		{"large", "Large", "a big eye with the dark round it"},
+		{"full", "Fills the screen", "takes the whole screen, its lids just inside the edges"},
 		{"small", "Far off", "small, a long way away in the dark"},
 	}},
 	{Key: "life", Label: "How lively", Quiet: true, Choices: []Kind{

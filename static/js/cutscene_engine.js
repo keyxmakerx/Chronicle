@@ -133,20 +133,22 @@
   ];
   // What else an eye can be. The first of each list is what an eye plays when
   // it names none, except its power and its sparks, which are then the eye's
-  // own (named in its entry, as its colours are). `big` is how much larger it
-  // is when it fills the screen. A scene drawn without the effects engine
+  // own (named in its entry, as its colours are). `big` is how much larger a
+  // large one is; `box` is how wide its lids are and how far they reach above
+  // and below its middle, in units of the eye's normal width. A scene drawn without the effects engine
   // keeps the colour, pupil, opening and size, and draws the drawn eye.
   var EYE = {
     eye: [
-      { id: 'original', name: 'The original', about: 'A living eye in the dark: a wet, veined ball, an iris of lit fibres set back in it, and lids of light. It wakes, finds you, glances away and back, and blinks.', color: '#3dff7a', glow: '#d8ff6a', power: 'steady', sparks: 'none', big: 1.6 },
-      { id: 'sky', name: 'Night sky', about: 'The same living eye with a galaxy for an iris, turning slowly round the pupil, its stars drifting as the eye moves.', color: '#6a6cff', glow: '#ffd9a0', power: 'steady', sparks: 'none', big: 1.6 },
-      { id: 'god', name: 'Dragon god', about: 'A vast scaled eye, molten to the core, its hide cracked with light; four lesser eyes open round it.', color: '#ff3a12', glow: '#ffb52e', power: 'steady', sparks: 'few', big: 1.3 },
-      { id: 'remnant', name: 'Dragon remnant', about: 'What is left of a dragon: one side cold scales and a ghostly iris, the other turning to char and embers and breaking away.', color: '#5fe0ff', glow: '#ff6a1f', power: 'steady', sparks: 'few', big: 1.35 },
-      { id: 'plain', name: 'Just an eye', about: 'A lifelike eye with smooth lids and no scales, opening in the dark.', color: '#d8a13a', glow: '#ffb52e', power: 'none', sparks: 'none', big: 1.35 }
+      { id: 'original', name: 'The original', about: 'A living eye in the dark: a wet, veined ball, an iris of lit fibres set back in it, and lids of light. It wakes, finds you, glances away and back, and blinks.', color: '#3dff7a', glow: '#d8ff6a', power: 'steady', sparks: 'none', big: 1.6, box: [1.17, 0.26, 0.24] },
+      { id: 'sky', name: 'Night sky', about: 'The same living eye with a galaxy for an iris, turning slowly round the pupil, its stars drifting as the eye moves.', color: '#6a6cff', glow: '#ffd9a0', power: 'steady', sparks: 'none', big: 1.6, box: [1.17, 0.26, 0.24] },
+      { id: 'god', name: 'Dragon god', about: 'A vast scaled eye, molten to the core, its hide cracked with light; four lesser eyes open round it.', color: '#ff3a12', glow: '#ffb52e', power: 'steady', sparks: 'few', big: 1.3, box: [1, 0.35, 0.36] },
+      { id: 'remnant', name: 'Dragon remnant', about: 'What is left of a dragon: one side cold scales and a ghostly iris, the other turning to char and embers and breaking away.', color: '#5fe0ff', glow: '#ff6a1f', power: 'steady', sparks: 'few', big: 1.35, box: [1, 0.35, 0.36] },
+      { id: 'plain', name: 'Just an eye', about: 'A lifelike eye with smooth lids and no scales, opening in the dark.', color: '#d8a13a', glow: '#ffb52e', power: 'none', sparks: 'none', big: 1.35, box: [1, 0.35, 0.36] }
     ],
     size: [
       { id: 'normal', name: 'Normal', about: 'The eye sits in the middle of the screen.' },
-      { id: 'large', name: 'Fills the screen', about: 'The eye reaches from side to side.' },
+      { id: 'large', name: 'Large', about: 'A big eye with the dark round it.' },
+      { id: 'full', name: 'Fills the screen', about: 'The eye takes the whole screen, its lids just inside the edges.' },
       { id: 'small', name: 'Far off', about: 'A small eye, a long way away in the dark.' }
     ],
     power: [
@@ -178,8 +180,15 @@
     var e = eyePick('eye', p.eye) || EYE.eye[0], out = { eye: e.id, color: colour(p.color, e.color), glow: colour(p.glow, e.glow) };
     ['size', 'life', 'lids'].forEach(function (k) { out[k] = (eyePick(k, p[k]) || EYE[k][0]).id; });
     ['power', 'sparks'].forEach(function (k) { out[k] = (eyePick(k, p[k]) || { id: e[k] }).id; });
-    out.scale = out.size === 'large' ? e.big : out.size === 'small' ? 0.55 : 1;
     return out;
+  }
+  // eyeScale is how much larger than normal an eye is drawn, W being the
+  // normal width and cy its middle on a screen w by h. Filling the screen
+  // stops where a lid would leave it, but is never smaller than large.
+  function eyeScale(set, W, w, h, cy) {
+    var e = eyePick('eye', set.eye);
+    if (set.size !== 'full') return set.size === 'large' ? e.big : set.size === 'small' ? 0.55 : 1;
+    return Math.max(e.big, Math.min(w * 0.94 / e.box[0], (cy - 8) / e.box[1], (h - cy - 8) / e.box[2]) / W);
   }
   var DEFAULT_EYE = '#3dff7a';
   var DEFAULT_EMBER = '#ff9a3c';
@@ -471,7 +480,7 @@
   }
 
   var pure = {
-    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, EYE: EYE, eyeParams: eyeParams, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT, TEXT_IN_OF: TEXT_IN_OF, TEXT_OUT_OF: TEXT_OUT_OF,
+    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, EYE: EYE, eyeParams: eyeParams, eyeScale: eyeScale, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT, TEXT_IN_OF: TEXT_IN_OF, TEXT_OUT_OF: TEXT_OUT_OF,
     normalise: normalise, timeline: timeline, activeAt: activeAt, ending: ending,
     lidOpen: lidOpen, eyeOpen: eyeOpen, noise: noise, rng: rng
   };
@@ -1792,7 +1801,10 @@
     this.g = this.box.getContext('2d');
   }
   Eye.prototype.layout = function (cx, cy, W, dpr, vw, vh) {
-    W *= this.set.scale;
+    // The drawn eye stops at twice its size: past that its flames cost too
+    // much to paint. The effects engine draws the full size.
+    var k = eyeScale(this.set, W, vw, vh, cy);
+    this.size = W * k; W *= Math.min(k, 2);
     this.cx = cx; this.cy = cy; this.W = W; this.dpr = dpr;
     this.bw = W * 1.75; this.bh = W * 1.45;
     this.box.width = Math.round(this.bw * dpr);
@@ -2869,11 +2881,14 @@
       bg.resize(w, h);
       var W = Math.min(w * 0.72, h * 0.5, 560);
       // The eye makes room only for words in the middle; a corner card sits clear of it.
-      var cy = hasEye && scene.text.some(function (x) { return !x.layout; }) ? h * 0.4 : h * 0.47;
+      var cy = hasEye && scene.text.some(function (x) { return !x.layout; }) ? h * 0.4 : h * 0.47, eye = layers.filter(function (l) { return l instanceof Eye; })[0];
+      if (eye && eye.set.size === 'full') cy = h * (cy < h * 0.45 ? 0.45 : 0.49);
       layers.forEach(function (l) { if (l instanceof Eye) l.layout(w / 2, cy, W, dpr, w, h); else l.layout(w, h); });
       if (hasEye) {
         wordsEl.classList.remove('cs-cut-mid');
-        wordsEl.style.top = Math.round(cy + W * 0.235 * 1.3 + Math.max(26, h * 0.05)) + 'px';
+        // Under the lids; an eye that fills the screen has them across its foot.
+        var foot = cy + Math.max(0.306 * W, eyePick('eye', eye.set.eye).box[2] * eye.size) + Math.max(26, h * 0.05);
+        wordsEl.style.top = Math.round(Math.min(foot, Math.max(h * 0.83, cy + 0.306 * W))) + 'px';
       } else if (sigil) {
         // Words in the middle sit under a magic circle, never across it.
         wordsEl.classList.remove('cs-cut-mid');
@@ -2932,7 +2947,7 @@
         // Under reduced motion a layer simply fades in over its build-up.
         if (fx && fx.claims(ov.kind)) {
           var lay = layers[act[i].index], eye = lay instanceof Eye;
-          var info = { color: ov.params.color, look: ov.params.look, seed: seed + act[i].index + 1, since: since, bar: BAR, x: lay.cx, y: lay.cy, size: eye ? lay.W : lay.R };
+          var info = { color: ov.params.color, look: ov.params.look, seed: seed + act[i].index + 1, since: since, bar: BAR, x: lay.cx, y: lay.cy, size: eye ? lay.size : lay.R };
           if (eye) { info.pupil = lay.pupil; for (var es in lay.set) if (es !== 'size') info[es] = lay.set[es]; }
           fx.layer(ov.kind, act[i].progress, info);
           continue;

@@ -43,6 +43,19 @@ test('the kinds the engine lists are the ones it is built to draw', () => {
   for (const l of engine.looks.eye) assert.ok(engine.pupils.some((p) => p.id === l.pupil), l.id + ' pupil');
 });
 
+test('an eye that fills the screen keeps its lids on it, and is never smaller than a large one', () => {
+  const { EYE, eyeScale } = engine._pure;
+  for (const [w, h] of [[1440, 810], [1280, 720], [2560, 1080], [390, 844]]) {
+    const W = Math.min(w * 0.72, h * 0.5, 560), cy = h * 0.49;
+    for (const e of EYE.eye) {
+      const k = (size) => eyeScale({ eye: e.id, size }, W, w, h, cy), full = k('full') * W;
+      assert.ok(k('small') < k('normal') && k('normal') < k('large') && k('large') <= k('full'), `${e.id} at ${w}`);
+      if (w > h) assert.ok(e.box[0] * full <= w && e.box[1] * full <= cy && e.box[2] * full <= h - cy, `${e.id} fits ${w} by ${h}`);
+      if (w > h && w / h < 2) assert.ok(Math.max(e.box[0] * full / w, (e.box[1] + e.box[2]) * full / h) > 0.9, `${e.id} fills ${w} by ${h}`);
+    }
+  }
+});
+
 test('the server and the engine name the same kinds', () => {
   // The Go side greps for each quoted kind; the file must carry them literally.
   const src = readFileSync(new URL('../../static/js/cutscene_engine.js', import.meta.url), 'utf8');

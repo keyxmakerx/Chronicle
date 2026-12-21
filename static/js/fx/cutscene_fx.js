@@ -253,9 +253,10 @@
     '    l=mix(sk,mol,iris*lit*mix(smoothstep(.006,-.006,gd),1.,eyeSt.y))+hot(mix(c2,c,smoothstep(1.,2.4,r)),clamp(cr*.9,0.,1.))*cr*2.4*lit;}',
     // A remnant: one hide the whole way across. Toward one side it turns to
     // ash, then char split by embers, then breaks up and is gone.
+    // The embers end in a ragged round (brk), so the picture's edge never shows.
     '   if(K>2.5&&K<3.5){float n=N(e*4.5+2.)*.5+N(e*13.)*.32+N(e*36.)*.18;float bn=e.x*2.1-e.y*.5+n*.75;float burn=smoothstep(-.30,.38,bn),lost=smoothstep(.62,.80,bn+N(e*20.+5.)*.3);float smo=.45+.75*smoothstep(-.35,.6,N(e*8.+vec2(-t*.05,-t*.16)));',
     '    vec3 cold=vec3(.46,.53,.60)*.30+c*(halo*(1.7+1.8*eyeP.y)*flick+exp(-max(gd,0.)*5.)*.4+wave*1.4);vec3 sk=hv*mix(cold,vec3(.30,.27,.25)*.42+c2*.30*smo,burn)*(1.-.45*burn);',
-    '    float veins=pow(smoothstep(.0,.075,wide-textureLod(eyeO,qo,1.).r),1.4)*(1.-smoothstep(.95,1.15,1.15-gd*20.)*step(gd,0.));float eg=exp(-pow((lost-.5)/.30,2.))*step(.02,lost);sk*=1.-lost;float em=smoothstep(.40,.24,e.x+.13*N(e*7.+3.))*(veins*smoothstep(.25,.9,burn)*1.5+eg*.8)*smo*(1.+2.*wave)*eyeP.z*step(0.,gd);sk+=hot(c2,clamp(em*.75,0.,1.))*em*1.5;',
+    '    float veins=pow(smoothstep(.0,.075,wide-textureLod(eyeO,qo,1.).r),1.4)*(1.-smoothstep(.95,1.15,1.15-gd*20.)*step(gd,0.));float eg=exp(-pow((lost-.5)/.30,2.))*step(.02,lost);sk*=1.-lost;float em=smoothstep(.40,.24,e.x+.13*N(e*7.+3.))*(veins*smoothstep(.25,.9,burn)*1.5+eg*.8)*smo*(1.+2.*wave)*eyeP.z*step(0.,gd);float brk=.355+.12*N(e*5.+9.)+.055*N(e*14.)-length(e*vec2(1.,1.12));em*=smoothstep(0.,.09,brk);sk*=mix(1.,smoothstep(-.06,.12,brk),burn);sk+=hot(c2,clamp(em*.75,0.,1.))*em*1.5;',
     '    float dead=smoothstep(.02,.34,bn);float g=v*2.6*(.3+1.0*fi)*(1.-.88*dead)+exp(-max(sd,0.)*120.)*.55*(.5+fi)*smoothstep(-.002,.001,sd)*(1.-.5*dead);g*=smoothstep(-.002,.006,sd);float ge=dead*pow(max(v,0.)*3.2,1.5)*smo*.9;',
     '    vec3 gh=hot(c,clamp(g*1.1,0.,1.))*(g*1.4+g*g)+hot(c2,clamp(ge,0.,1.))*ge;l=mix(sk,gh,(1.-smoothstep(.98,1.1,r))*smoothstep(.006,-.006,gd)*lit);}',
     // Just an eye: no hide, only smooth lids that the dark takes over.
@@ -725,7 +726,7 @@
     }
     U.eyeSt = [open * wide * 39, sm(0.955, 1, open * wide), sm(0.1, 0.6, open), gather];
     U.eyeH = [reach, way, 0, 0];
-    U.eyeP[2] = sm(0.955, 1, open);
+    U.eyeP[2] = sm(0.955, 1, way);
     U.eyeK[3] *= sm(0.955, 1, way);
   };
 
