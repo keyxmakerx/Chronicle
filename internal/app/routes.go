@@ -6561,6 +6561,7 @@ func (a *App) RegisterRoutes() {
 
 	wasmPluginMgr := extensions.NewPluginManager(a.Config.ExtensionsPath, wasmHostEnv)
 	wasmHostEnv.SetPluginManager(wasmPluginMgr)
+	wasmHostEnv.SetCampaignExtensions(extService)
 	wasmHookDispatcher := extensions.NewHookDispatcher(wasmPluginMgr, extService)
 	wasmHandler := extensions.NewWASMHandler(wasmPluginMgr, wasmHookDispatcher, extService)
 	wasmHandler.SetActivityRecorder(adminActivity)
