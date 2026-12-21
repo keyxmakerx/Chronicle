@@ -1304,8 +1304,11 @@ func (h *Handler) Info(c *echo.Context) error {
 	return c.JSON(http.StatusOK, info)
 }
 
-// Delete removes a media file (DELETE /media/:fileID).
-// Only the uploader or a site admin can delete.
+// Delete removes a media file (DELETE /media/:fileID). Only the uploader or a
+// site admin can delete, and the uploader of a campaign file only while still
+// a member: the campaign uses it. A campaign file goes to the campaign Trash;
+// what the Trash never holds (a note picture, a moving token) and a file with
+// no campaign are deleted outright.
 func (h *Handler) Delete(c *echo.Context) error {
 	userID := auth.GetUserID(c)
 	if userID == "" {
@@ -1321,23 +1324,34 @@ func (h *Handler) Delete(c *echo.Context) error {
 	// Ownership check. A page file is removed from its page by someone who can
 	// still edit that page, never by its uploader alone.
 	session := auth.GetSession(c)
-	if file.IsPageFile() || file.InTrash() || (file.UploadedBy != userID && (session == nil || !session.IsAdmin)) {
+	isAdmin := session != nil && session.IsAdmin
+	if file.IsPageFile() || file.InTrash() || (file.UploadedBy != userID && !isAdmin) {
 		return apperror.NewNotFound("media file not found")
-	}
-
-	if err := h.service.Delete(c.Request().Context(), fileID); err != nil {
-		return err
 	}
 
 	var campaignID string
 	if file.CampaignID != nil {
 		campaignID = *file.CampaignID
+		if !isAdmin && (h.memberChecker == nil || !h.memberChecker.IsCampaignMember(campaignID, userID)) {
+			return apperror.NewNotFound("media file not found")
+		}
+	}
+
+	toTrash := campaignID != "" && !file.IsNotePicture() && !file.IsTokenLoop()
+	if toTrash {
+		err = h.service.DeleteCampaignMedia(c.Request().Context(), campaignID, fileID)
+	} else {
+		err = h.service.Delete(c.Request().Context(), fileID)
+	}
+	if err != nil {
+		return err
 	}
 	h.logSecurityEvent(c.Request().Context(), "media.deleted",
 		userID, "", c.RealIP(), c.Request().UserAgent(),
 		map[string]any{
 			"file_id":     fileID,
 			"campaign_id": campaignID,
+			"to_trash":    toTrash,
 		})
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "deleted"})
