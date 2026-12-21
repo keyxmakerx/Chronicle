@@ -40,6 +40,9 @@ type ImportReviewData struct {
 	// campaign, with the date; they start on No so a second paste of the
 	// same answer makes no duplicates.
 	Repeats map[int]string
+	// Changed marks the page rows whose page was saved after the request
+	// arrived.
+	Changed map[int]bool
 	// RequestID is set when this reviews what a connected AI asked for: the
 	// commit marks that request answered. Host is the element the review
 	// sits in, which the result replaces ("" is the paste box's).
@@ -450,6 +453,12 @@ templ reviewRow(campaignID string, idx int, page importer.ParsedPage, cls import
 			}
 			if repeat != "" {
 				@repeatLine(repeat)
+			}
+			if data.Changed[idx] {
+				<span class="air-line">
+					<i class="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true"></i>
+					This page has changed since your AI sent this. Check it before you say yes.
+				</span>
 			}
 			if page.FrontMatter.KnownAs != "" {
 				<span class="air-line">{ "Known as " + page.FrontMatter.KnownAs + " in that era" }</span>
