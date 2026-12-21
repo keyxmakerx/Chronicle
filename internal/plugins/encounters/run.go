@@ -52,6 +52,10 @@ type Run struct {
 	// from the stored run on every save and is nil on a fight begun before
 	// it was kept.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// PlayedAt is when the fight was last changed. The gap to the next fight
+	// is measured from it, so a fight left open overnight and ended the next
+	// evening still counts as last night's.
+	PlayedAt *time.Time `json:"playedAt,omitempty"`
 	// Kind is "scene" for a scene, empty for a fight. A scene has no lines;
 	// its Shows are copied from the encounter when it starts.
 	Kind  string    `json:"kind,omitempty"`
@@ -76,6 +80,10 @@ type Run struct {
 	DirectorGrows bool   `json:"directorGrows,omitempty"`
 	Party         *int   `json:"party,omitempty"`
 	PartyLabel    string `json:"partyLabel,omitempty"`
+	// PartyLeft is what the pool stood at before a new session's first fight
+	// filled it, so the DM can put that number back. It is nil when nothing
+	// was filled, and once the DM has changed the pool or moved on a round.
+	PartyLeft *int `json:"partyLeft,omitempty"`
 	// AwardLabel names the control that adds a win to each hero once the
 	// fight is over; empty when the game has none.
 	AwardLabel string `json:"awardLabel,omitempty"`
@@ -563,6 +571,27 @@ func applyRules(run *Run, r *FightRules, fields map[string]map[string]string) {
 	}
 }
 
+// partyBreak is how long after a fight was last played the next one counts as
+// a new session.
+const partyBreak = 12 * time.Hour
+
+// carryParty opens the heroes' pool where the last fight left it, since hero
+// tokens last a whole session. After partyBreak it stays filled, as applyRules
+// laid it out, and the number left over is kept beside it for the DM to put
+// back. A pool of another name, or that doesn't start at the number of heroes,
+// is left as laid out.
+func carryParty(run *Run, r *FightRules, last PartyLeft, now time.Time) {
+	if run.Party == nil || r == nil || r.Party == nil || !r.Party.StartHeroes || last.Label != run.PartyLabel {
+		return
+	}
+	left := min(max(last.Amount, 0), MaxPool)
+	if now.Sub(last.PlayedAt) < partyBreak {
+		run.Party = &left
+		return
+	}
+	run.PartyLeft = &left
+}
+
 // averageOf is the heroes' average of a field, rounded down, over every
 // hero in the fight: a hero whose field is unset, unreadable or who has no
 // page counts as 0, since a fresh sheet stores no Victories at all.
@@ -614,6 +643,10 @@ func keepRules(run, stored *Run) {
 		run.Party = nil
 	} else if run.Party == nil {
 		run.Party = stored.Party
+	}
+	// A save may drop the number left over, never bring one or change it.
+	if run.PartyLeft != nil {
+		run.PartyLeft = stored.PartyLeft
 	}
 	if run.Turns != TurnsSides {
 		run.First, run.Side, run.Last = "", "", ""

@@ -314,6 +314,10 @@
 .erun-pool { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
 .erun-pool-k { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--erun-muted); margin-right: 4px; }
 .erun-pool-n { min-width: 1.6em; text-align: center; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.erun-filled { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px; margin: 0; padding: 0 8px 6px; font-size: 12.5px; line-height: 1.4; color: var(--erun-muted); }
+.erun-filled[hidden] { display: none; }
+.erun-filled .erun-filled-keep { font: inherit; font-weight: 600; min-height: 24px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--color-accent-link, var(--erun-acc)); text-decoration: underline dotted; text-underline-offset: 3px; }
+.erun-filled .erun-filled-keep:hover { text-decoration-style: solid; }
 .erun-step { min-height: 28px; min-width: 28px; padding: 0 6px; border-color: transparent; color: var(--erun-muted); }
 .erun-step:hover:not(:disabled) { color: var(--erun-ink); }
 .erun-acted-btn {
@@ -338,6 +342,7 @@
 .erun-pool-box { width: 4em; }
 @media (pointer: coarse) {
   .erun-acted-btn, .erun-step { min-width: 44px; min-height: 44px; }
+  .erun-filled .erun-filled-keep { min-height: 44px; }
   .erun-va-dot { width: 44px; height: 44px; margin: 0 -14px; }
 }
 @media (prefers-reduced-motion: reduce) { .erun-side, .erun-acted-btn { transition: none; } }

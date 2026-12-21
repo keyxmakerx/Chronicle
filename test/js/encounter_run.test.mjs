@@ -309,6 +309,19 @@ test('sides: pools stay between 0 and the limit, and a missing pool stays missin
   assert.equal(H.setPool(none, 'party', 4).party, null);
 });
 
+test('sides: a filled pool offers the old number until the pool or the round moves', () => {
+  const H = load();
+  const filled = H.normaliseRun(Object.assign(plain(sidesFight(H)), { party: 4, partyLeft: 2 }));
+  assert.equal(filled.partyLeft, 2);
+  const kept = H.setPool(filled, 'party', filled.partyLeft);
+  assert.equal(kept.party, 2);
+  assert.equal(kept.partyLeft, null);
+  assert.equal(H.setPool(filled, 'party', 5).partyLeft, null, 'a number set by hand is the DM’s');
+  assert.equal(H.setPool(filled, 'director', 9).partyLeft, 2, 'the Director’s pool has no say');
+  assert.equal(H.nextRound(H.pickFirst(filled, 'heroes')).partyLeft, null);
+  assert.equal(sidesFight(H).partyLeft, null);
+});
+
 test('sides: a squad shares one box and counts who is left', () => {
   const H = load();
   const r = sidesFight(H);

@@ -72,6 +72,7 @@
       director: intOrNull(r.director), directorLabel: typeof r.directorLabel === 'string' ? r.directorLabel : '',
       directorGrows: !!r.directorGrows,
       party: intOrNull(r.party), partyLabel: typeof r.partyLabel === 'string' ? r.partyLabel : '',
+      partyLeft: intOrNull(r.partyLeft),
       awardLabel: typeof r.awardLabel === 'string' ? r.awardLabel : '',
       shows: (r.shows || []).map(function (sh) {
         return {
@@ -228,6 +229,7 @@
     n.round = Math.min(LIM.round, n.round + 1);
     n.lines.forEach(function (l) { l.acted = false; l.took = 0; });
     n.last = '';
+    n.partyLeft = null;
     n.side = n.first || n.side;
     if (n.directorGrows && n.director !== null) n.director = Math.min(LIM.pool, n.director + heroCount(n) + n.round);
     return n;
@@ -236,7 +238,9 @@
   function setPool(run, which, v) {
     var n = clone(run);
     if (which === 'director' && n.director !== null) n.director = Math.max(0, Math.min(LIM.pool, v));
-    if (which === 'party' && n.party !== null) n.party = Math.max(0, Math.min(LIM.pool, v));
+    // Once the heroes' pool is changed by hand, the offer to put the old
+    // number back would undo that change, so it goes.
+    if (which === 'party' && n.party !== null) { n.party = Math.max(0, Math.min(LIM.pool, v)); n.partyLeft = null; }
     return n;
   }
 
@@ -820,6 +824,7 @@
       hd.appendChild(h('span', 'erun-pick-now'));
       hd.appendChild(h('div', 'erun-pool'));
       col.appendChild(hd);
+      if (sd === 'heroes') col.appendChild(h('p', 'erun-filled'));
       var list = h('ol', 'erun-order');
       list.setAttribute('aria-label', SIDE_NAME[sd]);
       col.appendChild(list);
@@ -859,6 +864,20 @@
     }
   }
 
+  // drawFilled says under the heroes' pool that a new session's first fight
+  // filled it, and offers the number it stood at before.
+  function drawFilled(box, run) {
+    var left = run.party === null ? null : run.partyLeft;
+    var sig = left === null ? '' : left + ':' + run.party;
+    if (box.getAttribute('data-sig') === sig) return;
+    box.setAttribute('data-sig', sig);
+    box.textContent = '';
+    box.hidden = left === null;
+    if (left === null) return;
+    box.appendChild(h('span', '', 'Filled for tonight\u2019s first fight.'));
+    if (left > 0 && left !== run.party) box.appendChild(btn('erun-filled-keep', 'Keep the ' + left + ' left over', 'pool-keep'));
+  }
+
   function drawSides(S) {
     var run = S.run, el = S.el;
     el.querySelector('.erun-name').textContent = run.name || 'Untitled encounter';
@@ -883,7 +902,10 @@
       var up = run.side === sd && !done;
       col.classList.toggle('erun-up', up);
       col.querySelector('.erun-pick-now').textContent = up ? 'their pick' : '';
-      if (sd === 'heroes') drawPool(col.querySelector('.erun-pool'), 'party', run.partyLabel || 'Pool', run.party);
+      if (sd === 'heroes') {
+        drawPool(col.querySelector('.erun-pool'), 'party', run.partyLabel || 'Pool', run.party);
+        drawFilled(col.querySelector('.erun-filled'), run);
+      }
       else drawPool(col.querySelector('.erun-pool'), 'director', run.directorLabel || 'Pool', run.director);
       var list = col.querySelector('.erun-order');
       live.filter(function (l) { return sideOf(l) === sd; }).forEach(function (l, i) {
@@ -1350,6 +1372,13 @@
     if (act === 'pool') {
       var which = b.getAttribute('data-pool'), cur = which === 'party' ? S.run.party : S.run.director;
       if (cur !== null) change(S, setPool(S.run, which, cur + parseInt(b.getAttribute('data-d'), 10)));
+      return;
+    }
+    if (act === 'pool-keep') {
+      if (S.run.partyLeft === null) return;
+      change(S, setPool(S.run, 'party', S.run.partyLeft));
+      status(S, (S.run.partyLabel || 'The pool') + ': ' + S.run.party + ', as before.');
+      focusSel(S, '.erun-side[data-side="heroes"] .erun-pool [data-d="1"]');
       return;
     }
     if (act === 'va') {

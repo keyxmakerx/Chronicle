@@ -918,7 +918,8 @@
           "$ref": "#/$defs/FightPool"
         },
         "party_pool": {
-          "$ref": "#/$defs/FightPool"
+          "$ref": "#/$defs/FightPool",
+          "description": "The heroes' pool. With start \"heroes\" it lasts a session: a fight within 12 hours of the last one opens with what was left, a later one fills it."
         },
         "creature_stamina": {
           "type": "string",
