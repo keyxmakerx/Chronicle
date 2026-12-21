@@ -1153,3 +1153,31 @@ func TestScribeAndHiddenHero(t *testing.T) {
 		t.Fatalf("owner could not move: %v", err)
 	}
 }
+
+// An item whose page a viewer can't see is never named to them, in a stash
+// or among a hero's belongings.
+func TestHiddenItemsAreNotNamed(t *testing.T) {
+	ctx := context.Background()
+	player := Actor{"u1", rPlayer}
+	f := newFx()
+	sid := f.stash(t, "Chest", "c1")
+	if err := f.svc.AddStashItem(ctx, "camp", Actor{"gm", rOwner}, sid, "i2", 1); err != nil {
+		t.Fatal(err)
+	}
+	f.vis.hidden["i1"], f.vis.hidden["i2"] = true, true
+
+	page, err := f.svc.StashesPage(ctx, "camp", player)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Stashes) != 1 || len(page.Stashes[0].Items) != 0 {
+		t.Errorf("stash page names a hidden item: %+v", page.Stashes)
+	}
+	panel, err := f.svc.CharacterPanel(ctx, "camp", player, "c1")
+	if err != nil || panel == nil {
+		t.Fatalf("panel: %+v %v", panel, err)
+	}
+	if len(panel.Items) != 0 {
+		t.Errorf("hero panel names a hidden item: %+v", panel.Items)
+	}
+}
