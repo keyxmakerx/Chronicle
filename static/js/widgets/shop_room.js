@@ -1752,7 +1752,9 @@
         why: addable,
         add: function (id) { if (addable(id)) return false; basket[String(id)] = (basket[String(id)] || 0) + 1; note = ''; renderList(); picked(); return true; },
         remove: function (id) { var k = String(id); if (!basket[k]) return; if (!--basket[k]) delete basket[k]; note = ''; renderList(); },
-        basketEl: function () { return cartBtn; },
+        basketEl: function () { return phoneOn() ? phone.basket() : cartBtn; },
+        phone: function () { return phoneOn() ? phone : null; },
+        leave: function () { root.querySelector('.shr-out').click(); },
         rollActs: function (id) {
           var rs = rollsState, it = null; S.its.forEach(function (x) { if (String(x.id) === String(id)) it = x; });
           if (!rs || !it || !buy || !buy.buyers.length || !window.ShopRolls) return '';
@@ -1792,8 +1794,16 @@
       };
       // The scene keeps the drawing's shape and grows to the biggest size the
       // window leaves it, so the portrait and paper stay on their spots.
+      // The phone layout (shop_room_phone.js): upright narrow screens at the counter, never while arranging.
+      var phone = window.ShopRoomPhone ? window.ShopRoomPhone.attach({
+        root: root, dlg: dlg, stage: stage, scene: scene, room: cel,
+        leave: function () { root.querySelector('.shr-out').click(); }, list: function (on) { setOpen(on); }, listed: function () { return open; },
+        changed: function () { fitScene(); if (dlg.open && counterOn()) window.ShopRoomCounter.refit(cel); }
+      }) : null;
+      function phoneOn() { return !!phone && phone.on() && counterOn() && S.mode !== 'arr'; }
       function fitScene() {
         if (!view) return;
+        if (phone) { var ph = phoneOn(); root.classList.toggle('srm', ph); if (ph) { phone.fit(); return; } }
         var VB = counterOn() ? [0, 0, 1200, 700] : view.viewBox, w = stage.clientWidth, h = stage.clientHeight;
         if (!w || !h) return;
         var sw = Math.min(w, h * VB[2] / VB[3]);
@@ -2016,6 +2026,7 @@
       function renderPeek() {
         var sm = basketSummary(basket, S.its, buyer()), coin = localCoin(words, sm.currency), h = '';
         root.querySelector('.shr-cnt').textContent = sm.count ? sm.count : '';
+        if (phone) phone.count(sm.count);
         cartBtn.setAttribute('aria-label', sm.count ? 'Basket and wares, ' + sm.count + ' in your basket' : 'Basket and wares');
         if (sm.count) {
           h = '<b>In your basket</b>' + S.its.filter(function (it) { return basket[String(it.id)] && !it.out; }).map(function (it) {
@@ -2026,7 +2037,7 @@
       }
       function peek(on) { peekEl.classList.toggle('on', on && !open); }
       function setOpen(v) {
-        open = v; root.classList.toggle('open', v); menu.hidden = !v; cartBtn.setAttribute('aria-expanded', v);
+        open = v; root.classList.toggle('open', v); menu.hidden = !v; cartBtn.setAttribute('aria-expanded', v); if (phone) phone.listing(v);
         if (v) peek(false);
       }
 
@@ -2048,6 +2059,8 @@
         clearInterval(typeT); clearTimeout(sayT);
         say.textContent = '“' + text + '”'; say.classList.add('on');
         var x = r.right + 10; if (x + say.offsetWidth > innerWidth - 8) x = r.left - say.offsetWidth - 10;
+        // On a phone the keeper can stand past the screen's edge.
+        x = Math.min(x, innerWidth - say.offsetWidth - 8);
         say.style.left = Math.max(8, x) + 'px'; say.style.top = (r.top + 6) + 'px';
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
           say.textContent = '“';
@@ -2351,7 +2364,7 @@
         var CR = window.ShopRoomCounter;
         if (S.mode === 'arr' && counterOn() && CR && CR.layers && CR.layers(cel)) { CR.layers(cel, false); return; }
         if (S.mode === 'arr') { tryLeave(); return; }
-        if (open) { setOpen(false); cartBtn.focus({ preventScroll: true }); return; }
+        if (open) { setOpen(false); (phoneOn() ? phone.basket() : cartBtn).focus({ preventScroll: true }); return; }
         // A counter that fails to answer must not swallow the way out.
         var held = false;
         try { held = counterOn() && window.ShopRoomCounter.escape(cel); } catch (err) { if (window.console) console.error('[shop_room] escape', err); }
@@ -2571,7 +2584,7 @@
         if (b.dataset.mode) { if (b.dataset.mode === 'shop') tryLeave(); else if (S.mode !== 'arr') { S.mode = 'arr'; setMode(); } return; }
         if (b.dataset.leave) { tryLeave(); return; }
         if (b.dataset.out) { leave(); front.focus({ preventScroll: true }); return; }
-        if (b.dataset.cart) { setOpen(!open); if (open) { var f = menu.querySelector('.shr-tab,[data-add],.shr-x'); if (f) f.focus({ preventScroll: true }); } else cartBtn.focus({ preventScroll: true }); return; }
+        if (b.dataset.cart) { setOpen(!open); if (open) { var f = menu.querySelector('.shr-tab,[data-add],.shr-x'); if (f) f.focus({ preventScroll: true }); } else (phoneOn() ? phone.basket() : cartBtn).focus({ preventScroll: true }); return; }
         if (b.dataset.discard) { discard(); return; }
         if (b.dataset.saveroom) { saveRoom(); return; }
         if (b.dataset.fx) { S.fx = b.dataset.fx; saveFx(S.fx); root.classList.toggle('fxlight', S.fx !== 'full'); draw(); renderList(); return; }
@@ -2639,7 +2652,7 @@
       function showRoom() {
         root.classList.remove('closed'); root.classList.add('inside');
         if (!dlg.open) dlg.showModal();
-        draw(); alive(true); liveOn(true);
+        draw(); if (phoneOn()) phone.enter(); alive(true); liveOn(true);
       }
       // Opening: the door swings open in place, then its dark doorway grows
       // past the edges of the window and the room is behind it.
@@ -2647,7 +2660,7 @@
         if (!root.classList.contains('closed') || front.classList.contains('opening')) return;
         front.setAttribute('aria-expanded', 'true');
         greet = true;
-        if (still()) { showRoom(); greet = false; setTimeout(function () { speak('hello'); }, 50); return; }
+        if (still()) { showRoom(); greet = false; setTimeout(hello, 50); return; }
         front.classList.add('opening');
         walkT = setTimeout(walkIn, 650);
       }
@@ -2673,11 +2686,13 @@
           }); });
         }, 620);
       }
+      // On a phone the greeting waits until the lamp has lit the room.
+      function hello() { if (phoneOn()) phone.lit(function () { speak('hello'); }); else speak('hello'); }
       function dropHole() { if (hole) { hole.remove(); hole = null; } }
       function settle() {
         root.classList.remove('cold'); dropHole(); dark.className = 'shr-dark';
         placeKeeper();
-        if (greet) { greet = false; speak('hello'); }
+        if (greet) { greet = false; hello(); }
       }
       // The keeper's farewell is said under the door, since the room has gone by
       // the time it could be read; the door's own hint comes back after it.
@@ -2698,6 +2713,7 @@
         var shut = function () {
           liveOn(false);
           if (dlg.open) dlg.close();
+          if (phone) phone.left();
           dlg.classList.remove('leaving'); dlg.style.transformOrigin = '';
           root.classList.remove('inside'); root.classList.add('closed');
           front.classList.remove('opening'); front.setAttribute('aria-expanded', 'false');
@@ -2807,6 +2823,7 @@
           window.removeEventListener('scroll', onScroll);
           document.removeEventListener('pointerdown', onDocDown); document.removeEventListener('pointerdown', onOutsideDown); document.removeEventListener('pointermove', onAddMove); document.removeEventListener('pointerup', onAddUp); if (adding) adding.ghost.remove(); document.removeEventListener('keydown', onDocKey); document.removeEventListener('shop-rolls:result', onRollResult); if (window.ShopRolls) window.ShopRolls.close();
           if (window.ShopRoomCounter) window.ShopRoomCounter.destroy(cel);
+          if (phone) phone.detach();
           tip.remove(); say.remove(); pick.remove();
         }
       };

@@ -411,6 +411,7 @@
     '.src-stage.src-veil::after{opacity:1;transition:none}',
     '.src-svg [data-k]{cursor:pointer;outline:none}',
     '.src-svg [data-k]:focus-visible{filter:drop-shadow(0 0 3px #ffd77a) drop-shadow(0 0 8px rgb(255 215 122/.8))}',
+    '.src-svg .src-look{filter:drop-shadow(0 0 5px #fff6d0) drop-shadow(0 0 12px rgb(255 214 122/.75))}',
     '.src-svg .src-hov{filter:drop-shadow(0 0 7px rgb(255 214 120/.65)) brightness(1.12)}',
     '.src-svg .src-out{cursor:default}.src-dof{filter:url(#src-dof)}',
     // Light is paint, never a target: glows, blooms and the falloff let the pointer through.
@@ -1528,9 +1529,8 @@
     function hint() {
       if (R.model.dress) { R.say('<span>Press any part of the room to dress it: the wall, the window, the shelves, the counter, the light or a prop.</span>'); return; }
       if (held && held.phase === 'rest') {
-        var it = R.item(held.id), can = R.canAdd(held.id);
-        R.say('<span>The keeper sets the ' + esc(it ? it.n : 'good') + ' on the cloth.' + (can ? ' Drag it onto your pile, or:' : ' ' + esc(R.why(held.id))) + '</span><span class="src-acts">' +
-          (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') + R.rollActs(held.id) + '<button type="button" class="src-btn" data-act="back">Put it back</button></span>');
+        var it = R.item(held.id);
+        R.hold(held.id, 'The keeper sets the ' + (it ? it.n : 'good') + ' on the cloth.', 'Drag it onto your pile, or:', 'Put it back');
       } else R.say(R.model.its.length ? '<span>Press a good ' + (CM_WHERE[t.sk.display] || 'on the shelves') + ' and the keeper brings it to the counter.' + (R.place.case.length ? ' Finer goods are in the case.' : '') + '</span>' : '<span>Nothing for sale right now.</span>');
     }
     function menu(k) {
@@ -1552,7 +1552,7 @@
       var i = indexOfWare(id); if (i < 0) return;
       var p = spot(i);
       held = { id: id, phase: 'fly', t: 0, dur: R.calm ? .01 : .85, from: [p[0], p[1], p[2]], to: [CLOTH.x, CLOTH.y + 8, 2.3], x: p[0], y: p[1], s: p[2] };
-      R.hideCard(); rewares(); look();
+      R.hideCard(); rewares(); look(); R.look(CLOTH.x, CLOTH.y - 60);
     }
     function fly(to, phase, dur) { held.from = [held.x, held.y, held.s]; held.to = to; held.phase = phase; held.t = 0; held.dur = dur; }
     function slot() { var n = 0; R.model.its.forEach(function (it) { n += R.inBasket(it.id); }); return PILE[Math.min(PILE.length - 1, n)]; }
@@ -1843,7 +1843,7 @@
       if (held) putBack(true);
       var a = screenAt(id); R.hideCard();
       held = { id: id, phase: 'lift', t: 0, dur: R.calm ? .01 : .55, from: a, to: HOLD.slice(), x: a[0], y: a[1], s: a[2] };
-      rewares(); hint();
+      rewares(); hint(); R.look(HOLD[0], HOLD[1] - 60);
     }
     function addHeld() {
       if (!held) return;
@@ -1857,9 +1857,8 @@
     }
     function hint() {
       if (held && held.phase !== 'return') {
-        var it = R.item(held.id), can = R.canAdd(held.id);
-        R.say('<span>You pick up the ' + esc(it ? it.n : 'good') + '.' + (can ? ' Drag it to your basket, or:' : ' ' + esc(R.why(held.id))) + '</span><span class="src-acts">' +
-          (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') + R.rollActs(held.id) + '<button type="button" class="src-btn" data-act="back">Put it back</button></span>');
+        var it = R.item(held.id);
+        R.hold(held.id, 'You pick up the ' + (it ? it.n : 'good') + '.', 'Drag it to your basket, or:', 'Put it back');
       } else R.say(R.place.cabinet.length + R.place.barrel.length ? '<span>Press anything for sale to pick it up. The counter is behind you.</span>' : '<span>Nothing for sale on this side. The counter is behind you.</span>');
     }
     function heldSvg() {
@@ -2028,9 +2027,8 @@
     }
     function hint() {
       if (up && up.phase === 'rest') {
-        var it = R.item(up.id), can = R.canAdd(up.id);
-        R.say('<span>' + esc(it ? it.n + ', ' + it.price : '') + (can ? '' : '. ' + esc(R.why(up.id))) + '</span><span class="src-acts">' + (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') +
-          R.rollActs(up.id) + '<button type="button" class="src-btn" data-act="back">Back in the case</button></span>');
+        var it = R.item(up.id);
+        R.hold(up.id, (it ? it.n + ', ' + it.price : '') + (R.canAdd(up.id) ? '' : '.'), '', 'Back in the case');
       } else R.say('<span>Hover a good to lift it. Press it to take it out of the case.</span><span class="src-acts"><button type="button" class="src-btn" data-act="counter">Back to the counter</button></span>');
     }
     function rewares() { var g = R.svg.querySelector('#srcc-wares'); if (g) { g.innerHTML = wares(); R.tab(g); } }
@@ -2038,7 +2036,7 @@
     function bring(id) {
       var c = cell(indexOf(id)); lifted = null;
       up = { id: id, phase: 'fly', t: 0, dur: R.calm ? .01 : .7, from: [c.x, c.y, c.s], to: [600, 560, 3.4], x: c.x, y: c.y, s: c.s };
-      R.hideCard(); rewares();
+      R.hideCard(); rewares(); R.look(600, 450);
     }
     function fly(to, phase, dur) { up.from = [up.x, up.y, up.s]; up.to = to; up.phase = phase; up.t = 0; up.dur = dur; }
     function toBasket() { if (!up) return; if (!R.canAdd(up.id)) { R.pop(R.why(up.id), 600, 420); fly([600, 560, 3.4], 'fly', .3); return; } fly([600, 780, 1.6], 'tobasket', R.calm ? .01 : .45); }
@@ -2121,7 +2119,7 @@
 
   function Room(host, model, hooks) {
     var R = { dragging: false }, view = null, where = 'counter', busy = false, paused = false, raf = 0, last = 0, flare = 0, n1 = 0, flick = null;
-    var hov = null, pinned = null, navs = [], backBtn = null, veilT = 0, goT = 0, arriveT = 0;
+    var hov = null, pinned = null, holding = null, looking = null, navs = [], backBtn = null, veilT = 0, goT = 0, arriveT = 0;
     var cam = { x: 600, y: 350, z: 1 }, camA = null, camKey = '';
     host.innerHTML = '<div class="src-stage"><div class="src-grain" aria-hidden="true"></div><div class="src-card" role="status"></div><div class="src-menu" role="menu" hidden></div><div class="src-hint" aria-live="polite"></div></div>';
     var stage = host.firstChild, card = stage.querySelector('.src-card'), menuEl = stage.querySelector('.src-menu'), hintEl = stage.querySelector('.src-hint');
@@ -2155,7 +2153,37 @@
       var left = R.stock(it), inb = R.inBasket(it.id);
       return { title: it.n, meta: (it.k ? it.k + ' · ' : '') + it.price + (it.today ? ' · Only today' : ''), now: it.out ? 'Sold out' : (left === null ? 'Plenty in stock' : left + ' left') + (inb ? ', ' + inb + ' on your pile' : ''), foot: foot };
     };
-    R.say = function (h) { hintEl.innerHTML = h || ''; hintEl.hidden = !h; };
+    R.say = function (h) { holding = null; hintEl.innerHTML = h || ''; hintEl.hidden = !h; phoneSay(); };
+    // The line and buttons for a good that is out: what happened, how to drag it, and the word for returning it.
+    R.hold = function (id, said, drag, back) {
+      var can = R.canAdd(id), tail = can ? drag : R.why(id);
+      var acts = (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') + R.rollActs(id) + '<button type="button" class="src-btn" data-act="back">' + esc(back) + '</button>';
+      R.say('<span>' + esc(said + (tail ? ' ' + tail : '')) + '</span><span class="src-acts">' + acts + '</span>');
+      holding = { id: id, acts: acts, why: can ? '' : R.why(id) }; phoneSay();
+    };
+    /* On a phone (hooks.phone, shop_room_phone.js) the hover card and the hint
+       move into one card at the bottom. It shows the
+       thing last tapped (looking), else the good that is out, else what to do. */
+    function phone() { return (hooks.phone && hooks.phone()) || null; }
+    function phoneSay() {
+      var P = phone(); if (!P) return;
+      var it = !looking && holding && R.item(holding.id), inf = it ? R.info(it) : looking && view ? view.info(looking) : null, ware = !it && /^ware:/.test(looking || '') ? R.item(looking.slice(5)) : null;
+      if (!inf) { P.card(null, R.model.its.length); return; }
+      var price = it || ware ? (it || ware).price : '';
+      P.card({ title: inf.title, price: price, note: [price ? '' : inf.meta, inf.body, inf.now, it ? holding.why : ''].filter(Boolean).join(' · '),
+        acts: it ? holding.acts : ware && !ware.out && R.stock(ware) !== 0 ? '<button type="button" class="src-btn primary" data-act="ask">' + (where === 'counter' ? 'Ask for it' : where === 'floor' ? 'Pick it up' : 'Take it out') + '</button>' : '' });
+    }
+    // Which thing the bottom card is about; its good is lit while it is.
+    function lookOn(k) {
+      looking = k; markLook(); phoneSay();
+    }
+    function markLook() {
+      if (!R.svg) return;
+      [].forEach.call(R.svg.querySelectorAll('.src-look'), function (e) { e.classList.remove('src-look'); });
+      if (/^ware:/.test(looking || '')) [].forEach.call(R.svg.querySelectorAll('[data-k^="ware:"]'), function (e) { if (e.getAttribute('data-k') === looking) e.classList.add('src-look'); });
+    }
+    // Brings a point of the room into a phone's narrower view.
+    R.look = function (x, y) { var P = phone(); if (P) P.look(x, y); };
     R.tab = function (root) { Array.prototype.forEach.call(root.querySelectorAll('[data-k]'), function (e) { e.setAttribute('tabindex', '0'); }); };
     R.toScene = function (e) { var r = R.svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
     R.overBasket = function (cx, cy) { var b = hooks.basketEl && hooks.basketEl(); if (!b) return false; var r = b.getBoundingClientRect(); return r.width > 0 && cx > r.left - 20 && cx < r.right + 20 && cy > r.top - 20 && cy < r.bottom + 20; };
@@ -2193,6 +2221,8 @@
     }
     // Walking up to one part of the room, and stepping back from it.
     function closer(x, y, z) {
+      // A phone's room is already close: it slides there instead.
+      if (phone()) { hideCard(); R.look(x, y); return; }
       hideCard(); camTo(x, y, z || 1.6, .75);
       if (!backBtn) {
         backBtn = document.createElement('button'); backBtn.type = 'button'; backBtn.className = 'src-turn src-turn-back src-stepback';
@@ -2205,6 +2235,7 @@
 
     // ---- Hover card and right-click menu ----
     function showCard(el, pin) {
+      if (phone()) { if (pin) lookOn(el.getAttribute('data-k')); return; }
       var inf = view && view.info(el.getAttribute('data-k')); if (!inf) { hideCard(); return; }
       card.innerHTML = '<b>' + esc(inf.title) + '</b>' + (inf.meta ? '<span class="src-meta">' + esc(inf.meta) + '</span>' : '') + (inf.body ? '<p>' + esc(inf.body) + '</p>' : '') +
         (inf.now ? '<span class="src-now">' + esc(inf.now) + '</span>' : '') + (inf.foot ? '<span class="src-foot">' + esc(inf.foot) + '</span>' : '') + (pin ? '<button class="src-x" type="button" aria-label="Close">×</button>' : '');
@@ -2250,24 +2281,37 @@
       if (kk === 'lamp' || kk === 'lantern') return 'light';
       return el.closest('[data-depth="1"]') ? 'counter' : 'wall';
     }
-    function press(t, e) { if (!view.click(t.getAttribute('data-k'), t, e)) showCard(t, true); }
+    function press(t, e) {
+      var k = t.getAttribute('data-k');
+      if (phone()) {
+        // The first tap on a good only names and prices it; the second asks for it.
+        if (/^ware:/.test(k) && k !== looking) { lookOn(k); return; }
+        lookOn(null);
+        if (k === 'door' && where === 'floor' && hooks.leave) { hooks.leave(); return; }
+      }
+      if (!view.click(t.getAttribute('data-k'), t, e)) showCard(t, true);
+    }
     function onMove(e) {
-      if (R.dragging || busy) return;
+      if (R.dragging || busy || (phone() && e.pointerType !== 'mouse')) return;
       var t = target(e);
       if (t !== hov) { if (hov) hov.classList.remove('src-hov'); hov = t; if (t) { t.classList.add('src-hov'); if (!pinned) showCard(t); } else if (!pinned) hideCard(); }
     }
     function onLeave() { if (hov) hov.classList.remove('src-hov'); hov = null; if (!pinned) hideCard(); }
+    // A button of the hint, or of a phone's bottom card, by its data-act.
+    function doAct(b) {
+      var act = b.getAttribute('data-act'), rm = /^roll:(haggle|look):(.+)$/.exec(act);
+      if (rm) { if (hooks.roll) hooks.roll(rm[1], rm[2], b); return; }
+      if (busy) return;
+      if (act === 'ask') { var k = looking; lookOn(null); if (k && view) view.click(k); return; }
+      if (view && view.act) view.act(act);
+    }
     function onClick(e) {
       var b = e.target.closest && e.target.closest('[data-act]');
-      if (b && stage.contains(b)) {
-        var act = b.getAttribute('data-act'), rm = /^roll:(haggle|look):(.+)$/.exec(act);
-        if (rm) { if (hooks.roll) hooks.roll(rm[1], rm[2], b); return; }
-        if (view && view.act) view.act(act); return;
-      }
+      if (b && stage.contains(b)) { doAct(b); return; }
       if (busy || !view || !R.svg || !R.svg.contains(e.target)) return;
       if (R.model.dress && where === 'counter' && hooks.part && !R.dragging) { var pt = partAt(e.target); if (pt) { closeMenu(); hideCard(); hooks.part(pt); return; } }
       var t = target(e); closeMenu();
-      if (!t) { hideCard(); if (cam.z > 1.01 && !R.dragging) stepBack(); return; }
+      if (!t) { hideCard(); lookOn(null); if (cam.z > 1.01 && !R.dragging) stepBack(); return; }
       if (R.dragging || mvJust) return;
       press(t, e);
     }
@@ -2373,7 +2417,7 @@
     var VIEWS = { counter: composedView, floor: floorView, 'case': caseView };
     function mountView(which) {
       if (view && view.destroy) view.destroy();
-      where = which; R.dragging = false; hov = null; hideCard(); closeMenu();
+      where = which; R.dragging = false; hov = null; looking = null; holding = null; hideCard(); closeMenu();
       var lv = CM_LIVE[R.model.campaignId]; cmLiveNow = lv && lv.time !== null ? lv.time : 'night'; liveDrawn = cmLiveNow;
       view = VIEWS[which](R); mvPend = {};
       var defs = common() + view.defs(), s = document.createElementNS(NS, 'svg');
@@ -2585,7 +2629,11 @@
       var k = dt * 60;
       flare = Math.max(0, flare - .012 * k); n1 += (Math.random() - .5) * .25 * Math.sqrt(k); n1 *= Math.pow(.92, k);
       var f = R.calm ? 1 : (.9 + n1 * .25 + Math.sin(t * 7.3) * .03 + Math.sin(t * 13.1) * .02) * (1 + flare * .8);
-      flick = flick || R.svg.querySelectorAll('[data-flick]');
+      if (!flick) {
+        flick = [].slice.call(R.svg.querySelectorAll('[data-flick]'));
+        // The lights that cover the whole room repaint all of it each frame, too much for a phone: there only the lamps flicker.
+        if (phone()) flick = flick.filter(function (e) { return e.tagName !== 'rect' && (+e.getAttribute('r') || 0) < 200; });
+      }
       for (var i = 0; i < flick.length; i++) { var e = flick[i]; if (!e.isConnected) { flick = null; break; } e.setAttribute('opacity', Math.min(1, +e.getAttribute('data-flick') * f).toFixed(3)); }
       // Uncapped so a slow first frame, while the lamps bake, does not leave the camera crawling.
       camStep(Math.min(.2, raw)); camApply();
@@ -2603,12 +2651,17 @@
         // redraws only for a new look, since its door shows the window; the case never reads it.
         if (view && where === 'counter' && !busy && was !== themeKey()) mountView('counter');
         else if (view && where === 'floor' && !busy && look !== lookKey()) mountView('floor');
-        else if (view) view.sync();
+        else if (view) { view.sync(); markLook(); }
       },
+      // The screen turned, or the room went into or out of the phone layout.
+      refit: function () { flick = null; hideCard(); looking = null; markLook(); if (cam.z > 1.01) stepBack(); if (view) view.hint(); },
+      act: doAct,
+      turn: function () { if (where === 'counter') go('floor', 'left'); else if (where === 'floor') go('counter', 'right'); else go('counter', 'out'); },
       escape: function () {
         if (lay) { layers(false); return true; }
         if (!menuEl.hidden) { closeMenu(); return true; }
         if (pinned) { hideCard(); return true; }
+        if (looking) { lookOn(null); return true; }
         if (busy) return true;
         if (view && view.escape()) return true;
         if (cam.z > 1.01) { stepBack(); return true; }
@@ -2647,6 +2700,7 @@
     escape: function (host) { return !!call(host, 'escape'); },
     pause: function (host, on) { call(host, 'pause', on); },
     bought: function (host, n) { call(host, 'bought', n); },
+    refit: function (host) { call(host, 'refit'); }, act: function (host, b) { call(host, 'act', b); }, turn: function (host) { call(host, 'turn'); },
     destroy: function (host) { if (host && host._counter) { host._counter.destroy(); delete host._counter; } }
   };
 })();
