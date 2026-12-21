@@ -93,9 +93,9 @@
     if (bench) k.push('bench');
     var list = k.map(function (kind, j) { return { id: j + 1, kind: kind }; });
     placeProps(list, t.props);
-    // The campaign's own sky moves, so a shop that used it looks out on the calendar's weather.
-    var live = t.theme.outside === 'live';
-    return { version: 1, floor: 'boards', air: 'none', world: { place: live ? 'city' : 'drawn', weather: 'clear', hour: 'day', follow: live }, list: list };
+    // The town outside is a painted one; any other scene keeps its drawing. A shop that used the campaign's own sky follows the calendar.
+    var o = t.theme.outside;
+    return { version: 1, floor: 'boards', air: 'none', world: { place: t.theme.scene === 'town' ? 'city' : 'drawn', weather: o === 'rain' ? 'rain' : 'clear', hour: o === 'day' || o === 'night' ? o : 'dusk', follow: o === 'live' }, list: list };
   }
   function themeOf(b, room) {
     var t = copy(room), o = b.own || {}; t.props = [];
@@ -346,6 +346,12 @@
       }
       hintEl.innerHTML = h; hintEl.hidden = false;
     }
+    // A line of the room's own, shown for a moment.
+    function tell(title, words) {
+      var P = phone(); clearTimeout(sayT);
+      if (P) P.card({ title: title, note: words }, M.its.length); else { hintEl.innerHTML = '<span><b>' + esc(title) + '.</b> ' + esc(words) + '</span>'; hintEl.hidden = false; }
+      sayT = setTimeout(function () { if (!dead && !held && !looking) say(); }, 3200);
+    }
     function name(id) { looking = id === null ? null : String(id); held = null; spotsAll(); say(); }
     function fetchGood(id) {
       var it = good(id); if (!it || gone(it)) return;
@@ -356,9 +362,8 @@
       if (!hooks.canAdd(id)) { say(); return false; }
       if (hooks.add(id) === false) return false;
       held = null; looking = null; spotsAll();
-      var it = good(id), P = phone(), done = it.n + ' is on your pile.'; clearTimeout(sayT);
-      if (P) P.card({ title: it.n, note: 'On your pile.' }, M.its.length); else { hintEl.innerHTML = '<span>' + esc(done) + '</span>'; hintEl.hidden = false; }
-      sayT = setTimeout(function () { if (!dead && !held && !looking) say(); }, 2600);
+      tell(good(id).n, 'On your pile now.');
+      if (live) live.puff(made[keeperBay().id], CLOTH.x, CLOTH.y - 20, 18);
       return true;
     }
     function openCase(from) {
@@ -452,7 +457,7 @@
 
     setModel(model);
     walkEl.setAttribute('aria-label', M.name + ', one long room. Arrow keys walk along it.');
-    if (window.ShopRoomLive) live = window.ShopRoomLive.attach({ stage: stage, room: room, scroller: scroller, bays: function () { return order; }, viewOf: viewOf, themeOf: function (b) { return themeOf(b, T); }, still: still, H: H, campaignId: function () { return M.campaignId; } });
+    if (window.ShopRoomLive) live = window.ShopRoomLive.attach({ stage: stage, room: room, scroller: scroller, bays: function () { return order; }, viewOf: viewOf, themeOf: function (b) { return themeOf(b, T); }, still: still, H: H, campaignId: function () { return M.campaignId; }, say: tell });
     if (ro) ro.observe(host);
     draw(); say();
     return {
@@ -462,10 +467,8 @@
       turn: function () { toBay(keeperBay().id); },
       escape: function () { if (closeCase(true)) return true; if (held) { putBack(); return true; } if (looking) { name(null); return true; } return false; },
       bought: function (n) {
-        held = null; looking = null; spotsAll(); clearTimeout(sayT);
-        var P = phone(), t = 'The keeper wraps ' + (n === 1 ? 'it' : 'them') + ' for you.';
-        if (P) P.card({ title: 'Sold', note: t }, M.its.length); else { hintEl.innerHTML = '<span><b>Sold.</b> ' + t + '</span>'; hintEl.hidden = false; }
-        sayT = setTimeout(function () { if (!dead && !held && !looking) say(); }, 3200);
+        held = null; looking = null; spotsAll();
+        tell('Sold', 'The keeper wraps ' + (n === 1 ? 'it' : 'them') + ' for you.');
       },
       pause: function (on) { paused = !!on; if (live) live.pause(paused); if (!paused) { ask(); } },
       toBay: toBay,

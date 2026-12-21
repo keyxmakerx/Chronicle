@@ -775,10 +775,12 @@
     return S.getJSON(base).then(function (cal) {
       return S.dayWeather(src.campaignId, src.calendarId, cal).then(function (w) {
         var like = w && LK && LK.spec ? String(LK.spec(w).like || '') : '';
-        if (/rain|drizzle|storm|monsoon|shower|sleet|hail|lightning/.test(like)) return 'rain';
+        src.like = like;
         var sun = SW.makeSkym(cal).sun(cal.current_year, cal.current_month, cal.current_day, SW.hour24(cal, cal.current_hour || 0, cal.current_minute || 0));
         var alt = sun.alt / (SW.D2R || Math.PI / 180);
-        return alt > 4 ? '' : alt > -14 ? 'dusk' : 'night';
+        src.hour = alt > 4 ? 'day' : alt > -14 ? 'dusk' : 'night';
+        if (/rain|drizzle|storm|monsoon|shower|sleet|hail|lightning/.test(like)) return 'rain';
+        return src.hour === 'day' ? '' : src.hour;
       });
     }).catch(function () { return null; });
   }
@@ -2818,7 +2820,9 @@
   // The builder's small pictures of the room dressed another way: cb gets an image address, or '' when there is no room to draw them.
   function thumbOf(host, theme, crop, cb, alive) { var c = host && host._counter; if (c) c.thumb(theme, crop, cb, alive); else cb(''); }
   window.ShopRoomCounter = {
-    render: render, layout: layout, injectStyle: injectStyle, drawBay: drawBay, bayWidth: bayWidth, drawPost: drawPost, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
+    render: render, layout: layout, injectStyle: injectStyle,
+    // The campaign's sky just now: { hour: day, dusk or night, like: the kind of weather }, or null when it can't be read.
+    liveSky: function (cid) { return cmLive(cid).then(function (got) { return got && got.src.hour ? { hour: got.src.hour, like: got.src.like || '' } : null; }); }, drawBay: drawBay, bayWidth: bayWidth, drawPost: drawPost, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
     options: { skeleton: { shape: CM_OPT.shape, opening: CM_OPT.opening, display: CM_OPT.display, counter: CM_OPT.counter }, theme: { wall: CM_OPT.wall, light: CM_OPT.light, outside: CM_OPT.outside, scene: CM_OPT.scene }, picture: CM_PIC, move: CM_MOVE, props: CM_PROPS, propAt: PROP_AT, slots: CM_SLOTS }, family: family, floorPiece: floorPiece, shade: shade, initials: initials, safeUrl: safeUrl, ware: ware, CAP: CAP,
     // What the parts packs are written with: the room's tables and its drawing helpers.
     kit: { CM_SCENES: CM_SCENES, CM_COLS: CM_COLS, CM_CSS: CM_CSS, CM_LAYER: CM_LAYER, CM_LIGHT: CM_LIGHT, CM_LPOS: CM_LPOS, CM_OPEN_INFO: CM_OPEN_INFO, CM_OPT: CM_OPT, CM_PROPS: CM_PROPS, CM_ROWS: CM_ROWS, CM_STARTERS: CM_STARTERS, CM_TALL: CM_TALL, CM_WALLFQ: CM_WALLFQ, CM_WHERE: CM_WHERE, cmCandle: cmCandle, cmFrame: cmFrame, cmGrid: cmGrid, cmM: cmM, cmPost: cmPost, cmRainIn: cmRainIn, cmShelfBoard: cmShelfBoard, cmSky: cmSky, cmSkyline: cmSkyline, cmTop: cmTop, cmUnitFrame: cmUnitFrame, COUNTERS: COUNTERS, DISPLAYS: DISPLAYS, f1: f1, hex: hex, LIGHTS: LIGHTS, lin: lin, mix: mix, OPENINGS: OPENINGS, PROP_AT: PROP_AT, PROPS: PROPS, rad: rad, rng: rng, SHAPES: SHAPES, WALLS: WALLS },
