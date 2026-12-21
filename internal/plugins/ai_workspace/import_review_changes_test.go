@@ -37,3 +37,18 @@ func TestReviewRowListsItsChanges(t *testing.T) {
 		})
 	}
 }
+
+// A change to a page offers no category for a type that does not exist.
+func TestReviewRowNoCategoryForUnknownTypeOnUpdate(t *testing.T) {
+	cls := importer.Classification{ProposedTypeSlug: "starship", ConflictEntity: &entities.Entity{Name: "Lyra"}}
+	for action, want := range map[string]bool{importer.ActionCreate: true, importer.ActionUpdate: false, importer.ActionDelete: false} {
+		var b strings.Builder
+		page := importer.ParsedPage{Name: "Lyra", FrontMatter: importer.FrontMatter{Action: action, Type: "starship"}}
+		if err := reviewRowFields(0, page, cls, ImportReviewData{}).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(b.String(), `name="page_0_category"`); got != want {
+			t.Errorf("%s: category control = %v, want %v", action, got, want)
+		}
+	}
+}

@@ -386,7 +386,8 @@ func (c *Committer) createNewCategories(
 	created = make(map[string]int)
 	seen := make(map[string]bool)
 	for _, d := range decisions {
-		if !d.Include {
+		// A change or removal never needs a category of its own.
+		if !d.Include || d.Action == ActionUpdate || d.Action == ActionDelete {
 			continue
 		}
 		slug, ok := parseNewCategorySpec(d.CategorySpec)
