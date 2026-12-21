@@ -703,6 +703,19 @@
   var ART_STYLES = ['real', 'detailed', 'simple'];
   var DEFAULT_ART = 'detailed';
   var ART_LABELS = { real: 'Realistic', detailed: 'Detailed', simple: 'Simple' };
+  // How Realistic lays out hexes left on Mix (display_settings hexes.land):
+  // similar land gathered with soft edges, or every hex at random.
+  var LAND_LABELS = { gathered: 'Gathered', scattered: 'Scattered' };
+  function landOf(v) { return v === 'scattered' ? v : 'gathered'; }
+
+  // pieceFor is the Realistic piece a hex shows: the stored one, or for Mix the
+  // one the map's layout gives its place. Nothing else about the hex counts, so
+  // naming it or changing its lines never swaps the picture.
+  function pieceFor(HA, c, land) {
+    if (c.piece != null || land === 'scattered') return HA.pieceOf(c.terrain, key(c.col, c.row), c.piece);
+    return HA.landPiece(c.terrain, c.col, c.row);
+  }
+
   function artOf(v) { return ART_STYLES.indexOf(v) >= 0 ? v : DEFAULT_ART; }
 
   // paintEntry is what one brush stroke writes to a hex: the terrain and, for a
@@ -743,8 +756,9 @@
 
   // How far a hex's art reaches past the hex, in hex radii: a Realistic tile
   // stands up to 2.8 above its centre (a great peak) and 1.24 below (its cut
-  // side); Detailed sprites stay near the hex.
-  var ART_REACH = { real: { up: 2.9, down: 1.3, side: 1 }, detailed: { up: 1.3, down: 1.15, side: 1.05 } };
+  // side), and the land's soft edges run 1.27 out to every side; Detailed
+  // sprites stay near the hex.
+  var ART_REACH = { real: { up: 2.9, down: 1.4, side: 1.3 }, detailed: { up: 1.3, down: 1.15, side: 1.05 } };
 
   // artRange is the block of hexes whose art can touch the field rectangle
   // (x0,y0)-(x1,y1), clamped to the field, or null when none can. reach is an
@@ -893,7 +907,7 @@
       DEFAULT_MILES_PER_HEX: DEFAULT_MILES_PER_HEX, DEFAULT_MILES_PER_DAY: DEFAULT_MILES_PER_DAY, MAX_TRAVEL_MILES: MAX_TRAVEL_MILES,
       clampTravel: clampTravel, tripPath: tripPath, travelDays: travelDays, tripTerrain: tripTerrain, tripSummary: tripSummary,
       tripStorageKey: tripStorageKey, parseTrip: parseTrip,
-      ART_STYLES: ART_STYLES, DEFAULT_ART: DEFAULT_ART, artOf: artOf, paintEntry: paintEntry, lowerRaised: lowerRaised,
+      ART_STYLES: ART_STYLES, DEFAULT_ART: DEFAULT_ART, artOf: artOf, landOf: landOf, pieceFor: pieceFor, paintEntry: paintEntry, lowerRaised: lowerRaised,
       ART_REACH: ART_REACH, artRange: artRange,
       STAMPS: STAMPS, STAMP_KEY: STAMP_KEY, SPIRAL: SPIRAL, FAMILIES: FAMILIES, LINES: LINES, stampCells: stampCells, around: around,
       sideNeighbor: sideNeighbor, sideToward: sideToward, oppositeSide: oppositeSide, lineValue: lineValue,
@@ -995,6 +1009,7 @@
     var travelQ = null;       // { miles_per_hex?, miles_per_day? } waiting to be saved
     var gHatch, gParty, partyTok, fieldD = '';
     var art = DEFAULT_ART;    // the map's saved terrain art, from the read
+    var land = landOf();      // the map's land layout, from the read
     var lastArtMode = null;
     var paintPiece = null;    // the piece the brush paints, or null for Mix
     var ptab = 'land';        // the open Paint drawer: land, lines or stamps
@@ -1007,7 +1022,7 @@
     var step = null;          // the hexes the open stroke has changed, as they were before it
     var strokeSalt = 0;
     var pfold = null;         // [terrain, folder index] while a piece folder is open
-    var artQ = null;          // an art change waiting to be saved
+    var artQ = null;          // an art or land layout change waiting to be saved
     var destroyed = false;
     var shadow = null, smokeSet = false;
     var startedWithCopy = null, initialImage = null, copyVer = null;
@@ -1238,7 +1253,7 @@
       if (mode === 'simple' || !HA) return artFor(t, cx, cy, r);
       if (mode === 'detailed') return HA.detailedArt(t, cx, cy, r, HA.detailedSeed(t, HA.detailedVariant(k)), uid);
       var p = k.split(',');
-      var tile = realTile(t, HA.pieceOf(t, k, piece), lowerRaised(cells, +p[0], +p[1]), artBucket('real'), true);
+      var tile = realTile(t, pieceFor(HA, { col: +p[0], row: +p[1], terrain: t, piece: piece }, land), lowerRaised(cells, +p[0], +p[1]), artBucket('real'), true);
       startJobs();
       if (!tile) return '<path d="' + hexD(cx, cy, r) + '" fill="' + COLOR[t] + '" fill-opacity=".4"/>';
       return '<image href="' + tileURL(tile) + '" x="' + (cx + tile.x * r).toFixed(1) + '" y="' + (cy + tile.y * r).toFixed(1) +
@@ -1277,6 +1292,7 @@
     var tiles = HA ? new HA.TileCache(900, TILE_PX) : null;   // painted tiles, bounded by count and pixels
     var models = HA ? new HA.TileCache(12, 12) : null;     // Realistic models, the costly half of a tile
     var jobs = HA ? new HA.JobQueue(doJob) : null, jobTimer = 0, decoding = 0;
+    var edges = HA ? new HA.TileCache(600, 6e6) : null;    // the land's soft edges, cut from painted tiles
     var building = {};        // Realistic models part-built, by model key
     var thumbs = {};          // tile key -> job, for panel swatches waiting on a tile
     var ART_PAD = 0.3;        // the canvas reaches this share of the view past each edge, so a short pan still shows art
@@ -1730,7 +1746,7 @@
     // behind it. step(until) draws until the clock reaches `until` and says
     // whether the redraw is whole.
     function startPaint(f, x0, y0, x1, y1, mode, cx, wx) {
-      var pass = { rg: null, sparse: null, row: 0, line: null, at: 0, memo: {}, standIn: null, step: null, done: null, wet: false };
+      var pass = { rg: null, sparse: null, next: 0, row: 0, line: null, at: 0, edge: 0, memo: {}, standIn: null, step: null, done: null, wet: false };
       var R = geo.r * f.s, bucket = artBucket(mode, f);
       var midX = f.cssW * f.dpr / 2, midY = f.cssH * f.dpr / 2;   // tiles nearest the middle of the view are painted first
       // begin finds the block of hexes to draw. A field with few painted hexes
@@ -1751,19 +1767,29 @@
         list.sort(function (a, b) { return a.row - b.row || a.col - b.col; });
         pass.sparse = list;
       }
-      // nextRow fills pass.line with the painted hexes of the next row.
+      // nextRow fills pass.line with the painted hexes of the next row, or
+      // says there is none.
       function nextRow() {
-        var rg = pass.rg, line = [];
+        var rg = pass.rg, line = [], list = pass.sparse;
+        pass.at = pass.edge = 0;
+        if (list) {
+          if (pass.next >= list.length) return false;
+          var r = list[pass.next].row;
+          while (pass.next < list.length && list[pass.next].row === r) line.push(list[pass.next++]);
+          pass.line = line;
+          return true;
+        }
+        if (pass.row > rg.r1) return false;
         for (var col = rg.c0; col <= rg.c1; col++) { var c = cells[key(col, pass.row)]; if (c) line.push(c); }
         pass.row++;
         pass.line = line;
-        pass.at = 0;
+        return true;
       }
       // tileFor looks a tile up once per distinct terrain, piece and edges in
       // this redraw, not once per hex.
       function tileFor(c, k, d) {
         if (mode === 'real') {
-          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row), ln = linesOf(c);
+          var piece = pieceFor(HA, c, land), nb = lowerRaised(cells, c.col, c.row), ln = linesOf(c);
           var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + linesKey(ln);
           var had = pass.memo[mk];
           if (had === undefined) had = pass.memo[mk] = { key: realKey(c.terrain, piece, nb, bucket, ln), tile: realTile(c.terrain, piece, nb, bucket, true, ln, d) || null };
@@ -1774,15 +1800,48 @@
         if (pass.memo[dk] === undefined) pass.memo[dk] = detTile(c.terrain, vr, bucket, true) || null;
         return pass.memo[dk];
       }
+      // edgeFor is the picture of one soft edge, or null until its ground is
+      // painted. It is cut again when a better tile of that ground arrives.
+      function edgeFor(t, side, take, gap) {
+        var g = HA.landGround(t), src = pass.memo['g|' + g];
+        if (src === undefined) src = pass.memo['g|' + g] = realTile(g, 0, {}, bucket, true, null, 0) || null;
+        if (!src) return null;
+        var k = [g, side, take, gap ? 1 : 0, bucket].join('|'), had = edges.get(k);
+        if (had && had.src === src) return had.cv;
+        var cv = HA.landEdge(src, side, take, gap, bucket);
+        edges.set(k, { src: src, cv: cv }, cv.width * cv.height);
+        return cv;
+      }
+      // soften lets the land creep over the sides a hex shares with the hexes
+      // already drawn: the one to its west and the two above. It runs once the
+      // hex's own row is drawn, so what stands on the row below still rises
+      // over it.
+      function soften(c) {
+        if (fx[key(c.col, c.row)]) return;
+        for (var side = 3; side < 6; side++) {
+          var n = sideNeighbor(c.col, c.row, side), nk = key(n.col, n.row), o = cells[nk];
+          var over = o && !fx[nk] ? HA.landOver(c.terrain, o.terrain) : 0;
+          if (!over) continue;
+          var top = over > 0 ? c : o, out = over > 0 ? side : oppositeSide(side), bit = 1 << side;
+          var pic = edgeFor(top.terrain, out, (top.col * 7 + top.row * 3) % HA.EDGE_TAKES, !!((c.road | c.trail | c.river) & bit));
+          if (!pic) continue;
+          var ct = center(geo, c.col, c.row), a = side * Math.PI / 3, S = HA.EDGE_BOX * R;
+          var ex = f.ox + ct[0] * f.s + Math.cos(a) * R * Math.sqrt(3) / 2 - S / 2, ey = f.oy + ct[1] * f.s + Math.sin(a) * R * Math.sqrt(3) / 2 - S / 2;
+          cx.drawImage(pic, ex, ey, S, S);
+          if (wx && pass.wet) {
+            // Water under the edge no longer shows, so it must not move.
+            wx.globalCompositeOperation = 'destination-out';
+            wx.drawImage(pic, ex, ey, S, S);
+            wx.globalCompositeOperation = 'source-over';
+          }
+        }
+      }
+      var soft = mode === 'real' && land === 'gathered';
       pass.step = function (until) {
         if (!pass.rg && !pass.sparse) begin();
         var drawn = 0;   // a step always draws a hex, so a redraw cannot stall
         while (true) {
-          if (!pass.line) {
-            if (pass.sparse) { pass.line = pass.sparse; pass.at = 0; }
-            else if (pass.row <= pass.rg.r1) nextRow();
-            else return true;
-          }
+          if (!pass.line && !nextRow()) return true;
           var list = pass.line;
           while (pass.at < list.length) {
             // A tile drawn large costs milliseconds, so the clock is read per hex.
@@ -1815,7 +1874,10 @@
               cx.restore();
             }
           }
-          if (pass.sparse) return true;
+          while (soft && pass.edge < list.length) {
+            if (drawn++ && performance.now() > until) return false;
+            soften(list[pass.edge++]);
+          }
           pass.line = null;
         }
       };
@@ -3004,7 +3066,9 @@
         if (data.art && artOf(data.art) !== art) art = artOf(data.art);
         if (ctx.onHexArt) ctx.onHexArt(art);
         var am = artMode();
-        if (am !== lastArtMode) { lastArtMode = am; artChanged(); }
+        var wasLand = land;
+        if (data.land) land = landOf(data.land);
+        if (am !== lastArtMode || land !== wasLand) { lastArtMode = am; artChanged(); }
         scheduleArt(true);
         if (layerOn) fogView(); else syncImage();
         renderSoon();
@@ -3388,7 +3452,7 @@
     function focusToken() {
       var a = document.activeElement;
       if (!a || !panel.contains(a)) return null;
-      var names = ['data-hm', 'data-pt', 'data-ptool', 'data-bs', 'data-ln', 'data-st', 'data-ter', 'data-pc', 'data-pf', 'data-art', 'id'];
+      var names = ['data-hm', 'data-pt', 'data-ptool', 'data-bs', 'data-ln', 'data-st', 'data-ter', 'data-pc', 'data-pf', 'data-art', 'data-land', 'id'];
       for (var i = 0; i < names.length; i++) if (a.hasAttribute(names[i])) return '[' + names[i] + '="' + a.getAttribute(names[i]) + '"]';
       return a.classList.contains('mp-hx-x') ? '.mp-hx-x' : null;
     }
@@ -3415,6 +3479,9 @@
         if (canFog && HA) {
           h += '<div class="mp-chips mp-hx-art"><span>Art</span>' + ART_STYLES.map(function (a) {
             return '<button type="button" class="mp-chip" data-art="' + a + '" aria-pressed="' + (am === a) + '">' + ART_LABELS[a] + '</button>';
+          }).join('') + '</div>';
+          if (tall) h += '<div class="mp-chips mp-hx-art" title="How hexes left on Mix are laid out"><span>Layout</span>' + Object.keys(LAND_LABELS).map(function (l) {
+            return '<button type="button" class="mp-chip" data-land="' + l + '" aria-pressed="' + (land === l) + '">' + LAND_LABELS[l] + '</button>';
           }).join('') + '</div>';
         }
         // The Detailed swatches need its shading, defined once per panel.
@@ -3559,8 +3626,18 @@
           art = a;
           // A staged choice in the open settings sheet would otherwise win.
           if (ctx.onHexArt) ctx.onHexArt(art, true);
-          artQ = { art: art };
+          artQ = Object.assign(artQ || {}, { art: art });
           lastArtMode = artMode();
+          artChanged();
+          flush();
+        };
+      });
+      Array.prototype.forEach.call(panel.querySelectorAll('[data-land]'), function (b) {
+        b.onclick = function () {
+          var l = landOf(b.dataset.land);
+          if (l === land) return;
+          land = l;
+          artQ = Object.assign(artQ || {}, { land: land });
           artChanged();
           flush();
         };
@@ -4017,7 +4094,7 @@
         soonQ.length = 0;
         if (pool) pool.destroy();
         if (soonCh) { soonCh.port1.onmessage = null; soonCh.port1.close(); soonCh.port2.close(); soonCh = null; }
-        tiles.clear(); models.clear();
+        if (tiles) { tiles.clear(); models.clear(); edges.clear(); }
         revealTimers.forEach(clearTimeout);
         stopWalk();
         if (shadow) { if (smokeSet) shadow.setHexFog(null); smokeSet = false; shadow.destroy(); shadow = null; }

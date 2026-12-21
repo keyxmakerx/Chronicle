@@ -50,13 +50,15 @@ type UpdateHexCellInput struct {
 // restores its default. A value outside MinTravelMiles..MaxTravelMiles is
 // refused. Art is the map's terrain style (display_settings hexes.art), here
 // so a DM grant, who cannot save the map's settings, can change it from the
-// Paint mode; null restores the default.
+// Paint mode; null restores the default. Land is the layout of the Realistic
+// land (hexes.land), under the same rules.
 type UpdateHexLayerInput struct {
 	AnchorDrawingID patch.Field[string]
 	FogEnabled      patch.Field[bool]
 	MilesPerHex     patch.Field[int]
 	MilesPerDay     patch.Field[int]
 	Art             patch.Field[string]
+	Land            patch.Field[string]
 	// StormTestID and StormRegionID link the sandstorm to a test and to a
 	// region's weather; null or "" unlinks. Each must be of the map's campaign.
 	StormTestID   patch.Field[string]
@@ -69,8 +71,8 @@ type UpdateHexLayerInput struct {
 // no hexes at all rather than falling back to the whole map.
 //
 // Art is the map's terrain style, sent here as well as with the page so a
-// change reaches every open viewer with the next read. It is empty for a
-// hidden layer.
+// change reaches every open viewer with the next read. Land is the layout of
+// its Realistic land. Both are empty for a hidden layer.
 //
 // Storm is the sandstorm this viewer sees (hex_storm.go), and StormLinks the
 // test and region it follows, for DM-level viewers only, with StormPlayers,
@@ -82,6 +84,7 @@ type HexLayerView struct {
 	Version    uint64         `json:"version"`
 	Hidden     bool           `json:"hidden"`
 	Art        string         `json:"art,omitempty"`
+	Land       string         `json:"land,omitempty"`
 	Storm      *HexStorm      `json:"storm,omitempty"`
 	StormLinks *HexStormLinks `json:"storm_links,omitempty"`
 	// StormPlayers is for the DM's "what the table sees" line; the DM's own
@@ -146,6 +149,7 @@ type HexLayerWriteResult struct {
 	MilesPerHex     int     `json:"miles_per_hex"`
 	MilesPerDay     int     `json:"miles_per_day"`
 	Art             string  `json:"art,omitempty"`
+	Land            string  `json:"land,omitempty"`
 	// Only an owner or DM writes the layer, so the links may come back.
 	StormTestID   *string `json:"storm_test_id"`
 	StormRegionID *string `json:"storm_region_id"`
@@ -229,6 +233,8 @@ type HexService interface {
 	// SetArtWriter wires the save of the map's terrain art into its display
 	// settings. Unwired, a request to change the art fails.
 	SetArtWriter(fn func(ctx context.Context, mapID, art string) error)
+	// SetLandWriter wires the save of the map's land layout the same way.
+	SetLandWriter(fn func(ctx context.Context, mapID, land string) error)
 }
 
 type hexService struct {
@@ -240,6 +246,7 @@ type hexService struct {
 	mapLoader  func(ctx context.Context, mapID string) (*Map, error)
 	invalidate func(campaignID string)
 	artWriter  func(ctx context.Context, mapID, art string) error
+	landWriter func(ctx context.Context, mapID, land string) error
 	montages   StormMontages
 	weather    StormWeather
 }
@@ -259,6 +266,10 @@ func (s *hexService) SetMapLoader(fn func(ctx context.Context, mapID string) (*M
 
 func (s *hexService) SetArtWriter(fn func(ctx context.Context, mapID, art string) error) {
 	s.artWriter = fn
+}
+
+func (s *hexService) SetLandWriter(fn func(ctx context.Context, mapID, land string) error) {
+	s.landWriter = fn
 }
 
 func (s *hexService) SetPictureInvalidator(fn func(campaignID string)) { s.invalidate = fn }
@@ -336,21 +347,22 @@ func (s *hexService) readLayer(ctx context.Context, campaignID, mapID string, ro
 		return nil, HexLayer{}, err
 	}
 	layer = VisiblePartyLayer(layer, cells, role)
-	return &HexLayerView{Layer: layer, Cells: VisibleCells(layer, cells, role), Version: layer.Version, Art: s.artOf(ctx, mapID)}, stored, nil
+	art, land := s.lookOf(ctx, mapID)
+	return &HexLayerView{Layer: layer, Cells: VisibleCells(layer, cells, role), Version: layer.Version, Art: art, Land: land}, stored, nil
 }
 
-// artOf is the map's terrain art for the read. The art is not secret and the
-// page already carries it, so a failed lookup sends nothing and the viewer
-// keeps what it has rather than failing the whole read.
-func (s *hexService) artOf(ctx context.Context, mapID string) string {
+// lookOf is the map's terrain art and land layout for the read. Neither is
+// secret, so a failed lookup sends nothing and the viewer keeps what it has
+// rather than failing the whole read.
+func (s *hexService) lookOf(ctx context.Context, mapID string) (art, land string) {
 	if s.mapLoader == nil {
-		return ""
+		return "", ""
 	}
 	m, err := s.mapLoader(ctx, mapID)
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	return m.HexArt()
+	return m.HexArt(), m.HexLand()
 }
 
 // anchorState says how a viewer must treat the layer's anchor. hidden: the
@@ -407,7 +419,7 @@ func (s *hexService) UpdateLayer(ctx context.Context, campaignID, mapID string, 
 	if !actor.IsDM {
 		return nil, apperror.NewForbidden("only the owner or a DM can change the hex layer")
 	}
-	if !in.AnchorDrawingID.Present() && !in.FogEnabled.Present() && !in.MilesPerHex.Present() && !in.MilesPerDay.Present() && !in.Art.Present() &&
+	if !in.AnchorDrawingID.Present() && !in.FogEnabled.Present() && !in.MilesPerHex.Present() && !in.MilesPerDay.Present() && !in.Art.Present() && !in.Land.Present() &&
 		!in.StormTestID.Present() && !in.StormRegionID.Present() {
 		return nil, apperror.NewBadRequest("nothing to change")
 	}
@@ -421,6 +433,19 @@ func (s *hexService) UpdateLayer(ctx context.Context, campaignID, mapID string, 
 			return nil, apperror.NewBadRequest("terrain art must be one of: real, detailed, simple")
 		}
 		if s.artWriter == nil {
+			return nil, apperror.NewMissingContext()
+		}
+	}
+	land := ""
+	if in.Land.Present() {
+		land = HexLandGathered
+		if !in.Land.IsNull() {
+			land, _ = in.Land.Get()
+		}
+		if !IsValidHexLand(land) {
+			return nil, apperror.NewBadRequest("land layout must be one of: gathered, scattered")
+		}
+		if s.landWriter == nil {
 			return nil, apperror.NewMissingContext()
 		}
 	}
@@ -486,13 +511,20 @@ func (s *hexService) UpdateLayer(ctx context.Context, campaignID, mapID string, 
 		if err := s.artWriter(ctx, mapID, art); err != nil {
 			return nil, err
 		}
-		// The art lives in the map's settings; the version bump is what tells
+	}
+	if land != "" {
+		if err := s.landWriter(ctx, mapID, land); err != nil {
+			return nil, err
+		}
+	}
+	if art != "" || land != "" {
+		// Both live in the map's settings; the version bump is what tells
 		// open viewers to read it again.
 		version, err := s.repo.BumpVersion(ctx, mapID)
 		if err != nil {
 			return nil, err
 		}
-		res.Version, res.Art = version, art
+		res.Version, res.Art, res.Land = version, art, land
 	}
 	layer, err := s.layerOrDefault(ctx, mapID)
 	if err != nil {

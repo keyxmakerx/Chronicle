@@ -489,14 +489,28 @@ func (s *mapService) SetHexArt(ctx context.Context, mapID, art string) error {
 	if !IsValidHexArt(art) {
 		return apperror.NewValidation("terrain art must be one of: real, detailed, simple")
 	}
+	return s.setHexField(ctx, mapID, "art", art)
+}
+
+// SetHexLand stores the map's land layout (display_settings hexes.land), the
+// way SetHexArt stores the art.
+func (s *mapService) SetHexLand(ctx context.Context, mapID, land string) error {
+	if !IsValidHexLand(land) {
+		return apperror.NewValidation("land layout must be one of: gathered, scattered")
+	}
+	return s.setHexField(ctx, mapID, "land", land)
+}
+
+// setHexField writes one field of the hexes group through the settings merge.
+func (s *mapService) setHexField(ctx context.Context, mapID, field, value string) error {
 	m, err := s.repo.GetMap(ctx, mapID)
 	if err != nil {
-		return fmt.Errorf("get map for terrain art: %w", err)
+		return fmt.Errorf("get map for hex %s: %w", field, err)
 	}
 	if m == nil {
 		return apperror.NewNotFound("map not found")
 	}
-	raw, err := json.Marshal(map[string]map[string]string{"hexes": {"art": art}})
+	raw, err := json.Marshal(map[string]map[string]string{"hexes": {field: value}})
 	if err != nil {
 		return apperror.NewInternal(err)
 	}
@@ -506,7 +520,7 @@ func (s *mapService) SetHexArt(ctx context.Context, mapID, art string) error {
 	}
 	m.Display = next
 	if err := s.repo.UpdateMap(ctx, m); err != nil {
-		return fmt.Errorf("update map terrain art: %w", err)
+		return fmt.Errorf("update map hex %s: %w", field, err)
 	}
 	return nil
 }

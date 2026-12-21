@@ -591,6 +591,45 @@ test('pieceOf keeps a chosen piece and gives Mix a stable piece in range', () =>
   assert.ok(seen.size >= 10, 'Mix spreads over the pieces');
 });
 
+test('pieceOf gives the pieces the server pins on hexes named earlier', () => {
+  for (const [c, r, v] of [[0, 0, 8], [4, 7, 11], [12, 3, 7], [39, 25, 0], [103, 88, 5], [7, 120, 8]]) assert.equal(A.pieceOf('forest', c + ',' + r, null), v);
+});
+
+test('landPiece keeps landmarks rare and like next to like, always a real piece', () => {
+  for (const t of Object.keys(A.PIECES)) {
+    const at = (c, r) => A.landPiece(t, c, r), M = A.MIX[t];
+    let same = 0, rare = 0, n = 0;
+    for (let r = 0; r < 60; r++) for (let c = 0; c < 60; c++) {
+      const v = at(c, r), p = v % A.TAKE;
+      assert.ok(p < 12 && Math.floor(v / A.TAKE) < A.TAKES && A.PIECES[t][p], t + ' ' + v);
+      assert.equal(at(c, r), v, 'the same hex keeps its piece');
+      if (M && !M[0].includes(p) && !M[1].includes(p)) rare++;
+      if (p === at(c + 1, r) % A.TAKE) same++;
+      n++;
+    }
+    if (!M) continue;
+    assert.ok(rare / n > 0.02 && rare / n < 0.07, t + ' landmarks ' + rare / n);
+    assert.ok(same / n > 0.35, t + ' neighbours alike ' + same / n);
+  }
+});
+
+test('pieceFor: a picked piece wins in either layout, and a name changes nothing', () => {
+  const c = { col: 4, row: 7, terrain: 'forest', piece: null, name: '' }, old = A.pieceOf('forest', '4,7', null);
+  assert.equal(H.pieceFor(A, c, 'scattered'), old);
+  assert.equal(H.pieceFor(A, c, 'gathered'), A.landPiece('forest', 4, 7));
+  assert.equal(H.pieceFor(A, { ...c, name: 'Elm Hollow' }, 'gathered'), A.landPiece('forest', 4, 7));
+  assert.equal(H.pieceFor(A, { ...c, piece: 9 }, 'gathered'), 9);
+  assert.equal(H.landOf(undefined), 'gathered');
+  assert.equal(H.landOf('scattered'), 'scattered');
+});
+
+test('landOver: one side of a border creeps, never both, and water, beaches and towns keep theirs straight', () => {
+  const T = Object.keys(A.PIECES);
+  for (const a of T) for (const b of T) assert.equal(A.landOver(a, b) + A.landOver(b, a), 0, a + '/' + b);
+  assert.equal(A.landOver('forest', 'plains'), 1);
+  for (const t of ['water', 'deep', 'coast', 'town']) assert.equal(A.landOver(t, 'plains'), 0, t);
+});
+
 test('every terrain with pieces has twelve Mix pieces plus its hand-picked ones, and its folders hold each exactly once', () => {
   const terrains = Object.keys(A.PIECES);
   assert.deepEqual(terrains.sort(), [

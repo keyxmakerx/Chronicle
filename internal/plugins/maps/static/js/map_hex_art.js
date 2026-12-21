@@ -179,6 +179,23 @@
     cavern:['Cave floor','Stalagmites','Mushroom grove','Underground lake','Crystal cave','Chasm','Lava vein','Glowworm cave','Dwarven hall','Underground river','Bone pit','Dark city','Mine tracks','Spider lair','Fungus village','Treasure hoard','Crystal heart']};
   /* Mix: a stable piece per hex, so repainting the same hex keeps its look. */
   function pieceOf(t,seed,v){if(v!=null&&v>=0)return v;var h=2166136261;for(var i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619)}return ((h>>>0)%997)%12}
+  /* The gathered layout. MIX is what it draws from: for each terrain its everyday pieces, then the ones seen now and then; the rest of the first twelve are landmarks, and rare. */
+  var MIX={forest:[[0,1,2,6],[3,4,5,8]],mountain:[[0,1,2,7],[11,4,6,8]],hills:[[0,1,3],[6,7,11]],plains:[[0,1,5],[4,6,7,8]],swamp:[[0,1,2,6],[3,4,5,11]],desert:[[0,1,2],[4,5,6]],snow:[[0,1,5,6],[3,7]],water:[[0,1],[3]],
+    jungle:[[0,1,3,5],[2,4,6,10,11]],farmland:[[0,1,6,11],[2,3,4,5,10]],scrub:[[0,1,2,7],[3,8]],badlands:[[0,1,4,7],[2,5,6]],waste:[[0,1,2],[3,10]],volcanic:[[0,5,8],[1,4,6,10]],coast:[[0,1,2],[4,5,6]],deep:[[0,1],[2]],ice:[[0,1,3],[2,5,6]],cavern:[[0,1],[2,4,7]]};
+  /* A take is the same piece with its trees and rocks set out another way, so few pieces do not look stamped. It travels in the piece number: take 1 of piece 3 is 103. */
+  var TAKE=100,TAKES=2,LANDMARKS=.045;
+  /* landPiece gives a hex of the gathered layout its piece from where it sits: each piece has its own slow noise over the map and the strongest wins, so neighbours tend to match. A terrain without a MIX keeps pieceOf's. */
+  function landPiece(t,col,row){var M=MIX[t];if(!M)return pieceOf(t,col+','+row);
+    var take=TAKE*Math.floor(hsh(col,row,903)*TAKES),i;
+    if(hsh(col,row,901)<LANDMARKS){var L=[];for(i=0;i<12;i++)if(M[0].indexOf(i)<0&&M[1].indexOf(i)<0)L.push(i);if(L.length)return L[Math.floor(hsh(col,row,902)*L.length)]+take}
+    var x=col+((row&1)?.5:0),y=row*.87,best=-9,out=0;
+    M[0].concat(M[1]).forEach(function(q,k){var n=vnoise(x/3.4+q*17.3,y/3.4+q*5.1,911+q)*.8+.2*hsh(col*7+q,row,910)-(k<M[0].length?0:.2);if(n>best){best=n;out=q}});
+    return out+take}
+  /* Where two kinds of land meet, the later one here creeps over the earlier; water, beaches, rock and towns keep their straight edge. LAND_GROUND is the terrain whose first piece is the ground that creeps, where it is not the terrain's own (woods creep as grass, not as trees). */
+  var LAND_ORDER=['desert','farmland','badlands','scrub','waste','plains','hills','swamp','forest','jungle','snow'],LAND_GROUND={forest:'plains',hills:'plains',jungle:'plains'};
+  /* landOver says which of two terrains creeps over the other: 1 the first, -1 the second, 0 neither. */
+  function landOver(a,b){var i=LAND_ORDER.indexOf(a),j=LAND_ORDER.indexOf(b);return i<0||j<0||i===j?0:i>j?1:-1}
+  function landGround(t){return LAND_GROUND[t]||t}
   /* Scene for one piece: ground kind, landforms, water and roads, then objects. Everything is in hex units (centre 0,0, corner distance 1). */
   /* The centre line of a canyon piece's gorge. */
   var CANYON=[[-1,-.3],[-.3,.05],[.3,-.1],[1,.25]];
@@ -1082,6 +1099,26 @@
   var MAGIC_FEY=0,MAGIC_RUNE=1,MAGIC_BREATH=2,MAGIC_RIFT=3,MAGIC_CRYSTAL=4,MAGIC_CODE=6,INFO_STEP=23;
   // newCanvas makes a canvas on the page, or an off-screen one in a worker.
   function newCanvas(w,h){if(typeof document==='undefined')return new OffscreenCanvas(w,h);var c=document.createElement('canvas');c.width=w;c.height=h;return c}
+  /* ---- The soft edge between two kinds of land ----
+     edgeMask is the ragged shape of a hex side: a strip along it, x outward from the side and y along it, solid on the inner land and fading out in tongues over the next hex. gap leaves the middle bare, where a road or river crosses. */
+  var EDGE_IN=.1,EDGE_OUT=.4,EDGE_HALF=.56,EDGE_PX=96,EDGE_TAKES=3,EDGE_BOX=1.4,edgeMasks={};
+  function edgeMask(take,gap){
+    var id=take+(gap?'g':'');if(edgeMasks[id])return edgeMasks[id];
+    var w=Math.ceil((EDGE_IN+EDGE_OUT)*EDGE_PX),h=Math.ceil(2*EDGE_HALF*EDGE_PX),cv=newCanvas(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),d=im.data,i=3;
+    for(var py=0;py<h;py++)for(var px=0;px<w;px++,i+=4){
+      var out=(px+.5)/EDGE_PX-EDGE_IN,al=(py+.5)/EDGE_PX-EDGE_HALF,aa=Math.abs(al);
+      var reach=(.02+.34*fbm(out*5+take*9,al*5+take*3,4,77))*Math.max(0,1-Math.pow(aa/EDGE_HALF,4)),keep=sstep(0,.09,.5-aa);
+      if(gap){keep*=sstep(.1,.2,aa)}
+      var m=out<0?Math.max(0,1+out/.07):reach<.015?0:Math.max(0,Math.min(1,(reach-out)/.05+(fbm(out*22+take*31,al*22,2,78)-.5)*.8));
+      d[i]=255*keep*m}
+    x.putImageData(im,0,0);return (edgeMasks[id]=cv)}
+  /* landEdge paints what creeps over side `side` (0 is east, clockwise): the ground tile slid out over the side and cut by the mask. The picture is EDGE_BOX hex radii square around the middle of the side. tile is the ground's painted tile, b its size. */
+  function landEdge(tile,side,take,gap,b){
+    var S=Math.ceil(EDGE_BOX*b),cv=newCanvas(S,S),x=cv.getContext('2d'),a=side*Math.PI/3,slide=.85-Math.sqrt(3)/2,m=S/2;
+    x.drawImage(tile.canvas,m+(Math.cos(a)*slide+tile.x)*b,m+(Math.sin(a)*slide+tile.y)*b,tile.w*b,tile.h*b);
+    x.globalCompositeOperation='destination-in';x.translate(m,m);x.rotate(a);
+    x.drawImage(edgeMask(take%EDGE_TAKES,gap),-EDGE_IN*b,-EDGE_HALF*b,(EDGE_IN+EDGE_OUT)*b,2*EDGE_HALF*b);
+    return cv}
   function waterLook(t,G){
     if(G.gb==='swamp'||G.gb==='swampwater'||G.gb==='peat')return -1;
     if(G.rough||G.storm||G.whirl)return WATER_ROUGH;
@@ -1090,7 +1127,8 @@
     return WATER_CLEAR}
   function waterLookOf(t,v){return waterLook(t,scene(t,v,rng(t+'|'+v)))}
   function iso3ModelJob(t,v,RQ,ln){var cx=0,cy=0,r=TILE_R;
-    var R=rng(t+'|'+v),G=scene(t,v,R,ln);
+    var take=Math.floor(v/TAKE);v%=TAKE;
+    var R=rng(t+'|'+v+(take?'|'+take:'')),G=scene(t,v,R,ln);
     /* Rendered at 1.4x the display resolution and scaled down, which smooths every silhouette. */
     var Q=RQ*1.4,up=r*G.up,T=G.bank?0:r*.2,m=r*.04,W=Math.sqrt(3)*r+2*m,ox=cx-W/2,oy=cy-r-up,H=2*r+up+T+m,
       w=Math.ceil(W*Q),h=Math.ceil(H*Q),hw=Math.sqrt(3)/2*r,gx0=cx-hw,gy0=cy-r,gw=Math.ceil(2*hw*Q)+1,gh=Math.ceil(2*r*Q)+1,N=gw*gh,
@@ -1780,7 +1818,7 @@
 
   var api = {
     TER_COLOR: TER_COLOR, PIECES: PIECES, PFOLD: PFOLD, DETAILED_VARIANTS: DETAILED_VARIANTS, TILE_R: TILE_R, DESIGN_RQ: DESIGN_RQ,
-    pieceOf: pieceOf, folderOf: folderOf, terrainHasPieces: terrainHasPieces, detailedVariant: detailedVariant, detailedSeed: detailedSeed,
+    pieceOf: pieceOf, landPiece: landPiece, landOver: landOver, landGround: landGround, landEdge: landEdge, EDGE_BOX: EDGE_BOX, EDGE_TAKES: EDGE_TAKES, MIX: MIX, TAKE: TAKE, TAKES: TAKES, folderOf: folderOf, terrainHasPieces: terrainHasPieces, detailedVariant: detailedVariant, detailedSeed: detailedSeed,
     zoomBucket: zoomBucket, TileCache: TileCache, JobQueue: JobQueue, PoolQueue: PoolQueue, TilePool: TilePool, hexPath: hexPath,
     detailedDefs: detailedDefs, detailedArt: detailedArt, iso3: iso3, iso3Model: iso3Model, iso3ModelJob: iso3ModelJob,
     waterLookOf: waterLookOf, waterOverlay: waterOverlay, WATER_DESIGN_R: WATER_DESIGN_R
