@@ -749,6 +749,9 @@ type CreatorNumbersDef struct {
 	// Sums set fields to the total of numbers read from picked entries
 	// (Stamina from a class and a kit).
 	Sums []CreatorSumDef `json:"sums,omitempty"`
+
+	// Levels says what those numbers gain as the hero levels up.
+	Levels *LevelNumbersDef `json:"levels,omitempty"`
 }
 
 // CreatorCharacteristicsDef names the fields an array is placed on and the
