@@ -1194,3 +1194,66 @@ test('the DM is told in plain words what the table sees', () => {
   assert.match(H.stormNow(H.stormOf({ on: true, source: 'weather' })), /calendar/);
   assert.match(H.stormNow(H.stormOf({ on: true, source: 'montage' })), /no clear ring/);
 });
+
+test('the pool takes the tiles of one model together, the middle of the view first', () => {
+  const q = new A.PoolQueue();
+  assert.equal(q.add({ key: 'a1', mk: 'a' }, 50), true);
+  q.add({ key: 'b1', mk: 'b' }, 20);
+  q.add({ key: 'a2', mk: 'a' }, 90);
+  assert.equal(q.add({ key: 'a1', mk: 'a' }, 70), false, 'a waiting tile is not queued twice');
+  q.near('a2', 5);
+  assert.deepEqual(q.take().map((j) => j.key), ['a1', 'a2']);
+  assert.deepEqual(q.take().map((j) => j.key), ['b1']);
+  assert.equal(q.take(), null);
+});
+
+// The art file loaded as a page loads it, with stand-in workers.
+function poolPage(cores) {
+  const made = [];
+  class Worker {
+    constructor(url) { this.url = url; this.sent = []; made.push(this); }
+    postMessage(m) { this.sent.push(m); }
+    terminate() { this.gone = true; }
+  }
+  const ctx = vm.createContext({
+    window: {}, document: { currentScript: { src: '/art.js?v=1' } }, navigator: { hardwareConcurrency: cores },
+    Worker, OffscreenCanvas: class {}, ImageBitmap: class {}, createImageBitmap() {}, performance, Math,
+  });
+  vm.runInContext(readFileSync(path.join(jsDir, 'map_hex_art.js'), 'utf8'), ctx);
+  return { HA: ctx.window.ChronicleHexArt, made };
+}
+
+test('the pool hands out models, passes tiles on, and says when it is done', () => {
+  const { HA, made } = poolPage(3);
+  const got = []; let idle = 0;
+  const pool = HA.TilePool((k, t) => got.push([k, t]), () => idle++, () => assert.fail('no worker failed'));
+  assert.equal(made.length, 2, 'one core is left for the page');
+  assert.equal(made[0].url, '/art.js?v=1');
+  for (const m of ['a', 'b', 'c', 'd', 'e']) pool.add({ key: m, mk: m, t: 'forest', v: 0, bucket: 50, nb: {} }, 1);
+  pool.feed();
+  assert.deepEqual(made.map((w) => w.sent.length), [3, 3], 'the hello and two models each');
+  assert.equal(made[0].sent[1].q, 2);
+  pool.add({ key: 'a', mk: 'a', t: 'forest', v: 0, bucket: 50, nb: {} }, 1);
+  made[0].onmessage({ data: { key: 'a', tile: 'A' } });
+  assert.deepEqual(got, [['a', 'A']]);
+  const ids = () => made.flatMap((w) => w.sent.slice(1).map((m) => [w, m.id]));
+  for (const [w, id] of ids()) w.onmessage({ data: { done: id } });
+  assert.equal(idle, 0, 'e is still being painted');
+  const [w, id] = ids().find(([, i]) => i === 5);
+  w.onmessage({ data: { done: id } });
+  assert.equal(idle, 1);
+  assert.equal(ids().length, 5, 'a tile being painted was asked for again');
+  assert.equal(pool.idle(), true);
+});
+
+test('a worker that fails gives back every tile it owed, once', () => {
+  const { HA, made } = poolPage(2);
+  const owed = [];
+  const pool = HA.TilePool(() => {}, () => {}, (list) => owed.push(...list.map((j) => j.key)));
+  for (const m of ['a', 'b', 'c']) pool.add({ key: m, mk: m, t: 'forest', v: 0, bucket: 50, nb: {} }, 1);
+  pool.feed();
+  made[0].onerror();
+  made[0].onmessage({ data: { fail: true } });
+  assert.deepEqual(owed.sort(), ['a', 'b', 'c']);
+  assert.ok(made[0].gone);
+});
