@@ -359,9 +359,6 @@ func (s *entityService) restoreVersion(ctx context.Context, entityID string, v *
 			buildSearchText(*entity.EntryHTML, searchFields)); err != nil {
 			return nil, err
 		}
-	} else if err := s.entities.UpdateFields(ctx, entityID, entity.FieldsData,
-		buildSearchText("", searchFields)); err != nil {
-		return nil, err
 	}
 	s.recordVersion(withVersionKind(ctx, VersionRestore), &before, entity, VersionRestore)
 	s.publishEntity(ctx, "updated", entity.CampaignID, entityID, entity)

@@ -510,7 +510,12 @@
       if (publishing || problem === 'conflict' || !sections().length) return;
       publishing = true; paint();
       var sentDraft = '', atRev = 0;
-      send(false).then(function (ok) {
+      // An edit made while the draft was being stored is stored too, so what is
+      // published is what the page holds.
+      var settle = function () {
+        return send(false).then(function (ok) { return ok && rev !== sentRev ? settle() : ok; });
+      };
+      settle().then(function (ok) {
         if (!ok) { publishing = false; paint(); toast('Not saved. ' + problemText(), true); return null; }
         posting = true;
         sentDraft = snapshot(); atRev = rev;

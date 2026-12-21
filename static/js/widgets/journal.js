@@ -788,21 +788,27 @@
     });
   };
 
-  // Browsers refuse a write that outlives its page once it is over 64 KB, and
-  // a note is sent twice (its document and its HTML), so past this length the
-  // last edit can't go out while the page closes.
-  var LONG_NOTE = 10000;
+  // Browsers refuse a write that outlives its page once it is over 64 KB. A
+  // note is sent twice (its document and its HTML), so a long one's last edit
+  // can't go out while the page closes. A little room is left for its title.
+  var KEEPALIVE_MAX = 60000;
+  function tooLongToOutlive(body) {
+    var text = JSON.stringify(body || {});
+    if (text.length * 3 < KEEPALIVE_MAX) return false; // no letter takes more
+    return new Blob([text]).size > KEEPALIVE_MAX;
+  }
 
   /** Has the page ask before it closes on a long note's unsaved edit; save clears it. */
   Journal.prototype.guardLeaving = function () {
-    if (this.dirtyBody && this.editor && this.editor.state.doc.content.size > LONG_NOTE) Chronicle.markDirty('journal');
+    // A short note always fits, so typing in one measures nothing.
+    if (!this.dirtyBody || !this.editor || this.editor.state.doc.content.size < 2000) return;
+    if (tooLongToOutlive({ entry: JSON.stringify(this.editor.getJSON()), entryHtml: this.editor.getHTML() })) Chronicle.markDirty('journal');
   };
 
   /** A same-origin write that survives the page unloading. */
   Journal.prototype.beacon = function (url, method, body) {
     try {
-      var fits = !body || !body.entry || body.entry.length + body.entryHtml.length < 2 * LONG_NOTE;
-      Chronicle.apiFetch(url, { method: method, keepalive: fits, body: body || undefined })
+      Chronicle.apiFetch(url, { method: method, keepalive: !tooLongToOutlive(body), body: body || undefined })
         .catch(function () { /* the page is going; nothing to tell */ });
     } catch (e) { /* ditto */ }
   };

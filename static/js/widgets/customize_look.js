@@ -2083,9 +2083,9 @@
         if ((d.applied || []).indexOf('look') < 0) return;
         // A change made while the Save was on its way is still in the draft,
         // so what was saved is the look as it was sent.
-        var late = d.draft && d.draft.look && d.sent && d.sent.look && d.sent.look.draft;
-        saved = late ? fromServer(late) : clone(draft); BASE = clone(saved); lookTileTheme = null; ui.saved = true;
-        shellSent = late ? JSON.stringify(shellValue()) : 'null'; update();
+        var sent = d.sent && d.sent.look && d.sent.look.draft;
+        saved = sent ? fromServer(sent) : clone(draft); BASE = clone(saved); lookTileTheme = null; ui.saved = true;
+        shellSent = JSON.stringify((d.draft && d.draft.look) || null); update();
         refreshSite();
         return;
       }

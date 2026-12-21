@@ -123,7 +123,10 @@ func (s *postService) Update(ctx context.Context, id string, req UpdatePostReque
 		post.IsPrivate = *req.IsPrivate
 	}
 
-	if err := s.repo.Update(ctx, post); err != nil {
+	changes := PostChanges{
+		Name: req.Name != nil, Entry: req.Entry != nil, EntryHTML: req.EntryHTML != nil, IsPrivate: req.IsPrivate != nil,
+	}
+	if err := s.repo.Update(ctx, post, changes); err != nil {
 		return nil, apperror.NewInternal(err)
 	}
 

@@ -669,7 +669,7 @@
     var n = this.cur, s = esc(this.sys());
     if (!n) return '';
     var btn = function (act, label, extra) { return '<button type="button" class="rbe-btn rbe-sm" data-act="' + act + '"' + (extra || '') + '>' + label + '</button>'; };
-    if (n.problem && !(n.state === 'mine' && this.confirm === 'rmpage')) {
+    if (n.problem && !(n.state === 'mine' && this.confirm === 'rmpage') && this.confirm !== 'drop') {
       return '<div class="rbe-banner warn" role="alert"><p><b>This page cannot be edited yet.</b> ' + esc(n.problem) + '</p>' +
         (n.state === 'mine' ? btn('rmpage', 'Remove this page') : btn('reset', 'Go back to ' + s + '\'s page')) + '</div>';
     }
@@ -1112,8 +1112,6 @@
       case 'compare': this.compare = !this.compare; this.drawBanner(); return;
       case 'keep': this.keepMine(); return;
       case 'theirs': case 'reset':
-        // A page that can't be opened has no version to lose sight of.
-        if (n && n.problem) { this.dropCopy(); return; }
         this.confirm = 'drop'; this.drawBanner(); return;
       case 'drop-no': this.confirm = ''; this.drawBanner(); return;
       case 'drop-yes': this.confirm = ''; this.dropCopy(); return;

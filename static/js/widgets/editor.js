@@ -1114,6 +1114,11 @@
           return res.json().then(function (data) {
             if (!data || data.error !== 'edit_conflict') throw new Error('Save failed: 409');
             state.saving = false;
+            if (state.editor.isDestroyed) {
+              // The editor is gone, so there is nowhere to show the choice.
+              Chronicle.notify('Your last changes were not saved: someone else saved this text first.', 'error');
+              return null;
+            }
             showConflict(state, data);
             return null;
           });

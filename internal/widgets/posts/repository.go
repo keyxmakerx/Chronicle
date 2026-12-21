@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 )
 
 // PostRepository defines the data access interface for entity posts.
@@ -17,8 +18,8 @@ type PostRepository interface {
 	// cross-campaign reads (the handler is the primary IDOR gate). When
 	// includeDMOnly is false, DM-only posts are filtered out.
 	ListByEntity(ctx context.Context, campaignID, entityID string, includeDMOnly bool) ([]Post, error)
-	// Update modifies an existing post.
-	Update(ctx context.Context, post *Post) error
+	// Update writes the changed parts of an existing post.
+	Update(ctx context.Context, post *Post, changes PostChanges) error
 	// Delete removes a post by its ID.
 	Delete(ctx context.Context, id string) error
 	// Reorder updates the sort_order for a list of post IDs within an entity.
@@ -82,16 +83,30 @@ func (r *postRepository) ListByEntity(ctx context.Context, campaignID, entityID 
 	return posts, rows.Err()
 }
 
-func (r *postRepository) Update(ctx context.Context, post *Post) error {
+// Update writes only what was asked to change, so saving text can't undo a
+// rename or a GM-only switch made at the same moment.
+func (r *postRepository) Update(ctx context.Context, post *Post, changes PostChanges) error {
 	entryJSON, err := marshalEntry(post.Entry)
 	if err != nil {
 		return err
 	}
 
-	_, err = r.db.ExecContext(ctx,
-		`UPDATE entity_posts SET name = ?, entry = ?, entry_html = ?, is_private = ? WHERE id = ?`,
-		post.Name, entryJSON, post.EntryHTML, post.IsPrivate, post.ID,
-	)
+	var set []string
+	var args []any
+	add := func(changed bool, col string, val any) {
+		if changed {
+			set = append(set, col+" = ?")
+			args = append(args, val)
+		}
+	}
+	add(changes.Name, "name", post.Name)
+	add(changes.Entry, "entry", entryJSON)
+	add(changes.EntryHTML, "entry_html", post.EntryHTML)
+	add(changes.IsPrivate, "is_private", post.IsPrivate)
+	if len(set) == 0 {
+		return nil
+	}
+	_, err = r.db.ExecContext(ctx, `UPDATE entity_posts SET `+strings.Join(set, ", ")+` WHERE id = ?`, append(args, post.ID)...)
 	return err
 }
 

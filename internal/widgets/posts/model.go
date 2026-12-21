@@ -44,6 +44,11 @@ type UpdatePostRequest struct {
 	EditorHTML *string `json:"entry_html,omitempty"`
 }
 
+// PostChanges names the parts of a post a save changes.
+type PostChanges struct {
+	Name, Entry, EntryHTML, IsPrivate bool
+}
+
 // PostText is a post's body as the shared text editor reads it. Locked tells
 // a writer served the player copy that the text is not theirs to change.
 type PostText struct {
@@ -74,7 +79,7 @@ func openEntry(raw json.RawMessage) (json.RawMessage, error) {
 		}
 		raw = json.RawMessage(inner)
 	}
-	if raw[0] != '{' || !json.Valid(raw) {
+	if len(raw) == 0 || raw[0] != '{' || !json.Valid(raw) {
 		return nil, errEntryShape
 	}
 	return raw, nil

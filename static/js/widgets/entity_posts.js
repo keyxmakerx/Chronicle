@@ -147,7 +147,9 @@
         }).then(readJSON)
           .catch(function (err) {
             console.error('[EntityPosts] Reorder error:', err);
-            state.posts = before.filter(function (p) { return findPost(p.id); });
+            // Back to the old order, with any post made or renamed since.
+            var at = function (p) { var i = before.indexOf(p.id); return i < 0 ? before.length : i; };
+            state.posts.sort(function (a, b) { return at(a) - at(b); });
             render();
             Chronicle.notify('The new order was not saved', 'error');
           });
@@ -428,7 +430,7 @@
             if (dragSrcIndex === null || dragSrcIndex === dropIndex) return;
 
             // Reorder in local state.
-            var before = state.posts.slice();
+            var before = state.posts.map(function (p) { return p.id; });
             var moved = state.posts.splice(dragSrcIndex, 1)[0];
             state.posts.splice(dropIndex, 0, moved);
 

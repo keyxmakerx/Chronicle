@@ -326,6 +326,7 @@ func TestOpenEntry(t *testing.T) {
 		{"wrapped twice", wrap(wrap(doc)), doc, false},
 		{"null", `null`, "", false},
 		{"empty string", `""`, "", false},
+		{"an empty string wrapped past reason", wrap(wrap(wrap(""))), "", true},
 		{"plain words", wrap("hello"), "", true},
 		{"a list", `[1]`, "", true},
 		{"wrapped past reason", wrap(wrap(wrap(wrap(doc)))), "", true},
