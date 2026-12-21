@@ -821,7 +821,6 @@ templ actionOption(value, label, currentAction string) {
 	}
 }
 
-// reviewRowFields renders the per-row Category / Visibility /
 // unknownTypeOnExisting is a change or removal naming a category that does
 // not exist: there is no category to choose, since none is made or moved to.
 func unknownTypeOnExisting(page importer.ParsedPage, cls importer.Classification) bool {
@@ -830,6 +829,7 @@ func unknownTypeOnExisting(page importer.ParsedPage, cls importer.Classification
 		cls.ProposedTypeSlug != "" && cls.ExistingType == nil
 }
 
+// reviewRowFields renders the per-row Category / Visibility /
 // Conflict-mode controls. New-category rows get the explicit
 // radio-pair surface (Create new / Map to existing); other rows
 // keep the plain dropdown.
