@@ -168,38 +168,18 @@ templ Base(title string) {
 		<!-- Call flow: opens under a Sync history failure or an admin campaign row -->
 		<script src={ AssetURL("/static/js/sync_flow.js") } defer></script>
 
-		<!-- TipTap rich text editor (vendored bundle) -->
-		<script src={ AssetURL("/static/vendor/tiptap-bundle.min.js") } defer></script>
-		<!-- @mention extension must load before editor.js so Chronicle.MentionExtension is available -->
-		<script src={ AssetURL("/static/js/widgets/editor_mention.js") } defer></script>
-		<!-- [[links]] to notes (Chronicle.NoteLink, the [[ picker, per-viewer link labels) -->
-		<script src={ AssetURL("/static/js/widgets/editor_notelink.js") } defer></script>
-		<!-- Foundry scene mentions (Chronicle.SceneMention, "map present / needed"; before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_scene.js") } defer></script>
-		<!-- Inline secrets mark (GM-only text, must load before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_secret.js") } defer></script>
-		<!-- Auto-link entities (must load before editor.js so Chronicle.autoLinkEntities is available) -->
-		<script src={ AssetURL("/static/js/widgets/editor_autolink.js") } defer></script>
-		<!-- Slash command menu (must load before editor.js so Chronicle.SlashCommands is available) -->
-		<script src={ AssetURL("/static/js/widgets/editor_slash.js") } defer></script>
 		<!-- Pages opened beside the current one -->
 		<script src={ AssetURL("/static/js/beside.js") } defer></script>
 		<!-- One tip on a very wide screen: browser zoom makes Chronicle larger -->
 		<script src={ AssetURL("/static/js/wide_tip.js") } defer></script>
 		<!-- Page side columns that stay in view while the page scrolls -->
 		<script src={ AssetURL("/static/js/page_sides.js") } defer></script>
-		<!-- "On this page" outline (must load before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_outline.js") } defer></script>
-		<!-- Pictures inside the text (after editor_slash.js, before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_image.js") } defer></script>
 		<!-- Rolling tables: the shared roller (pages and calendar days) loads the
 		     generator engine only when someone first rolls. -->
 		<script src={ AssetURL("/static/js/widgets/roll_tables.js") } data-engine-src={ AssetURL("/static/js/widgets/chronicle_gen.js") } data-library-src={ AssetURL("/static/roll-tables/library.json") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/editor_rolltable.js") } defer></script>
-		<!-- Diagrams (Mermaid text drawn client-side). The vendored library is requested
-		     only when a diagram is first drawn. -->
-		<script src={ AssetURL("/static/js/widgets/editor_diagram.js") } data-mermaid-src={ AssetURL("/static/vendor/mermaid.min.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/editor.js") } defer></script>
+		<!-- Diagrams (Mermaid text drawn client-side): editor_diagram.js requests the
+		     vendored library only when a diagram is first drawn. -->
+		<template id="chronicle-mermaid-src" data-src={ AssetURL("/static/vendor/mermaid.min.js") }></template>
 		<!-- Thrown 3D dice (Chronicle.dice.roll): boot.js fetches dice.js, and it
 		     the dice engine, three.js and cannon-es, only when dice are first thrown. -->
 		<template id="chronicle-dice-src" data-src={ AssetURL("/static/js/dice.js") } data-three-src={ AssetURL("/static/vendor/three-dice.min.js") } data-cannon-src={ AssetURL("/static/vendor/cannon-es.js") }></template>

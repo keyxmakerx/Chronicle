@@ -227,6 +227,7 @@ export function boot(opts = {}) {
     },
     escapeHtml: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
     notify() {},
+    register(name, impl) { impl.init(root); },
   };
 
   const location = { search: opts.search || '', href: 'https://x.test/campaigns/camp1/availability' };

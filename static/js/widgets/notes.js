@@ -531,6 +531,12 @@ Chronicle.register('notes', {
 
     // --- Opening, pinning, collapsing ---
 
+    /** Runs fn once the page editor's scripts, which a jot is written with, are here. */
+    function withEditor(fn) {
+      if (window.TipTap || !Chronicle.widgetReady) fn();
+      else Chronicle.widgetReady('editor').then(fn);
+    }
+
     function openPanel() {
       state.open = true;
       panel.classList.remove('notes-panel-hidden');
@@ -539,6 +545,9 @@ Chronicle.register('notes', {
       applyPlace();
       loadNotes();
       live.start();
+      // The list shows without the editor's scripts; its note links and
+      // diagrams are filled in once they are here.
+      if (!window.TipTap) withEditor(function () { if (state.open && window.TipTap) renderNotes(); });
     }
 
     function closePanel() {
@@ -928,16 +937,18 @@ Chronicle.register('notes', {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function (note) {
-        addNoteToState(note);
-        state.editingId = note.id;
-        renderNotes();
-        var body = miniEditors[note.id];
-        if (body && body.commands) {
-          body.commands.focus('end');
-        } else {
-          var titleInput = notesList.querySelector('.note-card[data-id="' + note.id + '"] .note-title-input');
-          if (titleInput) titleInput.focus();
-        }
+        withEditor(function () {
+          addNoteToState(note);
+          state.editingId = note.id;
+          renderNotes();
+          var body = miniEditors[note.id];
+          if (body && body.commands) {
+            body.commands.focus('end');
+          } else {
+            var titleInput = notesList.querySelector('.note-card[data-id="' + note.id + '"] .note-title-input');
+            if (titleInput) titleInput.focus();
+          }
+        });
       }).catch(function () {
         Chronicle.notify('Failed to save note', 'error');
       });
@@ -1539,8 +1550,7 @@ Chronicle.register('notes', {
           if (note && note.visibility && note.visibility !== 'private') {
             acquireLock(noteId).then(function (locked) {
               if (locked) {
-                state.editingId = noteId;
-                renderNotes();
+                withEditor(function () { state.editingId = noteId; renderNotes(); });
               } else {
                 // The jot open before has already let go of its lock.
                 if (state.editingId && state.editingId !== noteId) {
@@ -1551,8 +1561,7 @@ Chronicle.register('notes', {
               }
             });
           } else {
-            state.editingId = noteId;
-            renderNotes();
+            withEditor(function () { state.editingId = noteId; renderNotes(); });
           }
         });
       });
@@ -1900,7 +1909,7 @@ Chronicle.register('notes', {
       });
 
       if (!state.editingId) return;
-      if (!window.TipTap) return; // TipTap bundle not loaded.
+      if (!window.TipTap) return; // The editor's scripts could not load.
 
       var mount = panel.querySelector('[data-note-editor="' + state.editingId + '"]');
       if (!mount) return;

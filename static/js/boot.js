@@ -129,6 +129,31 @@
     return true;
   }
 
+  // For code that borrows another widget's scripts: resolves once they have
+  // loaded or failed, at once when nothing lists them. It never rejects.
+  Chronicle.widgetReady = function (name) {
+    loadWidgetScripts(name);
+    return Promise.all((widgetScriptList(name) || []).map(function (url) { return requestedScripts[url]; }));
+  };
+
+  // Ask for the page's on-sight scripts now, while the rest of the page's own
+  // still run. They must run after those, so they are only fetched here;
+  // mounting adds them.
+  if (document.readyState === 'interactive') {
+    var asked = {};
+    document.querySelectorAll('[data-widget]').forEach(function (el) {
+      (widgetScriptList(el.getAttribute('data-widget')) || []).forEach(function (url) {
+        if (asked[url] || !WIDGET_SCRIPT_URL.test(url) || url.indexOf('..') !== -1) return;
+        asked[url] = true;
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'script';
+        l.href = url;
+        document.head.appendChild(l);
+      });
+    });
+  }
+
   // A game system's widget can add to one of Chronicle's (a check on the AI
   // review, a panel in the encounter builder). It loads when that widget
   // appears, and widgetExtras(name) resolves once it has loaded or failed, for
@@ -260,8 +285,9 @@
     var elements = root.querySelectorAll('[data-widget]');
     for (var i = 0; i < elements.length; i++) {
       var name = elements[i].getAttribute('data-widget');
-      // A listed widget reports its own failure when its scripts load.
-      if (!name || widgets[name] || warnedUnmatched[name] || requestedWidgets[name]) continue;
+      // A listed widget reports its own failure when its scripts load, and one
+      // not asked for yet is waiting to be shown (a closed card).
+      if (!name || widgets[name] || warnedUnmatched[name] || widgetScriptList(name)) continue;
       warnedUnmatched[name] = true;
       console.warn(
         '[Chronicle] No implementation registered for data-widget="' + name +
@@ -1017,6 +1043,13 @@
       history.back();
     }
   }, true);
+
+  // Back onto a step a calendar card made, after a reload dropped the script
+  // that knows how to redraw it (calendar_open.js): load the address instead.
+  window.addEventListener('popstate', function (e) {
+    var st = e.state || {};
+    if ((st.calv5Open || st.calv5List) && !Chronicle.calendarOpen) window.location.reload();
+  });
 
   // leaveSheets(then): a link followed from inside an open sheet first steps
   // back off the sheet's history step, closing the sheet, and only then goes.

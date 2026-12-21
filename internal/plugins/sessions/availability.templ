@@ -28,6 +28,7 @@ templ AvailabilityPage(cc *campaigns.CampaignContext, csrfToken string, canSeeDe
 	@layouts.App(cc.Campaign.Name + " - Availability") {
 		<div
 			class="max-w-5xl mx-auto"
+			data-widget="availability"
 			data-availability-root
 			data-campaign-id={ cc.Campaign.ID }
 			data-csrf={ csrfToken }

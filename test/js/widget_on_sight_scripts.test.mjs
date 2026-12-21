@@ -209,3 +209,17 @@ test('a widget nothing adds to is ready at once', async () => {
   await b.Chronicle.widgetExtras('review');
   assert.equal(b.appended.length, 0);
 });
+
+test('widgetReady fetches a widget\'s scripts without a mount and resolves once they are in', async () => {
+  const b = boot([], LIST);
+  let ready = false;
+  const p = b.Chronicle.widgetReady('timeline-viz').then(() => { ready = true; });
+  assert.deepEqual(b.appended.map((s) => s.src), LIST['timeline-viz']);
+  b.appended[0].onload();
+  await Promise.resolve();
+  assert.equal(ready, false, 'the last script is still loading');
+  b.appended[1].onerror();
+  await p;
+  assert.equal(ready, true, 'a failed download still lets the caller go on');
+  await b.Chronicle.widgetReady('not-listed');
+});
