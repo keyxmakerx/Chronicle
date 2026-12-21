@@ -848,7 +848,7 @@ templ reviewRowFields(idx int, page importer.ParsedPage, cls importer.Classifica
 				class="input text-xs w-full"
 				aria-label={ fmt.Sprintf("Visibility for page %d", idx+1) }
 			>
-				@visibilityOption(idx, "", "Category default", page.FrontMatter.Visibility)
+				@visibilityOption(idx, "", unsetVisibilityLabel(page), page.FrontMatter.Visibility)
 				@visibilityOption(idx, "private", "Private", page.FrontMatter.Visibility)
 				@visibilityOption(idx, "dm_only", layouts.GMTerm(ctx) + "-only", page.FrontMatter.Visibility)
 				@visibilityOption(idx, "public", "Public", page.FrontMatter.Visibility)
@@ -956,6 +956,15 @@ func firstExistingSlug(cls importer.Classification) string {
 		return cls.AvailableTypes[0].Slug
 	}
 	return ""
+}
+
+// unsetVisibilityLabel names what choosing no visibility does: a new page
+// takes its category's default, an existing one is left alone.
+func unsetVisibilityLabel(page importer.ParsedPage) string {
+	if page.FrontMatter.Action == importer.ActionUpdate {
+		return "Leave as it is"
+	}
+	return "Category default"
 }
 
 // visibilityOption renders one <option> with the front-matter

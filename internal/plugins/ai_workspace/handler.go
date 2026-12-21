@@ -732,9 +732,6 @@ func (h *Handler) CommitImport(c *echo.Context) error {
 			conflict = "update"
 		}
 		visibility := strings.TrimSpace(c.FormValue(prefix + "visibility"))
-		if visibility == "" {
-			visibility = bulkVisibility
-		}
 		name := strings.TrimSpace(c.FormValue(prefix + "name"))
 		if name == "" {
 			name = pages[i].Name
@@ -759,15 +756,17 @@ func (h *Handler) CommitImport(c *echo.Context) error {
 		pages[i].FrontMatter.Fields = fields
 
 		decisions[i] = importer.RowDecision{
-			Include:         c.FormValue(prefix+"include") == "on",
-			Name:            name,
-			CategorySpec:    category,
-			Subcategory:     pages[i].FrontMatter.Subcategory,
-			Visibility:      visibility,
-			ConflictMode:    conflict,
-			Action:          action,
-			DeleteConfirmed: deleteConfirmed,
-			SheetFormula:    c.FormValue(prefix + "sheet_formula"),
+			Include:      c.FormValue(prefix+"include") == "on",
+			Name:         name,
+			CategorySpec: category,
+			Subcategory:  pages[i].FrontMatter.Subcategory,
+			Visibility:   visibility,
+			// New pages only; an existing page keeps what it has.
+			DefaultVisibility: bulkVisibility,
+			ConflictMode:      conflict,
+			Action:            action,
+			DeleteConfirmed:   deleteConfirmed,
+			SheetFormula:      c.FormValue(prefix + "sheet_formula"),
 			// Re-checked by the committer against the live page.
 			ReplaceGMOnlyConfirmed: c.FormValue(prefix+"replace_gm_confirmed") == "on",
 		}
