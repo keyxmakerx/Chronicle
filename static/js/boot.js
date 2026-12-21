@@ -55,35 +55,40 @@
   // than swapped in, which is why htmx's allowScriptTags=false leaves them be.
   var widgetScripts = null;
   var requestedScripts = {};
-  // Only Chronicle's own static files may be loaded this way, whatever the
-  // list says: a same-origin /static/ path with an optional ?v= hash.
-  var WIDGET_SCRIPT_URL = /^\/static\/[A-Za-z0-9_.\-\/]+\.js(\?v=[A-Za-z0-9._\-]+)?$/;
+  // Only Chronicle's own static files and the campaign's installed game system
+  // may be loaded this way, whatever the list says: a same-origin path with an
+  // optional ?v= version.
+  var WIDGET_SCRIPT_URL = /^\/(static\/[A-Za-z0-9_.\-\/]+|campaigns\/[A-Za-z0-9\-]+\/systems\/[A-Za-z0-9_\-]+\/widgets\/[A-Za-z0-9_\-]+)\.js(\?v=[A-Za-z0-9._\-+%]+)?$/;
   var requestedWidgets = {};
 
-  function widgetScriptList(name) {
-    if (widgetScripts === null) {
-      widgetScripts = {};
-      var el = document.getElementById('chronicle-widget-scripts');
-      if (el) {
-        try {
-          widgetScripts = JSON.parse(el.textContent) || {};
-        } catch (err) {
-          console.error('[Chronicle] Unreadable widget script list:', err);
-        }
-      }
+  function readList(id) {
+    var el = document.getElementById(id);
+    if (!el) return {};
+    try {
+      return JSON.parse(el.textContent) || {};
+    } catch (err) {
+      console.error('[Chronicle] Unreadable widget script list:', err);
+      return {};
     }
-    var list = Object.prototype.hasOwnProperty.call(widgetScripts, name)
-      ? widgetScripts[name]
-      : null;
+  }
+
+  function listFor(lists, name) {
+    var list = Object.prototype.hasOwnProperty.call(lists, name) ? lists[name] : null;
     return Array.isArray(list) && list.length ? list : null;
+  }
+
+  function widgetScriptList(name) {
+    if (widgetScripts === null) widgetScripts = readList('chronicle-widget-scripts');
+    return listFor(widgetScripts, name);
   }
 
   function appendWidgetScript(name, url, isLast) {
     if (!WIDGET_SCRIPT_URL.test(url) || url.indexOf('..') !== -1) {
       console.warn('[Chronicle] Refused widget script ' + url + ' for data-widget="' +
         name + '" — not a Chronicle static path.');
-      return;
+      return Promise.resolve();
     }
+    var settle, settled = new Promise(function (resolve) { settle = resolve; });
     var s = document.createElement('script');
     s.src = url;
     // Inserted scripts run in arrival order unless async is off; off keeps
@@ -92,16 +97,17 @@
     s.onerror = function () {
       console.warn('[Chronicle] Could not load ' + url + ' for data-widget="' +
         name + '" — this mount will stay empty.');
+      settle();
     };
-    if (isLast) {
-      s.onload = function () {
-        if (!widgets[name]) {
-          console.warn('[Chronicle] ' + url + ' loaded but did not register ' +
-            'data-widget="' + name + '" — check its Chronicle.register name.');
-        }
-      };
-    }
+    s.onload = function () {
+      if (isLast && !widgets[name]) {
+        console.warn('[Chronicle] ' + url + ' loaded but did not register ' +
+          'data-widget="' + name + '" — check its Chronicle.register name.');
+      }
+      settle();
+    };
     document.head.appendChild(s);
+    return settled;
   }
 
   /**
@@ -118,11 +124,25 @@
     requestedWidgets[name] = true;
     for (var i = 0; i < list.length; i++) {
       if (requestedScripts[list[i]]) continue;
-      requestedScripts[list[i]] = true;
-      appendWidgetScript(name, list[i], i === list.length - 1);
+      requestedScripts[list[i]] = appendWidgetScript(name, list[i], i === list.length - 1);
     }
     return true;
   }
+
+  // A game system's widget can add to one of Chronicle's (a check on the AI
+  // review, a panel in the encounter builder). It loads when that widget
+  // appears, and widgetExtras(name) resolves once it has loaded or failed, for
+  // a widget that has to ask it something. It never rejects.
+  var widgetExtras = null;
+  Chronicle.widgetExtras = function (name) {
+    if (widgetExtras === null) widgetExtras = readList('chronicle-widget-extras');
+    var waits = [];
+    (listFor(widgetExtras, name) || []).forEach(function (extra) {
+      if (!widgets[extra]) loadWidgetScripts(extra);
+      (widgetScriptList(extra) || []).forEach(function (url) { waits.push(requestedScripts[url]); });
+    });
+    return Promise.all(waits);
+  };
 
   // --- Thrown dice on first use (ADR-063) ---
   // A stub until its first call loads dice.js (#chronicle-dice-src), which
@@ -374,6 +394,7 @@
 
     var name = el.getAttribute('data-widget');
     var impl = widgets[name];
+    Chronicle.widgetExtras(name);
     if (!impl) {
       // Widget not yet registered -- will be mounted when register() is
       // called, which its on-sight scripts do once they arrive.

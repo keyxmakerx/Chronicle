@@ -7167,9 +7167,11 @@ func (a *App) RegisterRoutes() {
 			}
 
 			// System-provided widget scripts for the enabled game system.
-			if sysScripts := systemHandler.GetSystemWidgetScriptURLs(reqCtx, cc.Campaign.ID); len(sysScripts) > 0 {
+			if sys := systemHandler.GetSystemWidgetScripts(reqCtx, cc.Campaign.ID); sys != nil {
 				existing := layouts.GetExtWidgetScripts(ctx)
-				ctx = layouts.SetExtWidgetScripts(ctx, append(existing, sysScripts...))
+				ctx = layouts.SetExtWidgetScripts(ctx, append(existing, sys.Every...))
+				ctx = layouts.AddWidgetScripts(ctx, sys.OnSight)
+				ctx = layouts.SetWidgetExtras(ctx, sys.With)
 			}
 		}
 

@@ -7,6 +7,7 @@ package layouts
 
 import (
 	"context"
+	"maps"
 	"fmt"
 	"strconv"
 	"strings"
@@ -49,6 +50,7 @@ const (
 	keyExtWidgetScripts    ctxKey = "layout_ext_widget_scripts"
 	keyPluginBodyScripts   ctxKey = "layout_plugin_body_scripts"
 	keyWidgetScripts       ctxKey = "layout_widget_scripts"
+	keyWidgetExtras        ctxKey = "layout_widget_extras"
 	keyAccentColor         ctxKey = "layout_accent_color"
 	keyBrandName           ctxKey = "layout_brand_name"
 	keyBrandLogo           ctxKey = "layout_brand_logo"
@@ -710,6 +712,32 @@ func SetWidgetScripts(ctx context.Context, m map[string][]string) context.Contex
 // emitted JSON is always an object.
 func GetWidgetScripts(ctx context.Context) map[string][]string {
 	if m, ok := ctx.Value(keyWidgetScripts).(map[string][]string); ok && m != nil {
+		return m
+	}
+	return map[string][]string{}
+}
+
+// AddWidgetScripts adds one page's on-sight widgets (the campaign's game
+// system) to the manifest. A name Chronicle already lists keeps Chronicle's
+// scripts. The shared map is copied, never written.
+func AddWidgetScripts(ctx context.Context, add map[string][]string) context.Context {
+	m := maps.Clone(add)
+	if m == nil {
+		return ctx
+	}
+	maps.Copy(m, GetWidgetScripts(ctx))
+	return SetWidgetScripts(ctx, m)
+}
+
+// SetWidgetExtras stores which on-sight widgets add to another one (host
+// widget name → widget names). boot.js loads them when the host appears.
+func SetWidgetExtras(ctx context.Context, m map[string][]string) context.Context {
+	return context.WithValue(ctx, keyWidgetExtras, m)
+}
+
+// GetWidgetExtras returns the widgets that add to others, never nil.
+func GetWidgetExtras(ctx context.Context) map[string][]string {
+	if m, ok := ctx.Value(keyWidgetExtras).(map[string][]string); ok && m != nil {
 		return m
 	}
 	return map[string][]string{}
