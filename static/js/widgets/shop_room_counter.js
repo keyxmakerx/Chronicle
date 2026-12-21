@@ -1765,6 +1765,8 @@
         s += '<g data-k="ware:' + it.id + '" class="' + (full ? 'src-ware' : 'src-out') + '"><ellipse cx="' + (x + 30) + '" cy="' + (y + 4) + '" rx="70" ry="12" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' +
           '<path d="M' + (x - 50) + ',' + (y - 110) + ' Q' + (x - 60) + ',' + (y - 55) + ' ' + (x - 50) + ',' + y + ' Q' + x + ',' + (y + 12) + ' ' + (x + 50) + ',' + y + ' Q' + (x + 60) + ',' + (y - 55) + ' ' + (x + 50) + ',' + (y - 110) + ' Z" fill="#7a4a24"/>' +
           '<path d="M' + (x - 50) + ',' + (y - 110) + ' Q' + (x - 60) + ',' + (y - 55) + ' ' + (x - 50) + ',' + y + ' Q' + x + ',' + (y + 12) + ' ' + (x + 50) + ',' + y + ' Q' + (x + 60) + ',' + (y - 55) + ' ' + (x + 50) + ',' + (y - 110) + ' Z" fill="url(#src-sideL)"/>' +
+          // Staves, each bowed as the barrel is, with the light catching the ones that face it.
+          [-34, -18, 0, 18, 34].map(function (d) { return '<path d="M' + (x + d) + ',' + (y - 104) + ' Q' + f1(x + d * 1.2) + ',' + (y - 50) + ' ' + (x + d) + ',' + (y + 8 - Math.abs(d) * .12) + '" stroke="#1c0d04" stroke-opacity=".6" stroke-width="2" fill="none"/><path d="M' + (x + d + 3) + ',' + (y - 103) + ' Q' + f1(x + d * 1.2 + 3) + ',' + (y - 50) + ' ' + (x + d + 3) + ',' + (y + 6) + '" stroke="#ffdca8" stroke-opacity=".13" stroke-width="3" fill="none"/>'; }).join('') +
           [y - 96, y - 14].map(function (h) { return '<path d="M' + (x - 53) + ',' + h + ' Q' + x + ',' + (h + 10) + ' ' + (x + 53) + ',' + h + '" stroke="#2a2c30" stroke-width="7" fill="none"/>'; }).join('') +
           '<ellipse cx="' + x + '" cy="' + (y - 110) + '" rx="50" ry="11" fill="#2a1608"/>' +
           (full ? '<path d="M' + (x - 46) + ',' + (y - 110) + ' q10,-26 26,-22 q12,-16 26,-4 q18,-10 24,8 q6,10 -8,16 Z" fill="' + c + '"/><path d="M' + (x - 40) + ',' + (y - 112) + ' q20,-12 40,-6 q14,-8 30,0" stroke="' + mix(c, '#000', .4) + '" stroke-width="3" fill="none"/>' +
@@ -2729,7 +2731,7 @@
         litF('px-floor', [x0 - 20, 440, dw + 40, 300], '.004 .08', 2, 21, [{ x: x0 + dw / 2, y: 520, z: 260, col: t.lc }], t.amb, .3, .5);
       s = '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="#0a0705"/><rect x="' + x0 + '" y="440" width="' + dw + '" height="260" fill="url(#src-wallfoot)"/>';
       var wall = SHAPES[t.sk.shape](t) + v.picWall();
-      s += '<g>' + wall + '</g>';
+      s += '<g>' + wall + '</g>' + (t.air ? '' : wear(x0, dw, b.seed || 5));
       if (k === 'window' && !t.air) s += OPENINGS[op === 'none' ? 'none' : t.sk.opening](t);
       if (t.air && /window|wall|bench/.test(k) && v.P['steam-cart']) s += PROPS['steam-cart'](t, { x: x0 + dw / 2, y: 372 });
       if (k === 'keeper') s += (v.LG.bake || '') + (v.LG.back || '') + (v.LG.hung ? cmLanterns(t, true) : '');
@@ -2742,18 +2744,18 @@
         if (D.counterTop) s += '<g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + v.decor() + v.wares();
         else {
           // A low cupboard carries the shelves down to the floor.
-          s += '<rect x="26" y="470" width="474" height="60" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + (D.art || '') +
+          s += stand(26, 523, 466) + '<rect x="26" y="470" width="474" height="60" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + (D.art || '') +
             '<g filter="url(#px-floor)"><rect x="24" y="462" width="470" height="62" fill="' + mix(wd, '#000', .5) + '"/><rect x="18" y="456" width="482" height="11" fill="' + mix(wd, '#000', .28) + '"/>' +
             [0, 1, 2, 3].map(function (i) { return '<rect x="' + (34 + i * 114) + '" y="474" width="106" height="42" fill="' + mix(wd, '#000', .4) + '" stroke="#0c0603" stroke-opacity=".7" stroke-width="2"/><circle cx="' + (87 + i * 114) + '" cy="495" r="4" fill="' + th.theme.trim + '"/>'; }).join('') + '</g>' + v.decor() + v.wares();
         }
         its.forEach(function (it, i) { var q = v.SL[Math.min(i, v.SL.length - 1)]; spots.push([it.id, q[0] - x0, q[1], q[2]]); });
       }
-      if (k === 'door') s += '<g transform="translate(0,2)">' + f.door() + '</g>';
-      if (k === 'cabinet') { s += '<g>' + f.cabinet() + '</g>' + f.cabDecor() + f.cabWares() + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
+      if (k === 'door') s += rug(x0 + 136, 560, 224, t) + stand(56, 479, 208) + '<g transform="translate(0,2)">' + f.door() + '</g>';
+      if (k === 'cabinet') { s += stand(316, 479, 252) + '<g>' + f.cabinet() + '</g>' + f.cabDecor() + f.cabWares() + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
       if (k === 'barrels') { s += f.barrels(); its.forEach(function (it, i) { spots.push([it.id, f.BARREL[i] - x0, 510, 1.7]); }); }
-      if (k === 'bench') s += '<g filter="url(#px-floor)"><rect x="820" y="470" width="340" height="16" fill="' + mix(wd, '#fff', .02) + '"/><rect x="820" y="486" width="340" height="22" fill="' + mix(wd, '#000', .32) + '"/>' + [836, 1126].map(function (x) { return '<rect x="' + x + '" y="508" width="18" height="96" fill="' + mix(wd, '#000', .55) + '"/>'; }).join('') + '</g>';
+      if (k === 'bench') s += stand(830, 600, 28) + stand(1120, 600, 28) + '<ellipse cx="990" cy="600" rx="170" ry="20" fill="#000" opacity=".45" filter="url(#src-blur8)"/><g filter="url(#px-floor)"><rect x="820" y="470" width="340" height="16" fill="' + mix(wd, '#fff', .02) + '"/><rect x="820" y="486" width="340" height="22" fill="' + mix(wd, '#000', .32) + '"/>' + [836, 1126].map(function (x) { return '<rect x="' + x + '" y="508" width="18" height="96" fill="' + mix(wd, '#000', .55) + '"/>'; }).join('') + '</g>';
       if (k === 'keeper') {
-        s += v.keeper() + '<rect x="' + x0 + '" y="600" width="' + dw + '" height="100" fill="#000" opacity=".4"/><g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + (v.LG.front || '') +
+        s += painting(safeUrl(image), t) + '<rect x="' + x0 + '" y="600" width="' + dw + '" height="100" fill="#000" opacity=".4"/><g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + (v.LG.front || '') +
           (its.length ? '<g transform="translate(' + (500 - (t.mir ? 870 : 330)) + ',4)">' + v.caseShut() + '</g>' : '') + v.cloth() + '<g transform="translate(-140,0)">' + v.bell() + '</g><g transform="translate(-110,0)">' + v.scales() + '</g>';
       }
       s += props(b.props || [], k, x0, dw, t, v);
@@ -2762,22 +2764,70 @@
       var ink = mix(t.amb, '#000', .62);
       d += '<clipPath id="px-cl"><rect x="' + (k === 'keeper' ? x0 + 26 : x0) + '" y="0" width="' + (k === 'keeper' ? dw - 52 : dw) + '" height="700"/></clipPath>' +
         '<linearGradient id="px-dn" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + ink + '" stop-opacity=".62"/><stop offset=".24" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".62" stop-color="' + ink + '" stop-opacity="0"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".72"/></linearGradient>' +
+        '<filter id="px-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter><filter id="px-tight" x="-10%" y="-100%" width="120%" height="300%"><feGaussianBlur stdDeviation="2.2"/></filter>' +
+        lin('px-soot', 1, [[0, '#0c0704', .5], [1, '#0c0704', 0]]) + lin('px-varnish', 0, [[0, '#fff', 0], [.55, '#ffe9c4', .02], [.7, '#ffe9c4', .13], [.78, '#ffe9c4', .03], [1, '#000', .12]]) +
+        (k === 'keeper' ? litF('px-frame', [505, 100, 280, 300], '.02 .3', 2, 27, [{ x: t.lp.x, y: t.lp.y, z: 220, col: t.lc }], t.amb, .5, .6) : '') +
         '<linearGradient id="px-sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="' + ink + '" stop-opacity=".5"/><stop offset=".22" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".78" stop-color="' + ink + '" stop-opacity=".08"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".5"/></linearGradient>';
     } finally { skyFill = null; bayLight = wasLight; curScene = was; cmLiveNow = live; skyPic = pic; }
     return { svg: '<defs>' + d + '</defs>' + s, x: x0, w: dw, spots: spots, light: [t.lp.x - x0, t.lp.y, t.lc], lit: k === 'keeper', air: t.air, sky: skyDrawn };
   }
+  /* The floor in front of a bay. Boards and flags are placed by how far along
+     the room they lie, so they carry on from one bay to the next. */
   function ground(kind, x0, w, t, at) {
-    var wd = t.th.wood, s = '', i, y = 479, r = rng(9), c = kind === 'boards' ? mix(wd, '#000', .52) : kind === 'flagstones' ? '#45423e' : '#3a2e20';
-    s = '<rect x="' + x0 + '" y="479" width="' + w + '" height="221" fill="' + c + '"/>';
-    if (kind !== 'earth') for (i = 0; y < 700; i++) {
-      var h = 13 + i * 6;
-      if (kind === 'boards') s += '<rect x="' + x0 + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + (i % 2 ? '#fff' : '#000') + '" opacity="' + (r() * .07).toFixed(3) + '"/>';
-      s += '<path d="M' + x0 + ',' + y + ' h' + w + '" stroke="#0a0502" stroke-opacity=".75" stroke-width="' + (1 + i * .3) + '"/>';
-      var step = (kind === 'boards' ? 330 : 70) + i * (kind === 'boards' ? 30 : 16), off = (i * 137) % step;
-      for (var x = -((at + off) % step); x < w; x += step) if (x > 0) s += '<path d="M' + (x0 + x).toFixed(0) + ',' + y + ' v' + h + '" stroke="#0a0502" stroke-opacity=".6" stroke-width="1.6"/>';
+    var wd = t.th.wood, base = kind === 'boards' ? mix(wd, '#000', .52) : kind === 'flagstones' ? '#4b4843' : '#3a2e20', s = '<rect x="' + x0 + '" y="479" width="' + w + '" height="221" fill="' + base + '"/>', i, y = 479, n, r;
+    function one(a, b) { r = rng(a * 131 + b * 17 + 7); return r(); }
+    if (kind === 'earth') {
+      // Trodden earth: pale scuffs, dark hollows and a few stones pressed into it.
+      for (n = Math.floor(at / 90) - 1; n * 90 < at + w + 90; n++) for (i = 0; i < 4; i++) {
+        var ex = x0 + n * 90 - at + one(n, i) * 90, ey = 500 + i * 48 + one(n, i + 9) * 30, big = .5 + i * .25;
+        s += '<ellipse cx="' + f1(ex) + '" cy="' + f1(ey) + '" rx="' + f1(60 * big) + '" ry="' + f1(8 * big) + '" fill="' + (one(n, i + 20) < .5 ? '#000' : '#9a8058') + '" opacity=".1"/>';
+        if (one(n, i + 30) < .45) s += '<ellipse cx="' + f1(ex + 20) + '" cy="' + f1(ey + 2) + '" rx="' + f1(9 * big) + '" ry="' + f1(4 * big) + '" fill="#6a6258"/><path d="M' + f1(ex + 20 - 8 * big) + ',' + f1(ey + 3) + ' q' + f1(8 * big) + ',' + f1(6 * big) + ' ' + f1(16 * big) + ',0" stroke="#000" stroke-opacity=".5" fill="none"/>';
+      }
+    } else for (i = 0; y < 700; i++) {
+      var h = 13 + i * 6, step = (kind === 'boards' ? 330 : 96) + i * (kind === 'boards' ? 30 : 24), off = (i * 137) % step;
+      for (n = Math.floor((at + off) / step) - 1; n * step - off < at + w; n++) {
+        // Flags are cut to no one width, so their joints wander; each stone and board has a shade of its own.
+        var jag = kind === 'boards' ? 0 : step * .3, a = x0 + n * step - off - at + one(n, i) * jag, b = x0 + (n + 1) * step - off - at + one(n + 1, i) * jag, k = one(n, i + 40);
+        a = Math.max(x0, a); b = Math.min(x0 + w, b); if (b <= a) continue;
+        s += '<rect x="' + f1(a) + '" y="' + y + '" width="' + f1(b - a) + '" height="' + h + '" fill="' + (k < .5 ? '#000' : kind === 'boards' ? '#ffd9a8' : '#e8e0d0') + '" opacity="' + (Math.abs(k - .5) * (kind === 'boards' ? .22 : .34)).toFixed(3) + '"/>' +
+          '<path d="M' + f1(a) + ',' + (y + 1.5) + ' H' + f1(b) + '" stroke="#fff" stroke-opacity=".06" stroke-width="1.4"/>';
+        if (a > x0) s += '<path d="M' + f1(a) + ',' + y + ' v' + h + '" stroke="#0a0502" stroke-opacity=".62" stroke-width="' + (kind === 'boards' ? 1.6 : 2.4 + i * .3) + '"/>';
+        if (kind === 'boards' && a > x0) s += '<circle cx="' + f1(a + 7) + '" cy="' + f1(y + h / 2) + '" r="' + f1(1 + i * .22) + '" fill="#000" opacity=".5"/>';
+      }
+      s += '<path d="M' + x0 + ',' + y + ' h' + w + '" stroke="#0a0502" stroke-opacity=".75" stroke-width="' + f1((kind === 'boards' ? 1 : 1.8) + i * .3) + '"/>';
       y += h;
     }
     return '<g filter="url(#px-floor)">' + s + '</g><rect x="' + x0 + '" y="479" width="' + w + '" height="221" fill="#000" opacity=".2" filter="url(#src-paper)"/>';
+  }
+  /* Years of boots and lamp smoke: dirt creeping up from the skirting, a
+     darker band under the beam and a few wide stains, so no wall is one even
+     texture from end to end. */
+  function wear(x0, w, seed) {
+    var r = rng(seed * 7 + 3), s = '', i;
+    for (i = 0; i < 3; i++) s += '<ellipse cx="' + f1(x0 + r() * w) + '" cy="' + f1(130 + r() * 230) + '" rx="' + f1(70 + r() * 90) + '" ry="' + f1(50 + r() * 60) + '" fill="' + (r() < .6 ? '#1a0f06' : '#ffe2b0') + '" opacity="' + (.05 + r() * .06).toFixed(3) + '" filter="url(#px-soft)"/>';
+    for (i = 0; i < 5; i++) s += '<ellipse cx="' + f1(x0 + r() * w) + '" cy="' + f1(462 + r() * 8) + '" rx="' + f1(40 + r() * 70) + '" ry="' + f1(14 + r() * 26) + '" fill="#140b05" opacity=".3" filter="url(#px-soft)"/>';
+    return s + '<rect x="' + x0 + '" y="0" width="' + w + '" height="90" fill="url(#px-soot)"/>';
+  }
+  // The dark a heavy thing leaves on the floor where it stands: a hard line at its foot and a soft pool in front.
+  function stand(x, y, w) { return '<ellipse cx="' + f1(x + w / 2) + '" cy="' + (y + 8) + '" rx="' + f1(w * .56) + '" ry="15" fill="#000" opacity=".5" filter="url(#src-blur8)"/><rect x="' + x + '" y="' + (y - 3) + '" width="' + w + '" height="6" fill="#000" opacity=".6" filter="url(#px-tight)"/>'; }
+  // A worn rug on the floor, seen as low and wide as the boards are.
+  function rug(cx, y, w, t) {
+    var c = t.th.cloth, d = function (k) { return 'M' + f1(cx - w * .43 * k) + ',' + f1(y - 21 * k) + ' H' + f1(cx + w * .43 * k) + ' L' + f1(cx + w * .5 * k) + ',' + f1(y + 25 * k) + ' H' + f1(cx - w * .5 * k) + ' Z'; }, f = '', i;
+    for (i = 0; i < 22; i++) f += 'M' + f1(cx - w * .49 + i * w * .98 / 21) + ',' + (y + 24) + ' v6 ';
+    return '<path d="' + d(1.03) + '" fill="#000" opacity=".45" filter="url(#src-blur8)"/><g filter="url(#px-floor)"><path d="' + f + '" stroke="' + mix(t.th.trim, '#000', .3) + '" stroke-width="2"/><path d="' + d(1) + '" fill="' + mix(c, '#000', .15) + '"/><path d="' + d(.88) + '" fill="none" stroke="' + mix(t.th.trim, '#000', .2) + '" stroke-width="3"/><path d="' + d(.62) + '" fill="' + mix(c, '#000', .4) + '"/><path d="' + d(.3) + '" fill="' + mix(t.th.trim, '#000', .35) + '"/></g>';
+  }
+  /* The keeper's portrait as a framed painting hung on chains from the beam:
+     the shop page's picture, or a plain shape when the page has none. */
+  function painting(url, t) {
+    var x = 641, y = 246, a = 98, b = 112, tr = t.th.trim, wd = t.th.wood, s = '';
+    [-1, 1].forEach(function (d) { var X = x + d * 62; for (var i = 0; i < 9; i++) s += '<ellipse cx="' + X + '" cy="' + (50 + i * 10.4) + '" rx="' + (i % 2 ? 1.6 : 3.4) + '" ry="6.4" fill="none" stroke="' + mix(tr, '#000', .45) + '" stroke-width="2"/>'; });
+    function box(g, c, more) { return '<rect x="' + (x - a - g) + '" y="' + (y - b - g) + '" width="' + 2 * (a + g) + '" height="' + 2 * (b + g) + '" rx="2" fill="' + c + '"' + (more || '') + '/>'; }
+    s += '<rect x="' + (x - a - 8) + '" y="' + (y - b + 8) + '" width="' + (2 * a + 32) + '" height="' + (2 * b + 24) + '" fill="#000" opacity=".5" filter="url(#src-blur14)"/><g filter="url(#px-frame)">' + box(17, mix(wd, '#000', .34)) + box(8, mix(tr, '#000', .3)) + box(4, mix(wd, '#000', .62)) + '</g>';
+    s += '<path d="M' + (x - a - 17) + ',' + (y + b + 17) + ' V' + (y - b - 17) + ' H' + (x + a + 17) + '" fill="none" stroke="#ffe6b8" stroke-opacity=".28" stroke-width="2"/>';
+    s += '<g data-k="keeper">' + box(0, url ? '#2a2018' : '#4a3a2c') + (url ? '<image href="' + esc(url) + '" x="' + (x - a) + '" y="' + (y - b) + '" width="' + 2 * a + '" height="' + 2 * b + '" preserveAspectRatio="xMidYMid slice"/>'
+      : '<circle cx="' + x + '" cy="' + (y - 22) + '" r="38" fill="url(#cm-sil)"/><path d="M' + (x - 78) + ',' + (y + b) + ' C' + (x - 74) + ',' + (y + 34) + ' ' + (x - 34) + ',' + (y + 18) + ' ' + x + ',' + (y + 18) + ' S' + (x + 74) + ',' + (y + 34) + ' ' + (x + 78) + ',' + (y + b) + ' Z" fill="url(#cm-sil)"/>') + '</g>';
+    // The frame's own shade over the picture's top and left, and a sweep of lamp light on the varnish.
+    return s + box(0, 'url(#px-varnish)') + '<path d="M' + (x - a) + ',' + (y + b) + ' V' + (y - b) + ' H' + (x + a) + '" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="7" filter="url(#px-tight)"/>';
   }
   /* Any prop in any bay: each is drawn where the room draws it, then carried to its place here. */
   function props(list, k, x0, w, t, v) {

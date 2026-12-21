@@ -95,7 +95,7 @@
     placeProps(list, t.props);
     // The town outside is a painted one; any other scene keeps its drawing. A shop that used the campaign's own sky follows the calendar.
     var o = t.theme.outside;
-    return { version: 1, floor: 'boards', air: 'none', world: { place: t.theme.scene === 'town' ? 'city' : 'drawn', weather: o === 'rain' ? 'rain' : 'clear', hour: o === 'day' || o === 'night' ? o : 'dusk', follow: o === 'live' }, list: list };
+    return { version: 1, floor: 'boards', air: 'none', world: { place: (t.theme.scene || 'town') === 'town' ? 'city' : 'drawn', weather: o === 'rain' ? 'rain' : 'clear', hour: o === 'day' || o === 'night' ? o : 'dusk', follow: o === 'live' }, list: list };
   }
   function themeOf(b, room) {
     var t = copy(room), o = b.own || {}; t.props = [];
@@ -250,7 +250,7 @@
       var keep = {}, at = 0, dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), base = seedOf(M.name);
       order = B.list.map(function (b, i) {
         var th = themeOf(b, T), w = C.bayWidth(b.kind, th), el = made[b.id];
-        var goods = ST[b.id].map(function (it) { var n = left(it); return { id: it.id, ic: it.ic, c: it.c, qty: it.qty, out: !!it.out, today: !!it.today, left: n === null || n > 1 ? null : n }; });
+        var goods = ST[b.id].map(function (it) { var n = left(it); return { id: it.id, n: it.n, price: it.price, ic: it.ic, c: it.c, qty: it.qty, out: !!it.out, today: !!it.today, left: n === null || n > 1 ? null : n }; });
         var spec = { kind: b.kind, theme: th, goods: goods, props: b.props || [], floor: B.floor, at: at, seed: base + b.id * 7 };
         if (!el) { el = document.createElement('div'); el.className = 'srl-bay'; el.setAttribute('data-bay', b.id); el.innerHTML = '<canvas class="srl-pic"></canvas><div class="srl-spots"></div>'; }
         if (room.children[i] !== el) room.insertBefore(el, room.children[i] || null);
