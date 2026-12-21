@@ -1096,7 +1096,8 @@
    * Mark a source as having unsaved changes.
    * @param {string} id - Unique source identifier (e.g. 'editor', 'form:entity-edit').
    * @param {{carried: boolean}} [opts] - carried: the source brings its unsaved
-   *   words through a page refresh itself, so only leaving the page needs asking.
+   *   words through a refresh or a boosted link and back itself, so only
+   *   closing or reloading the page needs asking.
    */
   Chronicle.markDirty = function (id, opts) {
     dirtySources[id] = opts && opts.carried ? 'carried' : true;
@@ -1148,7 +1149,7 @@
   }
   document.addEventListener('htmx:confirm', function (evt) {
     var d = evt.detail || {}, elt = d.elt;
-    if (!elt || d.verb !== 'get' || !Chronicle.isDirty()) return;
+    if (!elt || d.verb !== 'get' || !Chronicle.isDirty({ refresh: true })) return;
     var nav = (elt.tagName === 'A' || elt.tagName === 'FORM') && !elt.hasAttribute('hx-get');
     if (!nav) return;
     evt.preventDefault();
