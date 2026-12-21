@@ -1095,9 +1095,11 @@
   /**
    * Mark a source as having unsaved changes.
    * @param {string} id - Unique source identifier (e.g. 'editor', 'form:entity-edit').
+   * @param {{carried: boolean}} [opts] - carried: the source brings its unsaved
+   *   words through a page refresh itself, so only leaving the page needs asking.
    */
-  Chronicle.markDirty = function (id) {
-    dirtySources[id] = true;
+  Chronicle.markDirty = function (id, opts) {
+    dirtySources[id] = opts && opts.carried ? 'carried' : true;
   };
 
   /**
@@ -1110,11 +1112,12 @@
 
   /**
    * Check if any source has unsaved changes.
+   * @param {{refresh: boolean}} [opts] - refresh: would a page refresh lose any?
    * @returns {boolean}
    */
-  Chronicle.isDirty = function () {
+  Chronicle.isDirty = function (opts) {
     for (var k in dirtySources) {
-      if (dirtySources.hasOwnProperty(k)) return true;
+      if (dirtySources.hasOwnProperty(k) && !(opts && opts.refresh && dirtySources[k] === 'carried')) return true;
     }
     return false;
   };

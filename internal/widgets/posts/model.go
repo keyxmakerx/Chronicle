@@ -5,7 +5,9 @@
 package posts
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -38,6 +40,44 @@ type UpdatePostRequest struct {
 	Entry     json.RawMessage `json:"entry,omitempty"`
 	EntryHTML *string         `json:"entryHtml,omitempty"`
 	IsPrivate *bool           `json:"isPrivate,omitempty"`
+	// EditorHTML is EntryHTML under the name the shared text editor sends.
+	EditorHTML *string `json:"entry_html,omitempty"`
+}
+
+// PostText is a post's body as the shared text editor reads it. Locked tells
+// a writer served the player copy that the text is not theirs to change.
+type PostText struct {
+	Entry     json.RawMessage `json:"entry,omitempty"`
+	EntryHTML *string         `json:"entry_html"`
+	Locked    bool            `json:"locked,omitempty"`
+}
+
+// errEntryShape answers a body that is not an editor document.
+var errEntryShape = errors.New("entry must be an editor document")
+
+// openEntry returns a body as the editor document itself. The shared editor
+// sends its document as a JSON string; kept that way, nothing that looks
+// inside a body, the GM-only filter included, could read it. An empty string
+// or null is no body at all.
+func openEntry(raw json.RawMessage) (json.RawMessage, error) {
+	for range 3 {
+		raw = bytes.TrimSpace(raw)
+		if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+			return nil, nil
+		}
+		if raw[0] != '"' {
+			break
+		}
+		var inner string
+		if err := json.Unmarshal(raw, &inner); err != nil {
+			return nil, errEntryShape
+		}
+		raw = json.RawMessage(inner)
+	}
+	if raw[0] != '{' || !json.Valid(raw) {
+		return nil, errEntryShape
+	}
+	return raw, nil
 }
 
 // ReorderPostsRequest holds the ordered list of post IDs for reordering.

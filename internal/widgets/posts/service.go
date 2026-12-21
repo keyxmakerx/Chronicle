@@ -45,6 +45,11 @@ func (s *postService) Create(ctx context.Context, campaignID, entityID, userID, 
 		return nil, apperror.NewBadRequest("post name must be 200 characters or less")
 	}
 
+	entry, err := openEntry(req.Entry)
+	if err != nil {
+		return nil, apperror.NewBadRequest(err.Error())
+	}
+
 	// Determine next sort order by counting existing posts.
 	existing, err := s.repo.ListByEntity(ctx, campaignID, entityID, true)
 	if err != nil {
@@ -56,7 +61,7 @@ func (s *postService) Create(ctx context.Context, campaignID, entityID, userID, 
 		EntityID:   entityID,
 		CampaignID: campaignID,
 		Name:       name,
-		Entry:      req.Entry,
+		Entry:      entry,
 		EntryHTML:  sanitizeEntryHTML(req.EntryHTML),
 		IsPrivate:  req.IsPrivate,
 		SortOrder:  len(existing),
@@ -104,7 +109,11 @@ func (s *postService) Update(ctx context.Context, id string, req UpdatePostReque
 		post.Name = name
 	}
 	if req.Entry != nil {
-		post.Entry = req.Entry
+		entry, err := openEntry(req.Entry)
+		if err != nil {
+			return nil, apperror.NewBadRequest(err.Error())
+		}
+		post.Entry = entry
 	}
 	if req.EntryHTML != nil {
 		sanitized := sanitizeEntryHTML(req.EntryHTML)

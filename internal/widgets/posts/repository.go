@@ -139,7 +139,7 @@ func scanPost(row *sql.Row) (*Post, error) {
 	}
 
 	if entryJSON.Valid {
-		p.Entry = json.RawMessage(entryJSON.String)
+		p.Entry = storedEntry(entryJSON.String)
 	}
 	if entryHTML.Valid {
 		p.EntryHTML = &entryHTML.String
@@ -164,12 +164,23 @@ func scanPostFromRows(rows *sql.Rows) (*Post, error) {
 	}
 
 	if entryJSON.Valid {
-		p.Entry = json.RawMessage(entryJSON.String)
+		p.Entry = storedEntry(entryJSON.String)
 	}
 	if entryHTML.Valid {
 		p.EntryHTML = &entryHTML.String
 	}
 	return &p, nil
+}
+
+// storedEntry reads a stored body, opening one saved as a JSON string. One
+// that is not an editor document at all is dropped: it can't be shown, and it
+// can't be checked for GM-only parts.
+func storedEntry(s string) json.RawMessage {
+	entry, err := openEntry(json.RawMessage(s))
+	if err != nil {
+		return nil
+	}
+	return entry
 }
 
 // marshalEntry converts entry JSON to a nullable string for DB storage.

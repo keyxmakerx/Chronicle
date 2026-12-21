@@ -683,6 +683,10 @@
     if (n.state === 'package') {
       return '<div class="rbe-banner"><p>This is ' + s + '\'s page. Change anything and this campaign keeps its own copy; the original stays one click away.</p></div>';
     }
+    if (this.confirm === 'drop') {
+      return '<div class="rbe-banner warn" role="group" aria-label="Use ' + s + '\'s page"><p>Use ' + s + '\'s page? Your version is thrown away and cannot be brought back.</p>' +
+        btn('drop-no', 'Keep mine') + btn('drop-yes', 'Yes, use ' + s + '\'s') + '</div>';
+    }
     if (n.state === 'changed') {
       if (!n.theirs) {
         return '<div class="rbe-banner warn"><p><b>' + s + ' no longer has a page here.</b> Your version is still the one players see.</p>' + btn('keep', 'Keep mine') + '</div>';
@@ -1107,7 +1111,12 @@
       case 'addchapter': this.addHouseChapter(); return;
       case 'compare': this.compare = !this.compare; this.drawBanner(); return;
       case 'keep': this.keepMine(); return;
-      case 'theirs': case 'reset': this.dropCopy(); return;
+      case 'theirs': case 'reset':
+        // A page that can't be opened has no version to lose sight of.
+        if (n && n.problem) { this.dropCopy(); return; }
+        this.confirm = 'drop'; this.drawBanner(); return;
+      case 'drop-no': this.confirm = ''; this.drawBanner(); return;
+      case 'drop-yes': this.confirm = ''; this.dropCopy(); return;
       case 'rmpage': this.confirm = 'rmpage'; this.drawBanner(); return;
       case 'rmpage-no': this.confirm = ''; this.drawBanner(); return;
       case 'rmpage-yes': this.removePage(); return;

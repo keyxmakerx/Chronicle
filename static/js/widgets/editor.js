@@ -444,6 +444,15 @@
         });
       }
 
+      // A phone can drop a page it has put in the background without another
+      // word to it, so unsaved text goes out as the page is hidden.
+      if (canEdit) {
+        state.onHidden = function () {
+          if (document.visibilityState === 'hidden' && state.dirty && !state.saving) saveContent(state);
+        };
+        document.addEventListener('visibilitychange', state.onHidden);
+      }
+
       // "On this page" outline, for the main page entry only. It watches
       // the rendered headings, so it fills in once content loads.
       if (config.outline === true && Chronicle.EditorOutline) {
@@ -465,10 +474,15 @@
       var state = editors.get(el);
       if (!state) return;
 
-      // Save unsaved changes before destroying.
+      // Save unsaved changes before destroying. With a save already on its
+      // way, the words typed since are kept aside and follow it.
+      if (findBarState && findBarState.editorState === state) closeFindBar(true);
       if (state.dirty && !state.saving) {
         saveContent(state);
+      } else if (state.dirty && state.editSeq !== state.savingSeq) {
+        state.lastWords = textBody(state);
       }
+      if (state.onHidden) document.removeEventListener('visibilitychange', state.onHidden);
 
       if (state.autosaveTimer) {
         clearInterval(state.autosaveTimer);
@@ -607,6 +621,9 @@
    * Exit edit mode: save changes, hide toolbar, make read-only.
    */
   function exitEditMode(state) {
+    // The find bar's Replace would go on changing text that no longer saves.
+    if (findBarState && findBarState.editorState === state) closeFindBar(true);
+
     // Save any unsaved changes first.
     if (state.dirty && !state.saving) {
       saveContent(state);
@@ -1066,6 +1083,11 @@
     }
   }
 
+  /** The text as the entry endpoints take it. */
+  function textBody(state) {
+    return { entry: JSON.stringify(state.editor.getJSON()), entry_html: state.editor.getHTML() };
+  }
+
   /**
    * Save content to the API endpoint.
    */
@@ -1074,11 +1096,11 @@
     if (state.saving || state.conflict) return;
     state.saving = true;
     setStatus(state.statusEl, 'saving');
-    var savedSeq = state.editSeq;
+    var savedSeq = state.savingSeq = state.editSeq;
 
-    var json = state.editor.getJSON();
-    var html = state.editor.getHTML();
-    var body = { entry: JSON.stringify(json), entry_html: html };
+    // lastWords is set by an editor that closed while a save was on its way.
+    var body = state.lastWords || textBody(state);
+    state.lastWords = null;
     // base_rev makes the server refuse to overwrite text someone else saved
     // after this editor loaded; endpoints that don't send a rev skip it.
     if (state.rev !== null) body.base_rev = state.rev;
@@ -1105,7 +1127,8 @@
         state.saving = false;
         // Words typed while this save was on its way are not in it yet.
         if (state.editSeq !== savedSeq) {
-          scheduleTypingSave(state);
+          if (state.isEditing && !state.editor.isDestroyed) scheduleTypingSave(state);
+          else if (state.lastWords || !state.editor.isDestroyed) saveContent(state); // Done was pressed, or the editor closed
           return;
         }
         state.dirty = false;
@@ -1434,13 +1457,13 @@
     findInput.focus();
   }
 
-  function closeFindBar() {
+  function closeFindBar(quiet) {
     if (!findBarState) return;
     clearHighlights();
     if (findBarState.bar.parentNode) {
       findBarState.bar.parentNode.removeChild(findBarState.bar);
     }
-    if (findBarState.editorState && findBarState.editorState.editor) {
+    if (quiet !== true && findBarState.editorState && findBarState.editorState.editor) {
       findBarState.editorState.editor.commands.focus();
     }
     findBarState = null;
@@ -1471,7 +1494,7 @@
         var found = text.indexOf(queryLower, idx);
         if (found === -1) break;
         matches.push({ from: pos + found, to: pos + found + query.length });
-        idx = found + 1;
+        idx = found + query.length; // no overlaps: replacing one would garble the next
       }
     });
 
@@ -1507,6 +1530,17 @@
       (findBarState.currentIndex + 1) + '/' + findBarState.matches.length;
   }
 
+  // Swaps a match for plain text that keeps the match's own marks, so what is
+  // typed in the box is never read as HTML and a secret stays a secret.
+  function replaceWith(match, text) {
+    return function (props) {
+      if (!props.dispatch) return true;
+      if (text) props.tr.insertText(text, match.from, match.to);
+      else props.tr.delete(match.from, match.to);
+      return true;
+    };
+  }
+
   function doReplace() {
     if (!findBarState || findBarState.matches.length === 0 || findBarState.currentIndex < 0) return;
     var match = findBarState.matches[findBarState.currentIndex];
@@ -1514,7 +1548,7 @@
     var editor = findBarState.editorState.editor;
 
     editor.chain().focus()
-      .insertContentAt({ from: match.from, to: match.to }, replacement)
+      .command(replaceWith(match, replacement))
       .run();
 
     // Re-search after replacement.
@@ -1529,7 +1563,7 @@
 
     var chain = editor.chain().focus();
     matches.forEach(function (match) {
-      chain = chain.insertContentAt({ from: match.from, to: match.to }, replacement);
+      chain = chain.command(replaceWith(match, replacement));
     });
     chain.run();
 

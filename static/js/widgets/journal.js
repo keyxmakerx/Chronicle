@@ -788,10 +788,21 @@
     });
   };
 
+  // Browsers refuse a write that outlives its page once it is over 64 KB, and
+  // a note is sent twice (its document and its HTML), so past this length the
+  // last edit can't go out while the page closes.
+  var LONG_NOTE = 10000;
+
+  /** Has the page ask before it closes on a long note's unsaved edit; save clears it. */
+  Journal.prototype.guardLeaving = function () {
+    if (this.dirtyBody && this.editor && this.editor.state.doc.content.size > LONG_NOTE) Chronicle.markDirty('journal');
+  };
+
   /** A same-origin write that survives the page unloading. */
   Journal.prototype.beacon = function (url, method, body) {
     try {
-      Chronicle.apiFetch(url, { method: method, keepalive: true, body: body || undefined })
+      var fits = !body || !body.entry || body.entry.length + body.entryHtml.length < 2 * LONG_NOTE;
+      Chronicle.apiFetch(url, { method: method, keepalive: fits, body: body || undefined })
         .catch(function () { /* the page is going; nothing to tell */ });
     } catch (e) { /* ditto */ }
   };
@@ -2048,6 +2059,7 @@
 
   Journal.prototype.scheduleSave = function () {
     var self = this;
+    this.guardLeaving();
     this.setStatus('Edited');
     clearTimeout(this.timers.save);
     this.timers.save = setTimeout(function () { self.save(); }, AUTOSAVE_DELAY);
@@ -2089,6 +2101,7 @@
       return Chronicle.apiFetch(url, { method: 'PUT', body: body }).then(json);
     }).then(function (updated) {
       self.lastSaveAt = Date.now();
+      if (!self.dirtyBody) Chronicle.markClean('journal');
       if (self.dead) return;
       if (self.active && self.active.id === updated.id) {
         self.active.title = updated.title;
@@ -2103,6 +2116,7 @@
     }).catch(function (err) {
       var still = self.active && self.active.id === n.id;
       if (err && (err.status === 404 || err.status === 400)) {
+        Chronicle.markClean('journal');
         Chronicle.notify(err.status === 404 ? 'That note is gone, so the change was not saved.' : 'That change could not be saved.', 'error');
         if (still) self.setStatus('Not saved', true);
         return;
@@ -2347,6 +2361,7 @@
       // Someone else got there first: drop what was typed in the meantime
       // and show the note as they are leaving it.
       self.dirtyTitle = self.dirtyBody = false;
+      Chronicle.markClean('journal');
       clearTimeout(self.timers.save);
       self.reloadActive().then(function () {
         var who = self.lockedByOther();

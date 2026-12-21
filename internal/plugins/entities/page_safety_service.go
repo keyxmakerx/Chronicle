@@ -350,6 +350,7 @@ func (s *entityService) restoreVersion(ctx context.Context, entityID string, v *
 	entity.UpdatedAt = time.Now().UTC()
 	searchFields := s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 	entity.searchFields = searchFields
+	entity.changedFrom = &before
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(err)
 	}

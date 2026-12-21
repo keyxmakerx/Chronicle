@@ -30,4 +30,5 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 		campaigns.AllowPublicCampaignAccess(campaignSvc),
 	)
 	pub.GET("/entities/:eid/posts", h.ListPosts, campaigns.RequireViewAccess())
+	pub.GET("/entities/:eid/posts/:pid", h.GetPostText, campaigns.RequireViewAccess())
 }

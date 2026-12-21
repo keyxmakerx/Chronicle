@@ -375,6 +375,7 @@
     var rev = 0, sentRev = 0, saveT = 0, inflight = null, retryT = 0;
     var problem = null;        // 'conflict' | 'offline' | null
     var publishing = false;
+    var posting = false;       // the publish request itself is on its way
     var failed = [];           // [{ key, message }] from the last Save
     var alive = true;
     var listeners = [];
@@ -460,6 +461,9 @@
     function send(keepalive) {
       clearTimeout(saveT);
       if (problem === 'conflict') return Promise.resolve(false);
+      // The server's copy is being published: a store now would clash with it.
+      // What changed meanwhile goes out once the publish has answered.
+      if (posting) return Promise.resolve(false);
       if (inflight) return inflight.then(function () { return rev === sentRev ? true : send(keepalive); });
       if (rev === sentRev) return Promise.resolve(true);
       var mine = rev, body = { version: version, draft: parse(snapshot(), {}) };
@@ -505,37 +509,57 @@
     function publish() {
       if (publishing || problem === 'conflict' || !sections().length) return;
       publishing = true; paint();
+      var sentDraft = '', atRev = 0;
       send(false).then(function (ok) {
         if (!ok) { publishing = false; paint(); toast('Not saved. ' + problemText(), true); return null; }
+        posting = true;
+        sentDraft = snapshot(); atRev = rev;
         return api('POST', '/publish', { version: version });
       }).then(function (r) {
         if (!r) return;
-        publishing = false;
+        publishing = posting = false;
         if (!r.ok) {
           if (r.status === 409) problem = 'conflict';
           paint();
+          if (rev !== sentRev) send(false);
           toast('Not saved. ' + ((r.body && (r.body.message || r.body.error)) || problemText()), true);
           return;
         }
         var b = r.body || {};
+        // Sections changed while the publish was on its way are not in it:
+        // they stay in the draft, as changes still waiting.
+        var late = rev !== atRev ? changedKeys(sentDraft, snapshot()) : [];
+        var mine = parse(snapshot(), {});
         draft = b.draft && typeof b.draft === 'object' ? b.draft : {};
+        late.forEach(function (k) {
+          if (mine[k] === undefined) delete draft[k];
+          else draft[k] = mine[k];
+        });
         version = typeof b.version === 'number' ? b.version : 0;
         el.setAttribute('data-version', String(version));
-        rev = sentRev = 0;
+        rev = late.length ? 1 : 0; sentRev = 0;
         past = []; future = []; lastKey = null;
         failed = Array.isArray(b.failed) ? b.failed : [];
-        Chronicle.markClean('customize-draft');
-        announce('publish', b.applied || [], { applied: b.applied || [], failed: failed });
-        if (failed.length) {
-          var a = areaFor(failed[0].key);
-          toast('Some changes were not saved. ' + (a ? a.label + ': ' : '') + failed[0].message, true);
-        } else {
-          toast('Saved. Everyone in the campaign now sees your changes.');
-        }
+        if (!late.length) Chronicle.markClean('customize-draft');
+        // A page may fetch itself afresh on this news, so late changes are
+        // stored first.
+        return send(false).then(function () { published(b, parse(sentDraft, {})); });
       }, function () {
-        publishing = false; paint();
+        publishing = posting = false; paint();
+        if (rev !== sentRev) send(false);
         toast('Not saved. Chronicle could not be reached; your draft is kept.', true);
       });
+    }
+    // Says what a Save stored. sent is the draft as it was saved, for a page
+    // that has to tell it from what was changed since.
+    function published(b, sent) {
+      announce('publish', b.applied || [], { applied: b.applied || [], failed: failed, sent: sent });
+      if (failed.length) {
+        var a = areaFor(failed[0].key);
+        toast('Some changes were not saved. ' + (a ? a.label + ': ' : '') + failed[0].message, true);
+      } else {
+        toast('Saved. Everyone in the campaign now sees your changes.');
+      }
     }
     function discard() {
       if (publishing || !sections().length) return;
