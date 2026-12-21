@@ -18,6 +18,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/settings"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	"github.com/keyxmakerx/chronicle/internal/widgets/notes"
@@ -86,6 +87,42 @@ func uploadCeiling(src ceilingSource, configured int64, ttl time.Duration) func(
 			c = configured
 		}
 		value = c + c/10
+		expires = time.Now().Add(ttl)
+		return value
+	}
+}
+
+// defaultUploadsPerMin applies until the setting has been read once.
+const defaultUploadsPerMin = 30
+
+// storageLimitsSource is the part of the settings service uploadRate needs.
+type storageLimitsSource interface {
+	GetStorageLimits(ctx context.Context) (*settings.GlobalStorageLimits, error)
+}
+
+// uploadRate returns the admin's uploads-per-minute setting (0 = no limit),
+// cached like uploadCeiling. On a read error it keeps the last good value.
+func uploadRate(src storageLimitsSource, ttl time.Duration) func() int {
+	var (
+		mu      sync.Mutex
+		value   = defaultUploadsPerMin
+		expires time.Time
+	)
+	return func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		if time.Now().Before(expires) {
+			return value
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		limits, err := src.GetStorageLimits(ctx)
+		if err != nil {
+			slog.Warn("upload rate limit: settings read failed", slog.Any("error", err))
+			expires = time.Now().Add(time.Second)
+			return value
+		}
+		value = limits.RateLimitUploadsPerMin
 		expires = time.Now().Add(ttl)
 		return value
 	}

@@ -31,7 +31,7 @@ type MaxUploadResolver func(c *echo.Context) int64
 // cap for that request (so the admin can change the global limit without
 // requiring a server restart). serveRateLimit controls the max media serve
 // requests per minute per IP (0 = 300 default).
-func RegisterRoutes(e *echo.Echo, h *Handler, authSvc auth.AuthService, resolveMaxUpload MaxUploadResolver, serveRateLimit int) {
+func RegisterRoutes(e *echo.Echo, h *Handler, authSvc auth.AuthService, resolveMaxUpload MaxUploadResolver, serveRateLimit int, uploadsPerMin func() int) {
 	// Serve routes are protected by:
 	// 1. HMAC-signed URLs (handler-level, verifies cryptographic signature)
 	// 2. Campaign membership check for private campaigns (handler-level)
@@ -50,7 +50,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, authSvc auth.AuthService, resolveM
 	authMw := auth.RequireAuth(authSvc)
 
 	// Rate limit uploads: 30 per minute per IP.
-	uploadRateLimit := middleware.RateLimit(30, time.Minute)
+	uploadRateLimit := middleware.RateLimitFunc(uploadsPerMin, time.Minute)
 
 	// Limit upload body size to prevent memory exhaustion. Resolved per-
 	// request so admin changes to the global cap take effect immediately
@@ -106,7 +106,7 @@ func RegisterCampaignRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.Camp
 //
 // Uploads go through the same per-request size cap the media upload route
 // uses, and downloads are rate limited like every other media serve.
-func RegisterPageFileRoutes(e *echo.Echo, h *PageFileHandler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService, resolveMaxUpload MaxUploadResolver, serveRateLimit int) {
+func RegisterPageFileRoutes(e *echo.Echo, h *PageFileHandler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService, resolveMaxUpload MaxUploadResolver, serveRateLimit int, uploadsPerMin func() int) {
 	if serveRateLimit <= 0 {
 		serveRateLimit = 300
 	}
@@ -116,7 +116,7 @@ func RegisterPageFileRoutes(e *echo.Echo, h *PageFileHandler, campaignSvc campai
 		campaigns.RequireRole(campaigns.RolePlayer),
 	)
 	g.GET("/files", h.Section)
-	g.POST("/files", h.Upload, middleware.RateLimit(30, time.Minute), dynamicBodyLimitMiddleware(resolveMaxUpload))
+	g.POST("/files", h.Upload, middleware.RateLimitFunc(uploadsPerMin, time.Minute), dynamicBodyLimitMiddleware(resolveMaxUpload))
 	g.GET("/files/:fid/download", h.Download, middleware.RateLimit(serveRateLimit, time.Minute))
 	g.PUT("/files/:fid/visibility", h.SetVisibility)
 	g.DELETE("/files/:fid", h.Remove)

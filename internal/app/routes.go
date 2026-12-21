@@ -3727,7 +3727,8 @@ func (a *App) RegisterRoutes() {
 	// failed.
 	mediaHandler.SetCache(a.Redis)
 
-	media.RegisterRoutes(e, mediaHandler, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit)
+	uploadsPerMin := uploadRate(settingsService, uploadCeilingTTL)
+	media.RegisterRoutes(e, mediaHandler, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit, uploadsPerMin)
 	// Campaign media routes registered after addon service init (needs media-gallery addon gating).
 
 	// Admin plugin: site-wide management (users, campaigns, SMTP settings, storage).
@@ -3893,7 +3894,7 @@ func (a *App) RegisterRoutes() {
 	// own rule, asked of the entities service, never of text that mentions it.
 	pageFileService := media.NewPageFileService(media.NewPageFileRepository(a.DB), mediaService, &pageAccessAdapter{svc: entityService})
 	pageFileHandler := media.NewPageFileHandler(pageFileService, mediaService)
-	media.RegisterPageFileRoutes(e, pageFileHandler, campaignService, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit)
+	media.RegisterPageFileRoutes(e, pageFileHandler, campaignService, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit, uploadsPerMin)
 
 	// Wire addon count into admin dashboard for the Extensions stat card.
 	adminHandler.SetAddonCounter(addonService)
