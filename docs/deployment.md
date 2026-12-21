@@ -55,6 +55,7 @@ Read §11 before exposing it.
 | **User uploads** | volume `chronicle-data`, `/app/data/media/uploads` | **Yes** | Broken image references. |
 | **User avatars** | volume `chronicle-data`, `/app/data/media/avatars` | **Yes** | Avatars revert to default. |
 | Installed system packages | `/app/data/media/packages/systems/` | No | Re-install via Site admin > Game systems & modules. |
+| Installed extensions | `/app/data/extensions/` | No | Re-install under Site admin > Extensions. |
 | Foundry module package | `/app/data/media/packages/foundry-module/` | No | Same. |
 | Pre-migration auto-backups | `/app/data/backups/chronicle_pre_migrate_*` | Operator's call | No safety net for the next migration. |
 | Operator backups | `/app/data/backups/chronicle_db_*` etc. | n/a | n/a |
@@ -119,7 +120,7 @@ shipped `docker-compose.yml`, put a setting in `.env` and run
 | `REDIS_URL` | `redis://localhost:6379` | |
 | **`SECRET_KEY`** | required | 32+ bytes base64 (`openssl rand -base64 32`). Encrypts stored secrets and keys the players' weather forecast; it does not sign sessions. See "What `SECRET_KEY` protects" below. |
 | `SESSION_TTL` | `720h` | |
-| `EXTENSIONS_PATH` | `./extensions` | User-installable content extensions. |
+| `EXTENSIONS_PATH` | `./extensions` | User-installable content extensions. The image and compose use `/app/data/extensions`, inside the data volume. Content at the old `/app/extensions` is still used while the new folder is empty. |
 | `MAX_UPLOAD_SIZE` | `10485760` | Plain integer bytes; `10MB` does not parse and silently falls back to the default. |
 | `MEDIA_PATH` | `./data/media` | `/app/data/media` in the container. |
 | `MEDIA_SIGNING_SECRET` | (auto) | HMAC-SHA256 key for signed media URLs; generated if empty. |

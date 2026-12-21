@@ -46,6 +46,8 @@ services:
       - DB_NAME=${DB_NAME:-chronicle}
       - REDIS_URL=${REDIS_URL:-redis://chronicle-redis:6379}
       - MEDIA_PATH=${MEDIA_PATH:-./data/media}
+      # Inside the data volume, so installed extensions survive a redeploy.
+      - EXTENSIONS_PATH=${EXTENSIONS_PATH:-/app/data/extensions}
       # Pre-migration backup destination (internal/database/healthcheck.go).
       # Defaults ON so every upgrade gets a safety-net dump before migrations
       # run. Lives inside the chronicle-data volume so it survives container
@@ -77,7 +79,6 @@ services:
       - BACKUP_SCRIPT_PATH
       - RESTORE_SCRIPT_PATH
       - GITHUB_TOKEN
-      - EXTENSIONS_PATH
     volumes:
       - chronicle-data:/app/data
     depends_on:
