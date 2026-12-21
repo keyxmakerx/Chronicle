@@ -11,6 +11,14 @@ func nightsToday(now time.Time) string {
 	return now.UTC().Add(-12 * time.Hour).Format("2006-01-02")
 }
 
+// notYetPlayed reports whether a night is still ahead everywhere on Earth: its
+// day has not begun even in UTC+14, the first zone to reach it. Such a night
+// can't be marked played. Doing so closes its answers, and for a repeating
+// night it also makes the next one and emails every member about it.
+func notYetPlayed(s *Session, now time.Time) bool {
+	return s.ScheduledDate != nil && *s.ScheduledDate > now.UTC().Add(14*time.Hour).Format("2006-01-02")
+}
+
 // upcomingNight reports the night a cancel, move or back-on notice is about:
 // the date itself for a one-off night, the next night on or after today for
 // a repeating one. ok is false when every night is already over, which is
