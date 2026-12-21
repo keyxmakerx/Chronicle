@@ -85,8 +85,16 @@ test-unit: ## Run unit tests only (skip integration)
 	go test ./... -v -short
 
 .PHONY: test-int
-test-int: ## Run integration tests (requires running DB)
-	go test ./... -v -run Integration
+test-int: ## Run the tests with the database ones (needs CHRONICLE_TEST_DB_DSN)
+	@# Database tests skip when no database answers, and a skip reads as a pass.
+	@# So require the DSN, run every package (database tests share no naming
+	@# rule), and require proof that one reached the server.
+	@if [ -z "$$CHRONICLE_TEST_DB_DSN" ]; then \
+		echo "test-int: set CHRONICLE_TEST_DB_DSN, or run 'make test-int-local'" >&2; exit 2; \
+	fi
+	bash -o pipefail -c 'go test ./... -v -count=1 2>&1 | tee test-int.log'
+	@grep -q -- '--- PASS: TestDB_' test-int.log || { \
+		echo "test-int: no database test ran; is the server in CHRONICLE_TEST_DB_DSN up?" >&2; exit 1; }
 
 .PHONY: test-freshdb
 test-freshdb: ## Replay core + every plugin migration against a NEVER-migrated schema (requires running DB)
