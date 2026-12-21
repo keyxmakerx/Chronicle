@@ -2721,6 +2721,8 @@
     skyFill = b.sky || null; skyDrawn = 0;
     bayLight = k === 'keeper' && th.theme.light !== 'moonlight' ? null : x0 + dw / 2;
     var its = b.goods || [];
+    function solid(a) { return a ? '<g filter="url(#px-vol)">' + a + '</g>' : ''; }
+    function grime(x, y, w, h) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="none" stroke="#0a0603" stroke-width="34" opacity=".55" filter="url(#px-soft)" clip-path="url(#px-cab)"/>'; }
     var R = { pieces: true, model: { counter: th, its: its, basket: {}, icons: icons, image: image || '', name: 'Shop', roomType: 'general' }, icons: icons, seed: b.seed || 5, svg: null,
       place: { shelf: k === 'shelves' ? its : [], 'case': k === 'keeper' ? its : [], cabinet: k === 'cabinet' ? its : [], barrel: k === 'barrels' ? its : [], more: [] }, placed: function () {},
       stock: function (it) { return it.left; }, inBasket: function () { return 0; }, item: function () { return null; } };
@@ -2737,34 +2739,35 @@
       if (k === 'keeper') s += (v.LG.bake || '') + (v.LG.back || '') + (v.LG.hung ? cmLanterns(t, true) : '');
       s += '<circle cx="' + t.lp.x + '" cy="' + t.lp.y + '" r="' + Math.round(t.L.reach * .5) + '" fill="url(#cm-glow)" opacity="' + (k === 'keeper' ? .6 : .2) + '"/>';
       // The floor runs along the room, so its boards carry on from bay to bay.
-      s += ground(b.floor || 'boards', x0, dw, t, b.at || 0);
+      s += ground(b.floor || 'boards', x0, dw, t, b.at || 0) + '<rect x="' + x0 + '" y="479" width="' + dw + '" height="90" fill="url(#px-join)"/>' + litter(x0, dw, b.seed || 5);
       s += '<rect x="' + x0 + '" y="466" width="' + dw + '" height="13" fill="' + mix(wd, '#000', .45) + '"/><rect x="' + x0 + '" y="466" width="' + dw + '" height="2" fill="' + t.lc + '" opacity=".25"/><rect x="' + x0 + '" y="479" width="' + dw + '" height="26" fill="#000" opacity=".35" filter="url(#src-blur8)"/>';
       if (k === 'shelves') {
         var D = v.D;
-        if (D.counterTop) s += '<g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + v.decor() + v.wares();
+        if (D.counterTop) s += '<g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + solid(v.decor() + v.wares());
         else {
           // A low cupboard carries the shelves down to the floor.
           s += stand(26, 523, 466) + '<rect x="26" y="470" width="474" height="60" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + (D.art || '') +
             '<g filter="url(#px-floor)"><rect x="24" y="462" width="470" height="62" fill="' + mix(wd, '#000', .5) + '"/><rect x="18" y="456" width="482" height="11" fill="' + mix(wd, '#000', .28) + '"/>' +
-            [0, 1, 2, 3].map(function (i) { return '<rect x="' + (34 + i * 114) + '" y="474" width="106" height="42" fill="' + mix(wd, '#000', .4) + '" stroke="#0c0603" stroke-opacity=".7" stroke-width="2"/><circle cx="' + (87 + i * 114) + '" cy="495" r="4" fill="' + th.theme.trim + '"/>'; }).join('') + '</g>' + v.decor() + v.wares();
+            [0, 1, 2, 3].map(function (i) { return '<rect x="' + (34 + i * 114) + '" y="474" width="106" height="42" fill="' + mix(wd, '#000', .4) + '" stroke="#0c0603" stroke-opacity=".7" stroke-width="2"/><circle cx="' + (87 + i * 114) + '" cy="495" r="4" fill="' + th.theme.trim + '"/>'; }).join('') + '</g>' + solid(v.decor() + v.wares());
         }
         its.forEach(function (it, i) { var q = v.SL[Math.min(i, v.SL.length - 1)]; spots.push([it.id, q[0] - x0, q[1], q[2]]); });
       }
       if (k === 'door') s += rug(x0 + 136, 560, 224, t) + stand(56, 479, 208) + '<g transform="translate(0,2)">' + f.door() + '</g>';
-      if (k === 'cabinet') { s += stand(316, 479, 252) + '<g>' + f.cabinet() + '</g>' + f.cabDecor() + f.cabWares() + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
-      if (k === 'barrels') { s += f.barrels(); its.forEach(function (it, i) { spots.push([it.id, f.BARREL[i] - x0, 510, 1.7]); }); }
+      if (k === 'cabinet') { s += stand(316, 479, 252) + '<g>' + f.cabinet() + '</g>' + solid(f.cabDecor() + f.cabWares()) + grime(344, 78, 202, 368) + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
+      if (k === 'barrels') { s += solid(f.barrels()); its.forEach(function (it, i) { spots.push([it.id, f.BARREL[i] - x0, 510, 1.7]); }); }
       if (k === 'bench') s += stand(830, 600, 28) + stand(1120, 600, 28) + '<ellipse cx="990" cy="600" rx="170" ry="20" fill="#000" opacity=".45" filter="url(#src-blur8)"/><g filter="url(#px-floor)"><rect x="820" y="470" width="340" height="16" fill="' + mix(wd, '#fff', .02) + '"/><rect x="820" y="486" width="340" height="22" fill="' + mix(wd, '#000', .32) + '"/>' + [836, 1126].map(function (x) { return '<rect x="' + x + '" y="508" width="18" height="96" fill="' + mix(wd, '#000', .55) + '"/>'; }).join('') + '</g>';
       if (k === 'keeper') {
         s += painting(safeUrl(image), t) + '<rect x="' + x0 + '" y="600" width="' + dw + '" height="100" fill="#000" opacity=".4"/><g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + (v.LG.front || '') +
           (its.length ? '<g transform="translate(' + (500 - (t.mir ? 870 : 330)) + ',4)">' + v.caseShut() + '</g>' : '') + v.cloth() + '<g transform="translate(-140,0)">' + v.bell() + '</g><g transform="translate(-110,0)">' + v.scales() + '</g>';
       }
-      s += props(b.props || [], k, x0, dw, t, v);
+      s += b.props && b.props.length ? solid(props(b.props, k, x0, dw, t, v)) : '';
       s += '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-sh)"/><rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-dn)"/>';
       if (k === 'keeper' && /lamp|candle/.test(th.theme.light)) s += '<circle cx="' + t.lp.x + '" cy="' + (t.lp.y + 40) + '" r="150" fill="url(#src-bloom)" opacity=".8"/>';
       var ink = mix(t.amb, '#000', .62);
       d += '<clipPath id="px-cl"><rect x="' + (k === 'keeper' ? x0 + 26 : x0) + '" y="0" width="' + (k === 'keeper' ? dw - 52 : dw) + '" height="700"/></clipPath>' +
         '<linearGradient id="px-dn" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + ink + '" stop-opacity=".62"/><stop offset=".24" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".62" stop-color="' + ink + '" stop-opacity="0"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".72"/></linearGradient>' +
         '<filter id="px-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter><filter id="px-tight" x="-10%" y="-100%" width="120%" height="300%"><feGaussianBlur stdDeviation="2.2"/></filter>' +
+        volumeF('px-vol', [x0 - 10, 0, dw + 20, 700], 3.2, t.lp.x - x0 < dw / 2 ? -1 : 1, t.lc) + '<clipPath id="px-cab"><rect x="344" y="78" width="202" height="368"/></clipPath>' + lin('px-join', 1, [[0, '#080402', .75], [.3, '#080402', .3], [1, '#080402', 0]]) +
         lin('px-soot', 1, [[0, '#0c0704', .5], [1, '#0c0704', 0]]) + lin('px-varnish', 0, [[0, '#fff', 0], [.55, '#ffe9c4', .02], [.7, '#ffe9c4', .13], [.78, '#ffe9c4', .03], [1, '#000', .12]]) +
         (k === 'keeper' ? litF('px-frame', [505, 100, 280, 300], '.02 .3', 2, 27, [{ x: t.lp.x, y: t.lp.y, z: 220, col: t.lc }], t.amb, .5, .6) : '') +
         '<linearGradient id="px-sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="' + ink + '" stop-opacity=".5"/><stop offset=".22" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".78" stop-color="' + ink + '" stop-opacity=".08"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".5"/></linearGradient>';
@@ -2807,6 +2810,31 @@
     for (i = 0; i < 3; i++) s += '<ellipse cx="' + f1(x0 + r() * w) + '" cy="' + f1(130 + r() * 230) + '" rx="' + f1(70 + r() * 90) + '" ry="' + f1(50 + r() * 60) + '" fill="' + (r() < .6 ? '#1a0f06' : '#ffe2b0') + '" opacity="' + (.05 + r() * .06).toFixed(3) + '" filter="url(#px-soft)"/>';
     for (i = 0; i < 5; i++) s += '<ellipse cx="' + f1(x0 + r() * w) + '" cy="' + f1(462 + r() * 8) + '" rx="' + f1(40 + r() * 70) + '" ry="' + f1(14 + r() * 26) + '" fill="#140b05" opacity=".3" filter="url(#px-soft)"/>';
     return s + '<rect x="' + x0 + '" y="0" width="' + w + '" height="90" fill="url(#px-soot)"/>';
+  }
+  /* Turns flat drawn pieces into solid ones: their own outline is raised into
+     a rounded form and lit from above on the lamp's side, with brush grain in
+     the paint, a dark underside and a bright worn edge. No point light (see
+     the top of the file); depth is how far the form is raised. */
+  function volumeF(id, box, depth, side, col) {
+    return '<filter id="' + id + '" filterUnits="userSpaceOnUse" x="' + box[0] + '" y="' + box[1] + '" width="' + box[2] + '" height="' + box[3] + '" color-interpolation-filters="sRGB">' +
+      '<feGaussianBlur in="SourceAlpha" stdDeviation="' + depth + '" result="a"/><feTurbulence type="fractalNoise" baseFrequency=".09 .16" numOctaves="3" seed="4" result="n"/>' +
+      // The paint's grain is a slight unevenness of the raised form.
+      '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0" result="g"/><feComposite in="a" in2="g" operator="arithmetic" k2="1" k3="-.5" result="h"/>' +
+      '<feDiffuseLighting in="h" surfaceScale="' + f1(depth * 2.1) + '" diffuseConstant="1.25" lighting-color="#fff4e2" result="d"><feDistantLight azimuth="' + (side < 0 ? 235 : 305) + '" elevation="52"/></feDiffuseLighting>' +
+      '<feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1.12" k2=".04" result="m"/>' +
+      '<feSpecularLighting in="h" surfaceScale="' + f1(depth * 1.8) + '" specularConstant=".55" specularExponent="22" lighting-color="' + col + '" result="s"><feDistantLight azimuth="' + (side < 0 ? 225 : 315) + '" elevation="44"/></feSpecularLighting>' +
+      '<feComposite in="m" in2="s" operator="arithmetic" k2="1" k3=".5" result="o"/><feComposite in="o" in2="SourceAlpha" operator="in"/></filter>';
+  }
+  // Straw, crumbs and stains on the floor, more of them near the wall where a broom misses.
+  function litter(x0, w, seed) {
+    var q = rng(seed * 13 + 1), s = '', i;
+    for (i = 0; i < 2; i++) s += '<ellipse cx="' + f1(x0 + q() * w) + '" cy="' + f1(560 + q() * 110) + '" rx="' + f1(40 + q() * 50) + '" ry="' + f1(8 + q() * 8) + '" fill="#0c0502" opacity=".2" filter="url(#src-blur8)"/>';
+    for (i = 0; i < w / 14; i++) {
+      var x = x0 + q() * w, k = q() * q(), y = 486 + k * 200, z = .6 + k * 1.2, a = q();
+      s += a < .6 ? '<path d="M' + f1(x) + ',' + f1(y) + ' q' + f1(6 * z) + ',' + f1((q() - .5) * 5) + ' ' + f1((8 + q() * 10) * z) + ',' + f1((q() - .5) * 7) + '" stroke="' + (a < .3 ? '#a88a4e' : '#7a6236') + '" stroke-opacity=".6" stroke-width="' + f1(1.1 * z) + '" fill="none"/>'
+        : '<ellipse cx="' + f1(x) + '" cy="' + f1(y) + '" rx="' + f1(1.8 * z) + '" ry="' + f1(1.1 * z) + '" fill="' + (a < .8 ? '#1a100a' : '#8a7a62') + '" opacity=".6"/>';
+    }
+    return '<g class="src-nohit">' + s + '</g>';
   }
   // The dark a heavy thing leaves on the floor where it stands: a hard line at its foot and a soft pool in front.
   function stand(x, y, w) { return '<ellipse cx="' + f1(x + w / 2) + '" cy="' + (y + 8) + '" rx="' + f1(w * .56) + '" ry="15" fill="#000" opacity=".5" filter="url(#src-blur8)"/><rect x="' + x + '" y="' + (y - 3) + '" width="' + w + '" height="6" fill="#000" opacity=".6" filter="url(#px-tight)"/>'; }
