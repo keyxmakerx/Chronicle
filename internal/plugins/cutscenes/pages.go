@@ -177,12 +177,13 @@ func endingOnChange() templ.ComponentScript {
 	return inline("cswEnding", `(function(b){var f=b.closest('form');if(!f){return;}var a=f.querySelector('[data-csw-after]');var w=f.querySelector('[data-csw-wait]');var on=f.querySelector('input[name=end_kind][value=auto]');if(a&&on){a.hidden=!on.checked;}if(w&&on){w.hidden=on.checked;}})(this)`)
 }
 
-// ovKindOnChange does the same for one layer on top: only an eye has looks
-// and a pupil. A colour still at some kind's own default moves to the new
+// ovKindOnChange does the same for one layer on top: the eye and
+// firelight have looks, and only an eye a pupil. One Look picker in the row
+// stays on whatever the kind, so the posted looks line up (see overlayLook). A colour still at some kind's own default moves to the new
 // kind's, so rain picked over an eye isn't green; a colour the Director
 // chose stays.
 func ovKindOnChange() templ.ComponentScript {
-	return inline("cswOvKind", `(function(s){var d=`+defaultColorsJS()+`;var r=s.closest('[data-csw-row]');if(!r){return;}r.querySelectorAll('[data-csw-ov-look],[data-csw-ov-pupil]').forEach(function(l){l.hidden=s.value!==`+jsStr(OverlayEye)+`;});var c=r.querySelector('[data-csw-ov-color]');if(c){c.hidden=s.value===`+jsStr(OverlayLetterbox)+`;var i=c.querySelector('input');if(i&&d[s.value]){var v=i.value.toLowerCase(),own=false;for(var k in d){if(d[k]===v){own=true;}}if(own){i.value=d[s.value];}}}})(this)`)
+	return inline("cswOvKind", `(function(s){var d=`+defaultColorsJS()+`;var r=s.closest('[data-csw-row]');if(!r){return;}var eye=`+jsStr(OverlayEye)+`,fire=`+jsStr(OverlayFirelight)+`;r.querySelectorAll('[data-csw-ov-look]').forEach(function(l){var k=l.getAttribute('data-csw-ov-look');l.hidden=s.value!==k;l.querySelector('select').disabled=(k===fire)!==(s.value===fire);});r.querySelectorAll('[data-csw-ov-pupil]').forEach(function(l){l.hidden=s.value!==eye;});var c=r.querySelector('[data-csw-ov-color]');if(c){c.hidden=s.value===`+jsStr(OverlayLetterbox)+`;var i=c.querySelector('input');if(i&&d[s.value]){var v=i.value.toLowerCase(),own=false;for(var k in d){if(d[k]===v){own=true;}}if(own){i.value=d[s.value];}}}})(this)`)
 }
 
 // defaultColorsJS writes DefaultColors as a JS object literal, in kind

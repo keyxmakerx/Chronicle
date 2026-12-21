@@ -162,6 +162,13 @@ func TestNormalize(t *testing.T) {
 				t.Errorf("embers params %+v", s.Overlays[1].Params)
 			}
 		}},
+		{name: "firelight keeps its own looks and no other's", edit: func(s *Scene) {
+			s.Overlays = append(s.Overlays, Overlay{Kind: OverlayFirelight, Params: Params{Look: "glow"}}, Overlay{Kind: OverlayFirelight, Params: Params{Look: "rift"}})
+		}, check: func(t *testing.T, s Scene) {
+			if s.Overlays[1].Params.Look != "glow" || s.Overlays[2].Params.Look != "" {
+				t.Errorf("firelight params %+v %+v", s.Overlays[1].Params, s.Overlays[2].Params)
+			}
+		}},
 		{name: "seconds clamp low and high", edit: func(s *Scene) {
 			s.Background.Seconds = 0.1
 			s.Overlays[0].Seconds = 500

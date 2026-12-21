@@ -93,16 +93,16 @@ var (
 		{BackgroundNone, "Nothing", "no background of its own; only the layers on top and the words are drawn"},
 	}
 	OverlayKinds = []Kind{
-		{OverlayEye, "An eye opens", "a single eye opens in the middle of the screen, burning with light in its colour, with fire blooming round it"},
+		{OverlayEye, "An eye opens", "a single living eye opens in the middle of the screen, its iris lit from within in its colour, and blinks now and then"},
 		{OverlayEmbers, "Embers", "glowing sparks drift up from the bottom of the screen in its colour"},
 		{OverlayLetterbox, "Film bars", "black bars slide in from the top and bottom and stay, framing the screen like a widescreen film"},
 		{OverlayRain, "Rain", "slanting rain falls at two depths under a darkened, overcast sky, with a mist where it lands"},
 		{OverlayLightning, "Lightning", "the clouds gather and glow, then a forked bolt strikes with one flash once it has built, and strikes again every seven to eleven seconds; under Calm and Off there is no flash"},
 		{OverlaySnow, "Snow", "flakes drift down at three depths and sway on a light wind"},
 		{OverlayFog, "Fog", "banks of mist roll in from below and drift across the lower screen at different speeds"},
-		{OverlayStars, "Night sky", "a night sky comes out one star at a time over a faint band of nebula, twinkles, and now and then a star falls"},
+		{OverlayStars, "Night sky", "a night sky comes out one star at a time over the band of the Milky Way, twinkles, and now and then a star falls"},
 		{OverlaySigil, "Magic circle", "a glowing circle draws itself in the middle of the screen, then a seven-pointed star and a ring of made-up runes that turns slowly"},
-		{OverlayFirelight, "Firelight", "the warm, flickering light of a fire just out of sight below, with the dark gathering above it"},
+		{OverlayFirelight, "Firelight", "a campfire burning low in the dark, or only the warm, flickering light of a fire out of sight, by its look"},
 		{OverlayDust, "Dust storm", "a dust storm blows across the screen: the light turns dim and amber, banks of dust roll past at three depths and grains streak by on the wind"},
 	}
 	TextStyles = []Kind{
@@ -241,9 +241,13 @@ var Looks = map[string][]Look{
 		{"dust", "Dust storm rolls in", "a wall of dust rolls across from one side, its billowing front lit amber, and leaves the dark behind it", ""},
 	},
 	OverlayEye: {
-		{"rift", "Burning seam", "a line of fire burns across the dark and tears open into a ragged eye with a round pupil that narrows onto you; as it opens, fire blooms around it in the eye's colour and a haze of heat veils the eye", PupilRound},
-		{"almond", "Lids part", "a thin seam of light cracks, hesitates, then the lids part on a burning iris with a slit pupil; as they open, fire blooms around the eye and a haze of heat veils it", PupilSlit},
-		{"gather", "Sparks gather", "sparks drift out of the dark into a ring of fire; lines of light draw the eye around it, the pupil splits open and fire blooms around it under a haze of heat", PupilSlit},
+		{"rift", "Burning seam", "a burning seam runs along the closed lids, then they part on a living eye with a round pupil that narrows onto you, lit from within in its colour", PupilRound},
+		{"almond", "Lids part", "the closed lids part on a living eye with a slit pupil, its iris lit from within; it watches, and now and then it blinks", PupilSlit},
+		{"gather", "Sparks gather", "sparks drift up out of the dark and gather, and the open eye shows through them", PupilSlit},
+	},
+	OverlayFirelight: {
+		{"campfire", "Campfire", "a campfire burns low in the middle of the screen, its light flickering over the ground and up into the smoke; under Calm and Off only its light shows", ""},
+		{"glow", "Only its light", "the warm, flickering light of a fire just out of sight below, with the dark gathering above it", ""},
 	},
 }
 
@@ -284,20 +288,20 @@ func lookOf(kind, key string) (Look, bool) {
 // Limits on a scene. Numbers outside them are clamped, never refused; counts
 // and text lengths over them are refused with a plain sentence.
 const (
-	MaxNameChars   = 120
-	MaxOverlays    = 8
-	MaxTextLines   = 12
-	MaxSayChars    = 280
-	MaxMoments     = 6
-	MaxAskChars    = 200
-	MaxNoteChars   = 500
-	MaxRollChars   = 200
-	RollTiers      = 3
-	MinSeconds     = 0.5
-	MaxSeconds     = 60.0
-	MaxAt          = 120.0
-	MaxAfter       = 60.0
-	DefaultAfter   = 3.0
+	MaxNameChars = 120
+	MaxOverlays  = 8
+	MaxTextLines = 12
+	MaxSayChars  = 280
+	MaxMoments   = 6
+	MaxAskChars  = 200
+	MaxNoteChars = 500
+	MaxRollChars = 200
+	RollTiers    = 3
+	MinSeconds   = 0.5
+	MaxSeconds   = 60.0
+	MaxAt        = 120.0
+	MaxAfter     = 60.0
+	DefaultAfter = 3.0
 	// A tap scene nobody taps ends by itself this long after its last layer;
 	// 0 waits for a tap for ever. The wait counts only while the scene is
 	// not holding on a moment.

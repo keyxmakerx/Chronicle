@@ -31,7 +31,7 @@ test('the kinds the engine lists are the ones it is built to draw', () => {
   assert.deepEqual(engine.kinds.ways, ['write', 'director', 'roll']);
   // Every look has a plain name for the editor and the AI, and the default is one of them.
   for (const [kind, looks] of Object.entries(engine.looks)) {
-    assert.ok(looks.length >= 3, kind);
+    assert.ok(looks.length >= 2, kind);
     for (const l of looks) assert.ok(l.id && l.name && l.about, kind + ' ' + l.id);
     assert.ok(looks.some((l) => l.id === engine._pure.DEFAULT_LOOK[kind]), kind + ' default');
   }
@@ -67,6 +67,11 @@ test('normalise clamps, checks and fills in what a scene leaves out', () => {
         assert.equal(s.text[0].seconds, 0.5);
         assert.equal(s.ending.after, 60);
       }
+    },
+    {
+      name: 'a firelight names its look only when it is not the campfire',
+      in: { overlays: [{ kind: 'firelight' }, { kind: 'firelight', params: { look: 'campfire' } }, { kind: 'firelight', params: { look: 'glow' } }, { kind: 'firelight', params: { look: 'rift' } }] },
+      check: (s) => assert.deepEqual(s.overlays.map((o) => o.params.look), [undefined, undefined, 'glow', undefined])
     },
     {
       name: 'unknown kinds never break an older client',

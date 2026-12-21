@@ -202,14 +202,8 @@ templ overlayRow(o Overlay) {
 				}
 			</select>
 		</label>
-		<label class="csw-field" data-csw-ov-look hidden?={ o.Kind != OverlayEye }>
-			<span class="csw-flabel">Look</span>
-			<select class="csw-select" name="ov_look">
-				for _, l := range Looks[OverlayEye] {
-					<option value={ l.Key } selected?={ LookKey(OverlayEye, o.Params.Look) == l.Key }>{ l.Name }</option>
-				}
-			</select>
-		</label>
+		@overlayLook(OverlayEye, o, o.Kind == OverlayEye, o.Kind != OverlayFirelight)
+		@overlayLook(OverlayFirelight, o, o.Kind == OverlayFirelight, o.Kind == OverlayFirelight)
 		<label class="csw-field" data-csw-ov-pupil hidden?={ o.Kind != OverlayEye }>
 			<span class="csw-flabel">Pupil</span>
 			<select class="csw-select" name="ov_pupil">
@@ -235,6 +229,20 @@ templ overlayRow(o Overlay) {
 			<i class="fa-solid fa-xmark" aria-hidden="true"></i>
 		</button>
 	</div>
+}
+
+// overlayLook is the Look picker for one kind of layer. Exactly one picker in
+// a row posts, or the rows' looks would no longer line up with their kinds:
+// the firelight's own posts for firelight, the eye's for every other kind.
+templ overlayLook(kind string, o Overlay, shown, posts bool) {
+	<label class="csw-field" data-csw-ov-look={ kind } hidden?={ !shown }>
+		<span class="csw-flabel">Look</span>
+		<select class="csw-select" name="ov_look" disabled?={ !posts }>
+			for _, l := range Looks[kind] {
+				<option value={ l.Key } selected?={ LookKey(kind, o.Params.Look) == l.Key }>{ l.Name }</option>
+			}
+		</select>
+	</label>
 }
 
 // momentRow is one moment. Its ways are one select whose value lists the
