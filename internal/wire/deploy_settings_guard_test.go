@@ -19,6 +19,11 @@ import (
 // them bare: a bare name that is unset outside removes the image's value.
 var imageOwnedEnv = map[string]bool{"CHRONICLE_VERSION": true}
 
+// notPassedEnv are variables compose must never pass on. DATABASE_URL replaces
+// the DB_* values, and older .env files carry one pointing at localhost, which
+// inside the container is not the database.
+var notPassedEnv = map[string]bool{"DATABASE_URL": true}
+
 // TestComposeAndDocsCoverEverySetting fails when the server reads a variable
 // that docker-compose.yml does not pass to the container or that the
 // deployment guide does not describe: setting it would silently do nothing.
@@ -42,6 +47,9 @@ func TestComposeAndDocsCoverEverySetting(t *testing.T) {
 	for _, entry := range compose.Services["chronicle"].Environment {
 		name, _, hasValue := strings.Cut(entry, "=")
 		passed[name] = true
+		if notPassedEnv[name] {
+			t.Errorf("%s must not be passed to the container", name)
+		}
 		if !hasValue && imageOwnedEnv[name] {
 			t.Errorf("%s is listed bare, which removes the value the image sets", name)
 		}
@@ -53,7 +61,7 @@ func TestComposeAndDocsCoverEverySetting(t *testing.T) {
 	}
 
 	for _, name := range read {
-		if !passed[name] && !imageOwnedEnv[name] {
+		if !passed[name] && !imageOwnedEnv[name] && !notPassedEnv[name] {
 			t.Errorf("%s is read by the server but not passed by docker-compose.yml", name)
 		}
 		if !strings.Contains(string(docs), "`"+name+"`") {

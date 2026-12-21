@@ -113,7 +113,7 @@ shipped `docker-compose.yml`, put a setting in `.env` and run
 | **`DB_PASSWORD`** | `chronicle` | The audit rejects `chronicle`, `password`, `secret`, `changeme`, `root`, `admin`. |
 | `DB_NAME` | `chronicle` | |
 | `DB_TLS_MODE` | (disabled) | `required` / `skip-verify` / `preferred`. Production with a remote DB: `required`. |
-| `DATABASE_URL` | (empty) | Full DSN; bypasses the `DB_*` vars. |
+| `DATABASE_URL` | (empty) | Full DSN; bypasses the `DB_*` vars. For running the binary yourself: `docker-compose.yml` does not pass it, because the stack runs its own database and older `.env` files carry a `localhost` value. Under compose, point `DB_HOST` and the other `DB_*` vars at another database instead. |
 | `DB_MAX_OPEN_CONNS` | `25` | |
 | `DB_MAX_IDLE_CONNS` | `5` | |
 | `DB_CONN_MAX_LIFETIME` | `5m` | |

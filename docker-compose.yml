@@ -62,11 +62,12 @@ services:
       - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-7}
       # -- Optional. Passed through only when set in .env or the shell; a bare
       # name leaves the variable unset in the container otherwise, so the
-      # built-in default applies. See docs/deployment.md §5. --
+      # built-in default applies. See docs/deployment.md §5. DATABASE_URL is left
+      # out on purpose: it would replace the DB_* values above, and older .env
+      # files carry one that points at localhost. --
       - LOG_LEVEL
       - SESSION_TTL
       - TRUSTED_PROXY_CIDRS
-      - DATABASE_URL
       - DB_TLS_MODE
       - DB_MAX_OPEN_CONNS
       - DB_MAX_IDLE_CONNS
