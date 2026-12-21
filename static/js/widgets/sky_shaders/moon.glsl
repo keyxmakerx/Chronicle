@@ -30,12 +30,10 @@ void main(){
       float g = pow(luma(lin(t.rgb / max(t.a, 1e-3))) * 1.6, .8), mu = sqrt(max(0.0, 1.0 - q * q));
       s = mix(s, mix(vec3(.05, .001, .003), vec3(1.25, .05, .028), sat(g * 1.5)) * (.45 + .75 * mu) + vec3(.7, .02, .015) * pow(1.0 - mu, 2.5), uMk.y);
     }
-    /* By day the sky's light lies in front of the moon: it is pale, and blue shows through its dark side. */
-    c += s * body * mix(1.0, .34, day) * (1.0 - uMk.w);
-    s *= t.a;
-    a = body;
-    c += skyAt(vP) * body * mix(.35, .95, day) * (1.0 - uMk.w);
-    a *= 1.0 - uMk.w;
+    /* By day the sky's light lies in front of the moon: only its lit side is added, pale, and its dark side is not
+       seen at all. */
+    a = body * (1.0 - day) * (1.0 - uMk.w);
+    c += s * body * mix(1.0, .34, day) * (1.0 - uMk.w) + skyAt(vP) * a * .35;
   }
   o = vec4(c, a);
 }
