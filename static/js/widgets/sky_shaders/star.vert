@@ -10,8 +10,9 @@ void main(){
   /* Twinkling is uneven flicker, stronger low in the sky, where the air is thicker. */
   float fl = sin(uT * (2.1 + 3.0 * aS.w) + ph) * .6 + sin(uT * (5.3 + 4.0 * fract(ph)) + ph * 3.0) * .4;
   float tw = max(1.0 + uStill * (.12 + .3 * mag) * (.4 + hk) * fl, .15);
-  float size = .75 + .85 * mag * mag;
-  vC = vec4(mix(vec3(.72, .82, 1.0), vec3(1.0, .86, .7), smoothstep(.55, 1.0, fract(ph * 7.0))) * (.05 + 1.1 * mag * mag) * tw * smoothstep(0.0, .16, aS.y) * uStars.x, size);
+  /* A narrow sky holds the same turn of the heavens, so it shows fewer stars, and smaller. */
+  float size = (.75 + .85 * mag * mag) * clamp(uP.x / 300.0, .6, 1.0), keep = step(fract(ph * 13.7), clamp(uP.x / 400.0, .28, 1.0));
+  vC = vec4(mix(vec3(.72, .82, 1.0), vec3(1.0, .86, .7), smoothstep(.55, 1.0, fract(ph * 7.0))) * (.05 + 1.1 * mag * mag) * tw * smoothstep(0.0, .16, aS.y) * uStars.x * keep, size);
   gl_PointSize = max(size / uPx * 1.6, 1.0);
   gl_Position = vec4(x * 2.0 - 1.0, 1.0 - y / uP.y * 2.0, 0.0, 1.0);
 }

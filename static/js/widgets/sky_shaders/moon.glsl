@@ -10,7 +10,8 @@ void main(){
   float day = 1.0 - uSunDir.w, body = 1.0 - smoothstep(R - uPx, R + uPx * .3, dist);
   vec3 halo = mix(uMc, vec3(1.0, .05, .03), uMk.y);
   float og = max(q - 1.0, 0.0), rim = 1.0 - smoothstep(uP.y * 1.0, uP.y * 1.25, dist);
-  vec3 c = halo * uMk.z * (.12 * exp(-og * 2.2) + .05 * exp(-og * .55)) * (1.0 - body) * (.1 + .9 * uMk.x) * rim;
+  /* The glow is the air's, so most of it lies over the moon's dark side too. */
+  vec3 c = halo * uMk.z * (.12 * exp(-og * 2.2) + .05 * exp(-og * .55)) * (1.0 - .4 * body) * (.1 + .9 * uMk.x) * rim;
   float a = 0.0;
   if (body > 0.0){
     float cs = cos(uM.w), sn = sin(uM.w);
