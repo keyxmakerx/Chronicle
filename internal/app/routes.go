@@ -3168,10 +3168,10 @@ type packageLister interface {
 	ListPackages(ctx context.Context) ([]packages.Package, error)
 }
 
-// loadSystemsFromPackages loads the installed version of every approved system
-// package into the system registry. The catalog, not the folders on disk,
-// decides what is served: a removed or unapproved package's leftover folders
-// never load.
+// loadSystemsFromPackages loads the installed version of every approved or
+// deprecated system package into the system registry; a deprecated one is
+// promised to keep running. The catalog, not the folders on disk, decides what
+// is served: a removed or unapproved package's leftover folders never load.
 func (a *App) loadSystemsFromPackages(pkgService packageLister) {
 	pkgs, err := pkgService.ListPackages(context.Background())
 	if err != nil {
@@ -3183,7 +3183,8 @@ func (a *App) loadSystemsFromPackages(pkgService packageLister) {
 		if pkg.Type != packages.PackageTypeSystem {
 			continue
 		}
-		if pkg.InstallPath == "" || pkg.Status != packages.StatusApproved {
+		served := pkg.Status == packages.StatusApproved || pkg.Status == packages.StatusDeprecated
+		if pkg.InstallPath == "" || !served {
 			continue
 		}
 		if err := systems.LoadAdditionalDir(pkg.InstallPath); err != nil {
