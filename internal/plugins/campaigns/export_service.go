@@ -411,7 +411,7 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 		calData, err := s.calendarExp.ExportCalendar(ctx, campaignID, slugLookup)
 		if err != nil {
 			if !absent(err) {
-				return nil, partError("calendar", err)
+				return nil, partError("world calendar", err)
 			}
 		} else {
 			export.Calendar = calData
