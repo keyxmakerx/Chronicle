@@ -90,3 +90,18 @@ func TestExportNamesAMissingMediaFile(t *testing.T) {
 		t.Errorf("panel = %s", page.String())
 	}
 }
+
+// The Data tab must not leave an owner thinking these are backed up.
+func TestDataTabNamesWhatACopyLeavesOut(t *testing.T) {
+	var page bytes.Buffer
+	cc := &CampaignContext{Campaign: &Campaign{ID: "c1", Name: "Big"}}
+	if err := dataExport(cc).Render(context.Background(), &page); err != nil {
+		t.Fatal(err)
+	}
+	_, left, ok := strings.Cut(page.String(), "Not in it:")
+	for _, want := range []string{"homebrew entries", "card decks", "cut scenes", "files attached to pages"} {
+		if !ok || !strings.Contains(left, want) {
+			t.Errorf("the left-out list does not name %q", want)
+		}
+	}
+}
