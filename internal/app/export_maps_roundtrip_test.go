@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"reflect"
 	"regexp"
@@ -341,5 +342,20 @@ func TestEveryMapColumnIsExportedOrLeftOut(t *testing.T) {
 				t.Errorf("%s.%s: %s has no field %s", table, col, typ, field)
 			}
 		}
+	}
+}
+
+type brokenPins struct{ keptMapSvc }
+
+func (brokenPins) ListMarkers(context.Context, string, string, int, string) ([]maps.Marker, error) {
+	return nil, errors.New("table gone")
+}
+
+// A read inside a section fails it too, rather than leaving its rows out.
+func TestExportMapsFailsWhenPinsCannotBeRead(t *testing.T) {
+	k := &mapsKept{maps: []maps.Map{{ID: "m1", Name: "Wilds"}}}
+	exp := &mapExportAdapter{mapSvc: brokenPins{keptMapSvc{k: k}}, drawingSvc: keptDrawingSvc{k: k}}
+	if _, err := exp.ExportMaps(context.Background(), "c1", func(string) string { return "" }); err == nil {
+		t.Error("export succeeded without the pins")
 	}
 }

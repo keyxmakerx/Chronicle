@@ -96,6 +96,40 @@ type ImportReport struct {
 	failures  []ImportFailure
 	total     int
 	truncated int
+	warnings  []string
+}
+
+// maxImportWarnings and maxImportWarningLen bound the notes a file may carry
+// into the report.
+const (
+	maxImportWarnings   = 100
+	maxImportWarningLen = 300
+)
+
+// Warn records something the file itself says it is missing.
+func (r *ImportReport) Warn(msg string) {
+	if r == nil || msg == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.warnings) >= maxImportWarnings {
+		return
+	}
+	if runes := []rune(msg); len(runes) > maxImportWarningLen {
+		msg = string(runes[:maxImportWarningLen])
+	}
+	r.warnings = append(r.warnings, msg)
+}
+
+// Warnings returns the recorded notes.
+func (r *ImportReport) Warnings() []string {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.warnings...)
 }
 
 // NewImportReport returns an empty report.

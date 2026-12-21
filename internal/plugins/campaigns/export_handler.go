@@ -119,69 +119,68 @@ func (h *ExportHandler) ExportCampaign(c *echo.Context) error {
 
 	// The zip streams directly to the response writer, so the first byte
 	// written commits the 200 OK + headers and we can no longer signal
-	// failure with a 5xx. zip.Writer.Create is metadata-only, so a Create
-	// failure before the first entry's Write can still 5xx cleanly; once
-	// entry bodies are being written, per-file failures are logged and
-	// skipped rather than returned — a partial file beats a truncated
-	// download with no signal.
+	// failure with a 5xx. A file that cannot be read is left out and named in
+	// the warnings, which is why campaign.json is written last.
 	zw := zip.NewWriter(c.Response())
 	defer func() { _ = zw.Close() }()
 
-	// 1. campaign.json at the root. Create is metadata-only; if it
-	// fails here, no bytes are on the wire yet and 5xx is honest.
-	jsonEntry, err := zw.Create("campaign.json")
-	if err != nil {
-		return apperror.NewInternal(fmt.Errorf("create campaign.json entry: %w", err))
+	names := make(map[string]string, len(export.Media))
+	for _, m := range export.Media {
+		names[m.Filename] = m.OriginalName
 	}
-	// First Write commits the response — headers are sent now. From
-	// here on we log failures rather than return them.
-	if _, err := jsonEntry.Write(jsonData); err != nil {
-		slog.Warn("export: failed to write campaign.json into zip; bundle will be truncated",
-			slog.String("campaign", cc.Campaign.ID),
+	warn := func(filename, what string, err error) {
+		slog.Warn("export: "+what,
+			slog.String("filename", filename),
 			slog.Any("error", err),
 		)
-		return nil
+		label := names[MediaZipName(filename)]
+		if label == "" {
+			label = MediaZipName(filename)
+		}
+		export.Warnings = append(export.Warnings,
+			fmt.Sprintf("The file \"%s\" %s, so this copy does not hold all of it.", label, what))
 	}
 
-	// 2. media/<basename> for each file. Stored names carry date folders
+	// media/<basename> for each file. Stored names carry date folders
 	// ("2026/03/<id>.png"); the entry is the UUID-based basename, which the
 	// manifest's Filename names, so no collisions and no path traversal.
 	for _, f := range files {
 		name := MediaZipName(f.Filename)
 		if name == "" || name == "." || name == "/" || strings.Contains(name, "..") {
-			slog.Warn("export: skipping media file with unsafe basename",
-				slog.String("filename", f.Filename),
-			)
+			warn(f.Filename, "has an unusable name", nil)
+			continue
+		}
+		// Opened before its entry is made, so a missing file leaves none.
+		src, err := f.Open()
+		if err != nil {
+			warn(f.Filename, "is missing or unreadable on the server", err)
 			continue
 		}
 		entry, err := zw.Create("media/" + name)
-		if err != nil {
-			slog.Warn("export: failed to create zip entry; skipping",
-				slog.String("filename", f.Filename),
-				slog.Any("error", err),
-			)
-			continue
+		if err == nil {
+			_, err = io.Copy(entry, src)
 		}
-		src, err := f.Open()
-		if err != nil {
-			// Don't abort the whole bundle for one missing file —
-			// the JSON manifest still records its metadata, and the
-			// operator can investigate from logs.
-			slog.Warn("export: failed to open media file; skipping",
-				slog.String("filename", f.Filename),
-				slog.Any("error", err),
-			)
-			continue
-		}
-		_, copyErr := io.Copy(entry, src)
 		_ = src.Close()
-		if copyErr != nil {
-			slog.Warn("export: failed to copy media bytes; bundle entry truncated",
-				slog.String("filename", f.Filename),
-				slog.Any("error", copyErr),
-			)
-			continue
+		if err != nil {
+			warn(f.Filename, "could not be copied whole", err)
 		}
+	}
+
+	if len(export.Warnings) > 0 {
+		if jsonData, err = json.MarshalIndent(export, "", "  "); err != nil {
+			slog.Warn("export: marshal with warnings", slog.Any("error", err))
+			return nil
+		}
+	}
+	jsonEntry, err := zw.Create("campaign.json")
+	if err == nil {
+		_, err = jsonEntry.Write(jsonData)
+	}
+	if err != nil {
+		slog.Warn("export: failed to write campaign.json into zip; bundle will be truncated",
+			slog.String("campaign", cc.Campaign.ID),
+			slog.Any("error", err),
+		)
 	}
 	return nil
 }
@@ -296,7 +295,7 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 	// A partial import must say so. Redirecting to the shiny new campaign
 	// when rows were dropped is how a restore quietly lies; only a clean
 	// import earns the straight-through redirect.
-	if report.HasFailures() {
+	if report.HasFailures() || len(report.Warnings()) > 0 {
 		if middleware.IsHTMX(c) {
 			return middleware.Render(c, http.StatusOK,
 				ImportResultPanel(campaign.ID, campaign.Name, report))

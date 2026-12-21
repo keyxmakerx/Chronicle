@@ -47,6 +47,10 @@ type CampaignExport struct {
 	Quests     []ExportQuest   `json:"quests,omitempty"`
 	Recipes    []ExportRecipe  `json:"recipes,omitempty"`
 
+	// Warnings say what this copy could not include, such as a picture file
+	// missing on the server. An import shows them.
+	Warnings []string `json:"warnings,omitempty"`
+
 	// ExportedAt records when this export was generated.
 	ExportedAt time.Time `json:"exported_at"`
 }
