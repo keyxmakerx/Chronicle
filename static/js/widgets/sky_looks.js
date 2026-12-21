@@ -222,13 +222,13 @@
     'waterspout':{n:'Waterspout', mix:{storm:1}, best:16, base:{cloud:1, dark:.55, fog:.2, rain:.7, wind:1}, sky:['#3f5a66', .35, .86], funnel:{c:'#5d7f8c', k:.9, w:.5},
       parts:[{p:'grain', n:50, s:[.8, 1.5], c:'#cfe3ea', c2:'#ffffff', v:[120, -10], wob:5, e:.1, a:.6, mode:'blow'},
         {p:'debris', n:30, s:[.8, 1.8], c:'#cfe3ea', c2:'#eef7fa', v:[60, -8], e:.1, a:.8, mode:'vortex'}]},
-    'dust-wall':{n:'Wall of dust', best:16.5, base:{cloud:.75, dark:.45, fog:.8, wind:1}, sky:['#8a5a2c', .7, .78], sun:{tint:'#ff8a3a', dim:.5},
+    'dust-wall':{n:'Wall of dust', best:16.5, base:{cloud:.75, dark:.45, fog:.4, wind:1}, sky:['#8a5a2c', .7, .78], sun:{tint:'#ff8a3a', dim:.5},
       air:[{t:'sand', c:'#a56a35', k:1.1, sx:.12, v:[-.15, 1.1], d:2}, {t:'plume', c:'#70441f', k:.6, sx:.03, sy:.01, v:[-.1, .9], d:0}],
       parts:[{p:'grain', n:150, s:[.8, 1.8], c:'#7a4d22', c2:'#b88348', v:[170, 10], wob:4, e:0, a:.8, mode:'blow'}]},
     /* Fire and smoke */
-    'firestorm':{n:'Firestorm', best:20.5, base:{cloud:.8, dark:.6, fog:.4, wind:1}, sky:['#7a2410', .6, .8], sun:{tint:'#ff5a2a', dim:.55},
+    'firestorm':{n:'Firestorm', best:20.5, base:{cloud:.8, dark:.6, fog:.3, wind:1}, sky:['#4a1a0c', .6, .6], sun:{tint:'#ff5a2a', dim:.55},
       air:[{t:'plume', c:'#3a2a24', k:.9, sx:.06, sy:.04, v:[-.1, 1.05], d:0}, {t:'blob', c:'#ff6a22', k:.45, sx:.03, sy:0, v:[-.15, .3], d:1, e:.8}],
-      parts:[{p:'ember', n:120, s:[1.2, 2.6], c:'#ff5a14', c2:'#ffd27a', v:[120, -26], wob:10, fl:1, e:1, a:1, mode:'blow'}]},
+      parts:[{p:'ember', n:110, s:[.7, 1.7], c:'#ff5a14', c2:'#ffd27a', v:[120, -26], wob:10, fl:1, e:1, a:1, mode:'blow'}]},
     'horizon-fire':{n:'Fire on the horizon', best:21.5, base:{cloud:.4, dark:.2, fog:.15, wind:.3}, sky:['#6a2010', .46, .9], shapes:[{s:'hglow', c:'#ff4a1a', k:.95}],
       air:[{t:'plume', c:'#33261f', k:.45, sx:.02, sy:.03, v:[0, 1], d:0}],
       parts:[{p:'ember', n:24, s:[1.1, 2.2], c:'#ff6a1a', c2:'#ffb347', v:[8, -16], wob:8, fl:1, e:1, a:.9, mode:'rise'}]},
@@ -455,7 +455,7 @@
       acc.forEach(function(a){ add(R, a, .8, m, tint, null, false); });
       /* Rolling fog is thinner overall and lies in banks along the valley that roll by; plain fog is one even veil. */
       if (like === 'rolling-fog' && !look.effect){ R.drift = 3.2; R.fog *= .7; R.air.push({t:'blob', c:'#dde2e6', k:.9, sx:.03, sy:0, v:[-.1, .3], d:1}); }
-      if (like === 'dust-devil') R.funnel = {c:'#c9a878', k:.55, w:.32};
+      if (like === 'dust-devil' && !look.effect){ R.funnel = {c:'#c9a878', k:.9, w:.32}; R.fog *= .3; if (R.sky) R.sky[1] *= .3; }
       spec._R = R; spec._Rkey = JSON.stringify(spec.look || null) + spec.like;
       return R;
     };

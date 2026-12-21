@@ -67,7 +67,7 @@ void main(){
       c = b;
     } else if (k == 13){
       float lava = smoothstep(.12, .45, t.r - t.g) * smoothstep(.1, .35, t.r - t.b);
-      c = p * (uSkyAmb * 1.15 + uSunL * .7 + uMoonL * 1.6 + vec3(.002, .0025, .0035) * uSunDir.w) * 1.5 + p * uFireC * uFire.z * 2.2 * exp(-h * 3.0);
+      c = p * (uSkyAmb * 1.15 + uSunL * .7 + uMoonL * 1.6 + vec3(.002, .0025, .0035) * uSunDir.w) * 1.5 + p * uFireC * uFire.z * (.7 + 5.0 * pow(sat(h), 3.0));
       c = mix(c, hazeAt(vP.x), vK.w) + vec3(2.6, .55, .07) * lava * (.65 + .35 * sin(uT * 1.3 + vP.y * .3)) * (.35 + .65 * uSunDir.w + .3 * uWx.y);
     } else if (k == 9){
       c = mix(p * c * .8, hazeAt(vP.x) * .9, vK.w);

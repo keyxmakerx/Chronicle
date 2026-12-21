@@ -22,11 +22,11 @@ b6f7f2e14c95  static/js/widgets/shop_room_parts_places.js  shop
 070b648dc9c1  static/js/widgets/sky_2d.js  sky
 f1ede54803cc  static/js/widgets/sky_events.js  sky
 1d034e4fcca4  static/js/widgets/sky_gl.js  sky
-dc00260c64ce  static/js/widgets/sky_looks.js  sky
+b442968a9f6f  static/js/widgets/sky_looks.js  sky
 2a530ca4278a  static/js/widgets/sky_moon.js  sky
 2fcd055560a6  static/js/widgets/sky_pane.js  sky
-a7053799d876  static/js/widgets/sky_real.js  sky
-7f19c0bb5d3a  static/js/widgets/sky_shaders.js  sky
+47b911513009  static/js/widgets/sky_real.js  sky
+69d867f76379  static/js/widgets/sky_shaders.js  sky
 e906b18ebcb2  static/js/widgets/sky_world.js  sky
 a676d711de88  internal/plugins/crafting/static/js/crafting_lib.js  crafting
 46ebdacdcb22  internal/plugins/crafting/static/js/crafting_tray.js  crafting

@@ -201,7 +201,7 @@
   /* ── Pictures. Each is asked for the first time a sky needs it; the painter says how large it must be. grey: one channel
      is enough. wrap: r repeats across, m repeats mirrored, c is one picture. V names this set of pictures, so a browser may
      keep them for good (test/js/sky_land.test.mjs says when it is out of date). ── */
-  var V = '59d9eb8d81', BASE = (function () {
+  var V = 'a9c62031fb', BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
     return s ? s.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
@@ -283,7 +283,7 @@
   /* ── The layers. A layer is {p: program, t: picture, q: rectangle in CSS px, u: its uniforms}; sprites carry s, sixteen
      numbers each (sprite.vert). ── */
   /* Each sheet's cells, across and down, and its first and how many for each thing on it. */
-  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [3, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], sigils: [4, 3] };
+  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], sigils: [4, 3] };
   var BITS = { leaf: [0, 4], petal: [4, 4], feather: [8, 4], wing: [12, 4], shard: [16, 4], ash: [20, 4], debris: [20, 4], lantern: [24, 2], fluff: [28, 2], locust: [30, 2] };
   var h = function (i, k) { return FX.hash(i, k); };
   function lit(c, role, st) { return window.SkyLooks.lit(c, role, st.sl); }
@@ -306,7 +306,7 @@
       return push(list, { p: 'plate', t: name, ramp: 1, q: w ? [Math.max(0, w[0] - w[1] * 2.2), y0, Math.min(W, w[0] + w[1] * 2.2), y1] : [0, y0, W, y1], u: {
         uPl: [laps * (o.wide ? 1 / o.wide : 1), mod((o.sd || 0) + seed * .37 + t * (o.speed != null ? o.speed : .0002 + .0005 * wind), 1), bot - top, top],
         uPm: [o.key ? o.key[0] : .03, o.key ? o.key[1] : .4, clamp(o.k, 0, 1.5), o.mode || 0], uPt: [c[0], c[1], c[2], o.tint || 0], uPt2: c2,
-        uPg: [o.own || 0, o.add || 0, o.haze != null ? o.haze : .55, o.sun != null ? o.sun : 1], uPw: [w ? w[0] : 0, w ? w[1] : 0, o.soft ? o.soft[0] : .001, o.soft ? o.soft[1] : .001],
+        uPg: [o.own || 0, o.add || 0, o.haze != null ? o.haze : .55, o.sun != null ? o.sun : 1], uPw: [w ? w[0] : 0, w ? w[1] : 0, o.soft ? o.soft[0] : .001, o.soft ? o.soft[1] : .001], uBl: o.blur || 0,
         uNl: st.P.clit, uNs: st.P.cshade } });
     }
     /* Sprites, gathered by picture so each sheet is one draw. */
@@ -339,7 +339,7 @@
     });
     function fire(x, y, k, spread, c) { if (k > U.uFire[2]) { U.uFire = [x, y, k, spread]; U.uFireC = mul(c, 1 / Math.max(.05, Math.max.apply(null, c))); } }
     FLAME.forEach(function (F) {
-      if (F.fx === 'firestorm') fire(W * .5, hor, 1.1 * F.k * (.45 + .55 * dark), Math.max(W * .5, H * 2), F.c);
+      if (F.fx === 'firestorm') { U.fireLand = .5; fire(W * .5, hor, .9 * F.k * (.45 + .55 * dark), Math.max(W * .5, H * 2), PAL.mixLin(F.c, F.c2, .3)); }
       else if (F.fx === 'witchfire') fire(W * .5, hor + H * .06, .22 * F.k * (.3 + .7 * dark), Math.max(W * .5, H * 2), F.c);
       else fire(W * .34, hor, 1.2 * F.k * (.35 + .65 * dark), H * 1.5, F.c);
     });
@@ -462,7 +462,7 @@
       } else if (it.shape === 'eruption') {
         /* A mountain beyond the far range, its foot hidden by it: lava on its flank, the column lit from the crater. */
         var mh = H * .4 * s * .85, mw = mh * 2.36, cx = it.x, bot = it.y + H * .1, cy = bot - mh * .86, wl = .3 + wx.wind;
-        fire(cx, cy, 1.5 * it.k * (.35 + .65 * dark), H * .55, [1, .34, .08]);
+        U.fireLand = .12; fire(cx, cy, 1.5 * it.k * (.35 + .65 * dark), H * .55, [1, .34, .08]);
         for (var j = 13; j >= 0; j--) {
           var life = mod(j / 14 + t * .016, 1), uu = Math.pow(life, .8), px = cx + Math.pow(uu, 1.4) * H * .75 * wl + Math.sin(uu * 7 + j) * H * .025, py = cy - uu * H * .8, rr = H * (.055 + .3 * uu);
           far.add('fx_smoke', px, py, rr, rr, j * 1.3 + t * .03 * (j % 2 ? 1 : -1), 7, 0, 0, cell('fx_smoke', j % 4, j % 3 === 0), [.34, .31, .3], it.k * smooth01(0, .06, life) * (1 - smooth01(.6, 1, life)) * .95);
@@ -492,7 +492,7 @@
     if (openSky > 0) cov = Math.min(cov, cov + (.3 - cov) * openSky);
     var bc = blood > 0 ? { c: [.32, .012, .02], tint: .85 * blood } : {};
     /* Thick fog and blown sand hide the cloud above them. */
-    var hid = Math.max(.8 * smooth01(.45, 1, wx.fog), lk.air.reduce(function (v, a) { return a.t === 'sand' ? Math.max(v, .85 * clamp(a.k, 0, 1) * smooth01(.5, .9, wx.wind)) : v; }, 0), .55 * lk.sun['void']);
+    var hid = Math.min(1, Math.max(.8 * smooth01(.45, 1, wx.fog), lk.air.reduce(function (v, a) { return a.t === 'sand' ? Math.max(v, 1.25 * clamp(a.k, 0, 1) * smooth01(.5, .9, wx.wind)) : v; }, 0), .55 * lk.sun['void']));
     function cloud(name, k, o) { k *= 1 - hid; plate(out, name, Object.assign({ k: k }, bc, o)); }
     var tones = smooth01(0, 1, cov);
     cloud('sky_nlc', m('nlc') * .45 * dark * (1 - wx.cloud * .7) * (1 - wx.fog * .5), { key: [.12, 1], band: [yOf(.92), yOf(.02)], c: [.2, .5, .95], c2: [.5, .8, 1], tint: 1, own: .3, add: .9, haze: 0, sun: 0, mode: 1, soft: [.4, .1], speed: .0002 });
@@ -519,18 +519,34 @@
       else if (a.t === 'gust') plate(list, 'sky_cirrus', { k: a.k * .55, key: [.03, .6], band: [yOf(v1), yOf(v0)], c: c, tint: .4, speed: sp * 1.6, soft: [.2, .2], sd: sd });
       else if (a.t === 'sand') {
         /* A light wind only lifts a little of it, low down. */
-        var gale = smooth01(.4, .9, wx.wind); v1 = v0 + (v1 - v0) * (.35 + .65 * gale); a = Object.assign({}, a, { k: a.k * (.3 + .7 * gale) * (lk.funnel ? .35 : 1) });
-        plate(list, 'sky_dust', { k: a.k, key: [.02, .55], band: [yOf(v1), H * 1.03], c: c, tint: .8, haze: .25, speed: sp, soft: [.35, .02], mode: 1, sd: sd });
-        plate(between, 'sky_dust', { k: a.k * .8, key: [.0, .5], band: [yOf(v1 * .8), H], c: mul(c, .9), tint: .8, haze: .4, speed: sp * .6, soft: [.4, .02], mode: 1, sd: sd + .5, wide: .7 });
+        var gale = smooth01(.4, .9, wx.wind); v1 = v0 + (v1 - v0) * (.35 + .65 * gale); a = Object.assign({}, a, { k: a.k * (.3 + .7 * gale) * (lk.funnel ? .25 : 1) });
+        if (a.fx === 'dust-wall') {
+          /* One deep front beyond the near range: a blurred shoulder far back, dust hanging before it, then the front itself,
+             solid under its crest so nothing shines through its hollows. */
+          var wall = { k: Math.min(1, a.k * 1.2), key: [.27, .46], c: mul(c, .7), c2: mul(c, 1.5), tint: .92, haze: .1, sun: .12, speed: .0009, soft: [.02, .02], sd: sd };
+          var shoulder = plate(between, 'sky_dust', Object.assign({}, wall, { k: wall.k * .75, key: [.05, .62], band: [yOf(v1 + .2), hor], c2: mul(c, 1.1), haze: .3, speed: .0005, sd: sd + .43, wide: .75, blur: 3.6 }));
+          plate(between, 'sky_sand', { k: a.k * .6, key: [.0, .9], band: [yOf(v1), hor + H * .1], c: c, tint: .9, haze: .3, sun: .1, speed: sp * .4, soft: [.6, .02], mode: 1, sd: sd + .2, wide: .8, blur: 2.5 });
+          var face = plate(between, 'sky_dust', Object.assign({}, wall, { key: [.12, .5], band: [yOf(v1 - .06), hor + H * .2], wide: .9, blur: 1.5 }));
+          [shoulder, face].forEach(function (o) { if (o) o.solo = 1; });
+          plate(front, 'sky_sand', { k: a.k * .5, key: [.05, .8], band: [hor - H * .1, H * 1.05], c: mul(c, 1.1), tint: .85, haze: .2, speed: sp * .8, soft: [.5, .02], mode: 1, sd: sd });
+        } else {
+          plate(behind, 'sky_sand', { k: a.k * .8, key: [.02, .6], band: [yOf(v1), H], c: c, tint: .85, haze: .3, speed: sp * .35, soft: [.45, .02], mode: 1, sd: sd + .3, wide: .7 });
+          plate(between, 'sky_sand', { k: a.k * .85, key: [.02, .6], band: [yOf(v1 * .55), H], c: c, tint: .85, haze: .3, speed: sp * .65, soft: [.4, .02], mode: 1, sd: sd + .6, wide: .85 });
+          plate(list, 'sky_sand', { k: a.k * .75, key: [.12, .8], band: [yOf(v1 * .35), H * 1.06], c: mul(c, 1.08), tint: .85, haze: .2, speed: sp * 1.1, soft: [.45, .02], mode: 1, sd: sd, wide: 1.3 });
+        }
       } else if (a.t === 'void') { U.bake.uVoid = [c[0] * .7, c[1] * .7, c[2] * .7, clamp(a.k * 1.15, 0, .9)]; plate(list, 'sky_ink', { k: a.k * .9, key: [.03, .5], c: mul(c, .5), tint: .85, haze: .2, sun: .15, mode: 1, speed: .0007, sd: sd }); }
+      else if (a.t === 'plume' && a.fx === 'firestorm') return;
       else if (a.t === 'plume') plate(list, 'sky_storm', { k: a.k * .8, key: [.75, .12], c: c, tint: .75, haze: .3, sun: .7, band: [0, hor], soft: [.001, .15], speed: sp * .8, sd: sd });
       else if (a.t === 'pouch') return;
-      else if (a.fx === 'firestorm') plate(list, 'sky_dust', { k: a.k * 1.1, key: [.04, .6], band: [yOf(v1 + .22), Math.min(H, yOf(v0))], c: c, c2: c2, tint: 1, own: .8 * e, add: .7, haze: 0, sun: .2, soft: [.1, .2], mode: 1, speed: sp, sd: sd });
+      else if (a.fx === 'firestorm') {
+        /* Smoke rolls up off the fire, lit from under and black at its crest. */
+        plate(behind, 'sky_dust', { k: Math.min(1, a.k * 2) * .92, key: [.27, .46], band: [yOf(.78), hor + H * .08], c: [c[0] * .5, c[0] * .17, c[0] * .04], c2: [.012, .008, .007], tint: .96, haze: 0, sun: .05, soft: [.02, .02], mode: 1, speed: .0009, sd: sd, wide: .8 });
+      }
       else if (e >= .4) plate(list, 'sky_aether', { k: a.k * 1.1, key: [.04, .6], band: [yOf(v1), Math.min(H, yOf(v0))], c: c, c2: c2, tint: 1, own: .8 * e, add: .7, haze: 0, sun: .2, soft: [.35, .2], mode: 1, speed: sp, sd: sd });
       else plate(list, 'sky_fog', { k: a.k, key: [.03, .6], band: [yOf(v1 + .06), a.d ? H * 1.03 : yOf(v0)], c: c, tint: .7, haze: .3, sun: .5, soft: [.45, .02], mode: 1, speed: .0002 + sp, sd: sd });
     });
-    /* A bank between the ranges also spills, thinner, before the near one, so its foot is never a line. */
-    between.slice().forEach(function (o) { var u = Object.assign({}, o.u); u.uPm = u.uPm.slice(); u.uPm[2] *= .4; u.uPl = u.uPl.slice(); u.uPl[1] = mod(u.uPl[1] + .43, 1); front.push(Object.assign({}, o, { u: u })); });
+    /* A bank between the ranges also spills, thinner, before the near one, so its foot is never a line; a dust front has its own. */
+    between.slice().forEach(function (o) { if (o.solo) return; var u = Object.assign({}, o.u); u.uPm = u.uPm.slice(); u.uPm[2] *= .4; u.uPl = u.uPl.slice(); u.uPl[1] = mod(u.uPl[1] + .43, 1); front.push(Object.assign({}, o, { u: u })); });
     behind.forEach(function (o) { out.push(o); });
     if (hole) out.push(hole);
     lights.into(out); rings.forEach(function (o) { out.push(o); });
@@ -554,10 +570,14 @@
     /* A funnel stands on the land between the ranges. */
     var fu = lk.funnel; st.funnelAt = null;
     if (fu && fu.k > .01) {
-      var fx = W * (.62 + .06 * Math.sin(t / 23) + (st.funnelOff || 0)), fy = H * .88, ft = H * (fu.w < .4 ? .3 : -.02), fh = (fy - ft) / 2, spout = share(st, 'waterspout') > .5;
-      var lc = lit(fu.c, 'shade', st), ll = [0, 1, 2].map(function (j) { return (lc[j] / Math.max(lum(lc), 1e-3) * .55 + .45) * (lum(U.uSkyAmb) * .75 + lum(U.uMoonL) + .003); });
-      mid.add('fx_funnel', fx, ft + fh, fh * .4667 * (fu.w < .4 ? .8 : 1.5), fh, 0, 8, 0, 0, cell('fx_funnel', spout ? 2 : fu.w > .8 ? 1 : 0), ll, clamp(fu.k, 0, 1));
-      for (var fj = 0; fj < 7; fj++) { var fa = t * (1.1 + .2 * fj) + fj * 2.1, fr = H * (.05 + .035 * h(fj, 61)) * (.5 + fu.w * .7); mid.add('fx_smoke', fx + Math.cos(fa) * fr * 1.3, fy - fr * .4 - H * .02 * h(fj, 62), fr, fr * .7, fa * .4, 7, 0, 0, cell('fx_smoke', fj % 4), mul(lc, 1 / Math.max(lum(lc), 1e-3) * .4), .6 * clamp(fu.k, 0, 1)); }
+      /* A dust devil walks the open ground before the trees, clear of the sun that would wash it out. */
+      var devil = fu.w < .4, fx = W * (.62 + .06 * Math.sin(t / 23)), sx = st.sp.x;
+      if (devil) fx = sx > W / 2 ? Math.min(fx, sx - H * .75) : Math.max(fx, sx + H * .75);
+      fx += W * (st.funnelOff || 0);
+      var fy = H * (devil ? .95 : .88), ft = H * (devil ? .1 : -.02), fh = (fy - ft) / 2, spout = share(st, 'waterspout') > .5;
+      var lc = lit(fu.c, 'shade', st), ll = [0, 1, 2].map(function (j) { return (lc[j] / Math.max(lum(lc), 1e-3) * .55 + .45) * (lum(U.uSkyAmb) * .75 + lum(U.uMoonL) + .003) * (devil ? 2.3 : 1); });
+      (devil ? near : mid).add('fx_funnel', fx, ft + fh, fh * .4667 * (devil ? 1.25 : 1.5), fh, 0, 8, 0, 0, cell('fx_funnel', devil ? 3 : spout ? 2 : fu.w > .8 ? 1 : 0), ll, clamp(fu.k, 0, 1));
+      if (!devil) for (var fj = 0; fj < 7; fj++) { var fa = t * (1.1 + .2 * fj) + fj * 2.1, fr = H * (.05 + .035 * h(fj, 61)) * (.5 + fu.w * .7); mid.add('fx_smoke', fx + Math.cos(fa) * fr * 1.3, fy - fr * .4 - H * .02 * h(fj, 62), fr, fr * .7, fa * .4, 7, 0, 0, cell('fx_smoke', fj % 4), mul(lc, 1 / Math.max(lum(lc), 1e-3) * .4), .6 * clamp(fu.k, 0, 1)); }
       st.funnelAt = { x: fx, gy: fy };
     }
 
@@ -576,13 +596,18 @@
       if (i === last) { mid.into(out); between.forEach(function (o) { out.push(o); }); haze(1); }
       var q = layOf(l, i, W, rh, seed);
       out.push({ p: 'land', t: 'land_' + CUR.land, must: 1, q: [0, l.y[0] * H, W, H], u: { uLx: [q.k, q.off, l.v[0], l.v[1]], uLy: [l.y[0] * H, l.y[1] * H, l.km, l.gain],
-        uLk: [snow * (i === 2 && l.km < .2 ? .7 : 1), l.water ? 1 : 0, shimmer, i === last ? .55 : .15], uLw: [(l.water || .82) * H, clamp(fogK * .75 * (i === last ? .35 : .8), 0, .9), wet, CUR.land === 'city' && i === 1 ? night * 2.2 : 0], uStain: blood > 0 ? [1.6, .12, .1, .8 * blood] : [0, 0, 0, 0] } });
+        uLk: [snow * (i === 2 && l.km < .2 ? .7 : 1), l.water ? 1 : 0, shimmer, i === last ? .55 : .15], uLw: [(l.water || .82) * H, clamp(fogK * .75 * (i === last ? .35 : .8), 0, .9), wet, CUR.land === 'city' && i === 1 ? night * 2.2 : 0], uFar: U.fireLand || 1, uStain: blood > 0 ? [1.6, .12, .1, .8 * blood] : [0, 0, 0, 0] } });
       if (i === 0) {
         /* Flames run along the land's edge, the ground before them dark against their light. Witchfire is thinner and keeps
            its colour to the core. */
         FLAME.forEach(function (F, n) {
           var line = F.fx === 'horizon-fire', cold = F.fx === 'witchfire', top = line ? .2 : F.fx === 'firestorm' ? .5 : .32;
-          plate(out, 'sky_flames', { k: F.k * (line ? 1 : 1.1), key: cold ? [.04, .95] : [.05, .5], band: [yOf(top), H * (line ? .93 : .97)], c: mul(F.c, cold ? .7 : 1.1), c2: cold ? [0, 1, 2].map(function (j) { return F.c[j] * .75 + F.c2[j] * .1; }) : mul(F.c2, .9), tint: 1, own: cold ? 1 : 2.2, add: .85, haze: 0, sun: 0, win: line ? [W * .34, H * 1.7] : null, soft: [.3, .12], mode: 1, speed: .0012, sd: n * .3 });
+          if (F.fx === 'firestorm') {
+            /* Two lines of it, the far one small and dense, both on the ground they burn. */
+            var core = F.c2.map(function (v) { return v * v / Math.max(F.c2[0], F.c2[1], F.c2[2], .05); }), deep = PAL.mixLin(F.c, core, .35);
+            plate(out, 'sky_flames', { k: F.k, key: [.03, .75], band: [hor - H * .13, hor + H * .05], c: deep, c2: mul(deep, .8), tint: 1, own: 1.6, add: .9, haze: 0, sun: 0, soft: [.2, .1], mode: 1, speed: .0009, sd: .37, wide: .38 });
+            plate(out, 'sky_flames', { k: F.k * 1.1, key: [.03, .8], band: [hor - H * .17, hor + H * .16], c: PAL.mixLin(deep, core, .6), c2: deep, tint: 1, own: 1.7, add: .9, haze: 0, sun: 0, soft: [.2, .1], mode: 1, speed: .0014, sd: .1, wide: .62 });
+          } else plate(out, 'sky_flames', { k: F.k * (line ? 1 : 1.1), key: cold ? [.04, .95] : [.05, .5], band: [yOf(top), H * (line ? .93 : .97)], c: mul(F.c, cold ? .7 : 1.1), c2: cold ? [0, 1, 2].map(function (j) { return F.c[j] * .75 + F.c2[j] * .1; }) : mul(F.c2, .9), tint: 1, own: cold ? 1 : 2.2, add: .85, haze: 0, sun: 0, win: line ? [W * .34, H * 1.7] : null, soft: [.3, .12], mode: 1, speed: .0012, sd: n * .3 });
         });
         if (fogK > .12) plate(out, 'sky_fog', { k: smooth01(.1, .7, fogK) * .8, key: [.02, .6], band: [H * .62, H], c: fogC(), tint: .75, haze: .5, sun: .4, soft: [.5, .02], mode: 1, speed: .0002 * lk.drift + .0002 * wx.wind, sd: .2 });
       }

@@ -8,7 +8,8 @@ uniform vec3 uPt2;   /* its colour at the top of the band (curtains) */
 uniform vec4 uPg;    /* its own light, adds rather than covers, how much haze, how much sun */
 uniform vec4 uPw;    /* window: centre and half width (CSS px, 0 for none), soft top, soft bottom (shares of the band) */
 uniform vec3 uNl, uNs;  /* a cloud's lit and shaded colours by night */
-float pic(vec2 q){ return texture(uTex, q).r; }
+uniform float uBl;   /* out of focus: far dust has no crisp edge */
+float pic(vec2 q){ return texture(uTex, q, uBl).r; }
 /* So a wide sky passes its lap without showing one shape twice, broad stretches come from elsewhere in it. */
 float dens(vec2 q){
   float g = pic(q);
@@ -57,6 +58,7 @@ void main(){
     vec2 f = (vP - uFlash.xy) / uP.y;
     c += vec3(.72, .78, 1.0) * uFlash.z * (exp(-dot(f, f) * 2.2) * .9 + exp(-dot(f, f) * .16) * .16) * g;
   }
-  if (uFire.z > 0.0){ vec2 f = (vP - uFire.xy) / uFire.w; c += uFireC * uFire.z * exp(-dot(f, f)) * (.25 + g) * .5; }
+  /* A long fire still lights only what is low over it. */
+  if (uFire.z > 0.0){ vec2 f = (vP - uFire.xy) / vec2(uFire.w, min(uFire.w, uP.y * .55)); c += uFireC * uFire.z * exp(-dot(f, f)) * (.25 + g) * .5; }
   o = vec4(max(c, 0.0) * a, a * (1.0 - uPg.y));
 }

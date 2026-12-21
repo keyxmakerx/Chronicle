@@ -4,6 +4,7 @@ uniform vec4 uLx;    /* laps per CSS px, offset, picture's rows from and to */
 uniform vec4 uLy;    /* top and bottom (CSS px), distance (km), how bright the ground is */
 uniform vec4 uLk;    /* snow lying, water in this picture, heat shimmer, dimmed below */
 uniform vec4 uLw;    /* waterline (CSS px), mist at its foot, wetness, town lights */
+uniform float uFar;  /* how much of a fire's light reaches this side: little when it burns behind */
 uniform vec4 uStain; /* a colour over the land */
 void main(){
   float x = vP.x, y = vP.y, H = uP.y;
@@ -28,7 +29,7 @@ void main(){
   vec3 L = uSkyAmb * 1.15 + uSunL * .62 * facing + uMoonL * 1.7 + vec3(.0022, .0028, .004) * uSunDir.w;
   vec3 c = ph * L * uLy.w * (1.0 - uLk.w * smoothstep(.2, 1.0, h));
   c *= 1.0 - .3 * uLw.z;
-  if (uFire.z > 0.0){ vec2 f = (vP - uFire.xy) / uFire.w; c += (ph + .02) * uFireC * uFire.z * exp(-dot(f, f)) * 2.5; }
+  if (uFire.z > 0.0){ vec2 f = (vP - uFire.xy) / uFire.w; c += (ph + .02) * uFireC * uFire.z * exp(-dot(f, f)) * 2.5 * uFar; }
   if (uFlash.z > 0.0) c += ph * vec3(.75, .8, 1.0) * uFlash.z * (.5 + 1.6 * exp(-pow((x - uFlash.x) / (H * 1.4), 2.0)));
   if (wat > 0.0){
     /* Water mirrors the sky at the height a ripple tips it to, darker close by, with the light's path on it. */
@@ -54,6 +55,8 @@ void main(){
   /* The air between: blue-white by day, thicker in fog, pooling low. */
   float fog = uWx.z, haze = 1.0 - exp(-uLy.z * (.017 + .3 * fog * fog)), low = smoothstep(.15, 1.0, h);
   haze = max(haze, uLw.y * low * (.55 + .9 * (n2(vec2(x / H * .22 + uT * .004, y / H * .6)))));
-  c = mix(c, hazeAt(x), sat(haze) * (1.0 - wat * .5));
+  /* After dark the glow along the horizon lies behind the hills: their air is no brighter than the sky just over them. */
+  vec3 air = hazeAt(x); air = mix(air, min(air, skyAt(vec2(x, uLy.x + (uP.z - uLy.x) * .15))), sat(uSunDir.w * 2.0));
+  c = mix(c, air, sat(haze) * (1.0 - wat * .5));
   o = vec4(c * a, a);
 }
