@@ -147,6 +147,10 @@ func TestNotYetPlayed(t *testing.T) {
 			t.Errorf("%s: %v, want %v", date, got, want)
 		}
 	}
+	chicago := &Session{ScheduledDate: strp("2027-01-02"), ScheduledTZ: strp("America/Chicago")}
+	if !notYetPlayed(chicago, at) || notYetPlayed(chicago, at.Add(24*time.Hour)) {
+		t.Error("a night with a zone is judged on that zone's day")
+	}
 	if notYetPlayed(&Session{}, at) {
 		t.Error("a night with no date is never held back")
 	}
@@ -160,11 +164,11 @@ func TestMarkComplete_JudgesTheSavedDate(t *testing.T) {
 		return n, nil
 	}}
 	svc := serviceOn(repo, "2026-12-20")
-	if _, err := svc.UpdateSession(context.Background(), "s1", UpdateSessionInput{
+	if _, _, err := svc.MoveSession(context.Background(), "s1", UpdateSessionInput{
 		Status: patch.Of(StatusCompleted), ScheduledDate: patch.Of("2026-12-20")}); err != nil {
 		t.Errorf("a night moved to today can be completed: %v", err)
 	}
-	if _, err := svc.UpdateSession(context.Background(), "s1", UpdateSessionInput{
+	if _, _, err := svc.MoveSession(context.Background(), "s1", UpdateSessionInput{
 		Status: patch.Of(StatusCompleted)}); apperror.SafeCode(err) != http.StatusConflict {
 		t.Errorf("a coming night can't be completed, got %v", err)
 	}
@@ -178,5 +182,26 @@ func TestAICreate_RefusesAPlayedNightStillAhead(t *testing.T) {
 		aiNightInput{Name: strp("Night"), Date: &ahead, Status: strp(StatusCompleted)})
 	if apperror.SafeCode(err) != http.StatusConflict || made {
 		t.Errorf("err = %v, made = %v; want a refusal and no night", err, made)
+	}
+}
+
+// A backup can hold a night marked played ahead of its day; restoring puts it
+// back as it was.
+func TestUpdateSession_RestoreKeepsAPlayedNightAhead(t *testing.T) {
+	var written *Session
+	repo := &mockSessionRepo{
+		findByIDFn: func(context.Context, string) (*Session, error) {
+			n := biweeklyNight()
+			n.IsRecurring = false
+			return n, nil
+		},
+		updateFn: func(_ context.Context, s *Session) error { written = s; return nil },
+	}
+	if _, err := serviceOn(repo, "2026-12-20").UpdateSession(context.Background(), "s1", UpdateSessionInput{
+		Status: patch.Of(StatusCompleted), Summary: patch.Of("Session 0")}); err != nil {
+		t.Fatal(err)
+	}
+	if written == nil || written.Status != StatusCompleted || derefStr(written.Summary) != "Session 0" {
+		t.Errorf("written = %+v, want it played with its summary", written)
 	}
 }

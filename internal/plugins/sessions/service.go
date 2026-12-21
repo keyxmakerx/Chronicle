@@ -654,10 +654,6 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 	}
 	s.stampWorldDateCalendar(ctx, session)
 
-	if wasPlanned && session.Status == StatusCompleted && notYetPlayed(session, s.now()) {
-		return nil, apperror.NewConflict(nightStillAheadMessage)
-	}
-
 	if err := s.repo.Update(ctx, session); err != nil {
 		return nil, err
 	}
@@ -684,9 +680,6 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 
 	return nil, nil
 }
-
-// nightStillAheadMessage answers an attempt to mark a coming night played.
-const nightStillAheadMessage = "this game night hasn't happened yet, so it can't be marked complete"
 
 // DeleteSession soft-deletes a session (see game_night_service.go for the
 // full move/delete/restore + needs-recheck logic this now shares).
