@@ -328,6 +328,12 @@ func (l *ShopRoomLayout) validate() error {
 		}
 	}
 
+	if b := l.Bays; b != nil {
+		if err := b.validate(); err != nil {
+			return err
+		}
+	}
+
 	if r := l.Rolls; r != nil {
 		if err := r.validate(); err != nil {
 			return err

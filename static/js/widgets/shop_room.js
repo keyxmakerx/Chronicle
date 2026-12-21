@@ -1122,6 +1122,8 @@
     };
     // Only a theme the owner made is saved; without one the shop type's starter is drawn.
     if (S.counter) L.counter = counterTheme(S.counter);
+    // Bays are saved only once the owner arranged them; without any the usual ones are laid out.
+    if (S.bays) L.bays = longBays(S.bays);
     // Rolls are saved only once the owner switched one on.
     if (S.rolls && (S.rolls.haggle || S.rolls.look)) L.rolls = normRolls(S.rolls);
     return L;
@@ -1131,6 +1133,8 @@
     var C = window.ShopRoomCounter;
     return JSON.parse(JSON.stringify(C && C.normalise ? C.normalise(t) : t));
   }
+  // A viewer without the long room keeps the saved bays as they came, so saving there loses nothing.
+  function longBays(b) { var L = window.ShopRoomLong; return JSON.parse(JSON.stringify(L && window.ShopRoomCounter ? L.normalise(b) : b)); }
   // Only moments with lines are saved; an empty one falls back to the manner.
   function keptMoments(m) {
     var out = {}; Object.keys(m || {}).forEach(function (k) { if (m[k] && m[k].length) out[k] = m[k].slice(); });
@@ -1176,6 +1180,7 @@
     S.moments = keptMoments(L.moments);
     S.keeperSpot = KEEPER_SPOTS[L.keeperSpot] ? L.keeperSpot : '';
     S.counter = L.counter && typeof L.counter === 'object' ? counterTheme(L.counter) : null;
+    S.bays = L.bays && typeof L.bays === 'object' ? longBays(L.bays) : null;
     // Set when the AI connection changed what the room is: lay out the
     // furniture for it on opening. toLayout never writes it back.
     S.furnish = L.furnish === 'room' || L.furnish === 'mood' ? L.furnish : '';
@@ -1710,7 +1715,9 @@
         // The counter look draws only while the shop is open: lighting it bakes images.
         var counter = counterOn();
         root.classList.toggle('counter', counter);
-        if (counter && dlg.open) window.ShopRoomCounter.render(cel, counterModel(), counterHooks);
+        root.classList.toggle('long', longOn());
+        if (longOn()) window.ShopRoomCounter.destroy(cel); else if (window.ShopRoomLong) window.ShopRoomLong.destroy(cel);
+        if (counter && dlg.open) counterRoom().render(cel, counterModel(), counterHooks);
         else if (!counter && window.ShopRoomCounter) window.ShopRoomCounter.destroy(cel);
         markGhost();
         keepTime();
@@ -1731,12 +1738,15 @@
       function paperReady() { return !!window.ShopRoomPaper && !window.ShopRoomPaper.building; }
       function paperOn() { return S.look === 'paper' && paperReady(); }
       function counterOn() { return (S.look === 'counter' || (S.look === 'paper' && !paperReady())) && !!window.ShopRoomCounter; }
+      // The counter look is one long room (shop_room_long.js) where that file is loaded; Arrange still dresses the counter itself.
+      function longOn() { return counterOn() && !!window.ShopRoomLong && S.mode !== 'arr'; }
+      function counterRoom() { return longOn() ? window.ShopRoomLong : window.ShopRoomCounter; }
       // The builder is for the owner, in Arrange, and only while the counter is the look.
       function cbOn() { return canArrange && counterOn() && !!window.ShopRoomBuilder; }
       function counterModel() {
         return { its: S.its, basket: basket, icons: ICONS, image: ds.shopImage, name: S.name, roomType: S.roomType, time: (S.efx || moodEfx(S.mood)).time, lines: S.lines.length > 0,
           today: today && today.today && today.today.length ? { line: dawnLine(today), said: TODAY_SAID } : null,
-          counter: S.counter, edit: S.mode === 'arr' && cbPlace, dress: S.mode === 'arr' && cbOn(), campaignId: campaignId };
+          counter: S.counter, bays: S.bays, edit: S.mode === 'arr' && cbPlace, dress: S.mode === 'arr' && cbOn(), campaignId: campaignId };
       }
       // The counter scene puts goods on the pile through the same rules as the wares list's Add.
       function addable(id) {
@@ -1755,6 +1765,7 @@
         basketEl: function () { return phoneOn() ? phone.basket() : cartBtn; },
         phone: function () { return phoneOn() ? phone : null; },
         leave: function () { root.querySelector('.shr-out').click(); },
+        sized: function () { if (phoneOn()) fitScene(); },
         rollActs: function (id) {
           var rs = rollsState, it = null; S.its.forEach(function (x) { if (String(x.id) === String(id)) it = x; });
           if (!rs || !it || !buy || !buy.buyers.length || !window.ShopRolls) return '';
@@ -1798,12 +1809,15 @@
       var phone = window.ShopRoomPhone ? window.ShopRoomPhone.attach({
         root: root, dlg: dlg, stage: stage, scene: scene, room: cel,
         leave: function () { root.querySelector('.shr-out').click(); }, list: function (on) { setOpen(on); }, listed: function () { return open; },
-        changed: function () { fitScene(); if (dlg.open && counterOn()) window.ShopRoomCounter.refit(cel); }
+        changed: function () { fitScene(); if (dlg.open && counterOn()) counterRoom().refit(cel); },
+        look: function () { return counterRoom(); }
       }) : null;
       function phoneOn() { return !!phone && phone.on() && counterOn() && S.mode !== 'arr'; }
       function fitScene() {
         if (!view) return;
         if (phone) { var ph = phoneOn(); root.classList.toggle('srm', ph); if (ph) { phone.fit(); return; } }
+        // The long room fills the window and scrolls inside it.
+        if (longOn()) { scene.style.width = stage.clientWidth + 'px'; scene.style.height = stage.clientHeight + 'px'; return; }
         var VB = counterOn() ? [0, 0, 1200, 700] : view.viewBox, w = stage.clientWidth, h = stage.clientHeight;
         if (!w || !h) return;
         var sw = Math.min(w, h * VB[2] / VB[3]);
@@ -1892,7 +1906,7 @@
         var n = note || (closed ? 'It’s not downtime, so the ' + (window.Chronicle && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM') + ' approves this on the Stashes page.' : '');
         if (n) h += '<span class="shr-note">' + esc(n) + '</span>';
         bk.innerHTML = h;
-        if (counterOn() && dlg.open) window.ShopRoomCounter.sync(cel, counterModel());
+        if (counterOn() && dlg.open) counterRoom().sync(cel, counterModel());
       }
       function loadBuyers() {
         return Chronicle.apiFetch(buyersEndpoint).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (j) {
@@ -1933,7 +1947,7 @@
             }
             var who = buyer(), name = who ? who.name : 'They';
             var what = sm.count + (sm.count === 1 ? ' item' : ' items');
-            if (j.status !== 'requested' && counterOn()) window.ShopRoomCounter.bought(cel, sm.count);
+            if (j.status !== 'requested' && counterOn()) counterRoom().bought(cel, sm.count);
             if (j.status === 'requested') note = 'Asked the ' + (window.Chronicle && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM') + ' for ' + what + '.';
             else if (sm.kind === 'wealth') note = 'Bought ' + what + '. Wealth stays at ' + j.moneyLeft + '.';
             else {
@@ -2367,7 +2381,7 @@
         if (open) { setOpen(false); (phoneOn() ? phone.basket() : cartBtn).focus({ preventScroll: true }); return; }
         // A counter that fails to answer must not swallow the way out.
         var held = false;
-        try { held = counterOn() && window.ShopRoomCounter.escape(cel); } catch (err) { if (window.console) console.error('[shop_room] escape', err); }
+        try { held = counterOn() && counterRoom().escape(cel); } catch (err) { if (window.console) console.error('[shop_room] escape', err); }
         if (held) return;
         root.querySelector('.shr-out').click();
       }
@@ -2746,7 +2760,7 @@
       var aliveT = 0;
       function alive(on) {
         clearInterval(aliveT); aliveT = 0;
-        if (window.ShopRoomCounter) window.ShopRoomCounter.pause(cel, !on);
+        if (window.ShopRoomCounter) counterRoom().pause(cel, !on);
         if (!on || !svg.getAnimations) return;
         aliveT = setInterval(function () {
           var MR = window.MotionRest, sp = MR ? MR.speed() : 1;
@@ -2822,6 +2836,7 @@
           themeObs.disconnect(); if (resizeObs) resizeObs.disconnect();
           window.removeEventListener('scroll', onScroll);
           document.removeEventListener('pointerdown', onDocDown); document.removeEventListener('pointerdown', onOutsideDown); document.removeEventListener('pointermove', onAddMove); document.removeEventListener('pointerup', onAddUp); if (adding) adding.ghost.remove(); document.removeEventListener('keydown', onDocKey); document.removeEventListener('shop-rolls:result', onRollResult); if (window.ShopRolls) window.ShopRolls.close();
+          if (window.ShopRoomLong) window.ShopRoomLong.destroy(cel);
           if (window.ShopRoomCounter) window.ShopRoomCounter.destroy(cel);
           if (phone) phone.detach();
           tip.remove(); say.remove(); pick.remove();

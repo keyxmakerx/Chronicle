@@ -31,7 +31,12 @@
   function rng(s) { s = s % 2147483647 || 1; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
   function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   function stops(a) { return a.map(function (s) { return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] != null ? ' stop-opacity="' + s[2] + '"' : '') + '/>'; }).join(''); }
-  function lin(id, v, a, o) { return '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + (v ? 0 : 1) + '" y2="' + (v ? 1 : 0) + '"' + (o || '') + '>' + stops(a) + '</linearGradient>'; }
+  function lin(id, v, a, o) {
+    // A caller with its own ends gives all four: the same attribute twice is
+    // forgiven on a page but stops the drawing loading as a picture.
+    var ends = / x1=/.test(o || '') ? '' : ' x1="0" y1="0" x2="' + (v ? 0 : 1) + '" y2="' + (v ? 1 : 0) + '"';
+    return '<linearGradient id="' + id + '"' + ends + (o || '') + '>' + stops(a) + '</linearGradient>';
+  }
   function rad(id, a, o) { return '<radialGradient id="' + id + '"' + (o || '') + '>' + stops(a) + '</radialGradient>'; }
   function hex(c) { c = String(c || '#888888').replace('#', ''); return [parseInt(c.slice(0, 2), 16) || 0, parseInt(c.slice(2, 4), 16) || 0, parseInt(c.slice(4, 6), 16) || 0]; }
   function mix(a, b, t) { var A = hex(a), B = hex(b); return '#' + A.map(function (v, i) { var c = Math.round(v + (B[i] - v) * t); return (c < 16 ? '0' : '') + c.toString(16); }).join(''); }
@@ -143,22 +148,23 @@
      bundles or jars; the cabinet takes the bigger things at or above the
      median; the rest go on the shelves behind the keeper. Whatever does not
      fit is counted in more, and the scene says so: nothing is hidden. */
-  function layout(its) {
+  function layout(its, cap) {
+    cap = cap || CAP;
     var out = { shelf: [], case: [], cabinet: [], barrel: [], more: [] };
     var prices = its.map(function (it) { return +it.p || 0; }).sort(function (a, b) { return a - b; });
     var med = prices.length ? prices[Math.floor((prices.length - 1) / 2)] : 0;
     var left = [];
     its.forEach(function (it) {
       var p = +it.p || 0, fam = family(it.ic), bulk = it.qty === null || it.qty >= 10;
-      if (its.length >= 5 && med > 0 && p >= med * 2 && out.case.length < CAP.case) out.case.push(it);
-      else if (bulk && (fam === 'bundle' || fam === 'jar') && out.barrel.length < CAP.barrel) out.barrel.push(it);
-      else if (BIG[fam] && p >= med && out.cabinet.length < CAP.cabinet) out.cabinet.push(it);
+      if (its.length >= 5 && med > 0 && p >= med * 2 && out.case.length < cap.case) out.case.push(it);
+      else if (bulk && (fam === 'bundle' || fam === 'jar') && out.barrel.length < cap.barrel) out.barrel.push(it);
+      else if (BIG[fam] && p >= med && out.cabinet.length < cap.cabinet) out.cabinet.push(it);
       else left.push(it);
     });
     left.forEach(function (it) {
-      if (out.shelf.length < CAP.shelf) out.shelf.push(it);
-      else if (out.cabinet.length < CAP.cabinet) out.cabinet.push(it);
-      else if (out.case.length < CAP.case && its.length >= 5) out.case.push(it);
+      if (out.shelf.length < cap.shelf) out.shelf.push(it);
+      else if (out.cabinet.length < cap.cabinet) out.cabinet.push(it);
+      else if (out.case.length < cap.case && its.length >= 5) out.case.push(it);
       else out.more.push(it);
     });
     return out;
@@ -635,6 +641,8 @@
   /* Everything a part needs, worked out once from the theme: mirrored
      layout (a left window puts the goods on the right), the light's place and
      colour, the wood and metal tones, and where each prop landed. */
+  // Set while one bay of the long room is drawn: where its own light stands.
+  var bayLight = null;
   function cmCtx(raw) {
     var n = cmNorm(raw), sk = n.skeleton, th = n.theme, t = { n: n, sk: sk, th: th, props: n.props };
     t.mir = sk.opening === 'window-left' && sk.shape !== 'open-air';
@@ -656,6 +664,7 @@
     else if (th.light === 'moonlight') { lx = t.mx(sk.opening === 'none' || t.air ? 900 : sk.opening === 'window-centre' ? 641 : 912); ly = 150; }
     else if (t.domes) { lx = t.mx(800); ly = 220; }
     t.lp = { x: lx, y: ly, z: th.light === 'lanterns' ? 240 : 300 };
+    if (bayLight !== null) { t.lp.x = bayLight; t.lp.y = 230; t.lp.z = 300; }
     t.pend = t.domes && (th.light === 'lamp' || th.light === 'candles');
     t.ink = mix(t.amb, '#000', .62);
     var w0 = mix(t.lc, '#ffffff', .8);
@@ -721,7 +730,14 @@
   function cmSkyOwn(t, id, x, y, w, h) {
     return cmSkyDrawn(t, id, x, y, w, h) + (t.live ? cmLiveBox(x, y, w, h) : '');
   }
+  /* The long room looks out on a moving view laid behind the drawing, so its
+     sky has to be see-through, glass tint and all. skyFill draws the sky as
+     one flat colour: the same bay drawn once on white and once on black shows
+     exactly how much of each spot lets the view through. skyDrawn counts the
+     skies, so a bay without one is drawn only once. */
+  var skyFill = null, skyDrawn = 0;
   function cmSkyDrawn(t, id, x, y, w, h) {
+    skyDrawn++; if (skyFill) return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + skyFill + '"/>';
     if (t.time !== 'rain') return skyArt(id, x, y, w, h, t.time);
     var c = CM_SKY.rain, r = rng(13), s = '<defs>' + lin(id, 1, [[0, c[0]], [1, c[1]]]) + '</defs><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="url(#' + id + ')"/>', i;
     for (i = 0; i < 6; i++) s += '<ellipse cx="' + f1(x + r() * w) + '" cy="' + f1(y + h * (.08 + r() * .4)) + '" rx="' + f1(w * (.14 + r() * .12)) + '" ry="' + f1(h * (.05 + r() * .04)) + '" fill="#2c3648" opacity="' + f1(.28 + r() * .22) + '" filter="url(#src-blur14)"/>';
@@ -785,7 +801,7 @@
      room being drawn. */
   var curScene = null, CM_SCENES = { town: cmTown };
   function cmSkyline(x, y, w, h, col, seed) {
-    if (skyPic) return '';
+    if (skyPic || skyFill) return '';
     var t = curScene, f = (t && CM_SCENES[t.scene]) || cmTown;
     return f(x, y, w, h, col, seed, t ? t.time : 'night');
   }
@@ -801,6 +817,7 @@
   }
   // The open-air stall's lane: sky, rooftops, houses leaning in on both sides and wet cobbles running away.
   function cmLane(t) {
+    if (skyFill) return cmSkyDrawn(t, 'x', -300, -150, 1800, 640);
     var s = cmSky(t, 'cm-lane-sky', -300, -150, 1800, 500), night = t.time === 'night' || t.time === 'rain', dark = night ? '#0b1022' : t.time === 'dusk' ? '#2a1e30' : '#6a7684';
     var wc = { plaster: '#6a5a4a', stone: '#4a4a4e', timber: '#4a3424', brick: '#6a3a2c', canvas: '#7a6a50', 'night-sky': '#1a1e3c' }[t.th.wall] || '#4a4a4e', r = rng(21), i, j;
     s += cmSkyline(-300, 200, 1800, 140, dark, 5) + '<rect x="-300" y="338" width="1800" height="130" fill="' + (night ? '#1a2038' : t.time === 'dusk' ? '#4a3a44' : '#8a8a8a') + '"/>';
@@ -917,7 +934,7 @@
   }
   function cmWet(t) { return t.time === 'rain' || t.props.indexOf('rain') >= 0; }
   function cmRainIn(t, x, y, w, h, seed) {
-    if (!cmWet(t)) return '';
+    if (!cmWet(t) || skyFill) return '';
     return '<g class="src-nohit"><g class="cm-rain"><path d="' + cmRainPath(x, y, w, h, seed, 46, 16) + '" stroke="#cfe2ff" stroke-opacity=".55" stroke-width="1.2" fill="none"/></g><g class="cm-rain slow"><path d="' + cmRainPath(x, y, w, h, seed + 4, 24, 11) + '" stroke="#cfe2ff" stroke-opacity=".3" stroke-width="1" fill="none"/></g></g>';
   }
   function cmFrame(t, d, sw) { return '<path d="' + d + '" fill="none" stroke="' + mix(t.th.wood, '#000', .45) + '" stroke-width="' + sw + '"/><path d="' + d + '" fill="none" stroke="' + mix(t.th.wood, '#ffffff', .12) + '" stroke-width="1.4" stroke-opacity=".5"/>'; }
@@ -1640,6 +1657,7 @@
       clearTimeout(parcelT); parcelT = setTimeout(function () { parcel = 0; if (R.svg.isConnected) repile(); }, 4200);
       nod();
     }
+    if (R.pieces) return { t: t, D: D, P: P, LG: LG, SL: SL, defs: defs, decor: decor, wares: wares, keeper: keeper, cloth: cloth, bell: bell, scales: scales, caseShut: caseShut, picWall: picWall };
     return { id: 'counter', label: R.model.name + ', seen from the counter, ' + t.n.name, defs: defs, svg: svg, info: info, menu: menu, click: click, frame: frame, afterDraw: afterDraw, act: act, escape: escape, sync: sync, bought: bought, hint: hint,
       destroy: function () { clearTimeout(parcelT); } };
   }
@@ -1922,6 +1940,7 @@
     function act(a) { if (a === 'take') addHeld(); else if (a === 'back') putBack(); }
     function escape() { if (held && held.phase === 'rest') { putBack(); return true; } return false; }
     function sync() { rewares(); if (held && !R.item(held.id)) held = null; hint(); }
+    if (R.pieces) return { defs: defs, door: door, cabinet: cabinet, cabDecor: cabDecor, cabWares: cabWares, cabGlass: cabGlass, barrels: barrels, CAB: CAB, BARREL: BARREL };
     return { id: 'floor', label: R.model.name + ', the shop floor: the door, a display cabinet and barrels', defs: defs, svg: svg, info: info, menu: menu, click: click, frame: frame, afterDraw: afterDraw, act: act, escape: escape, sync: sync, hint: hint,
       bought: function () { rewares(); }, destroy: function () {} };
   }
@@ -2680,6 +2699,115 @@
     };
   }
 
+  /* ---- One bay of the long room (shop_room_long.js) ----
+     The same parts as the counter room, one upright slice at a time, each lit
+     from its own middle so neighbours match in any order.
+     b: { kind, theme, goods, props, floor, at, seed, sky }: at is how far along
+     the room the bay stands, so floor boards carry on from bay to bay; sky is
+     the flat colour for skyFill. */
+  var BAYW = { shelves: 520, keeper: 720, window: 380, door: 270, cabinet: 290, barrels: 270, bench: 380, wall: 260 };
+  function bayWidth(k, th) { return k === 'shelves' && DISPLAYS[th.skeleton.display](cmCtx(th)).counterTop ? 1140 : BAYW[k]; }
+  function drawBay(b, icons, image) {
+    var k = b.kind, th = b.theme, dw = bayWidth(k, b.theme), x0, wasLight = bayLight, was = curScene, live = cmLiveNow, pic = skyPic, s = '', d = '', spots = [];
+    var op = th.skeleton.opening;
+    x0 = { shelves: 0, keeper: 330, window: 722, door: 24, cabinet: 300, barrels: 588, bench: 800, wall: 860 }[k];
+    if (k === 'window' && /centre/.test(op)) x0 = 451;
+    if (k === 'window' && op === 'window-left') { th = JSON.parse(JSON.stringify(th)); th.skeleton.opening = 'window-right'; }
+    if (k !== 'window') { th = JSON.parse(JSON.stringify(th)); if (th.skeleton.opening !== 'none') th.skeleton.opening = 'window-right'; }
+    skyFill = b.sky || null; skyDrawn = 0;
+    bayLight = k === 'keeper' && th.theme.light !== 'moonlight' ? null : x0 + dw / 2;
+    var its = b.goods || [];
+    var R = { pieces: true, model: { counter: th, its: its, basket: {}, icons: icons, image: image || '', name: 'Shop', roomType: 'general' }, icons: icons, seed: b.seed || 5, svg: null,
+      place: { shelf: k === 'shelves' ? its : [], 'case': k === 'keeper' ? its : [], cabinet: k === 'cabinet' ? its : [], barrel: k === 'barrels' ? its : [], more: [] }, placed: function () {},
+      stock: function (it) { return it.left; }, inBasket: function () { return 0; }, item: function () { return null; } };
+    try {
+      var v = composedView(R), t = v.t, f = floorView(R), wd = th.theme.wood;
+      d = common() + v.defs() + f.defs().replace(/<filter id="srcf-(boards|oak|beam|stave)"[\s\S]*?<\/filter>/g, '') +
+        woodF('srcf-oak', 63, .09, .004, cmRgb(wd, .3), cmRgb(wd, 1.15)) + woodF('srcf-beam', 65, .003, .09, cmRgb(wd, .25), cmRgb(wd, .9)) +
+        litF('px-floor', [x0 - 20, 440, dw + 40, 300], '.004 .08', 2, 21, [{ x: x0 + dw / 2, y: 520, z: 260, col: t.lc }], t.amb, .3, .5);
+      s = '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="#0a0705"/><rect x="' + x0 + '" y="440" width="' + dw + '" height="260" fill="url(#src-wallfoot)"/>';
+      var wall = SHAPES[t.sk.shape](t) + v.picWall();
+      s += '<g>' + wall + '</g>';
+      if (k === 'window' && !t.air) s += OPENINGS[op === 'none' ? 'none' : t.sk.opening](t);
+      if (t.air && /window|wall|bench/.test(k) && v.P['steam-cart']) s += PROPS['steam-cart'](t, { x: x0 + dw / 2, y: 372 });
+      if (k === 'keeper') s += (v.LG.bake || '') + (v.LG.back || '') + (v.LG.hung ? cmLanterns(t, true) : '');
+      s += '<circle cx="' + t.lp.x + '" cy="' + t.lp.y + '" r="' + Math.round(t.L.reach * .5) + '" fill="url(#cm-glow)" opacity="' + (k === 'keeper' ? .6 : .2) + '"/>';
+      // The floor runs along the room, so its boards carry on from bay to bay.
+      s += ground(b.floor || 'boards', x0, dw, t, b.at || 0);
+      s += '<rect x="' + x0 + '" y="466" width="' + dw + '" height="13" fill="' + mix(wd, '#000', .45) + '"/><rect x="' + x0 + '" y="466" width="' + dw + '" height="2" fill="' + t.lc + '" opacity=".25"/><rect x="' + x0 + '" y="479" width="' + dw + '" height="26" fill="#000" opacity=".35" filter="url(#src-blur8)"/>';
+      if (k === 'shelves') {
+        var D = v.D;
+        if (D.counterTop) s += '<g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + v.decor() + v.wares();
+        else {
+          // A low cupboard carries the shelves down to the floor.
+          s += '<rect x="26" y="470" width="474" height="60" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + (D.art || '') +
+            '<g filter="url(#px-floor)"><rect x="24" y="462" width="470" height="62" fill="' + mix(wd, '#000', .5) + '"/><rect x="18" y="456" width="482" height="11" fill="' + mix(wd, '#000', .28) + '"/>' +
+            [0, 1, 2, 3].map(function (i) { return '<rect x="' + (34 + i * 114) + '" y="474" width="106" height="42" fill="' + mix(wd, '#000', .4) + '" stroke="#0c0603" stroke-opacity=".7" stroke-width="2"/><circle cx="' + (87 + i * 114) + '" cy="495" r="4" fill="' + th.theme.trim + '"/>'; }).join('') + '</g>' + v.decor() + v.wares();
+        }
+        its.forEach(function (it, i) { var q = v.SL[Math.min(i, v.SL.length - 1)]; spots.push([it.id, q[0] - x0, q[1], q[2]]); });
+      }
+      if (k === 'door') s += '<g transform="translate(0,2)">' + f.door() + '</g>';
+      if (k === 'cabinet') { s += '<g>' + f.cabinet() + '</g>' + f.cabDecor() + f.cabWares() + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
+      if (k === 'barrels') { s += f.barrels(); its.forEach(function (it, i) { spots.push([it.id, f.BARREL[i] - x0, 510, 1.7]); }); }
+      if (k === 'bench') s += '<g filter="url(#px-floor)"><rect x="820" y="470" width="340" height="16" fill="' + mix(wd, '#fff', .02) + '"/><rect x="820" y="486" width="340" height="22" fill="' + mix(wd, '#000', .32) + '"/>' + [836, 1126].map(function (x) { return '<rect x="' + x + '" y="508" width="18" height="96" fill="' + mix(wd, '#000', .55) + '"/>'; }).join('') + '</g>';
+      if (k === 'keeper') {
+        s += v.keeper() + '<rect x="' + x0 + '" y="600" width="' + dw + '" height="100" fill="#000" opacity=".4"/><g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + (v.LG.front || '') +
+          (its.length ? '<g transform="translate(' + (500 - (t.mir ? 870 : 330)) + ',4)">' + v.caseShut() + '</g>' : '') + v.cloth() + '<g transform="translate(-140,0)">' + v.bell() + '</g><g transform="translate(-110,0)">' + v.scales() + '</g>';
+      }
+      s += props(b.props || [], k, x0, dw, t, v);
+      s += '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-sh)"/><rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-dn)"/>';
+      if (k === 'keeper' && /lamp|candle/.test(th.theme.light)) s += '<circle cx="' + t.lp.x + '" cy="' + (t.lp.y + 40) + '" r="150" fill="url(#src-bloom)" opacity=".8"/>';
+      var ink = mix(t.amb, '#000', .62);
+      d += '<clipPath id="px-cl"><rect x="' + (k === 'keeper' ? x0 + 26 : x0) + '" y="0" width="' + (k === 'keeper' ? dw - 52 : dw) + '" height="700"/></clipPath>' +
+        '<linearGradient id="px-dn" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + ink + '" stop-opacity=".62"/><stop offset=".24" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".62" stop-color="' + ink + '" stop-opacity="0"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".72"/></linearGradient>' +
+        '<linearGradient id="px-sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="' + ink + '" stop-opacity=".5"/><stop offset=".22" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".78" stop-color="' + ink + '" stop-opacity=".08"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".5"/></linearGradient>';
+    } finally { skyFill = null; bayLight = wasLight; curScene = was; cmLiveNow = live; skyPic = pic; }
+    return { svg: '<defs>' + d + '</defs>' + s, x: x0, w: dw, spots: spots, light: [t.lp.x - x0, t.lp.y, t.lc], lit: k === 'keeper', air: t.air, sky: skyDrawn };
+  }
+  function ground(kind, x0, w, t, at) {
+    var wd = t.th.wood, s = '', i, y = 479, r = rng(9), c = kind === 'boards' ? mix(wd, '#000', .52) : kind === 'flagstones' ? '#45423e' : '#3a2e20';
+    s = '<rect x="' + x0 + '" y="479" width="' + w + '" height="221" fill="' + c + '"/>';
+    if (kind !== 'earth') for (i = 0; y < 700; i++) {
+      var h = 13 + i * 6;
+      if (kind === 'boards') s += '<rect x="' + x0 + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + (i % 2 ? '#fff' : '#000') + '" opacity="' + (r() * .07).toFixed(3) + '"/>';
+      s += '<path d="M' + x0 + ',' + y + ' h' + w + '" stroke="#0a0502" stroke-opacity=".75" stroke-width="' + (1 + i * .3) + '"/>';
+      var step = (kind === 'boards' ? 330 : 70) + i * (kind === 'boards' ? 30 : 16), off = (i * 137) % step;
+      for (var x = -((at + off) % step); x < w; x += step) if (x > 0) s += '<path d="M' + (x0 + x).toFixed(0) + ',' + y + ' v' + h + '" stroke="#0a0502" stroke-opacity=".6" stroke-width="1.6"/>';
+      y += h;
+    }
+    return '<g filter="url(#px-floor)">' + s + '</g><rect x="' + x0 + '" y="479" width="' + w + '" height="221" fill="#000" opacity=".2" filter="url(#src-paper)"/>';
+  }
+  /* Any prop in any bay: each is drawn where the room draws it, then carried to its place here. */
+  function props(list, k, x0, w, t, v) {
+    var s = '', n = { floor: 0, top: 0, wall: 0 };
+    list.forEach(function (p) {
+      var m = PROP_AT[p]; if (!m || !PROPS[p]) return;
+      var a = m.at, bench = k === 'bench', q, X, Y, z = 1, art = '';
+      try {
+        if (a === 'cL' || a === 'tallR') {
+          q = a === 'cL' ? { x: 200, y: 492 } : { x: 1090, y: 470 };
+          if (k === 'keeper') { X = x0 + 95 + n.top * 90; Y = 500; z = .8; } else if (bench) { X = x0 + 105 + n.top * 160; Y = 482; } else { X = x0 + w / 2 + [0, 95, -95][n.floor % 3]; Y = 610; z = 1.25; n.floor++; }
+          n.top++; art = PROPS[p](t, q);
+        } else if (a === 'piece') { q = { x: 900, y: 470 }; X = x0 + w / 2 + (n.floor ? (n.floor % 2 ? 105 : -105) : 0); Y = 560; z = 1.35; n.floor++; art = PROPS[p](t, q); }
+        else if (a === 'wallR') { q = { x: 1130, y: 0 }; X = x0 + (n.wall++ % 2 ? w - 62 : 62); Y = 0; art = PROPS[p](t, q); }
+        else if (a === 'ceil') { q = { x: 0, y: 0 }; X = x0 + w / 2 - (w < 600 ? 728 : 840); Y = 0; art = '<g clip-path="url(#px-all)">' + PROPS[p](t, q) + '</g>'; }
+        else if (a === 'air') { q = { x: 0, y: 0 }; X = x0 + w / 2 - (w < 600 ? 790 : 510); Y = 0; art = PROPS[p](t, q); }
+        else if (a === 'ladder') { q = { x: 0, y: 0 }; X = x0 + w / 2 - 300; Y = 30; art = PROPS[p](t, q); }
+        else if (a === 'lane') return;
+        else { q = p === 'sparks' ? { x: x0 + w / 2, y: 440 } : { x: 0, y: 0 }; X = q.x; Y = q.y; art = PROPS[p](t, q); }
+        if (z !== 1 || X !== q.x || Y !== q.y) art = '<g transform="translate(' + X + ' ' + Y + ') scale(' + z + ') translate(' + -q.x + ' ' + -q.y + ')">' + art + '</g>';
+        s += (z > 1.2 ? '<ellipse cx="' + X + '" cy="' + (Y + 3) + '" rx="95" ry="11" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' : '') + art;
+      } catch (e) { /* a prop that needs the whole room is left out here */ }
+    });
+    return s;
+  }
+
+  function drawPost(wd, soft) {
+    if (soft) return '<defs><linearGradient id="g"><stop offset="0" stop-color="#0a0604" stop-opacity="0"/><stop offset=".5" stop-color="#0a0604" stop-opacity=".92"/><stop offset="1" stop-color="#0a0604" stop-opacity="0"/></linearGradient></defs><rect width="60" height="484" fill="url(#g)"/>';
+    return '<defs>' + woodF('p', 9, .16, .004, cmRgb(wd, .16), cmRgb(wd, .55)) + '<linearGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="h"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".35" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient></defs><rect width="60" y="34" height="450" fill="url(#g)"/><g><rect x="15" width="30" height="484" fill="#000" filter="url(#p)"/><rect x="15" width="30" height="484" fill="url(#h)"/><rect x="11" y="462" width="38" height="24" fill="' + mix(wd, '#000', .5) + '"/><rect x="9" y="32" width="42" height="14" fill="' + mix(wd, '#000', .4) + '"/></g>';
+  }
+  function drawWare(it, icons) { return '<svg viewBox="-35 -75 70 77"><defs>' + common() + '</defs>' + ware(it, 'L', icons) + '</svg>'; }
+
   function render(host, model, hooks) {
     injectStyle();
     if (host._counter) { host._counter.update(model); return host._counter; }
@@ -2690,7 +2818,7 @@
   // The builder's small pictures of the room dressed another way: cb gets an image address, or '' when there is no room to draw them.
   function thumbOf(host, theme, crop, cb, alive) { var c = host && host._counter; if (c) c.thumb(theme, crop, cb, alive); else cb(''); }
   window.ShopRoomCounter = {
-    render: render, layout: layout, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
+    render: render, layout: layout, injectStyle: injectStyle, drawBay: drawBay, bayWidth: bayWidth, drawPost: drawPost, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
     options: { skeleton: { shape: CM_OPT.shape, opening: CM_OPT.opening, display: CM_OPT.display, counter: CM_OPT.counter }, theme: { wall: CM_OPT.wall, light: CM_OPT.light, outside: CM_OPT.outside, scene: CM_OPT.scene }, picture: CM_PIC, move: CM_MOVE, props: CM_PROPS, propAt: PROP_AT, slots: CM_SLOTS }, family: family, floorPiece: floorPiece, shade: shade, initials: initials, safeUrl: safeUrl, ware: ware, CAP: CAP,
     // What the parts packs are written with: the room's tables and its drawing helpers.
     kit: { CM_SCENES: CM_SCENES, CM_COLS: CM_COLS, CM_CSS: CM_CSS, CM_LAYER: CM_LAYER, CM_LIGHT: CM_LIGHT, CM_LPOS: CM_LPOS, CM_OPEN_INFO: CM_OPEN_INFO, CM_OPT: CM_OPT, CM_PROPS: CM_PROPS, CM_ROWS: CM_ROWS, CM_STARTERS: CM_STARTERS, CM_TALL: CM_TALL, CM_WALLFQ: CM_WALLFQ, CM_WHERE: CM_WHERE, cmCandle: cmCandle, cmFrame: cmFrame, cmGrid: cmGrid, cmM: cmM, cmPost: cmPost, cmRainIn: cmRainIn, cmShelfBoard: cmShelfBoard, cmSky: cmSky, cmSkyline: cmSkyline, cmTop: cmTop, cmUnitFrame: cmUnitFrame, COUNTERS: COUNTERS, DISPLAYS: DISPLAYS, f1: f1, hex: hex, LIGHTS: LIGHTS, lin: lin, mix: mix, OPENINGS: OPENINGS, PROP_AT: PROP_AT, PROPS: PROPS, rad: rad, rng: rng, SHAPES: SHAPES, WALLS: WALLS },

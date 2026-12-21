@@ -15,8 +15,8 @@
  */
 (function () {
   'use strict';
-  // The counter room is drawn 1200 by 700; the keeper stands at 641.
-  var RATIO = 1200 / 700, KEEPER_X = 641 / 1200, MAX = 1.9, STEP = .02;
+  // The counter room is drawn 1200 by 700 with the keeper at 641; the long room says its own shape.
+  var COUNTER = { ratio: 1200 / 700, keeper: 641 / 1200 }, MAX = 1.9, STEP = .02;
   // How long the lamp takes to catch, and the longest the dark may last if the room never says it is drawn.
   var CATCH = 1300, GIVE_UP = 15000;
   var IDLE = 'Tap a thing to see what it is and what it costs.';
@@ -73,27 +73,32 @@
   function attach(o) {
     var st = document.getElementById('srm-css');
     if (!st) { st = document.createElement('style'); st.id = 'srm-css'; st.textContent = CSS; document.head.appendChild(st); }
-    var C = function () { return window.ShopRoomCounter; };
+    var C = function () { return (o.look && o.look()) || window.ShopRoomCounter; };
+    function drawn() { var c = C(); return c.shape && c.shape(o.room); }
+    function shape() { return drawn() || COUNTER; }
+    function isLong() { return !!C().shape; }
     var over = make('srm-over', '<div class="srm-dark" hidden><div class="srm-lamp">' + LAMP + '<span>The keeper lights the lamp</span></div></div><div class="srm-tip gone">Drag to look around. Pinch to zoom.</div>');
     var bar = make('srm-bar', '<div class="srm-in"><div class="srm-track" aria-hidden="true"><i></i></div><button type="button" class="srm-zoom"><i class="fa-solid" aria-hidden="true"></i></button><div class="srm-card" aria-live="polite"></div>' +
-      '<div class="srm-nav"><button type="button" data-srm="leave"><i class="fa-solid fa-door-open" aria-hidden="true"></i>Leave</button><button type="button" data-srm="turn"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i>Turn round</button>' +
+      '<div class="srm-nav"><button type="button" data-srm="leave"><i class="fa-solid fa-door-open" aria-hidden="true"></i>Leave</button><button type="button" data-srm="turn"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span>Turn round</span></button>' +
       '<button type="button" data-srm="list" aria-expanded="false"><i class="fa-solid fa-list" aria-hidden="true"></i>List</button><button type="button" data-srm="basket" aria-expanded="false"><i class="fa-solid fa-basket-shopping" aria-hidden="true"></i>Basket<span class="srm-n"></span></button></div></div>');
-    var stage = o.stage, scene = o.scene, dark = over.firstChild, tip = over.lastChild, zoom = bar.querySelector('.srm-zoom'), card = bar.querySelector('.srm-card'), thumb = bar.querySelector('.srm-track i'), basket = bar.querySelector('[data-srm="basket"]');
+    var stage = o.stage, scene = o.scene, dark = over.firstChild, tip = over.lastChild, zoom = bar.querySelector('.srm-zoom'), card = bar.querySelector('.srm-card'), thumb = bar.querySelector('.srm-track i'), basket = bar.querySelector('[data-srm="basket"]'), turn = bar.querySelector('[data-srm="turn"]');
     stage.parentNode.insertBefore(over, stage); stage.parentNode.insertBefore(bar, stage.nextSibling);
     var mq = matchMedia('(max-width: 900px) and (orientation: portrait)'), k = 1, placed = false, pinch = null, darkT = 0, showT = 0, tipT = 0, waiting = [], from = null;
 
     // ---- Size and zoom ----
-    function size() { var W = stage.clientWidth, H = stage.clientHeight; return { W: W, H: H, min: Math.min(1, W / (H * RATIO)) }; }
+    function size() { var W = stage.clientWidth, H = stage.clientHeight; return { W: W, H: H, ratio: shape().ratio, min: isLong() ? .6 : Math.min(1, W / (H * COUNTER.ratio)) }; }
     function clamp(v) { return Math.max(size().min, Math.min(MAX, v)); }
     function fit() {
       var z = size(); if (!z.W || !z.H) return;
       k = clamp(k);
-      scene.style.width = Math.round(z.H * k * RATIO) + 'px'; scene.style.height = Math.round(z.H * k) + 'px';
+      scene.style.width = Math.round(z.H * k * z.ratio) + 'px'; scene.style.height = Math.round(z.H * k) + 'px';
       var out = k > z.min + STEP;
       zoom.firstChild.className = 'fa-solid ' + (out ? 'fa-magnifying-glass-minus' : 'fa-magnifying-glass-plus');
-      zoom.setAttribute('aria-label', out ? 'See the whole room' : 'Go closer');
+      zoom.setAttribute('aria-label', out ? (isLong() ? 'Step back' : 'See the whole room') : 'Go closer');
       dark.style.height = z.H + 'px';
-      if (!placed) { placed = true; stage.scrollLeft = KEEPER_X * stage.scrollWidth - z.W / 2; }
+      turn.lastChild.textContent = isLong() ? 'Keeper' : 'Turn round'; turn.firstChild.className = 'fa-solid ' + (isLong() ? 'fa-user' : 'fa-rotate-left');
+      // The long room's shape is known only once it is laid out; it asks to be fitted again then.
+      if (!placed && (drawn() || !isLong())) { placed = true; stage.scrollLeft = shape().keeper * stage.scrollWidth - z.W / 2; }
       track();
     }
     function track() {
@@ -157,7 +162,7 @@
         var t0 = Date.now(), least = still() ? 0 : CATCH;
         darkT = setInterval(function () {
           var s = o.room.querySelector('.src-stage'), t = Date.now() - t0;
-          if (t > GIVE_UP || (t >= least && s && s.querySelector('.src-svg') && !s.classList.contains('src-baking'))) lift();
+          if (t > GIVE_UP || (t >= least && s && s.querySelector('.src-svg,.srl-bay') && !s.classList.contains('src-baking'))) lift();
         }, 100);
       },
       // Runs f once the room can be seen.

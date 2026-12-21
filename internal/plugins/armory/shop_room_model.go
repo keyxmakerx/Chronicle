@@ -46,6 +46,10 @@ type ShopRoomLayout struct {
 	// Counter is the counter look's theme. Nil means the starter for the
 	// shop's type, so a shop that never opened the builder is drawn as before.
 	Counter *ShopRoomCounter `json:"counter,omitempty"`
+	// Bays is the long room: what stands along the wall, in order. Nil means
+	// the owner has not arranged it, so the widget lays the usual bays out from
+	// Counter and a room dressed before bays existed keeps its look.
+	Bays *ShopRoomBays `json:"bays,omitempty"`
 	// Rolls is what players may roll at this shop's counter and how hard the
 	// owner makes it. Nil means both rolls are off. Nothing a roll can reveal
 	// lives here: the layout is read by every player who can see the shop.
@@ -171,6 +175,42 @@ type ShopRoomCounterTheme struct {
 	Scene string `json:"scene,omitempty"`
 	// Picture is the owner's own picture for the room, absent for none.
 	Picture *ShopRoomCounterPicture `json:"picture,omitempty"`
+}
+
+// ShopRoomBays is the long room: one wall of bays people walk along. Each bay
+// is dressed from Counter unless it says otherwise. Every value here must
+// match static/js/widgets/shop_room_long.js.
+type ShopRoomBays struct {
+	Version int    `json:"version"`
+	Floor   string `json:"floor"`
+	// Air is what drifts through the whole room; "none" is still air.
+	Air   string        `json:"air"`
+	World ShopRoomWorld `json:"world"`
+	List  []ShopRoomBay `json:"list"`
+}
+
+// ShopRoomWorld is what lies outside every window and door. With Follow the
+// weather and hour come from the campaign's calendar and the two set here wait
+// for it to be switched off.
+type ShopRoomWorld struct {
+	Place   string `json:"place"`
+	Weather string `json:"weather"`
+	Hour    string `json:"hour"`
+	Follow  bool   `json:"follow"`
+}
+
+// ShopRoomBay is one upright slice of the wall.
+type ShopRoomBay struct {
+	ID    int      `json:"id"`
+	Kind  string   `json:"kind"`
+	Props []string `json:"props,omitempty"`
+	// Life is the creatures in the bay.
+	Life []string `json:"life,omitempty"`
+	// View is a place of this bay's own to look out on; empty is the room's.
+	View string `json:"view,omitempty"`
+	// Own holds the parts and colours this bay sets for itself, by the names
+	// they have in ShopRoomCounter; a part it leaves out follows the room.
+	Own map[string]string `json:"own,omitempty"`
 }
 
 // ShopRoomCounterPicture is one of the campaign's own pictures used in the
