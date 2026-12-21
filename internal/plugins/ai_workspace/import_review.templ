@@ -457,6 +457,9 @@ templ reviewRow(campaignID string, idx int, page importer.ParsedPage, cls import
 			if to := page.FrontMatter.NewName(); to != "" && page.FrontMatter.Action == importer.ActionUpdate {
 				<span class="air-line">{ "Renames it to " + to }</span>
 			}
+			for _, line := range pageChanges(page, cls) {
+				<span class="air-line">{ line }</span>
+			}
 			@reviewRowMeta(page)
 			if cls.FieldsSummary != "" {
 				<span class="air-line">{ cls.FieldsSummary }</span>
