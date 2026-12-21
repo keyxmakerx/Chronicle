@@ -52,6 +52,7 @@
       init: intOrNull(l.init), max: intOrNull(l.max), hp: hp,
       conds: (l.conds || []).filter(function (c) { return typeof c === 'string' && c; }),
       waiting: !!l.waiting, acted: !!l.acted,
+      twice: !!l.twice, took: l.twice ? Math.max(0, Math.min(2, intOrNull(l.took) || (l.acted ? 2 : 0))) : 0,
       squad: !!l.squad, pool: intOrNull(l.pool),
       villain: Math.max(0, intOrNull(l.villain) || 0), villainMax: Math.max(0, intOrNull(l.villainMax) || 0)
     };
@@ -67,6 +68,7 @@
       lines: (r.lines || []).map(normaliseLine),
       kind: r.kind === 'scene' ? 'scene' : 'fight',
       turns: r.turns === 'sides' ? 'sides' : '', first: sideWord(r.first), side: sideWord(r.side),
+      last: typeof r.last === 'string' ? r.last : '',
       director: intOrNull(r.director), directorLabel: typeof r.directorLabel === 'string' ? r.directorLabel : '',
       directorGrows: !!r.directorGrows,
       party: intOrNull(r.party), partyLabel: typeof r.partyLabel === 'string' ? r.partyLabel : '',
@@ -165,9 +167,21 @@
   function sideOf(l) { return l.kind === 'hero' ? 'heroes' : 'enemies'; }
   function otherSide(side) { return side === 'heroes' ? 'enemies' : 'heroes'; }
 
-  // waitingOn is the lines of a side still to act this round.
+  // mustWait is a creature between its two turns that just took the first:
+  // someone else has to act before its second.
+  function mustWait(run, l) { return !!l.twice && l.took === 1 && run.last === l.id; }
+
+  // waitingOn is the lines of a side still to act this round. A creature
+  // that must wait counts only while someone else can still act before it.
   function waitingOn(run, side) {
-    return run.lines.filter(function (l) { return !l.waiting && !l.acted && sideOf(l) === side; });
+    var left = run.lines.filter(function (l) { return !l.waiting && !l.acted; });
+    if (left.length === 1 && mustWait(run, left[0])) return [];
+    return left.filter(function (l) { return sideOf(l) === side; });
+  }
+
+  // canAct is the lines of a side that may take the very next turn.
+  function canAct(run, side) {
+    return waitingOn(run, side).filter(function (l) { return !mustWait(run, l); });
   }
 
   function roundDone(run) {
@@ -181,15 +195,23 @@
     return n;
   }
 
-  // markActed marks a line acted (or not). Marking it passes the pick to
+  // markActed marks a line acted (or not); a creature with two turns takes
+  // or gives back one at a time. Marking it passes the pick to
   // the other side while that side has anyone left, else keeps it here.
   function markActed(run, id, acted) {
     var n = clone(run), line = null;
-    n.lines.forEach(function (l) { if (l.id === id) { l.acted = !!acted; line = l; } });
-    if (!line || !acted) return n;
+    n.lines.forEach(function (l) { if (l.id === id) line = l; });
+    if (!line || (acted && mustWait(n, line))) return n;
+    if (line.twice) {
+      line.took = Math.max(0, Math.min(2, line.took + (acted ? 1 : -1)));
+      line.acted = line.took === 2;
+    } else line.acted = !!acted;
+    if (acted) n.last = id;
+    else if (n.last === id) n.last = '';
+    if (!acted) return n;
     var other = otherSide(sideOf(line));
-    if (waitingOn(n, other).length) n.side = other;
-    else if (waitingOn(n, sideOf(line)).length) n.side = sideOf(line);
+    if (canAct(n, other).length) n.side = other;
+    else if (canAct(n, sideOf(line)).length) n.side = sideOf(line);
     return n;
   }
 
@@ -204,7 +226,8 @@
   function nextRound(run) {
     var n = clone(run);
     n.round = Math.min(LIM.round, n.round + 1);
-    n.lines.forEach(function (l) { l.acted = false; });
+    n.lines.forEach(function (l) { l.acted = false; l.took = 0; });
+    n.last = '';
     n.side = n.first || n.side;
     if (n.directorGrows && n.director !== null) n.director = Math.min(LIM.pool, n.director + heroCount(n) + n.round);
     return n;
@@ -304,7 +327,7 @@
     normaliseRun: normaliseRun, parseNum: parseNum, order: order, shown: shown, nextTurn: nextTurn,
     setInit: setInit, setMax: setMax, setHP: setHP, bringIn: bringIn, addCond: addCond,
     removeCond: removeCond, current: current, isDown: isDown, dropNote: dropNote, LIM: LIM,
-    sideOf: sideOf, waitingOn: waitingOn, roundDone: roundDone, pickFirst: pickFirst, markActed: markActed,
+    sideOf: sideOf, waitingOn: waitingOn, canAct: canAct, mustWait: mustWait, roundDone: roundDone, pickFirst: pickFirst, markActed: markActed,
     nextRound: nextRound, setPool: setPool, squadFull: squadFull, squadLeft: squadLeft, setSquadPool: setSquadPool,
     markVillain: markVillain, awardFor: awardFor
   };
@@ -1015,12 +1038,18 @@
     var row = h('div', 'erun-row');
     if (S.run.turns === 'sides') {
       // The mark sits where initiative would: press it when the line has
-      // acted, like flipping its marker on the table.
-      var mark = h('button', 'erun-acted-btn');
-      mark.type = 'button';
-      mark.setAttribute('data-act', 'acted');
-      mark.setAttribute('aria-label', l.name + ' has acted');
-      row.appendChild(mark);
+      // acted, like flipping its marker on the table. A creature with two
+      // turns has one for each.
+      var marks = l.twice ? h('div', 'erun-turns') : row;
+      for (var t = 1; t <= (l.twice ? 2 : 1); t++) {
+        var mark = h('button', 'erun-acted-btn');
+        mark.type = 'button';
+        mark.setAttribute('data-act', 'acted');
+        mark.setAttribute('data-turn', String(t));
+        mark.setAttribute('aria-label', l.twice ? l.name + ' has taken turn ' + t + ' of 2' : l.name + ' has acted');
+        marks.appendChild(mark);
+      }
+      if (l.twice) row.appendChild(marks);
     } else {
       var init = numInput('erun-init', 'Initiative for ' + l.name, l.init);
       init.setAttribute('data-f', 'init');
@@ -1052,11 +1081,15 @@
     if (now) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
     var initIn = li.querySelector('.erun-init');
     if (initIn) setValue(initIn, l.init);
-    var mark = li.querySelector('.erun-acted-btn');
-    if (mark) {
-      mark.setAttribute('aria-pressed', l.acted ? 'true' : 'false');
-      mark.title = l.acted ? 'Acted this round. Press to take it back.' : 'Press when ' + l.name + ' has acted';
-    }
+    li.querySelectorAll('.erun-acted-btn').forEach(function (mark) {
+      var t = Number(mark.getAttribute('data-turn')), on = l.twice ? l.took >= t : l.acted;
+      var wait = t === 2 && !on && mustWait(S.run, l);
+      mark.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (l.twice) mark.setAttribute('aria-disabled', wait ? 'true' : 'false');
+      mark.title = on ? 'Acted this round. Press to take it back.'
+        : wait ? 'Someone else acts first: ' + l.name + ' can\u2019t take its two turns in a row'
+          : l.twice ? 'Press when ' + l.name + ' has taken turn ' + (l.took + 1) + ' of 2' : 'Press when ' + l.name + ' has acted';
+    });
     li.classList.toggle('erun-acted', !!l.acted);
 
     var who = li.querySelector('.erun-who');
@@ -1302,7 +1335,9 @@
     }
     if (act === 'acted') {
       var was = lineOf(S, id);
-      if (was) change(S, markActed(S.run, id, !was.acted));
+      var on = b.getAttribute('aria-pressed') === 'true';
+      if (was && !on && mustWait(S.run, was)) { status(S, b.title + '.'); return; }
+      if (was) { change(S, markActed(S.run, id, !on)); status(S, ''); }
       return;
     }
     if (act === 'next-round') {

@@ -66,6 +66,9 @@ type Run struct {
 	Turns string `json:"turns,omitempty"`
 	First string `json:"first,omitempty"`
 	Side  string `json:"side,omitempty"`
+	// Last is the line that took the latest turn of the round, so a creature
+	// with two turns is never offered them back to back.
+	Last string `json:"last,omitempty"`
 	// Director and Party are the two sides' pools (Malice, hero tokens);
 	// nil when the game has none.
 	Director      *int   `json:"director,omitempty"`
@@ -137,6 +140,10 @@ type RunLine struct {
 	// Acted marks a line that has taken its turn this round, in a fight
 	// whose sides take turns.
 	Acted bool `json:"acted,omitempty"`
+	// Twice is a creature with two turns a round, kept from the stored run,
+	// and Took how many it has taken; Acted then means both.
+	Twice bool `json:"twice,omitempty"`
+	Took  int  `json:"took,omitempty"`
 	// Squad is a creature row whose copies share one Stamina box (Draw
 	// Steel's minions): Pool is that box, nil while full, and its full
 	// number is Max times the copies. HP is kept, one entry a copy, so the
@@ -333,6 +340,9 @@ func validateRun(in *Run) (*Run, error) {
 	}
 	if out.Turn != "" && !ids[out.Turn] {
 		return nil, errInvalid("the turn names a line that isn't in the fight")
+	}
+	if out.Last != "" && !ids[out.Last] {
+		return nil, errInvalid("the last turn names a line that isn't in the fight")
 	}
 	for _, sd := range []string{out.First, out.Side} {
 		if sd != "" && sd != SideHeroes && sd != SideEnemies {
@@ -547,6 +557,9 @@ func applyRules(run *Run, r *FightRules, fields map[string]map[string]string) {
 		if slices.Contains(r.Villains, org) {
 			run.Lines[i].VillainMax = min(max(r.VillainActions, 0), MaxVillainActions)
 		}
+		if r.Sides && slices.Contains(r.TwoTurns, org) {
+			run.Lines[i].Twice = true
+		}
 	}
 }
 
@@ -585,7 +598,8 @@ func clipLabel(s string) string {
 
 // keepRules puts back what the game's rules decided when the fight started,
 // whatever a save says: how turns go, the pools' labels and whether they
-// exist, which lines are squads and how many villain actions each has. A
+// exist, which lines are squads or take two turns, and how many villain
+// actions each has. A
 // pool the fight never had stays absent, and a used count stays under the
 // line's villain actions.
 func keepRules(run, stored *Run) {
@@ -602,20 +616,21 @@ func keepRules(run, stored *Run) {
 		run.Party = stored.Party
 	}
 	if run.Turns != TurnsSides {
-		run.First, run.Side = "", ""
+		run.First, run.Side, run.Last = "", "", ""
 	}
 	type kept struct {
 		squad bool
 		vmax  int
+		twice bool
 	}
 	byID := make(map[string]kept, len(stored.Lines))
 	for _, l := range stored.Lines {
-		byID[l.ID] = kept{l.Squad, l.VillainMax}
+		byID[l.ID] = kept{l.Squad, l.VillainMax, l.Twice}
 	}
 	for i := range run.Lines {
 		k := byID[run.Lines[i].ID]
 		l := &run.Lines[i]
-		l.Squad, l.VillainMax = k.squad, k.vmax
+		l.Squad, l.VillainMax, l.Twice = k.squad, k.vmax, k.twice
 		if !l.Squad {
 			l.Pool = nil
 		}
@@ -623,5 +638,15 @@ func keepRules(run, stored *Run) {
 		if run.Turns != TurnsSides {
 			l.Acted = false
 		}
+		if !l.Twice {
+			l.Took = 0
+			continue
+		}
+		// A page opened before two turns were kept says only that it acted.
+		if l.Acted && l.Took == 0 {
+			l.Took = 2
+		}
+		l.Took = min(max(l.Took, 0), 2)
+		l.Acted = l.Took == 2
 	}
 }

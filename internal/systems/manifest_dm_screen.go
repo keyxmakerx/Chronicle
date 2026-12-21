@@ -100,13 +100,17 @@ type FightDef struct {
 	// CreatureStamina names the creature field that fills a box's full
 	// number when the fight starts.
 	CreatureStamina string `json:"creature_stamina,omitempty"`
-	// Organization names the creature field read for Squads and Villains.
+	// Organization names the creature field read for Squads, Villains and
+	// TwoTurns.
 	Organization string `json:"organization,omitempty"`
 	// Squads are the organizations whose copies share one Stamina box.
 	Squads []string `json:"squads,omitempty"`
 	// Villains are the organizations that get VillainActions to mark used.
 	Villains       []string `json:"villains,omitempty"`
 	VillainActions int      `json:"villain_actions,omitempty"`
+	// TwoTurns are the organizations that take two turns a round, never one
+	// straight after the other.
+	TwoTurns []string `json:"two_turns,omitempty"`
 }
 
 // FightPool is one side's resource in a fight.
@@ -338,11 +342,11 @@ func validateFight(f *FightDef) error {
 	if f.Organization != "" && !fieldKeyPattern.MatchString(f.Organization) {
 		return fmt.Errorf("fight: organization must be a sheet field key")
 	}
-	if (len(f.Squads) > 0 || len(f.Villains) > 0) && f.Organization == "" {
-		return fmt.Errorf("fight: squads and villains need an organization field")
+	if (len(f.Squads) > 0 || len(f.Villains) > 0 || len(f.TwoTurns) > 0) && f.Organization == "" {
+		return fmt.Errorf("fight: squads, villains and two_turns need an organization field")
 	}
-	if len(f.Squads) > maxFightOrgs || len(f.Villains) > maxFightOrgs {
-		return fmt.Errorf("fight: at most %d organizations each in squads and villains", maxFightOrgs)
+	if len(f.Squads) > maxFightOrgs || len(f.Villains) > maxFightOrgs || len(f.TwoTurns) > maxFightOrgs {
+		return fmt.Errorf("fight: at most %d organizations each in squads, villains and two_turns", maxFightOrgs)
 	}
 	if f.VillainActions < 0 || f.VillainActions > maxFightVillainActions {
 		return fmt.Errorf("fight: villain_actions must be between 0 and %d", maxFightVillainActions)
