@@ -52,6 +52,13 @@ type MapExporter interface {
 	ExportMaps(ctx context.Context, campaignID string, entitySlugLookup func(string) string) ([]ExportMap, error)
 }
 
+// MapFrameCarrier is an optional part of MapExporter and MapImporter for the
+// campaign-wide map frame.
+type MapFrameCarrier interface {
+	ExportMapFrame(ctx context.Context, campaignID string) (string, error)
+	ImportMapFrame(ctx context.Context, campaignID, frame string) error
+}
+
 // NoteExporter gathers shared notes for a campaign export.
 type NoteExporter interface {
 	ExportNotes(ctx context.Context, campaignID string, entitySlugLookup func(string) string) ([]ExportNote, error)
@@ -420,6 +427,14 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 		} else {
 			export.Maps = maps
 		}
+		if f, ok := s.mapExp.(MapFrameCarrier); ok {
+			frame, err := f.ExportMapFrame(ctx, campaignID)
+			if err != nil {
+				slog.Warn("export map frame skipped", slog.Any("error", err))
+			} else {
+				export.MapFrame = frame
+			}
+		}
 	}
 
 	// Export notes.
@@ -640,6 +655,13 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 	}
 
 	// Import maps.
+	if f, ok := s.mapImp.(MapFrameCarrier); ok && data.MapFrame != "" {
+		if err := f.ImportMapFrame(ctx, campaignID, data.MapFrame); err != nil {
+			slog.Warn("import map frame failed", slog.Any("error", err))
+			report.Fail("maps", "map frame", "", apperror.SafeMessage(err))
+		}
+	}
+
 	if s.mapImp != nil && len(data.Maps) > 0 {
 		if err := s.mapImp.ImportMaps(ctx, campaignID, userID, data.Maps, idMap, report); err != nil {
 			slog.Warn("import maps failed", slog.Any("error", err))

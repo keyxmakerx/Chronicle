@@ -36,9 +36,11 @@ type CampaignExport struct {
 	Timelines   []ExportTimeline    `json:"timelines,omitempty"`
 	Sessions    []ExportSession     `json:"sessions,omitempty"`
 	Maps        []ExportMap         `json:"maps,omitempty"`
-	Notes       []ExportNote        `json:"notes,omitempty"`
-	Addons      []ExportAddon       `json:"addons,omitempty"`
-	Media       []ExportMediaFile   `json:"media,omitempty"`
+	// MapFrame is the campaign's chosen frame around its maps.
+	MapFrame string            `json:"map_frame,omitempty"`
+	Notes    []ExportNote      `json:"notes,omitempty"`
+	Addons   []ExportAddon     `json:"addons,omitempty"`
+	Media    []ExportMediaFile `json:"media,omitempty"`
 	// RollTables is the campaign's rolling-tables document, kept as the
 	// plugin's own JSON so restoring it runs the plugin's validation.
 	RollTables json.RawMessage `json:"roll_tables,omitempty"`
@@ -751,6 +753,39 @@ type ExportMap struct {
 	Layers      []ExportLayer     `json:"layers,omitempty"`
 	Tokens      []ExportToken     `json:"tokens,omitempty"`
 	FogRegions  []ExportFogRegion `json:"fog_regions,omitempty"`
+	// BackgroundColor and Display are the map's look: frame, pins, grid,
+	// opening view, who may draw, hex art and scale.
+	BackgroundColor *string         `json:"background_color,omitempty"`
+	Display         json.RawMessage `json:"display_settings,omitempty"`
+	Hex             *ExportHexLayer `json:"hex,omitempty"`
+}
+
+// ExportHexLayer is a map's hex layer: its settings and every stored hex.
+type ExportHexLayer struct {
+	// AnchorRef is the Ref of the picture drawing the hexes cover.
+	AnchorRef   *string `json:"anchor_ref,omitempty"`
+	FogEnabled  bool    `json:"fog_enabled"`
+	PartyCol    *int    `json:"party_col,omitempty"`
+	PartyRow    *int    `json:"party_row,omitempty"`
+	MilesPerHex int     `json:"miles_per_hex"`
+	MilesPerDay int     `json:"miles_per_day"`
+	// StormRegionID is the place page whose weather drives the sandstorm.
+	StormRegionID *string         `json:"storm_region_id,omitempty"`
+	Cells         []ExportHexCell `json:"cells,omitempty"`
+}
+
+// ExportHexCell is one painted, annotated or explored hex.
+type ExportHexCell struct {
+	Col      int     `json:"col"`
+	Row      int     `json:"row"`
+	Terrain  *string `json:"terrain,omitempty"`
+	Piece    *int    `json:"piece,omitempty"`
+	Road     *int    `json:"road,omitempty"`
+	River    *int    `json:"river,omitempty"`
+	Trail    *int    `json:"trail,omitempty"`
+	Name     string  `json:"name,omitempty"`
+	Notes    *string `json:"notes,omitempty"`
+	Explored bool    `json:"explored,omitempty"`
 }
 
 // ExportMarker captures a map marker.
@@ -769,6 +804,7 @@ type ExportMarker struct {
 	VisibilityRules *string `json:"visibility_rules,omitempty"`
 	// LinkedMapRef is the Ref of the exported map this marker opens.
 	LinkedMapRef *string `json:"linked_map_ref,omitempty"`
+	PinCategory  *string `json:"pin_category,omitempty"`
 }
 
 // ExportDrawing captures a map drawing.
@@ -784,10 +820,21 @@ type ExportDrawing struct {
 	FontSize    *int            `json:"font_size,omitempty"`
 	Rotation    float64         `json:"rotation"`
 	Visibility  string          `json:"visibility"`
+	// VisibilityRules follows the same rule on import as a pin's.
+	VisibilityRules *string `json:"visibility_rules,omitempty"`
+	// Ref is the drawing's id in the exporting campaign, for the hex anchor.
+	Ref      string `json:"ref,omitempty"`
+	LayerRef string `json:"layer_ref,omitempty"`
+	// ImageID, Crop and SortOrder are a picture drawing's.
+	ImageID   *string         `json:"image_id,omitempty"`
+	Crop      json.RawMessage `json:"crop,omitempty"`
+	SortOrder int             `json:"sort_order,omitempty"`
 }
 
 // ExportLayer captures a map layer.
 type ExportLayer struct {
+	// Ref tells two layers of one name apart.
+	Ref       string  `json:"ref,omitempty"`
 	Name      string  `json:"name"`
 	LayerType string  `json:"layer_type"`
 	Visible   bool    `json:"visible"`
@@ -823,6 +870,7 @@ type ExportToken struct {
 	VisionRange    *float64        `json:"vision_range,omitempty"`
 	Elevation      int             `json:"elevation"`
 	StatusEffects  json.RawMessage `json:"status_effects,omitempty"`
+	Flags          json.RawMessage `json:"flags,omitempty"`
 }
 
 // ExportFogRegion captures a fog of war region.

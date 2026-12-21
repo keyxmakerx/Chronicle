@@ -902,6 +902,16 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 type mapExportAdapter struct {
 	mapSvc     maps.MapService
 	drawingSvc maps.DrawingService
+	hexSvc     maps.HexService
+}
+
+// ExportMapFrame returns the campaign's chosen map frame, "" for the default.
+func (a *mapExportAdapter) ExportMapFrame(ctx context.Context, campaignID string) (string, error) {
+	frame, err := a.mapSvc.GetCampaignFrame(ctx, campaignID)
+	if frame == maps.DefaultFrame {
+		frame = ""
+	}
+	return frame, err
 }
 
 // ExportMaps gathers map data for a campaign export.
@@ -922,6 +932,17 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 			ImageWidth:  m.ImageWidth,
 			ImageHeight: m.ImageHeight,
 			SortOrder:   m.SortOrder,
+
+			BackgroundColor: m.BackgroundColor,
+		}
+		if m.Display != nil {
+			em.Display, _ = json.Marshal(m.Display)
+		}
+		if a.hexSvc != nil {
+			b, err := a.hexSvc.BackupLayer(ctx, campaignID, m.ID)
+			if err == nil && b != nil {
+				em.Hex = exportHexLayer(b)
+			}
 		}
 
 		// Markers (owner role sees all).
@@ -941,6 +962,7 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 					EntitySlug: entitySlug, Visibility: mk.Visibility,
 					VisibilityRules: mk.VisibilityRules,
 					LinkedMapRef:    mk.LinkedMapID,
+					PinCategory:     mk.PinCategory,
 				})
 			}
 		}
@@ -952,7 +974,7 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 			for _, l := range layers {
 				layerIDToName[l.ID] = l.Name
 				em.Layers = append(em.Layers, campaigns.ExportLayer{
-					Name: l.Name, LayerType: l.LayerType,
+					Ref: l.ID, Name: l.Name, LayerType: l.LayerType,
 					Visible: l.IsVisible, Locked: l.IsLocked,
 					Opacity: l.Opacity, SortOrder: l.SortOrder,
 				})
@@ -963,9 +985,10 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 			if err == nil {
 				for _, d := range drawings {
 					var layerName *string
+					var layerRef string
 					if d.LayerID != nil {
 						if name, ok := layerIDToName[*d.LayerID]; ok {
-							layerName = &name
+							layerName, layerRef = &name, *d.LayerID
 						}
 					}
 					em.Drawings = append(em.Drawings, campaigns.ExportDrawing{
@@ -974,7 +997,9 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 						StrokeWidth: d.StrokeWidth, FillColor: d.FillColor,
 						FillAlpha: d.FillAlpha, TextContent: d.TextContent,
 						FontSize: d.FontSize, Rotation: d.Rotation,
-						Visibility: d.Visibility,
+						Visibility: d.Visibility, VisibilityRules: d.VisibilityRules,
+						Ref: d.ID, LayerRef: layerRef,
+						ImageID: d.ImageID, Crop: d.Crop, SortOrder: d.SortOrder,
 					})
 				}
 			}
@@ -1008,7 +1033,7 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 						LightRadius: t.LightRadius, LightDimRadius: t.LightDimRadius,
 						LightColor: t.LightColor, VisionEnabled: t.VisionEnabled,
 						VisionRange: t.VisionRange, Elevation: t.Elevation,
-						StatusEffects: t.StatusEffects,
+						StatusEffects: t.StatusEffects, Flags: t.Flags,
 					})
 				}
 			}
@@ -1028,6 +1053,24 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 	}
 
 	return result, nil
+}
+
+func exportHexLayer(b *maps.HexBackup) *campaigns.ExportHexLayer {
+	l := b.Layer
+	out := &campaigns.ExportHexLayer{
+		AnchorRef: l.AnchorDrawingID, FogEnabled: l.FogEnabled,
+		PartyCol: l.PartyCol, PartyRow: l.PartyRow,
+		MilesPerHex: l.MilesPerHex, MilesPerDay: l.MilesPerDay,
+		StormRegionID: l.StormRegionID,
+	}
+	for _, c := range b.Cells {
+		out.Cells = append(out.Cells, campaigns.ExportHexCell{
+			Col: c.Col, Row: c.Row, Terrain: c.Terrain, Piece: c.Piece,
+			Road: c.Road, River: c.River, Trail: c.Trail,
+			Name: c.Name, Notes: c.Notes, Explored: c.Explored,
+		})
+	}
+	return out
 }
 
 // --- Note Export Adapter ---
@@ -3082,7 +3125,65 @@ func importTimelineCalendar(tl campaigns.ExportTimeline, idMap *campaigns.IDMap)
 type mapImportAdapter struct {
 	mapSvc     maps.MapService
 	drawingSvc maps.DrawingService
+	hexSvc     maps.HexService
 	users      importUserLookup
+}
+
+// ImportMapFrame sets the imported campaign's map frame.
+func (a *mapImportAdapter) ImportMapFrame(ctx context.Context, campaignID, frame string) error {
+	return a.mapSvc.SetCampaignFrame(ctx, campaignID, frame)
+}
+
+// restoreMapLook puts back a map's colour and display settings, which a new
+// map does not take at creation.
+func (a *mapImportAdapter) restoreMapLook(ctx context.Context, mapID string, m campaigns.ExportMap) error {
+	if m.BackgroundColor == nil && len(m.Display) == 0 {
+		return nil
+	}
+	in := maps.UpdateMapInput{Name: m.Name, BackgroundColor: m.BackgroundColor}
+	if len(m.Display) > 0 {
+		in.DisplaySettings = patch.Of(m.Display)
+	}
+	return a.mapSvc.UpdateMap(ctx, mapID, in)
+}
+
+// restoreHexLayer writes an exported hex layer onto the new map. drawingIDs
+// maps exported drawing refs to their copies.
+func (a *mapImportAdapter) restoreHexLayer(ctx context.Context, userID, mapID, mapName string, h *campaigns.ExportHexLayer,
+	drawingIDs map[string]string, idMap *campaigns.IDMap, report *campaigns.ImportReport) {
+	if h == nil || a.hexSvc == nil {
+		return
+	}
+	b := maps.HexBackup{Layer: maps.HexLayer{
+		AnchorDrawingID: h.AnchorRef, FogEnabled: h.FogEnabled,
+		PartyCol: h.PartyCol, PartyRow: h.PartyRow,
+		MilesPerHex: h.MilesPerHex, MilesPerDay: h.MilesPerDay,
+	}}
+	if h.AnchorRef != nil {
+		if id, ok := drawingIDs[*h.AnchorRef]; ok {
+			b.Layer.AnchorDrawingID = &id
+		} else {
+			report.Fail("maps", "hex map", mapName, "the picture its hexes cover was not imported, so players cannot see them")
+		}
+	}
+	if h.StormRegionID != nil {
+		if id, ok := idMap.EntityIDs[*h.StormRegionID]; ok {
+			b.Layer.StormRegionID = &id
+		}
+	}
+	for _, c := range h.Cells {
+		b.Cells = append(b.Cells, maps.HexCell{
+			Col: c.Col, Row: c.Row, Terrain: c.Terrain, Piece: c.Piece,
+			Road: c.Road, River: c.River, Trail: c.Trail,
+			Name: c.Name, Notes: c.Notes, Explored: c.Explored,
+		})
+	}
+	refused, err := a.hexSvc.RestoreLayer(ctx, idMap.CampaignID, mapID, userID, b)
+	if err != nil {
+		slog.Warn("import: restore hex map failed", slog.String("name", mapName), slog.Any("error", err))
+		report.Fail("maps", "hex map", mapName, apperror.SafeMessage(err))
+	}
+	report.FailN("maps", "hex", mapName, "was not a hex this site accepts", refused)
 }
 
 // importUserLookup finds a user of this site, so a pin's per-player rules are
@@ -3164,6 +3265,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 			ImageID:     imageID,
 			ImageWidth:  m.ImageWidth,
 			ImageHeight: m.ImageHeight,
+			SortOrder:   m.SortOrder,
 		})
 		if err != nil {
 			slog.Warn("import: create map failed", slog.String("name", m.Name), slog.Any("error", err))
@@ -3175,8 +3277,14 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 			idMap.MapIDs[m.Ref] = newMap.ID
 		}
 
+		if err := a.restoreMapLook(ctx, newMap.ID, m); err != nil {
+			slog.Warn("import: map settings failed", slog.String("name", m.Name), slog.Any("error", err))
+			report.Fail("maps", "map settings", m.Name, apperror.SafeMessage(err))
+		}
+
 		// Create layers first (needed for drawing/token references).
 		layerNameToID := make(map[string]string)
+		layerRefToID := make(map[string]string)
 		for _, l := range m.Layers {
 			newLayer, err := a.drawingSvc.CreateLayer(ctx, maps.CreateLayerInput{
 				MapID: newMap.ID, Name: l.Name, LayerType: l.LayerType,
@@ -3189,6 +3297,9 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 				continue
 			}
 			layerNameToID[l.Name] = newLayer.ID
+			if l.Ref != "" {
+				layerRefToID[l.Ref] = newLayer.ID
+			}
 		}
 
 		// Markers.
@@ -3204,6 +3315,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 				MapID: newMap.ID, Name: mk.Name, Description: mk.Description,
 				X: mk.X, Y: mk.Y, Icon: mk.Icon, Color: mk.Color,
 				EntityID: entityID, Visibility: vis, VisibilityRules: rules, CreatedBy: userID,
+				PinCategory: mk.PinCategory,
 			})
 			if err != nil {
 				slog.Warn("import: create marker failed", slog.String("name", mk.Name), slog.Any("error", err))
@@ -3219,6 +3331,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 		}
 
 		// Drawings.
+		drawingIDs := make(map[string]string)
 		for _, d := range m.Drawings {
 			var layerID *string
 			if d.LayerName != nil {
@@ -3226,13 +3339,28 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 					layerID = &id
 				}
 			}
-			_, err := a.drawingSvc.CreateDrawing(ctx, maps.CreateDrawingInput{
+			if id, ok := layerRefToID[d.LayerRef]; ok {
+				layerID = &id
+			}
+			var imageID *string
+			if d.ImageID != nil && *d.ImageID != "" {
+				id, ok := restoredMediaID(idMap, *d.ImageID)
+				if !ok {
+					missingPictures++
+					continue
+				}
+				imageID = &id
+			}
+			vis, rules, demoted := a.importPinVisibility(ctx, d.Visibility, d.VisibilityRules)
+			created, err := a.drawingSvc.CreateDrawing(ctx, maps.CreateDrawingInput{
+				VisibilityRules: rules,
+				ImageID:         imageID, Crop: d.Crop, SortOrder: d.SortOrder,
 				MapID: newMap.ID, LayerID: layerID, DrawingType: d.DrawingType,
 				Points: d.Points, StrokeColor: d.StrokeColor,
 				StrokeWidth: d.StrokeWidth, FillColor: d.FillColor,
 				FillAlpha: d.FillAlpha, TextContent: d.TextContent,
 				FontSize: d.FontSize, Rotation: d.Rotation,
-				Visibility: d.Visibility, CreatedBy: userID,
+				Visibility: vis, CreatedBy: userID,
 				// An import runs as the campaign's owner and writes into a map it
 				// just created, so the draw gate (which defaults to scribes) is met.
 				CallerRole: permissions.RoleOwner,
@@ -3242,8 +3370,16 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 			if err != nil {
 				slog.Warn("import: create drawing failed", slog.Any("error", err))
 				report.Fail("maps", "map drawing", m.Name, apperror.SafeMessage(err))
+				continue
+			}
+			if demoted {
+				report.Fail("maps", "map drawing", m.Name, "its player rules name players not on this site, so it is Director-only")
+			}
+			if d.Ref != "" {
+				drawingIDs[d.Ref] = created.ID
 			}
 		}
+		a.restoreHexLayer(ctx, userID, newMap.ID, m.Name, m.Hex, drawingIDs, idMap, report)
 
 		// Tokens.
 		for _, t := range m.Tokens {
@@ -3276,6 +3412,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 				LightColor: t.LightColor, VisionEnabled: t.VisionEnabled,
 				VisionRange: t.VisionRange, Elevation: t.Elevation,
 				StatusEffects: t.StatusEffects,
+				Flags:         t.Flags,
 				CreatedBy:     userID,
 			})
 			if err != nil {
