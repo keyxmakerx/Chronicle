@@ -26,6 +26,22 @@ func TestSeriesMarkedPlayedIsOneNight(t *testing.T) {
 	}
 }
 
+// Deleting or moving a played row must not tell anyone a later night is off:
+// that night is on the row that took the series over.
+func TestPlayedRowHasNoNextNight(t *testing.T) {
+	done := weeklySeries("2026-12-03")
+	if got := nextUpcomingOccurrenceDate(&done, "2026-12-04"); got != "2026-12-10" {
+		t.Fatalf("planned series: next = %q", got)
+	}
+	done.Status = StatusCompleted
+	if date, ok := upcomingNight(&done, "2026-12-04"); ok || date != "" {
+		t.Errorf("played series: next = %q, want none", date)
+	}
+	if date, ok := upcomingNight(&done, "2026-12-03"); !ok || date != "2026-12-03" {
+		t.Errorf("played tonight: next = %q, %v; want tonight", date, ok)
+	}
+}
+
 func TestLastSeenListsAHandedOnNightOnce(t *testing.T) {
 	old := weeklySeries("2026-12-03")
 	old.Status = StatusCompleted

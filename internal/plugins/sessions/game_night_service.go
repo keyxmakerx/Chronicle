@@ -295,6 +295,14 @@ func nextUpcomingOccurrenceDate(session *Session, today string) string {
 	if session.ScheduledDate == nil || *session.ScheduledDate == "" || session.RecurrenceType == nil {
 		return ""
 	}
+	// A played row stands for its own night; the later ones are on the row
+	// that took the series over.
+	if session.Status == StatusCompleted {
+		if d := *session.ScheduledDate; d >= today && !session.Skipped[d] {
+			return d
+		}
+		return ""
+	}
 	end := strPtrVal(session.RecurrenceEndDate)
 	first := 0
 	if *session.ScheduledDate < today {

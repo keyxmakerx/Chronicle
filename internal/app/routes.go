@@ -4756,12 +4756,6 @@ func (a *App) RegisterRoutes() {
 	}); ok {
 		wired.SetGameNightsAffectedByAnchorMove(&gameNightsAnchorMoveAdapter{svc: sessionsService})
 	}
-	// A structure edit that reorders months moves game nights with them.
-	if wired, ok := calendarService.(interface {
-		SetSessionMonthRemapper(calendar.SessionMonthRemapper)
-	}); ok {
-		wired.SetSessionMonthRemapper(&sessionMonthRemapAdapter{svc: sessionsService})
-	}
 	// Records which calendar a session's in-world date belongs to, and
 	// stamps the dates saved before it was recorded. Best-effort: logs and
 	// never blocks startup; a campaign with no calendar is retried next boot.
@@ -4891,6 +4885,13 @@ func (a *App) RegisterRoutes() {
 		&calendarEventListerAdapter{svc: calendarService},
 		&calendarEraListerAdapter{svc: calendarService},
 	)
+	// A structure edit that reorders months moves game nights and timeline
+	// events with them.
+	if wired, ok := calendarService.(interface {
+		SetMonthRemapper(calendar.MonthRemapper)
+	}); ok {
+		wired.SetMonthRemapper(&monthRemapAdapter{sessions: sessionsService, timelines: timelineSvc})
+	}
 	// Reuses the same entityVisibilityFilterAdapter maps, media, npcs and
 	// sessions wire, so a timeline event or entity-group member naming a
 	// dm_only/private entity is narrowed by entities' one canonical
