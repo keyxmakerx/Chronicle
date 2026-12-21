@@ -109,6 +109,11 @@
     ' vec3 l=vec3(1.,.78,.48)*(exp(-e*e/.0006)*1.8+exp(-e*e/.006)*.35)*s;',
     ' l*=.55+.9*N3(vec2((uv.x*.25-uv.y*.72)*28.,t*.4));l+=vec3(1.,.9,.75)*exp(-e*e/.0003)*exp(-(uv.y-.5)*(uv.y-.5)*9.)*.8*s;',
     ' return vec4(l*(1.-black*.6),clamp(max(black,lum(l)*.8),0.,1.));}',
+    '#ifdef EYE',
+    // The line where the closed lids meet in each film, traced from its first
+    // picture, so a seam of light lies in the real gap (0 to 1, y up).
+    'float lidLine(float x){x=x*2.-1.;vec4 k=eyeC.w>.5?vec4(.4406,-.0588,.2377,-.2685):vec4(.3779,-.0649,.254,-.0754);return k.x+x*(k.y+x*(k.z+x*(k.w-x*(eyeC.w>.5?.4112:.4311))));}',
+    '#endif',
     'void main(){vec2 p=vec2((uv.x-.5)*asp,uv.y);vec3 col=vec3(0),bolt=vec3(0);float a=dim;',
     ' vec4 ch=change(p);col=ch.rgb;a=max(a,ch.a);float flick=.8+.3*N3(vec2(t*2.3,1.7))+.12*N3(vec2(t*7.,9.));',
     // Night sky: a photographed Milky Way laid across the screen, and stars
@@ -167,8 +172,12 @@
     '   vec3 l=mix(skin,in_,iris*eyeSt.z);a=max(a,edge*vis*d*.9);col+=l*edge*vis*d;}',
     '  col+=c*exp(-length((p-eyeBox.xy)/eyeBox.z)*7.)*.035*flick*eyeSt.z*d;',
     // The seam a rift burns across the closed lids before they part.
-    '  if(sigP.y>0.){vec2 e=vec2((p.x-eyeBox.x)/eyeBox.z,(p.y-eyeBox.y)/eyeBox.z);float y=e.y+.035-.32*e.x*e.x+.006*N(vec2(e.x*30.,t*.8));float w=.29;float x=abs(e.x+.01);',
-    '   float on=1.-smoothstep(sigP.y*w,sigP.y*w+.02,x);float th=.0016*(1.4-x/w)*(1.+.6*N3(vec2(e.x*22.,t*3.)));float li=exp(-y*y/(th*th*2.))*3.+exp(-abs(y)*55.)*.22;col+=hot(c,clamp(li*.5,0.,1.))*li*on*sigP.w*d*(.7+.5*N(vec2(e.x*9.-t*.7,t*.5)));}}',
+    '  if(sigP.y>0.&&q.x>.18&&q.x<.82){float x=abs(q.x-.5)/.275,y=(q.y-lidLine(q.x))*eyeBox.w/eyeBox.z+.002*N(vec2(q.x*34.,2.));float on=1.-smoothstep(sigP.y-.35,sigP.y,x*.88+.06*N(vec2(q.x*24.,t*.4)));',
+    // It goes out as they part, so no line is left hanging in the gap.
+    '   float s=on*sigP.w*(1.-smoothstep(.5,4.5,eyeSt.x))*d;',
+    '   float th=.0021*(1.15-x*.8)*(1.+.5*N3(vec2(q.x*17.,t*.5)));float li=exp(-y*y/(th*th*2.))*2.4+exp(-abs(y)*60.)*.3;col+=hot(c,clamp(li*.5,0.,1.))*li*s*(.8+.35*N(vec2(q.x*9.-t*.5,t*.5)));',
+    // Its light falls on the lids either side.
+    '   float hv=flip(eyeT,eyeM,q,eyeSt.x,vec2(8.,5.),-40.,vec2(.002,.0032));col+=c*hv*sqrt(hv)*has2.x*exp(-abs(y)*13.)*smoothstep(1.25,.5,x)*s*1.1;}}',
     '#endif',
     // Firelight. fireBox is the picture's box (centre x, foot y, width,
     // height); its light falls on the ground in front and the air above.
