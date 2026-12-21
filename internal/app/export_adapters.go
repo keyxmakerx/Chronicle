@@ -1674,6 +1674,9 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		}
 		_, err := a.relationSvc.Create(ctx, campaignID, sourceID, targetID,
 			r.RelationType, r.ReverseRelationType, userID, r.Metadata, r.DmOnly)
+		if apperror.SafeCode(err) == http.StatusConflict {
+			err = a.fillMirroredRelation(ctx, campaignID, sourceID, targetID, r)
+		}
 		if err != nil {
 			slog.Warn("import: create relation failed",
 				slog.String("source", r.SourceEntitySlug),
@@ -1684,6 +1687,28 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 	}
 
 	return nil
+}
+
+// fillMirroredRelation finishes a relation that already stands. An export
+// lists both directions of a pair, and creating the first writes the second
+// too, without the details only its own row carries, such as a shop's price
+// and stock.
+func (a *entityImportAdapter) fillMirroredRelation(ctx context.Context, campaignID, sourceID, targetID string, r campaigns.ExportRelation) error {
+	if len(r.Metadata) == 0 || string(r.Metadata) == "null" {
+		return nil
+	}
+	existing, err := a.relationSvc.ListByEntity(ctx, campaignID, sourceID)
+	if err != nil {
+		return err
+	}
+	relationType := strings.TrimSpace(r.RelationType)
+	for _, rel := range existing {
+		// The table's unique key ignores case.
+		if rel.TargetEntityID == targetID && strings.EqualFold(rel.RelationType, relationType) {
+			return a.relationSvc.UpdateMetadata(ctx, rel.ID, r.Metadata)
+		}
+	}
+	return apperror.NewConflict("this relation already exists between these entities")
 }
 
 // restoreEntityBody writes a page's text as the export had it. Editor
