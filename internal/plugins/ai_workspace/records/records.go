@@ -126,7 +126,9 @@ func (r *Registry) Plan(ctx context.Context, campaignID string, a Actor, rec Rec
 	if err := RefuseGMMarkers(rec); err != nil {
 		return k, Plan{Error: importer.SecretNotInTextReason}
 	}
-	return k, k.Plan(ctx, campaignID, a, rec)
+	p := k.Plan(ctx, campaignID, a, rec)
+	p.Warnings = append(p.Warnings, keyWarnings(k.Name(), rec)...)
+	return k, p
 }
 
 // PlanAll plans records in order. A row whose kind is aiplug.Staged (it
