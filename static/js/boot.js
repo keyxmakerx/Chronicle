@@ -97,6 +97,11 @@
     s.onerror = function () {
       console.warn('[Chronicle] Could not load ' + url + ' for data-widget="' +
         name + '" — this mount will stay empty.');
+      // Forgotten, so the next mount of a widget that needs it asks again.
+      delete requestedScripts[url];
+      Object.keys(requestedWidgets).forEach(function (w) {
+        if ((widgetScriptList(w) || []).indexOf(url) !== -1) delete requestedWidgets[w];
+      });
       settle();
     };
     s.onload = function () {
@@ -126,6 +131,19 @@
       if (requestedScripts[list[i]]) continue;
       requestedScripts[list[i]] = appendWidgetScript(name, list[i], i === list.length - 1);
     }
+    return true;
+  }
+
+  // True while a registered widget has listed scripts that were not asked for
+  // on its own behalf, or are still on their way for a mount that waits.
+  var borrowing = new WeakSet(), waiting = {};
+  function borrowed(name) {
+    if (waiting[name]) return true;
+    if (requestedWidgets[name]) return false;
+    var missing = (widgetScriptList(name) || []).some(function (url) { return !requestedScripts[url]; });
+    if (!missing) return false;
+    waiting[name] = true;
+    Chronicle.widgetReady(name).then(function () { delete waiting[name]; });
     return true;
   }
 
@@ -411,8 +429,9 @@
    * Mount a single widget element.
    *
    * @param {Element} el - DOM element with data-widget attribute.
+   * @param {boolean} [settled] - Its scripts were already waited for.
    */
-  function mountElement(el) {
+  function mountElement(el, settled) {
     // Skip if already mounted.
     if (mounted.has(el)) {
       return;
@@ -425,6 +444,18 @@
       // Widget not yet registered -- will be mounted when register() is
       // called, which its on-sight scripts do once they arrive.
       loadWidgetScripts(name);
+      return;
+    }
+    // Another widget's list brought this one's main script without the rest
+    // (a timeline borrows the calendar's dates): fetch the rest first. Where
+    // everything is here already this waits for nothing.
+    if (!settled && borrowed(name)) {
+      if (borrowing.has(el)) return;
+      borrowing.add(el);
+      Chronicle.widgetReady(name).then(function () {
+        borrowing.delete(el);
+        if (el.isConnected !== false) mountElement(el, true);
+      });
       return;
     }
 

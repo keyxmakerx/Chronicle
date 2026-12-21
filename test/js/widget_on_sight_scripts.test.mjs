@@ -67,7 +67,7 @@ function boot(mountNames, manifest, extras) {
     console: { warn: (msg) => warnings.push(String(msg)), error: () => {}, log: () => {} },
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
-    Promise, WeakMap,
+    Promise, WeakMap, WeakSet,
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
@@ -222,4 +222,30 @@ test('widgetReady fetches a widget\'s scripts without a mount and resolves once 
   await p;
   assert.equal(ready, true, 'a failed download still lets the caller go on');
   await b.Chronicle.widgetReady('not-listed');
+});
+
+test('a widget registered by another widget\'s list waits for the rest of its own', async () => {
+  const b = boot([], { river: ['/static/js/view.js', '/static/js/river.js'], view: ['/static/js/blend.js', '/static/js/view.js', '/static/js/editor.js'] });
+  const inits = [];
+  b.Chronicle.widgetReady('river');
+  b.document.readyState = 'complete';
+  b.Chronicle.register('view', { init: (el) => inits.push(el) });
+  const el = makeMount('view');
+  const settle = () => b.fireAfterSettle({ querySelectorAll: (sel) => (sel === '[data-widget]' ? [el] : []) });
+  settle();
+  settle();
+  assert.deepEqual(b.appended.map((s) => s.src), ['/static/js/view.js', '/static/js/river.js', '/static/js/blend.js', '/static/js/editor.js']);
+  assert.equal(inits.length, 0, 'not mounted before its helpers');
+  b.appended.forEach((s) => s.onload());
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(inits, [el], 'mounted once');
+});
+
+test('a script that failed is asked for again by the next mount, once', async () => {
+  const b = boot(['timeline-viz'], LIST);
+  b.fireDOMContentLoaded();
+  b.appended[0].onerror();
+  assert.equal(b.appended.length, 2, 'no retry by itself');
+  b.fireAfterSettle({ querySelectorAll: (sel) => (sel === '[data-widget]' ? [makeMount('timeline-viz')] : []) });
+  assert.deepEqual(b.appended.slice(2).map((s) => s.src), [LIST['timeline-viz'][0]]);
 });

@@ -533,7 +533,7 @@ Chronicle.register('notes', {
 
     /** Runs fn once the page editor's scripts, which a jot is written with, are here. */
     function withEditor(fn) {
-      if (window.TipTap || !Chronicle.widgetReady) fn();
+      if (!Chronicle.widgetReady) fn();
       else Chronicle.widgetReady('editor').then(fn);
     }
 
@@ -547,7 +547,7 @@ Chronicle.register('notes', {
       live.start();
       // The list shows without the editor's scripts; its note links and
       // diagrams are filled in once they are here.
-      if (!window.TipTap) withEditor(function () { if (state.open && window.TipTap) renderNotes(); });
+      withEditor(function () { if (state.open && window.TipTap) renderNotes(); });
     }
 
     function closePanel() {
