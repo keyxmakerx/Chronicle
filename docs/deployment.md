@@ -97,14 +97,16 @@ Cosmos handles TLS and routing.
 
 ## 5. Configuration
 
-Every env var Chronicle reads. **Bold = required in production.**
+Every env var Chronicle reads. **Bold = required in production.** With the
+shipped `docker-compose.yml`, put a setting in `.env` and run
+`docker compose up -d`; only the variables that file lists reach the container.
 
 | Var | Default | Notes |
 |---|---|---|
 | `ENV` | `development` (compose: `production`) | `production` raises security audit warnings to errors. |
 | `PORT` | `8080` | Change the compose port mapping, not this. |
 | **`BASE_URL`** | `http://localhost:8080` | Production must be `https://`. Also the base of the sign-in provider redirect: register `BASE_URL` + `/login/oidc/callback` with the provider. |
-| `LOG_LEVEL` | `debug` | `info` / `warn` / `error` in production. |
+| `LOG_LEVEL` | `debug` | Read but not applied: development logs at debug, production at info. |
 | `DB_HOST` | `localhost:3306` | `host:port`; compose sets `chronicle-db:3306`. |
 | `DB_USER` | `chronicle` | |
 | **`DB_PASSWORD`** | `chronicle` | The audit rejects `chronicle`, `password`, `secret`, `changeme`, `root`, `admin`. |

@@ -226,14 +226,14 @@ func Load() (*Config, error) {
 		TrustedProxies: getEnvList("TRUSTED_PROXY_CIDRS", middleware.DefaultTrustedProxies),
 
 		BackupDir:         getEnv("BACKUP_DIR", "/app/data/backups"),
-		BackupScriptPath:  getEnv("BACKUP_SCRIPT_PATH", "/app/scripts/backup.sh"),
-		RestoreScriptPath: getEnv("RESTORE_SCRIPT_PATH", "/app/scripts/restore.sh"),
+		BackupScriptPath:  getEnvNonEmpty("BACKUP_SCRIPT_PATH", "/app/scripts/backup.sh"),
+		RestoreScriptPath: getEnvNonEmpty("RESTORE_SCRIPT_PATH", "/app/scripts/restore.sh"),
 
 		Upload: UploadConfig{
 			MaxSize:           getEnvInt64("MAX_UPLOAD_SIZE", 10*1024*1024), // 10MB
 			MediaPath:         getEnv("MEDIA_PATH", "./data/media"),
 			SigningSecret:     getEnv("MEDIA_SIGNING_SECRET", ""),
-			SigningSecretFile: getEnv("MEDIA_SIGNING_SECRET_FILE", "./data/.signing-secret"),
+			SigningSecretFile: getEnvNonEmpty("MEDIA_SIGNING_SECRET_FILE", "./data/.signing-secret"),
 			ServeRateLimit:    getEnvInt("MEDIA_SERVE_RATE_LIMIT", 300),
 		},
 	}
@@ -299,6 +299,15 @@ func (c *Config) IsDevelopment() bool {
 // getEnv reads a string env var or returns the default.
 func getEnv(key, defaultVal string) string {
 	if val, ok := os.LookupEnv(key); ok {
+		return val
+	}
+	return defaultVal
+}
+
+// getEnvNonEmpty is getEnv for file paths, where an empty line in .env means
+// "not set" and an empty path would break the feature that needs it.
+func getEnvNonEmpty(key, defaultVal string) string {
+	if val := os.Getenv(key); val != "" {
 		return val
 	}
 	return defaultVal

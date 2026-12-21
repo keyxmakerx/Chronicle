@@ -58,6 +58,26 @@ services:
       # Retention for scripts/backup.sh outputs. The in-process pre-migration
       # rotator uses a separate 7-day default in code (BackupMaxAge).
       - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-7}
+      # -- Optional. Passed through only when set in .env or the shell; a bare
+      # name leaves the variable unset in the container otherwise, so the
+      # built-in default applies. See docs/deployment.md §5. --
+      - LOG_LEVEL
+      - SESSION_TTL
+      - TRUSTED_PROXY_CIDRS
+      - DATABASE_URL
+      - DB_TLS_MODE
+      - DB_MAX_OPEN_CONNS
+      - DB_MAX_IDLE_CONNS
+      - DB_CONN_MAX_LIFETIME
+      - MAX_UPLOAD_SIZE
+      - MEDIA_SIGNING_SECRET
+      - MEDIA_SIGNING_SECRET_FILE
+      - MEDIA_SERVE_RATE_LIMIT
+      - BOOT_FAIL_BACKOFF
+      - BACKUP_SCRIPT_PATH
+      - RESTORE_SCRIPT_PATH
+      - GITHUB_TOKEN
+      - EXTENSIONS_PATH
     volumes:
       - chronicle-data:/app/data
     depends_on:
