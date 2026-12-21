@@ -3917,11 +3917,7 @@ func validateImportCurrentTime(ir *ImportResult) error {
 // validateImportCurrentDate checks month/day (already resolved from either
 // the import file or a caller override — see CreateCalendarFromImport)
 // against the import's OWN month structure (ir.Months), the same shape
-// CalendarRepository.ApplyImport is about to write. It duplicates the shape
-// of Calendar.MonthDays' leap-year arithmetic rather than calling it,
-// because at this point in CreateCalendarFromImport no *Calendar with
-// Months loaded exists yet — the bare row isn't even created until after
-// this check passes.
+// CalendarRepository.ApplyImport is about to write.
 //
 // A month/day pair that looks fine to the human confirming it in the wizard
 // but doesn't fit the structure that same import describes (an off-by-one

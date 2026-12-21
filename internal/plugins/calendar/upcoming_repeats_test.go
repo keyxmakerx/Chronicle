@@ -120,6 +120,18 @@ func TestManualRealWorldCalendarKeepsRealDays(t *testing.T) {
 	if old.countsGregorian() {
 		t.Error("an owner's own every-4 rule must keep its own count")
 	}
+	clock := Calendar{Mode: ModeRealLife, TracksRealTime: true, Months: cal.Months}
+	fantasy := *cal
+	fantasy.Mode = ModeFantasy
+	for _, r := range []struct {
+		name          string
+		cal           *Calendar
+		every, offset int
+	}{{"new real world", cal, 4, 2000}, {"follows the clock", &clock, 4, 2000}, {"own every-4 rule", &old, 4, 0}, {"fantasy with the pair", &fantasy, 4, 0}} {
+		if every, offset := r.cal.LeapRule(); every != r.every || offset != r.offset {
+			t.Errorf("%s: leap rule (%d, %d), want (%d, %d)", r.name, every, offset, r.every, r.offset)
+		}
+	}
 	edited := *cal
 	edited.Months = append([]Month{{Name: "Extra", Days: 5}}, cal.Months...)
 	if edited.countsGregorian() {

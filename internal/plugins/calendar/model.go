@@ -269,6 +269,18 @@ func (c *Calendar) countsGregorian() bool {
 	return true
 }
 
+// LeapRule is the leap interval and offset for a reader that does its own day
+// count: (4, gregorianLeapOffset) when, and only when, the real calendar rules.
+func (c *Calendar) LeapRule() (every, offset int) {
+	if c.countsGregorian() {
+		return 4, gregorianLeapOffset
+	}
+	if c.LeapYearEvery == 4 && c.LeapYearOffset == gregorianLeapOffset {
+		return 4, 0 // the same years, without the pair's meaning
+	}
+	return c.LeapYearEvery, c.LeapYearOffset
+}
+
 // followRealClock sets a real-time calendar's current date and time from now
 // in its zone. The stored date is only what the calendar held when it was
 // created or last saved, so every read takes the clock instead. A missing or
