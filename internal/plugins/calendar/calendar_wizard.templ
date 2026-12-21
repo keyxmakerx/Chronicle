@@ -580,6 +580,9 @@ type structureEditorConfig struct {
 	// existing calendar has campaign pages to point at and a service that
 	// checks them; a new calendar's moons start with none.
 	ShowMoonLore bool
+	// NoLeapHint adds a line saying how to give a real-world calendar
+	// made without leap years its leap day.
+	NoLeapHint bool
 	// ClearsPreview empties the preview slot named in XData whenever the
 	// structure changes, so a preview on screen always matches the editor.
 	ClearsPreview bool
@@ -704,6 +707,9 @@ templ structureEditorForm(cfg structureEditorConfig, csrfToken, formError string
 				</label>
 			</div>
 			<p class="calv5-wz-lead" style="margin-top:6px">Give a month above a "Leap days" value to say what a leap year adds.</p>
+			if cfg.NoLeapHint {
+				<p class="calv5-wz-lead" style="margin-top:6px">This real-world calendar has no leap years. Turn them on, every 4 years, and give February 1 leap day to add the 29th. Its weekdays and moon keep this calendar's own count, so they can still differ from the real ones. A new real-world calendar matches them.</p>
+			}
 		</div>
 		<div class="calv5-bsec">
 			<h4>Moons</h4>

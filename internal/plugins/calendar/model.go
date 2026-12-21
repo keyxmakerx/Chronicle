@@ -245,6 +245,30 @@ func (c *Calendar) UsesRealTime() bool {
 	return c.Mode == ModeRealLife && c.TracksRealTime
 }
 
+// gregorianLeapOffset is the leap offset a real-world calendar is created
+// with. A plain "every 4 years" cannot say which century years are common, so
+// the pair (4, this) stands for the whole Gregorian rule. Calendars made
+// without it keep the count they were made with.
+const gregorianLeapOffset = 2000
+
+// countsGregorian reports whether days are counted by the real calendar: one
+// that follows the clock, or a real-world one with the Gregorian leap pair and
+// the real months still in place.
+func (c *Calendar) countsGregorian() bool {
+	if c.UsesRealTime() {
+		return true
+	}
+	if c.Mode != ModeRealLife || c.LeapYearEvery != 4 || c.LeapYearOffset != gregorianLeapOffset || len(c.Months) != len(gregorianMonthDefs) {
+		return false
+	}
+	for i, m := range gregorianMonthDefs {
+		if c.Months[i].Days != m.days || c.Months[i].LeapYearDays != m.leapYearDays {
+			return false
+		}
+	}
+	return true
+}
+
 // followRealClock sets a real-time calendar's current date and time from now
 // in its zone. The stored date is only what the calendar held when it was
 // created or last saved, so every read takes the clock instead. A missing or
@@ -298,17 +322,16 @@ func (c *Calendar) YearLengthForYear(year int) int {
 // MonthDays returns the number of days in a month for a given year,
 // accounting for leap year extra days.
 //
-// Real-time calendars (UsesRealTime) derive month length from the proleptic
+// Calendars on the real count (countsGregorian) derive month length from the proleptic
 // Gregorian stdlib (daysInGregorianMonth — correct 4/100/400 leap rule)
 // instead of the configurable LeapYearEvery/IsLeapYear fields, which cannot
-// express Gregorian (with LeapYearEvery=4 they render Feb 2100 as 29). Only
-// flagged real-time calendars take this branch — fantasy and
-// reallife-but-manual calendars keep their configured geometry unchanged.
+// express Gregorian (with LeapYearEvery=4 they render Feb 2100 as 29). Every
+// other calendar keeps its configured geometry unchanged.
 func (c *Calendar) MonthDays(monthIdx int, year int) int {
 	if monthIdx < 0 || monthIdx >= len(c.Months) {
 		return 0
 	}
-	if c.UsesRealTime() {
+	if c.countsGregorian() {
 		return daysInGregorianMonth(year, monthIdx+1)
 	}
 	days := c.Months[monthIdx].Days
@@ -401,7 +424,7 @@ func IsSupportedRecurrenceType(t string) bool {
 // leap-unaware count gave a leap year's leap day and the day after it one
 // index, and so one weekday).
 func (c *Calendar) absDayIndex(year, month, day int) int {
-	if c.UsesRealTime() {
+	if c.countsGregorian() {
 		return gregorianJDN(year, month, day)
 	}
 	return c.AbsoluteDay(year, month, day)

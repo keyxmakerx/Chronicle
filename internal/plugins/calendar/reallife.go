@@ -128,6 +128,8 @@ func GregorianImportResult() (*ImportResult, error) {
 			HoursPerDay:      24,
 			MinutesPerHour:   60,
 			SecondsPerMinute: 60,
+			LeapYearEvery:    4,
+			LeapYearOffset:   gregorianLeapOffset,
 			Hemisphere:       &hemisphere,
 		},
 		Today: ImportedToday{Year: time.Now().Year()},

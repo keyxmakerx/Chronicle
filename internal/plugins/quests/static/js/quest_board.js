@@ -449,7 +449,12 @@
   }
   // Mirrors the calendar's own day count (leap months included) so the
   // preview agrees with what the server will say.
-  function isLeap(cal, y) { return cal.leapEvery > 0 && (y - (cal.leapOffset || 0)) % cal.leapEvery === 0; }
+  function isLeap(cal, y) {
+    // The leap pair (4, 2000) on real months is the whole Gregorian rule (Calendar.countsGregorian).
+    if (cal.leapEvery === 4 && cal.leapOffset === 2000 && y % 100 === 0 && y % 400 !== 0 && cal.months.length === 12 &&
+      [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].every(function (n, i) { return cal.months[i].days === n; })) return false;
+    return cal.leapEvery > 0 && (y - (cal.leapOffset || 0)) % cal.leapEvery === 0;
+  }
   function monthDays(cal, m, y) { var mo = cal.months[m - 1]; return mo ? mo.days + (isLeap(cal, y) ? mo.leapDays || 0 : 0) : 0; }
   function daysBetween(cal, a, b) {
     if (!(Math.abs(a.year - b.year) <= 400)) return NaN;

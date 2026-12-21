@@ -2326,6 +2326,9 @@ func (s *calendarService) ListUpcomingEvents(ctx context.Context, calendarID, ca
 	if err != nil {
 		return nil, fmt.Errorf("list upcoming events: %w", err)
 	}
+	if events, err = s.withNextRepeats(ctx, cal, events, v); err != nil {
+		return nil, err
+	}
 	events = filterEventsByUser(events, v)
 	if events, err = s.hideFromPlayer(ctx, cal, campaignID, events, v); err != nil {
 		return nil, err
@@ -3938,18 +3941,13 @@ func validateImportCurrentDate(ir *ImportResult, year, month, day int) error {
 			"current_month must be between 1 and %d for this calendar's %d months", n, n))
 	}
 	m := ir.Months[month-1]
-	days := m.Days
-	if ir.Settings.Mode == ModeRealLife && ir.Settings.TracksRealTime {
-		// A TracksRealTime calendar's real month lengths follow the true
-		// Gregorian 4/100/400 leap rule (MonthDays' own UsesRealTime branch),
-		// which the naive leap_year_every/offset arithmetic below cannot
-		// express — it would accept Feb 29 in a century year like 2100 that
-		// isn't actually a leap year. Mirror daysInGregorianMonth here since
-		// no *Calendar exists yet to call MonthDays on.
-		days = daysInGregorianMonth(year, month)
-	} else if ir.Settings.LeapYearEvery > 0 && (year-ir.Settings.LeapYearOffset)%ir.Settings.LeapYearEvery == 0 {
-		days += m.LeapYearDays
+	// MonthDays is the count the saved calendar will use, leap rule included.
+	cal := &Calendar{Mode: ir.Settings.Mode, TracksRealTime: ir.Settings.TracksRealTime,
+		LeapYearEvery: ir.Settings.LeapYearEvery, LeapYearOffset: ir.Settings.LeapYearOffset}
+	for _, im := range ir.Months {
+		cal.Months = append(cal.Months, Month{Days: im.Days, LeapYearDays: im.LeapYearDays})
 	}
+	days := cal.MonthDays(month-1, year)
 	if days < 1 {
 		days = 1
 	}
