@@ -212,11 +212,11 @@ func comingUpWorld(ctx context.Context, svc comingUpCalendar, req comingUpReques
 		logComingUpErr("calendar events", req.CampaignID, err)
 		return cal, nil, false
 	}
-	today := cal.AbsoluteDay(cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay)
+	today := cal.CurrentDayIndex()
 	rows := make([]comingUpRow, 0, len(events))
 	for i := range events {
 		e := &events[i]
-		days := cal.AbsoluteDay(e.Year, e.Month, e.Day) - today
+		days := cal.DayNumber(e.Year, e.Month, e.Day) - today
 		rows = append(rows, comingUpRow{
 			TileTop:   monthAbbrev(cal.MonthName(e.Month)),
 			TileBig:   fmt.Sprintf("%d", e.Day),

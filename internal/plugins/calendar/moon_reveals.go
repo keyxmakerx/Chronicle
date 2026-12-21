@@ -168,7 +168,7 @@ func mergeSpans(in []revealSpan) []revealSpan {
 // occurrence that has begun by today: each occurrence's start through the
 // event's own length. Skipped occurrences give nothing, and a called-off
 // event never happens. truncated says the expander's bound cut the scan
-// short, so later days may be missing; a missing day is a day not shown,
+// short, so days long past may be missing; a missing day is a day not shown,
 // never one shown by mistake.
 func eventRevealSpans(x *expander, e *Event, today DayDate) (spans []revealSpan, truncated bool) {
 	if e.Status == EventStatusCalledOff {
@@ -181,7 +181,7 @@ func eventRevealSpans(x *expander, e *Event, today DayDate) (spans []revealSpan,
 			from = t
 		}
 	}
-	occ, truncated := x.occurrences(e, from, today, 0)
+	occ, truncated := x.latestOccurrences(e, from, today)
 	length := 0
 	if e.IsMultiDay() {
 		length = cal.absDayIndex(*e.EndYear, *e.EndMonth, *e.EndDay) - cal.absDayIndex(e.Year, e.Month, e.Day)
@@ -201,6 +201,34 @@ func eventRevealSpans(x *expander, e *Event, today DayDate) (spans []revealSpan,
 			a: cal.absDayIndex(start.Year, start.Month, start.Day), b: cal.absDayIndex(end.Year, end.Month, end.Day)})
 	}
 	return spans, truncated
+}
+
+// revealScans is how many of the expander's scans, each some years long, an
+// event's reveals reach back over.
+const revealScans = 4
+
+// latestOccurrences returns e's occurrences in [from, to], reading back from
+// to. One scan from an old event's start would stop at the bound years before
+// today, and the days that matter most are the latest. truncated says the
+// scans did not reach from.
+func (x *expander) latestOccurrences(e *Event, from, to DayDate) ([]Occurrence, bool) {
+	var out []Occurrence
+	truncated := false
+	for range revealScans {
+		start, ok := shiftDate(x.cal, to, 1-x.capDays)
+		if !ok || start.before(from) {
+			start = from
+		}
+		occ, cut := x.occurrences(e, start, to, 0)
+		out, truncated = append(occ, out...), truncated || cut
+		if !from.before(start) {
+			return out, truncated
+		}
+		if to, ok = shiftDate(x.cal, start, -1); !ok {
+			return out, true
+		}
+	}
+	return out, true
 }
 
 // moonForPlayer is what a player is told of moon m, false when nothing: a

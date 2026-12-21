@@ -1860,9 +1860,9 @@ func validateEventDates(cal *Calendar, evt *Event) error {
 			}
 			return *m
 		}
-		start := *evt.StartHour*60 + minute(evt.StartMinute)
-		end := *evt.EndHour*60 + minute(evt.EndMinute)
-		if end < start {
+		// Hours first, then minutes: an hour here may not be sixty minutes.
+		sh, eh := *evt.StartHour, *evt.EndHour
+		if eh < sh || (eh == sh && minute(evt.EndMinute) < minute(evt.StartMinute)) {
 			return apperror.NewValidation("the event ends before it starts")
 		}
 	}
@@ -2354,7 +2354,7 @@ func (s *calendarService) dropUnannouncedFutureEvents(ctx context.Context, cal *
 	if len(events) == 0 {
 		return events, nil
 	}
-	// AbsoluteDay needs the calendar's month lengths; calendarInCampaignForViewer
+	// The day counter needs the calendar's month lengths; calendarInCampaignForViewer
 	// (this method's caller) returns a bare calendar row with no sub-resources
 	// loaded, so they're fetched here rather than assumed present.
 	months, err := s.calRepo.GetMonths(ctx, cal.ID)
@@ -2370,7 +2370,7 @@ func (s *calendarService) dropUnannouncedFutureEvents(ctx context.Context, cal *
 	for i := range kinds {
 		kindByID[kinds[i].ID] = &kinds[i]
 	}
-	currentAbsDay := cal.CurrentAbsoluteDay()
+	currentAbsDay := cal.CurrentDayIndex()
 
 	visible := events[:0]
 	for _, e := range events {
@@ -2379,7 +2379,7 @@ func (s *calendarService) dropUnannouncedFutureEvents(ctx context.Context, cal *
 			kind = kindByID[*e.KindID]
 		}
 		announced := e.EffectiveAnnounced(kind)
-		eventAbsDay := cal.AbsoluteDay(e.Year, e.Month, e.Day)
+		eventAbsDay := cal.absDayIndex(e.Year, e.Month, e.Day)
 		if announced == AnnouncedOnDay && eventAbsDay > currentAbsDay {
 			continue // hasn't happened yet, and this viewer has no advance word
 		}

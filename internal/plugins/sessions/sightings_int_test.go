@@ -90,3 +90,68 @@ func TestDB_Sightings(t *testing.T) {
 		t.Errorf("links = %+v, want only the weekly series, dated 2026-10-03", links)
 	}
 }
+
+// Marking a series played hands its later nights on: the answers players gave
+// are copied and the check-in's answers move, while the played night keeps its
+// own.
+func TestDB_SeriesHandsOnAnswersAndSightings(t *testing.T) {
+	db := newScratchDB(t)
+	ctx := context.Background()
+	campID, userID := seedCampaign(t, db)
+	res, err := db.Exec(`INSERT INTO entity_types (campaign_id, slug, name, name_plural) VALUES (?, 'npc', 'NPC', 'NPCs')`, campID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typeID, _ := res.LastInsertId()
+	entityID := newDBID(t)
+	if _, err := db.Exec(`INSERT INTO entities (id, campaign_id, entity_type_id, name, slug, is_private, visibility, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, 'Maudry', 'maudry', false, 'default', ?, NOW(), NOW())`, entityID, campID, typeID, userID); err != nil {
+		t.Fatal(err)
+	}
+	from, to := seedSession(t, db, campID, userID, "Old row"), seedSession(t, db, campID, userID, "Next row")
+	repo, sightings := NewSessionRepository(db), NewSightingRepository(db)
+	note := "bringing dice"
+	for _, d := range []string{"2026-10-03", "2026-10-17"} {
+		if err := repo.UpsertOccurrenceRSVP(ctx, from, userID, d, RSVPAccepted, &note); err != nil {
+			t.Fatal(err)
+		}
+		if err := sightings.UpsertSighting(ctx, SightingRow{SessionID: from, OccurrenceDate: d, EntityID: entityID, State: SightingSeen, Source: SightingSourceCheckin}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 { // a repeat changes nothing
+		if err := repo.CarryOccurrenceRSVPs(ctx, from, to, "2026-10-10"); err != nil {
+			t.Fatal(err)
+		}
+		if err := sightings.MoveSightingsFrom(ctx, from, to, "2026-10-10"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		session, date string
+		answers, seen int
+	}{{from, "2026-10-03", 1, 1}, {to, "2026-10-03", 0, 0}, {to, "2026-10-17", 1, 1}, {from, "2026-10-17", 1, 0}} {
+		got, err := repo.ListOccurrenceRSVPs(ctx, tt.session, tt.date)
+		if err != nil || len(got) != tt.answers {
+			t.Errorf("%s on %s: answers %+v, %v", tt.session, tt.date, got, err)
+		}
+		if len(got) == 1 && (got[0].Status != RSVPAccepted || derefStr(got[0].Note) != note || got[0].RespondedAt == nil) {
+			t.Errorf("carried answer = %+v", got[0])
+		}
+		if seen, err := sightings.ListSightingsForNight(ctx, tt.session, tt.date); err != nil || len(seen) != tt.seen {
+			t.Errorf("%s on %s: seen %v, %v", tt.session, tt.date, seen, err)
+		}
+	}
+
+	if _, err := db.Exec(`UPDATE sessions SET scheduled_date = '2026-10-03', is_recurring = 1, recurrence_type = 'weekly', status = 'completed' WHERE id = ?`, from); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		from, to string
+		want     int
+	}{{"2026-10-01", "2026-10-31", 1}, {"2026-10-04", "2026-10-31", 0}} {
+		if got, err := repo.ListPlayedByDateRange(ctx, campID, tt.from, tt.to); err != nil || len(got) != tt.want {
+			t.Errorf("played %s to %s: %d, %v; want %d", tt.from, tt.to, len(got), err, tt.want)
+		}
+	}
+}

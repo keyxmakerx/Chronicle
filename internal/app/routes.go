@@ -8168,6 +8168,13 @@ func (a *App) RegisterRoutes() {
 		Relations:       relService,
 		RollTables:      rollTablesSvc,
 		Sessions:        sessionsService,
+		AccountZone: func(ctx context.Context, userID string) string {
+			zones, err := authService.GetTimezonesByIDs(ctx, []string{userID})
+			if err != nil {
+				return ""
+			}
+			return zones[userID]
+		},
 		SystemEntries:   systemEntrySvc,
 		ChoiceRules:     choiceRuleSvc,
 		Systems:         systemHandler,
