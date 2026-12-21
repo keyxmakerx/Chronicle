@@ -782,6 +782,31 @@ func (x *expander) dayMatches(conds []compiledCond, c *dayCursor) bool {
 // not all of them when it hit its bound).
 func (e *Event) hasExpansion() bool { return e.Occurrences != nil || e.OccurrencesTruncated }
 
+// onlyArrivedDates cuts a repeating event players hear of on the day to what
+// has arrived by cal's today; false when a month read's dates are all still to
+// come. The repeat itself goes too, since it gives every later date away,
+// except for an editor (a Scribe), whose form would otherwise save it as gone.
+func (e *Event) onlyArrivedDates(cal *Calendar, editor bool) bool {
+	expanded, today := e.hasExpansion(), cal.CurrentDayIndex()
+	arrived := make([]Occurrence, 0, len(e.Occurrences))
+	for _, o := range e.Occurrences {
+		if cal.absDayIndex(o.Year, o.Month, o.Day) <= today {
+			arrived = append(arrived, o)
+		}
+	}
+	if e.Occurrences != nil {
+		e.Occurrences = arrived
+	}
+	if expanded && len(arrived) == 0 {
+		return false
+	}
+	if !editor {
+		e.IsRecurring, e.RecurrenceType, e.RecurrenceInterval, e.RecurrenceRule = false, nil, nil, nil
+		e.RecurrenceEndYear, e.RecurrenceEndMonth, e.RecurrenceEndDay, e.RecurrenceMaxOccurrences = nil, nil, nil, nil
+	}
+	return true
+}
+
 // visibleOccurrenceDays lists the days of (year, month) the event lands on,
 // one entry per occurrence, skipped ones left out. When the read could not
 // finish counting and carries no list at all, the event's own start date
