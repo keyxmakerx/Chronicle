@@ -11,8 +11,9 @@
  * A weather row's preset_id picks its built-in. A campaign's own preset
  * draws like the built-in its icon and precipitation are closest to.
  *
- * SkyFX draws on the page what the painter lays into the sky: particles near
- * the viewer, and shapes (sigils, halos, the warm glow of a harvest moon).
+ * SkyFX says where each of a weather's own things is at a moment: the light,
+ * the particles near the viewer, and the shapes (sigils, halos, the warm glow
+ * of a harvest moon). sky_real.js turns them into layers.
  */
 (function () {
   'use strict';
@@ -115,29 +116,29 @@
     'clouds-heavy':{n:'Heavy clouds', best:12.3, base:{cloud:.72, dark:.12, fog:.05, wind:.35}, sky:['#828896', .18, .96]},
     'clouds-overcast':{n:'Overcast', best:12.3, base:{cloud:.95, dark:.22, fog:.08, wind:.3}, sky:['#6e7078', .3, .9]},
     'fog':{n:'Fog', best:10.5, base:{cloud:.35, dark:.05, fog:1, wind:.1}, sky:['#b9bec2', .2, 1]},
-    'haze':{n:'Heat haze', best:15, base:{cloud:.08, fog:.22, wind:.15}, sky:['#e9c48f', .22, 1.05],
+    'haze':{n:'Heat haze', mix:{shimmer:1}, best:15, base:{cloud:.08, fog:.22, wind:.15}, sky:['#e9c48f', .22, 1.05],
       air:[{t:'haze', c:'#ffcf8a', k:.85, v:[-.06, .4], d:0}]},
     'aurora':{n:'Aurora', best:22.5, base:{cloud:.06}, sky:['#1b3c3a', .22, 1], aurora:{c0:'#45ffa0', c1:'#c35cff', k:.9, alt:'mid', span:170}},
     'meteors':{n:'Fireballs', best:22.5, base:{cloud:.05}, sky:['#2a1e3a', .14, 1], fire:{rate:.18, c:'#ff8a3d'}},
     'rain':{n:'Rain', best:12.3, base:{cloud:.95, dark:.38, fog:.18, rain:1, wind:.5}, sky:['#5a6478', .25, .92]},
     'rain-heavy':{n:'Downpour', best:12.3, base:{cloud:1, dark:.55, fog:.26, rain:1.5, wind:.75}, sky:['#434a5a', .35, .85], heavy:.8, slant:.12},
-    'lightning':{n:'Thunder and lightning', best:16.8, base:{cloud:1, dark:.85, fog:.1, rain:1.25, storm:1, wind:1}, sky:['#2c2f45', .35, .88], flash:'lightning'},
+    'lightning':{n:'Thunder and lightning', mix:{storm:1}, best:16.8, base:{cloud:1, dark:.85, fog:.1, rain:1.25, storm:1, wind:1}, sky:['#2c2f45', .35, .88], flash:'lightning'},
     'sleet':{n:'Sleet', best:12.3, base:{cloud:.95, dark:.3, fog:.2, rain:.7, snow:.45, wind:.55}, sky:['#5e6678', .22, .92]},
     'hail':{n:'Hail', best:12.3, base:{cloud:.95, dark:.5, fog:.12, rain:.35, hail:1, wind:.6}, sky:['#4f566a', .25, .9]},
     'snow':{n:'Snow', best:12.3, base:{cloud:.86, dark:.06, fog:.2, snow:1, wind:.25}, sky:['#c6ceda', .1, 1.02]},
-    'snow-heavy':{n:'Blizzard snow', best:12.3, base:{cloud:.98, dark:.15, fog:.45, snow:1.6, wind:.85}, sky:['#cfd6e3', .18, 1]},
-    'ice':{n:'Ice crystals', best:11, base:{cloud:.55, dark:.05, fog:.15, wind:.2}, sky:['#a9cfe8', .18, 1.02],
+    'snow-heavy':{n:'Blizzard snow', mix:{lie:.9}, best:12.3, base:{cloud:.98, dark:.15, fog:.45, snow:1.6, wind:.85}, sky:['#cfd6e3', .18, 1]},
+    'ice':{n:'Ice crystals', mix:{lie:.35}, best:11, base:{cloud:.55, dark:.05, fog:.15, wind:.2}, sky:['#a9cfe8', .18, 1.02],
       parts:[{p:'shard', n:26, s:[1.6, 3.4], c:'#bfe6ff', c2:'#eaf7ff', v:[4, 11], wob:4, spin:.6, e:.35, a:.9, mode:'fall'}]},
     'rain-acid':{n:'Acid rain', best:12.3, base:{cloud:.95, dark:.35, fog:.2, rain:1, wind:.5}, sky:['#3d6a2c', .3, .9], rainTint:['#7ee05a', .85],
       air:[{t:'blob', c:'#8fcf55', k:.22, sx:.004, sy:0, v:[-.1, .25], d:1}]},
     'rain-blood':{n:'Blood rain', best:12.3, base:{cloud:.95, dark:.4, fog:.18, rain:1, wind:.5}, sky:['#5a1a20', .35, .88], rainTint:['#c0283a', .9]},
-    'gust':{n:'Gusts', best:12.3, base:{cloud:.4, fog:.02, wind:1}, air:[{t:'gust', c:'#eef2f5', k:1, sx:.22, v:[.02, .95], d:0}],
+    'gust':{n:'Gusts', mix:{cirrus:.5}, best:12.3, base:{cloud:.4, fog:.02, wind:1}, air:[{t:'gust', c:'#eef2f5', k:1, sx:.22, v:[.02, .95], d:0}],
       parts:[{p:'grain', n:36, s:[.8, 1.5], c:'#d8d2c4', c2:'#f3efe6', v:[130, 8], wob:4, e:0, a:.55, mode:'blow'}]},
     'sand':{n:'Blowing sand', best:13, base:{cloud:.5, dark:.1, fog:.55, wind:1}, sky:['#c9a46a', .55, 1],
       air:[{t:'sand', c:'#d9b27a', k:.8, sx:.18, v:[-.1, .9], d:2}], parts:[{p:'grain', n:150, s:[.8, 1.8], c:'#b8894a', c2:'#d9b27a', v:[150, 12], wob:3, e:0, a:.75, mode:'blow'}]},
-    'tornado':{n:'Funnel cloud', best:17.2, base:{cloud:1, dark:.7, fog:.15, rain:.5, wind:1}, sky:['#3f4a36', .35, .85], funnel:{c:'#3b3a40', k:1, w:1},
+    'tornado':{n:'Funnel cloud', mix:{storm:1}, best:17.2, base:{cloud:1, dark:.7, fog:.15, rain:.5, wind:1}, sky:['#3f4a36', .35, .85], funnel:{c:'#3b3a40', k:1, w:1},
       parts:[{p:'debris', n:42, s:[1, 2.6], c:'#5a4a3a', c2:'#7a6a55', v:[60, -8], e:0, a:.9, mode:'vortex'}]},
-    'hurricane':{n:'Gale-driven rain', best:12.3, base:{cloud:1, dark:.75, fog:.3, rain:1.6, wind:1}, sky:['#3a4250', .35, .82], heavy:.9, slant:2.1},
+    'hurricane':{n:'Gale-driven rain', mix:{storm:1}, best:12.3, base:{cloud:1, dark:.75, fog:.3, rain:1.6, wind:1}, sky:['#3a4250', .35, .82], heavy:.9, slant:2.1},
     'leaves':{n:'Falling leaves', best:15.5, base:{cloud:.35, wind:.55}, sky:['#b8894e', .1, 1],
       parts:[{p:'leaf', n:18, s:[3.2, 5.4], c:'#c8641f', c2:'#e0a13a', v:[26, 20], wob:14, spin:1.2, e:0, a:.95, mode:'fall'}]},
     'petals':{n:'Petals', best:14, base:{cloud:.15, wind:.35}, sky:['#e8b8c8', .08, 1.02],
@@ -157,7 +158,7 @@
       air:[{t:'blob', c:'#ee88dd', k:.6, sx:.008, sy:.002, v:[-.05, .8], d:0, e:.5}]},
     'arcane':{n:'Arcane motes', best:21, base:{cloud:.15}, sky:['#3c64b4', .25, 1],
       parts:[{p:'mote', n:30, s:[1.6, 2.9], c:'#4488ff', c2:'#a8ccff', v:[5, -14], wob:7, fl:.5, e:1, a:1, mode:'rise'}]},
-    'arcane-wind':{n:'Arcane wind', best:16, base:{cloud:.35, wind:.9}, sky:['#6e3c82', .3, 1],
+    'arcane-wind':{n:'Arcane wind', mix:{cirrus:.6}, best:16, base:{cloud:.35, wind:.9}, sky:['#6e3c82', .3, 1],
       air:[{t:'blob', c:'#b48cff', k:.5, sx:.05, sy:0, v:[0, .85], d:0, rb:1, e:.5}],
       parts:[{p:'mote', n:20, s:[.9, 1.6], c:'#ffffff', c2:'#ffffff', v:[70, -2], wob:5, fl:1, e:1, a:.9, mode:'blow', rb:1}]},
     'ley-surge':{n:'Ley surge', best:21, base:{cloud:.45, dark:.2, wind:.7}, sky:['#3c2a78', .4, .95], flash:'ley',
@@ -170,7 +171,7 @@
       air:[{t:'void', c:'#6e0a22', k:.7, v:[-.1, 1.1], d:0}]},
     'veil':{n:'Veils', best:17, base:{cloud:.5, fog:.2}, sky:['#6c5a8c', .35, .95],
       air:[{t:'veil', c:'#d8c8f0', k:.6, sx:.01, sy:.02, v:[.05, 1.05], d:0}]},
-    'divine':{n:'Holy light', best:10, base:{cloud:.15}, sky:['#e8c870', .3, 1.08],
+    'divine':{n:'Holy light', mix:{cirrus:.4}, best:10, base:{cloud:.15}, sky:['#e8c870', .3, 1.08],
       air:[{t:'rays', c:'#fff0b0', k:.7, v:[-.1, 1.1], d:0, e:.7}],
       parts:[{p:'mote', n:18, s:[1.2, 2.2], c:'#ffdd66', c2:'#fff4c0', v:[2, 7], wob:5, fl:.3, e:1, a:.95, mode:'fall', pulse:1}]},
     'miasma':{n:'Miasma', best:11, base:{cloud:.6, fog:.6, dark:.2}, sky:['#4b5a28', .5, .8],
@@ -181,25 +182,25 @@
     /* Clouds and sky */
     'mist-low':{n:'Ground mist', best:7.2, base:{cloud:.15, fog:.16, wind:.08}, sky:['#dfe5ea', .1, 1.02],
       air:[{t:'blob', c:'#eef2f5', k:.9, sx:.006, sy:0, v:[-.14, .2], d:1}, {t:'blob', c:'#e3e9ee', k:.5, sx:.003, sy:0, v:[-.15, .12], d:2}]},
-    'gloom':{n:'Gloom', best:13, base:{cloud:.98, dark:.62, fog:.14, wind:.15}, sky:['#35343c', .5, .66], grey:.25},
+    'gloom':{n:'Gloom', mix:{storm:.35}, best:13, base:{cloud:.98, dark:.62, fog:.14, wind:.15}, sky:['#35343c', .5, .66], grey:.25},
     'sunbeams':{n:'Sunbeams', best:16.6, base:{cloud:.6, dark:.1, wind:.25}, sky:['#e9d7a8', .12, 1.04],
       air:[{t:'rays', c:'#ffeec2', k:.4, v:[-.1, 1.1], d:0, e:.35}]},
-    'red-sky':{n:'Red sky', best:18.7, base:{cloud:.42, wind:.25}, sky:['#e0552e', .5, 1], sun:{tint:'#ff5a2a', dim:.1},
+    'red-sky':{n:'Red sky', mix:{altocu:1}, best:18.7, base:{cloud:.42, wind:.25}, sky:['#e0552e', .5, 1], sun:{tint:'#ff5a2a', dim:.1},
       air:[{t:'haze', c:'#ff7a4a', k:.45, v:[-.06, .6], d:0, e:.3}]},
     'rainbow':{n:'Rainbow', best:17.3, base:{cloud:.4, fog:.04, rain:.16, wind:.3}, sky:['#9fb6d6', .1, 1.03], shapes:[{s:'rainbow', k:.9}]},
-    'sun-halo':{n:'Halo', best:11.2, base:{cloud:.22, fog:.06, wind:.2}, sky:['#dfe8f2', .14, 1.03], shapes:[{s:'sunring', c:'#f4f7ff', k:.85}]},
-    'night-clouds':{n:'Night-shining clouds', best:21.4, base:{cloud:.04}, sky:['#16305c', .2, 1], shapes:[{s:'nightcloud', c:'#9fd8ff', k:.85}]},
-    'frost':{n:'Hoarfrost', best:8.1, base:{cloud:.05, fog:.07, wind:.08}, sky:['#cfe6f7', .24, 1.05],
+    'sun-halo':{n:'Halo', mix:{cirrus:.8}, best:11.2, base:{cloud:.22, fog:.06, wind:.2}, sky:['#dfe8f2', .14, 1.03], shapes:[{s:'sunring', c:'#f4f7ff', k:.85}]},
+    'night-clouds':{n:'Night-shining clouds', best:21.4, base:{cloud:.04}, sky:['#16305c', .2, 1], mix:{nlc:1}},
+    'frost':{n:'Hoarfrost', mix:{lie:.55}, best:8.1, base:{cloud:.05, fog:.07, wind:.08}, sky:['#cfe6f7', .24, 1.05],
       air:[{t:'blob', c:'#e6f4ff', k:.45, sx:.002, sy:0, v:[-.15, .14], d:1}],
       parts:[{p:'glint', n:60, s:[1.2, 2.4], c:'#dff3ff', c2:'#ffffff', v:[0, 0], e:.9, a:1, mode:'blink', band:[.6, 1]}]},
-    'diamond-dust':{n:'Diamond dust', best:10.4, base:{cloud:.04, fog:.1, wind:.1}, sky:['#bfe0f5', .22, 1.05], shapes:[{s:'sunring', c:'#f4f7ff', k:.4}],
+    'diamond-dust':{n:'Diamond dust', mix:{lie:.4}, best:10.4, base:{cloud:.04, fog:.1, wind:.1}, sky:['#bfe0f5', .22, 1.05], shapes:[{s:'sunring', c:'#f4f7ff', k:.4}],
       parts:[{p:'glint', n:110, s:[1, 2.1], c:'#e8f6ff', c2:'#ffffff', v:[3, 5], wob:5, e:.9, a:1, mode:'drift'}]},
     /* Rain and snow */
     'flurries':{n:'Flurries', best:12.3, base:{cloud:.55, fog:.06, snow:.38, wind:.45}, sky:['#d3dbe6', .08, 1.02]},
-    'freezing-rain':{n:'Freezing rain', best:12.3, base:{cloud:.95, dark:.3, fog:.2, rain:.8, wind:.35}, sky:['#7f97ad', .28, .95], rainTint:['#cfe9ff', .7],
+    'freezing-rain':{n:'Freezing rain', mix:{lie:.3}, best:12.3, base:{cloud:.95, dark:.3, fog:.2, rain:.8, wind:.35}, sky:['#7f97ad', .28, .95], rainTint:['#cfe9ff', .7],
       parts:[{p:'glint', n:26, s:[1, 1.9], c:'#d6efff', c2:'#ffffff', v:[0, 0], e:.8, a:.9, mode:'blink', band:[.58, 1]}]},
-    'thundersnow':{n:'Thundersnow', best:16.8, base:{cloud:1, dark:.62, fog:.3, snow:1.35, storm:.9, wind:.9}, sky:['#3d4058', .32, .9], flash:'lightning'},
-    'dry-lightning':{n:'Dry lightning', best:18.3, base:{cloud:.85, dark:.5, fog:.04, storm:1, wind:.8}, sky:['#6a4038', .38, .9], flash:'lightning'},
+    'thundersnow':{n:'Thundersnow', mix:{storm:.8}, best:16.8, base:{cloud:1, dark:.62, fog:.3, snow:1.35, storm:.9, wind:.9}, sky:['#3d4058', .32, .9], flash:'lightning'},
+    'dry-lightning':{n:'Dry lightning', mix:{storm:.9}, best:18.3, base:{cloud:.85, dark:.5, fog:.04, storm:1, wind:.8}, sky:['#6a4038', .38, .9], flash:'lightning'},
     'rain-gold':{n:'Golden rain', best:16, base:{cloud:.6, dark:.08, fog:.1, rain:.8, wind:.3}, sky:['#e2b64a', .32, 1.06], rainTint:['#ffd65a', .95],
       air:[{t:'haze', c:'#ffd98a', k:.5, v:[-.06, .5], d:0, e:.4}]},
     'rain-ink':{n:'Ink rain', best:12.3, base:{cloud:1, dark:.5, fog:.2, rain:1.1, wind:.4}, sky:['#1f1b4a', .68, .74], rainTint:['#0d0b1c', .95], grey:.1,
@@ -218,7 +219,7 @@
     'sea-spray':{n:'Sea spray', best:12.3, base:{cloud:.6, dark:.1, fog:.3, wind:1}, sky:['#7fa0ad', .32, .96],
       air:[{t:'gust', c:'#f2f8fa', k:1, sx:.25, v:[-.05, .7], d:1}, {t:'blob', c:'#e6f0f3', k:.85, sx:.06, sy:0, v:[-.14, .34], d:2}],
       parts:[{p:'grain', n:170, s:[1.1, 2.3], c:'#e8f4f8', c2:'#ffffff', v:[160, -6], wob:5, e:.3, a:.85, mode:'blow'}]},
-    'waterspout':{n:'Waterspout', best:16, base:{cloud:1, dark:.55, fog:.2, rain:.7, wind:1}, sky:['#3f5a66', .35, .86], funnel:{c:'#5d7f8c', k:.9, w:.5},
+    'waterspout':{n:'Waterspout', mix:{storm:1}, best:16, base:{cloud:1, dark:.55, fog:.2, rain:.7, wind:1}, sky:['#3f5a66', .35, .86], funnel:{c:'#5d7f8c', k:.9, w:.5},
       parts:[{p:'grain', n:50, s:[.8, 1.5], c:'#cfe3ea', c2:'#ffffff', v:[120, -10], wob:5, e:.1, a:.6, mode:'blow'},
         {p:'debris', n:30, s:[.8, 1.8], c:'#cfe3ea', c2:'#eef7fa', v:[60, -8], e:.1, a:.8, mode:'vortex'}]},
     'dust-wall':{n:'Wall of dust', best:16.5, base:{cloud:.75, dark:.45, fog:.8, wind:1}, sky:['#8a5a2c', .7, .78], sun:{tint:'#ff8a3a', dim:.5},
@@ -256,7 +257,7 @@
       parts:[{p:'spore', n:60, s:[.9, 1.7], c:'#f2d84a', c2:'#fff4b0', v:[8, 1], wob:9, e:.3, a:.8, mode:'drift'}]},
     'thistledown':{n:'Thistledown', best:15.5, base:{cloud:.2, wind:.4}, sky:['#dfe9d6', .06, 1.02],
       parts:[{p:'fluff', n:40, s:[2.8, 4.8], c:'#ffffff', c2:'#e9efe2', v:[24, -3], wob:16, spin:.3, e:.15, a:.9, mode:'drift'}]},
-    'gossamer':{n:'Gossamer', best:9.5, base:{cloud:.12, fog:.1, wind:.15}, sky:['#c4d4e6', .16, 1],
+    'gossamer':{n:'Gossamer', mix:{cirrus:.35}, best:9.5, base:{cloud:.12, fog:.1, wind:.15}, sky:['#c4d4e6', .16, 1],
       parts:[{p:'strand', n:26, s:[12, 26], c:'#f4f9ff', c2:'#ffffff', v:[14, -1], wob:8, e:.6, a:.95, mode:'drift'}]},
     /* Magic */
     'wisps':{n:'Will-o’-wisps', best:22, base:{cloud:.3, fog:.4, wind:.05}, sky:['#12303a', .3, .95],
@@ -276,13 +277,13 @@
       parts:[{p:'mote', n:38, s:[1.4, 2.8], c:'#ffffff', c2:'#ffffff', v:[5, 0], wob:14, fl:.4, e:1, a:1, mode:'wander', band:[.15, .9], rb:1}]},
     /* Clouds and sky: pouches hanging under a storm deck, warm underneath at sunset; lens clouds standing still over the
        highest peaks while the wind blows. */
-    'mammatus':{n:'Hanging pouches', best:19.4, base:{cloud:.55, dark:.25, fog:.04, wind:.3}, sky:['#8a6a70', .22, .95],
+    'mammatus':{n:'Hanging pouches', mix:{mammatus:1}, best:19.4, base:{cloud:.55, dark:.25, fog:.04, wind:.3}, sky:['#8a6a70', .22, .95],
       air:[{t:'pouch', c:'#a3969a', k:1, sx:.004, sy:0, v:[.32, 1.2], d:0}]},
-    'lenticular':{n:'Lens clouds', best:18.9, base:{cloud:.1, wind:.55}, sky:['#c9a0b4', .12, 1.02], shapes:[{s:'lens', k:1}]},
+    'lenticular':{n:'Lens clouds', mix:{cirrus:.45}, best:18.9, base:{cloud:.1, wind:.55}, sky:['#c9a0b4', .12, 1.02], shapes:[{s:'lens', k:1}]},
     /* Storms: blue fire on the crowns of the near wood, and slow balls of lightning wandering low over the land. Both
        are their own light, so they show most in the dark (night: 1), and in a short pane their size has a floor (rmin),
        so a docked strip still reads them. */
-    'st-elmo':{n:'St Elmo’s fire', best:21.6, base:{cloud:.95, dark:.6, fog:.08, wind:.7}, sky:['#232a48', .35, .82],
+    'st-elmo':{n:'St Elmo’s fire', mix:{storm:.8}, best:21.6, base:{cloud:.95, dark:.6, fog:.08, wind:.7}, sky:['#232a48', .35, .82],
       parts:[{p:'elmo', n:16, s:[3.4, 5.6], rmin:3.6, c:'#6fa8ff', c2:'#eef4ff', v:[0, 0], e:1, a:1, mode:'ridge', night:1}]},
     'ball-lightning':{n:'Ball lightning', best:21.2, base:{cloud:.9, dark:.5, fog:.12, wind:.4}, sky:['#2c2f48', .3, .85],
       parts:[{p:'ball', n:3, s:[5, 7.4], rmin:4.4, c:'#b8ccff', c2:'#ffffff', v:[7, 0], wob:18, swing:.03, low:1, e:1, a:1, mode:'wander', band:[.82, .93], pulse:1, night:1}]},
@@ -291,7 +292,7 @@
       parts:[{p:'ash', n:26, s:[1.2, 2.6], c:'#6e6862', c2:'#9a948e', v:[8, 9], wob:6, spin:.5, e:0, a:.75, mode:'fall'}]},
     /* Living things: great shapes swimming slowly far off, paler the farther they are; by night faint lights along
        their flanks. */
-    'leviathans':{n:'Sky leviathans', best:16.8, base:{cloud:.15, fog:.06, wind:.2}, sky:['#a9b9cc', .08, 1], shapes:[{s:'leviathan', c:'#33405a', k:1}]}
+    'leviathans':{n:'Sky leviathans', mix:{cirrus:.4}, best:16.8, base:{cloud:.15, fog:.06, wind:.2}, sky:['#a9b9cc', .08, 1], shapes:[{s:'leviathan', c:'#33405a', k:1}]}
   };
 
   /* ── Colour. An owner's colour keeps its hue; its lightness and chroma are placed in a band tuned for what it colours
@@ -391,7 +392,7 @@
     L.FADE_S = 6;
     L.DIAL_NAMES = L.DIALS.map(function(d){ return d.n; });
     function blank(){
-      var R = {sky:null, fogTint:null, rainTint:null, aurora:[], air:[], parts:[], shapes:[], sigils:[], fire:[], funnel:null, flash:{lightning:0, ley:0}, sun:{dim:0, 'void':0, tint:null, tk:0}, effects:[]};
+      var R = {sky:null, fogTint:null, rainTint:null, aurora:[], air:[], parts:[], shapes:[], sigils:[], fire:[], funnel:null, flash:{lightning:0, ley:0}, sun:{dim:0, 'void':0, tint:null, tk:0}, mix:{}, effects:[]};
       L.DIALS.forEach(function(d){ R[d.n] = d.rest; });
       return R;
     }
@@ -402,6 +403,8 @@
       var E = L.EFFECTS[id]; if (!E) return;
       var b = E.base || {}, main = w >= 1, k = w * m;
       R.effects.push(id);
+      R.mix['fx:' + id] = Math.max(R.mix['fx:' + id] || 0, Math.min(1, k));
+      for (var mn in E.mix || {}) R.mix[mn] = Math.max(R.mix[mn] || 0, E.mix[mn] * Math.min(1, k));
       if (main && builtin && ph){
         var f = amount(ph);
         R.cloud = ph[0]; R.dark = (b.dark || 0) * (.6 + .4 * Math.min(f, 1.4)); R.fog = id === 'fog' ? clamp(ph[0] * 1.2, .4, 1) : (b.fog || 0);
@@ -473,6 +476,8 @@
       var ta = A.sun.tint, tb = B.sun.tint;
       R.sun = {dim:A.sun.dim * u + B.sun.dim * t, 'void':A.sun['void'] * u + B.sun['void'] * t, tint:ta && tb ? L.linHex(PAL.mixLin(PAL.hexLin(ta), PAL.hexLin(tb), t)) : ta || tb,
         tk:(ta ? (A.sun.tk != null ? A.sun.tk : 1) : 0) * u + (tb ? (B.sun.tk != null ? B.sun.tk : 1) : 0) * t};
+      for (var ma in A.mix) R.mix[ma] = A.mix[ma] * u;
+      for (var mb in B.mix) R.mix[mb] = (R.mix[mb] || 0) + B.mix[mb] * t;
       R.effects = A.effects.concat(B.effects);
       return R;
     };
@@ -535,6 +540,12 @@
         if (p.pulse) o.a *= .7 + .3 * Math.sin(t * TAU / TEMPO.breath + r2 * TAU);
         return o;
       }
+      /* Wraiths drift and coil, each round its own slow path. */
+      if (p.mode === 'swirl'){
+        var Rs = (18 + 30 * r4) * sc, ws = .35 + .25 * r3;
+        o.x = wrap(r2 * (W + 80) + p.v[0] * sc * t + Rs * Math.sin(t * ws + r3 * TAU), W + 80) - 40; o.y = H * (.25 + .5 * r3) + Rs * .4 * Math.cos(t * ws * 1.3 + r2 * TAU);
+        return o;
+      }
       if (p.mode === 'spark'){
         var per3 = 1.3 + r4 * 1.3, c2 = Math.floor((t + r5 * per3) / per3), u2 = (t + r5 * per3) / per3 - c2;
         o.x = h(i * 13 + c2, seed + 1) * W; o.y = h(i * 17 + c2, seed + 2) * H * .85;
@@ -576,510 +587,15 @@
     function seedOf(p, si){ return 3.1 + (p.pi != null ? p.pi : si) * 17.7 + (p.fx ? SW.hash01(p.fx) * 97 : 0); }
     F.seedOf = seedOf;
 
-    /* Sprites. Each is drawn in place at its size; glows are soft gradients, bodies are small shaded shapes. */
-    function glow(ctx, x, y, r, cc, ce, a){
-      var g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.6);
-      g.addColorStop(0, LOOKS.srgb(ce, a)); g.addColorStop(.28, LOOKS.srgb(cc, a * .75)); g.addColorStop(1, LOOKS.srgb(cc, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, TAU); ctx.fill();
-    }
-    var DRAW = {
-      mote:function(ctx, o, r, A, B){ glow(ctx, o.x, o.y, r, A, B, o.a); },
-      spore:function(ctx, o, r, A, B){ glow(ctx, o.x, o.y, r * .8, A, B, o.a * .8); },
-      ember:function(ctx, o, r, A, B, p){
-        var tl = r * 3.2, dx = -(p.v[0] || 0), dy = -(p.v[1] || -1), dl = Math.hypot(dx, dy) || 1;
-        var g = ctx.createLinearGradient(o.x, o.y, o.x + dx / dl * tl, o.y + dy / dl * tl);
-        g.addColorStop(0, LOOKS.srgb(A, o.a * .7)); g.addColorStop(1, LOOKS.srgb(A, 0));
-        ctx.strokeStyle = g; ctx.lineWidth = r * .9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + dx / dl * tl, o.y + dy / dl * tl); ctx.stroke();
-        glow(ctx, o.x, o.y, r * .75, A, B, o.a);
-      },
-      spark:function(ctx, o, r, A, B){
-        glow(ctx, o.x, o.y, r * .7, A, B, o.a);
-        ctx.strokeStyle = LOOKS.srgb(B, o.a * .8); ctx.lineWidth = Math.max(.6, r * .35); ctx.lineCap = 'round';
-        var l = r * 2.4 * (.6 + .4 * o.a), c = Math.cos(o.dir || 0), s = Math.sin(o.dir || 0);
-        ctx.beginPath(); ctx.moveTo(o.x - c * l, o.y - s * l); ctx.lineTo(o.x + c * l, o.y + s * l); ctx.moveTo(o.x + s * l * .6, o.y - c * l * .6); ctx.lineTo(o.x - s * l * .6, o.y + c * l * .6); ctx.stroke();
-      },
-      petal:function(ctx, o, r, A, B){
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot); ctx.scale(Math.max(.18, Math.abs(o.flip)), 1);
-        var g = ctx.createLinearGradient(0, -r, 0, r); g.addColorStop(0, LOOKS.srgb(B, o.a)); g.addColorStop(1, LOOKS.srgb(A, o.a));
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * .95, -r * .1, 0, r); ctx.quadraticCurveTo(-r * .95, -r * .1, 0, -r); ctx.fill();
-        ctx.restore();
-      },
-      leaf:function(ctx, o, r, A, B, p, i){
-        var c = h(i, 9.1) < .5 ? A : B;
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot); ctx.scale(Math.max(.15, Math.abs(o.flip)), 1);
-        ctx.fillStyle = LOOKS.srgb(c, o.a); ctx.beginPath(); ctx.moveTo(0, -r * 1.2); ctx.quadraticCurveTo(r * .9, -r * .2, 0, r); ctx.quadraticCurveTo(-r * .9, -r * .2, 0, -r * 1.2); ctx.fill();
-        ctx.strokeStyle = LOOKS.srgb(c.map(function(v){ return v * .55; }), o.a * .8); ctx.lineWidth = Math.max(.5, r * .12); ctx.beginPath(); ctx.moveTo(0, -r * .9); ctx.lineTo(0, r * 1.25); ctx.stroke();
-        ctx.restore();
-      },
-      ash:function(ctx, o, r, A, B, p, i){
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot); ctx.scale(Math.max(.25, Math.abs(o.flip)), 1);
-        ctx.fillStyle = LOOKS.srgb(h(i, 3.3) < .5 ? A : B, o.a * .85); ctx.beginPath();
-        for (var k = 0; k < 5; k++){ var an = k / 5 * TAU, rr = r * (.55 + .45 * h(i, k + 1.7)); ctx[k ? 'lineTo' : 'moveTo'](Math.cos(an) * rr, Math.sin(an) * rr); }
-        ctx.closePath(); ctx.fill(); ctx.restore();
-      },
-      shard:function(ctx, o, r, A, B){
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot);
-        ctx.fillStyle = LOOKS.srgb(A, o.a * .75); ctx.beginPath(); ctx.moveTo(0, -r * 1.6); ctx.lineTo(r * .38, 0); ctx.lineTo(0, r * 1.6); ctx.lineTo(-r * .38, 0); ctx.closePath(); ctx.fill();
-        /* A glint as a facet turns toward the light: smooth, never a flash. */
-        var gl = Math.pow(Math.max(0, Math.cos(o.rot * 2.3)), 14);
-        if (gl > .02){ ctx.strokeStyle = LOOKS.srgb(B, o.a * gl); ctx.lineWidth = Math.max(.5, r * .3); ctx.beginPath(); ctx.moveTo(0, -r * 1.5); ctx.lineTo(0, r * 1.5); ctx.stroke(); }
-        ctx.restore();
-      },
-      grain:function(ctx, o, r, A, B, p){
-        var l = r * 3.5, s = Math.atan2(p.v[1], p.v[0]);
-        ctx.strokeStyle = LOOKS.srgb(o.z > .7 ? B : A, o.a * .7); ctx.lineWidth = Math.max(.5, r * .55);
-        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x - Math.cos(s) * l, o.y - Math.sin(s) * l); ctx.stroke();
-      },
-      debris:function(ctx, o, r, A, B, p, i){ DRAW.ash(ctx, o, r, A, B, p, i + 40); },
-      pixel:function(ctx, o, r, A, B, p, i){ ctx.fillStyle = LOOKS.srgb(h(i, 2.2) < .6 ? A : B, o.a); ctx.fillRect(Math.round(o.x), Math.round(o.y), Math.max(1, Math.round(r)), Math.max(1, Math.round(r))); },
-      /* St Elmo's fire: a cold glow on a crown's tip, a wider bloom round it in the dark, and fine streamers crackling up
-         and out from it. */
-      elmo:function(ctx, o, r, A, B, p, i){
-        var y0 = o.y - r * .15;
-        glow(ctx, o.x, y0, r * .8, A, A, o.a * .2);
-        glow(ctx, o.x, y0, r * .5, A, B, o.a * .95);
-        ctx.strokeStyle = LOOKS.srgb(B, o.a * .85); ctx.lineWidth = Math.max(.6, r * .13); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (var k = 0; k < 6; k++){
-          var an = -Math.PI / 2 + (h(i * 5 + k, o.rot) - .5) * 2.1, ln = r * (.8 + h(i * 7 + k, o.rot + 1)), x = o.x, y = y0;
-          ctx.beginPath(); ctx.moveTo(x, y);
-          for (var sg = 1; sg <= 3; sg++){ var a2 = an + (h(k * 3 + sg, o.rot + 2) - .5) * .9; x += Math.cos(a2) * ln / 3; y += Math.sin(a2) * ln / 3; ctx.lineTo(x, y); }
-          ctx.stroke();
-        }
-      },
-      /* Ball lightning: a hot white core in a cold halo, short arcs that snap on and off round it, and the faint pool of
-         its light on the nearest ground under it, fainter the higher it floats. */
-      ball:function(ctx, o, r, A, B, p, i, t, W, H){
-        if (F.ridgeAt){
-          for (var gi = 1, gy = H + 1; gi <= 3; gi++){ gy = F.ridgeAt(gi, o.x, W, H, true); if (gy > o.y) break; }
-          var pa = o.a * .2 * (1 - smooth01(r, r * 9, gy - o.y));
-          if (gy < H + r && pa > .01) F.soft(ctx, o.x, gy + r * .2, r * 5, r * 1.1, A, pa);
-        }
-        F.soft(ctx, o.x, o.y, r * 2.6, r * 2.6, A, o.a * .3);
-        glow(ctx, o.x, o.y, r * .75, A, B, Math.min(1, o.a * (o.core || 1)));
-        var fq = Math.floor(t * 5 + i * 7);
-        ctx.strokeStyle = LOOKS.srgb(B, o.a * .9); ctx.lineWidth = Math.max(.6, r * .12); ctx.lineCap = 'round';
-        for (var k = 0; k < 4; k++){
-          if (h(fq * 4 + k, i + 2.3) < .45) continue;
-          var a0 = h(fq, k + i) * TAU, rr = r * (1 + .6 * h(fq + 3, k)), x = o.x + Math.cos(a0) * r * .5, y = o.y + Math.sin(a0) * r * .5;
-          ctx.beginPath(); ctx.moveTo(x, y);
-          for (var sg = 1; sg <= 3; sg++){ var a1 = a0 + (h(fq + sg, k + 9) - .5) * 1.4; x += Math.cos(a1) * rr / 2.5; y += Math.sin(a1) * rr / 2.5; ctx.lineTo(x, y); }
-          ctx.stroke();
-        }
-      },
-      /* A glint: a point of light that turns to the eye and away, as frost and falling ice do. */
-      glint:function(ctx, o, r, A, B, p, i, t){
-        var tw = .25 + .75 * Math.pow(.5 + .5 * Math.sin(t * TAU / (TEMPO.shimmer * (.5 + .9 * h(i, 4.4))) + h(i, 5.5) * TAU), 3), a = o.a * tw;
-        if (a <= .02) return;
-        glow(ctx, o.x, o.y, r * .55, A, B, a * .8);
-        ctx.strokeStyle = LOOKS.srgb(B, a); ctx.lineWidth = Math.max(.5, r * .3); ctx.lineCap = 'round';
-        var l = r * 2.1 * tw; ctx.beginPath(); ctx.moveTo(o.x - l, o.y); ctx.lineTo(o.x + l, o.y); ctx.moveTo(o.x, o.y - l); ctx.lineTo(o.x, o.y + l); ctx.stroke();
-      },
-      /* Thistledown: a seed hanging under a tuft of fine hairs. */
-      fluff:function(ctx, o, r, A, B){
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(Math.sin(o.rot) * .5);
-        ctx.strokeStyle = LOOKS.srgb(A, o.a * .55); ctx.lineWidth = Math.max(.4, r * .1); ctx.lineCap = 'round'; ctx.beginPath();
-        for (var k = 0; k < 9; k++){ var an = -Math.PI * (.08 + .84 * k / 8); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(an) * r * 1.5, Math.sin(an) * r * 1.5); }
-        ctx.stroke();
-        ctx.strokeStyle = LOOKS.srgb(B, o.a * .7); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, r * 1.1); ctx.stroke();
-        ctx.fillStyle = LOOKS.srgb(B.map(function(v){ return v * .55; }), o.a * .9); ctx.beginPath(); ctx.ellipse(0, r * 1.2, r * .16, r * .3, 0, 0, TAU); ctx.fill();
-        ctx.restore();
-      },
-      /* Gossamer: one long thread of spider silk, seen where the light runs along it. */
-      strand:function(ctx, o, r, A, B, p, i, t){
-        var bend = (h(i, 1.9) - .5) * r * .7 + Math.sin(t * TAU / TEMPO.sway + h(i, 2.8) * TAU) * r * .12, tilt = (h(i, 6.1) - .5) * .5;
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(tilt); ctx.lineCap = 'round';
-        ctx.strokeStyle = LOOKS.srgb(A, o.a * .35); ctx.lineWidth = Math.max(.4, r * .02);
-        ctx.beginPath(); ctx.moveTo(-r, 0); ctx.quadraticCurveTo(0, bend, r, 0); ctx.stroke();
-        var u = .5 + .5 * Math.sin(t * TAU / (TEMPO.shimmer * 2.5) + h(i, 7.7) * TAU), x0 = -r + 2 * r * u * .8, g = ctx.createLinearGradient(x0, 0, x0 + r * .4, 0);
-        g.addColorStop(0, LOOKS.srgb(B, 0)); g.addColorStop(.5, LOOKS.srgb(B, o.a)); g.addColorStop(1, LOOKS.srgb(B, 0));
-        ctx.strokeStyle = g; ctx.lineWidth = Math.max(.6, r * .035);
-        ctx.beginPath(); ctx.moveTo(-r, 0); ctx.quadraticCurveTo(0, bend, r, 0); ctx.stroke();
-        ctx.restore();
-      },
-      /* A feather: a curved quill with a soft vane, turning as it falls. */
-      feather:function(ctx, o, r, A, B){
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot); ctx.scale(Math.max(.22, Math.abs(o.flip)), 1);
-        var g = ctx.createLinearGradient(-r * .5, 0, r * .5, 0); g.addColorStop(0, LOOKS.srgb(B, o.a)); g.addColorStop(.5, LOOKS.srgb(A, o.a)); g.addColorStop(1, LOOKS.srgb(B, o.a * .9));
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -r * 1.5); ctx.bezierCurveTo(r * .62, -r * .9, r * .5, r * .5, r * .06, r * 1.05); ctx.bezierCurveTo(-r * .5, r * .5, -r * .58, -r * .8, 0, -r * 1.5); ctx.fill();
-        ctx.strokeStyle = LOOKS.srgb(B.map(function(v){ return v * .7; }), o.a * .8); ctx.lineWidth = Math.max(.4, r * .07); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(0, -r * 1.35); ctx.quadraticCurveTo(r * .1, 0, r * .05, r * 1.5); ctx.stroke();
-        ctx.restore();
-      },
-      /* A pair of wings: a moth or a butterfly, beating. */
-      wing:function(ctx, o, r, A, B, p, i){
-        var c = h(i, 9.1) < .6 ? A : B, beat = Math.max(.12, Math.abs(o.flip));
-        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot);
-        [-1, 1].forEach(function(sd){
-          ctx.save(); ctx.scale(sd * beat, 1);
-          ctx.fillStyle = LOOKS.srgb(c, o.a); ctx.beginPath(); ctx.moveTo(0, -r * .1); ctx.bezierCurveTo(r * .5, -r * 1.2, r * 1.5, -r * .9, r * 1.05, 0); ctx.bezierCurveTo(r * 1.3, r * .7, r * .5, r * .95, 0, r * .25); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = LOOKS.srgb(c.map(function(v){ return v * .45; }), o.a * .7); ctx.beginPath(); ctx.arc(r * .82, -r * .35, r * .16, 0, TAU); ctx.fill();
-          ctx.restore();
-        });
-        ctx.strokeStyle = LOOKS.srgb(c.map(function(v){ return v * .3; }), o.a); ctx.lineWidth = Math.max(.6, r * .16); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(0, -r * .4); ctx.lineTo(0, r * .45); ctx.stroke();
-        ctx.restore();
-      },
-      /* A bubble: a thin film with one bright window on it. */
-      bubble:function(ctx, o, r, A, B){
-        var g = ctx.createRadialGradient(o.x, o.y, r * .55, o.x, o.y, r);
-        g.addColorStop(0, LOOKS.srgb(A, 0)); g.addColorStop(.82, LOOKS.srgb(A, o.a * .22)); g.addColorStop(1, LOOKS.srgb(B, o.a * .7));
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, TAU); ctx.fill();
-        ctx.strokeStyle = LOOKS.srgb(B, o.a * .9); ctx.lineWidth = Math.max(.5, r * .12); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.arc(o.x, o.y, r * .68, -2.5, -1.7); ctx.stroke();
-      },
-      /* A paper lantern: a warm body with a dark rim under it, and the glow it carries up. */
-      lantern:function(ctx, o, r, A, B){
-        glow(ctx, o.x, o.y, r * 1.1, A, B, o.a * .55);
-        var g = ctx.createLinearGradient(0, o.y - r, 0, o.y + r); g.addColorStop(0, LOOKS.srgb(A, o.a)); g.addColorStop(.7, LOOKS.srgb(B, o.a)); g.addColorStop(1, LOOKS.srgb(B, o.a));
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(o.x - r * .5, o.y + r * .8); ctx.quadraticCurveTo(o.x - r * .95, o.y - r * .2, o.x - r * .45, o.y - r * .9);
-        ctx.lineTo(o.x + r * .45, o.y - r * .9); ctx.quadraticCurveTo(o.x + r * .95, o.y - r * .2, o.x + r * .5, o.y + r * .8); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = LOOKS.srgb(A.map(function(v){ return v * .3; }), o.a * .85); ctx.fillRect(o.x - r * .5, o.y + r * .74, r, Math.max(.6, r * .16));
-      },
-      /* A wisp: a small cold flame with a bright heart, leaning as it wanders. */
-      wisp:function(ctx, o, r, A, B, p, i, t){
-        var lean = Math.sin(t * TAU / TEMPO.sway + h(i, 3.9) * TAU) * r * .5;
-        for (var k = 3; k >= 1; k--) glow(ctx, o.x + lean * k * .4, o.y - k * r * .75, r * (1 - k * .2), A, A, o.a * .22 * (1 - k / 5));
-        glow(ctx, o.x, o.y, r * 1.6, A, A, o.a * .3);
-        glow(ctx, o.x, o.y, r * .7, A, B, o.a);
-      },
-      /* A wraith: a faint shape of mist that drifts and coils, palest and widest where it has been and lifting as it
-         goes, like breath in cold air; it has no bright head, so it never reads as a comet. */
-      wraith:function(ctx, o, r, A, B, p, i, t, W, H, sc, wind, seed){
-        for (var k = 7; k >= 0; k--){
-          var q = swirl(p, i, t - k * .35, W, H, sc, seed), rr = r * (.55 + k * .16), al = o.a * .27 * (1 - k / 9), y = q.y - k * r * .22;
-          var g = ctx.createRadialGradient(q.x, y, 0, q.x, y, rr);
-          g.addColorStop(0, LOOKS.srgb(B, al)); g.addColorStop(.5, LOOKS.srgb(A, al * .55)); g.addColorStop(1, LOOKS.srgb(A, 0));
-          ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(q.x, y, rr * .7, rr, 0, 0, TAU); ctx.fill();
-        }
-      }
-    };
-    function swirl(p, i, t, W, H, sc, seed){
-      var r2 = h(i, seed + 1.3), r3 = h(i, seed + 2.7), r4 = h(i, seed + 4.1), R = (18 + 30 * r4) * sc, w = .35 + .25 * r3;
-      return {x:wrap(r2 * (W + 80) + p.v[0] * sc * t + R * Math.sin(t * w + r3 * TAU), W + 80) - 40, y:H * (.25 + .5 * r3) + R * .45 * Math.cos(t * w * 1.3 + r2 * TAU)};
-    }
-    /* A rainbow colour for one particle: the hue turns slowly; it is placed in the glow band like any other colour. */
-    function rainbow(i, t, sl){ var hh = (h(i, 6.6) + t * .05) % 1; return LOOKS.tame(LOOKS.linHex(LOOKS.okLin(.8, .14, hh * TAU)), 'glow', sl.night); }
-
-    /* The near layer: every particle set of the weather, at time t, onto the surface's own canvas. */
-    F.near = function(s, st, dpr){
-      var R = st.look, sets = R ? R.parts : [];
-      if (!sets.length) return false;
-      var cv = s.nearCv || (s.nearCv = document.createElement('canvas')), w = Math.max(1, Math.round(st.W * dpr)), hh = Math.max(1, Math.round(st.H * dpr));
-      if (cv.width !== w || cv.height !== hh){ cv.width = w; cv.height = hh; }
-      /* Small skies keep enough particles, large enough, to read: a band or a thumbnail is not an empty sky. */
-      var ctx = cv.getContext('2d'), sl = st.sl, W = st.W, H = st.H, sc = clamp(H / 150, .65, 1.6), t = st.t, wind = st.wx.wind;
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, hh); ctx.setTransform(w / W, 0, 0, hh / H, 0, 0);
-      var area = clamp(W * H / (1000 * 150), .5, 1.35), left = F.CAP, fogA = 1 - .45 * sl.fog, n = 0;
-      /* A set that is its own light (night) shows most in the dark: under a storm's darkness or at night. */
-      var dim = .25 + .75 * Math.max(st.dark, clamp(st.wx.dark / .6, 0, 1) * .2);
-      sets.forEach(function(p, si){
-        var cnt = Math.min(left, Math.round(p.n * area)); left -= cnt;
-        if (cnt <= 0 || p.a <= .01) return;
-        var e = p.e || 0, role = e >= .5 ? 'glow' : 'body';
-        var A = LOOKS.lit(p.c, role, sl), B = LOOKS.lit(p.c2 || p.c, role, sl);
-        if (p.mode === 'vortex' && st.funnelAt){ p = Object.assign({}, p, {cx:st.funnelAt.x, gy:st.funnelAt.gy}); }
-        var seed = seedOf(p, si), draw = DRAW[p.p] || DRAW.mote, clip = false;
-        /* Fire on the wood's crowns stands behind the foreground ridge: it is cut off where that ridge rises over it. */
-        if (p.mode === 'ridge' && F.ridgeAt){
-          ctx.save(); ctx.beginPath(); ctx.moveTo(0, -1);
-          for (var cx = 0; cx <= W + 4; cx += 4) ctx.lineTo(cx, F.ridgeAt(3, cx, W, H));
-          ctx.lineTo(W + 4, -1); ctx.closePath(); ctx.clip(); clip = true;
-        }
-        for (var i = 0; i < cnt; i++){
-          var o = particle(p, i, t, W, H, sc, wind, seed);
-          o.a *= p.a * fogA * (.55 + .45 * o.z) * (p.night ? dim : 1);
-          /* A ball's hot core stays bright by day; only its halo and arcs fade. */
-          if (p.p === 'ball') o.core = Math.max(1, .7 / dim);
-          if (o.a <= .01 || o.x < -30 || o.x > W + 30 || o.y < -30 || o.y > H + 30) continue;
-          var r = Math.max(H < 180 ? p.rmin || 0 : 0, (p.s[0] + (p.s[1] - p.s[0]) * h(i, seed + 8.8)) * sc * (.55 + .45 * o.z)) * (1 + .3 * sl.fog);
-          if (p.low) o.y = Math.min(o.y, H - 2 * r);
-          var a = A, b = B;
-          if (p.rb){ a = rainbow(i, t, sl); b = a.map(function(v){ return Math.min(1, v * 1.25 + .05); }); }
-          draw(ctx, o, r, a, b, p, i, t, W, H, sc, wind, seed); n++;
-        }
-        if (clip) ctx.restore();
-      });
-      return n > 0;
-    };
     return F;
   })();
 
-  /* ── Shapes drawn into the sky itself (behind clouds and hills): the owner's sky shapes that are drawn rather than
-     painted, sigils, a moon's halo ring, the glow where a fallen star came down. Each is placed by its compass point and
-     height, sized by its size, lit by the scene, and moves only to the shared tempos. ── */
+  /* ── The shapes a weather puts in the sky, placed from the sky itself: a rainbow stands opposite the sun, a halo round
+     it, lens clouds over the highest peaks. sky_real.js draws them. ── */
   (function(F){
-    var TAU = Math.PI * 2, h = F.hash, TEMPO = F.TEMPO;
-    var SIZE = {small:.62, medium:1, large:1.45};
-    F.SIZE = SIZE;
-    function soft(ctx, x, y, rx, ry, c, a){
-      ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx);
-      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-      g.addColorStop(0, LOOKS.srgb(c, a)); g.addColorStop(.35, LOOKS.srgb(c, a * .45)); g.addColorStop(1, LOOKS.srgb(c, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill(); ctx.restore();
-    }
-    F.soft = soft;
-    /* A puff of smoke: like soft, but dense across its middle, so a column of them reads as body, not as glows. */
-    function puff(ctx, x, y, rx, ry, c, a){
-      ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx);
-      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-      g.addColorStop(0, LOOKS.srgb(c, a)); g.addColorStop(.45, LOOKS.srgb(c, a * .8)); g.addColorStop(1, LOOKS.srgb(c, 0));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill(); ctx.restore();
-    }
-    var SHAPES = {
-      /* A ribbon: a long, gently curving band of light, soft at the edges and fading at both ends; a slow shimmer runs
-         along it. */
-      streak:function(ctx, it, st, t){
-        var W = st.W, H = st.H, len = W * .34 * it.sz, x0 = it.x - len / 2, tilt = (h(it.seed, 1) - .5) * .5, A = it.col, B = it.hi, N = 40;
-        var pts = [];
-        for (var i = 0; i <= N; i++){ var u = i / N, x = x0 + u * len, y = it.y + (u - .5) * len * tilt * .35 + Math.sin(u * 3.2 + h(it.seed, 2) * 6) * H * .045 * it.sz + Math.sin(t * TAU / TEMPO.drift + u * 4) * H * .008; pts.push([x, y, u]); }
-        [[H * .075 * it.sz, .1], [H * .026 * it.sz, .26], [Math.max(1, H * .007), .75]].forEach(function(L2, k){
-          for (var j = 0; j < N; j++){
-            var u = pts[j][2], ends = Math.sin(Math.PI * u), sh = .75 + .25 * Math.sin(u * 9 - t * TAU / TEMPO.shimmer);
-            ctx.strokeStyle = LOOKS.srgb(k === 2 ? B : A, L2[1] * it.k * Math.pow(ends, 1.4) * (k === 2 ? sh : 1)); ctx.lineWidth = L2[0]; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(pts[j][0], pts[j][1]); ctx.lineTo(pts[j + 1][0], pts[j + 1][1]); ctx.stroke();
-          }
-        });
-      },
-      /* A glow: light from something out of sight, pooled on the horizon or hanging in the air; it breathes slowly. */
-      glow:function(ctx, it, st, t){
-        var H = st.H, br = .92 + .08 * Math.sin(t * TAU / TEMPO.breath + it.seed), r = H * .42 * it.sz;
-        soft(ctx, it.x, it.y, r * 1.8, r * .8, it.col, .32 * it.k * br);
-        soft(ctx, it.x, it.y, r * .6, r * .32, it.hi, .38 * it.k * br);
-      },
-      /* A ring of pale light, like a halo with nothing at its centre; a brighter arc turns round it very slowly. */
-      ring:function(ctx, it, st, t){
-        var H = st.H, R = H * .19 * it.sz, a0 = t * TAU / (TEMPO.drift * 1.6) + it.seed;
-        for (var k = 0; k < 3; k++){
-          ctx.strokeStyle = LOOKS.srgb(it.col, [.06, .16, .45][k] * it.k); ctx.lineWidth = [R * .28, R * .1, Math.max(.9, R * .025)][k];
-          ctx.beginPath(); ctx.arc(it.x, it.y, R, 0, TAU); ctx.stroke();
-        }
-        ctx.strokeStyle = LOOKS.srgb(it.hi, .35 * it.k); ctx.lineWidth = Math.max(1, R * .05); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.arc(it.x, it.y, R, a0, a0 + .9); ctx.stroke();
-      },
-      /* Wandering stars: points of light brighter than their neighbours, with soft rays, drifting across the sky over
-         the event's hours as no star does. A small one is alone; larger ones travel in a loose line. */
-      star:function(ctx, it, st, t){
-        var H = st.H, n = it.size === 'large' ? 5 : it.size === 'small' ? 1 : 3, hrs = Math.max(.001, it.elapsed);
-        for (var k = 0; k < n; k++){
-          var ang = (h(it.seed, k + 3) - .5) * .8 - .35, sp = H * (.09 + .05 * h(it.seed, k + 7));
-          var x = it.x + (k - (n - 1) / 2) * H * .16 + Math.cos(ang) * sp * hrs + Math.sin(t * TAU / TEMPO.drift + k) * H * .012;
-          var y = it.y + (h(it.seed, k + 11) - .5) * H * .12 + Math.sin(ang) * sp * hrs * .5 + Math.cos(t * TAU / (TEMPO.drift * 1.3) + k) * H * .008;
-          var r = Math.max(1.1, H * .012) * (k === 0 ? 1.15 : .9), tw = .85 + .15 * Math.sin(t * TAU / TEMPO.shimmer + k * 2.1);
-          soft(ctx, x, y, r * 7, r * 7, it.col, .28 * it.k * tw);
-          ctx.strokeStyle = LOOKS.srgb(it.hi, .45 * it.k * tw); ctx.lineWidth = Math.max(.6, r * .28); ctx.lineCap = 'round';
-          var L2 = r * 5.5 * tw; ctx.beginPath(); ctx.moveTo(x - L2, y); ctx.lineTo(x + L2, y); ctx.moveTo(x, y - L2); ctx.lineTo(x, y + L2); ctx.stroke();
-          soft(ctx, x, y, r * 1.6, r * 1.6, it.hi, .95 * it.k);
-        }
-      },
-      /* A door of light standing in the sky: a tall arch, brightest at its threshold, spilling light down; it opens from
-         a line of light when it first appears. */
-      doorway:function(ctx, it, st, t){
-        var H = st.H, dh = H * .34 * it.sz, dw = dh * .42 * clamp(it.open, .04, 1), x = it.x, y = it.y + dh * .5, top = y - dh;
-        var br = .94 + .06 * Math.sin(t * TAU / TEMPO.breath + it.seed);
-        soft(ctx, x, y - dh * .4, dh * .75, dh * .9, it.col, .22 * it.k * br);
-        ctx.save();
-        ctx.beginPath(); ctx.moveTo(x - dw / 2, y); ctx.lineTo(x - dw / 2, top + dw / 2); ctx.arc(x, top + dw / 2, dw / 2, Math.PI, 0); ctx.lineTo(x + dw / 2, y); ctx.closePath();
-        var g = ctx.createLinearGradient(0, top, 0, y); g.addColorStop(0, LOOKS.srgb(it.col, .5 * it.k * br)); g.addColorStop(1, LOOKS.srgb(it.hi, .92 * it.k * br));
-        ctx.fillStyle = g; ctx.fill();
-        ctx.strokeStyle = LOOKS.srgb(it.hi, .75 * it.k); ctx.lineWidth = Math.max(.8, H * .005); ctx.stroke();
-        ctx.restore();
-        /* Light spilling from the threshold, down and outward. */
-        var sp = ctx.createLinearGradient(0, y, 0, y + dh * .45); sp.addColorStop(0, LOOKS.srgb(it.hi, .3 * it.k * it.open)); sp.addColorStop(1, LOOKS.srgb(it.col, 0));
-        ctx.fillStyle = sp; ctx.beginPath(); ctx.moveTo(x - dw / 2, y); ctx.lineTo(x + dw / 2, y); ctx.lineTo(x + dw * 1.3, y + dh * .45); ctx.lineTo(x - dw * 1.3, y + dh * .45); ctx.closePath(); ctx.fill();
-      }
-    };
-    F.SHAPES = SHAPES;
-
-    /* ── Shapes a weather asks for (the look's `shapes`), placed from the sky itself: a rainbow stands opposite the sun,
-       a halo rings the sun or the brightest moon, night clouds hang in the twilight, a rift and a far fire take their
-       place from the land. Each becomes an item on the page's list, drawn with the rest of the far layer. ── */
+    var h = F.hash;
+    F.SIZE = {small:.62, medium:1, large:1.45};
     function dirOf(v){ return {alt:Math.asin(clamp(v[1], -1, 1)), az:Math.atan2(v[0], v[2])}; }
-    function cross(a, b){ return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
-    function unit(a){ var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
-    /* The circle of sky `deg` degrees from the direction c, as points on the page; parts under the horizon are left out. */
-    function ringPts(st, c, deg, n){
-      var up = Math.abs(c[1]) > .98 ? [1, 0, 0] : [0, 1, 0], u = unit(cross(up, c)), w = cross(c, u), cr = Math.cos(deg * D2R), sr = Math.sin(deg * D2R), runs = [], run = null;
-      for (var i = 0; i <= n; i++){
-        var th = i / n * TAU, q = [0, 1, 2].map(function(k){ return cr * c[k] + sr * (Math.cos(th) * u[k] + Math.sin(th) * w[k]); }), d = dirOf(q);
-        if (d.alt <= 0){ run = null; continue; }
-        var pt = SW.PROJ.at(st.L, d.alt, d.az);
-        /* A step right across the page is the panorama's seam behind the viewer, not a line to draw. */
-        if (run && Math.abs(pt.x - run[run.length - 1][0]) > st.W * .4) run = null;
-        if (!run){ run = []; runs.push(run); }
-        run.push([pt.x, pt.y, smooth01(0, 5, d.alt / D2R)]);
-      }
-      return runs;
-    }
-    function strokeRuns(ctx, runs, col, a, lw){
-      ctx.lineWidth = lw; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
-      runs.forEach(function(run){
-        for (var j = 0; j + 1 < run.length; j++){
-          ctx.strokeStyle = LOOKS.srgb(col, a * Math.min(run[j][2], run[j + 1][2]));
-          ctx.beginPath(); ctx.moveTo(run[j][0], run[j][1]); ctx.lineTo(run[j + 1][0], run[j + 1][1]); ctx.stroke();
-        }
-      });
-    }
-    var BOW = ['#ff4a4a', '#ff9a3a', '#ffe14a', '#5ad66a', '#4aa8ff', '#7a5cff'];
-    SHAPES.rainbow = function(ctx, it, st){
-      var px = (st.L.hor - st.L.top) / 90, band = Math.max(1, px * .5);
-      BOW.forEach(function(c, k){ strokeRuns(ctx, ringPts(st, it.dir, 42.3 - k * .42, 72), PAL.hexLin(c), .62 * it.k, band * 1.25); });
-      /* The second bow, fainter, wider and the other way round, with the dark band between them left alone. */
-      BOW.forEach(function(c, k){ strokeRuns(ctx, ringPts(st, it.dir, 50.4 + k * .5, 72), PAL.hexLin(c), .17 * it.k, band * 1.4); });
-      strokeRuns(ctx, ringPts(st, it.dir, 38.5, 72), [1, 1, 1], .05 * it.k, px * 6);
-    };
-    /* A halo is drawn round where its body stands on the page: the panorama stretches the sky sideways, and a ring
-       that followed it would come out an oval, which no halo is. */
-    SHAPES.sunring = function(ctx, it, st){
-      var R = (st.L.hor - st.L.top) * .34, c = SW.PROJ.at(st.L, it.alt, it.az);
-      [[R * .11, .09], [R * .035, .3]].forEach(function(q){ ctx.strokeStyle = LOOKS.srgb(it.col, q[1] * it.k); ctx.lineWidth = q[0]; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.stroke(); });
-      ctx.strokeStyle = LOOKS.srgb(it.warm, .22 * it.k); ctx.lineWidth = Math.max(.8, R * .022); ctx.beginPath(); ctx.arc(c.x, c.y, R * .965, 0, TAU); ctx.stroke();
-      /* Sun dogs: a bright patch on the ring at the sun's own height, either side, with a tail pointing away. */
-      [-1, 1].forEach(function(sd){
-        var x = c.x + sd * R, r = R * .11;
-        soft(ctx, x + sd * r * 1.2, c.y, r * 2.6, r * .8, it.col, .22 * it.k * it.dogs);
-        soft(ctx, x, c.y, r, r * .85, it.warm, .55 * it.k * it.dogs);
-      });
-    };
-    /* A colour seen far off, as the painted far range is: part of the way into the horizon's colour, and darker at dusk
-       and by night. */
-    function farTone(st, c, k){
-      var belt = smooth01(-8, -1, st.altEff) * (1 - smooth01(4, 10, st.altEff)) * (1 - st.wx.cloud);
-      return PAL.scale(PAL.mixLin(c, st.P.hor, k), 1 - Math.max(st.dark, belt) * .25);
-    }
-    /* Lens clouds: smooth lenses stacked over a peak, lit on top by the clouds' own light and shaded under, their
-       undersides warmed by a low sun. They stand still while the wind blows, which is what makes them uncanny. They are
-       solid cloud: thick air hazes their colour toward the horizon's, never lets the sky through. A low sun just
-       behind them lights their edges. */
-    SHAPES.lens = function(ctx, it, st){
-      var H = st.H, W = st.W, P = st.P, w0 = H * .62 * it.sz, hz = .22 + .45 * (1 - (it.vis != null ? it.vis : 1));
-      var top = farTone(st, PAL.mixLin(P.clit, [1, 1, 1], .1), hz), mid = farTone(st, PAL.mixLin(P.clit, P.cshade, .45), hz);
-      var low = farTone(st, PAL.mixLin(P.cshade, PAL.mixLin(P.glow, P.clit, .3), it.warm * .65), hz);
-      var back = smooth01(-3, 2, st.altSun) * (1 - smooth01(8, 30, st.altSun)) * Math.exp(-Math.pow((it.x - st.sp.x) / (W * .2), 2)) * (1 - st.wx.cloud * .6);
-      var rim = PAL.mixLin(P.rim, [1, 1, 1], .3);
-      for (var k = 0; k < 4; k++){
-        var w = w0 * (1 - k * .17) * (.92 + .16 * h(it.seed, k)), hh = H * .028 * it.sz * (1 - k * .08);
-        var y = it.y - k * hh * 1.35, x = it.x + (h(it.seed, k + 3) - .5) * w * .18;
-        soft(ctx, x, y, w * .62, hh * 2.2, mid, .14 * it.k);
-        var g = ctx.createLinearGradient(0, y - hh * 1.2, 0, y + hh * .8);
-        g.addColorStop(0, LOOKS.srgb(top, it.k)); g.addColorStop(.55, LOOKS.srgb(mid, it.k)); g.addColorStop(1, LOOKS.srgb(low, it.k));
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.bezierCurveTo(x - w * .3, y - hh * 2.1, x + w * .3, y - hh * 2.1, x + w / 2, y);
-        ctx.bezierCurveTo(x + w * .25, y + hh * 1.1, x - w * .25, y + hh * 1.1, x - w / 2, y); ctx.fill();
-        if (back > .02){
-          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = LOOKS.srgb(rim, .45 * back * it.k); ctx.lineWidth = Math.max(.8, hh * .4);
-          ctx.beginPath(); ctx.moveTo(x - w * .46, y - hh * .2); ctx.bezierCurveTo(x - w * .28, y - hh * 2, x + w * .28, y - hh * 2, x + w * .46, y - hh * .2); ctx.stroke(); ctx.restore();
-        }
-      }
-    };
-    /* An eruption beyond the far range: a dark cone whose foot the range hides, its crater glowing, lava thrown up in
-       arcs and running down its flanks, and a plume of ash leaning with the wind, lit by the sun on one side and from
-       below by the crater; now and then lightning in the plume. The glow is its own light, so it rules the night and
-       is faint by day; the cone and the ash take the scene's light and haze like the range in front of them. */
-    SHAPES.eruption = function(ctx, it, st, t){
-      var H = st.H, P = st.P, x = it.x, base = it.y, ch = H * .22 * it.sz, py = base - ch, cw = ch * .16, wind = .3 + st.wx.wind;
-      var lava = it.k * (.1 + .9 * it.night), bloom = it.k * (.1 + .9 * it.night), day = 1 - it.night, side = st.sp.x < x ? -1 : 1;
-      var sunK = day * smooth01(-3, 8, st.altSun) * (1 - st.wx.cloud * .6);
-      /* By day the cone is darker than the range in front (it is bare rock and ash) and hazes less, as it is so big. */
-      var dusk = smooth01(-6, 0, st.altSun) * (1 - smooth01(4, 12, st.altSun));
-      var cone = farTone(st, PAL.scale(P.h0, .74 - .24 * day - .1 * dusk), .32 - .17 * day);
-      var ashD = farTone(st, PAL.mixLin(P.cshade, [.05, .045, .04], .78), .18), ashL = farTone(st, PAL.mixLin(P.clit, [.42, .38, .34], .55), .22);
-      /* Where the plume is at age u: rising, leaning with the wind, swaying a little. */
-      function at(u, j){ return [x + Math.pow(u, 1.4) * H * .5 * wind + Math.sin(u * 7 + j) * H * .02, py - u * H * .75]; }
-      /* The plume, oldest puffs first, so the newest sit low over the crater; each lit from below while it is young. A
-         puff swells in at the crater rather than appearing there; by day the column is denser and wider. */
-      for (var j = 13; j >= 0; j--){
-        var u = (j / 14 + t / 46) % 1, pp = at(u, j), px2 = pp[0], py2 = pp[1];
-        var rr = H * (.035 + .16 * u) * (1 + .4 * day), fade = it.k * smooth01(0, .05, u) * (1 - smooth01(.68, 1, u)), under = Math.exp(-u * 2.6);
-        puff(ctx, px2, py2, rr * 1.4, rr * 1.15, PAL.mixLin(ashD, it.col, under * (.5 * bloom + .22 * dusk)), Math.min(1, (.82 + .3 * day) * fade));
-        if (sunK > .02) soft(ctx, px2 + side * rr * .35, py2 - rr * .2, rr * .9, rr * .75, ashL, .38 * fade * sunK);
-        if (under * (bloom + dusk) > .03) soft(ctx, px2, py2 + rr * .45, rr * .9, rr * .55, it.col, .55 * fade * under * Math.min(1, bloom + .25 * dusk));
-      }
-      /* Lightning born of the ash, every few seconds, for a moment: a fine jagged channel down the plume's own path
-         with one branch, a hot core in a sheath and a glow lighting the ash round it, as the sky's own bolts are. */
-      var lc = Math.floor(t / 3.3), lu = t / 3.3 - lc;
-      if (!st.rm && lu < .07 && h(lc, 4.2) < .7){
-        var f = it.k * (1 - lu / .07), pts = [], n = 12, brn = [];
-        for (var q = 0; q <= n; q++){
-          var uq = .42 - .3 * q / n, pq = at(uq, 0), jx = q && q < n ? (h(lc * 13 + q, 1.7) - .5) * H * .035 : 0;
-          pts.push([pq[0] + jx, pq[1]]);
-        }
-        var b0 = 4 + Math.floor(h(lc, 2.9) * 4), bd = h(lc, 3.7) < .5 ? -1 : 1;
-        brn.push(pts[b0]);
-        for (var q3 = 1; q3 <= 5; q3++){ var lp = brn[q3 - 1]; brn.push([lp[0] + bd * H * (.01 + .012 * h(lc + q3, 5.1)), lp[1] + H * (.012 + .01 * h(lc + q3, 6.3))]); }
-        var mid = pts[Math.floor(n / 2)];
-        soft(ctx, mid[0], mid[1], H * .14, H * .16, [.72, .78, 1], .32 * f);
-        var lw = Math.max(.6, H * .0035);
-        [[lw * 5, [.6, .66, 1], .14], [lw * 2.2, [.78, .84, 1], .45], [lw, [1, 1, 1], 1]].forEach(function(L2, li){
-          ctx.strokeStyle = LOOKS.srgb(L2[1], L2[2] * f); ctx.lineWidth = L2[0]; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          ctx.beginPath(); pts.forEach(function(pq, qi){ if (qi) ctx.lineTo(pq[0], pq[1]); else ctx.moveTo(pq[0], pq[1]); }); ctx.stroke();
-          ctx.lineWidth = L2[0] * .6; ctx.strokeStyle = LOOKS.srgb(L2[1], L2[2] * f * .7);
-          ctx.beginPath(); brn.forEach(function(pq, qi){ if (qi) ctx.lineTo(pq[0], pq[1]); else ctx.moveTo(pq[0], pq[1]); }); ctx.stroke();
-        });
-      }
-      /* The cone, carried down past the range's foot so no edge of it ever shows; its sunward flank lighter, with
-         the ridge light the range has. */
-      var g = ctx.createLinearGradient(x - ch, 0, x + ch, 0), c0 = PAL.scale(cone, 1 - .2 * side * sunK), c1 = PAL.scale(cone, 1 + .2 * side * sunK);
-      g.addColorStop(0, LOOKS.srgb(c0, it.k)); g.addColorStop(1, LOOKS.srgb(c1, it.k));
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - ch * 4, H + 2); ctx.lineTo(x - ch * 2.4, base + H * .04);
-      ctx.quadraticCurveTo(x - ch * .5, base - ch * .55, x - cw, py); ctx.lineTo(x + cw, py);
-      ctx.quadraticCurveTo(x + ch * .5, base - ch * .55, x + ch * 2.4, base + H * .04); ctx.lineTo(x + ch * 4, H + 2); ctx.closePath(); ctx.fill();
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = LOOKS.srgb(P.rim, .16 * sunK * it.k); ctx.lineWidth = Math.max(.8, H * .008);
-      ctx.beginPath(); ctx.moveTo(x + side * cw, py); ctx.quadraticCurveTo(x + side * ch * .5, base - ch * .55, x + side * ch * 1.6, base - ch * .05); ctx.stroke(); ctx.restore();
-      /* Lava down the flanks, flickering. */
-      ctx.lineCap = 'round';
-      for (var fl = 0; fl < 3; fl++){
-        var sd = fl === 1 ? -1 : 1, fk = .7 + .3 * Math.sin(t * TAU / TEMPO.flick + fl * 2);
-        ctx.strokeStyle = LOOKS.srgb(it.col, lava * fk * .9); ctx.lineWidth = Math.max(.8, H * .006);
-        ctx.beginPath(); ctx.moveTo(x + sd * cw * .5, py + 1);
-        for (var q2 = 1; q2 <= 4; q2++) ctx.lineTo(x + sd * ch * (.08 + q2 * (.12 + .08 * fl)) + (h(fl, q2) - .5) * ch * .1, py + q2 * ch * (.17 + .04 * fl));
-        ctx.stroke();
-      }
-      soft(ctx, x, py, ch * .7, ch * .35, it.col, .7 * bloom);
-      soft(ctx, x, py + 1, cw * 1.6, cw * .7, it.hi, lava);
-      /* Lava thrown up: each bomb rises and falls on its own arc and cools as it goes. */
-      for (var b = 0; b < 22; b++){
-        var per = 1.5 + 1.3 * h(b, 1.1), uu = ((t + h(b, 2.2) * per) / per) % 1, vx = (h(b, 3.3) - .5) * ch * 1.3, vy = ch * (.7 + .8 * h(b, 4.4));
-        var ba = lava * (1 - uu) * (1 - uu), br = Math.max(1, H * .007);
-        if (ba > .02) soft(ctx, x + vx * uu, py - vy * uu + vy * uu * uu, br, br, it.hi, ba);
-      }
-    };
-    /* Sky leviathans: great shapes swimming slowly across far off, the farther the paler and the more lost in the air
-       (their colour hazes toward the sky's; their bodies stay solid, so the sun never shows through one), lit a little
-       on their backs by day; by night faint lights along their flanks. */
-    SHAPES.leviathan = function(ctx, it, st, t){
-      var W = st.W, H = st.H, L = st.L, P = st.P, night = it.night;
-      [.38, .62, 1].forEach(function(z, n){
-        var len = H * .62 * z * it.sz, sp = H * .05 * z, span = W + len * 2, x0 = (.3 + .33 * n + .1 * h(it.seed, n + 1)) * span;
-        var x = ((x0 + sp * t) % span + span) % span - len, y = L.top + (L.hor - L.top) * (.28 + .32 * h(it.seed, n + 5)) + Math.sin(t * TAU / (TEMPO.drift * 1.3) + n * 2) * H * .02;
-        /* Before the sun a body is a backlit silhouette: dark, lit on top no more, a bright edge round it. */
-        var bdx = Math.max(0, Math.abs(x - st.sp.x) - len * .4), bl = smooth01(-2, 4, st.altSun) * (1 - st.wx.cloud * .6) * Math.exp(-(bdx * bdx + Math.pow(y - st.sp.y, 2)) / Math.pow(len * .5, 2));
-        var hz0 = .78 * (1 - z) + .12, haze = hz0 + (.92 - hz0) * st.wx.fog * .7, c = PAL.mixLin(PAL.mixLin(it.col, P.mid, haze), PAL.scale(P.cshade, .1), .9 * bl);
-        var back = PAL.mixLin(c, P.clit, .2 * (1 - night) * (1 - bl)), bh = len * .2, beat = Math.sin(t * TAU / (TEMPO.breath * 1.1) + n * 1.7) * .32;
-        var a = it.k, g = ctx.createLinearGradient(0, -bh * .7, 0, bh * .6);
-        g.addColorStop(0, LOOKS.srgb(back, a)); g.addColorStop(1, LOOKS.srgb(PAL.scale(c, .85), a));
-        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * TAU / (TEMPO.drift * 1.3) + n * 2 + 1.2) * .05);
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.moveTo(len * .5, bh * .08);
-        ctx.bezierCurveTo(len * .44, -bh * .62, len * .05, -bh * .72, -len * .3, -bh * .2);
-        ctx.quadraticCurveTo(-len * .42, -bh * .04, -len * .47, 0);
-        ctx.quadraticCurveTo(-len * .4, bh * .2, -len * .28, bh * .24);
-        ctx.bezierCurveTo(len * .05, bh * .64, len * .44, bh * .5, len * .5, bh * .08); ctx.fill();
-        if (bl > .02){
-          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = LOOKS.srgb(PAL.mixLin(P.glow, [1, 1, 1], .4), .5 * bl * a);
-          ctx.lineWidth = Math.max(.8, bh * .08); ctx.stroke(); ctx.restore();
-        }
-        /* The flukes beat about the tail's root; a long fin strokes slowly under the body. */
-        ctx.save(); ctx.translate(-len * .46, 0); ctx.rotate(beat);
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-len * .08, -bh * .2, -len * .17, -bh * .62); ctx.quadraticCurveTo(-len * .1, -bh * .1, -len * .06, 0);
-        ctx.quadraticCurveTo(-len * .1, bh * .1, -len * .17, bh * .62); ctx.quadraticCurveTo(-len * .08, bh * .2, 0, 0); ctx.fill(); ctx.restore();
-        ctx.save(); ctx.translate(len * .16, bh * .38); ctx.rotate(.5 + beat * .6);
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-len * .06, bh * .5, -len * .2, bh * .7); ctx.quadraticCurveTo(-len * .08, bh * .25, -len * .04, -bh * .05); ctx.fill(); ctx.restore();
-        if (night > .05) for (var q = 0; q < 7; q++){
-          var pu = .6 + .4 * Math.sin(t * TAU / TEMPO.breath + q * .9 + n), lr = Math.max(1.4, H * .014 * z);
-          soft(ctx, len * (.36 - q * .1), bh * (.12 + .05 * Math.sin(q)), lr, lr, it.hi, night * pu * (.5 + .5 * z) * it.k);
-        }
-        ctx.restore();
-      });
-    };
     /* The n highest true peaks of a ridge in the middle of the view (each the top of the ridge for a twentieth of the
        width either side), at least a fifth of the width apart; a ridge with too few peaks lends its highest points. */
     function peaks(st, i, n){
@@ -1098,6 +614,8 @@
     }
     F.peaks = peaks;
     F.lookItems = function(st){
+      /* The ridges asked about below are this sky's own land's. */
+      if (window.SkyReal) window.SkyReal.use(st);
       var R = st.look, sl = st.sl, W = st.W, H = st.H, L = st.L;
       /* A ringed sun wears the halo whatever the weather, unless the weather already brings one. */
       var ownRing = R && R.shapes && R.shapes.some(function(q){ return q.s === 'sunring' && q.k > .01; });
@@ -1117,12 +635,8 @@
           var body = sunAlt > -2 ? {v:st.sun.v, k:1, dogs:1} : null;
           if (!body) st.moons.forEach(function(M){ if (M.up && M.m.alt > 0 && (!body || M.m.lit > body.k)) body = {v:M.m.v, k:M.m.lit, dogs:.4}; });
           if (body && body.k > .2){ var bd = dirOf(body.v); st.fxItems.push({shape:'sunring', alt:bd.alt, az:bd.az, k:q.k * clamp(body.k, 0, 1), dogs:body.dogs, col:LOOKS.lit(q.c || '#f4f7ff', 'glow', sl), warm:LOOKS.lit('#ffd9b0', 'glow', sl), still:true}); }
-        } else if (q.s === 'nightcloud'){
-          /* Night-shining clouds: seen only in deep twilight and after, low over where the sun went. */
-          for (var j = 0; j < 7; j++) st.fxItems.push({shape:'streak', x:W * (.1 + .13 * j + .05 * h(j, 3.1)), y:L.top + (L.hor - L.top) * (.56 + .22 * h(j, 5.7) + .05 * (j % 2)), sz:.42 + .34 * h(j, 7.3),
-            k:q.k * night * clear * (.55 + .45 * h(j, 9.9)), col:LOOKS.lit(q.c, 'glow', sl), hi:LOOKS.lit('#eaf6ff', 'glow', sl), seed:11 + j * 3.7});
         } else if (q.s === 'rift'){
-          st.fxItems.push({shape:'doorway', x:W * .5, y:L.top + (L.hor - L.top) * .5, sz:1.25, open:1, k:q.k, col:LOOKS.lit(q.c, 'glow', sl), hi:LOOKS.lit('#f4ecff', 'glow', sl), seed:5 + n});
+          st.fxItems.push({shape:'rift', x:W * .5, y:L.top + (L.hor - L.top) * .5, sz:1.25, open:1, k:q.k, col:LOOKS.lit(q.c, 'glow', sl), hi:LOOKS.lit('#f4ecff', 'glow', sl), seed:5 + n});
         } else if (q.s === 'hglow'){
           st.fxItems.push({shape:'glow', x:W * .34, y:L.hor, sz:1.3, k:q.k * (.45 + .55 * night), col:LOOKS.lit(q.c, 'glow', sl), hi:LOOKS.lit('#ffd27a', 'glow', sl), seed:3 + n});
         } else if (q.s === 'lens'){
@@ -1144,54 +658,6 @@
       });
     };
 
-    /* Sigils: faint glyphs that come and go across the sky, a few at a time; most are barely there. */
-    function sigils(ctx, st, set, t){
-      var W = st.W, H = st.H, slots = Math.round(clamp(W * H / 16000, 4, 10)), col = LOOKS.lit(set.c, 'glow', st.sl);
-      for (var s = 0; s < slots; s++){
-        var per = 5.5 + 3.5 * h(s, 1.1), c = Math.floor((t + h(s, 2.2) * per) / per), u = (t + h(s, 2.2) * per) / per - c;
-        var env = Math.sin(Math.PI * smooth01(0, 1, u)), peak = h(s * 5 + c, 3.3) < .25 ? .85 : .5;
-        var x = h(s * 7 + c, 4.4) * W, y = H * (.08 + .5 * h(s * 11 + c, 5.5)), sz = H * (.12 + .07 * h(s + c, 6.6));
-        var path = sigil(Math.floor(h(s * 3 + c, 7.7) * 12));
-        ctx.save(); ctx.translate(x, y - u * H * .03); ctx.rotate((h(s + c, 8.8) - .5) * .5); var k = sz / 10; ctx.scale(k, k); ctx.translate(-5, -5);
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        /* A soft glow under a fine line, so a sigil reads as light at any size. */
-        ctx.lineWidth = 3.6 / k; ctx.strokeStyle = LOOKS.srgb(col, env * peak * set.k * .3); ctx.stroke(path);
-        ctx.lineWidth = 1.4 / k; ctx.strokeStyle = LOOKS.srgb(col, env * peak * set.k); ctx.stroke(path);
-        ctx.restore();
-      }
-    }
-
-    /* Shapes built of overlapping parts fade as one, so a cone half faded in never shows the plume through it: drawn
-       whole on a scratch canvas, then laid in at their strength. */
-    var WHOLE = {lens:1, eruption:1, leviathan:1}, SCRATCH = null;
-    function whole(ctx, it, st, t, fn){
-      var cv = ctx.canvas, sc = SCRATCH || (SCRATCH = document.createElement('canvas'));
-      if (sc.width !== cv.width || sc.height !== cv.height){ sc.width = cv.width; sc.height = cv.height; }
-      var g = sc.getContext('2d');
-      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, sc.width, sc.height); g.setTransform(ctx.getTransform());
-      fn(g, Object.assign({}, it, {k:1}), st, t);
-      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha *= it.k; ctx.drawImage(sc, 0, 0); ctx.restore();
-    }
-    /* The far layer: everything on the page's list for this moment, onto the sky's effect canvas (after the moons). */
-    F.far = function(ctx, st){
-      var t = st.t, n = 0;
-      (st.fxItems || []).forEach(function(it){
-        if (it.k <= .004) return;
-        if (it.shape === 'halo'){ haloRing(ctx, it, st); n++; return; }
-        if (it.shape === 'landing'){ F.soft(ctx, it.x, it.y, st.H * .35, st.H * .16, it.col, .5 * it.k); F.soft(ctx, it.x, it.y, st.H * .1, st.H * .05, it.hi, .7 * it.k); n++; return; }
-        if (it.shape === 'warm'){ F.soft(ctx, it.x, it.y, it.r * 4.2, it.r * 3.2, it.col, .3 * it.k); n++; return; }
-        if (it.shape === 'embers'){ it.pts.forEach(function(q){ F.soft(ctx, q[0], q[1], q[2] * 2.4, q[2] * 2.4, it.col, q[3]); }); n++; return; }
-        var fn = SHAPES[it.shape]; if (fn){ if (WHOLE[it.shape] && it.k < .995) whole(ctx, it, st, t, fn); else fn(ctx, it, st, t); n++; }
-      });
-      ((st.look && st.look.sigils) || []).forEach(function(set){ if (set.k > .01){ sigils(ctx, st, set, t); n++; } });
-      return n > 0;
-    };
-    /* A moon's halo ring, 22 degrees out: a faint ring of light, a little bluer on the inside. */
-    function haloRing(ctx, it, st){
-      var R = it.r;
-      [[R * .16, .05], [R * .06, .12]].forEach(function(q){ ctx.strokeStyle = LOOKS.srgb(it.col, q[1] * it.k); ctx.lineWidth = q[0]; ctx.beginPath(); ctx.arc(it.x, it.y, R, 0, TAU); ctx.stroke(); });
-      ctx.strokeStyle = LOOKS.srgb(it.hi, .1 * it.k); ctx.lineWidth = R * .03; ctx.beginPath(); ctx.arc(it.x, it.y, R * .97, 0, TAU); ctx.stroke();
-    }
   })(SKYFX);
 
   window.SkyLooks = LOOKS;

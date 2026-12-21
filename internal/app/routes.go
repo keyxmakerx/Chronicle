@@ -7145,7 +7145,7 @@ func (a *App) RegisterRoutes() {
 			if ts := layouts.GetTopbarStyle(ctx); ts == nil || ts.Mode != "sky" {
 				skyHeader = false
 			}
-			if (skyHeader || c.Path() == "/campaigns/:id/customize") && enabledSlugs[calendar.PluginSlug] && calendarHealthy {
+			if (skyHeader || c.Path() == "/campaigns/:id/customize/look") && enabledSlugs[calendar.PluginSlug] && calendarHealthy {
 				skyCtx, cancel := context.WithTimeout(reqCtx, headerLiveTimeout)
 				ctx = layouts.SetSkyCalendarID(ctx, headerSkyCalendarID(skyCtx, calendarService, cc.Campaign.ID,
 					permissions.RequestViewer(cc.VisibilityRole(), layoutUserID)))
@@ -8335,6 +8335,31 @@ func withEditor(scripts ...string) []string {
 	return append(slices.Clone(editorScripts), scripts...)
 }
 
+// skyScripts draw the campaign's sky, in load order: the world's clock and
+// palette, the weathers, the moons and events, the plain 2D sky, then the
+// realistic one (its shaders, the shared graphics context, what to paint,
+// how to paint it) and the pane that holds them all.
+var skyScripts = []string{
+	"/static/js/widgets/sky_world.js",
+	"/static/js/widgets/sky_looks.js",
+	"/static/js/widgets/sky_moon.js",
+	"/static/js/widgets/sky_events.js",
+	"/static/js/widgets/sky_2d.js",
+	"/static/js/widgets/sky_shaders.js",
+	"/static/js/widgets/gl_shared.js",
+	"/static/js/widgets/sky_real.js",
+	"/static/js/widgets/sky_gl.js",
+	"/static/js/widgets/sky_pane.js",
+}
+
+// headerSkyScript paints the sky across the header and in a shop's window.
+const headerSkyScript = "/static/js/widgets/header_sky.js"
+
+// withSky lists the sky's parts, then a widget's own scripts.
+func withSky(scripts ...string) []string {
+	return append(slices.Clone(skyScripts), scripts...)
+}
+
 // coreWidgets are the on-sight widgets whose scripts live under
 // /static/js/widgets/ rather than in a plugin: each loads on the first page
 // that mounts it (ADR-063). Helpers come first, the registering script last.
@@ -8343,6 +8368,9 @@ var coreWidgets = []PluginWidget{
 	// (window.ChronicleRulebook), so the book's script comes first.
 	{Name: "rulebook", Scripts: []string{"/static/js/widgets/rulebook.js"}},
 	{Name: "rulebook-editor", Scripts: []string{"/static/js/widgets/rulebook.js", "/static/js/widgets/rulebook_editor.js"}},
+	// The calendar and the look page ask for these two when they show a sky.
+	{Name: "sky-pane", Scripts: skyScripts},
+	{Name: "header-sky", Scripts: withSky(headerSkyScript)},
 	{Name: "campaign-leave", Scripts: []string{"/static/js/widgets/campaign_leave.js"}},
 	{Name: "account-campaign", Scripts: []string{"/static/js/widgets/account_campaign.js"}},
 	{Name: "invitation-time", Scripts: []string{"/static/js/widgets/invitation_time.js"}},
@@ -8410,13 +8438,13 @@ var coreWidgets = []PluginWidget{
 	{Name: "hero-pack", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "/static/js/widgets/hero_pack.js"}},
 	{Name: "shop_street", Scripts: []string{"/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront_architecture.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_street.js"}},
 	{Name: "item_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/item_look.js"}},
-	{Name: "shop_room", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/shop_room_icons.js", "/static/js/widgets/shop_room_paper.js", "/static/js/widgets/shop_room_counter.js", "/static/js/widgets/shop_room_parts_strange.js", "/static/js/widgets/shop_room_parts_trades.js", "/static/js/widgets/shop_room_parts_places.js", "/static/js/widgets/shop_room_parts_buildings.js", "/static/js/widgets/design_library.js", "/static/js/widgets/design_library_gallery.js", "/static/js/widgets/design_library_suggest.js", "/static/js/widgets/shop_room_builder.js", "/static/js/widgets/shop_room_keeper.js", "/static/js/widgets/shop_rolls.js", "/static/js/widgets/shop_room.js"}},
+	{Name: "shop_room", Scripts: withSky(headerSkyScript, "/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/shop_room_icons.js", "/static/js/widgets/shop_room_paper.js", "/static/js/widgets/shop_room_counter.js", "/static/js/widgets/shop_room_parts_strange.js", "/static/js/widgets/shop_room_parts_trades.js", "/static/js/widgets/shop_room_parts_places.js", "/static/js/widgets/shop_room_parts_buildings.js", "/static/js/widgets/design_library.js", "/static/js/widgets/design_library_gallery.js", "/static/js/widgets/design_library_suggest.js", "/static/js/widgets/shop_room_builder.js", "/static/js/widgets/shop_room_keeper.js", "/static/js/widgets/shop_rolls.js", "/static/js/widgets/shop_room.js")},
 	{Name: "design_library", Scripts: []string{"/static/js/widgets/design_library.js"}},
 	{Name: "design_gallery_admin", Scripts: []string{"/static/js/widgets/design_gallery_admin.js"}},
 	{Name: "craft_moment_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/craft_rules_stage.js", "/static/js/widgets/craft_moment_look.js"}},
-	{Name: "craft_bench", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/craft_scene.js", "/static/js/widgets/craft_desk.js", "/static/js/widgets/craft_journal.js", "/static/js/widgets/craft_bench_editor.js", "/static/js/widgets/craft_moments.js", "/static/js/widgets/craft_bench.js"}},
-	{Name: "craft_paint", Scripts: []string{"/static/js/widgets/craft_paint.js", "/static/js/widgets/craft_paint_forge.js", "/static/js/widgets/craft_paint_stage.js"}},
-	{Name: "craft_rules", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/craft_rules_logic.js", "/static/js/widgets/craft_rules_stage.js", "/static/js/widgets/craft_rules_editor.js", "/static/js/widgets/craft_rules_looks.js", "/static/js/widgets/craft_rules_more.js", "/static/js/widgets/craft_rules.js"}},
+	{Name: "craft_bench", Scripts: withSky("/static/js/widgets/craft_pictures.js", "/static/js/widgets/craft_scene.js", "/static/js/widgets/craft_desk.js", "/static/js/widgets/craft_journal.js", "/static/js/widgets/craft_bench_editor.js", "/static/js/widgets/craft_moments.js", "/static/js/widgets/craft_bench.js")},
+	{Name: "craft_paint", Scripts: withSky("/static/js/widgets/craft_paint.js", "/static/js/widgets/craft_paint_forge.js", "/static/js/widgets/craft_paint_stage.js")},
+	{Name: "craft_rules", Scripts: []string{"/static/js/widgets/sky_world.js", "/static/js/widgets/item_look_fx.js", "/static/js/widgets/craft_rules_logic.js", "/static/js/widgets/craft_rules_stage.js", "/static/js/widgets/craft_rules_editor.js", "/static/js/widgets/craft_rules_looks.js", "/static/js/widgets/craft_rules_more.js", "/static/js/widgets/craft_rules.js"}},
 	{Name: "rules-page", Scripts: []string{"/static/js/widgets/rules_director.js", "/static/js/widgets/rules_page.js"}},
 }
 

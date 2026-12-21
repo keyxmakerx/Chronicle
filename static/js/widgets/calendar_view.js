@@ -1887,10 +1887,35 @@
     // --------------------------------------------------------------
     // The sky over the month (#830): SkyPane.Dock (sky_pane.js) draws it
     // and folds it. Without the sky scripts or a canvas it stays missing.
+    // The scripts are asked for once the calendar is up, so the month never
+    // waits for its sky; the sky's room is held so nothing moves when it
+    // arrives.
     // --------------------------------------------------------------
+    _awaitSky: function (wrap) {
+      var self = this, card = this.calEl;
+      this.skyDock = null; // a last calendar's sky must not be given this one's day
+      if (!window.Chronicle || !Chronicle.widgetReady) return;
+      this._holdSkyRoom(wrap);
+      Chronicle.widgetReady('sky-pane').then(function () {
+        if (self.calEl !== card || !card.isConnected) return;
+        if (window.SkyPane && SkyPane.Dock) self._dockSky();
+        else { wrap.classList.remove('open'); wrap.hidden = true; }
+      });
+    },
+    // The room a Dock would open with: its fold and trouble keys, and its
+    // height for this width (paneHeight in sky_pane.js).
+    _holdSkyRoom: function (wrap) {
+      var shut = false;
+      try { shut = window.localStorage.getItem('chronicle.calendar.sky') === 'folded' || !!window.sessionStorage.getItem('chronicle.calendar.sky.still'); }
+      catch (e) { /* a private window: open */ }
+      wrap.hidden = false;
+      if (shut) return;
+      wrap.style.setProperty('--skyH', Math.round(Math.max(100, Math.min(166, wrap.clientWidth * .14))) + 'px');
+      wrap.classList.add('open');
+    },
     _dockSky: function () {
       var self = this, wrap = $('#cal5-skywrap', this.el), chip = $('#cal5-skybtn', this.el);
-      if (!window.SkyPane || !SkyPane.Dock) return;
+      if (!window.SkyPane || !SkyPane.Dock) { this._awaitSky(wrap); return; }
       wrap.hidden = false;
       try {
         this.skyDock = new SkyPane.Dock({
