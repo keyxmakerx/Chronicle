@@ -25,6 +25,7 @@ const (
 	OverlaySigil     = "sigil"
 	OverlayFirelight = "firelight"
 	OverlayDust      = "dust"
+	OverlayFilm      = "film"
 
 	StyleWhisper = "whisper"
 	StyleTitle   = "title"
@@ -104,6 +105,7 @@ var (
 		{OverlaySigil, "Magic circle", "a glowing circle draws itself in the middle of the screen, then a seven-pointed star and a ring of made-up runes that turns slowly"},
 		{OverlayFirelight, "Firelight", "a campfire burning low in the dark, or only the warm, flickering light of a fire out of sight, by its look"},
 		{OverlayDust, "Dust storm", "a dust storm blows across the screen: the light turns dim and amber, banks of dust roll past at three depths and grains streak by on the wind"},
+		{OverlayFilm, "Filmed scene", "a few seconds of film fill the screen in their own colours, with the words under them; which one is its look"},
 	}
 	TextStyles = []Kind{
 		{StyleWhisper, "Whisper", "small, spaced italic letters that fade in softly"},
@@ -248,6 +250,17 @@ var Looks = map[string][]Look{
 	OverlayFirelight: {
 		{"campfire", "Campfire", "a campfire burns low in the middle of the screen, its light flickering over the ground and up into the smoke; under Calm and Off only its light shows", ""},
 		{"glow", "Only its light", "the warm, flickering light of a fire just out of sight below, with the dark gathering above it", ""},
+	},
+	OverlayFilm: {
+		{"tear", "A tear in the air", "the air splits open on a violet sky over ruins, and something horned walks up to the other side", ""},
+		{"sun", "The black sun", "the sun goes black over a bare ridge and red fire crawls out around its edge", ""},
+		{"deep", "The deep", "under dark water a tentacle uncurls towards the light, and then the rest of it moves", ""},
+		{"slime", "The slime", "black slime in the dark; one eye opens in it, then another, until it is full of them", ""},
+		{"flesh", "Look closer", "raw red lids draw back from one great eye, and its pupil turns out to be a cluster of smaller eyes, all looking at the player; body horror, so only for a table that is fine with it", ""},
+		{"horror", "The wrong face", "black, then one ordinary eye opens, and a second beside it, a little too low and tilted; the first blinks sideways, and all at once many more kinds of eyes open round them; body horror, so only for a table that is fine with it", ""},
+		{"glass", "The broken world", "a lone cottage on a hill; the world round it cracks like glass, each piece shows a different adventure, and the edges burn out to white, with the words dark on it", ""},
+		{"time", "Time turns back", "a great clock slows and stops, its sand hangs in the air and the colour drains away, and then the same moment runs backwards", ""},
+		{"step", "The teleport", "through the traveller's own eyes: light climbs out of the floor, the hall comes apart, and they are pulled through a tunnel into the dark, so the next words can say where they are; fast movement", ""},
 	},
 }
 

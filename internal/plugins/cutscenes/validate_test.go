@@ -235,6 +235,14 @@ func TestNormalize(t *testing.T) {
 				t.Errorf("a chosen colour was replaced: %q", s.Overlays[6].Params.Color)
 			}
 		}},
+		{name: "a film keeps its own time and takes no colour", edit: func(s *Scene) {
+			s.Overlays = []Overlay{{Kind: OverlayFilm, At: 1, Seconds: 30, Params: Params{Look: "deep", Color: "#ff0000", Size: "large"}}, {Kind: OverlayFilm, Params: Params{Look: "nosuch"}}}
+		}, check: func(t *testing.T, s Scene) {
+			want := []Overlay{{Kind: OverlayFilm, At: 1, Seconds: 9.2, Params: Params{Look: "deep"}}, {Kind: OverlayFilm, Seconds: 8.6}}
+			if !reflect.DeepEqual(s.Overlays, want) {
+				t.Errorf("films %+v, want %+v", s.Overlays, want)
+			}
+		}},
 		{name: "empty words refused", edit: func(s *Scene) { s.Text[0].Say = "   " }, wantErr: "words 1 are empty"},
 		{name: "words too long", edit: func(s *Scene) { s.Text[0].Say = strings.Repeat("é", MaxSayChars+1) }, wantErr: "the most is 280"},
 		{name: "words at the limit pass", edit: func(s *Scene) { s.Text[0].Say = strings.Repeat("é", MaxSayChars) }},
