@@ -125,6 +125,11 @@ func PreviewFromZIP(zipData []byte) (*PreviewResult, error) {
 		if f.Name == "manifest.json" {
 			manifestFile = f
 		} else if strings.HasPrefix(f.Name, "data/") && strings.HasSuffix(f.Name, ".json") {
+			if isNestedData(f.Name) {
+				result.Valid = false
+				result.Errors = append(result.Errors, errNestedData(f.Name).Error())
+				return result, nil
+			}
 			if f.UncompressedSize64 > maxDataFileSize {
 				result.Warnings = append(result.Warnings, fmt.Sprintf("Data file %s exceeds %d MB limit", f.Name, maxDataFileSize/(1024*1024)))
 				result.Valid = false

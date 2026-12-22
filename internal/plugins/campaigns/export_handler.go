@@ -22,14 +22,15 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 )
 
-// maxImportSize is the maximum allowed import file size for JSON-only
-// uploads (10 MB).
-const maxImportSize = 10 * 1024 * 1024
+// MaxImportSize is the largest campaign JSON an import reads, uploaded on its
+// own or as campaign.json inside a zip (which bounds a zip bomb). Export
+// refuses to write a larger one.
+const MaxImportSize = 100 * 1024 * 1024
 
-// maxImportZipSize is the maximum allowed size for zip uploads. Zip
+// MaxImportZipSize is the maximum allowed size for zip uploads. Zip
 // imports include media bytes, so the cap is larger than the JSON-only
 // path. Mirrors the export-side cap to keep round-trips symmetric.
-const maxImportZipSize = 500 * 1024 * 1024
+const MaxImportZipSize = 500 * 1024 * 1024
 
 // maxExportMediaBytes caps the total uncompressed media size we are
 // willing to embed in one export bundle. Refuse before opening any
@@ -74,6 +75,10 @@ func (h *ExportHandler) ExportCampaign(c *echo.Context) error {
 		return apperror.NewInternal(fmt.Errorf("marshal export: %w", err))
 	}
 
+	if err := checkImportable(int64(len(jsonData)), len(export.Media)); err != nil {
+		return err
+	}
+
 	includeMedia := c.QueryParam("include_media") == "1"
 	bundler := h.exportSvc.MediaBundlerImpl()
 	safeName := sanitizeFilename(cc.Campaign.Name)
@@ -103,6 +108,10 @@ func (h *ExportHandler) ExportCampaign(c *echo.Context) error {
 		))
 	}
 
+	if err := checkImportableZip(int64(len(jsonData)), files); err != nil {
+		return err
+	}
+
 	zipName := fmt.Sprintf("chronicle-%s-%s.zip", safeName, dateStamp)
 	c.Response().Header().Set("Content-Disposition",
 		fmt.Sprintf(`attachment; filename="%s"`, zipName))
@@ -110,69 +119,102 @@ func (h *ExportHandler) ExportCampaign(c *echo.Context) error {
 
 	// The zip streams directly to the response writer, so the first byte
 	// written commits the 200 OK + headers and we can no longer signal
-	// failure with a 5xx. zip.Writer.Create is metadata-only, so a Create
-	// failure before the first entry's Write can still 5xx cleanly; once
-	// entry bodies are being written, per-file failures are logged and
-	// skipped rather than returned — a partial file beats a truncated
-	// download with no signal.
+	// failure with a 5xx. A file that cannot be read is left out and named in
+	// the warnings, which is why campaign.json is written last.
 	zw := zip.NewWriter(c.Response())
 	defer func() { _ = zw.Close() }()
 
-	// 1. campaign.json at the root. Create is metadata-only; if it
-	// fails here, no bytes are on the wire yet and 5xx is honest.
-	jsonEntry, err := zw.Create("campaign.json")
-	if err != nil {
-		return apperror.NewInternal(fmt.Errorf("create campaign.json entry: %w", err))
+	names := make(map[string]string, len(export.Media))
+	for _, m := range export.Media {
+		names[m.Filename] = m.OriginalName
 	}
-	// First Write commits the response — headers are sent now. From
-	// here on we log failures rather than return them.
-	if _, err := jsonEntry.Write(jsonData); err != nil {
-		slog.Warn("export: failed to write campaign.json into zip; bundle will be truncated",
-			slog.String("campaign", cc.Campaign.ID),
+	warn := func(filename, what string, err error) {
+		slog.Warn("export: "+what,
+			slog.String("filename", filename),
 			slog.Any("error", err),
 		)
-		return nil
+		label := names[MediaZipName(filename)]
+		if label == "" {
+			label = MediaZipName(filename)
+		}
+		export.Warnings = append(export.Warnings,
+			fmt.Sprintf("The file \"%s\" %s, so this copy does not hold all of it.", label, what))
 	}
 
-	// 2. media/<basename> for each file. Stored names carry date folders
+	// media/<basename> for each file. Stored names carry date folders
 	// ("2026/03/<id>.png"); the entry is the UUID-based basename, which the
 	// manifest's Filename names, so no collisions and no path traversal.
 	for _, f := range files {
 		name := MediaZipName(f.Filename)
 		if name == "" || name == "." || name == "/" || strings.Contains(name, "..") {
-			slog.Warn("export: skipping media file with unsafe basename",
-				slog.String("filename", f.Filename),
-			)
+			warn(f.Filename, "has an unusable name", nil)
+			continue
+		}
+		// Opened before its entry is made, so a missing file leaves none.
+		src, err := f.Open()
+		if err != nil {
+			warn(f.Filename, "is missing or unreadable on the server", err)
 			continue
 		}
 		entry, err := zw.Create("media/" + name)
-		if err != nil {
-			slog.Warn("export: failed to create zip entry; skipping",
-				slog.String("filename", f.Filename),
-				slog.Any("error", err),
-			)
-			continue
+		if err == nil {
+			_, err = io.Copy(entry, src)
 		}
-		src, err := f.Open()
-		if err != nil {
-			// Don't abort the whole bundle for one missing file —
-			// the JSON manifest still records its metadata, and the
-			// operator can investigate from logs.
-			slog.Warn("export: failed to open media file; skipping",
-				slog.String("filename", f.Filename),
-				slog.Any("error", err),
-			)
-			continue
-		}
-		_, copyErr := io.Copy(entry, src)
 		_ = src.Close()
-		if copyErr != nil {
-			slog.Warn("export: failed to copy media bytes; bundle entry truncated",
-				slog.String("filename", f.Filename),
-				slog.Any("error", copyErr),
-			)
-			continue
+		if err != nil {
+			warn(f.Filename, "could not be copied whole", err)
 		}
+	}
+
+	if len(export.Warnings) > 0 {
+		if jsonData, err = json.MarshalIndent(export, "", "  "); err != nil {
+			slog.Warn("export: marshal with warnings", slog.Any("error", err))
+			return nil
+		}
+	}
+	jsonEntry, err := zw.Create("campaign.json")
+	if err == nil {
+		_, err = jsonEntry.Write(jsonData)
+	}
+	if err != nil {
+		slog.Warn("export: failed to write campaign.json into zip; bundle will be truncated",
+			slog.String("campaign", cc.Campaign.ID),
+			slog.Any("error", err),
+		)
+	}
+	return nil
+}
+
+// checkImportable refuses an export whose JSON import would turn away.
+func checkImportable(jsonBytes int64, mediaRows int) error {
+	switch {
+	case jsonBytes > MaxImportSize:
+		return apperror.NewBadRequest(fmt.Sprintf(
+			"this campaign's export is %d MB of text and records, more than the %d MB an import can read, so it was not made; ask your server admin for a server backup",
+			jsonBytes/(1024*1024), MaxImportSize/(1024*1024)))
+	case mediaRows > maxImportMediaFiles:
+		return apperror.NewBadRequest(fmt.Sprintf(
+			"this campaign has %d media files, more than the %d an import can take, so the export was not made; ask your server admin for a server backup",
+			mediaRows, maxImportMediaFiles))
+	}
+	return nil
+}
+
+// checkImportableZip is checkImportable for the zip: its file count and its
+// upload size. Media barely compresses, so the sum of the parts stands for
+// the zip.
+func checkImportableZip(jsonBytes int64, files []BundledMediaFile) error {
+	total := jsonBytes
+	for _, f := range files {
+		total += f.SizeBytes
+	}
+	if err := checkImportable(jsonBytes, len(files)); err != nil {
+		return err
+	}
+	if total > MaxImportZipSize {
+		return apperror.NewBadRequest(fmt.Sprintf(
+			"this campaign with its media is %d MB, more than the %d MB an import can take; export without ?include_media=1 and back up media separately",
+			total/(1024*1024), MaxImportZipSize/(1024*1024)))
 	}
 	return nil
 }
@@ -200,10 +242,10 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 	}
 
 	// Uses the larger zip ceiling since the format isn't sniffed yet; a
-	// zip's embedded campaign.json is re-capped at maxImportSize inside
+	// zip's embedded campaign.json is re-capped at MaxImportSize inside
 	// extractCampaignJSONFromZip, and non-zip uploads below.
-	if file.Size > maxImportZipSize {
-		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", maxImportZipSize/(1024*1024)))
+	if file.Size > MaxImportZipSize {
+		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", MaxImportZipSize/(1024*1024)))
 	}
 
 	src, err := file.Open()
@@ -212,12 +254,12 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 	}
 	defer func() { _ = src.Close() }()
 
-	data, err := io.ReadAll(io.LimitReader(src, maxImportZipSize+1))
+	data, err := io.ReadAll(io.LimitReader(src, MaxImportZipSize+1))
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("read uploaded file: %w", err))
 	}
-	if int64(len(data)) > maxImportZipSize {
-		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", maxImportZipSize/(1024*1024)))
+	if int64(len(data)) > MaxImportZipSize {
+		return apperror.NewBadRequest(fmt.Sprintf("file too large, maximum %d MB", MaxImportZipSize/(1024*1024)))
 	}
 
 	jsonData := data
@@ -231,8 +273,8 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 		media = bundle
 	} else {
 		// JSON-only upload — enforce the tighter cap.
-		if int64(len(data)) > maxImportSize {
-			return apperror.NewBadRequest(fmt.Sprintf("JSON file too large, maximum %d MB; export with media as a zip if larger", maxImportSize/(1024*1024)))
+		if int64(len(data)) > MaxImportSize {
+			return apperror.NewBadRequest(fmt.Sprintf("JSON file too large, maximum %d MB; export with media as a zip if larger", MaxImportSize/(1024*1024)))
 		}
 	}
 
@@ -253,7 +295,7 @@ func (h *ExportHandler) ImportCampaign(c *echo.Context) error {
 	// A partial import must say so. Redirecting to the shiny new campaign
 	// when rows were dropped is how a restore quietly lies; only a clean
 	// import earns the straight-through redirect.
-	if report.HasFailures() {
+	if report.HasFailures() || len(report.Warnings()) > 0 {
 		if middleware.IsHTMX(c) {
 			return middleware.Render(c, http.StatusOK,
 				ImportResultPanel(campaign.ID, campaign.Name, report))
@@ -289,13 +331,13 @@ func extractCampaignJSONFromZip(data []byte) ([]byte, *ImportMediaBundle, error)
 		if err != nil {
 			return nil, nil, fmt.Errorf("open campaign.json in zip: %w", err)
 		}
-		b, err := io.ReadAll(io.LimitReader(rc, maxImportSize+1))
+		b, err := io.ReadAll(io.LimitReader(rc, MaxImportSize+1))
 		_ = rc.Close()
 		if err != nil {
 			return nil, nil, fmt.Errorf("read campaign.json in zip: %w", err)
 		}
-		if int64(len(b)) > maxImportSize {
-			return nil, nil, fmt.Errorf("campaign.json inside zip exceeds %d MB", maxImportSize/(1024*1024))
+		if int64(len(b)) > MaxImportSize {
+			return nil, nil, fmt.Errorf("campaign.json inside zip exceeds %d MB", MaxImportSize/(1024*1024))
 		}
 		jsonBytes = b
 	}

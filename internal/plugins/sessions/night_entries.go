@@ -172,8 +172,8 @@ type NightEntryService interface {
 	// FollowNight keeps entries with a night that moved: the entries of
 	// from become those of to, and their auto titles are rewritten.
 	FollowNight(ctx context.Context, campaignID string, from, to NightRef) error
-	// HandOnSeries moves the entries of a series row's nights from fromDate
-	// on to the row that continues the series.
+	// HandOnSeries moves the entries, log and check-in answers of a series
+	// row's nights from fromDate on to the row that continues the series.
 	HandOnSeries(ctx context.Context, fromSessionID, toSessionID, fromDate string) error
 	// TidyBlankEntries deletes entries nobody wrote in that no longer have a
 	// night to belong to or were made ahead of one; it is safe to repeat.
@@ -316,7 +316,18 @@ func (s *nightEntryService) StartEntry(ctx context.Context, sess *Session, date 
 }
 
 // tonightWindow is how long after its start a night still counts as tonight.
-const tonightWindow = 12 * time.Hour
+// A night with no time starts, as far as anyone knows, when its day does, so
+// it counts all day and on into the small hours.
+func tonightWindow(sess *Session) time.Duration {
+	if strPtrVal(sess.ScheduledTime) == "" {
+		return untimedNight
+	}
+	return 12 * time.Hour
+}
+
+// untimedNight is how long a night with no start time is taken to last from
+// the start of its day.
+const untimedNight = 30 * time.Hour
 
 func (s *nightEntryService) Tonight(ctx context.Context, campaignID string, v permissions.Viewer, now time.Time) (*NightTonight, error) {
 	return s.tonightNight(ctx, campaignID, v, now, true)
@@ -364,7 +375,7 @@ func (s *nightEntryService) tonightSession(ctx context.Context, campaignID strin
 				continue
 			}
 			switch {
-			case !now.Before(start) && now.Sub(start) < tonightWindow:
+			case !now.Before(start) && now.Sub(start) < tonightWindow(&sess):
 				started = append(started, tonightCandidate{sess, d, start})
 			case now.Before(start) && start.In(zoneOf(strPtrVal(sess.ScheduledTZ))).Format("2006-01-02") == now.In(zoneOf(strPtrVal(sess.ScheduledTZ))).Format("2006-01-02"):
 				ahead = append(ahead, tonightCandidate{sess, d, start})
@@ -465,6 +476,11 @@ func (s *nightEntryService) FollowNight(ctx context.Context, campaignID string, 
 
 func (s *nightEntryService) HandOnSeries(ctx context.Context, fromSessionID, toSessionID, fromDate string) error {
 	if err := s.entries.MoveNightEntriesFrom(ctx, fromSessionID, toSessionID, fromDate); err != nil {
+		return err
+	}
+	// The check-in's answers go too, or those nights ask about the same
+	// people again.
+	if err := s.sightings.MoveSightingsFrom(ctx, fromSessionID, toSessionID, fromDate); err != nil {
 		return err
 	}
 	if s.lines == nil {

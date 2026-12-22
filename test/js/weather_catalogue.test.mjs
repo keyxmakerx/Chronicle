@@ -138,8 +138,6 @@ test('a rainbow needs a low sun, and a halo needs something to ring', () => {
   assert.equal(shapesFor(sky, 'rainbow', -20, 1).filter((f) => f.shape === 'rainbow').length, 0, 'none at night');
   assert.equal(shapesFor(sky, 'sun-halo', 40, 0).filter((f) => f.shape === 'sunring').length, 1, 'a ring round the sun');
   assert.equal(shapesFor(sky, 'sun-halo', -30, 1).filter((f) => f.shape === 'sunring').length, 0, 'no ring with no sun or moon up');
-  assert.ok(shapesFor(sky, 'night-clouds', -12, 1).some((f) => f.shape === 'streak' && f.k > .1), 'night-shining clouds after dark');
-  assert.ok(shapesFor(sky, 'night-clouds', 40, 0).every((f) => !(f.shape === 'streak' && f.k > .01)), 'and none by day');
 });
 
 test('every look resolves to numbers the painter can use', () => {

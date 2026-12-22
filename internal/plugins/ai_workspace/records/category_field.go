@@ -222,9 +222,18 @@ func (k CategoryFieldKind) Plan(ctx context.Context, campaignID string, a Actor,
 	}
 	switch r.Action {
 	case ActionCreate:
-		return Plan{Summary: "adds the field to the " + et.Name + " sheet", Warnings: warn}
+		director, _ := r.Bool("director")
+		return Plan{Summary: "adds the field to the " + et.Name + " sheet" + playersSee(director), Warnings: warn}
 	case ActionUpdate:
-		return Plan{Summary: "changes the field on the " + et.Name + " sheet", Warnings: warn}
+		sum := "changes the field on the " + et.Name + " sheet" + renameWords(r)
+		if v, ok := r.Bool("director"); ok {
+			if v {
+				sum += "; hides its value from players"
+			} else {
+				sum += "; shows its value to players"
+			}
+		}
+		return Plan{Summary: sum, Warnings: warn}
 	}
 	return Plan{Summary: "takes the field off the " + et.Name + " sheet",
 		Warnings: []string{"pages of this category stop showing this field"}}

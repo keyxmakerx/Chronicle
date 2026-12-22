@@ -37,7 +37,6 @@ function load(opts = {}) {
     setAttribute() {},
   };
   const document = {
-    currentScript: { getAttribute: (a) => (a === 'data-mermaid-src' ? opts.src || '' : null) },
     head: {
       appendChild(s) {
         loaded.push(s.src);
@@ -46,7 +45,7 @@ function load(opts = {}) {
       },
     },
     createElement: () => ({}),
-    getElementById: () => null,
+    getElementById: (id) => (id === 'chronicle-mermaid-src' ? { getAttribute: (a) => (a === 'data-src' ? opts.src || '' : null) } : null),
     importNode: (n) => n,
     documentElement: { classList: { contains: (c) => c === 'dark' && !!opts.dark } },
   };

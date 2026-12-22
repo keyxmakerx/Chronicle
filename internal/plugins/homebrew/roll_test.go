@@ -19,6 +19,7 @@ type rollRig struct {
 	total   int
 	rollErr error
 	rolled  []Act
+	during  func() // runs while the dice are rolling
 }
 
 // newRollRig is the ask rig with a "roll" step whose owner rolls whatever
@@ -38,6 +39,9 @@ func newRollRig(t *testing.T) *rollRig {
 				return Rolled{}, rr.rollErr
 			}
 			rr.rolled = append(rr.rolled, a)
+			if rr.during != nil {
+				rr.during()
+			}
 			o, _ := offer(ctx, c, a)
 			return Rolled{RollOffer: o, Total: rr.total, RollID: "roll-1"}, nil
 		}}})

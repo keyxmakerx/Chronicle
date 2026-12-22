@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 )
 
 // KindCalendar is the calendar block's `kind:`, the calendar's own slug,
@@ -75,7 +76,7 @@ func lowerMap(m map[string]any) map[string]any {
 func decodeMeta(raw json.RawMessage) map[string]any {
 	m := map[string]any{}
 	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &m)
+		_ = json.Unmarshal(relmeta.Unwrap(raw), &m)
 	}
 	return m
 }

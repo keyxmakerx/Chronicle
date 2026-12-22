@@ -709,7 +709,7 @@ jobs:
   docker:
     name: Docker Image
     runs-on: ubuntu-latest
-    needs: [test, js, lint, security]
+    needs: [test, js, lint, security, freshdb, dbtests, e2e, playercrawl, fullstack]
     # Only push images on main branch pushes, tags, or manual dispatch — not PRs.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     # The only job that writes to the registry; every other job stays read-only.

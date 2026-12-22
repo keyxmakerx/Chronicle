@@ -298,7 +298,7 @@ test('asking for changes: key, request, review, apply, turn down, removals, only
   const cardTwo = panel.locator('section.aic-request', { hasText: 'A page and a table' });
   await cardTwo.getByRole('button', { name: 'Review' }).click();
   await cardTwo.getByText('Add the page Mara Vell').waitFor();
-  await cardTwo.getByText('Read what it writes').click();
+  await cardTwo.getByRole('listitem', { name: 'Page 1: New page' }).getByText('Read what it writes').click();
   await cardTwo.getByText('She waits at the bar.').first().waitFor();
   await cardTwo.getByRole('radiogroup', { name: /Bar names/ }).locator('label.air-n').click();
   await cardTwo.getByRole('button', { name: 'Apply' }).click();

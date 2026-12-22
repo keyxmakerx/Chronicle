@@ -427,7 +427,7 @@ func buildCouldPlay(in couldPlayInput) couldPlayView {
 				continue
 			}
 			for _, d := range w.Days {
-				if d.Date < in.Today {
+				if d.Date < in.Today || d.Date > in.Last {
 					continue
 				}
 				steps := daySteps(d, w.TotalMembers)
@@ -536,7 +536,10 @@ func (h *Handler) WhenWeCouldPlayBlock(c *echo.Context) error {
 	// zone still lands on its own day once converted.
 	from := todayDate.AddDays(-1).String()
 	to := todayDate.AddDays(couldPlayDays).String()
-	nights, err := h.svc.ListGameNights(ctx, cc.Campaign.ID, from, to, today, members)
+	// A night is over by its own zone's day, not the reader's: a reader ahead
+	// of the table is already on tomorrow's date while tonight is still to be
+	// played. couldPlayNightsFrom then drops the ones that have ended.
+	nights, err := h.svc.ListGameNights(ctx, cc.Campaign.ID, from, to, nightsToday(now), members)
 	if err != nil {
 		return c.HTML(http.StatusOK, "")
 	}
@@ -549,7 +552,9 @@ func (h *Handler) WhenWeCouldPlayBlock(c *echo.Context) error {
 	}
 	if !guest {
 		// Never the detail form: the block is for every member.
-		for offset := 0; offset < couldPlayDays; offset += 7 {
+		// Each read is a Monday-to-Sunday week, so unless today is a Monday the
+		// last days of the window fall in one week more.
+		for offset := 0; offset <= couldPlayDays; offset += 7 {
 			o, err := h.CampaignWeekOverlay(ctx, cc.Campaign.ID, todayDate.AddDays(offset).String(), tz, false)
 			if err != nil {
 				break

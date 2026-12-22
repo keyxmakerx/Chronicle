@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -456,7 +455,7 @@ func (h *SystemHandler) WidgetScriptAPI(c *echo.Context) error {
 
 	c.Response().Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	// A version-stamped request (?v=<pkg version>, emitted by
-	// GetSystemWidgetScriptURLs) is safe to cache hard + immutable: the URL itself
+	// GetSystemWidgetScripts) is safe to cache hard + immutable: the URL itself
 	// changes whenever the package version changes, so a stale copy can never
 	// outlive an update. Unversioned/direct requests keep the conservative TTL.
 	if c.QueryParam("v") != "" {
@@ -887,36 +886,4 @@ func placeableWidgetMetas(manifest *SystemManifest, bookWidgets map[string]bool)
 		})
 	}
 	return metas
-}
-
-// GetSystemWidgetScriptURLs returns the URLs to load system widget JS files
-// for the campaign's enabled game system. Injected into pages via base.templ.
-// Text renderer scripts are included first so they define globals that
-// widget scripts can depend on (e.g., DrawSteelRefRenderer).
-func (h *SystemHandler) GetSystemWidgetScriptURLs(ctx context.Context, campaignID string) []string {
-	sys := h.resolveEnabledSystem(ctx, campaignID)
-	if sys == nil {
-		return nil
-	}
-
-	manifest := sys.Info()
-	total := len(manifest.TextRenderers) + len(manifest.Widgets)
-	// A campaign's custom system serves no scripts (see WidgetScriptAPI).
-	if total == 0 || Dir(manifest.ID) == "" {
-		return nil
-	}
-
-	urls := make([]string, 0, total)
-	// Version-stamp the URL so an update changes it and the browser fetches
-	// fresh JS instead of serving a stale cached copy (paired with the
-	// immutable cache in WidgetScriptAPI).
-	ver := url.QueryEscape(manifest.Version)
-	// Text renderers first — they define globals that widgets depend on.
-	for _, tr := range manifest.TextRenderers {
-		urls = append(urls, fmt.Sprintf("/campaigns/%s/systems/%s/widgets/%s.js?v=%s", campaignID, manifest.ID, tr.Slug, ver))
-	}
-	for _, w := range manifest.Widgets {
-		urls = append(urls, fmt.Sprintf("/campaigns/%s/systems/%s/widgets/%s.js?v=%s", campaignID, manifest.ID, w.Slug, ver))
-	}
-	return urls
 }

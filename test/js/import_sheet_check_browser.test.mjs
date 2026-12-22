@@ -53,7 +53,7 @@ async function page(t, setup, kind) {
   p.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   await p.setContent('<!doctype html><html><body>' + (kind ? ROW.replace('data-sheet-kind="creature"', 'data-sheet-kind="' + kind + '"') : ROW) + '</body></html>');
-  await p.addScriptTag({ content: 'window.Chronicle = { register: function (n, impl) { window.impl = impl; } };' + (setup || '') });
+  await p.addScriptTag({ content: 'window.Chronicle = { widgetExtras: function () { return Promise.resolve([]); }, register: function (n, impl) { window.impl = impl; } };' + (setup || '') });
   await p.addScriptTag({ content: WIDGET });
   await p.evaluate(() => window.impl.init(document.querySelector('[data-widget]')));
   await p.waitForTimeout(50);

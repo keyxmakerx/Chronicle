@@ -55,7 +55,7 @@ func TestApplyStructureEdit_MovesGameNightsWithMonths(t *testing.T) {
 			svc := structureService(cal, nil, &wrote, &calls)
 			rem := &recordingRemapper{err: tt.remapErr}
 			if !tt.unwired {
-				svc.SetSessionMonthRemapper(rem)
+				svc.SetMonthRemapper(rem)
 			}
 			edit := tt.edit(cal)
 			preview, err := svc.PreviewStructureEdit(ctx, cal.ID, cal.CampaignID, edit)

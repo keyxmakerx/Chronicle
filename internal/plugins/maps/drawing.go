@@ -57,8 +57,11 @@ type CreateDrawingInput struct {
 	FontSize    *int
 	Rotation    float64
 	Visibility  string
-	CreatedBy   string
-	FoundryID   *string
+	// VisibilityRules are the per-player overrides as stored. Only an import
+	// sets them; no request body reaches this field.
+	VisibilityRules *string
+	CreatedBy       string
+	FoundryID       *string
 	// ImageID, Crop and SortOrder are for "image" drawings only; any other
 	// type that carries them is refused.
 	ImageID   *string

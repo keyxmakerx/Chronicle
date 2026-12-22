@@ -3,6 +3,7 @@ package entities
 import (
 	"github.com/labstack/echo/v5"
 
+	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
@@ -158,7 +159,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Hero creator: staff make heroes for the table, players their own when
 	// the owner allows claiming (checked in the handler).
 	cg.GET("/characters/new", h.NewHero, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.GET("/characters/new/plan", h.HeroPlanAPI, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.GET("/characters/new/plan", h.HeroPlanAPI, campaigns.RequireRole(campaigns.RolePlayer), middleware.RulesGzip())
 	cg.GET("/characters/new/terms", h.HeroTermsAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/characters/new", h.CreateHero, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.GET("/characters/entries", h.OwnEntries, campaigns.RequireRole(campaigns.RolePlayer))
@@ -166,7 +167,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// answers 404 to anyone who may not make or open one; the service holds the
 	// maker and Director rules, and only Directors answer an ask.
 	cg.GET("/characters/practice/new", h.PracticeNew, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.GET("/characters/practice/plan", h.PracticePlanAPI, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.GET("/characters/practice/plan", h.PracticePlanAPI, campaigns.RequireRole(campaigns.RolePlayer), middleware.RulesGzip())
 	cg.GET("/characters/practice/terms", h.PracticeTermsAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/characters/practice", h.PracticeCreate, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.GET("/characters/practice/:pid", h.PracticeShow, campaigns.RequireRole(campaigns.RolePlayer))

@@ -16,6 +16,61 @@ func drawSteelRules() *FightRules {
 		Squads:         []string{"minion"},
 		Villains:       []string{"leader", "solo"},
 		VillainActions: 3,
+		TwoTurns:       []string{"solo"},
+	}
+}
+
+// A solo creature has two turns a round: the fight says so from its page, and
+// a save keeps the count inside two and Acted true only once both are taken.
+func TestRunTwoTurns(t *testing.T) {
+	runs, _, pages, id := newRunTest(t)
+	pages.fight = drawSteelRules()
+	pages.fields = map[string]map[string]string{"gob": {"organization": "Solo"}, "hob": {"organization": "leader"}}
+	view, err := runs.Start(context.Background(), "c1", dm, RunStart{EncounterID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !view.Run.Lines[2].Twice || view.Run.Lines[3].Twice || view.Run.Lines[0].Twice {
+		t.Fatalf("lines = %+v", view.Run.Lines)
+	}
+	tests := []struct {
+		name      string
+		took      int
+		acted     bool
+		wantTook  int
+		wantActed bool
+	}{
+		{"one of two", 1, false, 1, false},
+		{"one of two is not acted", 1, true, 1, false},
+		{"both", 2, false, 2, true},
+		{"too many", 7, false, 2, true},
+		{"an older page says only acted", 0, true, 2, true},
+		{"none", 0, false, 0, false},
+	}
+	version := view.Version
+	for _, tt := range tests {
+		r := *view.Run
+		r.Lines = append([]RunLine{}, r.Lines...)
+		r.First, r.Side, r.Last = SideEnemies, SideHeroes, r.Lines[2].ID
+		r.Lines[2].Twice, r.Lines[2].Took, r.Lines[2].Acted = false, tt.took, tt.acted
+		r.Lines[0].Twice, r.Lines[0].Took = true, 1
+		saved, err := runs.Save(context.Background(), "c1", dm, RunSave{Version: version, Run: &r})
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		version = saved.Version
+		l := saved.Run.Lines[2]
+		if !l.Twice || l.Took != tt.wantTook || l.Acted != tt.wantActed || saved.Run.Last != l.ID {
+			t.Errorf("%s: %+v last %q", tt.name, l, saved.Run.Last)
+		}
+		if h := saved.Run.Lines[0]; h.Twice || h.Took != 0 {
+			t.Errorf("%s: a save gave a hero two turns: %+v", tt.name, h)
+		}
+	}
+	r := *view.Run
+	r.Last = "nobody"
+	if _, err := runs.Save(context.Background(), "c1", dm, RunSave{Version: version, Run: &r}); err == nil {
+		t.Error("a last turn naming no line was saved")
 	}
 }
 

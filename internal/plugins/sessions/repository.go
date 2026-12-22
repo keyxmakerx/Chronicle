@@ -22,6 +22,9 @@ type SessionRepository interface {
 	// CarrySkips copies a series row's skipped nights from fromDate on to
 	// the row that continues it.
 	CarrySkips(ctx context.Context, fromID, toID, fromDate string) error
+	// CarryOccurrenceRSVPs copies the answers already given for a series
+	// row's nights from fromDate on to the row that continues the series.
+	CarryOccurrenceRSVPs(ctx context.Context, fromID, toID, fromDate string) error
 	FindByID(ctx context.Context, id string) (*Session, error)
 	// FindByIDIncludingDeleted is FindByID without the deleted_at filter —
 	// used only to confirm a soft-deleted session's campaign before
@@ -695,12 +698,11 @@ func (r *sessionRepository) ListByDateRange(ctx context.Context, campaignID, sta
 	            )`, campaignID, startDate, endDate, endDate, startDate)
 }
 
-// ListPlayedByDateRange returns one-off sessions marked played in a date
-// range, so the calendar can keep a played night on its day. A repeating
-// series marked complete has ended as a whole and names no single night that
-// was played, so it is left out.
+// ListPlayedByDateRange returns sessions marked played in a date range, so
+// the calendar can keep a played night on its day. A repeating session marked
+// played is the one night on its own date (see occurrenceDates).
 func (r *sessionRepository) ListPlayedByDateRange(ctx context.Context, campaignID, startDate, endDate string) ([]Session, error) {
-	return r.listDated(ctx, `s.status = 'completed' AND s.is_recurring = 0
+	return r.listDated(ctx, `s.status = 'completed'
 	            AND s.scheduled_date BETWEEN ? AND ?`, campaignID, startDate, endDate)
 }
 
@@ -752,11 +754,11 @@ func (r *sessionRepository) listDated(ctx context.Context, filter, campaignID st
 
 // CreateRSVPToken inserts a new RSVP token.
 func (r *sessionRepository) CreateRSVPToken(ctx context.Context, token *RSVPToken) error {
-	query := `INSERT INTO session_rsvp_tokens (token, session_id, user_id, action, expires_at, created_at)
-	          VALUES (?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO session_rsvp_tokens (token, session_id, user_id, action, occurrence_date, expires_at, created_at)
+	          VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?)`
 
 	_, err := r.db.ExecContext(ctx, query,
-		token.Token, token.SessionID, token.UserID, token.Action,
+		token.Token, token.SessionID, token.UserID, token.Action, token.Night,
 		token.ExpiresAt, token.CreatedAt,
 	)
 	if err != nil {
@@ -767,12 +769,13 @@ func (r *sessionRepository) CreateRSVPToken(ctx context.Context, token *RSVPToke
 
 // FindRSVPToken retrieves an RSVP token by its token string.
 func (r *sessionRepository) FindRSVPToken(ctx context.Context, tokenStr string) (*RSVPToken, error) {
-	query := `SELECT id, token, session_id, user_id, action, used_at, expires_at, created_at
+	query := `SELECT id, token, session_id, user_id, action,
+	                 COALESCE(DATE_FORMAT(occurrence_date, '%Y-%m-%d'), ''), used_at, expires_at, created_at
 	          FROM session_rsvp_tokens WHERE token = ?`
 
 	t := &RSVPToken{}
 	err := r.db.QueryRowContext(ctx, query, tokenStr).Scan(
-		&t.ID, &t.Token, &t.SessionID, &t.UserID, &t.Action,
+		&t.ID, &t.Token, &t.SessionID, &t.UserID, &t.Action, &t.Night,
 		&t.UsedAt, &t.ExpiresAt, &t.CreatedAt,
 	)
 	if err == sql.ErrNoRows {

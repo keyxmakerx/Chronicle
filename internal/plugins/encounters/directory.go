@@ -54,11 +54,14 @@ type FightRules struct {
 	Party    *FightPool
 	// Stamina is the creature field holding a copy's full number.
 	Stamina string
-	// Organization is the creature field read for Squads and Villains.
+	// Organization is the creature field read for Squads, Villains and
+	// TwoTurns.
 	Organization   string
 	Squads         []string
 	Villains       []string
 	VillainActions int
+	// TwoTurns are the organizations that take two turns a round.
+	TwoTurns []string
 	// Award labels the end-of-fight control that adds a win to each hero
 	// in it ("Award a victory"); empty for none.
 	Award string

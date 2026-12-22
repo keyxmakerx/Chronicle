@@ -252,7 +252,9 @@
     if (t === 'meteor-storm') { var dh = (T - w.tp) * 24; return Math.exp(-dh * dh / (2 * 1.8 * 1.8)); }
     if (t === 'comet') {
       var pk = (w.n0 + w.n1) / 2 + .8, wd = Math.max(2, (w.n1 - w.n0 + 1) / 3), x = (T - pk) / wd;
-      return clamp(k, .3, 1) * (.3 + .7 * Math.exp(-.5 * x * x)) * smooth01(win[0], win[0] + 2, T) * (1 - smooth01(win[1] - 2, win[1], T));
+      // It brightens and fades over two evenings, faster when it is only here for one or two.
+      var rise = Math.min(2, (win[1] - win[0]) * .22);
+      return clamp(k, .3, 1) * (.3 + .7 * Math.exp(-.5 * x * x)) * smooth01(win[0], win[0] + rise, T) * (1 - smooth01(win[1] - rise, win[1], T));
     }
     if (t === 'aurora' || t === 'arcane-aurora') { var hn = mod(hr - 12, 24) - 11.5; return clamp(k * 1.1, .3, 1) * (.45 + .55 * Math.exp(-hn * hn / (2 * 3.2 * 3.2))); }
     if (t === 'custom' && w.hasHour) { var fade = Math.min(.6, (s.hours || 2) * .3) / 24; return clamp(k * 1.15, .5, 1) * smooth01(win[0], w.tp, T) * (1 - smooth01(win[1] - fade, win[1], T)); }

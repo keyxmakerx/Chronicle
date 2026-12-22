@@ -323,6 +323,48 @@ func TestApplyStructure_Integration(t *testing.T) {
 		return strings.Join(out, ", ")
 	}
 
+	t.Run("moon reveals, moon marks and kept rolls follow their month", func(t *testing.T) {
+		cal, moonID, _ := setup(t)
+		mustExec(t, db, `UPDATE calendar_moons SET phase_mode = 'manual' WHERE id = ?`, moonID)
+		bell := ruleEvent(t, cal, "bell", `{"match":[{"kind":"month","month":1}]}`)
+		mustExec(t, db, `INSERT INTO calendar_moon_reveals (calendar_id, moon_id, kind, start_year, start_month, start_day, end_year, end_month, end_day) VALUES
+			(?, ?, 'days', 5, 1, 3, 5, 1, 4), (?, ?, 'days', 5, 3, 6, NULL, NULL, NULL), (?, ?, 'days', 5, 2, 9, 5, 2, 9)`,
+			cal.ID, moonID, cal.ID, moonID, cal.ID, moonID)
+		mustExec(t, db, `INSERT INTO calendar_moon_marks (moon_id, year, month, day, state) VALUES (?, 5, 1, 3, 'full'), (?, 5, 3, 3, 'new'), (?, 5, 2, 3, 'gone')`, moonID, moonID, moonID)
+		mustExec(t, db, `INSERT INTO calendar_event_roll_nights (event_id, year, month, day, entry) VALUES (?, 5, 1, 8, 'one'), (?, 5, 3, 8, 'three')`, bell.ID, bell.ID)
+
+		// Gamma first, Alpha second, Beta gone: its reveal must not land on
+		// Alpha, which now holds its place.
+		p := realSave(t, cal, editOf(t, cal, "Gamma", "Alpha"))
+		notes := strings.Join(p.OtherNotes, " ")
+		for _, want := range []string{"2 times when players are shown Luna will follow", "1 time when players are shown Luna will be deleted"} {
+			if !strings.Contains(notes, want) {
+				t.Errorf("notes %q lack %q", notes, want)
+			}
+		}
+		read := func(query string, id any) string {
+			t.Helper()
+			var got string
+			if err := db.QueryRow(query, id).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		for _, c := range []struct {
+			name, query string
+			id          any
+			want        string
+		}{
+			{"reveals", `SELECT GROUP_CONCAT(CONCAT_WS('-', start_month, start_day, end_month) ORDER BY start_month) FROM calendar_moon_reveals WHERE moon_id = ?`, moonID, "1-6,2-3-2"},
+			{"marks", `SELECT GROUP_CONCAT(CONCAT_WS('-', month, state) ORDER BY month) FROM calendar_moon_marks WHERE moon_id = ?`, moonID, "1-new,2-full"},
+			{"rolls", `SELECT GROUP_CONCAT(CONCAT_WS('-', month, entry) ORDER BY month) FROM calendar_event_roll_nights WHERE event_id = ?`, bell.ID, "1-three,2-one"},
+		} {
+			if got := read(c.query, c.id); got != c.want {
+				t.Errorf("%s = %s, want %s", c.name, got, c.want)
+			}
+		}
+	})
+
 	t.Run("a swapped pair of months carries a month rule and its overrides", func(t *testing.T) {
 		cal, _, _ := setup(t)
 		withMonth := ruleEvent(t, cal, "harvest", `{"match":[{"kind":"month","month":1},{"kind":"weekday","weekday":0}]}`)

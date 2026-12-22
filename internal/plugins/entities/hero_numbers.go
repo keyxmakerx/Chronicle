@@ -99,7 +99,7 @@ func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed
 		total, found := 0, false
 		for _, p := range s.Parts {
 			if e := entry(p.Step); e != nil {
-				if v, ok := propNumber(e.Properties[p.Property]); ok {
+				if v, ok := bestPropNumber(e, resolved[p.Step].choices, p.Property); ok {
 					total += v
 					found = true
 				}
@@ -159,6 +159,25 @@ func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed
 		out[k] = v
 	}
 	return out, nil
+}
+
+// bestPropNumber reads a number property of a step's pick. A multi step's
+// picks don't add up: each number counts once, at the highest any gives (two
+// kits' Stamina bonuses). A pick to ask for first isn't the hero's yet.
+func bestPropNumber(first *HeroChoice, all []*HeroChoice, prop string) (int, bool) {
+	if len(all) == 0 {
+		all = []*HeroChoice{first}
+	}
+	best, found := 0, false
+	for _, c := range all {
+		if c == nil || c.State == HeroChoiceStateAskFirst {
+			continue
+		}
+		if v, ok := propNumber(c.Properties[prop]); ok && (!found || v > best) {
+			best, found = v, true
+		}
+	}
+	return best, found
 }
 
 // heroArrays splits the characteristic fields into the ones the entry fixes

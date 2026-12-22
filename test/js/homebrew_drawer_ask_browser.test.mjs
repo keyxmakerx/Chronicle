@@ -47,7 +47,7 @@ async function page(t, answerReply) {
     window.__posts = [];
     let waiting = [ask];
     const json = (status, body) => Promise.resolve({ ok: status < 400, status, text: () => Promise.resolve(JSON.stringify(body)) });
-    window.Chronicle = {
+    window.Chronicle = { widgetExtras: function () { return Promise.resolve([]); },
       register: (name, impl) => { window.__impl = impl; },
       apiFetch: (url, opts) => {
         if (url.endsWith('/drawer')) return json(200, { presses: [], waiting, recent: [] });

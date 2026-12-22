@@ -617,7 +617,13 @@
   // load fetches the page's encounters. A first load that fails leaves the
   // block out; a reload that fails keeps what is on screen.
   function load(S) {
-    return api(S, 'GET', base(S) + '/pages/' + encodeURIComponent(S.cfg.entityId) + '/encounters').then(function (v) {
+    // The game system's panel listens for the builder's events, so it is in
+    // place before the builder can open.
+    return Promise.all([
+      api(S, 'GET', base(S) + '/pages/' + encodeURIComponent(S.cfg.entityId) + '/encounters'),
+      Chronicle.widgetExtras('encounters')
+    ]).then(function (got) {
+      var v = got[0];
       S.list = ((v && v.encounters) || []).map(normalise);
       S.canEdit = !!(v && v.canEdit);
       S.heroes = heroList(v && v.heroes);

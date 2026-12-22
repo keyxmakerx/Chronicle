@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/database"
@@ -1020,22 +1021,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 		entity.Entry = nil
 		entity.EntryHTML = nil
 	} else if entry := strings.TrimSpace(input.Entry.Val("")); entry != "" {
-		// Plain HTML (the sync API's clients send their page text this way)
-		// leaves entry empty: that column only holds editor JSON, so the HTML
-		// is the body from now on and the editor opens it from entry_html.
-		// Editor JSON is kept as sent and rendered here for entry_html, since
-		// no browser editor produced the HTML copy alongside it.
-		entity.Entry = nil
-		body := entry
-		if isEditorDoc(entry) {
-			entity.Entry = &entry
-			body = ""
-			if rendered, ok := editordoc.ToHTML(entry); ok {
-				body = rendered
-			}
-		}
-		sanitized := sanitize.HTML(body)
-		entity.EntryHTML = &sanitized
+		entity.Entry, entity.EntryHTML = splitBodyText(entry)
 	}
 
 	// Update player-facing notes if provided.
@@ -1045,9 +1031,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 			entity.PlayerNotes = nil
 			entity.PlayerNotesHTML = nil
 		} else {
-			entity.PlayerNotes = &pn
-			sanitized := sanitize.HTML(pn)
-			entity.PlayerNotesHTML = &sanitized
+			entity.PlayerNotes, entity.PlayerNotesHTML = splitBodyText(pn)
 		}
 	}
 
@@ -1069,6 +1053,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	entity.UpdatedAt = time.Now().UTC()
 	entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 
+	entity.changedFrom = &before
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("updating entity: %w", err))
 	}
@@ -3412,6 +3397,8 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 	switch input.Visibility {
 	case VisibilityDefault:
 		// Switch to legacy mode: update is_private, clear custom permissions.
+		before := *entity
+		entity.changedFrom = &before
 		entity.IsPrivate = input.IsPrivate
 		entity.UpdatedAt = time.Now().UTC()
 		entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
@@ -3895,11 +3882,12 @@ func stripHTMLTags(s string) string {
 // readers may not be allowed to see) is dropped, and fieldsData must already
 // be searchableFields. Stripping here rather than at query time means a
 // player's search can't match a word they could never read.
+//
+// The column holds searchTextMaxBytes, so a very long page's entry text is
+// cut to fit beside its field values: search misses the page's last words
+// rather than the save failing.
 func buildSearchText(entryHTML string, fieldsData map[string]any) string {
 	var parts []string
-	if entryHTML != "" {
-		parts = append(parts, stripHTMLTags(sanitize.DropMentionText(sanitize.StripSecretsHTML(entryHTML))))
-	}
 	for _, v := range fieldsData {
 		switch val := v.(type) {
 		case string:
@@ -3910,7 +3898,33 @@ func buildSearchText(entryHTML string, fieldsData map[string]any) string {
 			parts = append(parts, fmt.Sprintf("%g", val))
 		}
 	}
-	return strings.Join(parts, " ")
+	values := cutBytes(strings.Join(parts, " "), searchTextMaxBytes)
+	if entryHTML == "" {
+		return values
+	}
+	entry := stripHTMLTags(sanitize.DropMentionText(sanitize.StripSecretsHTML(entryHTML)))
+	if values == "" {
+		return cutBytes(entry, searchTextMaxBytes)
+	}
+	room := searchTextMaxBytes - len(values) - 1
+	if room <= 0 {
+		return values
+	}
+	return cutBytes(entry, room) + " " + values
+}
+
+// searchTextMaxBytes is what the search_text TEXT column holds.
+const searchTextMaxBytes = 65535
+
+// cutBytes shortens s to at most limit bytes without splitting a character.
+func cutBytes(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
+	}
+	return s[:limit]
 }
 
 // searchableFields is the part of a page's field values search may index:
@@ -4240,6 +4254,24 @@ func (s *entityService) syncFieldFlag(
 // text, not a document.
 func isEditorDoc(entry string) bool {
 	return strings.HasPrefix(entry, "{") && json.Valid([]byte(entry))
+}
+
+// splitBodyText turns text a client sent into the pair of columns that hold
+// it. The document column only accepts editor JSON, so plain HTML (how the
+// sync API's clients send text) leaves it empty and the editor opens the HTML
+// copy. Editor JSON is kept as sent and rendered here, since no browser editor
+// produced the HTML alongside it.
+func splitBodyText(text string) (doc, html *string) {
+	body := text
+	if isEditorDoc(text) {
+		doc = &text
+		body = ""
+		if rendered, ok := editordoc.ToHTML(text); ok {
+			body = rendered
+		}
+	}
+	sanitized := sanitize.HTML(body)
+	return doc, &sanitized
 }
 
 // maxShopGoodName is the longest name a shop good page is made with.

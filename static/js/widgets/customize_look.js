@@ -1539,13 +1539,20 @@
     var drift = null;
     /* ---------- The sky header, in the example ----------
        The campaign's own sky (header_sky.js) when it has a calendar; the
-       still night colours behind it otherwise. Held still under either
-       reduce choice, as the real header is. */
-    var sky = null;
+       still night colours behind it otherwise. Its scripts are asked for the
+       first time Sky is chosen. Held still under either reduce choice, as the
+       real header is. */
+    var sky = null, skyAsked = false;
     function skyStop(){ if (sky){ if (sky.run) sky.run.destroy(); sky = null; } $('#d-sky').classList.remove('is-ready'); }
     function skySync(){
-      var want = draft.header.bg === 'sky' && !!SKY.calendarId && !!(window.Chronicle && Chronicle.headerSky);
+      var want = draft.header.bg === 'sky' && !!SKY.calendarId && !!window.Chronicle;
       if (!want){ skyStop(); return; }
+      if (!Chronicle.headerSky){
+        if (skyAsked || !Chronicle.widgetReady) return;
+        skyAsked = true;
+        Chronicle.widgetReady('header-sky').then(function(){ if (alive && Chronicle.headerSky) skySync(); });
+        return;
+      }
       var still = reduceAll();
       if (sky && sky.still === still) return;
       skyStop();
@@ -2081,8 +2088,11 @@
       if (!alive) return;
       if (d.reason === 'publish'){
         if ((d.applied || []).indexOf('look') < 0) return;
-        saved = clone(draft); BASE = clone(draft); lookTileTheme = null; ui.saved = true;
-        shellSent = 'null'; update();
+        // A change made while the Save was on its way is still in the draft,
+        // so what was saved is the look as it was sent.
+        var sent = d.sent && d.sent.look && d.sent.look.draft;
+        saved = sent ? fromServer(sent) : clone(draft); BASE = clone(saved); lookTileTheme = null; ui.saved = true;
+        shellSent = JSON.stringify((d.draft && d.draft.look) || null); update();
         refreshSite();
         return;
       }

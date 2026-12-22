@@ -67,3 +67,21 @@ func TestStaticGzip_CompressesScriptsNotPages(t *testing.T) {
 		}
 	}
 }
+
+func TestRulesGzip(t *testing.T) {
+	body := `{"rules":"` + strings.Repeat("edge and bane ", 200) + `"}`
+	e := echo.New()
+	e.GET("/data", func(c *echo.Context) error { return c.Blob(http.StatusOK, "application/json", []byte(body)) }, RulesGzip())
+	for _, accept := range []string{"gzip", ""} {
+		req := httptest.NewRequest(http.MethodGet, "/data", nil)
+		req.Header.Set("Accept-Encoding", accept)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if gz := rec.Header().Get("Content-Encoding") == "gzip"; gz != (accept == "gzip") {
+			t.Errorf("Accept-Encoding %q: gzip = %v", accept, gz)
+		}
+		if accept == "" && rec.Body.String() != body {
+			t.Error("the plain answer differs from the body")
+		}
+	}
+}

@@ -256,6 +256,8 @@ func (PageLinkKind) summary(r Record) string {
 	}
 	if on, _ := r.Bool("directors_only"); on {
 		s += " · DM team only"
+	} else if r.Action == ActionCreate {
+		s += " · players see it"
 	}
 	if s == "" {
 		return "a link"

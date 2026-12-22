@@ -56,7 +56,8 @@ The browser contract is the same everywhere; only how the script ships differs:
 
 Served from `/campaigns/:id/systems/<system>/widgets/<slug>.js`, versioned by
 the package version. Max 10 widgets. Put shared helpers in `text_renderers`;
-they load before widgets. See [game-system.md](game-system.md).
+they load before widgets. Scripts load on every campaign page unless they say
+`"on_sight": true`; do that for anything sizeable. See [game-system.md](game-system.md).
 
 ## In a content extension
 

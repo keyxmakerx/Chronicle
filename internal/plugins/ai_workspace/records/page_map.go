@@ -75,6 +75,18 @@ func mapSummary(res mapsketch.Result) string {
 	if res.Background != "" && res.Background != "none" {
 		s += ", " + res.Background + " background"
 	}
+	hidden := 0
+	for _, p := range res.Doc.Pins {
+		if p.DM {
+			hidden++
+		}
+	}
+	switch {
+	case hidden > 0:
+		s += "; " + plural(hidden, "marker", "markers") + " hidden from players"
+	case res.Markers > 0:
+		s += "; players see every marker"
+	}
 	return s
 }
 

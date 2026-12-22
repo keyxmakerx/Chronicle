@@ -93,6 +93,24 @@ func (r *sessionRepository) CarrySkips(ctx context.Context, fromID, toID, fromDa
 	return nil
 }
 
+// CarryOccurrenceRSVPs copies the answers given for one series row's nights
+// onto another, from fromDate on, notes and all. A player who has already
+// answered a later night must not be asked again because an earlier one was
+// marked played.
+func (r *sessionRepository) CarryOccurrenceRSVPs(ctx context.Context, fromID, toID, fromDate string) error {
+	_, err := r.db.ExecContext(ctx,
+		`INSERT IGNORE INTO session_occurrence_rsvps
+		   (session_id, user_id, occurrence_date, status, note, excluded_from_count, needs_recheck, responded_at)
+		 SELECT ?, user_id, occurrence_date, status, note, excluded_from_count, needs_recheck, responded_at
+		 FROM session_occurrence_rsvps
+		 WHERE session_id = ? AND occurrence_date >= ?`,
+		toID, fromID, fromDate)
+	if err != nil {
+		return apperror.NewInternal(fmt.Errorf("carrying answers to the next row: %w", err))
+	}
+	return nil
+}
+
 // MoveOccurrenceInput is one night of a series moving to another day.
 type MoveOccurrenceInput struct {
 	OccurrenceDate string // the series night being moved, YYYY-MM-DD

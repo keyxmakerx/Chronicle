@@ -156,7 +156,14 @@
         });
         form.querySelectorAll('select[name$="_visibility"]').forEach(function (sel) {
           if (sel.name === 'bulk_default_visibility') return;
-          if (bulkVisibility) { sel.value = bulkVisibility; }
+          // The default is for new pages: a change to a page that exists
+          // keeps its visibility unless that row says otherwise.
+          var prefix = sel.name.slice(0, -'visibility'.length);
+          var action = form.querySelector('[name="' + prefix + 'action"]');
+          var conflict = form.querySelector('[name="' + prefix + 'conflict"]');
+          var updates = (action && action.value === 'update') ||
+            (conflict && (bulkConflict || conflict.value) === 'update');
+          if (bulkVisibility && !updates) { sel.value = bulkVisibility; }
         });
         form.querySelectorAll('select[name$="_conflict"]').forEach(function (sel) {
           if (sel.name === 'bulk_default_conflict') return;

@@ -92,7 +92,7 @@ func (h *Handler) nightChangeMessage(ctx context.Context, mc mailCampaign, chang
 			msg.Links = []email.Answer{{Label: "Check my answer", URL: page}}
 			return fmt.Sprintf("Moved: %s — %s", s.Name, mc.Name), msg, true
 		}
-		tokens, err := h.svc.CreateRSVPTokens(ctx, s.ID, userID)
+		tokens, err := h.svc.CreateRSVPTokens(ctx, s.ID, userID, "")
 		if err != nil {
 			slog.Warn("failed to create rsvp tokens for a moved game night", slog.Any("error", err), slog.String("user_id", userID))
 			return "", msg, false

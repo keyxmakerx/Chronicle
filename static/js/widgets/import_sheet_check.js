@@ -193,34 +193,39 @@
 
   Chronicle.register('import-sheet-check', {
     init: function (el) {
-      var checks = Chronicle.sheetChecks || {};
-      var kind = el.getAttribute('data-sheet-kind') || '';
-      var check = checks[kind];
-      if (!check || typeof check.check !== 'function') {
-        // Only stat blocks carry figures a formula could check; on other rows
-        // the missing check is no news.
-        if (STAT_KINDS[kind]) say(el, 'This game system has no check for these numbers, so they are saved as the AI wrote them.');
-        return;
-      }
-      var name = el.getAttribute('data-input') || '';
-      var form = el.closest('form') || document;
-      var input = INPUT_NAME.test(name) ? form.querySelector('input[name="' + name + '"]') : null;
-      var fields = parse(el.getAttribute('data-fields'), {});
-      var env = {
-        campaignId: el.getAttribute('data-campaign-id') || '',
-        written: parse(el.getAttribute('data-written'), []),
-        // The page's fields before the change; {} on a new page.
-        stored: parse(el.getAttribute('data-stored'), {})
-      };
-      Promise.resolve()
-        .then(function () { return check.check(fields, env); })
-        .then(function (res) { if (el.isConnected) draw(el, input, res); }, function (err) {
-          console.warn('[import-sheet-check] The game system\'s check failed; the row is shown without it:', err);
-          if (el.isConnected) say(el, 'The game system\'s check could not run, so these numbers are saved as the AI wrote them.');
-        });
+      // The game system's check may still be loading.
+      Chronicle.widgetExtras('import-sheet-check').then(function () { if (el.isConnected) run(el); });
     },
     destroy: function (el) {
       el.innerHTML = '';
     }
   });
+
+  function run(el) {
+    var checks = Chronicle.sheetChecks || {};
+    var kind = el.getAttribute('data-sheet-kind') || '';
+    var check = checks[kind];
+    if (!check || typeof check.check !== 'function') {
+      // Only stat blocks carry figures a formula could check; on other rows
+      // the missing check is no news.
+      if (STAT_KINDS[kind]) say(el, 'This game system has no check for these numbers, so they are saved as the AI wrote them.');
+      return;
+    }
+    var name = el.getAttribute('data-input') || '';
+    var form = el.closest('form') || document;
+    var input = INPUT_NAME.test(name) ? form.querySelector('input[name="' + name + '"]') : null;
+    var fields = parse(el.getAttribute('data-fields'), {});
+    var env = {
+      campaignId: el.getAttribute('data-campaign-id') || '',
+      written: parse(el.getAttribute('data-written'), []),
+      // The page's fields before the change; {} on a new page.
+      stored: parse(el.getAttribute('data-stored'), {})
+    };
+    Promise.resolve()
+      .then(function () { return check.check(fields, env); })
+      .then(function (res) { if (el.isConnected) draw(el, input, res); }, function (err) {
+        console.warn('[import-sheet-check] The game system\'s check failed; the row is shown without it:', err);
+        if (el.isConnected) say(el, 'The game system\'s check could not run, so these numbers are saved as the AI wrote them.');
+      });
+  }
 })();
