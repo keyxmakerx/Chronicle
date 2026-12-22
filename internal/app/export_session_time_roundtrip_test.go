@@ -8,6 +8,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/sessions"
 )
@@ -31,6 +32,15 @@ func newFakeSessionService(list ...sessions.Session) *fakeSessionService {
 
 func (f *fakeSessionService) ListSessions(_ context.Context, _ string) ([]sessions.Session, error) {
 	return f.list, nil
+}
+
+func (f *fakeSessionService) GetSession(_ context.Context, id string) (*sessions.Session, error) {
+	for i := range f.list {
+		if f.list[i].ID == id {
+			return &f.list[i], nil
+		}
+	}
+	return nil, apperror.NewNotFound("session not found")
 }
 
 func (f *fakeSessionService) CreateSession(_ context.Context, campaignID string, in sessions.CreateSessionInput) (*sessions.Session, error) {
@@ -71,10 +81,6 @@ func (f *fakeSessionService) UpdateSession(_ context.Context, id string, in sess
 
 func (f *fakeSessionService) UpdateSessionRecap(_ context.Context, _ string, _, _ *string) error {
 	return nil
-}
-
-func (f *fakeSessionService) ListAttendees(_ context.Context, _ string) ([]sessions.Attendee, error) {
-	return nil, nil
 }
 
 func (f *fakeSessionService) LinkEntity(_ context.Context, _, _, _, _ string) error   { return nil }

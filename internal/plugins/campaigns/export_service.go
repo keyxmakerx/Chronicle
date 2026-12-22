@@ -195,6 +195,19 @@ type RecipeImporter interface {
 	ImportRecipes(ctx context.Context, campaignID, userID string, data []ExportRecipe, idMap *IDMap, report *ImportReport) error
 }
 
+// FieldRuleExporter gathers the homebrew rules and local words.
+type FieldRuleExporter interface {
+	ExportFieldRules(ctx context.Context, campaignID string) ([]ExportFieldRule, []ExportLocalWord, error)
+}
+
+// FieldRuleImporter restores homebrew rules and local words. The rules come
+// before the categories, which name them by the ids it records on idMap; the
+// words come after the pages and the calendar they belong to.
+type FieldRuleImporter interface {
+	ImportFieldRules(ctx context.Context, campaignID, userID string, data []ExportFieldRule, idMap *IDMap, report *ImportReport)
+	ImportLocalWords(ctx context.Context, campaignID, userID string, data []ExportLocalWord, idMap *IDMap, report *ImportReport)
+}
+
 // PostImporter creates entity posts from import data.
 type PostImporter interface {
 	ImportPosts(ctx context.Context, campaignID, userID string, data []ExportPost, idMap *IDMap, report *ImportReport) error
@@ -236,6 +249,7 @@ type ExportImportService struct {
 	tableExp    RollTableExporter
 	questExp    QuestExporter
 	recipeExp   RecipeExporter
+	ruleExp     FieldRuleExporter
 
 	// Import adapters.
 	entityImp   EntityImporter
@@ -250,6 +264,7 @@ type ExportImportService struct {
 	tableImp    RollTableImporter
 	questImp    QuestImporter
 	recipeImp   RecipeImporter
+	ruleImp     FieldRuleImporter
 	mediaImp    MediaImporter
 }
 
@@ -342,6 +357,12 @@ func (s *ExportImportService) SetRecipeExporter(e RecipeExporter) { s.recipeExp 
 
 // SetRecipeImporter wires the crafting recipe import adapter.
 func (s *ExportImportService) SetRecipeImporter(i RecipeImporter) { s.recipeImp = i }
+
+// SetFieldRuleExporter wires the homebrew rules and local words export adapter.
+func (s *ExportImportService) SetFieldRuleExporter(e FieldRuleExporter) { s.ruleExp = e }
+
+// SetFieldRuleImporter wires the homebrew rules and local words import adapter.
+func (s *ExportImportService) SetFieldRuleImporter(i FieldRuleImporter) { s.ruleImp = i }
 
 // SetMediaImporter wires the media import adapter.
 func (s *ExportImportService) SetMediaImporter(i MediaImporter) { s.mediaImp = i }
@@ -554,6 +575,16 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 			export.Recipes = recipes
 		}
 	}
+	if s.ruleExp != nil {
+		rules, words, err := s.ruleExp.ExportFieldRules(ctx, campaignID)
+		if err != nil {
+			if !absent(err) {
+				return nil, partError("homebrew rules", err)
+			}
+		} else {
+			export.FieldRules, export.LocalWords = rules, words
+		}
+	}
 
 	return export, nil
 }
@@ -561,7 +592,7 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 // Import creates a new campaign from a CampaignExport. Returns the newly
 // created campaign and a report of everything that could not be restored.
 // Processes data in dependency order: campaign metadata, addons, media,
-// entity types + entities + tags + relations, sidebar, groups, calendar,
+// homebrew rules, entity types + entities + tags + relations, sidebar, groups, calendar,
 // timelines, sessions, maps, notes, posts. Addons come first because they
 // gate what may be created: the Player Character category is refused while its addon
 // is off, so restoring it first keeps the player characters. Media comes
@@ -623,6 +654,11 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 		}
 	}
 
+	// Homebrew rules go first: a category's worked-out field names one.
+	if s.ruleImp != nil && len(data.FieldRules) > 0 {
+		s.ruleImp.ImportFieldRules(ctx, campaignID, userID, data.FieldRules, idMap, report)
+	}
+
 	// Import entities (creates entity types, entities, tags, relations).
 	if s.entityImp != nil && (len(data.EntityTypes) > 0 || len(data.Entities) > 0) {
 		entityData := &ExportEntityData{
@@ -635,6 +671,10 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 		if err := s.entityImp.ImportEntities(ctx, campaignID, userID, entityData, idMap, report); err != nil {
 			return nil, report, fmt.Errorf("import entities: %w", err)
 		}
+	}
+	if err := remapPageReferences(data, idMap); err != nil {
+		slog.Warn("import page link remap failed", slog.Any("error", err))
+		report.Fail("entities", "links to pages", "", "calendars, game nights, notes and maps still link to the old campaign's pages")
 	}
 
 	// The sidebar names categories and pages by id, so it is written once
@@ -682,6 +722,10 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 			slog.Warn("import calendar failed", slog.Any("error", err))
 			report.Fail(SectionCalendar, KindCalendar, data.Calendar.Name, apperror.SafeMessage(err))
 		}
+	}
+
+	if s.ruleImp != nil && len(data.LocalWords) > 0 {
+		s.ruleImp.ImportLocalWords(ctx, campaignID, userID, data.LocalWords, idMap, report)
 	}
 
 	// Import timelines.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -23,6 +24,23 @@ type backupCalendarService struct {
 	moonHands     map[int]calendar.MoonHand
 	restoredRolls map[string]calendar.EventRollBackup
 	moonReveals   map[int][]calendar.MoonReveal
+
+	settings         *calendar.WeatherSettings
+	restoredSettings *calendar.WeatherSettings
+}
+
+func (b *backupCalendarService) GetWeatherSettings(context.Context, string, string, permissions.Viewer) (*calendar.WeatherSettings, error) {
+	return b.settings, nil
+}
+
+// SetWeatherSettings fails the restore if a day went in first: a day may name
+// one of the owner's own kinds of weather.
+func (b *backupCalendarService) SetWeatherSettings(_ context.Context, _, _ string, in calendar.WeatherSettings) error {
+	if b.restoredDays != nil {
+		return apperror.NewBadRequest("a day's weather was restored before the kinds it can name")
+	}
+	b.restoredSettings = &in
+	return nil
 }
 
 func (b *backupCalendarService) RestoreMoonReveals(_ context.Context, _, _ string, moonID int, reveals []calendar.MoonReveal, _ permissions.Viewer) (int, error) {
@@ -85,6 +103,7 @@ func TestCampaignExportImport_CalendarDaysMoonsRollsRoundTrip(t *testing.T) {
 				{ID: "evt-2", Name: "Omen", Year: 5, Month: 1, Day: 5, Visibility: "everyone"},
 			},
 		},
+		settings: &calendar.WeatherSettings{Climate: "arid", Continuity: 0.5, ForecastDays: 2, Kinds: []calendar.WeatherKind{{ID: "ash", Name: "Ash"}}},
 		days: []calendar.DayWeather{
 			{Year: 5, Month: 1, Day: 3, Icon: &icon, Source: calendar.WeatherSourceManual, Locked: boolPtr(true)},
 			{Year: 5, Month: 1, Day: 4, Source: calendar.WeatherSourceGenerated, Locked: boolPtr(false)},
@@ -141,6 +160,9 @@ func TestCampaignExportImport_CalendarDaysMoonsRollsRoundTrip(t *testing.T) {
 	if len(dst.restoredDays) != 2 || !*dst.restoredDays[0].Locked || *dst.restoredDays[1].Locked ||
 		dst.restoredDays[0].Icon == nil || *dst.restoredDays[0].Icon != icon {
 		t.Errorf("restored day weather = %+v", dst.restoredDays)
+	}
+	if ws := dst.restoredSettings; ws == nil || ws.Climate != "arid" || ws.ForecastDays != 2 || len(ws.Kinds) != 1 || ws.Kinds[0].Name != "Ash" {
+		t.Errorf("restored weather settings = %+v", ws)
 	}
 	// The fake re-creates moons as 200, 201... in order; only Umbra is set by hand.
 	if len(dst.moonHands) != 1 || dst.moonHands[200].StateNames[calendar.MoonFull] != "Blazing" ||

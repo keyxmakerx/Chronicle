@@ -33,6 +33,7 @@ var requiredExportSetters = []string{
 	"SetRollTableExporter", "SetRollTableImporter",
 	"SetQuestExporter", "SetQuestImporter",
 	"SetRecipeExporter", "SetRecipeImporter",
+	"SetFieldRuleExporter", "SetFieldRuleImporter",
 }
 
 // TestExportAdapters_AllSectionsWired fails if app/routes.go stops calling

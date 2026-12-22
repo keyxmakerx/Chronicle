@@ -72,6 +72,9 @@ type IDMap struct {
 	// MapIDs maps original map ID → new map ID.
 	MapIDs map[string]string
 
+	// RuleIDs maps original homebrew rule ID → new rule ID.
+	RuleIDs map[int]int
+
 	// CampaignID is the new campaign's ID.
 	CampaignID string
 
@@ -97,6 +100,7 @@ func NewIDMap(campaignID string) *IDMap {
 		CalendarIDs:      make(map[string]string),
 		CalendarEventIDs: make(map[string]string),
 		MapIDs:           make(map[string]string),
+		RuleIDs:          make(map[int]int),
 		CampaignID:       campaignID,
 	}
 }
