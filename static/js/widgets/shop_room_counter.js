@@ -282,7 +282,7 @@
     flask: 'potion', vial: 'vial', 'bottle-droplet': 'vial', 'beer-mug': 'tankard', jar: 'jar', 'jar-wheat': 'jar', candy: 'jar', lollipop: 'jar', cupcake: 'jar', 'mortar-pestle': 'sack', 'bag-shopping': 'sack',
     bucket: 'jug', 'oil-can': 'jug', cheese: 'cheese', 'apple-whole': 'apples', 'bread-slice': 'bread', box: 'chest', 'boxes-stacked': 'chest', gift: 'chest', book: 'book', 'book-open': 'books', 'eye-slash': 'book', scroll: 'scroll',
     leaf: 'herbs', seedling: 'herbs', 'wheat-awn': 'herbs', spa: 'herbs', fish: 'fish', bandage: 'bandage', shirt: 'cloth', vest: 'vest', mask: 'mask', sword: 'sword', dagger: 'dagger', axe: 'axe', bow: 'bow', hammer: 'hammer',
-    'screwdriver-wrench': 'hammer', broom: 'broom', 'wand-sparkles': 'wand', 'shield-halved': 'shield', ring: 'ring', gem: 'gem', crown: 'crown', compass: 'compass', skull: 'skull', hourglass: 'hourglass', bell: 'bell', link: 'rope', lightbulb: 'lantern'
+    'screwdriver-wrench': 'hammer', broom: 'broom', 'wand-sparkles': 'wand', 'shield-halved': 'shield', ring: 'ring', gem: 'gem', crown: 'crown', compass: 'compass', skull: 'skull', hourglass: 'hourglass', bell: 'bell', link: 'rope', lightbulb: 'lantern', eye: 'amulet', star: 'amulet', moon: 'amulet', sun: 'amulet'
   };
   var TINT = { potion: 1, vial: 1, book: 1, books: 1, cloth: 1, jar: 1, gem: 1 };
   function tintF(c) { return artF('px-c' + c.slice(1), [-40, -80, 80, 84], mix(c, '#fff', .12), .35, 0, [], '#fff', 1); }
