@@ -1359,7 +1359,8 @@ var CRY_FS = [
 // Pictures for stones, one texture per picture for every die that uses it. Until its file arrives a
 // picture is one flat colour, so a die thrown early shows a plain stone and never a black one. They are
 // mirrored where they repeat: a slab has no matching edges, and a plain repeat would show a hard cut.
-var CRTEX = {};
+// A stone waits this long for its picture. After that it is drawn plain, so a slow file never holds up a roll.
+var CRTEX = {}, TEX_WAIT = 2000;
 function crystalTex(T, name, c) {
   if (!name || !/^[a-z]+\/[a-z]+$/.test(name)) return null;
   if (CRTEX[name]) return CRTEX[name];
@@ -1368,8 +1369,9 @@ function crystalTex(T, name, c) {
   t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; share(t);
   // A picture that fails to load leaves the plain stone, and the next die asks for it again.
   t.userData.ready = new Promise(function (ok) {
-    img.onload = function () { t.dispose(); t.image = img; t.needsUpdate = true; ok(); };
-    img.onerror = function () { delete CRTEX[name]; ok(); };
+    img.onload = function () { t.dispose(); t.image = img; t.needsUpdate = true; t.userData.drawn = true; ok(); };
+    img.onerror = function () { if (CRTEX[name] === t) delete CRTEX[name]; ok(); };
+    setTimeout(ok, TEX_WAIT);
     img.src = new URL('./tex/' + name + '.webp', import.meta.url).href;
   });
   return (CRTEX[name] = t);
@@ -3175,7 +3177,10 @@ function throwOn(T, C, st, host, qp, o) {
         running.forEach(function (f) { if (f.update(dt)) st.fx.push(f); });
         if (!st.fx.length) { phase = 'hold'; holdUntil = now + (skip ? SKIPHOLD : (o.hold == null ? 1600 : o.hold)); }
       }
-      dice.forEach(function (d, i) { if (d.tick) d.tick(dt, spins[i]); });
+      // What moves inside a die keeps real time: a skipped roll jumps its effects to the end, and that jump
+      // would make a flame or a heart flicker. A still roll holds one moment of it.
+      if (!o.still) dice.forEach(function (d, i) { if (d.tick) d.tick(Math.min(0.05, real), spins[i]); });
+      else if (!frames) dice.forEach(settleInside);
       updateContact(st);
       st.draw();
       if (frames > 1 && !skip) { watch(real); allT += real; allN++; }
@@ -3264,6 +3269,8 @@ function snapStage(T) {
   SNAP = { host: host, st: st };
   return SNAP;
 }
+// A moment into what moves inside a die, for a die that is shown still.
+function settleInside(die) { if (die.tick) for (var i = 0; i < 20; i++) die.tick(1 / 30, 0); }
 // portrait({ kind, colour, value, px }) -> Promise<data URL>: a PNG px wide (in CSS pixels, drawn at
 // the screen's density). value is the number on the top face (default the die's highest). Rejects
 // when there is no WebGL or the files can't load; the caller draws its own stand-in then.
@@ -3273,6 +3280,9 @@ function portrait(o) {
   var kind = hasSet(o.kind) ? o.kind : 'jewelled', sides = SIDES_OK.indexOf(o.sides) >= 0 ? o.sides : 20;
   var px = Math.max(24, Math.min(SNAP_PX, Math.round(o.px || 96)));
   var job = SNAP_TURN.then(function () { return Promise.all([libs(), loadSets([kind], [{ kind: kind, colour: o.colour }])]); }).then(function (v) {
+    // The caller keeps a portrait for the life of the page, so a stone without its picture is not one.
+    var tex = coloursOf(kind, o.colour).tex;
+    if (tex && !(CRTEX[tex] && CRTEX[tex].userData.drawn)) throw new Error('no picture');
     var L = v[0], T = L.T, C = L.C, S = snapStage(T), st = S.st, had = ATLAS_KEPT.slice();
     var die = makeDie(T, C, sides, SNAP_SIZE, kind, coloursOf(kind, o.colour), 'rune', 256, { detail: 'hd', gems: true, env: st.env3 });
     try {
@@ -3281,7 +3291,7 @@ function portrait(o) {
       var want = typeof o.value === 'number' && die.faces.some(function (f) { return f.value === o.value; }) ? o.value : sides;
       setDown(T, st, [die], [want], null);
       // A set whose insides move (an orb, a swirl) is shown a moment into its motion, not at its first frame.
-      if (die.tick) for (var i = 0; i < 20; i++) die.tick(1 / 30, 0);
+      settleInside(die);
       updateContact(st); st.draw();
       // Read back in the same task as the draw, while the canvas still holds the frame.
       var dpr = Math.min(window.devicePixelRatio || 1, 2), out = canvas(Math.round(px * dpr));

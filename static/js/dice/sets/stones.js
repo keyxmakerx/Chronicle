@@ -7,8 +7,9 @@ import { hexA, isLight, mix, paintNumeral, registerSet, strokeW } from '../engin
 
 // scale: how much of the slab the die covers; seed: which part; steps, depth: how many layers are read
 // and how far down; front, op: the cover of the first layer and of the deeper ones; sink: how much the
-// deep ones darken; iri, iriMix: colour that turns with the angle; deep: how far the darks are pushed down; glow: molten cracks; alpha: under 1
-// lets the light through.
+// deep ones darken; iri, iriMix: colour that turns with the angle; deep: how far the darks
+// are pushed down; glow: molten cracks; alpha: under 1 lets the light through; whole: for things that must
+// not be bent or blended into each other (skulls, feathers, wings).
 function slab(o) {
   var f = function (x) { return (+x).toFixed(4); };
   return `
@@ -23,9 +24,9 @@ float sN( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.
 // One picture read once repeats like wallpaper, so it is read twice, turned and scaled differently,
 // bent unevenly, and the two are blended in drifting patches.
 vec3 sSlab( vec3 q, vec3 n ) {
-  q += ( vec3( sN( q * 1.7 ), sN( q * 1.7 + 11.0 ), sN( q * 1.7 + 23.0 ) ) - 0.5 ) * 0.22;
+  q += ( vec3( sN( q * 1.7 ), sN( q * 1.7 + 11.0 ), sN( q * 1.7 + 23.0 ) ) - 0.5 ) * ${f(o.whole ? 0.04 : 0.22)};
   vec3 r = mat3( 0.8, 0.36, -0.48, -0.6, 0.48, -0.64, 0.0, 0.8, 0.6 ) * q * 1.37 + 5.1;
-  float m = smoothstep( 0.3, 0.7, sN( q * 1.3 + 7.0 ) );
+  float m = smoothstep( ${o.whole ? '0.49, 0.51' : '0.3, 0.7'}, sN( q * 1.3 + 7.0 ) );
   return mix( sTri( q, n ), sTri( r, mat3( 0.8, 0.36, -0.48, -0.6, 0.48, -0.64, 0.0, 0.8, 0.6 ) * n ), m );
 }
 vec3 sHue( vec3 c, float a ) {
@@ -76,7 +77,19 @@ var STONES = [
   { key: 'abalone', name: 'Abalone shell', note: 'Sea-blue and rose shell, white numbers', base: ['#7fb6c0', '#3a3f78'], ink: '#ffffff', burn: '#ffc53a',
     look: { scale: 0.5, seed: 0.5, steps: 4, depth: 0.08, front: 0.6, op: 0.4, sink: 0.3, light: 1.05, iri: 0.9, iriMix: 0.4, sat: 0.72 } },
   { key: 'ice', name: 'Frozen breath', note: 'Glacier ice with frost deep inside, blue numbers', base: ['#dcebf4', '#8fb0c6'], ink: '#14284a', burn: '#1e6fe8',
-    look: { scale: 0.55, seed: 0.7, steps: 6, depth: 0.45, front: 0.25, op: 0.22, sink: 0.2, light: 0.85, alpha: 0.5 } }
+    look: { scale: 0.55, seed: 0.7, steps: 6, depth: 0.45, front: 0.25, op: 0.22, sink: 0.2, light: 0.85, alpha: 0.5 } },
+  { key: 'ossuary', name: 'Ossuary', note: 'Packed skulls and old bone, gold numbers', base: ['#a39680', '#2a241c'], ink: '#ffcf7a', burn: '#ffc53a',
+    look: { scale: 0.62, seed: 0.2, steps: 1, depth: 0, front: 1, op: 1, sink: 0, light: 1.15, sat: 0.95, deep: 1.25, whole: true } },
+  { key: 'feather', name: 'Raven feather', note: 'Black feathers with a blue and green sheen, white numbers', base: ['#4a5566', '#0f1218'], ink: '#f1f3f8', burn: '#ffc53a',
+    look: { scale: 0.5, seed: 0.2, steps: 1, depth: 0, front: 1, op: 1, sink: 0, light: 1.5, sat: 1.25, iri: 0.8, iriMix: 0.35, whole: true } },
+  { key: 'lapis', name: 'Lapis and gold', note: 'Deep blue stone flecked and veined with gold, gold numbers', base: ['#2a4fc0', '#0a1440'], ink: '#ffd98a', burn: '#ffc53a',
+    look: { scale: 0.4, seed: 0.42, steps: 3, depth: 0.05, front: 0.8, op: 0.5, sink: 0.3, light: 1.2, sat: 0.95 } },
+  { key: 'bloodstone', name: 'Bloodstone', note: 'Dark green stone spattered with red, pale numbers', base: ['#5a7060', '#14221a'], ink: '#f2ede4', burn: '#ffc53a',
+    look: { scale: 0.5, seed: 0.45, steps: 3, depth: 0.05, front: 0.8, op: 0.5, sink: 0.3, light: 2.3, sat: 1.2 } },
+  { key: 'copper', name: 'Drowned copper', note: 'Old copper eaten by green, copper numbers', base: ['#7fb0aa', '#2e2420'], ink: '#ffc98f', burn: '#ffc53a',
+    look: { scale: 0.5, seed: 0.2, steps: 1, depth: 0, front: 1, op: 1, sink: 0, light: 1.2, sat: 1.1 } },
+  { key: 'moth', name: 'Death\'s-head moth', note: 'Moth wings with a skull on the back, cream numbers', base: ['#a08a74', '#2a211c'], ink: '#fff1da', burn: '#ffc53a',
+    look: { scale: 0.55, seed: 0.2, steps: 1, depth: 0, front: 1, op: 1, sink: 0, light: 1.2, whole: true, sat: 1.0 } }
 ];
 STONES.forEach(function (c) {
   c.inner = slab(c.look); c.tex = c.tex || 'stone/' + c.key; c.tint = c.key === 'ice' ? '#e2eff8' : '#f4f6fa';
@@ -115,7 +128,7 @@ function inkedStone() {
 
 registerSet(Object.assign(inkedStone(), {
   key: 'stones', name: 'Polished stones', show: 'enamel', colours: STONES, ior: 1.5, fire: false,
-  note: 'Real slabs of marble, malachite, meteorite, lava and more, cut and polished, the veins running deep.',
+  note: 'Real slabs of marble, malachite, meteorite, lapis, old bone and more, cut and polished, the veins running deep.',
   rim: function (c) { return { col: hexA(c.tint, 0.2), rough: 0.02, metal: 0 }; }
 }));
 export { inkedStone, slab };

@@ -222,8 +222,8 @@ test('every painted stone and every spell in glass draws, in HD and in Basic', {
     }
     return { stills, thrown: thrown.map((r) => r.drawn) };
   });
-  assert.equal(out.stills.length, 18);
-  assert.equal(new Set(out.stills).size, 18, 'no two looks draw the same die');
+  assert.equal(out.stills.length, 30);
+  assert.equal(new Set(out.stills).size, 30, 'no two looks draw the same die');
   assert.deepEqual(out.thrown, [true, true]);
 });
 
@@ -237,6 +237,39 @@ test('a stone waits for its picture, and only for its own', { skip }, async (t) 
   const ms = await p.evaluate(async () => { await E.libs(); await E.loadSets(['stones']); const at = performance.now(); await E.loadSets(['stones'], [{ kind: 'stones', colour: 'lava' }]); return performance.now() - at; });
   assert.ok(ms > 500, `waited for the picture (${Math.round(ms)}ms)`);
   assert.deepEqual(p.fetched.filter((f) => f.includes('/tex/')), ['/static/js/dice/tex/stone/lava.webp']);
+});
+
+test('a picture that never comes leaves a plain stone, and is not kept as a portrait', { skip, timeout: 60000 }, async (t) => {
+  const p = await enginePage(t);
+  p.delay['/static/js/dice/tex/stone/lava.webp'] = 8000;
+  const out = await p.evaluate(async () => {
+    await E.libs(); await E.loadSets(['stones']);
+    const at = performance.now(), look = { kind: 'stones', colour: 'lava' };
+    await E.loadSets(['stones'], [look]);
+    const ms = performance.now() - at;
+    const drawn = (await E.roll({ dice: [{ sides: 20, value: 20, ...look }], quality: { mode: 'basic' }, still: true, hold: 0 })).drawn;
+    return { ms, drawn, portrait: await E.portrait({ ...look, px: 48 }).then(() => 'drawn', () => 'refused') };
+  });
+  assert.ok(out.ms < 3500, `gave up waiting (${Math.round(out.ms)}ms)`);
+  assert.equal(out.drawn, true);
+  assert.equal(out.portrait, 'refused');
+});
+
+test('what moves inside a die holds still in Calm, and never jumps when a roll is skipped', { skip, timeout: 120000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const seen = async (still) => {
+      const steps = [], kind = E.kindOf('spellglass'), was = kind.build;
+      kind.build = () => ({ parts: [], tick: (dt) => steps.push(dt) });
+      const roll = E.roll({ dice: [{ sides: 20, kind: 'spellglass', colour: 'ember', value: 20 }], quality: { mode: 'basic' }, still });
+      if (!still) { while (!steps.length) await new Promise(requestAnimationFrame); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }
+      await roll; kind.build = was;
+      return { n: steps.length, max: Math.max(...steps) };
+    };
+    return { calm: await seen(true), skipped: await seen(false) };
+  });
+  assert.equal(out.calm.n, 20, 'one moment, then nothing moves');
+  assert.ok(out.skipped.max <= 0.05, `longest step ${out.skipped.max}`);
 });
 
 test('every setting holds a gem on every shape of die, in HD and in Basic', { skip, timeout: 300000 }, async (t) => {

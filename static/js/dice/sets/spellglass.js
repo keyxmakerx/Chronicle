@@ -192,6 +192,101 @@ vec4 crInner( vec3 p, vec3 dir, float len ) {
   return vec4( col, a );
 }`;
 
+// ---------- Scenes ----------
+// Painted things (a skull, a tree, a ship) stand on the same sheet, cut out of their black ground by
+// brightness, and only the light, the water and the weather round them move.
+var SCENE = COMMON + `vec2 rot( vec2 p, float a ) { float c = cos( a ), s = sin( a ); return mat2( c, s, -s, c ) * p; }
+`;
+var PAINTED = SCENE + `vec4 pic( vec2 uv, float k ) {
+  vec2 st = uv * k + 0.5;
+  if ( min( st.x, st.y ) < 0.0 || max( st.x, st.y ) > 1.0 ) return vec4( 0.0 );
+  vec3 c = texture2D( uCrTex, st ).rgb;
+  return vec4( c, smoothstep( 0.012, 0.05, max( c.r, max( c.g, c.b ) ) ) );
+}
+vec4 over( vec4 a, vec4 b ) { return vec4( a.rgb * a.a + b.rgb * ( 1.0 - a.a ), a.a + b.a * ( 1.0 - a.a ) ); }
+`;
+var SKULL = PAINTED + `vec4 crInner( vec3 p, vec3 dir, float len ) {
+  vec2 uv; if ( !sheet( p, dir, len, uv ) ) return vec4( 0.0 );
+  float t = uCrTime; vec2 q = rot( uv, 0.07 * sin( t * 0.7 ) );
+  vec4 c = pic( q, 0.78 );
+  float fire = smoothstep( 0.02, 0.2, c.g - c.r ), fl = 0.75 + 0.45 * n2( vec2( t * 5.0, q.x * 6.0 ) );
+  vec3 col = c.rgb * mix( 1.7, 3.0 * fl, fire );
+  vec2 e1 = q - vec2( -0.155, 0.09 ), e2 = q - vec2( 0.13, 0.09 );
+  col += vec3( 0.1, 0.75, 0.45 ) * ( exp( -dot( e1, e1 ) * 60.0 ) + exp( -dot( e2, e2 ) * 60.0 ) ) * 0.28 * fl;
+  // Sparks that leave the eyes and climb.
+  for ( int i = 0; i < 6; i++ ) { float fi = float( i ), ph = fract( t * 0.35 + h2( vec2( fi, 3.0 ) ) ); vec2 at = vec2( ( mod( fi, 2.0 ) < 0.5 ? -0.155 : 0.13 ) + 0.04 * sin( ph * 9.0 + fi * 2.0 ), 0.14 + ph * 0.4 ); col += vec3( 0.25, 1.3, 0.8 ) * exp( -dot( q - at, q - at ) * 9000.0 ) * ( 1.0 - ph ); }
+  return vec4( col * 0.85, max( c.a, smoothstep( 0.6, 0.2, length( uv ) ) * 0.6 ) );
+}`;
+var TREE = PAINTED + `vec4 crInner( vec3 p, vec3 dir, float len ) {
+  vec2 uv; if ( !sheet( p, dir, len, uv ) ) return vec4( 0.0 );
+  float t = uCrTime, r = length( uv );
+  vec4 bg = vec4( mix( vec3( 0.03, 0.045, 0.075 ), vec3( 0.004, 0.006, 0.012 ), smoothstep( 0.0, 0.6, length( uv - vec2( -0.2, 0.25 ) ) ) ), smoothstep( 0.72, 0.55, r ) );
+  float m = length( uv - vec2( -0.27, 0.32 ) ); bg.rgb += vec3( 0.5, 0.56, 0.66 ) * smoothstep( 0.085, 0.078, m ) * ( 0.75 + 0.35 * b2( uv * 22.0 ) ) + vec3( 0.1, 0.13, 0.2 ) * exp( -m * 9.0 );
+  float sway = 0.012 * sin( t * 0.9 ) * smoothstep( -0.2, 0.4, uv.y );
+  vec4 c = pic( uv + vec2( sway, -0.02 ), 0.68 ); c.rgb *= 1.5;
+  vec4 o = over( c, bg );
+  for ( int k = 0; k < 3; k++ ) {
+    float fk = float( k ), s = 9.0 + fk * 5.0; vec2 g = uv * s + vec2( sin( t * 0.4 + fk ) * 0.6 + t * 0.25, t * ( 1.5 - fk * 0.3 ) ); vec2 id = floor( g ), f = fract( g ) - 0.5; float h = h2( id + fk * 17.0 );
+    f += ( vec2( h, h2( id + 5.0 ) ) - 0.5 ) * 0.6; o.rgb += vec3( 0.62, 0.7, 0.85 ) * step( 0.55, h ) * smoothstep( 0.11, 0.03, length( f ) ) * smoothstep( 0.68, 0.5, r ) * ( 0.8 - fk * 0.18 ); }
+  return o;
+}`;
+var SHIP = PAINTED + `vec4 crInner( vec3 p, vec3 dir, float len ) {
+  vec2 uv; if ( !sheet( p, dir, len, uv ) ) return vec4( 0.0 );
+  float t = uCrTime, r = length( uv ), edge = smoothstep( 0.72, 0.55, r );
+  vec3 sky = mix( vec3( 0.06, 0.075, 0.095 ), vec3( 0.008, 0.011, 0.02 ), smoothstep( -0.15, 0.5, uv.y ) ) * ( 0.15 + 0.7 * b2( uv * vec2( 3.0, 6.0 ) + vec2( t * 0.08, 0.0 ) ) );
+  float m = length( uv - vec2( 0.26, 0.36 ) ); sky += vec3( 0.34, 0.38, 0.42 ) * smoothstep( 0.07, 0.06, m ) + vec3( 0.09, 0.11, 0.14 ) * exp( -m * 8.0 );
+  float roll = 0.09 * sin( t * 1.05 ), heave = 0.02 * sin( t * 1.05 + 1.2 );
+  vec4 c = pic( rot( uv - vec2( 0.0, heave + 0.03 ), roll ), 0.76 );
+  float lamp = smoothstep( 0.1, 0.35, c.r - c.b ); c.rgb *= mix( 3.0, 5.0 * ( 0.8 + 0.3 * n2( vec2( t * 4.0, 1.0 ) ) ), lamp );
+  vec3 col = mix( sky, c.rgb, c.a );
+  for ( int k = 0; k < 3; k++ ) { float fk = float( k ), top = -0.17 - fk * 0.1 + 0.03 * sin( uv.x * ( 6.0 - fk ) + t * ( 1.1 + fk * 0.25 ) + fk * 2.0 ) + 0.016 * ( n2( vec2( uv.x * 9.0 - t * 0.9, fk ) ) - 0.5 );
+    float d = top - uv.y; vec3 w = mix( vec3( 0.014, 0.028, 0.038 ), vec3( 0.03, 0.06, 0.07 ), exp( -d * 16.0 ) ) + vec3( 0.4, 0.5, 0.52 ) * exp( -abs( d ) * 110.0 ) * ( 0.05 + 0.7 * n2( vec2( uv.x * 26.0 + t, fk ) ) );
+    col = mix( col, w, smoothstep( 0.0, 0.006, d ) ); }
+  return vec4( col * 1.15, edge );
+}`;
+var EYE = SCENE + `vec4 crInner( vec3 p, vec3 dir, float len ) {
+  vec2 uv; if ( !sheet( p, dir, len, uv ) ) return vec4( 0.0 );
+  float t = uCrTime, r = length( uv );
+  vec2 look = 0.05 * vec2( sin( floor( t * 0.45 ) * 2.4 + smoothstep( 0.0, 0.12, fract( t * 0.45 ) ) * 2.4 ), 0.5 * cos( floor( t * 0.45 ) * 3.1 + smoothstep( 0.0, 0.12, fract( t * 0.45 ) ) * 3.1 ) );
+  float ph = fract( t / 5.5 ), open = 1.0 - smoothstep( 0.9, 0.94, ph ) * ( 1.0 - smoothstep( 0.955, 1.0, ph ) );
+  float x = uv.x / 0.52, lid = 0.3 * max( 1.0 - x * x, 0.0 ) * open;
+  float inn = smoothstep( 0.0, 0.02, lid - abs( uv.y + 0.02 * x * x ) );
+  vec3 c = texture2D( uCrTex, clamp( ( uv - look ) * 0.95 + 0.5, 0.0, 1.0 ) ).rgb * 1.5;
+  c *= 0.35 + 0.65 * smoothstep( 0.0, 0.12, lid - uv.y );
+  float skin = b2( uv * 9.0 + b2( uv * 5.0 ) * 2.0 ), fold = exp( -abs( abs( uv.y ) - lid - 0.05 ) * 26.0 );
+  vec3 flesh = vec3( 0.05, 0.022, 0.018 ) * ( 0.5 + 1.2 * skin ) * ( 0.6 + 1.3 * fold ) + vec3( 0.12, 0.035, 0.02 ) * exp( -abs( abs( uv.y ) - lid ) * 60.0 );
+  return vec4( mix( flesh, c, inn ), smoothstep( 0.62, 0.45, r ) );
+}`;
+var ECLIPSE = SCENE + `vec4 crInner( vec3 p, vec3 dir, float len ) {
+  vec2 uv; if ( !sheet( p, dir, len, uv ) ) return vec4( 0.0 );
+  float t = uCrTime, r = length( uv ), R = 0.21; vec2 d = uv / max( r, 1e-3 );
+  float f = max( r - R, 0.0 ), ray = b2( d * 3.2 + vec2( t * 0.05, 1.7 ) + f * 0.6 ), fine = n2( d * 17.0 + vec2( 3.0, t * 0.12 ) );
+  float reach = 0.05 + 0.26 * smoothstep( 0.3, 0.75, ray );
+  vec3 col = vec3( 1.1, 0.82, 0.55 ) * exp( -f / reach * 2.4 ) * ( 0.45 + 0.55 * fine ) * smoothstep( 0.62, 0.35, r ) * 0.75;
+  col += vec3( 1.9, 0.55, 0.2 ) * exp( -f * 90.0 ) * 0.7;
+  float disc = smoothstep( R, R - 0.006, r ); col *= 1.0 - disc;
+  // The last bead of sun slides round the rim and dims behind the hills of the moon.
+  float a = 0.9 + 0.35 * sin( t * 0.25 ); vec2 b = uv - R * vec2( cos( a ), sin( a ) ); float bd = dot( b, b ), sh = 0.75 + 0.25 * sin( t * 0.8 );
+  col += vec3( 2.2, 1.9, 1.5 ) * exp( -bd * 2600.0 ) * sh + vec3( 0.9, 0.6, 0.35 ) * exp( -bd * 160.0 ) * 0.4 * sh;
+  return vec4( col, max( disc, smoothstep( 0.6, 0.2, r ) * 0.6 ) );
+}`;
+var SAND = SCENE + `vec4 crInner( vec3 p, vec3 dir, float len ) {
+  vec2 uv; if ( !sheet( p, dir, len, uv ) ) return vec4( 0.0 );
+  float T = 9.0, ph = fract( uCrTime / T ), t = uCrTime, turn = smoothstep( 0.86, 1.0, ph ), run = clamp( ph / 0.84, 0.0, 1.0 );
+  vec2 q = rot( uv, turn * 3.14159 ); float H = 0.44, ay = abs( q.y );
+  float wid = 0.022 + 0.25 * smoothstep( 0.0, 0.3, ay ) - 0.05 * smoothstep( 0.34, 0.46, ay ), in_ = step( ay, H ) * smoothstep( 0.0, 0.005, wid - abs( q.x ) );
+  float rim = exp( -abs( abs( q.x ) - wid ) * 190.0 ) * step( ay, H );
+  float grain = h2( floor( q * 150.0 ) ), dune = 0.012 * sin( q.x * 21.0 );
+  float top = 0.36 * ( 1.0 - run ) - 0.09 * exp( -q.x * q.x * 160.0 ) * ( 1.0 - run ) + dune, low = -H + 0.33 * pow( run, 0.8 ) - abs( q.x ) * 0.45 + 0.05;
+  float s = in_ * ( ( q.y > 0.0 && q.y < top ) || ( q.y < 0.0 && q.y < low && run > 0.01 ) ? 1.0 : 0.0 );
+  float fall = in_ * step( q.y, 0.03 ) * step( low, q.y ) * smoothstep( 0.012, 0.004, abs( q.x + 0.003 * sin( q.y * 60.0 + t * 9.0 ) ) ) * step( run, 0.99 ) * step( 0.002, run ) * step( 0.3, h2( vec2( floor( q.x * 260.0 ), floor( q.y * 120.0 + t * 60.0 ) ) ) );
+  vec3 gold = mix( vec3( 0.2, 0.09, 0.02 ), vec3( 0.85, 0.5, 0.14 ), grain * 0.75 + 0.25 * smoothstep( 0.2, -0.2, q.x ) );
+  float glint = step( 0.985, h2( floor( q * 150.0 ) + 7.0 ) ) * ( 0.5 + 0.5 * sin( t * 3.0 + grain * 40.0 ) );
+  vec3 col = gold * s + vec3( 2.0, 1.5, 0.7 ) * glint * s + vec3( 1.3, 0.8, 0.25 ) * fall + vec3( 0.2, 0.25, 0.3 ) * rim * 0.9;
+  float cap = step( H, ay ) * step( ay, H + 0.045 ) * step( abs( q.x ), 0.25 ); col = mix( col, vec3( 0.16, 0.085, 0.03 ) * ( 0.7 + 0.8 * exp( -pow( ( ay - H - 0.014 ) * 90.0, 2.0 ) ) ), cap );
+  return vec4( col, max( max( s, cap ), smoothstep( 0.62, 0.3, length( uv ) ) * 0.6 ) );
+}`;
+
 // burn: the landed number's light, against the magic's colour so the number stands clear of it; glow: the picker's swatch.
 var SPELLS = [
   { key: 'arcane', name: 'Arcane flame', note: 'One blue flame burning upright, throwing sparks', burn: '#ffc53a', glow: '#2f6fe0', inner: flame(['0.16, 0.02, 0.55', '0.06, 0.32, 1.5', '0.35, 0.95, 1.9', '2.3, 2.4, 2.6']) },
@@ -203,7 +298,13 @@ var SPELLS = [
   { key: 'sigil', name: 'Burning sigil', note: 'A turning rune circle, glowing like hot metal', burn: '#4fb4ff', glow: '#c9762a', inner: SIGIL },
   { key: 'smoke', name: 'Spirit smoke', note: 'Pale green smoke, like a ghost in a bottle', burn: '#ffc53a', glow: '#5fa898', inner: SMOKE },
   { key: 'heart', name: 'Ember heart', note: 'A black coal whose cracks beat like a heart', burn: '#4fb4ff', glow: '#b8501a', inner: HEART },
-  { key: 'blood', name: 'Blood in water', note: 'A cloud of blood blooming through the glass', burn: '#ff9a8a', glow: '#9a1f22', inner: BLOOD, tex: 'stone/blood' }
+  { key: 'blood', name: 'Blood in water', note: 'A cloud of blood blooming through the glass', burn: '#ff9a8a', glow: '#9a1f22', inner: BLOOD, tex: 'stone/blood' },
+  { key: 'skull', name: 'Lich lantern', note: 'A skull with green fire in its eyes, sparks climbing', burn: '#ffc53a', glow: '#2a8f66', inner: SKULL, tex: 'stone/skull' },
+  { key: 'tree', name: 'Winter tree', note: 'A bare tree under a full moon, snow falling', burn: '#ffc53a', glow: '#8fa4c4', inner: TREE, tex: 'stone/tree' },
+  { key: 'ship', name: 'Ghost ship', note: 'A lantern-lit ship riding a black sea', burn: '#ffc53a', glow: '#5a727c', inner: SHIP, tex: 'stone/ship' },
+  { key: 'eye', name: 'The watcher', note: 'A slit-pupilled eye that looks about and blinks', burn: '#4fb4ff', glow: '#b8661a', inner: EYE, tex: 'stone/eye' },
+  { key: 'eclipse', name: 'Eclipse', note: 'A black sun with a slow crown of fire', burn: '#4fb4ff', glow: '#e0a060', inner: ECLIPSE },
+  { key: 'sand', name: 'Hourglass', note: 'Gold sand running out, then the glass turns over', burn: '#4fb4ff', glow: '#c08a30', inner: SAND }
 ];
 SPELLS.forEach(function (c) {
   Object.assign(c, { tint: '#f3f6fa', ink: '#f6f8ff', inkBack: '#20222a', room: 'night', floor: '#2a2833', base: { grad: [c.glow, mix(c.glow, '#0c0b12', 0.75)], rough: 0.02 } });
@@ -211,6 +312,6 @@ SPELLS.forEach(function (c) {
 
 registerSet(Object.assign(inkedStone(), {
   key: 'spellglass', name: 'Spellglass', show: 'enamel', colours: SPELLS, ior: 1.5,
-  note: 'Clear glass with magic alive in the middle: flames, a bottled storm, a beating ember heart.',
+  note: 'Clear glass with magic alive in the middle: flames, a bottled storm, a ghost ship, a beating ember heart.',
   rim: function () { return { col: hexA('#f3f6fa', 0.2), rough: 0.02, metal: 0 }; }
 }));
