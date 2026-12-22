@@ -377,22 +377,6 @@
     if (b) b.lastChild.textContent = sendLabel('yes', later, editsFor(r.ask.later, A.values).steps.length > 0);
   }
 
-  // laterRun is the part of a waiting ask that a Yes runs in this browser:
-  // the steps after the ask, with the Director's changes, for browserSteps.
-  function laterRun(r, steps) {
-    var edits = {};
-    (steps || []).forEach(function (e) { edits[e.step] = e; });
-    var out = { id: r.id, recipeId: r.recipeId, scope: r.scope, steps: [] };
-    (r.steps || []).forEach(function (st, i) {
-      if (i <= r.ask.step) return;
-      var e = edits[i], copy = {};
-      Object.keys(st).forEach(function (k) { copy[k] = st[k]; });
-      if (e) { if (e.args) copy.args = e.args; if (e.part != null) copy.part = e.part; }
-      out.steps.push(copy);
-    });
-    return out;
-  }
-
   function answer(S, r, button) {
     var A = answerState(S, r);
     var body = { answer: A.choice };
@@ -410,8 +394,7 @@
     api(S.cfg.endpoint + '/runs/' + encodeURIComponent(r.id) + '/answer', 'POST', JSON.stringify(body), csrf(S)).then(function (done) {
       delete S.answers[r.id];
       var failed = done && done.status === 'failed';
-      var after = A.choice === 'yes' && !failed && done.status !== 'held' ? browserSteps(S, laterRun(r, body.steps)) : Promise.resolve([]);
-      return after.then(function (extra) {
+      return browserSteps(S, r, done && done.inBrowser).then(function (extra) {
         var said = A.choice === 'yes' ? 'Sent: yes.' : A.choice === 'no' ? 'Sent: no.' : 'Reply sent.';
         S.status = said + (failed ? ' ' + (done.lines || []).slice(-1)[0] : '') + (extra.length ? ' ' + extra.join(' ') : '');
         S.statusErr = failed;
@@ -455,10 +438,8 @@
   function runHeld(S, r) {
     S.busy = true; setStatus(S, 'Running…');
     api(S.cfg.endpoint + '/runs/' + encodeURIComponent(r.id) + '/run', 'POST', null, csrf(S)).then(function (done) {
-      // A rule stops at its first failing step, so a failed server step
-      // leaves the browser steps after it unrun too.
       var failed = done && done.status === 'failed';
-      return (failed ? Promise.resolve([]) : browserSteps(S, r)).then(function (extra) {
+      return browserSteps(S, r, done && done.inBrowser).then(function (extra) {
         var lines = (done && done.lines || []).concat(extra);
         S.status = lines.join(' ') || 'Done.'; S.statusErr = failed;
       });
@@ -467,18 +448,20 @@
     }).then(function () { S.busy = false; return reload(S); });
   }
 
-  // browserSteps runs a held rule's browser steps after the server ran the
-  // rest. One that fails is reported and the others still run.
-  function browserSteps(S, r) {
-    return Chronicle.widgetExtras('homebrew-drawer').then(function () { return runBrowserSteps(S, r); });
+  // browserSteps runs the browser steps the server says the rule got to, after
+  // the server ran the rest: only the server knows where a rule stopped. One
+  // that fails is reported and the others still run.
+  function browserSteps(S, r, steps) {
+    if (!steps || !steps.length) return Promise.resolve([]);
+    return Chronicle.widgetExtras('homebrew-drawer').then(function () { return runBrowserSteps(S, r, steps); });
   }
 
-  function runBrowserSteps(S, r) {
+  function runBrowserSteps(S, r, steps) {
     var acts = Chronicle.homebrewActions || {};
     var out = [];
     var chain = Promise.resolve();
-    (r.steps || []).forEach(function (st) {
-      if (!st.browser || typeof acts[st.action] !== 'function') return;
+    steps.forEach(function (st) {
+      if (typeof acts[st.action] !== 'function') return;
       chain = chain.then(function () {
         return Promise.resolve(acts[st.action]({ campaignId: S.cfg.campaignId, run: r, step: st })).then(function (line) {
           if (line) out.push(String(line));

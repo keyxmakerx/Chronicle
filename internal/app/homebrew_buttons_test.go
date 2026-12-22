@@ -110,6 +110,10 @@ func (m *memRuns) FinishRun(context.Context, homebrew.Run, string) (bool, error)
 func (m *memRuns) ListRuns(context.Context, string, bool, int) ([]homebrew.Run, error) {
 	return nil, nil
 }
+func (m *memRuns) EndRunning(context.Context, time.Time, time.Time, string) (int64, error) {
+	return 0, nil
+}
+
 func (m *memRuns) PruneRuns(context.Context, string, int) error { return nil }
 func (m *memRuns) ListAsks(context.Context, string, string, int) ([]homebrew.Run, error) {
 	return nil, nil

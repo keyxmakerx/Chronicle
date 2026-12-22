@@ -104,6 +104,9 @@ type EventDef struct {
 	// the Director through Service.AskFor instead of firing it, and every
 	// saved rule on it waits behind that one ask, its steps running on Yes.
 	Ask *EventAsk
+	// Unfired marks an event nothing in Chronicle fires yet: a saved rule
+	// keeps it, and it is not offered for a new one, which would never run.
+	Unfired bool
 	// PlayerUndo marks an event that is a player's own move (a card they
 	// play): the player whose move set a run off may take it back, when each
 	// step's owner allows it. Any other event's runs are the Director's to undo.
@@ -744,6 +747,8 @@ type CatalogEntry struct {
 	Carries []Carried `json:"carries,omitempty"`
 	// Gate is set on a step that tests rather than does ("Only if…").
 	Gate bool `json:"gate,omitempty"`
+	// Unfired is an event's Unfired.
+	Unfired bool `json:"unfired,omitempty"`
 	// Preview is a part kind's PreviewShape, or an event's or action's op.
 	Preview any `json:"preview,omitempty"`
 }
@@ -762,7 +767,7 @@ func (r *Registry) Catalog() Catalog {
 		c.Parts = append(c.Parts, e)
 	}
 	for _, e := range r.events {
-		ce := CatalogEntry{Name: e.Name, Label: e.Label, PartKinds: e.PartKinds, Fields: e.Fields, PressArg: e.PressArg, Carries: e.Carries}
+		ce := CatalogEntry{Name: e.Name, Label: e.Label, PartKinds: e.PartKinds, Fields: e.Fields, PressArg: e.PressArg, Carries: e.Carries, Unfired: e.Unfired}
 		if e.Preview != nil {
 			ce.Preview = e.Preview
 		}

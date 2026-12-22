@@ -34,6 +34,25 @@ func TestSetAside(t *testing.T) {
 			t.Fatalf("%+v", list)
 		}
 	})
+	t.Run("never adds to a recipe a Director switched on", func(t *testing.T) {
+		rg := newRunRig(t)
+		first, err := rg.svc.SetAside(ctx, camp, dm, "aside", "Needs fixing", []Rule{rule("a")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Any save through the Workshop switches the recipe on.
+		on, err := rg.svc.Update(ctx, camp, first.ID, dm, RecipeInput{Name: first.Name, Doc: Doc{Rules: first.Doc.Rules}, Version: first.Version})
+		if err != nil || on.Doc.Off {
+			t.Fatalf("%+v %v", on, err)
+		}
+		got, err := rg.svc.SetAside(ctx, camp, dm, "aside", "Needs fixing", []Rule{rule("b")})
+		if err != nil || got.ID == first.ID || !got.Doc.Off || len(got.Doc.Rules) != 1 {
+			t.Fatalf("a rule that no longer checks out joined a live recipe: %+v %v", got, err)
+		}
+		if live, _ := rg.svc.Get(ctx, camp, first.ID, dm); len(live.Doc.Rules) != 1 {
+			t.Fatalf("the live recipe changed: %+v", live.Doc.Rules)
+		}
+	})
 	t.Run("a taken name is numbered, and only a Director may", func(t *testing.T) {
 		rg := newRunRig(t)
 		rg.save(t, "Needs fixing", nil, rule("x"))

@@ -505,7 +505,9 @@ func (s *service) Answer(ctx context.Context, campaignID, id string, v Viewer, i
 	}
 	ctx, _ = withBudget(ctx)
 	var told []string
-	status, lines, at, undo := s.executeWith(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v, optsFor(&r, &told))
+	opts := optsFor(&r, &told)
+	opts.browser = &[]Do{}
+	status, lines, at, undo := s.executeWith(ctx, campaignID, recipe, r.Rule, r.Asked, r.Scope, r.Payload, v, opts)
 	r.Undo = append(r.Undo, undo...)
 	r.Answer.Told = append(r.Answer.Told, told...)
 	lines = append(append(append([]string{}, r.Lines...), "Answered yes."), lines...)
@@ -517,8 +519,11 @@ func (s *service) Answer(ctx context.Context, campaignID, id string, v Viewer, i
 	// The asker hears the yes once the steps it allowed have run, so a yes
 	// that stops at their roll says so in the same bell.
 	s.answered(ctx, r, asked-1, AnswerYes, v.UserID)
-	if err == nil && status == RunHeld {
-		s.announce(ctx, r, r.WaitFor != r.CreatedBy)
+	if err == nil {
+		out.InBrowser = s.runSteps(*opts.browser)
+		if status == RunHeld {
+			s.announce(ctx, r, r.WaitFor != r.CreatedBy)
+		}
 	}
 	return out, err
 }
@@ -553,7 +558,8 @@ func (s *service) applyEdits(ctx context.Context, campaignID string, docs *stepR
 		if err != nil {
 			return Rule{}, nil, err
 		}
-		got.Recipe = was.Recipe
+		// The change is to what the step does, not to where it sits.
+		got.Recipe, got.Path = was.Recipe, was.Path
 		rule.Then[e.Step] = got
 		changes = append(changes, s.changeLines(doc, was, got)...)
 	}
@@ -674,7 +680,9 @@ func (s *service) askView(ctx context.Context, r Run, v Viewer) AskView {
 		out.State, out.CanTakeBack = AskWaiting, own == nil && v.UserID != "" && v.UserID == r.CreatedBy
 	case r.Status == RunWithdrawn:
 		out.State = AskTakenBack
-	case r.Status == RunDismissed && rollStop:
+	case r.Status == RunDismissed && rollStop,
+		// Ended by EndStuckRuns before the roll was recorded.
+		r.Status == RunFailed && rollStop && (r.Answer == nil || r.Answer.Roll == nil):
 		out.State = AskSetAside
 	case r.Answer != nil && r.Answer.Roll != nil:
 		got := r.Answer.Roll

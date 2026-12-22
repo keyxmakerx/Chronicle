@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"testing"
 	"time"
@@ -89,5 +90,33 @@ func TestHomebrewTestTriesAndRunOutcomeStored(t *testing.T) {
 	got, _, err := runs.GetRun(ctx, camp, run.ID)
 	if err != nil || string(got.Payload) != `{"outcome":"success"}` {
 		t.Fatalf("payload = %s, %v", got.Payload, err)
+	}
+
+	// A run left running by a restart is ended with its lines kept; one
+	// claimed just now is not.
+	now := time.Now().UTC().Truncate(time.Second)
+	claim := func(at time.Time, lines []string) string {
+		r := run
+		r.ID, r.Status, r.Lines, r.DoneAt = galleryTestUUID(t), homebrew.RunHeld, lines, nil
+		if err := runs.CreateRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		r.Status, r.DoneAt = homebrew.RunRunning, &at
+		if ok, err := runs.FinishRun(ctx, r, homebrew.RunHeld); err != nil || !ok {
+			t.Fatalf("claim: ok=%v err=%v", ok, err)
+		}
+		return r.ID
+	}
+	old := claim(now.Add(-time.Hour), []string{`Said "hello".`})
+	bare := claim(now.Add(-time.Hour), nil)
+	fresh := claim(now, nil)
+	if n, err := runs.EndRunning(ctx, now.Add(-10*time.Minute), now, "Stopped."); err != nil || n != 2 {
+		t.Fatalf("ended %d, %v; want 2", n, err)
+	}
+	for id, want := range map[string]string{old: `failed [Said "hello". Stopped.]`, bare: "failed [Stopped.]", fresh: "running []"} {
+		r, _, err := runs.GetRun(ctx, camp, id)
+		if have := fmt.Sprintf("%s %v", r.Status, r.Lines); err != nil || have != want {
+			t.Errorf("run = %s, %v; want %s", have, err, want)
+		}
 	}
 }
