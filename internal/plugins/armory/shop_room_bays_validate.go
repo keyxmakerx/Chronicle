@@ -2,6 +2,7 @@ package armory
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -12,18 +13,23 @@ const (
 	maxShopRoomBays     = 40
 	maxShopRoomBayID    = 100_000
 	maxShopRoomBayProps = 8
+	// The fullest furniture (shelves) holds twelve.
+	maxShopRoomBayGoods = 12
 )
 
 // The long room's choices; must match the tables in
 // static/js/widgets/shop_room_long.js.
 var (
-	shopRoomBayKinds     = setOf("door", "shelves", "keeper", "window", "cabinet", "barrels", "bench", "wall")
+	shopRoomBayKinds     = setOf("door", "shelves", "keeper", "window", "cabinet", "barrels", "table", "rack", "crates", "books", "plinth", "bench", "nook", "stove", "wall")
 	shopRoomFloors       = setOf("boards", "flagstones", "earth")
 	shopRoomAirs         = setOf("none", "dust", "embers", "flies", "magic", "bubbles", "spores")
 	shopRoomLife         = setOf("tent", "drake", "mimic", "eye", "jelly", "moths", "ghost")
 	shopRoomPlaces       = setOf("drawn", "city", "coast", "desert", "forest", "mountains", "swamp", "far", "sea", "fey", "clock", "astral", "burning", "shadow")
 	shopRoomWorldWeather = setOf("clear", "cloudy", "rain", "storm", "snow", "fog", "aurora", "dust", "leaves", "petals", "ash", "magic")
 	shopRoomHours        = setOf("day", "dusk", "night")
+	// What stands on a bay's floor; the counter room has nowhere to put these.
+	shopRoomFloorProps = setOf("barrel", "sack", "fern", "stool", "bucket", "canes", "trunks", "carpet")
+	shopRoomBayThings  = unionOf(shopRoomCounterProps, shopRoomFloorProps)
 	// What one bay may set for itself; colours are checked apart.
 	shopRoomBayOwn = map[string]map[string]bool{
 		"shape": shopRoomCounterShapes, "opening": shopRoomCounterOpenings, "display": shopRoomCounterDisplays,
@@ -58,7 +64,7 @@ func (b *ShopRoomBays) validate() error {
 	if len(b.List) > maxShopRoomBays {
 		return fmt.Errorf("too many bays")
 	}
-	ids, kinds := make(map[int]bool, len(b.List)), map[string]int{}
+	ids, kinds, kept := make(map[int]bool, len(b.List)), map[string]int{}, map[string]bool{}
 	for i := range b.List {
 		bay := &b.List[i]
 		if bay.ID < 1 || bay.ID > maxShopRoomBayID || ids[bay.ID] {
@@ -67,6 +73,15 @@ func (b *ShopRoomBays) validate() error {
 		ids[bay.ID] = true
 		if err := bay.validate(); err != nil {
 			return err
+		}
+		if len(bay.Goods) > maxShopRoomBayGoods {
+			return fmt.Errorf("too many goods kept in one bay")
+		}
+		for _, g := range bay.Goods {
+			if !validRelationKey(g) || kept[g] {
+				return fmt.Errorf("invalid good kept in a bay")
+			}
+			kept[g] = true
 		}
 		kinds[bay.Kind]++
 	}
@@ -87,7 +102,7 @@ func (b *ShopRoomBay) validate() error {
 		return fmt.Errorf("invalid bay view")
 	}
 	var err error
-	if b.Props, err = onceEach(b.Props, shopRoomCounterProps, maxShopRoomBayProps, "bay prop"); err != nil {
+	if b.Props, err = onceEach(b.Props, shopRoomBayThings, maxShopRoomBayProps, "bay prop"); err != nil {
 		return err
 	}
 	if b.Moves, err = normalizeShopRoomMoves(b.Moves, maxShopRoomBayProps, func(k string) bool { return slices.Contains(b.Props, k) }); err != nil {
@@ -109,6 +124,14 @@ func (b *ShopRoomBay) validate() error {
 		}
 	}
 	return nil
+}
+
+// unionOf is every value of either set.
+func unionOf(a, b map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(a)+len(b))
+	maps.Copy(out, a)
+	maps.Copy(out, b)
+	return out
 }
 
 // onceEach keeps the first of each value, in order, and refuses unknown ones.

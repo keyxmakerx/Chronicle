@@ -65,7 +65,7 @@ test('every starter draws every bay, from paintings that exist', { skip }, async
       if (i && kind !== 'wall') return;
       const where = [s.name, kind, floor, plain ? 'plain' : 'painted'].join(' / ');
       try {
-        const v = C.drawBay({ kind, theme: C.normalise(s), goods, props: kind === 'bench' ? C.options.props.slice(0, 40) : s.props, floor, at: 300, seed: 3, plain }, {}, '');
+        const v = C.drawBay({ kind, theme: C.normalise(s), goods, props: kind === 'bench' ? C.options.floorProps.concat(C.options.props.slice(0, 40)) : s.props, floor, at: 300, seed: 3, plain }, {}, '');
         const doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + v.svg + '</svg>', 'image/svg+xml');
         if (doc.querySelector('parsererror')) bad.push(where + ': broken drawing');
         if (/NaN|undefined/.test(v.svg)) bad.push(where + ': ' + v.svg.match(/.{60}(NaN|undefined).{20}/)?.[0]);
@@ -93,7 +93,7 @@ test('every painted good has its picture', () => {
 test('a shop opens on its bays, walks and answers a press on a good', { skip }, async (t) => {
   const p = await page(t);
   await enter(p);
-  assert.equal(await p.$$eval('.srl-bay', (b) => b.length), 7);
+  assert.ok(await p.$$eval('.srl-bay', (b) => b.length) >= 6);
   const before = await p.$eval('.srl-walk', (w) => w.scrollLeft);
   await p.focus('.srl-walk');
   await p.keyboard.press('ArrowRight');
@@ -105,6 +105,28 @@ test('a shop opens on its bays, walks and answers a press on a good', { skip }, 
   assert.equal(small, 0);
   assert.equal(await p.evaluate(() => document.querySelector('.srl').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length), 0);
   assert.deepEqual(p.errors, []);
+});
+
+test('each kind of shop is furnished its own way, every good has one place, and kept goods stay put', { skip }, async (t) => {
+  const p = await page(t);
+  const got = await p.evaluate(() => {
+    const L = window.ShopRoomLong, C = window.ShopRoomCounter, bad = [], rooms = {};
+    const ICONS = ['flask', 'book', 'sword', 'ring', 'scroll', 'box', 'jar', 'shield-halved', 'gem', 'leaf', 'shirt', 'broom'];
+    const make = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, n: 'Good ' + i, ic: ICONS[i % ICONS.length], p: i % 9, qty: i % 5 ? 2 : null }));
+    ['general', 'forge', 'apothecary', 'library', 'jeweler', 'market'].forEach((type) => [0, 1, 7, 30, 140].forEach((n) => {
+      const its = make(n), r = L.usual(C.starterFor(type), its, type), st = L.stock(r.list, its), all = r.list.flatMap((b) => st[b.id]);
+      if (all.length !== n || new Set(all.map((g) => g.id)).size !== n || st.more.length) bad.push(type + ' ' + n + ': ' + all.length + ' placed');
+      if (JSON.stringify(L.normalise(r)) !== JSON.stringify(r)) bad.push(type + ' ' + n + ': the usual room is not a sound one');
+      r.list.forEach((b) => { if (st[b.id].length > L.options.capOf(b.kind)) bad.push(type + ': too much in ' + b.kind); });
+      if (n === 30) rooms[type] = r.list.map((b) => b.kind).join();
+    }));
+    const list = [{ id: 1, kind: 'door' }, { id: 2, kind: 'keeper' }, { id: 3, kind: 'shelves' }, { id: 4, kind: 'rack', goods: ['2', '99'] }], kept = L.stock(list, make(4));
+    return { bad, rooms, kept: kept[4].map((g) => g.id), twice: L.normalise({ list: list.concat({ id: 5, kind: 'table', goods: ['2', 'x', '3'] }) }).list.map((b) => b.goods) };
+  });
+  assert.deepEqual(got.bad, []);
+  assert.equal(new Set(Object.values(got.rooms)).size, 6);
+  assert.equal(got.kept[0], 2);
+  assert.deepEqual(got.twice.slice(3), [['2', '99'], ['3']]);
 });
 
 test('without the paintings the bays are still drawn', { skip }, async (t) => {

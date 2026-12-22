@@ -942,7 +942,9 @@
   function thing(n, x, y, w, h, bare) { return (bare ? '' : '<ellipse cx="' + f1(x) + '" cy="' + f1(y - 1) + '" rx="' + f1(w * .52) + '" ry="' + f1(Math.min(9, w * .08)) + '" fill="#000" opacity=".55" filter="url(#src-blur3)"/>') + '<image href="' + art('o_' + n) + '" x="' + f1(x - w / 2) + '" y="' + f1(y - h) + '" width="' + w + '" height="' + h + '" filter="url(#px-good)"/>'; }
   /* The props with a painting. Each is given its place as the drawn ones are
      and stands where they do; the rest are drawn. */
+  function onGround(n) { return function (p) { return thing(n, p.x, p.y, GROUND[n][0], GROUND[n][1]); }; }
   var ART_PROPS = {
+    barrel: onGround('barrel'), sack: onGround('sack'), fern: onGround('fern'), stool: onGround('stool'), bucket: onGround('bucket'), canes: onGround('canes'), trunks: onGround('trunks'), carpet: onGround('carpet'),
     anvil: function (p) { return thing('anvil', p.x + 6, 494, 156, 109); },
     alembic: function (p) { return thing('still', p.x, 494, 114, 118); },
     jars: function (p) { return thing('jars', p.x, 494, 118, 75); },
@@ -1058,12 +1060,17 @@
   function cmGrid() { var a = [], i; for (i = 0; i < 12; i++) a.push([CM_COLS[i % 4], CM_ROWS[Math.floor(i / 4)], 1.2, 0]); return a; }
   // The frame every wall unit shares: back board, top beam, two uprights and a drop shadow under each shelf.
   function cmUnitFrame(t, board) {
-    if (arts) return artPiece('shelf', 25, 58, 472, 372, 'tint');
+    if (arts) return '<rect x="16" y="66" width="492" height="380" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece('shelf', 25, 58, 472, 372, 'tint') +
+      '<defs>' + lin('cm-deep', 1, [[0, '#0a0502', .72], [.45, '#0a0502', .3], [1, '#0a0502', .12]]) + '</defs>' + [78].concat(CM_ROWS.slice(0, 2).map(function (y) { return y + 14; })).map(function (y, i) { return '<rect x="42" y="' + y + '" width="438" height="' + (CM_ROWS[i] - y) + '" fill="url(#cm-deep)"/>'; }).join('');
     return '<rect x="34" y="80" width="454" height="370" fill="#000" filter="url(#cm-board)"/><rect x="34" y="80" width="454" height="370" fill="#0a0604" opacity="' + (board || .45) + '"/>' +
       '<rect x="28" y="70" width="466" height="16" fill="#000" filter="url(#cm-beam)"/><rect x="24" y="70" width="16" height="386" fill="#000" filter="url(#cm-post)"/><rect x="482" y="70" width="16" height="386" fill="#000" filter="url(#cm-post)"/>';
   }
   function cmShelfBoard(t, y, x0, x1) {
-    if (arts) return '<rect x="' + (x0 + 4) + '" y="' + (y + 12) + '" width="' + (x1 - x0 - 8) + '" height="16" fill="#000" opacity=".5" filter="url(#src-blur3)"/>' + artPiece('board', x0, y - 3, x1 - x0, 20, 'tint');
+    /* A deep plank: its top, which the goods stand on, catches the light, its
+       front edge is thick, and it throws a shadow on the back board below. */
+    if (arts) return '<rect x="' + (x0 + 2) + '" y="' + (y + 16) + '" width="' + (x1 - x0 - 4) + '" height="38" fill="#000" opacity=".62" filter="url(#src-blur8)"/><rect x="' + (x0 + 2) + '" y="' + (y + 14) + '" width="' + (x1 - x0 - 4) + '" height="12" fill="#000" opacity=".7" filter="url(#src-blur3)"/>' +
+      '<g transform="translate(0 ' + (y - 13) + ')"><path d="M' + (x0 + 8) + ',0 H' + (x1 - 8) + ' L' + (x1 + 3) + ',15 H' + (x0 - 3) + ' Z" fill="' + mix(t.th.wood, '#ffe2b4', .38) + '"/><path d="M' + (x0 + 8) + ',0 H' + (x1 - 8) + ' L' + (x1 - 5) + ',5 H' + (x0 + 5) + ' Z" fill="#000" opacity=".34"/></g>' +
+      artPiece('board', x0 - 4, y + 1, x1 - x0 + 8, 25, 'tint') + '<rect x="' + (x0 - 3) + '" y="' + (y + 1.5) + '" width="' + (x1 - x0 + 6) + '" height="2.4" rx="1" fill="#fff0cf" opacity=".5"/><rect x="' + (x0 - 3) + '" y="' + (y + 22) + '" width="' + (x1 - x0 + 6) + '" height="4" fill="#000" opacity=".45"/>';
     return '<rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="12" fill="#000" filter="url(#cm-beam)"/><rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="2" fill="' + t.lc + '" opacity=".35"/><rect x="' + x0 + '" y="' + (y + 12) + '" width="' + (x1 - x0) + '" height="14" fill="#000" opacity=".45" filter="url(#src-blur3)"/>';
   }
   var DISPLAYS = {
@@ -1074,7 +1081,7 @@
       return { art: '<g filter="url(#cm-unitlit)">' + s + '</g>', slots: cmGrid(), zone: [34, 96, 454, 320], wallsh: true, decor: true, label: 'The shelves' };
     },
     pegboard: function (t) {
-      if (arts) return { art: '<g filter="url(#cm-unitlit)">' + artPiece('rack', 25, 62, 472, 368, 'tint') + '</g>', slots: cmGrid(), zone: [34, 96, 454, 320], wallsh: true, decor: true, label: 'The pegboard' };
+      if (arts) return { art: '<g filter="url(#cm-unitlit)">' + artPiece('rack', 25, 62, 472, 368, 'tint') + CM_ROWS.map(function (y) { return cmShelfBoard(t, y, 40, 482); }).join('') + '</g>', slots: cmGrid(), zone: [34, 96, 454, 320], wallsh: true, decor: true, label: 'The pegboard' };
       var s = '', i, x, y, bd = mix(t.th.wood, '#ffffff', .3);
       s += '<rect x="34" y="80" width="454" height="372" rx="4" fill="' + bd + '"/><rect x="34" y="80" width="454" height="372" rx="4" fill="#000" filter="url(#cm-board)" opacity=".7"/>';
       for (y = 96; y < 450; y += 20) for (x = 48; x < 484; x += 20) s += '<circle cx="' + x + '" cy="' + y + '" r="2.2" fill="#0a0604" opacity=".75"/>';
@@ -1259,6 +1266,9 @@
      'over' a layer over the whole room. ---- */
   var PROP_AT = { anvil: { at: 'cL', w: 170 }, alembic: { at: 'cL', w: 130 }, jars: { at: 'cL', w: 100 }, crystal: { at: 'cL', w: 60 }, herbs: { at: 'ceil' }, 'floating-books': { at: 'air' }, orrery: { at: 'tallR' },
     ladder: { at: 'ladder' }, banner: { at: 'wallR' }, sconce: { at: 'wallR' }, sparks: { at: 'over' }, lanterns: { at: 'ceil' }, rain: { at: 'over' }, 'steam-cart': { at: 'lane' }, motes: { at: 'over' } };
+  // What stands on the floor of a bay, by its size there; the counter room has no floor to stand them on.
+  var GROUND = { barrel: [111, 150], sack: [95, 120], fern: [130, 140], stool: [101, 120], bucket: [80, 100], canes: [74, 125], trunks: [159, 130], carpet: [92, 200] };
+  Object.keys(GROUND).forEach(function (p) { PROP_AT[p] = { at: 'ground' }; });
   function cmGlassJar(x, y, kind, col) {
     var w = [22, 14, 28][kind], h = [34, 44, 24][kind], s = '<ellipse cx="' + f1(x) + '" cy="' + f1(y - h / 2) + '" rx="' + f1(w * 1.3) + '" ry="' + f1(h * .8) + '" fill="' + col + '" opacity=".34" filter="url(#src-blur8)"/><ellipse cx="' + f1(x + 3) + '" cy="' + f1(y) + '" rx="' + f1(w / 2 + 2) + '" ry="2" fill="#000" opacity=".4"/>';
     s += '<rect x="' + f1(x - w / 2) + '" y="' + f1(y - h) + '" width="' + w + '" height="' + h + '" rx="6" fill="' + mix(col, '#000', .5) + '"/><rect x="' + f1(x - w / 2 + 1.5) + '" y="' + f1(y - h * .7) + '" width="' + f1(w - 3) + '" height="' + f1(h * .7 - 1.5) + '" rx="5" fill="' + col + '" opacity=".85"/>' +
@@ -2054,7 +2064,7 @@
     function act(a) { if (a === 'take') addHeld(); else if (a === 'back') putBack(); }
     function escape() { if (held && held.phase === 'rest') { putBack(); return true; } return false; }
     function sync() { rewares(); if (held && !R.item(held.id)) held = null; hint(); }
-    if (R.pieces) return { defs: defs, door: door, cabinet: cabinet, cabDecor: cabDecor, cabWares: cabWares, cabGlass: cabGlass, barrels: barrels, CAB: CAB, BARREL: BARREL };
+    if (R.pieces) return { defs: defs, door: door, cabinet: cabinet, cabDecor: cabDecor, cabWares: cabWares, cabGlass: cabGlass, barrels: barrels, goodAt: goodAt, CAB: CAB, BARREL: BARREL };
     return { id: 'floor', label: R.model.name + ', the shop floor: the door, a display cabinet and barrels', defs: defs, svg: svg, info: info, menu: menu, click: click, frame: frame, afterDraw: afterDraw, act: act, escape: escape, sync: sync, hint: hint,
       bought: function () { rewares(); }, destroy: function () {} };
   }
@@ -2819,12 +2829,46 @@
      b: { kind, theme, goods, props, floor, at, seed, sky }: at is how far along
      the room the bay stands, so floor boards carry on from bay to bay; sky is
      the flat colour for skyFill. */
+  /* Furniture that stands on the floor in a bay of its own: its painting (one
+     of p_*) as [name, x, y, w, h], and where each of its goods stands, as
+     [x, y, size]. plank adds a shelf on the wall above, at that height. What
+     holds no goods is there for the room. */
+  function rowOf(y, z, xs) { return xs.map(function (x) { return [x, y, z]; }); }
+  var STANDS = {
+    table: { w: 500, art: ['table', 30, 464, 440, 148], plank: 262, slots: rowOf(478, 1.55, [166, 334, 250, 82, 418]).concat(rowOf(262, 1.3, [100, 200, 300, 400])) },
+    rack: { w: 470, art: ['stand', 25, 290, 420, 317], slots: rowOf(440, 1.7, [110, 193, 277, 360]).concat(rowOf(566, 1.6, [110, 193, 277, 360])) },
+    crates: { w: 440, art: ['crates', 40, 356, 360, 257], plank: 230, slots: [[108, 506, 1.3], [230, 474, 1.3], [128, 366, 1.35]].concat(rowOf(230, 1.3, [120, 220, 320])) },
+    books: { w: 500, art: ['bookcase', 28, 146, 444, 416], slots: [[346, 302, 1.2], [412, 302, 1.2], [346, 418, 1.2], [412, 418, 1.2], [346, 528, 1.2], [412, 528, 1.2]] },
+    plinth: { w: 430, art: ['plinth', 32, 360, 366, 252], slots: rowOf(376, 1, [145, 215, 285]).concat(rowOf(410, 1.05, [110, 180, 250, 320]), rowOf(444, 1.1, [145, 215, 285])) },
+    nook: { w: 450, art: ['nook', 28, 304, 394, 311], slots: [] },
+    stove: { w: 340, art: ['stove', 26, 176, 300, 422], slots: [], pipe: true, fire: [203, 480] }
+  };
+  function stands(kind, t, its, goodAt) {
+    var S = STANDS[kind], a = S.art, wd = t.th.wood, s = stand(a[1] + a[3] * .06, a[2] + a[4] - 5, a[3] * .88), bare = '#0c0603';
+    if (S.plank) {
+      // Under an awning there is no wall to nail brackets to, so the plank hangs on ropes.
+      s += [.16, .84].map(function (k) { var x = a[1] + a[3] * k; return t.air ? '<path d="M' + f1(x) + ',44 V' + (S.plank + 10) + '" stroke="#2a1d10" stroke-width="5"/><path d="M' + f1(x - 1) + ',44 V' + (S.plank + 10) + '" stroke="#a98a5c" stroke-width="2" stroke-dasharray="5 3"/>' : '<path d="M' + f1(x - 5) + ',' + (S.plank + 6) + ' v46 h10 l24,-46 Z" fill="' + mix(wd, '#000', .55) + '" stroke="' + bare + '" stroke-opacity=".6"/>'; }).join('') + '<g filter="url(#cm-unitlit)">' + cmShelfBoard(t, S.plank, 48, S.w - 48) + '</g>';
+      if (arts) s += S.slots.map(function (q, i) { return q[1] === S.plank && !its[i] && i % 4 !== 1 ? artFill([q[0], q[1], 1.15], (i * 7 + S.w) % 6 / 6) : ''; }).join('');
+    }
+    if (arts) {
+      // The painted pipe stops at the picture's top edge; two more lengths of it carry on to the ceiling.
+      if (S.pipe) s += [1, 2].map(function (n) { return '<svg x="' + a[1] + '" y="' + (a[2] - n * 100) + '" width="' + a[3] + '" height="103" viewBox="0 0 ' + a[3] + ' 103"><image href="' + art('p_stove') + '" width="' + a[3] + '" height="' + a[4] + '" preserveAspectRatio="none" filter="url(#px-good)"/></svg>'; }).join('');
+      s += artPiece(a[0], a[1], a[2], a[3], a[4], /nook|stove|plinth|crates|books/.test(kind) ? 'good' : 'wood');
+      if (S.fire) s += '<circle cx="' + S.fire[0] + '" cy="' + S.fire[1] + '" r="120" fill="url(#cm-bloom)" opacity=".7"/>';
+    } else {
+      // Without the paintings a plain piece of the same size holds the same goods.
+      var top = S.slots.length ? Math.min.apply(null, S.slots.filter(function (q) { return !S.plank || q[1] > S.plank; }).map(function (q) { return q[1]; })) : a[2] + a[4] * .5, foot = a[2] + a[4];
+      s += '<g filter="url(#px-floor)"><rect x="' + (a[1] + 6) + '" y="' + top + '" width="' + (a[3] - 12) + '" height="' + (foot - top) + '" fill="' + mix(wd, '#000', .5) + '"/>' +
+        S.slots.filter(function (q, i, l) { return q[1] >= top && l.map(function (r) { return r[1]; }).indexOf(q[1]) === i; }).map(function (q) { return '<rect x="' + a[1] + '" y="' + q[1] + '" width="' + a[3] + '" height="13" fill="' + mix(wd, '#000', .2) + '"/>'; }).join('') + '</g>';
+    }
+    return s + its.map(function (it, i) { var q = S.slots[i]; return q ? goodAt(it, q[0], q[1], q[2], 'L') : ''; }).join('');
+  }
   var BAYW = { shelves: 520, keeper: 720, window: 380, door: 270, cabinet: 290, barrels: 270, bench: 380, wall: 260 };
-  function bayWidth(k, th) { return k === 'shelves' && DISPLAYS[th.skeleton.display](cmCtx(th)).counterTop ? 1140 : BAYW[k]; }
+  function bayWidth(k, th) { return k === 'shelves' && DISPLAYS[th.skeleton.display](cmCtx(th)).counterTop ? 1140 : STANDS[k] ? STANDS[k].w : BAYW[k]; }
   function drawBay(b, icons, image) {
     var k = b.kind, th = b.theme, dw = bayWidth(k, b.theme), x0, wasLight = bayLight, was = curScene, live = cmLiveNow, pic = skyPic, s = '', d = '', spots = [], held = [];
     var op = th.skeleton.opening;
-    x0 = { shelves: 0, keeper: 330, window: 722, door: 24, cabinet: 300, barrels: 588, bench: 800, wall: 860 }[k];
+    x0 = { shelves: 0, keeper: 330, window: 722, door: 24, cabinet: 300, barrels: 588, bench: 800, wall: 860 }[k] || 0;
     if (k === 'window' && /centre/.test(op)) x0 = 451;
     if (k === 'window' && op === 'window-left') { th = JSON.parse(JSON.stringify(th)); th.skeleton.opening = 'window-right'; }
     if (k !== 'window') { th = JSON.parse(JSON.stringify(th)); if (th.skeleton.opening !== 'none') th.skeleton.opening = 'window-right'; }
@@ -2867,6 +2911,7 @@
         }
         its.forEach(function (it, i) { var q = v.SL[Math.min(i, v.SL.length - 1)]; spots.push([it.id, q[0] - x0, q[1], q[2]]); });
       }
+      if (STANDS[k]) { s += stands(k, t, its, f.goodAt); its.forEach(function (it, i) { var q = STANDS[k].slots[i]; if (q) spots.push([it.id, q[0], q[1], q[2]]); }); }
       if (k === 'door') s += rug(x0 + 136, 560, 224, t) + stand(56, 479, 208) + '<g transform="translate(0,2)">' + f.door() + '</g>';
       if (k === 'cabinet') { s += stand(316, 479, 252) + '<g>' + f.cabinet() + '</g>' + stockOf(f.cabDecor() + f.cabWares()) + grime(344, 78, 202, 368) + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
       if (k === 'barrels') { s += arts ? f.barrels() : solid(f.barrels()); its.forEach(function (it, i) { spots.push([it.id, f.BARREL[i] - x0, 510, 1.7]); }); }
@@ -2986,6 +3031,14 @@
     return s + box(0, 'url(#px-varnish)') + '<path d="M' + (x - a) + ',' + (y + b) + ' V' + (y - b) + ' H' + (x + a) + '" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="7" filter="url(#px-tight)"/>';
   }
   /* Any prop in any bay: each is drawn where the room draws it, then carried to its place here. */
+  // A plain likeness of each thing on the floor, for a room without its paintings.
+  Object.keys(GROUND).forEach(function (n) {
+    PROPS[n] = function (t, p) {
+      var w = GROUND[n][0] * .8, h = GROUND[n][1], x = p.x - w / 2, y = p.y - h, wd = t.th.wood;
+      var c = { sack: '#8a7650', fern: '#3f5a36', canes: '#8d8676', trunks: '#6a4030', carpet: t.th.cloth }[n] || mix(wd, '#000', .15);
+      return '<rect x="' + f1(x) + '" y="' + f1(y) + '" width="' + f1(w) + '" height="' + h + '" rx="' + (n === 'sack' || n === 'barrel' || n === 'fern' ? 18 : 5) + '" fill="' + c + '"/>' + [.25, .75].map(function (k) { return '<rect x="' + f1(x) + '" y="' + f1(y + h * k) + '" width="' + f1(w) + '" height="5" fill="#000" opacity=".35"/>'; }).join('');
+    };
+  });
   function props(list, k, x0, w, t, v, moves, held) {
     var s = '', n = { floor: 0, top: 0, wall: 0 };
     list.forEach(function (p) {
@@ -2998,6 +3051,7 @@
           if (k === 'keeper') { X = x0 + 95 + n.top * 90; Y = 500; z = .8; } else if (bench) { X = x0 + 105 + n.top * 160; Y = 482; } else { X = x0 + w / 2 + [0, 95, -95][n.floor % 3]; Y = 610; z = 1.25; n.floor++; }
           n.top++; art = put(t, q);
         } else if (a === 'piece') { q = { x: 900, y: 470 }; X = x0 + w / 2 + (n.floor ? (n.floor % 2 ? 105 : -105) : 0); Y = 560; z = 1.35; n.floor++; art = put(t, q); }
+        else if (a === 'ground') { q = { x: 0, y: 0 }; n.stood = (n.stood || 0) + 1; X = x0 + (n.stood % 2 ? w - 74 : 74) + (n.stood > 2 ? (n.stood % 2 ? -96 : 96) : 0); Y = 648; art = put(t, q); }
         else if (a === 'wallR') { q = { x: 1130, y: 0 }; X = x0 + (n.wall++ % 2 ? w - 62 : 62); Y = 0; art = put(t, q); }
         else if (a === 'ceil') { q = { x: 0, y: 0 }; X = x0 + w / 2 - (w < 600 ? 728 : 840); Y = 0; art = '<g clip-path="url(#px-all)">' + put(t, q) + '</g>'; }
         else if (a === 'air') { q = { x: 0, y: 0 }; X = x0 + w / 2 - (w < 600 ? 790 : 510); Y = 0; art = put(t, q); }
@@ -3005,7 +3059,7 @@
         else if (a === 'lane') return;
         else { q = p === 'sparks' ? { x: t.th.light === 'forge' && arts ? t.lp.x : x0 + w / 2, y: 440 } : { x: 0, y: 0 }; X = q.x; Y = q.y; art = put(t, q); }
         // The owner's own move and size come last, about the prop's own middle; held says where each ended up.
-        var mv = moves[p] || [0, 0, 1], sl = arts && p === 'floating-books' ? [600, 230, 150, 130] : CM_SLOTS[a] || [q.x - 60, q.y - 150, 120, 150], hx = X + (sl[0] + sl[2] / 2 - q.x) * z, hy = Y + (sl[1] + sl[3] / 2 - q.y) * z;
+        var mv = moves[p] || [0, 0, 1], sl = arts && p === 'floating-books' ? [600, 230, 150, 130] : (GROUND[p] ? [-GROUND[p][0] / 2, -GROUND[p][1], GROUND[p][0], GROUND[p][1]] : CM_SLOTS[a]) || [q.x - 60, q.y - 150, 120, 150], hx = X + (sl[0] + sl[2] / 2 - q.x) * z, hy = Y + (sl[1] + sl[3] / 2 - q.y) * z;
         held.push({ prop: p, x: hx + mv[0] - x0, y: hy + mv[1], w: Math.min(w, sl[2] * z * mv[2]), h: sl[3] * z * mv[2] });
         if (z !== 1 || X !== q.x || Y !== q.y) art = '<g transform="translate(' + X + ' ' + Y + ') scale(' + z + ') translate(' + -q.x + ' ' + -q.y + ')">' + art + '</g>';
         s += (z > 1.2 ? '<ellipse cx="' + X + '" cy="' + (Y + 3) + '" rx="95" ry="11" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' : '') + art;
@@ -3037,8 +3091,8 @@
   window.ShopRoomCounter = {
     render: render, layout: layout, injectStyle: injectStyle,
     // The campaign's sky just now: { hour: day, dusk or night, like: the kind of weather }, or null when it can't be read.
-    liveSky: function (cid) { return cmLive(cid).then(function (got) { return got && got.src.hour ? { hour: got.src.hour, like: got.src.like || '' } : null; }); }, drawBay: drawBay, bayWidth: bayWidth, drawPost: drawPost, postArt: POST_ART, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
-    options: { skeleton: { shape: CM_OPT.shape, opening: CM_OPT.opening, display: CM_OPT.display, counter: CM_OPT.counter }, theme: { wall: CM_OPT.wall, light: CM_OPT.light, outside: CM_OPT.outside, scene: CM_OPT.scene }, picture: CM_PIC, move: CM_MOVE, props: CM_PROPS, propAt: PROP_AT, slots: CM_SLOTS }, family: family, floorPiece: floorPiece, shade: shade, initials: initials, safeUrl: safeUrl, ware: ware, CAP: CAP,
+    liveSky: function (cid) { return cmLive(cid).then(function (got) { return got && got.src.hour ? { hour: got.src.hour, like: got.src.like || '' } : null; }); }, drawBay: drawBay, bayWidth: bayWidth, stands: STANDS, drawPost: drawPost, postArt: POST_ART, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
+    options: { skeleton: { shape: CM_OPT.shape, opening: CM_OPT.opening, display: CM_OPT.display, counter: CM_OPT.counter }, theme: { wall: CM_OPT.wall, light: CM_OPT.light, outside: CM_OPT.outside, scene: CM_OPT.scene }, picture: CM_PIC, move: CM_MOVE, props: CM_PROPS, floorProps: Object.keys(GROUND), propAt: PROP_AT, slots: CM_SLOTS }, family: family, floorPiece: floorPiece, shade: shade, initials: initials, safeUrl: safeUrl, ware: ware, CAP: CAP,
     // What the parts packs are written with: the room's tables and its drawing helpers.
     kit: { CM_SCENES: CM_SCENES, CM_COLS: CM_COLS, CM_CSS: CM_CSS, CM_LAYER: CM_LAYER, CM_LIGHT: CM_LIGHT, CM_LPOS: CM_LPOS, CM_OPEN_INFO: CM_OPEN_INFO, CM_OPT: CM_OPT, CM_PROPS: CM_PROPS, CM_ROWS: CM_ROWS, CM_STARTERS: CM_STARTERS, CM_TALL: CM_TALL, CM_WALLFQ: CM_WALLFQ, CM_WHERE: CM_WHERE, cmCandle: cmCandle, cmFrame: cmFrame, cmGrid: cmGrid, cmM: cmM, cmPost: cmPost, cmRainIn: cmRainIn, cmShelfBoard: cmShelfBoard, cmSky: cmSky, cmSkyline: cmSkyline, cmTop: cmTop, cmUnitFrame: cmUnitFrame, COUNTERS: COUNTERS, DISPLAYS: DISPLAYS, f1: f1, hex: hex, LIGHTS: LIGHTS, lin: lin, mix: mix, OPENINGS: OPENINGS, PROP_AT: PROP_AT, PROPS: PROPS, rad: rad, rng: rng, SHAPES: SHAPES, WALLS: WALLS },
     sync: function (host, model) { if (host && host._counter) host._counter.update(model); },

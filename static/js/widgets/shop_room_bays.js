@@ -91,6 +91,15 @@
       else if (!on && i >= 0) { b.props.splice(i, 1); if (b.moves) delete b.moves[p]; if (prop === p) prop = ''; }
     }, lbl('prop', p) + (on ? ' added.' : ' taken out.'));
   }
+  // Keeps a good in the bay being changed, wherever it was kept before; without one, lets it find its own place.
+  function keep(g, on) {
+    var it = cur.api.its().filter(function (x) { return String(x.id) === String(g); })[0];
+    here(function (b, r) {
+      if (on && (b.goods || []).length >= L.options.capOf(b.kind)) { say('This bay is full. Let one of its goods go first.'); return false; }
+      r.list.forEach(function (x) { if (x.goods) x.goods = x.goods.filter(function (k) { return k !== String(g); }); });
+      if (on) b.goods = (b.goods || []).concat(String(g));
+    }, (it ? it.n : 'It') + (on ? ' stays in this bay.' : ' finds its own place again.'));
+  }
   function setMove(id, p, v, soft) {
     picked = id; prop = p;
     here(function (b) { b.moves = b.moves || {}; b.moves[p] = v; }, soft ? '' : lbl('prop', p) + ' moved.', soft ? 'size:' + id + p : '');
@@ -118,8 +127,16 @@
     if (b.kind !== 'keeper') h += select('data-b-kind', 'What stands here', kinds, b.kind) + (needed(r, b) ? '<p class="shr-note">The room keeps at least one door.</p>' : '');
     h += '<ul class="srb-things">' + props.map(function (p) { return propRow(b, p); }).join('') + '</ul>';
     if (props.length) h += '<p class="shr-note">Drag a thing in the room to move it, or press it and use the arrow keys.</p>';
-    h += fold('props', 'Add things', props.length ? props.length + ' of ' + K.maxProps : '', '<div class="shr-cbtiles" role="group" aria-label="Things to add">' + O.props.map(function (p) {
+    h += fold('props', 'Add things', props.length ? props.length + ' of ' + K.maxProps : '', '<div class="shr-cbtiles" role="group" aria-label="Things to add">' + O.floorProps.concat(O.props).map(function (p) {
       return '<button type="button" class="shr-cbtile" data-b-prop="' + p + '" aria-pressed="' + (props.indexOf(p) >= 0) + '"><img alt=""><span>' + esc(lbl('prop', p)) + '</span></button>'; }).join('') + '</div>');
+    var cap = K.capOf(b.kind), its = cur.api.its();
+    if (cap && its.length) {
+      var kept = (b.goods || []).filter(function (g) { return its.some(function (x) { return String(x.id) === g; }); }), now = L.stock(r.list, its)[b.id] || [];
+      h += fold('goods', 'Goods here', now.length + ' of ' + cap, '<ul class="srb-things">' + now.map(function (g) {
+        var on = kept.indexOf(String(g.id)) >= 0; return '<li><div class="srb-row"><span>' + esc(g.n) + '</span>' + link((on ? 'free:' : 'keep:') + g.id, on ? 'Let it move' : 'Keep it here') + '</div></li>'; }).join('') + '</ul>' +
+        select('data-b-good', 'Bring a good here', [['', 'Pick a good…']].concat(its.filter(function (g) { return !now.some(function (x) { return x.id === g.id; }); }).map(function (g) { return [String(g.id), g.n]; })), '') +
+        '<p class="shr-note">Goods find their own places. One you keep here stays in this bay.</p>');
+    }
     h += fold('own', 'This bay’s own look', n ? n + ' set' : 'Same as the room', PARTS.filter(function (p) { return fits(p, b.kind); }).map(function (p) {
       var now = t[K.own[p[0]]][p[0]] || O[K.own[p[0]]][p[0]][0];
       return select('data-b-own="' + p[0] + '"', p[1], [['', 'Same as the room (' + lbl(p[0], now).toLowerCase() + ')']].concat(O[K.own[p[0]]][p[0]].map(function (v) { return [v, lbl(p[0], v)]; })), own[p[0]] || '');
@@ -196,6 +213,7 @@
     else if (a[0] === 'shelve') shelve();
     else if (a[0] === 'size') { prop = a[1]; draw(); }
     else if (a[0] === 'out') setProp(a[1], false);
+    else if (a[0] === 'keep' || a[0] === 'free') keep(a[1], a[0] === 'keep');
     else if (a[0] === 'home') here(function (x) { if (x.moves) delete x.moves[a[1]]; }, 'Back where it was.');
     else if (a[0] === 'same') here(function (x) { if (x.own) delete x.own[a[1]]; }, 'Same as the room again.');
     else if (a[0] === 'match') here(function (x) { delete x.own; }, 'This bay matches the room again.');
@@ -216,6 +234,7 @@
     if ((k = g('data-b-col'))) { if (e.type === 'input') here(function (x) { x.own = x.own || {}; x.own[k] = v; }, '', 'col:' + picked + k); else draw(); return; }
     if (e.type !== 'change') return;
     if (t.hasAttribute('data-b-add')) { if (v) add(v, room().list.map(function (x) { return x.id; }).indexOf(picked) + 1); return; }
+    if (t.hasAttribute('data-b-good')) { if (v) keep(v, true); return; }
     if (t.hasAttribute('data-b-kind')) { here(function (x, r) { if (needed(r, x)) return false; x.kind = v; }, 'Now: ' + L.options.kinds[v].toLowerCase() + '.'); draw(); return; }
     if ((k = g('data-b-own'))) { here(function (x) { x.own = x.own || {}; if (v) x.own[k] = v; else delete x.own[k]; }, 'Changed.'); return; }
     if ((k = g('data-b-life'))) { here(function (x) { x.life = (x.life || []).filter(function (l) { return l !== k; }); if (t.checked) x.life.push(k); }, L.options.life[k] + (t.checked ? ' let in.' : ' gone.')); return; }

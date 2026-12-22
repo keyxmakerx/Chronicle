@@ -204,6 +204,9 @@ type ShopRoomBay struct {
 	ID    int      `json:"id"`
 	Kind  string   `json:"kind"`
 	Props []string `json:"props,omitempty"`
+	// Goods are the shop's goods (relation ids) the owner keeps in this bay;
+	// the rest find their own places.
+	Goods []string `json:"goods,omitempty"`
 	// Moves is where the owner moved this bay's props: [right, down, size]
 	// from where the bay puts them.
 	Moves map[string][]float64 `json:"moves,omitempty"`

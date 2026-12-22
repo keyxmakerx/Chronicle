@@ -1832,7 +1832,7 @@
          for Save room. A saved counter theme keeps the same props as the
          bays, for a page that still shows the single counter. */
       var bayApi = {
-        bays: function () { var L = window.ShopRoomLong; return L.normalise(S.bays || L.usual(cbApi.theme(), S.its)); },
+        bays: function () { var L = window.ShopRoomLong; return L.normalise(S.bays || L.usual(cbApi.theme(), S.its, S.roomType)); },
         custom: function () { return !!S.bays; },
         set: function (b, soft) {
           S.bays = b; if (b && S.counter) S.counter.props = baysProps(b);

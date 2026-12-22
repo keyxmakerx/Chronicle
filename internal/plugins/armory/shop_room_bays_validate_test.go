@@ -33,6 +33,10 @@ func TestNormalizeShopRoomLayout_Bays(t *testing.T) {
 	if m := b.Moves; len(m) != 1 || m["herbs"][0] != 600 || m["herbs"][1] != -2 || m["herbs"][2] != 2 {
 		t.Errorf("moves not canonical: %v", m)
 	}
+	kept, err := NormalizeShopRoomLayout(bayRoom(bays(doorAndKeeper + `,{"id":3,"kind":"rack","props":["barrel"],"goods":["7","12"]}`)))
+	if err != nil || !strings.Contains(string(kept), `"goods":["7","12"]`) {
+		t.Errorf("goods kept in a bay: %s, %v", kept, err)
+	}
 	if strings.Contains(string(out), "html") {
 		t.Error("an unknown field was stored")
 	}
@@ -78,6 +82,8 @@ func TestNormalizeShopRoomLayout_BaysRejects(t *testing.T) {
 		"own key":           bays(doorAndKeeper + `,{"id":3,"kind":"wall","own":{"name":"x"}}`),
 		"own value":         bays(doorAndKeeper + `,{"id":3,"kind":"wall","own":{"wall":"jelly"}}`),
 		"own colour":        bays(doorAndKeeper + `,{"id":3,"kind":"wall","own":{"wood":"red;}"}}`),
+		"good key":          bays(doorAndKeeper + `,{"id":3,"kind":"table","goods":["x"]}`),
+		"good kept twice":   bays(doorAndKeeper + `,{"id":3,"kind":"table","goods":["7"]},{"id":4,"kind":"rack","goods":["7"]}`),
 		"too many in a row": bays(doorAndKeeper + `,` + strings.Join(many, ",")),
 	} {
 		t.Run(name, func(t *testing.T) {

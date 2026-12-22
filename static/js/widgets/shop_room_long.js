@@ -21,7 +21,28 @@
 (function () {
   'use strict';
   var H = 700, CAP = { shelves: 12, cabinet: 6, barrels: 2, keeper: 8 };
-  var KINDS = { door: 'Door', shelves: 'Shelves', keeper: 'Keeper’s counter', window: 'Window', cabinet: 'Glass cabinet', barrels: 'Barrels', bench: 'Workbench', wall: 'Plain wall' };
+  var KINDS = { door: 'Door', shelves: 'Shelves', keeper: 'Keeper’s counter', window: 'Window', cabinet: 'Glass cabinet', barrels: 'Barrels', table: 'Display table', rack: 'Weapon rack', crates: 'Crates and sacks', books: 'Bookcase', plinth: 'Jeweller’s steps', bench: 'Workbench', nook: 'Reading corner', stove: 'Stove', wall: 'Plain wall' };
+  function capOf(kind) { var S = counter().stands; return CAP[kind] || (S && S[kind] ? S[kind].slots.length : 0); }
+  /* What each piece of furniture is asked to hold first, by a good's family or
+     its picture. The rest of the goods fill the places left. */
+  var LIKES = {
+    rack: function (it, f) { return f === 'blade' || f === 'shield' || /hammer|gavel|axe|crosshairs|staff|wand|bow|vest/.test(it.ic); },
+    books: function (it, f) { return f === 'book' || f === 'scroll'; },
+    plinth: function (it, f) { return f === 'trinket'; },
+    crates: function (it, f) { return it.qty === null || it.qty >= 10 || f === 'crate' || f === 'box'; },
+    table: function (it, f) { return f === 'jar' || f === 'cloth' || f === 'bundle' || f === 'box'; }
+  };
+  /* The room each kind of shop starts with, left to right, and the things
+     standing in it. Shelves are added for the goods that find no place, and a
+     piece nothing stands on is left out. */
+  var USUAL = {
+    general: { bays: ['door', 'crates', 'shelves', 'keeper', 'table', 'window', 'barrels', 'stove', 'cabinet'], things: { door: ['canes'], barrels: ['bucket'], window: ['trunks', 'fern'] } },
+    forge: { bays: ['door', 'rack', 'keeper', 'shelves', 'bench', 'window', 'crates', 'barrels'], things: { door: ['bucket'], window: ['barrel', 'stool'], bench: ['anvil'] }, floor: 'flagstones' },
+    apothecary: { bays: ['door', 'shelves', 'keeper', 'bench', 'table', 'window', 'cabinet', 'barrels'], things: { door: ['fern'], keeper: ['herbs'], bench: ['alembic', 'jars'], window: ['stool', 'fern'] } },
+    library: { bays: ['door', 'books', 'keeper', 'nook', 'shelves', 'window', 'books', 'bench', 'cabinet'], things: { door: ['canes'], bench: ['orrery', 'crystal'], window: ['carpet', 'trunks'] } },
+    jeweler: { bays: ['door', 'plinth', 'keeper', 'cabinet', 'window', 'shelves', 'nook'], things: { door: ['fern'], window: ['fern', 'stool'] } },
+    market: { bays: ['door', 'barrels', 'table', 'keeper', 'crates', 'shelves', 'window'], things: { door: ['sack'], window: ['barrel', 'sack'], barrels: ['carpet'] }, floor: 'earth' }
+  };
   var FLOORS = ['boards', 'flagstones', 'earth'];
   var AIRS = { none: 'Nothing', dust: 'Dust in the light', embers: 'Embers', flies: 'Fireflies', magic: 'Wild magic', bubbles: 'Bubbles', spores: 'Spores' };
   var LIFE = { tent: 'Tentacles', drake: 'Sleeping drake', mimic: 'Chest that bites', eye: 'Watching eye', jelly: 'Drifting jellies', moths: 'Butterflies', ghost: 'Restless spirits' };
@@ -45,7 +66,7 @@
      reaches the drawing; null for anything that is not a room. */
   function normalise(raw) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.list)) return null;
-    var O = counter().options, w = raw.world || {}, ids = {}, n = 0, keeper = false;
+    var O = counter().options, w = raw.world || {}, ids = {}, goodAt = {}, n = 0, keeper = false;
     var out = { version: 1, floor: FLOORS.indexOf(raw.floor) >= 0 ? raw.floor : 'boards', air: pick(raw.air, AIRS, 'none'),
       world: { place: pick(w.place, PLACES, 'drawn'), weather: pick(w.weather, WEATHERS, 'clear'), hour: pick(w.hour, HOURS, 'day'), follow: !!w.follow }, list: [] };
     raw.list.forEach(function (b) { n = Math.max(n, +b.id || 0); });
@@ -54,9 +75,12 @@
       if (b.kind === 'keeper') keeper = true;
       var id = +b.id; if (!(id >= 1) || id % 1 || ids[id]) id = ++n; ids[id] = 1;
       var o = { id: id, kind: b.kind }, once = function (list, ok, max) { return (Array.isArray(list) ? list : []).filter(function (v, i, a) { return ok(v) && a.indexOf(v) === i; }).slice(0, max); };
-      var props = once(b.props, function (p) { return O.props.indexOf(p) >= 0; }, MAX_PROPS), life = once(b.life, function (l) { return has(LIFE, l); }, 7), own = {};
+      var props = once(b.props, function (p) { return O.props.indexOf(p) >= 0 || O.floorProps.indexOf(p) >= 0; }, MAX_PROPS), life = once(b.life, function (l) { return has(LIFE, l); }, 7), own = {};
       if (props.length) o.props = props;
       var mv = movesOf(b.moves, props); if (mv) o.moves = mv;
+      // Goods the owner keeps in this bay; one good stands in one bay.
+      var kept = once((Array.isArray(b.goods) ? b.goods : []).map(String), function (g) { return /^[1-9]\d{0,9}$/.test(g) && !goodAt[g]; }, capOf(b.kind)); kept.forEach(function (g) { goodAt[g] = 1; });
+      if (kept.length) o.goods = kept;
       if (life.length) o.life = life;
       if (b.view && has(PLACES, b.view)) o.view = b.view;
       Object.keys(b.own || {}).forEach(function (k) {
@@ -83,7 +107,7 @@
     return n ? out : null;
   }
   // The bay a prop of the counter room moves to: benches take what stands on a counter, the keeper what hangs over it.
-  var PROP_BAY = { cL: 'bench', tallR: 'bench', piece: 'bench', ladder: 'shelves', wallR: 'window', ceil: 'keeper', air: 'keeper', lane: 'window' };
+  var PROP_BAY = { cL: 'bench', tallR: 'bench', piece: 'bench', ladder: 'shelves', wallR: 'window', ceil: 'keeper', air: 'keeper', lane: 'window', ground: 'window' };
   function placeProps(list, props) {
     var A = counter().options.propAt;
     (props || []).forEach(function (p) {
@@ -91,36 +115,49 @@
       b.props = b.props || []; if (b.props.indexOf(p) < 0 && b.props.length < MAX_PROPS) b.props.push(p);
     });
   }
-  // How many goods want each kind of place.
-  function wants(its) { return counter().layout(its, { shelf: 1e4, 'case': CAP.keeper, cabinet: CAP.cabinet, barrel: CAP.barrels }); }
-  // The room a shop has before its owner arranges one.
-  function usual(theme, its) {
-    var t = counter().normalise(theme), w = wants(its || []), n = Math.max(1, Math.min(MAX_BAYS - 8, Math.ceil(w.shelf.length / CAP.shelves))), k = ['door', 'shelves', 'keeper'], i;
-    if (t.skeleton.opening !== 'none') k.push('window');
-    for (i = 1; i < n; i++) k.push('shelves');
-    if (w.cabinet.length) k.push('cabinet');
-    k.push('barrels');
-    var bench = (t.props || []).some(function (p) { return PROP_BAY[(counter().options.propAt[p] || {}).at] === 'bench'; });
-    if (bench) k.push('bench');
-    var list = k.map(function (kind, j) { return { id: j + 1, kind: kind }; });
+  // The room a shop has before its owner arranges one: a start they can change, never a fixed room.
+  function usual(theme, its, type) {
+    var t = counter().normalise(theme), P = USUAL[type] || USUAL.general, n = 0, first = {}, more, at;
+    its = its || [];
+    var list = P.bays.filter(function (k) { return k !== 'window' || t.skeleton.opening !== 'none'; }).map(function (kind) {
+      var b = { id: ++n, kind: kind }; if (!first[kind] && P.things[kind]) b.props = P.things[kind].slice(); first[kind] = 1; return b;
+    });
+    while (list.length < MAX_BAYS && stock(list, its).more.length) {
+      at = list.map(function (b) { return b.kind; }).lastIndexOf('shelves'); list.splice(at < 0 ? list.length : at + 1, 0, { id: ++n, kind: 'shelves' });
+    }
+    more = stock(list, its);
+    var held = list.filter(function (b) { return more[b.id].length; }).length;
+    list = list.filter(function (b) { return b.kind === 'keeper' || !capOf(b.kind) || more[b.id].length || (!held && b.kind === 'shelves'); });
     placeProps(list, t.props);
     // The town outside is a painted one; any other scene keeps its drawing. A shop that used the campaign's own sky follows the calendar.
     var o = t.theme.outside;
-    return { version: 1, floor: 'boards', air: 'none', world: { place: (t.theme.scene || 'town') === 'town' ? 'city' : 'drawn', weather: o === 'rain' ? 'rain' : 'clear', hour: o === 'day' || o === 'night' ? o : 'dusk', follow: o === 'live' }, list: list };
+    return { version: 1, floor: P.floor || 'boards', air: 'none', world: { place: (t.theme.scene || 'town') === 'town' ? 'city' : 'drawn', weather: o === 'rain' ? 'rain' : 'clear', hour: o === 'day' || o === 'night' ? o : 'dusk', follow: o === 'live' }, list: list };
   }
   function themeOf(b, room) {
     var t = copy(room), o = b.own || {}; t.props = [];
     Object.keys(o).forEach(function (k) { if (has(OWN, k)) t[OWN[k]][k] = o[k]; });
     return t;
   }
-  // Which good stands in which bay: { bay id: [goods], more: [those with no place] }.
+  /* Which good stands in which bay: { bay id: [goods], more: [those with no
+     place] }. A good its owner set in a bay stands there; furniture made for
+     one kind of good takes that kind next, and the rest go where the counter
+     room would put them, then wherever there is still a place. */
   function stock(list, its) {
-    var n = { shelves: 0, cabinet: 0, barrels: 0, keeper: 0 }, out = { more: [] };
-    list.forEach(function (b) { if (has(n, b.kind)) n[b.kind]++; out[b.id] = []; });
-    var w = counter().layout(its, { shelf: n.shelves * CAP.shelves, 'case': n.keeper * CAP.keeper, cabinet: n.cabinet * CAP.cabinet, barrel: n.barrels * CAP.barrels });
-    var from = { shelves: w.shelf.slice(), cabinet: w.cabinet.slice(), barrels: w.barrel.slice(), keeper: w['case'].slice() };
-    list.forEach(function (b) { if (from[b.kind]) out[b.id] = from[b.kind].splice(0, CAP[b.kind]); });
-    out.more = w.more; return out;
+    var out = { more: [] }, room = {}, C = counter(), taken = {}, left;
+    var free = function (kind) { return list.filter(function (b) { return b.kind === kind && room[b.id] > 0; }); };
+    function set(b, it) { out[b.id].push(it); room[b.id]--; taken[it.id] = 1; }
+    function fill(kind, goods) {
+      goods.forEach(function (it) { if (taken[it.id]) return; var b = free(kind)[0]; if (b) set(b, it); });
+    }
+    list.forEach(function (b) { out[b.id] = []; room[b.id] = capOf(b.kind); });
+    list.forEach(function (b) { (b.goods || []).forEach(function (id) { var it = its.filter(function (g) { return String(g.id) === String(id); })[0]; if (it && !taken[it.id] && room[b.id] > 0) set(b, it); }); });
+    Object.keys(LIKES).forEach(function (kind) { if (free(kind).length) fill(kind, its.filter(function (it) { return LIKES[kind](it, C.family(it.ic)); })); });
+    left = its.filter(function (it) { return !taken[it.id]; });
+    var n = {}; ['shelves', 'cabinet', 'barrels', 'keeper'].forEach(function (k) { n[k] = free(k).reduce(function (a, b) { return a + room[b.id]; }, 0); });
+    var w = C.layout(left, { shelf: n.shelves, 'case': n.keeper, cabinet: n.cabinet, barrel: n.barrels });
+    fill('barrels', w.barrel); fill('cabinet', w.cabinet); fill('keeper', w['case']); fill('shelves', w.shelf);
+    w.more.forEach(function (it) { var b = list.filter(function (x) { return LIKES[x.kind] && room[x.id] > 0; })[0]; if (b) set(b, it); else out.more.push(it); });
+    return out;
   }
 
   // ---- Pictures ----
@@ -198,7 +235,7 @@
   }
   /* A small picture of one bay, for the builder's choices: spec as drawBay
      takes it, crop the name of the prop to frame, or null for the bay's usual framing. */
-  var SMALL = {}, FRAME = { keeper: [60, 620], door: [40, 470], cabinet: [40, 470], barrels: [250, 310], bench: [220, 420] };
+  var SMALL = {}, FRAME = { keeper: [60, 620], door: [40, 470], cabinet: [40, 470], barrels: [250, 310], bench: [220, 420], table: [200, 430], rack: [260, 380], crates: [180, 450], books: [120, 470], plinth: [320, 310], nook: [270, 370], stove: [160, 460] };
   function thumb(spec, icons, image, crop, cb, alive) {
     var key = JSON.stringify([spec, crop, image]); if (SMALL[key]) { cb(SMALL[key]); return; }
     queue({ near: function () { return 1e6; }, alive: alive || function () { return true; }, run: function (done) {
@@ -279,7 +316,7 @@
     function setModel(m) {
       M = { its: m.its || [], basket: m.basket || {}, icons: m.icons || window.ShopRoomIcons || {}, image: m.image || '', name: m.name || 'Shop', roomType: m.roomType || 'general', today: m.today && m.today.line ? m.today : null, lines: !!m.lines, campaignId: m.campaignId ? String(m.campaignId) : '', arr: !!m.arr, cur: m.cur || 0 };
       T = C.normalise(m.counter || C.starterFor(M.roomType));
-      B = normalise(m.bays) || usual(T, M.its); ST = stock(B.list, M.its);
+      B = normalise(m.bays) || usual(T, M.its, M.roomType); ST = stock(B.list, M.its);
       if (held && !good(held)) held = null;
       if (looking && !good(looking)) looking = null;
     }
@@ -553,8 +590,8 @@
   }
   function call(host, fn, a) { var c = host && host._long; return c ? c[fn](a) : false; }
   window.ShopRoomLong = {
-    render: render, normalise: normalise, usual: usual, stock: stock, themeOf: themeOf, placeProps: placeProps, thumb: thumb, wants: wants,
-    options: { kinds: KINDS, floors: FLOORS, airs: AIRS, life: LIFE, places: PLACES, weathers: WEATHERS, hours: HOURS, own: OWN, maxBays: MAX_BAYS, maxProps: MAX_PROPS, cap: CAP },
+    render: render, normalise: normalise, usual: usual, stock: stock, themeOf: themeOf, placeProps: placeProps, thumb: thumb,
+    options: { kinds: KINDS, floors: FLOORS, airs: AIRS, life: LIFE, places: PLACES, weathers: WEATHERS, hours: HOURS, own: OWN, maxBays: MAX_BAYS, maxProps: MAX_PROPS, cap: CAP, capOf: capOf },
     sync: function (host, model) { call(host, 'update', model); },
     escape: function (host) { return !!call(host, 'escape'); },
     pause: function (host, on) { call(host, 'pause', on); },
