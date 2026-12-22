@@ -273,7 +273,7 @@ var (
 	DiceSetKeys = []string{
 		"jewelled", "confetti", "acrylic", "cage", "heartlight", "gothic", "obsidian", "moonstone", "oak", "nebula", "bone", "scale",
 		"damascus", "cloisonne", "kintsugi", "leather", "runestone", "arcana", "relic", "agate", "neon", "amber", "botanical", "clockwork",
-		"dichroic", "machined", "opal", "liquidcore", "rutile", "gem",
+		"dichroic", "machined", "opal", "liquidcore", "rutile", "gem", "stones", "spellglass",
 	}
 	CritSuccKeys = []string{"godlight", "dragoneye", "seal"}
 	CritFailKeys = []string{"rot", "pit", "rift"}

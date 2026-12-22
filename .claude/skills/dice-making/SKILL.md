@@ -5,7 +5,8 @@ description: Making or changing a Chronicle dice set or crit effect, including h
 
 # Making dice sets and crit effects
 
-Dice are painted in code. There are no image files. Read `static/js/dice.ai.md`
+Dice are painted in code, with two exceptions that use pictures: the crits
+(`dice/tex/grim/`) and the painted stones (`dice/tex/stone/`). Read `static/js/dice.ai.md`
 first: it says how the engine loads, what quality levels exist and what
 `Chronicle.dice` offers. This guide covers how to make a new set or crit.
 
@@ -52,6 +53,11 @@ first: it says how the engine loads, what quality levels exist and what
    (ink), and give each colour a `tint` (the colour seen through the middle) and,
    for a pale ink, an `inkBack` (the ink seen from inside). `sets/gem.js` is the
    example.
+   For something alive or painted inside the stone, give a colour `inner` (GLSL),
+   and `tex` for a picture it reads. `sets/spellglass.js` and `sets/stones.js` are
+   the examples. Check Basic too: it draws `inner` once per pixel. Give the
+   landed number a `burn` that contrasts with the magic behind it, and the
+   `enamel` show, whose solid number stands clear of a bright flame.
 8. To carry a pattern across edges, do not paint it per face. Kintsugi's
    `shader` reads the vertex `position` in the die's own space (`vKtP`), so a
    seam that leaves one face carries on across the edge onto the next. A face
