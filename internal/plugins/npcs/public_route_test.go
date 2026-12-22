@@ -35,6 +35,8 @@ func (stubNPCSvc) ListTags(context.Context, string, int, string, bool) ([]NPCTag
 func (stubNPCSvc) SetTagLister(TagLister) {}
 func (stubNPCSvc) SetPartyCheck(PartyCheck) {}
 
+func (stubNPCSvc) SetStandInPicker(StandInPicker) {}
+
 type stubCampaignSvc struct {
 	campaigns.CampaignService
 	campaign *campaigns.Campaign

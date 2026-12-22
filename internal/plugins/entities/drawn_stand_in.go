@@ -150,9 +150,18 @@ func splitKeywords(v any) []string {
 // the drawn figure's static file.
 func standInSrc(ctx context.Context, s *StandIn) string {
 	if s.Figure != "" {
-		return layouts.AssetURL("/static/img/standins/" + s.Figure + ".svg")
+		return layouts.AssetURL(s.FigurePath())
 	}
 	return layouts.MediaURL(ctx, s.ImagePath)
+}
+
+// FigurePath is the drawn figure's static file, or "" when a tag's picture
+// stands in instead.
+func (s *StandIn) FigurePath() string {
+	if s.Figure == "" {
+		return ""
+	}
+	return "/static/img/standins/" + s.Figure + ".svg"
 }
 
 // standInLabel is the small mark on a stand-in, for whoever may change it.

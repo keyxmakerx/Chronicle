@@ -4729,6 +4729,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "map-viewer", Scripts: []string{"js/map_viewer.js"}},
 			{Name: "entity-map", Scripts: []string{"js/map_viewer.js", "js/map_focus.js", "js/entity_map.js"}},
+			{Name: "map-hex-thumb", Scripts: []string{"js/map_hex_thumb.js"}},
 			{Name: "map-widget", Scripts: []string{"js/map_annotations.js", "js/map_shapes.js", "js/map_roads.js", "js/map_widget.js"}},
 			{Name: "map-block-picker", Scripts: []string{"js/map_block_picker.js"}},
 			{Name: "where-it-is", Scripts: []string{"js/where_it_is.js"}},
@@ -5350,6 +5351,7 @@ func (a *App) RegisterRoutes() {
 	npcSvc := npcs.NewNPCService(npcRepo, &npcEntityTypeFinderAdapter{lists: characterListService}, &entityVisibilityFilterAdapter{svc: entityService})
 	npcSvc.SetTagLister(&npcTagListerAdapter{svc: tagService})
 	npcSvc.SetPartyCheck(&npcPartyCheckAdapter{addons: addonService})
+	npcSvc.SetStandInPicker(&npcStandInAdapter{tags: tagFetcherAdapter, types: entityService})
 	npcHandler := npcs.NewHandler(npcSvc)
 	npcHandler.SetVisibilityToggler(&npcVisibilityTogglerAdapter{svc: entityService})
 	npcs.RegisterRoutes(e, npcHandler, campaignService, authService, addonService)

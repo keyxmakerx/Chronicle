@@ -465,3 +465,61 @@ func TestNPCService_PlayableLeavesOnlyForAParty(t *testing.T) {
 		})
 	}
 }
+
+// fakeStandIns records which cards it was asked about, and with what sight.
+type fakeStandIns struct {
+	asked  []string
+	dmTeam bool
+	err    error
+}
+
+func (f *fakeStandIns) StandIns(_ context.Context, _ string, cards []NPCCard, dmTeam bool) (map[string]StandIn, error) {
+	f.dmTeam = dmTeam
+	out := map[string]StandIn{}
+	for _, c := range cards {
+		f.asked = append(f.asked, c.ID)
+		out[c.ID] = StandIn{StaticPath: "/static/img/standins/guard.svg"}
+	}
+	return out, f.err
+}
+
+// Only cards without a portrait get a stand-in, chosen with the reader's own
+// sight, and a failed choice still lists the characters.
+func TestListNPCs_StandIns(t *testing.T) {
+	portrait := "media-1"
+	repo := &mockNPCRepo{
+		listIDsFn: func(context.Context, string, []int, NPCListOptions) ([]string, error) { return []string{"a", "b"}, nil },
+		getByIDsFn: func(context.Context, string, []string) ([]NPCCard, error) {
+			return []NPCCard{{ID: "a", Name: "A", ImagePath: &portrait}, {ID: "b", Name: "B"}}, nil
+		},
+	}
+	for _, tt := range []struct {
+		name   string
+		dmTags bool
+		err    error
+		want   string
+	}{
+		{"player", false, nil, "/static/img/standins/guard.svg"},
+		{"GM", true, nil, "/static/img/standins/guard.svg"},
+		{"the choice fails", false, context.Canceled, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			picker := &fakeStandIns{err: tt.err}
+			svc := NewNPCService(repo, &mockTypeFinder{typeID: 1}, nil)
+			svc.SetStandInPicker(picker)
+			cards, _, err := svc.ListNPCs(context.Background(), "camp", int(permissions.RoleOwner), "u", NPCListOptions{Page: 1, PerPage: 10, IncludeDmOnlyTags: tt.dmTags})
+			if err != nil || len(cards) != 2 {
+				t.Fatalf("got %d cards, err %v", len(cards), err)
+			}
+			if len(picker.asked) != 1 || picker.asked[0] != "b" || picker.dmTeam != tt.dmTags {
+				t.Errorf("asked about %v with dmTeam %v", picker.asked, picker.dmTeam)
+			}
+			if cards[0].StandIn != (StandIn{}) || cards[1].StandIn.StaticPath != tt.want {
+				t.Errorf("stand-ins: %+v, %+v", cards[0].StandIn, cards[1].StandIn)
+			}
+			if got := cards[0].pictureSrc(context.Background()); got == "" {
+				t.Error("the page's own portrait must still show")
+			}
+		})
+	}
+}

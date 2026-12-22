@@ -74,24 +74,18 @@ templ BlockEntityMapEmbed(cc *campaigns.CampaignContext, entityID string, data M
 		>
 			@mapFrameOrnaments(data.Map.Name)
 			<div class="mp-viewport">
-				<div class="mp-art-wrap">
+				<div
+					class="mp-art-wrap"
+					if data.Map.DrawsHexes() {
+						data-widget="map-hex-thumb"
+					}
+				>
 					if data.Map.HasImage() {
 						<img src={ mapImageSrc(ctx, data.Map) } alt="" class="mp-art" loading="lazy"/>
 					} else {
-						// No picture: a hex map draws its hexes here from what this
-						// viewer may see (static/js/entity_map.js); any other
-						// map, or a hex map with nothing to show, keeps the line.
-						if data.DisplayOrDefault().GridType == "hex" {
-							<canvas
-								class="mp-art mp-art-hex"
-								hidden
-								aria-hidden="true"
-								data-hexes-url={ fmt.Sprintf("/campaigns/%s/maps/%s/hexes", cc.Campaign.ID, data.Map.ID) }
-								data-hex-look-src={ scriptURL("map_hex_look.js") }
-								data-hex-art-src={ scriptURL("map_hex_art.js") }
-								data-hex-preview-src={ layouts.AssetURL("/static/js/widgets/hex_map_preview.js") }
-							></canvas>
-						}
+						// No picture: a hex map draws its hexes; any other map, or
+						// a hex map with nothing to show, keeps the line.
+						@mapHexCanvas(cc.Campaign.ID, data.Map, "mp-art mp-art-hex")
 						<span class="mp-blank" data-mp-blank>
 							<i class="fa-solid fa-map" aria-hidden="true"></i>
 							<span>Drawn on a blank sheet</span>
@@ -102,6 +96,23 @@ templ BlockEntityMapEmbed(cc *campaigns.CampaignContext, entityID string, data M
 		</div>
 		<p class="text-xs text-fg-muted mt-2">Click the map to open it.</p>
 	</div>
+}
+
+// mapHexCanvas is where a hex map with no picture draws its hexes, for the
+// map-hex-thumb widget around it (static/js/map_hex_thumb.js), which reads
+// what this viewer may see. Any other map gets nothing.
+templ mapHexCanvas(campaignID string, m *Map, class string) {
+	if m.DrawsHexes() {
+		<canvas
+			class={ class }
+			hidden
+			aria-hidden="true"
+			data-hexes-url={ fmt.Sprintf("/campaigns/%s/maps/%s/hexes", campaignID, m.ID) }
+			data-hex-look-src={ scriptURL("map_hex_look.js") }
+			data-hex-art-src={ scriptURL("map_hex_art.js") }
+			data-hex-preview-src={ layouts.AssetURL("/static/js/widgets/hex_map_preview.js") }
+		></canvas>
+	}
 }
 
 // BlockEntityMapChoose is the Scribe+ "no map picked yet" state: the map
@@ -159,16 +170,22 @@ templ BlockEntityMapChoose(cc *campaigns.CampaignContext, entityID string, maps 
 						onclick={ pickerCall("select") }
 						ondblclick={ pickerCall("pick") }
 					>
-						<span class="mp-pick-th">
+						<span
+							class="mp-pick-th"
+							if m.DrawsHexes() {
+								data-widget="map-hex-thumb"
+							}
+						>
 							if m.HasImage() {
 								<img src={ mapImageSrc(ctx, &m) } alt="" loading="lazy"/>
 							} else {
-								<i class="fa-solid fa-map" aria-hidden="true"></i>
+								@mapHexCanvas(cc.Campaign.ID, &m, "")
+								<i class="fa-solid fa-map" aria-hidden="true" data-mp-blank></i>
 							}
 							<span class="mp-pick-ck"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
 						</span>
 						<b>{ m.Name }</b>
-						if m.Display != nil && m.Display.Grid != nil && m.Display.Grid.Type == GridHex {
+						if m.IsHex() {
 							<small>Hexes</small>
 						}
 					</button>
