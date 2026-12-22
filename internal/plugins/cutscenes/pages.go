@@ -177,12 +177,34 @@ func endingOnChange() templ.ComponentScript {
 	return inline("cswEnding", `(function(b){var f=b.closest('form');if(!f){return;}var a=f.querySelector('[data-csw-after]');var w=f.querySelector('[data-csw-wait]');var on=f.querySelector('input[name=end_kind][value=auto]');if(a&&on){a.hidden=!on.checked;}if(w&&on){w.hidden=on.checked;}})(this)`)
 }
 
-// ovKindOnChange does the same for one layer on top: only an eye has looks
-// and a pupil. A colour still at some kind's own default moves to the new
+// ovKindOnChange does the same for one layer on top: the eye, firelight and
+// films have looks, and only an eye the settings that say what it is. One Look picker in the row
+// stays on whatever the kind, so the posted looks line up (see overlayLook). A film
+// takes its own time, so picking one fills in how long. A colour still at some kind's own default moves to the new
 // kind's, so rain picked over an eye isn't green; a colour the Director
 // chose stays.
 func ovKindOnChange() templ.ComponentScript {
-	return inline("cswOvKind", `(function(s){var d=`+defaultColorsJS()+`;var r=s.closest('[data-csw-row]');if(!r){return;}r.querySelectorAll('[data-csw-ov-look],[data-csw-ov-pupil]').forEach(function(l){l.hidden=s.value!==`+jsStr(OverlayEye)+`;});var c=r.querySelector('[data-csw-ov-color]');if(c){c.hidden=s.value===`+jsStr(OverlayLetterbox)+`;var i=c.querySelector('input');if(i&&d[s.value]){var v=i.value.toLowerCase(),own=false;for(var k in d){if(d[k]===v){own=true;}}if(own){i.value=d[s.value];}}}})(this)`)
+	return inline("cswOvKind", `(function(s){var d=`+defaultColorsJS()+`;var r=s.closest('[data-csw-row]');if(!r){return;}var eye=`+jsStr(OverlayEye)+`,film=`+jsStr(OverlayFilm)+`,mine={};mine[`+jsStr(OverlayFirelight)+`]=mine[film]=1;r.querySelectorAll('[data-csw-ov-look]').forEach(function(l){var k=l.getAttribute('data-csw-ov-look');l.hidden=s.value!==k;l.querySelector('select').disabled=mine[k]?s.value!==k:!!mine[s.value];});var b=r.querySelector('[data-csw-ov-builds]'),n=b&&b.querySelector('input');if(n){var was=b.hidden;b.hidden=s.value===film;if(b.hidden){n.value=r.querySelector('[data-csw-ov-look='+film+'] option:checked').getAttribute('data-secs');}else if(was){n.value=`+num(DefaultSeconds)+`;}}r.querySelectorAll('[data-csw-ov-eye]').forEach(function(l){l.hidden=s.value!==eye;});r.querySelectorAll('[data-csw-ov-other]').forEach(function(l){l.hidden=s.value===eye;});var c=r.querySelector('[data-csw-ov-color]');if(c){c.hidden=s.value===film||s.value===`+jsStr(OverlayLetterbox)+`;var i=c.querySelector('input');if(i&&d[s.value]){var v=i.value.toLowerCase(),own=false;for(var k in d){if(d[k]===v){own=true;}}r.querySelectorAll('option[data-color]').forEach(function(e){if(e.getAttribute('data-color')===v){own=true;}});if(own){var e=s.value===eye&&r.querySelector('option[data-color]:checked');i.value=e?e.getAttribute('data-color'):d[s.value];}}}})(this)`)
+}
+
+// ovLookOnChange fills in how long the picked film takes, for the timeline.
+func ovLookOnChange() templ.ComponentScript {
+	return inline("cswOvLook", `(function(s){var r=s.closest('[data-csw-row]'),n=r&&r.querySelector('[name=ov_seconds]'),v=s.selectedOptions[0].getAttribute('data-secs');if(n&&v){n.value=v;}})(this)`)
+}
+
+// filmSecs is how long a film takes, for its option; empty for other looks.
+func filmSecs(kind, look string) string {
+	if kind != OverlayFilm {
+		return ""
+	}
+	return num(Films[look].Seconds)
+}
+
+// ovEyeOnChange gives a layer the picked eye's own colours, power and
+// sparks, unless the Director chose others: only a value still at the last
+// eye's own moves. The picker carries that eye's own values.
+func ovEyeOnChange() templ.ComponentScript {
+	return inline("cswOvEye", `(function(s){var r=s.closest('[data-csw-row]'),n=s.selectedOptions[0];if(!r||!n){return;}['color','glow','power','sparks'].forEach(function(k){var f=r.querySelector('[name=ov_'+k+']'),v=n.getAttribute('data-'+k);if(f&&f.value.toLowerCase()===s.getAttribute('data-'+k)){f.value=v;}s.setAttribute('data-'+k,v);});})(this)`)
 }
 
 // defaultColorsJS writes DefaultColors as a JS object literal, in kind

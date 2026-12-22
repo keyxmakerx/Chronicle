@@ -175,8 +175,36 @@ func TestEngineColorsMatchTheServer(t *testing.T) {
 		}
 	}
 	for _, k := range OverlayKinds {
-		if _, ok := DefaultColors[k.Key]; !ok && k.Key != OverlayLetterbox {
-			t.Errorf("%s takes a colour but has no default", k.Key)
+		if _, ok := DefaultColors[k.Key]; ok != takesColor(k.Key) {
+			t.Errorf("%s has a default colour: %v, takes one: %v", k.Key, ok, takesColor(k.Key))
+		}
+	}
+}
+
+// A film's layer builds for as long as its story takes, on both sides, or
+// Close would come up in the middle of one; and every film the server offers
+// has its clip and its still beside the engine.
+func TestEngineFilmsMatchTheServer(t *testing.T) {
+	js := filepath.Join("..", "..", "..", "static", "js")
+	src, err := os.ReadFile(filepath.Join(js, "cutscene_engine.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := map[string]string{}
+	for _, m := range regexp.MustCompile(`\{ id: '([a-z]+)',[^\n]* secs: ([0-9.]+),`).FindAllStringSubmatch(string(src), -1) {
+		engine[m[1]] = m[2]
+	}
+	if len(engine) != len(Films) || len(Films) != len(Looks[OverlayFilm]) {
+		t.Fatalf("the engine has %d films, the server %d and %d looks", len(engine), len(Films), len(Looks[OverlayFilm]))
+	}
+	for _, l := range Looks[OverlayFilm] {
+		if got := num(Films[l.Key].Seconds); engine[l.Key] != got {
+			t.Errorf("%s: the engine takes %s s, the server %s", l.Key, engine[l.Key], got)
+		}
+		for _, ext := range []string{".webm", ".webp"} {
+			if _, err := os.Stat(filepath.Join(js, "cut_film", l.Key+ext)); err != nil {
+				t.Errorf("%s: %v", l.Key, err)
+			}
 		}
 	}
 }

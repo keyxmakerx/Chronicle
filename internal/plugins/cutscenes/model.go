@@ -25,6 +25,7 @@ const (
 	OverlaySigil     = "sigil"
 	OverlayFirelight = "firelight"
 	OverlayDust      = "dust"
+	OverlayFilm      = "film"
 
 	StyleWhisper = "whisper"
 	StyleTitle   = "title"
@@ -93,17 +94,18 @@ var (
 		{BackgroundNone, "Nothing", "no background of its own; only the layers on top and the words are drawn"},
 	}
 	OverlayKinds = []Kind{
-		{OverlayEye, "An eye opens", "a single eye opens in the middle of the screen, burning with light in its colour, with fire blooming round it"},
+		{OverlayEye, "An eye opens", "a single living eye opens in the middle of the screen, its iris lit from within in its colour, and blinks now and then"},
 		{OverlayEmbers, "Embers", "glowing sparks drift up from the bottom of the screen in its colour"},
 		{OverlayLetterbox, "Film bars", "black bars slide in from the top and bottom and stay, framing the screen like a widescreen film"},
 		{OverlayRain, "Rain", "slanting rain falls at two depths under a darkened, overcast sky, with a mist where it lands"},
 		{OverlayLightning, "Lightning", "the clouds gather and glow, then a forked bolt strikes with one flash once it has built, and strikes again every seven to eleven seconds; under Calm and Off there is no flash"},
 		{OverlaySnow, "Snow", "flakes drift down at three depths and sway on a light wind"},
 		{OverlayFog, "Fog", "banks of mist roll in from below and drift across the lower screen at different speeds"},
-		{OverlayStars, "Night sky", "a night sky comes out one star at a time over a faint band of nebula, twinkles, and now and then a star falls"},
+		{OverlayStars, "Night sky", "a night sky comes out one star at a time over the band of the Milky Way, twinkles, and now and then a star falls"},
 		{OverlaySigil, "Magic circle", "a glowing circle draws itself in the middle of the screen, then a seven-pointed star and a ring of made-up runes that turns slowly"},
-		{OverlayFirelight, "Firelight", "the warm, flickering light of a fire just out of sight below, with the dark gathering above it"},
+		{OverlayFirelight, "Firelight", "a campfire burning low in the dark, or only the warm, flickering light of a fire out of sight, by its look"},
 		{OverlayDust, "Dust storm", "a dust storm blows across the screen: the light turns dim and amber, banks of dust roll past at three depths and grains streak by on the wind"},
+		{OverlayFilm, "Filmed scene", "a few seconds of film fill the screen in their own colours, with the words under them; which one is its look"},
 	}
 	TextStyles = []Kind{
 		{StyleWhisper, "Whisper", "small, spaced italic letters that fade in softly"},
@@ -241,9 +243,24 @@ var Looks = map[string][]Look{
 		{"dust", "Dust storm rolls in", "a wall of dust rolls across from one side, its billowing front lit amber, and leaves the dark behind it", ""},
 	},
 	OverlayEye: {
-		{"rift", "Burning seam", "a line of fire burns across the dark and tears open into a ragged eye with a round pupil that narrows onto you; as it opens, fire blooms around it in the eye's colour and a haze of heat veils the eye", PupilRound},
-		{"almond", "Lids part", "a thin seam of light cracks, hesitates, then the lids part on a burning iris with a slit pupil; as they open, fire blooms around the eye and a haze of heat veils it", PupilSlit},
-		{"gather", "Sparks gather", "sparks drift out of the dark into a ring of fire; lines of light draw the eye around it, the pupil splits open and fire blooms around it under a haze of heat", PupilSlit},
+		{"rift", "Burning seam", "a burning seam runs along the closed lids, then they part on a living eye with a round pupil that narrows onto you, lit from within in its colour", PupilRound},
+		{"almond", "Lids part", "the closed lids part on a living eye with a slit pupil, its iris lit from within; it watches, and now and then it blinks", PupilSlit},
+		{"gather", "Sparks gather", "sparks drift up out of the dark and gather, and the open eye shows through them", PupilSlit},
+	},
+	OverlayFirelight: {
+		{"campfire", "Campfire", "a campfire burns low in the middle of the screen, its light flickering over the ground and up into the smoke; under Calm and Off only its light shows", ""},
+		{"glow", "Only its light", "the warm, flickering light of a fire just out of sight below, with the dark gathering above it", ""},
+	},
+	OverlayFilm: {
+		{"tear", "A tear in the air", "the air splits open on a violet sky over ruins, and something horned walks up to the other side", ""},
+		{"sun", "The black sun", "the sun goes black over a bare ridge and red fire crawls out around its edge", ""},
+		{"deep", "The deep", "under dark water a tentacle uncurls towards the light, and then the rest of it moves", ""},
+		{"slime", "The slime", "black slime in the dark; one eye opens in it, then another, until it is full of them", ""},
+		{"flesh", "Look closer", "raw red lids draw back from one great eye, and its pupil turns out to be a cluster of smaller eyes, all looking at the player; body horror, so only for a table that is fine with it", ""},
+		{"horror", "The wrong face", "black, then one ordinary eye opens, and a second beside it, a little too low and tilted; the first blinks sideways, and all at once many more kinds of eyes open round them; body horror, so only for a table that is fine with it", ""},
+		{"glass", "The broken world", "a lone cottage on a hill; the world round it cracks like glass, each piece shows a different adventure, and the edges burn out to white, with the words dark on it", ""},
+		{"time", "Time turns back", "a great clock slows and stops, its sand hangs in the air and the colour drains away, and then the same moment runs backwards", ""},
+		{"step", "The teleport", "through the traveller's own eyes: light climbs out of the floor, the hall comes apart, and they are pulled through a tunnel into the dark, so the next words can say where they are; fast movement", ""},
 	},
 }
 
@@ -284,20 +301,20 @@ func lookOf(kind, key string) (Look, bool) {
 // Limits on a scene. Numbers outside them are clamped, never refused; counts
 // and text lengths over them are refused with a plain sentence.
 const (
-	MaxNameChars   = 120
-	MaxOverlays    = 8
-	MaxTextLines   = 12
-	MaxSayChars    = 280
-	MaxMoments     = 6
-	MaxAskChars    = 200
-	MaxNoteChars   = 500
-	MaxRollChars   = 200
-	RollTiers      = 3
-	MinSeconds     = 0.5
-	MaxSeconds     = 60.0
-	MaxAt          = 120.0
-	MaxAfter       = 60.0
-	DefaultAfter   = 3.0
+	MaxNameChars = 120
+	MaxOverlays  = 8
+	MaxTextLines = 12
+	MaxSayChars  = 280
+	MaxMoments   = 6
+	MaxAskChars  = 200
+	MaxNoteChars = 500
+	MaxRollChars = 200
+	RollTiers    = 3
+	MinSeconds   = 0.5
+	MaxSeconds   = 60.0
+	MaxAt        = 120.0
+	MaxAfter     = 60.0
+	DefaultAfter = 3.0
 	// A tap scene nobody taps ends by itself this long after its last layer;
 	// 0 waits for a tap for ever. The wait counts only while the scene is
 	// not holding on a moment.
@@ -394,12 +411,22 @@ func PlayerScene(sc Scene) Scene {
 }
 
 // Params are a layer's settings beyond kind and timing: an overlay's colour,
-// and the look of a kind that has several (falling asleep, the eye). An
+// the look of a kind that has several (falling asleep, the eye), and what an
+// eye is. An
 // unknown param is dropped when the layer is read.
 type Params struct {
 	Color string `json:"color,omitempty"`
 	Look  string `json:"look,omitempty"`
 	Pupil string `json:"pupil,omitempty"` // eye only; empty draws its look's own
+
+	// Eye only, see EyeSettings; empty plays what the eye does without it.
+	Eye    string `json:"eye,omitempty"`
+	Size   string `json:"size,omitempty"`
+	Power  string `json:"power,omitempty"`
+	Glow   string `json:"glow,omitempty"` // the power's colour
+	Life   string `json:"life,omitempty"`
+	Lids   string `json:"lids,omitempty"`
+	Sparks string `json:"sparks,omitempty"`
 }
 
 // Background is the bottom layer: how the screen goes dark.

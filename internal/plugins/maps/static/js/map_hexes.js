@@ -17,8 +17,9 @@
  *    SVG stay on top. Only hexes in view are drawn, the canvas is redrawn when
  *    a pan or zoom ends (not every frame), and tiles are cached per terrain,
  *    piece and zoom step in a bounded cache. Realistic tiles are costly, so
- *    they are painted a few at a time between frames, with a flat colour or a
- *    nearby size standing in until they are ready.
+ *    they are painted in workers and kept in the browser between visits
+ *    (TilePool), or, where workers cannot run, a few at a time between frames;
+ *    a flat colour or a nearby size stands in until they are ready.
  * In Realistic each terrain has a dozen pieces; a hex's piece is the one it was
  * painted with, or, for Mix (null), one picked from where it sits, so it never
  * changes on a redraw. The art uses only the cells this viewer was sent, so it
@@ -702,6 +703,19 @@
   var ART_STYLES = ['real', 'detailed', 'simple'];
   var DEFAULT_ART = 'detailed';
   var ART_LABELS = { real: 'Realistic', detailed: 'Detailed', simple: 'Simple' };
+  // How Realistic lays out hexes left on Mix (display_settings hexes.land):
+  // similar land gathered with soft edges, or every hex at random.
+  var LAND_LABELS = { gathered: 'Gathered', scattered: 'Scattered' };
+  function landOf(v) { return v === 'scattered' ? v : 'gathered'; }
+
+  // pieceFor is the Realistic piece a hex shows: the stored one, or for Mix the
+  // one the map's layout gives its place. Nothing else about the hex counts, so
+  // naming it or changing its lines never swaps the picture.
+  function pieceFor(HA, c, land) {
+    if (c.piece != null || land === 'scattered') return HA.pieceOf(c.terrain, key(c.col, c.row), c.piece);
+    return HA.landPiece(c.terrain, c.col, c.row);
+  }
+
   function artOf(v) { return ART_STYLES.indexOf(v) >= 0 ? v : DEFAULT_ART; }
 
   // paintEntry is what one brush stroke writes to a hex: the terrain and, for a
@@ -742,8 +756,9 @@
 
   // How far a hex's art reaches past the hex, in hex radii: a Realistic tile
   // stands up to 2.8 above its centre (a great peak) and 1.24 below (its cut
-  // side); Detailed sprites stay near the hex.
-  var ART_REACH = { real: { up: 2.9, down: 1.3, side: 1 }, detailed: { up: 1.3, down: 1.15, side: 1.05 } };
+  // side), and the land's soft edges run 1.27 out to every side; Detailed
+  // sprites stay near the hex.
+  var ART_REACH = { real: { up: 2.9, down: 1.4, side: 1.3 }, detailed: { up: 1.3, down: 1.15, side: 1.05 } };
 
   // artRange is the block of hexes whose art can touch the field rectangle
   // (x0,y0)-(x1,y1), clamped to the field, or null when none can. reach is an
@@ -812,6 +827,8 @@
   // fireflies): a tile with magic brings water info too, so everything below
   // that says water holds for it.
 
+  var WATER_SLOW_MS = 70;       // a water frame that took this long is a slow one
+  var WATER_SLOW_FRAMES = 12;   // this many slow ones and the water is drawn more cheaply
   var WATER_IDLE_MS = 8000;     // with no input this long the water eases to still
   var WATER_EASE_MS = 650;      // the water starts and settles over about this long, so it is still in about two seconds
   var WATER_FRAME_MS = 33;      // no more than about thirty frames a second
@@ -890,7 +907,7 @@
       DEFAULT_MILES_PER_HEX: DEFAULT_MILES_PER_HEX, DEFAULT_MILES_PER_DAY: DEFAULT_MILES_PER_DAY, MAX_TRAVEL_MILES: MAX_TRAVEL_MILES,
       clampTravel: clampTravel, tripPath: tripPath, travelDays: travelDays, tripTerrain: tripTerrain, tripSummary: tripSummary,
       tripStorageKey: tripStorageKey, parseTrip: parseTrip,
-      ART_STYLES: ART_STYLES, DEFAULT_ART: DEFAULT_ART, artOf: artOf, paintEntry: paintEntry, lowerRaised: lowerRaised,
+      ART_STYLES: ART_STYLES, DEFAULT_ART: DEFAULT_ART, artOf: artOf, landOf: landOf, pieceFor: pieceFor, paintEntry: paintEntry, lowerRaised: lowerRaised,
       ART_REACH: ART_REACH, artRange: artRange,
       STAMPS: STAMPS, STAMP_KEY: STAMP_KEY, SPIRAL: SPIRAL, FAMILIES: FAMILIES, LINES: LINES, stampCells: stampCells, around: around,
       sideNeighbor: sideNeighbor, sideToward: sideToward, oppositeSide: oppositeSide, lineValue: lineValue,
@@ -992,6 +1009,7 @@
     var travelQ = null;       // { miles_per_hex?, miles_per_day? } waiting to be saved
     var gHatch, gParty, partyTok, fieldD = '';
     var art = DEFAULT_ART;    // the map's saved terrain art, from the read
+    var land = landOf();      // the map's land layout, from the read
     var lastArtMode = null;
     var paintPiece = null;    // the piece the brush paints, or null for Mix
     var ptab = 'land';        // the open Paint drawer: land, lines or stamps
@@ -1004,7 +1022,7 @@
     var step = null;          // the hexes the open stroke has changed, as they were before it
     var strokeSalt = 0;
     var pfold = null;         // [terrain, folder index] while a piece folder is open
-    var artQ = null;          // an art change waiting to be saved
+    var artQ = null;          // an art or land layout change waiting to be saved
     var destroyed = false;
     var shadow = null, smokeSet = false;
     var startedWithCopy = null, initialImage = null, copyVer = null;
@@ -1235,7 +1253,7 @@
       if (mode === 'simple' || !HA) return artFor(t, cx, cy, r);
       if (mode === 'detailed') return HA.detailedArt(t, cx, cy, r, HA.detailedSeed(t, HA.detailedVariant(k)), uid);
       var p = k.split(',');
-      var tile = realTile(t, HA.pieceOf(t, k, piece), lowerRaised(cells, +p[0], +p[1]), artBucket('real'), true);
+      var tile = realTile(t, pieceFor(HA, { col: +p[0], row: +p[1], terrain: t, piece: piece }, land), lowerRaised(cells, +p[0], +p[1]), artBucket('real'), true);
       startJobs();
       if (!tile) return '<path d="' + hexD(cx, cy, r) + '" fill="' + COLOR[t] + '" fill-opacity=".4"/>';
       return '<image href="' + tileURL(tile) + '" x="' + (cx + tile.x * r).toFixed(1) + '" y="' + (cy + tile.y * r).toFixed(1) +
@@ -1264,22 +1282,30 @@
     var artPass = null, artPassTimer = 0, artAgain = false, artBack = null;   // the whole-canvas redraw under way, and its spare canvas
     // The water info (see map_hex_art.js) is drawn beside the art, tile for tile, on canvases that swap when the art's do.
     var infoCv = null, infoBack = null, waterWet = false;   // waterWet: some tile on the visible art has water or magic
-    var waterOv = null, waterOff = false, waterShown = false;   // the WebGL overlay; waterOff once WebGL is missing or has failed
+    var waterOv = null, waterOff = false, waterShown = false, waterAt = null;   // the WebGL overlay and the view it is laid for; waterOff once WebGL is missing or has failed
     var waterRaf = 0, waterLast = 0, waterT = 0, waterSpeed = 0, waterInput = 0, waterLeft = false;
+    var waterRes = 1, waterSlow = 0, waterHeavy = false;   // how sharp the water is drawn, slow frames in a row, and whether this device cannot keep up at all
+    var arrived = {}, crowded = false, bigOff = null;   // tiles painted for this view, whether the cache cannot hold them all, and the scale big tiles are off for
     var passMs = 0;           // time the last whole-canvas redraw took to draw
-    var tiles = HA ? new HA.TileCache(900, 16e6) : null;   // painted tiles, bounded by count and pixels
+    var pool = null, poolTried = false;   // paints Realistic tiles in workers, started by the first one wanted; null: they are painted here, in slices
+    var TILE_PX = 16e6, TILE_PX_POOL = 28e6;
+    var tiles = HA ? new HA.TileCache(900, TILE_PX) : null;   // painted tiles, bounded by count and pixels
     var models = HA ? new HA.TileCache(12, 12) : null;     // Realistic models, the costly half of a tile
     var jobs = HA ? new HA.JobQueue(doJob) : null, jobTimer = 0, decoding = 0;
+    var edges = HA ? new HA.TileCache(600, 6e6) : null;    // the land's soft edges, cut from painted tiles
     var building = {};        // Realistic models part-built, by model key
     var thumbs = {};          // tile key -> job, for panel swatches waiting on a tile
     var ART_PAD = 0.3;        // the canvas reaches this share of the view past each edge, so a short pan still shows art
     // Tile sizes, as a hex radius in device pixels. Realistic tiles are costly
-    // to paint, so they stop at 64 and are scaled up past that.
-    var REAL_MIN = 12, REAL_MAX = 64, DET_MIN = 12, DET_MAX = 192;
+    // to paint, so on the page they stop at 64 and are scaled up past that;
+    // workers paint them up to 128 (bigTiles).
+    var REAL_MIN = 12, REAL_MAX = 64, REAL_BIG = 128, DET_MIN = 12, DET_MAX = 192;
     var SLICE_MS = 20;        // longest a stretch of tile painting runs before the page gets a turn (each hand-over has a fixed cost, so shorter slices finish later)
     var PASS_MS = 20;         // the same for drawing the painted tiles onto the canvas
     var KICK_MS = 120;        // least wait before finished tiles are shown while more are coming
+    var KICK_MAX = 900, kicks = 0;   // the wait grows by KICK_MS each time up to this: the first tiles show at once, the last few hundred do not each cost a redraw
     var KICK_LOAD = 5;        // ...and at least this many times what drawing them all costs, so redraws stay a small share of the time
+    var BIG_AREA = 6.5;       // pixels a big tile takes on average, over its size squared: the picture, plus the water info most seas have
     var DET_R = 26;           // the radius Detailed tiles are drawn at before scaling
 
     function artMode() {
@@ -1344,9 +1370,19 @@
       if (swapped && wx) { var oi = infoCv; infoCv = infoBack; infoBack = oi; }
       waterWet = !!(wx && ps.wet);
       if (!waterWet) { waterHide(); return; }
+      // While tiles are still coming the art changes several times a second, and
+      // each upload of the info is a whole picture sent to the GPU: the tiles'
+      // own still water shows until they are all in. After a pan the water
+      // already laid is still in its right place, so it stays meanwhile.
+      if (pool && !pool.idle()) { if (!waterAt || !samePlace(waterAt, f)) waterHide(); return; }
       if (!waterEnsure()) return;
       waterPlace(f);
       waterUpload();
+    }
+
+    // samePlace says whether two views lay the field at the same spot and size.
+    function samePlace(a, b) {
+      return a.s === b.s && a.dpr === b.dpr && Math.abs(a.tl.x - b.tl.x + (a.ox - b.ox) / a.dpr) < 0.5 && Math.abs(a.tl.y - b.tl.y + (a.oy - b.oy) / a.dpr) < 0.5;
     }
 
     function waterEnsure() {
@@ -1354,6 +1390,7 @@
       if (waterOff || destroyed || !HA || !HA.waterOverlay) return false;
       waterOv = HA.waterOverlay();
       if (!waterOv) { waterOff = true; return false; }
+      waterOv.setRes(waterRes);
       var c = waterOv.canvas;
       c.className = 'mp-hexwater leaflet-zoom-animated';
       c.style.position = 'absolute';
@@ -1381,13 +1418,14 @@
       L.DomUtil.setPosition(c, f.tl);
       if (artCv && c.previousSibling !== artCv) pane.insertBefore(c, artCv.nextSibling);
       waterShown = true;
+      waterAt = f;
     }
 
     // waterUpload sends the visible info to the overlay and draws a frame: the
     // only time the picture is uploaded.
     function waterUpload() {
       if (!waterWet || !infoCv || !artView || !waterEnsure()) return;
-      if (!waterShown) waterPlace(artView);
+      waterPlace(artView);
       if (!waterOv.alive()) { waterLost(); return; }
       if (!waterOv.setInfo(infoCv, infoCv.width, infoCv.height)) {
         // Too large for this GPU: the still water shows.
@@ -1422,9 +1460,32 @@
     // waterKick starts the loop if it is not running. A viewer for whom the
     // water holds still gets the one frame and no loop.
     function waterKick() {
-      if (waterRaf || !waterOv || !waterShown || destroyed || waterStill()) return;
+      if (waterRaf || !waterOv || !waterShown || destroyed || waterHeavy || waterStill()) return;
       waterLast = performance.now();
+      waterSlow = 0;
       waterRaf = requestAnimationFrame(waterFrame);
+    }
+
+    // waterView is the part of the water canvas on screen, in its pixels. The
+    // canvas reaches well past the view, and moving water nobody can see would
+    // more than double what each frame costs.
+    function waterView() {
+      var v = waterAt, size = map.getSize(), at = map.containerPointToLayerPoint([0, 0]);
+      return { x: (at.x - v.tl.x) * v.dpr, y: (at.y - v.tl.y) * v.dpr, w: size.x * v.dpr, h: size.y * v.dpr };
+    }
+
+    // waterPace watches how long frames really take. A device that cannot keep
+    // up gets the water at half resolution, and if that is still too much the
+    // water stands still, rather than dragging the whole page down. False when
+    // it has changed the water and this frame is done.
+    function waterPace(ms) {
+      waterSlow = ms > WATER_SLOW_MS ? waterSlow + 1 : Math.max(0, waterSlow - 1);
+      if (waterSlow < WATER_SLOW_FRAMES) return true;
+      waterSlow = 0;
+      if (waterRes > 0.5) { waterRes = 0.5; waterOv.setRes(waterRes); waterUpload(); return false; }
+      waterHeavy = true;
+      waterOv.draw(waterT);
+      return false;
     }
 
     function waterFrame(now) {
@@ -1432,13 +1493,16 @@
       if (!waterOv || !waterShown || destroyed) return;
       var dt = now - waterLast;
       if (dt < WATER_FRAME_MS - 2) { waterRaf = requestAnimationFrame(waterFrame); return; }
-      dt = Math.min(100, dt);
       waterLast = now;
+      if (!artPass && !waterPace(dt)) return;
+      dt = Math.min(100, dt);
       var idle = waterIdle({ still: waterStill(), hidden: document.hidden, left: waterLeft, now: now, lastInput: waterInput });
       waterSpeed = easeToward(waterSpeed, idle ? 0 : 1, dt, WATER_EASE_MS);
       if (idle && waterSpeed < 0.01) waterSpeed = 0;
       waterT += dt / 1000 * waterSpeed;
-      waterOv.draw(waterT);
+      // The last frame before the loop stops covers the whole canvas, so what a
+      // later pan brings into view matches.
+      waterOv.draw(waterT, waterSpeed > 0 ? waterView() : null);
       // Once still the loop stops; input wakes it.
       if (waterSpeed > 0) waterRaf = requestAnimationFrame(waterFrame);
     }
@@ -1479,7 +1543,18 @@
     function artBucket(mode, f) {
       f = f || artView;
       var R = geo && f ? geo.r * f.s : 24;
-      return mode === 'real' ? HA.zoomBucket(R * 1.5, REAL_MIN, REAL_MAX) : HA.zoomBucket(R * 1.25, DET_MIN, DET_MAX);
+      if (mode !== 'real') return HA.zoomBucket(R * 1.25, DET_MIN, DET_MAX);
+      return R > REAL_MAX && bigTiles(R, f) || HA.zoomBucket(R * 1.5, REAL_MIN, REAL_MAX);
+    }
+
+    // bigTiles is the size past REAL_MAX for hexes of radius R, or 0 where the
+    // view could need more of them than the tile cache holds: tiles that push
+    // each other out would be painted again on every redraw.
+    function bigTiles(R, f) {
+      if (!pool || !f || bigOff === f.s) return 0;
+      var b = HA.zoomBucket(R, REAL_MAX, REAL_BIG);
+      var hexes = Math.min(Object.keys(cells).length, f.cssW * f.cssH * f.dpr * f.dpr / (2.6 * R * R));
+      return hexes * b * b * BIG_AREA <= TILE_PX_POOL ? b : 0;
     }
 
     function scheduleArt(full) {
@@ -1529,6 +1604,7 @@
         return;
       }
       ensureArtCanvas();
+      if (mode === 'real') startPool();   // before the tile size is chosen
       // Edits that land while a whole-canvas redraw is under way wait for it:
       // the redraw may already have passed their rows, so their blocks are
       // painted over it once it is whole. Starting the redraw again instead
@@ -1543,7 +1619,7 @@
         // A new view or style drops the tiles queued for the old one; what this
         // view needs is queued again as it is drawn.
         var sig = [mode, f.tl.x, f.tl.y, f.cssW, f.cssH, f.s].join('|');
-        if (sig !== artSig) { artSig = sig; jobs.clear(); requeueThumbs(); }
+        if (sig !== artSig) { artSig = sig; kicks = 0; arrived = {}; crowded = false; if (bigOff !== f.s) bigOff = null; clearJobs(); requeueThumbs(); }
         // A whole-canvas redraw is painted in slices. Over a canvas that already
         // shows art it goes to a spare canvas that replaces the visible one when
         // it is whole, so the page never shows half a redraw; over an empty
@@ -1656,9 +1732,9 @@
       if (!p || destroyed) return;
       var t0 = performance.now(), finished = p.step(t0 + PASS_MS);
       p.busy = (p.busy || 0) + performance.now() - t0;
+      if (finished) artPass = null;
       startJobs();
       if (!finished) { passLater(); return; }
-      artPass = null;
       passMs = p.busy;
       p.done();
       // Tiles that finished while this pass ran are drawn by the next one.
@@ -1670,8 +1746,9 @@
     // behind it. step(until) draws until the clock reaches `until` and says
     // whether the redraw is whole.
     function startPaint(f, x0, y0, x1, y1, mode, cx, wx) {
-      var pass = { rg: null, sparse: null, row: 0, line: null, at: 0, memo: {}, standIn: null, step: null, done: null, wet: false };
+      var pass = { rg: null, sparse: null, next: 0, row: 0, line: null, at: 0, edge: 0, memo: {}, standIn: null, step: null, done: null, wet: false };
       var R = geo.r * f.s, bucket = artBucket(mode, f);
+      var midX = f.cssW * f.dpr / 2, midY = f.cssH * f.dpr / 2;   // tiles nearest the middle of the view are painted first
       // begin finds the block of hexes to draw. A field with few painted hexes
       // is walked through its painted cells (sorted into drawing order); a
       // crowded one is walked row by row, which needs no sort.
@@ -1690,36 +1767,81 @@
         list.sort(function (a, b) { return a.row - b.row || a.col - b.col; });
         pass.sparse = list;
       }
-      // nextRow fills pass.line with the painted hexes of the next row.
+      // nextRow fills pass.line with the painted hexes of the next row, or
+      // says there is none.
       function nextRow() {
-        var rg = pass.rg, line = [];
+        var rg = pass.rg, line = [], list = pass.sparse;
+        pass.at = pass.edge = 0;
+        if (list) {
+          if (pass.next >= list.length) return false;
+          var r = list[pass.next].row;
+          while (pass.next < list.length && list[pass.next].row === r) line.push(list[pass.next++]);
+          pass.line = line;
+          return true;
+        }
+        if (pass.row > rg.r1) return false;
         for (var col = rg.c0; col <= rg.c1; col++) { var c = cells[key(col, pass.row)]; if (c) line.push(c); }
         pass.row++;
         pass.line = line;
-        pass.at = 0;
+        return true;
       }
       // tileFor looks a tile up once per distinct terrain, piece and edges in
       // this redraw, not once per hex.
-      function tileFor(c, k) {
+      function tileFor(c, k, d) {
         if (mode === 'real') {
-          var piece = HA.pieceOf(c.terrain, k, c.piece), nb = lowerRaised(cells, c.col, c.row), ln = linesOf(c);
+          var piece = pieceFor(HA, c, land), nb = lowerRaised(cells, c.col, c.row), ln = linesOf(c);
           var mk = c.terrain + '|' + piece + '|' + (nb.bl ? 1 : 0) + (nb.br ? 1 : 0) + linesKey(ln);
-          if (pass.memo[mk] === undefined) pass.memo[mk] = realTile(c.terrain, piece, nb, bucket, true, ln) || null;
-          return pass.memo[mk];
+          var had = pass.memo[mk];
+          if (had === undefined) had = pass.memo[mk] = { key: realKey(c.terrain, piece, nb, bucket, ln), tile: realTile(c.terrain, piece, nb, bucket, true, ln, d) || null };
+          else if (pool) pool.near(had.key, d);
+          return had.tile;
         }
         var vr = HA.detailedVariant(k), dk = c.terrain + '|' + vr;
         if (pass.memo[dk] === undefined) pass.memo[dk] = detTile(c.terrain, vr, bucket, true) || null;
         return pass.memo[dk];
       }
+      // edgeFor is the picture of one soft edge, or null until its ground is
+      // painted. It is cut again when a better tile of that ground arrives.
+      function edgeFor(t, side, take, gap) {
+        var g = HA.landGround(t), src = pass.memo['g|' + g];
+        if (src === undefined) src = pass.memo['g|' + g] = realTile(g, 0, {}, bucket, true, null, 0) || null;
+        if (!src) return null;
+        var k = [g, side, take, gap ? 1 : 0, bucket].join('|'), had = edges.get(k);
+        if (had && had.src === src) return had.cv;
+        var cv = HA.landEdge(src, side, take, gap, bucket);
+        edges.set(k, { src: src, cv: cv }, cv.width * cv.height);
+        return cv;
+      }
+      // soften lets the land creep over the sides a hex shares with the hexes
+      // already drawn: the one to its west and the two above. It runs once the
+      // hex's own row is drawn, so what stands on the row below still rises
+      // over it.
+      function soften(c) {
+        if (fx[key(c.col, c.row)]) return;
+        for (var side = 3; side < 6; side++) {
+          var n = sideNeighbor(c.col, c.row, side), nk = key(n.col, n.row), o = cells[nk];
+          var over = o && !fx[nk] ? HA.landOver(c.terrain, o.terrain) : 0;
+          if (!over) continue;
+          var top = over > 0 ? c : o, out = over > 0 ? side : oppositeSide(side), bit = 1 << side;
+          var pic = edgeFor(top.terrain, out, (top.col * 7 + top.row * 3) % HA.EDGE_TAKES, !!((c.road | c.trail | c.river) & bit));
+          if (!pic) continue;
+          var ct = center(geo, c.col, c.row), a = side * Math.PI / 3, S = HA.EDGE_BOX * R;
+          var ex = f.ox + ct[0] * f.s + Math.cos(a) * R * Math.sqrt(3) / 2 - S / 2, ey = f.oy + ct[1] * f.s + Math.sin(a) * R * Math.sqrt(3) / 2 - S / 2;
+          cx.drawImage(pic, ex, ey, S, S);
+          if (wx && pass.wet) {
+            // Water under the edge no longer shows, so it must not move.
+            wx.globalCompositeOperation = 'destination-out';
+            wx.drawImage(pic, ex, ey, S, S);
+            wx.globalCompositeOperation = 'source-over';
+          }
+        }
+      }
+      var soft = mode === 'real' && land === 'gathered';
       pass.step = function (until) {
         if (!pass.rg && !pass.sparse) begin();
         var drawn = 0;   // a step always draws a hex, so a redraw cannot stall
         while (true) {
-          if (!pass.line) {
-            if (pass.sparse) { pass.line = pass.sparse; pass.at = 0; }
-            else if (pass.row <= pass.rg.r1) nextRow();
-            else return true;
-          }
+          if (!pass.line && !nextRow()) return true;
           var list = pass.line;
           while (pass.at < list.length) {
             // A tile drawn large costs milliseconds, so the clock is read per hex.
@@ -1727,7 +1849,7 @@
             var c = list[pass.at++], k = key(c.col, c.row);
             if (!c.terrain || c.terrain === 'road' || fx[k]) continue;
             var ct = center(geo, c.col, c.row), dx = f.ox + ct[0] * f.s, dy = f.oy + ct[1] * f.s;
-            var tile = tileFor(c, k);
+            var tile = tileFor(c, k, Math.abs(dx - midX) + Math.abs(dy - midY));
             if (tile) {
               var tx = dx + tile.x * R, ty = dy + tile.y * R, tw = tile.w * R, th = tile.h * R;
               cx.drawImage(tile.canvas, tx, ty, tw, th);
@@ -1752,7 +1874,10 @@
               cx.restore();
             }
           }
-          if (pass.sparse) return true;
+          while (soft && pass.edge < list.length) {
+            if (drawn++ && performance.now() > until) return false;
+            soften(list[pass.edge++]);
+          }
           pass.line = null;
         }
       };
@@ -1775,13 +1900,13 @@
       return null;
     }
 
-    function realTile(t, v, nb, bucket, want, ln) {
+    function realTile(t, v, nb, bucket, want, ln, d) {
       var k = realKey(t, v, nb, bucket, ln), tile = tiles.get(k);
       if (tile) return tile;
-      if (want) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket, ln: ln });
+      if (want && !(crowded && arrived[k])) enqueue({ kind: 'r', key: k, t: t, v: v, nb: nb, bucket: bucket, ln: ln }, false, d);
       // While a hex's new lines are painted it shows its tile without them,
       // not an empty hex.
-      return nearTile(function (b) { return realKey(t, v, nb, b, ln); }, bucket, REAL_MIN, REAL_MAX) ||
+      return nearTile(function (b) { return realKey(t, v, nb, b, ln); }, bucket, REAL_MIN, REAL_BIG) ||
         (ln ? realTile(t, v, nb, bucket, false, null) : null);
     }
 
@@ -1792,13 +1917,59 @@
       return nearTile(function (b) { return detKey(t, v, b); }, bucket, DET_MIN, DET_MAX);
     }
 
-    function tileURL(tile) { return tile.url || (tile.url = tile.canvas.toDataURL()); }
+    // A tile from a worker is a bitmap, which has to be drawn to be read.
+    function tileURL(tile) {
+      if (tile.url) return tile.url;
+      var cv = tile.canvas;
+      if (!cv.toDataURL) {
+        cv = document.createElement('canvas');
+        cv.width = tile.canvas.width; cv.height = tile.canvas.height;
+        cv.getContext('2d').drawImage(tile.canvas, 0, 0);
+      }
+      return (tile.url = cv.toDataURL());
+    }
 
-    function enqueue(job, first) {
-      jobs.add(job, first);
+    function modelKey(j) { return j.t + '|' + j.v + '|' + j.bucket + linesKey(j.ln); }
+
+    function enqueue(job, first, d) {
+      if (job.kind === 'r') startPool();
+      if (pool && job.kind === 'r') { job.mk = modelKey(job); pool.add(job, first ? -1 : d || 0); } else jobs.add(job, first);
+    }
+
+    function startPool() {
+      if (poolTried || destroyed) return;
+      poolTried = true;
+      pool = HA.TilePool ? HA.TilePool(gotTile, kickNow, poolFailed) : null;
+      if (pool) tiles.maxPx = TILE_PX_POOL;   // workers paint bigger tiles, and more of them are wanted at once
+    }
+
+    function clearJobs() { jobs.clear(); if (pool) pool.clear(); }
+
+    // A tile that arrives twice in one view was pushed out of the cache by the
+    // others the view needs. Asking again would repaint without end, so the
+    // view falls back to smaller tiles, and past that keeps what it has.
+    function keepTile(k, tile) {
+      if (arrived[k]) {
+        if (bigOff === null && artView && artBucket('real', artView) > REAL_MAX) { bigOff = artView.s; arrived = {}; clearJobs(); requeueThumbs(); } else crowded = true;
+      }
+      arrived[k] = true;
+      tiles.set(k, tile, tile.canvas.width * tile.canvas.height * (tile.water ? 2 : 1));
+      tileReady(k);
+    }
+
+    function gotTile(k, tile) { if (!destroyed) keepTile(k, tile); }
+
+    // poolFailed paints here what the workers could not.
+    function poolFailed(owed) {
+      pool = null;
+      owed.forEach(function (j) { jobs.add(j, j.d < 0); });
+      scheduleArt(true);
     }
 
     function startJobs() {
+      // The workers start once a redraw has asked for all it needs, so they take
+      // the middle of the view first.
+      if (pool && !artPass && !destroyed) pool.feed();
       if (jobTimer || !jobs.length || destroyed) return;
       jobTimer = 1;
       soon(runJobs);
@@ -1824,7 +1995,7 @@
         paintDetailed(j);
         return true;
       }
-      var mk = j.t + '|' + j.v + '|' + j.bucket + linesKey(j.ln), model = models.get(mk);
+      var mk = modelKey(j), model = models.get(mk);
       if (!model) {
         var mb = building[mk] || (building[mk] = HA.iso3ModelJob(j.t, j.v, j.bucket / HA.TILE_R, j.ln));
         if (!mb.step(until)) return false;
@@ -1835,9 +2006,7 @@
         // this one is spent.
         if (performance.now() >= until) return false;
       }
-      var out = model(j.nb);
-      tiles.set(j.key, out, out.canvas.width * out.canvas.height * (out.water ? 2 : 1));
-      tileReady(j.key);
+      keepTile(j.key, model(j.nb));
       return true;
     }
 
@@ -1867,7 +2036,15 @@
     // finished tiles share one), and in any panel swatch waiting on it.
     function tileReady(k) {
       if (thumbs[k]) { delete thumbs[k]; fillThumbs(k); }
-      if (!artKick) artKick = setTimeout(function () { artKick = 0; if (artPass) artAgain = true; else scheduleArt(true); }, Math.max(KICK_MS, KICK_LOAD * passMs));
+      if (!artKick) artKick = setTimeout(kickNow, Math.max(Math.min(KICK_MAX, KICK_MS * ++kicks), KICK_LOAD * passMs));
+    }
+
+    // kickNow shows the finished tiles, and is also called when the last one is in.
+    function kickNow() {
+      clearTimeout(artKick);
+      artKick = 0;
+      if (destroyed) return;
+      if (artPass) artAgain = true; else scheduleArt(true);
     }
 
     // ---- Panel swatches in Realistic ----
@@ -1916,7 +2093,7 @@
     // artChanged follows a change of style: tiles queued for the old style are
     // dropped and the map, the panel and the cross-fades start over.
     function artChanged() {
-      jobs.clear(); building = {}; thumbs = {};
+      clearJobs(); building = {}; thumbs = {};
       fx = {};
       scheduleArt(true);
       renderSoon();
@@ -1929,9 +2106,10 @@
     // image overlay is, and redrawn sharp once the zoom ends.
     function onZoomAnim(e) {
       if (!artCv || !artView || !map._latLngBoundsToNewLayerBounds) return;
-      var at = map._latLngBoundsToNewLayerBounds(artView.bounds, e.zoom, e.center).min, scale = map.getZoomScale(e.zoom);
-      L.DomUtil.setTransform(artCv, at, scale);
-      if (waterShown) L.DomUtil.setTransform(waterOv.canvas, at, scale);
+      var scale = map.getZoomScale(e.zoom);
+      function follow(cv, view) { L.DomUtil.setTransform(cv, map._latLngBoundsToNewLayerBounds(view.bounds, e.zoom, e.center).min, scale); }
+      follow(artCv, artView);
+      if (waterShown) follow(waterOv.canvas, waterAt);
     }
 
     map.on('moveend resize viewreset', onArtView);
@@ -2888,7 +3066,9 @@
         if (data.art && artOf(data.art) !== art) art = artOf(data.art);
         if (ctx.onHexArt) ctx.onHexArt(art);
         var am = artMode();
-        if (am !== lastArtMode) { lastArtMode = am; artChanged(); }
+        var wasLand = land;
+        if (data.land) land = landOf(data.land);
+        if (am !== lastArtMode || land !== wasLand) { lastArtMode = am; artChanged(); }
         scheduleArt(true);
         if (layerOn) fogView(); else syncImage();
         renderSoon();
@@ -3272,7 +3452,7 @@
     function focusToken() {
       var a = document.activeElement;
       if (!a || !panel.contains(a)) return null;
-      var names = ['data-hm', 'data-pt', 'data-ptool', 'data-bs', 'data-ln', 'data-st', 'data-ter', 'data-pc', 'data-pf', 'data-art', 'id'];
+      var names = ['data-hm', 'data-pt', 'data-ptool', 'data-bs', 'data-ln', 'data-st', 'data-ter', 'data-pc', 'data-pf', 'data-art', 'data-land', 'id'];
       for (var i = 0; i < names.length; i++) if (a.hasAttribute(names[i])) return '[' + names[i] + '="' + a.getAttribute(names[i]) + '"]';
       return a.classList.contains('mp-hx-x') ? '.mp-hx-x' : null;
     }
@@ -3299,6 +3479,9 @@
         if (canFog && HA) {
           h += '<div class="mp-chips mp-hx-art"><span>Art</span>' + ART_STYLES.map(function (a) {
             return '<button type="button" class="mp-chip" data-art="' + a + '" aria-pressed="' + (am === a) + '">' + ART_LABELS[a] + '</button>';
+          }).join('') + '</div>';
+          if (tall) h += '<div class="mp-chips mp-hx-art" title="How hexes left on Mix are laid out"><span>Layout</span>' + Object.keys(LAND_LABELS).map(function (l) {
+            return '<button type="button" class="mp-chip" data-land="' + l + '" aria-pressed="' + (land === l) + '">' + LAND_LABELS[l] + '</button>';
           }).join('') + '</div>';
         }
         // The Detailed swatches need its shading, defined once per panel.
@@ -3443,8 +3626,18 @@
           art = a;
           // A staged choice in the open settings sheet would otherwise win.
           if (ctx.onHexArt) ctx.onHexArt(art, true);
-          artQ = { art: art };
+          artQ = Object.assign(artQ || {}, { art: art });
           lastArtMode = artMode();
+          artChanged();
+          flush();
+        };
+      });
+      Array.prototype.forEach.call(panel.querySelectorAll('[data-land]'), function (b) {
+        b.onclick = function () {
+          var l = landOf(b.dataset.land);
+          if (l === land) return;
+          land = l;
+          artQ = Object.assign(artQ || {}, { land: land });
           artChanged();
           flush();
         };
@@ -3896,11 +4089,12 @@
         jobTimer = 0;
         clearTimeout(artKick);
         if (artRaf) cancelAnimationFrame(artRaf);
-        jobs.clear(); building = {}; thumbs = {};
+        clearJobs(); building = {}; thumbs = {};
         cancelPass();
         soonQ.length = 0;
+        if (pool) pool.destroy();
         if (soonCh) { soonCh.port1.onmessage = null; soonCh.port1.close(); soonCh.port2.close(); soonCh = null; }
-        tiles.clear(); models.clear();
+        if (tiles) { tiles.clear(); models.clear(); edges.clear(); }
         revealTimers.forEach(clearTimeout);
         stopWalk();
         if (shadow) { if (smokeSet) shadow.setHexFog(null); smokeSet = false; shadow.destroy(); shadow = null; }

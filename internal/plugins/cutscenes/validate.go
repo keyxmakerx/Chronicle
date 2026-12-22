@@ -58,14 +58,27 @@ func Normalize(in Scene) (Scene, error) {
 		if !known(OverlayKinds, o.Kind) {
 			return out, apperror.NewBadRequest(fmt.Sprintf("layer on top %d: %q is not one of %s", i+1, o.Kind, keys(OverlayKinds)))
 		}
-		c, err := color(o.Params.Color, defaultColor(o.Kind))
+		p, err := eyeLayer(o.Kind, o.Params)
 		if err != nil {
 			return out, apperror.NewBadRequest(fmt.Sprintf("layer on top %d: %s", i+1, err.Error()))
 		}
-		if o.Kind == OverlayLetterbox {
-			c = "" // film bars are always black
+		own := defaultColor(o.Kind)
+		if o.Kind == OverlayEye {
+			own = eyeKind(p.Eye).Color
 		}
-		out.Overlays = append(out.Overlays, Overlay{Kind: o.Kind, At: at(o.At), Seconds: seconds(o.Seconds, DefaultSeconds), Params: Params{Color: c, Look: look(o.Kind, o.Params.Look), Pupil: pupil(o.Kind, o.Params.Pupil)}})
+		c, err := color(o.Params.Color, own)
+		if err != nil {
+			return out, apperror.NewBadRequest(fmt.Sprintf("layer on top %d: %s", i+1, err.Error()))
+		}
+		if !takesColor(o.Kind) {
+			c = ""
+		}
+		p.Color, p.Look, p.Pupil = c, look(o.Kind, o.Params.Look), pupil(o.Kind, o.Params.Pupil)
+		layer := Overlay{Kind: o.Kind, At: at(o.At), Seconds: seconds(o.Seconds, DefaultSeconds), Params: p}
+		if o.Kind == OverlayFilm {
+			layer.Seconds = filmOf(p.Look).Seconds
+		}
+		out.Overlays = append(out.Overlays, layer)
 	}
 
 	if len(in.Text) > MaxTextLines {
@@ -242,13 +255,20 @@ func checkRoll(r Roll, n int) (*Roll, error) {
 	return &out, nil
 }
 
+// newEye is the eye a new layer starts from. It is named large and slit here
+// rather than by leaving them out: a saved scene that leaves them out plays
+// the normal size and its look's own pupil.
+func newEye() Params {
+	return Params{Color: DefaultEyeColor, Pupil: PupilSlit, Size: "large"}
+}
+
 // NewScene is the scene a "New scene" page starts from: the first built-in
 // animation, the screen falling asleep and a green eye opening, with one
 // whispered line under it.
 func NewScene() Scene {
 	return Scene{
 		Background: Background{Kind: BackgroundFallAsleep, Seconds: 7},
-		Overlays:   []Overlay{{Kind: OverlayEye, At: 7.5, Seconds: 3.5, Params: Params{Color: DefaultEyeColor}}},
+		Overlays:   []Overlay{{Kind: OverlayEye, At: 7.5, Seconds: 3.5, Params: newEye()}},
 		Text:       []TextLine{{Say: "Something has noticed you.", At: 11, Seconds: 5, Style: StyleWhisper}},
 		Ending:     Ending{Kind: EndingTap},
 	}

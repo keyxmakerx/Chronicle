@@ -21,9 +21,9 @@ const EYE_SCENE = {
 test('the kinds the engine lists are the ones it is built to draw', () => {
   assert.deepEqual(engine.kinds.background, ['fall-asleep', 'black', 'fade-to-black', 'none']);
   assert.deepEqual(engine.kinds.arrivals, ['cut', 'fade', 'fall-asleep']);
-  assert.deepEqual(engine.kinds.overlays, ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight', 'dust']);
-  // Every layer but the film bars has its own colour.
-  for (const k of engine.kinds.overlays) assert.equal(k === 'letterbox', !engine.colors[k], k + ' colour');
+  assert.deepEqual(engine.kinds.overlays, ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight', 'dust', 'film']);
+  // Every layer but the film bars and the films has its own colour.
+  for (const k of engine.kinds.overlays) assert.equal(k === 'letterbox' || k === 'film', !engine.colors[k], k + ' colour');
   assert.deepEqual(engine.kinds.textStyles, ['whisper', 'title', 'plain', 'caption']);
   assert.deepEqual(engine.kinds.layouts, ['middle', 'corner']);
   assert.deepEqual(engine.kinds.textArrivals, ['fade', 'rise', 'settle', 'slide', 'ink', 'stars', 'burn']);
@@ -31,14 +31,29 @@ test('the kinds the engine lists are the ones it is built to draw', () => {
   assert.deepEqual(engine.kinds.ways, ['write', 'director', 'roll']);
   // Every look has a plain name for the editor and the AI, and the default is one of them.
   for (const [kind, looks] of Object.entries(engine.looks)) {
-    assert.ok(looks.length >= 3, kind);
+    assert.ok(looks.length >= 2, kind);
     for (const l of looks) assert.ok(l.id && l.name && l.about, kind + ' ' + l.id);
     assert.ok(looks.some((l) => l.id === engine._pure.DEFAULT_LOOK[kind]), kind + ' default');
   }
   // Any eye takes either pupil, and each eye look names its own.
   assert.deepEqual(engine.pupils.map((p) => p.id), ['round', 'slit']);
   for (const p of engine.pupils) assert.ok(p.name && p.about, p.id);
+  for (const [key, list] of Object.entries(engine.eyes)) for (const c of list) assert.ok(c.id && c.name && c.about, key + ' ' + c.id);
+  for (const e of engine.eyes.eye) for (const k of ['power', 'sparks']) assert.ok(engine.eyes[k].some((c) => c.id === e[k]), e.id + ' ' + k);
   for (const l of engine.looks.eye) assert.ok(engine.pupils.some((p) => p.id === l.pupil), l.id + ' pupil');
+});
+
+test('an eye that fills the screen keeps its lids on it, and is never smaller than a large one', () => {
+  const { EYE, eyeScale } = engine._pure;
+  for (const [w, h] of [[1440, 810], [1280, 720], [2560, 1080], [390, 844]]) {
+    const W = Math.min(w * 0.72, h * 0.5, 560), cy = h * 0.49;
+    for (const e of EYE.eye) {
+      const k = (size) => eyeScale({ eye: e.id, size }, W, w, h, cy), full = k('full') * W;
+      assert.ok(k('small') < k('normal') && k('normal') < k('large') && k('large') <= k('full'), `${e.id} at ${w}`);
+      if (w > h) assert.ok(e.box[0] * full <= w && e.box[1] * full <= cy && e.box[2] * full <= h - cy, `${e.id} fits ${w} by ${h}`);
+      if (w > h && w / h < 2) assert.ok(Math.max(e.box[0] * full / w, (e.box[1] + e.box[2]) * full / h) > 0.9, `${e.id} fills ${w} by ${h}`);
+    }
+  }
 });
 
 test('the server and the engine name the same kinds', () => {
@@ -67,6 +82,11 @@ test('normalise clamps, checks and fills in what a scene leaves out', () => {
         assert.equal(s.text[0].seconds, 0.5);
         assert.equal(s.ending.after, 60);
       }
+    },
+    {
+      name: 'a firelight names its look only when it is not the campfire',
+      in: { overlays: [{ kind: 'firelight' }, { kind: 'firelight', params: { look: 'campfire' } }, { kind: 'firelight', params: { look: 'glow' } }, { kind: 'firelight', params: { look: 'rift' } }] },
+      check: (s) => assert.deepEqual(s.overlays.map((o) => o.params.look), [undefined, undefined, 'glow', undefined])
     },
     {
       name: 'unknown kinds never break an older client',
@@ -103,6 +123,21 @@ test('normalise clamps, checks and fills in what a scene leaves out', () => {
         { kind: 'eye', params: { look: 'almond', pupil: 'round' } }, { kind: 'eye', params: { look: 'almond', pupil: 'cat' } }, { kind: 'embers', params: { pupil: 'slit' } }] },
       check: (s) => {
         assert.deepEqual(s.overlays.map((o) => o.params.pupil), ['round', 'slit', 'slit', 'slit', 'round', 'slit', undefined]);
+      }
+    },
+    {
+      name: 'an eye keeps only the settings that differ from what it plays without them; nothing else has any',
+      in: { overlays: [{ kind: 'eye', params: { look: 'almond', color: '#112233' } }, { kind: 'eye', params: { eye: 'original', size: 'normal', power: 'steady', life: 'awake', lids: 'wide', sparks: 'none', glow: '#d8ff6a' } },
+        { kind: 'eye', params: { eye: 'god', size: 'large', sparks: 'none', power: 'cat' } }, { kind: 'eye', params: { eye: 'cat' } }, { kind: 'embers', params: { eye: 'god', size: 'large', glow: '#ffffff' } }] },
+      check: (s) => {
+        assert.deepEqual(s.overlays.map((o) => o.params), [
+          { color: '#112233', look: 'almond', pupil: 'slit' },
+          { color: '#3dff7a', look: 'rift', pupil: 'round' },
+          { color: '#ff3a12', look: 'rift', pupil: 'round', eye: 'god', size: 'large', sparks: 'none' },
+          { color: '#3dff7a', look: 'rift', pupil: 'round' },
+          { color: '#ff9a3c' }
+        ]);
+        assert.deepEqual(engine._pure.normalise(s).overlays, s.overlays, 'a second reading changes nothing');
       }
     },
     {

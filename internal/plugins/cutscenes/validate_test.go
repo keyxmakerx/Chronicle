@@ -162,6 +162,13 @@ func TestNormalize(t *testing.T) {
 				t.Errorf("embers params %+v", s.Overlays[1].Params)
 			}
 		}},
+		{name: "firelight keeps its own looks and no other's", edit: func(s *Scene) {
+			s.Overlays = append(s.Overlays, Overlay{Kind: OverlayFirelight, Params: Params{Look: "glow"}}, Overlay{Kind: OverlayFirelight, Params: Params{Look: "rift"}})
+		}, check: func(t *testing.T, s Scene) {
+			if s.Overlays[1].Params.Look != "glow" || s.Overlays[2].Params.Look != "" {
+				t.Errorf("firelight params %+v %+v", s.Overlays[1].Params, s.Overlays[2].Params)
+			}
+		}},
 		{name: "seconds clamp low and high", edit: func(s *Scene) {
 			s.Background.Seconds = 0.1
 			s.Overlays[0].Seconds = 500
@@ -226,6 +233,14 @@ func TestNormalize(t *testing.T) {
 			}
 			if s.Overlays[6].Params.Color != "#123456" {
 				t.Errorf("a chosen colour was replaced: %q", s.Overlays[6].Params.Color)
+			}
+		}},
+		{name: "a film keeps its own time and takes no colour", edit: func(s *Scene) {
+			s.Overlays = []Overlay{{Kind: OverlayFilm, At: 1, Seconds: 30, Params: Params{Look: "deep", Color: "#ff0000", Size: "large"}}, {Kind: OverlayFilm, Params: Params{Look: "nosuch"}}}
+		}, check: func(t *testing.T, s Scene) {
+			want := []Overlay{{Kind: OverlayFilm, At: 1, Seconds: 9.2, Params: Params{Look: "deep"}}, {Kind: OverlayFilm, Seconds: 8.6}}
+			if !reflect.DeepEqual(s.Overlays, want) {
+				t.Errorf("films %+v, want %+v", s.Overlays, want)
 			}
 		}},
 		{name: "empty words refused", edit: func(s *Scene) { s.Text[0].Say = "   " }, wantErr: "words 1 are empty"},

@@ -179,6 +179,23 @@
     cavern:['Cave floor','Stalagmites','Mushroom grove','Underground lake','Crystal cave','Chasm','Lava vein','Glowworm cave','Dwarven hall','Underground river','Bone pit','Dark city','Mine tracks','Spider lair','Fungus village','Treasure hoard','Crystal heart']};
   /* Mix: a stable piece per hex, so repainting the same hex keeps its look. */
   function pieceOf(t,seed,v){if(v!=null&&v>=0)return v;var h=2166136261;for(var i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619)}return ((h>>>0)%997)%12}
+  /* The gathered layout. MIX is what it draws from: for each terrain its everyday pieces, then the ones seen now and then; the rest of the first twelve are landmarks, and rare. */
+  var MIX={forest:[[0,1,2,6],[3,4,5,8]],mountain:[[0,1,2,7],[11,4,6,8]],hills:[[0,1,3],[6,7,11]],plains:[[0,1,5],[4,6,7,8]],swamp:[[0,1,2,6],[3,4,5,11]],desert:[[0,1,2],[4,5,6]],snow:[[0,1,5,6],[3,7]],water:[[0,1],[3]],
+    jungle:[[0,1,3,5],[2,4,6,10,11]],farmland:[[0,1,6,11],[2,3,4,5,10]],scrub:[[0,1,2,7],[3,8]],badlands:[[0,1,4,7],[2,5,6]],waste:[[0,1,2],[3,10]],volcanic:[[0,5,8],[1,4,6,10]],coast:[[0,1,2],[4,5,6]],deep:[[0,1],[2]],ice:[[0,1,3],[2,5,6]],cavern:[[0,1],[2,4,7]]};
+  /* A take is the same piece with its trees and rocks set out another way, so few pieces do not look stamped. It travels in the piece number: take 1 of piece 3 is 103. */
+  var TAKE=100,TAKES=2,LANDMARKS=.045;
+  /* landPiece gives a hex of the gathered layout its piece from where it sits: each piece has its own slow noise over the map and the strongest wins, so neighbours tend to match. A terrain without a MIX keeps pieceOf's. */
+  function landPiece(t,col,row){var M=MIX[t];if(!M)return pieceOf(t,col+','+row);
+    var take=TAKE*Math.floor(hsh(col,row,903)*TAKES),i;
+    if(hsh(col,row,901)<LANDMARKS){var L=[];for(i=0;i<12;i++)if(M[0].indexOf(i)<0&&M[1].indexOf(i)<0)L.push(i);if(L.length)return L[Math.floor(hsh(col,row,902)*L.length)]+take}
+    var x=col+((row&1)?.5:0),y=row*.87,best=-9,out=0;
+    M[0].concat(M[1]).forEach(function(q,k){var n=vnoise(x/3.4+q*17.3,y/3.4+q*5.1,911+q)*.8+.2*hsh(col*7+q,row,910)-(k<M[0].length?0:.2);if(n>best){best=n;out=q}});
+    return out+take}
+  /* Where two kinds of land meet, the later one here creeps over the earlier; water, beaches, rock and towns keep their straight edge. LAND_GROUND is the terrain whose first piece is the ground that creeps, where it is not the terrain's own (woods creep as grass, not as trees). */
+  var LAND_ORDER=['desert','farmland','badlands','scrub','waste','plains','hills','swamp','forest','jungle','snow'],LAND_GROUND={forest:'plains',hills:'plains',jungle:'plains'};
+  /* landOver says which of two terrains creeps over the other: 1 the first, -1 the second, 0 neither. */
+  function landOver(a,b){var i=LAND_ORDER.indexOf(a),j=LAND_ORDER.indexOf(b);return i<0||j<0||i===j?0:i>j?1:-1}
+  function landGround(t){return LAND_GROUND[t]||t}
   /* Scene for one piece: ground kind, landforms, water and roads, then objects. Everything is in hex units (centre 0,0, corner distance 1). */
   /* The centre line of a canyon piece's gorge. */
   var CANYON=[[-1,-.3],[-.3,.05],[.3,-.1],[1,.25]];
@@ -1080,6 +1097,28 @@
   var WATER_DEEP=0,WATER_ROUGH=1,WATER_CLEAR=2,LAKE_R=.45;
   /* The overlay also carries magic: info codes 0-5 are water (a look, plus 3 on a cut side), 6 and up a kind of magic. Fey light with fireflies, runes lit in turn round a ring, a slow breathing glow, a rift's pulse and rising motes, a crystal's slow pulse. Codes are INFO_STEP apart in the info's blue. */
   var MAGIC_FEY=0,MAGIC_RUNE=1,MAGIC_BREATH=2,MAGIC_RIFT=3,MAGIC_CRYSTAL=4,MAGIC_CODE=6,INFO_STEP=23;
+  // newCanvas makes a canvas on the page, or an off-screen one in a worker.
+  function newCanvas(w,h){if(typeof document==='undefined')return new OffscreenCanvas(w,h);var c=document.createElement('canvas');c.width=w;c.height=h;return c}
+  /* ---- The soft edge between two kinds of land ----
+     edgeMask is the ragged shape of a hex side: a strip along it, x outward from the side and y along it, solid on the inner land and fading out in tongues over the next hex. gap leaves the middle bare, where a road or river crosses. */
+  var EDGE_IN=.1,EDGE_OUT=.4,EDGE_HALF=.56,EDGE_PX=96,EDGE_TAKES=3,EDGE_BOX=1.4,edgeMasks={};
+  function edgeMask(take,gap){
+    var id=take+(gap?'g':'');if(edgeMasks[id])return edgeMasks[id];
+    var w=Math.ceil((EDGE_IN+EDGE_OUT)*EDGE_PX),h=Math.ceil(2*EDGE_HALF*EDGE_PX),cv=newCanvas(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),d=im.data,i=3;
+    for(var py=0;py<h;py++)for(var px=0;px<w;px++,i+=4){
+      var out=(px+.5)/EDGE_PX-EDGE_IN,al=(py+.5)/EDGE_PX-EDGE_HALF,aa=Math.abs(al);
+      var reach=(.02+.34*fbm(out*5+take*9,al*5+take*3,4,77))*Math.max(0,1-Math.pow(aa/EDGE_HALF,4)),keep=sstep(0,.09,.5-aa);
+      if(gap){keep*=sstep(.1,.2,aa)}
+      var m=out<0?Math.max(0,1+out/.07):reach<.015?0:Math.max(0,Math.min(1,(reach-out)/.05+(fbm(out*22+take*31,al*22,2,78)-.5)*.8));
+      d[i]=255*keep*m}
+    x.putImageData(im,0,0);return (edgeMasks[id]=cv)}
+  /* landEdge paints what creeps over side `side` (0 is east, clockwise): the ground tile slid out over the side and cut by the mask. The picture is EDGE_BOX hex radii square around the middle of the side. tile is the ground's painted tile, b its size. */
+  function landEdge(tile,side,take,gap,b){
+    var S=Math.ceil(EDGE_BOX*b),cv=newCanvas(S,S),x=cv.getContext('2d'),a=side*Math.PI/3,slide=.85-Math.sqrt(3)/2,m=S/2;
+    x.drawImage(tile.canvas,m+(Math.cos(a)*slide+tile.x)*b,m+(Math.sin(a)*slide+tile.y)*b,tile.w*b,tile.h*b);
+    x.globalCompositeOperation='destination-in';x.translate(m,m);x.rotate(a);
+    x.drawImage(edgeMask(take%EDGE_TAKES,gap),-EDGE_IN*b,-EDGE_HALF*b,(EDGE_IN+EDGE_OUT)*b,2*EDGE_HALF*b);
+    return cv}
   function waterLook(t,G){
     if(G.gb==='swamp'||G.gb==='swampwater'||G.gb==='peat')return -1;
     if(G.rough||G.storm||G.whirl)return WATER_ROUGH;
@@ -1088,7 +1127,8 @@
     return WATER_CLEAR}
   function waterLookOf(t,v){return waterLook(t,scene(t,v,rng(t+'|'+v)))}
   function iso3ModelJob(t,v,RQ,ln){var cx=0,cy=0,r=TILE_R;
-    var R=rng(t+'|'+v),G=scene(t,v,R,ln);
+    var take=Math.floor(v/TAKE);v%=TAKE;
+    var R=rng(t+'|'+v+(take?'|'+take:'')),G=scene(t,v,R,ln);
     /* Rendered at 1.4x the display resolution and scaled down, which smooths every silhouette. */
     var Q=RQ*1.4,up=r*G.up,T=G.bank?0:r*.2,m=r*.04,W=Math.sqrt(3)*r+2*m,ox=cx-W/2,oy=cy-r-up,H=2*r+up+T+m,
       w=Math.ceil(W*Q),h=Math.ceil(H*Q),hw=Math.sqrt(3)/2*r,gx0=cx-hw,gy0=cy-r,gw=Math.ceil(2*hw*Q)+1,gh=Math.ceil(2*r*Q)+1,N=gw*gh,
@@ -1352,7 +1392,7 @@
     /* The model above is the costly part and does not depend on the neighbours; only the cut sides below do, so one model serves all four edge variants. */
     function make(nb){nb=nb||{};
     /* Draw front to back per column, each sample filling up to the last one drawn; the tile's cut sides are earth strata. */
-    var cv=document.createElement('canvas');cv.width=w;cv.height=h;var x=cv.getContext('2d'),img=x.createImageData(w,h),D=img.data,offx=Math.round((gx0-ox)*Q),offy=(gy0-oy)*Q,Tp=T*Q;
+    var cv=newCanvas(w,h),x=cv.getContext('2d'),img=x.createImageData(w,h),D=img.data,offx=Math.round((gx0-ox)*Q),offy=(gy0-oy)*Q,Tp=T*Q;
     var SOIL={mountain:[108,100,90],redrock:[170,100,64],desert:[178,140,90],rockdesert:[170,130,92],salt:[200,190,176],hardpan:[176,142,100],snow:[186,198,212],tundra:[150,150,150],swamp:[78,66,44],peat:[70,56,40],swampwater:[78,66,44],scrub:[150,118,78],redearth:[150,92,60],badland:[166,98,64],waste:[82,76,72],basalt:[46,40,40],ash:[66,62,60],ice:[150,188,212],cave:[58,54,70],coast:[172,150,112]}[gb]||[104,80,52];
     /* A canopy or cloth that hangs clear of the ground marks its pixels as taken, so what is drawn behind it afterwards fills in around it, not over it. */
     var hang=null;
@@ -1416,13 +1456,13 @@
         yb=top}}
     x.putImageData(img,0,0);
     (G.steams||(G.steam?[[0,.05,.5]]:[])).forEach(function(sv){var sx2=(cx+sv[0]*r-ox)*Q,sy2=(cy+sv[1]*r-oy)*Q,sg=x.createRadialGradient(sx2,sy2,0,sx2,sy2,r*sv[2]*Q);sg.addColorStop(0,'rgba(255,255,255,.45)');sg.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=sg;x.fillRect(0,0,w,h)});
-    var out=document.createElement('canvas');out.width=Math.ceil(W*RQ);out.height=Math.ceil(H*RQ);var ox2=out.getContext('2d');ox2.imageSmoothingQuality='high';ox2.drawImage(cv,0,0,out.width,out.height);
+    var out=newCanvas(Math.ceil(W*RQ),Math.ceil(H*RQ)),ox2=out.getContext('2d');ox2.imageSmoothingQuality='high';ox2.drawImage(cv,0,0,out.width,out.height);
     /* The info canvas is scaled the way the picture is, so its edges are as soft; steam thins it the way it veils the picture. */
     var water=null;
-    if(WI){var wc=document.createElement('canvas');wc.width=w;wc.height=h;var wx=wc.getContext('2d');var wimg=wx.createImageData(w,h);wimg.data.set(WI);wx.putImageData(wimg,0,0);
+    if(WI){var wc=newCanvas(w,h),wx=wc.getContext('2d');var wimg=wx.createImageData(w,h);wimg.data.set(WI);wx.putImageData(wimg,0,0);
       wx.globalCompositeOperation='destination-out';
       (G.steams||(G.steam?[[0,.05,.5]]:[])).forEach(function(sv){var sx2=(cx+sv[0]*r-ox)*Q,sy2=(cy+sv[1]*r-oy)*Q,sg=wx.createRadialGradient(sx2,sy2,0,sx2,sy2,r*sv[2]*Q);sg.addColorStop(0,'rgba(0,0,0,.45)');sg.addColorStop(1,'rgba(0,0,0,0)');wx.fillStyle=sg;wx.fillRect(0,0,w,h)});
-      water=document.createElement('canvas');water.width=out.width;water.height=out.height;var wo=water.getContext('2d');wo.imageSmoothingQuality='high';wo.drawImage(wc,0,0,out.width,out.height)}
+      water=newCanvas(out.width,out.height);var wo=water.getContext('2d');wo.imageSmoothingQuality='high';wo.drawImage(wc,0,0,out.width,out.height)}
     return {canvas:out,water:water,x:ox/r,y:oy/r,w:W/r,h:H/r}}
     /* The model is built in row-sized steps so a caller can stop at a time limit and carry on in the next slice; step(until) always does at least one row and is true once the model is whole. */
     var stage=0;
@@ -1608,7 +1648,9 @@
   // canvas, or null where WebGL is missing or fails, in which case the tile's
   // own still water simply shows. setInfo takes the map-sized water info
   // canvas (upload it only when the art changes), setView anchors the
-  // patterns to the map, draw paints one frame at time t (seconds).
+  // patterns to the map, draw paints one frame at time t (seconds): all of
+  // it, or only the part inside clip (picture pixels), the rest keeping the
+  // frame it last had.
   function waterOverlay(){
     var cv=document.createElement('canvas'),gl=null,ok=true,ready=false;
     try{gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:true})}catch(e){gl=null}
@@ -1635,34 +1677,153 @@
       gl.uniform1i(U.uI,0);gl.uniform1i(U.uN,1);gl.uniform1i(U.uT,2);
     }catch(e){return null}
     cv.addEventListener('webglcontextlost',function(e){e.preventDefault();ok=false;ready=false});
-    var view={ox:0,oy:0,k:1};
+    var view={ox:0,oy:0,k:1},res=1;
     return {
       canvas:cv,
       alive:function(){return ok},
       // setInfo returns false when the picture is too large for this GPU or the context is gone.
       setInfo:function(src,W,H){
         if(!ok||!(W>0&&H>0)||W>gl.getParameter(gl.MAX_TEXTURE_SIZE)||H>gl.getParameter(gl.MAX_TEXTURE_SIZE)){ready=false;return false}
-        if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
-        gl.viewport(0,0,W,H);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tI);
+        var cw=Math.max(1,Math.round(W*res)),ch=Math.max(1,Math.round(H*res));
+        if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}
+        gl.viewport(0,0,cw,ch);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tI);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
         ready=gl.getError()===gl.NO_ERROR;return ready},
+      // setRes draws at a share of the picture's resolution (1 is full), for a GPU that cannot keep up; it takes hold at the next setInfo.
+      setRes:function(r){res=r},
       // setView says where the map's origin falls on the canvas (ox, oy, in canvas pixels) and how many canvas pixels one design pixel is.
       setView:function(ox,oy,k){view.ox=ox;view.oy=oy;view.k=k},
-      draw:function(t){
+      draw:function(t,clip){
         if(!ok||!ready)return false;
-        gl.uniform2f(U.uS,cv.width,cv.height);gl.uniform2f(U.uO,view.ox,view.oy);gl.uniform1f(U.uK,view.k);gl.uniform1f(U.uTm,t);
+        gl.uniform2f(U.uS,cv.width,cv.height);gl.uniform2f(U.uO,view.ox*res,view.oy*res);gl.uniform1f(U.uK,view.k*res);gl.uniform1f(U.uTm,t);
+        if(clip){var sx=Math.max(0,Math.floor(clip.x*res)),sy=Math.max(0,Math.floor(clip.y*res)),sr=Math.min(cv.width,Math.ceil((clip.x+clip.w)*res)),sb=Math.min(cv.height,Math.ceil((clip.y+clip.h)*res));
+          if(sr<=sx||sb<=sy)return true;
+          gl.enable(gl.SCISSOR_TEST);gl.scissor(sx,cv.height-sb,sr-sx,sb-sy)}else gl.disable(gl.SCISSOR_TEST);
         gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);return true},
       destroy:function(){ok=false;ready=false;try{gl.deleteTexture(tI);gl.deleteTexture(tN);gl.deleteTexture(tT);gl.deleteProgram(pr);var x=gl.getExtension('WEBGL_lose_context');if(x)x.loseContext()}catch(e){}cv.width=cv.height=1}
     }}
 
+  // ---- Painting off the page's thread ----
+  //
+  // A Realistic tile costs tens of milliseconds, and a map shows a few hundred
+  // different ones. TilePool paints them in workers so the page stays free;
+  // each worker runs this same file. Painted tiles are also kept in the
+  // browser's own storage (IndexedDB), so the next visit reads them back
+  // instead of painting them. They are kept under the script's address, which
+  // carries its content hash, so changed art never shows old tiles. A tile is
+  // only terrain art: nothing about a campaign is stored.
+
+  var SELF_URL = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
+  var POOL_MAX = 4;         // most workers; past this the page's own drawing is the limit
+  var POOL_AHEAD = 2;       // models handed to a worker at a time, so it never waits on a busy page
+  var STORE_DB = 'chronicle-hex-tiles', STORE_MAX = 2500;   // tiles kept in the browser; the oldest go first
+
+  function poolSupported(){return !!SELF_URL&&typeof Worker!=='undefined'&&typeof OffscreenCanvas!=='undefined'&&typeof createImageBitmap!=='undefined'&&typeof ImageBitmap!=='undefined'}
+
+  // PoolQueue holds the tiles waiting for a worker. Tiles cut from one model are
+  // taken together, because the model is the costly part, and the tile nearest
+  // the middle of the view (lowest d) goes first.
+  function PoolQueue(){this.map=new Map()}
+  PoolQueue.prototype.add=function(job,d){var o=this.map.get(job.key);if(o){if(d<o.d)o.d=d;return false}job.d=d;this.map.set(job.key,job);return true};
+  PoolQueue.prototype.near=function(key,d){var o=this.map.get(key);if(o&&d<o.d)o.d=d};
+  PoolQueue.prototype.clear=function(){this.map.clear()};
+  PoolQueue.prototype.take=function(){
+    var best=null,out=[],self=this;
+    this.map.forEach(function(j){if(!best||j.d<best.d)best=j});
+    if(!best)return null;
+    this.map.forEach(function(j){if(j.mk===best.mk)out.push(j)});
+    out.forEach(function(j){self.map.delete(j.key)});
+    return out};
+  Object.defineProperty(PoolQueue.prototype,'length',{get:function(){return this.map.size}});
+
+  // TilePool starts the workers, or returns null where they cannot run. onTile
+  // gets each painted tile by its key, onIdle is told when none are left. If a worker fails, the pool stops for
+  // good and onFail gets the tiles it still owed.
+  function TilePool(onTile,onIdle,onFail){
+    if(!poolSupported())return null;
+    var queue=new PoolQueue(),flying=new Map(),workers=[],seq=0,dead=false;
+    function stop(){dead=true;workers.forEach(function(w){w.terminate()});workers=[]}
+    function fail(){if(dead)return;var owed=[];flying.forEach(function(b){owed=owed.concat(b.jobs)});queue.map.forEach(function(j){owed.push(j)});flying.clear();queue.clear();stop();onFail(owed)}
+    function hear(w){return function(e){var m=e.data;
+      if(m.fail){fail();return}
+      if(m.done){flying.delete(m.done);w.busy--;feed();if(!queue.length&&!flying.size)onIdle();return}
+      onTile(m.key,m.tile)}}
+    var n=Math.max(1,Math.min(POOL_MAX,(navigator.hardwareConcurrency||2)-1));
+    try{for(var i=0;i<n;i++){var w=new Worker(SELF_URL,{name:'hex-tiles'});w.busy=0;w.onmessage=hear(w);w.onerror=fail;w.onmessageerror=fail;w.postMessage({first:i===0});workers.push(w)}}
+    catch(e){stop();return null}
+    function has(key){var hit=false;flying.forEach(function(b){if(b.keys[key])hit=true});return hit}
+    function feed(){
+      for(var k=0;k<POOL_AHEAD&&!dead;k++)for(var i=0;i<workers.length;i++){var w=workers[i];if(w.busy>k)continue;
+        var jobs=queue.take();if(!jobs)return;
+        var id=++seq,keys={};jobs.forEach(function(j){keys[j.key]=true});
+        flying.set(id,{jobs:jobs,keys:keys});w.busy++;
+        var a=jobs[0];w.postMessage({id:id,t:a.t,v:a.v,q:a.bucket/TILE_R,ln:a.ln||null,cuts:jobs.map(function(j){return {key:j.key,nb:j.nb}})})}}
+    return {
+      add:function(job,d){if(!has(job.key))queue.add(job,d)},
+      near:function(key,d){queue.near(key,d)},
+      clear:function(){queue.clear()},
+      feed:feed,
+      idle:function(){return !queue.length&&!flying.size},
+      destroy:function(){queue.clear();flying.clear();stop()}
+    }}
+
+  // tileStore is the browser's store of painted tiles, or null where there is
+  // none (a private window, storage turned off). ver keeps versions of the art
+  // apart; the first worker clears out other versions and the overflow.
+  function tileStore(ver,tidy){
+    return new Promise(function(resolve){
+      var rq;try{rq=indexedDB.open(STORE_DB,1)}catch(e){resolve(null);return}
+      rq.onupgradeneeded=function(){rq.result.createObjectStore('tiles').createIndex('at','at')};
+      rq.onerror=rq.onblocked=function(){resolve(null)};
+      rq.onsuccess=function(){var db=rq.result;
+        db.onversionchange=function(){db.close()};
+        if(tidy)try{
+          var os=db.transaction('tiles','readwrite').objectStore('tiles'),all=os.count();
+          all.onsuccess=function(){var over=all.result-STORE_MAX,cur=os.index('at').openCursor();
+            cur.onsuccess=function(){var c=cur.result;if(!c)return;if(over-->0||c.value.ver!==ver)c.delete();c.continue()}};
+        }catch(e){/* the store still works untidied */}
+        resolve({
+          get:function(keys){return new Promise(function(done){
+            var out={},tx;try{tx=db.transaction('tiles')}catch(e){done(out);return}
+            tx.oncomplete=function(){done(out)};tx.onabort=tx.onerror=function(){done({})};
+            keys.forEach(function(k){var g=tx.objectStore('tiles').get(ver+'|'+k);g.onsuccess=function(){if(g.result)out[k]=g.result}})})},
+          put:function(k,v){try{v.ver=ver;v.at=Date.now();db.transaction('tiles','readwrite').objectStore('tiles').put(v,ver+'|'+k)}catch(e){/* full or closed: the tile is painted again next time */}}
+        })}})}
+
+  // runWorker is this file's other life: it answers a TilePool's messages.
+  function runWorker(scope){
+    var store=null,saves=[],saving=0,chain=Promise.resolve();
+    // colorSpaceConversion off: the water info's channels are numbers, not colours.
+    function bitmap(src){return createImageBitmap(src,{colorSpaceConversion:'none'})}
+    function show(key,t,pic,water){
+      return Promise.all([bitmap(pic),water?bitmap(water):null]).then(function(b){
+        scope.postMessage({key:key,tile:{canvas:b[0],water:b[1],x:t.x,y:t.y,w:t.w,h:t.h}},b[1]?[b[0],b[1]]:[b[0]])})}
+    // Tiles are saved once the painting pauses, so saving never holds up a tile someone is waiting for.
+    function saveSoon(){clearTimeout(saving);saving=setTimeout(save,saves.length>40?0:400)}
+    function save(){saves.splice(0).forEach(function(s){
+      Promise.all([s.t.canvas.convertToBlob(),s.t.water?s.t.water.convertToBlob():null]).then(function(b){
+        return store.then(function(st){if(st)st.put(s.key,{pic:b[0],water:b[1],x:s.t.x,y:s.t.y,w:s.t.w,h:s.t.h})})}).catch(function(){/* not saved: painted again next time */})})}
+    function work(m){
+      return store.then(function(st){return st?st.get(m.cuts.map(function(c){return c.key})):{}}).then(function(had){
+        var model=null;
+        return m.cuts.reduce(function(p,c){return p.then(function(){
+          var h=had[c.key];
+          function paint(){model=model||iso3Model(m.t,m.v,m.q,m.ln||undefined);var t=model(c.nb);saves.push({key:c.key,t:t});saveSoon();return show(c.key,t,t.canvas,t.water)}
+          return h?show(c.key,h,h.pic,h.water).catch(paint):paint()})},Promise.resolve())
+      }).then(function(){scope.postMessage({done:m.id})})}
+    scope.onmessage=function(e){var m=e.data;
+      if(!store){store=tileStore(scope.location.href,m.first);return}
+      chain=chain.then(function(){return work(m)}).catch(function(){scope.postMessage({fail:true})})}}
+
   var api = {
     TER_COLOR: TER_COLOR, PIECES: PIECES, PFOLD: PFOLD, DETAILED_VARIANTS: DETAILED_VARIANTS, TILE_R: TILE_R, DESIGN_RQ: DESIGN_RQ,
-    pieceOf: pieceOf, folderOf: folderOf, terrainHasPieces: terrainHasPieces, detailedVariant: detailedVariant, detailedSeed: detailedSeed,
-    zoomBucket: zoomBucket, TileCache: TileCache, JobQueue: JobQueue, hexPath: hexPath,
+    pieceOf: pieceOf, landPiece: landPiece, landOver: landOver, landGround: landGround, landEdge: landEdge, EDGE_BOX: EDGE_BOX, EDGE_TAKES: EDGE_TAKES, MIX: MIX, TAKE: TAKE, TAKES: TAKES, folderOf: folderOf, terrainHasPieces: terrainHasPieces, detailedVariant: detailedVariant, detailedSeed: detailedSeed,
+    zoomBucket: zoomBucket, TileCache: TileCache, JobQueue: JobQueue, PoolQueue: PoolQueue, TilePool: TilePool, hexPath: hexPath,
     detailedDefs: detailedDefs, detailedArt: detailedArt, iso3: iso3, iso3Model: iso3Model, iso3ModelJob: iso3ModelJob,
     waterLookOf: waterLookOf, waterOverlay: waterOverlay, WATER_DESIGN_R: WATER_DESIGN_R
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.ChronicleHexArt = api;
+  else if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) runWorker(self);
 })();

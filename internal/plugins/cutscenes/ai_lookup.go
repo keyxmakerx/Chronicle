@@ -94,7 +94,7 @@ func SceneBlock(s Scene) string {
 			if o.Params.Color != "" {
 				color = ", color: " + strconv.Quote(o.Params.Color)
 			}
-			fmt.Fprintf(&b, "  - {kind: %s, at: %s, seconds: %s%s%s}\n", o.Kind, num(o.At), num(o.Seconds), color, lookField(o.Params.Look)+pupilField(o.Params.Pupil))
+			fmt.Fprintf(&b, "  - {kind: %s, at: %s, seconds: %s%s%s}\n", o.Kind, num(o.At), num(o.Seconds), color, lookField(o.Params.Look)+pupilField(o.Params.Pupil)+eyeBlockKeys(o.Params))
 		}
 	}
 	if len(s.Text) == 0 {
@@ -205,6 +205,8 @@ func writeCatalog(b *strings.Builder) {
 	looks("Looks of falling asleep (`background.look`)", BackgroundFallAsleep)
 	looks("Looks of the fade (`background.look`)", BackgroundFadeToBlack)
 	section("Animations on top (`overlays[].kind`)", OverlayKinds)
+	looks("Looks of firelight (`overlays[].look`)", OverlayFirelight)
+	looks("The films (`overlays[].look` of `film`)", OverlayFilm)
 	looks("Looks of the eye (`overlays[].look`)", OverlayEye)
 	b.WriteString("Pupils of the eye (`overlays[].pupil`), any look; left out, the look's own:\n")
 	for _, p := range Pupils {
@@ -217,6 +219,7 @@ func writeCatalog(b *strings.Builder) {
 		fmt.Fprintf(b, "- `%s` (%s, the own pupil of %s): %s\n", p.Key, p.Name, strings.Join(own, " and "), p.Looks)
 	}
 	b.WriteString("\n")
+	writeEyes(b)
 	section("Text styles (`text[].style`)", TextStyles)
 	section("Where words sit (`text[].layout`); left out, the middle", TextLayouts)
 	section("How words arrive (`text[].in`); left out, the style's own", TextArrivals)

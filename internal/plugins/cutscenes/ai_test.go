@@ -87,7 +87,7 @@ func TestAIPlan(t *testing.T) {
 		{name: "a rewatch time is refused", actor: aDirector, on: true, r: rec("update", "Existing", map[string]any{"rewatch": "12h"}), wantErr: "the AI never shows one"},
 		{name: "players are refused", actor: aDirector, on: true, r: rec("update", "Existing", map[string]any{"players": "all"}), wantErr: "the AI never shows one"},
 		{name: "an unknown key is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"music": "drums"}), wantErr: "`music` is not a key"},
-		{name: "an unknown nested key is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "eye", "size": 3}}}), wantErr: `no key "size"`},
+		{name: "an unknown nested key is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "eye", "zoom": 3}}}), wantErr: `no key "zoom"`},
 		{name: "an unknown kind is refused", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "dragon"}}}), wantErr: `"dragon" is not one of eye, embers`},
 		{name: "a bad colour is refused", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "eye", "color": "green"}}}), wantErr: "#rrggbb"},
 		{name: "create over an existing name", actor: aDirector, on: true, r: rec("create", "existing", eyeFields()), wantErr: "already exists"},
@@ -97,6 +97,17 @@ func TestAIPlan(t *testing.T) {
 			want: []string{`changes the cut scene "Existing"`, `renames it to "Renamed"`, "Ending: closes by itself 4 s after the last layer"}},
 		{name: "a tap ending's wait is read and said", actor: aDirector, on: true, r: rec("create", "Waits", map[string]any{"ending": map[any]any{"kind": "tap", "wait": 45}}),
 			want: []string{"Ending: closes when they tap, or by itself 45 s after the last layer if nobody does"}},
+		{name: "an eye's settings are read and named, its own ones not repeated", actor: aDirector, on: true, r: rec("create", "Eyes", map[string]any{
+			"overlays": []any{map[any]any{"kind": "eye", "eye": "god", "power": "overwhelming", "sparks": "few", "glow": "#00ff00"}, map[any]any{"kind": "eye", "params": map[any]any{"size": "small"}}}}),
+			want: []string{`eye "Dragon god", power "Overwhelming", power colour`, `eye "The original" (the default), size "Far off"`}},
+		{name: "an unknown eye is refused by name", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "eye", "eye": "cat"}}}),
+			wantErr: `"cat" is not one of the choices for eye: original, sky, god, remnant, plain`},
+		{name: "power on embers is refused", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "embers", "power": "none"}}}),
+			wantErr: `"embers" has no power`},
+		{name: "a power colour on embers is refused", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "embers", "glow": "#ffffff"}}}),
+			wantErr: `"embers" has no glow`},
+		{name: "a power colour that is no colour is refused", actor: aDirector, on: true, r: rec("create", "X", map[string]any{"overlays": []any{map[string]any{"kind": "eye", "glow": "green"}}}),
+			wantErr: "the power colour"},
 		{name: "a tap wait of 0 says it waits for ever", actor: aDirector, on: true, r: rec("create", "Waits", map[string]any{"ending": map[any]any{"kind": "tap", "wait": 0}}),
 			want: []string{"waits for a tap for ever"}},
 		{name: "no wait says the default", actor: aDirector, on: true, r: rec("create", "Waits", map[string]any{"ending": "tap"}),
@@ -251,7 +262,7 @@ func TestAILookup(t *testing.T) {
 	looked := list[0]
 	looked.Background.Params.Look, looked.Overlays[0].Params.Look = "eyelids", "rift"
 	b := SceneBlock(looked)
-	if !strings.Contains(b, "background: {kind: black, in: fall-asleep, seconds: 7, look: eyelids}") || !strings.Contains(b, `color: "#3dff7a", look: rift}`) {
+	if !strings.Contains(b, "background: {kind: black, in: fall-asleep, seconds: 7, look: eyelids}") || !strings.Contains(b, `color: "#3dff7a", look: rift, pupil: slit, size: large}`) {
 		t.Errorf("block with looks %s", b)
 	}
 }

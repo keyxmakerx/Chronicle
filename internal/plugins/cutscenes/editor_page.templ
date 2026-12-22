@@ -102,7 +102,7 @@ templ editorForm(p editorPage) {
 				}
 			</div>
 			<template id="csw-ov-tpl">
-				@overlayRow(Overlay{Kind: OverlayEye, At: 0, Seconds: DefaultSeconds, Params: Params{Color: DefaultEyeColor}})
+				@overlayRow(Overlay{Kind: OverlayEye, At: 0, Seconds: DefaultSeconds, Params: newEye()})
 			</template>
 			<button type="button" class="quiet-word" onclick={ addRowOnClick("csw-ov-list", "csw-ov-tpl", MaxOverlays) }>Add a layer on top</button>
 		</section>
@@ -202,15 +202,11 @@ templ overlayRow(o Overlay) {
 				}
 			</select>
 		</label>
-		<label class="csw-field" data-csw-ov-look hidden?={ o.Kind != OverlayEye }>
-			<span class="csw-flabel">Look</span>
-			<select class="csw-select" name="ov_look">
-				for _, l := range Looks[OverlayEye] {
-					<option value={ l.Key } selected?={ LookKey(OverlayEye, o.Params.Look) == l.Key }>{ l.Name }</option>
-				}
-			</select>
-		</label>
-		<label class="csw-field" data-csw-ov-pupil hidden?={ o.Kind != OverlayEye }>
+		@eyeChoice(o, EyeSettings[0])
+		@overlayLook(OverlayEye, o, o.Kind == OverlayEye, len(Looks[o.Kind]) == 0 || o.Kind == OverlayEye)
+		@overlayLook(OverlayFirelight, o, o.Kind == OverlayFirelight, o.Kind == OverlayFirelight)
+		@overlayLook(OverlayFilm, o, o.Kind == OverlayFilm, o.Kind == OverlayFilm)
+		<label class="csw-field" data-csw-ov-eye hidden?={ o.Kind != OverlayEye }>
 			<span class="csw-flabel">Pupil</span>
 			<select class="csw-select" name="ov_pupil">
 				<option value="" selected?={ PupilKey(o.Params.Pupil) == "" }>The look's own</option>
@@ -219,22 +215,80 @@ templ overlayRow(o Overlay) {
 				}
 			</select>
 		</label>
+		<label class="csw-field" data-csw-ov-color hidden?={ !takesColor(o.Kind) }>
+			<span class="csw-flabel" data-csw-ov-eye hidden?={ o.Kind != OverlayEye }>Eye colour</span>
+			<span class="csw-flabel" data-csw-ov-other hidden?={ o.Kind == OverlayEye }>Colour</span>
+			<input class="csw-color" name="ov_color" type="color" value={ colorOr(o.Params.Color, defaultColor(o.Kind)) }/>
+		</label>
+		@eyeChoice(o, EyeSettings[1])
+		<label class="csw-field" data-csw-ov-eye data-csw-ov-glow hidden?={ o.Kind != OverlayEye }>
+			<span class="csw-flabel">Power colour</span>
+			<input class="csw-color" name="ov_glow" type="color" value={ EyeGlow(o.Params) }/>
+		</label>
+		@eyeChoice(o, EyeSettings[2])
 		<label class="csw-field">
 			<span class="csw-flabel">Starts at (s)</span>
 			<input class="csw-line csw-num" name="ov_at" type="number" inputmode="decimal" min="0" max="120" step="0.1" value={ num(o.At) }/>
 		</label>
-		<label class="csw-field">
+		<label class="csw-field" data-csw-ov-builds hidden?={ o.Kind == OverlayFilm }>
 			<span class="csw-flabel">Builds over (s)</span>
 			<input class="csw-line csw-num" name="ov_seconds" type="number" inputmode="decimal" min="0.5" max="60" step="0.1" value={ num(o.Seconds) }/>
 		</label>
-		<label class="csw-field" data-csw-ov-color hidden?={ o.Kind == OverlayLetterbox }>
-			<span class="csw-flabel">Colour</span>
-			<input class="csw-color" name="ov_color" type="color" value={ colorOr(o.Params.Color, defaultColor(o.Kind)) }/>
-		</label>
+		<details class="csw-more" data-csw-ov-eye hidden?={ o.Kind != OverlayEye }>
+			<summary class="quiet-word">More</summary>
+			<div class="csw-more-in">
+				for _, s := range EyeSettings {
+					if s.Quiet {
+						@eyeChoice(o, s)
+					}
+				}
+			</div>
+		</details>
 		<button type="button" class="csw-icon" aria-label="Remove this layer" title="Remove" onclick={ removeRowOnClick() }>
 			<i class="fa-solid fa-xmark" aria-hidden="true"></i>
 		</button>
 	</div>
+}
+
+// eyeChoice is the picker for one thing an eye can be. It shows what the eye
+// plays when the layer names none, so what is picked is always what is drawn.
+templ eyeChoice(o Overlay, s EyeSetting) {
+	<label class="csw-field" data-csw-ov-eye hidden?={ o.Kind != OverlayEye }>
+		<span class="csw-flabel">{ s.Label }</span>
+		if s.Key == "eye" {
+			<select class="csw-select" name="ov_eye" onchange={ ovEyeOnChange() } data-color={ eyeKind(o.Params.Eye).Color } data-glow={ eyeKind(o.Params.Eye).Glow } data-power={ eyeKind(o.Params.Eye).Power } data-sparks={ eyeKind(o.Params.Eye).Sparks }>
+				for _, e := range Eyes {
+					<option value={ e.Key } data-color={ e.Color } data-glow={ e.Glow } data-power={ e.Power } data-sparks={ e.Sparks } selected?={ EyePick(o.Params, s) == e.Key }>{ e.Name }</option>
+				}
+			</select>
+		} else {
+			<select class="csw-select" name={ fOvEye + s.Key }>
+				for _, k := range s.Choices {
+					<option value={ k.Key } selected?={ EyePick(o.Params, s) == k.Key }>{ k.Name }</option>
+				}
+			</select>
+		}
+	</label>
+}
+
+// overlayLook is the Look picker for one kind of layer. Exactly one picker in
+// a row posts, or the rows' looks would no longer line up with their kinds:
+// firelight's and film's own post for those kinds, the eye's for every other.
+templ overlayLook(kind string, o Overlay, shown, posts bool) {
+	<label class="csw-field" data-csw-ov-look={ kind } hidden?={ !shown }>
+		if kind == OverlayEye {
+			<span class="csw-flabel">How it opens</span>
+		} else if kind == OverlayFilm {
+			<span class="csw-flabel">Which one</span>
+		} else {
+			<span class="csw-flabel">Look</span>
+		}
+		<select class="csw-select" name="ov_look" disabled?={ !posts } onchange={ ovLookOnChange() }>
+			for _, l := range Looks[kind] {
+				<option value={ l.Key } data-secs={ filmSecs(kind, l.Key) } selected?={ LookKey(kind, o.Params.Look) == l.Key }>{ l.Name }</option>
+			}
+		</select>
+	</label>
 }
 
 // momentRow is one moment. Its ways are one select whose value lists the

@@ -37,7 +37,7 @@
   // here shows its own value.
   var TAGS = {
     bg_in: { cut: 'cut', fade: 'fade', 'fall-asleep': 'asleep' },
-    ov_kind: { eye: 'opens', embers: 'rise', letterbox: 'slide', rain: 'falls', lightning: 'gathers', snow: 'falls', fog: 'rolls in', stars: 'come out', sigil: 'draws', firelight: 'glows', dust: 'blows in' },
+    ov_kind: { eye: 'opens', embers: 'rise', letterbox: 'slide', rain: 'falls', lightning: 'gathers', snow: 'falls', fog: 'rolls in', stars: 'come out', sigil: 'draws', firelight: 'glows', dust: 'blows in', film: 'plays' },
     tx_in: { '': 'own', fade: 'fade', rise: 'rise', settle: 'settle', slide: 'slide', ink: 'ink', stars: 'stars', burn: 'burn' },
     tx_out: { '': 'blur', fade: 'fade', sink: 'sink', slide: 'slide', ash: 'ash', water: 'water' }
   };
@@ -89,7 +89,8 @@
       bars.push({
         label: optionText(ok), title: 'On top ' + (i + 1) + ': ' + optionText(ok),
         start: num(q(ovs[i], '[name="ov_at"]')), end: Infinity, fadeIn: num(q(ovs[i], '[name="ov_seconds"]')), fadeOut: 0,
-        tagIn: tag(ok), atInput: q(ovs[i], '[name="ov_at"]'), buildInput: q(ovs[i], '[name="ov_seconds"]')
+        tagIn: tag(ok), atInput: q(ovs[i], '[name="ov_at"]'), // A film takes its own time, so its bar can't be stretched.
+        buildInput: ok && ok.value === 'film' ? null : q(ovs[i], '[name="ov_seconds"]')
       });
     }
     var txs = form.querySelectorAll('#csw-tx-list [data-csw-row]');
