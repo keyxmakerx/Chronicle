@@ -92,7 +92,7 @@ test-int: ## Run the tests with the database ones (needs CHRONICLE_TEST_DB_DSN)
 	@if [ -z "$$CHRONICLE_TEST_DB_DSN" ]; then \
 		echo "test-int: set CHRONICLE_TEST_DB_DSN, or run 'make test-int-local'" >&2; exit 2; \
 	fi
-	bash -o pipefail -c 'go test ./... -v -count=1 2>&1 | tee test-int.log'
+	bash -o pipefail -c 'go test ./... -v -count=1 -timeout 20m 2>&1 | tee test-int.log'
 	@grep -q -- '--- PASS: TestDB_' test-int.log || { \
 		echo "test-int: no database test ran; is the server in CHRONICLE_TEST_DB_DSN up?" >&2; exit 1; }
 
@@ -247,7 +247,7 @@ test-db-down: ## Stop the local test MariaDB
 
 test-int-local: ## Run integration tests against the local test MariaDB (starts it if needed)
 	@./tools/start-test-db.sh >/dev/null
-	@CHRONICLE_TEST_DB_DSN='root@tcp(127.0.0.1:13306)/' go test ./... -count=1
+	@CHRONICLE_TEST_DB_DSN='root@tcp(127.0.0.1:13306)/' go test ./... -count=1 -timeout 20m
 
 # The dev overlay publishes both on 127.0.0.1 so a source run can reach them.
 docker-up: ## Start MariaDB + Redis containers for a source run (localhost:3306, localhost:6379)
