@@ -18,7 +18,7 @@
  */
 (function () {
   'use strict';
-  var VW = 640, VH = 360, TAU = Math.PI * 2, LANDS = { city: 1, coast: 1, desert: 1, forest: 1, mountains: 1, swamp: 1 }, PLANES = { far: 1, sea: 1, fey: 1, clock: 1 };
+  var VW = 640, VH = 360, TAU = Math.PI * 2, LANDS = { city: 1, market: 1, coast: 1, desert: 1, forest: 1, mountains: 1, swamp: 1 }, PLANES = { far: 1, sea: 1, fey: 1, clock: 1 };
   var SKY = { day: ['#3f6f9f', '#8fb4c8', '#d3dcd8'], dusk: ['#27304f', '#7d5a70', '#dc9468'], night: ['#060a18', '#131c38', '#2b3656'] }, LIGHT = { day: '#d8d8d0', dusk: '#a07a78', night: '#3a4668' };
   // How much each weather greys the sky.
   var DIM = { storm: .62, rain: .45, fog: .35, snow: .3, cloudy: .22, dust: .5, ash: .55 };
@@ -56,6 +56,8 @@
   // ---- The world outside one place's windows ----
   function World() { this.cv = canvas(VW, VH); this.x = this.cv.getContext('2d'); this.key = ''; this.t = 0; this.flash = 0; this.next = 2; this.bits = []; }
   World.prototype.set = function (place, weather, hour) {
+    // There is no night market by day: it opens as the light goes.
+    if (place === 'market' && hour === 'day') hour = 'dusk';
     var key = place + weather + hour; if (key === this.key) return;
     this.key = key; this.place = place; this.weather = weather; this.hour = hour; this.flash = 0; this.next = 1.5; this.built = false; this.seed();
   };
@@ -90,14 +92,16 @@
     if (!land && P !== 'burning') return;
     // The land is tinted for the hour and kept to its own outline, then hazed toward the horizon.
     var f = this.front = canvas(VW, VH), y = f.getContext('2d'), m = canvas(VW, VH), q = m.getContext('2d');
-    if (land) q.drawImage(li, -60, VH - VW * 1.25 * li.height / li.width, VW * 1.25, VW * 1.25 * li.height / li.width);
+    // The market stands close by, so it fills the view; the other lands lie far off.
+    if (P === 'market') q.drawImage(li, 0, VH - VW * li.height / li.width * .62, VW, VW * li.height / li.width * .62);
+    else if (land) q.drawImage(li, -60, VH - VW * 1.25 * li.height / li.width, VW * 1.25, VW * 1.25 * li.height / li.width);
     else {
       q.drawImage(vol, 230, VH - 190, 330, 330 * vol.height / vol.width); q.fillStyle = '#140a08'; q.beginPath(); q.moveTo(0, VH);
       for (i = 0; i <= 16; i++) q.lineTo(i * 40, VH - 26 - 16 * Math.sin(i * 1.7) * Math.sin(i * .6));
       q.lineTo(VW, VH); q.fill();
     }
     y.drawImage(m, 0, 0); y.globalCompositeOperation = 'multiply';
-    y.fillStyle = P === 'shadow' ? '#1c1e26' : P === 'burning' ? '#5a2a1c' : mix(LIGHT[H], W === 'dust' ? '#b07a40' : grey, dim * .7); y.fillRect(0, 0, VW, VH);
+    y.fillStyle = P === 'shadow' ? '#1c1e26' : P === 'burning' ? '#5a2a1c' : P === 'market' ? (H === 'night' ? '#c2b4b8' : '#e6cfc0') : mix(LIGHT[H], W === 'dust' ? '#b07a40' : grey, dim * .7); y.fillRect(0, 0, VW, VH);
     y.globalCompositeOperation = 'destination-in'; y.drawImage(m, 0, 0); y.globalCompositeOperation = 'source-atop';
     if (W === 'snow' && land) { y.globalAlpha = .55; y.fillStyle = mix('#e8eef6', '#26304a', H === 'night' ? .55 : H === 'dusk' ? .3 : 0); y.fillRect(0, 0, VW, VH); }
     var hz = y.createLinearGradient(0, VH - 150, 0, VH - 40); hz.addColorStop(0, sky[2]); hz.addColorStop(1, clear(sky[2])); y.globalAlpha = .5; y.fillStyle = hz; y.fillRect(0, 0, VW, VH); y.globalAlpha = 1;

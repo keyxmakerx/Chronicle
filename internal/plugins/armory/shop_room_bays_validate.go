@@ -24,7 +24,7 @@ var (
 	shopRoomFloors       = setOf("boards", "flagstones", "earth")
 	shopRoomAirs         = setOf("none", "dust", "embers", "flies", "magic", "bubbles", "spores")
 	shopRoomLife         = setOf("tent", "drake", "mimic", "eye", "jelly", "moths", "ghost")
-	shopRoomPlaces       = setOf("drawn", "city", "coast", "desert", "forest", "mountains", "swamp", "far", "sea", "fey", "clock", "astral", "burning", "shadow")
+	shopRoomPlaces       = setOf("drawn", "city", "market", "coast", "desert", "forest", "mountains", "swamp", "far", "sea", "fey", "clock", "astral", "burning", "shadow")
 	shopRoomWorldWeather = setOf("clear", "cloudy", "rain", "storm", "snow", "fog", "aurora", "dust", "leaves", "petals", "ash", "magic")
 	shopRoomHours        = setOf("day", "dusk", "night")
 	// What stands on a bay's floor; the counter room has nowhere to put these.

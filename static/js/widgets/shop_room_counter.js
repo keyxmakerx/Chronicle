@@ -997,6 +997,8 @@
       return s;
     },
     'open-air': function (t) {
+      // Each bay is a stall of its own, open to the market behind; the keeper's has a hanging cloth for its back.
+      if (arts) return cmLane(t) + (arts.kind === 'keeper' ? artPiece('curtain', arts.x0 + 14, 62, arts.w - 28, 408, 'tint') : '') + (arts.kind === 'door' ? '' : '<rect x="' + arts.x0 + '" y="0" width="' + arts.w + '" height="60" fill="#000" opacity=".5" filter="url(#src-blur14)"/>' + artPiece('awning', arts.x0 - 6, -34, arts.w + 12, 146, 'tint'));
       var s = cmLane(t), n = 18, fw = 1088 / n, tw = 800 / n, i, y0 = -110, y1 = 46;
       for (i = 0; i < n; i++) { var t0 = 200 + i * tw, f0 = 56 + i * fw; s += '<path d="M' + f1(t0) + ',' + y0 + ' L' + f1(t0 + tw) + ',' + y0 + ' L' + f1(f0 + fw) + ',' + y1 + ' L' + f1(f0) + ',' + y1 + ' Z" fill="' + (i % 2 ? mix(t.th.accent, '#000', .2) : t.th.cloth) + '"/>'; }
       s += '<defs>' + lin('cm-awshade', 1, [[0, '#000', .5], [.6, '#000', .1], [1, '#000', .3]]) + '</defs><path d="M200,' + y0 + ' H1000 L1144,' + y1 + ' H56 Z" fill="url(#cm-awshade)"/>';
@@ -2869,7 +2871,8 @@
     return s + its.map(function (it, i) { var q = S.slots[i]; return q ? goodAt(it, q[0], q[1], q[2], 'L') : ''; }).join('');
   }
   var BAYW = { shelves: 520, keeper: 720, window: 380, door: 270, cabinet: 290, barrels: 270, bench: 380, wall: 260 };
-  function bayWidth(k, th) { return k === 'shelves' && DISPLAYS[th.skeleton.display](cmCtx(th)).counterTop ? 1140 : STANDS[k] ? STANDS[k].w : BAYW[k]; }
+  // At an open-air market the way out is a trader's wagon, which is wider than a door.
+  function bayWidth(k, th) { return k === 'door' && th.skeleton.shape === 'open-air' ? 540 : k === 'shelves' && DISPLAYS[th.skeleton.display](cmCtx(th)).counterTop ? 1140 : STANDS[k] ? STANDS[k].w : BAYW[k]; }
   function drawBay(b, icons, image) {
     var k = b.kind, th = b.theme, dw = bayWidth(k, b.theme), x0, wasLight = bayLight, was = curScene, live = cmLiveNow, pic = skyPic, s = '', d = '', spots = [], held = [];
     var op = th.skeleton.opening;
@@ -2877,7 +2880,7 @@
     if (k === 'window' && /centre/.test(op)) x0 = 451;
     if (k === 'window' && op === 'window-left') { th = JSON.parse(JSON.stringify(th)); th.skeleton.opening = 'window-right'; }
     if (k !== 'window') { th = JSON.parse(JSON.stringify(th)); if (th.skeleton.opening !== 'none') th.skeleton.opening = 'window-right'; }
-    skyFill = b.sky || null; skyDrawn = 0; arts = b.plain ? null : { pics: [], tints: {}, over: '', x0: x0, w: dw, at: b.at || 0 };
+    skyFill = b.sky || null; skyDrawn = 0; arts = b.plain ? null : { kind: k, pics: [], tints: {}, over: '', x0: x0, w: dw, at: b.at || 0 };
     bayLight = k === 'keeper' && th.theme.light !== 'moonlight' ? null : x0 + dw / 2;
     var its = b.goods || [];
     function solid(a) { return a ? '<g filter="url(#px-vol)">' + a + '</g>' : ''; }
@@ -2917,7 +2920,8 @@
         its.forEach(function (it, i) { var q = v.SL[Math.min(i, v.SL.length - 1)]; spots.push([it.id, q[0] - x0, q[1], q[2]]); });
       }
       if (STANDS[k]) { s += stands(k, t, its, f.goodAt); its.forEach(function (it, i) { var q = STANDS[k].slots[i]; if (q) spots.push([it.id, q[0], q[1], q[2]]); }); }
-      if (k === 'door') s += rug(x0 + 136, 560, 224, t) + stand(56, 479, 208) + '<g transform="translate(0,2)">' + f.door() + '</g>';
+      if (k === 'door' && arts && t.air) s += '<ellipse cx="' + (x0 + dw / 2) + '" cy="566" rx="215" ry="16" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece('wagon', x0 + 14, 122, dw - 28, 456, 'tint');
+      else if (k === 'door') s += rug(x0 + 136, 560, 224, t) + stand(56, 479, 208) + '<g transform="translate(0,2)">' + f.door() + '</g>';
       if (k === 'cabinet') { s += stand(316, 479, 252) + '<g>' + f.cabinet() + '</g>' + stockOf(f.cabDecor() + f.cabWares()) + grime(344, 78, 202, 368) + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
       if (k === 'barrels') { s += arts ? f.barrels() : solid(f.barrels()); its.forEach(function (it, i) { spots.push([it.id, f.BARREL[i] - x0, 510, 1.7]); }); }
       if (k === 'bench' && arts) s += '<ellipse cx="990" cy="622" rx="186" ry="20" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + artPiece('bench', 816, 450, 348, 183);

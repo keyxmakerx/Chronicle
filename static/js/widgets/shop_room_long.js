@@ -46,7 +46,7 @@
   var FLOORS = ['boards', 'flagstones', 'earth'];
   var AIRS = { none: 'Nothing', dust: 'Dust in the light', embers: 'Embers', flies: 'Fireflies', magic: 'Wild magic', bubbles: 'Bubbles', spores: 'Spores' };
   var LIFE = { tent: 'Tentacles', drake: 'Sleeping drake', mimic: 'Chest that bites', eye: 'Watching eye', jelly: 'Drifting jellies', moths: 'Butterflies', ghost: 'Restless spirits' };
-  var PLACES = { drawn: 'Drawn view', city: 'City', coast: 'Coast', desert: 'Desert', forest: 'Forest', mountains: 'Mountains', swamp: 'Swamp', far: 'Far realm', sea: 'Under the sea', fey: 'Fey twilight', clock: 'Clockwork plane', astral: 'Astral sea', burning: 'Burning plain', shadow: 'Shadow land' };
+  var PLACES = { drawn: 'Drawn view', city: 'City', market: 'Night market', coast: 'Coast', desert: 'Desert', forest: 'Forest', mountains: 'Mountains', swamp: 'Swamp', far: 'Far realm', sea: 'Under the sea', fey: 'Fey twilight', clock: 'Clockwork plane', astral: 'Astral sea', burning: 'Burning plain', shadow: 'Shadow land' };
   var WEATHERS = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', storm: 'Storm', snow: 'Snow', fog: 'Fog', aurora: 'Northern lights', dust: 'Sandstorm', leaves: 'Blowing leaves', petals: 'Falling petals', ash: 'Ash and embers', magic: 'Wild magic' };
   var HOURS = { day: 'Day', dusk: 'Dusk', night: 'Night' };
   // Where each part a bay may set for itself lives in the counter theme.
@@ -130,8 +130,8 @@
     list = list.filter(function (b) { return b.kind === 'keeper' || !capOf(b.kind) || more[b.id].length || (!held && b.kind === 'shelves'); });
     placeProps(list, t.props);
     // The town outside is a painted one; any other scene keeps its drawing. A shop that used the campaign's own sky follows the calendar.
-    var o = t.theme.outside;
-    return { version: 1, floor: P.floor || 'boards', air: 'none', world: { place: (t.theme.scene || 'town') === 'town' ? 'city' : 'drawn', weather: o === 'rain' ? 'rain' : 'clear', hour: o === 'day' || o === 'night' ? o : 'dusk', follow: o === 'live' }, list: list };
+    var o = t.theme.outside, air = t.skeleton.shape === 'open-air';
+    return { version: 1, floor: P.floor || 'boards', air: 'none', world: { place: (t.theme.scene || 'town') === 'town' ? (air ? 'market' : 'city') : 'drawn', weather: o === 'rain' ? 'rain' : 'clear', hour: o === 'day' || o === 'night' ? o : air ? 'night' : 'dusk', follow: o === 'live' }, list: list };
   }
   function themeOf(b, room) {
     var t = copy(room), o = b.own || {}; t.props = [];
@@ -297,7 +297,7 @@
   }
   function seedOf(t) { var h = 7; t = String(t || ''); for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return Math.abs(h) % 1000; }
   // Rooms without squared timber have no posts; a dark fold hides the join between their bays.
-  var SOFT = /cave|hollow|void|ribs|grotto|tree|coral|ice|shell|open-air|round|burrow|mush/;
+  var SOFT = /cave|hollow|void|ribs|grotto|tree|coral|ice|shell|round|burrow|mush/;
 
   // ---- One shop's long room, mounted in a host element ----
   function Long(host, model, hooks) {
@@ -436,7 +436,7 @@
         var r = (b.kind === 'keeper' ? 420 : 240) * k, hole = v.who ? 'radial-gradient(' + 106 * k + 'px ' + 140 * k + 'px at ' + ((v.who - v.light[0]) * k + r / 2) + 'px ' + ((211 - v.light[1]) * k + r / 2) + 'px,transparent 88%,#000)' : 'none';
         h += '<span class="srl-glow" style="left:' + v.light[0] * k + 'px;top:' + v.light[1] * k + 'px;width:' + r + 'px;height:' + r + 'px;background:radial-gradient(closest-side,' + v.light[2] + '55,transparent);-webkit-mask-image:' + hole + ';mask-image:' + hole + '"></span>';
       }
-      if (b.kind === 'door') hot('door', 136, 476, 200, 370, 'The door. Leave the shop');
+      if (b.kind === 'door') hot('door', v.w > 400 ? v.w / 2 : 136, 476, 200, v.w > 400 ? 290 : 370, 'The door. Leave the shop');
       if (b.kind === 'keeper') {
         hot('keeper', v.who || KEEPER.x, 345, 190, 190, M.name + ', the keeper' + (M.lines ? '. Press to talk' : ''));
         if (ST[b.id].length) hot('case', 500, 492, 100, 60, 'The keeper’s case of finer goods');

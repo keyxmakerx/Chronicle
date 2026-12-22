@@ -80,7 +80,7 @@
   }
   // What the GM can put outside; the words are the long shop room's (shop_room_long.js), without its drawn view.
   window.ShopStreetPlaces = {
-    places: [['city', 'City'], ['coast', 'Coast'], ['desert', 'Desert'], ['forest', 'Forest'], ['mountains', 'Mountains'], ['swamp', 'Swamp'], ['far', 'Far realm'], ['sea', 'Under the sea'], ['fey', 'Fey twilight'], ['clock', 'Clockwork plane'], ['astral', 'Astral sea'], ['burning', 'Burning plain'], ['shadow', 'Shadow land']],
+    places: [['city', 'City'], ['market', 'Night market'], ['coast', 'Coast'], ['desert', 'Desert'], ['forest', 'Forest'], ['mountains', 'Mountains'], ['swamp', 'Swamp'], ['far', 'Far realm'], ['sea', 'Under the sea'], ['fey', 'Fey twilight'], ['clock', 'Clockwork plane'], ['astral', 'Astral sea'], ['burning', 'Burning plain'], ['shadow', 'Shadow land']],
     weathers: [['clear', 'Clear'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog'], ['aurora', 'Northern lights'], ['dust', 'Sandstorm'], ['leaves', 'Blowing leaves'], ['petals', 'Falling petals'], ['ash', 'Ash and embers'], ['magic', 'Wild magic']],
     hours: [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']]
   };
