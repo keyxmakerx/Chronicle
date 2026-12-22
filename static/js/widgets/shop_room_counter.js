@@ -921,11 +921,12 @@
 
   /* ---- Painted pictures (static/img/shop/room) ----
      Set only while a bay of the long room is drawn: the pictures it uses, for
-     the long room to carry inside the drawing. Null means everything is
+     the long room to carry inside the drawing. A host serving them elsewhere
+     sets ShopRoomCounter.artBase. Null means everything is
      drawn, as in the counter room and wherever a picture cannot be read. */
-  var ART_AT = '/static/img/shop/room/', arts = null;
+  var arts = null;
   var WALL_ART = { plaster: ['#8f7f6b', .8], stone: ['#7d7a74', .8], timber: [null, .35], brick: ['#8a5a45', .5] };
-  function art(n) { var u = ART_AT + n + '.webp'; if (arts.pics.indexOf(u) < 0) arts.pics.push(u); return u; }
+  function art(n) { var u = window.ShopRoomCounter.artBase + n + '.webp'; if (arts.pics.indexOf(u) < 0) arts.pics.push(u); return u; }
   // A picture w wide that repeats without a seam, carried on along the room from bay to bay.
   function run(n, y, w, h) {
     var s = '', x = arts.x0 - arts.at % w, u = art(n);
@@ -3080,13 +3081,13 @@
     return s;
   }
 
-  var POST_ART = ART_AT + 'p_post.webp';
+  function postArt() { return window.ShopRoomCounter.artBase + 'p_post.webp'; }
   function drawPost(wd, soft, painted) {
-    if (painted && !soft) return '<defs>' + artF('p', [0, 0, 60, 484], mix(wd, '#000', .2), .25, 0, [], '#fff', 1) + '<linearGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="h" x2="0" y2="1"><stop offset="0" stop-color="#0c0704" stop-opacity=".6"/><stop offset=".3" stop-color="#0c0704" stop-opacity=".18"/><stop offset="1" stop-color="#0c0704" stop-opacity=".45"/></linearGradient></defs><rect width="60" y="34" height="450" fill="url(#g)"/><image href="' + POST_ART + '" width="60" height="484" filter="url(#p)"/><rect x="14" width="32" height="484" fill="url(#h)"/>';
+    if (painted && !soft) return '<defs>' + artF('p', [0, 0, 60, 484], mix(wd, '#000', .2), .25, 0, [], '#fff', 1) + '<linearGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="h" x2="0" y2="1"><stop offset="0" stop-color="#0c0704" stop-opacity=".6"/><stop offset=".3" stop-color="#0c0704" stop-opacity=".18"/><stop offset="1" stop-color="#0c0704" stop-opacity=".45"/></linearGradient></defs><rect width="60" y="34" height="450" fill="url(#g)"/><image href="' + postArt() + '" width="60" height="484" filter="url(#p)"/><rect x="14" width="32" height="484" fill="url(#h)"/>';
     if (soft) return '<defs><linearGradient id="g"><stop offset="0" stop-color="#0a0604" stop-opacity="0"/><stop offset=".5" stop-color="#0a0604" stop-opacity=".92"/><stop offset="1" stop-color="#0a0604" stop-opacity="0"/></linearGradient></defs><rect width="60" height="484" fill="url(#g)"/>';
     return '<defs>' + woodF('p', 9, .16, .004, cmRgb(wd, .16), cmRgb(wd, .55)) + '<linearGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="h"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".35" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient></defs><rect width="60" y="34" height="450" fill="url(#g)"/><g><rect x="15" width="30" height="484" fill="#000" filter="url(#p)"/><rect x="15" width="30" height="484" fill="url(#h)"/><rect x="11" y="462" width="38" height="24" fill="' + mix(wd, '#000', .5) + '"/><rect x="9" y="32" width="42" height="14" fill="' + mix(wd, '#000', .4) + '"/></g>';
   }
-  function drawWare(it, icons) { return '<svg viewBox="-35 -75 70 77"><defs>' + common() + '</defs>' + (paintedWare(it, function (n) { return ART_AT + n + '.webp'; }) || drawnWare(it, 'L', icons)) + '</svg>'; }
+  function drawWare(it, icons) { return '<svg viewBox="-35 -75 70 77"><defs>' + common() + '</defs>' + (paintedWare(it, function (n) { return window.ShopRoomCounter.artBase + n + '.webp'; }) || drawnWare(it, 'L', icons)) + '</svg>'; }
 
   function render(host, model, hooks) {
     injectStyle();
@@ -3098,9 +3099,9 @@
   // The builder's small pictures of the room dressed another way: cb gets an image address, or '' when there is no room to draw them.
   function thumbOf(host, theme, crop, cb, alive) { var c = host && host._counter; if (c) c.thumb(theme, crop, cb, alive); else cb(''); }
   window.ShopRoomCounter = {
-    render: render, layout: layout, injectStyle: injectStyle,
+    artBase: '/static/img/shop/room/', render: render, layout: layout, injectStyle: injectStyle,
     // The campaign's sky just now: { hour: day, dusk or night, like: the kind of weather }, or null when it can't be read.
-    liveSky: function (cid) { return cmLive(cid).then(function (got) { return got && got.src.hour ? { hour: got.src.hour, like: got.src.like || '' } : null; }); }, drawBay: drawBay, bayWidth: bayWidth, stands: STANDS, drawPost: drawPost, postArt: POST_ART, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
+    liveSky: function (cid) { return cmLive(cid).then(function (got) { return got && got.src.hour ? { hour: got.src.hour, like: got.src.like || '' } : null; }); }, drawBay: drawBay, bayWidth: bayWidth, stands: STANDS, drawPost: drawPost, postArt: postArt, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
     options: { skeleton: { shape: CM_OPT.shape, opening: CM_OPT.opening, display: CM_OPT.display, counter: CM_OPT.counter }, theme: { wall: CM_OPT.wall, light: CM_OPT.light, outside: CM_OPT.outside, scene: CM_OPT.scene }, picture: CM_PIC, move: CM_MOVE, props: CM_PROPS, floorProps: Object.keys(GROUND), propAt: PROP_AT, slots: CM_SLOTS }, family: family, floorPiece: floorPiece, shade: shade, initials: initials, safeUrl: safeUrl, ware: ware, CAP: CAP,
     // What the parts packs are written with: the room's tables and its drawing helpers.
     kit: { CM_SCENES: CM_SCENES, CM_COLS: CM_COLS, CM_CSS: CM_CSS, CM_LAYER: CM_LAYER, CM_LIGHT: CM_LIGHT, CM_LPOS: CM_LPOS, CM_OPEN_INFO: CM_OPEN_INFO, CM_OPT: CM_OPT, CM_PROPS: CM_PROPS, CM_ROWS: CM_ROWS, CM_STARTERS: CM_STARTERS, CM_TALL: CM_TALL, CM_WALLFQ: CM_WALLFQ, CM_WHERE: CM_WHERE, cmCandle: cmCandle, cmFrame: cmFrame, cmGrid: cmGrid, cmM: cmM, cmPost: cmPost, cmRainIn: cmRainIn, cmShelfBoard: cmShelfBoard, cmSky: cmSky, cmSkyline: cmSkyline, cmTop: cmTop, cmUnitFrame: cmUnitFrame, COUNTERS: COUNTERS, DISPLAYS: DISPLAYS, f1: f1, hex: hex, LIGHTS: LIGHTS, lin: lin, mix: mix, OPENINGS: OPENINGS, PROP_AT: PROP_AT, PROPS: PROPS, rad: rad, rng: rng, SHAPES: SHAPES, WALLS: WALLS },

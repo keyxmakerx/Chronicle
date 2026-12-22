@@ -416,7 +416,7 @@
       }
       seams();
       if (key === postKey) { stand(); return; }
-      postKey = key; readPicture(C.postArt, function (pic) { raster(C.drawPost(wood, soft, !!pic).replace(C.postArt, pic), [0, 0, 60, H], Math.max(1, w * 2), Math.round(H * k * 2), function (cv) { if (!dead && postKey === key) { postCv = cv; stand(); } }); });
+      postKey = key; readPicture(C.postArt(), function (pic) { raster(C.drawPost(wood, soft, !!pic).replace(C.postArt(), pic), [0, 0, 60, H], Math.max(1, w * 2), Math.round(H * k * 2), function (cv) { if (!dead && postKey === key) { postCv = cv; stand(); } }); });
     }
 
     // ---- What can be pressed ----

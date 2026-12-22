@@ -5458,6 +5458,7 @@ func (a *App) RegisterRoutes() {
 		&armoryShopListerAdapter{svc: entityService},
 		stashSvc,
 	)
+	syncAPIHandler.SetShopStreetReader(&syncShopStreetAdapter{svc: shopStreetService})
 	armory.RegisterStreetRoutes(e, armory.NewShopStreetHandler(shopStreetService), campaignService, authService, addonService)
 	armory.RegisterShelfRoutes(e, armory.NewShopTodayHandler(shopTodaySvc), campaignService, authService, addonService)
 
