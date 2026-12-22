@@ -72,6 +72,7 @@ function boot(routes, editable = true, director = false) {
       _impls: {},
       register(name, impl) { this._impls[name] = impl; },
       escapeHtml: (s) => String(s == null ? '' : s),
+      kindIcon: () => '',
       notify: (msg, type) => notices.push({ msg, type }),
       apiFetch: (url, opts) => {
         if (opts && opts.method === 'PATCH') {

@@ -256,7 +256,7 @@ Chronicle.register('inventory', {
       state.searchResults.forEach(function (entity) {
         var item = document.createElement('div');
         item.className = 'inv-search-item';
-        item.innerHTML = '<i class="fa-solid ' + Chronicle.escapeHtml(entity.type_icon || 'fa-gem') + '" style="color:' + Chronicle.escapeAttr(entity.type_color || 'var(--color-text-secondary, #6b7280)') + ';font-size:0.75rem"></i> ' +
+        item.innerHTML = Chronicle.kindIcon(entity.type_icon, entity.type_color) +
           '<span>' + Chronicle.escapeHtml(entity.name) + '</span>';
         item.addEventListener('click', function () {
           addItem(entity.id);

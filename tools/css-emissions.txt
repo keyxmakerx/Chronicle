@@ -175,8 +175,6 @@
 .rel-item
 .rel-item:hover
 .rel-item + .rel-item
-.rel-icon
-.rel-icon i
 .rel-name
 .rel-name a
 .rel-name a:hover
@@ -194,8 +192,6 @@
 .rel-result
 .rel-result:hover
 .rel-result.selected
-.rel-result-icon
-.rel-result-icon i
 .rel-type-select
 .rel-type-select:focus
 .rel-custom-row
@@ -212,10 +208,6 @@
 .rel-dm-badge
 .rel-dm-toggle
 .rel-dm-toggle input
-.te-container-block .te-subzone
-.dark .te-container-block .te-subzone
-.te-subzone[class~="border-accent"] .te-subzone-hint
-.te-container-block > [class~="p-2"]
 
 # Tile sections (internal/tilegrid): the grid and the per-size spans.
 .tile-grid

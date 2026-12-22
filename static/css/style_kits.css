@@ -225,7 +225,7 @@
 }
 [data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-facts .cb-head > i { color: inherit; }
 [data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-card:has(> img),
-[data-cz-page="annals"][data-cz-kit="sharp"] #main-content :is(.cb-link, .rel-icon) { border-radius: 0; }
+[data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-link { border-radius: 0; }
 /* Rows are ruled; the pointer inverts them and nothing moves. */
 [data-cz-page="annals"][data-cz-kit="sharp"] #main-content :is(.cb-link, :is(.cb-contents, .cb-recent) .cb-row) {
   border-radius: 0; box-shadow: none;
