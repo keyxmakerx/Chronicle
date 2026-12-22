@@ -80,6 +80,12 @@ templ MemberListComponent(cc *CampaignContext, v MemberListView) {
 					says why and what to do.
 				</p>
 			}
+			if cc.MemberRole >= RoleOwner {
+				<p class="text-xs text-fg-muted mt-2">
+					Sharing hidden pages with the same few people?
+					<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/groups/manage", cc.Campaign.ID)) } class="text-accent hover:underline">Put them in a group</a>.
+				</p>
+			}
 		</div>
 		if cc.MemberRole >= RoleOwner && len(v.Removed) > 0 {
 			@removedMembers(cc, v)

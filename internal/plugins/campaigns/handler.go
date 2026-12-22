@@ -1880,11 +1880,6 @@ func (h *Handler) GroupsPage(c *echo.Context) error {
 		return apperror.NewMissingContext()
 	}
 
-	groups, err := h.groupSvc.ListGroups(c.Request().Context(), cc.Campaign.ID)
-	if err != nil {
-		return err
-	}
-
 	members, err := h.service.ListMembers(c.Request().Context(), cc.Campaign.ID)
 	if err != nil {
 		return err
@@ -1892,7 +1887,7 @@ func (h *Handler) GroupsPage(c *echo.Context) error {
 
 	csrfToken := middleware.GetCSRFToken(c)
 
-	return middleware.Render(c, http.StatusOK, GroupsManagePage(cc, groups, members, csrfToken))
+	return middleware.Render(c, http.StatusOK, GroupsManagePage(cc, members, csrfToken))
 }
 
 // resolveAvatarPath turns a stored avatar media id into a link for JSON

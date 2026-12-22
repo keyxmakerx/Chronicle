@@ -1312,7 +1312,7 @@ func (r *groupRepository) RemoveGroupMember(ctx context.Context, groupID int, us
 // ListGroupMembers returns all members of a group with display info from users table.
 func (r *groupRepository) ListGroupMembers(ctx context.Context, groupID int) ([]GroupMemberInfo, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT cgm.user_id, u.display_name, u.email, cm.role, u.avatar_path
+		`SELECT cgm.user_id, u.display_name, IF(u.guest_campaign_id IS NULL, u.email, ''), cm.role, u.avatar_path
 		 FROM campaign_group_members cgm
 		 JOIN users u ON u.id = cgm.user_id
 		 JOIN campaign_groups cg ON cg.id = cgm.group_id
@@ -1329,9 +1329,11 @@ func (r *groupRepository) ListGroupMembers(ctx context.Context, groupID int) ([]
 	var members []GroupMemberInfo
 	for rows.Next() {
 		var m GroupMemberInfo
-		if err := rows.Scan(&m.UserID, &m.DisplayName, &m.Email, &m.Role, &m.AvatarPath); err != nil {
+		var roleStr string
+		if err := rows.Scan(&m.UserID, &m.DisplayName, &m.Email, &roleStr, &m.AvatarPath); err != nil {
 			return nil, fmt.Errorf("scanning group member: %w", err)
 		}
+		m.Role = RoleFromString(roleStr)
 		members = append(members, m)
 	}
 	return members, rows.Err()
