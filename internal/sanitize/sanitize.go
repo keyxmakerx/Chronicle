@@ -326,6 +326,11 @@ func StripSecretsJSON(jsonStr string) string {
 
 	var doc map[string]interface{}
 	if err := json.Unmarshal([]byte(jsonStr), &doc); err != nil {
+		if inner, ok := wrappedJSON(jsonStr); ok {
+			if out, err := json.Marshal(StripSecretsJSON(inner)); err == nil {
+				return string(out)
+			}
+		}
 		return jsonStr
 	}
 
@@ -421,9 +426,20 @@ func HasSecrets(jsonStr, htmlStr string) bool {
 	}
 	var doc map[string]interface{}
 	if err := json.Unmarshal([]byte(jsonStr), &doc); err != nil {
-		return false
+		inner, ok := wrappedJSON(jsonStr)
+		return ok && HasSecrets(inner, "")
 	}
 	return hasSecretNodes(doc)
+}
+
+// wrappedJSON opens a document that was stored as a JSON string of itself,
+// so its GM-only parts are found the same as in a plain one.
+func wrappedJSON(s string) (string, bool) {
+	var inner string
+	if err := json.Unmarshal([]byte(s), &inner); err != nil {
+		return "", false
+	}
+	return inner, true
 }
 
 // hasSecretNodes reports whether any node under node is one stripSecretNodes
