@@ -184,8 +184,8 @@ func TestWireHexFog_WiresEverySink(t *testing.T) {
 	if events.fog == nil {
 		t.Error("the event publisher was built without a fog lookup")
 	}
-	if !hexSvc.publisherSet || !hexSvc.loaderSet || !hexSvc.invalidatorSet || !hexSvc.artSet {
-		t.Errorf("hex service wiring: publisher=%v loader=%v invalidator=%v art=%v", hexSvc.publisherSet, hexSvc.loaderSet, hexSvc.invalidatorSet, hexSvc.artSet)
+	if !hexSvc.publisherSet || !hexSvc.loaderSet || !hexSvc.invalidatorSet || !hexSvc.artSet || !hexSvc.landSet {
+		t.Errorf("hex service wiring: publisher=%v loader=%v invalidator=%v art=%v land=%v", hexSvc.publisherSet, hexSvc.loaderSet, hexSvc.invalidatorSet, hexSvc.artSet, hexSvc.landSet)
 	}
 	// The map service now asks the hex service: its mask hides the dark pin.
 	hexSvc.mask = fogMask("")
@@ -208,7 +208,7 @@ type recordingHexService struct {
 	maps.HexService
 	mask                                    *maps.FogMask
 	publisherSet, loaderSet, invalidatorSet bool
-	artSet                                  bool
+	artSet, landSet                         bool
 }
 
 func (r *recordingHexService) FogMask(context.Context, string) (*maps.FogMask, error) {
@@ -221,6 +221,9 @@ func (r *recordingHexService) SetMapLoader(func(context.Context, string) (*maps.
 func (r *recordingHexService) SetPictureInvalidator(func(string)) { r.invalidatorSet = true }
 func (r *recordingHexService) SetArtWriter(func(context.Context, string, string) error) {
 	r.artSet = true
+}
+func (r *recordingHexService) SetLandWriter(func(context.Context, string, string) error) {
+	r.landSet = true
 }
 
 // The wiring helper only protects anyone if the route setup calls it, so the

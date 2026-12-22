@@ -129,7 +129,8 @@ func (h *HexHandler) PatchHexCells(c *echo.Context) error {
 // anchor_drawing_id keeps, null means the whole map, an id pins the hexes to
 // that picture; an absent fog_enabled keeps, null or false turns fog off; an
 // absent miles_per_hex or miles_per_day keeps, null restores the default; an
-// absent art keeps, null restores Detailed; an absent storm_test_id or
+// absent art keeps, null restores Detailed; an absent land keeps, null restores
+// the gathered layout; an absent storm_test_id or
 // storm_region_id keeps, null unlinks, an id links the sandstorm to it.
 // PUT /campaigns/:id/maps/:mid/hexes/layer
 func (h *HexHandler) PutHexLayer(c *echo.Context) error {
@@ -143,6 +144,7 @@ func (h *HexHandler) PutHexLayer(c *echo.Context) error {
 		MilesPerHex     patch.Field[int]    `json:"miles_per_hex"`
 		MilesPerDay     patch.Field[int]    `json:"miles_per_day"`
 		Art             patch.Field[string] `json:"art"`
+		Land            patch.Field[string] `json:"land"`
 		StormTestID     patch.Field[string] `json:"storm_test_id"`
 		StormRegionID   patch.Field[string] `json:"storm_region_id"`
 	}
@@ -155,7 +157,7 @@ func (h *HexHandler) PutHexLayer(c *echo.Context) error {
 		IsDM:   cc.CanAuthorDmOnly(),
 	}, UpdateHexLayerInput{
 		AnchorDrawingID: req.AnchorDrawingID, FogEnabled: req.FogEnabled,
-		MilesPerHex: req.MilesPerHex, MilesPerDay: req.MilesPerDay, Art: req.Art,
+		MilesPerHex: req.MilesPerHex, MilesPerDay: req.MilesPerDay, Art: req.Art, Land: req.Land,
 		StormTestID: req.StormTestID, StormRegionID: req.StormRegionID,
 	})
 	if err != nil {

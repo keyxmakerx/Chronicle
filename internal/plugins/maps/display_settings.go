@@ -182,12 +182,21 @@ const (
 	HexArtRealistic = "real"
 	HexArtDetailed  = "detailed"
 	HexArtSimple    = "simple"
+
+	// How Realistic lays out hexes left on "Mix". Gathered (the default, not
+	// stored) keeps similar land together, landmarks rare and the edges between
+	// kinds of land soft; Scattered gives every hex a look at random.
+	HexLandGathered  = "gathered"
+	HexLandScattered = "scattered"
 )
 
 // IsValidHexArt reports whether a is one of the terrain art styles.
 func IsValidHexArt(a string) bool {
 	return oneOf(a, HexArtRealistic, HexArtDetailed, HexArtSimple)
 }
+
+// IsValidHexLand reports whether l is one of the land layouts.
+func IsValidHexLand(l string) bool { return oneOf(l, HexLandGathered, HexLandScattered) }
 
 // Bounds for the numeric settings. Out-of-range input is clamped, not
 // rejected: a slider that overshoots by a pixel should not fail a save.
@@ -316,10 +325,12 @@ type DrawDisplay struct {
 // offered: letting a player move the party would let them uncover land. Art is
 // the terrain style everyone sees; owners set it in Map settings and DM grants
 // from the Paint mode, so this group merges per field (see
-// MergeDisplaySettings): saving one never resets the other.
+// MergeDisplaySettings): saving one never resets the other. Land is how the
+// Realistic art lays out the land, changed the same way.
 type HexesDisplay struct {
 	PartyWho string `json:"party_who,omitempty"`
 	Art      string `json:"art,omitempty"`
+	Land     string `json:"land,omitempty"`
 }
 
 // MeasureDisplay is a picture map's scale: two points the owner dragged
@@ -590,14 +601,20 @@ func normalizeHexes(raw json.RawMessage) (*HexesDisplay, error) {
 	if h.Art != "" && !IsValidHexArt(h.Art) {
 		return nil, apperror.NewValidation("terrain art must be one of: real, detailed, simple")
 	}
-	// Scribes and Detailed are the defaults, so they are not stored.
+	if h.Land != "" && !IsValidHexLand(h.Land) {
+		return nil, apperror.NewValidation("land layout must be one of: gathered, scattered")
+	}
+	// Scribes, Detailed and Gathered are the defaults, so they are not stored.
 	if h.PartyWho == PartyWhoScribes {
 		h.PartyWho = ""
 	}
 	if h.Art == HexArtDetailed {
 		h.Art = ""
 	}
-	if h.PartyWho == "" && h.Art == "" {
+	if h.Land == HexLandGathered {
+		h.Land = ""
+	}
+	if h.PartyWho == "" && h.Art == "" && h.Land == "" {
 		return nil, nil
 	}
 	return &h, nil
@@ -828,6 +845,15 @@ func (m *Map) HexArt() string {
 		return m.Display.Hexes.Art
 	}
 	return HexArtDetailed
+}
+
+// HexLand returns how the map's Realistic art lays out its land, Gathered
+// unless the map went back to Scattered.
+func (m *Map) HexLand() string {
+	if m != nil && m.Display != nil && m.Display.Hexes != nil && IsValidHexLand(m.Display.Hexes.Land) {
+		return m.Display.Hexes.Land
+	}
+	return HexLandGathered
 }
 
 // ResolvedDisplay is the display settings with every default filled in, in the

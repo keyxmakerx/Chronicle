@@ -1800,12 +1800,14 @@ func wireHexFog(mapsService maps.MapService, drawingService maps.DrawingService,
 	events.fog = hexService
 	hexService.SetEventPublisher(events)
 	hexService.SetMapLoader(mapsService.GetMap)
-	// The terrain art lives in the map's display settings; the map service
-	// exposes the narrow write by assertion, as the picture drop below does.
+	// The terrain art and land layout live in the map's display settings; the
+	// map service exposes the narrow writes by assertion, as the picture drop below does.
 	if aw, ok := mapsService.(interface {
 		SetHexArt(ctx context.Context, mapID, art string) error
+		SetHexLand(ctx context.Context, mapID, land string) error
 	}); ok {
 		hexService.SetArtWriter(aw.SetHexArt)
+		hexService.SetLandWriter(aw.SetHexLand)
 	}
 	// Fog on a whole-map layer changes who may fetch the original picture, so a
 	// toggle drops the cached answers; the map service exposes the drop by
@@ -4681,6 +4683,13 @@ func (a *App) RegisterRoutes() {
 	}
 	if nh > 0 {
 		slog.Info("maps: old road hexes converted to road lines", slog.Int("maps", nm), slog.Int("hexes", nh))
+	}
+	// One-time: hexes named before the gathered layout keep the picture they
+	// had. Best-effort, never blocks startup.
+	if n, err := maps.PinNamedHexes(context.Background(), maps.NewNamedHexStore(a.DB), settingsRepo); err != nil {
+		slog.Error("maps: pinning named hexes failed; the next boot tries again", slog.Any("error", err))
+	} else if n > 0 {
+		slog.Info("maps: named hexes keep the picture they had", slog.Int("hexes", n))
 	}
 	// Pins under a shadow area are withheld from players; the map service asks
 	// the drawing service (which owns drawings) where the shadows are.
