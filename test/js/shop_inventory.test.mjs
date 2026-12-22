@@ -62,6 +62,7 @@ function json(body) {
 // boot mounts the widget with apiFetch routed by URL to `routes`.
 function boot(routes, editable = true, director = false) {
   const notices = [];
+  const writes = [];
   const sandbox = {
     console: { error() {}, log() {}, warn() {} },
     document: { createElement: makeNode, createTextNode: (t) => ({ nodeType: 3, textContent: String(t), children: [] }) },
@@ -72,7 +73,12 @@ function boot(routes, editable = true, director = false) {
       register(name, impl) { this._impls[name] = impl; },
       escapeHtml: (s) => String(s == null ? '' : s),
       notify: (msg, type) => notices.push({ msg, type }),
-      apiFetch: (url) => {
+      apiFetch: (url, opts) => {
+        if (opts && opts.method === 'PATCH') {
+          writes.push({ url, method: opts.method, body: JSON.parse(JSON.stringify(opts.body)) });
+          return json({});
+        }
+        if (opts && opts.method === 'PUT') writes.push({ url, method: opts.method });
         for (const [prefix, body] of routes) {
           if (url.startsWith(prefix)) return json(body);
         }
@@ -92,7 +98,7 @@ function boot(routes, editable = true, director = false) {
     director: director ? 'true' : 'false',
   };
   sandbox.Chronicle._impls.shop_inventory.init(el);
-  return { el, notices };
+  return { el, notices, writes };
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -123,6 +129,18 @@ test('only "sells" relations are listed', async () => {
   const { el } = boot([['/campaigns/c1/entities/shop1/relations', [sellsRelation, other]]], false);
   await flush(); await flush();
   assert.equal(findAllByClass(el, 'shop-inv-item').length, 1);
+});
+
+// An edit sends only its own key, so it cannot put back stock sold since the
+// page loaded.
+test('changing the price sends only the price', async () => {
+  const rel = { ...sellsRelation, metadata: { price: 15, quantity: 2, in_stock: true } };
+  const { el, writes } = boot([['/campaigns/c1/entities/shop1/relations', [rel]]]);
+  await flush(); await flush();
+  const price = findByClass(el, 'shop-inv-price-input');
+  price.value = '20';
+  price.onchange();
+  assert.deepEqual(writes, [{ url: '/campaigns/c1/entities/shop1/relations/7/metadata', method: 'PATCH', body: { metadata: { price: 20 } } }]);
 });
 
 test('search offers only entity pages that are not already stocked', async () => {

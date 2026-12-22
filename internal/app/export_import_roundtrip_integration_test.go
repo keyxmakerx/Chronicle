@@ -47,6 +47,7 @@ type roundTripHarness struct {
 	media     media.MediaService
 	maps      maps.MapService
 	drawings  maps.DrawingService
+	hexes     maps.HexService
 	switches  *entities.FieldSwitchService
 	handler   *campaigns.ExportHandler
 }
@@ -93,24 +94,32 @@ func newRoundTripHarness(t *testing.T) *roundTripHarness {
 		return m.CampaignID, nil
 	})
 	entitySvc.SetMapVerifier(&entityMapVerifierAdapter{svc: mapSvc})
+	hexSvc := maps.NewHexService(maps.NewHexRepository(db))
+	hexSvc.SetMapLookup(func(ctx context.Context, mapID string) (string, error) {
+		m, err := mapSvc.GetMap(ctx, mapID)
+		if err != nil {
+			return "", err
+		}
+		return m.CampaignID, nil
+	})
 
 	placeSvc := entities.NewPlaceService(entities.NewEntityRepository(db), entities.NewPlaceRepository(db))
 	exportSvc := campaigns.NewExportImportService(campaignSvc)
 	tagSvc := tags.NewTagService(tags.NewTagRepository(db))
 	relSvc := relations.NewRelationService(relations.NewRelationRepository(db))
 	exportSvc.SetEntityExporter(&entityExportAdapter{entitySvc: entitySvc, tagSvc: tagSvc, relationSvc: relSvc, placeSvc: placeSvc, fieldSwitch: switchSvc})
-	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapSvc, drawingSvc: drawingSvc})
+	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapSvc, drawingSvc: drawingSvc, hexSvc: hexSvc})
 	exportSvc.SetAddonExporter(&addonExportAdapter{svc: addonSvc})
 	exportSvc.SetMediaExporter(&mediaExportAdapter{svc: mediaSvc})
 	exportSvc.SetMediaBundler(&mediaBundleAdapter{svc: mediaSvc})
 	exportSvc.SetEntityImporter(&entityImportAdapter{entitySvc: entitySvc, tagSvc: tagSvc, relationSvc: relSvc, placeSvc: placeSvc, fieldSwitch: switchSvc})
-	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapSvc, drawingSvc: drawingSvc, users: auth.NewAuthService(auth.NewUserRepository(db), nil, time.Hour)})
+	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapSvc, drawingSvc: drawingSvc, hexSvc: hexSvc, users: auth.NewAuthService(auth.NewUserRepository(db), nil, time.Hour)})
 	exportSvc.SetAddonImporter(&addonImportAdapter{svc: addonSvc})
 	exportSvc.SetMediaImporter(&mediaImportAdapter{svc: mediaSvc})
 
 	return &roundTripHarness{
 		t: t, db: db, campaigns: campaignSvc, entities: entitySvc, places: placeSvc, addons: addonSvc,
-		media: mediaSvc, maps: mapSvc, drawings: drawingSvc, switches: switchSvc,
+		media: mediaSvc, maps: mapSvc, drawings: drawingSvc, hexes: hexSvc, switches: switchSvc,
 		handler: campaigns.NewExportHandler(exportSvc),
 	}
 }

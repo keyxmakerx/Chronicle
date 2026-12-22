@@ -66,7 +66,7 @@ func pictureRequest(t *testing.T, role campaigns.Role, file []byte, declared str
 }
 
 func TestUploadPicture(t *testing.T) {
-	big := append(pngBytes(t), bytes.Repeat([]byte{0}, maxNotePictureBytes)...)
+	big := append(pngBytes(t), bytes.Repeat([]byte{0}, MaxNotePictureBytes)...)
 	tests := []struct {
 		name     string
 		file     []byte

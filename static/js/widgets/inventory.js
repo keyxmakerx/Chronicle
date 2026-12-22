@@ -313,7 +313,7 @@ Chronicle.register('inventory', {
         targetEntityId: targetEntityId,
         relationType: relationType,
         reverseRelationType: reverseRelationType,
-        metadata: JSON.stringify({ quantity: 1, equipped: false }),
+        metadata: { quantity: 1, equipped: false },
       };
 
       Chronicle.apiFetch(relationsEndpoint, {
@@ -348,9 +348,15 @@ Chronicle.register('inventory', {
     // updateMetadata saves the item's changed metadata. The change is drawn
     // straight away, so a refused save puts back prev and says so.
     function updateMetadata(item, prev) {
+      // Only what changed, so stock or notes written meanwhile are kept.
+      var changes = {};
+      Object.keys(item.metadata).forEach(function (k) {
+        if (JSON.stringify(item.metadata[k]) !== JSON.stringify(prev[k])) changes[k] = item.metadata[k];
+      });
+      if (!Object.keys(changes).length) return;
       Chronicle.apiFetch(relationsEndpoint + '/' + item.id + '/metadata', {
-        method: 'PUT',
-        body: { metadata: JSON.stringify(item.metadata) },
+        method: 'PATCH',
+        body: { metadata: changes },
       })
         .then(function (res) {
           if (!res.ok) throw new Error('The server answered ' + res.status);

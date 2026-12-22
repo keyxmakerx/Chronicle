@@ -174,7 +174,7 @@ func TestHouseRule_CreateWithPages(t *testing.T) {
 	if p.Error != "" {
 		t.Fatal(p.Error)
 	}
-	if want := "new house-rules chapter: 2 pages, with 1 highlighted box, 1 dice roll, 1 Director's note"; p.Summary != want {
+	if want := "new house-rules chapter: 2 pages, with 1 highlighted box, 1 dice roll, 1 Director's note, players see it"; p.Summary != want {
 		t.Errorf("summary = %q, want %q", p.Summary, want)
 	}
 	var book systems.Book
@@ -213,7 +213,7 @@ func TestHouseRule_UpdateReplacesPagesAndWarns(t *testing.T) {
 	if p.Error != "" {
 		t.Fatal(p.Error)
 	}
-	if p.Summary != "replaces its 2 pages with 1 page" {
+	if p.Summary != `replaces its 2 pages with 1 page; renames it to "House table"` {
 		t.Errorf("summary = %q", p.Summary)
 	}
 	joined := strings.Join(p.Warnings, " | ")
@@ -288,7 +288,7 @@ func TestHouseRule_BodyIsStillTheIntro(t *testing.T) {
 	k, repo := newHouseRules(t)
 	r := houseRecord(t, ActionCreate, "name: Critical fumbles\n", "A natural 1 drops the weapon.")
 	p := k.Plan(ctx, "c1", owner, r)
-	if p.Error != "" || p.Summary != "new house-rules chapter" || p.Preview != "" {
+	if p.Error != "" || p.Summary != "new house-rules chapter, players see it" || p.Preview != "" {
 		t.Fatalf("plan = %+v", p)
 	}
 	if err := k.Apply(ctx, "c1", owner, r); err != nil {

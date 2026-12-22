@@ -18,6 +18,8 @@ func errNotFound(what string) error { return apperror.NewNotFound(what) }
 
 func errForbidden(msg string) error { return apperror.NewForbidden(msg) }
 
+func errBusy() error { return apperror.NewConflict("this quest is busy; try again") }
+
 // apperrorInternal wraps a repository or adapter failure so no raw database
 // error reaches a response.
 func apperrorInternal(err error) error {

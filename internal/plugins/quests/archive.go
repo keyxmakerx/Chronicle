@@ -157,6 +157,15 @@ func (a *archive) Import(ctx context.Context, campaignID, entityID, userID strin
 		return nil, err
 	}
 
+	// Paid steps follow their characters, so a part-paid hand-out stays
+	// part-paid in the restored campaign.
+	for _, p := range in.Paid {
+		if id, ok := remap.Entity(p.CharacterID); ok {
+			p.CharacterID = id
+			q.Paid = append(q.Paid, p)
+		}
+	}
+
 	// The due day needs the new campaign's calendar to agree it is a real day;
 	// its event link carries over only when that event was restored.
 	if in.DueDate != nil {

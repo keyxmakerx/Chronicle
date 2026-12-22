@@ -4,6 +4,8 @@
 package quests
 
 import (
+	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -95,6 +97,32 @@ func (h *Handler) PutQuest(c *echo.Context) error {
 		return err
 	}
 	out, err := h.quests.Put(c.Request().Context(), cid, c.Param("eid"), v, p)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// ClaimStep handles POST /campaigns/:id/quests/:eid/handout.
+func (h *Handler) ClaimStep(c *echo.Context) error {
+	return h.paidStep(c, h.quests.ClaimStep)
+}
+
+// ReleaseStep handles DELETE /campaigns/:id/quests/:eid/handout.
+func (h *Handler) ReleaseStep(c *echo.Context) error {
+	return h.paidStep(c, h.quests.ReleaseStep)
+}
+
+func (h *Handler) paidStep(c *echo.Context, do func(context.Context, string, string, Viewer, PaidStep) (*StepClaim, error)) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	var step PaidStep
+	if err := json.NewDecoder(io.LimitReader(c.Request().Body, MaxBodyBytes)).Decode(&step); err != nil {
+		return apperror.NewBadRequest("request body is not valid JSON")
+	}
+	out, err := do(c.Request().Context(), cid, c.Param("eid"), v, step)
 	if err != nil {
 		return err
 	}

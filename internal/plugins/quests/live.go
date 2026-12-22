@@ -65,6 +65,23 @@ func (s *liveQuests) Put(ctx context.Context, campaignID, entityID string, v Vie
 	return out, err
 }
 
+func (s *liveQuests) ClaimStep(ctx context.Context, campaignID, entityID string, v Viewer, step PaidStep) (*StepClaim, error) {
+	out, err := s.QuestService.ClaimStep(ctx, campaignID, entityID, v, step)
+	return s.announceClaim(ctx, campaignID, entityID, out, err)
+}
+
+func (s *liveQuests) ReleaseStep(ctx context.Context, campaignID, entityID string, v Viewer, step PaidStep) (*StepClaim, error) {
+	out, err := s.QuestService.ReleaseStep(ctx, campaignID, entityID, v, step)
+	return s.announceClaim(ctx, campaignID, entityID, out, err)
+}
+
+func (s *liveQuests) announceClaim(ctx context.Context, campaignID, entityID string, out *StepClaim, err error) (*StepClaim, error) {
+	if err == nil && out != nil && out.Claimed {
+		s.a.QuestChanged(campaignID, entityID, out.Version, s.aud.dmOnly(ctx, campaignID, entityID))
+	}
+	return out, err
+}
+
 type liveBoards struct {
 	BoardService
 	a   Announcer

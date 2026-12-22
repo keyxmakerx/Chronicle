@@ -269,7 +269,7 @@ func (k NoteKind) sharedPlan(ctx context.Context, campaignID string, r Record, h
 	if !access.Allows(h.writer.Kind) {
 		return Plan{Error: access.Refusal(h.writer.Kind)}
 	}
-	p := Plan{Summary: "changes a note " + who + " (" + h.writer.Kind + ") shared with you: its title and text only"}
+	p := Plan{Summary: "changes a note " + who + " (" + h.writer.Kind + ") shared with you: its title and text only" + renameWords(r)}
 	if r.Str("share") != "" {
 		p.Warnings = append(p.Warnings, "`share` is left out: only "+who+" can change who sees it")
 	}
@@ -313,7 +313,7 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 			}
 			return p
 		}
-		p := Plan{Summary: "in " + where(r)}
+		p := Plan{Summary: "in " + where(r) + newShareWords(r)}
 		if hit != nil {
 			p.Warnings = append(p.Warnings, "You already have a note with this title there; this adds another")
 		}
@@ -330,9 +330,9 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 			return Plan{Error: "you have no note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ")}
 		}
 		if t.night != "" {
-			return Plan{Summary: "changes your game night entry for " + t.night + " (" + quote(hit.Title) + ")"}
+			return Plan{Summary: "changes your game night entry for " + t.night + " (" + quote(hit.Title) + ")" + entryChanges(r)}
 		}
-		return Plan{Summary: "changes it in " + where(r)}
+		return Plan{Summary: "changes it in " + where(r) + entryChanges(r)}
 	default:
 		// `by` names someone else's note, so it never removes the operator's
 		// own note with the same title.
@@ -351,17 +351,32 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 	}
 }
 
-// entryChanges names what a create landing in an entry changes besides its
-// text, so the review row says it.
+// entryChanges names what a change to a stored note does besides its text,
+// so the review row says it.
 func entryChanges(r Record) string {
-	out := ""
+	return renameWords(r) + shareWords(r)
+}
+
+func renameWords(r Record) string {
 	if s := r.Str("rename_to"); s != "" {
-		out += "; renames it to " + quote(s)
+		return "; renames it to " + quote(s)
 	}
+	return ""
+}
+
+func shareWords(r Record) string {
 	if s := r.Str("share"); s != "" {
-		out += "; shares it as " + s
+		return "; shares it as " + s
 	}
-	return out
+	return ""
+}
+
+// newShareWords is shareWords for a new note, which is private already.
+func newShareWords(r Record) string {
+	if r.Str("share") == "private" {
+		return ""
+	}
+	return shareWords(r)
 }
 
 // hasText reports whether a stored note has any words in it.

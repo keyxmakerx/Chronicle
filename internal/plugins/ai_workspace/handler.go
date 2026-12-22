@@ -333,7 +333,7 @@ func (h *Handler) planRecords(c *echo.Context, cc *campaigns.CampaignContext, re
 		all[i].Made = pasteSlugs
 		rows[i] = RecordRow{
 			Index: i, Label: all[i].Kind, Action: all[i].Action, Name: all[i].Name,
-			Block: p.SourceIndex + 1, Reason: all[i].Str("reason"),
+			Block: p.SourceIndex + 1, Reason: all[i].Str("reason"), Body: p.Body,
 		}
 	}
 	if h.records == nil {
@@ -401,12 +401,13 @@ func (h *Handler) ParseImport(c *echo.Context) error {
 	// Review on a request a connected AI made reviews its blocks, read from
 	// the campaign's own waiting requests, never from the form.
 	var requestID int64
+	var requestedAt time.Time
 	if err == nil && trayKey == "" && strings.TrimSpace(body) == "" && c.FormValue("ai_request") != "" {
 		q, qerr := h.waitingRequest(c, cc, c.FormValue("ai_request"))
 		if qerr != nil {
 			return qerr
 		}
-		body, requestID = q.Body, q.ID
+		body, requestID, requestedAt = q.Body, q.ID, q.CreatedAt
 	}
 	if err != nil {
 		// readImportBody already returns operator-friendly wording;
@@ -554,7 +555,24 @@ func (h *Handler) ParseImport(c *echo.Context) error {
 		Parts:          notes,
 		Repeats:        repeats,
 		Similar:        similar,
+		Changed:        changedSince(pages, cls, requestedAt),
 	}))
+}
+
+// changedSince marks the rows that change a page somebody has saved since
+// the request arrived, so the AI's text may be written over newer work. A
+// paste has no arrival time and marks nothing.
+func changedSince(pages []importer.ParsedPage, cls []importer.Classification, at time.Time) map[int]bool {
+	out := map[int]bool{}
+	if at.IsZero() {
+		return out
+	}
+	for i, p := range pages {
+		if e := cls[i].ConflictEntity; p.FrontMatter.Action == importer.ActionUpdate && e != nil && e.UpdatedAt.After(at) {
+			out[i] = true
+		}
+	}
+	return out
 }
 
 // maxSimilarLookups bounds the searches one review makes. Past it the rows
@@ -732,9 +750,6 @@ func (h *Handler) CommitImport(c *echo.Context) error {
 			conflict = "update"
 		}
 		visibility := strings.TrimSpace(c.FormValue(prefix + "visibility"))
-		if visibility == "" {
-			visibility = bulkVisibility
-		}
 		name := strings.TrimSpace(c.FormValue(prefix + "name"))
 		if name == "" {
 			name = pages[i].Name
@@ -759,15 +774,17 @@ func (h *Handler) CommitImport(c *echo.Context) error {
 		pages[i].FrontMatter.Fields = fields
 
 		decisions[i] = importer.RowDecision{
-			Include:         c.FormValue(prefix+"include") == "on",
-			Name:            name,
-			CategorySpec:    category,
-			Subcategory:     pages[i].FrontMatter.Subcategory,
-			Visibility:      visibility,
-			ConflictMode:    conflict,
-			Action:          action,
-			DeleteConfirmed: deleteConfirmed,
-			SheetFormula:    c.FormValue(prefix + "sheet_formula"),
+			Include:      c.FormValue(prefix+"include") == "on",
+			Name:         name,
+			CategorySpec: category,
+			Subcategory:  pages[i].FrontMatter.Subcategory,
+			Visibility:   visibility,
+			// New pages only; an existing page keeps what it has.
+			DefaultVisibility: bulkVisibility,
+			ConflictMode:      conflict,
+			Action:            action,
+			DeleteConfirmed:   deleteConfirmed,
+			SheetFormula:      c.FormValue(prefix + "sheet_formula"),
 			// Re-checked by the committer against the live page.
 			ReplaceGMOnlyConfirmed: c.FormValue(prefix+"replace_gm_confirmed") == "on",
 		}
@@ -1083,7 +1100,7 @@ func recordError(err error) string {
 // readImportBody concatenates the textarea + every uploaded .md
 // file's content. Caps total input at 5 MB to prevent a single
 // import from chewing memory.
-const importBodyCap = 5 * 1024 * 1024
+const ImportBodyCap = 5 * 1024 * 1024
 
 func readImportBody(c *echo.Context) (string, error) {
 	var b strings.Builder
@@ -1101,7 +1118,7 @@ func readImportBody(c *echo.Context) (string, error) {
 	if form != nil {
 		files := form.File["markdown_files"]
 		for _, fh := range files {
-			if b.Len()+int(fh.Size) > importBodyCap {
+			if b.Len()+int(fh.Size) > ImportBodyCap {
 				return "", apperror.NewBadRequest(
 					"Your paste + uploaded files exceed the 5 MB import limit. Try fewer pages per import.").Internal
 			}

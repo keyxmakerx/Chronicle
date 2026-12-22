@@ -60,7 +60,7 @@
     d.layout = d.layout || {};
     ['notice', 'map', 'tag'].forEach(function (k) { d.layout[k] = d.layout[k] || {}; });
     d.looks = d.looks || { board: 'lit', ledger: 'lit' };
-    ['steps', 'rewards', 'foes', 'links'].forEach(function (k) { d[k] = d[k] || []; });
+    ['steps', 'rewards', 'foes', 'links', 'paid'].forEach(function (k) { d[k] = d[k] || []; });
     if (d.notice) d.notice.body = d.notice.body || [];
     if (!d.map && d.mapId) d.map = { id: d.mapId, name: d.mapName || 'Map' };
     return d;
@@ -357,7 +357,7 @@
     var bw = S.el.querySelector('.bw');
     if (S.give) { K.openLedger(bw); return; }
     S.tab = 'rewards'; redrawLedger(S); K.openLedger(bw);
-    S.give = { dirty: false, party: null, done: {} };
+    S.give = { dirty: false, party: null };
     K.api(pickerUrl(S) + '?kind=character', 'GET').then(function (party) {
       if (!S.give) return;
       S.give.party = party || [];
@@ -375,18 +375,26 @@
     if (!party.length) {
       rows += lrow('<span class="grow">This campaign has no characters to give to yet.</span>');
     }
-    var chips = party.map(function (p, i) {
-      var who = p.name + (p.player ? ' (' + p.player + ')' : '');
-      return '<label class="cchip" title="' + esc(who) + '"><input type="checkbox" name="coin" value="' + i + '" checked aria-label="' + esc(who) + '">' +
-        '<span class="av" style="background:' + AV[i % AV.length] + '">' + esc((p.name || '?').charAt(0).toUpperCase()) + '</span></label>';
-    }).join('');
+    function paidOf(r) { return d.paid.filter(function (x) { return x.rewardId === r.id; }); }
+    function nameOf(id) { var p = party.filter(function (x) { return x.id === id; })[0]; return p ? p.name : 'someone'; }
+    // A paid character stays ticked, so the others' shares do not change.
+    function chips(paid) {
+      return party.map(function (p, i) {
+        var had = paid.some(function (x) { return x.characterId === p.id; });
+        var who = p.name + (p.player ? ' (' + p.player + ')' : '') + (had ? ', already paid' : '');
+        return '<label class="cchip" title="' + esc(who) + '"><input type="checkbox" name="coin" value="' + i + '" checked' + (had ? ' disabled' : '') + ' aria-label="' + esc(who) + '">' +
+          '<span class="av" style="background:' + AV[i % AV.length] + '">' + esc((p.name || '?').charAt(0).toUpperCase()) + '</span></label>';
+      }).join('');
+    }
     money.forEach(function (r) {
       if (r.amount == null) {
         rows += lrow('<span class="grow">' + esc(r.text) + '</span><span class="sub">give it an amount to pay it</span>');
         return;
       }
       rows += lrow('<span class="grow">Split ' + esc(r.text) + ' between</span>');
-      if (party.length) rows += lrow('<span class="chips" data-split="' + esc(r.id) + '">' + chips + '</span><span class="sp"></span><span class="sub" data-share="' + esc(r.id) + '"></span>');
+      var paid = paidOf(r);
+      if (party.length) rows += lrow('<span class="chips" data-split="' + esc(r.id) + '">' + chips(paid) + '</span><span class="sp"></span><span class="sub" data-share="' + esc(r.id) + '"></span>');
+      if (paid.length) rows += lrow('<span class="sub">Already paid: ' + esc(paid.map(function (x) { return nameOf(x.characterId); }).join(', ')) + '</span>');
     });
     var opts = '<option value="">Nobody</option>' + party.map(function (p, i) {
       return '<option value="' + i + '"' + (i === 0 ? ' selected' : '') + '>' + esc(p.name) + '</option>';
@@ -394,6 +402,11 @@
     items.forEach(function (r) {
       if (!r.entityId) {
         rows += lrow('<span class="grow">' + esc(r.text) + '</span><span class="sub">pick its Armory item first</span>');
+        return;
+      }
+      var had = paidOf(r)[0];
+      if (had) {
+        rows += lrow('<span class="grow">' + esc(r.text) + '</span><span class="sub">already given to ' + esc(nameOf(had.characterId)) + '</span>');
         return;
       }
       rows += lrow('<span class="grow">' + esc(r.text) + ' goes to</span><select class="wsel" data-give-to="' + esc(r.id) + '" aria-label="' + esc(r.text) + ' goes to">' + opts + '</select>');
@@ -516,7 +529,11 @@
     fd.append('character_id', characterId); fd.append('item_id', itemId); fd.append('quantity', '1');
     return Chronicle.apiFetch(S.campaignUrl + '/armory/give', { method: 'POST', body: fd, csrfToken: S.cfg.csrfToken, headers: { 'HX-Request': 'true' } }).then(function (res) {
       if (res.ok) return;
-      return res.json().catch(function () { return {}; }).then(function (b) { throw new Error(b.message || 'The Armory refused that give.'); });
+      return res.json().catch(function () { return {}; }).then(function (b) {
+        var err = new Error(b.message || 'The Armory refused that give.');
+        err.status = res.status;
+        throw err;
+      });
     });
   }
   function payOne(S, characterId, hundredths, reason) {
@@ -524,12 +541,27 @@
     fd.append('character_id', characterId); fd.append('amount', (hundredths / 100).toFixed(2)); fd.append('reason', reason);
     return K.api(S.campaignUrl + '/armory/pay', 'POST', fd, S.cfg.csrfToken);
   }
-  // A whole hand-out is a list of steps, run one at a time. A step that went
-  // through is remembered, so a retry after a refusal never pays or gives
-  // anything twice.
+  // runStep claims a step on the server, then pays it. It answers false when
+  // the step was already paid. Only a refusal releases the claim: after a lost
+  // connection or a server fault the payment may have gone through.
+  function runStep(S, st) {
+    var url = S.cfg.endpoint + '/handout';
+    return K.api(url, 'POST', st.claim, S.cfg.csrfToken).then(function (c) {
+      if (!c.claimed) return false;
+      return st.run().then(function () { return true; }, function (err) {
+        if (!(err.status >= 400 && err.status < 500)) {
+          throw new Error('Could not tell whether ' + st.label + ' went through. Check their history, and use the Armory if it is missing.');
+        }
+        return K.api(url, 'DELETE', st.claim, S.cfg.csrfToken).then(function () { throw err; });
+      });
+    });
+  }
+  // A whole hand-out is a list of steps, run one at a time. The server keeps
+  // what was paid, so a retry after a refusal never pays or gives anything
+  // twice.
   function handOut(S) {
     var g = S.el.querySelector('.give'); if (!g || !S.give || S.give.sending) return;
-    var party = S.give.party || [], steps = [], done = S.give.done;
+    var party = S.give.party || [], steps = [];
     var title = (S.data.notice && S.data.notice.title) || '';
     var reason = title ? 'as a reward for ' + title : 'as a quest reward';
     g.querySelectorAll('[data-split]').forEach(function (row) {
@@ -538,25 +570,37 @@
       var h = share(r.amount, picked.length); if (!h) return;
       picked.forEach(function (b) {
         var p = party[+b.value]; if (!p) return;
-        steps.push({ key: 'pay:' + r.id + ':' + p.id, label: fmtShare(h) + ' to ' + p.name, run: function () { return payOne(S, p.id, h, reason); } });
+        steps.push({ claim: { rewardId: r.id, characterId: p.id, amount: h }, label: fmtShare(h) + ' to ' + p.name, run: function () { return payOne(S, p.id, h, reason); } });
       });
     });
     g.querySelectorAll('[data-give-to]').forEach(function (sel) {
       if (sel.value === '') return;
       var r = rewardById(S, sel.dataset.giveTo), p = party[+sel.value];
-      if (r && r.entityId && p) steps.push({ key: 'give:' + r.id + ':' + p.id, label: r.text + ' to ' + p.name, run: function () { return giveOne(S, r.entityId, p.id); } });
+      if (r && r.entityId && p) steps.push({ claim: { rewardId: r.id, characterId: p.id }, label: r.text + ' to ' + p.name, run: function () { return giveOne(S, r.entityId, p.id); } });
     });
     var markDone = !!(g.querySelector('[data-give-done]') || {}).checked;
     S.give.sending = true;
     var ok = g.querySelector('[data-give-ok]'); ok.disabled = true;
     var given = [];
+    // Claims move the sheet's version on, so take the current copy before
+    // saving over it or redrawing.
+    function reload() {
+      return K.api(S.cfg.endpoint).then(function (data) { S.data = normalise(data); redrawBoard(S); redrawLedger(S); });
+    }
     var chain = steps.reduce(function (p, st) {
       return p.then(function () {
-        if (done[st.key]) return;
-        return st.run().then(function () { done[st.key] = true; given.push(st); });
+        return runStep(S, st).then(function (paid) { if (paid) given.push(st); });
       });
-    }, Promise.resolve());
-    chain.then(function () {
+    }, S.saving);
+    chain.then(reload).then(function () {
+      // A step skipped as paid may since have been refused to whoever claimed it.
+      var missing = steps.some(function (st) {
+        // An item step has no amount and is paid whoever received it.
+        return !S.data.paid.some(function (x) {
+          return x.rewardId === st.claim.rewardId && (!st.claim.amount || x.characterId === st.claim.characterId);
+        });
+      });
+      if (missing) throw new Error('Something was not paid.');
       var patch = { handedOut: true }; S.data.handedOut = true;
       if (markDone) { patch.status = 'done'; S.data.status = 'done'; }
       closeGive(S);
@@ -565,6 +609,7 @@
     }).catch(function (err) {
       if (S.give) S.give.sending = false;
       ok.disabled = false;
+      reload().catch(function () {});
       K.toast((given.length ? 'Handed out ' + given.length + ', then stopped: ' : '') + err.message + ' Press Hand out again to finish; nothing is given twice.');
     });
   }

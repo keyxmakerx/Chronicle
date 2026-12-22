@@ -24,6 +24,27 @@ type rateLimitEntry struct {
 // RateLimit returns middleware that limits requests per IP to maxRequests
 // within the given window duration. Returns 429 when exceeded.
 func RateLimit(maxRequests int, window time.Duration) echo.MiddlewareFunc {
+	limited := rateLimit(func() int { return maxRequests }, window)
+	return func(next echo.HandlerFunc) echo.HandlerFunc { return limited(next) }
+}
+
+// RateLimitFunc is RateLimit with a limit read on each request, so a changed
+// setting applies without a restart. A limit of 0 or less means no limit.
+func RateLimitFunc(limit func() int, window time.Duration) echo.MiddlewareFunc {
+	limited := rateLimit(limit, window)
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		counted := limited(next)
+		return func(c *echo.Context) error {
+			if limit() <= 0 {
+				return next(c)
+			}
+			return counted(c)
+		}
+	}
+}
+
+// rateLimit is the counter both share.
+func rateLimit(limit func() int, window time.Duration) echo.MiddlewareFunc {
 	var mu sync.Mutex
 	entries := make(map[string]*rateLimitEntry)
 
@@ -44,6 +65,7 @@ func RateLimit(maxRequests int, window time.Duration) echo.MiddlewareFunc {
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
+			maxRequests := limit()
 			ip := c.RealIP()
 			now := time.Now()
 

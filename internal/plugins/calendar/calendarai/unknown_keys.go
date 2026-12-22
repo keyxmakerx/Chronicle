@@ -4,39 +4,14 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/keyxmakerx/chronicle/internal/aiplug"
 )
 
-// engineKeys ride on every block: the engine reads them itself.
-var engineKeys = []string{"kind", "action", "name", "reason"}
+func keySet(own ...string) map[string]bool { return aiplug.KeySet(own...) }
 
-// keySet is a kind's own keys plus the engine's.
-func keySet(own ...string) map[string]bool {
-	m := make(map[string]bool, len(own)+len(engineKeys))
-	for _, k := range engineKeys {
-		m[k] = true
-	}
-	for _, k := range own {
-		m[k] = true
-	}
-	return m
-}
-
-// unknownKeyWarnings names each top-level key the kind does not read. The
-// rest of the block still applies, so this warns and never blocks; a silent
-// drop would let an AI believe a setting it can't make had been made.
 func unknownKeyWarnings(r Record, known map[string]bool, kind string) []string {
-	var keys []string
-	for k := range r.Fields {
-		if !known[strings.ToLower(k)] {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
-	out := make([]string, len(keys))
-	for i, k := range keys {
-		out[i] = "`" + k + "` is not a key of the " + kind + " block, so it was ignored"
-	}
-	return out
+	return aiplug.UnknownKeyWarnings(r, known, kind)
 }
 
 // calendarKeys and eventKeys are every key the two kinds read. A key added to

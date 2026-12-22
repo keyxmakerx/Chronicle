@@ -363,7 +363,7 @@ Chronicle.register('shop_inventory', {
         priceInput.title = 'Price';
         priceInput.onchange = function () {
           meta.price = parseFloat(priceInput.value) || 0;
-          updateMetadata(item.id, meta);
+          updateMetadata(item.id, { price: meta.price });
         };
         var priceLabel = document.createElement('span');
         priceLabel.className = 'shop-inv-price';
@@ -396,7 +396,7 @@ Chronicle.register('shop_inventory', {
         qtyInput.onchange = function () {
           var val = qtyInput.value;
           meta.quantity = val === '' ? null : parseInt(val, 10);
-          updateMetadata(item.id, meta);
+          updateMetadata(item.id, { quantity: meta.quantity });
         };
         qtyWrap.appendChild(qtyLabel);
         qtyWrap.appendChild(qtyInput);
@@ -415,7 +415,7 @@ Chronicle.register('shop_inventory', {
         stockBtn.textContent = meta.in_stock !== false ? 'In stock' : 'Out';
         stockBtn.onclick = function () {
           meta.in_stock = meta.in_stock === false;
-          updateMetadata(item.id, meta);
+          updateMetadata(item.id, { in_stock: meta.in_stock });
           render();
         };
         controls.appendChild(stockBtn);
@@ -429,7 +429,7 @@ Chronicle.register('shop_inventory', {
         todayBtn.title = meta.today === true ? 'Sold only on days it is out. Press to sell it every day.' : 'Press to sell it only on days it turns up on today’s shelf.';
         todayBtn.onclick = function () {
           if (meta.today === true) delete meta.today; else meta.today = true;
-          updateMetadata(item.id, meta, loadToday);
+          updateMetadata(item.id, { today: meta.today === true ? true : null }, loadToday);
           render();
         };
         controls.appendChild(todayBtn);
@@ -754,10 +754,12 @@ Chronicle.register('shop_inventory', {
         });
     }
 
-    function updateMetadata(relationId, meta, then) {
+    // Sends only the keys that changed (null removes one): the rest may have
+    // moved on since the page loaded, such as stock sold.
+    function updateMetadata(relationId, changes, then) {
       Chronicle.apiFetch(relationsEndpoint + '/' + relationId + '/metadata', {
-        method: 'PUT',
-        body: { metadata: meta },
+        method: 'PATCH',
+        body: { metadata: changes },
       })
         .then(function (res) {
           if (!res.ok) throw new Error('Failed to save: ' + res.status);

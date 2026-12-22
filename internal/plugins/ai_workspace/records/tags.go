@@ -133,9 +133,7 @@ func (k TagKind) Plan(ctx context.Context, campaignID string, a Actor, r Record)
 		if color != nil && *color != "" {
 			s += " in " + *color
 		}
-		if dmOnly != nil && *dmOnly {
-			s += ", hidden from players"
-		}
+		s += playersSee(dmOnly != nil && *dmOnly)
 		return Plan{Summary: s}
 	case ActionUpdate:
 		if hit == nil {
