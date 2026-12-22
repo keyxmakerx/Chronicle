@@ -542,6 +542,12 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 	if e := planParts(front, r, &said); e != "" {
 		return Plan{Error: e}, "", nil
 	}
+	// A building the owner put together square by square is drawn before any
+	// of these, so choosing one of them takes it down or nothing would change.
+	if front["building"] != nil && (r.Has("facade") || r.Has("shape") || r.Has("style")) && len(said) > 0 {
+		delete(front, "building")
+		said = append(said, "in place of the building put together on the Shops street")
+	}
 	colours := []struct{ key, field string }{
 		{"colour", "colour"}, {"trim", "trim"}, {"awning_colour", "awningColour"}, {"shutter_colour", "shutterColour"}, {"curtain_colour", "curtainColour"},
 	}

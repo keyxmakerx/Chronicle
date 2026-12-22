@@ -3,6 +3,9 @@ package armory
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
+	"strconv"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -41,6 +44,7 @@ type shopRoomService struct {
 	shops      ShopEntityChecker
 	visibility EntityVisibilityFilter
 	pictures   ShopRoomPictureChecker
+	listings   ShopListingLister
 }
 
 // SetShopRoomPictures wires the check a room's own picture must pass. Without
@@ -48,6 +52,15 @@ type shopRoomService struct {
 func SetShopRoomPictures(svc ShopRoomService, pictures ShopRoomPictureChecker) {
 	if s, ok := svc.(*shopRoomService); ok {
 		s.pictures = pictures
+	}
+}
+
+// SetShopRoomListings wires the shop's own listings, which GetRoom needs to
+// keep hidden goods out of a player's layout. Without it a player's layout
+// names no goods at all (fail closed).
+func SetShopRoomListings(svc ShopRoomService, listings ShopListingLister) {
+	if s, ok := svc.(*shopRoomService); ok {
+		s.listings = listings
 	}
 }
 
@@ -100,7 +113,76 @@ func (s *shopRoomService) GetRoom(ctx context.Context, campaignID, shopEntityID 
 	if err := requireViewableShop(ctx, s.shops, s.visibility, campaignID, shopEntityID, role, userID); err != nil {
 		return nil, err
 	}
-	return s.repo.Get(ctx, campaignID, shopEntityID)
+	layout, err := s.repo.Get(ctx, campaignID, shopEntityID)
+	if err != nil || role >= permissions.RoleOwner {
+		return layout, err
+	}
+	return s.withoutHiddenGoods(ctx, campaignID, shopEntityID, role, userID, layout)
+}
+
+// withoutHiddenGoods drops what a layout says about goods the viewer isn't
+// shown: the bay a good is kept in, and how it looks. A layout that names no
+// goods is returned as it was stored.
+func (s *shopRoomService) withoutHiddenGoods(ctx context.Context, campaignID, shopEntityID string, role int, userID string, layout json.RawMessage) (json.RawMessage, error) {
+	if len(layout) == 0 {
+		return layout, nil
+	}
+	var l ShopRoomLayout
+	if err := json.Unmarshal(layout, &l); err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	named := len(l.Items) > 0
+	if l.Bays != nil {
+		for _, b := range l.Bays.List {
+			named = named || len(b.Goods) > 0
+		}
+	}
+	if !named {
+		return layout, nil
+	}
+	shown, err := s.shownGoods(ctx, campaignID, shopEntityID, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(l.Items, func(id string, _ ShopRoomItemLook) bool { return !shown[id] })
+	if l.Bays != nil {
+		for i := range l.Bays.List {
+			l.Bays.List[i].Goods = slices.DeleteFunc(l.Bays.List[i].Goods, func(id string) bool { return !shown[id] })
+		}
+	}
+	out, err := json.Marshal(l)
+	if err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	return out, nil
+}
+
+// shownGoods is the shop's listings the viewer may see, by relation id.
+func (s *shopRoomService) shownGoods(ctx context.Context, campaignID, shopEntityID string, role int, userID string) (map[string]bool, error) {
+	shown := map[string]bool{}
+	if s.listings == nil || s.visibility == nil {
+		return shown, nil
+	}
+	sells, err := s.listings.ListSells(ctx, campaignID, shopEntityID)
+	if err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	pages := make([]string, 0, len(sells))
+	for _, l := range sells {
+		if !l.DmOnly {
+			pages = append(pages, l.TargetEntityID)
+		}
+	}
+	seen, err := s.visibility.FilterViewableEntityIDs(ctx, campaignID, pages, role, userID)
+	if err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	for _, l := range sells {
+		if !l.DmOnly && seen[l.TargetEntityID] {
+			shown[strconv.Itoa(l.RelationID)] = true
+		}
+	}
+	return shown, nil
 }
 
 // SaveRoom replaces the whole layout by design: the document is one unit the

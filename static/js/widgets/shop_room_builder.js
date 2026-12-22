@@ -36,7 +36,7 @@
     wall: { white: 'White nowhere', lair: 'Dragon’s lair' },
     outside: { live: 'The campaign’s sky, live' },
     scene: { 'sky-islands': 'Sky islands', underdark: 'Underdark caverns', astral: 'Astral sea' },
-    prop: { 'floating-books': 'Floating books', 'steam-cart': 'Steam cart', 'bridgekeeper-s-kitchen': 'Bowl pegboard', 'flood-bell-station': 'Tide gauge', 'night-parcel-office': 'Parcel lockers', 'quiet-foundry': 'Forge sound screen', 'rooftop-seed-bank': 'Seed drawers', 'salt-archive': 'Archive drawers', 'shutter-theatre': 'Shadow screen', 'skyline-survey-house': 'Compass chart table', 'the-returning-well': 'Windlass', 'threefold-bathhouse': 'Privacy panels' }
+    prop: { canes: 'Walking sticks', trunks: 'Old trunks', carpet: 'Rolled carpet', bucket: 'Mop and bucket', fern: 'Potted fern', 'floating-books': 'Floating books', 'steam-cart': 'Steam cart', 'bridgekeeper-s-kitchen': 'Bowl pegboard', 'flood-bell-station': 'Tide gauge', 'night-parcel-office': 'Parcel lockers', 'quiet-foundry': 'Forge sound screen', 'rooftop-seed-bank': 'Seed drawers', 'salt-archive': 'Archive drawers', 'shutter-theatre': 'Shadow screen', 'skyline-survey-house': 'Compass chart table', 'the-returning-well': 'Windlass', 'threefold-bathhouse': 'Privacy panels' }
   };
   // The server takes at most this many props in one theme.
   var MAX_PROPS = 24, FULL = 'A room holds up to 24 props. Take one out first.';
@@ -46,6 +46,8 @@
   var SW = { wood: ['#6b4527', '#4a3220', '#7a5230', '#3a2a20', '#8a6a3a', '#4a3a5a'], cloth: ['#5a2024', '#3a5a3a', '#4a2a6a', '#2a4a6a', '#8a2a2e', '#5a3a22'],
     accent: ['#e0a83a', '#ff9a50', '#3fae6a', '#8ab4ff', '#d23a4a', '#c4b0ff'], trim: ['#c89a4a', '#9aa0a8', '#d9b25a', '#b87a4a', '#e8e0d0', '#7a8a9a'] };
 
+  // Whether the room is a long one, whose props and places belong to its own builder (shop_room_bays.js).
+  function shared() { return !!(cur && cur.api.shared && cur.api.shared()); }
   function esc(t) { t = String(t == null ? '' : t); return window.Chronicle && window.Chronicle.escapeHtml ? window.Chronicle.escapeHtml(t) : t.replace(/[^\w #.,:'’-]/g, ''); }
   function nice(v) { v = String(v).replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); }
   function lbl(group, v) { return (LBL[group] && LBL[group][v]) || nice(v); }
@@ -87,7 +89,7 @@
     '.shr-cbup{position:relative;cursor:pointer}.shr-cbup input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}',
     // The panel can sit on the left, so the right-hand slots are not covered, and on a phone it drops to the foot while placing.
     '.shr-panel.cbl{right:auto;left:0;border-left:0;border-right:1px solid var(--color-border,#e5e7eb);box-shadow:18px 0 40px -24px rgb(0 0 0/.45);transform:translateX(-105%)}.shr-panel.cbl.on{transform:none}',
-    '@media (max-width:640px){.shr-panel.cbp{top:auto;height:56%;border-left:0;border-top:1px solid var(--color-border,#e5e7eb)}.shr-panel.cbp.cbl{left:0;right:0}.shr-panel.cbp .cbside{display:none}}'
+    '@media (max-width:640px){.shr-panel.cbp{width:100%;top:auto;height:56%;border-left:0;border-top:1px solid var(--color-border,#e5e7eb)}.shr-panel.cbp.cbl{left:0;right:0}.shr-panel.cbp .cbside{display:none}}'
   ].join('\n');
   function style() {
     if (document.getElementById('shr-cb-style')) return;
@@ -117,7 +119,7 @@
   }
   function html() {
     var O = C.options, place = mode === 'place', h = '';
-    h += '<span class="shr-seg" role="group" aria-label="How to build">' +
+    if (!shared()) h += '<span class="shr-seg" role="group" aria-label="How to build">' +
       '<button type="button" data-cb-mode="lists" aria-pressed="' + !place + '">Press a part</button><button type="button" data-cb-mode="place" aria-pressed="' + place + '">Place it yourself</button></span>';
     if (place) {
       h += '<p class="shr-note">Dashed slots are on the room. Drag a prop to its slot, or press a prop and then its slot. Press the window to move it: left, centre, right or none. Drag the shelves or a placed prop to move it, or press it and use the arrow keys.</p>' +
@@ -133,7 +135,7 @@
         return '<span class="shr-chip" data-cb-tray="' + p + '" draggable="true"><button type="button" data-cb-arm="' + p + '" aria-pressed="false" aria-label="' + esc(lbl('prop', p)) + ': press, then press its dashed slot">' + esc(lbl('prop', p)) + '</button>' +
           '<button type="button" data-cb-drop="' + p + '" aria-label="Remove ' + esc(lbl('prop', p)) + '" hidden>×</button></span>';
       }).join('') + '</span>');
-    } else {
+    } else if (!shared()) {
       h += group('Props', '<div class="shr-cbk">' + O.props.map(function (p) {
         return '<label><input type="checkbox" data-cb-prop="' + p + '"><span>' + esc(lbl('prop', p)) + '</span><small data-cb-note="' + p + '"></small></label>';
       }).join('') + '</div>');
@@ -310,7 +312,7 @@
     mode = api.place() ? 'place' : 'lists';
     box.className = 'shr-cb'; box.innerHTML = html(); picKey = null;
     if (!box._cb) { box._cb = 1; box.addEventListener('keydown', onTabKey); box.addEventListener('click', onClick); box.addEventListener('input', onInput); box.addEventListener('change', onInput); box.addEventListener('dragstart', onDrag); box.addEventListener('dragend', function () { armed = ''; sync(); }); }
-    var pn = box.closest('.shr-panel'); if (pn) pn.classList.toggle('cbp', mode === 'place');
+    var pn = box.closest('.shr-panel'); if (pn && !shared()) pn.classList.toggle('cbp', mode === 'place');
     paintKey = ''; layOn = !!(api.layers && mode !== 'place' && layOn); drawPart(); syncLayBtn();
     sync();
     // The owner's saved designs sit with the starting points; the library file loads on sight and is optional.
@@ -354,12 +356,13 @@
     { k: 'props', name: 'Props' }
   ];
   var part = 'wall', partT = 0, paintKey = '', layOn = false;
+  function tabs() { return PARTS.filter(function (P) { return P.k !== 'props' || !shared(); }); }
   function partBy(k) { return PARTS.filter(function (P) { return P.k === k; })[0]; }
   function partsHtml() {
-    return '<div class="shr-cbparts"><div class="shr-cbtabs" role="tablist" aria-label="Parts of the room">' + PARTS.map(function (P) {
+    return '<div class="shr-cbparts"><div class="shr-cbtabs" role="tablist" aria-label="Parts of the room">' + tabs().map(function (P) {
       return '<button type="button" role="tab" id="shr-cbt-' + P.k + '" data-cb-part="' + P.k + '" aria-selected="' + (P.k === part) + '" tabindex="' + (P.k === part ? 0 : -1) + '" aria-controls="shr-cbpp">' + P.name + '</button>';
     }).join('') + '</div><div class="shr-cbpp" id="shr-cbpp" role="tabpanel" tabindex="-1" data-cb-pp></div>' +
-      '<button type="button" class="shr-link" data-cb-layers="1" aria-pressed="false">Pull the room apart into its layers</button></div>';
+      (shared() ? '' : '<button type="button" class="shr-link" data-cb-layers="1" aria-pressed="false">Pull the room apart into its layers</button>') + '</div>';
   }
   function tileOn(t, path, v) {
     if (path === 'props') return t.props.indexOf(v) >= 0;
@@ -391,9 +394,9 @@
   // The arrow keys move along the tabs, as tabs do; nothing here acts on a key typed into a field.
   function onTabKey(e) {
     var b = e.target; if (!b || b.getAttribute('role') !== 'tab') return;
-    var i = PARTS.map(function (P) { return P.k; }).indexOf(b.getAttribute('data-cb-part')), n = PARTS.length;
+    var T = tabs(), i = T.map(function (P) { return P.k; }).indexOf(b.getAttribute('data-cb-part')), n = T.length;
     var j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
-    if (j < 0) return; e.preventDefault(); showPart(PARTS[j].k, false);
+    if (j < 0) return; e.preventDefault(); showPart(T[j].k, false);
   }
   function pickTile(path, v) {
     var t = cur.api.theme();
@@ -437,13 +440,13 @@
       var t = cur.api.theme(), P = partBy(part);
       Array.prototype.forEach.call(cur.box.querySelectorAll('[data-cb-tile]'), function (b) {
         var img = b.querySelector('img'), path = b.getAttribute('data-cb-tile'), v = b.getAttribute('data-cb-v');
-        cur.api.thumb(variant(t, path, v), cropOf(P, t, path, v), function (u) { if (u && img.isConnected) img.src = u; }, function () { return img.isConnected; });
+        cur.api.thumb(variant(t, path, v), cropOf(P, t, path, v), function (u) { if (u && img.isConnected) img.src = u; }, function () { return img.isConnected; }, part);
       });
     }, 120);
   }
   function syncLayBtn() {
     // On a phone the panel drops to the foot while the layers are out, as it does while placing, so they can be seen.
-    var pn = cur && cur.box.closest('.shr-panel'); if (pn) pn.classList.toggle('cbp', mode === 'place' || layOn);
+    var pn = cur && cur.box.closest('.shr-panel'); if (pn && !shared()) pn.classList.toggle('cbp', mode === 'place' || layOn);
     var b = cur && cur.box.querySelector('[data-cb-layers]'); if (!b) return;
     b.setAttribute('aria-pressed', String(layOn)); b.textContent = layOn ? 'Put the room back together' : 'Pull the room apart into its layers';
   }
@@ -531,7 +534,7 @@
   function moved(k, v, soft) { if (!cur) return; sel = k; setMove(k, v, soft); say(mvName(k) + ' moved. Save room to keep it.'); }
 
   window.ShopRoomBuilder = {
-    mount: mount, opening: opening, picked: picked, moved: moved, part: partFromRoom,
+    mount: mount, label: lbl, opening: opening, picked: picked, moved: moved, part: partFromRoom,
     // The room was put back together from its layers (Esc, its own button, or leaving Arrange).
     layered: function (on) { layOn = !!on; syncLayBtn(); },
     // The counter room has just been drawn: remember which props found a spot, and relight the slots once it is in the page.

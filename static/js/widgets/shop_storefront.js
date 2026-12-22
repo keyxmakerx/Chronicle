@@ -121,6 +121,8 @@ function clean(c){c=c||{};var value={
  var architecture=window.ChronicleStorefrontArchitecture;
  var checked=architecture&&architecture.clean(c.architecture);
  if(checked)value.architecture=checked;
+ var painted=window.ShopFrontPainted&&window.ShopFrontPainted.clean(c.building);
+ if(painted)value.building=painted;
  return value;}
-window.ChronicleStorefront={draw:function(c,o){return front(clean(c),o)},clean:clean,mix:mix,esc:esc,LISTS:LISTS,WARES:Object.keys(WARE)};
+window.ChronicleStorefront={ware:function(k){return WARE[k]?WARE[k](0,0):''},draw:function(c,o){return front(clean(c),o)},clean:clean,mix:mix,esc:esc,LISTS:LISTS,WARES:Object.keys(WARE)};
 })();

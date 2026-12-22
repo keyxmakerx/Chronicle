@@ -82,6 +82,9 @@ test('the draft is shown and nothing is saved until Keep', { skip }, async (t) =
 
 test('a pinned good survives Roll again; a left-out good never returns', { skip }, async (t) => {
   const p = await openSheet(t);
+  // Only the first few goods show at once, and a roll can sort a pinned good
+  // past them, so the whole draft is opened before looking for it.
+  await p.click('.sf-more');
   const [first, second] = await rows(p);
   await p.click('[data-good="' + first + '"] .sf-pin');
   await p.click('[data-good="' + second + '"] .sf-out');

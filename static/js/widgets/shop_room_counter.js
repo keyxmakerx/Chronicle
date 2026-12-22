@@ -31,7 +31,12 @@
   function rng(s) { s = s % 2147483647 || 1; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
   function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   function stops(a) { return a.map(function (s) { return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] != null ? ' stop-opacity="' + s[2] + '"' : '') + '/>'; }).join(''); }
-  function lin(id, v, a, o) { return '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + (v ? 0 : 1) + '" y2="' + (v ? 1 : 0) + '"' + (o || '') + '>' + stops(a) + '</linearGradient>'; }
+  function lin(id, v, a, o) {
+    // A caller with its own ends gives all four: the same attribute twice is
+    // forgiven on a page but stops the drawing loading as a picture.
+    var ends = / x1=/.test(o || '') ? '' : ' x1="0" y1="0" x2="' + (v ? 0 : 1) + '" y2="' + (v ? 1 : 0) + '"';
+    return '<linearGradient id="' + id + '"' + ends + (o || '') + '>' + stops(a) + '</linearGradient>';
+  }
   function rad(id, a, o) { return '<radialGradient id="' + id + '"' + (o || '') + '>' + stops(a) + '</radialGradient>'; }
   function hex(c) { c = String(c || '#888888').replace('#', ''); return [parseInt(c.slice(0, 2), 16) || 0, parseInt(c.slice(2, 4), 16) || 0, parseInt(c.slice(4, 6), 16) || 0]; }
   function mix(a, b, t) { var A = hex(a), B = hex(b); return '#' + A.map(function (v, i) { var c = Math.round(v + (B[i] - v) * t); return (c < 16 ? '0' : '') + c.toString(16); }).join(''); }
@@ -48,6 +53,20 @@
   /* Wood: grain from stretched noise, coloured between a dark and a light
      tone, with pores. Literal colours only, because a baked layer is drawn
      as a standalone image that cannot see the page's CSS. */
+  /* A painted picture lit like the rest of the room: tinted by col (how much
+     of its own colour stays is keep), its light and dark strokes raised a
+     little, and lit by the room's lamps. */
+  function artF(id, box, col, keep, sc, lights, amb, k1) {
+    var c = hex(col).map(function (v) { return v / 118; }), L = [.3, .59, .11], m = [0, 1, 2].map(function (i) { return L.map(function (l, j) { return ((1 - keep) * l * c[i] + (i === j ? keep : 0)).toFixed(3); }).join(' ') + ' 0 0'; }).join(' ');
+    var s = '<filter id="' + id + '" filterUnits="userSpaceOnUse" x="' + box[0] + '" y="' + box[1] + '" width="' + box[2] + '" height="' + box[3] + '" color-interpolation-filters="sRGB">' +
+      '<feColorMatrix type="matrix" values="' + m + ' 0 0 0 1 0" result="c"/><feColorMatrix in="SourceGraphic" type="luminanceToAlpha" result="h0"/><feGaussianBlur in="h0" stdDeviation="1.1" result="h"/>';
+    if (!lights.length) return s.replace(/<feColorMatrix in="SourceGraphic".*$/, '') + '</filter>';
+    lights.forEach(function (l, i) {
+      s += '<feDiffuseLighting in="h" surfaceScale="' + sc + '" diffuseConstant="' + (l.k || 1) + '" lighting-color="' + l.col + '" result="d' + i + '">' + dist(box, l.x, l.y, l.z) + '</feDiffuseLighting>' +
+        (i ? '<feComposite in="d' + i + '" in2="D' + (i - 1) + '" operator="arithmetic" k2="1" k3="1" result="D' + i + '"/>' : '<feComposite in="d0" in2="d0" operator="arithmetic" k2="1" result="D0"/>');
+    });
+    return s + '<feFlood flood-color="' + mix(amb, '#5a5046', .45) + '"/><feComposite in="D' + (lights.length - 1) + '" operator="arithmetic" k2=".34" k3="1.15" result="L"/><feComposite in="c" in2="L" operator="arithmetic" k1="' + k1 + '" result="o"/><feComposite in="o" in2="SourceAlpha" operator="in"/></filter>';
+  }
   function woodF(id, seed, fx, fy, c0, c1) {
     var d = [c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]];
     return '<filter id="' + id + '" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">' +
@@ -67,6 +86,8 @@
     var cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2, d = Math.max(1, Math.hypot(x - cx, y - cy));
     return '<feDistantLight azimuth="' + (Math.atan2(y - cy, x - cx) * 180 / Math.PI).toFixed(1) + '" elevation="' + (Math.atan2(z, d) * 180 / Math.PI).toFixed(1) + '"/>';
   }
+  // Only a colour laid over everything: for goods in the lamp's light, and stock in the shade.
+  function washF(id, c) { return '<filter id="' + id + '" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="' + f1(c[0] * 100) / 100 + ' 0 0 0 0 0 ' + f1(c[1] * 100) / 100 + ' 0 0 0 0 0 ' + f1(c[2] * 100) / 100 + ' 0 0 0 0 0 1 0"/></filter>'; }
   function litF(id, box, fq, sc, seed, lights, amb, k3, spec) {
     var s = '<filter id="' + id + '" filterUnits="userSpaceOnUse" x="' + box[0] + '" y="' + box[1] + '" width="' + box[2] + '" height="' + box[3] + '" color-interpolation-filters="sRGB">' +
       '<feTurbulence type="fractalNoise" baseFrequency="' + fq + '" numOctaves="4" seed="' + seed + '" result="n"/>' +
@@ -143,22 +164,23 @@
      bundles or jars; the cabinet takes the bigger things at or above the
      median; the rest go on the shelves behind the keeper. Whatever does not
      fit is counted in more, and the scene says so: nothing is hidden. */
-  function layout(its) {
+  function layout(its, cap) {
+    cap = cap || CAP;
     var out = { shelf: [], case: [], cabinet: [], barrel: [], more: [] };
     var prices = its.map(function (it) { return +it.p || 0; }).sort(function (a, b) { return a - b; });
     var med = prices.length ? prices[Math.floor((prices.length - 1) / 2)] : 0;
     var left = [];
     its.forEach(function (it) {
       var p = +it.p || 0, fam = family(it.ic), bulk = it.qty === null || it.qty >= 10;
-      if (its.length >= 5 && med > 0 && p >= med * 2 && out.case.length < CAP.case) out.case.push(it);
-      else if (bulk && (fam === 'bundle' || fam === 'jar') && out.barrel.length < CAP.barrel) out.barrel.push(it);
-      else if (BIG[fam] && p >= med && out.cabinet.length < CAP.cabinet) out.cabinet.push(it);
+      if (its.length >= 5 && med > 0 && p >= med * 2 && out.case.length < cap.case) out.case.push(it);
+      else if (bulk && (fam === 'bundle' || fam === 'jar') && out.barrel.length < cap.barrel) out.barrel.push(it);
+      else if (BIG[fam] && p >= med && out.cabinet.length < cap.cabinet) out.cabinet.push(it);
       else left.push(it);
     });
     left.forEach(function (it) {
-      if (out.shelf.length < CAP.shelf) out.shelf.push(it);
-      else if (out.cabinet.length < CAP.cabinet) out.cabinet.push(it);
-      else if (out.case.length < CAP.case && its.length >= 5) out.case.push(it);
+      if (out.shelf.length < cap.shelf) out.shelf.push(it);
+      else if (out.cabinet.length < cap.cabinet) out.cabinet.push(it);
+      else if (out.case.length < cap.case && its.length >= 5) out.case.push(it);
       else out.more.push(it);
     });
     return out;
@@ -254,7 +276,28 @@
         label(ic, I, 0, -12, 22, 18) + '<rect x="-24" y="-40" width="48" height="4" fill="' + c + '" opacity=".5"/>';
     }
   };
-  function ware(it, sd, icons) { return (ART[family(it.ic)] || ART.crate)(safeHex(it.c), sd === 'L' ? 'L' : 'R', it.ic, icons); }
+  /* The painted picture for each icon; a good whose icon has none is drawn.
+     Those listed in TINT take the good's own colour. */
+  var PAINTED = {
+    flask: 'potion', vial: 'vial', 'bottle-droplet': 'vial', 'beer-mug': 'tankard', jar: 'jar', 'jar-wheat': 'jar', candy: 'jar', lollipop: 'jar', cupcake: 'jar', 'mortar-pestle': 'sack', 'bag-shopping': 'sack',
+    bucket: 'jug', 'oil-can': 'jug', cheese: 'cheese', 'apple-whole': 'apples', 'bread-slice': 'bread', box: 'chest', 'boxes-stacked': 'chest', gift: 'chest', book: 'book', 'book-open': 'books', 'eye-slash': 'book', scroll: 'scroll',
+    leaf: 'herbs', seedling: 'herbs', 'wheat-awn': 'herbs', spa: 'herbs', fish: 'fish', bandage: 'bandage', shirt: 'cloth', vest: 'vest', mask: 'mask', sword: 'sword', dagger: 'dagger', axe: 'axe', bow: 'bow', hammer: 'hammer',
+    'screwdriver-wrench': 'hammer', broom: 'broom', 'wand-sparkles': 'wand', 'shield-halved': 'shield', ring: 'ring', gem: 'gem', crown: 'crown', compass: 'compass', skull: 'skull', hourglass: 'hourglass', bell: 'bell', link: 'rope', lightbulb: 'lantern', eye: 'amulet', star: 'amulet', moon: 'amulet', sun: 'amulet'
+  };
+  var TINT = { potion: 1, vial: 1, book: 1, books: 1, cloth: 1, jar: 1, gem: 1 };
+  function tintF(c) { return artF('px-c' + c.slice(1), [-40, -80, 80, 84], mix(c, '#fff', .12), .35, 0, [], '#fff', 1); }
+  // href: the picture's address, as read by the drawing (art) or straight from the page.
+  function paintedWare(it, href) {
+    var n = PAINTED[it.ic]; if (!n) return '';
+    var c = safeHex(it.c), q3 = hex(c), own = TINT[n] && Math.max(q3[0], q3[1], q3[2]) - Math.min(q3[0], q3[1], q3[2]) > 40, flip = String(it.id).split('').reduce(function (a, q) { return a + q.charCodeAt(0); }, 0) % 2;
+    if (own && arts) arts.tints[c] = 1;
+    return '<ellipse cx="0" cy="-1" rx="25" ry="4" fill="#000" opacity=".45"/>' + (own && !arts ? '<defs>' + tintF(c) + '</defs>' : '') + '<image href="' + href('g_' + n) + '" x="-35" y="-74" width="70" height="75"' + (flip && !/^(book|books|scroll)$/.test(n) ? ' transform="scale(-1,1)"' : '') + (own ? ' filter="url(#px-c' + c.slice(1) + ')"' : '') + '/>';
+  }
+  function ware(it, sd, icons) {
+    if (arts) { var w = paintedWare(it, art); return w ? '<g filter="url(#px-good)">' + w + '</g>' : '<g filter="url(#px-volw)">' + drawnWare(it, sd, icons) + '</g>'; }
+    return drawnWare(it, sd, icons);
+  }
+  function drawnWare(it, sd, icons) { return (ART[family(it.ic)] || ART.crate)(safeHex(it.c), sd === 'L' ? 'L' : 'R', it.ic, icons); }
 
   /* ---- Baking: each [data-bake] group is drawn once, filters and all, into
      an image and swapped in. If a browser refuses, the live drawing stays,
@@ -411,6 +454,7 @@
     '.src-stage.src-veil::after{opacity:1;transition:none}',
     '.src-svg [data-k]{cursor:pointer;outline:none}',
     '.src-svg [data-k]:focus-visible{filter:drop-shadow(0 0 3px #ffd77a) drop-shadow(0 0 8px rgb(255 215 122/.8))}',
+    '.src-svg .src-look{filter:drop-shadow(0 0 5px #fff6d0) drop-shadow(0 0 12px rgb(255 214 122/.75))}',
     '.src-svg .src-hov{filter:drop-shadow(0 0 7px rgb(255 214 120/.65)) brightness(1.12)}',
     '.src-svg .src-out{cursor:default}.src-dof{filter:url(#src-dof)}',
     // Light is paint, never a target: glows, blooms and the falloff let the pointer through.
@@ -634,6 +678,8 @@
   /* Everything a part needs, worked out once from the theme: mirrored
      layout (a left window puts the goods on the right), the light's place and
      colour, the wood and metal tones, and where each prop landed. */
+  // Set while one bay of the long room is drawn: where its own light stands.
+  var bayLight = null;
   function cmCtx(raw) {
     var n = cmNorm(raw), sk = n.skeleton, th = n.theme, t = { n: n, sk: sk, th: th, props: n.props };
     t.mir = sk.opening === 'window-left' && sk.shape !== 'open-air';
@@ -650,11 +696,12 @@
     var lx = t.mx(404), ly = 372;
     var lq = CM_LPOS[th.light]; if (typeof lq === 'function') lq = lq(sk);
     if (lq) { lx = t.mx(lq[0]); ly = lq[1]; }
-    else if (th.light === 'forge') { lx = 641; ly = 400; }
+    else if (th.light === 'forge') { lx = arts ? 800 : 641; ly = 400; }
     else if (th.light === 'lanterns') { lx = 641; ly = 140; }
     else if (th.light === 'moonlight') { lx = t.mx(sk.opening === 'none' || t.air ? 900 : sk.opening === 'window-centre' ? 641 : 912); ly = 150; }
     else if (t.domes) { lx = t.mx(800); ly = 220; }
     t.lp = { x: lx, y: ly, z: th.light === 'lanterns' ? 240 : 300 };
+    if (bayLight !== null) { t.lp.x = bayLight; t.lp.y = 230; t.lp.z = 300; }
     t.pend = t.domes && (th.light === 'lamp' || th.light === 'candles');
     t.ink = mix(t.amb, '#000', .62);
     var w0 = mix(t.lc, '#ffffff', .8);
@@ -720,7 +767,14 @@
   function cmSkyOwn(t, id, x, y, w, h) {
     return cmSkyDrawn(t, id, x, y, w, h) + (t.live ? cmLiveBox(x, y, w, h) : '');
   }
+  /* The long room looks out on a moving view laid behind the drawing, so its
+     sky has to be see-through, glass tint and all. skyFill draws the sky as
+     one flat colour: the same bay drawn once on white and once on black shows
+     exactly how much of each spot lets the view through. skyDrawn counts the
+     skies, so a bay without one is drawn only once. */
+  var skyFill = null, skyDrawn = 0;
   function cmSkyDrawn(t, id, x, y, w, h) {
+    skyDrawn++; if (skyFill) return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + skyFill + '"/>';
     if (t.time !== 'rain') return skyArt(id, x, y, w, h, t.time);
     var c = CM_SKY.rain, r = rng(13), s = '<defs>' + lin(id, 1, [[0, c[0]], [1, c[1]]]) + '</defs><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="url(#' + id + ')"/>', i;
     for (i = 0; i < 6; i++) s += '<ellipse cx="' + f1(x + r() * w) + '" cy="' + f1(y + h * (.08 + r() * .4)) + '" rx="' + f1(w * (.14 + r() * .12)) + '" ry="' + f1(h * (.05 + r() * .04)) + '" fill="#2c3648" opacity="' + f1(.28 + r() * .22) + '" filter="url(#src-blur14)"/>';
@@ -758,10 +812,12 @@
     return S.getJSON(base).then(function (cal) {
       return S.dayWeather(src.campaignId, src.calendarId, cal).then(function (w) {
         var like = w && LK && LK.spec ? String(LK.spec(w).like || '') : '';
-        if (/rain|drizzle|storm|monsoon|shower|sleet|hail|lightning/.test(like)) return 'rain';
+        src.like = like;
         var sun = SW.makeSkym(cal).sun(cal.current_year, cal.current_month, cal.current_day, SW.hour24(cal, cal.current_hour || 0, cal.current_minute || 0));
         var alt = sun.alt / (SW.D2R || Math.PI / 180);
-        return alt > 4 ? '' : alt > -14 ? 'dusk' : 'night';
+        src.hour = alt > 4 ? 'day' : alt > -14 ? 'dusk' : 'night';
+        if (/rain|drizzle|storm|monsoon|shower|sleet|hail|lightning/.test(like)) return 'rain';
+        return src.hour === 'day' ? '' : src.hour;
       });
     }).catch(function () { return null; });
   }
@@ -784,7 +840,7 @@
      room being drawn. */
   var curScene = null, CM_SCENES = { town: cmTown };
   function cmSkyline(x, y, w, h, col, seed) {
-    if (skyPic) return '';
+    if (skyPic || skyFill) return '';
     var t = curScene, f = (t && CM_SCENES[t.scene]) || cmTown;
     return f(x, y, w, h, col, seed, t ? t.time : 'night');
   }
@@ -800,6 +856,7 @@
   }
   // The open-air stall's lane: sky, rooftops, houses leaning in on both sides and wet cobbles running away.
   function cmLane(t) {
+    if (skyFill) return cmSkyDrawn(t, 'x', -300, -150, 1800, 640);
     var s = cmSky(t, 'cm-lane-sky', -300, -150, 1800, 500), night = t.time === 'night' || t.time === 'rain', dark = night ? '#0b1022' : t.time === 'dusk' ? '#2a1e30' : '#6a7684';
     var wc = { plaster: '#6a5a4a', stone: '#4a4a4e', timber: '#4a3424', brick: '#6a3a2c', canvas: '#7a6a50', 'night-sky': '#1a1e3c' }[t.th.wall] || '#4a4a4e', r = rng(21), i, j;
     s += cmSkyline(-300, 200, 1800, 140, dark, 5) + '<rect x="-300" y="338" width="1800" height="130" fill="' + (night ? '#1a2038' : t.time === 'dusk' ? '#4a3a44' : '#8a8a8a') + '"/>';
@@ -862,6 +919,49 @@
     }
   };
 
+  /* ---- Painted pictures (static/img/shop/room) ----
+     Set only while a bay of the long room is drawn: the pictures it uses, for
+     the long room to carry inside the drawing. Null means everything is
+     drawn, as in the counter room and wherever a picture cannot be read. */
+  var ART_AT = '/static/img/shop/room/', arts = null;
+  var WALL_ART = { plaster: ['#8f7f6b', .8], stone: ['#7d7a74', .8], timber: [null, .35], brick: ['#8a5a45', .5] };
+  function art(n) { var u = ART_AT + n + '.webp'; if (arts.pics.indexOf(u) < 0) arts.pics.push(u); return u; }
+  // A picture w wide that repeats without a seam, carried on along the room from bay to bay.
+  function run(n, y, w, h) {
+    var s = '', x = arts.x0 - arts.at % w, u = art(n);
+    for (; x < arts.x0 + arts.w; x += w) s += '<image href="' + u + '" x="' + f1(x) + '" y="' + y + '" width="' + (w + .6) + '" height="' + h + '" preserveAspectRatio="none"/>';
+    return s;
+  }
+  // One painted piece in its place; wood is tinted and lit, 'tint' only tinted for a group that is lit already.
+  function artPiece(n, x, y, w, h, f) { return '<image href="' + art('p_' + n) + '" x="' + f1(x) + '" y="' + f1(y) + '" width="' + f1(w) + '" height="' + f1(h) + '" preserveAspectRatio="none" filter="url(#px-' + (f || 'wood') + ')"/>'; }
+  /* The whole counter with both its ends, inside the keeper's bay; a goods
+     counter along a wide wall runs the length of it. */
+  function paintedCounter(n, f) { var wide = arts.w > 800, x = arts.x0 + (wide ? 20 : 6), w = arts.w - (wide ? 40 : 12); return '<ellipse cx="' + (x + w / 2) + '" cy="694" rx="' + w * .5 + '" ry="16" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece(n, x, 444, w, 250, f); }
+  // The keeper's own stock in an empty place, dim so it is not taken for a good on sale.
+  function artFill(p, k) { return '<g transform="translate(' + f1(p[0]) + ',' + p[1] + ') scale(' + f1(p[2]) + ')" filter="url(#px-dim)"><image href="' + art('g_' + ['jar', 'books', 'jug', 'sack', 'cloth', 'book'][Math.floor(k * 5.99)]) + '" x="-35" y="-74" width="70" height="75"/></g>'; }
+  // A painted light with the glow of its flame at fx, fy.
+  function flame(n, x, y, w, h, fx, fy) { return '<g data-k="lamp"><ellipse cx="' + fx + '" cy="' + (y + h - 3) + '" rx="' + w * .55 + '" ry="8" fill="#000" opacity=".55" filter="url(#src-blur3)"/><image href="' + art('l_' + n) + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/><circle cx="' + fx + '" cy="' + fy + '" r="70" fill="url(#cm-bloom)" opacity=".55"/></g>'; }
+  // A painted thing standing at x with its foot at y, w wide and h tall, its own shadow under it.
+  function thing(n, x, y, w, h, bare) { return (bare ? '' : '<ellipse cx="' + f1(x) + '" cy="' + f1(y - 1) + '" rx="' + f1(w * .52) + '" ry="' + f1(Math.min(9, w * .08)) + '" fill="#000" opacity=".55" filter="url(#src-blur3)"/>') + '<image href="' + art('o_' + n) + '" x="' + f1(x - w / 2) + '" y="' + f1(y - h) + '" width="' + w + '" height="' + h + '" filter="url(#px-good)"/>'; }
+  /* The props with a painting. Each is given its place as the drawn ones are
+     and stands where they do; the rest are drawn. */
+  function onGround(n) { return function (p) { return thing(n, p.x, p.y, GROUND[n][0], GROUND[n][1]); }; }
+  var ART_PROPS = {
+    barrel: onGround('barrel'), sack: onGround('sack'), fern: onGround('fern'), stool: onGround('stool'), bucket: onGround('bucket'), canes: onGround('canes'), trunks: onGround('trunks'), carpet: onGround('carpet'),
+    anvil: function (p) { return thing('anvil', p.x + 6, 494, 156, 109); },
+    alembic: function (p) { return thing('still', p.x, 494, 114, 118); },
+    jars: function (p) { return thing('jars', p.x, 494, 118, 75); },
+    crystal: function (p, t) { return thing('ball', p.x, 494, 66, 93) + '<circle cx="' + p.x + '" cy="436" r="60" fill="url(#cm-acc)" opacity=".5"/>'; },
+    orrery: function (p) { return thing('orrery', p.x, p.y + 2, 150, 147); },
+    ladder: function () { return '<image href="' + art('o_ladder') + '" x="438" y="96" width="150" height="372" preserveAspectRatio="none" filter="url(#px-good)"/>'; },
+    herbs: function () { return thing('bunches', 580, 186, 160, 145, true) + thing('bunches', 1130, 178, 150, 136, true); },
+    'floating-books': function () { return '<g transform="rotate(-9 640 330)">' + thing('tome', 640, 352, 74, 48, true) + '</g><g transform="rotate(11 712 262)">' + thing('tome', 712, 280, 56, 36, true) + '</g><circle cx="674" cy="310" r="80" fill="url(#cm-acc)" opacity=".28"/>'; }
+  };
+  function wallOf(t) {
+    if (!arts || !WALL_ART[t.th.wall]) return WALLS[t.th.wall](t);
+    return '<g filter="url(#px-walla)">' + run('w_' + t.th.wall, -30, 1130, 502) + '</g>';
+  }
+
   /* ---- Skeleton: the back wall's shape. Each returns the baked art of the
      back of the room and nothing else; the opening, display and props go on
      top of it. ---- */
@@ -870,11 +970,12 @@
   }
   var SHAPES = {
     square: function (t) {
-      return WALLS[t.th.wall](t) + '<rect x="-300" y="-150" width="1800" height="184" fill="#000" filter="url(#cm-beam)"/><rect x="-300" y="34" width="1800" height="10" fill="#000" opacity=".4" filter="url(#src-blur3)"/>' +
+      if (arts) return wallOf(t) + '<rect x="' + (arts.x0 - 4) + '" y="30" width="' + (arts.w + 8) + '" height="26" fill="#000" opacity=".6" filter="url(#src-blur8)"/><rect x="' + arts.x0 + '" y="0" width="' + arts.w + '" height="4" fill="#0a0604"/><g filter="url(#px-wood)">' + run('p_beam', 0, 700, 40) + '</g>';
+      return wallOf(t) + '<rect x="-300" y="-150" width="1800" height="184" fill="#000" filter="url(#cm-beam)"/><rect x="-300" y="34" width="1800" height="10" fill="#000" opacity=".4" filter="url(#src-blur3)"/>' +
         cmPost(-6, 34, 34, 474) + cmPost(1172, 34, 34, 474);
     },
     round: function (t) {
-      var s = WALLS[t.th.wall](t), i, x;
+      var s = wallOf(t), i, x;
       // A curved wall: the staves bunch toward the edges, the edges fall into shadow, and the vault's ribs fan out above.
       s += '<defs>' + lin('cm-cyl', 0, [[0, '#000', .72], [.1, '#000', .4], [.3, '#000', .08], [.5, '#000', 0], [.7, '#000', .08], [.9, '#000', .4], [1, '#000', .72]]) + lin('cm-cove', 1, [[0, '#000', .78], [1, '#000', 0]]) + '</defs>';
       for (i = -6; i <= 6; i++) { x = 600 + 720 * Math.sin(i * 12.5 * Math.PI / 180); s += '<path d="M' + f1(x) + ',30 V470" stroke="#000" stroke-opacity=".3" stroke-width="2"/><path d="M' + f1(x + 3) + ',30 V470" stroke="#fff" stroke-opacity=".06" stroke-width="1.4"/>'; }
@@ -886,7 +987,7 @@
       return s;
     },
     alcove: function (t) {
-      var N = 'M497,470 V190 A144,124 0 0 1 785,190 V470 Z', s = WALLS[t.th.wall](t);
+      var N = 'M497,470 V190 A144,124 0 0 1 785,190 V470 Z', s = wallOf(t);
       s += '<rect x="-300" y="-150" width="1800" height="150" fill="#000" filter="url(#cm-beam)"/><rect x="-300" y="0" width="1800" height="10" fill="#000" opacity=".4" filter="url(#src-blur3)"/>';
       s += '<defs>' + lin('cm-nichel', 0, [[0, '#000', .7], [.18, '#000', .22], [.5, '#000', .05], [.82, '#000', .22], [1, '#000', .7]]) + '</defs><path d="' + N + '" fill="#000" opacity=".5"/><path d="' + N + '" fill="url(#cm-nichel)"/>';
       s += '<path d="M497,452 V190 A144,124 0 0 1 785,190 V452" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="22" transform="translate(-5,3)" filter="url(#src-blur5)"/>';
@@ -896,6 +997,8 @@
       return s;
     },
     'open-air': function (t) {
+      // Each bay is a stall of its own, open to the market behind; the keeper's has a hanging cloth for its back.
+      if (arts) return cmLane(t) + (arts.kind === 'keeper' ? artPiece('curtain', arts.x0 + 14, 62, arts.w - 28, 408, 'tint') : '') + (arts.kind === 'door' ? '' : '<rect x="' + arts.x0 + '" y="0" width="' + arts.w + '" height="60" fill="#000" opacity=".5" filter="url(#src-blur14)"/>' + artPiece('awning', arts.x0 - 6, -34, arts.w + 12, 146, 'tint'));
       var s = cmLane(t), n = 18, fw = 1088 / n, tw = 800 / n, i, y0 = -110, y1 = 46;
       for (i = 0; i < n; i++) { var t0 = 200 + i * tw, f0 = 56 + i * fw; s += '<path d="M' + f1(t0) + ',' + y0 + ' L' + f1(t0 + tw) + ',' + y0 + ' L' + f1(f0 + fw) + ',' + y1 + ' L' + f1(f0) + ',' + y1 + ' Z" fill="' + (i % 2 ? mix(t.th.accent, '#000', .2) : t.th.cloth) + '"/>'; }
       s += '<defs>' + lin('cm-awshade', 1, [[0, '#000', .5], [.6, '#000', .1], [1, '#000', .3]]) + '</defs><path d="M200,' + y0 + ' H1000 L1144,' + y1 + ' H56 Z" fill="url(#cm-awshade)"/>';
@@ -916,13 +1019,15 @@
   }
   function cmWet(t) { return t.time === 'rain' || t.props.indexOf('rain') >= 0; }
   function cmRainIn(t, x, y, w, h, seed) {
-    if (!cmWet(t)) return '';
+    if (!cmWet(t) || skyFill) return '';
     return '<g class="src-nohit"><g class="cm-rain"><path d="' + cmRainPath(x, y, w, h, seed, 46, 16) + '" stroke="#cfe2ff" stroke-opacity=".55" stroke-width="1.2" fill="none"/></g><g class="cm-rain slow"><path d="' + cmRainPath(x, y, w, h, seed + 4, 24, 11) + '" stroke="#cfe2ff" stroke-opacity=".3" stroke-width="1" fill="none"/></g></g>';
   }
   function cmFrame(t, d, sw) { return '<path d="' + d + '" fill="none" stroke="' + mix(t.th.wood, '#000', .45) + '" stroke-width="' + sw + '"/><path d="' + d + '" fill="none" stroke="' + mix(t.th.wood, '#ffffff', .12) + '" stroke-width="1.4" stroke-opacity=".5"/>'; }
   var OPENINGS = {
     none: function (t) { return ''; },
     'window-right': function (t) {
+      if (arts) return '<g data-k="window"><rect x="764" y="58" width="300" height="276" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + cmSky(t, 'cm-osky', 812, 84, 198, 182) + cmSkyline(812, 178, 198, 88, t.time === 'night' || t.time === 'rain' ? '#090d1a' : t.time === 'dusk' ? '#2a1e30' : '#6a7684', 9) +
+        '<path d="M812,84 h84 L812,198 Z M930,84 h40 L850,266 h-38 Z" fill="#fff" opacity=".05"/>' + artPiece('window', 762, 44, 300, 277) + '</g><path d="M812,266 L760,452 L900,452 L1010,266 Z" fill="url(#cm-shaft)" opacity=".5" pointer-events="none"/>';
       var s = '<g data-k="window"><rect x="782" y="64" width="260" height="246" rx="6" fill="#000" opacity=".45" filter="url(#src-blur8)"/><rect x="792" y="72" width="240" height="224" rx="3" fill="' + mix(t.th.wood, '#000', .5) + '"/>';
       s += '<g clip-path="url(#cm-oclip)">' + cmSky(t, 'cm-osky', 806, 86, 212, 196) + cmSkyline(806, 190, 212, 92, t.time === 'night' || t.time === 'rain' ? '#090d1a' : t.time === 'dusk' ? '#2a1e30' : '#6a7684', 9) + '<rect x="806" y="210" width="212" height="72" fill="url(#src-fog)"/>' + cmRainIn(t, 806, 86, 212, 196, 3) + '<path d="M806,86 L890,86 L806,200 Z" fill="#fff" opacity=".05"/></g>';
       s += '<rect x="909" y="86" width="7" height="196" fill="' + mix(t.th.wood, '#000', .6) + '"/><rect x="806" y="176" width="212" height="6" fill="' + mix(t.th.wood, '#000', .6) + '"/><rect x="914" y="86" width="2" height="196" fill="' + mix(t.th.wood, '#ffffff', .3) + '" opacity=".3"/>';
@@ -960,20 +1065,28 @@
   function cmGrid() { var a = [], i; for (i = 0; i < 12; i++) a.push([CM_COLS[i % 4], CM_ROWS[Math.floor(i / 4)], 1.2, 0]); return a; }
   // The frame every wall unit shares: back board, top beam, two uprights and a drop shadow under each shelf.
   function cmUnitFrame(t, board) {
+    if (arts) return '<rect x="16" y="66" width="492" height="380" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece('shelf', 25, 58, 472, 372, 'tint') +
+      '<defs>' + lin('cm-deep', 1, [[0, '#0a0502', .72], [.45, '#0a0502', .3], [1, '#0a0502', .12]]) + '</defs>' + [78].concat(CM_ROWS.slice(0, 2).map(function (y) { return y + 14; })).map(function (y, i) { return '<rect x="42" y="' + y + '" width="438" height="' + (CM_ROWS[i] - y) + '" fill="url(#cm-deep)"/>'; }).join('');
     return '<rect x="34" y="80" width="454" height="370" fill="#000" filter="url(#cm-board)"/><rect x="34" y="80" width="454" height="370" fill="#0a0604" opacity="' + (board || .45) + '"/>' +
       '<rect x="28" y="70" width="466" height="16" fill="#000" filter="url(#cm-beam)"/><rect x="24" y="70" width="16" height="386" fill="#000" filter="url(#cm-post)"/><rect x="482" y="70" width="16" height="386" fill="#000" filter="url(#cm-post)"/>';
   }
   function cmShelfBoard(t, y, x0, x1) {
+    /* A deep plank: its top, which the goods stand on, catches the light, its
+       front edge is thick, and it throws a shadow on the back board below. */
+    if (arts) return '<rect x="' + (x0 + 2) + '" y="' + (y + 16) + '" width="' + (x1 - x0 - 4) + '" height="38" fill="#000" opacity=".62" filter="url(#src-blur8)"/><rect x="' + (x0 + 2) + '" y="' + (y + 14) + '" width="' + (x1 - x0 - 4) + '" height="12" fill="#000" opacity=".7" filter="url(#src-blur3)"/>' +
+      '<g transform="translate(0 ' + (y - 13) + ')"><path d="M' + (x0 + 8) + ',0 H' + (x1 - 8) + ' L' + (x1 + 3) + ',15 H' + (x0 - 3) + ' Z" fill="' + mix(t.th.wood, '#ffe2b4', .38) + '"/><path d="M' + (x0 + 8) + ',0 H' + (x1 - 8) + ' L' + (x1 - 5) + ',5 H' + (x0 + 5) + ' Z" fill="#000" opacity=".34"/></g>' +
+      artPiece('board', x0 - 4, y + 1, x1 - x0 + 8, 25, 'tint') + '<rect x="' + (x0 - 3) + '" y="' + (y + 1.5) + '" width="' + (x1 - x0 + 6) + '" height="2.4" rx="1" fill="#fff0cf" opacity=".5"/><rect x="' + (x0 - 3) + '" y="' + (y + 22) + '" width="' + (x1 - x0 + 6) + '" height="4" fill="#000" opacity=".45"/>';
     return '<rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="12" fill="#000" filter="url(#cm-beam)"/><rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="2" fill="' + t.lc + '" opacity=".35"/><rect x="' + x0 + '" y="' + (y + 12) + '" width="' + (x1 - x0) + '" height="14" fill="#000" opacity=".45" filter="url(#src-blur3)"/>';
   }
   var DISPLAYS = {
     shelves: function (t) {
       var s = cmUnitFrame(t, .45), i;
-      for (i = 34; i < 488; i += 56) s += '<rect x="' + i + '" y="80" width="1.6" height="370" fill="#050302" opacity=".7"/>';
+      if (!arts) for (i = 34; i < 488; i += 56) s += '<rect x="' + i + '" y="80" width="1.6" height="370" fill="#050302" opacity=".7"/>';
       CM_ROWS.forEach(function (y) { s += cmShelfBoard(t, y, 40, 482); });
       return { art: '<g filter="url(#cm-unitlit)">' + s + '</g>', slots: cmGrid(), zone: [34, 96, 454, 320], wallsh: true, decor: true, label: 'The shelves' };
     },
     pegboard: function (t) {
+      if (arts) return { art: '<g filter="url(#cm-unitlit)">' + artPiece('rack', 25, 62, 472, 368, 'tint') + CM_ROWS.map(function (y) { return cmShelfBoard(t, y, 40, 482); }).join('') + '</g>', slots: cmGrid(), zone: [34, 96, 454, 320], wallsh: true, decor: true, label: 'The pegboard' };
       var s = '', i, x, y, bd = mix(t.th.wood, '#ffffff', .3);
       s += '<rect x="34" y="80" width="454" height="372" rx="4" fill="' + bd + '"/><rect x="34" y="80" width="454" height="372" rx="4" fill="#000" filter="url(#cm-board)" opacity=".7"/>';
       for (y = 96; y < 450; y += 20) for (x = 48; x < 484; x += 20) s += '<circle cx="' + x + '" cy="' + y + '" r="2.2" fill="#0a0604" opacity=".75"/>';
@@ -989,6 +1102,7 @@
       var s = cmUnitFrame(t, .55), i, r = rng(17);
       CM_ROWS.forEach(function (y, j) {
         s += cmShelfBoard(t, y, 40, 482);
+        if (arts) { if (j < 2) for (i = 0; i < 3; i++) s += artPiece('drawers', 42 + i * 146, y + 15, 146, 22, 'tint'); return; }
         for (i = 0; i < 8; i++) {
           var x = 44 + i * 55;
           s += '<rect x="' + x + '" y="' + (y + 15) + '" width="51" height="20" rx="2" fill="' + mix(t.th.wood, '#000', .1 + r() * .14) + '" stroke="#0a0604" stroke-opacity=".7"/><rect x="' + (x + 1) + '" y="' + (y + 16) + '" width="49" height="2" fill="' + t.lc + '" opacity=".22"/>' +
@@ -999,7 +1113,10 @@
     },
     pigeonholes: function (t) {
       var s = cmUnitFrame(t, .3), i, r = rng(23);
-      CM_ROWS.forEach(function (y, j) {
+      if (arts) {
+        for (i = 1; i < 4; i++) s += '<rect x="' + (41 + i * 110) + '" y="84" width="14" height="320" fill="#000" opacity=".5" filter="url(#src-blur3)"/>' + artPiece('upright', 29 + i * 110, 84, 15, 322, 'tint');
+        CM_ROWS.forEach(function (y) { s += cmShelfBoard(t, y, 40, 482); });
+      } else CM_ROWS.forEach(function (y, j) {
         for (i = 0; i < 4; i++) {
           var x = CM_COLS[i];
           s += '<rect x="' + (x - 50) + '" y="' + (y - 98) + '" width="100" height="98" rx="9" fill="#05030a" opacity=".72"/><rect x="' + (x - 50) + '" y="' + (y - 98) + '" width="100" height="98" rx="9" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="3"/>' +
@@ -1008,7 +1125,7 @@
         s += '<rect x="36" y="' + y + '" width="450" height="12" fill="#000" filter="url(#cm-beam)"/><rect x="36" y="' + y + '" width="450" height="2" fill="' + t.lc + '" opacity=".35"/><rect x="36" y="' + (y + 12) + '" width="450" height="12" fill="#000" opacity=".5" filter="url(#src-blur3)"/>';
         for (i = 0; i < 4; i++) s += '<circle cx="' + CM_COLS[i] + '" cy="' + (y + 6) + '" r="3.2" fill="url(#cm-trim)"/>';
       });
-      for (i = 0; i < 5; i++) s += '<rect x="' + (36 + i * 110 - 5) + '" y="82" width="10" height="368" fill="#000" filter="url(#cm-post)"/>';
+      if (!arts) for (i = 0; i < 5; i++) s += '<rect x="' + (36 + i * 110 - 5) + '" y="82" width="10" height="368" fill="#000" filter="url(#cm-post)"/>';
       return { art: '<g filter="url(#cm-unitlit)">' + s + '</g>', slots: cmGrid(), zone: [34, 96, 454, 320], wallsh: false, decor: true, label: 'The pigeonholes' };
     },
     /* Glass domes standing on the counter: no wall unit, the goods are on
@@ -1043,6 +1160,7 @@
   }
   var COUNTERS = {
     straight: function (t) {
+      if (arts) return paintedCounter('counter', 'wood');
       var s = cmTop(t, 'M-300,452 H1500 V512 H-300 Z'), x;
       s += '<clipPath id="cm-topclip"><rect x="-300" y="452" width="1800" height="60"/></clipPath><path d="M-300,506 H1500 V516 H-300 Z" fill="#000" filter="url(#cm-beam)"/><rect x="-300" y="506" width="1800" height="2.4" fill="' + t.lc + '" opacity=".45"/><rect x="-300" y="516" width="1800" height="384" fill="#000" filter="url(#cm-front)"/>';
       for (x = -368; x < 1500; x += 196) s += '<rect x="' + x + '" y="540" width="168" height="140" rx="3" fill="#000" opacity=".28"/><rect x="' + (x + 10) + '" y="550" width="148" height="120" rx="2" fill="#000" filter="url(#cm-front)"/>' +
@@ -1052,6 +1170,7 @@
     /* A bow-fronted counter: the front edge swells toward you and the apron
        is a row of arched panels that follow it. */
     curved: function (t) {
+      if (arts) return paintedCounter('ccurved', 'wood');
       function yc(x) { var u = (x + 300) / 1800; return 500 + 80 * u * (1 - u); }
       var top = 'M-300,452 H1500 V500 Q600,540 -300,500 Z', s = cmTop(t, top), x, y;
       s += '<clipPath id="cm-topclip"><path d="' + top + '"/></clipPath><path d="M-300,497 Q600,537 1500,497" fill="none" stroke="' + t.lc + '" stroke-opacity=".5" stroke-width="2.4"/>';
@@ -1062,6 +1181,7 @@
     /* A market stall's table: a lacquered top with an inlaid line and brass
        studs, and a hanging skirt with a scalloped valence over a lattice. */
     'stall-table': function (t) {
+      if (arts) return paintedCounter('cstall', 'tint');
       var s = cmTop(t, 'M-300,452 H1500 V508 H-300 Z'), x, y, i;
       s += '<clipPath id="cm-topclip"><rect x="-300" y="452" width="1800" height="56"/></clipPath><rect x="-300" y="460" width="1800" height="1" fill="#fff" opacity=".12"/>';
       for (x = -280; x < 1500; x += 120) s += '<circle cx="' + x + '" cy="500" r="3" fill="url(#cm-trimv)"/>';
@@ -1092,6 +1212,7 @@
       (lit ? '<path class="src-flame" d="M' + x + ',' + (y - h - 15) + ' c-4.5,7 -4.5,11 0,14 c4.5,-3 4.5,-7 0,-14 Z" fill="url(#src-flame)"/>' : '');
   }
   function cmLantern(t, x, y, r, j) {
+    if (arts) return '<image href="' + art('l_lantern') + '" x="' + f1(x - r * .95) + '" y="' + f1(y - r * 1.4) + '" width="' + f1(r * 1.9) + '" height="' + f1(r * 6) + '"/><circle cx="' + x + '" cy="' + f1(y + r * 3.2) + '" r="' + f1(r * 1.6) + '" fill="url(#cm-bloom)" opacity=".7"/>';
     var c = mix(t.th.accent, '#ff5a2a', .5), h = r * 1.3;
     return '<g class="cm-sway" style="transform-origin:' + x + 'px ' + y + 'px;animation-delay:' + (j * -.9).toFixed(1) + 's"><path d="M' + x + ',' + (y - 16) + ' V' + y + '" stroke="#1a100a" stroke-width="1.2"/>' +
       '<rect x="' + f1(x - r * .45) + '" y="' + y + '" width="' + f1(r * .9) + '" height="4" rx="1.5" fill="#1a100a"/>' +
@@ -1111,6 +1232,7 @@
     lamp: function (t) {
       var x = t.lp.x;
       if (t.pend) return { back: '<g data-k="lamp"><path d="M' + x + ',34 V150" stroke="#2a1a10" stroke-width="2"/><path d="M' + (x - 34) + ',196 Q' + x + ',130 ' + (x + 34) + ',196 Z" fill="url(#cm-trim)"/><rect x="' + (x - 36) + '" y="194" width="72" height="6" rx="2" fill="url(#cm-trimv)"/><path class="src-flame" d="M' + x + ',198 c-7,9 -8,17 0,23 c8,-6 7,-14 0,-23 Z" fill="url(#src-flame)"/><circle cx="' + x + '" cy="214" r="86" fill="url(#cm-bloom)" data-flick=".8"/></g>', front: '' };
+      if (arts) return { back: '', front: flame('lamp', x - 36, 344, 62, 140, x, 412) };
       return { back: '', front: lampArt(x, 478).replace(/url\(#src-brass\)/g, 'url(#cm-trim)').replace(/url\(#src-brassv\)/g, 'url(#cm-trimv)').replace(/url\(#src-bloom\)/g, 'url(#cm-bloom)') };
     },
     candles: function (t) {
@@ -1120,12 +1242,15 @@
         [-50, -26, 0, 26, 50].forEach(function (d, j) { s += cmCandle(x + d, 180 - (Math.abs(d) < 30 ? 0 : 0), 24, true); });
         return { back: s + '<circle cx="' + x + '" cy="160" r="100" fill="url(#cm-bloom)" data-flick=".8"/></g>', front: '' };
       }
+      if (arts) return { back: '', front: flame('candles', x - 45, 384, 96, 100, x, 398) };
       s = '<g data-k="lamp"><ellipse cx="' + x + '" cy="480" rx="52" ry="8" fill="url(#src-ao)"/><path d="M' + (x - 22) + ',478 h44 l-6,-8 h-32 Z" fill="url(#cm-trim)"/><rect x="' + (x - 3) + '" y="430" width="6" height="40" fill="url(#cm-trim)"/>' +
         '<path d="M' + (x - 44) + ',428 Q' + (x - 44) + ',444 ' + x + ',444 Q' + (x + 44) + ',444 ' + (x + 44) + ',428" stroke="url(#cm-trim)" stroke-width="4" fill="none"/>' +
         cmCandle(x - 44, 428, 40, true) + cmCandle(x, 440, 46, true) + cmCandle(x + 44, 428, 34, true) + '<circle cx="' + x + '" cy="402" r="84" fill="url(#cm-bloom)" data-flick=".8"/></g>';
       return { back: '', front: s };
     },
     forge: function (t) {
+      if (arts) return { bake: '<rect x="630" y="60" width="350" height="410" fill="#000" opacity=".55" filter="url(#src-blur14)"/><image href="' + art('p_forge') + '" x="620" y="-22" width="360" height="541" filter="url(#px-stone)"/>',
+        back: '<ellipse cx="800" cy="392" rx="66" ry="40" fill="url(#cm-bloom)" opacity=".35"/><ellipse cx="800" cy="390" rx="230" ry="190" fill="url(#cm-glow)" opacity=".36"/>', front: '' };
       var hood = 'M500,452 V330 L548,220 L592,34 H690 L734,220 L782,330 V452 Z', mouth = 'M530,440 V300 Q530,214 641,214 Q752,214 752,300 V440 Z', s = '<path d="' + hood + '" fill="#5e5650" filter="url(#cm-wall)"/><clipPath id="cm-hoodclip"><path d="' + hood + '"/></clipPath><g clip-path="url(#cm-hoodclip)">', r = rng(77), x, y, row;
       for (row = 0; row < 14; row++) { y = 40 + row * 30; s += '<path d="M440,' + y + ' H850" stroke="#0a0806" stroke-opacity=".5" stroke-width="1.6"/>'; for (x = 440 + (row % 2) * 34; x < 850; x += 68) s += '<path d="M' + (x + r() * 10).toFixed(0) + ',' + y + ' v30" stroke="#0a0806" stroke-opacity=".5" stroke-width="1.6"/>'; }
       s += '</g><path d="M500,330 H782 V344 H500 Z" fill="url(#src-iron)"/><path d="M548,220 H734 L738,232 H544 Z" fill="url(#src-iron)"/><path d="' + mouth + '" fill="#1a0804"/><path d="M530,300 Q530,214 641,214 Q752,214 752,300" fill="none" stroke="#0c0907" stroke-width="12"/>' +
@@ -1148,6 +1273,9 @@
      'over' a layer over the whole room. ---- */
   var PROP_AT = { anvil: { at: 'cL', w: 170 }, alembic: { at: 'cL', w: 130 }, jars: { at: 'cL', w: 100 }, crystal: { at: 'cL', w: 60 }, herbs: { at: 'ceil' }, 'floating-books': { at: 'air' }, orrery: { at: 'tallR' },
     ladder: { at: 'ladder' }, banner: { at: 'wallR' }, sconce: { at: 'wallR' }, sparks: { at: 'over' }, lanterns: { at: 'ceil' }, rain: { at: 'over' }, 'steam-cart': { at: 'lane' }, motes: { at: 'over' } };
+  // What stands on the floor of a bay, by its size there; the counter room has no floor to stand them on.
+  var GROUND = { barrel: [111, 150], sack: [95, 120], fern: [130, 140], stool: [101, 120], bucket: [80, 100], canes: [74, 125], trunks: [159, 130], carpet: [92, 200] };
+  Object.keys(GROUND).forEach(function (p) { PROP_AT[p] = { at: 'ground' }; });
   function cmGlassJar(x, y, kind, col) {
     var w = [22, 14, 28][kind], h = [34, 44, 24][kind], s = '<ellipse cx="' + f1(x) + '" cy="' + f1(y - h / 2) + '" rx="' + f1(w * 1.3) + '" ry="' + f1(h * .8) + '" fill="' + col + '" opacity=".34" filter="url(#src-blur8)"/><ellipse cx="' + f1(x + 3) + '" cy="' + f1(y) + '" rx="' + f1(w / 2 + 2) + '" ry="2" fill="#000" opacity=".4"/>';
     s += '<rect x="' + f1(x - w / 2) + '" y="' + f1(y - h) + '" width="' + w + '" height="' + h + '" rx="6" fill="' + mix(col, '#000', .5) + '"/><rect x="' + f1(x - w / 2 + 1.5) + '" y="' + f1(y - h * .7) + '" width="' + f1(w - 3) + '" height="' + f1(h * .7 - 1.5) + '" rx="5" fill="' + col + '" opacity=".85"/>' +
@@ -1347,6 +1475,7 @@
       if (!D.decor && !D.outline) return '';
       for (var i = n; i < 12; i++) {
         var p = spot(i), x = p[0] + (r() - .5) * 20, y = p[1], k = r();
+        if (arts && !D.outline) { s += artFill(p, k); continue; }
         if (D.outline) {
           s += '<g stroke="#e8dcc0" stroke-opacity=".38" stroke-width="2.2" fill="none" stroke-dasharray="5 4"><path d="M' + f1(x - 22) + ',' + (y - 70) + ' h30 v14 h-12 v50 h-8 v-50 h-10 Z"/></g>';
           continue;
@@ -1405,17 +1534,20 @@
     }
     function cloth() {
       var c = CLOTH, d = 'M' + (c.x - 96) + ',' + (c.y - 16) + ' L' + (c.x + 96) + ',' + (c.y - 16) + ' L' + (c.x + 112) + ',' + (c.y + 24) + ' L' + (c.x - 112) + ',' + (c.y + 24) + ' Z';
+      if (arts) return '<g data-k="cloth"><ellipse cx="' + c.x + '" cy="' + (c.y + 18) + '" rx="118" ry="10" fill="#000" opacity=".5" filter="url(#src-blur3)"/>' + mat(c.x, c.y - 20, 232, 47) + '</g>';
       return '<g data-k="cloth"><path d="' + d + '" fill="url(#cm-clothmat)"/><path d="' + d + '" fill="#fff" opacity=".06" filter="url(#src-velvet)"/><path d="M' + (c.x - 110) + ',' + (c.y + 22) + ' L' + (c.x + 110) + ',' + (c.y + 22) + '" stroke="' + t.th.trim + '" stroke-opacity=".55" stroke-width="1.4"/>' +
         '<path d="M' + (c.x - 92) + ',' + (c.y - 10) + ' L' + (c.x + 92) + ',' + (c.y - 10) + ' L' + (c.x + 104) + ',' + (c.y + 18) + ' L' + (c.x - 104) + ',' + (c.y + 18) + ' Z" fill="none" stroke="' + t.th.accent + '" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="5 4"/></g>';
     }
     function bell() {
       var x = SP.bell[0], y = SP.bell[1];
+      if (arts) return '<g data-k="bell">' + thing('bell', x, y + 3, 50, 47) + '</g>';
       return '<g data-k="bell"><ellipse cx="' + x + '" cy="' + (y + 1) + '" rx="26" ry="5" fill="url(#src-ao)"/><g class="srcb-bell"><path d="M' + (x - 22) + ',' + y + ' C' + (x - 22) + ',' + (y - 16) + ' ' + (x - 14) + ',' + (y - 30) + ' ' + x + ',' + (y - 30) + ' C' + (x + 14) + ',' + (y - 30) + ' ' + (x + 22) + ',' + (y - 16) + ' ' + (x + 22) + ',' + y + ' Z" fill="url(#cm-trim)"/>' +
         '<rect x="' + (x - 24) + '" y="' + (y - 3) + '" width="48" height="5" rx="2" fill="url(#cm-trimv)"/><circle cx="' + x + '" cy="' + (y - 33) + '" r="4" fill="url(#cm-trim)"/></g></g>';
     }
     function scales() {
       if (!SP.scales) return '';
       var x = SP.scales[0], y = SP.scales[1], k = t.mir ? -1 : 1;
+      if (arts) return '<g data-k="scales">' + thing('scales', x, y + 4, 134, 132) + '</g>';
       return '<g data-k="scales"><ellipse cx="' + x + '" cy="' + (y + 2) + '" rx="46" ry="7" fill="url(#src-ao)"/><rect x="' + (x - 30) + '" y="' + (y - 8) + '" width="60" height="9" rx="2" fill="' + mix(t.th.wood, '#000', .35) + '"/>' +
         '<rect x="' + (x - 3) + '" y="' + (y - 96) + '" width="6" height="90" fill="url(#cm-trim)"/><g class="srcb-beam' + (sold ? ' tip' : '') + '" style="transform-origin:' + x + 'px ' + (y - 98) + 'px"><rect x="' + (x - 62) + '" y="' + (y - 98) + '" width="124" height="4" rx="2" fill="url(#cm-trimv)"/>' +
         '<g class="srcb-panL"><path d="M' + (x - 58) + ',' + (y - 94) + ' L' + (x - 74) + ',' + (y - 46) + ' M' + (x - 58) + ',' + (y - 94) + ' L' + (x - 42) + ',' + (y - 46) + '" stroke="#a88a4a" stroke-width="1"/><path d="M' + (x - 80) + ',' + (y - 46) + ' q22,12 44,0 Z" fill="url(#cm-trim)"/></g>' +
@@ -1434,6 +1566,7 @@
     function caseShut() {
       if (!R.place.case.length) return '';
       var x = SP.cs[0], y = SP.cs[1], cb = mix(t.th.wood, '#000', .2);
+      if (arts) return '<g data-k="case">' + thing('casket', x, y + 6, 92, 92) + '</g>';
       return '<g data-k="case"><ellipse cx="' + x + '" cy="' + (y + 3) + '" rx="50" ry="7" fill="url(#src-ao)"/>' +
         '<path d="M' + (x - 44) + ',' + y + ' V' + (y - 30) + ' H' + (x + 44) + ' V' + y + ' Z" fill="' + cb + '"/><path d="M' + (x - 46) + ',' + (y - 30) + ' Q' + x + ',' + (y - 46) + ' ' + (x + 46) + ',' + (y - 30) + ' Z" fill="' + mix(t.th.wood, '#ffffff', .08) + '"/>' +
         '<path d="M' + (x - 46) + ',' + (y - 30) + ' H' + (x + 46) + '" stroke="#2a140a" stroke-width="2"/><path d="M' + (x - 44) + ',' + (y - 29) + ' Q' + x + ',' + (y - 44) + ' ' + (x + 44) + ',' + (y - 29) + '" stroke="' + t.lc + '" stroke-opacity=".35" stroke-width="1.4" fill="none"/>' +
@@ -1528,9 +1661,8 @@
     function hint() {
       if (R.model.dress) { R.say('<span>Press any part of the room to dress it: the wall, the window, the shelves, the counter, the light or a prop.</span>'); return; }
       if (held && held.phase === 'rest') {
-        var it = R.item(held.id), can = R.canAdd(held.id);
-        R.say('<span>The keeper sets the ' + esc(it ? it.n : 'good') + ' on the cloth.' + (can ? ' Drag it onto your pile, or:' : ' ' + esc(R.why(held.id))) + '</span><span class="src-acts">' +
-          (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') + R.rollActs(held.id) + '<button type="button" class="src-btn" data-act="back">Put it back</button></span>');
+        var it = R.item(held.id);
+        R.hold(held.id, 'The keeper sets the ' + (it ? it.n : 'good') + ' on the cloth.', 'Drag it onto your pile, or:', 'Put it back');
       } else R.say(R.model.its.length ? '<span>Press a good ' + (CM_WHERE[t.sk.display] || 'on the shelves') + ' and the keeper brings it to the counter.' + (R.place.case.length ? ' Finer goods are in the case.' : '') + '</span>' : '<span>Nothing for sale right now.</span>');
     }
     function menu(k) {
@@ -1552,7 +1684,7 @@
       var i = indexOfWare(id); if (i < 0) return;
       var p = spot(i);
       held = { id: id, phase: 'fly', t: 0, dur: R.calm ? .01 : .85, from: [p[0], p[1], p[2]], to: [CLOTH.x, CLOTH.y + 8, 2.3], x: p[0], y: p[1], s: p[2] };
-      R.hideCard(); rewares(); look();
+      R.hideCard(); rewares(); look(); R.look(CLOTH.x, CLOTH.y - 60);
     }
     function fly(to, phase, dur) { held.from = [held.x, held.y, held.s]; held.to = to; held.phase = phase; held.t = 0; held.dur = dur; }
     function slot() { var n = 0; R.model.its.forEach(function (it) { n += R.inBasket(it.id); }); return PILE[Math.min(PILE.length - 1, n)]; }
@@ -1640,6 +1772,7 @@
       clearTimeout(parcelT); parcelT = setTimeout(function () { parcel = 0; if (R.svg.isConnected) repile(); }, 4200);
       nod();
     }
+    if (R.pieces) return { t: t, D: D, P: P, LG: LG, SL: SL, defs: defs, decor: decor, wares: wares, keeper: keeper, cloth: cloth, bell: bell, scales: scales, caseShut: caseShut, picWall: picWall };
     return { id: 'counter', label: R.model.name + ', seen from the counter, ' + t.n.name, defs: defs, svg: svg, info: info, menu: menu, click: click, frame: frame, afterDraw: afterDraw, act: act, escape: escape, sync: sync, bought: bought, hint: hint,
       destroy: function () { clearTimeout(parcelT); } };
   }
@@ -1691,6 +1824,10 @@
       return '<g filter="url(#srcf-woodlit)">' + s + '</g>';
     }
     function door() {
+      if (arts) {
+        var q = cmCtx(R.model.counter || starterFor(R.model.roomType));
+        return '<g data-k="door"><rect x="40" y="112" width="236" height="370" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + cmSky(q, 'srcf-sky', 120, 178, 76, 80) + cmSkyline(120, 220, 76, 38, q.time === 'night' || q.time === 'rain' ? '#090d1a' : q.time === 'dusk' ? '#2a1e30' : '#6a7684', 3) + artPiece('door', 38, 106, 236, 375) + '</g>';
+      }
       var s = '<g data-k="door"><rect x="54" y="96" width="212" height="384" fill="#000" opacity=".5" filter="url(#src-blur8)"/><rect x="58" y="98" width="204" height="378" fill="url(#src-frame)"/>';
       s += '<rect x="72" y="112" width="176" height="364" fill="#6a4426"/><rect x="72" y="112" width="176" height="364" fill="#000" opacity=".35" filter="url(#src-cloth)"/>';
       for (var i = 1; i < 5; i++) s += '<path d="M' + (72 + i * 35) + ',300 V476" stroke="#120a04" stroke-opacity=".7" stroke-width="2"/>';
@@ -1705,6 +1842,7 @@
       return s + '</g>';
     }
     function cabinet() {
+      if (arts) return '<rect x="322" y="62" width="246" height="418" fill="#000" opacity=".5" filter="url(#src-blur14)" transform="translate(-14,6)"/>' + artPiece('cabinet', 319, 44, 252, 438);
       var s = '<rect x="322" y="62" width="246" height="418" fill="#000" opacity=".5" filter="url(#src-blur14)" transform="translate(-26,6)"/>';
       s += '<rect x="330" y="62" width="230" height="412" rx="3" fill="#000" filter="url(#srcf-oak)"/><path d="M322,62 h246 v-14 l-8,-10 h-230 l-8,10 Z" fill="#000" filter="url(#srcf-oak)"/>';
       s += '<rect x="344" y="78" width="202" height="368" fill="#1a120c"/><rect x="344" y="78" width="202" height="368" fill="#3a2a1a" opacity=".5" filter="url(#src-cloth)"/>';
@@ -1712,6 +1850,7 @@
       return '<g filter="url(#srcf-oaklit)">' + s + '<rect x="330" y="446" width="230" height="28" fill="#000" filter="url(#srcf-oak)"/></g>';
     }
     function cabGlass() {
+      if (arts) return '<g class="src-nohit"><rect x="348" y="78" width="197" height="372" fill="url(#srcf-glass)" opacity=".7"/><path d="M356,84 H392 L362,446 H352 V84 Z M470,84 h16 L456,446 h-6 Z" fill="#fff" opacity=".05"/></g>';
       return '<g class="src-nohit"><rect x="344" y="78" width="202" height="368" fill="url(#srcf-glass)"/><rect x="442" y="78" width="6" height="368" fill="#2a1a0c"/>' +
         '<path d="M356,90 L392,90 L362,440 L356,440 Z" fill="#fff" opacity=".06"/><path d="M470,90 L486,90 L456,440 L450,440 Z" fill="#fff" opacity=".05"/>' +
         '<rect x="344" y="78" width="202" height="368" fill="none" stroke="#2a1a0c" stroke-width="5"/><circle cx="436" cy="262" r="3" fill="url(#src-brass)"/><circle cx="454" cy="262" r="3" fill="url(#src-brass)"/></g>';
@@ -1721,10 +1860,11 @@
       var s = '', n = R.place.cabinet.length;
       for (var i = n; i < CAB.length; i++) {
         var p = CAB[i];
+        if (arts) { s += artFill([p[0], p[1], 1.1], (i * 5 % 6) / 6); continue; }
         s += i % 2 ? '<rect x="' + (p[0] - 20) + '" y="' + (p[1] - 50) + '" width="40" height="50" rx="6" fill="#4a5a3a" opacity=".85"/><rect x="' + (p[0] - 20) + '" y="' + (p[1] - 50) + '" width="40" height="50" rx="6" fill="url(#src-glassR)"/><rect x="' + (p[0] - 22) + '" y="' + (p[1] - 56) + '" width="44" height="8" rx="2" fill="url(#src-cork)"/>'
           : [['#4c1f1a', 12, 50], ['#1d3a24', 10, 46], ['#1a2644', 14, 54]].map(function (b, j) { return '<rect x="' + (p[0] - 20 + j * 14) + '" y="' + (p[1] - b[2]) + '" width="' + b[1] + '" height="' + b[2] + '" fill="' + b[0] + '"/><rect x="' + (p[0] - 20 + j * 14) + '" y="' + (p[1] - b[2] + 6) + '" width="' + b[1] + '" height="2" fill="#c8a060" opacity=".6"/>'; }).join('');
       }
-      return '<g class="src-nohit" opacity=".9">' + s + '</g>';
+      return '<g class="src-nohit" opacity="' + (arts ? 1 : .9) + '">' + s + '</g>';
     }
     function goodAt(it, x, y, sc, sd) {
       var k = 'ware:' + it.id, left = R.stock(it), here = held && String(held.id) === String(it.id);
@@ -1737,14 +1877,23 @@
     // Barrels of goods sold in bulk, with what is in them heaped on top and their price chalked up.
     function barrels() {
       var s = '', b = R.place.barrel;
-      if (b.length) s += '<g data-k="board"><rect x="640" y="300" width="170" height="104" rx="4" fill="url(#src-frame)"/><rect x="648" y="308" width="154" height="88" fill="url(#srcf-chalk)"/>' +
+      if (b.length && arts) s += '<g data-k="board"><rect x="628" y="172" width="196" height="146" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + thing('board', 727, 344, 204, 180, true) +
+        b.map(function (it, i) { return '<text x="722" y="' + (232 + i * 30) + '" text-anchor="middle" class="srcf-chalk" opacity=".82">' + esc(short(it.n, 16)) + ' · ' + esc(short(it.price, 10)) + '</text>'; }).join('') + '</g>';
+      else if (b.length) s += '<g data-k="board"><rect x="640" y="300" width="170" height="104" rx="4" fill="url(#src-frame)"/><rect x="648" y="308" width="154" height="88" fill="url(#srcf-chalk)"/>' +
         b.map(function (it, i) { return '<text x="725" y="' + (338 + i * 26) + '" text-anchor="middle" class="srcf-chalk">' + esc(short(it.n, 16)) + ' · ' + esc(short(it.price, 10)) + '</text>'; }).join('') +
         '<path d="M690,300 L725,276 L760,300" stroke="#2a2a2a" stroke-width="2" fill="none"/></g>';
       b.forEach(function (it, i) {
         var x = BARREL[i], y = BY, c = safeHex(it.c), left = R.stock(it), full = !it.out && left !== 0;
+        if (arts) {
+          s += '<g data-k="ware:' + it.id + '" class="' + (full ? 'src-ware' : 'src-out') + '"><ellipse cx="' + x + '" cy="' + (y - 2) + '" rx="66" ry="13" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece(!full ? 'cask0' : /leaf|herb|seedling|clover|plant|cannabis|flower|tree|spa/.test(it.ic) ? 'cask1' : 'cask2', x - 60, y - 158, 120, 164) +
+            (full ? '' : '<g transform="translate(' + x + ',' + (y - 70) + ') rotate(-6)"><rect x="-22" y="-8" width="44" height="14" fill="#e8dcbc"/><text x="0" y="2" text-anchor="middle" class="src-tag">' + (it.out ? 'sold out' : 'all chosen') + '</text></g>') + '</g>';
+          return;
+        }
         s += '<g data-k="ware:' + it.id + '" class="' + (full ? 'src-ware' : 'src-out') + '"><ellipse cx="' + (x + 30) + '" cy="' + (y + 4) + '" rx="70" ry="12" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' +
           '<path d="M' + (x - 50) + ',' + (y - 110) + ' Q' + (x - 60) + ',' + (y - 55) + ' ' + (x - 50) + ',' + y + ' Q' + x + ',' + (y + 12) + ' ' + (x + 50) + ',' + y + ' Q' + (x + 60) + ',' + (y - 55) + ' ' + (x + 50) + ',' + (y - 110) + ' Z" fill="#7a4a24"/>' +
           '<path d="M' + (x - 50) + ',' + (y - 110) + ' Q' + (x - 60) + ',' + (y - 55) + ' ' + (x - 50) + ',' + y + ' Q' + x + ',' + (y + 12) + ' ' + (x + 50) + ',' + y + ' Q' + (x + 60) + ',' + (y - 55) + ' ' + (x + 50) + ',' + (y - 110) + ' Z" fill="url(#src-sideL)"/>' +
+          // Staves, each bowed as the barrel is, with the light catching the ones that face it.
+          [-34, -18, 0, 18, 34].map(function (d) { return '<path d="M' + (x + d) + ',' + (y - 104) + ' Q' + f1(x + d * 1.2) + ',' + (y - 50) + ' ' + (x + d) + ',' + (y + 8 - Math.abs(d) * .12) + '" stroke="#1c0d04" stroke-opacity=".6" stroke-width="2" fill="none"/><path d="M' + (x + d + 3) + ',' + (y - 103) + ' Q' + f1(x + d * 1.2 + 3) + ',' + (y - 50) + ' ' + (x + d + 3) + ',' + (y + 6) + '" stroke="#ffdca8" stroke-opacity=".13" stroke-width="3" fill="none"/>'; }).join('') +
           [y - 96, y - 14].map(function (h) { return '<path d="M' + (x - 53) + ',' + h + ' Q' + x + ',' + (h + 10) + ' ' + (x + 53) + ',' + h + '" stroke="#2a2c30" stroke-width="7" fill="none"/>'; }).join('') +
           '<ellipse cx="' + x + '" cy="' + (y - 110) + '" rx="50" ry="11" fill="#2a1608"/>' +
           (full ? '<path d="M' + (x - 46) + ',' + (y - 110) + ' q10,-26 26,-22 q12,-16 26,-4 q18,-10 24,8 q6,10 -8,16 Z" fill="' + c + '"/><path d="M' + (x - 40) + ',' + (y - 112) + ' q20,-12 40,-6 q14,-8 30,0" stroke="' + mix(c, '#000', .4) + '" stroke-width="3" fill="none"/>' +
@@ -1843,7 +1992,7 @@
       if (held) putBack(true);
       var a = screenAt(id); R.hideCard();
       held = { id: id, phase: 'lift', t: 0, dur: R.calm ? .01 : .55, from: a, to: HOLD.slice(), x: a[0], y: a[1], s: a[2] };
-      rewares(); hint();
+      rewares(); hint(); R.look(HOLD[0], HOLD[1] - 60);
     }
     function addHeld() {
       if (!held) return;
@@ -1857,9 +2006,8 @@
     }
     function hint() {
       if (held && held.phase !== 'return') {
-        var it = R.item(held.id), can = R.canAdd(held.id);
-        R.say('<span>You pick up the ' + esc(it ? it.n : 'good') + '.' + (can ? ' Drag it to your basket, or:' : ' ' + esc(R.why(held.id))) + '</span><span class="src-acts">' +
-          (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') + R.rollActs(held.id) + '<button type="button" class="src-btn" data-act="back">Put it back</button></span>');
+        var it = R.item(held.id);
+        R.hold(held.id, 'You pick up the ' + (it ? it.n : 'good') + '.', 'Drag it to your basket, or:', 'Put it back');
       } else R.say(R.place.cabinet.length + R.place.barrel.length ? '<span>Press anything for sale to pick it up. The counter is behind you.</span>' : '<span>Nothing for sale on this side. The counter is behind you.</span>');
     }
     function heldSvg() {
@@ -1923,6 +2071,7 @@
     function act(a) { if (a === 'take') addHeld(); else if (a === 'back') putBack(); }
     function escape() { if (held && held.phase === 'rest') { putBack(); return true; } return false; }
     function sync() { rewares(); if (held && !R.item(held.id)) held = null; hint(); }
+    if (R.pieces) return { defs: defs, door: door, cabinet: cabinet, cabDecor: cabDecor, cabWares: cabWares, cabGlass: cabGlass, barrels: barrels, goodAt: goodAt, CAB: CAB, BARREL: BARREL };
     return { id: 'floor', label: R.model.name + ', the shop floor: the door, a display cabinet and barrels', defs: defs, svg: svg, info: info, menu: menu, click: click, frame: frame, afterDraw: afterDraw, act: act, escape: escape, sync: sync, hint: hint,
       bought: function () { rewares(); }, destroy: function () {} };
   }
@@ -2028,9 +2177,8 @@
     }
     function hint() {
       if (up && up.phase === 'rest') {
-        var it = R.item(up.id), can = R.canAdd(up.id);
-        R.say('<span>' + esc(it ? it.n + ', ' + it.price : '') + (can ? '' : '. ' + esc(R.why(up.id))) + '</span><span class="src-acts">' + (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') +
-          R.rollActs(up.id) + '<button type="button" class="src-btn" data-act="back">Back in the case</button></span>');
+        var it = R.item(up.id);
+        R.hold(up.id, (it ? it.n + ', ' + it.price : '') + (R.canAdd(up.id) ? '' : '.'), '', 'Back in the case');
       } else R.say('<span>Hover a good to lift it. Press it to take it out of the case.</span><span class="src-acts"><button type="button" class="src-btn" data-act="counter">Back to the counter</button></span>');
     }
     function rewares() { var g = R.svg.querySelector('#srcc-wares'); if (g) { g.innerHTML = wares(); R.tab(g); } }
@@ -2038,7 +2186,7 @@
     function bring(id) {
       var c = cell(indexOf(id)); lifted = null;
       up = { id: id, phase: 'fly', t: 0, dur: R.calm ? .01 : .7, from: [c.x, c.y, c.s], to: [600, 560, 3.4], x: c.x, y: c.y, s: c.s };
-      R.hideCard(); rewares();
+      R.hideCard(); rewares(); R.look(600, 450);
     }
     function fly(to, phase, dur) { up.from = [up.x, up.y, up.s]; up.to = to; up.phase = phase; up.t = 0; up.dur = dur; }
     function toBasket() { if (!up) return; if (!R.canAdd(up.id)) { R.pop(R.why(up.id), 600, 420); fly([600, 560, 3.4], 'fly', .3); return; } fly([600, 780, 1.6], 'tobasket', R.calm ? .01 : .45); }
@@ -2121,7 +2269,7 @@
 
   function Room(host, model, hooks) {
     var R = { dragging: false }, view = null, where = 'counter', busy = false, paused = false, raf = 0, last = 0, flare = 0, n1 = 0, flick = null;
-    var hov = null, pinned = null, navs = [], backBtn = null, veilT = 0, goT = 0, arriveT = 0;
+    var hov = null, pinned = null, holding = null, looking = null, navs = [], backBtn = null, veilT = 0, goT = 0, arriveT = 0;
     var cam = { x: 600, y: 350, z: 1 }, camA = null, camKey = '';
     host.innerHTML = '<div class="src-stage"><div class="src-grain" aria-hidden="true"></div><div class="src-card" role="status"></div><div class="src-menu" role="menu" hidden></div><div class="src-hint" aria-live="polite"></div></div>';
     var stage = host.firstChild, card = stage.querySelector('.src-card'), menuEl = stage.querySelector('.src-menu'), hintEl = stage.querySelector('.src-hint');
@@ -2155,7 +2303,37 @@
       var left = R.stock(it), inb = R.inBasket(it.id);
       return { title: it.n, meta: (it.k ? it.k + ' · ' : '') + it.price + (it.today ? ' · Only today' : ''), now: it.out ? 'Sold out' : (left === null ? 'Plenty in stock' : left + ' left') + (inb ? ', ' + inb + ' on your pile' : ''), foot: foot };
     };
-    R.say = function (h) { hintEl.innerHTML = h || ''; hintEl.hidden = !h; };
+    R.say = function (h) { holding = null; hintEl.innerHTML = h || ''; hintEl.hidden = !h; phoneSay(); };
+    // The line and buttons for a good that is out: what happened, how to drag it, and the word for returning it.
+    R.hold = function (id, said, drag, back) {
+      var can = R.canAdd(id), tail = can ? drag : R.why(id);
+      var acts = (can ? '<button type="button" class="src-btn primary" data-act="take">Add to my pile</button>' : '') + R.rollActs(id) + '<button type="button" class="src-btn" data-act="back">' + esc(back) + '</button>';
+      R.say('<span>' + esc(said + (tail ? ' ' + tail : '')) + '</span><span class="src-acts">' + acts + '</span>');
+      holding = { id: id, acts: acts, why: can ? '' : R.why(id) }; phoneSay();
+    };
+    /* On a phone (hooks.phone, shop_room_phone.js) the hover card and the hint
+       move into one card at the bottom. It shows the
+       thing last tapped (looking), else the good that is out, else what to do. */
+    function phone() { return (hooks.phone && hooks.phone()) || null; }
+    function phoneSay() {
+      var P = phone(); if (!P) return;
+      var it = !looking && holding && R.item(holding.id), inf = it ? R.info(it) : looking && view ? view.info(looking) : null, ware = !it && /^ware:/.test(looking || '') ? R.item(looking.slice(5)) : null;
+      if (!inf) { P.card(null, R.model.its.length); return; }
+      var price = it || ware ? (it || ware).price : '';
+      P.card({ title: inf.title, price: price, note: [price ? '' : inf.meta, inf.body, inf.now, it ? holding.why : ''].filter(Boolean).join(' · '),
+        acts: it ? holding.acts : ware && !ware.out && R.stock(ware) !== 0 ? '<button type="button" class="src-btn primary" data-act="ask">' + (where === 'counter' ? 'Ask for it' : where === 'floor' ? 'Pick it up' : 'Take it out') + '</button>' : '' });
+    }
+    // Which thing the bottom card is about; its good is lit while it is.
+    function lookOn(k) {
+      looking = k; markLook(); phoneSay();
+    }
+    function markLook() {
+      if (!R.svg) return;
+      [].forEach.call(R.svg.querySelectorAll('.src-look'), function (e) { e.classList.remove('src-look'); });
+      if (/^ware:/.test(looking || '')) [].forEach.call(R.svg.querySelectorAll('[data-k^="ware:"]'), function (e) { if (e.getAttribute('data-k') === looking) e.classList.add('src-look'); });
+    }
+    // Brings a point of the room into a phone's narrower view.
+    R.look = function (x, y) { var P = phone(); if (P) P.look(x, y); };
     R.tab = function (root) { Array.prototype.forEach.call(root.querySelectorAll('[data-k]'), function (e) { e.setAttribute('tabindex', '0'); }); };
     R.toScene = function (e) { var r = R.svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
     R.overBasket = function (cx, cy) { var b = hooks.basketEl && hooks.basketEl(); if (!b) return false; var r = b.getBoundingClientRect(); return r.width > 0 && cx > r.left - 20 && cx < r.right + 20 && cy > r.top - 20 && cy < r.bottom + 20; };
@@ -2193,6 +2371,8 @@
     }
     // Walking up to one part of the room, and stepping back from it.
     function closer(x, y, z) {
+      // A phone's room is already close: it slides there instead.
+      if (phone()) { hideCard(); R.look(x, y); return; }
       hideCard(); camTo(x, y, z || 1.6, .75);
       if (!backBtn) {
         backBtn = document.createElement('button'); backBtn.type = 'button'; backBtn.className = 'src-turn src-turn-back src-stepback';
@@ -2205,6 +2385,7 @@
 
     // ---- Hover card and right-click menu ----
     function showCard(el, pin) {
+      if (phone()) { if (pin) lookOn(el.getAttribute('data-k')); return; }
       var inf = view && view.info(el.getAttribute('data-k')); if (!inf) { hideCard(); return; }
       card.innerHTML = '<b>' + esc(inf.title) + '</b>' + (inf.meta ? '<span class="src-meta">' + esc(inf.meta) + '</span>' : '') + (inf.body ? '<p>' + esc(inf.body) + '</p>' : '') +
         (inf.now ? '<span class="src-now">' + esc(inf.now) + '</span>' : '') + (inf.foot ? '<span class="src-foot">' + esc(inf.foot) + '</span>' : '') + (pin ? '<button class="src-x" type="button" aria-label="Close">×</button>' : '');
@@ -2250,24 +2431,37 @@
       if (kk === 'lamp' || kk === 'lantern') return 'light';
       return el.closest('[data-depth="1"]') ? 'counter' : 'wall';
     }
-    function press(t, e) { if (!view.click(t.getAttribute('data-k'), t, e)) showCard(t, true); }
+    function press(t, e) {
+      var k = t.getAttribute('data-k');
+      if (phone()) {
+        // The first tap on a good only names and prices it; the second asks for it.
+        if (/^ware:/.test(k) && k !== looking) { lookOn(k); return; }
+        lookOn(null);
+        if (k === 'door' && where === 'floor' && hooks.leave) { hooks.leave(); return; }
+      }
+      if (!view.click(t.getAttribute('data-k'), t, e)) showCard(t, true);
+    }
     function onMove(e) {
-      if (R.dragging || busy) return;
+      if (R.dragging || busy || (phone() && e.pointerType !== 'mouse')) return;
       var t = target(e);
       if (t !== hov) { if (hov) hov.classList.remove('src-hov'); hov = t; if (t) { t.classList.add('src-hov'); if (!pinned) showCard(t); } else if (!pinned) hideCard(); }
     }
     function onLeave() { if (hov) hov.classList.remove('src-hov'); hov = null; if (!pinned) hideCard(); }
+    // A button of the hint, or of a phone's bottom card, by its data-act.
+    function doAct(b) {
+      var act = b.getAttribute('data-act'), rm = /^roll:(haggle|look):(.+)$/.exec(act);
+      if (rm) { if (hooks.roll) hooks.roll(rm[1], rm[2], b); return; }
+      if (busy) return;
+      if (act === 'ask') { var k = looking; lookOn(null); if (k && view) view.click(k); return; }
+      if (view && view.act) view.act(act);
+    }
     function onClick(e) {
       var b = e.target.closest && e.target.closest('[data-act]');
-      if (b && stage.contains(b)) {
-        var act = b.getAttribute('data-act'), rm = /^roll:(haggle|look):(.+)$/.exec(act);
-        if (rm) { if (hooks.roll) hooks.roll(rm[1], rm[2], b); return; }
-        if (view && view.act) view.act(act); return;
-      }
+      if (b && stage.contains(b)) { doAct(b); return; }
       if (busy || !view || !R.svg || !R.svg.contains(e.target)) return;
       if (R.model.dress && where === 'counter' && hooks.part && !R.dragging) { var pt = partAt(e.target); if (pt) { closeMenu(); hideCard(); hooks.part(pt); return; } }
       var t = target(e); closeMenu();
-      if (!t) { hideCard(); if (cam.z > 1.01 && !R.dragging) stepBack(); return; }
+      if (!t) { hideCard(); lookOn(null); if (cam.z > 1.01 && !R.dragging) stepBack(); return; }
       if (R.dragging || mvJust) return;
       press(t, e);
     }
@@ -2373,7 +2567,7 @@
     var VIEWS = { counter: composedView, floor: floorView, 'case': caseView };
     function mountView(which) {
       if (view && view.destroy) view.destroy();
-      where = which; R.dragging = false; hov = null; hideCard(); closeMenu();
+      where = which; R.dragging = false; hov = null; looking = null; holding = null; hideCard(); closeMenu();
       var lv = CM_LIVE[R.model.campaignId]; cmLiveNow = lv && lv.time !== null ? lv.time : 'night'; liveDrawn = cmLiveNow;
       view = VIEWS[which](R); mvPend = {};
       var defs = common() + view.defs(), s = document.createElementNS(NS, 'svg');
@@ -2585,7 +2779,11 @@
       var k = dt * 60;
       flare = Math.max(0, flare - .012 * k); n1 += (Math.random() - .5) * .25 * Math.sqrt(k); n1 *= Math.pow(.92, k);
       var f = R.calm ? 1 : (.9 + n1 * .25 + Math.sin(t * 7.3) * .03 + Math.sin(t * 13.1) * .02) * (1 + flare * .8);
-      flick = flick || R.svg.querySelectorAll('[data-flick]');
+      if (!flick) {
+        flick = [].slice.call(R.svg.querySelectorAll('[data-flick]'));
+        // The lights that cover the whole room repaint all of it each frame, too much for a phone: there only the lamps flicker.
+        if (phone()) flick = flick.filter(function (e) { return e.tagName !== 'rect' && (+e.getAttribute('r') || 0) < 200; });
+      }
       for (var i = 0; i < flick.length; i++) { var e = flick[i]; if (!e.isConnected) { flick = null; break; } e.setAttribute('opacity', Math.min(1, +e.getAttribute('data-flick') * f).toFixed(3)); }
       // Uncapped so a slow first frame, while the lamps bake, does not leave the camera crawling.
       camStep(Math.min(.2, raw)); camApply();
@@ -2603,12 +2801,17 @@
         // redraws only for a new look, since its door shows the window; the case never reads it.
         if (view && where === 'counter' && !busy && was !== themeKey()) mountView('counter');
         else if (view && where === 'floor' && !busy && look !== lookKey()) mountView('floor');
-        else if (view) view.sync();
+        else if (view) { view.sync(); markLook(); }
       },
+      // The screen turned, or the room went into or out of the phone layout.
+      refit: function () { flick = null; hideCard(); looking = null; markLook(); if (cam.z > 1.01) stepBack(); if (view) view.hint(); },
+      act: doAct,
+      turn: function () { if (where === 'counter') go('floor', 'left'); else if (where === 'floor') go('counter', 'right'); else go('counter', 'out'); },
       escape: function () {
         if (lay) { layers(false); return true; }
         if (!menuEl.hidden) { closeMenu(); return true; }
         if (pinned) { hideCard(); return true; }
+        if (looking) { lookOn(null); return true; }
         if (busy) return true;
         if (view && view.escape()) return true;
         if (cam.z > 1.01) { stepBack(); return true; }
@@ -2627,6 +2830,264 @@
     };
   }
 
+  /* ---- One bay of the long room (shop_room_long.js) ----
+     The same parts as the counter room, one upright slice at a time, each lit
+     from its own middle so neighbours match in any order.
+     b: { kind, theme, goods, props, floor, at, seed, sky }: at is how far along
+     the room the bay stands, so floor boards carry on from bay to bay; sky is
+     the flat colour for skyFill. */
+  /* Furniture that stands on the floor in a bay of its own: its painting (one
+     of p_*) as [name, x, y, w, h], and where each of its goods stands, as
+     [x, y, size]. plank adds a shelf on the wall above, at that height. What
+     holds no goods is there for the room. */
+  function rowOf(y, z, xs) { return xs.map(function (x) { return [x, y, z]; }); }
+  var STANDS = {
+    table: { w: 500, art: ['table', 30, 464, 440, 148], plank: 262, slots: rowOf(478, 1.55, [166, 334, 250, 82, 418]).concat(rowOf(262, 1.3, [100, 200, 300, 400])) },
+    rack: { w: 470, art: ['stand', 25, 290, 420, 317], slots: rowOf(440, 1.7, [110, 193, 277, 360]).concat(rowOf(566, 1.6, [110, 193, 277, 360])) },
+    crates: { w: 440, art: ['crates', 40, 356, 360, 257], plank: 230, slots: [[108, 506, 1.3], [230, 474, 1.3], [128, 366, 1.35]].concat(rowOf(230, 1.3, [120, 220, 320])) },
+    books: { w: 500, art: ['bookcase', 28, 146, 444, 416], slots: [[346, 302, 1.2], [412, 302, 1.2], [346, 418, 1.2], [412, 418, 1.2], [346, 528, 1.2], [412, 528, 1.2]] },
+    plinth: { w: 430, art: ['plinth', 32, 360, 366, 252], slots: rowOf(376, 1, [145, 215, 285]).concat(rowOf(410, 1.05, [110, 180, 250, 320]), rowOf(444, 1.1, [145, 215, 285])) },
+    nook: { w: 450, art: ['nook', 28, 304, 394, 311], slots: [] },
+    stove: { w: 340, art: ['stove', 26, 176, 300, 422], slots: [], pipe: true, fire: [203, 480] }
+  };
+  function stands(kind, t, its, goodAt) {
+    var S = STANDS[kind], a = S.art, wd = t.th.wood, s = stand(a[1] + a[3] * .06, a[2] + a[4] - 5, a[3] * .88), bare = '#0c0603';
+    if (S.plank) {
+      // Under an awning there is no wall to nail brackets to, so the plank hangs on ropes.
+      s += [.16, .84].map(function (k) { var x = a[1] + a[3] * k; return t.air ? '<path d="M' + f1(x) + ',44 V' + (S.plank + 10) + '" stroke="#2a1d10" stroke-width="5"/><path d="M' + f1(x - 1) + ',44 V' + (S.plank + 10) + '" stroke="#a98a5c" stroke-width="2" stroke-dasharray="5 3"/>' : '<path d="M' + f1(x - 5) + ',' + (S.plank + 6) + ' v46 h10 l24,-46 Z" fill="' + mix(wd, '#000', .55) + '" stroke="' + bare + '" stroke-opacity=".6"/>'; }).join('') + '<g filter="url(#cm-unitlit)">' + cmShelfBoard(t, S.plank, 48, S.w - 48) + '</g>';
+      if (arts) s += S.slots.map(function (q, i) { return q[1] === S.plank && !its[i] && i % 4 !== 1 ? artFill([q[0], q[1], 1.15], (i * 7 + S.w) % 6 / 6) : ''; }).join('');
+    }
+    if (arts) {
+      // The painted pipe stops at the picture's top edge; two more lengths of it carry on to the ceiling.
+      if (S.pipe) s += [1, 2].map(function (n) { return '<svg x="' + a[1] + '" y="' + (a[2] - n * 100) + '" width="' + a[3] + '" height="103" viewBox="0 0 ' + a[3] + ' 103"><image href="' + art('p_stove') + '" width="' + a[3] + '" height="' + a[4] + '" preserveAspectRatio="none" filter="url(#px-good)"/></svg>'; }).join('');
+      s += artPiece(a[0], a[1], a[2], a[3], a[4], /nook|stove|plinth|crates|books/.test(kind) ? 'good' : 'wood');
+      if (S.fire) s += '<circle cx="' + S.fire[0] + '" cy="' + S.fire[1] + '" r="120" fill="url(#cm-bloom)" opacity=".7"/>';
+    } else {
+      // Without the paintings a plain piece of the same size holds the same goods.
+      var top = S.slots.length ? Math.min.apply(null, S.slots.filter(function (q) { return !S.plank || q[1] > S.plank; }).map(function (q) { return q[1]; })) : a[2] + a[4] * .5, foot = a[2] + a[4];
+      s += '<g filter="url(#px-floor)"><rect x="' + (a[1] + 6) + '" y="' + top + '" width="' + (a[3] - 12) + '" height="' + (foot - top) + '" fill="' + mix(wd, '#000', .5) + '"/>' +
+        S.slots.filter(function (q, i, l) { return q[1] >= top && l.map(function (r) { return r[1]; }).indexOf(q[1]) === i; }).map(function (q) { return '<rect x="' + a[1] + '" y="' + q[1] + '" width="' + a[3] + '" height="13" fill="' + mix(wd, '#000', .2) + '"/>'; }).join('') + '</g>';
+    }
+    return s + its.map(function (it, i) { var q = S.slots[i]; return q ? goodAt(it, q[0], q[1], q[2], 'L') : ''; }).join('');
+  }
+  var BAYW = { shelves: 520, keeper: 720, window: 380, door: 270, cabinet: 290, barrels: 270, bench: 380, wall: 260 };
+  // At an open-air market the way out is a trader's wagon, which is wider than a door.
+  function bayWidth(k, th) { return k === 'door' && th.skeleton.shape === 'open-air' ? 540 : k === 'shelves' && DISPLAYS[th.skeleton.display](cmCtx(th)).counterTop ? 1140 : STANDS[k] ? STANDS[k].w : BAYW[k]; }
+  function drawBay(b, icons, image) {
+    var k = b.kind, th = b.theme, dw = bayWidth(k, b.theme), x0, wasLight = bayLight, was = curScene, live = cmLiveNow, pic = skyPic, s = '', d = '', spots = [], held = [];
+    var op = th.skeleton.opening;
+    x0 = { shelves: 0, keeper: 330, window: 722, door: 24, cabinet: 300, barrels: 588, bench: 800, wall: 860 }[k] || 0;
+    if (k === 'window' && /centre/.test(op)) x0 = 451;
+    if (k === 'window' && op === 'window-left') { th = JSON.parse(JSON.stringify(th)); th.skeleton.opening = 'window-right'; }
+    if (k !== 'window') { th = JSON.parse(JSON.stringify(th)); if (th.skeleton.opening !== 'none') th.skeleton.opening = 'window-right'; }
+    skyFill = b.sky || null; skyDrawn = 0; arts = b.plain ? null : { kind: k, pics: [], tints: {}, over: '', x0: x0, w: dw, at: b.at || 0 };
+    bayLight = k === 'keeper' && th.theme.light !== 'moonlight' ? null : x0 + dw / 2;
+    var its = b.goods || [];
+    function solid(a) { return a ? '<g filter="url(#px-vol)">' + a + '</g>' : ''; }
+    // Painted goods have their own light and shade; a drawn one among them is made solid by itself.
+    function stockOf(a) { return arts ? '<g>' + a + '</g>' : solid(a); }
+    function grime(x, y, w, h) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="none" stroke="#0a0603" stroke-width="34" opacity=".55" filter="url(#px-soft)" clip-path="url(#px-cab)"/>'; }
+    var R = { pieces: true, model: { counter: th, its: its, basket: {}, icons: icons, image: image || '', name: 'Shop', roomType: 'general' }, icons: icons, seed: b.seed || 5, svg: null,
+      place: { shelf: k === 'shelves' ? its : [], 'case': k === 'keeper' ? its : [], cabinet: k === 'cabinet' ? its : [], barrel: k === 'barrels' ? its : [], more: [] }, placed: function () {},
+      stock: function (it) { return it.left; }, inBasket: function () { return 0; }, item: function () { return null; } };
+    try {
+      var v = composedView(R), t = v.t, f = floorView(R), wd = th.theme.wood;
+      d = common() + v.defs() + f.defs().replace(/<filter id="srcf-(boards|oak|beam|stave)"[\s\S]*?<\/filter>/g, '') +
+        woodF('srcf-oak', 63, .09, .004, cmRgb(wd, .3), cmRgb(wd, 1.15)) + woodF('srcf-beam', 65, .003, .09, cmRgb(wd, .25), cmRgb(wd, .9)) +
+        (arts ? artF('px-walla', [x0 - 4, 0, dw + 8, 480], (WALL_ART[t.th.wall] || [])[0] || wd, (WALL_ART[t.th.wall] || [0, .5])[1], 1, [{ x: t.lp.x, y: t.lp.y, z: t.lp.z, col: t.lc }], t.amb, 1.3) +
+          artF('px-floora', [x0 - 4, 476, dw + 8, 224], b.floor === 'flagstones' ? '#6b675f' : b.floor === 'earth' ? '#6a5844' : mix(wd, '#fff', .06), .45, .9, [{ x: x0 + dw / 2, y: 380, z: 420, col: t.lc }], t.amb, 1.5) : '') +
+        (arts ? artF('px-wood', [x0 - 4, 0, dw + 8, 720], mix(wd, '#000', .1), .6, 1, [{ x: t.lp.x, y: t.lp.y, z: t.lp.z + 160, col: t.lc }], t.amb, 1.35) + artF('px-tint', [x0 - 4, 0, dw + 8, 720], mix(wd, '#000', .1), .5, 0, [], '#ffffff', 1) : '') +
+        litF('px-floor', [x0 - 20, 440, dw + 40, 300], '.004 .08', 2, 21, [{ x: x0 + dw / 2, y: 520, z: 260, col: t.lc }], t.amb, .3, .5);
+      s = '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="#0a0705"/><rect x="' + x0 + '" y="440" width="' + dw + '" height="260" fill="url(#src-wallfoot)"/>';
+      var wall = SHAPES[t.sk.shape](t) + v.picWall();
+      s += '<g>' + wall + '</g>' + (t.air ? '' : wear(x0, dw, b.seed || 5));
+      if (k === 'window' && !t.air) s += OPENINGS[op === 'none' ? 'none' : t.sk.opening](t);
+      if (t.air && /window|wall|bench/.test(k) && v.P['steam-cart']) s += PROPS['steam-cart'](t, { x: x0 + dw / 2, y: 372 });
+      if (k === 'keeper') s += (v.LG.bake || '') + (v.LG.back || '') + (v.LG.hung ? cmLanterns(t, true) : '');
+      s += '<circle cx="' + t.lp.x + '" cy="' + t.lp.y + '" r="' + Math.round(t.L.reach * .5) + '" fill="url(#cm-glow)" opacity="' + (k === 'keeper' ? .6 : .2) + '"/>';
+      // The floor runs along the room, so its boards carry on from bay to bay.
+      s += ground(b.floor || 'boards', x0, dw, t, b.at || 0) + '<rect x="' + x0 + '" y="479" width="' + dw + '" height="90" fill="url(#px-join)"/>' + litter(x0, dw, b.seed || 5);
+      s += '<rect x="' + x0 + '" y="466" width="' + dw + '" height="13" fill="' + mix(wd, '#000', .45) + '"/><rect x="' + x0 + '" y="466" width="' + dw + '" height="2" fill="' + t.lc + '" opacity=".25"/><rect x="' + x0 + '" y="479" width="' + dw + '" height="26" fill="#000" opacity=".35" filter="url(#src-blur8)"/>';
+      if (k === 'shelves') {
+        var D = v.D;
+        if (D.counterTop) s += '<g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + stockOf(v.decor() + v.wares());
+        else {
+          // A low cupboard carries the shelves down to the floor.
+          s += stand(26, 523, 466) + '<rect x="26" y="470" width="474" height="60" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + (D.art || '') +
+            (arts ? artPiece('cupboard', 18, 430, 486, 98) : '<g filter="url(#px-floor)"><rect x="24" y="462" width="470" height="62" fill="' + mix(wd, '#000', .5) + '"/><rect x="18" y="456" width="482" height="11" fill="' + mix(wd, '#000', .28) + '"/>' +
+            [0, 1, 2, 3].map(function (i) { return '<rect x="' + (34 + i * 114) + '" y="474" width="106" height="42" fill="' + mix(wd, '#000', .4) + '" stroke="#0c0603" stroke-opacity=".7" stroke-width="2"/><circle cx="' + (87 + i * 114) + '" cy="495" r="4" fill="' + th.theme.trim + '"/>'; }).join('') + '</g>') + stockOf(v.decor() + v.wares());
+        }
+        its.forEach(function (it, i) { var q = v.SL[Math.min(i, v.SL.length - 1)]; spots.push([it.id, q[0] - x0, q[1], q[2]]); });
+      }
+      if (STANDS[k]) { s += stands(k, t, its, f.goodAt); its.forEach(function (it, i) { var q = STANDS[k].slots[i]; if (q) spots.push([it.id, q[0], q[1], q[2]]); }); }
+      if (k === 'door' && arts && t.air) s += '<ellipse cx="' + (x0 + dw / 2) + '" cy="566" rx="215" ry="16" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece('wagon', x0 + 14, 122, dw - 28, 456, 'tint');
+      else if (k === 'door') s += rug(x0 + 136, 560, 224, t) + stand(56, 479, 208) + '<g transform="translate(0,2)">' + f.door() + '</g>';
+      if (k === 'cabinet') { s += stand(316, 479, 252) + '<g>' + f.cabinet() + '</g>' + stockOf(f.cabDecor() + f.cabWares()) + grime(344, 78, 202, 368) + f.cabGlass(); its.forEach(function (it, i) { spots.push([it.id, f.CAB[i][0] - x0, f.CAB[i][1], 1.15]); }); }
+      if (k === 'barrels') { s += arts ? f.barrels() : solid(f.barrels()); its.forEach(function (it, i) { spots.push([it.id, f.BARREL[i] - x0, 510, 1.7]); }); }
+      if (k === 'bench' && arts) s += '<ellipse cx="990" cy="622" rx="186" ry="20" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + artPiece('bench', 816, 450, 348, 183);
+      else if (k === 'bench') s += stand(830, 600, 28) + stand(1120, 600, 28) + '<ellipse cx="990" cy="600" rx="170" ry="20" fill="#000" opacity=".45" filter="url(#src-blur8)"/><g filter="url(#px-floor)"><rect x="820" y="470" width="340" height="16" fill="' + mix(wd, '#fff', .02) + '"/><rect x="820" y="486" width="340" height="22" fill="' + mix(wd, '#000', .32) + '"/>' + [836, 1126].map(function (x) { return '<rect x="' + x + '" y="508" width="18" height="96" fill="' + mix(wd, '#000', .55) + '"/>'; }).join('') + '</g>';
+      if (k === 'keeper') {
+        s += (t.th.light === 'forge' && arts ? '<g transform="translate(-164 0)">' + painting(safeUrl(image), t) + '</g>' : painting(safeUrl(image), t)) + (arts ? '' : '<rect x="' + x0 + '" y="600" width="' + dw + '" height="100" fill="#000" opacity=".4"/>') + '<g clip-path="url(#px-cl)">' + COUNTERS[t.sk.counter](t) + '</g>' + (v.LG.front || '') +
+          (its.length ? '<g transform="translate(' + (500 - (t.mir ? 870 : 330)) + ',4)">' + v.caseShut() + '</g>' : '') + v.cloth() + '<g transform="translate(-140,0)">' + v.bell() + '</g><g transform="translate(-110,0)">' + v.scales() + '</g>';
+      }
+      s += b.props && b.props.length ? solid(props(b.props, k, x0, dw, t, v, b.moves || {}, held)) + (arts ? arts.over : '') : '';
+      s += '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-sh)"/><rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-dn)"/>';
+      if (k === 'keeper' && /lamp|candle/.test(th.theme.light)) s += '<circle cx="' + t.lp.x + '" cy="' + (t.lp.y + 40) + '" r="' + (arts ? Math.min(150, t.lp.x - x0, x0 + dw - t.lp.x) : 150) + '" fill="url(#src-bloom)" opacity=".8"/>';
+      var ink = mix(mix(t.amb, '#000', .62), '#140c06', arts ? .65 : 0);
+      d += '<clipPath id="px-cl"><rect x="' + (k === 'keeper' && b.plain ? x0 + 26 : x0) + '" y="0" width="' + (k === 'keeper' && b.plain ? dw - 52 : dw) + '" height="700"/></clipPath>' +
+        '<linearGradient id="px-dn" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + ink + '" stop-opacity=".62"/><stop offset=".24" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".62" stop-color="' + ink + '" stop-opacity="0"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".72"/></linearGradient>' +
+        '<filter id="px-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter><filter id="px-tight" x="-10%" y="-100%" width="120%" height="300%"><feGaussianBlur stdDeviation="2.2"/></filter>' +
+        volumeF('px-vol', [x0 - 10, 0, dw + 20, 700], 3.2, t.lp.x - x0 < dw / 2 ? -1 : 1, t.lc) + '<clipPath id="px-cab"><rect x="344" y="78" width="202" height="368"/></clipPath>' + lin('px-join', 1, [[0, '#080402', .75], [.3, '#080402', .3], [1, '#080402', 0]]) +
+        lin('px-soot', 1, [[0, '#0c0704', .5], [1, '#0c0704', 0]]) + lin('px-varnish', 0, [[0, '#fff', 0], [.55, '#ffe9c4', .02], [.7, '#ffe9c4', .13], [.78, '#ffe9c4', .03], [1, '#000', .12]]) +
+        (k === 'keeper' ? litF('px-frame', [505, 100, 280, 300], '.02 .3', 2, 27, [{ x: t.lp.x, y: t.lp.y, z: 220, col: t.lc }], t.amb, .5, .6) : '') +
+        '<linearGradient id="px-sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="' + ink + '" stop-opacity=".5"/><stop offset=".22" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".78" stop-color="' + ink + '" stop-opacity=".08"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".5"/></linearGradient>';
+      if (arts) {
+        var lw = hex(mix(t.lc, '#ffffff', .5)).map(function (q) { return q / 255; });
+        d += washF('px-good', lw.map(function (q) { return q * .98; })) + artF('px-cloth', [x0 - 4, 0, dw + 8, 720], mix(t.th.cloth, '#fff', .08), .15, 0, [], '#fff', 1) + artF('px-stone', [x0 - 4, 0, dw + 8, 720], '#77706a', .9, .8, [{ x: t.lp.x, y: t.lp.y, z: 420, col: t.lc }], t.amb, 1.2) + washF('px-dim', lw.map(function (q) { return q * .5; })) + volumeF('px-volw', [-60, -110, 120, 130], 3.2, 1, t.lc) + Object.keys(arts.tints).map(tintF).join('');
+      }
+      var used = arts ? arts.pics : [];
+    } finally { skyFill = null; arts = null; bayLight = wasLight; curScene = was; cmLiveNow = live; skyPic = pic; }
+    return { svg: '<defs>' + d + '</defs>' + s, x: x0, w: dw, spots: spots, props: held, light: [t.lp.x - x0, t.lp.y, t.lc], lit: k === 'keeper', air: t.air, sky: skyDrawn, pics: used, who: k === 'keeper' ? (used.length && th.theme.light === 'forge' ? 477 : 641) - x0 : 0 };
+  }
+  /* The floor in front of a bay. Boards and flags are placed by how far along
+     the room they lie, so they carry on from one bay to the next. */
+  function ground(kind, x0, w, t, at) {
+    var wd = t.th.wood, base = kind === 'boards' ? mix(wd, '#000', .52) : kind === 'flagstones' ? '#4b4843' : '#3a2e20', s = '<rect x="' + x0 + '" y="479" width="' + w + '" height="221" fill="' + base + '"/>', i, y = 479, n, r;
+    if (arts) return '<g filter="url(#px-floora)">' + run('f_' + { boards: 'boards', flagstones: 'flags', earth: 'earth' }[kind], 478, 700, 222) + '</g>';
+    function one(a, b) { r = rng(a * 131 + b * 17 + 7); return r(); }
+    if (kind === 'earth') {
+      // Trodden earth: pale scuffs, dark hollows and a few stones pressed into it.
+      for (n = Math.floor(at / 90) - 1; n * 90 < at + w + 90; n++) for (i = 0; i < 4; i++) {
+        var ex = x0 + n * 90 - at + one(n, i) * 90, ey = 500 + i * 48 + one(n, i + 9) * 30, big = .5 + i * .25;
+        s += '<ellipse cx="' + f1(ex) + '" cy="' + f1(ey) + '" rx="' + f1(60 * big) + '" ry="' + f1(8 * big) + '" fill="' + (one(n, i + 20) < .5 ? '#000' : '#9a8058') + '" opacity=".1"/>';
+        if (one(n, i + 30) < .45) s += '<ellipse cx="' + f1(ex + 20) + '" cy="' + f1(ey + 2) + '" rx="' + f1(9 * big) + '" ry="' + f1(4 * big) + '" fill="#6a6258"/><path d="M' + f1(ex + 20 - 8 * big) + ',' + f1(ey + 3) + ' q' + f1(8 * big) + ',' + f1(6 * big) + ' ' + f1(16 * big) + ',0" stroke="#000" stroke-opacity=".5" fill="none"/>';
+      }
+    } else for (i = 0; y < 700; i++) {
+      var h = 13 + i * 6, step = (kind === 'boards' ? 330 : 96) + i * (kind === 'boards' ? 30 : 24), off = (i * 137) % step;
+      for (n = Math.floor((at + off) / step) - 1; n * step - off < at + w; n++) {
+        // Flags are cut to no one width, so their joints wander; each stone and board has a shade of its own.
+        var jag = kind === 'boards' ? 0 : step * .3, a = x0 + n * step - off - at + one(n, i) * jag, b = x0 + (n + 1) * step - off - at + one(n + 1, i) * jag, k = one(n, i + 40);
+        a = Math.max(x0, a); b = Math.min(x0 + w, b); if (b <= a) continue;
+        s += '<rect x="' + f1(a) + '" y="' + y + '" width="' + f1(b - a) + '" height="' + h + '" fill="' + (k < .5 ? '#000' : kind === 'boards' ? '#ffd9a8' : '#e8e0d0') + '" opacity="' + (Math.abs(k - .5) * (kind === 'boards' ? .22 : .34)).toFixed(3) + '"/>' +
+          '<path d="M' + f1(a) + ',' + (y + 1.5) + ' H' + f1(b) + '" stroke="#fff" stroke-opacity=".06" stroke-width="1.4"/>';
+        if (a > x0) s += '<path d="M' + f1(a) + ',' + y + ' v' + h + '" stroke="#0a0502" stroke-opacity=".62" stroke-width="' + (kind === 'boards' ? 1.6 : 2.4 + i * .3) + '"/>';
+        if (kind === 'boards' && a > x0) s += '<circle cx="' + f1(a + 7) + '" cy="' + f1(y + h / 2) + '" r="' + f1(1 + i * .22) + '" fill="#000" opacity=".5"/>';
+      }
+      s += '<path d="M' + x0 + ',' + y + ' h' + w + '" stroke="#0a0502" stroke-opacity=".75" stroke-width="' + f1((kind === 'boards' ? 1 : 1.8) + i * .3) + '"/>';
+      y += h;
+    }
+    return '<g filter="url(#px-floor)">' + s + '</g><rect x="' + x0 + '" y="479" width="' + w + '" height="221" fill="#000" opacity=".2" filter="url(#src-paper)"/>';
+  }
+  /* Years of boots and lamp smoke: dirt creeping up from the skirting, a
+     darker band under the beam and a few wide stains, so no wall is one even
+     texture from end to end. */
+  function wear(x0, w, seed) {
+    var r = rng(seed * 7 + 3), s = '', i;
+    for (i = 0; i < 3; i++) s += '<ellipse cx="' + f1(x0 + r() * w) + '" cy="' + f1(130 + r() * 230) + '" rx="' + f1(70 + r() * 90) + '" ry="' + f1(50 + r() * 60) + '" fill="' + (r() < .6 ? '#1a0f06' : '#ffe2b0') + '" opacity="' + (.05 + r() * .06).toFixed(3) + '" filter="url(#px-soft)"/>';
+    for (i = 0; i < 5; i++) s += '<ellipse cx="' + f1(x0 + r() * w) + '" cy="' + f1(462 + r() * 8) + '" rx="' + f1(40 + r() * 70) + '" ry="' + f1(14 + r() * 26) + '" fill="#140b05" opacity=".3" filter="url(#px-soft)"/>';
+    return s + '<rect x="' + x0 + '" y="0" width="' + w + '" height="90" fill="url(#px-soot)"/>';
+  }
+  /* Turns flat drawn pieces into solid ones: their own outline is raised into
+     a rounded form and lit from above on the lamp's side, with brush grain in
+     the paint, a dark underside and a bright worn edge. No point light (see
+     the top of the file); depth is how far the form is raised. */
+  function volumeF(id, box, depth, side, col) {
+    return '<filter id="' + id + '" filterUnits="userSpaceOnUse" x="' + box[0] + '" y="' + box[1] + '" width="' + box[2] + '" height="' + box[3] + '" color-interpolation-filters="sRGB">' +
+      '<feGaussianBlur in="SourceAlpha" stdDeviation="' + depth + '" result="a"/><feTurbulence type="fractalNoise" baseFrequency=".09 .16" numOctaves="3" seed="4" result="n"/>' +
+      // The paint's grain is a slight unevenness of the raised form.
+      '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0" result="g"/><feComposite in="a" in2="g" operator="arithmetic" k2="1" k3="-.5" result="h"/>' +
+      '<feDiffuseLighting in="h" surfaceScale="' + f1(depth * 2.1) + '" diffuseConstant="1.25" lighting-color="#fff4e2" result="d"><feDistantLight azimuth="' + (side < 0 ? 235 : 305) + '" elevation="52"/></feDiffuseLighting>' +
+      '<feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1.12" k2=".04" result="m"/>' +
+      '<feSpecularLighting in="h" surfaceScale="' + f1(depth * 1.8) + '" specularConstant=".55" specularExponent="22" lighting-color="' + col + '" result="s"><feDistantLight azimuth="' + (side < 0 ? 225 : 315) + '" elevation="44"/></feSpecularLighting>' +
+      '<feComposite in="m" in2="s" operator="arithmetic" k2="1" k3=".5" result="o"/><feComposite in="o" in2="SourceAlpha" operator="in"/></filter>';
+  }
+  // Straw, crumbs and stains on the floor, more of them near the wall where a broom misses.
+  function litter(x0, w, seed) {
+    var q = rng(seed * 13 + 1), s = '', i;
+    for (i = 0; i < 2; i++) s += '<ellipse cx="' + f1(x0 + q() * w) + '" cy="' + f1(560 + q() * 110) + '" rx="' + f1(40 + q() * 50) + '" ry="' + f1(8 + q() * 8) + '" fill="#0c0502" opacity=".2" filter="url(#src-blur8)"/>';
+    for (i = 0; i < w / 14; i++) {
+      var x = x0 + q() * w, k = q() * q(), y = 486 + k * 200, z = .6 + k * 1.2, a = q();
+      s += a < .6 ? '<path d="M' + f1(x) + ',' + f1(y) + ' q' + f1(6 * z) + ',' + f1((q() - .5) * 5) + ' ' + f1((8 + q() * 10) * z) + ',' + f1((q() - .5) * 7) + '" stroke="' + (a < .3 ? '#a88a4e' : '#7a6236') + '" stroke-opacity=".6" stroke-width="' + f1(1.1 * z) + '" fill="none"/>'
+        : '<ellipse cx="' + f1(x) + '" cy="' + f1(y) + '" rx="' + f1(1.8 * z) + '" ry="' + f1(1.1 * z) + '" fill="' + (a < .8 ? '#1a100a' : '#8a7a62') + '" opacity=".6"/>';
+    }
+    return '<g class="src-nohit">' + s + '</g>';
+  }
+  // The dark a heavy thing leaves on the floor where it stands: a hard line at its foot and a soft pool in front.
+  function stand(x, y, w) { return '<ellipse cx="' + f1(x + w / 2) + '" cy="' + (y + 8) + '" rx="' + f1(w * .56) + '" ry="15" fill="#000" opacity=".5" filter="url(#src-blur8)"/><rect x="' + x + '" y="' + (y - 3) + '" width="' + w + '" height="6" fill="#000" opacity=".6" filter="url(#px-tight)"/>'; }
+  // The painted wool cloth in the shop's own cloth colour, lying flat: the rug by the door, the mat on the counter.
+  function mat(cx, y, w, h) { return '<image href="' + art('p_rug') + '" x="' + f1(cx - w / 2) + '" y="' + f1(y) + '" width="' + f1(w) + '" height="' + f1(h) + '" preserveAspectRatio="none" filter="url(#px-cloth)"/>'; }
+  // A worn rug on the floor, seen as low and wide as the boards are.
+  function rug(cx, y, w, t) {
+    if (arts) return '<ellipse cx="' + f1(cx) + '" cy="' + (y + 22) + '" rx="' + f1(w * .55) + '" ry="12" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' + mat(cx, y - 26, w * 1.12, 58);
+    var c = t.th.cloth, d = function (k) { return 'M' + f1(cx - w * .43 * k) + ',' + f1(y - 21 * k) + ' H' + f1(cx + w * .43 * k) + ' L' + f1(cx + w * .5 * k) + ',' + f1(y + 25 * k) + ' H' + f1(cx - w * .5 * k) + ' Z'; }, f = '', i;
+    for (i = 0; i < 22; i++) f += 'M' + f1(cx - w * .49 + i * w * .98 / 21) + ',' + (y + 24) + ' v6 ';
+    return '<path d="' + d(1.03) + '" fill="#000" opacity=".45" filter="url(#src-blur8)"/><g filter="url(#px-floor)"><path d="' + f + '" stroke="' + mix(t.th.trim, '#000', .3) + '" stroke-width="2"/><path d="' + d(1) + '" fill="' + mix(c, '#000', .15) + '"/><path d="' + d(.88) + '" fill="none" stroke="' + mix(t.th.trim, '#000', .2) + '" stroke-width="3"/><path d="' + d(.62) + '" fill="' + mix(c, '#000', .4) + '"/><path d="' + d(.3) + '" fill="' + mix(t.th.trim, '#000', .35) + '"/></g>';
+  }
+  /* The keeper's portrait as a framed painting hung on chains from the beam:
+     the shop page's picture, or a plain shape when the page has none. */
+  function painting(url, t) {
+    if (arts) return '<ellipse cx="648" cy="222" rx="120" ry="128" fill="#000" opacity=".5" filter="url(#src-blur14)"/><clipPath id="px-oval"><ellipse cx="641" cy="211" rx="82" ry="107"/></clipPath><g clip-path="url(#px-oval)"><rect x="555" y="100" width="172" height="222" fill="#231c18"/>' +
+      (url ? '<image href="' + esc(url) + '" x="555" y="100" width="172" height="222" preserveAspectRatio="xMidYMid slice"/>' : '<g fill="#0c0908" opacity=".8" filter="url(#px-tight)"><ellipse cx="641" cy="188" rx="27" ry="34"/><path d="M563,326 C566,262 602,250 628,240 L629,214 H653 L654,240 C680,250 716,262 719,326 Z"/></g>') +
+      '<ellipse cx="641" cy="211" rx="82" ry="107" fill="none" stroke="#000" stroke-width="16" opacity=".55" filter="url(#src-blur5)"/><rect x="555" y="100" width="172" height="222" fill="url(#px-varnish)"/></g>' + artPiece('frame', 520, 34, 240, 321);
+    var x = 641, y = 246, a = 98, b = 112, tr = t.th.trim, wd = t.th.wood, s = '';
+    [-1, 1].forEach(function (d) { var X = x + d * 62; for (var i = 0; i < 9; i++) s += '<ellipse cx="' + X + '" cy="' + (50 + i * 10.4) + '" rx="' + (i % 2 ? 1.6 : 3.4) + '" ry="6.4" fill="none" stroke="' + mix(tr, '#000', .45) + '" stroke-width="2"/>'; });
+    function box(g, c, more) { return '<rect x="' + (x - a - g) + '" y="' + (y - b - g) + '" width="' + 2 * (a + g) + '" height="' + 2 * (b + g) + '" rx="2" fill="' + c + '"' + (more || '') + '/>'; }
+    s += '<rect x="' + (x - a - 8) + '" y="' + (y - b + 8) + '" width="' + (2 * a + 32) + '" height="' + (2 * b + 24) + '" fill="#000" opacity=".5" filter="url(#src-blur14)"/><g filter="url(#px-frame)">' + box(17, mix(wd, '#000', .34)) + box(8, mix(tr, '#000', .3)) + box(4, mix(wd, '#000', .62)) + '</g>';
+    s += '<path d="M' + (x - a - 17) + ',' + (y + b + 17) + ' V' + (y - b - 17) + ' H' + (x + a + 17) + '" fill="none" stroke="#ffe6b8" stroke-opacity=".28" stroke-width="2"/>';
+    s += '<g data-k="keeper">' + box(0, url ? '#2a2018' : '#4a3a2c') + (url ? '<image href="' + esc(url) + '" x="' + (x - a) + '" y="' + (y - b) + '" width="' + 2 * a + '" height="' + 2 * b + '" preserveAspectRatio="xMidYMid slice"/>'
+      : '<circle cx="' + x + '" cy="' + (y - 22) + '" r="38" fill="url(#cm-sil)"/><path d="M' + (x - 78) + ',' + (y + b) + ' C' + (x - 74) + ',' + (y + 34) + ' ' + (x - 34) + ',' + (y + 18) + ' ' + x + ',' + (y + 18) + ' S' + (x + 74) + ',' + (y + 34) + ' ' + (x + 78) + ',' + (y + b) + ' Z" fill="url(#cm-sil)"/>') + '</g>';
+    // The frame's own shade over the picture's top and left, and a sweep of lamp light on the varnish.
+    return s + box(0, 'url(#px-varnish)') + '<path d="M' + (x - a) + ',' + (y + b) + ' V' + (y - b) + ' H' + (x + a) + '" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="7" filter="url(#px-tight)"/>';
+  }
+  /* Any prop in any bay: each is drawn where the room draws it, then carried to its place here. */
+  // A plain likeness of each thing on the floor, for a room without its paintings.
+  Object.keys(GROUND).forEach(function (n) {
+    PROPS[n] = function (t, p) {
+      var w = GROUND[n][0] * .8, h = GROUND[n][1], x = p.x - w / 2, y = p.y - h, wd = t.th.wood;
+      var c = { sack: '#8a7650', fern: '#3f5a36', canes: '#8d8676', trunks: '#6a4030', carpet: t.th.cloth }[n] || mix(wd, '#000', .15);
+      return '<rect x="' + f1(x) + '" y="' + f1(y) + '" width="' + f1(w) + '" height="' + h + '" rx="' + (n === 'sack' || n === 'barrel' || n === 'fern' ? 18 : 5) + '" fill="' + c + '"/>' + [.25, .75].map(function (k) { return '<rect x="' + f1(x) + '" y="' + f1(y + h * k) + '" width="' + f1(w) + '" height="5" fill="#000" opacity=".35"/>'; }).join('');
+    };
+  });
+  function props(list, k, x0, w, t, v, moves, held) {
+    var s = '', n = { floor: 0, top: 0, wall: 0 };
+    list.forEach(function (p) {
+      var m = PROP_AT[p]; if (!m || !PROPS[p]) return;
+      var a = m.at, bench = k === 'bench', q, X, Y, z = 1, art = '', before = s;
+      var put = arts && ART_PROPS[p] ? function (t, q) { return ART_PROPS[p](q, t); } : PROPS[p];
+      try {
+        if (a === 'cL' || a === 'tallR') {
+          q = a === 'cL' ? { x: 200, y: 492 } : { x: 1090, y: 470 };
+          if (k === 'keeper') { X = x0 + 95 + n.top * 90; Y = 500; z = .8; } else if (bench) { X = x0 + 105 + n.top * 160; Y = 482; } else { X = x0 + w / 2 + [0, 95, -95][n.floor % 3]; Y = 610; z = 1.25; n.floor++; }
+          n.top++; art = put(t, q);
+        } else if (a === 'piece') { q = { x: 900, y: 470 }; X = x0 + w / 2 + (n.floor ? (n.floor % 2 ? 105 : -105) : 0); Y = 560; z = 1.35; n.floor++; art = put(t, q); }
+        else if (a === 'ground') { q = { x: 0, y: 0 }; n.stood = (n.stood || 0) + 1; X = x0 + (n.stood % 2 ? w - 74 : 74) + (n.stood > 2 ? (n.stood % 2 ? -96 : 96) : 0); Y = 648; art = put(t, q); }
+        else if (a === 'wallR') { q = { x: 1130, y: 0 }; X = x0 + (n.wall++ % 2 ? w - 62 : 62); Y = 0; art = put(t, q); }
+        else if (a === 'ceil') { q = { x: 0, y: 0 }; X = x0 + w / 2 - (w < 600 ? 728 : 840); Y = 0; art = '<g clip-path="url(#px-all)">' + put(t, q) + '</g>'; }
+        else if (a === 'air') { q = { x: 0, y: 0 }; X = x0 + w / 2 - (w < 600 ? 790 : 510); Y = 0; art = put(t, q); }
+        else if (a === 'ladder') { q = { x: 0, y: 0 }; X = x0 + w / 2 - 300; Y = 30; art = put(t, q); }
+        else if (a === 'lane') return;
+        else { q = p === 'sparks' ? { x: t.th.light === 'forge' && arts ? t.lp.x : x0 + w / 2, y: 440 } : { x: 0, y: 0 }; X = q.x; Y = q.y; art = put(t, q); }
+        // The owner's own move and size come last, about the prop's own middle; held says where each ended up.
+        var mv = moves[p] || [0, 0, 1], sl = arts && p === 'floating-books' ? [600, 230, 150, 130] : (GROUND[p] ? [-GROUND[p][0] / 2, -GROUND[p][1], GROUND[p][0], GROUND[p][1]] : CM_SLOTS[a]) || [q.x - 60, q.y - 150, 120, 150], hx = X + (sl[0] + sl[2] / 2 - q.x) * z, hy = Y + (sl[1] + sl[3] / 2 - q.y) * z;
+        held.push({ prop: p, x: hx + mv[0] - x0, y: hy + mv[1], w: Math.min(w, sl[2] * z * mv[2]), h: sl[3] * z * mv[2] });
+        if (z !== 1 || X !== q.x || Y !== q.y) art = '<g transform="translate(' + X + ' ' + Y + ') scale(' + z + ') translate(' + -q.x + ' ' + -q.y + ')">' + art + '</g>';
+        s += (z > 1.2 ? '<ellipse cx="' + X + '" cy="' + (Y + 3) + '" rx="95" ry="11" fill="#000" opacity=".5" filter="url(#src-blur8)"/>' : '') + art;
+        if (moves[p]) s = before + '<g transform="translate(' + f1(hx + mv[0]) + ' ' + f1(hy + mv[1]) + ') scale(' + mv[2] + ') translate(' + f1(-hx) + ' ' + f1(-hy) + ')">' + s.slice(before.length) + '</g>';
+        // A painting has its own light and shade, so it is kept out of the drawn props, which are made solid together.
+        if (put !== PROPS[p]) { arts.over += s.slice(before.length); s = before; }
+      } catch (e) { /* a prop that needs the whole room is left out here */ }
+    });
+    return s;
+  }
+
+  var POST_ART = ART_AT + 'p_post.webp';
+  function drawPost(wd, soft, painted) {
+    if (painted && !soft) return '<defs>' + artF('p', [0, 0, 60, 484], mix(wd, '#000', .2), .25, 0, [], '#fff', 1) + '<linearGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="h" x2="0" y2="1"><stop offset="0" stop-color="#0c0704" stop-opacity=".6"/><stop offset=".3" stop-color="#0c0704" stop-opacity=".18"/><stop offset="1" stop-color="#0c0704" stop-opacity=".45"/></linearGradient></defs><rect width="60" y="34" height="450" fill="url(#g)"/><image href="' + POST_ART + '" width="60" height="484" filter="url(#p)"/><rect x="14" width="32" height="484" fill="url(#h)"/>';
+    if (soft) return '<defs><linearGradient id="g"><stop offset="0" stop-color="#0a0604" stop-opacity="0"/><stop offset=".5" stop-color="#0a0604" stop-opacity=".92"/><stop offset="1" stop-color="#0a0604" stop-opacity="0"/></linearGradient></defs><rect width="60" height="484" fill="url(#g)"/>';
+    return '<defs>' + woodF('p', 9, .16, .004, cmRgb(wd, .16), cmRgb(wd, .55)) + '<linearGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="h"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".35" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient></defs><rect width="60" y="34" height="450" fill="url(#g)"/><g><rect x="15" width="30" height="484" fill="#000" filter="url(#p)"/><rect x="15" width="30" height="484" fill="url(#h)"/><rect x="11" y="462" width="38" height="24" fill="' + mix(wd, '#000', .5) + '"/><rect x="9" y="32" width="42" height="14" fill="' + mix(wd, '#000', .4) + '"/></g>';
+  }
+  function drawWare(it, icons) { return '<svg viewBox="-35 -75 70 77"><defs>' + common() + '</defs>' + (paintedWare(it, function (n) { return ART_AT + n + '.webp'; }) || drawnWare(it, 'L', icons)) + '</svg>'; }
+
   function render(host, model, hooks) {
     injectStyle();
     if (host._counter) { host._counter.update(model); return host._counter; }
@@ -2637,8 +3098,10 @@
   // The builder's small pictures of the room dressed another way: cb gets an image address, or '' when there is no room to draw them.
   function thumbOf(host, theme, crop, cb, alive) { var c = host && host._counter; if (c) c.thumb(theme, crop, cb, alive); else cb(''); }
   window.ShopRoomCounter = {
-    render: render, layout: layout, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
-    options: { skeleton: { shape: CM_OPT.shape, opening: CM_OPT.opening, display: CM_OPT.display, counter: CM_OPT.counter }, theme: { wall: CM_OPT.wall, light: CM_OPT.light, outside: CM_OPT.outside, scene: CM_OPT.scene }, picture: CM_PIC, move: CM_MOVE, props: CM_PROPS, propAt: PROP_AT, slots: CM_SLOTS }, family: family, floorPiece: floorPiece, shade: shade, initials: initials, safeUrl: safeUrl, ware: ware, CAP: CAP,
+    render: render, layout: layout, injectStyle: injectStyle,
+    // The campaign's sky just now: { hour: day, dusk or night, like: the kind of weather }, or null when it can't be read.
+    liveSky: function (cid) { return cmLive(cid).then(function (got) { return got && got.src.hour ? { hour: got.src.hour, like: got.src.like || '' } : null; }); }, drawBay: drawBay, bayWidth: bayWidth, stands: STANDS, drawPost: drawPost, postArt: POST_ART, drawWare: drawWare, starters: CM_STARTERS, starterFor: starterFor, normalise: cmNorm,
+    options: { skeleton: { shape: CM_OPT.shape, opening: CM_OPT.opening, display: CM_OPT.display, counter: CM_OPT.counter }, theme: { wall: CM_OPT.wall, light: CM_OPT.light, outside: CM_OPT.outside, scene: CM_OPT.scene }, picture: CM_PIC, move: CM_MOVE, props: CM_PROPS, floorProps: Object.keys(GROUND), propAt: PROP_AT, slots: CM_SLOTS }, family: family, floorPiece: floorPiece, shade: shade, initials: initials, safeUrl: safeUrl, ware: ware, CAP: CAP,
     // What the parts packs are written with: the room's tables and its drawing helpers.
     kit: { CM_SCENES: CM_SCENES, CM_COLS: CM_COLS, CM_CSS: CM_CSS, CM_LAYER: CM_LAYER, CM_LIGHT: CM_LIGHT, CM_LPOS: CM_LPOS, CM_OPEN_INFO: CM_OPEN_INFO, CM_OPT: CM_OPT, CM_PROPS: CM_PROPS, CM_ROWS: CM_ROWS, CM_STARTERS: CM_STARTERS, CM_TALL: CM_TALL, CM_WALLFQ: CM_WALLFQ, CM_WHERE: CM_WHERE, cmCandle: cmCandle, cmFrame: cmFrame, cmGrid: cmGrid, cmM: cmM, cmPost: cmPost, cmRainIn: cmRainIn, cmShelfBoard: cmShelfBoard, cmSky: cmSky, cmSkyline: cmSkyline, cmTop: cmTop, cmUnitFrame: cmUnitFrame, COUNTERS: COUNTERS, DISPLAYS: DISPLAYS, f1: f1, hex: hex, LIGHTS: LIGHTS, lin: lin, mix: mix, OPENINGS: OPENINGS, PROP_AT: PROP_AT, PROPS: PROPS, rad: rad, rng: rng, SHAPES: SHAPES, WALLS: WALLS },
     sync: function (host, model) { if (host && host._counter) host._counter.update(model); },
@@ -2647,6 +3110,7 @@
     escape: function (host) { return !!call(host, 'escape'); },
     pause: function (host, on) { call(host, 'pause', on); },
     bought: function (host, n) { call(host, 'bought', n); },
+    refit: function (host) { call(host, 'refit'); }, act: function (host, b) { call(host, 'act', b); }, turn: function (host) { call(host, 'turn'); },
     destroy: function (host) { if (host && host._counter) { host._counter.destroy(); delete host._counter; } }
   };
 })();

@@ -135,6 +135,7 @@ func RegisterStreetRoutes(e *echo.Echo, h *ShopStreetHandler, campaignSvc campai
 		addons.RequireAddon(addonSvc, AddonSlug),
 	)
 	cg.PUT("/armory/shops/:eid/front", h.PutFront, campaigns.RequireRole(campaigns.RoleOwner))
+	cg.PUT("/armory/shops/street/look", h.PutLook, campaigns.RequireRole(campaigns.RoleOwner))
 }
 
 // RegisterShelfRoutes sets up today's shelf: anyone who can view the shop

@@ -23,7 +23,8 @@ func NewShopStreetHandler(svc ShopStreetService) *ShopStreetHandler {
 	return &ShopStreetHandler{svc: svc}
 }
 
-// Street handles GET /campaigns/:id/armory/shops/street.
+// Street handles GET /campaigns/:id/armory/shops/street. With ?shop=<page id>
+// it answers with that shop alone.
 func (h *ShopStreetHandler) Street(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -32,6 +33,9 @@ func (h *ShopStreetHandler) Street(c *echo.Context) error {
 	v, err := h.svc.Street(c.Request().Context(), cc.Campaign.ID, cc.VisibilityRole(), auth.GetUserID(c))
 	if err != nil {
 		return listError(err)
+	}
+	if shop := c.QueryParam("shop"); shop != "" {
+		v = v.only(shop)
 	}
 	return c.JSON(http.StatusOK, v)
 }
@@ -56,4 +60,21 @@ func (h *ShopStreetHandler) PutFront(c *echo.Context) error {
 		return listError(err)
 	}
 	return c.JSON(http.StatusOK, frontResponse{Front: front})
+}
+
+// PutLook handles PUT /campaigns/:id/armory/shops/street/look?town=<page id>.
+func (h *ShopStreetHandler) PutLook(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	raw, err := io.ReadAll(io.LimitReader(c.Request().Body, maxShopFrontBytes))
+	if err != nil {
+		return apperror.NewBadRequest("could not read request body")
+	}
+	look, err := h.svc.SaveLook(c.Request().Context(), cc.Campaign.ID, c.QueryParam("town"), cc.VisibilityRole(), auth.GetUserID(c), raw)
+	if err != nil {
+		return listError(err)
+	}
+	return c.JSON(http.StatusOK, look)
 }
