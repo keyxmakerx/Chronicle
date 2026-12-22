@@ -27,6 +27,21 @@ type CampaignLookup interface {
 	CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*entities.EffectivePermission, error)
 }
 
+// ClimateLister is a CampaignLookup or EntityCreator that also knows the
+// climates a place can take, so the review names a wrong one before the save
+// does.
+type ClimateLister interface {
+	Climates() []entities.ClimateChoice
+}
+
+// climatesOf is src's climates, nil when it doesn't list them.
+func climatesOf(src any) []entities.ClimateChoice {
+	if l, ok := src.(ClimateLister); ok {
+		return l.Climates()
+	}
+	return nil
+}
+
 // Classification is the per-page outcome of Classify. Stored on the
 // review-row struct that ReviewScreen renders; the commit handler
 // consumes the same struct to decide create vs map vs skip / rename
@@ -251,7 +266,7 @@ func (c *Classifier) checkFields(pages []ParsedPage, cls []Classification) {
 			cls[i].FieldsSummary = fmt.Sprintf("Sets %d sheet %s, checked against the category picked here", n, pluralWord(n, "field", "fields"))
 			continue
 		}
-		checked, problems := CheckFields(et.Fields, p.FrontMatter.Fields)
+		checked, problems := CheckFields(et.Fields, p.FrontMatter.Fields, climatesOf(c.lookup))
 		if len(problems) > 0 {
 			cls[i].Status = StatusFieldProblem
 			cls[i].Reason = "These sheet fields don't fit the " + et.Name + " category: " + strings.Join(problems, " ")

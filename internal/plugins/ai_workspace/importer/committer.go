@@ -620,6 +620,9 @@ func (c *Committer) commitRow(
 	if err != nil {
 		out.Status = StatusFailed
 		out.Reason = "Could not save this page. Try again in a moment."
+		if why := refusal(err); why != "" {
+			out.Reason = "Not saved: " + why + "."
+		}
 		if parentID != "" {
 			out.Reason = parentReason(err, out.Reason)
 		}
@@ -785,6 +788,9 @@ func (c *Committer) commitUpdate(
 		if err := c.creator.MergeFields(ctx, existing.ID, fields); err != nil {
 			out.Status = StatusFailed
 			out.Reason = "Updated the page, but could not write its sheet fields. Open the page to set them."
+			if why := refusal(err); why != "" {
+				out.Reason = "Updated the page, but not its sheet fields: " + why + "."
+			}
 			return out
 		}
 	}
@@ -1069,11 +1075,20 @@ func (c *Committer) resolveParent(ctx context.Context, campaignID string, page P
 // parent, wrong campaign) instead of a generic failure; anything else
 // keeps the fallback so no raw error reaches the review screen.
 func parentReason(err error, fallback string) string {
-	var ae *apperror.AppError
-	if errors.As(err, &ae) && ae.Code == 400 && ae.Message != "" {
-		return "Could not set the parent: " + ae.Message + "."
+	if why := refusal(err); why != "" {
+		return "Could not set the parent: " + why + "."
 	}
 	return fallback
+}
+
+// refusal is the entities service's own words for turning a page down, which
+// trying again won't change; "" for any other error.
+func refusal(err error) string {
+	var ae *apperror.AppError
+	if errors.As(err, &ae) && ae.Code == 400 {
+		return ae.Message
+	}
+	return ""
 }
 
 // suffixUntilFree appends "(Imported)" then "-2", "-3", ... to the
@@ -1172,7 +1187,7 @@ func (c *Committer) sheetFields(ctx context.Context, campaignID string, typeID i
 		if t.ID != typeID {
 			continue
 		}
-		checked, problems := CheckFields(t.Fields, UseDeclaredFormula(t.Fields, page.FrontMatter.Fields, formula))
+		checked, problems := CheckFields(t.Fields, UseDeclaredFormula(t.Fields, page.FrontMatter.Fields, formula), climatesOf(c.creator))
 		if len(problems) == 0 {
 			problems = LinkFields(t.Fields, checked, links)
 		}

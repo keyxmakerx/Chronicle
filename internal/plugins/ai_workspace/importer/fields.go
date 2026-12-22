@@ -22,8 +22,9 @@ import (
 //
 // A null value clears that field. Lists and maps go into text fields as
 // JSON text, the shape a system's sheet keeps structured data in (a stat
-// block's abilities, say).
-func CheckFields(defs []entities.FieldDefinition, in map[string]any) (map[string]any, []string) {
+// block's abilities, say). climates is what a climate field takes; none
+// leaves that check to the page save.
+func CheckFields(defs []entities.FieldDefinition, in map[string]any, climates []entities.ClimateChoice) (map[string]any, []string) {
 	if len(in) == 0 {
 		return nil, nil
 	}
@@ -45,7 +46,7 @@ func CheckFields(defs []entities.FieldDefinition, in map[string]any) (map[string
 			problems = append(problems, fmt.Sprintf("%q is not one of this category's fields.", k))
 			continue
 		}
-		v, problem := fieldValue(def, in[k])
+		v, problem := fieldValue(def, in[k], climates)
 		if problem != "" {
 			problems = append(problems, fmt.Sprintf("%s: %s", def.Label, problem))
 			continue
@@ -139,7 +140,7 @@ func UseDeclaredFormula(defs []entities.FieldDefinition, fields map[string]any, 
 
 // fieldValue checks one value against its field's type, returning what to
 // store. The types are the sheet form's input types.
-func fieldValue(def entities.FieldDefinition, v any) (any, string) {
+func fieldValue(def entities.FieldDefinition, v any, climates []entities.ClimateChoice) (any, string) {
 	if v == nil {
 		return nil, ""
 	}
@@ -190,20 +191,25 @@ func fieldValue(def entities.FieldDefinition, v any) (any, string) {
 		}
 		return nil, fmt.Sprintf("%q is not one of: %s.", s, strings.Join(def.Options, ", "))
 	case entities.FieldTypeClimate:
-		// Climate ids are lower-case words joined by hyphens; the page save
-		// refuses one the calendar doesn't list, naming the ones it does.
 		s, ok := scalarText(v)
 		if !ok {
 			return nil, "needs a climate id, such as desert or cold-coast."
 		}
-		return strings.Join(strings.Fields(strings.ToLower(s)), "-"), ""
+		choices := make([]placeChoice, len(climates))
+		for i, c := range climates {
+			choices[i] = placeChoice{c.ID, c.Name}
+		}
+		return placeValue(s, choices)
 	case entities.FieldTypeTerrain:
-		// The page save refuses an id that is not one of the six lands.
 		s, ok := scalarText(v)
 		if !ok {
 			return nil, "needs a terrain, such as forest or city."
 		}
-		return strings.ToLower(strings.TrimSpace(s)), ""
+		choices := make([]placeChoice, len(entities.Terrains))
+		for i, t := range entities.Terrains {
+			choices[i] = placeChoice{t.ID, t.Name}
+		}
+		return placeValue(s, choices)
 	case "url":
 		s, ok := scalarText(v)
 		if !ok {
@@ -262,6 +268,27 @@ func fieldValue(def entities.FieldDefinition, v any) (any, string) {
 		}
 		return text, ""
 	}
+}
+
+// placeChoice is one climate or terrain a place can take.
+type placeChoice struct{ id, name string }
+
+// placeValue is the id s stands for, by id or by the name the page shows
+// ("Warm coast" is stored as mediterranean). Empty means the place has none of
+// its own. With no choices to check against, s is only written as an id.
+func placeValue(s string, choices []placeChoice) (any, string) {
+	id := strings.Join(strings.Fields(strings.ToLower(s)), "-")
+	if id == "" || len(choices) == 0 {
+		return id, ""
+	}
+	ids := make([]string, len(choices))
+	for i, c := range choices {
+		if id == c.id || strings.EqualFold(strings.TrimSpace(s), c.name) {
+			return c.id, ""
+		}
+		ids[i] = c.id
+	}
+	return nil, fmt.Sprintf("%q is not one of: %s.", s, strings.Join(ids, ", "))
 }
 
 // wordList is v's items as text when v is a list of plain values.
