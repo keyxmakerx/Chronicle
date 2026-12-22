@@ -51,10 +51,11 @@ func RegisterRoutes(e *echo.Echo, h *SystemHandler, addonSvc addons.AddonService
 		campaigns.AllowPublicCampaignAccess(campaignSvc),
 		requireSystemAddon(addonSvc, h.campaignSystems),
 	)
-	pub.GET("/widgets/:slug", h.WidgetScriptAPI, campaigns.RequireViewAccess())
-	pub.GET("/rules-glossary", h.RulesGlossaryAPI, campaigns.RequireViewAccess())
+	gz := middleware.RulesGzip()
+	pub.GET("/widgets/:slug", h.WidgetScriptAPI, campaigns.RequireViewAccess(), gz)
+	pub.GET("/rules-glossary", h.RulesGlossaryAPI, campaigns.RequireViewAccess(), gz)
 	pub.GET("/rules-block", h.RulesBlockAPI, campaigns.RequireViewAccess())
-	pub.GET("/data/:file", h.SystemDataAPI, campaigns.RequireViewAccess())
+	pub.GET("/data/:file", h.SystemDataAPI, campaigns.RequireViewAccess(), gz)
 	pub.GET("/:cat/:item/tooltip", h.TooltipAPI, campaigns.RequireViewAccess())
 }
 

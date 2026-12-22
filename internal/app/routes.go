@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -4547,6 +4548,11 @@ func (a *App) RegisterRoutes() {
 		Slug: calendar.PluginSlug,
 		Widgets: []PluginWidget{
 			{Name: "page_timeline", Scripts: []string{"/static/js/widgets/page_timeline.js"}},
+			{Name: "calendar_view", Scripts: calendarViewScripts},
+			// A card opens its calendar in place, so the list loads the
+			// calendar's own scripts ahead of the press.
+			{Name: "calendar_open", Scripts: append(slices.Clone(calendarViewScripts), "/static/js/calendar_open.js")},
+			{Name: "calendar_era_look", Scripts: []string{"/static/js/widgets/calendar_era_blend.js", "/static/js/widgets/calendar_era_look.js"}},
 		},
 		HealthCheck: func() error {
 			if a.PluginHealth != nil && !a.PluginHealth.IsHealthy(calendar.PluginSlug) {
@@ -4573,28 +4579,10 @@ func (a *App) RegisterRoutes() {
 	// both paths deliver the same scripts; each re-inits on
 	// htmx:afterSettle/htmx:load and no-ops when its mount is absent.
 	//
-	// Calendar scripts: calendar_era_blend.js loads first (era colours for
-	// calendar_view.js and calendar_era_look.js); calendar_view.js mounts on
-	// data-widget="calendar_view" and opens calendar_game_night.js;
-	// calendar_editor.js self-gates on data-can-edit="true" and opens
-	// calendar_event_drawer.js and calendar_weather_sheet.js (both loaded
-	// first; the drawer's repeat logic is calendar_rule.js, loaded before it);
-	// calendar_open.js opens the Calendars page's cards. Every script
-	// no-ops when its mount is absent.
+	// Keep this list to scripts that have no widget mount of their own: a
+	// feature that has one belongs in its plugin's Widgets (ADR-063).
 	pluginBodyScripts := []string{
 		"/static/plugins/" + entities.PluginSlug + "/js/characters.js",
-		"/static/js/widgets/calendar_era_blend.js",
-		"/static/js/widgets/calendar_era_look.js",
-		"/static/js/widgets/calendar_view.js",
-		"/static/js/widgets/calendar_game_night.js",
-		"/static/js/widgets/calendar_rule.js",
-		"/static/js/widgets/calendar_event_drawer.js",
-		"/static/js/widgets/calendar_weather_sheet.js",
-		"/static/js/widgets/calendar_editor.js",
-		"/static/js/calendar_open.js",
-		// Mounts on the availability page's data-availability-root; it needs
-		// Chronicle.apiFetch, so it has to run after boot.js.
-		"/static/js/availability.js",
 		// After boot.js, so Chronicle exists before a token can arrive. It
 		// does nothing on pages without #notes-embed.
 		"/static/js/notes_embed.js",
@@ -4805,6 +4793,7 @@ func (a *App) RegisterRoutes() {
 		Slug:     sessions.PluginSlug,
 		StaticFS: echo.MustSubFS(sessions.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
+			{Name: "availability", Scripts: []string{"/static/js/availability.js"}},
 			{Name: "last-seen", Scripts: []string{"js/last_seen.js"}},
 			{Name: "session-edit", Scripts: []string{"js/session_edit.js"}},
 			{Name: "night-date", Scripts: []string{"js/night_date.js"}},
@@ -4930,7 +4919,9 @@ func (a *App) RegisterRoutes() {
 		Slug:     timeline.PluginSlug,
 		StaticFS: echo.MustSubFS(timeline.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
-			{Name: "timeline-river", Scripts: []string{"js/timeline_river.js"}},
+			// The river counts days with the calendar's own maths, which
+			// calendar_view.js publishes.
+			{Name: "timeline-river", Scripts: []string{"/static/js/widgets/calendar_view.js", "js/timeline_river.js"}},
 			{Name: "timeline-viz", Scripts: []string{"js/timeline_viz.js"}},
 			{Name: "timeline-widget", Scripts: []string{"js/timeline_widget.js"}},
 			{Name: "timeline-page", Scripts: []string{"js/timeline_page.js"}},
@@ -7188,9 +7179,11 @@ func (a *App) RegisterRoutes() {
 			}
 
 			// System-provided widget scripts for the enabled game system.
-			if sysScripts := systemHandler.GetSystemWidgetScriptURLs(reqCtx, cc.Campaign.ID); len(sysScripts) > 0 {
+			if sys := systemHandler.GetSystemWidgetScripts(reqCtx, cc.Campaign.ID); sys != nil {
 				existing := layouts.GetExtWidgetScripts(ctx)
-				ctx = layouts.SetExtWidgetScripts(ctx, append(existing, sysScripts...))
+				ctx = layouts.SetExtWidgetScripts(ctx, append(existing, sys.Every...))
+				ctx = layouts.AddWidgetScripts(ctx, sys.OnSight)
+				ctx = layouts.SetWidgetExtras(ctx, sys.With)
 			}
 		}
 
@@ -8344,6 +8337,42 @@ func (a *App) RegisterRoutes() {
 	widgetScripts = m
 }
 
+// calendarViewScripts is the calendar page's code in load order. The first
+// five publish what calendar_view.js and calendar_editor.js call; the editor
+// comes last because it reads calendar_view.js's globals as it runs, and it
+// attaches itself to a calendar already mounted.
+var calendarViewScripts = []string{
+	"/static/js/widgets/calendar_era_blend.js",
+	"/static/js/widgets/calendar_game_night.js",
+	"/static/js/widgets/calendar_rule.js",
+	"/static/js/widgets/calendar_event_drawer.js",
+	"/static/js/widgets/calendar_weather_sheet.js",
+	"/static/js/widgets/calendar_view.js",
+	"/static/js/widgets/calendar_editor.js",
+}
+
+// editorScripts is what the page editor is built from, in load order: TipTap
+// first, the slash menu before the parts that add a command to it. The jot,
+// journal and note widgets write with the same parts.
+var editorScripts = []string{
+	"/static/vendor/tiptap-bundle.min.js",
+	"/static/js/widgets/editor_mention.js",
+	"/static/js/widgets/editor_notelink.js",
+	"/static/js/widgets/editor_scene.js",
+	"/static/js/widgets/editor_secret.js",
+	"/static/js/widgets/editor_autolink.js",
+	"/static/js/widgets/editor_slash.js",
+	"/static/js/widgets/editor_outline.js",
+	"/static/js/widgets/editor_image.js",
+	"/static/js/widgets/editor_rolltable.js",
+	"/static/js/widgets/editor_diagram.js",
+}
+
+// withEditor lists the editor's parts, then a widget's own scripts.
+func withEditor(scripts ...string) []string {
+	return append(slices.Clone(editorScripts), scripts...)
+}
+
 // coreWidgets are the on-sight widgets whose scripts live under
 // /static/js/widgets/ rather than in a plugin: each loads on the first page
 // that mounts it (ADR-063). Helpers come first, the registering script last.
@@ -8356,17 +8385,18 @@ var coreWidgets = []PluginWidget{
 	{Name: "account-campaign", Scripts: []string{"/static/js/widgets/account_campaign.js"}},
 	{Name: "invitation-time", Scripts: []string{"/static/js/widgets/invitation_time.js"}},
 	{Name: "calendar_event_roll", Scripts: []string{"/static/js/widgets/calendar_event_roll.js"}},
-	{Name: "journal", Scripts: []string{"/static/js/widgets/journal_list.js", "/static/js/widgets/journal.js"}},
+	{Name: "editor", Scripts: withEditor("/static/js/widgets/editor.js")},
+	{Name: "journal", Scripts: withEditor("/static/js/widgets/journal_list.js", "/static/js/widgets/journal.js")},
 	{Name: "permissions", Scripts: []string{"/static/js/widgets/permissions.js"}},
 	{Name: "groups", Scripts: []string{"/static/js/widgets/groups.js"}},
 	{Name: "relation-graph", Scripts: []string{"/static/js/widgets/relation_graph.js"}},
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
-	{Name: "entity-posts", Scripts: []string{"/static/js/widgets/entity_posts.js"}},
+	{Name: "entity-posts", Scripts: withEditor("/static/js/widgets/entity_posts.js")},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
-	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
+	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},

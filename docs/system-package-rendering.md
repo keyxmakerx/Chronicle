@@ -463,7 +463,8 @@ When the campaign's AI writes a page with sheet fields, the AI Import review
 row can set each number beside what your published formulas give and let the
 director take the formula's. Chronicle does no arithmetic: your package adds
 the check, keyed by sheet kind, from any script loaded for the campaign (text
-renderer or widget):
+renderer or widget). An `on_sight` widget names `import-sheet-check` in
+`loads_with`, so it is there when a review row asks:
 
 ```js
 (Chronicle.sheetChecks = Chronicle.sheetChecks || {}).creature = {

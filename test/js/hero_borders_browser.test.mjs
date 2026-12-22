@@ -80,22 +80,25 @@ function page({ accent = '#6366f1', look = true, dark = false, borders = true, p
 }
 
 async function open(t, o = {}) {
-  const { width = 390, height = 844, p = MAIN, draft = null, failPictures = [], mouse = false } = o;
+  const { width = 390, height = 844, p = MAIN, draft = null, failPictures = [], mouse = false, noWorker = false } = o;
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: !mouse && width < 900, isMobile: false });
   const pg = await ctx.newPage();
   const errors = [];
   pg.on('pageerror', (e) => errors.push(String(e)));
-  await pg.addInitScript(({ draft, key }) => {
+  await pg.addInitScript(({ draft, key, noWorker }) => {
     if (draft) localStorage.setItem(key, JSON.stringify(draft));
     // What the colouring makes and gives back, and how many pictures it draws.
-    window.__made = 0; window.__revoked = 0; window.__blobs = 0;
+    window.__made = 0; window.__revoked = 0; window.__blobs = 0; window.__asked = 0;
+    if (noWorker) delete window.OffscreenCanvas;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...a) { window.__asked++; return post.apply(this, a); };
     const mkUrl = URL.createObjectURL.bind(URL), rev = URL.revokeObjectURL.bind(URL), toBlob = HTMLCanvasElement.prototype.toBlob;
     URL.createObjectURL = (b) => { window.__made++; return mkUrl(b); };
     URL.revokeObjectURL = (u) => { window.__revoked++; return rev(u); };
     HTMLCanvasElement.prototype.toBlob = function (...a) { window.__blobs++; return toBlob.apply(this, a); };
-  }, { draft, key: DRAFT });
+  }, { draft, key: DRAFT, noWorker });
   await pg.route('http://t.test/**', (route) => {
     const req = route.request(), u = new URL(req.url()), path = u.pathname;
     const ok = (b, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(b) });
@@ -217,7 +220,8 @@ for (const [label, width, desk] of sizes) {
     await madeOn(pg, desk, 'B', '--trim-img');
     await madeOn(pg, desk, 'C', '--trim-img');
     await idle(pg);
-    assert.equal(await pg.evaluate(() => window.__blobs), 1, 'one picture is drawn');
+    assert.equal(await pg.evaluate(() => window.__asked), 1, 'one picture is asked for');
+    assert.equal(await pg.evaluate(() => window.__blobs), 0, 'and the page itself draws none');
     assert.equal(await pg.evaluate(() => window.__made), 1);
     const imgs = (await trimOf(pg, cards(desk))).filter((c) => c.trim).map((c) => c.img);
     assert.equal(new Set(imgs).size, 1, 'and all three wear it');
@@ -225,7 +229,28 @@ for (const [label, width, desk] of sizes) {
     const two = await open(t, { width, p: diff });
     await madeOn(two.pg, desk, 'B', '--trim-img');
     await madeOn(two.pg, desk, 'A', '--trim-img');
-    assert.equal(await two.pg.evaluate(() => window.__blobs), 2, 'another colour is another job');
+    assert.equal(await two.pg.evaluate(() => window.__asked), 2, 'another colour is another job');
+  });
+
+  test(`${label}: a browser that can't draw in a worker colours the borders on the page, the same`, { skip }, async (t) => {
+    const one = plan([ch('A', { border: 'fire', colour: '#d9622b' })]);
+    const pixels = async (noWorker) => {
+      const { pg, errors } = await open(t, { width, p: one, noWorker });
+      await madeOn(pg, desk, 'A', '--trim-img');
+      assert.equal(await pg.evaluate(() => window.__blobs), noWorker ? 1 : 0);
+      assert.deepEqual(errors, []);
+      return pg.evaluate(async (sel) => {
+        const img = Array.from(document.querySelectorAll(sel)).find((x) => x.querySelector('h3').textContent === 'A').style.getPropertyValue('--trim-img');
+        const bits = await createImageBitmap(await (await fetch(/blob:[^"]+/.exec(img)[0])).blob()), c = document.createElement('canvas');
+        c.width = bits.width; c.height = bits.height;
+        const x = c.getContext('2d'); x.drawImage(bits, 0, 0);
+        const d = await crypto.subtle?.digest('SHA-256', x.getImageData(0, 0, c.width, c.height).data);
+        if (d) return Array.from(new Uint8Array(d)).join();
+        let h = 0; for (const v of x.getImageData(0, 0, c.width, c.height).data) h = (h * 31 + v) | 0;
+        return c.width + ' ' + h;
+      }, cards(desk));
+    };
+    assert.equal(await pixels(true), await pixels(false));
   });
 
   test(`${label}: destroy() revokes what it made`, { skip }, async (t) => {

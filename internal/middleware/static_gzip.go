@@ -31,6 +31,14 @@ func StaticGzip(urlPrefix string) echo.MiddlewareFunc {
 	})
 }
 
+// RulesGzip compresses the routes that serve a game system's scripts and rules
+// data. They run to megabytes and, like static files, carry no CSRF token or
+// session value, so compressing them exposes nothing. Put it on those routes
+// only: a page or fragment holds tokens (see StaticGzip).
+func RulesGzip() echo.MiddlewareFunc {
+	return echomw.GzipWithConfig(echomw.GzipConfig{Level: 5, MinLength: 1024})
+}
+
 // staticGzipWanted reports whether a request path is a compressible static asset.
 func staticGzipWanted(urlPrefix, p string) bool {
 	return strings.HasPrefix(p, urlPrefix) && staticGzipExts[strings.ToLower(path.Ext(p))]
