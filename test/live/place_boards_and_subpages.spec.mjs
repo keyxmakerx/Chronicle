@@ -59,13 +59,13 @@ test('a place shows its boards and lines up its sub-pages', async () => {
   assert.ok(top >= 0 && top < 200, `the block is scrolled into view (top ${top})`);
   await picture(owner.page, 'place-boards-linked');
 
-  // Sub-pages: every card's picture starts at the same x, under the heading.
+  // Sub-pages: every card starts with its name, at the same x under the heading.
   await owner.page.evaluate(() => window.scrollTo(0, 0));
   const lines = await owner.page.evaluate(() => {
     const heading = [...document.querySelectorAll('h2.cb-head')].find((h) => h.textContent.trim().startsWith('Sub-pages'));
     const posts = [...document.querySelectorAll('h2.cb-head')].find((h) => h.textContent.trim().startsWith('Posts'));
     const cards = [...document.querySelectorAll('.cb-subpage')];
-    const pic = (a) => a.querySelector('img, span').getBoundingClientRect();
+    const name = (a) => a.querySelector('.min-w-0').getBoundingClientRect();
     const grid = document.querySelector('.cb-subpages').getBoundingClientRect();
     return {
       look: document.documentElement.getAttribute('data-cz-page'),
@@ -73,16 +73,16 @@ test('a place shows its boards and lines up its sub-pages', async () => {
       posts: posts ? posts.getBoundingClientRect().left : null,
       postsSize: posts ? getComputedStyle(posts).fontSize : null,
       headingSize: getComputedStyle(heading).fontSize,
-      offsets: cards.map((a) => Math.round(pic(a).left - a.getBoundingClientRect().left)),
-      firstPic: pic(cards[0]).left,
+      offsets: cards.map((a) => Math.round(name(a).left - a.getBoundingClientRect().left)),
+      firstName: name(cards[0]).left,
       hidden: cards.map((a) => a.hasAttribute('data-dm-only')),
       gridLeft: grid.left,
     };
   });
   assert.equal(lines.look, 'annals', 'a new campaign uses the Annals page look');
   assert.deepEqual(lines.hidden, [true, true, false], 'two sub-pages carry the amber edge');
-  assert.equal(new Set(lines.offsets).size, 1, `every card's picture sits at the same offset: ${lines.offsets}`);
-  assert.ok(Math.abs(lines.firstPic - lines.heading) <= 1, `cards line up under the heading (${lines.firstPic} vs ${lines.heading})`);
+  assert.equal(new Set(lines.offsets).size, 1, `every card's name starts at the same offset: ${lines.offsets}`);
+  assert.ok(Math.abs(lines.firstName - lines.heading) <= 1, `cards line up under the heading (${lines.firstName} vs ${lines.heading})`);
   assert.ok(lines.posts !== null && Math.abs(lines.posts - lines.heading) <= 1, `Posts lines up with Sub-pages (${lines.posts} vs ${lines.heading})`);
   assert.equal(lines.postsSize, lines.headingSize, 'Posts and Sub-pages headings are the same size');
   await owner.page.locator('.cb-subpages').evaluate((el) => el.scrollIntoView({ block: 'center' }));
