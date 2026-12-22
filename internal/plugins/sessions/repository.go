@@ -754,11 +754,11 @@ func (r *sessionRepository) listDated(ctx context.Context, filter, campaignID st
 
 // CreateRSVPToken inserts a new RSVP token.
 func (r *sessionRepository) CreateRSVPToken(ctx context.Context, token *RSVPToken) error {
-	query := `INSERT INTO session_rsvp_tokens (token, session_id, user_id, action, expires_at, created_at)
-	          VALUES (?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO session_rsvp_tokens (token, session_id, user_id, action, occurrence_date, expires_at, created_at)
+	          VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?)`
 
 	_, err := r.db.ExecContext(ctx, query,
-		token.Token, token.SessionID, token.UserID, token.Action,
+		token.Token, token.SessionID, token.UserID, token.Action, token.Night,
 		token.ExpiresAt, token.CreatedAt,
 	)
 	if err != nil {
@@ -769,12 +769,13 @@ func (r *sessionRepository) CreateRSVPToken(ctx context.Context, token *RSVPToke
 
 // FindRSVPToken retrieves an RSVP token by its token string.
 func (r *sessionRepository) FindRSVPToken(ctx context.Context, tokenStr string) (*RSVPToken, error) {
-	query := `SELECT id, token, session_id, user_id, action, used_at, expires_at, created_at
+	query := `SELECT id, token, session_id, user_id, action,
+	                 COALESCE(DATE_FORMAT(occurrence_date, '%Y-%m-%d'), ''), used_at, expires_at, created_at
 	          FROM session_rsvp_tokens WHERE token = ?`
 
 	t := &RSVPToken{}
 	err := r.db.QueryRowContext(ctx, query, tokenStr).Scan(
-		&t.ID, &t.Token, &t.SessionID, &t.UserID, &t.Action,
+		&t.ID, &t.Token, &t.SessionID, &t.UserID, &t.Action, &t.Night,
 		&t.UsedAt, &t.ExpiresAt, &t.CreatedAt,
 	)
 	if err == sql.ErrNoRows {

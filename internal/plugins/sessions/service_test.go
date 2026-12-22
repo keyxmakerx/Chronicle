@@ -1891,7 +1891,7 @@ func TestCreateRSVPTokens_Success(t *testing.T) {
 	}
 	svc := newTestSessionService(repo)
 
-	toks, err := svc.CreateRSVPTokens(context.Background(), "sess-1", "user-1")
+	toks, err := svc.CreateRSVPTokens(context.Background(), "sess-1", "user-1", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1917,7 +1917,7 @@ func TestCreateRSVPTokens_RepoError(t *testing.T) {
 		},
 	}
 	svc := newTestSessionService(repo)
-	_, err := svc.CreateRSVPTokens(context.Background(), "sess-1", "user-1")
+	_, err := svc.CreateRSVPTokens(context.Background(), "sess-1", "user-1", "")
 	assertAppError(t, err, 500)
 }
 

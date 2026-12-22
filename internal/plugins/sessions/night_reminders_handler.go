@@ -100,7 +100,7 @@ func (h *Handler) sendNightReminderEmails(ctx context.Context, session *Session,
 		msg.Stub = stub
 		msg.Sender = from
 		if !night.Recurring {
-			tokens, err := h.svc.CreateRSVPTokens(ctx, session.ID, m.UserID)
+			tokens, err := h.svc.CreateRSVPTokens(ctx, session.ID, m.UserID, "")
 			if err != nil {
 				slog.Warn("night reminder: creating rsvp tokens failed", slog.Any("error", err), slog.String("user_id", m.UserID))
 				continue
