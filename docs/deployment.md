@@ -497,6 +497,8 @@ minutes" page (HTTP 503 with `Retry-After`; JSON for API and Foundry callers),
 saves the current database as a "Before a restore" backup, restores, brings the
 restored data up to date with the running version, re-checks every sign-in and
 opens again. Your own page follows the progress and shows the result.
+Restoring a backup from another server? Restart Chronicle once afterwards, so it
+reads the media signing secret that came back with it.
 
 If it stops, the site stays closed. The page shows what the script printed,
 whether the database had been touched, the safety copy's name and the command to
