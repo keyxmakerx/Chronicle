@@ -14,10 +14,10 @@ import (
 //
 //	mock := chronicle.NewMockHost()
 //	mock.AddEntity("ent-1", map[string]any{"name": "Gandalf", "type": "npc"})
-//	mock.AddTag(chronicle.Tag{ID: 1, Name: "NPC"})
+//	mock.AddTag("camp-1", chronicle.Tag{ID: 1, Name: "NPC"})
 //
 //	// Then run your plugin logic with the mock data...
-//	result := mock.GetEntity("ent-1")
+//	result, err := mock.GetEntity("ent-1")
 type MockHost struct {
 	mu       sync.RWMutex
 	entities map[string]json.RawMessage   // keyed by entity ID
@@ -84,7 +84,8 @@ func (m *MockHost) GetEntity(entityID string) (json.RawMessage, error) {
 	return data, nil
 }
 
-// SearchEntities returns entities matching a simple name substring match.
+// SearchEntities returns every stored entity up to limit. The query and the
+// campaign are ignored.
 func (m *MockHost) SearchEntities(campaignID, query string, limit int) (json.RawMessage, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -114,7 +115,7 @@ func (m *MockHost) ListTags(campaignID string) (json.RawMessage, error) {
 	return b, nil
 }
 
-// GetEntityTags returns the tag IDs for an entity.
+// GetEntityTags returns an entity's tags as Tag objects.
 func (m *MockHost) GetEntityTags(entityID string) (json.RawMessage, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

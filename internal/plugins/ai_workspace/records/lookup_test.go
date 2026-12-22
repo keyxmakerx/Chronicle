@@ -333,7 +333,7 @@ func (fakeCopies) Remembered(_ context.Context, _ string, a Actor, characterID s
 }
 
 // A remembered copy (fine, marked, enchanted, made by someone) is part of
-// what a hero carries, so the AI no longer reads it as a plain count.
+// what a hero carries, so the AI never reads it as a plain count.
 func TestLookups_RememberedCopies(t *testing.T) {
 	l := world()
 	l.Copies = fakeCopies{}

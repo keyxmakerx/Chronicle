@@ -1,8 +1,7 @@
 // codm_visibility_test.go pins that a co-DM (MemberRole=Player,
 // IsDmGranted=true) reaches the NPC service as cc.VisibilityRole() (promoted
 // to Owner), not the raw int(cc.MemberRole) — from both NPCSection (the
-// Characters-page NPC/Monsters block) and CountAPI (the sidebar badge),
-// which must stay in agreement.
+// Characters-page NPC section) and CountAPI, which must stay in agreement.
 //
 // TEST HONESTY: a handler unit test with a fake NPCService proves which role
 // integer the handler forwards, not that the real SQL/entity-visibility
@@ -93,7 +92,7 @@ func TestNPCSection_CoDMIsPromotedToOwnerForVisibility(t *testing.T) {
 }
 
 // TestCountNPCs_CoDMIsPromotedToOwnerForVisibility covers handler.go's
-// CountAPI (the sidebar badge).
+// CountAPI.
 func TestCountNPCs_CoDMIsPromotedToOwnerForVisibility(t *testing.T) {
 	svc := &fakeRoleCapturingNPCService{}
 	h := NewHandler(svc)

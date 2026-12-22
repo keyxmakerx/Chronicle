@@ -5,8 +5,8 @@
 // runaway browser refresh) cannot spawn parallel mysqldumps.
 //
 // Restore is intentionally a separate package (internal/plugins/restore)
-// because its blast radius is much larger. See ADR-035 (and the planned
-// ADR-036 reversal) in .ai/decisions.md for the policy reasoning.
+// because its blast radius is much larger. See ADR-035 and ADR-036 in
+// .ai/decisions.md for the policy reasoning.
 package backup
 
 import (
@@ -27,7 +27,7 @@ import (
 type Service interface {
 	// RunBackup invokes scripts/backup.sh under the configured timeout.
 	// Returns ErrAlreadyRunning if a backup is in progress; the caller
-	// should surface that as 429-style "try again later" rather than
+	// should surface that as a 409 "already running" rather than
 	// silently coalescing — operators want to know their click did not
 	// start a fresh run.
 	RunBackup(ctx context.Context) (*RunResult, error)
@@ -102,7 +102,7 @@ type Config struct {
 var ErrAlreadyRunning = fmt.Errorf("backup already running")
 
 // service is the production implementation. The mutex serializes
-// RunBackup against itself; lastRun is guarded by the same lock so
+// RunBackup against itself; last is guarded by the same lock so
 // readers see a consistent snapshot.
 type service struct {
 	cfg Config

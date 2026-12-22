@@ -29,8 +29,8 @@ func (s *stubMemberLister) ListMembers(_ context.Context, _ string) ([]campaigns
 }
 
 // TestMembersAPIShape drives the real handler and asserts the JSON keys the
-// picker binds to are present (and that the phantom `id` / `name` the widget
-// used to read are not — the shape must stay the one the JS expects).
+// picker binds to are present, and that `id` / `name`, which it does not read,
+// are not.
 func TestMembersAPIShape(t *testing.T) {
 	h := NewHandler(nil)
 	h.SetMemberLister(&stubMemberLister{members: []campaigns.CampaignMember{

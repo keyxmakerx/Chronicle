@@ -107,7 +107,7 @@ func NewHandler(service NoteService) *Handler {
 }
 
 // SetJotsGate sets the check for whether Jot notes are on in a campaign
-// (the "notes" addon), for the frames an outside app shows.
+// (the "jot-notes" addon), for the frames an outside app shows.
 func (h *Handler) SetJotsGate(g AppGate) {
 	h.jotsGate = g
 }
@@ -145,7 +145,7 @@ func (h *Handler) SetPageLinker(pl PageLinker) {
 // List returns notes for the current user in the campaign (GET /campaigns/:id/notes).
 // Returns own notes + shared notes from other users.
 // Supports ?scope=all (default), ?scope=campaign (campaign-wide only),
-// and ?scope=entity&entity_id=<eid> (entity-scoped).
+// ?scope=entity&entity_id=<eid> (entity-scoped) and ?scope=jots.
 func (h *Handler) List(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -622,8 +622,8 @@ func (h *Handler) ShowJournal(c *echo.Context) error {
 		return apperror.NewMissingContext()
 	}
 	view := h.journalView(c, cc)
-	// middleware.Render runs the layout injector: without it the page drew
-	// the signed-out chrome and the widget never learned who was viewing.
+	// middleware.Render runs the layout injector: without it the page draws
+	// the signed-out chrome and the widget never learns who is viewing.
 	if middleware.IsHTMX(c) {
 		return middleware.Render(c, http.StatusOK, JournalFragment(cc, view))
 	}

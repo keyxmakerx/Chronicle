@@ -125,7 +125,7 @@ func (o Options) served(p *string) *string {
 //     skipped gracefully.
 //   - opts: privacy mode is enforced by the caller; renderer trusts inputs.
 //
-// Returns the markdown section and its byte count for the token estimate.
+// Returns the markdown section.
 func RenderEntities(
 	ctx context.Context,
 	ents []entities.Entity,

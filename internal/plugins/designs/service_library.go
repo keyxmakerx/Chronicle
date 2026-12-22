@@ -124,7 +124,7 @@ func (s *service) cleanData(kind string, raw json.RawMessage) (json.RawMessage, 
 
 // place adds a validated design to the campaign. A kind with an Adder makes
 // the thing itself and the library is left alone; every other kind is copied
-// into the library as before.
+// into the library.
 func (s *service) place(ctx context.Context, c *CampaignInfo, userID string, n newDesign) (*Taken, error) {
 	if k, err := s.kind(n.kind); err == nil {
 		if a, ok := k.(Adder); ok {

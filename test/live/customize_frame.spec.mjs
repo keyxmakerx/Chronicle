@@ -1,7 +1,7 @@
 // customize_frame.spec.mjs: two Customize walks that share one owner, so each
 // pays for its own steps and not for new accounts.
 //
-// The rebuilt Customize: frame, draft that survives a reload, Save, Discard with
+// Customize: the frame, draft that survives a reload, Save, Discard with
 // Undo, two tabs, Find, the old address and the phone width. Stands in for the
 // operator check in #1366, steps 1-8. Step 8 checks the rail and save bar at a
 // phone viewport; a real thumb swipe on a real phone is left for a person.

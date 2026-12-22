@@ -196,7 +196,7 @@ type ExceptionBlockDTO struct {
 // viewer's zone. Per-hour density (Free/Prefer counts) is visible to ALL
 // members; per-member identity (Members[].Lanes and OverlayHour.FreeIDs/
 // PreferIDs) is populated ONLY when IncludeDetail is true — owner / DM-granted
-// (design §5 / Q1: members see the anonymous aggregate, the DM sees who).
+// (members see the anonymous aggregate, the DM sees who).
 type WeekOverlay struct {
 	WeekStart     string          `json:"weekStart"` // YYYY-MM-DD, first column (viewer zone)
 	ViewerTZ      string          `json:"viewerTz"`  // IANA label rendered on the grid

@@ -249,7 +249,7 @@ templ Sidebar() {
 	     tokens used to render every nav link below (sidebarNavActive /
 	     sidebarNavInactive) so boot.js's boosted-nav active-link highlighter can
 	     read the live vocabulary instead of hardcoding a copy that can go stale
-	     the next time this changes (see C-NAV-ACTIVE-FIX). -->
+	     the next time this changes. -->
 	<aside
 		id="sidebar"
 		data-nav-active-classes={ sidebarNavActive }
@@ -1741,8 +1741,7 @@ func userInitials(ctx context.Context) string {
 }
 
 // NotesWidget renders the mount point for the floating notes panel.
-// The campaign ID is passed as a data attribute; entity ID is auto-detected
-// from the URL by the JavaScript widget (pattern: /campaigns/:id/entities/:eid).
+// extractEntityID names the page being viewed, from the request path.
 templ NotesWidget() {
 	<div
 		data-widget="notes"

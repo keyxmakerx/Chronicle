@@ -1,6 +1,6 @@
 // Package timeline provides interactive visual timelines for campaigns.
 // Each campaign can have multiple timelines that reference a calendar and
-// display calendar events in a zoomable, draggable D3.js visualization.
+// display its events on one zoomable, draggable line.
 // Events are linked (not copied) from the calendar, preserving a single
 // source of truth. Entity groups organize events into swim-lanes.
 package timeline

@@ -129,14 +129,9 @@ func pluginURL(campaignID, slug string) string {
 	}
 }
 
-// PluginHub (handler.go) redirects to /extensions; the per-addon
-// description pluginHubCard renders below reads PluginHubAddon.Description,
-// sourced from the addons service's single builtinAddons copy (ADR-056).
-// PluginHubListContent/pluginHubCard are still live: PluginHubFragment
-// (handler.go) calls PluginHubListContent via GET
-// /campaigns/:id/plugins/fragment.
-
-// PluginHubListContent renders the addon list (for HTMX partial swaps after toggling).
+// PluginHubListContent renders the feature list for PluginHubFragment (GET
+// /campaigns/:id/plugins/fragment). Each card's description is the addons
+// service's builtinAddons copy (ADR-056).
 templ PluginHubListContent(cc *CampaignContext, addons []PluginHubAddon, isOwner bool, csrfToken string) {
 	// Enabled features with quick access links.
 	if hasEnabled(addons) {

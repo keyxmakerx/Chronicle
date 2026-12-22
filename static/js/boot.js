@@ -596,7 +596,7 @@
   // (done, failed, aborted or timed out). htmx fires afterRequest on the
   // element that asked, and an element removed mid-request (a lazy block when
   // the page is swapped or refreshed) never lets it reach document, which
-  // left the bar running until a reload. beforeSend, not beforeRequest, so a
+  // would leave the bar running until a reload. beforeSend, not beforeRequest, so a
   // request cancelled before it is sent is never counted.
   var activeRequests = new Set();
   document.addEventListener('htmx:beforeSend', function (event) {

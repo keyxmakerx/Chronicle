@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// ReorderEntity checks the folder it moves a page into itself, so a caller
+// TestReorderEntity_FolderMustBeInCampaign pins that ReorderEntity itself
+// checks the folder it moves a page into, so a caller
 // other than the web handler (the bulk move, a future route) cannot point a
 // page at another campaign's folder.
 func TestReorderEntity_FolderMustBeInCampaign(t *testing.T) {
@@ -46,7 +47,8 @@ func TestReorderEntity_FolderMustBeInCampaign(t *testing.T) {
 	}
 }
 
-// ReorderEntity files a page only in a folder its own sidebar tree draws: a
+// TestReorderEntity_FolderMustHoldCategory pins that ReorderEntity files a
+// page only in a folder its own sidebar tree draws: a
 // folder of its category, or of its parent category when it is a
 // sub-category. SetEntityFolder applies the same rule.
 func TestReorderEntity_FolderMustHoldCategory(t *testing.T) {

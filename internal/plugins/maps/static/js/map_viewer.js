@@ -5,7 +5,7 @@
  * Scribe+ the tool rail and settings sheet. One implementation serves both
  * hosts: the dedicated map page (mounted by boot.js from data-widget="map-viewer"
  * on #map-config) and the focus view that unfolds over an entity page
- * (entity_map.js calls ChronicleMapViewer.open on a fragment it fetched).
+ * (map_focus.js calls ChronicleMapViewer.open on a fragment it fetched).
  *
  * The server renders the markup and a #map-config element carrying the map's
  * data, already filtered for the viewer's role (see Handler.Show); this file
@@ -149,10 +149,9 @@
 	var savedD = JSON.parse(JSON.stringify(D));
 	if (window.ChronicleMapPinLooks) window.ChronicleMapPinLooks.ensureDefs();
 	// Coerce defensively: JSON.parse('null') returns null and would
-	// crash on every markers.length / markers.forEach below. Server
-	// now returns "[]" for empty (mustMarshalMarkers), but keep this
-	// belt-and-braces so a stale deploy or a freshly-created map
-	// doesn't take the page down.
+	// crash on every markers.length / markers.forEach below. The server sends
+	// "[]" for none (mustMarshalMarkers); this keeps a bad value from taking
+	// the page down.
 	var markers;
 	try { markers = JSON.parse(cfg.dataset.markers || '[]'); } catch (e) { markers = []; }
 	if (!Array.isArray(markers)) markers = [];
@@ -243,10 +242,9 @@
 	});
 	applyOpening();
 
-	// Re-measure once layout settles. This inline IIFE runs during
-	// parse, before the flex-sized container (dedicated page) or a
-	// freshly-shown embed has its final height — so Leaflet reads the
-	// wrong size at construction: the image overlay paints into the
+	// Re-measure once layout settles. This can run before the flex-sized
+	// container (dedicated page) or a freshly-shown embed has its final
+	// height, so Leaflet reads the wrong size at construction: the image overlay paints into the
 	// wrong box (the container's bg-surface-alt shows through as a
 	// pale rectangle) and markers land at wrong pixels (piling near
 	// the top-left, under the toolbar). invalidateSize + a re-fit fix

@@ -426,9 +426,6 @@ func twinText(props map[string]any, key string) (string, bool) {
 	return readable(v), true
 }
 
-// tableKeys decides what to draw: the category's fields in order, each
-// twin swapped for its structured base when the entry holds one, then, for
-// a campaign entry, every remaining detail.
 // notAFigure is the properties a campaign entry can carry that say how it is
 // drawn or where its words came from, never something said at the table: the
 // card look, and the provenance parts the credit folds in. A printed entry
@@ -438,6 +435,9 @@ var notAFigure = map[string]bool{
 	"custom_fields": true, "derived_from": true, "omissions": true,
 }
 
+// tableKeys decides what to draw: the category's fields in order, each
+// twin swapped for its structured base when the entry holds one, then, for
+// a campaign entry, every remaining detail.
 func tableKeys(cat *CategoryDef, props map[string]any, campaign bool) []tableKey {
 	var out []tableKey
 	used := map[string]bool{}

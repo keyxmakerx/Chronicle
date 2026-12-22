@@ -253,9 +253,8 @@ func (m *mockToggler) TogglePrivate(_ context.Context, _ string) (bool, error) {
 // Scribe: visibilityFilter (entities/repository.go) returns an empty
 // predicate only for role >= RoleOwner. A Scribe still goes through the
 // filter, whose custom branch requires a matching grant, so a
-// visibility='custom' entity is not automatically visible to a Scribe. A
-// Scribe still sees every is_private page, since the filter's default
-// branch admits role >= 2 — only custom-without-grant is withheld.
+// visibility='custom' entity is not automatically visible to a Scribe, and
+// neither is an is_private page: only the owner and Co-DMs see those.
 func TestVisibleNPCIDs_OnlyOwnerBypassesFilter(t *testing.T) {
 	t.Run("owner bypasses entirely", func(t *testing.T) {
 		repo := &mockNPCRepo{

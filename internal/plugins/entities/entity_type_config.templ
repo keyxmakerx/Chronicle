@@ -164,10 +164,9 @@ func catDescJS(desc *string) string {
 	return result
 }
 
-// EntityTypeCustomizeFragmentTmpl renders the HTMX fragment for the Customization
-// Hub's Categories tab. Two-column layout on desktop: identity editor on the
+// EntityTypeCustomizeFragmentTmpl renders the EntityTypeCustomizeFragment
+// route's body. Two-column layout on desktop: identity editor on the
 // left, category dashboard settings on the right. Stacks vertically on mobile.
-// Attributes have been moved to the Extensions tab as a toggleable addon.
 templ EntityTypeCustomizeFragmentTmpl(cc *campaigns.CampaignContext, et *EntityType, csrfToken string) {
 	<div class="flex flex-col lg:flex-row gap-4">
 		<!-- Left column: Identity (icon, color, name) -->

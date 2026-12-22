@@ -505,10 +505,10 @@ func normalizeShopRoomMoves(moves map[string][]float64, limit int, known func(st
 	return moves, nil
 }
 
-// shopRollStatRe is a sheet field key, the same slug a game system names its stats with.
 // A media file id is a UUID; the room stores the id alone, never a URL.
 var shopRoomPictureIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+// shopRollStatRe is a sheet field key, the same slug a game system names its stats with.
 var shopRollStatRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
 
 // validate checks the counter roll settings. Stat keys are never looked up

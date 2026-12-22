@@ -6,8 +6,8 @@ import (
 )
 
 // calendarWireTypes maps each event the calendar service publishes to the
-// WebSocket type the Foundry module routes on (API-CONTRACT.md "WebSocket
-// messages"). A calendar event type missing here would publish into nothing,
+// WebSocket type the Foundry module routes on (the module's API-CONTRACT.md,
+// "WebSocket Protocol"). A calendar event type missing here would publish into nothing,
 // so calendar_event_publisher_test.go walks calendar.AllPublishedEventTypes().
 var calendarWireTypes = map[string]ws.MessageType{
 	calendar.PubEventCreated:        ws.MsgCalendarEventCreated,

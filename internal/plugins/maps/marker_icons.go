@@ -2,13 +2,12 @@
 //
 // Chronicle is authoritative for the marker icon set: a marker stores its
 // icon as the canonical Font Awesome class string (e.g. "fa-castle"), and
-// that same ID travels over the Foundry sync wire. The Foundry module keeps
-// a translation table mapping each canonical ID to its own render mechanism,
-// so the SAME ID means the SAME concept on both sides.
+// that same ID travels over the Foundry sync wire.
 //
 // This file is the single source of truth: the editor's icon picker renders
-// from it, and GET /campaigns/:id/maps/marker-icons exposes it so the Foundry
-// module can align its translation table against a concrete contract.
+// from it, and the sync API's GET /maps/look sends it to the Foundry module,
+// which draws the same class and falls back to the default pin for an ID it was
+// not sent. GET /campaigns/:id/maps/marker-icons serves the same list on the web.
 package maps
 
 // MarkerIcon is one entry in the canonical vocabulary. ID is the stable Font
@@ -26,9 +25,7 @@ const DefaultMarkerIcon = "fa-map-pin"
 
 // markerIconCatalog is the ordered canonical vocabulary. ORDER MATTERS — the
 // picker renders groups and options in this order. Adding/removing/renaming an
-// entry changes the cross-system contract: keep the Foundry module's
-// translation table (scripts/map-sync.mjs) in sync, or the same ID will render
-// differently across sides again.
+// entry changes what the Foundry module offers and accepts.
 var markerIconCatalog = []MarkerIcon{
 	// General
 	{"fa-map-pin", "Pin", "General"},

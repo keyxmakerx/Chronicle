@@ -432,8 +432,8 @@
     var SHARE_SECS = ['sheet', 'page', 'hover'];
     var ROOM_OF = {};
     ROOMS.forEach(function(r){ r[3].forEach(function(s){ ROOM_OF[s] = r[0]; }); });
-    // A section or room name in the address opens that room and section. The old
-    // "access" section now lives in People.
+    // A section or room name in the address opens that room and section.
+    // "access", an older name for People, still opens it.
     function hashTarget(h){
       h = String(h || '').replace(/^#/, '');
       if (h === 'access') return { room:'people', sec:null };
@@ -2155,8 +2155,8 @@
     function pictureNames(d){ return d ? [d.brand.logo, d.brand.backdrop, d.header.image, d.sidebar.banner] : []; }
     function tidyPictures(){
       // A kept draft can bring any picture back later (Undo, another visit),
-      // so inside the frame nothing is tidied. TODO(#1361): tidy once the
-      // frame can say which pictures no draft or Undo step still holds.
+      // so inside the frame nothing is tidied: the frame can't say which
+      // pictures no draft or Undo step still holds.
       if (SHELL) return;
       var keep = {};
       [draft, saved, undoDraft].forEach(function(d){ pictureNames(d).forEach(function(n){ keep[n] = true; }); });

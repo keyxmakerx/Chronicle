@@ -40,7 +40,7 @@
  * Data comes from, and is saved to, the REST API:
  *   GET   /campaigns/:id/maps/:mid/hexes          layer + the cells this viewer may see
  *   PATCH /campaigns/:id/maps/:mid/hexes/cells    { cells: [{col,row,terrain?,piece?,road?,river?,trail?,name?,notes?}] }
- *   PUT   /campaigns/:id/maps/:mid/hexes/layer    { anchor_drawing_id?, fog_enabled?, miles_per_hex?, miles_per_day?, art?, storm_test_id?, storm_region_id? } (owner or DM)
+ *   PUT   /campaigns/:id/maps/:mid/hexes/layer    { anchor_drawing_id?, fog_enabled?, miles_per_hex?, miles_per_day?, art?, land?, storm_test_id?, storm_region_id? } (owner or DM)
  *   POST  /campaigns/:id/maps/:mid/hexes/fog      { cells: [{col,row}], explored } or { reset: true } (DM)
  *   PUT   /campaigns/:id/maps/:mid/hexes/party    { col, row } -> { version, path }
  *   GET   /campaigns/:id/maps/:mid/hexes/storm    the sandstorm this viewer sees (also in the GET above)
@@ -1110,8 +1110,6 @@
       if (dest && party && dest.col === party.col && dest.row === party.row) { dest = null; saveDest(); }
     }
 
-    // renderTrip draws the planned hexes and the dashed line through their
-    // centres into the top group, easing in when the destination is new.
     // tripKey names the trip line renderTrip would draw now, so the top group
     // is rebuilt when it changes. render() shadows mode with the art style,
     // so this reads the tool mode here.
@@ -1121,6 +1119,8 @@
       return line.length < 2 ? '' : line.map(function (h) { return h.col + ',' + h.row; }).join(';');
     }
 
+    // renderTrip draws the planned hexes and the dashed line through their
+    // centres into the top group, easing in when the destination is new.
     function renderTrip() {
       if (!active || mode !== 'trip') return;
       var line = tripLine();
@@ -2887,14 +2887,14 @@
       queue[k] = queue[k] ? mergeEntry(queue[k], change) : mergeEntry(next, change);
     }
 
-    // paintHex paints the brush onto one hex: its terrain and, once the art
-    // module is here to say which terrains have pieces, the chosen piece (null
-    // is Mix), as the design's brush does.
     // brushEntry is what the brush writes for a terrain; holds says a hex
     // already has it, so painting it again changes nothing.
     function brushEntry(terrain) { return paintEntry(terrain, paintPiece, !!(HA && terrain && HA.terrainHasPieces(terrain))); }
     function holds(c, e) { return c.terrain === e.terrain && (!HA || (c.piece == null ? null : c.piece) === e.piece); }
 
+    // paintHex paints the brush onto one hex: its terrain and, once the art
+    // module is here to say which terrains have pieces, the chosen piece (null
+    // is Mix).
     function paintHex(col, row) {
       var e = brushEntry(paintTerrain);
       var c = cellAt(col, row);

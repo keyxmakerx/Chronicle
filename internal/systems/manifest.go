@@ -71,8 +71,9 @@ type SystemManifest struct {
 	// enabling this module (e.g., "D&D Character" with predefined fields).
 	EntityPresets []EntityPresetDef `json:"entity_presets,omitempty"`
 
-	// RelationPresets are relation type templates that campaigns can adopt when
-	// enabling this module (e.g., "has-item" for inventory tracking).
+	// RelationPresets are relation type templates (e.g., "has-item"). They are
+	// read and counted against the limit, but no relation types are made from
+	// them.
 	RelationPresets []RelationPresetDef `json:"relation_presets,omitempty"`
 
 	// FoundrySystemID is the Foundry VTT game.system.id that this system
@@ -81,8 +82,8 @@ type SystemManifest struct {
 	// game system, enabling character sync for custom-uploaded systems.
 	FoundrySystemID string `json:"foundry_system_id,omitempty"`
 
-	// TooltipTemplate is an optional HTML template string for rendering
-	// hover tooltips. Uses Go text/template syntax with ReferenceItem data.
+	// TooltipTemplate is read from the manifest but not used: the tooltip is
+	// drawn from the category's fields.
 	TooltipTemplate string `json:"tooltip_template,omitempty"`
 
 	// Widgets declares JS widgets provided by this system that can be added
@@ -134,7 +135,8 @@ type SystemManifest struct {
 	Rules *RulesBlock `json:"rules,omitempty"`
 
 	// Crafting is how the system rolls and counts a crafting project
-	// (crafting.go). Nil means DefaultCraftingRules.
+	// (crafting.go). What it leaves out comes from Rules, then from
+	// DefaultCraftingRules.
 	Crafting *CraftingRules `json:"crafting,omitempty"`
 
 	// Crits are the dice faces or totals the system counts as critical
@@ -143,8 +145,8 @@ type SystemManifest struct {
 	Crits *[]CritRule `json:"crits,omitempty"`
 
 	// ShopTests is how a player's haggle or closer look at a shop counter is
-	// thrown (shop_tests.go). Nil falls back to the crafting block, then to a
-	// d20 against a DC.
+	// thrown (shop_tests.go). Nil falls back to the crafting and rules blocks,
+	// then to a d20 against a DC.
 	ShopTests *ShopTestsDef `json:"shop_tests,omitempty"`
 
 	// Goods names the categories a shop may stock, and the fields that say
@@ -367,7 +369,8 @@ type FieldDef struct {
 	// Label is the human-readable name (e.g., "Spell Level", "School").
 	Label string `json:"label"`
 
-	// Type is the field data type: "string", "number", "list", "markdown".
+	// Type is the field data type: "string", "number", "boolean", "list",
+	// "markdown", "enum" or "url".
 	Type string `json:"type"`
 
 	// GMOnly marks a field as GM-only: its VALUE is stripped from entity API
@@ -427,7 +430,8 @@ type FieldDef struct {
 	// FoundryWritable indicates whether the generic adapter should write
 	// this field back to Foundry when syncing Chronicle → Foundry.
 	// Fields that are derived/calculated in Foundry (e.g., PF2e ability mods)
-	// should set this to false. Defaults to true when FoundryPath is set.
+	// should set this to false. Defaults to true when FoundryPath is set. A
+	// collection of several items is written only when it is explicitly true.
 	FoundryWritable *bool `json:"foundry_writable,omitempty"`
 
 	// FoundryChoices names a list in the Foundry system's CONFIG (e.g.
@@ -444,8 +448,8 @@ type FieldDef struct {
 	// --- Collection mapping (abilities/inventory/features that live in an
 	// embedded actor collection like actor.items[], which a dot-path cannot
 	// reach). When FoundryCollection is set the generic adapter extracts &
-	// serializes the collection instead of reading FoundryPath. Read-only today
-	// (pull); write-back is a future tier. See generic-adapter.mjs. ---
+	// serializes the collection instead of reading FoundryPath. See the
+	// Foundry module's generic-adapter.mjs. ---
 
 	// FoundryCollection names the actor collection to read ("items", "effects").
 	FoundryCollection string `json:"foundry_collection,omitempty"`
@@ -503,8 +507,8 @@ type FieldDef struct {
 // DECLARES: the plan builder and the creator act on it, so core keeps no
 // game system's step names.
 type CreatorDef struct {
-	// Needed marks a pick the system's rules expect. The creator no longer
-	// calls the step optional, but the server still accepts a hero without
+	// Needed marks a pick the system's rules expect. The creator doesn't
+	// call the step optional, but the server still accepts a hero without
 	// it; only a Director's rule refuses.
 	Needed bool `json:"needed,omitempty"`
 
@@ -819,8 +823,8 @@ type PresetSwitchDef struct {
 	Reuse []string `json:"reuse,omitempty"`
 }
 
-// RelationPresetDef describes a relation type template that a module provides.
-// Used to create system-specific relation types (e.g., "has-item" for inventory).
+// RelationPresetDef describes a relation type template that a module provides
+// (e.g., "has-item" for inventory).
 type RelationPresetDef struct {
 	// Slug is the URL-safe identifier (e.g., "has-item").
 	Slug string `json:"slug"`

@@ -16,8 +16,7 @@ type UpdateMode string
 
 const (
 	// UpdateModeAutomatic moves the campaign up whenever the site installs a
-	// new version. It is what every campaign did before modes existed, so it
-	// is the default for anything with no stored choice.
+	// new version. It is the default for anything with no stored choice.
 	UpdateModeAutomatic UpdateMode = "automatic"
 
 	// UpdateModePinned keeps the campaign on a chosen version until its owner

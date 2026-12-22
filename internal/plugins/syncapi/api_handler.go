@@ -133,9 +133,8 @@ func (h *APIHandler) SetCampaignSystemLister(csl CampaignSystemLister) {
 }
 
 // keyOwnerDegradedHeader is set on responses when a stored Bearer key's creator
-// has lost Owner access to the key's campaign. The Foundry module can surface it
-// as a "this sync key's owner lost access — rotate it" banner. The key keeps
-// syncing; the header makes the otherwise-silent condition observable.
+// has lost Owner access to the key's campaign, so the Foundry module can say
+// "this sync key's owner lost access, rotate it".
 const keyOwnerDegradedHeader = "X-Chronicle-Key-Owner-Degraded"
 
 // degradeSignalInterval throttles the heavyweight degrade signals (log line +
@@ -168,7 +167,7 @@ func (h *APIHandler) resolveRole(c *echo.Context) int {
 	if key == nil {
 		return 0
 	}
-	// Session-authed caller: keep today's live-membership behavior.
+	// Session-authed caller: the member's live role.
 	if key.ID == synthKeySessionID {
 		member, err := h.campaignSvc.GetMember(c.Request().Context(), key.CampaignID, key.UserID)
 		if err != nil {
@@ -722,14 +721,14 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 		}
 	}
 
-	// An absent is_private falls back to the campaign's DefaultVisibility;
-	// an explicit value from the client wins. See entityPrivacyResolver.
 	if err := h.checkFields(c.Request().Context(), c.Param("id"), req.EntityTypeID, nil, req.FieldsData); err != nil {
 		return err
 	}
 
-	// A writer below Director gets a visible page whatever the default, as on
-	// the web, so the setting is not even read for them.
+	// An absent is_private falls back to the campaign's DefaultVisibility; an
+	// explicit value wins (see entityPrivacyResolver). A writer below Director
+	// gets a visible page whatever the default, as on the web, so the setting
+	// is not even read for them.
 	isPrivate, chosen := false, true
 	if !belowDirector {
 		isPrivate, chosen = h.newEntityPrivacyResolver(c.Param("id")).resolve(ctx, req.IsPrivate)
@@ -979,8 +978,8 @@ type apiUpdateFieldsRequest struct {
 	FieldsData map[string]any `json:"fields_data"`
 	// ActingUserID names the campaign member a Foundry player's change is
 	// made for. The write still arrives under the GM's key; with this set it
-	// is judged as that member (see judgeActingPlayer). Absent keeps today's
-	// behaviour: the key's own user.
+	// is judged as that member (see judgeActingPlayer). Absent means the
+	// key's own user.
 	ActingUserID string `json:"actingUserId"`
 }
 
@@ -1775,8 +1774,8 @@ type systemInfoResponse struct {
 
 // SystemEnabler enables a game system addon for a campaign. Used for
 // API-level self-healing: if the campaign's selected system isn't enabled
-// as an addon (e.g., set before self-healing was deployed), the API
-// auto-enables it on read so the Foundry module sees enabled=true.
+// as an addon, the API auto-enables it on read so the Foundry module sees
+// enabled=true.
 type SystemEnabler interface {
 	EnableSystemForCampaign(ctx context.Context, campaignID, systemSlug, userID string) error
 }
@@ -1792,9 +1791,8 @@ type CampaignSystemLister interface {
 // whether the current game system matches a Chronicle system.
 //
 // Self-healing: if the campaign has a selected system (in settings) but
-// the addon isn't enabled — e.g., the system was set before self-healing
-// was deployed — the endpoint auto-enables the addon on read so the
-// Foundry module sees enabled=true without manual intervention.
+// the addon isn't enabled, the endpoint auto-enables the addon on read so
+// the Foundry module sees enabled=true without manual intervention.
 // GET /api/v1/campaigns/:id/systems
 func (h *APIHandler) ListSystems(c *echo.Context) error {
 	campaignID := c.Param("id")
@@ -1858,7 +1856,7 @@ func (h *APIHandler) getSelectedSystemID(ctx context.Context, campaignID string)
 
 // checkOrHealSystemAddon checks if a system addon is enabled for a campaign.
 // If the addon is NOT enabled but the system IS the campaign's selected system,
-// it auto-enables the addon (self-healing for pre-deployment system selections).
+// it auto-enables the addon.
 func (h *APIHandler) checkOrHealSystemAddon(ctx context.Context, campaignID, systemID, selectedSystemID string) bool {
 	if h.addonChecker == nil {
 		return false

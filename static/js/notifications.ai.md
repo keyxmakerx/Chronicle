@@ -1,53 +1,40 @@
 # notifications.js
 
-## Purpose
+Toasts: `Chronicle.notify(message, type, opts)`. It also turns server `HX-Trigger`
+events and failed htmx requests into toasts, and holds `Chronicle.holdForUndo`. The
+notification inbox at `/notifications` belongs to the sessions plugin.
 
-Global toast system. Defines `Chronicle.notify(message, type, opts)` and
-turns server `HX-Trigger` events and HTMX request failures into toasts. It is
-unrelated to the in-app notification inbox served by the sessions plugin
-(`/notifications`).
+`layouts/base.templ` loads it before `boot.js` and Alpine, so it creates
+`window.Chronicle` when needed.
 
-## Loading
-
-A `<script defer>` tag in `layouts/base.templ`, right after htmx and before
-`boot.js` and Alpine so `Chronicle.notify` exists when widgets initialise.
-It creates `window.Chronicle` if it does not exist yet.
-
-## API
-
-`Chronicle.notify(message, type = 'info', opts)`
+## Chronicle.notify
 
 | Argument | Meaning |
 |---|---|
-| `type` | `success`, `error`, `info`, `warning`; unknown falls back to `info` |
-| `opts.duration` | Auto-dismiss ms, default 4000; `0` keeps it until closed |
-| `opts.action` | A button `{label, onClick(button)}` or link `{label, href}` after the text; the message itself is always text |
+| `type` | `success`, `error`, `info` or `warning`; `info` when missing or unknown |
+| `opts.duration` | Milliseconds, 3000 by default. `0` keeps it until closed. **An error stays until closed** unless a duration is given |
+| `opts.undo` | Adds Undo, which calls it and closes the toast |
+| `opts.action` | A button `{label, onClick(button)}` or link `{label, href}` after the text |
+| `opts.forReader` | Takes the toast away when the browser is signed out or signed in as someone else. Use it when the toast holds the reader's own words |
 
-A repeat of an on-screen toast (same message and type) does not stack: it adds
-a `×N` badge and restarts the timer. The badge bump animation is skipped under
-`prefers-reduced-motion`.
+- The message is always text, never HTML.
+- A repeat of a toast still on screen adds a `×N` badge and restarts the timer. A
+  toast with its own button is never merged, or the second Undo would be lost.
+- Toasts stand at the bottom centre, in a live region. While a modal dialog is open
+  they move into it (`Chronicle.layerHost`), because everything outside is inert.
 
-## Events listened to
+## Chronicle.holdForUndo
+
+`holdForUndo({message, hide, restore, commit})` is the pattern for deleting one thing
+without asking. The thing leaves the page at once and Undo shows for eight seconds.
+`commit` runs once when that ends, or as the page closes, unless Undo was pressed.
+
+## Events it listens to
 
 | Event | Effect |
 |---|---|
-| `chronicle:notify` | `detail` `{message, type, duration}` becomes a toast. Servers send it as `HX-Trigger: {"chronicle:notify": {...}}` (for example `internal/app/app.go`, armory and addons handlers) |
-| `htmx:responseError` | Generic toast by status (400, 403, 404, 5xx, else "Request failed"); skipped when the response already carries a `chronicle:notify` trigger or `Chronicle.isReauthResponse(xhr)` is true |
-| `htmx:sendError` | "Connection error" toast, 6 s |
+| `chronicle:notify` | `{message, type, duration}` becomes a toast. A server sends it as `HX-Trigger: {"chronicle:notify": {...}}` |
+| `htmx:responseError` | A plain message by status. Skipped when the answer carries `chronicle:notify`, or asks for the password (`Chronicle.isReauthResponse`) |
+| `htmx:sendError` | "Connection error", 6 s |
 
-It emits no events of its own.
-
-## Who uses it
-
-About 40 files across `static/js` and templates call `Chronicle.notify`
-(widgets, editor, admin pages).
-
-## Gotchas
-
-- Toasts live in `#chronicle-toasts` (fixed, top right, `z-index: 10000`,
-  `pointer-events: none` on the container, enabled per toast).
-- Styles are inline; colours fall back to hard-coded values when the theme
-  variables `--color-card-bg`, `--color-border`, `--color-text-body` are
-  absent, and the dark-mode text colours in `typeConfig` are defined but not
-  applied.
-- Plain `fetch` failures are not covered; only HTMX errors are.
+A failed `fetch` shows nothing by itself.

@@ -297,9 +297,8 @@ func (h *roundTripHarness) types(campaignID string) []typeRow {
 // TestCampaignExportImport_PlayerCharacters_DBRoundTrip: a campaign with the
 // Player Character addon comes back with its characters on the one Player
 // Character category, nested where it was, and with each default category
-// once. Before add-ons were restored first, the category was refused (the
-// addon was still off), every character on it was dropped, and the import
-// also carried a second copy of every default category.
+// once. Add-ons must be restored first: with the addon still off, the category
+// is refused and every character on it is dropped.
 func TestCampaignExportImport_PlayerCharacters_DBRoundTrip(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test requires a database; skipped under -short")
@@ -518,8 +517,7 @@ func TestCampaignExportImport_PlacesInTree_DBRoundTrip(t *testing.T) {
 // TestCampaignExportImport_CategoryStateAndLists_DBRoundTrip: each category
 // comes back with its position, default flag and on/off state, and the
 // owner's character and NPC lists name the imported campaign's own
-// categories. Before, every category came back switched on in creation order,
-// and the lists were not restored at all.
+// categories.
 func TestCampaignExportImport_CategoryStateAndLists_DBRoundTrip(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test requires a database; skipped under -short")

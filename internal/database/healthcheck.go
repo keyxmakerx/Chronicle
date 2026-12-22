@@ -25,17 +25,16 @@ type HealthCheckConfig struct {
 	CriticalColumns map[string][]string
 
 	// BackupDir is where pre-migration backups are stored. Empty disables
-	// the entire pre-migration capture subsystem (legacy behavior).
+	// the entire pre-migration capture subsystem.
 	BackupDir string
 
-	// BackupMaxAge is how long to keep old backups. Defaults to 7 days.
+	// BackupMaxAge is how long to keep old pre-migration backups. Zero means
+	// 7 days, which is what the server runs with.
 	BackupMaxAge time.Duration
 
-	// BackupRequired switches PreMigrationBackup from fail-open
-	// (legacy: log a warning, return nil so migrations proceed) to
-	// fail-closed (return an error). main() surfaces the error as a
-	// startup failure when this flag is true. Use in production where
-	// no rollback story is acceptable.
+	// BackupRequired makes a failed backup stop the migration and the boot.
+	// When false, the failure is logged and migrations still run. main sets it
+	// from BACKUP_REQUIRED; unset, it is on in production.
 	BackupRequired bool
 
 	// MediaPath is the on-disk root of the media tree. When set, the
@@ -45,10 +44,11 @@ type HealthCheckConfig struct {
 
 	// RedisURL is the connection string passed to `redis-cli --rdb`
 	// during pre-migration capture. Empty skips redis capture
-	// (sessions only; recoverable). Format matches REDIS_URL env var.
+	// (sessions and caches; recoverable). Format matches REDIS_URL env var.
 	RedisURL string
 
-	// DSN is the database connection string (needed for mysqldump).
+	// DSN is the database connection string. Nothing reads it: mysqldump is
+	// given the separate DB* fields below.
 	DSN string
 
 	// DBName is the database name (needed for mysqldump).
@@ -197,8 +197,8 @@ func checkMigrationVersion(db *sql.DB, cfg HealthCheckConfig, result *HealthChec
 		fmt.Sprintf("at version %d (expected >=%d)", version, cfg.ExpectedMigrationVersion))
 }
 
-// checkCriticalColumns verifies that expected tables and columns exist.
-// This catches the exact bug where code references columns from unapplied migrations.
+// checkCriticalColumns verifies that expected tables and columns exist, so
+// code never runs against a schema whose migrations were not applied.
 func checkCriticalColumns(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult) {
 	if len(cfg.CriticalColumns) == 0 {
 		return
@@ -233,7 +233,8 @@ func checkCriticalColumns(db *sql.DB, cfg HealthCheckConfig, result *HealthCheck
 		fmt.Sprintf("all %d critical columns verified across %d tables", total, len(cfg.CriticalColumns)))
 }
 
-// checkDBHealth verifies basic database connectivity and responsiveness.
+// checkDBHealth pings the database and warns when it is slow or the
+// connection pool is nearly full.
 func checkDBHealth(db *sql.DB, result *HealthCheckResult) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -323,11 +324,6 @@ func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult)
 		addPass(result, "security_audit", "production security checks completed")
 	}
 }
-
-// PreMigrationBackup and the helpers it relies on now live in
-// pre_migration_backup.go. Kept here as a doc anchor — the function's
-// signature changed in the symmetry refactor (now takes *sql.DB and
-// returns error so the caller can fail-closed when BACKUP_REQUIRED=1).
 
 // checkSmokeTests runs each registered smoke test to verify that critical
 // query+scan patterns work end-to-end. An empty table (sql.ErrNoRows) is

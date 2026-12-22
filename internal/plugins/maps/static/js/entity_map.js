@@ -1,14 +1,15 @@
 /**
  * Entity Map widget
  *
- * Wires the per-entity Map block's Scribe+ actions: picker mode (no map
- * yet) PUTs /campaigns/:id/entities/:eid/map on card click; embed mode's
- * "Change map" returns to the picker. Reloads the page after assign rather
- * than swapping templ fragments. Opening the framed preview is not handled
- * here: the preview carries its own inline handler (see map_focus.js).
+ * Draws the preview of a hex map that has no picture, from the hexes this
+ * viewer may see. For Scribe+ it also handles entity-map-pick and
+ * entity-map-change buttons (PUT /campaigns/:id/entities/:eid/map, then a
+ * reload); no template renders those buttons, since the block picks a map
+ * through map_block_picker.js. Opening the framed preview is not handled here:
+ * it carries its own inline handler (see map_focus.js).
  *
  * Mount: data-widget="entity-map" with data-entity-id, data-campaign-id,
- * data-map-id, data-is-scribe, data-csrf (picker mount only).
+ * data-map-id, data-is-scribe.
  */
 (function () {
   'use strict';

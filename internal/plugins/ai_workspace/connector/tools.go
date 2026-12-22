@@ -319,8 +319,6 @@ func (t *tool) describe(forPlayer bool) string {
 	return t.Desc
 }
 
-// readArgs keeps only the tool's own arguments, each a string within its
-// cap. A missing required one is an error the AI can fix.
 // takes reports whether the tool has an argument called key.
 func (t *tool) takes(key string) bool {
 	for _, a := range t.Args {
@@ -340,6 +338,8 @@ func (t *tool) argList() string {
 	return strings.Join(keys, ", ")
 }
 
+// readArgs reads the tool's own arguments, each a string within its cap. One
+// the tool doesn't take, or a missing required one, is an error the AI can fix.
 func (t *tool) readArgs(in map[string]any) (map[string]string, error) {
 	// An argument the tool doesn't take is refused, not dropped, so the AI
 	// never believes a filter or a part it made up was applied.

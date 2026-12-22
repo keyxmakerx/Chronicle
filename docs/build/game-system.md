@@ -16,9 +16,9 @@ my-game/
   book/chapters/*.yaml
 ```
 
-Executables and scripts other than `.js` (`.sh`, `.py`, `.exe`, …) and
-symlinks are rejected at install while **Scan the files** is on (Site admin >
-Package rules; on by default).
+Executables, scripts such as `.sh`, `.py`, `.ps1` and `.bat`, and symlinks are
+refused at install while **Scan the files** is on (Site admin > Package rules;
+on by default). `.js` is allowed.
 
 ## Minimal manifest
 
@@ -39,8 +39,8 @@ Package rules; on by default).
 ```
 
 - Required: `id`, `name`, `api_version` (use `"1"`).
-- Set `"status": "available"`. A missing status means `coming_soon`: the
-  package loads but can't be turned on in a campaign.
+- Set `"status": "available"`. A missing status means `coming_soon`: Chronicle
+  lists the package but never loads it, so no campaign can turn it on.
 - `id` and every slug match `^[a-z0-9][a-z0-9_-]*$`. The `id` becomes the
   campaign add-on slug and the URL segment (`/campaigns/:id/systems/mygame`).
 - Leave `version` out. Install sets it from the release tag.
@@ -49,7 +49,7 @@ Package rules; on by default).
 - `"director": true` on a category keeps it to the campaign's Directors: its
   pages, search hits, tooltips and raw `data/<slug>.json`. Use it for content
   your book keeps in a Director-only chapter, so players can't read it there.
-- Caps: 40 categories, 100 fields each, 10 entity presets, 20 relation
+- Caps: 40 categories, 10 entity presets, 100 fields on each, 20 relation
   presets, 10 widgets.
 
 Validation lives in `internal/systems/manifest.go` (`ValidateManifest`).
@@ -72,15 +72,17 @@ Validation lives in `internal/systems/manifest.go` (`ValidateManifest`).
 ]
 ```
 
-- An item needs `slug` (or `id`) and `name`; items without them are skipped.
+- An item needs a `slug` (or `id`), unique in its file; an item without one, or
+  a repeat, is skipped. Give every item a `name`: it is what people see.
 - A manifest field `key` reads `properties[key]` and prints it with Go's
   `%v`. Keep displayed properties scalar: a nested object prints as
-  `map[...]`. See [../system-package-rendering.md](../system-package-rendering.md).
+  `map[...]`.
 - A data file whose category isn't in the manifest is loaded but never shown.
-- Check files before you publish against the JSON Schemas in
-  `docs/repo-templates/chronicle-systems/schema/` (`manifest.schema.json`,
-  `reference-item.schema.json`). Chronicle's own checks are stricter in places,
-  so still read `/admin/systems` after install.
+- `docs/repo-templates/chronicle-systems/schema/` has JSON Schemas for both files
+  (`manifest.schema.json`, `reference-item.schema.json`). They help an editor spot
+  typos, but the manifest schema lags behind: it refuses keys Chronicle accepts,
+  such as `on_sight`, `host_mounted`, `section`, `formula` and `creator_numbers`.
+  What `/admin/systems` says after install is the answer that counts.
 - Widgets can read any data file raw at
   `GET /campaigns/:id/systems/<id>/data/<file>.json`.
 
@@ -88,20 +90,38 @@ Validation lives in `internal/systems/manifest.go` (`ValidateManifest`).
 
 | Key | What it does | Read by |
 |---|---|---|
-| `entity_presets` | Entity types (with fields) a campaign gets when it adopts the system. Give the character one `"category": "character"`; a slug ending `-character` is the older fallback. | `internal/systems/manifest.go` |
-| `relation_presets` | Relation types (with reverse names) | same |
+| `entity_presets` | Entity types (with fields) a campaign gets when it adopts the system. The character preset needs both `"category": "character"` and a slug ending `-character`: Foundry sync and level-ups find it by the slug, the character page and hero creator by the category. | `internal/systems/manifest.go` |
+| `relation_presets` | Relation types with reverse names. Chronicle reads the key but makes no relation types from it, so leave it out | same |
 | `widgets`, `text_renderers` | Browser JS; renderers load first | `internal/systems/handler.go` |
 | widget `on_sight`, `needs`, `loads_with` | `on_sight: true` loads the widget's script only on pages that show it, instead of on every campaign page. `needs` names the package's other widgets and text renderers it uses (list indirect ones too). `loads_with` names Chronicle widgets it adds to: `import-sheet-check` for `Chronicle.sheetChecks`, `homebrew-drawer` for `Chronicle.homebrewActions`, `encounters` for a budget panel. A text renderer takes `on_sight: true` too, and then loads only with a widget that needs it. Leave them out when anything else on the page uses the script. | `internal/systems/widget_scripts.go` |
-| `renderers`, `entity_panels` | Widgets Chronicle mounts itself on entity pages | `internal/systems/handler.go` |
+| `renderers`, `entity_panels` | Widgets Chronicle mounts itself on entity pages (see [../system-package-rendering.md](../system-package-rendering.md)) | `registerManifestRenderers` in `internal/app/routes.go`, `internal/app/system_panels.go` |
 | widget `host_mounted` | `true` for a widget Chronicle mounts itself elsewhere (the encounter builder's budget panel); the Customizer doesn't offer it. A widget the package's book places is left out the same way. | `internal/systems/handler.go` |
 | `dm_screen` | Party tracker and conditions on the DM Screen; `fight` says how the Fight tab runs a round (sides that take turns, the two sides' pools, minion squads, villain actions, creatures with two turns); `respite` is one rest for the whole party (numbers refilled, one banked into another, the calendar step); `award` is the number a won fight adds one to | `internal/systems/manifest_dm_screen.go` |
 | `terms.gm` | The game's name for the game master ("Director"), used across the campaign; default "GM" | `internal/systems/manifest.go` |
+| `rules`, `crafting`, `crits` | The game's core roll, the crafting project roll and which dice are critical | [../system-plugin-marketplace.md](../system-plugin-marketplace.md) has every key |
 | `goods` | The categories a shop's Fill the shelves may stock, and the properties holding each entry's kind, rarity and price (see "Goods" below) | `internal/systems/shop_goods.go` |
 | `shop_tests` | The dice a player throws to haggle or look closer at a shop counter (see "Shop tests" below) | `internal/systems/shop_tests.go` |
 | `designs` | Saved designs the package ships (see "Shipping designs" below) | `internal/systems/package_designs.go` |
 | `foundry_system_id` | Matches Foundry's `game.system.id` for character sync | Foundry module |
-| `tooltip_template` | Go `text/template` for hover tooltips | `internal/systems/generic_tooltip.go` |
-| field `choices` | Names the data file a character field picks from | `internal/systems/character_choices.go` |
+| field `choices` | Names the data file a character field picks from, without `.json`. Leave it out when the file is the plural of the field key (`ancestry` reads `ancestries.json`) | `internal/systems/character_choices.go` |
+
+## Goods
+
+`goods` lists the categories a Director's shop may stock with Fill the shelves.
+Chronicle never guesses what is for sale: name the category, and the
+properties that say each entry's kind, rarity and price.
+
+```json
+"goods": [
+  {"category": "treasures", "kind_key": "type", "kinds": ["Consumable", "Trinket"],
+   "rarity_key": "echelon", "rarity_label": "echelon", "price_key": "price"}
+]
+```
+
+`kinds` keeps only entries whose `kind_key` property matches. `rarity_key` is
+read as an ordinal ("2nd", "3"); an entry without one counts as the commonest.
+`price_key` is a number in the campaign's main coin. An entry with no price is
+drafted marked "Set a price" and cannot be bought until the Director sets one.
 
 ## Shop tests
 
@@ -133,10 +153,10 @@ price changes for their own shop.
   is the worst. With `tiers`, a total up to `tiers[0]` is the worst, up to
   `tiers[1]` the middle, anything higher the best. Absent: `dc`.
 - `stats` lists the character sheet fields a test may add, each with the
-  field `key`, a plain-words `label` (up to 40 characters) and `score`. A
-  `score: true` field is a D&D ability score and adds its modifier,
-  `floor((value - 10) / 2)`; otherwise the field's number is added as it is. A
-  sheet field with no number adds 0 and the player is told. At most 12 stats.
+  field `key`, a plain-words `label` (up to 40 characters) and `score`. At most
+  12 stats. A sheet field with no number adds 0 and the player is told.
+- A `score: true` stat is a D&D ability score and adds its modifier,
+  `floor((value - 10) / 2)`. Otherwise the field's number is added as it is.
 - `haggle` and `look` are the default stat keys for each action and must be
   keys from `stats`. Absent: the stat `presence` (haggle) or `reason` (look)
   if listed, else the first stat, else nothing is added.
@@ -146,15 +166,15 @@ price changes for their own shop.
 - `dc` (style `dc`): the three difficulties an easy, usual or hard keeper sets,
   1 to 40, rising. Absent: 10, 15, 20.
 
-With no `shop_tests` block, Chronicle uses your `crafting` block (its dice,
-`characteristics` as stats, `edge`, `bane` and `tiers`, in the `tiers` style),
-and with neither a d20 against a DC that adds nothing from the sheet. A bad
+With no `shop_tests` block, Chronicle uses your `crafting` and `rules` blocks
+(their dice, `characteristics` as stats, `edge`, `bane` and tiers, in the
+`tiers` style). With none of the three, a test is a d20 against a DC that adds
+nothing from the sheet. A bad
 `shop_tests` block fails the manifest with a message naming `shop_tests`.
 
 ## Shipping designs
 
-`designs` lists saved designs (a shop counter room theme, a crafting design)
-that every campaign on your system sees under **From <your system>** in the
+`designs` lists saved designs (a shop counter room) that every campaign on your system sees under **From <your system>** in the
 design library, read only. An Owner picks one to use it, or uses **Save as my
 design** to keep their own copy; the copy never follows later releases.
 
@@ -165,9 +185,8 @@ design** to keep their own copy; the copy never follows later releases.
 ]
 ```
 
-- `kind` is a design kind the server knows (`room-theme`, `crafting-circle`,
-  `crafting-item-look`, `crafting-bench`). `name` is up to 60 characters,
-  `note` 140, `maker` 100 (both optional).
+- `kind` is a design kind the server knows. Use `room-theme`, a shop counter
+  room. `name` is up to 60 characters, `note` 140, `maker` 100 (both optional).
 - `file` is a `.json` file in the package: a relative path, no `..`, not
   absolute, at most 16 KB, holding the design's data. Keep it outside `data/`,
   which is served raw. Use at most 100 designs.
@@ -209,31 +228,14 @@ Working: your categories and items appear and tooltips open. Broken: the
 system is missing from the picker. Open Admin > Health & diagnostics
 (`/admin/systems`); its load events name the skipped manifest or item and why.
 
-Faster loop on a dev server: put the folder at
-`<MEDIA_PATH>/packages/systems/mygame/0.0.1/` (default `./data/media`) and
-restart; the server scans that tree at startup.
-
-## Goods
-
-`goods` lists the categories a Director's shop may stock with Fill the shelves.
-Chronicle never guesses what is for sale: name the category, and the
-properties that say each entry's kind, rarity and price.
-
-```json
-"goods": [
-  {"category": "treasures", "kind_key": "type", "kinds": ["Consumable", "Trinket"],
-   "rarity_key": "echelon", "rarity_label": "echelon", "price_key": "price"}
-]
-```
-
-`kinds` keeps only entries whose `kind_key` property matches. `rarity_key` is
-read as an ordinal ("2nd", "3"); an entry without one counts as the commonest.
-`price_key` is a number in the campaign's main coin. An entry with no price is
-drafted marked "Set a price" and cannot be bought until the Director sets one.
+Faster loop on a dev checkout: put the folder at `internal/systems/mygame/` and
+restart; the server scans that folder at startup. Do not commit it. A folder
+copied under `MEDIA_PATH` by hand is not picked up, because only packages in
+the catalog are loaded from there.
 
 ## Further reading
 
-- [../system-package-rendering.md](../system-package-rendering.md): how fields render.
+- [../system-package-rendering.md](../system-package-rendering.md): character sheets, page panels, sheet styles and the hero creator.
 - [../system-rulebook-book.md](../system-rulebook-book.md): the `book/` format.
 - [../system-card-borders.md](../system-card-borders.md): `card_border` and `card_colour`, the hero creator's card borders.
-- [../system-plugin-marketplace.md](../system-plugin-marketplace.md): the submission and review flow.
+- [../system-plugin-marketplace.md](../system-plugin-marketplace.md): every manifest key, the hero creator's blocks, and the submission and review flow.

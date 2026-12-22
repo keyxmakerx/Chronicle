@@ -73,8 +73,7 @@ templ PackagesPage(data PackagesPageData) {
 			     [data-fvtt-versions-trigger], clicks it and waits for the swap
 			     into its hx-target; here that swap reloads the tab area with
 			     the module's Versions tab open, whose rows carry the campaign
-			     buttons the banner then clicks. TODO(#721): hook the banner
-			     up without a DOM scrape. -->
+			     buttons the banner then clicks. -->
 			if fr := firstFoundryRow(data.Rows); fr != nil {
 				<button
 					type="button"

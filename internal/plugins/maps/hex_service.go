@@ -201,8 +201,9 @@ type HexService interface {
 	SetStormSources(m StormMontages, w StormWeather)
 	// PatchCells applies a batch of partial cell changes.
 	PatchCells(ctx context.Context, campaignID, mapID string, actor HexActor, entries []UpdateHexCellInput) (*HexWriteResult, error)
-	// UpdateLayer changes the layer row (today: which picture it covers) and
-	// returns the new version. Owner or DM access only.
+	// UpdateLayer changes the layer's settings (the picture it covers, fog,
+	// travel figures, art, land and storm links) and returns the new version.
+	// Owner or DM access only.
 	UpdateLayer(ctx context.Context, campaignID, mapID string, actor HexActor, in UpdateHexLayerInput) (*HexLayerWriteResult, error)
 	// RevealFog marks hexes explored or unexplored. Owner or DM access only.
 	RevealFog(ctx context.Context, campaignID, mapID string, actor HexActor, cells []HexFogCell, explored bool) (*HexWriteResult, error)

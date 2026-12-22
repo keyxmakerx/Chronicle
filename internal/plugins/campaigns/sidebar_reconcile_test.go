@@ -219,8 +219,8 @@ func TestUpdateSidebarConfig_PreservesLegacyOnWrite(t *testing.T) {
 	if err := json.Unmarshal([]byte(saved), &got); err != nil {
 		t.Fatalf("unmarshal saved: %v", err)
 	}
-	// The legacy customization survived as converted items — this would be empty
-	// under the pre-0b re-marshal that dropped the legacy fields entirely.
+	// The older customization survives as converted items; re-marshalling the
+	// config without converting it first would drop those fields.
 	want := []SidebarItem{
 		{Type: "category", TypeID: 2, Visible: true},
 		{Type: "category", TypeID: 1, Visible: true},

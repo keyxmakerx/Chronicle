@@ -6,7 +6,7 @@
 # unseen. The budget only goes down: when a fix lets a todo pass, drop the
 # todo and lower LIVE_TODO_BUDGET to the new count in the same PR. A new
 # todo means fixing an old one first, or the bug goes in an issue and the
-# check waits until it is fixed. The open todos are listed in issue #2143.
+# check waits until it is fixed.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."

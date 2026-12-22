@@ -13,6 +13,7 @@
  *        data-campaign-url="/campaigns/:id"
  *        data-editable="true"
  *        data-owner="true"
+ *        data-director="true"
  *        data-csrf-token="..."
  *   ></div>
  */

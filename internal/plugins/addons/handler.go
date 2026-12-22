@@ -28,7 +28,7 @@ func NewHandler(service AddonService) *Handler {
 // --- Admin Routes (site admin) ---
 
 // AdminAddonsPage renders the admin addon management page (GET /admin/addons).
-// Filters out module-category addons (shown on Content Packs page) and
+// Filters out game systems (shown on the Content Packs page) and
 // planned addons without backing code (future work, not actionable).
 func (h *Handler) AdminAddonsPage(c *echo.Context) error {
 	allAddons, err := h.service.List(c.Request().Context())
@@ -38,7 +38,7 @@ func (h *Handler) AdminAddonsPage(c *echo.Context) error {
 
 	addons := make([]Addon, 0, len(allAddons))
 	for _, a := range allAddons {
-		// Game system modules belong on the Content Packs page.
+		// Game systems belong on the Content Packs page.
 		if a.Category == CategorySystem {
 			continue
 		}

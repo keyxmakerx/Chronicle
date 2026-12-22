@@ -694,8 +694,9 @@ func TestAppGrant_CapEvictionClosesOpenSockets(t *testing.T) {
 	}
 }
 
-// PruneDead deletes exactly the grants that can no longer authenticate: the
-// revoked ones and the ones idle past the limit, never a live one.
+// TestAppGrantPruneDead: PruneDead deletes exactly the grants that can no
+// longer authenticate, the revoked ones and the ones idle past the limit,
+// never a live one.
 func TestAppGrantPruneDead(t *testing.T) {
 	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	svc, repo := newTestGrantService(&now)

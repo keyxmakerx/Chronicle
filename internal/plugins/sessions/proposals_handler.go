@@ -163,7 +163,7 @@ func (h *Handler) RedeemProposalToken(c *echo.Context) error {
 		msg := apperror.UserMessage(err, "This response link is invalid or has expired.")
 		return c.HTML(http.StatusOK, rsvpResultHTML("Response Failed", msg, false))
 	}
-	// 0a: the token's user must still belong to the proposal's campaign. Derived
+	// The token's user must still belong to the proposal's campaign. Derived
 	// from the proposal (the token, not a URL, is the credential); fail-closed.
 	if !h.isCampaignMember(c.Request().Context(), tc.Proposal.CampaignID, tc.Token.UserID) {
 		return c.HTML(http.StatusOK, rsvpResultHTML("Response Failed",

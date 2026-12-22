@@ -18,7 +18,7 @@ func (h *recordingTagHooks) TagRemoved(_ context.Context, campaignID, entityID s
 	h.removed = append(h.removed, campaignID+"/"+entityID+"/"+t.Name)
 }
 
-// SetEntityTags tells extension plugins about each tag it actually adds or
+// TestSetEntityTags_FiresHooks: extension plugins hear about each tag added or
 // removes, and nothing about tags it leaves alone.
 func TestSetEntityTags_FiresHooks(t *testing.T) {
 	repo := &mockTagRepo{

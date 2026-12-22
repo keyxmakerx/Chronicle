@@ -11,9 +11,9 @@ import (
 )
 
 // This file converts hexes painted with the old road terrain into road lines
-// lying on land. A road used to be a terrain with no land under it, drawn by
-// joining every neighbouring road hex. Lines are explicit per-side masks, so
-// the conversion has to choose which of those joins become exits.
+// lying on land. The old terrain has no land under it and is drawn by joining
+// every neighbouring road hex. Lines are explicit per-side masks, so the
+// conversion has to choose which of those joins become exits.
 
 // minRoadCycle is the fewest hexes a kept loop may have. A loop of this size or
 // more is a real ring road; anything smaller (a triangle where a road bends

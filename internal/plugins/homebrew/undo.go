@@ -2,7 +2,8 @@ package homebrew
 
 // undo.go takes a run's steps back. An action that can be undone (ActionDef's
 // RunUndoable) hands the run what it needs; the run keeps it, and Undo plays
-// the steps back in reverse. Only a done run with undo data is undoable, once.
+// the steps back in reverse. A done or failed run with undo data is undoable,
+// once.
 
 import (
 	"context"
@@ -119,7 +120,7 @@ func (s *service) mayUndo(ctx context.Context, r Run, v Viewer) bool {
 	return true
 }
 
-// Undo takes a done run's steps back, once. The claim is a conditional update
+// Undo takes a finished run's steps back, once. The claim is a conditional update
 // first, so two presses can't both change the sheet; the steps are then
 // undone last to first, and a step that fails stops there and gives the claim
 // back with what is left, so a second try does not repeat what was done.

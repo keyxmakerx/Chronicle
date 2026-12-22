@@ -43,10 +43,9 @@ type NoteLister interface {
 // Owner-view / Safe / Everything modes rather than trusting a per-viewer
 // read to already agree with any one of those definitions.
 //
-// ListAllEventsForCalendar's campaignID parameter is a deliberate addition
-// over the pre-V5 shape: the calendar plugin's own bulk read
-// (CalendarService.ListAllEventsForCalendar) is campaign-scoped for IDOR
-// safety, the same reason GetCalendar itself takes campaignID.
+// ListAllEventsForCalendar takes campaignID because the calendar plugin's
+// own bulk read (CalendarService.ListAllEventsForCalendar) is
+// campaign-scoped for IDOR safety, as GetCalendar is.
 type CalendarLister interface {
 	GetCalendar(ctx context.Context, campaignID string) (*calendar.Calendar, error)
 	ListAllEventsForCalendar(ctx context.Context, campaignID, calendarID string) ([]calendar.Event, error)

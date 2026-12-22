@@ -1,9 +1,8 @@
-// calendar_event_link_lister_adapter_test.go pins the fix for a real leak:
-// calendarEventLinkListerAdapter.CalendarName used to read the calendar as a
-// trusted SYSTEM caller with no visibility check at all, so a dm_only
-// calendar's real name reached a Player/anonymous timeline viewer through
-// Timeline.CalendarName (a display-only field). It must now behave exactly
-// like every other calendar read gated by role: hidden calendar -> "".
+// calendar_event_link_lister_adapter_test.go pins that
+// calendarEventLinkListerAdapter.CalendarName is gated by role like every other
+// calendar read: a calendar hidden from the viewer gives "", so a dm_only
+// calendar's name never reaches a player or anonymous viewer through
+// Timeline.CalendarName.
 package app
 
 import (

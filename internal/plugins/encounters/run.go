@@ -460,8 +460,8 @@ func playedRows(e *Encounter) []Creature {
 }
 
 // newRun lays out a fight from an encounter: its heroes, then its creature
-// rows, each with a full hit point box per copy. "Later" rows wait. With
-// rules it is laid out the game's way (applyRules).
+// rows, each with a full hit point box per copy. "Later" rows wait.
+// applyRules then lays it out the game's way.
 func newRun(e *Encounter) *Run {
 	r := &Run{EncounterID: e.ID, Name: e.Name, Round: 1, Lines: []RunLine{}}
 	if e.Kind == KindScene {

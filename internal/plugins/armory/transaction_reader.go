@@ -1,7 +1,7 @@
 // transaction_reader.go is the viewer-aware read path for transaction lists.
 // The repository joins entity names for display without any visibility check,
-// so this layer blanks the name of every entity the viewer may not see before
-// a list leaves the plugin.
+// so this layer drops the rows whose shop or item the viewer may not see,
+// blanks a hidden buyer and removes the notes before a list leaves the plugin.
 package armory
 
 import (
@@ -15,10 +15,10 @@ import (
 // TransactionReader lists transactions for a specific viewer. role must be the
 // visibility role (a co-DM already promoted), as the gallery uses.
 type TransactionReader interface {
-	// ListTransactions returns a campaign's transactions with names redacted.
+	// ListTransactions returns the campaign's transactions the viewer may see.
 	ListTransactions(ctx context.Context, campaignID string, role int, userID string, opts TransactionListOptions) ([]Transaction, int, error)
 
-	// ListShopTransactions returns a shop's transactions with names redacted,
+	// ListShopTransactions returns a shop's transactions the viewer may see,
 	// or a not-found error when the viewer cannot see the shop itself, so a
 	// private shop's existence is not confirmed to them.
 	ListShopTransactions(ctx context.Context, campaignID, shopEntityID string, role int, userID string, opts TransactionListOptions) ([]Transaction, int, error)

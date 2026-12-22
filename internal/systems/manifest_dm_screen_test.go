@@ -89,7 +89,7 @@ func TestValidateManifest_DMScreen(t *testing.T) {
 	}
 }
 
-// drawSteelFight is the fight block the Draw Steel package declares.
+// drawSteelRespite is the respite block the Draw Steel package declares.
 func drawSteelRespite() *RespiteDef {
 	return &RespiteDef{
 		Refill: []RespiteRefill{
@@ -101,6 +101,7 @@ func drawSteelRespite() *RespiteDef {
 	}
 }
 
+// drawSteelFight is the fight block the Draw Steel package declares.
 func drawSteelFight() *FightDef {
 	return &FightDef{
 		Turns:           FightTurnsSides,

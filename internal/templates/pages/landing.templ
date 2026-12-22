@@ -267,9 +267,7 @@ templ AboutPage() {
 	}
 }
 
-// --- Legacy Landing (redirect target for old bookmarks) ---
-
-// Landing redirects to the new Discover page. Kept for backward compat.
+// Landing draws the Discover page. Nothing renders it.
 templ Landing(publicCampaigns []campaigns.Campaign) {
 	@DiscoverPublicPage(publicCampaigns)
 }

@@ -122,7 +122,7 @@ type EntityService interface {
 
 	// EnsureAdventures makes the DM-only Adventures category if the campaign
 	// has none, and returns it either way. created is false when it was
-	// already there, so the call is safe to repeat (the Customize button).
+	// already there, so the call is safe to repeat.
 	EnsureAdventures(ctx context.Context, campaignID string) (et *EntityType, created bool, err error)
 	CountByType(ctx context.Context, campaignID string, role int, userID string) (map[int]int, error)
 
@@ -158,7 +158,7 @@ type EntityService interface {
 	UpdateEntityType(ctx context.Context, id int, input UpdateEntityTypeInput) (*EntityType, error)
 	// ReconcileEntityTypeFields additively merges newly-declared schema fields
 	// into an existing entity type. Used when a system package gains fields after
-	// the type was first created (WS-5): existing heroes' type picks up the new
+	// the type was first created: existing heroes' type picks up the new
 	// fields without recreating it. Additive and idempotent — see the impl.
 	ReconcileEntityTypeFields(ctx context.Context, typeID int, declared []FieldDefinition) (int, error)
 	// AdoptDefaultCharacterType makes the campaign's seeded top-level
@@ -216,7 +216,8 @@ type EntityService interface {
 
 	// Backlinks with context snippets — always campaign-scoped. canSeeGM
 	// gates whether the snippet is built from the linking page's raw HTML or
-	// its GM-secret-stripped form (same bar as GetEntry/GetFieldsAPI: Scribe+).
+	// its GM-secret-stripped form (the owner and Co-DMs see it, as in
+	// GetEntry/GetFieldsAPI).
 	GetBacklinksWithSnippets(ctx context.Context, campaignID, entityID string, role int, userID string, canSeeGM bool) ([]BacklinkEntry, error)
 
 	// PagesLinkingNote returns the pages of a campaign whose entry links the
@@ -242,14 +243,14 @@ type EntityService interface {
 
 	// TogglePrivate flips an entity's is_private flag and returns the new state.
 	// Callers MUST have already verified the entity belongs to the acting
-	// campaign (BulkVisibilityAPI, syncapi both do). Prefer TogglePrivateInCampaign
+	// campaign. Prefer TogglePrivateInCampaign
 	// from surfaces that only hold a URL-supplied entity id.
 	TogglePrivate(ctx context.Context, entityID string) (newPrivate bool, err error)
 
 	// TogglePrivateInCampaign flips is_private only when the entity belongs to
 	// campaignID, returning NotFound otherwise. The campaign-scoped guard for
-	// callers that receive an entity id straight from the URL (npcs reveal
-	// toggle — SEC-IDOR-1).
+	// callers that receive an entity id straight from the URL (the NPC reveal
+	// toggle).
 	TogglePrivateInCampaign(ctx context.Context, entityID, campaignID string) (newPrivate bool, err error)
 
 	// SetPrivateInCampaign sets is_private to the given value only when the
@@ -1654,7 +1655,7 @@ func (s *entityService) TogglePrivate(ctx context.Context, entityID string) (boo
 }
 
 // TogglePrivateInCampaign flips is_private only when the entity belongs to
-// campaignID (SEC-IDOR-1). Returns NotFound on a campaign mismatch so a caller
+// campaignID. Returns NotFound on a campaign mismatch so a caller
 // holding only a URL-supplied id can't flip visibility on another campaign's
 // entity.
 func (s *entityService) TogglePrivateInCampaign(ctx context.Context, entityID, campaignID string) (bool, error) {
@@ -1788,7 +1789,7 @@ func normalizeTypeFields(fields []FieldDefinition) []FieldDefinition {
 // nothing is ever removed. This makes it idempotent: a second merge of the same
 // declared set adds nothing. Returns the merged slice and the fields that were
 // added (empty when nothing changed). Pure — no I/O — so it is unit-tested
-// directly. WS-5.
+// directly.
 func mergeNewFields(existing, declared []FieldDefinition) (merged, added []FieldDefinition) {
 	present := make(map[string]bool, len(existing))
 	for _, f := range existing {
@@ -1982,8 +1983,8 @@ func (s *entityService) PlayerCharacterSetupSnapshot(ctx context.Context, campai
 }
 
 // MergeDuplicatePlayerCharacterType reconciles a duplicate player-character
-// category on demand (the owner-triggered replacement for the removed boot
-// migration 000030). It requires an UNAMBIGUOUS pair — exactly one generic
+// category on demand: core migration 000030 does the same, once per database.
+// It requires an UNAMBIGUOUS pair — exactly one generic
 // player_character type and exactly one system character type — and moves the
 // generic's entities onto the system type, then removes the emptied generic.
 // "Heroes wins": the system's own type survives so its terminology + sheet
@@ -2774,7 +2775,7 @@ func (s *entityService) UpdateEntityType(ctx context.Context, id int, input Upda
 }
 
 // ReconcileEntityTypeFields additively merges newly-declared schema fields into
-// an existing entity type and persists the result. It exists for WS-5: a system
+// an existing entity type and persists the result. A system
 // package can gain character fields (e.g. backstory, abilities) after a campaign
 // already created the type, and those existing types — the heroes already in
 // play — must pick up the new fields without being recreated (which would orphan
@@ -3447,9 +3448,8 @@ func (s *entityService) DropUserGrants(ctx context.Context, entityID string, use
 // Stage failures preserve typed AppError causes (e.g. NotFound when
 // UpdateVisibility hits a row deleted by a concurrent client) so the
 // wire response surfaces the actual category rather than smothering
-// every sub-error as generic Internal — see cordinator Issue #5 +
-// the wrapPermissionError helper in permissions_api.go for the
-// rationale.
+// every sub-error as generic Internal; wrapPermissionError in
+// permissions_api.go has the rationale.
 func (s *entityService) SetEntityPermissions(ctx context.Context, entityID string, input SetPermissionsInput) error {
 	entity, err := s.entities.FindByID(ctx, entityID)
 	if err != nil {
@@ -3526,7 +3526,7 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 	// would return.
 	//
 	// For VisibilityDefault the IsPrivate field was already set on the entity at
-	// the top of that case branch (line 1769), so we only need to set Visibility.
+	// the top of that case branch, so only Visibility needs setting here.
 	entity.Visibility = input.Visibility
 	// The grant writes stamp updated_at in SQL, so the struct above carries
 	// the pre-save timestamp. Take the stored one for the broadcast; a client
@@ -3544,7 +3544,7 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 }
 
 // CheckEntityAccess resolves whether a user can view/edit a specific entity.
-// For "default" visibility, uses the legacy is_private + role check.
+// For "default" visibility, a private page is the owner's and Co-DMs' alone.
 // For "custom" visibility, queries entity_permissions.
 // Owners always have full access.
 func (s *entityService) CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*EffectivePermission, error) {
@@ -3726,7 +3726,7 @@ func (s *entityService) GetBacklinksWithSnippets(ctx context.Context, campaignID
 			// FindBacklinks matched the mention in the page's RAW entry_html,
 			// which may have been inside the secret span just removed. If so,
 			// the only link to this page's target lived in GM-only content —
-			// omit the entry entirely for a sub-Scribe viewer rather than
+			// omit the entry entirely for such a viewer rather than
 			// showing a bare "referenced by" row with an empty snippet.
 			if !strings.Contains(*html, needle) {
 				continue
@@ -3937,9 +3937,9 @@ func htmlToPlain(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// stripHTMLTags removes HTML tags from a string, leaving only text content.
 var htmlTagRegex = regexp.MustCompile(`<[^>]*>`)
 
+// stripHTMLTags removes HTML tags from a string, leaving only text content.
 func stripHTMLTags(s string) string {
 	return htmlTagRegex.ReplaceAllString(s, "")
 }

@@ -2,7 +2,7 @@
  * from the theme tokens, and the accent from --annals-acc, which a page look
  * and a style kit both remap, so the block follows a customized page without
  * rules of its own. The block takes no paper look: kits dress pages, not
- * tools. TODO(#1447): take corners from the shared kit tokens once they exist. */
+ * tools. Its corners are fixed and do not follow a kit's corner tokens. */
 .tk {
   --tk-r: 8px;
   --tk-ink: var(--color-text-primary); --tk-body: var(--color-text-body, var(--color-text-primary)); --tk-muted: var(--color-text-muted);

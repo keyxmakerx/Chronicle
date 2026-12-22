@@ -75,9 +75,9 @@ const (
 	ActionTrashRestored = "trash.restored"
 
 	// --- Calendar plugin ---
-	// Naming: snake_case verb suffix after the resource. Counts-only
-	// payload discipline — bulk Set* events log before/after counts in
-	// Details, not full arrays, to keep audit_log row size bounded.
+	// The calendar plugin writes none of these: its changes are not in the
+	// activity log. ActionCalendarCreated still names the calendar area when
+	// the feed sorts rows.
 
 	ActionCalendarCreated        = "calendar.created"
 	ActionCalendarUpdated        = "calendar.updated"
@@ -88,11 +88,9 @@ const (
 	ActionCalendarMoonsSet       = "calendar.moons_set"
 	ActionCalendarSeasonsSet     = "calendar.seasons_set"
 	ActionCalendarErasSet        = "calendar.eras_set"
-	// ActionCalendarAnchorSet records a change to the real-date anchor. It
-	// is audited rather than treated as a preference because it silently
-	// re-dates every schedulable thing on the calendar at once, with
-	// nothing on screen to say why; who moved it and when is the only way
-	// that is diagnosable.
+	// ActionCalendarAnchorSet is for a change to the real-date anchor, which
+	// re-dates everything schedulable on the calendar at once with nothing on
+	// screen to say why.
 	ActionCalendarAnchorSet         = "calendar.anchor_set"
 	ActionCalendarCategoriesSet     = "calendar.categories_set"
 	ActionCalendarVisibilityChanged = "calendar.visibility_changed"
@@ -103,8 +101,8 @@ const (
 	ActionCalendarCyclesSet         = "calendar.cycles_set"
 	ActionCalendarFestivalsSet      = "calendar.festivals_set"
 	ActionCalendarWeatherZonesSet   = "calendar.weather_zones_set"
-	// ActionCalendarWeatherActiveZoneChanged covers SetActiveWeatherZone,
-	// logged separately from SetWeatherZones.
+	// ActionCalendarWeatherActiveZoneChanged is for choosing which zone is in
+	// force; ActionCalendarWeatherZonesSet is for editing the zones.
 	ActionCalendarWeatherActiveZoneChanged = "calendar.weather_active_zone_changed"
 	ActionCalendarEventCreated             = "calendar.event_created"
 	ActionCalendarEventUpdated             = "calendar.event_updated"

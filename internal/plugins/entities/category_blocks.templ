@@ -285,8 +285,8 @@ templ catCalendarUnavailableState() {
 
 // catCalendarPreview renders a calendar upcoming-events card for category
 // dashboards. Same hx-get="/campaigns/:id/calendars/upcoming" fragment
-// campaigns/dashboard_blocks.templ's dashCalendarPreview lazy-loads
-// (calendar-v5, #778) — a category dashboard has no calendar of its own, so
+// campaigns/dashboard_blocks.templ's dashCalendarPreview lazy-loads.
+// A category dashboard has no calendar of its own, so
 // like the campaign dashboard block this shows the campaign's default
 // calendar's upcoming events, viewer-filtered (hidden entity names blanked,
 // dm_only events excluded for a Player) by the calendar plugin's own route.

@@ -32,8 +32,8 @@ const (
 	FatePlay = "play"
 )
 
-// Log actions. The names are stable and plain on purpose: later they become
-// the triggers a rule can listen for, so changing one is a change to those.
+// Log actions, as stored in deck_log. Keep the names: lines already written
+// use them.
 const (
 	ActDraw     = "drawn"
 	ActDeal     = "dealt"

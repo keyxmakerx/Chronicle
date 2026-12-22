@@ -49,8 +49,7 @@ func NewHandler(service TagService) *Handler {
 }
 
 // SetEntityGate injects the entity-visibility gate. Called during app wiring.
-// When set, the public per-entity tag read enforces entity privacy + campaign
-// binding.
+// Without it every read and write of a page's tags is refused.
 func (h *Handler) SetEntityGate(gate EntityGate) {
 	h.entityGate = gate
 }
@@ -96,7 +95,7 @@ func errDmOnlyTag() error {
 }
 
 // ListTags returns all tags for a campaign as JSON (GET /campaigns/:id/tags).
-// Players and Scribes see only public tags; Owners see all tags including dm_only.
+// dm_only tags go only to callers canSeeDmOnly admits.
 func (h *Handler) ListTags(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -326,7 +325,7 @@ func (h *Handler) requireViewableEntity(c *echo.Context, cc *campaigns.CampaignC
 
 // GetEntityTags returns all tags for an entity as JSON
 // (GET /campaigns/:id/entities/:eid/tags).
-// Players see only public tags; Scribes and Owners see all tags including dm_only.
+// dm_only tags go only to callers canSeeDmOnly admits.
 func (h *Handler) GetEntityTags(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {

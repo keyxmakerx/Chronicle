@@ -1,8 +1,7 @@
-// settings_plugin_hub_motion_test.go pins #702: the legacy plugin-hub
-// card (rendered by PluginHubListContent, still reached via the
-// /plugins/fragment HTMX route) transitions only the property that
-// actually changes on hover (the accent ring's box-shadow), not every
-// property, closing the last transition-all site in campaigns/*.templ.
+// settings_plugin_hub_motion_test.go pins that the feature card
+// PluginHubListContent draws (the /plugins/fragment route) transitions only
+// the property that changes on hover, the accent ring's box-shadow, and never
+// uses transition-all.
 
 package campaigns
 

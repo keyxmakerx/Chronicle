@@ -285,7 +285,8 @@ type Act struct {
 	// Scope is the page the event happened on; "" when it came from no page
 	// (a respite), which an owner may read as "everywhere it applies".
 	Scope string
-	// By is the Director whose change or press set the rule off.
+	// By is who set the rule off, with a Director's standing even when a
+	// player made the move; for an Offer, Roll or Admit it is the player.
 	By Viewer
 	// Note names the rule, for the line the owner writes in its own log.
 	Note string

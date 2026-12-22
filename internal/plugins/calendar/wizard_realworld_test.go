@@ -102,9 +102,8 @@ func TestWizardRealWorldReview_SuggestsOwnerAccountZone(t *testing.T) {
 }
 
 // TestWizardRealWorldReview_NoTimezoneLookupWiredFallsBackSafely: a Handler
-// that never had SetTimezoneLookup called (production shape before this
-// PR, and every other test's Handler) must still render a working default
-// rather than panicking on a nil interface.
+// that never had SetTimezoneLookup called (every other test's Handler) must
+// still render a working default rather than panicking on a nil interface.
 func TestWizardRealWorldReview_NoTimezoneLookupWiredFallsBackSafely(t *testing.T) {
 	e, _ := newRealWorldTestRouter(nil)
 	rec := doRequest(e, http.MethodGet, "/campaigns/camp-real/calendars/wizard/reallife", "u-owner")

@@ -25,7 +25,7 @@ const (
 	// EventSkipped means a duplicate manifest (same system ID) was ignored
 	// because an already-loaded copy was preferred — a newer version, or the
 	// owning package overlay. Distinct from EventFailed: nothing went wrong,
-	// the loader deliberately kept the better copy (WS-6).
+	// the loader deliberately kept the better copy.
 	EventSkipped LoadEventKind = "skipped"
 )
 

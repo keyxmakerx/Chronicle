@@ -654,7 +654,7 @@ func TestBendRunsOnAContextCutLooseFromTheRequest(t *testing.T) {
 // A failure that comes after the roll was written must not hand the card back:
 // the roll says which copy bent it, and a bend that landed is carried on to the
 // story and the reply. A refusal is believed without asking; a failure with no
-// bend on the roll puts the card back as before.
+// bend on the roll puts the card back in the hand.
 func TestBendLostReplyAfterTheRollWasBent(t *testing.T) {
 	bent := &BentRoll{RollID: "roll-1", Note: "Edge: bane turned into an edge", Label: "Might, edge", Formula: "2d10+5", Total: 14,
 		Dice: []BentDie{{Sides: 10, Value: 4}, {Sides: 10, Value: 5}}, OldLabel: "Might, bane", OldTotal: 10}

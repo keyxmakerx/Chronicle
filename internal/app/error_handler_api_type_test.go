@@ -7,8 +7,7 @@ package app
 // assertion can pass while the product emits the bare status word.
 //
 // The field roles match what the Foundry module reads (api-client.mjs:
-// `err.code = parsed.error`, `err.serverMessage = parsed.message`) and what
-// the calendar blackout response uses (`{"error":"calendar_rebuilding", …}`).
+// `err.code = parsed.error`, `err.serverMessage = parsed.message`).
 
 import (
 	"encoding/json"
@@ -65,8 +64,7 @@ func TestAPIError_CarriesTheMachineReadableType(t *testing.T) {
 }
 
 func TestAPIError_TypedErrorsAllCarryTheirType(t *testing.T) {
-	// The constructors in internal/apperror each set a Type. None of them
-	// reached a client before this contract existed.
+	// The constructors in internal/apperror each set a Type.
 	cases := []struct {
 		name     string
 		err      error

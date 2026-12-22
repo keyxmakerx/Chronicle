@@ -3,8 +3,8 @@
 //
 // The campaigns plugin owns only the draft's storage, its API and the order
 // sections are applied in. Each plugin that owns data the Customize page edits
-// registers a section for it, so the campaigns plugin never imports it (T-B2)
-// and a section's storage and validation stay with the plugin that owns it.
+// registers a section for it, so the campaigns plugin never imports it and a
+// section's storage and validation stay with the plugin that owns it.
 
 package campaigns
 

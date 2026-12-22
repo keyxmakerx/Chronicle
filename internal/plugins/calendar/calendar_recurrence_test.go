@@ -229,11 +229,10 @@ func TestEventOccursOn_MonthlyIntervalRespectsMax(t *testing.T) {
 	}
 }
 
-// TestAbsDayIndexReconciledWithAbsoluteDay pins the V5 fix: absDayIndex's
-// non-real-time branch used to be a leap-naive constant-length sum
-// (year*YearLength()) that diverged from the leap-aware AbsoluteDay by
-// exactly one day per elapsed leap year. It now delegates to AbsoluteDay
-// directly, so the two can never drift apart again.
+// TestAbsDayIndexReconciledWithAbsoluteDay pins that absDayIndex's
+// non-real-time branch counts days exactly as the leap-aware AbsoluteDay
+// does. A constant-length sum (year*YearLength()) would drift from it by one
+// day per elapsed leap year.
 func TestAbsDayIndexReconciledWithAbsoluteDay(t *testing.T) {
 	cal := recurrenceCal() // LeapYearEvery: 4, LeapYearOffset: 0 -> year 4, 8, ... are leap.
 
@@ -265,10 +264,7 @@ func TestAbsDayIndexReconciledWithAbsoluteDay(t *testing.T) {
 	}
 
 	// A full leap year (year 4) must span YearLength()+1 days (the +1 leap
-	// day on month index 1) -- the old counter, using the constant
-	// YearLength() everywhere, would have reported YearLength() here too,
-	// silently losing the leap day from the recurrence/weekday counter while
-	// AbsoluteDay's moon-phase counter kept it.
+	// day on month index 1).
 	if total, want := cal.absDayIndex(5, 1, 1)-cal.absDayIndex(4, 1, 1), cal.YearLength()+1; total != want {
 		t.Errorf("year 4 (a leap year) spans %d days, want %d", total, want)
 	}

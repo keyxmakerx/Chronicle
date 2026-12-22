@@ -29,8 +29,7 @@ import (
 
 // ExtensionsHub renders the owner-only "Game & features" page.
 //
-// Catalog source is the same `AddonLister.ListForPluginHub` the
-// Features tab + the older /plugins page use; the
+// The features come from `AddonLister.ListForPluginHub`; the
 // `addonListerAdapter` sets HasDashboard from `HasExtensionDashboard`
 // (see extensions_hub.go).
 //
@@ -67,7 +66,6 @@ func (h *Handler) ExtensionsHub(c *echo.Context) error {
 		}
 	}
 
-	// Same lister the Settings page used for the picker, so the options match.
 	var systemOptions []SystemOption
 	if h.systemLister != nil {
 		systemOptions = h.systemLister.ListSystems()
@@ -129,9 +127,8 @@ func (h *Handler) NewFoundryConnectLine(c *echo.Context) error {
 // ExtensionsHubFragmentAPI returns the catalog grid as an HTMX
 // fragment. The hub container in ExtensionsHubPage listens for the
 // `extensions-hub-refresh` event and re-fetches via this endpoint;
-// the existing addons-toggle handler emits the event via the
-// HX-Trigger header when `redirect_to=extensions-hub` is posted
-// alongside the toggle.
+// the add-ons toggle handler sends that event in the HX-Trigger header
+// when `redirect_to=extensions-hub` is posted with the toggle.
 func (h *Handler) ExtensionsHubFragmentAPI(c *echo.Context) error {
 	cc := GetCampaignContext(c)
 	if cc == nil {

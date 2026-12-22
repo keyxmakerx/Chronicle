@@ -33,7 +33,7 @@ type viewerSeg struct {
 // buildWeekOverlay projects every member's pattern onto the 7 real dates
 // starting at weekStart, rendered in viewerLoc. Per-hour density counts are
 // always populated; per-member identity (lanes, per-cell user IDs) only when
-// includeDetail is true (owner / DM-granted — design §5).
+// includeDetail is true (owner / DM-granted).
 //
 // availByUser: userID -> recurring blocks (any zones). excByUser: userID ->
 // exceptions (any dates). members carries render order + display data; a
@@ -141,17 +141,17 @@ func buildWeekOverlay(
 		}
 
 		// Roster (identity + lanes) is owner-only. Non-owners get just the
-		// anonymous density in Days + the TotalMembers tally (design §5).
+		// anonymous density in Days + the TotalMembers tally.
 		if includeDetail {
 			overlay.Members = append(overlay.Members, OverlayMember{
 				UserID: m.UserID,
 				Name:   m.Name,
 				Color:  paletteColor(i),
 				Avatar: m.Avatar,
-				// COPIED, NEVER DERIVED. The old roleLabel(m.IsOwner) is gone:
-				// it mislabelled a co-DM as "player" on a permission surface
-				// (WG-4). This file stays pure and campaigns-free precisely
-				// because the label arrives already resolved.
+				// COPIED, NEVER DERIVED: a label worked out from IsOwner here
+				// would call a co-DM "player" on a permission surface. This
+				// file stays pure and campaigns-free because the label
+				// arrives already resolved.
 				Role:   m.RoleLabel,
 				IsCoDM: m.IsCoDM,
 				TZ:     m.TZ,

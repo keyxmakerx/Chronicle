@@ -61,16 +61,14 @@ func RegisterCampaignRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.Camp
 	// internal/plugins/campaigns/), not registered here. Content Packs
 	// renders via the same templ fragment (campaignExtensionListFragment),
 	// embedded as a card via the ContentPacksCardRenderer interface — see
-	// extensions_card.go. ListCampaignExtensions is preserved on *Handler
-	// so the JSON-API branch stays callable for non-browser consumers.
+	// extensions_card.go.
 	g.GET("/marker-icons", h.ListMarkerIcons)
 	g.GET("/themes", h.ListThemes)
 	g.GET("/widgets", h.ListWidgets)
 	g.GET("/:extID/preview", h.PreviewExtension)
 
-	// Owner-only operations. Per-pack enable/disable POSTs are
-	// PRESERVED — the in-hub Content Packs card still HTMX-posts
-	// to these endpoints; only the standalone list GET retires.
+	// Owner-only operations. The Content Packs card on the campaigns hub
+	// posts to these over HTMX.
 	owner := g.Group("", campaigns.RequireRole(campaigns.RoleOwner))
 	owner.POST("/:extID/enable", h.EnableExtension)
 	owner.POST("/:extID/disable", h.DisableExtension)

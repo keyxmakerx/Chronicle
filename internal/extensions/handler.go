@@ -259,8 +259,8 @@ func (h *Handler) RescanExtensions(c *echo.Context) error {
 
 // --- Campaign Endpoints ---
 
-// ListCampaignExtensions returns extensions available for a campaign.
-// GET /campaigns/:id/extensions
+// ListCampaignExtensions returns extensions available for a campaign. No route
+// uses it: GET /campaigns/:id/extensions is the campaigns plugin's hub page.
 func (h *Handler) ListCampaignExtensions(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {

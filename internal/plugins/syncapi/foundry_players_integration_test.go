@@ -55,7 +55,7 @@ func TestFoundryPlayersIntegration_ReplaceKeepsEarlierActivity(t *testing.T) {
 	}
 }
 
-// Several campaigns replacing their lists at once used to deadlock on shared
+// Several campaigns replacing their lists at once can deadlock on shared
 // index gaps; every report must land and none may error.
 func TestFoundryPlayersIntegration_ConcurrentCampaignsDoNotDeadlock(t *testing.T) {
 	db := newSyncStatsScratchDB(t)

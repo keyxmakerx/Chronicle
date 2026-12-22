@@ -1,7 +1,6 @@
-// markdown_html_test.go pins the goldmark → sanitize.HTML funnel.
-// SEC-6-AMENDED's structural-pin enforcement lands in Phase 5
-// (alongside the committer); this file pins the BEHAVIOR — a
-// malicious markdown input produces a sanitized HTML output.
+// markdown_html_test.go pins what the goldmark → sanitize.HTML funnel does:
+// malicious markdown input produces sanitized HTML. That every write goes
+// through the funnel is pinned in committer_sanitize_test.go.
 package importer
 
 import (

@@ -1,8 +1,7 @@
-// Package modules defines the system framework for Chronicle.
-// Modules are read-only game system content packs that provide
-// reference data (spells, monsters, items, stat blocks) and tooltip
-// rendering. They implement sandboxed interfaces and never access
-// the database, Echo router, or plugin services directly.
+// Package systems loads game system packages and serves what a campaign
+// does with one: rules pages, tooltips, the Rulebook, hero pick lists and
+// the campaign's own entries. A package's data is read-only and it ships no
+// Go code; a campaign's changes live in database tables beside it.
 package systems
 
 // System is the sandboxed interface that every game system content pack

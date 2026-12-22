@@ -144,10 +144,6 @@ func TestIconReconcile_RealSchema(t *testing.T) {
 	}
 }
 
-// TestIconReconcile_SyncAPICreateEntityType sends the category body the
-// Foundry module's import wizard sends, through the sync API handler and the
-// real entities service and repositories, and checks the stored icon is the
-// bare name.
 // ownerCampaignSvc answers the membership lookup the sync API makes for a
 // stored key: the key's creator is still the campaign owner.
 type ownerCampaignSvc struct{ campaigns.CampaignService }
@@ -156,6 +152,10 @@ func (ownerCampaignSvc) GetMember(_ context.Context, campaignID, userID string) 
 	return &campaigns.CampaignMember{CampaignID: campaignID, UserID: userID, Role: campaigns.RoleOwner}, nil
 }
 
+// TestIconReconcile_SyncAPICreateEntityType sends the category body the
+// Foundry module's import wizard sends, through the sync API handler and the
+// real entities service and repositories, and checks the stored icon is the
+// bare name.
 func TestIconReconcile_SyncAPICreateEntityType(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires a database; skipped under -short")

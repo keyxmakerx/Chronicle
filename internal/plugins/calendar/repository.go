@@ -87,14 +87,11 @@ type CalendarRepository interface {
 	GetFestivals(ctx context.Context, calendarID string) ([]Festival, error)
 
 	// ApplyImport runs the calendar-import write workflow (calendar fields +
-	// months/weekdays/moons/seasons/eras) in one transaction, so a partial
-	// failure can't leave a calendar in a mixed state. The caller validates
-	// inputs before calling this; validation after BeginTx defeats the point
-	// of validating upfront. Cycles are not part of ImportResult (no import
-	// format supplies them). Calendaria festivals are parsed and then
-	// dropped rather than carried into the result: TODO(#771) add a
-	// Festivals field to ImportResult and write it here via SetFestivals.
-	// result.Events (#779) is deliberately NOT written by this method: an
+	// months/weekdays/moons/seasons/eras/cycles/festivals) in one
+	// transaction, so a partial failure can't leave a calendar in a mixed
+	// state. The caller validates inputs before calling this; validation
+	// after BeginTx defeats the point of validating upfront.
+	// result.Events is deliberately NOT written by this method: an
 	// event's kind slug must be resolved against the target campaign's
 	// calendar_event_kinds, which is a cross-aggregate lookup this
 	// single-aggregate repository has no business making — see
@@ -277,10 +274,8 @@ func (r *calendarRepo) SetDefault(ctx context.Context, campaignID, calendarID st
 }
 
 // Update modifies an existing calendar's settings, current date/time and
-// switches. Every mutable calendar-row column is written here; there is no
-// narrower per-field writer, so the caller (a future service) is responsible
-// for loading the current row, applying a partial-update's changes onto it,
-// and passing the merged result, the same shape UpdateEvent already uses.
+// switches. The caller loads the current row, applies a partial update's
+// changes onto it and passes the merged result, as UpdateEvent does.
 func (r *calendarRepo) Update(ctx context.Context, cal *Calendar) error {
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE calendars SET name = ?, description = ?, epoch_name = ?, mode = ?,
@@ -554,12 +549,6 @@ func scanMoon(scanner interface{ Scan(...any) error }) (*Moon, error) {
 	return &m, nil
 }
 
-// upsertMoons applies a MoonInput list against calendar_moons by id: a
-// matched id is updated in place, never touching HiddenFromPlayers or the
-// render params (this input carries no render params at all); an id absent
-// from the input is deleted; an entry with no id, or an id that isn't
-// actually in this calendar, is inserted fresh with HiddenFromPlayers from
-// the input and the column defaults for the render params.
 // moonBaseDesignOrDefault, moonPhaseSourceOrDefault, moonSizeOrDefault and
 // moonOrbitSpeedOrDefault mirror calendar_moons' own column DEFAULTs
 // (migrations/020_calv5_schema.up.sql) exactly. A plain INSERT with a Go
@@ -599,6 +588,11 @@ func moonOrbitSpeedOrDefault(v float64) float64 {
 	return v
 }
 
+// upsertMoons applies a MoonInput list against calendar_moons by id: a
+// matched id is updated in place, never touching HiddenFromPlayers or the
+// render params; an id absent from the input is deleted; an entry with no id,
+// or an id that isn't actually in this calendar, is inserted fresh with
+// HiddenFromPlayers and the render params from the input (insertMoon).
 func upsertMoons(ctx context.Context, ex dbExecutor, calendarID string, moons []MoonInput) error {
 	existing, err := existingIDs(ctx, ex, "calendar_moons", calendarID)
 	if err != nil {
@@ -947,11 +941,8 @@ func upsertEras(ctx context.Context, ex dbExecutor, calendarID string, eras []Er
 }
 
 // SetEras upserts a calendar's eras; see upsertEras for the exact per-row
-// rule. Import formats never supply ids (EraInput.ID is always nil coming
-// from an import), so ApplyImport calling this still fully replaces a
-// calendar's eras whenever the import carries any at all; only a caller
-// that round-trips GetEras' ids back through EraInput.ID (a future
-// eras-editing UI) gets the link-preserving behavior on every field.
+// rule. A caller that sends GetEras' ids back in EraInput.ID keeps each era's
+// entity_era_links; an entry without an id replaces the era and drops them.
 func (r *calendarRepo) SetEras(ctx context.Context, calendarID string, eras []EraInput) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1423,7 +1414,7 @@ func (r *calendarRepo) ApplyImport(ctx context.Context, cal *Calendar, result *I
 
 	// Moons upsert by id, preserving HiddenFromPlayers and the render params
 	// for any moon the import re-describes by id; an import with an empty
-	// moon list still clears the calendar's moons, as it did before upsert.
+	// moon list clears the calendar's moons.
 	if err := upsertMoons(ctx, tx, cal.ID, result.Moons); err != nil {
 		return fmt.Errorf("apply moons: %w", err)
 	}

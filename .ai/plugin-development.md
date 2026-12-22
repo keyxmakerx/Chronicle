@@ -1,334 +1,130 @@
-# Chronicle WASM Plugin Development Guide
+# WASM Plugin Reference
 
-## Overview
+The host functions, hooks, limits and HTTP routes a WASM plugin can use. To
+write, build and install your first plugin, start with
+[`docs/build/wasm-plugin.md`](../docs/build/wasm-plugin.md).
 
-Chronicle supports server-side logic extensions via WebAssembly (WASM) plugins.
-Plugins run in a sandboxed environment powered by Extism/wazero, with
-capability-based security controlling which host functions are available.
+A plugin runs in a sandbox (Extism on wazero). It has no network, and it sees
+only the host functions its declared capabilities unlock.
 
-Plugins can:
-- Hear page, tag and campaign events through hooks (calendar hooks are
-  declared but do not fire yet, see "Hooks" below)
-- Read and write entities, tags, calendar events, and relations
-- Store per-plugin data in a key-value store
-- Send messages to other plugins
-- Export custom functions callable via the API
+## Rules
+- **A call acts for the member who made it.** A page they cannot see reads as
+  missing. Changing a page's fields or tags needs their own right to edit it.
+- **A hook has no member.** It runs with the campaign Owner's view, so a plugin
+  can see hidden pages while it handles one.
+- **The campaign comes from the call.** Host functions never read a campaign id
+  from their input, and a page of another campaign reads as missing.
+- **The calendar is not available.** `get_calendar`, `list_events` and
+  `create_event` always return an error, and no `calendar.event_*` hook is sent.
+- **Your plugin's `config` values are not passed to it.** They are shown to the
+  admin only.
+- A plugin loads when a campaign turns its pack on, and again at each server
+  start if any campaign uses it. Keep nothing in memory that you cannot lose; use
+  the key-value store.
 
-## Quick Start
+## Host functions
+Every function takes a pointer to JSON and returns a pointer to JSON, except
+`chronicle_log`, which returns nothing. The answer is `{"data": <result>}` or
+`{"error": "..."}`. "Returns" below is what `data` holds.
 
-1. Create an extension directory under `extensions/your-plugin-name/`
-2. Write a `manifest.json` declaring your WASM plugin
-3. Implement your plugin in Rust, Go, or any language that compiles to WASM
-4. Build the `.wasm` binary
-5. Install the extension via the admin UI
+| Capability | Function | Input | Returns |
+|---|---|---|---|
+| `log` | `chronicle_log` | `{"level": "info", "message": "..."}` | Nothing. Goes to the server log, cut at 1024 characters |
+| `entity_read` | `get_entity` | `{"entity_id": "..."}` | The page |
+| `entity_read` | `search_entities` | `{"query": "...", "limit": 20}` | An array of pages. Limit 1 to 100, else 20 |
+| `entity_read` | `list_entity_types` | `{}` | An array of categories |
+| `entity_write` | `update_entity_fields` | `{"entity_id": "...", "fields": {"key": "value"}}` | `{"ok": true}` |
+| `tag_read` | `list_tags` | `{}` | An array of tags |
+| `tag_write` | `set_entity_tags` | `{"entity_id": "...", "tag_ids": [1, 2]}` | `{"ok": true}`. Replaces every tag on the page |
+| `tag_write` | `get_entity_tags` | `{"entity_id": "..."}` | An array of tags |
+| `relation_write` | `create_relation` | `{"source_entity_id", "target_entity_id", "relation_type", "reverse_relation_type", "metadata", "dm_only"}` | The relation |
+| `kv_store` | `kv_get` | `{"key": "..."}` | The stored value, or `null` |
+| `kv_store` | `kv_set` | `{"key": "...", "value": <any JSON>}` | `{"ok": true}` |
+| `kv_store` | `kv_delete` | `{"key": "..."}` | `{"ok": true}` |
+| `message` | `send_message` | `{"target_ext_id": "...", "target_slug": "...", "payload": {}}` | `{"ok": true}` |
 
-## Manifest Structure
-
-```json
-{
-  "manifest_version": 1,
-  "id": "my-plugin",
-  "name": "My Plugin",
-  "version": "1.0.0",
-  "description": "What it does.",
-  "author": { "name": "Your Name" },
-  "license": "MIT",
-  "contributes": {
-    "wasm_plugins": [
-      {
-        "slug": "my-logic",
-        "name": "My Logic",
-        "description": "Detailed description.",
-        "file": "dist/my_plugin.wasm",
-        "capabilities": ["log", "entity_read", "kv_store"],
-        "hooks": ["entity.created"],
-        "config": [
-          { "key": "setting1", "label": "Setting", "type": "string" }
-        ],
-        "memory_limit_mb": 16,
-        "timeout_secs": 30
-      }
-    ]
-  }
-}
-```
-
-**Calendar is not wired (#741).** `calendar_read` / `calendar_write` stay
-declared, but their host functions return an error ("calendar is being rebuilt
-(V5)") and the `calendar.event_*` hooks never fire.
-
-**When plugins load.** A plugin loads when a campaign enables its extension,
-and again at every server start for each active extension that at least one
-campaign has enabled.
-
-## Capabilities
-
-| Capability | Host Functions | Description |
-|---|---|---|
-| `log` | `chronicle_log` | Server-side logging |
-| `entity_read` | `get_entity`, `search_entities`, `list_entity_types` | Read entity data |
-| `entity_write` | `update_entity_fields` | Modify entity custom fields |
-| `calendar_read` | `get_calendar`, `list_events` | Read calendar data (errors, see above) |
-| `calendar_write` | `create_event` | Create calendar events (errors, see above) |
-| `tag_read` | `list_tags` | Read campaign tags |
-| `tag_write` | `set_entity_tags`, `get_entity_tags` | Read/write entity tags |
-| `relation_write` | `create_relation` | Create entity relations |
-| `kv_store` | `kv_get`, `kv_set`, `kv_delete` | Per-plugin key-value storage |
-| `message` | `send_message` | Plugin-to-plugin messaging |
-
-## Host Function Reference
-
-Every host function that returns something answers with an envelope:
-`{"data": <result>}` on success or `{"error": "..."}` on failure. The outputs
-below are what sits inside `data`.
-
-### chronicle_log
-Log a message to the Chronicle server log.
-- Input: `{"level": "info|warn|error", "message": "..."}` (message truncated
-  past 1024 characters)
-- Output: none (the import returns nothing)
-
-### get_entity
-Get entity details by ID.
-- Input: `{"entity_id": "..."}`
-- Output: Entity JSON
-
-### search_entities
-Search entities in a campaign.
-- Input: `{"campaign_id": "...", "query": "...", "limit": 10}`
-- Output: JSON array of matching entities
-
-### list_entity_types
-List entity types for a campaign.
-- Input: `{"campaign_id": "..."}`
-- Output: JSON array of entity types
-
-### update_entity_fields
-Update custom fields on an entity.
-- Input: `{"entity_id": "...", "fields": {"key": "value", ...}}`
-- Output: `{"ok": true}`
-- Max fields size: 256 KB
-
-### get_calendar
-Get calendar configuration for a campaign.
-- Input: `{"campaign_id": "..."}`
-- Output: Calendar config JSON
-- Always errors until the calendar is rewired (#741).
-
-### list_events
-List upcoming events for a campaign's calendar.
-- Input: `{"campaign_id": "...", "limit": 50}`
-- Output: JSON array of events
-- Always errors, as `get_calendar`.
-
-### create_event
-Create a calendar event.
-- Input: `{"name": "...", "year": 1492, "month": 6, "day": 15, ...}`
-- Output: Created event JSON with ID
-- Max input: 64 KB
-- Always errors, as `get_calendar`.
-
-### list_tags
-List all tags for a campaign.
-- Input: `{"campaign_id": "..."}`
-- Output: JSON array of tags
-
-### set_entity_tags
-Replace all tags on an entity.
-- Input: `{"entity_id": "...", "tag_ids": [1, 2, 3]}`
-- Output: `{"ok": true}`
-
-### get_entity_tags
-Get tags currently on an entity.
-- Input: `{"entity_id": "..."}`
-- Output: JSON array of tags
-
-### create_relation
-Create a relation between two entities.
-- Input: `{"source_entity_id": "...", "target_entity_id": "...", "relation_type": "...", ...}`
-- Output: Created relation JSON with ID
-- Max input: 64 KB
-
-### kv_get
-Read a value from the plugin's KV store.
-- Input: `{"key": "..."}`
-- Output: the stored JSON value, or `null` if not found
-
-### kv_set
-Write a value to the plugin's KV store.
-- Input: `{"key": "...", "value": <any JSON>}`
-- Output: `{"ok": true}`
-- Max value: 64 KB
-- Send the value as JSON, not as a string holding JSON: `kv_get` returns
-  exactly what was stored.
-
-### kv_delete
-Delete a key from the plugin's KV store.
-- Input: `{"key": "..."}`
-- Output: `{"ok": true}`
-
-### send_message
-Send an async message to another plugin.
-- Input: `{"target_ext_id": "...", "target_slug": "...", "payload": {...}}`
-- Output: `{"ok": true}` (delivery is fire-and-forget)
-- Max payload: 64 KB
-- The target receives the call on its `on_message` export
+- The key-value store is kept per campaign and per extension. Two plugins of one
+  extension share it.
+- Send a `kv_set` value as JSON, not as a string that holds JSON: `kv_get`
+  returns exactly what was stored.
+- `send_message` calls the target's `on_message` export with
+  `{"sender_ext_id": "...", "payload": {}}`. Delivery is not confirmed: `ok` is
+  also the answer when the target's extension is off in the campaign.
+- Host imports must match these signatures. A Go import of `chronicle_log` that
+  declares a result fails to load.
 
 ## Hooks
-
-Plugins can subscribe to events by listing hook types in their manifest.
-When an event fires, Chronicle calls the plugin's `on_hook` export with:
+List event names in the manifest's `hooks` and export `on_hook`. It receives:
 
 ```json
 {
   "type": "entity.created",
   "campaign_id": "camp-456",
-  "payload": { ... },
+  "payload": { "entity_id": "ent-1", "name": "Gandalf", "entity_type_id": 3 },
   "timestamp": "2026-10-12T01:23:45Z"
 }
 ```
 
-Event details (an entity id, for instance) are inside `payload`, not top level.
-
-| Hook | Fires when | `payload` |
+| Hook | Sent when | `payload` |
 |---|---|---|
-| `entity.created` | A page is created | `{"entity_id", "name", "entity_type_id"}` |
-| `entity.updated` | A page changes (words, fields, picture, visibility, …) | same |
-| `entity.deleted` | A page is deleted or moved to Trash, once per page in the subtree | same |
-| `tag.added` | A tag is put on a page | `{"entity_id", "tag_id", "tag_name"}` |
-| `tag.removed` | A tag is taken off a page | same |
-| `campaign.deleted` | A campaign is deleted | `{}` |
-| `calendar.event_*` | Never yet: the calendar is being rebuilt (see the note above) | — |
+| `entity.created` | A page is created | `entity_id`, `name`, `entity_type_id` |
+| `entity.updated` | A page changes | same |
+| `entity.deleted` | A page is deleted or moved to the Trash, once for each page below it too | same |
+| `tag.added`, `tag.removed` | A tag is put on or taken off a page | `entity_id`, `tag_id`, `tag_name` |
+| `campaign.deleted` | A campaign is deleted for good | `{}` |
 
-Hook dispatch is async (fire-and-forget). The hook handler's return value is
-logged but does not affect the triggering operation.
+- Hooks run in the background, after the change. The plugin cannot stop it, and
+  its return value is only logged.
+- A change a plugin makes through a host function sends no hook, to any plugin.
+  Without that, a plugin that edits a page on `entity.updated` would hear itself
+  forever.
 
-A write a plugin makes through a host function (`update_entity_fields`,
-`set_entity_tags`) is not announced as a hook, to any plugin. Without that, a
-plugin that updates a page on `entity.updated` would hear its own write and
-loop.
-
-## Building Plugins
-
-### Rust
-
-```toml
-# Cargo.toml
-[lib]
-crate-type = ["cdylib"]
-
-[dependencies]
-extism-pdk = "1.4"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-```
-
-```bash
-# .cargo/config.toml
-[build]
-target = "wasm32-unknown-unknown"
-```
-
-```bash
-cargo build --release
-```
-
-`extensions/example-wasm-rust/` shows the shape but does not build or match the host contract yet (#1878).
-
-### Go / TinyGo
-
-```
-# go.mod
-require github.com/extism/go-pdk v1.1.3
-```
-
-```bash
-# TinyGo (smaller binaries):
-tinygo build -o plugin.wasm -target wasip1 main.go
-
-# Go 1.24+ (native; without -buildmode=c-shared every call traps):
-GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o plugin.wasm main.go
-```
-
-Host imports must match the host's signatures exactly: `chronicle_log` takes
-one offset and returns nothing, so a Go declaration with a result fails to
-instantiate.
-
-See `extensions/example-wasm-go/` for a complete example that loads, hears
-page hooks and keeps a log in its KV store.
-
-### Other Languages
-
-Any language with an Extism PDK can build Chronicle plugins:
-- AssemblyScript: `@nicholasgasior/extism-pdk`
-- C: `extism/c-pdk`
-- Haskell: `extism/haskell-pdk`
-- Zig: `extism/zig-pdk`
-
-## Testing Locally
-
-### Go SDK Mock
-
-The `sdk/go/chronicle` package provides a `MockHost` for testing plugin logic
-without the full Chronicle runtime:
+## Testing
+`sdk/go/chronicle` has the input types and a `MockHost` that keeps pages, tags
+and values in memory:
 
 ```go
-import "github.com/keyxmakerx/chronicle/sdk/go/chronicle"
-
-func TestMyPlugin(t *testing.T) {
-    mock := chronicle.NewMockHost()
-    mock.AddEntity("ent-1", map[string]any{"name": "Gandalf", "type": "npc"})
-    mock.AddTag("camp-1", chronicle.Tag{ID: 1, Name: "NPC"})
-
-    // Test your plugin logic using mock.GetEntity(), mock.ListTags(), etc.
-    // Check results with mock.Logs(), mock.Events(), mock.EntityTagIDs(), etc.
-}
+mock := chronicle.NewMockHost()
+_ = mock.AddEntity("ent-1", map[string]any{"name": "Gandalf"})
+mock.AddTag("camp-1", chronicle.Tag{ID: 1, Name: "NPC"})
+// Run your logic against mock.GetEntity, mock.ListTags, mock.KVSet and so on,
+// then check mock.Logs(), mock.EntityTagIDs("ent-1"), mock.Relations().
 ```
 
-### Extism CLI
-
-The [Extism CLI](https://github.com/extism/cli) can invoke WASM plugins directly:
-
-```bash
-extism call dist/plugin.wasm roll --input '{"expression":"2d6+3"}'
-```
-
-The CLI has no host functions; use the Go SDK mock to test host calls.
+- Declare your own struct for `on_hook` input, as `extensions/example-wasm-go`
+  does. The SDK's `HookEvent` has a `data` key where the server sends `payload`.
+- `MockHost.SearchEntities` returns every page and ignores the query.
+- The [Extism CLI](https://github.com/extism/cli) runs one export on its own
+  (`extism call dist/plugin.wasm roll --input '{"expression":"2d6+3"}'`). It has
+  no host functions.
 
 ## Limits
 
-| Resource | Default | Maximum |
+| What | Default | Most |
 |---|---|---|
-| Memory | 16 MB | 256 MB |
-| Timeout | 30s | 300s |
-| KV value size | — | 64 KB |
-| Log message | — | 1024 chars |
-| Write payloads | — | 64-256 KB |
+| Memory (`memory_limit_mb`) | 16 MB | 256 MB |
+| Time per call (`timeout_secs`) | 30 s | 300 s (a hook is stopped after 30 s) |
+| `update_entity_fields` fields | | 256 KB |
+| Key-value key and value | | 100 characters, 64 KB |
+| Relation input, message payload | | 64 KB |
 
-## API Endpoints
+## HTTP routes
 
-### Admin
-- `GET /admin/extensions/wasm/plugins` — list all loaded WASM plugins
-- `GET /admin/extensions/wasm/plugins/:extID/:slug` — get plugin info
-- `POST /admin/extensions/wasm/plugins/:extID/:slug/reload` — reload plugin
-- `POST /admin/extensions/wasm/plugins/:extID/:slug/stop` — stop plugin
+| Route | Who |
+|---|---|
+| `POST /campaigns/:id/extensions/wasm/:extID/:slug/call` | Scribe and above, if the campaign has the pack on |
+| `GET /campaigns/:id/extensions/wasm/plugins` | Campaign members |
+| `GET /admin/extensions/wasm/plugins`, `GET .../plugins/:extID/:slug` | Site admin |
+| `POST /admin/extensions/wasm/plugins/:extID/:slug/reload`, `.../stop` | Site admin |
 
-### Campaign (Scribe+ role required)
-- `GET /campaigns/:id/extensions/wasm/plugins` — list campaign WASM plugins
-- `POST /campaigns/:id/extensions/wasm/:extID/:slug/call` — call plugin function
+The call body is `{"function": "roll", "input": {"expression": "2d6+3"}}` and the
+answer is `{"output": <what the plugin returned>}`, or `{"error": "..."}` with
+status 200 when the plugin itself fails.
 
-Call endpoint body:
-```json
-{
-  "function": "roll",
-  "input": {"expression": "2d6+3"}
-}
-```
-
-Response:
-```json
-{
-  "output": {"expression": "2d6+3", "rolls": [4, 2], "modifier": 3, "total": 9},
-  "logs": ["chronicle_log output..."]
-}
-```
+## Other languages
+Any language with an Extism PDK works, for example AssemblyScript
+(`@extism/as-pdk`), C (`extism/c-pdk`), Zig (`extism/zig-pdk`) and Haskell
+(`extism/haskell-pdk`). A Rust plugin uses the `extism-pdk` crate, a `cdylib`
+library and the `wasm32-unknown-unknown` target. `extensions/example-wasm-rust`
+shows that shape, but it does not build and it expects a different `on_hook`
+input, so copy the Go example's data shapes.

@@ -10,7 +10,7 @@ import (
 
 // BlockMapPreview renders an embedded map viewer for entity pages.
 // If a specific mapID is provided it shows that map; otherwise the
-// map-widget JS will show a map picker.
+// map-widget JS shows a prompt linking to the maps page.
 templ BlockMapPreview(cc *campaigns.CampaignContext, mapID string) {
 	<div
 		data-widget="map-widget"

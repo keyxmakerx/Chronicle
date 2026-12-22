@@ -18,10 +18,10 @@ import (
 // deepHTML nests elements past golang.org/x/net/html's 512-open-node limit,
 // which makes the html-to-markdown converter return
 // "open stack of elements exceeds 512 nodes". This is a real content shape a
-// campaign can accumulate (pasted/imported markup, malformed nesting); it is
-// the class of input that used to abort the whole export. Private/owner-only
-// bodies like this render only in Permitted/Everything mode, which is why the
-// bug looked privacy-specific.
+// campaign can accumulate (pasted/imported markup, malformed nesting), and
+// one such field must not abort the whole export. Private/owner-only bodies
+// like this render only in Permitted/Everything mode, so a failure can look
+// privacy-specific.
 var deepHTML = strings.Repeat("<div>", 20000) + "boom" + strings.Repeat("</div>", 20000)
 
 // errEntityLister fails the List call to simulate a category-level lister/DB
@@ -49,7 +49,7 @@ func (errCalendarLister) ListAllEventsForCalendar(context.Context, string, strin
 }
 
 // pagingEntityLister honors Page/PerPage so listAllEntities can be exercised
-// past the old 24-row clamp.
+// past the entities service's 24-row default page.
 type pagingEntityLister struct {
 	total int
 	types []entities.EntityType
@@ -137,12 +137,10 @@ func TestGenerate_CategoryListerError_SkipsSectionNotExport(t *testing.T) {
 	}
 }
 
-// TestGenerate_CalendarListerError_SkipsSectionNotExport pins the fix for a
-// finding distinct from the general lister-error handling above: the
-// calendar category used to treat "GetCalendar returned a real error" the
-// same as "no calendar yet", silently rendering an empty section instead of
-// surfacing the failure. A genuine read error must now behave exactly like
-// every other category's lister error — a visible skip note, not silence.
+// TestGenerate_CalendarListerError_SkipsSectionNotExport pins that a genuine
+// GetCalendar error is not treated as "no calendar yet", which would render
+// an empty section in silence: it gets the same visible skip note as every
+// other category's lister error.
 func TestGenerate_CalendarListerError_SkipsSectionNotExport(t *testing.T) {
 	svc := NewService(
 		&stubEntityLister{},
@@ -163,8 +161,8 @@ func TestGenerate_CalendarListerError_SkipsSectionNotExport(t *testing.T) {
 	}
 }
 
-// TestListAllEntities_PagesPastClamp proves the export no longer truncates at
-// 24 entities: a 130-entity campaign yields all 130.
+// TestListAllEntities_PagesPastClamp proves the export pages past the entities
+// service's 24-row default: a 130-entity campaign yields all 130.
 func TestListAllEntities_PagesPastClamp(t *testing.T) {
 	svc := NewService(
 		&pagingEntityLister{total: 130, types: []entities.EntityType{{ID: 1, Name: "Character"}}},
@@ -177,7 +175,7 @@ func TestListAllEntities_PagesPastClamp(t *testing.T) {
 	if len(all) != 130 {
 		t.Fatalf("want 130 entities (no 24-row truncation), got %d", len(all))
 	}
-	// Spot-check boundary rows that the old clamp would have dropped.
+	// Spot-check rows past the first 24.
 	ids := map[string]bool{}
 	for _, e := range all {
 		ids[e.ID] = true

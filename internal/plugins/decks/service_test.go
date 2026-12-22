@@ -290,7 +290,7 @@ func TestCopiesReconciliation(t *testing.T) {
 		name  string
 		zones []string // starting zone of each copy
 		want  int
-		// afterZones is the sorted zones left, or wantErr is set.
+		// wantZones is the sorted zones left, unless wantErr is set.
 		wantZones string
 		wantErr   string
 	}{

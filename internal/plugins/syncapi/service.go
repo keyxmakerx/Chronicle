@@ -201,7 +201,6 @@ func (s *syncAPIService) SetMemberChecker(mc MembershipChecker) {
 	s.memberChecker = mc
 }
 
-// SetConnectionRevoker injects the WebSocket hub's revocation surface.
 // PendingDeviceBell tells a campaign's owner that a Foundry server other than
 // the one a key is locked to asked to use it, so the Allow choice is found
 // without opening the key settings.
@@ -214,6 +213,7 @@ func (s *syncAPIService) SetPendingDeviceBell(b PendingDeviceBell) {
 	s.pendingBell = b
 }
 
+// SetConnectionRevoker injects the WebSocket hub's revocation surface.
 func (s *syncAPIService) SetConnectionRevoker(cr ConnectionRevoker) {
 	s.connRevoker = cr
 }
@@ -880,9 +880,8 @@ func (s *syncAPIService) AuthenticateKeyForWS(ctx context.Context, rawKey, clien
 	// own refusal. Folding it into AuthenticateKey would surface as a 401
 	// "invalid api key" on REST, which is a lie: the key is valid.
 	//
-	// A nil gate is a wiring fault, and a security control that silently
-	// no-ops when unwired is the defect class this change exists to remove —
-	// so it refuses, loudly, rather than assuming permission.
+	// A nil gate is a wiring fault. A security control must not silently
+	// no-op when unwired, so it refuses, loudly.
 	if s.addonGate == nil {
 		slog.Error("websocket api key auth refused: addon gate not wired",
 			slog.String("campaign_id", key.CampaignID),

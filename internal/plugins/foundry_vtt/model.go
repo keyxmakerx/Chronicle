@@ -26,8 +26,7 @@ type OwnerTabData struct {
 	InstallURL string
 
 	// CurrentPin is the campaign's saved pin string ("" for
-	// latest-tracking campaigns). The pin selector dropdown
-	// preselects this value.
+	// latest-tracking campaigns).
 	CurrentPin string
 
 	// CurrentVersion is the version that will actually be served
@@ -37,8 +36,8 @@ type OwnerTabData struct {
 
 	// CurrentPinMode is the campaign's saved pin_mode setting — one
 	// of the PinMode* constants in pin_mode.go, or empty
-	// for "not yet set". Not yet rendered by owner_tab.templ.
-	// TODO(keyxmakerx/Chronicle#680): wire into the owner-side UI.
+	// for "not yet set". Not rendered by owner_tab.templ; the owner's
+	// choice is on the Module version card (OwnerUpdateView.Mode).
 	CurrentPinMode string
 
 	// PackageRegistered is false when no foundry-module typed package
@@ -48,12 +47,11 @@ type OwnerTabData struct {
 	PackageRegistered bool
 
 	// DescriptorPresent records whether the installed module's zip
-	// shipped a chronicle-package.json. Surfaced in the templ as a
-	// transparency cue ("descriptor: present" vs "using defaults")
-	// so the operator can see at a glance which path is active.
+	// shipped a chronicle-package.json (false: the defaults apply). Not
+	// rendered by owner_tab.templ.
 	DescriptorPresent bool
 
-	// CSRFToken is the form token for the pin / rotate-token POSTs.
+	// CSRFToken is the token for the owner tab's POSTs.
 	CSRFToken string
 }
 

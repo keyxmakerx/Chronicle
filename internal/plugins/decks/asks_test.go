@@ -122,7 +122,7 @@ func TestAWaitingCardMovedAnotherWayClosesItsAsk(t *testing.T) {
 func TestAskFirstGoesThroughOneAsk(t *testing.T) {
 	cases := []struct {
 		name string
-		// before asks the play while no ask is wired, as a play from before.
+		// before makes the play while no Asks is wired, so no ask waits for it.
 		before   bool
 		failAsk  bool
 		verb     string
@@ -153,7 +153,7 @@ func TestAskFirstGoesThroughOneAsk(t *testing.T) {
 			fx.place(cp, ZoneHand, "h-tam", true)
 
 			if tc.before {
-				// The same store, served before asks went through the Workshop.
+				// The same store, served with no Asks wired.
 				old := NewService(fx.repo, fx.heroes, fx.members, WithRandom(func(int) int { return 0 }))
 				_, err := old.Act(bg, camp, deck, cp, "play", fx.tam, ActInput{})
 				fx.must(err)

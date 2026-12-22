@@ -99,9 +99,9 @@ func (g HexGeometry) PointInUnexplored(explored map[HexKey]bool, x, y float64) b
 }
 
 // FogMask is what hides unexplored land from a viewer below CanSeeDmOnly: the
-// field's geometry and the explored set at one layer version. It is built only
-// when fog is on and the grid is hexes, so a nil mask always means "nothing is
-// fogged".
+// field's geometry and the explored set at one layer version. It is built
+// whenever fog is on, whatever the grid type, so switching the grid away from
+// hexes does not lift the fog. A nil mask always means "nothing is fogged".
 type FogMask struct {
 	Version  uint64
 	Geo      HexGeometry

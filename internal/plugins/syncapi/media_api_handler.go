@@ -206,12 +206,12 @@ type apiMediaFileResponse struct {
 }
 
 // toAPIResponse converts a MediaFile to an API-safe response with signed
-// URLs. Every URL is minted for media.ViewerAPIKey (ADR-058): this handler
-// serves ONLY Bearer-token-authenticated syncapi callers, never a browser
-// session, and those callers fetch these URLs as cross-origin <img>
-// requests that cannot carry a Chronicle session cookie. See
-// media.URLSigner.Verify's doc comment for why a single sentinel key
-// suffices here.
+// URLs. Every URL is minted for media.ViewerAPIKey (ADR-058), because the
+// Foundry client fetches them as cross-origin <img> requests that cannot
+// carry a Chronicle session cookie. The links work without a cookie for a
+// session caller too, so the handlers check what that caller may open before
+// they call this. See media.URLSigner.Verify for why one sentinel key is
+// enough.
 func (h *MediaAPIHandler) toAPIResponse(file *media.MediaFile) apiMediaFileResponse {
 	resp := apiMediaFileResponse{
 		ID:           file.ID,
@@ -248,13 +248,10 @@ func (h *MediaAPIHandler) toAPIResponse(file *media.MediaFile) apiMediaFileRespo
 // GET /api/v1/campaigns/:id/media?page=1&per_page=20
 //
 // Gated at Scribe+ (in addition to the route's RequirePermission(PermRead)):
-// this endpoint has no entity-visibility filter to apply — media_files
-// carries no reference to the entity it illustrates, so there is no cheap
-// "only what this caller can see" query. Below Scribe it returns an empty
-// page rather than every row's id, filename and a signed URL. This mirrors
-// the threshold the web app already uses for bulk campaign media access
-// (media/routes.go: the picker list and campaign media browser are both
-// Scribe+/Owner).
+// below Scribe it returns an empty page rather than every row's id, filename
+// and a signed URL. This mirrors the web app's threshold for bulk campaign
+// media (the picker list and the media browser are Scribe+/Owner). A session
+// caller below Owner lists only pictures they may open (ViewableMediaLister).
 func (h *MediaAPIHandler) ListMedia(c *echo.Context) error {
 	campaignID := c.Param("id")
 	ctx := c.Request().Context()

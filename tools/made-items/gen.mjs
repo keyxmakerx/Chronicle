@@ -1,6 +1,5 @@
 // node gen.mjs : prints the item tables for made_items.js and internal/madeitems
-// (gen-js.txt, gen-go.txt) from items/demo.js, in three groups split by ---:
-// the signed set, the ten added later, and the eight still waiting.
+// (gen-js.txt, gen-go.txt) from items/demo.js, in three groups split by ---.
 import { DEMO } from './src/items/demo.js';
 import fs from 'fs';
 const order = JSON.parse(fs.readFileSync('order.json')), G = JSON.parse(fs.readFileSync('greys.json'));

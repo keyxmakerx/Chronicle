@@ -35,7 +35,7 @@ func NewHandler(svc MapService) *Handler {
 	return &Handler{svc: svc}
 }
 
-// Index lists all maps for a campaign, or redirects to the first map.
+// Index lists the campaign's maps this viewer may see.
 // GET /campaigns/:id/maps
 func (h *Handler) Index(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -514,7 +514,7 @@ func (h *Handler) UpdateMarkerAPI(c *echo.Context) error {
 	}
 	// Only Owners can set per-player visibility rules. A non-Owner's request
 	// is dropped to ABSENT, not to null: refusing a write is not authority to
-	// erase the Owner's existing rules, which is what it used to do.
+	// erase the Owner's existing rules.
 	visRules := req.VisibilityRules
 	if cc.MemberRole < campaigns.RoleOwner && !cc.IsSiteAdmin {
 		visRules = patch.Absent[string]()
@@ -642,11 +642,9 @@ func (h *Handler) ListMarkersAPI(c *echo.Context) error {
 }
 
 // MarkerIconsAPI returns Chronicle's canonical map-marker icon vocabulary.
-// Chronicle is authoritative for the icon set; this endpoint is the contract
-// the Foundry sync module reads to align its translation table, so the same
-// icon ID renders the same concept on both sides. Static catalog (no
-// per-campaign state) but campaign-scoped + Player-gated to match the rest
-// of the maps API surface.
+// Static catalog (no per-campaign state) but campaign-scoped + Player-gated to
+// match the rest of the maps API surface. The Foundry module gets the same list
+// from the sync API's GET /maps/look.
 func (h *Handler) MarkerIconsAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{
 		"default": DefaultMarkerIcon,

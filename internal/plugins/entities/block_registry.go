@@ -265,8 +265,7 @@ func (r *BlockRegistry) Types() []BlockMeta {
 	return result
 }
 
-// AddonChecker tests whether an addon slug is enabled for a campaign.
-// Matches the existing AddonChecker interface in handler.go.
+// blockAddonChecker tests whether an addon slug is enabled for a campaign.
 type blockAddonChecker interface {
 	IsEnabledForCampaign(ctx context.Context, campaignID string, addonSlug string) (bool, error)
 }

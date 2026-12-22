@@ -209,8 +209,8 @@ func TestListTransactions(t *testing.T) {
 	}
 }
 
-// TestListShopTransactions_CampaignScoped pins SEC-IDOR-3: the shop-transactions
-// list is scoped to the caller's campaign. The repo mock models the DB campaign
+// TestListShopTransactions_CampaignScoped pins that the shop-transactions list
+// is scoped to the caller's campaign. The repo mock models the DB campaign
 // predicate (rows live only under camp-1); a caller scoped to camp-2 asking for
 // camp-1's shop id gets nothing, while the legitimate camp-1 caller gets the row.
 func TestListShopTransactions_CampaignScoped(t *testing.T) {

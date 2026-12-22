@@ -14,7 +14,7 @@ const (
 	DoorCode   = "code"
 )
 
-// doorScene is the built-in scene each door shows.
+// doorScenes is the built-in scene each door shows.
 var doorScenes = []struct{ Door, Scene string }{
 	{DoorSignIn, "castle"},
 	{DoorNew, "dragon"},

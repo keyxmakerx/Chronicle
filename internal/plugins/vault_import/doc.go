@@ -6,7 +6,7 @@
 // that never trust the one before it: archive.go admits entries (paths, sizes,
 // ratios), vault.go reads notes and resolves links without writing anything
 // (that is the preview), and runner.go is the only code that touches the
-// campaign, through the narrow interfaces in ports.go. The package never
-// imports another plugin; internal/app adapts the pages, media and page-file
-// services to those interfaces.
+// campaign, through the narrow interfaces in ports.go. The package imports
+// only the auth and campaigns plugins; internal/app adapts the pages, media
+// and page-file services to those interfaces.
 package vault_import

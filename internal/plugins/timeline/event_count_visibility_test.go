@@ -2,8 +2,9 @@
 // match what the viewer can actually open via ListTimelineEvents, not the
 // SQL subquery's role-only count. The SQL count applies the dm_only
 // predicate but cannot see per-user visibility_rules (allowed_users/
-// denied_users), so a Player excluded from an event only by rules used to
-// see a count one higher than their event list — a small existence oracle.
+// denied_users), so on its own it would show a Player excluded from an event
+// only by rules a count one higher than their event list, a small existence
+// oracle.
 package timeline
 
 import (

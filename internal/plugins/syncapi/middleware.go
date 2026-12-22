@@ -74,8 +74,9 @@ func permissionsForCampaignRole(role campaigns.Role) []APIKeyPermission {
 //
 // Security notes:
 //   - The session cookie is SameSite=Lax (auth.setSessionCookie), so a
-//     cross-origin POST won't include it — that's the CSRF defense here,
-//     no separate token needed.
+//     cross-origin POST won't include it. With the JSON content-type rule
+//     that is the CSRF defense on the JSON group; the multipart group adds
+//     RequireSessionCSRF.
 //   - Synthesised keys carry ID == synthKeySessionID so the rate limiter
 //     and LogRequest can tell session callers from real API keys.
 //   - IP blocklist/allowlist and device-fingerprint checks run only on the
@@ -517,7 +518,7 @@ func (l *failedKeyLimiter) record(ip, keyTag string, now time.Time) {
 	}
 }
 
-// rateLimiter tracks per-key request counts using a sliding window.
+// rateLimiter counts each key's requests in a fixed one-minute window.
 type rateLimiter struct {
 	mu      sync.Mutex
 	windows map[int]*rateLimitWindow // Keyed by API key ID.
@@ -697,8 +698,8 @@ func RequireSyncAPIAddon(addonChecker AddonChecker) echo.MiddlewareFunc {
 				return apperror.NewUnauthorized("api key required")
 			}
 
-			// Trap 1: first-party browser widgets. A session-authed caller
-			// carries the synthetic sentinel ID and is not an integration.
+			// Chronicle's own browser widgets: a session-authed caller carries
+			// the synthetic sentinel ID and is not an integration.
 			if key.ID == synthKeySessionID {
 				return next(c)
 			}

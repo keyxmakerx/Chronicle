@@ -1,93 +1,37 @@
-# layout_editor.js -- Unified Layout Editor Widget
+# layout_editor.js
 
-## Purpose
-Drag-and-drop layout editor used for campaign dashboards, owner dashboards,
-and category dashboards (`data-context="dashboard"`), and for a category's
-page layout (`data-context="template"`). The Customizer's page layout
-(`customize_page_editor.js`) has replaced it everywhere linked. It is still
-mounted by `EntityTypeCustomizeFragmentTmpl` (`entity_type_config.templ`),
-which only the owner's unlinked `GET /campaigns/:id/entity-types/:etid/customize`
-draws. `EntityTypeConfigPage` in the same file is never rendered: the
-`/entity-types/:etid/config` route redirects to the category's Customize
-workspace.
+A drag-and-drop editor for dashboard and page layouts. The Customizer's
+`customize_page_editor.js` does this work everywhere a link leads. What still mounts
+this one is `EntityTypeCustomizeFragmentTmpl` (`entity_type_config.templ`), for the
+owner's unlinked `GET /campaigns/:id/entity-types/:etid/customize`: a category's
+dashboard, with no feature flags.
 
 ## Mount
-```html
-<div data-widget="layout-editor"
-     data-endpoint="/campaigns/:id/dashboard-layout"
-     data-campaign-id="..."
-     data-csrf-token="..."
-     data-context="dashboard"
-     data-features="roles"
-     data-layout='{"rows":[...]}'
-     data-fields='[...]'>
-</div>
-```
 
-## Data Attributes
-| Attribute | Required | Description |
-|-----------|----------|-------------|
-| `data-endpoint` | Yes | GET/PUT/DELETE endpoint for layout JSON |
-| `data-campaign-id` | Yes | Campaign UUID |
-| `data-csrf-token` | Yes | CSRF token |
-| `data-context` | Yes | `"dashboard"` or `"template"` -- controls block type filtering |
-| `data-scope` | No | `"category"` on a category dashboard: the palette is fetched with `context=category` (every dashboard block plus blocks listing `category`) |
-| `data-features` | No | Comma-separated feature flags (see below) |
-| `data-layout` | No | Initial layout JSON; if absent, fetched via GET from endpoint |
-| `data-fields` | No | Entity type field definitions for preview mockups |
-| `data-role` | No | Role for dashboard layouts (default/player/scribe) |
+| Attribute | Meaning |
+|-----------|---------|
+| `data-endpoint` | Where the layout is read (GET), saved (PUT) and reset (DELETE) |
+| `data-campaign-id`, `data-csrf-token` | As named |
+| `data-context` | `dashboard` or `template`: which blocks the palette offers |
+| `data-scope` | `category` on a category dashboard, which adds the blocks only a category page can draw |
+| `data-layout` | The starting layout; without it the endpoint is read |
+| `data-fields` | The category's fields, for the previews |
+| `data-role` | Which role's dashboard is edited (`?role=` on the endpoint) |
+| `data-features` | Comma-separated flags: `containers`, `visibility`, `height`, `presets`, `preview`, `roles` |
 
-## Feature Flags
-| Flag | Dashboard | Template | Description |
-|------|-----------|----------|-------------|
-| `containers` | - | Yes | Enable container blocks (tabs, sections, 2-col, 3-col) |
-| `visibility` | - | Yes | Per-block visibility (everyone/dm_only) |
-| `height` | - | Yes | Per-block height presets |
-| `presets` | - | Yes | Save/load layout presets |
-| `preview` | - | Yes | Right-click block preview mockups |
-| `roles` | Yes | - | Role-based layouts (default/player/scribe) |
+With `roles`, the widget listens for a `role-change` event on its element.
 
-## Block Types
-Block types are fetched from `/campaigns/:id/entity-types/block-types?context=X`
-where X is "dashboard", "template" or "category". The API returns `BlockMeta` objects with
-`config_fields` arrays that define the config dialog schema.
+## Rules
 
-Falls back to built-in `DEFAULT_BLOCK_TYPES` if the API is unavailable.
+- The palette comes from `GET /campaigns/:id/entity-types/block-types?context=`
+  (`dashboard`, `category` or `template`). `FALLBACK_DASHBOARD_BLOCKS` and
+  `FALLBACK_TEMPLATE_BLOCKS` stand in only when that fails, under the registry's own
+  names; `block_pictures_test.go` in the entities plugin pins them.
+- A block with `config_fields` gets a settings dialog built from them: `number`,
+  `text`, `textarea`, `select`, `entity_type`, `map`.
+- A row with `kind: "tiles"` is shown as a note and saved untouched.
+- Ctrl+S or Cmd+S saves.
 
-## Config Dialog
-When a block type has `config_fields`, clicking the gear icon opens a modal
-overlay with auto-generated form fields:
-- `number`: `<input type="number">` with min/max
-- `text`: `<input type="text">`
-- `textarea`: `<textarea>`
-- `select`: `<select>` with predefined options
-- `entity_type`: Dropdown populated from campaign entity types
-
-## Architecture
-```
-layout_editor.js
-├── Constants (COL_PRESETS, HEIGHT_PRESETS, VISIBILITY_OPTIONS, etc.)
-├── Widget init (parse config, load block types, load layout)
-├── Palette rendering (collapsible sections, addon badges)
-├── Canvas rendering (rows, columns, blocks; a `kind: "tiles"` row is a read-only
-│   note, kept untouched on save, with no column picker)
-├── Block rendering (standard + container)
-├── Container rendering (two_column, three_column, tabs, section)
-├── Drag-and-drop engine (column drops + sub-zone drops)
-├── Config dialog (modal builder from config_fields)
-├── Block preview (right-click mockups)
-├── Preset system (load/save layout presets)
-└── Save/Load (PUT, GET, DELETE)
-```
-
-## Events
-- Listens for `role-change` custom event (when `roles` feature enabled)
-- Keyboard shortcut: Ctrl+S / Cmd+S to save
-
-## Relationship to Other Files
-- **template_editor.js**: Separate widget for page templates (`data-widget="template-editor"`,
-  loaded on sight like this one); layout_editor.js mounts with
-  `data-context="dashboard"` (customize and entity-type config pages) or
-  `data-context="template"` (Customize's category workspace, for page layouts)
-- **block_registry.go**: Server-side source of truth for block types + config fields
-- **block_registry_core.go**: Registers core blocks with contexts + config fields
+The server's side is `block_registry.go` and `block_registry_core.go` in the entities
+plugin. Tests: `test/js/layout_editor_save.test.mjs`,
+`test/js/layout_editor_entity_type_picker.test.mjs`.

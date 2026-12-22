@@ -190,7 +190,7 @@ func (h *Handler) Search(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// Trending returns publications sorted by trending score.
+// Trending returns publications by downloads, then rating count, then newest.
 // GET /bestiary/trending
 func (h *Handler) Trending(c *echo.Context) error {
 	page, perPage := parsePagination(c)
@@ -517,8 +517,8 @@ func parsePagination(c *echo.Context) (int, int) {
 	if perPage < 1 {
 		perPage = defaultPerPage
 	}
-	// Upper bound (audit-R2 Finding 3) — agree with the service's clampPagination
-	// (maxPerPage) so a `per_page=2147483647` can't force a huge query/allocation.
+	// The same upper bound as the service's clampPagination, so a
+	// `per_page=2147483647` can't force a huge query or allocation.
 	if perPage > maxPerPage {
 		perPage = maxPerPage
 	}

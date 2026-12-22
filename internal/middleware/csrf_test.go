@@ -31,8 +31,8 @@ func runCSRF(t *testing.T, req *http.Request) (nextCalled bool, rec *httptest.Re
 	return nextCalled, rec, err
 }
 
-// setCookieValue extracts the token the middleware set on a GET, plus the
-// cookie name it used.
+// issuedCookie returns the cookie name the middleware used on a GET and the
+// token it set.
 func issuedCookie(t *testing.T, rec *httptest.ResponseRecorder) (name, value string) {
 	t.Helper()
 	for _, ck := range rec.Result().Cookies() {
@@ -92,10 +92,10 @@ func TestCSRF_SetThenSubmitRoundTrip(t *testing.T) {
 	}
 }
 
-// THE root-cause regression: the GET set the cookie under the bare name (app
-// saw HTTP), but the POST arrives with X-Forwarded-Proto=https (app now sees
-// HTTPS and would pick the __Host- name). The cookie is still the bare one;
-// the fix must find it under either name so the double-submit still matches.
+// The GET set the cookie under the bare name (app saw HTTP), but the POST
+// arrives with X-Forwarded-Proto=https (app sees HTTPS and would pick the
+// __Host- name). The middleware must find the cookie under either name so the
+// double-submit still matches.
 func TestCSRF_SchemeFlip_BareCookie_HTTPSPost(t *testing.T) {
 	token := "deadbeef" + strings.Repeat("0", 56)
 	form := url.Values{"csrf_token": {token}}

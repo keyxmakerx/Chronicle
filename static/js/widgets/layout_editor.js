@@ -2,9 +2,9 @@
  * Unified Layout Editor Widget
  *
  * Drag-and-drop layout editor for campaign dashboards, owner dashboards,
- * category dashboards, and page templates through one UI. Customize's Home
- * pages and category workspace mount it until the Customizer's page layout
- * replaces it (#1362).
+ * category dashboards, and page templates through one UI. Only the owner's
+ * unlinked GET .../entity-types/:etid/customize still mounts it; everywhere
+ * else the Customizer's page layout (customize_page_editor.js) does this.
  *
  * Mount: data-widget="layout-editor". Config: data-endpoint (GET/PUT/DELETE
  * layout JSON), data-campaign-id, data-csrf-token, data-context
@@ -62,8 +62,6 @@
     { type: 'pinned_pages',     label: 'Pinned pages',     icon: 'fa-thumbtack',         desc: 'GM pins, then each viewer\'s starred pages' },
     { type: 'calendar_preview', label: 'Calendar',         icon: 'fa-calendar-days',     desc: 'Upcoming calendar events',       addon: 'calendar' },
     { type: 'timeline_preview', label: 'Timeline',         icon: 'fa-timeline',          desc: 'Timeline list with event counts', addon: 'timeline' },
-    // map_preview retired — superseded by map_editor (entity templates)
-    // and map_full (dashboards). See PR notes / routes.go map_editor block.
     { type: 'calendar_full',    label: 'Full calendar',    icon: 'fa-calendar',          desc: 'Full interactive calendar grid', addon: 'calendar' },
     { type: 'timeline_full',    label: 'Full timeline',    icon: 'fa-timeline',          desc: 'Full timeline D3 visualization', addon: 'timeline' },
     { type: 'relations_graph_full', label: 'Full relations graph', icon: 'fa-diagram-project', desc: 'Large entity relations graph', addon: 'relations' },
@@ -1494,7 +1492,7 @@
 
           case 'map':
             // Renders the campaign's maps as a dropdown, the map_id picker
-            // for map_preview / map_full block configs. Hits the v1 JSON
+            // for the map_full block's config. Hits the v1 JSON
             // API (the web /maps endpoint is HTML-only).
             input = document.createElement('select');
             input.className = 'w-full px-3 py-1.5 text-sm border border-edge rounded bg-surface text-fg focus:outline-none focus:ring-1 focus:ring-accent';

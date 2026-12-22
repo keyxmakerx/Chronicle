@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// drawFields is a small preset shaped like a system that declares creator
+// creatorTestManifest is a small preset shaped like a system that declares creator
 // blocks; the real package is not read, so these tests hold with any system.
 func creatorTestManifest() *SystemManifest {
 	return &SystemManifest{ID: "sys", Name: "Sys", EntityPresets: []EntityPresetDef{{

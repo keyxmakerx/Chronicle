@@ -446,7 +446,7 @@ func SetHomeBlocksOff(ctx context.Context, off map[string]string) context.Contex
 
 // HomeBlockOff reports whether blockType's feature is off, and the feature's
 // name. Unset means nothing is off: a template rendered without the request
-// middleware keeps drawing every block, as it did before this existed.
+// middleware draws every block.
 func HomeBlockOff(ctx context.Context, blockType string) (string, bool) {
 	off, _ := ctx.Value(ctxKeyHomeBlocksOff{}).(map[string]string)
 	feature, ok := off[blockType]
@@ -903,7 +903,7 @@ func GetFontFamily(ctx context.Context) string {
 	return family
 }
 
-// fontFamilyCSS maps font family setting values to CSS font-family declarations.
+// fontFamilyCSSMap maps font family setting values to CSS font-family declarations.
 var fontFamilyCSSMap = map[string]string{
 	"serif":        "Georgia, 'Times New Roman', serif",
 	"sans-serif":   "'Inter', system-ui, sans-serif",

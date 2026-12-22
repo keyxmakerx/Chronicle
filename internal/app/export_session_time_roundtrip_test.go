@@ -1,7 +1,7 @@
 // export_session_time_roundtrip_test.go proves a session's scheduled time of
 // day survives a campaign export and re-import: it fails (time lost) if
 // campaigns.ExportSession drops ScheduledTime or either adapter stops
-// plumbing it through (keyxmakerx/Chronicle#615).
+// plumbing it through.
 package app
 
 import (

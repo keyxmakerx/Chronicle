@@ -246,7 +246,7 @@
       return '<option value="' + s[0] + '"' + (d.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>';
     }).join('') + '</select>';
     // With a campaign calendar the due date is a day on it; without one it
-    // stays the free text it always was.
+    // is free text.
     var due = d.dueCalendar ? lrow('<span class="ico">' + I.cal + '</span><button type="button" class="lk grow" data-due-pick style="text-align:left">' +
       (d.due ? esc('Due ' + d.due.label) : '<em class="ph">Pick a due date on the calendar…</em>') + '</button>' +
       (d.due ? '<span class="sub">' + esc(K.daysText(d.due.daysLeft)) + '</span>' : ''))
@@ -351,7 +351,6 @@
   // a give from the Armory would. A money reward is split between the ticked
   // characters and each share paid onto their sheet through the Armory's pay,
   // which records it in their money history.
-  // (Due dates are below the hand-out.)
   var AV = ['#8a5a2b', '#3f6e5a', '#5a4a8a', '#8a3f4f', '#3f5f8a', '#6e6a3f'];
   function startGive(S) {
     var bw = S.el.querySelector('.bw');

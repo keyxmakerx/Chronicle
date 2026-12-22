@@ -1,10 +1,7 @@
-// reveal_idor_test.go — SEC-IDOR-1 cross-campaign guard for the NPC reveal
-// toggle. ToggleReveal took the entity id straight from the URL and toggled
-// is_private with no campaign check, so a Scribe in one campaign could flip
-// visibility on another campaign's entity by UUID. The handler now forwards the
-// caller's campaign to the (campaign-scoped) toggler and surfaces its NotFound
-// verbatim. These tests pin both halves: the scope is forwarded, and a mismatch
-// is a 404 (not a masked 500).
+// reveal_idor_test.go pins the cross-campaign guard of the NPC reveal toggle:
+// the entity id comes from the URL, so ToggleReveal must forward the caller's
+// campaign to the (campaign-scoped) toggler, and a mismatch must be a 404, not
+// a masked 500.
 package npcs
 
 import (

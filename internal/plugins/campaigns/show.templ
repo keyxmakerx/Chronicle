@@ -1,6 +1,5 @@
-// show.templ renders the campaign dashboard page showing campaign details,
-// quick links, category quick-nav with counts, recent pages, and a pending
-// transfer banner if applicable.
+// show.templ renders the campaign home: the viewer's saved blocks, the welcome
+// message, a pending transfer's banner and the DM team's "Dashboard for" line.
 
 package campaigns
 
@@ -13,9 +12,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
-// CampaignShowPage renders the campaign dashboard. If the campaign has a custom
-// dashboard_layout JSON set, renders from that layout. Otherwise falls back to
-// the hardcoded default dashboard.
+// CampaignShowPage renders the campaign home: the layout saved for this
+// viewer's kind of home, with the fallbacks HomeLayout and DirectorHome give.
 //
 // cc is the request's context: the real one, or a visitor's during a guest
 // preview. guestPrivate is the DM team asking for the guests' dashboard of a

@@ -1,19 +1,10 @@
-/* calendar_v5.css — the signed Calendar V5 creation-wizard/list visual
- * language. Ported from the signed static mockup: the
- * tokens, card/grid/dialog/wizard classes and the moon-silhouette marks are
- * carried over verbatim (same custom-property names, same class names) so
- * this stays traceable back to the design that was signed off, rather than
- * reinterpreted through Chronicle's ordinary Tailwind chrome.
+/* calendar_v5.css: the look of the calendar list, the creation wizard and
+ * the calendar's structure pages: tokens, cards, dialogs, wizard steps and
+ * the moon silhouettes (.sil/.db/.dl).
  *
  * Scope: everything here is scoped under .calv5 (applied to each page/
  * fragment's outermost element) so it can never leak into the rest of the
  * app, which uses Tailwind utility classes and a different token set.
- *
- * Cut from the mockup on purpose: the procedural "Generate one" wizard tile, "Give it a past",
- * the full structure editor, the moon customizer drawer, and the realistic
- * canvas-rendered moons (MOONR) — none of those are built, so their CSS
- * isn't ported either. What ships instead of a realistic moon is the
- * mockup's own simpler crescent silhouette (.sil/.db/.dl), which WAS kept.
  */
 .calv5 {
   --ease: var(--ease-slide, cubic-bezier(0.22, 0.8, 0.24, 1));

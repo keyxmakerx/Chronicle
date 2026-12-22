@@ -29,7 +29,7 @@ func entryOnly(body string) []notes.Note {
 	return []notes.Note{n, {ID: "other", CampaignID: camp, UserID: "owner", Title: "Bugs"}}
 }
 
-// withTwin adds a loose note with the entry's title, as the AI used to make.
+// withTwin adds a loose note that shares the entry's title.
 func withTwin() []notes.Note {
 	return append(entryOnly(""), notes.Note{ID: "twin", CampaignID: camp, UserID: "owner", Title: nightTitle})
 }

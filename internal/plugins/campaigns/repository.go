@@ -695,7 +695,6 @@ func (r *campaignRepository) FindMember(ctx context.Context, campaignID, userID 
 // and only while it points at a live page nobody else owns. Templates and
 // adventures are never a character. Ordering by edit time means a member
 // with two playable heroes can show the other after editing it.
-// TODO(#2757): pick by a stable key.
 const memberCharacterID = `COALESCE(
 	(SELECT oe.id FROM entities oe
 	  INNER JOIN entity_types oet ON oet.id = oe.entity_type_id
@@ -1237,8 +1236,8 @@ func (r *groupRepository) AddGroupMember(ctx context.Context, groupID int, userI
 }
 
 // PruneNonMemberGroupRows deletes group rows whose user is no longer a member
-// of the group's campaign, and returns how many it removed. Removal now takes
-// these rows with it; this clears the ones left by removals before that.
+// of the group's campaign, and returns how many it removed. Removing a member
+// takes their rows with it; this clears any left over.
 func (r *groupRepository) PruneNonMemberGroupRows(ctx context.Context) (int64, error) {
 	result, err := r.db.ExecContext(ctx,
 		`DELETE cgm FROM campaign_group_members cgm

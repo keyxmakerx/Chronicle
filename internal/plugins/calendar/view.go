@@ -1,4 +1,4 @@
-// view.go — the calendar's own page (V5 part A, #741): GET
+// view.go — the calendar's own page: GET
 // /campaigns/:id/calendars/:calid/view. The handler is thin (bind, call
 // service, render); the month grid, day/era cards, event details and moons
 // are all rendered client-side by the calendar_view widget from the JSON
@@ -26,15 +26,13 @@ type CalendarViewData struct {
 	// current (year, month) — the month the grid opens on — so first paint
 	// needs no extra fetch. Later months are fetched by the widget itself.
 	CurrentMonthEvents []Event
-	// CanEdit gates the whole owner-editing surface (edit mode, the
-	// structure/moon drawer, the bulk bar, new-kind-in-place): Owner or a
-	// granted co-Director, per campaigns.CampaignContext.CanAuthorDmOnly's
-	// doc comment. It does NOT mean every write it exposes will succeed —
-	// deleting an event (DELETE .../events/:eid) is gated strictly RoleOwner
-	// server-side (routes.go), so a co-Director sees that one affordance
-	// 403; the widget checks ViewerRole for it. Event kinds, eras and the
-	// moon hidden flag are CanAuthorDmOnly like everything else CanEdit
-	// covers, so those affordances work for a co-Director too.
+	// CanEdit gates the whole editing surface (edit mode, the bulk bar,
+	// new-kind-in-place): Owner or a granted co-Director, per
+	// campaigns.CampaignContext.CanAuthorDmOnly's doc comment. It does NOT
+	// mean every write succeeds: deleting an event, setting today and the
+	// sky's look are RoleOwner server-side (routes.go), so the widget
+	// checks ViewerRole for those. Event kinds, eras and the moon hidden
+	// flag are CanAuthorDmOnly, so they work for a co-Director too.
 	CanEdit bool
 	// CanAuthorDmOnly threads campaigns.CanAuthorDmOnly() through separately
 	// from CanEdit (which already implies it) so the widget can tell "may
@@ -44,9 +42,8 @@ type CalendarViewData struct {
 	CanAuthorDmOnly bool
 	// ViewerRole is cc.MemberRole as a plain int (campaigns.RoleOwner == 3,
 	// RoleScribe == 2, RolePlayer == 1, RoleNone == 0) — ferried to the
-	// widget so it can gate the one remaining Owner-only slice of the
-	// editing surface (deleting an event) separately from CanEdit's broader
-	// co-Director allowance.
+	// widget so it can gate the Owner-only parts of the editing surface
+	// separately from CanEdit's broader co-Director allowance.
 	ViewerRole int
 	// ViewerID is the viewer's own user id, so the widget can tell their
 	// own row in a list of players (no reminder button on yourself).

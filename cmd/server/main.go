@@ -52,7 +52,7 @@ func main() {
 	// migration is actually pending, and tolerates a database AHEAD of this
 	// build (rollback, or an applied-but-missing migration) by logging and
 	// starting anyway instead of crash-looping. BACKUP_REQUIRED=1 makes a
-	// backup failure on the pending path abort the boot. See ADR-035/036/037/044.
+	// backup failure on the pending path abort the boot. See ADR-037 and ADR-045.
 	backupCfg, backupRequired := bootBackupConfig(cfg)
 
 	// A restore marker means the last run stopped in the middle of replacing

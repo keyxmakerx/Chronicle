@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// PageCards names live pages of one campaign in one query: a deleted page,
+// TestPageCards_Integration pins that PageCards names live pages of one
+// campaign in one query: a deleted page,
 // another campaign's page and an unknown id are absent, and a list longer
 // than one query's chunk is still served whole.
 func TestPageCards_Integration(t *testing.T) {

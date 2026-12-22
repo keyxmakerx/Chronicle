@@ -89,7 +89,7 @@ const notNowFold = `const h = $el.closest('.aic-req-review'); if (!h) return; h.
 // requestHost is the host inside request id's card.
 func requestHost(id int64) string { return fmt.Sprintf("ai-request-%d-review", id) }
 
-// ReviewSummary is the per-status tally rendered above the table.
+// ReviewSummary is the per-status tally rendered above the list.
 type ReviewSummary struct {
 	Total      int
 	Selectable int
@@ -106,10 +106,10 @@ type ReviewSummary struct {
 
 // ImportReview renders the review: the AI's requests as one list, each
 // answered Yes or No, with the blocks that can't be used on top and one save
-// bar. HTMX swaps it into #ai-import-review-host.
+// bar. HTMX swaps it into reviewHost.
 //
 // hx-push-url registers a history entry on commit so browser Back
-// after the result render lands on a fresh settings page rather than
+// after the result render lands on a fresh Your AI page rather than
 // re-POSTing; review state is deliberately not restored.
 templ ImportReview(d ImportReviewData) {
 	{{ listed := listedCount(d) }}
@@ -232,9 +232,9 @@ templ ImportReview(d ImportReviewData) {
 				<i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i> Applying...
 			</span>
 			// Navigates (boosted full-page move) rather than hx-targeting
-			// the settings route into the review host: that route
-			// renders a full page (no fragment branch), so
-			// fragment-targeting it would nest the app inside itself.
+			// the Your AI page into the review host: that route renders a
+			// full page (no fragment branch), so fragment-targeting it
+			// would nest the app inside itself.
 			// A request folds back into its card without an answer: it keeps
 			// waiting.
 			if d.RequestID > 0 {

@@ -23,9 +23,9 @@ import (
 )
 
 // ExtensionsHubPage is the full-page render for owners landing on the
-// Extensions hub. Wraps the layouts.App chrome + page header + the
-// HTMX-refreshable hub fragment + the inline dashboard-panel slot +
-// the Content Packs card (if a renderer is wired).
+// Extensions hub: the game system picker, the HTMX-refreshable feature list,
+// "For your pages", the setup overlay's slot and the Content Packs card (if a
+// renderer is wired).
 //
 // `contentPacksCard` is nil if the extensions plugin is not wired in
 // this build; the hub renders cleanly without it (graceful
@@ -52,7 +52,7 @@ templ ExtensionsHubPage(cc *CampaignContext, addons []PluginHubAddon, csrfToken,
 					</ul>
 				</div>
 				// The feature list is the main column on a big monitor; the game
-				// system, content packs and Foundry row stack beside it.
+				// system and content packs stack beside it.
 				<div class="manage-split-main">
 					<div class="mb-3">
 						<h2 class="text-base font-semibold text-fg">Features</h2>
@@ -301,9 +301,8 @@ templ extensionsHubCard(cc *CampaignContext, addon PluginHubAddon, csrfToken str
 // that fires the `extensions-hub-refresh` event the hub container
 // listens for.
 //
-// Uninstalled addons (`!Installed`) render an inert "Coming Soon"
-// badge — toggling would 400 server-side because backing code is
-// missing.
+// Uninstalled addons (`!Installed`) render an inert "Soon" badge: the
+// server refuses to switch one on, because its backing code is missing.
 templ extensionsHubToggle(cc *CampaignContext, addon PluginHubAddon, csrfToken string) {
 	if !addon.Installed {
 		<span class="shrink-0 px-3 py-1 text-xs font-medium rounded-full bg-surface-alt text-fg-muted border border-edge cursor-default">

@@ -7,7 +7,7 @@ import (
 )
 
 // EditorPage is one scene's editor: three separate layers (Background, On
-// top, Words), the ending, and Save, Preview and Show to….
+// top, Words), the moments, the ending, and Save, Preview and Show to….
 templ EditorPage(p editorPage) {
 	@layouts.App(p.title() + " · Cut scenes") {
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/cutscenes/css/cutscenes.css") }/>
