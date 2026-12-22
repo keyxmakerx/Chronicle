@@ -35,11 +35,10 @@ func TestCreateRelation_HiddenLink(t *testing.T) {
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "eid", Value: "a"}})
 			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: tt.role, IsDmGranted: tt.granted, IsMember: true})
 			auth.SetSession(c, &auth.Session{UserID: "u"})
+			err := h.CreateRelation(c)
 			got := rec.Code
-			if err := h.CreateRelation(c); err != nil {
+			if err != nil {
 				got = apperror.SafeCode(err)
-			} else {
-				got = rec.Code
 			}
 			if got != tt.want || (created == 1) != (tt.want == http.StatusCreated) {
 				t.Errorf("status %d with %d created, want %d", got, created, tt.want)
