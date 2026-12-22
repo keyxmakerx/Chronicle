@@ -26,4 +26,4 @@ INSERT INTO entities (id, campaign_id, name)
 
 SET FOREIGN_KEY_CHECKS=1;
 
--- Dump completed on 2026-01-01  0:00:00
+-- Dump completed
