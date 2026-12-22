@@ -16,6 +16,11 @@
  * storefront, with a live preview, saved through PUT .../front. In the preview
  * a press on any square of a painted building changes that square.
  *
+ * With data-shop it is one shop's own page instead: that building alone on its
+ * street, hidden when there is nothing to show. Pressing it sends
+ * "shop:enter" up the page and the shop room there opens; the empty
+ * [data-shop-door] lies over the painted door, for the room to grow out of.
+ *
  * Mount via:
  *   <section data-widget="shop_street" data-campaign-id="..." data-can-dress="true"></section>
  */
@@ -74,11 +79,12 @@
       var S = window.ChronicleStorefront;
       var campaignId = el.dataset.campaignId;
       var canDress = el.dataset.canDress === 'true';
+      var one = el.dataset.shop || '';
       var base = '/campaigns/' + encodeURIComponent(campaignId) + '/armory/shops';
       var st = { view: null, towns: [], town: null, dressing: null };
       var alive = true;
 
-      el.classList.add('ss');
+      el.classList.add('ss'); el.classList.toggle('one', !!one);
       el.innerHTML =
         '<div class="ss-towns" role="tablist" aria-label="Towns" hidden></div>' +
         '<div class="ss-stage"><canvas class="ss-sky" aria-hidden="true"></canvas><div class="ss-road"></div>' +
@@ -92,17 +98,19 @@
       var P = window.ShopFrontPainted || null, Live = window.ShopRoomLive || null, live = null, sky = null, skyAsked = false, outside = null, fitT = 0;
 
       function load() {
-        Chronicle.apiFetch(base + '/street').then(function (r) {
+        Chronicle.apiFetch(base + '/street' + (one ? '?shop=' + encodeURIComponent(one) : '')).then(function (r) {
           if (!r.ok) throw new Error('street ' + r.status);
           return r.json();
         }).then(function (v) {
           if (!alive) return;
+          if (one) { if (!(v.shops || []).length) return; el.hidden = false; }
           st.view = v;
           st.towns = groupByTown(v.shops || []);
           if (!st.towns.some(function (t) { return t.id === st.town; })) st.town = st.towns.length ? st.towns[0].id : null;
           render();
+          if (one) document.dispatchEvent(new CustomEvent('shop:outside', { detail: { shop: one } }));
         }).catch(function () {
-          if (!alive) return;
+          if (!alive || one) return;
           empty.hidden = false;
           empty.innerHTML = '<b>The street could not be loaded</b>Reload the page to try again.';
         });
@@ -126,6 +134,7 @@
           return '<div class="ss-lot" role="listitem" style="--i:' + i + '" data-id="' + esc(s.id) + '">' +
             '<a class="ss-front front' + (v.open ? '' : ' shut') + '" style="--i:' + i + '" href="' + esc(s.url) + '" data-front="' + esc(s.id) + '"' + (painted(front) ? ' aria-label="' + esc(s.name) + '">' + CANVAS : '>' + S.draw(front)) + '</a>' +
             (canDress ? '<button type="button" class="ss-gm" data-dress="' + esc(s.id) + '" aria-label="Dress the storefront of ' + esc(s.name) + '" aria-haspopup="dialog">' + TUNE + '</button>' : '') +
+            (one ? '<i class="ss-door" data-shop-door="' + esc(s.id) + '" aria-hidden="true"></i>' : '') +
             '<div class="ss-plate"><span class="ss-nm">' + esc(s.name) + '</span>' +
             '<span class="ss-pill ' + (v.open ? 'open' : 'shut') + '">' + (v.open ? 'Open' : 'Closed') + '</span></div></div>';
         }).join('');
@@ -157,9 +166,10 @@
          paints those near the viewer; the rest wait until they are walked to. */
       function fit(again) {
         if (!P || !st.view) return;
-        var lots = [].slice.call(row.querySelectorAll('.ss-lot')), room = stage.clientWidth < 620 ? 280 : 350, tall = 0;
+        var lots = [].slice.call(row.querySelectorAll('.ss-lot')), room = one ? (stage.clientWidth < 620 ? 330 : 440) : stage.clientWidth < 620 ? 280 : 350, tall = 0;
         lots.forEach(function (l) { var s = shopById(l.getAttribute('data-id')); l._f = painted(s.front) ? ready(s.front, s.name) : null; l._s = l._f && P.size(l._f.building); if (l._s) tall = Math.max(tall, l._s.h); });
-        var k = Math.min(.46, room / (tall || 1));
+        var k = Math.min(one ? .62 : .46, room / (tall || 1));
+        if (one && lots[0] && lots[0]._s) k = Math.min(k, (stage.clientWidth - 24) / lots[0]._s.w);
         lots.forEach(function (l) {
           if (!l._s) { l.style.width = '200px'; return; }
           var c = l.querySelector('.ss-pic'), w = Math.round(l._s.w * k), h = Math.round(l._s.h * k); l.style.width = Math.max(w, 120) + 'px'; c.style.width = w + 'px'; c.style.height = h + 'px';
@@ -173,8 +183,15 @@
           if (!l._s || l._done) return; var q = l.getBoundingClientRect(); if (q.left > box.right + box.width || q.right < box.left - box.width) return;
           var c = l.querySelector('.ss-pic'), d = Math.min(2, window.devicePixelRatio || 1), s = shopById(l.getAttribute('data-id')); l._done = true;
           c.width = Math.round(parseFloat(c.style.width) * d); c.height = Math.round(parseFloat(c.style.height) * d);
-          P.draw(c, l._f, { name: s.name, shut: !st.view.open, place: outside.place, hour: outside.hour, weather: outside.weather }, function (a) { l._smoke = a.smoke; c.classList.add('on'); });
+          P.draw(c, l._f, { name: s.name, shut: !st.view.open, place: outside.place, hour: outside.hour, weather: outside.weather }, function (a) { l._smoke = a.smoke; c.classList.add('on'); doorAt(l, a.hits); });
         });
+      }
+      // Lays the marker over the building's first door.
+      function doorAt(l, hits) {
+        var d = l.querySelector('.ss-door'), c = l.querySelector('.ss-pic'), f = l._f; if (!d || !f) return;
+        var i = Math.max(0, f.building.street.map(function (k) { return /door|forge/.test(k); }).indexOf(true));
+        var h = (hits || []).filter(function (q) { return q[0] === 'g' + i; })[0]; if (!h) return;
+        d.style.left = c.offsetLeft + h[1] * c.offsetWidth + 'px'; d.style.top = c.offsetTop + h[2] * c.offsetHeight + 'px'; d.style.width = h[3] * c.offsetWidth + 'px'; d.style.height = h[4] * c.offsetHeight + 'px';
       }
       function chimneys() {
         var out = [], o = stage.getBoundingClientRect(); if (!st.view || !st.view.open) return out;
@@ -198,6 +215,7 @@
          link. A modified click (new tab) is left to the browser. */
       function enter(a, e) {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (one) { e.preventDefault(); if (!calm()) { a.classList.add('going'); setTimeout(function () { a.classList.remove('going'); }, 900); } document.dispatchEvent(new CustomEvent('shop:enter', { detail: { shop: one } })); return; }
         if (motionOff()) return;
         e.preventDefault();
         a.classList.add('going');

@@ -712,6 +712,19 @@ templ blockInventory(cc *campaigns.CampaignContext, entity *Entity, csrfToken st
 // Nothing mounts it on its own: a page has a shop only where the owner added
 // the block, and the shop starts closed until pressed.
 templ blockShopInventory(cc *campaigns.CampaignContext, entity *Entity, csrfToken string) {
+	// The shop's own building, on the street it stands in. It hides itself when
+	// there is nothing to show, and the room's plain door stands there instead.
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/css/shop_street.css") }/>
+	<section
+		data-widget="shop_street"
+		data-campaign-id={ cc.Campaign.ID }
+		data-shop={ entity.ID }
+		if cc.MemberRole >= campaigns.RoleOwner {
+			data-can-dress="true"
+		}
+		aria-label={ entity.Name + ", from outside" }
+		hidden
+	></section>
 	// The room widget hides itself when its endpoint answers 404 (armory addon
 	// off, or no access), so no addon check is needed here.
 	<div

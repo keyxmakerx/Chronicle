@@ -69,6 +69,12 @@
   display: block; position: relative; border-radius: 6px 6px 0 0; color: inherit; text-decoration: none;
   transition: transform .25s var(--ease-out), filter .25s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
 }
+/* On a shop's own page its one building stands alone. */
+.ss.one { margin-bottom: 4px; }
+.ss.one .ss-stage { min-height: 380px; }
+.ss.one .ss-nm { display: none; }
+.ss.one .ss-plate { align-self: center; min-height: 0; padding: 5px 8px; }
+.ss-door { position: absolute; pointer-events: none; }
 .ss-pic { display: block; margin: 0 auto; max-width: none; opacity: 0; transition: opacity .3s var(--ease-out); }
 .ss-pic.on { opacity: 1; }
 .ss-front svg { display: block; width: 100%; height: auto; overflow: visible; }

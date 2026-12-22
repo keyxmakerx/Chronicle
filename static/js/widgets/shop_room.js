@@ -1577,6 +1577,7 @@
     '.shr-dr{position:relative;flex:none;width:96px;height:144px;perspective:520px;transform-origin:50% 55%;transition:transform .5s cubic-bezier(.3,.7,.3,1)}.shr-dr>span{position:absolute;inset:0}.shr-dr svg{display:block;width:100%;height:100%}',
     '.shr-dr .lf{transform-origin:7% 50%;transition:transform .65s cubic-bezier(.45,.05,.3,1)}.shr-front.opening .lf{transform:rotateY(-110deg)}',
     '.shr.closed .shr-front,.shr.inside .shr-front{display:flex}',
+    '.shr.outdoors .shr-front{padding:6px 28px 10px;min-height:44px;justify-content:center}.shr.outdoors .shr-front .shr-dr,.shr.outdoors .shr-front .nm,.shr.outdoors .shr-front::before{display:none}',
     // Walking in: the doorway, drawn over the whole page, grows past the window's
     // edges; the room opens behind the dark, then the dark lifts.
     '.shr-hole{position:fixed;z-index:2147483000;background:#000;border-radius:999px 999px 0 0;pointer-events:none;will-change:transform;transition:transform .6s cubic-bezier(.55,0,.4,1)}',
@@ -2717,10 +2718,17 @@
         greet = true;
         if (still()) { showRoom(); greet = false; setTimeout(hello, 50); return; }
         front.classList.add('opening');
-        walkT = setTimeout(walkIn, 650);
+        walkT = setTimeout(walkIn, root.classList.contains('outdoors') ? 180 : 650);
+      }
+      // The painted building's door while the page shows the shop from outside, else the plain one.
+      var shopId = eid.replace(/\/room$/, '');
+      function outsideDoor() { return shopId ? document.querySelector('[data-shop-door="' + shopId.replace(/[^\w-]/g, '') + '"]') : null; }
+      function doorway() {
+        var d = outsideDoor(), r = (d && d.offsetWidth ? d : front.querySelector('.shr-dr')).getBoundingClientRect();
+        return r.width ? r : front.getBoundingClientRect();
       }
       function walkIn() {
-        var dr = front.querySelector('.shr-dr').getBoundingClientRect();
+        var dr = doorway();
         // The doorway's opening inside the door drawing's 64 by 96 box.
         var w = dr.width * 52 / 64, h = dr.height * 86 / 96;
         hole = document.createElement('div'); hole.className = 'shr-hole';
@@ -2741,6 +2749,13 @@
           }); });
         }, 620);
       }
+      // The page's own picture of the shop from outside takes the plain door's place.
+      function onOutside(e) {
+        if (!e.detail || e.detail.shop !== shopId) return;
+        if (e.type === 'shop:enter') { if (!el.hidden) enter(); } else root.classList.add('outdoors');
+      }
+      document.addEventListener('shop:outside', onOutside); document.addEventListener('shop:enter', onOutside);
+      root.classList.toggle('outdoors', !!outsideDoor());
       // On a phone the greeting waits until the lamp has lit the room.
       function hello() { if (phoneOn()) phone.lit(function () { speak('hello'); }); else speak('hello'); }
       function dropHole() { if (hole) { hole.remove(); hole = null; } }
@@ -2787,7 +2802,7 @@
         step(function () { setOpen(false); peek(false); });
         if (failed || still()) { shut(); return; }
         step(function () {
-          var r = front.querySelector('.shr-dr').getBoundingClientRect();
+          var r = doorway();
           dlg.style.transformOrigin = (r.left + r.width / 2) + 'px ' + (r.top + r.height * .6) + 'px';
           dlg.classList.add('leaving');
           walkT = setTimeout(shut, 420);
@@ -2876,6 +2891,7 @@
           dropHole(); liveOn(false); if (dlg.open) dlg.close();
           themeObs.disconnect(); if (resizeObs) resizeObs.disconnect();
           window.removeEventListener('scroll', onScroll);
+          document.removeEventListener('shop:outside', onOutside); document.removeEventListener('shop:enter', onOutside);
           document.removeEventListener('pointerdown', onDocDown); document.removeEventListener('pointerdown', onOutsideDown); document.removeEventListener('pointermove', onAddMove); document.removeEventListener('pointerup', onAddUp); if (adding) adding.ghost.remove(); document.removeEventListener('keydown', onDocKey); document.removeEventListener('shop-rolls:result', onRollResult); if (window.ShopRolls) window.ShopRolls.close();
           if (window.ShopRoomLong) window.ShopRoomLong.destroy(cel);
           if (window.ShopRoomCounter) window.ShopRoomCounter.destroy(cel);

@@ -142,6 +142,20 @@ func TestShopStreetService(t *testing.T) {
 		}
 	})
 
+	t.Run("one shop's own page gets that shop alone", func(t *testing.T) {
+		v, err := svc.Street(context.Background(), "c1", 1, "u")
+		if err != nil {
+			t.Fatal(err)
+		}
+		one := v.only("s2")
+		if len(one.Shops) != 1 || one.Shops[0].ID != "s2" || len(one.Looks) != 1 || one.Open != v.Open {
+			t.Fatalf("only s2 = %+v", one)
+		}
+		if none := v.only("hidden"); len(none.Shops) != 0 || len(none.Looks) != 0 {
+			t.Fatalf("a shop that is not listed = %+v", none)
+		}
+	})
+
 	t.Run("saving checks the shop and the storefront", func(t *testing.T) {
 		good := []byte(`{"style":"stone","colour":"#8d9098","awning":"none","sign":"board","closed":"dark"}`)
 		if _, err := svc.SaveFront(context.Background(), "c2", "s1", "u", good); !isStatus(err, http.StatusNotFound) {
