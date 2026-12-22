@@ -378,10 +378,15 @@ func NewSessionService(repo SessionRepository, ec EntityCampaignChecker, ev Enti
 
 // today is the calendar day a night must reach to count as still to come.
 func (s *sessionService) today() string {
+	return nightsToday(s.now())
+}
+
+// now is the current time, or the test clock's.
+func (s *sessionService) now() time.Time {
 	if s.clock != nil {
-		return nightsToday(s.clock())
+		return s.clock()
 	}
-	return nightsToday(time.Now())
+	return time.Now()
 }
 
 // CreateSession validates input and creates a new session.
@@ -1058,7 +1063,10 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		ScheduledDate: &nextDate,
 		// Carry the wall-clock time forward so a recurring session keeps its
 		// slot (e.g. every Saturday at 7:00 PM); only the date advances.
+		// The zone goes with it: without it an email can't put the time on
+		// each reader's own clock.
 		ScheduledTime:       completed.ScheduledTime,
+		ScheduledTZ:         completed.ScheduledTZ,
 		Status:              StatusPlanned,
 		IsRecurring:         true,
 		RecurrenceType:      completed.RecurrenceType,
