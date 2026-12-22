@@ -531,6 +531,12 @@ func (x *expander) ruleNatural(e *Event, from, to DayDate, limit, depth int) ([]
 // way by its own days and its rule's offset) finds the dates already there.
 const anchorWindowPad = 2 * maxRuleShiftDays
 
+// fitsScan reports whether one walk can cover [from, to]. A wider walk would
+// stop at its bound and lose the latest days, the ones that were asked for.
+func (x *expander) fitsScan(from, to DayDate) bool {
+	return x.cal.absDayIndex(to.Year, to.Month, to.Day)-x.cal.absDayIndex(from.Year, from.Month, from.Day) < x.capDays
+}
+
 // anchorOccurrenceDates returns anchor's un-skipped occurrence dates over at
 // least [from, to], sorted, walking the anchor at most once per request for
 // every range already covered.
@@ -540,15 +546,19 @@ func (x *expander) anchorOccurrenceDates(anchor *Event, from, to DayDate, depth 
 	}
 	lo, ok1 := shiftDate(x.cal, from, -anchorWindowPad)
 	hi, ok2 := shiftDate(x.cal, to, anchorWindowPad)
-	if !ok1 || !ok2 {
+	if !ok1 || !ok2 || !x.fitsScan(lo, hi) {
 		lo, hi = from, to
 	}
 	if span := x.anchorDates[anchor.ID]; span != nil {
-		if span.from.before(lo) {
-			lo = span.from
+		wideLo, wideHi := lo, hi
+		if span.from.before(wideLo) {
+			wideLo = span.from
 		}
-		if hi.before(span.to) {
-			hi = span.to
+		if wideHi.before(span.to) {
+			wideHi = span.to
+		}
+		if x.fitsScan(wideLo, wideHi) {
+			lo, hi = wideLo, wideHi
 		}
 	}
 	occ, truncated := x.occurrences(anchor, lo, hi, depth)

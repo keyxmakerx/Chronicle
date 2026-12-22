@@ -242,6 +242,11 @@ func TestEventRepository_Integration(t *testing.T) {
 		if err != nil || len(upcoming) != 2 {
 			t.Fatalf("ListUpcomingEvents(from Jan 15) = %d events, %v; want 2", len(upcoming), err)
 		}
+		mustExec(t, db, `UPDATE calendar_events SET status = 'called_off' WHERE id = ?`, upcoming[0].ID)
+		if left, err := eventRepo.ListUpcomingEvents(ctx, cal.ID, 500, 1, 15, permissions.RolePlayer, 10); err != nil || len(left) != 1 || left[0].ID != upcoming[1].ID {
+			t.Errorf("a called-off event is still coming up: %+v, %v", left, err)
+		}
+		mustExec(t, db, `UPDATE calendar_events SET status = 'planned' WHERE id = ?`, upcoming[0].ID)
 
 		found, err := eventRepo.SearchEvents(ctx, cal.ID, "Fair", permissions.RolePlayer)
 		if err != nil || len(found) != 1 || found[0].ID != e1.ID {

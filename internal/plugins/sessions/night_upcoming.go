@@ -44,14 +44,7 @@ func upcomingNight(s *Session, today string) (date string, ok bool) {
 		return *s.ScheduledDate, *s.ScheduledDate >= today
 	}
 	next := nextUpcomingOccurrenceDate(s, today)
-	if next < today {
-		return "", false
-	}
-	// nextUpcomingOccurrenceDate keeps counting past the series' end date.
-	if s.RecurrenceEndDate != nil && *s.RecurrenceEndDate != "" && next > *s.RecurrenceEndDate {
-		return "", false
-	}
-	return next, true
+	return next, next != ""
 }
 
 // NightAudience is who hears about a change to a game night and which night

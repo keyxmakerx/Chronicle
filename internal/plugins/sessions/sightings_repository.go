@@ -13,6 +13,9 @@ type SightingRepository interface {
 	// (session, occurrence date, entity), so answering again replaces it.
 	UpsertSighting(ctx context.Context, s SightingRow) error
 	DeleteSighting(ctx context.Context, sessionID, occurrenceDate, entityID string) error
+	// MoveSightingsFrom points every answer for a session's nights dated
+	// fromDate or later at another session.
+	MoveSightingsFrom(ctx context.Context, fromSessionID, toSessionID, fromDate string) error
 	// ListSightingsForEntity returns the page's rows on live sessions of the
 	// campaign.
 	ListSightingsForEntity(ctx context.Context, campaignID, entityID string) ([]SightingRow, error)
@@ -75,6 +78,15 @@ func (r *sightingRepository) DeleteSighting(ctx context.Context, sessionID, occu
 		sessionID, occurrenceDate, entityID)
 	if err != nil {
 		return fmt.Errorf("deleting sighting: %w", err)
+	}
+	return nil
+}
+
+func (r *sightingRepository) MoveSightingsFrom(ctx context.Context, fromSessionID, toSessionID, fromDate string) error {
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE IGNORE session_night_sightings SET session_id = ?
+		WHERE session_id = ? AND occurrence_date >= ?`, toSessionID, fromSessionID, fromDate); err != nil {
+		return fmt.Errorf("handing sightings on: %w", err)
 	}
 	return nil
 }

@@ -355,6 +355,9 @@ func (s *nightEntryService) offersFor(ctx context.Context, sess *Session, date s
 		return out, nil
 	}
 	from, to := start.Add(-offerBefore), start.Add(offerAfter)
+	if strPtrVal(sess.ScheduledTime) == "" {
+		from, to = start, start.Add(untimedNight)
+	}
 	cands, err := s.offers.OwnNotesBetween(ctx, sess.CampaignID, v, from, to)
 	if err != nil {
 		return nil, err

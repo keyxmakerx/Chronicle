@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
@@ -394,7 +395,7 @@ func (s *sessionService) CreateSession(ctx context.Context, campaignID string, i
 	if input.Name == "" {
 		return nil, apperror.NewBadRequest("session name is required")
 	}
-	if len(input.Name) > 200 {
+	if utf8.RuneCountInString(input.Name) > 200 {
 		return nil, apperror.NewBadRequest("session name must be at most 200 characters")
 	}
 
@@ -806,12 +807,29 @@ func (s *sessionService) RespondRSVP(ctx context.Context, session *Session, user
 	if note.Present() || occurrenceDate != nil {
 		err = s.UpdateRSVPDetailed(ctx, session.ID, userID, status, occurrenceDate, note)
 	} else {
-		err = s.UpdateRSVP(ctx, session.ID, userID, status)
+		if err = s.UpdateRSVP(ctx, session.ID, userID, status); err == nil {
+			err = s.answerNextNight(ctx, session, userID, status)
+		}
 	}
 	if err == nil {
 		s.clearScheduledAsk(ctx, userID, session.CampaignID, session.ID)
 	}
 	return err
+}
+
+// answerNextNight records an answer that names no night on a series' next
+// one. A series' answers are read per night, so without it the member's
+// answer would show on the night's own page and nowhere else: not on the
+// calendar, in the count, or to the reminders.
+func (s *sessionService) answerNextNight(ctx context.Context, session *Session, userID, status string) error {
+	if !session.IsRecurring {
+		return nil
+	}
+	date := s.nextNightToAnswer(session)
+	if date == "" {
+		return nil
+	}
+	return s.repo.UpsertOccurrenceRSVP(ctx, session.ID, userID, date, status, nil)
 }
 
 // ListAttendees returns attendees for a session.
@@ -1089,6 +1107,11 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 	// without them the moved night comes back beside its one-off.
 	if err := s.repo.CarrySkips(ctx, completed.ID, next.ID, nextDate); err != nil {
 		slog.Warn("carrying skipped game nights", slog.String("session_id", completed.ID), slog.Any("error", err))
+	}
+
+	// So do the answers players have already given for those nights.
+	if err := s.repo.CarryOccurrenceRSVPs(ctx, completed.ID, next.ID, nextDate); err != nil {
+		slog.Warn("carrying game-night answers", slog.String("session_id", completed.ID), slog.Any("error", err))
 	}
 
 	// Entries already started for the nights the new row now carries go with

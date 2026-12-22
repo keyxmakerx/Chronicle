@@ -612,6 +612,7 @@ func (r *eventRepo) ListEventsForPage(ctx context.Context, calendarID, entityID 
 }
 
 // ListUpcomingEvents returns events on or after the given date, chronological.
+// A called-off event is not coming up, so it is left out.
 func (r *eventRepo) ListUpcomingEvents(ctx context.Context, calendarID string, year, month, day int, role int, limit int) ([]Event, error) {
 	visFilter := "AND e.visibility = 'everyone'"
 	if permissions.CanSeeDmOnly(role) {
@@ -627,6 +628,7 @@ func (r *eventRepo) ListUpcomingEvents(ctx context.Context, calendarID string, y
 		    (e.year = ? AND e.month > ?) OR
 		    (e.year = ? AND e.month = ? AND e.day >= ?)
 		  )
+		  AND e.status <> 'called_off'
 		  %s
 		ORDER BY e.year, e.month, e.day, e.name
 		LIMIT ?`, visFilter)

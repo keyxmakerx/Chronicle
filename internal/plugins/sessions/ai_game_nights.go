@@ -11,6 +11,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
 // AIGameNights is the game nights' part of the AI engine (aiplug): the
@@ -23,8 +24,10 @@ type AIGameNights struct {
 
 // NewAIGameNights builds the AI part over the sessions service. members
 // lets a new night invite everyone, as the Game nights page does.
-func NewAIGameNights(svc SessionService, members campaigns.MemberLister) *AIGameNights {
-	return &AIGameNights{store: serviceNights{svc: svc, members: members}}
+// accountZone names a user's account time zone, "" when they set none; nil
+// reads only the zone they gave for the campaign.
+func NewAIGameNights(svc SessionService, members campaigns.MemberLister, accountZone func(ctx context.Context, userID string) string) *AIGameNights {
+	return &AIGameNights{store: serviceNights{svc: svc, members: members, accountZone: accountZone}}
 }
 
 var (
@@ -355,8 +358,26 @@ func (k *AIGameNights) Pieced() {}
 
 // serviceNights is aiNightStore over the sessions service.
 type serviceNights struct {
-	svc     SessionService
-	members campaigns.MemberLister
+	svc         SessionService
+	members     campaigns.MemberLister
+	accountZone func(ctx context.Context, userID string) string
+}
+
+// zoneFor is the zone a time the AI wrote is meant in: the reviewer's own,
+// as on the Game nights page. nil when they set none, which reads as the
+// time typed rather than a guess. Without a zone the reminders and the
+// countdown take the time as UTC and come hours off.
+func (g serviceNights) zoneFor(ctx context.Context, campaignID, userID string) *string {
+	if zones, err := g.svc.CampaignMemberZones(ctx, campaignID); err == nil && timeutil.IsValidLocation(zones[userID]) {
+		z := zones[userID]
+		return &z
+	}
+	if g.accountZone != nil {
+		if z := g.accountZone(ctx, userID); timeutil.IsValidLocation(z) {
+			return &z
+		}
+	}
+	return nil
 }
 
 func (g serviceNights) List(ctx context.Context, campaignID string) ([]aiNight, error) {
@@ -388,12 +409,16 @@ func (g serviceNights) Create(ctx context.Context, campaignID string, a aiplug.A
 	if in.Name != nil {
 		name = *in.Name
 	}
+	var zone *string
+	if strPtrVal(in.Time) != "" {
+		zone = g.zoneFor(ctx, campaignID, a.UserID)
+	}
 	// Asked before the night is made, so a refusal leaves no half-made one.
-	if in.Status != nil && *in.Status == StatusCompleted && notYetPlayed(&Session{ScheduledDate: in.Date}, time.Now()) {
+	if in.Status != nil && *in.Status == StatusCompleted && notYetPlayed(&Session{ScheduledDate: in.Date, ScheduledTZ: zone}, time.Now()) {
 		return "", apperror.NewConflict(nightStillAheadMessage)
 	}
 	s, err := g.svc.CreateSession(ctx, campaignID, CreateSessionInput{
-		Name: name, Summary: in.Summary, ScheduledDate: in.Date, ScheduledTime: in.Time, CreatedBy: a.UserID,
+		Name: name, Summary: in.Summary, ScheduledDate: in.Date, ScheduledTime: in.Time, ScheduledTZ: zone, CreatedBy: a.UserID,
 	})
 	if err != nil {
 		return "", err

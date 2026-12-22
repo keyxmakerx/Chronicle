@@ -476,7 +476,9 @@ func (s *calendarService) ListMonthRolls(ctx context.Context, calendarID, campai
 	if err != nil {
 		return nil, err
 	}
-	if err := s.loadCalendarGeometry(ctx, cal); err != nil {
+	// A table line can ask for a moon or a season, and the night rolled here
+	// is kept, so it is judged against everything the event's page has.
+	if err := s.loadRuleGeometry(ctx, cal); err != nil {
 		return nil, err
 	}
 	if month < 1 || month > len(cal.Months) {
