@@ -14,7 +14,7 @@ func savePointLine(sp *SavePoint, loc *time.Location) string {
 	case KindGameNight:
 		return fmt.Sprintf("Automatic save point · %s · the newest %d are kept", at, gameNightKept)
 	case KindBeforeGoingBack:
-		return "Made by Chronicle before going back · " + at + " · kept for good"
+		return fmt.Sprintf("Made by Chronicle before going back · %s · the newest %d are kept", at, beforeKept)
 	}
 	who := sp.CreatedByName
 	if who == "" {
