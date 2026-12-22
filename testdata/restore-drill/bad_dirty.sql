@@ -22,3 +22,5 @@ INSERT INTO entities (id, campaign_id, name)
     VALUES ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', 'Fixture Hero');
 
 SET FOREIGN_KEY_CHECKS=1;
+
+-- Dump completed on 2026-01-01  0:00:00

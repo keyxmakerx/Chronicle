@@ -3,9 +3,9 @@
 #
 # Finds the newest backup (or --file), spins up a disposable MariaDB
 # container (never chronicle-db, never a host port, never a network the
-# live stack can see), loads the dump, and checks: migrations table
-# present, core tables have rows, one FK relationship intact. Always tears
-# the container down, pass or fail.
+# live stack can see), loads the dump, and checks: the dump is complete,
+# migrations table present, core tables present (row counts are printed), one
+# FK relationship intact. Always tears the container down, pass or fail.
 #
 # A DRILL, not a real restore: only reads scripts/backup.sh's output, never
 # touches the chronicle-db container/volume or the live deployment. For an
@@ -171,6 +171,14 @@ fi
 
 info "source: $SOURCE_DESC"
 
+# mysqldump writes this line last, so a dump without it stopped part way. The
+# import alone would not notice: every statement before the cut still loads.
+case "$DB_LOCAL" in
+    *.gz) DUMP_TAIL="$(gunzip -c "$DB_LOCAL" | tail -n 5)" || fail "could not unpack $(basename "$DB_LOCAL") (cut off or corrupt)" 1 ;;
+    *)    DUMP_TAIL="$(tail -n 5 "$DB_LOCAL")" ;;
+esac
+grep -q '^-- Dump completed' <<<"$DUMP_TAIL" || fail "dump is incomplete: its closing '-- Dump completed' line is missing" 1
+
 # ============================================================================
 # Step 2 -- spin up a throwaway MariaDB, never the live one
 # ============================================================================
@@ -253,7 +261,10 @@ if [[ -n "$EXPECTED_MAX" && "$EXPECTED_MAX" =~ ^[0-9]+$ ]] && (( MIG_VERSION > E
 fi
 info "migrations: version=$MIG_VERSION dirty=$MIG_DIRTY (checkout max=${EXPECTED_MAX:-unknown}) -- OK"
 
-# --- 4b. Row counts > 0 for core tables ---
+# --- 4b. Core tables present, with their row counts ---
+# An empty table is not a failure: a new site has none of these yet, and many
+# never use the calendar. The end-of-dump check in step 1 is what catches a
+# cut-off backup.
 CORE_TABLES=(users campaigns entities)
 PLUGIN_TABLES=(calendar_events)
 
@@ -264,12 +275,17 @@ table_exists() {
     [[ "$n" == "1" ]]
 }
 
-for t in "${CORE_TABLES[@]}"; do
-    table_exists "$t" || fail "core table '$t' missing from restored dump" 1
+report_rows() {
+    local t="$1" n
     n="$(drill_sql "SELECT COUNT(*) FROM \`$t\`")"
     [[ "$n" =~ ^[0-9]+$ ]] || fail "could not read row count for '$t'" 1
-    (( n > 0 )) || fail "'$t' has 0 rows -- dump may be empty or corrupt" 1
     info "rows: $t=$n"
+    (( n > 0 )) || note "'$t' is empty in this backup -- expected only if your site has none"
+}
+
+for t in "${CORE_TABLES[@]}"; do
+    table_exists "$t" || fail "core table '$t' missing from restored dump" 1
+    report_rows "$t"
 done
 
 for t in "${PLUGIN_TABLES[@]}"; do
@@ -277,10 +293,7 @@ for t in "${PLUGIN_TABLES[@]}"; do
         note "'$t' not present in this dump (plugin migrations not applied) -- skipping row-count check for it"
         continue
     fi
-    n="$(drill_sql "SELECT COUNT(*) FROM \`$t\`")"
-    [[ "$n" =~ ^[0-9]+$ ]] || fail "could not read row count for '$t'" 1
-    (( n > 0 )) || fail "'$t' has 0 rows -- dump may be empty or corrupt" 1
-    info "rows: $t=$n"
+    report_rows "$t"
 done
 
 # --- 4c. Spot FK check: entities.campaign_id -> campaigns.id ---
