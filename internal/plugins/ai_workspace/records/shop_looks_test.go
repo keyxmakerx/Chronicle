@@ -198,6 +198,24 @@ func TestStorefrontKind(t *testing.T) {
 	if got["words"] != "Rope & Rum" || got["style"] != "timber" || got["lamp"] != true {
 		t.Fatalf("saved %v", got)
 	}
+
+	// A building made square by square is kept by a small edit and taken
+	// down by one that would otherwise be hidden behind it.
+	for _, tt := range []struct {
+		key, val string
+		kept     bool
+	}{{"sign_words", "Knots", true}, {"facade", "quiet-foundry", false}, {"shape", "canal", false}} {
+		got["building"] = map[string]any{"street": []any{"g_bread"}, "upper": []any{}, "roof": "r_slate", "top": []any{""}}
+		f.fronts["anchor"], _ = json.Marshal(got)
+		if err := k.Apply(context.Background(), camp, owner, craftRec("storefront", ActionUpdate, "", map[string]any{"shop": "The Rusty Anchor", tt.key: tt.val})); err != nil {
+			t.Fatal(tt.key, err)
+		}
+		var after map[string]any
+		_ = json.Unmarshal(f.fronts["anchor"], &after)
+		if (after["building"] != nil) != tt.kept {
+			t.Fatalf("%s: building %v", tt.key, after["building"])
+		}
+	}
 }
 
 // The stock lookup shows the room and storefront as blocks that plan back

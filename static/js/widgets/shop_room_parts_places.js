@@ -540,7 +540,7 @@
   };
   OPENINGS['bog-window'] = function (t) {
     var d = 'M812,200 C806,130 850,84 918,82 C986,80 1022,132 1018,196 C1016,262 976,302 908,300 C846,300 816,262 812,200 Z', r = rng(225), a = t.th.accent, s, fr, i;
-    s = '<defs>' + lin('n5-bsk', 1, [[0, '#081418'], [.6, '#1c3a34'], [1, '#4a6a48']]) + '</defs>' + n5r(800, 76, 226, 232, 'fill="url(#n5-bsk)"') + mpStars(r, 26, 804, 80, 216, 90, true);
+    s = '<defs>' + mp3Defs() + lin('n5-bsk', 1, [[0, '#081418'], [.6, '#1c3a34'], [1, '#4a6a48']]) + '</defs>' + n5r(800, 76, 226, 232, 'fill="url(#n5-bsk)"') + mpStars(r, 26, 804, 80, 216, 90, true);
     // a low moon, the dead trees across it, the water under it
     s += n5c(946, 160, 70, 'fill="#e8f0c8" opacity=".25" filter="url(#src-blur8)"') + n5c(946, 160, 42, 'fill="#eef2d4"') + n5c(934, 150, 8, 'fill="#c8d0b0" opacity=".6"') + n5c(960, 172, 5, 'fill="#c8d0b0" opacity=".6"') + n5c(952, 142, 3.4, 'fill="#c8d0b0" opacity=".6"');
     s += n5coral(r, 852, 262, 44, -1.5, 4, '#060c0a', 8) + n5coral(r, 988, 262, 52, -1.75, 4, '#060c0a', 9) + n5coral(r, 920, 262, 26, -1.4, 3, '#0c1612', 4);
@@ -595,7 +595,7 @@
     for (i = 0; i < 16; i++) g += mpMossPad(r, -260 + r() * 1700, 512 + r() * 6, 30 + r() * 40, 8 + r() * 6, mix('#2e5a24', '#6a8a34', r()));
     g += n5toadstool(236, 660, 1.6, '#c8322a') + n5toadstool(262, 664, 1.1, '#c8322a') + n5toadstool(210, 664, .9, '#d8502a') + n5toadstool(860, 562, 1.2, '#8a5ac8') + n5toadstool(880, 564, .8, '#8a5ac8') + n5toadstool(1150, 662, 1.4, '#c8322a');
     g += n5p('M1010,700 V636 Q1010,604 1036,604 Q1062,604 1062,636 V700 Z', 'fill="#1c120a" stroke="#070503" stroke-width="3"') + n5p('M1036,604 V700 M1010,640 h52', 'stroke="#070503" stroke-width="1.6"') + n5c(1036, 630, 6, 'fill="' + a + '" opacity=".9"') + n5c(1036, 630, 14, 'fill="' + a + '" opacity=".3" filter="url(#src-blur3)"') + n5p('M1030,630 h12 M1036,624 v12', 'stroke="#070503" stroke-width="1.4"') + n5c(1054, 664, 2.6, 'fill="url(#cm-trim)"');
-    return '<g filter="url(#cm-woodlit)">' + s + g + n5r(-300, 518, 1800, 30, 'fill="#000" opacity=".5" filter="url(#src-blur8)"') + '</g>';
+    return '<defs>' + mp3Defs() + '</defs><g filter="url(#cm-woodlit)">' + s + g + n5r(-300, 518, 1800, 30, 'fill="#000" opacity=".5" filter="url(#src-blur8)"') + '</g>';
   };
   LIGHTS.cauldron = function (t) {
     var x = t.lp.x, a = t.th.accent, al = mix(a, '#ffffff', .5), s, i;
