@@ -407,3 +407,23 @@ templ popupConfigSection(cc *campaigns.CampaignContext, entity *Entity) {
 		</div>
 	</fieldset>
 }
+
+// jsEsc escapes a string for safe embedding in a JS single-quoted string literal.
+func jsEsc(s string) string {
+	result := ""
+	for _, c := range s {
+		switch c {
+		case '\'':
+			result += "\\'"
+		case '\\':
+			result += "\\\\"
+		case '\n':
+			result += "\\n"
+		case '\r':
+			result += "\\r"
+		default:
+			result += string(c)
+		}
+	}
+	return result
+}

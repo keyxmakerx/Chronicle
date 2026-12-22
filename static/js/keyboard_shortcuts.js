@@ -54,17 +54,10 @@
 
   /**
    * Find and click the most relevant save button on the page.
-   * Priority: #te-save-btn (template editor) > .chronicle-editor__btn--save.has-changes
-   * > form submit .btn-primary > custom chronicle:save event.
+   * Priority: .chronicle-editor__btn--save.has-changes > form submit
+   * .btn-primary > custom chronicle:save event.
    */
   function triggerSave() {
-    // Template editor save button.
-    var teBtn = document.getElementById('te-save-btn');
-    if (teBtn && teBtn.offsetParent !== null) {
-      teBtn.click();
-      return true;
-    }
-
     // Editor save button with unsaved changes.
     var editorSave = document.querySelector('.chronicle-editor__btn--save.has-changes');
     if (editorSave && editorSave.offsetParent !== null) {

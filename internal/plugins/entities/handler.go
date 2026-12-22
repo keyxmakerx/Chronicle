@@ -3742,10 +3742,10 @@ func hideRedundantCharacterSurface(types []BlockMeta, systemOwnsCharacterSheet b
 	return kept
 }
 
-// TemplateEditor sends the old page-layout editor's address to the
-// category's Page layout tab in Customize, so saved links keep working.
-// GET /campaigns/:id/entity-types/:etid/template
-func (h *Handler) TemplateEditor(c *echo.Context) error {
+// OldCategoryEditor sends the addresses of the editors Customize replaced to
+// the category's Page layout tab there, so saved links keep working.
+// GET /campaigns/:id/entity-types/:etid/{template,config,customize}
+func (h *Handler) OldCategoryEditor(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
 		return apperror.NewMissingContext()
@@ -3765,91 +3765,7 @@ func (h *Handler) TemplateEditor(c *echo.Context) error {
 		return apperror.NewNotFound("entity type not found")
 	}
 
-	// A category's page layout is edited in Customize now.
 	return c.Redirect(http.StatusSeeOther, fmt.Sprintf("/campaigns/%s/customize/categories/%d/layout", cc.Campaign.ID, et.ID))
-}
-
-// EntityTypeConfig sends the old category configuration page's address to
-// the category's Customize workspace, so saved links keep working.
-// GET /campaigns/:id/entity-types/:etid/config
-func (h *Handler) EntityTypeConfig(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	etID, err := strconv.Atoi(c.Param("etid"))
-	if err != nil {
-		return apperror.NewBadRequest("invalid entity type ID")
-	}
-
-	et, err := h.service.GetEntityTypeByID(c.Request().Context(), etID)
-	if err != nil {
-		return err
-	}
-
-	if et.CampaignID != cc.Campaign.ID {
-		return apperror.NewNotFound("entity type not found")
-	}
-
-	// Everything this page held is in the category's Customize workspace now.
-	return c.Redirect(http.StatusSeeOther, fmt.Sprintf("/campaigns/%s/customize/categories/%d/layout", cc.Campaign.ID, et.ID))
-}
-
-// EntityTypeCustomizeFragment returns an HTMX fragment for the Customization
-// Hub's Categories tab. Contains identity settings, attribute field editor,
-// and category dashboard editor for a single entity type.
-// GET /campaigns/:id/entity-types/:etid/customize
-func (h *Handler) EntityTypeCustomizeFragment(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	etID, err := strconv.Atoi(c.Param("etid"))
-	if err != nil {
-		return apperror.NewBadRequest("invalid entity type ID")
-	}
-
-	et, err := h.service.GetEntityTypeByID(c.Request().Context(), etID)
-	if err != nil {
-		return err
-	}
-
-	if et.CampaignID != cc.Campaign.ID {
-		return apperror.NewNotFound("entity type not found")
-	}
-
-	csrfToken := middleware.GetCSRFToken(c)
-	return middleware.Render(c, http.StatusOK, EntityTypeCustomizeFragmentTmpl(cc, et, csrfToken))
-}
-
-// EntityTypeAttributesFragment returns an HTMX fragment for the Customization
-// Hub's Extensions tab. Contains just the attribute field editor for a single
-// entity type.
-// GET /campaigns/:id/entity-types/:etid/attributes-fragment
-func (h *Handler) EntityTypeAttributesFragment(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	etID, err := strconv.Atoi(c.Param("etid"))
-	if err != nil {
-		return apperror.NewBadRequest("invalid entity type ID")
-	}
-
-	et, err := h.service.GetEntityTypeByID(c.Request().Context(), etID)
-	if err != nil {
-		return err
-	}
-
-	if et.CampaignID != cc.Campaign.ID {
-		return apperror.NewNotFound("entity type not found")
-	}
-
-	csrfToken := middleware.GetCSRFToken(c)
-	return middleware.Render(c, http.StatusOK, EntityTypeAttributesFragmentTmpl(cc, et, csrfToken))
 }
 
 // EntityTypeCustomizeTab returns one of a category's Customize tabs that

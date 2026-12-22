@@ -8824,21 +8824,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .rel-dm-toggle { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--color-text-secondary, #6b7280); cursor: pointer; }
 .rel-dm-toggle input { cursor: pointer; }
 
-/* ---- template_editor.js ---- */
-@keyframes te-pulse { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.4; } }
-/* Container blocks should not shrink their sub-block zones on drag. */
-.te-container-block .te-subzone { min-height: 36px; }
-/* Subtle background tint for container zones so they stand out from the column bg. */
-.te-container-block .te-subzone { background: var(--color-bg-tertiary, rgba(249,250,251,0.5)); }
-.dark .te-container-block .te-subzone { background: var(--color-bg-tertiary, rgba(55,65,81,0.3)); }
-/* The two utility-class selectors below use [class~=...] (same specificity)
-   because a plain .border-accent / .p-2 here would make Tailwind clone the
-   rule into every @apply of that utility. */
-/* Hide the empty-state hint when a drop indicator is showing. */
-.te-subzone[class~="border-accent"] .te-subzone-hint { display: none; }
-/* Prevent container block drag handle from interfering with child interactions. */
-.te-container-block > [class~="p-2"] { cursor: default; }
-
 /* Manage pages split on a big monitor: the main list (.manage-split-main)
    takes the left and every other panel stacks in a side column. Below that
    it is one column in page order, so nothing moves on a laptop or phone.

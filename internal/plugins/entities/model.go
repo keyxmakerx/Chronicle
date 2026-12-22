@@ -109,7 +109,7 @@ type TemplateColumn struct {
 // Valid types: "title", "image", "entry", "attributes", "details", "tags",
 // "relations", "divider", "two_column", "three_column", "tabs", "section".
 // Container types (two_column, three_column, tabs, section) hold sub-blocks
-// in their Config map -- see template_editor.js for the config schemas.
+// in their Config map -- see customize_page_editor.js for the config schemas.
 type TemplateBlock struct {
 	ID     string         `json:"id"`
 	Type   string         `json:"type"`

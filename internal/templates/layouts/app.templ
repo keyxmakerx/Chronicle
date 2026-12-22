@@ -1356,13 +1356,6 @@ func levelUpArrivalVisible(ctx context.Context) bool {
 	return InCampaign(ctx) && IsAuthenticated(ctx) && IsCampaignMember(ctx) && !InGuestPreview(ctx)
 }
 
-// isExternalURL returns true if the URL starts with http:// or https://,
-// indicating it points to an external site. Used to add target="_blank" and
-// an external-link icon.
-func isExternalURL(url string) bool {
-	return strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://")
-}
-
 // topbarCenterContent renders the header's widgets in the owner's order. At
 // md and wider every widget shows; below that the first stays and the rest
 // move into a tray under the header behind a "+N" button, because a phone's

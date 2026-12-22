@@ -790,37 +790,13 @@ func (h *Handler) Settings(c *echo.Context) error {
 
 // PluginHub redirects the legacy plugin hub page (GET /campaigns/:id/plugins)
 // to the top-level Extensions hub, which now owns the per-campaign feature
-// catalog. Sub-fragment route (`/plugins/fragment`) stays for any HTMX
-// consumers still pointed at it.
+// catalog.
 func (h *Handler) PluginHub(c *echo.Context) error {
 	cc := GetCampaignContext(c)
 	if cc == nil {
 		return apperror.NewMissingContext()
 	}
 	return c.Redirect(http.StatusSeeOther, "/campaigns/"+cc.Campaign.ID+"/extensions")
-}
-
-// PluginHubFragment returns the plugin hub list content as an HTMX fragment.
-// Used for in-place refresh after toggling features.
-// GET /campaigns/:id/plugins/fragment
-func (h *Handler) PluginHubFragment(c *echo.Context) error {
-	cc := GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	var addons []PluginHubAddon
-	if h.addonLister != nil {
-		var err error
-		addons, err = h.addonLister.ListForPluginHub(c.Request().Context(), cc.Campaign.ID)
-		if err != nil {
-			slog.Warn("plugin hub fragment: list addons failed", slog.Any("error", err))
-		}
-	}
-
-	isOwner := cc.MemberRole >= RoleOwner
-	csrfToken := middleware.GetCSRFToken(c)
-	return middleware.Render(c, http.StatusOK, PluginHubListContent(cc, addons, isOwner, csrfToken))
 }
 
 // --- Customization Hub ---
