@@ -106,19 +106,20 @@ templ EntityEditFormComponent(cc *campaigns.CampaignContext, entity *Entity, ent
 			// place in the hierarchy; view-only.
 			@entityTypeLineage(entityType)
 
-			// Per-entity permissions editor. data-layout="inline" renders it
-			// as a compact summary row that expands in place, opt-in so other
-			// callers (the create-form draft mount) are unaffected. No hidden
-			// is_private input here — UpdateEntityInput.IsPrivate is
-			// nil-preserving; the widget writes is_private (and visibility +
-			// grants) directly via PUT /permissions.
-			<div
-				data-widget="permissions"
-				data-layout="inline"
-				data-endpoint={ fmt.Sprintf("/campaigns/%s/entities/%s/permissions", cc.Campaign.ID, entity.ID) }
-				data-editable={ fmt.Sprintf("%v", cc.CanAuthorDmOnly()) }
-				data-csrf={ csrfToken }
-			></div>
+			// Who can see the page, a compact row that expands in place. Only the
+			// owner and co-GMs may read or change it, so a Scribe gets no box
+			// that could only fail to load. No hidden is_private input here:
+			// UpdateEntityInput.IsPrivate is nil-preserving, and the widget
+			// writes it with the grants through PUT /permissions.
+			if cc.CanAuthorDmOnly() {
+				<div
+					data-widget="permissions"
+					data-layout="inline"
+					data-endpoint={ fmt.Sprintf("/campaigns/%s/entities/%s/permissions", cc.Campaign.ID, entity.ID) }
+					data-editable="true"
+					data-csrf={ csrfToken }
+				></div>
+			}
 
 			<!-- Popup Preview Config: controls what appears in the hover tooltip -->
 			@popupConfigSection(cc, entity)

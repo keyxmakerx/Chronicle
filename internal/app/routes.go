@@ -6072,32 +6072,14 @@ func (a *App) RegisterRoutes() {
 		Type: "npc_gallery", Label: "NPC gallery", Icon: "fa-users", Picture: entities.PictureGrid,
 		Description: "Grid of revealed NPCs", Addon: "npcs",
 		Contexts: []string{"template"},
-	}, func(bctx entities.BlockRenderContext) templ.Component {
-		limit := entities.BlockConfigLimit(bctx.Block.Config, "limit", 8)
-		// Use the promoted role (VisibilityRole), not the raw one, so a
-		// co-DM sees the same content here as in the full gallery.
-		cards, err := npcHandler.GalleryBlock(context.Background(), bctx.CC.Campaign.ID, bctx.CC.VisibilityRole(), "", limit)
-		if err != nil {
-			return templ.NopComponent
-		}
-		return npcs.BlockNPCGallery(bctx.CC, cards, limit)
-	})
+	}, npcGalleryBlock(npcHandler.GalleryBlock))
 
 	// Armory preview block — embeds a compact item grid on entity pages/dashboards.
 	blockRegistry.Register(entities.BlockMeta{
 		Type: "armory_preview", Label: "Armory preview", Icon: "fa-shield-halved", Picture: entities.PictureGrid,
 		Description: "Grid of campaign items", Addon: "armory",
 		Contexts: []string{"template"},
-	}, func(bctx entities.BlockRenderContext) templ.Component {
-		limit := entities.BlockConfigLimit(bctx.Block.Config, "limit", 8)
-		// Use the promoted role (VisibilityRole), not the raw one, so a
-		// co-DM sees the same content here as in the full gallery.
-		cards, err := armoryHandler.GalleryBlock(context.Background(), bctx.CC.Campaign.ID, bctx.CC.VisibilityRole(), "", limit)
-		if err != nil {
-			return templ.NopComponent
-		}
-		return armory.BlockArmoryPreview(bctx.CC, cards, limit)
-	})
+	}, armoryPreviewBlock(armoryHandler.GalleryBlock))
 
 	// Entity manager block — sortable, filterable entity list with visibility controls.
 	blockRegistry.Register(entities.BlockMeta{

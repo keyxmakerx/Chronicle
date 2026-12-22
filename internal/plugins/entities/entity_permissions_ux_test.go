@@ -109,6 +109,16 @@ func TestEntityEditForm_PermissionsInlineLayout(t *testing.T) {
 	if !strings.Contains(html, `data-layout="inline"`) {
 		t.Errorf("edit-form permissions mount must opt into data-layout=\"inline\"")
 	}
+
+	// The route behind it refuses a Scribe, so their form leaves it out.
+	buf.Reset()
+	cc.MemberRole = campaigns.RoleScribe
+	if err := EntityEditFormComponent(cc, entity, entityType, nil, "csrf", "").Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if strings.Contains(buf.String(), `data-widget="permissions"`) {
+		t.Error("a Scribe's form mounts a permissions box that can only fail to load")
+	}
 }
 
 // Part 3 — lineage line shows Parent › Type when the type has a parent.
