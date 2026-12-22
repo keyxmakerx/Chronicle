@@ -28,9 +28,11 @@ type ShopFront struct {
 	// over both of the above, which are kept. nil lets the street work one out
 	// from the settings below.
 	Building *ShopFrontBuilding `json:"building,omitempty"`
-	Style    string             `json:"style"`
-	Colour   string             `json:"colour"`
-	Trim     string             `json:"trim,omitempty"`
+	// Dealer puts a person on the street in the building's place, which is kept.
+	Dealer *ShopFrontDealer `json:"dealer,omitempty"`
+	Style  string           `json:"style"`
+	Colour string           `json:"colour"`
+	Trim   string           `json:"trim,omitempty"`
 	// Awning is "none", "plain" or "stripe"; AwningColour colours it.
 	Awning       string `json:"awning"`
 	AwningColour string `json:"awningColour,omitempty"`
@@ -150,6 +152,11 @@ func (f *ShopFront) validate() error {
 	}
 	if f.Building != nil {
 		if err := f.Building.validate(); err != nil {
+			return err
+		}
+	}
+	if f.Dealer != nil {
+		if err := f.Dealer.validate(); err != nil {
 			return err
 		}
 	}

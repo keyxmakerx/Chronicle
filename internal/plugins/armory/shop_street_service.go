@@ -52,18 +52,26 @@ type StreetView struct {
 	Looks map[string]json.RawMessage `json:"looks"`
 }
 
-// only keeps one listed shop and its town's look, for the shop's own page. A
-// shop the viewer can't see was never listed, so it leaves an empty view.
+// only keeps one listed shop, the dealers who stand beside it and its town's
+// look, for the shop's own page. A shop the viewer can't see was never listed,
+// so it leaves an empty view.
 func (v *StreetView) only(shopID string) *StreetView {
 	out := &StreetView{Open: v.Open, Shops: []StreetFront{}, Looks: map[string]json.RawMessage{}}
+	var beside []StreetFront
 	for _, sh := range v.Shops {
 		if sh.ID != shopID {
+			if d := dealerOf(sh.Front); d != nil && d.By == shopID {
+				beside = append(beside, sh)
+			}
 			continue
 		}
 		out.Shops = append(out.Shops, sh)
 		if l, ok := v.Looks[sh.TownID]; ok {
 			out.Looks[sh.TownID] = l
 		}
+	}
+	if len(out.Shops) > 0 {
+		out.Shops = append(out.Shops, beside...)
 	}
 	return out
 }
@@ -125,6 +133,9 @@ func (s *shopStreetService) Street(ctx context.Context, campaignID string, role 
 			f = def
 		}
 		v.Shops = append(v.Shops, StreetFront{StreetShop: sh, Front: f, Saved: ok})
+	}
+	if err := v.placeDealers(role); err != nil {
+		return nil, err
 	}
 	saved, err := s.repo.Looks(ctx, campaignID)
 	if err != nil {

@@ -156,6 +156,36 @@ func TestShopStreetService(t *testing.T) {
 		}
 	})
 
+	t.Run("a dealer: away for players, and no word of a hidden shop", func(t *testing.T) {
+		front := func(by, when string) json.RawMessage {
+			raw, err := NormalizeShopFront([]byte(`{"style":"stone","colour":"#8d9098","awning":"none","sign":"board","closed":"dark","dealer":{"figure":"pedlar","by":"` + by + `","when":"` + when + `"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		l := fakeLister{shops: []StreetShop{{ID: "s1"}, {ID: "d1"}, {ID: "d2"}, {ID: "d3"}}}
+		s := NewShopStreetService(&fakeFrontRepo{fronts: map[string]json.RawMessage{"d1": front("s1", "night"), "d2": front("hidden", "always"), "d3": front("s1", "away")}}, fakeShops{}, l, nil)
+		v, err := s.Street(context.Background(), "c1", 1, "u")
+		if err != nil || len(v.Shops) != 3 || v.Shops[2].ID != "d2" {
+			t.Fatalf("a player's street = %+v, %v", v, err)
+		}
+		if strings.Contains(string(v.Shops[2].Front), "hidden") {
+			t.Errorf("the dealer names a shop the viewer isn't shown: %s", v.Shops[2].Front)
+		}
+		if one := v.only("s1"); len(one.Shops) != 2 || one.Shops[0].ID != "s1" || one.Shops[1].ID != "d1" {
+			t.Errorf("s1's own page = %+v", one.Shops)
+		}
+		if v, err = s.Street(context.Background(), "c1", 3, "u"); err != nil || len(v.Shops) != 4 {
+			t.Errorf("the Owner's street = %+v, %v", v, err)
+		}
+		for _, bad := range []string{`{"figure":"cat","when":"night"}`, `{"figure":"coat","when":"noon"}`, `{"figure":"coat","when":"night","by":"<b>"}`} {
+			if _, err := NormalizeShopFront([]byte(`{"style":"stone","colour":"#8d9098","awning":"none","sign":"board","closed":"dark","dealer":` + bad + `}`)); err == nil {
+				t.Errorf("accepted %s", bad)
+			}
+		}
+	})
+
 	t.Run("saving checks the shop and the storefront", func(t *testing.T) {
 		good := []byte(`{"style":"stone","colour":"#8d9098","awning":"none","sign":"board","closed":"dark"}`)
 		if _, err := svc.SaveFront(context.Background(), "c2", "s1", "u", good); !isStatus(err, http.StatusNotFound) {

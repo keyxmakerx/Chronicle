@@ -69,10 +69,25 @@
   display: block; position: relative; border-radius: 6px 6px 0 0; color: inherit; text-decoration: none;
   transition: transform .25s var(--ease-out), filter .25s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
 }
+/* A dealer stands in the dark of an alley between the houses. */
+.ss-dealer { align-items: center; padding: 0 14px; }
+.ss-dealer::before {
+  content: ""; position: absolute; left: -14px; right: -14px; top: -130px; bottom: 30px; pointer-events: none;
+  background: linear-gradient(0deg, rgb(5 6 13 / .86) 55%, rgb(5 6 13 / 0)); -webkit-mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+}
+.ss[data-hour="day"] .ss-dealer::before, .ss.one .ss-dealer::before { opacity: .45; }
+.ss-dealer.away::before { display: none; }
+.ss-dealer .ss-front { min-width: 44px; margin-bottom: -6px; }
+.ss-dealer img { display: block; width: auto; filter: brightness(.86) drop-shadow(0 3px 5px rgb(0 0 0 / .8)); }
+.ss-dealer.away img { opacity: .42; }
+.ss-man { display: block; height: 240px; width: auto; margin: 0 auto; }
+.ss-men i { background-size: contain; background-position: center; background-repeat: no-repeat; }
+
 /* On a shop's own page its one building stands alone. */
 .ss.one { margin-bottom: 4px; }
 .ss.one .ss-stage { min-height: 380px; }
 .ss.one .ss-nm { display: none; }
+.ss.one .ss-dealer .ss-nm { display: block; }
 .ss.one .ss-plate { align-self: center; min-height: 0; padding: 5px 8px; }
 .ss-door { position: absolute; pointer-events: none; }
 .ss-pic { display: block; margin: 0 auto; max-width: none; opacity: 0; transition: opacity .3s var(--ease-out); }

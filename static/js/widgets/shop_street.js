@@ -16,6 +16,11 @@
  * storefront, with a live preview, saved through PUT .../front. In the preview
  * a press on any square of a painted building changes that square.
  *
+ * A shop can be a dealer instead of a building: a painted person beside another
+ * shop, or on their own. Who sees them is who can open their page, which the
+ * server settles; when they turn up is settled here, by the street's own hour
+ * and the calendar's day. The GM always sees them, faded while they are away.
+ *
  * With data-shop it is one shop's own page instead: that building alone on its
  * street, hidden when there is nothing to show. Pressing it sends
  * "shop:enter" up the page and the shop room there opens; the empty
@@ -30,6 +35,12 @@
   var TUNE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
   var CLOSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ARROW = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  // Must match shopDealerFigures and shopDealerWhen in internal/plugins/armory/shop_front_dealer.go; h is how tall each stands beside a street door.
+  var DEALERS = { pedlar: { name: 'Travelling pedlar', h: 214 }, coat: { name: 'Open coat', h: 196 }, goblin: { name: 'Old goblin', h: 160 } };
+  var WHEN = { always: 'Always', night: 'At night', some: 'Some days', away: 'Away for now' };
+  // One calendar day in three, never the same three for two dealers.
+  function someDay(id, day) { var h = 7, t = id + ':' + day, i; for (i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h % 3 === 0; }
+  function dealerHere(d, id, hour, day) { return d.when === 'always' || (d.when === 'night' && hour === 'night') || (d.when === 'some' && (day ? someDay(id, day) : hour === 'night')); }
   // Shops with no town page share one street, named by this.
   var NO_TOWN = '';
   var LONG_PRESS_MS = 500;
@@ -62,7 +73,7 @@
       return K.getJSON(base + encodeURIComponent(c.id)).then(function (cal) {
         return K.dayWeather(cid, String(c.id), cal).then(function (w) {
           var alt = W.makeSkym(cal).sun(cal.current_year, cal.current_month, cal.current_day, W.hour24(cal, cal.current_hour || 0, cal.current_minute || 0)).alt / (W.D2R || Math.PI / 180);
-          return { like: w && L && L.spec ? String(L.spec(w).like || '') : '', hour: alt > 4 ? 'day' : alt > -14 ? 'dusk' : 'night' };
+          return { like: w && L && L.spec ? String(L.spec(w).like || '') : '', hour: alt > 4 ? 'day' : alt > -14 ? 'dusk' : 'night', day: [cal.current_year, cal.current_month, cal.current_day].join('-') };
         });
       });
     }).catch(function () { return null; });
@@ -128,8 +139,9 @@
         if (!shops.length) {
           empty.innerHTML = '<b>No shops yet</b>' + (canDress ? 'Make a page of the Shop kind and it appears here.' : 'Your GM hasn’t opened any shops to you.');
         }
-        row.innerHTML = shops.map(function (s, i) {
+        row.innerHTML = inOrder(shops).map(function (s, i) {
           var front = s.front || {};
+          if (front.dealer) return dealerLot(s, i);
           front.name = s.name;
           return '<div class="ss-lot" role="listitem" style="--i:' + i + '" data-id="' + esc(s.id) + '">' +
             '<a class="ss-front front' + (v.open ? '' : ' shut') + '" style="--i:' + i + '" href="' + esc(s.url) + '" data-front="' + esc(s.id) + '"' + (painted(front) ? ' aria-label="' + esc(s.name) + '">' + CANVAS : '>' + S.draw(front)) + '</a>' +
@@ -145,10 +157,36 @@
         foot.hidden = !msg;
       }
 
+      // ---- Dealers ----
+      // Each dealer follows the shop they stand beside; one on their own comes last.
+      function inOrder(shops) {
+        var out = [], put = {}, by = function (id) { return shops.filter(function (s) { return s.front && s.front.dealer && (s.front.dealer.by || '') === id; }); };
+        function add(s) { if (put[s.id]) return; put[s.id] = 1; out.push(s); by(s.id).forEach(add); }
+        shops.forEach(function (s) { if (!(s.front && s.front.dealer)) add(s); });
+        shops.forEach(add); return out;
+      }
+      function dealerLot(s, i) {
+        var d = s.front.dealer, F = DEALERS[d.figure] || DEALERS.pedlar, img = '/static/img/shop/front/d_' + (DEALERS[d.figure] ? d.figure : 'pedlar') + '.webp';
+        return '<div class="ss-lot ss-dealer" role="listitem" style="--i:' + i + '" data-id="' + esc(s.id) + '">' +
+          '<a class="ss-front" href="' + esc(s.url) + '" data-front="' + esc(s.id) + '" aria-label="' + esc(s.name) + '"><img src="' + img + '" alt="" data-tall="' + F.h + '"></a>' +
+          (canDress ? '<button type="button" class="ss-gm" data-dress="' + esc(s.id) + '" aria-label="Change the dealer ' + esc(s.name) + '" aria-haspopup="dialog">' + TUNE + '</button>' : '') +
+          (one === s.id ? '<i class="ss-door" data-shop-door="' + esc(s.id) + '" aria-hidden="true"></i>' : '') +
+          '<div class="ss-plate"><span class="ss-nm">' + esc(s.name) + '</span></div></div>';
+      }
+      // Who is on the street at this hour. A dealer who isn't leaves no gap for players; the GM sees them faded.
+      function turnUp() {
+        [].forEach.call(row.querySelectorAll('.ss-dealer'), function (l) {
+          var s = shopById(l.getAttribute('data-id')), here = dealerHere(s.front.dealer, s.id, outside.hour, outside.follow && sky ? sky.day : '');
+          l.classList.toggle('away', !here); l.hidden = !here && !canDress;
+          var n = l.querySelector('.ss-nm'); n.textContent = s.name + (here ? '' : ' (not here now)');
+        });
+        if (one) el.hidden = !row.querySelector('.ss-lot:not([hidden])');
+      }
+
       // ---- The painted street ----
       var CANVAS = '<canvas class="ss-pic" aria-hidden="true"></canvas>';
       // A drawn building or a front built from the older parts is its owner's choice and stays; everything else is painted.
-      function painted(f) { return !!P && (!!(f && f.building) || !(f && (f.facade || f.architecture))); }
+      function painted(f) { return !!P && !(f && f.dealer) && (!!(f && f.building) || !(f && (f.facade || f.architecture))); }
       // The front ready to paint: cleaned, with a building worked out for one that has none.
       function ready(f, name) { return P.ready(f, name); }
       function lookNow() {
@@ -158,7 +196,7 @@
       }
       // Points the scene at this town's place and hour, asking the calendar the first time it is wanted.
       function light(look) {
-        outside = look || lookNow(); el.setAttribute('data-hour', outside.hour); if (!live) return;
+        outside = look || lookNow(); el.setAttribute('data-hour', outside.hour); if (st.view) turnUp(); if (!live) return;
         live.set(outside.place, outside.weather, outside.hour);
         if (outside.follow && !skyAsked) { skyAsked = true; calendarSky(campaignId).then(function (s) { if (alive && s) { sky = s; if (!card.classList.contains('on')) light(); fit(true); } }); }
       }
@@ -169,8 +207,10 @@
         var lots = [].slice.call(row.querySelectorAll('.ss-lot')), room = one ? (stage.clientWidth < 620 ? 330 : 440) : stage.clientWidth < 620 ? 280 : 350, tall = 0;
         lots.forEach(function (l) { var s = shopById(l.getAttribute('data-id')); l._f = painted(s.front) ? ready(s.front, s.name) : null; l._s = l._f && P.size(l._f.building); if (l._s) tall = Math.max(tall, l._s.h); });
         var k = Math.min(one ? .62 : .46, room / (tall || 1));
-        if (one && lots[0] && lots[0]._s) k = Math.min(k, (stage.clientWidth - 24) / lots[0]._s.w);
+        if (one && lots[0] && lots[0]._s) k = Math.min(k, (stage.clientWidth - 24) / lots[0]._s.w); else if (one) k = .62;
         lots.forEach(function (l) {
+          var man = l.querySelector('img[data-tall]');
+          if (man) { var mh = Math.round(man.getAttribute('data-tall') * (one ? k * 1.05 : Math.max(k, .4) * 1.1) * 1.18); man.style.height = mh + 'px'; l.style.width = 'auto'; var dd = l.querySelector('.ss-door'); if (dd) { dd.style.left = '20%'; dd.style.width = '60%'; dd.style.top = '10%'; dd.style.height = mh * .8 + 'px'; } return; }
           if (!l._s) { l.style.width = '200px'; return; }
           var c = l.querySelector('.ss-pic'), w = Math.round(l._s.w * k), h = Math.round(l._s.h * k); l.style.width = Math.max(w, 120) + 'px'; c.style.width = w + 'px'; c.style.height = h + 'px';
           if (again || l._k !== k) { l._k = k; l._done = false; }
@@ -215,7 +255,7 @@
          link. A modified click (new tab) is left to the browser. */
       function enter(a, e) {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        if (one) { e.preventDefault(); if (!calm()) { a.classList.add('going'); setTimeout(function () { a.classList.remove('going'); }, 900); } document.dispatchEvent(new CustomEvent('shop:enter', { detail: { shop: one } })); return; }
+        if (one && a.getAttribute('data-front') === one) { e.preventDefault(); if (!calm()) { a.classList.add('going'); setTimeout(function () { a.classList.remove('going'); }, 900); } document.dispatchEvent(new CustomEvent('shop:enter', { detail: { shop: one } })); return; }
         if (motionOff()) return;
         e.preventDefault();
         a.classList.add('going');
@@ -411,12 +451,27 @@
           '<button type="button" class="ss-x" data-act="close" aria-label="Close">' + CLOSE + '</button></header>' +
           '<div class="ss-stick"><div class="ss-prev"><div class="front"></div></div>' +
           '<label class="ss-row2"><span>Show it closed</span><input type="checkbox" data-act="peek"></label></div>' +
+          '<div class="ss-f"><span>On the street it is</span><div class="ss-seg ss-kind" role="group"><button type="button" data-kind="">A building</button><button type="button" data-kind="dealer">A dealer</button></div></div>' +
           '<div class="ss-startbox">' + starts(d) + '</div>' +
           '<div class="ss-ctl"></div><div class="ss-msg" role="status"></div><div class="ss-acts"></div>';
       }
+      /* A dealer: who they are, whose door they stand by, and when. Who sees
+         them is the page's own sharing, so the card says so and no more. */
+      function dealerControls(d) {
+        var m = d.f.dealer, near = st.view.shops.filter(function (s) { return s.id !== d.shop.id && !(s.front && s.front.dealer) && (s.townId || '') === (d.shop.townId || ''); });
+        if (m.by && !near.some(function (s) { return s.id === m.by; })) near = near.concat({ id: m.by, name: 'The shop chosen before' });
+        return section('Who they are', '<div class="ss-tiles ss-men" role="group" aria-label="Who they are">' + Object.keys(DEALERS).map(function (k) {
+            return '<button type="button" data-man="' + k + '" aria-pressed="' + (k === m.figure) + '"><i style="background-image:url(/static/img/shop/front/d_' + k + '.webp)"></i><span>' + DEALERS[k].name + '</span></button>'; }).join('') + '</div>') +
+          section('Where and when', field('Stands beside', '<select data-by>' + [{ id: '', name: 'Nobody, on their own' }].concat(near).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === (m.by || '') ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>') +
+            field('Here', '<div class="ss-seg" role="group">' + Object.keys(WHEN).map(function (k) { return '<button type="button" data-when="' + k + '" aria-pressed="' + (k === m.when) + '">' + WHEN[k] + '</button>'; }).join('') + '</div>') +
+            '<p class="ss-note">' + ({ night: 'They come while it is night on this street.', some: 'They come on about one day in three of your calendar. Without a calendar they come at night.', away: 'Players don’t see them on the street until you change this.' }[m.when] || 'They are always here.') + '</p>') +
+          section('Who sees them', '<p class="ss-note">Only players who can open this shop’s page. Share the page with the players who know the dealer, and nobody else is told.</p>');
+      }
       function drawCard() {
-        var d = st.dressing;
-        card.querySelector('.ss-ctl').innerHTML = controls(d);
+        var d = st.dressing, man = !!d.f.dealer;
+        card.querySelector('.ss-ctl').innerHTML = man ? dealerControls(d) : controls(d);
+        card.querySelector('.ss-startbox').hidden = man; card.querySelector('.ss-stick .ss-row2').hidden = man;
+        [].forEach.call(card.querySelectorAll('[data-kind]'), function (b) { b.setAttribute('aria-pressed', String(!!b.getAttribute('data-kind') === man)); });
         card.querySelector('[data-act="peek"]').checked = !!d.peekShut;
         card.querySelectorAll('[data-start]').forEach(function (b) {
           if (b.classList.contains('ss-start')) b.setAttribute('aria-pressed', String(d.start === b.getAttribute('data-start')));
@@ -432,6 +487,8 @@
         var d = st.dressing, prev = JSON.parse(JSON.stringify(d.f));
         prev.name = d.shop.name;
         var box = card.querySelector('.ss-prev .front');
+        if (d.f.dealer) { d.hits = null; box.innerHTML = '<img class="ss-man" alt="" src="/static/img/shop/front/d_' + d.f.dealer.figure + '.webp">'; return; }
+        if (box.querySelector('.ss-man')) box.innerHTML = '';
         if (d.f.building) {
           if (!box.querySelector('.ss-pic')) box.innerHTML = '<canvas class="ss-pic" role="img"></canvas>';
           var c = box.querySelector('.ss-pic'), z = P.size(d.f.building), k = Math.min(260 / z.h, (card.clientWidth - 40) / z.w), q = Math.min(2, window.devicePixelRatio || 1), nw = Math.round(z.w * k * q), nh = Math.round(z.h * k * q);
@@ -449,10 +506,15 @@
         if (el) el.focus({ preventScroll: true });
       }
 
+      function draftOf(shop) {
+        var f = shop.front || {}, plain = JSON.parse(JSON.stringify(f)); delete plain.dealer;
+        var out = painted(plain) ? ready(plain, shop.name) : S.clean(plain);
+        if (f.dealer) out.dealer = JSON.parse(JSON.stringify(f.dealer)); return out;
+      }
       function openDress(id, from) {
         var shop = shopById(id);
         if (!shop) return;
-        st.dressing = { shop: shop, f: painted(shop.front) ? ready(shop.front, shop.name) : S.clean(shop.front || {}), cell: 'g0', from: from, peekShut: false, msg: '', start: '' };
+        st.dressing = { shop: shop, f: draftOf(shop), cell: 'g0', from: from, peekShut: false, msg: '', start: '' };
         card.hidden = false;
         shell();
         drawCard();
@@ -567,6 +629,12 @@
         if (act === 'close') { closeDress(); return; }
         if (act === 'save') { save(); return; }
         if (act === 'peek') { d.peekShut = b.checked; redrawPreview(); return; }
+        if (b.hasAttribute('data-kind')) {
+          if (b.getAttribute('data-kind')) d.f.dealer = d.man || d.f.dealer || { figure: 'pedlar', when: 'night' }; else { d.man = d.f.dealer || d.man; delete d.f.dealer; }
+          keepFocus('[data-kind="' + b.getAttribute('data-kind') + '"]'); return;
+        }
+        if (b.hasAttribute('data-man')) { d.f.dealer.figure = b.getAttribute('data-man'); keepFocus('[data-man="' + d.f.dealer.figure + '"]'); return; }
+        if (b.hasAttribute('data-when')) { d.f.dealer.when = b.getAttribute('data-when'); keepFocus('[data-when="' + d.f.dealer.when + '"]'); return; }
         if (act === 'sign') { if (b.checked) delete d.f.building.noSign; else d.f.building.noSign = true; keepFocus('[data-act="sign"]'); return; }
         if (b.hasAttribute('data-place')) { d.look.place = b.getAttribute('data-place'); drawLook(); return; }
         if (b.hasAttribute('data-sq')) { squareAt(d.f.building, d.cell, b.getAttribute('data-sq')); d.start = ''; keepFocus('[data-sq="' + b.getAttribute('data-sq') + '"]'); return; }
@@ -613,6 +681,7 @@
       card.addEventListener('change', function (e) {
         var l = st.dressing && st.dressing.look && e.target.getAttribute('data-look');
         if (l) { st.dressing.look[l] = l === 'follow' ? e.target.checked : e.target.value; drawLook(); var lf = card.querySelector('[data-look="' + l + '"]'); if (lf) lf.focus({ preventScroll: true }); return; }
+        if (st.dressing && st.dressing.f && e.target.hasAttribute('data-by')) { if (e.target.value) st.dressing.f.dealer.by = e.target.value; else delete st.dressing.f.dealer.by; return; }
         var c = st.dressing && e.target.getAttribute('data-c');
         if (c) keepFocus('[data-c="' + c + '"]');
         else if (st.dressing && e.target.getAttribute('data-t') === 'icon') redrawPreview();
@@ -682,5 +751,5 @@
   });
 
   // Exposed for the unit tests.
-  window.ChronicleShopStreet = { groupByTown: groupByTown };
+  window.ChronicleShopStreet = { groupByTown: groupByTown, dealers: DEALERS, when: WHEN, dealerHere: dealerHere };
 })();
