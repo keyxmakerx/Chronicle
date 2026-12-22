@@ -72,8 +72,8 @@
 /* A dealer stands in the dark of an alley between the houses. */
 .ss-dealer { align-items: center; padding: 0 14px; }
 .ss-dealer::before {
-  content: ""; position: absolute; left: -14px; right: -14px; top: -130px; bottom: 30px; pointer-events: none;
-  background: linear-gradient(0deg, rgb(5 6 13 / .86) 55%, rgb(5 6 13 / 0)); -webkit-mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  content: ""; position: absolute; left: -46px; right: -46px; top: -40px; bottom: 64px; pointer-events: none;
+  background: radial-gradient(50% 100% at 50% 100%, rgb(5 6 13 / .82), rgb(5 6 13 / .5) 45%, rgb(5 6 13 / 0));
 }
 .ss[data-hour="day"] .ss-dealer::before, .ss.one .ss-dealer::before { opacity: .45; }
 .ss-dealer.away::before { display: none; }
@@ -96,7 +96,7 @@
 @media (hover: hover) { .ss-front:hover { transform: translateY(-3px); } .ss-front:hover .lampglow { opacity: 1; } }
 .ss-front.going { transform: scale(1.06); filter: brightness(1.12); }
 .ss-front.held { transform: scale(.97); }
-.ss-plate {
+.ss-plate { position: relative; z-index: 1;
   background: var(--color-bg-secondary, #fff); border-radius: 8px; padding: 6px 10px 7px; min-height: 52px;
   display: flex; flex-direction: column; justify-content: center; gap: 3px; box-shadow: var(--elev-resting); position: relative; z-index: 3;
 }

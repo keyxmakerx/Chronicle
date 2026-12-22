@@ -264,8 +264,9 @@
     '.srl-walk{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;cursor:grab;outline-offset:-3px}.srl-walk::-webkit-scrollbar{display:none}.srl-walk.drag{cursor:grabbing}',
     '.srl-walk:focus-visible{outline:2px solid #ffd28a}',
     '.srl-room{position:relative;display:flex;height:100%;width:max-content;min-width:100%;background:#0a0705}',
-    '.srl-bay{position:relative;height:100%;flex:none;background:#120c08;overflow:hidden}.srl-bay>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}',
+    '.srl-bay{position:relative;height:100%;flex:none;background:#120c08}.srl-bay>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}',
     '.srl-pic{opacity:0;transition:opacity var(--dur-standard,200ms) ease-out}.srl-bay.on .srl-pic{opacity:1}',
+    '.srl-seam{position:absolute;top:0;height:100%;z-index:1;pointer-events:none}',
     '.srl-post{position:absolute;top:0;height:100%;z-index:2;pointer-events:none}',
     '.srl-spots{position:absolute;inset:0;z-index:3}',
     '.srl-glow{position:absolute;border-radius:50%;pointer-events:none;mix-blend-mode:screen;transform:translate(-50%,-50%)}',
@@ -361,7 +362,7 @@
           run: function (done) {
             drawPicture(el._spec, M.icons, M.image, Math.round(el._w * k * dpr), Math.round(H * k * dpr), el._open, function (r) {
               if (!dead && el._key === key) {
-                if (r) { r.cv.className = 'srl-pic'; el.replaceChild(r.cv, el.querySelector('.srl-pic')); el._v = r.v; el._box = r.box; spots(el); if (live) live.dress(el, k); }
+                if (r) { r.cv.className = 'srl-pic'; el.replaceChild(r.cv, el.querySelector('.srl-pic')); el._v = r.v; el._box = r.box; el._edge = edgesOf(r.cv); seams(); spots(el); if (live) live.dress(el, k); }
                 requestAnimationFrame(function () { el.classList.add('on'); });
                 ready();
               }
@@ -377,12 +378,41 @@
       var v = view(), wait = order.some(function (el) { return !el._v && el._at * k < v.at + v.w - 4 && (el._at + el._w) * k > v.at + 4; });
       if (!wait) { clearTimeout(veil); stage.classList.remove('src-baking', 'src-veil'); }
     }
+    /* Bays are lit each for itself, so where two meet one can be brighter.
+       The brighter side is shaded down to the other at the join and let go a
+       little way in, height by height. */
+    function seams() {
+      [].forEach.call(room.querySelectorAll('.srl-seam'), function (p) { p.remove(); });
+      order.forEach(function (el, i) {
+        var was = order[i - 1]; if (!was || !was._edge || !el._edge) return;
+        [[was, was._edge[1], el._edge[0], 0], [el, el._edge[0], was._edge[1], 1]].forEach(function (q) {
+          var a = q[1], b = q[2], w = Math.round(Math.min(240, q[0]._w * .5) * k), n = a.length, c = document.createElement('canvas'), x = c.getContext('2d'), d, X, Y, u, some = false;
+          c.width = 32; c.height = n; d = x.createImageData(32, n);
+          for (Y = 0; Y < n; Y++) { u = Math.max(0, Math.min(.8, 1 - (b[Y] + 3) / (a[Y] + 3))); if (u > .04) some = true; for (X = 0; X < 32; X++) { var s = (q[3] ? 31 - X : X) / 31; d.data[(Y * 32 + X) * 4 + 3] = 255 * u * s * s * (3 - 2 * s); } }
+          if (!some) return;
+          x.putImageData(d, 0, 0); c.className = 'srl-seam'; c.style.cssText = 'left:' + (q[3] ? el.offsetLeft : el.offsetLeft - w) + 'px;width:' + w + 'px'; room.appendChild(c);
+        });
+      });
+    }
+    // How bright a drawn bay is down its left and right edges, in 28 smoothed steps.
+    function edgesOf(cv) {
+      var N = 28, w = Math.max(2, Math.round(cv.width * .03)), c = document.createElement('canvas'), x, d, i;
+      c.width = 4; c.height = N * 4; x = c.getContext('2d', { willReadFrequently: true });
+      try {
+        return [0, cv.width - w].map(function (at) {
+          var o = []; x.fillStyle = '#000'; x.fillRect(0, 0, 4, N * 4); x.imageSmoothingQuality = 'high'; x.drawImage(cv, at, 0, w, cv.height, 0, 0, 4, N * 4); d = x.getImageData(0, 0, 4, N * 4).data;
+          for (i = 0; i < N; i++) { for (var j = 0, s = 0; j < 64; j += 4) s += d[i * 64 + j] * .3 + d[i * 64 + j + 1] * .59 + d[i * 64 + j + 2] * .11; o.push(s / 16); }
+          return o.map(function (v, i) { return (v * 2 + (i ? o[i - 1] : v) + (i < N - 1 ? o[i + 1] : v)) / 4; });
+        });
+      } catch (e) { return null; }
+    }
     function posts() {
       var wood = T.theme.wood, soft = SOFT.test(T.skeleton.shape), key = wood + soft + Math.round(k * 60), w = Math.round(60 * k);
       function stand() {
         [].forEach.call(room.querySelectorAll('.srl-post'), function (p) { p.remove(); }); if (!postCv) return;
         order.forEach(function (el, i) { if (!i) return; var c = document.createElement('canvas'); c.className = 'srl-post'; c.width = postCv.width; c.height = postCv.height; c.getContext('2d').drawImage(postCv, 0, 0); c.style.cssText = 'left:' + (el.offsetLeft - w / 2) + 'px;width:' + w + 'px'; room.appendChild(c); });
       }
+      seams();
       if (key === postKey) { stand(); return; }
       postKey = key; readPicture(C.postArt, function (pic) { raster(C.drawPost(wood, soft, !!pic).replace(C.postArt, pic), [0, 0, 60, H], Math.max(1, w * 2), Math.round(H * k * 2), function (cv) { if (!dead && postKey === key) { postCv = cv; stand(); } }); });
     }

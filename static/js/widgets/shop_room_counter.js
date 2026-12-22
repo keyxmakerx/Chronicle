@@ -934,6 +934,9 @@
   }
   // One painted piece in its place; wood is tinted and lit, 'tint' only tinted for a group that is lit already.
   function artPiece(n, x, y, w, h, f) { return '<image href="' + art('p_' + n) + '" x="' + f1(x) + '" y="' + f1(y) + '" width="' + f1(w) + '" height="' + f1(h) + '" preserveAspectRatio="none" filter="url(#px-' + (f || 'wood') + ')"/>'; }
+  /* The whole counter with both its ends, inside the keeper's bay; a goods
+     counter along a wide wall runs the length of it. */
+  function paintedCounter(n, f) { var wide = arts.w > 800, x = arts.x0 + (wide ? 20 : 6), w = arts.w - (wide ? 40 : 12); return '<ellipse cx="' + (x + w / 2) + '" cy="694" rx="' + w * .5 + '" ry="16" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece(n, x, 444, w, 250, f); }
   // The keeper's own stock in an empty place, dim so it is not taken for a good on sale.
   function artFill(p, k) { return '<g transform="translate(' + f1(p[0]) + ',' + p[1] + ') scale(' + f1(p[2]) + ')" filter="url(#px-dim)"><image href="' + art('g_' + ['jar', 'books', 'jug', 'sack', 'cloth', 'book'][Math.floor(k * 5.99)]) + '" x="-35" y="-74" width="70" height="75"/></g>'; }
   // A painted light with the glow of its flame at fx, fy.
@@ -1155,7 +1158,7 @@
   }
   var COUNTERS = {
     straight: function (t) {
-      if (arts) return '<ellipse cx="690" cy="694" rx="330" ry="16" fill="#000" opacity=".6" filter="url(#src-blur8)"/>' + artPiece('counter', 340, 444, 700, 262);
+      if (arts) return paintedCounter('counter', 'wood');
       var s = cmTop(t, 'M-300,452 H1500 V512 H-300 Z'), x;
       s += '<clipPath id="cm-topclip"><rect x="-300" y="452" width="1800" height="60"/></clipPath><path d="M-300,506 H1500 V516 H-300 Z" fill="#000" filter="url(#cm-beam)"/><rect x="-300" y="506" width="1800" height="2.4" fill="' + t.lc + '" opacity=".45"/><rect x="-300" y="516" width="1800" height="384" fill="#000" filter="url(#cm-front)"/>';
       for (x = -368; x < 1500; x += 196) s += '<rect x="' + x + '" y="540" width="168" height="140" rx="3" fill="#000" opacity=".28"/><rect x="' + (x + 10) + '" y="550" width="148" height="120" rx="2" fill="#000" filter="url(#cm-front)"/>' +
@@ -1165,6 +1168,7 @@
     /* A bow-fronted counter: the front edge swells toward you and the apron
        is a row of arched panels that follow it. */
     curved: function (t) {
+      if (arts) return paintedCounter('ccurved', 'wood');
       function yc(x) { var u = (x + 300) / 1800; return 500 + 80 * u * (1 - u); }
       var top = 'M-300,452 H1500 V500 Q600,540 -300,500 Z', s = cmTop(t, top), x, y;
       s += '<clipPath id="cm-topclip"><path d="' + top + '"/></clipPath><path d="M-300,497 Q600,537 1500,497" fill="none" stroke="' + t.lc + '" stroke-opacity=".5" stroke-width="2.4"/>';
@@ -1175,6 +1179,7 @@
     /* A market stall's table: a lacquered top with an inlaid line and brass
        studs, and a hanging skirt with a scalloped valence over a lattice. */
     'stall-table': function (t) {
+      if (arts) return paintedCounter('cstall', 'tint');
       var s = cmTop(t, 'M-300,452 H1500 V508 H-300 Z'), x, y, i;
       s += '<clipPath id="cm-topclip"><rect x="-300" y="452" width="1800" height="56"/></clipPath><rect x="-300" y="460" width="1800" height="1" fill="#fff" opacity=".12"/>';
       for (x = -280; x < 1500; x += 120) s += '<circle cx="' + x + '" cy="500" r="3" fill="url(#cm-trimv)"/>';
@@ -2925,7 +2930,7 @@
       s += '<rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-sh)"/><rect x="' + x0 + '" width="' + dw + '" height="700" fill="url(#px-dn)"/>';
       if (k === 'keeper' && /lamp|candle/.test(th.theme.light)) s += '<circle cx="' + t.lp.x + '" cy="' + (t.lp.y + 40) + '" r="' + (arts ? Math.min(150, t.lp.x - x0, x0 + dw - t.lp.x) : 150) + '" fill="url(#src-bloom)" opacity=".8"/>';
       var ink = mix(mix(t.amb, '#000', .62), '#140c06', arts ? .65 : 0);
-      d += '<clipPath id="px-cl"><rect x="' + (k === 'keeper' ? x0 + 26 : x0) + '" y="0" width="' + (k === 'keeper' ? dw - 52 : dw) + '" height="700"/></clipPath>' +
+      d += '<clipPath id="px-cl"><rect x="' + (k === 'keeper' && b.plain ? x0 + 26 : x0) + '" y="0" width="' + (k === 'keeper' && b.plain ? dw - 52 : dw) + '" height="700"/></clipPath>' +
         '<linearGradient id="px-dn" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + ink + '" stop-opacity=".62"/><stop offset=".24" stop-color="' + ink + '" stop-opacity=".08"/><stop offset=".62" stop-color="' + ink + '" stop-opacity="0"/><stop offset="1" stop-color="' + ink + '" stop-opacity=".72"/></linearGradient>' +
         '<filter id="px-soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter><filter id="px-tight" x="-10%" y="-100%" width="120%" height="300%"><feGaussianBlur stdDeviation="2.2"/></filter>' +
         volumeF('px-vol', [x0 - 10, 0, dw + 20, 700], 3.2, t.lp.x - x0 < dw / 2 ? -1 : 1, t.lc) + '<clipPath id="px-cab"><rect x="344" y="78" width="202" height="368"/></clipPath>' + lin('px-join', 1, [[0, '#080402', .75], [.3, '#080402', .3], [1, '#080402', 0]]) +

@@ -143,9 +143,9 @@
     function own(id) { return Object.assign({ paint: b.paint || '', wall: b.wall || '' }, (b.own || {})[id]); }
     function part(k, id, g) { var q = own(id); return piece(k, q.paint, q.wall, g); }
     function wall(im, X, Y, w, h) {
-      var tw = 60, th = tw * im.height / im.width, a, c; x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
-      // Every other tile is turned over, so the stones never show a seam.
-      for (a = 0; a * tw < w; a++) for (c = 0; c * th < h; c++) { x.save(); x.translate(X + a * tw + (a % 2 ? tw : 0), Y + c * th + (c % 2 ? th : 0)); x.scale(a % 2 ? -1 : 1, c % 2 ? -1 : 1); x.drawImage(im, 0, 0, tw + .5, th + .5); x.restore(); }
+      var tw = 208, th = 160, a = Math.floor((X - X0) / tw), c, y0 = Math.floor((Y - G) / th); x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
+      // Laid from one corner of the building, so the courses run on from square to square.
+      for (; X0 + a * tw < X + w; a++) for (c = y0; G + c * th < Y + h; c++) x.drawImage(im, X0 + a * tw, G + c * th, tw + .5, th + .5);
       x.restore();
     }
     function put(k, id, X, Y, w, h, g) {
@@ -169,7 +169,8 @@
     else if ((r = pic(b.roof))) {
       var h = b.roof === 'r_battle' ? 66 : 92, tw = 330, a = b.roof === 'r_slate' ? 34 : 8; r = piece(b.roof, '', '', 'dark');
       x.save(); x.beginPath(); x.moveTo(X0 - 14, eave + 4); x.lineTo(X0 - 14 + a, eave - h); x.lineTo(X0 + bw + 14 - a, eave - h); x.lineTo(X0 + bw + 14, eave + 4); x.clip();
-      for (i = 0; i * tw < bw + 28; i++) { x.save(); x.translate(X0 - 14 + i * tw + (i % 2 ? tw : 0), eave - h); x.scale(i % 2 ? -1 : 1, 1); x.drawImage(r, 0, 0, tw + .5, h + 6); x.restore(); }
+      if (b.roof === 'r_slate') for (i = 0; i * 304 < bw + 28; i++) x.drawImage(r, X0 - 14 + i * 304, eave - h, 304.5, 133);
+      else for (i = 0; i * tw < bw + 28; i++) { x.save(); x.translate(X0 - 14 + i * tw + (i % 2 ? tw : 0), eave - h); x.scale(i % 2 ? -1 : 1, 1); x.drawImage(r, 0, 0, tw + .5, h + 6); x.restore(); }
       x.restore();
     }
     b.top.forEach(function (k, j) {

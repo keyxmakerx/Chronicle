@@ -35,6 +35,8 @@
   }
   function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
   function rgb(h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); }
+  // A colour faded out to itself; fading to clear black would leave a dark ring.
+  function clear(h) { return 'rgba(' + rgb(h).join() + ',0)'; }
   function mix(a, b, k) { var x = rgb(a), y = rgb(b); return '#' + x.map(function (v, i) { return ('0' + Math.round(v + (y[i] - v) * k).toString(16)).slice(-2); }).join(''); }
   /* A white-on-black sheet of cloud as a coloured, see-through one, its top
      and bottom faded so it never ends in a straight line across the sky. */
@@ -81,8 +83,8 @@
       x.globalCompositeOperation = 'source-over';
     }
     if (H !== 'day' && dim < .3 && LANDS[P]) {
-      var n = H === 'night', my = n ? 70 : 190, r = n ? 17 : 24, h = x.createRadialGradient(440, my, 2, 440, my, r * 6);
-      h.addColorStop(0, n ? 'rgba(214,224,255,.5)' : 'rgba(255,190,120,.7)'); h.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = h; x.fillRect(0, 0, VW, VH);
+      var n = H === 'night', my = n ? 158 : 180, r = n ? 13 : 17, h = x.createRadialGradient(440, my, 2, 440, my, r * 6);
+      h.addColorStop(0, n ? 'rgba(214,224,255,.5)' : 'rgba(255,190,120,.7)'); h.addColorStop(1, n ? 'rgba(214,224,255,0)' : 'rgba(255,190,120,0)'); x.fillStyle = h; x.fillRect(0, 0, VW, VH);
       x.fillStyle = n ? '#e8ecf6' : '#ffdca8'; x.beginPath(); x.arc(440, my, r, 0, TAU); x.fill();
     }
     if (!land && P !== 'burning') return;
@@ -98,8 +100,8 @@
     y.fillStyle = P === 'shadow' ? '#1c1e26' : P === 'burning' ? '#5a2a1c' : mix(LIGHT[H], W === 'dust' ? '#b07a40' : grey, dim * .7); y.fillRect(0, 0, VW, VH);
     y.globalCompositeOperation = 'destination-in'; y.drawImage(m, 0, 0); y.globalCompositeOperation = 'source-atop';
     if (W === 'snow' && land) { y.globalAlpha = .55; y.fillStyle = mix('#e8eef6', '#26304a', H === 'night' ? .55 : H === 'dusk' ? .3 : 0); y.fillRect(0, 0, VW, VH); }
-    var hz = y.createLinearGradient(0, VH - 150, 0, VH - 40); hz.addColorStop(0, sky[2]); hz.addColorStop(1, 'rgba(0,0,0,0)'); y.globalAlpha = .5; y.fillStyle = hz; y.fillRect(0, 0, VW, VH); y.globalAlpha = 1;
-    if (P === 'city' && H !== 'day') for (i = 0; i < 60; i++) { y.fillStyle = 'rgba(255,190,96,' + (.4 + Math.random() * .5) + ')'; y.fillRect(Math.random() * VW, VH - 96 + Math.random() * 40, 1.8, 2.4); }
+    var hz = y.createLinearGradient(0, VH - 150, 0, VH - 40); hz.addColorStop(0, sky[2]); hz.addColorStop(1, clear(sky[2])); y.globalAlpha = .5; y.fillStyle = hz; y.fillRect(0, 0, VW, VH); y.globalAlpha = 1;
+    if (P === 'city' && H !== 'day') for (i = 0; i < 60; i++) { y.fillStyle = 'rgba(255,190,96,' + (.4 + Math.random() * .5) + ')'; y.fillRect(Math.random() * VW, VH - 124 + Math.random() * 30, 1.8, 2.4); }
   };
   World.prototype.seed = function () {
     var n = { rain: 130, storm: 190, snow: 110, leaves: 16, petals: 22, ash: 60, dust: 50, magic: 34 }[this.weather] || 0, i;
@@ -119,6 +121,7 @@
     x.save(); x.globalAlpha = a; x.translate(X, Y); x.rotate(rot); x.scale(1, .35 + .65 * Math.abs(Math.cos(rot * 1.7))); x.drawImage(f, (k % 8) * q, Math.floor(k / 8) * q, q, q, -s / 2, -s / 2, s, s); x.restore();
   };
   World.prototype.draw = function (dt) {
+    if (!this.key) return;
     if (!this.built) this.build(); if (!this.back || !this.built) return false;
     var me = this, x = this.x, W = this.weather, H = this.hour, P = this.place, t = this.t += dt, nt = H === 'night', i, a, g, dark;
     var cl = nt ? '#5a6684' : H === 'dusk' ? '#c8a09a' : '#f0f2f2', dk = nt ? '#2a3146' : H === 'dusk' ? '#6a5a68' : '#8a929a';

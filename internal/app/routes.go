@@ -5363,6 +5363,7 @@ func (a *App) RegisterRoutes() {
 		&shopSellsAdapter{svc: relService},
 		&shelfDayAdapter{cal: calendarService},
 	)
+	armory.SetShopRoomListings(shopRoomService, &shopSellsAdapter{svc: relService})
 	// A price won at the counter is charged on the day it was won; the table
 	// exists only while the armory's own migration did.
 	var shopBuyOpts []armory.ShopBuyOption

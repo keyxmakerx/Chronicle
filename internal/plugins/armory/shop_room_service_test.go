@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -219,5 +220,45 @@ func TestShopRoomService_SaveRoom_Picture(t *testing.T) {
 				t.Fatalf("want %d, got %v", tc.wantErr, err)
 			}
 		})
+	}
+}
+
+func TestShopRoomService_GetRoomHidesHiddenGoods(t *testing.T) {
+	raw := `{"pieces":[],"decor":[],"items":{"1":{},"2":{},"3":{}},"bays":{"version":1,"list":[{"id":1,"kind":"rack","goods":["1","2","3","9"]}]}}`
+	shops := fakeShops{shops: map[string]string{"shop-1": "camp-1"}}
+	vis := &fakeRoomVis{viewable: map[string]bool{"shop-1": true, "open": true}}
+	read := func(role int, wired bool) string {
+		svc := NewShopRoomService(&fakeShopRoomRepo{layout: json.RawMessage(raw)}, shops, vis)
+		if wired {
+			SetShopRoomListings(svc, &fakeListings{rows: []ShopListing{
+				{RelationID: 1, TargetEntityID: "open"},
+				{RelationID: 2, TargetEntityID: "open", DmOnly: true},
+				{RelationID: 3, TargetEntityID: "secret"},
+			}})
+		}
+		got, err := svc.GetRoom(context.Background(), "camp-1", "shop-1", role, "u1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got)
+	}
+	goods := func(s string) (string, int) {
+		var l ShopRoomLayout
+		if err := json.Unmarshal([]byte(s), &l); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(l.Bays.List[0].Goods, ","), len(l.Items)
+	}
+	if g, n := goods(read(permissions.RolePlayer, true)); g != "1" || n != 1 {
+		t.Errorf("a player is told of goods %q and %d looks, want only good 1", g, n)
+	}
+	if g, n := goods(read(permissions.RoleScribe, true)); g != "1" || n != 1 {
+		t.Errorf("a Scribe is told of goods %q and %d looks, want only good 1", g, n)
+	}
+	if g, n := goods(read(permissions.RolePlayer, false)); g != "" || n != 0 {
+		t.Errorf("without listings a player is told of %q and %d looks", g, n)
+	}
+	if got := read(permissions.RoleOwner, true); got != raw {
+		t.Errorf("the Owner's layout changed: %s", got)
 	}
 }
