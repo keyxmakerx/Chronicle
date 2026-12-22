@@ -761,7 +761,7 @@ func (r *userRepository) FindByEmailVerifyToken(ctx context.Context, tokenHash s
 	var expiresAt time.Time
 	err := r.db.QueryRowContext(ctx, query, tokenHash).Scan(&userID, &pendingEmail, &expiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", time.Time{}, apperror.NewNotFound("invalid or expired verification link")
+		return "", "", time.Time{}, apperror.NewNotFound("this link doesn't work any more")
 	}
 	if err != nil {
 		return "", "", time.Time{}, fmt.Errorf("finding email verify token: %w", err)

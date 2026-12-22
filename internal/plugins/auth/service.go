@@ -988,7 +988,7 @@ func (s *authService) ValidateResetToken(ctx context.Context, token string) (str
 
 	_, email, expiresAt, usedAt, err := s.repo.FindResetToken(ctx, tokenHash)
 	if err != nil {
-		return "", apperror.NewBadRequest("invalid or expired reset link")
+		return "", apperror.NewBadRequest("this reset link doesn't work any more")
 	}
 	if usedAt != nil {
 		return "", apperror.NewBadRequest("this reset link has already been used")
@@ -1007,7 +1007,7 @@ func (s *authService) ResetPassword(ctx context.Context, token, newPassword stri
 
 	userID, sentTo, expiresAt, usedAt, err := s.repo.FindResetToken(ctx, tokenHash)
 	if err != nil {
-		return apperror.NewBadRequest("invalid or expired reset link")
+		return apperror.NewBadRequest("this reset link doesn't work any more")
 	}
 	if usedAt != nil {
 		return apperror.NewBadRequest("this reset link has already been used")
@@ -1478,10 +1478,10 @@ func (s *authService) ConfirmEmailChange(ctx context.Context, token string) erro
 
 	userID, pendingEmail, expiresAt, err := s.repo.FindByEmailVerifyToken(ctx, tokenHash)
 	if err != nil {
-		return apperror.NewBadRequest("invalid or expired verification link")
+		return apperror.NewBadRequest("this link doesn't work any more")
 	}
 	if time.Now().UTC().After(expiresAt) {
-		return apperror.NewBadRequest("this verification link has expired")
+		return apperror.NewBadRequest("this link has expired")
 	}
 
 	// Final uniqueness check (another user could have taken the email in the meantime).

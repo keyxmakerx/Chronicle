@@ -35,7 +35,9 @@ func TestAuthPagesCarryTheSiteBrand(t *testing.T) {
 		{"forgot password", ForgotPasswordPage("tok", "", "", true), false},
 		{"forgot password, sent", ForgotPasswordSentPage("tok", "pat@example.test"), false},
 		{"reset password", ResetPasswordPage("tok", "t", "", ""), false},
-		{"reset password, old link", ResetPasswordPage("tok", "", "", "invalid or expired reset link"), false},
+		{"reset password, old link", ResetPasswordPage("tok", "", "", "this reset link doesn't work any more"), false},
+		{"email changed", EmailVerifyResultPage(true, ""), false},
+		{"email not changed", EmailVerifyResultPage(false, "this link has expired"), false},
 	}
 	saved := sitelook.Settings{Configured: true, Name: "Dragon Hold", Look: "ember", Background: sitelook.BackgroundLook}
 	for _, p := range pages {
