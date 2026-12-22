@@ -13,11 +13,11 @@ rejected, break in production, or come back as a defect report?**
 
 1. **Read the actual diff**, not its description. `git diff origin/main...HEAD`.
 2. **Run the repo's own checks** and paste real output: `make verify` (templ,
-   build, vet, the guards, `go test ./... -short`) and `make test-js`.
+   build, vet, the guards, `go test ./... -short`, `make test-js`).
    A claim of "tests pass" without output is not a claim.
 3. **Hunt the known-expensive classes in this codebase specifically:**
-   - A partial-update body that sends a field it did not mean to change
-     (this has twice published private data).
+   - A partial-update body that sends a field it did not mean to change. It can
+     publish private data.
    - A `templ script` or delegated listener inside an HTMX fragment.
    - A migration that is edited rather than appended, non-idempotent, or drops
      an FK parent a sibling plugin still references.
