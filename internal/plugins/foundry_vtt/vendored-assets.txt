@@ -11,7 +11,7 @@
 94be6418d73b  static/js/cutscene_engine.js  cutscenes
 58b87bf38ac1  static/js/widgets/gl_shared.js  sky
 23181d5a9444  static/js/widgets/shop_room.js  shop
-0cbcac2e8da0  static/js/widgets/shop_room_counter.js  shop
+308f3aae58de  static/js/widgets/shop_room_counter.js  shop
 c20c1dbc2311  static/js/widgets/shop_room_icons.js  shop
 948ecfe7e3ca  static/js/widgets/shop_room_keeper.js  shop
 58550cb3b961  static/js/widgets/shop_room_paper.js  shop
@@ -19,6 +19,14 @@ c20c1dbc2311  static/js/widgets/shop_room_icons.js  shop
 487d24675a5f  static/js/widgets/shop_room_parts_buildings.js  shop
 56c06195d21a  static/js/widgets/shop_room_parts_strange.js  shop
 118bc019657c  static/js/widgets/shop_room_parts_trades.js  shop
+41f48ad5a3c0  static/js/widgets/shop_room_long.js  shop
+a8fc4f0a6ccf  static/js/widgets/shop_room_live.js  shop
+124e1f688009  static/js/widgets/shop_facades.js  shop
+ce87b57bc366  static/js/widgets/shop_storefront_architecture.js  shop
+35a2681781b1  static/js/widgets/shop_storefront.js  shop
+ad077880dab2  static/js/widgets/shop_front_painted.js  shop
+9eed0d570a2f  static/js/widgets/shop_street.js  shop
+26e0305cc39d  static/css/shop_street.css  shop
 070b648dc9c1  static/js/widgets/sky_2d.js  sky
 f1ede54803cc  static/js/widgets/sky_events.js  sky
 1d034e4fcca4  static/js/widgets/sky_gl.js  sky

@@ -43,7 +43,7 @@
 .ss-fall { z-index: 2; }
 .ss-road {
   position: absolute; left: 0; right: 0; bottom: 0; height: 104px;
-  background: url(/static/img/shop/front/road.webp) 0 0 / auto 100% repeat-x #26221f;
+  background: 0 0 / auto 100% repeat-x #26221f; /* the picture is set by shop_street.js */
 }
 .ss-road::after { content: ""; position: absolute; inset: 0; background: rgb(16 26 60 / 0); transition: background .4s; }
 .ss[data-hour="night"] .ss-road::after { background: rgb(10 16 40 / .5); }
