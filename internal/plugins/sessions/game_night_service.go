@@ -339,17 +339,7 @@ func nextUpcomingOccurrenceDate(session *Session, today string) string {
 // and an answer given then means the next one.
 func (s *sessionService) nextNightToAnswer(session *Session) string {
 	date := nextUpcomingOccurrenceDate(session, s.today())
-	hhmm := strPtrVal(session.ScheduledTime)
-	at, ok := nightInstant(date, hhmm, strPtrVal(session.ScheduledTZ))
-	if !ok {
-		return date
-	}
-	// An untimed night's instant is already the end of its day.
-	over := 12 * time.Hour
-	if hhmm == "" {
-		over = untimedNight - 24*time.Hour
-	}
-	if s.now().Before(at.Add(over)) {
+	if !nightEnded(session, date, s.now()) {
 		return date
 	}
 	day, err := time.Parse("2006-01-02", date)
@@ -357,6 +347,58 @@ func (s *sessionService) nextNightToAnswer(session *Session) string {
 		return date
 	}
 	return nextUpcomingOccurrenceDate(session, day.AddDate(0, 0, 1).Format("2006-01-02"))
+}
+
+// nightEnded reports whether a series' night on date is over: 12 hours after
+// it starts, or 30 hours after its day does when it has no time.
+func nightEnded(session *Session, date string, now time.Time) bool {
+	hhmm := strPtrVal(session.ScheduledTime)
+	at, ok := nightInstant(date, hhmm, strPtrVal(session.ScheduledTZ))
+	if !ok {
+		return false
+	}
+	// An untimed night's instant is already the end of its day.
+	over := 12 * time.Hour
+	if hhmm == "" {
+		over = untimedNight - 24*time.Hour
+	}
+	return !now.Before(at.Add(over))
+}
+
+// mailedNight is the night of a series a mailed link answers: the one its
+// email named, whenever it is pressed. ok is false when the series no longer
+// has that night, because an old email must not answer another one. A link
+// made before nights were kept answers the one that was next when it was
+// mailed. "" is a one-off night, or a series with no dates.
+func mailedNight(session *Session, token *RSVPToken) (night string, ok bool) {
+	if !session.IsRecurring {
+		return "", true
+	}
+	if token.Night == "" {
+		return nextUpcomingOccurrenceDate(session, nightsToday(token.CreatedAt)), true
+	}
+	return token.Night, len(occurrenceDates(*session, token.Night, token.Night)) > 0
+}
+
+// NightToAsk is the game night an invite email should name: for a series, a
+// copy dated its next night to answer, since the row holds only its first and
+// that can be over or moved off it. The row is read again for the nights
+// moved off it, which a session just made or already re-dated doesn't carry.
+func (s *sessionService) NightToAsk(ctx context.Context, session *Session) *Session {
+	if !session.IsRecurring {
+		return session
+	}
+	row, err := s.repo.FindByID(ctx, session.ID)
+	if err != nil || row == nil {
+		return session
+	}
+	date := s.nextNightToAnswer(row)
+	if date == "" {
+		return session
+	}
+	night := *session
+	night.ScheduledDate = &date
+	return &night
 }
 
 // nightAnswered is the night of a series an answer is for: the one named,

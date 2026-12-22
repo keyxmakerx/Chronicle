@@ -184,7 +184,9 @@ type SessionService interface {
 	// RSVP tokens for email-based responses. Redeem is split into a read-only
 	// validate (GET confirm page) + a state-changing apply (POST) so a mail
 	// prefetcher's GET never records an RSVP.
-	CreateRSVPTokens(ctx context.Context, sessionID, userID string) (RSVPTokens, error)
+	CreateRSVPTokens(ctx context.Context, sessionID, userID, night string) (RSVPTokens, error)
+	// NightToAsk is the game night an invite email should name.
+	NightToAsk(ctx context.Context, session *Session) *Session
 	ValidateRSVPToken(ctx context.Context, tokenStr string) (*RSVPToken, error)
 	ApplyRSVPToken(ctx context.Context, tokenStr string) (*RSVPToken, error)
 
@@ -971,8 +973,9 @@ type RSVPTokens struct {
 
 // CreateRSVPTokens generates going, maybe, can't-make-it and
 // suggest-another-time tokens for a game night invite, so the email can offer
-// every answer as one press. Tokens are single-use and expire in 7 days.
-func (s *sessionService) CreateRSVPTokens(ctx context.Context, sessionID, userID string) (RSVPTokens, error) {
+// every answer as one press. night is the date the email names when the night
+// is one of a series, "" for a one-off. Tokens are single-use and expire in 7 days.
+func (s *sessionService) CreateRSVPTokens(ctx context.Context, sessionID, userID, night string) (RSVPTokens, error) {
 	t := RSVPTokens{Accept: generateToken(), Maybe: generateToken(), Decline: generateToken(), Suggest: generateToken()}
 	now := time.Now().UTC()
 	expires := now.Add(7 * 24 * time.Hour)
@@ -991,6 +994,7 @@ func (s *sessionService) CreateRSVPTokens(ctx context.Context, sessionID, userID
 			SessionID: sessionID,
 			UserID:    userID,
 			Action:    tok.action,
+			Night:     night,
 			ExpiresAt: expires,
 			CreatedAt: now,
 		}); err != nil {
@@ -1016,8 +1020,14 @@ func (s *sessionService) ValidateRSVPToken(ctx context.Context, tokenStr string)
 		return nil, apperror.NewBadRequest("this RSVP link has expired")
 	}
 	// A link mailed before the night finished must not count anyone at it.
-	if sess, err := s.repo.FindByID(ctx, token.SessionID); err == nil && sess != nil && !takesAnswers(sess, s.today()) {
-		return nil, apperror.NewBadRequest("this game night is over, so this RSVP link no longer works")
+	if sess, err := s.repo.FindByID(ctx, token.SessionID); err == nil && sess != nil {
+		night, ok := mailedNight(sess, token)
+		if !takesAnswers(sess, s.today()) || nightEnded(sess, night, s.now()) {
+			return nil, apperror.NewBadRequest("this game night is over, so this RSVP link no longer works")
+		}
+		if !ok {
+			return nil, apperror.NewBadRequest("this game night has moved since the email, so please answer it in Chronicle")
+		}
 	}
 	return token, nil
 }
@@ -1046,9 +1056,21 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
 		return nil, err
 	}
-	if sess, err := s.repo.FindByID(ctx, token.SessionID); err == nil && sess != nil {
-		s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
+	sess, err := s.repo.FindByID(ctx, token.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the answered game night: %w", err)
 	}
+	if sess == nil {
+		return token, nil
+	}
+	// A series' answers are read per night, so the one the email asked about
+	// needs its own.
+	if date, ok := mailedNight(sess, token); ok && date != "" {
+		if err := s.repo.UpsertOccurrenceRSVP(ctx, sess.ID, token.UserID, date, token.Action, nil); err != nil {
+			return nil, err
+		}
+	}
+	s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
 	return token, nil
 }
 
