@@ -3383,4 +3383,4 @@ export {
 };
 // What the dice tray (rolls plugin, dice_tray_stage.js) builds its own scene from: it lays its
 // own flat drawn tray and throws the same dice, so it needs the die, light and teardown pieces.
-export { makeDie, coloursOf, environment, highlight, clearHighlight, disposeDie, libs, libAllowed, shadowTex, STEP };
+export { makeDie, coloursOf, environment, highlight, clearHighlight, disposeDie, settleInside, libs, libAllowed, shadowTex, STEP };

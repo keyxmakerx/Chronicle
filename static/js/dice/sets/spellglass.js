@@ -8,6 +8,8 @@ import { hexA, mix, registerSet } from '../engine.js';
 import { inkedStone } from './stones.js';
 
 var COMMON = `
+// Squares by multiplying: pow of a negative number is undefined, and some graphics cards answer with no number at all.
+float sq( float x ) { return x * x; }
 float h2( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float n2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( h2( i ), h2( i + vec2( 1, 0 ) ), f.x ), mix( h2( i + vec2( 0, 1 ) ), h2( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -61,7 +63,7 @@ vec4 crInner( vec3 p, vec3 dir, float len ) {
   float heat = clamp( 0.35 + 0.45 * ( 1.0 - yn ) + 0.5 * core - 0.25 * smoothstep( 0.5, 0.0, d / max( wid, 0.01 ) ) * ( 1.0 - core ), 0.0, 1.0 );
   float grain = b2( vec2( x * 9.0, y * 5.0 - t * 3.5 ) );
   vec3 col = fRamp( heat ) * body * ( 0.45 + 0.95 * grain );
-  col += fRamp( 0.6 ) * exp( -pow( d / 0.012, 2.0 ) ) * 0.35 * smoothstep( 0.9, 0.2, yn );
+  col += fRamp( 0.6 ) * exp( -sq( d / 0.012 ) ) * 0.35 * smoothstep( 0.9, 0.2, yn );
   col += fRamp( 1.3 ) * exp( -dot( uv - vec2( 0.0, -0.17 ), uv - vec2( 0.0, -0.17 ) ) * 700.0 ) * 0.6;
   // Embers that rise off the tip, drift, and go out.
   for ( int k = 0; k < 7; k++ ) {
@@ -152,7 +154,7 @@ var SMOKE = COMMON + `vec4 crInner( vec3 p, vec3 dir, float len ) {
 var HEART = COMMON + `vec4 crInner( vec3 p, vec3 dir, float len ) {
   float t = uCrTime, ph = fract( t * 1.05 );
   // A heartbeat, two beats and a rest, a little over once a second.
-  float beat = exp( -pow( ( ph - 0.08 ) / 0.06, 2.0 ) ) + 0.6 * exp( -pow( ( ph - 0.3 ) / 0.07, 2.0 ) );
+  float beat = exp( -sq( ( ph - 0.08 ) / 0.06 ) ) + 0.6 * exp( -sq( ( ph - 0.3 ) / 0.07 ) );
   float Rs = 0.33 * uCrR * ( 1.0 + 0.035 * beat );
   float bq = dot( p, dir ), cq = dot( p, p ) - Rs * Rs, disc = bq * bq - cq;
   // Heat haze round the coal, where the ray passes close by it.
@@ -164,7 +166,7 @@ var HEART = COMMON + `vec4 crInner( vec3 p, vec3 dir, float len ) {
   vec3 n = normalize( p + dir * th );
   float v = b3( n * 2.2 ), ridge = 1.0 - abs( v - 0.5 ) * 2.0;
   float crack = smoothstep( 0.94, 0.99, ridge ), pulse = 0.3 + 0.9 * beat + 0.12 * sin( t * 1.4 + b3( n * 1.7 + 4.0 ) * 7.0 );
-  float rim = pow( 1.0 - abs( dot( n, dir ) ), 3.0 );
+  float rim = pow( max( 1.0 - abs( dot( n, dir ) ), 0.0 ), 3.0 );
   vec3 rock = vec3( 0.03, 0.022, 0.02 ) * ( 0.6 + 0.8 * b3( n * 9.0 ) );
   vec3 col = rock + vec3( 2.2, 0.75, 0.12 ) * crack * pulse + vec3( 1.2, 0.3, 0.05 ) * smoothstep( 0.82, 0.95, ridge ) * pulse * 0.18 + vec3( 1.0, 0.3, 0.05 ) * rim * 0.25;
   return vec4( col * 0.8, 1.0 );
@@ -283,7 +285,7 @@ var SAND = SCENE + `vec4 crInner( vec3 p, vec3 dir, float len ) {
   vec3 gold = mix( vec3( 0.2, 0.09, 0.02 ), vec3( 0.85, 0.5, 0.14 ), grain * 0.75 + 0.25 * smoothstep( 0.2, -0.2, q.x ) );
   float glint = step( 0.985, h2( floor( q * 150.0 ) + 7.0 ) ) * ( 0.5 + 0.5 * sin( t * 3.0 + grain * 40.0 ) );
   vec3 col = gold * s + vec3( 2.0, 1.5, 0.7 ) * glint * s + vec3( 1.3, 0.8, 0.25 ) * fall + vec3( 0.2, 0.25, 0.3 ) * rim * 0.9;
-  float cap = step( H, ay ) * step( ay, H + 0.045 ) * step( abs( q.x ), 0.25 ); col = mix( col, vec3( 0.16, 0.085, 0.03 ) * ( 0.7 + 0.8 * exp( -pow( ( ay - H - 0.014 ) * 90.0, 2.0 ) ) ), cap );
+  float cap = step( H, ay ) * step( ay, H + 0.045 ) * step( abs( q.x ), 0.25 ); col = mix( col, vec3( 0.16, 0.085, 0.03 ) * ( 0.7 + 0.8 * exp( -sq( ( ay - H - 0.014 ) * 90.0 ) ) ), cap );
   return vec4( col, max( max( s, cap ), smoothstep( 0.62, 0.3, length( uv ) ) * 0.6 ) );
 }`;
 

@@ -278,6 +278,7 @@ Tray.prototype.start = function (list, o) {
     roll.resolve = resolve;
     if (o.calm) {
       self.setDown(roll);
+      roll.still = true; dice.forEach(E.settleInside);
       dice.forEach(function (d) { fadeDie(d, 0); });
       roll.state = 'fadein'; roll.t0 = performance.now();
     } else {
@@ -321,7 +322,7 @@ Tray.prototype.frame = function (now) {
   });
   var run = this.fx.slice(); this.fx.length = 0;
   run.forEach(function (f) { if (f.update(dt)) self.fx.push(f); });
-  this.rolls.forEach(function (r) { r.dice.forEach(function (d) { if (d.tick) d.tick(dt, 0); }); });
+  this.rolls.forEach(function (r) { if (!r.still) r.dice.forEach(function (d) { if (d.tick) d.tick(dt, 0); }); });
   this.placeTags();
   // Nothing moving and nothing changed: keep the last picture rather than drawing it again.
   var idle = !this.rolls.length && !this.fx.length;
