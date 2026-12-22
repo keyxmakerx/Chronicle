@@ -93,6 +93,7 @@ func layoutHasBlock(l entities.EntityTypeLayout, blockType string) bool {
 // signed mockup draws "How it's made"; a layout with no entry gets it as a
 // full-width row at the end.
 func withItemBlock(l entities.EntityTypeLayout) entities.EntityTypeLayout {
+	l = entities.LayoutToAddTo(l)
 	block := entities.TemplateBlock{ID: "blk-crafting-item", Type: crafting.ItemBlockType}
 	for r := range l.Rows {
 		for c := range l.Rows[r].Columns {

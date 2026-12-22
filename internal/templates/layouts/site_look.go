@@ -53,6 +53,23 @@ func ApplySiteLook(ctx context.Context) context.Context {
 	return ctx
 }
 
+// SiteHasLook reports whether an admin has chosen a look for the pages outside
+// a campaign.
+func SiteHasLook(ctx context.Context) bool {
+	_, ok := GetSiteLook(ctx).ActiveLook()
+	return ok
+}
+
+// SiteBarStyle paints a front page's bar and welcome band in the site look's
+// colours, or is "" when no look is chosen. Both colours come from the fixed
+// sitelook table, through ApplySiteLook.
+func SiteBarStyle(ctx context.Context) string {
+	if !SiteHasLook(ctx) {
+		return ""
+	}
+	return topbarInlineStyle(ctx)
+}
+
 // SiteName is the site name for titles and brands: the saved one or
 // "Chronicle".
 func SiteName(ctx context.Context) string {
@@ -87,12 +104,6 @@ func SiteFavicon(ctx context.Context) (href, mime string, ok bool) {
 // SiteWelcome is the optional welcome line for the sign-in card.
 func SiteWelcome(ctx context.Context) string {
 	return GetSiteLook(ctx).Welcome
-}
-
-// siteAuthPlain reports whether the sign-in pages keep the plain page colour:
-// the default, and the fallback whenever a chosen background is unusable.
-func siteAuthPlain(ctx context.Context) bool {
-	return siteAuthGradient(ctx) == "" && siteAuthPicture(ctx) == ""
 }
 
 // siteAuthGradient is the inline gradient for the look's-colours background,
@@ -134,11 +145,6 @@ func siteAuthMovingStyle(ctx context.Context) string {
 	return fmt.Sprintf("position:absolute; left:0; top:0; width:300%%; height:100%%; will-change:transform; "+
 		"background:repeating-linear-gradient(90deg, %s 0%%, %s 16.6667%%, %s 33.3333%%);",
 		look.HeaderFrom, look.HeaderTo, look.HeaderFrom)
-}
-
-// siteAuthPictureMoves reports whether the sign-in picture pans slowly.
-func siteAuthPictureMoves(ctx context.Context) bool {
-	return siteAuthPicture(ctx) != "" && GetSiteLook(ctx).Move
 }
 
 // HeadingFontStack is the CSS font stack for a campaign heading face id, or ""

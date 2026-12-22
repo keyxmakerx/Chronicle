@@ -34,7 +34,7 @@ func TestMemberAccess(t *testing.T) {
 			if got := MemberAccess(c, tc.m); got != tc.wantMenu {
 				t.Fatalf("MemberAccess = %q, want %q", got, tc.wantMenu)
 			}
-			if got := MemberAccessLabel(c, tc.m); got != tc.wantLabel {
+			if got := MemberAccessLabel(c, tc.m, "DM"); got != tc.wantLabel {
 				t.Fatalf("MemberAccessLabel = %q, want %q", got, tc.wantLabel)
 			}
 		})
@@ -43,14 +43,14 @@ func TestMemberAccess(t *testing.T) {
 
 func TestMemberAccessNote(t *testing.T) {
 	c := accessTestCampaign("granted")
-	if MemberAccessNote(c, CampaignMember{UserID: "granted", Role: RolePlayer}) == "" {
+	if MemberAccessNote(c, CampaignMember{UserID: "granted", Role: RolePlayer}, "DM") == "" {
 		t.Fatal("player with a grant should get a note")
 	}
 	for _, m := range []CampaignMember{
 		{UserID: "granted", Role: RoleScribe},
 		{UserID: "p", Role: RolePlayer},
 	} {
-		if MemberAccessNote(c, m) != "" {
+		if MemberAccessNote(c, m, "DM") != "" {
 			t.Fatalf("unexpected note for %+v", m)
 		}
 	}

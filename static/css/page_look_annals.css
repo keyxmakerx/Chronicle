@@ -189,7 +189,6 @@
   background: var(--color-card-bg);
   box-shadow: var(--elev-resting);
 }
-[data-cz-page="annals"] .rel-item.cb-link .rel-icon { border-radius: var(--shape-r-ctl, 8px); }
 [data-cz-page="annals"] .rel-item.cb-link .rel-name a { font-weight: 600; }
 
 /* ---------- Director-only marks ----------

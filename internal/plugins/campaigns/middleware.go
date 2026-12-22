@@ -12,6 +12,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // campaignWriteRateLimitBudget caps each user's writes per minute through the
@@ -23,6 +24,42 @@ const campaignWriteRateLimitBudget = 300
 // sharedWriteRateLimiter is the one limiter behind every call to either gate,
 // so the budget counts per user across all plugins, not per route group.
 var sharedWriteRateLimiter = middleware.UserRateLimit(auth.GetUserID, campaignWriteRateLimitBudget, time.Minute)
+
+// GMTermFor names a campaign's game master in its game system's own word, ""
+// for the default. The app sets it once at start.
+var GMTermFor func(ctx context.Context, campaignID string) string
+
+// setCampaignContext hands the request its campaign and the campaign's word for
+// its game master.
+func setCampaignContext(c *echo.Context, cc *CampaignContext) {
+	c.Set(contextKeyCampaign, cc)
+	UseGMTerm(c.Request(), cc.Campaign.ID)
+}
+
+// UseGMTerm lets layouts.GMTerm find the campaign's word for its game master in
+// handlers and services; a page render already has it from the layout. It
+// changes the request in place: the server deletes an upload's temporary files
+// through the request it made itself, so a copy would leave them on disk.
+func UseGMTerm(r *http.Request, campaignID string) {
+	if GMTermFor == nil {
+		return
+	}
+	ctx := r.Context()
+	*r = *r.WithContext(layouts.SetGMTermLookup(ctx, func() string {
+		return GMTermFor(ctx, campaignID)
+	}))
+}
+
+// campaignGMTerm is what one campaign calls its game master, also on a page
+// outside it such as My campaigns, where layouts.GMTerm has only the default.
+func campaignGMTerm(ctx context.Context, campaignID string) string {
+	if !layouts.InCampaign(ctx) && GMTermFor != nil {
+		if t := GMTermFor(ctx, campaignID); t != "" {
+			return t
+		}
+	}
+	return layouts.GMTerm(ctx)
+}
 
 // contextKeyCampaign is the Echo context key for campaign context data.
 const contextKeyCampaign = "campaign_context"
@@ -120,7 +157,7 @@ func RequireCampaignAccess(service CampaignService) echo.MiddlewareFunc {
 				return apperror.NewForbidden("campaign is archived and read-only")
 			}
 
-			c.Set(contextKeyCampaign, cc)
+			setCampaignContext(c, cc)
 
 			if isWriteMethod(c.Request().Method) {
 				return sharedWriteRateLimiter(next)(c)
@@ -148,7 +185,7 @@ func RequireCampaignAccessEvenIfArchived(service CampaignService) echo.Middlewar
 				return err
 			}
 
-			c.Set(contextKeyCampaign, cc)
+			setCampaignContext(c, cc)
 
 			if isWriteMethod(c.Request().Method) {
 				return sharedWriteRateLimiter(next)(c)
@@ -241,7 +278,7 @@ func AllowPublicCampaignAccess(service CampaignService) echo.MiddlewareFunc {
 				// session, so a grant made to the owner's own account on a
 				// page would still match where a signed-out visitor's would not.
 				cc = lowerForGuestPreview(c, cc)
-				c.Set(contextKeyCampaign, cc)
+				setCampaignContext(c, cc)
 				return next(c)
 			}
 
@@ -256,7 +293,7 @@ func AllowPublicCampaignAccess(service CampaignService) echo.MiddlewareFunc {
 				IsSiteAdmin: false,
 				IsAnonymous: true,
 			}
-			c.Set(contextKeyCampaign, cc)
+			setCampaignContext(c, cc)
 			return next(c)
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -46,6 +47,15 @@ type PartyCheck interface {
 	ShowsParty(ctx context.Context, campaignID string) bool
 }
 
+// StandInPicker chooses the picture for cards whose page has none, the same
+// one the page itself shows: a tag's picture, else a drawn figure. Implemented
+// over entities.StandInFor (injected, as the entities plugin is never imported
+// here). dmTeam is false for player-facing lists, so a hidden tag or field
+// never shows through the figure. Cards that get none are left out of the map.
+type StandInPicker interface {
+	StandIns(ctx context.Context, campaignID string, cards []NPCCard, dmTeam bool) (map[string]StandIn, error)
+}
+
 // TagInfo holds tag display data returned by TagLister.
 type TagInfo struct {
 	ID    int
@@ -59,9 +69,6 @@ type NPCService interface {
 	// ListNPCs returns revealed character entities for the NPC gallery.
 	ListNPCs(ctx context.Context, campaignID string, role int, userID string, opts NPCListOptions) ([]NPCCard, int, error)
 
-	// CountNPCs returns the number of visible NPCs for badge/nav display.
-	CountNPCs(ctx context.Context, campaignID string, role int, userID string) (int, error)
-
 	// ListTags returns the distinct tags on the NPCs this viewer can see, for
 	// the list's tag filter. Derived from the visibility-narrowed set so a tag
 	// that only sits on hidden NPCs is never offered.
@@ -74,6 +81,10 @@ type NPCService interface {
 	// SetPartyCheck injects the check that moves playable characters out of
 	// the list; without it they stay.
 	SetPartyCheck(pc PartyCheck)
+
+	// SetStandInPicker injects the choice of stand-in pictures; without it a
+	// card with no portrait shows none.
+	SetStandInPicker(p StandInPicker)
 }
 
 // npcService implements NPCService.
@@ -83,6 +94,7 @@ type npcService struct {
 	tagLister        TagLister
 	entityVisibility EntityVisibilityFilter
 	party            PartyCheck
+	standIns         StandInPicker
 }
 
 // NewNPCService creates a new NPC service. entityVisibility is the canonical
@@ -101,6 +113,38 @@ func (s *npcService) SetTagLister(tl TagLister) {
 // SetPartyCheck injects the check behind PartyCheck.
 func (s *npcService) SetPartyCheck(pc PartyCheck) {
 	s.party = pc
+}
+
+// SetStandInPicker injects the choice of stand-in pictures.
+func (s *npcService) SetStandInPicker(p StandInPicker) {
+	s.standIns = p
+}
+
+// fillStandIns gives each card without a portrait its stand-in. A failure
+// leaves the cards plain: a stand-in is never a reason to fail the list.
+func (s *npcService) fillStandIns(ctx context.Context, campaignID string, cards []NPCCard, dmTeam bool) {
+	if s.standIns == nil {
+		return
+	}
+	var bare []NPCCard
+	for i := range cards {
+		if !cards[i].HasPortrait() {
+			bare = append(bare, cards[i])
+		}
+	}
+	if len(bare) == 0 {
+		return
+	}
+	picked, err := s.standIns.StandIns(ctx, campaignID, bare, dmTeam)
+	if err != nil {
+		slog.Warn("npc list: stand-in pictures failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return
+	}
+	for i := range cards {
+		if !cards[i].HasPortrait() {
+			cards[i].StandIn = picked[cards[i].ID]
+		}
+	}
 }
 
 // ListNPCs resolves the character types, narrows the campaign's matching
@@ -150,27 +194,9 @@ func (s *npcService) ListNPCs(ctx context.Context, campaignID string, role int, 
 			}
 		}
 	}
+	s.fillStandIns(ctx, campaignID, cards, opts.IncludeDmOnlyTags)
 
 	return cards, total, nil
-}
-
-// CountNPCs resolves the character types and returns the revealed count,
-// computed from the exact same visibleNPCIDs path ListNPCs uses — never a
-// separate SQL COUNT that could drift from what the list actually shows.
-// Returns 0 if the campaign has no character entity types.
-func (s *npcService) CountNPCs(ctx context.Context, campaignID string, role int, userID string) (int, error) {
-	typeIDs, err := s.characterTypeIDs(ctx, campaignID)
-	if err != nil {
-		return 0, err
-	}
-	if len(typeIDs) == 0 {
-		return 0, nil
-	}
-	visibleIDs, err := s.visibleNPCIDs(ctx, campaignID, typeIDs, role, userID, NPCListOptions{})
-	if err != nil {
-		return 0, err
-	}
-	return len(visibleIDs), nil
 }
 
 // ListTags aggregates the tags carried by the viewer's visible NPCs, sorted by

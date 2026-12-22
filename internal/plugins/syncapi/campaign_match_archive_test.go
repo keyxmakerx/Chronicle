@@ -18,6 +18,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // newCampaignMatchFixture wires RequireCampaignMatch alone behind a
@@ -142,5 +143,25 @@ func TestRequireCampaignMatch_CampaignMismatchStillWinsOverArchiveCheck(t *testi
 	}
 	if !containsIgnoreCase(rec.Body.String(), "not authorized for this campaign") {
 		t.Errorf("body does not mention campaign mismatch: %s", rec.Body.String())
+	}
+}
+
+// A call from Foundry has the campaign's own word for its game master, so what
+// it writes for a player to read says it too.
+func TestRequireCampaignMatch_KnowsTheGMTerm(t *testing.T) {
+	saved := campaigns.GMTermFor
+	defer func() { campaigns.GMTermFor = saved }()
+	campaigns.GMTermFor = func(_ context.Context, _ string) string { return "Director" }
+
+	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder())
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}})
+	c.Set(apiKeyContextKey, &APIKey{ID: 1, CampaignID: "camp-1"})
+	var got string
+	err := RequireCampaignMatch(&fakeCampaignService{})(func(c *echo.Context) error {
+		got = layouts.GMTerm(c.Request().Context())
+		return nil
+	})(c)
+	if err != nil || got != "Director" {
+		t.Errorf("GMTerm = %q (err %v), want Director", got, err)
 	}
 }

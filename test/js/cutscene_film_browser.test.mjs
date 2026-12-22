@@ -171,8 +171,9 @@ test('the way out can be seen on a bright film, with film bars and without', { s
   for (const bars of [false, true]) {
     await start(pg, scene('glass', { overlays: [{ kind: 'film', at: 0, params: { look: 'glass' } }].concat(bars ? [{ kind: 'letterbox', at: 0, seconds: 0.5 }] : []) }));
     await pg.waitForSelector('.cs-cut-light', { timeout: 15000 });
-    await pg.waitForTimeout(200);
     for (const q of ['.cs-cut-x', '.cs-cut-end']) {
+      // The way out fades to its bright colours; read them once it has arrived.
+      await pg.waitForFunction((q) => document.querySelector(q).getAnimations().every((a) => a.playState === 'finished'), q, { timeout: 15000 });
       const [color, back] = await pg.evaluate((q) => { const s = getComputedStyle(document.querySelector(q)); return [s.color, s.backgroundColor]; }, q);
       if (bars) assert.deepEqual([color, back], ['rgb(255, 255, 255)', 'rgba(20, 18, 26, 0.72)'], q);
       else assert.equal(color, 'rgba(28, 24, 34, 0.78)', q);

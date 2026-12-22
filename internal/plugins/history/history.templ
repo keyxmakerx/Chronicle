@@ -19,7 +19,7 @@ templ HistoryPage(v PageView) {
 		@layouts.ManageFrame(layouts.ManageFrameData{
 			Title: "History",
 			Tab:   "data",
-			Intro: "Every recorded change to " + v.CC.Campaign.Name + " and its save points. Only the DM, co-DMs and anyone they let in see this.",
+			Intro: "Every recorded change to " + v.CC.Campaign.Name + " and its save points. Only the " + layouts.GMTerm(ctx) + ", co-" + layouts.GMTerm(ctx) + "s and anyone they let in see this.",
 		}) {
 			<div class="ch" data-campaign={ v.CC.Campaign.ID }>
 				if v.Progress != nil && !v.Progress.Done && !v.Progress.Failed {
@@ -166,7 +166,7 @@ templ savePointPanel(v PageView, sp *SavePoint) {
 			<div class="ch-note">
 				Chronicle first saves the campaign as it is now, as <b>“Before going back”</b>, so you can return.
 				<br/><br/>
-				Players and Foundry pause for about a minute while it happens. Everyone’s notes stay as they are, and so do pictures, members, co-DMs and who may see each page.
+				Players and Foundry pause for about a minute while it happens. Everyone’s notes stay as they are, and so do pictures, members, co-{ layouts.GMTerm(ctx) }s and who may see each page.
 			</div>
 			<details class="ch-step">
 				<summary class="btn-primary text-sm ch-wide">Go back to this save point</summary>
@@ -207,7 +207,7 @@ templ accessBox(v PageView) {
 	<section class="ch-sheet" id="access" aria-labelledby="ch-access">
 		<h2 class="ch-k" id="ch-access">Who else can see this</h2>
 		if len(v.Grants) == 0 {
-			<p class="ch-th">Only the DM and co-DMs.</p>
+			<p class="ch-th">Only the { layouts.GMTerm(ctx) } and co-{ layouts.GMTerm(ctx) }s.</p>
 		}
 		<ul class="ch-grants">
 			for _, g := range v.Grants {
@@ -245,7 +245,7 @@ templ accessBox(v PageView) {
 					</select>
 					<button class="btn-secondary text-sm" type="submit">Let them in</button>
 				</form>
-				<p class="ch-th">They see the save points and can make one. Only the DM and co-DMs see the list of changes and can go back.</p>
+				<p class="ch-th">They see the save points and can make one. Only the { layouts.GMTerm(ctx) } and co-{ layouts.GMTerm(ctx) }s see the list of changes and can go back.</p>
 			</details>
 		}
 	</section>
@@ -269,7 +269,7 @@ templ progressBlock(campaignID string, p *Progress) {
 // the way in.
 templ dataSection(campaignID string) {
 	<div class="sb-box">
-		<p class="sb-th">Every change to the campaign, and save points you can go back to. Only you and your co-DMs see it unless you let someone in.</p>
+		<p class="sb-th">Every change to the campaign, and save points you can go back to. Only you and your co-{ layouts.GMTerm(ctx) }s see it unless you let someone in.</p>
 		<p class="sb-words"><a class="sb-word" href={ templ.SafeURL(historyURL(campaignID)) }>Open the history</a></p>
 	</div>
 }

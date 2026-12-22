@@ -11,6 +11,7 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,6 +41,7 @@ const (
 	keyEnabledAddons       ctxKey = "layout_enabled_addons"
 	keyEnabledSystem       ctxKey = "layout_enabled_system"
 	keyGMTerm              ctxKey = "layout_gm_term"
+	keyGMTermLookup        ctxKey = "layout_gm_term_lookup"
 	keyViewingAsPlayer     ctxKey = "layout_viewing_as_player"
 	keyPreviewAs           ctxKey = "layout_preview_as"
 	keyIsOwner             ctxKey = "layout_is_owner"
@@ -483,12 +485,23 @@ func SetGMTerm(ctx context.Context, term string) context.Context {
 	return context.WithValue(ctx, keyGMTerm, term)
 }
 
+// SetGMTermLookup lets GMTerm find the word itself, once and only when asked,
+// so a handler or a service can name the game master outside a page render.
+func SetGMTermLookup(ctx context.Context, find func() string) context.Context {
+	return context.WithValue(ctx, keyGMTermLookup, sync.OnceValue(find))
+}
+
 // GMTerm is what this campaign calls its game master ("Director" in Draw
 // Steel), so every page names the role in its game's word. It is a
 // capitalised noun that takes a plain "s" for plurals.
 func GMTerm(ctx context.Context) string {
 	if t, _ := ctx.Value(keyGMTerm).(string); t != "" {
 		return t
+	}
+	if find, _ := ctx.Value(keyGMTermLookup).(func() string); find != nil {
+		if t := find(); t != "" {
+			return t
+		}
 	}
 	return DefaultGMTerm
 }

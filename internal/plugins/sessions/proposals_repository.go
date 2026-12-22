@@ -250,7 +250,7 @@ func (r *sessionRepository) FindProposalToken(ctx context.Context, tokenStr stri
 		 FROM slot_proposal_tokens WHERE token = ?`, tokenStr).
 		Scan(&t.ID, &t.Token, &t.OptionID, &t.UserID, &t.Response, &usedAt, &t.ExpiresAt, &t.CreatedAt)
 	if err == sql.ErrNoRows {
-		return nil, apperror.NewNotFound("token not found")
+		return nil, apperror.NewNotFound("this link doesn't work any more")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("finding proposal token: %w", err)

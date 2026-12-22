@@ -419,7 +419,7 @@ templ heroLog(v *CharacterPanelView) {
 templ heroLogEntry(v *CharacterPanelView, e LogEntry) {
 	<div class={ logEntryClass(e) }>
 		<span>
-			{ e.Before }
+			{ logLead(e, layouts.GMTerm(ctx)) }
 			if e.Bold != "" {
 				<b>{ e.Bold }</b>{ e.After }
 			}

@@ -484,16 +484,7 @@
           row.addEventListener('dragend', onDragEnd);
         }
 
-        // Entity icon — folder icon for parents, type icon for leaves.
-        var icon = document.createElement('span');
-        icon.className = 'w-5 h-5 flex items-center justify-center shrink-0 rounded text-[10px]';
-        if (hasChildren) {
-          icon.innerHTML = '<i class="fa-solid fa-folder-open text-amber-400"></i>';
-        } else {
-          if (entity.type_color) icon.style.color = entity.type_color;
-          icon.innerHTML = '<i class="fa-solid ' + Chronicle.escapeHtml(entity.type_icon || 'fa-file-lines') + '"></i>';
-        }
-        row.appendChild(icon);
+        row.insertAdjacentHTML('beforeend', Chronicle.kindIcon(entity.type_icon, entity.type_color));
 
         // Entity name (clickable link).
         var link = document.createElement('a');

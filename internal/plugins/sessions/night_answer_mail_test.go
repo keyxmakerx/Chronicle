@@ -83,7 +83,7 @@ func TestAnsweringANightEmailsNobody(t *testing.T) {
 			if rec := callNight(t, h.RSVPSession, http.MethodPost, string(body)); rec.Code != http.StatusOK {
 				t.Fatalf("answer on the site: %d %s", rec.Code, rec.Body)
 			}
-			if rec := callNight(t, h.ApplyRSVPToken, http.MethodPost, ""); !strings.Contains(rec.Body.String(), "RSVP Recorded") {
+			if rec := callNight(t, h.ApplyRSVPToken, http.MethodPost, ""); !strings.Contains(rec.Body.String(), "Your answer is saved") {
 				t.Fatalf("answer from the email: %s", rec.Body)
 			}
 			if wrote != 2 {

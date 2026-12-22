@@ -71,7 +71,7 @@ test('the words name who can follow, and never show a raw user id', () => {
   const members = { u1: 'Mira', u2: 'Kael', u3: 'Tam' };
   const cases = [
     { aud: { kind: 'everyone', users: [] }, want: 'Players can open this' },
-    { aud: { kind: 'dm', users: [] }, want: 'Only you and members with DM access' },
+    { aud: { kind: 'dm', users: [] }, want: 'Only you and members with GM access' },
     { aud: { kind: 'some', users: ['u1'] }, want: 'Mira can open this' },
     { aud: { kind: 'some', users: ['u1', 'u2'] }, want: 'Mira and Kael can open this' },
     { aud: { kind: 'some', users: ['u1', 'u2', 'u3'] }, want: 'Mira, Kael and Tam can open this' },
@@ -88,7 +88,7 @@ test('badgeTip tells players where it goes and DMs who else can follow', () => {
     { staff: false, aud: { kind: 'dm', users: [] }, want: 'Opens Port Mirel' },
     { staff: false, aud: { kind: 'some', users: ['u1'] }, want: 'Opens Port Mirel' },
     { staff: true, aud: { kind: 'everyone', users: [] }, want: 'Opens Port Mirel. Players can open it too.' },
-    { staff: true, aud: { kind: 'dm', users: [] }, want: 'Opens Port Mirel. Only you and members with DM access can open it.' },
+    { staff: true, aud: { kind: 'dm', users: [] }, want: 'Opens Port Mirel. Only you and members with GM access can open it.' },
     { staff: true, aud: { kind: 'some', users: ['u1', 'u2'] }, want: 'Opens Port Mirel. Mira and Kael can open it too.' },
   ];
   for (const c of cases) assert.equal(M.badgeTip('Port Mirel', c.aud, members, c.staff), c.want);

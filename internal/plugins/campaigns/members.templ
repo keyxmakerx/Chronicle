@@ -80,6 +80,12 @@ templ MemberListComponent(cc *CampaignContext, v MemberListView) {
 					says why and what to do.
 				</p>
 			}
+			if cc.MemberRole >= RoleOwner {
+				<p class="text-xs text-fg-muted mt-2">
+					Sharing hidden pages with the same few people?
+					<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/groups/manage", cc.Campaign.ID)) } class="text-accent hover:underline">Put them in a group</a>.
+				</p>
+			}
 		</div>
 		if cc.MemberRole >= RoleOwner && len(v.Removed) > 0 {
 			@removedMembers(cc, v)
@@ -219,10 +225,10 @@ templ MemberRow(cc *CampaignContext, member *CampaignMember, csrfToken string) {
 					templ.KV("bg-surface-alt text-fg-body", member.Role == RolePlayer),
 				}
 			>
-				{ MemberAccessLabel(cc.Campaign, *member) }
+				{ MemberAccessLabel(cc.Campaign, *member, layouts.GMTerm(ctx)) }
 			</span>
 			if cc.MemberRole >= RoleOwner {
-				if note := MemberAccessNote(cc.Campaign, *member); note != "" {
+				if note := MemberAccessNote(cc.Campaign, *member, layouts.GMTerm(ctx)); note != "" {
 					<p class="text-[11px] text-fg-muted mt-1 max-w-[16rem]">{ note }</p>
 				}
 			}

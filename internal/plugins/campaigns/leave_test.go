@@ -230,8 +230,8 @@ func TestLeaveCharacterLine(t *testing.T) {
 		{[]string{"Brannoc", "Sela"}, "Brannoc and Sela stay with the campaign. The DM can give them to someone else."},
 	}
 	for _, tc := range tests {
-		if got := leaveCharacterLine(tc.names); got != tc.want {
-			t.Errorf("leaveCharacterLine(%v) = %q, want %q", tc.names, got, tc.want)
+		if got := leaveCharacterLine(tc.names, "DM"); got != tc.want {
+			t.Errorf("leaveCharacterLine(%v, DM) = %q, want %q", tc.names, got, tc.want)
 		}
 	}
 }

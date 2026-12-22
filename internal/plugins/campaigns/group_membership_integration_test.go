@@ -58,6 +58,16 @@ func TestGroupRowsFollowMembership_Integration(t *testing.T) {
 		t.Fatalf("adding a member twice should be a no-op: %v", err)
 	}
 
+	// The role is stored as a word, so a list that read it as a number failed
+	// for every group with someone in it.
+	members, err := groups.ListGroupMembers(ctx, group.ID)
+	if err != nil {
+		t.Fatalf("ListGroupMembers: %v", err)
+	}
+	if len(members) != 1 || members[0].UserID != player || members[0].Role != RolePlayer {
+		t.Fatalf("members = %+v, want the player with the player role", members)
+	}
+
 	if err := repo.RemoveMember(ctx, campaignID, player); err != nil {
 		t.Fatalf("RemoveMember: %v", err)
 	}

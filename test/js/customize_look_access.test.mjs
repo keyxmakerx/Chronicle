@@ -19,12 +19,12 @@ function grab(name) {
   const a = src.indexOf('var ' + name + ' = [');
   assert.ok(a > 0, name + ' marker not found');
   const b = src.indexOf('];', a);
-  return JSON.parse(vm.runInNewContext(src.slice(a, b + 2) + ';JSON.stringify(' + name + ')'));
+  return JSON.parse(vm.runInNewContext(src.slice(a, b + 2) + ';JSON.stringify(' + name + ')', { gm: () => 'Director' }));
 }
 
-test('access levels use the ids and wording the server and the brief name', () => {
+test('access levels use the server ids and the campaign\'s word for its game master', () => {
   const levels = grab('ACCESS_LEVELS');
-  assert.deepEqual(levels, [['owner', 'Only me'], ['codm', 'Me and co-DMs'], ['everyone', 'Everyone']]);
+  assert.deepEqual(levels, [['owner', 'Only me'], ['codm', 'Me and co-Directors'], ['everyone', 'Everyone']]);
   for (const [id] of levels) assert.match(go, new RegExp('"' + id + '"'), id + ' must exist on the server');
 });
 

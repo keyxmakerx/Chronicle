@@ -211,7 +211,7 @@ test('the Director edits: add a parent and a partner, create a page, remove a li
     assert.ok(await page.locator('.fm-pl button').count() <= 20, 'the picker never lists more than 20 pages');
     assert.match(await page.locator('.fm-pl').textContent(), /More pages match/);
     assert.equal(server.requests[0], 'GET ' + PICK_URL, 'the first list is asked for with no search text');
-    assert.match(await page.locator('.fm-pl button[data-pid="secret"]').textContent(), /DM/, 'a page players cannot open is marked');
+    assert.match(await page.locator('.fm-pl button[data-pid="secret"]').textContent(), /GM/, 'a page players cannot open is marked');
     await page.locator('.fm-seg button[data-v="adopted"]').click();
     await page.locator('.fm-pick input').fill('harr');
     await page.waitForFunction(() => document.querySelectorAll('.fm-pl button').length === 1);

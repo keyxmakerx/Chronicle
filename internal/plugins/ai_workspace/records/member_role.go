@@ -156,7 +156,7 @@ func (k MemberRoleKind) Plan(ctx context.Context, campaignID string, a Actor, r 
 	if t.access == campaigns.AccessCoDM {
 		p.Warnings = append(p.Warnings, "a Co-DM sees and writes everything meant for the Director only")
 	}
-	if note := campaigns.MemberAccessNote(t.camp, t.member); note != "" {
+	if note := campaigns.MemberAccessNote(t.camp, t.member, "DM"); note != "" {
 		p.Warnings = append(p.Warnings, t.member.DisplayName+": "+strings.ToLower(note[:1])+note[1:])
 	}
 	return p
