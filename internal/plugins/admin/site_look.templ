@@ -96,14 +96,14 @@ templ siteLookPreview(d SiteLookPageData) {
 					@siteLookPreviewMark(s)
 					<span class="sl-name" data-sl-name>{ s.DisplayName() }</span>
 				</span>
-				<span class="sl-nav"><span>Discover</span><span>My campaigns</span></span>
+				<span class="sl-nav"><span>About</span><span>Sign In</span><span class="sl-go">Sign Up</span></span>
 			</div>
 			<div class="sl-dbody">
 				<h3 class="sl-h" data-sl-focus="sl-p-look">Discover campaigns</h3>
 				<div class="sl-grid">
-					<div class="sl-camp"><div class="sl-art" style="background:linear-gradient(135deg,#14352a,#2f4a2c)"></div><p><b>The Shattered Coast</b>Tides, smugglers and a drowned god.<span class="sl-chip">Open to join</span></p></div>
-					<div class="sl-camp"><div class="sl-art" style="background:linear-gradient(135deg,#3b2a1c,#4a1512)"></div><p><b>Ashes of Varn</b>A war campaign in a burning empire.<span class="sl-chip">Open to join</span></p></div>
-					<div class="sl-camp"><div class="sl-art" style="background:linear-gradient(135deg,#0f172a,#3b1d5e)"></div><p><b>Starfall Academy</b>Wizard school, one term at a time.<span class="sl-chip">Full</span></p></div>
+					<div class="sl-camp sl-camp-lead"><div class="sl-art" style="background: linear-gradient(135deg, #14352a, #2f4a2c)"></div><p><b>The Shattered Coast</b>Tides, smugglers and a drowned god.<span class="sl-start">Start reading</span><span>The Bell Under the Bay</span><span>Mother Saltwick</span></p></div>
+					<div class="sl-camp"><div class="sl-art" style="background: linear-gradient(135deg, #3b2a1c, #4a1512)"></div><p><b>Ashes of Varn</b>A war campaign in a burning empire.</p></div>
+					<div class="sl-camp"><div class="sl-art" style="background: linear-gradient(135deg, #0f172a, #3b1d5e)"></div><p><b>Starfall Academy</b>Wizard school, one term at a time.</p></div>
 				</div>
 			</div>
 		</section>
@@ -113,11 +113,11 @@ templ siteLookPreview(d SiteLookPageData) {
 					<span class="sl-fav" data-sl-fav>
 						@siteLookPreviewMark(s)
 					</span>
-					<span data-sl-tabtitle>Discover campaigns | { s.DisplayName() }</span>
+					<span data-sl-tabtitle>Discover | { s.DisplayName() }</span>
 				</div>
 				<div class="sl-tab sl-tab-off"><span class="sl-fav sl-fav-def">G</span>Inbox</div>
 			</div>
-			<div class="sl-addr">your-site.example/discover</div>
+			<div class="sl-addr">your-site.example</div>
 			<p class="sl-hint">The tab shows the site name after the page name, and the logo as the tab's icon when that box is ticked.</p>
 		</section>
 	</div>

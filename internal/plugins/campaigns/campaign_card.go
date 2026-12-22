@@ -18,6 +18,9 @@ type CampaignCardView struct {
 	Cover, Emblem string
 	Public        bool
 	Faces         []DeskFace
+	// Visitor is the card on Discover, read by people outside the campaign:
+	// it leaves out the row of faces and the word Public, true of every one.
+	Visitor bool
 }
 
 // campaignCardFaces is how many faces the card's row has room for.

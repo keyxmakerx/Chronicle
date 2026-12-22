@@ -1,0 +1,104 @@
+/* Discover, the site's front page (campaigns/discover.templ): the world that
+   leads, then the others as the cards My campaigns draws (settings_board.css,
+   whose .sb-own tokens carry each world's own colour here too). No motion of
+   its own beyond the cards' lift. */
+
+.dsc-lead {
+  display: grid;
+  overflow: hidden;
+  border: var(--shape-edge) solid var(--sb-line);
+  border-radius: var(--sb-r);
+  background: var(--sb-panel);
+  box-shadow: var(--elev-hover);
+}
+.dsc-cover { display: block; position: relative; min-height: 13rem; }
+/* Out of the flow, so a tall picture is cropped to the words beside it. */
+.dsc-cover > * { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.dsc-in { display: flex; flex-direction: column; min-width: 0; padding: 1.25rem; }
+.dsc-name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--sb-ink);
+}
+.dsc-name a { min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.dsc-name a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.dsc-name .stg-emblem { width: 2.5rem; height: 2.5rem; border-radius: 9px; font-size: 1.125rem; }
+.dsc-desc {
+  display: -webkit-box;
+  margin: 0.625rem 0 0;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--sb-mut);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.dsc-start {
+  margin: 1.125rem 0 0;
+  padding-bottom: 0.375rem;
+  border-bottom: var(--shape-rule) solid var(--sb-line);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sb-mut);
+}
+.dsc-pages { margin: 0; padding: 0; list-style: none; }
+.dsc-pages li + li { border-top: var(--shape-rule) solid color-mix(in srgb, var(--sb-line) 60%, transparent); }
+.dsc-pages a {
+  display: grid;
+  /* A long kind wraps before it squeezes the name. */
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  gap: 0.125rem 0.75rem;
+  padding: 0.625rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+.dsc-pages b { font-weight: 600; color: var(--sb-acc-ink); overflow-wrap: anywhere; }
+.dsc-pages a:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.dsc-kind { align-self: center; font-size: 0.75rem; text-align: right; color: var(--sb-mut); overflow-wrap: anywhere; }
+.dsc-line {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--sb-mut);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dsc-name a:focus-visible, .dsc-pages a:focus-visible { outline: 2px solid var(--sb-acc); outline-offset: 2px; border-radius: var(--shape-r-ctl); }
+.dsc-lead .dsc-go { margin-top: 1rem; align-self: flex-start; }
+
+.dsc-more {
+  margin: 2rem 0 1rem;
+  font-family: var(--font-heading, inherit);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+.dsc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1.25rem; }
+.dsc-cards .sb-pcard-cover { height: 5rem; }
+
+@media (min-width: 900px) {
+  .dsc-lead { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .dsc-in { padding: 1.5rem 1.75rem; }
+}
+@media (min-width: 1024px) {
+  .dsc-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  .dsc-lead .dsc-go { align-self: stretch; text-align: center; }
+}
+@media (pointer: coarse) {
+  .dsc-lead .dsc-go, .dsc-pages a { min-height: 2.75rem; }
+  .dsc-pages a { align-content: center; }
+  .dsc-name a { display: flex; align-items: center; min-height: 2.75rem; }
+}

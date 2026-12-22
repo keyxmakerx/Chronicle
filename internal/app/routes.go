@@ -3478,21 +3478,6 @@ func (a *App) RegisterRoutes() {
 	campaigns.OnMemberRemoved(campaignService, authService.EndGuest)
 	campaigns.OnCampaignDeleted(campaignService, authService.EndCampaignGuests)
 
-	// Discover page (/) -- browse public campaigns. Uses OptionalAuth so
-	// authenticated users get the App layout with sidebar, while guests
-	// see a standalone page with signup CTA.
-	e.GET("/", func(c *echo.Context) error {
-		publicCampaigns, err := campaignService.ListPublic(c.Request().Context(), 24)
-		if err != nil {
-			slog.Warn("failed to load public campaigns for discover page", slog.Any("error", err))
-			publicCampaigns = nil
-		}
-		if auth.GetSession(c) != nil {
-			return middleware.Render(c, http.StatusOK, pages.DiscoverAuthPage(publicCampaigns))
-		}
-		return middleware.Render(c, http.StatusOK, pages.DiscoverPublicPage(publicCampaigns))
-	}, auth.OptionalAuth(authService))
-
 	// About/Welcome page -- Chronicle marketing and feature highlights.
 	e.GET("/about", func(c *echo.Context) error {
 		return middleware.Render(c, http.StatusOK, pages.AboutPage())
@@ -3503,6 +3488,19 @@ func (a *App) RegisterRoutes() {
 	entityService.SetSidebarNodeRepo(sidebarNodeRepo)
 	favoriteRepo := entities.NewFavoriteRepository(a.DB)
 	entityHandler := entities.NewHandler(entityService)
+
+	// Discover page (/) -- browse public campaigns. Uses OptionalAuth so
+	// authenticated users get the App layout with sidebar, while guests
+	// see a standalone page with signup CTA.
+	discoverPages := discoverPagesAdapter{pages: entities.NewVisitorPages(a.DB, entityHandler)}
+	e.GET("/", func(c *echo.Context) error {
+		worlds := campaigns.BuildDiscover(c.Request().Context(), campaignService, discoverPages)
+		if auth.GetSession(c) != nil {
+			return middleware.Render(c, http.StatusOK, pages.DiscoverAuthPage(worlds))
+		}
+		return middleware.Render(c, http.StatusOK, pages.DiscoverPublicPage(worlds))
+	}, auth.OptionalAuth(authService))
+
 	entityHandler.SetFieldSwitch(fieldSwitchService)
 	// A practice hero's table has its own plugin migration, so it is gated on
 	// that slug alone; when it did not apply the repository is nil and every
