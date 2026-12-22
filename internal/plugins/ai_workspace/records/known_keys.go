@@ -32,7 +32,7 @@ var kindKeys = map[string][]string{
 	"material":           {"item", "kinds", "tags"},
 	"member":             {"role"},
 	"menu-order":         {"categories"},
-	"note":               {"page", "night", "by", "share", "rename_to"},
+	"note":               {"page", "night", "by", "share", "rename_to", "folder", "pick", "add", "move_to", "archive"},
 	"notice-board":       {"page", "category", "who", "fills_with", "quests", "notes", "rename_to"},
 	"page-map":           {"page"},
 	"page-template":      {"category", "description", "icon", "rename_to"},
