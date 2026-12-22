@@ -85,6 +85,8 @@ func registerBookEditorRoutes(mg *echo.Group, h *SystemHandler) {
 	mg.PUT("/book/chapters/:chapter/pages/:key", h.BookPageSave)
 	mg.DELETE("/book/chapters/:chapter/pages/:key", h.BookPageDelete)
 	mg.POST("/book/chapters/:chapter/pages/:key/keep", h.BookPageKeep)
+	mg.POST("/book/chapters/:chapter/pages/:key/move", h.BookPageMove)
+	mg.POST("/book/chapters/:chapter/move", h.BookChapterMove)
 }
 
 // RegisterHouseRulesRoute mounts the campaign home's House rules block. It is

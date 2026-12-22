@@ -3,8 +3,7 @@
  *
  * Ctrl+Shift+N opens a modal for instant note creation in the current
  * campaign (title pre-filled "Quick Note - YYYY-MM-DD HH:MM"), posting to
- * POST /campaigns/:id/notes. Chronicle.openSessionJournal() (topbar button)
- * finds or creates today's "Session Journal - YYYY-MM-DD" note.
+ * POST /campaigns/:id/notes.
  */
 (function () {
   'use strict';
@@ -232,73 +231,6 @@
       });
   }
 
-  // --- Session Journal ---
-
-  /**
-   * Open or create today's session journal note. Finds an existing note
-   * titled "Session Journal - YYYY-MM-DD" or creates one, then opens the
-   * notes panel.
-   */
-  function openSessionJournal() {
-    var cid = getCampaignId();
-    if (!cid) return;
-
-    var today = formatDate(new Date());
-    var journalTitle = 'Session Journal - ' + today;
-
-    // Fetch existing notes to find today's journal.
-    Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + '/notes?scope=campaign')
-      .then(function (res) {
-        if (!res.ok) throw new Error('Failed to fetch notes');
-        return res.json();
-      })
-      .then(function (notes) {
-        // Look for existing journal note for today.
-        var existing = null;
-        for (var i = 0; i < notes.length; i++) {
-          if (notes[i].title === journalTitle) {
-            existing = notes[i];
-            break;
-          }
-        }
-
-        if (existing) {
-          // Journal exists -- open notes panel and signal it to focus this note.
-          window.dispatchEvent(new CustomEvent('chronicle:open-note', {
-            detail: { noteId: existing.id },
-          }));
-          return null;
-        }
-
-        // Create new journal note.
-        return Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + '/notes', {
-          method: 'POST',
-          body: {
-            title: journalTitle,
-            content: [{ type: 'text', value: '' }],
-            color: '#7c3aed', // Purple to distinguish journal notes.
-          },
-        });
-      })
-      .then(function (res) {
-        if (!res) return; // Already dispatched open event.
-        if (!res.ok) throw new Error('Failed to create journal');
-        return res.json();
-      })
-      .then(function (note) {
-        if (!note) return;
-        Chronicle.notify('Session journal created for ' + today, 'success');
-        window.dispatchEvent(new CustomEvent('chronicle:note-created'));
-        window.dispatchEvent(new CustomEvent('chronicle:open-note', {
-          detail: { noteId: note.id },
-        }));
-      })
-      .catch(function (err) {
-        console.error('[SessionJournal] Error:', err);
-        Chronicle.notify('Failed to open session journal', 'error');
-      });
-  }
-
   // --- Global Shortcut ---
 
   document.addEventListener('keydown', function (e) {
@@ -317,5 +249,4 @@
   // --- Public API ---
 
   Chronicle.openQuickCapture = open;
-  Chronicle.openSessionJournal = openSessionJournal;
 })();

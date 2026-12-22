@@ -21,6 +21,7 @@
 
 
   var SAVE_MS = 600;
+  var CLASH = 'someone else saved this page first';
   var instances = new WeakMap();
   var uid = 0;
 
@@ -319,9 +320,11 @@
     return Chronicle.apiFetch(url, opts).then(function (res) {
       return res.json().then(function (j) { return j; }, function () { return {}; }).then(function (j) {
         if (!res.ok) {
-          var msg = isObj(j) ? str(j.message) || str(j.error) : '';
+          var clash = isObj(j) && j.error === 'edit_conflict' && isObj(j.entry) ? j.entry : null;
+          var msg = clash ? CLASH : (isObj(j) ? str(j.message) || str(j.error) : '');
           var e = new Error(msg || (res.status === 403 ? 'You do not have access to edit this book.' : 'The server answered with error ' + res.status + '.'));
           e.status = res.status;
+          e.clash = clash;
           throw e;
         }
         return j;
@@ -358,7 +361,7 @@
 
   Editor.prototype.addNode = function (ch, entry) {
     var n = {
-      uid: 'n' + (++this.nid), ch: ch, key: str(entry.key), state: str(entry.state) || 'package', problem: str(entry.problem),
+      uid: 'n' + (++this.nid), ch: ch, key: str(entry.key), rev: str(entry.rev), clash: null, state: str(entry.state) || 'package', problem: str(entry.problem),
       page: pageModel(entry.page), theirs: isObj(entry.theirs) ? pageModel(entry.theirs) : null,
       timer: 0, dirty: false, inflight: null, again: false, error: '', save: Editor.prototype.savePage
     };
@@ -472,17 +475,23 @@
   Editor.prototype.syncSaved = function () {
     this.syncDirty();
     if (!this.savedEl) return;
-    var busy = this.ops > 0, error = this.opError;
+    var busy = this.ops > 0, error = this.opError, clash = null;
     this.each(function (o) {
+      if (o.clash && !clash) clash = o;
       if (o.dirty && !o.error || o.inflight) busy = true;
       if (o.error && !error) error = o.error;
     });
     var kind = error ? 'error' : (busy ? 'saving' : 'saved');
     this.savedEl.setAttribute('data-kind', kind);
-    this.savedEl.textContent = kind === 'error' ? 'Couldn\'t save: ' + error : (kind === 'saving' ? 'Saving…' : 'All changes saved');
-    if (kind === 'error') {
+    this.savedEl.textContent = kind === 'error' ? (error === CLASH ? 'Not saved: ' : 'Couldn\'t save: ') + error : (kind === 'saving' ? 'Saving…' : 'All changes saved');
+    // A clash is answered on its own page, where the choices are.
+    var onlyClash = error === CLASH && clash;
+    if (kind === 'error' && !(onlyClash && clash === this.cur)) {
       var b = document.createElement('button');
-      b.type = 'button'; b.className = 'rbe-btn rbe-sm'; b.setAttribute('data-act', 'retry'); b.textContent = 'Try again';
+      b.type = 'button'; b.className = 'rbe-btn rbe-sm';
+      b.setAttribute('data-act', onlyClash ? 'pick' : 'retry');
+      if (onlyClash) b.setAttribute('data-id', clash.uid);
+      b.textContent = onlyClash ? 'Open that page' : 'Try again';
       this.savedEl.appendChild(b);
     }
   };
@@ -493,7 +502,7 @@
   Editor.prototype.touch = function (o) {
     var self = this;
     o.dirty = true;
-    o.error = '';
+    o.error = o.clash ? CLASH : '';
     this.opError = '';
     clearTimeout(o.timer);
     o.timer = setTimeout(function () { self.flush(o); }, SAVE_MS);
@@ -504,6 +513,8 @@
     var self = this;
     clearTimeout(o.timer);
     o.timer = 0;
+    // While a clash is open, nothing saves until the person picks an answer.
+    if (o.clash) return Promise.resolve(false);
     if (!o.dirty) return Promise.resolve(!o.error);
     if (o.inflight) { o.again = true; return o.inflight; }
     o.dirty = false;
@@ -536,14 +547,65 @@
     o.timer = 0;
     o.dirty = false;
     o.error = '';
+    o.clash = null;
     return o.inflight || Promise.resolve();
   };
 
   Editor.prototype.savePage = function (n) {
-    var self = this;
-    return this.call('PUT', this.pageUrl(n.ch, n.key), { page: authoredPage(n.page) }).then(function (j) {
+    var self = this, page = authoredPage(n.page), before = n.unanswered;
+    n.unanswered = JSON.stringify(page);
+    return this.call('PUT', this.pageUrl(n.ch, n.key), { page: page, base_rev: n.rev }).then(function (j) {
+      n.unanswered = null;
       self.applyEntry(n, j && j.entry, false);
+    }, function (err) {
+      if (err.clash) {
+        n.unanswered = null;
+        // Our own last save went in though its answer never came back, so the
+        // page has nobody else's words in it.
+        if (before && before === JSON.stringify(authoredPage(pageModel(err.clash.page)))) {
+          n.rev = str(err.clash.rev);
+          return self.savePage(n);
+        }
+        n.clash = err.clash;
+        self.seeTheirs = false;
+        if (self.cur === n && !self.dead) self.drawBanner();
+      }
+      throw err;
     });
+  };
+
+  // What theirs hides from players and mine would show: the page itself, and
+  // each block they hid, found by its words or, if those differ, by its place.
+  Editor.prototype.unhidden = function (mine, theirs) {
+    if (theirs.director) return mine.director ? [] : [mine];
+    var words = function (b) { return JSON.stringify(Object.assign({}, b, { director: false })); };
+    var out = [];
+    theirs.blocks.forEach(function (b, i) {
+      if (!b.director) return;
+      var same = mine.blocks.filter(function (m) { return words(m) === words(b); })[0];
+      var m = same || (mine.blocks[i] && mine.blocks[i].type === b.type ? mine.blocks[i] : null);
+      if (m && !m.director) out.push(m);
+    });
+    return out;
+  };
+
+  // Answers a clash: mine replaces their page, or, with both, their blocks
+  // follow mine. Blocks from a page they had hidden from players stay hidden.
+  Editor.prototype.answerClash = function (both) {
+    var n = this.cur;
+    if (!n || !n.clash) return;
+    if (both) {
+      var theirs = pageModel(n.clash.page);
+      this.unhidden(n.page, theirs).forEach(function (o) { o.director = true; });
+      theirs.blocks.forEach(function (b) { if (theirs.director) b.director = true; });
+      n.page.blocks = n.page.blocks.concat(theirs.blocks);
+    }
+    n.rev = str(n.clash.rev);
+    n.clash = null;
+    this.touch(n);
+    this.flush(n);
+    this.drawBanner();
+    if (both) { this.drawFields(); this.drawPage(); }
   };
 
   Editor.prototype.saveChapter = function (ch) {
@@ -556,6 +618,7 @@
   Editor.prototype.applyEntry = function (n, e, full) {
     if (!isObj(e)) return;
     if (str(e.key)) n.key = str(e.key);
+    if (str(e.rev)) n.rev = str(e.rev);
     if (str(e.state)) n.state = str(e.state);
     n.problem = str(e.problem);
     n.theirs = isObj(e.theirs) ? pageModel(e.theirs) : null;
@@ -669,6 +732,13 @@
     var n = this.cur, s = esc(this.sys());
     if (!n) return '';
     var btn = function (act, label, extra) { return '<button type="button" class="rbe-btn rbe-sm" data-act="' + act + '"' + (extra || '') + '>' + label + '</button>'; };
+    if (n.clash) {
+      return '<div class="rbe-banner warn" role="alert"><p>Someone else saved this page while you were editing. <b>Your changes aren\'t saved yet.</b>' +
+        (this.unhidden(n.page, pageModel(n.clash.page)).length ? ' They also hid some of it from players, and “Use mine” would show it again.' : '') + '</p>' +
+        btn('clash-see', 'See their changes', ' aria-expanded="' + !!this.seeTheirs + '"') + btn('clash-both', 'Keep both (mine on top)') + btn('clash-mine', 'Use mine') + '</div>' +
+        (this.seeTheirs ? '<div class="rbe-cmp" aria-label="Your page next to theirs"><div><span class="rbe-lab">Yours</span><div class="rb rbe-rb"><article class="rb-page rbe-pv rbe-cmp-a"></article></div></div>' +
+          '<div><span class="rbe-lab">Theirs</span><div class="rb rbe-rb"><article class="rb-page rbe-pv rbe-cmp-b"></article></div></div></div>' : '');
+    }
     if (n.problem && !(n.state === 'mine' && this.confirm === 'rmpage') && this.confirm !== 'drop') {
       return '<div class="rbe-banner warn" role="alert"><p><b>This page cannot be edited yet.</b> ' + esc(n.problem) + '</p>' +
         (n.state === 'mine' ? btn('rmpage', 'Remove this page') : btn('reset', 'Go back to ' + s + '\'s page')) + '</div>';
@@ -678,7 +748,7 @@
         return '<div class="rbe-banner mine" role="group" aria-label="Remove this page"><p>Remove this page for good? It cannot be brought back.</p>' +
           btn('rmpage-yes', 'Yes, remove it') + btn('rmpage-no', 'Keep it') + '</div>';
       }
-      return '<div class="rbe-banner mine"><p>This page is yours. ' + s + ' updates never touch it.</p>' + btn('rmpage', 'Remove this page') + '</div>';
+      return '<div class="rbe-banner mine"><p>This page is yours. ' + s + ' updates never touch it.</p>' + this.moveButtons('mvpage', this.ownPages(n.ch), n) + btn('rmpage', 'Remove this page') + '</div>';
     }
     if (n.state === 'package') {
       return '<div class="rbe-banner"><p>This is ' + s + '\'s page. Change anything and this campaign keeps its own copy; the original stays one click away.</p></div>';
@@ -699,6 +769,40 @@
     return '<div class="rbe-banner ed"><p>You changed this page. Players see your version.</p>' + btn('reset', 'Go back to ' + s + '\'s page') + '</div>';
   };
 
+  // The pages of a chapter the campaign can put in order: its own.
+  Editor.prototype.ownPages = function (ch) { return ch.pages.filter(function (p) { return p.state === 'mine'; }); };
+
+  // Move up and Move down for item among list; none when it is alone.
+  Editor.prototype.moveButtons = function (act, list, item) {
+    if (list.length < 2) return '';
+    var i = list.indexOf(item), self = this;
+    return [[-1, 'Move up', i === 0], [1, 'Move down', i === list.length - 1]].map(function (m) {
+      return '<button type="button" class="rbe-btn rbe-sm" id="' + self.id(act + m[0]) + '" data-act="' + act + '" data-d="' + m[0] + '"' + (m[2] ? ' disabled' : '') + '>' + m[1] + '</button>';
+    }).join('');
+  };
+
+  // Moves the open page (among its chapter's own) or its house chapter one
+  // place, then puts the tree in the order the server answered with.
+  Editor.prototype.move = function (what, by) {
+    var self = this, n = this.cur;
+    if (!n || this.moving) return;
+    this.moving = true;
+    var page = what === 'mvpage', ch = n.ch;
+    this.op(function () {
+      return self.call('POST', page ? self.pageUrl(ch, n.key, '/move') : self.base + '/chapters/' + encodeURIComponent(ch.id) + '/move', { by: by }).then(function (j) {
+        var order = arr(j && j.order);
+        (page ? ch.pages : ch.part.chapters).sort(function (a, b) { return order.indexOf(page ? a.key : a.id) - order.indexOf(page ? b.key : b.id); });
+        self.drawToc();
+        if (self.cur !== n) return;
+        self.drawBanner();
+        self.drawFields();
+        self.focusId(self.id(what + by));
+        var a = document.activeElement;
+        if (!a || a === document.body) self.focusId(self.id(what + -by));
+      });
+    }).then(function () { self.moving = false; });
+  };
+
   Editor.prototype.drawBanner = function () {
     var a = document.activeElement, act = a && this.bannerEl.contains(a) ? a.getAttribute('data-act') : '';
     this.bannerEl.innerHTML = this.bannerHTML();
@@ -711,9 +815,10 @@
 
   Editor.prototype.drawCompare = function () {
     var a = this.bannerEl.querySelector('.rbe-cmp-a'), b = this.bannerEl.querySelector('.rbe-cmp-b'), n = this.cur;
-    if (!a || !b || !n || !n.theirs) return;
+    var theirs = n && (n.clash ? pageModel(n.clash.page) : n.theirs);
+    if (!a || !b || !theirs) return;
     a.innerHTML = this.render(n, n.page, true);
-    b.innerHTML = this.render(n, n.theirs, true);
+    b.innerHTML = this.render(n, theirs, true);
     this.tidyPreview(a); this.tidyPreview(b);
   };
 
@@ -847,7 +952,7 @@
         h += '<div class="rbe-banner warn" role="group" aria-label="Remove this chapter"><p>Remove this chapter and its ' + ch.pages.length + (ch.pages.length === 1 ? ' page' : ' pages') +
           ' for good?</p><button type="button" class="rbe-btn rbe-sm" id="' + this.id('rmch-yes') + '" data-act="rmch-yes">Yes, remove it</button><button type="button" class="rbe-btn rbe-sm" data-act="rmch-no">Keep it</button></div>';
       } else {
-        h += '<button type="button" class="rbe-btn rbe-sm" id="' + this.id('rmch') + '" data-act="rmch">Remove this chapter</button>';
+        h += '<div class="rbe-row rbe-row-tight">' + this.moveButtons('mvch', ch.part.chapters, ch) + '<button type="button" class="rbe-btn rbe-sm" id="' + this.id('rmch') + '" data-act="rmch">Remove this chapter</button></div>';
       }
       h += '</div>';
     }
@@ -1002,7 +1107,9 @@
     this.cur = n;
     this.palOpen = false;
     this.compare = false;
+    this.seeTheirs = false;
     this.confirm = '';
+    this.syncSaved();
     this.drawToc();
     this.drawBanner();
     this.drawFields();
@@ -1111,6 +1218,10 @@
       case 'addchapter': this.addHouseChapter(); return;
       case 'compare': this.compare = !this.compare; this.drawBanner(); return;
       case 'keep': this.keepMine(); return;
+      case 'clash-see': this.seeTheirs = !this.seeTheirs; this.drawBanner(); return;
+      case 'clash-both': this.answerClash(true); return;
+      case 'clash-mine': this.answerClash(false); return;
+      case 'mvpage': case 'mvch': this.move(act, +b.getAttribute('data-d')); return;
       case 'theirs': case 'reset':
         this.confirm = 'drop'; this.drawBanner(); return;
       case 'drop-no': this.confirm = ''; this.drawBanner(); return;
@@ -1140,6 +1251,7 @@
         if (!blk) return;
         n.page.blocks.splice(i, 1);
         this.edited();
+        if (!isBlankText(blk)) this.offerUndo(n, n.page.blocks, i, blk, (TYPES[blk.type] || WIDGET_TYPE).name + ' removed');
         this.drawFields(n.page.blocks.length ? this.id('mv-' + Math.min(i, n.page.blocks.length - 1) + '-down') : this.id('addblk'));
         if (document.activeElement === document.body || !this.fieldsEl.contains(document.activeElement)) this.focusId(this.id('addblk'));
         return;
@@ -1166,8 +1278,9 @@
       case 'rmrow':
         if (!blk) return;
         var l2 = b.getAttribute('data-list');
-        blk[l2].splice(+b.getAttribute('data-j'), 1);
+        var j2 = +b.getAttribute('data-j'), row = blk[l2].splice(j2, 1)[0];
         this.edited();
+        if (JSON.stringify(row) !== JSON.stringify(newRow(l2))) this.offerUndo(n, blk[l2], j2, row, 'Line removed');
         this.drawFields(this.id('add-' + i + '-' + l2));
         return;
       case 'fmt':
@@ -1180,16 +1293,43 @@
     }
   };
 
+  // A removed block or line goes at once and can be put back from the notice.
+  Editor.prototype.offerUndo = function (n, list, at, what, message) {
+    var self = this, page = n.page;
+    if (!Chronicle.holdForUndo) return;
+    Chronicle.holdForUndo({
+      message: message,
+      restore: function () {
+        var there = n.page === page && self.byId[n.uid] === n &&
+          (list === page.blocks || page.blocks.some(function (b) { return ['items', 'steps', 'notice', 'stats', 'bands'].some(function (k) { return b[k] === list; }); }));
+        if (self.dead || !there) {
+          Chronicle.notify('That page has changed since, so nothing was put back.', 'error');
+          return;
+        }
+        list.splice(Math.min(at, list.length), 0, what);
+        if (self.cur === n) { self.edited(); self.drawFields(); } else self.touch(n);
+      }
+    });
+  };
+
   // --- State changes that need the server ------------------------------------
 
   Editor.prototype.keepMine = function () {
     var self = this, n = this.cur;
     if (!n) return;
     this.op(function () {
-      return self.flush(n).then(function () {
+      return self.flush(n).then(function (ok) {
+        if (!ok) throw new Error(n.error || CLASH);
         return self.call('POST', self.pageUrl(n.ch, n.key, '/keep'), {});
       }).then(function (j) {
+        var was = n.state;
         self.applyEntry(n, j && j.entry, false);
+        // A copy that becomes the campaign's own page goes after its others.
+        if (n.state === 'mine' && was !== 'mine') {
+          n.ch.pages.splice(n.ch.pages.indexOf(n), 1);
+          n.ch.pages.push(n);
+          self.drawToc();
+        }
         if (self.cur === n) { self.compare = false; self.drawBanner(); }
         self.refreshNode(n);
       });
@@ -1298,7 +1438,16 @@
     var self = this, to = safeUrl(url);
     if (!to) return;
     this.flushAll().then(function (ok) {
-      if (self.dead || !ok) return;
+      if (self.dead) return;
+      if (!ok) {
+        // A clash waiting on another page is shown rather than only named.
+        Object.keys(self.byId).some(function (k) {
+          var n = self.byId[k];
+          if (n.clash && n !== self.cur) self.select(n);
+          return !!n.clash;
+        });
+        return;
+      }
       window.location.assign(to);
     });
   };

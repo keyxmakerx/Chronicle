@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,7 +31,13 @@ type BookEditService interface {
 	Edition(ctx context.Context, campaignID string, pkg *BookPackage) (*Book, error)
 	EditorSource(ctx context.Context, campaignID string, pkg *BookPackage) (*BookEditorSource, error)
 
-	SavePage(ctx context.Context, campaignID, userID string, pkg *BookPackage, chapterID, key string, rawPage []byte) (*BookPageEntry, error)
+	// SavePage replaces a page's content. baseRev is the Rev the editor started
+	// from ("" when it sends none, and then the last save wins); a page that
+	// has moved on is left alone and the error is a *BookPageClash.
+	SavePage(ctx context.Context, campaignID, userID string, pkg *BookPackage, chapterID, key, baseRev string, rawPage []byte) (*BookPageEntry, error)
+	// MovePage moves a page the campaign added one place up (by -1) or down (1)
+	// among its own pages, and returns their keys in the new order.
+	MovePage(ctx context.Context, campaignID string, pkg *BookPackage, chapterID, key string, by int) ([]string, error)
 	AddPage(ctx context.Context, campaignID, userID string, pkg *BookPackage, chapterID string, rawPage []byte) (*BookPageEntry, error)
 	// DeletePage drops a copy (the package page returns) or deletes an own
 	// page. The entry is nil when no page is left at that key.
@@ -40,6 +47,8 @@ type BookEditService interface {
 	CreateChapter(ctx context.Context, campaignID, userID string, pkg *BookPackage, title string) (*BookChapterEntry, error)
 	UpdateChapter(ctx context.Context, campaignID string, pkg *BookPackage, chapterID string, in UpdateBookChapterInput) (*BookChapterEntry, error)
 	DeleteChapter(ctx context.Context, campaignID string, pkg *BookPackage, chapterID string) error
+	// MoveChapter is MovePage for a house chapter; it returns the chapters' ids.
+	MoveChapter(ctx context.Context, campaignID string, pkg *BookPackage, chapterID string, by int) ([]string, error)
 	// WriteHouseChapter writes a whole house-rules chapter from a draft (see
 	// book_house_draft.go): a new one when chapterID is "".
 	WriteHouseChapter(ctx context.Context, campaignID, userID string, pkg *BookPackage, chapterID, title string, d *HouseChapterDraft) (*BookChapterEntry, error)
@@ -240,7 +249,7 @@ func mergePackageChapter(pkg *BookPackage, ch BookChapter, copies map[int]*Store
 		theirs := toAuthored(ap)
 		cp := copies[i]
 		if cp == nil {
-			ec.entry.Pages = append(ec.entry.Pages, BookPageEntry{Key: fmt.Sprintf("p%d", i), State: PageStatePackage, Page: theirs})
+			ec.entry.Pages = append(ec.entry.Pages, BookPageEntry{Key: fmt.Sprintf("p%d", i), Rev: packagePageRev, State: PageStatePackage, Page: theirs})
 			ec.built.Pages = append(ec.built.Pages, ch.Pages[i])
 			continue
 		}
@@ -287,7 +296,7 @@ func mergeHouseChapter(pkg *BookPackage, h *HouseChapter, owns []*StoredBookPage
 // rules (or the package's widget list) can change after it was saved. A page
 // that no longer passes shows Directors why, as a problem block.
 func (c *editionChapter) addStored(pkg *BookPackage, s *StoredBookPage, state string, theirs *authoredPage) {
-	entry := BookPageEntry{Key: pageKey(*s), State: state, Theirs: theirs, Page: authoredPage{Blocks: []authoredBlock{}}}
+	entry := BookPageEntry{Key: pageKey(*s), Rev: s.rev(), State: state, Theirs: theirs, Page: authoredPage{Blocks: []authoredBlock{}}}
 	position := len(c.entry.Pages) + 1
 
 	var decoded bookPageYAML
@@ -431,7 +440,7 @@ func (ed *edition) editableChapter(chapterID string) (*editionChapter, error) {
 	return c, nil
 }
 
-func (s *bookEditService) SavePage(ctx context.Context, campaignID, userID string, pkg *BookPackage, chapterID, key string, rawPage []byte) (*BookPageEntry, error) {
+func (s *bookEditService) SavePage(ctx context.Context, campaignID, userID string, pkg *BookPackage, chapterID, key, baseRev string, rawPage []byte) (*BookPageEntry, error) {
 	ed, err := s.load(ctx, campaignID, pkg)
 	if err != nil {
 		return nil, err
@@ -453,18 +462,32 @@ func (s *bookEditService) SavePage(ctx context.Context, campaignID, userID strin
 		return nil, err
 	}
 
+	prev := ch.copies[index]
 	if own {
-		var replaced *StoredBookPage
+		prev = nil
 		for _, o := range ch.owns {
 			if o.ID == ownID {
-				replaced = o
+				prev = o
 			}
 		}
-		if err := ed.checkRoom(stored, replaced); err != nil {
+	}
+	if prev != nil && prev.PageJSON == stored {
+		// Already these words: a save sent again after its answer was lost.
+		return s.entry(ctx, campaignID, pkg, chapterID, key)
+	}
+	if baseRev != "" && baseRev != prev.rev() {
+		return nil, s.clash(ctx, campaignID, pkg, chapterID, key)
+	}
+	if err := ed.checkRoom(stored, prev); err != nil {
+		return nil, err
+	}
+	if own {
+		ok, err := s.repo.UpdateOwn(ctx, *prev, stored, userID)
+		if err != nil {
 			return nil, err
 		}
-		if err := s.repo.UpdateOwn(ctx, campaignID, pkg.SystemID, chapterID, ownID, stored, userID); err != nil {
-			return nil, err
+		if !ok {
+			return nil, s.clash(ctx, campaignID, pkg, chapterID, key)
 		}
 		return s.entry(ctx, campaignID, pkg, chapterID, key)
 	}
@@ -475,18 +498,64 @@ func (s *bookEditService) SavePage(ctx context.Context, campaignID, userID strin
 		CampaignID: campaignID, SystemID: pkg.SystemID, ChapterID: chapterID, PackageIndex: &index,
 		PageJSON: stored, UpdatedBy: userID,
 	}
-	if err := ed.checkRoom(stored, ch.copies[index]); err != nil {
-		return nil, err
-	}
-	if existing := ch.copies[index]; existing != nil {
-		sp.BaseHash = existing.BaseHash
+	if prev != nil {
+		sp.BaseHash = prev.BaseHash
 	} else if index < ch.nPackage {
 		sp.BaseHash = hashBookPage(ch.pkgPages[index])
 	}
-	if err := s.repo.SaveCopy(ctx, sp); err != nil {
+	if ok, err := s.repo.SaveCopy(ctx, sp, prev); err != nil {
 		return nil, err
+	} else if !ok {
+		return nil, s.clash(ctx, campaignID, pkg, chapterID, key)
 	}
 	return s.entry(ctx, campaignID, pkg, chapterID, key)
+}
+
+// clash reads the page as it is now into a *BookPageClash, or says why it
+// can't (the page is gone).
+func (s *bookEditService) clash(ctx context.Context, campaignID string, pkg *BookPackage, chapterID, key string) error {
+	e, err := s.entry(ctx, campaignID, pkg, chapterID, key)
+	if err != nil {
+		return err
+	}
+	return &BookPageClash{Entry: e}
+}
+
+// moved returns list with the item at i one place up (by -1) or down (by 1);
+// at the end of the list already, the list is unchanged.
+func moved[T any](list []T, i, by int) ([]T, error) {
+	if by != 1 && by != -1 {
+		return nil, apperror.NewBadRequest("a move is one place up or down")
+	}
+	out := append([]T(nil), list...)
+	if j := i + by; j >= 0 && j < len(out) {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, nil
+}
+
+func (s *bookEditService) MovePage(ctx context.Context, campaignID string, pkg *BookPackage, chapterID, key string, by int) ([]string, error) {
+	ed, err := s.load(ctx, campaignID, pkg)
+	if err != nil {
+		return nil, err
+	}
+	ch, err := ed.editableChapter(chapterID)
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(ch.owns, func(o *StoredBookPage) bool { return pageKey(*o) == key })
+	if at < 0 {
+		return nil, apperror.NewNotFound("page not found")
+	}
+	owns, err := moved(ch.owns, at, by)
+	if err != nil {
+		return nil, err
+	}
+	ids, keys := make([]int64, len(owns)), make([]string, len(owns))
+	for i, o := range owns {
+		ids[i], keys[i] = o.ID, pageKey(*o)
+	}
+	return keys, s.repo.OrderOwn(ctx, campaignID, pkg.SystemID, chapterID, ids)
 }
 
 func (s *bookEditService) AddPage(ctx context.Context, campaignID, userID string, pkg *BookPackage, chapterID string, rawPage []byte) (*BookPageEntry, error) {
@@ -583,8 +652,13 @@ func (s *bookEditService) KeepPage(ctx context.Context, campaignID, userID strin
 	sp := *cp
 	sp.BaseHash = hashBookPage(ch.pkgPages[index])
 	sp.UpdatedBy = userID
-	if err := s.repo.SaveCopy(ctx, sp); err != nil {
+	if sp.BaseHash == cp.BaseHash {
+		return s.entry(ctx, campaignID, pkg, chapterID, key)
+	}
+	if ok, err := s.repo.SaveCopy(ctx, sp, cp); err != nil {
 		return nil, err
+	} else if !ok {
+		return nil, s.clash(ctx, campaignID, pkg, chapterID, key)
 	}
 	return s.entry(ctx, campaignID, pkg, chapterID, key)
 }
@@ -772,6 +846,29 @@ func (s *bookEditService) DeleteChapter(ctx context.Context, campaignID string, 
 	}
 	_, err = s.repo.DeleteChapter(ctx, campaignID, pkg.SystemID, chapterID)
 	return err
+}
+
+func (s *bookEditService) MoveChapter(ctx context.Context, campaignID string, pkg *BookPackage, chapterID string, by int) ([]string, error) {
+	ed, err := s.load(ctx, campaignID, pkg)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, p := range ed.parts {
+		for _, c := range p.chapters {
+			if c.house != nil {
+				ids = append(ids, c.house.ChapterID)
+			}
+		}
+	}
+	at := slices.Index(ids, chapterID)
+	if at < 0 {
+		return nil, apperror.NewNotFound("chapter not found")
+	}
+	if ids, err = moved(ids, at, by); err != nil {
+		return nil, err
+	}
+	return ids, s.repo.OrderChapters(ctx, campaignID, pkg.SystemID, ids)
 }
 
 func (s *bookEditService) chapterEntry(ctx context.Context, campaignID string, pkg *BookPackage, chapterID string) (*BookChapterEntry, error) {

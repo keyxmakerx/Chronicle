@@ -155,6 +155,15 @@
           });
       }
 
+      // Puts the post at index from at index to, on screen and on the server.
+      function movePost(from, to) {
+        if (from === to || !state.posts[from] || !state.posts[to]) return;
+        var before = state.posts.map(function (p) { return p.id; });
+        state.posts.splice(to, 0, state.posts.splice(from, 1)[0]);
+        reorderPosts(state.posts.map(function (p) { return p.id; }), before);
+        render();
+      }
+
       // --- Render ---
 
       function render() {
@@ -228,18 +237,25 @@
         Chronicle.mountWidgets(slot);
       }
 
+      // Move up or down in a post's menu, for where a drag can't reach.
+      function moveItem(post, by, off) {
+        return '<button class="w-full text-left px-3 py-1.5 text-xs hover:bg-surface-alt' + (off ? ' opacity-50' : '') + '" data-action="move-post" data-by="' + by + '" data-post-id="' + esc(post.id) + '"' + (off ? ' disabled' : '') + '>' +
+          '<i class="fa-solid fa-arrow-' + (by < 0 ? 'up' : 'down') + ' word-ic mr-2"></i>Move ' + (by < 0 ? 'up' : 'down') + '</button>';
+      }
+
       function renderPost(post, index) {
         var isExpanded = state.expandedPostId === post.id;
         var h = '';
 
-        h += '<div class="card overflow-hidden" data-post-id="' + esc(post.id) + '"' + (post.isPrivate ? ' data-dm-only' : '');
+        // No clipping: the post's menu hangs below a folded card.
+        h += '<div class="card" data-post-id="' + esc(post.id) + '"' + (post.isPrivate ? ' data-dm-only' : '');
         if (editable) {
           h += ' draggable="true" data-post-index="' + index + '"';
         }
         h += '>';
 
         // Post header (always visible, clickable to expand/collapse).
-        h += '<div class="px-4 py-3 flex items-center gap-2 cursor-pointer select-none hover:bg-surface-alt/50 transition-colors" data-action="toggle-post" data-post-id="' + esc(post.id) + '">';
+        h += '<div class="px-4 py-3 flex items-center gap-2 cursor-pointer select-none rounded-lg hover:bg-surface-alt/50 transition-colors" data-action="toggle-post" data-post-id="' + esc(post.id) + '">';
 
         // Drag handle.
         if (editable) {
@@ -263,6 +279,7 @@
           h += '<button class="text-fg-muted hover:text-fg text-xs p-1" data-action="post-menu" data-post-id="' + esc(post.id) + '" title="More actions"><i class="fa-solid fa-ellipsis-vertical"></i></button>';
           h += '<div class="hidden absolute right-0 top-full mt-1 bg-surface border border-edge rounded-lg shadow-elev-hover py-1 z-20 min-w-[140px]" data-menu="' + esc(post.id) + '">';
           h += '<button class="w-full text-left px-3 py-1.5 text-xs hover:bg-surface-alt" data-action="rename-post" data-post-id="' + esc(post.id) + '"><i class="fa-solid fa-pen word-ic mr-2"></i>Rename</button>';
+          h += moveItem(post, -1, index === 0) + moveItem(post, 1, index === state.posts.length - 1);
           if (canHide) {
             h += '<button class="w-full text-left px-3 py-1.5 text-xs hover:bg-surface-alt" data-action="toggle-private" data-post-id="' + esc(post.id) + '"><i class="fa-solid fa-' + (post.isPrivate ? 'unlock' : 'lock') + ' mr-2"></i>' + (post.isPrivate ? 'Make Public' : 'Make ' + Chronicle.gmTerm() + ' Only') + '</button>';
           }
@@ -357,6 +374,17 @@
           });
         }
 
+        Array.prototype.forEach.call(el.querySelectorAll('[data-action="move-post"]'), function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var id = btn.getAttribute('data-post-id'), at = state.posts.indexOf(findPost(id));
+            movePost(at, at + Number(btn.getAttribute('data-by')));
+            // The list was drawn again: the menu's button is where to go on from.
+            var menu = el.querySelector('[data-action="post-menu"][data-post-id="' + id + '"]');
+            if (menu) menu.focus();
+          });
+        });
+
         // Toggle private.
         var privateBtns = el.querySelectorAll('[data-action="toggle-private"]');
         for (var n = 0; n < privateBtns.length; n++) {
@@ -427,18 +455,7 @@
             e.preventDefault();
             this.classList.remove('ring-2', 'ring-accent');
             var dropIndex = parseInt(this.getAttribute('data-post-index'), 10);
-            if (dragSrcIndex === null || dragSrcIndex === dropIndex) return;
-
-            // Reorder in local state.
-            var before = state.posts.map(function (p) { return p.id; });
-            var moved = state.posts.splice(dragSrcIndex, 1)[0];
-            state.posts.splice(dropIndex, 0, moved);
-
-            // Send reorder to API.
-            var postIds = state.posts.map(function (p) { return p.id; });
-            reorderPosts(postIds, before);
-
-            render();
+            if (dragSrcIndex !== null) movePost(dragSrcIndex, dropIndex);
           });
 
           cards[i].addEventListener('dragend', function () {

@@ -16,12 +16,19 @@ type BookEditRepository interface {
 	// Load returns everything the campaign has changed for the system.
 	Load(ctx context.Context, campaignID, systemID string) (*BookEdits, error)
 
-	// SaveCopy creates or replaces the campaign's copy of a package page.
-	SaveCopy(ctx context.Context, p StoredBookPage) error
+	// SaveCopy creates the campaign's copy of a package page (prev nil) or
+	// replaces prev, the copy it was read as. False, with nothing written,
+	// when the stored page is no longer that one.
+	SaveCopy(ctx context.Context, p StoredBookPage, prev *StoredBookPage) (bool, error)
 	// AddOwn appends a page the campaign adds and returns its row id.
 	AddOwn(ctx context.Context, p StoredBookPage) (int64, error)
-	// UpdateOwn replaces the content of a page the campaign added.
-	UpdateOwn(ctx context.Context, campaignID, systemID, chapterID string, id int64, pageJSON, userID string) error
+	// UpdateOwn replaces the content of prev, a page the campaign added. False,
+	// with nothing written, when the stored page is no longer prev.
+	UpdateOwn(ctx context.Context, prev StoredBookPage, pageJSON, userID string) (bool, error)
+	// OrderOwn puts a chapter's own pages, and OrderChapters the house
+	// chapters, in the order given.
+	OrderOwn(ctx context.Context, campaignID, systemID, chapterID string, ids []int64) error
+	OrderChapters(ctx context.Context, campaignID, systemID string, chapterIDs []string) error
 	// DeleteCopy drops the copy of a package page; false when there was none.
 	DeleteCopy(ctx context.Context, campaignID, systemID, chapterID string, index int) (bool, error)
 	// DeleteOwn deletes a page the campaign added; false when there was none.
@@ -116,22 +123,27 @@ func scanPage(s rowScanner) (*StoredBookPage, error) {
 	return &p, nil
 }
 
-func (r *bookEditRepository) SaveCopy(ctx context.Context, p StoredBookPage) error {
+func (r *bookEditRepository) SaveCopy(ctx context.Context, p StoredBookPage, prev *StoredBookPage) (bool, error) {
 	if p.PackageIndex == nil {
-		return apperror.NewInternal(errors.New("SaveCopy without a package index"))
+		return false, apperror.NewInternal(errors.New("SaveCopy without a package index"))
 	}
-	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO campaign_book_pages
-		   (campaign_id, system_id, chapter_id, package_index, sort_order, page_json, base_hash, updated_by)
-		 VALUES (?, ?, ?, ?, 0, ?, NULLIF(?, ''), NULLIF(?, ''))
-		 ON DUPLICATE KEY UPDATE page_json = VALUES(page_json), base_hash = VALUES(base_hash),
-		                         updated_by = VALUES(updated_by)`,
-		p.CampaignID, p.SystemID, p.ChapterID, *p.PackageIndex, p.PageJSON, p.BaseHash, p.UpdatedBy)
-	if err != nil {
-		return internalErr(err)
+	if prev == nil {
+		// Another editor's first copy holds the slot's unique key.
+		return r.exec(ctx, `INSERT INTO campaign_book_pages
+			   (campaign_id, system_id, chapter_id, package_index, sort_order, page_json, base_hash, updated_by)
+			 VALUES (?, ?, ?, ?, 0, ?, NULLIF(?, ''), NULLIF(?, ''))
+			 ON DUPLICATE KEY UPDATE id = id`,
+			p.CampaignID, p.SystemID, p.ChapterID, *p.PackageIndex, p.PageJSON, p.BaseHash, p.UpdatedBy)
 	}
-	return nil
+	return r.exec(ctx, `UPDATE campaign_book_pages
+		   SET page_json = ?, base_hash = NULLIF(?, ''), updated_by = NULLIF(?, '')
+		 WHERE campaign_id = ? AND system_id = ? AND chapter_id = ? AND package_index = ? AND `+pageUnchanged,
+		p.PageJSON, p.BaseHash, p.UpdatedBy, p.CampaignID, p.SystemID, p.ChapterID, *p.PackageIndex, prev.rev())
 }
+
+// pageUnchanged matches a page still holding the text a rev was made from. A
+// hash, because the column's collation calls "The" and "the" equal.
+const pageUnchanged = `SHA2(page_json, 256) = ?`
 
 func (r *bookEditRepository) AddOwn(ctx context.Context, p StoredBookPage) (int64, error) {
 	var next int
@@ -156,12 +168,38 @@ func (r *bookEditRepository) AddOwn(ctx context.Context, p StoredBookPage) (int6
 	return id, nil
 }
 
-func (r *bookEditRepository) UpdateOwn(ctx context.Context, campaignID, systemID, chapterID string, id int64, pageJSON, userID string) error {
-	_, err := r.db.ExecContext(ctx,
-		`UPDATE campaign_book_pages SET page_json = ?, updated_by = NULLIF(?, '')
+func (r *bookEditRepository) UpdateOwn(ctx context.Context, prev StoredBookPage, pageJSON, userID string) (bool, error) {
+	return r.exec(ctx, `UPDATE campaign_book_pages SET page_json = ?, updated_by = NULLIF(?, '')
+		  WHERE campaign_id = ? AND system_id = ? AND chapter_id = ? AND id = ? AND package_index IS NULL AND `+pageUnchanged,
+		pageJSON, userID, prev.CampaignID, prev.SystemID, prev.ChapterID, prev.ID, prev.rev())
+}
+
+func (r *bookEditRepository) OrderOwn(ctx context.Context, campaignID, systemID, chapterID string, ids []int64) error {
+	return r.inOrder(ctx, len(ids), `UPDATE campaign_book_pages SET sort_order = ?
 		  WHERE campaign_id = ? AND system_id = ? AND chapter_id = ? AND id = ? AND package_index IS NULL`,
-		pageJSON, userID, campaignID, systemID, chapterID, id)
+		func(i int) []any { return []any{i + 1, campaignID, systemID, chapterID, ids[i]} })
+}
+
+func (r *bookEditRepository) OrderChapters(ctx context.Context, campaignID, systemID string, chapterIDs []string) error {
+	return r.inOrder(ctx, len(chapterIDs), `UPDATE campaign_book_chapters SET sort_order = ?
+		  WHERE campaign_id = ? AND system_id = ? AND chapter_id = ?`,
+		func(i int) []any { return []any{i + 1, campaignID, systemID, chapterIDs[i]} })
+}
+
+// inOrder runs one UPDATE per row in a transaction, so an order is never
+// half written.
+func (r *bookEditRepository) inOrder(ctx context.Context, n int, query string, args func(i int) []any) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
+		return internalErr(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for i := 0; i < n; i++ {
+		if _, err := tx.ExecContext(ctx, query, args(i)...); err != nil {
+			return internalErr(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return internalErr(err)
 	}
 	return nil
@@ -179,7 +217,8 @@ func (r *bookEditRepository) DeleteOwn(ctx context.Context, campaignID, systemID
 		campaignID, systemID, chapterID, id)
 }
 
-// exec runs a write and reports whether it touched a row.
+// exec runs a write and reports whether it changed a row. An update to the
+// values a row already holds counts as none, so callers skip those.
 func (r *bookEditRepository) exec(ctx context.Context, query string, args ...any) (bool, error) {
 	res, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
