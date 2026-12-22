@@ -115,6 +115,35 @@ func (h *Handler) ListPosts(c *echo.Context) error {
 	return c.JSON(http.StatusOK, posts)
 }
 
+// GetPostText returns one post's body, for the text editor to open.
+// GET /campaigns/:id/entities/:eid/posts/:pid
+func (h *Handler) GetPostText(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+
+	entityID := c.Param("eid")
+	postID := c.Param("pid")
+	if entityID == "" || postID == "" {
+		return apperror.NewBadRequest("entity and post ID are required")
+	}
+	if err := h.requireViewableEntity(c, cc, entityID); err != nil {
+		return err
+	}
+	post, err := h.service.GetByID(c.Request().Context(), postID)
+	if err != nil {
+		return err
+	}
+	if post.CampaignID != cc.Campaign.ID || post.EntityID != entityID || (post.IsPrivate && !cc.CanAuthorDmOnly()) {
+		return apperror.NewNotFound("post not found")
+	}
+
+	locked := h.requirePostWrite(c, cc, post, true) != nil
+	served := h.servedPost(c, cc, post)
+	return c.JSON(http.StatusOK, PostText{Entry: served.Entry, EntryHTML: served.EntryHTML, Locked: locked})
+}
+
 // CreatePost creates a new post attached to an entity.
 // POST /campaigns/:id/entities/:eid/posts
 func (h *Handler) CreatePost(c *echo.Context) error {
@@ -179,6 +208,9 @@ func (h *Handler) UpdatePost(c *echo.Context) error {
 	var req UpdatePostRequest
 	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
 		return apperror.NewBadRequest("invalid JSON body")
+	}
+	if req.EntryHTML == nil {
+		req.EntryHTML = req.EditorHTML
 	}
 	textChange := req.Entry != nil || req.EntryHTML != nil
 	if err := h.requirePostWrite(c, cc, existing, textChange); err != nil {

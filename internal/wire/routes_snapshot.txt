@@ -1212,6 +1212,7 @@ PUT	/campaigns/:id/entities/:eid/popup-config	session	plugins/entities.(*Handler
 GET	/campaigns/:id/entities/:eid/posts	public-capable	widgets/posts.(*Handler).ListPosts	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/entities/:eid/posts	session	widgets/posts.(*Handler).CreatePost	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/entities/:eid/posts/:pid	session	widgets/posts.(*Handler).DeletePost	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/entities/:eid/posts/:pid	public-capable	widgets/posts.(*Handler).GetPostText	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 PUT	/campaigns/:id/entities/:eid/posts/:pid	session	widgets/posts.(*Handler).UpdatePost	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/entities/:eid/posts/reorder	session	widgets/posts.(*Handler).ReorderPosts	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/entities/:eid/preview	public-capable	plugins/entities.(*Handler).PreviewAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess

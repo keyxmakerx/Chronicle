@@ -1069,6 +1069,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	entity.UpdatedAt = time.Now().UTC()
 	entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 
+	entity.changedFrom = &before
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("updating entity: %w", err))
 	}
@@ -3412,6 +3413,8 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 	switch input.Visibility {
 	case VisibilityDefault:
 		// Switch to legacy mode: update is_private, clear custom permissions.
+		before := *entity
+		entity.changedFrom = &before
 		entity.IsPrivate = input.IsPrivate
 		entity.UpdatedAt = time.Now().UTC()
 		entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
