@@ -461,6 +461,10 @@ type Entity struct {
 	// already without the ones only some readers may see; unset, Create
 	// indexes no field values.
 	searchFields map[string]any
+
+	// changedFrom, when set, is the page as its caller read it, so Update
+	// writes only what the caller changed; unset, it writes every column.
+	changedFrom *Entity
 }
 
 // IsOwnedBy reports whether userID is this entity's claimed owner (used to

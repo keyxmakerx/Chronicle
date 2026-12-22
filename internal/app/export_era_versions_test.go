@@ -45,7 +45,7 @@ func TestEraPageVersionsRoundTrip(t *testing.T) {
 		},
 	}}
 	slugs := map[string]string{"old-1": "emberfall"}
-	out := (&calendarExportAdapter{versions: src}).exportPageVersions(context.Background(), 7, func(id string) string { return slugs[id] })
+	out, _ := (&calendarExportAdapter{versions: src}).exportPageVersions(context.Background(), 7, func(id string) string { return slugs[id] })
 	if len(out) != 1 || out[0].EntitySlug != "emberfall" {
 		t.Fatalf("export = %+v, want only the page that has a slug", out)
 	}

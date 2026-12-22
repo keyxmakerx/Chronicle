@@ -279,6 +279,19 @@ type WidgetDef struct {
 	// than an entity page (the encounter builder's budget panel), so the
 	// Customizer never offers it as a block.
 	HostMounted bool `json:"host_mounted,omitempty"`
+
+	// OnSight loads the script only on pages that show the widget (ADR-063).
+	// Without it the script loads on every campaign page, which a script
+	// needs when it does more than mount its own widget.
+	OnSight bool `json:"on_sight,omitempty"`
+
+	// Needs lists the package's other widgets and text renderers, by slug,
+	// that an on-sight script uses; they load with it, in manifest order.
+	Needs []string `json:"needs,omitempty"`
+
+	// LoadsWith lists Chronicle widgets, by data-widget name, that the script
+	// adds to; an on-sight script also loads on pages that show one of them.
+	LoadsWith []string `json:"loads_with,omitempty"`
 }
 
 // TextRendererDef describes a JS text renderer provided by a game system.
@@ -297,6 +310,9 @@ type TextRendererDef struct {
 
 	// EntryPoint is the global variable/class name exported by the script.
 	EntryPoint string `json:"entry_point,omitempty"`
+
+	// OnSight loads the script only with a widget that lists it in Needs.
+	OnSight bool `json:"on_sight,omitempty"`
 
 	// Description is a short summary of what the renderer does.
 	Description string `json:"description,omitempty"`
@@ -749,6 +765,9 @@ type CreatorNumbersDef struct {
 	// Sums set fields to the total of numbers read from picked entries
 	// (Stamina from a class and a kit).
 	Sums []CreatorSumDef `json:"sums,omitempty"`
+
+	// Levels says what those numbers gain as the hero levels up.
+	Levels *LevelNumbersDef `json:"levels,omitempty"`
 }
 
 // CreatorCharacteristicsDef names the fields an array is placed on and the
@@ -1387,6 +1406,10 @@ func ValidateManifest(m *SystemManifest) error {
 		if strings.Contains(tr.File, "..") {
 			return fmt.Errorf("text_renderer %d (%s): file must not contain path traversal", i, tr.Slug)
 		}
+	}
+
+	if err := validateWidgetLoading(m); err != nil {
+		return err
 	}
 
 	if err := validateDMScreen(m.DMScreen); err != nil {

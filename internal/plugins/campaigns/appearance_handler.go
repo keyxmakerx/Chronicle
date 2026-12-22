@@ -22,6 +22,15 @@ var appearancePictureLimits = map[string]int64{
 	"menu":     3 << 19, // 1.5 MB: the menu's banner corner
 }
 
+// MaxAppearancePictureBytes is the largest of the Customize picture limits.
+func MaxAppearancePictureBytes() int64 {
+	var largest int64
+	for _, v := range appearancePictureLimits {
+		largest = max(largest, v)
+	}
+	return largest
+}
+
 // SaveAppearanceAPI handles PUT /campaigns/:id/appearance: one Save from
 // the Customize page, carrying the whole draft.
 func (h *Handler) SaveAppearanceAPI(c *echo.Context) error {

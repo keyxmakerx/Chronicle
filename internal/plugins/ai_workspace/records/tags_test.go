@@ -96,7 +96,7 @@ func TestTagKind_Plan(t *testing.T) {
 		err     string
 	}{
 		{"new tag", tagRec(ActionCreate, "Moons", map[string]any{"color": "#112233", "dm_only": true}), owner, "makes the tag in #112233, hidden from players", ""},
-		{"new tag, no keys", tagRec(ActionCreate, "Moons", nil), owner, "makes the tag", ""},
+		{"new tag, no keys", tagRec(ActionCreate, "Moons", nil), owner, "makes the tag, players see it", ""},
 		{"spelling finds the same tag", tagRec(ActionCreate, "trade  hub", nil), owner, "", "already exists"},
 		{"rename on create", tagRec(ActionCreate, "Moons", map[string]any{"rename_to": "X"}), owner, "", "only applies to action: update"},
 		{"bad colour", tagRec(ActionCreate, "Moons", map[string]any{"color": "purple"}), owner, "", "#RRGGBB"},
@@ -116,7 +116,7 @@ func TestTagKind_Plan(t *testing.T) {
 		{"dm_only text true", tagRec(ActionUpdate, "Gods", map[string]any{"dm_only": "True"}), owner, "hidden from players", ""},
 		{"nothing to change", tagRec(ActionUpdate, "Gods", nil), owner, "", "nothing to change"},
 		{"follow the campaign", tagRec(ActionUpdate, "Gods", map[string]any{"color": ""}), owner, "colour the campaign's", ""},
-		{"new tag, empty colour", tagRec(ActionCreate, "Moons", map[string]any{"color": ""}), owner, "makes the tag", ""},
+		{"new tag, empty colour", tagRec(ActionCreate, "Moons", map[string]any{"color": ""}), owner, "makes the tag, players see it", ""},
 		{"update missing", tagRec(ActionUpdate, "Nope", map[string]any{"color": "#000000"}), owner, "", "no tag called"},
 		{"remove, with count", tagRec(ActionDelete, "Gods", nil), owner, "removes the tag from 2 pages", ""},
 		{"remove, one page", tagRec(ActionDelete, "Trade Hub", nil), owner, "removes the tag from 1 page", ""},

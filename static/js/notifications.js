@@ -139,6 +139,9 @@
    * @param {Object} [opts] - Options.
    * @param {number} [opts.duration=3000] - Auto-dismiss duration in ms. 0 = manual.
    *   An error defaults to manual, since it stays until dismissed.
+   * @param {boolean} [opts.forReader] - Takes the toast away when the browser is
+   *   signed out or signed in as someone else; use it when the toast holds the
+   *   reader's own words.
    * @param {function} [opts.undo] - Adds an Undo button that calls it and then
    *   dismisses the toast; use it when the action can be undone.
    * @param {Object} [opts.action] - After the text: a button {label, onClick(button)}
@@ -249,6 +252,7 @@
 
     container.appendChild(toast);
     toasts.push(record);
+    if (opts.forReader) document.addEventListener('chronicle:reader-changed', function () { dismissToast(toast, id); }, { once: true });
 
     // Animate in.
     requestAnimationFrame(function () {

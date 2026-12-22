@@ -227,8 +227,9 @@ func (r *relationRepository) UpdateMetadata(ctx context.Context, id int, metadat
 // can't overwrite a change made since its read. JSON is utf8mb4_bin in
 // MariaDB, so the comparison is byte-exact. Reports whether it wrote.
 func (r *relationRepository) UpdateMetadataIf(ctx context.Context, id int, expected, metadata json.RawMessage) (bool, error) {
-	query := `UPDATE entity_relations SET metadata = ? WHERE id = ? AND metadata = ?`
-	result, err := r.db.ExecContext(ctx, query, nullableJSON(metadata), id, []byte(expected))
+	// <=> so a listing with no metadata yet (NULL) can be guarded too.
+	query := `UPDATE entity_relations SET metadata = ? WHERE id = ? AND metadata <=> ?`
+	result, err := r.db.ExecContext(ctx, query, nullableJSON(metadata), id, nullableJSON(expected))
 	if err != nil {
 		return false, fmt.Errorf("updating relation metadata: %w", err)
 	}
@@ -237,6 +238,25 @@ func (r *relationRepository) UpdateMetadataIf(ctx context.Context, id int, expec
 		return false, fmt.Errorf("checking rows affected: %w", err)
 	}
 	return n == 1, nil
+}
+
+// ListTextMetadata implements TextMetadataStore.
+func (r *relationRepository) ListTextMetadata(ctx context.Context) (map[int]json.RawMessage, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, metadata FROM entity_relations WHERE metadata LIKE '"%'`)
+	if err != nil {
+		return nil, fmt.Errorf("listing text metadata: %w", err)
+	}
+	defer rows.Close()
+	out := map[int]json.RawMessage{}
+	for rows.Next() {
+		var id int
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, fmt.Errorf("scanning text metadata: %w", err)
+		}
+		out[id] = raw
+	}
+	return out, rows.Err()
 }
 
 // nullableJSON returns nil for empty/null JSON, or the raw bytes otherwise.

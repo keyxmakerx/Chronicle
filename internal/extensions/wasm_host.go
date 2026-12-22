@@ -75,6 +75,9 @@ type HostEnvironment struct {
 	// pluginManager is a back-reference for plugin-to-plugin messaging.
 	pluginManager *PluginManager
 
+	// campaigns says which extensions may be messaged in a campaign.
+	campaigns CampaignExtensionLister
+
 	// Per-call state, keyed by "extID:slug".
 	mu          sync.RWMutex
 	callContext map[string]*callState
@@ -85,6 +88,36 @@ type callState struct {
 	campaignID  string
 	extensionID string
 	logs        []string
+}
+
+// SetCampaignExtensions injects the lookup of each campaign's extensions; with
+// none wired no plugin-to-plugin message is delivered.
+func (h *HostEnvironment) SetCampaignExtensions(l CampaignExtensionLister) { h.campaigns = l }
+
+// messageContext is the context a message to targetExtID runs under: the
+// sender's campaign and, when a member started the call, that member, so the
+// receiver never does more than they could. It reports false when the target
+// is not switched on for the campaign.
+func (h *HostEnvironment) messageContext(ctx context.Context, targetExtID string) (context.Context, bool) {
+	campaignID := h.getCampaignIDFromContext(ctx)
+	if campaignID == "" || h.campaigns == nil {
+		return nil, false
+	}
+	enabled, err := enabledExtensions(ctx, h.campaigns, campaignID)
+	if err != nil {
+		slog.Warn("plugin message not delivered: could not read the campaign's extensions",
+			slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return nil, false
+	}
+	if !enabled[targetExtID] {
+		return nil, false
+	}
+	// The sender's own context ends with its call, so only the values move over.
+	out := WithCampaignID(context.Background(), campaignID)
+	if caller, ok := CallerFrom(ctx); ok {
+		out = WithCaller(out, caller)
+	}
+	return out, true
 }
 
 // NewHostEnvironment creates a new host environment with the given service adapters.
@@ -904,15 +937,16 @@ func (h *HostEnvironment) buildSendMessageFunction() extism.HostFunction {
 				"payload":       req.Payload,
 			})
 
+			callCtx, ok := h.messageContext(ctx, req.TargetExtID)
+			if !ok {
+				slog.Debug("plugin message skipped: target not enabled for the campaign",
+					slog.String("target", pluginKey(req.TargetExtID, req.TargetSlug)))
+				h.writeHostResult(p, stack, json.RawMessage(`{"ok":true}`))
+				return
+			}
+
 			// Dispatch asynchronously — fire and forget.
 			go func() {
-				var callCtx context.Context
-				if campaignID := h.getCampaignIDFromContext(ctx); campaignID != "" {
-					callCtx = WithCampaignID(context.Background(), campaignID)
-				} else {
-					callCtx = context.Background()
-				}
-
 				_, err := h.pluginManager.Call(callCtx, req.TargetExtID, req.TargetSlug, "on_message", json.RawMessage(envelope))
 				if err != nil {
 					slog.Warn("plugin message delivery failed",

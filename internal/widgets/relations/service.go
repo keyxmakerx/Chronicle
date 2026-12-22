@@ -1,6 +1,7 @@
 package relations
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/database"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 )
 
 // RelationService defines the business logic contract for entity relation
@@ -39,6 +41,10 @@ type RelationService interface {
 	// UpdateMetadata updates the metadata JSON for a relation.
 	// Used by the shop inventory widget to update price/quantity/stock.
 	UpdateMetadata(ctx context.Context, id int, metadata json.RawMessage) error
+
+	// MergeMetadata changes only the keys given (a null value removes its
+	// key), keeping what anyone else wrote to the others meanwhile.
+	MergeMetadata(ctx context.Context, id int, changes map[string]json.RawMessage) error
 
 	// UpdateMetadataIf updates the metadata only while it still equals
 	// expected, reporting whether it wrote.
@@ -202,6 +208,11 @@ func (s *relationService) Create(ctx context.Context, campaignID, sourceEntityID
 		isDmOnly = dmOnly[0]
 	}
 
+	metadata, err := objectMetadata(metadata)
+	if err != nil {
+		return nil, err
+	}
+
 	// Create forward relation: source → target.
 	forward := &Relation{
 		CampaignID:          campaignID,
@@ -307,13 +318,71 @@ func (s *relationService) GetCommonTypes() []RelationTypePair {
 	return CommonRelationTypes
 }
 
+// objectMetadata unwraps an object a client encoded twice and refuses any
+// other string, which no reader of the column understands.
+func objectMetadata(raw json.RawMessage) (json.RawMessage, error) {
+	out := json.RawMessage(relmeta.Unwrap(raw))
+	if relmeta.IsText(out) {
+		return nil, apperror.NewBadRequest("metadata must be an object, not text")
+	}
+	return out, nil
+}
+
 // UpdateMetadata updates the metadata JSON for a relation.
 func (s *relationService) UpdateMetadata(ctx context.Context, id int, metadata json.RawMessage) error {
+	metadata, err := objectMetadata(metadata)
+	if err != nil {
+		return err
+	}
 	if err := s.repo.UpdateMetadata(ctx, id, metadata); err != nil {
 		return err
 	}
 	s.publishByID(ctx, RelationEventMetadataUpdated, id)
 	return nil
+}
+
+// mergeAttempts bounds the retries when a purchase or another edit lands
+// between a merge's read and its write.
+const mergeAttempts = 5
+
+// MergeMetadata applies changes to the stored metadata object, writing only
+// while it is still what was read.
+func (s *relationService) MergeMetadata(ctx context.Context, id int, changes map[string]json.RawMessage) error {
+	for range mergeAttempts {
+		rel, err := s.repo.FindByID(ctx, id)
+		if err != nil {
+			return err
+		}
+		fields := map[string]json.RawMessage{}
+		if len(rel.Metadata) > 0 {
+			if err := json.Unmarshal(relmeta.Unwrap(rel.Metadata), &fields); err != nil {
+				return apperror.NewBadRequest("this item's stored details are not readable")
+			}
+			if fields == nil { // a stored "null"
+				fields = map[string]json.RawMessage{}
+			}
+		}
+		for k, v := range changes {
+			if string(v) == "null" {
+				delete(fields, k)
+				continue
+			}
+			fields[k] = v
+		}
+		next, err := json.Marshal(fields)
+		if err != nil {
+			return apperror.NewBadRequest("invalid metadata")
+		}
+		// The database reports an unchanged row as not written.
+		if bytes.Equal(next, rel.Metadata) {
+			return nil
+		}
+		ok, err := s.UpdateMetadataIf(ctx, id, rel.Metadata, next)
+		if err != nil || ok {
+			return err
+		}
+	}
+	return apperror.NewConflict("this item is busy; try the change again")
 }
 
 // UpdateMetadataIf updates the metadata only while it still equals expected.

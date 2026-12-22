@@ -363,7 +363,7 @@ func (c *questCalendar) Months() []quests.CalendarMonth {
 	return out
 }
 
-func (c *questCalendar) Leap() (int, int) { return c.cal.LeapYearEvery, c.cal.LeapYearOffset }
+func (c *questCalendar) Leap() (int, int) { return c.cal.LeapRule() }
 
 // Valid is the validation AbsoluteDay does not do: a month the calendar has
 // and a day that month has in that year (leap days included).
@@ -383,7 +383,7 @@ func (c *questCalendar) Label(d quests.DueDay) string {
 }
 
 func (c *questCalendar) DaysFromToday(d quests.DueDay) int {
-	return c.cal.AbsoluteDay(d.Year, d.Month, d.Day) - c.cal.CurrentAbsoluteDay()
+	return c.cal.DayNumber(d.Year, d.Month, d.Day) - c.cal.CurrentDayIndex()
 }
 
 // questDueSyncer is the slice of the quest service the entity-event fan-out

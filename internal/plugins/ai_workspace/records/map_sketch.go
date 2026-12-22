@@ -363,6 +363,8 @@ func (k MapSketchKind) Plan(ctx context.Context, campaignID string, a Actor, r R
 		}
 		if r.Visibility() == "dm_only" {
 			out.Summary += "; the new shapes and pins are hidden from players"
+		} else {
+			out.Summary += "; players see the new shapes and pins"
 		}
 		if w := stretchWarning(p.W, p.H, t.info); w != "" {
 			out.Warnings = append(out.Warnings, w)
@@ -376,6 +378,8 @@ func (k MapSketchKind) Plan(ctx context.Context, campaignID string, a Actor, r R
 		plural(shapes, "shape", "shapes"), plural(pins, "pin", "pins"), p.W, p.H), Warnings: p.Errs}
 	if r.Visibility() == "dm_only" {
 		out.Summary += "; its shapes and pins are hidden from players"
+	} else {
+		out.Summary += "; players see its shapes and pins"
 	}
 	if ms, err := k.Pins.ListMaps(ctx, campaignID); err == nil {
 		for _, m := range ms {

@@ -11,6 +11,10 @@
  * keep their brass bosses. Until a coloured picture is ready, and whenever
  * making one fails, the card shows the plain picture.
  *
+ * The pictures are large, so they are made in a worker, which is this same
+ * file: without a document it only answers { b, col } with the finished
+ * pictures. A browser that can't draw in a worker makes them on the page.
+ *
  * window.ChronicleHeroBorders(lib, root) returns { attrs, destroy }.
  *   lib   the library as the page hands it over, by key:
  *         { img, mask, over, corner, cornerMask, ground, dye, peak, gain, glow }
@@ -29,7 +33,11 @@
   var SAFE = /^[\w\-./?=%:]+$/;
   function cssUrl(u) { return 'url(&quot;' + u + '&quot;)'; }
 
+  var PAGE = typeof document !== 'undefined';
+  var SELF = PAGE && document.currentScript ? document.currentScript.src : '';
+
   function load(src) {
+    if (!PAGE) return fetch(src).then(function (r) { if (!r.ok) throw new Error('picture not loaded'); return r.blob(); }).then(function (f) { return createImageBitmap(f); });
     return new Promise(function (ok, fail) {
       var im = new Image();
       im.onload = function () { ok(im); };
@@ -38,7 +46,7 @@
     });
   }
 
-  function sheet(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function sheet(w, h) { if (!PAGE) return new OffscreenCanvas(w, h); var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
   // A lit part of a modelled border glows: its renderer passed the colour
   // through a film tone curve (ACES), which lifts a strong colour's weaker
@@ -64,7 +72,7 @@
   // mask's own scale; glow, where a border has it, is the strength its lit
   // parts glow at.
   function inlay(base, mask, colour, peak, gain, glow) {
-    var w = base.naturalWidth, h = base.naturalHeight, c = sheet(w, h), x = c.getContext('2d', { willReadFrequently: true });
+    var w = base.naturalWidth || base.width, h = base.naturalHeight || base.height, c = sheet(w, h), x = c.getContext('2d', { willReadFrequently: true });
     x.drawImage(mask, 0, 0, w, h);
     var m = x.getImageData(0, 0, w, h).data;
     x.clearRect(0, 0, w, h);
@@ -84,7 +92,7 @@
   // Dyes a picture painted without colour of its own, keeping its light and
   // shade, then lays the parts that stay as they are (over) back on top.
   function dye(base, over, colour) {
-    var w = base.naturalWidth, h = base.naturalHeight, c = sheet(w, h), x = c.getContext('2d');
+    var w = base.naturalWidth || base.width, h = base.naturalHeight || base.height, c = sheet(w, h), x = c.getContext('2d');
     x.drawImage(base, 0, 0);
     x.globalCompositeOperation = 'color'; x.fillStyle = colour; x.fillRect(0, 0, w, h);
     x.globalCompositeOperation = 'soft-light'; x.globalAlpha = 0.25; x.fillRect(0, 0, w, h); x.globalAlpha = 1;
@@ -95,25 +103,48 @@
     return c;
   }
 
-  function toUrl(c) {
+  function toFile(c) {
+    if (c.convertToBlob) return c.convertToBlob();
     return new Promise(function (ok, fail) {
-      c.toBlob(function (b) { if (b) ok(URL.createObjectURL(b)); else fail(new Error('picture not made')); });
+      c.toBlob(function (b) { if (b) ok(b); else fail(new Error('picture not made')); });
     });
   }
+
+  // The pictures of one border in one colour: { img, corner }, each present
+  // only when that part takes colour. Resolves to null when nothing does.
+  function paint(b, col) {
+    if (b.dye) return Promise.all([load(b.img), b.over ? load(b.over) : null]).then(function (p) { return toFile(dye(p[0], p[1], col)); }).then(function (f) { return { img: f }; });
+    var out = {}, jobs = [['img', b.img, b.mask], ['corner', b.corner, b.cornerMask]].filter(function (j) { return j[2]; }).map(function (j) {
+      return Promise.all([load(j[1]), load(j[2])]).then(function (p) { return toFile(inlay(p[0], p[1], col, b.peak, b.gain, b.glow)); }).then(function (f) { out[j[0]] = f; });
+    });
+    return jobs.length ? Promise.all(jobs).then(function () { return out; }) : Promise.resolve(null);
+  }
+
+  if (!PAGE) {
+    self.onmessage = function (e) {
+      paint(e.data.b, e.data.col).then(function (out) { self.postMessage({ out: out }); }, function () { self.postMessage({ failed: true }); });
+    };
+    return;
+  }
+
+  var canWork = !!(SELF && window.Worker && window.OffscreenCanvas && OffscreenCanvas.prototype.convertToBlob && window.createImageBitmap);
 
   function create(lib, root) {
     lib = lib || {};
     var made = {}, asked = {}, urls = [], queue = [], busy = false, gone = false;
 
-    // The pictures of one border in one colour: { img, corner }, each present
-    // only when that part takes colour. Resolves to null when nothing does.
+    // One worker does this page's pictures and goes when none are left.
+    var worker = null;
+    function dismiss() { if (worker) worker.terminate(); worker = null; }
     function colour(b, col) {
-      if (b.dye) return load(b.img).then(function (base) { return (b.over ? load(b.over) : Promise.resolve(null)).then(function (ov) { return toUrl(dye(base, ov, col)); }); }).then(function (u) { return { img: u }; });
-      var jobs = [];
-      if (b.mask) jobs.push(Promise.all([load(b.img), load(b.mask)]).then(function (p) { return toUrl(inlay(p[0], p[1], col, b.peak, b.gain, b.glow)); }).then(function (u) { return ['img', u]; }));
-      if (b.cornerMask) jobs.push(Promise.all([load(b.corner), load(b.cornerMask)]).then(function (p) { return toUrl(inlay(p[0], p[1], col, b.peak, b.gain, b.glow)); }).then(function (u) { return ['corner', u]; }));
-      if (!jobs.length) return Promise.resolve(null);
-      return Promise.all(jobs).then(function (parts) { var o = {}; parts.forEach(function (p) { o[p[0]] = p[1]; }); return o; });
+      if (!canWork) return paint(b, col);
+      return new Promise(function (ok, fail) {
+        worker = worker || new Worker(SELF);
+        worker.onmessage = function (e) { if (e.data.failed) fail(new Error('picture not made')); else ok(e.data.out); };
+        // The worker itself would not start: this page makes its own from here.
+        worker.onerror = function () { canWork = false; dismiss(); paint(b, col).then(ok, fail); };
+        worker.postMessage({ b: b, col: col });
+      });
     }
 
     // One picture is made at a time, so a step with many borders never holds
@@ -124,13 +155,13 @@
       var job = queue.shift(), b = lib[job.key];
       colour(b, job.col).then(function (out) {
         if (!out) return;
-        if (gone) { Object.keys(out).forEach(function (k) { URL.revokeObjectURL(out[k]); }); return; }
-        Object.keys(out).forEach(function (k) { urls.push(out[k]); });
+        if (gone) return;
+        Object.keys(out).forEach(function (k) { out[k] = URL.createObjectURL(out[k]); urls.push(out[k]); });
         made[job.id] = out;
         wear(job.key, job.col, out);
       }).catch(function () { /* the plain picture stays */ }).then(function () {
         busy = false;
-        if (!queue.length) return;
+        if (!queue.length) { dismiss(); return; }
         if (window.requestIdleCallback) window.requestIdleCallback(next, { timeout: 200 }); else window.setTimeout(next, 16);
       });
     }
@@ -165,6 +196,7 @@
 
     function destroy() {
       gone = true; queue.length = 0;
+      dismiss();
       urls.forEach(function (u) { URL.revokeObjectURL(u); });
       urls.length = 0;
     }

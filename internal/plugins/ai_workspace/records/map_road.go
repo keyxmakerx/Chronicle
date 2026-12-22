@@ -225,9 +225,7 @@ func (k MapRoadKind) Plan(ctx context.Context, campaignID string, a Actor, r Rec
 			kindWord = "road"
 		}
 		p := Plan{Summary: fmt.Sprintf("a %s on the %s map through %s", kindWord, t.m.Name, strings.Join(t.said, " → "))}
-		if r.Visibility() == "dm_only" {
-			p.Summary += ", hidden from players"
-		}
+		p.Summary += playersSee(r.Visibility() == "dm_only")
 		if t.road != nil {
 			p.Warnings = append(p.Warnings, "A road with this name is already on this map; this adds another")
 		}

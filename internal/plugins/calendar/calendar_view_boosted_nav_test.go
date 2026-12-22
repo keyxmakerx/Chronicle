@@ -16,9 +16,8 @@ import (
 // boot.js sets htmx.config.allowScriptTags=false, and under that setting htmx
 // REMOVES any <script> tag inside the swapped fragment rather than just
 // declining to execute it. calendar_view.js and calendar_editor.js must
-// therefore ship from the plugin body-script registry
-// (internal/app/routes.go's pluginBodyScripts), never a `<script src>` inside
-// the page body itself.
+// therefore load on sight (internal/app/routes.go's calendarViewScripts),
+// never from a `<script src>` inside the page body itself.
 
 // castSwappedRegion returns the substring htmx would keep on a boosted
 // sidebar navigation: the contents of <main id="main-content">. Both bounds
@@ -74,44 +73,45 @@ func TestCalendarViewPageMountsNoScriptInsideTheSwappedRegion(t *testing.T) {
 		t.Errorf("the calendar view page emits %d <script> tag(s) inside #main-content; htmx DELETES "+
 			"every one of them on a boosted sidebar navigation (allowScriptTags=false), so "+
 			"calendar_view.js/calendar_editor.js would wire up on a direct load and silently not "+
-			"through the sidebar. Contribute them to the plugin body-script registry in "+
-			"internal/app/routes.go instead.", n)
+			"through the sidebar. List them for the widget in internal/app/routes.go "+
+			"instead.", n)
 	}
 }
 
-// TestCalendarScriptsShipFromThePluginBodyScriptRegistry pins that
-// calendar_era_blend.js, calendar_era_look.js, calendar_view.js, calendar_game_night.js, calendar_rule.js, calendar_event_drawer.js,
-// calendar_weather_sheet.js, calendar_editor.js and calendar_open.js load via the plugin
-// body-script registry, not a `<script src>` inside the page body; without
-// this, the previous test would pass trivially by deleting the tag and
-// orphaning both scripts. It reads the source directly since
-// pluginBodyScripts is a startup-wiring local with no exported value to
-// assert against.
-func TestCalendarScriptsShipFromThePluginBodyScriptRegistry(t *testing.T) {
-	src, err := os.ReadFile("../../app/routes.go")
+// TestCalendarScriptsLoadOnSight pins that each calendar script is listed for
+// the widget that needs it, not in a `<script src>` inside the page body;
+// without this, the previous test would pass trivially by deleting the tag
+// and orphaning the scripts. It reads the source since the lists are startup
+// wiring with nothing exported to assert against.
+func TestCalendarScriptsLoadOnSight(t *testing.T) {
+	b, err := os.ReadFile("../../app/routes.go")
 	if err != nil {
-		t.Fatalf("read the plugin body-script registry: %v", err)
+		t.Fatalf("read the widget lists: %v", err)
 	}
-	s := string(src)
+	src := string(b)
 
-	const head = "pluginBodyScripts := []string{"
-	at := strings.Index(s, head)
-	if at < 0 {
-		t.Fatalf("no %q in internal/app/routes.go — the registry was renamed and this guard stopped "+
-			"reading anything", head)
+	const head = "var calendarViewScripts = []string{"
+	_, rest, ok := strings.Cut(src, head)
+	if !ok {
+		t.Fatalf("no %q in internal/app/routes.go: the list was renamed and this guard stopped reading anything", head)
 	}
-	rest := s[at+len(head):]
-	end := strings.Index(rest, "}")
-	if end < 0 {
-		t.Fatal("unterminated pluginBodyScripts slice literal in internal/app/routes.go")
+	list, _, _ := strings.Cut(rest, "\n}")
+	last := -1
+	// In this order: the editor reads what the view publishes as it runs.
+	for _, script := range []string{"calendar_era_blend", "calendar_game_night", "calendar_rule", "calendar_event_drawer", "calendar_weather_sheet", "calendar_view", "calendar_editor"} {
+		at := strings.Index(list, `"/static/js/widgets/`+script+`.js"`)
+		if at <= last {
+			t.Errorf("calendarViewScripts lacks %s.js or lists it too early", script)
+		}
+		last = at
 	}
-	slice := rest[:end]
-
-	for _, script := range []string{"/static/js/widgets/calendar_era_blend.js", "/static/js/widgets/calendar_era_look.js", "/static/js/widgets/calendar_view.js", "/static/js/widgets/calendar_game_night.js", "/static/js/widgets/calendar_rule.js", "/static/js/widgets/calendar_event_drawer.js", "/static/js/widgets/calendar_weather_sheet.js", "/static/js/widgets/calendar_editor.js", "/static/js/calendar_open.js"} {
-		if !strings.Contains(slice, script) {
-			t.Errorf("the plugin body-script registry does not mount %s — the calendar page reached "+
-				"through the sidebar would render with the widget stripped, and look identical while "+
-				"doing it", script)
+	for _, want := range []string{
+		`{Name: "calendar_view", Scripts: calendarViewScripts}`,
+		`{Name: "calendar_open", Scripts: append(slices.Clone(calendarViewScripts), "/static/js/calendar_open.js")}`,
+		`{Name: "calendar_era_look", Scripts: []string{"/static/js/widgets/calendar_era_blend.js", "/static/js/widgets/calendar_era_look.js"}}`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("internal/app/routes.go lacks %s: that mount would stay empty", want)
 		}
 	}
 }

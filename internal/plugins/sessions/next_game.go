@@ -139,7 +139,10 @@ func (h *Handler) NextGameBlock(c *echo.Context) error {
 	}
 	from := todayDate.AddDays(-1).String()
 	to := todayDate.AddDays(nextGameDays).String()
-	nights, err := h.svc.ListGameNights(ctx, cc.Campaign.ID, from, to, today, members)
+	// A night is over by its own zone's day, not the reader's: a reader ahead
+	// of the table is already on tomorrow's date while tonight is still to be
+	// played. couldPlayNightsFrom then drops the ones that have ended.
+	nights, err := h.svc.ListGameNights(ctx, cc.Campaign.ID, from, to, nightsToday(now), members)
 	if err != nil {
 		return c.HTML(http.StatusOK, "")
 	}

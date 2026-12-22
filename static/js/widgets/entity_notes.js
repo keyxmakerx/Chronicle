@@ -30,11 +30,16 @@
   // to a note we just wrote is ours, so it settles in instead of glowing.
   var OWN_ECHO_MS = 4000;
   // A page refresh that has to mount the widget afresh destroys it and
-  // mounts the new copy straight after. An unsent note left at unmount is
-  // kept this long, per page and reader, for the new copy to open again.
-  var CARRY_MS = 3000;
+  // mounts the new copy straight after, and a followed link takes it away
+  // until the reader comes back. An unsent note left at unmount is kept this
+  // long, per page and reader, for the new copy to open again.
+  var CARRY_MS = 30 * 60000;
   var carried = {};
-  function takeCarried(key) {
+  // Only for the reader who wrote it: logging out, or someone else signing in,
+  // drops what is kept.
+  document.addEventListener('chronicle:reader-changed', function () { carried = {}; });
+  function takeCarried(key, me) {
+    Object.keys(carried).forEach(function (k) { if (carried[k].me !== me) delete carried[k]; });
     var d = carried[key];
     delete carried[key];
     return d && Date.now() - d.at < CARRY_MS ? d : null;
@@ -178,7 +183,7 @@
       var toastTimer = null;
       var destroyed = false;
       var carryKey = endpoint + '|' + me;
-      var carry = takeCarried(carryKey);
+      var carry = takeCarried(carryKey, me);
 
       // --- Shell ---
 
@@ -666,6 +671,8 @@
         comp.form = compSlot.querySelector('form');
         mountEditor(draft ? draft.html : n ? (n.bodyHtml || (n.body ? '<p>' + esc(extractText(n.body)) + '</p>' : '')) : '');
         setAudience(comp.audience);
+        comp.form.addEventListener('input', guardLeaving);
+        guardLeaving();
         if (!draft) focusComposer(n ? 'body' : 'title');
       }
 
@@ -688,7 +695,8 @@
             extensions: ext,
             content: html || '<p></p>',
             editorProps: { attributes: { class: 'en-prose en-editor-area', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note' } },
-            onTransaction: syncFmt
+            onTransaction: syncFmt,
+            onUpdate: guardLeaving
           });
           comp.form.querySelector('.en-fmt').hidden = false;
         } else {
@@ -696,6 +704,11 @@
           comp.textarea = mount.querySelector('textarea');
           comp.textarea.value = htmlToText(html);
         }
+      }
+      // An unsent note is asked about before the page is left.
+      function guardLeaving() {
+        if (composerDirty()) Chronicle.markDirty('entity-notes', { carried: true });
+        else Chronicle.markClean('entity-notes');
       }
       function syncFmt() {
         if (!comp || !comp.editor) return;
@@ -797,6 +810,7 @@
         var form = comp.form;
         var editor = comp.editor;
         comp = null;
+        Chronicle.markClean('entity-notes');
         var finish = function () {
           if (editor) { try { editor.destroy(); } catch (e) {} }
           if (form.parentNode) form.parentNode.removeChild(form);
@@ -980,16 +994,21 @@
       // carried out, and timers and the socket stop.
       el.__entityNotesCleanup = function () {
         flushDeletes();
+        // Taken away again before the list came in: it was never opened, so
+        // it is still waiting.
+        var same = !Chronicle.sameReader || Chronicle.sameReader();
+        if (carry && same) carried[carryKey] = carry;
         // A note being saved is on its way; carrying it too could save it twice.
-        if (comp && !comp.saving && composerDirty()) {
+        if (comp && !comp.saving && composerDirty() && same) {
           carried[carryKey] = {
-            at: Date.now(), id: comp.id, base: comp.base, audience: comp.audience, sharedWith: comp.sharedWith.slice(),
+            me: me, at: Date.now(), id: comp.id, base: comp.base, audience: comp.audience, sharedWith: comp.sharedWith.slice(),
             title: comp.form.querySelector('[data-en-f="title"]').value, html: bodyHTML()
           };
         }
         destroyed = true;
         if (comp && comp.editor) { try { comp.editor.destroy(); } catch (e) {} }
         comp = null;
+        Chronicle.markClean('entity-notes');
         clearInterval(pollTimer);
         clearInterval(agoTimer);
         if (sized) sized.disconnect();

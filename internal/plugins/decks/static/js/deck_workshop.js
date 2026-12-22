@@ -1462,9 +1462,16 @@
           left.disabled = !on;
           if (!on) return;
           var n = left.value.trim() === '' ? null : parseInt(left.value, 10);
-          players.push({ userId: r.getAttribute('data-user'), drawsLeft: n == null || isNaN(n) ? null : n });
+          // A number the Director left alone stays as stored: draws spent
+          // since this page was opened are not given back.
+          var keep = $('[data-chosen]', r).defaultChecked && left.value === left.defaultValue;
+          players.push({ userId: r.getAttribute('data-user'), drawsLeft: n == null || isNaN(n) ? null : n, keepDraws: keep });
+        });
+        var sent = $$('[data-dkw-players] .dkw-prow', panel).map(function (r) {
+          return { box: $('[data-chosen]', r), left: $('[data-left]', r), on: $('[data-chosen]', r).checked, value: $('[data-left]', r).value };
         });
         return api('PUT', deckURL + '/players', { version: version(), players: players }).then(function (deck) {
+          sent.forEach(function (x) { x.box.defaultChecked = x.on; x.left.defaultValue = x.value; });
           setVersion(deck); clearErr(); saved();
         }, function (e) { failed(e, $('[data-dkw-players]', panel), null); loadTab('players'); });
       }

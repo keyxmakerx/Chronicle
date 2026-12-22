@@ -185,12 +185,24 @@ type BookPackage struct {
 
 // BookPageEntry is one page as the editor sees it.
 type BookPageEntry struct {
-	Key     string        `json:"key"`
+	Key string `json:"key"`
+	// Rev names the text this entry shows: an editor sends it back as base_rev
+	// so its save can't replace words someone else saved since.
+	Rev     string        `json:"rev"`
 	State   string        `json:"state"`
 	Page    authoredPage  `json:"page"`
 	Theirs  *authoredPage `json:"theirs"`
 	Problem string        `json:"problem,omitempty"`
 }
+
+// packagePageRev is the Rev of a page the campaign has not changed.
+const packagePageRev = "package"
+
+// BookPageClash is SavePage's answer when the page is no longer the text the
+// editor started from. Nothing was written; Entry is the page as it is now.
+type BookPageClash struct{ Entry *BookPageEntry }
+
+func (e *BookPageClash) Error() string { return "someone else saved this page first" }
 
 // BookChapterEntry is one chapter as the editor sees it. A package chapter
 // that failed to load carries Problem and no pages: it cannot be edited. A
@@ -226,6 +238,16 @@ type BookEditorSource struct {
 	Widgets    []string            `json:"widgets"`
 	ExportURL  string              `json:"exportUrl"`
 	Parts      []BookEditorPart    `json:"parts"`
+}
+
+// rev is the page's BookPageEntry.Rev. It is made from the text, so it needs
+// no column and two saves of the same words never clash.
+func (s *StoredBookPage) rev() string {
+	if s == nil {
+		return packagePageRev
+	}
+	sum := sha256.Sum256([]byte(s.PageJSON))
+	return hex.EncodeToString(sum[:])
 }
 
 // pageKey renders the key the editor addresses a page by: "p<N>" for the

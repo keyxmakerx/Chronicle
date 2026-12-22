@@ -6,7 +6,8 @@
  * the element, already checked against what this viewer may see), that day's
  * events and that day's own weather, then paints with SkyPane.Scene from
  * sky_pane.js so both skies agree. Slow devices get the basic sky, as the
- * pane does.
+ * pane does. The painter's canvas is shown behind this one, not copied into
+ * it, unless a sky pane on the page needs it more (glYields).
  *
  * Time comes from MotionRest (static/js/motion_rest.js): the sky slows to a
  * stop when the person steps away, stops drawing while still, and picks up
@@ -36,6 +37,9 @@
     if (!this.ctx || !this.S || !window.SkyWorld || !window.Sky2D) throw new Error('header sky: nothing to draw with');
     this.cid = o.campaignId;
     this.calid = o.calendarId;
+    // Inside a drawing (a shop's window) the picture is copied: browsers place
+    // stacked elements there unreliably.
+    this.glHost = el.closest('svg') ? null : this.S.glHost(this.canvas.parentNode); this.glYields = true;
     this.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     this.rm = !!o.still || this.S.reduced();
     this.model = null; this.W = 0; this.H = 0; this.pace = 0; this.raf = 0; this.tmo = 0; this.onScreen = true;
@@ -126,18 +130,19 @@
   Sky.prototype.shadeWords = function () {
     var bar = document.getElementById('app-topbar'); if (!bar || !this.ctx) return;
     if (!document.getElementById('sky-shade-css')) { var st = document.createElement('style'); st.id = 'sky-shade-css'; st.textContent = SHADE_CSS; document.head.appendChild(st); }
-    var cr = this.canvas.getBoundingClientRect(), sx = this.canvas.width / Math.max(1, cr.width), sy = this.canvas.height / Math.max(1, cr.height), self = this;
+    var pic = window.SkyGL && window.SkyGL.picture(this, Math.round(this.W), Math.round(this.H)), from = pic || this.canvas, ctx = pic ? pic.getContext('2d') : this.ctx;
+    var cr = this.canvas.getBoundingClientRect(), sx = from.width / Math.max(1, cr.width), sy = from.height / Math.max(1, cr.height);
     var words = bar.querySelectorAll('.tb-left a, .tb-left button, .tb-left span, nav a, header > div > a, header > div > button, header button, header a');
     Array.prototype.forEach.call(words, function (w) {
       if ((!w.textContent || !w.textContent.trim()) && !w.querySelector('i, svg, img')) return;
       if (w.parentElement && w.parentElement.closest('.sky-shade')) return;
       var r = w.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return;
       var x = Math.max(0, Math.floor((r.left - cr.left) * sx)), y = Math.max(0, Math.floor((r.top - cr.top) * sy));
-      var ww = Math.min(self.canvas.width - x, Math.ceil(r.width * sx)), hh = Math.min(self.canvas.height - y, Math.ceil(r.height * sy));
+      var ww = Math.min(from.width - x, Math.ceil(r.width * sx)), hh = Math.min(from.height - y, Math.ceil(r.height * sy));
       if (ww < 2 || hh < 2) return;
-      var d; try { d = self.ctx.getImageData(x, y, ww, hh).data; } catch (e) { return; }
+      var d; try { d = ctx.getImageData(x, y, ww, hh).data; } catch (e) { return; }
       var n = 0, sum = 0, sum2 = 0;
-      for (var i = 0; i < d.length; i += 16) { var L = (.2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]) / 255; sum += L; sum2 += L * L; n++; }
+      for (var i = 0; i < d.length; i += pic ? 4 : 16) { var L = (.2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]) / 255; sum += L; sum2 += L * L; n++; }
       var mean = sum / n, sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
       var c = getComputedStyle(w).color.match(/\d+(\.\d+)?/g) || [255, 255, 255], wl = (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255;
       var need = Math.abs(wl - mean) < .45 || sd > .12;
@@ -147,10 +152,11 @@
 
   Sky.prototype.tick = function () {
     this.raf = 0;
-    this.looping = true; this.paint(clock()); this.looping = false;
+    var t = clock();
+    if (t - (this.lastPaint || 0) >= this.S.FRAME_S) { this.looping = true; this.paint(t); this.looping = false; }
     this.kick();
   };
-  // kick asks for the next frame: every frame while something visibly moves,
+  // kick asks for the next frame: the pane's own rate while something visibly moves,
   // the idle rate while only clouds drift, none while still or out of sight.
   Sky.prototype.kick = function () {
     var self = this, live = !this.gone && !document.hidden && !this.rm && this.onScreen && !resting();
@@ -166,7 +172,8 @@
     if (this.tmo) clearTimeout(this.tmo);
     this.raf = 0; this.tmo = 0;
     if (window.MotionRest) window.MotionRest.offWake(this._kick);
-    if (window.SkyGL) window.SkyGL.offChange(this._glChange);
+    if (window.SkyGL) { window.SkyGL.offChange(this._glChange); window.SkyGL.release(this); }
+    if (this.glHost && this.glHost.parentNode) this.glHost.parentNode.removeChild(this.glHost);
     document.removeEventListener('visibilitychange', this._kick);
     if (this.ro) this.ro.disconnect();
     if (this.io) this.io.disconnect();

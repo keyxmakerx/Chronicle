@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
@@ -183,7 +184,9 @@ type SessionService interface {
 	// RSVP tokens for email-based responses. Redeem is split into a read-only
 	// validate (GET confirm page) + a state-changing apply (POST) so a mail
 	// prefetcher's GET never records an RSVP.
-	CreateRSVPTokens(ctx context.Context, sessionID, userID string) (RSVPTokens, error)
+	CreateRSVPTokens(ctx context.Context, sessionID, userID, night string) (RSVPTokens, error)
+	// NightToAsk is the game night an invite email should name.
+	NightToAsk(ctx context.Context, session *Session) *Session
 	ValidateRSVPToken(ctx context.Context, tokenStr string) (*RSVPToken, error)
 	ApplyRSVPToken(ctx context.Context, tokenStr string) (*RSVPToken, error)
 
@@ -378,10 +381,15 @@ func NewSessionService(repo SessionRepository, ec EntityCampaignChecker, ev Enti
 
 // today is the calendar day a night must reach to count as still to come.
 func (s *sessionService) today() string {
+	return nightsToday(s.now())
+}
+
+// now is the current time, or the test clock's.
+func (s *sessionService) now() time.Time {
 	if s.clock != nil {
-		return nightsToday(s.clock())
+		return s.clock()
 	}
-	return nightsToday(time.Now())
+	return time.Now()
 }
 
 // CreateSession validates input and creates a new session.
@@ -389,7 +397,7 @@ func (s *sessionService) CreateSession(ctx context.Context, campaignID string, i
 	if input.Name == "" {
 		return nil, apperror.NewBadRequest("session name is required")
 	}
-	if len(input.Name) > 200 {
+	if utf8.RuneCountInString(input.Name) > 200 {
 		return nil, apperror.NewBadRequest("session name must be at most 200 characters")
 	}
 
@@ -801,12 +809,29 @@ func (s *sessionService) RespondRSVP(ctx context.Context, session *Session, user
 	if note.Present() || occurrenceDate != nil {
 		err = s.UpdateRSVPDetailed(ctx, session.ID, userID, status, occurrenceDate, note)
 	} else {
-		err = s.UpdateRSVP(ctx, session.ID, userID, status)
+		if err = s.UpdateRSVP(ctx, session.ID, userID, status); err == nil {
+			err = s.answerNextNight(ctx, session, userID, status)
+		}
 	}
 	if err == nil {
 		s.clearScheduledAsk(ctx, userID, session.CampaignID, session.ID)
 	}
 	return err
+}
+
+// answerNextNight records an answer that names no night on a series' next
+// one. A series' answers are read per night, so without it the member's
+// answer would show on the night's own page and nowhere else: not on the
+// calendar, in the count, or to the reminders.
+func (s *sessionService) answerNextNight(ctx context.Context, session *Session, userID, status string) error {
+	if !session.IsRecurring {
+		return nil
+	}
+	date := s.nextNightToAnswer(session)
+	if date == "" {
+		return nil
+	}
+	return s.repo.UpsertOccurrenceRSVP(ctx, session.ID, userID, date, status, nil)
 }
 
 // ListAttendees returns attendees for a session.
@@ -948,8 +973,9 @@ type RSVPTokens struct {
 
 // CreateRSVPTokens generates going, maybe, can't-make-it and
 // suggest-another-time tokens for a game night invite, so the email can offer
-// every answer as one press. Tokens are single-use and expire in 7 days.
-func (s *sessionService) CreateRSVPTokens(ctx context.Context, sessionID, userID string) (RSVPTokens, error) {
+// every answer as one press. night is the date the email names when the night
+// is one of a series, "" for a one-off. Tokens are single-use and expire in 7 days.
+func (s *sessionService) CreateRSVPTokens(ctx context.Context, sessionID, userID, night string) (RSVPTokens, error) {
 	t := RSVPTokens{Accept: generateToken(), Maybe: generateToken(), Decline: generateToken(), Suggest: generateToken()}
 	now := time.Now().UTC()
 	expires := now.Add(7 * 24 * time.Hour)
@@ -968,6 +994,7 @@ func (s *sessionService) CreateRSVPTokens(ctx context.Context, sessionID, userID
 			SessionID: sessionID,
 			UserID:    userID,
 			Action:    tok.action,
+			Night:     night,
 			ExpiresAt: expires,
 			CreatedAt: now,
 		}); err != nil {
@@ -993,8 +1020,14 @@ func (s *sessionService) ValidateRSVPToken(ctx context.Context, tokenStr string)
 		return nil, apperror.NewBadRequest("this RSVP link has expired")
 	}
 	// A link mailed before the night finished must not count anyone at it.
-	if sess, err := s.repo.FindByID(ctx, token.SessionID); err == nil && sess != nil && !takesAnswers(sess, s.today()) {
-		return nil, apperror.NewBadRequest("this game night is over, so this RSVP link no longer works")
+	if sess, err := s.repo.FindByID(ctx, token.SessionID); err == nil && sess != nil {
+		night, ok := mailedNight(sess, token)
+		if !takesAnswers(sess, s.today()) || nightEnded(sess, night, s.now()) {
+			return nil, apperror.NewBadRequest("this game night is over, so this RSVP link no longer works")
+		}
+		if !ok {
+			return nil, apperror.NewBadRequest("this game night has moved since the email, so please answer it in Chronicle")
+		}
 	}
 	return token, nil
 }
@@ -1023,9 +1056,21 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
 		return nil, err
 	}
-	if sess, err := s.repo.FindByID(ctx, token.SessionID); err == nil && sess != nil {
-		s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
+	sess, err := s.repo.FindByID(ctx, token.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the answered game night: %w", err)
 	}
+	if sess == nil {
+		return token, nil
+	}
+	// A series' answers are read per night, so the one the email asked about
+	// needs its own.
+	if date, ok := mailedNight(sess, token); ok && date != "" {
+		if err := s.repo.UpsertOccurrenceRSVP(ctx, sess.ID, token.UserID, date, token.Action, nil); err != nil {
+			return nil, err
+		}
+	}
+	s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
 	return token, nil
 }
 
@@ -1058,7 +1103,10 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		ScheduledDate: &nextDate,
 		// Carry the wall-clock time forward so a recurring session keeps its
 		// slot (e.g. every Saturday at 7:00 PM); only the date advances.
+		// The zone goes with it: without it an email can't put the time on
+		// each reader's own clock.
 		ScheduledTime:       completed.ScheduledTime,
+		ScheduledTZ:         completed.ScheduledTZ,
 		Status:              StatusPlanned,
 		IsRecurring:         true,
 		RecurrenceType:      completed.RecurrenceType,
@@ -1081,6 +1129,11 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 	// without them the moved night comes back beside its one-off.
 	if err := s.repo.CarrySkips(ctx, completed.ID, next.ID, nextDate); err != nil {
 		slog.Warn("carrying skipped game nights", slog.String("session_id", completed.ID), slog.Any("error", err))
+	}
+
+	// So do the answers players have already given for those nights.
+	if err := s.repo.CarryOccurrenceRSVPs(ctx, completed.ID, next.ID, nextDate); err != nil {
+		slog.Warn("carrying game-night answers", slog.String("session_id", completed.ID), slog.Any("error", err))
 	}
 
 	// Entries already started for the nights the new row now carries go with

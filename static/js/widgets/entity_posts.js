@@ -11,7 +11,6 @@
  *   data-endpoint      - Posts API endpoint (GET/POST /campaigns/:id/entities/:eid/posts)
  *   data-editable      - "true" if user can create/edit/delete posts
  *   data-can-hide      - "true" for the owner and Co-DMs, who alone make posts GM-only
- *   data-csrf          - CSRF token for mutations
  */
 (function () {
   'use strict';
@@ -23,7 +22,6 @@
       var entityId = config.entityId || '';
       var editable = config.editable === true;
       var canHide = config.canHide === true;
-      var csrf = config.csrf || '';
 
       // apiFetch resolves to the raw Response: unwrap it, and turn an error
       // status into a rejection carrying the server's message.
@@ -38,8 +36,15 @@
       var state = {
         posts: [],
         loading: true,
-        expandedPostId: null,
-        editingPostId: null
+        expandedPostId: null
+      };
+
+      // One text editor per opened post, kept while the list around it is
+      // redrawn or the post is folded, so words being typed are never lost.
+      var editors = {};
+      el._postsEditorsOff = function () {
+        Object.keys(editors).forEach(function (id) { Chronicle.destroyWidget(editors[id]); });
+        editors = {};
       };
 
       // --- Load Posts ---
@@ -135,14 +140,28 @@
 
       // --- Reorder Posts ---
 
-      function reorderPosts(postIds) {
+      function reorderPosts(postIds, before) {
         Chronicle.apiFetch(endpoint + '/reorder', {
           method: 'PUT',
           body: { postIds: postIds }
         }).then(readJSON)
           .catch(function (err) {
             console.error('[EntityPosts] Reorder error:', err);
+            // Back to the old order, with any post made or renamed since.
+            var at = function (p) { var i = before.indexOf(p.id); return i < 0 ? before.length : i; };
+            state.posts.sort(function (a, b) { return at(a) - at(b); });
+            render();
+            Chronicle.notify('The new order was not saved', 'error');
           });
+      }
+
+      // Puts the post at index from at index to, on screen and on the server.
+      function movePost(from, to) {
+        if (from === to || !state.posts[from] || !state.posts[to]) return;
+        var before = state.posts.map(function (p) { return p.id; });
+        state.posts.splice(to, 0, state.posts.splice(from, 1)[0]);
+        reorderPosts(state.posts.map(function (p) { return p.id; }), before);
+        render();
       }
 
       // --- Render ---
@@ -186,7 +205,10 @@
           html += '</div>';
         }
 
+        // Taken out first: clearing the list would empty an editor left in it.
+        Object.keys(editors).forEach(function (id) { if (editors[id].parentNode) editors[id].parentNode.removeChild(editors[id]); });
         el.innerHTML = html;
+        placeEditor();
         if (Chronicle.EditorDiagram && Chronicle.EditorDiagram.hydrate) Chronicle.EditorDiagram.hydrate(el);
         // [[links]] to notes in a post's HTML are labelled for this reader.
         if (el._postsNoteLinksOff) el._postsNoteLinksOff();
@@ -194,18 +216,46 @@
         bindEvents();
       }
 
+      // Puts the open post's editor in its place, making it the first time. A
+      // reader gets one, read only, where a body has no HTML to show.
+      function placeEditor() {
+        var slot = el.querySelector('[data-post-text]');
+        if (!slot) return;
+        var id = slot.getAttribute('data-post-text');
+        var mount = editors[id];
+        if (!mount) {
+          mount = editors[id] = document.createElement('div');
+          mount.setAttribute('data-widget', 'editor');
+          mount.setAttribute('data-endpoint', endpoint + '/' + id);
+          mount.setAttribute('data-campaign-id', campaignId);
+          mount.setAttribute('data-editable', String(editable));
+          mount.setAttribute('data-label', 'Post');
+          mount.setAttribute('data-placeholder', 'Begin writing this post...');
+          mount.setAttribute('data-autosave', '30');
+        }
+        slot.appendChild(mount);
+        Chronicle.mountWidgets(slot);
+      }
+
+      // Move up or down in a post's menu, for where a drag can't reach.
+      function moveItem(post, by, off) {
+        return '<button class="w-full text-left px-3 py-1.5 text-xs hover:bg-surface-alt' + (off ? ' opacity-50' : '') + '" data-action="move-post" data-by="' + by + '" data-post-id="' + esc(post.id) + '"' + (off ? ' disabled' : '') + '>' +
+          '<i class="fa-solid fa-arrow-' + (by < 0 ? 'up' : 'down') + ' word-ic mr-2"></i>Move ' + (by < 0 ? 'up' : 'down') + '</button>';
+      }
+
       function renderPost(post, index) {
         var isExpanded = state.expandedPostId === post.id;
         var h = '';
 
-        h += '<div class="card overflow-hidden" data-post-id="' + esc(post.id) + '"' + (post.isPrivate ? ' data-dm-only' : '');
+        // No clipping: the post's menu hangs below a folded card.
+        h += '<div class="card" data-post-id="' + esc(post.id) + '"' + (post.isPrivate ? ' data-dm-only' : '');
         if (editable) {
           h += ' draggable="true" data-post-index="' + index + '"';
         }
         h += '>';
 
         // Post header (always visible, clickable to expand/collapse).
-        h += '<div class="px-4 py-3 flex items-center gap-2 cursor-pointer select-none hover:bg-surface-alt/50 transition-colors" data-action="toggle-post" data-post-id="' + esc(post.id) + '">';
+        h += '<div class="px-4 py-3 flex items-center gap-2 cursor-pointer select-none rounded-lg hover:bg-surface-alt/50 transition-colors" data-action="toggle-post" data-post-id="' + esc(post.id) + '">';
 
         // Drag handle.
         if (editable) {
@@ -227,8 +277,9 @@
         if (editable) {
           h += '<div class="relative" data-dropdown>';
           h += '<button class="text-fg-muted hover:text-fg text-xs p-1" data-action="post-menu" data-post-id="' + esc(post.id) + '" title="More actions"><i class="fa-solid fa-ellipsis-vertical"></i></button>';
-          h += '<div class="hidden absolute right-0 top-full mt-1 bg-surface border border-edge rounded-lg shadow-elev-hover py-1 z-20 min-w-[140px]" data-menu="' + esc(post.id) + '">';
+          h += '<div class="hidden absolute right-0 top-full mt-1 bg-surface border border-edge rounded-lg shadow-elev-hover py-1 z-20 min-w-[180px]" data-menu="' + esc(post.id) + '">';
           h += '<button class="w-full text-left px-3 py-1.5 text-xs hover:bg-surface-alt" data-action="rename-post" data-post-id="' + esc(post.id) + '"><i class="fa-solid fa-pen word-ic mr-2"></i>Rename</button>';
+          h += moveItem(post, -1, index === 0) + moveItem(post, 1, index === state.posts.length - 1);
           if (canHide) {
             h += '<button class="w-full text-left px-3 py-1.5 text-xs hover:bg-surface-alt" data-action="toggle-private" data-post-id="' + esc(post.id) + '"><i class="fa-solid fa-' + (post.isPrivate ? 'unlock' : 'lock') + ' mr-2"></i>' + (post.isPrivate ? 'Make Public' : 'Make ' + Chronicle.gmTerm() + ' Only') + '</button>';
           }
@@ -241,26 +292,15 @@
         // Expanded content area.
         if (isExpanded) {
           h += '<div class="border-t border-edge">';
-          if (post.entryHtml) {
+          if (editable) {
+            h += '<div class="px-4 py-2" data-post-text="' + esc(post.id) + '"></div>';
+          } else if (post.entryHtml) {
             // entryHtml is sanitized server-side via sanitize.HTML() before storage.
             h += '<div class="px-4 py-3 prose prose-sm dark:prose-invert max-w-none">' + post.entryHtml + '</div>';
+          } else if (post.entry) {
+            h += '<div class="px-4 py-3" data-post-text="' + esc(post.id) + '"></div>';
           } else {
             h += '<div class="px-4 py-3 text-sm text-fg-muted italic">No content yet.</div>';
-          }
-
-          // Editor mount point for editable posts.
-          if (editable) {
-            h += '<div class="border-t border-edge px-4 py-2">';
-            h += '<div data-post-editor="' + esc(post.id) + '"';
-            h += ' data-widget="editor"';
-            h += ' data-endpoint="' + esc(endpoint + '/' + post.id) + '"';
-            h += ' data-campaign-id="' + esc(campaignId) + '"';
-            h += ' data-editable="true"';
-            h += ' data-autosave="30"';
-            h += ' data-csrf-token="' + esc(csrf) + '"';
-            h += ' data-compact="true"';
-            h += '></div>';
-            h += '</div>';
           }
 
           h += '</div>';
@@ -294,11 +334,6 @@
             if (e.target.closest('[data-action="post-menu"]') || e.target.closest('[data-dropdown]')) return;
             state.expandedPostId = state.expandedPostId === postId ? null : postId;
             render();
-
-            // Auto-mount any new editor widgets after re-render.
-            if (state.expandedPostId && window.Chronicle && Chronicle.mountWidgets) {
-              setTimeout(function () { Chronicle.mountWidgets(el); }, 50);
-            }
           });
         }
 
@@ -338,6 +373,17 @@
             });
           });
         }
+
+        Array.prototype.forEach.call(el.querySelectorAll('[data-action="move-post"]'), function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var id = btn.getAttribute('data-post-id'), at = state.posts.indexOf(findPost(id));
+            movePost(at, at + Number(btn.getAttribute('data-by')));
+            // The list was drawn again: the menu's button is where to go on from.
+            var menu = el.querySelector('[data-action="post-menu"][data-post-id="' + id + '"]');
+            if (menu) menu.focus();
+          });
+        });
 
         // Toggle private.
         var privateBtns = el.querySelectorAll('[data-action="toggle-private"]');
@@ -409,17 +455,7 @@
             e.preventDefault();
             this.classList.remove('ring-2', 'ring-accent');
             var dropIndex = parseInt(this.getAttribute('data-post-index'), 10);
-            if (dragSrcIndex === null || dragSrcIndex === dropIndex) return;
-
-            // Reorder in local state.
-            var moved = state.posts.splice(dragSrcIndex, 1)[0];
-            state.posts.splice(dropIndex, 0, moved);
-
-            // Send reorder to API.
-            var postIds = state.posts.map(function (p) { return p.id; });
-            reorderPosts(postIds);
-
-            render();
+            if (dragSrcIndex !== null) movePost(dragSrcIndex, dropIndex);
           });
 
           cards[i].addEventListener('dragend', function () {
@@ -447,6 +483,10 @@
       if (el._postsMenuClose) {
         document.removeEventListener('click', el._postsMenuClose);
         delete el._postsMenuClose;
+      }
+      if (el._postsEditorsOff) {
+        el._postsEditorsOff();
+        delete el._postsEditorsOff;
       }
       if (el._postsNoteLinksOff) {
         el._postsNoteLinksOff();

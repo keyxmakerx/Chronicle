@@ -209,6 +209,11 @@ func (s *settingsService) GetEffectiveLimits(ctx context.Context, userID, campai
 		MaxTotalStorage: global.MaxStoragePerUser,
 		MaxFiles:        global.MaxFilesPerCampaign,
 	}
+	// The storage total counted against a campaign is the campaign's; the
+	// per-person figure covers only uploads that belong to no campaign.
+	if campaignID != "" {
+		effective.MaxTotalStorage = global.MaxStoragePerCampaign
+	}
 
 	// Layer per-user overrides if a userID was provided.
 	var userLimit *UserStorageLimit

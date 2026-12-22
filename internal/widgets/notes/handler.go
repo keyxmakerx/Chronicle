@@ -42,10 +42,10 @@ type PictureUploader interface {
 	UploadPicture(ctx context.Context, campaignID, userID string, fileBytes []byte, originalName, mimeType string) (mediaID string, err error)
 }
 
-// maxNotePictureBytes caps one picture in a note. Notes are written by every
+// MaxNotePictureBytes caps one picture in a note. Notes are written by every
 // player, so the cap is well under the Scribe upload limit; a bigger picture
 // belongs on a page.
-const maxNotePictureBytes = 5 * 1024 * 1024
+const MaxNotePictureBytes = 5 * 1024 * 1024
 
 // notePictureTypes are the formats a note accepts, sniffed from the bytes
 // rather than taken from the browser's claim.
@@ -785,7 +785,7 @@ func (h *Handler) UploadPicture(c *echo.Context) error {
 	userID := auth.GetUserID(c)
 
 	// A little headroom over the file for the multipart framing.
-	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, maxNotePictureBytes+64*1024)
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, MaxNotePictureBytes+64*1024)
 	file, err := c.FormFile("file")
 	if err != nil {
 		var tooBig *http.MaxBytesError
@@ -800,11 +800,11 @@ func (h *Handler) UploadPicture(c *echo.Context) error {
 	}
 	defer func() { _ = src.Close() }()
 
-	fileBytes, err := io.ReadAll(io.LimitReader(src, maxNotePictureBytes+1))
+	fileBytes, err := io.ReadAll(io.LimitReader(src, MaxNotePictureBytes+1))
 	if err != nil {
 		return apperror.NewBadRequest("could not read uploaded file")
 	}
-	if len(fileBytes) > maxNotePictureBytes {
+	if len(fileBytes) > MaxNotePictureBytes {
 		return apperror.NewBadRequest("picture too large; maximum size is 5 MB")
 	}
 	mimeType := http.DetectContentType(fileBytes)
@@ -818,6 +818,10 @@ func (h *Handler) UploadPicture(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusCreated, map[string]string{"id": id, "url": "/media/" + id})
 }
+
+// MaxNoteAttachmentBytes is the most one attached recording is read; the media
+// service's own per-file limit is usually lower.
+const MaxNoteAttachmentBytes = 100 * 1024 * 1024
 
 // UploadAttachment uploads an audio file and attaches it to a note.
 // POST /campaigns/:id/notes/:nid/attachments
@@ -851,7 +855,7 @@ func (h *Handler) UploadAttachment(c *echo.Context) error {
 	}
 	defer func() { _ = src.Close() }()
 
-	fileBytes, err := io.ReadAll(io.LimitReader(src, 100*1024*1024)) // 100MB limit
+	fileBytes, err := io.ReadAll(io.LimitReader(src, MaxNoteAttachmentBytes))
 	if err != nil {
 		return apperror.NewBadRequest("could not read uploaded file")
 	}

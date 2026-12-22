@@ -40,6 +40,9 @@ type ImportReviewData struct {
 	// campaign, with the date; they start on No so a second paste of the
 	// same answer makes no duplicates.
 	Repeats map[int]string
+	// Changed marks the page rows whose page was saved after the request
+	// arrived.
+	Changed map[int]bool
 	// RequestID is set when this reviews what a connected AI asked for: the
 	// commit marks that request answered. Host is the element the review
 	// sits in, which the result replaces ("" is the paste box's).
@@ -451,11 +454,20 @@ templ reviewRow(campaignID string, idx int, page importer.ParsedPage, cls import
 			if repeat != "" {
 				@repeatLine(repeat)
 			}
+			if data.Changed[idx] {
+				<span class="air-line">
+					<i class="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true"></i>
+					This page has changed since your AI sent this. Check it before you say yes.
+				</span>
+			}
 			if page.FrontMatter.KnownAs != "" {
 				<span class="air-line">{ "Known as " + page.FrontMatter.KnownAs + " in that era" }</span>
 			}
 			if to := page.FrontMatter.NewName(); to != "" && page.FrontMatter.Action == importer.ActionUpdate {
 				<span class="air-line">{ "Renames it to " + to }</span>
+			}
+			for _, line := range pageChanges(page, cls) {
+				<span class="air-line">{ line }</span>
 			}
 			@reviewRowMeta(page)
 			if cls.FieldsSummary != "" {
@@ -809,6 +821,14 @@ templ actionOption(value, label, currentAction string) {
 	}
 }
 
+// unknownTypeOnExisting is a change or removal naming a category that does
+// not exist: there is no category to choose, since none is made or moved to.
+func unknownTypeOnExisting(page importer.ParsedPage, cls importer.Classification) bool {
+	a := page.FrontMatter.Action
+	return (a == importer.ActionUpdate || a == importer.ActionDelete) &&
+		cls.ProposedTypeSlug != "" && cls.ExistingType == nil
+}
+
 // reviewRowFields renders the per-row Category / Visibility /
 // Conflict-mode controls. New-category rows get the explicit
 // radio-pair surface (Create new / Map to existing); other rows
@@ -821,7 +841,7 @@ templ reviewRowFields(idx int, page importer.ParsedPage, cls importer.Classifica
 		// dropdown is fine.
 		if cls.IsNewCategory {
 			@newCategoryControl(idx, page, cls, data)
-		} else {
+		} else if !unknownTypeOnExisting(page, cls) {
 			<label class="space-y-0.5">
 				<span class="block text-fg-muted">Category</span>
 				<select
@@ -848,7 +868,7 @@ templ reviewRowFields(idx int, page importer.ParsedPage, cls importer.Classifica
 				class="input text-xs w-full"
 				aria-label={ fmt.Sprintf("Visibility for page %d", idx+1) }
 			>
-				@visibilityOption(idx, "", "Category default", page.FrontMatter.Visibility)
+				@visibilityOption(idx, "", unsetVisibilityLabel(page), page.FrontMatter.Visibility)
 				@visibilityOption(idx, "private", "Private", page.FrontMatter.Visibility)
 				@visibilityOption(idx, "dm_only", layouts.GMTerm(ctx) + "-only", page.FrontMatter.Visibility)
 				@visibilityOption(idx, "public", "Public", page.FrontMatter.Visibility)
@@ -958,6 +978,15 @@ func firstExistingSlug(cls importer.Classification) string {
 	return ""
 }
 
+// unsetVisibilityLabel names what choosing no visibility does: a new page
+// takes its category's default, an existing one is left alone.
+func unsetVisibilityLabel(page importer.ParsedPage) string {
+	if page.FrontMatter.Action == importer.ActionUpdate {
+		return "Leave as it is"
+	}
+	return "Category default"
+}
+
 // visibilityOption renders one <option> with the front-matter
 // value pre-selected when matching.
 templ visibilityOption(idx int, value, label, fmValue string) {
@@ -972,7 +1001,7 @@ templ visibilityOption(idx int, value, label, fmValue string) {
 // (via the markdown_importer.js widget) + Parse button. POST →
 // review fragment swap. Per-textarea Alpine state computes a live
 // character counter (5 MB cap mirrored client-side; the server
-// enforces it too, in handler.go's importBodyCap).
+// enforces it too, in handler.go's ImportBodyCap).
 templ importBody(cc *campaigns.CampaignContext) {
 	<div>
 		<form
@@ -982,7 +1011,7 @@ templ importBody(cc *campaigns.CampaignContext) {
 			hx-indicator="#ai-import-parsing"
 			hx-encoding="multipart/form-data"
 			class="space-y-3"
-			x-data="{ pasted: '', maxChars: 5242880 /* 5 MB in bytes; matches handler.go importBodyCap */ }"
+			x-data="{ pasted: '', maxChars: 5242880 /* 5 MB in bytes; matches handler.go ImportBodyCap */ }"
 		>
 			// Lookups in the paste are answered as the page's one privacy
 			// choice allows (Safe when the page has none).
@@ -1005,7 +1034,7 @@ templ importBody(cc *campaigns.CampaignContext) {
 					aria-describedby="ai-import-char-counter"
 				></textarea>
 
-				// The 5 MB cap mirrors handler.go's importBodyCap. Only a paste
+				// The 5 MB cap mirrors handler.go's ImportBodyCap. Only a paste
 				// close to it says so; a shorter one needs no counter.
 				<p
 					id="ai-import-char-counter"

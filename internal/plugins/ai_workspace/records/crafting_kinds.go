@@ -426,6 +426,9 @@ func (k RecipeKind) plan(ctx context.Context, campaignID string, a Actor, r Reco
 		if in.Name != cur.Name {
 			p.Summary = "renamed " + quote(in.Name) + "; " + p.Summary
 		}
+		if cur.Who == "learned" && in.Who != "learned" {
+			p.Summary += "; everyone may make it now"
+		}
 		p.Summary = "now " + p.Summary
 	}
 	return p, cur, in, pending

@@ -8,7 +8,7 @@ package layouts
 // The contents parameter receives the page-specific body content.
 templ Base(title string) {
 	<!DOCTYPE html>
-	<html lang="en" class="h-full" { AppearanceAttrs(ctx)... } data-view-as-player?={ IsViewingAsPlayer(ctx) } data-gm-term={ GMTerm(ctx) } data-can-see-scenes?={ IsOwner(ctx) || IsDmGranted(ctx) } data-campaign-member?={ IsCampaignMember(ctx) } data-kit-try-ok?={ topbarHasBrush(ctx) && PageLookAnnals(ctx) }>
+	<html lang="en" class="h-full" { AppearanceAttrs(ctx)... } data-view-as-player?={ IsViewingAsPlayer(ctx) } data-gm-term={ GMTerm(ctx) } data-can-see-scenes?={ IsOwner(ctx) || IsDmGranted(ctx) } data-campaign-member?={ IsCampaignMember(ctx) } data-signed-in={ GetUserID(ctx) } data-kit-try-ok?={ topbarHasBrush(ctx) && PageLookAnnals(ctx) }>
 	<head>
 		<meta charset="UTF-8"/>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -115,6 +115,7 @@ templ Base(title string) {
 		     mount first appears (ADR-063). Inert JSON outside #main-content,
 		     so boosted navigation keeps it. -->
 		@templ.JSONScript("chronicle-widget-scripts", GetWidgetScripts(ctx))
+		@templ.JSONScript("chronicle-widget-extras", GetWidgetExtras(ctx))
 
 		<!-- Dynamic-surface motion engine: the frame's transition-preset library
 		     (Chronicle.surface.play / .transitions). Loads after boot.js so the
@@ -167,38 +168,18 @@ templ Base(title string) {
 		<!-- Call flow: opens under a Sync history failure or an admin campaign row -->
 		<script src={ AssetURL("/static/js/sync_flow.js") } defer></script>
 
-		<!-- TipTap rich text editor (vendored bundle) -->
-		<script src={ AssetURL("/static/vendor/tiptap-bundle.min.js") } defer></script>
-		<!-- @mention extension must load before editor.js so Chronicle.MentionExtension is available -->
-		<script src={ AssetURL("/static/js/widgets/editor_mention.js") } defer></script>
-		<!-- [[links]] to notes (Chronicle.NoteLink, the [[ picker, per-viewer link labels) -->
-		<script src={ AssetURL("/static/js/widgets/editor_notelink.js") } defer></script>
-		<!-- Foundry scene mentions (Chronicle.SceneMention, "map present / needed"; before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_scene.js") } defer></script>
-		<!-- Inline secrets mark (GM-only text, must load before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_secret.js") } defer></script>
-		<!-- Auto-link entities (must load before editor.js so Chronicle.autoLinkEntities is available) -->
-		<script src={ AssetURL("/static/js/widgets/editor_autolink.js") } defer></script>
-		<!-- Slash command menu (must load before editor.js so Chronicle.SlashCommands is available) -->
-		<script src={ AssetURL("/static/js/widgets/editor_slash.js") } defer></script>
 		<!-- Pages opened beside the current one -->
 		<script src={ AssetURL("/static/js/beside.js") } defer></script>
 		<!-- One tip on a very wide screen: browser zoom makes Chronicle larger -->
 		<script src={ AssetURL("/static/js/wide_tip.js") } defer></script>
 		<!-- Page side columns that stay in view while the page scrolls -->
 		<script src={ AssetURL("/static/js/page_sides.js") } defer></script>
-		<!-- "On this page" outline (must load before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_outline.js") } defer></script>
-		<!-- Pictures inside the text (after editor_slash.js, before editor.js) -->
-		<script src={ AssetURL("/static/js/widgets/editor_image.js") } defer></script>
 		<!-- Rolling tables: the shared roller (pages and calendar days) loads the
 		     generator engine only when someone first rolls. -->
 		<script src={ AssetURL("/static/js/widgets/roll_tables.js") } data-engine-src={ AssetURL("/static/js/widgets/chronicle_gen.js") } data-library-src={ AssetURL("/static/roll-tables/library.json") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/editor_rolltable.js") } defer></script>
-		<!-- Diagrams (Mermaid text drawn client-side). The vendored library is requested
-		     only when a diagram is first drawn. -->
-		<script src={ AssetURL("/static/js/widgets/editor_diagram.js") } data-mermaid-src={ AssetURL("/static/vendor/mermaid.min.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/editor.js") } defer></script>
+		<!-- Diagrams (Mermaid text drawn client-side): editor_diagram.js requests the
+		     vendored library only when a diagram is first drawn. -->
+		<template id="chronicle-mermaid-src" data-src={ AssetURL("/static/vendor/mermaid.min.js") }></template>
 		<!-- Thrown 3D dice (Chronicle.dice.roll): boot.js fetches dice.js, and it
 		     the dice engine, three.js and cannon-es, only when dice are first thrown. -->
 		<template id="chronicle-dice-src" data-src={ AssetURL("/static/js/dice.js") } data-three-src={ AssetURL("/static/vendor/three-dice.min.js") } data-cannon-src={ AssetURL("/static/vendor/cannon-es.js") }></template>
@@ -311,29 +292,6 @@ templ Base(title string) {
 		<!-- The character sheet's motion engine (sheet_motion.js): styles a [data-sheet] root and moves its panels, folds and changed values. Does nothing on a page without one. -->
 		<script src={ AssetURL("/static/js/sheet_motion.js") } defer></script>
 
-		<!-- Sky pane widget (issue #763): the "skybox" dashboard/template
-		     block's ambient sky — moons, stars, weather, celestial events.
-		     Ten files, loaded in the dependency order each one's own header
-		     comment documents: world (astronomy/palette) stands alone; looks
-		     (weather recipes, near particles) needs world; moon (the body
-		     renderer) stands alone; events needs world+looks; the basic 2D
-		     painter needs world+looks+moon; gl_shared.js (the page's one
-		     WebGL2 context, shared with the painted crafting benches) stands
-		     alone; sky_real.js (the realistic sky's air, land and cloud pictures)
-		     needs world and goes before sky_gl.js, which uses it when present; the
-		     painted sky (shaders + gl) needs all of those; the widget glue (sky_pane.js,
-		     Chronicle.register('sky-pane', ...)) needs all of the above. -->
-		<script src={ AssetURL("/static/js/widgets/sky_world.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_looks.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_moon.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_events.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_2d.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_shaders.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/gl_shared.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_real.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_gl.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_pane.js") } defer></script>
-
 		<!-- The sidebar's category drill panel: opens/closes nav-drill
 		     (sidebar_drill.js), builds its folder tree (sidebar_tree.js), and
 		     tag filtering within it. -->
@@ -356,16 +314,13 @@ templ Base(title string) {
 		<!-- The header's moving background, on the shared rest clock -->
 		<script src={ AssetURL("/static/js/widgets/header_motion.js") } defer></script>
 
-		<!-- The header's Sky background; draws with the sky scripts above -->
-		<script src={ AssetURL("/static/js/widgets/header_sky.js") } defer></script>
-
 		<!-- Content template picker (entity create form + editor insert) -->
 		<script src={ AssetURL("/static/js/template_picker.js") } defer></script>
 
 		<!-- Create page as a small sheet over the current screen -->
 		<script src={ AssetURL("/static/js/new_page_sheet.js") } defer></script>
 
-		<!-- Quick Capture modal (Ctrl+Shift+N) and Session Journal -->
+		<!-- Quick Capture modal (Ctrl+Shift+N) -->
 		<script src={ AssetURL("/static/js/quick_capture.js") } defer></script>
 
 		<!-- Quick Search modal (Ctrl+K / Cmd+K) -->

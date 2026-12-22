@@ -47,6 +47,16 @@
       return cal.mode === 'reallife' && !!cal.tracks_real_time;
     },
 
+    // countsGregorian mirrors Calendar.countsGregorian: the real day count,
+    // for a calendar that follows the clock or a real-world one that carries
+    // the Gregorian leap pair (4, 2000) and the real months.
+    countsGregorian: function (cal) {
+      if (CalDate.usesRealTime(cal)) return true;
+      var ms = cal.months || [];
+      return cal.mode === 'reallife' && cal.leap_year_every === 4 && cal.leap_year_offset === 2000 && ms.length === 12 &&
+        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].every(function (n, i) { return ms[i].days === n && (ms[i].leap_year_days || 0) === (i === 1 ? 1 : 0); });
+    },
+
     monthDaysNative: function (year, month1) {
       return new Date(Date.UTC(year, month1, 0)).getUTCDate();
     },
@@ -71,7 +81,7 @@
     monthDays: function (cal, month0, year) {
       var months = cal.months || [];
       if (month0 < 0 || month0 >= months.length) return 0;
-      if (CalDate.usesRealTime(cal)) return CalDate.monthDaysNative(year, month0 + 1);
+      if (CalDate.countsGregorian(cal)) return CalDate.monthDaysNative(year, month0 + 1);
       var days = months[month0].days;
       if (CalDate.isLeapYear(cal, year)) days += (months[month0].leap_year_days || 0);
       return days;
@@ -145,7 +155,7 @@
     // past/today comparison) goes through this, so none of them can drift
     // from what the server computes across an elapsed leap year.
     dayIndex: function (cal, year, month1, day) {
-      if (CalDate.usesRealTime(cal)) return CalDate.gregorianJDN(year, month1, day);
+      if (CalDate.countsGregorian(cal)) return CalDate.gregorianJDN(year, month1, day);
       return CalDate.absoluteDay(cal, year, month1, day);
     },
 
@@ -1887,10 +1897,35 @@
     // --------------------------------------------------------------
     // The sky over the month (#830): SkyPane.Dock (sky_pane.js) draws it
     // and folds it. Without the sky scripts or a canvas it stays missing.
+    // The scripts are asked for once the calendar is up, so the month never
+    // waits for its sky; the sky's room is held so nothing moves when it
+    // arrives.
     // --------------------------------------------------------------
+    _awaitSky: function (wrap) {
+      var self = this, card = this.calEl;
+      this.skyDock = null; // a last calendar's sky must not be given this one's day
+      if (!window.Chronicle || !Chronicle.widgetReady) return;
+      this._holdSkyRoom(wrap);
+      Chronicle.widgetReady('sky-pane').then(function () {
+        if (self.calEl !== card || !card.isConnected) return;
+        if (window.SkyPane && SkyPane.Dock) self._dockSky();
+        else { wrap.classList.remove('open'); wrap.hidden = true; }
+      });
+    },
+    // The room a Dock would open with: its fold and trouble keys, and its
+    // height for this width (paneHeight in sky_pane.js).
+    _holdSkyRoom: function (wrap) {
+      var shut = false;
+      try { shut = window.localStorage.getItem('chronicle.calendar.sky') === 'folded' || !!window.sessionStorage.getItem('chronicle.calendar.sky.still'); }
+      catch (e) { /* a private window: open */ }
+      wrap.hidden = false;
+      if (shut) return;
+      wrap.style.setProperty('--skyH', Math.round(Math.max(100, Math.min(166, wrap.clientWidth * .14))) + 'px');
+      wrap.classList.add('open');
+    },
     _dockSky: function () {
       var self = this, wrap = $('#cal5-skywrap', this.el), chip = $('#cal5-skybtn', this.el);
-      if (!window.SkyPane || !SkyPane.Dock) return;
+      if (!window.SkyPane || !SkyPane.Dock) { this._awaitSky(wrap); return; }
       wrap.hidden = false;
       try {
         this.skyDock = new SkyPane.Dock({

@@ -79,7 +79,7 @@ Longer earlier versions of these ADRs: https://github.com/keyxmakerx/Chronicle/b
 
 ## ADR-005: PASETO v4 Over JWT
 
-**Status:** Accepted
+**Status:** Moot (no PASETO tokens are issued: sessions are random tokens held in Redis).
 
 **Context:** Sessions and API auth need secure tokens; JWT allows algorithm-confusion and `none`-algorithm attacks.
 
@@ -1382,3 +1382,20 @@ Also under this ADR: the partial-update contract test only recognised structs na
 **Consequences:**
 - A new plugin's tables are saved with no work; a plugin whose table holds access or a personal choice adds it to `notSaved`.
 - Pictures (files on disk) and rows of excluded tables pointing at things going back brought back are not reconciled.
+
+## ADR-083: The sky has its own graphics context and shows its canvas
+
+**Status:** Accepted; refines ADR-072, whose one slow-device verdict stands.
+
+**Context:** ADR-072 gave every painter one hidden canvas and had each copy its picture out. The sky repaints all the time a calendar is open, and copying a WebGL canvas into a 2D one each frame is a read back from the graphics card in some browsers, Firefox among them. The realistic sky was also one large program, which some drivers take many seconds to build while the page is held.
+
+**Decision:**
+1. The sky opens a second context with `SharedGL.open()`, under the same rules as the shared one, and puts that canvas in the page behind the pane's own. Every other painter keeps using `SharedGL.context()`.
+2. Only one sky at a time shows the canvas; the others on the page are painted beside it and copied. A pane takes it from the header's sky and gives it back.
+3. The sky is a list of layers (`SkyReal.layers`), each drawn by a small program over the part of the pane it covers. The programs and pictures a moment needs are asked for when it needs them, and the basic sky shows until they are in.
+4. A device is judged by the graphics card's own time, read from a fence.
+
+**Consequences:**
+- A page with a sky and a painted bench holds two contexts, still far from the browsers' limit.
+- What a sky is made of can be tested without WebGL.
+- A new kind of weather is a layer or a picture, not more code in one program.

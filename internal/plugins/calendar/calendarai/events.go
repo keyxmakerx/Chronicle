@@ -241,7 +241,7 @@ func (k EventKind) plan(ctx context.Context, campaignID string, a Actor, r Recor
 		if !dated {
 			return Plan{Error: "a new event needs year, month and day"}
 		}
-		p := Plan{Summary: withOutcome(withRoll(withSky(withAudience(x.summary(withRepeat(dateLabel(cal, y, m, d)+" on "+cal.Name, rep)), aud), sky), roll), out)}
+		p := Plan{Summary: withOutcome(withRoll(withSky(withAudience(x.summary(withRepeat(dateLabel(cal, y, m, d)+" on "+cal.Name, rep)), aud), sky), roll), out) + newEventSeen(vis, aud)}
 		if existing != nil {
 			p.Warnings = append(p.Warnings, "An event with this name already exists; this adds another")
 		}
@@ -251,15 +251,43 @@ func (k EventKind) plan(ctx context.Context, campaignID string, a Actor, r Recor
 			return Plan{Error: "no event called " + quote(r.Name) + " to change"}
 		}
 		if moving {
-			return Plan{Summary: withOutcome(withRoll(withSky(withAudience(x.summary(withRepeat("moves the event on "+dateLabel(cal, existing.Year, existing.Month, existing.Day)+" to "+dateLabel(cal, my, mm, md), rep)), aud), sky), roll), out)}
+			return Plan{Summary: withOutcome(withRoll(withSky(withAudience(x.summary(withRepeat("moves the event on "+dateLabel(cal, existing.Year, existing.Month, existing.Day)+" to "+dateLabel(cal, my, mm, md), rep)), aud), sky), roll), out) + eventChanges(r, existing)}
 		}
-		return Plan{Summary: withOutcome(withRoll(withSky(withAudience(x.summary(withRepeat("changes the event on "+dateLabel(cal, existing.Year, existing.Month, existing.Day), rep)), aud), sky), roll), out)}
+		return Plan{Summary: withOutcome(withRoll(withSky(withAudience(x.summary(withRepeat("changes the event on "+dateLabel(cal, existing.Year, existing.Month, existing.Day), rep)), aud), sky), roll), out) + eventChanges(r, existing)}
 	default:
 		if existing == nil {
 			return Plan{Error: "no event called " + quote(r.Name) + " to remove"}
 		}
 		return Plan{Summary: "removes the event on " + dateLabel(cal, existing.Year, existing.Month, existing.Day)}
 	}
+}
+
+// newEventSeen says whether players see a new event; a per-player rule's
+// own line already says who does.
+func newEventSeen(vis string, aud audienceSpec) string {
+	switch {
+	case vis == "dm_only":
+		return ", hidden from players"
+	case aud.summary == "":
+		return ", players see it"
+	}
+	return ""
+}
+
+// eventChanges names a rename or a change of who sees a stored event.
+func eventChanges(r Record, existing *calendar.Event) string {
+	out := ""
+	if to := r.Str("rename_to"); to != "" && to != existing.Name {
+		out += "; renames it to " + quote(to)
+	}
+	if v := r.Visibility(); v != "" && (v == "dm_only") != (existing.Visibility == "dm_only") {
+		if v == "dm_only" {
+			out += "; hides it from players"
+		} else {
+			out += "; shows it to players"
+		}
+	}
+	return out
 }
 
 // repeat reads the row's repeat keys; the events are fetched only when a

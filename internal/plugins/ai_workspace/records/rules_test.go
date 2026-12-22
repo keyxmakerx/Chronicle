@@ -30,7 +30,11 @@ func (m *memBookRepo) Load(_ context.Context, _, _ string) (*systems.BookEdits, 
 		Pages:    append([]systems.StoredBookPage(nil), m.pages...),
 	}, nil
 }
-func (m *memBookRepo) SaveCopy(context.Context, systems.StoredBookPage) error { return nil }
+func (m *memBookRepo) SaveCopy(context.Context, systems.StoredBookPage, *systems.StoredBookPage) (bool, error) {
+	return true, nil
+}
+func (m *memBookRepo) OrderOwn(context.Context, string, string, string, []int64) error { return nil }
+func (m *memBookRepo) OrderChapters(context.Context, string, string, []string) error   { return nil }
 func (m *memBookRepo) AddOwn(_ context.Context, p systems.StoredBookPage) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -39,8 +43,8 @@ func (m *memBookRepo) AddOwn(_ context.Context, p systems.StoredBookPage) (int64
 	m.pages = append(m.pages, p)
 	return p.ID, nil
 }
-func (m *memBookRepo) UpdateOwn(context.Context, string, string, string, int64, string, string) error {
-	return nil
+func (m *memBookRepo) UpdateOwn(context.Context, systems.StoredBookPage, string, string) (bool, error) {
+	return true, nil
 }
 func (m *memBookRepo) DeleteCopy(context.Context, string, string, string, int) (bool, error) {
 	return false, nil
@@ -174,7 +178,7 @@ func TestHouseRule_CreateWithPages(t *testing.T) {
 	if p.Error != "" {
 		t.Fatal(p.Error)
 	}
-	if want := "new house-rules chapter: 2 pages, with 1 highlighted box, 1 dice roll, 1 Director's note"; p.Summary != want {
+	if want := "new house-rules chapter: 2 pages, with 1 highlighted box, 1 dice roll, 1 Director's note, players see it"; p.Summary != want {
 		t.Errorf("summary = %q, want %q", p.Summary, want)
 	}
 	var book systems.Book
@@ -213,7 +217,7 @@ func TestHouseRule_UpdateReplacesPagesAndWarns(t *testing.T) {
 	if p.Error != "" {
 		t.Fatal(p.Error)
 	}
-	if p.Summary != "replaces its 2 pages with 1 page" {
+	if p.Summary != `replaces its 2 pages with 1 page; renames it to "House table"` {
 		t.Errorf("summary = %q", p.Summary)
 	}
 	joined := strings.Join(p.Warnings, " | ")
@@ -288,7 +292,7 @@ func TestHouseRule_BodyIsStillTheIntro(t *testing.T) {
 	k, repo := newHouseRules(t)
 	r := houseRecord(t, ActionCreate, "name: Critical fumbles\n", "A natural 1 drops the weapon.")
 	p := k.Plan(ctx, "c1", owner, r)
-	if p.Error != "" || p.Summary != "new house-rules chapter" || p.Preview != "" {
+	if p.Error != "" || p.Summary != "new house-rules chapter, players see it" || p.Preview != "" {
 		t.Fatalf("plan = %+v", p)
 	}
 	if err := k.Apply(ctx, "c1", owner, r); err != nil {

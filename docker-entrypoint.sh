@@ -11,6 +11,15 @@
 
 set -e
 
+# Keep using /app/extensions where an operator mounted or copied content there,
+# until the data folder holds something, so it does not vanish from the app.
+if [ "${EXTENSIONS_PATH:-}" = "/app/data/extensions" ] \
+    && [ -n "$(ls -A /app/extensions 2>/dev/null)" ] \
+    && [ -z "$(ls -A /app/data/extensions 2>/dev/null)" ]; then
+    echo "WARNING: using the extensions in /app/extensions. Move them into the data volume at /app/data/extensions." >&2
+    export EXTENSIONS_PATH=/app/extensions
+fi
+
 if [ "$(id -u)" = "0" ]; then
     # Running as root: ensure dirs exist, fix ownership, drop privileges.
     # /app/data/backups must exist so the in-process pre-migration backup

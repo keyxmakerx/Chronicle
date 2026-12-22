@@ -137,3 +137,36 @@ func TestCleanupOrphans_KeepsFileUsedOnlyByMapPicture(t *testing.T) {
 		t.Errorf("the stray file should be gone, Stat err = %v", err)
 	}
 }
+
+// Packages and uploaded game systems have no media_files row; the sweep must
+// leave them on disk however old they are.
+func TestCleanupOrphans_SkipsManagedFolders(t *testing.T) {
+	root := t.TempDir()
+	old := time.Now().Add(-time.Hour)
+	var kept []string
+	for _, rel := range []string{"packages/systems/x/1/manifest.json", "systems/c1/manifest.json"} {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, p)
+	}
+	svc := newTestMediaService(&mockMediaRepo{
+		listAllFilenamesFn: func(context.Context) (map[string]bool, error) { return map[string]bool{}, nil },
+	})
+	svc.mediaPath = root
+	if _, err := svc.CleanupOrphans(context.Background()); err != nil {
+		t.Fatalf("CleanupOrphans: %v", err)
+	}
+	for _, p := range kept {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s was removed: %v", p, err)
+		}
+	}
+}

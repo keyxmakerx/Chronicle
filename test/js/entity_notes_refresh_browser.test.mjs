@@ -45,7 +45,7 @@ function page(v) {
   const cols = v.swapped
     ? '<div data-page-col>' + panel + '</div><div data-page-col>' + entry + '</div>'
     : '<div data-page-col>' + entry + '</div><div data-page-col>' + panel + '</div>';
-  return '<!doctype html><html><head><title>Bren</title><style>' + STYLE + '</style></head><body>' +
+  return '<!doctype html><html data-signed-in="u1"><head><title>Bren</title><style>' + STYLE + '</style></head><body>' +
     '<main id="main-content" style="height:600px;overflow-y:auto">' +
     '<div hidden data-widget="page-live" data-entity-id="e1" data-campaign-id="c1"></div>' +
     '<div data-page-frame data-whole><h1>Bren</h1><div data-page-row>' + cols + '</div></div></main>' +
@@ -62,7 +62,7 @@ const NOTES = [
 async function setup(t, versions) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
-  const p = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  const p = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
@@ -187,12 +187,64 @@ test('a carried note is dropped once it is older than the carry window', { skip 
   const opened = await p.evaluate(async () => {
     const w = document.querySelector('[data-widget="entity-notes"]');
     Chronicle.destroyWidget(w);
-    await new Promise((ok) => setTimeout(ok, 3300));
+    const now = Date.now;
+    Date.now = () => now() + 31 * 60000;
     Chronicle.mountWidget(w);
     await new Promise((ok) => setTimeout(ok, 500));
     return !!w.querySelector('form.en-comp');
   });
   assert.equal(opened, false);
+});
+
+// Takes the notes off the page, lets `between` happen, and puts them back for
+// `reader`; answers whether the unsent note opened again.
+async function leaveAndReturn(p, between, reader) {
+  await p.evaluate(() => Chronicle.destroyWidget(document.querySelector('[data-widget="entity-notes"]')));
+  if (between) await between();
+  return p.evaluate(async (reader) => {
+    const w = document.querySelector('[data-widget="entity-notes"]');
+    if (reader) w.setAttribute('data-current-user-id', reader);
+    Chronicle.mountWidget(w);
+    await new Promise((ok) => setTimeout(ok, 500));
+    return !!w.querySelector('form.en-comp');
+  }, reader);
+}
+
+test('a kept note opens again for its writer', { skip }, async (t) => {
+  const p = await setup(t, [{}]);
+  await writeDraft(p);
+  assert.equal(await leaveAndReturn(p), true);
+});
+
+test('a kept note survives leaving again before the list has loaded', { skip }, async (t) => {
+  const p = await setup(t, [{}]);
+  await writeDraft(p);
+  const back = await leaveAndReturn(p, () => p.evaluate(() => {
+    const w = document.querySelector('[data-widget="entity-notes"]');
+    Chronicle.mountWidget(w);
+    Chronicle.destroyWidget(w);
+  }));
+  assert.equal(back, true);
+});
+
+test('logging out in another tab drops a kept note', { skip }, async (t) => {
+  const p = await setup(t, [{}]);
+  await writeDraft(p);
+  const back = await leaveAndReturn(p, async () => {
+    const other = await p.context().newPage();
+    await other.route('**/*', (r) => (r.request().url().includes('/static/') ? r.fulfill({ path: join(root, new URL(r.request().url()).pathname) })
+      : r.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body><script src="/static/vendor/htmx.min.js"></script><script src="/static/js/boot.js"></script></body></html>' })));
+    await other.goto('http://chronicle.test/login');
+    await p.waitForFunction(() => !Chronicle.sameReader(), null, { polling: 50 });
+  });
+  assert.equal(back, false);
+});
+
+test('a kept note never opens for another person, and is gone for its writer after', { skip }, async (t) => {
+  const p = await setup(t, [{}]);
+  await writeDraft(p);
+  assert.equal(await leaveAndReturn(p, null, 'u2'), false);
+  assert.equal(await leaveAndReturn(p, null, 'u1'), false);
 });
 
 test('a replaced tabs panel keeps the reader on the Notes tab, the unsent note showing', { skip }, async (t) => {

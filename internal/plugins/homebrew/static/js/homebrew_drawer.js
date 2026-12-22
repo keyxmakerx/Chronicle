@@ -181,6 +181,9 @@
       S.onAsk = function () { if (!S.busy && !S.editing) reload(S); };
       window.addEventListener('chronicle:homebrew-asks', S.onAsk);
       load(S);
+      // The game system's browser steps may still be loading; a card drawn
+      // before they arrive would say they are for you to do.
+      Chronicle.widgetExtras('homebrew-drawer').then(function () { if (el._hbd === S && S.drawer && !S.busy && !S.editing) draw(S); });
     },
     destroy: function (el) {
       if (el._hbd) window.removeEventListener('chronicle:homebrew-asks', el._hbd.onAsk);
@@ -467,6 +470,10 @@
   // browserSteps runs a held rule's browser steps after the server ran the
   // rest. One that fails is reported and the others still run.
   function browserSteps(S, r) {
+    return Chronicle.widgetExtras('homebrew-drawer').then(function () { return runBrowserSteps(S, r); });
+  }
+
+  function runBrowserSteps(S, r) {
     var acts = Chronicle.homebrewActions || {};
     var out = [];
     var chain = Promise.resolve();

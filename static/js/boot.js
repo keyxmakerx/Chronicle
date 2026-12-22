@@ -55,35 +55,40 @@
   // than swapped in, which is why htmx's allowScriptTags=false leaves them be.
   var widgetScripts = null;
   var requestedScripts = {};
-  // Only Chronicle's own static files may be loaded this way, whatever the
-  // list says: a same-origin /static/ path with an optional ?v= hash.
-  var WIDGET_SCRIPT_URL = /^\/static\/[A-Za-z0-9_.\-\/]+\.js(\?v=[A-Za-z0-9._\-]+)?$/;
+  // Only Chronicle's own static files and the campaign's installed game system
+  // may be loaded this way, whatever the list says: a same-origin path with an
+  // optional ?v= version.
+  var WIDGET_SCRIPT_URL = /^\/(static\/[A-Za-z0-9_.\-\/]+|campaigns\/[A-Za-z0-9\-]+\/systems\/[A-Za-z0-9_\-]+\/widgets\/[A-Za-z0-9_\-]+)\.js(\?v=[A-Za-z0-9._\-+%]+)?$/;
   var requestedWidgets = {};
 
-  function widgetScriptList(name) {
-    if (widgetScripts === null) {
-      widgetScripts = {};
-      var el = document.getElementById('chronicle-widget-scripts');
-      if (el) {
-        try {
-          widgetScripts = JSON.parse(el.textContent) || {};
-        } catch (err) {
-          console.error('[Chronicle] Unreadable widget script list:', err);
-        }
-      }
+  function readList(id) {
+    var el = document.getElementById(id);
+    if (!el) return {};
+    try {
+      return JSON.parse(el.textContent) || {};
+    } catch (err) {
+      console.error('[Chronicle] Unreadable widget script list:', err);
+      return {};
     }
-    var list = Object.prototype.hasOwnProperty.call(widgetScripts, name)
-      ? widgetScripts[name]
-      : null;
+  }
+
+  function listFor(lists, name) {
+    var list = Object.prototype.hasOwnProperty.call(lists, name) ? lists[name] : null;
     return Array.isArray(list) && list.length ? list : null;
+  }
+
+  function widgetScriptList(name) {
+    if (widgetScripts === null) widgetScripts = readList('chronicle-widget-scripts');
+    return listFor(widgetScripts, name);
   }
 
   function appendWidgetScript(name, url, isLast) {
     if (!WIDGET_SCRIPT_URL.test(url) || url.indexOf('..') !== -1) {
       console.warn('[Chronicle] Refused widget script ' + url + ' for data-widget="' +
         name + '" — not a Chronicle static path.');
-      return;
+      return Promise.resolve();
     }
+    var settle, settled = new Promise(function (resolve) { settle = resolve; });
     var s = document.createElement('script');
     s.src = url;
     // Inserted scripts run in arrival order unless async is off; off keeps
@@ -92,16 +97,22 @@
     s.onerror = function () {
       console.warn('[Chronicle] Could not load ' + url + ' for data-widget="' +
         name + '" — this mount will stay empty.');
+      // Forgotten, so the next mount of a widget that needs it asks again.
+      delete requestedScripts[url];
+      Object.keys(requestedWidgets).forEach(function (w) {
+        if ((widgetScriptList(w) || []).indexOf(url) !== -1) delete requestedWidgets[w];
+      });
+      settle();
     };
-    if (isLast) {
-      s.onload = function () {
-        if (!widgets[name]) {
-          console.warn('[Chronicle] ' + url + ' loaded but did not register ' +
-            'data-widget="' + name + '" — check its Chronicle.register name.');
-        }
-      };
-    }
+    s.onload = function () {
+      if (isLast && !widgets[name]) {
+        console.warn('[Chronicle] ' + url + ' loaded but did not register ' +
+          'data-widget="' + name + '" — check its Chronicle.register name.');
+      }
+      settle();
+    };
     document.head.appendChild(s);
+    return settled;
   }
 
   /**
@@ -118,11 +129,63 @@
     requestedWidgets[name] = true;
     for (var i = 0; i < list.length; i++) {
       if (requestedScripts[list[i]]) continue;
-      requestedScripts[list[i]] = true;
-      appendWidgetScript(name, list[i], i === list.length - 1);
+      requestedScripts[list[i]] = appendWidgetScript(name, list[i], i === list.length - 1);
     }
     return true;
   }
+
+  // True while a registered widget has listed scripts that were not asked for
+  // on its own behalf, or are still on their way for a mount that waits.
+  var borrowing = new WeakSet(), waiting = {};
+  function borrowed(name) {
+    if (waiting[name]) return true;
+    if (requestedWidgets[name]) return false;
+    var missing = (widgetScriptList(name) || []).some(function (url) { return !requestedScripts[url]; });
+    if (!missing) return false;
+    waiting[name] = true;
+    Chronicle.widgetReady(name).then(function () { delete waiting[name]; });
+    return true;
+  }
+
+  // For code that borrows another widget's scripts: resolves once they have
+  // loaded or failed, at once when nothing lists them. It never rejects.
+  Chronicle.widgetReady = function (name) {
+    loadWidgetScripts(name);
+    return Promise.all((widgetScriptList(name) || []).map(function (url) { return requestedScripts[url]; }));
+  };
+
+  // Ask for the page's on-sight scripts now, while the rest of the page's own
+  // still run. They must run after those, so they are only fetched here;
+  // mounting adds them.
+  if (document.readyState === 'interactive') {
+    var asked = {};
+    document.querySelectorAll('[data-widget]').forEach(function (el) {
+      (widgetScriptList(el.getAttribute('data-widget')) || []).forEach(function (url) {
+        if (asked[url] || !WIDGET_SCRIPT_URL.test(url) || url.indexOf('..') !== -1) return;
+        asked[url] = true;
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'script';
+        l.href = url;
+        document.head.appendChild(l);
+      });
+    });
+  }
+
+  // A game system's widget can add to one of Chronicle's (a check on the AI
+  // review, a panel in the encounter builder). It loads when that widget
+  // appears, and widgetExtras(name) resolves once it has loaded or failed, for
+  // a widget that has to ask it something. It never rejects.
+  var widgetExtras = null;
+  Chronicle.widgetExtras = function (name) {
+    if (widgetExtras === null) widgetExtras = readList('chronicle-widget-extras');
+    var waits = [];
+    (listFor(widgetExtras, name) || []).forEach(function (extra) {
+      if (!widgets[extra]) loadWidgetScripts(extra);
+      (widgetScriptList(extra) || []).forEach(function (url) { waits.push(requestedScripts[url]); });
+    });
+    return Promise.all(waits);
+  };
 
   // --- Thrown dice on first use (ADR-063) ---
   // A stub until its first call loads dice.js (#chronicle-dice-src), which
@@ -240,8 +303,9 @@
     var elements = root.querySelectorAll('[data-widget]');
     for (var i = 0; i < elements.length; i++) {
       var name = elements[i].getAttribute('data-widget');
-      // A listed widget reports its own failure when its scripts load.
-      if (!name || widgets[name] || warnedUnmatched[name] || requestedWidgets[name]) continue;
+      // A listed widget reports its own failure when its scripts load, and one
+      // not asked for yet is waiting to be shown (a closed card).
+      if (!name || widgets[name] || warnedUnmatched[name] || widgetScriptList(name)) continue;
       warnedUnmatched[name] = true;
       console.warn(
         '[Chronicle] No implementation registered for data-widget="' + name +
@@ -365,8 +429,9 @@
    * Mount a single widget element.
    *
    * @param {Element} el - DOM element with data-widget attribute.
+   * @param {boolean} [settled] - Its scripts were already waited for.
    */
-  function mountElement(el) {
+  function mountElement(el, settled) {
     // Skip if already mounted.
     if (mounted.has(el)) {
       return;
@@ -374,10 +439,23 @@
 
     var name = el.getAttribute('data-widget');
     var impl = widgets[name];
+    Chronicle.widgetExtras(name);
     if (!impl) {
       // Widget not yet registered -- will be mounted when register() is
       // called, which its on-sight scripts do once they arrive.
       loadWidgetScripts(name);
+      return;
+    }
+    // Another widget's list brought this one's main script without the rest
+    // (a timeline borrows the calendar's dates): fetch the rest first. Where
+    // everything is here already this waits for nothing.
+    if (!settled && borrowed(name)) {
+      if (borrowing.has(el)) return;
+      borrowing.add(el);
+      Chronicle.widgetReady(name).then(function () {
+        borrowing.delete(el);
+        if (el.isConnected !== false) mountElement(el, true);
+      });
       return;
     }
 
@@ -997,6 +1075,13 @@
     }
   }, true);
 
+  // Back onto a step a calendar card made, after a reload dropped the script
+  // that knows how to redraw it (calendar_open.js): load the address instead.
+  window.addEventListener('popstate', function (e) {
+    var st = e.state || {};
+    if ((st.calv5Open || st.calv5List) && !Chronicle.calendarOpen) window.location.reload();
+  });
+
   // leaveSheets(then): a link followed from inside an open sheet first steps
   // back off the sheet's history step, closing the sheet, and only then goes.
   // Going straight on would stack the new page on top of that step, and htmx
@@ -1095,9 +1180,12 @@
   /**
    * Mark a source as having unsaved changes.
    * @param {string} id - Unique source identifier (e.g. 'editor', 'form:entity-edit').
+   * @param {{carried: boolean}} [opts] - carried: the source brings its unsaved
+   *   words through a refresh or a boosted link and back itself, so only
+   *   closing or reloading the page needs asking.
    */
-  Chronicle.markDirty = function (id) {
-    dirtySources[id] = true;
+  Chronicle.markDirty = function (id, opts) {
+    dirtySources[id] = opts && opts.carried ? 'carried' : true;
   };
 
   /**
@@ -1110,11 +1198,12 @@
 
   /**
    * Check if any source has unsaved changes.
+   * @param {{refresh: boolean}} [opts] - refresh: would a page refresh lose any?
    * @returns {boolean}
    */
-  Chronicle.isDirty = function () {
+  Chronicle.isDirty = function (opts) {
     for (var k in dirtySources) {
-      if (dirtySources.hasOwnProperty(k)) return true;
+      if (dirtySources.hasOwnProperty(k) && !(opts && opts.refresh && dirtySources[k] === 'carried')) return true;
     }
     return false;
   };
@@ -1126,6 +1215,46 @@
   Chronicle.discardChanges = function () {
     dirtySources = {};
   };
+
+  // --- Who is signed in ---
+  // Tabs share one sign-in, but an open tab isn't told when it ends or passes
+  // to someone else. Each full page load notes who it was served to, and the
+  // other tabs hear it. The login page is only served to a signed-out browser;
+  // any other page that doesn't name a reader says nothing either way.
+
+  var SIGNED_IN_KEY = 'chronicle-signed-in';
+  var reader = document.documentElement.getAttribute('data-signed-in') || '';
+
+  /**
+   * Is the browser still signed in as the person this page was served to?
+   * Words a widget holds on to for its reader must not be used once it isn't.
+   * @returns {boolean}
+   */
+  Chronicle.sameReader = function () {
+    if (!reader) return true;
+    try {
+      var now = localStorage.getItem(SIGNED_IN_KEY);
+      return now === null || now === reader;
+    } catch (e) { return true; }
+  };
+
+  function checkReader() {
+    if (!Chronicle.sameReader()) document.dispatchEvent(new CustomEvent('chronicle:reader-changed'));
+  }
+
+  // Back and forward can show an old copy of a page, served before the sign-in
+  // changed, so only a fresh visit says who is signed in now.
+  function freshVisit() {
+    var nav = window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    return !nav || nav.type !== 'back_forward';
+  }
+
+  try {
+    if (freshVisit() && (reader || window.location.pathname === '/login')) localStorage.setItem(SIGNED_IN_KEY, reader);
+  } catch (e) { /* storage refused: each tab stands alone */ }
+  window.addEventListener('storage', function (e) { if (e.key === SIGNED_IN_KEY) checkReader(); });
+  // The back button can bring this page back from memory after a logout.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) checkReader(); });
 
   // A boosted link or GET form changes the page without unloading it, so
   // beforeunload never runs for it. The request is held here when something
@@ -1145,7 +1274,7 @@
   }
   document.addEventListener('htmx:confirm', function (evt) {
     var d = evt.detail || {}, elt = d.elt;
-    if (!elt || d.verb !== 'get' || !Chronicle.isDirty()) return;
+    if (!elt || d.verb !== 'get' || !Chronicle.isDirty({ refresh: true })) return;
     var nav = (elt.tagName === 'A' || elt.tagName === 'FORM') && !elt.hasAttribute('hx-get');
     if (!nav) return;
     evt.preventDefault();

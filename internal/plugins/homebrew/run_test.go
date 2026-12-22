@@ -34,7 +34,11 @@ func (f *fakeRuns) GetRun(_ context.Context, c, id string) (Run, bool, error) {
 	return r, true, nil
 }
 
-func (f *fakeRuns) FinishRun(_ context.Context, r Run, from string) (bool, error) {
+func (f *fakeRuns) FinishRun(ctx context.Context, r Run, from string) (bool, error) {
+	// As the database does: nothing is written for a request that is gone.
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	got, ok := f.runs[r.ID]
 	if !ok || got.CampaignID != r.CampaignID || got.Status != from {
 		return false, nil

@@ -16,12 +16,10 @@ import (
 // of its own, i.e. the layout's <script src> tags plus the plugin body
 // scripts. Features belong in on-sight widgets (ADR-063), so a change that
 // adds a script here must raise these numbers in the same PR and say why.
-// When a feature moves out, lower them to the new totals. sky_real.js (the
-// realistic sky's code, with its larger shader bundle) is the 103rd script
-// and the step from 960 to 1000 KB.
+// When a feature moves out, lower them to the new totals.
 const (
-	everyPageScriptBudget     = 103
-	everyPageGzipBudgetKB     = 1000
+	everyPageScriptBudget     = 70
+	everyPageGzipBudgetKB     = 350
 	everyPageScriptReportRows = 15
 )
 

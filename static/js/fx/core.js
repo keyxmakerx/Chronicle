@@ -146,8 +146,9 @@
   // vignette, and grain that moves, which hides banding in dark gradients.
   // With keepA the picture is premultiplied over a page: its alpha is kept,
   // widened by the bloom so a glow shows over the page, and grain and colour
-  // never exceed it.
-  var FINISH = NOISE + 'uniform sampler2D s,b;uniform float bloom,grain,fringe,vig,t,expo,keepA;uniform vec2 res;' +
+  // never exceed it. Capping each colour by itself turns a faint glow's edge
+  // green or grey, so with hue the alpha rises to meet the colour instead.
+  var FINISH = NOISE + 'uniform sampler2D s,b;uniform float bloom,grain,fringe,vig,t,expo,keepA,hue;uniform vec2 res;' +
     'vec3 film(vec3 x){x*=expo;vec3 a=x*(2.51*x+.03),c=x*(2.43*x+.59)+.14;return clamp(a/c,0.,1.);}' +
     'void main(){vec2 c=uv-.5;float r2=dot(c,c);vec2 off=c*r2*fringe;' +
     'vec3 col=vec3(texture(s,uv+off).r,texture(s,uv).g,texture(s,uv-off).b);' +
@@ -156,7 +157,7 @@
     'col=film(col);float lum=dot(col,vec3(.3,.6,.1));col=mix(vec3(lum),col,1.08);' +
     'float A=1.;if(keepA>.5){A=clamp(texture(s,uv).a+dot(bl,vec3(.3,.6,.1))*bloom*2.,0.,1.);}' +
     'col=pow(max(col,0.),vec3(1./2.2));float g=hash12(gl_FragCoord.xy+fract(t*7.13)*371.)-.5;col+=g*grain*(1.-lum*.5)*A;' +
-    'o=vec4(min(max(col,0.),vec3(A)),A);}';
+    'if(hue>.5){col=max(col,0.);A=max(A,max(col.r,max(col.g,col.b)));}o=vec4(min(max(col,0.),vec3(A)),A);}';
   FX.prototype.finish = function (hdr, o) {
     o = o || {};
     if (!this._fin) this._fin = this.prog(FINISH);
@@ -164,7 +165,7 @@
     this.draw(this._fin, o.target || null, {
       s: hdr, b: bl, bloom: o.bloom === undefined ? 0.5 : o.bloom, grain: o.grain === undefined ? 0.03 : o.grain,
       fringe: o.fringe === undefined ? 0.012 : o.fringe, vig: o.vig === undefined ? 0.55 : o.vig, t: o.t || 0,
-      expo: o.expo || 1, keepA: o.alpha ? 1 : 0, res: [hdr.w, hdr.h]
+      expo: o.expo || 1, keepA: o.alpha ? 1 : 0, hue: o.hue ? 1 : 0, res: [hdr.w, hdr.h]
     });
   };
 

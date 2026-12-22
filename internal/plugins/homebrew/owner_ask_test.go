@@ -431,3 +431,17 @@ func TestTheStoredAskWordsAreReaderNeutral(t *testing.T) {
 		t.Errorf("the Director reads %+v, %v", asks, err)
 	}
 }
+
+// A rule switched off runs on an owner's ask no more than on any other event.
+func TestOwnerAskLeavesOutSwitchedOffRules(t *testing.T) {
+	or := newOwnerRig(t)
+	rec := or.save(t, "Omens", []Part{counter("doom")},
+		Rule{When: When{Event: "plea"}, Timing: TimingNow, Then: []Do{{Action: "add", Part: "doom"}}})
+	repo := or.svc.repo.(*fakeRepo)
+	off := repo.recipes[rec.ID]
+	off.Doc.Off = true
+	repo.recipes[rec.ID] = off
+	if r := or.plea(t, "Pact", "copy-1"); len(r.Rule.Then) != 1 {
+		t.Errorf("steps = %+v, want only the ask", r.Rule.Then)
+	}
+}

@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -121,9 +122,15 @@ func (k SystemEntryKind) Plan(ctx context.Context, campaignID string, a Actor, r
 				warn = append(warn, "everyone reads it instead of the printed "+target.name+" once this is applied; `director: true` keeps it the Directors' draft")
 			}
 		}
-		if forID != "" {
+		switch {
+		case forID != "":
 			sum += ", shown only to " + r.Str("for") + "'s player and Directors"
+		case in.Visibility == systems.EntryVisibilityDirectors:
+			sum += ", hidden from players"
+		default:
+			sum += ", players see it"
 		}
+		sum += hiddenDetailWords(r)
 		return Plan{Summary: sum, Warnings: warn}
 	case ActionUpdate:
 		if cur == nil {
@@ -141,15 +148,26 @@ func (k SystemEntryKind) Plan(ctx context.Context, campaignID string, a Actor, r
 		if err != nil {
 			return Plan{Error: planError(err)}
 		}
+		also := renameWords(r) + hiddenDetailWords(r)
+		if v, ok := r.Bool("director"); ok {
+			if v {
+				also += "; hides it from players"
+			} else {
+				also += "; shows it to players"
+			}
+		}
+		if forID != "" {
+			also += "; shows it only to " + r.Str("for") + "'s player and Directors"
+		}
 		switch {
 		case target != nil && cur.StandsFor == target.slug:
-			return Plan{Summary: "changes the entry; it already takes the place of " + target.name}
+			return Plan{Summary: "changes the entry; it already takes the place of " + target.name + also}
 		case target != nil:
-			return Plan{Summary: "changes the entry; takes the place of " + target.name}
+			return Plan{Summary: "changes the entry; takes the place of " + target.name + also}
 		case untie:
-			return Plan{Summary: "changes the entry; it no longer takes the place of " + standsForName(cur)}
+			return Plan{Summary: "changes the entry; it no longer takes the place of " + standsForName(cur) + also}
 		}
-		return Plan{Summary: "changes the entry"}
+		return Plan{Summary: "changes the entry" + also}
 	default:
 		if cur == nil {
 			return Plan{Error: "no " + r.Str("entry") + " entry called " + quote(r.Name)}
@@ -159,6 +177,24 @@ func (k SystemEntryKind) Plan(ctx context.Context, campaignID string, a Actor, r
 			Warnings: []string{"characters that already picked it keep the name they stored"},
 		}
 	}
+}
+
+// hiddenDetailWords says which of an entry's details `director_only` keeps
+// from players.
+func hiddenDetailWords(r Record) string {
+	if !r.Has("director_only") {
+		return ""
+	}
+	var names []string
+	for _, v := range r.List("director_only") {
+		if s := strings.TrimSpace(fmt.Sprint(v)); s != "" {
+			names = append(names, s)
+		}
+	}
+	if len(names) == 0 {
+		return "; shows every detail to players"
+	}
+	return "; players don't see these details: " + strings.Join(names, ", ")
 }
 
 func (k SystemEntryKind) createInput(r Record, forID string) systems.CreateSystemEntryInput {

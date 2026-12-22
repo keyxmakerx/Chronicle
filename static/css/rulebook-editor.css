@@ -73,6 +73,7 @@
 .rbe-btn.rbe-pri { background: var(--rbe-acc2); border-color: var(--rbe-acc2); color: #fff; padding-inline: 16px; }
 .rbe-btn.rbe-pri:hover { background: color-mix(in srgb, var(--rbe-acc2) 85%, #fff); border-color: transparent; color: #fff; }
 .rbe-btn.rbe-sm { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
+.rbe-btn:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
 .rbe-saved { font-size: 12px; color: var(--rbe-mut); display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .rbe-saved::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--rbe-mine); flex: none; }
 .rbe-saved[data-kind="saving"]::before { background: var(--rbe-mut); }
@@ -125,6 +126,7 @@
 /* ---- page form ---- */
 .rbe-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; font-size: 13px; border: 1px solid var(--rbe-edge); background: var(--rbe-box); }
 .rbe-banner p { margin: 0; flex: 1; min-width: 200px; color: var(--rbe-ink2); overflow-wrap: anywhere; }
+.rbe-banner.mine p { flex-basis: 100%; }
 .rbe-banner.ed { border-color: color-mix(in srgb, var(--rbe-acc) 35%, transparent); }
 .rbe-banner.warn { border-color: color-mix(in srgb, var(--rbe-warn) 40%, transparent); background: color-mix(in srgb, var(--rbe-warn) 7%, var(--rbe-box)); }
 .rbe-banner.mine { border-color: color-mix(in srgb, var(--rbe-mine) 35%, transparent); }
