@@ -615,7 +615,7 @@
     this.T[key] = null;
     // A picture that never comes leaves its layer with what needs none: a
     // fire still glows and smokes, the storm still flashes.
-    load(name.replace('*', this.small ? '_s' : '')).then(function (im) {
+    load(name.replace(/\*/g, this.small ? '_s' : '')).then(function (im) {
       if (self.dead) return;
       self.T[key] = self.put(im, { colour: key === 'milkyT' || key === 'bedT' || /M$/.test(key), repeat: key === 'smokeT' || key === 'milkyT' || key === 'irisT', mips: key === 'eyeO' || key === 'irisT' || key === 'milkyT' });
     }).catch(function () { self.T[key] = false; });

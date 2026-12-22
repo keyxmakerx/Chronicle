@@ -41,7 +41,7 @@ d6284dbe8687  static/js/fx/score.js  effects
 972d8567b64d  static/js/fx/sound.js  effects
 01e7aa4c452d  static/js/fx/stage.js  effects
 80176931b79f  static/js/fx/ladder.js  effects
-487ab6af928c  static/js/fx/cutscene_fx.js  effects
+29d97c28e8e4  static/js/fx/cutscene_fx.js  effects
 a73804c65f09  internal/plugins/maps/static/js/map_pin_looks.js  maps
 8e5592648ca7  internal/plugins/decks/static/js/deck_cards.js  decks
 6d638999d4e6  internal/plugins/decks/static/js/deck_card_markup.js  decks
