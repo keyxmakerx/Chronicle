@@ -93,6 +93,7 @@ function boot({ links, withDataAttrs = true }) {
       addEventListener() {}, removeEventListener() {},
       querySelector() { return null; },
     }),
+    documentElement: { getAttribute: () => null },
     addEventListener: (ev, fn) => addHandler(docHandlers, ev, fn),
     removeEventListener: () => {},
     dispatchEvent: () => {},

@@ -46,12 +46,20 @@ func TestBookEditRepository_Integration(t *testing.T) {
 	}
 
 	// One copy per package page: saving twice replaces, not duplicates.
-	if err := repo.SaveCopy(ctx, copyPage(campA, 0, `{"title":"v1"}`, "h1")); err != nil {
-		t.Fatalf("save copy: %v", err)
+	v1 := copyPage(campA, 0, `{"title":"v1 — ü"}`, "h1")
+	mustSave := func(p StoredBookPage, prev *StoredBookPage, want bool) {
+		t.Helper()
+		if ok, err := repo.SaveCopy(ctx, p, prev); err != nil || ok != want {
+			t.Fatalf("SaveCopy = %v, %v; want %v", ok, err, want)
+		}
 	}
-	if err := repo.SaveCopy(ctx, copyPage(campA, 0, `{"title":"v2"}`, "h2")); err != nil {
-		t.Fatalf("resave copy: %v", err)
-	}
+	mustSave(v1, nil, true)
+	// A second first copy, and a save over text that has moved on, write
+	// nothing; capital letters alone count as moved on.
+	mustSave(copyPage(campA, 0, `{"title":"other"}`, "h1"), nil, false)
+	stale := copyPage(campA, 0, `{"title":"V1 — ü"}`, "h1")
+	mustSave(copyPage(campA, 0, `{"title":"other"}`, "h1"), &stale, false)
+	mustSave(copyPage(campA, 0, `{"title":"v2"}`, "h2"), &v1, true)
 	// Many own pages share package_index NULL in the unique key.
 	own1, err := repo.AddOwn(ctx, StoredBookPage{CampaignID: campA, SystemID: "drawsteel", ChapterID: "combat", PageJSON: `{"title":"own 1"}`, UpdatedBy: userID})
 	if err != nil {
@@ -86,11 +94,23 @@ func TestBookEditRepository_Integration(t *testing.T) {
 		t.Fatalf("campaign B deleted A's page: ok=%v err=%v", ok, err)
 	}
 
-	// Rewriting an own page with identical content is still a success.
-	for i := 0; i < 2; i++ {
-		if err := repo.UpdateOwn(ctx, campA, "drawsteel", "combat", own1, `{"title":"same"}`, userID); err != nil {
-			t.Fatalf("update own (pass %d): %v", i, err)
+	// An own page is replaced once from the text it was read as, not twice.
+	was := StoredBookPage{ID: own1, CampaignID: campA, SystemID: "drawsteel", ChapterID: "combat", PageJSON: `{"title":"own 1"}`}
+	for i, want := range []bool{true, false} {
+		if ok, err := repo.UpdateOwn(ctx, was, `{"title":"new"}`, userID); err != nil || ok != want {
+			t.Fatalf("update own (pass %d) = %v, %v; want %v", i, ok, err, want)
 		}
+	}
+	if err := repo.OrderOwn(ctx, campA, "drawsteel", "combat", []int64{own2, own1}); err != nil {
+		t.Fatalf("order own: %v", err)
+	}
+	edits, _ = repo.Load(ctx, campA, "drawsteel")
+	order := map[int64]int{}
+	for _, p := range edits.Pages {
+		order[p.ID] = p.SortOrder
+	}
+	if order[own2] != 1 || order[own1] != 2 {
+		t.Errorf("order = %v", order)
 	}
 
 	// Promotion turns the copy into an own page after the existing ones.
@@ -115,7 +135,7 @@ func TestBookEditRepository_Integration(t *testing.T) {
 	}
 
 	// A copy can be dropped; dropping again reports nothing removed.
-	if err := repo.SaveCopy(ctx, copyPage(campA, 3, `{"title":"c3"}`, "h3")); err != nil {
+	if _, err := repo.SaveCopy(ctx, copyPage(campA, 3, `{"title":"c3"}`, "h3"), nil); err != nil {
 		t.Fatalf("save copy 3: %v", err)
 	}
 	if ok, err := repo.DeleteCopy(ctx, campA, "drawsteel", "combat", 3); err != nil || !ok {

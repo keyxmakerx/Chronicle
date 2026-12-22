@@ -105,6 +105,8 @@ var editorRoutes = []struct{ method, path, body string }{
 	{"PUT", "/book/chapters/basics/pages/p0", okPage},
 	{"DELETE", "/book/chapters/basics/pages/p0", ""},
 	{"POST", "/book/chapters/basics/pages/p0/keep", ""},
+	{"POST", "/book/chapters/basics/pages/o1/move", `{"by":1}`},
+	{"POST", "/book/chapters/house_x/move", `{"by":1}`},
 }
 
 // TestBookEditor_OnlyDirectorsMayEdit: players and scribes get 403 on every
@@ -178,6 +180,26 @@ func TestBookEditor_DirectorsCanEdit(t *testing.T) {
 			want(h.do(role, "GET", "/book/export", ""), 200)
 			want(h.do(role, "DELETE", "/book/chapters/basics/pages/p0", ""), 200)
 			want(h.do(role, "DELETE", "/book/chapters/"+id, ""), 204)
+
+			// A save from text that has moved on answers 409 with the newer page.
+			first := h.do(role, "PUT", "/book/chapters/basics/pages/p0", `{"base_rev":"package",`+okPage[1:])
+			want(first, 200)
+			rec = h.do(role, "PUT", "/book/chapters/basics/pages/p0", `{"base_rev":"package","page":{"title":"Late","blocks":[{"text":"x"}]}}`)
+			want(rec, 409)
+			var clash struct {
+				Error string
+				Entry BookPageEntry
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &clash); err != nil || clash.Error != "edit_conflict" || clash.Entry.Rev == "" || clash.Entry.Page.Title == "Late" {
+				t.Errorf("clash = %s", rec.Body)
+			}
+			rec = h.do(role, "POST", "/book/chapters/basics/pages", okPage)
+			want(rec, 200)
+			var added struct{ Entry BookPageEntry }
+			_ = json.Unmarshal(rec.Body.Bytes(), &added)
+			want(h.do(role, "POST", "/book/chapters/basics/pages/"+added.Entry.Key+"/move", `{"by":-1}`), 200)
+			want(h.do(role, "POST", "/book/chapters/basics/pages/"+added.Entry.Key+"/move", `{"by":5}`), 400)
+			want(h.do(role, "POST", "/book/chapters/basics/move", `{"by":1}`), 404)
 
 			// Bad input is a 422 and stores nothing more.
 			writes := h.repo.writes
@@ -336,7 +358,7 @@ func TestBookExport_RoundTripsThroughLoadBook(t *testing.T) {
 	repo := &fakeBookRepo{}
 	svc := newTestService(repo)
 
-	if _, err := svc.SavePage(ctx, testCampaign, "u", pkg, "basics", "p0", []byte(`{"title":"Edited roll","blocks":[{"text":"House: multi\nline\ntext, yes."},{"type":"roll","dice":"2d10","label":"Roll","modifier":true,"bands":[{"max":11,"label":"Low"},{"label":"High","text":"Wins"}]}]}`)); err != nil {
+	if _, err := svc.SavePage(ctx, testCampaign, "u", pkg, "basics", "p0", "", []byte(`{"title":"Edited roll","blocks":[{"text":"House: multi\nline\ntext, yes."},{"type":"roll","dice":"2d10","label":"Roll","modifier":true,"bands":[{"max":11,"label":"Low"},{"label":"High","text":"Wins"}]}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.AddPage(ctx, testCampaign, "u", pkg, "basics", []byte(`{"title":"Own page","wide":true,"blocks":[{"type":"cards","items":[{"title":"A","summary":"s","text":"t"}]},{"type":"creature","name":"Imp","tagline":"Pest","look":"small","notice":["it grins"],"stats":[{"label":"Stamina","value":"7"}],"note":"flank"},{"type":"widget","widget":"rulebook-frontpage"},{"type":"example","title":"Ex","steps":["one","two"]}]}`)); err != nil {
@@ -462,7 +484,7 @@ func TestBookEdit_EntryTieRoundTrips(t *testing.T) {
 			t.Errorf("%s lost the tie: %+v", where, p)
 		}
 	}
-	e, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", []byte(tied))
+	e, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", "", []byte(tied))
 	if err != nil {
 		t.Fatal(err)
 	}

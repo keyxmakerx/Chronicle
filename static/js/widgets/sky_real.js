@@ -1,109 +1,28 @@
 /*
- * sky_real.js: the realistic sky (window.SkyReal). Load it before sky_gl.js and the painted sky draws this way;
- * without it the painted sky keeps its procedural look, which is what the Foundry module's copy of the sky draws.
- *   - a sky-view table of single Rayleigh + Mie scattering with ozone, worked out here once per sun height
- *     (an Earth-sized planet, spherical, so twilight, the blue hour and the Earth's shadow come out of it);
- *   - land from pictures (far range, hills, a wood edge), two copies of each at different scales so no
- *     campaign shows a repeat, hazed by distance through the same air (aerial perspective);
- *   - clouds from side-view pictures laid on layers of the curved sky and lit from it;
- *   - moons from a picture of a moon's face, lit as a ball by the phase; the Milky Way from a picture.
- * The land is the state's `land` (the calendar's `sky_land`: mountains, coast, desert, forest, city or swamp).
- * A picture that hasn't arrived leaves that part to the procedural drawing, so the sky is never empty.
+ * sky_real.js: the realistic sky, worked out (window.SkyReal). For one moment
+ * it says which layers stand in the sky, back to front, and how each is lit;
+ * sky_gl.js draws them. Load it before sky_gl.js.
+ *   - the air: single Rayleigh + Mie scattering with ozone, one small table per
+ *     sun height, so twilight, the blue hour and the Earth's shadow come out of it;
+ *   - the land: up to three ranges cut from photographs, each lost in the air by
+ *     its distance. Its ridge lines are kept here, so what stands on a ridge (a
+ *     lens cloud, an eruption, fire on tree crowns) needs no picture to be placed;
+ *   - clouds, fog, dust, smoke, flame and aurora: laps of photographed plates,
+ *     each longer than the widest pane, lit from where the sun and moons stand;
+ *   - everything that flies, falls or glows: sprites in a few draws.
+ * The land is the state's `land` (the calendar's `sky_land`: mountains, coast,
+ * desert, forest, city or swamp). Pictures come from sky_tex/ beside this script,
+ * only the ones this sky needs.
  */
 (function () {
   'use strict';
   var SW = window.SkyWorld; if (!SW) return;
-  var clamp = SW.clamp, smooth01 = SW.smooth01, D2R = SW.D2R;
-  var BASE = (function () {
-    var s = document.currentScript && document.currentScript.src;
-    /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
-    return s ? s.replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
-  })();
-  var LANDK = { mountains: 0, coast: 1, desert: 2, forest: 3, city: 4, swamp: 5 };
-  function landOf(st) { var l = st && st.land; return Object.prototype.hasOwnProperty.call(LANDK, l) ? l : 'mountains'; }
+  var FX = window.SkyFX, PAL = SW.PAL, clamp = SW.clamp, smooth01 = SW.smooth01, mod = SW.mod, D2R = SW.D2R, TAU = Math.PI * 2;
   /* A gamma of .55 stretches the low sky, so a far range stands 3 to 8 degrees high (as real ranges do) and dusk's
      band of colour shows above it. The pane, sun, moons and events all read PROJ.GAM; the basic 2D sky keeps .8. */
   var GAM_REAL = .55, ON = false;
   function setProj(on) { ON = !!on; SW.PROJ.GAM = ON ? GAM_REAL : .8; }
   setProj(!!window.WebGL2RenderingContext);
-
-  /* ── Pictures. Loaded the first time the painted sky needs them, uploaded as they are (no colour conversion), with
-     mipmaps. unit: the texture unit each is bound to; %s is the land's name. ── */
-  var FILES = {
-    land:  { f: 'land_%s.webp',  unit: 5,  wrap: 'rx' },
-    landm: { f: 'landm_%s.webp', unit: 6,  wrap: 'rx' },
-    cloud: { f: 'cloud_real.webp', unit: 7,  wrap: 'r' },
-    moon:  { f: 'moon.webp',     unit: 8,  wrap: 'c' },
-    milky: { f: 'milky_real.webp', unit: 9,  wrap: 'rx' },
-    /* One atlas for the fantasy weathers: R flames, G smoke (repeating across), B the rift (left quarter) and the
-       eruption's plume (third quarter), so the sky stays inside WebGL2's 16 texture units. */
-    fx:    { f: 'fx_atlas.webp', unit: 10, wrap: 'rx' },
-    side:  { f: 'cloudside_real.webp', unit: 13, wrap: 'rx' },
-    deck:  { f: 'clouddeck.webp', unit: 14, wrap: 'r' }
-  };
-  var NAMES = { land: 'uLandTex', landm: 'uLandM', cloud: 'uCloudTex', moon: 'uMoonTex', milky: 'uMilky', fx: 'uFxTex', side: 'uCloudSide', deck: 'uDeckTex' };
-  /* land: the land being drawn. A new one is drawn only once its pictures have arrived, so travelling never flashes
-     the procedural land. */
-  var T = { gl: null, tex: {}, pending: {}, json: {}, jsonPending: {}, dummy: null, lut: null, lutKey: '', listeners: [], land: null };
-  function touch() { T.listeners.forEach(function (fn) { try { fn(); } catch (e) { /* a gone sky */ } }); }
-  function fileOf(name, land) { return FILES[name].f.replace('%s', land || T.land || 'mountains'); }
-
-  function reset(gl) { T.gl = gl; T.tex = {}; T.pending = {}; T.dummy = null; T.land = null; T.lut = null; T.lutKey = ''; }
-  function upload(gl, img, F) {
-    var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); }
-    finally { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL); }
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    var rs = F.wrap === 'r' || F.wrap === 'rx';
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, rs ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, F.wrap === 'r' ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-    return t;
-  }
-  /* The picture for name (and land), or null while it is on its way. */
-  function need(gl, name, land) {
-    var file = fileOf(name, land);
-    if (T.tex[file] || T.pending[file]) return T.tex[file] || null;
-    T.pending[file] = true;
-    var img = new Image(), g = gl;
-    img.onload = function () {
-      if (T.gl !== g || g.isContextLost()) return;
-      T.pending[file] = false;
-      try { T.tex[file] = upload(g, img, FILES[name]); touch(); } catch (e) { if (window.console) console.warn('[sky] picture not uploaded', file, e); }
-    };
-    /* A failed picture is asked for again a minute later; meanwhile the procedural sky stands in. */
-    img.onerror = function () {
-      if (window.console) console.warn('[sky] picture missing, the procedural sky stands in:', file);
-      setTimeout(function () { if (T.gl === g) T.pending[file] = false; }, 60000);
-    };
-    img.src = BASE + file;
-    return null;
-  }
-  function needJSON(file) {
-    if (T.json[file] || T.jsonPending[file]) return T.json[file] || null;
-    T.jsonPending[file] = true;
-    fetch(BASE + file).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { T.json[file] = j; touch(); } })
-      .catch(function () { /* no profile: the procedural ridges stand in */ })
-      .then(function () { if (!T.json[file]) setTimeout(function () { T.jsonPending[file] = false; }, 60000); });
-    return null;
-  }
-  function dummy(gl) {
-    if (T.dummy) return T.dummy;
-    var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    return (T.dummy = t);
-  }
-  /* The land to draw: the state's, once its pictures and ridge profile are in; until then the one already drawn. */
-  function pickLand(gl, st) {
-    var want = landOf(st);
-    if (T.land === want) return want;
-    var a = need(gl, 'land', want), b = need(gl, 'landm', want), j = needJSON('land_' + want + '.json');
-    if (T.land === null || (a && b && j)) { T.land = want; LANDR.clear(); }
-    return T.land;
-  }
 
   /* ── The air. Single scattering through a spherical atmosphere (Earth's numbers, km), Rayleigh and Mie with an ozone
      layer; a transmittance table once, then a sky-view table per sun height: x the azimuth from the sun (0..pi),
@@ -180,314 +99,690 @@
     return { skyView: skyView, ext: ext, trans: trans };
   })();
 
-  /* ── The land from pictures. Each of the four layers is two copies of a picture at different scales and offsets
-     (the campaign's seed picks them), the farther copy behind; the wood thins into clearings here and there. Their
-     ridge lines go into the painter's land table, so what stands on a ridge (fire on tree crowns, an eruption on a
-     peak) stands on the pictures' ridges. Sizes are shares of the sky's height; aniso is how much flatter than the
-     picture a layer is drawn (a wide panorama reads lower than the photograph it came from). ── */
-  /* Per land kind (the calendar's sky_land): four layers far to near. ch picks the picture's channel; km is the layer's
-     distance for the haze; off hides a layer the land has no use for; alb is its albedo by day. */
-  function L4(a, b, c, d) { return [a, b, c, d]; }
+  /* ── The land's ranges, far to near. w: how wide one picture is and y: where it stands, in pane heights; v: its rows of
+     the land's picture (land_*.webp, three ranges stacked); km: how far off it is; gain: how bright its ground is; water:
+     the waterline of a range that has water in it; top: its ridge, 512 bytes across, 0 the strip's top and 255 its foot. ── */
   var LANDS = {
-    mountains: L4(
-      { ch: 0, key: 'far',  y: .80,  relief: .2,  aniso: .5,  b: { s: .72, y: .815 }, km: 18, wood: 0, alb: [.062, .061, .062] },
-      { ch: 1, key: 'mid',  y: .905, relief: .12, aniso: .42, b: { s: .64, y: .9 },   km: 8,  wood: 0, alb: [.042, .046, .034] },
-      { ch: 2, key: 'near', y: .96,  relief: .2,  aniso: .62, b: { s: .66, y: .945 }, km: 1.4, wood: 1, alb: [.018, .024, .019] },
-      { ch: 1, key: 'mid',  y: 1.04, relief: .07, aniso: .3,  b: { s: .8, y: 1.05 },  km: .3, wood: 0, alb: [.03, .031, .023] }),
-    /* A bay seen from its beach: far islets on the horizon, a cliffed headland placed once at each side of the view
-       (once: joined to the land off the pane's edge, never repeated), and the shingle at our feet. */
-    coast: L4(
-      { ch: 0, key: 'far',  y: .822, relief: .035, aniso: .5, b: { s: .7, y: .822 }, km: 25, wood: 0, alb: [.05, .05, .05] },
-      { ch: 1, key: 'mid',  y: .82,  relief: .36, aniso: .62, b: { s: .85, y: .82 }, km: 2.5, wood: 0, alb: [.045, .045, .04], once: 1 },
-      { ch: 2, key: 'near', y: .955, relief: .05, aniso: .7, b: { s: 1, y: .955 }, km: .1, wood: 0, alb: [.085, .08, .07] },
-      { off: 1 }),
-    desert: L4(
-      { ch: 0, key: 'far',  y: .815, relief: .1,  aniso: .45, b: { s: .7, y: .82 },   km: 14, wood: 0, alb: [.16, .11, .075] },
-      { ch: 1, key: 'mid',  y: .9,   relief: .15, aniso: .5,  b: { s: .7, y: .885 },  km: 6, wood: 0, alb: [.2, .14, .09] },
-      { ch: 2, key: 'near', y: .99,  relief: .12, aniso: .55, b: { s: .8, y: .985 },  km: .7, wood: 0, alb: [.21, .15, .1] },
-      { ch: 2, key: 'near', y: 1.08, relief: .06, aniso: .4,  b: { s: .7, y: 1.09 },  km: .2, wood: 0, alb: [.19, .135, .09] }),
-    /* Forest: rolling far hills, a tree-lined ridge nearer, the wood edge, a dark near rise; each farther one paler. */
-    forest: L4(
-      { ch: 0, key: 'far',  y: .80,  relief: .26, aniso: .9,  b: { s: .75, y: .81 },  km: 22, wood: 0, alb: [.028, .036, .026] },
-      { ch: 1, key: 'mid',  y: .875, relief: .2,  aniso: .9,  b: { s: .8, y: .865 },  km: 5, wood: 0, alb: [.022, .032, .02] },
-      { ch: 2, key: 'near', y: .97,  relief: .16, aniso: .6,  b: { s: .7, y: .955 },  km: 1.2, wood: 1, alb: [.018, .026, .017] },
-      { ch: 1, key: 'mid',  y: 1.06, relief: .07, aniso: .35, b: { s: .8, y: 1.07 },  km: .3, wood: 0, alb: [.02, .026, .017] }),
-    city: L4(
-      { ch: 0, key: 'far',  y: .815, relief: .06, aniso: .5,  b: { s: .7, y: .815 },  km: 18, wood: 0, alb: [.04, .045, .034] },
-      { ch: 1, key: 'mid',  y: .9,   relief: .3,  aniso: .55, b: { s: .5, y: .86 },   km: 2.5, wood: 0, alb: [.06, .058, .055], town: 1 },
-      { ch: 2, key: 'near', y: 1.0,  relief: .07, aniso: .5,  b: { s: .8, y: 1.0 },   km: .5, wood: 1, alb: [.03, .036, .024] },
-      { off: 1 }),
-    /* A drowned wood: a flat far shore, dead trees standing apart in open water, reed clumps at our feet; the
-       water between them mirrors the sky and the trees. */
-    swamp: L4(
-      { ch: 0, key: 'far',  y: .823, relief: .05, aniso: .5, b: { s: .8, y: .823 },  km: 12, wood: 0, alb: [.035, .038, .03] },
-      { ch: 1, key: 'mid',  y: .862, relief: .3,  aniso: .8,  b: { s: .7, y: .848 },   km: 1.2, wood: 0, alb: [.03, .032, .026] },
-      { ch: 2, key: 'near', y: 1.0,  relief: .17, aniso: .7,  b: { s: .8, y: .975 },   km: .15, wood: 0, alb: [.026, .03, .02] },
-      { off: 1 })
+    mountains: [
+      { w: 10.6, y: [0.52, 0.87], v: [0.01216, 0.30091], km: 18, gain: 0.42,
+      top: 'kJCPi4aEhoqMkJSUlJSOi4uOkpKKg3x8foOHhIOEio+LhoJ/eHNycnN4fICDgH+Af3x8e3t/hIqLjpCPi4R/fnt4c29qY19bWVdTUEtHR0VHSEhJS09QUVNRU09PT09LRURAPDgxLSgmJSYpLTE3Oz1BRUlNU1hcYGRqb3BzdHh8fn5+fHt4dnJybm9vb3JwcGxramZgXFxbWFdUU09NS0hFQT07NzQwLCkmISAgISImLDQ4PUFDQTs5PDsxLigiIBoWFhgZHB0hJCYqLSoqLC4zNTc5ODc0MTEwLi0pJiEYFRENDAwNDQ0REBAQEBESFBUSERAQEBAODQwKCgoKCgoJCgoQGB4hJSktMDQ0OEhPVFlZW1tbXWBkZ2RjYF1ZVFNQS0dEQ0dIRT0zKSUeHhwaGRYUEAwNEBwlKiwmJBoNCAUFBggMDg4QEhIWIiEiJBwVDQgGCQ0QEhEREhQSEREREhISEhISFBUWGBYVFhUVFRQSEhIREA0KBgYFBAQFBgYGBggJCQkKCQoICAkJChEVEAoICQoMDAwMDAoKCgkKDA0OEBAREhUUEhISEhUYGRgSEhAODhIRDggICAkKCgoKCgwMDQ0NDg4QDg0OEBANCgoNEBQYHCAhJCgsMDM5PUNHSExQVVlUUElFREVAPT0/Q0RHS1FVW19jZmpucHY=' },
+      { w: 10.6, y: [0.745, 1.03], v: [0.32523, 0.58359], km: 6, gain: 1.35,
+      top: 'iIeHhIKCgX9+fn5+fnx8eXh2dXNycnJycnJycnJzc3N1dXZ1dXNzcnJycnJyc3N1dXV2dnh2dXNzcG1pZ2ZmZGNhYWFhYWFhY2BeW1paWlhYWFhYWFVUUlFOTEtJS0tMTk5OT09PTk5OTk5OTk5OTExIRkZFRUVFRUVGRkhISUtLTExOT1FRUVJUVFRVVVVXV1hXV1haXV5gY2RkZmZnZmRjYF5eW1paWFhYWFhYWFhXV1dXV1dXV1dXV1hYWFpaWlpaWldVVFFRT05OTExLS0xMTE5PT09RT09PT09OS0lGRUVDQD89PDo5NzY2NDQ0NDQ0NjY2Nzk6Ojw8Ojo6Ojo6Ojk2NDExMDAxMTMzMzQ0NDY3Nzc8PT0/PT09PT08Ojk3NjY0NjQ0MzMxMC4uLSooJSIeHhwbGRkZGRgYGBgYFhYVExISExUWGRkZGRkZGBgYGBgZGxseHyEcHCInKCorKysrKyoqKisrKysqKioqKysrKystLSsrKysqKCclJCIfHBkYExISEhIQEhISEhISDxAQEBITFRgYGRkZGRscGxkZGRgYGRkbHB4hIiQhHx4eHBsZGRgVEA0KCQkJBwcHCQkMDQ8PEBAPDAoKCgoKCQoMDRATFhYYFhUVFRYYGBwfJCQnKDAwMDAxMTExMTAxMzQ0MzMxMTM2Nzo6Ojw=' },
+      { w: 12, y: [0.68, 1.12], v: [0.6079, 0.98784], km: 1, gain: 0.75,
+      top: 'h3uAfYB5fXqIgHZ5hHyJiYl/i4mCbm+FY1ZkbFRMTVx4gnpjUFJMSkROWDspLUdbUENFMzZNaFpFTkMxGQ8hK0dDPSMZFiQcCwgeNUAvHBwuLh4ZJUU+Ih8mJiEjJSxDQEA/SUZHQCISDBEgLDw8PEwtJio+UmR3Z1VQS09kdJeJho+bZmJeUU1ISVpKPktFTGZvbGlnaF5FPDQsMDFIOB8RGzc5Oj5NbnRzVFM7Oy4oJSA/RGFhRywpGRAMDA0cGRQTOFVfUkxGOTY/QzEtHhUTExINDAgICikgICQVEBIEBQQOREVIS3JwWkY7Pk5rbo6MkIR0d4aHg3hqbXJnaXx8dWxrbGtgWVFSUVBjY2JhYWFfP0QqMUhpa3JyZGNtWVFTXXJyZktILSUmOkdZQjgtIxkUHyc8S1NaWjQdLSokFg8jPDs7aHh7b3Jyb29wendyZF1hcGxvb3J2VEtgdHF0eHt3fHhzeG5ZXF1aV1NZYVVSXWBoXWNfUj5JRk9cWFtRQ0M8O0pRSj48MCsqKikpKSwpIwcJAAgnDgo5FSQrLTUuKy4vODo2OTUvLzMwMy0rLRUTEBknNTUYFB0lO0M/VFNUUlQ7HRsgHxcTCgwUCgsXEw4THC0gCgkPFxIDAAcGBwsKFhUkGBIXHRMQCg0SBAkMFBUUIiUgDSQiJyk=' }],
+    coast: [
+      { w: 10.6, y: [0.7641, 1.1241], v: [0.0177, 0.5708], km: 5, gain: 1.5, water: 0.82,
+      top: 'JycnJycnJycoKCgoKCgoKCgoKCkpKSgoKSkpKSkpKSkpKSoqKioqKioqKioqKysrKysrKysrKysrKysrKywsLCwsLCwsLCwtLS0tLS0tLS0tLS4uLi4uLi4uLi4uLi4uLi8vLy8vLy8vLy8vMDAwMDAwMDAwMDAwMC0qJyMZGBcXFxcVEhIREREQEBEREBAQEA8PDw8PDw4ODQwJBgUFBQUEAwMCAgICAgMEBAQFBAQEBAQEBAQDAwMDBAQEBAQEBQUFBQUFBQUFBQYGBQMCAQAAAAAAAAAAAAEAAAAAAAABAQEBAgICAgIDAwICAgICAgICAgICAgICAwMDAwQEBAMDAwMDAwMDAwMEBAUFBgYHBwcICAgHBwYGBgUEBAMDAgICAgICAgIDAwMEBAQEBAQEBAUGBwcICgsLDAwMDAwMDAwMDAwMDAwNDQ8QEBAQERESERERERAQEA8PDw4ODg8PEBEREhISEhISExMUFBQUFBQVFRUVFRQUFBQTExQUFRUWFhYWFhUVFRUWFRUVFRQUFBQTFBcYGBcXFxcWFhYWFRUWFhgaGhsbHB0cHBsbGxsaGhoaGxwdHR8hISEhIiIiIiIiIiIiIiIjIyMjIyMjIyMjJCQjIyMkJCQkJCQkJCQkJCUlJSUlJSUlJSUmJiYmJiYmJiYmJiYmJiYmJyc=' },
+      null,
+      { w: 9, y: [0.9, 1.22], v: [0.60619, 0.9823], km: 0.1, gain: 1.2,
+      top: 'JCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ=' }],
+    desert: [
+      { w: 10.6, y: [0.6, 0.9], v: [0.02041, 0.5051], km: 14, gain: 0.62,
+      top: 'PT1DRERFRUQ/PT09OTg4ODg4Nzc4ODg4ODc3Nzg4ODk9QUVERERES01NUE9PUFNYWFtZVVRUWHJwb2tkYV9dX2RqbmxsamRdXVxRT0dEQ0dFR0U7OzxFRU1QXVtcS0REQ0NDQ0FBQzs1Q0E9Pzk1MDAwMzMzMzMzMzM0NTU1NzU1NTU1NTU1NTU1NTU1NDQ0NDQzMzQ1NzU1ODk3NDEtLCwqLCozOEdJQT9MY2doVFRUVGdmZmdmZ2tVVVdXamxvb3BwcnJyc3JycnJycnJyb2dkTUxhYWBhY2drb29ubm5vb29vbmxnZ19bWENAPDxAPT9BQ0FBQEBDRFdfYGBgWVdVVVtfX2BkZGBcSUhISUtdSEVgZmpsbGxqZ2BcVVVVUzg4KiQiIiQkJCQkJCUlIiAgHh4eHh4eHiQoKCgoKCgoKCgoKSkpKSosLCwsKioqKR4VEhQVFRQUFRgaNCQkTGRgWF1hZ2hkVFRUVGZmUVRkZ2hjZGpqbG9vb2xnUVBRZ2pucnZ2dnZ2eHp7e3x+fn5+fH5+fn5/f39+f39+foCAgH6CgH9/gIKAgICCfEdERUVHSWFoaFNISElMR0NBQDw3NzQ0NTU1Nzc3Nzc3Nzc4Oz9BQUFHR0tLS0lISUlMTVBRUT09Ozw8P0tMSUhIR0RBQUFDQUFEREREREE/PDw=' },
+      { w: 10.6, y: [0.8, 1.12], v: [0.54592, 0.97959], km: 1.5, gain: 0.42,
+      top: 'EBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAPDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8QEBAQDw8PEBAQEBAPDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8QEBAQDw8PDw8PDxAQDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDQ0NDQ0NDQ0NDQ0NDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDQ0NDQ8PDw8PDw8PDw8PDw8QEA8PDw8PDw8PDw8QEBAPDxAQEBAQEBAQEA8PDw8QEBAQEBAQEBAQEBAQEBAQEA8QEBAQDw8QEBAPDw8PDw8PEBAQEBAQDw8PDw8PDw8NDw8PDw8PDw8NDQ8PDw8NDQ0NDQ0NDQ0NDQ8PDw0NDQ0NDw8PDw8NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ8PDw8NDQ0NDQ0NDw8PDw8NDQ0NDQ0NDQ8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8QEBAQEBAQEBA=' },
+      null],
+    forest: [
+      { w: 8.6, y: [0.62, 0.88], v: [0.01254, 0.2163], km: 16, gain: 0.62,
+      top: 'DRUVFxcXFxcXFwsJCxcVExERFRUTExEPDQ0NDQ0FBQkLCwsNDQ0NCwsLCwsLDQ0LCwkJCQkLCw0NDw8PDw0NCw0RFRUVFRMRDw8PDxMVExMVFxkZGRcXFxkbHR0dGxsbGxsbGxkbHR0dHxsZGxsbHRsbHR0dGxsbGx0hISMlJSEhISMlJSUlJycnJSUlJystMTMzNjQ0NDQ0NjY0Njg8PD5AREhISEhOTkxKTFBQUFBQUFBQUFBQUFBQUFBSVFRUVFRUVlZYWlpaXF5eXmJiZGZmZmZmZmZmZGRmZmZkZGRkZGRiYGJgYmJiYmBgYGJgYGBgYGBeYF5eYGBgYGBgXl5eXmBgYF5eXmBgYGBgYGBeXmBeXl5eXlxcXFxcXl5eXl5eXl5gYGBgYmZmZmZmZmZnZ2dnZ2dnZ2dnZ2dnZ2lpaWlpaWtpa21tbW1tbXFxcXFxc3V3eXl7e3t7e3t7e3t7e3t7e3t7e3t9fX19f39/f39/f39/f39/f39/f39/gYGBgYGDg4OFhYWHh4eFhYWFhYWFhYWHh4eHh4mJiYmLi4mFg4N/fX17e3l5d3V1c3Vzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3FtZmZpbWtnZ2dmYlROSEhITk5cWlhaWFhUSkZEQkJMUExMTEhISDwpKx8fHR0hMScnJR0=' },
+      { w: 10.6, y: [0.7, 1.06], v: [0.24138, 0.57053], km: 4, gain: 0.62,
+      top: 'Fx4fHyYZGBgYGCIgMDk6OTw9PUA9NTU2OTxCRkZHR0dIPz06OTo/Qk1RUlJTV1dTUlJXW1xcXFxcXVxcXFxdXV1dXFxcXFxdXF1dXV1dXV1dXl9hYWJiZGRmaGlqbW5ubm5tbW1sbGxsampqampqampqbGxqamppaWloaGhnZ2dnZmZmZmZmZmZmZmZnZ2ZmZmZkZGRjY2NjYmJiY2NiYmNjY2NiYmJiYl9eXVxbW1lZWVdXV1dXV1VVVVVTVVVVU1JSU1NSUlNTU1NSUlJSUlJRUVFRUk1MTUxMS0tMTEtLS0tKSkpKSktLS0tLTExMTExMTExMTExMS0xMTExMS0tMTExMTExLS0xMTExMTExMTUxMTE1OTU1NTU1NUE5RUFBQUVFRUFBRUVFRUVFRUVFNTUtLS0hHR0hGRUVERERERERBQEBAQEBAQEBAQEBAP0BAPz07PD8/OTk6OTYzMTAwLCsqKysqKioqKispKSYkIh8eHh4fHx8eHh4dGxoaGh0eGxoaGBUVFRUXFxcXFRcXFRUUFRgYFxcVFBUVFxUVFxcXFxcXFBISExMTFBIRDw8RDw0MDA0ODxEREhENCgkKCgwNDQwMCgkJBwcICAgJCgoJCQkJCQkKCgoKCQkJBwMECgkKCgoNDg8PEREODQ8REwgICRMSExMTExIREQo=' },
+      { w: 12, y: [0.7, 1.14], v: [0.59561, 0.98746], km: 0.8, gain: 0.75,
+      top: 'h3uAfYB5fXqIgHZ5hHyJiYl/i4mCbm+FY1ZkbFRMTVx4gnpjUFJMSkROWDspLUdbUENFMzZNaFpFTkMxGQ8hK0dDPSMZFiQcCwgeNUAvHBwuLh4ZJUU+Ih8mJiEjJSxDQEA/SUZHQCISDBEgLDw8PEwtJio+UmR3Z1VQS09kdJeJho+bZmJeUU1ISVpKPktFTGZvbGlnaF5FPDQsMDFIOB8RGzc5Oj5NbnRzVFM7Oy4oJSA/RGFhRywpGRAMDA0cGRQTOFVfUkxGOTY/QzEtHhUTExINDAgICikgICQVEBIEBQQOREVIS3JwWkY7Pk5rbo6MkIR0d4aHg3hqbXJnaXx8dWxrbGtgWVFSUVBjY2JhYWFfP0QqMUhpa3JyZGNtWVFTXXJyZktILSUmOkdZQjgtIxkUHyc8S1NaWjQdLSokFg8jPDs7aHh7b3Jyb29wendyZF1hcGxvb3J2VEtgdHF0eHt3fHhzeG5ZXF1aV1NZYVVSXWBoXWNfUj5JRk9cWFtRQ0M8O0pRSj48MCsqKikpKSwpIwcJAAgnDgo5FSQrLTUuKy4vODo2OTUvLzMwMy0rLRUTEBknNTUYFB0lO0M/VFNUUlQ7HRsgHxcTCgwUCgsXEw4THC0gCgkPFxIDAAcGBwsKFhUkGBIXHRMQCg0SBAkMFBUUIiUgDSQiJyk=' }],
+    city: [
+      { w: 9.4, y: [0.68, 0.88], v: [0.01384, 0.20415], km: 14, gain: 0.8,
+      top: 'DRQUFxcZFxkXFwsJCxcUFBASFBQUEhIQDQ0NDQ0GBAkLCwsNDQ0NCwsLCwsLDQ0LCwsJCQkLCw0NEBAQEA0NCw0QFBcUFBISEBAQEBIUEhQUFxkZGRcXFxkbHh4eGxsbGxsbGxkbHh4eHhsZGxsbGxsbGx4eGxsbGx4gIiIlJSIiIiIlJSUlJycnJSUlJykuMDMzNTU1NTU1NTc1Nzk8PD5AQ0dHR0dOTkxKTE5OTk5RTlFRUVFRUVFRUVFTVVVVVVVVVVVYWlpaXF9fX2FhZmZmZmZmZmZmY2NmZmZjY2NmY2NhYWFhYWFhYWFfX2FfX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX1xcXFxcX19fX19fXFxfYWFhYWZmZmZmZmZoaGhoaGhoaGhoaGhmZmpqampqampqamxsbGxsbHFxcXFxc3Z2eHp6enp6fXp6enp6fXp6enp9fX19fX1/f39/f39/f39/f39/f39/f39/f4GBgYGBhISEhIaGhoaGhoaGhoaGhoaGhoaIiIiIiIiLi4iGhIF/f316enp4eHZ2c3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3FsZmZobGxoaGhmYVNOSkdHTk5cWlhaWFhTTEVDQ0NMUUxMTEdKRzwpKR4eHh4gMCcnJRs=' },
+      { w: 10.6, y: [0.52, 1.05], v: [0.23183, 0.76817], km: 1.6, gain: 0.45,
+      top: 'amlpamtsbW5ubW1tbWlpa2ppampwb2BgaWJhYF9sbWFgY2NjYmJbXFpaWmBvW1paZFpaWlpaWVpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlppWFtaWlpaWlVaVlZlZWVlWmBOTlJSUlNTUk5OVVVUVFRTU1dXV1ZXWlJSUVNQT09TU1JORUhISEhFTUlJSVZWUEVAQEFBT01ORkBCQkJCQkJCQj8/QUJAQERLS0pKUVBAO0E7Ozw/P0FBQkBAIA8KESAgICAgIzo5OTk5OTk5OTk5OTk5OTk5MzAyPDgrICIrO05CQkZFQ0VDQ0dFRUNDMzMxOzY2Pj46Li4uNzUyMjM1OzIsKzMxMSMXFhweHxYWFRUbHh4eHh4dHR0dHRsaGgAAAAAAAAAAAAAADg4PDw8QCwsQExgwMDAxMTEyMjMzMzMzNCslIiUpLzxCPEFCRUVFRUVGRjw+Pj5BLB0qQEhDQ0M9RENDQkFGSkpHRx4VGRcVGRUXFgAAAAAAAAAAACEhIiIiIiMjJCQDAAAAAAAAAwMjIyIiIBolJCcoKzI5PEpCS0VHWExLS0tLTUxMTEtLS0tLS0tVWFpYWFpYWFlaVFNTWFRTUU9RVFRTU1NOTlFOUFBQUU9OVVpWVVZWVlJQUFFTWFpaWlpaWlpaWlpaWlpaWlpaWlplWlpcamo=' },
+      { w: 8, y: [0.94, 1.12], v: [0.79585, 0.98616], km: 0.3, gain: 0.7,
+      top: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQCBAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAACBAYEBAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }],
+    swamp: [
+      { w: 8.6, y: [0.655, 1.08], v: [0.01852, 0.59722], km: 1, gain: 0.75, water: 0.83,
+      top: 'OTk6OTk5OTk6Ojk4Nzg4OTk4Nzk7Ozs3Ozs6OTo6Ozs6Ojk6Ojo7Ozo6OTk4Nzk5ODg5OTo6PDs7PDw8PCQ5Ozo6OTk5OTk4NzU1NTY4OTY2NjU0NDU1NTU4ODg5OTk4Ojo4ODk5OTc2Njc4Nzc4OAUHExoiJhcUFzU1Nzg4OTk5Nzk3Nzc3NywxNzUxMTMxNDQ1NjY2ODY2NTU3Nzg5MDU0NTU2Njc2NjY1NzU2NjY5OTg2OTg5Ojo3Njg5OTo5ODc3Nzk4OTk5KCksPTo6OzovJjk5ODk5Fjg6Ojo6Ojo5NDs8Ojo6Ojk1OTk4ODg2ODk6DA0GBg4iOzo6Ojo7Ojk6Oz07Ozo5PD08Oy0QAgI7OxsbNi8DAwMDAyspOTk6OTg2Njg5OTUaEhMZMzo5PD08BgYGDBQnIDw8OjE7Ojo4Ozk5Oi47Ozo7PDY0NzY2Ni43OTo2NDQ1JAQENjU1NDQ1NTQ1ODU1NTQvLzU1NjYSBgUnNjY2NjU1NTY3KigoMTY1Nzc2Mx0BASEmNDQ1Ljc3NwEPLzMuNycjIzA6OjoqMykoKSkmJjk7PD06Bhs+PT08OzomHBYXOjE8ODs6OyUXBwg7HQkJCgoKOTo7Ozs2Ny8xNg4CAjo6Ojs7Ojo0Mzk5ODc6Ojo6Ojs7NzY3OTs7Ojk6Ojk5ODk5Ojs7Ojo=' },
+      null,
+      { w: 7, y: [0.88, 1.1], v: [0.63426, 0.98148], km: 0.12, gain: 0.42,
+      top: 'CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCw0LCwsNDQsLCwsLCwsLCwsLCw0NDQsNCwsLCwsLCwsLCwsLCwsNCwsLCwsLCwsLCwsLCwsLCwsLCwsLDQsNDQsLCwsLDQ0NCwsLCwsNDQsLCwsLCwsLDQsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsNCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws=' }]
   };
+  var KINDS = Object.keys(LANDS);
+  function landOf(st) { var l = st && st.land; return KINDS.indexOf(l) >= 0 ? l : 'mountains'; }
   function hashN(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
-  function interp(a, u) { var n = a.length, f = ((u % n) + n) % n, i = Math.floor(f), t = f - i; return a[i] * (1 - t) + a[(i + 1) % n] * t; }
-  var LANDR = (function () {
-    var CACHE = [], last = null;
-    function clear() { CACHE = []; last = null; }
-    function copyOf(P, cfg, H, sc, yAt, seed, n) {
-      var top = P.top, rmin = Infinity, rmax = -Infinity, gsum = 0, gn = 0;
-      for (var j = 0; j < top.length; j++) { rmin = Math.min(rmin, top[j]); rmax = Math.max(rmax, top[j]); if (P.ground[j] < P.rows) { gsum += P.ground[j]; gn++; } }
-      var gmean = gsum / Math.max(1, gn);
-      /* The wood is anchored by its ground and sized by its tallest tree; the rest by their ridge's lowest point. */
-      /* A layer with gaps (a headland over open sea) stands on its waterline, not on its lowest ridge point. */
-      if (P.base != null) rmax = P.base;
-      else if (P.partial) { rmax = -Infinity; for (j = 0; j < top.length; j++) if (top[j] < P.rows) rmax = Math.max(rmax, top[j]); }
-      var nW = top.length;
-      var sv = cfg.relief * H * sc / Math.max(1, (cfg.wood ? gmean : rmax) - rmin), sh = sv / cfg.aniso;
-      var yTop = yAt * H - (cfg.wood ? gmean : rmax) * sv, off = Math.floor(hashN(seed * 13.1 + n * 7.7) * nW);
-      return { sv: sv, sh: sh, yTop: yTop, off: off, P: P, U: [1 / (sh * nW), off / nW, 1 / (sv * P.rows), -yTop / (sv * P.rows)] };
-    }
-    /* A layer placed once: copy 1 stands at the left edge, copy 2 mirrored at the right; the seed picks which
-       picture goes where. Its cliff runs off the pane's edge, so it reads as joined to land out of view. */
-    function onceOf(P, cfg, H, W, n, seed) {
-      var swap = hashN(seed * 5.3 + 1) > .5, pic = (n === 1) !== swap ? 0 : 1, nW = P.top.length;
-      var hr = P.horizon[pic], sv = cfg.relief * H / Math.max(1, hr - P.rmin[pic]) * (n === 1 ? 1 : cfg.b.s), sh = sv / cfg.aniso;
-      var yTop = cfg.y * H - hr * sv, u0 = pic * .5, edge = -.03 * W, ax, ay;
-      if (n === 1) { ax = 1 / (sh * nW); ay = u0 - edge * ax; } else { ax = -1 / (sh * nW); ay = u0 - (W - edge) * ax; }
-      return { sv: sv, sh: sh, yTop: yTop, off: 0, once: [u0, u0 + .5 * P.span[pic]], P: P, U: [ax, ay, 1 / (sv * P.rows), -yTop / (sv * P.rows)] };
-    }
-    function at(c, arr, x) {
-      if (c.once) { var u = c.U[0] * x + c.U[1]; if (u < c.once[0] || u > c.once[1]) return 1e5; return c.yTop + interp(arr, u * arr.length) * c.sv; }
-      return c.yTop + interp(arr, x / c.sh + c.off) * c.sv;
-    }
-    function clearing(x, W, seed) { return smooth01(.78, .92, n1(x / W * 4 + seed * 3.3)); }
-    function n1(x) { var i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hashN(i) * (1 - u) + hashN(i + 1) * u; }
-    /* The layers for one size and land, or null while the profile is on its way. volc: an eruption's strength; its cone rises out of the far range, a broad slope with a notched crater. */
-    function cone(x, W, H) { var xc = W * .7, d = Math.abs(x - xc), cr = H * .05; return d < cr ? H * .5 + H * .014 * Math.cos(d / cr * 1.5708) : H * .5 + (d - cr) * .5 + H * .012 * n1(x * .2); }
-    function get(W, H, dpr, land, seed, volc) {
-      var J = T.json['land_' + land + '.json']; if (!J) return null;
-      seed = (seed || 1) % 1000; volc = Math.round((volc || 0) * 20) / 20;
-      var LAYERS = LANDS[land];
-      var key = W.toFixed(2) + 'x' + H.toFixed(2) + '@' + dpr + ':' + seed + ':' + volc + ':' + land;
-      for (var c = 0; c < CACHE.length; c++) if (CACHE[c].key === key) return (last = CACHE[c]);
-      var L = LAYERS.map(function (cfg, i) {
-        if (cfg.off) return { cfg: cfg, off: 1 };
-        var P = J[cfg.key];
-        if (cfg.once && P.once) return { cfg: cfg, A: onceOf(P, cfg, H, W, 1, seed + i), B: onceOf(P, cfg, H, W, 2, seed + i) };
-        var A = copyOf(P, cfg, H, 1, cfg.y, seed + i, 1), B = copyOf(P, cfg, H, cfg.b.s, cfg.b.y, seed + i, 2);
-        return { cfg: cfg, A: A, B: B };
-      });
-      var w = Math.max(2, Math.round(W * dpr)), data = new Float32Array(w * 3 * 4), tops = [[], [], [], []], grounds = [[], [], [], []];
-      for (var j = 0; j < w; j++) {
-        var x = (j + .5) / w * W;
-        for (var i = 0; i < 4; i++) {
-          var l = L[i];
-          if (l.off) { data[j * 4 + i] = 2; data[(w + j) * 4 + i] = 2; data[(2 * w + j) * 4 + i] = 0; tops[i].push(2 * H); grounds[i].push(2 * H); continue; }
-          var ta = at(l.A, l.A.P.top, x), tb = at(l.B, l.B.P.top, x), top = Math.min(ta, tb), gr = top, cl = 0;
-          if (i === 0 && volc > 0) { var cy = cone(x, W, H); if (cy < top) top = gr = top + (cy - top) * volc; }
-          if (l.cfg.wood) {
-            gr = Math.min(at(l.A, l.A.P.ground, x), at(l.B, l.B.P.ground, x));
-            cl = clearing(x, W, seed);
-            if (cl > .5) top = top + (gr - top) * smooth01(.5, 1, cl);
-          }
-          data[j * 4 + i] = top / H; data[(w + j) * 4 + i] = gr / H; data[(2 * w + j) * 4 + i] = cl;
-          tops[i].push(top); grounds[i].push(gr);
-        }
-      }
-      /* The wood's ground line is smoothed: fog pools along it and must not follow every trunk. */
-      var gw = grounds[2], sm = [], R = Math.max(2, Math.round(w * .025)), acc = 0, cnt = 0;
-      for (j = -R; j < w + R; j++) {
-        if (j + R < w) { acc += gw[Math.min(w - 1, Math.max(0, j + R))]; cnt++; }
-        if (j - R - 1 >= 0) { acc -= gw[j - R - 1]; cnt--; }
-        if (j >= 0 && j < w) sm[j] = acc / cnt;
-      }
-      for (j = 0; j < w; j++) { var gg = Math.max(sm[j], tops[2][j]); grounds[2][j] = gg; data[(w + j) * 4 + 2] = gg / H; }
-      var UA = [], UB = [], UK = [], UO = [], UW = [];
-      var UAL = [];
-      L.forEach(function (l) {
-        if (l.off) { UA.push(0, 0, 0, 0); UB.push(0, 0, 0, 0); UK.push(0, 0, 0, 0); UAL.push(0, 0, 0); UO.push(0, 0, 0, 0); UW.push(0); return; }
-        UA.push.apply(UA, l.A.U); UB.push.apply(UB, l.B.U); UK.push(l.cfg.ch, l.cfg.km, l.cfg.town ? 1 : 0, l.cfg.wood); UAL.push.apply(UAL, l.cfg.alb);
-        UO.push.apply(UO, l.A.once ? l.A.once.concat(l.B.once) : [0, 0, 0, 0]);
-        /* The waterline a layer stands on, where the water mirrors it. */
-        UW.push(l.A.P.partial || l.A.once ? l.cfg.y * H : H * .82);
-      });
-      var out = { key: key, data: data, w: w, W: W, H: H, tops: tops, grounds: grounds, UA: UA, UB: UB, UK: UK, UAL: UAL, UO: UO, UW: UW };
-      CACHE.unshift(out); if (CACHE.length > 6) CACHE.pop();
-      return (last = out);
-    }
-    function sample(arr, x, W) { var n = arr.length, f = clamp(x / W * n - .5, 0, n - 1), i = Math.floor(f), t = f - i; return arr[i] * (1 - t) + arr[Math.min(i + 1, n - 1)] * t; }
-    /* Ridge i's top at x (the wood's ground line when asked), from the layers last drawn at this size. */
-    function ridgeAt(i, x, W, H, groundOnly) {
-      var l = last && Math.abs(last.W - W) < .5 && Math.abs(last.H - H) < .5 ? last : null;
-      if (!l) return null;
-      return sample(groundOnly ? l.grounds[i] : l.tops[i], x, W);
-    }
-    function crowns(W, H) {
-      var l = last && Math.abs(last.W - W) < .5 && Math.abs(last.H - H) < .5 ? last : null;
-      if (!l) return null;
-      var pts = [], t = l.tops[2], g = l.grounds[2], f = l.tops[3], n = t.length, step = W / n;
-      for (var j = 2; j < n - 2; j++) {
-        if (t[j] < t[j - 1] && t[j] <= t[j + 1] && t[j] < t[j - 2] && t[j] <= t[j + 2] && g[j] - t[j] > 1.2 && f[j] > t[j] + 2) pts.push([(j + .5) * step, t[j]]);
-      }
-      return pts;
-    }
-    return { get: get, clear: clear, ridgeAt: ridgeAt, crowns: crowns };
-  })();
-
-  /* ── The fantasy weathers the realistic sky draws itself (the rift, holy light, witchfire, a firestorm, an eruption):
-     their clip-art shapes, rays and balloon particles are left out, and the shader paints them from masks, lit by the
-     scene. Strength comes from the weather's look, so a change of weather fades them like any other layer. ── */
-  var OWN = { rift: 1, divine: 1, witchfire: 1, firestorm: 1, volcano: 1 };
-  function adapt(st) {
-    var lk = st.look, k = { rift: 0, divine: 0, witchfire: 0, firestorm: 0, volcano: 0 };
-    st.magic = k;
-    if (!lk) return;
-    lk.shapes.forEach(function (q) { if (q.s === 'rift') k.rift = Math.max(k.rift, q.k / .95); if (q.s === 'eruption') k.volcano = Math.max(k.volcano, q.k); });
-
-    lk.parts.forEach(function (p) { if (p.fx === 'witchfire') k.witchfire = Math.max(k.witchfire, p.a); if (p.fx === 'firestorm') k.firestorm = Math.max(k.firestorm, p.a); });
-    /* The picture clouds are solid where the drawn ones were thin: a black sun and a rainbow need open sky to be seen. */
-    var open = (lk.sun && lk.sun['void'] > 0) || lk.shapes.some(function (q) { return q.s === 'rainbow'; });
-    if (open) st.wx = Object.assign({}, st.wx, { cloud: Math.min(st.wx.cloud, .15) });
-    var o = Object.assign({}, lk);
-    o.parts = lk.parts.filter(function (p) { return !(OWN[p.fx] && p.fx !== 'volcano'); });
-    o.air = lk.air.filter(function (a) { return !(a.fx === 'firestorm' && a.t === 'plume'); });
-    o.shapes = lk.shapes.filter(function (q) { return q.s !== 'rift' && q.s !== 'eruption'; });
-    st.look = o;
-    st.fxItems = (st.fxItems || []).filter(function (f) { return !(f.shape === 'doorway' || f.shape === 'eruption' || (f.shape === 'glow' && f.seed === 9)); });
+  KINDS.forEach(function (k) {
+    LANDS[k].forEach(function (l) {
+      if (!l) return;
+      var s = window.atob ? window.atob(l.top) : '', n = s.length, t = new Float32Array(Math.max(n, 2));
+      for (var i = 0; i < n; i++) t[i] = s.charCodeAt(i) / 255;
+      l.top = t;
+      /* The ground under the ridge's trees and towers: the ridge smoothed by its lowest neighbours, a little lower. */
+      var g = new Float32Array(t.length), R = 9;
+      for (i = 0; i < t.length; i++) { var m = 0; for (var d = -R; d <= R; d++) m = Math.max(m, t[mod(i + d, t.length)]); g[i] = m; }
+      l.ground = g.map(function (v, j) { var a = 0; for (var d = -R; d <= R; d++) a += g[mod(j + d, g.length)]; return a / (2 * R + 1); });
+    });
+  });
+  /* Where a range's picture lies along the pane. One picture is wider than the pane it is made for, so no part of it
+     shows twice; the campaign's seed picks which stretch, and which way round. A wider pane stretches it. h: the height
+     the pane rests at, so a folding pane doesn't slide its land. */
+  function layOf(l, i, W, h, seed) {
+    var st = clamp(W / h / (l.w * .99), 1, 1.7), span = W / (l.w * h * st), r = hashN(seed * 13.1 + i * 7.7 + 2), flip = hashN(seed * 5.3 + i * 3.1) > .5;
+    var off = r * Math.max(0, 1 - span), k = 1 / (l.w * h * st);
+    return flip ? { k: -k, off: 1 - off } : { k: k, off: off };
   }
+  var CUR = { land: 'mountains', seed: 1, rest: 0 };
+  function rest(H) { return CUR.rest > H ? CUR.rest : H; }
+  function lineAt(l, i, arr, x, W, H) {
+    var q = layOf(l, i, W, rest(H), CUR.seed), u = mod(x * q.k + q.off, 2); if (u > 1) u = 2 - u;
+    var f = u * (arr.length - 1), a = Math.min(arr.length - 2, Math.floor(f)), t = f - a;
+    return (l.y[0] + (arr[a] * (1 - t) + arr[a + 1] * t) * (l.y[1] - l.y[0])) * H;
+  }
+  /* Ridge i's line at x: 0 the far range, 1 the middle one, 2 the near one, 3 the ground at our feet. A land with fewer
+     ranges lends the next. bare: the ground under the trees. */
+  function ridgeAt(i, x, W, H, bare) {
+    if (i > 2) return H * 1.02;
+    var L = LANDS[CUR.land], n = i === 0 ? 0 : i === 1 ? (L[1] ? 1 : 2) : (L[2] ? 2 : 1), l = L[n];
+    var y = lineAt(l, n, l.top, x, W, H);
+    return bare ? Math.max(y, lineAt(l, n, l.ground, x, W, H) + H * .012) : y;
+  }
+  /* The tips of the near range's trees that stand clear of the foreground, left to right. */
+  var CROWNS = [];
+  function crowns(W, H) {
+    var key = [CUR.land, CUR.seed, W.toFixed(1), H.toFixed(1), rest(H)].join('|');
+    for (var c = 0; c < CROWNS.length; c++) if (CROWNS[c].key === key) return CROWNS[c].pts;
+    var pts = [], step = Math.max(.5, W / 2000);
+    for (var x = step; x < W - step; x += step) {
+      var y = ridgeAt(2, x, W, H);
+      if (y < ridgeAt(2, x - step, W, H) && y <= ridgeAt(2, x + step, W, H) && y < H * .97 && ridgeAt(2, x, W, H, true) - y > 1) pts.push([x, y]);
+    }
+    /* A land with no trees near by still has high points: a few along its ridge. */
+    if (!pts.length) for (var n = 0; n < 9; n++) { x = (n + .3 + .4 * hashN(n + 3.7)) * W / 9; pts.push([x, ridgeAt(LANDS[CUR.land][1] ? 1 : 0, x, W, H)]); }
+    CROWNS.unshift({ key: key, pts: pts }); if (CROWNS.length > 4) CROWNS.pop();
+    return pts;
+  }
+  if (FX) { FX.ridgeAt = ridgeAt; FX.crowns = crowns; }
 
+  /* ── Pictures. Each is asked for the first time a sky needs it; the painter says how large it must be. grey: one channel
+     is enough. wrap: r repeats across, m repeats mirrored, c is one picture. V names this set of pictures, so a browser may
+     keep them for good (test/js/sky_land.test.mjs says when it is out of date). ── */
+  var V = 'a9c62031fb', BASE = (function () {
+    var s = document.currentScript && document.currentScript.src;
+    /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
+    return s ? s.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
+  })();
+  function kindOf(name) { return /^land_/.test(name) ? { wrap: 'm' } : name === 'milky' ? { wrap: 'r' } : /^sky_/.test(name) ? { wrap: 'r', grey: 1 } : { wrap: 'c', grey: name === 'fx_corona' }; }
+  function urlOf(name) { return BASE + name + '.webp?v=' + V; }
+
+  /* ── The light of the moment, in linear light, already exposed: the eye adapts most, not all, of the way to the
+     light, so a dusk sky stays darker than noon. ── */
   function lum(c) { return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+  function mul(c, k) { return [c[0] * k, c[1] * k, c[2] * k]; }
   function ratio(a, b) { return [0, 1, 2].map(function (i) { return clamp(a[i] / Math.max(b[i], 1e-4), 0, 2.5); }); }
   /* The weather's own colour (a fantasy sky's tint, the grey of cloud) carried onto the physical sky as a ratio per
-     height: the procedural palette for this weather over the procedural palette for a clear sky at the same hour. */
+     height: the palette for this weather over the palette for a clear sky at the same hour. Cloud's veil only dims; a
+     weather's own sky colour carries its hue. */
   function tints(st) {
-    var P0 = SW.PAL.sample(SW.PAL.PAINTED, st.altEff, st.eve != null ? st.eve : 1), P = st.P, lk = st.look;
-    /* Cloud's veil only dims (the shader greys the sky by cover itself); a weather's own sky colour carries its hue. */
-    var hueK = lk && lk.sky ? clamp(lk.sky[1] * 1.6, 0, 1) : 0, lmax = 2.5;
-    /* Holy light is drawn as light from the sun, not as a gold wash over the whole sky. */
-    if (st.magic && st.magic.divine) { hueK *= 1 - Math.min(st.magic.divine, 1); lmax = 1.1; }
+    var P0 = PAL.sample(PAL.PAINTED, st.altEff, st.eve != null ? st.eve : 1), P = st.P, lk = st.look, holy = share(st, 'divine');
+    var hueK = lk && lk.sky ? clamp(lk.sky[1] * 1.6, 0, 1) * (1 - holy) : 0, lmax = holy > .3 ? 1.1 : 2.5;
     function one(a, b) { var r = ratio(a, b), l = clamp(lum(a) / Math.max(lum(b), 1e-4), 0, lmax); return r.map(function (v) { return l + (v - l) * hueK; }); }
     return { z: one(P.zen, P0.zen), m: one(P.mid, P0.mid), h: one(P.hor, P0.hor) };
   }
-  function lutTex(gl, sv) {
-    if (!T.lut) {
-      T.lut = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, T.lut);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    }
-    gl.bindTexture(gl.TEXTURE_2D, T.lut);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, sv.w, sv.h, 0, gl.RGBA, gl.FLOAT, sv.data); }
-    finally { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); }
-  }
+  /* How much of the look comes from one effect: 1 when it is there in full. */
+  function share(st, id) { return clamp((st.look && st.look.mix && st.look.mix['fx:' + id]) || 0, 0, 1); }
   var SVC = { key: '', sv: null };
   function skyFor(alt) {
     var key = (Math.round(alt * 10) / 10).toFixed(1);
-    if (SVC.key !== key) { SVC.sv = ATM.skyView(Math.round(alt * 10) / 10); SVC.key = key; SVC.up = false; }
+    if (SVC.key !== key) { SVC = { key: key, sv: ATM.skyView(Math.round(alt * 10) / 10) }; }
     return SVC;
   }
+  function moonHex(M) { var c = M.spec && M.spec.color; return /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#d9e1ec'; }
 
-  /* The realistic sky's uniforms, added to the procedural ones (sky_gl.js uniforms). Returns the land layers for the land
-     table, or null to keep the procedural ridges. */
-  function uniforms(st, U, dpr, gl) {
-    setProj(true);
-    U.uLook = [1, 1 / GAM_REAL, 1, 0];
-    if (T.gl !== gl) reset(gl);
-    var land = pickLand(gl, st);
-    var ready = {};
-    Object.keys(FILES).forEach(function (n) { ready[n] = need(gl, n, land) ? 1 : 0; });
-    var alt = st.altSun != null ? st.altSun : st.altEff, W = st.W, H = st.H, wx = st.wx;
+  /* What every layer reads (head.glsl), and what only the baked sky and the camera read. */
+  function light(st) {
+    var L = st.L, W = st.W, H = st.H, wx = st.wx, lk = st.look, U = {};
+    var alt = st.altSun != null ? st.altSun : st.altEff;
     /* An eclipse or a black sun darkens the day as if the sun had set: the table follows the darkened sky's height. */
-    var altSky = Math.min(alt, st.altEff);
-    var S = skyFor(clamp(altSky, -18, 90)), sv = S.sv;
-    if (!S.up || T.lutKey !== S.key) { lutTex(gl, sv); T.lutKey = S.key; S.up = true; }
-    /* Exposure: the eye adapts most, not all, of the way to the light; a dusk sky stays darker than noon. */
-    var La = lum(sv.avg), expo = .2 / Math.pow(La + 2e-4, .84);
-    var nightK = smooth01(-2.5, -11, altSky);
-    var sunVis = (1 - wx.cloud * .9) * (1 - wx.fog * .6) * (1 - wx.dark * .5) * (1 - clamp(wx.rain, 0, 1) * .7);
-    var hue = st.sunHue ? st.sunHue.mul : [1, 1, 1];
-    U.uSunL = sv.sun.map(function (v, i) { return v * expo * hue[i] * sunVis; });
-    U.uSkyAmb = sv.avg.map(function (v, i) { return v * expo * (1 - wx.cloud * .35 - wx.dark * .4); });
-    U.uSunDir = [((st.sp.x / W) - .5) * 270 * D2R, alt * D2R, expo, nightK];
-    var Tn = tints(st); U.uTintZ = Tn.z; U.uTintM = Tn.m; U.uTintH = Tn.h;
+    var altSky = Math.min(alt, st.altEff), S = skyFor(clamp(altSky, -18, 90)), sv = S.sv;
+    var La = lum(sv.avg), expo = .2 / Math.pow(La + 2e-4, .84), night = smooth01(-2.5, -11, altSky), hue = st.sunHue ? st.sunHue.mul : [1, 1, 1];
+    var sunVis = (1 - wx.cloud * .9) * (1 - wx.fog * .6) * (1 - wx.dark * .5) * (1 - clamp(wx.rain, 0, 1) * .7) * (1 - (lk ? lk.sun.dim * .7 : 0));
+    var tint = lk && lk.sun.tint ? PAL.hexLin(lk.sun.tint) : null, tk = tint ? .6 * (lk.sun.tk != null ? lk.sun.tk : 1) : 0, tl = tint ? Math.max.apply(null, tint) : 1;
+    function sunC(v, i) { return v * expo * hue[i] * (tint ? 1 + (tint[i] / tl - 1) * tk : 1); }
+    U.uP = [W, H, L.hor, L.top]; U.uT = st.t % 3600;
+    U.uSunDir = [((st.sp.x / W) - .5) * 270 * D2R, alt * D2R, expo, night];
+    U.uSunL = sv.sun.map(sunC).map(function (v) { return v * sunVis; });
+    /* Light through cloud has lost the sky's blue. */
+    var al = lum(sv.avg), ag = .85 * smooth01(.4, .95, wx.cloud);
+    U.uSkyAmb = sv.avg.map(function (v) { return (v + (al - v) * ag) * expo * (1 - wx.cloud * .35 - wx.dark * .4) + .0016 * night; });
+    /* At cloud height the sun lingers after the ground has lost it; an eclipse takes it from both. */
+    U.uSunHi = ATM.trans(2.5, Math.sin((st.ecl || st.blackSun ? altSky : alt) * D2R), [0, 0, 0]).map(function (v, i) { return sunC(v * 20 / Math.PI, i) * (1 - wx.cloud * .45) * (1 - wx.dark * .5) * (1 - (lk ? lk.sun.dim * .6 : 0)); });
     /* Moonlight on land and cloud: the brightest moon up, its colour, how lit; night exposure makes it count. */
     var best = null;
-    st.moons.forEach(function (M) { if (M.up && M.m.alt > 0 && M.i >= 0) { var s = M.m.lit * (M.mo.size || 1) * smooth01(0, 10, M.m.alt / D2R); if (!best || s > best.s) best = { s: s, M: M }; } });
-    var mc = best ? SW.PAL.hexLin(/^#[0-9a-fA-F]{6}$/.test(best.M.spec && best.M.spec.color || '') ? best.M.spec.color : '#d9e1ec') : [0, 0, 0], ml = lum(mc) || 1;
-    var mk = best ? best.s * nightK * (1 - wx.cloud * .6) : 0;
+    st.moons.forEach(function (M) { if (M.up && M.m.alt > 0) { var s = M.m.lit * (M.mo.size || 1) * smooth01(0, 10, M.m.alt / D2R) * (1 - (M.shadowCover || 0) * .85); if (!best || s > best.s) best = { s: s, M: M }; } });
+    var mc = best ? PAL.hexLin(best.M.blood ? '#ff5a4a' : moonHex(best.M)) : [0, 0, 0], ml = lum(mc) || 1, mk = best ? best.s * night * (1 - wx.cloud * .6) : 0;
     U.uMoonL = mc.map(function (v) { return (.55 + .45 * v / ml) * mk * .1; });
-    U.uMoonD = best ? [((best.M.x / W) - .5) * 270 * D2R, best.M.m.alt, mk, 0] : [0, 0, 0, 0];
-    var mp = [];
-    for (var i = 0; i < 4; i++) {
-      var Mi = st.moons.filter(function (q) { return q.i === i; })[0];
-      mp.push(Mi ? ((Mi.m.p % 1) + 1) % 1 : 0, Mi ? hashN((Mi.mo.id || i) * 3.7 + 1) * 6.283 : 0, Mi && Mi.blood ? 1 : 0, 0);
-    }
-    U.uMoonP = mp;
-    /* The fantasy weathers. */
-    var k = st.magic || {}, sl = st.sl, LK = window.SkyLooks;
-    U.uMagic = [k.rift || 0, k.divine || 0, k.witchfire || 0, k.firestorm || 0];
-    U.uMagic2 = [k.volcano || 0, smooth01(.25, .75, st.dark), 0, 0];
-    U.uMagicC0 = LK.lit('#b48cff', 'glow', sl); U.uMagicC1 = LK.lit('#2affc4', 'glow', sl); U.uMagicC2 = LK.lit('#ff6a1a', 'glow', sl);
-    var lr = LANDR.get(W, H, dpr, land, st.landSeed, k.volcano);
-    if (lr) { U.uLandA = lr.UA; U.uLandB = lr.UB; U.uLandK = lr.UK; U.uLandAlb = lr.UAL; U.uLandO = lr.UO; U.uLandWl = lr.UW; }
-    U.uReady = [ready.land && ready.landm && lr ? 1 : 0, ready.cloud, ready.moon, ready.milky];
-    U.uReady2 = [ready.fx, ready.fx, ready.fx, 0];
-    var storm = wx.storm > .3 || (wx.rain > .5 && wx.dark > .5);
-    U.uSideReady = ready.side && ready.deck ? 1 : 0;
-    /* The cloud strips, far to near on one layer, so they stand in perspective: toward the horizon many small, flat
-       clouds crowded together; overhead fewer, larger ones, spread apart and showing their shaded bases. The
-       stratocumulus picture takes over as cover grows, the storm one in a storm. Their place on the pane is worked
-       out here once a frame, not per pixel. */
-    var SA = [], SB = [], cov = wx.cloud, ns = 0, hor = U.uView[0], top = U.uView[1], seedL = ((st.landSeed || 1) % 997) / 997;
-    function yOf(e) { return hor - Math.pow(Math.max(e, 0) / (Math.PI / 2), GAM_REAL) * (hor - top); }
-    function elevAt(h, d) { return Math.atan((h - d * d / (2 * 6371)) / d); }
-    for (var r = 0; r < 9; r++) {
-      /* Under a broken deck only the far rows show, as lower cloud against the horizon's light; a full deck hides them. */
-      if (cov > .62 && (r > 1 || cov > .85)) break;
-      /* Light cover keeps the sky open: every other row, so far rows read as a band and overhead stays clear. */
-      if (cov < .5 && (r % 2 === 1 || r > 6)) continue;
-      var near = r / 8, d = 40 / Math.pow(1.7, r), pic = cov > .62 ? 0 : r % 2;
-      if (storm && r < 2) pic = 3;
-      var hb = (cov > .62 ? .7 : 1.5) * (1 + .12 * Math.sin(r * 2.3 + seedL * 6)), hc = pic > 2.5 ? 7 : pic > 1.5 ? 1.4 : 1.9 + .7 * near;
-      var yb = yOf(elevAt(hb, d)), yt = yOf(elevAt(hb + hc, d)), hp = (yb - yt) / .8;
-      SA.push(yb - .8 * hp, hp, d, pic); SB.push(cov * (.88 - .4 * near) * (.78 + .22 * smooth01(.3, .62, cov)) * (1 - .35 * near * (1 - smooth01(.4, .62, cov))), 1 + .45 * near * near, near * near, r * .37 + seedL * .13); ns++;
-    }
-    while (SA.length < 36) { SA.push(0, 0, 1, 0); SB.push(0, 0, 0, 0); }
-    U.uStripA = SA; U.uStripB = SB; U.uStripN = ns;
-    U.uLand2 = [LANDK[land], ((st.landSeed || 1) % 997) / 997, land === 'desert' ? smooth01(8, 30, alt) * (1 - wx.cloud) : 0, 0];
-    var th = ATM.trans(2.5, Math.sin(alt * D2R), [0, 0, 0]);
-    U.uSunHi = th.map(function (v, i) { return v * 20 / Math.PI * expo * hue[i] * (1 - wx.cloud * .45) * (1 - wx.dark * .5); });
-    /* The grade lowers the exposure and pulls colour toward steel; a low sun keeps more of its colour, so golden hour and
-       the afterglow read warm even in the grim grade. */
-    var gold = smooth01(-10, -1, altSky) * (1 - smooth01(6, 16, altSky)) * (1 - wx.cloud * .7);
-    U.uGradeR = [.6 + .3 * gold, .92, .55 * (1 - .6 * gold), 0];
-    /* A weather with a colour of its own lends it to the whole picture; a grey one (the grey of cloud) lends nothing. */
-    var wk = st.look && st.look.sky, wh = [1, 1, 1], wa = 0;
+    U.uMoonD = best ? [best.M.x, best.M.y, mk, 0] : [0, 0, 0, 0];
+    U.uWx = [wx.cloud, wx.dark, wx.fog, wx.wind];
+    U.uSun = [st.sp.x, st.sp.y, st.R * .95, alt];
+    U.uFlash = [0, 0, 0, 0]; U.uFire = [0, 0, 0, 1]; U.uFireC = [1, .3, .06];
+    var T = tints(st), P = st.P, B = st.bleed;
+    U.sky = { key: S.key, view: sv };
+    U.bake = { uTintZ: T.z, uTintM: T.m, uTintH: T.h, uZen: P.zen, uMid: P.mid, uHor: P.hor, uNight: [st.dark, smooth01(-8, -1, st.altEff) * (1 - smooth01(4, 10, st.altEff)), wx.storm, smooth01(.8, 1, st.eclSky || 0)],
+      uBlood: B ? [B.M.x, B.M.y, .8 * B.k * smooth01(-3, 8, B.M.m.alt / D2R) * Math.max(.35, st.dark), 0] : [0, 0, 0, 0], uVoid: [0, 0, 0, 0] };
+    /* The camera. The grade lowers the exposure and pulls colour toward steel; a low sun keeps more of its colour, so
+       golden hour and the afterglow read warm even in the grim grade. */
+    var gold = smooth01(-10, -1, altSky) * (1 - smooth01(6, 16, altSky)) * (1 - wx.cloud * .7), keep = (.62 + .3 * gold) * (1 - (lk ? lk.grey * .8 : 0));
+    var wk = lk && lk.sky, wh = [1, 1, 1], wa = 0;
     if (wk) {
-      /* How coloured the weather is, judged as the eye sees it (sRGB), not in linear light, which exaggerates it. */
+      /* A weather with a colour of its own lends it to the whole picture; a grey one lends nothing. How coloured it is,
+         is judged as the eye sees it (sRGB), not in linear light, which exaggerates it. */
       var n = parseInt(wk[0].slice(1), 16), sr = [(n >> 16) & 255, (n >> 8) & 255, n & 255], mx = Math.max.apply(null, sr), mn = Math.min.apply(null, sr);
-      var c = SW.PAL.hexLin(wk[0]), cl = lum(c) || 1e-3;
-      wh = c.map(function (v) { return 1 + (clamp(v / cl, 0, 3) - 1) * .6; });
-      wa = clamp(wk[1] * 1.1, 0, .5) * smooth01(.12, .4, mx > 0 ? (mx - mn) / mx : 0) * (st.magic && st.magic.divine ? 1 - Math.min(st.magic.divine, 1) : 1);
+      var c = PAL.hexLin(wk[0]), cl = lum(c) || 1e-3;
+      wh = c.map(function (v) { return 1 + (clamp(v / cl, 0, 3) - 1) * .75; });
+      wa = clamp(wk[1] * 1.1, 0, .5) * smooth01(.12, .4, mx > 0 ? (mx - mn) / mx : 0) * (1 - share(st, 'divine'));
     }
-    U.uWxHue = [wh[0], wh[1], wh[2], wa];
-    return lr && U.uReady[0] ? lr : null;
+    U.post = { uGr: [keep, .92 * (lk ? .35 + .65 * lk.light : 1), .55 * (1 - .6 * gold), night], uHue: [wh[0], wh[1], wh[2], wa] };
+    return U;
   }
-  /* Binds the pictures to their units (an empty one where a picture hasn't arrived). */
-  function bind(gl, P, setU) {
-    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.lut || dummy(gl)); setU(gl, P, 'uSkyLut', 4);
-    Object.keys(FILES).forEach(function (n) {
-      var F = FILES[n], t = T.tex[fileOf(n)] || dummy(gl);
-      gl.activeTexture(gl.TEXTURE0 + F.unit); gl.bindTexture(gl.TEXTURE_2D, t); setU(gl, P, NAMES[n], F.unit);
+
+  /* ── The layers. A layer is {p: program, t: picture, q: rectangle in CSS px, u: its uniforms}; sprites carry s, sixteen
+     numbers each (sprite.vert). ── */
+  /* Each sheet's cells, across and down, and its first and how many for each thing on it. */
+  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], sigils: [4, 3] };
+  var BITS = { leaf: [0, 4], petal: [4, 4], feather: [8, 4], wing: [12, 4], shard: [16, 4], ash: [20, 4], debris: [20, 4], lantern: [24, 2], fluff: [28, 2], locust: [30, 2] };
+  var h = function (i, k) { return FX.hash(i, k); };
+  function lit(c, role, st) { return window.SkyLooks.lit(c, role, st.sl); }
+
+  function layers(st) {
+    use(st);
+    var U = light(st), L = st.L, W = st.W, H = st.H, t = st.t, wx = st.wx, lk = st.look || window.SkyLooks.blank(), mix = lk.mix || {}, sc = clamp(H / 150, .65, 1.6), rh = rest(H);
+    var night = U.uSunDir[3], dark = smooth01(.25, .75, st.dark), out = [], hor = L.hor, seed = CUR.seed, LAND = LANDS[CUR.land];
+    var laps = 1 / (13.1 * rh * Math.max(1, W / rh / 12.6)), wind = .25 + wx.wind;
+    function yOf(v) { return hor - v * (hor - L.top); }
+    function m(k) { return mix[k] || 0; }
+    function push(list, op) { list.push(op); return op; }
+
+    /* A lap of plate. o: k strength, key, band [top, bottom] px, speed (laps a second), tint and how much, own light, add
+       (1 adds light, 0 covers), haze, sun, win [centre, half width] px, soft [top, bottom], mode, sd its place on the lap. */
+    function plate(list, name, o) {
+      if (o.k <= .004) return null;
+      var top = o.band ? o.band[0] : 0, bot = o.band ? o.band[1] : hor, c = o.c || [1, 1, 1], c2 = o.c2 || c, w = o.win;
+      var y0 = Math.max(0, top), y1 = Math.min(H, bot); if (y1 <= y0) return null;
+      return push(list, { p: 'plate', t: name, ramp: 1, q: w ? [Math.max(0, w[0] - w[1] * 2.2), y0, Math.min(W, w[0] + w[1] * 2.2), y1] : [0, y0, W, y1], u: {
+        uPl: [laps * (o.wide ? 1 / o.wide : 1), mod((o.sd || 0) + seed * .37 + t * (o.speed != null ? o.speed : .0002 + .0005 * wind), 1), bot - top, top],
+        uPm: [o.key ? o.key[0] : .03, o.key ? o.key[1] : .4, clamp(o.k, 0, 1.5), o.mode || 0], uPt: [c[0], c[1], c[2], o.tint || 0], uPt2: c2,
+        uPg: [o.own || 0, o.add || 0, o.haze != null ? o.haze : .55, o.sun != null ? o.sun : 1], uPw: [w ? w[0] : 0, w ? w[1] : 0, o.soft ? o.soft[0] : .001, o.soft ? o.soft[1] : .001], uBl: o.blur || 0,
+        uNl: st.P.clit, uNs: st.P.cshade } });
+    }
+    /* Sprites, gathered by picture so each sheet is one draw. */
+    function Sprites() {
+      var by = {}, order = [];
+      return {
+        add: function (tex, x, y, hw, hh, rot, kind, add, own, uv, c, a) {
+          if (!(a > .002) || x + hw + hh < 0 || x - hw - hh > W || y + hw + hh < 0 || y - hw - hh > H) return;
+          var key = tex || '', s = by[key]; if (!s) { s = by[key] = []; order.push(key); }
+          s.push(x, y, hw, hh, rot, kind, add, own, uv[0], uv[1], uv[2], uv[3], c[0], c[1], c[2], a);
+        },
+        into: function (list) { order.forEach(function (key) { list.push({ p: 'sprite', t: key || null, s: by[key] }); }); }
+      };
+    }
+    var NOUV = [0, 0, 1, 1];
+    function cell(sheet, i, flip) {
+      var g = SHEET[sheet], x = i % g[0], y = Math.floor(i / g[0]), e = .004;
+      var u0 = (x + e) / g[0], u1 = (x + 1 - e) / g[0];
+      return flip ? [u1, (y + e) / g[1], u0, (y + 1 - e) / g[1]] : [u0, (y + e) / g[1], u1, (y + 1 - e) / g[1]];
+    }
+    function glow(S, x, y, r, c, a, ry) { S.add('', x, y, r, ry || r, 0, 1, 1, 0, NOUV, c, a); }
+    /* A line of light from a to b, its head at b. */
+    function streak(S, ax, ay, bx, by, w, c, a) { S.add('', (ax + bx) / 2, (ay + by) / 2, Math.hypot(bx - ax, by - ay) / 2, w, Math.atan2(by - ay, bx - ax), 2, 1, 0, NOUV, c, a); }
+    var sky = Sprites(), far = Sprites(), mid = Sprites(), near = Sprites();
+
+    /* ── Fires on the land: their light reaches the smoke, the cloud and the ground round them. ── */
+    var FLAME = [];
+    lk.parts.forEach(function (p) {
+      if (p.p === 'ember' && (p.fx === 'witchfire' || p.fx === 'firestorm' || p.fx === 'horizon-fire')) FLAME.push({ fx: p.fx, k: clamp(p.a, 0, 1), c: lit(p.c, 'glow', st), c2: lit(p.c2, 'glow', st) });
     });
-    gl.activeTexture(gl.TEXTURE0);
+    function fire(x, y, k, spread, c) { if (k > U.uFire[2]) { U.uFire = [x, y, k, spread]; U.uFireC = mul(c, 1 / Math.max(.05, Math.max.apply(null, c))); } }
+    FLAME.forEach(function (F) {
+      if (F.fx === 'firestorm') { U.fireLand = .5; fire(W * .5, hor, .9 * F.k * (.45 + .55 * dark), Math.max(W * .5, H * 2), PAL.mixLin(F.c, F.c2, .3)); }
+      else if (F.fx === 'witchfire') fire(W * .5, hor + H * .06, .22 * F.k * (.3 + .7 * dark), Math.max(W * .5, H * 2), F.c);
+      else fire(W * .34, hor, 1.2 * F.k * (.35 + .65 * dark), H * 1.5, F.c);
+    });
+
+    /* ── Lightning: only the bolt and the cloud round it light up. ── */
+    var storm = Math.max(wx.storm, lk.flash.lightning) * (st.motion != null ? st.motion * st.motion : 1), fl = storm > .3 && !st.rm ? flashAt(t) : { s: 0 };
+    if (fl.s > .01) {
+      U.uFlash = [fl.x * W, H * .3, clamp(fl.s, 0, 1.4) * storm, 0];
+      if (fl.strike.bolt && fl.u < .45) {
+        var bi = Math.floor(fl.strike.shape * 8), by = H * .88, bt = H * (.05 + .12 * hashN(fl.strike.shape * 91)), bh = (by - bt) / 2;
+        far.add('fx_bolts', fl.x * W, bt + bh, bh * .56, bh, 0, 0, 1, 0, cell('fx_bolts', bi, fl.strike.shape * 57 % 1 > .5), [2.6, 2.9, 3.6], clamp(fl.s, 0, 1.2) * storm);
+        glow(far, fl.x * W, by, H * .3, [.5, .6, 1], .5 * clamp(fl.s, 0, 1) * storm, H * .1);
+      }
+    }
+
+    /* ── Behind everything: the sky, its stars, curtains of light, comets and falling stars. ── */
+    var starVis = smooth01(-3, -13, st.altEff) * Math.pow(1 - clamp(wx.fog, 0, 1), 2) * lk.stars * (1 + .45 * st.darkNight) * (1 - .6 * wx.dark);
+    var stars = [starVis, mod(st.sidereal + (st.cam || 0), 360), (.75 + .8 * st.darkNight) * .75, 1];
+    out.push({ p: 'sky', t: starVis > .01 ? 'milky' : null, optional: 1, q: [0, 0, W, H], u: { uStars: stars } });
+    if (starVis > .01) out.push({ p: 'star', stars: 1, u: { uStars: stars, uStill: st.rm ? 0 : 1 } });
+    st.aur.slice().sort(function (a, b) { return b.k - a.k; }).slice(0, 3).forEach(function (A, i) {
+      var az = mod((A.az || 0) - (st.cam || 0) + 180, 360) - 180, hw = (A.span || 90) / 270 * W * .62, day = 1 - dark;
+      var c0 = auroraLin(A.c0, false), c1 = auroraLin(A.c1, true);
+      plate(out, 'sky_aurora', { k: clamp(A.k, 0, 1.2) * (1 - wx.cloud * .55) * (1 - .55 * day), key: [.02, .5], band: [yOf(1.12), yOf(Math.max(-.02, (A.base || .1) - .1))], c: c0, c2: c1, tint: 1, own: 1.1 * (1 - .6 * day), add: 1, haze: 0, sun: 0,
+        win: [(az / 270 + .5) * W, hw], soft: [.35, .12], mode: 2, speed: .0009, sd: hashN((A.seed || 0) + i * 3.3) });
+    });
+    (st.comets || []).forEach(function (C) {
+      var o = window.SkyLooks.okOf(C.c), c = window.SkyLooks.okLin(.9, Math.min(.12, o.C), o.h), s = C.len / 540, a = C.ang - .33, ca = Math.cos(a), sa = Math.sin(a), dx = .4 * 640 * s, dy = .195 * 356 * s;
+      var w = Math.sqrt(C.w || 1);
+      sky.add('fx_comet', C.x + ca * dx - sa * dy, C.y + sa * dx + ca * dy, 320 * s, 178 * s, a, 0, 1, 0, NOUV, mul(c, 1.9 * w), clamp(C.k, 0, 1.2));
+      glow(sky, C.x, C.y, H * .1 * w, mul(c, 1.2), .55 * clamp(C.k, 0, 1.2));
+    });
+    st.met.forEach(function (q) {
+      var k = q[7], c = [q[4], q[5], q[6]];
+      if (k < 0) { S0(q, H * .02, c, -k * .5); return; }
+      streak(sky, q[2], q[3], q[0], q[1], H * .011 * (.6 + .5 * k), mul(c, 1.6), clamp(k, 0, 1.6));
+      if (k > 1) glow(sky, q[0], q[1], H * .13, c, .5 * clamp(k - .8, 0, 1.5));
+    });
+    /* The train a bright one leaves: a line of glowing air that widens and dims. */
+    function S0(q, w, c, a) { sky.add('', (q[0] + q[2]) / 2, (q[1] + q[3]) / 2, Math.hypot(q[0] - q[2], q[1] - q[3]) * .62, w, Math.atan2(q[1] - q[3], q[0] - q[2]), 1, 1, 0, NOUV, c, a); }
+    sky.into(out);
+
+    /* ── The sun and the moons. ── */
+    var sunAlt = U.uSun[3], ecl = st.ecl || 0, bk = st.blackSun || 0, E = st.eclMoon, voidK = Math.max(lk.sun['void'], bk);
+    var sunVis = (1 - wx.fog * .5) * (1 - wx.dark * .5) * (1 - clamp(wx.rain, 0, 1) * .8) * (1 - lk.sun.dim * .8) * smooth01(-4, .5, sunAlt);
+    var hole = null;
+    if (sunVis > .01) {
+      var tot = ecl > .985 ? smooth01(.985, 1, ecl) : 0;
+      hole = { p: 'sun', t: tot > 0 || voidK > .01 ? 'fx_corona' : null, optional: 1, q: [st.sp.x - H * 1.6, 0, st.sp.x + H * 1.6, H], u: { uSunK: [sunVis, ecl, bk > 0 ? Math.max(tot, .85 * bk) : tot, voidK], uSunS: [st.sunStyle === 'rimmed' ? 1 : 0, 1, .97 * Math.max(smooth01(.4, .72, wx.cloud), smooth01(.15, .4, wx.dark), .8 * smooth01(.5, .9, wx.fog)), 0],
+        uStar: st.sunHue ? st.sunHue.mul : [1, 1, 1], uEcl: E ? [E.x, E.y, E.r, 1] : [0, 0, 1, 0] } };
+      /* A black sun is a hole in everything, cloud too. */
+      if (voidK < .4) { out.push(hole); hole = null; }
+    }
+    st.moons.forEach(function (M) {
+      if (!M.up || (E && M.x === E.x && M.y === E.y)) return;
+      var tl = PAL.hexLin(moonHex(M)), low = smooth01(-4, 1, M.m.alt / D2R), sh = M.i >= 0 && st.shadows ? st.shadows[M.i] : null;
+      if (M.warm) tl = PAL.mixLin(tl, PAL.hexLin(M.warm[0]), clamp(M.warm[1], 0, 1) * .8);
+      var reach = M.r + H * (.5 + .75 * M.m.lit) * low;
+      out.push({ p: 'moon', moon: M, q: [M.x - reach, Math.max(0, M.y - reach), M.x + reach, Math.min(H, M.y + reach)], u: { uM: [M.x, M.y, M.r, M.rot], uMc: tl, uMe: sh || [0, 0, 0, 0],
+        uMk: [M.m.lit * (1 - (M.shadowCover || 0) * .85), M.blood ? .9 * (M.bloodK || 1) : 0, (1 + wx.fog * 2.2 + wx.cloud * .5 * (1 - wx.dark)) * low * (.25 + .75 * night), 0] } });
+    });
+    /* Moons full together are joined in a chain, west to east, by a thread of light with a slow pulse along it. */
+    var cj = st.moons.filter(function (M) { return M.conj && M.up && M.m.alt > 0; }).sort(function (a, b) { return a.x - b.x; }), veil = clamp((1 - wx.cloud * .85) * (1 - wx.fog * .6), .15, 1), lights = Sprites();
+    for (var ci = 0; ci + 1 < cj.length; ci++) {
+      var MA = cj[ci], MB = cj[ci + 1], cdx = MB.x - MA.x, cdy = MB.y - MA.y, cd = Math.hypot(cdx, cdy); if (cd <= MA.r + MB.r + 2) continue;
+      var ux = cdx / cd, uy = cdy / cd, ax = MA.x + ux * MA.r, ay = MA.y + uy * MA.r, bx = MB.x - ux * MB.r, bty = MB.y - uy * MB.r, cc = PAL.mixLin(PAL.hexLin(moonHex(MA)), PAL.hexLin(moonHex(MB)), .5), ck = clamp(MA.conj, 0, 1) * veil;
+      lights.add('', (ax + bx) / 2, (ay + bty) / 2, Math.hypot(bx - ax, bty - ay) / 2, H * .03, Math.atan2(bty - ay, bx - ax), 5, 1, .5, NOUV, mul(cc, 2.4), ck);
+      lights.add('', (ax + bx) / 2, (ay + bty) / 2, Math.hypot(bx - ax, bty - ay) / 2, H * .022, Math.atan2(bty - ay, bx - ax), 1, 1, 0, NOUV, mul(cc, 1.8), ck * 1.2);
+      if (!st.rm) { var cu = (t % 2.4) / 2.4; glow(lights, ax + (bx - ax) * cu, ay + (bty - ay) * cu, H * .05, cc, ck * Math.sin(Math.PI * cu)); }
+    }
+
+    /* ── What the sky itself carries, from the look and the day's events. ── */
+    var rings = [], rift = null;
+    st.fxItems.forEach(function (it) {
+      if (it.k <= .004) return;
+      var s = it.sz || 1, br = .92 + .08 * Math.sin(t * TAU / 7.2 + (it.seed || 0));
+      if (it.shape === 'rainbow') {
+        var d = it.dir, az = mod(Math.atan2(d[0], d[2]) / D2R - (st.cam || 0) + 180, 360) - 180;
+        rings.push({ p: 'ring', q: [0, 0, W, H], u: { uRg: [0, it.k * (1 - wx.dark * .5), 0, 0], uRc: [az * D2R, Math.asin(clamp(d[1], -1, 1)), 0, 0], uRa: PAL.mixLin([1, 1, 1], mul(U.uSunL, 1 / Math.max(lum(U.uSunL), 1e-3)), .4), uRb: [1, 1, 1] } });
+      } else if (it.shape === 'sunring' || it.shape === 'halo') {
+        var R = it.r || (hor - L.top) * .34, pt = it.shape === 'halo' ? it : SW.PROJ.at(L, it.alt, it.az), day = 1 - night;
+        var ca = mul(it.col, .35 + .65 * day), cb = mul(it.warm || it.hi, .35 + .65 * day);
+        rings.push({ p: 'ring', q: [pt.x - R * 1.8, Math.max(0, pt.y - R * 1.5), pt.x + R * 1.8, Math.min(H, pt.y + R * 1.5)], u: { uRg: [1, it.k * (it.shape === 'halo' ? .5 : .95), it.dogs || 0, 0], uRc: [pt.x, pt.y, R, 0], uRa: ca, uRb: cb } });
+      } else if (it.shape === 'ring') {
+        var Rr = H * .19 * s;
+        rings.push({ p: 'ring', q: [it.x - Rr * 1.6, Math.max(0, it.y - Rr * 1.6), it.x + Rr * 1.6, Math.min(H, it.y + Rr * 1.6)], u: { uRg: [2, it.k, 0, mod(t * TAU / 41.6 + it.seed, TAU)], uRc: [it.x, it.y, Rr, 0], uRa: it.col, uRb: it.hi } });
+      } else if (it.shape === 'streak') {
+        plate(rings, 'sky_nlc', { k: it.k, band: [it.y - H * .13 * s, it.y + H * .13 * s], win: [it.x, W * .15 * s], c: it.col, c2: it.hi, tint: 1, own: .9, add: .85, haze: 0, sun: 0, soft: [.4, .4], mode: 1, speed: .0006, sd: hashN(it.seed), wide: .55 });
+      } else if (it.shape === 'glow') {
+        glow(lights, it.x, it.y, H * .75 * s, it.col, .55 * it.k * br, H * .42 * s); glow(lights, it.x, it.y, H * .3 * s, it.hi, .4 * it.k * br, H * .16 * s);
+      } else if (it.shape === 'warm') glow(lights, it.x, it.y, it.r * 5.5, it.col, .35 * it.k);
+      else if (it.shape === 'landing') { fire(it.x, it.y, it.k * .9, H * .6, it.col); glow(lights, it.x, it.y, H * .5, it.col, .8 * it.k, H * .24); glow(lights, it.x, it.y, H * .12, it.hi, it.k, H * .07); }
+      else if (it.shape === 'embers') it.pts.forEach(function (q) { glow(lights, q[0], q[1], q[2] * 3.4, mul(it.col, 1.4), q[3]); });
+      else if (it.shape === 'star') {
+        /* Wandering stars: brighter than their neighbours, drifting over the event's hours as no star does. */
+        var n = it.size === 'large' ? 5 : it.size === 'small' ? 1 : 3, hrs = Math.max(.001, it.elapsed);
+        for (var k = 0; k < n; k++) {
+          var ang = (h(it.seed, k + 3) - .5) * .8 - .35, sp = H * (.09 + .05 * h(it.seed, k + 7));
+          var x = it.x + (k - (n - 1) / 2) * H * .16 + Math.cos(ang) * sp * hrs + Math.sin(t * TAU / 26 + k) * H * .012, y = it.y + (h(it.seed, k + 11) - .5) * H * .12 + Math.sin(ang) * sp * hrs * .5 + Math.cos(t * TAU / 33.8 + k) * H * .008;
+          var r = Math.max(9, H * .1) * (k === 0 ? 1.15 : .9) * (.9 + .1 * Math.sin(t * TAU / 2.4 + k * 2.1));
+          lights.add('', x, y, r, r, 0, 3, 1, 0, NOUV, it.hi, 1.5 * it.k); glow(lights, x, y, r * .9, it.col, .4 * it.k);
+        }
+      } else if (it.shape === 'doorway') {
+        var dh = H * .36 * s;
+        lights.add('', it.x, it.y, dh * 1.6, dh, 0, 11, 1, clamp(it.open, .05, 1), NOUV, PAL.mixLin(it.col, it.hi, .5), 1.2 * it.k * br);
+      } else if (it.shape === 'rift') {
+        var hh = H * .46 * s; rift = { x: it.x, y: it.y, k: it.k, c: it.col };
+        glow(lights, it.x, it.y, hh * 1.5, it.col, .3 * it.k * br, hh * 1.25);
+        lights.add('fx_rift', it.x, it.y, hh * .571, hh, .06 * Math.sin(t * .11), 0, 1, 0, NOUV, PAL.mixLin([1, 1, 1], mul(it.col, 1.8), .5), 1.5 * it.k * br);
+      } else if (it.shape === 'lens') {
+        var i5 = Math.floor(it.seed) % 5, hz = .15 + .6 * (1 - (it.vis != null ? it.vis : 1)), w0 = H * .62 * it.sz * .72;
+        far.add('fx_lens', it.x, it.y - H * .03, w0, w0 * .55, 0, 12, 0, hz, cell('fx_lens', i5, it.seed > 9), PAL.mixLin([1, 1, 1], [1.25, .8, .62], it.warm * .5), it.k);
+      } else if (it.shape === 'leviathan') {
+        /* Far off and slow, the farther the paler; the pod swims on and comes round again. */
+        [.38, .62, 1].forEach(function (z, n) {
+          var len = H * .8 * z * s, sp = H * .05 * z, span = W + len * 2, x = span - mod((.3 + .33 * n + .1 * h(it.seed, n + 1)) * span + sp * t, span) - len, y = L.top + (hor - L.top) * (.28 + .32 * h(it.seed, n + 5)) + Math.sin(t * TAU / 33.8 + n * 2) * H * .02;
+          var haze = clamp(.62 * (1 - z) + .16 + wx.fog * .5, 0, .92), lightc = [0, 1, 2].map(function (j) { return U.uSkyAmb[j] * 1.5 + U.uSunL[j] * .7 + U.uMoonL[j] * 2.2; });
+          far.add('fx_levi', x, y, len * .62, len * .2, Math.sin(t * TAU / 33.8 + n * 2 + 1.2) * .05, 9, 0, haze, NOUV, lightc, it.k);
+        });
+      } else if (it.shape === 'eruption') {
+        /* A mountain beyond the far range, its foot hidden by it: lava on its flank, the column lit from the crater. */
+        var mh = H * .4 * s * .85, mw = mh * 2.36, cx = it.x, bot = it.y + H * .1, cy = bot - mh * .86, wl = .3 + wx.wind;
+        U.fireLand = .12; fire(cx, cy, 1.5 * it.k * (.35 + .65 * dark), H * .55, [1, .34, .08]);
+        for (var j = 13; j >= 0; j--) {
+          var life = mod(j / 14 + t * .016, 1), uu = Math.pow(life, .8), px = cx + Math.pow(uu, 1.4) * H * .75 * wl + Math.sin(uu * 7 + j) * H * .025, py = cy - uu * H * .8, rr = H * (.055 + .3 * uu);
+          far.add('fx_smoke', px, py, rr, rr, j * 1.3 + t * .03 * (j % 2 ? 1 : -1), 7, 0, 0, cell('fx_smoke', j % 4, j % 3 === 0), [.34, .31, .3], it.k * smooth01(0, .06, life) * (1 - smooth01(.6, 1, life)) * .95);
+        }
+        glow(far, cx, cy, H * .34, mul(it.col, .9), it.k * (.12 + .5 * dark));
+        far.add('fx_volcano', cx - mw * .065, bot - mh / 2, mw / 2, mh / 2, 0, 13, 0, .16 + .3 * wx.fog, NOUV, [1, 1, 1], it.k);
+        for (j = 0; j < 16; j++) {
+          var per = 1.6 + 1.2 * h(j, 41), c0 = Math.floor(t / per + h(j, 42)), v = t / per + h(j, 42) - c0, an = (h(j * 7 + c0, 43) - .5) * 1.5, vv = H * (.18 + .2 * h(j * 5 + c0, 44));
+          var ex = cx + Math.sin(an) * vv * v * 1.1, ey = cy - (Math.cos(an) * vv * 1.6 * v - H * .34 * v * v), qx = Math.sin(an) * vv * 1.1, qy = -(Math.cos(an) * vv * 1.6 - H * .68 * v), ql = Math.hypot(qx, qy) || 1, ll = H * .02;
+          streak(far, ex - qx / ql * ll, ey - qy / ql * ll, ex, ey, H * .007, [2.6, .8, .14], it.k * (1 - v) * (.4 + .6 * dark));
+        }
+      }
+    });
+    /* Sigils: faint glyphs that come and go across the sky, a few at a time; most are barely there. */
+    lk.sigils.forEach(function (set) {
+      var slots = Math.round(clamp(W * H / 16000, 4, 10)), col = lit(set.c, 'glow', st);
+      for (var s = 0; s < slots; s++) {
+        var per = 5.5 + 3.5 * h(s, 1.1), c = Math.floor((t + h(s, 2.2) * per) / per), u = (t + h(s, 2.2) * per) / per - c, env = Math.sin(Math.PI * smooth01(0, 1, u)), pk = h(s * 5 + c, 3.3) < .25 ? .95 : .55;
+        var x = h(s * 7 + c, 4.4) * W, y = H * (.08 + .5 * h(s * 11 + c, 5.5)) - u * H * .03, r = H * (.12 + .07 * h(s + c, 6.6)) * .62;
+        lights.add('sigils', x, y, r, r, (h(s + c, 8.8) - .5) * .5, 0, 1, 0, cell('sigils', Math.floor(h(s * 3 + c, 7.7) * 12) % 12), mul(col, 2.2), env * pk * set.k);
+      }
+    });
+
+    /* ── Clouds. Which plates show follows the cover, so one kind gives way to the next as it grows. ── */
+    var cov = wx.cloud, blood = st.bleed ? clamp(st.bleed.k, 0, 1) * smooth01(-3, 8, st.bleed.M.m.alt / D2R) : 0;
+    var openSky = Math.max(lk.sun['void'], share(st, 'rainbow'), blood), stormK = smooth01(.25, .65, Math.max(wx.storm * .9, wx.dark * .6 + Math.min(wx.rain, 1) * .45 * wx.dark, m('storm'))) * smooth01(.5, .85, cov);
+    if (openSky > 0) cov = Math.min(cov, cov + (.3 - cov) * openSky);
+    var bc = blood > 0 ? { c: [.32, .012, .02], tint: .85 * blood } : {};
+    /* Thick fog and blown sand hide the cloud above them. */
+    var hid = Math.min(1, Math.max(.8 * smooth01(.45, 1, wx.fog), lk.air.reduce(function (v, a) { return a.t === 'sand' ? Math.max(v, 1.25 * clamp(a.k, 0, 1) * smooth01(.5, .9, wx.wind)) : v; }, 0), .55 * lk.sun['void']));
+    function cloud(name, k, o) { k *= 1 - hid; plate(out, name, Object.assign({ k: k }, bc, o)); }
+    var tones = smooth01(0, 1, cov);
+    cloud('sky_nlc', m('nlc') * .45 * dark * (1 - wx.cloud * .7) * (1 - wx.fog * .5), { key: [.12, 1], band: [yOf(.92), yOf(.02)], c: [.2, .5, .95], c2: [.5, .8, 1], tint: 1, own: .3, add: .9, haze: 0, sun: 0, mode: 1, soft: [.4, .1], speed: .0002 });
+    cloud('sky_cirrus', Math.max(smooth01(.02, .12, cov) * (1 - smooth01(.5, .7, cov)) * .7, m('cirrus')), { key: [.02, .5], sd: .31, speed: .00015 + .0004 * wind });
+    cloud('sky_altocu', m('altocu'), { key: [.03, .4], sd: .1 });
+    var deck = 1 - m('mammatus');
+    cloud('sky_cumulus', smooth01(.1, .3, cov) * (1 - smooth01(.55, .72, cov)) * (.55 + .45 * tones) * (1 - m('altocu') * .7) * deck, { key: [.25, .56], sd: .57 });
+    cloud('sky_strato', smooth01(.42, .62, cov) * (1 - smooth01(.86, .97, cov)) * (1 - m('altocu')) * deck, { key: [.25, .55], sd: .83 });
+    if (cov > .7) cloud('sky_overcast', smooth01(.74, .92, cov) * (stormK > .98 ? 0 : 1) * deck, { key: [0, 0], sd: .19 });
+    if (stormK > 0) cloud('sky_storm', stormK * deck, { key: [0, 0], sd: .44, speed: .0003 + .0009 * wind });
+    cloud('sky_mammatus', m('mammatus') * smooth01(.2, .5, Math.max(cov, m('mammatus') * .5)), { key: [0, 0], sd: .7, speed: .0002 });
+    var rk = smooth01(.25, .7, wx.rain) * smooth01(.55, .85, cov) * (1 - stormK);
+    if (rk > 0) cloud('sky_rain', rk * .75, { key: [0, 0], mode: 1, sd: .4, speed: .0002 + .0006 * wind });
+
+    /* ── Weather in the air: banks, veils and smoke that hang behind the land (d 0), between its ranges (1) or before
+       it (2). ── */
+    var hazes = [], ray = null, behind = [], between = [], front = [];
+    lk.air.concat(st.airs).filter(function (a) { return a.k > .01; }).sort(function (a, b) { return b.k - a.k; }).slice(0, 5).forEach(function (a) {
+      var list = a.d === 2 ? front : a.d === 1 ? between : behind, c = lit(a.c, a.t === 'void' ? 'shade' : a.e > .4 ? 'glow' : 'air', st), c2 = c, sd = SW.hash01(a.t + ':' + a.c + ':' + (a.d || 0)), v0 = a.v[0], v1 = a.v[1], sp = (a.sx || 0) * .05, e = a.e || 0;
+      if (a.rb) { var hu = t * .02; c = window.SkyLooks.okLin(.74, .12, hu * TAU); c2 = window.SkyLooks.okLin(.74, .12, (hu + .35) * TAU); }
+      if (a.t === 'haze') hazes.push({ c: c, k: a.k * .5, v: a.v, e: e });
+      else if (a.t === 'rays') { if (!ray || a.k > ray.k) ray = { c: c, k: a.k, rift: a.fx === 'rift' }; }
+      else if (a.t === 'veil') plate(list, 'sky_nlc', { k: a.k, key: [.02, .7], band: [yOf(v1), yOf(v0)], c: c, c2: c2, tint: 1, own: .25, add: .55, haze: .1, sun: .3, win: a.cx != null ? [a.cx * W, a.hw * W] : null, soft: [.3, .25], mode: 1, speed: .0011, sd: sd });
+      else if (a.t === 'gust') plate(list, 'sky_cirrus', { k: a.k * .55, key: [.03, .6], band: [yOf(v1), yOf(v0)], c: c, tint: .4, speed: sp * 1.6, soft: [.2, .2], sd: sd });
+      else if (a.t === 'sand') {
+        /* A light wind only lifts a little of it, low down. */
+        var gale = smooth01(.4, .9, wx.wind); v1 = v0 + (v1 - v0) * (.35 + .65 * gale); a = Object.assign({}, a, { k: a.k * (.3 + .7 * gale) * (lk.funnel ? .25 : 1) });
+        if (a.fx === 'dust-wall') {
+          /* One deep front beyond the near range: a blurred shoulder far back, dust hanging before it, then the front itself,
+             solid under its crest so nothing shines through its hollows. */
+          var wall = { k: Math.min(1, a.k * 1.2), key: [.27, .46], c: mul(c, .7), c2: mul(c, 1.5), tint: .92, haze: .1, sun: .12, speed: .0009, soft: [.02, .02], sd: sd };
+          var shoulder = plate(between, 'sky_dust', Object.assign({}, wall, { k: wall.k * .75, key: [.05, .62], band: [yOf(v1 + .2), hor], c2: mul(c, 1.1), haze: .3, speed: .0005, sd: sd + .43, wide: .75, blur: 3.6 }));
+          plate(between, 'sky_sand', { k: a.k * .6, key: [.0, .9], band: [yOf(v1), hor + H * .1], c: c, tint: .9, haze: .3, sun: .1, speed: sp * .4, soft: [.6, .02], mode: 1, sd: sd + .2, wide: .8, blur: 2.5 });
+          var face = plate(between, 'sky_dust', Object.assign({}, wall, { key: [.12, .5], band: [yOf(v1 - .06), hor + H * .2], wide: .9, blur: 1.5 }));
+          [shoulder, face].forEach(function (o) { if (o) o.solo = 1; });
+          plate(front, 'sky_sand', { k: a.k * .5, key: [.05, .8], band: [hor - H * .1, H * 1.05], c: mul(c, 1.1), tint: .85, haze: .2, speed: sp * .8, soft: [.5, .02], mode: 1, sd: sd });
+        } else {
+          plate(behind, 'sky_sand', { k: a.k * .8, key: [.02, .6], band: [yOf(v1), H], c: c, tint: .85, haze: .3, speed: sp * .35, soft: [.45, .02], mode: 1, sd: sd + .3, wide: .7 });
+          plate(between, 'sky_sand', { k: a.k * .85, key: [.02, .6], band: [yOf(v1 * .55), H], c: c, tint: .85, haze: .3, speed: sp * .65, soft: [.4, .02], mode: 1, sd: sd + .6, wide: .85 });
+          plate(list, 'sky_sand', { k: a.k * .75, key: [.12, .8], band: [yOf(v1 * .35), H * 1.06], c: mul(c, 1.08), tint: .85, haze: .2, speed: sp * 1.1, soft: [.45, .02], mode: 1, sd: sd, wide: 1.3 });
+        }
+      } else if (a.t === 'void') { U.bake.uVoid = [c[0] * .7, c[1] * .7, c[2] * .7, clamp(a.k * 1.15, 0, .9)]; plate(list, 'sky_ink', { k: a.k * .9, key: [.03, .5], c: mul(c, .5), tint: .85, haze: .2, sun: .15, mode: 1, speed: .0007, sd: sd }); }
+      else if (a.t === 'plume' && a.fx === 'firestorm') return;
+      else if (a.t === 'plume') plate(list, 'sky_storm', { k: a.k * .8, key: [.75, .12], c: c, tint: .75, haze: .3, sun: .7, band: [0, hor], soft: [.001, .15], speed: sp * .8, sd: sd });
+      else if (a.t === 'pouch') return;
+      else if (a.fx === 'firestorm') {
+        /* Smoke rolls up off the fire, lit from under and black at its crest. */
+        plate(behind, 'sky_dust', { k: Math.min(1, a.k * 2) * .92, key: [.27, .46], band: [yOf(.78), hor + H * .08], c: [c[0] * .5, c[0] * .17, c[0] * .04], c2: [.012, .008, .007], tint: .96, haze: 0, sun: .05, soft: [.02, .02], mode: 1, speed: .0009, sd: sd, wide: .8 });
+      }
+      else if (e >= .4) plate(list, 'sky_aether', { k: a.k * 1.1, key: [.04, .6], band: [yOf(v1), Math.min(H, yOf(v0))], c: c, c2: c2, tint: 1, own: .8 * e, add: .7, haze: 0, sun: .2, soft: [.35, .2], mode: 1, speed: sp, sd: sd });
+      else plate(list, 'sky_fog', { k: a.k, key: [.03, .6], band: [yOf(v1 + .06), a.d ? H * 1.03 : yOf(v0)], c: c, tint: .7, haze: .3, sun: .5, soft: [.45, .02], mode: 1, speed: .0002 + sp, sd: sd });
+    });
+    /* A bank between the ranges also spills, thinner, before the near one, so its foot is never a line; a dust front has its own. */
+    between.slice().forEach(function (o) { if (o.solo) return; var u = Object.assign({}, o.u); u.uPm = u.uPm.slice(); u.uPm[2] *= .4; u.uPl = u.uPl.slice(); u.uPl[1] = mod(u.uPl[1] + .43, 1); front.push(Object.assign({}, o, { u: u })); });
+    behind.forEach(function (o) { out.push(o); });
+    if (hole) out.push(hole);
+    lights.into(out); rings.forEach(function (o) { out.push(o); });
+
+    /* Smoke standing up from a fire on the land, leaning with the wind and lit from under. */
+    function column(S, x, y, height, k, r0, c, sd) {
+      for (var j = 9; j >= 0; j--) {
+        var life = mod(j / 10 + t * .02 + sd, 1), px = x + Math.pow(life, 1.3) * height * .8 * (.3 + wx.wind) + Math.sin(life * 6 + j + sd * 9) * r0 * .3, r = r0 * (.45 + 1.5 * life);
+        S.add('fx_smoke', px, y - life * height, r, r, j * 1.7 + t * .03, 7, 0, 0, cell('fx_smoke', (j + Math.floor(sd * 7)) % 4, j % 2), c, k * smooth01(0, .1, life) * (1 - smooth01(.55, 1, life)));
+      }
+    }
+    FLAME.forEach(function (F) {
+      if (F.fx === 'firestorm') for (var i = 0; i < 4; i++) column(far, W * (.1 + .27 * i + .06 * h(i, 51)), hor, H * (.7 + .2 * h(i, 52)), F.k * .85, H * .13, [.2, .17, .16], h(i, 53));
+      else if (F.fx === 'horizon-fire') for (i = 0; i < 2; i++) column(far, W * .34 + H * (i ? .55 : -.35), hor, H * .6, F.k * .6, H * .09, [.22, .19, .18], h(i, 54));
+    });
+    if (share(st, 'smoke') > 0) for (var sk = 0; sk < 3; sk++) column(far, W * (.14 + .34 * sk + .06 * h(sk, 55)), hor, H * .75, share(st, 'smoke') * .7, H * .11, [.3, .26, .23], h(sk, 56));
+
+    /* ── The land, range by range, with what lies or falls between them. ── */
+    var snow = clamp(Math.max(smooth01(.05, .8, wx.snow) * .9, m('lie')), 0, 1), wet = clamp(wx.rain, 0, 1), shimmer = Math.max(m('shimmer'), CUR.land === 'desert' ? smooth01(8, 30, sunAlt) * (1 - wx.cloud) * .7 : 0) * (st.rm ? 0 : 1);
+    var fogK = clamp(wx.fog, 0, 1), last = LAND[2] ? 2 : LAND[1] ? 1 : 0, sheet = sheets();
+    /* A funnel stands on the land between the ranges. */
+    var fu = lk.funnel; st.funnelAt = null;
+    if (fu && fu.k > .01) {
+      /* A dust devil walks the open ground before the trees, clear of the sun that would wash it out. */
+      var devil = fu.w < .4, fx = W * (.62 + .06 * Math.sin(t / 23)), sx = st.sp.x;
+      if (devil) fx = sx > W / 2 ? Math.min(fx, sx - H * .75) : Math.max(fx, sx + H * .75);
+      fx += W * (st.funnelOff || 0);
+      var fy = H * (devil ? .95 : .88), ft = H * (devil ? .1 : -.02), fh = (fy - ft) / 2, spout = share(st, 'waterspout') > .5;
+      var lc = lit(fu.c, 'shade', st), ll = [0, 1, 2].map(function (j) { return (lc[j] / Math.max(lum(lc), 1e-3) * .55 + .45) * (lum(U.uSkyAmb) * .75 + lum(U.uMoonL) + .003) * (devil ? 2.3 : 1); });
+      (devil ? near : mid).add('fx_funnel', fx, ft + fh, fh * .4667 * (devil ? 1.25 : 1.5), fh, 0, 8, 0, 0, cell('fx_funnel', devil ? 3 : spout ? 2 : fu.w > .8 ? 1 : 0), ll, clamp(fu.k, 0, 1));
+      if (!devil) for (var fj = 0; fj < 7; fj++) { var fa = t * (1.1 + .2 * fj) + fj * 2.1, fr = H * (.05 + .035 * h(fj, 61)) * (.5 + fu.w * .7); mid.add('fx_smoke', fx + Math.cos(fa) * fr * 1.3, fy - fr * .4 - H * .02 * h(fj, 62), fr, fr * .7, fa * .4, 7, 0, 0, cell('fx_smoke', fj % 4), mul(lc, 1 / Math.max(lum(lc), 1e-3) * .4), .6 * clamp(fu.k, 0, 1)); }
+      st.funnelAt = { x: fx, gy: fy };
+    }
+
+    far.into(out);
+    if (sheet) out.push(sheet(0));
+    /* Haze thickens with distance: most of it lies beyond the near range. */
+    hazes.sort(function (a, b) { return b.k - a.k; }); hazes.length = Math.min(hazes.length, 2);
+    function haze(k) {
+      if (!hazes.length) return;
+      var uh = [], uv = [];
+      for (var n = 0; n < 2; n++) { var z = hazes[n]; if (z) { uh.push(z.c[0], z.c[1], z.c[2], clamp(z.k * k, 0, .95)); uv.push(z.v[0], z.v[1], z.e * .6, 0); } else { uh.push(0, 0, 0, 0); uv.push(0, 1, 0, 0); } }
+      out.push({ p: 'air', q: [0, 0, W, H], u: { uFog: [0, 0, 0, 0], uHz: uh, uHv: uv, uRay: [0, 0, 0, 0], uRayP: [0, 0, 1, 1] } });
+    }
+    LAND.forEach(function (l, i) {
+      if (!l) return;
+      if (i === last) { mid.into(out); between.forEach(function (o) { out.push(o); }); haze(1); }
+      var q = layOf(l, i, W, rh, seed);
+      out.push({ p: 'land', t: 'land_' + CUR.land, must: 1, q: [0, l.y[0] * H, W, H], u: { uLx: [q.k, q.off, l.v[0], l.v[1]], uLy: [l.y[0] * H, l.y[1] * H, l.km, l.gain],
+        uLk: [snow * (i === 2 && l.km < .2 ? .7 : 1), l.water ? 1 : 0, shimmer, i === last ? .55 : .15], uLw: [(l.water || .82) * H, clamp(fogK * .75 * (i === last ? .35 : .8), 0, .9), wet, CUR.land === 'city' && i === 1 ? night * 2.2 : 0], uFar: U.fireLand || 1, uStain: blood > 0 ? [1.6, .12, .1, .8 * blood] : [0, 0, 0, 0] } });
+      if (i === 0) {
+        /* Flames run along the land's edge, the ground before them dark against their light. Witchfire is thinner and keeps
+           its colour to the core. */
+        FLAME.forEach(function (F, n) {
+          var line = F.fx === 'horizon-fire', cold = F.fx === 'witchfire', top = line ? .2 : F.fx === 'firestorm' ? .5 : .32;
+          if (F.fx === 'firestorm') {
+            /* Two lines of it, the far one small and dense, both on the ground they burn. */
+            var core = F.c2.map(function (v) { return v * v / Math.max(F.c2[0], F.c2[1], F.c2[2], .05); }), deep = PAL.mixLin(F.c, core, .35);
+            plate(out, 'sky_flames', { k: F.k, key: [.03, .75], band: [hor - H * .13, hor + H * .05], c: deep, c2: mul(deep, .8), tint: 1, own: 1.6, add: .9, haze: 0, sun: 0, soft: [.2, .1], mode: 1, speed: .0009, sd: .37, wide: .38 });
+            plate(out, 'sky_flames', { k: F.k * 1.1, key: [.03, .8], band: [hor - H * .17, hor + H * .16], c: PAL.mixLin(deep, core, .6), c2: deep, tint: 1, own: 1.7, add: .9, haze: 0, sun: 0, soft: [.2, .1], mode: 1, speed: .0014, sd: .1, wide: .62 });
+          } else plate(out, 'sky_flames', { k: F.k * (line ? 1 : 1.1), key: cold ? [.04, .95] : [.05, .5], band: [yOf(top), H * (line ? .93 : .97)], c: mul(F.c, cold ? .7 : 1.1), c2: cold ? [0, 1, 2].map(function (j) { return F.c[j] * .75 + F.c2[j] * .1; }) : mul(F.c2, .9), tint: 1, own: cold ? 1 : 2.2, add: .85, haze: 0, sun: 0, win: line ? [W * .34, H * 1.7] : null, soft: [.3, .12], mode: 1, speed: .0012, sd: n * .3 });
+        });
+        if (fogK > .12) plate(out, 'sky_fog', { k: smooth01(.1, .7, fogK) * .8, key: [.02, .6], band: [H * .62, H], c: fogC(), tint: .75, haze: .5, sun: .4, soft: [.5, .02], mode: 1, speed: .0002 * lk.drift + .0002 * wx.wind, sd: .2 });
+      }
+    });
+    if (fogK > .3) plate(front, 'sky_fog', { k: smooth01(.3, 1, fogK) * .7, key: [.05, .7], band: [H * .7, H * 1.05], c: fogC(), tint: .75, haze: .4, sun: .4, soft: [.6, .02], mode: 1, speed: .0004 * lk.drift + .0003 * wx.wind, sd: .66 });
+    front.forEach(function (o) { out.push(o); });
+    function fogC() {
+      var c = st.P.fog, y = lum(U.uSkyAmb) * 1.25 + lum(U.uSunL) * .12 + lum(U.uMoonL) * 1.2, g = mul(c, 1 / Math.max(lum(c), 1e-3)); c = PAL.mixLin([y, y, y], mul(g, y), .6);
+      /* Falling snow whitens the air. */
+      c = PAL.mixLin(c, [y * 1.35, y * 1.37, y * 1.4], .7 * clamp(wx.snow, 0, 1));
+      return lk.fogTint ? PAL.mixLin(c, mul(PAL.hexLin(lk.fogTint[0]), y * 1.6), lk.fogTint[1]) : c;
+    }
+    /* Rain, snow and hail in two depths, the far one behind the near range. */
+    function sheets() {
+      if (wx.rain < .02 && wx.snow < .02 && wx.hail < .02) return null;
+      var c = lk.rainTint ? PAL.hexLin(lk.rainTint[0]) : [1, 1, 1], y = lum(c), a = lk.rainTint ? lk.rainTint[1] : 0, lift = lum(U.uSkyAmb) * 1.6 + lum(U.uMoonL) + .012;
+      /* A pale colour falls as lit drops; a dark one (ink) stays dark. */
+      c = c.map(function (v) { return v * (y > .05 ? lift / Math.max(y, .12) * 1.6 : lift); });
+      return function (n) { return { p: 'sheet', q: [0, 0, W, H], u: { uSh: [wx.rain, wx.snow, wx.hail, .06 + wx.wind * .22 + lk.slant * .5], uShT: [c[0], c[1], c[2], a * .85], uShK: [n, lk.heavy, 1 - night, 0] } }; };
+    }
+
+    /* ── Before the land: what flies and falls close by. ── */
+    if (st.bleed) bleed(near, st, t);
+    particles(near, st, U, sc);
+    near.into(out);
+    if (sheet) out.push(sheet(1));
+
+    /* ── The air over all of it. ── */
+    haze(.22);
+    var fa2 = Math.pow(fogK, 1.4) * .62;
+    var rk2 = ray ? ray.k * (ray.rift ? 1 : (1 - .7 * smooth01(.7, .95, cov)) * smooth01(-4, 4, sunAlt)) : .22 * smooth01(.3, .5, cov) * (1 - smooth01(.6, .8, cov)) * smooth01(-1, 5, sunAlt) * (1 - smooth01(25, 45, sunAlt)) * (1 - wx.dark);
+    if (fa2 > .01 || rk2 > .01) {
+      var fc = fogC(), rc = ray ? ray.c : mul(U.uSunL, .5 / Math.max(lum(U.uSunL), .05));
+      out.push({ p: 'air', q: [0, 0, W, H], u: { uFog: [fc[0], fc[1], fc[2], fa2], uHz: [0, 0, 0, 0, 0, 0, 0, 0], uHv: [0, 1, 0, 0, 0, 1, 0, 0], uRay: [rc[0], rc[1], rc[2], clamp(rk2, 0, 1.2) * (ray ? .75 : .5)], uRayP: ray && ray.rift && rift ? [rift.x, rift.y, H * .8, 1] : [st.sp.x, st.sp.y, H * (ray ? 1.25 : .9), 1] } });
+    }
+    return { U: U, ops: out };
+  }
+
+  /* An aurora's colours: the owner's hue, at the lightness and chroma curtains of light have. */
+  function auroraLin(hex, top) { var K = window.SkyLooks, o = K.okOf(hex); return K.okLin(top ? .56 : .8, top ? .16 : .19, o.h); }
+
+  /* ── Every particle of the weather, close to the viewer (SkyFX.particle says where each is). ── */
+  function particles(S, st, U, sc) {
+    var W = st.W, H = st.H, t = st.t, sl = st.sl, wind = st.wx.wind, sets = st.look ? st.look.parts : [];
+    var area = clamp(W * H / (1000 * 150), .5, 1.35), left = FX.CAP, fogA = 1 - .45 * sl.fog, dim = .25 + .75 * Math.max(st.dark, clamp(st.wx.dark / .6, 0, 1) * .2), NO = [0, 0, 1, 1];
+    /* The light on a leaf or a feather in the air: the sky all round, the sun, the moon. */
+    var body = [0, 1, 2].map(function (j) { return U.uSkyAmb[j] * 1.5 + U.uSunL[j] * .8 + U.uMoonL[j] * 2.4 + .004 * U.uSunDir[3]; });
+    sets.forEach(function (p, si) {
+      var cnt = Math.min(left, Math.round(p.n * area)); left -= cnt;
+      if (cnt <= 0 || p.a <= .01) return;
+      var e = p.e || 0, role = e >= .5 ? 'glow' : 'body', A = lit(p.c, role, st), B = lit(p.c2 || p.c, role, st), seed = FX.seedOf(p, si), q = p;
+      if (p.mode === 'vortex' && st.funnelAt) q = Object.assign({}, p, { cx: st.funnelAt.x, gy: st.funnelAt.gy });
+      /* Leaves and petals keep the photograph's own colours unless the owner chose one. */
+      var own = window.SkyLooks.EFFECTS[p.fx], was = own && own.parts && own.parts[p.pi], paint = [1, 1, 1];
+      if (was && was.c !== p.c) { var pc = PAL.hexLin(p.c), pl = Math.max(lum(pc), .02); paint = pc.map(function (v) { return .25 + .75 * clamp(v / pl, 0, 2.6); }); }
+      var bits = p.fx === 'swarm' ? BITS.locust : BITS[p.p];
+      for (var i = 0; i < cnt; i++) {
+        var o = FX.particle(q, i, t, W, H, sc, wind, seed);
+        o.a *= p.a * fogA * (.55 + .45 * o.z) * (p.night ? dim : 1);
+        if (o.a <= .01) continue;
+        var r = Math.max(H < 180 ? p.rmin || 0 : 0, (p.s[0] + (p.s[1] - p.s[0]) * h(i, seed + 8.8)) * sc * (.55 + .45 * o.z)) * (1 + .3 * sl.fog);
+        if (p.low) o.y = Math.min(o.y, H - 2 * r);
+        var a = A, b = B;
+        if (p.rb) { a = window.SkyLooks.tame(window.SkyLooks.linHex(window.SkyLooks.okLin(.8, .14, ((h(i, 6.6) + t * .05) % 1) * TAU)), 'glow', sl.night); b = a.map(function (v) { return Math.min(1, v * 1.25 + .05); }); }
+        if (bits) {
+          var g = bits[0] + Math.floor(h(i, 9.1) * bits[1]), fw = p.p === 'wing' ? Math.max(.12, Math.abs(o.flip)) : p.spin ? Math.max(.2, Math.abs(o.flip)) : 1, big = r * (p.fx === 'swarm' ? 1.9 : 2.3);
+          var lc = body.map(function (v, j) { return v * paint[j] + e * a[j] * (p.p === 'lantern' ? 2.6 : .5); });
+          if (p.p === 'lantern') { SHEETGLOW(S, o, r, a); }
+          S.add('fx_bits', o.x, o.y, big * fw, big, p.fx === 'swarm' ? (o.rot % 1) * .8 - .4 : o.rot || 0, 0, 0, 0, bitCell(g), lc, Math.min(1, o.a * 1.1));
+          continue;
+        }
+        if (p.p === 'ember') {
+          var vx = p.v[0] + (p.mode === 'fall' || p.mode === 'blow' ? wind * 22 : 0), vy = p.v[1], vl = Math.hypot(vx, vy) || 1, l = r * (1.3 + Math.min(2.4, vl * .02));
+          S.add('', o.x - vx / vl * l * .5, o.y - vy / vl * l * .5, l, r * .7, Math.atan2(vy, vx), 2, 1, 0, NO, a.map(function (v, j) { return v * 1.5 + b[j] * .25; }), o.a);
+          S.add('', o.x, o.y, r * 3.6, r * 3.6, 0, 1, 1, 0, NO, a, o.a * .28);
+        } else if (p.p === 'spark' || p.p === 'glint') S.add('', o.x, o.y, r * (p.p === 'spark' ? 4.2 : 2.6), r * (p.p === 'spark' ? 4.2 : 2.6), p.p === 'spark' ? o.dir || 0 : h(i, 5.5) * .6, 3, 1, 0, NO, b, o.a * (p.p === 'spark' ? 1.5 : 1.2));
+        else if (p.p === 'bubble') S.add('', o.x, o.y, r * 1.5, r * 1.5, 0, 4, .85, h(i, 7.7), NO, body.map(function (v, j) { return v * 1.3 + a[j] * .25; }), o.a);
+        else if (p.p === 'strand') S.add('', o.x, o.y, r * 1.5, r * .42, (h(i, 4.4) - .5) * .5 + Math.sin(t * .2 + i) * .05, 5, 1, h(i, 3.3), NO, body.map(function (v, j) { return v * 1.6 + a[j] * .4; }), o.a);
+        else if (p.p === 'grain') {
+          var gx = p.v[0] + wind * 22, gy = p.v[1], gl = Math.hypot(gx, gy) || 1, len = r * (1 + Math.min(2.6, gl * .02)), pc2 = PAL.hexLin(h(i, 3.3) < .5 ? p.c : p.c2);
+          S.add('', o.x, o.y, len, r * .36, Math.atan2(gy, gx), 6, e * .5, 0, NO, body.map(function (v, j) { return v * pc2[j] * 1.5 + e * a[j]; }), o.a * .7);
+        } else if (p.p === 'pixel') S.add('', Math.round(o.x), Math.round(o.y), r * .9, r * .9, 0, 6, .5, 0, NO, h(i, 2.2) < .6 ? a : [.01, .01, .012], o.a);
+        else if (p.p === 'wraith') S.add('fx_ghosts', o.x, o.y + Math.sin(t * .4 + i * 2.1) * H * .03, r * 2.6 * .89, r * 2.6, Math.sin(t * .3 + i) * .14, 0, .6, 0, [(i % 8 + .004) / 8, 0, (i % 8 + .996) / 8, 1], a.map(function (v, j) { return v * 1.5 + body[j] * .25; }), Math.min(1, o.a * 1.4));
+        else if (p.p === 'wisp') {
+          S.add('', o.x, o.y, r * 5, r * 5, 0, 1, 1, 0, NO, a, o.a * .5); S.add('', o.x + Math.sin(t * 2 + i) * r * .15, o.y - r * .4, r * 1.3, r * 2.1, Math.sin(t * 1.3 + i) * .25, 1, 1, 0, NO, b, o.a * 1.5);
+        } else if (p.p === 'elmo') {
+          S.add('', o.x, o.y - r * .6, r * 2.4, r * 3, 0, 1, 1, 0, NO, a, o.a * .7);
+          for (var k = 0; k < 2; k++) S.add('fx_bolts', o.x + (h(i * 3 + k, o.rot) - .5) * r * 1.4, o.y - r * 1.5, r * .9, r * 1.7, (h(i * 5 + k, o.rot) - .5) * 1.1, 0, 1, 0, boltCell(i + k + o.rot), mul(b, 1.8), o.a);
+        } else if (p.p === 'ball') {
+          var core = Math.max(1, .7 / dim), fq = Math.floor(t * 9 + i * 3);
+          S.add('', o.x, o.y, r * 5.5, r * 5.5, 0, 1, 1, 0, NO, a, o.a * .7); S.add('', o.x, o.y, r * 1.7, r * 1.7, 0, 1, 1, 0, NO, [1.6, 1.7, 2], Math.min(1.5, o.a * core * 1.5));
+          for (k = 0; k < 4; k++) { var an = h(i * 7 + k, fq) * TAU; if (h(i * 9 + k, fq + .5) < .6) S.add('fx_bolts', o.x + Math.cos(an) * r * 2, o.y + Math.sin(an) * r * 2, r * .8, r * 1.8, an - Math.PI / 2, 0, 1, 0, boltCell(fq + k), mul(a, 2.4), o.a); }
+          S.add('', o.x, Math.min(H, o.y + r * 3), r * 9, r * 2.6, 0, 1, 1, 0, NO, a, o.a * .35);
+        } else S.add('', o.x, o.y, r * (p.p === 'spore' ? 2.4 : 3.1), r * (p.p === 'spore' ? 2.4 : 3.1), 0, 1, e >= .5 ? 1 : .35, 0, NO, a.map(function (v, j) { return v * 1.1 + b[j] * .5; }), o.a * (p.p === 'spore' ? .85 : 1.15));
+      }
+    });
+    function bitCell(i) { var x = i % 8, y = Math.floor(i / 8); return [(x + .02) / 8, (y + .02) / 4, (x + .98) / 8, (y + .98) / 4]; }
+    function boltCell(i) { i = mod(Math.floor(i), 8); return [(i + .01) / 8, 0, (i + .99) / 8, 1]; }
+    /* A lantern carries its own light into the air round it. */
+    function SHEETGLOW(S, o, r, a) { S.add('', o.x, o.y, r * 5.5, r * 5.5, 0, 1, 1, 0, NO, a, o.a * .4); }
+  }
+
+  /* ── Lightning is a plan made from a seed, so any moment of it can be drawn again exactly. A strike flickers twice at
+     most and strikes are seconds apart, so a storm never flashes more than three times a second. ── */
+  var STRIKES = [];
+  function strike(k) {
+    while (STRIKES.length <= k) {
+      var j = STRIKES.length, prev = STRIKES[j - 1];
+      STRIKES.push({ t0: prev ? prev.t0 + 1.2 + hashN(j * 3.1 + .4) * 3 : 1.2, x: .12 + hashN(j * 5.7 + 1) * .76, bolt: hashN(j * 2.3 + 9) < .82, shape: hashN(j * 7.9 + 3), pulses: [[0, 1], [.2 + hashN(j) * .1, .55 + hashN(j + .5) * .25]] });
+    }
+    return STRIKES[k];
+  }
+  function flashAt(t) {
+    var out = { k: 0, s: 0, x: .5, strike: null };
+    for (var k = 0; ; k++) {
+      var b = strike(k); if (b.t0 > t) break;
+      var u = t - b.t0; if (u > 1.4) continue;
+      var s = 0;
+      b.pulses.forEach(function (pl) { var d = u - pl[0]; if (d >= 0) s += pl[1] * Math.exp(-d / .075); });
+      if (s > out.s) { out.s = s; out.x = b.x; out.strike = b; out.u = u; }
+    }
+    return out;
+  }
+
+  /* ── Under a blood moon the sky itself bleeds: here and there it thickens, gathers into a hanging drop, and lets go.
+     Most are one small drop; now and then a stream pours. Blood falls heavily but not fast, and splashes on the land.
+     Like the lightning, it is a plan made from a seed. ── */
+  var CLOTS = [];
+  function clotPlan(upTo) {
+    while (!CLOTS.length || CLOTS[CLOTS.length - 1].t0 <= upTo + 6) {
+      var j = CLOTS.length, prev = CLOTS[j - 1], q = function (s) { return hashN(j * 7.13 + s); }, roll = q(1.1), kind = roll < .08 ? 2 : roll < .3 ? 1 : 0;
+      CLOTS.push({ t0: prev ? prev.t0 + .3 + q(2.2) : .2, kind: kind, x: .05 + .9 * q(3.3), y: .03 + .3 * q(4.4) * q(4.9), gather: [1.2 + q(5.5), 2 + q(5.5), 3 + 1.5 * q(5.5)][kind], pour: [0, .6 + .6 * q(6.6), 1.5 + 1.3 * q(6.6)][kind],
+        size: [.6 + 1.1 * q(7.7), 1.7 + .6 * q(7.7), 3.2 + 1.2 * q(7.7)][kind] });
+    }
+    return CLOTS;
+  }
+  /* A thick fall: it gathers speed for about half a second, then holds a heavy, unhurried pace. */
+  function fallBy(tf, H) { return tf <= 0 ? 0 : H * .6 * (tf - .45 * (1 - Math.exp(-tf / .45))); }
+  function bleed(S, st, now) {
+    var W = st.W, H = st.H, k = clamp(st.bleed.k, 0, 1), t = st.rm ? 12.4 : now, sc = clamp(H / 150, .6, 1.5) * 1.35, ground = H * .88, P = clotPlan(t), red = [.2, .006, .012], NO = [0, 0, 1, 1];
+    for (var e = 0; e < P.length; e++) {
+      var C = P[e], age = t - C.t0; if (age < 0) break;
+      if (age > C.gather + C.pour + ground / (H * .6) + 2) continue;
+      var x = W * C.x, y0 = H * C.y, r = C.size * sc, u = Math.min(1, age / C.gather), rel = age - C.gather, fade = rel > 0 ? Math.max(0, 1 - (rel - C.pour) / .8) : 1, stain = u * u * (3 - 2 * u) * fade;
+      if (stain > 0) S.add('', x, y0, r * (7 + 3 * u), r * (5 + 2 * u), 0, 1, 0, 0, NO, [.05, .002, .004], stain * k * .85);
+      var lip = y0 + r * 2.5 * u;
+      if (rel < 0) { if (u > .25) S.add('', x, lip, r * (.4 + .6 * u), r * (.7 + 1.1 * u), 0, 10, 0, 0, NO, red, k * Math.min(1, (u - .25) * 3)); continue; }
+      /* A pour is a string of drops, close at its head and breaking up toward its tail. */
+      var n = C.kind ? Math.round(5 + C.pour * 7) : 1;
+      for (var d = 0; d < n; d++) {
+        var tf = rel - d / n * C.pour, y = lip + fallBy(tf, H); if (tf < 0) continue;
+        var rr = r * (C.kind ? 1.15 - .5 * d / n : 1), dx = C.kind ? Math.sin(d * 2.3 + e) * r * .3 : 0;
+        if (y < ground) S.add('', x + dx, y, rr * .85, rr * (1.5 + Math.min(2.2, tf * 1.6)), 0, 10, 0, 0, NO, red, k);
+        else { var s = (tf - (ground - lip) / (H * .6) - .4) / .6; if (s >= 0 && s < 1) S.add('', x + dx, ground, rr * (1.6 + 4 * s), rr * (.5 + .8 * s), 0, 1, 0, 0, NO, [.1, .004, .008], (1 - s) * k); }
+      }
+    }
+  }
+
+  /* The land the next questions about ridges are for: this sky's. A new land is taken up only once its picture is in, so
+     travelling never shows half of each. */
+  var READY = null, DRAWN = {};
+  function use(st) {
+    var want = landOf(st), seed = ((st.landSeed || 1) % 1000 + 1000) % 1000, was = DRAWN[seed];
+    if (READY && was && was !== want && !READY('land_' + want)) want = was;
+    DRAWN[seed] = want;
+    CUR.land = want; CUR.seed = seed; CUR.rest = st.restH || 0;
+    return want;
   }
 
   window.SkyReal = {
-    adapt: adapt, uniforms: uniforms, bind: bind, reset: function () { reset(null); },
+    layers: layers, use: use, landOf: landOf, ridgeAt: ridgeAt, crowns: crowns, kindOf: kindOf, urlOf: urlOf, SHEET: SHEET,
     /* The basic 2D sky keeps its own projection; the painted one, when it runs, uses the realistic one. */
-    painted: setProj,
-    active: function () { return ON; },
-    onChange: function (fn) { T.listeners.push(fn); },
-    ridgeAt: function (i, x, W, H, g) { return LANDR.ridgeAt(i, x, W, H, g); },
-    crowns: function (W, H) { return LANDR.crowns(W, H); },
-    landOf: landOf,
-    _atm: ATM, _land: LANDR
+    painted: setProj, active: function () { return ON; },
+    /* The painter's word on whether a picture is ready to draw. */
+    onReady: function (fn) { READY = fn; },
+    _atm: ATM, _lands: LANDS, _flashAt: flashAt, V: V
   };
 })();

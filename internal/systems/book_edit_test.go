@@ -3,7 +3,9 @@ package systems
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -53,19 +55,26 @@ func (f *fakeBookRepo) find(c, s, ch string, index *int, id int64) int {
 	return -1
 }
 
-func (f *fakeBookRepo) SaveCopy(_ context.Context, p StoredBookPage) error {
+func (f *fakeBookRepo) SaveCopy(_ context.Context, p StoredBookPage, prev *StoredBookPage) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.writes++
 	if i := f.find(p.CampaignID, p.SystemID, p.ChapterID, p.PackageIndex, 0); i >= 0 {
+		if prev == nil || f.pages[i].PageJSON != prev.PageJSON {
+			return false, nil
+		}
+		f.writes++
 		p.ID = f.pages[i].ID
 		f.pages[i] = p
-		return nil
+		return true, nil
 	}
+	if prev != nil {
+		return false, nil
+	}
+	f.writes++
 	f.nextID++
 	p.ID = f.nextID
 	f.pages = append(f.pages, p)
-	return nil
+	return true, nil
 }
 
 func (f *fakeBookRepo) AddOwn(_ context.Context, p StoredBookPage) (int64, error) {
@@ -79,12 +88,38 @@ func (f *fakeBookRepo) AddOwn(_ context.Context, p StoredBookPage) (int64, error
 	return p.ID, nil
 }
 
-func (f *fakeBookRepo) UpdateOwn(_ context.Context, c, s, ch string, id int64, pageJSON, userID string) error {
+func (f *fakeBookRepo) UpdateOwn(_ context.Context, prev StoredBookPage, pageJSON, userID string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	i := f.find(prev.CampaignID, prev.SystemID, prev.ChapterID, nil, prev.ID)
+	if i < 0 || f.pages[i].PageJSON != prev.PageJSON {
+		return false, nil
+	}
 	f.writes++
-	if i := f.find(c, s, ch, nil, id); i >= 0 {
-		f.pages[i].PageJSON, f.pages[i].UpdatedBy = pageJSON, userID
+	f.pages[i].PageJSON, f.pages[i].UpdatedBy = pageJSON, userID
+	return true, nil
+}
+
+func (f *fakeBookRepo) OrderOwn(_ context.Context, c, s, ch string, ids []int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for n, id := range ids {
+		if i := f.find(c, s, ch, nil, id); i >= 0 {
+			f.pages[i].SortOrder = n + 1
+		}
+	}
+	return nil
+}
+
+func (f *fakeBookRepo) OrderChapters(_ context.Context, c, s string, ids []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for n, id := range ids {
+		for i := range f.chapters {
+			if f.chapters[i].CampaignID == c && f.chapters[i].SystemID == s && f.chapters[i].ChapterID == id {
+				f.chapters[i].SortOrder = n + 1
+			}
+		}
 	}
 	return nil
 }
@@ -523,7 +558,7 @@ func TestBookEditService_RequestPageValidation(t *testing.T) {
 			repo := &fakeBookRepo{}
 			svc := newTestService(repo)
 			ctx := context.Background()
-			_, errPut := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", []byte(tt.page))
+			_, errPut := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", "", []byte(tt.page))
 			_, errAdd := svc.AddPage(ctx, testCampaign, "u1", pkg, "basics", []byte(tt.page))
 			for _, err := range []error{errPut, errAdd} {
 				if err == nil {
@@ -554,7 +589,7 @@ func TestBookEditService_PageLifecycle(t *testing.T) {
 	h0 := authoredHash(t, pkg, "basics", 0)
 
 	// First edit of a package page: a copy tied to the package page it came from.
-	e, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", []byte(`{"title":"Mine","blocks":[{"text":"x"}]}`))
+	e, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", "", []byte(`{"title":"Mine","blocks":[{"text":"x"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +602,7 @@ func TestBookEditService_PageLifecycle(t *testing.T) {
 
 	// The package moves on; saving again must not quietly settle the conflict.
 	repo.pages[0].BaseHash = "older-package-page"
-	e, err = svc.SavePage(ctx, testCampaign, "u2", pkg, "basics", "p0", []byte(`{"title":"Mine v2","blocks":[{"text":"y"}]}`))
+	e, err = svc.SavePage(ctx, testCampaign, "u2", pkg, "basics", "p0", "", []byte(`{"title":"Mine v2","blocks":[{"text":"y"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -595,7 +630,7 @@ func TestBookEditService_PageLifecycle(t *testing.T) {
 	if err != nil || e.State != "mine" || !strings.HasPrefix(e.Key, "o") {
 		t.Fatalf("add: %+v, %v", e, err)
 	}
-	if e, err = svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", e.Key, []byte(`{"title":"Extra 2","blocks":[{"text":"z"}]}`)); err != nil || e.Page.Title != "Extra 2" {
+	if e, err = svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", e.Key, "", []byte(`{"title":"Extra 2","blocks":[{"text":"z"}]}`)); err != nil || e.Page.Title != "Extra 2" {
 		t.Errorf("edit own: %+v, %v", e, err)
 	}
 	key := e.Key
@@ -605,7 +640,7 @@ func TestBookEditService_PageLifecycle(t *testing.T) {
 
 	// Addresses that do not exist.
 	for _, k := range []string{"p9", "o12345", "x1", "p-1", "p", "o1x"} {
-		if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", k, []byte(`{"blocks":[{"text":"a"}]}`)); err == nil {
+		if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", k, "", []byte(`{"blocks":[{"text":"a"}]}`)); err == nil {
 			t.Errorf("save to %q succeeded", k)
 		}
 	}
@@ -795,10 +830,10 @@ func TestBookEditService_EditionSizeLimit(t *testing.T) {
 	if _, err := svc.AddPage(ctx, testCampaign, "u1", pkg, "basics", page); apperror.SafeCode(err) != 422 {
 		t.Fatalf("AddPage past the limit: want 422, got %v", err)
 	}
-	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", page); apperror.SafeCode(err) != 422 {
+	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", "", page); apperror.SafeCode(err) != 422 {
 		t.Fatalf("SavePage of a new copy past the limit: want 422, got %v", err)
 	}
-	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "o1", page); err != nil {
+	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "o1", "", page); err != nil {
 		t.Fatalf("shrinking a page at the limit must succeed: %v", err)
 	}
 }
@@ -816,7 +851,7 @@ func TestBookEditService_EmptyTextBlocksAreDrafts(t *testing.T) {
 		t.Fatalf("CreateChapter: %v", err)
 	}
 	key := ch.Pages[0].Key
-	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, ch.ID, key, []byte(`{"title":"First","blocks":[{"text":""}]}`)); err != nil {
+	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, ch.ID, key, "", []byte(`{"title":"First","blocks":[{"text":""}]}`)); err != nil {
 		t.Fatalf("title-only save of a starter page: %v", err)
 	}
 	added, err := svc.AddPage(ctx, testCampaign, "u1", pkg, ch.ID, []byte(`{"title":"New page","blocks":[{"text":""}]}`))
@@ -826,7 +861,7 @@ func TestBookEditService_EmptyTextBlocksAreDrafts(t *testing.T) {
 	if len(added.Page.Blocks) != 1 {
 		t.Errorf("the empty box must be kept for the editor, got %d blocks", len(added.Page.Blocks))
 	}
-	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, ch.ID, added.Key, []byte(`{"blocks":[{"text":"Phones away"},{"text":"  "}]}`)); err != nil {
+	if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, ch.ID, added.Key, "", []byte(`{"blocks":[{"text":"Phones away"},{"text":"  "}]}`)); err != nil {
 		t.Fatalf("a written block beside an empty one: %v", err)
 	}
 	book, err := svc.Edition(ctx, testCampaign, pkg)
@@ -840,5 +875,127 @@ func TestBookEditService_EmptyTextBlocksAreDrafts(t *testing.T) {
 				t.Errorf("readers got an empty or problem block: %+v", b)
 			}
 		}
+	}
+}
+
+func TestBookEditService_SaveRefusesToReplaceNewerText(t *testing.T) {
+	pkg := testPackage(t, nil)
+	ctx := context.Background()
+	page := func(title string) []byte { return []byte(`{"title":"` + title + `","blocks":[{"text":"x"}]}`) }
+	wantClash := func(t *testing.T, err error, title string) string {
+		t.Helper()
+		var clash *BookPageClash
+		if !errors.As(err, &clash) {
+			t.Fatalf("err = %v, want a clash", err)
+		}
+		if clash.Entry.Page.Title != title {
+			t.Errorf("clash shows %q, want %q", clash.Entry.Page.Title, title)
+		}
+		return clash.Entry.Rev
+	}
+
+	t.Run("two first edits of a package page", func(t *testing.T) {
+		repo := &fakeBookRepo{}
+		svc := newTestService(repo)
+		a, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", "p0", "package", page("A"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = svc.SavePage(ctx, testCampaign, "u2", pkg, "basics", "p0", "package", page("B"))
+		rev := wantClash(t, err, "A")
+		if rev != a.Rev {
+			t.Errorf("clash rev %q, want %q", rev, a.Rev)
+		}
+		// Answering the clash saves from the newer text.
+		if e, err := svc.SavePage(ctx, testCampaign, "u2", pkg, "basics", "p0", rev, page("B")); err != nil || e.Page.Title != "B" {
+			t.Errorf("after the answer: %+v, %v", e, err)
+		}
+		// The first editor went back to the package's page meanwhile.
+		if _, err := svc.DeletePage(ctx, testCampaign, pkg, "basics", "p0"); err != nil {
+			t.Fatal(err)
+		}
+		_, err = svc.SavePage(ctx, testCampaign, "u2", pkg, "basics", "p0", rev, page("C"))
+		wantClash(t, err, "The power roll")
+	})
+
+	t.Run("a page of the campaign's own", func(t *testing.T) {
+		svc := newTestService(&fakeBookRepo{})
+		e, err := svc.AddPage(ctx, testCampaign, "u1", pkg, "basics", page("Start"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := e.Rev
+		if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", e.Key, start, page("A")); err != nil {
+			t.Fatal(err)
+		}
+		_, err = svc.SavePage(ctx, testCampaign, "u2", pkg, "basics", e.Key, start, page("B"))
+		wantClash(t, err, "A")
+		// The same save sent twice, its first answer lost, is no clash.
+		if _, err := svc.SavePage(ctx, testCampaign, "u1", pkg, "basics", e.Key, start, page("A")); err != nil {
+			t.Errorf("repeated save: %v", err)
+		}
+		// Without a base_rev the last save wins.
+		if _, err := svc.SavePage(ctx, testCampaign, "u2", pkg, "basics", e.Key, "", page("B")); err != nil {
+			t.Errorf("save with no rev: %v", err)
+		}
+	})
+}
+
+func TestBookEditService_Moves(t *testing.T) {
+	pkg := testPackage(t, nil)
+	repo := &fakeBookRepo{}
+	svc := newTestService(repo)
+	ctx := context.Background()
+	var keys []string
+	for _, n := range []string{"1", "2", "3"} {
+		e, err := svc.AddPage(ctx, testCampaign, "u1", pkg, "basics", []byte(`{"title":"`+n+`","blocks":[{"text":"x"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, e.Key)
+	}
+	for _, tc := range []struct {
+		key  string
+		by   int
+		want []string
+	}{
+		{keys[2], -1, []string{keys[0], keys[2], keys[1]}},
+		{keys[0], -1, []string{keys[0], keys[2], keys[1]}}, // already first
+		{keys[0], 1, []string{keys[2], keys[0], keys[1]}},
+	} {
+		got, err := svc.MovePage(ctx, testCampaign, pkg, "basics", tc.key, tc.by)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("move %s by %d = %v, %v; want %v", tc.key, tc.by, got, err, tc.want)
+		}
+	}
+	src, err := svc.EditorSource(ctx, testCampaign, pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := src.Parts[0].Chapters[0].Pages
+	if last := pages[len(pages)-1].Key; last != keys[1] {
+		t.Errorf("last page is %s, want %s", last, keys[1])
+	}
+	for _, k := range []string{"p0", "o999"} { // the package's own order is fixed
+		if _, err := svc.MovePage(ctx, testCampaign, pkg, "basics", k, 1); apperror.SafeCode(err) != 404 {
+			t.Errorf("moving %s: %v", k, err)
+		}
+	}
+
+	var ids []string
+	for i, n := range []string{"One", "Two"} {
+		suffix := fmt.Sprint(i)
+		svc.(*bookEditService).newID = func() string { return suffix }
+		c, err := svc.CreateChapter(ctx, testCampaign, "u1", pkg, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, c.ID)
+	}
+	if got, err := svc.MoveChapter(ctx, testCampaign, pkg, ids[1], -1); err != nil || !slices.Equal(got, []string{ids[1], ids[0]}) {
+		t.Errorf("move chapter = %v, %v", got, err)
+	}
+	if _, err := svc.MoveChapter(ctx, testCampaign, pkg, "basics", 1); apperror.SafeCode(err) != 404 {
+		t.Errorf("a package chapter must not move: %v", err)
 	}
 }

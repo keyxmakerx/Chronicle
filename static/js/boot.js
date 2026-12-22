@@ -1216,6 +1216,46 @@
     dirtySources = {};
   };
 
+  // --- Who is signed in ---
+  // Tabs share one sign-in, but an open tab isn't told when it ends or passes
+  // to someone else. Each full page load notes who it was served to, and the
+  // other tabs hear it. The login page is only served to a signed-out browser;
+  // any other page that doesn't name a reader says nothing either way.
+
+  var SIGNED_IN_KEY = 'chronicle-signed-in';
+  var reader = document.documentElement.getAttribute('data-signed-in') || '';
+
+  /**
+   * Is the browser still signed in as the person this page was served to?
+   * Words a widget holds on to for its reader must not be used once it isn't.
+   * @returns {boolean}
+   */
+  Chronicle.sameReader = function () {
+    if (!reader) return true;
+    try {
+      var now = localStorage.getItem(SIGNED_IN_KEY);
+      return now === null || now === reader;
+    } catch (e) { return true; }
+  };
+
+  function checkReader() {
+    if (!Chronicle.sameReader()) document.dispatchEvent(new CustomEvent('chronicle:reader-changed'));
+  }
+
+  // Back and forward can show an old copy of a page, served before the sign-in
+  // changed, so only a fresh visit says who is signed in now.
+  function freshVisit() {
+    var nav = window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    return !nav || nav.type !== 'back_forward';
+  }
+
+  try {
+    if (freshVisit() && (reader || window.location.pathname === '/login')) localStorage.setItem(SIGNED_IN_KEY, reader);
+  } catch (e) { /* storage refused: each tab stands alone */ }
+  window.addEventListener('storage', function (e) { if (e.key === SIGNED_IN_KEY) checkReader(); });
+  // The back button can bring this page back from memory after a logout.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) checkReader(); });
+
   // A boosted link or GET form changes the page without unloading it, so
   // beforeunload never runs for it. The request is held here when something
   // is unsaved. The ask sits on the dirty form when it is on screen; with no

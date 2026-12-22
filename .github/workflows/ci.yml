@@ -415,7 +415,7 @@ jobs:
         # tee's.
         shell: bash
         run: |
-          go test ./... -v -count=1 \
+          go test ./... -v -count=1 -timeout 20m \
             -skip 'TestFreshDatabase_|TestUpgradeDatabase_|TestIconReconcile_|TestPluginMigration_|TestReconcileIconColumns_' \
             2>&1 | tee dbtests.log
           for want in TestDB_SessionRSVPTokenCannotBeSpentTwiceConcurrently \

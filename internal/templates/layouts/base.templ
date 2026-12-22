@@ -8,7 +8,7 @@ package layouts
 // The contents parameter receives the page-specific body content.
 templ Base(title string) {
 	<!DOCTYPE html>
-	<html lang="en" class="h-full" { AppearanceAttrs(ctx)... } data-view-as-player?={ IsViewingAsPlayer(ctx) } data-gm-term={ GMTerm(ctx) } data-can-see-scenes?={ IsOwner(ctx) || IsDmGranted(ctx) } data-campaign-member?={ IsCampaignMember(ctx) } data-kit-try-ok?={ topbarHasBrush(ctx) && PageLookAnnals(ctx) }>
+	<html lang="en" class="h-full" { AppearanceAttrs(ctx)... } data-view-as-player?={ IsViewingAsPlayer(ctx) } data-gm-term={ GMTerm(ctx) } data-can-see-scenes?={ IsOwner(ctx) || IsDmGranted(ctx) } data-campaign-member?={ IsCampaignMember(ctx) } data-signed-in={ GetUserID(ctx) } data-kit-try-ok?={ topbarHasBrush(ctx) && PageLookAnnals(ctx) }>
 	<head>
 		<meta charset="UTF-8"/>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -292,29 +292,6 @@ templ Base(title string) {
 		<!-- The character sheet's motion engine (sheet_motion.js): styles a [data-sheet] root and moves its panels, folds and changed values. Does nothing on a page without one. -->
 		<script src={ AssetURL("/static/js/sheet_motion.js") } defer></script>
 
-		<!-- Sky pane widget (issue #763): the "skybox" dashboard/template
-		     block's ambient sky — moons, stars, weather, celestial events.
-		     Ten files, loaded in the dependency order each one's own header
-		     comment documents: world (astronomy/palette) stands alone; looks
-		     (weather recipes, near particles) needs world; moon (the body
-		     renderer) stands alone; events needs world+looks; the basic 2D
-		     painter needs world+looks+moon; gl_shared.js (the page's one
-		     WebGL2 context, shared with the painted crafting benches) stands
-		     alone; sky_real.js (the realistic sky's air, land and cloud pictures)
-		     needs world and goes before sky_gl.js, which uses it when present; the
-		     painted sky (shaders + gl) needs all of those; the widget glue (sky_pane.js,
-		     Chronicle.register('sky-pane', ...)) needs all of the above. -->
-		<script src={ AssetURL("/static/js/widgets/sky_world.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_looks.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_moon.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_events.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_2d.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_shaders.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/gl_shared.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_real.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_gl.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/sky_pane.js") } defer></script>
-
 		<!-- The sidebar's category drill panel: opens/closes nav-drill
 		     (sidebar_drill.js), builds its folder tree (sidebar_tree.js), and
 		     tag filtering within it. -->
@@ -337,16 +314,13 @@ templ Base(title string) {
 		<!-- The header's moving background, on the shared rest clock -->
 		<script src={ AssetURL("/static/js/widgets/header_motion.js") } defer></script>
 
-		<!-- The header's Sky background; draws with the sky scripts above -->
-		<script src={ AssetURL("/static/js/widgets/header_sky.js") } defer></script>
-
 		<!-- Content template picker (entity create form + editor insert) -->
 		<script src={ AssetURL("/static/js/template_picker.js") } defer></script>
 
 		<!-- Create page as a small sheet over the current screen -->
 		<script src={ AssetURL("/static/js/new_page_sheet.js") } defer></script>
 
-		<!-- Quick Capture modal (Ctrl+Shift+N) and Session Journal -->
+		<!-- Quick Capture modal (Ctrl+Shift+N) -->
 		<script src={ AssetURL("/static/js/quick_capture.js") } defer></script>
 
 		<!-- Quick Search modal (Ctrl+K / Cmd+K) -->
