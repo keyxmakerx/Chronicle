@@ -16,7 +16,7 @@ published contact address.
 
 - Go 1.27 or newer (see `go.mod`)
 - MariaDB 10.11+ (installed, or `make test-db-up` without Docker) and Redis 7+
-- The `templ` CLI (`go install github.com/a-h/templ/cmd/templ@v0.3.1100`, the
+- The `templ` CLI (`go install github.com/a-h/templ/cmd/templ@v0.3.1118`, the
   version CI uses)
 - Nothing extra for `make tailwind`: it downloads the pinned standalone CLI
   into `bin/` on first use
