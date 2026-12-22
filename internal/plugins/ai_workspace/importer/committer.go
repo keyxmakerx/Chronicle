@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/editordoc"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/importer/htmlconv"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -698,6 +699,13 @@ func (c *Committer) commitUpdate(
 		out.Status = StatusSkipped
 		out.Reason = gm.SkipReason()
 		return out
+	}
+	if existing.EntryHTML != nil {
+		if kept := editordoc.KeepSecretBlock(*existing.EntryHTML, bodyHTML); kept != bodyHTML {
+			if doc, err := htmlconv.Convert(kept); err == nil {
+				bodyJSON, bodyHTML = doc, kept
+			}
+		}
 	}
 	// An update never changes the category, so its fields are checked
 	// against the page's own, before any write.

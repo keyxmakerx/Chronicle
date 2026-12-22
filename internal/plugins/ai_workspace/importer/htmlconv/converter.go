@@ -129,6 +129,9 @@ func convertNode(s *goquery.Selection) ([]Node, bool) {
 	return nil, false
 }
 
+// blockElements are the tags that can't sit inside a line of text.
+const blockElements = "p, h1, h2, h3, h4, h5, h6, ul, ol, pre, blockquote, hr, table"
+
 // convertElement is the per-tag dispatch table. Each branch returns
 // (nodes, inline). Block-level tags return (nodes, false); inline
 // (mark / text) tags return (nodes, true).
@@ -201,8 +204,16 @@ func convertElement(s *goquery.Selection) ([]Node, bool) {
 		}
 		return nil, true
 	case "span":
-		// The editor's GM-only passage; any other span is just text.
+		// The editor's GM-only passage, or its block when it holds whole
+		// lines; any other span is just text.
 		if _, ok := s.Attr("data-secret"); ok {
+			if s.HasClass("chronicle-secret-block") || s.Find(blockElements).Length() > 0 {
+				kids := convertChildren(s)
+				if len(kids) == 0 {
+					kids = []Node{{Type: "paragraph"}}
+				}
+				return []Node{{Type: "secretBlock", Content: kids}}, false
+			}
 			return convertInlineWithMark(s, tag), true
 		}
 	case "br":

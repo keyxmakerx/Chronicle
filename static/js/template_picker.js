@@ -254,6 +254,19 @@
   }
 
   /**
+   * The parts an editor can hold. One whose text every member reads (a
+   * recap) knows no secrets, so a template's GM-only parts are left out.
+   */
+  function partsFor(schema, nodes) {
+    if (schema.nodes.secretBlock) return nodes;
+    return nodes.filter(function (n) {
+      return n.type !== 'secretBlock' && !(n.marks || []).some(function (m) { return m.type === 'secret'; });
+    }).map(function (n) {
+      return n.content ? Object.assign({}, n, { content: partsFor(schema, n.content) }) : n;
+    });
+  }
+
+  /**
    * Insert the template's content JSON into the editor at the current cursor.
    */
   function insertTemplateContent(editor, template) {
@@ -264,8 +277,9 @@
       if (doc.type === 'doc' && doc.content) {
         // Insert the template's content nodes at the current position.
         var nodes = [];
-        for (var i = 0; i < doc.content.length; i++) {
-          var node = editor.schema.nodeFromJSON(doc.content[i]);
+        var parts = partsFor(editor.schema, doc.content);
+        for (var i = 0; i < parts.length; i++) {
+          var node = editor.schema.nodeFromJSON(parts[i]);
           if (node) nodes.push(node);
         }
 

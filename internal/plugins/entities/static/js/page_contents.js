@@ -241,7 +241,7 @@
   }
   function itemOf(h) {
     var secret = h.querySelector('[data-secret]');
-    var dm = !!(h.closest('[data-dm-only]') || (secret && (secret.textContent || '').trim() === (h.textContent || '').trim()));
+    var dm = !!(h.closest('[data-dm-only], [data-secret]') || (secret && (secret.textContent || '').trim() === (h.textContent || '').trim()));
     return {
       level: Number(h.tagName.charAt(1)),
       text: h.textContent,
