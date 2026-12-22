@@ -44,6 +44,8 @@ func TestApplyRSVPToken_AnswersTheMailedNight(t *testing.T) {
 		{"pressed after that night is over", series, "2026-12-10", at(5, 12), at(11, 12), "", false},
 		{"that night has moved off the series", skipping, "2026-12-10", at(5, 12), at(6, 12), "", false},
 		{"that night is not one of the series' any more", series, "2026-12-11", at(5, 12), at(6, 12), "", false},
+		{"a series turned into one night on another day", oneOff, "2026-12-17", at(5, 12), at(6, 12), "", false},
+		{"a series turned into the night the email named", oneOff, "2026-12-10", at(5, 12), at(6, 12), "", true},
 		{"a link from before nights were kept", series, "", at(5, 12), at(6, 12), "2026-12-10", true},
 		{"a one-off night has only its attendee row", oneOff, "", at(5, 12), at(6, 12), "", true},
 	} {

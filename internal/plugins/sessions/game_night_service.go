@@ -372,7 +372,8 @@ func nightEnded(session *Session, date string, now time.Time) bool {
 // mailed. "" is a one-off night, or a series with no dates.
 func mailedNight(session *Session, token *RSVPToken) (night string, ok bool) {
 	if !session.IsRecurring {
-		return "", true
+		// A series since turned into one night is that night only if its date is.
+		return "", token.Night == "" || token.Night == strPtrVal(session.ScheduledDate)
 	}
 	if token.Night == "" {
 		return nextUpcomingOccurrenceDate(session, nightsToday(token.CreatedAt)), true
