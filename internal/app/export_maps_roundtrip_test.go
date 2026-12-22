@@ -288,9 +288,9 @@ func TestEveryMapColumnIsExportedOrLeftOut(t *testing.T) {
 		campaigns.ExportHexLayer{}, campaigns.ExportHexCell{}} {
 		types[reflect.TypeOf(v).Name()] = reflect.TypeOf(v)
 	}
-	create := regexp.MustCompile("(?s)CREATE TABLE (?:IF NOT EXISTS )?(\\w+) \\((.*?)\\n\\)")
+	create := regexp.MustCompile(`(?s)CREATE TABLE (?:IF NOT EXISTS )?(\w+) \((.*?)\n\)`)
 	column := regexp.MustCompile("(?m)^\\s+`?([a-z][a-z0-9_]*)`?\\s+[A-Z]")
-	alter := regexp.MustCompile("(?s)ALTER TABLE (\\w+)(.*?);")
+	alter := regexp.MustCompile(`(?s)ALTER TABLE (\w+)(.*?);`)
 	add := regexp.MustCompile("ADD COLUMN (?:IF NOT EXISTS )?`?(\\w+)")
 
 	columns := map[string][]string{}
