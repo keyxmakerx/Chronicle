@@ -363,7 +363,7 @@ func (c *questCalendar) Months() []quests.CalendarMonth {
 	return out
 }
 
-func (c *questCalendar) Leap() (int, int) { return c.cal.LeapYearEvery, c.cal.LeapYearOffset }
+func (c *questCalendar) Leap() (int, int) { return c.cal.LeapRule() }
 
 // Valid is the validation AbsoluteDay does not do: a month the calendar has
 // and a day that month has in that year (leap days included).

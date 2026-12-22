@@ -38,11 +38,19 @@
   }
   // A real-world calendar that tracks real time follows the Gregorian leap
   // rule, which leap_year_every cannot express (every=4 would make 2100 a
-  // leap year). Mirrors Calendar.UsesRealTime: mode alone is not enough.
-  function usesRealTime(cal) { return cal.mode === 'reallife' && !!cal.tracks_real_time; }
+  // leap year). Mode alone is not enough.
+  // A real-world calendar with the leap pair (4, 2000) and the real months
+  // counts the same way (Calendar.countsGregorian).
+  function countsGregorian(cal) {
+    if (cal.mode !== 'reallife') return false;
+    if (cal.tracks_real_time) return true;
+    var ms = cal.months || [];
+    return cal.leap_year_every === 4 && cal.leap_year_offset === 2000 && ms.length === 12 &&
+      GREGORIAN_DAYS.every(function (n, i) { return ms[i].days === n && (ms[i].leap_year_days || 0) === (i === 1 ? 1 : 0); });
+  }
   function isGregorianLeap(year) { return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0; }
   function isLeapYear(cal, year) {
-    if (usesRealTime(cal)) return isGregorianLeap(year);
+    if (countsGregorian(cal)) return isGregorianLeap(year);
     if (!cal.leap_year_every) return false;
     return mod(year - (cal.leap_year_offset || 0), cal.leap_year_every) === 0;
   }
@@ -52,7 +60,7 @@
     if (!m) return 0;
     // Same source as Calendar.MonthDays for real-time calendars: the
     // Gregorian table, not the stored month geometry.
-    if (usesRealTime(cal) && idx < 12) return GREGORIAN_DAYS[idx] + (idx === 1 && isGregorianLeap(year) ? 1 : 0);
+    if (countsGregorian(cal) && idx < 12) return GREGORIAN_DAYS[idx] + (idx === 1 && isGregorianLeap(year) ? 1 : 0);
     var d = m.days || 0;
     if (isLeapYear(cal, year)) d += m.leap_year_days || 0;
     return d;
@@ -103,7 +111,7 @@
   // server-side (Calendar.UsesRealTime); every other calendar counts
   // absoluteDay, through year 0 and negative years alike.
   function dayIndex(cal, year, month, day) {
-    if (cal.mode === 'reallife' && cal.tracks_real_time) {
+    if (countsGregorian(cal)) {
       var a = Math.floor((14 - month) / 12), yy = year + 4800 - a, mm = month + 12 * a - 3;
       return day + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
     }
