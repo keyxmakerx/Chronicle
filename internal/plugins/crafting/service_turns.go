@@ -445,6 +445,11 @@ func (s *service) Help(ctx context.Context, campaignID, projectID string, v View
 	if owner == nil {
 		return nil, errNotFound("project not found")
 	}
+	// Read before the turn is taken, so a failed read costs the helper nothing.
+	benchID, err := s.benchFor(ctx, campaignID, r.Bench)
+	if err != nil {
+		return nil, err
+	}
 	rid, err := s.projects.Store.RespiteID(ctx, campaignID)
 	if err != nil {
 		return nil, errInternal(err)
@@ -453,10 +458,6 @@ func (s *service) Help(ctx context.Context, campaignID, projectID string, v View
 		return nil, errInternal(err)
 	} else if !ok {
 		return nil, errConflictMsg(helper.Name + " has already helped with this project since the last respite.")
-	}
-	benchID, err := s.benchFor(ctx, campaignID, r.Bench)
-	if err != nil {
-		return nil, err
 	}
 	res, err := s.rollOn(ctx, campaignID, p, owner, helper, RollInput{Work: WorkSteady, Bench: benchID, Version: in.Version}, v)
 	if err != nil {

@@ -2,6 +2,7 @@ package crafting
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -331,6 +332,28 @@ func TestHelp_Refused(t *testing.T) {
 				t.Fatal("a refused hand spent the turn or moved the points")
 			}
 		})
+	}
+}
+
+// A bench that can't be read leaves the helper's turn for another try.
+func TestHelp_AFailedBenchReadKeepsTheTurn(t *testing.T) {
+	fx := newProjectFx()
+	p := tobinsPotion(fx, true)
+	r := fx.repo.recipes["heal"]
+	r.Bench = "alchemy"
+	fx.repo.recipes["heal"] = r
+	fx.repo.benchErr = errors.New("no database")
+	in := HelpInput{CharacterID: "mira", Version: p.Version}
+	if _, err := fx.s.Help(context.Background(), "c", "tp", player, in); err == nil {
+		t.Fatal("helping without the benches worked")
+	}
+	if len(fx.store.turns) != 0 {
+		t.Fatalf("the failed hand spent the turn: %v", fx.store.turns)
+	}
+	fx.repo.benchErr = nil
+	fx.dice = []int{3, 4}
+	if _, err := fx.s.Help(context.Background(), "c", "tp", player, in); err != nil {
+		t.Fatalf("the second try: %v", err)
 	}
 }
 
