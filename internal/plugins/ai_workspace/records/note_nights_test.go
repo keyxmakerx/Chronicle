@@ -118,13 +118,13 @@ func TestNoteKind_GameNightEntries(t *testing.T) {
 	}
 }
 
-// Without the game night lookup wired, a same-titled create still only
-// warns, as before.
-func TestNoteKind_NoNightsKeepsTheWarning(t *testing.T) {
+// Without the game night lookup wired, a same-titled create in the same
+// place is refused like any other second copy.
+func TestNoteKind_NoNightsRefusesASecondCopy(t *testing.T) {
 	f := &fakeNotes{notes: entryOnly("")}
 	k := NoteKind{Svc: f, Entities: fakeEntities{}}
 	p := k.Plan(context.Background(), camp, owner, rec("note", ActionCreate, nightTitle, nil, "x"))
-	if p.Error != "" || !strings.Contains(strings.Join(p.Warnings, "|"), "this adds another") {
+	if !strings.Contains(p.Error, "already have a note called") {
 		t.Fatalf("plan = %+v", p)
 	}
 	if p := k.Plan(context.Background(), camp, owner, rec("note", ActionUpdate, nightTitle, map[string]any{"night": "2026-12-12"}, "x")); !strings.Contains(p.Error, "can't be named on this server") {

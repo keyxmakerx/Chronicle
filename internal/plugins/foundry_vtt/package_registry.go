@@ -54,10 +54,11 @@ func NewPackageRegistry(pkgs PackageReader) *PackageRegistry {
 	return &PackageRegistry{pkgs: pkgs}
 }
 
-// FoundryPackage returns the first foundry-module-typed package the
-// catalog returns; assumes a single foundry-module package per
-// Chronicle instance (see file header). Returns (nil, nil) when none
-// exists — callers treat that as the "no package registered" state.
+// FoundryPackage returns the foundry-module package in use (see file
+// header). The catalog can also hold turned-down submissions, which never
+// count, so an approved or deprecated, installed entry wins over the rest.
+// Returns (nil, nil) when none exists — callers treat that as the "no
+// package registered" state.
 func (r *PackageRegistry) FoundryPackage(ctx context.Context) (*packages.Package, error) {
 	if r == nil || r.pkgs == nil {
 		return nil, nil
@@ -66,12 +67,30 @@ func (r *PackageRegistry) FoundryPackage(ctx context.Context) (*packages.Package
 	if err != nil {
 		return nil, ErrInternal("list_packages", err)
 	}
+	var best *packages.Package
 	for i := range all {
-		if all[i].Type == packages.PackageTypeFoundryModule {
-			return &all[i], nil
+		p := &all[i]
+		if p.Type != packages.PackageTypeFoundryModule || p.Status == packages.StatusRejected {
+			continue
+		}
+		if best == nil || foundryRank(p) > foundryRank(best) {
+			best = p
 		}
 	}
-	return nil, nil
+	return best, nil
+}
+
+// foundryRank orders candidates: being live counts for more than merely
+// having files installed.
+func foundryRank(p *packages.Package) int {
+	rank := 0
+	if p.Status == packages.StatusApproved || p.Status == packages.StatusDeprecated {
+		rank += 2
+	}
+	if p.InstalledVersion != "" {
+		rank++
+	}
+	return rank
 }
 
 // FoundryPackageID returns just the package ID of the foundry-module

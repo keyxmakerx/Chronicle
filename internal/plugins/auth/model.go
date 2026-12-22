@@ -1,6 +1,6 @@
 // Package auth handles user authentication, session management, and password
 // security for Chronicle. It provides registration, login, logout, and session
-// validation via PASETO v4 tokens stored in Redis.
+// validation via random session tokens stored in Redis.
 //
 // This is a CORE plugin -- always enabled, cannot be disabled.
 package auth

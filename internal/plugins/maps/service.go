@@ -390,6 +390,7 @@ func (s *mapService) CreateMap(ctx context.Context, input CreateMapInput) (*Map,
 		ImageID:     input.ImageID,
 		ImageWidth:  input.ImageWidth,
 		ImageHeight: input.ImageHeight,
+		SortOrder:   input.SortOrder,
 	}
 	if err := s.repo.CreateMap(ctx, m); err != nil {
 		return nil, fmt.Errorf("create map: %w", err)

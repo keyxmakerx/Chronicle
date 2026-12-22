@@ -103,10 +103,18 @@ templ panelSettings(r PackageRow, site RetentionSettings, now time.Time, csrfTok
 							}
 						</p>
 						<p class="text-xs text-fg-muted">
-							if r.Package.Status == StatusArchived {
-								Hidden from the active list. Campaigns already on it keep working.
+							if r.Package.Type == PackageTypeFoundryModule {
+								if r.Package.Status == StatusArchived {
+									Hidden from the active list. Foundry keeps getting the module.
+								} else {
+									Hides it from the active list. Foundry keeps getting the module.
+								}
 							} else {
-								Hides it from the active list. Campaigns already on it keep working.
+								if r.Package.Status == StatusArchived {
+									Stopped and hidden from the active list. Undo gives it back to the campaigns using it.
+								} else {
+									Hides it from the active list and stops it at once. Campaigns using it lose it until you undo.
+								}
 							}
 						</p>
 					</div>

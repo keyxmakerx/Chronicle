@@ -474,9 +474,11 @@ func (s *packageService) RemovePackage(ctx context.Context, id string) error {
 
 	// Every version goes, not only the installed one: a leftover version
 	// folder would be served again, or handed to the next package that
-	// takes this one's place.
+	// takes this one's place. Every Foundry module entry shares one folder,
+	// and a turned-down one owns nothing in it.
 	root := s.packageRoot(pkg)
-	if root != "" {
+	sharedFolder := pkg.Type == PackageTypeFoundryModule && pkg.Status == StatusRejected
+	if root != "" && !sharedFolder {
 		if s.onSystemUnload != nil && pkg.Type != PackageTypeFoundryModule {
 			s.onSystemUnload(root)
 		}

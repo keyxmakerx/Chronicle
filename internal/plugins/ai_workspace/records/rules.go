@@ -157,6 +157,15 @@ func (k HouseRuleKind) Plan(ctx context.Context, campaignID string, a Actor, r R
 			p.Warnings = replaceWarnings(*ch, d, ch.Director && (d.Director == nil || *d.Director))
 		}
 	}
+	switch {
+	case r.Action == ActionCreate:
+		p.Summary += playersSee(d.Director != nil && *d.Director)
+	case d.Director != nil && *d.Director && !director:
+		p.Summary += "; hides it from players"
+	}
+	if r.Action == ActionUpdate {
+		p.Summary += renameWords(r)
+	}
 	if d.Director != nil && !*d.Director && director {
 		p.Warnings = append(p.Warnings, "Players will be able to read this chapter; today only Directors can.")
 	}

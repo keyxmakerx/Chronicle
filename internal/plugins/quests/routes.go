@@ -37,6 +37,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	member := campaigns.RequireRole(campaigns.RolePlayer)
 
 	cg.PUT("/quests/:eid", h.PutQuest, dm)
+	cg.POST("/quests/:eid/handout", h.ClaimStep, dm)
+	cg.DELETE("/quests/:eid/handout", h.ReleaseStep, dm)
 
 	cg.POST("/notice-boards/:eid/boards", h.CreateBoard, dm)
 	cg.PATCH("/notice-boards/:eid/boards/:bid", h.PatchBoard, dm)

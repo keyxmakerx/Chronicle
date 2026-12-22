@@ -6,9 +6,11 @@ package campaigns
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"time"
 
@@ -50,6 +52,13 @@ type SessionExporter interface {
 // MapExporter gathers map data for a campaign export.
 type MapExporter interface {
 	ExportMaps(ctx context.Context, campaignID string, entitySlugLookup func(string) string) ([]ExportMap, error)
+}
+
+// MapFrameCarrier is an optional part of MapExporter and MapImporter for the
+// campaign-wide map frame.
+type MapFrameCarrier interface {
+	ExportMapFrame(ctx context.Context, campaignID string) (string, error)
+	ImportMapFrame(ctx context.Context, campaignID, frame string) error
 }
 
 // NoteExporter gathers shared notes for a campaign export.
@@ -189,6 +198,21 @@ type RecipeImporter interface {
 // PostImporter creates entity posts from import data.
 type PostImporter interface {
 	ImportPosts(ctx context.Context, campaignID, userID string, data []ExportPost, idMap *IDMap, report *ImportReport) error
+}
+
+// absent reports a part the campaign does not have (nothing there, or its
+// feature is switched off), which an export leaves out.
+func absent(err error) bool {
+	var ae *apperror.AppError
+	return errors.As(err, &ae) && ae.Code == http.StatusNotFound
+}
+
+// partError fails the export, naming the part that could not be read: a copy
+// that silently lacks a part reads as a whole backup.
+func partError(part string, err error) error {
+	return apperror.NewInternalMessage(
+		"The export could not read your "+part+", so no file was made. Try again; if it keeps failing, tell your server admin.",
+		fmt.Errorf("export %s: %w", part, err))
 }
 
 // --- Export/Import Service ---
@@ -360,7 +384,7 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.entityExp != nil {
 		entityData, err := s.entityExp.ExportEntities(ctx, campaignID)
 		if err != nil {
-			return nil, fmt.Errorf("export entities: %w", err)
+			return nil, partError("pages and categories", err)
 		}
 		export.EntityTypes = entityData.Types
 		export.Entities = entityData.Entities
@@ -386,7 +410,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.calendarExp != nil {
 		calData, err := s.calendarExp.ExportCalendar(ctx, campaignID, slugLookup)
 		if err != nil {
-			slog.Warn("export calendar skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("world calendar", err)
+			}
 		} else {
 			export.Calendar = calData
 		}
@@ -396,7 +422,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.timelineExp != nil {
 		timelines, err := s.timelineExp.ExportTimelines(ctx, campaignID, slugLookup)
 		if err != nil {
-			slog.Warn("export timelines skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("timelines", err)
+			}
 		} else {
 			export.Timelines = timelines
 		}
@@ -406,7 +434,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.sessionExp != nil {
 		sessions, err := s.sessionExp.ExportSessions(ctx, campaignID, slugLookup)
 		if err != nil {
-			slog.Warn("export sessions skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("sessions", err)
+			}
 		} else {
 			export.Sessions = sessions
 		}
@@ -416,9 +446,21 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.mapExp != nil {
 		maps, err := s.mapExp.ExportMaps(ctx, campaignID, slugLookup)
 		if err != nil {
-			slog.Warn("export maps skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("maps", err)
+			}
 		} else {
 			export.Maps = maps
+		}
+		if f, ok := s.mapExp.(MapFrameCarrier); ok {
+			frame, err := f.ExportMapFrame(ctx, campaignID)
+			if err != nil {
+				if !absent(err) {
+					return nil, partError("maps", err)
+				}
+			} else {
+				export.MapFrame = frame
+			}
 		}
 	}
 
@@ -426,7 +468,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.noteExp != nil {
 		notes, err := s.noteExp.ExportNotes(ctx, campaignID, slugLookup)
 		if err != nil {
-			slog.Warn("export notes skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("shared notes", err)
+			}
 		} else {
 			export.Notes = notes
 		}
@@ -436,7 +480,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.addonExp != nil {
 		addons, err := s.addonExp.ExportAddons(ctx, campaignID)
 		if err != nil {
-			slog.Warn("export addons skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("feature settings", err)
+			}
 		} else {
 			export.Addons = addons
 		}
@@ -446,7 +492,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.mediaExp != nil {
 		media, err := s.mediaExp.ExportMedia(ctx, campaignID)
 		if err != nil {
-			slog.Warn("export media skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("media files", err)
+			}
 		} else {
 			export.Media = media
 		}
@@ -456,7 +504,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.groupExp != nil {
 		groups, err := s.groupExp.ExportGroups(ctx, campaignID)
 		if err != nil {
-			slog.Warn("export groups skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("player groups", err)
+			}
 		} else {
 			export.Groups = groups
 		}
@@ -466,7 +516,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.postExp != nil {
 		posts, err := s.postExp.ExportPosts(ctx, campaignID, slugLookup)
 		if err != nil {
-			slog.Warn("export posts skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("page posts", err)
+			}
 		} else {
 			export.Posts = posts
 		}
@@ -475,7 +527,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.tableExp != nil {
 		raw, err := s.tableExp.ExportRollTables(ctx, campaignID)
 		if err != nil {
-			slog.Warn("export rolling tables skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("rolling tables", err)
+			}
 		} else {
 			export.RollTables = raw
 		}
@@ -483,7 +537,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.questExp != nil {
 		quests, err := s.questExp.ExportQuests(ctx, campaignID)
 		if err != nil {
-			slog.Warn("export quest sheets skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("quest sheets", err)
+			}
 		} else {
 			export.Quests = quests
 		}
@@ -491,7 +547,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 	if s.recipeExp != nil {
 		recipes, err := s.recipeExp.ExportRecipes(ctx, campaignID)
 		if err != nil {
-			slog.Warn("export crafting recipes skipped", slog.Any("error", err))
+			if !absent(err) {
+				return nil, partError("crafting recipes", err)
+			}
 		} else {
 			export.Recipes = recipes
 		}
@@ -517,6 +575,9 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 // was lost.
 func (s *ExportImportService) Import(ctx context.Context, userID string, data *CampaignExport, media *ImportMediaBundle) (*Campaign, *ImportReport, error) {
 	report := NewImportReport()
+	for _, w := range data.Warnings {
+		report.Warn(w)
+	}
 	// Create the new campaign.
 	campaign, err := s.campaigns.Create(ctx, userID, CreateCampaignInput{
 		Name:               data.Campaign.Name,
@@ -640,6 +701,13 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 	}
 
 	// Import maps.
+	if f, ok := s.mapImp.(MapFrameCarrier); ok && data.MapFrame != "" {
+		if err := f.ImportMapFrame(ctx, campaignID, data.MapFrame); err != nil {
+			slog.Warn("import map frame failed", slog.Any("error", err))
+			report.Fail("maps", "map frame", "", apperror.SafeMessage(err))
+		}
+	}
+
 	if s.mapImp != nil && len(data.Maps) > 0 {
 		if err := s.mapImp.ImportMaps(ctx, campaignID, userID, data.Maps, idMap, report); err != nil {
 			slog.Warn("import maps failed", slog.Any("error", err))

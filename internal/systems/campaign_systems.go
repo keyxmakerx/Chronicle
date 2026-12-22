@@ -90,9 +90,24 @@ func (m *CampaignSystemManager) Dir(campaignID string) string {
 	return filepath.Join(m.baseDir, campaignID)
 }
 
+// errNestedData refuses a data file in a folder inside data/: the loader reads
+// only the files sitting directly in it.
+func errNestedData(name string) error {
+	return fmt.Errorf("data files must sit directly in data/, not in a folder inside it: %s", name)
+}
+
+// isNestedData reports whether name, a data/*.json path, is in a subfolder.
+func isNestedData(name string) bool {
+	return strings.Contains(strings.TrimPrefix(name, "data/"), "/")
+}
+
+// stagingPrefix starts the names of half-installed folders in the base dir.
+const stagingPrefix = ".install-"
+
 // Install extracts a ZIP file containing a custom game system,
 // validates it, stores it on disk, and loads it into memory.
-// Returns the parsed manifest on success.
+// Returns the parsed manifest on success. A failed install leaves the
+// campaign's current system as it was.
 func (m *CampaignSystemManager) Install(campaignID string, zipData io.ReaderAt, zipSize int64) (*SystemManifest, error) {
 	if zipSize > MaxSystemZipSize {
 		return nil, fmt.Errorf("module ZIP exceeds maximum size of %d MB", MaxSystemZipSize/(1024*1024))
@@ -121,6 +136,9 @@ func (m *CampaignSystemManager) Install(campaignID string, zipData io.ReaderAt, 
 		if f.Name == "manifest.json" {
 			manifestFile = f
 		} else if strings.HasPrefix(f.Name, "data/") && strings.HasSuffix(f.Name, ".json") {
+			if isNestedData(f.Name) {
+				return nil, errNestedData(f.Name)
+			}
 			if f.UncompressedSize64 > maxDataFileSize {
 				return nil, fmt.Errorf("data file %s exceeds maximum size of %d MB", f.Name, maxDataFileSize/(1024*1024))
 			}
@@ -169,12 +187,20 @@ func (m *CampaignSystemManager) Install(campaignID string, zipData io.ReaderAt, 
 	// Force status to available.
 	manifest.Status = StatusAvailable
 
-	// Remove any existing module for this campaign.
-	m.removeFromDisk(campaignID)
-
-	// Extract to disk.
-	sysDir := m.campaignModuleDir(campaignID)
-	if err := os.MkdirAll(filepath.Join(sysDir, "data"), 0o755); err != nil {
+	// Build the new system beside the live one and swap only once it loads.
+	if err := os.MkdirAll(m.baseDir, 0o755); err != nil {
+		return nil, fmt.Errorf("creating module directory: %w", err)
+	}
+	stage, err := os.MkdirTemp(m.baseDir, stagingPrefix)
+	if err != nil {
+		return nil, fmt.Errorf("creating module directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+	// MkdirTemp makes the folder 0700; it becomes the module folder.
+	if err := os.Chmod(stage, 0o755); err != nil {
+		return nil, fmt.Errorf("creating module directory: %w", err)
+	}
+	if err := os.Mkdir(filepath.Join(stage, "data"), 0o755); err != nil {
 		return nil, fmt.Errorf("creating module directory: %w", err)
 	}
 
@@ -183,30 +209,33 @@ func (m *CampaignSystemManager) Install(campaignID string, zipData io.ReaderAt, 
 	if err != nil {
 		return nil, fmt.Errorf("marshaling manifest: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(sysDir, "manifest.json"), manifestBytes, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(stage, "manifest.json"), manifestBytes, 0o644); err != nil {
 		return nil, fmt.Errorf("writing manifest: %w", err)
 	}
 
 	// Extract data files.
 	for _, df := range dataFiles {
-		destPath := filepath.Join(sysDir, df.Name)
-		if err := m.extractFile(df, destPath); err != nil {
-			_ = os.RemoveAll(sysDir)
+		if err := m.extractFile(df, filepath.Join(stage, df.Name)); err != nil {
 			return nil, fmt.Errorf("extracting %s: %w", df.Name, err)
 		}
 	}
 
 	// Load into memory.
-	mod, err := NewGenericSystem(manifest, filepath.Join(sysDir, "data"))
+	mod, err := NewGenericSystem(manifest, filepath.Join(stage, "data"))
 	if err != nil {
-		_ = os.RemoveAll(sysDir)
 		return nil, fmt.Errorf("loading module: %w", err)
 	}
 
 	m.mu.Lock()
-	m.modules[campaignID] = mod
-	m.manifests[campaignID] = manifest
+	err = swapModuleDir(stage, m.campaignModuleDir(campaignID))
+	if err == nil {
+		m.modules[campaignID] = mod
+		m.manifests[campaignID] = manifest
+	}
 	m.mu.Unlock()
+	if err != nil {
+		return nil, fmt.Errorf("installing module: %w", err)
+	}
 
 	slog.Info("custom game system installed",
 		slog.String("campaign_id", campaignID),
@@ -229,6 +258,28 @@ func (m *CampaignSystemManager) Uninstall(campaignID string) error {
 	slog.Info("custom game system uninstalled",
 		slog.String("campaign_id", campaignID),
 	)
+	return nil
+}
+
+// swapModuleDir moves stage to dest. A folder already at dest is set aside
+// first and put back if the move fails.
+func swapModuleDir(stage, dest string) error {
+	aside := stage + ".old"
+	if err := os.Rename(dest, aside); err != nil {
+		if !os.IsNotExist(err) {
+			return err
+		}
+		aside = ""
+	}
+	if err := os.Rename(stage, dest); err != nil {
+		if aside != "" {
+			_ = os.Rename(aside, dest)
+		}
+		return err
+	}
+	if aside != "" {
+		_ = os.RemoveAll(aside)
+	}
 	return nil
 }
 
@@ -257,7 +308,7 @@ func (m *CampaignSystemManager) discoverAll() {
 	}
 
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), stagingPrefix) {
 			continue
 		}
 		campaignID := entry.Name()

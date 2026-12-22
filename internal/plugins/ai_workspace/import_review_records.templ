@@ -7,6 +7,7 @@ package ai_workspace
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
@@ -21,6 +22,7 @@ type RecordRow struct {
 	Plan   records.Plan
 	Block  int    // 1-based position in the paste, for the problems list
 	Reason string // the AI's `reason:` line, if it gave one
+	Body   string // the text below the front matter, as sent
 	Repeat string // when this exact block was applied before; "" if never
 }
 
@@ -82,6 +84,14 @@ templ reviewRecordRow(campaignID string, r RecordRow, fromAI bool) {
 			}
 			if r.Plan.Preview != "" {
 				@recordPreview(campaignID, r)
+			}
+			// As on a page row: a connected AI's text was never in front of
+			// the owner.
+			if fromAI && r.Action != records.ActionDelete && strings.TrimSpace(r.Body) != "" {
+				<details class="air-more">
+					<summary>Read what it writes</summary>
+					<pre class="air-text">{ r.Body }</pre>
+				</details>
 			}
 			if r.isToken() {
 				@recordToken(r)

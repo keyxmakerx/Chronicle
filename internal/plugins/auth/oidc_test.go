@@ -512,3 +512,19 @@ func TestOIDCCallbackNeedsThisBrowsersState(t *testing.T) {
 		})
 	}
 }
+
+func TestOIDCLoginRefusesDisabledAccount(t *testing.T) {
+	r := newOIDCRig(t)
+	r.store.row.AllowSignup = true
+	r.op.claims = map[string]any{"sub": "s1", "email": "new@else.org", "email_verified": true, "name": "Rook"}
+	if _, err := r.roundTrip(t, OIDCModeLogin, "", "", "good-code"); err != nil {
+		t.Fatalf("first sign-in: %v", err)
+	}
+	r.users["new@else.org"].IsDisabled = true
+
+	res, err := r.roundTrip(t, OIDCModeLogin, "", "", "good-code")
+	assertAppError(t, err, http.StatusForbidden)
+	if res != nil && res.SessionToken != "" {
+		t.Fatal("a disabled account was given a session")
+	}
+}
