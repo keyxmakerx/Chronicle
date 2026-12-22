@@ -306,7 +306,7 @@
           crits = [succ, fail];
           dice.forEach(function (d) { if (d.crit === 'succ' && d.succFx) crits.push(d.succFx); if (d.crit === 'fail' && d.failFx) crits.push(d.failFx); });
         }
-        return Promise.all([E.ready(), E.loadSets(dice.map(function (d) { return d.kind; })), E.loadCrits(crits)]).then(function () {
+        return Promise.all([E.ready(), E.loadSets(dice.map(function (d) { return d.kind; }), dice), E.loadCrits(crits)]).then(function () {
           clearTimeout(timer);
           // Too late, or a newer roll took over: this one goes on without its dice.
           if (late || me !== seq) { end(); return; }

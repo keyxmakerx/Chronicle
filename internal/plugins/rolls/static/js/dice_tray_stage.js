@@ -582,7 +582,7 @@ Tray.prototype.simulate = function (dice, script) {
 Tray.prototype.roll = function (list, o) {
   var self = this; o = o || {};
   var sets = list.map(function (d) { return d.kind; }).filter(function (k) { return k; });
-  var go = function () { return E.loadSets(sets).then(function () { return self.start(list, o); }); };
+  var go = function () { return E.loadSets(sets, list).then(function () { return self.start(list, o); }); };
   this.chain = (this.chain || Promise.resolve()).then(go, go);
   return this.chain;
 };

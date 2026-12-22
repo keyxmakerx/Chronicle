@@ -28,7 +28,7 @@ var diceSetNames = map[string]string{
 	"runestone": "Runestone", "arcana": "Arcana", "relic": "Relic coin", "agate": "Banded agate",
 	"neon": "Neon", "amber": "Amber", "botanical": "Pressed flowers", "clockwork": "Clockwork",
 	"dichroic": "Dichroic glass", "machined": "Machined metal", "opal": "Opal", "liquidcore": "Liquid core",
-	"rutile": "Rutilated quartz", "gem": "Cut gems",
+	"rutile": "Rutilated quartz", "gem": "Cut gems", "stones": "Polished stones", "spellglass": "Spellglass",
 }
 
 // The engine's own defaults (dice.js DEFAULTS), what an empty pick means.

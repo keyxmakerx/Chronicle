@@ -858,9 +858,14 @@ var SETS = {};
 //   cut                          optional { edge, corner } in die radii: sharp gem facets (cutBevel) in place of the rounded rim
 //   style                        optional numerals for every die of the set ('classic' or 'rune')
 //   ior                          optional, crystal only: how strongly the stone bends light (1.6 by default)
+//   fire                         false: no splitting of colours, for a stone too solid to show it (a third of the cost)
 //   crystalInner                 optional, crystal only: GLSL defining vec4 crInner(vec3 p, vec3 dir, float len), the light
 //                                (rgb) and cover (a) met along a straight stretch inside the stone, in the die's space; it
-//                                may read uCrTime (seconds), uCrR (the die's size) and modelMatrix
+//                                may read uCrTime (seconds), uCrR (the die's size), modelMatrix and, with tex, uCrTex.
+//                                A colour may carry its own as inner. Basic draws it once per pixel (crystalLite)
+//                                with CR_LITE defined, so a costly look can do less there
+//   (a crystal colour)           tex: a painted picture for inner to read, a name under tex/ ('stone/marble'); room: 'night'
+//                                lights the stone in the dark, for one that carries its own light
 //   setting                      optional: a registered setting that holds the stone (registerSetting), by key or as
 //                                { kind, ...options }; a colour may carry its own. Colours may also set fluor
 //                                (crystal only: how much the stone glows in daylight, 0 to about 0.5)
@@ -870,7 +875,9 @@ var SETS = {};
 //   build(T, die, q)             optional: { parts: [meshes in the die's space], tick(dt, spin), dispose() }
 //   cover(c)                     optional: how much a show's light covers the face (light faces need some)
 // What a set's see-through handling is at this quality: crystal is HD only.
-function seeOf(set, q) { return set.see === 'crystal' && q && q.detail === 'basic' ? 'glass' : set.see || null; }
+// A stone with something inside stays a stone there, drawn the cheap way ('lite').
+function seeOf(set, q, c) { return set.see === 'crystal' && q && q.detail === 'basic' ? (innerOf(set, c) ? 'lite' : 'glass') : set.see || null; }
+function innerOf(set, c) { return (c && c.inner) || set.crystalInner || null; }
 function registerSet(def) {
   var sh = SHOWS[def.show] || {};
   def.highlight = def.highlight || sh.name || def.show; def.highlightWhat = def.highlightWhat || sh.what || '';
@@ -948,9 +955,14 @@ function jewelEnv(T, env) {
   var metal = pm.fromScene(dark, 0.02).texture;
   var rt = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), cc = new T.CubeCamera(0.1, 100, rt);
   cc.update(r, white);
+  // A night room for stones that carry their own light: near black with faint softboxes, so the glass
+  // shows only as edges and glints and whatever burns inside is the brightest thing in it.
+  var night = tentScene(T, [0.006, 0.006, 0.008], [[12, 30, -10, 7, 7, 1.6, 1.6, 1.7], [-26, 14, -10, 4, 22, 1.2, 1.15, 1.1], [24, 10, 12, 3, 18, 0.9, 0.95, 1.1],
+    [0, -20, 0, 40, 40, 0.02, 0.018, 0.02], [0, 10, 30, 34, 16, 0.12, 0.12, 0.13]]);
+  var nrt = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }); new T.CubeCamera(0.1, 100, nrt).update(r, night);
   pm.dispose();
-  [dark, white].forEach(function (sc) { sc.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); });
-  env.jewel = { metal: metal, gem: rt.texture, rt: rt };
+  [dark, white, night].forEach(function (sc) { sc.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); });
+  env.jewel = { metal: metal, gem: rt.texture, rt: rt, night: nrt.texture, nrt: nrt };
   return env.jewel;
 }
 
@@ -1284,7 +1296,7 @@ function pageFloor() {
 var CRY_VS = 'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;\n';
 var CRY_FS = [
   'uniform sampler2D uCr; uniform int uCrP; uniform int uCrF; uniform samplerCube uCrEnv;',
-  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform vec3 uCrTint; uniform float uCrFluor; uniform float uCrR; uniform float uCrTime; uniform mat4 modelMatrix;',
+  'uniform vec3 uCrAbs; uniform float uCrIor; uniform vec3 uCrKey; uniform vec3 uCrFloor; uniform vec3 uCrInk; uniform vec3 uCrTint; uniform float uCrFluor; uniform float uCrCaus; uniform float uCrR; uniform float uCrTime; uniform mat4 modelMatrix;',
   'varying vec3 vCrP; varying vec3 vCrE; varying vec3 vCrN;',
   'vec3 crW( vec3 d ) { return normalize( mat3( modelMatrix ) * d ); }',
   // A ray leaving downward meets the table under the die: the page's colour, darkened in the die's own
@@ -1297,7 +1309,7 @@ var CRY_FS = [
   '  vec3 hit = Pw + w * ( ( ctr.y - uCrR * 0.85 - Pw.y ) / min( w.y, -0.05 ) );',
   '  float d = length( hit.xz - ( ctr.xz - uCrKey.xz * uCrR * 0.7 ) );',
   '  float sh = 1.0 - smoothstep( 0.5 * uCrR, 1.3 * uCrR, d ), caus = exp( -pow( d / ( 0.38 * uCrR ), 2.0 ) );',
-  '  vec3 fl = uCrFloor * ( 1.0 - 0.72 * sh ) + uCrTint * caus * 1.8;',
+  '  vec3 fl = uCrFloor * ( 1.0 - 0.72 * sh ) + uCrTint * caus * 1.8 * uCrCaus;',
   '  return mix( e, fl, down );',
   '}',
   'float crInkAt( int j, vec3 P ) {',
@@ -1322,6 +1334,7 @@ var CRY_FS = [
   // Whatever a set keeps inside the stone (a galaxy, a light, a vision) is met along this stretch.
   '    #ifdef CR_INNER',
   '    vec4 inner = crInner( P, dir, tMin ); col += w * att * inner.rgb; w *= 1.0 - inner.a;',
+  '    if ( w < 0.01 ) break;',
   '    #endif',
   '    P += dir * tMin; att *= exp( -uCrAbs * tMin );',
   '    vec3 n = texelFetch( uCr, ivec2( hit, 0 ), 0 ).xyz;',
@@ -1339,23 +1352,69 @@ var CRY_FS = [
   '    dir = reflect( dir, n ); P -= n * 1e-4;',
   '  }',
   // Whatever is still bouncing when the count runs out takes the room's average light.
-  '  col += w * att * crEnv( P, crW( dir ) ) * 0.6;',
+  '  if ( w >= 0.01 ) col += w * att * crEnv( P, crW( dir ) ) * 0.6;',
   '  return col;',
   '}'
 ].join('\n');
+// Pictures for stones, one texture per picture for every die that uses it. Until its file arrives a
+// picture is one flat colour, so a die thrown early shows a plain stone and never a black one. They are
+// mirrored where they repeat: a slab has no matching edges, and a plain repeat would show a hard cut.
+var CRTEX = {};
+function crystalTex(T, name, c) {
+  if (!name || !/^[a-z]+\/[a-z]+$/.test(name)) return null;
+  if (CRTEX[name]) return CRTEX[name];
+  var one = canvas(1), g = one.getContext('2d'); g.fillStyle = mix(c.base.grad[0], c.base.grad[1], 0.5); g.fillRect(0, 0, 1, 1);
+  var t = new T.Texture(one), img = new Image();
+  t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; share(t);
+  // A picture that fails to load leaves the plain stone, and the next die asks for it again.
+  t.userData.ready = new Promise(function (ok) {
+    img.onload = function () { t.dispose(); t.image = img; t.needsUpdate = true; ok(); };
+    img.onerror = function () { delete CRTEX[name]; ok(); };
+    img.src = new URL('./tex/' + name + '.webp', import.meta.url).href;
+  });
+  return (CRTEX[name] = t);
+}
+// The uniforms a set's crInner may read, the same in both qualities.
+function innerUniforms(s, cr) {
+  s.uniforms.uCrR = { value: cr.size }; s.uniforms.uCrTime = cr.time;
+  if (cr.tex) s.uniforms.uCrTex = { value: cr.tex };
+  s.vertexShader = CRY_VS + s.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n  vCrP = position; vCrN = objectNormal; vCrE = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;');
+}
+// Basic: what a stone keeps inside, met once along the bent ray and laid over a dark, plain body. No
+// bounces, no room seen through it and no far numbers, so a phone pays little more than for a solid die.
+function crystalLite(s) {
+  var cr = this.userData.cr;
+  innerUniforms(s, cr);
+  s.defines = Object.assign(s.defines || {}, { CR_LITE: '' });
+  s.uniforms.uCrIor = { value: cr.ior }; s.uniforms.uCrBody = { value: cr.body };
+  s.fragmentShader = s.fragmentShader
+    .replace('void main() {', (cr.tex ? 'uniform sampler2D uCrTex;\n' : '') +
+      'uniform float uCrIor, uCrR, uCrTime; uniform vec3 uCrBody; uniform mat4 modelMatrix; varying vec3 vCrP, vCrE, vCrN;\n' + cr.inner + '\nvoid main() {')
+    .replace('#include <map_fragment>', [
+      '#include <map_fragment>',
+      'float crInk = clamp( ( diffuseColor.a - 0.3 ) / 0.7, 0.0, 1.0 );',
+      'diffuseColor.rgb *= crInk; diffuseColor.a = 1.0;'].join('\n'))
+    .replace('#include <opaque_fragment>', [
+      'vec3 crV = normalize( vCrP - vCrE ), crN = normalize( vCrN ), crD = refract( crV, crN, 1.0 / uCrIor );',
+      // The far side as a ball sees it: near enough for a look that sits in the middle.
+      'vec4 crG = crInner( vCrP, crD, max( -2.0 * dot( vCrP, crD ), 0.0 ) );',
+      'float crF = pow( 1.0 - clamp( -dot( crN, crV ), 0.0, 1.0 ), 3.0 );',
+      'outgoingLight += ( crG.rgb + ( 1.0 - crG.a ) * uCrBody * ( 0.35 + 0.65 * crF ) ) * ( 1.0 - crInk ) * diffuse;',
+      '#include <opaque_fragment>'].join('\n'));
+}
 function crystalHook(s) {
   var cr = this.userData.cr;
   s.uniforms.uCr = { value: cr.data.tex }; s.uniforms.uCrP = { value: cr.data.count }; s.uniforms.uCrF = { value: cr.data.faces };
   s.uniforms.uCrEnv = { value: cr.env }; s.uniforms.uCrAbs = { value: cr.abs }; s.uniforms.uCrIor = { value: cr.ior };
   s.uniforms.uCrKey = GEMKEY; s.uniforms.uCrFloor = { value: cr.floor }; s.uniforms.uCrInk = { value: cr.ink };
-  s.uniforms.uCrTint = { value: cr.tint }; s.uniforms.uCrFluor = { value: cr.fluor }; s.uniforms.uCrR = { value: cr.size }; s.uniforms.uCrTime = cr.time;
+  s.uniforms.uCrTint = { value: cr.tint }; s.uniforms.uCrFluor = { value: cr.fluor }; s.uniforms.uCrCaus = { value: cr.caus };
   s.defines = Object.assign(s.defines || {}, { CR_BOUNCES: cr.bounces });
   if (cr.fire) s.defines.CR_FIRE = '';
   if (cr.inner) s.defines.CR_INNER = '';
-  s.vertexShader = CRY_VS + s.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\n  vCrP = position; vCrN = objectNormal; vCrE = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;');
+  innerUniforms(s, cr);
   s.fragmentShader = s.fragmentShader
-    .replace('void main() {', CRY_FS.replace('vec3 crTrace(', (cr.inner || '') + '\nvec3 crTrace(') + '\nvoid main() {')
+    .replace('void main() {', (cr.tex ? 'uniform sampler2D uCrTex;\n' : '') + CRY_FS.replace('vec3 crTrace(', function () { return (cr.inner || '') + '\nvec3 crTrace('; }) + '\nvoid main() {')
     .replace('#include <map_fragment>', [
       '#include <map_fragment>',
       // The stone itself has no paint: only the inked number and the facets' reflections are on the surface.
@@ -1379,19 +1438,23 @@ function crystalHook(s) {
 // A set's body: the shared atlas maps, the see-through handling its kind asks for, then its own settings.
 function setMat(T, set, o, c, q, back, hd) {
   // Crystal needs the HD shader; in Basic it falls back to blended glass.
-  var see = seeOf(set, q);
+  var see = seeOf(set, q, c), inner = innerOf(set, c);
   if (see === 'crystal') Object.assign(o, { ior: set.ior || 1.6, specularIntensity: 1, envMapIntensity: 1.2, normalScale: new T.Vector2(0.6, 0.6) });
+  if (see === 'lite') Object.assign(o, { ior: 1.5, specularIntensity: 1, envMapIntensity: 0.8 });
   if (see === 'glass') Object.assign(o, { transparent: true, ior: 1.5, specularIntensity: 1, side: back ? T.BackSide : T.FrontSide, depthWrite: !back });
   // Holes cut clean through: anything under half alpha is not drawn, and the inside of the frame shows.
   if (see === 'cutout') Object.assign(o, { alphaTest: 0.5, side: T.DoubleSide });
   if (set.physical) Object.assign(o, set.physical(c, q, back));
-  var m = new T.MeshPhysicalMaterial(o), own = set.shader, fire = see === 'crystal' && q.gems !== false;
+  var m = new T.MeshPhysicalMaterial(o), own = set.shader, fire = see === 'crystal' && q.gems !== false && set.fire !== false;
   m.onBeforeCompile = function (sh) {
     (see === 'glass' ? glassHook : rimGlowHook)(sh);
     if (see === 'crystal') crystalHook.call(m, sh);
+    if (see === 'lite') crystalLite.call(m, sh);
     if (own) own.call(m, sh, c);
   };
-  m.customProgramCacheKey = function () { return 'set:' + set.key + (back ? ':back' : '') + (see === 'crystal' ? ':cr' + (fire ? 'f' : '') : ''); };
+  m.customProgramCacheKey = function () { return 'set:' + set.key + (back ? ':back' : '') + (see === 'crystal' ? ':cr' + (fire ? 'f' : '') : see === 'lite' ? ':lite' : '') +
+    // Each look inside is its own program, so two colours of one set never share one.
+    (inner && (see === 'crystal' || see === 'lite') ? ':' + c.key : ''); };
   if (back) m.color.setScalar(0.55);
   return m;
 }
@@ -1494,17 +1557,20 @@ function makeDie(T, C, sides, size, kind, c, style, cv, q) {
   q = q || { detail: 'hd' };
   // A set may carry its own numerals (the gems' engraved serif figures).
   var K = kindOf(kind); style = K.style || style;
-  var sd = solid(sides), atl = atlas(T, sd, K.key, c, style, cv, K.bev), body = bodyGeo(T, sd, atl, size, K.key), see = seeOf(K, q);
+  var sd = solid(sides), atl = atlas(T, sd, K.key, c, style, cv, K.bev), body = bodyGeo(T, sd, atl, size, K.key), see = seeOf(K, q, c);
   var hd = q.detail !== 'basic', group = new T.Group(), mats = [], parts = [];
   var mat = bodyMat(T, K.key, atl, c, q, false); mats.push(mat);
+  var inner = innerOf(K, c), ior = c.ior || K.ior || 1.6, clock = { value: Math.random() * 100 };
+  if (see === 'lite') mat.userData.cr = { inner: inner, ior: ior, size: size, tex: crystalTex(T, c.tex, c), time: clock, body: new T.Color(c.floor || mix(c.tint || c.base.grad[1], '#000000', 0.5)) };
   if (see === 'crystal') {
     // Colour deepens with depth: a ray straight through the middle comes out the tint's colour, a long
     // path bouncing between facets comes out darker and richer.
     var tc = new T.Color(c.tint || c.base.grad[1]), across = size * 2.4;
-    var jw = jewelEnv(T, q.env);
-    mat.userData.cr = { data: crystalData(T, sd, atl, size), env: jw ? jw.gem : q.env ? q.env.cube : null, fluor: c.fluor || 0, ior: K.ior || 1.6, bounces: 4, fire: q.gems !== false,
+    // A night room has no daylight for the stone to focus onto the table, so it throws no bright caustic.
+    var jw = jewelEnv(T, q.env), night = (c.room || K.room) === 'night';
+    mat.userData.cr = { data: crystalData(T, sd, atl, size), env: jw ? (night ? jw.night : jw.gem) : q.env ? q.env.cube : null, caus: night ? 0 : 1, fluor: c.fluor || 0, ior: ior, bounces: 4, fire: q.gems !== false && K.fire !== false,
       abs: new T.Vector3(-Math.log(Math.max(tc.r, 0.02)) / across, -Math.log(Math.max(tc.g, 0.02)) / across, -Math.log(Math.max(tc.b, 0.02)) / across),
-      floor: new T.Color(c.floor || mix(pageFloor(), '#ffffff', 0.4)), tint: tc, size: size, inner: K.crystalInner || null, time: { value: Math.random() * 100 }, ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
+      floor: new T.Color(c.floor || mix(pageFloor(), '#ffffff', 0.4)), tint: tc, size: size, inner: inner, tex: crystalTex(T, c.tex, c), time: clock, ink: new T.Color(c.inkBack || mix(c.ink, '#000000', 0.55)) };
   }
   // Solid dice take shadows on themselves too: the gems and a raised number shade the faces under them.
   var main = new T.Mesh(body.geo, mat); main.castShadow = true; main.receiveShadow = K.key !== 'confetti'; main.layers.enable(1); parts.push(main);
@@ -1897,7 +1963,7 @@ function disposeStage(st) {
   // reflect it go too.
   var env = st.env3;
   Object.keys(GEMMAT).forEach(function (k) { if (GEMMAT[k].userData.env === env.cube) { SHARED.delete(GEMMAT[k]); GEMMAT[k].dispose(); delete GEMMAT[k]; } });
-  env.pmrem.dispose(); env.rt.dispose(); if (env.jewel) { env.jewel.metal.dispose(); env.jewel.rt.dispose(); env.jewel = null; } if (ENV === env) ENV = null;
+  env.pmrem.dispose(); env.rt.dispose(); if (env.jewel) { env.jewel.metal.dispose(); env.jewel.rt.dispose(); env.jewel.nrt.dispose(); env.jewel = null; } if (ENV === env) ENV = null;
   st.renderer.dispose(); try { st.renderer.forceContextLoss(); } catch (e) {}
   st.canvas.remove();
   // With no table left, the shared objects are let go of every renderer that drew them; the next
@@ -3206,7 +3272,7 @@ function portrait(o) {
   if (!QUALITY.gl) return Promise.reject(new Error('no WebGL'));
   var kind = hasSet(o.kind) ? o.kind : 'jewelled', sides = SIDES_OK.indexOf(o.sides) >= 0 ? o.sides : 20;
   var px = Math.max(24, Math.min(SNAP_PX, Math.round(o.px || 96)));
-  var job = SNAP_TURN.then(function () { return Promise.all([libs(), loadSets([kind])]); }).then(function (v) {
+  var job = SNAP_TURN.then(function () { return Promise.all([libs(), loadSets([kind], [{ kind: kind, colour: o.colour }])]); }).then(function (v) {
     var L = v[0], T = L.T, C = L.C, S = snapStage(T), st = S.st, had = ATLAS_KEPT.slice();
     var die = makeDie(T, C, sides, SNAP_SIZE, kind, coloursOf(kind, o.colour), 'rune', 256, { detail: 'hd', gems: true, env: st.env3 });
     try {
@@ -3235,7 +3301,7 @@ function portrait(o) {
 // Every set in the order a picker lists them; the first three are built in above.
 var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
   'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
-  'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem'];
+  'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass'];
 var CRIT_KEYS = { succ: ['godlight', 'dragoneye', 'seal'], fail: ['rot', 'pit', 'rift'] };
 // Crits that were retired, and the one that took each one's place: a roll or a pick saved with an old
 // name plays its nearest look. The server keeps the same list (retiredCrits in the rolls plugin).
@@ -3257,8 +3323,13 @@ function load(dir, key) {
   }
   return LOADING[id];
 }
-function loadSets(keys) {
-  return Promise.all((keys || []).filter(function (k) { return SET_KEYS.indexOf(k) >= 0 && !KINDS[k]; }).map(function (k) { return load('sets', k); }));
+// looks, when the caller knows them ([{ kind, colour }]), also waits for the pictures those colours draw from.
+function loadSets(keys, looks) {
+  return Promise.all((keys || []).filter(function (k) { return SET_KEYS.indexOf(k) >= 0 && !KINDS[k]; }).map(function (k) { return load('sets', k); })).then(function (v) {
+    var need = (looks || []).map(function (l) { return coloursOf(l.kind, l.colour); }).filter(function (c) { return c.tex; });
+    if (!need.length) return v;
+    return libs().then(function (L) { return Promise.all(need.map(function (c) { var t = crystalTex(L.T, c.tex, c); return t && t.userData.ready; })); }).then(function () { return v; });
+  });
 }
 function loadCrits(keys) {
   var all = CRIT_KEYS.succ.concat(CRIT_KEYS.fail);

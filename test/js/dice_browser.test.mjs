@@ -186,7 +186,7 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
   const c = await p.evaluate(() => Chronicle.dice.catalogue());
   assert.deepEqual(c.sets.map((s) => s.key), ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
     'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
-    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem']);
+    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass']);
   for (const s of c.sets) {
     assert.ok(s.name && s.show && s.showWhat, `${s.key} has a name and a show`);
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
@@ -209,6 +209,34 @@ test('a cut gem draws in HD with light bending through it, and in Basic as glass
   });
   assert.equal(out.hd, 'data:image/png;base64,');
   out.thrown.forEach((r) => { assert.equal(r.drawn, true); assert.deepEqual(r.values, [7, 2]); });
+});
+
+test('every painted stone and every spell in glass draws, in HD and in Basic', { skip, timeout: 300000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const kinds = ['stones', 'spellglass'], sides = [4, 6, 8, 10, 100, 12, 20], thrown = [], stills = [];
+    for (const kind of kinds) {
+      const colours = E.kindOf(kind).colours.map((c) => c.key);
+      for (const colour of colours) stills.push(await E.portrait({ kind, colour, value: 20, px: 48 }));
+      thrown.push(await E.roll({ dice: colours.map((colour, i) => ({ sides: sides[i % 7], kind, colour, value: sides[i % 7] === 100 ? 30 : 2 })), quality: { mode: 'basic' }, still: true, hold: 0 }));
+    }
+    return { stills, thrown: thrown.map((r) => r.drawn) };
+  });
+  assert.equal(out.stills.length, 18);
+  assert.equal(new Set(out.stills).size, 18, 'no two looks draw the same die');
+  assert.deepEqual(out.thrown, [true, true]);
+});
+
+test('a stone waits for its picture, and only for its own', { skip }, async (t) => {
+  const p = await page(t, null);
+  await p.evaluate(async () => {
+    window.E = await import('/static/js/dice/engine.js');
+    E.configure({ three: '/static/vendor/three-dice.min.js', cannon: '/static/vendor/cannon-es.js' });
+  });
+  p.delay['/static/js/dice/tex/stone/lava.webp'] = 600;
+  const ms = await p.evaluate(async () => { await E.libs(); await E.loadSets(['stones']); const at = performance.now(); await E.loadSets(['stones'], [{ kind: 'stones', colour: 'lava' }]); return performance.now() - at; });
+  assert.ok(ms > 500, `waited for the picture (${Math.round(ms)}ms)`);
+  assert.deepEqual(p.fetched.filter((f) => f.includes('/tex/')), ['/static/js/dice/tex/stone/lava.webp']);
 });
 
 test('every setting holds a gem on every shape of die, in HD and in Basic', { skip, timeout: 300000 }, async (t) => {
