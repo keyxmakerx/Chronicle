@@ -48,9 +48,11 @@
  * ways; the engine never rolls anything and never holds the tiers' lines,
  * only the one the server hands back.
  *
- * Everything drawn per frame goes to one canvas; soft shapes are drawn small
- * on offscreen canvases and scaled up, so a phone holds the frame rate. The
- * words are DOM text set with textContent only: a scene's words are never
+ * Where the effects engine can run (static/js/fx/cutscene_fx.js) it draws the
+ * dark and the layers on a canvas under this one, which then holds only the
+ * words' effects. Without it, and under Calm and Off, everything drawn per
+ * frame goes to this one canvas; soft shapes are drawn small on offscreen
+ * canvases and scaled up, so a phone holds the frame rate. The words are DOM text set with textContent only: a scene's words are never
  * markup.
  */
 (function (root) {
@@ -113,18 +115,81 @@
       { id: 'dust', name: 'Dust storm rolls in', about: 'A wall of dust rolls across from one side, its billowing front lit amber, and leaves the dark behind it.' }
     ],
     eye: [
-      { id: 'rift', name: 'Burning seam', about: 'A line of green fire burns across the dark and tears open into a ragged eye with a round pupil that narrows onto you; as it opens, emerald fire blooms around it and a haze of heat veils the eye.', pupil: 'round' },
-      { id: 'almond', name: 'Lids part', about: 'A thin seam of light cracks, hesitates, then the lids part on a burning iris with a slit pupil; as they open, emerald fire blooms around the eye and a haze of heat veils it.', pupil: 'slit' },
-      { id: 'gather', name: 'Sparks gather', about: 'Sparks drift out of the dark into a ring of green fire; lines of light draw the eye around it, the pupil splits open and emerald fire blooms around it under a haze of heat.', pupil: 'slit' }
+      { id: 'rift', name: 'Burning seam', about: 'A burning seam runs along the closed lids, then they part on a living eye with a round pupil that narrows onto you, lit from within in its colour.', pupil: 'round' },
+      { id: 'almond', name: 'Lids part', about: 'The closed lids part on a living eye with a slit pupil, its iris lit from within; it watches, and now and then it blinks.', pupil: 'slit' },
+      { id: 'gather', name: 'Sparks gather', about: 'Sparks drift up out of the dark and gather, and the open eye shows through them.', pupil: 'slit' }
+    ],
+    firelight: [
+      { id: 'campfire', name: 'Campfire', about: 'A campfire burns low in the middle of the screen, its light flickering over the ground and up into the smoke; under Calm and Off only its light shows.' },
+      { id: 'glow', name: 'Only its light', about: 'The warm, flickering light of a fire just out of sight below, with the dark gathering above it.' }
     ]
   };
-  var DEFAULT_LOOK = { 'fall-asleep': 'ink', 'fade-to-black': 'fade', eye: 'rift' };
+  var DEFAULT_LOOK = { 'fall-asleep': 'ink', 'fade-to-black': 'fade', eye: 'rift', firelight: 'campfire' };
   // Any eye can take either pupil; one that names none draws its look's own
   // (the `pupil` of its LOOKS entry).
   var PUPILS = [
     { id: 'round', name: 'Round', about: 'A round black pupil that widens and narrows.' },
     { id: 'slit', name: 'Dragon slit', about: 'A tall reptilian slit that narrows and flares with the fire, in a scaled, veined iris.' }
   ];
+  // What else an eye can be. The first of each list is what an eye plays when
+  // it names none, except its power and its sparks, which are then the eye's
+  // own (named in its entry, as its colours are). `big` is how much larger a
+  // large one is; `box` is how wide its lids are and how far they reach above
+  // and below its middle, in units of the eye's normal width. A scene drawn without the effects engine
+  // keeps the colour, pupil, opening and size, and draws the drawn eye.
+  var EYE = {
+    eye: [
+      { id: 'original', name: 'The original', about: 'A living eye in the dark: a wet, veined ball, an iris of lit fibres set back in it, and lids of light. It wakes, finds you, glances away and back, and blinks.', color: '#3dff7a', glow: '#d8ff6a', power: 'steady', sparks: 'none', big: 1.6, box: [1.17, 0.26, 0.24] },
+      { id: 'sky', name: 'Night sky', about: 'The same living eye with a galaxy for an iris, turning slowly round the pupil, its stars drifting as the eye moves.', color: '#6a6cff', glow: '#ffd9a0', power: 'steady', sparks: 'none', big: 1.6, box: [1.17, 0.26, 0.24] },
+      { id: 'god', name: 'Dragon god', about: 'A vast scaled eye, molten to the core, its hide cracked with light; four lesser eyes open round it.', color: '#ff3a12', glow: '#ffb52e', power: 'steady', sparks: 'few', big: 1.3, box: [1, 0.35, 0.36] },
+      { id: 'remnant', name: 'Dragon remnant', about: 'What is left of a dragon: one side cold scales and a ghostly iris, the other turning to char and embers and breaking away.', color: '#5fe0ff', glow: '#ff6a1f', power: 'steady', sparks: 'few', big: 1.35, box: [1, 0.35, 0.36] },
+      { id: 'plain', name: 'Just an eye', about: 'A lifelike eye with smooth lids and no scales, opening in the dark.', color: '#d8a13a', glow: '#ffb52e', power: 'none', sparks: 'none', big: 1.35, box: [1, 0.35, 0.36] }
+    ],
+    size: [
+      { id: 'normal', name: 'Normal', about: 'The eye sits in the middle of the screen.' },
+      { id: 'large', name: 'Large', about: 'A big eye with the dark round it.' },
+      { id: 'full', name: 'Fills the screen', about: 'The eye takes the whole screen, its lids just inside the edges.' },
+      { id: 'small', name: 'Far off', about: 'A small eye, a long way away in the dark.' }
+    ],
+    power: [
+      { id: 'none', name: 'None', about: 'An eye and nothing more.' },
+      { id: 'steady', name: 'Steady', about: 'Light leaves the lids and moves over them.' },
+      { id: 'overwhelming', name: 'Overwhelming', about: 'More light than the lids can hold: rays through the dark, surging every few seconds.' }
+    ],
+    life: [
+      { id: 'awake', name: 'Awake', about: 'It watches you, glances away now and then, and blinks.' },
+      { id: 'calm', name: 'Calm', about: 'It holds your gaze a long time and seldom blinks.' },
+      { id: 'restless', name: 'Restless', about: 'It darts about, blinks often, and its pupil will not settle.' }
+    ],
+    lids: [
+      { id: 'wide', name: 'Wide open', about: 'The lids open all the way.' },
+      { id: 'narrowed', name: 'Narrowed', about: 'The lids stay half closed, as if it is judging you.' }
+    ],
+    sparks: [
+      { id: 'none', name: 'None', about: 'Nothing drifts round it.' },
+      { id: 'few', name: 'A few', about: 'A few sparks in its power colour drift up past it.' },
+      { id: 'many', name: 'Many', about: 'Sparks in its power colour pour up past it.' }
+    ]
+  };
+  function eyePick(key, v) {
+    for (var i = 0; i < EYE[key].length; i++) if (EYE[key][i].id === v) return EYE[key][i];
+    return null;
+  }
+  // eyeParams reads an eye's settings, every one filled in.
+  function eyeParams(p) {
+    var e = eyePick('eye', p.eye) || EYE.eye[0], out = { eye: e.id, color: colour(p.color, e.color), glow: colour(p.glow, e.glow) };
+    ['size', 'life', 'lids'].forEach(function (k) { out[k] = (eyePick(k, p[k]) || EYE[k][0]).id; });
+    ['power', 'sparks'].forEach(function (k) { out[k] = (eyePick(k, p[k]) || { id: e[k] }).id; });
+    return out;
+  }
+  // eyeScale is how much larger than normal an eye is drawn, W being the
+  // normal width and cy its middle on a screen w by h. Filling the screen
+  // stops where a lid would leave it, but is never smaller than large.
+  function eyeScale(set, W, w, h, cy) {
+    var e = eyePick('eye', set.eye);
+    if (set.size !== 'full') return set.size === 'large' ? e.big : set.size === 'small' ? 0.55 : 1;
+    return Math.max(e.big, Math.min(w * 0.94 / e.box[0], (cy - 8) / e.box[1], (h - cy - 8) / e.box[2]) / W);
+  }
   var DEFAULT_EYE = '#3dff7a';
   var DEFAULT_EMBER = '#ff9a3c';
   // Each kind that takes a colour starts from its own; the server keeps the
@@ -208,7 +273,15 @@
       if (o.kind === 'eye') {
         n.params.look = look('eye', p.look);
         n.params.pupil = pupil(p.pupil, n.params.look);
+        // Only a setting that differs from what the eye plays without it is
+        // kept, as for the fade's look.
+        var all = eyeParams(p), own = eyeParams({ eye: all.eye });
+        n.params.color = all.color;
+        if (all.eye !== EYE.eye[0].id) n.params.eye = all.eye;
+        ['glow', 'size', 'power', 'life', 'lids', 'sparks'].forEach(function (k) { if (all[k] !== own[k]) n.params[k] = all[k]; });
       }
+      // Named only when it is not the default, as for the fade.
+      if (o.kind === 'firelight' && look(o.kind, p.look) !== DEFAULT_LOOK[o.kind]) n.params.look = p.look;
       out.overlays.push(n);
     });
     (Array.isArray(s.text) ? s.text : []).slice(0, 12).forEach(function (t) {
@@ -407,7 +480,7 @@
   }
 
   var pure = {
-    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT, TEXT_IN_OF: TEXT_IN_OF, TEXT_OUT_OF: TEXT_OUT_OF,
+    KINDS: KINDS, LOOKS: LOOKS, PUPILS: PUPILS, EYE: EYE, eyeParams: eyeParams, eyeScale: eyeScale, DEFAULT_LOOK: DEFAULT_LOOK, ESCAPE_AFTER: ESCAPE_AFTER, TEXT_IN: TEXT_IN, TEXT_OUT: TEXT_OUT, TEXT_IN_OF: TEXT_IN_OF, TEXT_OUT_OF: TEXT_OUT_OF,
     normalise: normalise, timeline: timeline, activeAt: activeAt, ending: ending,
     lidOpen: lidOpen, eyeOpen: eyeOpen, noise: noise, rng: rng
   };
@@ -1393,7 +1466,7 @@
   };
 
   // Firelight: the warm, restless light of a hearth or a campfire just out
-  // of sight below, flickering on two rhythms and leaning as the flames do,
+  // of sight below (the fire itself is only drawn on the effects engine), flickering on two rhythms and leaning as the flames do,
   // with the dark gathering above it.
   function Firelight(ov, seed, rm) { this.col = rgb(ov.params.color); this.rm = rm; this.seed = seed; }
   Firelight.prototype.layout = function (w, h) { this.w = w; this.h = h; };
@@ -1711,7 +1784,8 @@
     var r = rng(seed);
     this.lk = ov.params.look || DEFAULT_LOOK.eye;
     this.pupil = pupil(ov.params.pupil, this.lk);
-    this.hex = ov.params.color;
+    this.set = eyeParams(ov.params);
+    this.hex = this.set.color;
     this.col = rgb(this.hex);
     this.hot = mix(this.col, WHITE, 0.7);
     this.deep = mix(this.col, BLACK, 0.55);
@@ -1727,6 +1801,10 @@
     this.g = this.box.getContext('2d');
   }
   Eye.prototype.layout = function (cx, cy, W, dpr, vw, vh) {
+    // The drawn eye stops at twice its size: past that its flames cost too
+    // much to paint. The effects engine draws the full size.
+    var k = eyeScale(this.set, W, vw, vh, cy);
+    this.size = W * k; W *= Math.min(k, 2);
     this.cx = cx; this.cy = cy; this.W = W; this.dpr = dpr;
     this.bw = W * 1.75; this.bh = W * 1.45;
     this.box.width = Math.round(this.bw * dpr);
@@ -2368,7 +2446,7 @@
   // written the page's own line takes over.
   WordFX.prototype.ink = function (g, a, now) {
     var L = this.L, sp = sprites(this.hex), dt = dot(this.hex), soft = L.fs * 0.45;
-    var hand = this.gain * (1 - clamp01((a - 2.24) / 0.36)), i, k;
+    var hand = (1 - clamp01((a - 2.24) / 0.36)), i, k;
     for (i = 0; i < this.rows.length; i++) {
       var w = this.rows[i], y0 = w.b0, y1 = w.b1;
       if (a >= w.s1) { part(g, L.img, L, w.x0 - soft, w.x1 + soft, y0, y1, hand); continue; }
@@ -2459,8 +2537,8 @@
     if (a < ASH_EDGE + 0.1) {
       for (i = 0; i < this.bands.length; i++) {
         var y0 = -L.fs * 0.5 + i * bh, e = edge + this.bands[i];
-        part(g, L.img, L, e + soft, L.w + L.pad, y0, y0 + bh, this.gain);
-        for (k = 0; k < 3; k++) part(g, L.img, L, e + k * soft / 3, e + (k + 1) * soft / 3, y0, y0 + bh, this.gain * (k + 0.5) / 3);
+        part(g, L.img, L, e + soft, L.w + L.pad, y0, y0 + bh, 1);
+        for (k = 0; k < 3; k++) part(g, L.img, L, e + k * soft / 3, e + (k + 1) * soft / 3, y0, y0 + bh, (k + 0.5) / 3);
         g.globalCompositeOperation = 'lighter';
         for (k = 0; k < 3; k++) part(g, this.hot, L, e + k * soft, e + (k + 1) * soft, y0, y0 + bh, [0.9, 0.5, 0.2][k]);
         g.globalCompositeOperation = 'source-over';
@@ -2634,11 +2712,8 @@
   };
   // paint draws the word effects under way on the scene's canvas, in the
   // host's CSS pixels; now is the wall clock, which the CSS animations keep.
-  Words.prototype.paint = function (g, now, lit) {
+  Words.prototype.paint = function (g, now) {
     if (this.quiet) return;
-    // The effects engine lifts and blooms bright canvas pixels, so letters
-    // drawn there go in fainter to come out as bright as the page's own.
-    this.gain = lit ? 0.65 : 1;
     for (var i = 0; i < this.lines.length; i++) {
       var l = this.lines[i];
       if (l.trace && l.node && !l.gone) this.start(l.spec['in'], l, i, now);
@@ -2646,7 +2721,6 @@
     for (i = this.live.length - 1; i >= 0; i--) {
       var e = this.live[i];
       if (!e.fx) e.fx = new WordFX(e.kind, e.line, e.at == null ? now : e.at, this.seed + e.i * 7 + e.kind.length);
-      e.fx.gain = this.gain;
       var more = e.fx.paint(g, now);
       if (e.node) { e.node.classList.add('cs-cut-drawn'); e.node = null; }
       if (!more) this.live.splice(i, 1);
@@ -2772,15 +2846,30 @@
       if (ATMOSPHERE[o.kind]) return new ATMOSPHERE[o.kind](o, seed + i + 1, rm);
       return new EmberLayer(o, rm);
     });
-    // The effects engine draws what it can of the scene over this canvas;
+    // The effects engine draws the scene on a canvas under this one;
     // null where it cannot run, or under Calm and Off, and then every layer
     // is drawn here as before.
-    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, { reduced: rm || still }) : null;
+    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, {
+      reduced: rm || still, scene: scene,
+      // A scene at rest draws no more frames, so it is drawn once by hand.
+      onLost: function () { if (resting && !done) draw(0); }
+    }) : null;
+    // Falling asleep is drawn here even so, on a canvas of its own under the
+    // engine's, so the scene's layers stay in front of the dark.
+    var under = null, uctx = null;
+    if (gpu && scene.background.kind === 'fall-asleep') {
+      under = doc.createElement('canvas');
+      under.className = 'cs-cut-canvas';
+      under.setAttribute('aria-hidden', 'true');
+      el.insertBefore(under, gpu.canvas);
+      uctx = under.getContext('2d');
+    }
     var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm, el, rm || still);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
+    var campfire = scene.overlays.some(function (o) { return o.kind === 'firelight' && o.params.look !== 'glow'; });
     var sigil = null;
     layers.forEach(function (l) { if (!sigil && l instanceof Sigil) sigil = l; });
-    var w = 0, h = 0, dpr = 1;
+    var w = 0, h = 0, dpr = 1, slept = false;
 
     function layout() {
       w = el.clientWidth || window.innerWidth;
@@ -2788,21 +2877,26 @@
       dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
+      if (under) { under.width = canvas.width; under.height = canvas.height; }
       bg.resize(w, h);
       var W = Math.min(w * 0.72, h * 0.5, 560);
       // The eye makes room only for words in the middle; a corner card sits clear of it.
-      var cy = hasEye && scene.text.some(function (x) { return !x.layout; }) ? h * 0.4 : h * 0.47;
+      var cy = hasEye && scene.text.some(function (x) { return !x.layout; }) ? h * 0.4 : h * 0.47, eye = layers.filter(function (l) { return l instanceof Eye; })[0];
+      if (eye && eye.set.size === 'full') cy = h * (cy < h * 0.45 ? 0.45 : 0.49);
       layers.forEach(function (l) { if (l instanceof Eye) l.layout(w / 2, cy, W, dpr, w, h); else l.layout(w, h); });
       if (hasEye) {
         wordsEl.classList.remove('cs-cut-mid');
-        wordsEl.style.top = Math.round(cy + W * 0.235 * 1.3 + Math.max(26, h * 0.05)) + 'px';
+        // Under the lids; an eye that fills the screen has them across its foot.
+        var foot = cy + Math.max(0.306 * W, eyePick('eye', eye.set.eye).box[2] * eye.size) + Math.max(26, h * 0.05);
+        wordsEl.style.top = Math.round(Math.min(foot, Math.max(h * 0.83, cy + 0.306 * W))) + 'px';
       } else if (sigil) {
         // Words in the middle sit under a magic circle, never across it.
         wordsEl.classList.remove('cs-cut-mid');
         wordsEl.style.top = Math.round(sigil.cy + sigil.R * 1.08 + Math.max(18, h * 0.035)) + 'px';
       } else {
         wordsEl.classList.add('cs-cut-mid');
-        wordsEl.style.top = '';
+        // Above the flames, where a campfire is drawn.
+        wordsEl.style.top = campfire && gpu && !gpu.dead ? '36%' : '';
       }
     }
 
@@ -2828,13 +2922,20 @@
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       var bgp = 0, fx = gpu && !gpu.dead ? gpu : null;
+      if (!fx && under) { el.removeChild(under); under = null; }
       if (fx) fx.begin();
       for (var i = 0; i < act.length; i++) {
         var a = act[i];
         if (a.type !== 'background') continue;
         bgp = a.progress;
-        if (fx && fx.claimsBackground(scene.background)) fx.background(scene.background.params.look, a.progress);
-        else bg.draw(ctx, t, a.progress);
+        if (!fx) { bg.draw(ctx, t, a.progress); continue; }
+        if (fx.claimsBackground(scene.background)) { fx.background(scene.background, a.progress); continue; }
+        // Once it is dark the engine keeps it dark, and this canvas rests.
+        if (a.progress >= 1) fx.dark();
+        if (slept) continue;
+        slept = a.progress >= 1;
+        uctx.clearRect(0, 0, under.width, under.height);
+        bg.draw(uctx, t, a.progress);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       for (i = 0; i < act.length; i++) {
@@ -2844,12 +2945,17 @@
         if (since >= 0 && builtLag[act[i].index] == null) builtLag[act[i].index] = t - tc;
         if (builtLag[act[i].index] != null) since += t - tc - builtLag[act[i].index];
         // Under reduced motion a layer simply fades in over its build-up.
-        if (fx && fx.claims(ov.kind)) { fx.layer(ov.kind, act[i].progress, 1, ov.params.color); continue; }
-        if (fx && ov.kind === 'letterbox') fx.letterbox(BAR * easeOut(act[i].progress));
+        if (fx && fx.claims(ov.kind)) {
+          var lay = layers[act[i].index], eye = lay instanceof Eye;
+          var info = { color: ov.params.color, look: ov.params.look, seed: seed + act[i].index + 1, since: since, bar: BAR, x: lay.cx, y: lay.cy, size: eye ? lay.size : lay.R };
+          if (eye) { info.pupil = lay.pupil; for (var es in lay.set) if (es !== 'size') info[es] = lay.set[es]; }
+          fx.layer(ov.kind, act[i].progress, info);
+          continue;
+        }
         layers[act[i].index].draw(ctx, t, act[i].progress, since, dt, rm ? smooth(0, 1, act[i].progress) : 1);
       }
-      words.paint(ctx, t, !!fx);
-      if (fx) fx.render(t);
+      words.paint(ctx, t);
+      if (fx) fx.render(t, w, h);
       words.update(act);
       if (grainEl && !grainOn && (bgp > 0.3 || scene.background.kind === 'black')) { grainOn = true; grainEl.style.opacity = '0.07'; }
       var en = ending(tl, tc);
@@ -3356,6 +3462,7 @@
     },
     looks: LOOKS,
     pupils: PUPILS,
+    eyes: EYE,
     colors: DEFAULT_COLOR,
     _pure: pure
   };

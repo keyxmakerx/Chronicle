@@ -65,7 +65,7 @@ func OverlayWords(o Overlay) string {
 	if c != "" {
 		noun = c + " " + noun
 	}
-	return fmt.Sprintf("%s at %s, building over %s", noun, Secs(o.At), Secs(o.Seconds)) + LookWords(o.Kind, o.Params.Look) + PupilWords(o)
+	return fmt.Sprintf("%s at %s, building over %s", noun, Secs(o.At), Secs(o.Seconds)) + EyeWords(o) + LookWords(o.Kind, o.Params.Look) + PupilWords(o)
 }
 
 // PupilWords names an eye's pupil, saying when it is the look's own because
