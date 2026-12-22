@@ -155,3 +155,21 @@ func TestAddHeroNumbers_FromRequest(t *testing.T) {
 		t.Fatal("numbers off every array were accepted")
 	}
 }
+
+// Two kits don't add up: a tactician with +3 and +9 Stamina kits gets the +9,
+// in either order, and a kit to ask for first gives nothing.
+func TestHeroNumberFieldsTwoKits(t *testing.T) {
+	ranger := &HeroChoice{Name: "Ranger", Properties: map[string]any{"stamina_bonus": float64(3)}}
+	asked := &HeroChoice{Name: "Mountain", State: HeroChoiceStateAskFirst, Properties: map[string]any{"stamina_bonus": float64(12)}}
+	for _, kits := range [][]*HeroChoice{{ranger, warriorPriest}, {warriorPriest, ranger}, {ranger, warriorPriest, asked}} {
+		res := picked(censor, kits[0])
+		res["kit"] = heroPickResult{choice: kits[0], choices: kits}
+		got, err := heroNumberFields(numbersFixture(), res, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got["stamina_max"] != 30 || got["winded"] != 15 {
+			t.Errorf("kits %v: stamina %v, winded %v; want 30 and 15", kits, got["stamina_max"], got["winded"])
+		}
+	}
+}
