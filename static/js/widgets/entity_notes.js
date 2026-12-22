@@ -666,6 +666,8 @@
         comp.form = compSlot.querySelector('form');
         mountEditor(draft ? draft.html : n ? (n.bodyHtml || (n.body ? '<p>' + esc(extractText(n.body)) + '</p>' : '')) : '');
         setAudience(comp.audience);
+        comp.form.addEventListener('input', guardLeaving);
+        guardLeaving();
         if (!draft) focusComposer(n ? 'body' : 'title');
       }
 
@@ -688,7 +690,8 @@
             extensions: ext,
             content: html || '<p></p>',
             editorProps: { attributes: { class: 'en-prose en-editor-area', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note' } },
-            onTransaction: syncFmt
+            onTransaction: syncFmt,
+            onUpdate: guardLeaving
           });
           comp.form.querySelector('.en-fmt').hidden = false;
         } else {
@@ -696,6 +699,11 @@
           comp.textarea = mount.querySelector('textarea');
           comp.textarea.value = htmlToText(html);
         }
+      }
+      // An unsent note is asked about before the page is left.
+      function guardLeaving() {
+        if (composerDirty()) Chronicle.markDirty('entity-notes', { carried: true });
+        else Chronicle.markClean('entity-notes');
       }
       function syncFmt() {
         if (!comp || !comp.editor) return;
@@ -797,6 +805,7 @@
         var form = comp.form;
         var editor = comp.editor;
         comp = null;
+        Chronicle.markClean('entity-notes');
         var finish = function () {
           if (editor) { try { editor.destroy(); } catch (e) {} }
           if (form.parentNode) form.parentNode.removeChild(form);
@@ -990,6 +999,7 @@
         destroyed = true;
         if (comp && comp.editor) { try { comp.editor.destroy(); } catch (e) {} }
         comp = null;
+        Chronicle.markClean('entity-notes');
         clearInterval(pollTimer);
         clearInterval(agoTimer);
         if (sized) sized.disconnect();

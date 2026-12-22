@@ -240,3 +240,103 @@ func TestPostSaveAnswer_GMOnlyContent(t *testing.T) {
 		}
 	}
 }
+
+// oneService answers with a single stored post, however it is asked.
+type oneService struct {
+	postsDmGrantService
+	post Post
+}
+
+func (s oneService) GetByID(context.Context, string) (*Post, error) {
+	p := s.post
+	return &p, nil
+}
+
+// TestGetPostText pins what the text editor is given to open: the body under
+// the names it reads, a player copy marked locked for a writer who is served
+// less than is stored, and nothing at all of a GM-only post.
+func TestGetPostText(t *testing.T) {
+	secret := `<p>Lore. <span data-secret="true">The duke is a vampire.</span></p>`
+	entry := json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","content":[` +
+		`{"type":"text","text":"Lore. "},{"type":"text","text":"The duke is a vampire.","marks":[{"type":"secret"}]}]}]}`)
+
+	tests := []struct {
+		name       string
+		role       campaigns.Role
+		private    bool
+		wantStatus int
+		wantSecret bool
+		wantLocked bool
+	}{
+		{"owner", campaigns.RoleOwner, false, http.StatusOK, true, false},
+		{"scribe", campaigns.RoleScribe, false, http.StatusOK, false, true},
+		{"player", campaigns.RolePlayer, false, http.StatusOK, false, true},
+		{"scribe asks for a GM-only post", campaigns.RoleScribe, true, http.StatusNotFound, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewHandler(oneService{post: Post{ID: "p1", EntityID: "ent", CampaignID: "camp-1", IsPrivate: tt.private, Entry: entry, EntryHTML: &secret}})
+			h.SetEntityGate(postsDmGrantGate{campaignOf: map[string]string{"ent": "camp-1"}})
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "eid", Value: "ent"}, {Name: "pid", Value: "p1"}})
+			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: tt.role, IsMember: true})
+			auth.SetSession(c, &auth.Session{UserID: "u1"})
+
+			err := h.GetPostText(c)
+			if tt.wantStatus != http.StatusOK {
+				assertAppError(t, err, tt.wantStatus)
+				return
+			}
+			if err != nil {
+				t.Fatalf("GetPostText: %v", err)
+			}
+			var got struct {
+				Entry  map[string]any `json:"entry"`
+				HTML   string         `json:"entry_html"`
+				Locked bool           `json:"locked"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("body %s: %v", rec.Body, err)
+			}
+			if !strings.Contains(got.HTML, "Lore.") || got.Entry["type"] != "doc" {
+				t.Errorf("the text is missing: %s", rec.Body)
+			}
+			if has := strings.Contains(rec.Body.String(), "vampire"); has != tt.wantSecret {
+				t.Errorf("GM-only text served = %v, want %v: %s", has, tt.wantSecret, rec.Body)
+			}
+			if got.Locked != tt.wantLocked {
+				t.Errorf("locked = %v, want %v", got.Locked, tt.wantLocked)
+			}
+		})
+	}
+}
+
+// TestOpenEntry pins that a body is kept as the document itself, however many
+// times it arrives wrapped in a JSON string, and that nothing else is kept.
+func TestOpenEntry(t *testing.T) {
+	doc := `{"type":"doc"}`
+	wrap := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	tests := []struct {
+		name, in, want string
+		wantErr        bool
+	}{
+		{"a document", doc, doc, false},
+		{"as the editor sends it", wrap(doc), doc, false},
+		{"wrapped twice", wrap(wrap(doc)), doc, false},
+		{"null", `null`, "", false},
+		{"empty string", `""`, "", false},
+		{"an empty string wrapped past reason", wrap(wrap(wrap(""))), "", true},
+		{"plain words", wrap("hello"), "", true},
+		{"a list", `[1]`, "", true},
+		{"wrapped past reason", wrap(wrap(wrap(wrap(doc)))), "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := openEntry(json.RawMessage(tt.in))
+			if (err != nil) != tt.wantErr || string(got) != tt.want {
+				t.Errorf("openEntry = %q, %v; want %q, error %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}

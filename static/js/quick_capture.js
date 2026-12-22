@@ -13,6 +13,7 @@
 
   var overlay = null;
   var isOpen = false;
+  var draftFor = ''; // the campaign the kept text was written in
 
   // --- Campaign ID Extraction ---
 
@@ -100,7 +101,7 @@
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn-secondary text-sm px-3 py-1.5';
     cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', close);
+    cancelBtn.addEventListener('click', discard);
 
     var submitBtn = document.createElement('button');
     submitBtn.type = 'button';
@@ -147,8 +148,13 @@
     var titleInput = document.getElementById('qc-title');
     var contentArea = document.getElementById('qc-content');
 
-    titleInput.value = 'Quick Note - ' + formatDate(now) + ' ' + formatTime(now);
-    contentArea.value = '';
+    // Escape or a stray click outside keeps what was typed; Cancel and a
+    // saved note clear it.
+    if (!contentArea.value.trim() || draftFor !== cid) {
+      titleInput.value = 'Quick Note - ' + formatDate(now) + ' ' + formatTime(now);
+      contentArea.value = '';
+    }
+    draftFor = cid;
 
     overlay.style.display = '';
     isOpen = true;
@@ -162,6 +168,11 @@
     if (!isOpen) return;
     overlay.style.display = 'none';
     isOpen = false;
+  }
+
+  function discard() {
+    document.getElementById('qc-content').value = '';
+    close();
   }
 
   // --- Submit ---
@@ -203,7 +214,7 @@
         return res.json();
       })
       .then(function (note) {
-        close();
+        discard();
         // The link opens the Journal at the new note.
         var journalUrl = '/campaigns/' + encodeURIComponent(cid) + '/journal' +
           (note && note.id ? '/' + encodeURIComponent(note.id) : '');
