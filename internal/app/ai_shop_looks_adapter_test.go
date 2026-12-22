@@ -3,6 +3,11 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
@@ -105,5 +110,87 @@ func TestAIShopLooksPassTheArmorysChecks(t *testing.T) {
 	}
 	if p := front.Plan(ctx, "c", owner, rec("storefront", map[string]any{"sign_words": "A name far too long for any sign board"})); p.Error == "" {
 		t.Fatal("the sign's length was not checked")
+	}
+}
+
+// The AI's lists of painted squares, dealers and bays are the armory's own, so
+// a piece added to the Shops street or the long room can't be left out here.
+func TestAIShopLookPiecesMatchTheArmorys(t *testing.T) {
+	var src strings.Builder
+	for _, f := range []string{"shop_front_building.go", "shop_front_dealer.go", "shop_room_bays_validate.go"} {
+		raw, err := os.ReadFile("../plugins/armory/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src.Write(raw)
+	}
+	quoted := regexp.MustCompile(`"([^"]*)"`)
+	for list, got := range records.ShopLookPieces() {
+		m := regexp.MustCompile(`(?m)^\s*` + list + `\s*=\s*setOf\((.*)\)$`).FindStringSubmatch(src.String())
+		if m == nil {
+			t.Errorf("the armory has no list %s", list)
+			continue
+		}
+		var want []string
+		for _, q := range quoted.FindAllStringSubmatch(m[1], -1) {
+			want = append(want, q[1])
+		}
+		sort.Strings(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: the AI has %v\nthe armory has %v", list, got, want)
+		}
+	}
+}
+
+// A painted building, a dealer, a long room and its rolls pass the armory's
+// checks as written, and what it refuses is refused at review.
+func TestAIPaintedShopPassesTheArmorysChecks(t *testing.T) {
+	ctx := context.Background()
+	rooms, fronts := &shopRoomsFake{rooms: map[string]json.RawMessage{}}, &shopFrontsFake{fronts: map[string]json.RawMessage{}}
+	a := aiShopLooksAdapter{rooms: rooms, fronts: fronts}
+	room, front := records.NewShopRoomKind(a, shopPage{}, ownsAll{}), records.NewStorefrontKind(a, shopPage{}, ownsAll{})
+	owner := records.Actor{UserID: "o", Role: 3}
+	rec := func(kind string, f map[string]any) records.Record {
+		f["shop"] = "The Rusty Anchor"
+		return records.Record{Kind: kind, Action: records.ActionUpdate, Fields: f}
+	}
+	if err := front.Apply(ctx, "c", owner, rec("storefront", map[string]any{
+		"building": map[string]any{"street": []any{"bread-window", "plank-door"}, "floors": []any{[]any{"low-timber", "brick-wall"}}, "roof": "battlements",
+			"top": []any{"turret", "nothing"}, "squares": map[string]any{"u0-1": map[string]any{"wall": "#445566"}}},
+		"dealer": map[string]any{"figure": "coat", "when": "night"}})); err != nil {
+		t.Fatal(err)
+	}
+	var fr armory.ShopFront
+	_ = json.Unmarshal(fronts.fronts["s1"], &fr)
+	if fr.Building == nil || fr.Building.Upper[0][1] != "w_brick" || fr.Building.Own["u0-1"].Wall != "#445566" || fr.Dealer == nil || fr.Dealer.When != "night" {
+		t.Fatalf("storefront %+v", fr)
+	}
+	for name, b := range map[string]map[string]any{
+		"a floor of another width": {"floors": []any{[]any{"low-timber"}}},
+		"a square off the grid":    {"squares": map[string]any{"g9": map[string]any{"wall": "#445566"}}},
+	} {
+		if p := front.Plan(ctx, "c", owner, rec("storefront", map[string]any{"building": b})); p.Error == "" {
+			t.Errorf("%s was not refused", name)
+		}
+	}
+
+	if err := room.Apply(ctx, "c", owner, rec("shop-room", map[string]any{
+		"bays":  map[string]any{"floor": "earth", "place": "sea", "list": []any{"door", "keeper", map[string]any{"kind": "window", "things": []any{"barrel", "crystal"}, "life": []any{"moths"}, "view": "fey", "light": "candles", "wood": "#112233"}}},
+		"rolls": map[string]any{"haggle": true}})); err != nil {
+		t.Fatal(err)
+	}
+	var got armory.ShopRoomLayout
+	_ = json.Unmarshal(rooms.rooms["s1"], &got)
+	if got.Bays == nil || len(got.Bays.List) != 3 || got.Bays.List[2].Own["light"] != "candles" || got.Bays.World.Place != "sea" {
+		t.Fatalf("bays %+v", got.Bays)
+	}
+	// What the block leaves out is what the armory itself fills in.
+	var usual armory.ShopRoomRolls
+	_ = json.Unmarshal([]byte(`{"haggle":true}`), &usual)
+	if got.Rolls == nil || *got.Rolls != usual {
+		t.Fatalf("rolls %+v, want %+v", got.Rolls, usual)
+	}
+	if p := room.Plan(ctx, "c", owner, rec("shop-room", map[string]any{"bays": map[string]any{"list": []any{"door", "shelves"}}})); p.Error == "" {
+		t.Error("a room with no keeper was not refused")
 	}
 }

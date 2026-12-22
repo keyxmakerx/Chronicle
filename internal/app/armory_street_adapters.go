@@ -6,9 +6,10 @@ import (
 	"net/http"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
-	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
 )
 
 // maxStreetShops bounds one street; a campaign with more is told so.
@@ -92,4 +93,23 @@ func (a *armoryShopListerAdapter) ListShops(ctx context.Context, campaignID stri
 		out = append(out, s)
 	}
 	return out, truncated, nil
+}
+
+// syncShopStreetAdapter implements syncapi.ShopStreetReader over the armory's
+// street service, so the Foundry module sees the street the web page draws.
+type syncShopStreetAdapter struct {
+	svc armory.ShopStreetService
+}
+
+var _ syncapi.ShopStreetReader = (*syncShopStreetAdapter)(nil)
+
+func (a *syncShopStreetAdapter) Street(ctx context.Context, campaignID, shopEntityID string, role int, userID string) (any, error) {
+	v, err := a.svc.Street(ctx, campaignID, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	if shopEntityID != "" {
+		v = v.Only(shopEntityID)
+	}
+	return v, nil
 }

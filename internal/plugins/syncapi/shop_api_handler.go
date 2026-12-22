@@ -76,6 +76,45 @@ func (h *APIHandler) GetShopRoom(c *echo.Context) error {
 	return c.JSON(http.StatusOK, shopRoomAPIResponse{Layout: layout, Goods: goods})
 }
 
+// ShopStreetReader reads the Shops street as one viewer sees it, or with a
+// shop id only that shop, the dealers beside it and its town's look. The
+// implementation lives behind internal/app so this plugin names no other
+// plugin's types; the answer is opaque and serialised as given.
+type ShopStreetReader interface {
+	Street(ctx context.Context, campaignID, shopEntityID string, role int, userID string) (any, error)
+}
+
+// SetShopStreetReader wires the street read. It shares the shop room's addon
+// gate. Unwired, the route answers 404.
+func (h *APIHandler) SetShopStreetReader(r ShopStreetReader) {
+	h.shopStreetReader = r
+}
+
+// GetShopStreet returns the shops as storefronts, with what their streets look like.
+// GET /api/v1/campaigns/:id/armory/shops/street?audience=players&shop=
+//
+// It answers for the key's own viewer. With `?audience=players` it answers as
+// any player at the table sees it, a Player with no per-user grants, so the
+// module may send the answer to every player: a shop, a town or a dealer kept
+// from players is never in it. That can only narrow what the key reads.
+func (h *APIHandler) GetShopStreet(c *echo.Context) error {
+	if h.shopStreetReader == nil {
+		return apperror.NewNotFound("shops")
+	}
+	ctx := c.Request().Context()
+	campaignID := c.Param("id")
+	role, userID := int(campaigns.RolePlayer), ""
+	if !playersAudience(c) {
+		userID = h.resolveUserID(c)
+		role = h.visibilityRoleFor(ctx, campaignID, userID, h.resolveRole(c))
+	}
+	v, err := h.shopStreetReader.Street(ctx, campaignID, c.QueryParam("shop"), role, userID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, v)
+}
+
 // playerVisibleGoods keeps the "sells" relations a plain player can see, with
 // one batched visibility check for all item pages.
 func (h *APIHandler) playerVisibleGoods(ctx context.Context, campaignID string, rels []relations.Relation) ([]relations.Relation, error) {

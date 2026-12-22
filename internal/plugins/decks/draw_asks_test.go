@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/keyxmakerx/chronicle/internal/aiplug"
 )
 
 // askWorld is a hero deck for Tam that players may not draw from on their
@@ -173,6 +175,38 @@ func TestADecksDescription(t *testing.T) {
 	fx.must(json.Unmarshal([]byte(deckPeek(camp, dd, "For Tam", nil)), &peek))
 	if !strings.HasPrefix(peek.Text, "What Tam blurts out. ") {
 		t.Errorf("the hover card's text: %q", peek.Text)
+	}
+}
+
+// The AI writes a description with a new deck, changes and clears it, and
+// reads it back.
+func TestAIDeckDescription(t *testing.T) {
+	r := newAIRig(t)
+	must := func(rec aiplug.Record) {
+		t.Helper()
+		if err := r.deck.Apply(bg, camp, aiDirector, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(fields map[string]any) string {
+		t.Helper()
+		_, text, err := r.ai.Lookup().Answer(bg, camp, aiDirector, aiplug.Record{Fields: fields})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+	must(aiRec("deck", "create", "Omens", map[string]any{"for": "events", "description": "What the omens say"}))
+	if got := read(map[string]any{"deck": "Omens"}); !strings.Contains(got, "Description: What the omens say\n") {
+		t.Errorf("one deck:\n%s", got)
+	}
+	must(aiRec("deck", "update", "Omens", map[string]any{"description": "Signs of the storm"}))
+	if got := read(nil); !strings.Contains(got, `Its description: "Signs of the storm".`) {
+		t.Errorf("the list:\n%s", got)
+	}
+	must(aiRec("deck", "update", "Omens", map[string]any{"description": "none"}))
+	if got := read(nil); strings.Contains(got, "description") {
+		t.Errorf("a cleared description still reads:\n%s", got)
 	}
 }
 

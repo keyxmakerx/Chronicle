@@ -5460,6 +5460,7 @@ func (a *App) RegisterRoutes() {
 		&armoryShopListerAdapter{svc: entityService},
 		stashSvc,
 	)
+	syncAPIHandler.SetShopStreetReader(&syncShopStreetAdapter{svc: shopStreetService})
 	armory.RegisterStreetRoutes(e, armory.NewShopStreetHandler(shopStreetService), campaignService, authService, addonService)
 	armory.RegisterShelfRoutes(e, armory.NewShopTodayHandler(shopTodaySvc), campaignService, authService, addonService)
 
@@ -7665,6 +7666,8 @@ func (a *App) RegisterRoutes() {
 		frWorld = &fieldRulesWorld{pages: entityService, calendars: calendarService, eras: eraVersionService}
 		fieldRulesSvc = fieldrules.NewService(fieldrules.NewRepository(a.DB), frWorld)
 		fieldrules.RegisterRoutes(e, fieldrules.NewHandler(fieldRulesSvc), campaignService, authService)
+		exportSvc.SetFieldRuleExporter(&fieldRuleExportAdapter{svc: fieldRulesSvc})
+		exportSvc.SetFieldRuleImporter(&fieldRuleImportAdapter{svc: fieldRulesSvc})
 		words := fieldWordsAdapter{svc: fieldRulesSvc}
 		entityHandler.SetFieldWords(words)
 		if fw, ok := entityService.(interface{ SetFieldWords(entities.FieldWords) }); ok {

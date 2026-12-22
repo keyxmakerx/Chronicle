@@ -29,7 +29,7 @@ func (*decksLookup) LookupInfo() aiplug.LookupInfo {
 		Brief: "the campaign's card decks. The owner's full read lists every deck, and with `deck` its rules, cards, where each copy is and any open moment; a player's own key and the owner's what-players-see key get only what that player's own screens show",
 		Tool: aiplug.Tool{
 			Name: "card_decks", Title: "Card decks", Did: "Looked at the card decks",
-			Desc:       "The campaign's card decks. Without `deck`, every deck with who it is for and how many cards are in the pile, in hands, on the table, used and out of the game. With `deck` (a deck's name), its rules in words, its cards (words, kind, copies, the Director's note and each test for when it comes up, with whether it fits now), where every copy is, which card comes up next and is kept for last, and any moment waiting on the Director. A deck with many cards is read in parts: the answer says which cards it holds and what `from` to ask for next. On a key set to what players see, only the cards lying face up on the table. Decks and cards are made and changed with deck and card blocks in ask_for_changes; a deck can also be removed with `action: delete` (a card cannot), and the AI never deals, draws, plays, shuffles or gathers.",
+			Desc:       "The campaign's card decks. Without `deck`, every deck with who it is for, its description and how many cards are in the pile, in hands, on the table, used and out of the game. With `deck` (a deck's name), its description, its rules in words, its cards (words, kind, copies, the Director's note and each test for when it comes up, with whether it fits now), where every copy is, which card comes up next and is kept for last, and any moment waiting on the Director. A deck with many cards is read in parts: the answer says which cards it holds and what `from` to ask for next. On a key set to what players see, only the cards lying face up on the table. Decks and cards are made and changed with deck and card blocks in ask_for_changes; a deck can also be removed with `action: delete` (a card cannot), and the AI never deals, draws, plays, shuffles or gathers.",
 			PlayerDesc: "The cards in your own hand: your heroes' cards and the party's hand. A face-up card shows its name, kind, words and the line printed on it; a face-down card is only \"a face-down card from\" its deck. Nothing about other players' hands, the piles or the table. `deck` narrows it to one deck.",
 			Args: []aiplug.Arg{{Key: "deck", Desc: "A deck's name; leave out for every deck"},
 				{Key: "from", Desc: "With `deck`, the number of the first card to list; leave out to start at the first"}},
@@ -233,6 +233,9 @@ func (l *decksLookup) directorList(list DirectorList, names deckNames, moments [
 		c := d.Counts
 		line := fmt.Sprintf("- %s (%s): %d in the pile, %d shown to you, %d in hands, %d on the table, %d used, %d out of the game.",
 			d.Name, names.forWhom(d), c.Pile, c.Shown, c.Hand, c.Play, c.Used, c.Gone)
+		if d.Description != "" {
+			line += " Its description: " + aiplug.Quote(d.Description) + "."
+		}
 		if open[d.ID] {
 			line += " A card's moment is waiting on you."
 		}
@@ -279,6 +282,9 @@ const cardsPerAnswer = 40
 func directorDeckText(d DirectorDeck, names deckNames, moments []MomentView, momErr error, from int) (string, string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s (%s)\n\n", aiplug.OneLine(d.Name, 120), names.forWhom(d))
+	if d.Description != "" {
+		fmt.Fprintf(&b, "Description: %s\n\n", aiplug.OneLine(d.Description, 4*MaxDescriptionChars))
+	}
 	fmt.Fprintf(&b, "Rules: %s.\n\nLook: %s.\n", rulesIn(d.Settings), lookIn(d.Look))
 	if len(d.Look.Kinds) > 0 {
 		ks := make([]string, 0, len(d.Look.Kinds))

@@ -147,11 +147,11 @@ func TestShopStreetService(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		one := v.only("s2")
+		one := v.Only("s2")
 		if len(one.Shops) != 1 || one.Shops[0].ID != "s2" || len(one.Looks) != 1 || one.Open != v.Open {
 			t.Fatalf("only s2 = %+v", one)
 		}
-		if none := v.only("hidden"); len(none.Shops) != 0 || len(none.Looks) != 0 {
+		if none := v.Only("hidden"); len(none.Shops) != 0 || len(none.Looks) != 0 {
 			t.Fatalf("a shop that is not listed = %+v", none)
 		}
 	})
@@ -173,7 +173,7 @@ func TestShopStreetService(t *testing.T) {
 		if strings.Contains(string(v.Shops[2].Front), "hidden") {
 			t.Errorf("the dealer names a shop the viewer isn't shown: %s", v.Shops[2].Front)
 		}
-		if one := v.only("s1"); len(one.Shops) != 2 || one.Shops[0].ID != "s1" || one.Shops[1].ID != "d1" {
+		if one := v.Only("s1"); len(one.Shops) != 2 || one.Shops[0].ID != "s1" || one.Shops[1].ID != "d1" {
 			t.Errorf("s1's own page = %+v", one.Shops)
 		}
 		if v, err = s.Street(context.Background(), "c1", 3, "u"); err != nil || len(v.Shops) != 4 {

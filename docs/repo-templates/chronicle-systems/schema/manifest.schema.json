@@ -235,6 +235,56 @@
           },
           "additionalProperties": false,
           "description": "The game's words for a project's goal, the item it needs first, and where the knowledge comes from."
+        },
+        "goals": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["echelon", "goal"],
+            "properties": {
+              "echelon": {"type": "integer", "minimum": 1, "maximum": 4},
+              "for": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$", "description": "What is made (\"consumable\", \"weapon\"). Absent: anything."},
+              "goal": {"type": "integer", "minimum": 1}
+            },
+            "additionalProperties": false
+          },
+          "description": "The project goals the system publishes. Absent: the goal is the Director's to set."
+        },
+        "tests": {
+          "type": "object",
+          "properties": {
+            "skill": {"type": "integer", "minimum": 0, "maximum": 10, "description": "What a skill that applies adds to the roll."},
+            "difficulties": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "required": ["key", "label", "outcomes"],
+                "properties": {
+                  "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+                  "label": {"type": "string", "minLength": 1, "maxLength": 40},
+                  "outcomes": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {"enum": ["fail_cost", "fail", "success_cost", "success", "success_reward"]},
+                    "description": "What each tier of the roll comes to, lowest first."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "The test difficulties, easiest first."
+            },
+            "critical": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {"type": "integer", "minimum": 1, "maximum": 80},
+              "description": "The natural totals that succeed with a reward whatever the difficulty."
+            }
+          },
+          "additionalProperties": false,
+          "description": "How the game judges a test to study or work something out. Absent: plain tiers."
         }
       },
       "additionalProperties": false,
@@ -250,7 +300,12 @@
           "dice": {"type": "string", "pattern": "^([1-4])?d(4|6|8|10|12|20)$", "description": "The dice the rule covers, like \"d20\" or, with a count, \"2d10\"."},
           "judge": {"type": "string", "enum": ["each", "total"], "description": "each: every die by its own face (default). total: a group of exactly the written count is judged by its sum; needs a count in dice."},
           "succ": {"type": "array", "maxItems": 20, "items": {"type": "integer"}, "description": "The faces or sums that are a critical success."},
-          "fail": {"type": "array", "maxItems": 20, "items": {"type": "integer"}, "description": "The faces or sums that are a critical failure."}
+          "fail": {"type": "array", "maxItems": 20, "items": {"type": "integer"}, "description": "The faces or sums that are a critical failure."},
+          "when": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "Only rolls tagged with this crit tag count (Draw Steel: a power roll made as a main action). Absent: every roll."
+          }
         },
         "additionalProperties": false
       },
@@ -329,6 +384,47 @@
         "additionalProperties": false
       },
       "description": "Saved designs (room themes, crafting designs) the package ships. Campaigns on this system see them read-only under \"From <system>\" in the design library and can save their own copy. A bad entry is skipped with a warning, never failing the package."
+    },
+    "companion_follows_hero": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "required": ["hero_class_field", "hero_class_value", "copies"],
+        "properties": {
+          "hero_class_field": {"type": "string"},
+          "hero_class_value": {"type": "string", "description": "Compared ignoring letter case."},
+          "copies": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "required": ["hero_field", "companion_field"],
+              "properties": {
+                "hero_field": {"type": "string"},
+                "companion_field": {"type": "string"},
+                "half": {"type": "boolean", "description": "Serve half the hero's number, rounded down."}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Rules that make a companion page's numbers follow its hero's. A malformed rule is dropped at load."
+    },
+    "creator_features": {
+      "type": "object",
+      "required": ["file", "field", "class_field", "subclass_field", "kinds"],
+      "properties": {
+        "file": {"type": "string", "pattern": "\\.json$", "description": "The data file, such as \"class-features.json\"."},
+        "field": {"type": "string", "description": "The sheet field holding the feature list."},
+        "class_field": {"type": "string"},
+        "subclass_field": {"type": "string"},
+        "kinds": {"type": "array", "items": {"type": "string"}, "description": "The properties.kind values written to the sheet."}
+      },
+      "additionalProperties": false,
+      "description": "The data file that lists class and subclass features by level."
     }
   },
   "additionalProperties": false,
@@ -398,11 +494,11 @@
         },
         "choices": {
           "type": "string",
-          "description": "Choices for an enum field."
+          "description": "Base name of the data file (data/<name>.json) that lists the values this field is picked from. Absent: the plural of the field key."
         },
         "foundry_choices": {
           "type": "string",
-          "description": "How Chronicle values map to Foundry values for this field."
+          "description": "A list in the Foundry system's CONFIG (\"DRAW_STEEL.monsters.roles\") whose keys this field's values become in Foundry."
         },
         "foundry_format": {
           "type": "string",
@@ -428,7 +524,7 @@
         },
         "foundry_item_single": {
           "type": "boolean",
-          "description": "Project the first matching item as one object instead of a list."
+          "description": "Take the first matching item's name as text instead of a list."
         },
         "foundry_item_join": {
           "type": "boolean",
@@ -492,7 +588,8 @@
                 "foundry",
                 "chronicle"
               ]
-            }
+            },
+            "bell": {"type": "boolean", "description": "Tell the campaign's Directors when the hero's player changes this number (Victories, XP)."}
           },
           "additionalProperties": false
         },
@@ -545,9 +642,85 @@
                 }
               },
               "additionalProperties": false
+            },
+            "levels": {
+              "type": "object",
+              "required": ["max"],
+              "properties": {
+                "max": {"type": "integer", "minimum": 1, "description": "How many levels the system has."},
+                "stats": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "description": "The number fields a level may raise, in the order to offer them. Absent: every number field but the level."
+                },
+                "lists": {
+                  "type": "object",
+                  "additionalProperties": {"type": "string"},
+                  "description": "Per kind of word a level asks for (skill, language, perk), the base name of the data file that lists the system's own (\"perks\")."
+                }
+              },
+              "additionalProperties": false,
+              "description": "The entries of this step may carry a level table."
             }
           },
           "additionalProperties": false
+        },
+        "options": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "The values an enum field is picked from, shown as a pick list on the page."
+        },
+        "section": {"type": "string", "description": "The group the field sits in on a page (\"Basics\"). Absent: the page's one default group."},
+        "formula": {
+          "type": "boolean",
+          "description": "The system works this number out from other fields; AI Import's review may fill it in with the sheet check's figure."
+        },
+        "foundry_entry_fields": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["path", "format"],
+            "properties": {
+              "path": {"type": "string", "pattern": "^system(\\.[A-Za-z][A-Za-z0-9_]*){1,8}$", "description": "Path on the Foundry item."},
+              "format": {"enum": ["number", "text", "tiers"], "description": "tiers writes path.tier1, path.tier2 and path.tier3."},
+              "once": {"type": "boolean", "description": "Write the value only when the item is made, never when the entry changes later."}
+            },
+            "additionalProperties": false
+          },
+          "description": "On a single-item field: which properties of a campaign's own entry fill which fields of the Foundry item made for it. A bad mapping is dropped at load."
+        },
+        "foundry_entry_effects": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["path", "type", "format"],
+            "properties": {
+              "path": {"type": "string", "pattern": "^system(\\.[A-Za-z][A-Za-z0-9_]*){1,8}$", "description": "Path on the Foundry actor."},
+              "type": {"enum": ["override", "add", "upgrade"]},
+              "format": {"enum": ["number", "size"], "description": "size reads \"1M\" or \"2\" and only goes with override."}
+            },
+            "additionalProperties": false
+          },
+          "description": "On a single-item field: which properties of a campaign's own entry change the hero who has its item, as Active Effects. A bad mapping is dropped at load."
+        },
+        "foundry_entry_items": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}$",
+                "description": "The Foundry item type each named object in the list becomes."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "On a single-item field: which list properties of a campaign's own entry become Foundry items of their own. A bad mapping is dropped at load."
         }
       },
       "additionalProperties": false
@@ -650,6 +823,119 @@
             "$ref": "#/$defs/FieldDef"
           },
           "description": "Default field definitions for entities of this type."
+        },
+        "foundry_item_type": {"type": "string", "description": "The Foundry Item type an item preset's pages become when a hero carries them."},
+        "switch": {
+          "type": "object",
+          "required": ["label"],
+          "properties": {
+            "label": {"type": "string", "description": "Names the fields in the owner's offer (\"treasure fields\")."},
+            "summary": {"type": "string", "description": "What the switch adds, in a few words. Absent: the field labels."},
+            "set_aside": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The category's own field keys the switch takes off every page. Their values are kept."
+            },
+            "reuse": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "Shared keys whose old values may not fit the preset's field; one that doesn't is set aside too."
+            }
+          },
+          "additionalProperties": false,
+          "description": "For a preset whose category every campaign already has: its fields arrive only when the owner accepts a one-time switch."
+        },
+        "creator_numbers": {
+          "type": "object",
+          "properties": {
+            "characteristics": {
+              "type": "object",
+              "required": ["step", "fields", "arrays_property"],
+              "properties": {
+                "label": {"type": "string"},
+                "step": {"type": "string", "description": "The step whose picked entry holds the arrays."},
+                "fields": {"type": "array", "items": {"type": "string"}, "description": "The number fields an array is placed on."},
+                "fixed_property": {"type": "string", "description": "The entry property naming the fields it fixes."},
+                "fixed_value": {"type": "integer", "description": "The number a fixed field gets."},
+                "arrays_property": {"type": "string", "description": "The entry property listing the arrays, each as text such as \"2, 1, 0, -1\"."}
+              },
+              "additionalProperties": false,
+              "description": "Adds a creator step where the player places one of the picked entry's arrays."
+            },
+            "sums": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["fields", "parts"],
+                "properties": {
+                  "fields": {"type": "array", "items": {"type": "string"}},
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["step", "property"],
+                      "properties": {"step": {"type": "string"}, "property": {"type": "string"}},
+                      "additionalProperties": false
+                    }
+                  },
+                  "half": {"type": "boolean", "description": "Set the fields to half the sum, rounded down."}
+                },
+                "additionalProperties": false
+              },
+              "description": "Fields set to the total of numbers read from picked entries."
+            },
+            "levels": {
+              "type": "object",
+              "properties": {
+                "max": {"type": "integer", "minimum": 0, "description": "The last level that raises anything; absent leaves it open."},
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["field", "step", "property"],
+                    "properties": {
+                      "field": {"type": "string"},
+                      "step": {"type": "string"},
+                      "property": {"type": "string"},
+                      "from": {"type": "integer", "minimum": 0, "description": "Add at every level from this one."},
+                      "at": {"type": "array", "items": {"type": "integer"}, "description": "Add only at these levels."}
+                    },
+                    "additionalProperties": false
+                  },
+                  "description": "Numbers of the hero's picks added again at some levels."
+                },
+                "feature_kinds": {"type": "array", "items": {"type": "string"}, "description": "The kinds of creator_features items every hero of the class has."},
+                "traits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["step", "property"],
+                    "properties": {"step": {"type": "string"}, "property": {"type": "string"}},
+                    "additionalProperties": false
+                  },
+                  "description": "The lists a hero buys from."
+                },
+                "follow": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["field", "of"],
+                    "properties": {
+                      "field": {"type": "string"},
+                      "of": {"type": "string"},
+                      "half": {"type": "boolean", "description": "Move by half as much, rounded down."}
+                    },
+                    "additionalProperties": false
+                  },
+                  "description": "Fields that move with another."
+                }
+              },
+              "additionalProperties": false,
+              "description": "What those numbers gain as the hero levels up."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Lets the hero creator fill in a new hero's starting numbers from the entries picked at its steps."
         }
       },
       "additionalProperties": false
@@ -740,6 +1026,26 @@
         "config": {
           "type": "array",
           "description": "Not read by Chronicle; a package may describe its widget's settings here for its own use."
+        },
+        "tile_sizes": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[1-9][0-9]*x[1-9][0-9]*$"},
+          "description": "The \"WxH\" sizes the widget supports in a tile section on a 4-column grid, its default first. Absent: it cannot be a tile."
+        },
+        "host_mounted": {
+          "type": "boolean",
+          "description": "Chronicle mounts this widget itself, somewhere other than an entity page, so the Customizer never offers it."
+        },
+        "on_sight": {"type": "boolean", "description": "Load the script only on pages that show the widget. Absent: every campaign page loads it."},
+        "needs": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The package's other widgets and text renderers, by slug, that an on_sight script uses. They load with it."
+        },
+        "loads_with": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Chronicle widgets, by data-widget name, that the script adds to. An on_sight script also loads on pages that show one of them."
         }
       },
       "anyOf": [
@@ -779,7 +1085,8 @@
         },
         "description": {
           "type": "string"
-        }
+        },
+        "on_sight": {"type": "boolean", "description": "Load the script only with a widget that lists it in needs."}
       },
       "additionalProperties": false
     },
@@ -871,7 +1178,8 @@
             },
             "value": {
               "type": "string"
-            }
+            },
+            "also": {"type": "array", "maxItems": 12, "items": {"type": "string"}, "description": "More entries of the category to list, by slug."}
           },
           "additionalProperties": false
         },

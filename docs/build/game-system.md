@@ -80,7 +80,9 @@ Validation lives in `internal/systems/manifest.go` (`ValidateManifest`).
 - Check files before you publish against the JSON Schemas in
   `docs/repo-templates/chronicle-systems/schema/` (`manifest.schema.json`,
   `reference-item.schema.json`). Chronicle's own checks are stricter in places,
-  so still read `/admin/systems` after install.
+  so still read `/admin/systems` after install. The manifest schema names every
+  key the loader reads (`TestManifestSchemaNamesEveryKey`), so a new key goes in
+  both.
 - Widgets can read any data file raw at
   `GET /campaigns/:id/systems/<id>/data/<file>.json`.
 

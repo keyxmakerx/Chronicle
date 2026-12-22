@@ -12,7 +12,9 @@ type GenrePreset struct {
 	Types       []EntityType // Entity types to seed.
 }
 
-// GenrePresets returns all available genre presets.
+// GenrePresets returns all available genre presets. Each one's place category
+// carries a climate and its people the stance pair, whatever it calls them, or
+// a campaign started from it has no page that can hold either.
 func GenrePresets() []GenrePreset {
 	return []GenrePreset{
 		fantasyPreset(),
@@ -120,6 +122,7 @@ func sciFiPreset() GenrePreset {
 					{Key: "population", Label: "Population", Type: "text", Section: "Basics"},
 					{Key: "system", Label: "Star System", Type: "text", Section: "Basics"},
 					{Key: "atmosphere", Label: "Atmosphere", Type: "text", Section: "Basics"},
+					climateFieldDef,
 				}},
 			{Slug: "starship", Name: "Starship", NamePlural: "Starships", Icon: "fa-shuttle-space", Color: "#6366f1", SortOrder: 3, IsDefault: true, Enabled: true,
 				Fields: []FieldDefinition{
@@ -198,6 +201,8 @@ func horrorPreset() GenrePreset {
 					{Key: "trustworthy", Label: "Trustworthy", Type: "select", Section: "Basics",
 						Options: []string{"Yes", "No", "Unknown", "Suspicious"}},
 					{Key: "connection", Label: "Connection to Mystery", Type: "text", Section: "Basics"},
+					stanceFieldDef,
+					stanceTruthFieldDef,
 				}},
 			{Slug: "mystery", Name: "Mystery", NamePlural: "Mysteries", Icon: "fa-question", Color: "#8b5cf6", SortOrder: 6, IsDefault: true, Enabled: true,
 				Fields: []FieldDefinition{
@@ -269,12 +274,15 @@ func historicalPreset() GenrePreset {
 					{Key: "born", Label: "Born", Type: "text", Section: "Basics"},
 					{Key: "died", Label: "Died", Type: "text", Section: "Basics"},
 					{Key: "nationality", Label: "Nationality", Type: "text", Section: "Basics"},
+					stanceFieldDef,
+					stanceTruthFieldDef,
 				}},
 			{Slug: "place", Name: "Place", NamePlural: "Places", Icon: "fa-map-pin", Color: "#ef4444", SortOrder: 2, IsDefault: true, Enabled: true,
 				Fields: []FieldDefinition{
 					{Key: "type", Label: "Type", Type: "text", Section: "Basics"},
 					{Key: "era", Label: "Era", Type: "text", Section: "Basics"},
 					{Key: "region", Label: "Region", Type: "text", Section: "Basics"},
+					climateFieldDef,
 				}},
 			{Slug: "event", Name: "Event", NamePlural: "Events", Icon: "fa-calendar", Color: "#ec4899", SortOrder: 3, IsDefault: true, Enabled: true,
 				Fields: []FieldDefinition{
