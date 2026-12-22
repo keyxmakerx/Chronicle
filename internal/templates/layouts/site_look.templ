@@ -1,6 +1,6 @@
 // site_look.templ renders the site's brand on the pages outside a campaign:
-// the mark on the sign-in family of pages and the small mark in the default
-// sidebar. With no saved site look each renders what Chronicle shipped with.
+// the mark on the sign-in family of pages, the small mark in the default
+// sidebar and the bar over the front pages. With no saved site look each renders what Chronicle shipped with.
 // The stage behind the sign-in family is SiteDoorsStage.
 
 package layouts
@@ -45,4 +45,41 @@ templ SiteSidebarMark() {
 			<span class="w-6 h-6 rounded-md bg-accent text-white text-xs font-bold inline-flex items-center justify-center shrink-0" aria-hidden="true">{ look.Initial() }</span>
 		}
 	}
+}
+
+// SiteFrontBar is the bar over the pages a visitor meets before signing in:
+// the site's mark and name on its look's colours, with the page's own links as
+// children. A site that never saved a look keeps Chronicle's own bar.
+templ SiteFrontBar() {
+	{{ look := GetSiteLook(ctx) }}
+	<header
+		class={ "h-14 border-b flex items-center justify-between gap-4 px-4 sm:px-6 sticky top-0 z-50 isolate",
+			templ.KV("bg-gray-900 border-gray-800", !SiteHasLook(ctx)),
+			templ.KV("border-white/10", SiteHasLook(ctx)) }
+		style={ SiteBarStyle(ctx) }
+	>
+		if topbarStyleIsMoving(ctx) {
+			<div class="absolute inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden="true">
+				<div data-widget="header-motion" data-axis={ topbarMovingAxis(ctx) } style={ topbarMovingStyle(ctx) }></div>
+			</div>
+		}
+		<a href="/" class="flex items-center gap-2.5 min-w-0">
+			if look.Configured {
+				if look.Logo != "" {
+					<img src={ MediaURL(ctx, look.Logo) } alt="" class="w-7 h-7 rounded-lg object-cover shrink-0"/>
+				} else {
+					<span class="w-7 h-7 rounded-lg bg-accent text-white text-sm font-bold inline-flex items-center justify-center shrink-0" aria-hidden="true">{ look.Initial() }</span>
+				}
+				<span class="text-lg font-bold text-white truncate [font-family:var(--font-heading,inherit)]">{ look.DisplayName() }</span>
+			} else {
+				<span class="w-7 h-7 rounded-lg bg-indigo-600/20 flex items-center justify-center" aria-hidden="true">
+					<i class="fa-solid fa-book-open text-sm text-indigo-400"></i>
+				</span>
+				<span class="text-lg font-bold text-white tracking-tight">Chronicle</span>
+			}
+		</a>
+		<div class="flex items-center gap-3 shrink-0">
+			{ children... }
+		</div>
+	</header>
 }

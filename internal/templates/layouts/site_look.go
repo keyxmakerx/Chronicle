@@ -53,6 +53,23 @@ func ApplySiteLook(ctx context.Context) context.Context {
 	return ctx
 }
 
+// SiteHasLook reports whether an admin has chosen a look for the pages outside
+// a campaign.
+func SiteHasLook(ctx context.Context) bool {
+	_, ok := GetSiteLook(ctx).ActiveLook()
+	return ok
+}
+
+// SiteBarStyle paints a front page's bar and welcome band in the site look's
+// colours, or is "" when no look is chosen. Both colours come from the fixed
+// sitelook table, through ApplySiteLook.
+func SiteBarStyle(ctx context.Context) string {
+	if !SiteHasLook(ctx) {
+		return ""
+	}
+	return topbarInlineStyle(ctx)
+}
+
 // SiteName is the site name for titles and brands: the saved one or
 // "Chronicle".
 func SiteName(ctx context.Context) string {
