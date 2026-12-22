@@ -364,7 +364,7 @@
     var field = !!(a && m && m.contains(a) &&
       (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable));
     return {
-      dirty: !!(window.Chronicle && Chronicle.isDirty && Chronicle.isDirty()),
+      dirty: !!(window.Chronicle && Chronicle.isDirty && Chronicle.isDirty({ refresh: true })),
       editing: !!document.querySelector('.chronicle-editor--editing'),
       fieldFocused: field,
       dialogOpen: openDialog()

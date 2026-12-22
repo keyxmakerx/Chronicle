@@ -779,7 +779,7 @@
     var first = h('div', 'erun-first');
     first.setAttribute('role', 'group');
     first.setAttribute('aria-label', 'Who goes first');
-    first.appendChild(h('p', 'erun-note', 'Who goes first? Roll a d10: on 6 or more the heroes do. That side goes first every round.'));
+    first.appendChild(h('p', 'erun-note', 'Who goes first? Roll a d10: on 6 or more the players choose the side, otherwise you do. That side goes first every round.'));
     ['heroes', 'enemies'].forEach(function (sd) {
       var b = btn('erun-go', SIDE_NAME[sd], 'first');
       b.setAttribute('data-side', sd);

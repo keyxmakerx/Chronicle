@@ -1021,22 +1021,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 		entity.Entry = nil
 		entity.EntryHTML = nil
 	} else if entry := strings.TrimSpace(input.Entry.Val("")); entry != "" {
-		// Plain HTML (the sync API's clients send their page text this way)
-		// leaves entry empty: that column only holds editor JSON, so the HTML
-		// is the body from now on and the editor opens it from entry_html.
-		// Editor JSON is kept as sent and rendered here for entry_html, since
-		// no browser editor produced the HTML copy alongside it.
-		entity.Entry = nil
-		body := entry
-		if isEditorDoc(entry) {
-			entity.Entry = &entry
-			body = ""
-			if rendered, ok := editordoc.ToHTML(entry); ok {
-				body = rendered
-			}
-		}
-		sanitized := sanitize.HTML(body)
-		entity.EntryHTML = &sanitized
+		entity.Entry, entity.EntryHTML = splitBodyText(entry)
 	}
 
 	// Update player-facing notes if provided.
@@ -1046,9 +1031,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 			entity.PlayerNotes = nil
 			entity.PlayerNotesHTML = nil
 		} else {
-			entity.PlayerNotes = &pn
-			sanitized := sanitize.HTML(pn)
-			entity.PlayerNotesHTML = &sanitized
+			entity.PlayerNotes, entity.PlayerNotesHTML = splitBodyText(pn)
 		}
 	}
 
@@ -1070,6 +1053,7 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 	entity.UpdatedAt = time.Now().UTC()
 	entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
 
+	entity.changedFrom = &before
 	if err := s.entities.Update(ctx, entity); err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("updating entity: %w", err))
 	}
@@ -3413,6 +3397,8 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 	switch input.Visibility {
 	case VisibilityDefault:
 		// Switch to legacy mode: update is_private, clear custom permissions.
+		before := *entity
+		entity.changedFrom = &before
 		entity.IsPrivate = input.IsPrivate
 		entity.UpdatedAt = time.Now().UTC()
 		entity.searchFields = s.searchFieldsOf(ctx, entity.EntityTypeID, entity.FieldOverrides, entity.FieldsData)
@@ -4268,6 +4254,24 @@ func (s *entityService) syncFieldFlag(
 // text, not a document.
 func isEditorDoc(entry string) bool {
 	return strings.HasPrefix(entry, "{") && json.Valid([]byte(entry))
+}
+
+// splitBodyText turns text a client sent into the pair of columns that hold
+// it. The document column only accepts editor JSON, so plain HTML (how the
+// sync API's clients send text) leaves it empty and the editor opens the HTML
+// copy. Editor JSON is kept as sent and rendered here, since no browser editor
+// produced the HTML alongside it.
+func splitBodyText(text string) (doc, html *string) {
+	body := text
+	if isEditorDoc(text) {
+		doc = &text
+		body = ""
+		if rendered, ok := editordoc.ToHTML(text); ok {
+			body = rendered
+		}
+	}
+	sanitized := sanitize.HTML(body)
+	return doc, &sanitized
 }
 
 // maxShopGoodName is the longest name a shop good page is made with.

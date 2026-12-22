@@ -166,13 +166,17 @@ func buildNightRoster(members []NightMember, rows []nightRow) ([]NightAnswer, Ni
 // YYYY-MM-DD). A repeating session jumps to the last night before from
 // (occurrenceIndexBefore), then steps with occurrenceAt, stopping at its end
 // date; the walk is capped like nextUpcomingOccurrenceDate's.
+//
+// A repeating session marked played is one night, its own date: marking it
+// handed every later night to the row that continues the series, so walking
+// it again would list those nights twice.
 func occurrenceDates(s Session, from, to string) []string {
 	if s.ScheduledDate == nil || *s.ScheduledDate == "" {
 		return nil
 	}
 	cur := *s.ScheduledDate
-	if !s.IsRecurring || s.RecurrenceType == nil {
-		if cur >= from && cur <= to {
+	if !s.IsRecurring || s.RecurrenceType == nil || s.Status == StatusCompleted {
+		if cur >= from && cur <= to && !s.Skipped[cur] {
 			return []string{cur}
 		}
 		return nil
@@ -235,9 +239,8 @@ func (s *sessionService) ListGameNights(ctx context.Context, campaignID, from, t
 	return s.nightsFrom(ctx, sessions, from, to, today, members)
 }
 
-// ListCalendarNights is ListGameNights plus the one-off nights marked
-// played, so the calendar keeps a played night on its day instead of
-// dropping it. Cancelled nights stay off. Kept apart from ListGameNights
+// ListCalendarNights is ListGameNights plus the nights marked played, so the
+// calendar keeps a played night on its day instead of dropping it. Cancelled nights stay off. Kept apart from ListGameNights
 // because reminders, the countdown and Coming up must see planned nights only.
 func (s *sessionService) ListCalendarNights(ctx context.Context, campaignID, from, to, today string, members []NightMember) ([]GameNight, error) {
 	if err := validateNightsRange(from, to); err != nil {

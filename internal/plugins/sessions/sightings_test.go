@@ -14,6 +14,12 @@ type fakeSightingRepo struct {
 	links    []SightingLink
 	upserted []SightingRow
 	deleted  []string
+	handed   []string
+}
+
+func (f *fakeSightingRepo) MoveSightingsFrom(_ context.Context, from, to, date string) error {
+	f.handed = append(f.handed, from+">"+to+"|"+date)
+	return nil
 }
 
 func (f *fakeSightingRepo) UpsertSighting(_ context.Context, s SightingRow) error {
