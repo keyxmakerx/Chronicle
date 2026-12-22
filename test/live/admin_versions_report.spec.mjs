@@ -44,6 +44,8 @@ test('the short and long debug reports open in the sheet, redacted', async () =>
     assert.ok(!text.includes(ADMIN.email), 'the report carries the admin email');
     if (word === 'Long') assert.match(text, /^## Detail/m, 'the long report has no detail');
     await picture(page, 'admin-report-' + word.toLowerCase(), { about: title + ' in the AI helper sheet' });
+    // The open sheet can lie over the two words, by how many notices are up.
+    await page.getByRole('button', { name: 'Close the review' }).click();
   }
   admin.assertClean();
 });

@@ -136,6 +136,15 @@ func groupLog(entries []LogEntry, nights []Night, today string) []LogNight {
 	return out
 }
 
+// logLead is a line's opening words with the campaign's word for its game
+// master. A line somebody wrote is left as they wrote it.
+func logLead(e LogEntry, gm string) string {
+	if e.Note {
+		return e.Before
+	}
+	return inGMTerm(e.Before, gm)
+}
+
 // SetHeroLog turns the log on for character panels. nights may be nil, in
 // which case every line is ungrouped.
 func (s *stashService) SetHeroLog(store HeroLogStore, nights NightLister) {

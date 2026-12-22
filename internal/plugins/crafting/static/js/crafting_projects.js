@@ -10,6 +10,9 @@
  */
 window.CraftingProjects = (function () {
   'use strict';
+
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
   var L = window.CraftingLib, esc = L.esc;
   var MORE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="13" cy="8" r="1.5" fill="currentColor"/></svg>';
 
@@ -30,7 +33,7 @@ window.CraftingProjects = (function () {
     if (logged) return 'Logged ' + plural(logged, 'time', 'times') + ' just now' + (page.today ? ', on ' + page.today : '') + '. Every project in progress got one roll each time.';
     var r = page.lastRespite, when = r ? (r.dayLabel ? 'on ' + r.dayLabel : ago(r.at)) : '';
     return (r ? 'The last one was ' + when + '. ' : 'No respite logged yet. ') +
-      'Each project in progress gets one roll. The button in the DM Screen’s Homebrew drawer does the same; one press is one respite.';
+      'Each project in progress gets one roll. The button in the ' + gm() + ' Screen’s Homebrew drawer does the same; one press is one respite.';
   }
 
   function mount(el, app) {

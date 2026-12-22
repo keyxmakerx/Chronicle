@@ -9,6 +9,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/changesource"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 const (
@@ -123,7 +124,7 @@ func (s *stashService) notifyPaid(ctx context.Context, campaignID string, a Acto
 		return
 	}
 	link := "/campaigns/" + campaignID + "/entities/" + char.ID
-	if err := s.Notifier.ItemGiven(ctx, campaignID, []string{char.OwnerUserID}, "Your GM gave you "+paid, "On "+char.Name, link); err != nil {
+	if err := s.Notifier.ItemGiven(ctx, campaignID, []string{char.OwnerUserID}, "Your "+layouts.GMTerm(ctx)+" gave you "+paid, "On "+char.Name, link); err != nil {
 		slog.Warn("pay: could not notify the player", slog.Any("error", err))
 	}
 }

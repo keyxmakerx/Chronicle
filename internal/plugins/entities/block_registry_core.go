@@ -121,7 +121,7 @@ func RegisterCoreBlocks(r *BlockRegistry) {
 	// this block is just the mount point. Gated by the "player-notes" addon.
 	r.Register(BlockMeta{
 		Type: "entity_notes", Label: "Player notes", Icon: "fa-sticky-note", Picture: PictureFeed,
-		Description: "Per-user notes with private / DM-only / shared / custom audiences",
+		Description: "Notes each person keeps, private or shared with the people they choose",
 		Addon:       "player-notes",
 		Contexts:    []string{"template"},
 	}, func(ctx BlockRenderContext) templ.Component {
@@ -153,8 +153,8 @@ func RegisterCoreBlocks(r *BlockRegistry) {
 		return blockItemLook(ctx.CC, ctx.Entity, ctx.CSRFToken)
 	})
 
-	// The "permissions" block is retired (ADR-057): editing lives only in
-	// edit mode via form.templ's inline widget mount. A stored
+	// The "permissions" block is retired (ADR-057): who can see a page is set
+	// from its top-right control. A stored
 	// layout may still reference the unregistered type; RenderBlock drops
 	// an unregistered block type silently, so no migration is needed. See
 	// TestStoredRowPermRendersWithoutPermissionsBlock.

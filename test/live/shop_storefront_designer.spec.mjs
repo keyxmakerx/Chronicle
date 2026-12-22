@@ -42,7 +42,7 @@ test('the storefront designer builds a front from parts and keeps old fronts', a
   await gm.page.locator(`[data-dress="${ids['The Gilded Kettle']}"]`).click();
   const card = gm.page.locator('.ss-card');
   await card.locator('.ss-start').first().waitFor();
-  assert.equal(await card.locator('.ss-start').count(), 14, 'the classic front and thirteen starting points');
+  assert.equal(await card.locator('.ss-start').count(), 19, 'the six painted buildings and thirteen starting points');
   await card.locator('[data-start="bridgekeeper-s-kitchen"].ss-start').click();
   await card.locator('[data-a="feature"][data-v="bell"]').click();
   await card.locator('[data-k="sign"][data-v="trade"]').click();

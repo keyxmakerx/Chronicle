@@ -51,3 +51,21 @@ templ SiteDoorsStage(door string) {
 		</div>
 	</div>
 }
+
+// SiteDoorsNote is a whole page on the sign-in scene for someone who came from
+// an email: what happened or what is asked, then whatever they can do about
+// it. It has no tabs, because they are not picking a way in.
+templ SiteDoorsNote(title, line string) {
+	@Base(title) {
+		@SiteDoorsStage(DoorSignIn) {
+			<div class="text-center">
+				@SiteAuthMark()
+			</div>
+			<div class="doors-head">
+				<h1>{ title }</h1>
+				<p>{ UpperFirst(line) }</p>
+			</div>
+			{ children... }
+		}
+	}
+}

@@ -15,6 +15,9 @@
  */
 (function () {
   'use strict';
+
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
   var K = window.QuestBoardKit;
   if (!K || !window.Chronicle) return;
   var I = K.I, esc = K.esc, lrow = K.lrow;
@@ -623,7 +626,7 @@
     var el = S.el;
     K.wireDrag(el, {
       canMove: function () { return dm(S); },
-      denied: function (item, narrow) { K.toast(narrow ? 'Move things on a wider screen.' : 'Only the DM can move things on this board.'); },
+      denied: function (item, narrow) { K.toast(narrow ? 'Move things on a wider screen.' : 'Only the ' + gm() + ' can move things on this board.'); },
       moved: function (item, x, y) {
         var p = item.dataset.piece; S.data.layout[p].x = x; S.data.layout[p].y = y;
         save(S, { layout: S.data.layout }, '');

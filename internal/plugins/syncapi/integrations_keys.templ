@@ -7,7 +7,6 @@ package syncapi
 import (
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -270,20 +269,5 @@ func relativeTime(t time.Time) string {
 			return "1d ago"
 		}
 		return fmt.Sprintf("%dd ago", days)
-	}
-}
-
-// vttTagLabel returns a display label for a VTT tag.
-func vttTagLabel(tag *string) string {
-	if tag == nil {
-		return ""
-	}
-	switch strings.ToLower(*tag) {
-	case "foundry":
-		return "Foundry VTT"
-	case "custom":
-		return "Custom"
-	default:
-		return *tag
 	}
 }

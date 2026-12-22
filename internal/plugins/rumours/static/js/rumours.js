@@ -24,6 +24,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   var INL = 2; // rumours shown before the rest fold away
   var PAGE = 10; // earlier rumours revealed at a time
   var PAGED_AT = 24; // from this many rumours the earlier ones come in pages
@@ -91,10 +94,15 @@
     return 'marked';
   }
 
+  /** Who marked the rumour for the party, in the campaign's word for its GM. */
+  function markedBy(it) {
+    return it.beliefBy === 'the DM' ? 'the ' + gm() : (it.beliefBy || 'a player');
+  }
+
   /** pairTip: the Director's hover line for the joined mark. */
   function pairTip(it) {
     var t = it.truth || 'open';
-    return 'You: ' + t + '. ' + (it.belief ? 'Party (marked by ' + (it.beliefBy || 'a player') + '): ' + it.belief + '.' : 'Party: not marked yet.');
+    return 'You: ' + t + '. ' + (it.belief ? 'Party (marked by ' + markedBy(it) + '): ' + it.belief + '.' : 'Party: not marked yet.');
   }
 
   /**
@@ -284,7 +292,7 @@
     var marks = $(a, '[data-rm-marks]');
     marks.hidden = !st.mark && !it.belief;
     marks.setAttribute('data-bel', it.belief ? '1' : '0');
-    var title = it.belief ? 'Marked by ' + (it.beliefBy || 'a player') : '';
+    var title = it.belief ? 'Marked by ' + markedBy(it) : '';
     var bel = $(a, '[data-belief]');
     if (bel) {
       setBelief(bel, it);
@@ -306,7 +314,7 @@
       else pb.textContent = 'party: ' + it.belief;
       tb.setAttribute('aria-label', 'What is true: ' + tr + '. Press to change. Only you see this.');
       pb.setAttribute('aria-label', it.belief
-        ? 'Party thinks ' + it.belief + ', marked by ' + (it.beliefBy || 'a player') + '. Press to set for the party.'
+        ? 'Party thinks ' + it.belief + ', marked by ' + markedBy(it) + '. Press to set for the party.'
         : 'Party has not marked this. Press to set for the party.');
       $(pair, '.rm-pt').textContent = pairTip(it);
     }
@@ -673,9 +681,9 @@
     var a = rowOf(btn);
     var it = a && byId(stateOf(root), a.getAttribute('data-id'));
     if (!it) return;
-    openMenu(root, btn, 'What is true (DM only)', [['true', 'True'], ['false', 'False'], ['open', 'Open']], it.truth || 'open', function (k) {
+    openMenu(root, btn, 'What is true (' + gm() + ' only)', [['true', 'True'], ['false', 'False'], ['open', 'Open']], it.truth || 'open', function (k) {
       closeMenu(root, false);
-      put(root, a, '/truth', { truth: k }, function () { say(root, 'Marked ' + k + ' for the DM.'); });
+      put(root, a, '/truth', { truth: k }, function () { say(root, 'Marked ' + k + ' for the ' + gm() + '.'); });
     });
   }
 

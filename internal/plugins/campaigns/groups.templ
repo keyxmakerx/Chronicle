@@ -1,31 +1,23 @@
-// groups.templ renders the campaign groups management page. Groups are used
-// for entity permission grants — a group of users can be granted view or edit
-// access to entities with custom visibility.
+// groups.templ renders the campaign's groups page: named sets of members a
+// hidden page can be shared with in one go.
 
 package campaigns
 
 import (
+	"encoding/json"
 	"fmt"
+
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
-// GroupsManagePage renders the full groups management page (Owner only).
-templ GroupsManagePage(cc *CampaignContext, groups []CampaignGroup, members []CampaignMember, csrfToken string) {
-	@layouts.App(cc.Campaign.Name + " — Groups") {
-		<div class="max-w-4xl mx-auto">
-			<div class="flex items-center justify-between mb-6">
-				<div>
-					<h1 class="text-2xl font-bold text-fg">Groups</h1>
-					<p class="text-sm text-fg-secondary mt-1">
-						Manage groups for entity permission grants. Assign members to groups, then grant groups access to specific entities.
-					</p>
-				</div>
-				<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/settings", cc.Campaign.ID)) } class="btn-secondary text-sm">
-					<i class="fa-solid fa-arrow-left"></i> Settings
-				</a>
-			</div>
-
-			// Group management widget mounts here.
+// GroupsManagePage is where the owner makes groups and says who is in each. It
+// sits under People, which links to it.
+templ GroupsManagePage(cc *CampaignContext, members []CampaignMember, csrfToken string) {
+	@layouts.App(cc.Campaign.Name + " - Groups") {
+		@layouts.ManageFrame(layouts.ManageFrameData{
+			Title: "Groups", Line: "people", NoFigure: true,
+			Intro: "A group is a few members under one name. Share a hidden page with the group and everyone in it can see it.",
+		}) {
 			<div
 				data-widget="groups"
 				data-campaign-id={ cc.Campaign.ID }
@@ -33,22 +25,31 @@ templ GroupsManagePage(cc *CampaignContext, groups []CampaignGroup, members []Ca
 				data-groups-endpoint={ fmt.Sprintf("/campaigns/%s/groups", cc.Campaign.ID) }
 				data-members-json={ membersJSON(members) }
 			></div>
-		</div>
+		}
 	}
 }
 
-// membersJSON serializes campaign members to a JSON string for the widget.
+// membersJSON is the campaign's members as the widget reads them. A guest has
+// no address of their own, so theirs is left out, as on People.
 func membersJSON(members []CampaignMember) string {
-	// Build a minimal JSON array: [{user_id, display_name, email, role}]
-	result := "["
-	for i, m := range members {
-		if i > 0 {
-			result += ","
-		}
-		roleName := m.Role.DisplayName()
-		result += fmt.Sprintf(`{"user_id":%q,"display_name":%q,"email":%q,"role":%q,"role_level":%d}`,
-			m.UserID, m.DisplayName, m.Email, roleName, int(m.Role))
+	type member struct {
+		UserID      string `json:"user_id"`
+		DisplayName string `json:"display_name"`
+		Email       string `json:"email"`
+		Role        string `json:"role"`
+		RoleLevel   int    `json:"role_level"`
 	}
-	result += "]"
-	return result
+	list := make([]member, 0, len(members))
+	for _, m := range members {
+		v := member{UserID: m.UserID, DisplayName: m.DisplayName, Email: m.Email, Role: m.Role.DisplayName(), RoleLevel: int(m.Role)}
+		if m.IsGuest {
+			v.Email = ""
+		}
+		list = append(list, v)
+	}
+	out, err := json.Marshal(list)
+	if err != nil {
+		return "[]"
+	}
+	return string(out)
 }

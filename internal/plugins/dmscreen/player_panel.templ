@@ -101,7 +101,7 @@ templ playerBody(v *PlayerView, id string) {
 						{ " · " + v.World.TimeLabel }
 					}
 				</span>
-				<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/calendars/%s", v.CampaignID, v.World.CalendarID)) }>Open the calendar</a>
+				<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/calendars/%s/view", v.CampaignID, v.World.CalendarID)) }>Open the calendar</a>
 			</div>
 			<div class="dms-blk">
 				<span class="dms-lbl">Weather today</span>

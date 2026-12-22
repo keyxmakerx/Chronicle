@@ -89,23 +89,17 @@ func TestOldLayoutPages_RedirectToCustomize(t *testing.T) {
 		{"own category", "camp-1", http.StatusSeeOther},
 		{"another campaign's category", "camp-2", http.StatusNotFound},
 	} {
-		for _, page := range []string{"template", "config"} {
-			t.Run(tt.name+" "+page, func(t *testing.T) {
-				h := &Handler{service: &stubSvcForFields{etype: &EntityType{ID: 7, CampaignID: tt.campaign}}}
-				fn := h.TemplateEditor
-				if page == "config" {
-					fn = h.EntityTypeConfig
-				}
-				req := httptest.NewRequest(http.MethodGet, "/campaigns/camp-1/entity-types/7/"+page, nil)
-				code, _, loc := runOwner(t, fn, req, "id", "camp-1", "etid", "7")
-				if code != tt.code {
-					t.Fatalf("code = %d, want %d", code, tt.code)
-				}
-				if tt.code == http.StatusSeeOther && loc != "/campaigns/camp-1/customize/categories/7/layout" {
-					t.Errorf("redirect to %q", loc)
-				}
-			})
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			h := &Handler{service: &stubSvcForFields{etype: &EntityType{ID: 7, CampaignID: tt.campaign}}}
+			req := httptest.NewRequest(http.MethodGet, "/campaigns/camp-1/entity-types/7/config", nil)
+			code, _, loc := runOwner(t, h.OldCategoryEditor, req, "id", "camp-1", "etid", "7")
+			if code != tt.code {
+				t.Fatalf("code = %d, want %d", code, tt.code)
+			}
+			if tt.code == http.StatusSeeOther && loc != "/campaigns/camp-1/customize/categories/7/layout" {
+				t.Errorf("redirect to %q", loc)
+			}
+		})
 	}
 }
 

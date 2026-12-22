@@ -57,7 +57,7 @@ func (h *Handler) Index(c *echo.Context) error {
 // NPCSection renders the NPCs/Monsters section embedded in the Characters page:
 // a featured portrait row (entities bearing featureTag) above the full
 // role-aware list. It satisfies entities.NPCSectionProvider (injected there), so
-// the core entities plugin never imports this addon. Role matches CountAPI's
+// the core entities plugin never imports this addon. It asks as
 // cc.VisibilityRole(), which promotes a DM-granted co-DM to Owner, so a co-DM
 // sees dm_only/custom-restricted NPCs here too, same as an Owner.
 func (h *Handler) NPCSection(ctx context.Context, cc *campaigns.CampaignContext, userID, csrfToken, featureTag string) templ.Component {
@@ -171,25 +171,6 @@ func (h *Handler) ToggleReveal(c *echo.Context) error {
 		"entity_id":  entityID,
 		"is_private": newPrivate,
 	})
-}
-
-// CountAPI returns the NPC count as JSON at GET /campaigns/:id/npcs/count.
-// Used by the sidebar badge and layout blocks.
-func (h *Handler) CountAPI(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	userID := auth.GetUserID(c)
-	// See the matching comment on NPCSection: co-DMs are promoted for
-	// visibility so this badge count agrees with what NPCSection shows them.
-	count, err := h.svc.CountNPCs(c.Request().Context(), cc.Campaign.ID, cc.VisibilityRole(), userID)
-	if err != nil {
-		return apperror.NewInternal(err)
-	}
-
-	return c.JSON(http.StatusOK, map[string]int{"count": count})
 }
 
 // GalleryBlock fetches NPC cards for embedding in entity page layout blocks.

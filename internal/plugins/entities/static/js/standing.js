@@ -28,6 +28,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   var WORDS = ['Hostile', 'Wary', 'Neutral', 'Warm', 'Trusted'];
   var PAGE = 30;
   var WHY_WORDS = 4;
@@ -294,7 +297,7 @@
     mk.appendChild(ic);
     var tx = el('div', 'sg-tx');
     tx.appendChild(el('span', null, r.text));
-    if (r.dmOnly) tx.appendChild(el('span', 'sg-dmtag cb-dm', 'DM'));
+    if (r.dmOnly) tx.appendChild(el('span', 'sg-dmtag cb-dm', gm()));
     row.appendChild(mk);
     row.appendChild(tx);
     row.appendChild(el('span', 'sg-wh', r.when || ''));
@@ -692,7 +695,7 @@
         st.busy = false;
         st.data.playersSee = !!r.playersSee;
         renderDMState(root);
-        say(root, r.playersSee ? 'Players can see this standing.' : 'Only the DM sees this standing.');
+        say(root, r.playersSee ? 'Players can see this standing.' : 'Only the ' + gm() + ' sees this standing.');
       })
       .catch(function () { st.busy = false; say(root, 'Could not change who sees this standing.'); });
   }

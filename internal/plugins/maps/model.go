@@ -134,6 +134,17 @@ func (m *Map) HasImage() bool {
 	return (m.ImageID != nil && *m.ImageID != "") || m.PlayerImageURL != ""
 }
 
+// IsHex reports whether the map is laid out in hexes.
+func (m *Map) IsHex() bool {
+	return m.Display != nil && m.Display.Grid != nil && m.Display.Grid.Type == GridHex
+}
+
+// DrawsHexes reports whether the map stands as its own painted hexes where a
+// small picture of it is shown.
+func (m *Map) DrawsHexes() bool {
+	return m.IsHex() && !m.HasImage()
+}
+
 // Marker is a pin placed on a map at percentage coordinates (0-100).
 // Optionally links to an entity and supports per-player visibility via
 // visibility_rules (same pattern as timelines/calendar events).

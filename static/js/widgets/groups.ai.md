@@ -10,7 +10,8 @@ grants (see `permissions.js`).
 
 `data-widget="groups"`, loaded on sight from
 `coreWidgets` in `internal/app/routes.go` (ADR-063). Mounted once, in `plugins/campaigns/groups.templ`
-(`GET /campaigns/:id/groups/manage`, Owner role).
+(`GET /campaigns/:id/groups/manage`, Owner role), which a line on the People page
+links to.
 
 | Attribute | Meaning |
 |---|---|
@@ -35,6 +36,8 @@ every action; `destroy()` removes it. Delete asks at the button with `Chronicle.
 
 ## Gotchas
 
+- The API sends a group member's role as a number; the widget shows the name from
+  `data-members-json`.
 - Description is sent as `null` on rename when cleared, omitted on create.
 - Members already in a group are filtered out of the add-member select
   client-side from `data-members-json`, which is a snapshot from page render.

@@ -2550,13 +2550,13 @@ func registerPageTextBlocks(blockRegistry *entities.BlockRegistry) {
 	for _, b := range []entities.BlockMeta{
 		{
 			Type: pageblocks.KindReadAloud, Label: "Read-aloud", Icon: "fa-bullhorn", Picture: entities.PictureQuote,
-			Description: "Boxed text the DM reads to the table",
+			Description: "Boxed text to read aloud to the table",
 			Contexts:    []string{"template"},
 			TileSizes:   []string{"2x1", "2x2", "4x1", "4x2"},
 		},
 		{
 			Type: pageblocks.KindTable, Label: "Table", Icon: "fa-table", Picture: entities.PictureTable,
-			Description: "Rows and columns typed in place, with columns only the DM sees",
+			Description: "Rows and columns typed in place, with columns you can hide from players",
 			Contexts:    []string{"template"},
 			TileSizes:   []string{"2x2", "4x2"},
 		},
@@ -4729,6 +4729,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "map-viewer", Scripts: []string{"js/map_viewer.js"}},
 			{Name: "entity-map", Scripts: []string{"js/map_viewer.js", "js/map_focus.js", "js/entity_map.js"}},
+			{Name: "map-hex-thumb", Scripts: []string{"js/map_hex_thumb.js"}},
 			{Name: "map-widget", Scripts: []string{"js/map_annotations.js", "js/map_shapes.js", "js/map_roads.js", "js/map_widget.js"}},
 			{Name: "map-block-picker", Scripts: []string{"js/map_block_picker.js"}},
 			{Name: "where-it-is", Scripts: []string{"js/where_it_is.js"}},
@@ -5350,6 +5351,7 @@ func (a *App) RegisterRoutes() {
 	npcSvc := npcs.NewNPCService(npcRepo, &npcEntityTypeFinderAdapter{lists: characterListService}, &entityVisibilityFilterAdapter{svc: entityService})
 	npcSvc.SetTagLister(&npcTagListerAdapter{svc: tagService})
 	npcSvc.SetPartyCheck(&npcPartyCheckAdapter{addons: addonService})
+	npcSvc.SetStandInPicker(&npcStandInAdapter{tags: tagFetcherAdapter, types: entityService})
 	npcHandler := npcs.NewHandler(npcSvc)
 	npcHandler.SetVisibilityToggler(&npcVisibilityTogglerAdapter{svc: entityService})
 	npcs.RegisterRoutes(e, npcHandler, campaignService, authService, addonService)
@@ -5984,7 +5986,7 @@ func (a *App) RegisterRoutes() {
 	// data, so these only emit the mount point.
 	blockRegistry.Register(entities.BlockMeta{
 		Type: "quest_board", Label: "Quest board", Icon: "fa-scroll", Picture: entities.PictureCard,
-		Description: "Cork board with the quest's notice, a map scrap and a reward tag, plus a DM-only ledger",
+		Description: "Cork board with the quest's notice, a map scrap and a reward tag, plus a ledger players never see",
 		Contexts:    []string{"template"}, Singleton: true,
 	}, func(rc entities.BlockRenderContext) templ.Component {
 		if rc.CC == nil || rc.Entity == nil {
@@ -6071,32 +6073,14 @@ func (a *App) RegisterRoutes() {
 		Type: "npc_gallery", Label: "NPC gallery", Icon: "fa-users", Picture: entities.PictureGrid,
 		Description: "Grid of revealed NPCs", Addon: "npcs",
 		Contexts: []string{"template"},
-	}, func(bctx entities.BlockRenderContext) templ.Component {
-		limit := entities.BlockConfigLimit(bctx.Block.Config, "limit", 8)
-		// Use the promoted role (VisibilityRole), not the raw one, so a
-		// co-DM sees the same content here as in the full gallery.
-		cards, err := npcHandler.GalleryBlock(context.Background(), bctx.CC.Campaign.ID, bctx.CC.VisibilityRole(), "", limit)
-		if err != nil {
-			return templ.NopComponent
-		}
-		return npcs.BlockNPCGallery(bctx.CC, cards, limit)
-	})
+	}, npcGalleryBlock(npcHandler.GalleryBlock))
 
 	// Armory preview block — embeds a compact item grid on entity pages/dashboards.
 	blockRegistry.Register(entities.BlockMeta{
 		Type: "armory_preview", Label: "Armory preview", Icon: "fa-shield-halved", Picture: entities.PictureGrid,
 		Description: "Grid of campaign items", Addon: "armory",
 		Contexts: []string{"template"},
-	}, func(bctx entities.BlockRenderContext) templ.Component {
-		limit := entities.BlockConfigLimit(bctx.Block.Config, "limit", 8)
-		// Use the promoted role (VisibilityRole), not the raw one, so a
-		// co-DM sees the same content here as in the full gallery.
-		cards, err := armoryHandler.GalleryBlock(context.Background(), bctx.CC.Campaign.ID, bctx.CC.VisibilityRole(), "", limit)
-		if err != nil {
-			return templ.NopComponent
-		}
-		return armory.BlockArmoryPreview(bctx.CC, cards, limit)
-	})
+	}, armoryPreviewBlock(armoryHandler.GalleryBlock))
 
 	// Entity manager block — sortable, filterable entity list with visibility controls.
 	blockRegistry.Register(entities.BlockMeta{
@@ -6671,6 +6655,9 @@ func (a *App) RegisterRoutes() {
 		}
 		return nil
 	})
+	campaigns.GMTermFor = func(ctx context.Context, campaignID string) string {
+		return manifestFor(ctx, campaignID).GMTerm()
+	}
 	// Pick lists (Ancestry, Kit, Race, Class…) for the character attributes
 	// editor, narrowed for each player by the Directors' hero-choice rules.
 	// Built ahead of the entries service, which tells the rules when an entry
@@ -6759,12 +6746,7 @@ func (a *App) RegisterRoutes() {
 			}
 			return c.ParseSettings().EffectLooks, nil
 		},
-		gmTerm: func(ctx context.Context, campaignID string) string {
-			if m := manifestFor(ctx, campaignID); m != nil {
-				return m.GMTerm()
-			}
-			return ""
-		}})
+		gmTerm: campaigns.GMTermFor})
 
 	// Admin-only deployment-health diagnostic: read-only fingerprints of the
 	// version + files each system loader is ACTUALLY serving, to catch the
@@ -8480,8 +8462,6 @@ var coreWidgets = []PluginWidget{
 	{Name: "impact_tree", Scripts: []string{"/static/js/widgets/impact_tree.js"}},
 	{Name: "attributes", Scripts: []string{"/static/js/widgets/sheet_marks.js", "/static/js/widgets/attributes.js"}},
 	{Name: "entity-type-editor", Scripts: []string{"/static/js/widgets/entity_type_editor.js"}},
-	{Name: "template-editor", Scripts: []string{"/static/js/widgets/template_editor.js"}},
-	{Name: "layout-editor", Scripts: []string{"/static/js/widgets/layout_editor.js"}},
 	{Name: "customize-look", Scripts: []string{"/static/js/chip_ink.js", "/static/js/kit_try.js", "/static/js/look_kit_frame.js", "/static/js/widgets/customize_look.js"}},
 	{Name: "customize-shell", Scripts: []string{"/static/js/find_palette.js", "/static/js/widgets/customize_shell.js"}},
 	{Name: "customize-categories", Scripts: []string{"/static/js/widgets/customize_categories.js"}},

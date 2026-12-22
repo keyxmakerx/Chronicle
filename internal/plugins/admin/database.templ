@@ -340,25 +340,6 @@ func hasMigrationHistory(statuses []PluginMigrationStatus) bool {
 	return false
 }
 
-// totalPending sums pending core + plugin migrations for the tab badge.
-func totalPending(core CoreMigrationStatus, statuses []PluginMigrationStatus) int {
-	total := core.Pending
-	for _, s := range statuses {
-		if s.Pending > 0 {
-			total += s.Pending
-		}
-	}
-	return total
-}
-
-// orDash returns the string, or an em-dash placeholder when empty.
-func orDash(s string) string {
-	if s == "" {
-		return "—"
-	}
-	return s
-}
-
 // dbTimeAgo renders a compact relative time ("3h ago"), or "never" for a zero time.
 func dbTimeAgo(t time.Time) string {
 	if t.IsZero() {
@@ -520,24 +501,6 @@ func healthLabel(status string) string {
 		return "Failed"
 	default:
 		return status
-	}
-}
-
-// artifactKindLabel names what a backup file contains, in plain words.
-func artifactKindLabel(kind string) string {
-	switch kind {
-	case "db":
-		return "Database"
-	case "media":
-		return "Uploaded files"
-	case "redis":
-		return "Sessions"
-	case "manifest":
-		return "Summary"
-	case "pre-migrate":
-		return "Before an update"
-	default:
-		return "Other"
 	}
 }
 

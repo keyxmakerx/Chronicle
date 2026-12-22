@@ -128,23 +128,6 @@ func (h *Handler) CampaignAddonsAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, addons)
 }
 
-// CampaignAddonsFragment returns the addons list fragment for embedding in the
-// Customization Hub Extensions tab (GET /campaigns/:id/addons/fragment).
-func (h *Handler) CampaignAddonsFragment(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewForbidden("campaign context required")
-	}
-
-	addons, err := h.service.ListForCampaign(c.Request().Context(), cc.Campaign.ID)
-	if err != nil {
-		return err
-	}
-
-	csrfToken := middleware.GetCSRFToken(c)
-	return middleware.Render(c, http.StatusOK, CampaignAddonsListFragment(cc.Campaign.ID, addons, csrfToken))
-}
-
 // ToggleCampaignAddon handles PUT /campaigns/:id/addons/:addonID/toggle.
 func (h *Handler) ToggleCampaignAddon(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
