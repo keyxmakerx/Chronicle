@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -54,12 +55,26 @@ func (s *stubCalendarLister) ListAllEventsForCalendar(_ context.Context, _, _ st
 
 type stubSessionLister struct {
 	list   []sessions.Session
+	full   []sessions.Session
 	atts   map[string][]sessions.Attendee
 	linked map[string][]sessions.SessionEntity
 }
 
 func (s *stubSessionLister) ListSessions(_ context.Context, _ string) ([]sessions.Session, error) {
 	return s.list, nil
+}
+
+// GetSession answers from full, so a test's list can leave the recap out as
+// the real one does.
+func (s *stubSessionLister) GetSession(_ context.Context, id string) (*sessions.Session, error) {
+	for _, l := range [][]sessions.Session{s.full, s.list} {
+		for i := range l {
+			if l[i].ID == id {
+				return &l[i], nil
+			}
+		}
+	}
+	return nil, apperror.NewNotFound("session not found")
 }
 func (s *stubSessionLister) ListAttendees(_ context.Context, sessID string) ([]sessions.Attendee, error) {
 	return s.atts[sessID], nil
@@ -128,6 +143,7 @@ func TestService_GenerateAllCategories(t *testing.T) {
 		&stubSessionLister{
 			list: []sessions.Session{{ID: "s1", Name: "Session 1",
 				Status: sessions.StatusPlanned, Summary: sp("Cross into the maze.")}},
+			full: []sessions.Session{{ID: "s1", RecapHTML: sp("<p>The maze closed behind them.</p>")}},
 		},
 		&stubTimelineLister{
 			tls: []timeline.Timeline{{ID: "tl1", Name: "Rise & Fall"}},
@@ -150,6 +166,8 @@ func TestService_GenerateAllCategories(t *testing.T) {
 		"# Notes",
 		"# Calendar Events",
 		"# Sessions",
+		"Cross into the maze.",
+		"The maze closed behind them.",
 		"# Timelines",
 		"Privacy mode: safe",
 	} {

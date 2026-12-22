@@ -391,9 +391,9 @@ func (s *sqlRepository) CreateDeck(ctx context.Context, d Deck) error {
 		return fmt.Errorf("encode look: %w", err)
 	}
 	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO decks (id, campaign_id, name, kind, holder_entity_id, settings, look, sort_order)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		d.ID, d.CampaignID, d.Name, d.Kind, nullString(d.HolderEntityID), string(settings), string(look), d.SortOrder)
+		`INSERT INTO decks (id, campaign_id, name, kind, holder_entity_id, description, settings, look, sort_order)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.ID, d.CampaignID, d.Name, d.Kind, nullString(d.HolderEntityID), d.Description, string(settings), string(look), d.SortOrder)
 	if isDuplicate(err) {
 		return errDuplicate
 	}
@@ -428,9 +428,9 @@ func (s *sqlRepository) CreateDeckWithCards(ctx context.Context, d Deck, cards [
 	}
 	defer rollback(tx)
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO decks (id, campaign_id, name, kind, holder_entity_id, settings, look, sort_order)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		d.ID, d.CampaignID, d.Name, d.Kind, nullString(d.HolderEntityID), string(settings), string(look), d.SortOrder)
+		`INSERT INTO decks (id, campaign_id, name, kind, holder_entity_id, description, settings, look, sort_order)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.ID, d.CampaignID, d.Name, d.Kind, nullString(d.HolderEntityID), d.Description, string(settings), string(look), d.SortOrder)
 	if isDuplicate(err) {
 		return errDuplicate
 	}

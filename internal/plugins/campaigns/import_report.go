@@ -59,6 +59,9 @@ const (
 	KindQuest         = "quest sheet"
 	SectionRecipes    = "crafting recipes"
 	KindRecipe        = "crafting recipe"
+	SectionFieldRules = "homebrew rules"
+	KindFieldRule     = "homebrew rule"
+	KindLocalWord     = "local word"
 )
 
 // ImportFailure records one object the import could not create.

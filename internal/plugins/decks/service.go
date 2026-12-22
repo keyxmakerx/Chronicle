@@ -932,6 +932,10 @@ func (s *service) Create(ctx context.Context, campaignID string, v Viewer, in Cr
 	if err != nil {
 		return nil, err
 	}
+	description, err := plainText("the description", in.Description, MaxDescriptionChars)
+	if err != nil {
+		return nil, err
+	}
 	settings, err := applySettings(defaultSettings(in.Kind), in.Settings)
 	if err != nil {
 		return nil, err
@@ -941,7 +945,7 @@ func (s *service) Create(ctx context.Context, campaignID string, v Viewer, in Cr
 		return nil, err
 	}
 	d := Deck{ID: uuid.NewString(), CampaignID: campaignID, Name: name, Kind: in.Kind, HolderEntityID: in.HolderEntityID,
-		Settings: settings, Look: look, SortOrder: n}
+		Description: description, Settings: settings, Look: look, SortOrder: n}
 	if err := s.repo.CreateDeck(ctx, d); err != nil {
 		if errors.Is(err, errDuplicate) {
 			return nil, errTaken("deck")

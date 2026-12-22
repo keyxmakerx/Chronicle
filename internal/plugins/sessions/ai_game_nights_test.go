@@ -20,6 +20,7 @@ type fakeNights struct {
 	updates map[string]aiNightInput
 	recaps  map[string]string
 	deleted []string
+	stored  map[string]string // the recaps already written, by night
 }
 
 func (f *fakeNights) List(context.Context, string) ([]aiNight, error) { return f.list, nil }
@@ -34,6 +35,12 @@ func (f *fakeNights) Update(_ context.Context, _, id string, in aiNightInput) er
 func (f *fakeNights) SetRecap(_ context.Context, id string, _, h *string) error {
 	f.recaps[id] = *h
 	return nil
+}
+func (f *fakeNights) Recap(_ context.Context, id string) (*string, error) {
+	if h, ok := f.stored[id]; ok {
+		return &h, nil
+	}
+	return nil, nil
 }
 func (f *fakeNights) Delete(_ context.Context, _, id string) error {
 	f.deleted = append(f.deleted, id)
@@ -192,6 +199,39 @@ func TestAIGameNights_Lookup(t *testing.T) {
 	}
 	if _, text, err := k.Answer(context.Background(), "c", aiPlayer, aiplug.Record{}); err == nil || !strings.Contains(err.Error(), "choose Permitted") || text != "" {
 		t.Errorf("a player got %q, %v", text, err)
+	}
+	// One night answers with its recap, through the text the engine reads back.
+	f.stored = map[string]string{"x1": "<p>Corvin fell.</p>", "x2": "{gm{He lied.}gm}"}
+	k.recapText = func(h *string) (string, error) {
+		if h == nil {
+			return "", nil
+		}
+		return "as text: " + *h, nil
+	}
+	for name, tc := range map[string]struct {
+		fields map[string]any
+		want   string
+		err    string
+	}{
+		"a recap":            {map[string]any{"night": "one-shot", "date": "2026-09-01"}, "- One-shot: 2026-09-01, played\n\n### Recap\n\nas text: <p>Corvin fell.</p>\n", ""},
+		"GM-only passages":   {map[string]any{"night": "One-shot", "date": "2026-11-01"}, "ask the owner to change this recap by hand.\n\nas text: {gm{He lied.}gm}\n", ""},
+		"none yet":           {map[string]any{"night": "Session 12"}, "### Recap\n\nNone written yet.", ""},
+		"two share the name": {map[string]any{"night": "One-shot"}, "", "add `date:` to pick one"},
+		"no such night":      {map[string]any{"night": "Session 99"}, "", "no game night called"},
+	} {
+		_, text, err := k.Answer(context.Background(), "c", aiOwner, aiplug.Record{Fields: tc.fields})
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%s: %v, want %q", name, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || !strings.Contains(text, tc.want) {
+			t.Errorf("%s: %v\n%s", name, err, text)
+		}
+	}
+	if _, text, err := k.Answer(context.Background(), "c", aiPlayer, aiplug.Record{Fields: map[string]any{"night": "Session 12"}}); err == nil || text != "" {
+		t.Errorf("a player read a night: %q, %v", text, err)
 	}
 	in := k.LookupInfo()
 	if in.What != "game-nights" || in.Tool.Name != "game_nights" || in.Tool.Owner {
