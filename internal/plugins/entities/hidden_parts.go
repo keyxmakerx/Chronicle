@@ -96,7 +96,12 @@ func serveText(ctx context.Context, svc EntityService, campaignID string, role i
 	}
 	hidden := sanitize.HasSecrets(deref(entry), deref(entryHTML))
 	if entry != nil {
-		s := sanitize.StripSecretsJSON(*entry)
+		strip := sanitize.StripSecretsJSON
+		// A Scribe writes pages, so a starting text's hints reach them.
+		if role >= int(campaigns.RoleScribe) {
+			strip = sanitize.StripSecretsKeepPromptsJSON
+		}
+		s := strip(*entry)
 		entry = &s
 	}
 	if entryHTML != nil {

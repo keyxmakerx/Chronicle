@@ -672,7 +672,7 @@ func (h *Handler) Create(c *echo.Context) error {
 					slog.Int("template_id", req.TemplateID),
 					slog.String("campaign_id", cc.Campaign.ID),
 				)
-			} else if shaped := h.contentTemplateSvc.ForViewer(c.Request().Context(), []ContentTemplate{*tmpl}, cc.CanAuthorDmOnly()); len(shaped) == 0 {
+			} else if shaped := templatesFor(c, h.contentTemplateSvc, h.service, cc, []ContentTemplate{*tmpl}); len(shaped) == 0 {
 				// The same template a reader below the DM team is not listed:
 				// one for a DM-only category is not applied by its id either.
 				slog.Warn("content template not open to this writer",

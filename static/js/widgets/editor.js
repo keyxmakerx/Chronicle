@@ -5,7 +5,9 @@
  * data-widget="editor". Config: data-endpoint (required),
  * data-campaign-id (required for @mentions and pictures), data-editable
  * (default false), data-autosave seconds (default 30, 0 disables),
- * data-outline (an "On this page" outline, editor_outline.js).
+ * data-outline (an "On this page" outline, editor_outline.js),
+ * data-local (the host keeps the text: always editing, no endpoint, no
+ * saving, and a Hint button; read and set it through Chronicle.EditorText).
  *
  * Content is stored as ProseMirror JSON in `entry` and pre-rendered to
  * `entry_html` for display. When editor_mention.js is loaded and a
@@ -62,11 +64,15 @@
         },
       }];
     },
-    onUpdate: function () { clearWrittenPrompts(this.editor); },
+    onUpdate: function (p) { clearWrittenPrompts(this.editor, p && p.transaction); },
   });
 
-  /** Drops the prompt from every line that now has text, outside undo. */
-  function clearWrittenPrompts(editor) {
+  /**
+   * Drops the prompt from every line that now has text. It is tied to the
+   * typing that caused it, so one undo takes the words out and brings the
+   * prompt back.
+   */
+  function clearWrittenPrompts(editor, cause) {
     var tr = null;
     editor.state.doc.descendants(function (node, pos) {
       if (node.attrs && node.attrs.prompt && node.content.size > 0) {
@@ -74,7 +80,76 @@
         tr.setNodeMarkup(pos, undefined, Object.assign({}, node.attrs, { prompt: null }));
       }
     });
-    if (tr) editor.view.dispatch(tr.setMeta('addToHistory', false));
+    if (tr) editor.view.dispatch(cause ? tr.setMeta('appendedTransaction', cause) : tr.setMeta('addToHistory', false));
+  }
+
+  function hintable(node) { return node.type.name === 'paragraph' || node.type.name === 'heading'; }
+
+  /** A line's plain words, or null when it holds something a hint can't. */
+  function hintWords(node) {
+    var words = '', plain = true;
+    node.forEach(function (child) {
+      if (child.type.name === 'hardBreak') words += ' ';
+      else if (child.isText) words += child.text;
+      else plain = false;
+    });
+    return plain ? words.trim() : null;
+  }
+
+  function holdsMark(node, name) {
+    var found = false;
+    node.descendants(function (n) {
+      if (n.marks.some(function (m) { return m.type.name === name; })) found = true;
+    });
+    return found;
+  }
+
+  /**
+   * Turns the lines the selection touches into hints, or, when they all are
+   * hints already, back into words. A line with a secret stays as it is: a
+   * hint reaches everyone who writes, so it would tell them the secret. So
+   * does one with a link: a hint is plain words, which would show the name of
+   * a page some of them can't open.
+   */
+  function toggleHint(editor) {
+    var state = editor.state, sel = state.selection;
+    var words = [], hints = [], secret = false, link = false, mixed = false;
+    state.doc.nodesBetween(sel.from, sel.to, function (node, pos) {
+      if (!node.isTextblock) return true;
+      if (!hintable(node)) { mixed = true; return false; }
+      if (node.attrs.prompt && !node.content.size) hints.push({ node: node, pos: pos });
+      else if (node.content.size) {
+        var text = hintWords(node);
+        if (holdsMark(node, 'secret')) secret = true;
+        else if (holdsMark(node, 'link')) link = true;
+        else if (text) words.push({ node: node, pos: pos, text: text });
+        else if (text === null) mixed = true;
+      }
+      return false;
+    });
+    var tr = state.tr;
+    if (words.length) {
+      words.reverse().forEach(function (l) {
+        tr.delete(l.pos + 1, l.pos + 1 + l.node.content.size);
+        tr.setNodeMarkup(l.pos, undefined, Object.assign({}, l.node.attrs, { prompt: l.text }));
+      });
+    } else if (hints.length && !secret && !link && !mixed) {
+      hints.reverse().forEach(function (l) {
+        tr.setNodeMarkup(l.pos, undefined, Object.assign({}, l.node.attrs, { prompt: null }));
+        tr.insertText(l.node.attrs.prompt, l.pos + 1);
+      });
+    }
+    if (tr.docChanged) editor.view.dispatch(tr);
+    editor.view.focus();
+    if (secret) Chronicle.notify('That line has a secret in it, so it stays as words.', 'info');
+    else if (link) Chronicle.notify('That line has a link in it, so it stays as words.', 'info');
+    else if (mixed && !tr.docChanged) Chronicle.notify('Only plain lines and headings can be hints.', 'info');
+    else if (!tr.docChanged) Chronicle.notify('Write a line first, then press Hint.', 'info');
+  }
+
+  function onHint(editor) {
+    var node = editor.state.selection.$from.parent;
+    return !!(node.attrs && node.attrs.prompt && !node.content.size);
   }
 
   Chronicle.register('editor', {
@@ -92,7 +167,10 @@
     init: function (el, config) {
       var endpoint = config.endpoint;
       var campaignId = config.campaignId || '';
-      var canEdit = config.editable === true; // user has permission to edit
+      // The host keeps this text (a starting text in the Customizer).
+      var local = config.local === true;
+      if (local) endpoint = '';
+      var canEdit = local || config.editable === true; // user has permission to edit
       var autosaveInterval = config.autosave || 30;
       // A mount may name its own header and empty-state text, and may say
       // that it holds no GM-only text (a game night's recap, which every
@@ -112,7 +190,7 @@
 
       // Header bar with title and edit/done toggle (visible when user can edit).
       var headerEl = null;
-      if (canEdit) {
+      if (canEdit && !local) {
         headerEl = document.createElement('div');
         headerEl.className = 'chronicle-editor__header';
         headerEl.dataset.label = label;
@@ -130,12 +208,12 @@
 
       // Toolbar is created but hidden until edit mode is activated.
       if (canEdit) {
-        toolbar = createToolbar(allowSecrets);
+        toolbar = createToolbar(allowSecrets, local);
         toolbar.style.display = 'none'; // hidden in view mode
         el.appendChild(toolbar);
       }
       el.appendChild(contentEl);
-      if (canEdit) {
+      if (canEdit && !local) {
         el.appendChild(statusEl);
       }
 
@@ -388,7 +466,8 @@
         canEdit: canEdit,
         isEditing: false, // tracks current edit mode state
         el: el,
-        autosaveInterval: autosaveInterval,
+        local: local,
+        autosaveInterval: local ? 0 : autosaveInterval,
         contentEl: contentEl,
         rev: null, // text revision this editor is based on (see saveContent)
         conflict: null, // set while someone else's save is waiting on a choice
@@ -435,6 +514,10 @@
       if (canEdit) {
         editor.on('update', function () {
           if (!state.isEditing) return; // ignore updates during content loading
+          if (local) {
+            el.dispatchEvent(new CustomEvent('chronicle:editor-text', { bubbles: true }));
+            return;
+          }
           state.dirty = true;
           state.editSeq++;
           setStatus(statusEl, 'unsaved');
@@ -462,6 +545,13 @@
       // Load initial content from API.
       if (endpoint) {
         loadContent(state, seed, el);
+      } else if (local) {
+        if (seed) {
+          try { applyLoaded(state, seed); } catch (err) { console.error('[Editor] The text did not open:', err); }
+        }
+        state.opened = textBody(state).entry;
+        enterEditMode(state);
+        Chronicle.drawn(el);
       }
     },
 
@@ -613,8 +703,8 @@
       }, state.autosaveInterval * 1000);
     }
 
-    // Focus the editor.
-    state.editor.commands.focus('end');
+    // Focus the editor. A host that keeps the text says where to start.
+    if (!state.local) state.editor.commands.focus('end');
   }
 
   /**
@@ -675,7 +765,7 @@
    * Create the editor toolbar with formatting buttons.
    * @returns {HTMLElement}
    */
-  function createToolbar(allowSecrets) {
+  function createToolbar(allowSecrets, local) {
     var toolbar = document.createElement('div');
     toolbar.className = 'chronicle-editor__toolbar';
 
@@ -687,7 +777,8 @@
         { cmd: 'underline', icon: 'U', title: 'Underline (Ctrl+U)', style: 'text-decoration:underline' },
         { cmd: 'strike', icon: 'S', title: 'Strikethrough', style: 'text-decoration:line-through' },
         { cmd: 'secret', icon: '<i class="fa-solid fa-eye-slash" style="font-size:11px"></i>', title: Chronicle.gmTerm() + ' Secret (Ctrl+Shift+S)' },
-      ].filter(function (b) { return allowSecrets || b.cmd !== 'secret'; }),
+        { cmd: 'hint', icon: 'Hint', title: 'Hint: shows in grey until someone writes over it' },
+      ].filter(function (b) { return b.cmd === 'secret' ? allowSecrets : b.cmd !== 'hint' || local; }),
       // Block formatting
       [
         { cmd: 'heading1', icon: 'H1', title: 'Heading 1' },
@@ -727,6 +818,7 @@
         button.title = btn.title;
         button.setAttribute('data-cmd', btn.cmd);
         if (btn.style) button.style.cssText = btn.style;
+        if (btn.cmd === 'hint') button.classList.add('chronicle-editor__btn--word');
         toolbar.appendChild(button);
       });
     });
@@ -750,6 +842,8 @@
     insertSep.className = 'chronicle-editor__separator';
     toolbar.appendChild(insertSep);
     toolbar.appendChild(createInsertMenu());
+
+    if (local) return toolbar;
 
     // Separator before save button.
     var saveSep = document.createElement('span');
@@ -931,7 +1025,7 @@
         if (Chronicle.autoLinkEntities && state.campaignId) {
           Chronicle.autoLinkEntities(editor, state.campaignId).then(function (count) {
             if (count > 0) {
-              Chronicle.markDirty && Chronicle.markDirty('editor');
+              if (!state.local && Chronicle.markDirty) Chronicle.markDirty('editor');
             }
           }).catch(function (err) {
             console.error('[Editor] Auto-link failed:', err);
@@ -953,6 +1047,7 @@
       case 'italic': chain.toggleItalic().run(); break;
       case 'underline': chain.toggleUnderline().run(); break;
       case 'strike': chain.toggleStrike().run(); break;
+      case 'hint': toggleHint(editor); break;
       case 'secret': if (editor.commands.toggleSecret) editor.commands.toggleSecret(); break;
       case 'heading1': chain.toggleHeading({ level: 1 }).run(); break;
       case 'heading2': chain.toggleHeading({ level: 2 }).run(); break;
@@ -987,6 +1082,10 @@
         case 'italic': active = editor.isActive('italic'); break;
         case 'underline': active = editor.isActive('underline'); break;
         case 'strike': active = editor.isActive('strike'); break;
+        case 'hint':
+          active = onHint(editor);
+          btn.setAttribute('aria-pressed', String(active));
+          break;
         case 'secret': active = editor.isActive('secret'); break;
         case 'heading1': active = editor.isActive('heading', { level: 1 }); break;
         case 'heading2': active = editor.isActive('heading', { level: 2 }); break;
@@ -1094,6 +1193,32 @@
   /** The text as the entry endpoints take it. */
   function textBody(state) {
     return { entry: JSON.stringify(state.editor.getJSON()), entry_html: state.editor.getHTML() };
+  }
+
+  /**
+   * For the host of a data-local editor: the text as it stands, and putting
+   * another in its place (one undo step). Both answer nothing until the
+   * editor has mounted.
+   */
+  Chronicle.EditorText = {
+    get: function (el) {
+      var state = editors.get(el);
+      if (!state) return null;
+      var body = textBody(state);
+      return { json: body.entry, html: body.entry_html, changed: body.entry !== state.opened, empty: isBlank(state.editor.state.doc) };
+    },
+    set: function (el, content) {
+      var state = editors.get(el);
+      if (!state) return false;
+      state.editor.commands.setContent(typeof content === 'string' && content.charAt(0) === '{' ? JSON.parse(content) : content, { emitUpdate: true });
+      return true;
+    },
+  };
+
+  /** Nothing in it: no words, no hint, no picture or other piece. */
+  function isBlank(doc) {
+    var first = doc.firstChild;
+    return !first || (doc.childCount === 1 && first.type.name === 'paragraph' && !first.content.size && !first.attrs.prompt);
   }
 
   /**
@@ -1318,7 +1443,7 @@
         var state = editors.get(editorEl);
         if (state && state.isEditing && state.campaignId && Chronicle.autoLinkEntities) {
           Chronicle.autoLinkEntities(state.editor, state.campaignId).then(function (count) {
-            if (count > 0) Chronicle.markDirty && Chronicle.markDirty('editor');
+            if (count > 0 && !state.local && Chronicle.markDirty) Chronicle.markDirty('editor');
           });
         }
       }

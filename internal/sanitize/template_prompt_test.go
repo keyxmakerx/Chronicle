@@ -24,3 +24,17 @@ func TestTemplatePrompt_NeverReachesPlayersOrHTML(t *testing.T) {
 		t.Errorf("saved HTML holds the prompt: %s", html)
 	}
 }
+
+// Someone about to write on a starting text gets its hints, and still none of
+// its secrets.
+func TestStripSecretsKeepPromptsJSON(t *testing.T) {
+	in := `{"type":"doc","content":[{"type":"paragraph","attrs":{"prompt":"Who lives here?"}},` +
+		`{"type":"paragraph","content":[{"type":"text","text":"The cook is a spy","marks":[{"type":"secret"}]}]}]}`
+	out := StripSecretsKeepPromptsJSON(in)
+	if !strings.Contains(out, "Who lives here?") {
+		t.Errorf("the hint is gone: %s", out)
+	}
+	if strings.Contains(out, "spy") {
+		t.Errorf("the secret is still there: %s", out)
+	}
+}

@@ -23,13 +23,15 @@ function boot(draft = {}) {
     getAttribute(k) { return k in this._a ? this._a[k] : null; },
     addEventListener(t, fn) { if (t === 'click') clicks.push(fn); },
     removeEventListener() {}, contains: () => true,
-    querySelector: () => null,
+    querySelector: () => ({ appendChild() {}, focus() {} }),
   };
   Object.defineProperty(root, 'innerHTML', { get() { return root.html; }, set(v) { root.html = v; } });
   const sandbox = {
-    document: { addEventListener() {}, removeEventListener() {} },
+    document: { addEventListener() {}, removeEventListener() {}, createElement: () => ({ setAttribute() {}, content: { appendChild() {} } }), createTextNode: () => ({}) },
+    window: { addEventListener() {}, removeEventListener() {} },
     Chronicle: {
       register: (_n, w) => { widget = w; },
+      mountWidgets() {},
       escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
       apiFetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve(SAVED) }),
       customizeDraft: () => draft,
@@ -66,4 +68,12 @@ test('keeping a template clears the draft section', async () => {
   await tick();
   click('data-keep', '5');
   assert.equal(sets.at(-1)[1], null);
+});
+
+test('a new starting text opens the page editor, with no JSON to paste', async () => {
+  const { root, click } = boot();
+  await tick();
+  click('data-new', '');
+  assert.match(root.html, /data-widget="editor" data-local="true"/);
+  assert.doesNotMatch(root.html, /JSON|<textarea/);
 });

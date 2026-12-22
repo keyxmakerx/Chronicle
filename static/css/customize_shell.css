@@ -298,6 +298,27 @@
 .czs-tabs > span { opacity: 0.5; cursor: not-allowed; }
 .czs-tabs .czs-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--czs-warn); }
 .czs-legacy { padding: 28px 32px 120px; }
+
+/* Writing a starting text: the page editor with its name above it. */
+.czs-st { display: flex; flex-direction: column; align-items: stretch; }
+.czs-st-word { align-self: flex-start; min-height: 32px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
+.czs-st-word:hover { text-decoration: underline; text-underline-offset: 3px; }
+.czs-st-top { display: flex; align-items: flex-end; gap: 16px; margin: 6px 0 4px; }
+.czs-st-name, .czs-st-desc { min-width: 0; font: inherit; background: none; border: 0; border-radius: 0; outline: 0; }
+.czs-st-name { flex: 1; font-size: 25.6px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); border-bottom: 1px solid var(--color-border); padding: 2px 0 6px; }
+.czs-st-desc { width: 100%; font-size: 14px; color: var(--color-text-secondary); border-bottom: 1px solid transparent; padding: 6px 0; margin-bottom: 8px; }
+.czs-st-name:focus, .czs-st-desc:focus { border-bottom-color: var(--color-accent); }
+.czs-st-name::placeholder, .czs-st-desc::placeholder { color: var(--color-text-muted); }
+.czs-st-find { max-width: 420px; margin: 4px 0 8px; }
+.czs-st-hit { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 2px; border: 0; border-bottom: 1px solid var(--color-border); background: none; font: inherit; font-size: 14px; text-align: left; color: var(--color-text-primary); cursor: pointer; }
+.czs-st-hit:hover { color: var(--color-accent-link, var(--color-accent)); }
+.czs-st-hit small { flex: none; font-size: 12.5px; color: var(--color-text-secondary); }
+.czs-st-none { font-size: 13px; color: var(--color-text-secondary); margin: 8px 0; }
+.czs-st-help, .czs-st-note { font-size: 13px; color: var(--color-text-secondary); margin: 4px 0 12px; }
+.czs-st-note { color: var(--color-text-primary); }
+.czs-st > .czs-err { margin-top: 8px; }
+.czs-st-icon { align-self: flex-start; display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--color-text-secondary); }
+.czs-st-icon .input { width: auto; }
 /* A category's Fields tab: the field editor wearing the frame's tokens, with
    a name over every column. Scoped here because the same widget still draws
    itself in the older hub, which loads no Customize sheet. */
@@ -450,6 +471,7 @@
   .czs-pad { padding: 20px 16px 120px; }
   .czs-ws-head, .czs-tabs, .czs-home-hint { padding-left: 16px; padding-right: 16px; }
   .czs-legacy { padding: 20px 16px 120px; }
+  .czs-st-word, .czs-st-hit { min-height: 44px; }
   .czs .czp .cz { padding-inline: 16px; }
   .czs-split { grid-template-columns: 1fr; }
   .czs-savebar .czs-what { max-width: 38vw; }

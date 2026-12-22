@@ -3560,7 +3560,7 @@ func (a *App) RegisterRoutes() {
 		}
 	}
 	contentTemplateService := entities.NewContentTemplateService(contentTemplateRepo, entityTypeRepo)
-	contentTemplateHandler := entities.NewContentTemplateHandler(contentTemplateService)
+	contentTemplateHandler := entities.NewContentTemplateHandler(contentTemplateService, entityService)
 	entities.RegisterContentTemplateRoutes(e, contentTemplateHandler, campaignService, authService)
 	campaignService.SetContentTemplateSeeder(contentTemplateService)
 	entityHandler.SetContentTemplateService(contentTemplateService)

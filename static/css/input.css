@@ -1039,6 +1039,11 @@
            text-fg-secondary hover:bg-surface-alt hover:text-fg transition-colors;
   }
 
+  /* A button that says its word. */
+  .chronicle-editor__btn--word {
+    @apply w-auto px-2.5 text-[13px] font-semibold;
+  }
+
   .chronicle-editor__btn--active {
     @apply bg-accent/10 text-accent-link;
   }
@@ -1120,8 +1125,12 @@
     content: attr(data-placeholder);
   }
   /* A template's prompt on an empty line, only while editing. */
+  .chronicle-editor__content .tiptap [data-prompt].is-empty { display: flow-root; }
+  /* Full width with no room taken on the line, so the caret still starts at
+     the left while a hint of several lines keeps its own height. */
   .chronicle-editor__content .tiptap [data-prompt].is-empty::before {
-    @apply text-fg-muted italic float-left h-0 pointer-events-none;
+    @apply text-fg-muted italic float-left w-full pointer-events-none;
+    margin-right: -100%;
     content: attr(data-placeholder);
   }
   /* Reading, a prompt line nobody wrote on takes no room, and neither does an
