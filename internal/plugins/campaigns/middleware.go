@@ -29,18 +29,25 @@ var sharedWriteRateLimiter = middleware.UserRateLimit(auth.GetUserID, campaignWr
 // for the default. The app sets it once at start.
 var GMTermFor func(ctx context.Context, campaignID string) string
 
-// setCampaignContext hands the request its campaign, and layouts.GMTerm the
-// way to find the campaign's word for its game master in handlers and
-// services; a page render already has it from the layout.
+// setCampaignContext hands the request its campaign and the campaign's word for
+// its game master.
 func setCampaignContext(c *echo.Context, cc *CampaignContext) {
 	c.Set(contextKeyCampaign, cc)
+	UseGMTerm(c.Request(), cc.Campaign.ID)
+}
+
+// UseGMTerm lets layouts.GMTerm find the campaign's word for its game master in
+// handlers and services; a page render already has it from the layout. It
+// changes the request in place: the server deletes an upload's temporary files
+// through the request it made itself, so a copy would leave them on disk.
+func UseGMTerm(r *http.Request, campaignID string) {
 	if GMTermFor == nil {
 		return
 	}
-	ctx := c.Request().Context()
-	c.SetRequest(c.Request().WithContext(layouts.SetGMTermLookup(ctx, func() string {
-		return GMTermFor(ctx, cc.Campaign.ID)
-	})))
+	ctx := r.Context()
+	*r = *r.WithContext(layouts.SetGMTermLookup(ctx, func() string {
+		return GMTermFor(ctx, campaignID)
+	}))
 }
 
 // campaignGMTerm is what one campaign calls its game master, also on a page

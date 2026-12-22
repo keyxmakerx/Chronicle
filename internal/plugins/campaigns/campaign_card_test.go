@@ -98,8 +98,12 @@ func TestCampaignGMTerm(t *testing.T) {
 		return map[string]string{"ds": "Director"}[id]
 	}
 
-	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	c := echo.New().NewContext(req, nil)
 	setCampaignContext(c, &CampaignContext{Campaign: &Campaign{ID: "ds"}})
+	if c.Request() != req {
+		t.Error("the request was copied, so an upload's temporary files would stay on disk")
+	}
 	ctx := c.Request().Context()
 	if calls != 0 {
 		t.Error("the word was looked up before anyone asked for it")
