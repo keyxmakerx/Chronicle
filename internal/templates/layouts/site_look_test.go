@@ -66,43 +66,36 @@ func TestSiteTitleAndFavicon(t *testing.T) {
 	}
 }
 
-func TestSiteAuthStage(t *testing.T) {
+// The sign-in family of pages sits on one stage: the built-in scenes until
+// the admin saves a look, then that look's colours or picture, or the plain
+// page colour when the saved background cannot be used.
+func TestSiteDoorsStage(t *testing.T) {
 	tests := []struct {
-		name       string
-		look       sitelook.Settings
-		wantStyle  string
-		wantNoText []string
-		wantPanel  bool
+		name string
+		look sitelook.Settings
+		mode string
+		want string
 	}{
-		{"never saved is plain", sitelook.Settings{}, "", []string{"style="}, false},
-		{"plain background", sitelook.Settings{Configured: true, Background: sitelook.BackgroundPlain, Look: "ember"}, "", []string{"style="}, false},
+		{"never saved shows the scenes", sitelook.Settings{}, "scenes", "doors-layer"},
+		{"plain background", sitelook.Settings{Configured: true, Background: sitelook.BackgroundPlain, Look: "ember"}, "plain", ""},
 		{"look colours", sitelook.Settings{Configured: true, Look: "ember", Background: sitelook.BackgroundLook},
-			`background:linear-gradient(135deg, #1f2937, #4a1512);`, nil, true},
-		{"look background without a look falls back to plain", sitelook.Settings{Configured: true, Background: sitelook.BackgroundLook}, "", []string{"style="}, false},
+			"gradient", `background:linear-gradient(135deg, #1f2937, #4a1512);`},
+		{"look background without a look falls back to plain", sitelook.Settings{Configured: true, Background: sitelook.BackgroundLook}, "plain", ""},
 		{"picture", sitelook.Settings{Configured: true, Background: sitelook.BackgroundPicture, Picture: "2026/10/bg.jpg"},
-			`<img src="/media/bg" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover">`, nil, true},
-		{"picture background without a picture falls back to plain", sitelook.Settings{Configured: true, Background: sitelook.BackgroundPicture}, "", []string{"style="}, false},
+			"picture", `<img src="/media/bg" alt="">`},
+		{"picture background without a picture falls back to plain", sitelook.Settings{Configured: true, Background: sitelook.BackgroundPicture}, "plain", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := SetSiteLook(context.Background(), tc.look)
-			out := renderToString(t, templ.WithChildren(ctx, plainBody()), SiteAuthStage(""))
-			if !strings.Contains(out, "<p>body</p>") {
-				t.Fatalf("stage lost its children: %s", out)
-			}
-			if tc.wantStyle != "" && !strings.Contains(out, tc.wantStyle) {
-				t.Errorf("missing %q in %s", tc.wantStyle, out)
-			}
-			for _, n := range tc.wantNoText {
-				if strings.Contains(out, n) {
-					t.Errorf("unexpected %q in %s", n, out)
+			out := renderToString(t, templ.WithChildren(ctx, plainBody()), SiteDoorsStage(DoorSignIn))
+			for _, want := range []string{"<p>body</p>", "doors-panel", `data-mode="` + tc.mode + `"`, tc.want} {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in %s", want, out)
 				}
 			}
-			if panel := strings.Contains(out, "rounded-2xl"); panel != tc.wantPanel {
-				t.Errorf("panel = %v, want %v", panel, tc.wantPanel)
-			}
-			if tc.wantStyle == "" != strings.Contains(out, "bg-surface px-4") {
-				t.Errorf("plain stage should keep the shipped classes: %s", out)
+			if tc.mode == "plain" && (strings.Contains(out, "style=") || strings.Contains(out, "doors-scene")) {
+				t.Errorf("a plain stage draws something behind the panel: %s", out)
 			}
 		})
 	}
@@ -250,19 +243,19 @@ func TestUnsavedSiteLookLeavesPagesAsShipped(t *testing.T) {
 	}
 }
 
-// TestSiteAuthStage_SignedPictureURL checks a signed media URL (query string
+// TestSiteDoorsStage_SignedPictureURL checks a signed media URL (query string
 // with & and =) reaches the page once-escaped, so the browser requests the
 // real signature.
-func TestSiteAuthStage_SignedPictureURL(t *testing.T) {
+func TestSiteDoorsStage_SignedPictureURL(t *testing.T) {
 	ctx := SetSiteLook(context.Background(), sitelook.Settings{Configured: true, Background: sitelook.BackgroundPicture, Picture: "2026/10/bg.jpg"})
 	ctx = SetMediaURLFunc(ctx, func(id string) string { return "/media/" + id + "?expires=1700000000&sig=ab12-_" })
-	out := renderToString(t, templ.WithChildren(ctx, plainBody()), SiteAuthStage(""))
+	out := renderToString(t, templ.WithChildren(ctx, plainBody()), SiteDoorsStage(DoorSignIn))
 	if !strings.Contains(out, `<img src="/media/bg?expires=1700000000&amp;sig=ab12-_"`) {
 		t.Errorf("signed URL mangled: %s", out)
 	}
 }
 
-func TestSiteAuthStage_Moving(t *testing.T) {
+func TestSiteDoorsStage_Moving(t *testing.T) {
 	tests := []struct {
 		name    string
 		look    sitelook.Settings
@@ -270,19 +263,19 @@ func TestSiteAuthStage_Moving(t *testing.T) {
 		notWant []string
 	}{
 		{"gradient drifts", sitelook.Settings{Configured: true, Look: "ember", Background: sitelook.BackgroundLook, Move: true},
-			[]string{`data-widget="header-motion"`, `data-axis="x"`, "repeating-linear-gradient(90deg, #1f2937 0%, #4a1512 16.6667%, #1f2937 33.3333%)", "width:300%"}, []string{`data-pan`}},
+			[]string{`data-widget="header-motion"`, `data-axis="x"`, "repeating-linear-gradient(90deg, #1f2937 0%, #4a1512 16.6667%, #1f2937 33.3333%)", "width:300%"}, []string{"data-move"}},
 		{"gradient still when off", sitelook.Settings{Configured: true, Look: "ember", Background: sitelook.BackgroundLook},
 			nil, []string{"header-motion", "repeating-linear-gradient"}},
 		{"picture pans", sitelook.Settings{Configured: true, Background: sitelook.BackgroundPicture, Picture: "2026/10/bg.jpg", Move: true},
-			[]string{`data-widget="header-motion" data-pan="1"`}, []string{"repeating-linear-gradient"}},
+			[]string{"data-move"}, []string{"repeating-linear-gradient", "header-motion"}},
 		{"picture still when off", sitelook.Settings{Configured: true, Background: sitelook.BackgroundPicture, Picture: "2026/10/bg.jpg"},
-			nil, []string{"header-motion", "data-pan"}},
+			nil, []string{"header-motion", "data-move"}},
 		{"move over plain does nothing", sitelook.Settings{Configured: true, Look: "ember", Background: sitelook.BackgroundPlain, Move: true},
-			nil, []string{"header-motion", "data-pan"}},
+			nil, []string{"header-motion", "data-move"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			out := renderToString(t, templ.WithChildren(SetSiteLook(context.Background(), tc.look), plainBody()), SiteAuthStage(""))
+			out := renderToString(t, templ.WithChildren(SetSiteLook(context.Background(), tc.look), plainBody()), SiteDoorsStage(DoorSignIn))
 			for _, w := range tc.want {
 				if !strings.Contains(out, w) {
 					t.Errorf("missing %q in %s", w, out)

@@ -1,41 +1,9 @@
 // site_look.templ renders the site's brand on the pages outside a campaign:
-// the mark on the sign-in family of pages, the stage behind them, and the
-// small mark in the default sidebar. With no saved site look every one of
-// these renders what Chronicle shipped with.
+// the mark on the sign-in family of pages and the small mark in the default
+// sidebar. With no saved site look each renders what Chronicle shipped with.
+// The stage behind the sign-in family is SiteDoorsStage.
 
 package layouts
-
-// SiteAuthStage is the full-height stage behind the sign-in, register and
-// password pages. A plain background is the page colour as before; a look's
-// colours or a picture sit behind a panel so the headings stay readable.
-// extraClass carries a page's own spacing (register adds vertical padding).
-templ SiteAuthStage(extraClass string) {
-	if siteAuthPlain(ctx) {
-		<div class={ "min-h-screen flex items-center justify-center bg-surface px-4", extraClass }>
-			{ children... }
-		</div>
-	} else {
-		<div class={ "relative overflow-hidden min-h-screen flex items-center justify-center px-4", extraClass, templ.KV("bg-slate-900", siteAuthPicture(ctx) != "") } style={ siteAuthGradient(ctx) }>
-			if mv := siteAuthMovingStyle(ctx); mv != "" {
-				// The look's gradient drifts: an over-wide strip that the
-				// header-motion widget slides, easing to a stop at rest.
-				<div class="absolute inset-0 overflow-hidden" aria-hidden="true">
-					<div data-widget="header-motion" data-axis="x" style={ mv }></div>
-				</div>
-			}
-			if pic := siteAuthPicture(ctx); pic != "" {
-				if siteAuthPictureMoves(ctx) {
-					<img src={ pic } alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover" data-widget="header-motion" data-pan="1"/>
-				} else {
-					<img src={ pic } alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover"/>
-				}
-			}
-			<div class="relative w-full max-w-md rounded-2xl bg-surface shadow-2xl px-6 py-8 sm:px-8">
-				{ children... }
-			</div>
-		</div>
-	}
-}
 
 // SiteAuthMark is the brand square above the sign-in headings: the uploaded
 // logo, else the site name's first letter on the accent colour. A site that

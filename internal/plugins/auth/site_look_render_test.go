@@ -22,35 +22,20 @@ func renderAuthPage(t *testing.T, look sitelook.Settings, c templ.Component) str
 	return b.String()
 }
 
-func panelMarker(doors bool) string {
-	if doors {
-		return "doors-panel"
-	}
-	return "rounded-2xl"
-}
-
-// unsavedMarker is what a site that never saved a look renders: the built-in
-// scenes on the doors pages, the page colour elsewhere.
-func unsavedMarker(doors bool) string {
-	if doors {
-		return `data-mode="scenes"`
-	}
-	return "min-h-screen flex items-center justify-center bg-surface px-4"
-}
-
-// TestAuthPagesCarryTheSiteBrand renders all four pages that share the
-// sign-in stage, saved and unsaved.
+// TestAuthPagesCarryTheSiteBrand renders every page that shares the sign-in
+// stage, saved and unsaved. Only the ways in carry the tabs.
 func TestAuthPagesCarryTheSiteBrand(t *testing.T) {
 	pages := []struct {
 		name string
 		page templ.Component
-		// doors pages sit on the three-door stage, the others on the plain stage.
-		doors bool
+		tabs bool
 	}{
 		{"login", LoginPage("tok", "", "", "", "", LoginOptions{}, nil), true},
 		{"register", RegisterPage("tok", &RegisterRequest{}, "", "", false, "open", nil), true},
 		{"forgot password", ForgotPasswordPage("tok", "", "", true), false},
+		{"forgot password, sent", ForgotPasswordSentPage("tok", "pat@example.test"), false},
 		{"reset password", ResetPasswordPage("tok", "t", "", ""), false},
+		{"reset password, old link", ResetPasswordPage("tok", "", "", "invalid or expired reset link"), false},
 	}
 	saved := sitelook.Settings{Configured: true, Name: "Dragon Hold", Look: "ember", Background: sitelook.BackgroundLook}
 	for _, p := range pages {
@@ -58,7 +43,7 @@ func TestAuthPagesCarryTheSiteBrand(t *testing.T) {
 			out := renderAuthPage(t, saved, p.page)
 			for _, want := range []string{
 				"<title>", "| Dragon Hold</title>", `aria-label="Dragon Hold"`, ">D<",
-				"linear-gradient(135deg, #1f2937, #4a1512)", panelMarker(p.doors),
+				"linear-gradient(135deg, #1f2937, #4a1512)", "doors-panel",
 			} {
 				if !strings.Contains(out, want) {
 					t.Errorf("missing %q", want)
@@ -70,7 +55,7 @@ func TestAuthPagesCarryTheSiteBrand(t *testing.T) {
 		})
 		t.Run(p.name+"/unsaved is as shipped", func(t *testing.T) {
 			out := renderAuthPage(t, sitelook.Settings{}, p.page)
-			for _, want := range []string{"| Chronicle</title>", "fa-book-open", unsavedMarker(p.doors)} {
+			for _, want := range []string{"| Chronicle</title>", "fa-book-open", `data-mode="scenes"`} {
 				if !strings.Contains(out, want) {
 					t.Errorf("missing %q", want)
 				}
@@ -80,7 +65,26 @@ func TestAuthPagesCarryTheSiteBrand(t *testing.T) {
 					t.Errorf("unsaved site changed the page: %q", not)
 				}
 			}
+			if got := strings.Contains(out, "doors-tabs"); got != p.tabs {
+				t.Errorf("tabs = %v, want %v", got, p.tabs)
+			}
 		})
+	}
+}
+
+// A mistake on a password page answers with the whole page, so each form must
+// take only itself back out of it, or the page is drawn inside its own form.
+func TestPasswordFormsTakeOnlyThemselves(t *testing.T) {
+	for form, page := range map[string]templ.Component{
+		"forgot-form": ForgotPasswordPage("tok", "", "", true),
+		"reset-form":  ResetPasswordPage("tok", "t", "", "passwords do not match"),
+	} {
+		out := renderAuthPage(t, sitelook.Settings{}, page)
+		for _, want := range []string{`id="` + form + `"`, `hx-target="#` + form + `"`, `hx-select="#` + form + `"`} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s lacks %s", form, want)
+			}
+		}
 	}
 }
 

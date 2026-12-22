@@ -89,12 +89,6 @@ func SiteWelcome(ctx context.Context) string {
 	return GetSiteLook(ctx).Welcome
 }
 
-// siteAuthPlain reports whether the sign-in pages keep the plain page colour:
-// the default, and the fallback whenever a chosen background is unusable.
-func siteAuthPlain(ctx context.Context) bool {
-	return siteAuthGradient(ctx) == "" && siteAuthPicture(ctx) == ""
-}
-
 // siteAuthGradient is the inline gradient for the look's-colours background,
 // or "". Both colours come from the fixed sitelook table.
 func siteAuthGradient(ctx context.Context) string {
@@ -134,11 +128,6 @@ func siteAuthMovingStyle(ctx context.Context) string {
 	return fmt.Sprintf("position:absolute; left:0; top:0; width:300%%; height:100%%; will-change:transform; "+
 		"background:repeating-linear-gradient(90deg, %s 0%%, %s 16.6667%%, %s 33.3333%%);",
 		look.HeaderFrom, look.HeaderTo, look.HeaderFrom)
-}
-
-// siteAuthPictureMoves reports whether the sign-in picture pans slowly.
-func siteAuthPictureMoves(ctx context.Context) bool {
-	return siteAuthPicture(ctx) != "" && GetSiteLook(ctx).Move
 }
 
 // HeadingFontStack is the CSS font stack for a campaign heading face id, or ""
