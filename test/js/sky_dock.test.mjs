@@ -51,6 +51,10 @@ function fakeEl(extra = {}) {
     getAttribute: (k) => (k in attrs ? attrs[k] : null),
     addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
     removeEventListener: (type, fn) => { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); },
+    // What lies over or under the sky's own canvas is put in and taken out again.
+    kids: [],
+    appendChild(c) { el.kids.push(c); c.parentNode = el; return c; },
+    removeChild(c) { el.kids = el.kids.filter((k) => k !== c); c.parentNode = null; return c; },
     fire: (type) => (listeners[type] || []).forEach((fn) => fn({ type })),
     get offsetWidth() { return this.clientWidth; },
     clientWidth: 0, offsetHeight: 0,
@@ -64,7 +68,7 @@ function loadSky({ reduced = false, stored = null, apiFetch = null, rest = null 
   let now = 0;
   const document = {
     hidden: false,
-    createElement: () => ({ width: 0, height: 0, getContext: () => fakeContext() }),
+    createElement: () => fakeEl({ width: 0, height: 0, getContext: () => fakeContext() }),
     addEventListener() {}, removeEventListener() {},
   };
   const sandbox = {

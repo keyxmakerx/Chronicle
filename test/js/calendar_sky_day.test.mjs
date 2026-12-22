@@ -86,3 +86,67 @@ test('only viewers with DM access can preview', () => {
   v.previewSky(1523, 1, 14);
   assert.deepEqual([...days], ['world 1523-1-1-0']);
 });
+
+// The sky's scripts load where a sky is shown, after the calendar is up.
+function late({ folded = false } = {}) {
+  const defs = {}, days = [], asked = [];
+  let arrive;
+  const sandbox = {
+    module: { exports: {} }, console, Promise, URLSearchParams, Intl,
+    window: {
+      location: { search: '' },
+      localStorage: { getItem: (k) => (k === 'chronicle.calendar.sky' && folded ? 'folded' : null) },
+      sessionStorage: { getItem: () => null },
+    },
+    Chronicle: {
+      register(name, def) { defs[name] = def; },
+      apiFetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) }),
+      widgetReady: (name) => { asked.push(name); return new Promise((r) => { arrive = r; }); },
+    },
+  };
+  sandbox.window.Chronicle = sandbox.Chronicle;
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  function Dock(o) { this.o = o; }
+  Dock.prototype = { S: { layout: true }, destroy() {}, setDay(cal) { days.push(this.o.calendarId + ' ' + cal.current_day); } };
+  const put = (v, calendarId, cal) => {
+    const classes = new Set(), style = {};
+    const wrap = { hidden: true, clientWidth: 1000, style: { setProperty: (k, x) => { style[k] = x; } }, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, querySelector: () => null };
+    const parts = { '#cal5-skywrap': wrap, '#cal5-skybtn': { hidden: true } };
+    Object.assign(v, {
+      el: { querySelector: (s) => parts[s] || null, querySelectorAll: () => [] },
+      calEl: { nextElementSibling: null, isConnected: true }, calendarId, campaignId: 'c1', cal,
+      eventsByMonth: { [cal.current_year + '_' + cal.current_month]: [] },
+      _announce() {}, _dateLabel: () => '',
+    });
+    v._dockSky();
+    return { wrap, classes, style };
+  };
+  return { v: Object.create(defs.calendar_view), put, days, asked, arrive: (ok = true) => { if (ok) sandbox.SkyPane = sandbox.window.SkyPane = { Dock }; arrive(); return new Promise((r) => setTimeout(r, 0)); } };
+}
+
+test('the calendar keeps the sky\'s room while its scripts load, then gives it the day', async () => {
+  const e = late(), m = e.put(e.v, 'world', world());
+  assert.deepEqual(e.asked, ['sky-pane']);
+  assert.ok(!m.wrap.hidden && m.classes.has('open'), 'the room is there at once');
+  assert.equal(m.style['--skyH'], '140px');
+  assert.equal(e.days.length, 0);
+  await e.arrive();
+  assert.deepEqual(e.days, ['world 1']);
+});
+
+test('a sky the viewer folded takes no room while it loads, and one that never arrives gives its room back', async () => {
+  const f = late({ folded: true });
+  assert.ok(!f.put(f.v, 'world', world()).classes.has('open'));
+  const e = late(), m = e.put(e.v, 'world', world());
+  await e.arrive(false);
+  assert.ok(m.wrap.hidden && !m.classes.has('open'));
+});
+
+test('a calendar closed before its sky arrived is not given one', async () => {
+  const e = late();
+  e.put(e.v, 'world', world());
+  e.v.calEl.isConnected = false;
+  await e.arrive();
+  assert.equal(e.days.length, 0);
+});

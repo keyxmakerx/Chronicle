@@ -18,7 +18,7 @@ const dir = join(here, '..', '..', 'static', 'js', 'widgets');
 
 function load() {
   const sandbox = {
-    console, Math, JSON, Object, Array, Number, String, Float32Array, Uint8Array, Uint8ClampedArray, Error, Date, isFinite,
+    console, Math, JSON, Object, Array, Number, String, Float32Array, Uint8Array, Uint8ClampedArray, Error, Date, isFinite, atob,
     Chronicle: { register() {} },
     document: { documentElement: { classList: { contains: () => false }, hasAttribute: () => false, getAttribute: () => null } },
     matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -27,7 +27,7 @@ function load() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  for (const f of ['sky_world.js', 'sky_looks.js', 'sky_moon.js', 'sky_events.js', 'sky_2d.js', 'gl_shared.js', 'sky_gl.js', 'sky_pane.js']) {
+  for (const f of ['sky_world.js', 'sky_looks.js', 'sky_moon.js', 'sky_events.js', 'sky_2d.js', 'gl_shared.js', 'sky_real.js', 'sky_gl.js', 'sky_pane.js']) {
     vm.runInContext(readFileSync(join(dir, f), 'utf8'), sandbox, { filename: f });
   }
   return sandbox;
@@ -74,7 +74,7 @@ function drawn(st, preset) {
 }
 const strength = (list) => list.reduce((s, x) => s + (x.k != null ? x.k : x.a), 0);
 
-test('each new preset resolves to its effect and hands the painter only finite numbers, its uniforms included', () => {
+test('each new preset resolves to its effect and hands the painter only finite numbers, its layers included', () => {
   const env = load(), L = env.SkyLooks;
   assert.equal(L.AIR.pouch, 8);
   for (const [id, want] of Object.entries(NEW)) {
@@ -85,11 +85,27 @@ test('each new preset resolves to its effect and hands the painter only finite n
       assert.ok(st.look.effects.includes(want.effect), id);
       assert.ok(drawn(st, id).length > 0, id + ' at ' + hour + ' draws its own shape');
       finite(st.fxItems, id + ' fxItems'); finite(st.look.air, id + ' air'); finite(st.look.parts, id + ' parts');
-      const U = env.SkyGL._uniforms(st, { moonSlot: () => [0, 0, 1, 1] }, 1);
-      finite(U, id + ' uniforms');
-      if (id === 'mammatus-sky') assert.ok(U.uAirA.some((v, i) => i % 4 === 1 && v === 8), 'the pouch air reaches the shader as type 8');
+      const F = env.SkyGL._frame(st);
+      finite(F.U, id + ' light'); finite(F.ops, id + ' layers');
+      if (id === 'mammatus-sky') assert.ok(F.ops.some((o) => o.t === 'sky_mammatus'), 'the pouches are a layer of their own');
     }
   }
+});
+
+test('every built-in weather is made of finite layers over every land, by day, at dusk and by night', () => {
+  const env = load();
+  for (const id of Object.keys(env.SkyLooks.PRESET_EFFECT)) ['mountains', 'forest', 'coast', 'desert', 'swamp', 'city'].forEach((land, i) => {
+    const st = state(env, id, [12, 19.2, 1][i % 3], 5 + i, { calendar: Object.assign(cal(id, [12, 19.2, 1][i % 3]), { sky_land: land }) });
+    const F = env.SkyGL._frame(st);
+    finite(F.U, id + ' light over ' + land); finite(F.ops, id + ' layers over ' + land);
+    assert.ok(F.ops.some((o) => o.t === 'land_' + land), id + ' stands behind the ' + land);
+  });
+});
+
+test('night-shining clouds come after dark and not by day', () => {
+  const env = load(), has = (hour) => env.SkyGL._frame(state(env, 'night-clouds', hour)).ops.some((o) => o.t === 'sky_nlc');
+  assert.equal(has(1), true);
+  assert.equal(has(12), false);
 });
 
 test('lens clouds stand over true peaks of the far range, kept whole in a narrow pane, and the volcano on the far ridge', () => {
@@ -99,7 +115,9 @@ test('lens clouds stand over true peaks of the far range, kept whole in a narrow
   assert.equal(lenses.length, 2);
   // A true peak: the top of the ridge for a twentieth of the width either side.
   const peakAt = (x) => { const y = FX.ridgeAt(0, x, W, H); for (let d = -W * .05; d <= W * .05; d += 1) if (FX.ridgeAt(0, x + d, W, H) < y - .5) return false; return true; };
-  for (const l of lenses) assert.ok(peakAt(l.x), 'a lens is over a true peak at ' + l.x);
+  // One over a peak near the edge moves in just far enough to stay whole.
+  const half = (l) => H * .62 * l.sz * 1.08 * .71 + 4, moved = (l) => Math.abs(l.x - half(l)) < 1e-6 || Math.abs(l.x - (W - half(l))) < 1e-6;
+  for (const l of lenses) assert.ok(peakAt(l.x) || moved(l), 'a lens is over a true peak at ' + l.x);
   assert.ok(FX.ridgeAt(0, lenses[0].x, W, H) <= FX.ridgeAt(0, lenses[1].x, W, H), 'the larger lens is over the higher peak');
   assert.ok(Math.abs(lenses[0].x - lenses[1].x) > W * .2, 'the peaks are apart');
   for (const l of lenses) {

@@ -270,7 +270,7 @@
     if (overlay.magic) SW.tintPalette(P, '#8a5fe0', .3 * opened('magic'), ['zen', 'mid', 'hor', 'anti', 'clit', 'cshade', 'h0', 'h1', 'h2', 'h3']);
 
     var st = {
-      P: P, L: L, W: model.width, H: model.height, wx: wx, t: tSeconds, look: look, rm: !!model.reduced, almanac: false,
+      P: P, L: L, W: model.width, H: model.height, restH: model.restH || 0, wx: wx, t: tSeconds, look: look, rm: !!model.reduced, almanac: false,
       sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue, sunStyle: sunStyle, blackSun: blackK,
       cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon,
       moons: moons, cam: cam, sidereal: SW.mod((sun.H + sun.lon) / SW.D2R, 360),
@@ -339,12 +339,43 @@
     return !state.rm && (state.gliding || Object.keys(state.overlay.blood || {}).length > 0) ? 2 : 0;
   }
   // paintSky: the painted sky when it can be had, the basic sky otherwise.
-  // hold keeps that sky's own drawn-layer canvases between frames.
+  // hold is the sky's owner: hold.glHost, an element behind ctx's canvas,
+  // shows the painter's own canvas, so the picture is never copied. The first
+  // painted frame comes up through the basic sky it takes over from.
+  var RISE_S = .5;
   function paintSky(ctx, hold, st, dpr, oy, moving) {
-    if (window.SkyGL && window.SkyGL.paint(ctx, hold, st, dpr, oy, moving)) return 'gl';
-    window.Sky2D.draw(ctx, st, dpr, oy);
-    return '2d';
+    if (!window.SkyGL || !window.SkyGL.paint(ctx, hold, st, dpr, oy, moving)) {
+      window.Sky2D.draw(ctx, st, dpr, oy);
+      hold.basic = true; hold.rise = null;
+      return '2d';
+    }
+    var t = performance.now() / 1000;
+    if (hold.basic && !st.rm) {
+      var cv = document.createElement('canvas'); cv.width = ctx.canvas.width; cv.height = ctx.canvas.height;
+      window.Sky2D.draw(cv.getContext('2d'), st, dpr, oy);
+      hold.rise = { cv: cv, t: t };
+    }
+    hold.basic = false;
+    if (hold.rise) {
+      var k = 1 - (t - hold.rise.t) / RISE_S;
+      if (k <= 0) hold.rise = null;
+      else { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = k * k * (3 - 2 * k); ctx.drawImage(hold.rise.cv, 0, 0); ctx.restore(); st.pace = 2; }
+    }
+    return 'gl';
   }
+  // glHost(sky): the element the painter's canvas is shown in, behind the
+  // sky's own canvas, which is left for what lies over the picture.
+  function glHost(sky) {
+    var d = document.createElement('div');
+    d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = 'position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none';
+    sky.style.isolation = 'isolate';
+    sky.appendChild(d);
+    return d;
+  }
+  // A moving sky is painted at most this often: weather reads as smooth at 30
+  // frames a second, and a phone's battery feels the difference.
+  var FRAME_MS = 1000 / 30 - 4;
 
   // The moon that lights the sky most: the fullest, weighted by its size.
   function brightestMoon(st) {
@@ -370,6 +401,7 @@
     this.canvas = el.querySelector('.sky canvas');
     this.caption = el.querySelector('.skycap');
     this.ctx = this.canvas.getContext('2d');
+    this.glHost = glHost(this.sky);
     this.model = null;
     this.open = false;
     this.onScreen = true;
@@ -400,7 +432,7 @@
   Instance.prototype.destroy = function () {
     this.chip.removeEventListener('click', this._boundClick);
     this.el.removeEventListener('keydown', this._boundKeydown);
-    if (window.SkyGL) window.SkyGL.offChange(this._glChange);
+    if (window.SkyGL) { window.SkyGL.offChange(this._glChange); window.SkyGL.release(this); }
     window.removeEventListener('resize', this._boundResize);
     if (this.io) this.io.disconnect();
     if (this._refreshTimer) window.clearInterval(this._refreshTimer);
@@ -471,7 +503,7 @@
     if (!this.model || !this.open) return;
     if (!this.model.width) this.resizeCanvas();
     if (!this.model.width) return;
-    if (looping && this.pace === 1 && tSeconds - (this.lastPaint || 0) < IDLE_S) return;
+    if (looping && tSeconds - (this.lastPaint || 0) < (this.pace === 1 ? IDLE_S : FRAME_MS / 1000)) return;
     var dt = this.lastPaint ? tSeconds - this.lastPaint : 0;
     this.lastPaint = tSeconds;
     this.model.reduced = this.reduced;
@@ -516,7 +548,12 @@
     this.sky.classList.remove('sky-reveal');
     LOOP.remove(this); this.pace = 0;
     var self = this, doneAfter = this.reduced ? 0 : 320;
-    var finish = function () { if (!self.open) self.wrap.classList.remove('sky-open'); };
+    var finish = function () {
+      if (self.open) return;
+      self.wrap.classList.remove('sky-open');
+      // Closed, the painter's canvas goes to another sky on the page.
+      if (window.SkyGL && self.glOn) window.SkyGL.release(self);
+    };
     window.setTimeout(finish, doneAfter);
     if (this.el.contains(document.activeElement) && document.activeElement !== this.chip) {
       try { this.chip.focus({ preventScroll: true }); } catch (e) {}
@@ -670,6 +707,7 @@
     this.sw = o.chip.querySelector('.sw');
     this.ctx = this.canvas.getContext('2d');
     if (!this.ctx || !window.Sky2D || !SW || !LOOKS || !EV || !window.SkyFX) throw new Error('sky: nothing to draw with');
+    this.glHost = glHost(this.sky);
     this.rm = reducedMotion();
     this.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     this.model = null; this.pace = 0; this.tmo = 0; this.W = 0; this.H = 0; this.raf = 0; this.lastT = 0; this.onScreen = true;
@@ -731,6 +769,8 @@
     if (this.o.campaignId && this.o.calendarId) fetchDayWeather(this.o.campaignId, this.o.calendarId, cal, failed).then(function (w) {
       if (w === failed || tok !== self._wxTok || !self.model || JSON.stringify(w) === JSON.stringify(self.model.dayWeather)) return;
       self.model.dayWeather = w;
+      // The first reading is what the sky was all along, not a change to roll in.
+      if (!prev) self.model.glide = null;
       self.redraw();
     });
   };
@@ -852,6 +892,8 @@
       fol.forEach(function (el) { el.style.transform = ''; });
       this.sky.style.opacity = this.rm && S.layout && S.fade < 1 ? String(S.fade) : '';
       if (S.layout) this.paint(t, 0, H);
+      // Folded away, the painter's canvas goes to another sky on the page.
+      else if (window.SkyGL && this.glOn) window.SkyGL.release(this);
       // The shade rolled into the chip, and the chip catches it.
       if (S.lastE !== e && e === 0 && !this.rm) { this.chip.classList.remove('caught'); void this.chip.offsetWidth; this.chip.classList.add('caught'); }
       S.lastE = e;
@@ -875,7 +917,8 @@
       // The frame a spring settles in is applied too, so the rest state lands.
       if (S.on) spring(S, dt, S.target === 1);
       this.apply(t);
-    } else if (this.pace && S.layout) {
+    } else if (this.pace && S.layout && tMs - (this.paintedAt || 0) >= FRAME_MS) {
+      this.paintedAt = tMs;
       var t0 = performance.now();
       this.looping = true; this.paint(t, 0, this.H); this.looping = false;
       this.watch(performance.now() - t0, gap);
@@ -906,7 +949,8 @@
     this.raf = 0;
     if (this.tmo) clearTimeout(this.tmo);
     this.tmo = 0;
-    if (window.SkyGL) window.SkyGL.offChange(this._glChange);
+    if (window.SkyGL) { window.SkyGL.offChange(this._glChange); window.SkyGL.release(this); }
+    if (this.glHost.parentNode) this.glHost.parentNode.removeChild(this.glHost);
     this.chip.removeEventListener('click', this._click);
     document.removeEventListener('visibilitychange', this._vis);
     if (window.MotionRest) window.MotionRest.offWake(this._vis);
@@ -921,7 +965,8 @@
   // shows the same sky as the pane: the same state, painters, pace and words.
   window.SkyPane.Scene = {
     state: buildState, paint: paintSky, pace: paceOf, reduced: reducedMotion,
-    getJSON: getJSON, dayWeather: fetchDayWeather, seed: hashSeed, describe: describe, eventsToday: eventsToday, IDLE_S: IDLE_S
+    getJSON: getJSON, dayWeather: fetchDayWeather, seed: hashSeed, describe: describe, eventsToday: eventsToday, IDLE_S: IDLE_S,
+    glHost: glHost, FRAME_S: FRAME_MS / 1000
   };
 
   Chronicle.register('sky-pane', {

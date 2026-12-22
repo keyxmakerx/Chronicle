@@ -56,7 +56,7 @@ function load({ reduced = false, painted = true, fail = false, skyScripts = true
   };
   const sandbox = {
     console: { ...console, warn() {}, error() {} }, Math, JSON, Object, Array, Number, String, Uint8Array, Uint8ClampedArray, Float32Array, Error, Promise, Date,
-    document: { hidden: false, createElement: () => ({ width: 0, height: 0, getContext: () => fakeContext() }), addEventListener() {}, removeEventListener() {} },
+    document: { hidden: false, createElement: () => ({ width: 0, height: 0, style: {}, setAttribute() {}, getContext: () => fakeContext() }), addEventListener() {}, removeEventListener() {} },
     ImageData: function (w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); },
     getComputedStyle: () => ({ borderTopLeftRadius: '0px' }),
     matchMedia: (q) => ({ matches: reduced && /reduce/.test(q) }),
@@ -72,7 +72,7 @@ function load({ reduced = false, painted = true, fail = false, skyScripts = true
     MotionRest: rest,
     addEventListener() {}, removeEventListener() {},
   };
-  if (painted) sandbox.SkyGL = { available: () => true, paint: () => false, onChange() {}, offChange() {} };
+  if (painted) sandbox.SkyGL = { available: () => true, paint: () => false, onChange() {}, offChange() {}, release() {} };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   const files = skyScripts ? ['sky_world.js', 'sky_looks.js', 'sky_moon.js', 'sky_events.js', 'sky_2d.js', 'sky_pane.js'] : [];
@@ -87,8 +87,10 @@ function load({ reduced = false, painted = true, fail = false, skyScripts = true
 
 function header() {
   const classes = new Set();
-  const canvas = { width: 0, height: 0, getContext: () => fakeContext() };
+  const box = { style: {}, kids: [], appendChild(c) { box.kids.push(c); c.parentNode = box; }, removeChild(c) { box.kids.splice(box.kids.indexOf(c), 1); c.parentNode = null; } };
+  const canvas = { width: 0, height: 0, parentNode: box, getContext: () => fakeContext() };
   return {
+    box, closest: () => null,
     canvas, classes,
     clientWidth: 900, clientHeight: 56,
     querySelector: () => canvas,
@@ -180,4 +182,18 @@ test('taking it down stops its frames and its wake call', async () => {
   sky.destroy();
   assert.equal(env.pending(), 0);
   assert.equal(env.wakers.length, 1, 'only the shared sky loop still listens');
+});
+
+test('the painter\'s canvas is shown behind the header\'s own, and taken away with it; a shop window gets a copy', async () => {
+  const env = load(), released = [];
+  env.sandbox.SkyGL.release = (s) => released.push(s);
+  const el = header(), sky = env.sandbox.Chronicle.headerSky.mount(el, { campaignId: 'camp 1', calendarId: 'cal/1' });
+  assert.equal(el.box.kids.length, 1);
+  assert.equal(sky.glHost, el.box.kids[0]);
+  assert.ok(sky.glYields, 'a sky pane on the page gets the canvas first');
+  sky.destroy();
+  assert.deepEqual(released, [sky]);
+  assert.equal(el.box.kids.length, 0);
+  const pane = header(); pane.closest = (q) => (q === 'svg' ? {} : null);
+  assert.equal(env.sandbox.Chronicle.headerSky.mount(pane, { campaignId: 'camp 1', calendarId: 'cal/1' }).glHost, null);
 });
