@@ -113,6 +113,10 @@ RUN chmod +x /app/scripts/*.sh
 RUN mkdir -p /app/data/media \
     && chown -R chronicle:chronicle /app/data
 
+# Installed extensions belong in the data volume: the chronicle user cannot
+# create the built-in ./extensions under /app, and it would not be kept.
+ENV EXTENSIONS_PATH=/app/data/extensions
+
 WORKDIR /app
 
 # Copy entrypoint script that fixes bind-mount permissions, then drops to

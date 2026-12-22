@@ -205,6 +205,9 @@ func (a *entityExportAdapter) ExportEntities(ctx context.Context, campaignID str
 			// Export per-entity permissions when visibility is custom.
 			if e.Visibility == entities.VisibilityCustom {
 				perms, err := a.entitySvc.GetEntityPermissions(ctx, e.ID)
+				if err != nil && !isNotFound(err) {
+					return nil, fmt.Errorf("export page permissions: %w", err)
+				}
 				if err == nil {
 					for _, p := range perms {
 						exportEntity.Permissions = append(exportEntity.Permissions, campaigns.ExportEntityPermission{
@@ -299,6 +302,9 @@ func (a *entityExportAdapter) ExportEntities(ctx context.Context, campaignID str
 	for entityID := range entityIDToSlug {
 		rels, err := a.relationSvc.ListByEntity(ctx, campaignID, entityID)
 		if err != nil {
+			if !isNotFound(err) {
+				return nil, fmt.Errorf("export relations: %w", err)
+			}
 			continue
 		}
 		for _, r := range rels {
@@ -415,16 +421,14 @@ func (a *calendarExportAdapter) ExportCalendar(ctx context.Context, campaignID s
 // exportOne walks a single calendar. Event kinds are campaign-scoped, so only
 // the primary calendar (withKinds) carries them; repeating them on every
 // calendar would make the import create each kind once per calendar.
-// exportPageVersions lists the pages' versions for one era. A read failure
-// leaves them out of the backup rather than failing it, and is logged.
-func (a *calendarExportAdapter) exportPageVersions(ctx context.Context, eraID int, entitySlugLookup func(string) string) []campaigns.ExportEraPageVersion {
+// exportPageVersions lists the pages' versions for one era.
+func (a *calendarExportAdapter) exportPageVersions(ctx context.Context, eraID int, entitySlugLookup func(string) string) ([]campaigns.ExportEraPageVersion, error) {
 	if a.versions == nil {
-		return nil
+		return nil, nil
 	}
 	vs, err := a.versions.ForEra(ctx, eraID)
-	if err != nil {
-		slog.Warn("export: era page versions", slog.Int("era_id", eraID), slog.Any("error", err))
-		return nil
+	if err != nil && !isNotFound(err) {
+		return nil, fmt.Errorf("export era page versions: %w", err)
 	}
 	var out []campaigns.ExportEraPageVersion
 	for _, v := range vs {
@@ -436,7 +440,7 @@ func (a *calendarExportAdapter) exportPageVersions(ctx context.Context, eraID in
 			EntitySlug: slug, Name: v.Name, Entry: v.Entry, EntryHTML: v.EntryHTML, FieldsData: v.FieldsData,
 		})
 	}
-	return out
+	return out, nil
 }
 
 func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Calendar, campaignID string, systemViewer permissions.Viewer, entitySlugLookup func(string) string, withKinds bool) (*campaigns.ExportCalendarData, error) {
@@ -547,13 +551,17 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 				loreSlug = &s
 			}
 		}
+		pageVersions, err := a.exportPageVersions(ctx, e.ID, entitySlugLookup)
+		if err != nil {
+			return nil, err
+		}
 		data.Eras = append(data.Eras, campaigns.ExportCalendarEra{
 			Name: e.Name, StartYear: e.StartYear, StartMonth: e.StartMonth, StartDay: e.StartDay,
 			EndYear: e.EndYear, EndMonth: e.EndMonth, EndDay: e.EndDay,
 			Description: e.Description, Color: e.Color, SortOrder: e.SortOrder,
 			Color2: e.Color2, Style: e.Style, Feel: e.Feel, LoreEntitySlug: loreSlug,
 			DMNote: e.DMNote, HiddenUntilBegins: e.HiddenUntilBegins,
-			PageVersions: a.exportPageVersions(ctx, e.ID, entitySlugLookup),
+			PageVersions: pageVersions,
 		})
 	}
 	for _, k := range cal.EventKinds {
@@ -747,6 +755,9 @@ func (a *timelineExportAdapter) ExportTimelines(ctx context.Context, campaignID 
 		// Build event ID → export index map for connection references.
 		eventIDToIndex := make(map[string]int)
 		events, err := a.svc.ListTimelineEvents(ctx, tl.ID, campaignID, systemViewer)
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export events of timeline %q: %w", tl.Name, err)
+		}
 		if err == nil {
 			for _, evt := range events {
 				// A timeline event is either standalone or a calendar event
@@ -781,8 +792,8 @@ func (a *timelineExportAdapter) ExportTimelines(ctx context.Context, campaignID 
 					out.StartHour, out.StartMinute = full.StartHour, full.StartMinute
 					out.EndHour, out.EndMinute = full.EndHour, full.EndMinute
 					out.IsRecurring, out.RecurrenceType = full.IsRecurring, full.RecurrenceType
-				} else {
-					slog.Warn("export: timeline event details skipped", slog.String("event", evt.EventName), slog.Any("error", err))
+				} else if !isNotFound(err) {
+					return nil, fmt.Errorf("export timeline event %q: %w", evt.EventName, err)
 				}
 				et.Events = append(et.Events, out)
 			}
@@ -790,6 +801,9 @@ func (a *timelineExportAdapter) ExportTimelines(ctx context.Context, campaignID 
 
 		// Export connections between exported events.
 		connections, err := a.svc.ListConnections(ctx, tl.ID, events)
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export timeline connections: %w", err)
+		}
 		if err == nil {
 			for _, c := range connections {
 				srcIdx, srcOK := eventIDToIndex[c.SourceID]
@@ -809,6 +823,9 @@ func (a *timelineExportAdapter) ExportTimelines(ctx context.Context, campaignID 
 
 		// Export entity groups (swim lanes).
 		groups, err := a.svc.ListEntityGroups(ctx, tl.ID, campaignID, systemViewer)
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export timeline groups: %w", err)
+		}
 		if err == nil {
 			for _, g := range groups {
 				eg := campaigns.ExportEntityGroup{
@@ -881,6 +898,9 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 
 		// Session attendees (RSVP statuses).
 		attendees, err := a.svc.ListAttendees(ctx, sess.ID)
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export session attendance: %w", err)
+		}
 		if err == nil {
 			for _, att := range attendees {
 				es.Attendees = append(es.Attendees, campaigns.ExportAttendee{
@@ -902,6 +922,16 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 type mapExportAdapter struct {
 	mapSvc     maps.MapService
 	drawingSvc maps.DrawingService
+	hexSvc     maps.HexService
+}
+
+// ExportMapFrame returns the campaign's chosen map frame, "" for the default.
+func (a *mapExportAdapter) ExportMapFrame(ctx context.Context, campaignID string) (string, error) {
+	frame, err := a.mapSvc.GetCampaignFrame(ctx, campaignID)
+	if frame == maps.DefaultFrame {
+		frame = ""
+	}
+	return frame, err
 }
 
 // ExportMaps gathers map data for a campaign export.
@@ -922,10 +952,27 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 			ImageWidth:  m.ImageWidth,
 			ImageHeight: m.ImageHeight,
 			SortOrder:   m.SortOrder,
+
+			BackgroundColor: m.BackgroundColor,
+		}
+		if m.Display != nil {
+			em.Display, _ = json.Marshal(m.Display)
+		}
+		if a.hexSvc != nil {
+			b, err := a.hexSvc.BackupLayer(ctx, campaignID, m.ID)
+			if err != nil && !isNotFound(err) {
+				return nil, fmt.Errorf("export hexes of map %q: %w", m.Name, err)
+			}
+			if b != nil {
+				em.Hex = exportHexLayer(b)
+			}
 		}
 
 		// Markers (owner role sees all).
 		markers, err := a.mapSvc.ListMarkers(ctx, campaignID, m.ID, ownerRole, "")
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export pins of map %q: %w", m.Name, err)
+		}
 		if err == nil {
 			for _, mk := range markers {
 				var entitySlug *string
@@ -941,18 +988,22 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 					EntitySlug: entitySlug, Visibility: mk.Visibility,
 					VisibilityRules: mk.VisibilityRules,
 					LinkedMapRef:    mk.LinkedMapID,
+					PinCategory:     mk.PinCategory,
 				})
 			}
 		}
 
 		// Layers.
 		layers, err := a.drawingSvc.ListLayers(ctx, m.ID)
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export layers of map %q: %w", m.Name, err)
+		}
 		if err == nil {
 			layerIDToName := make(map[string]string, len(layers))
 			for _, l := range layers {
 				layerIDToName[l.ID] = l.Name
 				em.Layers = append(em.Layers, campaigns.ExportLayer{
-					Name: l.Name, LayerType: l.LayerType,
+					Ref: l.ID, Name: l.Name, LayerType: l.LayerType,
 					Visible: l.IsVisible, Locked: l.IsLocked,
 					Opacity: l.Opacity, SortOrder: l.SortOrder,
 				})
@@ -960,12 +1011,16 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 
 			// Drawings (owner sees all).
 			drawings, err := a.drawingSvc.ListDrawings(ctx, m.ID, ownerRole, "")
+			if err != nil && !isNotFound(err) {
+				return nil, fmt.Errorf("export drawings of map %q: %w", m.Name, err)
+			}
 			if err == nil {
 				for _, d := range drawings {
 					var layerName *string
+					var layerRef string
 					if d.LayerID != nil {
 						if name, ok := layerIDToName[*d.LayerID]; ok {
-							layerName = &name
+							layerName, layerRef = &name, *d.LayerID
 						}
 					}
 					em.Drawings = append(em.Drawings, campaigns.ExportDrawing{
@@ -974,13 +1029,18 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 						StrokeWidth: d.StrokeWidth, FillColor: d.FillColor,
 						FillAlpha: d.FillAlpha, TextContent: d.TextContent,
 						FontSize: d.FontSize, Rotation: d.Rotation,
-						Visibility: d.Visibility,
+						Visibility: d.Visibility, VisibilityRules: d.VisibilityRules,
+						Ref: d.ID, LayerRef: layerRef,
+						ImageID: d.ImageID, Crop: d.Crop, SortOrder: d.SortOrder,
 					})
 				}
 			}
 
 			// Tokens (owner sees all).
 			tokens, err := a.drawingSvc.ListTokens(ctx, m.ID, ownerRole, "")
+			if err != nil && !isNotFound(err) {
+				return nil, fmt.Errorf("export tokens of map %q: %w", m.Name, err)
+			}
 			if err == nil {
 				for _, t := range tokens {
 					var entitySlug *string
@@ -1008,7 +1068,7 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 						LightRadius: t.LightRadius, LightDimRadius: t.LightDimRadius,
 						LightColor: t.LightColor, VisionEnabled: t.VisionEnabled,
 						VisionRange: t.VisionRange, Elevation: t.Elevation,
-						StatusEffects: t.StatusEffects,
+						StatusEffects: t.StatusEffects, Flags: t.Flags,
 					})
 				}
 			}
@@ -1016,6 +1076,9 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 
 		// Fog regions.
 		fog, err := a.drawingSvc.ListFog(ctx, m.ID)
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export fog of map %q: %w", m.Name, err)
+		}
 		if err == nil {
 			for _, f := range fog {
 				em.FogRegions = append(em.FogRegions, campaigns.ExportFogRegion{
@@ -1028,6 +1091,24 @@ func (a *mapExportAdapter) ExportMaps(ctx context.Context, campaignID string, en
 	}
 
 	return result, nil
+}
+
+func exportHexLayer(b *maps.HexBackup) *campaigns.ExportHexLayer {
+	l := b.Layer
+	out := &campaigns.ExportHexLayer{
+		AnchorRef: l.AnchorDrawingID, FogEnabled: l.FogEnabled,
+		PartyCol: l.PartyCol, PartyRow: l.PartyRow,
+		MilesPerHex: l.MilesPerHex, MilesPerDay: l.MilesPerDay,
+		StormRegionID: l.StormRegionID,
+	}
+	for _, c := range b.Cells {
+		out.Cells = append(out.Cells, campaigns.ExportHexCell{
+			Col: c.Col, Row: c.Row, Terrain: c.Terrain, Piece: c.Piece,
+			Road: c.Road, River: c.River, Trail: c.Trail,
+			Name: c.Name, Notes: c.Notes, Explored: c.Explored,
+		})
+	}
+	return out
 }
 
 // --- Note Export Adapter ---
@@ -1076,14 +1157,11 @@ func (a *noteExportAdapter) ExportNotes(ctx context.Context, campaignID string, 
 			}
 		}
 		if len(n.Content) > 0 {
-			// Marshal failures here would mean unrepresentable blocks;
-			// drop the block content rather than fail the whole export.
-			if raw, err := json.Marshal(n.Content); err == nil {
-				en.Content = raw
-			} else {
-				slog.Warn("export: note content not serializable; exporting without blocks",
-					slog.String("note", n.ID), slog.Any("error", err))
+			raw, err := json.Marshal(n.Content)
+			if err != nil {
+				return nil, fmt.Errorf("export note %q: %w", n.Title, err)
 			}
+			en.Content = raw
 		}
 		// A parent outside the shared set (a shared note filed under a
 		// private folder) cannot be represented; the note is exported at
@@ -1596,6 +1674,9 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		}
 		_, err := a.relationSvc.Create(ctx, campaignID, sourceID, targetID,
 			r.RelationType, r.ReverseRelationType, userID, r.Metadata, r.DmOnly)
+		if apperror.SafeCode(err) == http.StatusConflict {
+			err = a.fillMirroredRelation(ctx, campaignID, sourceID, targetID, r)
+		}
 		if err != nil {
 			slog.Warn("import: create relation failed",
 				slog.String("source", r.SourceEntitySlug),
@@ -1606,6 +1687,32 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 	}
 
 	return nil
+}
+
+// fillMirroredRelation finishes a relation that already stands. An export
+// lists both directions of a pair, and creating the first writes the second
+// too, without the details only its own row carries, such as a shop's price
+// and stock. A GM-only row's details never go onto a row that isn't GM-only:
+// the import reports them as not restored instead.
+func (a *entityImportAdapter) fillMirroredRelation(ctx context.Context, campaignID, sourceID, targetID string, r campaigns.ExportRelation) error {
+	if len(r.Metadata) == 0 || string(r.Metadata) == "null" {
+		return nil
+	}
+	existing, err := a.relationSvc.ListByEntity(ctx, campaignID, sourceID)
+	if err != nil {
+		return err
+	}
+	relationType := strings.TrimSpace(r.RelationType)
+	for _, rel := range existing {
+		// The table's unique key ignores case.
+		if rel.TargetEntityID == targetID && strings.EqualFold(rel.RelationType, relationType) {
+			if r.DmOnly && !rel.DmOnly {
+				break
+			}
+			return a.relationSvc.UpdateMetadata(ctx, rel.ID, r.Metadata)
+		}
+	}
+	return apperror.NewConflict("this relation already exists between these entities")
 }
 
 // restoreEntityBody writes a page's text as the export had it. Editor
@@ -3082,7 +3189,65 @@ func importTimelineCalendar(tl campaigns.ExportTimeline, idMap *campaigns.IDMap)
 type mapImportAdapter struct {
 	mapSvc     maps.MapService
 	drawingSvc maps.DrawingService
+	hexSvc     maps.HexService
 	users      importUserLookup
+}
+
+// ImportMapFrame sets the imported campaign's map frame.
+func (a *mapImportAdapter) ImportMapFrame(ctx context.Context, campaignID, frame string) error {
+	return a.mapSvc.SetCampaignFrame(ctx, campaignID, frame)
+}
+
+// restoreMapLook puts back a map's colour and display settings, which a new
+// map does not take at creation.
+func (a *mapImportAdapter) restoreMapLook(ctx context.Context, mapID string, m campaigns.ExportMap) error {
+	if m.BackgroundColor == nil && len(m.Display) == 0 {
+		return nil
+	}
+	in := maps.UpdateMapInput{Name: m.Name, BackgroundColor: m.BackgroundColor}
+	if len(m.Display) > 0 {
+		in.DisplaySettings = patch.Of(m.Display)
+	}
+	return a.mapSvc.UpdateMap(ctx, mapID, in)
+}
+
+// restoreHexLayer writes an exported hex layer onto the new map. drawingIDs
+// maps exported drawing refs to their copies.
+func (a *mapImportAdapter) restoreHexLayer(ctx context.Context, userID, mapID, mapName string, h *campaigns.ExportHexLayer,
+	drawingIDs map[string]string, idMap *campaigns.IDMap, report *campaigns.ImportReport) {
+	if h == nil || a.hexSvc == nil {
+		return
+	}
+	b := maps.HexBackup{Layer: maps.HexLayer{
+		AnchorDrawingID: h.AnchorRef, FogEnabled: h.FogEnabled,
+		PartyCol: h.PartyCol, PartyRow: h.PartyRow,
+		MilesPerHex: h.MilesPerHex, MilesPerDay: h.MilesPerDay,
+	}}
+	if h.AnchorRef != nil {
+		if id, ok := drawingIDs[*h.AnchorRef]; ok {
+			b.Layer.AnchorDrawingID = &id
+		} else {
+			report.Fail("maps", "hex map", mapName, "the picture its hexes cover was not imported, so players cannot see them")
+		}
+	}
+	if h.StormRegionID != nil {
+		if id, ok := idMap.EntityIDs[*h.StormRegionID]; ok {
+			b.Layer.StormRegionID = &id
+		}
+	}
+	for _, c := range h.Cells {
+		b.Cells = append(b.Cells, maps.HexCell{
+			Col: c.Col, Row: c.Row, Terrain: c.Terrain, Piece: c.Piece,
+			Road: c.Road, River: c.River, Trail: c.Trail,
+			Name: c.Name, Notes: c.Notes, Explored: c.Explored,
+		})
+	}
+	refused, err := a.hexSvc.RestoreLayer(ctx, idMap.CampaignID, mapID, userID, b)
+	if err != nil {
+		slog.Warn("import: restore hex map failed", slog.String("name", mapName), slog.Any("error", err))
+		report.Fail("maps", "hex map", mapName, apperror.SafeMessage(err))
+	}
+	report.FailN("maps", "hex", mapName, "was not a hex this site accepts", refused)
 }
 
 // importUserLookup finds a user of this site, so a pin's per-player rules are
@@ -3164,6 +3329,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 			ImageID:     imageID,
 			ImageWidth:  m.ImageWidth,
 			ImageHeight: m.ImageHeight,
+			SortOrder:   m.SortOrder,
 		})
 		if err != nil {
 			slog.Warn("import: create map failed", slog.String("name", m.Name), slog.Any("error", err))
@@ -3175,8 +3341,14 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 			idMap.MapIDs[m.Ref] = newMap.ID
 		}
 
+		if err := a.restoreMapLook(ctx, newMap.ID, m); err != nil {
+			slog.Warn("import: map settings failed", slog.String("name", m.Name), slog.Any("error", err))
+			report.Fail("maps", "map settings", m.Name, apperror.SafeMessage(err))
+		}
+
 		// Create layers first (needed for drawing/token references).
 		layerNameToID := make(map[string]string)
+		layerRefToID := make(map[string]string)
 		for _, l := range m.Layers {
 			newLayer, err := a.drawingSvc.CreateLayer(ctx, maps.CreateLayerInput{
 				MapID: newMap.ID, Name: l.Name, LayerType: l.LayerType,
@@ -3189,6 +3361,9 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 				continue
 			}
 			layerNameToID[l.Name] = newLayer.ID
+			if l.Ref != "" {
+				layerRefToID[l.Ref] = newLayer.ID
+			}
 		}
 
 		// Markers.
@@ -3204,6 +3379,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 				MapID: newMap.ID, Name: mk.Name, Description: mk.Description,
 				X: mk.X, Y: mk.Y, Icon: mk.Icon, Color: mk.Color,
 				EntityID: entityID, Visibility: vis, VisibilityRules: rules, CreatedBy: userID,
+				PinCategory: mk.PinCategory,
 			})
 			if err != nil {
 				slog.Warn("import: create marker failed", slog.String("name", mk.Name), slog.Any("error", err))
@@ -3219,6 +3395,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 		}
 
 		// Drawings.
+		drawingIDs := make(map[string]string)
 		for _, d := range m.Drawings {
 			var layerID *string
 			if d.LayerName != nil {
@@ -3226,13 +3403,28 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 					layerID = &id
 				}
 			}
-			_, err := a.drawingSvc.CreateDrawing(ctx, maps.CreateDrawingInput{
+			if id, ok := layerRefToID[d.LayerRef]; ok {
+				layerID = &id
+			}
+			var imageID *string
+			if d.ImageID != nil && *d.ImageID != "" {
+				id, ok := restoredMediaID(idMap, *d.ImageID)
+				if !ok {
+					missingPictures++
+					continue
+				}
+				imageID = &id
+			}
+			vis, rules, demoted := a.importPinVisibility(ctx, d.Visibility, d.VisibilityRules)
+			created, err := a.drawingSvc.CreateDrawing(ctx, maps.CreateDrawingInput{
+				VisibilityRules: rules,
+				ImageID:         imageID, Crop: d.Crop, SortOrder: d.SortOrder,
 				MapID: newMap.ID, LayerID: layerID, DrawingType: d.DrawingType,
 				Points: d.Points, StrokeColor: d.StrokeColor,
 				StrokeWidth: d.StrokeWidth, FillColor: d.FillColor,
 				FillAlpha: d.FillAlpha, TextContent: d.TextContent,
 				FontSize: d.FontSize, Rotation: d.Rotation,
-				Visibility: d.Visibility, CreatedBy: userID,
+				Visibility: vis, CreatedBy: userID,
 				// An import runs as the campaign's owner and writes into a map it
 				// just created, so the draw gate (which defaults to scribes) is met.
 				CallerRole: permissions.RoleOwner,
@@ -3242,8 +3434,16 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 			if err != nil {
 				slog.Warn("import: create drawing failed", slog.Any("error", err))
 				report.Fail("maps", "map drawing", m.Name, apperror.SafeMessage(err))
+				continue
+			}
+			if demoted {
+				report.Fail("maps", "map drawing", m.Name, "its player rules name players not on this site, so it is Director-only")
+			}
+			if d.Ref != "" {
+				drawingIDs[d.Ref] = created.ID
 			}
 		}
+		a.restoreHexLayer(ctx, userID, newMap.ID, m.Name, m.Hex, drawingIDs, idMap, report)
 
 		// Tokens.
 		for _, t := range m.Tokens {
@@ -3276,6 +3476,7 @@ func (a *mapImportAdapter) ImportMaps(ctx context.Context, campaignID, userID st
 				LightColor: t.LightColor, VisionEnabled: t.VisionEnabled,
 				VisionRange: t.VisionRange, Elevation: t.Elevation,
 				StatusEffects: t.StatusEffects,
+				Flags:         t.Flags,
 				CreatedBy:     userID,
 			})
 			if err != nil {
@@ -3463,6 +3664,9 @@ func (a *groupExportAdapter) ExportGroups(ctx context.Context, campaignID string
 		}
 
 		members, err := a.svc.ListGroupMembers(ctx, g.ID)
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("export members of group %q: %w", g.Name, err)
+		}
 		if err == nil {
 			for _, m := range members {
 				eg.MemberIDs = append(eg.MemberIDs, m.UserID)
@@ -3533,6 +3737,9 @@ func (a *postExportAdapter) ExportPosts(ctx context.Context, campaignID string, 
 		for _, e := range ents {
 			entityPosts, err := a.postSvc.ListByEntity(ctx, e.CampaignID, e.ID, true)
 			if err != nil {
+				if !isNotFound(err) {
+					return nil, fmt.Errorf("export posts of page %q: %w", e.Name, err)
+				}
 				continue
 			}
 

@@ -3168,10 +3168,10 @@ type packageLister interface {
 	ListPackages(ctx context.Context) ([]packages.Package, error)
 }
 
-// loadSystemsFromPackages loads the installed version of every approved system
-// package into the system registry. The catalog, not the folders on disk,
-// decides what is served: a removed or unapproved package's leftover folders
-// never load.
+// loadSystemsFromPackages loads the installed version of every approved or
+// deprecated system package into the system registry; a deprecated one is
+// promised to keep running. The catalog, not the folders on disk, decides what
+// is served: a removed or unapproved package's leftover folders never load.
 func (a *App) loadSystemsFromPackages(pkgService packageLister) {
 	pkgs, err := pkgService.ListPackages(context.Background())
 	if err != nil {
@@ -3183,7 +3183,8 @@ func (a *App) loadSystemsFromPackages(pkgService packageLister) {
 		if pkg.Type != packages.PackageTypeSystem {
 			continue
 		}
-		if pkg.InstallPath == "" || pkg.Status != packages.StatusApproved {
+		served := pkg.Status == packages.StatusApproved || pkg.Status == packages.StatusDeprecated
+		if pkg.InstallPath == "" || !served {
 			continue
 		}
 		if err := systems.LoadAdditionalDir(pkg.InstallPath); err != nil {
@@ -3726,7 +3727,8 @@ func (a *App) RegisterRoutes() {
 	// failed.
 	mediaHandler.SetCache(a.Redis)
 
-	media.RegisterRoutes(e, mediaHandler, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit)
+	uploadsPerMin := uploadRate(settingsService, uploadCeilingTTL)
+	media.RegisterRoutes(e, mediaHandler, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit, uploadsPerMin)
 	// Campaign media routes registered after addon service init (needs media-gallery addon gating).
 
 	// Admin plugin: site-wide management (users, campaigns, SMTP settings, storage).
@@ -3892,7 +3894,7 @@ func (a *App) RegisterRoutes() {
 	// own rule, asked of the entities service, never of text that mentions it.
 	pageFileService := media.NewPageFileService(media.NewPageFileRepository(a.DB), mediaService, &pageAccessAdapter{svc: entityService})
 	pageFileHandler := media.NewPageFileHandler(pageFileService, mediaService)
-	media.RegisterPageFileRoutes(e, pageFileHandler, campaignService, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit)
+	media.RegisterPageFileRoutes(e, pageFileHandler, campaignService, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit, uploadsPerMin)
 
 	// Wire addon count into admin dashboard for the Extensions stat card.
 	adminHandler.SetAddonCounter(addonService)
@@ -4943,6 +4945,15 @@ func (a *App) RegisterRoutes() {
 	// so it can be injected into the API handler for shop inventory support.
 	relRepo := relations.NewRelationRepository(a.DB)
 	relService := relations.NewRelationService(relRepo)
+	// One-time, idempotent: metadata a client stored as text becomes the object
+	// it holds. Best-effort, never blocks startup.
+	if store, ok := relRepo.(relations.TextMetadataStore); ok {
+		if n, err := relations.ReconcileTextMetadata(context.Background(), store); err != nil {
+			slog.Error("relations: text metadata reconcile failed", slog.Any("error", err))
+		} else if n > 0 {
+			slog.Info("relations: text metadata reconcile repaired rows", slog.Int("rows", n))
+		}
+	}
 	relService.SetMentionLinkProvider(&mentionLinkAdapter{svc: entityService})
 	// Players see a map only once it is given to a character of theirs.
 	// The give record comes from armory's service once it is built below;
@@ -6347,7 +6358,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetCalendarExporter(&calendarExportAdapter{svc: calendarService, versions: eraVersionService})
 	exportSvc.SetTimelineExporter(&timelineExportAdapter{svc: timelineSvc})
 	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService})
-	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapsService, drawingSvc: drawingService})
+	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService})
 	exportSvc.SetNoteExporter(&noteExportAdapter{svc: noteSvc})
 	exportSvc.SetAddonExporter(&addonExportAdapter{svc: addonService})
 	exportSvc.SetMediaExporter(&mediaExportAdapter{svc: mediaService})
@@ -6356,7 +6367,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetCalendarImporter(&calendarImportAdapter{svc: calendarService, versions: eraVersionService})
 	exportSvc.SetTimelineImporter(&timelineImportAdapter{svc: timelineSvc})
 	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService})
-	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, users: authService})
+	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService, users: authService})
 	exportSvc.SetNoteImporter(&noteImportAdapter{svc: noteSvc})
 	exportSvc.SetAddonImporter(&addonImportAdapter{svc: addonService})
 	exportSvc.SetGroupExporter(&groupExportAdapter{svc: groupService})
@@ -6550,6 +6561,7 @@ func (a *App) RegisterRoutes() {
 
 	wasmPluginMgr := extensions.NewPluginManager(a.Config.ExtensionsPath, wasmHostEnv)
 	wasmHostEnv.SetPluginManager(wasmPluginMgr)
+	wasmHostEnv.SetCampaignExtensions(extService)
 	wasmHookDispatcher := extensions.NewHookDispatcher(wasmPluginMgr, extService)
 	wasmHandler := extensions.NewWASMHandler(wasmPluginMgr, wasmHookDispatcher, extService)
 	wasmHandler.SetActivityRecorder(adminActivity)
@@ -6582,6 +6594,14 @@ func (a *App) RegisterRoutes() {
 	// System reference pages and tooltip API, gated by per-campaign addon checks.
 	// Custom system manager stores per-campaign uploads under media/systems/.
 	campaignSystemMgr := systems.NewCampaignSystemManager(filepath.Join(a.Config.Upload.MediaPath, "systems"))
+	// A purged campaign's custom system would otherwise stay on disk and be
+	// loaded at every boot.
+	campaigns.OnCampaignDeleted(campaignService, func(_ context.Context, campaignID string) {
+		if err := campaignSystemMgr.Uninstall(campaignID); err != nil {
+			slog.Warn("failed to remove a purged campaign's custom system",
+				slog.String("campaign_id", campaignID), slog.Any("error", err))
+		}
+	})
 	systemHandler := systems.NewSystemHandler()
 	fieldSwitchOffers.setSystems(systemHandler)
 	companionFollow.setSystems(systemHandler)

@@ -21,6 +21,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 )
 
 const (
@@ -65,7 +66,7 @@ func (s *stashService) refsFor(ctx context.Context, m *Move) (moveRefs, error) {
 func parseCarried(raw []byte) (int, map[string]json.RawMessage) {
 	fields := map[string]json.RawMessage{}
 	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		if err := json.Unmarshal(relmeta.Unwrap(raw), &fields); err != nil || fields == nil {
 			fields = map[string]json.RawMessage{}
 		}
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 	"github.com/keyxmakerx/chronicle/internal/widgets/relations"
 )
 
@@ -300,7 +301,7 @@ func heldOn(link *relations.Relation) int {
 	var m struct {
 		Quantity *float64 `json:"quantity"`
 	}
-	if json.Unmarshal(link.Metadata, &m) != nil || m.Quantity == nil {
+	if json.Unmarshal(relmeta.Unwrap(link.Metadata), &m) != nil || m.Quantity == nil {
 		return 1
 	}
 	return int(*m.Quantity)
@@ -327,7 +328,7 @@ func (k *linkKind) armorySummary(r Record, link *relations.Relation, plain strin
 func (k *linkKind) meta(existing json.RawMessage, r Record) (json.RawMessage, error) {
 	m := map[string]any{}
 	if len(existing) > 0 {
-		_ = json.Unmarshal(existing, &m)
+		_ = json.Unmarshal(relmeta.Unwrap(existing), &m)
 	}
 	for _, n := range k.numbers {
 		if f, ok, _ := r.Float(n); ok {
@@ -408,7 +409,7 @@ func (k *linkKind) applyThroughArmory(ctx context.Context, campaignID string, a 
 	}
 	m := map[string]any{}
 	if len(link.Metadata) > 0 {
-		_ = json.Unmarshal(link.Metadata, &m)
+		_ = json.Unmarshal(relmeta.Unwrap(link.Metadata), &m)
 	}
 	m["notes"] = notes
 	md, err := json.Marshal(m)

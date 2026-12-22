@@ -1123,7 +1123,7 @@ func (h *Handler) ListWeatherForecastAPI(c *echo.Context) error {
 
 // maxCalendarImportSize caps an uploaded calendar file. Calendar exports are
 // JSON only (never a zip, unlike campaigns' own import/export — see
-// internal/plugins/campaigns/export_handler.go's maxImportZipSize), so a
+// internal/plugins/campaigns/export_handler.go's MaxImportZipSize), so a
 // much smaller ceiling is appropriate; 10MB comfortably fits even a large
 // calendar's full event history.
 const maxCalendarImportSize = 10 * 1024 * 1024

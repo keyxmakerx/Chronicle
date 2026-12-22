@@ -158,6 +158,9 @@ func (k TableKind) Plan(ctx context.Context, campaignID string, a Actor, r Recor
 		if n == 0 {
 			return Plan{Error: "the table has no entries (one `-` line per entry)"}
 		}
+		if vis == "" {
+			return Plan{Summary: fmt.Sprintf("%d entries%s", n, visibilityNote("everyone"))}
+		}
 		return Plan{Summary: fmt.Sprintf("%d entries%s", n, visibilityNote(vis))}
 	case ActionUpdate:
 		if i < 0 {

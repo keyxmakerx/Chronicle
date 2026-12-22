@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 )
 
 const (
@@ -429,7 +430,7 @@ func (s *shopStockService) Undo(ctx context.Context, campaignID, shopEntityID st
 			continue
 		}
 		var m map[string]any
-		if json.Unmarshal(rel.Metadata, &m) != nil || m[fillBatchKey] != batch {
+		if json.Unmarshal(relmeta.Unwrap(rel.Metadata), &m) != nil || m[fillBatchKey] != batch {
 			continue
 		}
 		mine = append(mine, id)

@@ -330,7 +330,7 @@ func (k NoteKind) sharedPlan(ctx context.Context, campaignID string, r Record, h
 	if !access.Allows(h.writer.Kind) {
 		return Plan{Error: access.Refusal(h.writer.Kind)}
 	}
-	p := Plan{Summary: "changes a note " + who + " (" + h.writer.Kind + ") shared with you: its title and text only"}
+	p := Plan{Summary: "changes a note " + who + " (" + h.writer.Kind + ") shared with you: its title and text only" + renameWords(r)}
 	if r.Str("share") != "" {
 		p.Warnings = append(p.Warnings, "`share` is left out: only "+who+" can change who sees it")
 	}
@@ -343,7 +343,7 @@ func (k NoteKind) sharedPlan(ctx context.Context, campaignID string, r Record, h
 		if err := canAppend(h.note); err != nil {
 			return Plan{Error: planError(err)}
 		}
-		p.Summary = "adds to the end of a note " + who + " (" + h.writer.Kind + ") shared with you; its text so far stays as it is"
+		p.Summary = "adds to the end of a note " + who + " (" + h.writer.Kind + ") shared with you; its text so far stays as it is" + renameWords(r)
 	}
 	return p
 }
@@ -451,7 +451,7 @@ func (k NoteKind) Plan(ctx context.Context, campaignID string, a Actor, r Record
 		case hit != nil:
 			return Plan{Error: "you already have a note called " + quote(r.Name) + " in " + strings.TrimPrefix(where(r), "your ") + "; change that one with `action: update` (with `add: end` to add to its text) instead of making a second"}
 		default:
-			p.Summary = "in " + where(r)
+			p.Summary = "in " + where(r) + newShareWords(r)
 			if page == nil {
 				if m := makes(t.journal, t.folder); m != "" {
 					p.Summary += "; " + m
@@ -509,15 +509,15 @@ func (k NoteKind) ownUpdatePlan(r Record, t noteTarget) Plan {
 	case t.page == nil:
 		from = journalPlace(t.journal.path(t.hit.ParentID))
 	}
-	parts := []string{"changes it in " + from}
+	parts := []string{"changes it in " + from + entryChanges(r)}
 	if t.night != "" {
-		parts = []string{"changes " + from}
+		parts = []string{"changes " + from + entryChanges(r)}
 	}
 	if adds(r) {
 		if err := canAppend(t.hit); err != nil {
 			return Plan{Error: planError(err)}
 		}
-		parts = []string{"adds to the end of it in " + from + "; its text so far stays as it is"}
+		parts = []string{"adds to the end of it in " + from + "; its text so far stays as it is" + entryChanges(r)}
 	}
 	var warnings []string
 	if dest, ok := folderArg(r, "move_to"); ok {
@@ -540,17 +540,32 @@ func (k NoteKind) ownUpdatePlan(r Record, t noteTarget) Plan {
 	return Plan{Summary: strings.Join(parts, "; "), Warnings: warnings}
 }
 
-// entryChanges names what a create landing in an entry changes besides its
-// text, so the review row says it.
+// entryChanges names what a change to a stored note does besides its text,
+// so the review row says it.
 func entryChanges(r Record) string {
-	out := ""
+	return renameWords(r) + shareWords(r)
+}
+
+func renameWords(r Record) string {
 	if s := r.Str("rename_to"); s != "" {
-		out += "; renames it to " + quote(s)
+		return "; renames it to " + quote(s)
 	}
+	return ""
+}
+
+func shareWords(r Record) string {
 	if s := r.Str("share"); s != "" {
-		out += "; shares it as " + s
+		return "; shares it as " + s
 	}
-	return out
+	return ""
+}
+
+// newShareWords is shareWords for a new note, which is private already.
+func newShareWords(r Record) string {
+	if r.Str("share") == "private" {
+		return ""
+	}
+	return shareWords(r)
 }
 
 // hasText reports whether a stored note has any words in it.

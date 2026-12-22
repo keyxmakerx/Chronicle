@@ -19,6 +19,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 	"github.com/keyxmakerx/chronicle/internal/widgets/relations"
 )
 
@@ -109,7 +110,7 @@ func carriedQuantity(meta []byte) float64 {
 	var m struct {
 		Quantity *float64 `json:"quantity"`
 	}
-	if err := json.Unmarshal(meta, &m); err != nil {
+	if err := json.Unmarshal(relmeta.Unwrap(meta), &m); err != nil {
 		return 0
 	}
 	if m.Quantity == nil {

@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/database"
@@ -3895,11 +3896,12 @@ func stripHTMLTags(s string) string {
 // readers may not be allowed to see) is dropped, and fieldsData must already
 // be searchableFields. Stripping here rather than at query time means a
 // player's search can't match a word they could never read.
+//
+// The column holds searchTextMaxBytes, so a very long page's entry text is
+// cut to fit beside its field values: search misses the page's last words
+// rather than the save failing.
 func buildSearchText(entryHTML string, fieldsData map[string]any) string {
 	var parts []string
-	if entryHTML != "" {
-		parts = append(parts, stripHTMLTags(sanitize.DropMentionText(sanitize.StripSecretsHTML(entryHTML))))
-	}
 	for _, v := range fieldsData {
 		switch val := v.(type) {
 		case string:
@@ -3910,7 +3912,33 @@ func buildSearchText(entryHTML string, fieldsData map[string]any) string {
 			parts = append(parts, fmt.Sprintf("%g", val))
 		}
 	}
-	return strings.Join(parts, " ")
+	values := cutBytes(strings.Join(parts, " "), searchTextMaxBytes)
+	if entryHTML == "" {
+		return values
+	}
+	entry := stripHTMLTags(sanitize.DropMentionText(sanitize.StripSecretsHTML(entryHTML)))
+	if values == "" {
+		return cutBytes(entry, searchTextMaxBytes)
+	}
+	room := searchTextMaxBytes - len(values) - 1
+	if room <= 0 {
+		return values
+	}
+	return cutBytes(entry, room) + " " + values
+}
+
+// searchTextMaxBytes is what the search_text TEXT column holds.
+const searchTextMaxBytes = 65535
+
+// cutBytes shortens s to at most limit bytes without splitting a character.
+func cutBytes(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
+	}
+	return s[:limit]
 }
 
 // searchableFields is the part of a page's field values search may index:

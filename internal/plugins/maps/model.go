@@ -164,6 +164,7 @@ type CreateMapInput struct {
 	ImageID     *string
 	ImageWidth  int
 	ImageHeight int
+	SortOrder   int
 }
 
 // UpdateMapInput is the validated input for updating a map.
