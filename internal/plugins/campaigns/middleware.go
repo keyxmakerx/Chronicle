@@ -43,6 +43,17 @@ func setCampaignContext(c *echo.Context, cc *CampaignContext) {
 	})))
 }
 
+// campaignGMTerm is what one campaign calls its game master, also on a page
+// outside it such as My campaigns, where layouts.GMTerm has only the default.
+func campaignGMTerm(ctx context.Context, campaignID string) string {
+	if !layouts.InCampaign(ctx) && GMTermFor != nil {
+		if t := GMTermFor(ctx, campaignID); t != "" {
+			return t
+		}
+	}
+	return layouts.GMTerm(ctx)
+}
+
 // contextKeyCampaign is the Echo context key for campaign context data.
 const contextKeyCampaign = "campaign_context"
 

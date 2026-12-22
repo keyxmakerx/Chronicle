@@ -331,11 +331,26 @@ func (h *Handler) Index(c *echo.Context) error {
 
 	csrfToken := middleware.GetCSRFToken(c)
 	leave := h.leaveView(c.Request().Context(), userID, campaigns)
+	members := h.cardMembers(c.Request().Context(), userID, campaigns)
 
 	if middleware.IsHTMX(c) {
-		return middleware.Render(c, http.StatusOK, CampaignListContent(campaigns, total, opts, csrfToken, leave))
+		return middleware.Render(c, http.StatusOK, CampaignListContent(campaigns, total, opts, csrfToken, leave, members))
 	}
-	return middleware.Render(c, http.StatusOK, CampaignIndexPage(campaigns, total, opts, csrfToken, leave))
+	return middleware.Render(c, http.StatusOK, CampaignIndexPage(campaigns, total, opts, csrfToken, leave, members))
+}
+
+// cardMembers is the first few members of each listed campaign, for the faces
+// on its card. A failed lookup leaves the faces off, never fails the page.
+func (h *Handler) cardMembers(ctx context.Context, userID string, list []Campaign) map[string][]CampaignMember {
+	ids := make([]string, len(list))
+	for i := range list {
+		ids[i] = list[i].ID
+	}
+	members, err := h.service.FirstMembers(ctx, userID, ids, campaignCardFaces)
+	if err != nil {
+		slog.Warn("campaign list: members unavailable", slog.Any("error", err))
+	}
+	return members
 }
 
 // leaveView works out each card's menu: Hand over for campaigns the person

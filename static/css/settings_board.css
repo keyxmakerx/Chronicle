@@ -5,7 +5,7 @@
    is the press (Settle), the flip's knob and the Glow on a saved tile, all
    transform, opacity or colour, and Calm and Off drop the travel. */
 
-.sb {
+.sb, .sb-own {
   --sb-panel: var(--color-bg-secondary);
   --sb-page: var(--color-bg-primary);
   --sb-alt: var(--color-bg-tertiary);
@@ -16,6 +16,8 @@
   --sb-acc-soft: rgb(var(--color-accent-rgb) / 0.12);
   --sb-acc-ink: var(--color-accent-link, var(--color-accent));
   --sb-r: var(--shape-r-panel);
+}
+.sb {
   margin-top: 1.25rem;
   color: var(--color-text-body);
   container: sbpage / inline-size;
@@ -422,6 +424,31 @@ textarea.sb-field { min-height: 5.5rem; resize: vertical; line-height: 1.45; }
 .sb-av-sm { width: 1.375rem; height: 1.375rem; margin-right: -0.3125rem; font-size: 0.5625rem; box-shadow: 0 0 0 2px var(--sb-panel); }
 .sb-pcard .stg-cover-drawn { position: static; }
 
+/* The same card on My campaigns, each in its own campaign's colour, which the
+   server writes on .sb-own (layouts.CampaignCardLook); the tokens above are
+   worked out again there from it. The whole card is the link, so it lifts on
+   hover, and the row of faces sits at the foot however short the words are. */
+.sb-owns { margin: 0; padding: 0; list-style: none; }
+.sb-own { position: relative; min-width: 0; --color-accent-link: var(--card-link-light); }
+.dark .sb-own { --color-accent-link: var(--card-link-dark); }
+.sb-own .sb-pcard {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-shadow: var(--elev-resting);
+  color: inherit;
+  text-decoration: none;
+  transition: transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+}
+.sb-own .sb-pcard:hover { box-shadow: var(--elev-hover); transform: translateY(calc(var(--cz-lift, 2px) * -1)); }
+.sb-own .sb-pcard:focus-visible { outline: 2px solid var(--sb-acc); outline-offset: 2px; }
+.sb-own .sb-pcard-in { display: flex; flex: 1; flex-direction: column; }
+.sb-own .sb-prow { margin-top: auto; padding-top: 0.625rem; }
+/* The dots stand over the cover, so they bring their own ground. */
+.sb-own-more { position: absolute; top: 0.5rem; right: 0.5rem; }
+.sb-own-more > .cl-dots { background: color-mix(in srgb, var(--sb-panel) 86%, transparent); color: var(--sb-ink); }
+.sb-own-more > .cl-dots:hover, .sb-own-more > .cl-dots[aria-expanded="true"] { background: var(--sb-panel); }
+
 /* A step in the Danger zone: the word opens what happens and the button. */
 .sb-step { display: block; }
 .sb-step > summary { list-style: none; width: max-content; }
@@ -492,22 +519,22 @@ textarea.sb-field { min-height: 5.5rem; resize: vertical; line-height: 1.45; }
    mouse on a wide page they keep their size. */
 @container sbpage (max-width: 40rem) {
   .sb-open { width: 2.75rem; height: 2.75rem; top: 0.25rem; right: 0.25rem; }
-  .sb-av { width: 2.75rem; height: 2.75rem; }
+  .sb-av:not(.sb-av-sm) { width: 2.75rem; height: 2.75rem; }
   .sb-chip, .sb-word, .sb-delete, .sb-field, .sb .set-v, .sb .btn-primary, .sb .btn-secondary { min-height: 2.75rem; }
   .sb-hc-opt, .sb-hc-check, .sb-hc-num { min-height: 2.75rem; }
 }
 @media (pointer: coarse) {
   .sb-open { width: 2.75rem; height: 2.75rem; top: 0.25rem; right: 0.25rem; }
-  .sb-av { width: 2.75rem; height: 2.75rem; }
+  .sb-av:not(.sb-av-sm) { width: 2.75rem; height: 2.75rem; }
   .sb-chip, .sb-word, .sb-delete, .sb-field, .sb .set-v, .sb .btn-primary, .sb .btn-secondary { min-height: 2.75rem; }
   .sb-hc-opt, .sb-hc-check, .sb-hc-num { min-height: 2.75rem; }
 }
 
 /* Calm keeps the colours and drops the travel; Off keeps neither. */
-html[data-motion="calm"] .sb-t, html[data-motion="calm"] .sb-chip,
+html[data-motion="calm"] .sb-t, html[data-motion="calm"] .sb-own .sb-pcard, html[data-motion="calm"] .sb-chip,
 html[data-motion="calm"] .sb-choice button, html[data-motion="calm"] .sb-plus { transform: none !important; }
 html[data-motion="calm"] .sb-knob::after, html[data-motion="off"] .sb-knob::after { transition: none; }
-html[data-motion="off"] .sb-t, html[data-motion="off"] .sb-chip, html[data-motion="off"] .sb-choice button,
+html[data-motion="off"] .sb-t, html[data-motion="off"] .sb-own .sb-pcard, html[data-motion="off"] .sb-chip, html[data-motion="off"] .sb-choice button,
 html[data-motion="off"] .sb-plus, html[data-motion="off"] .sb-open, html[data-motion="off"] .sb-field, html[data-motion="off"] .sb-knob {
   transition: none !important;
   animation: none !important;

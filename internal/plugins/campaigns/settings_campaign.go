@@ -7,10 +7,6 @@
 
 package campaigns
 
-import (
-	"strings"
-)
-
 // CampaignTab is the Campaign tab's page.
 type CampaignTab struct {
 	Campaign *Campaign
@@ -27,26 +23,12 @@ type CampaignTab struct {
 	CustomizerHref, PicturesHref string
 	Customize                    []DeskLine
 	// Card is what the campaign's card on My campaigns shows.
-	Card CampaignTabCard
+	Card CampaignCardView
 }
-
-// CampaignTabCard is the campaign as its card shows it to people.
-type CampaignTabCard struct {
-	Name, Description string
-	// Cover and Emblem are media paths; empty draws them from the colour and
-	// the name's first letter, as the banner does.
-	Cover, Emblem string
-	Public        bool
-	Faces         []DeskFace
-}
-
-// campaignCardFaces is how many faces the card's row has room for.
-const campaignCardFaces = 5
 
 // campaignTabOf builds the tab from the desk's inputs. The Look row is the
 // strip at the top of Look, so the Customize list starts after it.
 func campaignTabOf(c *Campaign, in DeskInputs) CampaignTab {
-	s := c.ParseSettings()
 	t := CampaignTab{
 		Campaign:       c,
 		Name:           nameLine(c).Values[0].Blank,
@@ -57,30 +39,10 @@ func campaignTabOf(c *Campaign, in DeskInputs) CampaignTab {
 		Look:           in.Look,
 		CustomizerHref: deskHref(c.ID, "/customize"),
 		PicturesHref:   deskHref(c.ID, "/customize/look"),
-		Card: CampaignTabCard{
-			Name:   c.Name,
-			Emblem: strings.TrimSpace(s.BrandLogo),
-			Public: c.IsPublic,
-		},
+		Card:           campaignCardOf(c, in.Members),
 	}
 	if lines := customizeLines(c, in); len(lines) > 1 {
 		t.Customize = lines[1:]
-	}
-	if c.Description != nil {
-		t.Card.Description = strings.TrimSpace(*c.Description)
-	}
-	if c.BackdropPath != nil {
-		t.Card.Cover = strings.TrimSpace(*c.BackdropPath)
-	}
-	for _, m := range in.Members {
-		if len(t.Card.Faces) == campaignCardFaces {
-			break
-		}
-		f := DeskFace{Name: memberShownName(m), Hue: faceHue(m.UserID)}
-		if m.AvatarPath != nil {
-			f.Avatar = strings.TrimSpace(*m.AvatarPath)
-		}
-		t.Card.Faces = append(t.Card.Faces, f)
 	}
 	return t
 }

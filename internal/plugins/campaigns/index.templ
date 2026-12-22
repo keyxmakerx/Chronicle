@@ -9,15 +9,18 @@ import (
 )
 
 // CampaignIndexPage renders the full campaign list page.
-templ CampaignIndexPage(campaigns []Campaign, total int, opts ListOptions, csrfToken string, leave LeaveView) {
+templ CampaignIndexPage(campaigns []Campaign, total int, opts ListOptions, csrfToken string, leave LeaveView, members map[string][]CampaignMember) {
 	@layouts.App("My campaigns") {
-		@CampaignListContent(campaigns, total, opts, csrfToken, leave)
+		@CampaignListContent(campaigns, total, opts, csrfToken, leave, members)
 	}
 }
 
-// CampaignListContent renders the campaign list content (for HTMX partial swap).
-templ CampaignListContent(campaigns []Campaign, total int, opts ListOptions, csrfToken string, leave LeaveView) {
+// CampaignListContent renders the campaign list content (for HTMX partial
+// swap). members are the people whose faces each card shows, by campaign.
+templ CampaignListContent(campaigns []Campaign, total int, opts ListOptions, csrfToken string, leave LeaveView, members map[string][]CampaignMember) {
 	<div id="campaign-list" data-widget="campaign-leave" data-more-pages?={ total > opts.PerPage }>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/settings_frame.css") }/>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/settings_board.css") }/>
 		<div class="flex items-center justify-between mb-6">
 			<h1 class="text-2xl font-bold text-fg">My campaigns</h1>
 			<a href="/campaigns/new" class="btn-primary">New campaign</a>
@@ -26,14 +29,17 @@ templ CampaignListContent(campaigns []Campaign, total int, opts ListOptions, csr
 		if len(campaigns) == 0 {
 			<div class="text-center py-16">
 				<p class="text-fg-secondary text-lg mb-4">You don't have any campaigns yet.</p>
-				<a href="/campaigns/new" class="btn-primary">Create Your First Campaign</a>
+				<a href="/campaigns/new" class="btn-primary">Create your first campaign</a>
 			</div>
 		} else {
-			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+			if fonts := campaignCardFonts(campaigns); fonts != "" {
+				@templ.Raw("<style>" + fonts + "</style>")
+			}
+			<ul class="sb-owns grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 				for _, campaign := range campaigns {
-					@CampaignCard(&campaign, leave.Owned[campaign.ID])
+					@CampaignCard(&campaign, campaignCardOf(&campaign, members[campaign.ID]), leave.Owned[campaign.ID])
 				}
-			</div>
+			</ul>
 			for _, campaign := range campaigns {
 				if !leave.Owned[campaign.ID] {
 					@leaveBox(&campaign, leave.Characters[campaign.ID])

@@ -19,7 +19,7 @@ func TestCampaignListMenus(t *testing.T) {
 		Characters: map[string][]string{"c-play": {"Brannoc"}},
 	}
 	var sb strings.Builder
-	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view).Render(context.Background(), &sb); err != nil {
+	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view, nil).Render(context.Background(), &sb); err != nil {
 		t.Fatalf("render: %v", err)
 	}
 	html := sb.String()
@@ -64,7 +64,7 @@ func TestCampaignListMenus(t *testing.T) {
 	}
 	view.Characters = nil
 	sb.Reset()
-	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view).Render(context.Background(), &sb); err != nil {
+	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view, nil).Render(context.Background(), &sb); err != nil {
 		t.Fatalf("render: %v", err)
 	}
 	if strings.Contains(sb.String(), "stays with the campaign") {

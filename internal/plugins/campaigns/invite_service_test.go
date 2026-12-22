@@ -167,6 +167,9 @@ func (m *mockCampaignRepoForInvites) CountAll(context.Context) (int, error) { re
 func (m *mockCampaignRepoForInvites) RemoveMember(context.Context, string, string) error {
 	return nil
 }
+func (m *mockCampaignRepoForInvites) ListFirstMembers(context.Context, string, []string, int) ([]CampaignMember, error) {
+	return nil, nil
+}
 func (m *mockCampaignRepoForInvites) ListMembers(context.Context, string) ([]CampaignMember, error) {
 	return nil, nil
 }
