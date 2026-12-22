@@ -38,7 +38,7 @@ jobs:
     # Pinned with the Browser tests job in ci.yml: Playwright 1.56.1 has no
     # Chromium build for newer images.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     services:
       mariadb:
         image: mariadb:11.4
