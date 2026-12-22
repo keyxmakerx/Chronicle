@@ -46,7 +46,7 @@ Same script; reads its env contract directly. Requires `mysqldump`,
 
 | Script | What it does |
 |---|---|
-| `backup.sh` | Snapshot the DB + media to timestamped artifacts under `$BACKUP_DIR`, with a SHA-256 manifest. Rotates older than `$BACKUP_RETENTION_DAYS`. |
+| `backup.sh` | Snapshot the DB, media, signing secret and extensions to timestamped artifacts under `$BACKUP_DIR`, with a SHA-256 manifest. Rotates older than `$BACKUP_RETENTION_DAYS`. |
 | `restore.sh` | Restore a paired backup set from a manifest. Multiple safety gates; requires explicit confirmation. |
 
 `backup.sh --check` validates the environment only (exit 0/non-0).

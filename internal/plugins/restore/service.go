@@ -152,6 +152,11 @@ type Config struct {
 	// folder as not configured and every restore is refused.
 	BackupDir string
 
+	// DBEnv is the DB_* settings of the database Chronicle is connected to
+	// ("KEY=value"). The script knows only DB_*, not DATABASE_URL, and drops
+	// whatever database they name.
+	DBEnv []string
+
 	// Timeout caps a single RunRestore invocation. Default 30 minutes.
 	Timeout time.Duration
 
@@ -418,7 +423,7 @@ func (s *service) RunRestore(ctx context.Context, manifestName string) (*RunResu
 	result := &RunResult{StartedAt: time.Now(), ManifestName: manifestName}
 
 	args := []string{s.cfg.ScriptPath, "--manifest", manifestPath, "--yes", "--force"}
-	env := os.Environ()
+	env := append(os.Environ(), s.cfg.DBEnv...)
 	if token := s.state.RunToken(); token != "" {
 		args = append(args, "--from-inside")
 		env = append(env,

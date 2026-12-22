@@ -55,7 +55,8 @@ Read §11 before exposing it.
 | **User uploads** | volume `chronicle-data`, `/app/data/media/uploads` | **Yes** | Broken image references. |
 | **User avatars** | volume `chronicle-data`, `/app/data/media/avatars` | **Yes** | Avatars revert to default. |
 | Installed system packages | `/app/data/media/packages/systems/` | No | Re-install via Site admin > Game systems & modules. |
-| Installed extensions | `/app/data/extensions/` | No | Re-install under Site admin > Extensions. |
+| Installed extensions | `/app/data/extensions/` | In the backup | Re-install under Site admin > Extensions. |
+| Media signing secret | `/app/data/.signing-secret` | In the backup | Every Foundry module link and signed media address already handed out stops working. |
 | Foundry module package | `/app/data/media/packages/foundry-module/` | No | Same. |
 | Pre-migration auto-backups | `/app/data/backups/chronicle_pre_migrate_*` | Operator's call | No safety net for the next migration. |
 | Operator backups | `/app/data/backups/chronicle_db_*` etc. | n/a | n/a |
@@ -107,13 +108,13 @@ shipped `docker-compose.yml`, put a setting in `.env` and run
 | `ENV` | `development` (compose: `production`) | `production` raises security audit warnings to errors. |
 | `PORT` | `8080` | Change the compose port mapping, not this. |
 | **`BASE_URL`** | `http://localhost:8080` | Production must be `https://`. Also the base of the sign-in provider redirect: register `BASE_URL` + `/login/oidc/callback` with the provider. |
-| `LOG_LEVEL` | `debug` | Read but not applied: development logs at debug, production at info. |
+| `LOG_LEVEL` | `debug` in development, else `info` | `debug`, `info`, `warn` or `error`. Anything else is ignored with a warning at boot. |
 | `DB_HOST` | `localhost:3306` | `host:port`; compose sets `chronicle-db:3306`. |
 | `DB_USER` | `chronicle` | |
 | **`DB_PASSWORD`** | `chronicle` | The audit rejects `chronicle`, `password`, `secret`, `changeme`, `root`, `admin`. |
 | `DB_NAME` | `chronicle` | |
 | `DB_TLS_MODE` | (disabled) | `required` / `skip-verify` / `preferred`. Production with a remote DB: `required`. |
-| `DATABASE_URL` | (empty) | Full DSN; bypasses the `DB_*` vars. For running the binary yourself: `docker-compose.yml` does not pass it, because the stack runs its own database and older `.env` files carry a `localhost` value. Under compose, point `DB_HOST` and the other `DB_*` vars at another database instead. |
+| `DATABASE_URL` | (empty) | Full DSN; bypasses the `DB_*` vars, for the backups Chronicle makes too. `scripts/backup.sh` and `scripts/restore.sh` run from a shell read only `DB_*`. For running the binary yourself: `docker-compose.yml` does not pass it, because the stack runs its own database and older `.env` files carry a `localhost` value. Under compose, point `DB_HOST` and the other `DB_*` vars at another database instead. |
 | `DB_MAX_OPEN_CONNS` | `25` | |
 | `DB_MAX_IDLE_CONNS` | `5` | |
 | `DB_CONN_MAX_LIFETIME` | `5m` | |
@@ -121,7 +122,7 @@ shipped `docker-compose.yml`, put a setting in `.env` and run
 | **`SECRET_KEY`** | required | 32+ bytes base64 (`openssl rand -base64 32`). Encrypts stored secrets and keys the players' weather forecast; it does not sign sessions. See "What `SECRET_KEY` protects" below. |
 | `SESSION_TTL` | `720h` | |
 | `EXTENSIONS_PATH` | `./extensions` | User-installable content extensions. The image and compose use `/app/data/extensions`, inside the data volume. Content at the old `/app/extensions` is still used while the new folder is empty. |
-| `MAX_UPLOAD_SIZE` | `10485760` | Plain integer bytes; `10MB` does not parse and silently falls back to the default. |
+| `MAX_UPLOAD_SIZE` | `10485760` | A fallback for when the site settings can't be read. The real limit is Site admin > Storage & cleanup. Plain integer bytes; `10MB` does not parse. |
 | `MEDIA_PATH` | `./data/media` | `/app/data/media` in the container. |
 | `MEDIA_SIGNING_SECRET` | (auto) | HMAC-SHA256 key for signed media URLs; generated if empty. |
 | `MEDIA_SIGNING_SECRET_FILE` | `./data/.signing-secret` | Where the generated secret is persisted. |
@@ -129,7 +130,7 @@ shipped `docker-compose.yml`, put a setting in `.env` and run
 | `TRUSTED_PROXY_CIDRS` | loopback + private ranges | Comma-separated CIDRs or addresses whose `X-Real-IP` / `X-Forwarded-For` are believed (which header: Site admin > Sign-ins & sessions > Visitor addresses). **Replaces** the default. See "Client IP behind a reverse proxy". |
 | `BACKUP_DIR` | `/app/data/backups` | Empty turns backups off: the pre-migration backup is skipped, a warning is logged at boot, and the admin Backups and Restore pages say the folder is not configured. |
 | `BACKUP_RETENTION_DAYS` | `7` | Used by `scripts/backup.sh`. The pre-migration rotator has its own fixed 7 days. |
-| `BACKUP_REQUIRED` | `1` when `ENV=production`, else `0` (compose sets `1`) | `1`/`true` makes the pre-migration backup mandatory: any failure (no `mysqldump`, empty dump, manifest write failure) aborts startup before migrations apply, for pending core and plugin migrations. Unset, development warns and proceeds; set `0` to opt out in production. |
+| `BACKUP_REQUIRED` | `1` when `ENV=production` or `prod`, else `0` (compose sets `1`) | `1`/`true` makes the pre-migration backup mandatory: any failure (no `mysqldump`, empty dump, manifest write failure) aborts startup before migrations apply, for pending core and plugin migrations. Unset, development warns and proceeds; set `0` to opt out in production. |
 | `BOOT_FAIL_BACKOFF` | `45s` | Sleep before `os.Exit(1)` on an unrecoverable boot error, so `restart: unless-stopped` retries about once a minute instead of looping hot and repeating pre-migration backups. Use `2s` in dev. |
 | `BACKUP_SCRIPT_PATH` | `/app/scripts/backup.sh` | Used by the admin "Run backup" button. |
 | `RESTORE_SCRIPT_PATH` | `/app/scripts/restore.sh` | Used by the admin restore page. |
@@ -436,7 +437,8 @@ revision, chronicle refuses to start. Pin a matching image tag.
 Prove backups restore: run `./tools/restore-drill.sh` monthly and before
 upgrades (`docs/RESTORE-DRILL.md`).
 
-`scripts/backup.sh` snapshots DB, media and (optionally) Redis:
+`scripts/backup.sh` snapshots DB, media, the media signing secret with the
+installed extensions, and (optionally) Redis:
 
 ```sh
 make backup                                  # full snapshot
@@ -450,6 +452,7 @@ Output goes to `$BACKUP_DIR`. Each run writes:
 
 - `chronicle_db_<TS>.sql.gz`: `mysqldump --single-transaction --routines --triggers`, gzipped.
 - `chronicle_media_<TS>.tar.gz`: `tar -czf` of `MEDIA_PATH`.
+- `chronicle_extras_<TS>.tar.gz`: the media signing secret (`MEDIA_SIGNING_SECRET_FILE`) and `EXTENSIONS_PATH`. Keep it as private as the database dump. A `MEDIA_SIGNING_SECRET` set in `.env` is not in it.
 - `chronicle_redis_<TS>.rdb`: `redis-cli --rdb`, when `redis-cli` is on PATH (best effort).
 - `chronicle_manifest_<TS>.txt`: sha256s, chronicle version, migration version. Drives `restore.sh`.
 
@@ -543,7 +546,7 @@ End to end: log in as a player whose character predates the backup, open
 
 ### Common restore arguments
 
-- `--db-only`: skip media extraction.
+- `--db-only`: restore the database only, not media, the signing secret or extensions.
 - `--media-only`: skip the DB restore.
 - `--yes`: skip the RESTORE prompt; required unattended.
 - `--force`: restore over a non-empty target. The default refuses if the DB has tables or `MEDIA_PATH` is non-empty.
@@ -559,18 +562,27 @@ End to end: log in as a player whose character predates the backup, open
 | `RESTORE=failed reason=safety_backup_failed` | The current database could not be saved first; nothing was changed. | Fix the disk or `mysqldump` problem, or pass `--no-safety-backup`. |
 | `RESTORE=failed reason=sha_mismatch` | Manifest paired with a different artifact than on disk. | Use another manifest, or re-run `backup.sh`. |
 | `RESTORE=failed reason=target_not_empty` | Target DB or media dir has data. | Confirm intent, re-run with `--force`. |
-| `RESTORE=failed reason=tarball_unsafe` | Media tarball has absolute paths or `..`. | Do not use it; it is tampered or corrupt. |
+| `RESTORE=failed reason=tarball_unsafe` | An archive has absolute paths or `..`; nothing was changed. | Do not use it; it is tampered or corrupt. |
 
 ### Redis restore
 
 `restore.sh` does not replace the Redis dump (the container has no Docker
-control). To restore sessions:
+control). The bundled Redis keeps an append-only log and ignores `dump.rdb` at
+start, so the log has to be rebuilt from the dump. From the folder that holds
+the `.rdb` file:
 
 ```sh
-docker compose stop chronicle-redis
-docker run --rm -v chronicle_chronicle-redisdata:/data \
-  -v "$PWD":/restore alpine sh -c 'cp /restore/chronicle_redis_<TS>.rdb /data/dump.rdb'
-docker compose start chronicle-redis
+docker compose stop chronicle chronicle-redis
+docker compose run --rm -v "$PWD":/restore chronicle-redis sh -ec '
+  cd /data
+  cp /restore/chronicle_redis_<TS>.rdb new.rdb
+  rm -rf appendonlydir appendonly.aof && mv new.rdb dump.rdb
+  redis-server --dir /data --appendonly no --daemonize yes
+  until redis-cli ping | grep -q PONG; do sleep 1; done
+  redis-cli config set appendonly yes
+  until redis-cli info persistence | grep -q aof_rewrite_in_progress:0; do sleep 1; done
+  redis-cli shutdown'
+docker compose start chronicle-redis chronicle
 ```
 
 Most operators skip this; sessions regenerate on next login.

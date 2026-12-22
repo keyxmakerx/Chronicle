@@ -3782,6 +3782,7 @@ func (a *App) RegisterRoutes() {
 	backupSvc := backup.NewService(backup.Config{
 		ScriptPath: a.Config.BackupScriptPath,
 		BackupDir:  a.Config.BackupDir,
+		DBEnv:      a.Config.Database.ScriptEnv(),
 	})
 	backupHandler := backup.NewHandler(backupSvc)
 	backupHandler.SetActivityRecorder(adminActivity)
@@ -3804,6 +3805,7 @@ func (a *App) RegisterRoutes() {
 	restoreSvc := restore.NewService(restore.Config{
 		ScriptPath: a.Config.RestoreScriptPath,
 		BackupDir:  a.Config.BackupDir,
+		DBEnv:      a.Config.Database.ScriptEnv(),
 		State:      a.Maintenance,
 		Activity:   adminActivity,
 		Hooks: &restoreHooks{

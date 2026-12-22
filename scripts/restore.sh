@@ -13,7 +13,7 @@
 # Usage: docker compose exec chronicle /app/scripts/restore.sh
 #   --manifest PATH (or --manifest=PATH) [--db-only] [--media-only] [--yes] [--force]
 #   [--no-safety-backup] [--from-inside]
-# --manifest (required) pairs the DB/media/redis artifacts, so a stale mix
+# --manifest (required) pairs the DB/media/extras/redis artifacts, so a stale mix
 #   (e.g. last week's DB with last month's media) can't slip through.
 # --force allows restoring over a non-empty target (default: refuse).
 # The script refuses while a server answers /healthz on localhost or at
@@ -91,6 +91,8 @@ DB_USER="${DB_USER:-}"
 DB_PASSWORD="${DB_PASSWORD:-}"
 DB_NAME="${DB_NAME:-chronicle}"
 MEDIA_PATH="${MEDIA_PATH:-/app/data/media}"
+SECRET_FILE="${MEDIA_SIGNING_SECRET_FILE:-$(dirname "$MEDIA_PATH")/.signing-secret}"
+EXTENSIONS_PATH="${EXTENSIONS_PATH:-/app/data/extensions}"
 REDIS_URL="${REDIS_URL:-redis://localhost:6379}"
 
 case "$DB_HOST_RAW" in
@@ -117,8 +119,9 @@ DB_FILE=""
 DB_SHA=""
 MEDIA_FILE=""
 MEDIA_SHA=""
+EXTRAS_FILE=""
+EXTRAS_SHA=""
 REDIS_FILE=""
-REDIS_SHA=""
 MIGRATION_VER=""
 
 # shellcheck disable=SC2002
@@ -137,7 +140,11 @@ while IFS= read -r line; do
         redis_file=*)
             REDIS_FILE="${line#redis_file=}"
             REDIS_FILE="${REDIS_FILE%% *}"
-            REDIS_SHA="$(printf '%s' "$line" | sed -n 's/.*sha256=\([^ ]*\).*/\1/p')"
+            ;;
+        extras_file=*)
+            EXTRAS_FILE="${line#extras_file=}"
+            EXTRAS_FILE="${EXTRAS_FILE%% *}"
+            EXTRAS_SHA="$(printf '%s' "$line" | sed -n 's/.*sha256=\([^ ]*\).*/\1/p')"
             ;;
         migration_version=*)
             MIGRATION_VER="${line#migration_version=}"
@@ -220,6 +227,27 @@ if [ "$DB_ONLY" = "0" ] && [ -n "$MEDIA_FILE" ]; then
     [ "$actual" = "$MEDIA_SHA" ] || \
         fail_pre sha_mismatch "media artifact SHA does not match manifest"
 fi
+if [ "$DB_ONLY" = "0" ] && [ -n "$EXTRAS_FILE" ]; then
+    [ -f "$MANIFEST_DIR/$EXTRAS_FILE" ] || \
+        fail_pre artifact_missing "$MANIFEST_DIR/$EXTRAS_FILE not found"
+    actual="$(sha256sum "$MANIFEST_DIR/$EXTRAS_FILE" | awk '{print $1}')"
+    [ "$actual" = "$EXTRAS_SHA" ] || \
+        fail_pre sha_mismatch "extras artifact SHA does not match manifest"
+fi
+
+# refuse_unsafe_tar FILE stops the restore when any entry is absolute or
+# climbs out with "..".
+refuse_unsafe_tar() {
+    if tar -tzf "$1" 2>/dev/null \
+            | awk '/^\/|(^|\/)\.\.(\/|$)/ {found=1; exit} END {exit !found}'; then
+        fail_pre tarball_unsafe "$(basename "$1") contains absolute or .. paths"
+    fi
+}
+# Checked before the database is dropped, so a bad archive changes nothing.
+if [ "$DB_ONLY" = "0" ]; then
+    [ -z "$MEDIA_FILE" ] || refuse_unsafe_tar "$MANIFEST_DIR/$MEDIA_FILE"
+    [ -z "$EXTRAS_FILE" ] || refuse_unsafe_tar "$MANIFEST_DIR/$EXTRAS_FILE"
+fi
 
 # 3. Refuse to overwrite a non-empty target unless --force.
 if [ "$FORCE" = "0" ] && [ "$MEDIA_ONLY" = "0" ]; then
@@ -248,6 +276,8 @@ if [ "$ASSUME_YES" = "0" ]; then
         "$DB_NAME" "$DB_HOST" "$DB_PORT"
     [ "$DB_ONLY" = "0" ] && [ -n "$MEDIA_FILE" ] && \
         printf '  - extract media tarball over %s\n' "$MEDIA_PATH"
+    [ "$DB_ONLY" = "0" ] && [ -n "$EXTRAS_FILE" ] && \
+        printf '  - put back the media signing secret and installed extensions\n'
     [ -n "$REDIS_FILE" ] && \
         printf '  - replace Redis dataset (manual step; see deployment.md)\n'
     printf 'Type RESTORE to proceed: '
@@ -340,20 +370,44 @@ fi
 
 # ---- Media restore ----
 if [ "$DB_ONLY" = "0" ] && [ -n "$MEDIA_FILE" ]; then
-    # Validate tar listing first to catch path-traversal attempts before
-    # extraction touches the filesystem. Any entry whose path contains
-    # ".." or starts with "/" aborts the restore.
+    # backup.sh archives the media folder itself; the automatic pre-update
+    # capture archives what is inside it. The first entry tells them apart.
     printf 'step=media_inspect file=%s\n' "$MEDIA_FILE"
-    if tar -tzf "$MANIFEST_DIR/$MEDIA_FILE" 2>/dev/null \
-            | awk '/^\/|\.\.\// {found=1; print; exit} END {exit !found}' >/dev/null; then
-        fail_pre tarball_unsafe "media tarball contains absolute or .. paths"
+    media_base="$(basename "$MEDIA_PATH")"
+    first_entry="$(tar -tzf "$MANIFEST_DIR/$MEDIA_FILE" 2>/dev/null | sed -n 1p)"
+    if [ "${first_entry%%/*}" = "$media_base" ]; then
+        media_dest="$(dirname "$MEDIA_PATH")"
+    else
+        media_dest="$MEDIA_PATH"
     fi
-
-    media_parent="$(dirname "$MEDIA_PATH")"
-    mkdir -p "$media_parent"
-    printf 'step=media_extract dest=%s\n' "$media_parent"
-    if ! tar -xzf "$MANIFEST_DIR/$MEDIA_FILE" -C "$media_parent"; then
+    mkdir -p "$media_dest"
+    printf 'step=media_extract dest=%s\n' "$media_dest"
+    if ! tar -xzf "$MANIFEST_DIR/$MEDIA_FILE" -C "$media_dest"; then
         fail_tool tar_failed "tar extract failed"
+    fi
+fi
+
+# ---- Signing secret and extensions ----
+if [ "$DB_ONLY" = "0" ] && [ -n "$EXTRAS_FILE" ]; then
+    extras_stage="$(mktemp -d)"
+    trap 'rm -rf "$extras_stage"' EXIT
+    if ! tar -xzf "$MANIFEST_DIR/$EXTRAS_FILE" -C "$extras_stage"; then
+        fail_tool tar_failed "extras extract failed"
+    fi
+    if [ -f "$extras_stage/signing-secret" ]; then
+        mkdir -p "$(dirname "$SECRET_FILE")"
+        # Written aside with owner-only access, then moved into place.
+        if ! (umask 077; cat "$extras_stage/signing-secret" > "$SECRET_FILE.partial") || \
+                ! mv "$SECRET_FILE.partial" "$SECRET_FILE"; then
+            fail_tool secret_failed "could not write $SECRET_FILE"
+        fi
+        printf 'step=signing_secret_restored\n'
+    fi
+    if [ -d "$extras_stage/extensions" ]; then
+        mkdir -p "$EXTENSIONS_PATH"
+        cp -R "$extras_stage/extensions/." "$EXTENSIONS_PATH/" || \
+            fail_tool extensions_failed "could not write $EXTENSIONS_PATH"
+        printf 'step=extensions_restored dest=%s\n' "$EXTENSIONS_PATH"
     fi
 fi
 

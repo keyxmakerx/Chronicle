@@ -28,7 +28,8 @@ type Config struct {
 	// BaseURL is the public-facing URL used for links and redirects.
 	BaseURL string
 
-	// LogLevel controls log verbosity: "debug", "info", "warn", "error".
+	// LogLevel controls log verbosity: "debug", "info", "warn", "error". Empty
+	// means debug in development and info otherwise.
 	LogLevel string
 
 	// Database holds MariaDB connection settings.
@@ -142,6 +143,29 @@ func (d DatabaseConfig) DSN() string {
 	return cfg.FormatDSN()
 }
 
+// ScriptEnv is these settings as the DB_* variables scripts/backup.sh and
+// scripts/restore.sh read.
+func (d DatabaseConfig) ScriptEnv() []string {
+	return []string{"DB_HOST=" + d.Host, "DB_USER=" + d.User, "DB_PASSWORD=" + d.Password, "DB_NAME=" + d.Name}
+}
+
+// readDatabaseURL copies DATABASE_URL's parts into the individual fields, so
+// what reads them (backups, the security checks) sees the database Chronicle
+// is really connected to.
+func (d *DatabaseConfig) readDatabaseURL() error {
+	if d.dsnOverride == "" {
+		return nil
+	}
+	parsed, err := mysql.ParseDSN(d.dsnOverride)
+	if err != nil {
+		// The driver's message can quote the value, which holds a password.
+		return fmt.Errorf("DATABASE_URL is not a valid address; expected user:password@tcp(host:3306)/name")
+	}
+	d.Host, d.User, d.Password, d.Name = parsed.Addr, parsed.User, parsed.Passwd, parsed.DBName
+	d.TLSMode = parsed.TLSConfig
+	return nil
+}
+
 // ensurePort appends the default port if the host string doesn't include one.
 // Allows users to set DB_HOST=mydb (gets :3306) or DB_HOST=mydb:3307 (as-is).
 func ensurePort(host, defaultPort string) string {
@@ -200,7 +224,7 @@ func Load() (*Config, error) {
 		Env:      getEnv("ENV", "development"),
 		Port:     getEnvInt("PORT", 8080),
 		BaseURL:  strings.TrimRight(getEnv("BASE_URL", "http://localhost:8080"), "/"),
-		LogLevel: getEnv("LOG_LEVEL", "debug"),
+		LogLevel: getEnv("LOG_LEVEL", ""),
 
 		Database: DatabaseConfig{
 			Host:            getEnv("DB_HOST", "localhost:3306"),
@@ -239,10 +263,11 @@ func Load() (*Config, error) {
 		},
 	}
 
-	// Validate required fields in production. Case-insensitive check catches
-	// common variants like "Production", "prod", etc.
-	envLower := strings.ToLower(cfg.Env)
-	if envLower == "production" || envLower == "prod" {
+	if err := cfg.Database.readDatabaseURL(); err != nil {
+		return nil, err
+	}
+
+	if cfg.IsProduction() {
 		if cfg.Auth.SecretKey == "" {
 			return nil, fmt.Errorf("SECRET_KEY is required in production")
 		}
@@ -293,6 +318,17 @@ func isPublishedSecret(key string) bool {
 func (c *Config) IsDevelopment() bool {
 	env := strings.ToLower(c.Env)
 	return env == "development" || env == "dev"
+}
+
+// IsProduction returns true if running in production mode ("prod" counts).
+func (c *Config) IsProduction() bool {
+	return IsProductionEnv(c.Env)
+}
+
+// IsProductionEnv reports whether an ENV value names production.
+func IsProductionEnv(env string) bool {
+	env = strings.ToLower(strings.TrimSpace(env))
+	return env == "production" || env == "prod"
 }
 
 // --- Helper functions for reading environment variables ---

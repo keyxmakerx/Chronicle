@@ -212,3 +212,17 @@ func TestRunBackup_StampsVersion(t *testing.T) {
 		t.Errorf("script saw no version: %q", r.Stdout)
 	}
 }
+
+// The script must dump the database Chronicle is connected to, not whichever
+// one the process's own DB_* variables happen to name.
+func TestRunBackup_UsesChroniclesDatabase(t *testing.T) {
+	t.Setenv("DB_NAME", "stale")
+	svc := NewService(Config{
+		ScriptPath: writeShim(t, `echo "db=$DB_NAME"`, 0), Timeout: 5 * time.Second,
+		DBEnv: []string{"DB_NAME=realms"},
+	})
+	r, err := svc.RunBackup(context.Background())
+	if err != nil || !strings.Contains(r.Stdout, "db=realms") {
+		t.Fatalf("stdout = %q, err %v; want db=realms", r.Stdout, err)
+	}
+}

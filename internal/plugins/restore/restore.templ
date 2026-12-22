@@ -179,6 +179,9 @@ templ manifestRow(m ManifestSummary, runningNow bool, csrfToken string) {
 					if m.MediaFile != "" {
 						<span><i class="fa-solid fa-image mr-1"></i>{ m.MediaFile }</span>
 					}
+					if m.ExtrasFile != "" {
+						<span><i class="fa-solid fa-key mr-1"></i>{ m.ExtrasFile }</span>
+					}
 					if m.RedisFile != "" {
 						<span><i class="fa-solid fa-bolt mr-1"></i>{ m.RedisFile }</span>
 					}

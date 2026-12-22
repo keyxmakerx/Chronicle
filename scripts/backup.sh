@@ -2,7 +2,8 @@
 # scripts/backup.sh -- One-shot complete backup of a Chronicle deployment.
 #
 # Snapshots the MariaDB schema+data (mysqldump|gzip), the media directory
-# (tar|gzip), and optionally Redis (best-effort, sessions only). Each
+# (tar|gzip), the media signing secret with the installed extensions (one
+# small tar|gzip), and optionally Redis (best-effort, sessions only). Each
 # artifact gets a sibling chronicle_manifest_<TS>.txt with SHA-256 sums plus
 # the migration/build version, so restore.sh can validate a consistent set.
 #
@@ -15,7 +16,8 @@
 # Usage: docker compose exec -T chronicle /app/scripts/backup.sh
 #   [--check] [--out DIR] [--no-media] [--no-redis] [--retention N]
 # Env: BACKUP_DIR, BACKUP_RETENTION_DAYS, DB_HOST, DB_USER, DB_PASSWORD,
-#   DB_NAME, MEDIA_PATH, REDIS_URL (see Env section below for defaults).
+#   DB_NAME, MEDIA_PATH, MEDIA_SIGNING_SECRET_FILE, EXTENSIONS_PATH, REDIS_URL
+#   (see Env section below for defaults).
 #
 # Exit codes: 0 success / 1 operator error / 2 precondition / 3 tool failure.
 # Output: line-oriented KEY=value to stdout; final line is BACKUP=ok or
@@ -55,6 +57,8 @@ DB_USER="${DB_USER:-}"
 DB_PASSWORD="${DB_PASSWORD:-}"
 DB_NAME="${DB_NAME:-chronicle}"
 MEDIA_PATH="${MEDIA_PATH:-/app/data/media}"
+SECRET_FILE="${MEDIA_SIGNING_SECRET_FILE:-$(dirname "$MEDIA_PATH")/.signing-secret}"
+EXTENSIONS_PATH="${EXTENSIONS_PATH:-/app/data/extensions}"
 REDIS_URL="${REDIS_URL:-redis://localhost:6379}"
 
 # Split DB_HOST into host + port (default 3306).
@@ -120,6 +124,9 @@ DB_OUT="$BACKUP_DIR/chronicle_db_${TS}.sql.gz"
 DB_TMP="$DB_OUT.partial"
 MEDIA_OUT="$BACKUP_DIR/chronicle_media_${TS}.tar.gz"
 MEDIA_TMP="$MEDIA_OUT.partial"
+EXTRAS_OUT="$BACKUP_DIR/chronicle_extras_${TS}.tar.gz"
+EXTRAS_TMP="$EXTRAS_OUT.partial"
+EXTRAS_STAGE="$BACKUP_DIR/.chronicle_extras_${TS}"
 REDIS_OUT="$BACKUP_DIR/chronicle_redis_${TS}.rdb"
 REDIS_TMP="$REDIS_OUT.partial"
 MANIFEST="$BACKUP_DIR/chronicle_manifest_${TS}.txt"
@@ -127,7 +134,8 @@ MIGRATION_VER=""
 ARTIFACTS=""
 
 cleanup_partials() {
-    rm -f "$DB_TMP" "$MEDIA_TMP" "$REDIS_TMP" "$MANIFEST.partial" 2>/dev/null || true
+    rm -f "$DB_TMP" "$MEDIA_TMP" "$EXTRAS_TMP" "$REDIS_TMP" "$MANIFEST.partial" 2>/dev/null || true
+    rm -rf "$EXTRAS_STAGE" 2>/dev/null || true
 }
 trap cleanup_partials EXIT
 
@@ -190,6 +198,36 @@ else
         "$([ "$SKIP_MEDIA" = "1" ] && echo flag || echo no_media_dir)"
 fi
 
+# 2b) Signing secret and installed extensions. Without the secret every module
+# link and media address handed out stops working after a restore. Fixed names
+# inside the archive, so restore.sh works when the paths differ.
+EXTRAS_SHA=""
+EXTRAS_SIZE=""
+mkdir -p "$EXTRAS_STAGE"
+if [ -s "$SECRET_FILE" ]; then
+    cp "$SECRET_FILE" "$EXTRAS_STAGE/signing-secret" || \
+        fail_tool extras_failed "could not read $SECRET_FILE (see stderr above)"
+fi
+if [ -d "$EXTENSIONS_PATH" ] && [ -n "$(ls -A "$EXTENSIONS_PATH")" ]; then
+    mkdir "$EXTRAS_STAGE/extensions"
+    cp -R "$EXTENSIONS_PATH/." "$EXTRAS_STAGE/extensions/" || \
+        fail_tool extras_failed "could not copy $EXTENSIONS_PATH (see stderr above)"
+fi
+if [ -n "$(ls -A "$EXTRAS_STAGE")" ]; then
+    if ! tar -czf "$EXTRAS_TMP" -C "$EXTRAS_STAGE" .; then
+        fail_tool tar_failed "tar of the signing secret and extensions exited non-zero (see stderr above)"
+    fi
+    mv "$EXTRAS_TMP" "$EXTRAS_OUT"
+    EXTRAS_SHA="$(sha256sum "$EXTRAS_OUT" | awk '{print $1}')"
+    EXTRAS_SIZE="$(wc -c < "$EXTRAS_OUT")"
+    ARTIFACTS="$ARTIFACTS extras=$EXTRAS_OUT"
+    printf 'artifact=extras file=%s size=%s sha256=%s\n' \
+        "$EXTRAS_OUT" "$EXTRAS_SIZE" "$EXTRAS_SHA"
+else
+    printf 'artifact=extras skipped reason=no_secret_or_extensions\n'
+fi
+rm -rf "$EXTRAS_STAGE"
+
 # 3) Redis dump (optional, best-effort).
 REDIS_SHA=""
 REDIS_SIZE=""
@@ -222,6 +260,10 @@ fi
         printf 'media_file=%s sha256=%s size=%s\n' \
             "$(basename "$MEDIA_OUT")" "$MEDIA_SHA" "$MEDIA_SIZE"
     fi
+    if [ -n "$EXTRAS_SHA" ]; then
+        printf 'extras_file=%s sha256=%s size=%s\n' \
+            "$(basename "$EXTRAS_OUT")" "$EXTRAS_SHA" "$EXTRAS_SIZE"
+    fi
     if [ -n "$REDIS_SHA" ]; then
         printf 'redis_file=%s sha256=%s size=%s\n' \
             "$(basename "$REDIS_OUT")" "$REDIS_SHA" "$REDIS_SIZE"
@@ -231,7 +273,7 @@ mv "$MANIFEST.partial" "$MANIFEST"
 printf 'artifact=manifest file=%s\n' "$MANIFEST"
 
 # 5) Retention sweep: parse the timestamp out of the filename and compare
-# against the cutoff. Glob across all four operator-script artifact
+# against the cutoff. Glob across every operator-script artifact
 # families; never touches chronicle_pre_migrate_* (managed by the Go
 # in-process rotator).
 # The cutoff is worked out in epoch seconds because the image's BusyBox date
@@ -250,6 +292,7 @@ if [ -n "$CUTOFF" ]; then
     REMOVED=0
     for f in "$BACKUP_DIR"/chronicle_db_*.sql.gz \
              "$BACKUP_DIR"/chronicle_media_*.tar.gz \
+             "$BACKUP_DIR"/chronicle_extras_*.tar.gz \
              "$BACKUP_DIR"/chronicle_redis_*.rdb \
              "$BACKUP_DIR"/chronicle_manifest_*.txt; do
         [ -e "$f" ] || continue
