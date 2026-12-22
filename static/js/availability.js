@@ -1058,7 +1058,7 @@
     tray.appendChild(chips);
 
     var row = el('div', 'flex flex-wrap items-center gap-2');
-    var title = el('input'); title.type = 'text'; title.placeholder = 'Proposal title (e.g. Next session)';
+    var title = el('input'); title.type = 'text'; title.placeholder = 'Proposal title (e.g. Next game night)';
     title.className = 'text-sm border border-edge rounded-md px-2 py-1 bg-surface flex-1'; title.setAttribute('data-ov-proptitle', '');
     var create = el('button', 'btn-primary text-sm'); create.type = 'button'; create.innerHTML = '<i class="fa-solid fa-paper-plane word-ic mr-1"></i> Send proposal';
     create.disabled = this.selectedSlots.length < 1;

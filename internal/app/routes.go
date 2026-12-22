@@ -2550,13 +2550,13 @@ func registerPageTextBlocks(blockRegistry *entities.BlockRegistry) {
 	for _, b := range []entities.BlockMeta{
 		{
 			Type: pageblocks.KindReadAloud, Label: "Read-aloud", Icon: "fa-bullhorn", Picture: entities.PictureQuote,
-			Description: "Boxed text the DM reads to the table",
+			Description: "Boxed text to read aloud to the table",
 			Contexts:    []string{"template"},
 			TileSizes:   []string{"2x1", "2x2", "4x1", "4x2"},
 		},
 		{
 			Type: pageblocks.KindTable, Label: "Table", Icon: "fa-table", Picture: entities.PictureTable,
-			Description: "Rows and columns typed in place, with columns only the DM sees",
+			Description: "Rows and columns typed in place, with columns you can hide from players",
 			Contexts:    []string{"template"},
 			TileSizes:   []string{"2x2", "4x2"},
 		},
@@ -5985,7 +5985,7 @@ func (a *App) RegisterRoutes() {
 	// data, so these only emit the mount point.
 	blockRegistry.Register(entities.BlockMeta{
 		Type: "quest_board", Label: "Quest board", Icon: "fa-scroll", Picture: entities.PictureCard,
-		Description: "Cork board with the quest's notice, a map scrap and a reward tag, plus a DM-only ledger",
+		Description: "Cork board with the quest's notice, a map scrap and a reward tag, plus a ledger players never see",
 		Contexts:    []string{"template"}, Singleton: true,
 	}, func(rc entities.BlockRenderContext) templ.Component {
 		if rc.CC == nil || rc.Entity == nil {
@@ -6672,6 +6672,9 @@ func (a *App) RegisterRoutes() {
 		}
 		return nil
 	})
+	campaigns.GMTermFor = func(ctx context.Context, campaignID string) string {
+		return manifestFor(ctx, campaignID).GMTerm()
+	}
 	// Pick lists (Ancestry, Kit, Race, Class…) for the character attributes
 	// editor, narrowed for each player by the Directors' hero-choice rules.
 	// Built ahead of the entries service, which tells the rules when an entry
@@ -6760,12 +6763,7 @@ func (a *App) RegisterRoutes() {
 			}
 			return c.ParseSettings().EffectLooks, nil
 		},
-		gmTerm: func(ctx context.Context, campaignID string) string {
-			if m := manifestFor(ctx, campaignID); m != nil {
-				return m.GMTerm()
-			}
-			return ""
-		}})
+		gmTerm: campaigns.GMTermFor})
 
 	// Admin-only deployment-health diagnostic: read-only fingerprints of the
 	// version + files each system loader is ACTUALLY serving, to catch the

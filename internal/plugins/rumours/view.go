@@ -119,13 +119,13 @@ func pairText(truth *string, belief string) string {
 }
 
 // pairTip is the hover line of the joined mark, for the Director.
-func pairTip(r RumourView) string {
+func pairTip(r RumourView, gm string) string {
 	t := truthValue(r.Truth)
 	s := "You: " + t + ". "
 	if r.Belief == BeliefNone {
 		return s + "Party: not marked yet."
 	}
-	return s + "Party (marked by " + r.BeliefBy + "): " + r.Belief + "."
+	return s + "Party (marked by " + beliefBy(r, gm) + "): " + r.Belief + "."
 }
 
 // call is one of the block's handlers in static/js/rumours.js, as an inline
@@ -171,11 +171,11 @@ func dotClass(i, sure int) string {
 
 // addNote is the plain line at the top of the Add form: whose name the rumour
 // is written under and what stays the Director's.
-func addNote(v *View) string {
+func addNote(v *View, gm string) string {
 	if v.IsDM {
 		return "You are the author. Only you see which rumours are true."
 	}
-	return "Written under your name. The DM keeps what is true; you can mark what the party thinks."
+	return "Written under your name. The " + gm + " keeps what is true; you can mark what the party thinks."
 }
 
 // marksHidden is true for a viewer who can neither mark nor see a mark: a
@@ -183,20 +183,29 @@ func addNote(v *View) string {
 // no blank gap stands where the Director's truth would be.
 func marksHidden(v *View, r RumourView) bool { return !v.CanMark && r.Belief == BeliefNone }
 
-func beliefTitle(r RumourView) string {
+// beliefBy names who marked the rumour for the party, with the campaign's word
+// for its game master.
+func beliefBy(r RumourView, gm string) string {
+	if r.BeliefBy == beliefByDM {
+		return "the " + gm
+	}
+	return r.BeliefBy
+}
+
+func beliefTitle(r RumourView, gm string) string {
 	if r.Belief == BeliefNone {
 		return ""
 	}
-	return "Marked by " + r.BeliefBy
+	return "Marked by " + beliefBy(r, gm)
 }
 
 func truthLabel(truth *string) string {
 	return "What is true: " + truthValue(truth) + ". Press to change. Only you see this."
 }
 
-func partyLabel(r RumourView) string {
+func partyLabel(r RumourView, gm string) string {
 	if r.Belief == BeliefNone {
 		return "Party has not marked this. Press to set for the party."
 	}
-	return "Party thinks " + r.Belief + ", marked by " + r.BeliefBy + ". Press to set for the party."
+	return "Party thinks " + r.Belief + ", marked by " + beliefBy(r, gm) + ". Press to set for the party."
 }

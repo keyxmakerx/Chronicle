@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // thingText names what moved: "2 × Healing Potion" or "12 money".
@@ -52,6 +55,26 @@ func MoveSummary(l MoveLine) string {
 		}
 		return fmt.Sprintf("%s moved %s.", l.RequesterName, route)
 	}
+}
+
+// inGMTerm puts the campaign's own word for its game master into a history
+// line. The lines are built, and some are stored, with "GM"; only the places
+// those sentences name the role are touched, so an item called "GM" keeps its
+// name.
+func inGMTerm(line, gm string) string {
+	if gm == layouts.DefaultGMTerm {
+		return line
+	}
+	for _, lead := range []string{"The ", "Your ", "A "} {
+		if rest, ok := strings.CutPrefix(line, lead+layouts.DefaultGMTerm+" "); ok {
+			return lead + gm + " " + rest
+		}
+	}
+	const wait = "Waiting for the "
+	if rest, ok := strings.CutSuffix(line, wait+layouts.DefaultGMTerm+"."); ok {
+		return rest + wait + gm + "."
+	}
+	return line
 }
 
 // agoText renders a past time as "5 minutes ago". now is a parameter so the
@@ -196,11 +219,11 @@ func moveEnter() templ.ComponentScript {
 
 // moveGoLabel is the Move box's main button: a player outside downtime asks
 // the GM instead of moving.
-func moveGoLabel(immediate bool) string {
+func moveGoLabel(immediate bool, gm string) string {
 	if immediate {
 		return "Move"
 	}
-	return "Ask the GM"
+	return "Ask the " + gm
 }
 
 // moveBusyLabel is what that button says while the answer is awaited.

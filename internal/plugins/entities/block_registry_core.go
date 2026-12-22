@@ -121,7 +121,7 @@ func RegisterCoreBlocks(r *BlockRegistry) {
 	// this block is just the mount point. Gated by the "player-notes" addon.
 	r.Register(BlockMeta{
 		Type: "entity_notes", Label: "Player notes", Icon: "fa-sticky-note", Picture: PictureFeed,
-		Description: "Per-user notes with private / DM-only / shared / custom audiences",
+		Description: "Notes each person keeps, private or shared with the people they choose",
 		Addon:       "player-notes",
 		Contexts:    []string{"template"},
 	}, func(ctx BlockRenderContext) templ.Component {

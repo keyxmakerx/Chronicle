@@ -45,7 +45,7 @@ func TestCampaignListMenus(t *testing.T) {
 
 	for _, want := range []string{
 		"Leave Therin?",
-		"Brannoc stays with the campaign. The DM can give them to someone else.",
+		"Brannoc stays with the campaign. The GM can give them to someone else.",
 		"Your posts and shared notes stay, with your name on them.",
 		"Your private notes and journal are put away. They come back if you rejoin.",
 		"You can come back with an invite or the campaign&#39;s join link.",

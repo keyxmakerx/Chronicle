@@ -122,11 +122,11 @@ templ MoveDialog(v *MoveDialogView, csrfToken string) {
 						type="button"
 						class="btn-primary btn-sm"
 						data-move-go
-						data-label={ moveGoLabel(v.Immediate) }
+						data-label={ moveGoLabel(v.Immediate, layouts.GMTerm(ctx)) }
 						data-busy-label={ moveBusyLabel(v.Immediate) }
 						disabled
 						onclick={ giveBoxCall("move") }
-					>{ moveGoLabel(v.Immediate) }</button>
+					>{ moveGoLabel(v.Immediate, layouts.GMTerm(ctx)) }</button>
 				</div>
 			}
 		</div>

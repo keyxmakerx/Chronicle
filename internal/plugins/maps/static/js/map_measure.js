@@ -28,6 +28,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   // The units a scale can be given in: the stored value, its long name and
   // its short form for the chips. The server allows exactly these
   // (MeasureUnits in display_settings.go).
@@ -442,7 +445,7 @@
         } else {
           kids.push(el('div', 'mp-ms-scalebox', [
             el('b', '', ['This map has no scale yet']),
-            el('p', '', ['So distances can’t be shown. The owner or a member with DM access can set one; then measuring works here for everyone.'])
+            el('p', '', ['So distances can’t be shown. The owner or a member with ' + gm() + ' access can set one; then measuring works here for everyone.'])
           ]));
         }
         if (pts.length > 1) {

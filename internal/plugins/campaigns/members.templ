@@ -219,10 +219,10 @@ templ MemberRow(cc *CampaignContext, member *CampaignMember, csrfToken string) {
 					templ.KV("bg-surface-alt text-fg-body", member.Role == RolePlayer),
 				}
 			>
-				{ MemberAccessLabel(cc.Campaign, *member) }
+				{ MemberAccessLabel(cc.Campaign, *member, layouts.GMTerm(ctx)) }
 			</span>
 			if cc.MemberRole >= RoleOwner {
-				if note := MemberAccessNote(cc.Campaign, *member); note != "" {
+				if note := MemberAccessNote(cc.Campaign, *member, layouts.GMTerm(ctx)); note != "" {
 					<p class="text-[11px] text-fg-muted mt-1 max-w-[16rem]">{ note }</p>
 				}
 			}
