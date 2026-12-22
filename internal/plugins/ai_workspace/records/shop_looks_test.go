@@ -252,6 +252,14 @@ func TestStorefrontPaintedBuilding(t *testing.T) {
 		{"a dealer beside no shop", "Ember Forge", map[string]any{"dealer": map[string]any{"by": "The Inn"}}, "", "no shop called"},
 		{"a dealer beside themselves", "Ember Forge", map[string]any{"dealer": map[string]any{"by": "Ember Forge"}}, "", "beside themselves"},
 	}
+	// A look sent back beside the building changes nothing anyone sees.
+	_, k, f := shopKinds()
+	f.fronts["forge"] = json.RawMessage(paintedFront)
+	p := k.Plan(ctx, camp, owner, craftRec("storefront", ActionUpdate, "", map[string]any{"shop": "Ember Forge", "style": "timber",
+		"building": map[string]any{"street": []any{"bread-window", "plank-door"}}}))
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "`building: none`") {
+		t.Errorf("a style behind the building: %+v", p)
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, k, f := shopKinds()
@@ -301,6 +309,14 @@ func TestShopRoomBaysAndRolls(t *testing.T) {
 			"Ember Forge's room: the long room: follow the calendar true", "", ""},
 		{"a bay dressed anew", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{bay("door", 1), bay("keeper", 2, "things", []any{"herb", "ladder"}), bay("window", 5, "life", []any{"moths"}, "view", "sea", "wood", "#112233", "light", "candles")}}},
 			"Ember Forge's room: the long room: 1 bay dressed anew", "", ""},
+		{"the wall as plain words keeps each bay", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{"door", "keeper", "window"}}},
+			"changes nothing in Ember Forge's room", "", ""},
+		{"a new order", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{bay("window", 5), "door", "keeper"}}},
+			"Ember Forge's room: the long room: the wall is now window, door and keeper", "", ""},
+		{"a bay back to the room's look", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{"door", "keeper", bay("window", 5, "life", "none", "view", "none", "wood", "room", "light", "room")}}},
+			"Ember Forge's room: the long room: 1 bay dressed anew", "", ""},
+		{"an arranged bay taken down", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{"door", "shelves"}}},
+			"Ember Forge's room: the long room: the wall is now door and shelves, 1 bay the owner arranged by hand taken down", "", ""},
 		{"rolls", "Ember Forge", map[string]any{"rolls": map[string]any{"haggle": false, "look": true, "stubborn": "easy", "haggle_stat": "none", "great": 25}},
 			"Ember Forge's room: rolls at the counter: players may not haggle, players may look, the keeper is easy to move, haggle stat the game system's own, great haggle 25%", "", ""},
 		{"counter props are not drawn any more", "Ember Forge", map[string]any{"counter": map[string]any{"add": []any{"sparks"}}},
@@ -329,12 +345,12 @@ func TestShopRoomBaysAndRolls(t *testing.T) {
 		})
 	}
 
-	// A bay sent back by id keeps its goods and the moves of the things still
-	// in it; a new bay gets an id no bay had.
+	// A bay that stands keeps its goods, the moves of the things still in it
+	// and what the block leaves out; a new bay gets an id no bay had.
 	k, _, f := shopKinds()
 	f.rooms["forge"] = json.RawMessage(longRoom)
 	if err := k.Apply(ctx, camp, owner, craftRec("shop-room", ActionUpdate, "", map[string]any{"shop": "Ember Forge",
-		"bays": map[string]any{"list": []any{bay("door", 1), "stove", bay("keeper", 2, "things", []any{"herbs"})}}})); err != nil {
+		"bays": map[string]any{"list": []any{bay("door", 1), "stove", bay("keeper", 2, "things", []any{"herbs", "ladder"}), "window"}}})); err != nil {
 		t.Fatal(err)
 	}
 	var got struct{ Bays roomBays }
@@ -342,7 +358,8 @@ func TestShopRoomBaysAndRolls(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := got.Bays.List
-	if len(l) != 3 || l[1].ID != 6 || l[2].Goods[0] != "41" || l[2].Moves["herbs"][0] != 4 || got.Bays.Floor != "flagstones" {
+	if len(l) != 4 || l[1].ID != 6 || l[2].Goods[0] != "41" || l[2].Moves["herbs"][0] != 4 || got.Bays.Floor != "flagstones" ||
+		l[3].ID != 5 || l[3].View != "sea" || l[3].Own["wood"] != "#112233" {
 		t.Fatalf("saved bays %+v", got.Bays)
 	}
 }
@@ -372,6 +389,20 @@ func TestStockLookupShowsTheShopsLooks(t *testing.T) {
 			t.Errorf("a painted shop's looks lack %q:\n%s", want, painted.Text)
 		}
 	}
+	// A neighbour whose name leads to another page is left for the owner to
+	// name, so the block can't move the dealer.
+	twin := append([]entities.Entity{}, pages...)
+	for i := range twin {
+		if twin[i].ID == "forge" {
+			twin[i].Slug = "ember-forge-2"
+		}
+	}
+	lt := &Lookups{Pages: &fakePages{all: twin}, Rels: &fakeRels{}, Shops: f}
+	unnamed := lt.Answer(context.Background(), camp, owner, []Record{lookup("stock", map[string]any{"shop": "The Rusty Anchor"})})[0]
+	if !strings.Contains(unnamed.Text, "figure: coat\n  # by: ") {
+		t.Errorf("a neighbour no name leads to:\n%s", unnamed.Text)
+	}
+	painted.Text += unnamed.Text
 	// A player's street leaves out a dealer who is away, so the lookup doesn't tell either.
 	if ans := l.Answer(context.Background(), camp, player, []Record{lookup("stock", map[string]any{"shop": "The Rusty Anchor"})})[0]; !strings.Contains(ans.Text, "building:") || strings.Contains(ans.Text, "dealer:") {
 		t.Errorf("a player's answer:\n%s", ans.Text)

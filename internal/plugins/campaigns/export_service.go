@@ -625,13 +625,6 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 
 	normalizeImportIcons(data, report)
 
-	if len(data.Campaign.DashboardLayout) > 0 {
-		if err := s.importDashboardLayout(ctx, campaignID, data.Campaign.DashboardLayout); err != nil {
-			slog.Warn("import dashboard layout failed", slog.Any("error", err))
-			report.Fail("campaign", "dashboard layout", data.Campaign.Name, apperror.SafeMessage(err))
-		}
-	}
-
 	// Import addons before anything they gate.
 	if s.addonImp != nil && len(data.Addons) > 0 {
 		if err := s.addonImp.ImportAddons(ctx, campaignID, userID, data.Addons, report); err != nil {
@@ -677,8 +670,14 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 		report.Fail("entities", "links to pages", "", "calendars, game nights, notes and maps still link to the old campaign's pages")
 	}
 
-	// The sidebar names categories and pages by id, so it is written once
-	// the import has given them their new ids.
+	// The home and the sidebar name categories and pages by id, so they are
+	// written once the import has given those their new ids.
+	if len(data.Campaign.DashboardLayout) > 0 {
+		if err := s.importDashboardLayout(ctx, idMap, data.Campaign.DashboardLayout); err != nil {
+			slog.Warn("import dashboard layout failed", slog.Any("error", err))
+			report.Fail("campaign", "dashboard layout", data.Campaign.Name, apperror.SafeMessage(err))
+		}
+	}
 	if len(data.Campaign.SidebarConfig) > 0 {
 		// A legacy export carries the old sidebar fields; convert it to the
 		// unified items model on the way in. A modern export is already on
@@ -932,10 +931,12 @@ var campaignLinkRe = regexp.MustCompile(`(/campaigns/)[0-9a-fA-F]{8}-[0-9a-fA-F]
 // either one layout or the role-keyed shape; reading the second as the first
 // succeeds with no rows and would blank every home, so the keyed shape is
 // tried first and each role's layout is validated like a Customizer save.
-func (s *ExportImportService) importDashboardLayout(ctx context.Context, campaignID string, raw json.RawMessage) error {
+func (s *ExportImportService) importDashboardLayout(ctx context.Context, idMap *IDMap, raw json.RawMessage) error {
+	campaignID := idMap.CampaignID
 	// The default home links into its own campaign; a copy must link to
 	// itself, not to the campaign it was exported from.
 	raw = campaignLinkRe.ReplaceAll(raw, []byte("${1}"+campaignID))
+	raw = idMap.remapBlockCategories(raw)
 	var roles RoleDashboardLayouts
 	if err := json.Unmarshal(raw, &roles); err == nil && !roles.isEmpty() {
 		for _, l := range []*DashboardLayout{roles.Default, roles.Player, roles.Scribe, roles.Director, roles.Guest} {

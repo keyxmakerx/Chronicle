@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
+	"strconv"
 )
 
 const uuidShape = `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`
@@ -13,7 +15,23 @@ const uuidShape = `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 var (
 	pageAddressRe = regexp.MustCompile(`/campaigns/` + uuidShape + `/entities/(` + uuidShape + `)`)
 	anyUUIDRe     = regexp.MustCompile(uuidShape)
+	// blockCategoryRe is a home block's category, a number or the same in quotes.
+	blockCategoryRe = regexp.MustCompile(`("entity_type_id"\s*:\s*"?)(\d+)`)
 )
+
+// remapBlockCategories points a home layout's category blocks at the restored
+// categories. One that did not come back is left as it is, and its block shows
+// the owner nothing found.
+func (m *IDMap) remapBlockCategories(raw json.RawMessage) json.RawMessage {
+	return blockCategoryRe.ReplaceAllFunc(raw, func(match []byte) []byte {
+		p := blockCategoryRe.FindSubmatch(match)
+		old, err := strconv.Atoi(string(p[2]))
+		if err != nil || m.EntityTypeIDs[old] == 0 {
+			return match
+		}
+		return strconv.AppendInt(slices.Clone(p[1]), int64(m.EntityTypeIDs[old]), 10)
+	})
+}
 
 // RemapPageIDs rewrites every page id in text that this import gave a new one,
 // in links, link addresses and stored data alike. A page's address also gets

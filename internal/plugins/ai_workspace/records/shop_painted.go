@@ -397,14 +397,18 @@ func (s shopLook) planDealer(ctx context.Context, campaignID, self string, front
 
 var dealerWhenWords = map[string]string{"always": "always", "night": "at night", "some": "one day in three", "away": "not for now"}
 
-// dealerBlock writes a dealer as the map `dealer` reads; nameOf gives the page
-// name of the shop they stand beside, "" when it is gone.
+// dealerBlock writes a dealer as the map `dealer` reads. nameOf gives the page
+// name of the shop they stand beside, "" when no name leads back to it; the
+// block then leaves `by` out, so sending it back moves nobody.
 func dealerBlock(d frontDealer, nameOf func(id string) string) string {
-	by := "none"
-	if n := nameOf(d.By); d.By != "" && n != "" {
-		by = quote(n)
+	by := "  by: none\n"
+	if d.By != "" {
+		by = "  # by: a shop this block can't name; leave `by` out to keep it\n"
+		if n := nameOf(d.By); n != "" {
+			by = "  by: " + quote(n) + "\n"
+		}
 	}
-	return "dealer:\n  figure: " + d.Figure + "\n  by: " + by + "\n  when: " + d.When + "\n"
+	return "dealer:\n  figure: " + d.Figure + "\n" + by + "  when: " + d.When + "\n"
 }
 
 // decodeInto reads v through JSON, nil when there is none or it does not fit.

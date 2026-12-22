@@ -3,6 +3,7 @@ package records
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strconv"
@@ -15,9 +16,9 @@ const (
 	baysDoc = "The room is one long wall of bays that people walk along, each dressed from `counter` unless it says otherwise. Until `bays` is saved, the usual bays for the shop's type are laid out, with enough shelves for its goods. " +
 		"`bays` is a map with these optional keys: `list` (the bays from left to right, at most 40, with exactly one keeper and at least one door), `floor` (boards, flagstones, earth), `air` (what drifts through: none, dust, embers, flies, magic, bubbles, spores), " +
 		"`place` (what lies outside the windows: city, market, coast, desert, forest, mountains, swamp, far, sea, fey, clock, astral, burning, shadow, or drawn for the counter's own scene), `weather` (clear, cloudy, rain, storm, snow, fog, aurora, dust, leaves, petals, ash, magic), `hour` (day, dusk, night) and `follow_calendar` (true takes the weather and hour from the campaign's calendar). " +
-		"A bay is a word (door, shelves, keeper, window, cabinet, barrels, table, rack, crates, books, plinth, bench, nook, stove, wall) or a map: `kind`, `id` (as the stock lookup prints it; it keeps the bay's goods and what the owner moved by hand, so send it back for a bay that stays), " +
+		"A bay is a word (door, shelves, keeper, window, cabinet, barrels, table, rack, crates, books, plinth, bench, nook, stove, wall) or a map: `kind`, `id` (as the stock lookup prints it), " +
 		"`things` (up to 8 of the counter's props, or barrel, sack, fern, stool, bucket, canes, trunks, carpet), `life` (tent, drake, mimic, eye, jelly, moths, ghost), `view` (a `place` of its own) and, to look unlike the rest of the room, any of the counter's `shape`, `opening`, `display`, `counter`, `wall`, `light`, `outside`, `scene`, `wood`, `cloth`, `accent` and `trim`. " +
-		"`list` replaces the whole wall. Once bays are saved, the counter's `props` are no longer drawn: put things in the bays."
+		"A bay that already stands is found by its `id`, or without one as the first of its kind, and keeps its goods, what the owner moved by hand and every key you leave out (`none` empties `things`, `life` or `view`; `room` gives any other key back to the room). A bay you leave out of `list` is taken down. Once bays are saved, the counter's `props` are no longer drawn: put things in the bays."
 	rollsDoc = "`rolls` is what players may roll at this shop's counter, a map: `haggle` and `look` (true or false; look tells a good's nature), `stubborn` (how hard the keeper is to move: easy, usual, hard), `haggle_stat` and `look_stat` (a sheet field's key, or none for the game system's own choice), " +
 		"and what a haggle does to the price in percent: `great` and `middling` (0 to 90 off) and `poor` (0 to 200 added)."
 )
@@ -153,58 +154,72 @@ func planBays(room map[string]any, v any) (string, error) {
 	return "the long room: " + strings.Join(said, ", "), nil
 }
 
-// readBays reads the wall. A bay with the id of one that stands there now
-// keeps its goods, and the moves of the things still in it.
+// readBays reads the wall. A bay that stands there now, named by its id or
+// else the first of its kind nobody named, keeps the owner's goods and moves
+// and every key the block leaves out: a wall written as plain words must not
+// strip what the owner arranged.
 func readBays(list []any, was []roomBay) ([]roomBay, error) {
-	old, last := map[int]roomBay{}, 0
+	free, last := map[int]roomBay{}, 0
 	for _, b := range was {
-		old[b.ID] = b
+		free[b.ID] = b
 		last = max(last, b.ID)
 	}
-	out, used := make([]roomBay, 0, len(list)), map[int]bool{}
+	out := make([]roomBay, len(list))
+	bays := make([]map[string]any, len(list))
+	place := func(i int) string { return fmt.Sprintf("bays.list, bay %d", i+1) }
 	for i, item := range list {
-		key := fmt.Sprintf("bays.list, bay %d", i+1)
 		m, ok := item.(map[string]any)
 		if !ok {
 			m = map[string]any{"kind": item}
 		}
-		if _, err := mapOf(key, m, bayKeys); err != nil {
+		if _, err := mapOf(place(i), m, bayKeys); err != nil {
 			return nil, err
 		}
-		b, err := readBay(key, m)
+		bays[i] = m
+		v, ok := m["id"]
+		if !ok {
+			continue
+		}
+		id, err := strconv.Atoi(fmt.Sprint(v))
+		b, stands := free[id]
+		if err != nil || !stands {
+			return nil, badRequestf("%s: id %v is not a bay of this room that is free to use; leave `id` out for a new bay", place(i), v)
+		}
+		out[i] = b
+		delete(free, id)
+	}
+	for i, m := range bays {
+		if _, named := m["id"]; !named {
+			for _, b := range was {
+				_, ok := free[b.ID]
+				if k, err := pickWord("", fmt.Sprint(m["kind"]), bayKinds); ok && err == nil && k == b.Kind {
+					out[i] = b
+					delete(free, b.ID)
+					break
+				}
+			}
+			if out[i].ID == 0 {
+				last++
+				out[i].ID = last
+			}
+		}
+		b, err := readBay(place(i), m, out[i])
 		if err != nil {
 			return nil, err
 		}
-		if v, ok := m["id"]; ok {
-			id, err := strconv.Atoi(fmt.Sprint(v))
-			prev, stands := old[id]
-			if err != nil || !stands || used[id] {
-				return nil, badRequestf("%s: id %v is not a bay of this room that is free to use; leave `id` out for a new bay", key, v)
-			}
-			b.ID, b.Goods = id, prev.Goods
-			for thing, mv := range prev.Moves {
-				if oneOf(b.Props, thing) {
-					if b.Moves == nil {
-						b.Moves = map[string][]float64{}
-					}
-					b.Moves[thing] = mv
-				}
-			}
-		} else {
-			last++
-			b.ID = last
-		}
-		used[b.ID] = true
-		out = append(out, b)
+		out[i] = b
 	}
 	return out, nil
 }
 
-func readBay(key string, m map[string]any) (roomBay, error) {
-	var b roomBay
+// readBay is b with the keys m writes changed.
+func readBay(key string, m map[string]any, b roomBay) (roomBay, error) {
 	var err error
-	if b.Kind, err = pickWord(key, fmt.Sprint(m["kind"]), bayKinds); err != nil {
-		return b, err
+	b.Own = maps.Clone(b.Own)
+	if v, ok := m["kind"]; ok || b.Kind == "" {
+		if b.Kind, err = pickWord(key, fmt.Sprint(v), bayKinds); err != nil {
+			return b, err
+		}
 	}
 	for _, f := range []struct {
 		key   string
@@ -218,6 +233,7 @@ func readBay(key string, m map[string]any) (roomBay, error) {
 		if err != nil {
 			return b, err
 		}
+		*f.field = nil
 		for _, w := range ws {
 			p, err := pieceWord(key+", "+f.key, w, f.words)
 			if err != nil {
@@ -227,8 +243,17 @@ func readBay(key string, m map[string]any) (roomBay, error) {
 		}
 		*f.field = dedupe(*f.field)
 	}
-	if v, ok := m["view"]; ok && !isNone(fmt.Sprint(v)) {
-		if b.View, err = pickWord(key+", view", fmt.Sprint(v), bayPlaces); err != nil {
+	if _, ok := m["things"]; ok {
+		b.Moves = maps.Clone(b.Moves)
+		maps.DeleteFunc(b.Moves, func(thing string, _ []float64) bool { return !oneOf(b.Props, thing) })
+		if len(b.Moves) == 0 {
+			b.Moves = nil
+		}
+	}
+	if v, ok := m["view"]; ok {
+		if v == nil || isNone(fmt.Sprint(v)) {
+			b.View = ""
+		} else if b.View, err = pickWord(key+", view", fmt.Sprint(v), bayPlaces); err != nil {
 			return b, err
 		}
 	}
@@ -238,7 +263,9 @@ func readBay(key string, m map[string]any) (roomBay, error) {
 			continue
 		}
 		var w string
-		if o.words == nil {
+		if strings.EqualFold(strings.TrimSpace(fmt.Sprint(v)), "room") {
+			w = "" // the opening's own "none" is a piece, so going back has its own word
+		} else if o.words == nil {
 			w, err = optionalColour(key+", "+o.key, v)
 		} else {
 			w, err = pieceWord(key+", "+o.key, v, o.words)
@@ -247,6 +274,7 @@ func readBay(key string, m map[string]any) (roomBay, error) {
 			return b, err
 		}
 		if w == "" {
+			delete(b.Own, o.key)
 			continue
 		}
 		if b.Own == nil {
@@ -254,11 +282,14 @@ func readBay(key string, m map[string]any) (roomBay, error) {
 		}
 		b.Own[o.key] = w
 	}
+	if len(b.Own) == 0 {
+		b.Own = nil
+	}
 	return b, nil
 }
 
-// bayChanges says how the wall differs, by its bays when they changed and
-// else by how many are dressed differently.
+// bayChanges says how the wall differs: its bays when they changed, how many
+// are dressed differently, and how many the owner arranged are taken down.
 func bayChanges(was, next []roomBay) string {
 	kinds := func(l []roomBay) []string {
 		out := make([]string, len(l))
@@ -288,6 +319,22 @@ func bayChanges(was, next []roomBay) string {
 	}
 	if dressed > 0 {
 		said = append(said, plural(dressed, "bay", "bays")+" dressed anew")
+	}
+	stays := map[int]bool{}
+	for _, b := range next {
+		stays[b.ID] = true
+	}
+	lost := 0
+	for _, b := range was {
+		if !stays[b.ID] && len(b.Goods)+len(b.Moves) > 0 {
+			lost++
+		}
+	}
+	if lost > 0 {
+		said = append(said, plural(lost, "bay", "bays")+" the owner arranged by hand taken down")
+	}
+	if len(said) == 0 && !reflect.DeepEqual(was, next) {
+		said = append(said, "the bays in a new order")
 	}
 	return strings.Join(said, ", ")
 }

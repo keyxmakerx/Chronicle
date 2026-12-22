@@ -8,6 +8,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"reflect"
 	"strings"
@@ -40,8 +42,8 @@ func newNightsHarness(t *testing.T) *nightsHarness {
 		slug string
 		fs   fs.FS
 	}{
-		{"calendar", calendar.MigrationsFS},
-		{"sessions", sessions.MigrationsFS},
+		{calendar.PluginSlug, calendar.MigrationsFS},
+		{sessions.PluginSlug, sessions.MigrationsFS},
 		{fieldrules.PluginSlug, fieldrules.MigrationsFS},
 	} {
 		sub, err := fs.Sub(p.fs, database.PluginMigrationsSubdir)
@@ -169,6 +171,13 @@ func TestCampaignCopy_LinksRulesAndNights(t *testing.T) {
 	must("write recap", h.nights.UpdateSessionRecap(ctx, night.ID, &doc, &html))
 	must("link page", h.nights.LinkEntity(ctx, night.ID, town.ID, "key", src.ID))
 
+	home := func(page string, category int) string {
+		return fmt.Sprintf(`{"director":{"rows":[{"id":"r1","columns":[{"id":"c1","width":12,"blocks":[`+
+			`{"id":"b1","type":"start_here","config":{"entity_id":"%s"}},{"id":"b2","type":"entity_list","config":{"entity_type_id":%d}}]}]}]}}`, page, category)
+	}
+	srcHome := home(town.ID, loc)
+	must("set home", h.campaigns.UpdateDashboardLayoutRaw(ctx, src.ID, &srcHome))
+
 	newOwner := h.newUser("importer")
 	newID, body := h.importBlob(newOwner, "campaign.json", h.export(src, owner, "", "application/json"))
 	if strings.Contains(body, "Imported with losses") {
@@ -184,6 +193,18 @@ func TestCampaignCopy_LinksRulesAndNights(t *testing.T) {
 		if strings.Contains(text, src.ID) || strings.Contains(text, town.ID) {
 			t.Errorf("%s still names the campaign it was copied from: %s", where, text)
 		}
+	}
+
+	copied, err := h.campaigns.GetByID(ctx, newID)
+	must("read imported campaign", err)
+	var gotHome, wantHome campaigns.RoleDashboardLayouts
+	must("decode wanted home", json.Unmarshal([]byte(home(newTown, h.typeID(newID, "location"))), &wantHome))
+	if copied.DashboardLayout == nil {
+		t.Fatal("the campaign home was lost")
+	}
+	must("decode home", json.Unmarshal([]byte(*copied.DashboardLayout), &gotHome))
+	if !reflect.DeepEqual(gotHome, wantHome) {
+		t.Errorf("home = %s, want the restored page and category", *copied.DashboardLayout)
 	}
 
 	got, err := h.entities.GetByID(ctx, newHero)
@@ -308,5 +329,32 @@ func TestCampaignCopy_LinkToMissingCategoryKeepsThePage(t *testing.T) {
 	}
 	if page.FieldsData["job"] != "Courier" {
 		t.Errorf("job = %v, want Courier", page.FieldsData["job"])
+	}
+}
+
+// A link the new campaign refuses, such as one to a page of another category
+// that the source kept from before its field changed, costs only itself.
+func TestCampaignCopy_ARefusedLinkKeepsTheOthers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test requires a database; skipped under -short")
+	}
+	h := newRoundTripHarness(t)
+	const sela, inn = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	file := []byte(`{"format":"chronicle-campaign-v1","version":1,"campaign":{"name":"Stale Link"},
+		"entity_types":[{"original_id":5,"slug":"envoy","name":"Envoy","name_plural":"Envoys",
+			"fields":[{"key":"boss","label":"Boss","type":"link","link_to":5},{"key":"home","label":"Home","type":"link","link_to":6}]},
+			{"original_id":6,"slug":"inn","name":"Inn","name_plural":"Inns"}],
+		"entities":[{"original_id":"` + sela + `","name":"Sela","slug":"sela","entity_type_slug":"envoy","fields_data":{"boss":"` + inn + `","home":"` + inn + `"}},
+			{"original_id":"` + inn + `","name":"The Inn","slug":"the-inn","entity_type_slug":"inn"}]}`)
+	newID, body := h.importBlob(h.newUser("importer"), "campaign.json", file)
+	if !strings.Contains(body, "boss: ") {
+		t.Errorf("the refused link was not named:\n%s", body)
+	}
+	page, err := h.entities.GetByID(context.Background(), h.pageID(newID, "Sela"))
+	if err != nil {
+		t.Fatalf("read page: %v", err)
+	}
+	if page.FieldsData["home"] != h.pageID(newID, "The Inn") || page.FieldsData["boss"] != nil {
+		t.Errorf("fields = %v, want only home linked", page.FieldsData)
 	}
 }

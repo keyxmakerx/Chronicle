@@ -565,6 +565,10 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 	if e := planParts(front, r, &said); e != "" {
 		return Plan{Error: e}, "", nil
 	}
+	hiddenByBuilding := slices.ContainsFunc(said, func(s string) bool {
+		return strings.HasPrefix(s, "facade ") || strings.HasPrefix(s, "shape ") || strings.HasPrefix(s, "style ")
+	})
+	var warnings []string
 	if r.Has("building") {
 		note, err := planBuilding(front, r.Fields["building"])
 		if err != nil {
@@ -573,9 +577,10 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 		if note != "" {
 			said = append(said, note)
 		}
-	} else if front["building"] != nil && slices.ContainsFunc(said, func(s string) bool {
-		return strings.HasPrefix(s, "facade ") || strings.HasPrefix(s, "shape ") || strings.HasPrefix(s, "style ")
-	}) {
+		if front["building"] != nil && hiddenByBuilding {
+			warnings = append(warnings, "The painted building is drawn over the front's `style`, `shape` and `facade`, so that change won't show while it stands. Give `building: none` to take it down.")
+		}
+	} else if front["building"] != nil && hiddenByBuilding {
 		// A painted building is drawn before any of these, so changing one of
 		// them takes it down or nothing would change on the street.
 		delete(front, "building")
@@ -656,13 +661,13 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 		return Plan{Error: lookError("the storefront", err)}, "", nil
 	}
 	if len(said) == 0 {
-		return Plan{Summary: "changes nothing on " + name + "'s storefront"}, id, out
+		return Plan{Summary: "changes nothing on " + name + "'s storefront", Warnings: warnings}, id, out
 	}
 	sum := name + "'s storefront: " + strings.Join(said, "; ")
 	if !saved {
 		sum = "dresses " + sum + " (the rest stays the street's default)"
 	}
-	return Plan{Summary: sum}, id, out
+	return Plan{Summary: sum, Warnings: warnings}, id, out
 }
 
 // planParts applies `shape` and the part keys to front, noting each change.

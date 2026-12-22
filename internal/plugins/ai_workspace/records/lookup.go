@@ -1327,9 +1327,15 @@ func (run *lookupRun) dealerPlace() func(id string) string {
 	return func(id string) string {
 		pages, _ := run.visiblePages()
 		for i := range pages {
-			if pages[i].ID == id {
-				return pages[i].Name
+			if pages[i].ID != id {
+				continue
 			}
+			// A block finds a shop by its name's slug, which a second shop
+			// of the name or a renamed one doesn't have.
+			if pages[i].Slug != entities.Slugify(pages[i].Name) {
+				return ""
+			}
+			return pages[i].Name
 		}
 		return ""
 	}

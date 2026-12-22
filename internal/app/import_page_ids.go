@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"maps"
+	"slices"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -126,11 +127,29 @@ func (a *entityImportAdapter) finishPage(ctx context.Context, p pageToFinish, id
 		report.Fail("entities", "link field", e.Name, apperror.SafeMessage(err))
 		return
 	}
-	fields, _ := remapFieldValues(page.FieldsData, idMap)
-	maps.Copy(fields, links)
-	if err := a.entitySvc.UpdateFields(ctx, p.id, fields); err != nil {
+	fields, changed := remapFieldValues(page.FieldsData, idMap)
+	all := maps.Clone(fields)
+	maps.Copy(all, links)
+	if a.entitySvc.UpdateFields(ctx, p.id, all) == nil {
+		return
+	}
+	// One link the new campaign refuses must not cost the page its others.
+	refused := func(what string, err error) {
 		slog.Warn("import: restore links between pages failed", slog.String("entity", e.Name), slog.Any("error", err))
-		report.Fail("entities", "link field", e.Name, apperror.SafeMessage(err))
+		report.Fail("entities", "link field", e.Name, what+apperror.SafeMessage(err))
+	}
+	if changed {
+		if err := a.entitySvc.UpdateFields(ctx, p.id, fields); err != nil {
+			refused("", err)
+			return
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(links)) {
+		fields[key] = links[key]
+		if err := a.entitySvc.UpdateFields(ctx, p.id, fields); err != nil {
+			delete(fields, key)
+			refused(key+": ", err)
+		}
 	}
 }
 
