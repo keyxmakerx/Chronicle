@@ -51,6 +51,9 @@ test('repeating events come up once, and the leap line shows only without leap y
     const block = who.page.locator('[data-block="coming-up"]');
     await block.waitFor();
     await picture(who.page, picName, { locator: block, about });
+    await who.page.setViewportSize({ width: 390, height: 844 });
+    await picture(who.page, picName + '-phone', { locator: block, about: about + ', on a phone' });
+    await who.page.setViewportSize({ width: 1280, height: 800 });
     return block.innerText();
   };
   const times = (text, name) => text.split(name).length - 1;
@@ -75,4 +78,7 @@ test('repeating events come up once, and the leap line shows only without leap y
   assert.equal(await line.count(), 1, 'the line is missing with leap years off');
   await line.scrollIntoViewIfNeeded();
   await picture(page, 'calendar-leap-line', { locator: page.locator('.calv5-bsec', { has: line }), about: 'Calendar editor: what turning leap years on does' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await line.scrollIntoViewIfNeeded();
+  await picture(page, 'calendar-leap-line-phone', { about: 'Calendar editor on a phone: the leap line' });
 });
