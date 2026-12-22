@@ -7326,7 +7326,17 @@ func (a *App) RegisterRoutes() {
 		// finished level-up; the hold keeps it in one window at a time, shared
 		// with the Foundry module.
 		dmSources.LevelUpSheet = levelUpSheetAdapter{entities: entityService}
-		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc}
+		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc, choices: characterChoiceSvc,
+			linked: func(ctx context.Context, campaignID, entityID string) bool {
+				m, err := syncMappingSvcEarly.GetMappingByChronicle(ctx, campaignID, "entity", entityID, "foundry")
+				if err != nil && apperror.SafeCode(err) != http.StatusNotFound {
+					// Not knowing is read as linked: numbers written over
+					// Foundry's own would count the level twice.
+					slog.Warn("hero's Foundry link unreadable", "campaign", campaignID, "hero", entityID, "error", err)
+					return true
+				}
+				return m != nil
+			}}
 		dmSources.SkillCatalog = levelUpSkills{sys: systemHandler}
 		dmSources.PerkCatalog = levelUpSkills{sys: systemHandler}
 		if levelUpHoldSvc != nil {

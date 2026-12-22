@@ -2,7 +2,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -79,6 +84,17 @@ type levelUpEntryFinder interface {
 type levelTableAdapter struct {
 	sys     levelUpSystems
 	entries levelUpEntryFinder
+	// choices reads the pick lists, which hold the package's printed entries
+	// as well as the campaign's own. Without it no numbers are added.
+	choices levelUpChoices
+	// linked says a hero is synced to a Foundry actor, whose own sheet works
+	// its numbers out, so a level-up here leaves them to it.
+	linked func(ctx context.Context, campaignID, entityID string) bool
+}
+
+// levelUpChoices reads a character field's pick list as the context's viewer.
+type levelUpChoices interface {
+	CharacterChoiceList(ctx context.Context, campaignID, fieldKey string) (*systems.ChoiceList, error)
 }
 
 var _ dmscreen.LevelTable = levelTableAdapter{}
@@ -92,10 +108,18 @@ func (a levelTableAdapter) classKey(ctx context.Context, campaignID string) stri
 	return (*systems.EntityPresetDef)(nil).HeroPickKeys()[0]
 }
 
-// Row is the class table's row plus the package's own class features for the
-// level. Both feed one list, so a name the table already gives is not given
-// twice.
+// Row is the class table's row plus the package's own class features and
+// numbers for the level. The features feed one list, so a name the table
+// already gives is not given twice.
 func (a levelTableAdapter) Row(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int) (*dmscreen.LevelRow, error) {
+	row, err := a.featureRow(ctx, campaignID, hero, userID, level)
+	if err != nil {
+		return nil, err
+	}
+	return a.addNumbers(ctx, campaignID, hero, userID, level, row), nil
+}
+
+func (a levelTableAdapter) featureRow(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int) (*dmscreen.LevelRow, error) {
 	row, err := a.tableRow(ctx, campaignID, hero, userID, level)
 	if err != nil {
 		return nil, err
@@ -138,20 +162,163 @@ func (a levelTableAdapter) packageFeatures(ctx context.Context, campaignID strin
 	if !decl.Valid() || s.Info().DirectorOnly(decl.Category()) {
 		return nil
 	}
-	classWords := sheetWords(hero.Fields[decl.ClassField])
-	if a.entries != nil {
-		for _, w := range classWords {
-			if e, err := a.entries.FindByName(ctx, campaignID, decl.ClassField, w, systems.EntryActor{UserID: userID}); err == nil && e != nil && e.Status == systems.EntryStatusAccepted {
-				classWords = append(classWords, e.Name, e.Slug)
-				break
-			}
-		}
-	}
+	classWords := a.classWords(ctx, campaignID, decl, hero, userID)
 	items, err := s.DataProvider().List(decl.Category())
 	if err != nil {
 		return nil
 	}
 	return systems.MatchCreatorFeatures(items, decl, classWords, pickWords(hero.Fields[decl.SubclassField]), level, true)
+}
+
+// classWords is every spelling the hero's class goes by.
+func (a levelTableAdapter) classWords(ctx context.Context, campaignID string, decl *systems.CreatorFeatures, hero dmscreen.LevelUpHero, userID string) []string {
+	words := sheetWords(hero.Fields[decl.ClassField])
+	if a.entries != nil {
+		for _, w := range words {
+			if e, err := a.entries.FindByName(ctx, campaignID, decl.ClassField, w, systems.EntryActor{UserID: userID}); err == nil && e != nil && e.Status == systems.EntryStatusAccepted {
+				return append(words, e.Name, e.Slug)
+			}
+		}
+	}
+	return words
+}
+
+// addNumbers puts what the level adds to the hero's numbers in front of the
+// row, and the scores the player may raise after its other choices.
+func (a levelTableAdapter) addNumbers(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int, row *dmscreen.LevelRow) *dmscreen.LevelRow {
+	if a.sys == nil || a.choices == nil {
+		return row
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil || s.Info() == nil {
+		return row
+	}
+	preset := s.Info().CharacterPreset()
+	if preset == nil || preset.CreatorNumbers == nil || preset.CreatorNumbers.Levels == nil {
+		return row
+	}
+	if hero.ID != "" && a.linked != nil && a.linked(ctx, campaignID, hero.ID) {
+		return row
+	}
+	h := systems.LevelHero{
+		Number: func(field string) (int, bool) { return sheetInt(hero.Fields[field]) },
+		Picks:  func(step string) []map[string]any { return a.picked(ctx, campaignID, hero, userID, step) },
+		Told:   map[string]bool{},
+	}
+	if row != nil {
+		for _, g := range row.Gives {
+			if g.Kind == "increase" {
+				h.Told[g.Stat] = true
+			}
+		}
+	}
+	held := map[string]bool{}
+	for _, t := range preset.CreatorNumbers.Levels.Traits {
+		addListNames(held, hero.Fields[t.Step+"_choices_json"])
+	}
+	decl := s.Info().CreatorFeatures
+	var features []systems.ReferenceItem
+	if decl.Valid() && !s.Info().DirectorOnly(decl.Category()) && s.DataProvider() != nil {
+		addListNames(held, hero.Fields[decl.Field])
+		h.Class = a.classWords(ctx, campaignID, decl, hero, userID)
+		h.Subclass = pickWords(hero.Fields[decl.SubclassField])
+		items, err := s.DataProvider().List(decl.Category())
+		if err != nil {
+			slog.Warn("class features unreadable for a level-up", "campaign", campaignID, "error", err)
+		}
+		features = items
+	}
+	h.Holds = func(name string) bool { return held[wordKey(name)] }
+
+	incs, asks := preset.LevelNumbers(level, h, decl, features, a.classKey(ctx, campaignID))
+	if len(incs)+len(asks) == 0 {
+		return row
+	}
+	if row == nil {
+		row = &dmscreen.LevelRow{Level: level}
+	}
+	gives := make([]dmscreen.LevelGive, 0, len(incs)+len(row.Gives))
+	for _, in := range incs {
+		gives = append(gives, dmscreen.LevelGive{Kind: "increase", Stat: in.Field, Amount: in.Amount, Quiet: in.Quiet})
+	}
+	row.Gives = append(gives, row.Gives...)
+	for i, ask := range asks {
+		la := dmscreen.LevelAsk{ID: fmt.Sprintf("raise-%d-%d", level, i+1), Kind: "raise", Count: ask.Count, Amount: ask.By}
+		for _, f := range ask.Fields {
+			la.From = append(la.From, f.Label)
+			la.Stats = append(la.Stats, f.Key)
+		}
+		row.Asks = append(row.Asks, la)
+	}
+	return row
+}
+
+// picked is the properties of the entries the hero holds at a step, read as
+// the player may read them. A campaign's own entry counts only once a
+// Director accepted it, because its numbers are written to the sheet.
+func (a levelTableAdapter) picked(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID, step string) []map[string]any {
+	names := pickWords(hero.Fields[step])
+	if len(names) == 0 {
+		return nil
+	}
+	vctx := systems.WithChoiceViewerUser(systems.WithChoiceViewer(ctx, false), userID)
+	list, err := a.choices.CharacterChoiceList(vctx, campaignID, step)
+	if err != nil || list == nil {
+		slog.Warn("pick list unreadable for a level-up", "campaign", campaignID, "field", step, "error", err)
+		return nil
+	}
+	var out []map[string]any
+	for _, name := range names {
+		for _, c := range slices.Concat(list.Choices, list.Excluded) {
+			if wordKey(c.Name) != wordKey(name) && wordKey(c.Slug) != wordKey(name) {
+				continue
+			}
+			if c.Source == systems.ChoiceSourceCampaign {
+				if a.entries == nil {
+					break
+				}
+				e, err := a.entries.FindByName(ctx, campaignID, step, c.Name, systems.EntryActor{UserID: userID})
+				if err != nil || e == nil || e.Status != systems.EntryStatusAccepted {
+					break
+				}
+			}
+			out = append(out, c.Properties)
+			break
+		}
+	}
+	return out
+}
+
+// addListNames collects the names in a sheet list, kept as JSON text of plain
+// names or of objects with one.
+func addListNames(into map[string]bool, v any) {
+	var list []any
+	switch t := v.(type) {
+	case []any:
+		list = t
+	case string:
+		if json.Unmarshal([]byte(t), &list) != nil {
+			return
+		}
+	}
+	for _, it := range list {
+		name, _ := it.(string)
+		if m, ok := it.(map[string]any); ok {
+			name = strOf(m, "name")
+		}
+		if k := wordKey(name); k != "" {
+			into[k] = true
+		}
+	}
+}
+
+// sheetInt reads a whole number a sheet holds, as a number or as text.
+func sheetInt(v any) (int, bool) {
+	if s, ok := v.(string); ok {
+		n, err := strconv.Atoi(strings.TrimSpace(s))
+		return n, err == nil
+	}
+	return wholeInt(v)
 }
 
 // pickWords is a sheet field's picks: a multi-pick field (a conduit's two

@@ -240,6 +240,25 @@ func TestRunRepositoryIntegration(t *testing.T) {
 	if _, ended, err := repo.EndRun(ctx, fx.campaign); err != nil || ended {
 		t.Fatalf("ending no fight: ended=%v err=%v", ended, err)
 	}
+
+	// What the heroes' pool stood at outlives the fight, one per campaign.
+	if _, found, err := repo.LastParty(ctx, fx.campaign); err != nil || found {
+		t.Fatalf("a pool before any was kept: found=%v err=%v", found, err)
+	}
+	at := time.Date(2026, 5, 1, 22, 30, 0, 250e6, time.UTC)
+	for i, n := range []int{4, 1} {
+		if err := repo.KeepParty(ctx, fx.campaign, PartyLeft{Label: "Hero tokens", Amount: n, PlayedAt: at.Add(time.Duration(i) * time.Hour)}); err != nil {
+			t.Fatalf("keep the pool: %v", err)
+		}
+	}
+	// A new repository stands in for a restarted app.
+	p, found, err := NewRunRepository(fx.db).LastParty(ctx, fx.campaign)
+	if err != nil || !found || p.Label != "Hero tokens" || p.Amount != 1 || !p.PlayedAt.Equal(at.Add(time.Hour)) {
+		t.Fatalf("the kept pool: %+v found=%v err=%v", p, found, err)
+	}
+	if _, found, _ := repo.LastParty(ctx, fx.other); found {
+		t.Fatal("another campaign must not read the pool")
+	}
 }
 
 func TestFightRecordRepositoryIntegration(t *testing.T) {

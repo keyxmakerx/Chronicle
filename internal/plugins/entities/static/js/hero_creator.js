@@ -1045,13 +1045,21 @@
       var vs = kits.map(function (k) { return num((k.properties || {})[prop]); }).filter(function (v) { return v != null; });
       return vs.length ? Math.max.apply(null, vs) : null;
     };
+    // A bought trait can raise a new hero's Stamina from level 1.
+    var bl = anc && buyList(ap), bought = bl ? this.mine(this.plan.steps[this.stepIndexOf(anc)].fieldKey, anc) : [];
+    var traits = bl ? bl.items.filter(function (it) { return bought.indexOf(it.name) >= 0; }) : [];
+    var raised = traits.reduce(function (n, it) {
+      return (Array.isArray(it.increases) ? it.increases : []).reduce(function (m, r) {
+        return r && (r.fields || []).indexOf('stamina_max') >= 0 && (r.at || []).indexOf(1) >= 0 ? m + (num(r.by) || 0) : m;
+      }, n);
+    }, 0);
     o.stamina = sumOf([num(cp.starting_stamina), kitBest('stamina_bonus')]);
+    if (o.stamina != null) o.stamina += raised;
     o.rec = num(cp.recoveries);
     var speed = num(ap.speed);
     if (speed != null && anc) {
-      var bl = buyList(ap), mine = this.mine(this.plan.steps[this.stepIndexOf(anc)].fieldKey, anc);
-      if (bl) bl.items.forEach(function (it) {
-        var m = mine.indexOf(it.name) >= 0 && /You have speed (\d+)/.exec(itemText(it));
+      traits.forEach(function (it) {
+        var m = /You have speed (\d+)/.exec(itemText(it));
         if (m) speed = Math.max(speed, +m[1]);
       });
     }

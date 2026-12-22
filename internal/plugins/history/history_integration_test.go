@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"os"
 	"testing"
 	"time"
 
@@ -123,6 +124,15 @@ func TestGoBack_Integration(t *testing.T) {
 		t.Errorf("save point summary = %+v", sp)
 	}
 
+	// The heroes' tokens were first kept after the save point. History is not
+	// tied to the encounters plugin, so its table comes from its migration.
+	ddl, err := os.ReadFile("../encounters/migrations/005_encounter_party_pools.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, db, string(ddl))
+	exec(t, db, `INSERT INTO encounter_party_pools (campaign_id, label, amount, played_at) VALUES (?, 'Hero tokens', 1, NOW())`, camp)
+
 	// Change things after the save point.
 	exec(t, db, `UPDATE campaigns SET name = 'Therin (ruined)' WHERE id = ?`, camp)
 	exec(t, db, `UPDATE entities SET name = 'Tyne the Fallen' WHERE id = ?`, tyne)
@@ -192,6 +202,9 @@ func TestGoBack_Integration(t *testing.T) {
 	}
 	if got := one(t, db, `SELECT JSON_SEARCH(review, 'one', ?) FROM campaign_rewinds WHERE campaign_id = ?`, secret, camp); got == "" {
 		t.Error("a row put back under the stricter audience should be listed for the Director")
+	}
+	if got := one(t, db, `SELECT amount FROM encounter_party_pools WHERE campaign_id = ?`, camp); got != "1" {
+		t.Errorf("tonight's hero tokens must stay as they are, got %q", got)
 	}
 	if got := one(t, db, `SELECT title FROM notes WHERE id = ?`, note); got != "mine" {
 		t.Error("notes must stay as they are")

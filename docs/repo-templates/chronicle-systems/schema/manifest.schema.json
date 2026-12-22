@@ -918,7 +918,8 @@
           "$ref": "#/$defs/FightPool"
         },
         "party_pool": {
-          "$ref": "#/$defs/FightPool"
+          "$ref": "#/$defs/FightPool",
+          "description": "The heroes' pool. With start \"heroes\" it lasts a session: a fight within 12 hours of the last one opens with what was left, a later one fills it."
         },
         "creature_stamina": {
           "type": "string",
@@ -928,7 +929,7 @@
         "organization": {
           "type": "string",
           "pattern": "^[a-z0-9_]+$",
-          "description": "The creature field squads and villains are read from."
+          "description": "The creature field squads, villains and two_turns are read from."
         },
         "squads": {
           "type": "array",
@@ -950,6 +951,14 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9
+        },
+        "two_turns": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string"
+          },
+          "description": "Organizations that take two turns a round, never one straight after the other."
         }
       },
       "additionalProperties": false

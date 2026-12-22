@@ -1,0 +1,191 @@
+package app
+
+import (
+	"context"
+	"reflect"
+	"testing"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
+	"github.com/keyxmakerx/chronicle/internal/systems"
+)
+
+type numberChoices struct {
+	lists    map[string][]systems.Choice
+	director bool
+	user     string
+}
+
+func (f *numberChoices) CharacterChoiceList(ctx context.Context, _, key string) (*systems.ChoiceList, error) {
+	f.director, f.user = systems.ChoiceViewerIsDirector(ctx), systems.ChoiceViewerUser(ctx)
+	return &systems.ChoiceList{FieldKey: key, Choices: f.lists[key]}, nil
+}
+
+type featureProvider struct {
+	systems.DataProvider
+	items []systems.ReferenceItem
+}
+
+func (p featureProvider) List(cat string) ([]systems.ReferenceItem, error) {
+	if cat != "features" {
+		return nil, nil
+	}
+	return p.items, nil
+}
+
+func raises(rs ...map[string]any) []any {
+	out := make([]any, len(rs))
+	for i, r := range rs {
+		out[i] = r
+	}
+	return out
+}
+
+func numbersTable(linked bool) (levelTableAdapter, *numberChoices) {
+	num := func(keys ...string) (out []systems.FieldDef) {
+		for _, k := range keys {
+			out = append(out, systems.FieldDef{Key: k, Label: "The " + k, Type: "number"})
+		}
+		return out
+	}
+	m := &systems.SystemManifest{ID: "s",
+		CreatorFeatures: &systems.CreatorFeatures{File: "features.json", Field: "features_json", ClassField: "class", SubclassField: "subclass", Kinds: []string{"feature"}},
+		EntityPresets: []systems.EntityPresetDef{{Slug: "s-character",
+			Fields: append([]systems.FieldDef{{Key: "class", Type: "string"}}, num("hp", "hp_now", "half", "brawn", "wits")...),
+			CreatorNumbers: &systems.CreatorNumbersDef{Levels: &systems.LevelNumbersDef{Max: 10,
+				Parts: []systems.LevelNumberPart{
+					{Field: "hp", Step: "class", Property: "hp_per_level", From: 2},
+					{Field: "hp", Step: "kit", Property: "hp_bonus", At: []int{4}},
+				},
+				FeatureKinds: []string{"feature", "score"},
+				Traits:       []systems.CreatorSumPart{{Step: "ancestry", Property: "traits"}},
+				Follow:       []systems.LevelFollow{{Field: "hp_now", Of: "hp"}, {Field: "half", Of: "hp", Half: true}},
+			}},
+		}}}
+	hp := []any{"hp"}
+	both := []any{"brawn", "wits"}
+	feature := func(name, class, sub, kind string, level int, inc []any) systems.ReferenceItem {
+		return systems.ReferenceItem{Name: name, Properties: map[string]any{"class": class, "subclass": sub, "kind": kind, "level": float64(level), "increases": inc}}
+	}
+	items := []systems.ReferenceItem{
+		feature("Scores", "brute", "", "score", 4, raises(
+			map[string]any{"fields": []any{"brawn"}, "to": 3},
+			map[string]any{"fields": both, "by": 1, "max": 3, "choose": 1})),
+		feature("Scores", "sage", "", "score", 4, raises(map[string]any{"fields": both, "to": 5})),
+		feature("Tough", "brute", "Stone", "feature", 2, raises(map[string]any{"fields": hp, "by": 6}, map[string]any{"fields": hp, "by": 3, "from": 3})),
+		feature("Tougher", "brute", "Air", "feature", 2, raises(map[string]any{"fields": hp, "by": 100, "from": 2})),
+		feature("Ward", "brute", "", "option", 1, raises(map[string]any{"fields": hp, "by": 1000, "at": []any{1, 4}})),
+	}
+	choices := &numberChoices{lists: map[string][]systems.Choice{
+		"class": {{Name: "Brute", Slug: "brute", Source: systems.ChoiceSourcePackage, Properties: map[string]any{"hp_per_level": float64(9)}}},
+		"kit": {
+			{Name: "Light Kit", Source: systems.ChoiceSourcePackage, Properties: map[string]any{"hp_bonus": float64(3)}},
+			{Name: "Heavy Kit", Source: systems.ChoiceSourcePackage, Properties: map[string]any{"hp_bonus": float64(12)}},
+			{Name: "Draft Kit", Source: systems.ChoiceSourceCampaign, Properties: map[string]any{"hp_bonus": float64(500)}},
+		},
+		"ancestry": {{Name: "Dweller", Source: systems.ChoiceSourcePackage, Properties: map[string]any{"traits": []any{
+			map[string]any{"name": "Stone Skin", "increases": raises(map[string]any{"fields": hp, "by": 6, "at": []any{1, 4}})},
+			map[string]any{"name": "Not Bought", "increases": raises(map[string]any{"fields": hp, "by": 700, "at": []any{1, 4}})},
+		}}}},
+	}}
+	return levelTableAdapter{
+		sys: fakeSkillSystem{sys: skillSystem{p: featureProvider{items: items}, m: m}}, choices: choices,
+		linked: func(_ context.Context, _, id string) bool { return linked && id == "h1" },
+	}, choices
+}
+
+func brute() dmscreen.LevelUpHero {
+	return dmscreen.LevelUpHero{ID: "h1", Fields: map[string]any{
+		"class": "Brute", "subclass": "Stone", "kit": "Light Kit, Heavy Kit, Draft Kit", "ancestry": "Dweller",
+		"ancestry_choices_json": `["Stone Skin"]`, "hp": float64(40), "hp_now": float64(31), "half": float64(20),
+		"brawn": float64(2), "wits": "1",
+	}}
+}
+
+func increasesOf(row *dmscreen.LevelRow) map[string]int {
+	out := map[string]int{}
+	if row != nil {
+		for _, g := range row.Gives {
+			if g.Kind == "increase" {
+				out[g.Stat] += g.Amount
+			}
+		}
+	}
+	return out
+}
+
+func TestLevelNumbers(t *testing.T) {
+	ctx := context.Background()
+	a, choices := numbersTable(false)
+
+	// Class 9, the better kit 12, the bought trait 6, the subclass 3.
+	row, err := a.Row(ctx, "c1", brute(), "p1", 4)
+	if err != nil || row == nil {
+		t.Fatalf("row = %+v %v", row, err)
+	}
+	if got := increasesOf(row); !reflect.DeepEqual(got, map[string]int{"hp": 30, "hp_now": 30, "half": 15, "brawn": 1}) {
+		t.Errorf("level 4 = %v", got)
+	}
+	if choices.director || choices.user != "p1" {
+		t.Errorf("read as director %v user %q, want the player", choices.director, choices.user)
+	}
+	// Brawn is already at the most it may be, so only wits is offered.
+	if len(row.Asks) != 1 || row.Asks[0].Kind != "raise" || row.Asks[0].Amount != 1 || !reflect.DeepEqual(row.Asks[0].Stats, []string{"wits"}) {
+		t.Errorf("asks = %+v", row.Asks)
+	}
+	for _, g := range row.Gives {
+		if (g.Stat == "hp_now" || g.Stat == "half") != g.Quiet && g.Kind == "increase" {
+			t.Errorf("quiet is wrong on %+v", g)
+		}
+	}
+
+	row, _ = a.Row(ctx, "c1", brute(), "p1", 2)
+	if got := increasesOf(row)["hp"]; got != 15 {
+		t.Errorf("level 2 hp = %d, want 9 and 6", got)
+	}
+	row, _ = a.Row(ctx, "c1", brute(), "p1", 11)
+	if got := increasesOf(row); len(got) != 0 {
+		t.Errorf("past the last level = %v", got)
+	}
+
+	h := brute()
+	h.Fields["features_json"] = `[{"name":"Ward"}]`
+	row, _ = a.Row(ctx, "c1", h, "p1", 4)
+	if got := increasesOf(row)["hp"]; got != 1030 {
+		t.Errorf("with a held option hp = %d", got)
+	}
+	h = brute()
+	delete(h.Fields, "hp")
+	row, _ = a.Row(ctx, "c1", h, "p1", 4)
+	if got := increasesOf(row); got["hp"] != 0 || got["hp_now"] != 0 {
+		t.Errorf("a sheet with no hp was given some: %v", got)
+	}
+}
+
+// Foundry works out a linked hero's numbers itself.
+func TestLevelNumbersLinkedHero(t *testing.T) {
+	a, _ := numbersTable(true)
+	row, err := a.Row(context.Background(), "c1", brute(), "p1", 4)
+	if err != nil || len(increasesOf(row)) != 0 || (row != nil && len(row.Asks) != 0) {
+		t.Errorf("row = %+v %v", row, err)
+	}
+	h := brute()
+	h.ID = ""
+	if row, _ = a.Row(context.Background(), "c1", h, "p1", 4); increasesOf(row)["hp"] != 30 {
+		t.Error("a hero being made has no link yet and must get its numbers")
+	}
+}
+
+// A homemade class whose own table raises a stat is not raised twice.
+func TestLevelNumbersOwnTable(t *testing.T) {
+	a, choices := numbersTable(false)
+	a.entries = &fakeLevelEntries{entry: &systems.SystemEntry{Name: "Brute", Slug: "brute", Status: systems.EntryStatusAccepted, Properties: map[string]any{
+		"levels": []any{map[string]any{"level": float64(2), "gives": []any{map[string]any{"id": "g1", "kind": "increase", "stat": "hp", "amount": float64(4)}}}}}}}
+	choices.lists["class"][0].Source = systems.ChoiceSourceCampaign
+	row, err := a.Row(context.Background(), "c1", brute(), "p1", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := increasesOf(row)["hp"]; got != 10 {
+		t.Errorf("hp = %d, want the table's 4 and the subclass's 6", got)
+	}
+}

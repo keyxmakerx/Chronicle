@@ -18,6 +18,14 @@ type RunRow struct {
 	Version int
 }
 
+// PartyLeft is what the heroes' pool stood at when the campaign's last fight
+// was last played, and when that was.
+type PartyLeft struct {
+	Label    string
+	Amount   int
+	PlayedAt time.Time
+}
+
 // RunRepository is the persistence boundary for runs.
 type RunRepository interface {
 	// GetRun returns the campaign's run; found is false when none is on.
@@ -32,6 +40,11 @@ type RunRepository interface {
 	// false when none was on, so of two ends at once only one gets the run;
 	// ending none is not an error.
 	EndRun(ctx context.Context, campaignID string) (r RunRow, ended bool, err error)
+	// KeepParty stores what the heroes' pool stood at, replacing what the
+	// campaign's fight before left.
+	KeepParty(ctx context.Context, campaignID string, p PartyLeft) error
+	// LastParty returns it; found is false when no fight has left one.
+	LastParty(ctx context.Context, campaignID string) (p PartyLeft, found bool, err error)
 }
 
 type sqlRunRepository struct{ db *sql.DB }
@@ -110,6 +123,31 @@ func (s *sqlRunRepository) EndRun(ctx context.Context, campaignID string) (RunRo
 	}
 	r.Data = []byte(data)
 	return r, true, nil
+}
+
+func (s *sqlRunRepository) KeepParty(ctx context.Context, campaignID string, p PartyLeft) error {
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO encounter_party_pools (campaign_id, label, amount, played_at) VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE label = VALUES(label), amount = VALUES(amount), played_at = VALUES(played_at)`,
+		campaignID, p.Label, p.Amount, p.PlayedAt.UTC()); err != nil {
+		return fmt.Errorf("keep the heroes' pool: %w", err)
+	}
+	return nil
+}
+
+func (s *sqlRunRepository) LastParty(ctx context.Context, campaignID string) (PartyLeft, bool, error) {
+	var p PartyLeft
+	err := s.db.QueryRowContext(ctx,
+		`SELECT label, amount, played_at FROM encounter_party_pools WHERE campaign_id = ?`, campaignID).
+		Scan(&p.Label, &p.Amount, &p.PlayedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PartyLeft{}, false, nil
+	}
+	if err != nil {
+		return PartyLeft{}, false, fmt.Errorf("read the heroes' pool: %w", err)
+	}
+	p.PlayedAt = p.PlayedAt.UTC()
+	return p, true, nil
 }
 
 // ShownRepository keeps what scenes showed to players, for the players'
